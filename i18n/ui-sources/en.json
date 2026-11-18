@@ -1848,7 +1848,16 @@
     "notifications.p6xmlImportUnassignedActivities_one": "19b2ef64150a3f72",
     "notifications.p6xmlImportUnassignedActivities_other": "34a478771a3daf6f",
     "notifications.exportP6Truncated_one": "95e5a50366fdaaa3",
-    "notifications.exportP6Truncated_other": "ae64ca54c96c61a4"
+    "notifications.exportP6Truncated_other": "ae64ca54c96c61a4",
+    "siteRecords.title": "6e6ccc6b3de6080e",
+    "siteRecords.intro": "538d2aa5692832aa",
+    "siteRecords.loading": "19dfb8af33100627",
+    "siteRecords.noProjects": "0f12dd947f48550c",
+    "siteRecords.projectLabel": "d2f5669b057f58fe",
+    "siteRecords.taskCount": "009091c659b7d395",
+    "siteRecords.keptCount": "804f74941ef6ecbd",
+    "siteRecords.saved": "31325ca7cf3deaea",
+    "siteRecords.save": "84b55df7ed271d49"
   },
   "task": {
     "contourDialog.title": "2c88619a7af281e3",
@@ -3732,6 +3741,7 @@
     "ifcx.projectInfo.fileType": "425c6393d576d873",
     "ifcx.projectInfo.fileTypeHint": "acc8a9eddaabd29b",
     "ifcx.projectInfo.schemaForIfcx": "fc8ab124fa6e489a",
-    "ribbon.calendarDialog.netHoursPerDay": "71f69c021582c154"
+    "ribbon.calendarDialog.netHoursPerDay": "71f69c021582c154",
+    "export.tasksToSite": "249ef2c7174a5eba"
   }
 }

@@ -488,6 +488,7 @@ check-shift-explanation.ts los
 check-short-hour-task-load.ts los
 check-shown-dates-formats.ts los
 check-site-host-preferences.ts los
+check-site-records.ts los
 check-site-start-order.ts los
 check-site-storage.ts los
 check-solve-input.ts los
