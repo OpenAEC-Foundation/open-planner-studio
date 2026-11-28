@@ -8246,15 +8246,6 @@ en noem het in je rapport of PR-tekst.
       doel, maar de dialoog toont alleen de naam en het aantal. Gevolgd in `fileAutoSave.ts` en
       `ForeignChangesQuestionDialog.tsx`. — S
 
-2449. **Bij samenvoegen verwijst de nieuwe owner history naar de `IfcApplication` uit de bron, met de versie van toen.**
-      Sinds de fix voor 2434 hergebruikt `writeIfcParts` (`src/services/ifc/ifcWriter.ts`) de eigen `IfcApplication`
-      die in een eigen bestand met gebouwmodel blijft staan (`appSourceId` uit `mergeIdPlan` in `mergeWriter.ts`). Die
-      regel blijft bytegelijk, dus `Version` noemt de versie van Open Planner Studio die het bestand eerst schreef, ook
-      na een opslag met een nieuwere versie. Zonder gebouwmodel schrijft de app wel een eigen regel met de huidige
-      versie. Vóór de flag `ifcForeignContent` standaard aan gaat: de eigen applicatieregel krijgt de huidige versie, of
-      de owner history van een nieuwe opslag verwijst naar een eigen, nieuwe regel zonder dubbele `ApplicationIdentifier`.
-      — B
-
 2448. **Na het wissen in een eigen bestand met model blijft de dubbele `IfcApplication` OPS staan als de bewaarde OPS-applicatie in de bron de letterlijke tekstmarker `'0.1'` heeft.**
       In een bestand van een oude versie (zoals `tests/fixtures/ifc-foreign/oud-eigen-0.1-plus-model.ifc`) staat de
       bewaarde OPS-applicatie met `Version '0.1'`. Die marker is geen releaseversie maar de tekstcodering van de schrijver:
