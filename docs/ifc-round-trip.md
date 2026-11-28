@@ -281,28 +281,38 @@ Bij heropenen zijn bronidentiteit, hashcontrole en inhoudscontrole drie aparte c
   `found: elements.has(...)` in `ifcxModelSession.ts`). Bij een ontbrekend of gewijzigd model blijven de
   oorspronkelijke bronverwijzing en doelpaden staan en zijn de koppelingen ongecontroleerd.
 - **Schrijfdoelcontrole van de app.** `refusedWriteTarget` (`src/state/ifcForeignGuard.ts`) weigert een doel
-  in twee stappen, los van de hash. De identiteitscontrole (`refusedTargetIdentity`) weigert altijd een doel dat
-  het gebonden IFCX-model van een open document is (`'open-source'` via `isIfcxModelTarget`, op pad, handle, site-id
-  of bestandsidentiteit), ook als het bronmodel intussen in het andere programma is gewijzigd. De STEP-bron van een
-  open document met een vreemd deel weigert ze ook (`'open-source'`), met twee uitzonderingen voor het eigen
-  document met de flag `ifcForeignContent` aan en een kenmerk dat bij de bron hoort (`ownVersion`): het eigen
-  lokale bestand mag, als geen ander open document het als bron heeft; de eigen sitebron mag, als de
-  siteversie gelijk is aan de basis van het document. Daarna kijkt de inhoudscontrole in een bestaand doel, en die
-  loopt niet altijd. Bij IFCX-schrijven classificeert `ifcxTargetRefusal`
-  (`src/services/fileAccess/foreignSourceTarget.ts`) een bestaand doel op pad of handle en weigert vreemde inhoud
-  met `'foreign-content'`; een sitedoel slaat die classificatie over, en een eigen lokaal doel met een bekende
-  versie (`knownVersion`, bij Ctrl+S en AutoSave) ook: daar toetst de schrijfroute het doel tegen dat bekende
-  kenmerk vóór het schrijven. Bij STEP-schrijven scant `refusedTargetContent` (`ifcForeignGuard.ts`, via
+  in twee stappen, los van de hash. De identiteitscontrole (`refusedTargetIdentity`) kijkt naar wat er open is:
+  - Het gebonden IFCX-model van een open document weigert ze altijd (`'open-source'` via `isIfcxModelTarget`, op
+    pad, handle, site-id of bestandsidentiteit), ook als het bronmodel intussen in het andere programma is gewijzigd.
+  - De STEP-bron van een open document met een vreemd deel (een document met `foreignSourceMark`) weigert ze ook
+    (`'open-source'`, via `isOpenForeignSourceTarget`). Een gewoon STEP-planningsbestand heeft geen kenmerk en valt
+    hier niet onder. Twee uitzonderingen gelden voor het eigen document met de flag `ifcForeignContent` aan en een
+    kenmerk dat bij de bron hoort (`ownVersion`): het eigen lokale bestand mag, als geen ander open document het als
+    bron heeft; de eigen sitebron mag, als de siteversie gelijk is aan de basis van het document.
+  - Het bestand van een ander open tabblad weigert ze als `'open-document'`: bij STEP-schrijven over het bestand van
+    een open IFCX-document, en bij *Opslaan als* en export (`openDocumentsExcept`) over het pad van een ander open
+    document, ook een gewoon STEP-bestand. Met de flag aan gaat die laatste controle vóór de bronbescherming,
+    zodat de bron van een ánder tabblad met een vreemd deel ook `'open-document'` geeft en `'open-source'` overblijft
+    voor de bron van het document zelf.
+
+  Daarna kijkt de inhoudscontrole in een bestaand doel, en die loopt niet altijd. Bij IFCX-schrijven classificeert
+  `ifcxTargetRefusal` (`src/services/fileAccess/foreignSourceTarget.ts`) een bestaand doel op pad of handle en
+  weigert vreemde inhoud met `'foreign-content'`; een sitedoel slaat die classificatie over, en een eigen lokaal doel
+  met een bekende versie (`knownVersion`, bij Ctrl+S en AutoSave) ook: daar toetst de schrijfroute het doel tegen dat
+  bekende kenmerk vóór het schrijven. Bij STEP-schrijven scant `refusedTargetContent` (`ifcForeignGuard.ts`, via
   `targetRefusal`) het doel alleen als `refusedTargetIdentity` `'check-content'` teruggeeft: met de flag aan, of als
-  de aanroeper `protectExistingTargets` vraagt; met de flag uit en zonder die vraag volgt er geen scan. Een gevonden
-  gebouwmodel geeft `'building-model'`, behalve als de aanroeper een gezien doel meegeeft (`chosenTarget`: het pad
-  en de bytes die de kiezer las) en het vervangen van een model toestaat (`protectModelTargets` uit). Dat doen
-  *Opslaan als* op de desktop; de IFC-export op de desktop (`fileSlice.ts`) en `planner_export_ifc` met `overwrite`
-  (`src/services/mcp/tools/fileTools.ts`) doen het via `exportTargetPermission`, dat modelvervanging alleen toestaat
-  als de bron van het document zelf een gebouwmodel heeft. Wat de app dus belooft: het gebonden IFCX-model van een open
-  document weigert de identiteitscontrole altijd (niet de hash); de STEP-bron van een open document alleen buiten
-  de twee eigen-versie-uitzonderingen; een ander bestaand doel wordt alleen op inhoud gecontroleerd onder de
-  voorwaarden hierboven.
+  de aanroeper `protectExistingTargets` vraagt; met de flag uit en zonder die vraag volgt er geen scan. Een
+  onleesbaar doel geeft `'unreadable-target'`, een gevonden gebouwmodel `'building-model'`. Geeft de aanroeper een
+  gezien doel mee (`chosenTarget`: een pad en de bytes die op dat moment op dat pad stonden), dan scant de app die
+  bytes ook, maar laat ze na de scan vreemde inhoud op precies dat pad toe, en een gebouwmodel ook, tenzij de
+  aanroeper modelvervanging verbiedt (`protectModelTargets`); een onleesbaar doel blijft geweigerd. *Opslaan als* op de desktop
+  geeft het pad en de bytes die de kiezer las. De IFC-export op de desktop (`fileSlice.ts`, ook uit de kiezer) en
+  `planner_export_ifc` met `overwrite` (`src/services/mcp/tools/fileTools.ts`, met de bytes die de MCP-bestandslaag
+  via `replaceUserBytes.observe` las) doen het via `exportTargetPermission`, dat modelvervanging alleen toestaat als
+  de bron van het document zelf een gebouwmodel heeft. Wat de app dus belooft: het gebonden IFCX-model van een open
+  document weigert de identiteitscontrole altijd (niet de hash); de STEP-bron van een open document met een vreemd
+  deel alleen buiten de twee eigen-versie-uitzonderingen; het bestand van een ander open tabblad volgens de derde
+  regel hierboven; een ander bestaand doel wordt alleen op inhoud gecontroleerd onder de voorwaarden hierboven.
 
 ## Als een veld bewust níét round-trippt
 
@@ -816,7 +826,7 @@ eigen besluit.
 | welke velden een save meeschrijft | `src/state/ifcSaveInput.ts` |
 | wat een "document" ís (breder dan IFC) | `src/state/documentContract.ts` |
 | de bronverwijzing (`ifcxReferences`) in document en IFCX-bestand | `src/services/ifc/ifcxOpen.ts`, `src/services/ifc/ifcx/modelReferences.ts`, `src/services/ifc/ifcxModelSession.ts` |
-| doelcontrole: de identiteitscontrole weigert altijd het gebonden IFCX-model van een open document, en de STEP-bron van een open document behalve het eigen bestand of de eigen siteversie (`ownVersion`); de inhoudscontrole van een ander bestaand doel loopt bij IFCX niet voor een sitedoel of een eigen doel met bekende versie, en bij STEP alleen met de flag aan of `protectExistingTargets`, met een uitzondering voor een gezien doel met toegestane modelvervanging (Opslaan als en IFC-export op de desktop, `planner_export_ifc` met `overwrite`) | `src/state/ifcForeignGuard.ts`, `src/services/fileAccess/foreignSourceTarget.ts` |
+| doelcontrole: identiteit (gebonden IFCX-model, STEP-bron met vreemd deel, bestand van een ander open tabblad) en daarna inhoud; uitzonderingen en voorwaarden in de alinea *Schrijfdoelcontrole van de app* hierboven | `src/state/ifcForeignGuard.ts`, `src/services/fileAccess/foreignSourceTarget.ts` |
 | per-veld-route van `ifcxReferences`: `modelSource`/`elementLinks` via `savedModelReferences`, `sourcePaths` per GlobalId via de entrypaden, `baselineStarts` per baseline-id via het gedeelde baseline-attribuut; in de zelfcontrole gaan `sourcePaths`/`baselineStarts` mee met de planning | `src/services/ifc/ifcx/modelReferences.ts`, `src/services/ifc/ifcx/ifcxWriter.ts`, `src/services/ifc/ifcx/projection.ts`, `src/services/ifc/ifcx/ifcxReader.ts`, `src/services/ifc/ifcx/selfCheck.ts` |
 | vergelijking van de vier subvelden van `ifcxReferences` in een MCP-transactie: elk subveld staat er expliciet in, een toekomstig subveld moet hier bij (anders wordt een wijziging van alleen dat veld teruggedraaid) | `src/state/snapshot.ts` (`documentDataChanged`), `src/state/runtime/createMcpTransactions.ts` |
 | crashherstel van `ifcxReferences` als aparte route: `ifcx.references` als JSON met omzetting voor `Map` in het manifest (versie 6), de planningssnapshot in de herstelset blijft STEP, bij herstel worden de referenties uitgelezen en weer aan de snapshot toegevoegd | `src/services/recovery/recoveryIfcx.ts`, `src/services/recovery/recoveryManifest.ts`, `src/state/recoverySourceDocument.ts`, `src/services/recovery/recoverySnapshotInput.ts`, `src/state/readRecoveryDocument.ts` |

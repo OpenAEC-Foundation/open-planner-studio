@@ -303,15 +303,17 @@ bouwdeelpaden gecontroleerd. Bij een ontbrekend of gewijzigd model blijven de oo
 doelpaden bewaard en zijn de koppelingen ongecontroleerd (`bindIfcxModel` zonder elementen). De schrijfdoelcontrole
 van de app (`refusedWriteTarget` in `src/state/ifcForeignGuard.ts`) werkt los van de hash. De identiteitscontrole
 weigert altijd een doel dat het gebonden IFCX-model van een open document is (`'open-source'` in
-`refusedTargetIdentity`, op pad, handle, site-id of bestandsidentiteit); de STEP-bron van een open document weigert
-ze ook, behalve het eigen bestand of de eigen siteversie van dat document (`ownVersion`, flag aan). De
-inhoudscontrole van een ander bestaand doel loopt niet altijd: bij IFCX-schrijven classificeert `ifcxTargetRefusal`
-een doel op pad of handle (`'foreign-content'`), niet een sitedoel en niet een eigen lokaal doel met een bekende
-versie (`knownVersion`, bij Ctrl+S en AutoSave; daar toetst de schrijfroute het doel tegen dat kenmerk); bij
-STEP-schrijven scant de app alleen met de flag `ifcForeignContent` aan of als de aanroeper `protectExistingTargets`
-vraagt (`'building-model'`, behalve als de aanroeper een gezien doel meegeeft en modelvervanging toestaat:
-*Opslaan als* op de desktop, en de IFC-export op de desktop en `planner_export_ifc` met `overwrite` van een bron met
-gebouwmodel). Automatisch opslaan schrijft een planning met bronverwijzing
+`refusedTargetIdentity`, op pad, handle, site-id of bestandsidentiteit). De STEP-bron van een open document met een
+vreemd deel (`foreignSourceMark`) weigert ze ook, behalve het eigen bestand of de eigen siteversie van dat document
+(`ownVersion`, flag aan); een gewoon STEP-planningsbestand valt daar niet onder. Het bestand van een ander open
+tabblad weigert ze apart als `'open-document'`. De inhoudscontrole van een ander bestaand doel loopt niet altijd: bij
+IFCX-schrijven classificeert `ifcxTargetRefusal` een doel op pad of handle (`'foreign-content'`), niet een sitedoel
+en niet een eigen lokaal doel met een bekende versie (`knownVersion`, bij Ctrl+S en AutoSave; daar toetst de
+schrijfroute het doel tegen dat kenmerk); bij STEP-schrijven scant de app alleen met de flag `ifcForeignContent` aan
+of als de aanroeper `protectExistingTargets` vraagt. Na die scan kan een gezien doel (pad en bytes uit de kiezer of de
+MCP-bestandslaag) met toegestane modelvervanging toch vervangen worden: *Opslaan als* op de desktop, en de IFC-export
+op de desktop en `planner_export_ifc` met `overwrite` van een bron met gebouwmodel. De precieze regels staan in
+`docs/ifc-round-trip.md`, alinea *Schrijfdoelcontrole van de app*. Automatisch opslaan schrijft een planning met bronverwijzing
 alleen naar bestand als die een eigen schrijfbaar IFCX-doel heeft (`src/services/actualAutosave/fileAutoSave.ts`).
 Crashherstel heeft een eigen lees- en schrijfroute: het manifest bewaart `ifcx.references` als JSON met een
 omzetting voor `Map` (`storeIfcxReferences` in `src/services/recovery/recoveryIfcx.ts`) in een herstelset met
