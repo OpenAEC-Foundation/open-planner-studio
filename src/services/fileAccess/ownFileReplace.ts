@@ -23,6 +23,7 @@
  * 1795 en 1799).
  */
 import { createOwnTemp, isForbiddenPathError, tauriUserFileFs, userFileDir, userFileTempPath } from './atomicWrite';
+import { errorText } from '@/utils/errors';
 import { missingTarget } from './fileIdentity';
 import type { RefuseBeforePlace } from './index';
 import { sourceTargetContentOfPathTauri } from './tauriBackend';
@@ -170,7 +171,7 @@ export async function replaceOwnFileBytes(fs: OwnFileReplaceFs, input: OwnFileRe
   // Stap 1. Geen terugval naar een directe aanmaak: dit is geen nieuwe naam.
   const created = await createOwnTemp(fs, temp, bytes, input.mode);
   if (created.failed === 'forbidden') return { code: 'save-as-only', why: 'forbidden path', nothingWritten: true };
-  if (created.failed) return { code: 'failed', detail: created.cause instanceof Error ? created.cause.message : String(created.cause) };
+  if (created.failed) return { code: 'failed', detail: errorText(created.cause) };
 
   // Stap 2.
   const content = await fs.content(path, source);

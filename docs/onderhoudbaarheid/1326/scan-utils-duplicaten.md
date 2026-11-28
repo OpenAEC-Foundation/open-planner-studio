@@ -71,8 +71,8 @@ Methode: per functienaam grep over alle bestanden (`export (function|const|class
 ### 12. Date-diff paar `diffCalendarDays`/`diffDays` — ernst: laag — [BEVESTIGD] (acceptabel, melding)
 - `src/utils/dateUtils.ts:59-62` (`diffCalendarDays`, Date→Date, 23 refs) en `:125-127` (`diffDays`, string→string, 18 refs, wrapper). `addMonthsClamped` (`datePickerMonth.ts:25-27`, 4 refs) is evenzo een string-wrapper rond `addCalendarMonths` (`dateUtils.ts:92-97`, 7 refs). Dit zijn bewuste type-adapters, geen duplicaten — wel opletten dat de wrapper-laag in `dateUtils` blijft en niet elders wordt nagebootst.
 
-### 13. Mogelijk dode code — ernst: laag — [VERMOED]
-- `src/utils/ganttViewport.ts:50-59` — `computeSplitPaneWidths` heeft **0 callers** in `src/` (naastgelegen `splitPanePrimaryWidthCss` heeft 3 refs, `clampGanttScroll` 2 refs). Verifieer of dit een overgebleven refactor-restant is; zo ja: verwijderen of callers migreren.
+### 13. Mogelijk dode code — ernst: laag — [VERMOED] → gecorrigeerd: NIET dood
+- `src/utils/ganttViewport.ts:50-59` — `computeSplitPaneWidths` heeft 0 callers in `src/`, maar wél in `tests/planning/check-gantt-coordinate-contracts.ts:200-204`. Blijft staan; alleen de dubbele clamp erin is vervangen door `clamp()` (T1).
 
 ### 14. Categorieën die in scope NIET voorkomen — [BEVESTIGD]
 - **debounce/throttle:** geen in `src/utils`/`src/types` (wel daarbuiten: `src/hooks/useAutoSave.ts:96-103` throttle, `src/extensions/guideRuntime.ts:110` debounce). Geen duplicaat in scope.

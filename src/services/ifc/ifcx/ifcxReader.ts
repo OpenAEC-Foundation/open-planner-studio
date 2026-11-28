@@ -1,3 +1,4 @@
+import { isRecord } from '@/utils/guards';
 import type { ImportResult } from '@/services/importTypes';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Sequence } from '@/types/sequence';
@@ -54,9 +55,6 @@ const COMPARED_HEADER_KEYS = ['id', 'ifcxVersion', 'dataVersion', 'author'] as c
 const HEADER_KEYS = new Set<string>([...COMPARED_HEADER_KEYS, 'timestamp']);
 const ENTRY_KEYS = new Set(['path', 'attributes', 'children', 'inherits']);
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 function foreign(detail: string, place?: IfcxErrorPlace): IfcxReadError {
   return new IfcxReadError('foreign', detail, place);
@@ -85,7 +83,7 @@ function headerOf(document: Record<string, unknown>): { projectPath: string; pro
   const projectPath = header.id.slice(OWN_HEADER_ID_PREFIX.length);
   if (!Array.isArray(document.imports)) throw invalid('Het bestand heeft geen lijst imports', { field: 'imports' });
   if (document.imports.length > 0) throw foreign('Het bestand importeert andere bestanden', { field: 'imports' });
-  if (!isPlainObject(document.schemas)) throw invalid('Het bestand heeft geen schemas', { field: 'schemas' });
+  if (!isRecord(document.schemas)) throw invalid('Het bestand heeft geen schemas', { field: 'schemas' });
   return { projectPath, projectGlobalId: globalIdOfPath(projectPath)! };
 }
 
@@ -96,12 +94,12 @@ function thrown(problem: IfcxCheckProblem): IfcxReadError {
 function nodesOf(data: readonly unknown[], sourcePathsAllowed: boolean): IfcxNode[] {
   const nodes = new Map<string, Map<IfcxAttributeName, unknown>>();
   for (const entry of data) {
-    if (!isPlainObject(entry) || typeof entry.path !== 'string') throw invalid('Een entry heeft geen pad');
+    if (!isRecord(entry) || typeof entry.path !== 'string') throw invalid('Een entry heeft geen pad');
     const path = entry.path;
     for (const key of Object.keys(entry)) if (!ENTRY_KEYS.has(key)) throw foreign(`Onbekend entryveld ${key}`, { path });
     if ('children' in entry) throw foreign('Het bestand gebruikt children', { path });
     if ('inherits' in entry) throw foreign('Het bestand gebruikt inherits', { path });
-    if (!isPlainObject(entry.attributes)) throw foreign('Een entry zonder attributen', { path });
+    if (!isRecord(entry.attributes)) throw foreign('Een entry zonder attributen', { path });
     const attributes = nodes.get(path) ?? new Map<IfcxAttributeName, unknown>();
     if (!path || (!sourcePathsAllowed && !isIdentityPath(path))) throw foreign('Een pad dat geen identiteitspad van Open Planner Studio is', { path });
     for (const [name, value] of Object.entries(entry.attributes)) {
@@ -116,10 +114,10 @@ function nodesOf(data: readonly unknown[], sourcePathsAllowed: boolean): IfcxNod
 function ownProfileVersion(data: readonly unknown[]): string | undefined {
   let workplan: { path: string; version: string } | undefined;
   for (const entry of data) {
-    if (!isPlainObject(entry) || !isPlainObject(entry.attributes) || !hasKey(entry.attributes, ATTRIBUTE.document)) continue;
-    if (workplan || !isPlainObject(entry.attributes[ATTRIBUTE.workplan]) || typeof entry.path !== 'string' || !entry.path) return;
+    if (!isRecord(entry) || !isRecord(entry.attributes) || !hasKey(entry.attributes, ATTRIBUTE.document)) continue;
+    if (workplan || !isRecord(entry.attributes[ATTRIBUTE.workplan]) || typeof entry.path !== 'string' || !entry.path) return;
     const document = entry.attributes[ATTRIBUTE.document];
-    const version = isPlainObject(document) ? document.formatVersion : undefined;
+    const version = isRecord(document) ? document.formatVersion : undefined;
     if (typeof version !== 'string' || !VERSION_FORM.pattern.test(version)) return;
     workplan = { path: entry.path, version };
   }
@@ -171,7 +169,7 @@ const differenceKind = (inFile: unknown, wanted: unknown): Kind => (wanted === u
 
 function fieldDifference(inFile: unknown, wanted: unknown, field: string, kind: Kind): FieldDifference | undefined {
   const at = (key: string) => (field ? `${field}.${key}` : key);
-  if (isPlainObject(inFile) && isPlainObject(wanted)) {
+  if (isRecord(inFile) && isRecord(wanted)) {
     for (const key of new Set([...Object.keys(wanted), ...Object.keys(inFile)])) {
       const difference = fieldDifference(inFile[key], wanted[key], at(key), kind);
       if (difference) return difference;
@@ -196,8 +194,8 @@ function sameValue(inFile: unknown, wanted: unknown): boolean {
     for (let i = 0; i < wanted.length; i++) if (!sameValue(inFile[i], wanted[i])) return false;
     return true;
   }
-  if (isPlainObject(wanted)) {
-    if (!isPlainObject(inFile)) return false;
+  if (isRecord(wanted)) {
+    if (!isRecord(inFile)) return false;
     const keys = Object.keys(wanted);
     if (keys.length !== Object.keys(inFile).length) return false;
     for (const key of keys) if (!hasKey(inFile, key) || !sameValue(inFile[key], wanted[key])) return false;
@@ -273,7 +271,7 @@ function firstTextDifference(text: string, own: string): Located {
   let path: string | undefined;
   try {
     const entry: unknown = JSON.parse(line.trim().replace(/,$/, ''));
-    if (isPlainObject(entry) && typeof entry.path === 'string') path = entry.path;
+    if (isRecord(entry) && typeof entry.path === 'string') path = entry.path;
   } catch { path = undefined; }
   return {
     place: { ...(path !== undefined ? { path } : {}), offset },
@@ -303,7 +301,7 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
   const header = headerOf(document);
   const data = document.data as unknown[];
   const sourcePathsAllowed = profileVersion === MODEL_PROFILE_VERSION && data.some(entry =>
-    isPlainObject(entry) && isPlainObject(entry.attributes) && hasKey(entry.attributes, ATTRIBUTE.modelSource));
+    isRecord(entry) && isRecord(entry.attributes) && hasKey(entry.attributes, ATTRIBUTE.modelSource));
   const nodes = nodesOf(data, sourcePathsAllowed);
   const legacyDocument = profileVersion !== MODEL_PROFILE_VERSION && usesLegacyDocumentSchema(document.schemas);
   if (checked) assertValues(nodes, legacyDocument);

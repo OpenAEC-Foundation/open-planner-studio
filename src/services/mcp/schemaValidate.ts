@@ -1,3 +1,4 @@
+import { isRecord } from '@/utils/guards';
 export const SUPPORTED_KEYWORDS: readonly string[] = [
   'type',
   'enum',
@@ -44,7 +45,7 @@ function gotLabel(v: Json): string {
 }
 
 function isPlainObject(v: Json): v is Record<string, Json> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
+  return isRecord(v);
 }
 
 function matchesType(v: Json, want: string): boolean {

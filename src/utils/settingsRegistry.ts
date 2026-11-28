@@ -1,5 +1,5 @@
 import { snapToChoice } from '@/utils/numberChoice';
-import { parseBoolean, parseClampedInt as clampedInt, parseEnum as parseEnumValue } from '@/utils/settingParsers';
+import { clampedIntParser as parseClampedInt, enumParser as parseEnum, parseBoolean } from '@/utils/settingParsers';
 import { loadBarColorSelection } from '@/utils/barColorSettings';
 import { parseFormatNoticeHidden } from '@/services/formatNoticeKinds';
 import { parseFeatureFlagValues } from '@/utils/featureFlags';
@@ -38,14 +38,6 @@ import {
   loadTaskGridPreferences,
 } from '@/utils/settingsStore';
 import type { TaskGridPreferencesLoadResult } from '@/utils/settingsStore';
-
-function parseEnum<T extends string>(allowed: readonly T[]) {
-  return (raw: unknown): T | undefined => parseEnumValue(allowed, raw);
-}
-
-function parseClampedInt(min: number, max: number) {
-  return (raw: unknown): number | undefined => clampedInt(raw, min, max);
-}
 
 function parseNumberChoice(allowed: readonly number[]) {
   return (raw: unknown): number | undefined => snapToChoice(allowed, raw);

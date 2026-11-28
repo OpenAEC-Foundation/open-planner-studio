@@ -1,3 +1,4 @@
+import { errorText } from '@/utils/errors';
 import type { AppStoreContext } from '@/state/appStore';
 import { registerHelpArticles, type RegisteredHelpArticleInput } from '@/utils/helpArticleRegistry';
 import type { ExtensionApi, ExtGuide, ExtHelpArticle } from './types';
@@ -102,7 +103,7 @@ export function createHelpApi(ctx: HelpApiContext): ExtensionApi['help'] {
           severity: 'error',
           messageKey: 'notifications.extHelpProjectOpenFailed',
           params: { name: extensionName(), file: String(assetName) },
-          detail: error instanceof Error ? error.message : String(error),
+          detail: errorText(error),
         });
       })
       .finally(() => { linkOpening = false; });
@@ -110,7 +111,7 @@ export function createHelpApi(ctx: HelpApiContext): ExtensionApi['help'] {
 
   function reportError(stepId: string, error: unknown): void {
     if (isAlreadyNotified(error)) return;
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorText(error);
     host.app.store.getState().notify({
       severity: 'error',
       messageKey: 'notifications.extGuideCallbackFailed',

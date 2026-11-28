@@ -1,3 +1,4 @@
+import { isRecord } from '@/utils/guards';
 import { isExistingYmd, isStrictIsoDateTime } from '@/utils/dateUtils';
 import { isIdentityPath } from './identityPath';
 
@@ -135,9 +136,6 @@ export function hasKey(object: object, key: string): boolean {
   return Object.prototype.hasOwnProperty.call(object, key);
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 type Problem = { kind: 'unknown-field' | 'invalid'; path: string[]; detail: string };
 
@@ -185,7 +183,7 @@ function problemOf(spec: IfcxValue, value: unknown, paths?: ReadonlySet<string>)
       return;
     }
     case 'Object': {
-      if (!isPlainObject(value)) return invalidValue(`verwacht een object, gevonden ${found(value)}`);
+      if (!isRecord(value)) return invalidValue(`verwacht een object, gevonden ${found(value)}`);
       for (const key in value) {
         if (!hasKey(spec.members, key)) return { kind: 'unknown-field', path: [key], detail: 'onbekend veld' };
       }

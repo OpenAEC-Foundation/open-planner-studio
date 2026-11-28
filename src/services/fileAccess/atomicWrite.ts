@@ -1,4 +1,5 @@
 import { generateId } from '@/utils/id';
+import { dirnameOf } from '@/utils/filePath';
 import { appLog } from '@/services/debug/appLog';
 import { ByteWriteError } from './byteWrite';
 import { placeFileExclusive, type PlaceFileOutcome } from './placeFileExclusive';
@@ -56,9 +57,7 @@ export function userFileHelperId(): string {
 }
 
 export function userFileDir(path: string): string {
-  const windowsPath = /^[a-z]:[\\/]|^\\\\/i.test(path);
-  const lastSeparator = windowsPath ? Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) : path.lastIndexOf('/');
-  return path.slice(0, lastSeparator + 1);
+  return dirnameOf(path);
 }
 
 export interface UserFileFs<D> {

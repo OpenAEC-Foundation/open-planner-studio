@@ -1,3 +1,4 @@
+import { errorText } from '@/utils/errors';
 import type { AppState, AppStore } from '@/state/appStore';
 import { markDocumentEdited } from '@/state/documentEdited';
 import type { ExtImportResult } from './extTypes';
@@ -161,7 +162,7 @@ export async function importWithExtension(
       severity: 'error',
       messageKey: 'notifications.extImportFailed',
       params: { name: importer.name },
-      detail: err instanceof Error ? err.message : String(err),
+      detail: errorText(err),
     });
     return false;
   }

@@ -6,7 +6,7 @@ import { Task, TaskConstraint, ConstraintType } from '@/types/task';
 import type { P6ActivityType, P6CompletePctType, P6DurationType } from '@/types/task';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { effHoursPerDay } from '@/utils/taskDuration';
-import { Sequence, SequenceType } from '@/types/sequence';
+import { Sequence, SequenceType, seqTypeFromAbbrev } from '@/types/sequence';
 import { Resource, ResourceAssignment, ResourceType, ResourceCurve } from '@/types/resource';
 import { Project } from '@/types/project';
 import { WorkCalendar, Holiday, WorkingException } from '@/types/calendar';
@@ -136,17 +136,11 @@ function p6ActivityCompletionPercent(actEl: Element, writtenByOps: boolean): num
     : 0;
 }
 
-const P6_LEGACY_SEQUENCE_TYPE: Readonly<Record<string, SequenceType>> = {
-  PR_FS: 'FINISH_START',
-  PR_FF: 'FINISH_FINISH',
-  PR_SS: 'START_START',
-  PR_SF: 'START_FINISH',
-};
+const P6_LINK_TYPE_BY_NAME: Record<string, SequenceType> = invertRecord(P6_LINK_TYPE);
 
-const SEQUENCE_TYPE_BY_P6: Partial<Record<string, SequenceType>> = {
-  ...P6_LEGACY_SEQUENCE_TYPE,
-  ...invertRecord(P6_LINK_TYPE),
-};
+function sequenceTypeFromP6Token(token: string): SequenceType {
+  return P6_LINK_TYPE_BY_NAME[token] ?? seqTypeFromAbbrev(token.replace(/^PR_/, '')) ?? 'FINISH_START';
+}
 
 const P6_DURATION_FIELDS = { duration: 'PlannedDuration', remaining: 'RemainingDuration' } as const;
 
@@ -991,7 +985,7 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
   const crossProjectRelations = new Set<string>();
   const ownProjectObjId = scope.projectObjectId;
   const lagKeyOf = (relEl: Element): string => lagRecordKey(getElementInt(relEl, 'PredecessorActivityObjectId', -1),
-    SEQUENCE_TYPE_BY_P6[getElementText(relEl, 'Type')] ?? 'FINISH_START');
+    sequenceTypeFromP6Token(getElementText(relEl, 'Type')));
   const lagKeyCount = new Map<string, number>();
   for (const relEl of relElements) {
     const key = `${getElementInt(relEl, 'SuccessorActivityObjectId', -1)}>${lagKeyOf(relEl)}`;
@@ -1034,7 +1028,7 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
       id: generateId('seq'),
       predecessorId: predId,
       successorId: succId,
-      type: SEQUENCE_TYPE_BY_P6[p6Type] ?? 'FINISH_START',
+      type: sequenceTypeFromP6Token(p6Type),
       lagDays: 0,
     };
     const predTask = leafById.get(predId);

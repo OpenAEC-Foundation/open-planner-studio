@@ -1,3 +1,4 @@
+import { errorText } from '@/utils/errors';
 import { cleanupRecoverySourceCopies, sourceCopyReferenceKey, writeRecoverySourceCopy, type RecoverySourceCopy } from './recoverySourceCopies';
 import { ifcSourceMetaFields, type RecoveryIfcSource } from './recoveryIfcSource';
 import { snapshotIdentityFields, type RecoverySnapshotIdentities } from './recoveryIdentity';
@@ -582,7 +583,7 @@ async function loadTauri(): Promise<LoadedRecovery> {
           });
         } catch (err) {
           console.error('Recovery: kon documentsnapshot niet lezen:', d.id, err);
-          readFailures.push({ id: d.id, detail: err instanceof Error ? err.message : String(err) });
+          readFailures.push({ id: d.id, detail: errorText(err) });
         }
       }
       if (docs.length > 0 || readFailures.length > 0) {

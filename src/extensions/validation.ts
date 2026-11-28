@@ -1,3 +1,4 @@
+import { errorText } from '@/utils/errors';
 import type {
   CatalogEntry,
   CatalogIssue,
@@ -438,7 +439,7 @@ function manifestJsonFromComment(code: string): ParseResult<unknown> | null {
     try {
       found = { ok: true, value: JSON.parse(tail.slice(0, end + 1)) as unknown, warnings: [] };
     } catch (error) {
-      found = fail(`@manifest bevat ongeldige JSON: ${error instanceof Error ? error.message : String(error)}`);
+      found = fail(`@manifest bevat ongeldige JSON: ${errorText(error)}`);
     }
   }
 

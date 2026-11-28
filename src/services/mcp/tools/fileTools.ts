@@ -1,3 +1,5 @@
+import { errorText } from '@/utils/errors';
+import { dirnameOf } from '@/utils/filePath';
 import { ScopeEscapeError } from '../fileScopeError';
 // MCP-bridge — de TWEE BESTANDS-TOOLS.
 //
@@ -234,12 +236,12 @@ export async function realFs(): Promise<McpFileFs> {
       }),
     },
     writeNewUserBytes: async (p, bytes) => {
-      const dir = p.replace(/\\/g, '/').replace(/\/[^/]*$/, '');
+      const dir = dirnameOf(p).replace(/\\/g, '/');
       if (dir) await mkdir(dir, { recursive: true });
       await writeNewUserBytesTauri(p, bytes);
     },
     writeTextFile: async (p, content) => {
-      const dir = p.replace(/\\/g, '/').replace(/\/[^/]*$/, '');
+      const dir = dirnameOf(p).replace(/\\/g, '/');
       if (dir) await mkdir(dir, { recursive: true }); // no-op wanneer de map al bestaat
       await writeUserTextFileTauri(p, content); // `overwrite: true` mag een bestaand IFC nooit afkappen
     },
@@ -476,7 +478,7 @@ export const fileTools: McpToolDef[] = [
       try {
         fs = await fileToolDeps.getFs();
       } catch (e) {
-        return toolError(ctx, 'INTERNAL', e instanceof Error ? e.message : String(e));
+        return toolError(ctx, 'INTERNAL', errorText(e));
       }
 
       let path: string;
@@ -501,7 +503,7 @@ export const fileTools: McpToolDef[] = [
           );
         }
       } catch (e) {
-        return toolError(ctx, e instanceof ScopeEscapeError ? 'SCOPE' : 'INTERNAL', `Could not check the target path: ${e instanceof Error ? e.message : String(e)}`);
+        return toolError(ctx, e instanceof ScopeEscapeError ? 'SCOPE' : 'INTERNAL', `Could not check the target path: ${errorText(e)}`);
       }
 
       // Na de fs-awaits opnieuw: de gebruiker kan intussen gepauzeerd, alleen-lezen gezet, een
@@ -617,7 +619,7 @@ export const fileTools: McpToolDef[] = [
             `The app does not know whether '${path}' was written correctly: something changed in the folder during the write. ` +
             'Nothing was restored or cleaned up. Check the file, or export again to a new file name.');
           const cause = e instanceof ByteWriteError && e.cause !== undefined ? e.cause : e;
-          return toolError(ctx, e instanceof ScopeEscapeError ? 'SCOPE' : 'INTERNAL', `Writing to '${path}' failed: ${cause instanceof Error ? cause.message : String(cause)}`);
+          return toolError(ctx, e instanceof ScopeEscapeError ? 'SCOPE' : 'INTERNAL', `Writing to '${path}' failed: ${errorText(cause)}`);
         }
         const settling = ctx.app.store.getState().settleFingerprintAfterExport(state.activeDocumentId, output.prepared ? output.prepared.bytes : output.content);
         if (settling) await settling;
@@ -700,7 +702,7 @@ export const fileTools: McpToolDef[] = [
       try {
         fs = await fileToolDeps.getFs();
       } catch (e) {
-        return toolError(ctx, 'INTERNAL', e instanceof Error ? e.message : String(e));
+        return toolError(ctx, 'INTERNAL', errorText(e));
       }
 
       let path: string;
@@ -711,7 +713,7 @@ export const fileTools: McpToolDef[] = [
         const escaped = await fs.confine?.(path);
         if (escaped) return toolError(ctx, 'SCOPE', escaped);
       } catch (e) {
-        return toolError(ctx, e instanceof ScopeEscapeError ? 'SCOPE' : 'INTERNAL', `Could not check the source path: ${e instanceof Error ? e.message : String(e)}`);
+        return toolError(ctx, e instanceof ScopeEscapeError ? 'SCOPE' : 'INTERNAL', `Could not check the source path: ${errorText(e)}`);
       }
       // `content` blijft '' voor een binair formaat — puur voor `formatOf` (verderop) om te sniffen
       // op CSV/P6-XML/MSPDI-XML-inhoud; het OPSLAGDOEL-besluit hangt niet af van `formatOf`'s
@@ -729,7 +731,7 @@ export const fileTools: McpToolDef[] = [
         input = await readFormatInput(path, fs, readOptions);
       } catch (e) {
         const code = e instanceof ScopeEscapeError ? 'SCOPE' : e instanceof FileTextDecodingError ? 'VALIDATION' : 'NOT_FOUND';
-        return toolError(ctx, code, `Could not read '${path}': ${e instanceof Error ? e.message : String(e)}`);
+        return toolError(ctx, code, `Could not read '${path}': ${errorText(e)}`);
       }
       const content = input.text ?? '';
       const headlessBytes = keepsForeignOnly ? input.bytes : undefined;
@@ -747,7 +749,7 @@ export const fileTools: McpToolDef[] = [
             async candidate => await fs.confine?.(candidate) ? null : fs.readFile(candidate), fs);
         }
       } catch (e) {
-        return toolError(ctx, 'VALIDATION', `'${path}' could not be read as a schedule: ${e instanceof Error ? e.message : String(e)}`);
+        return toolError(ctx, 'VALIDATION', `'${path}' could not be read as a schedule: ${errorText(e)}`);
       }
 
       const format = formatOf(path, content);

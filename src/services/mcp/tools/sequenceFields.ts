@@ -1,13 +1,10 @@
 import type { Sequence, SequenceType } from '@/types/sequence';
+import { SEQUENCE_TYPES, SEQUENCE_TYPE_ABBREV } from '@/types/sequence';
+import { invertRecord } from '@/utils/collections';
 
-export const SEQ_TYPES: SequenceType[] = ['FINISH_START', 'FINISH_FINISH', 'START_START', 'START_FINISH'];
+export const SEQ_TYPES: SequenceType[] = [...SEQUENCE_TYPES];
 
-const SEQ_TYPE_ALIASES: Record<string, SequenceType> = {
-  FS: 'FINISH_START',
-  FF: 'FINISH_FINISH',
-  SS: 'START_START',
-  SF: 'START_FINISH',
-};
+const SEQ_TYPE_ALIASES: Record<string, SequenceType> = invertRecord(SEQUENCE_TYPE_ABBREV);
 
 export const SEQ_TYPE_SHORT = Object.keys(SEQ_TYPE_ALIASES);
 
@@ -30,12 +27,7 @@ export function selfRelationReason(taskId: string): string {
 }
 
 export function seqAbbrev(type: SequenceType): string {
-  switch (type) {
-    case 'FINISH_START': return 'FS';
-    case 'START_START': return 'SS';
-    case 'FINISH_FINISH': return 'FF';
-    case 'START_FINISH': return 'SF';
-  }
+  return SEQUENCE_TYPE_ABBREV[type];
 }
 
 export function lagLabel(seq: Pick<Sequence, 'lagDays' | 'lagPercent'>): string {

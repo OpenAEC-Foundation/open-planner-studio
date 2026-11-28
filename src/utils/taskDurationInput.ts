@@ -2,6 +2,7 @@ import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { taskCountsInWorkdays } from '@/engine/scheduler/conventions/durationMeasure';
 import { durationMinutesOf, elapsedMinutesOf } from '@/engine/scheduler/duration';
 import { parseInstant } from '@/utils/dateUtils';
+import { parseFlexibleDecimal } from '@/utils/decimalInput';
 import type { WorkCalendar } from '@/types/calendar';
 import type { EffectiveSchedulingOptions } from '@/types/project';
 import type { Task, TaskDurationUnit } from '@/types/task';
@@ -39,7 +40,7 @@ const MAX_SAFE_MINUTES = Number.MAX_SAFE_INTEGER;
 const NUMBER = String.raw`(\d+(?:[.,]\d+)?)`;
 
 function toNumber(text: string): number {
-  return Number(text.replace(',', '.'));
+  return parseFlexibleDecimal(text);
 }
 
 function dayAmount(value: number): number | null {

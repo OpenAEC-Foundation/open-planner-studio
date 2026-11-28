@@ -1,3 +1,4 @@
+import { errorText } from '@/utils/errors';
 import { appStoreContext, useAppStore, type AppStoreContext } from '@/state/appStore';
 import { mcpTransactions } from '@/state/mcpTransaction';
 import { createMcpTransactions, type McpTransactions } from '@/state/runtime/createMcpTransactions';
@@ -149,7 +150,7 @@ export async function attemptBridgeStart(deps: AttemptStartDeps): Promise<boolea
     await deps.invoke('mcp_bridge_start', { port: deps.port, token: deps.token });
     return true;
   } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
+    const message = errorText(e);
     deps.setStatus({ state: 'port-busy', port: deps.port, message });
     return false;
   }

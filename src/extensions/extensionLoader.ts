@@ -1,3 +1,4 @@
+import { errorText } from '@/utils/errors';
 import type {
   ExtensionManifest,
   ExtensionPlugin,
@@ -220,7 +221,7 @@ function quarantineRecord(id: string, raw: RawStoredExtension, reason: string): 
 }
 
 function reportStorageWriteFailure(id: string, error: unknown): void {
-  const message = error instanceof Error ? error.message : String(error);
+  const message = errorText(error);
   useAppStore.getState().setExtensionPersistenceError(id, message);
   appLog.emit('error', 'Extensies', `Status van "${id}" kon niet worden opgeslagen: ${message}`);
 }
@@ -341,7 +342,7 @@ export async function enableExtension(
     } catch (cleanupErr) {
       console.error(`[Extensies] Cleanup na mislukte activatie van "${id}" faalde:`, cleanupErr);
     }
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorText(err);
     store.setExtensionStatus(id, 'error', message);
     console.error(`[Extensies] Activeren van "${id}" mislukt:`, err);
   } finally {
@@ -434,7 +435,7 @@ export async function loadAllExtensions(
         await enableExtension(ext.id, storage);
       }
     } catch (err) {
-      const reason = err instanceof Error ? err.message : String(err);
+      const reason = errorText(err);
       const quarantined: QuarantinedExtension = {
         kind: 'quarantined',
         quarantineId: quarantineIdForStorageKey(raw.storageKey),

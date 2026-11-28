@@ -13,6 +13,7 @@ import {
 } from '@/services/subdayIo';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Sequence, SequenceType } from '@/types/sequence';
+import { SEQUENCE_TYPE_ABBREV, seqTypeFromAbbrev } from '@/types/sequence';
 import type {
   P6ActivityType,
   P6CompletePctType,
@@ -417,20 +418,12 @@ function relationTypeOf(
   issues: XerEnumFallback[],
 ): { sequence: SequenceType; source: 'FS' | 'SS' | 'FF' | 'SF' } {
   const token = raw.trim().toUpperCase();
-  const mapping: Record<string, { sequence: SequenceType; source: 'FS' | 'SS' | 'FF' | 'SF' }> = {
-    PR_FS: { sequence: 'FINISH_START', source: 'FS' },
-    PR_SS: { sequence: 'START_START', source: 'SS' },
-    PR_FF: { sequence: 'FINISH_FINISH', source: 'FF' },
-    PR_SF: { sequence: 'START_FINISH', source: 'SF' },
-    FS: { sequence: 'FINISH_START', source: 'FS' },
-    SS: { sequence: 'START_START', source: 'SS' },
-    FF: { sequence: 'FINISH_FINISH', source: 'FF' },
-    SF: { sequence: 'START_FINISH', source: 'SF' },
-  };
-  const known = mapping[token];
-  if (known) return known;
-  fallback(issues, 'relation', raw, 'FS', 'TASKPRED', 'pred_type', row.line);
-  return mapping.PR_FS;
+  const sequence = seqTypeFromAbbrev(token) ?? seqTypeFromAbbrev(token.replace(/^PR_/, ''));
+  if (!sequence) {
+    fallback(issues, 'relation', raw, 'FS', 'TASKPRED', 'pred_type', row.line);
+    return { sequence: 'FINISH_START', source: 'FS' };
+  }
+  return { sequence, source: SEQUENCE_TYPE_ABBREV[sequence] };
 }
 
 function wbsTaskId(projectId: string, wbsId: string): string {

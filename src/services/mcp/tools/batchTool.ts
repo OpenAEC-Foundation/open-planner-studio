@@ -1,3 +1,4 @@
+import { errorText } from '@/utils/errors';
 import { keepsRecordedDates } from '@/state/recordedDateEditGate';
 import { getTool } from '../toolIndex';
 import { ATOMIC_ITEM_TOOLS, validateToolArgs } from '../schemaValidate';
@@ -198,7 +199,7 @@ export function executeSteps(
         argsJson: compactJson(args), resultJson: compactJson(outcome.data),
       });
     } catch (e) {
-      const message = e instanceof Error ? e.message : String(e);
+      const message = errorText(e);
       report[i].status = 'gefaald';
       report[i].error = message;
       substeps.push({

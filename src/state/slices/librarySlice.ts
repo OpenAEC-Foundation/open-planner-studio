@@ -1,3 +1,4 @@
+import { errorText } from '@/utils/errors';
 import { castDraft, current } from 'immer';
 import i18next from 'i18next';
 import type { AppSlice, AppSliceFactory, NotifyInput } from './types';
@@ -174,7 +175,7 @@ export async function persistLibrary(
     s.notify({
       severity: 'error',
       messageKey: 'notifications.librarySaveFailed',
-      detail: err instanceof Error ? err.message : String(err),
+      detail: errorText(err),
       dedupeKey: 'library-save',
     });
   }

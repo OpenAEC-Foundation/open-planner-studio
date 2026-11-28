@@ -1,3 +1,4 @@
+import { errorText } from '@/utils/errors';
 import { fetchTextAsset, type TextAssetFetch } from '@/utils/textAsset';
 import { buildEnvelope, toolError } from './runtime';
 import type { McpContext, McpToolDef, McpToolResult } from '../contracts';
@@ -77,7 +78,7 @@ export async function loadPlanningGuide(
     try {
       return await fetchTextAsset(`${base}${path}`, fetchImpl);
     } catch (e) {
-      missing.push({ path, url: publicAssetUrl(path), reason: e instanceof Error ? e.message : String(e) });
+      missing.push({ path, url: publicAssetUrl(path), reason: errorText(e) });
       return undefined;
     }
   };

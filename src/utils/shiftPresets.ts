@@ -2,6 +2,7 @@ import type { ParseKeys } from 'i18next';
 import type { WorkCalendar, WorkTimeBands } from '@/types/calendar';
 import { workDaysFromBands } from '@/services/subdayIo';
 import { makeBands } from '@/utils/effectiveWorkTime';
+import { pad2 } from '@/utils/dateUtils';
 export { seedScalarBands, seedScalarWorkTime } from '@/utils/effectiveWorkTime';
 
 export type ShiftPresetKey = 'day' | 'two-shift' | 'three-shift' | 'night' | 'continuous';
@@ -74,9 +75,8 @@ const PRESET_DESCRIPTION_LABEL: Record<ShiftPresetKey, string> = {
 
 export function presetDescription(key: ShiftPresetKey): string {
   const p = shiftPresetPatch(key);
-  const pad = (h: number) => String(h).padStart(2, '0');
   const days = p.workDays.length >= 7 ? 'alle dagen' : 'ma-vr';
-  return `${PRESET_DESCRIPTION_LABEL[key]}: ${days} ${pad(p.workStartHour)}:00-${pad(p.workEndHour)}:00`;
+  return `${PRESET_DESCRIPTION_LABEL[key]}: ${days} ${pad2(p.workStartHour)}:00-${pad2(p.workEndHour)}:00`;
 }
 
 const LEGACY_DEFAULT_DESCRIPTIONS: readonly string[] = [

@@ -1,3 +1,5 @@
+import { parseFlexibleDecimal } from '@/utils/decimalInput';
+
 export type DurationUnit = 'days' | 'hours' | 'auto';
 
 export interface DurationSuffixes {
@@ -16,7 +18,7 @@ export function parseDuration(input: string, effHoursPerDay: number): number | n
   if (typeof input !== 'string') return null;
   const s = input.trim().toLowerCase();
   if (s === '') return null;
-  const num = (text: string) => Number(text.replace(',', '.'));
+  const num = parseFlexibleDecimal;
   const result = (minutes: number): number | null => {
     const rounded = Math.round(minutes);
     return Number.isSafeInteger(rounded) && rounded >= 0 ? rounded : null;

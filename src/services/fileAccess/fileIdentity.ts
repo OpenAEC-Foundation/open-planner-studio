@@ -1,3 +1,4 @@
+import { errorText } from '@/utils/errors';
 export interface FileIdentityInfo {
   isFile: boolean;
   dev: number | null;
@@ -18,7 +19,7 @@ function usableIdentity(info: FileIdentityInfo): boolean {
 }
 
 export function missingTarget(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error);
+  const message = errorText(error);
   return message.startsWith('failed to get metadata of path: ')
     && message.includes(' with error: ') && message.endsWith(' (os error 2)');
 }

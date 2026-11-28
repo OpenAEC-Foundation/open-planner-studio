@@ -1,6 +1,6 @@
 import type { Task } from '@/types/task';
 import type { CPMResult } from '@/engine/scheduler/CPMSolver';
-import { basename } from '@/utils/filePath';
+import { basename, stripExtension } from '@/utils/filePath';
 import { shownStart, shownFinish } from '@/utils/taskDates';
 import { parseInstant } from '@/utils/dateUtils';
 import { isLeafTask, isSummaryTask } from '@/utils/taskHierarchy';
@@ -31,7 +31,7 @@ export function documentTitle(
   projectCode?: string | null,
 ): string {
   if (filePath) {
-    return basename(filePath).replace(/\.[^.]+$/, '');
+    return stripExtension(basename(filePath));
   }
   if (projectCode) return nameWithProjectCode(projectName, projectCode);
   return projectName || '';

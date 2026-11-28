@@ -13,6 +13,7 @@
  * is. Tot dan wacht de runner hoogstens `FOREIGN_SCAN_START_TIMEOUT_MS`, daarna per verzoek de ruime rekentijd
  * (`timeoutMs`). Na een terugval is de Worker gestopt en zijn de luisteraars weg: een laat bericht doet niets.
  */
+import { errorText } from '@/utils/errors';
 import { scanForeignToOpen, type ForeignScanOutcome, type ForeignScanResult, type OpenedForeignScan, type OpenedForeignScanOutcome } from './foreignScan';
 import type { ForeignScanWorkerRequest, ForeignScanWorkerResponse } from './foreignScanHandler';
 import type { TargetScanStep } from './targetModelScan';
@@ -125,7 +126,7 @@ export async function withScanWorker<T>(
       try {
         active.postMessage({ id: lastId, ...request } as ForeignScanWorkerRequest);
       } catch (error) {
-        fail(new ScanWorkerUnavailable(error instanceof Error ? error.message : String(error)));
+        fail(new ScanWorkerUnavailable(errorText(error)));
       }
     });
   };
