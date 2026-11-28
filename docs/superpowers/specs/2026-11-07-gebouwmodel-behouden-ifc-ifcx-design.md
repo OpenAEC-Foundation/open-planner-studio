@@ -499,18 +499,21 @@ Elk gewijzigd of vervallen vreemd stuk staat in de **wijzigingslijst** (id, oude
 Of een attribuut optioneel is, toetst de app niet zelf; `ifcopenshell.validate` in CI vangt de rest (§10). Melding na
 opslaan, via het meldingenkanaal, per geslaagde schrijfactie met de naam van het geschreven bestand: "bron.ifc: 3
 IFC-gegevens buiten de planning verwezen naar iets wat uit de planning is verwijderd. Ze zijn bij het opslaan aangepast
-of verwijderd." Elke geslaagde schrijfactie met een niet-lege lijst meldt haar eigen telling als gewone melding
+of verwijderd." Elke geslaagde schrijfactie met een niet-lege lijst waarvoor de telling niet vooraf is getoond, meldt haar eigen telling
 (fixronde 3 van #1199); wat die melding niet kan, staat in knownbug 2357. De melding bij het wissen heeft sinds PR 7
 de knop *Ongedaan maken* (keuze 8b, §11): dezelfde knop als de melding over de uren van andere resources van main
 (`watchNotice` in `otherWorkNotice.ts`). Ze staat er zolang de melding zichtbaar is, de wisstap de stap van Ctrl+Z van
 het actieve document is en de flag aan staat, ook na een opslag en tijdens een lopende opslag: Ctrl+Z na opslaan zet de
 stukken bij de volgende opslag terug (hieronder). Een nieuwere stap, Ctrl+Z, een ander tabblad of de flag uit haalt de
 melding weg; Ctrl+Y meldt opnieuw, met de knop. Bij een volle stapel kan ze ontbreken (knownbug 2357).
-Vóór elke opslag van het document met gewijzigde of vervallen stukken op de lijst vraagt de app eerst of het mag, met hun
+Vóór elke handmatige opslag van het document met gewijzigde of vervallen stukken op de lijst vraagt de app eerst of het mag, met hun
 aantal (besluit van de eigenaar, 25 november 2026: "1 maar wel met een optie om het niet meer te tonen"); teruggezette
-stukken tellen niet mee, dus Ctrl+Z na opslaan en dan opslaan vraagt niets. Met die vraag aan
-komt er geen telling achteraf: de vraag is de telling. Met de vraag uit ("Niet meer vragen", een instelling per
-apparaat) en bij een export blijft de telling na het opslaan. Automatisch opslaan wacht op een besluit van de eigenaar.
+stukken tellen niet mee, dus Ctrl+Z na opslaan en dan opslaan vraagt niets. Een beantwoorde vraag toont de telling vooraf.
+Met de vraag uit ("Niet meer vragen", een instelling per apparaat) en bij een export blijft de telling na het opslaan.
+Automatisch opslaan stelt zelf de vraag (besluit eigenaar 27 november 2026).
+Na *Opslaan* meldt Automatisch opslaan later verlies achteraf zolang hetzelfde
+document open is en naar hetzelfde doel schrijft (besluit eigenaar 28 november 2026). Na sluiten, vervangen of een
+ander schrijfdoel vraagt het opnieuw. Na *Annuleren* wacht het voor dit document tot de planner zelf opslaat.
 Detail: "De vraag vóór het opslaan" in `.claude/rules/tauri-ifc.md`.
 
 Dezelfde regel geldt voor vreemde gegevens **binnen** een eigen stuk: de onbekende JSON-sleutels (§4.2) en de
