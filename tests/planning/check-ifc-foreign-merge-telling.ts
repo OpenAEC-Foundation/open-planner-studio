@@ -282,6 +282,53 @@ for (const file of ['eigen-plus-model.ifc', `${EXAMPLES}/03-kantoorgebouw-zuidas
   } catch (e) { others.push(`${shown} · voorbereiding catalogusreeksen mislukt: ${(e as Error).message}`); }
 }
 
+{
+  const VasteKlok = Date;
+  let offset = 0;
+  class VerspringendeKlok extends VasteKlok {
+    constructor(...args: unknown[]) {
+      if (args.length === 0) { offset += 61_000; super(VasteKlok.now() + offset); }
+      else super(...(args as [number]));
+    }
+    static now(): number { offset += 61_000; return VasteKlok.now() + offset; }
+  }
+  const reeks = async (file: string) => {
+    const bytes = bytesOf.get(file)!;
+    const opened = await openForeign(bytes);
+    const uit = [] as { label: string; ok: boolean; kinds: string[]; sig: string[]; fout: string }[];
+    for (const edit of plannerEdits(opened, 5)) {
+      try {
+        const d = await applyEdit(edit, cloneDomain(opened));
+        const r = await tryMerge(d, opened.ifcSource!);
+        uit.push({ label: edit.label, ok: r.ok, kinds: r.ok ? [] : [...r.kinds].sort(),
+          sig: r.ok ? [] : r.error.cases.map(refusalSignature).sort(), fout: '' });
+      } catch (e) {
+        uit.push({ label: edit.label, ok: false, kinds: [], sig: [],
+          fout: e instanceof EditNotAppliedError ? e.outcome : `fout: ${(e as Error).message.slice(0, 120)}` });
+      }
+    }
+    return uit;
+  };
+  for (const file of ['latin1.ifc', 'eigen-plus-model.ifc']) {
+    reseed(0x804);
+    const vast = await reeks(file);
+    globalThis.Date = VerspringendeKlok as DateConstructor;
+    let lopend;
+    try {
+      reseed(0x804);
+      lopend = await reeks(file);
+    } finally { globalThis.Date = VasteKlok; }
+    if (vast.length !== lopend.length) others.push(`${file}: reekslengte onder verspringende klok wijkt af (${vast.length} vs ${lopend.length})`);
+    for (let i = 0; i < Math.min(vast.length, lopend.length); i++) {
+      if (JSON.stringify(vast[i]) !== JSON.stringify(lopend[i])) {
+        others.push(`${file} · ${vast[i].label}: vaste klok ${JSON.stringify(vast[i])} ≠ verspringende klok ${JSON.stringify(lopend[i])}`);
+      }
+    }
+    console.log(`verspringende klok: ${file}: ${vast.length} bewerkingen, ${vast.filter(v => v.ok).length} geschreven, `
+      + `${vast.length - vast.filter(v => v.ok).length} geweigerd — gelijk aan de vaste klok`);
+  }
+}
+
 // ── De tabellen ──
 const KINDS: EditKind[] = [
   'niets', 'andere-ouder', 'niveau-hoger', 'volgorde-kinderen', 'relatie-erbij', 'taak-wissen', 'taak-erbij', 'hernoemen', 'duur',
