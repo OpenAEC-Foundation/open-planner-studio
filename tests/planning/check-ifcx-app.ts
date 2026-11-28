@@ -1195,6 +1195,7 @@ await check('een eerder geschreven IFCX met een open vraag kan rechtstreeks teru
       '            },', '            "wbsAutoNumber": {',
     ].join('\n'));
     const canadaPath = join(dir, 'oud-documentschema-canada.ifcx');
+    assert.ok(legacyCanada.includes('"ifcSchemaUnconfirmed"'), 'de oude velddefinitie staat in de invoer');
     writeFileSync(canadaPath, legacyCanada);
     assert.equal(classifyIfcx(bytesAt(canadaPath)), 'own', 'oud documentschema met Canadese kalender is een eigen bestand');
     const caStore = await openAt(canadaPath, IFCX_ON);
@@ -1209,8 +1210,6 @@ await check('een eerder geschreven IFCX met een open vraag kan rechtstreeks teru
     assert.ok(!text(savedCanada).includes('"ifcSchemaUnconfirmed"'), 'na opslaan is de teruggezette definitie weg');
     const savedDocument = JSON.parse(text(savedCanada));
     assert.deepEqual(savedDocument.schemas[ATTRIBUTE.document], canadaDocument.schemas[ATTRIBUTE.document], 'na opslaan is het documentschema het huidige');
-    assert.equal(readIfcx(savedCanada).calendar.generation?.ruleSetId, 'CA');
-    assert.deepEqual(readIfcx(savedCanada).calendar.holidays, generated.holidays);
     const caReopened = await openAt(canadaPath, IFCX_ON);
     assert.deepEqual(errors(caReopened), []);
     assert.deepEqual(caReopened.getState().calendar, caCalendar, 'de Canadese kalender komt met dezelfde feestdagen terug');
