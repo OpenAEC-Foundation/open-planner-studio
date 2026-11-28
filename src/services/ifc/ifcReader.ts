@@ -2863,7 +2863,7 @@ function extractBaselines(
   entityMap: Map<string, StepEntity>,
   taskStepIdMap: Map<string, string>,
 ): { baselines: Baseline[]; activeBaselineId: string | null; comparedBaselineIds: ComparedBaselineIds;
-  orphanGuids: Record<string, string> } {
+  orphanGuids: Record<string, string | number> } {
   const guidToTaskId = new Map<string, string>();
   for (const e of entities) {
     if (e.type !== 'IFCTASK') continue;
@@ -2874,7 +2874,7 @@ function extractBaselines(
   let baselines: Baseline[] = [];
   let activeBaselineId: string | null = null;
   let comparedRaw: unknown = null;
-  let taskGuids: Record<string, string> | null = null;
+  let taskGuids: Record<string, string | number> | null = null;
 
   for (const e of entities) {
     if (e.type !== 'IFCPROPERTYSET' || stripQuotes(e.args[2] || '') !== PSET.Baselines) continue;
@@ -2897,19 +2897,19 @@ function extractBaselines(
         try {
           const parsed: unknown = JSON.parse(raw);
           if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-            taskGuids = parsed as Record<string, string>;
+            taskGuids = parsed as Record<string, string | number>;
           }
         } catch { }
       }
     }
   }
 
-  const orphanGuids: Record<string, string> = {};
+  const orphanGuids: Record<string, string | number> = {};
   for (const b of baselines) {
     if (!Array.isArray(b.tasks)) { b.tasks = []; continue; }
     for (const bt of b.tasks as BaselineTask[]) {
       const guid = taskGuids?.[bt.taskId] ?? ifcGuid(bt.taskId);
-      const remapped = guidToTaskId.get(guid);
+      const remapped = typeof guid === 'string' ? guidToTaskId.get(guid) : undefined;
       if (remapped) bt.taskId = remapped;
       else orphanGuids[bt.taskId] = guid;
     }

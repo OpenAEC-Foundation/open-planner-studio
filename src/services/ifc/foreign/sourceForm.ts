@@ -149,9 +149,9 @@ export function orphanRowsWithoutId<T extends { tasks: readonly Task[]; baseline
  * aannam (`assumedRowGuid`). Een GlobalId die er al staat (een taak die de planner in deze sessie wiste) blijft.
  */
 export function withOrphanRowGuids<T extends { tasks: readonly Task[]; baselines?: readonly Baseline[];
-  ifcGlobalIds?: Readonly<Record<string, string>> | null }>(planning: T, guidOf: (taskId: string) => string | undefined): T {
+  ifcGlobalIds?: Readonly<Record<string, string | number>> | null }>(planning: T, guidOf: (taskId: string) => string | number | undefined): T {
   const live = new Set(planning.tasks.map(t => t.id));
-  let guids: Record<string, string> | undefined;
+  let guids: Record<string, string | number> | undefined;
   for (const b of planning.baselines ?? []) for (const row of b.tasks) {
     const seed = ifcObjectSeed('task', row.taskId);
     if (!row.taskId || live.has(row.taskId) || (guids ?? planning.ifcGlobalIds)?.[seed] !== undefined) continue;
@@ -166,7 +166,7 @@ export function withOrphanRowGuids<T extends { tasks: readonly Task[]; baselines
  * gezet door `extractBaselines` in `ifcReader.ts`). Geen tweede afleiding: een rij die de lezer niet als wees las, geeft
  * `undefined`, en de writer houdt dan zijn eigen keuze.
  */
-export function assumedRowGuid(reading: Pick<ImportResult, 'baselineOrphanGuids'>): (taskId: string) => string | undefined {
+export function assumedRowGuid(reading: Pick<ImportResult, 'baselineOrphanGuids'>): (taskId: string) => string | number | undefined {
   const guids = new Map(Object.entries(reading.baselineOrphanGuids ?? {}));
   return taskId => guids.get(taskId);
 }
