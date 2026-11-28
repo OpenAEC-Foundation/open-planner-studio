@@ -2088,8 +2088,8 @@
   "ifcExportWithoutModel": {
     "option": "Zonder gebouwmodel",
     "title": "Exporteren zonder gebouwmodel?",
-    "body": "Het nieuwe bestand bevat alleen de planning. Het gebouwmodel en de gegevens van een ander programma gaan niet mee. Het geopende bestand blijft ongewijzigd. Wil je doorgaan?",
-    "bodyWithPool": "Het projectbestand bevat alleen de planning; de resourcebibliotheek komt in een tweede bestand. Het gebouwmodel en de gegevens van een ander programma gaan niet mee. Het geopende bestand blijft ongewijzigd. Wil je doorgaan?",
+    "body": "Het nieuwe bestand bevat alleen de planning. Het gebouwmodel en de gegevens van het andere programma gaan niet mee: de koppelingen tussen taken en modelonderdelen, de werkschema's en baselines van dat programma met hun taken, de eigenschapswaarden en de herkomst (owner history). Het geopende bestand blijft ongewijzigd. Wil je doorgaan?",
+    "bodyWithPool": "Het projectbestand bevat alleen de planning; de resourcebibliotheek komt in een tweede bestand. Het gebouwmodel en de gegevens van het andere programma gaan niet mee: de koppelingen tussen taken en modelonderdelen, de werkschema's en baselines van dat programma met hun taken, de eigenschapswaarden en de herkomst (owner history). Het geopende bestand blijft ongewijzigd. Wil je doorgaan?",
     "continue": "Exporteren",
     "cancel": "Annuleren"
   },

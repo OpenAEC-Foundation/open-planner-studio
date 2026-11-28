@@ -2088,8 +2088,8 @@
   "ifcExportWithoutModel": {
     "option": "Without building model",
     "title": "Export without building model?",
-    "body": "The new file will contain only the schedule. The building model and data from another program are not included. The open file will remain unchanged. Do you want to continue?",
-    "bodyWithPool": "The project file will contain only the schedule; the resource library goes into a second file. The building model and data from another program are not included. The open file will remain unchanged. Do you want to continue?",
+    "body": "The new file will contain only the schedule. The building model and the other program's data are not included: the links between tasks and model elements, that program's work schedules and baselines with their tasks, its property values and its origin (owner history). The open file will remain unchanged. Do you want to continue?",
+    "bodyWithPool": "The project file will contain only the schedule; the resource library goes into a second file. The building model and the other program's data are not included: the links between tasks and model elements, that program's work schedules and baselines with their tasks, its property values and its origin (owner history). The open file will remain unchanged. Do you want to continue?",
     "continue": "Export",
     "cancel": "Cancel"
   },
