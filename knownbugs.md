@@ -1677,6 +1677,16 @@ en noem het in je rapport of PR-tekst.
     stuk één uur korter. De store schrijft meteen 1,875 d, maar de getekende rand blijft op woensdag 16:00; pas F5
     zet hem op 15:00. Proef uit de review van #1249, niet in de browser. — B
 
+2446. **Na opslaan en heropenen staat automatisch WBS-nummeren aan, terwijl het in de planner uit stond.** Flag aan
+    nagespeeld; flag uit niet nagegaan. `tests/fixtures/ifc-foreign/twee-werkplannen.ifc` heeft de codes 1, 1.1, 1.2 en 9
+    en noemt `wbsAutoNumber` niet; openen leidt dan niets af (`inferWbsAutoNumberOnOpen`, `src/utils/wbs.ts`), dus de
+    instelling is leeg en telt als uit. Verwijder `Inspectie` (code 9) met `planner_delete_tasks` en sla op: het bestand
+    noemt `wbsAutoNumber` nog steeds niet (`writeIfcParts` schrijft het alleen als het gezet is, `withProjectSource` in
+    `src/services/ifc/foreign/sourceForm.ts` kijkt alleen naar een gezette waarde). Bij heropenen kloppen de codes 1, 1.1,
+    1.2 wel met de afgeleide nummering, dus zet openen `wbsAutoNumber: true`. Daarna nummert de planner bij invoegen,
+    verplaatsen en inspringen de codes opnieuw. Gevonden door de testmachine (`scripts/testmachine-804/run.ts`, `--seed 101`,
+    ronde 98, orakel 1: `writeIFC` van de toestand vóór opslag tegen die na heropenen). — B
+
 2450. **Een tekst in een terugvalletter kan zonder melding uit de vector-PDF wegvallen als er een tweede terugvalletter
     geladen is die niets tekent.** `paginateVectorToPdfBytes` (`src/services/print/paginateVector.ts`) laadt elke
     terugvalletter (de `fallbackFonts` van de aanroeper en de CJK-aanbieders van een extensie) waarvan `covers` een
