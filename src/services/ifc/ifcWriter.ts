@@ -338,7 +338,6 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
   let appId: number;
   if (merge?.appSourceId !== undefined) {
     appId = merge.appSourceId;
-    ctx.idMap.set('_app', appId);
   } else {
     const appOrgId = addLine(ctx, '_apporg', `IFCORGANIZATION($,'OpenAEC Foundation',$,$,$)`);
     appId = addLine(ctx, '_app', `IFCAPPLICATION(#${appOrgId},${ifcStr(OPS_APP_VERSION)},'Open Planner Studio','OPS')`);
