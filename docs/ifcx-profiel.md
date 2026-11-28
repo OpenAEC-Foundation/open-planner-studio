@@ -179,7 +179,11 @@ Het pad van een nieuw object volgt uit zijn GlobalId, met één functie heen en 
 - In een eigen planningsbestand met bronverwijzing houden overgenomen objecten hun exacte IFCX-pad, ook
   `/planning/work-0`. Onderlinge verwijzingen gebruiken hetzelfde pad. De app bewaart afwijkende paden bij
   de GlobalIds in `ifcxReferences.sourcePaths`. Zo blijft een pad bruikbaar als STEP tijdens het schrijven
-  een intern id afleidt. De strikte toets op de eigen schrijfvorm geldt ook voor dit bestand.
+  een intern id afleidt. De lezer staat afgeweken paden alleen toe in profiel `1.2.0` met een
+  `openaec::ops::modelSource` in het bestand (`sourcePathsAllowed` in `ifcxReader.ts`); de schrijver neemt ze
+  over uit `ifcxReferences.sourcePaths` (`pathsOf` in `projection.ts`, bewaard per GlobalId in `filePlanning` in
+  `ifcxWriter.ts`) en de lezer leest ze terug als `sourcePaths` (`uniquePathGlobalId` in `ifcxReader.ts`). De
+  strikte toets op de eigen schrijfvorm geldt ook voor dit bestand.
 
 **Waarom dat één-op-één is.** Binnen de eerste vorm is de afbeelding een omzetting van dezelfde 128 bits, heen en
 terug. Binnen de tweede vorm geeft elk teken vier vaste cijfers, dus verschillende teksten geven verschillende paden en
@@ -288,10 +292,18 @@ lege verhoging naar `1.2.0`. Alleen gebruikte attributen krijgen hun schema. De 
 `dataVersion: "1.0.0"` en `imports` blijft leeg. De zelfcontrole vergelijkt de bronverwijzing en de koppelingen
 afzonderlijk met de teruggelezen waarden.
 
-De app opent een lokaal bouwmodel zonder planning als leesbron en schrijft de planning in een eigen IFCX-bestand.
-Bij heropenen controleert ze de bouwdeelpaden als de SHA-256 van het buurmodel klopt. Bij een ontbrekend of
-gewijzigd model blijven de oorspronkelijke bronverwijzing en doelpaden bewaard. Een planning met zulke
-verwijzingen blijft voorlopig buiten Automatisch opslaan naar bestand en buiten de crashherstelset.
+De app opent een lokaal bouwmodel zonder planning als leesbron en schrijft de planning in een eigen IFCX-bestand
+(`openIfcx` in `src/services/ifc/ifcxOpen.ts`). Bij heropenen zoekt ze het model naast het planningsbestand of
+tussen de bekende handles en bindt ze het alleen als de SHA-256 van de modelbytes gelijk is (`findIfcxModel` in
+`src/services/ifc/ifcxModelSession.ts`); dan zijn de bouwdeelpaden gecontroleerd. Bij een ontbrekend of gewijzigd
+model blijven de oorspronkelijke bronverwijzing en doelpaden bewaard en zijn de koppelingen ongecontroleerd
+(`bindIfcxModel` zonder elementen). Het bronbestand is nooit het schrijfdoel: de doelcontrole weigert een doel
+dat het gebonden model van een open document is (`'open-source'` in `refusedTargetIdentity` in
+`src/state/ifcForeignGuard.ts`). Automatisch opslaan schrijft een planning met bronverwijzing alleen naar bestand
+als die een eigen schrijfbaar IFCX-doel heeft (`src/services/actualAutosave/fileAutoSave.ts`); crashherstel bewaart
+de verwijzing in een herstelset met manifestversie 6 (`src/services/recovery/recoveryManifest.ts`,
+`src/state/recoverySourceDocument.ts`, `src/state/readRecoveryDocument.ts`) — een oudere app of de flag uit laat
+die set staan.
 
 ### Werkschema
 
@@ -405,7 +417,10 @@ bestaat, `removedTask` het id van een taak die niet meer bestaat (de GlobalId da
 `OPS_Baselines` bewaart.
 
 `openaec::planning::baseline` (projectie): `name`, `start` (de datum van de vroegste start van de rijen) en `finish` (de
-datum van `projectEnd`), zoals STEP het baselineschema schrijft.
+datum van `projectEnd`), zoals STEP het baselineschema schrijft. Staat in een bestand met bronverwijzing een
+gedeelde `start` op een baseline waarvan de precieze kant geen start draagt, dan bewaart de lezer die als
+`ifcxReferences.baselineStarts` (`ifcxReader.ts`) en schrijft de schrijver haar opnieuw (`filePlanning` in
+`ifcxWriter.ts`).
 
 ## De overige velden (F3-3)
 

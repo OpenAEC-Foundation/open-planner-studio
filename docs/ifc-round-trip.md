@@ -241,6 +241,30 @@ nieuw veld ook een plek in IFCX:
   STEP-lezing na de laadgrens, ook geopend in de app met de opslaginvoer van Ctrl+S, en dat een code, een eigen veld en
   een werkregel die in de app zijn toegevoegd na heropenen en opnieuw opslaan gelijk zijn aan STEP.
 
+## IFCX: de bronverwijzing naar een los model
+
+`ifcxReferences` (`modelSource`, `elementLinks`, `sourcePaths`, `baselineStarts`) is een documentveld
+(`src/state/documentContract.ts`, veld `ifcxReferences` met snapshot `data`): het reist mee bij opslaan,
+heropenen, kopiëren en crashherstel, en bij openen van een IFCX-bestand vult `openIfcx`
+(`src/services/ifc/ifcxOpen.ts`) het uit de lezing. In de opslag staat het alleen bij IFCX:
+`IFCX_PLACE_OF_SAVE_KEY` (`src/services/ifc/ifcx/saveKeyPlaces.ts`) wijst de sleutel `ifcxReferences` van
+`IFC_SAVE_KEYS` (`src/state/ifcSaveInput.ts`) naar de attributen `openaec::ops::modelSource` en
+`openaec::links`, en `prepareDocumentWrite` (`src/state/prepareIfcOutput.ts`) geeft de verwijzingen alleen mee
+bij formaat `ifcx`. De schrijver bewaart ze via `savedModelReferences` (`src/services/ifc/ifcx/modelReferences.ts`,
+aangeroepen in `filePlanning` in `src/services/ifc/ifcx/ifcxWriter.ts`) en schrijft `modelSource` op het werkplan
+en per taak `openaec::links` met `relation: "schedules"` (`composeIfcxDocument` in
+`src/services/ifc/ifcx/projection.ts`); de lezer leest ze terug (`src/services/ifc/ifcx/ifcxReader.ts`) en de
+zelfcontrole vergelijkt ze afgezonderlijk met de teruggelezen waarden (`selfCheckDifferences` in
+`src/services/ifc/ifcx/selfCheck.ts`). Bij heropenen bindt `findIfcxModel`
+(`src/services/ifc/ifcxModelSession.ts`) het model naast het planningsbestand of uit de bekende handles alleen
+als de SHA-256 van de modelbytes gelijk is; bij een ontbrekend of gewijzigd model blijven de oorspronkelijke
+bronverwijzing en doelpaden staan en zijn de koppelingen ongecontroleerd.
+
+Het bronbestand is nooit het schrijfdoel: de doelcontrole `refusedWriteTarget` (`src/state/ifcForeignGuard.ts`)
+weigert elk doel dat het gebonden model van een open document is (`'open-source'`, op pad, handle, site-id of
+bestandsidentiteit via `isIfcxModelTarget`), en een bestaand doel dat zelf een gebouwmodel bevat
+(`'building-model'`).
+
 ## Als een veld bewust níét round-trippt
 
 Dat mag, maar dan expliciet, in `tests/planning/check-ifc-roundtrip.ts`, in twee delen:
@@ -752,6 +776,8 @@ eigen besluit.
 | werkblokken per weekdag (B7): groepen, geen terugvalweek, byte-identiek aan main, de lezer in beide indelingen | `tests/planning/check-ifc-werktijd-per-dag.ts` |
 | welke velden een save meeschrijft | `src/state/ifcSaveInput.ts` |
 | wat een "document" ís (breder dan IFC) | `src/state/documentContract.ts` |
+| de bronverwijzing (`ifcxReferences`) in document en IFCX-bestand | `src/services/ifc/ifcxOpen.ts`, `src/services/ifc/ifcx/modelReferences.ts`, `src/services/ifc/ifcxModelSession.ts` |
+| doelcontrole: het bronbestand is nooit schrijfdoel | `src/state/ifcForeignGuard.ts` |
 
 ### Werkende kalenderuitzonderingen na vernummering
 
