@@ -3476,6 +3476,12 @@ en noem het in je rapport of PR-tekst.
      `/tmp/fase1c-pr11b-bewijs/browser-eerste-run/`; geslaagde route en screenshot-herstel in
      `/tmp/fase1c-pr11b-bewijs/browser-vervolg-1/`. — B
 
+1563. **VERVOLG (#804, tekst): de algemene blokkademelding noemt de geweigerde route en de uitweg niet.**
+     `notifications.ifcForeignSaveBlocked` noemt sinds deze PR de reden (een gebouwmodel of gegevens van een ander
+     programma), maar nog niet welke route geweigerd is (bijvoorbeeld pool-export of de flag uit) en wat de planner in
+     plaats daarvan kan doen. Die zinnen staan op de lijst "Teksten voor de planner" in `handoff.md`, die de eigenaar
+     beoordeelt. Gevonden door de review van #928. — B
+
 1593. **VERVOLG (#804, test): drie opslagscenario's staan nog niet blijvend in de klokproef.**
      `tests/planning/check-ifc-foreign-klok.ts` toetst een gewijzigde `modifiedAt`, een lege planstart en een baseline
      zonder eigen aanmaakdatum alleen op ongelijkheid van de canon, niet met daadwerkelijk schrijven en heropenen. De
