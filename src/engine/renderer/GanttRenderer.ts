@@ -12,6 +12,7 @@ import { calendarWithEffectiveWorkTime } from '@/utils/effectiveWorkTime';
 import { durationHoursPerDay, effHoursPerDay, formatTaskDurationDisplay } from '@/utils/taskDuration';
 import { formatDuration, DEFAULT_DURATION_SUFFIXES, type DurationSuffixes } from '@/utils/durationFormat';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
+import { cachedCalendarEngine } from '@/engine/scheduler/engineCache';
 import { isZeroDurationMilestone, taskDurationUnit } from '@/engine/scheduler/duration';
 import { firstRowIndexByTask, type ViewRow } from '@/engine/view/visibleRows';
 import { assignmentsForTask, computeBarColors, type BarPalette } from '@/services/print/barColors';
@@ -365,12 +366,7 @@ export class GanttRenderer {
     const effectiveCalendar = calendarWithEffectiveWorkTime(cal);
     if (!effectiveCalendar) return null;
     const key = `${cal.id}\u0000effective-hour`;
-    let eng = this.engineCache.get(key);
-    if (!eng) {
-      eng = new CalendarEngine(effectiveCalendar);
-      this.engineCache.set(key, eng);
-    }
-    return eng;
+    return cachedCalendarEngine(this.engineCache, key, () => new CalendarEngine(effectiveCalendar));
   }
 
   private shouldSplit(isSelected: boolean): boolean {

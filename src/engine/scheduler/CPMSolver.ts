@@ -5,6 +5,7 @@ import type { WorkCalendar } from '@/types/calendar';
 import { dayEndInstant, dayStartInstant, blocksClock, workdayDateOfInstant } from '@/engine/calendar/workdayRules';
 import { calendarForEngine } from '@/utils/effectiveWorkTime';
 import { CalendarEngine } from './CalendarEngine';
+import { cachedCalendarEngine } from './engineCache';
 import { LevelingQueue } from './levelingQueue';
 import { resolveCalendar } from './resolveCalendar';
 import { 
@@ -159,12 +160,7 @@ export function engineForTaskCalendar(
   cache: Map<string, CalendarEngine>,
   cal: WorkCalendar,
 ): CalendarEngine {
-  let e = cache.get(cal.id);
-  if (!e) {
-    e = new CalendarEngine(calendarForEngine(cal));
-    cache.set(cal.id, e);
-  }
-  return e;
+  return cachedCalendarEngine(cache, cal.id, () => new CalendarEngine(calendarForEngine(cal)));
 }
 
 export function resolveEffectiveLagDays(seq: Sequence, predTask: Task, hoursPerDay?: number): number {
