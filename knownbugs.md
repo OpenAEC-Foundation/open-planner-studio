@@ -3541,7 +3541,9 @@ en noem het in je rapport of PR-tekst.
      waarmee hij de rij zocht (`taskGuids?.[id] ?? ifcGuid(id)`), en bij een `TaskGuids`-kaart met een getal als waarde
      is dat dat getal (proef: blok 8 van `check-ifc-foreign-eigen-uitvoer.ts`, `12345`). De gebruikers geven de waarde
      ongewijzigd door; er is geen opslagfout gevonden. Richting: het type rechttrekken, zonder de lezing te normaliseren
-     en zonder nieuwe terugval. Gevonden door de review van #968, ronde 2. — B
+     en zonder nieuwe terugval. Richting uit de review van #1428, ronde 1: de ruwe weeswaarden apart naar de
+     `TaskGuids`-writer en zijn outputchecks dragen, en `ifcGlobalIds` en de IFCX-velden tekstwaardig houden.
+     Gevonden door de review van #968, ronde 2. — B
 
 1774. **VERVOLG (#804, gemaakte bron): een `TaskGuids`-kaart die de sleutel van een weesrij mist, weigert bij een taak en een baseline erbij.**
      Alleen met een bewerkte bron: de gewone writer schrijft voor elke niet-lege baselinerij een sleutel. Haal je de
