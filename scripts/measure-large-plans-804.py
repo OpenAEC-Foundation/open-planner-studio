@@ -22,7 +22,9 @@ REPEATS = 3
 STEPS = {
     "open": "Openen tot Gantt", "scroll": "Scrollen", "zoom": "Zoomen", "f5": "F5",
     "levelCalculate": "Nivelleren, berekenen", "levelApply": "Nivelleren, toepassen",
-    "save": "Ctrl+S na bewerking", "fileAutoSave": "Automatisch opslaan na Enter, inclusief wachttijd",
+    "save": "Ctrl+S na bewerking", "fileAutoSave": "Automatisch opslaan, eerste schrijfrechtcontrole tot bestand gereed",
+    "editSave": "Bewerking bevestigen met Enter tot Ctrl+S klaar",
+    "editAutoSave": "Bewerking bevestigen met Enter tot Automatisch opslaan klaar",
     "saveAs": "Opslaan als na bewerking", "autosave": "Herstelkopie, worker tot IndexedDB-commit",
     "recoveryOffer": "Herladen tot herstelvraag", "recoveryRestore": "Herstellen tot Gantt",
     "copy": "Modelbytes lezen en schrijven",
@@ -58,7 +60,8 @@ def measure(head, builds, cache, scenario, size, rep):
             record["error"] = "Onvolledig meetbestand: " + str(error)
     if record.get("exit") != 0 or "result" not in record:
         tail = log.read_text(errors="replace").splitlines()
-        record["logTail"] = [line[:800] for line in tail[-22:]]
+        diagnostics = [line for line in tail if any(key in line for key in ("Error:", "afgebroken:", "MISLUKT", "time-out"))]
+        record["logTail"] = [line[:800] for line in diagnostics[:15] + tail[-6:]]
         print("\n".join(record["logTail"]), flush=True)
     return record
 
@@ -66,17 +69,21 @@ def measure(head, builds, cache, scenario, size, rep):
 def samples(records, scenario, size, step):
     times, tasks, errors = [], [], []
     field = "frameMedianMs" if step in ("scroll", "zoom") else "ms"
+    phase_key, task_field = step, "longestTaskMs"
+    if step in ("editSave", "editAutoSave"):
+        phase_key = "save" if step == "editSave" else "fileAutoSave"
+        field, task_field = "editToFileMs", "editLongestTaskMs"
     for record in records:
         if record["scenario"] != scenario or record["size"] != size:
             continue
         results = record.get("result", {}).get("results", [])
         run = results[0]["runs"][0] if results else {}
         phases = run.get("phases", {})
-        phase = phases.get(step, {})
+        phase = phases.get(phase_key, {})
         if phase.get("ok") and isinstance(phase.get(field), (int, float)):
             times.append(phase[field])
-            if "longestTaskMs" in phase:
-                tasks.append(phase["longestTaskMs"])
+            if task_field in phase:
+                tasks.append(phase[task_field])
         else:
             reason = phase.get("error") or phase.get("problem") or phases.get("route", {}).get("error") or phases.get("open", {}).get("error")
             if not reason:
@@ -101,8 +108,8 @@ def render(data):
     lines = ["# Voor- en nameting #804", "", "Per stap staan mediaan (minimum–maximum) in ms, aantal geslaagde herhalingen en de grootste Long Task per herhaling. Een verhouding vereist drie geslaagde metingen aan beide kanten.", ""]
     rankings = {key: [] for key in SCENARIOS}
     for step, title in STEPS.items():
-        lines += [f"## {title}", "", "| Scenario | Taken | Geslaagd | Tijd (ms) | Langste taak (ms) | × A | ×zelfde formaat zonder model | × IFC | Fout |",
-                  "|---|---:|---:|---:|---:|---:|---:|---:|---|"]
+        lines += [f"## {title}", "", "| Scenario | Taken | Geslaagd | Tijd (ms) | Langste taak (ms) | × A | × zelfde formaat zonder model | × IFC | Extra modeltijd (ms) | Fout |",
+                  "|---|---:|---:|---:|---:|---:|---:|---:|---:|---|"]
         for name in SCENARIOS:
             if step == "copy" and SCENARIOS[name][3] == "none":
                 continue
@@ -110,13 +117,17 @@ def render(data):
                 times, tasks, errors = samples(records, name, size, step)
                 refs = ["A", {"E20": "C", "E150": "C", "F": "D"}.get(name), {"D": "C", "F": "E20"}.get(name)]
                 cells = []
+                delta = "—"
                 for ref in refs:
-                    factor = ratio(times, samples(records, ref, size, step)[0]) if ref else None
+                    reference = samples(records, ref, size, step)[0] if ref else []
+                    factor = ratio(times, reference)
+                    if factor is not None and ref == refs[1]:
+                        delta = f"{statistics.median(times) - statistics.median(reference):.1f}"
                     cells.append("—" if factor is None else f"{factor:.3f}")
                     if factor is not None and ref != name and step != "copy":
                         rankings[name].append((factor, step, size, ref))
                 error = " / ".join(dict.fromkeys(errors)).replace("|", "&#124;")
-                lines.append(f"| {name} | {size} | {len(times)}/{REPEATS} | {stats(times)} | {stats(tasks)} | " + " | ".join(cells) + f" | {error} |")
+                lines.append(f"| {name} | {size} | {len(times)}/{REPEATS} | {stats(times)} | {stats(tasks)} | " + " | ".join(cells) + f" | {delta} | {error} |")
         lines.append("")
     lines += ["## Drie grootste verhoudingen per scenario", "", "Per scenario en vergelijkingsbasis, met stap en aantal taken.", ""]
     for name, values in rankings.items():
@@ -136,9 +147,9 @@ def main():
     path = output / "meting.json"
     data = json.loads(path.read_text()) if path.exists() else {
         "runId": os.environ.get("GITHUB_RUN_ID"), "repeats": REPEATS, "revisions": {}, "runs": []}
-    for name, path in {"harness": head, **builds}.items():
-        sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=path, text=True).strip()
-        data["revisions"][name] = {"sha": sha, "lockSha256": hashlib.sha256((path / "package-lock.json").read_bytes()).hexdigest()}
+    for name, checkout in {"harness": head, **builds}.items():
+        sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=checkout, text=True).strip()
+        data["revisions"][name] = {"sha": sha, "lockSha256": hashlib.sha256((checkout / "package-lock.json").read_bytes()).hexdigest()}
     scenarios = list(SCENARIOS)
     for rep in range(REPEATS):
         for size in SIZES:

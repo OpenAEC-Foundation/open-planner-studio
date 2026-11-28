@@ -10,6 +10,11 @@ export function installPickers({ flags, file }) {
     return [handle];
   };
   window.showSaveFilePicker = async () => (await navigator.storage.getDirectory()).getFileHandle('kopie-' + file, { create: true });
+  const permission = FileSystemHandle.prototype.queryPermission;
+  FileSystemHandle.prototype.queryPermission = function (options) {
+    if (options?.mode === 'readwrite' && this.name === state().autoTarget) state().permissionTimes.push(performance.now());
+    return permission.call(this, options);
+  };
   const original = FileSystemFileHandle.prototype.createWritable;
   FileSystemFileHandle.prototype.createWritable = async function (...args) {
     const stream = await original.apply(this, args);
@@ -106,20 +111,29 @@ export async function fileActions({ page, dataset, phases, timeout, longest, fai
     const downloaded = event => { download = event; };
     page.on('download', downloaded);
     try {
-      await page.evaluate(() => { window.__nm.lastWrite = null; window.__nm.downloadAt = null; });
+      await page.evaluate(({ phase, target }) => {
+        Object.assign(window.__nm, { lastWrite: null, downloadAt: null, permissionTimes: [], autoTarget: phase === 'fileAutoSave' ? target : null });
+      }, { phase, target });
       const edit = await rename(page, marker, timeout);
       let start = edit;
       if (key) {
         await page.keyboard.press(key);
         start = await page.evaluate(() => window.__nm.input.keydown);
       }
-      const { route, end } = await completedWrite(page, timeout, target, phase === 'saveAs');
-      const longestTaskMs = await longest(start, end);
+      const completion = await completedWrite(page, timeout, target, phase === 'saveAs');
+      const route = completion.route;
+      let end = completion.end;
+      if (phase === 'fileAutoSave') {
+        start = await page.evaluate(([edit, end]) => window.__nm.permissionTimes.find(t => t >= edit && t <= end), [edit, end]);
+        if (start == null) throw new Error('Schrijfrechtcontrole van de AutoSave-tik niet gezien');
+      }
       let bytes;
       if (route === 'download') {
         download ??= await page.waitForEvent('download', { timeout });
         if (!download.suggestedFilename().toLowerCase().endsWith('.' + dataset.format)) throw new Error('Verkeerde downloadextensie');
-        const buffer = readFileSync(await download.path());
+        const path = await download.path();
+        end = await page.evaluate(() => performance.now());
+        const buffer = readFileSync(path);
         if (!buffer.includes(marker) || (dataset.modelFile && !buffer.includes(dataset.format === 'ifc' ? 'IFCSLAB(' : dataset.modelFile))) throw new Error('Bewerking of model ontbreekt in download');
         bytes = buffer.length;
       } else {
@@ -132,7 +146,8 @@ export async function fileActions({ page, dataset, phases, timeout, longest, fai
           return file.size;
         }, { target, marker, dataset });
       }
-      phases[phase] = { ok: true, route, bytes, ms: end - start, editToFileMs: end - edit, longestTaskMs };
+      phases[phase] = { ok: true, route, bytes, ms: end - start, editToFileMs: end - edit,
+        longestTaskMs: await longest(start, end), editLongestTaskMs: await longest(edit, end) };
     } finally { page.off('download', downloaded); }
   };
   if (!skip.has('save')) await attempt('save', async () => {

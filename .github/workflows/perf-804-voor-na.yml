@@ -2,23 +2,16 @@ name: Voor- en nameting IFC en IFCX
 
 on:
   workflow_dispatch:
-  pull_request:
-    types: [opened, synchronize]
-    branches: [main]
-    paths:
-      - '.github/workflows/perf-804-voor-na.yml'
-      - 'scripts/measure-large-plans*'
 
 permissions:
   contents: read
 
 concurrency:
-  group: perf-804-${{ github.head_ref || github.ref_name }}
+  group: perf-804-${{ github.ref_name }}
   cancel-in-progress: true
 
 jobs:
   meten:
-    if: github.event_name == 'workflow_dispatch' || (github.head_ref == 'perf/804-meting-voor-na' && contains(github.event.pull_request.body, '<!-- eerste-meting-804 -->'))
     runs-on: ubuntu-22.04
     timeout-minutes: 350
     env:
@@ -27,13 +20,15 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.sha }}
           path: harness
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/checkout@v5
         with:
           ref: ed2f919c5020cba99cf2b0c0a349e85276fe656d
           path: base
+          persist-credentials: false
       - name: Bepaal de productrevisie op main waar de meetbranch van afstamt
         id: product
         run: echo "sha=$(git -C harness merge-base HEAD origin/main)" >> "$GITHUB_OUTPUT"
@@ -41,14 +36,11 @@ jobs:
         with:
           ref: ${{ steps.product.outputs.sha }}
           path: candidate
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: |
-            base/package-lock.json
-            candidate/package-lock.json
-            harness/package-lock.json
+          package-manager-cache: false
       - name: Bouw beide revisies met hun eigen afhankelijkheden
         env:
           VITE_OPS_BENCH_BRIDGE: '1'
