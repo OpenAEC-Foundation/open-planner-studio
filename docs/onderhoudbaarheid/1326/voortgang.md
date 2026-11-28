@@ -2,6 +2,7 @@
 
 Branch: `chore/1326-architectuur-entropy` (vertrekt van `origin/main`).
 Issue: https://github.com/OpenAEC-Foundation/open-planner-studio/issues/1326
+Draft-PR: https://github.com/OpenAEC-Foundation/open-planner-studio/pull/1426
 
 ## Werkwijze
 
@@ -11,35 +12,46 @@ Per module één gesloten lus, in kleine PR's naar `main`:
 2. Gedragsbaseline: bestaande tests/checks groen vóór de ingreep.
 3. Refactor: canonieke implementatie neerzetten, callers migreren.
 4. Oude implementatie verwijderen (deletion over accumulation).
-5. Verificatie: `typecheck`, `lint:fast`, gerichte suites, `verify:cycles`/`verify:conventions`/store-boundaries naargelang de laag; CI doet de volle `verify`.
-6. Commit + push; review via Trias; knownbugs-punten pas als ze echt bestaan.
+5. Verificatie: `typecheck`, `lint:fast`, gerichte suites, plus de AST-gates van de geraakte laag; CI doet de volle `verify`.
+6. Commit + push; review via Trias.
 
-Rapporten per scanronde staan in `scan-*.md` in deze map. Besluiten die een lezer zouden verrassen
-gaan naar `docs/adr/` (volgend nummer na 1380).
+Scanrapporten staan in `scan-*.md` in deze map. Besluiten die een lezer zouden verrassen gaan
+naar `docs/adr/` (volgend nummer na 1380).
 
-## Scanronde 0 (commit `origin/main` 09ccc42f5)
+## Scanronde 0 (base `09ccc42f5`) — voltooid
 
-Status: bezig. Omvang: 1178 bestanden in `src/`, ~24 MB; grootste lagen: `services/` 353 bestanden,
-`components/` 275, `state/` 136, `engine/` 130, `i18n/` 123 (grotendeels locale-data), `utils/` 74.
+Omvang: 1178 bestanden in `src/`, ~198k regels code (excl. i18n-locales). Grootste lagen:
+`services/` 353 bestanden, `components/` 275, `state/` 136, `engine/` 130, `utils/` 74.
+Baseline-gates op de base: `verify:cycles` groen (0 value-cycli in 1141 modules),
+`verify:conventions` / `verify:store-boundaries` / `verify:gantt-boundaries` groen.
 
-| scan | rapport | status |
+| scan | rapport | highlights |
 |---|---|---|
-| duplicaten in utils/types | `scan-utils-duplicaten.md` | bezig |
-| dode code / orphan modules | `scan-dode-code.md` | bezig |
-| importcycli en cross-layer leaks | `scan-cycli-imports.md` | bezig |
-| store/state-cohesie | `scan-store-state.md` | busy |
-| parallelle implementaties in services | `scan-services-duplicaten.md` | bezig |
-| duplicaten in components | `scan-components.md` | bezig |
-| engine-grenzen en AST-gates | `scan-engine-gates.md` | bezig |
-| IFC-laag | `scan-ifc-laag.md` | bezig |
-| tests/scripts-duplicatie | `scan-tests-scripts.md` | bezig |
-| metrieken en hotspots | `scan-metrics-hotspots.md` | bezig |
+| duplicaten utils/types | `scan-utils-duplicaten.md` | pad2 ×4, basename-inline ×3, clamp zonder gedeelde helper ×8, comma→punt ×5, `86400000` vs `MS_PER_DAY`, `slice(0,10)` ×8+, `computeSplitPaneWidths` 0 callers |
+| dode code | `scan-dode-code.md` | 902 exports zonder import-refs (256 value / 646 type, export-keyword dood, declaraties levend); geen true orphans; dood re-export-blok `mppCalendars.ts:17-23` |
+| cycli/imports | `scan-cycli-imports.md` | value-graaf is DAG; type-only mega-SCC van 199 modules; langste ketens 30–33 via appStore→fileSlice→…→engine; 71 componentbestanden muteren slices buiten hooks; services→state 64 edges buiten gates |
+| store/state | `scan-store-state.md` | ~56 cross-slice veld-mutaties; undo-wrapper-patroon ×79; 6 identieke question-bridges; magic strings ('ifc' ×21 in fileSlice); fileSlice 2844 regels |
+| services | `scan-services-duplicaten.md` | error-message extractie ~30× los; `isPlainObject` ×5 vs `isRecord`; sequence-map ×6; escapeXml ×3; dirname ×2; 4 queue-idiomen; appLog/activityLog dubbele ringbuffer; 4 retry-varianten |
+| components | `scan-components.md` | 5 identieke Question-dialogs; 102 boolean useState; scroll/resize-popover ×9; Escape-listener ×8; inline datumconversies ×10+; ExternalLinkDialog 519 regels |
+| engine | `scan-engine-gates.md` | gates groen; MS_PER_MIN ×4, DAY_MS ×2, iso.slice(0,10) ×9+, inline clamps ×8+, engine-cache ×3; 15 ondiepe wrappers; CPMSolver 2670 regels |
+| IFC-laag | `scan-ifc-laag.md` | 3 parallelle STEP-tokenizer-lagen met eigen unquote/splitArgs/skipQuoted; 2 quasi-identieke worker-runners; lossCheck 2921 regels met 16× inline decode-patroon |
+| tests/scripts | `scan-tests-scripts.md` | assert-blok in ~290-360 checks; `S()` in 243 bestanden; esbuild-args in 3 run.sh's; `mcp/run.sh:36` drukt compilefouten weg (`2>&1`); caldict.mjs mogelijk dood |
+| metrieken | `scan-metrics-hotspots.md` | top: ifcReader 3082, globals.css 2986, lossCheck 2921, fileSlice 2844, CPMSolver 2670; 11 `any`, 2 `as any`, 68 `as unknown as`, 160 console.*, 4 hardcoded JSX-teksten; intra-file duplicaat in 8 topbestanden |
 
-## Takenpool
+## Takenpool (prioriteit: leverage × laag risico)
 
- Wordt gevuld uit de scanrapporten, gerangschikt op leverage (aantal callers × removing-complexiteit)
- min risico. Elke taak = één PR.
+- [ ] **T1 utils-consolidatie** — pad2→dateUtils (4 kopieën), basename vs inline split (devOpenLink ×3), gedeelde clamp in collections.ts (×8), MS_PER_DAY, comma→punt-parse (×5), dayOf/slice(0,10) helper (×8+), `computeSplitPaneWidths` verifiëren+verwijderen. Klein, breed gedekt door planning-suite.
+- [ ] **T2 services laaghangend fruit** — gedeelde `errorText()` (~30×), `isPlainObject`×5→`isRecord`, sequence-type-map ×6→1, escapeXml ×3→1, dirname ×2→1.
+- [ ] **T3 engine-constanten/helpers** — MS_PER_MIN ×4, DAY_MS ×2, iso.slice(0,10) ×9+ → dateUtils, inline clamps ×8+, hoursPerDay*60 ×7+, engine-cache-patroon ×3.
+- [ ] **T4 dode export-keywords** — 902 exports zonder refs, per map in aparte PR's (barrels gecheckt door scan). Mechanisch, groot diff.
+- [ ] **T5 tests/scripts checkKit** — gedeelde assert-kit voor ~300 planning-checks, run.sh esbuild-args dedup, `mcp/run.sh` `2>&1`-fix.
+- [ ] **T6 component-hooks** — `useDisclosure`, `useEscapeKey`, `useAnchoredPopover`; generiek PendingQuestionDialog-skelet.
+- [ ] **T7 store-verdichting** — één mutate-wrapper (×79 patroon), pendingQuestion.ts (6 bridges), column/surface-ID constanten.
+- [ ] **T8 IFC tokenizer-lagen** — 3 parallelle STEP-tokenizers verdichten. Groot; pas na T1–T3, met review.
+- [ ] **T9 fileSlice split** — 2844 regels → notices/save-flow/export-flow.
+- [ ] **T10 type-only SCC (199 modules)** — type-cycli opruimen; evt. type-only modus in verify:cycles.
+- [ ] **T11 cross-layer leaks** — services→state buiten gates (64 edges), components→engine (177), components die buiten hooks muteren (71).
 
 ## Rondelog
 
-- Ronde 0 gestart op branch `chore/1326-architectuur-entropy` vanaf `09ccc42f5`.
+- Ronde 0 (scan) afgerond op `chore/1326-architectuur-entropy` vanaf `09ccc42f5`; 10 scanrapporten in deze map, draft-PR #1426 open.
