@@ -2102,7 +2102,7 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   # vanzelf in BUNDLES, dus ook in de tijdzone-matrix.
   for name in "${AUTO_CHECK_SCRIPTS[@]}"; do
     out="$DIR/.${name%.ts}.mjs"
-    if bundle_check "$DIR/$name" "$out"; then node "$GUARD" "$out" || STATUS=1; fi
+    if bundle_check "$DIR/$name" "$out"; then node "$out" || STATUS=1; fi
   done
   unset -f node
   PLAN_ACTIVE=0
