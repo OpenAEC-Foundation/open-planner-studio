@@ -43,7 +43,8 @@ Baseline-gates op de base: `verify:cycles` groen (0 value-cycli in 1141 modules)
 - [x] **T1 utils-consolidatie** — Gedaan in ronde 1 (`70c96e465`): pad2/dayOf canoniek in dateUtils, clamp in collections (×8 sites), basename/stripExtension/dirnameOf in filePath, parseFlexibleDecimal (×5), MS_PER_DAY (×3), gregoryBaseLocale/latnNumberLocale, sameValue in settingsStore, enumParser/clampedIntParser factories. `computeSplitPaneWidths` heeft een test-caller (`check-gantt-coordinate-contracts.ts:200-204`) — behouden.
 - [x] **T2 services laaghangend fruit** — Gedaan in ronde 1: `errorText()` in utils/errors.ts (47 sites in 32 bestanden; lokale errorText/messageOf verwijderd), `isRecord` voor 4× lokale isPlainObject (selfCheck's Set/Map-variant bewust behouden), canonieke sequence-type-map in types/sequence.ts (csv×2, ifcReader, mcp sequenceFields, p6xmlReader, xerReader gemigreerd), `dirnameOf` (atomicWrite + mcp fileTools ×2). escapeXml consolidation → T2c.
 - [ ] **T2c escapeXml ×3 → canoniek in xmlInterchange** — xlsx houdt zijn escapeXStringSpecials-pre-pass, pdf esc/escAttr delegeren.
-- [ ] **T3 engine-constanten/helpers** — MS_PER_MIN ×4, DAY_MS ×2, iso.slice(0,10) ×9+ → dateUtils, inline clamps ×8+, hoursPerDay*60 ×7+, engine-cache-patroon ×3.
+- [x] **T3 engine-constanten/helpers** — Gedaan in ronde 2 (`e6196ede0`): MS_PER_MIN canoniek in dateUtils (5 lokale definities gewist, 26× `60_000` vervangen), DAY_MS→MS_PER_DAY, dayOf() in 11 engine-sites (reportCommon.dayOf duplicaat verwijderd, 4 importers gemigreerd), clamp(x,0,1) op 10 sites, minutesPerWorkDay() op 9 sites. Engine-cache-patroon ×3 → T3b.
+- [ ] **T3b engine-cache ×3** — CPMSolver:159 / taskEngineCache:12 / GanttRenderer:361 verdichten tot één cache-helper.
 - [ ] **T4 dode export-keywords** — 902 exports zonder refs, per map in aparte PR's (barrels gecheckt door scan). Mechanisch, groot diff.
 - [ ] **T5 tests/scripts checkKit** — gedeelde assert-kit voor ~300 planning-checks, run.sh esbuild-args dedup, `mcp/run.sh` `2>&1`-fix.
 - [ ] **T6 component-hooks** — `useDisclosure`, `useEscapeKey`, `useAnchoredPopover`; generiek PendingQuestionDialog-skelet.
@@ -56,4 +57,6 @@ Baseline-gates op de base: `verify:cycles` groen (0 value-cycli in 1141 modules)
 ## Rondelog
 
 - Ronde 0 (scan) afgerond op `chore/1326-architectuur-entropy` vanaf `09ccc42f5`; 10 scanrapporten in deze map, draft-PR #1426 open.
-- Ronde 1 (T1+T2a/b) landed als `70c96e465`: 68 bestanden, +263/−225. Lokaal: typecheck 0, lint:fast 0, verify:comments 0 (67 gewijzigde bestanden), verify:cycles 0; targeted checks groen: gantt-coordinate-contracts, csv-import, ifc-roundtrip, xer-reader, p6xml-writer-p6, xer-p6xml-parity, adapters-hours. CI op de scan-commit was groen; CI op `70c96e465` draait.
+- Ronde 1 (T1+T2a/b) landed als `70c96e465`: 68 bestanden, +263/−225. Lokaal: typecheck 0, lint:fast 0, verify:comments 0 (67 gewijzigde bestanden), verify:cycles 0; targeted checks groen: gantt-coordinate-contracts, csv-import, ifc-roundtrip, xer-reader, p6xml-writer-p6, xer-p6xml-parity, adapters-hours.
+- Ronde 2 (T3) landed als `e6196ede0`: engine-constanten/helpers. Lokaal: typecheck 0, lint:fast 0, verify:comments/cycles/conventions/gantt-boundaries 0; checks groen: dcma, f4b-splits, leveler-candidate-axis, cases-advanced-cpm, cases-constraints. CI op de PR #1426 draait per push (geen failures tot nu toe).
+- In parallelle sub-branches (eigen PR per taak): T2c escapeXml-consolidatie, T5 tests-checkKit, T6 component-hooks.
