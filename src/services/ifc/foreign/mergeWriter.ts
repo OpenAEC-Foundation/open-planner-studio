@@ -316,6 +316,13 @@ export function mergeIdPlan(index: StepIndex, cls: Classification, stepIds: Read
     keep.set(key, stepId);
     bySource.set(stepId, { kind, id });
   }
+  let appSourceId: number | undefined;
+  for (let i = 0; i < n; i++) {
+    if (!index.isEntity(i) || index.type(i) !== 'IFCAPPLICATION' || isP(i)) continue;
+    if (index.application(i)?.identifier !== 'OPS') continue;
+    appSourceId = sid(i);
+    break;
+  }
   const reserved = new Set<number>();
   let maxNonP = 0;
   for (let i = 0; i < n; i++) {
@@ -328,6 +335,7 @@ export function mergeIdPlan(index: StepIndex, cls: Classification, stepIds: Read
   }
   // Ook een vast id buiten D (het project als het P is) mag de reeks niet uitgeven.
   for (const id of keep.values()) reserved.add(id);
+  if (appSourceId !== undefined) reserved.add(appSourceId);
   // De koppen van de eigen baselines (D) staan niet in `stepIds`; ze houden hun id via hun GlobalId. Een GlobalId dat
   // twee koppen delen, telt niet: dan is niet te zeggen welke kop bij welke baseline hoort.
   const baselineHeads = new Map<string, number>();
@@ -343,6 +351,7 @@ export function mergeIdPlan(index: StepIndex, cls: Classification, stepIds: Read
   const plan: WriterMergeIds = {
     keep, firstId: maxNonP + 1, reserved, baselineHeads,
     ...(projectIsP || projectChunk < 0 ? {} : { projectSourceId: sid(projectChunk) }),
+    ...(appSourceId !== undefined ? { appSourceId } : {}),
   };
   return { plan, keep, bySource, reserved, baselineHeads, projects };
 }

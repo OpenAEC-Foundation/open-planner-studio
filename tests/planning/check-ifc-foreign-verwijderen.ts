@@ -74,6 +74,12 @@ await check('regels 1 tot en met 4 in één opslag, en wat niet op de lijst staa
   const prepared = await save(opened);
   assert.deepEqual(listed(prepared.foreignChanges), ALL_DROPPED_FOR_SET_UP_SITE);
   assert.deepEqual(mergeProblems(source.bytes, prepared.bytes, prepared.foreignChanges), []);
+  const opsApps = (bytes: Uint8Array) => (decode(bytes).match(/^#\d+=IFCAPPLICATION\(.*$/gm) ?? []).filter(l => l.endsWith(`,'OPS');`));
+  const bronApps = opsApps(source.bytes);
+  assert.equal(bronApps.length, 1, 'de bron heeft één eigen IfcApplication');
+  const uitvoerApps = opsApps(prepared.bytes);
+  assert.equal(uitvoerApps.length, 1, 'de uitvoer heeft precies één IfcApplication met ApplicationIdentifier OPS');
+  assert.equal(uitvoerApps[0], bronApps[0], 'de eigen IfcApplication uit de bron is hergebruikt, er staat geen tweede');
   for (const id of [393, 354, 9007, 9008]) assert.equal(lineOf(prepared.bytes, id), lineOf(source.bytes, id), `#${id} blijft staan (regel 4)`);
   const changed = prepared.foreignChanges!.find(c => c.id === 9003)!;
   assert(changed.kind === 'gewijzigd');
@@ -94,6 +100,7 @@ await check('regels 1 tot en met 4 in één opslag, en wat niet op de lijst staa
   const next = await save(opened);
   assert.equal(next.foreignChanges, undefined, 'een volgende opslag met een bewerking op de nieuwe bron');
   assert.deepEqual(mergeProblems(prepared.bytes, next.bytes), []);
+  assert.equal(opsApps(next.bytes).length, 1, 'ook de volgende opslag schrijft geen tweede IfcApplication OPS');
 });
 
 await check('een stuk dat zijn laatste verwijzing naar de planning kwijtraakt: de nieuwe bron deelt het in zoals heropenen', async () => {
