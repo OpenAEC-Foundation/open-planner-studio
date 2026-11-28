@@ -76,7 +76,7 @@
     "xmlUnknownSchedule": "Unknown XML schedule format. Open an MS Project XML (Project) or Primavera P6 XML (APIBusinessObjects).",
     "mppEncrypted": "This .mpp file is password-protected. In MS Project, export it as XML (File → Save As → XML) and open that file.",
     "saveFailed": "Failed to save",
-    "ifcForeignSaveBlocked": "This file contains a building model; saving is not possible yet.",
+    "ifcForeignSaveBlocked": "This file contains a building model or data from another program; saving is not possible yet.",
     "ifcForeignTargetSave": "This file contains a building model or data from another program. Choose another file to save to.",
     "ifcForeignTargetExport": "This file contains a building model or data from another program. Choose another file to export to.",
     "ifcExportChangedWhileWaiting": "The schedule changed while the export was waiting for another save. Nothing was exported. Export again.",

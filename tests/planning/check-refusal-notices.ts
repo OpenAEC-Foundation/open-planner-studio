@@ -236,6 +236,10 @@ for (const [key, text] of Object.entries(nlCommon.notifications)) {
 eq('4b elke tekst die naar een weigering klinkt, is ingedeeld',
   [...soundsLike].filter(k => !REFUSAL_KEYS.includes(k) && !(k in NOT_A_REFUSAL)).sort(), []);
 
+const saveBlockedNl = String(nlCommon.notifications.ifcForeignSaveBlocked);
+eq('1563: ifcForeignSaveBlocked noemt gebouwmodel én gegevens van een ander programma',
+  [saveBlockedNl.includes('gebouwmodel'), saveBlockedNl.includes('ander programma')], [true, true]);
+
 const SRC = fileURLToPath(new URL('../../src', import.meta.url));
 const files: string[] = [];
 const walk = (dir: string) => {
