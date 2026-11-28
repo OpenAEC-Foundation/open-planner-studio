@@ -1,0 +1,39 @@
+# Working with an IFC file that has a building model
+
+Goal: open an IFC file with a building model or with data from another program, add your schedule to it, and save the file without losing the model.
+
+## When you need this
+
+The BIM coordinator delivers an IFC file with the building model. You add the schedule to it and send the same file back, model intact. For this, turn on the experimental setting *Open IFC with a building model* (see [App settings](docs://ref-instellingen)).
+
+## Steps
+
+1. In *App settings*, turn on *Open IFC with a building model*.
+2. Open the IFC file: *File › Open*, by dragging the file into the window, or via *Recent*. If the file is larger than 150 MB, it opens with a warning without a timer: saving can fail because memory runs out, and recent changes can then be lost. Above 300 MB the file does not open, with a message.
+3. Edit your schedule.
+4. Save with *Save* (Ctrl+S) or *Save As*. In the desktop app, *Save* writes over the opened file itself when it is in your home folder. *Save As* writes to a new name, or replaces another existing file in your home folder in the same way when you choose and confirm it in your computer's dialog, even when that file itself contains a building model or data from another program. A schedule without a building model may do this too. The app never replaces a file it cannot read, a file with a second name (a link), or a file that is open in another tab. Just before replacing, the app compares the file with the version it read after your choice: if the file changed in the meantime, saving stops and the file stays as it is. If the version the app moved aside turns out to be different after all, the app keeps it as a separate copy next to the file, with a message.
+5. Export only the schedule: choose *File › Export* and *IFC*, and tick *Without building model*. The app first asks *Export without building model?* and explains that the new file contains only the schedule; choose *Export*. When your project is linked to a resource library, you can also tick *Save library file alongside*; the app then asks the same question (with the note that the resource library goes into a second file) and then writes two files: the project file with only the schedule and *projectname-library.ifc*.
+
+   The exported file does contain your schedule: tasks, relations, calendars, resources, assignments, your baselines and the calculation profile, and the `IfcProject` keeps its GlobalId. It does not contain: the building model (building, storeys, walls, geometry, terrain), the links between tasks and building elements, a second work schedule and baselines from the other program with their tasks, the property-set values of the other program, and the provenance (owner history) of that program. The open file itself remains unchanged.
+
+6. *AutoSave* also works for such a file, on its own rhythm: after 30 seconds of rest, and at most 5 minutes after your first change (see [Turning on AutoSave](docs://howto-automatisch-opslaan)).
+
+## Pitfalls and what the app does then
+
+**Another program changes the file in the meantime.** Saving then stops, or the app keeps that version as a separate copy next to the file; only a change at exactly the same moment as the save can still be lost.
+
+**Opening the same file while it is already open.** The app goes to that tab; that tab keeps its content. If the file changed outside that tab in the meantime, a strip above the tab says so. If the app does not know which version the tab has, the file opens in a new tab.
+
+**Exporting to IFC over an existing file.** In the desktop app, *Export* → IFC replaces an existing file you choose and confirm in the dialog in the same way, except the schedule's own file: use *Save* for that. A schedule without a building model does not export over a file with a building model. After the export, the message *Only the schedule was exported; the building model is not in this format.* appears with the other formats.
+
+**An MCP client is connected.** If you switch the setting while an MCP client is connected, have it refresh its tool list or reconnect; otherwise it may still use the old description of the export.
+
+**Links from another program.** If another program linked a task to building elements, the *Properties* panel shows how many (see [Task dialog and properties panel](docs://ref-taak-eigenschappen)).
+
+## See also
+
+- [App settings](docs://ref-instellingen): the explanation of *Open IFC with a building model*.
+- [Opening and saving a file](docs://howto-bestand-openen-en-opslaan): save, save as and the version check.
+- [Exporting](docs://howto-exporteren): all formats and what they do and do not include.
+- [Import and export formats](docs://ref-import-exportformaten): per format what is included.
+- [Choosing the IFC schema](docs://howto-ifc-schema-kiezen): which schema a file with a building model gets.
