@@ -31,8 +31,8 @@ export function stepModel(plan: string, megabytes: number): { parts: string[]; p
       const id = Number(line.slice(1, line.indexOf('=')));
       let body = line.replace(/\('[\w$]{22}'/, () => "('" + gu(id) + "'")
         .replace('Wand A', 'Wand ' + room).replace("IFCWALL(", id === 61 ? "IFCSLAB(" : "IFCWALL(")
-        .replace('Wand B', 'Vloer ' + room).replace('5000.', '5.').replace('4000.', '4.')
-        .replaceAll('200.', id === 62 ? '4.' : '0.2').replace('3000.', id === 70 ? '0.25' : '3.');
+        .replace('Wand B', 'Vloer ' + room).replace(/5000\./g, '5.').replace(/4000\./g, '4.')
+        .replace(/200\./g, id === 62 ? '4.' : '0.2').replace('3000.', id === 70 ? '0.25' : '3.');
       if (id === 84) body = body.replace('Pset_WallCommon', 'Pset_SlabCommon');
       if (id === 49 || id === 78) body = body.replace('0.,0.,0.', `${room % 8 * 5}.,${Math.floor(room % 32 / 8) * 4}.,${floor * 3}.`);
       batch.push(remap(body, ref => ref < 29 ? offset + ref : base + ref));

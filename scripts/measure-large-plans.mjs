@@ -346,7 +346,6 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex, recordProg
         await route.prepareFiles(page, dataset, flags, openButton, STEP_TIMEOUT_MS);
         await arm('loaded', { tasks: dataset.tasks });
         await openButton.click();
-        t0 = await ev(() => window.__nm.pickedAt);
       } else {
         const chooserP = page.waitForEvent('filechooser');
         await openButton.click();
@@ -355,7 +354,9 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex, recordProg
         await chooser.setFiles({ name: dataset.file, mimeType: 'application/octet-stream', buffer: ifcBuffer });
       }
       const hit = await until('store', { paint: true });
-      if (!hit || t0 == null) fail('open', 'geen geopende planning met het verwachte aantal taken en een Gantt-tekening');
+      if (route) t0 = await ev(() => window.__nm.pickedAt);
+      if (!hit) fail('open', 'geen geopende planning met het verwachte aantal taken en een Gantt-tekening');
+      else if (t0 == null) fail('open', 'starttijd van de bestandskeuze ontbreekt');
       else {
         if (route) await route.checkOpen(page, dataset);
         const state = await ev(() => { const s = window.__OPS__.store.getState(); return { scheduleStale: s.scheduleStale, datesAsRecorded: s.datesAsRecorded, hasCpm: !!s.cpmResult, isDirty: s.isDirty, documents: s.documents.length }; });

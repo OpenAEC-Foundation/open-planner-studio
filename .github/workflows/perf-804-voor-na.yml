@@ -29,12 +29,9 @@ jobs:
           ref: ed2f919c5020cba99cf2b0c0a349e85276fe656d
           path: base
           persist-credentials: false
-      - name: Bepaal de productrevisie op main waar de meetbranch van afstamt
-        id: product
-        run: echo "sha=$(git -C harness merge-base HEAD origin/main)" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v5
         with:
-          ref: ${{ steps.product.outputs.sha }}
+          ref: main
           path: candidate
           persist-credentials: false
       - uses: actions/setup-node@v5
