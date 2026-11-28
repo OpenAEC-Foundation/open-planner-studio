@@ -280,6 +280,21 @@ async function main(): Promise<void> {
     assert.ok(!zelfdeSignature(a, null));
   });
 
+  await check('signature: oraakel1-diffKind bevat een digest van de diffregels', () => {
+    const mk = (diffs: string[]): FaalSignature => {
+      const u = leegUitkomst();
+      u.openOk = true;
+      u.heropenIfcOk = true;
+      u.oraakel1Ifc = { ok: false, diffs, ontwerp: [] };
+      return signatureVan(u)!;
+    };
+    const a = mk(['regel A']);
+    const b = mk(['regel A']);
+    const c = mk(['regel B']);
+    assert.ok(zelfdeSignature(a, b));
+    assert.ok(!zelfdeSignature(a, c), 'andere diffregels geven een andere diffKind');
+  });
+
   await check('shrink: kleinste subset met dezelfde signature wint, map uit die replay', async () => {
     const edits: EditSpec[] = [{ tool: 't', args: { i: 0 } }, { tool: 't', args: { i: 1 } }, { tool: 't', args: { i: 2 } }];
     const sig: FaalSignature = { stage: 'ifc', orakel: 'oraakel2', diffKind: 'gewijzigd', code: null };

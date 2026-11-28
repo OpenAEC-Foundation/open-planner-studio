@@ -148,6 +148,8 @@ async function main(): Promise<void> {
           (edits: EditSpec[], label: string) => speelRonde({ round, rng, start, edits, werkRoot, vlaggen: vlaggenAan, pogingsLabel: label }),
           pogingen,
         );
+        const rapp = gekrompen.reproductie ? gekrompen.uitkomst : uitkomst;
+        const rappMap = gekrompen.reproductie ? gekrompen.map : uitkomst.rondeMap;
         const failPad = join(out, `fail-${failTeller}.json`);
         writeFileSync(failPad, JSON.stringify({
           nummer: failTeller,
@@ -159,26 +161,26 @@ async function main(): Promise<void> {
           reproductie: gekrompen.reproductie,
           editsOrigineel: uitkomst.edits,
           editsMinimaal: gekrompen.edits,
-          editResultaten: gekrompen.uitkomst.editResultaten,
-          oraakel1Ifc: gekrompen.uitkomst.oraakel1Ifc,
-          oraakel1Ifcx: gekrompen.uitkomst.oraakel1Ifcx,
-          oraakel2: gekrompen.uitkomst.oraakel2,
-          heropenIfcOk: gekrompen.uitkomst.heropenIfcOk,
-          heropenIfcError: gekrompen.uitkomst.heropenIfcError,
-          heropenIfcxOk: gekrompen.uitkomst.heropenIfcxOk,
-          heropenIfcxError: gekrompen.uitkomst.heropenIfcxError,
-          ifcxOk: gekrompen.uitkomst.ifcxOk,
-          ifcxError: gekrompen.uitkomst.ifcxError,
-          exportStatus: gekrompen.uitkomst.exportStatus,
-          exportError: gekrompen.uitkomst.exportError,
-          exportCode: gekrompen.uitkomst.exportCode,
-          openError: gekrompen.uitkomst.openError,
-          replayMap: gekrompen.map,
+          editResultaten: rapp.editResultaten,
+          oraakel1Ifc: rapp.oraakel1Ifc,
+          oraakel1Ifcx: rapp.oraakel1Ifcx,
+          oraakel2: rapp.oraakel2,
+          heropenIfcOk: rapp.heropenIfcOk,
+          heropenIfcError: rapp.heropenIfcError,
+          heropenIfcxOk: rapp.heropenIfcxOk,
+          heropenIfcxError: rapp.heropenIfcxError,
+          ifcxOk: rapp.ifcxOk,
+          ifcxError: rapp.ifcxError,
+          exportStatus: rapp.exportStatus,
+          exportError: rapp.exportError,
+          exportCode: rapp.exportCode,
+          openError: rapp.openError,
+          replayMap: rappMap,
           pogingen: pogingen.teller,
           timestamp: new Date().toISOString(),
         }, null, 2));
         for (const [bron, doel] of [['uit.ifc', 'ifc'], ['uit.ifcx', 'ifcx']] as const) {
-          const pad = join(gekrompen.map, bron);
+          const pad = join(rappMap, bron);
           if (existsSync(pad)) copyFileSync(pad, join(out, `fail-${failTeller}.${doel}`));
         }
         console.log(`  FAIL fail-${failTeller}.json (minimaal ${gekrompen.edits.length} edits na ${pogingen.teller} pogingen, reproductie=${gekrompen.reproductie})`);

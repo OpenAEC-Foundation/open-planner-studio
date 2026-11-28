@@ -363,15 +363,17 @@ function canonJson(v: unknown): unknown {
 }
 
 function canonRegel(regel: string): string {
-  return regel.replace(/IFCTEXT\('((?:[^']|'')*)'\)/g, (heel, payload: string) => {
-    const tekst = payload.replace(/''/g, "'");
-    try {
-      const parsed: unknown = JSON.parse(tekst);
-      return `IFCTEXT('${JSON.stringify(canonJson(parsed)).replace(/'/g, "''")}')`;
-    } catch {
-      return heel;
-    }
-  });
+  return regel
+    .replace(/(IFCPROPERTYSINGLEVALUE\('(?:CreatedAt|ModifiedAt)',\$,IFCTEXT\(')[^']*(')/g, '$1<tijd>$2')
+    .replace(/IFCTEXT\('((?:[^']|'')*)'\)/g, (heel, payload: string) => {
+      const tekst = payload.replace(/''/g, "'");
+      try {
+        const parsed: unknown = JSON.parse(tekst);
+        return `IFCTEXT('${JSON.stringify(canonJson(parsed)).replace(/'/g, "''")}')`;
+      } catch {
+        return heel;
+      }
+    });
 }
 
 function regelTellingen(tekst: string): Map<string, number> {
@@ -667,6 +669,15 @@ export function leegUitkomst(): RondeUitkomst {
   };
 }
 
+function digest(tekst: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < tekst.length; i++) {
+    h ^= tekst.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16);
+}
+
 export function signatureVan(u: RondeUitkomst): FaalSignature | null {
   if (!u.openOk && !isVerwachteOpenWeigering(u.openCode)) return { stage: 'open', orakel: null, diffKind: 'toolfout', code: u.openCode };
   for (const e of u.editResultaten) {
@@ -675,10 +686,10 @@ export function signatureVan(u: RondeUitkomst): FaalSignature | null {
   if (u.exportError && !isVerwachteExportWeigering(u.exportCode, u.exportError)) return { stage: 'export-ifc', orakel: null, diffKind: 'toolfout', code: u.exportCode };
   if (u.ifcxAangevraagd && u.ifcxError) return { stage: 'ifcx-schrijven', orakel: null, diffKind: 'uitvoerfout', code: null };
   if (u.ifcxAangevraagd && !u.ifcxOk && !u.ifcxError) return { stage: 'ifcx-schrijven', orakel: null, diffKind: 'geen-uitvoer', code: null };
-  if (u.ifcxAangevraagd && !u.heropenIfcxOk) return { stage: 'ifcx-heropenen', orakel: null, diffKind: 'heropenen-mislukt', code: null };
-  if (u.oraakel1Ifc && !u.oraakel1Ifc.ok) return { stage: 'ifc', orakel: 'oraakel1', diffKind: u.heropenIfcOk ? 'regels-afwijken' : 'heropenen-mislukt', code: null };
-  if (u.oraakel1Ifcx && !u.oraakel1Ifcx.ok) return { stage: 'ifcx', orakel: 'oraakel1', diffKind: u.heropenIfcxOk ? 'regels-afwijken' : 'heropenen-mislukt', code: null };
-  if (u.oraakel2.vanToepassing && !u.oraakel2.ok) return { stage: 'ifc', orakel: 'oraakel2', diffKind: u.oraakel2.diffKind || 'afwijking', code: null };
+  if (u.ifcxAangevraagd && !u.heropenIfcxOk) return { stage: 'ifcx-heropenen', orakel: null, diffKind: `heropenen-mislukt#${digest(u.heropenIfcxError ?? '')}`, code: null };
+  if (u.oraakel1Ifc && !u.oraakel1Ifc.ok) return { stage: 'ifc', orakel: 'oraakel1', diffKind: `${u.heropenIfcOk ? 'regels-afwijken' : 'heropenen-mislukt'}#${digest(u.oraakel1Ifc.diffs.join('\n'))}`, code: null };
+  if (u.oraakel1Ifcx && !u.oraakel1Ifcx.ok) return { stage: 'ifcx', orakel: 'oraakel1', diffKind: `${u.heropenIfcxOk ? 'regels-afwijken' : 'heropenen-mislukt'}#${digest(u.oraakel1Ifcx.diffs.join('\n'))}`, code: null };
+  if (u.oraakel2.vanToepassing && !u.oraakel2.ok) return { stage: 'ifc', orakel: 'oraakel2', diffKind: `${u.oraakel2.diffKind || 'afwijking'}#${digest(u.oraakel2.voorbeelden.join('\n'))}`, code: null };
   return null;
 }
 
@@ -855,17 +866,17 @@ export interface ShrinkOpts {
   signature: FaalSignature;
 }
 
-export async function shrink(opts: ShrinkOpts, speel: SpeelFn, pogingen: { teller: number }, maxReplays = 60): Promise<{ edits: EditSpec[]; uitkomst: RondeUitkomst; map: string; reproductie: boolean }> {
+export async function shrink(opts: ShrinkOpts, speel: SpeelFn, pogingen: { teller: number }, maxReplays = 60): Promise<{ edits: EditSpec[]; uitkomst: RondeUitkomst; map: string; reproductie: boolean; origineel: RondeUitkomst }> {
   const origineel = await speel(opts.edits, `k${pogingen.teller++}`);
   const reproductie = zelfdeSignature(opts.signature, origineel.signature);
-  let beste = { edits: opts.edits as EditSpec[], uitkomst: origineel, map: origineel.rondeMap, reproductie };
+  let beste = { edits: opts.edits as EditSpec[], uitkomst: origineel, map: origineel.rondeMap, reproductie, origineel };
   if (reproductie) {
     for (const subset of subsetsOpGrootte(opts.edits)) {
       if (subset.length === opts.edits.length) continue;
       if (pogingen.teller >= maxReplays) break;
       const u = await speel(subset, `k${pogingen.teller++}`);
       if (u.signature && zelfdeSignature(opts.signature, u.signature)) {
-        beste = { edits: [...subset], uitkomst: u, map: u.rondeMap, reproductie };
+        beste = { edits: [...subset], uitkomst: u, map: u.rondeMap, reproductie, origineel };
         break;
       }
     }
