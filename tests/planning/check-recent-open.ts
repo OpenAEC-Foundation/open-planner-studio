@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { mock } from 'node:test';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
 
 const g = globalThis as unknown as Record<string, unknown>;
@@ -55,6 +56,7 @@ win.__TAURI_INTERNALS__ = {
   },
 };
 
+mock.timers.enable({ apis: ['Date'], now: new Date('2026-01-05T09:00:00Z') });
 for (const pristine of [true, false]) {
   S().newProject();
   if (!pristine) S().addTask({ name: 'Bestaand onopgeslagen werk' });
@@ -65,6 +67,7 @@ for (const pristine of [true, false]) {
       `forbidden path: ${path}`,
       new Error('Permission denied (os error 13)'),
     ]) {
+      mock.timers.tick(1);
       store.setState({ recentFiles: await addRecent({ kind: 'path', path }, path.split('\\').pop()!) });
       const entry = S().recentFiles[0];
       failure = reason;
@@ -85,6 +88,7 @@ for (const pristine of [true, false]) {
   }
 }
 
+mock.timers.reset();
 failure = null;
 for (const path of ['C:\\Users\\Łukasz\\Dokumenty\\Żółć.ifc', '\\\\serwer\\Budowy Łódź\\Żółć.ifc']) {
   S().newProject();
