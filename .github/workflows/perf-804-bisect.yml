@@ -49,7 +49,7 @@ jobs:
               echo "dist van $short is er al"
               continue
             fi
-            git -C harness worktree add --detach "builds/$short" "$sha"
+            git -C harness worktree add --detach "$GITHUB_WORKSPACE/builds/$short" "$sha"
             (cd "builds/$short" && npm ci && npx --no-install vite build)
             rm -rf "builds/$short/node_modules"
           done
