@@ -39,7 +39,7 @@
  * Voorbereiding 1c: alleen tests gebruiken deze ingang. De opslagblokkade blijft dicht tot PR 11.
  */
 import { ifcGuid, ifcObjectSeed, writeIFCWithChoices, writeIfcMergeLines, type SourceTaskTime, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
-import { ACTIVITY_CODE_ID_SUFFIX, PSET, ifcStr } from '../ifcPsets';
+import { ACTIVITY_CODE_ID_SUFFIX, OPS_APP_VERSION, PSET, ifcStr } from '../ifcPsets';
 import { decodeStepText } from '../stepText';
 import { workCalendarSlots } from '../ifcWorkControlSlots';
 import { relationRoles, slotTableNamed, slotTableOf } from '../ifcSlotTables';
@@ -319,7 +319,16 @@ export function mergeIdPlan(index: StepIndex, cls: Classification, stepIds: Read
   let appSourceId: number | undefined;
   for (let i = 0; i < n; i++) {
     if (!index.isEntity(i) || index.type(i) !== 'IFCAPPLICATION' || isP(i)) continue;
-    if (index.application(i)?.identifier !== 'OPS') continue;
+    const app = index.application(i);
+    if (app?.identifier !== 'OPS' || app.version !== OPS_APP_VERSION) continue;
+    const org = index.refAt(i, 0);
+    if (org < 0 || !index.isEntity(org) || index.type(org) !== 'IFCORGANIZATION' || isP(org)) continue;
+    let retainedReference = false;
+    for (let k = index.inStart(i); k < index.inEnd(i); k++) {
+      const from = index.inSource(k);
+      if (from >= 0 && !isP(from)) { retainedReference = true; break; }
+    }
+    if (!retainedReference) continue;
     appSourceId = sid(i);
     break;
   }

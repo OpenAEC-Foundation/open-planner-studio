@@ -28,6 +28,7 @@ const withLines = (content: string, lines: readonly string[]) => {
   return content.slice(0, end) + lines.join('\n') + '\n' + content.slice(end);
 };
 const lineOf = (bytes: Uint8Array, id: number) => new RegExp(`^#${id}=.*$`, 'm').exec(decode(bytes))?.[0];
+const opsAppLines = (bytes: Uint8Array) => (decode(bytes).match(/^#\d+=IFCAPPLICATION\(.*$/gm) ?? []).filter(l => l.endsWith(`,'OPS');`));
 const listed = (changes: readonly ForeignChange[] | undefined) => (changes ?? []).map(c => `${c.kind} #${c.id}`);
 
 function writeIfcPair(name: string, sourceKind: 'bron' | 'bron-ongeldig', source: Uint8Array, output: Uint8Array) {
@@ -111,6 +112,27 @@ await check('regels 1 tot en met 4 in één opslag, en wat niet op de lijst staa
   assert.equal(next.foreignChanges, undefined, 'een volgende opslag met een bewerking op de nieuwe bron');
   assert.deepEqual(mergeProblems(prepared.bytes, next.bytes), []);
   assert.equal(opsApps(next.bytes).length, 1, 'ook de volgende opslag schrijft geen tweede IfcApplication OPS');
+});
+
+await check('een verweesde OPS-applicatie in het model wordt niet hergebruikt', async () => {
+  const opened = await openInStore(encode(withLines(text('tests/fixtures/ifc-foreign/model-ifc4.ifc'), [
+    "#9300=IFCORGANIZATION($,'OpenAEC Foundation',$,$,$);",
+    "#9301=IFCAPPLICATION(#9300,'0.2','Open Planner Studio','OPS');",
+  ])));
+  const source = opened.store.getState().ifcSource!;
+  const index = scanForeignStep(source.bytes), cls = classify(index);
+  assert.equal(cls.classes[index.chunkOf('9301')], 4, 'het verweesde OPS-record is V');
+  opened.store.getState().setProject({ description: 'met verweesd OPS-record' });
+  const prepared = await save(opened);
+  assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+  assert.equal(lineOf(prepared.bytes, 9301), lineOf(source.bytes, 9301), 'het verweesde record blijft byte-gelijk staan');
+  assert.equal(lineOf(prepared.bytes, 9300), lineOf(source.bytes, 9300), 'zijn organisatie ook');
+  const out = decode(prepared.bytes);
+  const ops02 = (out.match(/^#\d+=IFCAPPLICATION\(#\d+,'0\.2','Open Planner Studio','OPS'\);$/gm) ?? []).filter(l => !l.startsWith('#9301='));
+  assert.equal(ops02.length, 1, 'de writer schrijft één eigen OPS-applicatie naast het verweesde record');
+  const newAppId = /^#(\d+)=/.exec(ops02[0])![1];
+  assert(new RegExp(`^#\\d+=IFCOWNERHISTORY\\(#\\d+,#${newAppId},`, 'm').test(out), 'de nieuwe owner history wijst naar de eigen applicatie');
+  assert(!new RegExp('^#\\d+=IFCOWNERHISTORY\\(#\\d+,#9301,', 'm').test(out), 'geen owner history wijst naar het verweesde record');
 });
 
 await check('een stuk dat zijn laatste verwijzing naar de planning kwijtraakt: de nieuwe bron deelt het in zoals heropenen', async () => {
