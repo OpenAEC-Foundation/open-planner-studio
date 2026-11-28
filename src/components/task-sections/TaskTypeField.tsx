@@ -12,7 +12,7 @@ import { customTaskTypeInUse } from '@/services/taskTypes/customTaskTypeRules';
 import { Dialog } from '@/components/common/Dialog';
 import { Select, type SelectOption } from '@/components/common/Select';
 import { Field } from './shared';
-import { applyProjectTaskTypeRename, type DeferredProjectRenames, type ProjectTaskTypeRename } from './projectTaskTypeRename';
+import { applyProjectTaskTypeRename, projectTypesWithDeferredRenames, type DeferredProjectRenames, type ProjectTaskTypeRename } from './projectTaskTypeRename';
 
 const GROUP_BUILTIN = '__ops_task_type_group_builtin__';
 const GROUP_PERSONAL = '__ops_task_type_group_personal__';
@@ -38,10 +38,7 @@ export function TaskTypeField({ task, onChange, materializeProjectType = true, p
   const storedProject = useAppStore(s => s.customTaskTypes);
   const activeDocumentId = useAppStore(s => s.activeDocumentId);
   const project = projectRenames
-    ? storedProject.map(type => {
-      const pending = projectRenames.pending.find(rename => rename.id === type.id && rename.documentId === activeDocumentId);
-      return pending ? { ...type, name: pending.newName } : type;
-    })
+    ? projectTypesWithDeferredRenames(storedProject, projectRenames.pending, activeDocumentId)
     : storedProject;
   const ensureProjectTaskType = useAppStore(s => s.ensureProjectTaskType);
   const [dialog, setDialog] = useState<'new' | 'manage' | null>(null);
