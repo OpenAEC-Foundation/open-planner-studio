@@ -17,6 +17,7 @@ set -euo pipefail
 DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$DIR/../.." && pwd)"
 OUT="$DIR/.harness.mjs"
+GUARD="$DIR/run-check.mjs"
 
 # Opties gaan vóór de argumentafhandeling hieronder weg: die kent alleen namen van batterijen.
 SHARD=""
@@ -354,7 +355,13 @@ fi
 
 # Vanaf hier tot `unset -f node` komen de checks van de volledige run in het plan (zie "Het plan").
 if [ "$RUN_HOLIDAYS" -eq 1 ]; then
-  node () { plan_node "$@"; }
+  node () {
+    local -a args=("$@") out=()
+    local i=0
+    while [ "$i" -lt "${#args[@]}" ] && [[ "${args[$i]}" == -* ]]; do i=$((i + 1)); done
+    out=("${args[@]:0:$i}" "$GUARD" "${args[@]:$i}")
+    plan_node "${out[@]}"
+  }
   plan_begin
 fi
 
@@ -2095,7 +2102,7 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   # vanzelf in BUNDLES, dus ook in de tijdzone-matrix.
   for name in "${AUTO_CHECK_SCRIPTS[@]}"; do
     out="$DIR/.${name%.ts}.mjs"
-    if bundle_check "$DIR/$name" "$out"; then node "$out" || STATUS=1; fi
+    if bundle_check "$DIR/$name" "$out"; then node "$GUARD" "$out" || STATUS=1; fi
   done
   unset -f node
   PLAN_ACTIVE=0
@@ -2114,13 +2121,13 @@ if [ "${#CHECK_NAMES[@]}" -gt 0 ]; then
     if bundle_check "$DIR/$name" "$out"; then
       case "$base" in
         check-reports)
-          LC_ALL=nl_NL.UTF-8 LANG=nl_NL.UTF-8 node "$out" || STATUS=1
+          LC_ALL=nl_NL.UTF-8 LANG=nl_NL.UTF-8 node "$GUARD" "$out" || STATUS=1
           ;;
         check-task-grid-performance|check-task-grid-paste-performance)
-          OPS_RELAX_PERF=0 node "$out" || STATUS=1
+          OPS_RELAX_PERF=0 node "$GUARD" "$out" || STATUS=1
           ;;
         *)
-          node "$out" || STATUS=1
+          node "$GUARD" "$out" || STATUS=1
           ;;
       esac
     fi
@@ -2134,7 +2141,7 @@ if [ "$HARNESS_OK" -eq 1 ]; then
     plan_add harness.ts "" "$OUT" "" "$OUT" "${FILES[@]}"
     BUNDLES+=("$OUT")
   elif [ "${#FILES[@]}" -gt 0 ]; then
-    node "$OUT" "${FILES[@]}" || STATUS=1
+    node "$GUARD" "$OUT" "${FILES[@]}" || STATUS=1
   fi
   # Minutenmodel (spec docs/superpowers/specs/2026-10-20-alleen-uren-design.md §6.1, fase F0): elke
   # dagcase nog twee keer op de tijdas in minuten, vergeleken op dagniveau. Run 1 met de dagenmaat,
