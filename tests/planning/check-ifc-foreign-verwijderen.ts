@@ -159,6 +159,24 @@ await check('een verweesde OPS-applicatie in het model wordt niet hergebruikt', 
   assert(!new RegExp('^#\\d+=IFCOWNERHISTORY\\(#\\d+,#9301,', 'm').test(out), 'geen owner history wijst naar het verweesde record');
 });
 
+await check('oude bron met letterlijke tekstcodering (0.1): hernoemen naar Café slaat op en leest terug goed', async () => {
+  const opened = await openInStore(encode(text('tests/fixtures/ifc-foreign/oud-eigen-0.1-plus-model.ifc')));
+  const source = opened.store.getState().ifcSource!;
+  const id = taskId(opened, 'Set up site');
+  opened.store.getState().updateTask(id, { name: 'Café' });
+  const prepared = await save(opened);
+  assert.equal(opsAppLines(prepared.bytes).length, 2, 'de writer schrijft eigen 0.2-records naast de 0.1 uit de bron');
+  assert(opsAppLines(prepared.bytes).some(l => l.includes(`'0.2'`) && !l.startsWith('#5=')), 'het nieuwe record heeft de STEP-coderingsmarker 0.2');
+  assert(opsAppLines(prepared.bytes).some(l => l.startsWith('#5=') && l.includes(`'0.1'`)), 'het bewaarde 0.1-record staat er nog');
+  assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+  const reopened = await openForeign(prepared.bytes);
+  assert.equal(reopened.tasks.find(t => t.id === id)?.name, 'Café', 'de STEP-escape leest terug als Café');
+  const again = await prepareIfcWrite(cloneDomain(reopened), reopened.ifcSource!);
+  assert.equal(opsAppLines(again.bytes).length, 2, 'ook de volgende opslag houdt twee OPS-records (bekend als 2448)');
+  const reread = await openForeign(again.bytes);
+  assert.equal(reread.tasks.find(t => t.id === id)?.name, 'Café', 'na een tweede opslag leest de tekst nog steeds goed');
+});
+
 await check('een stuk dat zijn laatste verwijzing naar de planning kwijtraakt: de nieuwe bron deelt het in zoals heropenen', async () => {
   const opened = await openInStore(encode(withLines(text('tests/fixtures/ifc-foreign/eigen-plus-model.ifc'),
     [`#9003=IFCRELASSIGNSTOPRODUCT('${guid('1LaatsteVerwijzing')}',$,$,$,(#51,#393),$,#354);`])));

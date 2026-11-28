@@ -8254,3 +8254,13 @@ en noem het in je rapport of PR-tekst.
       versie. Vóór de flag `ifcForeignContent` standaard aan gaat: de eigen applicatieregel krijgt de huidige versie, of
       de owner history van een nieuwe opslag verwijst naar een eigen, nieuwe regel zonder dubbele `ApplicationIdentifier`.
       — B
+
+2448. **Na het wissen in een eigen bestand met model blijft de dubbele `IfcApplication` OPS staan als de bewaarde OPS-applicatie in de bron de letterlijke tekstmarker `'0.1'` heeft.**
+      In een bestand van een oude versie (zoals `tests/fixtures/ifc-foreign/oud-eigen-0.1-plus-model.ifc`) staat de
+      bewaarde OPS-applicatie met `Version '0.1'`. Die marker is geen releaseversie maar de tekstcodering van de schrijver:
+      `'0.1'` leest de lezer als letterlijke tekst, `'0.2'` als STEP-escaped tekst (`ifcPsets.ts`, `stepScanner.ts`,
+      `ifcReader.ts`). Hergebruik van dat record zou de nieuwe owner history op letterlijke tekst zetten terwijl de writer
+      escaped schrijft, dus de merge schrijft eigen `'0.2'`-records en het bestand houdt twee `ApplicationIdentifier 'OPS'`
+      (IfcOpenShell meldt daarop UR1/UR2). Bevestigd in de proef `check-ifc-foreign-verwijderen.ts`: een taak hernoemd naar
+      `Café` slaat als escape goed op en leest goed terug, en de uitvoer telt twee OPS-records. Richting: de oude letterlijke
+      tekst en haar marker samen migreren naar `'0.2'`. — B
