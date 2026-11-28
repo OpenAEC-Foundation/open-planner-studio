@@ -114,6 +114,30 @@ await check('regels 1 tot en met 4 in één opslag, en wat niet op de lijst staa
   assert.equal(opsApps(next.bytes).length, 1, 'ook de volgende opslag schrijft geen tweede IfcApplication OPS');
 });
 
+await check('uitvoer van vóór de fix met dubbele OPS-applicatie: heropenen, bewerken en opslaan laat het duplicaat vallen', async () => {
+  const opened = await openInStore(encode(text('tests/fixtures/ifc-foreign/eigen-plus-model-oud-dubbel.ifc')));
+  const source = opened.store.getState().ifcSource!;
+  const index = scanForeignStep(source.bytes), cls = classify(index);
+  assert.equal(cls.classes[index.chunkOf('5')], 2, 'de bewaarde OPS-applicatie #5 is C');
+  assert.equal(cls.classes[index.chunkOf('9281')], 1, 'het writer-gegenereerde duplicaat #9281 is P');
+  assert.equal(index.application(index.chunkOf('9281'))?.version, '0.2');
+  opened.store.getState().setProject({ description: 'bewerkte uitvoer van vóór de fix' });
+  const prepared = await save(opened);
+  assert.equal(prepared.foreignChanges, undefined);
+  assert.deepEqual(opsAppLines(prepared.bytes), [`#5=IFCAPPLICATION(#4,'0.2','Open Planner Studio','OPS');`],
+    'precies de bewaarde OPS-applicatie staat in de uitvoer');
+  assert.equal(lineOf(prepared.bytes, 9281), undefined, 'het duplicaat is weg');
+  assert.equal(lineOf(prepared.bytes, 9280), undefined, 'zijn développeurorganisatie is weg');
+  assert.match(decode(prepared.bytes), /^#\d+=IFCOWNERHISTORY\(#\d+,#5,.*$/m, 'een owner history wijst naar #5');
+  assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+  const reopened = await openForeign(prepared.bytes);
+  assert.equal(planningCanon(cloneDomain(reopened)), planningCanon(cloneDomain(await shownAfterOpen(cloneDomain(opened.snapshot(opened.store))))),
+    'heropenen geeft dezelfde planning');
+  const again = await prepareIfcWrite(cloneDomain(reopened), reopened.ifcSource!);
+  assert.deepEqual(opsAppLines(again.bytes), opsAppLines(prepared.bytes), 'een volgende opslag schrijft geen tweede OPS-applicatie');
+  assert.deepEqual(again.bytes, prepared.bytes, 'een volgende opslag zonder bewerking verandert niets');
+});
+
 await check('een verweesde OPS-applicatie in het model wordt niet hergebruikt', async () => {
   const opened = await openInStore(encode(withLines(text('tests/fixtures/ifc-foreign/model-ifc4.ifc'), [
     "#9300=IFCORGANIZATION($,'OpenAEC Foundation',$,$,$);",
