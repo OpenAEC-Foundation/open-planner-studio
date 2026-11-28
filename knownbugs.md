@@ -8263,3 +8263,11 @@ en noem het in je rapport of PR-tekst.
       latere automatische opslagen van het document dat de vraag stelde. De controller kent de document-id en het
       doel, maar de dialoog toont alleen de naam en het aantal. Gevolgd in `fileAutoSave.ts` en
       `ForeignChangesQuestionDialog.tsx`. — S
+
+2434. **Na het wissen in een eigen bestand met een gebouwmodel staat de applicatie OPS twee keer in de uitvoer.**
+      `check-ifc-foreign-verwijderen.ts` met `OPS_IFC_UITVOER_MAP` (proef `eigen`, van `eigen-plus-model.ifc`): na het
+      wissen van "Set up site" en de eerste opslag bevat `eigen.uitvoer.ifc` naast de `IfcApplication` `#5` uit de
+      bron een tweede, `#9281`, met dezelfde `ApplicationIdentifier` (`OPS`), naam en versie. IfcOpenShell
+      0.9.0.post1 meldt daarop `IfcApplication.UR1` en `UR2`; de bron zelf valideert zonder die meldingen. Gezien bij
+      de bouw van #1425. Vóór de flag `ifcForeignContent` standaard aan gaat: de schrijver hergebruikt een bestaande
+      eigen `IfcApplication`, met een proef die de uitvoer valideert. — B
