@@ -321,10 +321,6 @@ en noem het in je rapport of PR-tekst.
      oude, fout afgeleide waarde blijft staan. Een planner moet het `.mpp`-bestand opnieuw importeren. Het veld heeft
      geen versie, dus de waarde bij het openen opnieuw door de inzet delen zou nieuwe bestanden beschadigen; een
      herkenbare migratie is een apart werk. Gevonden in de review van #722 (Sol, ronde 1, 2026-10-29). — B
-444. **Het commentaar over de `.mpp`-wandeling staat vier keer.** `mppReader.ts` (rond regel 1294, 1363 en 1527) en
-     `CPMSolver.ts` (rond regel 3009) herhalen dezelfde uitleg en dezelfde corpusvoorbeelden. Eén uitleg bij de tak die
-     de walks maakt, met verwijzingen op de andere plekken, is genoeg (ongeveer 20–30 regels minder). Alleen opruimen;
-     het gedrag verandert niet. Gevonden in de review van #722 (Sol, ronde 1, 2026-10-29). — B
 507. **De nivelleerder heeft drie dode dagtakken.** `ResourceLeveler.ts` rond regel 269, 290/297 en 843/848 kiest
      nog een dagtak voor een taakkalender zonder werktijd (`isHourMode` onwaar). Sinds F6 (#733) stopt de
      baseline-solve op regel 395 dan al (`taskWithoutWorkHours`) en keert de functie terug, dus die takken worden
@@ -889,6 +885,19 @@ en noem het in je rapport of PR-tekst.
      opgeslagen uren per dag, zodat de echte afwijking in MS Project verdwijnt. Een oude baseline, daarna de duur maal
      1,25, geeft geen waarschuwing. Alleen een kenmerk in de baseline zelf dat via IFC heen en terug gaat, lost het op
      (ADR 0550). Gezien in het commentaar van dat bestand (review #363), niet nagespeeld. — S
+
+2720. **De vrije speling van een relatie naar een kalendertijd-opvolger wordt in werktijd gemeten.**
+     `computeScheduleResults` (`src/engine/scheduler/scheduleAnalysis.ts`) rekent de relatie-vrije speling altijd in
+     werktijd op de opvolgerkalender, ook bij een ELAPSEDTIME-opvolger. Gezien in het weggehaalde commentaar; een
+     gevolg is niet nagespeeld. — S
+
+2721. **Een splitgat korter dan een halve werkdag krijgt in dagmodus geen breedte.**
+     `computeSplitSegments` en `splitDayPattern` (`src/engine/scheduler/splitWalk.ts`) ronden in dagmodus elk gat en
+     elk werkstuk af op hele werkdagen (`Math.round(minuten / (hoursPerDay × 60))`). Een gat onder een halve werkdag
+     wordt 0 dagen breed en de segmenten sluiten op elkaar aan; dezelfde afronding geldt voor de belasting op het
+     dagpad. De
+     solver telt het gat wel als breuk (`splitTotalSpanDays` in `duration.ts`). Gezien in de code en het weggehaalde
+     commentaar, niet nagespeeld. — S
 
 ## Tabel, invoer en bediening
 
@@ -1836,6 +1845,12 @@ en noem het in je rapport of PR-tekst.
       dezelfde tint als `GANTT_TRACE_COLORS.successorDriving` en als `DOC_PALETTE[3]` (`src/utils/documents.ts`). Bij
       een op de acht documenten is de identiteitskleur van het document dus de kleur van een mijlpaal. Uit het
       weggehaalde commentaar, de hexwaarden in de code nagekeken. — S
+2770. **Na een afgewezen taakgridvoorkeur overschrijft verticaal scrollen haar met de standaardvoorkeuren.**
+     `hydrateTaskGridPreferences` met `autoWrite: false` (`src/state/slices/taskGridSlice.ts`) houdt alleen de
+     automatische kolombreedtemeting tegen. De scrollhandler van `DataGridCore.tsx` geeft bij elke scroll ook de
+     horizontale positie door, ook als die gelijk bleef, en de opslagactie schrijft dan de getoonde standaardvoorkeuren
+     over de afgewezen ruwe waarde. Gezien in de review van #1361 (Sol), in Node nagespeeld vanaf de store-aanroep, niet
+     in de browser. — B
 
 ## Kalenders
 
@@ -2034,6 +2049,18 @@ en noem het in je rapport of PR-tekst.
       feestdag op 11 november 2002 viel. De landelijke en andere provinciale regels staan hier los van. Richting:
       geef regio `NL` in `CA_SET` (`src/engine/calendar/canadianHolidays.ts`) een afzonderlijke regel vanaf 2002.
       Bevestigd in de review van #1293. [Provinciale aankondiging](https://www.releases.gov.nl.ca/releases/2002/labour/1106n06.htm). — B
+
+2630. **Het weekendherstel van de XER-lezer kan een zaterdag vrij maken die in het bestand een werkdag is.** Op een
+      kalender die van zaterdag tot en met donderdag werkt, met vrijdag 4, maandag 7 en dinsdag 8 december 2009 als
+      losse feestdagen, haalt het record van vrijdag de drempel van `hasWeekendClampEvidence` (`xerCalendarData.ts`):
+      vrijdag is op die kalender al vrij, de reeks telt drie datums, maandag ligt drie dagen verder en heeft met dinsdag
+      een vervolg aan de kant van het weekend af. `weekendClampTarget` maakt dan zaterdag 5 december vrij. Gezien in het
+      weggehaalde commentaar van die functie, dat het geval met fixtures 22f en 22g van `check-xer-calendar-data.ts`
+      vergeleek; niet nagespeeld. Het commentaar noemde nul treffers in het corpus buiten `rehab-2.xer` (ADR 0590). — S
+
+2801. **In de gegenereerde voorbeelden kan een constraint-, deadline-, status- of actuele datum op een feestdag vallen.**
+      `offset` in `scripts/gen-core.ts` telt werkdag-offsets met `addBusinessDays` (`src/utils/dateUtils.ts`), dat alleen
+      weekenden overslaat en de feestdagen van de voorbeeldkalender niet kent. Gezien in de code. — B
 
 ## Bibliotheek, bezetting, extensies, AI
 
@@ -2643,6 +2670,18 @@ en noem het in je rapport of PR-tekst.
      `lag`. Nagespeeld via de dispatcher: twee taken en één item `{ predecessorId, successorId, type: 'FS', lagDays: 2 }`;
      de aanroep slaagde zonder weigering en de relatie kreeg `lagDays: 0`. ADR 0494.
      Issue #1314. — B
+2760. **Een herhaalde `planner_import_schedule` kan een tweede tabblad openen.** Draaide de eerste import al en
+     opende die ondanks de HTTP-time-out van de client toch, dan is de herhaling een nieuw verzoek
+     (`createRequestHandler`, `src/services/mcp/requestHandler.ts`), en de import herkent een bestaand tabblad alleen in
+     enkele gevallen, zoals hetzelfde IFC-pad met bekende bestandsversie en `ifcForeignContent` aan
+     (`tools/fileTools.ts`). Een import die langer dan `MCP_QUEUE_DEADLINE_MS` in de wachtrij stond, wordt overgeslagen
+     en opent geen tabblad. Gezien in het weggehaalde commentaar en de review, niet nagespeeld. — S
+
+2800. **De MCP-fout `DIALOG_OPEN` noemt bij de statistiekdialoog en de toestemmingsvraag voor een extensie geen naam, alleen "a dialog".**
+      `BLOCKING_UI_FLAGS` (`dialogGuard`, `src/services/mcp/tools/runtime.ts`) mist `showStatsDialog` en
+      `pendingExtensionConsent`, die `isBlockingDialogOpen` (`src/state/blockingDialogs.ts`) wel als blokkerend telt; de
+      tool weigert dus terecht, maar zonder naam. Gezien door de twee lijsten te vergelijken. Voorstel: één lijst
+      voor beide, of een check die ze gelijk houdt. — B
 
 ## Bestanden en herstel
 
@@ -5209,6 +5248,23 @@ en noem het in je rapport of PR-tekst.
       bestand. Bij herlezen stond de gewijzigde taaknaam van de variant erin, was de oorspronkelijke taaknaam weg en was
       het gebouwmodel behouden. Ook op main. Issue #1302. — B
 
+2650. **Op Linux zoekt de opener het programma om mee te openen op naam in het PATH.** De app opent extern
+      via de crate `open` 5.3.4 (Cargo.lock): `tauri-plugin-shell` (feedbacklink, updatevensters) en
+      `tauri-plugin-opener` (`open_backup_folder`, #1245) hangen er beide van af, en `open` 5.3.4 `src/unix.rs`
+      zoekt onder meer `xdg-open` en `gio` op naam in het zoekpad van het proces. Misgaat het alleen als een map
+      vóór de systeemmappen in dat zoekpad een schrijfbaar programma met zo'n naam bevat dat de webview kan
+      bereiken. Dan start de klik dat
+      programma in plaats van de bestandsbeheerder of browser. Geldt voor álle open-aanroepen van de app, niet
+      alleen de backupmap. Als bekende grens besloten bij de review van #1315 (ronde 2): op Linux kiest main
+      het openprogramma al op deze manier. — B
+
+2780. **Opslaan op de desktop is na stroomuitval niet gegarandeerd heel.** De route via een tijdelijk bestand in `replaceUserFile` en
+      `writeTextFileAtomic`/`writeBytesFileAtomic` (`src/services/fileAccess/atomicWrite.ts`) schrijft een tijdelijk
+      bestand en hernoemen het over het doel, zonder `fsync` (plugin-fs heeft er geen). Tegen een crash van de app helpt
+      dat; bij stroomuitval of een kernel-panic kan de hernoeming op sommige bestandssystemen vóór de data op schijf
+      staan. Voor de herstelopslag van een gebouwmodel staat hetzelfde in 1765. Overgenomen uit het weggehaalde
+      commentaar van `atomicWrite.ts`, niet nagespeeld. — S
+
 ## Rondleiding, Help en extensie-gidsen
 
 493. **Cursief binnen vet toont losse sterretjes in de Help.** In "Een MCP-client koppelen" (en) staat
@@ -5837,6 +5893,19 @@ en noem het in je rapport of PR-tekst.
      (`src/engine/scheduler/ResourceLeveler.ts`) boekt haar op de eerste kandidaat vanaf de vroegste start volgens de
      relaties (`pinnedSet`, `nextCandidateFor`), en de proefsolve verschuift haar mee. `howto-overbezetting-oplossen.md`
      zegt het goed, in beide talen ("Ook een taak met prioriteit 1000 volgt haar voorgangers"). — B
+
+2640. **De cijferpoort van de docs mist een weggelaten getal als een label met cijfers één keer extra in de
+     vertaling staat.** `withoutPlainLabelNumbers` in `scripts/translate/gates.ts` (voor `checkDocs`) streept de
+     gewone voorkomens van zo'n label in de vertaling weg, hoogstens zo vaak als het label in de bron staat. Staat de
+     labeltekst in de vertaling één keer vaker, dan is dat niet te onderscheiden van twee en-labels met dezelfde
+     vertaling (cs "(F5)" in knop én tooltip), en kan dat extra voorkomen een weggelaten getal elders afdekken.
+     Gezien in het weggehaalde commentaar bij die functie. — S
+
+2641. **`apply-findings` keurt een tekst tegen de oude vertaling van een label dat in dezelfde lijst verandert.**
+     `applyFindings` in `scripts/translate/findings.ts` bouwt de labelindex één keer uit de doelteksten van vóór de
+     ronde. Bevat een nieuwe tekst die een label noemt geen van de labelvertalingen die vóór de ronde geldig waren, dan
+     weigert de labelpoort hem, ook als een andere regel in hetzelfde bestand dat label verbetert. Gezien in
+     het weggehaalde commentaar bij die functie. — S
 
 ## Tests
 
@@ -6523,6 +6592,42 @@ en noem het in je rapport of PR-tekst.
       nul meldingen. De workflow biedt elke controle de kapotte bestanden uit `scripts/ifcx/kapot.mjs` aan die ze moet
       afkeuren. Controle 1 en 2 gedraaid op aia09-mp50; controle 3 alleen in de code gelezen en nagespeeld, nog niet
       gebouwd. — S
+
+2802. **De releaseverificatie volgt het contract van een oudere updater dan de app gebruikt.** `docs/release-verificatie.md`
+      en de bronregel van `scripts/verify-release.mjs` noemen tauri-plugin-updater 2.10.1 en minisign-verify 0.2.5;
+      `src-tauri/Cargo.lock` heeft 2.14.1 en 0.3.0. Gezien in `Cargo.lock`; of de controles nog precies passen bij de
+      nieuwe versies is niet nagegaan. — S
+
+2810. **De vergelijking `perf-ifc-nesting.yml` wordt rood op elke PR die alleen haar testbestanden raakt.** De workflow
+     start op een wijziging in `check-ifc-nesting-index.ts`, `ifcNestingFixture.ts` of `measure-ifc-nesting.ts`. Daarna
+     stopt `npm run i18n:resolve` met exit 1, omdat de uitgecheckte PR-head één ouder heeft en geen mergecommit is;
+     de meetstap komt dan niet aan de beurt. Ook die zou stoppen: `docs/superpowers/evidence/ifc-nesting-index.mjs`
+     eist dat `src/services/ifc/ifcReader.ts` het enige gewijzigde bestand in `src/` is. Zo ging het op #1407; daarom
+     bleven die drie bestanden daar buiten de opruiming. Voorstel: de meting alleen starten als `ifcReader.ts` wijzigt. — B
+
+2803. **De herpinroutes van de XER-getrouwheid schrijven commentaarregels die `verify:comments` weigert.** Dat gebeurt
+      in twee stappen. Eerst herschrijft de schrijfroute van de X12-check (`check-xer-product-fidelity-x12.ts`, met
+      `OPS_XER_CELLS_WRITE`) de pinblokken in commentaar in `tests/planning/check-fidelity-cells-gate.ts`
+      (`fidelityCells.ts`, `xerManifestExclusions.ts`), en print ze de `HERPIN`-regels die erbij horen. Daarna voegt
+      iemand die regels met de hand als commentaar boven het blok in; de cellenpoort eist ze letterlijk, vanaf
+      `uitsluiting`. `scripts/README.md` vraagt bij stap 3 en 5 van het herpinrecept om die toelichting. In een proef
+      bij de review van PR #1408 markeerde `verify:comments` twee nieuwe commentaarregels uit het gegenereerde blok, en
+      een derde na het invoegen met de hand. Een nieuwe regel die niet op de basiscommit staat, laat `verify:comments`
+      op een PR rood worden (ADR 0001). Voorstel: de herpinregels als gegevens bewaren (een string of een JSON-bestand)
+      in plaats van als commentaar. — S
+
+2811. **Een logisch kapotte herstelkopie van een document dat bij herstel niet actief is, komt als slapend document terug
+     en valt pas om bij een latere documentwissel.** Bij herstel rekent `restoreDocuments` alleen het actieve document
+     door (ADR 0475); een slapend document waarvan de payload wel opgebouwd kan worden, wordt niet op zijn inhoud
+     getoetst. Gelezen in het commentaar bij geval 8n van `check-recovery-integrity.ts` (weggehaald in de opruiming
+     van de opslagtests); niet nagespeeld. — S
+
+2812. **Een extensie die het project via `data.loadProject` terugzet, wist de koppeling met de resourcebibliotheek.**
+     `retainActiveDocument` (`src/extensions/retainActiveDocument.ts`) neemt bij een lees-wijzig-laad op hetzelfde
+     project-id wel andere niet-publieke projectvelden over, maar niet `companyId` en `companyName`. In een gerichte
+     proef bij de review van #1416 (GPT-6.2-Sol, xhigh): project gekoppeld aan een bibliotheek, via de extensie-API
+     alleen de projectnaam gewijzigd; het id bleef gelijk en beide bibliotheekvelden vielen weg. Verwant aan 127 (de
+     IFC-tab). Voorstel: de binding bij hetzelfde project-id behouden, zoals de andere bronvelden. — B
 
 ## Wensen en open taken (geen bug)
 

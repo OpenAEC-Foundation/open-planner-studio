@@ -35,7 +35,12 @@ project staan in `docs/adr/0100` tot en met `0107`. Besluiten over de leestools 
 grenzen), `0403` (niet vastgelegd is onbekend), `0404` (taken tellen en filteren), `0405` (één taak lezen), `0406`
 (resources, belasting en kalenders) en `0407` (kritiek pad, baseline en vertraging). Besluiten over de schrijftools
 voor taken en relaties (`tools/taskTools.ts`): `docs/adr/0490` (de vorm vooraf, alles of niets of per item, undo en
-redo), `0491` (taken toevoegen), `0492` (taken wijzigen), `0493` (verwijderen en verplaatsen) en `0494` (relaties).
+redo), `0491` (taken toevoegen), `0492` (taken wijzigen), `0493` (verwijderen en verplaatsen) en `0494` (relaties). Verder: `docs/adr/0660` (`planner_batch`: een draaiboek zonder scripttaal, schemapoort per stap,
+tempId's), `0661` (`planner_inspect_xer_provenance`: alles dicht tenzij toegestaan), `0662` (documenttools en
+baselinebeheer) en `0663` (relaties wijzigen, de planningsgids). Keuzes in de protocollaag zelf (annotaties,
+contract, `MCP_INSTRUCTIONS`, verzoekafhandeling, bridgestart, backups): `docs/adr/0790`. De vaste Engelse
+terugvaltitel en het bijrekenen van leestools bij pauze en alleen-lezen (`tools/runtime.ts`): `docs/adr/1120`. De
+MCP-tests van de planningstools (de opwarmstap met undo, fixtures die het verschil maken): `docs/adr/1340`.
 
 Een MCP-backup bewaart planning plus bronkenmerk, nooit gebouwmodelbytes. Bij openen krijgt dat kenmerk alleen met
 `ifcForeignContent` aan `sourceMissing` (1c PR 9d): dezelfde bestaande weigering van alle IFC-opslag als bij herstel
@@ -82,7 +87,8 @@ nieuwe hostfunctie in een tool krijgt een naad zoals `fileToolDeps`/`guideToolDe
 een bestand uit `public/` leest, zet dat bestand in `embeddedAssets()` van `scripts/build-mcp-server.mjs`. Nieuwe tool ⇒ contract in `contracts.ts`, schema erbij, registreren in
 `toolRegistry.ts`, en een case in `tests/mcp/`; zie `docs/recepten/mcp-tool.md` voor de volledige
 route. `tests/mcp/cases-toolregistry.ts` is het mechanische vangnet dat een vergeten registratie
-(of een spookregistratie zonder broncode) mechanisch afvangt.
+(of een spookregistratie zonder broncode) mechanisch afvangt. Keuzes in de MCP-tests die verrassen (opwarmen
+met Undo, het eigen stdio-transport, de vorm van de schemafout): `docs/adr/1350-mcp-tests-opwarmen-eigen-stdio-en-de-vorm-van-de-schemafout.md`.
 
 **Externe client.** `tests/mcp/cases-externe-client.ts` toetst de bridge met de officiële SDK-client over echt HTTP.
 De HTTP-schil daar is `tests/mcp/bridgeMirror.ts`, die de HTTP-transport van de headless MCP-server gebruikt
@@ -108,6 +114,7 @@ geweigerd tot een geslaagde `planner_switch_document`, `planner_new_document` of
 het anker opnieuw bindt. Nieuw/import mogen als losse herstelactie door, maar worden nooit automatisch herhaald; hernoem of verander je die tools
 of `planner_export_ifc` (of het veld `envelope.activeDocumentId`), loop dan `DOCUMENT_CHOICE_TOOL`, `DOCUMENT_RECOVERY_TOOLS`
 en `EXPORT_TOOL` in `proxy.ts` na; welke tools lezen, haalt de bundel uit `readOnlyHint` in `tools/list`.
+Waarom een wijziging met onbekende uitkomst nooit opnieuw gaat: `docs/adr/1010-claude-desktop-bundel-wijziging-met-onbekende-uitkomst.md`.
 
 **Ontdekkingsbestanden voor de MCP-plugin** (issue #570). `runtime.json` (zolang de bridge draait) en
 `open-files.json` (zolang de desktop-app draait, ook met de MCP-koppeling uit) in `<appDataDir>/mcp/`. Contract

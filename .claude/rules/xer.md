@@ -51,7 +51,7 @@ ontwerp in `docs/superpowers/plans/2026-10-07-xer-archief-eenmalig.md`). De MCP-
 de permissie `importSource`, default-deny) lezen eruit. De MCP-tool toont resourcenamen alleen met
 `includeResourceNames: true` (ook vereist voor `rawSource`; RSRC-bronrijcellen vragen dat naast `includeRawRows`);
 de toolbeschrijving laat de AI-client eerst de gebruiker om toestemming vragen. Codes (`code` = `rsrc_short_name`)
-blijven altijd zichtbaar (eigenaarsbesluit 22-09, bevestigd 2026-10-07). De extensie-API filtert géén namen: daar is
+blijven altijd zichtbaar (eigenaarsbesluit 22-09, bevestigd 2026-10-07). De poort van die tool: `docs/adr/0661-mcp-xer-herkomst-alles-dicht-tenzij-toegestaan.md`. De extensie-API filtert géén namen: daar is
 de door de gebruiker verleende `importSource`-permissie de toestemming. Een onbruikbaar archief (corrupt, afgeknot of door
 een ander IFC-programma herschreven) wordt bij openen WEGGELATEN met één in-app melding — nooit stil
 (eigenaarsbesluit 2026-09-24, "openen met melding"): `readIFC` zet `ImportResult.xerArchiveIssue` (zes
@@ -163,3 +163,12 @@ Besluiten van de lezer van P6 XML: `docs/adr/0260-p6xml-lezen-export-van-ops-en-
 `0393-xer-lezen-statusdatum-geplande-datums-en-de-vorm-van-een-datum.md`, `0394-xer-lezen-duur-rest-en-lag-in-werkuren.md`,
 `0395-xer-lezen-status-en-voortgang.md`, `0396-xer-lezen-duursoort-werkregel-en-rekenuitvoer.md` en
 `0397-xer-lezen-resources-per-project.md`.
+
+### Besluiten in de rest van `src/services/xer/`
+
+`docs/adr/0590-xer-kalenders-basiskalender-en-weekendherstel.md`,
+`0591-xer-vastgelegde-rekenuitvoer-zonder-correctie.md` en `0592-xer-schrijven-projectknoop-materiaal-en-restwerk.md`.
+
+De Windows-1252-decodering van de XER-lezer (`src/utils/windows1252.ts`): `docs/adr/0622-windows-1252-met-een-eigen-tabel.md`.
+
+De tests van de P6-adapters en de rekenprofielen: eigen orakels, lijsten met de hand en grenzen die niet van de machine afhangen: `docs/adr/1240-p6-tests-eigen-orakels-handlijsten-en-machinevrije-grenzen.md`.

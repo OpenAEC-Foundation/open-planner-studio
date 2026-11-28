@@ -60,8 +60,25 @@ Besluiten van de decoder: `docs/adr/0410-mpp-tijdgefaseerd-categorieen-en-byte-i
 `0411-mpp-tijdgefaseerd-eenheden-afronding-en-plafond.md`, `0412-mpp-tijdgefaseerd-grenzen-bij-corrupte-invoer.md`,
 `0413-mpp-tijdgefaseerd-werkminuten-zonder-kalender.md` en `0414-mpp-tijdgefaseerd-splits-afleiden.md`.
 
+### Container, veldkaart, entiteiten en importverslag
+
+Besluiten van `cfb.ts`, `mppContainer.ts`, `mppPrimitives.ts`, `fieldMap14.ts`, `mppEntities.ts`, `mppRecords.ts` en
+`mppImportLoss.ts`: `docs/adr/0740-mpp-container-en-leesprimitieven-tegen-kapotte-bestanden.md`,
+`0741-mpp-veldkaart-uit-het-bestand-alles-of-niets.md`, `0742-mpp-relaties-resources-en-toewijzingen-lezen.md` en
+`0743-mpp-importverslag-wat-het-niet-telt.md`.
+
+### De kalenderfabriek (`mppCalendars.ts`)
+
+Besluiten van `readCalendars`: `docs/adr/1020-mpp-lezen-kalenders-zijn-letterlijke-bestandsdata.md`, naast
+`0283-mpp-lezen-uurkalender-en-tijd-van-een-datum.md` en de ADR's van de kalenderherhaling hieronder.
+
 ### De kalenderherhaling (`calendarRecurrence.ts`)
 
 Besluiten van de gedeelde kern voor uitzonderingen van de `.mpp`- en de MSPDI-lezer:
 `docs/adr/0290-kalenderherhaling-gedeelde-kern-zonder-mpp-import.md`, `0291-kalenderherhaling-voorrang-per-datum.md`,
 `0292-kalenderherhaling-patronen-codes-en-eenheden.md` en `0293-kalenderherhaling-grenzen-en-budget.md`.
+
+### De MPP-tests (`tests/planning/check-mpp-*`, `mppGroundTruth.ts`, `mppFixtures.ts`)
+
+Waarom de meetlat en de fixtures de lezer niet hergebruiken en waarom het bedrijfscorpus alleen als hash verschijnt:
+`docs/adr/1230-mpp-tests-eigen-meetlat-en-corpus-als-hash.md`.

@@ -221,3 +221,26 @@ voor een taak (0243).
 **Besluiten in `engine/scheduler/recordedDates.ts`** staan in `docs/adr/`: de vastlegging zegt alleen wat het bestand
 zei (0330), het rekenresultaat uit de vastlegging (0331), de vastlegging terug in de taken (0332), de verschuiving op
 de getoonde datums en de tellers (0333) en de bouwstenen voor de lezers (0334).
+
+**Keuzes in de domeintypen in `src/types/`** (de typen hangen niet van `src/state/` af, kolomkoppen van de gebruiker gaan niet door `t()`, de eigen File System Access-typen): `docs/adr/0730-domeintypen-keuzes-die-verrassen.md`.
+**Het oprollen van verzameltaken** na een solve (`rollupSummaryTasks` in `engine/scheduler/applyCpmResult.ts`, voortgang in
+`summaryProgress.ts`): `docs/adr/0750-verzameltaken-oprollen.md`.
+
+**Datums zoals opgeslagen verlaten rekent altijd door** (`useExitRecordedDates`, ook met Automatisch berekenen uit):
+`docs/adr/0782-datums-zoals-opgeslagen-verlaten-rekent-altijd.md`.
+**Keuzes in de slices** (`src/state/slices/`): acties die zelf herrekenen zetten toch `stale` voor één undo-stap
+(`docs/adr/0800-slice-acties-die-zelf-herrekenen.md`), rekenen op de bevroren staat buiten de producer
+(`0801-rekenen-buiten-de-immer-producer.md`), de baseline op de getoonde datums (`0802-baseline-op-de-getoonde-datums.md`),
+Shift kiest precies het bereik (`0803-shift-selectie-kiest-precies-het-bereik.md`), extensies in de store
+(`0804-extensies-in-de-store.md`) en geen automatische kolombreedtemeting na een afgewezen taakgridvoorkeur
+(`0805-taakgridvoorkeuren-na-een-afgewezen-voorkeur.md`).
+
+**Zoeken op de basis van de Immer-producer** (`taskIndexById`, `taskAssignmentDrafts` in `immerDraft.ts`):
+`docs/adr/0830-zoeken-op-de-basis-van-de-immer-producer.md`. **Datums zoals opgeslagen bij crashherstel**
+(`restoredMode`, `applyRestoredRecordedMode`): `docs/adr/0831-datums-zoals-opgeslagen-bij-crashherstel.md`. **De
+remmen van Automatisch berekenen buiten de store** (`editHold.ts`, `failedSolveGate.ts`):
+`docs/adr/0832-remmen-van-automatisch-berekenen-buiten-de-store.md`. **Een vers project heeft geen naam**
+(`createDefaultProject`): `docs/adr/0833-een-vers-project-heeft-geen-naam.md`.
+
+**Keuzes in de losse modules van `src/state/` (n–z)**: meldingen uit de store, weigeringen, samenvouwen en eenmalig per
+document (0840), en de overige keuzes die verrassen, per functie (0841).

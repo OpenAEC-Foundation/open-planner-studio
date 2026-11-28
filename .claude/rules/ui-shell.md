@@ -23,9 +23,13 @@ Tabbladen (`RibbonTab`): `file`, `start`, `planning`, `resources`, `beeld`, `ins
 
 **Besluiten in `Ribbon/ribbonConfig.tsx`** staan in `docs/adr/`: het lint als data (0480), de indeling per tabblad
 (0481), een lintknop en zijn opdracht (0482), paneelschakelaars (0483), wanneer een lintknop uit staat (0484) en
-relatielijnen en balkdatums op Beeld (0485).
+relatielijnen en balkdatums op Beeld (0485). De keuzes in `Ribbon/ribbonWidgets.tsx` die verrassen (de knop Relatie,
+de wisknop van de statusdatum, het schrijven van de layoutlijst) staan in ADR 1150.
 
-Bij een smal venster maakt `useRibbonAutoFit` (`Ribbon.tsx`) lintknoppen van rechts naar links mini. Een lintgroep met invoervelden gebruikt `RibbonCollapsible` (`ribbonPrimitives.tsx`): die klapt als geheel in tot één grote knop met ▾ en popover, nadat de knoppen buiten de eerste groep mini zijn en vóór de knoppen van de eerste groep (zoals Bereken). Daarna zoekt de automaat de knoppenstand opnieuw, zodat de vrije ruimte terug gaat naar labels. Een groep met de focus erin of een open popover blijft in zijn stand. Animeer op `.ribbon-btn` geen maten; de automaat meet direct na het zetten van `data-ribbon-mini`.
+**Besluiten in `src/components/panels/`** staan in `docs/adr/`: het bezettingsoverzicht (0690), de export en
+sleepzone van het rapportpaneel (0691) en de keuzes in het resourcepaneel (1140).
+
+Bij een smal venster maakt `useRibbonAutoFit` (`Ribbon.tsx`) lintknoppen van rechts naar links mini. Een lintgroep met invoervelden gebruikt `RibbonCollapsible` (`ribbonPrimitives.tsx`): die klapt als geheel in tot één grote knop met ▾ en popover, nadat de knoppen buiten de eerste groep mini zijn en vóór de knoppen van de eerste groep (zoals Bereken). Daarna zoekt de automaat de knoppenstand opnieuw, zodat de vrije ruimte terug gaat naar labels. Een groep met de focus erin of een open popover blijft in zijn stand. Animeer op `.ribbon-btn` geen maten; de automaat meet direct na het zetten van `data-ribbon-mini`. De keuzes die daarbij verrassen (geen React-state, wat de waarnemers zien, het `title` van een miniknop, de keuzelijst in een popover, het muiswiel) staan in `docs/adr/0870-lint-inpassing-keuzes-die-verrassen.md`.
 
 Backstage-secties (`BackstageSection`): `recent`, `examples`, `export`, `import`, `print`, `project-info`, `settings`, `extensions`, `library`, `help` — waarvan `help` een compleet documentatiesubsysteem is (zie `.claude/rules/docs-help.md`).
 
@@ -33,7 +37,7 @@ The active tab is in `ui.activeRibbonTab`. De rechterrail bevat conditioneel `Ta
 
 ### Eerste start: welkom, rondleiding, tutorialvraag
 
-`src/state/onboarding.ts` bevat de regels als pure functies: welkomstdialoog, dan de rondleiding, dan de tutorialvraag. Ingebed (een host op `window.openaecHost` of de platformbouw, #716) en zonder `localStorage` (#706) komt er geen welkomstdialoog, en dus ook geen rondleiding of tutorialvraag (`useSettingsBootstrap`); de taal komt dan van de host (`embeddedLocale` in `src/i18n/config.ts`). De tutorialvraag komt alleen na een VOLTOOIDE rondleiding (Volgende/Klaar op de laatste stap) en eenmalig. Zolang de eerste start loopt, wacht "Update beschikbaar". Overgangen gaan in ÉÉN `setUI`. De rondleiding staat in `src/components/tour/`: stappen en ankers (`data-tour-anchor`) in `tourSteps.ts`; `TourOverlay` slaat een stap zonder anker over. "Ja" op de tutorialvraag loopt via `src/extensions/firstTutorial.ts` en stuurt `host:tutorial-requested` (zie `docs/extensions.md`, Host-events). Test: `tests/planning/check-first-start.ts`.
+`src/state/onboarding.ts` bevat de regels als pure functies: welkomstdialoog, dan de rondleiding, dan de tutorialvraag. Ingebed (een host op `window.openaecHost` of de platformbouw, #716) en zonder `localStorage` (#706) komt er geen welkomstdialoog, en dus ook geen rondleiding of tutorialvraag (`useSettingsBootstrap`); de taal komt dan van de host (`embeddedLocale` in `src/i18n/config.ts`). De tutorialvraag komt alleen na een VOLTOOIDE rondleiding (Volgende/Klaar op de laatste stap) en eenmalig. Zolang de eerste start loopt, wacht "Update beschikbaar". Overgangen gaan in ÉÉN `setUI`. De rondleiding staat in `src/components/tour/`: stappen en ankers (`data-tour-anchor`) in `tourSteps.ts`; `TourOverlay` slaat een stap zonder anker over. Waarom de begintoestand in de store staat en hoe de rondleiding klikken naast de kaart opvangt: ADR 0990. "Ja" op de tutorialvraag loopt via `src/extensions/firstTutorial.ts` en stuurt `host:tutorial-requested` (zie `docs/extensions.md`, Host-events). Test: `tests/planning/check-first-start.ts`.
 
 ### De vraag "alleen de planning" (#804)
 
@@ -72,3 +76,18 @@ afsluiten (niets meer ongeopgeslagen, de poort voor projectopslag dicht) maakt `
 wortel in `App.tsx`, `data-ops-app-root`), ook een dialoog die al openstond en het werkvlak, zonder eigen melding, tot
 het venster weg is; `useDialogKeys` negeert Escape en Enter zolang de wortel inert is. Alles blijft gemount, dus na
 afbreken staat een dialoog er nog met zijn invoer.
+
+**Besluiten in `src/components/common/`** (gedeelde velden, zwevende panelen, de tooltip en het extensie-icoon) staan in
+`docs/adr/0670-gedeelde-componenten-keuzes-die-verrassen.md`; die voor het datumveld in ADR 0460 tot en met 0465.
+
+**Keuzes in de hooks voor toetsen, focus en weergave** (`isTypingTarget`, `useFocusTrap`, `useClickOutside`, `useZoomShortcuts`,
+`useResolvedUITheme`): `docs/adr/0780-hooks-toetsen-focus-en-weergave.md`.
+
+**Besluiten in `src/components/backstage/`** (Sluit project, de wegnavigeerbewaker, de keuzedialoog bij
+een niet-toegepaste draft en het catalogusicoon): `docs/adr/0920-backstage-keuzes-die-verrassen.md`.
+
+**Keuzes in de dialogen** (`src/components/dialogs/`: stapelen, Escape, focus, en een paar dialoogspecifieke afwegingen):
+`docs/adr/0820-dialogen-keuzes-die-verrassen.md`.
+
+**Keuzes in de schil** (`src/components/layout/`: modus- en weigeringsstroken, de documenttabs, de rechterrail en de
+sleeplaag): `docs/adr/0950-schil-stroken-tabstrip-en-rail-keuzes-die-verrassen.md`.
