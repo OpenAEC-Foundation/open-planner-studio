@@ -283,12 +283,17 @@ Bij heropenen zijn bronidentiteit, hashcontrole en inhoudscontrole drie aparte c
 - **Schrijfdoelcontrole van de app.** `refusedWriteTarget` (`src/state/ifcForeignGuard.ts`) weigert een doel
   in twee stappen, los van de hash: de identiteitscontrole weigert elk doel dat het gebonden model van een open
   document is (`'open-source'` via `isIfcxModelTarget`, op pad, handle, site-id of bestandsidentiteit) — ook als
-  het bronmodel intussen in het andere programma is gewijzigd; en de inhoudscontrole weigert een bestaand doel
-  met vreemde inhoud: `'foreign-content'` bij IFCX-schrijven (`ifcxTargetRefusal` in
-  `src/services/fileAccess/foreignSourceTarget.ts`), `'building-model'` bij de STEP-doelscan
-  (`refusedTargetContent` in `ifcForeignGuard.ts` via `targetRefusal`), behalve een door de planner bij
-  *Opslaan als* op de desktop bevestigd STEP-doel met gebouwmodel (`chosenTarget`). De belofte "het
-  bronbestand is nooit het schrijfdoel" komt uit deze schrijfdoelcontrole van de app, niet uit de hash.
+  het bronmodel intussen in het andere programma is gewijzigd; en de inhoudscontrole kijkt in een bestaand doel
+  dat geen open bron of open document is. Die inhoudscontrole loopt niet altijd. Bij IFCX-schrijven classificeert
+  `ifcxTargetRefusal` (`src/services/fileAccess/foreignSourceTarget.ts`) een bestaand doel op pad of handle en
+  weigert vreemde inhoud met `'foreign-content'`; een sitedoel slaat die classificatie over. Bij STEP-schrijven
+  scant `refusedTargetContent` (`ifcForeignGuard.ts`, via `targetRefusal`) het doel alleen als
+  `refusedTargetIdentity` `'check-content'` teruggeeft: met de flag `ifcForeignContent` aan, of als de aanroeper
+  `protectExistingTargets` vraagt; met de flag uit en zonder die vraag geeft de identiteitscontrole `null` en volgt
+  er geen scan. Een gevonden gebouwmodel geeft `'building-model'`, behalve een door de planner bij *Opslaan als*
+  op de desktop bevestigd STEP-doel met gebouwmodel (`chosenTarget`). Wat de app dus belooft: een doel dat het
+  gebonden model of de bron van een open document is, weigert de identiteitscontrole altijd (niet de hash); een
+  ander bestaand doel wordt alleen op inhoud gecontroleerd onder de voorwaarden hierboven.
 
 ## Als een veld bewust níét round-trippt
 
@@ -802,7 +807,7 @@ eigen besluit.
 | welke velden een save meeschrijft | `src/state/ifcSaveInput.ts` |
 | wat een "document" ís (breder dan IFC) | `src/state/documentContract.ts` |
 | de bronverwijzing (`ifcxReferences`) in document en IFCX-bestand | `src/services/ifc/ifcxOpen.ts`, `src/services/ifc/ifcx/modelReferences.ts`, `src/services/ifc/ifcxModelSession.ts` |
-| doelcontrole: het bronbestand is nooit schrijfdoel | `src/state/ifcForeignGuard.ts` |
+| doelcontrole: de identiteitscontrole weigert het gebonden model of de bron van een open document; de inhoudscontrole van een ander bestaand doel loopt bij IFCX niet voor een sitedoel en bij STEP alleen met de flag aan of `protectExistingTargets` | `src/state/ifcForeignGuard.ts`, `src/services/fileAccess/foreignSourceTarget.ts` |
 | per-veld-route van `ifcxReferences`: `modelSource`/`elementLinks` via `savedModelReferences`, `sourcePaths` per GlobalId via de entrypaden, `baselineStarts` per baseline-id via het gedeelde baseline-attribuut; in de zelfcontrole gaan `sourcePaths`/`baselineStarts` mee met de planning | `src/services/ifc/ifcx/modelReferences.ts`, `src/services/ifc/ifcx/ifcxWriter.ts`, `src/services/ifc/ifcx/projection.ts`, `src/services/ifc/ifcx/ifcxReader.ts`, `src/services/ifc/ifcx/selfCheck.ts` |
 | vergelijking van de vier subvelden van `ifcxReferences` in een MCP-transactie: elk subveld staat er expliciet in, een toekomstig subveld moet hier bij (anders wordt een wijziging van alleen dat veld teruggedraaid) | `src/state/snapshot.ts` (`documentDataChanged`), `src/state/runtime/createMcpTransactions.ts` |
 | crashherstel van `ifcxReferences` als aparte route: `ifcx.references` als JSON met omzetting voor `Map` in het manifest (versie 6), de planningssnapshot in de herstelset blijft STEP, bij herstel worden de referenties uitgelezen en weer aan de snapshot toegevoegd | `src/services/recovery/recoveryIfcx.ts`, `src/services/recovery/recoveryManifest.ts`, `src/state/recoverySourceDocument.ts`, `src/services/recovery/recoverySnapshotInput.ts`, `src/state/readRecoveryDocument.ts` |

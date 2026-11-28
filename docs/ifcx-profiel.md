@@ -300,13 +300,14 @@ stappen (`findIfcxModel` in `src/services/ifc/ifcxModelSession.ts`): het buurpad
 bekende handle op naam wordt als sessiereferentie bewaard, ook zonder treffer; pas als de SHA-256 van de
 modelbytes gelijk is aan `modelSource.sha256` bindt de app het model met zijn elementen en zijn de
 bouwdeelpaden gecontroleerd. Bij een ontbrekend of gewijzigd model blijven de oorspronkelijke bronverwijzing en
-doelpaden bewaard en zijn de koppelingen ongecontroleerd (`bindIfcxModel` zonder elementen). Het bronbestand is
-nooit het schrijfdoel; dat is de schrijfdoelcontrole van de app (`refusedWriteTarget` in
-`src/state/ifcForeignGuard.ts`), los van de hash: de identiteitscontrole weigert elk doel dat het gebonden model
-van een open document is (`'open-source'` in `refusedTargetIdentity`, op pad, handle, site-id of
-bestandsidentiteit), en de inhoudscontrole weigert een bestaand doel met vreemde inhoud — `'foreign-content'`
-bij IFCX-schrijven, `'building-model'` bij de STEP-doelscan, behalve een door de planner bij *Opslaan als* op de
-desktop bevestigd STEP-doel met gebouwmodel. Automatisch opslaan schrijft een planning met bronverwijzing
+doelpaden bewaard en zijn de koppelingen ongecontroleerd (`bindIfcxModel` zonder elementen). De schrijfdoelcontrole
+van de app (`refusedWriteTarget` in `src/state/ifcForeignGuard.ts`) werkt los van de hash. De identiteitscontrole
+weigert altijd een doel dat het gebonden model van een open document is (`'open-source'` in
+`refusedTargetIdentity`, op pad, handle, site-id of bestandsidentiteit). De inhoudscontrole van een ander bestaand
+doel loopt niet altijd: bij IFCX-schrijven classificeert `ifcxTargetRefusal` een doel op pad of handle
+(`'foreign-content'`), niet een sitedoel; bij STEP-schrijven scant de app alleen met de flag `ifcForeignContent`
+aan of als de aanroeper `protectExistingTargets` vraagt (`'building-model'`, behalve een door de planner bij
+*Opslaan als* op de desktop bevestigd STEP-doel met gebouwmodel). Automatisch opslaan schrijft een planning met bronverwijzing
 alleen naar bestand als die een eigen schrijfbaar IFCX-doel heeft (`src/services/actualAutosave/fileAutoSave.ts`).
 Crashherstel heeft een eigen lees- en schrijfroute: het manifest bewaart `ifcx.references` als JSON met een
 omzetting voor `Map` (`storeIfcxReferences` in `src/services/recovery/recoveryIfcx.ts`) in een herstelset met
