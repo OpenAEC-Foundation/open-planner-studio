@@ -455,11 +455,5 @@ async function main() {
   });
   console.log(`IFC-bytes: ${passed} geslaagd, ${failed} mislukt.`);
   if (failed) process.exitCode = 1;
-  finished = true;
 }
-// Een route die blijft hangen mag de proef niet stil laten eindigen: dan is ze niet afgerond, dus rood.
-let finished = false;
-process.on('exit', () => {
-  if (!finished) { console.error('XX de proef is niet afgerond (een route bleef hangen)'); process.exitCode = 1; }
-});
-main().catch(error => { console.error(error); process.exitCode = 1; });
+await main().catch(error => { console.error(error); process.exitCode = 1; });

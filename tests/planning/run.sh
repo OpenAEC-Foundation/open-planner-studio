@@ -17,7 +17,6 @@ set -euo pipefail
 DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$DIR/../.." && pwd)"
 OUT="$DIR/.harness.mjs"
-GUARD="$DIR/run-check.mjs"
 
 # Opties gaan vóór de argumentafhandeling hieronder weg: die kent alleen namen van batterijen.
 SHARD=""
@@ -302,6 +301,23 @@ check_check_scripts () {
 }
 check_check_scripts
 
+# Een check wacht zijn hoofdbelofte af met top-level `await`. Blijft die belofte dan hangen, dan stopt Node met
+# exitcode 13 ("unsettled top-level await") en is de run rood. Een losse aanroep (`main().then(...)`,
+# `void main()`) eindigt bij een hangende belofte stil met exit 0, ook als er al een `XX`-regel stond.
+check_top_level_promises () {
+  local hits
+  hits="$(grep -nE '^(void [A-Za-z_][A-Za-z0-9_]*\([^)]*\);|(void )?[A-Za-z_][A-Za-z0-9_]*\([^)]*\)\.(then|catch)\()' \
+    "$DIR"/check-*.ts || true)"
+  if [ -n "$hits" ]; then
+    echo "XX  check-hoofdbelofte: deze checks wachten hun hoofdbelofte niet af; schrijf \`await main()\`:"
+    printf '    %s\n' "$hits"
+    STATUS=1
+  else
+    echo "OK  check-hoofdbelofte: elke check wacht zijn hoofdbelofte af"
+  fi
+}
+check_top_level_promises
+
 # ── Argumentafhandeling (gerichte run) ─────────────────────────────────────────────────────
 # Twee argumentvormen, door elkaar toegestaan: `cases-<naam>.json` (één CPM-batterij, gaat naar
 # de harness zoals voorheen) en `check-<naam>.ts` (één losse check-batterij — voorheen alleen via
@@ -355,13 +371,7 @@ fi
 
 # Vanaf hier tot `unset -f node` komen de checks van de volledige run in het plan (zie "Het plan").
 if [ "$RUN_HOLIDAYS" -eq 1 ]; then
-  node () {
-    local -a args=("$@") out=()
-    local i=0
-    while [ "$i" -lt "${#args[@]}" ] && [[ "${args[$i]}" == -* ]]; do i=$((i + 1)); done
-    out=("${args[@]:0:$i}" "$GUARD" "${args[@]:$i}")
-    plan_node "${out[@]}"
-  }
+  node () { plan_node "$@"; }
   plan_begin
 fi
 
@@ -2121,13 +2131,13 @@ if [ "${#CHECK_NAMES[@]}" -gt 0 ]; then
     if bundle_check "$DIR/$name" "$out"; then
       case "$base" in
         check-reports)
-          LC_ALL=nl_NL.UTF-8 LANG=nl_NL.UTF-8 node "$GUARD" "$out" || STATUS=1
+          LC_ALL=nl_NL.UTF-8 LANG=nl_NL.UTF-8 node "$out" || STATUS=1
           ;;
         check-task-grid-performance|check-task-grid-paste-performance)
-          OPS_RELAX_PERF=0 node "$GUARD" "$out" || STATUS=1
+          OPS_RELAX_PERF=0 node "$out" || STATUS=1
           ;;
         *)
-          node "$GUARD" "$out" || STATUS=1
+          node "$out" || STATUS=1
           ;;
       esac
     fi
@@ -2141,7 +2151,7 @@ if [ "$HARNESS_OK" -eq 1 ]; then
     plan_add harness.ts "" "$OUT" "" "$OUT" "${FILES[@]}"
     BUNDLES+=("$OUT")
   elif [ "${#FILES[@]}" -gt 0 ]; then
-    node "$GUARD" "$OUT" "${FILES[@]}" || STATUS=1
+    node "$OUT" "${FILES[@]}" || STATUS=1
   fi
   # Minutenmodel (spec docs/superpowers/specs/2026-10-20-alleen-uren-design.md §6.1, fase F0): elke
   # dagcase nog twee keer op de tijdas in minuten, vergeleken op dagniveau. Run 1 met de dagenmaat,

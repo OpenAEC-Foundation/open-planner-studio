@@ -226,4 +226,4 @@ async function mcp() {
   if (errors.length) { for (const e of errors) console.log(`XX ${e}`); process.exitCode = 1; }
   console.log(`maatwissel vast werk (11c): ${checks - errors.length}/${checks} groen`);
 }
-void mcp().catch(error => { console.error(error); process.exitCode = 1; });
+await mcp().catch(error => { console.error(error); process.exitCode = 1; });

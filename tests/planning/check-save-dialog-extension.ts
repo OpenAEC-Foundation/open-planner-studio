@@ -255,4 +255,4 @@ async function main() {
   console.log(`Opslaan als, extensie en venster: ${passed} geslaagd, ${failed} mislukt.`);
   if (failed) process.exitCode = 1;
 }
-main().catch(error => { console.error(error); process.exitCode = 1; });
+await main().catch(error => { console.error(error); process.exitCode = 1; });

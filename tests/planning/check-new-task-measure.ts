@@ -135,4 +135,4 @@ async function rest() {
   if (errors.length) { for (const e of errors) console.log(`XX ${e}`); process.exitCode = 1; }
   console.log(`standaardmaat nieuwe taken: ${checks - errors.length}/${checks} groen`);
 }
-void rest().catch(error => { console.error(error); process.exitCode = 1; });
+await rest().catch(error => { console.error(error); process.exitCode = 1; });

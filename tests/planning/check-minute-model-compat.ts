@@ -78,4 +78,4 @@ async function main() {
   console.log(`Oude IFC-lezer v2026.9.0: ${checked - errors.length}/${checked} gelijk; ${files.length} bestanden, ${errors.length} afwijkingen.`);
   if (errors.length) process.exitCode = 1;
 }
-void main().catch(error => { console.error(error); process.exitCode = 1; });
+await main().catch(error => { console.error(error); process.exitCode = 1; });

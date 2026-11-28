@@ -1176,7 +1176,7 @@ async function tut6Stages(build: TutorialBuild): Promise<void> {
   }
 }
 
-main().then(() => {
+await main().then(() => {
   if (diffs.length === 0) {
     console.log(`OK  tutorial-project: alle checks groen (${checks})`);
     process.exit(0);

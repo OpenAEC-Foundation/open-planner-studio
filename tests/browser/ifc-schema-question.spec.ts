@@ -266,11 +266,6 @@ test('Vreemd deel: de schema-keuze in Projectinstellingen staat uit en toont de 
   const dl = await download;
   await expect(question(page)).toHaveCount(0);
   expect((await schemaVelden()).slice(0, 2)).toEqual(voor.slice(0, 2));
-  if (dl) {
-    const text = await readFile((await dl.path())!, 'utf8');
-    expect(fileSchema(text)).toBe('IFC4');
-  } else {
-    const blocked = await page.evaluate(() => window.__OPS__!.store.getState().ui.notifications.map(n => n.messageKey));
-    expect(blocked).toContain('notifications.ifcForeignSaveBlocked');
-  }
+  expect(dl, 'Ctrl+S schrijft het bestand met het vreemde deel').not.toBeNull();
+  expect(fileSchema(await readFile((await dl!.path())!, 'utf8'))).toBe('IFC4');
 });

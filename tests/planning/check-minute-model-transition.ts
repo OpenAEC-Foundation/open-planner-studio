@@ -319,4 +319,4 @@ async function finish() {
   if (errors.length) { for (const e of errors) console.log(`XX ${e}`); process.exitCode = 1; }
   console.log(`minutenovergang: ${checks - errors.length}/${checks} groen`);
 }
-void finish().catch(error => { console.error(error); process.exitCode = 1; });
+await finish().catch(error => { console.error(error); process.exitCode = 1; });

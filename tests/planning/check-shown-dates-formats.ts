@@ -109,7 +109,7 @@ async function main(): Promise<void> {
   eq('M3 niet gestart: rekendatums', [shownStart(m3) === computedStart(m3), startIsActual(m3)], [true, false]);
 }
 
-main().then(() => {
+await main().then(() => {
   if (fails.length > 0) {
     for (const f of fails) console.log(`XX  shown-dates-formats: ${f}`);
     process.exitCode = 1;

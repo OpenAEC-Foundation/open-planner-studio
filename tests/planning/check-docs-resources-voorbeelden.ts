@@ -360,7 +360,7 @@ async function main(): Promise<void> {
   eq('Schildpad = Vroege piek over 10 dagen bij inzet 1', distributeUnits(1, 10, 'TURTLE'), distributeUnits(1, 10, 'EARLY_PEAK'));
 }
 
-main().then(() => {
+await main().then(() => {
   if (diffs.length === 0) {
     console.log(`OK  docs-resources-voorbeelden: alle checks groen (${checks})`);
     process.exit(0);

@@ -353,4 +353,4 @@ process.on('beforeExit', () => {
   console.log('   XX web-opslaan-terugval: de check stopte vóór het rapport (een stap wachtte op iets wat nooit kwam)');
   process.exitCode = 1;
 });
-void main();
+await main();

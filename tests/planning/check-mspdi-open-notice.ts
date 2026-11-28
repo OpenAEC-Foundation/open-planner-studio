@@ -317,7 +317,7 @@ async function main(): Promise<void> {
   }
 }
 
-main().then(() => {
+await main().then(() => {
   if (fails.length > 0) {
     for (const f of fails) console.log(`XX  mspdi-open-notice: ${f}`);
     process.exitCode = 1;

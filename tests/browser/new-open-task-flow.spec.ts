@@ -333,9 +333,11 @@ test('Ctrl+S via een handvat uit de bestandskiezer: schrijftoestemming gevraagd,
     const proto = FileSystemFileHandle.prototype as unknown as {
       createWritable: () => Promise<FileSystemWritableFileStream>;
     };
-    const origineel = proto.createWritable.bind(FileSystemFileHandle.prototype);
+    const origineel = proto.createWritable;
     proto.createWritable = async function (this: FileSystemFileHandle) {
+      // `this` is het echte handvat: de schrijfstroom schrijft echt, alleen close() valt om.
       const w = await origineel.call(this);
+      (window as unknown as { __writes: number }).__writes = ((window as unknown as { __writes?: number }).__writes ?? 0) + 1;
       return {
         write: (data: unknown) => w.write(data as FileSystemWriteChunkType),
         seek: (pos: number) => w.seek(pos),
@@ -346,7 +348,9 @@ test('Ctrl+S via een handvat uit de bestandskiezer: schrijftoestemming gevraagd,
     };
   });
   await page.keyboard.press('Control+s');
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __writes?: number }).__writes ?? 0)).toBeGreaterThan(0);
   await page.waitForTimeout(2_000);
+  expect(await page.evaluate(() => window.__OPS__!.store.getState().isDirty)).toBe(true);
   const naCrash = await leesKiezer();
   expect(naCrash.tekst).toBe(saved.tekst);
   expect(naCrash.tekst).not.toContain('Tweede wijziging');

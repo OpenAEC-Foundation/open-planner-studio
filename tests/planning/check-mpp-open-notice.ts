@@ -756,7 +756,7 @@ async function main(): Promise<void> {
   eq('7 duur en kosten naast lege datums blijven tellen, dezelfde baseline één keer', (await readFixture(numericBaseline)).msProjectReport?.baselines, 1);
 }
 
-main().then(() => {
+await main().then(() => {
   if (fails.length > 0) {
     for (const f of fails) console.log(`XX  mpp-open-notice: ${f}`);
     process.exitCode = 1;

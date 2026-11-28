@@ -508,7 +508,7 @@ async function oldReaderChecks(): Promise<void> {
   }
 }
 
-void oldReaderChecks().then(() => {
+await oldReaderChecks().then(() => {
   if (errors.length === 0) {
     console.log(`OK  ifc-dagenmaat: alle checks groen (${checks})`);
     process.exit(0);
