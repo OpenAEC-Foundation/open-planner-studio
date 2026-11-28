@@ -361,8 +361,12 @@ en noem het in je rapport of PR-tekst.
 874. **VERVOLG: de geëiste finish van een dagtaak na een FF-lag staat op twee plekken.** `dayTaskRequiredFinish`
      (`src/engine/scheduler/relationMath.ts`) heeft één aanroeper, de externe voorganger; de interne FF-tak in
      `forwardHour` houdt dezelfde twee stappen (`previousBlockEndIfSame`, dan `workdayFinishNotBefore`) apart.
-     Voorstel: de interne tak laten aanroepen wat de externe gebruikt, met de batterijen `cases-hours-blokgrenzen`
-     en `cases-advanced-cpm` als bewijs. Uit de review van #808 (GPT-6.1-Sol, xhigh, op `446809cc2`, VERVOLG). — B
+     Voorstel: deel de helper alleen voor werkende FF-lag die daadwerkelijk verschuift, met een dagenmaat-opvolger
+     en zonder de speciale voorgangergrens `predEndsBeginOfDay`. Alleen daar zijn ook de twee ondergrenzen gelijk:
+     `predResult.ef` voor terugschuiven en `lagEng.prevWorkInstant(lagged)` voor de uiteindelijke finish.
+     Bij effectieve nul-lag gebruikt intern juist de rauwe `predResult.ef` als laatste ondergrens; laat ook het
+     aparte kalendertijdpad en de mijlpaalafhandeling intact. Draai vóór een motorwijziging `cases-hours-blokgrenzen`,
+     `cases-advanced-cpm`, `check-external-lag-calendar.ts` en de profiel/corpusmeting. Uit de review van #808 (GPT-6.1-Sol, xhigh, op `446809cc2`, VERVOLG). — B
 875. **VERVOLG: de externe lagkalender is niet getest met verwijderen, meer koppelingen en ongedaan maken.**
      `tests/planning/check-external-lag-calendar.ts` test de vier lagkalenders, alle types, mijlpalen en een korte
      vrijdag met één koppeling op de solver. Een koppeling verwijderen (de melding verdwijnt), twee koppelingen op
@@ -386,15 +390,6 @@ en noem het in je rapport of PR-tekst.
      verplaatsen kan die velden dus verliezen terwijl beide checks groen blijven. Voorstel: de drie waarden in de
      bestaande fixture zetten en ze controleren in het bestaande scenario met ongedaan maken. Uit de review van #809
      na de merge met #807 (GPT-6.1-Sol, xhigh, op `b570b2044`, VERVOLG). — S
-882. **VERVOLG: de melding bij een harde pin zegt "negatieve speling", ook als de pin staat en de speling nul is.**
-     `src/engine/scheduler/CPMSolver.ts:3478` (`registerHardPinViolation`) en `src/i18n/locales/nl/common.json:782`
-     (`warnings.kind.violatedConstraint`: "Constraint {{constraint}} wordt door de logica overschreden (negatieve
-     speling)"). Een harde MSO op di 2 juni 08:00 met een externe SS-opvolger (zelfde anker, één uur lag in de
-     24-uurskalender): de pin blijft staan, de taak staat in `violatedConstraintTaskIds`, de externe melding noemt de
-     koppeling, en de totale speling is 0 minuten. Beide meldingen zijn terecht: de pin doorbreekt de logica, de
-     externe melding noemt de koppeling. Alleen de tekst van de pinmelding klopt dan niet. Zo ook op main
-     (`7f0207182`). Oplossing: een tekst voor een pin die de logica doorbreekt, zonder "negatieve speling"; de
-     externe melding blijft. Uit de review van #810 ronde 3 (GPT-6.1-Sol, xhigh, op `568ce4a10`). — B
 884. **VERVOLG: geen test voor *Later* terwijl een broncontrole nog loopt.**
      `src/state/slices/fileSlice.ts:632` (`checkExternalSourcesOnce`) zet een bestaande balk niet meer vast in `found`;
      de eindfilter leest de actuele balken. Zo komt een balk waarop de planner tijdens de controle *Later* koos, niet
@@ -482,24 +477,11 @@ en noem het in je rapport of PR-tekst.
      cloud krijgt de andere planner ook geen bericht (keuze 3: alleen met de SuperCloud, deel 3). Voorstel: de
      gevonden bestanden opnieuw lezen vlak vóór de waarschuwing (wijzigingstijd vergelijken), of de map bewaken
      zoals stap 1.6. — S
-990. **VERVOLG: een late IndexedDB-fout kan de verbinding van een nieuwe poging uit de cache halen.** `openDb`
-     (`src/utils/idb.ts`) haalt een geblokkeerde aanvraag A uit de cache, zodat een nieuwe poging B kan starten. Komt
-     daarna alsnog `onerror` van A, dan verwijdert de foutafhandeling blind de cache-entry van B; de volgende aanroep
-     opent dan een derde verbinding (review #858, ronde 2, nagebootst). Geen dataverlies of gewoon optreden
-     aangetoond. Voorstel: alleen verwijderen als de cache nog naar deze aanvraag wijst, zoals `openDbStores` al
-     doet. — B
 991. **VERVOLG: de gedeeltelijke herkeuze van bronbestanden heeft geen test van de gebruikersroute.** De planning-check
      test alleen `remainingUnreadSources`; het browserscenario kiest de enige bron zonder pad opnieuw. Niet getoetst:
      twee bronnen zonder pad, alleen A kiezen ⇒ B blijft geteld en *Bronbestanden kiezen…* blijft; daarna B kiezen
      ⇒ de knop verdwijnt (review #858, ronde 2). Voorstel: het bestaande browserblok in
      `tests/browser/external-source-update.spec.ts` zo uitbreiden. — B
-992. **VERVOLG: de balk op de site kan een versie noemen die de app niet las.** In de controle op nieuwe versies
-     (`fileSlice.ts`, rond regel 782) krijgt de balk op de site de versie uit `versions(id)`, ook als `open(id)` een
-     oudere versie met een ander anker gaf. *Later* zet dan die nieuwere versie op afgehandeld, en de volgende
-     controle leest de echte nieuwe versie niet meer: geen balk (review #859, ronde 2, nagebootst: koppeling op
-     versie 0, `versions` geeft 2, `open` geeft 1). Alleen de tak zonder ankerwijziging onthoudt de echt gelezen
-     versie. Treedt alleen op als de site op `versions` en `open` verschillende antwoorden geeft. Voorstel: balk en
-     afhandeling aan de gelezen versie koppelen, of de balk uitstellen tot beide antwoorden gelijk zijn. — B
 993. **VERVOLG: na een mislukte keuze van bestand B in de browser blijft bestand A gekozen.** In
      `ExternalLinkDialog.tsx` (`chooseFile`, bij `chosen.kind === 'failed'`) zet OPS alleen de foutmelding; `picked`
      blijft A. Na het kiezen kan de planner met Enter A bewaren, bij toevoegen en bij bewerken (review #859, ronde 2;
@@ -8263,3 +8245,11 @@ en noem het in je rapport of PR-tekst.
       latere automatische opslagen van het document dat de vraag stelde. De controller kent de document-id en het
       doel, maar de dialoog toont alleen de naam en het aantal. Gevolgd in `fileAutoSave.ts` en
       `ForeignChangesQuestionDialog.tsx`. — S
+
+2434. **Na het wissen in een eigen bestand met een gebouwmodel staat de applicatie OPS twee keer in de uitvoer.**
+      `check-ifc-foreign-verwijderen.ts` met `OPS_IFC_UITVOER_MAP` (proef `eigen`, van `eigen-plus-model.ifc`): na het
+      wissen van "Set up site" en de eerste opslag bevat `eigen.uitvoer.ifc` naast de `IfcApplication` `#5` uit de
+      bron een tweede, `#9281`, met dezelfde `ApplicationIdentifier` (`OPS`), naam en versie. IfcOpenShell
+      0.9.0.post1 meldt daarop `IfcApplication.UR1` en `UR2`; de bron zelf valideert zonder die meldingen. Gezien bij
+      de bouw van #1425. Vóór de flag `ifcForeignContent` standaard aan gaat: de schrijver hergebruikt een bestaande
+      eigen `IfcApplication`, met een proef die de uitvoer valideert. — B

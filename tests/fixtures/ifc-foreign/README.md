@@ -51,3 +51,17 @@ Handgemaakte proeven uit de council- en reviewrondes van het ontwerp (rondes 4 t
 De naam begint met de ronde (bijvoorbeeld `r6sol-` = ronde 6, Sol). Niet opgenomen: `r4/merged.ifc` (597 KB, model),
 de 17 bestanden die de scanner bewust weigert (de poort maakt die gevallen zelf, synthetisch), en twee bestanden met oude
 toewijzingssleutels (de echte uitvoer van de oude writers in `tests/planning/fixtures/oude-tags/` dekt die).
+
+## Bron en uitvoer van de verwijderproeven
+
+`OPS_IFC_UITVOER_MAP=/pad/naar/map bash tests/planning/run.sh check-ifc-foreign-verwijderen.ts` schrijft twee paren.
+De proef maakt de map zo nodig aan en overschrijft gelijknamige bestanden. Zonder de variabele slaat ze geen paar op.
+
+| Proef | Geopende bron | Eerste opslag na het wissen |
+|---|---|---|
+| `eigen` | `eigen.bron-ongeldig.ifc`, afgeleid van `eigen-plus-model.ifc` met de keten rond `#9004` | `eigen.uitvoer.ifc`, na het wissen van ‘Set up site’ |
+| `r4-k1` | `r4-k1.bron.ifc`, de voorbereide versie van `council/r4-k1.ifc` | `r4-k1.uitvoer.ifc`, na het wissen van ‘Externe bronactiviteit’ |
+
+Koppel `<proef>.bron.ifc` of `<proef>.bron-ongeldig.ifc` aan `<proef>.uitvoer.ifc`. Valideer de bron afzonderlijk.
+Alleen `.bron-ongeldig.ifc` bevat opzettelijk een schemafout. Valideer voor `eigen` ook de uitvoer, waarin de keten is
+vervallen. Beoordeel de uitvoer van `r4-k1` op schemageldigheid zodra zijn bron de validatie doorstaat.
