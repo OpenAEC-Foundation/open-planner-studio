@@ -40,8 +40,9 @@ Baseline-gates op de base: `verify:cycles` groen (0 value-cycli in 1141 modules)
 
 ## Takenpool (prioriteit: leverage × laag risico)
 
-- [ ] **T1 utils-consolidatie** — pad2→dateUtils (4 kopieën), basename vs inline split (devOpenLink ×3), gedeelde clamp in collections.ts (×8), MS_PER_DAY, comma→punt-parse (×5), dayOf/slice(0,10) helper (×8+), `computeSplitPaneWidths` verifiëren+verwijderen. Klein, breed gedekt door planning-suite.
-- [ ] **T2 services laaghangend fruit** — gedeelde `errorText()` (~30×), `isPlainObject`×5→`isRecord`, sequence-type-map ×6→1, escapeXml ×3→1, dirname ×2→1.
+- [x] **T1 utils-consolidatie** — Gedaan in ronde 1 (`70c96e465`): pad2/dayOf canoniek in dateUtils, clamp in collections (×8 sites), basename/stripExtension/dirnameOf in filePath, parseFlexibleDecimal (×5), MS_PER_DAY (×3), gregoryBaseLocale/latnNumberLocale, sameValue in settingsStore, enumParser/clampedIntParser factories. `computeSplitPaneWidths` heeft een test-caller (`check-gantt-coordinate-contracts.ts:200-204`) — behouden.
+- [x] **T2 services laaghangend fruit** — Gedaan in ronde 1: `errorText()` in utils/errors.ts (47 sites in 32 bestanden; lokale errorText/messageOf verwijderd), `isRecord` voor 4× lokale isPlainObject (selfCheck's Set/Map-variant bewust behouden), canonieke sequence-type-map in types/sequence.ts (csv×2, ifcReader, mcp sequenceFields, p6xmlReader, xerReader gemigreerd), `dirnameOf` (atomicWrite + mcp fileTools ×2). escapeXml consolidation → T2c.
+- [ ] **T2c escapeXml ×3 → canoniek in xmlInterchange** — xlsx houdt zijn escapeXStringSpecials-pre-pass, pdf esc/escAttr delegeren.
 - [ ] **T3 engine-constanten/helpers** — MS_PER_MIN ×4, DAY_MS ×2, iso.slice(0,10) ×9+ → dateUtils, inline clamps ×8+, hoursPerDay*60 ×7+, engine-cache-patroon ×3.
 - [ ] **T4 dode export-keywords** — 902 exports zonder refs, per map in aparte PR's (barrels gecheckt door scan). Mechanisch, groot diff.
 - [ ] **T5 tests/scripts checkKit** — gedeelde assert-kit voor ~300 planning-checks, run.sh esbuild-args dedup, `mcp/run.sh` `2>&1`-fix.
@@ -55,4 +56,4 @@ Baseline-gates op de base: `verify:cycles` groen (0 value-cycli in 1141 modules)
 ## Rondelog
 
 - Ronde 0 (scan) afgerond op `chore/1326-architectuur-entropy` vanaf `09ccc42f5`; 10 scanrapporten in deze map, draft-PR #1426 open.
-- Ronde 1 (T1, utils-consolidatie) in uitvoering: `pad2` en `dayOf` canoniek in `dateUtils.ts` (4 kopieën van pad2 vervangen), `clamp()` in `collections.ts` (8 inline sites incl. viewSlice/effectiveWorkTime/ganttViewport), `basename`/`stripExtension` in `filePath.ts` (devOpenLink ×3, documents), `parseFlexibleDecimal` in `decimalInput.ts` (5 kopieën comma→punt), `MS_PER_DAY` ipv inline `86400000` ×3, `gregoryBaseLocale`/`latnNumberLocale` gedeelde Intl-fallback, `sameValue` ipv `JSON.stringify`-compare in settingsStore, curried `enumParser`/`clampedIntParser` in `settingParsers.ts` (lokale wrappers in settingsRegistry weg). `computeSplitPaneWidths` NIET verwijderd — heeft een test-caller. Baseline: typecheck 0, lint:fast 0, verify:comments 0, verify:cycles 0; planningssuite draaide mee.
+- Ronde 1 (T1+T2a/b) landed als `70c96e465`: 68 bestanden, +263/−225. Lokaal: typecheck 0, lint:fast 0, verify:comments 0 (67 gewijzigde bestanden), verify:cycles 0; targeted checks groen: gantt-coordinate-contracts, csv-import, ifc-roundtrip, xer-reader, p6xml-writer-p6, xer-p6xml-parity, adapters-hours. CI op de scan-commit was groen; CI op `70c96e465` draait.
