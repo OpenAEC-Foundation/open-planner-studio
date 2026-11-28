@@ -5008,10 +5008,56 @@ for (const closing of ['app', 'tabblad'] as const) {
   }
 }
 
-await check('Automatisch opslaan verwerpt de toestemming als de planning tijdens de vraag verandert', async () => {
+await check('Automatisch opslaan onthoudt Opslaan voor dit bestand, Ctrl+S vraagt bij nieuw verlies en Opslaan als geeft het nieuwe bestand een eigen vraag', async () => {
+  const copy = join(dir, 'automatisch-opslaan-kopie.ifc');
+  const route = await onDesktop((store, _ipc, target) => { target(copy); return store.getState().saveFileAs(); });
+  const { store } = route, original = route.file(), auto = modelAutoSave(askOn(store));
+  const asked = askerOn(store, () => SAVE_ANSWER), counts = recordCounts(store);
+  const id = store.getState().activeDocumentId;
+  try {
+    store.getState().deleteTask(taskNamed(store, 'Set up site'));
+    const first = await preparedWrite(store);
+    assert(first.foreignChanges?.length);
+    await auto.round();
+    assert.deepEqual(asked, [{ count: first.foreignChanges.length, file: leafName(original), autoSaveDocumentId: id }]);
+    assert.equal(hash(readFileSync(original)), first.sha256);
+    assert.deepEqual(counts, []);
+
+    store.getState().deleteTask(taskNamed(store, 'Demolish existing extension'));
+    const second = await preparedWrite(store);
+    assert(second.foreignChanges?.length);
+    await auto.round();
+    assert.equal(asked.length, 1, 'de tweede verwijdering leidt niet tot een tweede automatische vraag');
+    assert.equal(hash(readFileSync(original)), second.sha256);
+    assert.deepEqual(counts, [`${original}:${second.foreignChanges.length}`]);
+
+    const resource = store.getState().resources.find(r => r.name === 'Bricklayers')!;
+    store.getState().removeResource(resource.id);
+    const manual = await preparedWrite(store);
+    assert(manual.foreignChanges?.length);
+    assert(await ctrlS(store));
+    assert.deepEqual(asked.slice(1), [{ count: manual.foreignChanges.length, file: leafName(original) }]);
+    assert.equal(hash(readFileSync(original)), manual.sha256);
+
+    store.getState().undo();
+    await route.write();
+    assert.equal(store.getState().filePath, copy);
+    assert.equal(asked.length, 2, 'het terugzetten van een koppeling vraagt niets');
+    store.getState().removeResource(resource.id);
+    const onCopy = await preparedWrite(store);
+    assert(onCopy.foreignChanges?.length);
+    await auto.round();
+    assert.deepEqual(asked.slice(2), [{ count: onCopy.foreignChanges.length, file: leafName(copy), autoSaveDocumentId: id }]);
+    assert.equal(hash(readFileSync(copy)), onCopy.sha256);
+    assert.deepEqual(counts, [`${original}:${second.foreignChanges.length}`]);
+  } finally { resetForeignChangesAsker(); await route.dispose(); }
+});
+
+await check('Verandert de planning tijdens de automatische vraag, dan schrijft de volgende ronde de actuele versie en meldt de telling', async () => {
   const { store, docs: [doc], unregister } = await linkedDocuments(1);
   const auto = modelAutoSave(askOn(store)), answer = gate();
   const asked = askerOn(store, async () => { await answer.held; return SAVE_ANSWER; });
+  const counts = recordCounts(store);
   try {
     deleteLinked(store);
     writableLog.length = 0;
@@ -5022,12 +5068,13 @@ await check('Automatisch opslaan verwerpt de toestemming als de planning tijdens
     assert(expected.foreignChanges!.length > asked[0].count);
     answer.release();
     await saving;
-    assert.deepEqual(writableLog, [], 'geen oude versie en geen nieuwe versie zonder eigen toestemming');
+    assert.deepEqual(writableLog, [], 'de verouderde versie wordt niet geplaatst');
     assert.equal(hash(fileOf(doc.name)), hash(LINKED));
     assert.equal(store.getState().isDirty, true);
     await auto.round();
-    assert.deepEqual(asked.map(q => q.count), [asked[0].count, expected.foreignChanges!.length]);
+    assert.equal(asked.length, 1, 'het antwoord gold voor dit document en schrijfdoel');
     assert.equal(hash(fileOf(doc.name)), expected.sha256);
+    assert.deepEqual(counts, [`${doc.name}:${expected.foreignChanges!.length}`]);
   } finally {
     answer.release(); await turnUntil(() => !auto.controller.isSaving());
     resetForeignChangesAsker(); unregister(); await clearRecovery();
@@ -5100,11 +5147,12 @@ await check('Annuleren pauzeert automatische bestandsopslag tot Ctrl+S en laat c
     assert.equal(await ctrlS(store), true);
     assert.deepEqual(manual, [{ count: expected.foreignChanges!.length, file: doc.name }]);
     assert.equal(hash(fileOf(doc.name)), expected.sha256);
-    longer(store);
+    deleteLinked(store);
     const later = await expectedFor(store, doc.id);
+    assert(later.foreignChanges?.length);
     await auto.round();
     assert.equal(hash(fileOf(doc.name)), later.sha256, 'na de handmatige opslag schrijft Automatisch opslaan weer');
-    assert.equal(manual.length, 1);
+    assert.deepEqual(manual.slice(1), [{ count: later.foreignChanges.length, file: doc.name, autoSaveDocumentId: doc.id }]);
   } finally { resetForeignChangesAsker(); unregister(); await clearRecovery(); }
 });
 
@@ -5126,6 +5174,12 @@ await check('Niet meer vragen bij Automatisch opslaan bewaart de instelling en m
     assert.equal(hash(fileOf(doc.name)), later.sha256);
     assert.equal(asked.length, 1);
     assert.deepEqual(calls, [`${doc.name}:${later.foreignChanges.length}`]);
+    askOn(store);
+    deleteLinked(store);
+    const enabled = await expectedFor(store, doc.id);
+    assert(enabled.foreignChanges?.length);
+    await auto.round();
+    assert.deepEqual(asked.slice(1), [{ count: enabled.foreignChanges.length, file: doc.name, autoSaveDocumentId: doc.id }]);
   } finally { localStorage.removeItem('ops-foreignChangesQuestion'); resetForeignChangesAsker(); unregister(); await clearRecovery(); }
 });
 

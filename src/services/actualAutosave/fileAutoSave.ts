@@ -53,6 +53,13 @@ import { createModelAutoSaveRhythm, type ModelAutoSaveRhythm } from './modelAuto
 
 type ModelRound = ActualAutoSaveWrite | { afterQuestion: Promise<ActualAutoSaveWrite> };
 
+interface AutoSaveTargetDecision {
+  ref: FileRef;
+  content: number;
+  foreignChangesApproved: boolean;
+  refusal?: { source: IFCSaveSource['ifcSource']; known: TargetFingerprint | null };
+}
+
 /** #804 stap 8: doet dit document mee als document met een gebouwmodel? Met de flag aan, een vreemd deel en de bron
  *  aanwezig. Met de flag uit, of als de bron ontbreekt, blijft het geweigerd zoals vóór stap 8 (`ifcSaveBlocked`). */
 function modelDocument(state: Pick<AppState, 'ui'>, payload: Pick<DocumentPayload, 'ifcSource' | 'foreignSourceMark'>): boolean {
@@ -93,8 +100,13 @@ export function createFileAutoSaveController(deps: {
   const tracked = new Set<string>();
   const observe = () => {
     const state = getState();
-    for (const id of refusedTarget.keys()) {
-      if (!state.documents.some(doc => doc.id === id)) refusedTarget.delete(id);
+    for (const [id, decision] of targetDecisions) {
+      const entry = state.documents.find(doc => doc.id === id);
+      if (!entry) { targetDecisions.delete(id); continue; }
+      if (decision.refusal && !decision.foreignChangesApproved) continue;
+      const payload = id === state.activeDocumentId ? state : entry.payload;
+      const ref = payload && saveTargetRef(payload);
+      if (!ref || !sameFileRef(decision.ref, ref) || decision.content !== (entry.content ?? 0)) targetDecisions.delete(id);
     }
     // Met de flag uit (en niets meer bij te houden) geen werk per wijziging: de app doet wat hij vóór stap 8 deed.
     if (tracked.size === 0 && !ifcForeignContentEnabled(state.ui.featureFlags)) return;
@@ -120,12 +132,23 @@ export function createFileAutoSaveController(deps: {
   // Stap 8: met de bron van dat moment. Een handmatige opslag van een document met een gebouwmodel maakt de geschreven
   // versie de bron (een nieuw object); ook als de planner meteen weer typt, doet het document dan weer mee. Zonder
   // gebouwmodel verandert de bron bij opslaan niet, dus daar beslissen alleen de twee eerdere voorwaarden.
-  const refusedTarget = new Map<string, { ref: FileRef; source: IFCSaveSource['ifcSource']; known: TargetFingerprint | null }>();
+  const targetDecisions = new Map<string, AutoSaveTargetDecision>();
+  const decisionFor = (document: DocumentContentRef, ref: FileRef): AutoSaveTargetDecision => {
+    const previous = targetDecisions.get(document.id);
+    if (previous && previous.content === document.content && sameFileRef(previous.ref, ref)) return previous;
+    const decision = { ref, content: document.content, foreignChangesApproved: false };
+    targetDecisions.set(document.id, decision);
+    return decision;
+  };
+  const refuseTarget = (id: string, ref: FileRef, source: IFCSaveSource['ifcSource'], known: TargetFingerprint | null) => {
+    const document = documentContentOf(getState(), id);
+    if (document) decisionFor(document, ref).refusal = { source, known };
+  };
   const targetNotified = new Set<string>();
   /** #804 stap 8: stoppen voor dit document tot de planner zelf opslaat of een ander doel kiest, met hoogstens één
    *  melding per document per sessie (`null`: de melding kwam al van de vervanging zelf). */
   const stopFor = (id: string, ref: FileRef, notice: NotifyInput | null, known: TargetFingerprint | null = null) => {
-    refusedTarget.set(id, { ref, source: payloadOf(id)?.ifcSource ?? null, known });
+    refuseTarget(id, ref, payloadOf(id)?.ifcSource ?? null, known);
     if (targetNotified.has(id)) return;
     targetNotified.add(id);
     if (notice) getState().notify(notice);
@@ -292,17 +315,21 @@ export function createFileAutoSaveController(deps: {
     const question = foreignChangesQuestionFor(prepared, ui.foreignChangesQuestion,
       ref.kind === 'path' ? basename(ref.path) : ref.handle.name);
     if (!question) return place(turn, changed);
+    const decision = decisionFor(document, ref);
+    if (decision.foreignChangesApproved) return place(turn, changed);
     if (isBlockedByDialog(ui)) return 'yielded';
     const answer = getState().confirmForeignChangesWrite(prepared, { ...question, autoSaveDocumentId: candidate.id });
     const afterQuestion = answer.then(async (approved): Promise<ActualAutoSaveWrite> => {
       if (!approved) {
-        if (!changed()) refusedTarget.set(candidate.id, { ref, source, known: null });
+        if (!changed()) decision.refusal = { source, known: null };
         return 'refused';
       }
+      decision.foreignChangesApproved = getState().ui.foreignChangesQuestion;
       const approvalExpired = () => {
         const live = payloadOf(candidate.id);
         const target = live && saveTargetRef(live);
-        return changed() || !live || !target || !sameFileRef(target, ref) || !sameIFCSource(current, live)
+        return targetDecisions.get(candidate.id) !== decision || changed() || !live || !target
+          || !sameFileRef(target, ref) || !sameIFCSource(current, live)
           || !deps.enabled() || !live.isDirty || !takesPart(candidate.id, live) || !modelDocument(getState(), live);
       };
       return runYieldingProjectFileWrite<ActualAutoSaveWrite>(async nextTurn => {
@@ -322,10 +349,12 @@ export function createFileAutoSaveController(deps: {
   /** Een oude weigering vervalt als de planner zelf opsloeg (niet meer gewijzigd, of bij een gebouwmodel een nieuwe bron)
    *  of een ander doel koos. */
   const settleRefusal = (id: string, payload: DocumentPayload, ref: FileRef | null) => {
-    const refused = refusedTarget.get(id);
-    if (refused && (!payload.isDirty || !ref || !sameFileRef(refused.ref, ref) || payload.ifcSource !== refused.source
+    const decision = targetDecisions.get(id);
+    const refused = decision?.refusal;
+    if (refused && (!payload.isDirty || !ref || !sameFileRef(decision.ref, ref) || payload.ifcSource !== refused.source
       || (refused.known !== null && guardedKnownTarget({ featureFlags: getState().ui.featureFlags, format: payload.fileFormat, known: payload.knownTargetFingerprint }, ref) !== refused.known))) {
-      refusedTarget.delete(id);
+      delete decision.refusal;
+      if (!decision.foreignChangesApproved) targetDecisions.delete(id);
     }
   };
   /** Eén afleiding van het opslagdoel, dezelfde als Opslaan. Een site-bestand valt hier bewust af: automatisch opslaan
@@ -340,7 +369,7 @@ export function createFileAutoSaveController(deps: {
    *  expliciete opslaan, met de vraag. Crashherstel loopt gewoon door. */
   const takesPart = (id: string, payload: DocumentPayload): boolean => {
     settleRefusal(id, payload, autoSaveRef(payload));
-    return payload.autoSaveToFile && !ifcSchemaBlocksSilentWrite(payload.project, payload.ifcSource) && !refusedTarget.has(id);
+    return payload.autoSaveToFile && !ifcSchemaBlocksSilentWrite(payload.project, payload.ifcSource) && !targetDecisions.get(id)?.refusal;
   };
 
   /** Doet dit document zonder gebouwmodel mee met de gewone tik? Dezelfde toets bij de keuze (`listPlain`) en bij de beurt
@@ -461,7 +490,7 @@ export function createFileAutoSaveController(deps: {
       const stable = !reason && !!ownWritten && await stillWrittenKnownTarget(ownWritten, candidate.ref!);
       if (!reason && ownWritten && !stable) reason = await refusedWriteTarget(at, candidate.ref!, writeDeps);
       if (reason) {
-        refusedTarget.set(candidate.id, { ref: candidate.ref!, source: current.ifcSource, known: null });
+        refuseTarget(candidate.id, candidate.ref!, current.ifcSource, null);
         if (!targetNotified.has(candidate.id)) {
           targetNotified.add(candidate.id);
           getState().notify(reason === 'unreadable-target'

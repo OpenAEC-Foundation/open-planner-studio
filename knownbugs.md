@@ -4875,10 +4875,11 @@ en noem het in je rapport of PR-tekst.
       main na F5 ook weigert, is niet nagegaan. Vermoeden: de geschreven late datum van een samenvattingstaak en wat het
       heropenen ervan maakt, lopen uiteen als veel kinderen weg zijn. — B
 2357. **VERVOLG (#1199): de telling na het opslaan is een gewone melding, en de planner kan haar missen.** Met de vraag
-      vóór het opslaan aan (#804, besluit eigenaar 25 november 2026) ziet de planner bij elke opslag van het document het
+      vóór het opslaan aan (#804, besluit eigenaar 25 november 2026) ziet de planner bij elke handmatige opslag met verlies het
       aantal vóór het schrijven, en komt er geen telling achteraf. De telling achteraf (`notifyForeignChangesWritten` in
       `src/state/foreignChangesWrittenNotice.ts`, een blijvende info zoals `notifications.siteSaveConflictCopy`, met de
-      naam van het geschreven bestand) blijft alleen bij een opslag met de vraag uit ("Niet meer vragen", terug te zetten
+      naam van het geschreven bestand) verschijnt bij latere automatische opslagen met verlies na *Opslaan* voor dit
+      document en schrijfdoel, bij een opslag met de vraag uit ("Niet meer vragen", terug te zetten
       in Instellingen → Meldingen) en bij een export (Exporteren → IFC en de export met de resourcebibliotheek;
       `planner_export_ifc` geeft het aantal in zijn antwoord). Daar deelt ze de grenzen van de meldingen van main:
       - de telling is weg na herladen in de browser, na een crash, na een herstart door de updater en na afsluiten, als de
@@ -4890,7 +4891,7 @@ en noem het in je rapport of PR-tekst.
         krijgen dezelfde regel als hun aantal gelijk is (de desktop-app noemt het volledige pad).
       De vraag uit en een export zijn geen gemiste telling in de zin van de tiende voorwaarde: de vraag uit is een
       uitdrukkelijke keuze die terug te zetten is, en een export verandert het document en het geopende bestand niet.
-      Automatisch opslaan stelt zelf de vraag voor het schrijven (besluit eigenaar 27 november 2026).
+      Automatisch opslaan vraagt bij de eerste keer voor dit document en schrijfdoel (besluiten 27 en 28 november 2026).
       Sinds PR 7 van #804 brengt Ctrl+Z na het opslaan de stukken bij de volgende opslag
       terug, zolang het document open is; de vraag en de telling zeggen dat niet.
 
@@ -8150,3 +8151,10 @@ en noem het in je rapport of PR-tekst.
       wachten; bij *Opslaan* voorkomt de controle op de documentidentiteit dat de oude bytes worden geschreven.
       Gevolgd in de code bij de review van #1329, ronde 3. Vóór de flag `ifcForeignContent` standaard aan gaat:
       het vervallen van het document of zijn inhoud annuleert de oude vraag via het bestaande antwoordpunt. — S
+
+2433. **Bij twee gelijknamige bestanden in verschillende mappen is de automatische IFC-vraag lastig te herleiden.**
+      Als een ander tabblad de vraag stelt, noemt de titel alleen de bestandsnaam. Bij twee keer `week12.ifc` en
+      hetzelfde aantal vervallen koppelingen zien de vragen er hetzelfde uit. *Opslaan* geeft toestemming voor
+      latere automatische opslagen van het document dat de vraag stelde. De controller kent de document-id en het
+      doel, maar de dialoog toont alleen de naam en het aantal. Gevolgd in `fileAutoSave.ts` en
+      `ForeignChangesQuestionDialog.tsx`. — S
