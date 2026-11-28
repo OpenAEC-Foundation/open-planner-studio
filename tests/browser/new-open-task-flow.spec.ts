@@ -278,3 +278,77 @@ test('Taak toevoegen selecteert, onthult en richt de nieuwe taak zonder zoomwijz
     return t && [t.isMilestone, t.taskType, t.milestoneKind];
   })).toEqual([true, 'ATTENDANCE', 'FINISH']);
 });
+
+test('Ctrl+S via een handvat uit de bestandskiezer: schrijftoestemming gevraagd, duur gemeten, crash midden in close() laat het bestand heel', async ({ page, ops }) => {
+  test.setTimeout(120_000);
+  ops.acceptError(/Save failed:/);
+  const model = readFileSync(resolve('tests/fixtures/ifc-foreign/eigen-plus-model.ifc'), 'utf8');
+  await page.evaluate(async (text) => {
+    const store = window.__OPS__!.store;
+    store.getState().setUI({ featureFlags: { ifcForeignContent: true }, foreignChangesQuestion: false });
+    const root = await navigator.storage.getDirectory();
+    const handle = await root.getFileHandle('kiezer.ifc', { create: true });
+    const writable = await handle.createWritable();
+    await writable.write(text);
+    await writable.close();
+    Object.defineProperty(document, 'featurePolicy', { configurable: true, value: undefined });
+    Object.defineProperty(window, 'showOpenFilePicker', {
+      configurable: true, writable: true,
+      value: async () => [await (await navigator.storage.getDirectory()).getFileHandle('kiezer.ifc')],
+    });
+  }, model);
+  await page.locator('button.ribbon-btn').filter({ hasText: /^(Open|Openen)$/ }).click();
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().fileHandle?.name ?? null)).toBe('kiezer.ifc');
+
+  await page.evaluate(() => {
+    window.__OPS__!.store.getState().addTask({ name: 'Kiezerwijziging' });
+    const w = window as unknown as { __permissionRequests: number };
+    w.__permissionRequests = 0;
+    const proto = FileSystemHandle.prototype as unknown as {
+      queryPermission: (opts?: FileSystemHandlePermissionDescriptor) => Promise<PermissionState>;
+      requestPermission: (opts?: FileSystemHandlePermissionDescriptor) => Promise<PermissionState>;
+    };
+    proto.queryPermission = async () => 'prompt';
+    proto.requestPermission = async () => { w.__permissionRequests++; return 'granted'; };
+  });
+  const t0 = Date.now();
+  await page.keyboard.press('Control+s');
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().isDirty)).toBe(false);
+  const duurMs = Date.now() - t0;
+  const requests = await page.evaluate(() => (window as unknown as { __permissionRequests: number }).__permissionRequests);
+  expect(requests).toBeGreaterThan(0);
+  const leesKiezer = () => page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const handle = await root.getFileHandle('kiezer.ifc');
+    const namen: string[] = [];
+    for await (const key of (root as unknown as { keys(): AsyncIterable<string> }).keys()) namen.push(key);
+    return { tekst: new TextDecoder().decode(await (await handle.getFile()).arrayBuffer()), namen };
+  });
+  const saved = await leesKiezer();
+  expect(saved.tekst).toContain('Kiezerwijziging');
+  console.log(`Ctrl+S via kiezer-handvat: ${duurMs} ms, ${requests} toestemmingsvraag(en), OPFS: ${saved.namen.join(', ')}`);
+
+  await page.evaluate(() => window.__OPS__!.store.getState().addTask({ name: 'Tweede wijziging' }));
+  await page.evaluate(() => {
+    const proto = FileSystemFileHandle.prototype as unknown as {
+      createWritable: () => Promise<FileSystemWritableFileStream>;
+    };
+    const origineel = proto.createWritable.bind(FileSystemFileHandle.prototype);
+    proto.createWritable = async function (this: FileSystemFileHandle) {
+      const w = await origineel.call(this);
+      return {
+        write: (data: unknown) => w.write(data as FileSystemWriteChunkType),
+        seek: (pos: number) => w.seek(pos),
+        truncate: (size: number) => w.truncate(size),
+        abort: () => w.abort(),
+        close: async () => { throw new DOMException('crash midden in close()', 'AbortError'); },
+      } as unknown as FileSystemWritableFileStream;
+    };
+  });
+  await page.keyboard.press('Control+s');
+  await page.waitForTimeout(2_000);
+  const naCrash = await leesKiezer();
+  expect(naCrash.tekst).toBe(saved.tekst);
+  expect(naCrash.tekst).not.toContain('Tweede wijziging');
+  console.log(`na crash midden in close(): het bestand is heel, OPFS-leftovers: ${naCrash.namen.join(', ')}`);
+});
