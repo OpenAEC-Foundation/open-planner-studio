@@ -14,7 +14,7 @@ import { formatInstant, parseInstant } from '@/utils/dateUtils';
 import { durationHoursPerDay, effHoursPerDay, hourTaskScheduleDuration } from '@/utils/taskDuration';
 import {
   applyDurationChangeRules, contourKeepsWork, effectiveEffortDriven,
-  hourInputFinishBasis, reconcileHourInputFinish, rescaleTaskContours,
+  hourInputFinishBasis, invalidateForTimeBaseChange, reconcileHourInputFinish, rescaleTaskContours,
   type HourInputFinishBasis,
 } from '@/utils/taskDefaults';
 import {
@@ -300,7 +300,28 @@ export function settleDurationEdit(task: Task, captured: CapturedTriangle | null
   const result = completedByShortening
     ? completedByDurationEdit(captured.state)
     : applyDurationEdit(captured.state, newRemaining);
-  if (!result.ok) return NO_DURATION_CHANGE;
+  if (!result.ok) {
+    if (result.reason !== 'invalid-duration' || newRemaining >= 1e-6) return NO_DURATION_CHANGE;
+    const zeroed: TriangleState = {
+      ...captured.state,
+      remainingMinutes: 0,
+      assignments: captured.state.assignments.map((a) => (a.drivesDuration && a.remainingWorkMinutes !== undefined && a.remainingWorkMinutes > 1e-6
+        ? { ...a, remainingWorkMinutes: 0 }
+        : a)),
+    };
+    const written = applyTriangleResult(task, captured.assignments, captured.state, zeroed, captured.ctx, { skipDuration: true, actualWork: captured.actualWork });
+    const recomputedWork: RecomputedRemainingWork[] = [];
+    for (const before of captured.state.assignments) {
+      const after = captured.assignments.find((a) => a.id === before.id);
+      if (!after || before.remainingWorkMinutes === undefined || after.remainingWorkMinutes === undefined) continue;
+      if (Math.abs(after.remainingWorkMinutes - before.remainingWorkMinutes) <= 1e-6) continue;
+      recomputedWork.push({
+        taskId: task.id, taskName: task.name, assignmentId: after.id, resourceId: after.resourceId,
+        beforeMinutes: before.remainingWorkMinutes, afterMinutes: after.remainingWorkMinutes,
+      });
+    }
+    return { ...written, recomputedWork };
+  }
   const own = captured.assignments;
   const deviating = deviatingStoredWork(task, contourOwn(own, captured.ctx), captured.state);
   const written = applyTriangleResult(task, own, captured.state, result.state, captured.ctx, { skipDuration: true, actualWork: captured.actualWork });
@@ -585,7 +606,7 @@ export function settleCalendarChange(
         task.time.remainingTime = hourRemainingDays(task.time, task.time.remainingMinutes);
       }
     }
-    return NO_CALENDAR_CHANGE;
+    return { durationChanged: false, timephasedLost: invalidateForTimeBaseChange(task) };
   }
   if (!triangle) return NO_CALENDAR_CHANGE;
   const ctx = workRuleContextOf(task, deps);
@@ -763,15 +784,26 @@ export function settleProgressWork(task: Task, assignments: ResourceAssignment[]
     const doneBefore = a.actualWorkMinutes !== undefined && Number.isFinite(a.actualWorkMinutes)
       ? Math.max(0, a.actualWorkMinutes)
       : Math.max(0, total - restBefore) * a.unitsPerDay;
-    const nextRest = restBefore > 1e-6
-      ? work * restAfter / restBefore
-      : (total > 0 ? (doneBefore + work) * restAfter / total : 0);
-    const nextDone = Math.max(0, doneBefore + work - nextRest);
+    const assignmentTotal = doneBefore + work;
+    const nextRest = total > 1e-6 ? assignmentTotal * restAfter / total : 0;
+    const nextDone = Math.max(0, assignmentTotal - nextRest);
     a.remainingWorkMinutes = nextRest;
     a.actualWorkMinutes = nextDone;
     changed.push(a.id);
   }
   return changed;
+}
+
+const PROGRESS_TIME_KEYS = ['completion', 'actualStart', 'actualFinish', 'remainingTime', 'remainingMinutes'] as const;
+
+export function progressFieldsTouched(before: TaskTime, after: TaskTime): boolean {
+  return PROGRESS_TIME_KEYS.some((key) => after[key] !== before[key]);
+}
+
+export function timeWithProgressOf(time: TaskTime, progress: TaskTime): TaskTime {
+  const held: TaskTime = { ...time };
+  for (const key of PROGRESS_TIME_KEYS) held[key] = progress[key];
+  return held;
 }
 
 export function syncAssignmentWorkToContour(
