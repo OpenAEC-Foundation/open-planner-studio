@@ -760,18 +760,18 @@ const setSlot = (ls: readonly OutLine[], target: OutLine, k: number, v: string) 
 const showcase = withWall(read('tests/planning/fixtures/oude-tags/v2026.7.12-data-showcase-verbouwing-eengezinswoning.ifc'));
 /** Per weesrij (`baseline#plaats`): de taak-id en de GlobalId die de lezer van `bytes` ervoor aannam (zijn eigen lezing,
  *  `baselineOrphanGuids`); `guids`: eerst de GlobalIds van het domein (een domein dat nog niet geschreven is). */
-async function orphanRows(d: Domain, bytes: Uint8Array, guids?: Readonly<Record<string, string>>): Promise<Map<string, { id: string; guid: string }>> {
+async function orphanRows(d: Domain, bytes: Uint8Array, guids?: Readonly<Record<string, string>>): Promise<Map<string, { id: string; guid: string | number }>> {
   const reading = (await readIfcBytesDetailed(bytes, {}, { createWorker: () => null })).result;
   const assumed = new Map(Object.entries(reading.baselineOrphanGuids ?? {}));
   const read = (id: string) => assumed.get(id) ?? '(geen weesrij voor de lezer)', live = new Set(d.tasks.map(t => t.id));
-  const out = new Map<string, { id: string; guid: string }>();
+  const out = new Map<string, { id: string; guid: string | number }>();
   for (const b of d.baselines ?? []) b.tasks.forEach((r, i) => {
     if (!live.has(r.taskId)) out.set(`${b.id}#${i}`, { id: r.taskId, guid: guids?.[`task:${r.taskId}`] ?? read(r.taskId) });
   });
   return out;
 }
-const rowsText = (m: ReadonlyMap<string, { id: string; guid: string }>) => [...m].map(([k, v]) => `${k}=${v.id}/${v.guid}`).join(' ');
-const sameGuids = (a: ReadonlyMap<string, { guid: string }>, b: ReadonlyMap<string, { guid: string }>) =>
+const rowsText = (m: ReadonlyMap<string, { id: string; guid: string | number }>) => [...m].map(([k, v]) => `${k}=${v.id}/${v.guid}`).join(' ');
+const sameGuids = (a: ReadonlyMap<string, { guid: string | number }>, b: ReadonlyMap<string, { guid: string | number }>) =>
   a.size === b.size && [...a].every(([k, v]) => b.get(k)?.guid === v.guid);
 const sameIds = (a: ReadonlyMap<string, { id: string }>, b: ReadonlyMap<string, { id: string }>) =>
   a.size === b.size && [...a].every(([k, v]) => b.get(k)?.id === v.id);
