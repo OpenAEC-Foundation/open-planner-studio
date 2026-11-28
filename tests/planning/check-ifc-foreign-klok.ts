@@ -129,6 +129,71 @@ try {
     });
   }
 
+  await check('drie opslagscenario\'s schrijven en heropenen echt (modifiedAt, lege planstart, baseline zonder datum)', async () => {
+    const zorg = readFileSync(join(root, 'public/examples/08-zorgcentrum-de-linde.ifc'), 'utf8');
+    const atZ = zorg.lastIndexOf('ENDSEC;');
+    const zorgWand = new TextEncoder().encode(`${zorg.slice(0, atZ)}${wall}\n${zorg.slice(atZ)}`);
+    const latin1 = new Uint8Array(readFileSync(join(root, 'tests/fixtures/ifc-foreign/latin1.ifc')));
+    const browser = globalThis as unknown as { document?: Document };
+    const previousDocument = browser.document;
+    browser.document ??= {} as Document;
+    const create = URL.createObjectURL, revoke = URL.revokeObjectURL;
+    const element = document.createElement, body = document.body;
+    const doc = document as unknown as Record<string, unknown>;
+    let downloaded: Blob | undefined;
+    let downloadTeller = 0;
+    URL.createObjectURL = blob => { downloaded = blob as Blob; downloadTeller++; return 'blob:opslag'; };
+    URL.revokeObjectURL = () => {};
+    doc.createElement = () => ({ style: {}, click() {}, remove() {} });
+    doc.body = { appendChild() {} };
+    type Store = Awaited<ReturnType<typeof openInStore>>['store'];
+    const echteOpslag = async (store: Store) => {
+      const tellerVoor = downloadTeller;
+      await store.getState().saveFileAs();
+      const blob = downloaded;
+      assert(downloadTeller > tellerVoor && blob !== undefined, 'de echte downloadroute gaf bytes');
+      return new Uint8Array(await blob.arrayBuffer());
+    };
+    const heropenEnHerschrijf = async (name: string, saved: Uint8Array) => {
+      const { store: heropend } = await openInStore(saved, `${name}-heropend.ifc`);
+      const input = buildWriteIFCInput(heropend.getState(), 'merge');
+      const source = heropend.getState().ifcSource!;
+      const opnieuw = await prepareIfcWrite(input, source);
+      realWriteClock(opnieuw.bytes);
+      identical(opnieuw.bytes, saved);
+      return heropend;
+    };
+    try {
+      for (const [name, bytes] of [['zorgcentrum-plus-wand', zorgWand], ['latin1', latin1]] as const) {
+        clock();
+        let { store } = await openInStore(bytes, `${name}.ifc`);
+        const task = lengthenedTask(buildWriteIFCInput(store.getState(), 'merge'));
+        store.getState().updateTask(task.id, { time: { ...task.time, scheduleDuration: task.time.scheduleDuration + 1 } });
+        let saved = await echteOpslag(store);
+        store = await heropenEnHerschrijf(name, saved);
+        store.getState().addTask({ name: 'Kloktaak na heropenen', position: { anchorId: task.id, where: 'below' } },
+          { phaseAssignments: 'move', answered: true });
+        clock('uur');
+        saved = await echteOpslag(store);
+        store = await heropenEnHerschrijf(name, saved);
+        store.getState().setProject({ name: 'Echte projectwijziging na heropenen' });
+        store.setState(s => { s.project.startDate = ''; s.project.endDate = ''; });
+        store.getState().saveBaseline('Klokbaseline');
+        store.setState(s => { if (s.baselines?.length) s.baselines[0].createdAt = ''; });
+        clock('milliseconde');
+        saved = await echteOpslag(store);
+        const heropend = await heropenEnHerschrijf(name, saved);
+        const changed = buildWriteIFCInput(heropend.getState(), 'merge');
+        assert.equal(changed.project.startDate, '', 'lege planstart overleeft schrijven en heropenen');
+        assert.equal(changed.baselines![0].createdAt, '', 'baseline zonder aanmaakdatum overleeft schrijven en heropenen');
+      }
+    } finally {
+      URL.createObjectURL = create; URL.revokeObjectURL = revoke;
+      doc.createElement = element; doc.body = body;
+      if (!previousDocument) delete browser.document;
+    }
+  });
+
   await check('terugval is per ontbrekend projectveld; gewoon openen houdt zijn klok', () => {
     clock();
     const original = readIFC(office).project;
