@@ -5248,13 +5248,14 @@ en noem het in je rapport of PR-tekst.
       staan. Voor de herstelopslag van een gebouwmodel staat hetzelfde in 1765. Overgenomen uit het weggehaalde
       commentaar van `atomicWrite.ts`, niet nagespeeld. — S
 
-2447. **De export van alleen de planning of van de resourcebibliotheek schrijft in de desktop-app door een hard link heen.**
+2447. **De export van alleen de planning, van de resourcebibliotheek of van een gewone planning naar IFC schrijft in de desktop-app door een hard link heen.**
       `saveDataDialog` (`src/services/fileAccess/index.ts` → `saveDataToPathTauri` → `writeUserFileTauri`/`replaceUserFile`
       in `src/services/fileAccess/atomicWrite.ts`) schrijft het gekozen doel direct als dat een tweede naam heeft
       (nlink > 1): exporteren naar `delivery.ifc` overschrijft dan ook `archive.ifc` als beide namen naar hetzelfde
       bestand wijzen. De doelbescherming van *Opslaan als* (onder meer: een bestand met een tweede naam wordt niet
-      vervangen) geldt alleen voor de volledige IFC-export via de merge-route (`placeOnDesktop`). Gereproduceerd door
-      de review van #1428, ronde 1. Richting: dezelfde doelbescherming als Opslaan als. — B
+      vervangen) geldt alleen voor de volledige IFC-export via de merge-route (`placeOnDesktop`), dus alleen voor een
+      document met een vreemd deel; een gewone planning gaat ook bij de kaart *IFC* zonder opties via `saveDataDialog`.
+      Gereproduceerd door de review van #1428, rondes 1 en 2. Richting: dezelfde doelbescherming als Opslaan als. — B
 
 ## Rondleiding, Help en extensie-gidsen
 
