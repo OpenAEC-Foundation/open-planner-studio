@@ -167,7 +167,7 @@ const REFUSAL_KEYS = [
   'milestoneRefusedAssignmentsMany', 'milestoneRefusedSummaryMany',
   'phaseRefusedNoAssignableChild', 'phaseRefusedDuplicateResource', 'taskEditRevertBlocked', 'pasteSkippedReadOnly',
   'relationsSkippedOnInsert', 'relationsSkippedOnDissolve', 'schedulingTemplateLimit', 'phaseQuestionOutdated', 'ambiguousThousands',
-  'ifcForeignSaveBlocked', 'ifcForeignSourceMissing',
+  'ifcForeignSaveBlocked', 'ifcForeignSourceMissing', 'ifcForeignSourceMissingFlagOff',
   'ifcForeignReplaceBlocked',
   'ifcForeignTargetChanged', 'ifcForeignTargetGone', 'ifcForeignReplaceNotRecorded',
   // Knownbug 1131 stap 5: vervangen kan hier niet veilig (gelinkt doel, buiten de scope, geen exclusieve stap).
@@ -269,6 +269,10 @@ for (const file of files) {
   });
 }
 eq('4z elke weigeringssleutel is in de bron gevonden', REFUSAL_KEYS.filter(k => !found.has(k)), []);
+
+eq('1596: bron-ontbreekt noemt met de flag aan wel Opslaan als, met de flag uit niet',
+  [String(nlCommon.notifications.ifcForeignSourceMissing).includes('Opslaan als'),
+    String(nlCommon.notifications.ifcForeignSourceMissingFlagOff).includes('Opslaan als')], [true, false]);
 
 if (diffs.length > 0) {
   for (const d of diffs) console.log(`XX  ${d}`);
