@@ -58,7 +58,11 @@ export async function checkOpen(page, dataset) {
 }
 
 async function rename(page, name, timeout) {
-  const cell = page.locator('[data-task-grid-surface-id="gantt-task-grid"] [data-grid-data-cell="true"][data-grid-column-id="task.name"]:not([data-grid-row-key="ops-ghost-row"])').first();
+  const cells = page.locator('[data-task-grid-surface-id="gantt-task-grid"] [data-grid-data-cell="true"][data-grid-column-id="task.name"]');
+  await cells.first().click();
+  await page.keyboard.press('Control+Home');
+  const firstId = await page.evaluate(() => window.__OPS__.store.getState().tasks[0].id);
+  const cell = cells.and(page.locator('[data-grid-row-key="' + firstId + '"]'));
   await cell.click();
   await page.keyboard.press('X');
   await cell.locator('input').fill(name);

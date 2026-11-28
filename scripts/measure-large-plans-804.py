@@ -52,7 +52,10 @@ def measure(head, builds, cache, scenario, size, rep):
         record["error"] = str(error)
     record["elapsedSeconds"] = round(time.monotonic() - start, 2)
     if path.exists():
-        record["result"] = json.loads(path.read_text())
+        try:
+            record["result"] = json.loads(path.read_text())
+        except json.JSONDecodeError as error:
+            record["error"] = "Onvolledig meetbestand: " + str(error)
     if record.get("exit") != 0 or "result" not in record:
         tail = log.read_text(errors="replace").splitlines()
         record["logTail"] = [line[:800] for line in tail[-22:]]
@@ -125,11 +128,14 @@ def render(data):
 
 
 def main():
-    head, base, candidate, output, cache = (Path(arg).resolve() for arg in sys.argv[1:])
+    head, base, candidate, output, cache = (Path(arg).resolve() for arg in sys.argv[1:6])
+    part = sys.argv[6]
     output.mkdir(parents=True, exist_ok=True)
     cache.mkdir(parents=True, exist_ok=True)
     builds = {"base": base, "main": candidate}
-    data = {"runId": os.environ.get("GITHUB_RUN_ID"), "repeats": REPEATS, "revisions": {}, "runs": []}
+    path = output / "meting.json"
+    data = json.loads(path.read_text()) if path.exists() else {
+        "runId": os.environ.get("GITHUB_RUN_ID"), "repeats": REPEATS, "revisions": {}, "runs": []}
     for name, path in {"harness": head, **builds}.items():
         sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=path, text=True).strip()
         data["revisions"][name] = {"sha": sha, "lockSha256": hashlib.sha256((path / "package-lock.json").read_bytes()).hexdigest()}
@@ -137,12 +143,16 @@ def main():
     for rep in range(REPEATS):
         for size in SIZES:
             for name in scenarios[rep:] + scenarios[:rep]:
+                first = rep == 0 and size == SIZES[0]
+                batch = ("basis" if name == "A" else "varianten") if first else "overig"
+                if batch != part:
+                    continue
                 data["runs"].append(measure(head, builds, cache, name, size, rep + 1))
-                (output / "meting.json").write_text(json.dumps(data, ensure_ascii=False, indent=2))
+                path.write_text(json.dumps(data, ensure_ascii=False, indent=2))
                 (output / "tabel.md").write_text(render(data))
     failures = [r for r in data["runs"] if r.get("exit") != 0]
     print(f"{len(data['runs'])} routes, {len(failures)} met fouten.")
-    return int(bool(failures))
+    return int(part == "overig" and (bool(failures) or len(data["runs"]) != len(SCENARIOS) * len(SIZES) * REPEATS))
 
 
 if __name__ == "__main__":

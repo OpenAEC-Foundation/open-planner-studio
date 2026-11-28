@@ -276,7 +276,7 @@ function summarize(samples) {
 const pct = (xs, p) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))] : null; };
 
 // ── één herhaling voor één grootte ───────────────────────────────────────────────────────────────
-async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex) {
+async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex, recordProgress) {
   const context = await browser.newContext({ viewport: { width: 1600, height: 1000 }, locale: 'nl-NL', acceptDownloads: true });
   await context.addInitScript(INIT_SCRIPT);
   const route = fileRoute ? await import('./measure-large-plans-file.mjs') : null;
@@ -290,6 +290,15 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex) {
   page.on('dialog', d => { void d.accept(); });
 
   const r = { rep: repIndex + 1, phases: {}, notes: [], errors, ...(PARITY ? { parity: {} } : {}) };
+  if (recordProgress) {
+    r.phases = new Proxy({}, {
+      set(phases, name, value) {
+        phases[name] = value;
+        recordProgress(r);
+        return true;
+      },
+    });
+  }
   const ev = (fn, arg) => page.evaluate(fn, arg);
   const until = (name, a = {}, timeout = STEP_TIMEOUT_MS) => ev(([n, x, t]) => window.__nm.until(n, x, t), [name, a, timeout]);
   const arm = (kind = null, a = {}) => ev(([k, x]) => window.__nm.arm(k, x), [kind, a]);
@@ -575,18 +584,15 @@ Object.assign(cond, { format, flags, model, fileRoute });
 log(`Chromium ${cond.chromium} ${HEADED ? 'headed' : 'headless'} op ${baseUrl}`);
 
 const results = [];
+const outFile = resolve(opt('--out', join(ROOT, 'build', 'measure-large-plans', `${cond.date.slice(0, 10)}-${cond.commitShort}.json`)));
+mkdirSync(dirname(outFile), { recursive: true });
 let failed = false;
 for (const ds of datasets.datasets) {
   const buf = fileRoute ? null : readFileSync(join(dataDir, ds.file));
   const runs = [];
   for (let i = 0; i < REPEATS; i++) {
     log(`grootte ${ds.size} · herhaling ${i + 1}/${REPEATS}`);
-    const run = await oneRun(browser, baseUrl, ds, buf, i);
-    if (fileRoute && !SKIP.size) {
-      for (const phase of ['open', 'scroll', 'zoom', 'f5', 'levelCalculate', 'levelApply', 'save', 'fileAutoSave', 'saveAs', 'autosave', 'recoveryOffer', 'recoveryRestore']) {
-        run.phases[phase] ??= { ok: false, error: run.phases.route?.error ?? run.phases.open?.error ?? 'meetpunt niet bereikt' };
-      }
-    }
+    let copyPhase;
     if (ds.modelFile) {
       const source = join(dataDir, ds.modelFile);
       const start = performance.now();
@@ -594,7 +600,20 @@ for (const ds of datasets.datasets) {
       const copy = join(work, 'modelkopie');
       writeFileSync(copy, bytes);
       const ms = performance.now() - start;
-      run.phases.copy = { ms, bytes: bytes.length, ok: bytes.length === ds.modelBytes && sha256(bytes) === sha256(readFileSync(copy)) };
+      copyPhase = { ms, bytes: bytes.length, ok: bytes.length === ds.modelBytes && sha256(bytes) === sha256(readFileSync(copy)) };
+    }
+    const checkpoint = fileRoute ? run => {
+      const partial = { ...run, phases: { ...run.phases, ...(copyPhase && { copy: copyPhase }) } };
+      writeFileSync(outFile, JSON.stringify({ conditions: cond, partial: true, results: [...results,
+        { size: ds.size, dataset: ds, runs: [...runs, partial] }] }));
+    } : null;
+    checkpoint?.({ phases: {} });
+    const run = await oneRun(browser, baseUrl, ds, buf, i, checkpoint);
+    if (copyPhase) run.phases.copy = copyPhase;
+    if (fileRoute && !SKIP.size) {
+      for (const phase of ['open', 'scroll', 'zoom', 'f5', 'levelCalculate', 'levelApply', 'save', 'fileAutoSave', 'saveAs', 'autosave', 'recoveryOffer', 'recoveryRestore']) {
+        run.phases[phase] ??= { ok: false, error: run.phases.route?.error ?? run.phases.open?.error ?? 'meetpunt niet bereikt' };
+      }
     }
     for (const [k, v] of Object.entries(run.phases)) log(`  ${k}: ${v.ok ? `${v.ms ?? v.frameMedianMs} ms` : `MISLUKT ${v.error ?? ''}`}`);
     runs.push(run);
@@ -613,8 +632,6 @@ for (const ds of datasets.datasets) {
 await browser.close();
 server.close();
 
-const outFile = resolve(opt('--out', join(ROOT, 'build', 'measure-large-plans', `${cond.date.slice(0, 10)}-${cond.commitShort}.json`)));
-mkdirSync(dirname(outFile), { recursive: true });
 writeFileSync(outFile, JSON.stringify({ kind: 'ops-measure-large-plans', schema: 1, conditions: cond, seed: datasets.seed, results }, null, 2) + '\n');
 
 // ── Markdown-tabel ──────────────────────────────────────────────────────────────────────────────

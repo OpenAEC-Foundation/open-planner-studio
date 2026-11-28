@@ -29,7 +29,7 @@ export function stepModel(plan: string, megabytes: number): { parts: string[]; p
     }
     for (const line of detail) {
       const id = Number(line.slice(1, line.indexOf('=')));
-      let body = line.replace(/\('([\w$]{22})'/, "('" + gu(id) + "'")
+      let body = line.replace(/\('[\w$]{22}'/, () => "('" + gu(id) + "'")
         .replace('Wand A', 'Wand ' + room).replace("IFCWALL(", id === 61 ? "IFCSLAB(" : "IFCWALL(")
         .replace('Wand B', 'Vloer ' + room).replace('5000.', '5.').replace('4000.', '4.')
         .replaceAll('200.', id === 62 ? '4.' : '0.2').replace('3000.', id === 70 ? '0.25' : '3.');

@@ -60,8 +60,23 @@ jobs:
           cd harness
           npm ci
           npx playwright install --with-deps --only-shell chromium
-      - name: Meet alle routes op deze runner
-        run: python3 harness/scripts/measure-large-plans-804.py harness base candidate evidence "$RUNNER_TEMP/meting-804"
+      - name: Meet de eerste basisroute
+        run: python3 harness/scripts/measure-large-plans-804.py harness base candidate evidence "$RUNNER_TEMP/meting-804" basis
+      - uses: actions/upload-artifact@v4
+        with:
+          name: meting-804-${{ github.run_id }}-${{ github.run_attempt }}
+          path: evidence/
+          retention-days: 30
+      - name: Meet B tot en met F in de eerste ronde van 1000 taken
+        run: python3 harness/scripts/measure-large-plans-804.py harness base candidate evidence "$RUNNER_TEMP/meting-804" varianten
+      - uses: actions/upload-artifact@v4
+        with:
+          name: meting-804-${{ github.run_id }}-${{ github.run_attempt }}
+          path: evidence/
+          retention-days: 30
+          overwrite: true
+      - name: Meet de overige routes op dezelfde runner
+        run: python3 harness/scripts/measure-large-plans-804.py harness base candidate evidence "$RUNNER_TEMP/meting-804" overig
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -69,6 +84,7 @@ jobs:
           path: evidence/
           if-no-files-found: error
           retention-days: 30
+          overwrite: true
       - name: Toon de meettabel
         if: always() && hashFiles('evidence/tabel.md') != ''
         run: cat evidence/tabel.md >> "$GITHUB_STEP_SUMMARY"
