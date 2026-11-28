@@ -30,7 +30,7 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
-import { createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { cpus, totalmem, tmpdir, release, platform, arch } from 'node:os';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -358,9 +358,9 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex, recordProg
       if (!hit) fail('open', 'geen geopende planning met het verwachte aantal taken en een Gantt-tekening');
       else if (t0 == null) fail('open', 'starttijd van de bestandskeuze ontbreekt');
       else {
-        if (route) await route.checkOpen(page, dataset);
+        const opened = route ? await route.checkOpen(page, dataset) : null;
         const state = await ev(() => { const s = window.__OPS__.store.getState(); return { scheduleStale: s.scheduleStale, datesAsRecorded: s.datesAsRecorded, hasCpm: !!s.cpmResult, isDirty: s.isDirty, documents: s.documents.length }; });
-        r.phases.open = { ok: true, ms: r1(hit.paintEnd - t0), storeMs: r1(hit.storeAt - t0), paintMs: r1(hit.paintEnd - hit.paintStart), longestTaskMs: r1(await longest(t0, hit.paintEnd)), ...state };
+        r.phases.open = { ok: true, ms: r1(hit.paintEnd - t0), storeMs: r1(hit.storeAt - t0), paintMs: r1(hit.paintEnd - hit.paintStart), longestTaskMs: r1(await longest(t0, hit.paintEnd)), ...state, ...opened };
         await recordState('open');
       }
       await waitQuiet();
@@ -462,7 +462,7 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex, recordProg
     // ── 6 autosave-tick: de eerste crashherstel-ronde na de laatste wijziging ──
     // Gemeten zonder productcode: de tick serialiseert synchroon (één long task) en schrijft daarna
     // in één IndexedDB-readwrite-transactie. Tick = start van die long task → einde transactie.
-    if (route && r.phases.open?.ok) await route.fileActions({ page, dataset, phases: r.phases, timeout: STEP_TIMEOUT_MS, longest, fail, skip: SKIP });
+    if (route && r.phases.open?.ok) await route.fileActions({ page, dataset, flags, phases: r.phases, timeout: STEP_TIMEOUT_MS, longest, fail, skip: SKIP });
     if (!route && !SKIP.has('autosave') && r.phases.open?.ok) {
       const dirty = await ev(() => window.__OPS__.store.getState().isDirty);
       if (!dirty) r.notes.push('autosave: document was niet gewijzigd; geen tick verwacht');
@@ -502,9 +502,9 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex, recordProg
         const inRestore = await ev(() => window.__nm.input.pointerdown);
         const done = await until('store', { paint: true });
         if (!done) fail('recoveryRestore', 'time-out');
+        else if (route && !await ev(() => window.__OPS__.store.getState().tasks.some(t => t.name === 'Meting-Herstel'))) fail('recoveryRestore', 'laatste bewerking ontbreekt in het herstelde document');
         else r.phases.recoveryRestore = { ok: true, ms: r1(done.paintEnd - inRestore), storeMs: r1(done.storeAt - inRestore), longestTaskMs: r1(await longest(inRestore, done.paintEnd)),
           isDirtyAfter: await ev(() => window.__OPS__.store.getState().isDirty) };
-        if (route && done && !await ev(() => window.__OPS__.store.getState().tasks.some(t => t.name === 'Meting-Herstel'))) fail('recoveryRestore', 'laatste bewerking ontbreekt in het herstelde document');
       }
       await waitQuiet(1500);
     }
@@ -587,6 +587,11 @@ log(`Chromium ${cond.chromium} ${HEADED ? 'headed' : 'headless'} op ${baseUrl}`)
 const results = [];
 const outFile = resolve(opt('--out', join(ROOT, 'build', 'measure-large-plans', `${cond.date.slice(0, 10)}-${cond.commitShort}.json`)));
 mkdirSync(dirname(outFile), { recursive: true });
+function publishResult(json) {
+  const temp = outFile + '.' + process.pid + '.tmp';
+  writeFileSync(temp, json);
+  renameSync(temp, outFile);
+}
 let failed = false;
 for (const ds of datasets.datasets) {
   const buf = fileRoute ? null : readFileSync(join(dataDir, ds.file));
@@ -605,7 +610,7 @@ for (const ds of datasets.datasets) {
     }
     const checkpoint = fileRoute ? run => {
       const partial = { ...run, phases: { ...run.phases, ...(copyPhase && { copy: copyPhase }) } };
-      writeFileSync(outFile, JSON.stringify({ conditions: cond, partial: true, results: [...results,
+      publishResult(JSON.stringify({ conditions: cond, partial: true, results: [...results,
         { size: ds.size, dataset: ds, runs: [...runs, partial] }] }));
     } : null;
     checkpoint?.({ phases: {} });
@@ -633,7 +638,7 @@ for (const ds of datasets.datasets) {
 await browser.close();
 server.close();
 
-writeFileSync(outFile, JSON.stringify({ kind: 'ops-measure-large-plans', schema: 1, conditions: cond, seed: datasets.seed, results }, null, 2) + '\n');
+publishResult(JSON.stringify({ kind: 'ops-measure-large-plans', schema: 1, conditions: cond, seed: datasets.seed, results }, null, 2) + '\n');
 
 // ── Markdown-tabel ──────────────────────────────────────────────────────────────────────────────
 const fmt = s => (s && s.median != null ? `${s.median} (${s.min}–${s.max})` : '—');

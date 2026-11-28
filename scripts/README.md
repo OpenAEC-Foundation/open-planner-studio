@@ -557,9 +557,11 @@ geen doelen of drempels. De nulmeting staat in `docs/superpowers/evidence/nulmet
 
 Met `--format ifc|ifcx`, `--model none|MB` en `--flags ifcForeignContent,ifcx` gebruikt de proef
 schrijfbare Chromium-bestanden. Een lege lijst laat beide schakelaars uit. De proef wijzigt een taaknaam
-vóór Ctrl+S, een tick van Automatisch opslaan, Opslaan als en crashherstel. De laatste bewerking moet in
-het geschreven bestand of de herstelde planning terugkomen. Bij IFCX staat een gekoppeld model in een
-apart bestand. De proef opent dat model eerst, zodat de browser toegang heeft tot de bron.
+vóór Ctrl+S, een tick van Automatisch opslaan, Opslaan als en crashherstel. Na elke bestandsschrijf opent
+dezelfde productbuild de opgeslagen bytes of download in een verse browsercontext. Buiten de timer toetst
+de proef het aantal taken en de bewerkte naam. Bij een ingebed IFC-model telt hij de wanden en vloeren.
+Bij IFCX opent hij eerst het bijbehorende modelbestand en controleert hij of de planning die bron op
+naam en SHA-256 terugvindt. Crashherstel telt zodra de laatste bewerking in de herstelde planning staat.
 
 De handmatige workflow `perf-804-voor-na.yml` bouwt de historische en de huidige productrevisie met hun
 eigen lockfile. Op dezelfde runner wisselt hij de scenario’s per herhaling af. Het artefact bevat de
