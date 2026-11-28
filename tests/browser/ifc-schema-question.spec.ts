@@ -230,3 +230,47 @@ test('Ontbrekend gebouwmodel: Opslaan als vraagt bewust doorgaan, Annuleren heef
       expect(await page.evaluate(() => window.__OPS__!.store.getState().foreignSourceMark?.sourceMissing)).toBe(false);
     }
   });
+
+test('Vreemd deel: de schema-keuze in Projectinstellingen staat uit en toont de bronkop; opslaan zonder schemavraag houdt IFC4', async ({ page, ops: _ops }) => {
+  test.setTimeout(120_000);
+  const model = readFileSync(join(process.cwd(), 'tests/fixtures/ifc-foreign/model-ifc4.ifc'), 'utf8');
+  await page.evaluate(async (text) => {
+    const store = window.__OPS__!.store;
+    store.getState().setUI({ featureFlags: { ifcForeignContent: true }, foreignChangesQuestion: false });
+    await store.getState().openOpenedFile({ name: 'model-ifc4.ifc', content: '', bytes: new TextEncoder().encode(text), ref: null });
+  }, model);
+  await expect.poll(() => state(page).then(s => s.filePath)).toBe('model-ifc4.ifc');
+  const schemaVelden = () => page.evaluate(() => {
+    const s = window.__OPS__!.store.getState();
+    return [s.project.ifcSchema ?? null, s.project.ifcSchemaUnconfirmed ?? null, s.ifcSource?.schemaName ?? null];
+  });
+  const voor = await schemaVelden();
+  expect(voor[2]).toBe('IFC4');
+
+  await page.getByRole('button', { name: /^(File|Bestand)$/ }).first().click();
+  await page.locator('.backstage-sidebar').getByRole('button', { name: /^(Project settings|Projectinstellingen)$/ }).click();
+  const schemaVeld = page.locator('[data-ops-project-ifc-schema]');
+  await expect(schemaVeld).toBeVisible();
+  const kiezer = schemaVeld.getByRole('button', { name: /^(IFC schema when saving|IFC-schema bij opslaan)$/ });
+  await expect(kiezer).toBeDisabled();
+  await expect(kiezer).toHaveText(/^IFC4$/);
+  await expect(schemaVeld).toContainText(/(gegevens van een ander programma|data from another application)/);
+
+  await page.locator('[data-ops-project-name]').fill('Vergrendeld schema');
+  await page.locator('[data-ops-project-info-actions]').getByRole('button', { name: /^(Apply|Toepassen)$/ }).click();
+  await expect.poll(() => state(page).then(s => s.name)).toBe('Vergrendeld schema');
+  expect((await schemaVelden()).slice(0, 2)).toEqual(voor.slice(0, 2));
+
+  const download = page.waitForEvent('download', { timeout: 20_000 }).catch(() => null);
+  await page.keyboard.press('Control+s');
+  const dl = await download;
+  await expect(question(page)).toHaveCount(0);
+  expect((await schemaVelden()).slice(0, 2)).toEqual(voor.slice(0, 2));
+  if (dl) {
+    const text = await readFile((await dl.path())!, 'utf8');
+    expect(fileSchema(text)).toBe('IFC4');
+  } else {
+    const blocked = await page.evaluate(() => window.__OPS__!.store.getState().ui.notifications.map(n => n.messageKey));
+    expect(blocked).toContain('notifications.ifcForeignSaveBlocked');
+  }
+});

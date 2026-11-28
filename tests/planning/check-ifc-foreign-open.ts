@@ -724,12 +724,6 @@ win.showSaveFilePicker = async () => { pickerCalls++; throw new DOMException('ge
   }
 }
 
-const component = readFileSync(join(ROOT, 'src/components/settings/ProjectInfoPanelContent.tsx'), 'utf8');
-ok('Projectinstellingen: keuze gebonden aan vreemd deel, met reden en letterlijke kop',
-  component.includes('schemaLocked = !isNew && hasForeignContent(ifcSource)')
-  && component.includes('disabled={schemaLocked}') && component.includes('schemaLocked ? ifcSource!.schemaName')
-  && component.includes("tMenu('projectInfo.ifcSchema.foreignLocked')"));
-
 // ── 7. Grenzen van de scanner: geen onbeveiligde terugval ───────────────────────────────────────────────────
 {
   const showcase = readFileSync(join(ROOT, 'public/examples/showcase-verbouwing-eengezinswoning.ifc'), 'utf8');
