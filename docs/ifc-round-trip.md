@@ -250,20 +250,45 @@ heropenen, kopiëren en crashherstel, en bij openen van een IFCX-bestand vult `o
 `IFCX_PLACE_OF_SAVE_KEY` (`src/services/ifc/ifcx/saveKeyPlaces.ts`) wijst de sleutel `ifcxReferences` van
 `IFC_SAVE_KEYS` (`src/state/ifcSaveInput.ts`) naar de attributen `openaec::ops::modelSource` en
 `openaec::links`, en `prepareDocumentWrite` (`src/state/prepareIfcOutput.ts`) geeft de verwijzingen alleen mee
-bij formaat `ifcx`. De schrijver bewaart ze via `savedModelReferences` (`src/services/ifc/ifcx/modelReferences.ts`,
-aangeroepen in `filePlanning` in `src/services/ifc/ifcx/ifcxWriter.ts`) en schrijft `modelSource` op het werkplan
-en per taak `openaec::links` met `relation: "schedules"` (`composeIfcxDocument` in
-`src/services/ifc/ifcx/projection.ts`); de lezer leest ze terug (`src/services/ifc/ifcx/ifcxReader.ts`) en de
-zelfcontrole vergelijkt ze afgezonderlijk met de teruggelezen waarden (`selfCheckDifferences` in
-`src/services/ifc/ifcx/selfCheck.ts`). Bij heropenen bindt `findIfcxModel`
-(`src/services/ifc/ifcxModelSession.ts`) het model naast het planningsbestand of uit de bekende handles alleen
-als de SHA-256 van de modelbytes gelijk is; bij een ontbrekend of gewijzigd model blijven de oorspronkelijke
-bronverwijzing en doelpaden staan en zijn de koppelingen ongecontroleerd.
+bij formaat `ifcx`.
 
-Het bronbestand is nooit het schrijfdoel: de doelcontrole `refusedWriteTarget` (`src/state/ifcForeignGuard.ts`)
-weigert elk doel dat het gebonden model van een open document is (`'open-source'`, op pad, handle, site-id of
-bestandsidentiteit via `isIfcxModelTarget`), en een bestaand doel dat zelf een gebouwmodel bevat
-(`'building-model'`).
+Per veld loopt de route door het bestand anders:
+
+- `modelSource` en `elementLinks` bewaart `savedModelReferences` (`src/services/ifc/ifcx/modelReferences.ts`,
+  aangeroepen in `filePlanning` in `src/services/ifc/ifcx/ifcxWriter.ts`): `modelSource` op het werkplan en per
+  taak `openaec::links` met `relation: "schedules"` (`composeIfcxDocument` in
+  `src/services/ifc/ifcx/projection.ts`). De lezer leest ze terug (`src/services/ifc/ifcx/ifcxReader.ts`,
+  koppelingen met `found: false`) en de zelfcontrole vergelijkt juist deze twee velden afgezonderlijk met de
+  teruggelezen waarden (`selfCheckDifferences` in `src/services/ifc/ifcx/selfCheck.ts`).
+- `sourcePaths` loopt via de entrypaden: `filePlanning` bewaart ze per GlobalId (`ifcxWriter.ts`), de projectie
+  zet ze via die GlobalId op hun eigen plek (`pathsOf` in `projection.ts`), en de lezer leest ze terug als
+  `sourcePaths` (`uniquePathGlobalId` in `ifcxReader.ts`; afgeweken paden staan alleen toe in profiel `1.2.0`
+  met een `modelSource` in het bestand, `sourcePathsAllowed` in `ifcxReader.ts`).
+- `baselineStarts` loopt via het gedeelde baseline-attribuut: `filePlanning` bewaart per baseline-id de start
+  waarvan de precieze kant er geen heeft (`ifcxWriter.ts`, `baselineStart` in `src/types/baseline.ts`), de
+  projectie schrijft die als gedeelde `start` (`sourceStart` in `projection.ts`), en de lezer leest een
+  gedeelde `start` zonder precieze start terug als `baselineStarts` (`ifcxReader.ts`).
+- In de zelfcontrole gaan `sourcePaths` en `baselineStarts` mee met de planning (`selfCheck.ts`).
+
+Bij heropenen zijn bronidentiteit, hashcontrole en inhoudscontrole drie aparte controles:
+
+- **Sessiereferentie.** `findIfcxModel` (`src/services/ifc/ifcxModelSession.ts`) zoekt het model naast het
+  planningsbestand (het eigen planbestand is geen kandidaat) of tussen de bekende handles op naam. Vindt het
+  geen bestand met de juiste hash, dan bewaart het de eerste kandidaat als sessiereferentie zonder geladen
+  elementen (`bindIfcxModel` zonder `elements`).
+- **Hashcontrole.** Alleen als de SHA-256 van de modelbytes gelijk is aan `modelSource.sha256` bindt
+  `findIfcxModel` het model met zijn elementen; pas dan zijn de bouwdeelpaden gecontroleerd (`checkedLinks` met
+  `found: elements.has(...)` in `ifcxModelSession.ts`). Bij een ontbrekend of gewijzigd model blijven de
+  oorspronkelijke bronverwijzing en doelpaden staan en zijn de koppelingen ongecontroleerd.
+- **Schrijfdoelcontrole van de app.** `refusedWriteTarget` (`src/state/ifcForeignGuard.ts`) weigert een doel
+  in twee stappen, los van de hash: de identiteitscontrole weigert elk doel dat het gebonden model van een open
+  document is (`'open-source'` via `isIfcxModelTarget`, op pad, handle, site-id of bestandsidentiteit) — ook als
+  het bronmodel intussen in het andere programma is gewijzigd; en de inhoudscontrole weigert een bestaand doel
+  met vreemde inhoud: `'foreign-content'` bij IFCX-schrijven (`ifcxTargetRefusal` in
+  `src/services/fileAccess/foreignSourceTarget.ts`), `'building-model'` bij de STEP-doelscan
+  (`refusedTargetContent` in `ifcForeignGuard.ts` via `targetRefusal`), behalve een door de planner bij
+  *Opslaan als* op de desktop bevestigd STEP-doel met gebouwmodel (`chosenTarget`). De belofte "het
+  bronbestand is nooit het schrijfdoel" komt uit deze schrijfdoelcontrole van de app, niet uit de hash.
 
 ## Als een veld bewust níét round-trippt
 
@@ -778,6 +803,9 @@ eigen besluit.
 | wat een "document" ís (breder dan IFC) | `src/state/documentContract.ts` |
 | de bronverwijzing (`ifcxReferences`) in document en IFCX-bestand | `src/services/ifc/ifcxOpen.ts`, `src/services/ifc/ifcx/modelReferences.ts`, `src/services/ifc/ifcxModelSession.ts` |
 | doelcontrole: het bronbestand is nooit schrijfdoel | `src/state/ifcForeignGuard.ts` |
+| per-veld-route van `ifcxReferences`: `modelSource`/`elementLinks` via `savedModelReferences`, `sourcePaths` per GlobalId via de entrypaden, `baselineStarts` per baseline-id via het gedeelde baseline-attribuut; in de zelfcontrole gaan `sourcePaths`/`baselineStarts` mee met de planning | `src/services/ifc/ifcx/modelReferences.ts`, `src/services/ifc/ifcx/ifcxWriter.ts`, `src/services/ifc/ifcx/projection.ts`, `src/services/ifc/ifcx/ifcxReader.ts`, `src/services/ifc/ifcx/selfCheck.ts` |
+| vergelijking van de vier subvelden van `ifcxReferences` in een MCP-transactie: elk subveld staat er expliciet in, een toekomstig subveld moet hier bij (anders wordt een wijziging van alleen dat veld teruggedraaid) | `src/state/snapshot.ts` (`documentDataChanged`), `src/state/runtime/createMcpTransactions.ts` |
+| crashherstel van `ifcxReferences` als aparte route: `ifcx.references` als JSON met omzetting voor `Map` in het manifest (versie 6), de planningssnapshot in de herstelset blijft STEP, bij herstel worden de referenties uitgelezen en weer aan de snapshot toegevoegd | `src/services/recovery/recoveryIfcx.ts`, `src/services/recovery/recoveryManifest.ts`, `src/state/recoverySourceDocument.ts`, `src/services/recovery/recoverySnapshotInput.ts`, `src/state/readRecoveryDocument.ts` |
 
 ### Werkende kalenderuitzonderingen na vernummering
 

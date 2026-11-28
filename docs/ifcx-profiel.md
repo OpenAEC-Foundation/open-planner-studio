@@ -160,7 +160,9 @@ Elk object heeft een precies attribuut in `openaec::ops::` en een gedeeld attrib
   onder de ouder die uit de volgorde van de entries volgt, en de ingevulde velden die uit de waarden volgen.
 - **De gedeelde kant is alleen de projectie** voor andere programma's: het gedeelde attribuut en de kopauteur rekent
   de writer uit de precieze gegevens uit (`composeIfcxDocument` in `projection.ts`). De lezer leest er niets uit, maar
-  rekent dezelfde projectie na en weigert elk verschil (R2).
+  rekent dezelfde projectie na en weigert elk verschil (R2). De ene uitzondering: in een bestand met bronverwijzing
+  leest de lezer een gedeelde `start` op `openaec::planning::baseline` waarvan de precieze kant geen start draagt wel,
+  als `ifcxReferences.baselineStarts` (`ifcxReader.ts`).
 
 De status van een taak staat er niet: hij volgt uit de voortgang en de werkelijke datums, zoals de STEP-lezer hem ook
 teruggeeft.
@@ -293,17 +295,26 @@ lege verhoging naar `1.2.0`. Alleen gebruikte attributen krijgen hun schema. De 
 afzonderlijk met de teruggelezen waarden.
 
 De app opent een lokaal bouwmodel zonder planning als leesbron en schrijft de planning in een eigen IFCX-bestand
-(`openIfcx` in `src/services/ifc/ifcxOpen.ts`). Bij heropenen zoekt ze het model naast het planningsbestand of
-tussen de bekende handles en bindt ze het alleen als de SHA-256 van de modelbytes gelijk is (`findIfcxModel` in
-`src/services/ifc/ifcxModelSession.ts`); dan zijn de bouwdeelpaden gecontroleerd. Bij een ontbrekend of gewijzigd
-model blijven de oorspronkelijke bronverwijzing en doelpaden bewaard en zijn de koppelingen ongecontroleerd
-(`bindIfcxModel` zonder elementen). Het bronbestand is nooit het schrijfdoel: de doelcontrole weigert een doel
-dat het gebonden model van een open document is (`'open-source'` in `refusedTargetIdentity` in
-`src/state/ifcForeignGuard.ts`). Automatisch opslaan schrijft een planning met bronverwijzing alleen naar bestand
-als die een eigen schrijfbaar IFCX-doel heeft (`src/services/actualAutosave/fileAutoSave.ts`); crashherstel bewaart
-de verwijzing in een herstelset met manifestversie 6 (`src/services/recovery/recoveryManifest.ts`,
-`src/state/recoverySourceDocument.ts`, `src/state/readRecoveryDocument.ts`) — een oudere app of de flag uit laat
-die set staan.
+(`openIfcx` in `src/services/ifc/ifcxOpen.ts`). Bij heropenen zijn bronidentiteit en hashcontrole twee aparte
+stappen (`findIfcxModel` in `src/services/ifc/ifcxModelSession.ts`): het buurpad naast het planningsbestand of een
+bekende handle op naam wordt als sessiereferentie bewaard, ook zonder treffer; pas als de SHA-256 van de
+modelbytes gelijk is aan `modelSource.sha256` bindt de app het model met zijn elementen en zijn de
+bouwdeelpaden gecontroleerd. Bij een ontbrekend of gewijzigd model blijven de oorspronkelijke bronverwijzing en
+doelpaden bewaard en zijn de koppelingen ongecontroleerd (`bindIfcxModel` zonder elementen). Het bronbestand is
+nooit het schrijfdoel; dat is de schrijfdoelcontrole van de app (`refusedWriteTarget` in
+`src/state/ifcForeignGuard.ts`), los van de hash: de identiteitscontrole weigert elk doel dat het gebonden model
+van een open document is (`'open-source'` in `refusedTargetIdentity`, op pad, handle, site-id of
+bestandsidentiteit), en de inhoudscontrole weigert een bestaand doel met vreemde inhoud — `'foreign-content'`
+bij IFCX-schrijven, `'building-model'` bij de STEP-doelscan, behalve een door de planner bij *Opslaan als* op de
+desktop bevestigd STEP-doel met gebouwmodel. Automatisch opslaan schrijft een planning met bronverwijzing
+alleen naar bestand als die een eigen schrijfbaar IFCX-doel heeft (`src/services/actualAutosave/fileAutoSave.ts`).
+Crashherstel heeft een eigen lees- en schrijfroute: het manifest bewaart `ifcx.references` als JSON met een
+omzetting voor `Map` (`storeIfcxReferences` in `src/services/recovery/recoveryIfcx.ts`) in een herstelset met
+manifestversie 6, de planningssnapshot in die set blijft STEP (`writeRecoverySnapshotParts` in
+`src/services/recovery/recoverySnapshotInput.ts`), en bij herstel leest de app de referenties uit het manifest,
+zoekt ze het model opnieuw (`findIfcxModel`) en voegt ze ze weer aan de snapshot toe
+(`src/state/readRecoveryDocument.ts`) — een oudere app of de flag uit weigert die set en laat hem staan
+(`src/services/recovery/recoveryManifest.ts`, `src/state/recoverySourceDocument.ts`).
 
 ### Werkschema
 
