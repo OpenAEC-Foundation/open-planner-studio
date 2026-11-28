@@ -1,0 +1,74 @@
+name: Voor- en nameting IFC en IFCX
+
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize]
+    branches: [main]
+    paths:
+      - '.github/workflows/perf-804-voor-na.yml'
+      - 'scripts/measure-large-plans*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: perf-804-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  meten:
+    if: github.event_name == 'workflow_dispatch' || (github.head_ref == 'perf/804-meting-voor-na' && contains(github.event.pull_request.body, '<!-- eerste-meting-804 -->'))
+    runs-on: ubuntu-22.04
+    timeout-minutes: 350
+    env:
+      TZ: Europe/Amsterdam
+      NODE_OPTIONS: --max-old-space-size=6144
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          path: harness
+          fetch-depth: 0
+      - uses: actions/checkout@v5
+        with:
+          ref: ed2f919c5020cba99cf2b0c0a349e85276fe656d
+          path: base
+      - name: Bepaal de productrevisie op main waar de meetbranch van afstamt
+        id: product
+        run: echo "sha=$(git -C harness merge-base HEAD origin/main)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ steps.product.outputs.sha }}
+          path: candidate
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            base/package-lock.json
+            candidate/package-lock.json
+            harness/package-lock.json
+      - name: Bouw beide revisies met hun eigen afhankelijkheden
+        env:
+          VITE_OPS_BENCH_BRIDGE: '1'
+        run: |
+          set -eu
+          for build in base candidate; do
+            (cd "$build" && npm ci && npx --no-install vite build)
+          done
+          cd harness
+          npm ci
+          npx playwright install --with-deps --only-shell chromium
+      - name: Meet alle routes op deze runner
+        run: python3 harness/scripts/measure-large-plans-804.py harness base candidate evidence "$RUNNER_TEMP/meting-804"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: meting-804-${{ github.run_id }}-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Toon de meettabel
+        if: always() && hashFiles('evidence/tabel.md') != ''
+        run: cat evidence/tabel.md >> "$GITHUB_STEP_SUMMARY"

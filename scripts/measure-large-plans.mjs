@@ -47,7 +47,7 @@ function opt(name, fallback) {
   if (v === undefined || v.startsWith('--')) { console.error(`${name} mist een waarde`); process.exit(2); }
   return v;
 }
-const KNOWN = new Set(['--sizes', '--repeats', '--out', '--dist', '--headed', '--parity', '--skip', '--step-timeout-s']);
+const KNOWN = new Set(['--sizes', '--repeats', '--out', '--dist', '--headed', '--parity', '--skip', '--step-timeout-s', '--format', '--model', '--flags', '--dataset-dir']);
 for (let i = 0; i < argv.length; i++) {
   if (!argv[i].startsWith('--')) continue;
   if (!KNOWN.has(argv[i])) { console.error(`onbekend argument: ${argv[i]}`); process.exit(2); }
@@ -59,6 +59,12 @@ const HEADED = argv.includes('--headed');
 const PARITY = argv.includes('--parity');
 const SKIP = new Set(opt('--skip', '').split(',').filter(Boolean));
 const STEP_TIMEOUT_MS = Number(opt('--step-timeout-s', '900')) * 1000;
+const fileRoute = ['--format', '--model', '--flags'].some(option => argv.includes(option));
+const format = opt('--format', 'ifc');
+const model = opt('--model', 'none');
+const flags = opt('--flags', '').split(',').filter(Boolean);
+if (!['ifc', 'ifcx'].includes(format) || (model !== 'none' && !(Number.isFinite(Number(model)) && Number(model) > 0))
+  || flags.some(id => !['ifcForeignContent', 'ifcx'].includes(id)) || !(Number.isFinite(STEP_TIMEOUT_MS) && STEP_TIMEOUT_MS > 0)) throw new Error('ongeldige meetinstellingen');
 if (SIZES.some(s => !Number.isInteger(s) || s < 10) || !Number.isInteger(REPEATS) || REPEATS < 1) {
   console.error('ongeldige --sizes of --repeats'); process.exit(2);
 }
@@ -114,7 +120,7 @@ const MIME = {
   '.webp': 'image/webp', '.woff2': 'font/woff2', '.woff': 'font/woff', '.wasm': 'application/wasm', '.ico': 'image/x-icon',
   '.md': 'text/markdown; charset=utf-8', '.ifc': 'text/plain; charset=utf-8', '.txt': 'text/plain; charset=utf-8',
 };
-function serve(dir) {
+function serve(dir, datasets, dataDir) {
   // Vaste lijst van de bestanden in de buildmap, vooraf opgebouwd: het verzoekpad kiest alleen uit
   // die lijst en komt zelf nooit in een bestandspad terecht. Onbekend pad ⇒ index.html.
   const files = new Map();
@@ -127,6 +133,9 @@ function serve(dir) {
     }
   };
   walk(resolve(dir), '');
+  for (const dataset of datasets) {
+    for (const file of [dataset.file, dataset.modelFile].filter(Boolean)) files.set('/__dataset/' + file, join(dataDir, file));
+  }
   const index = files.get('/index.html');
   const server = createServer((req, res) => {
     let key = '/';
@@ -164,7 +173,10 @@ const INIT_SCRIPT = `(() => {
         const store = origStore.call(this, name);
         const origPut = store.put;
         store.put = function (value, ...r) {
-          if (value && typeof value.ifc === 'string') rec.bytes += value.ifc.length;
+          if (value && typeof value.ifc === 'string') {
+            rec.bytes += value.ifc.length;
+            if (nm.recoveryMarker && value.kind === 'doc' && value.ifc.includes(nm.recoveryMarker)) rec.marked = true;
+          }
           return origPut.call(this, value, ...r);
         };
         return store;
@@ -267,6 +279,8 @@ const pct = (xs, p) => { const s = [...xs].sort((a, b) => a - b); return s.lengt
 async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex) {
   const context = await browser.newContext({ viewport: { width: 1600, height: 1000 }, locale: 'nl-NL', acceptDownloads: true });
   await context.addInitScript(INIT_SCRIPT);
+  const route = fileRoute ? await import('./measure-large-plans-file.mjs') : null;
+  if (route) await context.addInitScript(route.installPickers, { flags, file: dataset.file });
   const page = await context.newPage();
   page.setDefaultTimeout(STEP_TIMEOUT_MS);
   const errors = [];
@@ -318,14 +332,23 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex) {
     // ── 1 openen: bestandskiezer → taken in de store én de Gantt opnieuw getekend ──
     {
       const openButton = page.locator('button.ribbon-btn').filter({ hasText: /^(Open|Openen)$/ });
-      const chooserP = page.waitForEvent('filechooser');
-      await openButton.click();
-      const chooser = await chooserP;
-      const { t0 } = await arm('loaded', { tasks: dataset.tasks });
-      await chooser.setFiles({ name: dataset.file, mimeType: 'application/octet-stream', buffer: ifcBuffer });
+      let t0;
+      if (route) {
+        await route.prepareFiles(page, dataset, flags, openButton, STEP_TIMEOUT_MS);
+        await arm('loaded', { tasks: dataset.tasks });
+        await openButton.click();
+        t0 = await ev(() => window.__nm.pickedAt);
+      } else {
+        const chooserP = page.waitForEvent('filechooser');
+        await openButton.click();
+        const chooser = await chooserP;
+        ({ t0 } = await arm('loaded', { tasks: dataset.tasks }));
+        await chooser.setFiles({ name: dataset.file, mimeType: 'application/octet-stream', buffer: ifcBuffer });
+      }
       const hit = await until('store', { paint: true });
-      if (!hit) fail('open', 'time-out');
+      if (!hit || t0 == null) fail('open', 'geen geopende planning met het verwachte aantal taken en een Gantt-tekening');
       else {
+        if (route) await route.checkOpen(page, dataset);
         const state = await ev(() => { const s = window.__OPS__.store.getState(); return { scheduleStale: s.scheduleStale, datesAsRecorded: s.datesAsRecorded, hasCpm: !!s.cpmResult, isDirty: s.isDirty, documents: s.documents.length }; });
         r.phases.open = { ok: true, ms: r1(hit.paintEnd - t0), storeMs: r1(hit.storeAt - t0), paintMs: r1(hit.paintEnd - hit.paintStart), longestTaskMs: r1(await longest(t0, hit.paintEnd)), ...state };
         await recordState('open');
@@ -429,7 +452,8 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex) {
     // ── 6 autosave-tick: de eerste crashherstel-ronde na de laatste wijziging ──
     // Gemeten zonder productcode: de tick serialiseert synchroon (één long task) en schrijft daarna
     // in één IndexedDB-readwrite-transactie. Tick = start van die long task → einde transactie.
-    if (!SKIP.has('autosave') && r.phases.open?.ok) {
+    if (route && r.phases.open?.ok) await route.fileActions({ page, dataset, phases: r.phases, timeout: STEP_TIMEOUT_MS, longest, fail, skip: SKIP });
+    if (!route && !SKIP.has('autosave') && r.phases.open?.ok) {
       const dirty = await ev(() => window.__OPS__.store.getState().isDirty);
       if (!dirty) r.notes.push('autosave: document was niet gewijzigd; geen tick verwacht');
       // Wacht tot er een complete ronde met IFC-inhoud ligt die NA de laatste wijziging begon
@@ -456,13 +480,13 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex) {
     }
 
     // ── 7 herstel: herladen (crashherstel-kopie in IndexedDB) → herstelvraag → Herstellen → Gantt ──
-    if (!SKIP.has('recovery') && r.phases.autosave?.ok) {
+    if (!SKIP.has('recovery') && (route ? r.phases.open?.ok : r.phases.autosave?.ok)) {
       await page.reload({ waitUntil: 'commit' });
       await page.waitForFunction(() => window.__nm && window.__OPS__ !== undefined, null, { timeout: 60_000 });
       const shown = await until('recoveryDialog', {}, 120_000);
       if (!shown) fail('recoveryOffer', 'geen herstelvraag na herladen');
       else {
-        r.phases.recoveryOffer = { ok: true, ms: r1(shown.hit), note: 'navigatiestart → herstelvraag zichtbaar (app-start + snapshot lezen en parsen)' };
+        r.phases.recoveryOffer = { ok: true, ms: r1(shown.hit), longestTaskMs: r1(await longest(0, shown.hit)), note: 'navigatiestart → herstelvraag zichtbaar (app-start + snapshot lezen en parsen)' };
         await arm('loaded', { tasks: dataset.tasks });
         await page.locator('[data-ops-recovery-dialog] button').filter({ hasText: /^(Herstellen|Restore)$/ }).click();
         const inRestore = await ev(() => window.__nm.input.pointerdown);
@@ -470,6 +494,7 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex) {
         if (!done) fail('recoveryRestore', 'time-out');
         else r.phases.recoveryRestore = { ok: true, ms: r1(done.paintEnd - inRestore), storeMs: r1(done.storeAt - inRestore), longestTaskMs: r1(await longest(inRestore, done.paintEnd)),
           isDirtyAfter: await ev(() => window.__OPS__.store.getState().isDirty) };
+        if (route && done && !await ev(() => window.__OPS__.store.getState().tasks.some(t => t.name === 'Meting-Herstel'))) fail('recoveryRestore', 'laatste bewerking ontbreekt in het herstelde document');
       }
       await waitQuiet(1500);
     }
@@ -478,7 +503,7 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex) {
     // Een document uit de bestandskiezer van Playwright heeft geen schrijfbare handle; de app valt dan
     // terug op een download (dezelfde route als ifc-schema.spec.ts). Klaar = de download-klik van de
     // app (IFC-tekst geschreven en als Blob aangeboden); daarnaast: isDirty → false.
-    if (!SKIP.has('save') && r.phases.open?.ok) {
+    if (!route && !SKIP.has('save') && r.phases.open?.ok) {
       const dirty = await ev(() => window.__OPS__.store.getState().isDirty);
       if (!dirty) r.notes.push('opslaan: document was niet gewijzigd vóór Ctrl+S');
       const downloadP = page.waitForEvent('download', { timeout: STEP_TIMEOUT_MS }).catch(() => null);
@@ -496,6 +521,10 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex) {
       if (PARITY && dl) r.parity.savedIfc = sha256(normalizeWriteTime(readFileSync(await dl.path(), 'utf8')));
     }
   } catch (e) {
+    if (route) {
+      const detail = await ev(() => window.__OPS__?.store.getState().ui.notifications.slice(-6).map(n => [n.messageKey, n.detail?.slice(0, 300)])).catch(() => null);
+      if (detail?.length) r.notes.push(JSON.stringify(detail));
+    }
     r.notes.push(`afgebroken: ${e instanceof Error ? e.message.split('\n')[0] : e}`);
     log('  ! afgebroken:', e instanceof Error ? e.message.split('\n')[0] : e);
     fail('route', r.notes[r.notes.length - 1]);
@@ -512,9 +541,13 @@ log(`commit ${cond.commitShort} (${cond.branch}) · ${cond.cpuModel} · ${cond.l
 const work = mkdtempSync(join(tmpdir(), 'ops-measure-large-plans-'));
 
 log('datasets genereren + Node-metingen …');
-const dataRun = sh(process.execPath, ['scripts/run-ts.mjs', 'scripts/measure-large-plans-data.ts', '--out', work, '--sizes', SIZES.join(','), '--repeats', String(REPEATS)], { stdio: 'inherit' });
-if (dataRun.status !== 0) { console.error('datasets genereren mislukt'); process.exit(1); }
-const datasets = JSON.parse(readFileSync(join(work, 'datasets.json'), 'utf8'));
+const dataDir = resolve(opt('--dataset-dir', work));
+if (!existsSync(join(dataDir, 'datasets.json'))) {
+  const dataRun = sh(process.execPath, ['scripts/run-ts.mjs', 'scripts/measure-large-plans-data.ts', '--out', dataDir, '--sizes', SIZES.join(','), '--repeats', String(REPEATS), '--format', format, '--model', model], { stdio: 'inherit' });
+  if (dataRun.status !== 0) throw new Error('datasets genereren mislukt');
+}
+const datasets = JSON.parse(readFileSync(join(dataDir, 'datasets.json'), 'utf8'));
+if (datasets.sizes.join(',') !== SIZES.join(',') || datasets.datasets.some(ds => (ds.format ?? 'ifc') !== format || (ds.modelMB ?? 0) !== (model === 'none' ? 0 : Number(model)))) throw new Error('dataset past niet bij de meetinstellingen');
 
 let dist = opt('--dist', null);
 if (dist) dist = resolve(dist);
@@ -528,7 +561,7 @@ else {
 }
 if (!existsSync(join(dist, 'index.html'))) { console.error(`geen build in ${dist}`); process.exit(1); }
 
-const server = await serve(dist);
+const server = await serve(dist, datasets.datasets, dataDir);
 const baseUrl = `http://127.0.0.1:${server.address().port}`;
 const browser = await chromium.launch({ headless: !HEADED });
 cond.chromium = browser.version();
@@ -538,16 +571,31 @@ cond.deviceScaleFactor = 1;
 cond.locale = 'nl-NL';
 cond.build = 'vite build (productie, React productiemodus) + VITE_OPS_BENCH_BRIDGE=1';
 cond.repeats = REPEATS;
+Object.assign(cond, { format, flags, model, fileRoute });
 log(`Chromium ${cond.chromium} ${HEADED ? 'headed' : 'headless'} op ${baseUrl}`);
 
 const results = [];
 let failed = false;
 for (const ds of datasets.datasets) {
-  const buf = readFileSync(join(work, ds.file));
+  const buf = fileRoute ? null : readFileSync(join(dataDir, ds.file));
   const runs = [];
   for (let i = 0; i < REPEATS; i++) {
     log(`grootte ${ds.size} · herhaling ${i + 1}/${REPEATS}`);
     const run = await oneRun(browser, baseUrl, ds, buf, i);
+    if (fileRoute && !SKIP.size) {
+      for (const phase of ['open', 'scroll', 'zoom', 'f5', 'levelCalculate', 'levelApply', 'save', 'fileAutoSave', 'saveAs', 'autosave', 'recoveryOffer', 'recoveryRestore']) {
+        run.phases[phase] ??= { ok: false, error: run.phases.route?.error ?? run.phases.open?.error ?? 'meetpunt niet bereikt' };
+      }
+    }
+    if (ds.modelFile) {
+      const source = join(dataDir, ds.modelFile);
+      const start = performance.now();
+      const bytes = readFileSync(source);
+      const copy = join(work, 'modelkopie');
+      writeFileSync(copy, bytes);
+      const ms = performance.now() - start;
+      run.phases.copy = { ms, bytes: bytes.length, ok: bytes.length === ds.modelBytes && sha256(bytes) === sha256(readFileSync(copy)) };
+    }
     for (const [k, v] of Object.entries(run.phases)) log(`  ${k}: ${v.ok ? `${v.ms ?? v.frameMedianMs} ms` : `MISLUKT ${v.error ?? ''}`}`);
     runs.push(run);
   }

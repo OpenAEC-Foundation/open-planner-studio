@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { generateBenchmarkProject } from '@/services/benchmark/generateProject';
@@ -7,7 +7,9 @@ import { CPMSolver } from '@/engine/scheduler/CPMSolver';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
 import { expandSummaryRelations } from '@/engine/scheduler/expandSummaryRelations';
 import { applyCpmResult } from '@/engine/scheduler/applyCpmResult';
-import { writeIFC } from '@/services/ifc/ifcWriter';
+import { writeIFCWithChoices } from '@/services/ifc/ifcWriter';
+import { writeIfcx } from '@/services/ifc/ifcx';
+import { ifcxModel, stepModel } from './measure-large-plans-model';
 import { readIFCWithXerReconstruction } from '@/services/formatRegistry';
 import { isLeafTask } from '@/utils/taskHierarchy';
 import type { Task } from '@/types/task';
@@ -26,6 +28,11 @@ if (!out) {
 }
 const sizes = (arg('--sizes') ?? '1000,5000,10000').split(',').map(Number);
 const repeats = Math.max(1, Number(arg('--repeats') ?? 3));
+const format = arg('--format') ?? 'ifc';
+const model = arg('--model') ?? 'none';
+const megabytes = model === 'none' ? 0 : Number(model);
+if (!['ifc', 'ifcx'].includes(format) || (model !== 'none' && !(Number.isFinite(megabytes) && megabytes > 0))) throw new Error('ongeldige --format of --model');
+const clock = new Date('2026-01-05T00:00:00Z');
 if (sizes.some(s => !Number.isInteger(s) || s < 10)) {
   console.error(`ongeldige --sizes: ${arg('--sizes')}`);
   process.exit(2);
@@ -88,7 +95,7 @@ for (const size of sizes) {
   let ifc = '';
   for (let i = 0; i < repeats; i++) {
     const t0 = performance.now();
-    ifc = writeIFC(data);
+    ifc = writeIFCWithChoices(data, clock).content;
     write.push(performance.now() - t0);
   }
   const read: number[] = [];
@@ -101,12 +108,34 @@ for (const size of sizes) {
   }
   if (readTasks !== data.tasks.length) throw new Error(`round-trip ${size}: ${readTasks} ≠ ${data.tasks.length} taken`);
 
-  const file = join(out, `plan-${size}.ifc`);
-  writeFileSync(file, ifc);
+  const file = `plan-${size}.${format}`;
+  const path = join(out, file);
+  const modelFile = megabytes ? (format === 'ifcx' ? 'gebouw.ifcx' : 'gebouw.step') : null;
+  if (format === 'ifcx') {
+    let modelSource;
+    if (modelFile) {
+      const text = ifcxModel(megabytes);
+      writeFileSync(join(out, modelFile), text);
+      modelSource = { fileName: modelFile, sha256: createHash('sha256').update(text).digest('hex') };
+    }
+    writeFileSync(path, writeIfcx({ ...data, modelSource }, clock));
+  } else if (modelFile) {
+    const { parts, project } = stepModel(ifc, megabytes);
+    const end = project.lastIndexOf('ENDSEC;');
+    if (end < 0) throw new Error('STEP-slot ontbreekt');
+    const partPath = join(out, modelFile);
+    writeFileSync(partPath, parts.join(''));
+    writeFileSync(path, project.slice(0, end));
+    appendFileSync(path, readFileSync(partPath));
+    appendFileSync(path, project.slice(end));
+  } else writeFileSync(path, ifc);
   const cal = data.calendar;
   datasets.push({
     size,
-    file: `plan-${size}.ifc`,
+    file, format, modelFile, modelMB: megabytes,
+    modelBytes: modelFile ? statSync(join(out, modelFile)).size : 0,
+    fileBytes: statSync(path).size,
+    fileSha256: createHash('sha256').update(readFileSync(path)).digest('hex'),
     ifcBytes: Buffer.byteLength(ifc),
     contentSha256: createHash('sha256').update(normalizeWriteTime(ifc)).digest('hex'),
     generator: { function: 'generateBenchmarkProject', seed: `0x${SEED.toString(16)}`, resourceCount: data.resources.length },
