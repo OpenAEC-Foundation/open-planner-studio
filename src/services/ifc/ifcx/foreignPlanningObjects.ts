@@ -48,7 +48,7 @@ export class PlanningIdentities {
     return id ?? invalidField({ path: node.path, attribute, field }, `Geen ${kind} op het opgegeven pad`);
   }
 
-  baselineTask(path: string, orphanGuids: Record<string, string | number>): string {
+  baselineTask(path: string, orphanGuids: Record<string, string>): string {
     const existing = this.ids.task.get(path);
     if (existing !== undefined) return existing;
     const id = this.add('task', path);
@@ -144,7 +144,7 @@ export function sharedMoment(shared: unknown, precise: string): string {
   return typeof shared === 'string' && precise.slice(0, 10) !== shared ? shared + 'T00:00' : precise;
 }
 
-export function readBaseline(node: SourceNode, ids: PlanningIdentities, starts: Map<string, string>, orphanGuids: Record<string, string | number>) {
+export function readBaseline(node: SourceNode, ids: PlanningIdentities, starts: Map<string, string>, orphanGuids: Record<string, string>) {
   const shared = node.attributes.get(ATTRIBUTE.baseline)!;
   const ops = node.attributes.get(ATTRIBUTE.opsBaseline) ?? {};
   const baseline = emptyBaseline();
