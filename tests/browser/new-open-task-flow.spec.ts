@@ -335,7 +335,6 @@ test('Ctrl+S via een handvat uit de bestandskiezer: schrijftoestemming gevraagd,
     };
     const origineel = proto.createWritable;
     proto.createWritable = async function (this: FileSystemFileHandle) {
-      // `this` is het echte handvat: de schrijfstroom schrijft echt, alleen close() valt om.
       const w = await origineel.call(this);
       (window as unknown as { __writes: number }).__writes = ((window as unknown as { __writes?: number }).__writes ?? 0) + 1;
       return {
