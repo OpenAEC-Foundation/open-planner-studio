@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { castDraft } from 'immer';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MergeNeedsPhase2Error, prepareIfcWrite } from '@/services/ifc/foreign/mergeWriter';
@@ -30,6 +30,14 @@ const withLines = (content: string, lines: readonly string[]) => {
 const lineOf = (bytes: Uint8Array, id: number) => new RegExp(`^#${id}=.*$`, 'm').exec(decode(bytes))?.[0];
 const listed = (changes: readonly ForeignChange[] | undefined) => (changes ?? []).map(c => `${c.kind} #${c.id}`);
 
+function writeIfcPair(name: string, sourceKind: 'bron' | 'bron-ongeldig', source: Uint8Array, output: Uint8Array) {
+  const directory = process.env.OPS_IFC_UITVOER_MAP;
+  if (!directory) return;
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, `${name}.${sourceKind}.ifc`), source);
+  writeFileSync(join(directory, `${name}.uitvoer.ifc`), output);
+}
+
 let passed = 0, failed = 0;
 async function check(label: string, run: () => Promise<void>) {
   try { await run(); passed++; console.log(`OK ${label}`); }
@@ -55,6 +63,7 @@ await check('plan: 4D-bestand, taak met IfcRelAssignsToProduct wissen, opslaan: 
   assert.equal(notice?.messageKey, 'notifications.foreignLinksDropped');
   assert.equal(notice.params?.count, 1);
   const prepared = await save(opened);
+  writeIfcPair('r4-k1', 'bron', source.bytes, prepared.bytes);
   assert.deepEqual(listed(prepared.foreignChanges), ['vervallen #905']);
   assert.equal(prepared.foreignChanges!.length, notice.params?.count, 'de melding bij het wissen en het opslaan tellen hetzelfde');
   assert.equal(lineOf(prepared.bytes, 905), undefined, 'de relatie is weg');
@@ -72,6 +81,7 @@ await check('regels 1 tot en met 4 in één opslag, en wat niet op de lijst staa
   opened.store.getState().deleteTask(taskId(opened, 'Set up site'));
   assert.equal(notices(opened)[0]?.params?.count, 7);
   const prepared = await save(opened);
+  writeIfcPair('eigen', 'bron-ongeldig', source.bytes, prepared.bytes);
   assert.deepEqual(listed(prepared.foreignChanges), ALL_DROPPED_FOR_SET_UP_SITE);
   assert.deepEqual(mergeProblems(source.bytes, prepared.bytes, prepared.foreignChanges), []);
   for (const id of [393, 354, 9007, 9008]) assert.equal(lineOf(prepared.bytes, id), lineOf(source.bytes, id), `#${id} blijft staan (regel 4)`);
