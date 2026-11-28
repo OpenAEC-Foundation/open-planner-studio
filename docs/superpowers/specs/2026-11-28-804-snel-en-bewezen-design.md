@@ -14,11 +14,27 @@ Op `4137d415da5e63262bd697010926b486a334cb6d` kiest `prepareIfcOutput` bij een g
 
 ### Meting bij 10.000 taken
 
-De lokale proef gebruikt één vlakke planning, één hernoeming en één Ctrl+S op een bestaand tijdelijk bestand per variant. Dezelfde STEP-invoer gaat naar de oude en de nieuwe versie. De modelvariant voegt de twee wanden, geometrie, eigenschappen en ruimtelijke structuur van `tests/fixtures/ifc-foreign/eigen-plus-model.ifc` toe. De IFCX-variant bevat dezelfde planning. De klok loopt van `saveFileForDocument` tot het antwoord en de opslagcommit. Het genereren, openen en hernoemen vallen buiten de klok. De bestandshandelingen lopen via de Node-bestandsadapter. De actuele versie gebruikt de bestaande workerprotocol-dubbel in één Node-proces. Dit is een fasemeting, geen bewijs over een webview, echte IPC of de volledige gebruikershandeling.
+De lokale proef neemt de eerste gewone bladtaak van `generateBenchmarkProject(20, { seed: 0x5eed, resourceCount: 0 })` als sjabloon voor 10.000 zelfstandige taken zonder relaties of resources. Eén hernoeming van de eerste taak gaat via de store, gevolgd door dezelfde opdracht als Ctrl+S op een bestaand bestand. Dezelfde STEP-invoer gaat naar de oude en de nieuwe versie. De modelvariant voegt de twee wanden, geometrie, eigenschappen en ruimtelijke structuur van `tests/fixtures/ifc-foreign/eigen-plus-model.ifc` toe. De IFCX-variant bevat dezelfde planning. De klok loopt van `saveFileForDocument` tot het antwoord en de opslagcommit. Het genereren, openen en hernoemen vallen buiten de klok. De bestandshandelingen lopen via de Node-bestandsadapter. De actuele versie gebruikt de bestaande workerprotocol-dubbel in één Node-proces. De browserproef in §7 meet de gebruikershandeling.
 
-De lokale fasetijden ontbreken bij deze ontwerpversie. De proef wacht op het gedeelde rekenslot. De bovenstaande bronroute toont welk werk plaatsvindt. Zij levert geen tijdverdeling op. De afzonderlijke browserproef levert de metingen voor de vrijgavepoort. [Meet-PR #1431](https://github.com/OpenAEC-Foundation/open-planner-studio/pull/1431)
+Op aia09-mp50, met Node 24.22.0, kreeg elke variant één eigen proces en één gemeten opslag. De tijden zijn verstreken milliseconden. De percentages hebben steeds de volledige opslag van die kolom als noemer. Een streep betekent dat die afzonderlijk gemarkeerde fase op die route niet liep. De bestandsadapter las de hernoeming na elke geslaagde opslag op schijf terug.
 
-Er is wel een eerdere, rechtstreeks controleerbare CPU-meting van de zelfstandige writers op 10.000 taken. Op `a9dfd8adf58da7231afed266d6c08c6897d468b9` gaf de mediaan van vijf afwisselende runs **623 ms voor IFC en 2.640 ms voor IFCX (4,24×)**. Een aparte meting per stap gaf 1.437 ms voor de STEP-rondgang met laadgrens, 301 ms voor projectie en waardetoets, 43 ms voor serialiseren, 581 ms voor publieke teruglezing en 32 ms voor vergelijken. Het schrappen van alleen de STEP-rondgang laat hier dus al 957 ms aan gemeten werk over. Dit is de som van afzonderlijke medianen, geen voorspelde opslagtijd. Het product en `check-ifcx-meting.ts` zijn op de ontwerpstart gelijk aan die commit. De oude basis, het model en het plaatsen van een bewerkte planning vallen buiten deze CI-proef. [CI-log van de writerproef](https://github.com/OpenAEC-Foundation/open-planner-studio/actions/runs/46165402916/job/141041841997)
+| Onderdeel | Oude basis · IFC | Beide flags · IFC | Beide flags · IFC met model |
+|---|---:|---:|---:|
+| **Totale opslag** | **1.583 ms** | **2.681 ms** | **32.434 ms** |
+| Gewone IFC-writer buiten de overige gemarkeerde fasen | 1.515 (95,7%) | 1.528 (57,0%) | 3.199 (9,9%) |
+| O0 · herlezen van de bron en oorspronkelijke writerregels | — | — | 2.025 (6,2%) |
+| O1 · bewerkte vorm en bijbehorende writerregels | — | — | 2.417 (7,5%) |
+| Verliesvergelijking, inclusief voorbereiding van de eigen groepen | — | — | 8.551 (26,4%) |
+| Uitvoertoets op de samengestelde modelbytes | — | — | 8.382 (25,8%) |
+| Overig binnen de opslag | 68 (4,3%) | 1.152 (43,0%) | 7.859 (24,2%) |
+
+De gewone IFC kwam bij beide versies uit dezelfde 5.926.789 bronbytes. Van de 1.097 ms extra viel 1.084 ms buiten de gewone writer. De meetpoort moet dus de gewone opslag van opdracht tot commit afzonderlijk bewaken. Splits bij een volgende meting dit restant uit naar invoer opbouwen, workerbericht, doelcontrole, herstel en plaatsing voordat een van die stappen een versnelling krijgt toegeschreven.
+
+De twee wanden voegden 4.878 bytes toe. Hun 77 STEP-regels kwamen als één byte-identiek blok terug in de opgeslagen uitvoer, inclusief de regeleinden. Toch kostte de opslag 29,75 seconden meer dan gewone IFC met de flags aan. O0 eenmaal voorbereiden haalt op deze route een blok van 6,2% uit het herhaalde werk. Verliesvergelijking en uitvoertoets beslaan samen 52,2%. De slotbewerkingen uit de verliesvergelijking bepalen ook de uitvoer. Maak die vóór plaatsing zelfstandig toetsbaar (§2) en verplaats de volledige controle pas wanneer de vorige versie duurzaam herstelbaar is (§5). De percentages meten huidig werk en voorspellen de netto tijdwinst niet.
+
+Voor **eigen IFCX** duurde dezelfde opslag **6.323 ms**. De STEP-rondgang inclusief laadgrens nam 3.478 ms (55,0%), projectie met serialisatie 433 ms (6,8%), de publieke teruglezing met vergelijking 731 ms (11,6%) en overig werk 1.681 ms (26,6%). Na aftrek van de gemeten STEP-rondgang resteert 2.845 ms tegenover 2.681 ms voor gewone IFC op deze versie. Daarom combineert §4 rechtstreekse projectie met een afzonderlijk getoetste nacontrole. De proef schrijft geen vaste versnelling toe aan de vervangende code.
+
+De eerdere CI-proef mat uitsluitend CPU-tijd van de zelfstandige writers op een andere planning van 10.000 taken. Op `a9dfd8adf58da7231afed266d6c08c6897d468b9` gaf de mediaan van vijf afwisselende runs **623 ms voor IFC en 2.640 ms voor IFCX (4,24×)**. De afzonderlijke stapmedianen waren 1.437 ms voor de STEP-rondgang met laadgrens, 301 ms voor projectie en waardetoets, 43 ms voor serialiseren, 581 ms voor publieke teruglezing en 32 ms voor vergelijken. Het product en `check-ifcx-meting.ts` zijn op de ontwerpstart gelijk aan die commit. [CI-log van de writerproef](https://github.com/OpenAEC-Foundation/open-planner-studio/actions/runs/46165402916/job/141041841997)
 
 
 ## 1. Welke wijziging telt
@@ -104,6 +120,26 @@ Vergelijk elk onveranderd modelbereik **letterlijk** en in bronvolgorde. Voor ee
 Per PR draait een korte vaste seedselectie in de bestaande planning- en MCP-batterijen. De test telt verwachte runs, refusals en uitgevoerde acties; een overgeslagen scenario wordt zichtbaar. De lange geplande CI-run wisselt seeds en tijdzones, oefent het corpus en laat één echte browser/hostroute per relevant platform het verschil tussen adapter en UI bewaken. Bewaar seeddekking en verkleinde gevallen als artefact. Een groene steekproef vervangt de afzonderlijke bewijzen voor de eindlijst niet. Een groot aantal willekeurige taken zonder bewerkingen, een tweede onafhankelijk orakel of verkleining zou weinig zeggen over een fout na de tweede opslag.
 
 ## 7. Snelheid als poort per PR
+
+### Uitgangsmeting in de browser
+
+In run 46178498358 van #1431 voltooiden alle 63 routes de browserproef. De tabel geeft de mediaan van drie keer Ctrl+S na één bewerking bij 10.000 taken, op één runner met Chromium en een echte schrijfbare bestandshandle. A draaide op `ed2f919c5`, B tot en met F op `a9dfd8adf`. De klok liep van de toets tot het sluiten van de schrijfstroming. [Meet-run en artefact](https://github.com/OpenAEC-Foundation/open-planner-studio/actions/runs/46178498358)
+
+| Bestand | Ctrl+S | Langste taak op de hoofddraad |
+|---|---:|---:|
+| A · basis, IFC | 590 ms | 535 ms |
+| B · main, flags uit, IFC | 706 ms | 0 ms |
+| C · beide aan, IFC | 2.206 ms | 0 ms |
+| D · beide aan, IFCX | 3.110 ms | 0 ms |
+| E20 · IFC met 20 MB model in hetzelfde bestand | 26.396 ms | 89 ms |
+| E150 · IFC met 150 MB model in hetzelfde bestand | 35.014 ms | 139 ms |
+| F · IFCX met 20 MB model in een apart bestand | 3.403 ms | 56 ms |
+
+De extra tijd boven C bedroeg 24,19 s bij 20 MB en 32,81 s bij 150 MB. Op dezelfde runner kostte alleen de modelbytes lezen en schrijven respectievelijk 13,28 en 89,61 ms. De grote sprong treedt dus al op zodra de modelmerge nodig is. De lokale faseproef aan het begin van dit ontwerp wijst bij een veel kleiner model concreet de herhaalde planningsopbouw en beide controles aan. De CI-route, planning en machine verschillen van de lokale proef. Voor een tijdverdeling van E150 zelf zijn meetpunten in díe browserroute nodig. Houd de afzonderlijke modelbron bij F buiten het schrijven van de bewerkte planning.
+
+Met beide flags uit werd bij 1.000 taken ook openen 31,4% langzamer, scrollen 14,5%, zoomen 17,1% en Ctrl+S 72,7%. De afzonderlijke opdracht voor de oorzaakanalyse behandelt die bestaande verschillen. Elke tussen-PR bewaakt deze cellen tegen haar main-ouder. Bij vrijgave blijft A de grens. Een 0 in de laatste kolom betekent dat de waarnemer geen hoofdtaak van minstens 50 ms zag. De worker houdt de hoofddraad vrij terwijl de planner nog op de schijfplaatsing wacht. Voor Ethans grens telt de volledige wachttijd.
+
+### Toets voor de volgende wijzigingen
 
 Gebruik de meetopstelling uit #1431. Bouw de historische basis en de kandidaat op dezelfde runner met hun **eigen** lockfile en afhankelijkheden. Gebruik één meetdriver, gelijkwaardige bestanden, dezelfde instellingen en hetzelfde bestandsmedium. Leg vast welke versionele adapter nodig was om een oude UI te bedienen. Meet vanaf de echte handeling tot de beloofde uitkomst: document bruikbaar na openen, CPM-resultaat na F5, gewijzigde bytes en schoon/vuilstatus na edit + Ctrl+S, één echte tick tot plaatsing, herstel na herstart tot bruikbaar document en Opslaan als tot het nieuwe doel heropend kan worden.
 
