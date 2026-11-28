@@ -350,7 +350,11 @@
       "capacitySteps_one": "{{count}} resource met capaciteitsstappen: alleen de vaste capaciteit gaat mee",
       "capacitySteps_other": "{{count}} resources met capaciteitsstappen: alleen de vaste capaciteit gaat mee",
       "visualDetails": "Taak- en resourcekleuren en resourcebeschrijvingen gaan niet mee",
-      "projectDetails": "Auteur en bedrijf van het project"
+      "projectDetails": "Auteur en bedrijf van het project",
+      "truncatedExceptionDays_one": "{{count}} dag van een feestdag of werkende uitzondering valt weg: per reeks schrijft de export hoogstens 3660 dagen",
+      "truncatedExceptionDays_other": "{{count}} dagen van feestdagen of werkende uitzonderingen vallen weg: per reeks schrijft de export hoogstens 3660 dagen",
+      "duplicateActivityIds_one": "{{count}} dubbele activiteit-id (WBS-code) is in de export uniek gemaakt met een achtervoegsel",
+      "duplicateActivityIds_other": "{{count}} dubbele activiteit-ids (WBS-codes) zijn in de export uniek gemaakt met een achtervoegsel"
     },
     "dependentProjectsFound": "Afhankelijke projecten: {{projects}}. Koppelingen naar dit project: {{links}}.",
     "dependentProjectsNone": "Geen projecten gevonden met een externe relatie naar deze planning.",

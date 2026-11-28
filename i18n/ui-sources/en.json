@@ -242,6 +242,8 @@
     "notifications.exportP6XmlLossItem.capacitySteps": "0b59970a21dddda6",
     "notifications.exportP6XmlLossItem.visualDetails": "03f2b1432e725660",
     "notifications.exportP6XmlLossItem.projectDetails": "3e4a7815b45fdd79",
+    "notifications.exportP6XmlLossItem.truncatedExceptionDays": "ad0537b5735b4a64",
+    "notifications.exportP6XmlLossItem.duplicateActivityIds": "53671a2e4b115077",
     "notifications.dependentProjectsFound": "932bc6af1c588eee",
     "notifications.dependentProjectsNone": "a3324a4fb3e7cb6e",
     "notifications.dependentProjectsFailed": "5c6a4d2234b5f34a",

@@ -6,9 +6,10 @@ import type { Task } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
 import type { Resource, ResourceAssignment } from '@/types/resource';
 import { isZeroDurationMilestone } from '@/engine/scheduler/duration';
-import { isSummaryTask } from '@/utils/taskHierarchy';
+import { isLeafTask, isSummaryTask } from '@/utils/taskHierarchy';
 import { exportProfileAdvice } from './exportProfileAdvice';
 import { p6SchedulingRulesDiffer } from '@/services/p6SchedulingRules';
+import { truncatedExceptionDayCount } from '@/services/p6/p6xmlWriter';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import { FORMAT_NOTICE_P6XML_HELP_ARTICLE_ID } from './helpArticles';
 
@@ -78,6 +79,15 @@ export function exportP6XmlLossNotice(
   item('notifications.exportXerLossItem.libraryLinks', resources.filter(r => r.libraryOrigin && r.type !== 'COST').length);
   item('notifications.exportXerLossItem.holidayNames', input.calendars.reduce((n, cal) =>
     n + cal.holidays.filter(h => h.name.trim()).length + (cal.workingExceptions ?? []).filter(w => w.name.trim()).length, 0));
+  item('notifications.exportP6XmlLossItem.truncatedExceptionDays', truncatedExceptionDayCount(input.calendars));
+  const activityIdCounts = new Map<string, number>();
+  for (const task of tasks) {
+    if (!isLeafTask(task)) continue;
+    const code = task.wbsCode || task.id;
+    activityIdCounts.set(code, (activityIdCounts.get(code) ?? 0) + 1);
+  }
+  item('notifications.exportP6XmlLossItem.duplicateActivityIds',
+    [...activityIdCounts.values()].reduce((n, c) => n + Math.max(0, c - 1), 0));
   fact('notifications.exportP6XmlLossItem.visualDetails', tasks.some(t => !!t.color?.trim())
     || resources.some(r => !!(r.color?.trim() || r.description?.trim())));
   fact('notifications.exportP6XmlLossItem.projectDetails', !!(project.author?.trim() || project.company?.trim()));

@@ -42,6 +42,7 @@ import { taskWorkMinutes } from '@/engine/contour/contourEngine';
 import { buildRecordedTime, recordedFloatDays, type RecordedTime } from '@/engine/scheduler/recordedDates';
 import {
   OPS_CUSTOM_TASK_TYPE_UDF_TITLE,
+  OPS_WBS_CALENDAR_NAME,
   P6_DAY_NAMES,
   OPS_DESCRIPTION_TOPIC_NAME,
   P6_LINK_TYPE,
@@ -515,9 +516,28 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
 
   const activityElements = scopedElements(scope, 'Activity');
   const resourceElements = scopedElements(scope, 'Resource');
-  const referencedCalObjIds = new Set<number>(
-    [...activityElements, ...resourceElements].map(el => getElementInt(el, 'CalendarObjectId', -1)),
-  );
+  const wbsElements = scopedElements(scope, 'WBS');
+  const wbsCalendarUdfIds = new Set(scopedElements(scope, 'UDFType')
+    .filter(el => getElementText(el, 'SubjectArea') === 'WBS' && getElementText(el, 'DataType') === 'Text'
+      && getElementText(el, 'Title') === OPS_WBS_CALENDAR_NAME)
+    .map(el => getElementInt(el, 'ObjectId', -1))
+    .filter(id => id >= 0));
+  const wbsCalObjIdByObjId = new Map<number, number>();
+  if (wbsCalendarUdfIds.size > 0) {
+    for (const wbsEl of wbsElements) {
+      const objId = getElementInt(wbsEl, 'ObjectId', -1);
+      if (objId < 0) continue;
+      for (const udf of childElements(wbsEl, 'UDF')) {
+        if (!wbsCalendarUdfIds.has(getElementInt(udf, 'TypeObjectId', -1))) continue;
+        const ref = toInt((getElementText(udf, 'TextValue') ?? '').trim(), NaN);
+        if (Number.isFinite(ref) && ref >= 0) { wbsCalObjIdByObjId.set(objId, ref); break; }
+      }
+    }
+  }
+  const referencedCalObjIds = new Set<number>([
+    ...[...activityElements, ...resourceElements].map(el => getElementInt(el, 'CalendarObjectId', -1)),
+    ...wbsCalObjIdByObjId.values(),
+  ]);
   const calObjIdToId = new Map<number, string>();
   const resourceCalendars: WorkCalendar[] = [];
   for (const calEl of calElements) {
@@ -621,7 +641,6 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
   const projectStartRaw = projEl ? getElementText(projEl, 'PlannedStartDate') : '';
   const missingDates = emptyMissingScheduleDates();
 
-  const wbsElements = scopedElements(scope, 'WBS');
   const wbsObjIdToId = new Map<number, string>();
   const wbsTasks: Task[] = [];
 
@@ -635,6 +654,8 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
     const code = getElementText(wbsEl, 'Code');
     const name = getElementText(wbsEl, 'Name') || 'WBS';
 
+    const wbsCalRef = wbsCalObjIdByObjId.get(objId);
+    const wbsCalId = wbsCalRef !== undefined ? calObjIdToId.get(wbsCalRef) : undefined;
     wbsTasks.push({
       id,
       name,
@@ -643,11 +664,13 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
       taskType: 'CONSTRUCTION',
       status: 'NOT_STARTED',
       isMilestone: false,
+      isSummary: true,
       priority: 500,
       parentId: null,
       childIds: [],
       time: createDefaultTaskTime(project.startDate, 0),
       resourceIds: [],
+      ...(wbsCalId ? { calendarId: wbsCalId } : {}),
     });
     if (!projectStartRaw) { missingDates.start.add(id); missingDates.finish.add(id); }
   }
@@ -1126,7 +1149,7 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
       : importedAssignmentRate(plannedRate, remainingRate, remainingMinutes);
     const workTask = taskById.get(taskId);
     const derivedWork = workTask ? taskWorkMinutes(workTask.time, engineForTask(workTask).hoursPerDay) * unitsPerDay : 0;
-    const workFields = importedWorkFields({
+    const workFields = isMaterial ? {} : importedWorkFields({
       plannedMinutes: unitsMinutes('PlannedUnits'),
       actualMinutes: unitsMinutes('ActualUnits'),
       remainingMinutes,

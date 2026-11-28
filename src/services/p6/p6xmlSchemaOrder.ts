@@ -41,7 +41,7 @@ const ORDER: Readonly<Record<string, readonly string[]>> = {
   UDFType: ['DataType', 'ObjectId', 'SubjectArea', 'Title'],
   UDF: ['TypeObjectId', 'TextValue'],
   NotebookTopic: ['AvailableForActivity', 'AvailableForEPS', 'AvailableForProject', 'AvailableForWBS', 'Name', 'ObjectId'],
-  WBS: ['Code', 'Name', 'ObjectId', 'ParentObjectId', 'ProjectObjectId', 'SequenceNumber'],
+  WBS: ['Code', 'Name', 'ObjectId', 'ParentObjectId', 'ProjectObjectId', 'SequenceNumber', 'UDF'],
   Activity: [
     'ActualFinishDate', 'ActualStartDate', 'CalendarObjectId', 'DurationPercentComplete', 'DurationType',
     'ExpectedFinishDate', 'Id', 'Name', 'ObjectId',
@@ -94,12 +94,6 @@ export function orderedChildren(parent: string, children: readonly P6Node[]): P6
 
 const UNIQUE_FIELDS: ReadonlySet<string> = new Set(['Activity.Id']);
 
-function collectTexts(root: P6Node, key: string, parent = '', out = new Set<string>()): Set<string> {
-  if (root.children) for (const child of root.children) collectTexts(child, key, root.tag, out);
-  else if (`${parent}.${root.tag}` === key && root.text !== undefined) out.add(root.text);
-  return out;
-}
-
 function truncateUnique(text: string, max: number, used: Set<string>): string {
   let candidate = text.slice(0, max);
   for (let n = 2; used.has(candidate); n++) {
@@ -120,12 +114,7 @@ export function renderP6XmlWithReport(
 ): { xml: string; truncated: number; invalidXmlChars: number } {
   const lines: string[] = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'];
   let truncated = 0;
-  const used = new Map<string, Set<string>>();
-  for (const key of UNIQUE_FIELDS) {
-    const [parentTag, tag] = key.split('.');
-    const max = MAX_LENGTH[parentTag]?.[tag] ?? Infinity;
-    used.set(key, new Set([...collectTexts(root, key)].filter(t => t.length <= max)));
-  }
+  const used = new Map<string, Set<string>>([...UNIQUE_FIELDS].map(key => [key, new Set<string>()]));
   const render = (n: P6Node, depth: number, attrs = '', parent = ''): void => {
     const pad = '  '.repeat(depth);
     if (n.nil) { lines.push(`${pad}<${n.tag} xsi:nil="true" />`); return; }
@@ -137,9 +126,13 @@ export function renderP6XmlWithReport(
     }
     const max = MAX_LENGTH[parent]?.[n.tag];
     let text = n.text ?? '';
-    if (max !== undefined && text.length > max) {
-      const usedSet = used.get(`${parent}.${n.tag}`);
-      text = usedSet ? truncateUnique(text, max, usedSet) : text.slice(0, max);
+    const usedSet = used.get(`${parent}.${n.tag}`);
+    if (usedSet) {
+      const unique = truncateUnique(text, max ?? Number.MAX_SAFE_INTEGER, usedSet);
+      if (unique.length < text.length) truncated++;
+      text = unique;
+    } else if (max !== undefined && text.length > max) {
+      text = text.slice(0, max);
       truncated++;
     }
     lines.push(`${pad}<${n.tag}>${escapeXml(text)}</${n.tag}>`);

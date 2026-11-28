@@ -40,6 +40,9 @@ import { DEFAULT_WORK_RULE } from '@/types/workRule';
 export const OPS_CUSTOM_TASK_TYPE_UDF_TITLE = 'OPS Custom Task Type';
 const OPS_CUSTOM_TASK_TYPE_UDF_OBJECT_ID = 900000001;
 
+export const OPS_WBS_CALENDAR_NAME = 'OPS_WBS_Calendar';
+const OPS_WBS_CALENDAR_UDF_OBJECT_ID = 900000008;
+
 const OPS_P6_DURATION_UNIT_UDF_OBJECT_ID = 1;
 
 const OPS_DAY_MEASURE_DURATIONS_UDF_OBJECT_ID = 900000003;
@@ -157,11 +160,33 @@ function isoDaysInclusive(start: string, end: string): string[] {
   const out: string[] = [];
   let d = Date.parse(`${start.slice(0, 10)}T00:00:00Z`);
   const last = Date.parse(`${end.slice(0, 10)}T00:00:00Z`);
-  while (Number.isFinite(d) && d <= last && out.length < 3660) {
+  while (Number.isFinite(d) && d <= last && out.length < P6_MAX_EXCEPTION_DAYS) {
     out.push(new Date(d).toISOString().slice(0, 10));
     d += 86_400_000;
   }
   return out;
+}
+
+export const P6_MAX_EXCEPTION_DAYS = 3660;
+
+export function exceptionDaysInclusive(start: string, end: string): number {
+  const first = Date.parse(`${start.slice(0, 10)}T00:00:00Z`);
+  const last = Date.parse(`${end.slice(0, 10)}T00:00:00Z`);
+  if (!Number.isFinite(first) || !Number.isFinite(last) || last < first) return 0;
+  return Math.floor((last - first) / 86_400_000) + 1;
+}
+
+export function truncatedExceptionDayCount(calendars: readonly WorkCalendar[]): number {
+  let lost = 0;
+  for (const cal of calendars) {
+    for (const h of cal.holidays) {
+      lost += Math.max(0, exceptionDaysInclusive(h.startDate, holidayEndDate(h)) - P6_MAX_EXCEPTION_DAYS);
+    }
+    for (const w of cal.workingExceptions ?? []) {
+      lost += Math.max(0, exceptionDaysInclusive(w.startDate, w.endDate || w.startDate) - P6_MAX_EXCEPTION_DAYS);
+    }
+  }
+  return lost;
 }
 
 function holidayOrExceptionsNode(cal: WorkCalendar): P6Node[] {
@@ -173,8 +198,11 @@ function holidayOrExceptionsNode(cal: WorkCalendar): P6Node[] {
     }
   }
   const firstWorkday = [...cal.workDays].sort((a, b) => a - b)[0] ?? 1;
+  const workingDates = new Set<string>();
   for (const w of cal.workingExceptions ?? []) {
     for (const date of isoDaysInclusive(w.startDate, w.endDate || w.startDate)) {
+      if (workingDates.has(date)) continue;
+      workingDates.add(date);
       let bands = w.bands && w.bands.length > 0 ? w.bands : weekdayBands(cal, workTime, isoDayOfWeek(parseDate(date)));
       if (bands.length === 0) bands = weekdayBands(cal, workTime, firstWorkday);
       if (bands.length === 0) bands = [{ start: cal.workStartHour * 60, end: cal.workEndHour * 60 }];
@@ -364,6 +392,20 @@ export function writeP6XMLWithReport(
     ]));
   }
 
+  const summaryIds = new Set(tasks.filter(isSummaryTask).map(task => task.id));
+  const wbsCalendarObjIdOf = (task: Task): number | undefined => {
+    const objId = task.calendarId ? calObjMap.get(task.calendarId) : undefined;
+    return objId !== undefined && objId !== 1 ? objId : undefined;
+  };
+  if (wbsTasks.some(task => wbsCalendarObjIdOf(task) !== undefined)) {
+    top.push(node('UDFType', [
+      ...leaf('DataType', 'Text'),
+      ...leaf('ObjectId', OPS_WBS_CALENDAR_UDF_OBJECT_ID),
+      ...leaf('SubjectArea', 'WBS'),
+      ...leaf('Title', OPS_WBS_CALENDAR_NAME),
+    ]));
+  }
+
   const taskCalendarIds = new Set(tasks.map(t => t.calendarId).filter((id): id is string => !!id));
   for (const cal of [calendar, ...libraryCalendars]) {
     top.push(node('Calendar', [
@@ -432,6 +474,7 @@ export function writeP6XMLWithReport(
 
   for (const wbsTask of wbsTasks) {
     const parentObjId = wbsTask.parentId ? taskObjMap.get(wbsTask.parentId) : undefined;
+    const wbsCalObjId = wbsCalendarObjIdOf(wbsTask);
     inProject.push(node('WBS', [
       ...leaf('Code', wbsTask.wbsCode),
       ...leaf('Name', wbsTask.name),
@@ -439,6 +482,9 @@ export function writeP6XMLWithReport(
       ...(parentObjId !== undefined ? leaf('ParentObjectId', parentObjId) : []),
       ...leaf('ProjectObjectId', 1),
       ...leaf('SequenceNumber', sequenceNumberByTask.get(wbsTask.id)),
+      ...(wbsCalObjId !== undefined
+        ? [node('UDF', [...leaf('TypeObjectId', OPS_WBS_CALENDAR_UDF_OBJECT_ID), ...leaf('TextValue', wbsCalObjId)])]
+        : []),
     ]));
   }
 
@@ -449,6 +495,7 @@ export function writeP6XMLWithReport(
   for (const seq of sequences) {
     const predObjId = taskObjMap.get(seq.predecessorId);
     if (predObjId === undefined || !taskObjMap.has(seq.successorId)) continue;
+    if (summaryIds.has(seq.predecessorId) || summaryIds.has(seq.successorId)) continue;
     const { hours, record } = p6Lag(seq, taskById, effCalByTask, calendar,
       lagWorkMinutesPerDay(seq, lagCalendar, calendar, effCalByTask));
     relationshipLagHours.set(seq.id, hours);
@@ -582,6 +629,7 @@ export function writeP6XMLWithReport(
     const resObjId = resObjMap.get(a.resourceId);
     if (actObjId === undefined || resObjId === undefined) continue;
     const task = taskById.get(a.taskId);
+    if (task && isSummaryTask(task)) continue;
     const contour = task ? contourOf(task, a) : undefined;
     const taskStartIso = task ? computedStart(task) : '';
     const taskFinishIso = task ? computedFinish(task) : '';
