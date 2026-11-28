@@ -76,7 +76,7 @@
     "xmlUnknownSchedule": "Unknown XML schedule format. Open an MS Project XML (Project) or Primavera P6 XML (APIBusinessObjects).",
     "mppEncrypted": "This .mpp file is password-protected. In MS Project, export it as XML (File → Save As → XML) and open that file.",
     "saveFailed": "Failed to save",
-    "ifcForeignSaveBlocked": "This file contains a building model; saving is not possible yet.",
+    "ifcForeignSaveBlocked": "This file contains a building model or data from another program; saving is not possible yet.",
     "ifcForeignTargetSave": "This file contains a building model or data from another program. Choose another file to save to.",
     "ifcForeignTargetExport": "This file contains a building model or data from another program. Choose another file to export to.",
     "ifcExportChangedWhileWaiting": "The schedule changed while the export was waiting for another save. Nothing was exported. Export again.",
@@ -394,6 +394,7 @@
     "ifcForeignReplaceLeftOver": "This file was left from an interrupted save of {{file}}: {{path}}. Check whether you still need it.",
     "ifcSourceCopyFailed": "The schedule is being saved for crash recovery, but the building model copy could not be saved. The building model may be missing after a crash. Save your work yourself as a complete IFC file.",
     "ifcForeignSourceMissing": "File not saved. The building model or data from another program could not be found. Use Save As to save only the schedule in a new file. Open the original IFC file to work with the complete file again.",
+    "ifcForeignSourceMissingFlagOff": "File not saved. The building model or data from another program could not be found. The schedule stays open in the app.",
     "foreignLinksDropped_one": "{{count}} IFC item outside the schedule referred to what you deleted. If you save the schedule like this, it will be adjusted or removed.",
     "foreignLinksDropped_other": "{{count}} IFC items outside the schedule referred to what you deleted. If you save the schedule like this, they will be adjusted or removed.",
     "foreignChangesWritten_one": "{{file}}: {{count}} IFC item outside the schedule referred to something that was deleted from the schedule. It was adjusted or removed when saving.",
@@ -2088,8 +2089,8 @@
   "ifcExportWithoutModel": {
     "option": "Without building model",
     "title": "Export without building model?",
-    "body": "The new file will contain only the schedule. The building model and data from another program are not included. The open file will remain unchanged. Do you want to continue?",
-    "bodyWithPool": "The project file will contain only the schedule; the resource library goes into a second file. The building model and data from another program are not included. The open file will remain unchanged. Do you want to continue?",
+    "body": "The new file will contain only the schedule, with all tasks of your schedule. The building model and the other program's data are not included: the links between tasks and model elements, that program's work schedules and baselines, its property values and its origin (owner history). The open file will remain unchanged. Do you want to continue?",
+    "bodyWithPool": "The project file will contain only the schedule, with all tasks of your schedule; the resource library goes into a second file. The building model and the other program's data are not included: the links between tasks and model elements, that program's work schedules and baselines, its property values and its origin (owner history). The open file will remain unchanged. Do you want to continue?",
     "continue": "Export",
     "cancel": "Cancel"
   },
