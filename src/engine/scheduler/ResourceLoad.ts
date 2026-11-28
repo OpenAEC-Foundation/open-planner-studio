@@ -19,7 +19,7 @@ import {
   CONTOUR_SHAPE_VALUES, CURVE_TO_SHAPE, matchContoursToAssignments, periodsToWorkDaySlots,
   slotWeightsFromValues,
 } from '@/engine/contour/contourEngine';
-import { parseDate, formatDate, addCalendarDays, addCalendarMonths, getMonthStart, getWeekStart } from '@/utils/dateUtils';
+import {  parseDate, formatDate, addCalendarDays, addCalendarMonths, getMonthStart, getWeekStart , dayOf } from '@/utils/dateUtils';
 import { calendarForEngine } from '@/utils/effectiveWorkTime';
 
 const CURVE_POINTS: Partial<Record<ResourceCurve, [number, number][]>> = {
@@ -505,8 +505,8 @@ export function histogramWindows(
     }
     fromIso = fromIso ?? minS;
     toIso = toIso ?? maxF;
-    if (loadSpan && !from && (!fromIso || loadSpan.first < fromIso.slice(0, 10))) fromIso = loadSpan.first;
-    if (loadSpan && !to && (!toIso || loadSpan.last > toIso.slice(0, 10))) toIso = loadSpan.last;
+    if (loadSpan && !from && (!fromIso || loadSpan.first < dayOf(fromIso))) fromIso = loadSpan.first;
+    if (loadSpan && !to && (!toIso || loadSpan.last > dayOf(toIso))) toIso = loadSpan.last;
   }
 
   const windows: Array<{ start: string; end: string }> = [];

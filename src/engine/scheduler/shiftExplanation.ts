@@ -7,7 +7,7 @@ import { CalendarEngine } from './CalendarEngine';
 import { isPinnedInProgress } from './duration';
 import { resolveCalendar } from './resolveCalendar';
 import { captureTriangle, settleAssignmentAdded, settleAssignmentRemoved } from '@/engine/work/workRuleApply';
-import { parseInstant } from '@/utils/dateUtils';
+import {  parseInstant , dayOf } from '@/utils/dateUtils';
 import { isLeafTask } from '@/utils/taskHierarchy';
 import { shownFinish, shownStart } from '@/utils/taskDates';
 
@@ -55,7 +55,7 @@ export interface ShiftReportInput {
 
 function sameMoment(a: string, b: string): boolean {
   if (a === b) return true;
-  if (a.length === 10 || b.length === 10) return a.slice(0, 10) === b.slice(0, 10);
+  if (a.length === 10 || b.length === 10) return dayOf(a) === dayOf(b);
   return parseInstant(a).getTime() === parseInstant(b).getTime();
 }
 

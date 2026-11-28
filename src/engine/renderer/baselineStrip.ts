@@ -1,3 +1,4 @@
+import { clamp } from '@/utils/collections';
 import { MS_PER_DAY, parseDate, parseInstant } from '@/utils/dateUtils';
 import { finishInstant } from '@/utils/taskDates';
 
@@ -107,7 +108,7 @@ const BLEND_STEPS = 16;
 const EDGE_EPSILON = 1e-3;
 
 function sCurve(t: number): number {
-  const c = Math.min(1, Math.max(0, t));
+  const c = clamp(t, 0, 1);
   return c * c * (3 - 2 * c);
 }
 

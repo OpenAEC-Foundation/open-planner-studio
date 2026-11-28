@@ -1,3 +1,4 @@
+import { minutesPerWorkDay } from '@/engine/scheduler/duration';
 import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { assignmentLoadOnPlacement, taskLoadPlacement } from '@/engine/scheduler/ResourceLoad';
 import { assignmentPlacementLoad, type PlacementDay, type PlacementOptions } from '@/engine/scheduler/workPlacement';
@@ -27,7 +28,7 @@ export function contourDayModel(
   engine: CalendarEngine,
   options: PlacementOptions,
 ): ContourDayModel {
-  const mpd = engine.hoursPerDay * 60;
+  const mpd = minutesPerWorkDay(engine.hoursPerDay);
   const days = taskLoadPlacement(task, engine, options)?.days ?? [];
   const shares = days.map(d => d.share);
   const loadOf = (c: TaskTimephasedContour | null) => (c ? assignmentPlacementLoad(assignment, days, mpd, c, () => []) : days.map(() => 0));

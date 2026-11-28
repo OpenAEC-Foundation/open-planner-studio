@@ -1,4 +1,5 @@
 // Bron: MPXJ als referentie voor de cumulatieve `elapsedWorkMinutes`-as van splitsingen (LGPL-2.1, github.com/joniles/mpxj).
+import {  MS_PER_MIN , MS_PER_DAY } from '@/utils/dateUtils';
 import type { Task, TaskSplitGap, TaskTime } from '@/types/task';
 import type { CalendarEngine } from './CalendarEngine';
 
@@ -37,7 +38,7 @@ export interface SpanCalendar extends DurationCalendar {
 export function writeDerivedSpan(task: Task, es: Date, ef: Date, cal: SpanCalendar, preserveScalarDays = false): void {
   const scalarDays = preserveScalarDays && cal.hasOwnWorkBlocks === false;
   const spanDays = task.time.durationType === 'ELAPSEDTIME'
-    ? (ef.getTime() - es.getTime()) / (24 * 60 * MS_PER_MIN)
+    ? (ef.getTime() - es.getTime()) / (MS_PER_DAY)
     : cal.workMinutesBetween(es, ef) / (cal.hoursPerDay * 60);
   task.time.durationUnit = cal.isHourMode && !(scalarDays && Number.isInteger(spanDays)) ? 'hours' : 'days';
   if (task.time.durationType === 'ELAPSEDTIME') {
@@ -47,7 +48,7 @@ export function writeDerivedSpan(task: Task, es: Date, ef: Date, cal: SpanCalend
       task.time.scheduleDuration = mins / (24 * 60);
     } else {
       task.time.durationMinutes = undefined;
-      task.time.scheduleDuration = (ef.getTime() - es.getTime()) / (24 * 60 * MS_PER_MIN);
+      task.time.scheduleDuration = (ef.getTime() - es.getTime()) / (MS_PER_DAY);
     }
   } else if (cal.isHourMode) {
     const mins = cal.workMinutesBetween(es, ef);
@@ -71,7 +72,6 @@ export function durationDaysOf(task: Task, effCal: DurationCalendar): number {
   return task.time.scheduleDuration;
 }
 
-const MS_PER_MIN = 60_000;
 const MAX_ELAPSED_MINUTES = 200_000 * 24 * 60;
 
 function clampElapsedMinutes(minutes: number): number {
@@ -85,6 +85,10 @@ export function elapsedMinutesOf(task: Task, effCal: DurationCalendar): number {
   void effCal;
   if (taskDurationUnit(task) === 'hours') return task.time.durationMinutes ?? 0;
   return task.time.scheduleDuration * 24 * 60;
+}
+
+export function minutesPerWorkDay(hoursPerDay: number): number {
+  return hoursPerDay * 60;
 }
 
 export function elapsedMilliseconds(minutes: number): number {
@@ -101,7 +105,7 @@ export function subtractElapsedMinutes(end: Date, minutes: number): Date {
 
 export function signedElapsedSpan(a: Date, b: Date, effCal: DurationCalendar): number {
   void effCal;
-  return (b.getTime() - a.getTime()) / (24 * 60 * MS_PER_MIN);
+  return (b.getTime() - a.getTime()) / (MS_PER_DAY);
 }
 
 export function splitTotalSpanMinutes(gaps: readonly TaskSplitGap[] | undefined, workMinutes: number): number {

@@ -2,7 +2,7 @@ import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { addElapsedMinutes, splitTotalSpanMinutes, subtractElapsedMinutes } from '@/engine/scheduler/duration';
 import { toSplitPieces } from '@/engine/scheduler/splitEdit';
 import type { MilestoneKind, TaskSplitGap } from '@/types/task';
-import { addCalendarDays } from '@/utils/dateUtils';
+import {  addCalendarDays , MS_PER_MIN } from '@/utils/dateUtils';
 import { workdayDateOfInstant } from '@/engine/calendar/workdayRules';
 
 export type DragClock = Pick<CalendarEngine, 'nextWorkInstant' | 'addWorkMinutes' | 'subtractWorkMinutes' | 'workMinutesBetween'>;
@@ -11,7 +11,7 @@ export const ELAPSED_DRAG_CLOCK: DragClock = {
   nextWorkInstant: t => new Date(t.getTime()),
   addWorkMinutes: addElapsedMinutes,
   subtractWorkMinutes: subtractElapsedMinutes,
-  workMinutesBetween: (a, b) => (b.getTime() - a.getTime()) / 60_000,
+  workMinutesBetween: (a, b) => (b.getTime() - a.getTime()) / MS_PER_MIN,
 };
 
 function splitSpan(work: number, gaps: readonly TaskSplitGap[] | undefined, unit: number): number {
@@ -44,7 +44,7 @@ export interface HourBarDragResult {
 }
 
 function snappedDeltaMs(from: Date, to: Date, snapMinutes: number): number {
-  const quantumMs = Math.max(1, snapMinutes) * 60_000;
+  const quantumMs = Math.max(1, snapMinutes) * MS_PER_MIN;
   return Math.round((to.getTime() - from.getTime()) / quantumMs) * quantumMs;
 }
 
@@ -213,20 +213,20 @@ export function resolveMilestoneDayDrag(input: {
     day = addCalendarDays(day, direction);
     if (worksOn(calendar, day)) left--;
   }
-  const offset = (original.getTime() - from.getTime()) / 60_000;
+  const offset = (original.getTime() - from.getTime()) / MS_PER_MIN;
   const bands = calendar.effectiveBandsOn(day);
-  if (bands.length === 0) return new Date(day.getTime() + offset * 60_000);
+  if (bands.length === 0) return new Date(day.getTime() + offset * MS_PER_MIN);
   const fromBands = calendar.effectiveBandsOn(from);
   const onBoundary = fromBands.length === 0 || fromBands.some(band => band.start === offset || band.end === offset);
   const target = onBoundary ? (finishSide ? bands[bands.length - 1].end : bands[0].start) : offset;
-  return landOn(calendar, new Date(day.getTime() + target * 60_000), finishSide);
+  return landOn(calendar, new Date(day.getTime() + target * MS_PER_MIN), finishSide);
 }
 
 export function milestoneDragLanding(calendar: CalendarEngine, at: Date, looseAtDayEnd: boolean, stepMinutes: number): Date {
   if (!looseAtDayEnd || !calendar.isWorkInstant(at)) return at;
   const workday = workdayDateOfInstant(calendar, at, 'end');
   const bands = calendar.effectiveBandsOn(workday);
-  if (bands.length === 0 || workday.getTime() + bands[bands.length - 1].end * 60_000 !== at.getTime()) return at;
-  const later = new Date(at.getTime() + stepMinutes * 60_000);
+  if (bands.length === 0 || workday.getTime() + bands[bands.length - 1].end * MS_PER_MIN !== at.getTime()) return at;
+  const later = new Date(at.getTime() + stepMinutes * MS_PER_MIN);
   return calendar.isWorkInstant(later) ? later : calendar.prevWorkInstant(later);
 }

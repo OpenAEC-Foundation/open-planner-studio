@@ -5,7 +5,8 @@ import { originalSequenceId } from '@/engine/scheduler/expandSummaryRelations';
 import { resolveEffectiveLagDays } from '@/engine/scheduler/CPMSolver';
 import { effHoursPerDay, effectiveCalendarOf } from '@/utils/taskDuration';
 import type { WorkCalendar } from '@/types/calendar';
-import { type ReportContext, dayOf, durationDays, isNearCritical, progressState } from './reportCommon';
+import { type ReportContext, durationDays, isNearCritical, progressState } from './reportCommon';
+import { dayOf } from '@/utils/dateUtils';
 import { buildLogicIndex, isHardConstraint } from './logicIndex';
 import {
   type DcmaAssessment, computeDcmaAssessment, invalidDateReasons, isMissedTask, resourceLoadedTaskIds,

@@ -1,3 +1,4 @@
+import { minutesPerWorkDay } from '@/engine/scheduler/duration';
 import type { Task, TaskSplitGap } from '@/types/task';
 import { formatDate, formatInstant, parseDate, parseInstant, utcDayStart } from '@/utils/dateUtils';
 import {
@@ -100,7 +101,7 @@ export function workAxisMinutesBetween(from: Date, to: Date, eng: CalendarEngine
   const b = utcDayStart(to);
   if (b.getTime() <= a.getTime()) return 0;
   const days = Math.max(0, eng.workDaysBetween(a, b) - (eng.isWorkDay(b) ? 1 : 0));
-  return days * Math.max(1, eng.hoursPerDay * 60);
+  return days * Math.max(1, minutesPerWorkDay(eng.hoursPerDay));
 }
 
 export function workOffsetAtDate(
@@ -162,7 +163,7 @@ const durCal = (task: Task, hoursPerDay: number): DurationCalendar =>
   ({ isHourMode: taskDurationUnit(task) === 'hours', hoursPerDay });
 
 export function splitUnitMinutes(task: Task, hoursPerDay: number, hourSnapMinutes = 60): number {
-  return taskDurationUnit(task) === 'hours' ? hourSnapMinutes : hoursPerDay * 60;
+  return taskDurationUnit(task) === 'hours' ? hourSnapMinutes : minutesPerWorkDay(hoursPerDay);
 }
 
 export function canSplitTask(task: Task, hoursPerDay: number, isSummary: boolean): SplitRefusal | null {
@@ -180,7 +181,7 @@ export function canSplitTask(task: Task, hoursPerDay: number, isSummary: boolean
 export function completedWorkMinutes(task: Task, hoursPerDay: number): number {
   const total = durationMinutesOf(task, durCal(task, hoursPerDay));
   const remaining = taskDurationUnit(task) === 'hours' ? task.time.remainingMinutes
-    : task.time.remainingTime !== undefined ? task.time.remainingTime * hoursPerDay * 60 : undefined;
+    : task.time.remainingTime !== undefined ? task.time.remainingTime * minutesPerWorkDay(hoursPerDay) : undefined;
   if (remaining !== undefined && Number.isFinite(remaining)) return Math.min(total, Math.max(0, total - remaining));
   return Math.min(total, Math.max(0, (task.time.completion || 0) * total));
 }
