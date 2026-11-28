@@ -22,13 +22,13 @@ export interface BaselineReadTarget {
 export interface BaselineSetWriteSource {
   readonly activeBaselinePath?: string;
   readonly comparedBaselinePaths: readonly (string | undefined)[];
-  readonly removedTasks: Readonly<Record<string, string | number>>;
+  readonly removedTasks: Readonly<Record<string, string>>;
 }
 
 export interface BaselineSetReadTarget {
   activeBaselinePath?: string;
   comparedBaselinePaths: (string | undefined)[];
-  removedTasks: Record<string, string | number>;
+  removedTasks: Record<string, string>;
 }
 
 type BaselineField = IfcxField<BaselineWriteSource, BaselineReadTarget>;
