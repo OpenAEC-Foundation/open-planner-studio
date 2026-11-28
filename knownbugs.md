@@ -3234,18 +3234,6 @@ en noem het in je rapport of PR-tekst.
      wijziging 16,97 s en 2.239 MB; 150 MiB 6,31 s en 1.021 MB, met wijziging 9,18 s en 1.228 MB. De eis is dus nog
      niet gehaald; de bron wordt nog steeds opnieuw gescand. Uit #867 (fase 1b). — B
 
-1022. **VERVOLG: met `ifcForeignContent` uit blijft de eerste owner history auteur en bedrijf bepalen.** De tekstroute
-     leest dezelfde persoon en organisatie als main, ook als die eerste eigenaar van een ander programma is en het
-     project of werkplan een andere eigenaar heeft. Dit blijft bewust gelijk volgens het besluit van Trias van
-     13 november 2026; ook zonder flag repareren vraagt een afzonderlijk besluit.
-     Fase 1c PR 5 repareert de bytes-route: aanwezige Author/Organization in OPS_ProjectSettings winnen (ook leeg),
-     daarna de eigen eigenaar van IfcProject of werkplan, daarna de bestaande terugval. De acht council-bestanden
-     `fix1-leeg-live`, `fix1-leeg-live-bl`, `r4-k2`, `r4-k3`, `r5-eigen-plus-bonsai-baseline`,
-     `r5sol-gedeelde-calendar-pset`, `r6sol-twee-werkplannen` en `r7sol-twee-werkplannen-bronplek` bewaken twee echte
-     Projectgegevens-bewerkingen met heropening en bytegelijke gedeelde C-keten. De oude onvoorwaardelijke
-     weigering `projectgegevens` vervalt; de onafhankelijke uitvoer-/herleestoets blijft gelden. De extra
-     flag-uit-pariteitsproef heeft een vaste verwachting uit main 4e01894d7 met een eerste OTHER-eigenaar.
-     Uit #867, smal hersteld op de bytes-route in #804 fase 1c PR 5 (GPT-6.1-Sol via Codex). — B
 1139. **VERVOLG (#804, opruimen): auteur en bedrijf uit `OPS_ProjectSettings` worden gelezen via alle property sets.**
      Sinds #921 doorloopt `extractProject` (`ifcReader.ts`) op de bytes-route alle `IFCPROPERTYSET`-entiteiten met de naam
      `OPS_ProjectSettings`; de oude plek in `extractStructure` volgde de gekoppelde sets via `propertySetRelations`, in
