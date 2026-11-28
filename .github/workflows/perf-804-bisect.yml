@@ -1,0 +1,77 @@
+name: Bisect van de vertraging met schakelaars uit
+
+on:
+  workflow_dispatch:
+    inputs:
+      commits:
+        description: 'Commits op main, komma-gescheiden SHA''s, de basis als eerste'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: perf-804-bisect-${{ github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  meten:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 350
+    env:
+      TZ: Europe/Amsterdam
+      NODE_OPTIONS: --max-old-space-size=6144
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: harness
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: true
+      - name: Bouw elke revisie met de eigen lockfile
+        env:
+          COMMITS: ${{ inputs.commits }}
+          VITE_OPS_BENCH_BRIDGE: '1'
+        run: |
+          set -eu
+          mkdir -p builds
+          for sha in $(echo "$COMMITS" | tr ',;' '  '); do
+            short=$(git -C harness rev-parse --short=9 "$sha")
+            if [ -d "builds/$short/dist" ]; then
+              echo "dist van $short is er al"
+              continue
+            fi
+            git -C harness worktree add --detach "builds/$short" "$sha"
+            (cd "builds/$short" && npm ci && npx --no-install vite build)
+            rm -rf "builds/$short/node_modules"
+          done
+          cd harness
+          npm ci
+          npx playwright install --with-deps --only-shell chromium
+      - name: Meet scenario B op elke revisie
+        env:
+          COMMITS: ${{ inputs.commits }}
+        run: |
+          set -eu
+          set --
+          first=1
+          for sha in $(echo "$COMMITS" | tr ',;' '  '); do
+            short=$(git -C harness rev-parse --short=9 "$sha")
+            if [ "$first" = 1 ]; then label=base; first=0; else label=$short; fi
+            set -- "$@" "$label=builds/$short"
+          done
+          python3 harness/scripts/measure-bisect-804.py harness evidence "$RUNNER_TEMP/bisect-804" "$@"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bisect-804-${{ github.run_id }}-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Toon de meettabel
+        if: always() && hashFiles('evidence/tabel.md') != ''
+        run: cat evidence/tabel.md >> "$GITHUB_STEP_SUMMARY"
