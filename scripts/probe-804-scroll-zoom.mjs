@@ -167,7 +167,8 @@ async function route(build, baseUrl, ds, buf, dpr, rep) {
         transform: [m.a, m.b, m.c, m.d, m.e, m.f], pixelSha256: [...digest].map(b => b.toString(16).padStart(2, '0')).join('') };
     });
     record.canvas = { ...sizeInfo, pngSha256: createHash('sha256').update(bytes).digest('hex') };
-    if (rep === 0) writeFileSync(join(OUT, `canvas-${build.label}-${ds.size}-dpr${dpr}.png`), bytes);
+    mkdirSync(join(OUT, 'canvas'), { recursive: true });
+    writeFileSync(join(OUT, 'canvas', `${build.label}-${ds.size}-dpr${dpr}-rep${rep}.png`), bytes);
   } catch (e) {
     record.error = e instanceof Error ? e.message.split('\n')[0] : String(e);
   } finally {
