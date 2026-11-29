@@ -63,18 +63,20 @@ function listStep(old: readonly unknown[], next: readonly unknown[], budget: num
   const from: number[] = [];
   const added: unknown[] = [];
   const value: unknown[] = [];
+  let spent = 0;
   for (const item of next) {
     const at = isObject(item) ? index.get(item) : undefined;
     if (at !== undefined) {
       from.push(at);
       value.push(item);
-    } else if (added.length < budget) {
+    } else if (!isObject(item) || spent < budget) {
       from.push(-1);
       added.push(item);
       value.push(item);
+      if (isObject(item)) spent++;
     }
   }
-  return { value: value.length === next.length ? next : value, change: { from: Int32Array.from(from), added }, spent: added.length };
+  return { value: value.length === next.length ? next : value, change: { from: Int32Array.from(from), added }, spent };
 }
 
 function expectedOrder(old: Fields, removed: ReadonlySet<string>, changed: Fields): string[] {
