@@ -28,7 +28,18 @@ export function cachedIfcSaveCompute(compute: IfcOutputCompute): IfcOutputComput
     if (job.kind !== 'writer') return compute(job, stop);
     if (stop?.aborted) return Promise.reject(stop.reason);
     const hit = entries.find(entry => sameWriterJob(entry.job, job));
-    if (hit) return hit.run;
+    if (hit) {
+      console.error(`DBG cache-hit entries=${entries.length}`);
+      return hit.run;
+    }
+    console.error(`DBG cache-miss entries=${entries.length} kind=${job.kind} format=${job.format} hash=${!!job.hashBytes} tasks=${job.input.tasks?.length}`);
+    for (const entry of entries) {
+      const a = entry.job.input as unknown as Record<string, unknown>;
+      const b = job.input as unknown as Record<string, unknown>;
+      const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+      const diffs = [...keys].filter(key => a[key] !== b[key]);
+      console.error(`DBG entry diff=[${diffs.join(',')}] fmt=${entry.job.format}/${job.format} hash=${!!entry.job.hashBytes}/${!!job.hashBytes} tasks=${(entry.job.input.tasks as unknown[]).length}`);
+    }
     const run = compute(job, stop).catch((error: unknown) => {
       const at = entries.findIndex(entry => entry.run === run);
       if (at >= 0) entries.splice(at, 1);
@@ -60,6 +71,7 @@ export function installSaveOutputPrecompute(store: AppStore, compute: IfcOutputC
       const format = outputFormat(state, state.ui.featureFlags);
       const references = format === 'ifcx' ? state.ifcxReferences : null;
       const input = buildWriteIFCInput(state, 'merge');
+      console.error(`DBG precompute format=${format} tasks=${input.tasks?.length} refs=${references ? 'ja' : 'nee'}`);
       void prepareIfcOutput(state, references ? { ...input, ...references } : input, undefined,
         documentSaveCompute(state.ui.featureFlags, compute, format)).catch(() => undefined);
     } catch {
