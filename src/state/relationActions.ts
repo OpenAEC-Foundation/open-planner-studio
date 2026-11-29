@@ -48,9 +48,32 @@ export function createRelationsWithFeedback(relations: readonly Omit<Sequence, '
   return withTransaction(() => relations.map(createRelationDraftWithFeedback), 'Relaties toevoegen');
 }
 
+const visibleTaskIdsByRows = new WeakMap<readonly ViewRow[], ReadonlySet<string>>();
+
+function visibleTaskIds(rows: readonly ViewRow[]): ReadonlySet<string> {
+  const cached = visibleTaskIdsByRows.get(rows);
+  if (cached) return cached;
+  const ids = new Set(uniqueTaskIds(rows));
+  if (Object.isFrozen(rows)) visibleTaskIdsByRows.set(rows, ids);
+  return ids;
+}
+
 export function selectionInView(state: Pick<AppState, 'selectedTaskIds' | 'viewRows'>): boolean {
-  const visible = new Set(uniqueTaskIds(state.viewRows));
+  if (state.selectedTaskIds.length === 0) return true;
+  const visible = visibleTaskIds(state.viewRows);
   return state.selectedTaskIds.every(taskId => visible.has(taskId));
+}
+
+const chainOrderFixedByRows = new WeakMap<readonly ViewRow[], { taskIds: readonly string[]; fixed: boolean }>();
+
+export function selectionChainOrderFixed(state: Pick<AppState, 'selectedTaskIds' | 'viewRows'>): boolean {
+  const { viewRows: rows, selectedTaskIds: taskIds } = state;
+  if (taskIds.length < 2) return true;
+  const cached = chainOrderFixedByRows.get(rows);
+  if (cached?.taskIds === taskIds) return cached.fixed;
+  const fixed = chainOrder(rows, taskIds) !== null;
+  if (Object.isFrozen(rows) && Object.isFrozen(taskIds)) chainOrderFixedByRows.set(rows, { taskIds, fixed });
+  return fixed;
 }
 
 export function chainOrder(rows: readonly ViewRow[], taskIds: readonly string[]): string[] | null {

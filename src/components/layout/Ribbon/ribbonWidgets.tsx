@@ -52,7 +52,7 @@ import {
 } from './ribbonPrimitives';
 import { useRibbonDensity } from './ribbonDensity';
 import { ZOOM_STEP, DEFAULT_ZOOM } from '@/utils/ganttViewport';
-import { chainOrder, linkTasksInChain, requestRelationAssign, selectionInView } from '@/state/relationActions';
+import { linkTasksInChain, requestRelationAssign, selectionChainOrderFixed, selectionInView } from '@/state/relationActions';
 import { isGanttWorkspaceVisible, isTaskListInView } from '@/state/ganttVisibility';
 import { ExternalLinkDialog } from '@/components/dialogs/ExternalLinkDialog';
 import { searchDependentProjectsManually } from '@/state/dependentProjectsSearch';
@@ -320,7 +320,7 @@ export function RelationDropdown() {
   const ganttVisible = useAppStore(s => isGanttWorkspaceVisible(s.ui));
   const taskListInView = useAppStore(s => isTaskListInView(s.ui));
   const selectionVisible = useAppStore(selectionInView);
-  const chainOrderFixed = useAppStore(s => chainOrder(s.viewRows, s.selectedTaskIds) !== null);
+  const chainOrderFixed = useAppStore(selectionChainOrderFixed);
   const externalRelationCount = useAppStore(s => s.tasks.reduce(
     (count, task) => count + (task.externalLinks?.length ?? 0),
     0,

@@ -8,6 +8,7 @@ import {
   chainOrder,
   linkTasksInChain,
   requestRelationAssign,
+  selectionChainOrderFixed,
   selectionInView,
 } from '@/state/relationActions';
 import { SHORTCUTS } from '@/hooks/keyboard/shortcutRegistry';
@@ -502,6 +503,15 @@ function expectRefused(label: string, depth: number, cycle: string, parents: Rec
   eq('13.25 een kader rond de onderste B, dan Shift A', S().selectedTaskIds.map(name), ['A', 'D', 'C', 'B']);
   eq('13.27 A en D liggen vast', chainOrder(S().viewRows, [d, a])?.map(name), ['A', 'D']);
   eq('13.28 B voor én na D ligt niet vast', chainOrder(S().viewRows, [d, b]), null);
+  S().selectTasks([d, b], false);
+  ok('13.28a rijen en selectie in de store zijn bevroren, dus de lintkeuze mag ze onthouden',
+    Object.isFrozen(S().viewRows) && Object.isFrozen(S().selectedTaskIds));
+  eq('13.28b het lint ziet dat B voor én na D niet vastligt', selectionChainOrderFixed(S()), false);
+  eq('13.28c ook bij een tweede vraag op dezelfde stand', selectionChainOrderFixed(S()), false);
+  S().selectTasks([d, a], false);
+  eq('13.28d een andere selectie op dezelfde rijen ligt wel vast', selectionChainOrderFixed(S()), true);
+  S().selectTasks([d, b], false);
+  eq('13.28e terug naar B en D ligt weer niet vast', selectionChainOrderFixed(S()), false);
   clearNotes();
   const chainBefore = S().sequences.length;
   eq('13.29 dan legt Ctrl+F2 niets', linkTasksInChain([b, d]), []);
@@ -525,6 +535,7 @@ function expectRefused(label: string, depth: number, cycle: string, parents: Rec
   S().selectTask(c, true);
   S().setFilter({ kind: 'rule', field: { src: 'builtin', key: 'name' }, operator: 'neq', value: 'B' });
   ok('13.3 een verborgen geselecteerde taak telt als niet in beeld', !selectionInView(S()));
+  ok('13.3a ook bij een tweede vraag op dezelfde stand', !selectionInView(S()));
   const shortcut = SHORTCUTS.find(entry => entry.id === 'edit.linkSelected');
   ok('13.4 Ctrl+F2 doet dan niets', shortcut?.when?.() === false);
   S().setFilter(null);
