@@ -261,7 +261,7 @@ for (const route of ['opslagworker', 'hoofdthread', 'worker start niet'] as cons
       if (sw) {
         assert.deepEqual(sw.jobs().map(job => job.kind === 'writer' && job.hashBytes), [true, true], 'de job vraagt de hash');
         const last = sw.results().at(-1)!;
-        assert.equal(last.kind === 'writer' ? last.sha256 : undefined, onDisk(path).sha256, 'de worker rekende hem');
+        assert.equal(last.kind === 'writer' && 'sha256' in last ? last.sha256 : undefined, onDisk(path).sha256, 'de worker rekende hem');
       }
       assert.deepEqual(errors(store), []);
     } finally { ipc.dispose(); sw?.dispose(); fallback?.dispose(); }
@@ -659,7 +659,7 @@ await check('met de flag uit: geen hash in verzoek of antwoord van de worker, he
     await createFileAutoSaveController({ getState: store.getState, enabled: () => true, compute: sw.compute }).flush();
     assert.equal(readFileSync(target, 'utf8'), viaAutoSave, 'Automatisch opslaan');
     assert.deepEqual(known(store), null, 'Automatisch opslaan');
-    assert.deepEqual(sw.jobs().map(job => Object.keys(job)), [['kind', 'input'], ['kind', 'input'], ['kind', 'input']]);
+    assert.deepEqual(sw.jobs().map(job => Object.keys(job)), [['kind', 'outputBytes', 'input'], ['kind', 'outputBytes', 'input'], ['kind', 'outputBytes', 'input']]);
     assert.deepEqual(sw.results().map(result => Object.keys(result)),
       [['kind', 'bytes', 'literalCalendarIds'], ['kind', 'bytes', 'literalCalendarIds'], ['kind', 'bytes', 'literalCalendarIds']]);
   } finally { ipc.dispose(); sw.dispose(); }

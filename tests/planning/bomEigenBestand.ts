@@ -8,6 +8,7 @@ import type { SiteStorage } from '@/services/fileAccess/siteHost';
 import { resetBrowserSaveNoticeForTests } from '@/state/browserSaveNotice';
 import type { AppNotification } from '@/state/slices/types';
 import { outputFromResult, runIfcSaveJob } from '@/services/ifc/saveWorker/ifcSaveProtocol';
+import { isTauri } from '@/utils/platform';
 import { IfcSaveWorkerError } from '@/services/ifc/saveWorker/ifcSaveWorkerError';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import type { TargetFingerprint } from '@/state/documentContract';
@@ -302,10 +303,12 @@ function computeFor(mode: Compute, tracker: Tracker, control: { fail: boolean })
         return output;
       }
       if (job.kind !== 'writer') return outputFromResult(job, await runIfcSaveJob(job));
-      const result = await runIfcSaveJob({ kind: 'writer', input: job.input });
+      const result = await runIfcSaveJob({ kind: 'writer', input: job.input, ...(isTauri() ? { outputBytes: true } : {}) } as const);
       if (result.kind !== 'writer') return outputFromResult(job, result);
-      tracker.setOutput(result.bytes);
-      return outputFromResult(job, job.hashBytes ? { ...result, sha256: await precomputeSha256(result.bytes) } : result);
+      const bytes = 'bytes' in result ? result.bytes : new TextEncoder().encode(result.content);
+      tracker.setOutput(bytes);
+      return outputFromResult(job, job.hashBytes
+        ? { kind: 'writer', bytes, literalCalendarIds: result.literalCalendarIds, sha256: await precomputeSha256(bytes) } : result);
     } finally {
       tracker.inCompute = false;
     }

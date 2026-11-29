@@ -35,10 +35,11 @@ export class InProcessWorker implements IfcSaveWorkerPort {
     const { handleIfcSaveRequest } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
     const request = this.requests[index]!;
     const { response, transfer } = await handleIfcSaveRequest(request, this.mirror);
-    if ('job' in request && !('mirrorMissing' in response)) this.jobs.push(this.jobOf(request.job));
     if (this.terminated) return;
-    const views = 'result' in response && response.result.kind !== 'merge-unchanged'
-      ? response.result.kind === 'writer' ? [response.result.bytes] : [response.result.prepared.bytes] : [];
+    if ('job' in request && !('mirrorMissing' in response)) this.jobs.push(this.jobOf(request.job));
+    const result = 'result' in response ? response.result : undefined;
+    const views = !result || result.kind === 'merge-unchanged' ? []
+      : result.kind === 'merge' ? [result.prepared.bytes] : 'bytes' in result ? [result.bytes] : [];
     const delivered = structuredClone(response, { transfer });
     this.sentBack.push(...views);
     this.emit(delivered);

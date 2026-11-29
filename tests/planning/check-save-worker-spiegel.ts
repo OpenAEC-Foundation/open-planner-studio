@@ -96,10 +96,11 @@ async function sameAsFullWrite(label: string, mode: 'merge' | 'planOnly' = 'merg
   const input = buildWriteIFCInput(S(), mode);
   reseed(1);
   const full = await computeIfcOutputHere({ kind: 'writer', input });
+  const answered = workers.flatMap(w => w.jobs).length;
   reseed(1);
   const via: IfcOutput = await client.compute({ kind: 'writer', input });
-  assert.ok(via.bytes, `${label}: de worker rekende`);
-  assert.equal(new TextDecoder().decode(via.bytes), full.content, `${label}: dezelfde bytes als een volledige write`);
+  assert.equal(workers.flatMap(w => w.jobs).length, answered + 1, `${label}: de worker rekende`);
+  assert.equal(via.content, full.content, `${label}: dezelfde bytes als een volledige write`);
   assert.deepEqual([...via.literalCalendarIds], [...full.literalCalendarIds], `${label}: dezelfde letterlijke kalenders`);
 }
 async function mirrorSteps(budget: number, most = Infinity) {
