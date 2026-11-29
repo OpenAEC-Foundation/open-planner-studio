@@ -39,7 +39,7 @@
  * Voorbereiding 1c: alleen tests gebruiken deze ingang. De opslagblokkade blijft dicht tot PR 11.
  */
 import { ifcGuid, ifcObjectSeed, writeIFCWithChoices, writeIfcMergeLines, type SourceTaskTime, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
-import { ACTIVITY_CODE_ID_SUFFIX, PSET, ifcStr } from '../ifcPsets';
+import { ACTIVITY_CODE_ID_SUFFIX, OPS_APP_VERSION, PSET, ifcStr } from '../ifcPsets';
 import { decodeStepText } from '../stepText';
 import { workCalendarSlots } from '../ifcWorkControlSlots';
 import { relationRoles, slotTableNamed, slotTableOf } from '../ifcSlotTables';
@@ -267,6 +267,7 @@ export interface MergeIdPlan {
   readonly baselineHeads: ReadonlyMap<string, number>;
   /** De stukken met `IfcProject`, in bronvolgorde. */
   readonly projects: readonly number[];
+  readonly appDuplicate?: { readonly retained: number; readonly duplicate: number; readonly org: number };
 }
 
 /**
@@ -286,6 +287,17 @@ function highestHashNumber(bytes: Uint8Array, start: number, end: number): numbe
     if (v <= MAX_STEP_ID && v > max) max = v;
   }
   return max;
+}
+
+function sameArgsExceptRefs(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let k = 0; k < a.length; k++) {
+    const x = a[k].trim(), y = b[k].trim();
+    if (x === y) continue;
+    if (/^#\d+$/.test(x) && /^#\d+$/.test(y)) continue;
+    return false;
+  }
+  return true;
 }
 
 /** Het id-plan uit de bron en haar `stepIds` (domeinsleutel → bron-#id). */
@@ -316,6 +328,49 @@ export function mergeIdPlan(index: StepIndex, cls: Classification, stepIds: Read
     keep.set(key, stepId);
     bySource.set(stepId, { kind, id });
   }
+  let appSourceId: number | undefined;
+  let appSourceChunk = -1;
+  for (let i = 0; i < n; i++) {
+    if (!index.isEntity(i) || index.type(i) !== 'IFCAPPLICATION' || isP(i)) continue;
+    const app = index.application(i);
+    if (app?.identifier !== 'OPS' || app.version !== OPS_APP_VERSION) continue;
+    const org = index.refAt(i, 0);
+    if (org < 0 || !index.isEntity(org) || index.type(org) !== 'IFCORGANIZATION' || isP(org)) continue;
+    let retainedReference = false;
+    for (let k = index.inStart(i); k < index.inEnd(i); k++) {
+      const from = index.inSource(k);
+      if (from >= 0 && !isP(from)) { retainedReference = true; break; }
+    }
+    if (!retainedReference) continue;
+    appSourceId = sid(i);
+    appSourceChunk = i;
+    break;
+  }
+  let appDuplicate: { retained: number; duplicate: number; org: number } | undefined;
+  if (appSourceChunk >= 0) {
+    const appArgs = index.argTokens(appSourceChunk) ?? [];
+    const retainedOrg = index.refAt(appSourceChunk, 0);
+    const orgArgs = retainedOrg >= 0 ? index.argTokens(retainedOrg) ?? [] : [];
+    let planningApp = -1;
+    for (let i = 0; i < n; i++) {
+      if (!index.isEntity(i) || index.type(i) !== 'IFCAPPLICATION' || !isP(i)) continue;
+      if (index.application(i)?.identifier !== 'OPS') continue;
+      planningApp = i;
+      break;
+    }
+    if (planningApp >= 0) {
+      const dupOrg = index.refAt(planningApp, 0);
+      const sharedOrg = dupOrg === retainedOrg;
+      const equivalentOrg = sharedOrg || (dupOrg >= 0 && isP(dupOrg) && index.isEntity(dupOrg)
+        && index.type(dupOrg) === 'IFCORGANIZATION' && sameArgsExceptRefs(index.argTokens(dupOrg) ?? [], orgArgs));
+      if (equivalentOrg && sameArgsExceptRefs(index.argTokens(planningApp) ?? [], appArgs)) {
+        appDuplicate = { retained: appSourceChunk, duplicate: planningApp, org: sharedOrg ? retainedOrg : dupOrg };
+      } else {
+        appSourceId = undefined;
+        appSourceChunk = -1;
+      }
+    }
+  }
   const reserved = new Set<number>();
   let maxNonP = 0;
   for (let i = 0; i < n; i++) {
@@ -328,6 +383,7 @@ export function mergeIdPlan(index: StepIndex, cls: Classification, stepIds: Read
   }
   // Ook een vast id buiten D (het project als het P is) mag de reeks niet uitgeven.
   for (const id of keep.values()) reserved.add(id);
+  if (appSourceId !== undefined) reserved.add(appSourceId);
   // De koppen van de eigen baselines (D) staan niet in `stepIds`; ze houden hun id via hun GlobalId. Een GlobalId dat
   // twee koppen delen, telt niet: dan is niet te zeggen welke kop bij welke baseline hoort.
   const baselineHeads = new Map<string, number>();
@@ -343,8 +399,9 @@ export function mergeIdPlan(index: StepIndex, cls: Classification, stepIds: Read
   const plan: WriterMergeIds = {
     keep, firstId: maxNonP + 1, reserved, baselineHeads,
     ...(projectIsP || projectChunk < 0 ? {} : { projectSourceId: sid(projectChunk) }),
+    ...(appSourceId !== undefined ? { appSourceId } : {}),
   };
-  return { plan, keep, bySource, reserved, baselineHeads, projects };
+  return { plan, keep, bySource, reserved, baselineHeads, projects, ...(appDuplicate ? { appDuplicate } : {}) };
 }
 
 /**
@@ -949,6 +1006,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   const o0 = built0.lines.filter(l => !l.drop);
   const lossInput: LossCheckInput = {
     index, cls, fixed: fixedIds, bySource, o0, o1: lines.filter(l => !l.drop), pristine, domain, opened: source.opened,
+    ...(ids.appDuplicate ? { appReplacement: ids.appDuplicate } : {}),
     ...(sourceSlots ? { sourceSlots } : {}),
     owner0: built0.owner, owner1: owner, objects1: objects, literalCalendarIds: newlyLiteral, sourceDayLagIds: built.sourceDayLagIds,
     assignmentOrigin: built.origin,
