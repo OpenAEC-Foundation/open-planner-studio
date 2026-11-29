@@ -1848,9 +1848,9 @@ export class GanttRenderer {
     const cullMargin = rowH / 2 + 8;
     const rightCull = this.opts.canvasWidth + GanttRenderer.ARROW_STUB + 8;
     for (const { seq, predIdx, succIdx, loIdx, hiIdx, pred, succ } of cachedArrowEntries(this.opts.sequences, this.rows, this.rowIndexByTask)) {
+      if (this.rowToY(hiIdx) + rowH / 2 < -cullMargin || this.rowToY(loIdx) + rowH / 2 > canvasH + cullMargin) continue;
       const group = this.milestoneGroups.get(pred.id);
       if (group && group === this.milestoneGroups.get(succ.id)) continue;
-      if (this.rowToY(hiIdx) + rowH / 2 < -cullMargin || this.rowToY(loIdx) + rowH / 2 > canvasH + cullMargin) continue;
 
       const isDriving = drivingSet ? drivingSet.has(seq.id) : true;
       const isCriticalLink = drivingSet !== null && isDriving
