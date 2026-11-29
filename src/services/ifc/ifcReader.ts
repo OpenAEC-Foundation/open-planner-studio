@@ -29,7 +29,7 @@ import { IfcParseError } from './ifcErrors';
 import { decodeStepText } from './stepText';
 import { IFC_BUILDING_MODEL_TYPES } from './ifcBuildingModelTypes';
 import { indexOfStepDataSection, startsWithStepHeader, STEP_HEADER } from './stepDataSection';
-import { stepFileGrammar } from './stepFileGrammar';
+import { stepFileGrammar, StepFileGrammar, type StepEntity } from './stepFileGrammar';
 import { CALENDAR_SLOT, WORK_CONTROL_SLOT, isBaselineWorkControl, workCalendarSlots, workControlSlots } from './ifcWorkControlSlots';
 import { LAG_SLOT, lagValueSlot } from './ifcLagTimeSlots';
 import { SEQUENCE_SLOT, lagTimeSlots } from './ifcSequenceSlots';
@@ -93,6 +93,7 @@ export interface IfcReadOptions {
   unusedAssignmentKeysOut?: Map<string, string[]>;
   projectDataInSettings?: boolean;
   taskTimeReadingsOut?: Map<string, TaskTimeReading>;
+  stepGrammarForContent?: StepFileGrammar;
 }
 
 export const TASK_TIME_READING_FIELDS = [
@@ -111,13 +112,6 @@ export interface TaskTimeReading {
     readonly exactMinutes?: ExactMinutesRecords;
     readonly exactFloat?: ExactFloatRecords;
   };
-}
-
-interface StepEntity {
-  id: string;
-  type: string;
-  args: string[];
-  raw: string;
 }
 
 const STEP_TERMINATOR = 'END-ISO-10303-21;';
@@ -151,10 +145,19 @@ export function readIFC(
   assertIfcIntegrity(content);
   const buildingModel = () => new IfcParseError('building-model', labels.ifcBuildingModelUnsupported ??
     'This IFC file contains building model objects. Opening is blocked because saving would discard them. Edit the separate planning file and merge it with the building model afterwards.');
-  const grammar = stepFileGrammar(content);
+  let grammar = options.stepGrammarForContent;
+  let entities: StepEntity[] | undefined;
+  if (grammar === undefined && content.indexOf('\\') < 0 && content.indexOf('/') < 0) {
+    const scan = scanFirstDataSection(content);
+    if (scan !== undefined) {
+      grammar = scan.grammar;
+      entities = scan.entities;
+    }
+  }
+  if (grammar === undefined) grammar = stepFileGrammar(content);
   if (grammar.model) throw buildingModel();
   const literalStrings = grammar.failed || grammar.literalStrings;
-  const entities = parseSTEP(content, literalStrings);
+  if (entities === undefined) entities = parseSTEP(content, literalStrings, grammar);
   if (entities.some(entity => IFC_BUILDING_MODEL_TYPES.has(entity.type))) {
     throw buildingModel();
   }
@@ -864,7 +867,109 @@ function indexOfDataSection(content: string, literalStrings = false): number {
   return indexOfStepDataSection(content, literalStrings);
 }
 
-function parseSTEP(content: string, literalStrings: boolean): StepEntity[] {
+interface FirstDataScan {
+  entities: StepEntity[];
+  grammar: StepFileGrammar;
+}
+
+function scanComplexPartsModel(text: string, at: number, onModelWord: (word: string) => void): boolean {
+  const n = text.length;
+  let i = at + 1;
+  const digitsStart = i;
+  while (i < n) {
+    const c = text.charCodeAt(i);
+    if (!(c >= 48 && c <= 57)) break;
+    i++;
+  }
+  if (i === digitsStart) return false;
+  while (i < n && isSpaceCode(text.charCodeAt(i))) i++;
+  if (text.charCodeAt(i) !== CH_EQ) return false;
+  i++;
+  while (i < n && isSpaceCode(text.charCodeAt(i))) i++;
+  if (text.charCodeAt(i) !== CH_LPAREN) return false;
+  i++;
+  let depth = 1;
+  let wordStart = -1;
+  for (; i < n; i++) {
+    const c = text.charCodeAt(i);
+    if (c === CH_QUOTE) {
+      const skip = skipQuotedOrComment(text, i, false);
+      i = (skip < 0 ? n : skip) - 1;
+      continue;
+    }
+    if (isWordCode(c)) {
+      if (wordStart < 0) wordStart = i;
+      continue;
+    }
+    if (wordStart >= 0) {
+      if (depth === 1) onModelWord(text.slice(wordStart, i).toUpperCase());
+      wordStart = -1;
+    }
+    if (c === CH_LPAREN) depth++;
+    else if (c === CH_RPAREN) depth--;
+    else if (c === CH_SEMI && depth <= 0) return true;
+  }
+  return true;
+}
+
+function scanFirstDataSection(content: string): FirstDataScan | undefined {
+  const dataAt = indexOfStepDataSection(content, false);
+  if (dataAt < 0) return undefined;
+  const headEnd = dataAt + 'DATA;'.length;
+  const clean = content.slice(headEnd);
+  const entities: StepEntity[] = [];
+  let model = false;
+  let appLiteral: boolean | undefined;
+  let opsPset = false;
+  let endSecAt = -1;
+  for (let i = 0; i < clean.length;) {
+    const c = clean.charCodeAt(i);
+    if (isSpaceCode(c)) { i++; continue; }
+    if (c === CH_HASH) {
+      const next = readEntity(clean, i, entities, false);
+      if (next > 0) {
+        const entity = entities[entities.length - 1];
+        if (IFC_BUILDING_MODEL_TYPES.has(entity.type)) model = true;
+        if (entity.type === 'IFCAPPLICATION') {
+          if (appLiteral === undefined && stripQuotes(entity.args[3] || '') === 'OPS') {
+            appLiteral = stripQuotes(entity.args[1] || '') === OPS_LEGACY_LITERAL_APP_VERSION;
+          }
+        } else if (entity.type === 'IFCPROPERTYSET' && stripQuotes(entity.args[2] || '').startsWith('OPS_')) {
+          opsPset = true;
+        }
+        i = next;
+        continue;
+      }
+      if (!scanComplexPartsModel(clean, i, word => { if (IFC_BUILDING_MODEL_TYPES.has(word)) model = true; })) {
+        return undefined;
+      }
+      i++;
+      continue;
+    }
+    if (c === CH_E && clean.startsWith('ENDSEC;', i)) { endSecAt = headEnd + i; break; }
+    return undefined;
+  }
+  const grammar = new StepFileGrammar(false, false);
+  if (!grammar.runOutside(content, headEnd, endSecAt, { model, appLiteral, opsPset })) return undefined;
+  if (grammar.model) {
+    const verify = new StepFileGrammar(false, false);
+    verify.run(content);
+    verify.end(content.length);
+    grammar.model = verify.model;
+  }
+  return { entities, grammar };
+}
+
+function parseSTEP(content: string, literalStrings: boolean, grammar?: StepFileGrammar): StepEntity[] {
+  if (grammar !== undefined && !grammar.failed && !grammar.literalStrings && grammar.firstDataPlain
+    && !grammar.firstDataExotic && grammar.firstDataEntities.length > 0
+    && indexOfStepDataSection(content, false) === grammar.firstDataAt) {
+    return grammar.firstDataEntities;
+  }
+  return parseSTEPClassic(content, literalStrings);
+}
+
+function parseSTEPClassic(content: string, literalStrings: boolean): StepEntity[] {
   const entities: StepEntity[] = [];
   const dataAt = indexOfDataSection(content, literalStrings);
   if (dataAt < 0) {
@@ -2969,7 +3074,7 @@ function extractTimephasedDurationWalksMeta(
 
 export function readSchedulingProfile(content: string): SchedulingProfile | undefined {
   const grammar = stepFileGrammar(content);
-  const entities = parseSTEP(content, grammar.failed || grammar.literalStrings);
+  const entities = parseSTEP(content, grammar.failed || grammar.literalStrings, grammar);
   const entityMap = new Map<string, StepEntity>();
   for (const e of entities) entityMap.set(e.id, e);
   return extractSchedulingProfile(entities, entityMap);
