@@ -874,7 +874,12 @@ interface FirstDataScan {
 
 const CH_COMMA = 44;
 
-function readEntityFast(text: string, at: number, out: StepEntity[]): number {
+interface FastScanMeta {
+  appLiteral: boolean | undefined;
+  opsPset: boolean;
+}
+
+function readEntityFast(text: string, at: number, out: StepEntity[], meta?: FastScanMeta): number {
   const n = text.length;
   let i = at + 1;
   const idStart = i;
@@ -923,7 +928,17 @@ function readEntityFast(text: string, at: number, out: StepEntity[]): number {
         while (i < n && isSpaceCode(text.charCodeAt(i))) i++;
         if (text.charCodeAt(i) !== CH_SEMI) return -1;
         i++;
-        out.push({ id, type: type.toUpperCase(), args, raw: text.slice(at, i) });
+        const upper = type.toUpperCase();
+        out.push({ id, type: upper, args, raw: text.slice(at, i) });
+        if (meta !== undefined) {
+          if (upper === 'IFCAPPLICATION') {
+            if (meta.appLiteral === undefined && stripQuotes(args[3] || '') === 'OPS') {
+              meta.appLiteral = stripQuotes(args[1] || '') === OPS_LEGACY_LITERAL_APP_VERSION;
+            }
+          } else if (upper === 'IFCPROPERTYSET' && stripQuotes(args[2] || '').startsWith('OPS_')) {
+            meta.opsPset = true;
+          }
+        }
         return i;
       }
       continue;
@@ -983,23 +998,14 @@ function scanFirstDataSection(content: string): FirstDataScan | undefined {
   const clean = content.slice(headEnd);
   const entities: StepEntity[] = [];
   let model = false;
-  let appLiteral: boolean | undefined;
-  let opsPset = false;
+  const meta: FastScanMeta = { appLiteral: undefined, opsPset: false };
   let endSecAt = -1;
   for (let i = 0; i < clean.length;) {
     const c = clean.charCodeAt(i);
     if (c === CH_HASH) {
-      const next = readEntityFast(clean, i, entities);
+      const next = readEntityFast(clean, i, entities, meta);
       if (next === -2) return undefined;
       if (next > 0) {
-        const entity = entities[entities.length - 1];
-        if (entity.type === 'IFCAPPLICATION') {
-          if (appLiteral === undefined && stripQuotes(entity.args[3] || '') === 'OPS') {
-            appLiteral = stripQuotes(entity.args[1] || '') === OPS_LEGACY_LITERAL_APP_VERSION;
-          }
-        } else if (entity.type === 'IFCPROPERTYSET' && stripQuotes(entity.args[2] || '').startsWith('OPS_')) {
-          opsPset = true;
-        }
         i = next;
         continue;
       }
@@ -1010,9 +1016,10 @@ function scanFirstDataSection(content: string): FirstDataScan | undefined {
       continue;
     }
     if (c === CH_E && clean.startsWith('ENDSEC;', i)) { endSecAt = headEnd + i; break; }
-    if (isSpaceCode(c)) { i++; continue; }
+    if (c === 32 || (c >= 9 && c <= 13)) { i++; continue; }
     return undefined;
   }
+  const { appLiteral, opsPset } = meta;
   const grammar = new StepFileGrammar(false, false);
   if (!grammar.runOutside(content, headEnd, endSecAt, { model, appLiteral, opsPset })) return undefined;
   if (grammar.model) {
