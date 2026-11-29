@@ -872,6 +872,70 @@ interface FirstDataScan {
   grammar: StepFileGrammar;
 }
 
+const CH_COMMA = 44;
+
+function readEntityFast(text: string, at: number, out: StepEntity[]): number {
+  const n = text.length;
+  let i = at + 1;
+  const idStart = i;
+  while (i < n && isWordCode(text.charCodeAt(i))) i++;
+  if (i === idStart) return -1;
+  const id = text.slice(idStart, i);
+
+  while (i < n && isSpaceCode(text.charCodeAt(i))) i++;
+  if (text.charCodeAt(i) !== CH_EQ) return -1;
+  i++;
+  while (i < n && isSpaceCode(text.charCodeAt(i))) i++;
+
+  const typeStart = i;
+  while (i < n && isWordCode(text.charCodeAt(i))) i++;
+  if (i === typeStart) return -1;
+  const type = text.slice(typeStart, i);
+
+  while (i < n && isSpaceCode(text.charCodeAt(i))) i++;
+  if (text.charCodeAt(i) !== CH_LPAREN) return -1;
+  i++;
+
+  const args: string[] = [];
+  let segStart = i;
+  let depth = 1;
+  let inString = false;
+  for (; i < n; i++) {
+    const c = text.charCodeAt(i);
+    if (inString) {
+      if (c === CH_QUOTE) {
+        const nx = text.charCodeAt(i + 1);
+        if (nx === CH_QUOTE) { i++; continue; }
+        if (nx < 0x20 || nx === 0x7f || Number.isNaN(nx)) return -2;
+        inString = false;
+      } else if (c < 0x20 || c === 0x7f || c === 0x5c) return -2;
+      continue;
+    }
+    if (c === CH_QUOTE) { inString = true; continue; }
+    if (c === 0x5c) return -2;
+    if (c === CH_LPAREN) { depth++; continue; }
+    if (c === CH_RPAREN) {
+      depth--;
+      if (depth === 0) {
+        const tail = text.slice(segStart, i).trim();
+        if (tail !== '') args.push(tail);
+        i++;
+        while (i < n && isSpaceCode(text.charCodeAt(i))) i++;
+        if (text.charCodeAt(i) !== CH_SEMI) return -1;
+        i++;
+        out.push({ id, type: type.toUpperCase(), args, raw: text.slice(at, i) });
+        return i;
+      }
+      continue;
+    }
+    if (c === CH_COMMA && depth === 1) {
+      args.push(text.slice(segStart, i).trim());
+      segStart = i + 1;
+    }
+  }
+  return -1;
+}
+
 function scanComplexPartsModel(text: string, at: number, onModelWord: (word: string) => void): boolean {
   const n = text.length;
   let i = at + 1;
@@ -924,12 +988,11 @@ function scanFirstDataSection(content: string): FirstDataScan | undefined {
   let endSecAt = -1;
   for (let i = 0; i < clean.length;) {
     const c = clean.charCodeAt(i);
-    if (isSpaceCode(c)) { i++; continue; }
     if (c === CH_HASH) {
-      const next = readEntity(clean, i, entities, false);
+      const next = readEntityFast(clean, i, entities);
+      if (next === -2) return undefined;
       if (next > 0) {
         const entity = entities[entities.length - 1];
-        if (IFC_BUILDING_MODEL_TYPES.has(entity.type)) model = true;
         if (entity.type === 'IFCAPPLICATION') {
           if (appLiteral === undefined && stripQuotes(entity.args[3] || '') === 'OPS') {
             appLiteral = stripQuotes(entity.args[1] || '') === OPS_LEGACY_LITERAL_APP_VERSION;
@@ -947,6 +1010,7 @@ function scanFirstDataSection(content: string): FirstDataScan | undefined {
       continue;
     }
     if (c === CH_E && clean.startsWith('ENDSEC;', i)) { endSecAt = headEnd + i; break; }
+    if (isSpaceCode(c)) { i++; continue; }
     return undefined;
   }
   const grammar = new StepFileGrammar(false, false);

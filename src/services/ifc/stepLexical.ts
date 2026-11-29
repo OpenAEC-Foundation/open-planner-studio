@@ -25,10 +25,26 @@ export function stepString(state: StepStringState, c: number, literal = false): 
 }
 
 export function stepStringEnd(text: string, at: number, literal = false): number {
+  const n = text.length;
+  for (let i = at + 1; i < n; i++) {
+    const c = text.charCodeAt(i);
+    if (c === 0x27) {
+      const nx = text.charCodeAt(i + 1);
+      if (nx === 0x27) { i++; continue; }
+      if (literal) return i;
+      if (nx < 0x20 || nx === 0x7f || Number.isNaN(nx)) return stepStringEndMachine(text, at);
+      return i;
+    }
+    if (!literal && (c < 0x20 || c === 0x7f || c === 0x5c)) return stepStringEndMachine(text, at);
+  }
+  return -1;
+}
+
+function stepStringEndMachine(text: string, at: number): number {
   let state = StepStringState.Text;
   let quote = -1;
   for (let i = at + 1; i < text.length; i++) {
-    const next = stepString(state, text.charCodeAt(i), literal);
+    const next = stepString(state, text.charCodeAt(i));
     if (next === StepStringState.End) return quote;
     if (state !== StepStringState.Quote && next === StepStringState.Quote) quote = i;
     state = next;
