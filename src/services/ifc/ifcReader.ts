@@ -145,7 +145,6 @@ export function readIFC(
   assertIfcIntegrity(content);
   const buildingModel = () => new IfcParseError('building-model', labels.ifcBuildingModelUnsupported ??
     'This IFC file contains building model objects. Opening is blocked because saving would discard them. Edit the separate planning file and merge it with the building model afterwards.');
-  const __t = [performance.now()];
   let grammar = options.stepGrammarForContent;
   let entities: StepEntity[] | undefined;
   if (grammar === undefined) {
@@ -159,16 +158,13 @@ export function readIFC(
   if (grammar.model) throw buildingModel();
   const literalStrings = grammar.failed || grammar.literalStrings;
   if (entities === undefined) entities = parseSTEP(content, literalStrings, grammar);
-  __t.push(performance.now());
   if (entities.some(entity => IFC_BUILDING_MODEL_TYPES.has(entity.type))) {
     throw buildingModel();
   }
-  __t.push(performance.now());
   if (options.literalStepIds) {
     const literal = options.literalStepIds;
     decodeEntityStrings(entities.filter(e => !literal.has(e.id)), literalStrings);
   } else if (stringsAreStepEncoded(entities)) decodeEntityStrings(entities, literalStrings);
-  __t.push(performance.now());
   const entityMap = new Map<string, StepEntity>();
   for (const e of entities) {
     entityMap.set(e.id, e);
@@ -178,7 +174,6 @@ export function readIFC(
 
   const project = extractProject(entities, entityMap, labels, options);
   const fileSchemaName = readFileSchemaName(content, literalStrings);
-  __t.push(performance.now());
   if (isIfcSchemaId(fileSchemaName)) project.ifcSchema = fileSchemaName;
   const archiveRead = readXerArchiveOrIssue(entities, entityMap, options);
   const xerSource = archiveRead.source;
@@ -319,8 +314,6 @@ export function readIFC(
     .filter((e): e is StepEntity => !!e && stripQuotes(e.args[0] || '') === PROP.Project.TimeModel)
     .map(e => parseTypedValue(e.args[2] || '')).find((value): value is string => typeof value === 'string');
   const ifcLiteralCalendarIds = [...new Set([calendar, ...resourceCalendars].filter(cal => literalTimeCalendars.has(cal)).map(cal => cal.id))];
-  __t.push(performance.now());
-  console.error('IFCPROBE ' + JSON.stringify({ fast: entities !== undefined, p: __t.map((v, i) => +(v - __t[i - 1]).toFixed(1)) }));
   return {
     project, calendar, tasks, sequences, resources, assignments,
     ...(timeModel ? { timeModel } : {}),
@@ -912,50 +905,64 @@ function readEntityFast(text: string, at: number, out: StepEntity[], meta?: Fast
   let segStart = i;
   let depth = 1;
   let inString = false;
-  for (; i < n; i++) {
-    const c = text.charCodeAt(i);
+  for (;;) {
     if (inString) {
-      if (c === CH_QUOTE) {
-        const nx = text.charCodeAt(i + 1);
-        if (nx === CH_QUOTE) { i++; continue; }
-        if (nx < 0x20 || nx === 0x7f || Number.isNaN(nx)) return -2;
-        inString = false;
-      } else if (c < 0x20 || c === 0x7f || c === 0x5c) return -2;
-      continue;
-    }
-    if (c === CH_QUOTE) { inString = true; continue; }
-    if (c === 0x5c || c === CH_SLASH) return -2;
-    if (c === CH_LPAREN) { depth++; continue; }
-    if (c === CH_RPAREN) {
-      depth--;
-      if (depth === 0) {
-        const tail = text.slice(segStart, i).trim();
-        if (tail !== '') args.push(tail);
+      while (i < n) {
+        const c = text.charCodeAt(i);
+        if (c === CH_QUOTE) break;
+        if (c < 0x20 || c === 0x7f || c === 0x5c) return -2;
         i++;
-        while (i < n && isSpaceCode(text.charCodeAt(i))) i++;
-        if (text.charCodeAt(i) !== CH_SEMI) return -1;
-        i++;
-        const upper = type.toUpperCase();
-        out.push({ id, type: upper, args, raw: text.slice(at, i) });
-        if (meta !== undefined) {
-          if (upper === 'IFCAPPLICATION') {
-            if (meta.appLiteral === undefined && stripQuotes(args[3] || '') === 'OPS') {
-              meta.appLiteral = stripQuotes(args[1] || '') === OPS_LEGACY_LITERAL_APP_VERSION;
-            }
-          } else if (upper === 'IFCPROPERTYSET' && stripQuotes(args[2] || '').startsWith('OPS_')) {
-            meta.opsPset = true;
-          }
-        }
-        return i;
       }
+      if (i >= n) return -1;
+      const nx = text.charCodeAt(i + 1);
+      if (nx === CH_QUOTE) { i += 2; continue; }
+      if (nx < 0x20 || nx === 0x7f || Number.isNaN(nx)) return -2;
+      inString = false;
+      i++;
       continue;
     }
-    if (c === CH_COMMA && depth === 1) {
-      args.push(text.slice(segStart, i).trim());
-      segStart = i + 1;
+    while (i < n) {
+      const c = text.charCodeAt(i);
+      if (c === CH_QUOTE) { inString = true; i++; break; }
+      if (c > 0x2c) {
+        if (c === 0x5c || c === CH_SLASH) return -2;
+        i++;
+        continue;
+      }
+      if (c === CH_LPAREN) { depth++; i++; continue; }
+      if (c === CH_RPAREN) {
+        depth--;
+        if (depth === 0) {
+          const tail = text.slice(segStart, i).trim();
+          if (tail !== '') args.push(tail);
+          i++;
+          while (i < n && isSpaceCode(text.charCodeAt(i))) i++;
+          if (text.charCodeAt(i) !== CH_SEMI) return -1;
+          i++;
+          const upper = type.toUpperCase();
+          out.push({ id, type: upper, args, raw: text.slice(at, i) });
+          if (meta !== undefined) {
+            if (upper === 'IFCAPPLICATION') {
+              if (meta.appLiteral === undefined && stripQuotes(args[3] || '') === 'OPS') {
+                meta.appLiteral = stripQuotes(args[1] || '') === OPS_LEGACY_LITERAL_APP_VERSION;
+              }
+            } else if (upper === 'IFCPROPERTYSET' && stripQuotes(args[2] || '').startsWith('OPS_')) {
+              meta.opsPset = true;
+            }
+          }
+          return i;
+        }
+        i++;
+        continue;
+      }
+      if (c === CH_COMMA && depth === 1) {
+        args.push(text.slice(segStart, i).trim());
+        segStart = i + 1;
+      }
+      i++;
     }
+    if (i >= n) return -1;
   }
-  return -1;
 }
 
 function scanComplexPartsModel(text: string, at: number, onModelWord: (word: string) => void): boolean {
