@@ -28,7 +28,6 @@ export interface WorkerMirror {
 
 export type IfcSaveResult =
   | { readonly kind: 'writer'; readonly bytes: Uint8Array; readonly literalCalendarIds: readonly string[]; readonly sha256?: string }
-  | { readonly kind: 'writer'; readonly content: string; readonly literalCalendarIds: readonly string[] }
   | { readonly kind: 'merge'; readonly prepared: PreparedIfcWrite }
   | { readonly kind: 'merge-unchanged'; readonly literalCalendarIds: readonly string[] };
 
@@ -54,16 +53,11 @@ export interface IfcSaveWireError {
   readonly data: Readonly<Record<string, unknown>>;
 }
 
-const wantsBytes = (job: IfcSaveJob): boolean => job.kind === 'writer' && !!(job.hashBytes || job.outputBytes);
-
 export async function runIfcSaveJob(job: IfcSaveJob): Promise<IfcSaveResult> {
   const output = await computeIfcOutputHere(job);
   if (!output.prepared) {
-    const { content, literalCalendarIds } = output;
-    if (!wantsBytes(job)) return { kind: 'writer', content, literalCalendarIds };
-    const bytes = output.bytes ?? new TextEncoder().encode(content);
-    return job.kind === 'writer' && job.hashBytes
-      ? { kind: 'writer', bytes, literalCalendarIds, sha256: await precomputeSha256(bytes) } : { kind: 'writer', bytes, literalCalendarIds };
+    const writer = { kind: 'writer', bytes: new TextEncoder().encode(output.content), literalCalendarIds: output.literalCalendarIds } as const;
+    return job.kind === 'writer' && job.hashBytes ? { ...writer, sha256: await precomputeSha256(writer.bytes) } : writer;
   }
   if (job.kind === 'merge' && output.prepared.source === job.source) {
     return { kind: 'merge-unchanged', literalCalendarIds: output.prepared.literalCalendarIds };
@@ -75,7 +69,6 @@ export function resultTransfer(result: IfcSaveResult): ArrayBuffer[] {
   if (result.kind === 'merge-unchanged') return [];
   const references = result.kind === 'merge' ? result.prepared.source.foreignReferences : undefined;
   const changes = result.kind === 'merge' ? result.prepared.foreignChanges ?? [] : [];
-  if (result.kind === 'writer' && 'content' in result) return [];
   const views = result.kind === 'writer' ? [result.bytes] : [result.prepared.bytes, result.prepared.source.bytes,
     result.prepared.source.chunkStarts, result.prepared.source.chunkIds, result.prepared.source.classes,
     ...(references ? [references.stepIds, references.groupStart, references.groupSize, references.targetStart, references.targets] : []),
@@ -133,10 +126,8 @@ const isElementLinkMap = (value: unknown): boolean => value instanceof Map
 
 export function resultFits(job: IfcSaveJob, result: unknown): result is IfcSaveResult {
   if (!isRecord(result)) return false;
-  if (result.kind === 'writer') return job.kind === 'writer' && isStringList(result.literalCalendarIds)
-    && (wantsBytes(job) ? result.bytes instanceof Uint8Array && result.content === undefined
-        && (job.hashBytes ? typeof result.sha256 === 'string' : result.sha256 === undefined)
-      : typeof result.content === 'string' && result.bytes === undefined && result.sha256 === undefined);
+  if (result.kind === 'writer') return job.kind === 'writer' && result.bytes instanceof Uint8Array && isStringList(result.literalCalendarIds)
+    && (job.hashBytes ? typeof result.sha256 === 'string' : result.sha256 === undefined);
   if (job.kind !== 'merge') return false;
   if (result.kind === 'merge-unchanged') return isStringList(result.literalCalendarIds);
   if (result.kind !== 'merge' || !isRecord(result.prepared)) return false;
@@ -162,10 +153,7 @@ export function wireErrorFits(error: unknown): error is IfcSaveWireError {
 }
 
 export function outputFromResult(job: IfcSaveJob, result: IfcSaveResult): IfcOutput {
-  if (result.kind === 'writer') {
-    return 'content' in result ? { content: result.content, literalCalendarIds: result.literalCalendarIds }
-      : writerOutput(result.bytes, result.literalCalendarIds, result.sha256);
-  }
+  if (result.kind === 'writer') return writerOutput(result.bytes, result.literalCalendarIds, result.sha256);
   if (job.kind !== 'merge') throw new Error('Opslagworker: een merge-antwoord op een writer-verzoek.');
   if (result.kind === 'merge-unchanged') {
     const { source } = job;

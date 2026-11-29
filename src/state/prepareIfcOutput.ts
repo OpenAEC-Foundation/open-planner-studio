@@ -18,7 +18,7 @@ export type IfcOutput =
   | { readonly content?: never; readonly bytes?: never; readonly sha256?: never; readonly literalCalendarIds: readonly string[]; readonly prepared: PreparedIfcWrite };
 
 export type IfcSaveJob =
-  | { readonly kind: 'writer'; readonly input: IFCWriteInput; readonly hashBytes?: true; readonly outputBytes?: true; readonly format?: 'ifcx' }
+  | { readonly kind: 'writer'; readonly input: IFCWriteInput; readonly hashBytes?: true; readonly format?: 'ifcx' }
   | { readonly kind: 'merge'; readonly input: IFCWriteInput; readonly source: IfcSource };
 
 export type IfcOutputCompute = (job: IfcSaveJob, stop?: AbortSignal) => Promise<IfcOutput>;

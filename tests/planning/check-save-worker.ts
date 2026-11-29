@@ -214,7 +214,6 @@ const changedMergeJob: IfcSaveJob = {
   kind: 'merge', input: { ...await lengthen(fixtureInput, lengthenedTask(fixtureInput).id), writeMode: 'merge' }, source: fixtureState.ifcSource!,
 };
 const writerJob: IfcSaveJob = { kind: 'writer', input: { ...plan1000!, writeMode: 'merge' } };
-const hashedWriterJob: IfcSaveJob = { ...writerJob, hashBytes: true };
 
 await check('dezelfde fouten over de grens: writer, scanner en de merge zelf', async () => {
   const zoned = readFileSync(join(root, 'tests/planning/fixtures/periode-oude-minuutfractie.ifc'), 'utf8')
@@ -304,7 +303,7 @@ await checkWithTimers('de worker sterft, overschrijdt de tijd of antwoordt verke
     assert.equal(workers.length, 2, `${label}: de volgende opslag krijgt een nieuwe worker`);
     workers[1]!.start();
     await workers[1]!.answer(0);
-    assert.equal(typeof (await next).content, 'string', `${label}: de nieuwe worker rekent`);
+    assert.ok((await next).bytes, `${label}: de nieuwe worker rekent`);
     client.dispose();
   }
   // Ook een verzoek dat niet over de grens kan, is een fout en geen terugval.
@@ -511,6 +510,7 @@ await check('twee verzoeken in de rij: het tweede wacht zijn beurt af, krijgt na
   }
 });
 
+/** Rekende de hoofdthread (de terugval)? Die geeft tekst zonder bytes; een antwoord van de worker draagt altijd bytes. */
 const onMainThread = (result: Outcome) => 'output' in result && !result.output.prepared && result.output.bytes === undefined
   && typeof result.output.content === 'string';
 
@@ -551,7 +551,7 @@ await checkWithTimers('knownbug 1936: een latere startfout. Een gewoon verzoek v
       assert.equal(scripted.workers[0]!.terminated, true, `${label}: de eerste worker is gestopt`);
       const brokenPort = () => (kind === 'throws' || kind === 'null' ? undefined : scripted.workers.at(-1));
       // Een gewoon verzoek: de verse worker start niet, dus rekent de hoofdthread, met dezelfde uitkomst (main).
-      const plainRun = outcome(() => scripted.client.compute(hashedWriterJob));
+      const plainRun = outcome(() => scripted.client.compute(writerJob));
       if (kind === 'silent') {
         await turn();
         mock.timers.tick(startTimeoutMs);
@@ -562,7 +562,7 @@ await checkWithTimers('knownbug 1936: een latere startfout. Een gewoon verzoek v
       assert.equal(scripted.created(), 2, `${label}, gewoon: één poging`);
       if (brokenPort()) assert.equal(brokenPort()!.terminated, true, `${label}: de worker die niet startte is gestopt`);
       // Daarna rekenen gewone verzoeken de rest van de sessie op de hoofdthread, zoals op main.
-      const again = await outcome(() => scripted.client.compute(hashedWriterJob));
+      const again = await outcome(() => scripted.client.compute(writerJob));
       assert.ok(onMainThread(again), `${label}, gewoon daarna: weer de hoofdthread`);
       assert.equal(scripted.created(), 2, `${label}, gewoon daarna: geen nieuwe worker`);
       // Een merge daarna: wel een nieuwe worker, en die start niet: een fout, nooit de hoofdthread.
@@ -584,7 +584,7 @@ await checkWithTimers('knownbug 1936: een latere startfout. Een gewoon verzoek v
       assert.equal(scripted.workers.at(-1)!.requests.length, 1, `${label}: de nieuwe worker rekende de merge`);
       assert.equal(scripted.workers.at(-1)!.terminated, true, `${label}: en stopte daarna`);
       // Een gewoon verzoek blijft op de hoofdthread.
-      assert.ok(onMainThread(await outcome(() => scripted.client.compute(hashedWriterJob))), `${label}: gewoon blijft op de hoofdthread`);
+      assert.ok(onMainThread(await outcome(() => scripted.client.compute(writerJob))), `${label}: gewoon blijft op de hoofdthread`);
       assert.equal(scripted.created(), 4, `${label}: geen worker voor een gewoon verzoek`);
       scripted.client.dispose();
     }
@@ -630,7 +630,7 @@ await checkWithTimers('één starttijd voor elke worker; na started geldt de rek
   assert.equal(scripted.workers[3]!.terminated, true, 'op de rekengrens stopt de worker');
   assert.ok(isWorkerError(await late, 'timeout'), 'geen antwoord binnen de rekentijd');
   // Een gewoon verzoek met een worker die niet start, valt na dezelfde starttijd terug.
-  const plain = settled(scripted.client.compute(hashedWriterJob));
+  const plain = settled(scripted.client.compute(writerJob));
   await turn();
   mock.timers.tick(startTimeoutMs - 1);
   await turn();

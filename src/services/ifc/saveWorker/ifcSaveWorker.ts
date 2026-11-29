@@ -6,7 +6,6 @@ import {
   type IfcSaveResponse, type IfcSaveResult, type IfcSaveWireJob, type IfcSaveWorkerRequest,
 } from './ifcSaveProtocol';
 import { IfcSaveWorkerError } from './ifcSaveWorkerError';
-import { isTauri } from '@/utils/platform';
 import { encodeInputDelta, type EncodedDelta, type MirroredInput } from './writerInputMirror';
 
 export type IfcSaveWorkerPort = Pick<Worker, 'postMessage' | 'terminate' | 'onmessage' | 'onerror' | 'onmessageerror'>;
@@ -133,8 +132,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     });
   };
 
-  const compute: IfcOutputCompute = (asked, stop) => {
-    const job: IfcSaveJob = asked.kind === 'writer' && !asked.hashBytes && isTauri() ? { ...asked, outputBytes: true } : asked;
+  const compute: IfcOutputCompute = (job, stop) => {
     const run = tail.then(async () => {
       if (disposed) throw disposedError();
       if (stop?.aborted) throw stop.reason;

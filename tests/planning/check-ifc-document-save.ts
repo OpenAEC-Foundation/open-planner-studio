@@ -2151,8 +2151,8 @@ await check('de app geeft de berekenfunctie van de opslagworker onvoorwaardelijk
     reseed(41); const output = await compute({ kind: 'writer', input });
     assert.equal(workers.length, 1, 'de app startte zijn opslagworker');
     assert.deepEqual(workers[0]!.requests.map(r => r.job.kind), ['writer'], 'de gewone writer rekende in de worker');
-    assert(!output.prepared && output.bytes === undefined && typeof output.content === 'string', 'zonder hashvraag geeft de worker de tekst');
-    assert.equal(hash(new TextEncoder().encode(output.content)), hash(new TextEncoder().encode(main)), 'dezelfde bytes als de hoofdthread');
+    assert(!output.prepared && output.bytes instanceof Uint8Array, 'de uitkomst draagt de bytes uit de worker');
+    assert.equal(hash(output.bytes), hash(new TextEncoder().encode(main)), 'dezelfde bytes als de hoofdthread');
   } finally { g.Worker = previous; }
 });
 
