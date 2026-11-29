@@ -2,7 +2,7 @@ import { bindDefaultGridTransactionStore } from './gridTransaction';
 import { mountedPendingTextEdits } from './pendingTextEdits';
 import { createAppStoreContext } from './appStoreFactory';
 import { createIfcSaveWorker } from '@/services/ifc/saveWorker/ifcSaveWorker';
-import { cachedIfcSaveCompute, installSaveOutputPrecompute } from './saveOutputCache';
+import { createSaveOutputCache, installSaveOutputPrecompute } from './saveOutputCache';
 
 export {
   createAppStoreContext, createAppStore,
@@ -10,11 +10,13 @@ export {
 } from './appStoreFactory';
 
 const ifcSaveWorker = createIfcSaveWorker();
-const ifcSaveCompute = typeof Worker === 'undefined' ? ifcSaveWorker.compute : cachedIfcSaveCompute(ifcSaveWorker.compute);
+const inBrowser = typeof Worker !== 'undefined' && typeof requestIdleCallback === 'function';
+const saveOutputCache = inBrowser ? createSaveOutputCache(ifcSaveWorker.compute) : null;
+const ifcSaveCompute = saveOutputCache ? saveOutputCache.compute : ifcSaveWorker.compute;
 
 export const appStoreContext = createAppStoreContext({
   pendingTextEdits: mountedPendingTextEdits, ifcSaveCompute, ifcxClassify: ifcSaveWorker.classifyIfcx,
 });
 export const useAppStore = appStoreContext.store;
 bindDefaultGridTransactionStore(useAppStore.getState, useAppStore.setState);
-installSaveOutputPrecompute(useAppStore, ifcSaveCompute, () => ifcSaveWorker.usesWorker());
+if (saveOutputCache) installSaveOutputPrecompute(useAppStore, saveOutputCache.backgroundCompute, () => ifcSaveWorker.usesWorker());

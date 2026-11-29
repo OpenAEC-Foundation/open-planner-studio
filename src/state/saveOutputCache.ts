@@ -7,7 +7,7 @@ import type { AppStore } from '@/state/appStoreFactory';
 type WriterJob = Extract<IfcSaveJob, { kind: 'writer' }>;
 
 const CACHE_LIMIT = 3;
-const PRECOMPUTE_DELAY_MS = 300;
+const IDLE_TIMEOUT_MS = 1000;
 
 function sameWriterInput(a: IFCWriteInput, b: IFCWriteInput): boolean {
   const keysA = Object.keys(a);
@@ -22,9 +22,14 @@ function sameWriterJob(a: WriterJob, b: WriterJob): boolean {
   return !!a.hashBytes === !!b.hashBytes && a.format === b.format && sameWriterInput(a.input, b.input);
 }
 
-export function cachedIfcSaveCompute(compute: IfcOutputCompute): IfcOutputCompute {
-  const entries: { job: WriterJob; run: Promise<IfcOutput> }[] = [];
-  return (job, stop) => {
+export interface SaveOutputCache {
+  readonly compute: IfcOutputCompute;
+  readonly backgroundCompute: IfcOutputCompute;
+}
+
+export function createSaveOutputCache(compute: IfcOutputCompute): SaveOutputCache {
+  const entries: { job: WriterJob; run: Promise<IfcOutput>; abort: (() => void) | null }[] = [];
+  const ask = (job: IfcSaveJob, stop: AbortSignal | undefined, background: boolean): Promise<IfcOutput> => {
     if (job.kind !== 'writer') return compute(job, stop);
     if (stop?.aborted) return Promise.reject(stop.reason);
     const hit = entries.find(entry => sameWriterJob(entry.job, job));
@@ -32,38 +37,35 @@ export function cachedIfcSaveCompute(compute: IfcOutputCompute): IfcOutputComput
       console.error(`DBG hit t=${Math.round(performance.now())} entries=${entries.length}`);
       return hit.run;
     }
-    console.error(`DBG miss t=${Math.round(performance.now())} entries=${entries.length} tasks=${job.input.tasks?.length} stack=${(new Error().stack ?? '').split('\n').slice(2, 7).join(' <- ')}`);
-    for (const entry of entries) {
-      const a = entry.job.input as unknown as Record<string, unknown>;
-      const b = job.input as unknown as Record<string, unknown>;
-      const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
-      const diffs = [...keys].filter(key => a[key] !== b[key]);
-      console.error(`DBG entry t=${Math.round(performance.now())} diff=[${diffs.join(',')}]`);
-    }
-    const run = compute(job, stop).catch((error: unknown) => {
+    console.error(`DBG miss t=${Math.round(performance.now())} entries=${entries.length} bg=${background} tasks=${job.input.tasks?.length} stack=${(new Error().stack ?? '').split('\n').slice(2, 6).join(' <- ')}`);
+    for (const entry of entries) entry.abort?.();
+    const controller = background ? new AbortController() : null;
+    const run = compute(job, stop ?? controller?.signal).catch((error: unknown) => {
       const at = entries.findIndex(entry => entry.run === run);
       if (at >= 0) entries.splice(at, 1);
       throw error;
     });
-    entries.unshift({ job, run });
+    entries.unshift({ job, run, abort: controller ? () => controller.abort(new Error('vervangen door een recentere job')) : null });
     if (entries.length > CACHE_LIMIT) entries.length = CACHE_LIMIT;
     return run;
+  };
+  return {
+    compute: (job, stop) => ask(job, stop, false),
+    backgroundCompute: (job, stop) => ask(job, stop, true),
   };
 }
 
 export function installSaveOutputPrecompute(store: AppStore, compute: IfcOutputCompute, enabled: () => boolean): () => void {
-  if (typeof Worker === 'undefined') return () => undefined;
+  if (typeof Worker === 'undefined' || typeof requestIdleCallback !== 'function') return () => undefined;
   let matches: ((current: IFCSaveSource) => boolean) | null = null;
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  let frame = 0;
+  let pending = 0;
   const cancel = () => {
-    if (timer !== null) clearTimeout(timer);
-    timer = null;
-    if (frame) cancelAnimationFrame(frame);
-    frame = 0;
+    if (!pending) return;
+    cancelIdleCallback(pending);
+    pending = 0;
   };
   const precompute = () => {
-    frame = 0;
+    pending = 0;
     if (!enabled()) return;
     try {
       const state = store.getState();
@@ -83,12 +85,7 @@ export function installSaveOutputPrecompute(store: AppStore, compute: IfcOutputC
     if (matches && matches(state)) return;
     matches = unchangedSaveFields(state);
     cancel();
-    timer = setTimeout(() => {
-      timer = null;
-      frame = requestAnimationFrame(() => {
-        frame = requestAnimationFrame(precompute);
-      });
-    }, PRECOMPUTE_DELAY_MS);
+    pending = requestIdleCallback(precompute, { timeout: IDLE_TIMEOUT_MS });
   };
   const unsubscribe = store.subscribe(schedule);
   schedule();
