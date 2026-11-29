@@ -29,16 +29,16 @@ export function cachedIfcSaveCompute(compute: IfcOutputCompute): IfcOutputComput
     if (stop?.aborted) return Promise.reject(stop.reason);
     const hit = entries.find(entry => sameWriterJob(entry.job, job));
     if (hit) {
-      console.error(`DBG cache-hit entries=${entries.length}`);
+      console.error(`DBG hit t=${Math.round(performance.now())} entries=${entries.length}`);
       return hit.run;
     }
-    console.error(`DBG cache-miss entries=${entries.length} kind=${job.kind} format=${job.format} hash=${!!job.hashBytes} tasks=${job.input.tasks?.length}`);
+    console.error(`DBG miss t=${Math.round(performance.now())} entries=${entries.length} tasks=${job.input.tasks?.length} stack=${(new Error().stack ?? '').split('\n').slice(2, 7).join(' <- ')}`);
     for (const entry of entries) {
       const a = entry.job.input as unknown as Record<string, unknown>;
       const b = job.input as unknown as Record<string, unknown>;
       const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
       const diffs = [...keys].filter(key => a[key] !== b[key]);
-      console.error(`DBG entry diff=[${diffs.join(',')}] fmt=${entry.job.format}/${job.format} hash=${!!entry.job.hashBytes}/${!!job.hashBytes} tasks=${(entry.job.input.tasks as unknown[]).length}`);
+      console.error(`DBG entry t=${Math.round(performance.now())} diff=[${diffs.join(',')}]`);
     }
     const run = compute(job, stop).catch((error: unknown) => {
       const at = entries.findIndex(entry => entry.run === run);
@@ -71,7 +71,7 @@ export function installSaveOutputPrecompute(store: AppStore, compute: IfcOutputC
       const format = outputFormat(state, state.ui.featureFlags);
       const references = format === 'ifcx' ? state.ifcxReferences : null;
       const input = buildWriteIFCInput(state, 'merge');
-      console.error(`DBG precompute format=${format} tasks=${input.tasks?.length} refs=${references ? 'ja' : 'nee'}`);
+      console.error(`DBG precompute t=${Math.round(performance.now())} format=${format} tasks=${input.tasks?.length}`);
       void prepareIfcOutput(state, references ? { ...input, ...references } : input, undefined,
         documentSaveCompute(state.ui.featureFlags, compute, format)).catch(() => undefined);
     } catch {
