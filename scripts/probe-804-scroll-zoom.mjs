@@ -146,8 +146,15 @@ async function route(build, baseUrl, ds, buf, dpr, rep) {
     record.view = await ev(() => { const v = window.__OPS__.store.getState().view; return { zoom: v.zoom, scrollY: v.scrollY }; });
     const png = await canvas.evaluate(c => c.toDataURL('image/png'));
     const bytes = Buffer.from(png.split(',')[1], 'base64');
-    const sizeInfo = await canvas.evaluate(c => ({ w: c.width, h: c.height, cssW: c.getBoundingClientRect().width, cssH: c.getBoundingClientRect().height }));
-    record.canvas = { ...sizeInfo, sha256: createHash('sha256').update(bytes).digest('hex') };
+    const sizeInfo = await canvas.evaluate(async c => {
+      const ctx = c.getContext('2d');
+      const m = ctx.getTransform();
+      const data = ctx.getImageData(0, 0, c.width, c.height).data;
+      const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
+      return { w: c.width, h: c.height, cssW: c.getBoundingClientRect().width, cssH: c.getBoundingClientRect().height,
+        transform: [m.a, m.b, m.c, m.d, m.e, m.f], pixelSha256: [...digest].map(b => b.toString(16).padStart(2, '0')).join('') };
+    });
+    record.canvas = { ...sizeInfo, pngSha256: createHash('sha256').update(bytes).digest('hex') };
     if (rep === 0) writeFileSync(join(OUT, `canvas-${build.label}-${ds.size}-dpr${dpr}.png`), bytes);
   } catch (e) {
     record.error = e instanceof Error ? e.message.split('\n')[0] : String(e);
@@ -169,7 +176,7 @@ for (const ds of datasets) {
         const med = xs => { const s = xs.filter(x => x != null).sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : null; };
         rec.scrollMedian = med(rec.scroll.map(s => s.lat));
         rec.zoomMedian = med(rec.zoom.map(s => s.lat));
-        console.log(`${build.label} size=${ds.size} dpr=${dpr} rep=${rep} scroll=${rec.scrollMedian?.toFixed(1)} zoom=${rec.zoomMedian?.toFixed(1)} paints=${rec.totalPaints} canvas=${rec.canvas?.sha256?.slice(0, 12)} ${rec.error ?? ''}`);
+        console.log(`${build.label} size=${ds.size} dpr=${dpr} rep=${rep} scroll=${rec.scrollMedian?.toFixed(1)} zoom=${rec.zoomMedian?.toFixed(1)} paints=${rec.totalPaints} pixels=${rec.canvas?.pixelSha256?.slice(0, 12)} backing=${rec.canvas?.w}x${rec.canvas?.h} css=${rec.canvas?.cssW}x${rec.canvas?.cssH} ${rec.error ?? ''}`);
         results.push(rec);
       }
     }
