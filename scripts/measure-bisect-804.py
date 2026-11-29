@@ -1,5 +1,6 @@
 import hashlib
 import json
+import math
 import os
 import statistics
 import subprocess
@@ -12,6 +13,7 @@ SIZES = [1000, 10000]
 REPEATS = 3
 SKIP = "f5,level,autosave,saveAs,recovery"
 STEPS = {"open": "Openen tot Gantt", "scroll": "Scrollen", "zoom": "Zoomen", "save": "Ctrl+S na bewerking"}
+EXPECTED_PAINTS = {"scroll": 30, "zoom": 16}
 
 
 def measure(head, label, build, cache, size, rep):
@@ -46,16 +48,24 @@ def measure(head, label, build, cache, size, rep):
 
 
 def samples(records, label, size, step):
-    times, tasks, errors = [], [], []
-    field = "frameMedianMs" if step in ("scroll", "zoom") else "ms"
+    times, tasks, errors, missed = [], [], [], []
+    expected = EXPECTED_PAINTS.get(step)
+    field = "frameMedianMs" if expected else "ms"
     for record in records:
         if record["label"] != label or record["size"] != size:
             continue
         results = record.get("result", {}).get("results", [])
-        run = results[0]["runs"][0] if results else {}
+        runs = results[0].get("runs", []) if results else []
+        run = runs[0] if runs else {}
         phase = run.get("phases", {}).get(step, {})
-        if phase.get("ok") and isinstance(phase.get(field), (int, float)):
-            times.append(phase[field])
+        if expected:
+            missed.append(str(phase.get("noPaint", "?")))
+            if phase.get("ok") and (phase.get("steps") != expected or phase.get("noPaint") != 0):
+                errors.append(f"{phase.get('steps', '?')}/{expected} tekeningen geregistreerd, {missed[-1]} gemist")
+                continue
+        value = phase.get(field)
+        if phase.get("ok") and type(value) in (int, float) and math.isfinite(value) and value >= 0:
+            times.append(value)
             if "longestTaskMs" in phase:
                 tasks.append(phase["longestTaskMs"])
         else:
@@ -63,7 +73,7 @@ def samples(records, label, size, step):
             if not reason:
                 reason = record.get("error") or next((s for s in record.get("logTail", []) if "Error:" in s), "meetpunt niet bereikt")
             errors.append(str(reason).splitlines()[0][:190])
-    return times, tasks, errors
+    return times, tasks, errors, missed
 
 
 def stats(values):
@@ -75,20 +85,21 @@ def render(data):
     labels = data["labels"]
     base = labels[0]
     lines = ["# Bisect scenario B (schakelaars uit, IFC, geen model)", "",
-             "Per stap mediaan (minimum–maximum) in ms over de herhalingen en de verhouding met de basis (eerste revisie) van dezelfde run.", ""]
+             f"Per stap mediaan (minimum–maximum) in ms. Een scrollherhaling vereist alle {EXPECTED_PAINTS['scroll']} tekeningen "
+             f"en een zoomherhaling alle {EXPECTED_PAINTS['zoom']}. Een verhouding vereist {REPEATS} volledige herhalingen voor zowel de revisie als de basis.", ""]
     for step, title in STEPS.items():
         lines += [f"## {title}", "",
-                  "| Revisie | Taken | Geslaagd | Tijd (ms) | Langste taak (ms) | × basis | Fout |",
-                  "|---|---:|---:|---:|---:|---:|---|"]
+                  "| Revisie | Taken | Geslaagd | Gemiste tekeningen per herhaling | Tijd (ms) | Langste taak (ms) | × basis | Fout |",
+                  "|---|---:|---:|---|---:|---:|---:|---|"]
         for label in labels:
             for size in SIZES:
-                times, tasks, errors = samples(records, label, size, step)
+                times, tasks, errors, missed = samples(records, label, size, step)
                 ref = samples(records, base, size, step)[0]
                 factor = None
                 if len(times) == REPEATS and len(ref) == REPEATS and statistics.median(ref) > 0:
                     factor = statistics.median(times) / statistics.median(ref)
                 error = " / ".join(dict.fromkeys(errors)).replace("|", "&#124;")
-                lines.append(f"| {label} | {size} | {len(times)}/{REPEATS} | {stats(times)} | {stats(tasks)} | "
+                lines.append(f"| {label} | {size} | {len(times)}/{REPEATS} | {', '.join(missed) or '—'} | {stats(times)} | {stats(tasks)} | "
                              + ("—" if factor is None else f"{factor:.3f}") + f" | {error} |")
         lines.append("")
     return "\n".join(lines) + "\n"
@@ -118,8 +129,10 @@ def main():
                 path.write_text(json.dumps(data, ensure_ascii=False, indent=2))
                 (output / "tabel.md").write_text(render(data))
     failures = [r for r in data["runs"] if r.get("exit") != 0]
-    print(f"{len(data['runs'])} routes, {len(failures)} met fouten.")
-    return int(bool(failures) or len(data["runs"]) != len(builds) * len(SIZES) * REPEATS)
+    incomplete = sum(len(samples(data["runs"], label, size, step)[0]) != REPEATS
+                     for label, _ in builds for size in SIZES for step in STEPS)
+    print(f"{len(data['runs'])} routes, {len(failures)} met fouten, {incomplete} onvolledige meetreeksen.")
+    return int(bool(failures or incomplete) or len(data["runs"]) != len(builds) * len(SIZES) * REPEATS)
 
 
 if __name__ == "__main__":

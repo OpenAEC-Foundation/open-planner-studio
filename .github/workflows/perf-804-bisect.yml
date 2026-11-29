@@ -19,7 +19,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  tabeltest:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: python3 -B tests/performance/test_measure_bisect_804.py
   meten:
+    needs: tabeltest
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-22.04
     timeout-minutes: 350
