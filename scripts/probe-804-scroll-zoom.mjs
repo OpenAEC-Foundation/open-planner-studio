@@ -147,6 +147,15 @@ async function route(build, baseUrl, ds, buf, dpr, rep) {
     record.paintsAfterScroll = lateScroll;
     record.devicePixelRatio = await ev(() => window.devicePixelRatio);
     record.view = await ev(() => { const v = window.__OPS__.store.getState().view; return { zoom: v.zoom, scrollY: v.scrollY }; });
+    await page.mouse.move(2, 2);
+    await quiet(1500);
+    const snapshot = () => canvas.evaluate(async c => {
+      const data = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      return [...new Uint8Array(await crypto.subtle.digest('SHA-256', data))].map(b => b.toString(16).padStart(2, '0')).join('');
+    });
+    const first = await snapshot();
+    await quiet(1500);
+    record.stableSnapshot = first === await snapshot();
     const png = await canvas.evaluate(c => c.toDataURL('image/png'));
     const bytes = Buffer.from(png.split(',')[1], 'base64');
     const sizeInfo = await canvas.evaluate(async c => {
@@ -179,7 +188,7 @@ for (const ds of datasets) {
         const med = xs => { const s = xs.filter(x => x != null).sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : null; };
         rec.scrollMedian = med(rec.scroll.map(s => s.lat));
         rec.zoomMedian = med(rec.zoom.map(s => s.lat));
-        console.log(`${build.label} size=${ds.size} dpr=${dpr} rep=${rep} scroll=${rec.scrollMedian?.toFixed(1)} zoom=${rec.zoomMedian?.toFixed(1)} paints=${rec.totalPaints} pixels=${rec.canvas?.pixelSha256?.slice(0, 12)} windowDpr=${rec.devicePixelRatio} backing=${rec.canvas?.w}x${rec.canvas?.h} css=${rec.canvas?.cssW}x${rec.canvas?.cssH} ${rec.error ?? ''}`);
+        console.log(`${build.label} size=${ds.size} dpr=${dpr} rep=${rep} scroll=${rec.scrollMedian?.toFixed(1)} zoom=${rec.zoomMedian?.toFixed(1)} paints=${rec.totalPaints} pixels=${rec.canvas?.pixelSha256?.slice(0, 12)} stable=${rec.stableSnapshot} windowDpr=${rec.devicePixelRatio} backing=${rec.canvas?.w}x${rec.canvas?.h} css=${rec.canvas?.cssW}x${rec.canvas?.cssH} ${rec.error ?? ''}`);
         results.push(rec);
       }
     }
