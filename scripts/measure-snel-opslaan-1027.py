@@ -8,11 +8,25 @@ import time
 from pathlib import Path
 
 
-SIZES = [1000, 10000]
+SIZES = [1000, 5000, 10000]
 REPEATS = int(os.environ.get("REPEATS", "3"))
 FLAGS = os.environ.get("FLAGS", "").strip()
-SKIP = "f5,level,autosave,saveAs,recovery"
-STEPS = {"open": "Openen tot Gantt", "scroll": "Scrollen", "zoom": "Zoomen", "save": "Ctrl+S na bewerking"}
+SKIP = "f5,level,recovery"
+STEPS = {"open": "Openen tot Gantt", "scroll": "Scrollen", "zoom": "Zoomen",
+         "edit": "Langste taak binnen 2 s na hernoemen", "save": "Ctrl+S na bewerking",
+         "saveAs": "Opslaan als na bewerking", "fileAutoSave": "Automatisch opslaan naar eigen bestand"}
+PATCH = Path(__file__).resolve().with_name("measure-snel-opslaan-1027-bewerken.patch")
+
+
+def patch_harness(head):
+    check = subprocess.run(["git", "apply", "--check", str(PATCH)], cwd=head, capture_output=True, text=True)
+    if check.returncode == 0:
+        subprocess.run(["git", "apply", str(PATCH)], cwd=head, check=True)
+        print("Harness: meting na hernoemen toegevoegd", flush=True)
+        return
+    reverse = subprocess.run(["git", "apply", "--reverse", "--check", str(PATCH)], cwd=head, capture_output=True, text=True)
+    if reverse.returncode != 0:
+        raise SystemExit("Harness: patch past niet: " + check.stderr.strip())
 
 
 def measure(head, label, build, cache, size, rep):
@@ -104,6 +118,7 @@ def main():
     for arg in sys.argv[4:]:
         label, _, path = arg.partition("=")
         builds.append((label, Path(path).resolve()))
+    patch_harness(head)
     output.mkdir(parents=True, exist_ok=True)
     cache.mkdir(parents=True, exist_ok=True)
     path = output / "meting.json"
