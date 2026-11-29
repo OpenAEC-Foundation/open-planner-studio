@@ -1,10 +1,11 @@
 import '@/state/appStoreFactory';
-import { handleIfcSaveRequest, type IfcSaveResponse, type IfcSaveWorkerRequest } from './ifcSaveProtocol';
+import { handleIfcSaveRequest, type IfcSaveResponse, type IfcSaveWorkerRequest, type WorkerMirror } from './ifcSaveProtocol';
 
 const post = (response: IfcSaveResponse, transfer: ArrayBuffer[] = []) => self.postMessage(response, { transfer });
+const mirror: WorkerMirror = { current: null };
 
 async function answer(request: IfcSaveWorkerRequest): Promise<void> {
-  const { response, transfer } = await handleIfcSaveRequest(request);
+  const { response, transfer } = await handleIfcSaveRequest(request, mirror);
   try {
     post(response, transfer);
   } catch (error) {

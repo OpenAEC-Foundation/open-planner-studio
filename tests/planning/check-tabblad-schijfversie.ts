@@ -169,7 +169,7 @@ function saveWorker() {
   const client = createIfcSaveWorker({ createWorker: () => { const worker = new RecordingWorker(); workers.push(worker); return worker; } });
   return {
     compute: client.compute, dispose: () => client.dispose(),
-    jobs: (): IfcSaveJob[] => workers.flatMap(worker => worker.requests.map(request => request.job)),
+    jobs: (): IfcSaveJob[] => workers.flatMap(worker => worker.jobs),
     results: (): IfcSaveResult[] => workers.flatMap(worker => worker.answers.flatMap(answer => 'result' in answer ? [answer.result] : [])),
   };
 }

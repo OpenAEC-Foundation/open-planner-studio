@@ -9,11 +9,22 @@ import { isDetached } from '@/services/ifc/foreign/detached';
 import { isSourceSlots } from '@/services/ifc/foreign/sourceSlots';
 import { precomputeSha256, XerSourceArchiveValidationError } from '@/services/xerSourceArchive';
 import { computeIfcOutputHere, type IfcOutput, type IfcSaveJob } from '@/state/prepareIfcOutput';
+import type { IFCWriteInput } from '@/state/ifcSaveInput';
+import { applyInputDelta, MirrorMismatchError, type InputDelta, type MirroredInput } from './writerInputMirror';
 
-export type IfcSaveRequest = { readonly id: number; readonly job: IfcSaveJob };
+type WriterJob = Extract<IfcSaveJob, { kind: 'writer' }>;
+export type IfcSaveWireJob =
+  | (Omit<WriterJob, 'input'> & { readonly delta: InputDelta })
+  | Extract<IfcSaveJob, { kind: 'merge' }>;
+export type IfcSaveRequest = { readonly id: number; readonly job: IfcSaveWireJob };
+export type IfcMirrorRequest = { readonly id: number; readonly mirror: InputDelta };
 export type IfcxClassifyRequest = { readonly id: number; readonly classify: Uint8Array };
-export type IfcSaveWorkerRequest = IfcSaveRequest | IfcxClassifyRequest;
-export type IfcSaveRequestBody = { readonly job: IfcSaveJob } | { readonly classify: Uint8Array };
+export type IfcSaveWorkerRequest = IfcSaveRequest | IfcMirrorRequest | IfcxClassifyRequest;
+export type IfcSaveRequestBody = { readonly job: IfcSaveWireJob } | { readonly mirror: InputDelta } | { readonly classify: Uint8Array };
+
+export interface WorkerMirror {
+  current: MirroredInput | null;
+}
 
 export type IfcSaveResult =
   | { readonly kind: 'writer'; readonly bytes: Uint8Array; readonly literalCalendarIds: readonly string[]; readonly sha256?: string }
@@ -24,6 +35,8 @@ export type IfcSaveResponse =
   | { readonly started: true }
   | { readonly id: number; readonly result: IfcSaveResult }
   | { readonly id: number; readonly classification: IfcxClassification }
+  | { readonly id: number; readonly mirrored: true }
+  | { readonly id: number; readonly mirrorMissing: true }
   | { readonly id: number; readonly error: IfcSaveWireError };
 
 const CONTENT_ERRORS = {
@@ -64,13 +77,39 @@ export function resultTransfer(result: IfcSaveResult): ArrayBuffer[] {
   return [...new Set(views.map(view => view.buffer as ArrayBuffer))];
 }
 
-export async function handleIfcSaveRequest(request: IfcSaveWorkerRequest): Promise<{ response: IfcSaveResponse; transfer: ArrayBuffer[] }> {
+function mirrorDelta(mirror: WorkerMirror, delta: InputDelta): MirroredInput {
+  const base = mirror.current;
+  mirror.current = null;
+  mirror.current = applyInputDelta(base, delta);
+  return mirror.current;
+}
+
+function jobFromWire(wire: IfcSaveWireJob, mirror: WorkerMirror): IfcSaveJob {
+  if (wire.kind === 'merge') return wire;
+  const { delta, ...rest } = wire;
+  return { ...rest, input: { ...mirrorDelta(mirror, delta).fields } as unknown as IFCWriteInput };
+}
+
+export async function handleIfcSaveRequest(
+  request: IfcSaveWorkerRequest, mirror: WorkerMirror = { current: null },
+): Promise<{ response: IfcSaveResponse; transfer: ArrayBuffer[] }> {
   try {
     if ('classify' in request) {
       const { classifyIfcx } = await import('@/services/ifc/ifcx/ifcxReader');
       return { response: { id: request.id, classification: classifyIfcx(request.classify) }, transfer: [] };
     }
-    const result = await runIfcSaveJob(request.job);
+    let job: IfcSaveJob;
+    try {
+      if ('mirror' in request) {
+        mirrorDelta(mirror, request.mirror);
+        return { response: { id: request.id, mirrored: true }, transfer: [] };
+      }
+      job = jobFromWire(request.job, mirror);
+    } catch (error) {
+      if (error instanceof MirrorMismatchError) return { response: { id: request.id, mirrorMissing: true }, transfer: [] };
+      throw error;
+    }
+    const result = await runIfcSaveJob(job);
     return { response: { id: request.id, result }, transfer: resultTransfer(result) };
   } catch (error) {
     return { response: { id: request.id, error: wireError(error) }, transfer: [] };

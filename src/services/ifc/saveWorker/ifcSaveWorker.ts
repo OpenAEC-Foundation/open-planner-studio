@@ -1,15 +1,19 @@
 import { computeIfcOutputHere, type IfcOutputCompute, type IfcSaveJob } from '@/state/prepareIfcOutput';
+import type { IFCWriteInput } from '@/state/ifcSaveInput';
 import type { IfcxClassification } from '@/services/ifc/ifcx';
 import {
   classificationFits, errorFromWire, outputFromResult, resultFits, wireErrorFits, type IfcSaveRequestBody,
-  type IfcSaveResponse, type IfcSaveWorkerRequest,
+  type IfcSaveResponse, type IfcSaveResult, type IfcSaveWireJob, type IfcSaveWorkerRequest,
 } from './ifcSaveProtocol';
 import { IfcSaveWorkerError } from './ifcSaveWorkerError';
+import { encodeInputDelta, type EncodedDelta, type MirroredInput } from './writerInputMirror';
 
 export type IfcSaveWorkerPort = Pick<Worker, 'postMessage' | 'terminate' | 'onmessage' | 'onerror' | 'onmessageerror'>;
 
 export const IFC_SAVE_START_TIMEOUT_MS = 10_000;
 const IFCX_CLASSIFY_TIMEOUT_MS = 60_000;
+const MIRROR_TIMEOUT_MS = 60_000;
+const MIRROR_MISSING = Symbol('mirrorMissing');
 
 export function ifcSaveTimeoutMs(job: IfcSaveJob): number {
   const mib = job.kind === 'merge' ? Math.ceil(job.source.bytes.byteLength / 2 ** 20) : 0;
@@ -27,6 +31,7 @@ export interface IfcSaveWorkerOptions {
 export interface IfcSaveWorker {
   readonly compute: IfcOutputCompute;
   readonly classifyIfcx: (bytes: Uint8Array) => Promise<IfcxClassification>;
+  readonly mirrorInput: (input: IFCWriteInput, budget: number) => Promise<boolean>;
   dispose(): void;
 }
 
@@ -45,6 +50,8 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   let unavailable = false;
   let disposed = false;
   let nextId = 0;
+  let mirror: MirroredInput | null = null;
+  let mirrorVersion = 0;
   let tail: Promise<unknown> = Promise.resolve();
   let abortActive: ((error: Error) => void) | null = null;
 
@@ -52,6 +59,23 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     worker?.terminate();
     worker = null;
     started = false;
+    mirror = null;
+  };
+  const encode = (base: MirroredInput | null, input: IFCWriteInput, budget?: number): EncodedDelta =>
+    encodeInputDelta(base, input, ++mirrorVersion, budget);
+  const wireJob = (job: IfcSaveJob, step: EncodedDelta | null): IfcSaveWireJob => {
+    if (job.kind === 'merge') return job;
+    const { input: _input, ...rest } = job;
+    return { ...rest, delta: step!.delta };
+  };
+  const ensureWorker = (workerOnly: boolean): IfcSaveWorkerPort | null => {
+    if (!worker && (!unavailable || workerOnly)) {
+      try { worker = createWorker(); } catch { worker = null; }
+      started = false;
+      mirror = null;
+      if (!worker && !workerOnly) unavailable = true;
+    }
+    return worker;
   };
   const disposedError = () => new IfcSaveWorkerError('disposed', 'De opslagworker is gestopt.');
   const notStartedError = (message: string) => new IfcSaveWorkerError('not-started', message);
@@ -113,19 +137,27 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
       if (disposed) throw disposedError();
       if (stop?.aborted) throw stop.reason;
       const workerOnly = (job.kind === 'merge' && startedOnce) || (job.kind === 'writer' && job.format === 'ifcx');
-      if (!worker && (!unavailable || workerOnly)) {
-        try { worker = createWorker(); } catch { worker = null; }
-        started = false;
-        if (!worker) {
-          if (workerOnly) throw notStartedError('De opslagworker kon niet worden aangemaakt.');
-          unavailable = true;
-        }
+      const port = ensureWorker(workerOnly);
+      if (!port) {
+        if (workerOnly) throw notStartedError('De opslagworker kon niet worden aangemaakt.');
+        return computeIfcOutputHere(job);
       }
-      if (!worker) return computeIfcOutputHere(job);
-      const port = worker;
       try {
-        const fits = (data: IfcSaveResponse) => 'result' in data && resultFits(job, data.result) ? data.result : undefined;
-        return outputFromResult(job, await ask(port, { job }, fits, timeoutMs(job), stop));
+        const fits = (data: IfcSaveResponse): IfcSaveResult | typeof MIRROR_MISSING | undefined =>
+          'mirrorMissing' in data && job.kind === 'writer' ? MIRROR_MISSING
+            : 'result' in data && resultFits(job, data.result) ? data.result : undefined;
+        const send = (step: EncodedDelta | null) => ask(port, { job: wireJob(job, step) }, fits, timeoutMs(job), stop);
+        const writerInput = job.kind === 'writer' ? job.input : null;
+        let step = writerInput ? encode(mirror, writerInput) : null;
+        mirror = null;
+        let answer = await send(step);
+        if (answer === MIRROR_MISSING && writerInput) {
+          step = encode(null, writerInput);
+          answer = await send(step);
+        }
+        if (answer === MIRROR_MISSING) throw new IfcSaveWorkerError('transport', 'De opslagworker kende de volledige invoer niet.');
+        if (step && worker === port) mirror = step.mirrored;
+        return outputFromResult(job, answer);
       } catch (error) {
         if (stop?.aborted) throw error;
         if (error instanceof IfcSaveWorkerNotStarted) {
@@ -167,9 +199,33 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     return run;
   };
 
+  const mirrorInput = (input: IFCWriteInput, budget: number): Promise<boolean> => {
+    const run = tail.then(async () => {
+      if (disposed) return true;
+      const port = ensureWorker(false);
+      if (!port) return true;
+      const step = encode(mirror, input, budget);
+      if (step.unchanged) return true;
+      mirror = null;
+      const fits = (data: IfcSaveResponse) => 'mirrored' in data ? true : 'mirrorMissing' in data ? false : undefined;
+      try {
+        const known = await ask(port, { mirror: step.delta }, fits, MIRROR_TIMEOUT_MS);
+        if (known && worker === port) mirror = step.mirrored;
+        return known && step.complete;
+      } catch (error) {
+        if (worker === port) stopWorker();
+        if (error instanceof IfcSaveWorkerNotStarted) unavailable = true;
+        return true;
+      }
+    });
+    tail = run.catch(() => undefined);
+    return run;
+  };
+
   return {
     compute,
     classifyIfcx,
+    mirrorInput,
     dispose: () => {
       disposed = true;
       const abort = abortActive;

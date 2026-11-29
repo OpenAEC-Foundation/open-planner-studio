@@ -2,8 +2,10 @@
 // Hij draait de echte handler en verstuurt berichten zoals een browser: een kopie (`structuredClone`), en wat in de
 // overdrachtslijst staat, is daarna aan de kant van de afzender leeg. Zo is te zien wat gekopieerd en wat overgedragen
 // wordt. De handler laadt pas bij het eerste antwoord, na de kale browseromgeving van de proef.
-import type { IfcSaveRequest, IfcSaveResponse } from '@/services/ifc/saveWorker/ifcSaveProtocol';
+import type { IfcSaveRequest, IfcSaveResponse, WorkerMirror } from '@/services/ifc/saveWorker/ifcSaveProtocol';
 import type { IfcSaveWorkerPort } from '@/services/ifc/saveWorker/ifcSaveWorker';
+import type { IfcSaveJob } from '@/state/prepareIfcOutput';
+import type { IFCWriteInput } from '@/state/ifcSaveInput';
 
 /** `auto`: meldt `started` en antwoordt met de echte handler. `manual`: de proef bepaalt. `silent`: start nooit. */
 export class InProcessWorker implements IfcSaveWorkerPort {
@@ -11,6 +13,8 @@ export class InProcessWorker implements IfcSaveWorkerPort {
   onerror: Worker['onerror'] = null;
   onmessageerror: Worker['onmessageerror'] = null;
   readonly requests: IfcSaveRequest[] = [];
+  readonly jobs: IfcSaveJob[] = [];
+  readonly mirror: WorkerMirror = { current: null };
   /** De buffers die de worker teruggaf, zoals hij ze daarna nog ziet (overgedragen = leeg). */
   readonly sentBack: Uint8Array[] = [];
   terminated = false;
@@ -29,13 +33,20 @@ export class InProcessWorker implements IfcSaveWorkerPort {
   }
   async answer(index: number) {
     const { handleIfcSaveRequest } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
-    const { response, transfer } = await handleIfcSaveRequest(this.requests[index]!);
+    const request = this.requests[index]!;
+    const { response, transfer } = await handleIfcSaveRequest(request, this.mirror);
+    if ('job' in request && !('mirrorMissing' in response)) this.jobs.push(this.jobOf(request.job));
     if (this.terminated) return;
     const views = 'result' in response && response.result.kind !== 'merge-unchanged'
       ? response.result.kind === 'writer' ? [response.result.bytes] : [response.result.prepared.bytes] : [];
     const delivered = structuredClone(response, { transfer });
     this.sentBack.push(...views);
     this.emit(delivered);
+  }
+  private jobOf(wire: IfcSaveRequest['job']): IfcSaveJob {
+    if (wire.kind === 'merge') return wire;
+    const { delta: _delta, ...rest } = wire;
+    return { ...rest, input: { ...this.mirror.current!.fields } as unknown as IFCWriteInput };
   }
   emit(data: IfcSaveResponse) {
     this.onmessage?.call(this as unknown as Worker, { data } as MessageEvent<IfcSaveResponse>);
