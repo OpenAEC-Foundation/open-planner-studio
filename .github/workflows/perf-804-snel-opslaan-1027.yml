@@ -45,7 +45,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Harness ophalen van de bisect-branch
-        run: git -C repo worktree add --detach harness origin/perf/804-terugval-zoeken
+        run: git -C repo worktree add --detach "$GITHUB_WORKSPACE/harness" origin/perf/804-terugval-zoeken
       - uses: actions/setup-node@v5
         with:
           node-version: 22
