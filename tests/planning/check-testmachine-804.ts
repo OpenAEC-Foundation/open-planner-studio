@@ -408,10 +408,10 @@ async function main(): Promise<void> {
     overschreven.tasks[0].description = 'IfcSchemaConfirmed was overwritten';
     assert.ok(!oraakel1(canonDeel(metTekst), canonDeel(overschreven), 'ifc').ok, 'tekstwijziging in ifc-modus moet rood zijn');
     assert.ok(!oraakel1(canonDeel(metTekst), canonDeel(overschreven), 'ifcx').ok, 'tekstwijziging in ifcx-modus moet rood zijn');
-    const schemaVoor = "#IFCPROPERTYSINGLEVALUE:_ps_ifcschemaunconfirmed=IFCPROPERTYSINGLEVALUE('IfcSchemaUnconfirmed',$,IFCLABEL('IFC4X3_ADD1'),$);";
-    const schemaNa = "#IFCPROPERTYSINGLEVALUE:_ps_ifcschemaconfirmed=IFCPROPERTYSINGLEVALUE('IfcSchemaConfirmed',$,IFCBOOLEAN(.T.),$);";
-    assert.ok(oraakel1(schemaVoor, schemaNa, 'ifcx').ok, 'de exacte schema-property is in ifcx-modus uitgezonderd');
-    assert.ok(!oraakel1(schemaVoor, schemaNa, 'ifc').ok, 'in ifc-modus is er geen uitzondering');
+    const schemaVoor = structuredClone(metTekst);
+    schemaVoor.project.ifcSchemaUnconfirmed = 'IFC4X3_ADD1';
+    assert.ok(oraakel1(canonDeel(schemaVoor), canonDeel(metTekst), 'ifcx').ok, 'de exacte schema-property is in ifcx-modus uitgezonderd');
+    assert.ok(!oraakel1(canonDeel(schemaVoor), canonDeel(metTekst), 'ifc').ok, 'in ifc-modus is er geen uitzondering');
   });
 
   await check('oraakel2: relatie met overlevend vreemd lid mag niet verdwijnen (latin1 #104/#114)', () => {
@@ -590,15 +590,195 @@ async function main(): Promise<void> {
         round: 0, rng: mulberry32(1),
         start: { soort: 'vreemd', bestand: startPad, label: 'injectie', genSeed: 0, grootte: 0 },
         werkRoot: map, vlaggen: true, pogingsLabel: 'injectie',
-        foutInjectie: (fase) => (fase === 'ifc' ? new Error('geïnjecteerde ifc-throw') : null),
+        foutInjectie: (fase) => (fase === 'ifc-export' ? new Error('geïnjecteerde ifc-throw') : null),
       });
-      assert.ok(u.signature !== null && u.signature.stage === 'ifc' && !!u.signature.message && u.signature.message.includes('geïnjecteerde'),
+      assert.ok(u.signature !== null && u.signature.stage === 'ifc-export' && !!u.signature.message && u.signature.message.includes('geïnjecteerde'),
         `de ifc-throw moet met stage en message captured worden: ${JSON.stringify(u.signature)}`);
       assert.ok(u.ifcxAangevraagd && u.ifcxOk, 'de ifcx-controle moet los van de ifc-throw alsnog draaien en slagen');
     } finally {
       rmSync(map, { recursive: true, force: true });
     }
   });
+
+  await check('R3.1 twee taken met dezelfde ploeg houden elk hun eigen inzet', () => {
+    const voor = gegenereerdDomein();
+    const resourceId = voor.resources[0].id;
+    voor.assignments = voor.tasks.slice(0, 2).map((task, i) => ({
+      taskId: task.id, resourceId, id: `inzet-${i}`, unitsPerDay: i === 0 ? 0.5 : 1,
+    }));
+    const na = structuredClone(voor);
+    na.assignments.reverse().forEach((a, i) => { a.unitsPerDay = i === 0 ? 0.5 : 1; });
+    assert.ok(!oraakel1(canonDeel(voor), canonDeel(na)).ok);
+    na.assignments.forEach(a => { a.unitsPerDay = voor.assignments.find(b => b.taskId === a.taskId)!.unitsPerDay; });
+    assert.ok(oraakel1(canonDeel(voor), canonDeel(na)).ok);
+    const ids = new Map([['task-1', 'G1'], ['task-12', 'G12'], ['asgn-7', 'inzet:R#0']]);
+    assert.equal(K.vervangIds('_asgn_task-1_asgn-7', ids), '_asgn_G1_inzet:R#0');
+    assert.equal(K.vervangIds('_asgn_task-12_asgn-70', ids), '_asgn_G12_asgn-70');
+    assert.equal(K.vervangIds('_pset_task-1x', ids), '_pset_task-1x');
+  });
+
+  await check('R3.2 schemabevestiging in IFCX laat taaktekst en overige projectinstellingen meetellen', () => {
+    const voor = gegenereerdDomein();
+    voor.tasks[0].description = 'Before _ps_ifcschemaconfirmed';
+    const na = structuredClone(voor);
+    na.tasks[0].description = 'After _ps_ifcschemaconfirmed';
+    assert.ok(!oraakel1(canonDeel(voor), canonDeel(na), 'ifcx').ok, 'taaktekst');
+    const canon = canonDeel(voor);
+    const pset = canon.split('\n').find(l => l.includes("'OPS_ProjectSettings'"))!;
+    assert.ok(pset.endsWith('));'));
+    assert.ok(!oraakel1(canon, canon.replace(pset, pset.replace('));', ',#999));')), 'ifcx').ok, 'extra lid in dezelfde set');
+    const onbevestigd = gegenereerdDomein();
+    onbevestigd.project.ifcSchemaUnconfirmed = 'IFC4X3_ADD1';
+    const bevestigd = structuredClone(onbevestigd);
+    delete bevestigd.project.ifcSchemaUnconfirmed;
+    assert.ok(canonDeel(onbevestigd).includes("IFCPROPERTYSINGLEVALUE('IfcSchemaUnconfirmed'"));
+    assert.ok(oraakel1(canonDeel(onbevestigd), canonDeel(bevestigd), 'ifcx').ok, 'IFCX bevestigt het schema bij heropenen');
+    assert.ok(!oraakel1(canonDeel(onbevestigd), canonDeel(bevestigd), 'ifc').ok, 'in IFC geen uitzondering');
+    assert.ok(!oraakel1(canonDeel(bevestigd), canonDeel(onbevestigd), 'ifcx').ok, 'de uitzondering werkt maar één kant op');
+    const naCanon = canonDeel(bevestigd);
+    const psetNa = naCanon.split('\n').find(l => l.includes("'OPS_ProjectSettings'"))!;
+    assert.ok(!oraakel1(canonDeel(onbevestigd), naCanon.replace(psetNa, psetNa.replace('));', ',#999));')), 'ifcx').ok,
+      'een ander lid van OPS_ProjectSettings telt mee naast de schemamarkering');
+  });
+
+  await check('R3.3 het effectieve bestandsschema telt in IFC en IFCX mee', () => {
+    const a = gegenereerdDomein();
+    a.project.ifcSchema = 'IFC4';
+    const b = structuredClone(a);
+    b.project.ifcSchema = 'IFC4X3_ADD2';
+    for (const mode of ['ifc', 'ifcx'] as const) assert.ok(!oraakel1(canonDeel(a), canonDeel(b), mode).ok, mode);
+  });
+
+  const bonsai = join(root, 'tests/fixtures/ifc-foreign/bonsai-4d.ifc');
+  const metMap = async (actie: (map: string) => Promise<void>) => {
+    zetBrowserStub();
+    const map = mkdtempSync(join(tmpdir(), 'ops-804-r3-'));
+    try { await actie(map); } finally { rmSync(map, { recursive: true, force: true }); }
+  };
+  const metWand = (pad: string, doel: string) => {
+    const bron = latin1(readFileSync(pad));
+    const einde = bron.lastIndexOf('ENDSEC;');
+    assert.ok(einde > 0);
+    writeFileSync(doel, latin1Bytes(bron.slice(0, einde) + "#90006=IFCWALL('2O2Fr$t4X7Zf8NOew3FLOX',$,'Wand',$,$,$,$,$,$);\n" + bron.slice(einde)));
+  };
+  await check('R3.4 verwijderen bij #104 geeft geen recht op #151 en opnieuw toewijzen trekt de vrijstelling in', () => metMap(async map => {
+    const pad = join(map, 'start.ifc');
+    copyFileSync(bonsai, pad);
+    const host = await maakHost(map, true);
+    assert.ok((await callTool(host, 'planner_import_schedule', { path: pad })).ok);
+    const st = host.app.store.getState;
+    const bron = st().ifcSource!;
+    const taak = st().tasks.find(t => bron.stepIds[`task:${t.id}`] === 104)!;
+    const ploeg = st().resources.find(r => r.name === 'Metselploeg')!;
+    assert.ok(taak && ploeg && st().assignments.some(a => a.taskId === taak.id && a.resourceId === ploeg.id));
+    const weg: EditSpec = { tool: 'planner_manage_assignments', args: { actions: [{ action: 'remove', taskId: taak.id, resourceId: ploeg.id }] } };
+    const res = await callTool(host, weg.tool, losEditArgs(weg, st()));
+    assert.ok(res.ok && res.itemRejections.length === 0, `${res.code} ${res.error}`);
+    const uit = join(map, 'uit.ifc');
+    assert.ok((await callTool(host, 'planner_export_ifc', { path: uit })).ok);
+    const tekst = latin1(readFileSync(uit));
+    assert.ok(/#120=IFCRELASSIGNSTOPROCESS\([^\n]*\(#30\)/.test(tekst), 'de export haalt de ploeg uit #120');
+    const verlies = tekst.replace(/(#151=IFCRELASSIGNSTOPROCESS[^\n]*?\()#118,(#\d+\))/, '$1$2');
+    assert.notEqual(tekst, verlies, '#151 moet de ploeg in de export nog hebben');
+    const vergelijk = (waarde: string) => oraakel2(bron, latin1Bytes(waarde), K.verdweenStepIds(bron.stepIds, st()), K.vertrekrechten(bron, st()));
+    assert.ok(vergelijk(tekst).ok, `de echte export met alleen het vertrek uit #120: ${vergelijk(tekst).voorbeelden.join(' | ')}`);
+    const fout = vergelijk(verlies);
+    assert.ok(!fout.ok && fout.voorbeelden.some(v => v.startsWith('#151 ')), `dezelfde ploeg blijft in #151: ${fout.voorbeelden.join(' | ')}`);
+    const terug = await callTool(host, weg.tool, { actions: [{ action: 'add', taskId: taak.id, resourceId: ploeg.id, unitsPerDay: 1 }] });
+    assert.ok(terug.ok && !terug.itemRejections.length, `${terug.code} ${terug.error}`);
+    const na = vergelijk(tekst);
+    assert.ok(!na.ok && na.voorbeelden.some(v => v.startsWith('#120 ')), `na opnieuw toewijzen moet #120 de ploeg houden: ${na.voorbeelden.join(' | ')}`);
+  }));
+
+  await check('R3.5 een levende tweede kalender #984 houdt haar vreemde verwijzingen', () => metMap(async map => {
+    const pad = join(map, 'kalender.ifc');
+    metWand(join(root, 'public/examples/showcase-appartementencomplex.ifc'), pad);
+    const host = await maakHost(map, true);
+    assert.ok((await callTool(host, 'planner_import_schedule', { path: pad })).ok);
+    const st = host.app.store.getState();
+    const ids = st.ifcSource!.stepIds;
+    assert.ok(st.calendars.some(c => ids?.[`cal:${c.id}`] === 984));
+    assert.ok(!K.verdweenStepIds(ids, st).has(984));
+  }));
+
+  await check('R3.6 alleen het bytebereik van het vertrokken relatielid mag wijzigen', () => {
+    const b = bronVan(bonsai);
+    const tekst = latin1(b.bytes);
+    const schoon = tekst.replace(/(#120=[^\n]*?)\(#118,#30\)/, '$1(#30)');
+    const metSpatie = schoon.replace('(#30),$,#104,#121', '(#30), $,#104,#121');
+    assert.notEqual(schoon, tekst);
+    assert.notEqual(metSpatie, schoon);
+    assert.ok(oraakel2(b, latin1Bytes(schoon), new Set([118])).ok);
+    assert.ok(!oraakel2(b, latin1Bytes(metSpatie), new Set([118])).ok);
+    const alleenSpatie = tekst.replace('(#118,#30),$,#104,#121', '(#118,#30), $,#104,#121');
+    assert.notEqual(alleenSpatie, tekst);
+    assert.ok(!oraakel2(b, latin1Bytes(alleenSpatie)).ok);
+    const recht = new Map([[120, new Set([118])]]);
+    assert.ok(oraakel2(b, latin1Bytes(schoon), new Set(), recht).ok, 'vertrekrecht voor #118 in #120');
+    assert.ok(!oraakel2(b, latin1Bytes(metSpatie), new Set(), recht).ok, 'vertrekrecht dekt geen spatie');
+    assert.ok(!oraakel2(b, latin1Bytes(schoon), new Set(), new Map([[151, new Set([118])]])).ok, 'een recht in #151 geldt niet voor #120');
+  });
+
+  await check("R3.7 historische O'Hara-kop overleeft hernoemen, exporteren en heropenen bytegelijk", () => metMap(async map => {
+    const pad = join(map, 'oud.ifc');
+    metWand(join(root, 'tests/planning/fixtures/oude-tags/v2026.7.12-ohara-showcase-verbouwing-eengezinswoning.ifc'), pad);
+    const host = await maakHost(map, true);
+    assert.ok((await callTool(host, 'planner_import_schedule', { path: pad })).ok);
+    const st = host.app.store.getState();
+    const u = await speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map, vlaggen: true, pogingsLabel: 'kop',
+      start: { soort: 'vreemd', bestand: pad, label: 'historische kop', genSeed: 0, grootte: 0 },
+      edits: [{ tool: 'planner_update_tasks', args: { updates: [{ id: st.tasks[0].id, fields: { name: 'Kopproef' } }] } }] });
+    assert.ok(u.bewerkt && u.exportOk && u.heropenIfcOk && u.oraakel2.vanToepassing && u.oraakel2.ok, JSON.stringify(u.signature));
+    const tekst = latin1(readFileSync(join(u.rondeMap, 'uit.ifc')));
+    assert.ok(tekst.includes("O'Hara Tower.ifc"));
+    assert.ok(!oraakel2(st.ifcSource!, latin1Bytes(tekst.replace("O'Hara Tower.ifc", "O'Hara Toren.ifc"))).ok);
+  }));
+
+  await check('R3.8 shrink onderscheidt oorzaak, operatie en MCP-tool met behoud van relatieve bestandsnamen', async () => {
+    const edit = { tool: 'planner_update_tasks', args: {} };
+    const speel: SpeelFn = async (edits, label) => {
+      const u = leegUitkomst();
+      u.rondeMap = `/tmp/proef/${label}-ronde-3`;
+      u.signature = K.throwSignature('ifc', new Error(`${edits.length ? 'scan' : 'lees'} ${u.rondeMap}/uit.ifc`), u.rondeMap);
+      return u;
+    };
+    const sig = (await speel([edit], 'hoofd')).signature!;
+    const r = await shrink({ round: 3, start: leegUitkomst().start, edits: [edit], werkRoot: '', vlaggen: true, signature: sig }, speel, { teller: 0 });
+    assert.ok(r.reproductie, 'zelfde reden met een andere pogingsmap');
+    assert.deepEqual(r.edits, [edit], 'andere reden bij de lege replay');
+    const fout = (tool: string) => {
+      const u = leegUitkomst();
+      u.openOk = true;
+      u.editResultaten.push({ tool, args: {}, ok: false, toegepast: false, code: 'INTERNAL', error: 'zelfde fout', itemRejections: [] });
+      return signatureVan(u);
+    };
+    assert.ok(!zelfdeSignature(fout('planner_add_tasks'), fout('planner_delete_tasks')));
+  });
+
+  await check('R3.9 dezelfde fout op een nieuwe MCP-taak heeft over verse hosts een stabiele, waardespecifieke signature', () => metMap(async map => {
+    const signatures = async (label: string) => {
+      const u = await speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map, vlaggen: true, pogingsLabel: label,
+        start: { soort: 'vreemd', bestand: bonsai, label: 'Bonsai', genSeed: 0, grootte: 0 },
+        edits: [{ tool: 'planner_add_tasks', args: { tasks: [{ tempId: 'tmp-nieuw', name: 'Unieke testtaak', duration: 3 }] } }] });
+      assert.ok(u.exportOk && u.heropenIfcOk && u.bewerkt);
+      const host = await maakHost(u.rondeMap, true);
+      assert.ok((await callTool(host, 'planner_import_schedule', { path: join(u.rondeMap, 'uit.ifc') })).ok);
+      const st = host.app.store.getState;
+      const voor = K.canonTekst(st());
+      const nieuw = st().tasks.find(t => t.name === 'Unieke testtaak')!;
+      const afwijking = (id: string, description: string) => {
+        host.app.store.setState(s => { s.tasks.find(t => t.id === id)!.description = description; });
+        u.oraakel1Ifc = oraakel1(voor, K.canonTekst(st()));
+        assert.ok(!u.oraakel1Ifc.ok);
+        return signatureVan(u)!;
+      };
+      return { id: nieuw.id, a: afwijking(nieuw.id, 'Waarde A'), b: afwijking(nieuw.id, 'Waarde B') };
+    };
+    const a = await signatures('een'), b = await signatures('twee');
+    assert.notEqual(a.id, b.id);
+    assert.ok(zelfdeSignature(a.a, b.a), 'zelfde tempId, zelfde verschil');
+    assert.ok(!zelfdeSignature(a.a, b.b), 'zelfde tempId, andere tekst');
+  }));
 
   console.log(`testmachine-804 zelftests: ${passed} geslaagd, ${failedCount} fouten`);
   if (failedCount) process.exitCode = 1;
