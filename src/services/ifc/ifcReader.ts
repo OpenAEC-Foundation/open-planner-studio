@@ -145,6 +145,7 @@ export function readIFC(
   assertIfcIntegrity(content);
   const buildingModel = () => new IfcParseError('building-model', labels.ifcBuildingModelUnsupported ??
     'This IFC file contains building model objects. Opening is blocked because saving would discard them. Edit the separate planning file and merge it with the building model afterwards.');
+  const __t0 = performance.now();
   let grammar = options.stepGrammarForContent;
   let entities: StepEntity[] | undefined;
   if (grammar === undefined) {
@@ -158,9 +159,12 @@ export function readIFC(
   if (grammar.model) throw buildingModel();
   const literalStrings = grammar.failed || grammar.literalStrings;
   if (entities === undefined) entities = parseSTEP(content, literalStrings, grammar);
+  const __t1 = performance.now();
   if (entities.some(entity => IFC_BUILDING_MODEL_TYPES.has(entity.type))) {
     throw buildingModel();
   }
+  const __t2 = performance.now();
+  console.error('IFCPROBE ' + JSON.stringify({ fast: entities !== undefined, scan: +(__t1 - __t0).toFixed(1), check: +(__t2 - __t1).toFixed(1) }));
   if (options.literalStepIds) {
     const literal = options.literalStepIds;
     decodeEntityStrings(entities.filter(e => !literal.has(e.id)), literalStrings);
