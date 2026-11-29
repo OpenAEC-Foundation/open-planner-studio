@@ -66,9 +66,10 @@ def measure(head, builds, cache, scenario, size, rep):
     return record
 
 
-def samples(records, scenario, size, step):
+def samples(records, scenario, size, step, field=None):
     times, tasks, errors = [], [], []
-    field = "frameMedianMs" if step in ("scroll", "zoom") else "ms"
+    if field is None:
+        field = "frameMedianMs" if step in ("scroll", "zoom") else "ms"
     phase_key, task_field = step, "longestTaskMs"
     if step in ("editSave", "editAutoSave"):
         phase_key = "save" if step == "editSave" else "fileAutoSave"
@@ -80,6 +81,13 @@ def samples(records, scenario, size, step):
         run = results[0]["runs"][0] if results else {}
         phases = run.get("phases", {})
         phase = phases.get(phase_key, {})
+        if step == "open" and scenario == "F" and phase.get("ok"):
+            if not all(isinstance(phase.get(k), (int, float)) for k in ("modelMs", "planMs", "ms")):
+                errors.append("Openmeting mist de tijd van het losse model of de planning")
+                continue
+            if round(phase["modelMs"] + phase["planMs"], 1) != phase["ms"]:
+                errors.append("Opentijd verschilt van de som van model en planning")
+                continue
         if phase.get("ok") and isinstance(phase.get(field), (int, float)):
             times.append(phase[field])
             if task_field in phase:
@@ -129,6 +137,16 @@ def render(data):
                 error = " / ".join(dict.fromkeys(errors)).replace("|", "&#124;")
                 lines.append(f"| {name} | {size} | {len(times)}/{REPEATS} | {stats(times)} | {stats(tasks)} | " + " | ".join(cells) + f" | {delta} | {error} |")
         lines.append("")
+        if step == "open":
+            lines += ["### De twee bestandskeuzes in F", "",
+                      "Elke tijd loopt van de bestandskeuze tot de eerste voltooide Gantt-tekening na het laden. "
+                      "De totale opentijd in de tabel hierboven is per herhaling de som van beide tijden.", "",
+                      "| Taken | Los IFCX-model (ms) | IFCX-planning (ms) |", "|---:|---:|---:|"]
+            for size in SIZES:
+                model = samples(records, "F", size, step, "modelMs")[0]
+                plan = samples(records, "F", size, step, "planMs")[0]
+                lines.append(f"| {size} | {stats(model)} | {stats(plan)} |")
+            lines.append("")
     lines += ["## Drie grootste verhoudingen per scenario", "", "Per scenario en vergelijkingsbasis, met stap en aantal taken.", ""]
     for name, values in rankings.items():
         for ref in dict.fromkeys(["A"] + [entry[3] for entry in values]):

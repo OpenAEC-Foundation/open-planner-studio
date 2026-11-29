@@ -212,6 +212,7 @@ const INIT_SCRIPT = `(() => {
   // (synchroon binnen de store-update, dus vóór React en vóór de tekening).
   const storeConds = {
     loaded: (s, a) => s.tasks.length === a.tasks && s.tasks !== nm.refTasks,
+    modelLoaded: (s, a) => s.ifcxReferences?.modelSource?.fileName === a.file,
     cpm: s => s.cpmResult !== nm.refCpm,
     clean: s => !s.isDirty,
     tasksChanged: s => s.tasks !== nm.refTasks,
@@ -341,28 +342,42 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex, recordProg
     // ── 1 openen: bestandskiezer → taken in de store én de Gantt opnieuw getekend ──
     {
       const openButton = page.locator('button.ribbon-btn').filter({ hasText: /^(Open|Openen)$/ });
-      let t0;
-      if (route) {
-        await route.prepareFiles(page, dataset, flags, openButton, STEP_TIMEOUT_MS);
-        await arm('loaded', { tasks: dataset.tasks });
-        await openButton.click();
-      } else {
-        const chooserP = page.waitForEvent('filechooser');
-        await openButton.click();
-        const chooser = await chooserP;
-        ({ t0 } = await arm('loaded', { tasks: dataset.tasks }));
-        await chooser.setFiles({ name: dataset.file, mimeType: 'application/octet-stream', buffer: ifcBuffer });
+      async function timedOpen(file, condition) {
+        let t0;
+        const expected = { file, tasks: dataset.tasks };
+        if (route) {
+          await ev(name => { window.__nm.nextFile = name; window.__nm.pickedAt = null; }, file);
+          await arm(condition, expected);
+          await openButton.click();
+        } else {
+          const chooserP = page.waitForEvent('filechooser');
+          await openButton.click();
+          const chooser = await chooserP;
+          ({ t0 } = await arm(condition, expected));
+          await chooser.setFiles({ name: file, mimeType: 'application/octet-stream', buffer: ifcBuffer });
+        }
+        const hit = await until('store', { paint: true });
+        if (!hit) throw new Error(`Geen geladen bestand met Gantt-tekening: ${file}`);
+        if (route) t0 = await ev(() => window.__nm.pickedAt);
+        if (t0 == null || t0 > hit.storeAt) throw new Error(`Geen geldige starttijd van de bestandskeuze: ${file}`);
+        return { ms: r1(hit.paintEnd - t0), storeMs: r1(hit.storeAt - t0), paintMs: r1(hit.paintEnd - hit.paintStart),
+          longestTaskMs: r1(await longest(t0, hit.paintEnd)) };
       }
-      const hit = await until('store', { paint: true });
-      if (route) t0 = await ev(() => window.__nm.pickedAt);
-      if (!hit) fail('open', 'geen geopende planning met het verwachte aantal taken en een Gantt-tekening');
-      else if (t0 == null) fail('open', 'starttijd van de bestandskeuze ontbreekt');
-      else {
+      try {
+        if (route) await route.prepareFiles(page, dataset, flags);
+        const model = route && dataset.format === 'ifcx' && dataset.modelFile
+          ? await timedOpen(dataset.modelFile, 'modelLoaded') : null;
+        const plan = await timedOpen(dataset.file, 'loaded');
         const opened = route ? await route.checkOpen(page, dataset) : null;
         const state = await ev(() => { const s = window.__OPS__.store.getState(); return { scheduleStale: s.scheduleStale, datesAsRecorded: s.datesAsRecorded, hasCpm: !!s.cpmResult, isDirty: s.isDirty, documents: s.documents.length }; });
-        r.phases.open = { ok: true, ms: r1(hit.paintEnd - t0), storeMs: r1(hit.storeAt - t0), paintMs: r1(hit.paintEnd - hit.paintStart), longestTaskMs: r1(await longest(t0, hit.paintEnd)), ...state, ...opened };
-        await recordState('open');
+        const timing = model ? { planMs: plan.ms, modelMs: model.ms, ms: r1(model.ms + plan.ms),
+          storeMs: r1(model.storeMs + plan.storeMs), paintMs: r1(model.paintMs + plan.paintMs),
+          longestTaskMs: Math.max(model.longestTaskMs, plan.longestTaskMs) } : plan;
+        r.phases.open = { ok: true, ...timing, ...state, ...opened };
+      } catch (error) {
+        fail('open', error.message);
       }
+      if (r.phases.open.ok) await recordState('open');
       await waitQuiet();
     }
 

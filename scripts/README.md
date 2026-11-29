@@ -566,6 +566,9 @@ naam en SHA-256 terugvindt. Crashherstel telt zodra de laatste bewerking in de h
 De handmatige workflow `perf-804-voor-na.yml` bouwt de historische en de huidige productrevisie met hun
 eigen lockfile. Op dezelfde runner wisselt hij de scenario’s per herhaling af. Het artefact bevat de
 ruwe waarnemingen in `meting.json` en de medianen, spreiding, verhoudingen en fouten in `tabel.md`.
+Scenario F meet eerst het losse IFCX-model en daarna de IFCX-planning, beide vanaf de bestandskeuze
+tot de eerste voltooide Gantt-tekening na het laden. De tabel toont beide deeltijden. Voor F/E20
+deelt hij de mediaan van de som per herhaling door de mediaan voor het IFC-bestand met ingebed model.
 
 ## Handmatige hulpmiddelen (geen aanroeper)
 
