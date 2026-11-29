@@ -147,7 +147,7 @@ export function readIFC(
     'This IFC file contains building model objects. Opening is blocked because saving would discard them. Edit the separate planning file and merge it with the building model afterwards.');
   let grammar = options.stepGrammarForContent;
   let entities: StepEntity[] | undefined;
-  if (grammar === undefined && content.indexOf('\\') < 0 && content.indexOf('/') < 0) {
+  if (grammar === undefined) {
     const scan = scanFirstDataSection(content);
     if (scan !== undefined) {
       grammar = scan.grammar;
@@ -917,7 +917,7 @@ function readEntityFast(text: string, at: number, out: StepEntity[], meta?: Fast
       continue;
     }
     if (c === CH_QUOTE) { inString = true; continue; }
-    if (c === 0x5c) return -2;
+    if (c === 0x5c || c === CH_SLASH) return -2;
     if (c === CH_LPAREN) { depth++; continue; }
     if (c === CH_RPAREN) {
       depth--;
