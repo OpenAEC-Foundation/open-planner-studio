@@ -16,8 +16,9 @@ import { hasForeignContent, type IfcSource } from '@/services/ifc/foreign/ifcSou
 import { parseOpenedFile } from '@/services/formatRegistry';
 import { planningIdentityInput } from '@/services/ifc/foreign/planningIdentity';
 import { orphanRowsWithoutId } from '@/services/ifc/foreign/sourceForm';
-import { scanStep, type StepIndex } from '@/services/ifc/foreign/stepScanner';
+import { scanStep, splitStepArgs, type StepIndex } from '@/services/ifc/foreign/stepScanner';
 import { classify } from '@/services/ifc/foreign/classify';
+import { goneStepIds } from '@/services/ifc/foreign/changeList';
 
 export const ROOT = process.cwd();
 
@@ -195,7 +196,10 @@ export function genereerEdits(st: AppState, rng: () => number): EditSpec[] {
     } else if (resources.length > 0 && bladeren.length > 0) {
       if (toewijzingen.length > 0 && rng() < 0.4) {
         const tw = kies(rng, toewijzingen);
-        ARTEFACTEN.push({ tool: 'planner_manage_assignments', args: { actions: [{ action: 'remove', assignmentId: tw.id }] } });
+        ARTEFACTEN.push({
+          tool: 'planner_manage_assignments',
+          args: { actions: [{ action: 'remove', taskId: tw.taskId, resourceId: tw.resourceId }] },
+        });
       } else {
         ARTEFACTEN.push({
           tool: 'planner_manage_assignments',
@@ -225,6 +229,19 @@ export interface ToolResultaat {
   error: string | null;
   code: string | null;
   itemRejections: { id: string; reason: string }[];
+}
+
+export function losEditArgs(edit: EditSpec, st: AppState): Record<string, unknown> {
+  if (edit.tool !== 'planner_manage_assignments') return edit.args;
+  const actions = Array.isArray(edit.args.actions) ? (edit.args.actions as Record<string, unknown>[]) : [];
+  const opgelost = actions.map(a => {
+    if (a.action === 'remove' && typeof a.taskId === 'string' && typeof a.resourceId === 'string') {
+      const tw = st.assignments.find(x => x.taskId === a.taskId && x.resourceId === a.resourceId);
+      return { action: 'remove', assignmentId: tw ? tw.id : `onbekend-${a.taskId}-${a.resourceId}` };
+    }
+    return a;
+  });
+  return { ...edit.args, actions: opgelost };
 }
 
 let berichtTeller = 0;
@@ -279,6 +296,8 @@ export async function maakHost(root: string, vlaggen: boolean): Promise<Headless
 }
 
 const VASTE_KLOK = new Date('1970-01-01T00:00:00.000Z');
+
+const GUID_PATROON = /^[0-9A-Za-z_$]{22}(#\d+)?$/;
 
 function sorteerSleutels(_sleutel: string, waarde: unknown): unknown {
   if (waarde !== null && typeof waarde === 'object' && !Array.isArray(waarde)) {
@@ -341,7 +360,7 @@ export function canonDeel(input: WriteIFCInput): string {
     if (!m) continue;
     const guid = m[3].replace(/''/g, "'");
     const id = Number(m[1]);
-    resolutiePerId.set(id, guid ? `${m[2]}:${guid}` : `${m[2]}:${keyPerId.get(id) ?? m[1]}`);
+    resolutiePerId.set(id, GUID_PATROON.test(guid) ? `${m[2]}:${guid}` : `${m[2]}:${keyPerId.get(id) ?? m[1]}`);
   }
   const regels = lines.map(regel => losRefsOp(regel, resolutiePerId));
   const exact = JSON.stringify(resourceCalendars, sorteerSleutels);
@@ -397,32 +416,34 @@ export function regelDiff(voor: string, na: string): string[] {
     const d = n - (a.get(regel) ?? 0);
     if (d > 0) uit.push(`alleen ná heropenen ×${d}: ${regel}`);
   }
-  return uit.slice(0, 60);
+  return uit;
 }
 
-interface OntwerpHerschrijving {
-  pad: RegExp;
-  reden: string;
+export interface Oraakel1Resultaat {
+  ok: boolean;
+  diffs: string[];
+  ontwerp: string[];
+  volledig?: string[];
 }
 
-const ONTWERP_HERSCHRIJVINGEN: OntwerpHerschrijving[] = [
-  {
-    pad: /IfcSchema(Unconfirmed|Confirmed)/,
-    reden: 'ifcSchemaUnconfirmed is een step-only projectveld (saveKeyPlaces.ts): de IFCX-schrijver schrapt het bewust en de lezer zet het schema bevestigd; het schema zelf wijzigt niet',
-  },
-];
+const SCHEMA_SLEUTEL_TEKENS = ['_ps_ifcschemaconfirmed', '_ps_ifcschemaunconfirmed'];
 
-export function oraakel1(voor: string, na: string): { ok: boolean; diffs: string[]; ontwerp: string[] } {
+const SCHEMA_RAAKvlak = 'ifcSchemaUnconfirmed is een step-only projectveld (saveKeyPlaces.ts): de IFCX-schrijver schrapt het bewust en de lezer zet het schema bevestigd; het schema zelf wijzigt niet';
+
+function isSchemaUitzondering(regel: string): boolean {
+  return SCHEMA_SLEUTEL_TEKENS.some(t => regel.includes(t));
+}
+
+export function oraakel1(voor: string, na: string, modus: 'ifc' | 'ifcx' = 'ifc'): Oraakel1Resultaat {
   const kappen = (d: string) => (d.length > 400 ? `${d.slice(0, 400)}…` : d);
-  const diffs = regelDiff(voor, na);
+  const alle = regelDiff(voor, na);
   const ontwerp: string[] = [];
   const rest: string[] = [];
-  for (const d of diffs) {
-    const hit = ONTWERP_HERSCHRIJVINGEN.find(h => h.pad.test(d));
-    if (hit) ontwerp.push(`${kappen(d)} — ${hit.reden}`);
-    else rest.push(kappen(d));
+  for (const d of alle) {
+    if (modus === 'ifcx' && isSchemaUitzondering(d)) ontwerp.push(`${kappen(d)} — ${SCHEMA_RAAKvlak}`);
+    else rest.push(d);
   }
-  return { ok: rest.length === 0, diffs: rest, ontwerp };
+  return { ok: rest.length === 0, diffs: rest.slice(0, 60).map(kappen), ontwerp: ontwerp.slice(0, 20), volledig: rest };
 }
 
 function latin1(b: Uint8Array): string {
@@ -433,51 +454,6 @@ function latin1(b: Uint8Array): string {
 
 function latin1Bytes(s: string): Uint8Array {
   return Uint8Array.from(s, c => c.charCodeAt(0));
-}
-
-export function maskVerwijderdeRefs(tekst: string, verwijderd: ReadonlySet<number>): string {
-  let uit = '';
-  let i = 0;
-  while (i < tekst.length) {
-    const c = tekst[i];
-    if (c === "'") {
-      let j = i + 1;
-      while (j < tekst.length) {
-        if (tekst[j] === "'") {
-          if (tekst[j + 1] === "'") { j += 2; continue; }
-          j++;
-          break;
-        }
-        j++;
-      }
-      uit += tekst.slice(i, j);
-      i = j;
-      continue;
-    }
-    if (c === '/' && tekst[i + 1] === '*') {
-      const einde = tekst.indexOf('*/', i + 2);
-      const j = einde < 0 ? tekst.length : einde + 2;
-      uit += tekst.slice(i, j);
-      i = j;
-      continue;
-    }
-    if (c === '#') {
-      const m = /^#(\d+)/.exec(tekst.slice(i));
-      if (m) {
-        if (!verwijderd.has(Number(m[1]))) uit += m[0];
-        i += m[0].length;
-        continue;
-      }
-    }
-    uit += c;
-    i++;
-  }
-  return uit
-    .replace(/\(\s*,+/g, '(')
-    .replace(/,(\s*,)+/g, ',')
-    .replace(/,\s*\)/g, ')')
-    .replace(/\s+/g, ' ')
-    .trim();
 }
 
 export interface BronKern {
@@ -492,18 +468,58 @@ export interface Oraakel2Resultaat {
   ontbrekend: number;
   gewijzigd: number;
   nieuw: number;
+  nietEntiteit: number;
   voorbeelden: string[];
+  signatuur: string[];
   cKlasseAantal: number;
   verklaard: string[];
+  toegestaan: number;
 }
 
 export function leegOraakel2(): Oraakel2Resultaat {
-  return { vanToepassing: false, ok: true, diffKind: '', ontbrekend: 0, gewijzigd: 0, nieuw: 0, voorbeelden: [], cKlasseAantal: 0,verklaard: [] };
+  return {
+    vanToepassing: false, ok: true, diffKind: '', ontbrekend: 0, gewijzigd: 0, nieuw: 0, nietEntiteit: 0,
+    voorbeelden: [], signatuur: [], cKlasseAantal: 0, verklaard: [], toegestaan: 0,
+  };
 }
 
 const KLASSE_NAMEN = ['', 'P', 'C', 'A', 'V'];
 
-export function oraakel2(bron: BronKern, uitvoer: Uint8Array): Oraakel2Resultaat {
+function zelfdeBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+function lijstItems(token: string): string[] | null {
+  const t = token.trim();
+  if (!t.startsWith('(') || !t.endsWith(')')) return null;
+  return splitStepArgs(t.slice(1, -1)).map(x => x.trim());
+}
+
+function isVerwijderdRef(item: string, verdween: ReadonlySet<number>): boolean {
+  const m = /^#(\d+)$/.exec(item);
+  return !!m && verdween.has(Number(m[1]));
+}
+
+function isToegestaneWijziging(si: StepIndex, i: number, oi: StepIndex, j: number, verdween: ReadonlySet<number>): boolean {
+  if (si.type(i) !== oi.type(j)) return false;
+  const a = si.argTokens(i) ?? [];
+  const b = oi.argTokens(j) ?? [];
+  if (a.length !== b.length) return false;
+  for (let k = 0; k < a.length; k++) {
+    if (a[k].trim() === b[k].trim()) continue;
+    const la = lijstItems(a[k]);
+    const lb = lijstItems(b[k]);
+    if (la === null || lb === null) return false;
+    const resterend = la.filter(item => !isVerwijderdRef(item, verdween));
+    if (resterend.length !== lb.length) return false;
+    for (let x = 0; x < lb.length; x++) if (resterend[x] !== lb[x]) return false;
+  }
+  return true;
+}
+
+export function oraakel2(bron: BronKern, uitvoer: Uint8Array, verdween: ReadonlySet<number> = new Set()): Oraakel2Resultaat {
   const leeg = leegOraakel2();
   const si = scanStep(bron.bytes);
   const classes = bron.classes;
@@ -512,9 +528,43 @@ export function oraakel2(bron: BronKern, uitvoer: Uint8Array): Oraakel2Resultaat
   try {
     oi = scanStep(uitvoer);
   } catch (err) {
-    return { ...leeg, vanToepassing: true, ok: false, diffKind: 'scanner-uitvoer', voorbeelden: [err instanceof Error ? `${err.name}: ${err.message}` : String(err)] };
+    const melding = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+    return { ...leeg, vanToepassing: true, ok: false, diffKind: 'scanner-uitvoer', signatuur: [`scanner weigert de uitvoer: ${melding}`], voorbeelden: [melding] };
   }
   const oc = classify(oi);
+  const signatuur: string[] = [];
+  const ontbrekend: string[] = [];
+  const gewijzigd: string[] = [];
+  const nieuw: string[] = [];
+  const nietEntiteit: string[] = [];
+  const verklaard: string[] = [];
+  let toegestaan = 0;
+  let cKlasse = 0;
+  if (oi.lineEnding !== si.lineEnding) {
+    nietEntiteit.push(`regeleinde ${JSON.stringify(oi.lineEnding)} in plaats van ${JSON.stringify(si.lineEnding)}`);
+    signatuur.push(`regeleinde: bron=${JSON.stringify(si.lineEnding)} uitvoer=${JSON.stringify(oi.lineEnding)}`);
+  }
+  const platte = (index: StepIndex): number[] => {
+    const uit: number[] = [];
+    for (let i = 0; i < index.count; i++) if (!index.isEntity(i)) uit.push(i);
+    return uit;
+  };
+  const sp = platte(si);
+  const op = platte(oi);
+  if (sp.length !== op.length) {
+    nietEntiteit.push(`${op.length} stukken zonder entiteit in plaats van ${sp.length}`);
+    signatuur.push(`aantal niet-entiteit-stukken: bron=${sp.length} uitvoer=${op.length}`);
+  }
+  for (let k = 0; k < Math.min(sp.length, op.length); k++) {
+    const bronChunk = bron.bytes.subarray(si.start(sp[k]), si.end(sp[k]));
+    const outChunk = uitvoer.subarray(oi.start(op[k]), oi.end(op[k]));
+    if (!zelfdeBytes(bronChunk, outChunk)) {
+      const b = latin1(bronChunk);
+      const o = latin1(outChunk);
+      nietEntiteit.push(`stuk ${k + 1} (${si.kind(sp[k])}) is anders: bron=${b.slice(0, 160)}`);
+      signatuur.push(`niet-entiteit stuk ${k + 1} (${si.kind(sp[k])}) bron=<${b}> uitvoer=<${o}>`);
+    }
+  }
   const outPerId = new Map<string, number>();
   for (let j = 0; j < oi.count; j++) {
     if (!oi.isEntity(j)) continue;
@@ -522,48 +572,58 @@ export function oraakel2(bron: BronKern, uitvoer: Uint8Array): Oraakel2Resultaat
     if (!outPerId.has(id)) outPerId.set(id, j);
   }
   const bronPerId = new Set<string>();
-  const verwijderdPlanning = new Set<number>();
   for (let i = 0; i < si.count; i++) {
     if (!si.isEntity(i)) continue;
     const id = si.id(i);
     bronPerId.add(id);
-    if (classes[i] === 1 && !outPerId.has(id)) verwijderdPlanning.add(Number(id));
-  }
-  const ontbrekend: string[] = [];
-  const gewijzigd: string[] = [];
-  const nieuw: string[] = [];
-  const verklaard: string[] = [];
-  let cKlasse = 0;
-  for (let i = 0; i < si.count; i++) {
     const klasse = classes[i];
-    if (klasse < 2 || !si.isEntity(i)) continue;
+    if (klasse < 2) continue;
     if (klasse === 2) cKlasse++;
-    const id = si.id(i);
-    const label = `#${id} (${si.type(i)}, klasse ${KLASSE_NAMEN[klasse] ?? klasse}): ${latin1(bron.bytes.subarray(si.start(i), si.end(i))).slice(0, 160)}`;
+    const bronChunkTekst = latin1(bron.bytes.subarray(si.start(i), si.end(i)));
+    const label = `#${id} (${si.type(i)}, klasse ${KLASSE_NAMEN[klasse] ?? klasse}): ${bronChunkTekst.slice(0, 160)}`;
     const j = outPerId.get(id);
     if (j === undefined) {
-      const pRefs: number[] = [];
+      const refs: number[] = [];
       for (let k = si.outStart(i); k < si.outEnd(i); k++) {
         const t = si.outTarget(k);
-        if (t >= 0 && classes[t] === 1) pRefs.push(Number(si.id(t)));
+        if (t >= 0) refs.push(Number(si.id(t)));
       }
-      const allePlanningWeg = pRefs.length > 0 && pRefs.every(r => verwijderdPlanning.has(r));
-      if (si.type(i).startsWith('IFCREL') && allePlanningWeg) verklaard.push(label);
-      else ontbrekend.push(label);
+      const alleWeg = refs.length > 0 && refs.every(r => verdween.has(r));
+      if (si.type(i).startsWith('IFCREL') && alleWeg) {
+        verklaard.push(label);
+      } else {
+        ontbrekend.push(label);
+        signatuur.push(`ontbrekend #${id} (${si.type(i)}) bron=<${bronChunkTekst}> refs=[${refs.join(',')}] verdween=[${[...verdween].sort((x, y) => x - y).join(',')}]`);
+      }
       continue;
     }
-    const bronChunk = maskVerwijderdeRefs(latin1(bron.bytes.subarray(si.start(i), si.end(i))), verwijderdPlanning);
-    const outChunk = maskVerwijderdeRefs(latin1(uitvoer.subarray(oi.start(j), oi.end(j))), verwijderdPlanning);
-    if (si.type(i) !== oi.type(j) || bronChunk !== outChunk) gewijzigd.push(label);
+    const outChunkTekst = latin1(uitvoer.subarray(oi.start(j), oi.end(j)));
+    if (si.type(i) !== oi.type(j) || bronChunkTekst !== outChunkTekst) {
+      if (si.type(i).startsWith('IFCREL') && isToegestaneWijziging(si, i, oi, j, verdween)) {
+        toegestaan++;
+        verklaard.push(`${label} — alleen het verwijderde lid uit de ledenlijst`);
+      } else {
+        gewijzigd.push(label);
+        signatuur.push(`gewijzigd #${id} (${si.type(i)}) bron=<${bronChunkTekst}> uitvoer=<${outChunkTekst}>`);
+      }
+    }
   }
   for (let j = 0; j < oi.count; j++) {
     if (!oi.isEntity(j)) continue;
-    if (bronPerId.has(oi.id(j))) continue;
+    const id = oi.id(j);
+    if (bronPerId.has(id)) continue;
     if (oc.classes[j] === 1) continue;
-    nieuw.push(`#${oi.id(j)} (${oi.type(j)}, klasse ${KLASSE_NAMEN[oc.classes[j]] ?? oc.classes[j]})`);
+    const outChunkTekst = latin1(uitvoer.subarray(oi.start(j), oi.end(j)));
+    nieuw.push(`#${id} (${oi.type(j)}, klasse ${KLASSE_NAMEN[oc.classes[j]] ?? oc.classes[j]})`);
+    signatuur.push(`nieuw #${id} (${oi.type(j)}) klasse ${KLASSE_NAMEN[oc.classes[j]] ?? oc.classes[j]} uitvoer=<${outChunkTekst}>`);
   }
-  const ok = ontbrekend.length === 0 && gewijzigd.length === 0 && nieuw.length === 0;
-  const diffKind = !ok ? (nieuw.length > 0 ? 'nieuw' : (gewijzigd.length > 0 ? 'gewijzigd' : 'ontbrekend')) : '';
+  const ok = ontbrekend.length === 0 && gewijzigd.length === 0 && nieuw.length === 0 && nietEntiteit.length === 0;
+  const diffKind = !ok
+    ? (ontbrekend.length > 0 ? 'ontbrekend'
+      : (nieuw.length > 0 ? 'nieuw'
+        : (gewijzigd.length > 0 ? 'gewijzigd'
+          : (nietEntiteit.length > 0 ? 'niet-entiteit' : 'scanner-uitvoer'))))
+    : '';
   return {
     vanToepassing: true,
     ok,
@@ -571,9 +631,12 @@ export function oraakel2(bron: BronKern, uitvoer: Uint8Array): Oraakel2Resultaat
     ontbrekend: ontbrekend.length,
     gewijzigd: gewijzigd.length,
     nieuw: nieuw.length,
-    voorbeelden: [...ontbrekend, ...gewijzigd, ...nieuw].slice(0, 20),
+    nietEntiteit: nietEntiteit.length,
+    voorbeelden: [...ontbrekend, ...gewijzigd, ...nieuw, ...nietEntiteit].slice(0, 20),
+    signatuur,
     cKlasseAantal: cKlasse,
     verklaard: verklaard.slice(0, 20),
+    toegestaan,
   };
 }
 
@@ -588,8 +651,10 @@ export function isVerwachteBewerkingWeigering(code: string | null): boolean {
   return code === 'VALIDATION' || code === 'NOT_FOUND' || code === 'CYCLE' || code === 'STALE_PRECONDITION';
 }
 
-export function isVerwachteOpenWeigering(code: string | null): boolean {
-  return code === 'VALIDATION';
+const OPEN_GUARD_PATROON = /IFC open refused:/;
+
+export function isVerwachteOpenWeigering(code: string | null, fout: string | null): boolean {
+  return code === 'VALIDATION' && !!fout && OPEN_GUARD_PATROON.test(fout);
 }
 
 export interface BewerkResultaat {
@@ -602,11 +667,66 @@ export interface BewerkResultaat {
   toegepast: boolean;
 }
 
+export interface RekenControle {
+  fase: string;
+  ok: boolean;
+  code: string | null;
+  error: string | null;
+  scheduleError: string | null;
+}
+
+export function rekenControle(res: ToolResultaat, fase: string): RekenControle {
+  const envelope = (res.data?.envelope ?? null) as Record<string, unknown> | null;
+  const data = (res.data?.data ?? null) as Record<string, unknown> | null;
+  const schedule = (data?.schedule ?? null) as Record<string, unknown> | null;
+  const scheduleError =
+    typeof envelope?.scheduleError === 'string' ? envelope.scheduleError
+      : typeof schedule?.error === 'string' ? schedule.error
+      : null;
+  return {
+    fase,
+    ok: res.ok && scheduleError === null,
+    code: res.ok ? null : res.code,
+    error: res.ok ? null : res.error,
+    scheduleError,
+  };
+}
+
 export interface FaalSignature {
   stage: string;
   orakel: string | null;
   diffKind: string;
   code: string | null;
+  message: string | null;
+}
+
+export function throwSignature(fase: string, err: unknown): FaalSignature {
+  return {
+    stage: fase,
+    orakel: null,
+    diffKind: 'throw',
+    code: err instanceof Error ? err.name : 'ONBEKEND',
+    message: err instanceof Error ? `${err.name}: ${err.message}` : String(err),
+  };
+}
+
+export function verdweenStepIds(
+  stepIds: Readonly<Record<string, number>> | undefined,
+  st: AppState,
+  editResultaten: readonly BewerkResultaat[],
+): Set<number> {
+  const uit = goneStepIds(stepIds ?? {}, st);
+  for (const e of editResultaten) {
+    if (!e.toegepast || e.tool !== 'planner_manage_assignments') continue;
+    const actions = Array.isArray(e.args.actions) ? (e.args.actions as Record<string, unknown>[]) : [];
+    for (const a of actions) {
+      if (a.action === 'remove' && typeof a.resourceId === 'string') {
+        const sid = stepIds?.[`res:${a.resourceId}`];
+        if (sid !== undefined) uit.add(sid);
+      }
+    }
+  }
+  return uit;
 }
 
 export interface RondeUitkomst {
@@ -629,9 +749,10 @@ export interface RondeUitkomst {
   heropenIfcError: string | null;
   heropenIfcxOk: boolean;
   heropenIfcxError: string | null;
-  oraakel1Ifc: { ok: boolean; diffs: string[]; ontwerp: string[] } | null;
-  oraakel1Ifcx: { ok: boolean; diffs: string[]; ontwerp: string[] } | null;
+  oraakel1Ifc: Oraakel1Resultaat | null;
+  oraakel1Ifcx: Oraakel1Resultaat | null;
   oraakel2: Oraakel2Resultaat;
+  rekenControles: RekenControle[];
   modelInBron: boolean;
   ms: number;
   signature: FaalSignature | null;
@@ -662,6 +783,7 @@ export function leegUitkomst(): RondeUitkomst {
     oraakel1Ifc: null,
     oraakel1Ifcx: null,
     oraakel2: leegOraakel2(),
+    rekenControles: [],
     modelInBron: false,
     ms: 0,
     signature: null,
@@ -679,17 +801,38 @@ function digest(tekst: string): string {
 }
 
 export function signatureVan(u: RondeUitkomst): FaalSignature | null {
-  if (!u.openOk && !isVerwachteOpenWeigering(u.openCode)) return { stage: 'open', orakel: null, diffKind: 'toolfout', code: u.openCode };
-  for (const e of u.editResultaten) {
-    if (!e.ok && !isVerwachteBewerkingWeigering(e.code)) return { stage: 'bewerk', orakel: null, diffKind: 'toolfout', code: e.code };
+  if (!u.openOk && !isVerwachteOpenWeigering(u.openCode, u.openError)) {
+    return { stage: 'open', orakel: null, diffKind: 'toolfout', code: u.openCode, message: u.openError };
   }
-  if (u.exportError && !isVerwachteExportWeigering(u.exportCode, u.exportError)) return { stage: 'export-ifc', orakel: null, diffKind: 'toolfout', code: u.exportCode };
-  if (u.ifcxAangevraagd && u.ifcxError) return { stage: 'ifcx-schrijven', orakel: null, diffKind: 'uitvoerfout', code: null };
-  if (u.ifcxAangevraagd && !u.ifcxOk && !u.ifcxError) return { stage: 'ifcx-schrijven', orakel: null, diffKind: 'geen-uitvoer', code: null };
-  if (u.ifcxAangevraagd && !u.heropenIfcxOk) return { stage: 'ifcx-heropenen', orakel: null, diffKind: `heropenen-mislukt#${digest(u.heropenIfcxError ?? '')}`, code: null };
-  if (u.oraakel1Ifc && !u.oraakel1Ifc.ok) return { stage: 'ifc', orakel: 'oraakel1', diffKind: `${u.heropenIfcOk ? 'regels-afwijken' : 'heropenen-mislukt'}#${digest(u.oraakel1Ifc.diffs.join('\n'))}`, code: null };
-  if (u.oraakel1Ifcx && !u.oraakel1Ifcx.ok) return { stage: 'ifcx', orakel: 'oraakel1', diffKind: `${u.heropenIfcxOk ? 'regels-afwijken' : 'heropenen-mislukt'}#${digest(u.oraakel1Ifcx.diffs.join('\n'))}`, code: null };
-  if (u.oraakel2.vanToepassing && !u.oraakel2.ok) return { stage: 'ifc', orakel: 'oraakel2', diffKind: `${u.oraakel2.diffKind || 'afwijking'}#${digest(u.oraakel2.voorbeelden.join('\n'))}`, code: null };
+  for (const e of u.editResultaten) {
+    if (!e.ok && !isVerwachteBewerkingWeigering(e.code)) {
+      return { stage: 'bewerk', orakel: null, diffKind: 'toolfout', code: e.code, message: e.error };
+    }
+  }
+  for (const rc of u.rekenControles) {
+    if (!rc.ok) {
+      return {
+        stage: `reken-${rc.fase}`, orakel: null,
+        diffKind: rc.scheduleError ? 'scheduleError' : 'toolfout',
+        code: rc.code, message: rc.scheduleError ?? rc.error,
+      };
+    }
+  }
+  if (u.exportError && !isVerwachteExportWeigering(u.exportCode, u.exportError)) {
+    return { stage: 'export-ifc', orakel: null, diffKind: 'toolfout', code: u.exportCode, message: u.exportError };
+  }
+  if (u.ifcxAangevraagd && u.ifcxError) return { stage: 'ifcx-schrijven', orakel: null, diffKind: 'uitvoerfout', code: null, message: u.ifcxError };
+  if (u.ifcxAangevraagd && !u.ifcxOk && !u.ifcxError) return { stage: 'ifcx-schrijven', orakel: null, diffKind: 'geen-uitvoer', code: null, message: null };
+  if (u.ifcxAangevraagd && !u.heropenIfcxOk) return { stage: 'ifcx-heropenen', orakel: null, diffKind: `heropenen-mislukt#${digest(u.heropenIfcxError ?? '')}`, code: null, message: u.heropenIfcxError };
+  if (u.oraakel1Ifc && !u.oraakel1Ifc.ok) {
+    return { stage: 'ifc', orakel: 'oraakel1', diffKind: `${u.heropenIfcOk ? 'regels-afwijken' : 'heropenen-mislukt'}#${digest((u.oraakel1Ifc.volledig ?? u.oraakel1Ifc.diffs).join('\n'))}`, code: null, message: null };
+  }
+  if (u.oraakel1Ifcx && !u.oraakel1Ifcx.ok) {
+    return { stage: 'ifcx', orakel: 'oraakel1', diffKind: `${u.heropenIfcxOk ? 'regels-afwijken' : 'heropenen-mislukt'}#${digest((u.oraakel1Ifcx.volledig ?? u.oraakel1Ifcx.diffs).join('\n'))}`, code: null, message: null };
+  }
+  if (u.oraakel2.vanToepassing && !u.oraakel2.ok) {
+    return { stage: 'ifc', orakel: 'oraakel2', diffKind: `${u.oraakel2.diffKind || 'afwijking'}#${digest(u.oraakel2.signatuur.join('\n'))}`, code: null, message: null };
+  }
   return null;
 }
 
@@ -705,6 +848,7 @@ export interface SpeelOpties {
   werkRoot: string;
   vlaggen: boolean;
   pogingsLabel: string;
+  foutInjectie?: (fase: string) => Error | null;
 }
 
 export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
@@ -716,25 +860,33 @@ export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
   basis.start = opts.start;
   basis.rondeMap = rondeMap;
   basis.ifcxAangevraagd = opts.vlaggen;
+  let fase = 'start-bestand';
+  const injecteer = (): void => {
+    const e = opts.foutInjectie?.(fase);
+    if (e) throw e;
+  };
   try {
+    injecteer();
     const startPad = join(rondeMap, 'start.ifc');
     if (opts.start.soort === 'gegenereerd') {
       writeFileSync(startPad, gegenereerdeIfc(opts.start.genSeed, opts.start.grootte));
     } else {
       copyFileSync(opts.start.bestand!, startPad);
     }
+    fase = 'open';
+    injecteer();
     const hostA = await maakHost(rondeMap, opts.vlaggen);
     const open = await callTool(hostA, 'planner_import_schedule', { path: startPad });
     basis.openOk = open.ok;
     basis.openError = open.error;
     basis.openCode = open.code;
     if (!open.ok) {
-      if (isVerwachteOpenWeigering(open.code)) {
+      if (isVerwachteOpenWeigering(open.code, open.error)) {
         basis.status = 'open-geweigerd';
         basis.ms = performance.now() - t0;
         return basis;
       }
-      basis.signature = { stage: 'open', orakel: null, diffKind: 'toolfout', code: open.code };
+      basis.signature = { stage: 'open', orakel: null, diffKind: 'toolfout', code: open.code, message: open.error };
       basis.status = 'FAIL';
       basis.ms = performance.now() - t0;
       return basis;
@@ -744,8 +896,10 @@ export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
     const edits = opts.edits ?? genereerEdits(st(), opts.rng);
     basis.edits = edits;
     let canonVóór = canonTekst(st());
+    fase = 'bewerk';
     for (const edit of edits) {
-      const r = await callTool(hostA, edit.tool, edit.args);
+      injecteer();
+      const r = await callTool(hostA, edit.tool, losEditArgs(edit, st()));
       const canonNa = canonTekst(st());
       const toegepast = r.ok && canonNa !== canonVóór;
       basis.editResultaten.push({
@@ -753,7 +907,7 @@ export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
         itemRejections: r.itemRejections, toegepast,
       });
       if (!r.ok && !isVerwachteBewerkingWeigering(r.code)) {
-        basis.signature = { stage: 'bewerk', orakel: null, diffKind: 'toolfout', code: r.code };
+        basis.signature = { stage: 'bewerk', orakel: null, diffKind: 'toolfout', code: r.code, message: r.error };
         basis.status = 'FAIL';
         basis.ms = performance.now() - t0;
         return basis;
@@ -761,36 +915,47 @@ export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
       canonVóór = canonNa;
     }
     basis.bewerkt = basis.editResultaten.some(e => e.toegepast);
-    await callTool(hostA, 'planner_get_project_info', {});
+    fase = 'reken-voor-export';
+    injecteer();
+    basis.rekenControles.push(rekenControle(await callTool(hostA, 'planner_get_project_info', {}), 'voor-export'));
     const voor = canonTekst(st());
+    const verdween = verdweenStepIds(st().ifcSource?.stepIds, st(), basis.editResultaten);
     const ifcPad = join(rondeMap, 'uit.ifc');
-    const exportRes = await callTool(hostA, 'planner_export_ifc', { path: ifcPad, overwrite: true });
-    basis.exportOk = exportRes.ok;
-    basis.exportError = exportRes.error;
-    basis.exportCode = exportRes.code;
-    if (!exportRes.ok) {
-      basis.exportStatus = isVerwachteExportWeigering(exportRes.code, exportRes.error) ? 'geweigerd-bescherming' : 'fout';
-    } else {
-      basis.exportStatus = 'geschreven';
-      const ifcBytes = readFileSync(ifcPad);
-      const bron: IfcSource | null = st().ifcSource ?? null;
-      if (bron && hasForeignContent(bron)) {
-        basis.oraakel2 = oraakel2({ bytes: bron.bytes, classes: bron.classes }, ifcBytes);
-      }
-      const hostB = await maakHost(rondeMap, opts.vlaggen);
-      const heropenIfc = await callTool(hostB, 'planner_import_schedule', { path: ifcPad });
-      basis.heropenIfcOk = heropenIfc.ok;
-      basis.heropenIfcError = heropenIfc.error;
-      if (heropenIfc.ok) {
-        await callTool(hostB, 'planner_get_project_info', {});
-        basis.oraakel1Ifc = oraakel1(voor, canonTekst(hostB.app.store.getState()));
+    try {
+      fase = 'ifc';
+      injecteer();
+      const exportRes = await callTool(hostA, 'planner_export_ifc', { path: ifcPad, overwrite: true });
+      basis.exportOk = exportRes.ok;
+      basis.exportError = exportRes.error;
+      basis.exportCode = exportRes.code;
+      if (!exportRes.ok) {
+        basis.exportStatus = isVerwachteExportWeigering(exportRes.code, exportRes.error) ? 'geweigerd-bescherming' : 'fout';
       } else {
-        basis.oraakel1Ifc = { ok: false, diffs: [`heropenen mislukt: ${heropenIfc.error ?? 'onbekend'}`], ontwerp: [] };
+        basis.exportStatus = 'geschreven';
+        const ifcBytes = readFileSync(ifcPad);
+        const bron: IfcSource | null = st().ifcSource ?? null;
+        if (bron && hasForeignContent(bron)) {
+          basis.oraakel2 = oraakel2({ bytes: bron.bytes, classes: bron.classes }, ifcBytes, verdween);
+        }
+        const hostB = await maakHost(rondeMap, opts.vlaggen);
+        const heropenIfc = await callTool(hostB, 'planner_import_schedule', { path: ifcPad });
+        basis.heropenIfcOk = heropenIfc.ok;
+        basis.heropenIfcError = heropenIfc.error;
+        if (heropenIfc.ok) {
+          basis.rekenControles.push(rekenControle(await callTool(hostB, 'planner_get_project_info', {}), 'heropen-ifc'));
+          basis.oraakel1Ifc = oraakel1(voor, canonTekst(hostB.app.store.getState()), 'ifc');
+        } else {
+          basis.oraakel1Ifc = { ok: false, diffs: [`heropenen mislukt: ${heropenIfc.error ?? 'onbekend'}`], ontwerp: [] };
+        }
       }
+    } catch (err) {
+      basis.signature = throwSignature(fase, err);
     }
     if (opts.vlaggen) {
       const ifcxPad = join(rondeMap, 'uit.ifcx');
       try {
+        fase = 'ifcx';
+        injecteer();
         const invoer = buildWriteIFCInput(st(), 'planOnly');
         const refs = st().ifcxReferences;
         const job: IfcSaveJob = {
@@ -806,23 +971,24 @@ export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
         } else {
           basis.ifcxError = 'ifcx-uitvoer is bytes, geen tekst';
         }
-      } catch (err) {
-        basis.ifcxError = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
-      }
-      if (basis.ifcxOk) {
-        try {
+        if (basis.ifcxOk) {
           const bytes = new Uint8Array(readFileSync(ifcxPad));
           const parsed = await parseOpenedFile({ name: 'uit.ifcx', bytes }, undefined, { ifcx: true });
           const hostC = await maakHost(rondeMap, opts.vlaggen);
           hostC.app.store.getState().openAsDocument(parsed, { name: 'uit.ifcx', ref: null, saveTarget: false });
-          await callTool(hostC, 'planner_get_project_info', {});
+          basis.rekenControles.push(rekenControle(await callTool(hostC, 'planner_get_project_info', {}), 'heropen-ifcx'));
           basis.heropenIfcxOk = true;
-          basis.oraakel1Ifcx = oraakel1(voor, canonTekst(hostC.app.store.getState()));
-        } catch (err) {
+          basis.oraakel1Ifcx = oraakel1(voor, canonTekst(hostC.app.store.getState()), 'ifcx');
+        }
+      } catch (err) {
+        if (basis.ifcxOk) {
           basis.heropenIfcxOk = false;
           basis.heropenIfcxError = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
           basis.oraakel1Ifcx = { ok: false, diffs: [`heropenen ifcx mislukt: ${basis.heropenIfcxError}`], ontwerp: [] };
+        } else {
+          basis.ifcxError = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
         }
+        basis.signature = basis.signature ?? throwSignature(fase, err);
       }
     }
     basis.signature = basis.signature ?? signatureVan(basis);
@@ -830,7 +996,7 @@ export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
     basis.ms = performance.now() - t0;
     return basis;
   } catch (err) {
-    basis.signature = { stage: 'ronde', orakel: null, diffKind: 'throw', code: err instanceof Error ? err.name : 'ONBEKEND' };
+    basis.signature = throwSignature(fase, err);
     basis.status = 'FAIL';
     basis.ms = performance.now() - t0;
     return basis;
@@ -839,7 +1005,7 @@ export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
 
 export function zelfdeSignature(a: FaalSignature | null, b: FaalSignature | null): boolean {
   if (!a || !b) return false;
-  return a.stage === b.stage && a.orakel === b.orakel && a.diffKind === b.diffKind;
+  return a.stage === b.stage && a.orakel === b.orakel && a.diffKind === b.diffKind && a.code === b.code;
 }
 
 export function subsetsOpGrootte<T>(items: readonly T[]): T[][] {
@@ -867,14 +1033,17 @@ export interface ShrinkOpts {
 }
 
 export async function shrink(opts: ShrinkOpts, speel: SpeelFn, pogingen: { teller: number }, maxReplays = 60): Promise<{ edits: EditSpec[]; uitkomst: RondeUitkomst; map: string; reproductie: boolean; origineel: RondeUitkomst }> {
+  let poging = 0;
   const origineel = await speel(opts.edits, `k${pogingen.teller++}`);
+  poging++;
   const reproductie = zelfdeSignature(opts.signature, origineel.signature);
   let beste = { edits: opts.edits as EditSpec[], uitkomst: origineel, map: origineel.rondeMap, reproductie, origineel };
   if (reproductie) {
     for (const subset of subsetsOpGrootte(opts.edits)) {
       if (subset.length === opts.edits.length) continue;
-      if (pogingen.teller >= maxReplays) break;
+      if (poging >= maxReplays) break;
       const u = await speel(subset, `k${pogingen.teller++}`);
+      poging++;
       if (u.signature && zelfdeSignature(opts.signature, u.signature)) {
         beste = { edits: [...subset], uitkomst: u, map: u.rondeMap, reproductie, origineel };
         break;

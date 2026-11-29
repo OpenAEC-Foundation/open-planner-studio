@@ -106,7 +106,7 @@ async function main(): Promise<void> {
         crash.status = 'FAIL';
         crash.start = start;
         crash.rondeMap = join(werkRoot, `hoofd-ronde-${round}`);
-        crash.signature = { stage: 'ronde', orakel: null, diffKind: 'throw', code: err instanceof Error ? err.name : 'ONBEKEND' };
+        crash.signature = { stage: 'ronde', orakel: null, diffKind: 'throw', code: err instanceof Error ? err.name : 'ONBEKEND', message: err instanceof Error ? `${err.name}: ${err.message}` : String(err) };
         crash.openError = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
         uitkomst = crash;
       }
@@ -136,6 +136,7 @@ async function main(): Promise<void> {
         oraakel1Ifc: uitkomst.oraakel1Ifc,
         oraakel1Ifcx: uitkomst.oraakel1Ifcx,
         oraakel2: uitkomst.oraakel2,
+        rekenControles: uitkomst.rekenControles,
         modelInBron: uitkomst.modelInBron,
         ms: Math.round(uitkomst.ms),
       };
@@ -165,6 +166,7 @@ async function main(): Promise<void> {
           oraakel1Ifc: rapp.oraakel1Ifc,
           oraakel1Ifcx: rapp.oraakel1Ifcx,
           oraakel2: rapp.oraakel2,
+          rekenControles: rapp.rekenControles,
           heropenIfcOk: rapp.heropenIfcOk,
           heropenIfcError: rapp.heropenIfcError,
           heropenIfcxOk: rapp.heropenIfcxOk,
