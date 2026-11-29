@@ -33,11 +33,7 @@ export function createSaveOutputCache(compute: IfcOutputCompute): SaveOutputCach
     if (job.kind !== 'writer') return compute(job, stop);
     if (stop?.aborted) return Promise.reject(stop.reason);
     const hit = entries.find(entry => sameWriterJob(entry.job, job));
-    if (hit) {
-      console.error(`DBG hit t=${Math.round(performance.now())} entries=${entries.length}`);
-      return hit.run;
-    }
-    console.error(`DBG miss t=${Math.round(performance.now())} entries=${entries.length} bg=${background} tasks=${job.input.tasks?.length} stack=${(new Error().stack ?? '').split('\n').slice(2, 6).join(' <- ')}`);
+    if (hit) return hit.run;
     for (const entry of entries) entry.abort?.();
     const controller = background ? new AbortController() : null;
     const run = compute(job, stop ?? controller?.signal).catch((error: unknown) => {
@@ -73,7 +69,6 @@ export function installSaveOutputPrecompute(store: AppStore, compute: IfcOutputC
       const format = outputFormat(state, state.ui.featureFlags);
       const references = format === 'ifcx' ? state.ifcxReferences : null;
       const input = buildWriteIFCInput(state, 'merge');
-      console.error(`DBG precompute t=${Math.round(performance.now())} format=${format} tasks=${input.tasks?.length}`);
       void prepareIfcOutput(state, references ? { ...input, ...references } : input, undefined,
         documentSaveCompute(state.ui.featureFlags, compute, format)).catch(() => undefined);
     } catch {
