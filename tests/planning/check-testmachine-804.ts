@@ -392,6 +392,15 @@ async function main(): Promise<void> {
     assert.ok(diff.length > 0, `deadline-wissel tussen twee taken moet een diff geven: ${diff.join(' | ')}`);
   });
 
+  await check('oraakel1: een lag-rij krijgt de eigenaar (sequentie-guid) als identiteit, niet het vluchtige seq-id', () => {
+    const d = structuredClone(gegenereerdDomein());
+    assert.ok(d.sequences.length > 0, 'generator moet relaties maken');
+    d.sequences[0].lagDays = 2;
+    const canon = canonDeel(d);
+    assert.ok(!canon.includes(`lag_${d.sequences[0].id}`), `de canon mag niet het vluchtige seq-id bevatten: ${canon.split('\n').filter(l => l.includes('IFCLAGTIME')).join(' | ')}`);
+    assert.ok(/#IFCLAGTIME:lag_[0-9A-Za-z_$]{22}/.test(canon), `de lag-rij is op de sequentie-guid geankerd: ${canon.split('\n').filter(l => l.includes('IFCLAGTIME')).join(' | ')}`);
+  });
+
   await check('oraakel1: schema-uitzondering alleen in ifcx-modus en alleen voor de exacte property en haar referentie', () => {
     const metTekst = structuredClone(gegenereerdDomein());
     metTekst.tasks[0].description = 'IfcSchemaConfirmed was recorded';
@@ -519,8 +528,9 @@ async function main(): Promise<void> {
     assert.equal(r.edits.length, 0, 'de lege lijst moet na 60 eerdere pogingen elders nog steeds beproefd en gewonnen worden');
   });
 
-  await check('open-weigering: alleen de expliciete IFC-open-guard is een verwachte weigering', () => {
+  await check('open-weigering: alleen de expliciete open-guards zijn een verwachte weigering', () => {
     assert.ok(isVerwachteOpenWeigering('VALIDATION', "'x.ifc' could not be read as a schedule: IFC open refused: unsafe schema fallback"));
+    assert.ok(isVerwachteOpenWeigering('VALIDATION', "'x.ifc' could not be read as a schedule: This IFC file contains building model objects. Opening is blocked because saving would discard them. Edit the separate planning file and merge it with the building model afterwards."));
     assert.ok(!isVerwachteOpenWeigering('VALIDATION', "'x.ifc' could not be read as a schedule: parser stukgelezen bestand"), 'een parser-fout is geen verwachte weigering');
     assert.ok(!isVerwachteOpenWeigering('INTERNAL', 'IFC open refused: unsafe schema fallback'));
     assert.ok(!isVerwachteOpenWeigering('VALIDATION', null));

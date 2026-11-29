@@ -347,6 +347,41 @@ function losRefsOp(regel: string, resolutiePerId: Map<number, string>): string {
   return uit;
 }
 
+const DOMEIN_SLEUTEL_VOORVOEGSELS = ['task_', 'res_', 'seq_', 'cal_'];
+
+function guidPerDomeinId(idMap: ReadonlyMap<string, number>, lines: readonly string[]): Map<string, string> {
+  const regelPerId = new Map<number, string>();
+  for (const regel of lines) {
+    const m = /^#(\d+)=/.exec(regel);
+    if (m) regelPerId.set(Number(m[1]), regel);
+  }
+  const uit = new Map<string, string>();
+  for (const [key, id] of idMap) {
+    const regel = regelPerId.get(id);
+    if (!regel) continue;
+    const m = /^#\d+=[A-Za-z0-9_]+\('((?:[^']|'')*)'/.exec(regel);
+    if (!m) continue;
+    const guid = m[1].replace(/''/g, "'");
+    if (!GUID_PATROON.test(guid)) continue;
+    for (const v of DOMEIN_SLEUTEL_VOORVOEGSELS) {
+      if (key.startsWith(v)) {
+        uit.set(key.slice(v.length), guid);
+        break;
+      }
+    }
+  }
+  return uit;
+}
+
+function stabieleSleutel(sleutel: string, guidPerDomeinId: ReadonlyMap<string, string>): string {
+  let uit = sleutel;
+  const ids = [...guidPerDomeinId.keys()].sort((a, b) => b.length - a.length);
+  for (const id of ids) {
+    if (uit.includes(id)) uit = uit.split(id).join(guidPerDomeinId.get(id)!);
+  }
+  return uit;
+}
+
 export function canonDeel(input: WriteIFCInput): string {
   const ids = planningIdentityInput(input);
   const resourceCalendars = [...(ids.resourceCalendars ?? [])].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -354,13 +389,15 @@ export function canonDeel(input: WriteIFCInput): string {
   const { lines, idMap } = writeIfcMergeLines(orphanRowsWithoutId(ordered), undefined as unknown as WriterMergeIds, VASTE_KLOK);
   const keyPerId = new Map<number, string>();
   for (const [key, id] of idMap) if (!keyPerId.has(id)) keyPerId.set(id, key);
+  const guidPerId = guidPerDomeinId(idMap, lines);
   const resolutiePerId = new Map<number, string>();
   for (const regel of lines) {
     const m = /^#(\d+)=([A-Za-z0-9_]+)\('((?:[^']|'')*)'/.exec(regel);
     if (!m) continue;
     const guid = m[3].replace(/''/g, "'");
     const id = Number(m[1]);
-    resolutiePerId.set(id, GUID_PATROON.test(guid) ? `${m[2]}:${guid}` : `${m[2]}:${keyPerId.get(id) ?? m[1]}`);
+    const sleutel = keyPerId.get(id) ?? m[1];
+    resolutiePerId.set(id, GUID_PATROON.test(guid) ? `${m[2]}:${guid}` : `${m[2]}:${stabieleSleutel(sleutel, guidPerId)}`);
   }
   const regels = lines.map(regel => losRefsOp(regel, resolutiePerId));
   const exact = JSON.stringify(resourceCalendars, sorteerSleutels);
@@ -651,10 +688,10 @@ export function isVerwachteBewerkingWeigering(code: string | null): boolean {
   return code === 'VALIDATION' || code === 'NOT_FOUND' || code === 'CYCLE' || code === 'STALE_PRECONDITION';
 }
 
-const OPEN_GUARD_PATROON = /IFC open refused:/;
+const OPEN_GUARD_PATROONEN = [/IFC open refused:/, /contains building model objects\. Opening is blocked/];
 
 export function isVerwachteOpenWeigering(code: string | null, fout: string | null): boolean {
-  return code === 'VALIDATION' && !!fout && OPEN_GUARD_PATROON.test(fout);
+  return code === 'VALIDATION' && !!fout && OPEN_GUARD_PATROONEN.some(p => p.test(fout));
 }
 
 export interface BewerkResultaat {
