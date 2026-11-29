@@ -53,12 +53,12 @@ export async function prepareFiles(page, dataset, flags, openButton, timeout) {
   await page.evaluate(name => { window.__nm.nextFile = name; window.__nm.pickedAt = null; }, dataset.file);
 }
 
-export async function checkOpen(page, dataset, { marker, modelHash, expectedModel } = {}) {
-  return page.evaluate(({ ds, marker, modelHash, expectedModel }) => {
+export async function checkOpen(page, dataset, { marker, taskId, modelHash, expectedModel } = {}) {
+  return page.evaluate(({ ds, marker, taskId, modelHash, expectedModel }) => {
     const s = window.__OPS__.store.getState();
     if (s.fileHandle?.name !== ds.file || (s.fileFormat ?? 'ifc') !== ds.format) throw new Error('Verkeerd bestand of opslagformaat geopend');
     if (s.tasks.length !== ds.tasks) throw new Error(`Verkeerd aantal taken: ${s.tasks.length} in plaats van ${ds.tasks}`);
-    if (marker && !s.tasks.some(t => t.name === marker)) throw new Error('Bewerkte taak ontbreekt: ' + marker);
+    if (marker && s.tasks.find(t => t.id === taskId)?.name !== marker) throw new Error(`Bewerkte taak ontbreekt: ${taskId} (${marker})`);
     let model;
     if (ds.modelFile && ds.format === 'ifc') {
       if (!s.ifcSource?.buildingModel) throw new Error('STEP-gebouwmodel ontbreekt');
@@ -71,9 +71,9 @@ export async function checkOpen(page, dataset, { marker, modelHash, expectedMode
     if (ds.modelFile && ds.format === 'ifcx' && (s.ifcxReferences?.modelSource?.fileName !== ds.modelFile ||
         (modelHash && s.ifcxReferences.modelSource.sha256 !== modelHash) ||
         s.ui.notifications.some(n => n.messageKey === 'ifcx.model.unchecked'))) throw new Error('IFCX-modelbron ontbreekt');
-    return { tasks: s.tasks.length, editedTask: marker, model,
+    return { tasks: s.tasks.length, editedTask: marker, editedTaskId: taskId, model,
       modelSource: s.ifcxReferences?.modelSource ?? null };
-  }, { ds: dataset, marker, modelHash, expectedModel });
+  }, { ds: dataset, marker, taskId, modelHash, expectedModel });
 }
 
 async function snapshotHandle(page, name, timeout) {
@@ -108,7 +108,7 @@ async function stageSnapshot(page, name, path) {
   }
 }
 
-export async function reopenSaved(page, { dataset, flags, marker, target, path, timeout, original }) {
+export async function reopenSaved(page, { dataset, flags, marker, taskId, target, path, timeout, original }) {
   const fresh = await page.context().browser().newPage({ locale: 'nl-NL', viewport: page.viewportSize() });
   try {
     fresh.setDefaultTimeout(timeout);
@@ -138,7 +138,7 @@ export async function reopenSaved(page, { dataset, flags, marker, target, path, 
     }, target);
     const outcome = await opened.jsonValue();
     if (outcome !== true) throw new Error('Opnieuw openen mislukt: ' + outcome);
-    return await checkOpen(fresh, { ...dataset, file: target }, { marker, modelHash, expectedModel: original?.model });
+    return await checkOpen(fresh, { ...dataset, file: target }, { marker, taskId, modelHash, expectedModel: original?.model });
   } finally {
     await fresh.close();
   }
@@ -154,8 +154,9 @@ async function rename(page, name, timeout) {
   await page.keyboard.press('X');
   await cell.locator('input').fill(name);
   await cell.locator('input').press('Enter');
-  await page.waitForFunction(n => window.__OPS__.store.getState().tasks.some(t => t.name === n), name, { timeout });
-  return page.evaluate(() => window.__nm.input.keydown);
+  await page.waitForFunction(({ id, name }) => window.__OPS__.store.getState().tasks.find(t => t.id === id)?.name === name,
+    { id: firstId, name }, { timeout });
+  return { taskId: firstId, at: await page.evaluate(() => window.__nm.input.keydown) };
 }
 
 async function completedWrite(page, timeout, fileName, allowDownload) {
@@ -196,7 +197,7 @@ export async function fileActions({ page, dataset, flags, phases, timeout, longe
       await page.evaluate(({ phase, target }) => {
         Object.assign(window.__nm, { lastWrite: null, downloadAt: null, permissionTimes: [], autoTarget: phase === 'fileAutoSave' ? target : null });
       }, { phase, target });
-      const edit = await rename(page, marker, timeout);
+      const { taskId, at: edit } = await rename(page, marker, timeout);
       let start = edit;
       if (key) {
         await page.keyboard.press(key);
@@ -219,7 +220,7 @@ export async function fileActions({ page, dataset, flags, phases, timeout, longe
       } else {
         path = await snapshotHandle(page, target, timeout);
       }
-      const reopened = await reopenSaved(page, { dataset, flags, marker, target: name, path, timeout, original: phases.open });
+      const reopened = await reopenSaved(page, { dataset, flags, marker, taskId, target: name, path, timeout, original: phases.open });
       phases[phase] = { ok: true, route, bytes: statSync(path).size, reopened, ms: end - start, editToFileMs: end - edit,
         longestTaskMs: await longest(start, end), editLongestTaskMs: await longest(edit, end) };
     } finally { page.off('download', downloaded); }
@@ -235,10 +236,12 @@ export async function fileActions({ page, dataset, flags, phases, timeout, longe
     } finally { await setAutoSave(false); }
   });
   if (!skip.has('saveAs')) await attempt('saveAs', () => measureWrite('saveAs', 'Meting-Kopie', 'Control+Shift+s', 'kopie-' + dataset.file));
+  let recoveryTaskId;
   if (!skip.has('recovery') || !skip.has('autosave')) await attempt('autosave', async () => {
     await setAutoSave(false);
     await page.evaluate(() => { window.__nm.recoveryMarker = 'Meting-Herstel'; });
-    const edit = await rename(page, 'Meting-Herstel', timeout);
+    const { taskId, at: edit } = await rename(page, 'Meting-Herstel', timeout);
+    recoveryTaskId = taskId;
     const handle = await page.waitForFunction(() => window.__nm.idb.find(x => x.marked && x.ok), null, { timeout });
     const tx = await handle.jsonValue();
     const start = await page.evaluate(() => window.__nm.snapshotStart);
@@ -246,4 +249,5 @@ export async function fileActions({ page, dataset, flags, phases, timeout, longe
     phases.autosave = { ok: true, ms: tx.end - start, editToCommitMs: tx.end - edit, idbTransactionMs: tx.end - tx.start,
       ifcChars: tx.bytes, longestTaskMs: await longest(start, tx.end) };
   });
+  return recoveryTaskId;
 }
