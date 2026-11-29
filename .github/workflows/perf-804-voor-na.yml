@@ -49,6 +49,9 @@ jobs:
           cd harness
           npm ci
           npx playwright install --with-deps --only-shell chromium
+      - name: Controleer volledige en afgeknotte opslag met de productlezer
+        working-directory: harness
+        run: node scripts/probe-large-plans-reopen.mjs ../candidate/dist
       - name: Meet de eerste basisroute
         run: python3 harness/scripts/measure-large-plans-804.py harness base candidate evidence "$RUNNER_TEMP/meting-804" basis
       - uses: actions/upload-artifact@v4

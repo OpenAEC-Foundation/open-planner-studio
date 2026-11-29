@@ -1,7 +1,8 @@
-import { readFileSync } from 'node:fs';
+import { statSync } from 'node:fs';
 
 export function installPickers({ flags, file }) {
   localStorage.setItem('ops-featureFlags', JSON.stringify(Object.fromEntries(flags.map(id => [id, true]))));
+  window.__nm ??= {};
   const state = () => window.__nm;
   Object.defineProperty(document, 'featurePolicy', { configurable: true, value: undefined });
   window.showOpenFilePicker = async () => {
@@ -52,14 +53,95 @@ export async function prepareFiles(page, dataset, flags, openButton, timeout) {
   await page.evaluate(name => { window.__nm.nextFile = name; window.__nm.pickedAt = null; }, dataset.file);
 }
 
-export async function checkOpen(page, dataset) {
-  await page.evaluate(ds => {
+export async function checkOpen(page, dataset, { marker, modelHash, expectedModel } = {}) {
+  return page.evaluate(({ ds, marker, modelHash, expectedModel }) => {
     const s = window.__OPS__.store.getState();
     if (s.fileHandle?.name !== ds.file || (s.fileFormat ?? 'ifc') !== ds.format) throw new Error('Verkeerd bestand of opslagformaat geopend');
-    if (ds.modelFile && ds.format === 'ifc' && !s.ifcSource?.buildingModel) throw new Error('STEP-gebouwmodel ontbreekt');
+    if (s.tasks.length !== ds.tasks) throw new Error(`Verkeerd aantal taken: ${s.tasks.length} in plaats van ${ds.tasks}`);
+    if (marker && !s.tasks.some(t => t.name === marker)) throw new Error('Bewerkte taak ontbreekt: ' + marker);
+    let model;
+    if (ds.modelFile && ds.format === 'ifc') {
+      if (!s.ifcSource?.buildingModel) throw new Error('STEP-gebouwmodel ontbreekt');
+      const text = new TextDecoder().decode(s.ifcSource.bytes);
+      model = { walls: (text.match(/^#\d+=IFCWALL\(/gm) ?? []).length, slabs: (text.match(/^#\d+=IFCSLAB\(/gm) ?? []).length };
+      if (!model.walls || !model.slabs || (expectedModel && (model.walls !== expectedModel.walls || model.slabs !== expectedModel.slabs))) {
+        throw new Error(`Onvolledig STEP-gebouwmodel: ${model.walls} wanden en ${model.slabs} vloeren`);
+      }
+    }
     if (ds.modelFile && ds.format === 'ifcx' && (s.ifcxReferences?.modelSource?.fileName !== ds.modelFile ||
+        (modelHash && s.ifcxReferences.modelSource.sha256 !== modelHash) ||
         s.ui.notifications.some(n => n.messageKey === 'ifcx.model.unchecked'))) throw new Error('IFCX-modelbron ontbreekt');
-  }, dataset);
+    return { tasks: s.tasks.length, editedTask: marker, model,
+      modelSource: s.ifcxReferences?.modelSource ?? null };
+  }, { ds: dataset, marker, modelHash, expectedModel });
+}
+
+async function snapshotHandle(page, name, timeout) {
+  const url = await page.evaluate(async name => {
+    const handle = await (await navigator.storage.getDirectory()).getFileHandle(name);
+    return URL.createObjectURL(await handle.getFile());
+  }, name);
+  try {
+    const [download] = await Promise.all([page.waitForEvent('download', { timeout }), page.evaluate(({ name, url }) => {
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = name;
+      link.click();
+    }, { name, url })]);
+    return await download.path();
+  } finally {
+    await page.evaluate(url => URL.revokeObjectURL(url), url);
+  }
+}
+
+async function stageSnapshot(page, name, path) {
+  const input = await page.evaluateHandle(() =>
+    document.body.appendChild(Object.assign(document.createElement('input'), { type: 'file', hidden: true })));
+  try {
+    await input.setInputFiles(path);
+    await input.evaluate(async (input, name) => {
+      const handle = await (await navigator.storage.getDirectory()).getFileHandle(name, { create: true });
+      await input.files[0].stream().pipeTo(await handle.createWritable());
+    }, name);
+  } finally {
+    await input.dispose();
+  }
+}
+
+export async function reopenSaved(page, { dataset, flags, marker, target, path, timeout, original }) {
+  const fresh = await page.context().browser().newPage({ locale: 'nl-NL', viewport: page.viewportSize() });
+  try {
+    fresh.setDefaultTimeout(timeout);
+    await fresh.addInitScript(installPickers, { flags, file: target });
+    await fresh.goto(page.url());
+    await fresh.locator('[data-ops-welcome-dialog] button').filter({ hasText: /^(Overslaan|Skip)$/ }).click();
+    const open = fresh.locator('button.ribbon-btn').filter({ hasText: /^(Open|Openen)$/ });
+    let modelHash;
+    if (dataset.format === 'ifcx' && dataset.modelFile) {
+      const name = dataset.modelFile;
+      await stageSnapshot(fresh, name, await snapshotHandle(page, name, timeout));
+      await fresh.evaluate(name => { window.__nm.nextFile = name; }, name);
+      await open.click();
+      const source = await fresh.waitForFunction(name => {
+        const ref = window.__OPS__.store.getState().ifcxReferences?.modelSource;
+        return ref?.fileName === name && ref.sha256;
+      }, name);
+      modelHash = await source.jsonValue();
+      if (modelHash !== original.modelSource.sha256) throw new Error('De gekoppelde IFCX-modelbron is gewijzigd');
+    }
+    await stageSnapshot(fresh, target, path);
+    await fresh.evaluate(name => { window.__nm.nextFile = name; }, target);
+    await open.click();
+    const opened = await fresh.waitForFunction(name => {
+      const s = window.__OPS__.store.getState();
+      return s.ui.notifications.find(n => n.severity === 'error')?.messageKey || s.fileHandle?.name === name;
+    }, target);
+    const outcome = await opened.jsonValue();
+    if (outcome !== true) throw new Error('Opnieuw openen mislukt: ' + outcome);
+    return await checkOpen(fresh, { ...dataset, file: target }, { marker, modelHash, expectedModel: original?.model });
+  } finally {
+    await fresh.close();
+  }
 }
 
 async function rename(page, name, timeout) {
@@ -94,7 +176,7 @@ async function completedWrite(page, timeout, fileName, allowDownload) {
   throw new Error('Geen voltooide schrijfactie');
 }
 
-export async function fileActions({ page, dataset, phases, timeout, longest, fail, skip }) {
+export async function fileActions({ page, dataset, flags, phases, timeout, longest, fail, skip }) {
   const toggle = page.locator('[data-ops-autosave]');
   const setAutoSave = async enabled => {
     if (await toggle.getAttribute('aria-checked') !== String(enabled)) await toggle.click();
@@ -127,26 +209,18 @@ export async function fileActions({ page, dataset, phases, timeout, longest, fai
         start = await page.evaluate(([edit, end]) => window.__nm.permissionTimes.find(t => t >= edit && t <= end), [edit, end]);
         if (start == null) throw new Error('Schrijfrechtcontrole van de AutoSave-tik niet gezien');
       }
-      let bytes;
+      let path, name = target;
       if (route === 'download') {
         download ??= await page.waitForEvent('download', { timeout });
-        if (!download.suggestedFilename().toLowerCase().endsWith('.' + dataset.format)) throw new Error('Verkeerde downloadextensie');
-        const path = await download.path();
+        name = download.suggestedFilename();
+        if (!name.toLowerCase().endsWith('.' + dataset.format)) throw new Error('Verkeerde downloadextensie');
+        path = await download.path();
         end = await page.evaluate(() => performance.now());
-        const buffer = readFileSync(path);
-        if (!buffer.includes(marker) || (dataset.modelFile && !buffer.includes(dataset.format === 'ifc' ? 'IFCSLAB(' : dataset.modelFile))) throw new Error('Bewerking of model ontbreekt in download');
-        bytes = buffer.length;
       } else {
-        bytes = await page.evaluate(async ({ target, marker, dataset }) => {
-          const handle = await (await navigator.storage.getDirectory()).getFileHandle(target);
-          const file = await handle.getFile();
-          const text = await file.text();
-          if (!text.includes(marker) || !(dataset.format === 'ifc' ? text.startsWith('ISO-10303-21;') : text.includes('"ifcxVersion"'))) throw new Error('Bewerking of formaat ontbreekt in doelbestand');
-          if (dataset.modelFile && !text.includes(dataset.format === 'ifc' ? 'IFCSLAB(' : dataset.modelFile)) throw new Error('Model ontbreekt in doelbestand');
-          return file.size;
-        }, { target, marker, dataset });
+        path = await snapshotHandle(page, target, timeout);
       }
-      phases[phase] = { ok: true, route, bytes, ms: end - start, editToFileMs: end - edit,
+      const reopened = await reopenSaved(page, { dataset, flags, marker, target: name, path, timeout, original: phases.open });
+      phases[phase] = { ok: true, route, bytes: statSync(path).size, reopened, ms: end - start, editToFileMs: end - edit,
         longestTaskMs: await longest(start, end), editLongestTaskMs: await longest(edit, end) };
     } finally { page.off('download', downloaded); }
   };

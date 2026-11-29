@@ -138,6 +138,12 @@ def render(data):
     return "\n".join(lines) + "\n"
 
 
+def publish(path, text):
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(text)
+    temporary.replace(path)
+
+
 def main():
     head, base, candidate, output, cache = (Path(arg).resolve() for arg in sys.argv[1:6])
     part = sys.argv[6]
@@ -159,8 +165,8 @@ def main():
                 if batch != part:
                     continue
                 data["runs"].append(measure(head, builds, cache, name, size, rep + 1))
-                path.write_text(json.dumps(data, ensure_ascii=False, indent=2))
-                (output / "tabel.md").write_text(render(data))
+                publish(path, json.dumps(data, ensure_ascii=False, indent=2))
+                publish(output / "tabel.md", render(data))
     failures = [r for r in data["runs"] if r.get("exit") != 0]
     print(f"{len(data['runs'])} routes, {len(failures)} met fouten.")
     return int(part == "overig" and (bool(failures) or len(data["runs"]) != len(SCENARIOS) * len(SIZES) * REPEATS))
