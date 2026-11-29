@@ -52,7 +52,6 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   let nextId = 0;
   let mirror: MirroredInput | null = null;
   let mirrorVersion = 0;
-  let lastDbg = '';
   let tail: Promise<unknown> = Promise.resolve();
   let abortActive: ((error: Error) => void) | null = null;
 
@@ -107,7 +106,6 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
         }
         if (data.id !== id) return;
         const value = 'error' in data ? undefined : fits(data);
-        if ('dbg' in data) lastDbg = String((data as { dbg: unknown }).dbg);
         if ('error' in data && wireErrorFits(data.error)) reject(errorFromWire(data.error));
         else if (value !== undefined) resolve(value);
         else reject(new IfcSaveWorkerError('transport', 'De opslagworker gaf een antwoord dat niet bij het verzoek past.'));
@@ -150,12 +148,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
             : 'result' in data && resultFits(job, data.result) ? data.result : undefined;
         const send = (step: EncodedDelta | null) => ask(port, { job: wireJob(job, step) }, fits, timeoutMs(job), stop);
         const writerInput = job.kind === 'writer' ? job.input : null;
-        const dbgE = performance.now();
         let step = writerInput ? encode(mirror, writerInput) : null;
-        const dbgF = performance.now();
-        let dbgWorker = '';
-        const dbgPort = port.onmessage;
-        void dbgPort;
         mirror = null;
         let answer = await send(step);
         if (answer === MIRROR_MISSING && writerInput) {
@@ -164,10 +157,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
         }
         if (answer === MIRROR_MISSING) throw new IfcSaveWorkerError('transport', 'De opslagworker kende de volledige invoer niet.');
         if (step && worker === port) mirror = step.mirrored;
-        const dbgG = performance.now();
-        const dbgOut = outputFromResult(job, answer);
-        console.error(`[ops-dbg] client encode=${(dbgF - dbgE).toFixed(1)} sent=${step ? step.sentElements : -1} base=${step ? step.delta.base : 'merge'} roundtrip=${(dbgG - dbgF).toFixed(1)} worker ${dbgWorker || lastDbg}`);
-        return dbgOut;
+        return outputFromResult(job, answer);
       } catch (error) {
         if (stop?.aborted) throw error;
         if (error instanceof IfcSaveWorkerNotStarted) {
