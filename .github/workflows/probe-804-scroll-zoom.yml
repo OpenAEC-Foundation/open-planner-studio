@@ -1,0 +1,133 @@
+name: Eenmalig 804 scrollen en zoomen
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'probe (trace per revisie) of meten (harness, verweven herhalingen)'
+        required: true
+        type: string
+      revisions:
+        description: 'label=sha, komma-gescheiden; HEAD voor de kop van deze branch'
+        required: true
+        type: string
+      sizes:
+        description: 'Groottes'
+        required: false
+        default: '1000,5000,10000'
+        type: string
+      repeats:
+        description: 'Herhalingen'
+        required: false
+        default: '5'
+        type: string
+      dpr:
+        description: 'devicePixelRatio voor de probe, komma-gescheiden'
+        required: false
+        default: '1'
+        type: string
+  push:
+    branches:
+      - perf/804-snel-scrollen-zoomen
+
+permissions:
+  contents: read
+
+concurrency:
+  group: probe-804-scroll-zoom-${{ github.ref_name }}-${{ github.event_name }}
+  cancel-in-progress: false
+
+jobs:
+  bekend:
+    runs-on: ubuntu-22.04
+    steps:
+      - run: echo "workflow bekend op deze branch"
+  meten:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 300
+    env:
+      TZ: Europe/Amsterdam
+      NODE_OPTIONS: --max-old-space-size=6144
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: harness
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: true
+      - name: Bouw elke revisie met de eigen lockfile
+        env:
+          REVISIONS: ${{ inputs.revisions }}
+          VITE_OPS_BENCH_BRIDGE: '1'
+        run: |
+          set -eu
+          mkdir -p builds
+          for pair in $(echo "$REVISIONS" | tr ',;' '  '); do
+            label=${pair%%=*}
+            sha=${pair#*=}
+            if [ "$sha" = HEAD ]; then sha=$(git -C harness rev-parse HEAD); fi
+            git -C harness rev-parse "$sha" > /dev/null
+            git -C harness worktree add --detach "$GITHUB_WORKSPACE/builds/$label" "$sha"
+            (cd "builds/$label" && npm ci && npx --no-install vite build)
+            echo "$label $(git -C "builds/$label" rev-parse HEAD)" >> builds/revisions.txt
+            rm -rf "builds/$label/node_modules"
+          done
+          cat builds/revisions.txt
+          cd harness
+          npm ci
+          npx playwright install --with-deps --only-shell chromium
+      - name: Probe met trace
+        if: inputs.mode == 'probe'
+        env:
+          REVISIONS: ${{ inputs.revisions }}
+          SIZES: ${{ inputs.sizes }}
+          DPR: ${{ inputs.dpr }}
+          REPEATS: ${{ inputs.repeats }}
+        run: |
+          set -eu
+          set --
+          for pair in $(echo "$REVISIONS" | tr ',;' '  '); do
+            label=${pair%%=*}
+            set -- "$@" --dist "$label=$GITHUB_WORKSPACE/builds/$label/dist"
+          done
+          cd harness
+          node scripts/probe-804-scroll-zoom.mjs "$@" --sizes "$SIZES" --dpr "$DPR" --repeats "$REPEATS" --trace --out "$GITHUB_WORKSPACE/evidence"
+          cp "$GITHUB_WORKSPACE/builds/revisions.txt" "$GITHUB_WORKSPACE/evidence/"
+      - name: Meten met de bestaande harness, verweven
+        if: inputs.mode == 'meten'
+        env:
+          REVISIONS: ${{ inputs.revisions }}
+          SIZES: ${{ inputs.sizes }}
+          REPEATS: ${{ inputs.repeats }}
+        run: |
+          set -eu
+          mkdir -p "$GITHUB_WORKSPACE/evidence"
+          cp "$GITHUB_WORKSPACE/builds/revisions.txt" "$GITHUB_WORKSPACE/evidence/"
+          labels=$(echo "$REVISIONS" | tr ',;' '  ' | tr ' ' '\n' | sed 's/=.*//' | tr '\n' ' ')
+          cd harness
+          status=0
+          for size in $(echo "$SIZES" | tr ',' ' '); do
+            for rep in $(seq 1 "$REPEATS"); do
+              if [ $((rep % 2)) = 0 ]; then order=$(echo "$labels" | tr ' ' '\n' | tac | tr '\n' ' '); else order=$labels; fi
+              for label in $order; do
+                echo "== $size $rep $label"
+                node scripts/measure-large-plans.mjs --sizes "$size" --repeats 1 \
+                  --skip f5,level,autosave,recovery,save --step-timeout-s 120 \
+                  --dist "$GITHUB_WORKSPACE/builds/$label/dist" \
+                  --out "$GITHUB_WORKSPACE/evidence/run-$size-$rep-$label.json" > "$GITHUB_WORKSPACE/evidence/run-$size-$rep-$label.log" 2>&1 || status=1
+                tail -4 "$GITHUB_WORKSPACE/evidence/run-$size-$rep-$label.log"
+              done
+            done
+          done
+          exit $status
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: probe-804-${{ inputs.mode }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 14
