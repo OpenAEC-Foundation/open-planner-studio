@@ -301,21 +301,26 @@ test('Ctrl+S via een handvat uit de bestandskiezer: schrijftoestemming gevraagd,
 
   await page.evaluate(() => {
     window.__OPS__!.store.getState().addTask({ name: 'Kiezerwijziging' });
-    const w = window as unknown as { __permissionRequests: number };
-    w.__permissionRequests = 0;
+    const w = window as unknown as { __permissionRequests: { name: string; mode?: string }[] };
+    w.__permissionRequests = [];
     const proto = FileSystemHandle.prototype as unknown as {
       queryPermission: (opts?: FileSystemHandlePermissionDescriptor) => Promise<PermissionState>;
-      requestPermission: (opts?: FileSystemHandlePermissionDescriptor) => Promise<PermissionState>;
+      requestPermission: (this: FileSystemHandle, opts?: FileSystemHandlePermissionDescriptor) => Promise<PermissionState>;
     };
     proto.queryPermission = async () => 'prompt';
-    proto.requestPermission = async () => { w.__permissionRequests++; return 'granted'; };
+    proto.requestPermission = async function (this: FileSystemHandle, opts?: FileSystemHandlePermissionDescriptor) {
+      w.__permissionRequests.push({ name: this.name, mode: opts?.mode });
+      return opts?.mode === 'readwrite' ? 'granted' : 'denied';
+    };
   });
   const t0 = Date.now();
   await page.keyboard.press('Control+s');
   await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().isDirty)).toBe(false);
   const duurMs = Date.now() - t0;
-  const requests = await page.evaluate(() => (window as unknown as { __permissionRequests: number }).__permissionRequests);
-  expect(requests).toBeGreaterThan(0);
+  const requests = await page.evaluate(() => (window as unknown as { __permissionRequests: { name: string; mode?: string }[] }).__permissionRequests);
+  const kiezerVragen = requests.filter(r => r.name === 'kiezer.ifc');
+  expect(kiezerVragen.length).toBeGreaterThan(0);
+  expect(kiezerVragen.every(r => r.mode === 'readwrite')).toBe(true);
   const leesKiezer = () => page.evaluate(async () => {
     const root = await navigator.storage.getDirectory();
     const handle = await root.getFileHandle('kiezer.ifc');
@@ -325,5 +330,5 @@ test('Ctrl+S via een handvat uit de bestandskiezer: schrijftoestemming gevraagd,
   });
   const saved = await leesKiezer();
   expect(saved.tekst).toContain('Kiezerwijziging');
-  console.log(`Ctrl+S via kiezer-handvat: ${duurMs} ms, ${requests} toestemmingsvraag(en), OPFS: ${saved.namen.join(', ')}`);
+  console.log(`Ctrl+S via kiezer-handvat: ${duurMs} ms, ${requests.length} toestemmingsvraag(en) (kiezer.ifc: ${kiezerVragen.map(r => r.mode).join(', ')}), OPFS: ${saved.namen.join(', ')}`);
 });

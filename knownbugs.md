@@ -4158,13 +4158,14 @@ en noem het in je rapport of PR-tekst.
      `check-ifc-document-save.ts`). Richting: een eigen zin, of de zin algemener; met de teksten van stap 6. — B (proef)
 
 1767. **VERVOLG (#804, niet gemeten): native metingen rond een handle uit de bestandskiezer.** De browserproeven dekken
-     de OPFS-route partieel: schrijftoestemming via `requestPermission` geteld, duur gemeten en na een geslaagde
-     opslag staat de wijziging in het OPFS-bestand (`new-open-task-flow.spec.ts`); een crash midden in `close()`
-     (onderbroken opslag in `settings-tabs.spec.ts`) laat het bestand heel met de melding
-     `notifications.ifcForeignReplaceFailed`. Nog niet gemeten: een handle uit `showOpenFilePicker` in Chrome of Edge —
-     de native toestemmingsvraag van de browser zelf, en wat de browser na een crash midden in `close()` naast een
-     door de planner gekozen bestand achterlaat — en de duur bij grote bestanden: twee volledige inhoudscontroles en
-     de merge. Richting: meenemen in de proef in een echte browser van 1574 en de meting van PR 6. — S
+     de OPFS-route partieel: schrijftoestemming via `requestPermission` geteld (alleen een `readwrite`-vraag voor het
+     gekozen handle wordt granted), duur gemeten en na een geslaagde opslag staat de wijziging in het OPFS-bestand
+     (`new-open-task-flow.spec.ts`); een geïnjecteerde afwijzing van `close()` (onderbroken opslag in
+     `settings-tabs.spec.ts`) laat het bestand heel met de melding `notifications.ifcForeignReplaceFailed`. Nog niet
+     gemeten: een handle uit `showOpenFilePicker` in Chrome of Edge — de native toestemmingsvraag van de browser zelf,
+     en wat de browser na een native crash midden in `close()` naast een door de planner gekozen bestand achterlaat —
+     en de duur bij grote bestanden: twee volledige inhoudscontroles en de merge. Richting: meenemen in de proef in
+     een echte browser van 1574 en de meting van PR 6. — S
 
 1830. **VERVOLG (#804, productkeuze): de andere downloads van een document met een gebouwmodel zetten het document nog op opgeslagen.**
      Browser, flag aan. Sinds knownbug 1768 blijft het document gewijzigd na de download die Ctrl+S geeft als de browser

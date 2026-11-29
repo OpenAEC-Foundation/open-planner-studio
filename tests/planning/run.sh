@@ -850,11 +850,13 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
     unset 'BUNDLES[-1]'
   fi
 
-  # 1753 (fixronde 1 van de review van #1442): TypeScript-controle in plaats van een grep-poort: een top-level
-  # expression statement die een in dezelfde check gedeclareerde async functie aanroept zonder await (direct, met
-  # void, of in een .then/.catch/.finally-keten) maakt de run rood. Zelftesten op inline bronnen én een echt
-  # Node-proces met een hangende top-level await (exitcode 13) bewijzen de andere helft. Alleen node:* + typescript,
-  # datumvrij: één keer, buiten de tijdzonematrix.
+  # 1753 (fixronde 2 van de review van #1442): typebewuste controle in plaats van een grep-poort of een
+  # syntactische scan: een ts.Program gebouwd uit tsconfig.tests.json (wortels: alle check-*.ts; bij een
+  # gerichte run alleen het --file-argument) met de echte typechecker. Een top-level expression statement dat een
+  # thenable (elke functie die een Promise teruggeeft, async of niet) onawaited laat — direct, tussen haakjes,
+  # met void/comma/!/as, of in een .then/.catch/.finally-keten — maakt de run rood; top-level await passeert.
+  # Zelftesten op inline bronnen én een echt Node-proces met een hangende top-level await (exitcode 13) bewijzen
+  # de andere helft. Alleen node:* + typescript, datumvrij: één keer, buiten de tijdzonematrix.
   HOOFDBELOFTE="$DIR/.hoofdbelofte-check.mjs"
   if bundle_check "$DIR/check-hoofdbelofte.ts" "$HOOFDBELOFTE"; then
     node "$HOOFDBELOFTE" || STATUS=1
@@ -2118,10 +2120,19 @@ fi
 # de volledige run bewust OPS_RELAX_PERF=0 (zware, tijdzone-onafhankelijke performance-poorten);
 # dat gedrag wordt hier gespiegeld zodat een gerichte aanroep niet stilzwijgend een relaxte
 # omgevingsvariabele van de aanroepende shell overneemt.
+# Vóór het bundelen draait de hoofdbelofte-poort op het gevraagde bestand (check-hoofdbelofte.ts
+# met --file): een top-level thenable zonder await maakt de run rood — ook als Node zelf exit 0
+# geeft omdat de promise nooit settlet.
 if [ "${#CHECK_NAMES[@]}" -gt 0 ]; then
+  HOOFDBELOFTE="$DIR/.hoofdbelofte-check.mjs"
+  HOOFDBELOFTE_OK=0
+  if bundle_check "$DIR/check-hoofdbelofte.ts" "$HOOFDBELOFTE"; then HOOFDBELOFTE_OK=1; fi
   for name in "${CHECK_NAMES[@]}"; do
     base="${name%.ts}"
     out="$DIR/.$base.mjs"
+    if [ "$HOOFDBELOFTE_OK" -eq 1 ]; then
+      node "$HOOFDBELOFTE" --file "$DIR/$name" || STATUS=1
+    fi
     if bundle_check "$DIR/$name" "$out"; then
       case "$base" in
         check-reports)
