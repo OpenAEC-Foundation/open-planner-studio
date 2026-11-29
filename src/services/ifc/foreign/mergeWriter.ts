@@ -351,15 +351,24 @@ export function mergeIdPlan(index: StepIndex, cls: Classification, stepIds: Read
     const appArgs = index.argTokens(appSourceChunk) ?? [];
     const retainedOrg = index.refAt(appSourceChunk, 0);
     const orgArgs = retainedOrg >= 0 ? index.argTokens(retainedOrg) ?? [] : [];
+    let planningApp = -1;
     for (let i = 0; i < n; i++) {
       if (!index.isEntity(i) || index.type(i) !== 'IFCAPPLICATION' || !isP(i)) continue;
       if (index.application(i)?.identifier !== 'OPS') continue;
-      if (!sameArgsExceptRefs(index.argTokens(i) ?? [], appArgs)) continue;
-      const dupOrg = index.refAt(i, 0);
-      if (dupOrg < 0 || !index.isEntity(dupOrg) || index.type(dupOrg) !== 'IFCORGANIZATION' || !isP(dupOrg)) continue;
-      if (!sameArgsExceptRefs(index.argTokens(dupOrg) ?? [], orgArgs)) continue;
-      appDuplicate = { retained: appSourceChunk, duplicate: i, org: dupOrg };
+      planningApp = i;
       break;
+    }
+    if (planningApp >= 0) {
+      const dupOrg = index.refAt(planningApp, 0);
+      const sharedOrg = dupOrg === retainedOrg;
+      const equivalentOrg = sharedOrg || (dupOrg >= 0 && isP(dupOrg) && index.isEntity(dupOrg)
+        && index.type(dupOrg) === 'IFCORGANIZATION' && sameArgsExceptRefs(index.argTokens(dupOrg) ?? [], orgArgs));
+      if (equivalentOrg && sameArgsExceptRefs(index.argTokens(planningApp) ?? [], appArgs)) {
+        appDuplicate = { retained: appSourceChunk, duplicate: planningApp, org: sharedOrg ? retainedOrg : dupOrg };
+      } else {
+        appSourceId = undefined;
+        appSourceChunk = -1;
+      }
     }
   }
   const reserved = new Set<number>();
