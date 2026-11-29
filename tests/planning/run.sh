@@ -301,23 +301,6 @@ check_check_scripts () {
 }
 check_check_scripts
 
-# Een check wacht zijn hoofdbelofte af met top-level `await`. Blijft die belofte dan hangen, dan stopt Node met
-# exitcode 13 ("unsettled top-level await") en is de run rood. Een losse aanroep (`main().then(...)`,
-# `void main()`) eindigt bij een hangende belofte stil met exit 0, ook als er al een `XX`-regel stond.
-check_top_level_promises () {
-  local hits
-  hits="$(grep -nE '^(void [A-Za-z_][A-Za-z0-9_]*\([^)]*\);|(void )?[A-Za-z_][A-Za-z0-9_]*\([^)]*\)\.(then|catch)\()' \
-    "$DIR"/check-*.ts || true)"
-  if [ -n "$hits" ]; then
-    echo "XX  check-hoofdbelofte: deze checks wachten hun hoofdbelofte niet af; schrijf \`await main()\`:"
-    printf '    %s\n' "$hits"
-    STATUS=1
-  else
-    echo "OK  check-hoofdbelofte: elke check wacht zijn hoofdbelofte af"
-  fi
-}
-check_top_level_promises
-
 # ── Argumentafhandeling (gerichte run) ─────────────────────────────────────────────────────
 # Twee argumentvormen, door elkaar toegestaan: `cases-<naam>.json` (één CPM-batterij, gaat naar
 # de harness zoals voorheen) en `check-<naam>.ts` (één losse check-batterij — voorheen alleen via
@@ -864,6 +847,17 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   IFCFOREIGNGRENSCHECK="$DIR/.ifc-foreign-grens.mjs"
   if bundle_check "$DIR/check-ifc-foreign-grens.ts" "$IFCFOREIGNGRENSCHECK"; then
     node "$IFCFOREIGNGRENSCHECK" || STATUS=1
+    unset 'BUNDLES[-1]'
+  fi
+
+  # 1753 (fixronde 1 van de review van #1442): TypeScript-controle in plaats van een grep-poort: een top-level
+  # expression statement die een in dezelfde check gedeclareerde async functie aanroept zonder await (direct, met
+  # void, of in een .then/.catch/.finally-keten) maakt de run rood. Zelftesten op inline bronnen én een echt
+  # Node-proces met een hangende top-level await (exitcode 13) bewijzen de andere helft. Alleen node:* + typescript,
+  # datumvrij: één keer, buiten de tijdzonematrix.
+  HOOFDBELOFTE="$DIR/.hoofdbelofte-check.mjs"
+  if bundle_check "$DIR/check-hoofdbelofte.ts" "$HOOFDBELOFTE"; then
+    node "$HOOFDBELOFTE" || STATUS=1
     unset 'BUNDLES[-1]'
   fi
 

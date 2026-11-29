@@ -173,17 +173,22 @@ try {
         store = await heropenEnHerschrijf(name, saved);
         store.getState().addTask({ name: 'Kloktaak na heropenen', position: { anchorId: task.id, where: 'below' } },
           { phaseAssignments: 'move', answered: true });
-        clock('uur');
         saved = await echteOpslag(store);
         store = await heropenEnHerschrijf(name, saved);
+        const modifiedAtVoorHernoeming = store.getState().project.modifiedAt;
+        clock('uur');
         store.getState().setProject({ name: 'Echte projectwijziging na heropenen' });
+        const modifiedAtNaHernoeming = store.getState().project.modifiedAt;
+        assert.notEqual(modifiedAtNaHernoeming, modifiedAtVoorHernoeming, 'de hernoeming op de verschoven klok wijzigt modifiedAt');
         store.setState(s => { s.project.startDate = ''; s.project.endDate = ''; });
         store.getState().saveBaseline('Klokbaseline');
         store.setState(s => { if (s.baselines?.length) s.baselines[0].createdAt = ''; });
         clock('milliseconde');
         saved = await echteOpslag(store);
+        clock('laatste-grens');
         const heropend = await heropenEnHerschrijf(name, saved);
         const changed = buildWriteIFCInput(heropend.getState(), 'merge');
+        assert.equal(changed.project.modifiedAt, modifiedAtNaHernoeming, 'heropenen onder een andere klok bewaart exact de opgeslagen modifiedAt');
         assert.equal(changed.project.startDate, '', 'lege planstart overleeft schrijven en heropenen');
         assert.equal(changed.baselines![0].createdAt, '', 'baseline zonder aanmaakdatum overleeft schrijven en heropenen');
       }

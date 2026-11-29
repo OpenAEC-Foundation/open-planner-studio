@@ -282,6 +282,8 @@ for (const file of ['eigen-plus-model.ifc', `${EXAMPLES}/03-kantoorgebouw-zuidas
   } catch (e) { others.push(`${shown} · voorbereiding catalogusreeksen mislukt: ${(e as Error).message}`); }
 }
 
+const GEPINDE_BRON = 'fixtures/werkdag-einde-tussenwaarde.ifc';
+const GEPINDE_WEIGERING = "duur-deels-gelezen | 55 | IFCTASKTIME #55: de speling 'PT16H' staat niet op de lijst van vormen die de lezer exact leest.\nduur-deels-gelezen | 55 | IFCTASKTIME #55: de speling 'PT72H' staat niet op de lijst van vormen die de lezer exact leest.";
 {
   const VasteKlok = Date;
   let offset = 0;
@@ -309,7 +311,7 @@ for (const file of ['eigen-plus-model.ifc', `${EXAMPLES}/03-kantoorgebouw-zuidas
     }
     return uit;
   };
-  for (const file of ['latin1.ifc', 'eigen-plus-model.ifc']) {
+  for (const file of ['latin1.ifc', 'eigen-plus-model.ifc', GEPINDE_BRON]) {
     reseed(0x804);
     const vast = await reeks(file);
     globalThis.Date = VerspringendeKlok as DateConstructor;
@@ -322,6 +324,20 @@ for (const file of ['eigen-plus-model.ifc', `${EXAMPLES}/03-kantoorgebouw-zuidas
     for (let i = 0; i < Math.min(vast.length, lopend.length); i++) {
       if (JSON.stringify(vast[i]) !== JSON.stringify(lopend[i])) {
         others.push(`${file} · ${vast[i].label}: vaste klok ${JSON.stringify(vast[i])} ≠ verspringende klok ${JSON.stringify(lopend[i])}`);
+      }
+    }
+    if (file === GEPINDE_BRON) {
+      const weigering = vast.find(v => !v.ok && v.sig.length > 0);
+      if (!weigering) others.push(`${file}: de reeks bevat geen getypeerde weigering met signatuur; de klokvergelijking is vacuüm`);
+      else {
+        const i = vast.indexOf(weigering);
+        if (JSON.stringify(lopend[i]?.sig) !== JSON.stringify(weigering.sig)) {
+          others.push(`${file} · ${weigering.label}: weigersignatuur onder de verspringende klok wijkt af van de vaste klok`);
+        }
+        if (weigering.sig.join('\n') !== GEPINDE_WEIGERING) {
+          others.push(`${file} · ${weigering.label}: signatuur wijkt af van de gepinde handtekening: ${weigering.sig.join(' | ')}`);
+        }
+        console.log(`  gepinde weigering ${file} · ${weigering.label}: ${weigering.sig.join(' | ')}`);
       }
     }
     console.log(`verspringende klok: ${file}: ${vast.length} bewerkingen, ${vast.filter(v => v.ok).length} geschreven, `

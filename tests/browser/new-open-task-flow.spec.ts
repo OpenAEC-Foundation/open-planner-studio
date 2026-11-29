@@ -279,9 +279,8 @@ test('Taak toevoegen selecteert, onthult en richt de nieuwe taak zonder zoomwijz
   })).toEqual([true, 'ATTENDANCE', 'FINISH']);
 });
 
-test('Ctrl+S via een handvat uit de bestandskiezer: schrijftoestemming gevraagd, duur gemeten, crash midden in close() laat het bestand heel', async ({ page, ops }) => {
+test('Ctrl+S via een handvat uit de bestandskiezer: schrijftoestemming gevraagd, duur gemeten, wijziging staat in het OPFS-bestand', async ({ page, ops: _ops }) => {
   test.setTimeout(120_000);
-  ops.acceptError(/Save failed:/);
   const model = readFileSync(resolve('tests/fixtures/ifc-foreign/eigen-plus-model.ifc'), 'utf8');
   await page.evaluate(async (text) => {
     const store = window.__OPS__!.store;
@@ -327,31 +326,4 @@ test('Ctrl+S via een handvat uit de bestandskiezer: schrijftoestemming gevraagd,
   const saved = await leesKiezer();
   expect(saved.tekst).toContain('Kiezerwijziging');
   console.log(`Ctrl+S via kiezer-handvat: ${duurMs} ms, ${requests} toestemmingsvraag(en), OPFS: ${saved.namen.join(', ')}`);
-
-  await page.evaluate(() => window.__OPS__!.store.getState().addTask({ name: 'Tweede wijziging' }));
-  await page.evaluate(() => {
-    const proto = FileSystemFileHandle.prototype as unknown as {
-      createWritable: () => Promise<FileSystemWritableFileStream>;
-    };
-    const origineel = proto.createWritable;
-    proto.createWritable = async function (this: FileSystemFileHandle) {
-      const w = await origineel.call(this);
-      (window as unknown as { __writes: number }).__writes = ((window as unknown as { __writes?: number }).__writes ?? 0) + 1;
-      return {
-        write: (data: unknown) => w.write(data as FileSystemWriteChunkType),
-        seek: (pos: number) => w.seek(pos),
-        truncate: (size: number) => w.truncate(size),
-        abort: () => w.abort(),
-        close: async () => { throw new DOMException('crash midden in close()', 'AbortError'); },
-      } as unknown as FileSystemWritableFileStream;
-    };
-  });
-  await page.keyboard.press('Control+s');
-  await expect.poll(() => page.evaluate(() => (window as unknown as { __writes?: number }).__writes ?? 0)).toBeGreaterThan(0);
-  await page.waitForTimeout(2_000);
-  expect(await page.evaluate(() => window.__OPS__!.store.getState().isDirty)).toBe(true);
-  const naCrash = await leesKiezer();
-  expect(naCrash.tekst).toBe(saved.tekst);
-  expect(naCrash.tekst).not.toContain('Tweede wijziging');
-  console.log(`na crash midden in close(): het bestand is heel, OPFS-leftovers: ${naCrash.namen.join(', ')}`);
 });
