@@ -1,0 +1,95 @@
+name: Meting snel opslaan #1027
+
+on:
+  workflow_dispatch:
+    inputs:
+      commits:
+        description: 'Commits om te meten, komma-gescheiden SHA''s, de basis als eerste'
+        required: true
+        type: string
+      repeats:
+        description: 'Herhalingen per commit en grootte'
+        required: false
+        type: string
+        default: '5'
+      flags:
+        description: 'Schakelaars aan tijdens de meting (ifcForeignContent,ifcx), leeg = uit'
+        required: false
+        type: string
+        default: ''
+  push:
+    branches:
+      - perf/804-snel-opslaan-1027
+
+permissions:
+  contents: read
+
+concurrency:
+  group: perf-804-snel-opslaan-${{ github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  meten:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 350
+    env:
+      TZ: Europe/Amsterdam
+      NODE_OPTIONS: --max-old-space-size=6144
+      REPEATS: ${{ inputs.repeats }}
+      FLAGS: ${{ inputs.flags }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: repo
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Harness ophalen van de bisect-branch
+        run: git -C repo worktree add --detach harness origin/perf/804-terugval-zoeken
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: true
+      - name: Bouw elke revisie met de eigen lockfile
+        env:
+          COMMITS: ${{ inputs.commits }}
+          VITE_OPS_BENCH_BRIDGE: '1'
+        run: |
+          set -eu
+          mkdir -p builds
+          for sha in $(echo "$COMMITS" | tr ',;' '  '); do
+            short=$(git -C harness rev-parse --short=9 "$sha")
+            if [ -d "builds/$short/dist" ]; then
+              echo "dist van $short is er al"
+              continue
+            fi
+            git -C harness worktree add --detach "$GITHUB_WORKSPACE/builds/$short" "$sha"
+            (cd "builds/$short" && npm ci && npx --no-install vite build)
+            rm -rf "builds/$short/node_modules"
+          done
+          cd harness
+          npm ci
+          npx playwright install --with-deps --only-shell chromium
+      - name: Meet scenario B op elke revisie
+        env:
+          COMMITS: ${{ inputs.commits }}
+        run: |
+          set -eu
+          set --
+          first=1
+          for sha in $(echo "$COMMITS" | tr ',;' '  '); do
+            short=$(git -C harness rev-parse --short=9 "$sha")
+            if [ "$first" = 1 ]; then label=base; first=0; else label=$short; fi
+            set -- "$@" "$label=builds/$short"
+          done
+          python3 scripts/measure-snel-opslaan-1027.py harness evidence "$RUNNER_TEMP/snel-opslaan-1027" "$@"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: snel-opslaan-1027-${{ github.run_id }}-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Toon de meettabel
+        if: always() && hashFiles('evidence/tabel.md') != ''
+        run: cat evidence/tabel.md >> "$GITHUB_STEP_SUMMARY"
