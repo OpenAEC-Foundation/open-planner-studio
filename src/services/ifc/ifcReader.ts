@@ -145,6 +145,7 @@ export function readIFC(
   assertIfcIntegrity(content);
   const buildingModel = () => new IfcParseError('building-model', labels.ifcBuildingModelUnsupported ??
     'This IFC file contains building model objects. Opening is blocked because saving would discard them. Edit the separate planning file and merge it with the building model afterwards.');
+  const __t = [performance.now()];
   let grammar = options.stepGrammarForContent;
   let entities: StepEntity[] | undefined;
   if (grammar === undefined) {
@@ -158,13 +159,16 @@ export function readIFC(
   if (grammar.model) throw buildingModel();
   const literalStrings = grammar.failed || grammar.literalStrings;
   if (entities === undefined) entities = parseSTEP(content, literalStrings, grammar);
+  __t.push(performance.now());
   if (entities.some(entity => IFC_BUILDING_MODEL_TYPES.has(entity.type))) {
     throw buildingModel();
   }
+  __t.push(performance.now());
   if (options.literalStepIds) {
     const literal = options.literalStepIds;
     decodeEntityStrings(entities.filter(e => !literal.has(e.id)), literalStrings);
   } else if (stringsAreStepEncoded(entities)) decodeEntityStrings(entities, literalStrings);
+  __t.push(performance.now());
   const entityMap = new Map<string, StepEntity>();
   for (const e of entities) {
     entityMap.set(e.id, e);
@@ -174,6 +178,7 @@ export function readIFC(
 
   const project = extractProject(entities, entityMap, labels, options);
   const fileSchemaName = readFileSchemaName(content, literalStrings);
+  __t.push(performance.now());
   if (isIfcSchemaId(fileSchemaName)) project.ifcSchema = fileSchemaName;
   const archiveRead = readXerArchiveOrIssue(entities, entityMap, options);
   const xerSource = archiveRead.source;
@@ -314,6 +319,8 @@ export function readIFC(
     .filter((e): e is StepEntity => !!e && stripQuotes(e.args[0] || '') === PROP.Project.TimeModel)
     .map(e => parseTypedValue(e.args[2] || '')).find((value): value is string => typeof value === 'string');
   const ifcLiteralCalendarIds = [...new Set([calendar, ...resourceCalendars].filter(cal => literalTimeCalendars.has(cal)).map(cal => cal.id))];
+  __t.push(performance.now());
+  console.error('IFCPROBE ' + JSON.stringify({ fast: entities !== undefined, p: __t.map((v, i) => +(v - __t[i - 1]).toFixed(1)) }));
   return {
     project, calendar, tasks, sequences, resources, assignments,
     ...(timeModel ? { timeModel } : {}),
