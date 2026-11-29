@@ -55,7 +55,7 @@ jobs:
           set -eu
           old="$RUNNER_TEMP/nivelleer-oude-generator"
           new="$RUNNER_TEMP/nivelleer-nieuwe-generator"
-          node scripts/run-ts.mjs ../base/scripts/measure-large-plans-data.ts --out "$old" --sizes 1000 --repeats 1
+          node ../base/scripts/run-ts.mjs scripts/measure-large-plans-data.ts --out "$old" --sizes 1000 --repeats 1
           node scripts/run-ts.mjs scripts/measure-large-plans-data.ts --out "$new" --sizes 1000 --repeats 1
           for dataset in "$old" "$new"; do
             jq -er '.datasets[0] | select(.tasks == 1000) | .contentSha256' "$dataset/datasets.json" > "$dataset/hash"

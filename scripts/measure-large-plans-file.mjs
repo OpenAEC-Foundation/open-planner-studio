@@ -33,7 +33,7 @@ export function installPickers({ flags, file }) {
   };
 }
 
-export async function prepareFiles(page, dataset, flags, openButton, timeout) {
+export async function prepareFiles(page, dataset, flags) {
   await page.evaluate(async ({ dataset, flags }) => {
     const values = window.__OPS__.store.getState().ui.featureFlags;
     if (['ifcx', 'ifcForeignContent'].some(id => Boolean(values[id]) !== flags.includes(id))) throw new Error('Opgeslagen schakelaars zijn niet geladen');
@@ -45,12 +45,6 @@ export async function prepareFiles(page, dataset, flags, openButton, timeout) {
       await response.body.pipeTo(await file.createWritable());
     }
   }, { dataset, flags });
-  if (dataset.format === 'ifcx' && dataset.modelFile) {
-    await page.evaluate(name => { window.__nm.nextFile = name; }, dataset.modelFile);
-    await openButton.click();
-    await page.waitForFunction(name => window.__OPS__.store.getState().ifcxReferences?.modelSource?.fileName === name, dataset.modelFile, { timeout });
-  }
-  await page.evaluate(name => { window.__nm.nextFile = name; window.__nm.pickedAt = null; }, dataset.file);
 }
 
 export async function checkOpen(page, dataset, { marker, taskId, modelHash, expectedModel } = {}) {
