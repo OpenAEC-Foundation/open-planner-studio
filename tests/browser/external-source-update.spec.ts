@@ -252,18 +252,34 @@ test('bronbestand kiezen in de browser: koppelen zonder pad, balk bij een nieuwe
   await page.getByRole('button', { name: /^(Table|Tabel)$/ }).click();
   const relation = page.locator(`[data-task-grid-surface-id="full-task-grid"] [data-grid-row-key="${ownTaskId}"]`)
     .locator(`[data-grid-column-id="${relationColumn}"] .task-grid-relation-chip`);
+  const setSiteSource = (siteFileId: string | undefined) => page.evaluate(({ id, siteFileId }) => {
+    const store = window.__OPS__!.store.getState();
+    const link = store.tasks.find(task => task.id === id)!.externalLinks![0];
+    store.updateTask(id, { externalLinks: [{ ...link, sourceRef: { ...link.sourceRef, siteFileId } }] });
+  }, { id: ownTaskId, siteFileId });
+  await setSiteSource('linked-site-file');
+  expect((await linkOf())!.sourceRef.siteFileId).toBe('linked-site-file');
+  await relation.click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: 'Edit external relationship…', exact: true })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Refresh source', exact: true })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await setSiteSource(undefined);
+  expect((await linkOf())!.sourceRef.siteFileId).toBeUndefined();
+
+  const refreshError = page.getByRole('alert').filter({ hasText: 'The source could not be read. The schedule stays as it is.' });
   const refreshFromMenu = async () => {
     await relation.click({ button: 'right' });
     await page.getByRole('menuitem', { name: 'Refresh source', exact: true }).click();
   };
   await refreshFromMenu();
   await expect.poll(permissionRequests).toBe(1);
-  await expect(page.getByText("The source could not be read. The schedule stays as it is.", { exact: true })).toBeVisible();
+  await expect(refreshError).toBeVisible();
   expect((await linkOf())!.anchorDate).toBe('2027-01-04T07:00');
   await page.evaluate(() => { (window as unknown as { __allowRefresh: boolean }).__allowRefresh = true; });
   await refreshFromMenu();
   await expect.poll(permissionRequests).toBe(2);
   await expect.poll(async () => (await linkOf())?.anchorDate).toBe(freshAnchor);
+  await expect(refreshError).toHaveCount(0);
   expect(await pathAnchors()).toEqual(beforePathAnchors);
   await page.keyboard.press('Control+z');
   await expect.poll(async () => (await linkOf())?.anchorDate).toBe('2027-01-04T07:00');

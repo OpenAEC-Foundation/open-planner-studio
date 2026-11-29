@@ -1170,8 +1170,9 @@ export function TaskGridSurface({
           items={relationItems}
           onFocusTask={focusOnTask}
           onExternalContextMenu={(item, event) => {
-            const external = item.parsedToken.kind === 'external' ? item.parsedToken.external : null;
+            const external = task.externalLinks?.find(link => link.id === item.relationId);
             if (!external) return;
+            const locator = externalSourceLocatorOf(external.sourceRef);
             setExternalRelationMenu({
               documentId: activeDocumentId,
               x: event.clientX,
@@ -1180,8 +1181,8 @@ export function TaskGridSurface({
               relationId: item.relationId,
               trigger: event.currentTarget.closest<HTMLElement>('[role="gridcell"]')
                 ?? event.currentTarget,
-              ...(external.sourceRef.filePath ? { filePath: external.sourceRef.filePath } : {}),
-              browserSource: !isTauri() && !siteStorageAvailable() && externalSourceLocatorOf(external.sourceRef)?.kind === 'project',
+              ...(locator?.kind === 'path' ? { filePath: locator.filePath } : {}),
+              browserSource: !isTauri() && !siteStorageAvailable() && locator?.kind === 'project',
             });
           }}
         />
@@ -1387,6 +1388,7 @@ export function TaskGridSurface({
               role="menuitem"
               onClick={() => {
                 const { taskId, relationId, filePath } = externalRelationMenu;
+                setSurfaceError(null);
                 closeExternalRelationMenu(false);
                 void (async () => {
                   const labels = buildImportLabels(tCommon);
