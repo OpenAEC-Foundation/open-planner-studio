@@ -1570,6 +1570,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
     try {
       const ref = saveTargetRef(state);
       const start = knownTargetOf(documentId, state);
+      const dbgT0 = performance.now();
       const ownVersion = ref && !hasForeignContent(state.ifcSource) ? guardedKnownTarget(start, ref) : null;
       const ownBomVersion = ownVersion?.utf8Bom ? ownVersion : null;
       let ownHandle: Extract<FileRef, { kind: 'handle' }> | null = null;
@@ -1590,7 +1591,9 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
           ownHandle = ref;
         }
       }
+      const dbgT1 = performance.now();
       const write = await prepareDocumentWrite(state, buildWriteIFCInput(state, 'merge'));
+      const dbgT2 = performance.now();
       if (!write || refuseChangedDocumentWrite(state, write)) return false;
       const questionFile = ownPath ? basename(ownPath.path) : ownHandle ? ownHandle.handle.name
         : ref?.kind === 'site' && siteStorageAvailable() ? documentFileName(state) : null;
@@ -1634,11 +1637,14 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
           const saved = write.prepared
             ? await saveNewBytesToRef(ref, write.prepared.bytes, last.refuse)
             : await saveToRef(ref, bomData ?? writerData(write), last.refuse, ref.kind === 'handle');
+          const dbgT3 = performance.now();
           if (last.refused()) return false;
           if (saved) {
             const fingerprint = hashing instanceof Promise ? await hashing : hashing;
-            return commitSavedDocument(snapshotContent(state), state, undefined, write.prepared, false, fingerprint,
+            const dbgDone = commitSavedDocument(snapshotContent(state), state, undefined, write.prepared, false, fingerprint,
               ref.kind === 'site' ? undefined : localTargetName(ref));
+            console.error(`[ops-dbg] save pre=${(dbgT1 - dbgT0).toFixed(1)} compute=${(dbgT2 - dbgT1).toFixed(1)} between=${(performance.now() - dbgT2).toFixed(1)} write=${(dbgT3 - dbgT2).toFixed(1)} commit=${(performance.now() - dbgT3).toFixed(1)}`);
+            return dbgDone;
           }
         } catch (err) {
           if (ref.kind === 'path') get().forgetKnownTargetFingerprint(documentId);

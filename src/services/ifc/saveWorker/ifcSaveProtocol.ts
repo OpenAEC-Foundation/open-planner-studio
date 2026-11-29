@@ -54,7 +54,10 @@ export interface IfcSaveWireError {
 }
 
 export async function runIfcSaveJob(job: IfcSaveJob): Promise<IfcSaveResult> {
-  const output = await computeIfcOutputHere(job);
+  return resultOf(job, await computeIfcOutputHere(job));
+}
+
+async function resultOf(job: IfcSaveJob, output: IfcOutput): Promise<IfcSaveResult> {
   if (!output.prepared) {
     const writer = { kind: 'writer', bytes: new TextEncoder().encode(output.content), literalCalendarIds: output.literalCalendarIds } as const;
     return job.kind === 'writer' && job.hashBytes ? { ...writer, sha256: await precomputeSha256(writer.bytes) } : writer;
@@ -93,6 +96,7 @@ function jobFromWire(wire: IfcSaveWireJob, mirror: WorkerMirror): IfcSaveJob {
 export async function handleIfcSaveRequest(
   request: IfcSaveWorkerRequest, mirror: WorkerMirror = { current: null },
 ): Promise<{ response: IfcSaveResponse; transfer: ArrayBuffer[] }> {
+  const dbgStart = performance.now();
   try {
     if ('classify' in request) {
       const { classifyIfcx } = await import('@/services/ifc/ifcx/ifcxReader');
@@ -109,8 +113,12 @@ export async function handleIfcSaveRequest(
       if (error instanceof MirrorMismatchError) return { response: { id: request.id, mirrorMissing: true }, transfer: [] };
       throw error;
     }
-    const result = await runIfcSaveJob(job);
-    return { response: { id: request.id, result }, transfer: resultTransfer(result) };
+    const dbgA = performance.now();
+    const output = await computeIfcOutputHere(job);
+    const dbgB = performance.now();
+    const result = await resultOf(job, output);
+    const dbgC = performance.now();
+    return { response: { id: request.id, result, dbg: `apply=${(dbgA - dbgStart).toFixed(1)} write=${(dbgB - dbgA).toFixed(1)} encode=${(dbgC - dbgB).toFixed(1)}` } as IfcSaveResponse, transfer: resultTransfer(result) };
   } catch (error) {
     return { response: { id: request.id, error: wireError(error) }, transfer: [] };
   }
