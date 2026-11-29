@@ -4,6 +4,7 @@ import { hasForeignContent } from '@/services/ifc/foreign/ifcSource';
 import type { AppStore } from '@/state/appStoreFactory';
 
 export const MIRROR_STEP_ELEMENTS = 1000;
+export const MIRROR_STEP_IDLE_MS = 25;
 
 export type MirrorInput = (input: IFCWriteInput, budget: number) => Promise<boolean>;
 
@@ -26,8 +27,12 @@ export function keepSaveWorkerMirrored(store: AppStore, mirrorInput: MirrorInput
     if (running) { again = true; return; }
     pending = requestIdleCallback(step);
   };
-  const step = () => {
+  const step = (deadline: IdleDeadline) => {
     pending = 0;
+    if (deadline.timeRemaining() < MIRROR_STEP_IDLE_MS) {
+      schedule();
+      return;
+    }
     const input = saveWorkerInput(store.getState());
     if (!input) return;
     running = true;

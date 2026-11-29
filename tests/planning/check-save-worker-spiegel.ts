@@ -137,7 +137,7 @@ await check('een reeks bewerkingen via het verschil: na elke stap bytegelijk aan
   await sameAsFullWrite('verplaatsen');
   S().reorderSibling(leaf(10), 'up');
   await sameAsFullWrite('omwisselen');
-  S().addSequence({ predecessorId: leaf(1), successorId: leaf(12), type: 'FS', lagDays: 2 });
+  S().addSequence({ predecessorId: leaf(1), successorId: leaf(12), type: 'FINISH_START', lagDays: 2 });
   await sameAsFullWrite('relatie toevoegen');
   S().undo();
   await sameAsFullWrite('ongedaan 1');
@@ -174,8 +174,9 @@ await check('de spiegel in kleine stappen bijhouden: tussenstanden en daarna een
 
 await check('datums zoals opgenomen: de lijst van verzwegen velden gaat per sleutel, en blijft na een bewerking staan', async () => {
   store.setState(s => {
-    s.recordedDates = { times: Object.fromEntries(s.tasks.filter((_t, i) => i % 2 === 0).map((t, i) => [t.id,
-      { start: '2026-03-02', finish: '2026-03-06', ...(i % 3 === 0 ? { lateStart: '2026-03-03', totalFloat: 1 } : {}) }])) };
+    const times = Object.fromEntries(s.tasks.filter((_t, i) => i % 2 === 0).map((t, i) => [t.id,
+      { start: '2026-03-02', finish: '2026-03-06', ...(i % 3 === 0 ? { lateStart: '2026-03-03', totalFloat: 1 } : {}) }]));
+    s.recordedDates = { times, total: Object.keys(times).length };
     s.datesAsRecorded = true;
   });
   await sameAsFullWrite('datums zoals opgenomen');
