@@ -81,25 +81,16 @@ export type IFCWriteInput = WriteIFCInput & { readonly writeMode: IFCWriteMode }
 const ALL_COMPUTED_SLOTS: readonly WithheldTaskTimeField[] = [
   'earlyStart', 'earlyFinish', 'lateStart', 'lateFinish', 'totalFloat', 'freeFloat', 'isCritical',
 ];
-const withheldMemo = new WeakMap<object, {
-  tasks: IFCSaveSource['tasks'];
-  datesAsRecorded: unknown;
-  out: WriteIFCInput['withheldTaskTimeFields'];
-}>();
 function withheldFieldsFor(src: IFCSaveSource): WriteIFCInput['withheldTaskTimeFields'] {
   const recorded = src.recordedDates;
   if (!src.datesAsRecorded || !recorded) return undefined;
-  const memo = withheldMemo.get(recorded);
-  if (memo && memo.tasks === src.tasks && memo.datesAsRecorded === src.datesAsRecorded) return memo.out;
   const out: Record<string, readonly WithheldTaskTimeField[]> = {};
   for (const task of src.tasks) {
     const rec = recorded.times[task.id];
     const fields = rec ? unrecordedExportFields(rec) : ALL_COMPUTED_SLOTS;
     if (fields.length > 0) out[task.id] = fields;
   }
-  const result = Object.keys(out).length > 0 ? out : undefined;
-  withheldMemo.set(recorded, { tasks: src.tasks, datesAsRecorded: src.datesAsRecorded, out: result });
-  return result;
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
 export function buildWriteIFCInput(src: IFCSaveSource, mode: IFCWriteMode): IFCWriteInput {

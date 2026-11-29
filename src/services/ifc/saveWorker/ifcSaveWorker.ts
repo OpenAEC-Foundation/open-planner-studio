@@ -27,7 +27,6 @@ export interface IfcSaveWorkerOptions {
 export interface IfcSaveWorker {
   readonly compute: IfcOutputCompute;
   readonly classifyIfcx: (bytes: Uint8Array) => Promise<IfcxClassification>;
-  readonly usesWorker: () => boolean;
   dispose(): void;
 }
 
@@ -171,7 +170,6 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   return {
     compute,
     classifyIfcx,
-    usesWorker: () => !unavailable,
     dispose: () => {
       disposed = true;
       const abort = abortActive;
