@@ -934,7 +934,7 @@ function readEntityFast(text: string, at: number, out: StepEntity[], meta?: Fast
         depth--;
         if (depth === 0) {
           const tail = text.slice(segStart, i).trim();
-          if (tail !== '') args.push(tail);
+          if (tail.length > 0) args.push(tail);
           i++;
           while (i < n && isSpaceCode(text.charCodeAt(i))) i++;
           if (text.charCodeAt(i) !== CH_SEMI) return -1;
