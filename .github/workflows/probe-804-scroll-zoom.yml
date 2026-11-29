@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'probe (trace per revisie) of meten (harness, verweven herhalingen)'
+        description: 'probe (trace per revisie), meten (harness, verweven) of detail (harness met tijd per wielgebeurtenis)'
         required: true
         type: string
       revisions:
@@ -34,7 +34,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: probe-804-scroll-zoom-${{ github.ref_name }}-${{ github.event_name }}
+  group: probe-804-scroll-zoom-${{ github.event_name == 'push' && github.ref_name || github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -98,13 +98,15 @@ jobs:
           node scripts/probe-804-scroll-zoom.mjs "$@" --sizes "$SIZES" --dpr "$DPR" --repeats "$REPEATS" --trace --out "$GITHUB_WORKSPACE/evidence"
           cp "$GITHUB_WORKSPACE/builds/revisions.txt" "$GITHUB_WORKSPACE/evidence/"
       - name: Meten met de bestaande harness, verweven
-        if: inputs.mode == 'meten'
+        if: inputs.mode == 'meten' || inputs.mode == 'detail'
         env:
           REVISIONS: ${{ inputs.revisions }}
           SIZES: ${{ inputs.sizes }}
           REPEATS: ${{ inputs.repeats }}
+          MODE: ${{ inputs.mode }}
         run: |
           set -eu
+          if [ "$MODE" = detail ]; then script=scripts/probe-804-harness-detail.mjs; else script=scripts/measure-large-plans.mjs; fi
           mkdir -p "$GITHUB_WORKSPACE/evidence"
           cp "$GITHUB_WORKSPACE/builds/revisions.txt" "$GITHUB_WORKSPACE/evidence/"
           labels=$(echo "$REVISIONS" | tr ',;' '  ' | tr ' ' '\n' | sed 's/=.*//' | tr '\n' ' ')
@@ -115,7 +117,7 @@ jobs:
               if [ $((rep % 2)) = 0 ]; then order=$(echo "$labels" | tr ' ' '\n' | tac | tr '\n' ' '); else order=$labels; fi
               for label in $order; do
                 echo "== $size $rep $label"
-                node scripts/measure-large-plans.mjs --sizes "$size" --repeats 1 \
+                node "$script" --sizes "$size" --repeats 1 \
                   --skip f5,level,autosave,recovery,save --step-timeout-s 120 \
                   --dist "$GITHUB_WORKSPACE/builds/$label/dist" \
                   --out "$GITHUB_WORKSPACE/evidence/run-$size-$rep-$label.json" > "$GITHUB_WORKSPACE/evidence/run-$size-$rep-$label.log" 2>&1 || status=1
