@@ -17,9 +17,8 @@ import { hasForeignContent } from '@/services/ifc/foreign/ifcSource';
 import { parseOpenedFile } from '@/services/formatRegistry';
 import { planningIdentityInput } from '@/services/ifc/foreign/planningIdentity';
 import { orphanRowsWithoutId } from '@/services/ifc/foreign/sourceForm';
-import { skipBlank, skipQuotedOrComment, splitStepArgs, type StepIndex } from '@/services/ifc/foreign/stepScanner';
+import { skipQuotedOrComment, splitStepArgs, type StepIndex } from '@/services/ifc/foreign/stepScanner';
 import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
-import { relationRoles } from '@/services/ifc/ifcSlotTables';
 import { projectIfcSchema } from '@/types/project';
 import { classify } from '@/services/ifc/foreign/classify';
 import { goneStepIds } from '@/services/ifc/foreign/changeList';
@@ -604,70 +603,111 @@ function zelfdeBytes(a: Uint8Array, b: Uint8Array): boolean {
 
 export type Vertrekrecht = ReadonlyMap<number, ReadonlySet<number>>;
 
-function ledenSlot(type: string): number | undefined {
-  const rollen = relationRoles(type);
-  return rollen?.members ? rollen.related : undefined;
+interface Lid { readonly id: number; readonly van: number; readonly tot: number }
+
+interface StukDelen {
+  readonly enkel: readonly number[];
+  readonly lijsten: readonly (readonly Lid[])[];
+  readonly overig: readonly number[];
 }
 
-function magVertrekken(rel: number, lid: number, verdwenen: ReadonlySet<number>, vertrek: Vertrekrecht): boolean {
-  return verdwenen.has(lid) || vertrek.get(rel)?.has(lid) === true;
+function leesGetal(bytes: Uint8Array, k: number): number {
+  while (bytes[k] >= 48 && bytes[k] <= 57) k++;
+  return k;
 }
 
-function verwachtRelatiestuk(bytes: Uint8Array, index: StepIndex, rij: number, verdwenen: ReadonlySet<number>, vertrek: Vertrekrecht): string | null {
-  const slot = ledenSlot(index.type(rij));
-  if (slot === undefined) return null;
-  const rel = Number(index.id(rij));
+function stukDelen(bytes: Uint8Array, index: StepIndex, rij: number): StukDelen {
+  const enkel: number[] = [], overig: number[] = [], lijsten: Lid[][] = [];
+  let diepte = 0, lijst: Lid[] | null = null, zuiver = true;
   const einde = index.end(rij);
-  let diepte = 0, arg = 0;
-  for (let pos = index.entityStart(rij); pos < einde; pos++) {
-    const verder = skipQuotedOrComment(bytes, pos);
-    if (verder >= 0) { pos = verder - 1; continue; }
+  let pos = index.entityStart(rij);
+  while (pos < einde && bytes[pos] !== 61) pos++;
+  for (; pos < einde; pos++) {
     const c = bytes[pos];
-    if (c === 44 && diepte === 1) arg++;
-    if (c === 41) diepte--;
-    if (c !== 40) continue;
-    if (++diepte !== 2 || arg !== slot) continue;
-    const leden: { van: number; tot: number; weg: boolean }[] = [];
-    let k = skipBlank(bytes, pos + 1);
-    while (bytes[k] === 35) {
-      const van = k++;
-      while (bytes[k] >= 48 && bytes[k] <= 57) k++;
-      if (k === van + 1) return null;
-      const id = Number(latin1(bytes.subarray(van + 1, k)));
-      leden.push({ van, tot: k, weg: magVertrekken(rel, id, verdwenen, vertrek) });
-      k = skipBlank(bytes, k);
-      if (bytes[k] === 41) break;
-      if (bytes[k] !== 44) return null;
-      k = skipBlank(bytes, k + 1);
+    if (c === 39 || (c === 47 && bytes[pos + 1] === 42)) {
+      if (c === 39 && diepte >= 2) zuiver = false;
+      pos = skipQuotedOrComment(bytes, pos) - 1;
+      continue;
     }
-    if (bytes[k] !== 41 || !leden.some(l => l.weg)) return null;
-    const eerste = leden.findIndex(l => !l.weg);
-    if (eerste < 0) return null;
-    let vanaf = index.start(rij), verwacht = '';
-    for (const [n, lid] of leden.entries()) {
-      if (!lid.weg) continue;
-      const begin = n < eerste ? lid.van : leden[n - 1].tot;
-      verwacht += latin1(bytes.subarray(vanaf, begin));
-      vanaf = n < eerste ? leden[n + 1].van : lid.tot;
+    if (c === 40) {
+      diepte++;
+      if (diepte === 2) { lijst = []; zuiver = true; }
+      else if (diepte > 2) zuiver = false;
+      continue;
     }
-    return verwacht + latin1(bytes.subarray(vanaf, einde));
+    if (c === 41) {
+      if (diepte === 2 && lijst) {
+        if (zuiver) lijsten.push(lijst);
+        else overig.push(...lijst.map(l => l.id));
+        lijst = null;
+      }
+      diepte--;
+      continue;
+    }
+    if (c === 35 && diepte >= 1) {
+      const tot = leesGetal(bytes, pos + 1);
+      if (tot === pos + 1) continue;
+      const id = Number(latin1(bytes.subarray(pos + 1, tot)));
+      if (diepte === 1) enkel.push(id);
+      else if (diepte === 2 && lijst) lijst.push({ id, van: pos, tot });
+      else overig.push(id);
+      pos = tot - 1;
+      continue;
+    }
+    if (diepte === 2 && c !== 44 && !isStepSpatie(c)) zuiver = false;
   }
-  return null;
+  return { enkel, lijsten, overig };
 }
 
-function relatieMagWeg(index: StepIndex, i: number, verdwenen: ReadonlySet<number>, vertrek: Vertrekrecht): boolean {
-  if (!index.type(i).startsWith('IFCREL')) return false;
-  const refs: number[] = [];
-  for (let k = index.outStart(i); k < index.outEnd(i); k++) {
-    const t = index.outTarget(k);
-    if (t >= 0) refs.push(Number(index.id(t)));
+function isStepSpatie(c: number): boolean {
+  return c === 32 || c === 9 || c === 10 || c === 13;
+}
+
+export interface VreemdeRegel {
+  readonly vervallen: ReadonlySet<number>;
+  verwacht(rij: number): string | null;
+}
+
+export function vreemdeRegel(bytes: Uint8Array, index: StepIndex, classes: Uint8Array, verdwenen: ReadonlySet<number>, vertrek: Vertrekrecht): VreemdeRegel {
+  const delen = new Map<number, StukDelen>();
+  for (let i = 0; i < index.count; i++) if (index.isEntity(i) && classes[i] >= 2) delen.set(i, stukDelen(bytes, index, i));
+  const weg = new Set(verdwenen);
+  const vervallen = new Set<number>();
+  const magWeg = (rel: number, lid: number) => weg.has(lid) || vertrek.get(rel)?.has(lid) === true;
+  for (let veranderd = true; veranderd;) {
+    veranderd = false;
+    for (const [i, d] of delen) {
+      const rel = Number(index.id(i));
+      if (vervallen.has(rel)) continue;
+      const valt = d.enkel.some(r => weg.has(r)) || d.lijsten.some(l => l.length > 0 && l.every(lid => magWeg(rel, lid.id)));
+      if (!valt) continue;
+      vervallen.add(rel);
+      weg.add(rel);
+      veranderd = true;
+    }
   }
-  if (refs.length > 0 && refs.every(r => verdwenen.has(r))) return true;
-  const slot = ledenSlot(index.type(i));
-  if (slot === undefined) return false;
-  const rel = Number(index.id(i));
-  const leden = index.refsAt(i, slot).filter(t => t >= 0).map(t => Number(index.id(t)));
-  return leden.length > 0 && leden.every(lid => magVertrekken(rel, lid, verdwenen, vertrek));
+  return {
+    vervallen,
+    verwacht(rij: number): string | null {
+      const d = delen.get(rij);
+      const rel = Number(index.id(rij));
+      if (!d || vervallen.has(rel) || d.overig.some(r => weg.has(r))) return null;
+      const knippen = d.lijsten.flatMap(lijst => {
+        const eerste = lijst.findIndex(lid => !magWeg(rel, lid.id));
+        return lijst.flatMap((lid, n) => {
+          if (!magWeg(rel, lid.id)) return [];
+          return n < eerste ? [[lid.van, lijst[n + 1].van]] : [[lijst[n - 1].tot, lid.tot]];
+        });
+      }).sort((a, b) => a[0] - b[0]);
+      if (knippen.length === 0) return null;
+      let uit = '', vanaf = index.start(rij);
+      for (const [van, tot] of knippen) {
+        uit += latin1(bytes.subarray(vanaf, Math.max(vanaf, van)));
+        vanaf = Math.max(vanaf, tot);
+      }
+      return uit + latin1(bytes.subarray(vanaf, index.end(rij)));
+    },
+  };
 }
 
 export function oraakel2(bron: BronKern, uitvoer: Uint8Array, verdween: ReadonlySet<number> = new Set(), vertrek: Vertrekrecht = new Map()): Oraakel2Resultaat {
@@ -683,6 +723,7 @@ export function oraakel2(bron: BronKern, uitvoer: Uint8Array, verdween: Readonly
     return { ...leeg, vanToepassing: true, ok: false, diffKind: 'scanner-uitvoer', signatuur: [`scanner weigert de uitvoer: ${melding}`], voorbeelden: [melding] };
   }
   const oc = classify(oi);
+  const regel = vreemdeRegel(bron.bytes, si, classes, verdween, vertrek);
   const signatuur: string[] = [];
   const ontbrekend: string[] = [];
   const gewijzigd: string[] = [];
@@ -739,8 +780,8 @@ export function oraakel2(bron: BronKern, uitvoer: Uint8Array, verdween: Readonly
         const t = si.outTarget(k);
         if (t >= 0) refs.push(Number(si.id(t)));
       }
-      if (relatieMagWeg(si, i, verdween, vertrek)) {
-        verklaard.push(label);
+      if (regel.vervallen.has(Number(id))) {
+        verklaard.push(`${label} — vervalt volgens de regel van §4.7`);
       } else {
         ontbrekend.push(label);
         signatuur.push(`ontbrekend #${id} (${si.type(i)}) bron=<${bronChunkTekst}> refs=[${refs.join(',')}]`);
@@ -748,8 +789,13 @@ export function oraakel2(bron: BronKern, uitvoer: Uint8Array, verdween: Readonly
       continue;
     }
     const outChunkTekst = latin1(uitvoer.subarray(oi.start(j), oi.end(j)));
-    if (si.type(i) !== oi.type(j) || bronChunkTekst !== outChunkTekst) {
-      if (outChunkTekst === verwachtRelatiestuk(bron.bytes, si, i, verdween, vertrek)) {
+    const verwacht = regel.vervallen.has(Number(id)) ? null : regel.verwacht(i);
+    if (regel.vervallen.has(Number(id)) || (verwacht !== null && outChunkTekst === bronChunkTekst)) {
+      const reden = regel.vervallen.has(Number(id)) ? 'vervalt volgens §4.7 maar staat er nog' : 'houdt een lid dat moest vertrekken';
+      gewijzigd.push(`${label} — ${reden}`);
+      signatuur.push(`gewijzigd #${id} (${si.type(i)}) ${reden} bron=<${bronChunkTekst}> uitvoer=<${outChunkTekst}>`);
+    } else if (si.type(i) !== oi.type(j) || bronChunkTekst !== outChunkTekst) {
+      if (outChunkTekst === verwacht) {
         toegestaan++;
         verklaard.push(`${label} — alleen de leden met vertrekrecht uit de ledenlijst`);
       } else {
@@ -874,6 +920,9 @@ export interface VertrekBron {
   readonly opened?: { readonly assignments: readonly { readonly taskId: string; readonly resourceId: string }[] };
 }
 
+const RELATED_OBJECTS = 4;
+const RELATING_PROCESS = 6;
+
 export function vertrekrechten(bron: VertrekBron, eind: Pick<AppState, 'tasks' | 'resources' | 'assignments'>): Vertrekrecht {
   const uit = new Map<number, Set<number>>();
   const geopend = bron.opened?.assignments;
@@ -895,12 +944,10 @@ export function vertrekrechten(bron: VertrekBron, eind: Pick<AppState, 'tasks' |
   const index = scanForeignStep(bron.bytes);
   for (let i = 0; i < index.count; i++) {
     if (!index.isEntity(i) || index.type(i) !== 'IFCRELASSIGNSTOPROCESS') continue;
-    const rollen = relationRoles(index.type(i));
-    if (!rollen?.members) continue;
-    const proces = index.refAt(i, rollen.relating);
+    const proces = index.refAt(i, RELATING_PROCESS);
     const taakId = proces >= 0 ? taakPerStep.get(Number(index.id(proces))) : undefined;
     if (taakId === undefined) continue;
-    for (const t of index.refsAt(i, rollen.related)) {
+    for (const t of index.refsAt(i, RELATED_OBJECTS)) {
       const lid = Number(index.id(t));
       const ploegId = ploegPerStep.get(lid);
       if (ploegId === undefined || !vertrokken.has(paar(taakId, ploegId))) continue;

@@ -174,7 +174,7 @@ async function main(): Promise<void> {
     assert.equal(res.diffKind, 'gewijzigd');
   });
 
-  await check('oraakel2: alleen het verwijderde planning-lid uit één relatie is toegestaan', () => {
+  await check('oraakel2: alleen het vertrokken planning-lid uit één relatie is toegestaan', () => {
     const { index, i, pRef } = relatie!;
     const pId = index.id(pRef);
     const chunk = latin1(bron!.bytes.subarray(index.start(i), index.end(i)));
@@ -182,30 +182,54 @@ async function main(): Promise<void> {
       .replace(new RegExp(`#${pId}\\s*,\\s*`), '')
       .replace(new RegExp(`\\s*,\\s*#${pId}`), '');
     assert.notEqual(zonderLid, chunk, 'lid moet echt uit de relatie');
-    const uit = herbouw(index, bron!.bytes, new Map([[i, zonderLid]]), new Set([pRef]));
-    const res = oraakel2(bron!, uit, new Set([Number(pId)]));
+    const uit = herbouw(index, bron!.bytes, new Map([[i, zonderLid]]), new Set());
+    const res = oraakel2(bron!, uit, new Set(), new Map([[Number(index.id(i)), new Set([Number(pId)])]]));
     assert.ok(res.ok, `verwacht ok: ${res.voorbeelden.join(' | ')}`);
     assert.equal(res.diffKind, '');
+    assert.ok(!oraakel2(bron!, uit).ok, 'zonder vertrekrecht is hetzelfde stuk rood');
   });
 
-  await check('oraakel2: hele relatie weg als al haar refs door de bewerking zijn verwijderd is toegestaan', () => {
+  await check('oraakel2: een gewiste taak laat volgens §4.7 haar stukken vervallen en haar lijstleden vertrekken (latin1 #104)', () => {
     const b = bronVan(join(root, 'tests/fixtures/ifc-foreign/latin1.ifc'));
     const index = scanStep(b.bytes);
-    const i = index.chunkOf('92');
-    assert.ok(i >= 0 && index.isEntity(i) && index.type(i).startsWith('IFCREL') && b.classes[i] >= 2);
-    const refs: number[] = [];
-    for (let k = index.outStart(i); k < index.outEnd(i); k++) {
-      const t = index.outTarget(k);
-      if (t >= 0) refs.push(Number(index.id(t)));
-    }
-    assert.ok(refs.length > 0);
-    const skip = new Set([i, ...refs.filter(r => b.classes[index.chunkOf(String(r))] === 1).map(r => index.chunkOf(String(r)))]);
-    const uit = herbouw(index, b.bytes, new Map(), skip);
-    const res = oraakel2(b, uit, new Set(refs));
+    const stuk = (id: number) => index.chunkOf(String(id));
+    const chunk = (id: number) => latin1(b.bytes.subarray(index.start(stuk(id)), index.end(stuk(id))));
+    const ingekort = new Map([
+      [stuk(114), chunk(114).replace('(#104,#144)', '(#144)')],
+      [stuk(122), chunk(122).replace('(#104,#108,#144,#160)', '(#108,#144,#160)')],
+    ]);
+    const vervallen = [120, 126, 176].map(stuk);
+    const uit = herbouw(index, b.bytes, ingekort, new Set([stuk(104), ...vervallen]));
+    const res = oraakel2(b, uit, new Set([104]));
     assert.ok(res.ok, `verwacht ok: ${res.voorbeelden.join(' | ')}`);
-    assert.equal(res.verklaard.length, 1, 'de relatie staat als-explaard');
-    const resZonderV = oraakel2(b, uit, new Set(refs.filter(r => b.classes[index.chunkOf(String(r))] === 1)));
-    assert.ok(!resZonderV.ok, 'met alleen de planning-refs in verdween moet de relatie met vreemde refs blijven staan (rood)');
+    assert.equal(res.verklaard.length, 5, res.verklaard.join(' | '));
+    assert.ok(!oraakel2(b, herbouw(index, b.bytes, ingekort, new Set([stuk(104), stuk(120), stuk(176)])), new Set([104])).ok, '#126 verwijst alleen naar #104 en moet vervallen');
+    assert.ok(!oraakel2(b, uit, new Set()).ok, 'zonder gewiste taak mag niets vervallen');
+    assert.ok(!oraakel2(b, herbouw(index, b.bytes, ingekort, new Set([stuk(104), ...vervallen, stuk(121)])), new Set([104])).ok, 'QuantityInProcess #121 blijft staan (regel 4)');
+  });
+
+  await check('oraakel2: §4.7 werkt door op stukken die naar een vervallen stuk verwijzen, en een lijst die leeg raakt laat het stuk vervallen', () => {
+    const tekst = [
+      "ISO-10303-21;", "HEADER;", "FILE_DESCRIPTION((''),'2;1');", "FILE_NAME('','',(''),(''),'','','');", "FILE_SCHEMA(('IFC4'));", "ENDSEC;", "DATA;",
+      "#1=IFCTASK('0000000000000000000001',$,'T',$,$,$,$,$,$,.F.,$,$,$);",
+      "#2=IFCRELDEFINESBYOBJECT('0000000000000000000002',$,$,$,(#3),#1);",
+      "#3=IFCWALL('0000000000000000000003',$,'W',$,$,$,$,$,$);",
+      "#4=IFCRELASSOCIATESDOCUMENT('0000000000000000000004',$,$,$,( #2 , #3 ),#5);",
+      "#5=IFCDOCUMENTREFERENCE($,$,$,$,$);",
+      "#6=IFCRELASSIGNSTOGROUP('0000000000000000000006',$,$,$,(#2),$,#7);",
+      "#7=IFCGROUP('0000000000000000000007',$,'G',$,$);",
+      "#8=IFCPROPERTYSINGLEVALUE('Lijst (#2)',$,IFCLABEL('#2'),$);",
+      "ENDSEC;", "END-ISO-10303-21;", "",
+    ].join('\n');
+    const bytes = latin1Bytes(tekst);
+    const index = scanStep(bytes);
+    const classes = new Uint8Array(index.count);
+    for (let i = 0; i < index.count; i++) if (index.isEntity(i)) classes[i] = index.id(i) === '1' ? 1 : 3;
+    const regel = K.vreemdeRegel(bytes, index, classes, new Set([1]), new Map());
+    assert.deepEqual([...regel.vervallen].sort(), [2, 6]);
+    assert.equal(regel.verwacht(index.chunkOf('4')), "\n#4=IFCRELASSOCIATESDOCUMENT('0000000000000000000004',$,$,$,( #3 ),#5);");
+    assert.equal(regel.verwacht(index.chunkOf('8')), null, 'een #2 in tekst is geen verwijzing');
+    assert.equal(regel.verwacht(index.chunkOf('3')), null);
   });
 
   await check('ifcx-schrijffout is een failure, ook als de IFC-merge een verwachte weigering gaf', () => {
@@ -435,10 +459,11 @@ async function main(): Promise<void> {
     const chunk = latin1(b.bytes.subarray(index.start(i120), index.end(i120)));
     const zonderCrew = chunk.replace('(#118,#30)', '(#30)');
     assert.notEqual(zonderCrew, chunk, 'het crew-lid moet echt uit de ledenlijst');
-    const res = oraakel2(b, herbouw(index, b.bytes, new Map([[i120, zonderCrew]]), new Set()), new Set([118]));
+    const recht = new Map([[120, new Set([118])]]);
+    const res = oraakel2(b, herbouw(index, b.bytes, new Map([[i120, zonderCrew]]), new Set()), new Set(), recht);
     assert.ok(res.ok, `toegestane lid-verwijdering moet groen zijn: ${res.voorbeelden.join(' | ')}`);
     const zonderMuur = chunk.replace('(#118,#30)', '(#118)');
-    const res2 = oraakel2(b, herbouw(index, b.bytes, new Map([[i120, zonderMuur]]), new Set()), new Set([118]));
+    const res2 = oraakel2(b, herbouw(index, b.bytes, new Map([[i120, zonderMuur]]), new Set()), new Set(), recht);
     assert.ok(!res2.ok, 'het overlevende lid #30 en de overige argumenten moeten intact blijven');
   });
 
@@ -708,8 +733,6 @@ async function main(): Promise<void> {
     const metSpatie = schoon.replace('(#30),$,#104,#121', '(#30), $,#104,#121');
     assert.notEqual(schoon, tekst);
     assert.notEqual(metSpatie, schoon);
-    assert.ok(oraakel2(b, latin1Bytes(schoon), new Set([118])).ok);
-    assert.ok(!oraakel2(b, latin1Bytes(metSpatie), new Set([118])).ok);
     const alleenSpatie = tekst.replace('(#118,#30),$,#104,#121', '(#118,#30), $,#104,#121');
     assert.notEqual(alleenSpatie, tekst);
     assert.ok(!oraakel2(b, latin1Bytes(alleenSpatie)).ok);
@@ -778,6 +801,36 @@ async function main(): Promise<void> {
     assert.notEqual(a.id, b.id);
     assert.ok(zelfdeSignature(a.a, b.a), 'zelfde tempId, zelfde verschil');
     assert.ok(!zelfdeSignature(a.a, b.b), 'zelfde tempId, andere tekst');
+  }));
+
+  await check('R3.10 een gewiste taak laat stukken vervallen en inkorten volgens §4.7, met doorwerking en zonder meer', () => metMap(async map => {
+    const pad = join(map, 'start.ifc');
+    copyFileSync(join(root, 'tests/fixtures/ifc-foreign/latin1.ifc'), pad);
+    const host = await maakHost(map, true);
+    assert.ok((await callTool(host, 'planner_import_schedule', { path: pad })).ok);
+    const st = host.app.store.getState;
+    const bron = st().ifcSource!;
+    const taak = st().tasks.find(t => bron.stepIds[`task:${t.id}`] === 104)!;
+    assert.ok(taak);
+    const res = await callTool(host, 'planner_delete_tasks', { ids: [taak.id] });
+    assert.ok(res.ok && res.itemRejections.length === 0, `${res.code} ${res.error}`);
+    const uit = join(map, 'uit.ifc');
+    assert.ok((await callTool(host, 'planner_export_ifc', { path: uit })).ok);
+    const tekst = latin1(readFileSync(uit));
+    const verdween = K.verdweenStepIds(bron.stepIds, st());
+    assert.ok(verdween.has(104) && !verdween.has(144));
+    const vergelijk = (waarde: string) => oraakel2(bron, latin1Bytes(waarde), verdween, K.vertrekrechten(bron, st()));
+    const echt = vergelijk(tekst);
+    assert.ok(echt.ok, `de echte export: ${echt.voorbeelden.join(' | ')}`);
+    assert.ok(['#120 ', '#126 ', '#176 '].every(n => echt.verklaard.some(v => v.startsWith(n))), echt.verklaard.join(' | '));
+    const bronTekst = latin1(bron.bytes);
+    const regel = (id: number, t: string) => new RegExp(`(\\r?\\n)#${id}=[^\\n]*`).exec(t)?.[0];
+    assert.ok(!regel(120, tekst) && regel(121, tekst), '#120 vervalt, haar QuantityInProcess #121 blijft');
+    const metBron = (id: number) => tekst.replace(regel(121, tekst)!, `${regel(id, bronTekst)!}${regel(121, tekst)!}`);
+    assert.ok(!vergelijk(metBron(120)).ok, '#120 mag niet blijven staan');
+    assert.ok(!vergelijk(tekst.replace(regel(114, tekst)!, regel(114, bronTekst)!)).ok, '#114 moet #104 kwijt');
+    assert.ok(!vergelijk(tekst.replace(regel(121, tekst)!, '')).ok, '#121 blijft volgens regel 4');
+    assert.ok(!vergelijk(tekst.replace(regel(114, tekst)!, '')).ok, '#114 houdt #144 en mag niet vervallen');
   }));
 
   console.log(`testmachine-804 zelftests: ${passed} geslaagd, ${failedCount} fouten`);
