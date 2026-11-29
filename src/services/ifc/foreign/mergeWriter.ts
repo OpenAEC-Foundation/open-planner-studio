@@ -363,7 +363,15 @@ export function mergeIdPlan(index: StepIndex, cls: Classification, stepIds: Read
       const sharedOrg = dupOrg === retainedOrg;
       const equivalentOrg = sharedOrg || (dupOrg >= 0 && isP(dupOrg) && index.isEntity(dupOrg)
         && index.type(dupOrg) === 'IFCORGANIZATION' && sameArgsExceptRefs(index.argTokens(dupOrg) ?? [], orgArgs));
-      if (equivalentOrg && sameArgsExceptRefs(index.argTokens(planningApp) ?? [], appArgs)) {
+      let onlyOwningApplicationRefs = true;
+      for (let k = index.inStart(planningApp); k < index.inEnd(planningApp); k++) {
+        const from = index.inSource(k);
+        if (from < 0 || !index.isEntity(from) || index.type(from) !== 'IFCOWNERHISTORY' || index.inArg(k) !== 1) {
+          onlyOwningApplicationRefs = false;
+          break;
+        }
+      }
+      if (equivalentOrg && onlyOwningApplicationRefs && sameArgsExceptRefs(index.argTokens(planningApp) ?? [], appArgs)) {
         appDuplicate = { retained: appSourceChunk, duplicate: planningApp, org: sharedOrg ? retainedOrg : dupOrg };
       } else {
         appSourceId = undefined;

@@ -186,6 +186,36 @@ await check('uitvoer van vóór de fix met een andere naam voor de bewaarde dév
   assert.equal(reopened.project.description, 'andere naam voor de bewaarde développeur', 'na heropenen staat de bewerking erin');
 });
 
+await check('uitvoer van vóór de fix met het duplicaat ook als LastModifyingApplication: de writer schrijft eigen records, zoals main', async () => {
+  const lastModifying = OUD_DUBBEL.replace("#9282=IFCOWNERHISTORY(#9279,#9281,$,.NOCHANGE.,$,$,$,1794225600);",
+    "#9282=IFCOWNERHISTORY(#9279,#9281,$,.MODIFIED.,1794225600,#9279,#9281,1794225600);");
+  const opened = await openInStore(encode(lastModifying));
+  const source = opened.store.getState().ifcSource!;
+  const index = scanForeignStep(source.bytes), cls = classify(index);
+  assert.equal(cls.classes[index.chunkOf('5')], 2, 'de bewaarde OPS-applicatie #5 is C');
+  assert.equal(cls.classes[index.chunkOf('9281')], 1, 'het duplicaat #9281 is P');
+  assert.equal(index.refAt(index.chunkOf('9282'), 6), index.chunkOf('9281'), '#9282 noemt #9281 als LastModifyingApplication');
+  opened.store.getState().setProject({ description: 'wijzigingsgeschiedenis in de owner history' });
+  const prepared = await save(opened);
+  writeIfcPair('oud-dubbel-lastmodifying', 'bron', source.bytes, prepared.bytes);
+  const outApps = opsAppLines(prepared.bytes);
+  assert.equal(outApps.length, 2, 'de bewaarde #5 en het eigen record van de writer staan er allebei, zoals op main');
+  assert(outApps.some(l => l.startsWith('#5=')), 'de bewaarde applicatie #5 staat erbij');
+  assert.equal(lineOf(prepared.bytes, 5), lineOf(source.bytes, 5), 'de bewaarde applicatie #5 blijft byte-gelijk staan');
+  assert(lineOf(prepared.bytes, 9281), 'het duplicaat #9281 staat er nog, als eigen record van de writer');
+  assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+  const reopened = await openForeign(prepared.bytes);
+  assert.equal(reopened.project.description, 'wijzigingsgeschiedenis in de owner history', 'na heropenen staat de bewerking erin');
+  const taskStep = source.stepIds[`task:${taskId(opened, 'Demolish existing extension')}`]!;
+  const historyRef = Number(/^#\d+=IFCTASK\('[^']*',#(\d+),/.exec(lineOf(prepared.bytes, taskStep)!)![1]);
+  const historyLine = lineOf(prepared.bytes, historyRef)!;
+  const ownerApp = Number(/^#\d+=IFCOWNERHISTORY\(#\d+,#(\d+),/.exec(historyLine)![1]);
+  assert.notEqual(ownerApp, 5, 'de owner history van een opgeslagen taak wijst naar het eigen record van de writer, niet naar #5');
+  assert(outApps.some(l => l.startsWith(`#${ownerApp}=`)), 'dat eigen record staat in de uitvoer');
+  assert.equal(lineOf(prepared.bytes, 9282), lineOf(source.bytes, 9282),
+    'de wijzigingsgeschiedenis van #9282 (ChangeAction, LastModifiedDate, LastModifyingUser, LastModifyingApplication #9281) is bewaard');
+});
+
 await check('een verweesde OPS-applicatie in het model wordt niet hergebruikt', async () => {
   const opened = await openInStore(encode(withLines(text('tests/fixtures/ifc-foreign/model-ifc4.ifc'), [
     "#9300=IFCORGANIZATION($,'OpenAEC Foundation',$,$,$);",
