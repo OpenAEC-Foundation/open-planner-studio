@@ -32,7 +32,7 @@ const format = arg('--format') ?? 'ifc';
 const model = arg('--model') ?? 'none';
 const megabytes = model === 'none' ? 0 : Number(model);
 if (!['ifc', 'ifcx'].includes(format) || (model !== 'none' && !(Number.isFinite(megabytes) && megabytes > 0))) throw new Error('ongeldige --format of --model');
-const clock = new Date('2026-01-05T00:00:00Z');
+const clock = new Date('2026-01-05T00:00:01Z');
 if (sizes.some(s => !Number.isInteger(s) || s < 10)) {
   console.error(`ongeldige --sizes: ${arg('--sizes')}`);
   process.exit(2);

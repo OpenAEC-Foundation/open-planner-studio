@@ -49,6 +49,19 @@ jobs:
           cd harness
           npm ci
           npx playwright install --with-deps --only-shell chromium
+      - name: Vergelijk de genormaliseerde nivelleerfixture van beide generatoren
+        working-directory: harness
+        run: |
+          set -eu
+          old="$RUNNER_TEMP/nivelleer-oude-generator"
+          new="$RUNNER_TEMP/nivelleer-nieuwe-generator"
+          node scripts/run-ts.mjs ../base/scripts/measure-large-plans-data.ts --out "$old" --sizes 1000 --repeats 1
+          node scripts/run-ts.mjs scripts/measure-large-plans-data.ts --out "$new" --sizes 1000 --repeats 1
+          for dataset in "$old" "$new"; do
+            jq -er '.datasets[0] | select(.tasks == 1000) | .contentSha256' "$dataset/datasets.json" > "$dataset/hash"
+            cat "$dataset/hash"
+          done
+          cmp "$old/hash" "$new/hash"
       - name: Controleer volledige en afgeknotte opslag met de productlezer
         working-directory: harness
         run: node scripts/probe-large-plans-reopen.mjs ../candidate/dist

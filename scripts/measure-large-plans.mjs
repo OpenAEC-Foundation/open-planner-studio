@@ -462,7 +462,8 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex, recordProg
     // ── 6 autosave-tick: de eerste crashherstel-ronde na de laatste wijziging ──
     // Gemeten zonder productcode: de tick serialiseert synchroon (één long task) en schrijft daarna
     // in één IndexedDB-readwrite-transactie. Tick = start van die long task → einde transactie.
-    if (route && r.phases.open?.ok) await route.fileActions({ page, dataset, flags, phases: r.phases, timeout: STEP_TIMEOUT_MS, longest, fail, skip: SKIP });
+    const recoveryTaskId = route && r.phases.open?.ok
+      ? await route.fileActions({ page, dataset, flags, phases: r.phases, timeout: STEP_TIMEOUT_MS, longest, fail, skip: SKIP }) : null;
     if (!route && !SKIP.has('autosave') && r.phases.open?.ok) {
       const dirty = await ev(() => window.__OPS__.store.getState().isDirty);
       if (!dirty) r.notes.push('autosave: document was niet gewijzigd; geen tick verwacht');
@@ -502,7 +503,7 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex, recordProg
         const inRestore = await ev(() => window.__nm.input.pointerdown);
         const done = await until('store', { paint: true });
         if (!done) fail('recoveryRestore', 'time-out');
-        else if (route && !await ev(() => window.__OPS__.store.getState().tasks.some(t => t.name === 'Meting-Herstel'))) fail('recoveryRestore', 'laatste bewerking ontbreekt in het herstelde document');
+        else if (route && !await ev(id => window.__OPS__.store.getState().tasks.find(t => t.id === id)?.name === 'Meting-Herstel', recoveryTaskId)) fail('recoveryRestore', 'laatste bewerking ontbreekt in het herstelde document');
         else r.phases.recoveryRestore = { ok: true, ms: r1(done.paintEnd - inRestore), storeMs: r1(done.storeAt - inRestore), longestTaskMs: r1(await longest(inRestore, done.paintEnd)),
           isDirtyAfter: await ev(() => window.__OPS__.store.getState().isDirty) };
       }
