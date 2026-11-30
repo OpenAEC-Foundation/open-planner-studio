@@ -69,7 +69,39 @@ function cmpValues(a: FieldValue, b: FieldValue): number {
   return sa < sb ? -1 : sa > sb ? 1 : 0;
 }
 
+function compareWbsCodes(a: string, b: string): number {
+  const sa = a.split('.'), sb = b.split('.');
+  for (let i = 0; i < Math.min(sa.length, sb.length); i++) {
+    const x = sa[i], y = sb[i];
+    const c = /^\d+$/.test(x) && /^\d+$/.test(y)
+      ? Number(x) - Number(y)
+      : x < y ? -1 : x > y ? 1 : 0;
+    if (c !== 0) return c;
+  }
+  return sa.length - sb.length;
+}
+
+function isWbsField(field: FieldRef): boolean {
+  return field.src === 'builtin' && field.key === 'wbsCode';
+}
+
+function compareSortValues(field: FieldRef, a: FieldValue, b: FieldValue): number {
+  if (isWbsField(field) && typeof a === 'string' && typeof b === 'string' && a !== '' && b !== '') {
+    return compareWbsCodes(a, b);
+  }
+  return cmpValues(a, b);
+}
+
+function activityCodeRank(typeId: string, task: Task, ctx: ViewContext): FieldValue {
+  const valueId = task.activityCodes?.[typeId];
+  if (!valueId) return undefined;
+  const type = ctx.activityCodeTypes.find(t => t.id === typeId);
+  const idx = type ? type.values.findIndex(v => v.id === valueId) : -1;
+  return idx >= 0 ? idx : Number.MAX_SAFE_INTEGER;
+}
+
 function sortValue(field: FieldRef, task: Task, ctx: ViewContext): FieldValue {
+  if (field.src === 'activityCode') return activityCodeRank(field.typeId, task, ctx);
   if (field.src === 'resourceType') {
     const types = resourceTypes(task, ctx);
     return types.length > 0 ? resourceTypeRank(types[0]) : undefined;
@@ -83,7 +115,7 @@ export function sortTasks(tasks: Task[], sort: SortLevel[], ctx: ViewContext): T
     .map((t, i) => [t, i] as const)
     .sort(([a, ia], [b, ib]) => {
       for (const lvl of sort) {
-        const c = cmpValues(sortValue(lvl.field, a, ctx), sortValue(lvl.field, b, ctx));
+        const c = compareSortValues(lvl.field, sortValue(lvl.field, a, ctx), sortValue(lvl.field, b, ctx));
         if (c !== 0) return lvl.dir === 'asc' ? c : -c;
       }
       return ia - ib;

@@ -101,6 +101,10 @@
   cursor: pointer;
 }
 
+.task-grid-column-header[data-grid-sorted="true"] {
+  padding-right: 26px;
+}
+
 .task-grid-column-sort {
   flex: none;
   margin-inline-start: 4px;

@@ -431,6 +431,7 @@ export function DataGridHeader({
             aria-sort={column.sort ? (column.sort.dir === 'asc' ? 'ascending' : 'descending') : sortable(column) ? 'none' : undefined}
             title={sortable(column) ? labels.sortColumn(column.label) : undefined}
             data-grid-sortable={sortable(column) ? 'true' : undefined}
+            data-grid-sorted={column.sort ? 'true' : undefined}
             data-grid-pinned={column.pinned ? 'true' : undefined}
             data-grid-column-id={column.id}
             className="task-grid-column-header"

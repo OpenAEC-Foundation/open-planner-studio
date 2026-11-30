@@ -39,7 +39,9 @@ export function fieldsEqual(a: FieldRef, b: FieldRef): boolean {
   return fieldKey(a) === fieldKey(b);
 }
 
-export function fullFieldList(ctx: FieldCatalogCtx): FieldRef[] {
+type FieldDefsCtx = Pick<FieldCatalogCtx, 'activityCodeTypes' | 'customFieldDefs'>;
+
+export function fullFieldList(ctx: FieldDefsCtx): FieldRef[] {
   return [
     ...FILTER_SORT_BUILTIN_KEYS.map((key): FieldRef => ({ src: 'builtin', key })),
     ...ctx.activityCodeTypes.map((t): FieldRef => ({ src: 'activityCode', typeId: t.id })),
@@ -48,7 +50,7 @@ export function fullFieldList(ctx: FieldCatalogCtx): FieldRef[] {
   ];
 }
 
-export function sortFieldList(ctx: FieldCatalogCtx): FieldRef[] {
+export function sortFieldList(ctx: FieldDefsCtx): FieldRef[] {
   return [...fullFieldList(ctx), { src: 'resourceType' }];
 }
 

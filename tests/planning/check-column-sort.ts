@@ -1,6 +1,8 @@
 import { createCheckKit } from './checkKit';
 import { applyColumnSort, columnSortState, sortFieldsByColumn } from '@/engine/view/columnSort';
+import { sortTasks, type ViewContext } from '@/engine/view/visibleRows';
 import type { FieldRef, SortLevel } from '@/types/view';
+import type { Task } from '@/types/task';
 
 const { eq, finish } = createCheckKit();
 
@@ -35,7 +37,36 @@ eq('menu aflopend zet één niveau', applyColumnSort(none, code, 'desc'), [{ fie
 eq('wissen haalt alleen dat niveau weg', applyColumnSort(two, start, 'clear'), [{ field: name, dir: 'desc' }]);
 eq('wissen van een ongesorteerde kolom laat de sortering staan', applyColumnSort(two, code, 'clear'), two);
 
+const duplicate: SortLevel[] = [{ field: name, dir: 'desc' }, { field: start, dir: 'asc' }, { field: name, dir: 'asc' }];
+eq('wissen haalt elk niveau van die kolom weg', applyColumnSort(duplicate, name, 'clear'), [{ field: start, dir: 'asc' }]);
+eq('shift-klik op een aflopende kolom haalt elk niveau ervan weg', applyColumnSort(duplicate, name, 'add'), [{ field: start, dir: 'asc' }]);
+
 eq('stand van het tweede niveau', columnSortState(two, name), { dir: 'desc', level: 2 });
 eq('een andere activiteitscode is niet gesorteerd', columnSortState([{ field: code, dir: 'asc' }], otherCode), null);
+
+const task = (id: string, extra: Partial<Task>): Task => ({ id, name: id, ...extra }) as Task;
+const ctx: ViewContext = {
+  activityCodeTypes: [{
+    id: 'fase', name: 'Fase',
+    values: [{ id: 'acv_z', code: 'A' }, { id: 'acv_a', code: 'Z' }],
+  }] as unknown as ViewContext['activityCodeTypes'],
+  customFieldDefs: [], resources: [], assignments: [], noneLabel: '-',
+};
+const ids = (tasks: Task[]) => tasks.map(t => t.id);
+const wbs: FieldRef = { src: 'builtin', key: 'wbsCode' };
+const wbsTasks = ['1.10', '1.2', '1.1', '1.11', '1.9', '1.2.1', '1.A2', '1.A10', '2'].map(code => task(code, { wbsCode: code }));
+eq('WBS sorteert per genummerd deel', ids(sortTasks(wbsTasks, [{ field: wbs, dir: 'asc' }], ctx)),
+  ['1.1', '1.2', '1.2.1', '1.9', '1.10', '1.11', '1.A10', '1.A2', '2']);
+eq('WBS aflopend keert die volgorde om', ids(sortTasks(wbsTasks, [{ field: wbs, dir: 'desc' }], ctx)),
+  ['2', '1.A2', '1.A10', '1.11', '1.10', '1.9', '1.2.1', '1.2', '1.1']);
+
+const codeTasks = [
+  task('z', { activityCodes: { fase: 'acv_a' } }),
+  task('leeg', {}),
+  task('a', { activityCodes: { fase: 'acv_z' } }),
+  task('onbekend', { activityCodes: { fase: 'acv_weg' } }),
+];
+eq('activiteitscode sorteert in de volgorde van de waarden, niet op id',
+  ids(sortTasks(codeTasks, [{ field: code, dir: 'asc' }], ctx)), ['a', 'z', 'onbekend', 'leeg']);
 
 finish('column-sort');

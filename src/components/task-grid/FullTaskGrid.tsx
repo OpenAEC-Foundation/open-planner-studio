@@ -53,8 +53,7 @@ import {
 import type { TaskGridCommand } from '@/engine/taskGrid/navigation';
 import { isTreeMode } from '@/engine/view/visibleRows';
 import { applyColumnSort, columnSortState, sortFieldsByColumn, type ColumnSortAction } from '@/engine/view/columnSort';
-import { FILTER_SORT_BUILTIN_KEYS } from '@/components/viewControls/fieldCatalog';
-import type { FieldRef } from '@/types/view';
+import { sortFieldList } from '@/components/viewControls/fieldCatalog';
 import type { DataGridColumnSort } from './taskGridContext';
 import { effectiveCalendarOf, effHoursPerDay } from '@/utils/taskDuration';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
@@ -716,15 +715,10 @@ export function TaskGridSurface({
   }, [editing]);
 
   const setSort = useAppStore(state => state.setSort);
-  const sortFieldByColumn = useMemo(() => {
-    const fields: FieldRef[] = [
-      ...FILTER_SORT_BUILTIN_KEYS.map((key): FieldRef => ({ src: 'builtin', key })),
-      ...activityCodeTypes.map((type): FieldRef => ({ src: 'activityCode', typeId: type.id })),
-      ...customFieldDefs.map((def): FieldRef => ({ src: 'customField', defId: def.id })),
-      { src: 'resource' },
-    ];
-    return sortFieldsByColumn(fields, project.id);
-  }, [activityCodeTypes, customFieldDefs, project.id]);
+  const sortFieldByColumn = useMemo(
+    () => sortFieldsByColumn(sortFieldList({ activityCodeTypes, customFieldDefs }), project.id),
+    [activityCodeTypes, customFieldDefs, project.id],
+  );
   const columnSort = useCallback((columnId: TaskColumnId): DataGridColumnSort | null | undefined => {
     const field = sortFieldByColumn.get(columnId);
     if (!field) return undefined;

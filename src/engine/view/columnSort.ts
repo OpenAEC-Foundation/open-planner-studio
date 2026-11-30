@@ -46,7 +46,7 @@ export function applyColumnSort(
     case 'desc':
       return [{ field, dir: action }];
     case 'clear':
-      return sort.filter((_, i) => i !== index);
+      return sort.filter(level => !sameField(level.field, field));
     case 'toggle':
       if (sort.length === 1 && current?.dir === 'asc') return [{ field, dir: 'desc' }];
       if (sort.length === 1 && current?.dir === 'desc') return [];
@@ -54,6 +54,6 @@ export function applyColumnSort(
     case 'add':
       if (!current) return [...sort, { field, dir: 'asc' }];
       if (current.dir === 'asc') return sort.map((level, i) => (i === index ? { field, dir: 'desc' } : level));
-      return sort.filter((_, i) => i !== index);
+      return sort.filter(level => !sameField(level.field, field));
   }
 }
