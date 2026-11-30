@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
 import { useAppStore } from '@/state/appStore';
-import { leaveBackstageGuarded } from '@/components/backstage/backstageLeaveGuard';
+import { leaveBackstageGuarded } from '@/state/backstageLeaveGuard';
 
 export function openHelpArticleGuarded(articleId: string): void {
   leaveBackstageGuarded(() => useAppStore.getState().openHelpArticle(articleId));

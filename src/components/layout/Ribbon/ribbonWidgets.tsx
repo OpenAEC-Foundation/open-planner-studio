@@ -31,7 +31,8 @@ import { RibbonTab, type Layout, type TimeScale } from '@/state/slices/types';
 import { isCostResource, type ResourceCurve } from '@/types/resource';
 import { RESOURCE_CURVES, CURVE_KEY } from '@/components/task-sections/shared';
 import { UnitsInput } from '@/components/common/UnitsInput';
-import { groupFieldList, sortFieldList, fieldOptions } from '@/components/viewControls/fieldCatalog';
+import { sortFieldList, fieldOptions } from '@/components/viewControls/fieldCatalog';
+import { groupFieldList } from '@/engine/view/fieldLists';
 import { useFieldCatalogCtx } from '@/components/viewControls/useFieldCatalogCtx';
 import {
   barColorFieldOptions,

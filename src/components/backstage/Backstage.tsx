@@ -17,7 +17,7 @@ import { buildImportLabels } from '@/i18n/importLabels';
 import type { ImportLabels } from '@/services/importTypes';
 import { isAnyDialogOpen } from '@/hooks/useDialogKeys';
 import { EXTENSIONS_ENABLED } from '@/utils/buildFlags';
-import { leaveBackstageGuarded, setBackstageLeaveGuard } from './backstageLeaveGuard';
+import { leaveBackstageGuarded, setBackstageLeaveGuard } from '@/state/backstageLeaveGuard';
 import { UnappliedChangesDialog } from './UnappliedChangesDialog';
 import { notifyToastLayoutChange } from '@/components/layout/toastPlacement';
 import type { CPMResult } from '@/engine/scheduler/CPMSolver';

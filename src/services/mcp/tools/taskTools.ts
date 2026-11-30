@@ -28,7 +28,7 @@ import type { SequenceType } from '@/types/sequence';
 import type { Task, TaskTime } from '@/types/task';
 import { isSummaryTask } from '@/utils/taskHierarchy';
 import { isAncestorRelation, relationKey } from '@/state/relationRules';
-import { moveTaskVerdict } from '@/state/slices/taskSlice';
+import { moveTaskVerdict } from '@/state/hierarchyChange';
 import {
   ANCESTOR_RELATION_REJECTION,
   LAG_SCHEMA,

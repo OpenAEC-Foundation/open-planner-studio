@@ -1,4 +1,4 @@
-import { fieldsEqual, groupFieldList } from '@/components/viewControls/fieldCatalog';
+import { fieldKey, fieldsEqual, groupFieldList } from './fieldLists';
 import { TASK_TYPE_BAR_COLOR_FIELD, type BarColorSelection } from '@/types/barColor';
 import type { Resource, ResourceAssignment } from '@/types/resource';
 import type { ActivityCodeType, CustomFieldDef } from '@/types/structure';
@@ -31,19 +31,9 @@ export interface EffectiveBarColorSelection {
   missingField?: FieldRef;
 }
 
-function fieldIdentity(field: FieldRef): string {
-  switch (field.src) {
-    case 'builtin': return `builtin:${field.key}`;
-    case 'activityCode': return `activityCode:${field.typeId}`;
-    case 'customField': return `customField:${field.defId}`;
-    case 'resource': return 'resource';
-    case 'resourceType': return 'resourceType';
-  }
-}
-
 function noneValue(field: FieldRef, noneLabel: string): BarCategoryValue {
   return {
-    key: `${fieldIdentity(field)}:none`,
+    key: `${fieldKey(field)}:none`,
     label: noneLabel,
     weight: 1,
     isNone: true,
