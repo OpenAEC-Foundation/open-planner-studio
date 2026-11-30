@@ -1,3 +1,4 @@
+import { minutesPerWorkDay } from '@/engine/scheduler/duration';
 import type { Task, TaskSplitGap, TaskTimephasedContour } from '@/types/task';
 import type { ResourceAssignment } from '@/types/resource';
 import type { EffectiveSchedulingOptions } from '@/types/project';
@@ -5,13 +6,13 @@ import { CalendarEngine } from './CalendarEngine';
 import { taskCountsInWorkdays } from './conventions/durationMeasure';
 import { durationMinutesOf, isPinnedComplete, isPinnedInProgress, splitTotalSpanMinutes } from './duration';
 import { isDateOnly } from '@/engine/calendar/workdayRules';
-import { addCalendarDays, formatDate, parseInstant, utcDayStart } from '@/utils/dateUtils';
+import {  addCalendarDays, formatDate, parseInstant, utcDayStart , MIN_PER_HOUR, MS_PER_MIN } from '@/utils/dateUtils';
 
-export type PlacementMeasure = 'minutes' | 'workdays';
+type PlacementMeasure = 'minutes' | 'workdays';
 
 export type PlacementOptions = Pick<EffectiveSchedulingOptions, 'workdayDurationMeasure'>;
 
-export interface PlacementRange {
+interface PlacementRange {
   afterMinutes: number;
   axisMinutes: number;
   minutes: number;
@@ -67,7 +68,7 @@ export function workPlacement(engine: CalendarEngine, placement: WorkPlacement):
   let finish = start;
   let lastStepDay: Date | null = null;
   let lastStepDayMinutes = 0;
-  const denominator = engine.hoursPerDay * 60;
+  const denominator = minutesPerWorkDay(engine.hoursPerDay);
   let day = addCalendarDays(utcDayStart(start), -2);
   for (let scanned = 0; scanned < 200_000 && day.getTime() < endMs && axisMs < axisEndMs; scanned++) {
     const bands = engine.effectiveBandsOn(day);
@@ -75,8 +76,8 @@ export function workPlacement(engine: CalendarEngine, placement: WorkPlacement):
     const ranges: PlacementRange[] = [];
     let dayResidue = 0;
     for (const band of bands) {
-      let cursor = Math.max(start.getTime(), day.getTime() + band.start * 60_000);
-      const end = Math.min(endMs, day.getTime() + band.end * 60_000);
+      let cursor = Math.max(start.getTime(), day.getTime() + band.start * MS_PER_MIN);
+      const end = Math.min(endMs, day.getTime() + band.end * MS_PER_MIN);
       while (cursor < end && axisMs < axisEndMs) {
         while (gapIndex < gaps.length && toMs(gaps[gapIndex].afterMinutes + gaps[gapIndex].gapMinutes) <= axisMs) gapIndex++;
         const gap = gaps[gapIndex];
@@ -85,11 +86,11 @@ export function workPlacement(engine: CalendarEngine, placement: WorkPlacement):
         const step = Math.min(end - cursor, boundary - axisMs, axisEndMs - axisMs);
         if (!(step > 0)) { axisEndMs = axisMs; break; }
         if (!inGap) {
-          const time = step / 60_000;
+          const time = step / MS_PER_MIN;
           const minutes = axisMs + step >= axisEndMs ? rest : Math.min(time, rest);
           rest -= minutes;
           if (minutes > time) dayResidue += minutes - time;
-          ranges.push({ afterMinutes: axisMs / 60_000, axisMinutes: time, minutes, share: Math.min(minutes, time) / denominator });
+          ranges.push({ afterMinutes: axisMs / MS_PER_MIN, axisMinutes: time, minutes, share: Math.min(minutes, time) / denominator });
         }
         axisMs += step;
         cursor += step;
@@ -107,7 +108,7 @@ export function workPlacement(engine: CalendarEngine, placement: WorkPlacement):
     day = addCalendarDays(day, 1);
   }
   if (rest > 0 && Number.isFinite(rest) && lastStepDay) {
-    const residue: PlacementRange = { afterMinutes: axisMs / 60_000, axisMinutes: 0, minutes: rest, share: 0 };
+    const residue: PlacementRange = { afterMinutes: axisMs / MS_PER_MIN, axisMinutes: 0, minutes: rest, share: 0 };
     const iso = formatDate(lastStepDay);
     const tail = days[days.length - 1];
     if (tail?.iso === iso) {
@@ -203,7 +204,7 @@ function measuredWorkdayWalk(
   gaps: readonly TaskSplitGap[],
   spanEnd: number | undefined,
 ): PlacementResult {
-  const mpd = Math.max(1, engine.hoursPerDay * 60);
+  const mpd = Math.max(1, minutesPerWorkDay(engine.hoursPerDay));
   const startMs = start.getTime();
   const days: PlacementDay[] = [];
   let remaining = durationDays * mpd;
@@ -253,16 +254,16 @@ function measuredWorkdayWalk(
 
 function measuredSpanDays(durationDays: number, gaps: readonly TaskSplitGap[], engine: CalendarEngine): number {
   if (gaps.length === 0) return durationDays;
-  const workMinutes = durationDays * engine.hoursPerDay * 60;
-  return durationDays + (splitTotalSpanMinutes(gaps, workMinutes) - workMinutes) / (engine.hoursPerDay * 60);
+  const workMinutes = durationDays * engine.hoursPerDay * MIN_PER_HOUR;
+  return durationDays + (splitTotalSpanMinutes(gaps, workMinutes) - workMinutes) / (minutesPerWorkDay(engine.hoursPerDay));
 }
 
 function workOffset(bands: ReadonlyArray<{ start: number; end: number }>, dayMs: number, tMs: number): number {
   let offset = 0;
   for (const b of bands) {
-    const from = dayMs + b.start * 60_000;
+    const from = dayMs + b.start * MS_PER_MIN;
     if (tMs <= from) break;
-    offset += (Math.min(dayMs + b.end * 60_000, tMs) - from) / 60_000;
+    offset += (Math.min(dayMs + b.end * MS_PER_MIN, tMs) - from) / MS_PER_MIN;
   }
   return offset;
 }
@@ -273,14 +274,14 @@ function momentAtOffset(
   dayMs: number,
   offset: number,
 ): Date {
-  if (offset <= 0) return engine.prevWorkInstant(new Date(dayMs + bands[0].start * 60_000));
+  if (offset <= 0) return engine.prevWorkInstant(new Date(dayMs + bands[0].start * MS_PER_MIN));
   let left = offset;
   for (const b of bands) {
     const len = b.end - b.start;
-    if (left <= len) return new Date(dayMs + (b.start + left) * 60_000);
+    if (left <= len) return new Date(dayMs + (b.start + left) * MS_PER_MIN);
     left -= len;
   }
-  return new Date(dayMs + bands[bands.length - 1].end * 60_000);
+  return new Date(dayMs + bands[bands.length - 1].end * MS_PER_MIN);
 }
 
 export function hasManualPlacement(task: Pick<Task, 'manuallyScheduled'>): boolean {
@@ -331,7 +332,7 @@ function spanFinish(
   const own = engine.effectiveBandsOn(parsed);
   const bands = own.length > 0 ? own : engine.typicalWorkdayBands();
   return bands.length > 0
-    ? new Date(parsed.getTime() + bands[bands.length - 1].end * 60_000)
+    ? new Date(parsed.getTime() + bands[bands.length - 1].end * MS_PER_MIN)
     : addCalendarDays(parsed, 1);
 }
 

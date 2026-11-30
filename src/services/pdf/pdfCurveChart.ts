@@ -2,9 +2,9 @@ import type { Draw2D } from './draw2d';
 import { ellipsize } from '@/engine/renderer/textFit';
 import { isoDayNumber as dayNum } from '@/engine/reports/progressCurve';
 
-export interface CurveChartPoint { day: string; pct: number }
+interface CurveChartPoint { day: string; pct: number }
 
-export interface CurveChartSeries {
+interface CurveChartSeries {
   key: string;
   label: string;
   color: string;
@@ -34,7 +34,7 @@ const MARGIN = { left: 44, right: 14, top: 22, bottom: 26 };
 
 export type Pt = readonly [number, number];
 
-export interface CurveChartLayout {
+interface CurveChartLayout {
   width: number;
   height: number;
   plot: { x: number; y: number; w: number; h: number };
@@ -73,7 +73,7 @@ export function layoutCurveChart(spec: CurveChartSpec, width = CURVE_CHART_WIDTH
   };
 }
 
-export function mixWithWhite(hex: string, alpha: number): string {
+function mixWithWhite(hex: string, alpha: number): string {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex);
   if (!m) return hex;
   const n = parseInt(m[1], 16);

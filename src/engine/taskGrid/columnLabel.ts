@@ -1,4 +1,4 @@
-export const COLUMN_LABEL_ALIASES: Readonly<Record<string, string>> = {
+const COLUMN_LABEL_ALIASES: Readonly<Record<string, string>> = {
   'taskGrid.columns.wbs': 'table.wbs',
   'taskGrid.columns.name': 'table.name',
   'taskGrid.columns.description': 'properties.description',

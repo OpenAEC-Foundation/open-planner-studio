@@ -1,3 +1,4 @@
+import { errorText } from '@/utils/errors';
 import { readIFC } from '../ifcReader';
 import { ifcObjectSeed, writeIFC, type WriteIFCInput } from '../ifcWriter';
 import type { ImportResult } from '@/services/importTypes';
@@ -15,8 +16,6 @@ import { savedModelReferences, type IfcxModelReferences } from './modelReference
 
 export type { IfcxDocument, IfcxEntry, IfcxHeader } from './projection';
 
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
-
 function assignmentIds(model: PlanningModel): string[] {
   const globalIds = intendedGlobalIds(model);
   return stepAssignmentIds(model.assignments ?? [], id => globalIds.get(ifcObjectSeed('res', id))!);
@@ -28,7 +27,7 @@ function stepReading(given: WriteIFCInput & IfcxModelReferences): ImportResult {
   try {
     read = readIFC(writeIFC(given), {}, { projectTimestampFallback: { createdAt, modifiedAt } });
   } catch (error) {
-    throw new IfcxWriteRefusedError('invalid', `Opslaan als IFC weigert deze planning: ${messageOf(error)}`, ['planning']);
+    throw new IfcxWriteRefusedError('invalid', `Opslaan als IFC weigert deze planning: ${errorText(error)}`, ['planning']);
   }
   const ids = assignmentIds(read);
   const step = { ...read, assignments: read.assignments.map((a, i) => ({ ...a, id: ids[i] })) };
@@ -82,7 +81,7 @@ export function writeIfcx(given: WriteIFCInput & IfcxModelReferences, writtenAt:
   try {
     reread = readIfcx(new TextEncoder().encode(text));
   } catch (error) {
-    throw new IfcxWriteRefusedError('self-check', `De eigen lezer opent de IFCX-uitvoer niet: ${messageOf(error)}`);
+    throw new IfcxWriteRefusedError('self-check', `De eigen lezer opent de IFCX-uitvoer niet: ${errorText(error)}`);
   }
   const differences = selfCheckDifferences(planning, reread);
   if (differences.length > 0) {

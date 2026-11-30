@@ -128,7 +128,7 @@ function ExternalRelationTooltipContent({ item }: { item: RelationCellItem }) {
   );
 }
 
-export interface RelationCellContentProps {
+interface RelationCellContentProps {
   items: readonly RelationCellItem[];
   onFocusTask: (taskId: string) => void;
   onExternalContextMenu?: (item: RelationCellItem, event: MouseEvent<HTMLElement>) => void;
@@ -218,7 +218,7 @@ export function RelationCellContent({ items, onFocusTask, onExternalContextMenu 
   );
 }
 
-export interface RelationCellEditorProps {
+interface RelationCellEditorProps {
   direction: 'predecessor' | 'successor';
   inputProps: GridEditorInputProps;
   inputRef: Ref<HTMLInputElement>;

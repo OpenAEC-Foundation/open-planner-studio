@@ -4,7 +4,7 @@ const ID_RE = /^[a-z0-9][a-z0-9-]*$/;
 
 const ANCHOR_RE = /^[A-Za-z0-9][A-Za-z0-9:._-]*$/;
 
-export const MAX_GUIDE_STEPS = 200;
+const MAX_GUIDE_STEPS = 200;
 
 const SEPARATOR_RE = /^\s*---\s*$/;
 

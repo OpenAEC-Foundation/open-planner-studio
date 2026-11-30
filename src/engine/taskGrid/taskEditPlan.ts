@@ -1,3 +1,4 @@
+import { clamp } from '@/utils/collections';
 import { WORK_RULES, type WorkRule } from '@/types/workRule';
 import {
   durationCompletionDates, effectiveWorkRule, routeFixedWorkDurationToHours, settleEditedDuration, workRuleApplies,
@@ -31,7 +32,7 @@ import type {
   CellValidationError,
   GridResult,
 } from '@/types/taskGrid';
-import { parseDate, parseInstant } from '@/utils/dateUtils';
+import {  parseDate, parseInstant , dayOf } from '@/utils/dateUtils';
 import {
   convertTaskDurationUnit,
   elapsedClockDuration,
@@ -315,8 +316,8 @@ function durationForShownFinish(
     if (!(days > 0)) return { ok: false, code: 'finishBeforeStart' };
     return { ok: true, value: { unit: 'days', scheduleDuration: Number(days.toFixed(6)), explicitUnit: true } };
   }
-  const start = parseDate(startIso.slice(0, 10));
-  const end = parseDate(finish.slice(0, 10));
+  const start = parseDate(dayOf(startIso));
+  const end = parseDate(dayOf(finish));
   if (!(end.getTime() >= start.getTime())) return { ok: false, code: 'finishBeforeStart' };
   const days = new CalendarEngine(calendar).workDaysBetween(start, end);
   return { ok: true, value: { unit: 'days', scheduleDuration: Math.max(1, days), explicitUnit: true } };
@@ -422,7 +423,7 @@ function applyScheduleEdit(
     if (edit.value === undefined) return failure('required', edit);
     if (edit.value === shownFinish(task)) return { ok: true, value: false };
     if (finishIsActual(task)) return failure('finishIsActual', edit);
-    if (edit.value.slice(0, 10) < shownStart(task).slice(0, 10)) return failure('finishBeforeStart', edit);
+    if (dayOf(edit.value) < dayOf(shownStart(task))) return failure('finishBeforeStart', edit);
     if (isManuallyScheduled(task)) {
       if (task.time.scheduleFinish !== edit.value) {
         task.time.scheduleFinish = edit.value;
@@ -536,7 +537,7 @@ function completionFromDuration(
     : task.time.scheduleDuration;
   if (!(total > 0)) return 1;
   const own = (inMinutes ? minutes : minutes / (hoursPerDay * 60)) / total;
-  return Math.max(0, Math.min(1, remaining ? 1 - own : own));
+  return clamp(remaining ? 1 - own : own, 0, 1);
 }
 
 function writeRemaining(task: Task, minutes: number | undefined, environment: TaskEditPlanEnvironment): void {

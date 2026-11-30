@@ -259,13 +259,13 @@ const SKETCH_REPEAT: readonly SketchRow[] = ['dak', 'gat', 'twee', 'dak', 'korte
 
 async function openBaselinesDoorElkaar(): Promise<void> {
   await openExample('showcase-rijwoningen-de-akkers.ifc');
-  const { addCalendarDays, formatDate, MS_PER_DAY, parseDate } = await import('@/utils/dateUtils');
+  const { addCalendarDays, dayOf: isoDay, formatDate, MS_PER_DAY, parseDate } = await import('@/utils/dateUtils');
   useAppStore.setState(s => { s.baselines = []; s.activeBaselineId = null; });
   const contractId = useAppStore.getState().saveBaseline('Contract');
   const contract = useAppStore.getState().baselines.find(b => b.id === contractId)!;
   const nameOf = new Map(useAppStore.getState().tasks.map(t => [t.id, t.name]));
-  const day0 = parseDate(contract.tasks.map(t => t.start.slice(0, 10)).sort()[0]);
-  const dayOf = (iso: string) => Math.round((parseDate(iso.slice(0, 10)).getTime() - day0.getTime()) / MS_PER_DAY);
+  const day0 = parseDate(contract.tasks.map(t => isoDay(t.start)).sort()[0]);
+  const dayOf = (iso: string) => Math.round((parseDate(isoDay(iso)).getTime() - day0.getTime()) / MS_PER_DAY);
   const isoOf = (day: number) => formatDate(addCalendarDays(day0, day));
   const shift = (iso: string, days: number) => (iso ? isoOf(dayOf(iso) + days) + iso.slice(10) : iso);
   const repeats = contract.tasks.filter(t => !t.isMilestone && !SKETCH_LITERAL[nameOf.get(t.taskId) ?? '']);

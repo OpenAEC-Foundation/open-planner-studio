@@ -40,7 +40,7 @@ export const SECOND_FORMS: ReadonlyMap<string, string> = new Map([[PSET.Baseline
  * een `IfcRelAggregates` staat (eigen of vreemd), het geheel van elke aggregatie waarin het staat: `eigen <type>` als dat
  * geheel een eigen regel is, anders `vreemd <type>` (PR 12c, knownbug 1705: de kop hoort in die van het eigen werkplan).
  */
-export interface OwnLinesView {
+interface OwnLinesView {
   readonly lines: Iterable<OutLine>;
   line(id: number): OutLine | undefined;
   typeOf(id: number): string | undefined;
@@ -256,7 +256,7 @@ export function ownGroupTrees(view: OwnLinesView): Map<string, string[]> {
  * (`restoredOwnSlots`); in de uitvoercontrole dat van de uitvoer, door de hernummering van de merge (`OwnOutputCheck` in
  * `mergeWriter.ts`).
  */
-export interface RestoredOwnSlot { readonly group: string; readonly place: string; readonly id: number; readonly token: string }
+interface RestoredOwnSlot { readonly group: string; readonly place: string; readonly id: number; readonly token: string }
 /** Wat (c) doet met de slots die (b) terugzette: `skip`, de groepen die (c) helemaal overslaat (zoals vóór PR A), en
  *  `slots`, de slots die (c) apart toetst in de andere groepen. */
 export interface RestoredOwnSlots {

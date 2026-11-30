@@ -1,3 +1,4 @@
+import { errorText } from '@/utils/errors';
 import { createAppStoreContext, type AppState } from '@/state/appStoreFactory';
 import { readIFCWithXerReconstruction } from '@/services/formatRegistry';
 import { readIfcBytes } from '@/services/ifc/foreign/ifcBytesRoute';
@@ -194,10 +195,6 @@ function plannerDocument(
     toIfc: output.toIfc,
     toIfcBytes: output.toIfcBytes,
   };
-}
-
-function errorText(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
 }
 
 function foreignContentOf(source: IfcSource | null): { foreignContent: ForeignContentSummary } | Record<string, never> {

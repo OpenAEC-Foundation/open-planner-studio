@@ -70,9 +70,9 @@ const enum X { ValueOrClose, Value, AfterKeyword, Sep }
 const enum Ctx { Record, List, Typed }
 const enum W { Keyword, Name, Enum, Number, Dollar, Star, Bad }
 
-export type StepGrammarState = 'running' | 'valid' | 'failed';
-export type StepInstanceReader = (span: string) => StepEntity | undefined;
-export type StepSectionEndTest = (keywordAt: number, semicolonAt: number) => boolean;
+type StepGrammarState = 'running' | 'valid' | 'failed';
+type StepInstanceReader = (span: string) => StepEntity | undefined;
+type StepSectionEndTest = (keywordAt: number, semicolonAt: number) => boolean;
 
 export interface StepEntity {
   id: string;

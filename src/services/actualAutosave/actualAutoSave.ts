@@ -9,7 +9,7 @@ export class AutoSaveTargetUnavailableError extends Error {
   }
 }
 
-export const ACTUAL_AUTOSAVE_INTERVAL_MS = 10_000;
+const ACTUAL_AUTOSAVE_INTERVAL_MS = 10_000;
 
 export function actualAutoSaveDelay(lastRunAt: number, now: number): number {
   return Math.max(0, ACTUAL_AUTOSAVE_INTERVAL_MS - (now - lastRunAt));

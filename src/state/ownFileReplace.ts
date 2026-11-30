@@ -19,7 +19,7 @@ import type { NotifyInput } from './slices/types';
 export type OwnPathReplaceResult = OwnFileReplaceOutcome | { code: 'not-recorded' }
   | { code: 'stopped' };
 
-export interface OwnPathReplaceInput {
+interface OwnPathReplaceInput {
   documentId: string | null;
   path: string;
   prepared: { bytes: Uint8Array; sha256: string };
@@ -78,7 +78,7 @@ export async function replaceOwnPathWithRecovery(input: OwnPathReplaceInput): Pr
   });
 }
 
-export type OwnHandleReplaceResult = { code: 'replaced' } | { code: 'not-recorded' }
+type OwnHandleReplaceResult = { code: 'replaced' } | { code: 'not-recorded' }
   | { code: 'target-changed'; content: Exclude<SourceTargetContent, 'same'> }
   | { code: 'stopped' };
 

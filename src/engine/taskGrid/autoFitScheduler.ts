@@ -1,6 +1,6 @@
-export type AutoFitRunResult = 'done' | 'blocked';
+type AutoFitRunResult = 'done' | 'blocked';
 
-export interface AutoFitSchedulerDeps {
+interface AutoFitSchedulerDeps {
   delayMs: number;
   isHeld: () => boolean;
   onReleased: (listener: () => void) => () => void;

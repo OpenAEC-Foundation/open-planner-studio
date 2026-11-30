@@ -1,7 +1,7 @@
 import { RESOURCE_CURVES, type ResourceAssignment } from '@/types/resource';
 import { arrayOf, enumOf, NON_EMPTY_TEXT, REAL, REFERENCE, TEXT, type IfcxField, type IfcxValue, type SharedField } from '../fieldTable';
 
-export interface AssignmentWriteSource {
+interface AssignmentWriteSource {
   readonly assignment: ResourceAssignment;
   readonly path: string;
   readonly taskPath: string;

@@ -13,12 +13,8 @@ import { isGlobalShortcutFrozen } from '@/hooks/keyboard/shortcutRegistry';
 import { isBlockingDialogOpen } from '@/state/blockingDialogs';
 import { installNodeFileIpc } from './nodeFileIpc';
 
-const diffs: string[] = [];
-let checks = 0;
-const eq = (label: string, got: unknown, want: unknown) => {
-  checks++;
-  if (JSON.stringify(got) !== JSON.stringify(want)) diffs.push(`${label}: verwacht ${JSON.stringify(want)}, kreeg ${JSON.stringify(got)}`);
-};
+import { createCheckKit } from './checkKit';
+const { eq, finish } = createCheckKit();
 
 function harness(initial: AppQuitDocument[]) {
   const log: string[] = [];
@@ -380,12 +376,4 @@ for (const closeActive of [true, false]) {
     rmSync(dir, { recursive: true, force: true });
   }
 }
-
-if (diffs.length === 0) {
-  console.log(`OK  app-quit: alle checks groen (${checks})`);
-  process.exit(0);
-} else {
-  console.log(`XX  app-quit: ${diffs.length} afwijking(en) van ${checks}`);
-  for (const d of diffs) console.log(`   - ${d}`);
-  process.exit(1);
-}
+finish('app-quit');

@@ -7,16 +7,10 @@ import { OVERLAY_SCROLLBAR_SIZE, taskListScrollContentHeight } from '@/engine/ta
 import fs from 'node:fs';
 import path from 'node:path';
 
-let checks = 0;
-const diffs: string[] = [];
-const eq = (label: string, got: unknown, want: unknown) => {
-  checks++;
-  if (JSON.stringify(got) !== JSON.stringify(want)) {
-    diffs.push(`${label}: verwacht ${JSON.stringify(want)}, kreeg ${JSON.stringify(got)}`);
-  }
-};
+import { createCheckKit } from './checkKit';
+const { diffs, eq, addCheck, finish } = createCheckKit();
 const close = (label: string, got: number, want: number, eps = 0.001) => {
-  checks++;
+  addCheck();
   if (!(Math.abs(got - want) <= eps)) {
     diffs.push(`${label}: verwacht ≈${want}, kreeg ${got}`);
   }
@@ -101,12 +95,4 @@ eq('00b beide taskgrids bedraden lokale relaties naar dezelfde focusOnTask-actie
 
   setGanttScrollBounds({ maxScrollX: 0, maxScrollY: 0 });
 }
-
-if (diffs.length === 0) {
-  console.log(`OK  focus-task: alle checks groen (${checks})`);
-  process.exit(0);
-} else {
-  console.log(`XX  focus-task: ${diffs.length} afwijking(en) van ${checks}`);
-  for (const d of diffs) console.log(`   - ${d}`);
-  process.exit(1);
-}
+finish('focus-task');

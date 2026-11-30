@@ -61,7 +61,7 @@ import type { ColumnChooserLabels } from '@/components/task-grid/ColumnChooser';
 import { markReportInput } from './studioPerf';
 import './reportStudio.css';
 
-export type StudioStepId = ReportStudioStep;
+type StudioStepId = ReportStudioStep;
 const STEP_ORDER: readonly StudioStepId[] = REPORT_STUDIO_STEPS;
 const FAB_INSET = 16;
 const FAB_GAP = 12;

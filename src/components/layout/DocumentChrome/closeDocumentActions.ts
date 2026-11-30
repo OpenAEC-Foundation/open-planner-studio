@@ -6,7 +6,7 @@ export function createCloseDocumentActionGate(): CloseDocumentActionGate {
   return { started: false };
 }
 
-export interface CloseDocumentDialogActionDependencies {
+interface CloseDocumentDialogActionDependencies {
   gate?: CloseDocumentActionGate;
   pendingId: string;
   getActiveDocumentId: () => string;
@@ -18,7 +18,7 @@ export interface CloseDocumentDialogActionDependencies {
   onSavePendingChange: (pending: boolean) => void;
 }
 
-export interface CloseDocumentDialogActions {
+interface CloseDocumentDialogActions {
   cancel: () => void;
   discard: () => Promise<void>;
   save: () => Promise<void>;

@@ -18,12 +18,8 @@ import { readIFC } from '@/services/ifc/ifcReader';
 import { createDefaultProject } from '@/state/defaults';
 import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 
-const diffs: string[] = [];
-let checks = 0;
-const eq = (label: string, got: unknown, want: unknown) => {
-  checks++;
-  if (JSON.stringify(got) !== JSON.stringify(want)) diffs.push(`${label}: verwacht ${JSON.stringify(want)}, kreeg ${JSON.stringify(got)}`);
-};
+import { createCheckKit } from './checkKit';
+const { eq, finish } = createCheckKit();
 
 let failRecordRead = false;
 const idb = installFakeRecoveryIndexedDb({ onRead: (store, method) => {
@@ -771,11 +767,4 @@ if (stillRetry !== retrySingle) {
 }
 openings[1]!.request.result.onversionchange?.();
 
-if (diffs.length === 0) {
-  console.log(`OK  recovery-web-hold: alle checks groen (${checks})`);
-  process.exit(0);
-} else {
-  console.log(`XX  recovery-web-hold: ${diffs.length} afwijking(en) van ${checks}`);
-  for (const d of diffs) console.log(`   - ${d}`);
-  process.exit(1);
-}
+finish('recovery-web-hold');

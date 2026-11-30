@@ -1,3 +1,4 @@
+import { isRecord } from '@/utils/guards';
 import { checkValue, hasKey } from './fieldTable';
 import { isOwnAttributeName, OWN_ATTRIBUTE_VALUES, ownSchemas } from './nodes';
 import type { IfcxErrorPlace, IfcxReadErrorCode } from './ifcxErrors';
@@ -10,12 +11,9 @@ export interface IfcxCheckProblem {
   readonly place: IfcxErrorPlace;
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 function canonicalJson(value: unknown): string {
-  return JSON.stringify(value, (_key, item: unknown) => (isPlainObject(item)
+  return JSON.stringify(value, (_key, item: unknown) => (isRecord(item)
     ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]])) : item));
 }
 
@@ -27,11 +25,11 @@ const schemaDefinitions = {
 const legacySchemaJson = canonicalJson(LEGACY_DOCUMENT_SCHEMA);
 
 export function usesLegacyDocumentSchema(schemas: unknown): boolean {
-  return isPlainObject(schemas) && canonicalJson(schemas[ATTRIBUTE.document]) === legacySchemaJson;
+  return isRecord(schemas) && canonicalJson(schemas[ATTRIBUTE.document]) === legacySchemaJson;
 }
 
 export function hasCanadianGeneration(value: unknown): boolean {
-  return isPlainObject(value) && isPlainObject(value.generation) && value.generation.ruleSetId === 'CA';
+  return isRecord(value) && isRecord(value.generation) && value.generation.ruleSetId === 'CA';
 }
 
 function unknownAttribute(name: string, place: IfcxErrorPlace, what: string): IfcxCheckProblem {
@@ -43,7 +41,7 @@ function unknownAttribute(name: string, place: IfcxErrorPlace, what: string): If
 export function schemaDefinitionProblems(
   schemas: unknown, used: ReadonlySet<string>, canadianGeneration: boolean, legacyDocument = false,
 ): IfcxCheckProblem[] {
-  if (!isPlainObject(schemas)) return [{ code: 'invalid', detail: 'Het bestand heeft geen schemas', place: { field: 'schemas' } }];
+  if (!isRecord(schemas)) return [{ code: 'invalid', detail: 'Het bestand heeft geen schemas', place: { field: 'schemas' } }];
   const expected = canadianGeneration ? schemaDefinitions.canadian : schemaDefinitions.original;
   const problems: IfcxCheckProblem[] = [];
   for (const name of Object.keys(schemas)) {
@@ -72,14 +70,14 @@ export function attributeValueProblem(path: string, name: string, value: unknown
 }
 
 export function ifcxSchemaProblems(document: unknown): string[] {
-  if (!isPlainObject(document) || !Array.isArray(document.data)) return ['geen IFCX-document met data'];
+  if (!isRecord(document) || !Array.isArray(document.data)) return ['geen IFCX-document met data'];
   const used = new Set<string>();
-  const paths = new Set<string>(document.data.flatMap(entry => isPlainObject(entry) && typeof entry.path === 'string' ? [entry.path] : []));
+  const paths = new Set<string>(document.data.flatMap(entry => isRecord(entry) && typeof entry.path === 'string' ? [entry.path] : []));
   const legacyDocument = usesLegacyDocumentSchema(document.schemas);
   const problems: IfcxCheckProblem[] = [];
   let canadianGeneration = false;
   for (const entry of document.data) {
-    if (!isPlainObject(entry) || !isPlainObject(entry.attributes)) continue;
+    if (!isRecord(entry) || !isRecord(entry.attributes)) continue;
     for (const [name, value] of Object.entries(entry.attributes)) {
       used.add(name);
       if (name === ATTRIBUTE.opsCalendar && hasCanadianGeneration(value)) canadianGeneration = true;

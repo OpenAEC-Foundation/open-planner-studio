@@ -13,7 +13,7 @@ import type { Draw2D } from '@/services/pdf/draw2d';
 import type { RenderReportResult } from '@/services/print/printPreview';
 import { computeTileLayout, footerRelayoutWidth, reportTileInput, type PaperSize, type Orientation, type PaginateMode } from './tileLayout';
 
-export interface VectorPaginateOptions {
+interface VectorPaginateOptions {
   paperSize: PaperSize;
   orientation: Orientation;
   mode: PaginateMode;
@@ -31,7 +31,7 @@ export interface ReportFontBytes {
   bold: Uint8Array;
 }
 
-export interface ArabicFontBytes {
+interface ArabicFontBytes {
   regular: Uint8Array;
   bold: Uint8Array;
 }

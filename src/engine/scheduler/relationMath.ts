@@ -3,9 +3,7 @@ import type { Sequence } from '@/types/sequence';
 import type { CalendarEngine } from './CalendarEngine';
 import { elapsedMilliseconds, isElapsedTask, isZeroDurationMilestone } from './duration';
 
-export const MS_PER_MIN = 60_000;
-
-export interface RelationBoundaryFlags {
+interface RelationBoundaryFlags {
   predEndsBeginOfDay: boolean;
   predStartsNextDay: boolean;
   succIsFinishMs: boolean;

@@ -2,7 +2,7 @@ import type { RecordedTime } from '@/engine/scheduler/recordedDates';
 import type { XerRow } from './xerTables';
 import { sourceInstant } from './xerInstant';
 
-export interface XerRecordedTimesCtx {
+interface XerRecordedTimesCtx {
   numberOf: (row: XerRow, field: string) => number | null;
   effectiveCalendarOf: (row: XerRow) => { id: string; hourMode: boolean; minutesPerDay: number };
   taskIdOf: (row: XerRow) => string;

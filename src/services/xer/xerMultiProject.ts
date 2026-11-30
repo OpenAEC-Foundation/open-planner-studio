@@ -10,12 +10,12 @@ import type { Baseline } from '@/types/baseline';
 import { baselineTasksFromSource } from '@/services/importBaselines';
 import { isLeafTask } from '@/utils/taskHierarchy';
 
-export interface XerMultiProjectDocument {
+interface XerMultiProjectDocument {
   projectId: string;
   result: XerReadResult;
 }
 
-export type XerMultiProjectReport = XerImportReport;
+type XerMultiProjectReport = XerImportReport;
 export type { XerBaselineFallbackReason, XerDocumentExternalLink } from '@/services/importTypes';
 
 export interface XerMultiProjectImport extends MultiDocumentImport {
@@ -26,7 +26,7 @@ export interface XerMultiProjectImport extends MultiDocumentImport {
   report: XerMultiProjectReport;
 }
 
-export type XerProjectMapper = (projectId: string) => XerReadResult;
+type XerProjectMapper = (projectId: string) => XerReadResult;
 
 interface BaselineDecision {
   excludedProjectIds: Set<string>;

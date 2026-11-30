@@ -22,7 +22,7 @@ interface AssignmentState extends WorkRuleDeps {
   calendar: WorkCalendar;
 }
 
-export interface AssignmentChangeOutcome {
+interface AssignmentChangeOutcome {
   lostTaskIds: string[];
   durationChanged: boolean;
 }
@@ -66,7 +66,7 @@ class OutcomeBuilder {
   }
 }
 
-export type AssignmentPatch = Partial<Pick<ResourceAssignment, 'unitsPerDay' | 'curve'>>;
+type AssignmentPatch = Partial<Pick<ResourceAssignment, 'unitsPerDay' | 'curve'>>;
 
 export function crossesCostBoundary(current: Pick<Resource, 'type'>, nextType: Resource['type'] | undefined): boolean {
   return nextType !== undefined && nextType !== current.type && (current.type === 'COST' || nextType === 'COST');
@@ -76,7 +76,7 @@ export function resourceHasAssignments(s: Pick<AssignmentState, 'assignments'>, 
   return s.assignments.some(a => a.resourceId === id);
 }
 
-export type CostResourcePatchRefusal =
+type CostResourcePatchRefusal =
   | 'typeChangeWithAssignments'
   | 'costResourceField';
 

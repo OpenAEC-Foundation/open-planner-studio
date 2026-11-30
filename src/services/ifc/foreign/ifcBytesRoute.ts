@@ -36,13 +36,13 @@ import { IFC_FOREIGN_SCAN_MAX_BYTES as IFC_BYTES_ROUTE_MAX_BYTES } from './forei
 const FOREIGN_CONTENT_SCHEMAS: ReadonlySet<string> = new Set(['IFC4', 'IFC4X3', 'IFC4X3_ADD1', 'IFC4X3_ADD2', 'IFC4X3_TC1']);
 
 /** Waarom de bytes-route terugviel op de huidige route. */
-export type IfcBytesFallback =
+type IfcBytesFallback =
   | { kind: 'te-groot'; size: number }
   | { kind: 'scanner'; reason: StepScanReason; message: string }
   | { kind: 'schema'; schemaName: string | undefined }
   | { kind: 'selectie'; field: string };
 
-export interface IfcBytesRead {
+interface IfcBytesRead {
   result: ImportResult;
   /** Gezet als de bytes-route terugviel; dan heeft `result` geen `ifcSource`. */
   fallback?: IfcBytesFallback;
@@ -58,7 +58,7 @@ export class IfcForeignOpenError extends Error {
 }
 
 /** De Worker-keuze voor tests, en de herstelnaad voor een XER-archiefverwijzing (crashherstel, zoals de huidige route). */
-export type IfcBytesRouteOptions = ForeignScanRunOptions & Pick<IfcReadWithXerOptions, 'resolveXerArchiveReference'> & {
+type IfcBytesRouteOptions = ForeignScanRunOptions & Pick<IfcReadWithXerOptions, 'resolveXerArchiveReference'> & {
   /** Proefnaad binnen de bestaande leesopties: alleen lager dan de productiegrens, nooit hoger. */
   maxBytes?: number;
 };

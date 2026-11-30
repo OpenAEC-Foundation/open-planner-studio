@@ -42,7 +42,7 @@ type OccupancyPayload = Pick<
   | 'scheduleStale'
 >;
 
-export interface LibrarySliceCache {
+interface LibrarySliceCache {
   companyId: string;
   pool: CompanyPool;
   slices: WeakMap<OccupancyPayload, LibrarySlice>;

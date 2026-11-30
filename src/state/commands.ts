@@ -85,8 +85,6 @@ export const COMMANDS = {
   },
 } satisfies Record<string, Command>;
 
-export type CommandId = keyof typeof COMMANDS;
-
 export function isCommandEnabled(cmd: Command, store: AppState): boolean {
   return cmd.isEnabled ? cmd.isEnabled(store) : true;
 }

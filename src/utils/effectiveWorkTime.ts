@@ -1,5 +1,6 @@
 import type { WorkCalendar, WorkTimeBands } from '@/types/calendar';
 import { ISO_WEEK_DAYS } from '@/utils/weekDays';
+import { clamp } from '@/utils/collections';
 
 const NOON = 12 * 60;
 
@@ -27,7 +28,7 @@ export function seedScalarBands(
   if (target <= 0 || target > span) return [];
   if (span === target) return [{ start: startMin, end: endMin }];
   const gap = span - target;
-  const gapStart = Math.min(Math.max(NOON, startMin), endMin - gap);
+  const gapStart = clamp(startMin, NOON, endMin - gap);
   const gapEnd = gapStart + gap;
   const bands: { start: number; end: number }[] = [];
   if (gapStart > startMin) bands.push({ start: startMin, end: gapStart });
@@ -110,7 +111,7 @@ export function simpleBreakNetHours(
 type ScalarCalendar = Pick<WorkCalendar,
   'workStartHour' | 'workEndHour' | 'hoursPerDay' | 'simpleBreakStartMinute' | 'simpleBreakDurationMinutes' | 'workTime'>;
 
-export function legacySimpleBreakDurationMinutes(calendar: Pick<WorkCalendar, 'workStartHour' | 'workEndHour' | 'hoursPerDay'>): number {
+function legacySimpleBreakDurationMinutes(calendar: Pick<WorkCalendar, 'workStartHour' | 'workEndHour' | 'hoursPerDay'>): number {
   return Math.max(0, Math.round((calendar.workEndHour - calendar.workStartHour - calendar.hoursPerDay) * 60));
 }
 
