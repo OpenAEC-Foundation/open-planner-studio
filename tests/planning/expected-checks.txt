@@ -536,6 +536,7 @@ check-vandaag-lokaal.ts matrix
 check-view-index.ts matrix
 check-view-row-key.ts matrix
 check-wbs-auto-on-open.ts matrix
+check-wbs-heropen-nummering.ts matrix
 check-web-save-fallback.ts matrix
 check-week-banding.ts matrix
 check-werkdag-einde.ts matrix
