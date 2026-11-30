@@ -77,7 +77,9 @@ jobs:
             git -C self worktree add --detach "$GITHUB_WORKSPACE/builds/$label" "$sha"
             if [ "$spec" != "$ref" ]; then
               merge="${spec#*+}"
-              git -C "builds/$label" merge --no-commit --no-ff "origin/$merge"
+              tree=$(git -C self merge-tree --write-tree "$sha" "origin/$merge")
+              git -C "builds/$label" read-tree -u --reset "$tree"
+              echo "$label: $sha + origin/$merge = boom $tree" >> builds/revisies.txt
             fi
             git -C "builds/$label" log -1 --format="$label %H" >> builds/revisies.txt
             (cd "builds/$label" && npm ci && npx --no-install vite build --logLevel warn && npx --no-install vite build --minify false --outDir dist-profile --logLevel warn)
