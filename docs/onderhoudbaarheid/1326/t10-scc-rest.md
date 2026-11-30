@@ -117,6 +117,6 @@ is de grootste resterende bron van type-cycli; dat vraagt een aparte ontwerpstap
 - `npm run verify:conventions` / `verify:store-boundaries` / `verify:gantt-boundaries` — OK (exit 0).
 - Gerichte planning-checks (alle `EINDOORDEEL planningssuite: GROEN`): `check-document-contract`,
   `check-holidays`, `check-calendar-hours`, `check-ifc-foreign-open`, `check-ifc-own-file-replace`,
-  `check-ifc-foreign-target`, `check-ifc-foreign-detached`, `check-ifc-foreign-merge-telling`,
-  `check-ifc-foreign-classify`, `check-extension-lifecycle`, `check-cpm-writeback`,
-  `check-ifcx-velden`, `check-xer-archive-readmodel`, `check-recorded-times-formats`.
+  `check-ifc-foreign-target`, `check-ifc-foreign-detached`, `check-ifc-foreign-classify`,
+  `check-extension-lifecycle`, `check-cpm-writeback`, `check-ifcx-velden`,
+  `check-xer-archive-readmodel`, `check-recorded-times-formats`.
