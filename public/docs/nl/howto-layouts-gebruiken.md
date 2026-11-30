@@ -15,7 +15,7 @@ Filteren, groeperen en sorteren doe je met een layout. De losse knoppen *Filtere
 ### Een bestaande layout gebruiken
 
 1. Kies het tabblad *Beeld*. In de groep *Layout* staat een knop per layout. Standaard zijn dat *Resourcediagram* en *Voltooide verbergen*.
-2. Klik erop. *Resourcediagram* groepeert de taken per resource, sorteert binnen elke groep op start en zet de relatielijnen uit. Een taak met twee resources staat onder allebei. *Voltooide verbergen* laat alleen de taken zien die nog niet voor 100% klaar zijn; een fase waarvan alles klaar is, verdwijnt mee.
+2. Klik erop. *Resourcediagram* groepeert de taken per resource, sorteert binnen elke groep op start en zet de relatielijnen uit. Een taak met twee resources staat onder allebei. *Voltooide verbergen* laat alleen de taken zien waarvan de *Status* niet *Voltooid* is; een fase waarvan alles voltooid is, verdwijnt mee. Een taak die op 100% staat maar nog niet is afgemeld, bijvoorbeeld een lopende activiteit uit Primavera P6 met resterend werk, blijft dus in beeld.
 3. Klik nogmaals om de layout uit te zetten. Dan komt het beeld terug zoals het was vóór je klik.
 
 Elke klik is één stap voor *Ongedaan* (Ctrl+Z), zowel aanzetten als uitzetten.
@@ -32,7 +32,7 @@ De layout staat nu als knop in het lint, maar is nog niet toegepast. Klik op de 
 
 ### Het filter instellen
 
-Onder *Filteren* bouw je regels. Klik op *+ regel*, kies een *Veld*, een *Operator* en een waarde. Wil je alleen de kritieke taken: veld *Kritiek*, operator *is gelijk aan*, waarde *Ja*. De velden zijn onder meer *Taaknaam*, *Start*, *Einde*, *Totale speling*, *Voortgang* en *Mijlpaal*, plus je eigen activiteitscodes en velden en *Resources*. De operatoren hangen af van het soort veld: bij tekst kun je bijvoorbeeld *bevat* kiezen, bij getallen en datums *tussen*.
+Onder *Filteren* bouw je regels. Klik op *+ regel*, kies een *Veld*, een *Operator* en een waarde. Wil je alleen de kritieke taken: veld *Kritiek*, operator *is gelijk aan*, waarde *Ja*. De velden zijn onder meer *Taaknaam*, *Start*, *Einde*, *Totale speling*, *Voortgang*, *Status* en *Mijlpaal*, plus je eigen activiteitscodes en velden en *Resources*. De operatoren hangen af van het soort veld: bij tekst kun je bijvoorbeeld *bevat* kiezen, bij getallen en datums *tussen*.
 
 Welke operatoren je krijgt, hangt af van het soort veld:
 
@@ -79,7 +79,7 @@ Layouts die niet dezelfde onderdelen vastleggen kunnen samen aan staan. Heb je e
 
 **Een layout op papier verandert je scherm niet.** Op het tabblad Rapport kies je bij de Gantt-afdruk een layout in de stap *Taken en groepering*. Die geldt dan alleen voor het rapport: de layoutknoppen en je Gantt-diagram blijven zoals ze zijn. De rijen volgen de layout: wijzig je de layout later, dan volgt het rapport. Kolommen en balkopties van de layout neem je alleen over met een knop. Zie [De Gantt-afdruk](docs://howto-rapport-maken-en-afdrukken#de-gantt-afdruk).
 
-**Voltooide verbergen vervangt je filter.** *Voltooide verbergen* legt alleen een filter vast. Staat er al een filter aan, uit een andere layout of met de hand, dan neemt *Voltooide verbergen* het over; zet je hem uit, dan komt je eigen filter terug. Wil je beide tegelijk, maak dan een eigen layout met je filter plus de regel *Voortgang kleiner dan 1* (de voortgang telt als breuk: 1 is 100%).
+**Voltooide verbergen vervangt je filter.** *Voltooide verbergen* legt alleen een filter vast. Staat er al een filter aan, uit een andere layout of met de hand, dan neemt *Voltooide verbergen* het over en gaat die andere layout uit. Zet je *Voltooide verbergen* weer uit, dan keer je terug naar het filter van vóór je eerste layoutklik, niet naar het filter dat er net nog stond. Een filter dat je pas na het aanzetten van een layout met de hand instelde, ben je dan kwijt. Wil je beide tegelijk, maak dan een eigen layout met je filter plus de regel *Status is ongelijk aan Voltooid*.
 
 **De statusbalk telt niet mee.** Bij *Taken:* in de statusbalk staat het aantal taken van het hele project, ook als een filter er maar een deel van toont.
 

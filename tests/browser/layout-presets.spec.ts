@@ -80,7 +80,7 @@ test('layoutknop: Voltooide verbergen haalt afgeronde taken met één klik weg e
   await page.evaluate(() => {
     const s = window.__OPS__!.store.getState();
     const first = s.tasks[0];
-    s.updateTask(first.id, { time: { ...first.time, completion: 1 } });
+    s.updateTask(first.id, { status: 'COMPLETED', time: { ...first.time, completion: 1 } });
   });
   const shownNames = () => page.evaluate(() => window.__OPS__!.store.getState().viewRows
     .flatMap(row => (row.kind === 'task' ? [row.task.name] : [])));

@@ -18,7 +18,7 @@ const BUILTIN_LAYOUT_DEFS = [
     filter: {
       kind: 'group',
       op: 'AND',
-      children: [{ kind: 'rule', field: { src: 'builtin', key: 'completion' }, operator: 'lt', value: 1 }],
+      children: [{ kind: 'rule', field: { src: 'builtin', key: 'status' }, operator: 'neq', value: 'COMPLETED' }],
     },
   },
 ] as const satisfies readonly (Omit<Layout, 'name'> & { nameKey: string })[];

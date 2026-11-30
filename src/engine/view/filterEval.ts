@@ -96,6 +96,7 @@ export function resolveField(field: FieldRef, task: Task, ctx: ViewContext): Fie
         case 'interferingFloat': return task.time.interferingFloat;
         case 'isNearCritical': return task.time.isNearCritical;
         case 'floatPath': return task.time.floatPath;
+        case 'status': return task.status;
       }
       return undefined;
     case 'activityCode':

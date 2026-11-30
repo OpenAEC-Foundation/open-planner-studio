@@ -1,5 +1,6 @@
 import type { ActivityCodeType, CustomFieldDef } from '@/types/structure';
 import type { Resource } from '@/types/resource';
+import type { TaskStatus } from '@/types/task';
 import type { BuiltinFieldKey, FieldRef, FilterOperator } from '@/state/slices/types';
 import type { FilterNode } from '@/types/view';
 
@@ -9,6 +10,7 @@ export interface FieldCatalogCtx {
   resources: Resource[];
   builtinLabels: Record<BuiltinFieldKey, string>;
   taskTypeLabels: Record<string, string>;
+  taskStatusLabels: Record<TaskStatus, string>;
   resourceLabel: string;
   resourceTypeLabel?: string;
   activityCodeSuffix: string;
@@ -23,7 +25,7 @@ export const FILTER_SORT_BUILTIN_KEYS: BuiltinFieldKey[] = [
 
 export const GROUP_BUILTIN_KEYS: BuiltinFieldKey[] = ['wbsCode', 'taskType'];
 
-export const FILTER_ONLY_BUILTIN_KEYS: BuiltinFieldKey[] = ['activeDuring'];
+export const FILTER_ONLY_BUILTIN_KEYS: BuiltinFieldKey[] = ['status', 'activeDuring'];
 
 function fieldKey(field: FieldRef): string {
   switch (field.src) {
@@ -136,6 +138,7 @@ export function fieldKind(field: FieldRef, ctx: FieldCatalogCtx): FieldKind {
       case 'isNearCritical':
         return 'boolean';
       case 'taskType':
+      case 'status':
         return 'select';
       case 'activeDuring':
         return 'activePeriod';
@@ -181,6 +184,9 @@ export function selectOptions(
   }
   if (field.src === 'builtin' && field.key === 'taskType') {
     return Object.entries(ctx.taskTypeLabels).map(([value, label]) => ({ value, label }));
+  }
+  if (field.src === 'builtin' && field.key === 'status') {
+    return Object.entries(ctx.taskStatusLabels).map(([value, label]) => ({ value, label }));
   }
   if (field.src === 'resource') {
     return ctx.resources.map(r => ({ value: r.name, label: r.name }));

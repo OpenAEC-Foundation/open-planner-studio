@@ -15,7 +15,7 @@ You filter, group and sort with a layout. The separate buttons *Filter…*, *Gro
 ### Using an existing layout
 
 1. Choose the *View* tab. In the *Layout* group there is a button per layout. By default those are *Resource diagram* and *Hide completed*.
-2. Click it. *Resource diagram* groups the tasks per resource, sorts within each group on start and turns the relationship lines off. A task with two resources appears under both. *Hide completed* shows only the tasks that are not yet 100% done; a phase in which everything is done disappears with them.
+2. Click it. *Resource diagram* groups the tasks per resource, sorts within each group on start and turns the relationship lines off. A task with two resources appears under both. *Hide completed* shows only the tasks whose *Status* is not *Completed*; a phase in which everything is completed disappears with them. A task at 100% that has not been finished yet, for example an in-progress Primavera P6 activity with remaining work, therefore stays visible.
 3. Click again to turn the layout off. The view returns to what it was before your click.
 
 Each click is one step for *Undo* (Ctrl+Z), both turning on and turning off.
@@ -32,7 +32,7 @@ The layout is now a button in the ribbon, but it is not applied yet. Click the b
 
 ### Setting up the filter
 
-Under *Filter* you build rules. Click *+ rule*, choose a *Field*, an *Operator* and a value. If you only want the critical tasks: field *Critical*, operator *equals*, value *Yes*. The fields include *Task Name*, *Start*, *Finish*, *Total Float*, *Progress* and *Milestone*, plus your own activity codes and fields and *Resources*. The operators depend on the kind of field: for text you can choose *contains*, for numbers and dates *between*.
+Under *Filter* you build rules. Click *+ rule*, choose a *Field*, an *Operator* and a value. If you only want the critical tasks: field *Critical*, operator *equals*, value *Yes*. The fields include *Task Name*, *Start*, *Finish*, *Total Float*, *Progress*, *Status* and *Milestone*, plus your own activity codes and fields and *Resources*. The operators depend on the kind of field: for text you can choose *contains*, for numbers and dates *between*.
 
 Which operators you get depends on the kind of field:
 
@@ -79,7 +79,7 @@ Layouts that do not store the same parts can be on together. If you have a layou
 
 **A layout on paper does not change your screen.** On the Report tab you choose a layout for the Gantt chart in the *Tasks and grouping* step. It then applies to the report only: the layout buttons and your Gantt chart stay as they are. The rows follow the layout: if you change the layout later, the report follows. You take over the layout's columns and bar options only with a button. See [The Gantt chart](docs://howto-rapport-maken-en-afdrukken#the-gantt-chart).
 
-**Hide completed replaces your filter.** *Hide completed* stores only a filter. If a filter is already on, from another layout or set by hand, *Hide completed* takes over; when you turn it off, your own filter comes back. If you want both at once, make your own layout with your filter plus the rule *Progress less than 1* (progress counts as a fraction: 1 is 100%).
+**Hide completed replaces your filter.** *Hide completed* stores only a filter. If a filter is already on, from another layout or set by hand, *Hide completed* takes over and that other layout goes off. When you turn *Hide completed* off again, you return to the filter from before your first layout click, not to the filter that was on just before. A filter you set by hand only after turning a layout on is then lost. If you want both at once, make your own layout with your filter plus the rule *Status not equals Completed*.
 
 **The status bar does not follow.** *Tasks:* in the status bar shows the number of tasks of the whole project, even if a filter shows only part of them.
 
