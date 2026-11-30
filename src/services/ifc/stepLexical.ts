@@ -62,7 +62,6 @@ export function stepText(token: string | undefined, literal = false): string {
   const body = unquoteStepToken(token);
   return literal ? body : decodeStepText(body);
 }
-}
 
 export function unescapeStepQuotes(body: string, literal = false): string {
   let out = '';
