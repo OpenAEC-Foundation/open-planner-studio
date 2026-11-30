@@ -831,7 +831,7 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
       expect(saved.text).not.toBe(text);
       expect(saved.text).toContain('IFCWALL(');
       expect(saved.source).toBe(saved.mark);
-      ops.acceptError(/Save failed:/);
+      ops.acceptError(/^Save failed: ByteWriteError: Bytes konden niet worden opgeslagen \(close\)\./);
       await editFirstLeafDuration();
       task.duration += 1;
       await page.evaluate(() => {
