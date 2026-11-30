@@ -9,6 +9,7 @@ import { scanStep, type StepIndex } from '@/services/ifc/foreign/stepScanner';
 import { classify } from '@/services/ifc/foreign/classify';
 import type { WriteIFCInput } from '@/services/ifc/ifcWriter';
 import { ifcJson, ifcStr } from '@/services/ifc/ifcPsets';
+import { checkVoltooid } from './checkKit';
 import * as K from '../../scripts/testmachine-804/kern';
 import * as A from '../../scripts/testmachine-804/artefacten';
 import type { AppState } from '@/state/appStoreFactory';
@@ -1418,3 +1419,4 @@ async function main(): Promise<void> {
 }
 
 await main();
+checkVoltooid();
