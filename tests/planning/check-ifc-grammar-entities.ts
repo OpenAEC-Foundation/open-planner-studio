@@ -22,8 +22,8 @@ let checks = 0;
 const failures: string[] = [];
 function eq(label: string, actual: unknown, expected: unknown): void {
   checks++;
-  const a = JSON.stringify(actual);
-  const e = JSON.stringify(expected);
+  const a = JSON.stringify(actual) ?? String(actual);
+  const e = JSON.stringify(expected) ?? String(expected);
   if (a !== e) failures.push(`${label}: ${a.slice(0, 200)} ≠ ${e.slice(0, 200)}`);
 }
 
