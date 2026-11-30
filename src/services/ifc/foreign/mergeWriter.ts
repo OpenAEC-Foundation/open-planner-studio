@@ -268,6 +268,8 @@ export interface MergeIdPlan {
   /** De stukken met `IfcProject`, in bronvolgorde. */
   readonly projects: readonly number[];
   readonly appDuplicate?: { readonly retained: number; readonly duplicate: number; readonly org: number };
+  readonly carriedHistory?: number;
+  readonly historyExtras?: readonly number[];
 }
 
 const HISTORY_WRITER_LINE_TYPES: ReadonlySet<string> = new Set(['IFCPERSONANDORGANIZATION', 'IFCPERSON', 'IFCORGANIZATION', 'IFCAPPLICATION']);
@@ -444,9 +446,9 @@ export function mergeIdPlan(index: StepIndex, cls: Classification, stepIds: Read
     keep, firstId: maxNonP + 1, reserved, baselineHeads,
     ...(projectIsP || projectChunk < 0 ? {} : { projectSourceId: sid(projectChunk) }),
     ...(appSourceId !== undefined ? { appSourceId } : {}),
-    ...(carriedHistory >= 0 ? { carriedHistory, historyExtras } : {}),
   };
-  return { plan, keep, bySource, reserved, baselineHeads, projects, ...(appDuplicate ? { appDuplicate } : {}) };
+  return { plan, keep, bySource, reserved, baselineHeads, projects, ...(appDuplicate ? { appDuplicate } : {}),
+    ...(carriedHistory >= 0 ? { carriedHistory, historyExtras } : {}) };
 }
 
 /**
@@ -601,12 +603,14 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       if (byId.has(line.id)) throw new Error(`mergeWriter: de writer gaf #${line.id} twee keer uit`);
       byId.set(line.id, line);
     }
-    const carriedHistoryChunk = plan.carriedHistory !== undefined && index.type(plan.carriedHistory) === 'IFCOWNERHISTORY' ? plan.carriedHistory : -1;
+    const carriedHistoryChunk = ids.carriedHistory !== undefined && index.type(ids.carriedHistory) === 'IFCOWNERHISTORY' ? ids.carriedHistory : -1;
+    const displacedHelpers: number[] = [];
     if (carriedHistoryChunk >= 0) {
       const personOrgId = written.idMap.get('_personorg');
       const personId = written.idMap.get('_person');
       const orgId = written.idMap.get('_org');
       const appId = plan.appSourceId ?? written.idMap.get('_app');
+      const appLineId = plan.appSourceId !== undefined ? undefined : written.idMap.get('_app');
       const appOrgId = plan.appSourceId !== undefined ? undefined : written.idMap.get('_apporg');
       const covered = new Map<number, number>();
       const seenCovered = new Set<number>();
@@ -622,7 +626,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       mapCovered(index.refAt(carriedHistoryChunk, 1),
         new Map([['IFCAPPLICATION', appId], ['IFCORGANIZATION', appOrgId]]));
       const extraIds = new Map<number, number>();
-      for (const c of plan.historyExtras ?? []) extraIds.set(c, sid(c));
+      for (const c of ids.historyExtras ?? []) extraIds.set(c, sid(c));
       const outRef = (token: string): string => {
         const m = /^#(\d+)$/.exec(token.trim());
         if (!m) return token;
@@ -646,13 +650,14 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
         const src = index.argTokens(srcChunk) ?? [];
         if (line && !line.drop && src.length > 0 && src.length === line.args.length) setArgs(line, src.map(outRef));
       }
-      for (const c of plan.historyExtras ?? []) {
+      for (const c of ids.historyExtras ?? []) {
         const src = index.argTokens(c) ?? [];
         const line: OwnLine = { id: sid(c), type: index.type(c), args: src.map(outRef), text: '', drop: false };
         setArgs(line, line.args);
         lines.push(line);
         byId.set(line.id, line);
       }
+      for (const id of [personOrgId, personId, orgId, appLineId, appOrgId]) if (id !== undefined) displacedHelpers.push(id);
     }
     const outIdOf = (key: string) => written.idMap.get(key);
     const scheduleOut = outIdOf('_worksched');
@@ -663,7 +668,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
 
     const raw = new Map<number, WrittenPiece>();
     const chosen: Pick<SlotEdit, 'id' | 'arg' | 'token'>[] = [];
-    const released: number[] = [];
+    const released: number[] = [...displacedHelpers];
     const carried = (id: number) => isP(index.chunkOf(String(id)));
     const fromSource = (line: OwnLine, piece: SourcePieceSlots, prior: readonly string[] | undefined, object: string | undefined)
       : readonly string[] | undefined => {

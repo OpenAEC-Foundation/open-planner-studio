@@ -169,8 +169,6 @@ export interface WriterMergeIds {
   readonly reserved: ReadonlySet<number>;
   readonly projectSourceId?: number;
   readonly appSourceId?: number;
-  readonly carriedHistory?: number;
-  readonly historyExtras?: readonly number[];
   readonly baselineHeads: ReadonlyMap<string, number>;
   readonly sourceTaskTimes?: ReadonlyMap<string, SourceTaskTime>;
   readonly sourceDayLagIds?: ReadonlySet<string>;

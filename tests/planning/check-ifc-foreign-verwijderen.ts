@@ -296,7 +296,8 @@ await check('auteur wijzigen met een rijke historische persoon: het hele record 
   assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
   const reopened = await openForeign(prepared.bytes);
   assert.equal(reopened.project.author, 'New auteur', 'na heropenen staat de nieuwe auteur erin (uit de projectinstellingen)');
-  assert.match(decode(prepared.bytes), /\('New auteur'\)/, 'de kop FILE_NAME draagt de huidige auteur');
+  assert.match(decode(prepared.bytes), /IFCPROPERTYSINGLEVALUE\('Author',\$,IFCTEXT\('New auteur'\),\$\)/,
+    'de Author-property in de projectinstellingen draagt de nieuwe auteur (de FILE_NAME-kop blijft uit de bron)');
 });
 
 await check('alleen het bedrijf wijzigen met een rijke historische organisatie: het hele record blijft byte-gelijk', async () => {
@@ -312,6 +313,47 @@ await check('alleen het bedrijf wijzigen met een rijke historische organisatie: 
   assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
   const reopened = await openForeign(prepared.bytes);
   assert.equal(reopened.project.company, 'Nieuw bedrijf BV', 'na heropenen staat het nieuwe bedrijf erin (uit de projectinstellingen)');
+});
+
+const SHARED_OWNING_USER = LAST_MODIFYING.replace("#6=IFCOWNERHISTORY(#3,#5,$,.NOCHANGE.,$,$,$,1793014266);",
+  "#6=IFCOWNERHISTORY(#9279,#5,$,.NOCHANGE.,$,$,$,1793014266);");
+
+await check('gedeelde OwningUser met het bewaarde model: de history wijst rechtreeks naar #9279 en de gegenereerde persoon-records vallen weg', async () => {
+  const opened = await openInStore(encode(SHARED_OWNING_USER));
+  const source = opened.store.getState().ifcSource!;
+  const index = scanForeignStep(source.bytes), cls = classify(index);
+  assert.equal(cls.classes[index.chunkOf('9279')], 2, '#9279 is C (gedeeld met de bewaarde history #6)');
+  opened.store.getState().setProject({ description: 'gedeelde OwningUser met het bewaarde model' });
+  const prepared = await saveLater(opened, PLUS_30_DAGEN);
+  assert.equal(lineOf(prepared.bytes, 9282), lineOf(source.bytes, 9282), '#9282 is byte-gelijk aan de bron');
+  assert.match(lineOf(prepared.bytes, 9282)!, /^#9282=IFCOWNERHISTORY\(#9279,/, '#9282 wijst OwningUser naar de gedeelde #9279');
+  const persons = decode(prepared.bytes).match(/^#\d+=IFCPERSON\(.*$/gm) ?? [];
+  const srcPersons = decode(source.bytes).match(/^#\d+=IFCPERSON\(.*$/gm) ?? [];
+  assert.deepEqual(persons, srcPersons,
+    'alleen de personen uit de bron staan er; de gegenereerde _person/_org/_personorg zijn weg');
+  assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+  const reopened = await openForeign(prepared.bytes);
+  assert.equal(reopened.project.description, 'gedeelde OwningUser met het bewaarde model', 'na heropenen staat de bewerking erin');
+});
+
+const SHARED_DEV_ORG = LAST_MODIFYING.replace("#9281=IFCAPPLICATION(#9280,'0.2','Open Planner Studio','OPS');",
+  "#9281=IFCAPPLICATION(#4,'0.2','Open Planner Studio','OPS');");
+
+await check('gedeelde ontwikkelaarsorganisatie met het bewaarde model: de applicatie wijst naar #4 en de gegenereerde _apporg valt weg', async () => {
+  const opened = await openInStore(encode(SHARED_DEV_ORG));
+  const source = opened.store.getState().ifcSource!;
+  const index = scanForeignStep(source.bytes);
+  assert.equal(index.refAt(index.chunkOf('9281'), 0), index.chunkOf('4'), '#9281 wijst naar de bewaarde organisatie #4');
+  opened.store.getState().setProject({ description: 'gedeelde ontwikkelaarsorganisatie' });
+  const prepared = await saveLater(opened, PLUS_30_DAGEN);
+  assert.equal(lineOf(prepared.bytes, 9281), lineOf(source.bytes, 9281), '#9281 is byte-gelijk aan de bron');
+  assert.equal(lineOf(prepared.bytes, 9282), lineOf(source.bytes, 9282), '#9282 is byte-gelijk aan de bron');
+  const devOrgs = decode(prepared.bytes).match(/^#\d+=IFCORGANIZATION\(\$,'OpenAEC Foundation'.*$/gm) ?? [];
+  assert.deepEqual(devOrgs, [lineOf(prepared.bytes, 4)!, lineOf(prepared.bytes, 9280)!],
+    'alleen de bewaarde #4 en de losse #9280 staan er; de gegenereerde _apporg is weg');
+  assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+  const reopened = await openForeign(prepared.bytes);
+  assert.equal(reopened.project.description, 'gedeelde ontwikkelaarsorganisatie', 'na heropenen staat de bewerking erin');
 });
 
 await check('een aparte historische bewerker via LastModifyingUser (#1463): een description-only save lukt en bewaart haar records', async () => {
