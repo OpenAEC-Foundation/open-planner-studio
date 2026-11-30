@@ -1,8 +1,9 @@
 # #1326 — Architectuur-entropy systematisch verminderen: voortgang
 
-Branch: `chore/1326-architectuur-entropy` (vertrekt van `origin/main`).
+Branch: `chore/1326-architectuur-entropy` is gemerged; dit log loopt nu op `chore/1326-voortgang` vanaf `origin/main`.
 Issue: https://github.com/OpenAEC-Foundation/open-planner-studio/issues/1326
-Hoofd-PR: https://github.com/OpenAEC-Foundation/open-planner-studio/pull/1426 (ready, CI groen op `1e96c16b1` — 22 success / 0 fail). Sub-PR's: #1454 t/m #1462 (zie takenpool).
+Hoofd-PR: https://github.com/OpenAEC-Foundation/open-planner-studio/pull/1426 — **GEMERGED in main als 0a92884c1** (2026-11-30, na review round 2 fixes in 1b3be91c0: FP-volgorde workPlacement/splitEdit, IconPart export, P6/XER fallback-token-set, scan-doc correcties).
+Sub-PR's: #1454, #1456, #1457, #1458, #1459, #1460, #1461, #1465, #1468, #1469, #1475 (zie takenpool). #1455/#1462 zijn gesloten — GitHub registreerde hun pull_request-events niet; vervangen door #1468/#1469 (v2-branches).
 
 ## Werkwijze
 
@@ -77,3 +78,8 @@ Open vervolgtaken (uit de scans, nog niet opgepakt):
 - Update 2026-11-30 ~12:30 UTC: #1426 CI groen op `7a418fd33` (22 pass / 8 skipping / 0 fail), PR ready. **GitHub Actions registreerde pull_request-events niet voor #1455 en #1462** (opened 06:47 + synchronize-pushes 09:54/10:22 + close/reopen 10:19 produceerden geen run, terwijl andere PRs in dezelfde vensters wel runs kregen). Oplossing: zelfde commits op verse branches gepusht met verse PR's — **#1468** (T5 v2, branch chore/1326-t5-checkkit-v2) en **#1469** (T9 v2, branch chore/1326-t9-fileslice-v2); #1455/#1462 gesloten met wijzer-comment. Beide v2-branches bevatten een merge van origin/main (t5: conflict in check-recovery-web-hold.ts opgelost — 990-blok uit main boven de checkKit-finish; t9: fileSlice.ts modify/delete opgelost door main's wijzigingen te porten naar de split: export-keywords, `version` in readExternalSourceUpdate-Pick, site-versie-stale-checks). Lokaal na merge: typecheck 0, comments/cycles/store-boundaries/conventions OK, check-recovery-web-hold + check-progress-entry + check-ifc-schema-question GROEN. CI #1468/#1469 draait.
 - T7-vervolg (6 question-bridges → `src/state/pendingQuestion.ts`): PR #1465 (head 77f985e9d) — CI 22 pass / 0 fail, **ready**. 5 bridge-bestanden verwijderd, actualStartQuestion.ts als 2-regels compat-export (tests importeren 'm), callers in App.tsx + 7 dialogs gemigreerd.
 - t8v3-worker (generieke worker-transport) loopt nog in child.
+
+- Update 2026-11-30 ~17:10 UTC: **#1426 gemerged** (main 0a92884c1). Alle gestackte branches (#1460 t7-mutate, #1461 t8-impl, #1465 t7-question, #1469 t9-v2, #1475 t8v3) gemerged met origin/main zodat hun PR-diff alleen het eigen werk toont (review-eis). #1469 review round 1 gefixt in 8dafbb7d8 (zes type-exports gere-exported via fileSlice/index.ts; rules naar de split-modules; icon-fix kwam mee uit main). #1465 review round 1 remarks gefixt in 3673a89c0 (private generieke ask/answer, clearOnReplace bij actualStart + check 3i, rules ui-shell/tauri-ifc). #1468 (T5 v2) en #1469 (T9 v2): ready, CI groen (16/22 pass, 0 fail). #1475 (T8 V3 worker-transport, head 63ed6a0365→4547907f8): planning/static/suites groen; earlier build-fail was APT-mirror infra op de runner.
+- #1470 (SiteOpenDialog versie-lijst race) en #1474 (externalLinks: oudere refresh kan nieuwere undoën) zijn door de reviewer aangemaakt als follow-ups — in de pool.
+- Load-incident 16:44 UTC: parallelle zware Node-runs van deze sessie → load ~38 op aia09-mp50; #804-sessie stopte ze (toestemming Ethan). Afspraak: zware klussen alléén via `flock /tmp/ops-zwaar.lock <cmd>`, één tegelijk; volle suites aan CI laten.
+- Volgende pool-items: T8 V4+ (lossCheck inline decode ×16), #1470, #1474, T10 resterende type-SCCs, Question-dialogs, ringbuffers/queues/retry dedup, cross-slice mutaties.
