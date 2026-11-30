@@ -86,7 +86,7 @@ De resterende duplicatie zit in de ** glue** rond dat lexicon: unquote, splitArg
 ## 4. De worker-runners (twee quasi-identieke ~160-regel patronen)
 
 Beide runners delen alléén de request-mechanics: maak een module-Worker (`new Worker(new URL(...), { type: 'module' })`) als `Worker` bestaat, wacht op een `started`-bericht binnen een start-timeout, stel per verzoek een rekentimeout in, en handel responses af via `onmessage`/`onerror`/`onmessageerror` + `postMessage`-try/catch.
-Terminatie- en fallback-beleid zijn per-runner anna apart (zie V7): de scan-runner terminate't zijn worker in `finally` en valt bij transport-falen terug op synchrone berekening; de save-runner hergebruikt zijn worker na een geslaagde plain IFC-write (`startedOnce`), terminate't bij `onmessageerror` en propageert de transport-fout (`ifcSaveWorker.ts:138-139`), en valt alléén bij in aanmerking komende startup-falen terug.
+Terminatie- en fallback-beleid zijn per-runner apart (zie V7): de scan-runner terminate't zijn worker in `finally` en valt bij transport-falen terug op synchrone berekening; de save-runner hergebruikt zijn worker na een geslaagde plain IFC-write (`startedOnce`), terminate't bij `onmessageerror` en propageert de transport-fout (`ifcSaveWorker.ts:138-139`), en valt alléén bij in aanmerking komende startup-falen terug.
 
 | | `foreign/foreignScanRunner.ts` (166) | `saveWorker/ifcSaveWorker.ts` (180) |
 |---|---|---|
