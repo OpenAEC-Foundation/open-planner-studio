@@ -4,15 +4,6 @@ import { hasNonAnchorTime } from '@/services/subdayIo';
 
 const XML_INVALID_CHAR = /[^\t\n\r\u{20}-\u{D7FF}\u{E000}-\u{FFFD}\u{10000}-\u{10FFFF}]/gu;
 
-export function escapeXml(s: string): string {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
-}
-
 export function escapeXmlText(s: string): string {
   return s
     .replace(/&/g, '&amp;')
@@ -20,11 +11,13 @@ export function escapeXmlText(s: string): string {
     .replace(/>/g, '&gt;');
 }
 
-export function escapeXmlAttr(s: string): string {
+function escapeXmlAllEntities(s: string): string {
   return escapeXmlText(s)
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&apos;');
 }
+
+export { escapeXmlAllEntities as escapeXml, escapeXmlAllEntities as escapeXmlAttr };
 
 export function replaceInvalidXmlChars(xml: string): { xml: string; replaced: number } {
   let replaced = 0;

@@ -15,10 +15,9 @@ Drie modules escapeerden XML met eigen, minimale kopieën van dezelfde replace-k
 
 ## Wat er is veranderd
 
-- `xmlInterchange.ts` krijgt twee canonieke helpers naast de bestaande `escapeXml`:
-  - `export function escapeXmlText(s)` — escapest alleen `& < >` (elementtekst).
-  - `export function escapeXmlAttr(s)` — `escapeXmlText` plus `"` en `'`; semantisch gelijk aan
-    `escapeXml` (5 entities), die als volledige variant blijft bestaan.
+- `xmlInterchange.ts` houdt één canonieke drie-entity-implementatie `escapeXmlText` (`& < >`,
+  elementtekst) en daarop gebouwd één vijf-entity-implementatie (5 entities: `& < > \" '`),
+  geëxporteerd onder beide namen `escapeXml` en `escapeXmlAttr` — één implementatie, twee API-namen.
 - `xlsx/xmlText.ts` houdt zijn exported `escapeXmlText`/`escapeXmlAttr` (callers in
   `writeProgressXlsx.ts`, de barrel `xlsx/index.ts` en de tests gebruiken die namen), maar de
   entity-keten is vervangen door delegatie naar `xmlInterchange`, geïmporteerd met alias
@@ -54,12 +53,12 @@ canonieke in `xmlInterchange.ts` plus de twee pre-pass-wrappers in `xlsx/xmlText
 
 ## Resultaat
 
-- Branch `chore/1326-t2c-escape-xml`, head `1c138ab64dfb47a03dc675a8686b498fba581caf`
+- Branch `chore/1326-t2c-escape-xml`, implementatie-commit `1c138ab64dfb47a03dc675a8686b498fba581caf` (de code-revisie; de branch-head wijkt daarvan alleen af in dit rapport)
 - Draft PR: https://github.com/OpenAEC-Foundation/open-planner-studio/pull/1454
 
 ## Bestanden
 
-- `src/services/xmlInterchange.ts` — nieuwe `escapeXmlText` + `escapeXmlAttr`
+- `src/services/xmlInterchange.ts` — enige entity-implementaties: `escapeXmlText` (3 entities) + vijf-entity export als `escapeXml`/`escapeXmlAttr`
 - `src/services/xlsx/xmlText.ts` — delegatie met alias-import, pre-pass behouden
 - `src/services/pdf/svgDraw2d.ts` — lokale `esc`/`escAttr` verwijderd, call sites gemigreerd
 - `docs/onderhoudbaarheid/1326/t2c-escape-xml.md` — dit rapport
