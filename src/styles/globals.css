@@ -106,7 +106,7 @@
   container: task-grid-sorted-header / inline-size;
 }
 
-@container task-grid-sorted-header (max-width: 79px) {
+@container task-grid-sorted-header (max-width: 2.2em) {
   .task-grid-column-header .task-grid-remove-column {
     display: none;
   }
