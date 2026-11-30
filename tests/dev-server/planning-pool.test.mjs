@@ -74,6 +74,19 @@ test('een rode check maakt de run rood, de rest draait door en de uitvoer blijft
   }
 });
 
+test('een check met een top-level await die nooit settlet is rood met exit 13', async () => {
+  const { dir, planPath, expectedPath } = fixture([
+    { id: 'check-hangt.ts', matrix: false, body: 'await new Promise(() => {});\n' },
+  ], ['UTC']);
+  try {
+    const result = await exec(['run', planPath, expectedPath]);
+    assert.equal(result.code, 1);
+    assert.match(result.stdout, /XX {2}check-hangt\.ts: exit 13/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('elk proces krijgt zijn eigen TMPDIR, zijn zone en de omgeving van zijn regel', async () => {
   const body = `import { tmpdir } from 'node:os';
     import { writeFileSync } from 'node:fs';
