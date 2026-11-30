@@ -93,6 +93,11 @@ function herbouw(index: StepIndex, bytes: Uint8Array, aanpassingen: Map<number, 
   return latin1Bytes(delen.join(''));
 }
 
+function vervangEens(tekst: string, oud: string, nieuw: string): string {
+  assert.equal(tekst.split(oud).length, 2, `precies één keer: ${oud.slice(0, 120)}`);
+  return tekst.split(oud).join(nieuw);
+}
+
 async function main(): Promise<void> {
   await check('oraakel1: identieke invoer geeft geen diff', () => {
     const data = gegenereerdDomein();
@@ -827,11 +832,11 @@ async function main(): Promise<void> {
     const bronTekst = latin1(bron.bytes);
     const regel = (id: number, t: string) => new RegExp(`(\\r?\\n)#${id}=[^\\n]*`).exec(t)?.[0];
     assert.ok(!regel(120, tekst) && regel(121, tekst), '#120 vervalt, haar QuantityInProcess #121 blijft');
-    const metBron = (id: number) => tekst.replace(regel(121, tekst)!, `${regel(id, bronTekst)!}${regel(121, tekst)!}`);
+    const metBron = (id: number) => vervangEens(tekst, regel(121, tekst)!, `${regel(id, bronTekst)!}${regel(121, tekst)!}`);
     assert.ok(!vergelijk(metBron(120)).ok, '#120 mag niet blijven staan');
-    assert.ok(!vergelijk(tekst.replace(regel(114, tekst)!, regel(114, bronTekst)!)).ok, '#114 moet #104 kwijt');
-    assert.ok(!vergelijk(tekst.replace(regel(121, tekst)!, '')).ok, '#121 blijft volgens regel 4');
-    assert.ok(!vergelijk(tekst.replace(regel(114, tekst)!, '')).ok, '#114 houdt #144 en mag niet vervallen');
+    assert.ok(!vergelijk(vervangEens(tekst, regel(114, tekst)!, regel(114, bronTekst)!)).ok, '#114 moet #104 kwijt');
+    assert.ok(!vergelijk(vervangEens(tekst, regel(121, tekst)!, '')).ok, '#121 blijft volgens regel 4');
+    assert.ok(!vergelijk(vervangEens(tekst, regel(114, tekst)!, '')).ok, '#114 houdt #144 en mag niet vervallen');
   }));
 
 
@@ -860,10 +865,7 @@ async function main(): Promise<void> {
   const tweedeSchema = (map: string, ruwbouwGemengd: boolean) => {
     const pad = join(map, ruwbouwGemengd ? 'tweede-schema-gemengd.ifc' : 'tweede-schema.ifc');
     let tekst = latin1(readFileSync(bonsai));
-    const regel = (oud: string, nieuw: string) => {
-      assert.equal(tekst.split(oud).length, 2, oud);
-      tekst = tekst.replace(oud, nieuw);
-    };
+    const regel = (oud: string, nieuw: string) => { tekst = vervangEens(tekst, oud, nieuw); };
     regel("#133=IFCRELASSIGNSTOCONTROL('2cbaWOfu$vzAZC2uoxJJ4t',#132,$,$,(#131),$,#129);", "#133=IFCRELASSIGNSTOCONTROL('2cbaWOfu$vzAZC2uoxJJ4t',#132,$,$,(#131,#8501),$,#129);");
     const extra = [
       "#8501=IFCTASK('0tweedeTaakAfbouw00000',#130,'Schilderwerk',$,$,'3',$,$,$,.F.,$,$,.NOTDEFINED.);",
@@ -900,14 +902,48 @@ async function main(): Promise<void> {
     assert.ok(u.oraakel2.vanToepassing && u.oraakel2.ok, u.oraakel2.voorbeelden.join(' | '));
     assert.equal(u.signature, null);
     assert.ok(u.oraakel2.verklaard.some(v => v.startsWith('#8502 ') && v.endsWith('(#131)')), u.oraakel2.verklaard.join(' | '));
-    assert.equal(stukRegel(8502, tekst), stukRegel(8502, bron)!.replace('(#131,#8501)', '(#8501)'));
+    assert.equal(stukRegel(8502, tekst), vervangEens(stukRegel(8502, bron)!, '(#131,#8501)', '(#8501)'));
     assert.ok(vergelijk(latin1Bytes(tekst)).ok);
-    const terug = vergelijk(latin1Bytes(tekst.replace(stukRegel(8502, tekst)!, stukRegel(8502, bron)!)));
+    const terug = vergelijk(latin1Bytes(vervangEens(tekst, stukRegel(8502, tekst)!, stukRegel(8502, bron)!)));
     assert.ok(!terug.ok && terug.voorbeelden.some(v => v.startsWith('#8502 ') && v.includes('houdt #131')), terug.voorbeelden.join(' | '));
-    const ookAnder = vergelijk(latin1Bytes(tekst.replace(stukRegel(8502, tekst)!, stukRegel(8502, bron)!.replace('(#131,#8501)', '(#131)'))));
+    const ookAnder = vergelijk(latin1Bytes(vervangEens(tekst, stukRegel(8502, tekst)!, vervangEens(stukRegel(8502, bron)!, '(#131,#8501)', '(#131)'))));
     assert.ok(!ookAnder.ok && ookAnder.voorbeelden.some(v => v.startsWith('#8502 ')), 'het andere lid #8501 heeft geen vertrekrecht');
-    const weg = vergelijk(latin1Bytes(tekst.replace(stukRegel(8502, tekst)!, '')));
+    const weg = vergelijk(latin1Bytes(vervangEens(tekst, stukRegel(8502, tekst)!, '')));
     assert.ok(!weg.ok && weg.voorbeelden.some(v => v.startsWith('#8502 ')), 'de relatie houdt #8501 en mag niet vervallen');
+  }));
+
+  await check('R4.2b een verplaatsing naar of binnen een gemengde Nests mag de blijvers vertrekken laten, nooit het vreemde lid', () => metMap(async map => {
+    const pad = tweedeSchema(map, true);
+    const host = await maakHost(map, true);
+    assert.ok((await callTool(host, 'planner_import_schedule', { path: pad })).ok);
+    const st = host.app.store.getState;
+    const bron = st().ifcSource!;
+    const taak = (step: number) => st().tasks.find(t => bron.stepIds[`task:${t.id}`] === step)!.id;
+    const bronTekst = latin1(bron.bytes);
+    const gevallen = [
+      { label: 'erbij', edit: { tool: 'planner_move_task', args: { id: taak(131), newParentId: taak(100), position: 2 } }, nests: '(#8200)' },
+      { label: 'binnen', edit: { tool: 'planner_move_task', args: { id: taak(108), newParentId: taak(100), position: 0 } }, nests: '(#104,#8200)' },
+    ];
+    for (const { label, edit, nests } of gevallen) {
+      const u = await speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map, vlaggen: true, pogingsLabel: label,
+        start: { soort: 'vreemd', bestand: pad, label, genSeed: 0, grootte: 0 }, edits: [edit] });
+      assert.ok(u.bewerkt && u.exportOk && u.oraakel1Ifc?.ok && u.oraakel1Ifcx?.ok && u.signature === null, `${label}: ${JSON.stringify(u.signature)} ${u.exportError}`);
+      assert.ok(u.oraakel2.ok && u.oraakel2.verklaard.some(v => v.startsWith('#106 ')), `${label}: ${u.oraakel2.voorbeelden.join(' | ')}`);
+      const tekst = latin1(readFileSync(join(u.rondeMap, 'uit.ifc')));
+      assert.equal(stukRegel(106, tekst), vervangEens(stukRegel(106, bronTekst)!, '(#104,#108,#8200)', nests), label);
+    }
+    const res = await callTool(host, 'planner_move_task', gevallen[0].edit.args);
+    assert.ok(res.ok && res.itemRejections.length === 0, `${res.code} ${res.error}`);
+    const recht = K.vertrekrechten(bron, st());
+    const nest8502 = vervangEens(bronTekst, stukRegel(8502, bronTekst)!, vervangEens(stukRegel(8502, bronTekst)!, '(#131,#8501)', '(#8501)'));
+    const vergelijk = (nests: string) => oraakel2(bron,
+      latin1Bytes(vervangEens(nest8502, stukRegel(106, bronTekst)!, vervangEens(stukRegel(106, bronTekst)!, '(#104,#108,#8200)', nests))),
+      K.verdweenStepIds(bron.stepIds, st()), recht);
+    assert.ok(vergelijk('(#8200)').ok, 'beide blijvers weg');
+    assert.ok(vergelijk('(#108,#8200)').ok, 'één blijver weg');
+    assert.ok(vergelijk('(#104,#108,#8200)').ok, 'de blijvers mogen ook blijven');
+    assert.ok(!vergelijk('(#104,#108)').ok, 'het vreemde lid #8200 heeft geen vertrekrecht');
+    assert.ok(!vergelijk('(#108,#104,#8200)').ok, 'een andere volgorde is geen vertrek');
   }));
 
   await check('R4.3 platte tekst telt letterlijk; alleen JSON-eigenschappen van de schrijver worden genormaliseerd', () => {
