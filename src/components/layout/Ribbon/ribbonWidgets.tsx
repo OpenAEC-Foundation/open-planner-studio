@@ -57,11 +57,12 @@ import { isGanttWorkspaceVisible, isTaskListInView } from '@/state/ganttVisibili
 import { ExternalLinkDialog } from '@/components/dialogs/ExternalLinkDialog';
 import { searchDependentProjectsManually } from '@/state/dependentProjectsSearch';
 import { useStoredSettingRefresh } from '@/hooks/useStoredSettingRefresh';
+import { useDisclosure } from '@/hooks/useDisclosure';
 
 export function BaselinesProgressGroupContent() {
   const { t: tMenu } = useTranslation('menu');
-  const [open, setOpen] = useState(false);
-  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const [open, { set: setOpen }] = useDisclosure();
+  const [keyboardOpen, { set: setKeyboardOpen }] = useDisclosure();
   const compact = useRibbonDensity() !== 'full';
   const setUI = useAppStore(s => s.setUI);
   const statusDate = useAppStore(s => s.project.statusDate);
@@ -248,7 +249,7 @@ function StatusDateTimeField({ statusDate, onCommit }: {
 export function MilestoneDropdown() {
   const { t: tMenu } = useTranslation('menu');
   const { t: tTask } = useTranslation('task');
-  const [open, setOpen] = useState(false);
+  const [open, { set: setOpen }] = useDisclosure();
 
   const add = (kind: 'START' | 'FINISH', inspection: boolean) => {
     addTaskNearSelection({
@@ -312,7 +313,7 @@ export function RelationDropdown() {
   const { t: tMenu } = useTranslation('menu');
   const { t: tTask } = useTranslation('task');
   const { t: tCommon } = useTranslation('common');
-  const [open, setOpen] = useState(false);
+  const [open, { set: setOpen }] = useDisclosure();
   const [externalTaskId, setExternalTaskId] = useState<string | null>(null);
   const [refreshStatus, setRefreshStatus] = useState('');
   const selectedTaskIds = useAppStore(s => s.selectedTaskIds);
@@ -497,7 +498,7 @@ export function RelationDropdown() {
 
 export function TemplatesDropdown() {
   const { t: tMenu } = useTranslation('menu');
-  const [open, setOpen] = useState(false);
+  const [open, { set: setOpen }] = useDisclosure();
   const [templates, setTemplates] = useState<WbsTemplate[]>([]);
   const insertWbsTemplate = useAppStore(s => s.insertWbsTemplate);
   const selectedTaskIds = useAppStore(s => s.selectedTaskIds);
@@ -556,7 +557,7 @@ export function TemplatesDropdown() {
 export function RecentFilesDropdown() {
   const { t: tMenu } = useTranslation('menu');
   const { t: tCommon } = useTranslation('common');
-  const [open, setOpen] = useState(false);
+  const [open, { set: setOpen }] = useDisclosure();
   const allRecentFiles = useAppStore(s => s.recentFiles);
   const openRecentFile = useAppStore(s => s.openRecentFile);
 
@@ -606,7 +607,7 @@ export function RecentFilesDropdown() {
 
 export function ExportDropdown() {
   const { t: tMenu } = useTranslation('menu');
-  const [open, setOpen] = useState(false);
+  const [open, { set: setOpen }] = useDisclosure();
   const exportAs = useAppStore(s => s.exportAs);
 
   const formats: { label: string; format: ExportFormat; experimental: boolean }[] = EXPORT_FORMATS.map(
@@ -689,7 +690,7 @@ export function ResourceAssignDropdown() {
   const { t: tMenu } = useTranslation('menu');
   const { t: tTask } = useTranslation('task');
   const { t: tCommon } = useTranslation('common');
-  const [open, setOpen] = useState(false);
+  const [open, { set: setOpen }] = useDisclosure();
   const [units, setUnits] = useState(1);
   const [curve, setCurve] = useState<ResourceCurve>('UNIFORM');
   const selectedTaskIds = useAppStore(s => s.selectedTaskIds);
@@ -776,7 +777,7 @@ export function ScreenColorsPopoverButton() {
   const ctx = useFieldCatalogCtx();
   const fields = barColorFieldOptions(ctx);
   const control = effectiveBarColorControl(selection, ctx);
-  const [open, setOpen] = useState(false);
+  const [open, { set: setOpen }] = useDisclosure();
 
   const updateSelection = (next: typeof selection) => setOverlays({ barColors: next });
   const selectMode = (mode: 'critical' | 'auto' | 'category') => {
@@ -876,7 +877,7 @@ export function GroupPopoverButton() {
   const ctx = useFieldCatalogCtx();
   const fields = groupFieldList(ctx);
   const options = fieldOptions(fields, ctx);
-  const [open, setOpen] = useState(false);
+  const [open, { set: setOpen }] = useDisclosure();
 
   return (
     <Popover
@@ -919,7 +920,7 @@ export function SortPopoverButton() {
   const ctx = useFieldCatalogCtx();
   const fields = sortFieldList(ctx);
   const options = fieldOptions(fields, ctx);
-  const [open, setOpen] = useState(false);
+  const [open, { set: setOpen }] = useDisclosure();
 
   return (
     <Popover
@@ -1178,7 +1179,7 @@ function SavedFilterDropdown() {
   const applyLayout = useAppStore(s => s.applyLayout);
   const showFilterDialog = useAppStore(s => s.ui.showFilterDialog);
   const showLayoutsDialog = useAppStore(s => s.ui.showLayoutsDialog);
-  const [open, setOpen] = useState(false);
+  const [open, { set: setOpen }] = useDisclosure();
   const [savedFilters, setSavedFilters] = useState<Layout[]>([]);
 
   const loadFilterLayouts = useCallback(() => loadLayouts().then(all => all.filter(isFilterOnlyLayout)), []);

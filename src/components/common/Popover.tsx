@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useClickOutside } from '@/hooks/useClickOutside';
+import { useEscapeKey } from '@/hooks/useEscapeKey';
 
 const BASE_PANEL_STYLE: CSSProperties = {
   position: 'fixed',
@@ -53,18 +54,20 @@ export function Popover({
   closeKeepingInputRef.current = closeKeepingInput;
   useClickOutside(ref, closeKeepingInput, open, { extraRef: panelRef });
 
+  const triggerRef = useRef<HTMLElement | null>(null);
+  useEscapeKey((event) => {
+    if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    event.stopPropagation();
+    closeRef.current();
+    triggerRef.current?.focus();
+  }, open);
+
   useEffect(() => {
     if (!open) return;
     const container = ref.current;
     const focused = document.activeElement;
-    const trigger = focused instanceof HTMLElement && container?.contains(focused) ? focused : null;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
-      event.preventDefault();
-      event.stopPropagation();
-      closeRef.current();
-      trigger?.focus();
-    };
+    triggerRef.current = focused instanceof HTMLElement && container?.contains(focused) ? focused : null;
     const onScroll = (event: Event) => {
       const target = event.target;
       if (target === document || (target instanceof Node && container && target.contains(container))) {
@@ -75,10 +78,8 @@ export function Popover({
         }
       }
     };
-    document.addEventListener('keydown', onKey);
     window.addEventListener('scroll', onScroll, true);
     return () => {
-      document.removeEventListener('keydown', onKey);
       window.removeEventListener('scroll', onScroll, true);
     };
   }, [open]);

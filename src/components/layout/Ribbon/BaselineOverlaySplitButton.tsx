@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
+import { useDisclosure } from '@/hooks/useDisclosure';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
 import { Popover } from '@/components/common/Popover';
@@ -8,7 +9,7 @@ import { buildBaselineLayers, MAX_COMPARED_BASELINES } from '@/types/baseline';
 
 export function BaselineOverlaySplitButton() {
   const { t: tMenu } = useTranslation('menu');
-  const [open, setOpen] = useState(false);
+  const [open, { set: setOpen }] = useDisclosure();
   const showBaselineOverlay = useAppStore(s => s.ui.showBaselineOverlay);
   const setOverlays = useAppStore(s => s.setOverlays);
   const baselines = useAppStore(s => s.baselines);

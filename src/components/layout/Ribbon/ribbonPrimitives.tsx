@@ -1,5 +1,6 @@
-import { useState, useId, useEffect, useRef, useCallback } from 'react';
+import { useId, useEffect, useRef, useCallback } from 'react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
+import { useDisclosure } from '@/hooks/useDisclosure';
 import { Popover } from '@/components/common/Popover';
 import { Icon } from '@/components/icons';
 
@@ -10,7 +11,7 @@ export function RibbonDropdown<T extends string>({ value, options, onChange }: {
   options: { value: T; label: string }[];
   onChange: (v: T) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, { set: setOpen }] = useDisclosure();
   const id = useId();
 
   const current = options.find(o => o.value === value);

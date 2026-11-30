@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Dialog } from '@/components/common/Dialog';
+import { useEscapeKey } from '@/hooks/useEscapeKey';
 
 export interface ConfirmDialogProps {
   message: string;
@@ -16,21 +17,21 @@ export function ConfirmDialog({ message, onConfirm, onCancel, confirmLabel, canc
   const { t } = useTranslation('common');
   const buttonsRef = useRef<HTMLDivElement>(null);
 
+  useEscapeKey((e) => { e.preventDefault(); e.stopPropagation(); onCancel(); }, true, true);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onCancel(); }
-      else if (e.key === 'Enter') {
-        e.stopPropagation();
-        if (e.isComposing) { e.preventDefault(); return; }
-        const el = document.activeElement;
-        if (el instanceof HTMLButtonElement && buttonsRef.current?.contains(el)) return;
-        e.preventDefault();
-        if (!requireButtonFocus) onConfirm();
-      }
+      if (e.key !== 'Enter') return;
+      e.stopPropagation();
+      if (e.isComposing) { e.preventDefault(); return; }
+      const el = document.activeElement;
+      if (el instanceof HTMLButtonElement && buttonsRef.current?.contains(el)) return;
+      e.preventDefault();
+      if (!requireButtonFocus) onConfirm();
     };
     document.addEventListener('keydown', onKey, true);
     return () => document.removeEventListener('keydown', onKey, true);
-  }, [onCancel, onConfirm, requireButtonFocus]);
+  }, [onConfirm, requireButtonFocus]);
 
   return (
     <Dialog
