@@ -14,7 +14,7 @@ import { applyInputDelta, MirrorMismatchError, type InputDelta, type MirroredInp
 
 type WriterJob = Extract<IfcSaveJob, { kind: 'writer' }>;
 export type IfcSaveWireJob =
-  | (Omit<WriterJob, 'input'> & { readonly delta: InputDelta })
+  | (Omit<WriterJob, 'input'> & { readonly delta: InputDelta; readonly document?: string })
   | Extract<IfcSaveJob, { kind: 'merge' }>;
 export type IfcSaveRequest = { readonly id: number; readonly job: IfcSaveWireJob };
 type IfcxClassifyRequest = { readonly id: number; readonly classify: Uint8Array };
@@ -87,8 +87,8 @@ function mirrorDelta(mirrors: WorkerMirrors, document: string | undefined, delta
 
 function jobFromWire(wire: IfcSaveWireJob, mirrors: WorkerMirrors): IfcSaveJob {
   if (wire.kind === 'merge') return wire;
-  const { delta, ...rest } = wire;
-  return { ...rest, input: { ...(mirrorDelta(mirrors, wire.document, delta).input as IFCWriteInput) } };
+  const { delta, document, ...rest } = wire;
+  return { ...rest, input: { ...(mirrorDelta(mirrors, document, delta).input as IFCWriteInput) } };
 }
 
 export function handleIfcMirrorRequest(request: IfcSeedRequest | IfcForgetRequest, mirrors: WorkerMirrors): IfcSaveResponse | null {

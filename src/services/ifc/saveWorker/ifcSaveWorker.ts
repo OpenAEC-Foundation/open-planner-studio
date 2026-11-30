@@ -108,10 +108,10 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     if (worker) attach(worker);
     return worker;
   };
-  const wireJob = (job: IfcSaveJob, delta: InputDelta | null): IfcSaveWireJob => {
+  const wireJob = (job: IfcSaveJob, delta: InputDelta | null, document: string | undefined): IfcSaveWireJob => {
     if (job.kind === 'merge') return job;
     const { input: _input, ...rest } = job;
-    return { ...rest, delta: delta! };
+    return { ...rest, delta: delta!, ...(document === undefined ? {} : { document }) };
   };
   const ensureWorker = (workerOnly: boolean): IfcSaveWorkerPort | null => {
     if (!worker && (!unavailable || workerOnly) && !create() && !workerOnly) unavailable = true;
@@ -166,7 +166,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     });
   };
 
-  const compute: IfcOutputCompute = (job, stop) => {
+  const compute: IfcOutputCompute = (job, stop, document) => {
     const run = tail.then(async () => {
       if (disposed) throw disposedError();
       if (stop?.aborted) throw stop.reason;
@@ -181,21 +181,21 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
           'mirrorMissing' in data && job.kind === 'writer' ? MIRROR_MISSING
             : 'result' in data && resultFits(job, data.result) ? data.result : undefined;
         const writerInput = job.kind === 'writer' ? job.input : null;
-        const document = job.kind === 'writer' ? job.document : undefined;
-        const base = document === undefined ? null : confirmed.get(document) ?? null;
-        if (document !== undefined) confirmed.delete(document);
+        const scope = job.kind === 'writer' ? document : undefined;
+        const base = scope === undefined ? null : confirmed.get(scope) ?? null;
+        if (scope !== undefined) confirmed.delete(scope);
         let version = 0;
         const send = (from: SentInput | null) => {
           version = ++mirrorVersion;
-          if (document !== undefined && writerInput) sent.set(document, { version, input: writerInput });
+          if (scope !== undefined && writerInput) sent.set(scope, { version, input: writerInput });
           return ask(port, {
-            job: wireJob(job, writerInput ? encodeInputDelta(from, writerInput, version) : null),
+            job: wireJob(job, writerInput ? encodeInputDelta(from, writerInput, version) : null, scope),
           }, fits, timeoutMs(job), stop);
         };
         let answer = await send(base);
         if (answer === MIRROR_MISSING && base) answer = await send(null);
         if (answer === MIRROR_MISSING) throw new IfcSaveWorkerError('transport', 'De opslagworker kende de volledige invoer niet.');
-        if (document !== undefined && worker === port) confirm(document, version);
+        if (scope !== undefined && worker === port) confirm(scope, version);
         return outputFromResult(job, answer);
       } catch (error) {
         if (stop?.aborted) throw error;

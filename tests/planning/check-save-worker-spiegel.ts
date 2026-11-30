@@ -129,11 +129,11 @@ async function sameAsFullWrite(
   get: () => AppState = S, through: IfcSaveWorker = client,
 ) {
   const input = { ...buildWriteIFCInput(get(), mode), ...more } as IFCWriteInput;
-  const job = { kind: 'writer', input, document: get().activeDocumentId, ...extra } as IfcSaveJob;
+  const job = { kind: 'writer', input, ...extra } as IfcSaveJob;
   reseed(1);
   const full = await computeIfcOutputHere(job);
   reseed(1);
-  const via: IfcOutput = await through.compute(job);
+  const via: IfcOutput = await through.compute(job, undefined, get().activeDocumentId);
   assert.ok(via.bytes, `${label}: de worker rekende`);
   assert.equal(new TextDecoder().decode(via.bytes), full.content, `${label}: dezelfde bytes als een volledige write`);
   assert.deepEqual([...via.literalCalendarIds], [...full.literalCalendarIds], `${label}: dezelfde letterlijke kalenders`);
@@ -268,7 +268,7 @@ await check('een fout van de writer: de volgende opslag stuurt alles', async () 
   reseed(1);
   const full = await computeIfcOutputHere({ kind: 'writer', input }).then(() => null, (error: unknown) => error);
   reseed(1);
-  const via = await client.compute({ kind: 'writer', input, document: S().activeDocumentId }).then(() => null, (error: unknown) => error);
+  const via = await client.compute({ kind: 'writer', input }, undefined, S().activeDocumentId).then(() => null, (error: unknown) => error);
   assert.ok(full instanceof Error && via instanceof Error && via.name === full.name, `dezelfde fout (${String(full)})`);
   store.setState(s => { delete s.calendar.workTime; });
   await sameAsFullWrite('na de fout');
@@ -377,7 +377,7 @@ await check('een opslag zonder document of vóór de bevestiging van de basis st
   const manual: InProcessWorker[] = [];
   const early = createIfcSaveWorker({ createWorker: () => { const w = new InProcessWorker('manual'); manual.push(w); return w; } });
   early.seed(docA, input);
-  const run = early.compute({ kind: 'writer', input, document: docA });
+  const run = early.compute({ kind: 'writer', input }, undefined, docA);
   await turn();
   const w = manual[0]!;
   assert.equal(w.mirrorRequests.length, 1, 'de basis is verstuurd');
@@ -389,7 +389,7 @@ await check('een opslag zonder document of vóór de bevestiging van de basis st
   const later = await run;
   assert.ok(later.bytes, 'de opslag rekende in de worker');
   T().updateTask(leafIn(T, 9), { name: 'Na de vroege opslag' });
-  const next = early.compute({ kind: 'writer', input: buildWriteIFCInput(T(), 'merge'), document: docA });
+  const next = early.compute({ kind: 'writer', input: buildWriteIFCInput(T(), 'merge') }, undefined, docA);
   await turn();
   assert.equal(deltaOf(w.requests[1]).base, deltaOf(w.requests[0]).version, 'daarna het verschil tegen de bevestigde opslag, niet tegen de basis');
   await w.answer(1);

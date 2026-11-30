@@ -56,9 +56,9 @@ export class InProcessWorker implements IfcSaveWorkerPort {
   }
   private async jobOf(wire: IfcSaveRequest['job']): Promise<IfcSaveJob> {
     if (wire.kind === 'merge') return wire;
-    const { delta, ...rest } = wire;
+    const { delta, document, ...rest } = wire;
     const { applyInputDelta } = await import('@/services/ifc/saveWorker/writerInputMirror');
-    const input = wire.document === undefined ? applyInputDelta(null, delta).input : this.mirrors.get(wire.document)!.input;
+    const input = document === undefined ? applyInputDelta(null, delta).input : this.mirrors.get(document)!.input;
     return { ...rest, input: { ...(input as IFCWriteInput) } };
   }
   emit(data: IfcSaveResponse) {
