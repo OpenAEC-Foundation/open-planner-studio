@@ -769,6 +769,62 @@ const proposalAndAccept = (tag: string, S: StoreGet) => {
   eq('884 geen van de ankers of bronversies in het plan is aangepast', sourceState(), before);
 }
 
+{
+  const { store, S, a } = plan();
+  const siteLink = (id: string, siteFileId: string, anchorDate: string, sourceVersion?: string): ExternalLink => {
+    const base = link(id, undefined, anchorDate, sourceVersion);
+    return { ...base, sourceRef: { ...base.sourceRef, siteFileId } };
+  };
+  S().updateTask(a, { externalLinks: [siteLink('x', 's1', '2027-03-05T16:00', '1')] });
+  S().runCPM();
+  const siteDoc = (id: string, finish: string, version: string): ExternalSourceRead => ({
+    projectId: 'installateur', projectName: 'Installateur', siteFileId: id, fileName: `${id}.ifc`,
+    tasks: [sourceTask(finish)], version, readAt: '2026-11-09T12:00:00.000Z',
+  });
+  let reads = 0;
+  let entered = () => {};
+  let release = () => {};
+  const enteredRead = new Promise<void>(resolve => { entered = resolve; });
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  store.setState({
+    externalSourceVersion: async () => undefined,
+    parseExternalSource: async () => null,
+    externalSiteSourceVersion: async () => ({ version: '2' }),
+    parseExternalSiteSource: async (id: string) => {
+      reads++;
+      if (reads === 1) {
+        entered();
+        await gate;
+        return siteDoc(id, '2027-03-06T16:00', '1');
+      }
+      return siteDoc(id, '2027-03-10T16:00', '2');
+    },
+  });
+  const anchor = () => {
+    const l = S().tasks.find(t => t.id === a)!.externalLinks![0];
+    return [l.anchorDate, l.sourceVersion];
+  };
+  const bars = () => S().ui.externalSourceUpdates.map(u => [u.key, u.version]);
+
+  const first = S().refreshAllExternalAnchors();
+  await enteredRead;
+  eq('1474a de eerste vernieuwing wacht in haar lezing van de site-bron', reads, 1);
+  const second = await S().refreshAllExternalAnchors();
+  eq('1474b de tweede vernieuwing leest v2 en past die toe', [anchor(), second.refreshed], [['2027-03-10T16:00', '2'], 1]);
+  S().setUI({
+    externalSourceUpdates: [{
+      documentId: S().activeDocumentId, key: 'site:s1', locator: { kind: 'site', siteFileId: 's1' },
+      fileName: 's1.ifc', version: '3', changedLinks: 1,
+    }],
+  });
+  release();
+  const stale = await first;
+  eq('1474c v2 wint: het anker en de bronversie gaan niet terug naar v1', anchor(), ['2027-03-10T16:00', '2']);
+  eq('1474d de achterhaalde vernieuwing wist de update-melding niet', bars(), [['site:s1', '3']]);
+  eq('1474e de achterhaalde vernieuwing telde niets toe', stale.refreshed, 0);
+  eq('1474f de bron is precies twee keer gelesen', reads, 2);
+}
+
 
 if (failures.length) {
   console.error(`XX external-source-update: ${failures.length}/${checks}\n${failures.join('\n')}`);
