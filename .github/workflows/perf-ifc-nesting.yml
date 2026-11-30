@@ -42,7 +42,12 @@ jobs:
       - name: Gerichte regressie en schaalcheck
         run: bash tests/planning/run.sh check-ifc-nesting-index.ts
       - name: Vergelijk volledige IFC-import en opslagketen
-        run: node docs/superpowers/evidence/ifc-nesting-index.mjs --out ifc-nesting-resultaat.json
+        run: |
+          if git diff --quiet "$PERF_BASE_REVISION" HEAD -- src; then
+            echo "Geen wijziging in src/ ten opzichte van de PR-basis: er is geen reader om te vergelijken."
+            exit 0
+          fi
+          node docs/superpowers/evidence/ifc-nesting-index.mjs --out ifc-nesting-resultaat.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
