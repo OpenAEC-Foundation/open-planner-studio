@@ -276,6 +276,10 @@ const labels: TaskGridLabels = {
   pinColumn: 'Links vastzetten',
   unpinColumn: 'Links losmaken',
   autoFitColumn: 'Breedte automatisch',
+  sortColumn: label => `Sorteren op ${label}`,
+  sortAscending: 'Oplopend sorteren',
+  sortDescending: 'Aflopend sorteren',
+  clearSort: 'Sortering wissen',
   noColumns: 'Voeg een kolom toe om taakgegevens te tonen.',
   chooser: {
     addColumn: 'Kolom toevoegen',

@@ -171,6 +171,10 @@ const offscreenMarkup = renderToStaticMarkup(createElement(DataGridCore, {
     pinColumn: 'Links vastzetten',
     unpinColumn: 'Links losmaken',
     autoFitColumn: 'Breedte automatisch',
+    sortColumn: label => `Sorteren op ${label}`,
+    sortAscending: 'Oplopend sorteren',
+    sortDescending: 'Aflopend sorteren',
+    clearSort: 'Sortering wissen',
   },
 }));
 eq('Ongemounte actieve cel geeft tijdelijk precies één tabstop aan de container',
@@ -204,6 +208,10 @@ const externallyScrolledMarkup = renderToStaticMarkup(createElement(DataGridCore
     pinColumn: 'Links vastzetten',
     unpinColumn: 'Links losmaken',
     autoFitColumn: 'Breedte automatisch',
+    sortColumn: label => `Sorteren op ${label}`,
+    sortAscending: 'Oplopend sorteren',
+    sortDescending: 'Aflopend sorteren',
+    clearSort: 'Sortering wissen',
   },
 }));
 eq('Externe sprong op 200 rijen monteert zichtbare rijen rond taak 150',

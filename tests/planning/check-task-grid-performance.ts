@@ -95,6 +95,10 @@ const markup = renderToStaticMarkup(createElement(DataGridCore, {
     pinColumn: 'Links vastzetten',
     unpinColumn: 'Losmaken',
     autoFitColumn: 'Breedte automatisch',
+    sortColumn: label => `Sorteren op ${label}`,
+    sortAscending: 'Oplopend sorteren',
+    sortDescending: 'Aflopend sorteren',
+    clearSort: 'Sortering wissen',
   },
 }));
 const actualMountedRows = markup.split('data-grid-data-row=').length - 1;
