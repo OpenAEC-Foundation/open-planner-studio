@@ -1,4 +1,3 @@
-import { stepTextIsValid } from '../stepText';
 import { stepText } from '../stepLexical';
 
 export const MAX_STEP_ID = 0x7fffffff;
