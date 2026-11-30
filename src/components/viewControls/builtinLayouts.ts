@@ -1,5 +1,5 @@
 import type { ImportLabelT } from '@/i18n/importLabels';
-import { RESOURCE_DIAGRAM_LAYOUT_ID } from '@/engine/view/layoutPresets';
+import { HIDE_COMPLETED_LAYOUT_ID, RESOURCE_DIAGRAM_LAYOUT_ID } from '@/engine/view/layoutPresets';
 import type { Layout } from '@/types/view';
 
 const BUILTIN_LAYOUT_DEFS = [
@@ -10,6 +10,16 @@ const BUILTIN_LAYOUT_DEFS = [
     group: [{ field: { src: 'resource' }, dir: 'asc' }],
     sort: [{ field: { src: 'builtin', key: 'start' }, dir: 'asc' }],
     showRelations: false,
+  },
+  {
+    id: HIDE_COMPLETED_LAYOUT_ID,
+    nameKey: 'view.layout.builtinHideCompleted',
+    icon: 'filter',
+    filter: {
+      kind: 'group',
+      op: 'AND',
+      children: [{ kind: 'rule', field: { src: 'builtin', key: 'completion' }, operator: 'lt', value: 1 }],
+    },
   },
 ] as const satisfies readonly (Omit<Layout, 'name'> & { nameKey: string })[];
 

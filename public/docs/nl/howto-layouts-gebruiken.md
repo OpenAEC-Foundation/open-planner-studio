@@ -14,8 +14,8 @@ Filteren, groeperen en sorteren doe je met een layout. De losse knoppen *Filtere
 
 ### Een bestaande layout gebruiken
 
-1. Kies het tabblad *Beeld*. In de groep *Layout* staat een knop per layout. Standaard is dat *Resourcediagram*.
-2. Klik erop. *Resourcediagram* groepeert de taken per resource, sorteert binnen elke groep op start en zet de relatielijnen uit. Een taak met twee resources staat onder allebei.
+1. Kies het tabblad *Beeld*. In de groep *Layout* staat een knop per layout. Standaard zijn dat *Resourcediagram* en *Voltooide verbergen*.
+2. Klik erop. *Resourcediagram* groepeert de taken per resource, sorteert binnen elke groep op start en zet de relatielijnen uit. Een taak met twee resources staat onder allebei. *Voltooide verbergen* laat alleen de taken zien die nog niet voor 100% klaar zijn; een fase waarvan alles klaar is, verdwijnt mee.
 3. Klik nogmaals om de layout uit te zetten. Dan komt het beeld terug zoals het was vóór je klik.
 
 Elke klik is één stap voor *Ongedaan* (Ctrl+Z), zowel aanzetten als uitzetten.
@@ -59,11 +59,11 @@ Klik in het venster op *Toepassen zonder opslaan*. De aangevinkte onderdelen kom
 
 ### Een layout wijzigen, kopiëren of weghalen
 
-Klik met de rechtermuisknop op de layoutknop. Je kiest *Bewerken…*, *Dupliceren* of *Verwijderen*. *Verwijderen* vraagt eerst om bevestiging. Een kopie heet *naam (kopie)*. Een meegeleverde layout, zoals *Resourcediagram*, kun je niet bewerken of verwijderen; die dupliceer je om een eigen versie te maken.
+Klik met de rechtermuisknop op de layoutknop. Je kiest *Bewerken…*, *Dupliceren* of *Verwijderen*. *Verwijderen* vraagt eerst om bevestiging. Een kopie heet *naam (kopie)*. Een meegeleverde layout, zoals *Resourcediagram* of *Voltooide verbergen*, kun je niet bewerken of verwijderen; die dupliceer je om een eigen versie te maken.
 
 ### Meer dan één layout tegelijk
 
-Layouts die niet dezelfde onderdelen vastleggen kunnen samen aan staan. Heb je een layout die alleen het filter *Kritiek is gelijk aan Ja* vastlegt (noem hem bijvoorbeeld *Alleen kritiek*) en zet je die samen met *Resourcediagram* (groepering, sortering, relatielijnen) aan, dan krijg je de kritieke taken per resource. Leggen twee layouts hetzelfde onderdeel vast, bijvoorbeeld allebei een filter, dan neemt de tweede het over en gaat de eerste uit. Zet je die tweede weer uit, dan keer je terug naar het beeld van vóór je eerste klik, niet naar de eerste layout.
+Layouts die niet dezelfde onderdelen vastleggen kunnen samen aan staan. Heb je een layout die alleen het filter *Kritiek is gelijk aan Ja* vastlegt (noem hem bijvoorbeeld *Alleen kritiek*) en zet je die samen met *Resourcediagram* (groepering, sortering, relatielijnen) aan, dan krijg je de kritieke taken per resource. Zo combineer je ook *Voltooide verbergen* met *Resourcediagram*: het werk dat nog open staat, per resource. Leggen twee layouts hetzelfde onderdeel vast, bijvoorbeeld allebei een filter, dan neemt de tweede het over en gaat de eerste uit. Zet je die tweede weer uit, dan keer je terug naar het beeld van vóór je eerste klik, niet naar de eerste layout.
 
 ## Valkuilen en wat de app dan doet
 
@@ -78,6 +78,8 @@ Layouts die niet dezelfde onderdelen vastleggen kunnen samen aan staan. Heb je e
 **Inspringen en uitspringen staan uit.** Zolang er een filter, groepering of sortering aan staat, is de getoonde volgorde niet de volgorde van de planning. *Inspringen* en *Uitspringen* zijn dan uitgeschakeld met de tooltip *Niet beschikbaar tijdens filteren/groeperen/sorteren*. Zet de layout uit om de structuur weer aan te passen, zoals beschreven in [Structuur aanpassen](docs://howto-structuur-aanpassen).
 
 **Een layout op papier verandert je scherm niet.** Op het tabblad Rapport kies je bij de Gantt-afdruk een layout in de stap *Taken en groepering*. Die geldt dan alleen voor het rapport: de layoutknoppen en je Gantt-diagram blijven zoals ze zijn. De rijen volgen de layout: wijzig je de layout later, dan volgt het rapport. Kolommen en balkopties van de layout neem je alleen over met een knop. Zie [De Gantt-afdruk](docs://howto-rapport-maken-en-afdrukken#de-gantt-afdruk).
+
+**Voltooide verbergen vervangt je filter.** *Voltooide verbergen* legt alleen een filter vast. Staat er al een filter aan, uit een andere layout of met de hand, dan neemt *Voltooide verbergen* het over; zet je hem uit, dan komt je eigen filter terug. Wil je beide tegelijk, maak dan een eigen layout met je filter plus de regel *Voortgang kleiner dan 1* (de voortgang telt als breuk: 1 is 100%).
 
 **De statusbalk telt niet mee.** Bij *Taken:* in de statusbalk staat het aantal taken van het hele project, ook als een filter er maar een deel van toont.
 
