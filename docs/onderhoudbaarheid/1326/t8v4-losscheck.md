@@ -1,6 +1,7 @@
 # #1326 T8 V4 — `stepText`-helper + `explain`-dispatch in `lossCheck.ts`
 
-Branch: `chore/1326-t8v4-losscheck` (vanaf `origin/main`). Scope: scan `scan-ifc-laag.md` §12 (regels 139-155)
+Branch: `chore/1326-t8v4-losscheck` (vanaf `origin/main`), draft-PR: https://github.com/OpenAEC-Foundation/open-planner-studio/pull/1485.
+Scope: scan `scan-ifc-laag.md` §12 (regels 139-155)
 en design `t8-ifc-tokenizer-design.md` V3-V7 (PR #1457), met de review-voorwaarde: de gedeelde tokenizer moet
 **encoded-string modus én legacy literal strings** behouden, met parity-case voor de verschoven apostrof
 `'a\S\',b',42`.
