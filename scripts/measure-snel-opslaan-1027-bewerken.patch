@@ -1,0 +1,77 @@
+--- a/scripts/measure-large-plans-file.mjs	2026-11-30 17:33:18.146468929 +0100
++++ b/scripts/measure-large-plans-file.mjs	2026-11-30 17:33:29.568220166 +0100
+@@ -183,7 +183,7 @@
+       fail(phase, String(err.message).split('\n')[0] + ' ' + notices.join(', '));
+     }
+   };
+-  const measureWrite = async (phase, marker, key, target) => {
++  const measureWrite = async (phase, marker, key, target, verify = true) => {
+     let download;
+     const downloaded = event => { download = event; };
+     page.on('download', downloaded);
+@@ -214,15 +214,26 @@
+       } else {
+         path = await snapshotHandle(page, target, timeout);
+       }
+-      const reopened = await reopenSaved(page, { dataset, flags, marker, taskId, target: name, path, timeout, original: phases.open });
++      const reopened = verify ? await reopenSaved(page, { dataset, flags, marker, taskId, target: name, path, timeout, original: phases.open }) : null;
+       phases[phase] = { ok: true, route, bytes: statSync(path).size, reopened, ms: end - start, editToFileMs: end - edit,
+         longestTaskMs: await longest(start, end), editLongestTaskMs: await longest(edit, end) };
+     } finally { page.off('download', downloaded); }
+   };
++  if (!skip.has('edit')) await attempt('edit', async () => {
++    await setAutoSave(false);
++    const { at: edit } = await rename(page, 'Meting-Bewerken', timeout);
++    const windowMs = 2000;
++    await page.waitForFunction(([from, span]) => performance.now() >= from + span, [edit, windowMs], { timeout });
++    phases.edit = { ok: true, ms: await longest(edit, edit + windowMs), longestTaskMs: await longest(edit, edit + windowMs), windowMs };
++  });
+   if (!skip.has('save')) await attempt('save', async () => {
+     await setAutoSave(false);
+     await measureWrite('save', 'Meting-Opslaan', 'Control+s', dataset.file);
+   });
++  if (!skip.has('save')) await attempt('saveRepeat', async () => {
++    await setAutoSave(false);
++    await measureWrite('saveRepeat', 'Meting-Opslaan-2', 'Control+s', dataset.file, false);
++  });
+   if (!skip.has('autosave')) await attempt('fileAutoSave', async () => {
+     await setAutoSave(true);
+     try {
+@@ -243,5 +254,37 @@
+     phases.autosave = { ok: true, ms: tx.end - start, editToCommitMs: tx.end - edit, idbTransactionMs: tx.end - tx.start,
+       ifcChars: tx.bytes, longestTaskMs: await longest(start, tx.end) };
+   });
++  if (!skip.has('tabs')) await attempt('tabB1', async () => {
++    await setAutoSave(false);
++    const second = 'tweede-' + dataset.file;
++    const first = await page.evaluate(async ({ from, to }) => {
++      const root = await navigator.storage.getDirectory();
++      const source = await (await root.getFileHandle(from)).getFile();
++      await source.stream().pipeTo(await (await root.getFileHandle(to, { create: true })).createWritable());
++      const s = window.__OPS__.store.getState();
++      window.__nm.nextFile = to;
++      return { id: s.activeDocumentId, file: s.fileHandle?.name };
++    }, { from: dataset.file, to: second });
++    await page.locator('button.ribbon-btn').filter({ hasText: /^(Open|Openen)$/ }).click();
++    await page.waitForFunction(({ name, tasks }) => {
++      const s = window.__OPS__.store.getState();
++      return s.fileHandle?.name === name && s.tasks.length === tasks;
++    }, { name: second, tasks: dataset.tasks }, { timeout });
++    const secondId = await page.evaluate(() => window.__OPS__.store.getState().activeDocumentId);
++    if (secondId === first.id) throw new Error('Het tweede bestand opende niet in een eigen tabblad');
++    const settle = () => page.evaluate(() => performance.now()).then(from =>
++      page.waitForFunction(at => performance.now() >= at, from + 1500, { timeout }));
++    const activate = async id => {
++      await page.locator(`[data-ops-tab="${id}"]`).click();
++      await page.waitForFunction(id => window.__OPS__.store.getState().activeDocumentId === id, id, { timeout });
++      await settle();
++    };
++    await settle();
++    await measureWrite('tabB1', 'Meting-Tab-B1', 'Control+s', second, false);
++    await activate(first.id);
++    await attempt('tabA', () => measureWrite('tabA', 'Meting-Tab-A', 'Control+s', first.file, false));
++    await activate(secondId);
++    await attempt('tabB2', () => measureWrite('tabB2', 'Meting-Tab-B2', 'Control+s', second, false));
++  });
+   return recoveryTaskId;
+ }
