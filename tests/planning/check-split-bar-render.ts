@@ -19,6 +19,7 @@ import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/regis
 import { solveProject } from '@/engine/scheduler/solveProject';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { profileCountsWorkdays } from '@/utils/taskDuration';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 
@@ -509,6 +510,7 @@ console.log('-- split-bar-render (print/PDF): voortgangsvulling globaal, niet pe
 
 if (diffs.length === 0) {
   console.log(`OK  split-bar-render: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  split-bar-render: ${diffs.length} afwijking(en) van ${checks}`);

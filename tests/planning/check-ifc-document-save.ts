@@ -50,6 +50,7 @@ import { createAppQuitController } from '@/services/appQuit/appQuitController';
 import { appQuitDependencies } from '@/services/appQuit/appQuitDependencies';
 import { loadExtensionProject } from '@/extensions/retainActiveDocument';
 import { toExtAssignment, toExtCalendar, toExtProject, toExtResource, toExtSequence, toExtTask } from '@/extensions/extMappers';
+import { checkVoltooid } from './checkKit';
 
 const reseed = installDeterminism();
 await loadStore();
@@ -5390,3 +5391,4 @@ await check('PR 7 en de vraag vóór opslaan: wissen, Ctrl+S, de vraag, Opslaan,
 rmSync(dir, { recursive: true, force: true });
 console.log(`Documentopslag: ${passed} geslaagd, ${failed} mislukt.`);
 if (failed) process.exitCode = 1;
+checkVoltooid();

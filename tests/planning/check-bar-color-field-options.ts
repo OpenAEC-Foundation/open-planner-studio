@@ -2,12 +2,14 @@ import {
   barColorFieldOptions,
   effectiveBarColorControl,
 } from '@/components/viewControls/barColorFieldOptions';
-import { groupFieldList, type FieldCatalogCtx } from '@/components/viewControls/fieldCatalog';
+import { type FieldCatalogCtx } from '@/components/viewControls/fieldCatalog';
+import { groupFieldList } from '@/engine/view/fieldLists';
 import {
   encodeFieldRef,
   RibbonInlineSelect,
 } from '@/components/layout/Ribbon/ribbonPrimitives';
 import type { ChangeEvent } from 'react';
+import { checkVoltooid } from './checkKit';
 
 let failures = 0;
 const ok = (condition: boolean, label: string) => {
@@ -90,3 +92,4 @@ if (failures > 0) {
   process.exit(1);
 }
 console.log('bar-color-field-options: alles groen');
+checkVoltooid();

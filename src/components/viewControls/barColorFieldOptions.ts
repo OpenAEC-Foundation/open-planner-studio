@@ -1,9 +1,9 @@
 import {
   fieldOptions,
-  groupFieldList,
   type FieldCatalogCtx,
 } from '@/components/viewControls/fieldCatalog';
-import { effectiveBarColorSelection, isBarColorCandidate } from '@/services/print/barColorCategories';
+import { groupFieldList } from '@/engine/view/fieldLists';
+import { effectiveBarColorSelection, isBarColorCandidate } from '@/engine/view/barColorCategories';
 import type { BarColorSelection } from '@/types/barColor';
 
 export function barColorFieldOptions(ctx: FieldCatalogCtx) {

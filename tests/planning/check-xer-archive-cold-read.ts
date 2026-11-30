@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { checkVoltooid } from './checkKit';
 
 const root = process.cwd();
 const esbuild = join(root, 'node_modules', '.bin', 'esbuild');
@@ -62,6 +63,7 @@ try {
 
 if (failures.length === 0) {
   console.log(`OK  xer-archive-cold-read: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  xer-archive-cold-read: ${failures.length} afwijking(en)`);

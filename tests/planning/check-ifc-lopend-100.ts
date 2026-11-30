@@ -8,6 +8,7 @@ import { normalizeImportedProgress } from '@/services/importNormalize';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { Task } from '@/types/task';
 import type { DocumentPayload } from '@/state/documentContract';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 
@@ -315,6 +316,7 @@ const oud = setTaskStatus(ifc, 'L', '$');
 
 if (diffs.length === 0) {
   console.log(`OK  ifc-lopend-100: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  ifc-lopend-100: ${diffs.length} afwijking(en) van ${checks}`);

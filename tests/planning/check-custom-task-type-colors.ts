@@ -13,8 +13,9 @@ import { TASK_TYPES, type Task } from '@/types/task';
 import type { CustomTaskType } from '@/types/taskType';
 import { addPersonalTaskType, getPersonalTaskTypes, renamePersonalTaskType } from '@/services/taskTypes/personalTaskTypes';
 import { withTaskTypeColors } from '@/services/taskTypes/customTaskTypeColors';
-import { resolveBarCategoryValues } from '@/services/print/barColorCategories';
+import { resolveBarCategoryValues } from '@/engine/view/barColorCategories';
 import { TASK_TYPE_BAR_COLOR_FIELD } from '@/types/barColor';
+import { checkVoltooid } from './checkKit';
 
 const errors: string[] = [];
 let checks = 0;
@@ -160,3 +161,4 @@ if (errors.length) {
   process.exit(1);
 }
 console.log(`check-custom-task-type-colors: ${checks} checks groen`);
+checkVoltooid();

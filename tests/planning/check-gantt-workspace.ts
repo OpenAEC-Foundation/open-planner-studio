@@ -5,6 +5,7 @@ import {
   effectiveTaskGridMax,
 } from '../../src/components/canvas/ganttSplitter';
 import { TASK_GRID_CHOOSER_STRIP } from '../../src/engine/taskGrid/scrollExtent';
+import { checkVoltooid } from './checkKit';
 
 const root = process.cwd();
 const read = (relative: string) => fs.readFileSync(path.join(root, relative), 'utf8');
@@ -117,3 +118,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK  gantt-workspace: ${checks}/${checks}`);
+checkVoltooid();

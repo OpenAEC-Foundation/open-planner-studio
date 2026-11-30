@@ -12,6 +12,7 @@ import {
 } from '@/state/migrations/minuteModel';
 import { workdayOfInstant, isDateOnly } from '@/engine/calendar/workdayRules';
 import type { Task } from '@/types/task';
+import { checkVoltooid } from './checkKit';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const EX_DIR = join(HERE, 'fixtures', 'minute-model-examples-f0');
@@ -162,3 +163,4 @@ if (failures.length > 0) {
 } else if (!UPDATE) {
   console.log(`OK  voorbeeldensnapshot: ${files.length} voorbeelden, ${compared} waarden gelijk op dagniveau; ${f3Goals.length} exacte F3-doelen getoetst.`);
 }
+checkVoltooid();

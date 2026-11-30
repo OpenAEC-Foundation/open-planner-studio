@@ -12,6 +12,7 @@ import { writeViaTemp, type AtomicWriteFs } from '@/services/fileAccess/atomicWr
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 
@@ -242,6 +243,7 @@ for (const [label, raw] of [
 
 if (diffs.length === 0) {
   console.log(`OK  recovery-integrity-check: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  recovery-integrity-check: ${diffs.length} afwijking(en) van ${checks}`);

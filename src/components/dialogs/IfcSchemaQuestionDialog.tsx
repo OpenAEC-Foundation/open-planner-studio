@@ -2,7 +2,7 @@ import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '@/state/appStore';
 import { Dialog, DialogHeader } from '@/components/common/Dialog';
-import { answerIfcSchemaQuestion } from '@/state/ifcSchemaQuestionBridge';
+import { answerIfcSchemaQuestion } from '@/state/pendingQuestion';
 import { ifcSchemaDisplayName, type IfcSchemaQuestion } from '@/services/ifc/ifcSchemaQuestion';
 import type { IfcSchemaId } from '@/types/project';
 

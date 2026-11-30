@@ -2,6 +2,7 @@ import './domStub';
 import { formatDate, parseDate } from '@/utils/dateUtils';
 import { formatGridDate, parseGridDate } from '@/engine/taskGrid/editors';
 import { formatDisplayDate, getLocalizedMonths, getLocalizedMonthsShort } from '@/i18n/dateFormat';
+import { checkVoltooid } from './checkKit';
 
 function oudFormatDate(d: Date): string {
   return d.toISOString().split('T')[0];
@@ -111,3 +112,4 @@ if (diffs.length === 0) {
   for (const d of diffs) console.log(`   XX ${d}`);
   process.exit(1);
 }
+checkVoltooid();

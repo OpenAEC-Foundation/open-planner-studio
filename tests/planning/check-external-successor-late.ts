@@ -12,6 +12,7 @@ import { computedFinish, computedStart } from '@/utils/taskDates';
 import type { FormatIO } from '@/services/formatRegistry';
 import type { ExternalLink, Task } from '@/types/task';
 import { installDOMParser } from './xmldom-shim';
+import { checkVoltooid } from './checkKit';
 
 installDOMParser();
 let checks = 0;
@@ -364,3 +365,4 @@ if (failures.length) {
   process.exit(1);
 }
 console.log(`OK external-successor-late: ${checks}/${checks}`);
+checkVoltooid();

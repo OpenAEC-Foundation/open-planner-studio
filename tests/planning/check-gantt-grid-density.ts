@@ -6,6 +6,7 @@ import { useAppStore } from '@/state/appStore';
 import { GanttRenderer, gridDensityForZoom } from '@/engine/renderer/GanttRenderer';
 import type { ViewRow } from '@/engine/view/visibleRows';
 import type { Task } from '@/types/task';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 
@@ -207,6 +208,7 @@ for (const scenario of [
 
 if (diffs.length === 0) {
   console.log(`OK  gantt-grid-density: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  gantt-grid-density: ${diffs.length} afwijking(en) van ${checks}`);

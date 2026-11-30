@@ -3,6 +3,7 @@ import { createAppStoreContext, useAppStore, type AppState, type AppStoreContext
 import { contextMenuBulk } from '@/components/canvas/contextMenuScope';
 import { createTaskDialogSave, planTaskDialogProgress } from '@/state/taskDialogSave';
 import { answerActualStartQuestion } from '@/state/actualStartQuestion';
+import { askActualStart } from '@/state/pendingQuestion';
 import { planProgressEntry } from '@/engine/progressEntry';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { writeIFC } from '@/services/ifc/ifcWriter';
@@ -12,6 +13,7 @@ import { displayDate } from '@/utils/displayDate';
 import type { CellEditIntent } from '@/types/taskGrid';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Task } from '@/types/task';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -495,6 +497,24 @@ for (const scenario of ['voor F5', 'voorganger afmelden'] as const) {
     { b: taskOf(S, B).time.actualStart, c: taskOf(S, C).time.actualStart, steps: undoDepth(S) - d0 },
     { b: `${daysBeforeToday(2)}T07:00`, c: `${daysBeforeToday(3)}T07:00`, steps: 1 });
 }
+
+{
+  const { S } = fresh();
+  const seen: Array<string | null> = [];
+  const unsub = useAppStore.subscribe((state) => {
+    seen.push(state.ui.pendingActualStartQuestion === null ? null : 'vraag');
+  });
+  const itemX = { taskId: 'X', taskName: 'X', statusDate: SD, latest: SD };
+  const itemY = { taskId: 'Y', taskName: 'Y', statusDate: SD, latest: SD };
+  const p1 = askActualStart([itemX]);
+  const p2 = askActualStart([itemY]);
+  eq('3i vervanging: UI-veld eerst null, dan de nieuwe vraag', seen, ['vraag', null, 'vraag']);
+  answerActualStartQuestion(null);
+  eq('3i annuleren: eerste vraag met null geannuleerd', await p1, null);
+  eq('3i annuleren: tweede vraag ook met null geannuleerd', await p2, null);
+  unsub();
+  eq('3i na annuleren: vraag weg', S().ui.pendingActualStartQuestion, null);
+}
 {
   const { S } = fresh();
   const { B } = setupFuture(S, SD);
@@ -557,3 +577,4 @@ if (diffs.length === 0) {
   console.log(`XX  progress-entry: ${diffs.length} afwijking(en) van ${checks}`);
   process.exit(1);
 }
+checkVoltooid();

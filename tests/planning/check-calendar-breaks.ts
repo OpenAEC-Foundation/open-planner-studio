@@ -7,6 +7,7 @@ import { readIFC } from '@/services/ifc/ifcReader';
 import { createDefaultProject } from '@/state/defaults';
 import { createAppStoreContext } from '@/state/appStore';
 import type { WorkCalendar } from '@/types/calendar';
+import { checkVoltooid } from './checkKit';
 
 const failures: string[] = [];
 let checks = 0;
@@ -96,3 +97,4 @@ if (failures.length > 0) {
 } else {
   console.log(`OK calendar-breaks: ${checks} controles groen`);
 }
+checkVoltooid();

@@ -26,6 +26,7 @@ import { parseDate, parseInstant } from '@/utils/dateUtils';
 import { payloadFromImport } from '@/state/documentContract';
 import { seedScalarWorkTime } from '@/utils/effectiveWorkTime';
 import { blocksClock, dayStartInstant } from '@/engine/calendar/workdayRules';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never; env: Record<string, string | undefined> };
 
@@ -586,6 +587,7 @@ function synthetic(): Doc {
 for (const note of notes) console.log(`   · ${note}`);
 if (diffs.length === 0) {
   console.log(`OK  xer-writer: ${checks} checks groen`);
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  xer-writer: ${diffs.length} afwijking(en) van ${checks}`);

@@ -9,6 +9,7 @@ import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 import { resolveGanttAxis } from '@/engine/renderer/workdayAxis';
 import { getWeekNumberFor, formatDate } from '@/utils/dateUtils';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -175,6 +176,7 @@ for (const zoom of ZOOMS) {
 
 if (diffs.length === 0) {
   console.log(`OK  week-banding: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  week-banding: ${diffs.length} afwijking(en) van ${checks}`);

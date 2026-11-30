@@ -18,6 +18,7 @@ import type { EffectiveSchedulingOptions } from '@/types/project';
 import type { Task } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
 import type { Resource, ResourceAssignment } from '@/types/resource';
+import { checkVoltooid } from './checkKit';
 
 const calendar: WorkCalendar = {
   id: 'cal', name: 'cal', description: '', workDays: [1, 2, 3, 4, 5],
@@ -266,4 +267,5 @@ for (const file of files) {
 
 for (const failure of failures) console.error(`XX ${failure}`);
 console.log(`F3c productieroute belasting: ${checks} controles, ${failures.length} afwijkingen`);
+checkVoltooid();
 process.exit(failures.length ? 1 : 0);

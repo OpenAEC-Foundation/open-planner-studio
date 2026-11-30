@@ -17,6 +17,7 @@ import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/regis
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
 import { computeResourceLoading } from '@/engine/reports/resourceLoading';
 import { computeLibraryOccupancy } from '@/services/library/occupancy';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const errors: string[] = [];
@@ -149,3 +150,4 @@ if (errors.length) {
   process.exit(1);
 }
 console.log(`OK  belasting-per-profiel (knownbug 258): ${checks} checks groen`);
+checkVoltooid();

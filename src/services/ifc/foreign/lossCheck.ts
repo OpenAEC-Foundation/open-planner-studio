@@ -104,6 +104,7 @@ import { LAG_TIME_SLOT } from '../ifcSequenceSlots';
 import { knownLayout, relationRoles, schemaArgsOf, slotTableNamed, slotTableOf, type IfcSlotTable } from '../ifcSlotTables';
 import { IFC_TO_RESOURCE_TYPE } from '../ifcConstants';
 import { decodeStepText, stepTextIsValid } from '../stepText';
+import { unquoteStepToken as unquote } from '../stepLexical';
 import { hasOwnOrigin, REGISTER_PSET_NAMES, type Classification } from './classify';
 import { durationForm, type DurationSlot } from './durationForms';
 import { parseIfcDuration } from '../isoDuration';
@@ -2908,11 +2909,6 @@ function bareKeyInWriterForm(input: LossCheckInput, p1: Pairing, r: SlotRestore,
   const keys = refList(holder.args[4]).map(id => p1.out.get(id)).filter(l => l?.type === 'IFCPROPERTYSINGLEVALUE')
     .map(l => assignmentKey(decodeStepText(unquote(l!.args[0]))));
   return keys.filter(k => k === source).length === 1;
-}
-
-function unquote(token: string | undefined): string {
-  const t = (token ?? '').trim();
-  return t.startsWith("'") && t.endsWith("'") && t.length >= 2 ? t.slice(1, -1).replace(/''/g, "'") : '';
 }
 
 function isEmpty(t: string): boolean {

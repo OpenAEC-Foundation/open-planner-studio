@@ -20,6 +20,7 @@ import { regelCOf } from './ifcRegelC';
 import { bonsaiPlanning, groupOf, NOT_CARRIED, PIN_FILE, ROOT, SAME_AS_WRITER, soort } from './ifcBonsaiPin';
 import { localTodayIso } from '@/utils/dateUtils';
 import type { Task } from '@/types/task';
+import { checkVoltooid } from './checkKit';
 
 installDeterminism();
 const dump = (name: string, bytes: Uint8Array) => {
@@ -689,3 +690,4 @@ if (fails.length > 0) {
   process.exit(1);
 }
 console.log(`OK  ifc-source-slot-write: ${checks} toetsen groen (${ruleSlots} slots in de regel, ${tested.size} van openen tot opslaan, ${Object.keys(EDITS).length} bewerkingen, ${Object.keys(SINGLE).length} van één veld)`);
+checkVoltooid();

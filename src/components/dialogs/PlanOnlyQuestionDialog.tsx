@@ -1,7 +1,7 @@
 import { useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '@/state/appStore';
-import { answerPlanOnlyQuestion } from '@/state/planOnlyQuestionBridge';
+import { answerPlanOnlyQuestion } from '@/state/pendingQuestion';
 import type { PlanOnlyReason } from '@/services/ifc/planOnlyQuestion';
 import { Dialog, DialogHeader } from '@/components/common/Dialog';
 
