@@ -175,15 +175,17 @@ Besluiten van de lezer: `docs/adr/0040-ifc-lezen-integriteitspoort.md`, `0041-st
 `0050-ifc-lezen-oude-en-vreemde-vormen.md`. De bestandsgrammatica (`stepFileGrammar.ts`):
 `docs/adr/0770-step-grammatica-waar-ze-van-de-norm-afwijkt.md`.
 
-Eén pass bij openen (#804, PR #1452). `readIFC` draait de grammatica één keer over het hele bestand; die legt per
-eenvoudige instantie in een DATA-sectie id, type, argumenten en `raw` vast, met de positie, en de plaats van elke
-`DATA`-kop en elke `ENDSEC`. `parseSTEP` neemt daaruit precies wat de oude lus las: de instanties na het eerste
+Eén pass bij openen (#804, PR #1452). `readIFC` draait de grammatica één keer over het hele bestand en bewaart id, type,
+argumenten en `raw` van de eenvoudige instanties die de oude lus las. Dat zijn de instanties na het eerste
 `DATA;` op codeniveau (`indexOfStepDataSection`) tot het eerste `ENDSEC` dat zonder commentaar letterlijk `ENDSEC;`
-is (`ENDSEC ;`, `endsec;` en `ENDSEC⏎;` lezen dus door, zoals altijd). Een instantie met commentaar, een stuurteken
+is (`ENDSEC ;`, `endsec;` en `ENDSEC⏎;` lezen dus door, zoals altijd). Daarna controleert de grammatica de rest van
+het bestand en zoekt ze nog steeds naar modeltypen. Een instantie met commentaar, een stuurteken
 of een printcode buiten strings leest de oude `readEntity` op die instantie alleen, na `stripStepComments`; een
-complexe instantie leest niemand, zoals voorheen. De oude lus (`parseSTEPClassic`) leest het hele bestand alleen
-als de grammatica faalt, bij letterlijke strings (OPS 0.1), bij een URI in de data of als dat eerste `DATA;` geen
-sectiekop van de grammatica is. De afwijkingen van de norm blijven die van knownbug 1061. De doelcontrole
+complexe instantie leest niemand, zoals voorheen. De grammatica geeft de bewaarde instanties vrij bij een model,
+een validatiefout of wanneer het bewaargewicht is bereikt. Dat gewicht telt vaste kosten per record en argument plus
+de lengte van de tekst die daarvoor wordt uitgesneden. Als het bestand kan worden geopend, neemt `parseSTEPClassic`
+het over bij een validatiefout, het bereiken van de grens, letterlijke strings (OPS 0.1), een URI in de data of als
+het eerste `DATA;` geen sectiekop van de grammatica is. De afwijkingen van de norm blijven die van knownbug 1061. De doelcontrole
 (`targetModelScan.ts`) voedt dezelfde grammatica byte voor byte met `step()`; `run()` heeft eigen snelle lussen
 die exact hetzelfde oordeel geven. Toets: `check-ifc-grammar-entities.ts` (entiteiten gelijk aan de oude lus over
 het corpus, de reviewgevallen en een fuzz; `run()` gelijk aan `step()`).

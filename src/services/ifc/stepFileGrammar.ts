@@ -37,6 +37,9 @@ const isWordChar = (u: number) => isUpper(u) || isDigit(u)
 const WORD_MAX = 1 << 20;
 const WORD_TEXT_CHUNK = 1 << 13;
 const DEPTH_MAX = 4096;
+const INSTANCE_BUDGET = 80 * 1024 * 1024;
+const INSTANCE_OVERHEAD = 128;
+const ARGUMENT_OVERHEAD = 40;
 const HEADER_ENTITIES: readonly (readonly [string, number])[] = [['FILE_DESCRIPTION', 2], ['FILE_NAME', 7], ['FILE_SCHEMA', 1]];
 
 const enum Lex { Code, Word, Str, BinFirst, Bin, Uri, Slash, Comment, CommentStar, Back, BackLetter }
@@ -66,6 +69,12 @@ type StepGrammarState = 'running' | 'valid' | 'failed';
 type StepInstanceReader = (span: string) => StepEntity | undefined;
 type StepSectionEndTest = (keywordAt: number, semicolonAt: number) => boolean;
 
+interface StepInstanceRecording {
+  dataAt: number;
+  read: StepInstanceReader;
+  endsReading: StepSectionEndTest;
+}
+
 export interface StepEntity {
   id: string;
   type: string;
@@ -77,13 +86,10 @@ export class StepFileGrammar {
   dataSections = 0;
   model = false;
   failedAt = -1;
-  private entities: StepEntity[] = [];
-  private entityAt: number[] = [];
-  private collecting: boolean;
-  private readonly dataHeads: number[] = [];
-  private readonly dataEnds: number[] = [];
-  private readonly dataEndSemicolons: number[] = [];
-  private readonly readInstance: StepInstanceReader | undefined;
+  private entities: StepEntity[] | undefined;
+  private collecting = false;
+  private instanceBudget = INSTANCE_BUDGET;
+  private sectionTokenAt = -1;
   private text = '';
   private instStart = -1;
   private instIdEnd = -1;
@@ -129,13 +135,10 @@ export class StepFileGrammar {
   private bom = 0;
   private sec = Sec.Start;
 
-  constructor(private readonly utf8: boolean, readInstance?: StepInstanceReader) {
-    this.readInstance = readInstance;
-    this.collecting = readInstance !== undefined;
-  }
+  constructor(private readonly utf8: boolean, private readonly recording?: StepInstanceRecording) {}
 
   get state(): StepGrammarState { return this.result; }
-  get readsInstances(): boolean { return this.readInstance !== undefined; }
+  get readsInstances(): boolean { return this.recording !== undefined; }
   get source(): string { return this.text; }
   get failed(): boolean { return this.result === 'failed'; }
 
@@ -252,7 +255,7 @@ export class StepFileGrammar {
           case QUOTE: this.lex = Lex.Str; this.stringState = StepStringState.Text; this.atom(i); continue;
           case DQUOTE: this.lex = Lex.BinFirst; this.atom(i); continue;
           case LT:
-            if (this.sec === Sec.Data) this.uriInData = true;
+            this.noteUri();
             this.lex = Lex.Uri;
             this.atom(i);
             continue;
@@ -288,12 +291,14 @@ export class StepFileGrammar {
     if (this.failed) return 'failed';
     if (this.sec !== Sec.End || this.p !== P.Stmt || this.lex !== Lex.Code) return this.fail(at);
     this.result = 'valid';
+    if (this.literalStrings) this.stopCollecting();
     return this.result;
   }
 
   private fail(at: number): 'failed' {
     if (this.failedAt < 0) this.failedAt = at;
     this.result = 'failed';
+    this.stopCollecting();
     return 'failed';
   }
 
@@ -381,7 +386,7 @@ export class StepFileGrammar {
       case QUOTE: this.lex = Lex.Str; this.stringState = StepStringState.Text; this.atom(at); return;
       case DQUOTE: this.lex = Lex.BinFirst; this.atom(at); return;
       case LT:
-        if (this.sec === Sec.Data) this.uriInData = true;
+        this.noteUri();
         this.lex = Lex.Uri;
         this.atom(at);
         return;
@@ -480,7 +485,7 @@ export class StepFileGrammar {
       case P.Stmt:
         if (kind === W.Keyword) { this.statementKeyword(at); return; }
         if (kind === W.Name && this.word[0] === HASH && this.sec === Sec.Data) {
-          if (this.collecting) {
+          if (this.collecting && this.reserveInstanceSpace(INSTANCE_OVERHEAD + 2 * this.wordLength)) {
             this.instStart = at;
             this.instIdEnd = at + this.wordLength;
             this.instType = '';
@@ -501,7 +506,7 @@ export class StepFileGrammar {
       case P.InstVal:
       case P.ComplexNext:
         if (kind !== W.Keyword) { this.fail(at); return; }
-        if (this.p === P.InstVal && this.instStart >= 0) {
+        if (this.p === P.InstVal && this.instStart >= 0 && this.reserveInstanceSpace(2 * this.wordLength)) {
           this.instType = this.typeName();
           for (let k = 0; k < this.wordLength; k++) {
             const w = this.word[k];
@@ -512,7 +517,7 @@ export class StepFileGrammar {
           : this.wordIs('IFCPROPERTYSET') ? 'pset' : undefined;
         this.appVersion = false;
         this.appIdentifier = false;
-        if (this.isModelWord()) {
+        if (!this.model && this.isModelWord()) {
           this.model = true;
           this.stopCollecting();
         }
@@ -557,7 +562,7 @@ export class StepFileGrammar {
         return;
       case Sec.Between:
         if (this.wordIs('DATA')) {
-          this.dataHeads.push(at);
+          this.sectionTokenAt = at;
           this.stage = 3;
           this.p = P.DataHead;
           this.dataHeadK = -1;
@@ -571,7 +576,7 @@ export class StepFileGrammar {
       case Sec.Reference:
       case Sec.Data:
         if (this.wordIs('ENDSEC')) {
-          if (this.sec === Sec.Data) this.dataEnds.push(at);
+          if (this.sec === Sec.Data) this.sectionTokenAt = at;
           this.semi(Sec.Between);
           return;
         }
@@ -642,7 +647,9 @@ export class StepFileGrammar {
     switch (this.p) {
       case P.Semi:
         if (c !== SEMI) break;
-        if (this.sec === Sec.Data) this.dataEndSemicolons.push(at);
+        if (this.sec === Sec.Data && this.collecting && this.recording?.endsReading(this.sectionTokenAt, at)) {
+          this.collecting = false;
+        }
         this.sec = this.nextSec;
         this.p = P.Stmt;
         return;
@@ -738,10 +745,7 @@ export class StepFileGrammar {
   private paramComma(at: number): void {
     if (this.depth === 1) {
       this.params++;
-      if (this.instArgs !== undefined) {
-        this.instArgs.push(this.text.slice(this.instArgStart, at).trim());
-        this.instArgStart = at + 1;
-      }
+      this.recordArgument(at, false);
     }
     this.x = X.Value;
   }
@@ -754,11 +758,16 @@ export class StepFileGrammar {
       this.p = P.HeadSemi;
       return;
     }
-    if (this.instArgs !== undefined) {
-      const tail = this.text.slice(this.instArgStart, at).trim();
-      if (tail.length > 0) this.instArgs.push(tail);
-    }
+    this.recordArgument(at, true);
     this.p = this.complexParts < 0 ? P.SimpleSemi : P.ComplexNext;
+  }
+
+  private recordArgument(at: number, last: boolean): void {
+    const args = this.instArgs;
+    if (args === undefined || !this.reserveInstanceSpace(ARGUMENT_OVERHEAD + 2 * (at - this.instArgStart))) return;
+    const arg = this.text.slice(this.instArgStart, at).trim();
+    if (!last || arg.length > 0) args.push(arg);
+    this.instArgStart = at + 1;
   }
 
   private dataHeadPunct(c: number, at: number): void {
@@ -791,9 +800,10 @@ export class StepFileGrammar {
 
   private recordInstance(at: number): void {
     const text = this.text;
+    const entities = this.entities;
+    if (entities === undefined) return;
     if (!this.instExotic) {
-      this.entityAt.push(this.instStart);
-      this.entities.push({
+      entities.push({
         id: text.slice(this.instStart + 1, this.instIdEnd),
         type: this.instType,
         args: this.instArgs ?? [],
@@ -801,46 +811,53 @@ export class StepFileGrammar {
       });
       return;
     }
-    const read = this.readInstance;
-    const entity = read === undefined ? undefined : read(text.slice(this.instStart, at + 1));
-    if (entity === undefined) return;
-    this.entityAt.push(this.instStart);
-    this.entities.push(entity);
+    if (!this.reserveInstanceSpace(2 * (at + 1 - this.instStart))) return;
+    const entity = this.recording?.read(text.slice(this.instStart, at + 1));
+    if (entity !== undefined) entities.push(entity);
   }
 
-  instancesAfterDataHead(dataAt: number, endsReading: StepSectionEndTest): StepEntity[] | undefined {
-    if (!this.collecting || this.uriInData || !this.dataHeads.includes(dataAt)) return undefined;
-    let end = Infinity;
-    for (let k = 0; k < this.dataEnds.length; k++) {
-      if (this.dataEnds[k] > dataAt && endsReading(this.dataEnds[k], this.dataEndSemicolons[k])) { end = this.dataEnds[k]; break; }
-    }
-    const at = this.entityAt;
-    let from = 0;
-    while (from < at.length && at[from] < dataAt) from++;
-    let to = at.length;
-    while (to > from && at[to - 1] > end) to--;
-    const entities = from === 0 && to === at.length ? this.entities : this.entities.slice(from, to);
+  takeInstances(): StepEntity[] | undefined {
+    if (this.result !== 'valid') return undefined;
+    const entities = this.entities;
     this.stopCollecting();
     return entities;
+  }
+
+  private reserveInstanceSpace(cost: number): boolean {
+    this.instanceBudget -= cost;
+    if (this.instanceBudget >= 0) return true;
+    this.stopCollecting();
+    return false;
   }
 
   private stopCollecting(): void {
     this.collecting = false;
     this.instStart = -1;
+    this.instType = '';
     this.instArgs = undefined;
-    this.entities = [];
-    this.entityAt = [];
+    this.entities = undefined;
+    this.typeNames.clear();
+  }
+
+  private noteUri(): void {
+    if (this.sec !== Sec.Data || this.uriInData) return;
+    this.uriInData = true;
+    this.stopCollecting();
   }
 
   private dataHeadDone(): void {
     this.dataSections++;
     this.sec = Sec.Data;
     this.p = P.Stmt;
+    if (this.recording?.dataAt === this.sectionTokenAt && !this.model && !this.uriInData) {
+      this.collecting = true;
+      this.entities = [];
+    }
   }
 }
 
-export function stepFileGrammar(content: string, readInstance?: StepInstanceReader): StepFileGrammar {
-  const grammar = new StepFileGrammar(false, readInstance);
+export function stepFileGrammar(content: string, recording?: StepInstanceRecording): StepFileGrammar {
+  const grammar = new StepFileGrammar(false, recording);
   grammar.run(content);
   grammar.end(content.length);
   return grammar;

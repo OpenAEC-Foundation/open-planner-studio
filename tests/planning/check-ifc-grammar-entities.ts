@@ -1,7 +1,7 @@
 import './domStub';
 import { checkVoltooid } from './checkKit';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { readIFC, readStepGrammar, stepEntitiesFromClassicLoop, stepEntitiesFromGrammar } from '@/services/ifc/ifcReader';
@@ -12,7 +12,7 @@ import type { ImportResult } from '@/services/importTypes';
 
 const heapChildFile = process.env.OPS_GRAMMAR_HEAP_FILE;
 if (heapChildFile !== undefined) {
-  try { readIFC(readFileSync(heapChildFile, 'utf8')); console.log('geopend'); }
+  try { console.log(`taken: ${readIFC(readFileSync(heapChildFile, 'utf8')).tasks.length}`); }
   catch (error) { console.log(error instanceof IfcParseError ? error.reason : 'andere fout'); }
   checkVoltooid();
   process.exit(0);
@@ -123,19 +123,36 @@ eq('twee keer lezen met dezelfde grammatica: dezelfde planning', plan(secondRead
 eq('twee keer lezen met dezelfde grammatica: gelijk aan een verse lezing', plan(secondRead), plan(readIFC(namedText)));
 
 const heapDir = mkdtempSync(join(tmpdir(), 'ops-grammar-heap-'));
-try {
-  const walls: string[] = [];
-  for (let k = 0; k < 500_000; k++) walls.push(`#${2_000_000 + k}=IFCWALL('wand${k}',#6,'wand ${k}',$,$,$,$,$,$);\n`);
-  const wallFile = join(heapDir, 'wanden.ifc');
-  writeFileSync(wallFile, showcase.slice(0, closing) + walls.join('') + showcase.slice(closing));
-  walls.length = 0;
-  let outcome: string;
+function heapFixture(name: string, count: number, record: (id: number) => string, before: string, after: string): string {
+  const file = join(heapDir, name);
+  writeFileSync(file, before);
+  for (let from = 0; from < count; from += 10_000) {
+    let chunk = '';
+    for (let i = from; i < Math.min(from + 10_000, count); i++) chunk += record(2_000_000 + i);
+    appendFileSync(file, chunk);
+  }
+  appendFileSync(file, after);
   try {
-    outcome = execFileSync(process.execPath, ['--max-old-space-size=192', process.argv[1]], {
-      env: { ...process.env, OPS_GRAMMAR_HEAP_FILE: wallFile }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+    return execFileSync(process.execPath, ['--max-old-space-size=192', process.argv[1]], {
+      env: { ...process.env, OPS_GRAMMAR_HEAP_FILE: file }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
     }).trim();
-  } catch { outcome = 'geheugen op of andere fout'; }
-  eq('500.000 wanden met 192 MiB heap: weigert als model, zoals base', outcome, 'building-model');
+  } catch { return 'geheugen op of andere fout'; }
+}
+
+try {
+  const before = showcase.slice(0, closing);
+  const after = showcase.slice(closing);
+  const wall = (id: number) => `#${id}=IFCWALL('wand${id}',#6,'wand ${id}',$,$,$,$,$,$);\n`;
+  const point = (id: number) => `#${id}=IFCCARTESIANPOINT((1.0,2.0,3.0));\n`;
+  const property = (id: number) => `#${id}=IFCPROPERTYSINGLEVALUE('K${id}',$,IFCTEXT('V${id}'),$);\n`;
+  eq('500.000 wanden met 192 MiB heap: weigert als model, zoals base',
+    heapFixture('wanden.ifc', 500_000, wall, before, after), 'building-model');
+  eq('750.000 punten vóór de eerste wand met 192 MiB heap: weigert als model, zoals base',
+    heapFixture('punten.ifc', 750_000, point, before, wall(3_000_000) + after), 'building-model');
+  eq('300.000 eigenschappen gevolgd door een ongeldige reële waarde met 192 MiB heap: opent 260 taken, zoals base',
+    heapFixture('late-fout.ifc', 300_000, property, before, '#3000000=IFCREAL(1E5);\n' + after), 'taken: 260');
+  eq('500.000 eigenschappen na de letterlijke ENDSEC met 192 MiB heap: opent 260 taken, zoals base',
+    heapFixture('tweede-sectie.ifc', 500_000, property, before + 'ENDSEC;\nDATA;\n', after), 'taken: 260');
 } finally { rmSync(heapDir, { recursive: true, force: true }); }
 
 const uri = task52("\n#999999=IFCPROPERTYSINGLEVALUE(<x);#7=IFCTASK(>,$,$,$);\n#52=IFCTASK(");
@@ -152,8 +169,15 @@ eq('geen DATA-sectie', reason(showcase.slice(0, showcase.indexOf('\nDATA;') + 1)
 eq('alleen een sectiekop DATA(…): geen datasectie, zoals main', reason(showcase.replace('\nDATA;\n', "\nDATA('deel 1',('IFC4X3_ADD2'));\n")), 'no-data-section');
 const broken = task52('\n#999998=IFCREAL(1E5);\n#52=IFCTASK(');
 eq('een bestand buiten de grammatica: de grammatica keurt het af', readStepGrammar(broken).state, 'failed');
+eq('een bestand buiten de grammatica: de verzamelde instanties zijn vrijgegeven', readStepGrammar(broken)['entities']?.length ?? 0, 0);
 sameAsClassicLoop('een bestand buiten de grammatica', broken);
 eq('een bestand buiten de grammatica opent zoals voorheen met de lus', readIFC(broken).tasks.length, 260);
+
+const afterClassicEnd = showcase.slice(0, closing) + 'ENDSEC;\nDATA;\n#3000000=IFCREAL(1.0);\n' + showcase.slice(closing);
+eq('het record na de letterlijke ENDSEC wordt niet bewaard',
+  readStepGrammar(afterClassicEnd)['entities']?.length, readStepGrammar(showcase)['entities']?.length);
+const beforeClassicStart = showcase.replace('\nDATA;\n', "\nDATA('eerste',('IFC4X3_ADD2'));\n#3000000=IFCREAL(1.0);\nENDSEC;\nDATA;\n");
+sameAsClassicLoop('na een eerste sectie zonder letterlijke DATA begint de inzameling bij DATA;', beforeClassicStart, true);
 
 function ifcFiles(dir: string): string[] {
   const out: string[] = [];

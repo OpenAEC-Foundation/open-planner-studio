@@ -862,7 +862,11 @@ function indexOfDataSection(content: string, literalStrings = false): number {
 }
 
 export function readStepGrammar(content: string): StepFileGrammar {
-  return stepFileGrammar(content, readInstanceLikeClassicLoop);
+  return stepFileGrammar(content, {
+    dataAt: indexOfDataSection(content),
+    read: readInstanceLikeClassicLoop,
+    endsReading: (keywordAt, semicolonAt) => isClassicDataEnd(content, keywordAt, semicolonAt),
+  });
 }
 
 function readInstanceLikeClassicLoop(span: string): StepEntity | undefined {
@@ -876,10 +880,8 @@ function isClassicDataEnd(content: string, keywordAt: number, semicolonAt: numbe
 }
 
 export function stepEntitiesFromGrammar(content: string, grammar: StepFileGrammar): StepEntity[] | undefined {
-  if (!grammar.readsInstances || grammar.source !== content || grammar.failed || grammar.literalStrings) return undefined;
-  const dataAt = indexOfDataSection(content);
-  if (dataAt < 0) return undefined;
-  return grammar.instancesAfterDataHead(dataAt, (keywordAt, semicolonAt) => isClassicDataEnd(content, keywordAt, semicolonAt));
+  if (!grammar.readsInstances || grammar.source !== content) return undefined;
+  return grammar.takeInstances();
 }
 
 export function stepEntitiesFromClassicLoop(content: string, grammar: StepFileGrammar): StepEntity[] {
