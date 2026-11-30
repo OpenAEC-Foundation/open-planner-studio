@@ -84,7 +84,7 @@ export type BulkTaskItem = Partial<Task> & {
   position?: number;
 };
 
-export type McpDurationProgressOutcome =
+type McpDurationProgressOutcome =
   | { refused: Extract<DurationEditProgress, { refused: true }> }
   | { progress: Extract<DurationEditProgress, { refused: false }> }
   | null;

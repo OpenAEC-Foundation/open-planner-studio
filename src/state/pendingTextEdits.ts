@@ -1,4 +1,4 @@
-export interface PendingTextEditEntry {
+interface PendingTextEditEntry {
   commit?: () => void;
   release?: () => void;
 }

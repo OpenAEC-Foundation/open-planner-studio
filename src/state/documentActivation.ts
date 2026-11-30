@@ -29,9 +29,9 @@ import {
   NO_CALENDAR_LIBRARY_SETTLE, settleCalendarLibraryChangeOnPayload, type CalendarLibrarySettle,
 } from './calendarTasks';
 
-export type LibraryBoundaryMode = 'silent-switch' | 'open-boundary';
+type LibraryBoundaryMode = 'silent-switch' | 'open-boundary';
 
-export interface BehindRefreshMaterialization {
+interface BehindRefreshMaterialization {
   payload: DocumentPayload;
   calendarsChanged: number;
   resourcesChanged: number;
@@ -39,7 +39,7 @@ export interface BehindRefreshMaterialization {
   invalidateRedoScope: boolean;
 }
 
-export interface LibraryBoundarySignals {
+interface LibraryBoundarySignals {
   refreshed: number;
   deviated: number;
   removed: number;

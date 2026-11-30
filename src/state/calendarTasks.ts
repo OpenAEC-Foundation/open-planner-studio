@@ -34,7 +34,7 @@ const NONE: readonly ResourceAssignment[] = [];
 
 type LibraryState = WorkRuleDeps & { tasks: Task[]; assignments: ResourceAssignment[] };
 
-export interface CalendarLibraryCapture {
+interface CalendarLibraryCapture {
   entries: Array<{ task: Task; before: CalendarCapture }>;
 }
 

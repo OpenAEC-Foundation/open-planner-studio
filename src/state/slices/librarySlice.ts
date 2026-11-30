@@ -69,7 +69,7 @@ export interface RecognitionCandidate {
   suggestedPoolId: string | null;
   suggestedPoolName: string | null;
 }
-export interface RecognitionLink {
+interface RecognitionLink {
   kind: 'resource' | 'calendar';
   projectId: string;
   poolId: string;
