@@ -8,8 +8,7 @@ const mirrors: WorkerMirrors = new Map();
 
 async function answer(request: IfcSaveWorkerRequest): Promise<void> {
   if ('seed' in request || 'forget' in request) {
-    const response = handleIfcMirrorRequest(request, mirrors);
-    if (response) post(response);
+    handleIfcMirrorRequest(request, mirrors);
     return;
   }
   const { response, transfer } = await handleIfcSaveRequest(request, mirrors);

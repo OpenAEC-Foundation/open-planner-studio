@@ -1,17 +1,8 @@
-import type { IfcSaveWorker } from '@/services/ifc/saveWorker/ifcSaveWorker';
+import { whenIdle, type Idle, type IfcSaveWorker } from '@/services/ifc/saveWorker/ifcSaveWorker';
 import { hasForeignContent } from '@/services/ifc/foreign/ifcSource';
 import type { AppState, AppStore } from './appStoreFactory';
 import { documentContentOf } from './documentSaveState';
 import { buildWriteIFCInput } from './ifcSaveInput';
-
-const SAVE_WORKER_BASE_IDLE_TIMEOUT_MS = 1_000;
-
-type Idle = (run: () => void) => void;
-
-const whenIdle: Idle = run => {
-  if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: SAVE_WORKER_BASE_IDLE_TIMEOUT_MS });
-  else setTimeout(run, 0);
-};
 
 const activeContent = (state: AppState) => documentContentOf(state, state.activeDocumentId)?.content;
 
@@ -38,10 +29,13 @@ export function giveSaveWorkerDocumentBases(
   };
   const unsubscribe = store.subscribe((state, previous) => {
     if (state.documents === previous.documents && state.activeDocumentId === previous.activeDocumentId) return;
-    for (const id of based.keys()) {
-      if (state.documents.some(entry => entry.id === id)) continue;
-      based.delete(id);
-      worker.forget(id);
+    if (state.documents !== previous.documents) {
+      const contents = new Map(state.documents.map(entry => [entry.id, entry.content ?? 0]));
+      for (const entry of previous.documents) {
+        if (contents.get(entry.id) === (entry.content ?? 0)) continue;
+        based.delete(entry.id);
+        worker.forget(entry.id);
+      }
     }
     if (unbased(state)) schedule();
   });

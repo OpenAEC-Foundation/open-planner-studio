@@ -7,7 +7,7 @@ import {
   type IfcSaveResponse, type IfcSaveResult, type IfcSaveWireJob, type IfcSaveWorkerRequest,
 } from './ifcSaveProtocol';
 import { IfcSaveWorkerError } from './ifcSaveWorkerError';
-import { encodeInputDelta, type InputDelta } from './writerInputMirror';
+import { encodeInputDelta, growInput, type InputDelta } from './writerInputMirror';
 
 export type IfcSaveWorkerPort = Pick<Worker, 'postMessage' | 'terminate' | 'onmessage' | 'onerror' | 'onmessageerror'>;
 
@@ -22,10 +22,22 @@ export function ifcSaveTimeoutMs(job: IfcSaveJob): number {
 
 class IfcSaveWorkerNotStarted extends Error {}
 
+export const IFC_SEED_SLICE_NODES = 20_000;
+const IDLE_TIMEOUT_MS = 1_000;
+
+export type Idle = (run: () => void) => void;
+
+export const whenIdle: Idle = run => {
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: IDLE_TIMEOUT_MS });
+  else setTimeout(run, 0);
+};
+
 export interface IfcSaveWorkerOptions {
   createWorker?: () => IfcSaveWorkerPort | null;
   startTimeoutMs?: number;
   timeoutMs?: (job: IfcSaveJob) => number;
+  idle?: Idle;
+  seedSliceNodes?: number;
 }
 
 export interface IfcSaveWorker {
@@ -50,13 +62,15 @@ interface PendingRequest {
 
 interface SentInput {
   readonly version: number;
-  readonly input: IFCWriteInput;
+  readonly input: object;
 }
 
 export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWorker {
   const createWorker = opts.createWorker ?? defaultCreateIfcSaveWorker;
   const startTimeoutMs = opts.startTimeoutMs ?? IFC_SAVE_START_TIMEOUT_MS;
   const timeoutMs = opts.timeoutMs ?? ifcSaveTimeoutMs;
+  const idle = opts.idle ?? whenIdle;
+  const seedSliceNodes = opts.seedSliceNodes ?? IFC_SEED_SLICE_NODES;
   let worker: IfcSaveWorkerPort | null = null;
   let started = false;
   let startedOnce = false;
@@ -65,7 +79,6 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   let nextId = 0;
   let mirrorVersion = 0;
   const sent = new Map<string, SentInput>();
-  const confirmed = new Map<string, SentInput>();
   let pending: PendingRequest | null = null;
   let tail: Promise<unknown> = Promise.resolve();
   let abortActive: ((error: Error) => void) | null = null;
@@ -75,11 +88,6 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     worker = null;
     started = false;
     sent.clear();
-    confirmed.clear();
-  };
-  const confirm = (document: string, version: number) => {
-    const last = sent.get(document);
-    if (last?.version === version) confirmed.set(document, last);
   };
   const attach = (port: IfcSaveWorkerPort) => {
     port.onmessage = ({ data }: MessageEvent<IfcSaveResponse>) => {
@@ -89,8 +97,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
         started = true;
         startedOnce = true;
         pending?.started();
-      } else if ('seeded' in data) confirm(data.seeded, data.version);
-      else pending?.reply(data);
+      } else pending?.reply(data);
     };
     port.onerror = (event) => {
       event.preventDefault();
@@ -104,7 +111,6 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     try { worker = createWorker(); } catch { worker = null; }
     started = false;
     sent.clear();
-    confirmed.clear();
     if (worker) attach(worker);
     return worker;
   };
@@ -182,11 +188,9 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
             : 'result' in data && resultFits(job, data.result) ? data.result : undefined;
         const writerInput = job.kind === 'writer' ? job.input : null;
         const scope = job.kind === 'writer' ? document : undefined;
-        const base = scope === undefined ? null : confirmed.get(scope) ?? null;
-        if (scope !== undefined) confirmed.delete(scope);
-        let version = 0;
+        const base = scope === undefined ? null : sent.get(scope) ?? null;
         const send = (from: SentInput | null) => {
-          version = ++mirrorVersion;
+          const version = ++mirrorVersion;
           if (scope !== undefined && writerInput) sent.set(scope, { version, input: writerInput });
           return ask(port, {
             job: wireJob(job, writerInput ? encodeInputDelta(from, writerInput, version) : null, scope),
@@ -195,7 +199,6 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
         let answer = await send(base);
         if (answer === MIRROR_MISSING && base) answer = await send(null);
         if (answer === MIRROR_MISSING) throw new IfcSaveWorkerError('transport', 'De opslagworker kende de volledige invoer niet.');
-        if (scope !== undefined && worker === port) confirm(scope, version);
         return outputFromResult(job, answer);
       } catch (error) {
         if (stop?.aborted) throw error;
@@ -235,22 +238,29 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   };
 
   const seed = (document: string, input: IFCWriteInput) => {
-    if (disposed) return;
+    if (disposed || sent.has(document)) return;
     const port = ensureWorker(false);
     if (!port) return;
-    const version = ++mirrorVersion;
-    confirmed.delete(document);
-    sent.set(document, { version, input });
-    try {
-      port.postMessage({ seed: document, delta: encodeInputDelta(null, input, version) } satisfies IfcSaveWorkerRequest);
-    } catch {
-      sent.delete(document);
-    }
+    let shown: SentInput | null = null;
+    const step = () => {
+      if (disposed || worker !== port || sent.get(document) !== (shown ?? undefined)) return;
+      const { value } = growInput(shown?.input, input, seedSliceNodes);
+      const next: SentInput = { version: ++mirrorVersion, input: value as object };
+      try {
+        port.postMessage({ seed: document, delta: encodeInputDelta(shown, value as object, next.version) } satisfies IfcSaveWorkerRequest);
+      } catch {
+        sent.delete(document);
+        return;
+      }
+      sent.set(document, next);
+      shown = next;
+      if (value !== input) idle(step);
+    };
+    step();
   };
 
   const forget = (document: string) => {
     sent.delete(document);
-    confirmed.delete(document);
     try { worker?.postMessage({ forget: document } satisfies IfcSaveWorkerRequest); } catch { stopWorker(); }
   };
 

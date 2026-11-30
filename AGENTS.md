@@ -448,16 +448,20 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   merge (a result or a refusal) it stops and the next request starts a fresh one (knownbug 1936: a worker keeps the
   garbage of its source copy and indexes, about 2 GB on the desktop at 157 MB). The worker keeps one mirror of the
   writer input per document (`writerInputMirror.ts`). When a document without a building model is opened, replaced or
-  becomes active for the first time, the mounted app gives the worker that document's base in one full post at the
-  next idle moment (`src/state/saveWorkerBase.ts`, idle timeout 1 s; this also starts the worker); switching back to a
-  tab that already has a base posts nothing, closing a tab drops its mirror. A plain writer request then sends only the
-  difference with the input the worker last confirmed **for the same document**, by reference (Immer keeps unchanged
+  becomes active for the first time, the mounted app gives the worker that document's base at the next idle moment
+  (`src/state/saveWorkerBase.ts`, idle timeout 1 s; this also starts the worker), in slices of at most 20,000 nodes,
+  one slice per idle moment, each a difference with the slices before it. Switching back to a tab that already has a
+  base posts nothing. Every document id that leaves the registry or gets new content (closing or replacing a tab) is
+  forgotten on both sides, whatever posted its mirror. A plain writer request then sends only the difference with the
+  input the client last posted **for the same document** (a seed slice or an earlier save; it does not wait for an
+  answer, the worker handles messages in order), by reference (Immer keeps unchanged
   data), also inside a changed element (a renamed baseline does not resend its rows); lists go as runs of reused
   indexes plus the changed elements, records as key/value pairs (own keys such as `__proto__` stay own keys). A list or
   record whose elements are mostly new (more than 16 and more than half) goes whole, without comparing element by
-  element. The worker rebuilds the full input, deep-frozen, and runs the writer unchanged. A save never waits for a
-  base: without a confirmed base of its own document (not yet confirmed, unknown document, a fresh worker after a
-  merge, `mirrorMissing`, an error or an abort) it sends the full input, as before. The mounted app owns one client
+  element; appended elements do not count. The worker rebuilds the full input, deep-frozen, and runs the writer
+  unchanged. A save during a seed continues from the slices already posted and stops the seed. Without anything
+  posted for its own document (unknown document, a fresh worker after a merge or an abort) it sends the full input,
+  as before; on `mirrorMissing` it resends the full input once. The mounted app owns one client
   (`appStore.ts`) and hands its compute function to the save routes unconditionally, through
   `StoreRuntimeOptions.ifcSaveCompute`: the plain writer and the merge run in the worker for Ctrl+S (also *Save* in the
   close question), Save As, Export → IFC, the export with the resource library and Auto-save to the file
@@ -485,8 +489,8 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   injected worker), `save-worker-production.spec.ts` (the production config, its modules incl. dynamic chunks) and
   `settings-tabs.spec.ts` (the app gives the worker a base before the first save and computes in it on a real Ctrl+S,
   for a model and a plain file), plus `check-save-worker-spiegel.ts` (the difference protocol: byte-identical to a full
-  write after every edit, size of a small edit, own keys, restart and error, the base after opening, two tabs saved in
-  turn, a save before its base is confirmed, closing a tab).
+  write after every edit, size of a small edit, own keys, restart and error, the base in bounded slices, two tabs saved
+  in turn, a save in the middle of a seed, closing a tab, and a tab saved before its seed and then closed).
 - **Save status in the status bar** (#804 step 5, every document): "Saving…" from the request (Ctrl+S, Save As, *Save*
   in the close question) through the end of the whole save, then "Saved 14:32", and "Unsaved" once the document changes
   again. It lives on the document registry (`DocumentEntry.saveState`, `src/state/documentSaveState.ts`), not in

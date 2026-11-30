@@ -65,7 +65,7 @@ function listChange(old: readonly unknown[], next: readonly unknown[]): { readon
   const index = new Map<object, number>();
   old.forEach((item, at) => { if (isObject(item)) index.set(item, at); });
   const found = next.map((item, at) => isObject(item) ? index.get(item) : at < old.length && Object.is(old[at], item) ? at : undefined);
-  if (mostlyReplaced(found.reduce<number>((count, at) => at === undefined ? count + 1 : count, 0), next.length)) return null;
+  if (mostlyReplaced(found.reduce<number>((count, same, at) => same === undefined && at < old.length ? count + 1 : count, 0), next.length)) return null;
   const runs: number[] = [];
   const changed: ElementChange[] = [];
   const extend = (from: number) => {
@@ -99,7 +99,7 @@ function sameOrder(a: readonly string[], b: readonly string[]): boolean {
 function entriesChange(old: Fields, next: Fields): { readonly entries: EntriesChange } | null {
   const keys = Object.keys(next);
   const differs = keys.filter(key => !own(old, key) || !Object.is(old[key], next[key]));
-  if (mostlyReplaced(differs.length, keys.length)) return null;
+  if (mostlyReplaced(differs.filter(key => own(old, key)).length, keys.length)) return null;
   const set = differs.map((key): readonly [string, ValueChange] => [key, own(old, key) ? diff(old[key], next[key]) : { whole: next[key] }]);
   const removed = Object.keys(old).filter(key => !own(next, key));
   return { entries: sameOrder(expectedOrder(old, removed, set), keys) ? { set, removed } : { set, removed, order: keys } };
@@ -159,4 +159,61 @@ export function applyInputDelta(mirror: MirroredInput | null, delta: InputDelta)
   const old = delta.base === null ? undefined : mirror!.input;
   if (delta.change === null && delta.base === null) throw new MirrorMismatchError('een volledige invoer zonder inhoud');
   return { version: delta.version, input: delta.change === null ? old : rebuild(old, delta.change) };
+}
+
+const isContainer = (value: unknown): value is readonly unknown[] | Fields => Array.isArray(value) || isPlainRecord(value);
+
+function nodesUpTo(value: unknown, limit: number): number {
+  const stack = [value];
+  let count = 0;
+  while (stack.length > 0) {
+    const next = stack.pop();
+    count++;
+    if (count + stack.length > limit) return limit + 1;
+    if (Array.isArray(next)) stack.push(...next.slice(0, limit - count - stack.length + 1));
+    else if (isPlainRecord(next)) for (const key of Object.keys(next)) stack.push(next[key]);
+  }
+  return count;
+}
+
+export interface GrownInput {
+  readonly value: unknown;
+  readonly spent: number;
+}
+
+export function growInput(shown: unknown, full: unknown, budget: number): GrownInput {
+  if (shown === full) return { value: full, spent: 0 };
+  if (!isContainer(full)) return { value: full, spent: 1 };
+  if (shown === undefined) {
+    const size = nodesUpTo(full, budget);
+    if (size <= budget) return { value: full, spent: size };
+  }
+  const keys = Array.isArray(full) ? null : Object.keys(full);
+  const length = keys ? keys.length : (full as readonly unknown[]).length;
+  const at = (container: unknown, index: number) => keys ? ownValue(container as Fields, keys[index]!) : (container as readonly unknown[])[index];
+  const shownLength = !isContainer(shown) ? 0 : Array.isArray(shown) ? shown.length : Object.keys(shown).length;
+  const values: unknown[] = [];
+  let spent = shown === undefined ? 1 : 0;
+  let complete = true;
+  for (let index = 0; index < length; index++) {
+    const target = at(full, index);
+    const before = index < shownLength ? at(shown, index) : undefined;
+    if (before === target) {
+      values.push(target);
+      continue;
+    }
+    if (spent >= budget) {
+      complete = false;
+      break;
+    }
+    const grown = growInput(before, target, budget - spent);
+    values.push(grown.value);
+    spent += grown.spent;
+    if (grown.value !== target) {
+      complete = false;
+      break;
+    }
+  }
+  if (complete) return { value: full, spent };
+  return { value: keys ? Object.fromEntries(values.map((value, index) => [keys[index]!, value])) : values, spent };
 }

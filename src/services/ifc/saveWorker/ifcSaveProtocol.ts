@@ -32,7 +32,6 @@ export type IfcSaveResult =
 
 export type IfcSaveResponse =
   | { readonly started: true }
-  | { readonly seeded: string; readonly version: number }
   | { readonly id: number; readonly result: IfcSaveResult }
   | { readonly id: number; readonly classification: IfcxClassification }
   | { readonly id: number; readonly mirrorMissing: true }
@@ -91,15 +90,15 @@ function jobFromWire(wire: IfcSaveWireJob, mirrors: WorkerMirrors): IfcSaveJob {
   return { ...rest, input: { ...(mirrorDelta(mirrors, document, delta).input as IFCWriteInput) } };
 }
 
-export function handleIfcMirrorRequest(request: IfcSeedRequest | IfcForgetRequest, mirrors: WorkerMirrors): IfcSaveResponse | null {
+export function handleIfcMirrorRequest(request: IfcSeedRequest | IfcForgetRequest, mirrors: WorkerMirrors): void {
   if ('forget' in request) {
     mirrors.delete(request.forget);
-    return null;
+    return;
   }
   try {
-    return { seeded: request.seed, version: mirrorDelta(mirrors, request.seed, request.delta).version };
+    mirrorDelta(mirrors, request.seed, request.delta);
   } catch {
-    return null;
+    mirrors.delete(request.seed);
   }
 }
 

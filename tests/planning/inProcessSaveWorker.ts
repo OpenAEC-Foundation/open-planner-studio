@@ -34,8 +34,7 @@ export class InProcessWorker implements IfcSaveWorkerPort {
   }
   async mirror(request: Exclude<IfcSaveWorkerRequest, { readonly id: number }>) {
     const { handleIfcMirrorRequest } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
-    const response = handleIfcMirrorRequest(request, this.mirrors);
-    if (response && !this.terminated) this.emit(structuredClone(response));
+    if (!this.terminated) handleIfcMirrorRequest(request, this.mirrors);
   }
   start() {
     if (this.startedSent || this.terminated) return;

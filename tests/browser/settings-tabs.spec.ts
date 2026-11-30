@@ -507,10 +507,15 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
         this.addEventListener('message', (event: MessageEvent) => {
           const data = event.data as Record<string, { kind?: string; bytes?: Uint8Array }>;
           entry.messages.push('started' in data ? 'started' : 'result' in data ? `result:${data.result.kind}`
-            : 'mirrorMissing' in data ? 'mirrorMissing' : 'seeded' in data ? 'seeded' : 'error');
+            : 'mirrorMissing' in data ? 'mirrorMissing' : 'error');
           // #804 stap 6: wat de worker voor de gewone writer teruggaf, om met het bestand te vergelijken.
           if ('result' in data && data.result.kind === 'writer') entry.writerBytes = Array.from(data.result.bytes!);
         });
+      }
+      override postMessage(message: unknown, options?: StructuredSerializeOptions | Transferable[]) {
+        const request = message as { seed?: string; delta?: { base: number | null } };
+        if (request.seed !== undefined && request.delta?.base === null) entries.get(this)?.messages.push('seed');
+        super.postMessage(message, options as StructuredSerializeOptions);
       }
       override terminate() {
         const entry = entries.get(this);
@@ -577,7 +582,7 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
     expect(log.length, `${label}: precies één nieuwe opslagworker`).toBe(expectedSaveWorkers);
     const worker = log.at(-1)!;
     expect(worker.type, label).toBe('module');
-    expect(worker.messages.filter(message => message !== 'seeded'), `${label}: gestart en één merge-antwoord`)
+    expect(worker.messages.filter(message => message !== 'seed'), `${label}: gestart en één merge-antwoord`)
       .toEqual(['started', expect.stringMatching(answer)]);
     expect(worker.terminated, `${label}: na zijn merge gestopt`).toBe(true);
   };
@@ -602,7 +607,7 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
   // De stand vóór de eerste opslag met een gebouwmodel; vanaf hier telt de proef door.
   await expect.poll(async () => (await saveWorkerLog()).map(worker => ({ messages: worker.messages, terminated: worker.terminated })),
     { message: 'de app geeft de opslagworker vóór de eerste opslag de basis van het startdocument' })
-    .toEqual([{ messages: ['started', 'seeded'], terminated: false }]);
+    .toEqual([{ messages: ['seed', 'started'], terminated: false }]);
   expectedSaveWorkers = (await saveWorkerLog()).length - 1;
 
   // De brug zet alleen een geopende bestandsfixture. Ctrl+S is de echte gebruikershandeling.
@@ -770,7 +775,7 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
       const task = await editFirstLeafDuration();
       await expect(page.locator('[data-ops-save-status]')).toHaveAttribute('data-ops-save-status', 'unsaved');
       await expect.poll(async () => (await saveWorkerLog()).at(-1)!, { message: 'het gewone document kreeg na openen zijn basis' })
-        .toMatchObject({ terminated: false, messages: expect.arrayContaining(['started', 'seeded']) });
+        .toMatchObject({ terminated: false, messages: expect.arrayContaining(['seed', 'started']) });
       expectedSaveWorkers += 1;
       const workersBefore = await saveWorkerLog();
       const answersBefore = workersBefore.at(-1)!.messages.length;
@@ -1037,7 +1042,7 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
   await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().isDirty)).toBe(false);
   await expectSavingThenSaved();
   const ifcxWorker = (await saveWorkerLog()).at(-1)!;
-  expect(ifcxWorker.messages.slice(ifcxAnswersBefore).filter(message => message !== 'seeded'), 'IFCX rekende in de opslagworker')
+  expect(ifcxWorker.messages.slice(ifcxAnswersBefore).filter(message => message !== 'seed'), 'IFCX rekende in de opslagworker')
     .toEqual(['result:writer']);
   const ifcxSaved = await page.evaluate(async (id) => {
     const state = window.__OPS__!.store.getState();
