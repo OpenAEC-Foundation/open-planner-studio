@@ -37,7 +37,6 @@ const isWordChar = (u: number) => isUpper(u) || isDigit(u)
 const WORD_MAX = 1 << 20;
 const WORD_TEXT_CHUNK = 1 << 13;
 const DEPTH_MAX = 4096;
-const INSTANCE_BUDGET = 80 * 1024 * 1024;
 const INSTANCE_OVERHEAD = 128;
 const ARGUMENT_OVERHEAD = 40;
 const HEADER_ENTITIES: readonly (readonly [string, number])[] = [['FILE_DESCRIPTION', 2], ['FILE_NAME', 7], ['FILE_SCHEMA', 1]];
@@ -71,6 +70,7 @@ type StepSectionEndTest = (keywordAt: number, semicolonAt: number) => boolean;
 
 interface StepInstanceRecording {
   dataAt: number;
+  budget: number;
   read: StepInstanceReader;
   endsReading: StepSectionEndTest;
 }
@@ -88,7 +88,7 @@ export class StepFileGrammar {
   failedAt = -1;
   private entities: StepEntity[] | undefined;
   private collecting = false;
-  private instanceBudget = INSTANCE_BUDGET;
+  private instanceBudget: number;
   private sectionTokenAt = -1;
   private text = '';
   private instStart = -1;
@@ -135,7 +135,9 @@ export class StepFileGrammar {
   private bom = 0;
   private sec = Sec.Start;
 
-  constructor(private readonly utf8: boolean, private readonly recording?: StepInstanceRecording) {}
+  constructor(private readonly utf8: boolean, private readonly recording?: StepInstanceRecording) {
+    this.instanceBudget = recording?.budget ?? 0;
+  }
 
   get state(): StepGrammarState { return this.result; }
   get readsInstances(): boolean { return this.recording !== undefined; }
@@ -849,7 +851,7 @@ export class StepFileGrammar {
     this.dataSections++;
     this.sec = Sec.Data;
     this.p = P.Stmt;
-    if (this.recording?.dataAt === this.sectionTokenAt && !this.model && !this.uriInData) {
+    if (this.recording?.dataAt === this.sectionTokenAt && this.instanceBudget > 0 && !this.model && !this.uriInData) {
       this.collecting = true;
       this.entities = [];
     }

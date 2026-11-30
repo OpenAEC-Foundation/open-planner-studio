@@ -149,6 +149,8 @@ try {
     heapFixture('wanden.ifc', 500_000, wall, before, after), 'building-model');
   eq('750.000 punten vóór de eerste wand met 192 MiB heap: weigert als model, zoals base',
     heapFixture('punten.ifc', 750_000, point, before, wall(3_000_000) + after), 'building-model');
+  eq('3.200.000 punten vóór de eerste wand met 192 MiB heap: weigert als model, zoals base',
+    heapFixture('lange-puntenrij.ifc', 3_200_000, point, before, wall(6_000_000) + after), 'building-model');
   eq('300.000 eigenschappen gevolgd door een ongeldige reële waarde met 192 MiB heap: opent 260 taken, zoals base',
     heapFixture('late-fout.ifc', 300_000, property, before, '#3000000=IFCREAL(1E5);\n' + after), 'taken: 260');
   eq('500.000 eigenschappen na de letterlijke ENDSEC met 192 MiB heap: opent 260 taken, zoals base',
