@@ -1,0 +1,149 @@
+name: Meting openen tegen base (804)
+
+on:
+  workflow_dispatch:
+    inputs:
+      revisions:
+        description: 'label=ref of label=ref+mergeref, komma-gescheiden, de basis als eerste'
+        required: true
+        type: string
+      repeats:
+        description: 'Herhalingen van de tijdmeting (0 = geen tijdmeting)'
+        required: false
+        default: '5'
+        type: string
+      sizes:
+        description: 'Groottes van de tijdmeting'
+        required: false
+        default: '1000,5000,10000'
+        type: string
+      profile_sizes:
+        description: 'Groottes van het CPU-profiel (leeg = geen profiel)'
+        required: false
+        default: '1000,10000'
+        type: string
+      profile_repeats:
+        description: 'Herhalingen van het CPU-profiel'
+        required: false
+        default: '3'
+        type: string
+      flags:
+        description: 'Schakelaars aan (leeg = uit; maximaal ifcForeignContent,ifcx)'
+        required: false
+        default: ''
+        type: string
+  push:
+    branches:
+      - perf/804-open-terugval
+
+permissions:
+  contents: read
+
+jobs:
+  meten:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 350
+    env:
+      TZ: Europe/Amsterdam
+      NODE_OPTIONS: --max-old-space-size=6144
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: self
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          path: harness
+          ref: perf/804-terugval-zoeken
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: true
+      - name: Bouw elke revisie met de eigen lockfile
+        env:
+          REVISIONS: ${{ inputs.revisions }}
+          VITE_OPS_BENCH_BRIDGE: '1'
+        run: |
+          set -eu
+          mkdir -p builds
+          for entry in $(echo "$REVISIONS" | tr ',;' '  '); do
+            label="${entry%%=*}"
+            spec="${entry#*=}"
+            ref="${spec%%+*}"
+            git -C self worktree add --detach "$GITHUB_WORKSPACE/builds/$label" "$(git -C self rev-parse "origin/$ref" 2>/dev/null || git -C self rev-parse "$ref")"
+            if [ "$spec" != "$ref" ]; then
+              merge="${spec#*+}"
+              git -C "builds/$label" merge --no-commit --no-ff "origin/$merge"
+            fi
+            git -C "builds/$label" log -1 --format="$label %H" >> builds/revisies.txt
+            (cd "builds/$label" && npm ci && npx --no-install vite build --logLevel warn && npx --no-install vite build --minify false --outDir dist-profile --logLevel warn)
+            rm -rf "builds/$label/node_modules"
+          done
+          cat builds/revisies.txt
+          cd harness
+          npm ci
+          npx playwright install --with-deps --only-shell chromium
+      - name: Maak de meetbestanden
+        env:
+          SIZES: ${{ inputs.sizes }}
+          PROFILE_SIZES: ${{ inputs.profile_sizes }}
+        run: |
+          set -eu
+          cd harness
+          for size in $(echo "$SIZES,$PROFILE_SIZES" | tr ',' '\n' | sort -un); do
+            node scripts/run-ts.mjs scripts/measure-large-plans-data.ts --out "$RUNNER_TEMP/bisect-804/ifc-none-$size" \
+              --sizes "$size" --repeats 1 --format ifc --model none
+          done
+      - name: Tijdmeting
+        if: inputs.repeats != '0'
+        env:
+          REVISIONS: ${{ inputs.revisions }}
+          BISECT_REPEATS: ${{ inputs.repeats }}
+          BISECT_FLAGS: ${{ inputs.flags }}
+          BISECT_SIZES: ${{ inputs.sizes }}
+        run: |
+          set -eu
+          set --
+          for entry in $(echo "$REVISIONS" | tr ',;' '  '); do
+            label="${entry%%=*}"
+            set -- "$@" "$label=builds/$label"
+          done
+          python3 self/scripts/measure-bisect-804.py harness evidence "$RUNNER_TEMP/bisect-804" "$@"
+      - name: CPU-profiel van openen
+        if: inputs.profile_sizes != ''
+        env:
+          REVISIONS: ${{ inputs.revisions }}
+          PROFILE_SIZES: ${{ inputs.profile_sizes }}
+          PROFILE_REPEATS: ${{ inputs.profile_repeats }}
+          FLAGS: ${{ inputs.flags }}
+        run: |
+          set -eu
+          cp self/scripts/profile-open-804.mjs harness/scripts/
+          set --
+          for entry in $(echo "$REVISIONS" | tr ',;' '  '); do
+            label="${entry%%=*}"
+            set -- "$@" "$label=$GITHUB_WORKSPACE/builds/$label/dist-profile"
+          done
+          dirs=""
+          for size in $(echo "$PROFILE_SIZES" | tr ',' ' '); do dirs="$dirs,$RUNNER_TEMP/bisect-804/ifc-none-$size"; done
+          cd harness
+          node scripts/profile-open-804.mjs --dataset-dirs "${dirs#,}" --out "$GITHUB_WORKSPACE/evidence/profiel" \
+            --repeats "$PROFILE_REPEATS" --flags "$FLAGS" "$@"
+      - name: Revisies bewaren
+        if: always()
+        run: mkdir -p evidence && cp builds/revisies.txt evidence/ || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: open-804-${{ github.run_id }}-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Toon de tabellen
+        if: always()
+        run: |
+          [ -f evidence/tabel.md ] && cat evidence/tabel.md >> "$GITHUB_STEP_SUMMARY" || true
+          [ -f evidence/profiel/profiel.md ] && cat evidence/profiel/profiel.md >> "$GITHUB_STEP_SUMMARY" || true
