@@ -651,7 +651,9 @@ function haal(ctx) {
 function groeneMain(ctx, sha) {
   const zoek = () => runs(ctx, 'ci.yml', { head_sha: sha, event: 'push', branch: 'main' })
     .find(r => r.head_sha === sha && r.event === 'push' && r.head_branch === 'main') ?? null;
-  const run = volgRun(ctx, { label: `main-CI op ${sha.slice(0, 12)}`, stopcode: 'main-ci-rood', zoek });
+  const label = `main-CI op ${sha.slice(0, 12)}`;
+  const eerste = wachtOfNull(ctx, `${label}: CI start`, () => zoek() ?? undefined, { intervalMs: MINUUT, maxMs: 15 * MINUUT });
+  const run = eerste && volgRun(ctx, { label, stopcode: 'main-ci-rood', zoek: () => zoek() ?? eerste });
   if (!run) throw new ReleaseStop('main-ci-ontbreekt', `geen ci.yml-pushrun op main voor ${sha}`);
 }
 
