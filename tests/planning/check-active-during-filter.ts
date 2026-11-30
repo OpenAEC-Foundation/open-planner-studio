@@ -4,14 +4,8 @@ import type { Task } from '@/types/task';
 import type { FilterNode } from '@/types/view';
 
 const S = () => useAppStore.getState();
-const diffs: string[] = [];
-let checks = 0;
-const eq = (label: string, got: unknown, want: unknown) => {
-  checks++;
-  if (JSON.stringify(got) !== JSON.stringify(want)) {
-    diffs.push(`${label}: verwacht ${JSON.stringify(want)}, kreeg ${JSON.stringify(got)}`);
-  }
-};
+import { createCheckKit } from './checkKit';
+const { eq, finish } = createCheckKit();
 
 const task = (id: string): Task => S().tasks.find(t => t.id === id)!;
 const ctx: ViewContext = { activityCodeTypes: [], customFieldDefs: [], resources: [], assignments: [], noneLabel: '(geen)' };
@@ -88,12 +82,4 @@ eq('14 uurtaak die op de eerste dag van de periode eindigt telt mee',
   evaluate(PERIODE, task(idUurOpVanDag), ctx), true);
 const idUurErna = withSpan('2027-06-21T08:00', '2027-06-21T16:00');
 eq('15 uurtaak op de dag na de periode telt niet mee', evaluate(PERIODE, task(idUurErna), ctx), false);
-
-if (diffs.length === 0) {
-  console.log(`OK  active-during-filter: alle checks groen (${checks})`);
-  process.exit(0);
-} else {
-  console.log(`XX  active-during-filter: ${diffs.length} afwijking(en) van ${checks}`);
-  for (const d of diffs) console.log(`   - ${d}`);
-  process.exit(1);
-}
+finish('active-during-filter');
