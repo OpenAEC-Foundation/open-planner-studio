@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
@@ -22,7 +22,9 @@ import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
 import { projectIfcSchema } from '@/types/project';
 import { classify } from '@/services/ifc/foreign/classify';
 import { goneStepIds } from '@/services/ifc/foreign/changeList';
-import { PROP } from '@/services/ifc/ifcPsets';
+import { PROP, ifcJson, ifcStr } from '@/services/ifc/ifcPsets';
+import { decodeStepText } from '@/services/ifc/stepText';
+import { controleerUitvoermap, controleerUitvoerpad, reserveerUitvoer } from './artefacten';
 import { DAY_MEASURE_DURATIONS_PROP, DAY_MEASURE_LAGS_PROP, EXACT_FLOAT_PROP, EXACT_MINUTES_PROP, EXACT_MINUTE_LAGS_PROP } from '@/services/ifc/dayMeasureIo';
 
 export const ROOT = process.cwd();
@@ -358,6 +360,10 @@ function rootGuidVan(regel: string | undefined): string | undefined {
   return regel ? GUID_ARG.exec(regel)?.[1] : undefined;
 }
 
+export function stapTekst(inhoud: string): string {
+  return decodeStepText(inhoud.replace(/''/g, "'"));
+}
+
 const EIGENAAR_SOORTEN = ['task_', 'res_', 'seq_', 'cal_'] as const;
 
 function eigenaarsVan(input: WriteIFCInput, idMap: ReadonlyMap<string, number>, regelPerId: ReadonlyMap<number, string>): Map<string, string> {
@@ -380,7 +386,7 @@ function eigenaarsVan(input: WriteIFCInput, idMap: ReadonlyMap<string, number>, 
   }
   for (const a of input.assignments) {
     const naam = EERSTE_TEKST.exec(regelPerId.get(idMap.get(`_asgn_${a.taskId}_${a.id}`) ?? -1) ?? '')?.[1];
-    if (naam !== undefined) zet(a.id, `inzet:${naam.replace(/''/g, "'")}`);
+    if (naam !== undefined) zet(a.id, `inzet:${stapTekst(naam)}`);
   }
   for (const id of dubbel) uit.delete(id);
   return uit;
@@ -427,7 +433,60 @@ export class CanonIdentiteitFout extends Error {
   }
 }
 
-export function canonDeel(input: WriteIFCInput, ankers?: ReplayAnkers): string {
+export interface CanonObject {
+  readonly soort: ObjectSoort;
+  readonly id: string;
+  readonly merk: string | undefined;
+}
+
+export interface Canon {
+  readonly tekst: string;
+  readonly objecten: readonly CanonObject[];
+  readonly guidPerSleutel: ReadonlyMap<string, string>;
+}
+
+export interface Heropend {
+  readonly voor: Canon;
+  readonly domein: ReadonlyMap<string, string>;
+}
+
+export const OBJECTSOORTEN = ['tasks', 'sequences', 'resources', 'calendars', 'baselines', 'assignments'] as const;
+export type ObjectSoort = (typeof OBJECTSOORTEN)[number];
+
+function objectSleutels(input: WriteIFCInput): { soort: ObjectSoort; id: string; sleutel: string }[] {
+  const per: Record<ObjectSoort, { id: string; sleutel: string }[]> = {
+    tasks: input.tasks.map(t => ({ id: t.id, sleutel: `task_${t.id}` })),
+    sequences: input.sequences.map(q => ({ id: q.id, sleutel: `seq_${q.id}` })),
+    resources: input.resources.map(r => ({ id: r.id, sleutel: `res_${r.id}` })),
+    calendars: [input.calendar, ...(input.resourceCalendars ?? [])].map(c => ({ id: c.id, sleutel: `cal_${c.id}` })),
+    baselines: (input.baselines ?? []).map(b => ({ id: b.id, sleutel: `_baseline_ws_${b.id}` })),
+    assignments: input.assignments.map(a => ({ id: a.id, sleutel: `_asgn_${a.taskId}_${a.id}` })),
+  };
+  return OBJECTSOORTEN.flatMap(soort => per[soort].map(o => ({ soort, ...o })));
+}
+
+export function koppel(voor: readonly CanonObject[], na: readonly CanonObject[]): Map<string, string> {
+  const uit = new Map<string, string>();
+  for (const soort of OBJECTSOORTEN) {
+    const vrij = voor.filter(o => o.soort === soort);
+    const open = na.filter(o => o.soort === soort);
+    const neem = (gelijk: (a: CanonObject, b: CanonObject) => boolean) => {
+      for (const o of [...open]) {
+        const k = vrij.findIndex(v => gelijk(v, o));
+        if (k < 0) continue;
+        uit.set(o.id, vrij[k].id);
+        vrij.splice(k, 1);
+        open.splice(open.indexOf(o), 1);
+      }
+    };
+    neem((v, o) => v.id === o.id);
+    neem((v, o) => v.merk !== undefined && v.merk === o.merk);
+    neem(() => true);
+  }
+  return uit;
+}
+
+export function canonStand(input: WriteIFCInput, ankers?: ReplayAnkers, heropend?: Heropend): Canon {
   const ids = planningIdentityInput(input);
   const resourceCalendars = [...(ids.resourceCalendars ?? [])].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const ordered = { ...ids, resourceCalendars };
@@ -442,23 +501,56 @@ export function canonDeel(input: WriteIFCInput, ankers?: ReplayAnkers): string {
   const eigenaars = eigenaarsVan(ordered, idMap, regelPerId);
   const resolutiePerId = new Map<number, string>();
   const regelPerIdentiteit = new Map<string, string>();
-  for (const [id, regel] of regelPerId) {
+  const identiteitVan = (id: number, regel: string) => {
     const type = /^#\d+=([A-Za-z0-9_]+)\(/.exec(regel)?.[1] ?? '?';
     const sleutel = keyPerId.get(id);
-    const identiteit = `${type}:${sleutel === undefined ? `zonder-sleutel-${id}` : vervangIds(sleutel, eigenaars)}`;
+    return `${type}:${sleutel === undefined ? `zonder-sleutel-${id}` : vervangIds(sleutel, eigenaars)}`;
+  };
+  const objecten: CanonObject[] = objectSleutels(ordered).map(({ soort, id, sleutel }) => {
+    const stap = idMap.get(sleutel);
+    const regel = stap === undefined ? undefined : regelPerId.get(stap);
+    return { soort, id, merk: stap === undefined || regel === undefined ? undefined : identiteitVan(stap, regel) };
+  });
+  const domein = new Map(heropend?.domein ?? ankers?.domein ?? []);
+  if (heropend && ankers) {
+    for (const [naId, voorId] of koppel(heropend.voor.objecten, objecten)) {
+      if (naId === voorId) continue;
+      const naam = heropend.domein.get(voorId) ?? voorId;
+      ankers.domein.set(naId, naam);
+      domein.set(naId, naam);
+    }
+  }
+  const guidPerSleutel = new Map<string, string>();
+  for (const [id, regel] of regelPerId) {
+    const identiteit = identiteitVan(id, regel);
     const eerder = regelPerIdentiteit.get(identiteit);
     if (eerder !== undefined) throw new CanonIdentiteitFout(identiteit, eerder, regel);
     regelPerIdentiteit.set(identiteit, regel);
     resolutiePerId.set(id, identiteit);
     const guid = rootGuidVan(regel);
-    if (ankers && guid !== undefined && sleutel !== undefined) {
-      const anker = vervangIds(sleutel, ankers.domein);
-      if (anker !== sleutel) ankers.guids.set(guid, anker);
+    const sleutel = keyPerId.get(id);
+    if (guid === undefined || sleutel === undefined) continue;
+    const anker = vervangIds(sleutel, domein);
+    guidPerSleutel.set(anker, guid);
+    if (!ankers) continue;
+    if (heropend) {
+      const voorGuid = heropend.voor.guidPerSleutel.get(anker);
+      if (voorGuid !== undefined ? voorGuid !== guid : anker !== sleutel) ankers.guids.set(guid, `${anker}${GLOBALID_GEWIJZIGD}`);
+    } else if (anker !== sleutel) {
+      ankers.guids.set(guid, anker);
     }
   }
   const regels = lines.map(regel => losRefsOp(regel, resolutiePerId));
   const exact = JSON.stringify(resourceCalendars, sorteerSleutels);
-  return `FILE_SCHEMA(('${projectIfcSchema(input.project)}'));\n${regels.join('\n')}\nresourceCalendars=${exact}`;
+  return {
+    tekst: `FILE_SCHEMA(('${projectIfcSchema(input.project)}'));\n${regels.join('\n')}\nresourceCalendars=${exact}`,
+    objecten,
+    guidPerSleutel,
+  };
+}
+
+export function canonDeel(input: WriteIFCInput, ankers?: ReplayAnkers): string {
+  return canonStand(input, ankers).tekst;
 }
 
 export function canonTekst(state: AppState, ankers?: ReplayAnkers): string {
@@ -502,10 +594,10 @@ function canonRegel(regel: string): string {
   const kop = tijd.indexOf(EIGENSCHAP_KOP);
   if (kop < 0) return tijd;
   const m = JSON_WAARDE.exec(tijd.slice(kop + EIGENSCHAP_KOP.length));
-  if (!m || !draagtJson(tijd.slice(0, kop), m[1].replace(/''/g, "'"))) return tijd;
+  if (!m || !draagtJson(tijd.slice(0, kop), stapTekst(m[1]))) return tijd;
   try {
-    const parsed: unknown = JSON.parse(m[2].replace(/''/g, "'"));
-    return `${tijd.slice(0, kop)}${EIGENSCHAP_KOP}${m[1]}',$,IFCTEXT('${JSON.stringify(canonJson(parsed)).replace(/'/g, "''")}'),$);`;
+    const parsed: unknown = JSON.parse(stapTekst(m[2]));
+    return `${tijd.slice(0, kop)}=IFCPROPERTYSINGLEVALUE(${ifcStr(stapTekst(m[1]))},$,IFCTEXT(${ifcJson(canonJson(parsed))}),$);`;
   } catch {
     return tijd;
   }
@@ -603,6 +695,7 @@ export interface Oraakel2Resultaat {
   gewijzigd: number;
   nieuw: number;
   nietEntiteit: number;
+  volgorde: number;
   voorbeelden: string[];
   signatuur: string[];
   cKlasseAantal: number;
@@ -612,7 +705,7 @@ export interface Oraakel2Resultaat {
 
 export function leegOraakel2(): Oraakel2Resultaat {
   return {
-    vanToepassing: false, ok: true, diffKind: '', ontbrekend: 0, gewijzigd: 0, nieuw: 0, nietEntiteit: 0,
+    vanToepassing: false, ok: true, diffKind: '', ontbrekend: 0, gewijzigd: 0, nieuw: 0, nietEntiteit: 0, volgorde: 0,
     voorbeelden: [], signatuur: [], cKlasseAantal: 0, verklaard: [], toegestaan: 0,
   };
 }
@@ -705,8 +798,6 @@ export type Oordeel =
 
 export interface VreemdeRegel {
   readonly vervallen: ReadonlySet<number>;
-  readonly verplichtVervallen: ReadonlySet<number>;
-  verwacht(rij: number): string | null;
   oordeel(rij: number, uitvoer: Uint8Array, uitIndex: StepIndex, uitRij: number): Oordeel;
 }
 
@@ -744,7 +835,6 @@ export function vreemdeRegel(
   for (let i = 0; i < index.count; i++) if (index.isEntity(i) && classes[i] >= 2) delen.set(i, stukDelen(bytes, index, i));
   const weg = new Set(verdwenen);
   const vervallen = new Set<number>();
-  const verplichtVervallen = new Set<number>();
   const moetWeg = (rel: number, lid: number) => weg.has(lid) || vertrek.moet.get(rel)?.has(lid) === true;
   const magWeg = (rel: number, lid: number) => moetWeg(rel, lid) || vertrek.mag.get(rel)?.has(lid) === true;
   for (let veranderd = true; veranderd;) {
@@ -756,21 +846,12 @@ export function vreemdeRegel(
       const toegestaan = !inUitvoer(rel) && d.lijsten.some(l => l.length > 0 && l.every(lid => magWeg(rel, lid.id)));
       if (!verplicht && !toegestaan) continue;
       vervallen.add(rel);
-      if (verplicht) verplichtVervallen.add(rel);
       weg.add(rel);
       veranderd = true;
     }
   }
   return {
     vervallen,
-    verplichtVervallen,
-    verwacht(rij: number): string | null {
-      const d = delen.get(rij);
-      const rel = Number(index.id(rij));
-      if (!d || vervallen.has(rel) || d.overig.some(r => weg.has(r))) return null;
-      const eruit = d.lijsten.map(lijst => new Set(lijst.flatMap((lid, n) => (moetWeg(rel, lid.id) ? [n] : []))));
-      return eruit.some(e => e.size > 0) ? geknipt(bytes, index, rij, d, eruit) : null;
-    },
     oordeel(rij: number, uitvoer: Uint8Array, uitIndex: StepIndex, uitRij: number): Oordeel {
       const rel = Number(index.id(rij));
       const bronTekst = latin1(bytes.subarray(index.start(rij), index.end(rij)));
@@ -806,6 +887,16 @@ export function vreemdeRegel(
   };
 }
 
+export function bronvolgordeFouten(behouden: readonly { readonly id: string; readonly bron: number; readonly uit: number }[]): string[] {
+  const fouten: string[] = [];
+  let verste: { readonly id: string; readonly uit: number } | null = null;
+  for (const rij of [...behouden].sort((a, b) => a.bron - b.bron)) {
+    if (verste && rij.uit < verste.uit) fouten.push(`#${rij.id} staat in de uitvoer vóór #${verste.id}, in de bron erna`);
+    else verste = rij;
+  }
+  return fouten;
+}
+
 export function oraakel2(bron: BronKern, uitvoer: Uint8Array, verdween: ReadonlySet<number> = new Set(), vertrek: Vertrekrecht = GEEN_VERTREK): Oraakel2Resultaat {
   const leeg = leegOraakel2();
   const si = scanForeignStep(bron.bytes);
@@ -832,6 +923,8 @@ export function oraakel2(bron: BronKern, uitvoer: Uint8Array, verdween: Readonly
   const nieuw: string[] = [];
   const nietEntiteit: string[] = [];
   const verklaard: string[] = [];
+  const volgorde: string[] = [];
+  const behouden: { readonly id: string; readonly bron: number; readonly uit: number }[] = [];
   let toegestaan = 0;
   let cKlasse = 0;
   if (oi.lineEnding !== si.lineEnding) {
@@ -884,6 +977,7 @@ export function oraakel2(bron: BronKern, uitvoer: Uint8Array, verdween: Readonly
       }
       continue;
     }
+    behouden.push({ id, bron: i, uit: j });
     const oordeel = regel.oordeel(i, uitvoer, oi, j);
     if (oordeel.soort === 'fout') {
       const outChunkTekst = latin1(uitvoer.subarray(oi.start(j), oi.end(j)));
@@ -903,12 +997,17 @@ export function oraakel2(bron: BronKern, uitvoer: Uint8Array, verdween: Readonly
     nieuw.push(`#${id} (${oi.type(j)}, klasse ${KLASSE_NAMEN[oc.classes[j]] ?? oc.classes[j]})`);
     signatuur.push(`nieuw #${id} (${oi.type(j)}) klasse ${KLASSE_NAMEN[oc.classes[j]] ?? oc.classes[j]} uitvoer=<${outChunkTekst}>`);
   }
-  const ok = ontbrekend.length === 0 && gewijzigd.length === 0 && nieuw.length === 0 && nietEntiteit.length === 0;
+  for (const fout of bronvolgordeFouten(behouden)) {
+    volgorde.push(fout);
+    signatuur.push(`volgorde ${fout}`);
+  }
+  const ok = ontbrekend.length === 0 && gewijzigd.length === 0 && nieuw.length === 0 && nietEntiteit.length === 0 && volgorde.length === 0;
   const diffKind = !ok
     ? (ontbrekend.length > 0 ? 'ontbrekend'
       : (nieuw.length > 0 ? 'nieuw'
         : (gewijzigd.length > 0 ? 'gewijzigd'
-          : (nietEntiteit.length > 0 ? 'niet-entiteit' : 'scanner-uitvoer'))))
+          : (volgorde.length > 0 ? 'volgorde'
+            : (nietEntiteit.length > 0 ? 'niet-entiteit' : 'scanner-uitvoer')))))
     : '';
   return {
     vanToepassing: true,
@@ -918,7 +1017,8 @@ export function oraakel2(bron: BronKern, uitvoer: Uint8Array, verdween: Readonly
     gewijzigd: gewijzigd.length,
     nieuw: nieuw.length,
     nietEntiteit: nietEntiteit.length,
-    voorbeelden: [...ontbrekend, ...gewijzigd, ...nieuw, ...nietEntiteit].slice(0, 20),
+    volgorde: volgorde.length,
+    voorbeelden: [...ontbrekend, ...gewijzigd, ...nieuw, ...volgorde, ...nietEntiteit].slice(0, 20),
     signatuur,
     cKlasseAantal: cKlasse,
     verklaard: verklaard.slice(0, 20),
@@ -986,7 +1086,7 @@ export interface FaalSignature {
   message: string | null;
 }
 
-type ReplayContext = Pick<RondeUitkomst, 'rondeMap' | 'ankers'>;
+type ReplayContext = Pick<RondeUitkomst, 'rondeMap' | 'ankers'> & Partial<Pick<RondeUitkomst, 'ankersNa'>>;
 
 function vervangLangsteEerst(tekst: string, vervanging: ReadonlyMap<string, string>): string {
   let uit = tekst;
@@ -998,7 +1098,7 @@ function stabieleReden(melding: string | null, context: string | ReplayContext):
   if (!melding) return melding;
   const { rondeMap, vervanging } = typeof context === 'string'
     ? { rondeMap: context, vervanging: new Map<string, string>() }
-    : { rondeMap: context.rondeMap, vervanging: new Map([...context.ankers.domein, ...context.ankers.guids]) };
+    : { rondeMap: context.rondeMap, vervanging: ankerVervanging(context.ankers, ...(context.ankersNa ? [context.ankersNa.ifc, context.ankersNa.ifcx] : [])) };
   return vervangLangsteEerst(rondeMap ? melding.split(rondeMap).join('<ronde>') : melding, vervanging);
 }
 
@@ -1131,7 +1231,7 @@ export interface RondeUitkomst {
   ms: number;
   signature: FaalSignature | null;
   ankers: ReplayAnkers;
-  ankersNa: { ifc: Map<string, string>; ifcx: Map<string, string> };
+  ankersNa: { ifc: ReplayAnkers; ifcx: ReplayAnkers };
   rondeMap: string;
 }
 
@@ -1164,7 +1264,7 @@ export function leegUitkomst(): RondeUitkomst {
     ms: 0,
     signature: null,
     ankers: legeAnkers(),
-    ankersNa: { ifc: new Map(), ifcx: new Map() },
+    ankersNa: { ifc: legeAnkers(), ifcx: legeAnkers() },
     rondeMap: '',
   };
 }
@@ -1175,30 +1275,30 @@ function digest(tekst: string): string {
 
 export const GLOBALID_GEWIJZIGD = '<GlobalId gewijzigd>';
 
-export function verankerdeRegels(regels: readonly string[], u: Pick<RondeUitkomst, 'ankers' | 'rondeMap'>, naGuids: ReadonlyMap<string, string> = new Map()): string[] {
-  const vervanging = new Map<string, string>(u.ankers.domein);
-  const voorPerAnker = new Map<string, string>();
-  for (const [guid, anker] of u.ankers.guids) {
-    vervanging.set(guid, anker);
-    voorPerAnker.set(anker, guid);
+function ankerVervanging(...sets: readonly ReplayAnkers[]): Map<string, string> {
+  const vervanging = new Map<string, string>();
+  for (const { domein, guids } of sets) {
+    for (const [van, naar] of [...domein, ...guids]) {
+      const eerder = vervanging.get(van);
+      vervanging.set(van, eerder === undefined || eerder === naar ? naar : `${eerder}|${naar}`);
+    }
   }
-  for (const [guid, anker] of naGuids) {
-    if (voorPerAnker.get(anker) === guid) continue;
-    const naam = `${anker}${GLOBALID_GEWIJZIGD}`;
-    const eerder = vervanging.get(guid);
-    vervanging.set(guid, eerder === undefined ? naam : `${eerder}|${naam}`);
-  }
+  return vervanging;
+}
+
+export function verankerdeRegels(regels: readonly string[], u: Pick<RondeUitkomst, 'ankers' | 'rondeMap'>, na: ReplayAnkers = legeAnkers()): string[] {
+  const vervanging = ankerVervanging(u.ankers, na);
   return regels.map(regel => vervangLangsteEerst(stabieleReden(regel, u.rondeMap) ?? regel, vervanging)).sort();
 }
 
-export function vingerafdruk(regels: readonly string[], u: Pick<RondeUitkomst, 'ankers' | 'rondeMap'>, naGuids: ReadonlyMap<string, string> = new Map()): string {
-  return digest(JSON.stringify(verankerdeRegels(regels, u, naGuids)));
+export function vingerafdruk(regels: readonly string[], u: Pick<RondeUitkomst, 'ankers' | 'rondeMap'>, na: ReplayAnkers = legeAnkers()): string {
+  return digest(JSON.stringify(verankerdeRegels(regels, u, na)));
 }
 
 function onthoudNieuweObjecten(ankers: ReplayAnkers, voor: AppState, na: AppState, edit: EditSpec, res: ToolResultaat): void {
   const data = res.data?.data as { created?: Record<string, string> } | undefined;
   const tempIds = new Map(Object.entries(data?.created ?? {}).map(([temp, id]) => [id, temp]));
-  for (const veld of ['tasks', 'sequences', 'resources', 'calendars'] as const) {
+  for (const veld of ['tasks', 'sequences', 'resources', 'calendars', 'baselines', 'assignments'] as const) {
     if (voor[veld] === na[veld]) continue;
     const bestond = new Set(voor[veld].map(o => o.id));
     const nieuw = na[veld].filter(o => !bestond.has(o.id));
@@ -1256,13 +1356,20 @@ export interface SpeelOpties {
   pogingsLabel: string;
   foutInjectie?: (fase: string) => Error | null;
   naHeropenen?: (formaat: 'ifc' | 'ifcx', host: HeadlessHost) => void;
+  naExport?: (formaat: 'ifc' | 'ifcx', pad: string, uitkomst: RondeUitkomst) => void;
 }
 
 export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
   const t0 = performance.now();
   const rondeMap = join(opts.werkRoot, `${opts.pogingsLabel}-ronde-${opts.round}`);
-  rmSync(rondeMap, { recursive: true, force: true });
-  mkdirSync(rondeMap, { recursive: true });
+  const invoer = opts.start.bestand ? [opts.start.bestand] : [];
+  controleerUitvoermap(rondeMap, invoer);
+  controleerUitvoerpad(rondeMap, invoer);
+  mkdirSync(rondeMap);
+  const schrijfNieuw = (pad: string, inhoud: string | Uint8Array) => {
+    const fd = reserveerUitvoer(pad, invoer);
+    try { writeFileSync(fd, inhoud); } finally { closeSync(fd); }
+  };
   const basis = leegUitkomst();
   basis.start = opts.start;
   basis.rondeMap = rondeMap;
@@ -1275,11 +1382,7 @@ export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
   try {
     injecteer();
     const startPad = join(rondeMap, 'start.ifc');
-    if (opts.start.soort === 'gegenereerd') {
-      writeFileSync(startPad, gegenereerdeIfc(opts.start.genSeed, opts.start.grootte));
-    } else {
-      copyFileSync(opts.start.bestand!, startPad);
-    }
+    schrijfNieuw(startPad, opts.start.soort === 'gegenereerd' ? gegenereerdeIfc(opts.start.genSeed, opts.start.grootte) : readFileSync(opts.start.bestand!));
     fase = 'open';
     injecteer();
     const hostA = await maakHost(rondeMap, opts.vlaggen);
@@ -1300,6 +1403,7 @@ export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
     }
     const st = () => hostA.app.store.getState();
     basis.modelInBron = hasForeignContent(st().ifcSource) && !!st().ifcSource!.buildingModel;
+    st().assignments.forEach((a, i) => basis.ankers.domein.set(a.id, `@open-assignments-${i}`));
     const edits = (opts.edits ?? genereerEdits(st(), opts.rng)).map((edit, i) => ({ ...edit, volgnummer: edit.volgnummer ?? i }));
     basis.edits = edits;
     let canonVóór = canonTekst(st());
@@ -1328,7 +1432,10 @@ export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
     injecteer();
     basis.rekenControles.push(rekenControle(await callTool(hostA, 'planner_get_project_info', {}), 'voor-export'));
     fase = 'canon-voor-export';
-    const voor = canonTekst(st(), basis.ankers);
+    const voorCanon = canonStand(buildWriteIFCInput(st(), 'planOnly'), basis.ankers);
+    const voor = voorCanon.tekst;
+    const heropend: Heropend = { voor: voorCanon, domein: basis.ankers.domein };
+    const naCanon = (state: AppState, ankers: ReplayAnkers) => canonStand(buildWriteIFCInput(state, 'planOnly'), ankers, heropend).tekst;
     const bron = st().ifcSource;
     const verdween = verdweenStepIds(bron?.stepIds, st());
     const vertrek = bron ? vertrekrechten(bron, buildWriteIFCInput(st(), 'planOnly')) : GEEN_VERTREK;
@@ -1336,7 +1443,8 @@ export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
     try {
       fase = 'ifc-export';
       injecteer();
-      const exportRes = await callTool(hostA, 'planner_export_ifc', { path: ifcPad, overwrite: true });
+      controleerUitvoerpad(ifcPad, invoer);
+      const exportRes = await callTool(hostA, 'planner_export_ifc', { path: ifcPad, overwrite: false });
       basis.exportOk = exportRes.ok;
       basis.exportError = exportRes.error;
       basis.exportCode = exportRes.code;
@@ -1344,6 +1452,7 @@ export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
         basis.exportStatus = isVerwachteExportWeigering(exportRes.code, exportRes.error) ? 'geweigerd-bescherming' : 'fout';
       } else {
         basis.exportStatus = 'geschreven';
+        opts.naExport?.('ifc', ifcPad, basis);
         fase = 'ifc-lezen';
         const ifcBytes = readFileSync(ifcPad);
         if (bron && hasForeignContent(bron)) {
@@ -1361,8 +1470,7 @@ export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
           basis.rekenControles.push(rekenControle(await callTool(hostB, 'planner_get_project_info', {}), 'heropen-ifc'));
           opts.naHeropenen?.('ifc', hostB);
           fase = 'ifc-planningvergelijken';
-          const naAnkers: ReplayAnkers = { domein: basis.ankers.domein, guids: basis.ankersNa.ifc };
-          basis.oraakel1Ifc = oraakel1(voor, canonTekst(hostB.app.store.getState(), naAnkers), 'ifc');
+          basis.oraakel1Ifc = oraakel1(voor, naCanon(hostB.app.store.getState(), basis.ankersNa.ifc), 'ifc');
         } else {
           basis.oraakel1Ifc = { ok: false, diffs: [`heropenen mislukt: ${heropenIfc.error ?? 'onbekend'}`], ontwerp: [] };
         }
@@ -1387,12 +1495,13 @@ export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
         const output = await computeIfcOutputHere(job);
         if (output.content !== undefined) {
           fase = 'ifcx-schrijven';
-          writeFileSync(ifcxPad, output.content, 'utf8');
+          schrijfNieuw(ifcxPad, output.content);
           basis.ifcxOk = true;
         } else {
           basis.ifcxError = 'ifcx-uitvoer is bytes, geen tekst';
         }
         if (basis.ifcxOk) {
+          opts.naExport?.('ifcx', ifcxPad, basis);
           fase = 'ifcx-lezen';
           const bytes = new Uint8Array(readFileSync(ifcxPad));
           fase = 'ifcx-parsen';
@@ -1406,8 +1515,7 @@ export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
           basis.heropenIfcxOk = true;
           opts.naHeropenen?.('ifcx', hostC);
           fase = 'ifcx-planningvergelijken';
-          const naAnkers: ReplayAnkers = { domein: basis.ankers.domein, guids: basis.ankersNa.ifcx };
-          basis.oraakel1Ifcx = oraakel1(voor, canonTekst(hostC.app.store.getState(), naAnkers), 'ifcx');
+          basis.oraakel1Ifcx = oraakel1(voor, naCanon(hostC.app.store.getState(), basis.ankersNa.ifcx), 'ifcx');
         }
       } catch (err) {
         if (basis.ifcxOk) {

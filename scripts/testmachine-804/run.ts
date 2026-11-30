@@ -1,11 +1,11 @@
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, mkdirSync, mkdtempSync, rmSync, unlinkSync, writeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
-  failed, kiesStart, leegUitkomst, mulberry32, speelRonde, shrink, zetBrowserStub,
+  ROOT, failed, kiesStart, lijstIfc, leegUitkomst, mulberry32, speelRonde, shrink, zetBrowserStub,
   type EditSpec, type FaalSignature, type RondeUitkomst, type StartSpec,
 } from './kern';
-import { bewaarFaal } from './artefacten';
+import { bewaarFaal, reserveerUitvoer, UitvoerBotsing } from './artefacten';
 
 function arg(naam: string): string | undefined {
   const i = process.argv.indexOf(naam);
@@ -29,18 +29,49 @@ const vlaggenAan = flagsArg === 'on';
 const seed = seedArg >>> 0;
 const rounds = roundsArg;
 const out = resolve(outArg);
-mkdirSync(out, { recursive: true });
+const invoer = startArg
+  ? [resolve(startArg)]
+  : [...lijstIfc(join(ROOT, 'tests/fixtures/ifc-foreign')), ...lijstIfc(join(ROOT, 'public/examples'))];
+
+interface Uitvoer {
+  readonly runs: number;
+  readonly summary: number;
+}
+
+function reserveerVasteUitvoer(): Uitvoer {
+  const gemaakt: { pad: string; fd: number }[] = [];
+  try {
+    mkdirSync(out, { recursive: true });
+    for (const naam of ['runs.jsonl', 'summary.json']) {
+      const pad = join(out, naam);
+      gemaakt.push({ pad, fd: reserveerUitvoer(pad, invoer) });
+    }
+    return { runs: gemaakt[0].fd, summary: gemaakt[1].fd };
+  } catch (err) {
+    for (const { pad, fd } of gemaakt) {
+      closeSync(fd);
+      unlinkSync(pad);
+    }
+    if (err instanceof UitvoerBotsing) {
+      console.error(err.message);
+      process.exit(2);
+    }
+    throw err;
+  }
+}
+
+type Rondeverslag = Record<string, unknown> & {
+  status: string; vlaggen: boolean; bewerkt: boolean;
+  oraakel1Ifc: { ok: boolean } | null; oraakel1Ifcx: { ok: boolean } | null;
+  oraakel2: { ok: boolean; vanToepassing: boolean } | null;
+  signature: FaalSignature | null; ms: number;
+};
+
+const uitvoer = reserveerVasteUitvoer();
+const records: Rondeverslag[] = [];
+const fails: string[] = [];
 
 function schrijfSamenvatting(): void {
-  const runsPad = join(out, 'runs.jsonl');
-  if (!existsSync(runsPad)) return;
-  const lijnen = readFileSync(runsPad, 'utf8').split('\n').filter(l => l.trim() !== '');
-  const records = lijnen.map(l => JSON.parse(l) as Record<string, unknown> & {
-    status: string; vlaggen: boolean; bewerkt: boolean;
-    oraakel1Ifc: { ok: boolean } | null; oraakel1Ifcx: { ok: boolean } | null;
-    oraakel2: { ok: boolean; vanToepassing: boolean } | null;
-    signature: FaalSignature | null; ms: number;
-  });
   const perVlag = (v: boolean) => records.filter(r => r.vlaggen === v);
   const tel = (rs: typeof records, f: (r: (typeof records)[number]) => boolean) => rs.filter(f).length;
   const ms = (rs: typeof records) => rs.map(r => r.ms).sort((a, b) => a - b);
@@ -78,15 +109,15 @@ function schrijfSamenvatting(): void {
     timestamp: new Date().toISOString(),
     totaal: records.length,
     perFlags: { on: perSet(true), off: perSet(false) },
-    fails: readdirSync(out).filter(f => f.startsWith('fail-') && f.endsWith('.json')).sort(),
+    fails,
   };
-  writeFileSync(join(out, 'summary.json'), JSON.stringify(summary, null, 2));
+  writeSync(uitvoer.summary, JSON.stringify(summary, null, 2));
+  closeSync(uitvoer.summary);
 }
 
 async function main(): Promise<void> {
   zetBrowserStub();
   const werkRoot = mkdtempSync(join(tmpdir(), 'ops-testmachine-804-'));
-  const runsPad = join(out, 'runs.jsonl');
   const pogingen = { teller: 0 };
   try {
     for (let round = 0; round < rounds; round++) {
@@ -106,7 +137,7 @@ async function main(): Promise<void> {
         crash.openError = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
         uitkomst = crash;
       }
-      const record = {
+      const record: Rondeverslag = {
         round,
         seed,
         vlaggen: vlaggenAan,
@@ -136,7 +167,8 @@ async function main(): Promise<void> {
         modelInBron: uitkomst.modelInBron,
         ms: Math.round(uitkomst.ms),
       };
-      appendFileSync(runsPad, JSON.stringify(record) + '\n');
+      records.push(record);
+      writeSync(uitvoer.runs, JSON.stringify(record) + '\n');
       console.log(`ronde ${round}: ${uitkomst.status}${uitkomst.signature ? ` (${uitkomst.signature.stage}/${uitkomst.signature.diffKind}${uitkomst.signature.code ? `/${uitkomst.signature.code}` : ''})` : ''} (${start.soort} ${start.label}, ${uitkomst.edits.length} edits, bewerkt=${uitkomst.bewerkt}, ${Math.round(uitkomst.ms)} ms)`);
       if (failed(uitkomst)) {
         const gekrompen = await shrink(
@@ -177,11 +209,13 @@ async function main(): Promise<void> {
         }, null, 2), [
           { bron: join(rappMap, 'uit.ifc'), extensie: 'ifc' },
           { bron: join(rappMap, 'uit.ifcx'), extensie: 'ifcx' },
-        ]);
+        ], invoer);
+        fails.push(`fail-${nummer}.json`);
         console.log(`  FAIL fail-${nummer}.json (minimaal ${gekrompen.edits.length} edits na ${pogingen.teller} pogingen, reproductie=${gekrompen.reproductie})`);
       }
     }
   } finally {
+    closeSync(uitvoer.runs);
     schrijfSamenvatting();
     rmSync(werkRoot, { recursive: true, force: true });
   }

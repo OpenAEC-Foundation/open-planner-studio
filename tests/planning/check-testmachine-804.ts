@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,6 +8,7 @@ import { generateBenchmarkProject } from '@/services/benchmark/generateProject';
 import { scanStep, type StepIndex } from '@/services/ifc/foreign/stepScanner';
 import { classify } from '@/services/ifc/foreign/classify';
 import type { WriteIFCInput } from '@/services/ifc/ifcWriter';
+import { ifcJson, ifcStr } from '@/services/ifc/ifcPsets';
 import * as K from '../../scripts/testmachine-804/kern';
 import * as A from '../../scripts/testmachine-804/artefacten';
 import type { AppState } from '@/state/appStoreFactory';
@@ -233,9 +235,24 @@ async function main(): Promise<void> {
     for (let i = 0; i < index.count; i++) if (index.isEntity(i)) classes[i] = index.id(i) === '1' ? 1 : 3;
     const regel = K.vreemdeRegel(bytes, index, classes, new Set([1]), K.GEEN_VERTREK);
     assert.deepEqual([...regel.vervallen].sort(), [2, 6]);
-    assert.equal(regel.verwacht(index.chunkOf('4')), "\n#4=IFCRELASSOCIATESDOCUMENT('0000000000000000000004',$,$,$,( #3 ),#5);");
-    assert.equal(regel.verwacht(index.chunkOf('8')), null, 'een #2 in tekst is geen verwijzing');
-    assert.equal(regel.verwacht(index.chunkOf('3')), null);
+    const b: BronKern = { bytes, classes };
+    const stuk = (id: string) => index.chunkOf(id);
+    const tekstVan = (id: string) => latin1(bytes.subarray(index.start(stuk(id)), index.end(stuk(id))));
+    const uit = (aanpassingen: [string, string][], weg: string[]) =>
+      herbouw(index, bytes, new Map(aanpassingen.map(([id, t]) => [stuk(id), t])), new Set(weg.map(stuk)));
+    const ingekort: [string, string] = ['4', "\n#4=IFCRELASSOCIATESDOCUMENT('0000000000000000000004',$,$,$,( #3 ),#5);"];
+    const goed = oraakel2(b, uit([ingekort], ['1', '2', '6']), new Set([1]));
+    assert.ok(goed.ok, `de verwachte uitvoer: ${goed.voorbeelden.join(' | ')}`);
+    assert.ok(goed.verklaard.some(v => v.startsWith('#4 ') && v.endsWith('(#2)')), goed.verklaard.join(' | '));
+    assert.deepEqual(goed.verklaard.filter(v => v.includes('vervalt')).map(v => v.split(' ')[0]), ['#2', '#6']);
+    const houdt = oraakel2(b, uit([], ['1', '2', '6']), new Set([1]));
+    assert.ok(!houdt.ok && houdt.voorbeelden.some(v => v.startsWith('#4 ') && v.includes('houdt #2')), houdt.voorbeelden.join(' | '));
+    const tekstGeknipt = oraakel2(b, uit([ingekort, ['8', tekstVan('8').replace("IFCLABEL('#2')", "IFCLABEL('')")]], ['1', '2', '6']), new Set([1]));
+    assert.ok(!tekstGeknipt.ok && tekstGeknipt.voorbeelden.some(v => v.startsWith('#8 ')), 'een #2 in tekst is geen verwijzing en blijft staan');
+    const zonderMuur = oraakel2(b, uit([ingekort], ['1', '2', '3', '6']), new Set([1]));
+    assert.ok(!zonderMuur.ok && zonderMuur.diffKind === 'ontbrekend', '#3 verliest geen verwijzing en blijft staan');
+    const zesBlijft = oraakel2(b, uit([ingekort], ['1', '2']), new Set([1]));
+    assert.ok(!zesBlijft.ok && zesBlijft.voorbeelden.some(v => v.startsWith('#6 ') && v.includes('vervalt')), zesBlijft.voorbeelden.join(' | '));
   });
 
   await check('ifcx-schrijffout is een failure, ook als de IFC-merge een verwachte weigering gaf', () => {
@@ -849,13 +866,13 @@ async function main(): Promise<void> {
     const invoer = join(uit, 'fail-1.ifc');
     writeFileSync(invoer, 'INVOER');
     const kopieën = [{ bron: join(ronde, 'uit.ifc'), extensie: 'ifc' }, { bron: join(ronde, 'uit.ifcx'), extensie: 'ifcx' }];
-    assert.equal(A.bewaarFaal(uit, n => `{"nummer":${n}}`, kopieën), 2, 'het nummer van fail-1.ifc is bezet');
+    assert.equal(A.bewaarFaal(uit, n => `{"nummer":${n}}`, kopieën, [invoer]), 2, 'het nummer van fail-1.ifc is bezet');
     assert.equal(readFileSync(invoer, 'utf8'), 'INVOER');
     assert.deepEqual(['json', 'ifc', 'ifcx'].map(e => readFileSync(join(uit, `fail-2.${e}`), 'utf8')), ['{"nummer":2}', 'EXPORT', 'IFCX']);
     writeFileSync(join(uit, 'fail-3.ifcx.bak'), 'ANDER');
-    assert.equal(A.bewaarFaal(uit, n => `{"nummer":${n}}`, kopieën), 4, 'elke extensie reserveert het nummer');
+    assert.equal(A.bewaarFaal(uit, n => `{"nummer":${n}}`, kopieën, [invoer]), 4, 'elke extensie reserveert het nummer');
     assert.equal(readFileSync(join(uit, 'fail-3.ifcx.bak'), 'utf8'), 'ANDER');
-    assert.equal(A.bewaarFaal(uit, n => `{"nummer":${n}}`, kopieën, 1), 5, 'een bezet nummer wordt overgeslagen, ook als de telling achterloopt');
+    assert.equal(A.bewaarFaal(uit, n => `{"nummer":${n}}`, kopieën, [invoer], 1), 5, 'een bezet nummer wordt overgeslagen, ook als de telling achterloopt');
     assert.equal(readFileSync(invoer, 'utf8'), 'INVOER');
     assert.ok(!existsSync(join(uit, 'fail-1.json')), 'een halve reservering wordt opgeruimd');
     assert.deepEqual(readdirSync(uit).sort(), ['fail-1.ifc', 'fail-2.ifc', 'fail-2.ifcx', 'fail-2.json', 'fail-3.ifcx.bak',
@@ -1057,6 +1074,233 @@ async function main(): Promise<void> {
     assert.deepEqual([...(recht.moet.get(5) ?? [])], [1]);
     assert.deepEqual([...K.vertrekrechten(bron, stand('g', 'p')).moet.get(5) ?? []], [3]);
     assert.equal(K.vertrekrechten(bron, stand('g', null)).moet.size, 0);
+  });
+
+  await check('R5.1 elk uitvoerpad wordt vooraf getoetst en exclusief gemaakt: zelfde pad, harde link, symlink en bestaand bestand worden geweigerd', () => metMap(async map => {
+    const invoer = join(map, 'project.ifc');
+    copyFileSync(bonsai, invoer);
+    const origineel = readFileSync(invoer);
+    const ongewijzigd = () => assert.deepEqual(readFileSync(invoer), origineel, 'de invoer bleef bytegelijk');
+    const soort = (actie: () => unknown) => {
+      try { actie(); } catch (err) { return err instanceof A.UitvoerBotsing ? err.soort : `anders: ${String(err)}`; }
+      return 'geen';
+    };
+    linkSync(invoer, join(map, 'hard.json'));
+    symlinkSync(invoer, join(map, 'zacht.json'));
+    symlinkSync(join(map, 'nergens'), join(map, 'los.json'));
+    writeFileSync(join(map, 'oud.json'), 'OUD');
+    assert.equal(soort(() => A.reserveerUitvoer(invoer, [invoer])), 'zelfde-pad');
+    assert.equal(soort(() => A.reserveerUitvoer(join(map, 'hard.json'), [invoer])), 'zelfde-bestand');
+    assert.equal(soort(() => A.reserveerUitvoer(join(map, 'zacht.json'), [invoer])), 'zelfde-pad');
+    assert.equal(soort(() => A.reserveerUitvoer(join(map, 'los.json'), [invoer])), 'symlink');
+    assert.equal(soort(() => A.reserveerUitvoer(join(map, 'oud.json'), [invoer])), 'bestaat');
+    assert.ok(!existsSync(join(map, 'nergens')), 'een losse symlink wordt niet gevolgd');
+    assert.equal(readFileSync(join(map, 'oud.json'), 'utf8'), 'OUD');
+    ongewijzigd();
+    const fd = A.reserveerUitvoer(join(map, 'nieuw.json'), [invoer]);
+    closeSync(fd);
+    assert.equal(readFileSync(join(map, 'nieuw.json'), 'utf8'), '');
+    assert.equal(soort(() => A.controleerUitvoermap(map, [invoer])), 'invoer-binnen-map');
+    assert.equal(soort(() => A.controleerUitvoermap(join(map, 'sub'), [invoer])), 'geen');
+
+    const binnen = join(map, 'werk', 'hoofd-ronde-0');
+    mkdirSync(binnen, { recursive: true });
+    const startBinnen = join(binnen, 'start.ifc');
+    copyFileSync(bonsai, startBinnen);
+    const startBytes = readFileSync(startBinnen);
+    await assert.rejects(speelRonde({ round: 0, rng: mulberry32(1), werkRoot: join(map, 'werk'), vlaggen: true, pogingsLabel: 'hoofd',
+      start: { soort: 'vreemd', bestand: startBinnen, label: 'binnen', genSeed: 0, grootte: 0 }, edits: [] }),
+    (err: unknown) => err instanceof A.UitvoerBotsing && err.soort === 'invoer-binnen-map');
+    assert.deepEqual(readFileSync(startBinnen), startBytes, 'speelRonde ruimt de rondemap niet op over de invoer heen');
+    await assert.rejects(speelRonde({ round: 0, rng: mulberry32(1), werkRoot: join(map, 'werk'), vlaggen: true, pogingsLabel: 'hoofd',
+      start: { soort: 'vreemd', bestand: invoer, label: 'bestaat', genSeed: 0, grootte: 0 }, edits: [] }),
+    (err: unknown) => err instanceof A.UitvoerBotsing && err.soort === 'bestaat');
+    assert.deepEqual(readFileSync(startBinnen), startBytes);
+
+    const draai = (uit: string, start: string) => spawnSync(process.execPath,
+      ['scripts/run-ts.mjs', 'scripts/testmachine-804/run.ts', '--seed', '1', '--rounds', '1', '--flags', 'off', '--out', uit, '--start', start],
+      { cwd: root, encoding: 'utf8', timeout: 300_000 });
+    for (const [naam, maak] of [
+      ['summary.json', (doel: string) => linkSync(invoer, doel)],
+      ['runs.jsonl', (doel: string) => linkSync(invoer, doel)],
+      ['summary.json', (doel: string) => symlinkSync(invoer, doel)],
+      ['runs.jsonl', (doel: string) => symlinkSync(invoer, doel)],
+    ] as const) {
+      const uit = mkdtempSync(join(map, 'uit-'));
+      const start = join(uit, 'project.ifc');
+      linkSync(invoer, start);
+      maak(join(uit, naam));
+      const r = draai(uit, start);
+      assert.equal(r.status, 2, `${naam}: ${r.stdout}\n${r.stderr}`);
+      assert.ok(/UitvoerBotsing|geweigerd/.test(r.stderr), r.stderr);
+      ongewijzigd();
+      assert.deepEqual(readdirSync(uit).sort(), ['project.ifc', naam].sort(), `${naam}: geen halve reservering blijft achter`);
+    }
+    const schoon = join(map, 'schoon');
+    mkdirSync(schoon);
+    const startSchoon = join(schoon, 'project.ifc');
+    copyFileSync(bonsai, startSchoon);
+    const eerste = draai(schoon, startSchoon);
+    assert.equal(eerste.status, 0, `${eerste.stdout}\n${eerste.stderr}`);
+    const samenvatting = readFileSync(join(schoon, 'summary.json'), 'utf8');
+    assert.equal((JSON.parse(samenvatting) as { totaal: number }).totaal, 1);
+    assert.deepEqual(readFileSync(startSchoon), readFileSync(bonsai));
+    const tweede = draai(schoon, startSchoon);
+    assert.equal(tweede.status, 2, 'een tweede run in dezelfde map schrijft niet over de eerste heen');
+    assert.equal(readFileSync(join(schoon, 'summary.json'), 'utf8'), samenvatting);
+    assert.deepEqual(readFileSync(startSchoon), readFileSync(bonsai));
+  }));
+
+  await check('R5.2 de vreemde stukken houden in de uitvoer hun onderlinge bronvolgorde; alleen P-stukken en nieuwe ids staan buiten die volgorde', () => metMap(async map => {
+    const hostA = await maakHost(map, true);
+    const startPad = join(map, 'bonsai.ifc');
+    copyFileSync(bonsai, startPad);
+    assert.ok((await callTool(hostA, 'planner_import_schedule', { path: startPad })).ok);
+    const taak = hostA.app.store.getState().tasks.find(t => t.name === 'Wand A bouwen')!;
+    const hernoem: EditSpec = { tool: 'planner_update_tasks', args: { updates: [{ id: taak.id, fields: { name: 'Wand A metselen' } }] } };
+    const ronde = (label: string, mutatie?: (tekst: string) => string) => speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map,
+      vlaggen: true, pogingsLabel: label, start: { soort: 'vreemd', bestand: bonsai, label: 'Bonsai', genSeed: 0, grootte: 0 }, edits: [hernoem],
+      naExport: mutatie ? (formaat, pad) => { if (formaat === 'ifc') writeFileSync(pad, latin1Bytes(mutatie(latin1(readFileSync(pad))))); } : undefined });
+    const schoon = await ronde('schoon');
+    assert.ok(schoon.signature === null && schoon.oraakel2.vanToepassing && schoon.oraakel2.ok, JSON.stringify(schoon.signature));
+    const export_ = latin1(readFileSync(join(schoon.rondeMap, 'uit.ifc')));
+    const r1 = stukRegel(1, export_)!, r2 = stukRegel(2, export_)!;
+    const gewisseld = await ronde('gewisseld', t => vervangEens(vervangEens(vervangEens(t, r1, '\n#90001=PLEK'), r2, r1), '\n#90001=PLEK', r2));
+    assert.ok(gewisseld.heropenIfcOk && gewisseld.oraakel1Ifc?.ok, 'heropenen en orakel 1 zien de wissel niet');
+    assert.ok(!gewisseld.oraakel2.ok && gewisseld.oraakel2.diffKind === 'volgorde' && gewisseld.oraakel2.volgorde > 0, gewisseld.oraakel2.voorbeelden.join(' | '));
+    assert.ok(gewisseld.oraakel2.voorbeelden.some(v => v.startsWith('#2 staat in de uitvoer vóór #1')), gewisseld.oraakel2.voorbeelden.join(' | '));
+    assert.equal(gewisseld.signature?.orakel, 'oraakel2');
+    const r5 = stukRegel(5, export_)!, r91 = stukRegel(91, export_)!;
+    const overgestoken = await ronde('overgestoken', t => vervangEens(vervangEens(t, r5, ''), r91, `${r91}${r5}`));
+    assert.ok(!overgestoken.oraakel2.ok && overgestoken.oraakel2.diffKind === 'volgorde', overgestoken.oraakel2.voorbeelden.join(' | '));
+    assert.ok(overgestoken.oraakel2.voorbeelden.some(v => v.endsWith('vóór #5, in de bron erna')), overgestoken.oraakel2.voorbeelden.join(' | '));
+  }));
+
+  await check('R5.3 STEP-tekst in schrijver-JSON wordt helemaal gedecodeerd en met de schrijvercodering vergeleken', () => {
+    const voor = gegenereerdDomein();
+    voor.customTaskTypes = [{ id: 'tt-q', name: 'Quote "me" O\'Hara \\ é ✓', color: '#123456' }];
+    voor.tasks[0].customTaskTypeId = 'tt-q';
+    const canon = canonDeel(voor);
+    const regel = canon.split('\n').find(r => r.startsWith('#IFCPROPERTYSINGLEVALUE:_ps_tasktypes_json='));
+    assert.ok(regel, 'de schrijver schrijft TaskTypes');
+    assert.ok(regel.includes('\\\\"') && regel.includes("''") && regel.includes('\\\\u00e9'), `de schrijver codeert aanhalingsteken, apostrof en é: ${regel}`);
+    const m = /IFCTEXT\(('(?:[^']|'')*')\)/.exec(regel)!;
+    const json = JSON.parse(K.stapTekst(m[1].slice(1, -1))) as Record<string, unknown>;
+    const keer = (v: unknown): unknown => Array.isArray(v) ? v.map(keer)
+      : v !== null && typeof v === 'object' ? Object.fromEntries(Object.entries(v as Record<string, unknown>).reverse().map(([k, w]) => [k, keer(w)])) : v;
+    const met = (waarde: unknown) => vervangEens(canon, regel, vervangEens(regel, m[1], ifcJson(waarde)));
+    assert.notEqual(met(keer(json)), canon);
+    assert.ok(oraakel1(canon, met(keer(json))).ok, `omgekeerde sleutelvolgorde telt niet: ${oraakel1(canon, met(keer(json))).diffs.join(' | ')}`);
+    const zonderAscii = vervangEens(canon, regel, vervangEens(regel, m[1], ifcStr(JSON.stringify(keer(json)))));
+    assert.ok(oraakel1(canon, zonderAscii).ok, 'é als \\X2\\-codering in plaats van \\u00e9 telt niet: dezelfde waarde');
+    const anders = JSON.parse(JSON.stringify(json).replace('Quote \\"me\\"', 'Quote \\"you\\"')) as unknown;
+    assert.ok(!oraakel1(canon, met(anders)).ok, 'een andere naam telt wel');
+    assert.equal(K.stapTekst("O''Hara \\\\ \\X2\\00E9\\X0\\ \\X\\E9 \\S\\i"), "O'Hara \\ é é é");
+  });
+
+  const GLOBALID = K.GLOBALID_GEWIJZIGD;
+  const metVasteKlok = async <T>(actie: () => Promise<T>): Promise<T> => {
+    const echteDate = globalThis.Date;
+    const vast = '2026-11-30T12:00:00.000Z';
+    class VasteDate extends echteDate {
+      constructor(...args: unknown[]) {
+        super(...((args.length === 0 ? [vast] : args) as [number, number]));
+      }
+      static override now(): number {
+        return echteDate.parse(vast);
+      }
+    }
+    globalThis.Date = VasteDate as DateConstructor;
+    try { return await actie(); } finally { globalThis.Date = echteDate; }
+  };
+  const vervanger = (soort: string, n: number) => `${n}Vervangen${soort}`.padEnd(22, '0').slice(0, 22);
+  const bonsaiIds = async (map: string) => {
+    const host = await maakHost(map, true);
+    const pad = join(map, 'ids.ifc');
+    copyFileSync(bonsai, pad);
+    assert.ok((await callTool(host, 'planner_import_schedule', { path: pad })).ok);
+    const st = host.app.store.getState();
+    const stap = (n: number) => st.tasks.find(t => st.ifcSource!.stepIds[`task:${t.id}`] === n)!.id;
+    return { t104: stap(104), t108: stap(108), t131: stap(131), ploeg: st.resources.find(r => r.name === 'Metselploeg')!.id };
+  };
+  const ankerGuid = (u: K.RondeUitkomst, anker: string) => {
+    const gevonden = [...u.ankers.guids].filter(([, a]) => a === anker).map(([g]) => g);
+    assert.equal(gevonden.length, 1, `precies één GlobalId met anker ${anker}: ${[...u.ankers.guids.values()].join(', ')}`);
+    return gevonden[0];
+  };
+  const domeinId = (u: K.RondeUitkomst, anker: string) => {
+    const gevonden = [...u.ankers.domein].filter(([, a]) => a === anker).map(([id]) => id);
+    assert.equal(gevonden.length, 1, `precies één id met anker ${anker}`);
+    return gevonden[0];
+  };
+  type Herschrijving = { soort: string; wat: 'GlobalId' | 'id'; anker: string; edits: EditSpec[]; oud: (u: K.RondeUitkomst) => string };
+  const soorten = (ids: Awaited<ReturnType<typeof bonsaiIds>>): Herschrijving[] => [
+    { soort: 'tasks', wat: 'GlobalId', anker: '@edit-0-tasks-tmp-g', edits: [{ tool: 'planner_add_tasks', args: { tasks: [{ tempId: 'tmp-g', name: 'GlobalId-proef', duration: 2 }] } }],
+      oud: u => ankerGuid(u, 'task_@edit-0-tasks-tmp-g') },
+    { soort: 'tasks', wat: 'id', anker: '@edit-0-tasks-tmp-i', edits: [{ tool: 'planner_add_tasks', args: { tasks: [{ tempId: 'tmp-i', name: 'Id-proef', duration: 2 }] } }],
+      oud: u => domeinId(u, '@edit-0-tasks-tmp-i') },
+    { soort: 'sequences', wat: 'GlobalId', anker: '@edit-0-sequences-0', edits: [{ tool: 'planner_add_dependencies', args: { dependencies: [{ predecessorId: ids.t104, successorId: ids.t131, type: 'FINISH_START', lag: 2 }] } }],
+      oud: u => ankerGuid(u, 'seq_@edit-0-sequences-0') },
+    { soort: 'resources', wat: 'GlobalId', anker: GLOBALID, edits: [], oud: () => '1RAmjWsPoBqSfsFswNCJJX' },
+    { soort: 'calendars', wat: 'GlobalId', anker: GLOBALID, edits: [], oud: () => '0tAf9Pro8HXUDjm$Q9TnIV' },
+    { soort: 'baselines', wat: 'id', anker: '@edit-0-baselines-0', edits: [{ tool: 'planner_save_baseline', args: { name: 'Proefbasis' } }],
+      oud: u => domeinId(u, '@edit-0-baselines-0') },
+  ];
+
+  await check('R5.4 elke objectsoort wordt na heropenen zonder GlobalId aan haar identiteit gekoppeld; een herschreven GlobalId of id in de bytes geeft over replays dezelfde fout', () => metMap(async map => {
+    const ids = await bonsaiIds(map);
+    for (const { soort, wat, anker, edits, oud } of soorten(ids)) {
+      const label = `${soort}-${wat}`;
+      const nieuw = (n: number) => (wat === 'GlobalId' ? vervanger(soort, n) : `${n}-vervangen-id-${soort}`);
+      const speel = (n: number): SpeelFn => (e, poging) => speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map, vlaggen: true,
+        pogingsLabel: `${label}-${poging}`, start: { soort: 'vreemd', bestand: bonsai, label: 'Bonsai', genSeed: 0, grootte: 0 }, edits: e,
+        naExport: (formaat, pad, u) => {
+          if (formaat !== 'ifc') return;
+          const tekst = latin1(readFileSync(pad));
+          const waarde = oud(u);
+          assert.ok(tekst.includes(waarde), `${label}: ${waarde} staat in de export`);
+          writeFileSync(pad, latin1Bytes(tekst.split(waarde).join(nieuw(n))));
+        } });
+      const klok = soort === 'baselines' ? metVasteKlok : <T>(actie: () => Promise<T>) => actie();
+      const a = await klok(() => speel(1)(edits, 'een')), b = await klok(() => speel(2)(edits, 'twee'));
+      assert.ok(a.heropenIfcOk && a.oraakel1Ifc && !a.oraakel1Ifc.ok && a.signature?.stage === 'ifc' && a.signature.orakel === 'oraakel1',
+        `${label}: ${JSON.stringify(a.signature)} ${a.heropenIfcError ?? ''} ${a.editResultaten.map(r => `${r.code} ${r.error}`).join(' | ')}`);
+      const regels = K.verankerdeRegels(a.oraakel1Ifc.volledig!, a, a.ankersNa.ifc);
+      const regelsB = b.oraakel1Ifc ? K.verankerdeRegels(b.oraakel1Ifc.volledig!, b, b.ankersNa.ifc) : [];
+      assert.ok(zelfdeSignature(a.signature, b.signature), `${label}: ${regels.filter(r => !regelsB.includes(r)).join(' | ')} //// ${regelsB.filter(r => !regels.includes(r)).join(' | ')}`);
+      assert.ok(regels.some(r => r.includes(anker)), `${label}: ${regels.join(' | ')}`);
+      assert.ok(!regels.some(r => r.includes(nieuw(1))), `${label}: de vervangende waarde staat niet in de vingerafdruk: ${regels.join(' | ')}`);
+      if (soort === 'sequences') {
+        const r = await shrink({ round: 0, start: a.start, edits, werkRoot: map, vlaggen: true, signature: a.signature! }, speel(3), { teller: 0 });
+        assert.ok(r.reproductie, 'de volle replay met een andere vervangende GlobalId geeft dezelfde fout');
+      }
+    }
+  }));
+
+  await check('R5.4c een toewijzing heeft geen eigen GlobalId; haar willekeurige id wordt na heropenen aan haar edit- of open-identiteit gekoppeld', () => metMap(async map => {
+    const ids = await bonsaiIds(map);
+    const edits: EditSpec[] = [{ tool: 'planner_manage_assignments', args: { actions: [{ action: 'add', taskId: ids.t108, resourceId: ids.ploeg, unitsPerDay: 1.25 }] } }];
+    const ronde = async (label: string) => {
+      const heropend: string[] = [];
+      const u = await speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map, vlaggen: true, pogingsLabel: label,
+        start: { soort: 'vreemd', bestand: bonsai, label: 'Bonsai', genSeed: 0, grootte: 0 }, edits,
+        naExport: (formaat, pad) => { if (formaat === 'ifc') writeFileSync(pad, latin1Bytes(vervangEens(latin1(readFileSync(pad)), "'1.25|UNIFORM'", "'2.5|UNIFORM'"))); },
+        naHeropenen: (formaat, host) => { if (formaat === 'ifc') heropend.push(...host.app.store.getState().assignments.map(a => a.id)); } });
+      return { u, namen: heropend.map(id => u.ankersNa.ifc.domein.get(id)).sort() };
+    };
+    const a = await ronde('een'), b = await ronde('twee');
+    assert.ok(a.u.oraakel1Ifc && !a.u.oraakel1Ifc.ok && a.u.signature?.orakel === 'oraakel1', JSON.stringify(a.u.signature));
+    assert.ok(zelfdeSignature(a.u.signature, b.u.signature), `${JSON.stringify(a.u.signature)} / ${JSON.stringify(b.u.signature)}`);
+    assert.ok(a.namen.length >= 2 && a.namen.every(n => n !== undefined && n.startsWith('@')), `elke heropende toewijzing heeft een stabiele naam: ${a.namen.join(', ')}`);
+    assert.ok(a.namen.includes('@edit-0-assignments-0'), a.namen.join(', '));
+    assert.deepEqual(a.namen, b.namen);
+  }));
+
+  await check('R5.4b de koppeling gaat op id, dan op merk, dan op volgorde, per soort', () => {
+    const o = (soort: K.ObjectSoort, id: string, merk?: string): K.CanonObject => ({ soort, id, merk });
+    const voor = [o('sequences', 'seq-oud', 'm1'), o('sequences', 'seq-nieuw', 'm2'), o('tasks', 't1', 'mt'), o('assignments', 'a1', 'x'), o('assignments', 'a2', 'y')];
+    const na = [o('assignments', 'b2', 'y'), o('sequences', 'seq-ifc-anders', 'm9'), o('sequences', 'seq-oud', 'm1'), o('tasks', 't1', 'gewijzigd'), o('assignments', 'b1', 'z')];
+    assert.deepEqual([...K.koppel(voor, na)].sort(), [['b1', 'a1'], ['b2', 'a2'], ['seq-ifc-anders', 'seq-nieuw'], ['seq-oud', 'seq-oud'], ['t1', 't1']]);
   });
 
   console.log(`testmachine-804 zelftests: ${passed} geslaagd, ${failedCount} fouten`);
