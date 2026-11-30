@@ -85,7 +85,7 @@ export const DEFAULT_TABLE_REPORT_OPTIONS: TableReportOptions = {
   wbsSummaryTaskSource: { kind: 'all' },
 };
 
-export const TABLE_REPORT_PERIOD_KEYS = ['lookAheadPeriod', 'progressPeriod', 'resourceLoadPeriod', 'resourceAssignmentPeriod'] as const;
+const TABLE_REPORT_PERIOD_KEYS = ['lookAheadPeriod', 'progressPeriod', 'resourceLoadPeriod', 'resourceAssignmentPeriod'] as const;
 export type TableReportPeriodKey = (typeof TABLE_REPORT_PERIOD_KEYS)[number];
 
 export interface ResourceGanttReportOptions {
@@ -117,7 +117,7 @@ export const REPORT_DEFAULT_COLUMNS: readonly string[] = [
 export const REPORT_REQUIRED_COLUMN = 'task.name';
 export const REPORT_MAX_COLUMNS = 24;
 
-export type ReportSidebarMode = 'open' | 'rail';
+type ReportSidebarMode = 'open' | 'rail';
 
 export const REPORT_STUDIO_STEPS = ['tasks', 'columns', 'bars', 'page', 'headerFooter'] as const;
 export type ReportStudioStep = typeof REPORT_STUDIO_STEPS[number];
@@ -197,7 +197,7 @@ export const DEFAULT_REPORT_SETTINGS: ReportSettings = {
   paperHintSeen: false,
 };
 
-export function defaultReportColumns(showCompletion: boolean): string[] {
+function defaultReportColumns(showCompletion: boolean): string[] {
   return REPORT_DEFAULT_COLUMNS.filter(id => showCompletion || id !== 'task.time.completion');
 }
 
@@ -216,7 +216,7 @@ export function parseReportColumns(raw: unknown): string[] | undefined {
   return ids.slice(0, REPORT_MAX_COLUMNS);
 }
 
-export function parseReportLayoutId(raw: unknown): string | undefined {
+function parseReportLayoutId(raw: unknown): string | undefined {
   if (typeof raw !== 'string' || raw.length > 200) return undefined;
   // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001f\u007f]/.test(raw)) return undefined;
@@ -326,7 +326,7 @@ function parseResourceGanttOptions(raw: unknown): ResourceGanttReportOptions {
   };
 }
 
-export interface CustomReportFontRef {
+interface CustomReportFontRef {
   name: string;
   rev: number;
 }

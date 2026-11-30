@@ -1,3 +1,4 @@
+import { errorText } from '@/utils/errors';
 import { appStoreContext, useAppStore, type AppStoreContext } from '@/state/appStore';
 import { mcpTransactions } from '@/state/mcpTransaction';
 import { createMcpTransactions, type McpTransactions } from '@/state/runtime/createMcpTransactions';
@@ -121,7 +122,7 @@ function mapRustState(state: string): McpServerStatus['state'] {
   }
 }
 
-export interface StatusHandlerDeps {
+interface StatusHandlerDeps {
   setStatus: (status: McpServerStatus) => void;
 }
 
@@ -137,7 +138,7 @@ export function createStatusHandler(
   };
 }
 
-export interface AttemptStartDeps {
+interface AttemptStartDeps {
   invoke: (cmd: string, args: Record<string, unknown>) => Promise<unknown>;
   setStatus: (status: McpServerStatus) => void;
   port: number;
@@ -149,7 +150,7 @@ export async function attemptBridgeStart(deps: AttemptStartDeps): Promise<boolea
     await deps.invoke('mcp_bridge_start', { port: deps.port, token: deps.token });
     return true;
   } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
+    const message = errorText(e);
     deps.setStatus({ state: 'port-busy', port: deps.port, message });
     return false;
   }
@@ -169,7 +170,7 @@ export interface BridgeDeps {
   onBridgeStopped?: () => void | Promise<void>;
 }
 
-export interface BridgeController {
+interface BridgeController {
   start: () => Promise<void>;
   stop: () => Promise<void>;
   restart: () => Promise<void>;

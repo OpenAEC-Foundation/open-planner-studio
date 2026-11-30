@@ -32,7 +32,7 @@ export function clampTimephasedRegularRecordCount(count: number): number {
   return Math.min(Math.max(count, 0), MAX_TIMEPHASED_REGULAR_RECORDS);
 }
 
-export const MAX_TIMEPHASED_IRREGULAR_RECORDS = 5_000;
+const MAX_TIMEPHASED_IRREGULAR_RECORDS = 5_000;
 
 export const MAX_TIMEPHASED_PLANNED_RECORDS = 20_000;
 

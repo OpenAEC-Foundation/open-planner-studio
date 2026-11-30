@@ -1,10 +1,11 @@
+import { errorText } from '@/utils/errors';
 import { isTauri } from '@/utils/platform';
 import { GITHUB_REPO } from '@/services/githubRepo';
 import { flushRecoveryNow } from '@/services/recovery/recoveryFlush';
 import { closeProjectFileWrites } from '@/services/fileAccess/writeCoordinator';
 import { claimShutdownWhenFree } from '@/services/appQuit/shutdownPhase';
 
-export interface UpdateInfo {
+interface UpdateInfo {
   version: string;
   body: string;
   date?: string;
@@ -64,7 +65,7 @@ export async function checkForUpdates(
     onStatus?.({ kind: 'available', info });
     return info;
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorText(err);
     if (!silent) {
       onStatus?.({ kind: 'error', message });
     }
@@ -130,7 +131,7 @@ export async function downloadAndInstall(
     onStatus?.({ kind: 'restarting' });
     await relaunch();
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorText(err);
     onStatus?.({ kind: 'error', message });
   } finally {
     reopenWrites?.();

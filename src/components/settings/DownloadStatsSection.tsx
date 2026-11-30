@@ -1,3 +1,4 @@
+import { errorText } from '@/utils/errors';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatDisplayDate } from '@/i18n/dateFormat';
@@ -30,7 +31,7 @@ export function DownloadStatsSection() {
       const result = await loadDownloadStats({ force });
       setEntry({ fetchedAt: result.fetchedAt, stats: result.stats });
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     } finally {
       setLoading(false);
     }

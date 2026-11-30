@@ -71,7 +71,7 @@ export async function searchDependentProjectsManually(labels?: ImportLabels): Pr
 const autoSearched = new Set<string>();
 const autoSearching = new Set<string>();
 
-export interface AutoSearchDeps {
+interface AutoSearchDeps {
   resolveRef?: (project: { id: string; dependentProjectsFolder?: string }) => Promise<DependentFolderRef | null>;
   read?: (ref: DependentFolderRef) => Promise<DependentFolderFile[]>;
 }

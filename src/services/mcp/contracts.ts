@@ -1,7 +1,7 @@
 import type { AppStoreContext } from '@/state/appStore';
 import type { McpTransactions } from '@/state/runtime/createMcpTransactions';
 
-export interface McpRecomputedRemainingWork {
+interface McpRecomputedRemainingWork {
   taskId: string;
   taskName: string;
   assignmentId: string;
@@ -48,7 +48,7 @@ export interface McpToolErr {
 export type McpToolResult = McpToolOk | McpToolErr;
 
 export type EnsureBackupFn = (docId: string, kind: McpToolDef['kind']) => Promise<string | null>;
-export type MarkDuplicateBornFn = (docId: string) => void;
+type MarkDuplicateBornFn = (docId: string) => void;
 
 export interface McpBackupBinding {
   ensureBackup: EnsureBackupFn;

@@ -12,7 +12,7 @@ export function parseFlexibleDate(raw: string): string | null {
 
 export type SegKind = 'day' | 'month' | 'year';
 
-export interface SegmentDef {
+interface SegmentDef {
   kind: SegKind;
   maxLen: number;
   labelKey: 'dateInput.day' | 'dateInput.month' | 'dateInput.year';
@@ -50,7 +50,7 @@ export function isoToSegments(iso: string): SegState {
   return { day: m[3], month: m[2], year: m[1] };
 }
 
-export type SegStatus = 'empty' | 'incomplete' | 'valid' | 'invalid';
+type SegStatus = 'empty' | 'incomplete' | 'valid' | 'invalid';
 
 export function computeSeg(seg: SegState): { status: SegStatus; iso: string | null } {
   const filled = [seg.day, seg.month, seg.year].filter(v => v !== '').length;
@@ -62,9 +62,9 @@ export function computeSeg(seg: SegState): { status: SegStatus; iso: string | nu
 
 export type DateCommitMode = 'live' | 'blur';
 
-export type DateCommitPhase = 'typing' | 'finish';
+type DateCommitPhase = 'typing' | 'finish';
 
-export type DateCommitResolution =
+type DateCommitResolution =
   | { kind: 'idle' }
   | { kind: 'write'; iso: string }
   | { kind: 'revert' }

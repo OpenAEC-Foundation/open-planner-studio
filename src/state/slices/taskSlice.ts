@@ -66,7 +66,7 @@ import type { ProgressConflictChoices, ProgressImportPlan, ProgressOverrides, Pr
 import type { ProgressPlanDeps } from '@/services/progressImport';
 import { notifyForeignLinksDropped } from '../foreignLinksNotice';
 
-export interface PhaseAssignmentOptions {
+interface PhaseAssignmentOptions {
   phaseAssignments?: PhaseAssignmentMode;
   answered?: boolean;
 }
@@ -125,7 +125,7 @@ export interface TaskSlice {
   ) => ProgressImportPlan;
 }
 
-export interface ProgressImportEntryOptions {
+interface ProgressImportEntryOptions {
   today?: string;
   conflictChoices?: ProgressConflictChoices;
 }

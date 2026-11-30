@@ -15,7 +15,7 @@ export interface GridSelectionState {
   activeTaskId: string | null;
 }
 
-export type GridSelectionGesture = 'replace' | 'extend' | 'toggle-task';
+type GridSelectionGesture = 'replace' | 'extend' | 'toggle-task';
 
 export function createEmptyGridSelection(): GridSelectionState {
   return { active: null, anchor: null, range: null, selectedTaskIds: [], activeTaskId: null };

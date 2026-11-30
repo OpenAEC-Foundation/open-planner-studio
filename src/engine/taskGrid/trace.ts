@@ -3,7 +3,7 @@ import { traceFrom } from '@/engine/scheduler/graphWalk';
 import type { CPMResult } from '@/engine/scheduler/CPMSolver';
 import type { Sequence } from '@/types/sequence';
 
-export type TaskTraceMode = 'off' | 'predecessors' | 'successors' | 'both';
+type TaskTraceMode = 'off' | 'predecessors' | 'successors' | 'both';
 
 export interface TaskTrace {
   focusId: string;
@@ -13,7 +13,7 @@ export interface TaskTrace {
   drivenSuccessors: readonly string[];
 }
 
-export type TaskTraceRole =
+type TaskTraceRole =
   | 'focus'
   | 'predecessor-driving'
   | 'predecessor'

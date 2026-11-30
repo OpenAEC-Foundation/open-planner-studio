@@ -8,7 +8,7 @@ export const MCP_DISCOVERY_DIR_MODE = 0o700;
 
 export const MCP_DISCOVERY_TMP_SUFFIX = '.tmp';
 
-export interface McpRuntimeFile {
+interface McpRuntimeFile {
   formatVersion: 1;
   pid: number;
   port: number;
@@ -17,7 +17,7 @@ export interface McpRuntimeFile {
   startedAt: string;
 }
 
-export interface McpOpenFilesFile {
+interface McpOpenFilesFile {
   formatVersion: 1;
   pid: number;
   appVersion: string;
@@ -66,7 +66,7 @@ export function mcpDiscoveryNames(devInstance: string | null | undefined): McpDi
   return { runtime: `runtime${suffix}.json`, openFiles: `open-files${suffix}.json` };
 }
 
-export interface RuntimeFileInput {
+interface RuntimeFileInput {
   pid: number;
   port: number;
   token: string;
@@ -85,7 +85,7 @@ export function buildRuntimeFile(input: RuntimeFileInput): McpRuntimeFile {
   };
 }
 
-export interface OpenFilesInput {
+interface OpenFilesInput {
   pid: number;
   appVersion: string;
   updatedAt: Date;
@@ -131,7 +131,7 @@ export function openFilePathsFromDocuments(docs: readonly DiscoveryDocumentField
   return out;
 }
 
-export type DiscoveryRead<T> =
+type DiscoveryRead<T> =
   | { status: 'missing' }
   | { status: 'valid'; file: T }
   | { status: 'unusable'; reason: string; pid: number | null };

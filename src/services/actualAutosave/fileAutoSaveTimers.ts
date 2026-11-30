@@ -1,7 +1,7 @@
 import { actualAutoSaveDelay } from './actualAutoSave';
 import type { FileAutoSaveController } from './fileAutoSave';
 
-export interface AutoSaveTimers {
+interface AutoSaveTimers {
   setTimeout: (fn: () => void, ms: number) => unknown;
   clearTimeout: (id: unknown) => void;
   now: () => number;
@@ -13,7 +13,7 @@ const realTimers: AutoSaveTimers = {
   now: () => Date.now(),
 };
 
-export interface FileAutoSaveSchedule {
+interface FileAutoSaveSchedule {
   request: () => void;
   textEntry: () => void;
   dispose: () => void;

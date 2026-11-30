@@ -19,7 +19,7 @@ export interface PaginateOptions {
   supersample?: number;
 }
 
-export function paginateCanvasToTile(
+function paginateCanvasToTile(
   canvas: HTMLCanvasElement,
   opts: PaginateOptions,
   pageIndex: number,

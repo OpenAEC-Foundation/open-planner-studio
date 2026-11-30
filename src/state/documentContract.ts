@@ -102,7 +102,7 @@ export type RecoveryDocInput = ImportResult & Pick<ReadImportResult, 'ifcxRefere
   ifcx?: RecoveryIfcxMark;
 };
 
-export interface RecoveryDocMeta {
+interface RecoveryDocMeta {
   id: string;
   filePath: string | null;
   siteFileId?: string | null;
@@ -117,7 +117,7 @@ export function recoveryInputFromParsed(parsed: ImportResult, meta: RecoveryDocM
   return { ...parsed, ...meta };
 }
 
-export type SnapshotRole =
+type SnapshotRole =
   | 'data'
   | 'derived'
   | 'none';

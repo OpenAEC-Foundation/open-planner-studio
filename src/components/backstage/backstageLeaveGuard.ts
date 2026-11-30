@@ -1,4 +1,4 @@
-export type BackstageLeaveGuard = (proceed: () => void) => boolean;
+type BackstageLeaveGuard = (proceed: () => void) => boolean;
 
 let current: BackstageLeaveGuard | null = null;
 

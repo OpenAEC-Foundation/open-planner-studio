@@ -7,7 +7,7 @@ function defaultResolveImage(src: string): string {
   return `${import.meta.env.BASE_URL}docs/${resolveHelpImagePath(src, 'en')}`;
 }
 
-export interface MiniMarkdownHandlers {
+interface MiniMarkdownHandlers {
   onNavigate: (target: string) => void;
   onOpenExample?: (file: string) => void;
   onOpenProject?: (assetName: string) => void;

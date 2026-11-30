@@ -18,14 +18,14 @@ import type { Sequence } from '@/types/sequence';
 import { isValidUnits } from '@/types/resource';
 import { isSummaryTask } from '@/utils/taskHierarchy';
 
-export interface ItemError {
+interface ItemError {
   id: string;
   reason: string;
 }
 
-export type GuardResult = { ok: true } | { ok: false; reason: string };
+type GuardResult = { ok: true } | { ok: false; reason: string };
 
-export type ProgressResult = { applied: true } | { applied: false; reason: string };
+type ProgressResult = { applied: true } | { applied: false; reason: string };
 
 type ReadableState = Pick<AppState, 'tasks' | 'sequences' | 'assignments'>;
 type ProgressState = ReadableState & Pick<AppState, 'calendars' | 'calendar' | 'project' | 'resources'>;

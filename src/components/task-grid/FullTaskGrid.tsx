@@ -216,7 +216,7 @@ function editorNeighbour(
   return row ? { rowKey: row.rowKey, columnId: cell.columnId } : undefined;
 }
 
-export interface TaskGridSurfaceProps {
+interface TaskGridSurfaceProps {
   surfaceId: TaskGridSurfaceId;
   baseHeaderHeight?: number;
   onPlainTaskClick?: (task: Task) => void;

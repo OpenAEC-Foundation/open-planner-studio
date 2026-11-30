@@ -14,19 +14,19 @@ export const BUILTIN_REPORT_COLUMNS: Readonly<Record<string, BuiltinPrintColumnK
   'task.time.completion': 'complete',
 };
 
-export function reportColumnAlign(descriptor: Pick<TaskColumnDescriptor, 'valueKind'>): 'left' | 'right' | 'center' {
+function reportColumnAlign(descriptor: Pick<TaskColumnDescriptor, 'valueKind'>): 'left' | 'right' | 'center' {
   if (descriptor.valueKind === 'number' || descriptor.valueKind === 'duration') return 'right';
   if (descriptor.valueKind === 'boolean') return 'center';
   return 'left';
 }
 
-export function reportColumnWidthLimits(descriptor: Pick<TaskColumnDescriptor, 'valueKind' | 'defaultWidth'>): { fallback: number; max: number } {
+function reportColumnWidthLimits(descriptor: Pick<TaskColumnDescriptor, 'valueKind' | 'defaultWidth'>): { fallback: number; max: number } {
   const fallback = Math.round(Math.min(140, Math.max(40, (descriptor.defaultWidth || 100) * 0.55)));
   const textLike = descriptor.valueKind === 'text' || descriptor.valueKind === 'tokens' || descriptor.valueKind === 'technical';
   return { fallback, max: textLike ? 220 : 120 };
 }
 
-export interface ResolvedReportColumns {
+interface ResolvedReportColumns {
   columns: PrintTableColumn[];
   missing: string[];
 }

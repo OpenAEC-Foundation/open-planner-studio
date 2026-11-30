@@ -236,7 +236,7 @@ export interface PropSpec {
   value: string;
 }
 
-export interface ReadProp {
+interface ReadProp {
   name: string;
   value: unknown;
   raw: string;
@@ -249,7 +249,7 @@ export interface PerTaskWriteOptions {
   exactMinutes?: ExactMinutesRecords;
 }
 
-export interface PerTaskPset {
+interface PerTaskPset {
   name: string;
   psetSeed: string;
   relSeed: string;

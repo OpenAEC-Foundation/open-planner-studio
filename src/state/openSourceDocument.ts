@@ -9,7 +9,7 @@ import type { DocumentPayload } from './documentContract';
 import { externalSourceFromImport, type ExternalSourceRead } from './externalSource';
 import { buildWriteIFCInput } from './ifcSaveInput';
 
-export interface OpenDocumentForSource {
+interface OpenDocumentForSource {
   id: string;
   payload: Pick<DocumentPayload, 'filePath' | 'siteFileId' | 'project' | 'isDirty'>;
 }
@@ -39,7 +39,7 @@ export function openSourceName(locator: ExternalSourceLocator, payload: Pick<Doc
   return payload.filePath ? basename(payload.filePath) : payload.project.name;
 }
 
-export interface UnsavedOpenSource {
+interface UnsavedOpenSource {
   key: string;
   fileName: string;
 }

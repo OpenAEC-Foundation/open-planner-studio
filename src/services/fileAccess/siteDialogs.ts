@@ -16,8 +16,8 @@ export type SiteSaveChoice =
   | { kind: 'local' }
   | null;
 
-export type SiteOpenAsker = (request: SiteOpenRequest) => Promise<SiteOpenChoice>;
-export type SiteSaveAsker = (request: SiteSaveRequest) => Promise<SiteSaveChoice>;
+type SiteOpenAsker = (request: SiteOpenRequest) => Promise<SiteOpenChoice>;
+type SiteSaveAsker = (request: SiteSaveRequest) => Promise<SiteSaveChoice>;
 
 const localOpen: SiteOpenAsker = () => Promise.resolve({ kind: 'local' });
 const localSave: SiteSaveAsker = () => Promise.resolve({ kind: 'local' });

@@ -11,7 +11,7 @@ export interface BaselineTask {
   milestoneKind?: MilestoneKind;
 }
 
-export interface BaselineOverlayEntry {
+interface BaselineOverlayEntry {
   start: string;
   finish: string;
   isMilestone: boolean;

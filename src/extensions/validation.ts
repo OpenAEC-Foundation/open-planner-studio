@@ -1,3 +1,4 @@
+import { errorText } from '@/utils/errors';
 import type {
   CatalogEntry,
   CatalogIssue,
@@ -11,7 +12,7 @@ import type {
 import { isRecord } from '@/utils/guards';
 import { KNOWN_PERMISSIONS } from './permissions';
 
-export type ManifestParseMode = 'fresh' | 'stored-legacy';
+type ManifestParseMode = 'fresh' | 'stored-legacy';
 
 export const EXTENSION_LIMITS = {
   id: 128,
@@ -438,7 +439,7 @@ function manifestJsonFromComment(code: string): ParseResult<unknown> | null {
     try {
       found = { ok: true, value: JSON.parse(tail.slice(0, end + 1)) as unknown, warnings: [] };
     } catch (error) {
-      found = fail(`@manifest bevat ongeldige JSON: ${error instanceof Error ? error.message : String(error)}`);
+      found = fail(`@manifest bevat ongeldige JSON: ${errorText(error)}`);
     }
   }
 

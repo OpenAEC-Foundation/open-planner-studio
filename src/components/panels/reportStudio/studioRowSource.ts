@@ -13,7 +13,7 @@ export interface StudioRowSource {
   window: ResolvedPeriod | undefined;
 }
 
-export type StudioRowPrintFields = Pick<PrintOptions,
+type StudioRowPrintFields = Pick<PrintOptions,
   'rows' | 'showDeps' | 'showCritical' | 'pageBreakBeforeGroups' | 'timeWindow' | 'assignmentColumns' | 'rowAssignments'>;
 
 export function studioRowPrintFields(

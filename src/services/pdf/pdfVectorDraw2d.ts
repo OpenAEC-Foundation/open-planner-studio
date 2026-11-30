@@ -28,7 +28,7 @@ export interface PdfResourcePool {
   registerAlpha(alpha: number): string;
 }
 
-export interface PdfTextPlacement {
+interface PdfTextPlacement {
   x0: number; y0: number; x1: number; y1: number;
   ops: PDFOperator[];
 }
@@ -97,7 +97,7 @@ function readMetrics(fk: FontkitFont): FontMetrics {
   return fontVerticalMetrics(fk);
 }
 
-export function parseColor(css: string): RGBA {
+function parseColor(css: string): RGBA {
   const s = css.trim();
   if (s[0] === '#') {
     const hex = s.slice(1);

@@ -120,7 +120,7 @@ export function sameDomainEntity(table: IfcSlotTable, a: string, b: string): boo
   return a === b || (table.domainOf !== undefined && table.domainOf(a) !== undefined && table.domainOf(a) === table.domainOf(b));
 }
 
-export interface RelationRoles {
+interface RelationRoles {
   readonly relating: number;
   readonly related: number;
   readonly members: boolean;

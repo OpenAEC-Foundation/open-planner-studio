@@ -1,6 +1,6 @@
 import type { TightAnchor } from '@/engine/dependentProjects';
 
-export type DependentAnchorAsker = (anchors: TightAnchor[]) => Promise<boolean>;
+type DependentAnchorAsker = (anchors: TightAnchor[]) => Promise<boolean>;
 
 const saveAnyway: DependentAnchorAsker = () => Promise.resolve(true);
 

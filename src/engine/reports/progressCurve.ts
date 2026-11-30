@@ -1,8 +1,10 @@
+import { clamp } from '@/utils/collections';
+import { MS_PER_DAY, dayOf } from '@/utils/dateUtils';
 import type { Task } from '@/types/task';
 import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { signedWorkDaysBetween } from '@/engine/variance';
 import {
-  type ReportContext, activityTasks, dayOf, durationDays, elapsedWorkFraction, makeEngineCache, progressState, referenceDay,
+  type ReportContext, activityTasks, durationDays, elapsedWorkFraction, makeEngineCache, progressState, referenceDay,
   round1, scheduleSlip, statusMoment, taskFinish, taskStart,
 } from './reportCommon';
 
@@ -57,13 +59,12 @@ export interface ProgressCurveResult {
 
 export const PROGRESS_CURVE_MAX_SAMPLES = 240;
 
-const DAY_MS = 86_400_000;
 export function isoDayNumber(iso: string): number {
-  const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
-  return Math.round(Date.UTC(y, m - 1, d) / DAY_MS);
+  const [y, m, d] = dayOf(iso).split('-').map(Number);
+  return Math.round(Date.UTC(y, m - 1, d) / MS_PER_DAY);
 }
 function isoOfDayNum(n: number): string {
-  return new Date(n * DAY_MS).toISOString().slice(0, 10);
+  return dayOf(new Date(n * MS_PER_DAY).toISOString());
 }
 
 interface Window { start: string; finish: string; startAt: string; finishAt: string }
@@ -161,7 +162,7 @@ export function computeProgressCurve(ctx: ReportContext): ProgressCurveResult {
     if (!(weight > 0)) continue;
     items.push({ task: t, weight, eng: engines.forTask(t) });
     totalWeight += weight;
-    actualSum += weight * Math.min(1, Math.max(0, progressState(t) === 'complete' ? 1 : t.time.completion));
+    actualSum += weight * clamp(progressState(t) === 'complete' ? 1 : t.time.completion, 0, 1);
   }
 
   const earlyWin = (w: Weighted) => win(taskStart(w.task), taskFinish(w.task));

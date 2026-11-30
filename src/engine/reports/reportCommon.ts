@@ -11,7 +11,7 @@ import {
   type MeasuredDuration,
 } from '@/utils/taskDuration';
 import { taskDurationUnit } from '@/engine/scheduler/duration';
-import { parseDate, parseInstant } from '@/utils/dateUtils';
+import {   parseDate, parseInstant , MS_PER_DAY , dayOf } from '@/utils/dateUtils';
 import { shownStart, shownFinish, shownSpanOverlapsDays } from '@/utils/taskDates';
 import { taskDateLabelIn, type TaskDateLabelOptions } from '@/utils/taskDateLabel';
 import { isDateOnly, isInstant, type InstantSide } from '@/engine/calendar/workdayRules';
@@ -38,10 +38,6 @@ export interface ReportContext {
 
 export type SolvedReportContext = ReportContext & { solveOptions: ProjectSolveOptions };
 
-export function dayOf(iso: string): string {
-  return iso.slice(0, 10);
-}
-
 export type ReportTaskDateLabel = (taskId: string, value: string | undefined, side: InstantSide, opts?: TaskDateLabelOptions) => string;
 
 export function makeTaskDateLabeler(ctx: Pick<ReportContext, 'tasks' | 'calendar' | 'calendars'>): ReportTaskDateLabel {
@@ -61,7 +57,6 @@ export function referenceDay(ctx: ReportContext): { day: string; statusDateMissi
   return referenceDayOf(ctx.statusDate, ctx.today);
 }
 
-const DAY_MS = 86_400_000;
 
 export function statusMoment(ctx: Pick<ReportContext, 'statusDate' | 'calendar'>): Date | undefined {
   return ctx.statusDate && isInstant(ctx.statusDate) && isHourModeCalendar(ctx.calendar) ? parseInstant(ctx.statusDate) : undefined;
@@ -83,8 +78,8 @@ export function elapsedWorkFraction(eng: CalendarEngine, start: string, finish: 
     return Math.min(1, Math.max(0, eng.workDaysBetween(s, parseDate(day)) / total));
   }
   const s = parseInstant(start);
-  const f = isDateOnly(finish) ? new Date(parseDate(finish).getTime() + DAY_MS) : parseInstant(finish);
-  const at = moment ?? new Date(parseDate(day).getTime() + DAY_MS);
+  const f = isDateOnly(finish) ? new Date(parseDate(finish).getTime() + MS_PER_DAY) : parseInstant(finish);
+  const at = moment ?? new Date(parseDate(day).getTime() + MS_PER_DAY);
   if (at <= s) return 0;
   if (at >= f) return 1;
   const total = eng.measuredWorkdaysBetween(s, f);

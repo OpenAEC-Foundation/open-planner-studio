@@ -20,7 +20,7 @@ export const TASK_GRID_COLUMN_MAX_WIDTH = 2000;
 export const TASK_GRID_AUTOFIT_MAX_WIDTH = 480;
 export const TASK_GRID_RECENT_LIMIT = 10;
 
-export interface TaskGridProjectFields {
+interface TaskGridProjectFields {
   projectId: string;
   activityCodeTypeIds: readonly string[];
   customFieldDefIds: readonly string[];
@@ -266,14 +266,14 @@ export function recentAvailableTaskColumnIds(
   return recent.filter(id => availableIds.has(id)).slice(0, TASK_GRID_RECENT_LIMIT);
 }
 
-export interface TaskGridAutoFitRow {
+interface TaskGridAutoFitRow {
   rowKey: string;
   valueVersion: string | number;
   text: string;
   leadingWidth?: number;
 }
 
-export interface ComputeTaskGridAutoFitWidthInput {
+interface ComputeTaskGridAutoFitWidthInput {
   columnId: TaskColumnId;
   headerText: string;
   rows: readonly TaskGridAutoFitRow[];
@@ -393,7 +393,7 @@ export function visibleTaskGridColumns(
   return surface.columns.filter(column => availableIds.has(column.id));
 }
 
-export function fieldRefToTaskColumnId(
+function fieldRefToTaskColumnId(
   field: FieldRef,
   projectId: string,
 ): TaskColumnId | null {

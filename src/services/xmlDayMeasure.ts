@@ -11,7 +11,7 @@ export const OPS_EXACT_MINUTES_NAME = 'OPS_ExactMinutes';
 export const OPS_DAY_MEASURE_LAGS_NAME = 'OPS_DayMeasureLags';
 export const OPS_LAG_CALENDAR_NAME = 'OPS_LagCalendar';
 
-export type LagCalendarOption = NonNullable<NonNullable<Project['schedulingOptions']>['lagCalendar']>;
+type LagCalendarOption = NonNullable<NonNullable<Project['schedulingOptions']>['lagCalendar']>;
 const LAG_CALENDAR_OPTIONS: readonly LagCalendarOption[] = ['predecessor', 'successor', 'projectDefault', '24hour'];
 
 export function parseLagCalendarOption(raw: string | undefined): LagCalendarOption | undefined {
@@ -19,13 +19,13 @@ export function parseLagCalendarOption(raw: string | undefined): LagCalendarOpti
   return LAG_CALENDAR_OPTIONS.find(option => option === value);
 }
 
-export interface DurationFieldNames { duration: string; remaining: string }
+interface DurationFieldNames { duration: string; remaining: string }
 
-export type ElapsedUnit = 'ed' | 'eu';
+type ElapsedUnit = 'ed' | 'eu';
 
-export type FieldRecord = readonly [value: number, minutes: number] | readonly [value: number, minutes: number, unit: ElapsedUnit];
+type FieldRecord = readonly [value: number, minutes: number] | readonly [value: number, minutes: number, unit: ElapsedUnit];
 
-export type FieldRecords = Record<string, FieldRecord>;
+type FieldRecords = Record<string, FieldRecord>;
 
 export interface WrittenAmount { minutes: number; record?: FieldRecord }
 
@@ -152,7 +152,7 @@ export function lagRecordHolds(record: LagRecord | undefined, standardMinutes: n
   return recordHolds(record, standardMinutes) && dayRecordFits(record, lagMinutesPerDay);
 }
 
-export interface ReadMeasure {
+interface ReadMeasure {
   durationUnit: 'days' | 'hours';
   scheduleDuration: number;
   durationMinutes?: number;
