@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { serialize } from 'node:v8';
-import type { InputDelta, MirroredInput } from '@/services/ifc/saveWorker/writerInputMirror';
+import type { InputDelta, MirroredInput, SliceBudget, ValueChange } from '@/services/ifc/saveWorker/writerInputMirror';
 import type { IfcOutput, IfcSaveJob } from '@/state/prepareIfcOutput';
 import type { IFCWriteInput } from '@/state/ifcSaveInput';
 import type { AppState } from '@/state/appStoreFactory';
@@ -9,6 +9,8 @@ import { installDeterminism } from './ifcPariteitKern';
 import { loadStore } from './ifcAppRoute';
 import { InProcessWorker } from './inProcessSaveWorker';
 import { checkVoltooid } from './checkKit';
+import { readXER } from '@/services/xer/xerReader';
+import { isMultiDocumentImport } from '@/services/importTypes';
 
 const reseed = installDeterminism();
 await loadStore();
@@ -116,25 +118,71 @@ await check('een kleine wijziging kopieert geen groot genest deel: basislijnrije
   for (const [at, size] of sizes.entries()) assert.ok(size < 1_000, `stap ${at + 2}: ${size} bytes`);
 });
 
-await check('een basis in brokken: elk brok blijft binnen het budget en de worker bouwt precies de volledige invoer na', () => {
-  const a = { id: 'a', rows: [1, 2, { deep: [3, 4] }] };
-  const full = { tasks: [a, { id: 'b' }, { ...a, id: 'c' }, 'tekst', [[1, 2], [3]], {}], rec: { x: a, y: { z: [1, 2, 3, 4] } }, n: 7, bytes: new Uint8Array([1]) };
-  for (const budget of [2, 3, 5, 8, 1_000]) {
-    let shown: unknown;
-    const targets: object[] = [];
-    while (shown !== full) {
-      const { value, spent } = growInput(shown, full, budget);
-      assert.ok(spent <= budget + 1, `budget ${budget}: ${spent} knopen`);
-      assert.notEqual(value, shown, `budget ${budget}: elk brok groeit`);
-      targets.push(value as object);
-      shown = value;
-      assert.ok(targets.length < 200, `budget ${budget}: het brokken eindigt`);
+type Payload = { nodes: number; chars: number };
+const payloadOf = (change: ValueChange | null): Payload => {
+  const sum: Payload = { nodes: 0, chars: 0 };
+  const count = (value: unknown) => {
+    const stack = [value];
+    while (stack.length) {
+      const next = stack.pop();
+      sum.nodes++;
+      if (typeof next === 'string') sum.chars += next.length;
+      else if (ArrayBuffer.isView(next)) sum.chars += next.byteLength;
+      else if (Array.isArray(next)) stack.push(...(next as unknown[]));
+      else if (next instanceof Map) stack.push(...[...next].flat());
+      else if (typeof next === 'object' && next !== null) stack.push(...Object.values(next));
     }
-    assert.equal(targets.length > 1, budget < 1_000, `budget ${budget}: ${targets.length} brokken`);
-    const { worker, deltas } = roundTrip(targets);
-    assert.deepEqual(worker.input, structuredClone(full), `budget ${budget}: gelijk aan een volledige kopie`);
-    assert.equal(deltas.slice(1).every(delta => delta.base !== null && !isWhole(delta.change)), true, `budget ${budget}: elk volgend brok gaat als verschil`);
+  };
+  const walk = (value: ValueChange) => {
+    sum.nodes++;
+    if ('whole' in value) count(value.whole);
+    else if ('append' in value) sum.chars += value.append.length;
+    else if ('list' in value) for (const element of value.list.changed) walk(element.change);
+    else for (const [, keyChange] of value.entries.set) walk(keyChange);
+  };
+  if (change) walk(change);
+  return sum;
+};
+
+function slices(from: unknown, full: object, budget: SliceBudget): object[] {
+  const targets: object[] = [];
+  let shown = from;
+  while (shown !== full) {
+    const value = growInput(shown, full, budget) as object;
+    assert.notEqual(value, shown, 'elk brok groeit');
+    targets.push(value);
+    shown = value;
+    assert.ok(targets.length < 2_000, 'het brokken eindigt');
   }
+  return targets;
+}
+
+await check('een basis in brokken: elk brok blijft binnen het budget aan knopen en tekens, ook een lange tekst, en de worker bouwt precies de volledige invoer na', () => {
+  const a = { id: 'a', rows: [1, 2, { deep: [3, 4] }] };
+  const long = 'x'.repeat(150_000) + 'y'.repeat(90_000);
+  const full = {
+    tasks: [a, { id: 'b' }, { ...a, id: 'c' }, 'tekst', [[1, 2], [3]], {}], rec: { x: a, y: { z: [1, 2, 3, 4] } }, n: 7,
+    bytes: new Uint8Array([1]), chunks: Array.from({ length: 6 }, (_, i) => String(i).repeat(40_000)), long,
+  };
+  for (const nodes of [2, 3, 5, 8, 1_000]) {
+    const budget = { nodes, chars: 50_000 };
+    const targets = slices(undefined, full, budget);
+    assert.ok(targets.length > 6, `budget ${nodes}: ${targets.length} brokken`);
+    const { worker, deltas } = roundTrip(targets);
+    assert.deepEqual(worker.input, structuredClone(full), `budget ${nodes}: gelijk aan een volledige kopie`);
+    for (const [at, delta] of deltas.entries()) {
+      const payload = payloadOf(delta.change);
+      assert.ok(payload.chars <= budget.chars, `budget ${nodes}, brok ${at + 1}: ${payload.chars} tekens`);
+      if (at > 0) assert.ok(payload.nodes <= 2 * nodes + 8, `budget ${nodes}, brok ${at + 1}: ${payload.nodes} knopen`);
+    }
+    assert.ok(deltas.some(delta => JSON.stringify(delta.change)?.includes('"append"')), `budget ${nodes}: de lange tekst gaat in stukken`);
+  }
+  const edited = { ...full, tasks: [{ id: 'nieuw' }, ...full.tasks], rec: { ...full.rec, x: { ...a, id: 'a2' } }, long: long + 'z' };
+  const after = slices(full, edited, { nodes: 20_000, chars: 1_048_576 });
+  assert.equal(after.length, 1, 'een kleine bewerking van een volledige invoer past in één brok');
+  const delta = encodeInputDelta({ version: 1, input: full }, edited, 2);
+  assert.ok(bytesOf(delta) < 1_000, `de bewerking als verschil: ${bytesOf(delta)} bytes`);
+  roundTrip([full, edited]);
 });
 
 const workers: InProcessWorker[] = [];
@@ -317,29 +365,37 @@ const tasksChange = (delta: InputDelta) => {
   return 'entries' in change ? change.entries.set.find(([key]) => key === 'tasks')?.[1] : undefined;
 };
 
-await check('een grote vervanging gaat als geheel, zonder per element te vergelijken; een kleine niet', () => {
+await check('een grote vervanging gaat in begrensde brokken met dezelfde uitkomst; een kleine als losse elementen', () => {
   const tasks = Array.from({ length: 1_000 }, (_, i) => ({ id: `t${i}`, name: `Taak ${i}`, dates: { start: '2027-01-04' } }));
-  const other = tasks.map(task => ({ ...task, dates: { ...task.dates } }));
-  const replaced = encodeInputDelta({ version: 1, input: { tasks, n: 1 } }, { tasks: other, n: 1 }, 2);
-  assert.ok(isWhole(tasksChange(replaced)), 'een lijst met vooral nieuwe elementen gaat als geheel');
+  const other = tasks.map(task => ({ ...task, dates: { start: '2027-01-05' } }));
   const record = Object.fromEntries(tasks.map(task => [task.id, task]));
   const otherRecord = Object.fromEntries(other.map(task => [task.id, task]));
-  const recordReplaced = encodeInputDelta({ version: 1, input: { record } }, { record: otherRecord }, 2);
-  const recordChange = recordReplaced.change && 'entries' in recordReplaced.change ? recordReplaced.change.entries.set[0]?.[1] : undefined;
-  assert.ok(isWhole(recordChange), 'een record met vooral nieuwe waarden gaat als geheel');
+  const before = { tasks, record, n: 1 };
+  const replaced = { tasks: other, record: otherRecord, n: 1 };
+  const budget = { nodes: 100, chars: 1_048_576 };
+  const targets = slices(before, replaced, budget);
+  assert.ok(targets.length > 4, `${targets.length} brokken`);
+  const { worker, deltas } = roundTrip([before, ...targets]);
+  assert.deepEqual(worker.input, structuredClone(replaced));
+  for (const [at, delta] of deltas.slice(1).entries()) {
+    assert.ok(payloadOf(delta.change).nodes <= 2 * budget.nodes, `brok ${at + 1}: ${payloadOf(delta.change).nodes} knopen`);
+  }
   const few = tasks.map((task, i) => i % 100 === 0 ? { ...task, name: 'Hernoemd' } : task);
   const small = tasksChange(encodeInputDelta({ version: 1, input: { tasks, n: 1 } }, { tasks: few, n: 1 }, 2));
   assert.ok(small && 'list' in small && small.list.changed.length === 10, 'tien hernoemde taken gaan als tien elementen');
+  const shifted = encodeInputDelta({ version: 1, input: { ids: tasks.map(task => task.id) } }, { ids: ['nieuw', ...tasks.map(task => task.id)] }, 2);
+  assert.ok(bytesOf(shifted) < 200, `een tekst vooraan in een lijst schuift de rest mee: ${bytesOf(shifted)} bytes`);
   roundTrip([{ tasks, record }, { tasks: other, record: otherRecord }, { tasks: few, record }]);
 });
 
+const SMALL_SLICE = { nodes: 2_000, chars: 1_048_576 };
 const baseWorkers: InProcessWorker[] = [];
 const baseIdle: (() => void)[] = [];
 const flushBaseIdle = () => { while (baseIdle.length) baseIdle.shift()!(); };
 const settle = async () => { await turn(); await new Promise(resolve => setTimeout(resolve, 0)); await turn(); };
 const based = createIfcSaveWorker({
   createWorker: () => { const w = new InProcessWorker('auto'); baseWorkers.push(w); return w; },
-  idle: run => { baseIdle.push(run); }, seedSliceNodes: 2_000,
+  idle: run => { baseIdle.push(run); }, slice: SMALL_SLICE,
 });
 const tabs = createAppStoreContext().store;
 const T = () => tabs.getState();
@@ -376,8 +432,12 @@ await check('de basis na het openen: in brokken buiten de opslag, en de eerste C
 await check('twee grote tabbladen om en om: B krijgt nooit een verschil tegen A, en elk tabblad houdt zijn eigen basis', async () => {
   T().switchDocument(docB);
   T().updateTask(leafIn(T, 6), { name: 'B bewerkt' });
+  const beforeB = baseWorkers[0]!.mirrorRequests.length;
   await sameAsFullWrite('B voor het eerst', 'merge', {}, {}, T, based);
-  assert.equal(lastBaseDelta().base, null, 'B zonder eigen basis: de volledige invoer, geen verschil tegen A');
+  const bSlices = baseWorkers[0]!.mirrorRequests.slice(beforeB).flatMap(request => 'seed' in request ? [request] : []);
+  assert.ok(bSlices.length > 0 && bSlices.every(request => request.seed === docB), 'B gaat in brokken onder zijn eigen scope');
+  assert.equal(bSlices[0]!.delta.base, null, 'B zonder eigen basis begint bij niets, geen verschil tegen A');
+  assert.equal(lastBaseDelta().base, bSlices.at(-1)!.delta.version, 'de job van B rekent tegen zijn laatste brok');
   T().switchDocument(docA);
   T().updateTask(leafIn(T, 7), { name: 'A weer bewerkt' });
   await sameAsFullWrite('A na B', 'merge', {}, {}, T, based);
@@ -396,54 +456,118 @@ await check('twee grote tabbladen om en om: B krijgt nooit een verschil tegen A,
   assert.equal(baseWorkers.length, 1, 'steeds dezelfde worker');
 });
 
-await check('een opslag zonder document stuurt de volledige invoer; een opslag midden in de basis rekent verder op de geposte brokken', async () => {
+const waitFor = async (ready: () => boolean, label: string) => {
+  for (let i = 0; i < 500 && !ready(); i++) await new Promise(resolve => setTimeout(resolve, 0));
+  assert.ok(ready(), label);
+};
+const seedDeltas = (w: InProcessWorker) => w.mirrorRequests.flatMap(request => 'seed' in request ? [request.delta] : []);
+
+await check('een opslag zonder document gaat in brokken onder een tijdelijke scope die daarna verdwijnt', async () => {
   const input = buildWriteIFCInput(T(), 'merge');
+  const fullSize = bytesOf(encodeInputDelta(null, input, 1));
   reseed(1);
   const full = await computeIfcOutputHere({ kind: 'writer', input });
+  const before = baseWorkers[0]!.mirrorRequests.length;
   reseed(1);
   const via = await based.compute({ kind: 'writer', input });
   assert.equal(new TextDecoder().decode(via.bytes!), full.content, 'zonder document: dezelfde bytes');
-  assert.equal(lastBaseDelta().base, null, 'zonder document: de volledige invoer');
-  assert.equal(lastBaseDelta().change && isWhole(lastBaseDelta().change), true);
+  const posted = baseWorkers[0]!.mirrorRequests.slice(before);
+  const slices = posted.flatMap(request => 'seed' in request ? [request.delta] : []);
+  assert.ok(slices.length > 3, `${slices.length} brokken`);
+  assert.ok(Math.max(...slices.map(bytesOf), bytesOf(lastBaseDelta())) * 3 < fullSize, 'elk bericht is klein');
+  assert.ok(posted.some(request => 'forget' in request), 'de tijdelijke scope wordt vergeten');
+  await settle();
+  assert.deepEqual([...baseWorkers[0]!.mirrors.keys()].sort(), [docA, docB].sort(), 'geen tijdelijke spiegel over');
+});
 
+await check('een opslag vóór het eerste brok en na één brok: de rest in begrensde brokken met een pauze ertussen, zonder tweede volledige kopie, daarna de writer', async () => {
+  const input = buildWriteIFCInput(T(), 'merge');
   const fullSize = bytesOf(encodeInputDelta(null, input, 1));
-  const manual: InProcessWorker[] = [];
-  const pausedIdle: (() => void)[] = [];
-  const early = createIfcSaveWorker({
-    createWorker: () => { const w = new InProcessWorker('manual'); manual.push(w); return w; },
-    idle: run => { pausedIdle.push(run); }, seedSliceNodes: 2_000,
-  });
-  early.seed(docA, input);
-  pausedIdle.shift()!();
-  pausedIdle.shift()!();
-  const w = manual[0]!;
-  const seeds = w.mirrorRequests.map(request => 'seed' in request ? request.delta : null);
-  assert.equal(seeds.length, 3, 'drie brokken gepost, de basis is nog niet klaar');
-  assert.equal(pausedIdle.length, 1, 'het volgende brok wacht');
   reseed(1);
-  const run = early.compute({ kind: 'writer', input }, undefined, docA);
-  await turn();
-  assert.equal(w.requests.length, 1, 'de opslag is verstuurd zonder op de worker te wachten');
-  const save = deltaOf(w.requests[0]);
-  assert.equal(save.base, seeds.at(-1)!.version, 'de opslag rekent tegen het laatst geposte brok');
-  const posted = seeds.reduce((sum, delta) => sum + bytesOf(delta), 0) + bytesOf(save);
-  assert.ok(posted < fullSize * 1.2, `brokken plus opslag ${posted} tegen één volledige kopie ${fullSize} bytes`);
-  assert.ok(bytesOf(save) < fullSize, `de opslag ${bytesOf(save)} van ${fullSize} bytes`);
-  pausedIdle.shift()!();
-  assert.equal(w.mirrorRequests.length, 3, 'na de opslag stopt de basis');
-  w.start();
-  for (const request of w.mirrorRequests) await w.mirror(request);
-  await w.answer(0);
-  const later = await run;
-  assert.equal(new TextDecoder().decode(later.bytes!), full.content, 'midden in de basis: dezelfde bytes als een volledige write');
-  T().updateTask(leafIn(T, 9), { name: 'Na de vroege opslag' });
-  const next = early.compute({ kind: 'writer', input: buildWriteIFCInput(T(), 'merge') }, undefined, docA);
-  await turn();
-  assert.equal(deltaOf(w.requests[1]).base, save.version, 'daarna het verschil tegen de opslag');
-  assert.ok(bytesOf(deltaOf(w.requests[1])) < 5_000, `daarna klein: ${bytesOf(deltaOf(w.requests[1]))} bytes`);
-  await w.answer(1);
-  await next;
-  early.dispose();
+  const full = await computeIfcOutputHere({ kind: 'writer', input });
+  for (const seedSlices of [0, 1]) {
+    const label = seedSlices ? 'na één brok' : 'vóór het eerste brok';
+    const manual: InProcessWorker[] = [];
+    const pausedIdle: (() => void)[] = [];
+    let yields = 0;
+    const early = createIfcSaveWorker({
+      createWorker: () => { const w = new InProcessWorker('manual'); manual.push(w); return w; },
+      idle: run => { pausedIdle.push(run); }, slice: SMALL_SLICE,
+      yieldTurn: async () => { yields++; await new Promise(resolve => setTimeout(resolve, 0)); },
+    });
+    if (seedSlices) early.seed(docA, input);
+    assert.equal(manual[0]?.mirrorRequests.length ?? 0, seedSlices, `${label}: brokken van de basis`);
+    reseed(1);
+    const run = early.compute({ kind: 'writer', input }, undefined, docA);
+    await waitFor(() => manual[0]?.requests.length === 1, `${label}: de opslag is verstuurd zonder op de worker te wachten`);
+    const w = manual[0]!;
+    const deltas = seedDeltas(w);
+    const job = deltaOf(w.requests[0]);
+    assert.ok(deltas.length - seedSlices > 3, `${label}: de rest in ${deltas.length - seedSlices} brokken`);
+    assert.equal(deltas[seedSlices]!.base, seedSlices ? deltas[0]!.version : null, `${label}: de opslag gaat verder op wat gepost is`);
+    assert.equal(job.base, deltas.at(-1)!.version, `${label}: de job rekent tegen het laatste brok`);
+    assert.ok(yields >= deltas.length - seedSlices, `${label}: een pauze na elk brok (${yields})`);
+    const largest = Math.max(...deltas.map(bytesOf), bytesOf(job));
+    assert.ok(largest * 3 < fullSize, `${label}: het grootste bericht ${largest} van ${fullSize} bytes`);
+    const posted = deltas.reduce((sum, delta) => sum + bytesOf(delta), 0) + bytesOf(job);
+    assert.ok(posted < fullSize * 1.2, `${label}: alles samen ${posted} tegen één volledige kopie ${fullSize} bytes`);
+    const count = w.mirrorRequests.length;
+    while (pausedIdle.length) pausedIdle.shift()!();
+    assert.equal(w.mirrorRequests.length, count, `${label}: de basis stopt na de opslag`);
+    w.start();
+    for (const request of w.mirrorRequests) await w.mirror(request);
+    await w.answer(0);
+    const later = await run;
+    assert.equal(new TextDecoder().decode(later.bytes!), full.content, `${label}: dezelfde bytes als een volledige write`);
+    if (seedSlices) {
+      T().updateTask(leafIn(T, 9), { name: 'Na de vroege opslag' });
+      const next = early.compute({ kind: 'writer', input: buildWriteIFCInput(T(), 'merge') }, undefined, docA);
+      await waitFor(() => w.requests.length === 2, 'de volgende opslag is verstuurd');
+      assert.equal(deltaOf(w.requests[1]).base, job.version, 'daarna het verschil tegen de opslag');
+      assert.ok(bytesOf(deltaOf(w.requests[1])) < 5_000, `daarna klein: ${bytesOf(deltaOf(w.requests[1]))} bytes`);
+      await w.answer(1);
+      await next;
+    }
+    early.dispose();
+  }
+});
+
+await check('een behouden XER-archief: geen bericht van de basis of de opslag boven de grens, en dezelfde bytes', async () => {
+  const rows = Array.from({ length: 2_400 }, (_, i) => `%R\tT${i}\tP1\tA${i}\t${'Taak '.repeat(500)}${i}`);
+  const xer = readXER(new TextEncoder().encode(['ERMHDR\t23.12\t2026-01-01', '%T\tPROJECT', '%F\tproj_id\tproj_short_name',
+    '%R\tP1\tProject', '%T\tTASK', '%F\ttask_id\tproj_id\ttask_code\ttask_name', ...rows, '%E'].join('\n')));
+  const imported = isMultiDocumentImport(xer) ? xer.results[0]! : xer;
+  const xerStore = createAppStoreContext().store;
+  xerStore.getState().applyOpenedImport(imported, { filePath: null, fileHandle: null, recompute: false, fit: false, linkedOpen: false });
+  const X = () => xerStore.getState();
+  const input = buildWriteIFCInput(X(), 'merge');
+  const archive = input.xerSourceArchive;
+  assert.ok(archive, 'het archief zit in de writerinvoer');
+  const archiveChars = archive.byteChunks.reduce((sum, chunk) => sum + chunk.length, 0);
+  assert.ok(archiveChars > 6_000_000, `een groot archief: ${archiveChars} tekens in ${archive.byteChunks.length} stukken`);
+  const bound = 1.5 * 2 ** 20;
+  const xerWorkers: InProcessWorker[] = [];
+  const idleQueue: (() => void)[] = [];
+  const xc = createIfcSaveWorker({ createWorker: () => { const w = new InProcessWorker('auto'); xerWorkers.push(w); return w; }, idle: run => { idleQueue.push(run); } });
+  xc.seed(X().activeDocumentId, input);
+  assert.equal(seedDeltas(xerWorkers[0]!).length, 1, 'één brok per rustmoment');
+  while (idleQueue.length) idleQueue.shift()!();
+  const seeds = seedDeltas(xerWorkers[0]!);
+  const largest = Math.max(...seeds.map(bytesOf));
+  assert.ok(largest < bound, `het grootste brok van de basis: ${largest} bytes`);
+  assert.ok(seeds.length >= Math.ceil(archiveChars / 1_048_576), `${seeds.length} brokken`);
+  await settle();
+  assert.deepEqual(xerWorkers[0]!.mirrors.get(X().activeDocumentId)?.input, structuredClone(input), 'de worker kent de volledige basis');
+  X().updateTask(X().tasks.find(task => !task.childIds.length)!.id, { name: 'XER bewerkt' });
+  await sameAsFullWrite('XER na de basis', 'merge', {}, {}, X, xc);
+  assert.ok(bytesOf(deltaOf(xerWorkers[0]!.requests.at(-1))) < 5_000, 'de opslag na de basis is klein');
+  xc.dispose();
+  const coldWorkers: InProcessWorker[] = [];
+  const cold = createIfcSaveWorker({ createWorker: () => { const w = new InProcessWorker('auto'); coldWorkers.push(w); return w; } });
+  await sameAsFullWrite('XER vóór het eerste brok', 'merge', {}, {}, X, cold);
+  const coldLargest = Math.max(...seedDeltas(coldWorkers[0]!).map(bytesOf), ...coldWorkers[0]!.requests.map(request => bytesOf(deltaOf(request))));
+  assert.ok(coldLargest < bound, `het grootste bericht van een opslag vóór het eerste brok: ${coldLargest} bytes`);
+  cold.dispose();
 });
 
 await check('een gesloten document: de client en de worker vergeten zijn basis', async () => {
@@ -454,8 +578,10 @@ await check('een gesloten document: de client en de worker vergeten zijn basis',
   assert.deepEqual([...baseWorkers[0]!.mirrors.keys()], [docA], 'alleen A blijft');
   T().switchDocument(docB);
   T().updateTask(leafIn(T, 10), { name: 'B na vergeten' });
+  const beforeForgotten = baseWorkers[0]!.mirrorRequests.length;
   await sameAsFullWrite('B na vergeten', 'merge', {}, {}, T, based);
-  assert.equal(lastBaseDelta().base, null, 'na vergeten de volledige invoer');
+  const again = baseWorkers[0]!.mirrorRequests.slice(beforeForgotten).flatMap(request => 'seed' in request ? [request.delta] : []);
+  assert.equal(again[0]?.base, null, 'na vergeten begint B weer bij niets');
   based.dispose();
 });
 

@@ -452,19 +452,23 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   garbage of its source copy and indexes, about 2 GB on the desktop at 157 MB). The worker keeps one mirror of the
   writer input per document (`writerInputMirror.ts`). When a document without a building model is opened, replaced or
   becomes active for the first time, the mounted app gives the worker that document's base at the next idle moment
-  (`src/state/saveWorkerBase.ts`, idle timeout 1 s; this also starts the worker), in slices of at most 20,000 nodes,
-  one slice per idle moment, each a difference with the slices before it. Switching back to a tab that already has a
-  base posts nothing. Every document id that leaves the registry or gets new content (closing or replacing a tab) is
-  forgotten on both sides, whatever posted its mirror. A plain writer request then sends only the difference with the
-  input the client last posted **for the same document** (a seed slice or an earlier save; it does not wait for an
-  answer, the worker handles messages in order), by reference (Immer keeps unchanged
-  data), also inside a changed element (a renamed baseline does not resend its rows); lists go as runs of reused
-  indexes plus the changed elements, records as key/value pairs (own keys such as `__proto__` stay own keys). A list or
-  record whose elements are mostly new (more than 16 and more than half) goes whole, without comparing element by
-  element; appended elements do not count. The worker rebuilds the full input, deep-frozen, and runs the writer
-  unchanged. A save during a seed continues from the slices already posted and stops the seed. Without anything
-  posted for its own document (unknown document, a fresh worker after a merge or an abort) it sends the full input,
-  as before; on `mirrorMissing` it resends the full input once. The mounted app owns one client
+  (`src/state/saveWorkerBase.ts`, idle timeout 1 s; this also starts the worker). Switching back to a tab that
+  already has a base posts nothing. Every document id that leaves the registry or gets new content (closing or
+  replacing a tab) is forgotten on both sides, whatever posted its mirror. **One transfer path** carries the writer
+  input for the base and for every plain writer request: the mirror grows in slices of at most 20,000 nodes and
+  1,048,576 characters (`IFC_INPUT_SLICE`; a string counts by its length, a byte array by its byte length, and every
+  changed key or element as a node), each slice the difference with the slices before it (`growInput`). A string
+  longer than the room left goes as a prefix plus `append` pieces. The base posts one slice per idle moment. A writer
+  request continues from what the client last posted **for the same document** (a slice or an earlier save; it does not
+  wait for an answer, the worker handles messages in order), posts the rest in the same slices with a yield between
+  them (`scheduler.yield`, otherwise a `MessageChannel` turn), and sends the job once the rest fits in one slice; a
+  small edit is just the job. A request without a document uses a one-off scope that is forgotten afterwards. A save
+  during a base stops the base. If the worker dies before `started` while slices go out, the request falls back like a
+  start failure. On `mirrorMissing` the transfer starts again from nothing, once. The difference goes by reference
+  (Immer keeps unchanged data), also inside a changed element (a renamed baseline does not resend its rows); lists go as
+  runs of reused indexes plus the changed elements, paired with the old element at the same place (one inserted or
+  removed plain value does not shift the rest), records as key/value pairs (own keys such as `__proto__` stay own keys).
+  The worker rebuilds the full input, deep-frozen, and runs the writer unchanged. The mounted app owns one client
   (`appStore.ts`) and hands its compute function to the save routes unconditionally, through
   `StoreRuntimeOptions.ifcSaveCompute`: the plain writer and the merge run in the worker for Ctrl+S (also *Save* in the
   close question), Save As, Export → IFC, the export with the resource library and Auto-save to the file
@@ -492,8 +496,10 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   injected worker), `save-worker-production.spec.ts` (the production config, its modules incl. dynamic chunks) and
   `settings-tabs.spec.ts` (the app gives the worker a base before the first save and computes in it on a real Ctrl+S,
   for a model and a plain file), plus `check-save-worker-spiegel.ts` (the difference protocol: byte-identical to a full
-  write after every edit, size of a small edit, own keys, restart and error, the base in bounded slices, two tabs saved
-  in turn, a save in the middle of a seed, closing a tab, and a tab saved before its seed and then closed).
+  write after every edit, size of a small edit, own keys, restart and error, slices bounded in nodes and characters
+  with a long string, a large replacement, a save before the first slice and after one slice, a save without a
+  document, a retained XER archive with no message over 1.5 MiB, two tabs saved in turn, closing a tab, and a tab saved
+  before its seed and then closed); `settings-tabs.spec.ts` records each outgoing slice and job with its base.
 - **Save status in the status bar** (#804 step 5, every document): "Saving…" from the request (Ctrl+S, Save As, *Save*
   in the close question) through the end of the whole save, then "Saved 14:32", and "Unsaved" once the document changes
   again. It lives on the document registry (`DocumentEntry.saveState`, `src/state/documentSaveState.ts`), not in

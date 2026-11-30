@@ -321,20 +321,24 @@ uitkomst of een weigering) stopt hij en start het volgende verzoek een nieuwe (k
 van zijn kopie van de bron en de indexen vast, op de desktop bij 157 MB ongeveer 2 GB). De worker houdt per document
 één spiegel van de writerinvoer (`writerInputMirror.ts`). Wordt een document zonder gebouwmodel geopend, vervangen of
 voor het eerst actief, dan geeft de gemounte app de worker op het volgende rustmoment de basis van dat document
-(`src/state/saveWorkerBase.ts`, rusttijdgrens 1 s; dat start ook de worker), in brokken van hooguit 20.000 knopen, één
-brok per rustmoment, elk als verschil met de brokken ervoor. Terugschakelen naar een tabblad dat al een basis heeft,
-post niets. Elk document-id dat uit het register verdwijnt of nieuwe inhoud krijgt (sluiten of vervangen), wordt aan
-beide kanten vergeten, hoe zijn spiegel ook ontstond. Een gewoon writerverzoek stuurt dan alleen het verschil met de
-invoer die de client het laatst postte **voor hetzelfde document** (een brok van de basis of een eerdere opslag; hij
-wacht niet op een antwoord, de worker verwerkt berichten op volgorde), op
+(`src/state/saveWorkerBase.ts`, rusttijdgrens 1 s; dat start ook de worker). Terugschakelen naar een tabblad dat al een
+basis heeft, post niets. Elk document-id dat uit het register verdwijnt of nieuwe inhoud krijgt (sluiten of vervangen),
+wordt aan beide kanten vergeten, hoe zijn spiegel ook ontstond. **Eén overdrachtspad** brengt de writerinvoer over, voor
+de basis en voor elk gewoon writerverzoek: de spiegel groeit in brokken van hooguit 20.000 knopen en 1.048.576 tekens
+(`IFC_INPUT_SLICE`; een tekst telt met zijn lengte, een bytereeks met zijn bytelengte, elke gewijzigde sleutel of elk
+gewijzigd element als knoop), elk brok het verschil met de brokken ervoor (`growInput`). Een tekst die langer is dan de
+resterende ruimte, gaat als begin plus `append`-stukken. De basis post één brok per rustmoment. Een writerverzoek gaat
+verder op wat de client het laatst postte **voor hetzelfde document** (een brok of een eerdere opslag; hij wacht niet op
+een antwoord, de worker verwerkt berichten op volgorde), post de rest in dezelfde brokken met een pauze ertussen
+(`scheduler.yield`, anders een beurt via `MessageChannel`) en stuurt de job zodra de rest in één brok past; een kleine
+bewerking is alleen de job. Een verzoek zonder document gebruikt een eenmalige scope die daarna vergeten wordt. Een
+opslag midden in de basis stopt de basis. Sterft de worker vóór `started` terwijl brokken uitgaan, dan valt het verzoek
+terug zoals bij een startfout. Bij `mirrorMissing` begint de overdracht één keer opnieuw bij niets. Het verschil gaat op
 referentie (Immer houdt ongewijzigde data), ook binnen een gewijzigd element (een hernoemde basislijn stuurt zijn rijen
-niet opnieuw). Lijsten gaan als reeksen hergebruikte indexen plus de gewijzigde elementen, records als
-sleutel-waardeparen (eigen sleutels als `__proto__` blijven eigen sleutels). Een lijst of record met vooral nieuwe
-elementen (meer dan 16 en meer dan de helft) gaat als geheel, zonder element voor element te vergelijken; toegevoegde
-elementen tellen niet mee. De worker bouwt de volledige invoer terug, diep bevroren, en draait de writer ongewijzigd.
-Een opslag midden in de basis rekent verder op de al geposte brokken en stopt de basis. Zonder iets geposts voor zijn
-eigen document (onbekend document, een verse worker na een merge of een afbreking) stuurt hij de volledige invoer,
-zoals vroeger; bij `mirrorMissing` stuurt hij één keer de volledige invoer opnieuw. De gemounte app bezit één client (`appStore.ts`) en
+niet opnieuw). Lijsten gaan als reeksen hergebruikte indexen plus de gewijzigde elementen, gekoppeld aan het oude element
+op dezelfde plek (één ingevoegde of weggehaalde gewone waarde schuift de rest niet mee), records als sleutel-waardeparen
+(eigen sleutels als `__proto__` blijven eigen sleutels). De worker bouwt de volledige invoer terug, diep bevroren, en
+draait de writer ongewijzigd. De gemounte app bezit één client (`appStore.ts`) en
 geeft de berekenfunctie onvoorwaardelijk door, via `StoreRuntimeOptions.ifcSaveCompute`: de gewone writer en de merge
 rekenen in de worker voor Ctrl+S (ook *Opslaan* in de sluitvraag), Opslaan als, Exporteren → IFC, de export met de
 resourcebibliotheek en Automatisch opslaan naar het bestand. Headless-, scratch- en testcontexten, het crashherstel en
@@ -364,9 +368,11 @@ zonder React, de modules uit `STUBBED` als stub). Bewijs: `check-save-worker.ts`
 `save-worker-production.spec.ts` (de worker uit de echte productieconfiguratie, met zijn modules, ook dynamisch) en
 `settings-tabs.spec.ts` (de app geeft de worker vóór de eerste opslag een basis en rekent daarin bij een echte Ctrl+S,
 met een model en met een gewoon bestand) en `check-save-worker-spiegel.ts` (het verschilprotocol: na elke bewerking
-bytegelijk aan een volledige write, de grootte van een kleine bewerking, eigen sleutels, herstart en fout, de basis in
-begrensde brokken, twee tabbladen om en om, een opslag midden in de basis, een gesloten tabblad, en een tabblad dat vóór
-zijn basis werd opgeslagen en daarna gesloten). De
+bytegelijk aan een volledige write, de grootte van een kleine bewerking, eigen sleutels, herstart en fout, brokken
+begrensd in knopen en tekens met een lange tekst, een grote vervanging, een opslag vóór het eerste brok en na één brok,
+een opslag zonder document, een behouden XER-archief zonder bericht boven 1,5 MiB, twee tabbladen om en om, een gesloten
+tabblad, en een tabblad dat vóór zijn basis werd opgeslagen en daarna gesloten; `settings-tabs.spec.ts` legt elk
+uitgaand brok en elke job met zijn basis vast). De
 opslagstand in de statusbalk staat in `state.md`. Waarom een merge na een eerste start niet terugvalt:
 `docs/adr/1070-opslagworker-merge-valt-na-een-start-niet-terug.md`.
 

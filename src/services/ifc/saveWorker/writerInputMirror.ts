@@ -25,6 +25,7 @@ export interface EntriesChange {
 
 export type ValueChange =
   | { readonly whole: unknown }
+  | { readonly append: string }
   | { readonly list: ListChange }
   | { readonly entries: EntriesChange };
 
@@ -52,20 +53,45 @@ function isPlainRecord(value: unknown): value is Fields {
 const own = (record: Fields, key: string) => Object.prototype.hasOwnProperty.call(record, key);
 const ownValue = (record: Fields, key: string) => own(record, key) ? record[key] : undefined;
 
-const REPLACED_MINIMUM = 16;
-const mostlyReplaced = (replaced: number, total: number) => replaced > REPLACED_MINIMUM && replaced * 2 > total;
+const LONG_STRING_CHARS = 4_096;
+
+const appended = (old: string, next: unknown): next is string => typeof next === 'string'
+  && old.length >= LONG_STRING_CHARS && next.length > old.length && next.startsWith(old);
 
 function diff(old: unknown, next: unknown): ValueChange {
-  const change = Array.isArray(old) && Array.isArray(next) ? listChange(old, next)
-    : isPlainRecord(old) && isPlainRecord(next) ? entriesChange(old, next) : null;
-  return change ?? { whole: next };
+  if (typeof old === 'string' && appended(old, next)) return { append: next.slice(old.length) };
+  if (Array.isArray(old) && Array.isArray(next)) return listChange(old, next);
+  if (isPlainRecord(old) && isPlainRecord(next)) return entriesChange(old, next);
+  return { whole: next };
 }
 
-function listChange(old: readonly unknown[], next: readonly unknown[]): { readonly list: ListChange } | null {
+function indexOf(list: readonly unknown[]): Map<object, number> {
   const index = new Map<object, number>();
-  old.forEach((item, at) => { if (isObject(item)) index.set(item, at); });
-  const found = next.map((item, at) => isObject(item) ? index.get(item) : at < old.length && Object.is(old[at], item) ? at : undefined);
-  if (mostlyReplaced(found.reduce<number>((count, same, at) => same === undefined && at < old.length ? count + 1 : count, 0), next.length)) return null;
+  list.forEach((item, at) => { if (isObject(item) && !index.has(item)) index.set(item, at); });
+  return index;
+}
+
+function sameAt(old: readonly unknown[], pointer: number, item: unknown, index: Map<object, number>): number | undefined {
+  if (isObject(item)) return index.get(item);
+  if (pointer < old.length && Object.is(old[pointer], item)) return pointer;
+  return pointer + 1 < old.length && Object.is(old[pointer + 1], item) ? pointer + 1 : undefined;
+}
+
+function pairs(old: readonly unknown[], pointer: number, following: unknown, kept: Set<object>): boolean {
+  if (pointer >= old.length) return false;
+  const candidate = old[pointer];
+  return isObject(candidate) ? !kept.has(candidate) : !Object.is(candidate, following);
+}
+
+function objectsIn(list: readonly unknown[]): Set<object> {
+  const objects = new Set<object>();
+  for (const item of list) if (isObject(item)) objects.add(item);
+  return objects;
+}
+
+function listChange(old: readonly unknown[], next: readonly unknown[]): { readonly list: ListChange } {
+  const index = indexOf(old);
+  const kept = objectsIn(next);
   const runs: number[] = [];
   const changed: ElementChange[] = [];
   const extend = (from: number) => {
@@ -74,16 +100,18 @@ function listChange(old: readonly unknown[], next: readonly unknown[]): { readon
     if (continues) runs[last + 1]!++;
     else runs.push(from < 0 ? -1 : from, 1);
   };
-  next.forEach((item, at) => {
-    const same = found[at];
+  let pointer = 0;
+  for (const [at, item] of next.entries()) {
+    const same = sameAt(old, pointer, item, index);
     if (same !== undefined) {
       extend(same);
-      return;
+      pointer = same + 1;
+      continue;
     }
     extend(-1);
-    const base = at < old.length ? at : -1;
+    const base = pairs(old, pointer, next[at + 1], kept) ? pointer++ : -1;
     changed.push({ base, change: base < 0 ? { whole: item } : diff(old[base], item) });
-  });
+  }
   return { list: { runs: Int32Array.from(runs), changed } };
 }
 
@@ -96,10 +124,9 @@ function sameOrder(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((key, at) => key === b[at]);
 }
 
-function entriesChange(old: Fields, next: Fields): { readonly entries: EntriesChange } | null {
+function entriesChange(old: Fields, next: Fields): { readonly entries: EntriesChange } {
   const keys = Object.keys(next);
   const differs = keys.filter(key => !own(old, key) || !Object.is(old[key], next[key]));
-  if (mostlyReplaced(differs.filter(key => own(old, key)).length, keys.length)) return null;
   const set = differs.map((key): readonly [string, ValueChange] => [key, own(old, key) ? diff(old[key], next[key]) : { whole: next[key] }]);
   const removed = Object.keys(old).filter(key => !own(next, key));
   return { entries: sameOrder(expectedOrder(old, removed, set), keys) ? { set, removed } : { set, removed, order: keys } };
@@ -148,6 +175,10 @@ function rebuildEntries(old: unknown, change: EntriesChange): Fields {
 
 function rebuild(old: unknown, change: ValueChange): unknown {
   if ('whole' in change) return freeze(change.whole, true);
+  if ('append' in change) {
+    if (typeof old !== 'string') throw new MirrorMismatchError('geen tekst om aan te vullen');
+    return old + change.append;
+  }
   if ('list' in change) return rebuildList(old, change.list);
   return rebuildEntries(old, change.entries);
 }
@@ -163,57 +194,145 @@ export function applyInputDelta(mirror: MirroredInput | null, delta: InputDelta)
 
 const isContainer = (value: unknown): value is readonly unknown[] | Fields => Array.isArray(value) || isPlainRecord(value);
 
-function nodesUpTo(value: unknown, limit: number): number {
+export interface SliceBudget {
+  readonly nodes: number;
+  readonly chars: number;
+}
+
+interface Room {
+  nodes: number;
+  chars: number;
+  taken: boolean;
+}
+
+const charsOf = (value: unknown) => typeof value === 'string' ? value.length
+  : ArrayBuffer.isView(value) || value instanceof ArrayBuffer ? value.byteLength : 0;
+
+function weigh(value: unknown, room: Room): SliceBudget | null {
   const stack = [value];
-  let count = 0;
+  let nodes = 0;
+  let chars = 0;
   while (stack.length > 0) {
     const next = stack.pop();
-    count++;
-    if (count + stack.length > limit) return limit + 1;
-    if (Array.isArray(next)) stack.push(...next.slice(0, limit - count - stack.length + 1));
-    else if (isPlainRecord(next)) for (const key of Object.keys(next)) stack.push(next[key]);
+    nodes++;
+    chars += charsOf(next);
+    if (nodes > room.nodes || chars > room.chars) return null;
+    const children = Array.isArray(next) ? next
+      : isPlainRecord(next) ? Object.keys(next).map(key => next[key])
+      : next instanceof Map ? [...next].flat()
+      : next instanceof Set ? [...next] : [];
+    if (nodes + stack.length + children.length > room.nodes) return null;
+    stack.push(...children);
   }
-  return count;
+  return { nodes, chars };
 }
 
-export interface GrownInput {
-  readonly value: unknown;
-  readonly spent: number;
+function fullWeight(value: unknown): SliceBudget {
+  return weigh(value, { nodes: Number.POSITIVE_INFINITY, chars: Number.POSITIVE_INFINITY, taken: false })!;
 }
 
-export function growInput(shown: unknown, full: unknown, budget: number): GrownInput {
-  if (shown === full) return { value: full, spent: 0 };
-  if (!isContainer(full)) return { value: full, spent: 1 };
-  if (shown === undefined) {
-    const size = nodesUpTo(full, budget);
-    if (size <= budget) return { value: full, spent: size };
+function spend(room: Room, used: SliceBudget) {
+  room.nodes -= used.nodes;
+  room.chars -= used.chars;
+  room.taken = true;
+}
+
+const CHANGED_ENTRY: SliceBudget = { nodes: 1, chars: 0 };
+
+const exhausted = (room: Room) => room.nodes <= 0 || room.chars <= 0;
+
+function growLeaf(shown: unknown, full: unknown, room: Room): unknown {
+  const whole = weigh(full, room);
+  if (whole) {
+    spend(room, whole);
+    return full;
   }
-  const keys = Array.isArray(full) ? null : Object.keys(full);
-  const length = keys ? keys.length : (full as readonly unknown[]).length;
-  const at = (container: unknown, index: number) => keys ? ownValue(container as Fields, keys[index]!) : (container as readonly unknown[])[index];
-  const shownLength = !isContainer(shown) ? 0 : Array.isArray(shown) ? shown.length : Object.keys(shown).length;
-  const values: unknown[] = [];
-  let spent = shown === undefined ? 1 : 0;
+  if (typeof full === 'string') {
+    if (exhausted(room) || (room.taken && room.chars < LONG_STRING_CHARS)) return shown;
+    const from = typeof shown === 'string' && shown.length < full.length && full.startsWith(shown) ? shown.length : 0;
+    const end = Math.min(full.length, from + room.chars);
+    spend(room, { nodes: 1, chars: end - from });
+    return end === full.length ? full : full.slice(0, end);
+  }
+  if (room.taken) return shown;
+  spend(room, fullWeight(full));
+  return full;
+}
+
+function growRecord(shown: Fields, full: Fields, room: Room): Fields {
+  const entries: [string, unknown][] = [];
   let complete = true;
-  for (let index = 0; index < length; index++) {
-    const target = at(full, index);
-    const before = index < shownLength ? at(shown, index) : undefined;
-    if (before === target) {
+  for (const key of Object.keys(full)) {
+    const target = full[key];
+    const known = own(shown, key);
+    const before = known ? shown[key] : undefined;
+    if (known && Object.is(before, target)) {
+      entries.push([key, target]);
+      continue;
+    }
+    if (!complete || exhausted(room)) {
+      complete = false;
+      if (known) entries.push([key, before]);
+      continue;
+    }
+    const grown = grow(before, target, room);
+    if (grown !== before) spend(room, CHANGED_ENTRY);
+    if (grown !== target) complete = false;
+    if (known || grown !== undefined || grown === target) entries.push([key, grown]);
+  }
+  return complete ? full : Object.fromEntries(entries);
+}
+
+function growList(shown: readonly unknown[], full: readonly unknown[], room: Room): readonly unknown[] {
+  const index = indexOf(shown);
+  const targets = objectsIn(full);
+  const values: unknown[] = [];
+  let pointer = 0;
+  for (const [at, target] of full.entries()) {
+    const same = sameAt(shown, pointer, target, index);
+    if (same !== undefined) {
+      values.push(target);
+      pointer = same + 1;
+      continue;
+    }
+    if (exhausted(room)) {
+      values.push(...shown.slice(pointer));
+      return values;
+    }
+    const candidate = shown[pointer];
+    const paired = pairs(shown, pointer, full[at + 1], targets);
+    const grown = grow(paired ? candidate : undefined, target, room);
+    if (grown !== (paired ? candidate : undefined)) spend(room, CHANGED_ENTRY);
+    if (paired) pointer++;
+    if (grown === target) {
       values.push(target);
       continue;
     }
-    if (spent >= budget) {
-      complete = false;
-      break;
-    }
-    const grown = growInput(before, target, budget - spent);
-    values.push(grown.value);
-    spent += grown.spent;
-    if (grown.value !== target) {
-      complete = false;
-      break;
-    }
+    if (grown !== undefined) values.push(grown);
+    values.push(...shown.slice(pointer));
+    return values;
   }
-  if (complete) return { value: full, spent };
-  return { value: keys ? Object.fromEntries(values.map((value, index) => [keys[index]!, value])) : values, spent };
+  return full;
+}
+
+function grow(shown: unknown, full: unknown, room: Room): unknown {
+  if (Object.is(shown, full)) return full;
+  if (!isContainer(full)) return growLeaf(shown, full, room);
+  const fresh = !isContainer(shown) || Array.isArray(shown) !== Array.isArray(full);
+  if (fresh) {
+    const whole = weigh(full, room);
+    if (whole) {
+      spend(room, whole);
+      return full;
+    }
+    if (exhausted(room)) return shown;
+    spend(room, { nodes: 1, chars: 0 });
+  }
+  return Array.isArray(full)
+    ? growList(fresh ? [] : shown as readonly unknown[], full, room)
+    : growRecord(fresh ? {} : shown as Fields, full as Fields, room);
+}
+
+export function growInput(shown: unknown, full: unknown, budget: SliceBudget): unknown {
+  return grow(shown, full, { nodes: budget.nodes, chars: budget.chars, taken: false });
 }

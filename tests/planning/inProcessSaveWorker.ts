@@ -20,6 +20,8 @@ export class InProcessWorker implements IfcSaveWorkerPort {
   readonly sentBack: Uint8Array[] = [];
   terminated = false;
   private startedSent = false;
+  private applied = 0;
+  private readonly mirrorsBefore: number[] = [];
   constructor(private readonly mode: 'auto' | 'manual' | 'silent' = 'auto') {}
   postMessage(message: unknown, options?: StructuredSerializeOptions | Transferable[]) {
     const transfer = Array.isArray(options) ? options : options?.transfer ?? [];
@@ -29,12 +31,16 @@ export class InProcessWorker implements IfcSaveWorkerPort {
       if (this.mode === 'auto') setTimeout(() => { this.start(); void this.mirror(request); }, 0);
       return;
     }
+    this.mirrorsBefore.push(this.mirrorRequests.length);
     this.requests.push(request as IfcSaveRequest);
     if (this.mode === 'auto') setTimeout(() => { this.start(); void this.answer(this.requests.length - 1); }, 0);
   }
   async mirror(request: Exclude<IfcSaveWorkerRequest, { readonly id: number }>) {
+    await this.applyMirrors(this.mirrorRequests.indexOf(request) + 1);
+  }
+  private async applyMirrors(upTo: number) {
     const { handleIfcMirrorRequest } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
-    if (!this.terminated) handleIfcMirrorRequest(request, this.mirrors);
+    while (this.applied < upTo && !this.terminated) handleIfcMirrorRequest(this.mirrorRequests[this.applied++]!, this.mirrors);
   }
   start() {
     if (this.startedSent || this.terminated) return;
@@ -42,6 +48,7 @@ export class InProcessWorker implements IfcSaveWorkerPort {
     this.emit({ started: true });
   }
   async answer(index: number) {
+    await this.applyMirrors(this.mirrorsBefore[index]!);
     const { handleIfcSaveRequest } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
     const request = this.requests[index]!;
     const { response, transfer } = await handleIfcSaveRequest(request, this.mirrors);

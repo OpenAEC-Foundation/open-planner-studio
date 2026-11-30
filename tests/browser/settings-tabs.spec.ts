@@ -266,6 +266,8 @@ async function reloadSettingsApp(page: Page): Promise<void> {
   });
 }
 
+type SaveWorkerPost = { kind: 'seed' | 'job'; document?: string; base: number | null; version: number };
+
 test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde experimentele schakelaars', async ({ page, ops }) => {
   // Lange route: drie ingangen, twee talen en een zoekopdracht per zichtbare tekst van elke instelling.
   test.setTimeout(120_000);
@@ -494,14 +496,14 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
   // 1936) of de app hem stopt.
   await page.addInitScript(() => {
     const Native = window.Worker;
-    const log: Array<{ url: string; type?: string; messages: string[]; writerBytes?: number[]; terminated: boolean }> = [];
+    const log: Array<{ url: string; type?: string; messages: string[]; writerBytes?: number[]; terminated: boolean; posts: SaveWorkerPost[] }> = [];
     (window as unknown as { __saveWorkerLog: typeof log }).__saveWorkerLog = log;
     const entries = new WeakMap<Worker, (typeof log)[number]>();
     window.Worker = class extends Native {
       constructor(url: string | URL, options?: WorkerOptions) {
         super(url, options);
         if (!String(url).includes('ifcSave.worker')) return;
-        const entry: (typeof log)[number] = { url: String(url), type: options?.type, messages: [], terminated: false };
+        const entry: (typeof log)[number] = { url: String(url), type: options?.type, messages: [], terminated: false, posts: [] };
         log.push(entry);
         entries.set(this, entry);
         this.addEventListener('message', (event: MessageEvent) => {
@@ -513,8 +515,16 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
         });
       }
       override postMessage(message: unknown, options?: StructuredSerializeOptions | Transferable[]) {
-        const request = message as { seed?: string; delta?: { base: number | null } };
-        if (request.seed !== undefined && request.delta?.base === null) entries.get(this)?.messages.push('seed');
+        type Delta = { base: number | null; version: number };
+        const request = message as { seed?: string; delta?: Delta; job?: { document?: string; delta?: Delta } };
+        const entry = entries.get(this);
+        if (entry && request.seed !== undefined && request.delta) {
+          entry.posts.push({ kind: 'seed', document: request.seed, base: request.delta.base, version: request.delta.version });
+          if (request.delta.base === null) entry.messages.push('seed');
+        }
+        if (entry && request.job?.delta) {
+          entry.posts.push({ kind: 'job', document: request.job.document, base: request.job.delta.base, version: request.job.delta.version });
+        }
         super.postMessage(message, options as StructuredSerializeOptions);
       }
       override terminate() {
@@ -567,7 +577,7 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
     expect(seen.at(-1)).toMatch(/^saved\|(Opgeslagen|Saved) \d/);
   };
   const saveWorkerLog = () => page.evaluate(() => (window as unknown as {
-    __saveWorkerLog: Array<{ url: string; type?: string; messages: string[]; writerBytes?: number[]; terminated: boolean }>;
+    __saveWorkerLog: Array<{ url: string; type?: string; messages: string[]; writerBytes?: number[]; terminated: boolean; posts: SaveWorkerPost[] }>;
   }).__saveWorkerLog);
   /** Knownbug 1936: de verwachte stand van het workerlog, doorlopend over de opslagen met een gebouwmodel hieronder (van de
    *  eerste schone Ctrl+S tot de ronde na Escape). Zo telt elke start mee, ook een tussen twee controles. */
@@ -641,7 +651,22 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
     expect(before.blocked, fixture.path).toBe(fixture.foreign);
     if (!fixture.foreign) expect(before.dirty, fixture.path).toBe(false);
     if (fixture.foreign) await watchSaveStatus();
+    const plainDocument = fixture.foreign ? null : await page.evaluate(() => window.__OPS__!.store.getState().activeDocumentId);
+    if (plainDocument) {
+      await expect.poll(async () => (await saveWorkerLog()).at(-1)?.posts.some(post => post.kind === 'seed' && post.document === plainDocument
+        && post.base === null), { message: 'het gewone document kreeg na openen zijn basis, vóór zijn eerste Ctrl+S' }).toBe(true);
+    }
+    const postsBefore = (await saveWorkerLog()).at(-1)?.posts.length ?? 0;
     await page.keyboard.press('Control+s');
+    if (plainDocument) {
+      await expect.poll(async () => (await saveWorkerLog()).at(-1)!.posts.slice(postsBefore).some(post => post.kind === 'job'),
+        { message: 'de schone Ctrl+S postte zijn job' }).toBe(true);
+      const posts = (await saveWorkerLog()).at(-1)!.posts.filter(post => post.document === plainDocument);
+      const job = posts.filter(post => post.kind === 'job').at(-1)!;
+      const previous = posts[posts.indexOf(job) - 1];
+      expect(job.base, 'de schone Ctrl+S rekende tegen wat al gepost was, niet tegen niets').not.toBeNull();
+      expect(job.base, 'de job rekent tegen het laatst geposte brok van zijn eigen document').toBe(previous?.version);
+    }
     if (fixture.foreign) {
       // De schone opslag liep echt: "Opslaan…" en daarna "Opgeslagen <tijd>", met één eigen worker.
       await expectSavingThenSaved(/^(?!saving\|)/);
@@ -774,9 +799,11 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
       // momentopname hetzelfde bestand, op de aanmaaktijd na.
       const task = await editFirstLeafDuration();
       await expect(page.locator('[data-ops-save-status]')).toHaveAttribute('data-ops-save-status', 'unsaved');
-      await expect.poll(async () => (await saveWorkerLog()).at(-1)!, { message: 'het gewone document kreeg na openen zijn basis' })
+      expect((await saveWorkerLog()).at(-1)!, 'het gewone document kreeg na openen zijn basis')
         .toMatchObject({ terminated: false, messages: expect.arrayContaining(['seed', 'started']) });
       expectedSaveWorkers += 1;
+      const plainId = await page.evaluate(() => window.__OPS__!.store.getState().activeDocumentId);
+      const jobsBefore = (await saveWorkerLog()).at(-1)!.posts.filter(post => post.kind === 'job' && post.document === plainId);
       const workersBefore = await saveWorkerLog();
       const answersBefore = workersBefore.at(-1)!.messages.length;
       await watchSaveStatus();
@@ -788,6 +815,10 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
       expect(saveWorkers.length, 'dezelfde opslagworker als bij de vorige gewone opslag').toBe(workersBefore.length);
       const plainWorker = saveWorkers.at(-1)!;
       expect(plainWorker.messages.slice(answersBefore), 'de gewone writer rekende in de worker').toEqual(['result:writer']);
+      const jobsAfter = plainWorker.posts.filter(post => post.kind === 'job' && post.document === plainId);
+      expect(jobsAfter.length, 'één nieuwe job voor de bewerkte Ctrl+S').toBe(jobsBefore.length + 1);
+      expect(jobsAfter.at(-1)!.base, 'de bewerkte Ctrl+S rekende als verschil tegen de vorige opslag van dit document')
+        .toBe(jobsBefore.at(-1)!.version);
       expect(plainWorker.terminated, 'de gewone writer laat de worker staan').toBe(false);
       const plain = await page.evaluate(async () => {
         const state = window.__OPS__!.store.getState();
