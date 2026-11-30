@@ -76,7 +76,7 @@ export class StepInstanceRecords {
       args[i - from] = position >= UNTRIMMED ? value : value.trim();
       start = end + 1;
     }
-    if (args.at(-1) === '') args.pop();
+    if (args[args.length - 1] === '') args.pop();
     return args;
   }
 
