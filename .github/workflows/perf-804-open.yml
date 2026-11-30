@@ -73,7 +73,8 @@ jobs:
             label="${entry%%=*}"
             spec="${entry#*=}"
             ref="${spec%%+*}"
-            git -C self worktree add --detach "$GITHUB_WORKSPACE/builds/$label" "$(git -C self rev-parse "origin/$ref" 2>/dev/null || git -C self rev-parse "$ref")"
+            sha=$(git -C self rev-parse --verify -q "origin/$ref^{commit}" || git -C self rev-parse --verify "$ref^{commit}")
+            git -C self worktree add --detach "$GITHUB_WORKSPACE/builds/$label" "$sha"
             if [ "$spec" != "$ref" ]; then
               merge="${spec#*+}"
               git -C "builds/$label" merge --no-commit --no-ff "origin/$merge"
