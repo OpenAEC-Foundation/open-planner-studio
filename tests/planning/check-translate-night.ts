@@ -57,6 +57,22 @@ const ok = (label: string, cond: boolean) => { checks++; if (!cond) diffs.push(l
   }
 }
 
+{
+  const lees = (taal: string) => JSON.parse(readFileSync(join('src/i18n/locales', taal, 'common.json'), 'utf8')) as JsonObject;
+  const termen: [string, string[]][] = [
+    ['nl', ['gebouwmodel', 'koppelingen', 'werkschema', 'baseline', 'eigenschapswaarden', 'owner history']],
+    ['en', ['building model', 'links', 'work schedules', 'baselines', 'property values', 'owner history']],
+  ];
+  for (const [taal, termenLijst] of termen) {
+    const vraag = (lees(taal).ifcExportWithoutModel ?? {}) as Record<string, unknown>;
+    for (const key of ['body', 'bodyWithPool']) {
+      const tekst = String(vraag[key]).toLowerCase();
+      ok(`1741 ${taal}.ifcExportWithoutModel.${key} noemt wat wegvalt`,
+        typeof vraag[key] === 'string' && termenLijst.every(term => tekst.includes(term)));
+    }
+  }
+}
+
 // ── 3. settledUnits op momentopnames ─────────────────────────────────────────────────────────
 {
   const snap = (common: JsonObject): Record<string, JsonObject> => ({ common });
