@@ -2,7 +2,6 @@ const BLOCK_SHIFT = 12;
 const BLOCK_SIZE = 1 << BLOCK_SHIFT;
 const BLOCK_MASK = BLOCK_SIZE - 1;
 const RECORD_WIDTH = 7;
-const MAX_INDEX_BYTES = 80 * 1024 * 1024;
 const UNTRIMMED = 0x80000000;
 const POSITION_MASK = UNTRIMMED - 1;
 
@@ -22,6 +21,8 @@ export class StepInstanceRecords {
   private argCount = 0;
   private allocated = 0;
 
+  constructor(private readonly maxBytes: number) {}
+
   get length(): number { return this.count; }
   get argumentCount(): number { return this.argCount; }
   get bytes(): number { return this.allocated; }
@@ -31,7 +32,7 @@ export class StepInstanceRecords {
     if (existing !== undefined) return existing;
     const size = BLOCK_SIZE * width;
     const bytes = size * Uint32Array.BYTES_PER_ELEMENT;
-    if (this.allocated + bytes > MAX_INDEX_BYTES) return undefined;
+    if (this.allocated + bytes > this.maxBytes) return undefined;
     const block = new Uint32Array(size);
     this.allocated += bytes;
     blocks.push(block);

@@ -31,6 +31,7 @@ import { decodeStepText } from './stepText';
 import { IFC_BUILDING_MODEL_TYPES } from './ifcBuildingModelTypes';
 import { indexOfStepDataSection, startsWithStepHeader, STEP_HEADER } from './stepDataSection';
 import { stepFileGrammar, StepFileGrammar, type StepEntity, type StepGrammarRunMode } from './stepFileGrammar';
+import { stepInstanceBudget } from './stepInstanceBudget';
 import { CALENDAR_SLOT, WORK_CONTROL_SLOT, isBaselineWorkControl, workCalendarSlots, workControlSlots } from './ifcWorkControlSlots';
 import { LAG_SLOT, lagValueSlot } from './ifcLagTimeSlots';
 import { SEQUENCE_SLOT, lagTimeSlots } from './ifcSequenceSlots';
@@ -862,8 +863,10 @@ function indexOfDataSection(content: string, literalStrings = false): number {
 }
 
 export function readStepGrammar(content: string, mode?: StepGrammarRunMode): StepFileGrammar {
+  const budget = stepInstanceBudget(content.length);
   return stepFileGrammar(content, {
-    dataAt: indexOfDataSection(content),
+    dataAt: budget > 0 ? indexOfDataSection(content) : -1,
+    budget,
     read: readInstanceLikeClassicLoop,
     endsReading: (keywordAt, semicolonAt) => isClassicDataEnd(content, keywordAt, semicolonAt),
   }, mode);

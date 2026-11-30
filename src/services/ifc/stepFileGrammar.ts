@@ -73,6 +73,7 @@ type StepSectionEndTest = (keywordAt: number, semicolonAt: number) => boolean;
 
 interface StepInstanceRecording {
   dataAt: number;
+  budget: number;
   read: StepInstanceReader;
   endsReading: StepSectionEndTest;
 }
@@ -903,9 +904,10 @@ export class StepFileGrammar {
     this.dataSections++;
     this.sec = Sec.Data;
     this.p = P.Stmt;
-    if (this.recording?.dataAt === this.sectionTokenAt && !this.model && !this.uriInData) {
+    const recording = this.recording;
+    if (recording?.dataAt === this.sectionTokenAt && recording.budget > 0 && !this.model && !this.uriInData) {
       this.collecting = true;
-      this.instanceRecords = new StepInstanceRecords();
+      this.instanceRecords = new StepInstanceRecords(recording.budget);
     }
   }
 }
