@@ -199,7 +199,7 @@ Deze groep heeft dezelfde naam als die op *Planning*, maar bevat de tekenopties 
 - **Resource-accent** — tekent een dun streepje in de resourcekleur onder elke bladbalk, verdeeld naar rato van de eenheden per dag. Standaard: uit.
 - **Spelingsband** — tekent de groene band na een niet-kritieke balk, tot het laatste einde van de taak. Standaard: aan.
 - **Relatielijnen** — toont of verbergt de relatielijnen tussen taken. Standaard: aan. De keuze hoort bij het document en bij de layout.
-- **Datums bij balken** — zet de begindatum links van elke balk en de einddatum rechts ervan, in je datumnotatie. Een mijlpaal krijgt één datum, tussen het ruitje en de naam. Een naam achter de balk staat achter de einddatum; is er rechts te weinig plek, dan wordt hij afgekapt en vervalt zo nodig de einddatum. Standaard: uit. De keuze geldt voor de app, niet per document.
+- **Datums bij balken** — zet bij elke balk één label met de naam en de datums, zoals *Fundering | 05-01-2026 tot 09-01-2026*, in je datumnotatie. Links van de balk staat niets, zodat binnenkomende relatielijnen vrij blijven. Past het hele label in de balk, dan staat het erin: de naam links, de datums rechts. Past het niet, dan staat het hele label rechts achter de balk; het wordt nooit over de rand van de balk verdeeld. Een mijlpaal en een taak die op één dag begint en eindigt krijgen één datum; een taak zonder einddatum toont alleen de begindatum. Is er rechts te weinig plek, dan wordt de naam afgekapt; passen ook de datums niet, dan staat alleen de naam er. Een samenvattingsbalk draagt zijn label altijd rechts achter de balk. Standaard: uit. De keuze geldt voor de app, niet per document.
 
 ## Instellingen
 

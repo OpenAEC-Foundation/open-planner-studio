@@ -763,5 +763,10 @@
     "successor": "Opvolger daar",
     "predecessor": "Voorganger daar",
     "anchor": "rekent op {{date}}"
+  },
+  "barDates": {
+    "range": "{{start}} tot {{finish}}",
+    "from": "vanaf {{start}}",
+    "until": "tot {{finish}}"
   }
 }

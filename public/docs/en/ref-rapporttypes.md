@@ -53,7 +53,7 @@ The schedule as a bar chart, with a table on the left and a timeline on the righ
 
 **Task names next to the bars** — Default: on. Effect: the name of the task next to the bar.
 
-**Dates next to the bars** — Default: off. Effect: the start date to the left and the finish date to the right of the bar, with the same text as the Start and Finish columns; a milestone gets one date. The name then comes after the finish date; if it no longer fits on the paper to the right, it is cut off with … instead of being placed to the left of the bar. Separate from the *Dates beside bars* button on screen.
+**Dates next to the bars** — Default: off. Effect: one label per bar with the name and the dates (*name | start to finish*), with the same date text as the Start and Finish columns; a milestone gets one date. Nothing goes to the left of the bar. If the whole label fits inside the bar, and the progress boundary does not run through it, it goes there: the name on the left, the dates on the right. Otherwise the whole label goes to the right of the bar; if it no longer fits on the paper there, the name is cut off with …, and if the dates do not fit either, only the name is shown. Separate from the *Dates beside bars* button on screen.
 
 **Progress in the bar** — Default: on. Effect: the part that is done, dark in the bar. A completed task gets no float band.
 

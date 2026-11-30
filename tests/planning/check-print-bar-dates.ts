@@ -16,8 +16,10 @@ function ok(label: string, cond: boolean): void {
 
 const CHAR_W = 6;
 const BAR_LABEL_GAP = 6 + 8;
-const PAD_LEFT = 4;
-const DATE_GAP = 6;
+const INSET = 4;
+const GAP = 6;
+const SEP = '|';
+const w = (t: string) => t.length * CHAR_W;
 
 interface TextCall { text: string; x: number; y: number; align: string }
 interface Rect { x: number; y: number; w: number; h: number }
@@ -75,16 +77,16 @@ S().runCPM();
   const r0 = p.inRow(0);
   const bar0 = p.bar(0);
   ok('opzet: balk van A in rij 0', bar0 !== undefined);
-  const start = r0.find(t => t.text === '01-06-2026');
-  const eind = r0.find(t => t.text === '05-06-2026');
+  const range = '01-06-2026 – 05-06-2026';
   const naam = r0.find(t => t.text === 'Fundering');
+  const sep = r0.find(t => t.text === SEP);
+  const datums = r0.find(t => t.text === range);
   if (bar0) {
-    ok(`taak: begindatum rechts uitgelijnd links vóór de balk (${fmt(r0)})`,
-      start !== undefined && start.align === 'right' && near(start.x, bar0.x - PAD_LEFT));
-    ok(`taak: einddatum rechts achter de balk (${fmt(r0)})`,
-      eind !== undefined && eind.align === 'left' && near(eind.x, bar0.x + bar0.w + BAR_LABEL_GAP));
-    ok(`taak: naam achter de einddatum (${fmt(r0)})`,
-      eind !== undefined && naam !== undefined && near(naam.x, eind.x + eind.text.length * CHAR_W + DATE_GAP));
+    ok(`taak: niets links van de balk (${fmt(r0)})`, r0.every(t => t.x >= bar0.x && t.align === 'left'));
+    ok(`taak: naam rechts achter de balk (${fmt(r0)})`, naam !== undefined && near(naam.x, bar0.x + bar0.w + BAR_LABEL_GAP));
+    ok(`taak: scheiding en datums na de naam (${fmt(r0)})`,
+      naam !== undefined && sep !== undefined && datums !== undefined && near(sep.x, naam.x + w('Fundering') + GAP)
+      && near(datums.x, sep.x + w(SEP) + GAP));
   }
   const r1 = p.inRow(1);
   const datums1 = r1.filter(t => DATE.test(t.text));
@@ -92,21 +94,26 @@ S().runCPM();
   const tabel1 = p.table.filter(t => t.text.startsWith('08-06-'));
   ok(`mijlpaal: precies één datum (${fmt(r1)})`, datums1.length === 1 && datums1[0].text === '08-06-2026');
   ok(`mijlpaal: dezelfde datum als in de tabel (${fmt(tabel1)})`, tabel1.length >= 1);
-  ok(`mijlpaal: naam achter de datum (${fmt(r1)})`,
-    datums1.length === 1 && naam1 !== undefined && near(naam1.x, datums1[0].x + datums1[0].text.length * CHAR_W + DATE_GAP));
+  ok(`mijlpaal: eerst de naam, dan de datum (${fmt(r1)})`,
+    datums1.length === 1 && naam1 !== undefined && near(datums1[0].x, naam1.x + w('Oplevering') + GAP + w(SEP) + GAP));
+}
+
+{
+  const p = renderPrint({ showBarDates: true, barDateWords: { range: (a, b) => `${a} tot ${b}`, from: a => a, until: b => b } });
+  ok(`woorden van de taal (${fmt(p.inRow(0))})`, p.inRow(0).some(t => t.text === '01-06-2026 tot 05-06-2026'));
 }
 
 {
   const p = renderPrint({ showBarDates: true, showTaskNames: false });
   const r0 = p.inRow(0);
-  ok(`namen uit: datums blijven (${fmt(r0)})`, r0.some(t => t.text === '01-06-2026') && r0.some(t => t.text === '05-06-2026'));
-  ok(`namen uit: geen naam (${fmt(r0)})`, !p.chart.some(t => t.text === 'Fundering' || t.text === 'Oplevering'));
+  ok(`namen uit: datums blijven (${fmt(r0)})`, r0.some(t => t.text === '01-06-2026 – 05-06-2026'));
+  ok(`namen uit: geen naam en geen scheiding (${fmt(r0)})`, !p.chart.some(t => t.text === 'Fundering' || t.text === 'Oplevering' || t.text === SEP));
 }
 
 {
   const p = renderPrint({ showBarDates: true, dateNotation: 'ymd' });
   const r0 = p.inRow(0);
-  ok(`jaar-maand-dag (${fmt(r0)})`, r0.some(t => t.text === '2026-06-01') && r0.some(t => t.text === '2026-06-05'));
+  ok(`jaar-maand-dag (${fmt(r0)})`, r0.some(t => t.text === '2026-06-01 – 2026-06-05'));
 }
 
 {
@@ -116,9 +123,10 @@ S().runCPM();
   const rij = S().tasks.findIndex(t => t.id === B);
   const r = p.inRow(rij);
   const bar = p.bar(rij);
-  const eind = r.find(t => t.text === '01-06-2026' && t.align === 'left');
-  ok(`spelingsband: einddatum direct achter de balk (${fmt(r)})`,
-    bar !== undefined && eind !== undefined && near(eind.x, bar.x + bar.w + BAR_LABEL_GAP));
+  const naam = r.find(t => t.text === 'Parallel');
+  ok(`spelingsband: label direct achter de balk (${fmt(r)})`,
+    bar !== undefined && naam !== undefined && near(naam.x, bar.x + bar.w + BAR_LABEL_GAP));
+  ok(`spelingsband: één dag is één datum (${fmt(r)})`, r.some(t => t.text === '01-06-2026'));
   S().deleteTask(B);
   S().runCPM();
 }
@@ -127,10 +135,8 @@ S().runCPM();
   const p = renderPrint({ showBarDates: true, timeWindow: { from: '2026-05-25', to: '2026-06-03' } });
   const r0 = p.inRow(0);
   const bar0 = p.bar(0);
-  ok(`rand: geen einddatum (${fmt(r0)})`, !r0.some(t => t.text === '05-06-2026'));
-  ok(`rand: begindatum staat er (${fmt(r0)})`, r0.some(t => t.text === '01-06-2026'));
-  ok(`rand: geen naam links van de balk (${fmt(r0)})`,
-    bar0 !== undefined && !r0.some(t => t.text.startsWith('Fund') && (t.align === 'right' || t.x < bar0.x)));
+  ok(`rand: niets links van de balk (${fmt(r0)})`, bar0 !== undefined && r0.every(t => t.x >= bar0.x && t.align === 'left'));
+  ok(`rand: niets over de papierrand (${fmt(r0)})`, r0.every(t => t.x + w(t.text) <= p.width));
 }
 
 {
@@ -139,10 +145,22 @@ S().runCPM();
   const p = renderPrint({ showBarDates: true, autoFit: true });
   const rij = S().tasks.findIndex(t => t.id === J);
   const r = p.inRow(rij);
-  const datums = r.filter(t => DATE.test(t.text));
-  ok(`jaar: begin- en einddatum allebei getekend (${fmt(r)})`, datums.length === 2);
-  ok(`jaar: begindatum binnen het chartgebied (${fmt(r)})`,
-    datums.some(t => t.align === 'right' && t.x - t.text.length * CHAR_W >= p.tableWidth));
+  const bar = p.bar(rij);
+  const jaarRange = r.find(t => / – /.test(t.text));
+  const jaarNaam = r.find(t => t.text === 'Jaarwerk');
+  ok(`jaar: past in de balk, naam links (${fmt(r)})`, bar !== undefined && jaarNaam !== undefined && near(jaarNaam.x, bar.x + INSET));
+  ok(`jaar: datums rechts in de balk (${fmt(r)})`,
+    bar !== undefined && jaarRange !== undefined && near(jaarRange.x + w(jaarRange.text), bar.x + bar.w - INSET));
+  {
+    S().updateTask(J, { time: { ...S().tasks.find(t => t.id === J)!.time, completion: 0.5 } });
+    const half = renderPrint({ showBarDates: true, autoFit: true, showCompletion: true });
+    const hr = half.inRow(rij);
+    const hbar = half.bar(rij);
+    const hnaam = hr.find(t => t.text === 'Jaarwerk');
+    ok(`jaar half klaar: de grens loopt door het label, dus alles achter de balk (${fmt(hr)})`,
+      hbar !== undefined && hnaam !== undefined && hr.every(t => t.x >= hbar.x + hbar.w));
+    S().updateTask(J, { time: { ...S().tasks.find(t => t.id === J)!.time, completion: 0 } });
+  }
   for (const compressNonWorkdays of [false, true]) {
     const fit = renderPrint({ showBarDates: true, autoFit: true, compressNonWorkdays });
     const vast = renderPrint({ showBarDates: true, autoFit: false, customZoom: fixedScaleStartDayWidth(fit.dayWidth ?? 0), compressNonWorkdays });
@@ -171,6 +189,7 @@ S().runCPM();
   ok(`lange naam: afgekapt met een ellips (${fmt(r0)})`, naam !== undefined && naam.text.endsWith('…'));
   ok(`lange naam: rechts van de balk, niet links (${fmt(r0)})`,
     naam !== undefined && bar0 !== undefined && naam.align === 'left' && naam.x > bar0.x + bar0.w);
+  ok(`lange naam: datums blijven heel (${fmt(r0)})`, r0.some(t => t.text === '01-06-2026 – 05-06-2026'));
 }
 
 if (diffs.length) {

@@ -53,7 +53,7 @@ De planning als balkenplan, met een tabel links en een tijdlijn rechts, over mee
 
 **Taaknamen bij de balken** — Standaard: aan. Effect: de naam van de taak naast de balk.
 
-**Datums bij de balken** — Standaard: uit. Effect: de begindatum links en de einddatum rechts van de balk, met dezelfde tekst als de kolommen Start en Einde; een mijlpaal krijgt één datum. De naam staat dan achter de einddatum; past hij rechts niet meer op het papier, dan wordt hij afgekapt met … in plaats van links van de balk gezet. Los van de knop *Datums bij balken* op het scherm.
+**Datums bij de balken** — Standaard: uit. Effect: één label per balk met de naam en de datums (*naam | begin tot einde*), met dezelfde datumtekst als de kolommen Start en Einde; een mijlpaal krijgt één datum. Links van de balk staat niets. Past het hele label in de balk, en loopt de voortgangsgrens er niet doorheen, dan staat het erin: de naam links, de datums rechts. Anders staat het hele label rechts achter de balk; past het daar niet meer op het papier, dan wordt de naam afgekapt met …, en passen ook de datums niet, dan staat alleen de naam er. Los van de knop *Datums bij balken* op het scherm.
 
 **Voortgang in de balk** — Standaard: aan. Effect: het deel dat klaar is, donker in de balk. Een voltooide taak krijgt geen spelingsband.
 

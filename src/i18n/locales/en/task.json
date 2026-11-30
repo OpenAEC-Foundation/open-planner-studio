@@ -763,5 +763,10 @@
     "successor": "Successor there",
     "predecessor": "Predecessor there",
     "anchor": "uses {{date}}"
+  },
+  "barDates": {
+    "range": "{{start}} to {{finish}}",
+    "from": "from {{start}}",
+    "until": "until {{finish}}"
   }
 }

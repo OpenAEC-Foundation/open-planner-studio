@@ -6,6 +6,9 @@ import { useAppStore } from '@/state/appStore';
 import { GanttRenderer, type GanttRenderOptions } from '@/engine/renderer/GanttRenderer';
 import type { ViewRow } from '@/engine/view/visibleRows';
 import type { Task } from '@/types/task';
+import {
+  barDateText, barLabelWidth, fitsInsideBar, layoutAfterBar, layoutInsideBar, NEUTRAL_BAR_DATE_WORDS,
+} from '@/engine/renderer/barDateLabel';
 import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
@@ -19,7 +22,10 @@ function ok(label: string, cond: boolean): void {
 
 const CHAR_W = 6;
 const OUTSIDE_GAP = 8 + 6;
-const DATE_GAP = 6;
+const GAP = 6;
+const INSET = 6;
+const SEP = '|';
+const RANGE = '05-01-2026 – 09-01-2026';
 
 interface TextCall { text: string; x: number; y: number }
 function makeCtx(): { ctx: CanvasRenderingContext2D; texts: TextCall[] } {
@@ -62,12 +68,13 @@ const basis = S().tasks[0];
 const kort: Task = { ...basis, id: 'kort', name: KORT, time: tijd(START, FINISH) } as Task;
 const lang: Task = { ...basis, id: 'lang', name: LANG, time: tijd(START, FINISH) } as Task;
 const fase: Task = { ...kort, id: 'fase', name: 'Ruwbouw', isSummary: true } as Task;
+const breed: Task = { ...basis, id: 'breed', name: KORT, time: tijd(START, '2026-01-30') } as Task;
 const mijlpaal: Task = {
   ...basis, id: 'mp', name: 'Oplevering', isMilestone: true,
   time: { ...tijd(FINISH, FINISH), scheduleDuration: 0 },
 } as Task;
 
-const rows: ViewRow[] = [kort, lang, fase, mijlpaal]
+const rows: ViewRow[] = [kort, lang, fase, mijlpaal, breed]
   .map(task => ({ kind: 'task', rowKey: task.id, task, depth: 0, dimmed: false }));
 
 const W = 1200, H = 400, ROWH = 28, HDRH = 60, ZOOM = 24;
@@ -102,74 +109,182 @@ const near = (a: number, b: number) => Math.abs(a - b) < 0.001;
     !texts.some(t => /\d{2}-\d{2}-\d{4}/.test(t.text)));
 }
 
+const w = (t: string) => t.length * CHAR_W;
+const span = (t: TextCall) => [t.x, t.x + w(t.text)] as const;
+const overlap = (ts: TextCall[]) => ts.some((a, i) => ts.some((b, j) => j > i && span(a)[0] < span(b)[1] && span(b)[0] < span(a)[1]));
+
+{
+  const widths = { name: 54, separator: 6, dates: 138 };
+  const total = 54 + GAP + 6 + GAP + 138;
+  const spacing = { gap: GAP, inset: INSET };
+  ok('regel: breedte van naam, scheiding en datums', barLabelWidth(widths, GAP) === total);
+  ok('regel: zonder datums telt alleen de naam', barLabelWidth({ ...widths, dates: 0 }, GAP) === 54);
+  ok('regel: zonder naam alleen de datums', barLabelWidth({ ...widths, name: 0 }, GAP) === 138);
+  ok('regel: past precies met de marge ⇒ binnen', fitsInsideBar(widths, total + 2 * INSET, spacing));
+  ok('regel: één pixel te smal ⇒ buiten', !fitsInsideBar(widths, total + 2 * INSET - 1, spacing));
+  ok('regel: het vinkje telt mee', !fitsInsideBar(widths, total + 2 * INSET, spacing, 10));
+  const binnen = layoutInsideBar(widths, 100, 500, spacing);
+  ok(`regel: binnen staat de naam links (${JSON.stringify(binnen)})`, binnen.nameX === 106);
+  ok(`regel: binnen staan de datums rechts (${JSON.stringify(binnen)})`, binnen.datesX === 500 - INSET - 138);
+  ok(`regel: de scheiding vlak vóór de datums (${JSON.stringify(binnen)})`, binnen.separatorX === 500 - INSET - 138 - GAP - 6);
+  const rtl = layoutInsideBar(widths, 100, 500, spacing, true);
+  ok(`regel rtl: binnen staat de naam rechts (${JSON.stringify(rtl)})`, rtl.nameX === 500 - INSET - 54);
+  ok(`regel rtl: binnen staan de datums links (${JSON.stringify(rtl)})`, rtl.datesX === 106);
+  ok(`regel rtl: de scheiding vlak na de datums (${JSON.stringify(rtl)})`, rtl.separatorX === 106 + 138 + GAP);
+  const buiten = layoutAfterBar(widths, 200, GAP);
+  ok(`regel: buiten eerst de naam, dan de scheiding en de datums (${JSON.stringify(buiten)})`,
+    buiten.nameX === 200 && buiten.separatorX === 200 + 54 + GAP && buiten.datesX === 200 + 54 + GAP + 6 + GAP && buiten.right === 200 + total);
+  const buitenRtl = layoutAfterBar(widths, 200, GAP, true);
+  ok(`regel rtl: buiten eerst de datums, de naam aan het eind (${JSON.stringify(buitenRtl)})`,
+    buitenRtl.datesX === 200 && buitenRtl.separatorX === 200 + 138 + GAP && buitenRtl.nameX === 200 + 138 + GAP + 6 + GAP);
+  ok('tekst: begin en einde', barDateText('a', 'b') === 'a – b');
+  ok('tekst: gelijke datums één keer', barDateText('a', 'a') === 'a');
+  ok('tekst: alleen begin', barDateText('a', '') === NEUTRAL_BAR_DATE_WORDS.from('a'));
+  ok('tekst: alleen einde', barDateText('', 'b') === NEUTRAL_BAR_DATE_WORDS.until('b'));
+  ok('tekst: niets', barDateText('', '') === '');
+  ok('tekst: de woorden van de taal', barDateText('a', 'b', { range: (x, y) => `${x} tot ${y}`, from: x => x, until: y => y }) === 'a tot b');
+}
+
 {
   const { texts, renderer } = render({ showBarDates: true, dateNotation: 'dmy' });
   const rect = renderer.getTaskBarRect('kort');
   const rectLang = renderer.getTaskBarRect('lang');
-  ok('opzet: balkgeometrie', rect !== null && rectLang !== null);
-  if (rect && rectLang) {
+  const rectBreed = renderer.getTaskBarRect('breed');
+  ok('opzet: balkgeometrie', rect !== null && rectLang !== null && rectBreed !== null);
+  if (rect && rectLang && rectBreed) {
+    for (let i = 0; i < 5; i++) {
+      const r = inRow(texts, i);
+      ok(`rij ${i}: niets links van de balk (${fmt(r)})`, r.every(t => t.x >= rect.left));
+      ok(`rij ${i}: niets overlapt (${fmt(r)})`, !overlap(r));
+    }
+
     const r0 = inRow(texts, 0);
-    const start0 = r0.find(t => t.text === '05-01-2026');
-    const eind0 = r0.find(t => t.text === '09-01-2026');
-    ok(`korte taak: begindatum links tegen de balk (${fmt(r0)})`,
-      start0 !== undefined && near(start0.x + start0.text.length * CHAR_W, rect.left - DATE_GAP));
-    ok(`korte taak: einddatum rechts achter de balk (${fmt(r0)})`,
-      eind0 !== undefined && near(eind0.x, rect.right + OUTSIDE_GAP));
-    ok(`korte taak: naam blijft in de balk (${fmt(r0)})`,
-      r0.some(t => t.text === KORT && near(t.x, rect.left + 6)));
+    const naam0 = r0.find(t => t.text === KORT);
+    const sep0 = r0.find(t => t.text === SEP);
+    const datums0 = r0.find(t => t.text === RANGE);
+    ok(`korte balk: het hele label rechts achter de balk (${fmt(r0)})`,
+      naam0 !== undefined && near(naam0.x, rect.right + OUTSIDE_GAP));
+    ok(`korte balk: scheiding na de naam (${fmt(r0)})`,
+      naam0 !== undefined && sep0 !== undefined && near(sep0.x, naam0.x + w(KORT) + GAP));
+    ok(`korte balk: datums na de scheiding (${fmt(r0)})`,
+      sep0 !== undefined && datums0 !== undefined && near(datums0.x, sep0.x + w(SEP) + GAP));
+    ok(`korte balk: geen losse begin- of einddatum (${fmt(r0)})`, !r0.some(t => t.text === '05-01-2026' || t.text === '09-01-2026'));
 
     const r1 = inRow(texts, 1);
-    const eind1 = r1.find(t => t.text === '09-01-2026');
-    const naam1 = r1.find(t => t.text.startsWith('Gevel'));
-    ok(`lange naam: einddatum direct achter de balk (${fmt(r1)})`,
-      eind1 !== undefined && near(eind1.x, rectLang.right + OUTSIDE_GAP));
-    ok(`lange naam: naam schuift door tot achter de einddatum (${fmt(r1)})`,
-      eind1 !== undefined && naam1 !== undefined && near(naam1.x, eind1.x + eind1.text.length * CHAR_W + DATE_GAP));
-    if (eind1 && naam1) {
+    const naam1 = r1.find(t => t.text === LANG);
+    const datums1 = r1.find(t => t.text === RANGE);
+    ok(`lange naam: naam direct achter de balk, datums erachter (${fmt(r1)})`,
+      naam1 !== undefined && datums1 !== undefined && near(naam1.x, rectLang.right + OUTSIDE_GAP)
+      && near(datums1.x, naam1.x + w(LANG) + GAP + w(SEP) + GAP));
+    if (naam1 && datums1) {
       const y = HDRH + 1 * ROWH + ROWH / 2;
       ok('lange naam: klik op de naam vindt de taak', renderer.getTaskNameAt(naam1.x + 3, y)?.id === 'lang');
-      ok('lange naam: klik op de einddatum is geen naamklik', renderer.getTaskNameAt(eind1.x + 3, y) === null);
+      ok('lange naam: klik op de datums vindt de taak ook', renderer.getTaskNameAt(datums1.x + 3, y)?.id === 'lang');
+      ok('lange naam: klik voorbij het label is geen naamklik', renderer.getTaskNameAt(datums1.x + w(RANGE) + 10, y) === null);
     }
 
     const r2 = inRow(texts, 2);
-    const eind2 = r2.find(t => t.text === '09-01-2026');
     const naam2 = r2.find(t => t.text === 'Ruwbouw');
-    ok(`samenvatting: begindatum links (${fmt(r2)})`, r2.some(t => t.text === '05-01-2026' && t.x < rect.left));
-    ok(`samenvatting: naam achter de einddatum (${fmt(r2)})`,
-      eind2 !== undefined && naam2 !== undefined && near(eind2.x, rect.right + OUTSIDE_GAP)
-      && near(naam2.x, eind2.x + eind2.text.length * CHAR_W + DATE_GAP));
+    const datums2 = r2.find(t => t.text === RANGE);
+    ok(`samenvatting: naam en datums rechts achter de balk (${fmt(r2)})`,
+      naam2 !== undefined && datums2 !== undefined && near(naam2.x, rect.right + OUTSIDE_GAP)
+      && near(datums2.x, naam2.x + w('Ruwbouw') + GAP + w(SEP) + GAP));
 
     const r3 = inRow(texts, 3);
     const datums3 = r3.filter(t => /\d{2}-\d{2}-\d{4}/.test(t.text));
     const naam3 = r3.find(t => t.text === 'Oplevering');
     ok(`mijlpaal: precies één datum (${fmt(r3)})`, datums3.length === 1 && datums3[0].text === '09-01-2026');
-    ok(`mijlpaal: naam achter de datum (${fmt(r3)})`,
-      datums3.length === 1 && naam3 !== undefined && near(naam3.x, datums3[0].x + datums3[0].text.length * CHAR_W + DATE_GAP));
+    ok(`mijlpaal: eerst de naam, dan de datum (${fmt(r3)})`,
+      datums3.length === 1 && naam3 !== undefined && near(datums3[0].x, naam3.x + w('Oplevering') + GAP + w(SEP) + GAP));
+
+    const r4 = inRow(texts, 4);
+    const range4 = '05-01-2026 – 30-01-2026';
+    const naam4 = r4.find(t => t.text === KORT);
+    const datums4 = r4.find(t => t.text === range4);
+    ok(`brede balk: naam links in de balk (${fmt(r4)})`, naam4 !== undefined && near(naam4.x, rectBreed.left + INSET));
+    ok(`brede balk: datums rechts in de balk (${fmt(r4)})`,
+      datums4 !== undefined && near(datums4.x + w(range4), rectBreed.right - INSET));
+    ok(`brede balk: niets achter de balk (${fmt(r4)})`, r4.every(t => t.x + w(t.text) <= rectBreed.right));
   }
 }
 
 {
-  const span = (t: TextCall) => [t.x, t.x + t.text.length * CHAR_W] as const;
-  const overlap = (ts: TextCall[]) => ts.some((a, i) => ts.some((b, j) => j > i && span(a)[0] < span(b)[1] && span(b)[0] < span(a)[1]));
+  const { renderer } = render({ showBarDates: true, dateNotation: 'dmy' });
+  const rect = renderer.getTaskBarRect('kort');
+  if (rect) {
+    const label = w(KORT) + GAP + w(SEP) + GAP + w(RANGE) + 2 * INSET;
+    const zoomPast = label / 5 + 0.01;
+    for (const [zoom, binnen] of [[zoomPast, true], [zoomPast - 0.25, false]] as const) {
+      const { texts, renderer: r } = render({ showBarDates: true, dateNotation: 'dmy', view: { ...S().view, scrollX: 0, scrollY: 0, zoom, viewStartDate: VIEW_START } });
+      const bar = r.getTaskBarRect('kort');
+      const r0 = inRow(texts, 0);
+      const stukken = r0.filter(t => t.text === KORT || t.text === SEP || t.text === RANGE);
+      ok(`grens zoom ${zoom}: drie stukken (${fmt(r0)})`, stukken.length === 3);
+      if (bar) {
+        const allesBinnen = stukken.every(t => t.x >= bar.left && t.x + w(t.text) <= bar.right);
+        const allesBuiten = stukken.every(t => t.x >= bar.right);
+        ok(`grens zoom ${zoom}: ${binnen ? 'alles in' : 'alles achter'} de balk, nooit gesplitst (${fmt(stukken)}, balk ${bar.left}–${bar.right})`,
+          binnen ? allesBinnen : allesBuiten);
+      }
+    }
+  }
+}
+
+{
   const smal = render({ showBarDates: true, dateNotation: 'dmy', canvasWidth: 450 });
   const rect = smal.renderer.getTaskBarRect('lang');
   const r1 = inRow(smal.texts, 1);
-  const eind = r1.find(t => t.text === '09-01-2026');
   const naam = r1.find(t => t.text.startsWith('Gevel'));
-  ok(`smal: einddatum blijft direct achter de balk (${fmt(r1)})`, rect !== null && eind !== undefined && near(eind.x, rect.right + OUTSIDE_GAP));
-  ok(`smal: naam afgekapt achter de einddatum (${fmt(r1)})`,
-    eind !== undefined && naam !== undefined && naam.text.endsWith('…') && near(naam.x, eind.x + eind.text.length * CHAR_W + DATE_GAP));
+  const datums = r1.find(t => t.text === RANGE);
+  ok(`smal: naam afgekapt, datums heel (${fmt(r1)})`, naam !== undefined && naam.text.endsWith('…') && datums !== undefined);
+  ok(`smal: label blijft achter de balk (${fmt(r1)})`, rect !== null && naam !== undefined && near(naam.x, rect.right + OUTSIDE_GAP));
+  ok(`smal: binnen het canvas (${fmt(r1)})`, datums !== undefined && datums.x + w(RANGE) <= 450 - 4);
   ok(`smal: niets overlapt (${fmt(r1)})`, !overlap(r1));
   if (rect) {
     const krap = render({ showBarDates: true, dateNotation: 'dmy', canvasWidth: Math.round(rect.right + OUTSIDE_GAP + 30) });
     const k1 = inRow(krap.texts, 1);
-    const k0 = inRow(krap.texts, 0);
-    ok(`krap: geen einddatum (${fmt(k1)})`, !k1.some(t => t.text === '09-01-2026'));
-    ok(`krap: begindatum staat er nog (${fmt(k1)})`, k1.some(t => t.text === '05-01-2026'));
-    ok(`krap: naam niet links van de balk (${fmt(k1)})`, k1.filter(t => !/\d{2}-\d{2}-\d{4}/.test(t.text)).every(t => t.x >= rect.left));
+    ok(`krap: geen datums als ze niet passen (${fmt(k1)})`, !k1.some(t => t.text === RANGE || t.text === SEP));
+    ok(`krap: niets links van de balk (${fmt(k1)})`, k1.every(t => t.x >= rect.left));
     ok(`krap: niets overlapt (${fmt(k1)})`, !overlap(k1));
-    ok(`krap: naam in de balk raakt geen einddatum (${fmt(k0)})`, !overlap(k0));
   }
+}
+
+{
+  const { texts, renderer } = render({ showBarDates: true, dateNotation: 'dmy', rtl: true });
+  const rect = renderer.getTaskBarRect('kort');
+  const r0 = inRow(texts, 0);
+  const naam = r0.find(t => t.text === KORT);
+  const datums = r0.find(t => t.text === RANGE);
+  ok(`rtl: label achter de balk, datums eerst, naam aan het eind (${fmt(r0)})`,
+    rect !== null && naam !== undefined && datums !== undefined && near(datums.x, rect.right + OUTSIDE_GAP)
+    && near(naam.x, datums.x + w(RANGE) + GAP + w(SEP) + GAP));
+  const r4 = inRow(texts, 4);
+  const breedRect = renderer.getTaskBarRect('breed');
+  const naam4 = r4.find(t => t.text === KORT);
+  ok(`rtl: in de balk staat de naam rechts (${fmt(r4)})`,
+    breedRect !== null && naam4 !== undefined && near(naam4.x + w(KORT), breedRect.right - INSET));
+}
+
+{
+  const words = { range: (a: string, b: string) => `${a} tot ${b}`, from: (a: string) => `vanaf ${a}`, until: (b: string) => `tot ${b}` };
+  const { texts } = render({ showBarDates: true, dateNotation: 'dmy', barDateWords: words });
+  ok(`woorden van de taal (${fmt(inRow(texts, 0))})`, inRow(texts, 0).some(t => t.text === '05-01-2026 tot 09-01-2026'));
+}
+
+{
+  const open: Task = { ...kort, time: { ...kort.time, scheduleFinish: '', earlyFinish: '', lateFinish: '' } } as Task;
+  const { ctx, texts } = makeCtx();
+  const st = S();
+  new GanttRenderer(ctx, {
+    rows: [{ kind: 'task', rowKey: open.id, task: open, depth: 0, dimmed: false }],
+    sequences: [], calendar: st.calendar,
+    view: { ...st.view, scrollX: 0, scrollY: 0, zoom: ZOOM, viewStartDate: VIEW_START },
+    selectedTaskIds: [], showStatusDateLine: false, showProgressLine: false,
+    canvasWidth: W, canvasHeight: H, rowHeight: ROWH, headerHeight: HDRH,
+    showBarDates: true, dateNotation: 'dmy',
+  }).render();
+  const r0 = inRow(texts, 0);
+  ok(`zonder einde: alleen het begin (${fmt(r0)})`, r0.some(t => t.text === NEUTRAL_BAR_DATE_WORDS.from('05-01-2026')) && !r0.some(t => t.text.includes(' – 0')));
 }
 
 {
@@ -191,8 +306,7 @@ const near = (a: number, b: number) => Math.abs(a - b) < 0.001;
 {
   const { texts } = render({ showBarDates: true, dateNotation: 'mdy' });
   const r0 = inRow(texts, 0);
-  ok(`maand-dag-jaar: begin en einde in die notatie (${fmt(r0)})`,
-    r0.some(t => t.text === '01-05-2026') && r0.some(t => t.text === '01-09-2026'));
+  ok(`maand-dag-jaar: begin en einde in die notatie (${fmt(r0)})`, r0.some(t => t.text === '01-05-2026 – 01-09-2026'));
 }
 
 {
@@ -208,8 +322,7 @@ const near = (a: number, b: number) => Math.abs(a - b) < 0.001;
     showBarDates: true, dateNotation: 'dmy', timeNotation: '12h',
   }).render();
   const r0 = inRow(texts, 0);
-  ok(`met tijd: begin '05-01-2026 10:00 AM' (${fmt(r0)})`, r0.some(t => t.text === '05-01-2026 10:00 AM'));
-  ok(`met tijd: einde '09-01-2026 2:30 PM' (${fmt(r0)})`, r0.some(t => t.text === '09-01-2026 2:30 PM'));
+  ok(`met tijd: '05-01-2026 10:00 AM – 09-01-2026 2:30 PM' (${fmt(r0)})`, r0.some(t => t.text === '05-01-2026 10:00 AM – 09-01-2026 2:30 PM'));
 }
 
 if (diffs.length) {

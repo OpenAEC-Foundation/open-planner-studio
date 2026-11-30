@@ -9,17 +9,19 @@ dat laatste vond ik geen toets.
 
 ## Gevolgen
 
-- Met datums aan en zonder tijdvak reserveert de render een strook vóór en achter de tijdas (`barDateReservePx`), voor
-  de begindatum van de vroegste en de einddatum van de laatste balk. De strook is in px, niet in dagen, zodat ze niet
-  van de breedte per dag afhangt; dat houdt de wissel van *Passend maken* naar de overgenomen *Vaste schaal* (ADR 0234)
-  zonder sprong in de breedte. `check-print-bar-dates.ts` (de jaarplanning) vergelijkt die twee breedtes, op de
-  kalender- en de werkdagas. Is de strook samen meer dan de helft van de beschikbare breedte, dan vervalt hij; een datum
-  die dan niet past, staat er niet.
-- De breedte van de strook is de gemeten breedte van de kolom Start of Einde (dezelfde teksten plus celmarge, dus niet
-  smaller dan de datum); zonder meting de bovengrens van die kolom.
-- De einddatum staat direct achter de balk (`barEndX`), niet achter de spelingsband: daar zou hij een ander einde
-  suggereren. De naam staat achter de einddatum en gaat met datums aan nooit naar links (daar staat de begindatum); past
-  hij rechts niet, dan wordt hij afgekapt. Past de einddatum rechts niet, dan vervalt hij en begint de naam direct
-  achter de balk; past daar ook geen afgekorte naam, dan staat er geen naam (`drawBarLabelWithDates`). Zonder datums kan
-  een naam die rechts niet past naar links (`drawBarLabel`). De datums staan in de gedempte tekstkleur op 8 px bij
-  100%, de naam op 9 px.
+- Sinds #1259 (besluit Ethan 30-11-2026) is er per balk één label: *naam | begin tot einde* (`barDateText` en de
+  plaatsing in `src/engine/renderer/barDateLabel.ts`, gedeeld met het scherm). Links van de balk staat niets, zodat
+  binnenkomende relatielijnen vrij blijven. Alles of niets: past het hele label (naam, scheiding, datums en de marge)
+  in een taakbalk en loopt de voortgangsgrens er niet doorheen (`Draw2D` kent geen clip, dus één kleur per label), dan
+  staat het erin, de naam links en de datums rechts; anders staat het hele label rechts achter de balk. Een
+  samenvattingsbalk en een mijlpaal dragen het altijd erachter.
+- Met datums aan en zonder tijdvak reserveert de render alleen een strook achter de tijdas (`barDateReservePx`), voor
+  de datums van de laatste balk: de breedte van de kolommen Start en Einde samen. De strook is in px, niet in dagen,
+  zodat ze niet van de breedte per dag afhangt; dat houdt de wissel van *Passend maken* naar de overgenomen *Vaste
+  schaal* (ADR 0234) zonder sprong in de breedte. `check-print-bar-dates.ts` (de jaarplanning) vergelijkt die twee
+  breedtes, op de kalender- en de werkdagas. Is de strook meer dan de helft van de beschikbare breedte, dan vervalt hij.
+- Het label achter de balk begint direct achter de balk (`barEndX`), niet achter de spelingsband: daar zou het een
+  ander einde suggereren. Past het label rechts niet op het papier, dan wordt de naam afgekapt; passen ook de datums
+  niet, dan staat alleen de (afgekapte) naam er (`drawBarLabelWithDates`). Zonder datums kan een naam die rechts niet
+  past naar links (`drawBarLabel`). De datums staan in de gedempte tekstkleur op 8 px bij 100%, de naam op 9 px, de
+  scheiding in de lichte randkleur. In een rechts-naar-links-taal is het label gespiegeld: de datums links, de naam rechts.

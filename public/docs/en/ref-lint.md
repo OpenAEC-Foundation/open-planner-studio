@@ -199,7 +199,7 @@ This group has the same name as the one on *Planning*, but holds the drawing opt
 - **Resource accent** — draws a thin strip in the resource colour under each leaf bar, divided in proportion to the units per day. Default: off.
 - **Float band** — draws the green band after a non-critical bar, up to the task's late finish. Default: on.
 - **Relationship lines** — shows or hides the relationship lines between tasks. Default: on. The choice belongs to the document and to the layout.
-- **Dates beside bars** — puts the start date to the left of each bar and the finish date to the right of it, in your date notation. A milestone gets one date, between the diamond and the name. A name behind the bar comes after the finish date; if there is too little room on the right, it is cut off and the finish date is left out if needed. Default: off. The choice applies to the app, not per document.
+- **Dates beside bars** — puts one label with the name and the dates at each bar, such as *Foundation | 05-01-2026 to 09-01-2026*, in your date notation. Nothing goes to the left of the bar, so incoming relation lines stay clear. If the whole label fits inside the bar, it goes there: the name on the left, the dates on the right. If it does not fit, the whole label goes to the right of the bar; it is never split across the edge of the bar. A milestone and a task that starts and finishes on the same day get one date; a task without a finish date shows only its start date. If there is too little room on the right, the name is cut off; if the dates do not fit either, only the name is shown. A summary bar always carries its label to the right of the bar. Default: off. The choice applies to the app, not per document.
 
 ## Settings
 

@@ -2368,6 +2368,9 @@
     "dependents.successor": "3305d562b73d8241",
     "dependents.predecessor": "4eb754d1ddea3767",
     "dependents.anchor": "c7f61a44991e8489",
+    "barDates.range": "4509f963949c91b6",
+    "barDates.from": "e53a39ac2bf0a2af",
+    "barDates.until": "1f6b0f7e403c0679",
     "duration.conversionProposal": "0c78538c9b564517",
     "duration.applyProposal": "d72e2dabaf78b895",
     "duration.keepCurrent": "9875fc1815c99e99"
