@@ -344,7 +344,7 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
   for (const { paperSize, orientation, timelineColumns } of paperCases) {
     const { dims } = record([long], [], cal, baseOptions({ paperSize, orientation, timelineColumns }));
     const layout = computeTileLayout({
-      paperSize: paperSize.toLowerCase() as 'a4' | 'a3' | 'a2' | 'a1', orientation, mode: 'fit-width',
+      paperSize, orientation, mode: 'fit-width',
       logicalWidth: dims.width, logicalHeight: dims.height, frozenColumnWidthPx: dims.tableWidth, timelineColumns,
     });
     physicalTableWidths.push(dims.tableWidth * layout.scale);
