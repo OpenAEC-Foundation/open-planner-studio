@@ -4,7 +4,7 @@ import { groupBy } from '@/utils/collections';
 import type { CellValidationError, GridResult, TaskAssignmentToken } from '@/types/taskGrid';
 import { invalidateForAssignmentChange } from '@/utils/taskDefaults';
 
-export type AssignmentPlanOperation =
+type AssignmentPlanOperation =
   | {
       kind: 'add';
       taskId: string;
@@ -27,13 +27,13 @@ export type AssignmentPlanOperation =
       resourceId: string;
     };
 
-export interface TaskAssignmentPlan {
+interface TaskAssignmentPlan {
   operations: readonly AssignmentPlanOperation[];
   touchedTaskIds: readonly string[];
   membershipChangedTaskIds: readonly string[];
 }
 
-export interface PlanTaskAssignmentSetInput {
+interface PlanTaskAssignmentSetInput {
   taskId: string;
   tokens: readonly TaskAssignmentToken[];
   tasks: readonly Task[];
@@ -44,12 +44,12 @@ export interface PlanTaskAssignmentSetInput {
   assignmentsForTask?: readonly ResourceAssignment[];
 }
 
-export interface MutableTaskAssignmentState {
+interface MutableTaskAssignmentState {
   tasks: Task[];
   assignments: ResourceAssignment[];
 }
 
-export interface AppliedTaskAssignmentPlan {
+interface AppliedTaskAssignmentPlan {
   timephasedGuidanceLostTaskIds: readonly string[];
 }
 

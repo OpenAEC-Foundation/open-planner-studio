@@ -1,6 +1,6 @@
 import type { UIFontFamily } from '@/state/slices/types';
 
-export const DEFAULT_UI_FONT_STACK = '"Inter", system-ui, sans-serif';
+const DEFAULT_UI_FONT_STACK = '"Inter", system-ui, sans-serif';
 
 function resolveSystemFontStack(): string {
   if (typeof navigator === 'undefined') {

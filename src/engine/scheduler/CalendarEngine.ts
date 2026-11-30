@@ -1,6 +1,6 @@
 import { calendarForEngine, calendarHasOwnWorkBlocks } from '@/utils/effectiveWorkTime';
 import { holidayEndDate, isHourModeCalendar, WorkCalendar, type WorkTimeBands } from '@/types/calendar';
-import { parseDate, isoDayOfWeek, addCalendarDays, formatDate, diffCalendarDays, MS_PER_DAY, utcDayIndex } from '@/utils/dateUtils';
+import {  parseDate, isoDayOfWeek, addCalendarDays, formatDate, diffCalendarDays, MS_PER_DAY, utcDayIndex , MS_PER_MIN } from '@/utils/dateUtils';
 
 interface BandInterval {
   start: number;
@@ -71,7 +71,6 @@ export class CalendarEngine {
   private static readonly MAX_SCAN = 366;
   private static readonly MAX_DAYS = 200_000;
   private static readonly MAX_MINUTES = CalendarEngine.MAX_DAYS * 24 * 60;
-  private static readonly MS_PER_MIN = 60_000;
 
   private derivedHpd = 0;
   private bandCache!: BandCache;
@@ -366,8 +365,8 @@ export class CalendarEngine {
   effectiveBandsOn(d: Date): ReadonlyArray<Readonly<{ start: number; end: number }>> {
     const dayMs = this.dayStartMsOf(d.getTime());
     return this.bandsStartingOn(dayMs).map((b) => ({
-      start: (b.start - dayMs) / CalendarEngine.MS_PER_MIN,
-      end: (b.end - dayMs) / CalendarEngine.MS_PER_MIN,
+      start: (b.start - dayMs) / MS_PER_MIN,
+      end: (b.end - dayMs) / MS_PER_MIN,
     }));
   }
 
@@ -423,12 +422,12 @@ export class CalendarEngine {
     const previousDay = dayMs - MS_PER_DAY;
     let coveredUntil = dayMs;
     for (const band of previousBands) {
-      coveredUntil = Math.max(coveredUntil, previousDay + band.end * CalendarEngine.MS_PER_MIN);
+      coveredUntil = Math.max(coveredUntil, previousDay + band.end * MS_PER_MIN);
     }
     const result: BandInterval[] = [];
     for (const band of bands) {
-      const start = Math.max(coveredUntil, dayMs + band.start * CalendarEngine.MS_PER_MIN);
-      const end = dayMs + band.end * CalendarEngine.MS_PER_MIN;
+      const start = Math.max(coveredUntil, dayMs + band.start * MS_PER_MIN);
+      const end = dayMs + band.end * MS_PER_MIN;
       if (end > start) result.push({ start, end });
     }
     return result;
@@ -482,7 +481,7 @@ export class CalendarEngine {
     let best = Number.NEGATIVE_INFINITY;
     let dayMs = this.dayStartMsOf(tMs);
     let scan = 0;
-    const span = 2880 * CalendarEngine.MS_PER_MIN;
+    const span = 2880 * MS_PER_MIN;
     while (scan <= CalendarEngine.MAX_SCAN) {
       if (best !== Number.NEGATIVE_INFINITY && dayMs + span <= best) break;
       for (const band of this.bandsStartingOn(dayMs)) {
@@ -537,7 +536,7 @@ export class CalendarEngine {
   }
 
   static walkMs(minutes: number): number {
-    return Math.round(Math.min(minutes, CalendarEngine.MAX_MINUTES) * CalendarEngine.MS_PER_MIN);
+    return Math.round(Math.min(minutes, CalendarEngine.MAX_MINUTES) * MS_PER_MIN);
   }
 
   private addPhysicalWorkMinutes(startInstant: Date, minutes: number): Date {
@@ -613,7 +612,7 @@ export class CalendarEngine {
       for (const band of this.bandsStartingOn(dayMs)) {
         const s = Math.max(band.start, lo);
         const e = Math.min(band.end, hi);
-        if (e > s) total += (e - s) / CalendarEngine.MS_PER_MIN;
+        if (e > s) total += (e - s) / MS_PER_MIN;
       }
       dayMs += MS_PER_DAY;
       if (++steps > CalendarEngine.MAX_DAYS) break;
@@ -629,7 +628,7 @@ export class CalendarEngine {
       for (const band of this.bandsStartingOn(dayMs)) {
         const s = Math.max(band.start, lo);
         const e = Math.min(band.end, hi);
-        if (e > s) total += (e - s) / CalendarEngine.MS_PER_MIN;
+        if (e > s) total += (e - s) / MS_PER_MIN;
       }
     }
     return total;
@@ -665,7 +664,7 @@ export class CalendarEngine {
       .filter((b) => b.end > b.start)
       .sort((a, b) => a.start - b.start);
     let minutes = 0;
-    for (const b of bands) minutes += (b.end - b.start) / CalendarEngine.MS_PER_MIN;
+    for (const b of bands) minutes += (b.end - b.start) / MS_PER_MIN;
     const day: MeasureDay = { bands, minutes };
     cache.measure.set(dayMs, day);
     return day;
@@ -675,7 +674,7 @@ export class CalendarEngine {
     let offset = 0;
     for (const b of day.bands) {
       if (tMs <= b.start) break;
-      offset += (Math.min(b.end, tMs) - b.start) / CalendarEngine.MS_PER_MIN;
+      offset += (Math.min(b.end, tMs) - b.start) / MS_PER_MIN;
     }
     return offset;
   }
@@ -764,8 +763,8 @@ export class CalendarEngine {
   private measureMoment(day: MeasureDay, offset: number, side: 'start' | 'end'): number {
     let left = offset;
     for (const b of day.bands) {
-      const len = (b.end - b.start) / CalendarEngine.MS_PER_MIN;
-      if (side === 'end' ? left <= len : left < len) return b.start + left * CalendarEngine.MS_PER_MIN;
+      const len = (b.end - b.start) / MS_PER_MIN;
+      if (side === 'end' ? left <= len : left < len) return b.start + left * MS_PER_MIN;
       left -= len;
     }
     const last = day.bands[day.bands.length - 1];

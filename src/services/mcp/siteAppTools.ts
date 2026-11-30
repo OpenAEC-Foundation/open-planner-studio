@@ -7,7 +7,7 @@ export const SITE_APP_UNAVAILABLE_TOOLS: ReadonlySet<string> = new Set(['planner
 
 export const SITE_APP_MAX_RESPONSE_CHARS = 30_000;
 
-export type SiteAppToolDefinition = ListedTool;
+type SiteAppToolDefinition = ListedTool;
 
 export interface SiteAppTools {
   tools(): Promise<string[]>;
@@ -21,7 +21,7 @@ interface SiteAppToolsDeps {
   handleMessage(rawBody: string, ctx: McpContext): Promise<string>;
 }
 
-export class SiteAppToolError extends Error {
+class SiteAppToolError extends Error {
   readonly code: string;
   constructor(code: string, message: string) {
     super(`${code}: ${message}`);
@@ -94,7 +94,7 @@ export const SITE_APP_REPORT_BASE_CHARS = 4_000;
 
 export const SITE_APP_REPORT_STEP_CHARS = 220;
 
-export const SITE_APP_STEP_EXTRA_CHARS: Readonly<Record<string, number>> = { planner_level_resources: 250 };
+const SITE_APP_STEP_EXTRA_CHARS: Readonly<Record<string, number>> = { planner_level_resources: 250 };
 
 export const siteAppStepReserve = (tool: string) => SITE_APP_REPORT_STEP_CHARS + tool.length + (SITE_APP_STEP_EXTRA_CHARS[tool] ?? 0);
 

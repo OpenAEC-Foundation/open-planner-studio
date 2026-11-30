@@ -2,7 +2,7 @@ import { precomputeSha256 } from '@/services/xerSourceArchive';
 import type { TargetFingerprint } from '@/state/documentContract';
 import type { SourceTargetContent } from './sourceTargetContent';
 
-export interface KnownTargetReader {
+interface KnownTargetReader {
   size(): Promise<number>;
   bytes(): Promise<Uint8Array>;
   missing(error: unknown): boolean;

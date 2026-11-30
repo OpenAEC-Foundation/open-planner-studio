@@ -14,7 +14,7 @@ import type { ActivityCodeType, CustomFieldDef } from '@/types/structure';
 import type { Baseline } from '@/types/baseline';
 import { isSummaryTask } from '@/utils/taskHierarchy';
 
-export type XerLossyExportFormat = Exclude<ExportFormat, 'ifc'>;
+type XerLossyExportFormat = Exclude<ExportFormat, 'ifc'>;
 export type XerExportLossCategory =
   | 'exact-source-bytes'
   | 'unknown-tables-and-fields'

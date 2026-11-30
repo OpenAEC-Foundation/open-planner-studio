@@ -1,3 +1,4 @@
+import { errorText } from '@/utils/errors';
 import type { ExtensionManifest, ReadyExtension, CatalogEntry } from './types';
 import { manifestFromJavaScript, parseCatalog, parseExtensionManifest } from './validation';
 import {
@@ -269,7 +270,7 @@ export async function installFromZipBlob(
     try {
       rawManifest = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(manifestEntry.data));
     } catch (error) {
-      throw new Error(`manifest.json bevat ongeldige JSON: ${error instanceof Error ? error.message : String(error)}`);
+      throw new Error(`manifest.json bevat ongeldige JSON: ${errorText(error)}`);
     }
     const parsedManifest = parseExtensionManifest(rawManifest, 'fresh');
     if (!parsedManifest.ok) throw new Error(parsedManifest.error);

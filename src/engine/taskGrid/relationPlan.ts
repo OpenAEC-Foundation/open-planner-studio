@@ -42,7 +42,7 @@ export interface ParsedInternalRelationToken extends ParsedRelationTokenBase {
   lagText: string;
 }
 
-export interface ParsedExternalRelationToken extends ParsedRelationTokenBase {
+interface ParsedExternalRelationToken extends ParsedRelationTokenBase {
   kind: 'external';
   external: ParsedExternalRelationClipboard;
 }
@@ -115,7 +115,7 @@ export interface RelationTokenError {
   cycle?: readonly string[];
 }
 
-export interface RelationMutationPlan {
+interface RelationMutationPlan {
   ownerTaskId: string;
   direction: ExternalDirection;
   sequenceRemovals: readonly string[];
@@ -127,17 +127,17 @@ export interface RelationMutationPlan {
   changed: boolean;
 }
 
-export interface RelationPlanIdFactories {
+interface RelationPlanIdFactories {
   sequenceId: () => string;
   externalLinkId: () => string;
 }
 
-export interface RelationPlanState {
+interface RelationPlanState {
   tasks: Task[];
   sequences: Sequence[];
 }
 
-export interface RelationSetPlanInput {
+interface RelationSetPlanInput {
   tasks: readonly Task[];
   sequences: readonly Sequence[];
   ownerTaskId: string;
@@ -356,7 +356,7 @@ function oldExternalKey(ownerTaskId: string, link: ExternalLink): string {
   });
 }
 
-export interface RelationGraph {
+interface RelationGraph {
   tasks: readonly Task[];
   sequences: readonly Sequence[];
 }

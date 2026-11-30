@@ -1,6 +1,6 @@
 import type { TaskColumnId } from '@/types/taskGrid';
 
-export interface VirtualWindowInput {
+interface VirtualWindowInput {
   totalRows: number;
   rowHeight: number;
   viewportHeight: number;
@@ -9,12 +9,12 @@ export interface VirtualWindowInput {
   headerRowCount?: number;
 }
 
-export interface VirtualMountedRow {
+interface VirtualMountedRow {
   index: number;
   ariaRowIndex: number;
 }
 
-export interface VirtualWindow {
+interface VirtualWindow {
   startIndex: number;
   endIndexExclusive: number;
   topSpacerHeight: number;
@@ -79,7 +79,7 @@ export function minimalScrollTopForRow(
   return current;
 }
 
-export interface VirtualTaskColumn {
+interface VirtualTaskColumn {
   id: TaskColumnId;
   width: number;
   pinned: boolean;

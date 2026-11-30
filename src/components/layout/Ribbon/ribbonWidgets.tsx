@@ -287,7 +287,7 @@ export function MilestoneDropdown() {
   );
 }
 
-export interface RelationActionAvailability {
+interface RelationActionAvailability {
   linkSelected: boolean;
   assign: boolean;
   addExternal: boolean;
@@ -869,7 +869,7 @@ export function ScreenColorsPopoverButton() {
   );
 }
 
-export function GroupPopoverButton() {
+function GroupPopoverButton() {
   const { t: tMenu } = useTranslation('menu');
   const { t: tCommon } = useTranslation('common');
   const group = useAppStore(s => s.view.group);
@@ -912,7 +912,7 @@ export function GroupPopoverButton() {
   );
 }
 
-export function SortPopoverButton() {
+function SortPopoverButton() {
   const { t: tMenu } = useTranslation('menu');
   const { t: tCommon } = useTranslation('common');
   const sort = useAppStore(s => s.view.sort);

@@ -1,4 +1,5 @@
 import { parseDate, diffCalendarDays, addCalendarDays, formatDate, localTodayIso } from '@/utils/dateUtils';
+import { clamp } from '@/utils/collections';
 import type { Task } from '@/types/task';
 import { shownBaselineReach, type Baseline } from '@/types/baseline';
 import type { WorkCalendar } from '@/types/calendar';
@@ -7,7 +8,7 @@ import { resolveGanttAxis } from '@/engine/renderer/workdayAxis';
 import { maxGanttZoom, TIMESCALE_ZOOM } from '@/engine/renderer/timelineTiers';
 import { shownFinish, shownStart } from '@/utils/taskDates';
 
-export function resolveTaskStart(task: Task): string | undefined {
+function resolveTaskStart(task: Task): string | undefined {
   return shownStart(task) || task.time.lateStart || undefined;
 }
 
@@ -21,7 +22,7 @@ export const DEFAULT_ZOOM = 30;
 
 export const ORIGIN_PADDING_DAYS = 14;
 
-export interface TimelineZoomResult {
+interface TimelineZoomResult {
   zoom: number;
   scrollX: number;
 }
@@ -33,7 +34,7 @@ export function computeTimelineZoom(
   anchorX: number,
   maxZoom: number,
 ): TimelineZoomResult {
-  const zoom = Math.max(0.5, Math.min(maxZoom, requestedZoom));
+  const zoom = clamp(requestedZoom, 0.5, maxZoom);
   if (zoom === currentZoom) return { zoom, scrollX };
   const daysUnderCursor = (anchorX + scrollX) / currentZoom;
   return {
@@ -42,7 +43,7 @@ export function computeTimelineZoom(
   };
 }
 
-export interface SplitPaneWidths {
+interface SplitPaneWidths {
   primary: number;
   secondary: number;
 }
@@ -53,18 +54,18 @@ export function computeSplitPaneWidths(
   splitterWidth: number,
 ): SplitPaneWidths {
   const available = Math.max(0, totalWidth - Math.max(0, splitterWidth));
-  const clampedRatio = Math.max(0, Math.min(1, ratio));
+  const clampedRatio = clamp(ratio, 0, 1);
   const primary = available * clampedRatio;
   return { primary, secondary: available - primary };
 }
 
 export function splitPanePrimaryWidthCss(ratio: number, splitterWidth: number): string {
-  const clampedRatio = Math.max(0, Math.min(1, ratio));
+  const clampedRatio = clamp(ratio, 0, 1);
   const clampedSplitter = Math.max(0, splitterWidth);
   return `calc(${clampedRatio * 100}% - ${clampedSplitter * clampedRatio}px)`;
 }
 
-export interface AnchoredZoomInput {
+interface AnchoredZoomInput {
   currentZoom: number;
   currentScrollX: number;
   requestedZoom: number;
@@ -106,7 +107,7 @@ export function computeEffectiveViewStart(
   return formatDate(addCalendarDays(earliest, -ORIGIN_PADDING_DAYS));
 }
 
-export interface FitToProject {
+interface FitToProject {
   zoom: number;
   viewStartDate: string;
   scrollX: number;
@@ -131,7 +132,7 @@ export function computeFitToProject(
   if (!minStart || !maxFinish) return null;
   const span = Math.max(1, dayDistance(parseDate(minStart), parseDate(maxFinish)) + 1);
   const max = maxGanttZoom(enableQuarterHourZoom);
-  const zoom = Math.max(0.5, Math.min(max, timelineWidth / span));
+  const zoom = clamp(timelineWidth / span, 0.5, max);
   const effectiveStart = computeEffectiveViewStart(tasks, minStart, baselineEarliest);
   const scrollX = Math.max(0, dayDistance(parseDate(effectiveStart), parseDate(minStart)) * zoom);
   return { zoom, viewStartDate: minStart, scrollX };
@@ -139,7 +140,7 @@ export function computeFitToProject(
 
 const SCROLL_TO_DATE_MARGIN_DAYS = 3;
 
-export interface ScrollToDateState {
+interface ScrollToDateState {
   tasks: Task[];
   baselines?: Baseline[];
   activeBaselineId?: string | null;
@@ -173,7 +174,7 @@ export function axisDayDistance(
   };
 }
 
-export const MAX_SCROLL_SPACER_PX = 15_000_000;
+const MAX_SCROLL_SPACER_PX = 15_000_000;
 export function scrollbarScale(contentWidth: number): number {
   return contentWidth > MAX_SCROLL_SPACER_PX ? MAX_SCROLL_SPACER_PX / contentWidth : 1;
 }
@@ -238,7 +239,7 @@ const FOCUS_TASK_WIDTH_FRACTION = 0.2;
 export const FOCUS_TASK_MIN_ZOOM = TIMESCALE_ZOOM.quarter;
 export const FOCUS_TASK_MAX_ZOOM = TIMESCALE_ZOOM.day;
 
-export interface FocusTaskHorizontal {
+interface FocusTaskHorizontal {
   zoom: number;
   scrollX: number;
 }
@@ -250,7 +251,7 @@ export function computeFocusTaskHorizontal(
 ): FocusTaskHorizontal {
   const duration = Math.max(1, durationDays);
   const rawZoom = (timelineWidth * FOCUS_TASK_WIDTH_FRACTION) / duration;
-  const zoom = Math.max(FOCUS_TASK_MIN_ZOOM, Math.min(FOCUS_TASK_MAX_ZOOM, rawZoom));
+  const zoom = clamp(rawZoom, FOCUS_TASK_MIN_ZOOM, FOCUS_TASK_MAX_ZOOM);
   const scrollX = Math.max(0, midDayOffset * zoom - timelineWidth / 2);
   return { zoom, scrollX };
 }

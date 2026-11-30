@@ -16,7 +16,7 @@ import type { XerSourceArchive } from './xerSourceArchive';
 import type { ForeignSourceRecord } from './ifc/foreign/foreignSourceMark';
 import type { IfcSource } from './ifc/foreign/ifcSource';
 
-export type XerSourceEncoding = 'utf-8' | 'utf-16le' | 'utf-16be' | 'windows-1252' | 'windows-1251' | 'windows-1253' | 'windows-1256';
+type XerSourceEncoding = 'utf-8' | 'utf-16le' | 'utf-16be' | 'windows-1252' | 'windows-1251' | 'windows-1253' | 'windows-1256';
 
 export interface XerTableReportMetadata {
   encoding: XerSourceEncoding;
@@ -37,7 +37,7 @@ export interface XerTableReportMetadata {
   unknownFields?: Array<{ table: string; name: string; rows: number }>;
 }
 
-export interface XerCalendarIssueMetadata {
+interface XerCalendarIssueMetadata {
   code: string;
   calendarId: string;
   line: number;
@@ -150,7 +150,7 @@ export interface XerResourceMetadata {
 }
 
 /** Bronbewijs: één readonly catalogus per geopend XER-bestand; projectvelden zijn losse views. */
-export interface XerMetadataMetadata {
+interface XerMetadataMetadata {
   catalog: XerMetadataCatalog;
 }
 

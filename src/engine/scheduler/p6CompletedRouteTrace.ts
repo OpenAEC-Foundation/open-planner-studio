@@ -7,7 +7,7 @@ import {
   type P6CompletedWindowReason,
 } from '@/engine/scheduler/p6CompletedTargetWindow';
 
-export type CompletedXerLoeActualFinishReason =
+type CompletedXerLoeActualFinishReason =
   | 'eligible'
   | 'missingDataDate'
   | 'invalidDataDate'
@@ -38,12 +38,12 @@ export type CompletedXerLoeActualFinishReason =
   | 'incomingNotOnlyStartStart'
   | 'hasOutgoingRelation';
 
-export interface CompletedXerLoeActualFinishDecision {
+interface CompletedXerLoeActualFinishDecision {
   eligible: boolean;
   reason: CompletedXerLoeActualFinishReason;
 }
 
-export type CpmBackwardActualPinReason =
+type CpmBackwardActualPinReason =
   | 'eligible'
   | 'missingDataDate'
   | 'preserveActualDatesOff'
@@ -55,7 +55,7 @@ export interface CpmBackwardActualPinDecision {
   reason: CpmBackwardActualPinReason;
 }
 
-export type CpmDisplayActualLateReason =
+type CpmDisplayActualLateReason =
   | 'eligible'
   | 'missingDataDate'
   | 'notCompleted'
@@ -158,14 +158,14 @@ export function explainDisplayActualLateEligibility(
   return { eligible: true, reason: 'eligible' };
 }
 
-export type P6CompletedLateRemainingWindowReason =
+type P6CompletedLateRemainingWindowReason =
   | 'eligible'
   | CpmBackwardActualPinReason
   | 'conventionOff'
   | 'flagOff'
   | P6CompletedWindowReason;
 
-export interface P6CompletedLateRemainingWindowDecision {
+interface P6CompletedLateRemainingWindowDecision {
   eligible: boolean;
   reason: P6CompletedLateRemainingWindowReason;
 }

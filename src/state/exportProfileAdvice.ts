@@ -5,7 +5,7 @@ import { BUILT_IN_PROFILE_BRANDS } from './schedulingProfileNotice';
 import { SCHEDULING_PROFILE_HELP_ARTICLE_ID } from './helpArticles';
 import type { NotifyInput } from './slices/types';
 
-export interface ExportProfileAdvice {
+interface ExportProfileAdvice {
   current: ProfileLabel;
   target: BuiltInProfileId;
 }

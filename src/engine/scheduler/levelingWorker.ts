@@ -1,3 +1,4 @@
+import { errorText } from '@/utils/errors';
 import { levelResources, type LevelingInput } from './ResourceLeveler';
 
 interface WorkerScope {
@@ -10,6 +11,6 @@ scope.onmessage = (event) => {
   try {
     scope.postMessage({ ok: true, result: levelResources(...event.data.input) });
   } catch (error) {
-    scope.postMessage({ ok: false, message: error instanceof Error ? error.message : String(error) });
+    scope.postMessage({ ok: false, message: errorText(error) });
   }
 };

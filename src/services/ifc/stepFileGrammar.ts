@@ -70,7 +70,7 @@ const enum X { ValueOrClose, Value, AfterKeyword, Sep }
 const enum Ctx { Record, List, Typed }
 const enum W { Keyword, Name, Enum, Number, Dollar, Star, Bad }
 
-export type StepGrammarState = 'running' | 'valid' | 'failed';
+type StepGrammarState = 'running' | 'valid' | 'failed';
 
 export class StepFileGrammar {
   dataSections = 0;

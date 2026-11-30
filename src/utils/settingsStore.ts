@@ -19,6 +19,7 @@ import type { PersistedTaskGridPreferencesV1 } from '@/types/taskGrid';
 import type { FormatNoticeKind } from '@/services/formatNoticeKinds';
 import type { LayoutOverlays } from '@/types/view';
 import { parseFeatureFlagValues, type FeatureFlagValues } from '@/utils/featureFlags';
+import { sameValue } from '@/utils/sameValue';
 import { migrateSavedFilters } from '@/engine/view/layoutPresets';
 import { AI_MODE_AVAILABLE } from '@/utils/buildFlags';
 import { isTauri } from '@/utils/platform';
@@ -457,7 +458,7 @@ export function updateLayouts(change: (current: Layout[]) => Layout[]): Promise<
   const run = layoutUpdates.then(async () => {
     const next = change(await loadLayouts());
     await saveLayouts(next);
-    if (JSON.stringify(await loadStoredLayouts()) !== JSON.stringify(normalizeLayouts(next))) throw new LayoutsNotSavedError();
+    if (!sameValue(await loadStoredLayouts(), normalizeLayouts(next))) throw new LayoutsNotSavedError();
     return next;
   });
   layoutUpdates = run.catch(() => undefined);

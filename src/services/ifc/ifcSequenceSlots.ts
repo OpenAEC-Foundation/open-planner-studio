@@ -2,7 +2,7 @@ import type { LagUnit, SequenceType } from '@/types/sequence';
 import { LAG_SLOT, lagValueSlot } from './ifcLagTimeSlots';
 import { OWNER_HISTORY_SOORTEN, slotIndex, type SlotPositions, type WriteSlot } from './ifcSlotSoort';
 
-export interface SequenceWriteCtx {
+interface SequenceWriteCtx {
   guidArg: string;
   ownerHistId: number;
   relatingProcessArg: string;
@@ -23,13 +23,13 @@ const SEQUENCE_TABLE = [
   { key: 'userDefinedSequenceType', soort: 'constant', volgt: 'sequenceType', write: () => '$' },
 ] as const satisfies readonly WriteSlot<SequenceWriteCtx>[];
 
-export type SequenceSlotKey = (typeof SEQUENCE_TABLE)[number]['key'];
+type SequenceSlotKey = (typeof SEQUENCE_TABLE)[number]['key'];
 
 export const IFC_SEQUENCE_SLOTS: readonly WriteSlot<SequenceWriteCtx, SequenceSlotKey>[] = SEQUENCE_TABLE;
 
 export const SEQUENCE_SLOT = slotIndex(IFC_SEQUENCE_SLOTS);
 
-export interface LagTimeWriteCtx {
+interface LagTimeWriteCtx {
   lagValueArg: string;
   durationType: LagUnit;
 }
@@ -42,7 +42,7 @@ const LAG_TIME_TABLE = [
   { key: 'durationType', soort: 'domein', write: (w) => `.${w.durationType}.` },
 ] as const satisfies readonly WriteSlot<LagTimeWriteCtx>[];
 
-export type LagTimeSlotKey = (typeof LAG_TIME_TABLE)[number]['key'];
+type LagTimeSlotKey = (typeof LAG_TIME_TABLE)[number]['key'];
 
 export const IFC_LAG_TIME_SLOTS: readonly WriteSlot<LagTimeWriteCtx, LagTimeSlotKey>[] = LAG_TIME_TABLE;
 

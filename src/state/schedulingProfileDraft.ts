@@ -116,7 +116,7 @@ function sameConventions(a: SchedulingConventions, b: SchedulingConventions, key
   return keys.every(key => a[key] === b[key]);
 }
 
-export type TemplateRelation = 'none' | 'same' | 'deviates';
+type TemplateRelation = 'none' | 'same' | 'deviates';
 export function templateRelation(profile: SchedulingProfile | undefined, templates: readonly SchedulingProfile[]): TemplateRelation {
   if (!profile || isBuiltInProfileId(profile.id)) return 'none';
   const t = templates.find(x => x.id === profile.id);
@@ -160,11 +160,11 @@ export function withDefaultOptions(
   return Object.keys(options).length > 0 ? options : undefined;
 }
 
-export const EDITABLE_OPTION_KEYS = [
+const EDITABLE_OPTION_KEYS = [
   'criticalDefinition', 'totalFloatMode', 'makeOpenEndedCritical', 'nearCriticalThreshold', 'floatPaths',
   'lagCalendar', 'startToStartLagFrom',
 ] as const satisfies readonly Exclude<keyof ProjectSchedulingOptions, SourceOnlyOptionKey>[];
-export type EditableOptionKey = typeof EDITABLE_OPTION_KEYS[number];
+type EditableOptionKey = typeof EDITABLE_OPTION_KEYS[number];
 
 export interface EffectiveOptions {
   criticalDefinition: { mode: 'longestPath' } | { mode: 'totalFloat'; value: number; unit: 'hours' | 'days' };

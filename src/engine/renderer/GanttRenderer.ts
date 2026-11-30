@@ -1,3 +1,4 @@
+import { clamp } from '@/utils/collections';
 import { Task } from '@/types/task';
 import type { BaselineOverlay } from '@/types/baseline';
 import { Sequence } from '@/types/sequence';
@@ -11,6 +12,7 @@ import { calendarWithEffectiveWorkTime } from '@/utils/effectiveWorkTime';
 import { durationHoursPerDay, effHoursPerDay, formatTaskDurationDisplay } from '@/utils/taskDuration';
 import { formatDuration, DEFAULT_DURATION_SUFFIXES, type DurationSuffixes } from '@/utils/durationFormat';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
+import { cachedCalendarEngine } from '@/engine/scheduler/engineCache';
 import { isZeroDurationMilestone, taskDurationUnit } from '@/engine/scheduler/duration';
 import { firstRowIndexByTask, type ViewRow } from '@/engine/view/visibleRows';
 import { assignmentsForTask, computeBarColors, type BarPalette } from '@/services/print/barColors';
@@ -214,7 +216,7 @@ const BAR_DATE_GAP = 6;
 const BAR_RADIUS = 4;
 
 
-export type GanttGridDensity = 'day' | 'week' | 'month';
+type GanttGridDensity = 'day' | 'week' | 'month';
 export function gridDensityForZoom(zoom: number): GanttGridDensity {
   if (zoom >= 8) return 'day';
   if (zoom >= 2) return 'week';
@@ -364,12 +366,7 @@ export class GanttRenderer {
     const effectiveCalendar = calendarWithEffectiveWorkTime(cal);
     if (!effectiveCalendar) return null;
     const key = `${cal.id}\u0000effective-hour`;
-    let eng = this.engineCache.get(key);
-    if (!eng) {
-      eng = new CalendarEngine(effectiveCalendar);
-      this.engineCache.set(key, eng);
-    }
-    return eng;
+    return cachedCalendarEngine(this.engineCache, key, () => new CalendarEngine(effectiveCalendar));
   }
 
   private shouldSplit(isSelected: boolean): boolean {
@@ -645,7 +642,7 @@ export class GanttRenderer {
       let progressX = statusX;
       if (task && !isZeroDurationMilestone(task) && isLeafTask(task)) {
         const geo = this.barGeometry(task);
-        const c = Math.max(0, Math.min(1, task.time.completion || 0));
+        const c = clamp(task.time.completion || 0, 0, 1);
         const finishRef = usesTime ? geo.end : utcDayStart(geo.end);
         const startRef = usesTime ? geo.start : utcDayStart(geo.start);
         const fullyDoneByStatus = c >= 1 && finishRef <= statusRef;
@@ -1324,7 +1321,7 @@ export class GanttRenderer {
     const barH = height * 0.4;
 
     const base = overrideColor ?? this.colors.summary;
-    const completion = overrideColor ? 0 : Math.max(0, Math.min(1, task.time.completion || 0));
+    const completion = overrideColor ? 0 : clamp(task.time.completion || 0, 0, 1);
     const progressX = completion >= 1 ? Infinity : completion > 0 ? x1 + width * completion : -Infinity;
     const dark = this.opts.darkTheme === true;
     const grey = completion > 0 ? doneBarTones(base, dark).fill : base;

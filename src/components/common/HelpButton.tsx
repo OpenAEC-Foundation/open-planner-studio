@@ -7,7 +7,7 @@ export function openHelpArticleGuarded(articleId: string): void {
   leaveBackstageGuarded(() => useAppStore.getState().openHelpArticle(articleId));
 }
 
-export interface HelpButtonProps {
+interface HelpButtonProps {
   articleId: string;
   onOpen?: (open: () => void) => void;
   disabled?: boolean;

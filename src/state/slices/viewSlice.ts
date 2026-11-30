@@ -2,6 +2,7 @@ import { createDefaultView } from '../defaults';
 export { createDefaultView };
 import { maxGanttZoom, TIMESCALE_ZOOM } from '@/engine/renderer/timelineTiers';
 import { getGanttChartWidth, clampGanttScroll } from '@/utils/ganttViewport';
+import { clamp } from '@/utils/collections';
 import {
   allBandKeys, firstTaskOccurrence, type ViewRow,
 } from '@/engine/view/visibleRows';
@@ -129,14 +130,14 @@ export const createViewSlice = (runtime: StoreRuntime): AppSlice<ViewSlice> => (
   setZoom: (zoom) =>
     set((s) => {
       const max = maxGanttZoom(s.ui.enableQuarterHourZoom);
-      s.view.zoom = Math.max(0.5, Math.min(max, zoom));
+      s.view.zoom = clamp(zoom, 0.5, max);
     }),
 
   setTimeScale: (scale) => {
     const s = get();
     const oldZoom = s.view.zoom;
     const max = maxGanttZoom(s.ui.enableQuarterHourZoom);
-    const newZoom = Math.max(0.5, Math.min(max, TIMESCALE_ZOOM[scale]));
+    const newZoom = clamp(TIMESCALE_ZOOM[scale], 0.5, max);
     const chartW = getGanttChartWidth();
     if (chartW !== null && newZoom !== oldZoom) {
       const daysUnderCenter = (s.view.scrollX + chartW / 2) / oldZoom;

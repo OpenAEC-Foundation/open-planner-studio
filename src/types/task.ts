@@ -85,7 +85,7 @@ export type P6ActivityType = 'TT_Task' | 'TT_Rsrc' | 'TT_LOE' | 'TT_Mile' | 'TT_
 
 export type MilestoneKind = 'START' | 'FINISH';
 
-export interface ProgressBeforeRecalculation {
+interface ProgressBeforeRecalculation {
   status: TaskStatus;
   completion: number;
   actualStart?: string;
@@ -138,12 +138,12 @@ export type TaskTimeComputed = Pick<
   'earlyStart' | 'earlyFinish' | 'lateStart' | 'lateFinish' | 'freeFloat' | 'totalFloat' | 'isCritical'
 >;
 
-export type TaskTimeAnalysis = Pick<
+type TaskTimeAnalysis = Pick<
   TaskTime,
   'interferingFloat' | 'isNearCritical' | 'floatPath' | 'totalFloatMinutes' | 'freeFloatMinutes'
 >;
 
-export type TaskTimeTracking = Pick<
+type TaskTimeTracking = Pick<
   TaskTime,
   'actualStart' | 'actualFinish' | 'actualDuration' | 'remainingTime' | 'remainingMinutes' | 'completion'
   | 'progressBeforeRecalculation'

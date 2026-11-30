@@ -4,7 +4,7 @@ export const MAX_STEP_ID = 0x7fffffff;
 
 export const COMPLEX_TYPE = '(COMPLEX)';
 
-export type ChunkKind = 'kop' | 'data' | 'entiteit' | 'staart';
+type ChunkKind = 'kop' | 'data' | 'entiteit' | 'staart';
 const KIND_KOP = 0;
 const KIND_DATA = 1;
 const KIND_ENTITEIT = 2;
@@ -81,13 +81,13 @@ class IntBuf {
   done(): Int32Array { return this.data.subarray(0, this.length); }
 }
 
-export interface WorkControlFields {
+interface WorkControlFields {
   readonly slotTokens: readonly string[];
   readonly name: string;
   readonly creationDate: string;
 }
 
-export interface ApplicationFields {
+interface ApplicationFields {
   readonly identifier: string;
   readonly version: string;
 }

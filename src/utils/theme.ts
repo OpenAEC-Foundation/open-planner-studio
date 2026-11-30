@@ -9,7 +9,7 @@ export function resolveUITheme(preference: UITheme, systemPrefersDark: boolean):
   return systemPrefersDark ? 'dark' : 'light';
 }
 
-export type OAThemeId = 'light' | 'dark' | 'high-contrast-dark';
+type OAThemeId = 'light' | 'dark' | 'high-contrast-dark';
 export const OA_THEME_FOR = {
   'dark': 'dark',
   'light': 'light',

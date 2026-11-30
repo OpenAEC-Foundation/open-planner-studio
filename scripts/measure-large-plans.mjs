@@ -30,7 +30,7 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
-import { createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { cpus, totalmem, tmpdir, release, platform, arch } from 'node:os';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -47,7 +47,7 @@ function opt(name, fallback) {
   if (v === undefined || v.startsWith('--')) { console.error(`${name} mist een waarde`); process.exit(2); }
   return v;
 }
-const KNOWN = new Set(['--sizes', '--repeats', '--out', '--dist', '--headed', '--parity', '--skip', '--step-timeout-s']);
+const KNOWN = new Set(['--sizes', '--repeats', '--out', '--dist', '--headed', '--parity', '--skip', '--step-timeout-s', '--format', '--model', '--flags', '--dataset-dir']);
 for (let i = 0; i < argv.length; i++) {
   if (!argv[i].startsWith('--')) continue;
   if (!KNOWN.has(argv[i])) { console.error(`onbekend argument: ${argv[i]}`); process.exit(2); }
@@ -59,6 +59,12 @@ const HEADED = argv.includes('--headed');
 const PARITY = argv.includes('--parity');
 const SKIP = new Set(opt('--skip', '').split(',').filter(Boolean));
 const STEP_TIMEOUT_MS = Number(opt('--step-timeout-s', '900')) * 1000;
+const fileRoute = ['--format', '--model', '--flags'].some(option => argv.includes(option));
+const format = opt('--format', 'ifc');
+const model = opt('--model', 'none');
+const flags = opt('--flags', '').split(',').filter(Boolean);
+if (!['ifc', 'ifcx'].includes(format) || (model !== 'none' && !(Number.isFinite(Number(model)) && Number(model) > 0))
+  || flags.some(id => !['ifcForeignContent', 'ifcx'].includes(id)) || !(Number.isFinite(STEP_TIMEOUT_MS) && STEP_TIMEOUT_MS > 0)) throw new Error('ongeldige meetinstellingen');
 if (SIZES.some(s => !Number.isInteger(s) || s < 10) || !Number.isInteger(REPEATS) || REPEATS < 1) {
   console.error('ongeldige --sizes of --repeats'); process.exit(2);
 }
@@ -114,7 +120,7 @@ const MIME = {
   '.webp': 'image/webp', '.woff2': 'font/woff2', '.woff': 'font/woff', '.wasm': 'application/wasm', '.ico': 'image/x-icon',
   '.md': 'text/markdown; charset=utf-8', '.ifc': 'text/plain; charset=utf-8', '.txt': 'text/plain; charset=utf-8',
 };
-function serve(dir) {
+function serve(dir, datasets, dataDir) {
   // Vaste lijst van de bestanden in de buildmap, vooraf opgebouwd: het verzoekpad kiest alleen uit
   // die lijst en komt zelf nooit in een bestandspad terecht. Onbekend pad ⇒ index.html.
   const files = new Map();
@@ -127,6 +133,9 @@ function serve(dir) {
     }
   };
   walk(resolve(dir), '');
+  for (const dataset of datasets) {
+    for (const file of [dataset.file, dataset.modelFile].filter(Boolean)) files.set('/__dataset/' + file, join(dataDir, file));
+  }
   const index = files.get('/index.html');
   const server = createServer((req, res) => {
     let key = '/';
@@ -164,7 +173,10 @@ const INIT_SCRIPT = `(() => {
         const store = origStore.call(this, name);
         const origPut = store.put;
         store.put = function (value, ...r) {
-          if (value && typeof value.ifc === 'string') rec.bytes += value.ifc.length;
+          if (value && typeof value.ifc === 'string') {
+            rec.bytes += value.ifc.length;
+            if (nm.recoveryMarker && value.kind === 'doc' && value.ifc.includes(nm.recoveryMarker)) rec.marked = true;
+          }
           return origPut.call(this, value, ...r);
         };
         return store;
@@ -200,6 +212,7 @@ const INIT_SCRIPT = `(() => {
   // (synchroon binnen de store-update, dus vóór React en vóór de tekening).
   const storeConds = {
     loaded: (s, a) => s.tasks.length === a.tasks && s.tasks !== nm.refTasks,
+    modelLoaded: (s, a) => s.ifcxReferences?.modelSource?.fileName === a.file,
     cpm: s => s.cpmResult !== nm.refCpm,
     clean: s => !s.isDirty,
   };
@@ -278,9 +291,11 @@ function summarize(samples) {
 const pct = (xs, p) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))] : null; };
 
 // ── één herhaling voor één grootte ───────────────────────────────────────────────────────────────
-async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex) {
+async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex, recordProgress) {
   const context = await browser.newContext({ viewport: { width: 1600, height: 1000 }, locale: 'nl-NL', acceptDownloads: true });
   await context.addInitScript(INIT_SCRIPT);
+  const route = fileRoute ? await import('./measure-large-plans-file.mjs') : null;
+  if (route) await context.addInitScript(route.installPickers, { flags, file: dataset.file });
   const page = await context.newPage();
   page.setDefaultTimeout(STEP_TIMEOUT_MS);
   const errors = [];
@@ -290,6 +305,15 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex) {
   page.on('dialog', d => { void d.accept(); });
 
   const r = { rep: repIndex + 1, phases: {}, notes: [], errors, ...(PARITY ? { parity: {} } : {}) };
+  if (recordProgress) {
+    r.phases = new Proxy({}, {
+      set(phases, name, value) {
+        phases[name] = value;
+        recordProgress(r);
+        return true;
+      },
+    });
+  }
   const ev = (fn, arg) => page.evaluate(fn, arg);
   const until = (name, a = {}, timeout = STEP_TIMEOUT_MS) => ev(([n, x, t]) => window.__nm.until(n, x, t), [name, a, timeout]);
   const arm = (kind = null, a = {}) => ev(([k, x]) => window.__nm.arm(k, x), [kind, a]);
@@ -332,18 +356,42 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex) {
     // ── 1 openen: bestandskiezer → taken in de store én de Gantt opnieuw getekend ──
     {
       const openButton = page.locator('button.ribbon-btn').filter({ hasText: /^(Open|Openen)$/ });
-      const chooserP = page.waitForEvent('filechooser');
-      await openButton.click();
-      const chooser = await chooserP;
-      const { t0 } = await arm('loaded', { tasks: dataset.tasks });
-      await chooser.setFiles({ name: dataset.file, mimeType: 'application/octet-stream', buffer: ifcBuffer });
-      const hit = await until('store', { paint: true });
-      if (!hit) fail('open', 'time-out');
-      else {
-        const state = await ev(() => { const s = window.__OPS__.store.getState(); return { scheduleStale: s.scheduleStale, datesAsRecorded: s.datesAsRecorded, hasCpm: !!s.cpmResult, isDirty: s.isDirty, documents: s.documents.length }; });
-        r.phases.open = { ok: true, ms: r1(hit.paintEnd - t0), storeMs: r1(hit.storeAt - t0), paintMs: r1(hit.paintEnd - hit.paintStart), longestTaskMs: r1(await longest(t0, hit.paintEnd)), ...state };
-        await recordState('open');
+      async function timedOpen(file, condition) {
+        let t0;
+        const expected = { file, tasks: dataset.tasks };
+        if (route) {
+          await ev(name => { window.__nm.nextFile = name; window.__nm.pickedAt = null; }, file);
+          await arm(condition, expected);
+          await openButton.click();
+        } else {
+          const chooserP = page.waitForEvent('filechooser');
+          await openButton.click();
+          const chooser = await chooserP;
+          ({ t0 } = await arm(condition, expected));
+          await chooser.setFiles({ name: file, mimeType: 'application/octet-stream', buffer: ifcBuffer });
+        }
+        const hit = await until('store', { paint: true });
+        if (!hit) throw new Error(`Geen geladen bestand met Gantt-tekening: ${file}`);
+        if (route) t0 = await ev(() => window.__nm.pickedAt);
+        if (t0 == null || t0 > hit.storeAt) throw new Error(`Geen geldige starttijd van de bestandskeuze: ${file}`);
+        return { ms: r1(hit.paintEnd - t0), storeMs: r1(hit.storeAt - t0), paintMs: r1(hit.paintEnd - hit.paintStart),
+          longestTaskMs: r1(await longest(t0, hit.paintEnd)) };
       }
+      try {
+        if (route) await route.prepareFiles(page, dataset, flags);
+        const model = route && dataset.format === 'ifcx' && dataset.modelFile
+          ? await timedOpen(dataset.modelFile, 'modelLoaded') : null;
+        const plan = await timedOpen(dataset.file, 'loaded');
+        const opened = route ? await route.checkOpen(page, dataset) : null;
+        const state = await ev(() => { const s = window.__OPS__.store.getState(); return { scheduleStale: s.scheduleStale, datesAsRecorded: s.datesAsRecorded, hasCpm: !!s.cpmResult, isDirty: s.isDirty, documents: s.documents.length }; });
+        const timing = model ? { planMs: plan.ms, modelMs: model.ms, ms: r1(model.ms + plan.ms),
+          storeMs: r1(model.storeMs + plan.storeMs), paintMs: r1(model.paintMs + plan.paintMs),
+          longestTaskMs: Math.max(model.longestTaskMs, plan.longestTaskMs) } : plan;
+        r.phases.open = { ok: true, ...timing, ...state, ...opened };
+      } catch (error) {
+        fail('open', error.message);
+      }
+      if (r.phases.open.ok) await recordState('open');
       await waitQuiet();
     }
 
@@ -462,7 +510,9 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex) {
     // ── 6 autosave-tick: de eerste crashherstel-ronde na de laatste wijziging ──
     // Gemeten zonder productcode: de tick serialiseert synchroon (één long task) en schrijft daarna
     // in één IndexedDB-readwrite-transactie. Tick = start van die long task → einde transactie.
-    if (!SKIP.has('autosave') && r.phases.open?.ok) {
+    const recoveryTaskId = route && r.phases.open?.ok
+      ? await route.fileActions({ page, dataset, flags, phases: r.phases, timeout: STEP_TIMEOUT_MS, longest, fail, skip: SKIP }) : null;
+    if (!route && !SKIP.has('autosave') && r.phases.open?.ok) {
       const dirty = await ev(() => window.__OPS__.store.getState().isDirty);
       if (!dirty) r.notes.push('autosave: document was niet gewijzigd; geen tick verwacht');
       // Wacht tot er een complete ronde met IFC-inhoud ligt die NA de laatste wijziging begon
@@ -489,18 +539,19 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex) {
     }
 
     // ── 7 herstel: herladen (crashherstel-kopie in IndexedDB) → herstelvraag → Herstellen → Gantt ──
-    if (!SKIP.has('recovery') && r.phases.autosave?.ok) {
+    if (!SKIP.has('recovery') && (route ? r.phases.open?.ok : r.phases.autosave?.ok)) {
       await page.reload({ waitUntil: 'commit' });
       await page.waitForFunction(() => window.__nm && window.__OPS__ !== undefined, null, { timeout: 60_000 });
       const shown = await until('recoveryDialog', {}, 120_000);
       if (!shown) fail('recoveryOffer', 'geen herstelvraag na herladen');
       else {
-        r.phases.recoveryOffer = { ok: true, ms: r1(shown.hit), note: 'navigatiestart → herstelvraag zichtbaar (app-start + snapshot lezen en parsen)' };
+        r.phases.recoveryOffer = { ok: true, ms: r1(shown.hit), longestTaskMs: r1(await longest(0, shown.hit)), note: 'navigatiestart → herstelvraag zichtbaar (app-start + snapshot lezen en parsen)' };
         await arm('loaded', { tasks: dataset.tasks });
         await page.locator('[data-ops-recovery-dialog] button').filter({ hasText: /^(Herstellen|Restore)$/ }).click();
         const inRestore = await ev(() => window.__nm.input.pointerdown);
         const done = await until('store', { paint: true });
         if (!done) fail('recoveryRestore', 'time-out');
+        else if (route && !await ev(id => window.__OPS__.store.getState().tasks.find(t => t.id === id)?.name === 'Meting-Herstel', recoveryTaskId)) fail('recoveryRestore', 'laatste bewerking ontbreekt in het herstelde document');
         else r.phases.recoveryRestore = { ok: true, ms: r1(done.paintEnd - inRestore), storeMs: r1(done.storeAt - inRestore), longestTaskMs: r1(await longest(inRestore, done.paintEnd)),
           isDirtyAfter: await ev(() => window.__OPS__.store.getState().isDirty) };
       }
@@ -511,7 +562,7 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex) {
     // Een document uit de bestandskiezer van Playwright heeft geen schrijfbare handle; de app valt dan
     // terug op een download (dezelfde route als ifc-schema.spec.ts). Klaar = de download-klik van de
     // app (IFC-tekst geschreven en als Blob aangeboden); daarnaast: isDirty → false.
-    if (!SKIP.has('save') && r.phases.open?.ok) {
+    if (!route && !SKIP.has('save') && r.phases.open?.ok) {
       const dirty = await ev(() => window.__OPS__.store.getState().isDirty);
       if (!dirty) r.notes.push('opslaan: document was niet gewijzigd vóór Ctrl+S');
       const downloadP = page.waitForEvent('download', { timeout: STEP_TIMEOUT_MS }).catch(() => null);
@@ -529,6 +580,10 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex) {
       if (PARITY && dl) r.parity.savedIfc = sha256(normalizeWriteTime(readFileSync(await dl.path(), 'utf8')));
     }
   } catch (e) {
+    if (route) {
+      const detail = await ev(() => window.__OPS__?.store.getState().ui.notifications.slice(-6).map(n => [n.messageKey, n.detail?.slice(0, 300)])).catch(() => null);
+      if (detail?.length) r.notes.push(JSON.stringify(detail));
+    }
     r.notes.push(`afgebroken: ${e instanceof Error ? e.message.split('\n')[0] : e}`);
     log('  ! afgebroken:', e instanceof Error ? e.message.split('\n')[0] : e);
     fail('route', r.notes[r.notes.length - 1]);
@@ -545,9 +600,13 @@ log(`commit ${cond.commitShort} (${cond.branch}) · ${cond.cpuModel} · ${cond.l
 const work = mkdtempSync(join(tmpdir(), 'ops-measure-large-plans-'));
 
 log('datasets genereren + Node-metingen …');
-const dataRun = sh(process.execPath, ['scripts/run-ts.mjs', 'scripts/measure-large-plans-data.ts', '--out', work, '--sizes', SIZES.join(','), '--repeats', String(REPEATS)], { stdio: 'inherit' });
-if (dataRun.status !== 0) { console.error('datasets genereren mislukt'); process.exit(1); }
-const datasets = JSON.parse(readFileSync(join(work, 'datasets.json'), 'utf8'));
+const dataDir = resolve(opt('--dataset-dir', work));
+if (!existsSync(join(dataDir, 'datasets.json'))) {
+  const dataRun = sh(process.execPath, ['scripts/run-ts.mjs', 'scripts/measure-large-plans-data.ts', '--out', dataDir, '--sizes', SIZES.join(','), '--repeats', String(REPEATS), '--format', format, '--model', model], { stdio: 'inherit' });
+  if (dataRun.status !== 0) throw new Error('datasets genereren mislukt');
+}
+const datasets = JSON.parse(readFileSync(join(dataDir, 'datasets.json'), 'utf8'));
+if (datasets.sizes.join(',') !== SIZES.join(',') || datasets.datasets.some(ds => (ds.format ?? 'ifc') !== format || (ds.modelMB ?? 0) !== (model === 'none' ? 0 : Number(model)))) throw new Error('dataset past niet bij de meetinstellingen');
 
 let dist = opt('--dist', null);
 if (dist) dist = resolve(dist);
@@ -561,7 +620,7 @@ else {
 }
 if (!existsSync(join(dist, 'index.html'))) { console.error(`geen build in ${dist}`); process.exit(1); }
 
-const server = await serve(dist);
+const server = await serve(dist, datasets.datasets, dataDir);
 const baseUrl = `http://127.0.0.1:${server.address().port}`;
 const browser = await chromium.launch({ headless: !HEADED });
 cond.chromium = browser.version();
@@ -571,16 +630,46 @@ cond.deviceScaleFactor = 1;
 cond.locale = 'nl-NL';
 cond.build = 'vite build (productie, React productiemodus) + VITE_OPS_BENCH_BRIDGE=1';
 cond.repeats = REPEATS;
+Object.assign(cond, { format, flags, model, fileRoute });
 log(`Chromium ${cond.chromium} ${HEADED ? 'headed' : 'headless'} op ${baseUrl}`);
 
 const results = [];
+const outFile = resolve(opt('--out', join(ROOT, 'build', 'measure-large-plans', `${cond.date.slice(0, 10)}-${cond.commitShort}.json`)));
+mkdirSync(dirname(outFile), { recursive: true });
+function publishResult(json) {
+  const temp = outFile + '.' + process.pid + '.tmp';
+  writeFileSync(temp, json);
+  renameSync(temp, outFile);
+}
 let failed = false;
 for (const ds of datasets.datasets) {
-  const buf = readFileSync(join(work, ds.file));
+  const buf = fileRoute ? null : readFileSync(join(dataDir, ds.file));
   const runs = [];
   for (let i = 0; i < REPEATS; i++) {
     log(`grootte ${ds.size} · herhaling ${i + 1}/${REPEATS}`);
-    const run = await oneRun(browser, baseUrl, ds, buf, i);
+    let copyPhase;
+    if (ds.modelFile) {
+      const source = join(dataDir, ds.modelFile);
+      const start = performance.now();
+      const bytes = readFileSync(source);
+      const copy = join(work, 'modelkopie');
+      writeFileSync(copy, bytes);
+      const ms = performance.now() - start;
+      copyPhase = { ms, bytes: bytes.length, ok: bytes.length === ds.modelBytes && sha256(bytes) === sha256(readFileSync(copy)) };
+    }
+    const checkpoint = fileRoute ? run => {
+      const partial = { ...run, phases: { ...run.phases, ...(copyPhase && { copy: copyPhase }) } };
+      publishResult(JSON.stringify({ conditions: cond, partial: true, results: [...results,
+        { size: ds.size, dataset: ds, runs: [...runs, partial] }] }));
+    } : null;
+    checkpoint?.({ phases: {} });
+    const run = await oneRun(browser, baseUrl, ds, buf, i, checkpoint);
+    if (copyPhase) run.phases.copy = copyPhase;
+    if (fileRoute && !SKIP.size) {
+      for (const phase of ['open', 'scroll', 'zoom', 'f5', 'levelCalculate', 'levelApply', 'save', 'fileAutoSave', 'saveAs', 'autosave', 'recoveryOffer', 'recoveryRestore']) {
+        run.phases[phase] ??= { ok: false, error: run.phases.route?.error ?? run.phases.open?.error ?? 'meetpunt niet bereikt' };
+      }
+    }
     for (const [k, v] of Object.entries(run.phases)) log(`  ${k}: ${v.ok ? `${v.ms ?? v.frameMedianMs} ms` : `MISLUKT ${v.error ?? ''}`}`);
     runs.push(run);
   }
@@ -598,9 +687,7 @@ for (const ds of datasets.datasets) {
 await browser.close();
 server.close();
 
-const outFile = resolve(opt('--out', join(ROOT, 'build', 'measure-large-plans', `${cond.date.slice(0, 10)}-${cond.commitShort}.json`)));
-mkdirSync(dirname(outFile), { recursive: true });
-writeFileSync(outFile, JSON.stringify({ kind: 'ops-measure-large-plans', schema: 1, conditions: cond, seed: datasets.seed, results }, null, 2) + '\n');
+publishResult(JSON.stringify({ kind: 'ops-measure-large-plans', schema: 1, conditions: cond, seed: datasets.seed, results }, null, 2) + '\n');
 
 // ── Markdown-tabel ──────────────────────────────────────────────────────────────────────────────
 const fmt = s => (s && s.median != null ? `${s.median} (${s.min}–${s.max})` : '—');

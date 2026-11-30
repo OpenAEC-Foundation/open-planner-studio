@@ -15,7 +15,7 @@ import {
   explainP6CompletedLateRemainingWindowEligibilityResolved,
 } from './p6CompletedRouteTrace';
 
-export interface ScheduleAnalysisInput {
+interface ScheduleAnalysisInput {
   order: string[];
   earlyDates: Map<string, { es: Date; ef: Date }>;
   lateDates: Map<string, { ls: Date; lf: Date }>;

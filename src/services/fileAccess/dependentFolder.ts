@@ -12,7 +12,7 @@ export interface DependentFolderFile {
   text: string;
 }
 
-export function canPickDirectoryInBrowser(): boolean {
+function canPickDirectoryInBrowser(): boolean {
   return typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function';
 }
 

@@ -26,7 +26,7 @@ export function taskSplitRefusal(task: Task, pieces: SplitPiece[] | null, hoursP
   return pieces === null ? null : canSplitTask(task, hoursPerDay, isSummaryTask(task));
 }
 
-export interface SplitOutcome {
+interface SplitOutcome {
   timephasedLost: boolean;
   recomputedWork: RecomputedRemainingWork[];
 }

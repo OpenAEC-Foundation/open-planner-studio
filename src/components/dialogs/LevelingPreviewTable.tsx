@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useAppStore } from '@/state/appStore';
 import { computeVirtualWindow } from '@/engine/taskGrid/virtualization';
 
-export interface LevelingPreviewRow {
+interface LevelingPreviewRow {
   taskId: string;
   name: string;
   oldStart: string;

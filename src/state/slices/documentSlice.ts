@@ -51,7 +51,7 @@ import {
 
 export type { DocumentPayload, RecoveryDocInput } from '../documentContract';
 
-export interface DocumentEntry {
+interface DocumentEntry {
   id: string;
   payload: DocumentPayload | null;
   pendingWorkRuleSettle?: CalendarLibrarySettle;

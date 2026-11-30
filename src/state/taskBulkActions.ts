@@ -1,7 +1,7 @@
 import { appStoreContext, type AppState, type AppStoreContext } from '@/state/appStore';
 import { createBatchTransactions } from '@/state/runtime/createBatchTransactions';
 
-export interface TaskBulkActions {
+interface TaskBulkActions {
   applyToTaskIds(
     ids: readonly string[],
     run: (state: AppState, id: string) => void,

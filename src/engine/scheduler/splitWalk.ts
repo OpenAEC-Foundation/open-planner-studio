@@ -1,3 +1,4 @@
+import { minutesPerWorkDay } from '@/engine/scheduler/duration';
 import type { TaskSplitGap } from '@/types/task';
 import type { CalendarEngine } from './CalendarEngine';
 import { parseDate, formatDate, addCalendarDays } from '@/utils/dateUtils';
@@ -17,7 +18,7 @@ export function computeSplitSegments(
   if (!gaps || gaps.length === 0) return [{ start: taskStart, end: taskEnd }];
   if (taskEnd.getTime() <= taskStart.getTime()) return [{ start: taskStart, end: taskEnd }];
   const sorted = [...gaps].sort((a, b) => a.afterMinutes - b.afterMinutes);
-  const minutesPerDay = Math.max(1, eng.hoursPerDay * 60);
+  const minutesPerDay = Math.max(1, minutesPerWorkDay(eng.hoursPerDay));
   const endMs = taskEnd.getTime();
 
   const workdays = measure === 'workdays' && eng.isHourMode;
@@ -117,7 +118,7 @@ export function enumerateTaskWorkDays(
   startIso: string,
   durationDays: number,
 ): string[] {
-  const blocks = splitDayPattern(gaps, engine.hoursPerDay * 60, durationDays);
+  const blocks = splitDayPattern(gaps, minutesPerWorkDay(engine.hoursPerDay), durationDays);
   const isos: string[] = [];
   let current = parseDate(startIso);
   let guard = 0;

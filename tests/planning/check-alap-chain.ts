@@ -5,12 +5,8 @@ import type { Task } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
 import type { WorkCalendar } from '@/types/calendar';
 
-const diffs: string[] = [];
-let checks = 0;
-const eq = (label: string, got: unknown, want: unknown) => {
-  checks++;
-  if (JSON.stringify(got) !== JSON.stringify(want)) diffs.push(`${label}: verwacht ${JSON.stringify(want)}, kreeg ${JSON.stringify(got)}`);
-};
+import { createCheckKit } from './checkKit';
+const { diffs, eq, addCheck, finish } = createCheckKit();
 
 const CAL: WorkCalendar = {
   id: 'c', name: 'c', description: 'c', workDays: [1, 2, 3, 4, 5], workStartHour: 8, workEndHour: 16, hoursPerDay: 8, holidays: [],
@@ -28,7 +24,7 @@ const day = (v: unknown) => String(v).slice(0, 10);
 for (const base of ['ops', 'p6', 'msproject'] as const) {
   const opts = { schedulingOptions: effectiveSchedulingOptions({ schedulingProfile: { baseId: base, id: base, name: '', overrides: {} } }) };
 
-  checks++;
+  addCheck();
   if (base === 'p6' && opts.schedulingOptions.p6AlapPositionedFromSuccessors !== true) diffs.push('p6-profiel niet actief (C14 uit)');
   if (base !== 'p6' && opts.schedulingOptions.p6AlapPositionedFromSuccessors === true) diffs.push(`${base}-profiel heeft C14 aan`);
 
@@ -70,18 +66,10 @@ for (const base of ['ops', 'p6', 'msproject'] as const) {
   const b = { ...mk('B', 2, true), calendarId: 'uren' };
   const r = new CPMSolver([mk('A', 2, true), b, mk('X', 10), mk('END', 1)], [fs('A', 'B'), fs('B', 'END'), fs('X', 'END')], CAL, [CAL, HOURS], p6).solve();
   const t = (id: string) => r.tasks.get(id)!;
-  checks++;
+  addCheck();
   if (!(new Date(t('A').earlyFinish) < new Date(t('B').earlyStart))) diffs.push('gemengd: A eindigt niet vóór B');
   const bStart = day(t('B').earlyStart);
   eq('gemengd p6: B (C14) komt laat', bStart >= '2026-06-11', true);
   eq('gemengd p6: A schuift mee (niet meer vooraan)', day(t('A').earlyStart) > '2026-06-05', true);
 }
-
-if (diffs.length === 0) {
-  console.log(`OK  alap-chain: alle checks groen (${checks})`);
-  process.exit(0);
-} else {
-  console.log(`XX  alap-chain: ${diffs.length} afwijking(en) van ${checks}`);
-  for (const d of diffs) console.log(`   - ${d}`);
-  process.exit(1);
-}
+finish('alap-chain');

@@ -5,7 +5,7 @@ import type { ActivityCodeType, CustomFieldDef } from '@/types/structure';
 import type { CustomTaskType, Task } from '@/types/task';
 import type { FieldRef } from '@/types/view';
 
-export interface BarColorFieldContext {
+interface BarColorFieldContext {
   activityCodeTypes: ReadonlyArray<ActivityCodeType>;
   customFieldDefs: ReadonlyArray<CustomFieldDef>;
 }
@@ -26,7 +26,7 @@ export interface BarCategoryValue {
   isNone: boolean;
 }
 
-export interface EffectiveBarColorSelection {
+interface EffectiveBarColorSelection {
   effective: BarColorSelection;
   missingField?: FieldRef;
 }
