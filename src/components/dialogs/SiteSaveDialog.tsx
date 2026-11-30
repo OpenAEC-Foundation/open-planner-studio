@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
 import { useAppStore } from '@/state/appStore';
 import { Dialog, DialogHeader } from '@/components/common/Dialog';
-import { answerSiteSave } from '@/state/siteDialogBridge';
+import { answerSiteSave } from '@/state/pendingQuestion';
 import { ensureExtension } from '@/utils/filePath';
 
 export function SiteSaveDialog() {

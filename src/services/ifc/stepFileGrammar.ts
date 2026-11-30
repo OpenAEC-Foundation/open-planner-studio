@@ -1,5 +1,6 @@
 import { StepStringState, isStepControl, stepString } from './stepLexical';
 import { IFC_BUILDING_MODEL_TYPES } from './ifcBuildingModelTypes';
+import { MODEL_TYPE_FNV_OFFSET, MODEL_TYPE_FNV_PRIME, MODEL_TYPE_MAX_LENGTH, isModelTypeHash } from './stepModelTypes';
 
 const QUOTE = 0x27;
 const DQUOTE = 0x22;
@@ -36,16 +37,6 @@ const isWordChar = (u: number) => isUpper(u) || isDigit(u)
 const WORD_MAX = 1 << 20;
 const DEPTH_MAX = 4096;
 const HEADER_ENTITIES: readonly (readonly [string, number])[] = [['FILE_DESCRIPTION', 2], ['FILE_NAME', 7], ['FILE_SCHEMA', 1]];
-
-const FNV_OFFSET = 0x811c9dc5;
-const FNV_PRIME = 0x01000193;
-const MODEL_HASH = new Uint8Array(1 << 16);
-const MODEL_TYPE_MAX = Math.max(...[...IFC_BUILDING_MODEL_TYPES].map(type => type.length));
-for (const type of IFC_BUILDING_MODEL_TYPES) {
-  let h = FNV_OFFSET;
-  for (let k = 0; k < type.length; k++) h = Math.imul(h ^ type.charCodeAt(k), FNV_PRIME);
-  MODEL_HASH[h & 0xffff] = 1;
-}
 
 const enum Lex { Code, Word, Str, BinFirst, Bin, Uri, Slash, Comment, CommentStar, Back, BackLetter }
 const enum Sec { Start, Pre, Header, Between, Anchor, Reference, Data, End }
@@ -120,7 +111,7 @@ export class StepFileGrammar {
   private word = new Uint16Array(128);
   private wordLength = 0;
   private wordAt = -1;
-  private wordHash = FNV_OFFSET;
+  private wordHash = MODEL_TYPE_FNV_OFFSET;
   private lexBack = Lex.Code;
   private nextSec = Sec.Start;
   private headerIndex = 0;
@@ -207,7 +198,7 @@ export class StepFileGrammar {
               hash = this.wordHash;
             } else {
               word[length++] = u;
-              hash = Math.imul(hash ^ u, FNV_PRIME);
+              hash = Math.imul(hash ^ u, MODEL_TYPE_FNV_PRIME);
             }
           }
           if (++i >= n) {
@@ -246,7 +237,7 @@ export class StepFileGrammar {
           this.lex = Lex.Word;
           this.wordLength = 0;
           this.wordAt = i;
-          this.wordHash = FNV_OFFSET;
+          this.wordHash = MODEL_TYPE_FNV_OFFSET;
           this.wordGap = false;
           this.wordChar(u, i);
           if (this.failed) return;
@@ -365,7 +356,7 @@ export class StepFileGrammar {
       this.lex = Lex.Word;
       this.wordLength = 0;
       this.wordAt = at;
-      this.wordHash = FNV_OFFSET;
+      this.wordHash = MODEL_TYPE_FNV_OFFSET;
       this.wordGap = false;
       this.wordChar(u, at);
       return;
@@ -406,7 +397,7 @@ export class StepFileGrammar {
       this.word = grown;
     }
     this.word[this.wordLength++] = u;
-    this.wordHash = Math.imul(this.wordHash ^ u, FNV_PRIME);
+    this.wordHash = Math.imul(this.wordHash ^ u, MODEL_TYPE_FNV_PRIME);
   }
 
   private wordText(): string {
@@ -467,7 +458,7 @@ export class StepFileGrammar {
   }
 
   private isModelWord(): boolean {
-    if (this.wordLength > MODEL_TYPE_MAX || MODEL_HASH[this.wordHash & 0xffff] === 0) return false;
+    if (this.wordLength > MODEL_TYPE_MAX_LENGTH || !isModelTypeHash(this.wordHash)) return false;
     return IFC_BUILDING_MODEL_TYPES.has(this.wordText());
   }
 

@@ -146,14 +146,14 @@ test('buiten fileSlice/projectSlice roept geen broncode `applyLoadedProject` rec
   };
   loop(srcRoot!);
   assert(bestanden.length > 100, 'de broncontrole leest een plausibel aantal bronbestanden');
-  const toegestaan = new Set(['state/slices/fileSlice.ts', 'state/slices/projectSlice.ts']);
+  const toegestaan = new Set(['state/slices/fileSlice/exportImport.ts', 'state/slices/projectSlice.ts']);
   const aanroepers = bestanden
     .filter((f) => /\.applyLoadedProject\(/.test(readFileSync(f, 'utf8')))
     .map((f) => f.slice(srcRoot!.length).replace(/^\/+/, '').split('\\').join('/'));
   assertEq(aanroepers.filter((f) => !toegestaan.has(f)), [],
     'gebruik `openAsDocument` (echt open-pad: opslagdoel + linkedOpen) of `loadState` (losse load), '
     + 'geen eigen `applyLoadedProject`-opts');
-  assert(aanroepers.includes('state/slices/fileSlice.ts'), 'de check ziet de echte aanroeper (geen lege zoekactie)');
+  assert(aanroepers.includes('state/slices/fileSlice/exportImport.ts'), 'de check ziet de echte aanroeper (geen lege zoekactie)');
 });
 
 await run();

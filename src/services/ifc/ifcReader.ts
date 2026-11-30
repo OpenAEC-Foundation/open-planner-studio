@@ -1,5 +1,5 @@
 import { errorText } from '@/utils/errors';
-import { stepStringEnd, skipStepComment, unescapeStepQuotes } from './stepLexical';
+import { stepStringEnd, skipStepComment, unescapeStepQuotes, unquoteStepToken } from './stepLexical';
 import { parseIfcDuration } from './isoDuration';
 import { ifcCalendarBandLayout, parseIfcClock } from './ifcClock';
 import { ACTIVITY_CODE_ID_SUFFIX, milestoneWasAtDayEnd } from './ifcPsets';
@@ -1004,10 +1004,7 @@ function decodeQuotedSegments(arg: string, literalStrings: boolean): string {
 export { decodeStepText } from './stepText';
 
 function stripQuotes(s: string): string {
-  if (s.startsWith("'") && s.endsWith("'")) {
-    return s.slice(1, -1).replace(/''/g, "'");
-  }
-  return s;
+  return s.startsWith("'") && s.endsWith("'") ? unquoteStepToken(s) : s;
 }
 
 function ifcSlotText(s: string | undefined): string {
