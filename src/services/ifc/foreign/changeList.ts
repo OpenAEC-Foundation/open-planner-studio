@@ -1,4 +1,4 @@
-import type { UnusedKeysOfTask } from './ifcSource';
+import type { UnusedKeysOfTask } from './unusedKeysOfTask';
 
 export const SINGLE_REFERENCES = 0;
 
