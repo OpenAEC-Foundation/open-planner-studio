@@ -155,18 +155,14 @@ type FileRef = import('@/services/fileAccess').FileRef;
 type SiteStorage = import('@/services/fileAccess/siteHost').SiteStorage;
 type SiteFileInfo = import('@/services/fileAccess/siteHost').SiteFileInfo;
 
-const diffs: string[] = [];
-let checks = 0;
-const eq = (label: string, got: unknown, want: unknown) => {
-  checks++;
-  if (JSON.stringify(got) !== JSON.stringify(want)) diffs.push(`${label}: verwacht ${JSON.stringify(want)}, kreeg ${JSON.stringify(got)}`);
-};
+import { createCheckKit } from './checkKit';
+const { diffs, eq, addCheck, finish } = createCheckKit();
 const truthy = (label: string, cond: unknown) => {
-  checks++;
+  addCheck();
   if (!cond) diffs.push(label);
 };
 const rejects = async (label: string, run: () => Promise<unknown>, match: RegExp) => {
-  checks++;
+  addCheck();
   try {
     await run();
     diffs.push(`${label}: verwacht een fout, kreeg geen`);
@@ -1111,12 +1107,4 @@ const sameOriginParent = (extra: AnyRecord = {}): AnyRecord => ({ addEventListen
   resetSiteAskers();
   clearHost();
 }
-
-if (diffs.length === 0) {
-  console.log(`OK  site-storage: alle checks groen (${checks})`);
-  process.exit(0);
-} else {
-  console.log(`XX  site-storage: ${diffs.length} afwijking(en) van ${checks}`);
-  for (const d of diffs) console.log(`   - ${d}`);
-  process.exit(1);
-}
+finish('site-storage');

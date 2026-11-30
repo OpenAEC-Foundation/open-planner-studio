@@ -4,14 +4,8 @@ import { maxGanttZoom } from '@/engine/renderer/timelineTiers';
 
 const S = () => useAppStore.getState();
 
-let checks = 0;
-const diffs: string[] = [];
-const eq = (label: string, got: unknown, want: unknown) => {
-  checks++;
-  if (JSON.stringify(got) !== JSON.stringify(want)) {
-    diffs.push(`${label}: verwacht ${JSON.stringify(want)}, kreeg ${JSON.stringify(got)}`);
-  }
-};
+import { createCheckKit } from './checkKit';
+const { diffs, eq, addCheck, finish } = createCheckKit();
 
 S().setZoom(DEFAULT_ZOOM);
 const begin = S().view.zoom;
@@ -77,7 +71,7 @@ eq('03k setZoom bereikt de kwartiergrens', S().view.zoom, 4000);
   while (!existsSync(join(root, 'package.json')) && dirname(root) !== root) root = dirname(root);
   const srcDir = join(root, 'src');
 
-  checks++;
+  addCheck();
   if (!existsSync(srcDir)) {
     diffs.push(`04 bron-assert overgeslagen: src/ niet gevonden vanaf ${dirname(fileURLToPath(import.meta.url))}`);
   } else {
@@ -98,12 +92,4 @@ eq('03k setZoom bereikt de kwartiergrens', S().view.zoom, 4000);
       scan(String.raw`^\s*(export )?(const|let) ZOOM_STEP`).filter(l => !l.startsWith('src/utils/ganttViewport.ts')), []);
   }
 }
-
-if (diffs.length === 0) {
-  console.log(`OK  zoom-steps: alle checks groen (${checks})`);
-  process.exit(0);
-} else {
-  console.log(`XX  zoom-steps: ${diffs.length} afwijking(en) van ${checks}`);
-  for (const d of diffs) console.log(`   - ${d}`);
-  process.exit(1);
-}
+finish('zoom-steps');
