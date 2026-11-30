@@ -481,4 +481,7 @@ test('release-PR: wacht op een groene review en stopt bij een nee', () => {
   const nee = nep({ gh: status([[{ context: 'review', state: 'failure', description: 'Round 1: 2 to fix' }]]) });
   assert.throws(() => wachtOpReview(nee.ctx, { sha: head, label: 'PR #1' }),
     err => err instanceof ReleaseStop && err.code === 'review-nee' && /2 to fix/.test(err.message));
+  const vast = nep({ gh: status([[{ context: 'review', state: 'error', description: 'The review run failed; it will not retry' }]]) });
+  assert.throws(() => wachtOpReview(vast.ctx, { sha: head, label: 'PR #1' }),
+    err => err instanceof ReleaseStop && err.code === 'wacht-te-lang' && /will not retry/.test(err.message));
 });

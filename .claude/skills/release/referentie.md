@@ -169,7 +169,9 @@ maak geen dubbele PR. Een al verbruikte rerunpoging begint na een weekwissel nie
    Reproduceer de oorzaak in PR-CI en maak de kleinste fix die haar repareert. Geen test uitzetten of
    overslaan, geen check verzwakken. Gerichte tests en volledige `verify` lopen in PR-CI, nooit lokaal.
    Lees vóór iedere commit `git status -sb`. Geen directe push naar main of force-push.
-   Open de fix-PR vroeg, registreer hem bij T3 en leg fout, run en releasekandidaat vast.
+   Open de fix-PR vroeg, registreer hem bij T3 en leg fout, run en releasekandidaat vast. Een PR met uitsluitend
+   cijfercorrecties krijgt bij het openen al de titel `Release v<versie>: cijfers` (zie punt 4); controleer die
+   titel ook bij een hervatte PR vóór je hem als klaar markeert.
 3. Markeer de fix-PR als klaar (geen concept). De automatische reviewer leest hem na zodra de PR-CI groen is, en
    opnieuw na elke push. Zijn oordeel is de commitstatus `review`; zijn verslag staat als reactie op de PR.
    Fix wat hij onder "To fix in this pull request" zet, in dezelfde PR. Na drie rondes zonder akkoord beslist Ethan.
