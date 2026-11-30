@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { XmlDomParser } from '../../headless/mcp-server/src/xmlDom';
+import { checkVoltooid } from './checkKit';
 
 const parser = new XmlDomParser();
 for (const depth of [100, 1000, 8000]) {
@@ -38,3 +39,4 @@ for (const xml of [
   assert.equal(parser.parseFromString(xml).getElementsByTagName('parsererror').length, 1, xml);
 }
 console.log('OK  XML-defaultscope: lineaire lookupgrens en namespace-validatie groen');
+checkVoltooid();

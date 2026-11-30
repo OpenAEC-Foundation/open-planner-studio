@@ -3,6 +3,7 @@ import {
   openFileDialogWeb, webReadRefusedByPlatform, resetWebReadRefusalForTests,
 } from '@/services/fileAccess/webBackend';
 import type { FileRef } from '@/services/fileAccess';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -344,6 +345,7 @@ async function main() {
     console.log(`   web-opslaan-terugval: ${checks - diffs.length}/${checks} groen, ${diffs.length} afwijking(en)`);
     process.exitCode = 1;
   }
+  checkVoltooid();
 }
 
 let reported = false;
@@ -353,4 +355,4 @@ process.on('beforeExit', () => {
   console.log('   XX web-opslaan-terugval: de check stopte vóór het rapport (een stap wachtte op iets wat nooit kwam)');
   process.exitCode = 1;
 });
-void main();
+await main();

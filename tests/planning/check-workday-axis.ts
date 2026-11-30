@@ -3,6 +3,7 @@ import { parseDate, MS_PER_DAY } from '@/utils/dateUtils';
 import { buildWorkdayAxis, buildCalendarAxis } from '@/engine/renderer/workdayAxis';
 import { dateToX as calendarDateToX } from '@/engine/renderer/timeAxis';
 import type { WorkCalendar } from '@/types/calendar';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -190,6 +191,7 @@ close('xToDate∘dateToX(do09 12:00) inverteert', axis.xToDate(xAtNoon).getTime(
 
 if (diffs.length === 0) {
   console.log(`OK  workday-axis: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  workday-axis: ${diffs.length} afwijking(en) van ${checks}`);

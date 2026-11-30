@@ -1,6 +1,6 @@
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readIFCWithXerReconstruction } from '@/services/formatRegistry';
-import { createDefaultProject } from '@/state/slices/projectSlice';
+import { createDefaultProject } from '@/state/defaults';
 import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 import { normalizePoolShape } from './libraryOps';
 import type { CompanyPool } from '@/types/library';

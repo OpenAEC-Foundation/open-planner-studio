@@ -6,6 +6,7 @@ import { doneBarTones } from '@/engine/renderer/themePalette';
 import type { Task } from '@/types/task';
 import type { Resource, ResourceAssignment } from '@/types/resource';
 import type { BarColorSelection } from '@/types/barColor';
+import { checkVoltooid } from './checkKit';
 
 const g = globalThis as unknown as Record<string, unknown>;
 g.document = { documentElement: {} };
@@ -230,3 +231,4 @@ for (const selection of [
 
 if (failures > 0) { console.log(`resource-accent: ${failures} faalregels`); process.exit(1); }
 console.log('resource-accent: alles groen');
+checkVoltooid();

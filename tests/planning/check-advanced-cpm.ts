@@ -18,6 +18,7 @@ import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { applyCpmResult } from '@/engine/scheduler/applyCpmResult';
 import { legacyCpmOptions, legacyEffective } from './legacySolveOptions';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -798,6 +799,7 @@ eq('213 Z8-slotronde: es blijft de voorganger-gedreven 2026-06-08T08:00, niet he
 
 if (diffs.length === 0) {
   console.log(`OK  advanced-cpm-check: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  advanced-cpm-check: ${diffs.length} afwijking(en) van ${checks}`);

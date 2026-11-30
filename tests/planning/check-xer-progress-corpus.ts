@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { checkVoltooid } from './checkKit';
 
 type RawTask = Record<string, string>;
 
@@ -82,3 +83,4 @@ if (!root) {
   }, { stop: '2026-02-19', resume: '2026-03-09', type: 'CP_Drtn' });
   console.log('OK  XER-X7-dossier: onafhankelijke %T/%F/%R-telling en P6-torture-bronfeiten groen');
 }
+checkVoltooid();

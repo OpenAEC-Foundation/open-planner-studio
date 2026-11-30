@@ -552,7 +552,11 @@ Node- en Chromiumversie vast en schrijft één JSON-bestand (standaard
 `--sizes 1000,5000,10000`, `--repeats 3`, `--out PAD`, `--dist BESTAANDE-BUILD`, `--headed`,
 `--skip fase,…` (`interaction`, `f5`, `level`, `autosave`, `recovery`, `save`; zonder `level` is er geen
 wijziging, dus dan mislukken autosave en herstel), `--step-timeout-s 900`. Exit 1 als een fase mislukt of een
-time-out geeft. Het script stelt
+time-out geeft. Bij scrollen en zoomen telt per wielstap de tijd van de wielgebeurtenis tot het einde van de
+eerste Gantt-tekening die begint nadat dát wiel de viewport (zoom, scrollX, scrollY) in de store veranderde; een
+eerdere, nog lopende tekening telt niet mee. Het wiel komt om beurten op acht fasen van het frame
+(een rAF plus 0/8 tot 7/8 frame). De JSON geeft daarnaast wiel → nieuwe viewport (`wheelToViewportMedianMs`),
+de mediaan per kwart frame (`frameMedianPhaseQ1Ms`…`Q4Ms`) en per stap de fase en de tijden (`wheelSteps`). Het script stelt
 geen doelen of drempels. De nulmeting staat in `docs/superpowers/evidence/nulmeting-grote-planningen.md`.
 
 Met `--format ifc|ifcx`, `--model none|MB` en `--flags ifcForeignContent,ifcx` gebruikt de proef

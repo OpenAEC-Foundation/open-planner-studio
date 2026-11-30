@@ -1,3 +1,4 @@
+import { checkVoltooid } from './checkKit';
 const g = globalThis as unknown as Record<string, unknown>;
 g.document = { documentElement: {} };
 
@@ -60,6 +61,7 @@ eq(
 
 if (diffs.length === 0) {
   console.log(`OK  ribbon-overlays: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 }
 

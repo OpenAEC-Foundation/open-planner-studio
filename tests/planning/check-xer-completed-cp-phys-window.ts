@@ -13,6 +13,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
 import { resolveConventions } from '@/engine/scheduler/conventions/registry';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -334,3 +335,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`XER completed CP_Phys window GREEN: ${checks} checks groen`);
+checkVoltooid();

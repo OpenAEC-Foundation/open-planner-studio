@@ -6,6 +6,7 @@ import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import type { WorkCalendar, WorkTimeBands } from '@/types/calendar';
 import type { Task } from '@/types/task';
 import type { ImportResult } from '@/services/importTypes';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 
@@ -330,3 +331,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(`OK  ifc-werktijd-per-dag: alle ${checks} controles groen`);
+checkVoltooid();

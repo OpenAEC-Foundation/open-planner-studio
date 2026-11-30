@@ -5,6 +5,7 @@ import type { Task } from '@/types/task';
 import type { Resource, ResourceAssignment, ResourceCurve } from '@/types/resource';
 import type { WorkCalendar } from '@/types/calendar';
 import { legacyCpmOptions } from './legacySolveOptions';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -185,6 +186,7 @@ console.log('-- leveler-seam: nul-guard in de conflictverzamelaar (geval 3) --')
 
 if (diffs.length === 0) {
   console.log(`OK  leveler-seam: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  leveler-seam: ${diffs.length} afwijking(en) van ${checks}`);

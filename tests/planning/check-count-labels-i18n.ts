@@ -57,6 +57,7 @@ import daMenu from '@/i18n/locales/da/menu.json';
 import fiMenu from '@/i18n/locales/fi/menu.json';
 import loMenu from '@/i18n/locales/lo/menu.json';
 import { LOCALES as UI_LOCALES } from '@/i18n/locales';
+import { checkVoltooid } from './checkKit';
 
 type Bundle = Record<string, unknown>;
 const LOCALES: Record<string, { common: Bundle; menu: Bundle }> = {
@@ -180,6 +181,7 @@ for (const [loc, bundles] of Object.entries(LOCALES)) {
 
 if (diffs.length === 0) {
   console.log(`OK  count-labels-i18n: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  count-labels-i18n: ${diffs.length} afwijking(en) van ${checks}`);

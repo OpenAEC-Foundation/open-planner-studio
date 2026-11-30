@@ -1,6 +1,7 @@
 import './domStub';
 import { createAppStoreContext } from '@/state/appStore';
 import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -38,3 +39,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`check-new-project-view-rows: ${checks} checks groen`);
+checkVoltooid();

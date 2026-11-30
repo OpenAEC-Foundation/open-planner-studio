@@ -16,6 +16,7 @@ import type { Sequence, SequenceType } from '@/types/sequence';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Resource, ResourceAssignment } from '@/types/resource';
 import { writeFileSync } from 'node:fs';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -130,6 +131,7 @@ if (local < 100) diffs.push(`te weinig projecten zonder ALAP/hammock om de lokal
 if (diffs.length === 0) {
   if (parityOut) writeFileSync(parityOut, JSON.stringify(parity) + '\n');
   console.log(`OK  leveler-differential: alle checks groen (${checks}; ${withFeatures} met ALAP/hammock, ${local} lokaal)`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  leveler-differential: ${diffs.length} afwijking(en) van ${checks}`);

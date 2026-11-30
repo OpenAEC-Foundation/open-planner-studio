@@ -3,6 +3,7 @@ import { writeMSPDI } from '@/services/msproject/mspdiWriter';
 import type { ImportResult } from '@/services/importTypes';
 import { hourTaskScheduleDuration } from '@/utils/taskDuration';
 import { installDOMParser } from './xmldom-shim';
+import { checkVoltooid } from './checkKit';
 
 installDOMParser();
 let checks = 0;
@@ -86,3 +87,4 @@ if (failures.length) {
   process.exit(1);
 }
 console.log(`OK mspdi-geneste-velden: ${checks}/${checks}`);
+checkVoltooid();

@@ -20,6 +20,7 @@ import { DEFAULT_TABLE_REPORT_OPTIONS, parseReportingPeriod, parseTableReportOpt
 import type { Task } from '@/types/task';
 import type { Resource, ResourceAssignment, ResourceCurve } from '@/types/resource';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 const diffs: string[] = [];
@@ -912,3 +913,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK  rapporten: ${checks} checks groen`);
+checkVoltooid();

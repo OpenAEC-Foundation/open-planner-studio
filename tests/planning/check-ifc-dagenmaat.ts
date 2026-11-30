@@ -15,6 +15,7 @@ import type { ImportResult } from '@/services/importTypes';
 import type { Task, TaskTime } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
 import type { WorkCalendar, WorkTimeBands } from '@/types/calendar';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const errors: string[] = [];
@@ -466,7 +467,7 @@ let exactHoursText = '';
 
 async function oldReaderChecks(): Promise<void> {
   const reader = process.env.OPS_MINUTE_MODEL_OLD_READER;
-  if (!reader) { console.log('Lezer van v2026.9.0: niet gemeten (OPS_MINUTE_MODEL_OLD_READER ontbreekt).'); return; }
+  if (!reader) { console.log('Lezer van v2026.9.0: niet gemeten (OPS_MINUTE_MODEL_OLD_READER ontbreekt).'); checkVoltooid(); return; }
   const old = await import(pathToFileURL(reader).href) as { readIFC: (text: string) => ImportResult };
   const lags = old.readIFC(weekText);
   eq('(10) v2026.9.0: FS 0,5 d dagenmaat ⇒ 240 min (geen 5 dagen)', lagFields(seqByPair(lags, 'A', 'B')), { lagDays: 0, lagMinutes: 240 });
@@ -506,11 +507,13 @@ async function oldReaderChecks(): Promise<void> {
       }
     }
   }
+  checkVoltooid();
 }
 
-void oldReaderChecks().then(() => {
+await oldReaderChecks().then(() => {
   if (errors.length === 0) {
     console.log(`OK  ifc-dagenmaat: alle checks groen (${checks})`);
+    checkVoltooid();
     process.exit(0);
   }
   console.log(`XX  ifc-dagenmaat: ${errors.length} afwijking(en) van ${checks}`);

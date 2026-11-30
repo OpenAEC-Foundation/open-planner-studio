@@ -9,6 +9,7 @@ import type { CellEditIntent, TaskColumnContext } from '@/types/taskGrid';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import { opsSolveInput } from './legacySolveOptions';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -260,3 +261,4 @@ if (diffs.length === 0) {
   console.log(`XX  verzameltaak-duur (issue #145): ${diffs.length}/${checks} controles rood`);
   process.exit(1);
 }
+checkVoltooid();

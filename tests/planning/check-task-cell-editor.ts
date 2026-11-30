@@ -11,6 +11,7 @@ import type { GridIntent } from '@/types/taskGrid';
 import type { Task } from '@/types/task';
 import { buildRelationCellItems } from '@/engine/taskGrid/relationCell';
 import { taskRelations } from '@/engine/taskGrid/relationIndex';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -361,4 +362,5 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK  task-cell-editor: ${checks}/${checks}`);
+checkVoltooid();
 process.exit(0);

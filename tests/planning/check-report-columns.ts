@@ -20,6 +20,7 @@ import {
   reportColumnsFromGrid, resolveReportColumns,
 } from '@/components/panels/reportStudio/reportColumns';
 import type { ViewRow } from '@/engine/view/visibleRows';
+import { checkVoltooid } from './checkKit';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -329,3 +330,4 @@ if (failures > 0) {
   process.exit(1);
 }
 console.log('OK report-columns: kolomlijst van de afdruk (volgorde, celtekst, breedte, opslag)');
+checkVoltooid();

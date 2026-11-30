@@ -23,6 +23,7 @@ import { exportXerLossNotice } from '@/state/xerExportNotice';
 import { detectXerExportLoss, type XerExportLossInput } from '@/services/xerExportLoss';
 import { settleDefaultWorkRuleSwitch } from '@/state/defaultWorkRuleSwitch';
 import { effectiveWorkRule, settleRuleChange } from '@/engine/work/workRuleApply';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 
@@ -629,6 +630,7 @@ for (const [token, rule] of [['DT_FixedQty', 'FIXED_WORK'], ['DT_FixedRate', 'FI
 for (const note of notes) console.log(`   · ${note}`);
 if (diffs.length === 0) {
   console.log(`OK  xer-writer-review: ${checks} checks groen`);
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  xer-writer-review: ${diffs.length} afwijking(en) van ${checks}`);

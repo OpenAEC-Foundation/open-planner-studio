@@ -7,6 +7,7 @@ import type { Task } from '@/types/task';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
 import { resolveConventions } from '@/engine/scheduler/conventions/registry';
 import { setConvention, withoutP6Semantics } from './p6SemanticsOff';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -231,3 +232,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`XER completed LOE actual-finish GREEN: ${checks} checks groen`);
+checkVoltooid();
