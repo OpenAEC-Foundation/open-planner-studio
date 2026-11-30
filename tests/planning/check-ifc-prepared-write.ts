@@ -349,5 +349,18 @@ await check('de sha256 van de uitvoer: één keer, op de uitvoerbuffer, vóór d
   assert(events.indexOf(output[0]) < events.indexOf('controle'), 'berekend vóór de uitvoercontrole');
 });
 
+await check('1709: twee lezingen van dezelfde bron: canon gelijk, de melding noemt geen toewijzings-id', async () => {
+  const bytes = read('tests/fixtures/ifc-foreign/eigen-plus-model.ifc');
+  reseed(0x1709);
+  const first = cloneDomain(await openForeign(bytes));
+  reseed(0x9017);
+  const second = cloneDomain(await openForeign(bytes));
+  assert(first.assignments.length > 0, 'de bron heeft toewijzingen');
+  assert.notDeepEqual(first.assignments.map(a => a.id), second.assignments.map(a => a.id), 'elke lezing maakt nieuwe toewijzings-ids');
+  assert.equal(planningCanon(first), planningCanon(second), 'de canon ziet geen verschil');
+  const diff = planningDifference(first, second);
+  assert(!diff.includes('asgn-'), `de melding noemt geen toewijzings-id: ${diff}`);
+});
+
 console.log(`Voorbereid schrijfresultaat: ${passed} geslaagd, ${failed} mislukt.`);
 if (failed) process.exitCode = 1;
