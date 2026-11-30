@@ -18,7 +18,7 @@ import { readIFC } from '@/services/ifc/ifcReader';
 import type { Task } from '@/types/task';
 import { CUSTOM_TASK_TYPE_COLOR_ORDER as C } from '@/engine/renderer/resourcePalette';
 import { installDOMParser } from './xmldom-shim';
-import { applyProjectTaskTypeRename } from '@/components/task-sections/projectTaskTypeRename';
+import { applyProjectTaskTypeRename, projectTypesWithDeferredRenames } from '@/components/task-sections/projectTaskTypeRename';
 import { writeIFCForComparison } from '@/services/ifc/ifcWriter';
 import { RecoveryDeltaTracker } from '@/services/recovery/recoveryDelta';
 import { recoverySnapshotInput } from '@/services/recovery/recoverySnapshotInput';
@@ -323,6 +323,22 @@ delete g.window;
   const used = st();
   eq('herstel (e): wel een schrijfbeurt na hernoeming van een gebruikte werksoort',
     tracker.prepare(doc, [recoveryDoc(used)], ifcOf(used))?.upserts.length ?? 0, 1);
+}
+
+{
+  const catalog: { id: string; name: string; color: string }[] = [
+    { id: 'ctt-a', name: 'A', color: C[0] },
+    { id: 'ctt-b', name: 'B', color: C[1] },
+  ];
+  const pendingHere = [{ documentId: 'doc-1', id: 'ctt-a', oldName: 'A', newName: 'A nieuw' }];
+  const pendingOther = [{ documentId: 'doc-2', id: 'ctt-a', oldName: 'A', newName: 'A elders' }];
+  eq('1835: niets wacht in dit document: zelfde lijst, geen kopie',
+    projectTypesWithDeferredRenames(catalog, [], 'doc-1') === catalog, true);
+  eq('1835: wacht in een ander document: zelfde lijst, geen kopie',
+    projectTypesWithDeferredRenames(catalog, pendingOther, 'doc-1') === catalog, true);
+  eq('1835: wacht in dit document: kopie met de uitgestelde naam',
+    projectTypesWithDeferredRenames(catalog, pendingHere, 'doc-1'),
+    [{ id: 'ctt-a', name: 'A nieuw', color: C[0] }, { id: 'ctt-b', name: 'B', color: C[1] }]);
 }
 
 if (errors.length) {
