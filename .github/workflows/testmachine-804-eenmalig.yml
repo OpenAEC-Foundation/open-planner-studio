@@ -1,0 +1,78 @@
+name: Testmachine 804 eenmalig
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/testmachine-804-eenmalig.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testmachine-804-eenmalig-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  zelftest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      TZ: Europe/Amsterdam
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Zelftest op de head
+        run: bash tests/planning/run.sh check-testmachine-804.ts
+      - name: Mutatiebewijs met kern.ts van ec51f224b
+        run: |
+          set +e
+          cp scripts/testmachine-804/kern.ts "$RUNNER_TEMP/kern.ts"
+          git show ec51f224b:scripts/testmachine-804/kern.ts > scripts/testmachine-804/kern.ts
+          bash tests/planning/run.sh check-testmachine-804.ts > "$RUNNER_TEMP/rood.log" 2>&1
+          rood=$?
+          cp "$RUNNER_TEMP/kern.ts" scripts/testmachine-804/kern.ts
+          grep -E '^ *XX|EINDOORDEEL|geslaagd' "$RUNNER_TEMP/rood.log"
+          echo "exit oude kern: $rood"
+          git diff --exit-code -- scripts/testmachine-804/kern.ts && echo "kern.ts weer bytegelijk"
+          test "$rood" -ne 0
+
+  machine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { seed: 101, flags: 'on' }
+          - { seed: 102, flags: 'on' }
+          - { seed: 103, flags: 'on' }
+          - { seed: 201, flags: 'off' }
+          - { seed: 202, flags: 'off' }
+          - { seed: 203, flags: 'off' }
+    env:
+      TZ: Europe/Amsterdam
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Machine seed ${{ matrix.seed }} vlaggen ${{ matrix.flags }}
+        run: node scripts/run-ts.mjs scripts/testmachine-804/run.ts --seed ${{ matrix.seed }} --rounds 100 --flags ${{ matrix.flags }} --out "uitvoer/${{ matrix.seed }}-${{ matrix.flags }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: testmachine-${{ matrix.seed }}-${{ matrix.flags }}
+          path: uitvoer
+          if-no-files-found: warn
