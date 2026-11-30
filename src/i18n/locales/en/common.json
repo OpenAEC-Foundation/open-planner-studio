@@ -1373,6 +1373,7 @@
       "activeLayout": "Layout",
       "none": "(none)",
       "builtinResourceDiagram": "Resource diagram",
+      "builtinHideCompleted": "Hide completed",
       "newTitle": "New layout",
       "editTitle": "Edit layout",
       "icon": "Icon",

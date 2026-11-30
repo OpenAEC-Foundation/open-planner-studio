@@ -5187,7 +5187,11 @@ en noem het in je rapport of PR-tekst.
       bestand en hernoemen het over het doel, zonder `fsync` (plugin-fs heeft er geen). Tegen een crash van de app helpt
       dat; bij stroomuitval of een kernel-panic kan de hernoeming op sommige bestandssystemen vóór de data op schijf
       staan. Voor de herstelopslag van een gebouwmodel staat hetzelfde in 1765. Overgenomen uit het weggehaalde
-      commentaar van `atomicWrite.ts`, niet nagespeeld. — S
+      commentaar van `atomicWrite.ts`, niet nagespeeld. Bij vervanging van het eigen desktoppad telt
+      `replaceOwnFileBytes` ook `dir-not-synced` bij beide hernoemingen als geslaagd. De bestaande proef
+      in `check-ifc-own-file-replace.ts` verwacht dan `replaced` en een opgeruimd herstelrecord. De uitkomst
+      na stroomuitval met een mislukte mapsynchronisatie is nog niet beproefd. Het [opslagontwerp, §5 en §6](docs/superpowers/specs/2026-11-28-804-snel-en-bewezen-design.md#5-controle-vóór-plaatsing)
+      verandert deze route niet en vertrouwt alleen op de bestaande doelcontrole vóór elke plaatsing. Nog open, uit de reviewrondes 10–14 van #1434: herstel na herstart mag niet bevestigen of opruimen als een ander programma het doel of het opzijgezette bestand tussen controle en handeling wijzigt; Windows heeft voor de map geen bewezen duurzaamheid; een leeg doel na de eerste hernoeming heeft nog geen opslagroute met exclusieve aanmaak; en herstel neemt een doel dat met de lopende kandidaat overeenkomt als bron over, ook als die hernoeming nog onzeker is. — S
 
 2447. **De export van alleen de planning, van de resourcebibliotheek of van een gewone planning naar IFC schrijft in de desktop-app door een hard link heen.**
       `saveDataDialog` (`src/services/fileAccess/index.ts` → `saveDataToPathTauri` → `writeUserFileTauri`/`replaceUserFile`
