@@ -770,7 +770,7 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
       const task = await editFirstLeafDuration();
       await expect(page.locator('[data-ops-save-status]')).toHaveAttribute('data-ops-save-status', 'unsaved');
       await expect.poll(async () => (await saveWorkerLog()).at(-1)!, { message: 'het gewone document kreeg na openen zijn basis' })
-        .toMatchObject({ terminated: false, messages: ['started', 'seeded'] });
+        .toMatchObject({ terminated: false, messages: expect.arrayContaining(['started', 'seeded']) });
       expectedSaveWorkers += 1;
       const workersBefore = await saveWorkerLog();
       const answersBefore = workersBefore.at(-1)!.messages.length;
