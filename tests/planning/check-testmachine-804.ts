@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { generateBenchmarkProject } from '@/services/benchmark/generateProject';
 import { scanStep, type StepIndex } from '@/services/ifc/foreign/stepScanner';
 import { classify } from '@/services/ifc/foreign/classify';
+import { validateMergeOutput } from '@/services/ifc/foreign/mergeValidation';
+import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeWriter';
 import type { WriteIFCInput } from '@/services/ifc/ifcWriter';
 import { ifcJson, ifcStr } from '@/services/ifc/ifcPsets';
 import { checkVoltooid } from './checkKit';
@@ -281,7 +283,7 @@ async function main(): Promise<void> {
     u.exportOk = false;
     u.exportStatus = 'geweigerd-bescherming';
     u.exportCode = 'VALIDATION';
-    u.exportError = 'IFC export refused (merge-needs-phase2: x): ... would not be fully preserved. ...';
+    u.exportError = 'IFC export refused (merge-needs-phase2: vreemde-herkomst (2), niet-gedragen (1)): the building model or data from other programs would not be fully preserved. Undo the last change or export the schedule to another format.';
     u.ifcxAangevraagd = true;
     u.ifcxOk = true;
     u.heropenIfcxOk = true;
@@ -309,7 +311,8 @@ async function main(): Promise<void> {
   });
 
   await check('bewakingherkenning: fase2-guard en vreemd-deel-guard ja, INTERNAL en overige nee', () => {
-    assert.ok(isVerwachteExportWeigering('VALIDATION', 'IFC export refused (merge-needs-phase2: x): the building model or data from other programs would not be fully preserved. Undo.'));
+    assert.ok(isVerwachteExportWeigering('VALIDATION', 'IFC export refused (merge-needs-phase2: niet-gedragen (1)): the building model or data from other programs would not be fully preserved. Undo.'));
+    assert.ok(!isVerwachteExportWeigering('VALIDATION', 'IFC export refused (merge-needs-phase2: uitvoer-controle (1)): the building model or data from other programs would not be fully preserved. Undo.'));
     assert.ok(isVerwachteExportWeigering('VALIDATION', 'The active document contains a building model or data from other programs. The app cannot save or export it as IFC yet, because the IFC would lose that content.'));
     assert.ok(!isVerwachteExportWeigering('INTERNAL', 'would not be fully preserved'));
     assert.ok(!isVerwachteExportWeigering('VALIDATION', 'A file already exists at ...'));
@@ -1490,6 +1493,80 @@ async function main(): Promise<void> {
     const u = await speelRonde({ round: 12, rng, start, werkRoot: map, vlaggen: false, pogingsLabel: 'r75' });
     assert.ok(u.edits.some(e => e.tool === 'planner_update_dependencies'), JSON.stringify(u.edits));
     assert.ok(u.status === 'ok' && u.signature === null, `${JSON.stringify(u.signature)} ${JSON.stringify(u.editResultaten)}`);
+  }));
+
+  await check('R8.1 een uitvoercontrole van de merge (uitvoer-controle) is een FAIL met signature, en de IFCX-controle loopt door', () => metMap(async map => {
+    const bytes = new Uint8Array(readFileSync(bonsai));
+    const kopie = latin1Bytes(vervangEens(latin1(bytes), "#30=IFCWALL('1aALy$zGOcIqnTsDxwVNtC'", "#30=IFCWALL('1aALy$zGOcIqnTsDxwVNtX'"));
+    const index = scanStep(bytes);
+    const controle = validateMergeOutput(index, classify(index), bytes, kopie);
+    assert.ok(controle.problems.some(p => p.includes('#30')), `de echte mergecontrole ziet de gewijzigde wand: ${controle.problems.join(' | ')}`);
+    const fout = new MergeNeedsPhase2Error(controle.problems.map(detail => ({ kind: 'uitvoer-controle' as const, detail })));
+    const voor = 'IFC export refused (';
+    const na = '): the building model or data from other programs would not be fully preserved. Undo the last change or export the schedule to another format.';
+    const exportBron = readFileSync(join(root, 'src/services/mcp/tools/fileTools.ts'), 'utf8');
+    assert.ok(exportBron.includes("`IFC export refused (${error.message}): the building model or data from other programs would not be fully preserved. ` +\n          'Undo the last change or export the schedule to another format.'"), 'de tekst van de exporttool');
+    const melding = (soorten: string) => `${voor}${soorten}${na}`;
+    assert.ok(!K.isVerwachteExportWeigering('VALIDATION', melding(fout.message)), melding(fout.message));
+    assert.ok(K.isVerwachteExportWeigering('VALIDATION', melding('merge-needs-phase2: vreemde-herkomst (19), niet-gedragen (2)')));
+    for (const soort of ['eigen-uitvoer', 'open-stappen-ontbreken', 'planning-na-openen', 'ongewijzigd-getal', 'nieuwe-pset', 'onbekende-soort']) {
+      assert.ok(!K.isVerwachteExportWeigering('VALIDATION', melding(`merge-needs-phase2: niet-gedragen (1), ${soort} (1)`)), soort);
+    }
+    const ids = await bonsaiIds(map);
+    const u = await speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map, vlaggen: true, pogingsLabel: 'uitvoercontrole',
+      start: { soort: 'vreemd', bestand: bonsai, label: 'Bonsai', genSeed: 0, grootte: 0 },
+      edits: [{ tool: 'planner_update_tasks', args: { updates: [{ id: ids.t108, fields: { name: 'Wand B hernoemd' } }] } }],
+      voorExport: host => {
+        const echt = host.handleMessage;
+        host.handleMessage = async (body, ctx) => {
+          const raw = await echt(body, ctx);
+          const vraag = JSON.parse(body) as { params?: { name?: string } };
+          if (!raw || vraag.params?.name !== 'planner_export_ifc') return raw;
+          const antwoord = JSON.parse(raw) as { result: { structuredContent: Record<string, unknown>; content: { text: string }[]; isError?: boolean } };
+          antwoord.result.structuredContent = { ok: false, code: 'VALIDATION', error: melding(fout.message) };
+          antwoord.result.content = [{ text: melding(fout.message) }];
+          antwoord.result.isError = true;
+          return JSON.stringify(antwoord);
+        };
+      } });
+    assert.equal(u.status, 'FAIL', JSON.stringify(u.signature));
+    assert.equal(u.exportStatus, 'fout');
+    assert.ok(u.signature?.stage === 'export-ifc' && u.signature.code === 'VALIDATION', JSON.stringify(u.signature));
+    assert.ok(u.ifcxOk && u.heropenIfcxOk && u.oraakel1Ifcx?.ok, `de IFCX-controle liep: ${u.ifcxError} ${u.heropenIfcxError}`);
+  }));
+
+  await check('R8.2 een COST-resource krijgt bij toewijzen costAmount en geen unitsPerDay; de echte tool neemt het aan (twee-werkplannen, seed 36)', () => metMap(async map => {
+    const host = await maakHost(map, true);
+    const pad = join(map, 'kosten.ifc');
+    copyFileSync(join(root, 'tests/fixtures/ifc-foreign/twee-werkplannen.ifc'), pad);
+    assert.ok((await callTool(host, 'planner_import_schedule', { path: pad })).ok);
+    const maak = await callTool(host, 'planner_manage_resources', { actions: [{ action: 'create', tempId: 'tmp-kosten', name: 'Leges', type: 'COST' }] });
+    assert.ok(maak.ok && maak.itemRejections.length === 0, `${maak.error} ${JSON.stringify(maak.itemRejections)}`);
+    const kosten = host.app.store.getState().resources.find(r => r.type === 'COST')!;
+    const edits = K.genereerEdits(host.app.store.getState(), mulberry32(36));
+    const acties = edits.flatMap(e => e.tool === 'planner_manage_assignments' ? e.args.actions as Record<string, unknown>[] : []);
+    const actie = acties.find(a => a.action === 'add' && a.resourceId === kosten.id);
+    assert.ok(actie, `seed 36 kiest de COST-resource: ${JSON.stringify(edits)}`);
+    assert.ok(typeof actie.costAmount === 'number' && !('unitsPerDay' in actie), JSON.stringify(actie));
+    for (const edit of edits) {
+      const r = await callTool(host, edit.tool, losEditArgs(edit, host.app.store.getState()));
+      assert.ok(!K.onverwachteWeigering({ tool: edit.tool, ok: r.ok, code: r.code, error: r.error, itemRejections: r.itemRejections }), `${edit.tool}: ${r.error} ${JSON.stringify(r.itemRejections)}`);
+    }
+    assert.ok(host.app.store.getState().assignments.some(a => a.resourceId === kosten.id), 'de kostentoewijzing staat erin');
+  }));
+
+  await check('R8.3 een vreemd stuk dat over een sectiegrens van DATA verhuist, is een volgordefout', () => metMap(async map => {
+    const tekst = latin1(readFileSync(bonsai));
+    const r30 = stukRegel(30, tekst)!;
+    const grens = '\nENDSEC;\nDATA;';
+    const bronPad = join(map, 'twee-secties.ifc');
+    writeFileSync(bronPad, latin1Bytes(vervangEens(tekst, r30, `${r30}${grens}`)));
+    const b = bronVan(bronPad);
+    assert.ok(oraakel2(b, b.bytes).ok, 'dezelfde bytes zijn in orde');
+    const verhuisd = latin1Bytes(vervangEens(tekst, r30, `${grens}${r30}`));
+    const res = oraakel2(b, verhuisd);
+    assert.ok(!res.ok && res.diffKind === 'volgorde', `${res.diffKind}: ${res.voorbeelden.join(' | ')}`);
+    assert.ok(res.voorbeelden.some(v => v.includes('#30') && v.includes('stuk')), res.voorbeelden.join(' | '));
   }));
 
   console.log(`testmachine-804 zelftests: ${passed} geslaagd, ${failedCount} fouten`);

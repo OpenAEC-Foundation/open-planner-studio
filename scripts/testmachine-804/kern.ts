@@ -192,7 +192,7 @@ export function genereerEdits(st: AppState, rng: () => number): EditSpec[] {
   const ARTEFACTEN: EditSpec[] = [];
   const aantal = heleGetal(rng, 1, 5);
   const kalenders = [st.calendar, ...st.calendars].map(c => c.id);
-  const resources = st.resources.map(r => r.id);
+  const resources = st.resources.map(r => ({ id: r.id, kosten: r.type === 'COST' }));
   for (let i = 0; i < aantal; i++) {
     if (i > 0) stand.pasToe(ARTEFACTEN[ARTEFACTEN.length - 1]);
     const taken = stand.taken();
@@ -289,14 +289,15 @@ export function genereerEdits(st: AppState, rng: () => number): EditSpec[] {
           args: { actions: [{ action: 'remove', taskId: tw.taskId, resourceId: tw.resourceId }] },
         });
       } else {
+        const resource = kies(rng, resources);
         ARTEFACTEN.push({
           tool: 'planner_manage_assignments',
           args: {
             actions: [{
               action: 'add',
               taskId: blad.id,
-              resourceId: kies(rng, resources),
-              unitsPerDay: Math.round(rng() * 15) / 10 + 0.5,
+              resourceId: resource.id,
+              ...(resource.kosten ? { costAmount: heleGetal(rng, 100, 5000) } : { unitsPerDay: Math.round(rng() * 15) / 10 + 0.5 }),
             }],
           },
         });
@@ -965,11 +966,17 @@ export function vreemdeRegel(
   };
 }
 
-export function bronvolgordeFouten(behouden: readonly { readonly id: string; readonly bron: number; readonly uit: number }[]): string[] {
+export interface BehoudenStuk {
+  readonly naam: string;
+  readonly bron: number;
+  readonly uit: number;
+}
+
+export function bronvolgordeFouten(behouden: readonly BehoudenStuk[]): string[] {
   const fouten: string[] = [];
-  let verste: { readonly id: string; readonly uit: number } | null = null;
+  let verste: BehoudenStuk | null = null;
   for (const rij of [...behouden].sort((a, b) => a.bron - b.bron)) {
-    if (verste && rij.uit < verste.uit) fouten.push(`#${rij.id} staat in de uitvoer vóór #${verste.id}, in de bron erna`);
+    if (verste && rij.uit < verste.uit) fouten.push(`${rij.naam} staat in de uitvoer vóór ${verste.naam}, in de bron erna`);
     else verste = rij;
   }
   return fouten;
@@ -1002,7 +1009,7 @@ export function oraakel2(bron: BronKern, uitvoer: Uint8Array, verdween: Readonly
   const nietEntiteit: string[] = [];
   const verklaard: string[] = [];
   const volgorde: string[] = [];
-  const behouden: { readonly id: string; readonly bron: number; readonly uit: number }[] = [];
+  const behouden: BehoudenStuk[] = [];
   let toegestaan = 0;
   let cKlasse = 0;
   if (oi.lineEnding !== si.lineEnding) {
@@ -1021,6 +1028,7 @@ export function oraakel2(bron: BronKern, uitvoer: Uint8Array, verdween: Readonly
     signatuur.push(`aantal niet-entiteit-stukken: bron=${sp.length} uitvoer=${op.length}`);
   }
   for (let k = 0; k < Math.min(sp.length, op.length); k++) {
+    behouden.push({ naam: `stuk ${k + 1} (${si.kind(sp[k])})`, bron: sp[k], uit: op[k] });
     const bronChunk = bron.bytes.subarray(si.start(sp[k]), si.end(sp[k]));
     const outChunk = uitvoer.subarray(oi.start(op[k]), oi.end(op[k]));
     if (!zelfdeBytes(bronChunk, outChunk)) {
@@ -1055,7 +1063,7 @@ export function oraakel2(bron: BronKern, uitvoer: Uint8Array, verdween: Readonly
       continue;
     }
     vergeleken.add(j);
-    behouden.push({ id, bron: i, uit: j });
+    behouden.push({ naam: `#${id}`, bron: i, uit: j });
     const oordeel = regel.oordeel(i, uitvoer, oi, j);
     if (oordeel.soort === 'fout') {
       const outChunkTekst = latin1(uitvoer.subarray(oi.start(j), oi.end(j)));
@@ -1104,11 +1112,26 @@ export function oraakel2(bron: BronKern, uitvoer: Uint8Array, verdween: Readonly
   };
 }
 
-const FASE2_PATROON = /would not be fully preserved/;
+const FASE2_WEIGERING = /^IFC export refused \(merge-needs-phase2: (.+?)\): the building model or data from other programs would not be fully preserved\./;
+export const NOG_NIET_ONDERSTEUND: ReadonlySet<string> = new Set([
+  'vreemde-herkomst', 'niet-gedragen', 'verwijderd', 'verwijzing-naar-p', 'gemengde-relatie', 'vreemd-lid', 'entiteittype',
+  'meer-projecten', 'projectgegevens', 'niet-eenduidig', 'duur-deels-gelezen', 'tijd-deels-gelezen', 'id-te-groot',
+  'bronvorm-leest-anders', 'verstopt-stuk',
+]);
+
+export function fase2Soorten(fout: string): string[] | null {
+  const m = FASE2_WEIGERING.exec(fout);
+  return m ? m[1].split(', ').map(deel => deel.replace(/ \(\d+\)$/, '')) : null;
+}
+
+function isNogNietOndersteund(fout: string): boolean {
+  const soorten = fase2Soorten(fout);
+  return soorten !== null && soorten.length > 0 && soorten.every(soort => NOG_NIET_ONDERSTEUND.has(soort));
+}
 const VREEMD_DEEL_PATROON = /cannot save or export it as IFC|could lose that data/;
 
 export function isVerwachteExportWeigering(code: string | null, fout: string | null): boolean {
-  return code === 'VALIDATION' && !!fout && (FASE2_PATROON.test(fout) || VREEMD_DEEL_PATROON.test(fout));
+  return code === 'VALIDATION' && !!fout && (isNogNietOndersteund(fout) || VREEMD_DEEL_PATROON.test(fout));
 }
 
 export const ITEMWEIGERING = 'ITEM';
@@ -1466,6 +1489,7 @@ export interface SpeelOpties {
   pogingsLabel: string;
   foutInjectie?: (fase: string) => Error | null;
   naHeropenen?: (formaat: 'ifc' | 'ifcx', host: HeadlessHost) => void;
+  voorExport?: (host: HeadlessHost) => void;
   naExport?: (formaat: 'ifc' | 'ifcx', pad: string, uitkomst: RondeUitkomst) => void;
 }
 
@@ -1554,6 +1578,7 @@ export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
       fase = 'ifc-export';
       injecteer();
       controleerUitvoerpad(ifcPad, invoer);
+      opts.voorExport?.(hostA);
       const exportRes = await callTool(hostA, 'planner_export_ifc', { path: ifcPad, overwrite: false });
       basis.exportOk = exportRes.ok;
       basis.exportError = exportRes.error;
