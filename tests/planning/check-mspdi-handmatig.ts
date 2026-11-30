@@ -5,19 +5,11 @@ import { writeMSPDI } from '@/services/msproject/mspdiWriter';
 import type { ImportResult } from '@/services/importTypes';
 import { activeImportResult } from '@/services/importTypes';
 import { installDOMParser } from './xmldom-shim';
+import { createCheckKit } from './checkKit';
 
-declare const process: { exitCode?: number };
 installDOMParser();
 const S = () => useAppStore.getState();
-
-const fails: string[] = [];
-let checks = 0;
-function eq(label: string, got: unknown, want: unknown): void {
-  checks++;
-  if (JSON.stringify(got) !== JSON.stringify(want)) {
-    fails.push(`${label}: verwacht ${JSON.stringify(want)}, kreeg ${JSON.stringify(got)}`);
-  }
-}
+const { eq, finish } = createCheckKit();
 const day = (iso: string | undefined) => iso?.slice(0, 10);
 
 const wrap = (inner: string, statusDate = '') => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -88,14 +80,7 @@ async function main(): Promise<void> {
   eq('3e terug gelezen: de werkelijke start blijft', day(byName(back, 'Handmatig')?.time.actualStart), '2026-03-04');
 }
 
-main().then(() => {
-  if (fails.length > 0) {
-    for (const f of fails) console.log(`XX  mspdi-handmatig: ${f}`);
-    process.exitCode = 1;
-  } else {
-    console.log(`OK  mspdi-handmatig: ${checks} controles groen`);
-  }
-}, (error: unknown) => {
+main().then(() => finish('mspdi-handmatig'), (error: unknown) => {
   console.log(`XX  mspdi-handmatig: ${error instanceof Error ? error.stack : String(error)}`);
   process.exitCode = 1;
 });
