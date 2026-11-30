@@ -77,8 +77,9 @@ export class StepFileGrammar {
   dataSections = 0;
   model = false;
   failedAt = -1;
-  readonly entities: StepEntity[] = [];
-  private readonly entityAt: number[] = [];
+  private entities: StepEntity[] = [];
+  private entityAt: number[] = [];
+  private collecting: boolean;
   private readonly dataHeads: number[] = [];
   private readonly dataEnds: number[] = [];
   private readonly dataEndSemicolons: number[] = [];
@@ -128,7 +129,10 @@ export class StepFileGrammar {
   private bom = 0;
   private sec = Sec.Start;
 
-  constructor(private readonly utf8: boolean, readInstance?: StepInstanceReader) { this.readInstance = readInstance; }
+  constructor(private readonly utf8: boolean, readInstance?: StepInstanceReader) {
+    this.readInstance = readInstance;
+    this.collecting = readInstance !== undefined;
+  }
 
   get state(): StepGrammarState { return this.result; }
   get readsInstances(): boolean { return this.readInstance !== undefined; }
@@ -476,7 +480,7 @@ export class StepFileGrammar {
       case P.Stmt:
         if (kind === W.Keyword) { this.statementKeyword(at); return; }
         if (kind === W.Name && this.word[0] === HASH && this.sec === Sec.Data) {
-          if (this.readInstance !== undefined) {
+          if (this.collecting) {
             this.instStart = at;
             this.instIdEnd = at + this.wordLength;
             this.instType = '';
@@ -508,7 +512,10 @@ export class StepFileGrammar {
           : this.wordIs('IFCPROPERTYSET') ? 'pset' : undefined;
         this.appVersion = false;
         this.appIdentifier = false;
-        if (this.isModelWord()) this.model = true;
+        if (this.isModelWord()) {
+          this.model = true;
+          this.stopCollecting();
+        }
         if (this.p === P.ComplexNext) this.complexParts++;
         else this.complexParts = -1;
         this.p = P.RecOpen;
@@ -802,7 +809,7 @@ export class StepFileGrammar {
   }
 
   instancesAfterDataHead(dataAt: number, endsReading: StepSectionEndTest): StepEntity[] | undefined {
-    if (this.uriInData || !this.dataHeads.includes(dataAt)) return undefined;
+    if (!this.collecting || this.uriInData || !this.dataHeads.includes(dataAt)) return undefined;
     let end = Infinity;
     for (let k = 0; k < this.dataEnds.length; k++) {
       if (this.dataEnds[k] > dataAt && endsReading(this.dataEnds[k], this.dataEndSemicolons[k])) { end = this.dataEnds[k]; break; }
@@ -812,7 +819,17 @@ export class StepFileGrammar {
     while (from < at.length && at[from] < dataAt) from++;
     let to = at.length;
     while (to > from && at[to - 1] > end) to--;
-    return from === 0 && to === at.length ? this.entities : this.entities.slice(from, to);
+    const entities = from === 0 && to === at.length ? this.entities : this.entities.slice(from, to);
+    this.stopCollecting();
+    return entities;
+  }
+
+  private stopCollecting(): void {
+    this.collecting = false;
+    this.instStart = -1;
+    this.instArgs = undefined;
+    this.entities = [];
+    this.entityAt = [];
   }
 
   private dataHeadDone(): void {

@@ -1,11 +1,20 @@
 import './domStub';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { readIFC, readStepGrammar, stepEntitiesFromClassicLoop, stepEntitiesFromGrammar } from '@/services/ifc/ifcReader';
 import { IfcParseError } from '@/services/ifc/ifcErrors';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { StepFileGrammar } from '@/services/ifc/stepFileGrammar';
 import type { ImportResult } from '@/services/importTypes';
+
+const heapChildFile = process.env.OPS_GRAMMAR_HEAP_FILE;
+if (heapChildFile !== undefined) {
+  try { readIFC(readFileSync(heapChildFile, 'utf8')); console.log('geopend'); }
+  catch (error) { console.log(error instanceof IfcParseError ? error.reason : 'andere fout'); }
+  process.exit(0);
+}
 
 let checks = 0;
 const failures: string[] = [];
@@ -99,6 +108,33 @@ for (const [label, text, tasks] of reviewerCases) {
   eq(`${label}: herschreven nog ${tasks} taken`, rewritten.tasks.length, tasks);
   eq(`${label}: herschreven dezelfde planning`, plan(rewritten), plan(read));
 }
+
+const literalName = '\\X2\\0041\\X0\\';
+const named = readIFC(showcase);
+named.tasks[0].name = literalName;
+const namedText = writeIFC(named);
+const shared = readStepGrammar(namedText);
+const firstRead = readIFC(namedText, {}, { stepGrammarForContent: shared });
+const secondRead = readIFC(namedText, {}, { stepGrammarForContent: shared });
+eq('twee keer lezen met dezelfde grammatica: de naam blijft letterlijk', [firstRead.tasks[0].name, secondRead.tasks[0].name], [literalName, literalName]);
+eq('twee keer lezen met dezelfde grammatica: dezelfde planning', plan(secondRead), plan(firstRead));
+eq('twee keer lezen met dezelfde grammatica: gelijk aan een verse lezing', plan(secondRead), plan(readIFC(namedText)));
+
+const heapDir = mkdtempSync(join(tmpdir(), 'ops-grammar-heap-'));
+try {
+  const walls: string[] = [];
+  for (let k = 0; k < 500_000; k++) walls.push(`#${2_000_000 + k}=IFCWALL('wand${k}',#6,'wand ${k}',$,$,$,$,$,$);\n`);
+  const wallFile = join(heapDir, 'wanden.ifc');
+  writeFileSync(wallFile, showcase.slice(0, closing) + walls.join('') + showcase.slice(closing));
+  walls.length = 0;
+  let outcome: string;
+  try {
+    outcome = execFileSync(process.execPath, ['--max-old-space-size=192', process.argv[1]], {
+      env: { ...process.env, OPS_GRAMMAR_HEAP_FILE: wallFile }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+  } catch { outcome = 'geheugen op of andere fout'; }
+  eq('500.000 wanden met 192 MiB heap: weigert als model, zoals base', outcome, 'building-model');
+} finally { rmSync(heapDir, { recursive: true, force: true }); }
 
 const uri = task52("\n#999999=IFCPROPERTYSINGLEVALUE(<x);#7=IFCTASK(>,$,$,$);\n#52=IFCTASK(");
 sameAsClassicLoop('een URI in een parameter: de lus van main beslist', uri);
