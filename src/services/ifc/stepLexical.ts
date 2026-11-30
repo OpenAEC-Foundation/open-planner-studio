@@ -60,26 +60,3 @@ export function unescapeStepQuotes(body: string, literal = false): string {
   }
   return out;
 }
-
-export function normalizeStepInstance(span: string): string {
-  let out = '';
-  let from = 0;
-  for (let i = 0; i < span.length;) {
-    const c = span.charCodeAt(i);
-    if (c === 0x27) {
-      const end = stepStringEnd(span, i);
-      i = end < 0 ? span.length : end + 1;
-      continue;
-    }
-    let next = i + 1;
-    if (c === 0x2f) next = Math.max(next, skipStepComment(span, i));
-    else if (c === 0x5c) {
-      let letters = 0;
-      while (next < span.length && letters < 2) if (!isStepControl(span.charCodeAt(next++))) letters++;
-    } else if (!isStepControl(c)) { i++; continue; }
-    out += span.slice(from, i);
-    i = next;
-    from = next;
-  }
-  return out + span.slice(from);
-}

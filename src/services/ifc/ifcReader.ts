@@ -146,7 +146,7 @@ export function readIFC(
   const buildingModel = () => new IfcParseError('building-model', labels.ifcBuildingModelUnsupported ??
     'This IFC file contains building model objects. Opening is blocked because saving would discard them. Edit the separate planning file and merge it with the building model afterwards.');
   const given = options.stepGrammarForContent;
-  const grammar = given?.readsInstances ? given : readStepGrammar(content);
+  const grammar = given?.readsInstances && given.source === content ? given : readStepGrammar(content);
   if (grammar.model) throw buildingModel();
   const literalStrings = grammar.failed || grammar.literalStrings;
   const entities = parseSTEP(content, grammar);
@@ -860,19 +860,32 @@ function indexOfDataSection(content: string, literalStrings = false): number {
 }
 
 export function readStepGrammar(content: string): StepFileGrammar {
-  return stepFileGrammar(content, readNormalizedInstance);
+  return stepFileGrammar(content, readInstanceLikeClassicLoop);
 }
 
-function readNormalizedInstance(instance: string): StepEntity | undefined {
+function readInstanceLikeClassicLoop(span: string): StepEntity | undefined {
   const out: StepEntity[] = [];
-  readEntity(instance, 0, out, false);
+  readEntity(stripStepComments(span, false), 0, out, false);
   return out[0];
 }
 
+function isClassicDataEnd(content: string, keywordAt: number, semicolonAt: number): boolean {
+  return stripStepComments(content.slice(keywordAt, semicolonAt + 1), false) === 'ENDSEC;';
+}
+
+export function stepEntitiesFromGrammar(content: string, grammar: StepFileGrammar): StepEntity[] | undefined {
+  if (!grammar.readsInstances || grammar.source !== content || grammar.failed || grammar.literalStrings) return undefined;
+  const dataAt = indexOfDataSection(content);
+  if (dataAt < 0) return undefined;
+  return grammar.instancesAfterDataHead(dataAt, (keywordAt, semicolonAt) => isClassicDataEnd(content, keywordAt, semicolonAt));
+}
+
+export function stepEntitiesFromClassicLoop(content: string, grammar: StepFileGrammar): StepEntity[] {
+  return parseSTEPClassic(content, grammar.failed || grammar.literalStrings);
+}
+
 function parseSTEP(content: string, grammar: StepFileGrammar): StepEntity[] {
-  if (grammar.failed || grammar.literalStrings) return parseSTEPClassic(content, true);
-  if (grammar.dataSections === 0) throw noDataSection();
-  return grammar.entities;
+  return stepEntitiesFromGrammar(content, grammar) ?? stepEntitiesFromClassicLoop(content, grammar);
 }
 
 function noDataSection(): IfcParseError {
