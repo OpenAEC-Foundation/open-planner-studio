@@ -144,7 +144,7 @@ export function moet(ctx, code, cmd, args, opts) {
 
 export function releasePr(ctx, tag, state = 'merged') {
   const prs = ctx.ghJson(['pr', 'list', '--repo', ctx.repo, '--base', 'main', '--state', state, '--search', `"Release ${tag}" in:title`,
-    '--limit', '100', '--json', 'number,title,body,url,headRefName,headRefOid']);
+    '--limit', '100', '--json', 'number,title,body,url,headRefName,headRefOid,isDraft']);
   return prs.filter(pr => pr.title === `Release ${tag}`);
 }
 
@@ -702,7 +702,7 @@ function releasePrKlaarmaken(ctx, { kandidaat, prev, base, afgeschreven }) {
 
   const vertaling = ctx.run('npm', ['run', 'verify:translations'], { cwd: pad });
   const prBranch = ctx.git(['branch', '--show-current'], { cwd: pad });
-  pushEnPr(ctx, { pad, branch: prBranch, versie, info });
+  pushEnPr(ctx, { pad, branch: prBranch, versie, info, klaar: vertaling.status === 0 });
   if (vertaling.status !== 0) {
     throw new ReleaseTaak('vertalen', `verify:translations is rood in ${pad} (branch ${prBranch}); volg update-ui-lang daar, commit en start het script opnieuw`);
   }
@@ -717,7 +717,7 @@ function releasePrKlaarmaken(ctx, { kandidaat, prev, base, afgeschreven }) {
       });
     }
     if (vulCijfers(ctx, pad, { versie, prev, base: nuBase })) commitAlles(ctx, pad, `Release v${versie}: releasecijfers`);
-    const { nummer } = pushEnPr(ctx, { pad, branch: prBranch, versie, info });
+    const { nummer } = pushEnPr(ctx, { pad, branch: prBranch, versie, info, klaar: true });
     const head = ctx.git(['rev-parse', 'HEAD'], { cwd: pad });
     wachtOpChecks(ctx, { sha: head, event: 'pull_request', label: `PR-CI op ${head.slice(0, 12)}`, stopcode: 'pr-ci-rood' });
     wachtOpReview(ctx, { sha: head, label: `PR #${nummer}` });
@@ -737,7 +737,7 @@ function vergelijkCijfers(ctx, pad, info) {
   return zetCijfers(tekst, info.versie, nu) !== tekst;
 }
 
-function pushEnPr(ctx, { pad, branch, versie }) {
+function pushEnPr(ctx, { pad, branch, versie, klaar }) {
   if (branch === 'main' || (!/^release\//.test(branch) && branch !== releaseBranchVanPr(ctx, versie))) throw new ReleaseStop('werkplek', `weiger te pushen naar ${branch || 'een losse HEAD'}`);
   const head = ctx.git(['rev-parse', 'HEAD'], { cwd: pad });
   const remote = ctx.gitOk(['rev-parse', '--verify', '--quiet', `origin/${branch}`], { cwd: pad }) ? ctx.git(['rev-parse', `origin/${branch}`], { cwd: pad }) : null;
@@ -745,10 +745,11 @@ function pushEnPr(ctx, { pad, branch, versie }) {
   let pr = releasePr(ctx, `v${versie}`, 'open')[0];
   if (!pr) {
     ctx.act(`PR "Release v${versie}" maken`, () => ctx.gh(['pr', 'create', '--repo', ctx.repo, '--base', 'main', '--head', branch,
-      '--title', `Release v${versie}`, '--body', `De wekelijkse release v${versie}.\n\nGemaakt door het releasescript (\`scripts/release/run.mjs\`), gestart door een AI-assistent. De voortgang staat in de reactie met \`<!-- ops-release:v${versie} -->\`.`]));
+      ...(klaar ? [] : ['--draft']), '--title', `Release v${versie}`, '--body', `De wekelijkse release v${versie}.\n\nGemaakt door het releasescript (\`scripts/release/run.mjs\`), gestart door een AI-assistent. De voortgang staat in de reactie met \`<!-- ops-release:v${versie} -->\`.`]));
     pr = releasePr(ctx, `v${versie}`, 'open')[0];
     if (!pr) throw new ReleaseStop('onverwacht', `de PR "Release v${versie}" is na het maken niet te vinden`);
   }
+  if (klaar && pr.isDraft) ctx.act(`PR #${pr.number} klaar voor review`, () => ctx.gh(['pr', 'ready', String(pr.number), '--repo', ctx.repo]));
   return { nummer: pr.number };
 }
 
