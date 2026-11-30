@@ -145,19 +145,11 @@ export function readIFC(
   assertIfcIntegrity(content);
   const buildingModel = () => new IfcParseError('building-model', labels.ifcBuildingModelUnsupported ??
     'This IFC file contains building model objects. Opening is blocked because saving would discard them. Edit the separate planning file and merge it with the building model afterwards.');
-  let grammar = options.stepGrammarForContent;
-  let entities: StepEntity[] | undefined;
-  if (grammar === undefined) {
-    const scan = scanFirstDataSection(content);
-    if (scan !== undefined) {
-      grammar = scan.grammar;
-      entities = scan.entities;
-    }
-  }
-  if (grammar === undefined) grammar = stepFileGrammar(content);
+  const given = options.stepGrammarForContent;
+  const grammar = given?.readsInstances ? given : readStepGrammar(content);
   if (grammar.model) throw buildingModel();
   const literalStrings = grammar.failed || grammar.literalStrings;
-  if (entities === undefined) entities = parseSTEP(content, literalStrings, grammar);
+  const entities = parseSTEP(content, grammar);
   if (entities.some(entity => IFC_BUILDING_MODEL_TYPES.has(entity.type))) {
     throw buildingModel();
   }
@@ -867,202 +859,33 @@ function indexOfDataSection(content: string, literalStrings = false): number {
   return indexOfStepDataSection(content, literalStrings);
 }
 
-interface FirstDataScan {
-  entities: StepEntity[];
-  grammar: StepFileGrammar;
+export function readStepGrammar(content: string): StepFileGrammar {
+  return stepFileGrammar(content, readNormalizedInstance);
 }
 
-const CH_COMMA = 44;
-
-interface FastScanMeta {
-  appLiteral: boolean | undefined;
-  opsPset: boolean;
+function readNormalizedInstance(instance: string): StepEntity | undefined {
+  const out: StepEntity[] = [];
+  readEntity(instance, 0, out, false);
+  return out[0];
 }
 
-function readEntityFast(text: string, at: number, out: StepEntity[], meta?: FastScanMeta): number {
-  const n = text.length;
-  let i = at + 1;
-  const idStart = i;
-  while (i < n && isWordCode(text.charCodeAt(i))) i++;
-  if (i === idStart) return -1;
-  const id = text.slice(idStart, i);
-
-  while (i < n && isSpaceCode(text.charCodeAt(i))) i++;
-  if (text.charCodeAt(i) !== CH_EQ) return -1;
-  i++;
-  while (i < n && isSpaceCode(text.charCodeAt(i))) i++;
-
-  const typeStart = i;
-  while (i < n && isWordCode(text.charCodeAt(i))) i++;
-  if (i === typeStart) return -1;
-  const type = text.slice(typeStart, i);
-
-  while (i < n && isSpaceCode(text.charCodeAt(i))) i++;
-  if (text.charCodeAt(i) !== CH_LPAREN) return -1;
-  i++;
-
-  const args: string[] = [];
-  let segStart = i;
-  let depth = 1;
-  let inString = false;
-  for (;;) {
-    if (inString) {
-      while (i < n) {
-        const c = text.charCodeAt(i);
-        if (c === CH_QUOTE) break;
-        if (c < 0x20 || c === 0x7f || c === 0x5c) return -2;
-        i++;
-      }
-      if (i >= n) return -1;
-      const nx = text.charCodeAt(i + 1);
-      if (nx === CH_QUOTE) { i += 2; continue; }
-      if (nx < 0x20 || nx === 0x7f || Number.isNaN(nx)) return -2;
-      inString = false;
-      i++;
-      continue;
-    }
-    while (i < n) {
-      const c = text.charCodeAt(i);
-      if (c === CH_QUOTE) { inString = true; i++; break; }
-      if (c > 0x2c) {
-        if (c === 0x5c || c === CH_SLASH) return -2;
-        i++;
-        continue;
-      }
-      if (c === CH_LPAREN) { depth++; i++; continue; }
-      if (c === CH_RPAREN) {
-        depth--;
-        if (depth === 0) {
-          const tail = text.slice(segStart, i).trim();
-          if (tail.length > 0) args.push(tail);
-          i++;
-          while (i < n && isSpaceCode(text.charCodeAt(i))) i++;
-          if (text.charCodeAt(i) !== CH_SEMI) return -1;
-          i++;
-          const upper = type.toUpperCase();
-          out.push({ id, type: upper, args, raw: text.slice(at, i) });
-          if (meta !== undefined) {
-            if (upper === 'IFCAPPLICATION') {
-              if (meta.appLiteral === undefined && stripQuotes(args[3] || '') === 'OPS') {
-                meta.appLiteral = stripQuotes(args[1] || '') === OPS_LEGACY_LITERAL_APP_VERSION;
-              }
-            } else if (upper === 'IFCPROPERTYSET' && stripQuotes(args[2] || '').startsWith('OPS_')) {
-              meta.opsPset = true;
-            }
-          }
-          return i;
-        }
-        i++;
-        continue;
-      }
-      if (c === CH_COMMA && depth === 1) {
-        args.push(text.slice(segStart, i).trim());
-        segStart = i + 1;
-      }
-      i++;
-    }
-    if (i >= n) return -1;
-  }
+function parseSTEP(content: string, grammar: StepFileGrammar): StepEntity[] {
+  if (grammar.failed || grammar.literalStrings) return parseSTEPClassic(content, true);
+  if (grammar.dataSections === 0) throw noDataSection();
+  return grammar.entities;
 }
 
-function scanComplexPartsModel(text: string, at: number, onModelWord: (word: string) => void): boolean {
-  const n = text.length;
-  let i = at + 1;
-  const digitsStart = i;
-  while (i < n) {
-    const c = text.charCodeAt(i);
-    if (!(c >= 48 && c <= 57)) break;
-    i++;
-  }
-  if (i === digitsStart) return false;
-  while (i < n && isSpaceCode(text.charCodeAt(i))) i++;
-  if (text.charCodeAt(i) !== CH_EQ) return false;
-  i++;
-  while (i < n && isSpaceCode(text.charCodeAt(i))) i++;
-  if (text.charCodeAt(i) !== CH_LPAREN) return false;
-  i++;
-  let depth = 1;
-  let wordStart = -1;
-  for (; i < n; i++) {
-    const c = text.charCodeAt(i);
-    if (c === CH_QUOTE) {
-      const skip = skipQuotedOrComment(text, i, false);
-      i = (skip < 0 ? n : skip) - 1;
-      continue;
-    }
-    if (isWordCode(c)) {
-      if (wordStart < 0) wordStart = i;
-      continue;
-    }
-    if (wordStart >= 0) {
-      if (depth === 1) onModelWord(text.slice(wordStart, i).toUpperCase());
-      wordStart = -1;
-    }
-    if (c === CH_LPAREN) depth++;
-    else if (c === CH_RPAREN) depth--;
-    else if (c === CH_SEMI && depth <= 0) return true;
-  }
-  return true;
-}
-
-function scanFirstDataSection(content: string): FirstDataScan | undefined {
-  const dataAt = indexOfStepDataSection(content, false);
-  if (dataAt < 0) return undefined;
-  const headEnd = dataAt + 'DATA;'.length;
-  const clean = content.slice(headEnd);
-  const entities: StepEntity[] = [];
-  let model = false;
-  const meta: FastScanMeta = { appLiteral: undefined, opsPset: false };
-  let endSecAt = -1;
-  for (let i = 0; i < clean.length;) {
-    const c = clean.charCodeAt(i);
-    if (c === CH_HASH) {
-      const next = readEntityFast(clean, i, entities, meta);
-      if (next === -2) return undefined;
-      if (next > 0) {
-        i = next;
-        continue;
-      }
-      if (!scanComplexPartsModel(clean, i, word => { if (IFC_BUILDING_MODEL_TYPES.has(word)) model = true; })) {
-        return undefined;
-      }
-      i++;
-      continue;
-    }
-    if (c === CH_E && clean.startsWith('ENDSEC;', i)) { endSecAt = headEnd + i; break; }
-    if (c === 32 || (c >= 9 && c <= 13)) { i++; continue; }
-    return undefined;
-  }
-  const { appLiteral, opsPset } = meta;
-  const grammar = new StepFileGrammar(false, false);
-  if (!grammar.runOutside(content, headEnd, endSecAt, { model, appLiteral, opsPset })) return undefined;
-  if (grammar.model) {
-    const verify = new StepFileGrammar(false, false);
-    verify.run(content);
-    verify.end(content.length);
-    grammar.model = verify.model;
-  }
-  return { entities, grammar };
-}
-
-function parseSTEP(content: string, literalStrings: boolean, grammar?: StepFileGrammar): StepEntity[] {
-  if (grammar !== undefined && !grammar.failed && !grammar.literalStrings && grammar.firstDataPlain
-    && !grammar.firstDataExotic && grammar.firstDataEntities.length > 0
-    && indexOfStepDataSection(content, false) === grammar.firstDataAt) {
-    return grammar.firstDataEntities;
-  }
-  return parseSTEPClassic(content, literalStrings);
+function noDataSection(): IfcParseError {
+  return new IfcParseError(
+    'no-data-section',
+    "Onleesbaar IFC-bestand: de verplichte 'DATA;'-sectiegrens ontbreekt.",
+  );
 }
 
 function parseSTEPClassic(content: string, literalStrings: boolean): StepEntity[] {
   const entities: StepEntity[] = [];
   const dataAt = indexOfDataSection(content, literalStrings);
-  if (dataAt < 0) {
-    throw new IfcParseError(
-      'no-data-section',
-      "Onleesbaar IFC-bestand: de verplichte 'DATA;'-sectiegrens ontbreekt.",
-    );
-  }
+  if (dataAt < 0) throw noDataSection();
 
   const clean = stripStepComments(content.slice(dataAt + 'DATA;'.length), literalStrings);
 
@@ -3158,8 +2981,7 @@ function extractTimephasedDurationWalksMeta(
 }
 
 export function readSchedulingProfile(content: string): SchedulingProfile | undefined {
-  const grammar = stepFileGrammar(content);
-  const entities = parseSTEP(content, grammar.failed || grammar.literalStrings, grammar);
+  const entities = parseSTEP(content, readStepGrammar(content));
   const entityMap = new Map<string, StepEntity>();
   for (const e of entities) entityMap.set(e.id, e);
   return extractSchedulingProfile(entities, entityMap);

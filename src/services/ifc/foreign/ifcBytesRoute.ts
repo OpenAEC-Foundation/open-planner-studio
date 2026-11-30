@@ -18,8 +18,7 @@
 import type { ImportLabels, ImportResult } from '@/services/importTypes';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { readIFCWithXerReconstruction, type IfcReadWithXerOptions } from '../ifcReadWithXer';
-import { readFileSchemaName } from '../ifcReader';
-import { stepFileGrammar } from '../stepFileGrammar';
+import { readFileSchemaName, readStepGrammar } from '../ifcReader';
 import { ifcObjectSeed } from '../ifcWriter';
 import { readerBytes, readerOptions, type ForeignScanResult, type ForeignScanOutcome } from './foreignScan';
 import { runForeignScan, type ForeignScanRunOptions } from './foreignScanRunner';
@@ -101,7 +100,7 @@ export async function readIfcBytesDetailed(
   if (!scan.ok) return currentRoute(bytes, labels, opts, { kind: 'scanner', reason: scan.reason, message: scan.message }, scan);
 
   const readerText = new TextDecoder('utf-8').decode(readerBytes(bytes, scan));
-  const grammar = stepFileGrammar(readerText);
+  const grammar = readStepGrammar(readerText);
   const schemaName = readFileSchemaName(readerText, grammar.failed || grammar.literalStrings);
   if (schemaName === undefined || !FOREIGN_CONTENT_SCHEMAS.has(schemaName)) {
     return currentRoute(bytes, labels, opts, { kind: 'schema', schemaName }, scan);

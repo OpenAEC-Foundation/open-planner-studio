@@ -25,26 +25,10 @@ export function stepString(state: StepStringState, c: number, literal = false): 
 }
 
 export function stepStringEnd(text: string, at: number, literal = false): number {
-  const n = text.length;
-  for (let i = at + 1; i < n; i++) {
-    const c = text.charCodeAt(i);
-    if (c === 0x27) {
-      const nx = text.charCodeAt(i + 1);
-      if (nx === 0x27) { i++; continue; }
-      if (literal) return i;
-      if (nx < 0x20 || nx === 0x7f || Number.isNaN(nx)) return stepStringEndMachine(text, at);
-      return i;
-    }
-    if (!literal && (c < 0x20 || c === 0x7f || c === 0x5c)) return stepStringEndMachine(text, at);
-  }
-  return -1;
-}
-
-function stepStringEndMachine(text: string, at: number): number {
   let state = StepStringState.Text;
   let quote = -1;
   for (let i = at + 1; i < text.length; i++) {
-    const next = stepString(state, text.charCodeAt(i));
+    const next = stepString(state, text.charCodeAt(i), literal);
     if (next === StepStringState.End) return quote;
     if (state !== StepStringState.Quote && next === StepStringState.Quote) quote = i;
     state = next;
@@ -75,4 +59,27 @@ export function unescapeStepQuotes(body: string, literal = false): string {
     state = stepString(state, c, literal);
   }
   return out;
+}
+
+export function normalizeStepInstance(span: string): string {
+  let out = '';
+  let from = 0;
+  for (let i = 0; i < span.length;) {
+    const c = span.charCodeAt(i);
+    if (c === 0x27) {
+      const end = stepStringEnd(span, i);
+      i = end < 0 ? span.length : end + 1;
+      continue;
+    }
+    let next = i + 1;
+    if (c === 0x2f) next = Math.max(next, skipStepComment(span, i));
+    else if (c === 0x5c) {
+      let letters = 0;
+      while (next < span.length && letters < 2) if (!isStepControl(span.charCodeAt(next++))) letters++;
+    } else if (!isStepControl(c)) { i++; continue; }
+    out += span.slice(from, i);
+    i = next;
+    from = next;
+  }
+  return out + span.slice(from);
 }
