@@ -556,7 +556,7 @@ time-out geeft. Bij scrollen en zoomen telt per wielstap de tijd van de wielgebe
 eerste Gantt-tekening die begint nadat dát wiel de viewport (zoom, scrollX, scrollY) in de store veranderde; een
 eerdere, nog lopende tekening telt niet mee. Het wiel komt om beurten op acht fasen van het frame
 (een rAF plus 0/8 tot 7/8 frame). De JSON geeft daarnaast wiel → nieuwe viewport (`wheelToViewportMedianMs`),
-de mediaan per kwart frame (`frameMedianPhaseQ1Ms`…`Q4Ms`) en de gemeten fase per stap. Het script stelt
+de mediaan per kwart frame (`frameMedianPhaseQ1Ms`…`Q4Ms`) en per stap de fase en de tijden (`wheelSteps`). Het script stelt
 geen doelen of drempels. De nulmeting staat in `docs/superpowers/evidence/nulmeting-grote-planningen.md`.
 
 ## Handmatige hulpmiddelen (geen aanroeper)

@@ -425,7 +425,9 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex) {
         wheelToViewportMedianMs: r1(pct(st.wait, 0.5)),
         renderMedianMs: r1(pct(st.render, 0.5)), renderMaxMs: r1(Math.max(...st.render)),
         ...Object.fromEntries(phaseQuarterMedians(st).map((median, quarter) => [`frameMedianPhaseQ${quarter + 1}Ms`, median])),
-        wheelPhases: st.phases.map(phase => Math.round(phase * 100) / 100),
+        wheelSteps: st.lat.map((ms, i) => ({
+          phase: Math.round(st.phases[i] * 100) / 100, ms: r1(ms), toViewportMs: r1(st.wait[i]), renderMs: r1(st.render[i]),
+        })),
       });
       const t0 = await ev(() => performance.now());
       const scroll = await steps(30, 300, true);
