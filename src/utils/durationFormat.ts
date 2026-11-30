@@ -1,6 +1,6 @@
 import { parseFlexibleDecimal } from '@/utils/decimalInput';
 
-export type DurationUnit = 'days' | 'hours' | 'auto';
+type DurationUnit = 'days' | 'hours' | 'auto';
 
 export interface DurationSuffixes {
   day: string;

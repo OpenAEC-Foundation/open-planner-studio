@@ -52,7 +52,7 @@ export function openDb(dbName: string, storeName: string, keyPath = 'id'): Promi
 }
 
 /** Alleen schema-metadata; het aanmaken van een index herschrijft geen recordinhoud. */
-export interface DbStoreIndex {
+interface DbStoreIndex {
   storeName: string;
   name: string;
   keyPath: string;

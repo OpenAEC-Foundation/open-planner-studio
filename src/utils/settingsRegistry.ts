@@ -65,7 +65,7 @@ const POSITION_DIVISIONS: PositionDivision[] = ['left-right', 'top-bottom', 'cor
 const WEEK_START_DAYS: WeekStartDay[] = ['monday', 'sunday'];
 const DOCUMENT_CHROME_STYLES: DocumentChromeStyle[] = ['tabs', 'rail', 'switcher'];
 
-export interface SettingDescriptor<K extends keyof UIState = keyof UIState> {
+interface SettingDescriptor<K extends keyof UIState = keyof UIState> {
   key: string;
   field: K;
   parse: (raw: unknown) => UIState[K] | undefined;

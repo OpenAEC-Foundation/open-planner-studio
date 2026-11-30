@@ -94,7 +94,7 @@ export function takeDevConnectionDetails(): boolean {
   return open;
 }
 
-export function devFeatureFlags(raw: string | null): string[] {
+function devFeatureFlags(raw: string | null): string[] {
   if (!raw) return [];
   const known = new Set(FEATURE_FLAGS.map(flag => flag.id));
   return raw.split(',').map(id => id.trim()).filter(id => known.has(id));

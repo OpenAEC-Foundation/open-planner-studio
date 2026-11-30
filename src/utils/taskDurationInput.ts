@@ -125,7 +125,7 @@ function conversionStart(task: Task, engine: CalendarEngine): Date {
   return engine.nextWorkInstant(parseInstant(shownStart(task)));
 }
 
-export type DurationMeasure = Pick<EffectiveSchedulingOptions, 'workdayDurationMeasure'>;
+type DurationMeasure = Pick<EffectiveSchedulingOptions, 'workdayDurationMeasure'>;
 
 export function proposeTaskDurationConversion(
   task: Task,

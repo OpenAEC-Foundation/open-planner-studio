@@ -8,7 +8,7 @@ import { resolveGanttAxis } from '@/engine/renderer/workdayAxis';
 import { maxGanttZoom, TIMESCALE_ZOOM } from '@/engine/renderer/timelineTiers';
 import { shownFinish, shownStart } from '@/utils/taskDates';
 
-export function resolveTaskStart(task: Task): string | undefined {
+function resolveTaskStart(task: Task): string | undefined {
   return shownStart(task) || task.time.lateStart || undefined;
 }
 
@@ -22,7 +22,7 @@ export const DEFAULT_ZOOM = 30;
 
 export const ORIGIN_PADDING_DAYS = 14;
 
-export interface TimelineZoomResult {
+interface TimelineZoomResult {
   zoom: number;
   scrollX: number;
 }
@@ -43,7 +43,7 @@ export function computeTimelineZoom(
   };
 }
 
-export interface SplitPaneWidths {
+interface SplitPaneWidths {
   primary: number;
   secondary: number;
 }
@@ -65,7 +65,7 @@ export function splitPanePrimaryWidthCss(ratio: number, splitterWidth: number): 
   return `calc(${clampedRatio * 100}% - ${clampedSplitter * clampedRatio}px)`;
 }
 
-export interface AnchoredZoomInput {
+interface AnchoredZoomInput {
   currentZoom: number;
   currentScrollX: number;
   requestedZoom: number;
@@ -107,7 +107,7 @@ export function computeEffectiveViewStart(
   return formatDate(addCalendarDays(earliest, -ORIGIN_PADDING_DAYS));
 }
 
-export interface FitToProject {
+interface FitToProject {
   zoom: number;
   viewStartDate: string;
   scrollX: number;
@@ -140,7 +140,7 @@ export function computeFitToProject(
 
 const SCROLL_TO_DATE_MARGIN_DAYS = 3;
 
-export interface ScrollToDateState {
+interface ScrollToDateState {
   tasks: Task[];
   baselines?: Baseline[];
   activeBaselineId?: string | null;
@@ -174,7 +174,7 @@ export function axisDayDistance(
   };
 }
 
-export const MAX_SCROLL_SPACER_PX = 15_000_000;
+const MAX_SCROLL_SPACER_PX = 15_000_000;
 export function scrollbarScale(contentWidth: number): number {
   return contentWidth > MAX_SCROLL_SPACER_PX ? MAX_SCROLL_SPACER_PX / contentWidth : 1;
 }
@@ -239,7 +239,7 @@ const FOCUS_TASK_WIDTH_FRACTION = 0.2;
 export const FOCUS_TASK_MIN_ZOOM = TIMESCALE_ZOOM.quarter;
 export const FOCUS_TASK_MAX_ZOOM = TIMESCALE_ZOOM.day;
 
-export interface FocusTaskHorizontal {
+interface FocusTaskHorizontal {
   zoom: number;
   scrollX: number;
 }

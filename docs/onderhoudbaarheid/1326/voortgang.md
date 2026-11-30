@@ -44,7 +44,7 @@ Baseline-gates op de base: `verify:cycles` groen (0 value-cycli in 1141 modules)
 - [x] **T2 services laaghangend fruit** — Gedaan in ronde 1: `errorText()` in utils/errors.ts (47 sites in 32 bestanden; lokale errorText/messageOf verwijderd), `isRecord` voor 4× lokale isPlainObject (selfCheck's Set/Map-variant bewust behouden), canonieke sequence-type-map in types/sequence.ts (csv×2, ifcReader, mcp sequenceFields, p6xmlReader, xerReader gemigreerd), `dirnameOf` (atomicWrite + mcp fileTools ×2). escapeXml consolidation → T2c.
 - [ ] **T2c escapeXml ×3 → canoniek in xmlInterchange** — xlsx houdt zijn escapeXStringSpecials-pre-pass, pdf esc/escAttr delegeren.
 - [x] **T3 engine-constanten/helpers** — Gedaan in ronde 2 (`e6196ede0`): MS_PER_MIN canoniek in dateUtils (5 lokale definities gewist, 26× `60_000` vervangen), DAY_MS→MS_PER_DAY, dayOf() in 11 engine-sites (reportCommon.dayOf duplicaat verwijderd, 4 importers gemigreerd), clamp(x,0,1) op 10 sites, minutesPerWorkDay() op 9 sites. Engine-cache-patroon ×3 → T3b.
-- [ ] **T3b engine-cache ×3** — CPMSolver:159 / taskEngineCache:12 / GanttRenderer:361 verdichten tot één cache-helper.
+- [x] **T3b engine-cache ×3** — Gedaan in ronde 3: `cachedCalendarEngine()` in engine/scheduler/engineCache.ts; 6 sites gemigreerd (CPMSolver, taskEngineCache, GanttRenderer, p6xmlReader, mspdiReader, mspdiWriter).
 - [ ] **T4 dode export-keywords** — 902 exports zonder refs, per map in aparte PR's (barrels gecheckt door scan). Mechanisch, groot diff.
 - [ ] **T5 tests/scripts checkKit** — gedeelde assert-kit voor ~300 planning-checks, run.sh esbuild-args dedup, `mcp/run.sh` `2>&1`-fix.
 - [ ] **T6 component-hooks** — `useDisclosure`, `useEscapeKey`, `useAnchoredPopover`; generiek PendingQuestionDialog-skelet.

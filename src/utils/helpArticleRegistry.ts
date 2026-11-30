@@ -8,7 +8,7 @@ export interface RegisteredHelpArticleInput {
   body: { nl: string; en: string };
 }
 
-export interface RegisterHelpArticlesOptions {
+interface RegisterHelpArticlesOptions {
   resolveImage?: (path: string) => string;
   openProject?: (assetName: string) => void;
 }
@@ -23,7 +23,7 @@ export interface RegisteredHelpArticle extends HelpArticleMeta {
   openProject?: (assetName: string) => void;
 }
 
-export type RegisterHelpArticlesResult =
+type RegisterHelpArticlesResult =
   | { ok: true; unregister: () => void }
   | { ok: false; errors: string[] };
 
@@ -38,7 +38,7 @@ function rebuild(): void {
   for (const listener of listeners) listener();
 }
 
-export function validateHelpArticles(
+function validateHelpArticles(
   source: string,
   articles: readonly RegisteredHelpArticleInput[],
   taken: ReadonlySet<string> = new Set(),

@@ -65,7 +65,7 @@ export function displayDocumentTitle(
   return ordinal === undefined ? untitledLabel : `${untitledLabel} (${ordinal})`;
 }
 
-export interface DocStats {
+interface DocStats {
   taskCount: number;
   milestoneCount: number;
   criticalCount: number;

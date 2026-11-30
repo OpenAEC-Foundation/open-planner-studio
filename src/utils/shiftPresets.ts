@@ -7,7 +7,7 @@ export { seedScalarBands, seedScalarWorkTime } from '@/utils/effectiveWorkTime';
 
 export type ShiftPresetKey = 'day' | 'two-shift' | 'three-shift' | 'night' | 'continuous';
 
-export interface WorkTimePatch {
+interface WorkTimePatch {
   workTime: WorkTimeBands | undefined;
   shift: WorkCalendar['shift'] | undefined;
   workDays: number[];

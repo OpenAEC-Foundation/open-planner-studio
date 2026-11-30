@@ -111,7 +111,7 @@ export function simpleBreakNetHours(
 type ScalarCalendar = Pick<WorkCalendar,
   'workStartHour' | 'workEndHour' | 'hoursPerDay' | 'simpleBreakStartMinute' | 'simpleBreakDurationMinutes' | 'workTime'>;
 
-export function legacySimpleBreakDurationMinutes(calendar: Pick<WorkCalendar, 'workStartHour' | 'workEndHour' | 'hoursPerDay'>): number {
+function legacySimpleBreakDurationMinutes(calendar: Pick<WorkCalendar, 'workStartHour' | 'workEndHour' | 'hoursPerDay'>): number {
   return Math.max(0, Math.round((calendar.workEndHour - calendar.workStartHour - calendar.hoursPerDay) * 60));
 }
 
