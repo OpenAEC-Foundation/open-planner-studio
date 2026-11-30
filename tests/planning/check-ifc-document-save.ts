@@ -384,11 +384,11 @@ for (const kind of ['nieuw', 'versie', 'conflictkopie', 'zonder-basis'] as const
   });
 }
 
-for (const cause of ['flag-uit', 'sourceMissing'] as const) await check(`${cause}: alle documentroutes nul bytes`, async () => {
+for (const cause of ['flag-uit', 'sourceMissing', 'sourceMissing-flag-uit'] as const) await check(`${cause}: alle documentroutes nul bytes`, async () => {
   const { store } = await openInStore(bytes); longer(store);
   store.setState(s => {
-    if (cause === 'flag-uit') s.ui.featureFlags = {};
-    else s.foreignSourceMark = { ...s.foreignSourceMark!, sourceMissing: true };
+    if (cause === 'flag-uit' || cause === 'sourceMissing-flag-uit') s.ui.featureFlags = {};
+    if (cause === 'sourceMissing' || cause === 'sourceMissing-flag-uit') s.foreignSourceMark = { ...s.foreignSourceMark!, sourceMissing: true };
   });
   const before = preserved(store), browser = browserDownload();
   try {
@@ -397,7 +397,10 @@ for (const cause of ['flag-uit', 'sourceMissing'] as const) await check(`${cause
       let siteCalls = 0;
       if (site) win.openaecHost = { storage: { list: async () => [], open: async () => null, versions: async () => [], save: async () => { siteCalls++; throw new Error('geen writes'); } } };
       for (const save of [() => store.getState().saveFile(), () => store.getState().saveFileAs(), () => store.getState().saveFileForDocument(store.getState().activeDocumentId)]) {
-        clearNotices(store); await save(); unchanged(store, before); assertNotice(store, cause === 'sourceMissing' ? 'notifications.ifcForeignSourceMissing' : 'notifications.ifcForeignSaveBlocked');
+        clearNotices(store); await save(); unchanged(store, before);
+        assertNotice(store, cause === 'sourceMissing' ? 'notifications.ifcForeignSourceMissing'
+          : cause === 'sourceMissing-flag-uit' ? 'notifications.ifcForeignSourceMissingFlagOff'
+          : 'notifications.ifcForeignSaveBlocked');
       }
       assert.equal(siteCalls, 0); delete win.openaecHost;
     }
@@ -1571,17 +1574,19 @@ await check('doelcontrole: de uitzondering "eigen doel" alleen voor de eigen han
     'open-document', 'een ander open document met dit bestand als bron blijft geweigerd');
 });
 
-for (const cause of ['flag-uit', 'sourceMissing'] as const) await check(`handle ${cause}: Ctrl+S weigert zoals nu, nul bytes`, async () => {
+for (const cause of ['flag-uit', 'sourceMissing', 'sourceMissing-flag-uit'] as const) await check(`handle ${cause}: Ctrl+S weigert zoals nu, nul bytes`, async () => {
   const { store, name } = await openHandle(), unregister = recoveryRounds(store), browser = browserDownload();
   try {
     longer(store);
     store.setState(s => {
-      if (cause === 'flag-uit') s.ui.featureFlags = {};
-      else s.foreignSourceMark = { ...s.foreignSourceMark!, sourceMissing: true };
+      if (cause === 'flag-uit' || cause === 'sourceMissing-flag-uit') s.ui.featureFlags = {};
+      if (cause === 'sourceMissing' || cause === 'sourceMissing-flag-uit') s.foreignSourceMark = { ...s.foreignSourceMark!, sourceMissing: true };
     });
     clearNotices(store); writableLog.length = 0; const before = preserved(store);
     assert.equal(await ctrlS(store), false); unchanged(store, before);
-    assertNotice(store, cause === 'flag-uit' ? 'notifications.ifcForeignSaveBlocked' : 'notifications.ifcForeignSourceMissing');
+    assertNotice(store, cause === 'flag-uit' ? 'notifications.ifcForeignSaveBlocked'
+      : cause === 'sourceMissing' ? 'notifications.ifcForeignSourceMissing'
+      : 'notifications.ifcForeignSourceMissingFlagOff');
     assert.deepEqual(writableLog, []); assert.equal(browser.downloads.length, 0); assert.equal(hash(fileOf(name)), hash(bytes));
   } finally { unregister(); browser.dispose(); await clearRecovery(); }
 });

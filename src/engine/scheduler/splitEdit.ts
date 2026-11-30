@@ -1,6 +1,6 @@
 import { minutesPerWorkDay } from '@/engine/scheduler/duration';
 import type { Task, TaskSplitGap } from '@/types/task';
-import { formatDate, formatInstant, parseDate, parseInstant, utcDayStart } from '@/utils/dateUtils';
+import { formatDate, formatInstant, MIN_PER_HOUR, parseDate, parseInstant, utcDayStart } from '@/utils/dateUtils';
 import {
   durationMinutesOf, splitTotalSpanDays, splitTotalSpanMinutes, taskDurationUnit,
   type DurationCalendar,
@@ -181,7 +181,7 @@ export function canSplitTask(task: Task, hoursPerDay: number, isSummary: boolean
 export function completedWorkMinutes(task: Task, hoursPerDay: number): number {
   const total = durationMinutesOf(task, durCal(task, hoursPerDay));
   const remaining = taskDurationUnit(task) === 'hours' ? task.time.remainingMinutes
-    : task.time.remainingTime !== undefined ? task.time.remainingTime * minutesPerWorkDay(hoursPerDay) : undefined;
+    : task.time.remainingTime !== undefined ? task.time.remainingTime * hoursPerDay * MIN_PER_HOUR : undefined;
   if (remaining !== undefined && Number.isFinite(remaining)) return Math.min(total, Math.max(0, total - remaining));
   return Math.min(total, Math.max(0, (task.time.completion || 0) * total));
 }

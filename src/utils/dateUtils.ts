@@ -8,6 +8,7 @@ export function parseDate(iso: string): Date {
 
 export const MS_PER_DAY = 86_400_000;
 export const MS_PER_MIN = 60_000;
+export const MIN_PER_HOUR = 60;
 
 export function utcDayStart(d: Date): Date {
   return new Date(utcDayIndex(d.getTime()) * MS_PER_DAY);

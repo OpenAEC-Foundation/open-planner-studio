@@ -410,7 +410,7 @@ export function createFileAutoSaveController(deps: {
       const foreignBlocked = ifcSaveBlocked(payload);
       if (foreignBlocked && payload.autoSaveToFile && payload.isDirty && !foreignNotified.has(id)) {
         foreignNotified.add(id);
-        getState().notify(ifcWriteBlockedNotice(payload));
+        getState().notify(ifcWriteBlockedNotice({ ...payload, ui: state.ui }));
       }
       if (ifcxWriteBlocked(payload, state.ui.featureFlags) && payload.autoSaveToFile && payload.isDirty && !ifcxFlagOffNotified.has(id)) {
         ifcxFlagOffNotified.add(id);

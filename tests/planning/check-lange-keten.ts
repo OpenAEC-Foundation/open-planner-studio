@@ -5,12 +5,8 @@ import type { Task } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
 import { opsSolveInput } from './legacySolveOptions';
 
-const diffs: string[] = [];
-let checks = 0;
-const eq = (label: string, got: unknown, want: unknown) => {
-  checks++;
-  if (JSON.stringify(got) !== JSON.stringify(want)) diffs.push(`${label}: verwacht ${JSON.stringify(want)}, kreeg ${JSON.stringify(got)}`);
-};
+import { createCheckKit } from './checkKit';
+const { eq, finish } = createCheckKit();
 
 const START = '2026-03-02';
 const mkTask = (id: string): Task => ({
@@ -57,12 +53,4 @@ const N = 12000;
   eq('2 kring na lange keten: geen exceptie', err === null ? null : String(err), null);
   eq('2 kring gemeld met de drie betrokken taken', result?.cycleTaskIds, [`t${N - 3}`, `t${N - 2}`, `t${N - 1}`]);
 }
-
-if (diffs.length === 0) {
-  console.log(`OK  lange-keten: alle checks groen (${checks})`);
-  process.exit(0);
-} else {
-  console.log(`XX  lange-keten: ${diffs.length} afwijking(en) van ${checks}`);
-  for (const d of diffs) console.log(`   - ${d}`);
-  process.exit(1);
-}
+finish('lange-keten');

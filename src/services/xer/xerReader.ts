@@ -13,7 +13,7 @@ import {
 } from '@/services/subdayIo';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Sequence, SequenceType } from '@/types/sequence';
-import { SEQUENCE_TYPE_ABBREV, seqTypeFromAbbrev } from '@/types/sequence';
+import { SEQUENCE_TYPES, SEQUENCE_TYPE_ABBREV } from '@/types/sequence';
 import type {
   P6ActivityType,
   P6CompletePctType,
@@ -418,7 +418,8 @@ function relationTypeOf(
   issues: XerEnumFallback[],
 ): { sequence: SequenceType; source: 'FS' | 'SS' | 'FF' | 'SF' } {
   const token = raw.trim().toUpperCase();
-  const sequence = seqTypeFromAbbrev(token) ?? seqTypeFromAbbrev(token.replace(/^PR_/, ''));
+  const bare = token.startsWith('PR_') ? token.slice(3) : token;
+  const sequence = SEQUENCE_TYPES.find((type) => SEQUENCE_TYPE_ABBREV[type] === bare);
   if (!sequence) {
     fallback(issues, 'relation', raw, 'FS', 'TASKPRED', 'pred_type', row.line);
     return { sequence: 'FINISH_START', source: 'FS' };

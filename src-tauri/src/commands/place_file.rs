@@ -126,7 +126,8 @@ pub enum RefusalReason {
 // `atomicWrite.ts` maakt het tijdelijke bestand als `${generateId('save')}.ops-save.tmp`; `generateId`
 // (`src/utils/id.ts`) geeft `save-` + `Date.now()` in grondtal 36 + tot vier tekens uit
 // `Math.random()` in grondtal 36 + een teller in cijfers. Het `<id>` is dus kleine letters en cijfers.
-// De vorige versie krijgt `<naam>.ops-vorige-<id>` met hetzelfde soort `<id>` (ontwerp §4.10, stap 3).
+// De vorige versie krijgt `<naam>.ops-vorige-<id>` met hetzelfde soort `<id>` (ontwerp §4.10, stap 3); de app
+// zelf schrijft sinds #1071 de korte vorm `save-<id>.ops-vorige-<id>`.
 // De naamvorm bewijst geen eigendom; herstelcode mag dat er niet uit afleiden.
 
 const SAVE_TMP_PREFIX: &str = "save-";
@@ -219,7 +220,6 @@ impl PlaceOps for SystemOps {
 type FileId = (u64, u64);
 
 /// Wat het commando van de open bron weet, uit één lezing van haar metadata.
-#[derive(Debug, Clone, Copy)]
 struct SourceInfo {
     /// Een gewoon bestand (geen map, geen link, geen apparaat).
     regular: bool,
