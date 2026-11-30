@@ -29,7 +29,7 @@ export interface DurationCalendar {
   readonly hoursPerDay: number;
 }
 
-export interface SpanCalendar extends DurationCalendar {
+interface SpanCalendar extends DurationCalendar {
   readonly hasOwnWorkBlocks?: boolean;
   workMinutesBetween(a: Date, b: Date): number;
   workDaysBetween(start: Date, end: Date): number;

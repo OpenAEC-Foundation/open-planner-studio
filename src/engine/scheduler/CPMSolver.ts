@@ -76,12 +76,12 @@ export type CpmProjectEndSource =
   | 'completedDisplayWindow'
   | 'useProjectEndDateForFloat';
 
-export type CpmLateFinishSource =
+type CpmLateFinishSource =
   | 'projectEnd'
   | 'successorConstraint'
   | 'completedRemainingWindow';
 
-export type CpmLateStartSource =
+type CpmLateStartSource =
   | 'subDuration'
   | 'subRemainingDuration'
   | 'completedRemainingWindow';
@@ -118,7 +118,7 @@ export interface CPMPlannedFloorTrace {
   boundaryPredecessorTaskCode?: string;
 }
 
-export type TaskDateDriver =
+type TaskDateDriver =
   | { kind: 'relation'; predecessorIds: string[] }
   | { kind: 'constraint' | 'ownStart' | 'plannedStart' | 'projectStart' | 'statusDate' | 'leveling'
     | 'progress' | 'manual' | 'hammock' | 'other' };

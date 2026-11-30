@@ -8,11 +8,11 @@ import { durationMinutesOf, isPinnedComplete, isPinnedInProgress, splitTotalSpan
 import { isDateOnly } from '@/engine/calendar/workdayRules';
 import {  addCalendarDays, formatDate, parseInstant, utcDayStart , MS_PER_MIN } from '@/utils/dateUtils';
 
-export type PlacementMeasure = 'minutes' | 'workdays';
+type PlacementMeasure = 'minutes' | 'workdays';
 
 export type PlacementOptions = Pick<EffectiveSchedulingOptions, 'workdayDurationMeasure'>;
 
-export interface PlacementRange {
+interface PlacementRange {
   afterMinutes: number;
   axisMinutes: number;
   minutes: number;

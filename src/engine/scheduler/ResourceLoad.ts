@@ -200,7 +200,7 @@ export interface DailyLoad {
   [isoDate: string]: number;
 }
 
-export type OverallocationReason = 'non-working-day' | 'over-capacity';
+type OverallocationReason = 'non-working-day' | 'over-capacity';
 
 export interface ResourceLoadResult {
   load: Record<string, DailyLoad>;
@@ -338,13 +338,13 @@ export function maxUnitsOn(resource: Resource, iso: string): number {
   return best ? best.maxUnits : resource.maxUnits;
 }
 
-export interface HistogramCause {
+interface HistogramCause {
   assignmentId: string;
   taskId: string;
   contribution: number;
 }
 
-export interface HistogramBucket {
+interface HistogramBucket {
   start: string;
   end: string;
   load: number;

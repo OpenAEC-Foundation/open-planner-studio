@@ -19,7 +19,7 @@ export type ShiftReason =
   | { kind: 'resource'; resourceIds: string[] }
   | { kind: 'duration' | 'ownStart' | 'plannedStart' | 'projectStart' | 'progress' | 'manual' | 'hammock' | 'unknown' };
 
-export interface ShiftedTask {
+interface ShiftedTask {
   taskId: string;
   previousFinish: string;
   finish: string;
@@ -41,7 +41,7 @@ export interface ShiftBasis {
   statusDate?: string;
 }
 
-export interface ShiftReportInput {
+interface ShiftReportInput {
   tasksBefore: Task[];
   tasksAfter: Task[];
   result: CPMResult;

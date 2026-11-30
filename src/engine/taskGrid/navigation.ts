@@ -3,13 +3,13 @@ import type { GridKeyEventLike } from '@/utils/gridNavigation';
 import type { TaskColumnId } from '@/types/taskGrid';
 import type { GridCellAddress } from './selection';
 
-export interface TaskGridNavigationIndex {
+interface TaskGridNavigationIndex {
   readonly taskRows: readonly { rowKey: string }[];
   readonly taskIndexByRowKey: ReadonlyMap<string, number>;
   readonly taskAbsoluteIndices: readonly number[];
 }
 
-export interface TaskGridCommandInput {
+interface TaskGridCommandInput {
   event: GridKeyEventLike;
   mode: 'select' | 'edit';
   active: GridCellAddress | null;

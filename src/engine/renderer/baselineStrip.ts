@@ -16,13 +16,13 @@ export interface BaselineMilestone {
   moment: string;
 }
 
-export interface BaselineSpan {
+interface BaselineSpan {
   start: string;
   finish: string;
   isMilestone: boolean;
 }
 
-export type BaselineSpanX = { kind: 'bar'; x1: number; x2: number } | { kind: 'milestone'; x: number; moment: string };
+type BaselineSpanX = { kind: 'bar'; x1: number; x2: number } | { kind: 'milestone'; x: number; moment: string };
 
 export function baselineStart(span: BaselineSpan): { date: Date; hourMode: boolean } | null {
   const startStr = span.start || span.finish;
@@ -53,13 +53,13 @@ export function baselineSpanX(
   return { kind: 'bar', x1, x2 };
 }
 
-export interface BaselineStripPiece {
+interface BaselineStripPiece {
   x1: number;
   x2: number;
   slots: BaselineSlot[];
 }
 
-export interface BaselineDiamond {
+interface BaselineDiamond {
   x: number;
   slots: BaselineSlot[];
 }
@@ -120,7 +120,7 @@ function laneWeight(b: BaselineBar, x: number, blend: number): number {
   return sCurve((x - b.x1) / ramp) * sCurve((b.x2 - x) / ramp);
 }
 
-export interface BaselineLane {
+interface BaselineLane {
   slot: BaselineSlot;
   x: number[];
   top: number[];
@@ -266,7 +266,7 @@ function fillStriped(
   }
 }
 
-export interface PaintBaselineStripOptions {
+interface PaintBaselineStripOptions {
   top: number;
   height: number;
   blend: number;

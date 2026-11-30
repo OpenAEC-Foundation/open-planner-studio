@@ -216,7 +216,7 @@ const BAR_DATE_GAP = 6;
 const BAR_RADIUS = 4;
 
 
-export type GanttGridDensity = 'day' | 'week' | 'month';
+type GanttGridDensity = 'day' | 'week' | 'month';
 export function gridDensityForZoom(zoom: number): GanttGridDensity {
   if (zoom >= 8) return 'day';
   if (zoom >= 2) return 'week';

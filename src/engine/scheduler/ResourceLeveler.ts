@@ -46,13 +46,13 @@ export type LevelingReason =
   | 'NO_WINDOW_IN_HORIZON'
   | 'RESIDUAL_FULL';
 
-export interface LevelingShift {
+interface LevelingShift {
   oldStart: string;
   newStart: string;
   delta: number;
 }
 
-export interface LevelingIntrinsicOverrun {
+interface LevelingIntrinsicOverrun {
   resourceId: string;
   peak: number;
   capacity: number;

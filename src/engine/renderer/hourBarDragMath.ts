@@ -5,7 +5,7 @@ import type { MilestoneKind, TaskSplitGap } from '@/types/task';
 import {  addCalendarDays , MS_PER_MIN } from '@/utils/dateUtils';
 import { workdayDateOfInstant } from '@/engine/calendar/workdayRules';
 
-export type DragClock = Pick<CalendarEngine, 'nextWorkInstant' | 'addWorkMinutes' | 'subtractWorkMinutes' | 'workMinutesBetween'>;
+type DragClock = Pick<CalendarEngine, 'nextWorkInstant' | 'addWorkMinutes' | 'subtractWorkMinutes' | 'workMinutesBetween'>;
 
 export const ELAPSED_DRAG_CLOCK: DragClock = {
   nextWorkInstant: t => new Date(t.getTime()),
@@ -25,7 +25,7 @@ function lastWorkPiece(work: number, gaps: readonly TaskSplitGap[] | undefined, 
   return pieces ? pieces[pieces.length - 1].minutes / unit : work;
 }
 
-export interface HourBarDragInput {
+interface HourBarDragInput {
   calendar: DragClock;
   edge: 'left' | 'right' | 'body';
   originalStart: Date;
@@ -37,7 +37,7 @@ export interface HourBarDragInput {
   snapMinutes: number;
 }
 
-export interface HourBarDragResult {
+interface HourBarDragResult {
   start: Date;
   finish: Date;
   durationMinutes: number;
@@ -102,7 +102,7 @@ export function resolveHourBarDrag(input: HourBarDragInput): HourBarDragResult {
   };
 }
 
-export interface DayMeasureBarDragInput {
+interface DayMeasureBarDragInput {
   calendar: CalendarEngine;
   edge: 'left' | 'right' | 'body';
   originalStart: Date;
@@ -115,7 +115,7 @@ export interface DayMeasureBarDragInput {
   snapMinutes: number;
 }
 
-export interface DayMeasureBarDragResult {
+interface DayMeasureBarDragResult {
   start: Date;
   finish: Date;
   days: number;

@@ -3,7 +3,7 @@ import type { Sequence } from '@/types/sequence';
 import type { Task } from '@/types/task';
 import { parseInstant } from '@/utils/dateUtils';
 
-export type OpenXerLoeTargetSpanReason =
+type OpenXerLoeTargetSpanReason =
   | 'eligible'
   | 'conventionOff'
   | 'missingProjectProvenance'
@@ -31,7 +31,7 @@ export type OpenXerLoeTargetSpanReason =
   | 'outgoingNotOnlyFinishFinish'
   | 'nonZeroRelationLag';
 
-export interface OpenXerLoeTargetSpanDecision {
+interface OpenXerLoeTargetSpanDecision {
   eligible: boolean;
   reason: OpenXerLoeTargetSpanReason;
 }

@@ -5,7 +5,7 @@ import { assignmentPlacementLoad, type PlacementDay, type PlacementOptions } fro
 import type { ResourceAssignment } from '@/types/resource';
 import type { Task, TaskTimephasedContour, TimephasedContourPeriod } from '@/types/task';
 
-export interface ContourDayModel {
+interface ContourDayModel {
   days: PlacementDay[];
   isos: string[];
   shares: number[];
