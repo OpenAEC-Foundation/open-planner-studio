@@ -1,0 +1,151 @@
+--- a/scripts/measure-large-plans-file.mjs
++++ b/scripts/measure-large-plans-file.mjs
+@@ -26,8 +26,19 @@
+     };
+     return stream;
+   };
++  state().seeds = [];
++  const idle = typeof window.requestIdleCallback === 'function' ? window.requestIdleCallback.bind(window) : null;
++  if (idle) window.requestIdleCallback = (run, options) => {
++    const hold = state().holdSeed;
++    if (hold && options?.timeout === 1000) {
++      if (hold.pass > 0) hold.pass--;
++      else { hold.held.push(() => idle(run, options)); return 0; }
++    }
++    return idle(run, options);
++  };
+   const post = Worker.prototype.postMessage;
+   Worker.prototype.postMessage = function (message, ...args) {
++    if (typeof message?.seed === 'string') state().seeds.push({ document: message.seed, at: performance.now(), full: message.delta?.base === null });
+     if (state().recoveryMarker && message?.snapshot?.input?.tasks?.some(t => t.name === state().recoveryMarker)) state().snapshotStart = performance.now();
+     return post.call(this, message, ...args);
+   };
+@@ -183,7 +194,7 @@
+       fail(phase, String(err.message).split('\n')[0] + ' ' + notices.join(', '));
+     }
+   };
+-  const measureWrite = async (phase, marker, key, target) => {
++  const measureWrite = async (phase, marker, key, target, verify = true) => {
+     let download;
+     const downloaded = event => { download = event; };
+     page.on('download', downloaded);
+@@ -197,6 +208,11 @@
+         await page.keyboard.press(key);
+         start = await page.evaluate(() => window.__nm.input.keydown);
+       }
++      const seed = await page.evaluate(at => {
++        const m = window.__nm;
++        const last = m.seeds.at(-1);
++        return { posts: m.seeds.length, msSinceLastPost: last ? Math.round(at - last.at) : null, held: m.holdSeed?.held.length ?? 0 };
++      }, start);
+       const completion = await completedWrite(page, timeout, target, phase === 'saveAs');
+       const route = completion.route;
+       let end = completion.end;
+@@ -214,15 +230,26 @@
+       } else {
+         path = await snapshotHandle(page, target, timeout);
+       }
+-      const reopened = await reopenSaved(page, { dataset, flags, marker, taskId, target: name, path, timeout, original: phases.open });
+-      phases[phase] = { ok: true, route, bytes: statSync(path).size, reopened, ms: end - start, editToFileMs: end - edit,
++      const reopened = verify ? await reopenSaved(page, { dataset, flags, marker, taskId, target: name, path, timeout, original: phases.open }) : null;
++      phases[phase] = { ok: true, route, bytes: statSync(path).size, reopened, seed, ms: end - start, editToFileMs: end - edit,
+         longestTaskMs: await longest(start, end), editLongestTaskMs: await longest(edit, end) };
+     } finally { page.off('download', downloaded); }
+   };
++  if (!skip.has('edit')) await attempt('edit', async () => {
++    await setAutoSave(false);
++    const { at: edit } = await rename(page, 'Meting-Bewerken', timeout);
++    const windowMs = 2000;
++    await page.waitForFunction(([from, span]) => performance.now() >= from + span, [edit, windowMs], { timeout });
++    phases.edit = { ok: true, ms: await longest(edit, edit + windowMs), longestTaskMs: await longest(edit, edit + windowMs), windowMs };
++  });
+   if (!skip.has('save')) await attempt('save', async () => {
+     await setAutoSave(false);
+     await measureWrite('save', 'Meting-Opslaan', 'Control+s', dataset.file);
+   });
++  if (!skip.has('save')) await attempt('saveRepeat', async () => {
++    await setAutoSave(false);
++    await measureWrite('saveRepeat', 'Meting-Opslaan-2', 'Control+s', dataset.file, false);
++  });
+   if (!skip.has('autosave')) await attempt('fileAutoSave', async () => {
+     await setAutoSave(true);
+     try {
+@@ -243,5 +270,78 @@
+     phases.autosave = { ok: true, ms: tx.end - start, editToCommitMs: tx.end - edit, idbTransactionMs: tx.end - tx.start,
+       ifcChars: tx.bytes, longestTaskMs: await longest(start, tx.end) };
+   });
++  if (!skip.has('tabs')) await attempt('seedB', async () => {
++    await setAutoSave(false);
++    const first = await page.evaluate(() => {
++      const s = window.__OPS__.store.getState();
++      return { id: s.activeDocumentId, file: s.fileHandle?.name };
++    });
++    const openCopy = async (to, hold) => {
++      const before = await page.evaluate(async ({ from, to, hold }) => {
++        const root = await navigator.storage.getDirectory();
++        const source = await (await root.getFileHandle(from)).getFile();
++        await source.stream().pipeTo(await (await root.getFileHandle(to, { create: true })).createWritable());
++        window.__nm.nextFile = to;
++        window.__nm.holdSeed = hold === null ? null : { pass: hold, held: [] };
++        return window.__nm.seeds.length;
++      }, { from: dataset.file, to, hold });
++      await page.locator('button.ribbon-btn').filter({ hasText: /^(Open|Openen)$/ }).click();
++      await page.waitForFunction(({ name, tasks }) => {
++        const s = window.__OPS__.store.getState();
++        return s.fileHandle?.name === name && s.tasks.length === tasks;
++      }, { name: to, tasks: dataset.tasks }, { timeout });
++      const opened = await page.evaluate(() => ({ id: window.__OPS__.store.getState().activeDocumentId, at: performance.now() }));
++      if (opened.id === first.id) throw new Error('Het bestand opende niet in een eigen tabblad');
++      return { ...opened, before };
++    };
++    const settle = () => page.evaluate(() => performance.now()).then(from =>
++      page.waitForFunction(at => performance.now() >= at, from + 1500, { timeout }));
++    const activate = async id => {
++      await page.locator(`[data-ops-tab="${id}"]`).click();
++      await page.waitForFunction(id => window.__OPS__.store.getState().activeDocumentId === id, id, { timeout });
++      await settle();
++    };
++    const second = 'tweede-' + dataset.file;
++    const b = await openCopy(second, null);
++    const quietMs = 1000;
++    const last = await (await page.waitForFunction(({ from, quiet }) => {
++      const seeds = window.__nm.seeds;
++      const at = seeds.length ? Math.max(from, seeds.at(-1).at) : from;
++      return performance.now() >= at + quiet ? at : false;
++    }, { from: b.at, quiet: quietMs }, { timeout, polling: 50 })).jsonValue();
++    const posts = await page.evaluate(n => window.__nm.seeds.slice(n).length, b.before);
++    phases.seedB = { ok: true, ms: last - b.at, posts, windowMs: last + quietMs - b.at, longestTaskMs: await longest(b.at, last + quietMs) };
++    await attempt('tabB1', () => measureWrite('tabB1', 'Meting-Tab-B1', 'Control+s', second, false));
++    await activate(first.id);
++    await attempt('tabA', () => measureWrite('tabA', 'Meting-Tab-A', 'Control+s', first.file, false));
++    await activate(b.id);
++    await attempt('tabB2', () => measureWrite('tabB2', 'Meting-Tab-B2', 'Control+s', second, false));
++    const third = 'derde-' + dataset.file;
++    await attempt('tabC1', async () => {
++      await openCopy(third, 1);
++      try {
++        await measureWrite('tabC1', 'Meting-Tab-C1', 'Control+s', third, false);
++      } finally {
++        await page.evaluate(() => {
++          const hold = window.__nm.holdSeed;
++          window.__nm.holdSeed = null;
++          for (const run of hold?.held.splice(0) ?? []) run();
++        });
++      }
++    });
++    const fourth = 'vierde-' + dataset.file;
++    await attempt('tabD1', async () => {
++      await openCopy(fourth, 0);
++      try {
++        await measureWrite('tabD1', 'Meting-Tab-D1', 'Control+s', fourth, false);
++      } finally {
++        await page.evaluate(() => {
++          const hold = window.__nm.holdSeed;
++          window.__nm.holdSeed = null;
++          for (const run of hold?.held.splice(0) ?? []) run();
++        });
++      }
++    });
++  });
+   return recoveryTaskId;
+ }
