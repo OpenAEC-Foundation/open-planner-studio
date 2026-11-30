@@ -95,3 +95,5 @@ nieuwe → exit 1 én `✘ [ERROR] Unexpected ";"` zichtbaar op stderr.
   `EINDOORDEEL planningssuite: GROEN (exit 0)`: check-alap-chain (24 checks), check-zoom-steps,
   check-task-tree (48), check-site-storage (253), check-commands (98).
 - 2 mcp-cases via `bash tests/mcp/run.sh cases-activity.ts cases-backup.ts`: `TOTAAL: 2 groen, 0 rood`, exit 0.
+
+<!-- CI-trigger: real commit -->
