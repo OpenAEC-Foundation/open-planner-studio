@@ -841,6 +841,14 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
     unset 'BUNDLES[-1]'
   fi
 
+  # #1470: SiteOpenDialog versie-lijst race (actieve request per expanded file, guard in utils/latestRequest).
+  # Fake host met beheersbare promises; hangt niet van de tijdzone af: één keer, buiten de tijdzonematrix.
+  SITEOPENRACECHECK="$DIR/.site-open-race.mjs"
+  if bundle_check "$DIR/check-site-open-versions-race.ts" "$SITEOPENRACECHECK"; then
+    node "$SITEOPENRACECHECK" || STATUS=1
+    unset 'BUNDLES[-1]'
+  fi
+
   # #804, knownbug 1936: de productgrens van 150 MiB voor het openen van een model door de echte routes (openen per
   # route, de echte herstelvraag, een onderbroken opslag). Bouwt zelf een esbuild-bundel en hangt niet van de tijdzone
   # af: één keer, buiten de tijdzonematrix.

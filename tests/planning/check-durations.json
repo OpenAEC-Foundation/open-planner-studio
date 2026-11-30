@@ -334,6 +334,7 @@
 "check-shift-explanation.ts":9,
 "check-short-hour-task-load.ts":1,
 "check-shown-dates-formats.ts":2,
+"check-site-open-versions-race.ts":1,
 "check-site-storage.ts":3,
 "check-solve-input.ts":2,
 "check-split-bar-render.ts":1,

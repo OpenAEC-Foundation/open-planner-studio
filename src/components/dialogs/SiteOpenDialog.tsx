@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
 import { useAppStore } from '@/state/appStore';
 import { formatLocalDateTime } from '@/utils/displayTime';
+import { createLatestRequestGuard } from '@/utils/latestRequest';
 import { Dialog, DialogHeader } from '@/components/common/Dialog';
 import { answerSiteOpen } from '@/state/siteDialogBridge';
 import { listSiteFiles, listSiteVersions } from '@/services/fileAccess/siteBackend';
@@ -29,6 +30,7 @@ function SiteOpenDialogBody({ extensions }: { extensions: string[] }) {
   const [files, setFiles] = useState<Loaded<SiteFileInfo>>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [versions, setVersions] = useState<Record<string, Loaded<SiteVersionInfo>>>({});
+  const versionRequests = useRef(createLatestRequestGuard<string>());
 
   useEffect(() => {
     let cancelled = false;
@@ -46,6 +48,7 @@ function SiteOpenDialogBody({ extensions }: { extensions: string[] }) {
 
   const toggleVersions = (id: string) => {
     if (versions[id]) {
+      versionRequests.current.end(id);
       setVersions((prev) => {
         const next = { ...prev };
         delete next[id];
@@ -53,12 +56,19 @@ function SiteOpenDialogBody({ extensions }: { extensions: string[] }) {
       });
       return;
     }
+    const token = versionRequests.current.begin(id);
     setVersions((prev) => ({ ...prev, [id]: { status: 'loading' } }));
     void listSiteVersions(id).then(
-      (items) => setVersions((prev) => (prev[id] ? { ...prev, [id]: { status: 'ready', items } } : prev)),
-      (err: unknown) => setVersions((prev) => (
-        prev[id] ? { ...prev, [id]: { status: 'error', message: siteErrorMessage(err) } } : prev
-      )),
+      (items) => {
+        if (!versionRequests.current.isActive(id, token)) return;
+        setVersions((prev) => (prev[id] ? { ...prev, [id]: { status: 'ready', items } } : prev));
+      },
+      (err: unknown) => {
+        if (!versionRequests.current.isActive(id, token)) return;
+        setVersions((prev) => (
+          prev[id] ? { ...prev, [id]: { status: 'error', message: siteErrorMessage(err) } } : prev
+        ));
+      },
     );
   };
 
