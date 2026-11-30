@@ -4,7 +4,7 @@ export const GROUPED_NAME_INDENT_UNIT = 14;
 
 export const SUMMARY_ADD_SLOT_WIDTH = 28;
 
-export type TaskNameIndentMode = 'tree' | 'grouped';
+type TaskNameIndentMode = 'tree' | 'grouped';
 
 export function taskNameIndent(depth: number, hasDisclosure: boolean, mode: TaskNameIndentMode = 'tree'): number {
   const level = Math.max(0, Math.floor(depth));

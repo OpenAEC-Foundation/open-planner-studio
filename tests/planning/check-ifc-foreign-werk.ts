@@ -7,6 +7,7 @@ import { MINUTE_MODEL_TIME_MODEL } from '@/state/migrations/minuteModel';
 import type { ImportResult } from '@/services/importTypes';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { writeIFC } from '@/services/ifc/ifcWriter';
+import { checkVoltooid } from './checkKit';
 
 const FACTOR = 1.5;
 let failures = 0;
@@ -278,7 +279,7 @@ await linear('veel toewijzingsrelaties van Bonsai aan één taak, dezelfde ploeg
     ['een lid twee keer in IfcRelAssignsToControl', variant('IFCRELASSIGNSTOCONTROL', 4, twoOrMore, l => [...l, l[0]]),
       'niet-gedragen: IFCRELASSIGNSTOCONTROL #174, argument 4: (#47,#49,#51,#53,#55,#57,#59,#61,#63,#65,#67,#69,#71,#73,#75 → (#47,#49,#51,#53,#55,#57,#59,#61,#63,#65,#67,#69,#71,#73,#75'],
     ['een property twee keer in één pset', variant('IFCPROPERTYSET', 4, twoOrMore, l => [...l, l[0]]),
-      'niet-gedragen: IFCPROPERTYSET #122 (OPS_Resource), argument 4: (#118,#119,#120,#121,#118) → (#466,#467,#468,#469)'],
+      'niet-gedragen: IFCPROPERTYSET #122 (OPS_Resource), argument 4: (#118,#119,#120,#121,#118) → (#464,#465,#466,#467)'],
     ['een lege ledenlijst', variant('IFCRELNESTS', 5, l => l.length === 1, () => []),
       'niet-gedragen: IFCRELNESTS #144, argument 5: () → (#110)'],
     ['een relatie met één lid', variant('IFCRELNESTS', 5, twoOrMore, l => [l[0]]),
@@ -305,3 +306,4 @@ await linear('veel toewijzingsrelaties van Bonsai aan één taak, dezelfde ploeg
 
 console.log(failures === 0 ? 'OK  werk lineair en randgevallen gelijk' : `XX  ${failures} mislukt`);
 process.exitCode = failures === 0 ? 0 : 1;
+checkVoltooid();

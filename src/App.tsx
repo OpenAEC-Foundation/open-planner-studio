@@ -5,10 +5,9 @@ import { useResolvedUITheme, useSystemColorSchemeSync } from '@/hooks/useResolve
 import { applyThemeAttributes } from '@/utils/theme';
 import { appLog } from '@/services/debug/appLog';
 import { installConsentDialogAsker } from '@/extensions/consentBridge';
-import { installSiteDialogAskers } from '@/state/siteDialogBridge';
-import { installIfcSchemaAsker } from '@/state/ifcSchemaQuestionBridge';
-import { installPlanOnlyAsker } from '@/state/planOnlyQuestionBridge';
-import { installForeignChangesAsker } from '@/state/foreignChangesQuestionBridge';
+import {
+  installDependentAnchorAsker, installForeignChangesAsker, installIfcSchemaAsker, installPlanOnlyAsker, installSiteDialogAskers,
+} from '@/state/pendingQuestion';
 import { endWindowDragsForDocumentSwitch } from '@/hooks/listenWindowDrag';
 import { getGuideView, subscribeGuideView } from '@/extensions/guideRuntime';
 import { EXTENSIONS_ENABLED, FEEDBACK_AVAILABLE, UPDATES_AVAILABLE } from '@/utils/buildFlags';
@@ -39,7 +38,6 @@ import { useLaunchFiles } from '@/hooks/useLaunchFiles';
 import { useAutoCalcCPM } from '@/hooks/useAutoCalcCPM';
 import { useExternalSourceCheck } from '@/hooks/useExternalSourceCheck';
 import { useDependentProjectsAutoSearch } from '@/hooks/useDependentProjectsAutoSearch';
-import { installDependentAnchorAsker } from '@/state/dependentAnchorQuestionBridge';
 import { useExternalSourceWatch } from '@/hooks/useExternalSourceWatch';
 import { useExitRecordedDates } from '@/hooks/useExitRecordedDates';
 import { useAutoSave } from '@/hooks/useAutoSave';

@@ -3,6 +3,7 @@ import { parseInstant, formatInstant, formatDate } from '@/utils/dateUtils';
 import { seedScalarWorkTime, seedScalarBands } from '@/utils/shiftPresets';
 import { deriveHoursPerDay } from '@/services/subdayIo';
 import type { WorkCalendar, WorkTimeBands, Holiday } from '@/types/calendar';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -264,6 +265,7 @@ eq('462 omgekeerd is de telling negatief', overlap.workMinutesBetween(sun, sat),
 
 if (diffs.length === 0) {
   console.log(`OK  calendar-hours-check: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  calendar-hours-check: ${diffs.length} afwijking(en) van ${checks}`);

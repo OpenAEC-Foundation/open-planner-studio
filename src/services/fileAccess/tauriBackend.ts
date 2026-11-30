@@ -1,3 +1,4 @@
+import { errorText } from '@/utils/errors';
 import type { FileData, FileFilter, FileRef, OpenDialogOpts, OpenedFile, PickedSaveTarget, RefuseBeforePlace, SaveDialogOpts, SaveOutcome } from './index';
 import { basename, extensionOf, withOneOfExtensions } from '@/utils/filePath';
 import {
@@ -111,7 +112,7 @@ export function readsPathAsBytes(path: string, opts: OpenDialogOpts | undefined)
 
 export class ReadAfterSettleError extends Error {
   constructor(readonly cause: unknown, readonly replaceRemnants: RemnantEvent[]) {
-    super(cause instanceof Error ? cause.message : String(cause));
+    super(errorText(cause));
     this.name = 'ReadAfterSettleError';
   }
 }

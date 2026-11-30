@@ -7,14 +7,8 @@ import { historyDepthsForActiveScope } from '@/state/sessionHistory';
 
 const S = () => useAppStore.getState();
 
-let checks = 0;
-const diffs: string[] = [];
-const eq = (label: string, got: unknown, want: unknown) => {
-  checks++;
-  if (JSON.stringify(got) !== JSON.stringify(want)) {
-    diffs.push(`${label}: verwacht ${JSON.stringify(want)}, kreeg ${JSON.stringify(got)}`);
-  }
-};
+import { createCheckKit } from './checkKit';
+const { diffs, eq, addCheck, finish } = createCheckKit();
 const run = (cmd: Command) => cmd.run(S());
 const enabled = (cmd: Command) => isCommandEnabled(cmd, S());
 
@@ -182,7 +176,7 @@ eq('25 toggleHistogram: ook de teruggezette stand wordt weggeschreven',
 
 for (const cmd of Object.values(COMMANDS) as Command[]) {
   if (!cmd.isEnabled) continue;
-  checks++;
+  addCheck();
   const seen = enabledSeen.get(cmd.id);
   if (!seen || seen.size < 2) {
     diffs.push(`26 ${cmd.id}: isEnabled is in deze fixture nooit ${seen?.has(true) ? 'false' : 'true'} geweest — die check is dan vacuüm`);
@@ -198,7 +192,7 @@ for (const cmd of Object.values(COMMANDS) as Command[]) {
   const ribbonPath = join(root, 'src/components/layout/Ribbon/ribbonConfig.tsx');
   const shortcutPath = join(root, 'src/hooks/keyboard/shortcutRegistry.ts');
 
-  checks++;
+  addCheck();
   if (!existsSync(ribbonPath) || !existsSync(shortcutPath)) {
     diffs.push('27 bron-assert overgeslagen: registers niet gevonden vanaf de bundelplek');
   } else {
@@ -227,9 +221,9 @@ for (const cmd of Object.values(COMMANDS) as Command[]) {
     for (const id of Object.keys(COMMANDS)) {
       const inRibbon = count(ribbon, new RegExp(`useCommandBinding\\(COMMANDS\\.${id}\\b`, 'g'));
       const inShortcuts = count(shortcuts, new RegExp(`COMMANDS\\.${id}\\.run\\b`, 'g'));
-      checks++;
+      addCheck();
       if (inRibbon < 1) diffs.push(`28.${id} het lint bindt deze knop niet via useCommandBinding(COMMANDS.${id})`);
-      checks++;
+      addCheck();
       if (inShortcuts < 1) diffs.push(`29.${id} geen enkele sneltoets voert COMMANDS.${id}.run uit`);
     }
 
@@ -263,13 +257,13 @@ for (const cmd of Object.values(COMMANDS) as Command[]) {
   const grid = SHORTCUTS.filter(entry => entry.category === 'grid');
   const byId = new Map(grid.map(entry => [entry.id, entry] as const));
 
-  checks++;
+  addCheck();
   if (!grid.every(entry => entry.displayOnly === true)) {
     diffs.push('33a alle grid-entries zijn displayOnly (de gridcontainer handelt ze zelf af, niet de globale matcher)');
   }
 
   const expectTab = (id: string, shift: boolean) => {
-    checks++;
+    addCheck();
     const entry = byId.get(id);
     if (!entry || entry.combo.key !== 'Tab' || Boolean(entry.combo.shift) !== shift) {
       diffs.push(`33b ${id} ontbreekt of heeft de verkeerde combo`);
@@ -279,7 +273,7 @@ for (const cmd of Object.values(COMMANDS) as Command[]) {
   expectTab('grid.navigatePrevious', true);
 
   const expectKey = (id: string, key: string) => {
-    checks++;
+    addCheck();
     const entry = byId.get(id);
     if (!entry || entry.combo.key !== key) diffs.push(`33c ${id} ontbreekt of heeft de verkeerde combo`);
   };
@@ -297,7 +291,7 @@ for (const cmd of Object.values(COMMANDS) as Command[]) {
     byId.get('grid.insertAbove')?.labelKey,
     SHORTCUTS.find(entry => entry.id === 'structure.insertAbove')?.labelKey);
 
-  checks++;
+  addCheck();
   if (byId.get('grid.clearCell')?.labelKey === byId.get('grid.insertAbove')?.labelKey) {
     diffs.push('33g grid.clearCell (celinhoud wissen) moet een ander label hebben dan "Invoegen boven"');
   }
@@ -315,12 +309,4 @@ for (const cmd of Object.values(COMMANDS) as Command[]) {
   eq('34 de grid voegt via Insert boven de actieve taak in, net als structure.insertAbove',
     /insertTaskRelativeToScope\(\[row\.task\.id\],\s*'above'/.test(insertBlock), true);
 }
-
-if (diffs.length === 0) {
-  console.log(`OK  commands: alle checks groen (${checks})`);
-  process.exit(0);
-} else {
-  console.log(`XX  commands: ${diffs.length} afwijking(en) van ${checks}`);
-  for (const d of diffs) console.log(`   - ${d}`);
-  process.exit(1);
-}
+finish('commands');

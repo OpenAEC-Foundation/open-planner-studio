@@ -19,7 +19,7 @@ import { siteHostSettingWriteHeld, type SettingWriteOrigin } from '@/services/fi
 import type { ColumnConfig } from '@/types/view';
 import { recordGridPreferenceHistoryDelta } from '../sessionHistory';
 
-export interface PendingLegacyTaskGridColumns {
+interface PendingLegacyTaskGridColumns {
   projectId: string;
   columns: readonly ColumnConfig[];
 }

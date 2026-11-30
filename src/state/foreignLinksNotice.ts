@@ -7,7 +7,7 @@ import type { AppState } from './appStore';
 import { OTHER_WORK_NOTICE_MS, watchNotice } from './otherWorkNotice';
 import { selectUndoHistoryEvent } from './sessionHistory';
 
-export type DomainBeforeEdit = Pick<AppState, 'calendar' | 'calendars' | 'tasks' | 'resources' | 'sequences'>;
+type DomainBeforeEdit = Pick<AppState, 'calendar' | 'calendars' | 'tasks' | 'resources' | 'sequences'>;
 
 type NoticeStore = Parameters<typeof watchNotice>[0];
 

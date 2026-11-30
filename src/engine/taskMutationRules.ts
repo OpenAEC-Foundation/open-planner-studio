@@ -6,7 +6,7 @@ import {
 } from '@/engine/calendar/workdayRules';
 import { isElapsedTask, isZeroDurationMilestone } from '@/engine/scheduler/duration';
 import type { Task, TaskTime } from '@/types/task';
-import { parseDate, parseInstant } from '@/utils/dateUtils';
+import {  parseDate, parseInstant , dayOf } from '@/utils/dateUtils';
 import { milestoneDay } from '@/utils/taskDateLabel';
 import { shownStart } from '@/utils/taskDates';
 import { orderActualsAfterDerivedFinish } from '@/engine/actualDatesOrder';
@@ -196,7 +196,7 @@ export function applyProgressInvariants(
     if (startWasDerived) time.actualStart = time.actualFinish;
     const finish = time.actualFinish!;
     if (!startWasDerived && isDateOnly(finish)) {
-      if (time.actualStart!.slice(0, 10) > finish) time.actualFinish = time.actualStart;
+      if (dayOf(time.actualStart!) > finish) time.actualFinish = time.actualStart;
     } else {
       orderActualsAfterDerivedFinish(time, statusDate, startWasDerived);
     }

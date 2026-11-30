@@ -2,7 +2,7 @@ import type { WriteIFCInput } from '../ifcWriter';
 import { carriesValue } from './fieldTable';
 import { NODES, STEP_WRITER_INPUT_NOT_CARRIED } from './nodes';
 
-export interface UnsupportedContent {
+interface UnsupportedContent {
   readonly field: string;
   readonly objects: readonly string[];
 }

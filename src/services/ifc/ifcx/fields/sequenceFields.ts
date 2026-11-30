@@ -19,7 +19,7 @@ export interface SequenceReadTarget {
 
 type SequenceField = IfcxField<SequenceWriteSource, SequenceReadTarget>;
 
-export interface SharedLag {
+interface SharedLag {
   timeLag?: string;
   timeLagRatio?: number;
 }

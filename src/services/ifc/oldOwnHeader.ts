@@ -8,7 +8,7 @@ const byteText = new TextDecoder('latin1');
 const utf8 = new TextDecoder();
 const enc = new TextEncoder();
 export const OLD_OWN_HEADER_PREFIX_MAX = 64 << 10;
-export interface OldOwnHeader {
+interface OldOwnHeader {
   readonly dataStart: number;
   readonly fields: ReadonlyArray<readonly [number, number]>;
 }

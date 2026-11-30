@@ -47,7 +47,7 @@ import type { DependentLink, TightAnchor } from '@/engine/dependentProjects';
 /** Eén detailregel van de XER-exportmelding: een verliessoort van de writer, of `sourceDetails`
  *  (XER-broninformatie die geen writer terugschrijft, uit `detectXerExportLoss`), of een definitie
  *  (activiteitcode, eigen veld). */
-export type XerExportLossItem = XerWriteLossCode | 'sourceDetails' | 'activityCodeDefinitions' | 'customFieldDefinitions';
+type XerExportLossItem = XerWriteLossCode | 'sourceDetails' | 'activityCodeDefinitions' | 'customFieldDefinitions';
 export type { McpServerStatus };
 
 export type WeekStartDay = 'monday' | 'sunday';
@@ -71,11 +71,6 @@ export interface ModifierMap {
   shift: WheelFunction;
 }
 
-export const DEFAULT_MODIFIER_MAP: ModifierMap = {
-  plain: 'vertical',
-  ctrl: 'zoom',
-  shift: 'horizontal',
-};
 
 // Waarde-constanten bij de weergave-types uit `@/types/view`. De types worden
 // bovenaan her-geïmporteerd; deze arrays blijven in de state-laag (waarde-exports horen niet in
@@ -255,6 +250,7 @@ export type NotificationMessageKey =
   | 'notifications.ifc2x3PlanningOnly'
   | 'notifications.ifcForeignSaveBlocked'
   | 'notifications.ifcForeignSourceMissing'
+  | 'notifications.ifcForeignSourceMissingFlagOff'
   | 'notifications.foreignLinksDropped'
   | 'notifications.foreignChangesWritten'
   | 'notifications.foreignChangesDownloaded'
@@ -573,7 +569,7 @@ export type NotificationMessageKey =
 
 /** Het actielabel van een melding is een i18n-sleutel in `common`. `view.filter.clear` ("Wissen")
  *  is hetzelfde label als op de strook `StructureLockedNotice`. */
-export type NotificationActionLabelKey =
+type NotificationActionLabelKey =
   | 'notifications.actions.openProjectInfo'
   | 'notifications.actions.openHelp'
   | 'view.filter.clear'

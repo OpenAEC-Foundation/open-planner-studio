@@ -9,6 +9,7 @@ import type {
   GanttViewportCoordinatorInput,
   GanttViewportCoordinatorOutput,
 } from '@/components/canvas/hooks/ganttCoordinatorTypes';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -98,3 +99,4 @@ if (diffs.length === 0) {
   for (const diff of diffs) console.log(`  - ${diff}`);
   process.exit(1);
 }
+checkVoltooid();

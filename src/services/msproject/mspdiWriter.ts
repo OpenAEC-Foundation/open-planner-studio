@@ -1,4 +1,5 @@
 // Bron: MPXJ `MPPTaskField`, `WorkContour` en `MSPDIWriter` als referentie voor veld-id's, contourcodes en `<TimephasedData>` (LGPL-2.1, github.com/joniles/mpxj).
+import { cachedCalendarEngine } from '@/engine/scheduler/engineCache';
 import { Task, TaskConstraint } from '@/types/task';
 import { minuteModelWriteView } from '@/services/ifc/minuteModelWrite';
 import { isP6DialogDefaultLeveling } from '@/services/leveling/levelingInput';
@@ -595,13 +596,7 @@ export function writeMSPDIWithReport(
     };
     const engineCache = new Map<string, CalendarEngine>();
     const engineForTask = (task: Task): CalendarEngine => {
-      const key = task.calendarId ?? '';
-      let eng = engineCache.get(key);
-      if (!eng) {
-        eng = new CalendarEngine(calendarForEngine(resolveCalendar(task.calendarId, resourceCalendars, calendar)));
-        engineCache.set(key, eng);
-      }
-      return eng;
+      return cachedCalendarEngine(engineCache, task.calendarId ?? '', () => new CalendarEngine(calendarForEngine(resolveCalendar(task.calendarId, resourceCalendars, calendar))));
     };
     for (const a of assignments) {
       const taskUid = taskUidMap.get(a.taskId);

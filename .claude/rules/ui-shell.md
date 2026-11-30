@@ -44,7 +44,7 @@ The active tab is in `ui.activeRibbonTab`. De rechterrail bevat conditioneel `Ta
 `PlanOnlyQuestionDialog` (`src/components/dialogs/`) toont één vraag met de tekst per reden uit
 `ui.pendingPlanOnlyQuestion` (`missingSourceSaveAs`, `export`, `exportWithPool`, en bij Opslaan als IFCX `ifcxSaveAs`
 en `ifcxXerArchive`, de melding over het P6-bronarchief; die laatste is geen planOnly-bevestiging); de bedrading staat in
-`state/planOnlyQuestionBridge.ts`, de regel in `.claude/rules/state.md`. Annuleren is de standaardknop (beginfocus;
+`state/pendingQuestion.ts`, de regel in `.claude/rules/state.md`. Annuleren is de standaardknop (beginfocus;
 Enter en Escape annuleren). Het is een wachtende modale vraag: `isGlobalShortcutFrozen` bevriest de sneltoetsen, de
 schil is inert, `isBlockingDialogOpen` en `BLOCKING_UI_FLAGS` (MCP) blokkeren. Het vinkje "Zonder gebouwmodel" op de
 IFC-kaart van Bestand → Exporteren staat er alleen bij een document met gebouwmodel en de flag `ifcForeignContent` aan.
@@ -53,7 +53,7 @@ IFC-kaart van Bestand → Exporteren staat er alleen bij een document met gebouw
 
 `ForeignChangesQuestionDialog` (`src/components/dialogs/`) toont `ui.pendingForeignChangesQuestion` (`{ count, file }`;
 `file: null` is een nieuw bestand: titel "Opslaan als" en de zin dat het geopende bestand niet verandert). De bedrading
-staat in `state/foreignChangesQuestionBridge.ts`, de regel in `.claude/rules/tauri-ifc.md` ("De vraag vóór het opslaan").
+staat in `state/pendingQuestion.ts`, de regel in `.claude/rules/tauri-ifc.md` ("De vraag vóór het opslaan").
 Knoppen Opslaan en Annuleren, met het vinkje "Niet meer vragen" en eronder waar het terug kan. Annuleren is de
 standaardknop (beginfocus; Enter zonder knopfocus, Escape en het kruisje annuleren); die keuze is één regel
 (`SAVE_IS_DEFAULT`), de eigenaar kiest nog tussen Annuleren en Opslaan. Laag `z-[90]`, boven de sluitvraag. Een

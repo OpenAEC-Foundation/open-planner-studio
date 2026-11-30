@@ -1,10 +1,10 @@
 import type { DateNotation, TimeNotation } from '@/types/view';
 import { displayIsoTime } from '@/utils/displayTime';
-import { isExistingYmd } from '@/utils/dateUtils';
+import { dayOf, isExistingYmd, pad2 } from '@/utils/dateUtils';
 
 function existingIsoDate(year: number, month: number, day: number): string | null {
   if (year < 100 || year > 9999 || !isExistingYmd(year, month, day)) return null;
-  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  return `${String(year).padStart(4, '0')}-${pad2(month)}-${pad2(day)}`;
 }
 
 export function parsePersonalDate(raw: string, notation: DateNotation): string | null {
@@ -31,7 +31,7 @@ export function parsePersonalDate(raw: string, notation: DateNotation): string |
 
 export function displayDate(iso: string | undefined, notation: DateNotation): string {
   if (!iso) return '';
-  const datePart = iso.slice(0, 10);
+  const datePart = dayOf(iso);
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(datePart);
   if (!m) return iso;
   const [, y, mo, d] = m;

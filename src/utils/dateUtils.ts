@@ -7,6 +7,8 @@ export function parseDate(iso: string): Date {
 }
 
 export const MS_PER_DAY = 86_400_000;
+export const MS_PER_MIN = 60_000;
+export const MIN_PER_HOUR = 60;
 
 export function utcDayStart(d: Date): Date {
   return new Date(utcDayIndex(d.getTime()) * MS_PER_DAY);
@@ -16,7 +18,11 @@ export function utcDayIndex(ms: number): number {
   return Math.floor(ms / MS_PER_DAY);
 }
 
-const pad2 = (n: number) => (n < 10 ? '0' + n : String(n));
+export const pad2 = (n: number) => (n < 10 ? '0' + n : String(n));
+
+export function dayOf(iso: string): string {
+  return iso.slice(0, 10);
+}
 
 export function formatDate(d: Date): string {
   const y = d.getUTCFullYear();
@@ -57,8 +63,7 @@ export function isoDayOfWeek(d: Date): number {
 }
 
 export function diffCalendarDays(a: Date, b: Date): number {
-  const msPerDay = 86400000;
-  return Math.round((b.getTime() - a.getTime()) / msPerDay);
+  return Math.round((b.getTime() - a.getTime()) / MS_PER_DAY);
 }
 
 export function addCalendarDays(d: Date, days: number): Date {
@@ -130,7 +135,7 @@ export function getWeekNumber(d: Date): number {
   const target = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
   target.setUTCDate(target.getUTCDate() + 3 - ((target.getUTCDay() + 6) % 7));
   const jan4 = new Date(Date.UTC(target.getUTCFullYear(), 0, 4));
-  return 1 + Math.round(((target.getTime() - jan4.getTime()) / 86400000 - 3 + ((jan4.getUTCDay() + 6) % 7)) / 7);
+  return 1 + Math.round(((target.getTime() - jan4.getTime()) / MS_PER_DAY - 3 + ((jan4.getUTCDay() + 6) % 7)) / 7);
 }
 
 export function addBusinessDays(start: Date, workDays: number): Date {
@@ -155,6 +160,6 @@ export function getWeekNumberFor(d: Date, startDay: 'monday' | 'sunday' = 'monda
   if (startDay === 'monday') return getWeekNumber(d);
   const target = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
   const jan1 = new Date(Date.UTC(target.getUTCFullYear(), 0, 1));
-  const dayOfYear = Math.floor((target.getTime() - jan1.getTime()) / 86400000);
+  const dayOfYear = Math.floor((target.getTime() - jan1.getTime()) / MS_PER_DAY);
   return Math.floor((dayOfYear + jan1.getUTCDay()) / 7) + 1;
 }

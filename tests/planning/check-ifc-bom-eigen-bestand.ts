@@ -6,6 +6,7 @@ import {
   atBomVersion, differences, inputHashes, isSwitch, loadFiles, recorded, runBoundaries, runCases, sha256, switchBaseline, SWITCHES,
   type Recording, type StepTrace,
 } from './bomEigenBestand';
+import { checkVoltooid } from './checkKit';
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const recording = JSON.parse(readFileSync(join(repo, 'tests/planning/fixtures/main-bom-eigen-bestand.json'), 'utf8')) as Recording;
@@ -121,3 +122,4 @@ try {
 } finally { rmSync(root, { recursive: true, force: true }); }
 console.log(`Eigen bestand met een BOM tegen main ${recording.basis.slice(0, 9)}: ${passed} geslaagd, ${failed} mislukt.`);
 if (failed) process.exitCode = 1;
+checkVoltooid();

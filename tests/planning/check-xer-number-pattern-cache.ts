@@ -1,4 +1,5 @@
 import { parseXerNumber, type XerNumberFormat } from '@/services/xer/xerTables';
+import { checkVoltooid } from './checkKit';
 
 const fails: string[] = [];
 let checks = 0;
@@ -52,3 +53,4 @@ if (fails.length) {
   process.exit(1);
 }
 console.log(`xer-number-pattern-cache: ${checks} checks groen`);
+checkVoltooid();

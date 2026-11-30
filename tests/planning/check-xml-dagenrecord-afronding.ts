@@ -12,6 +12,7 @@ import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readIFC } from '@/services/ifc/ifcReader';
 import type { ImportResult } from '@/services/importTypes';
 import type { Task } from '@/types/task';
+import { checkVoltooid } from './checkKit';
 
 installDOMParser();
 let checks = 0;
@@ -180,3 +181,4 @@ if (errors.length > 0) {
 } else {
   console.log(`OK xml-dagenrecord-afronding: ${checks} controles groen`);
 }
+checkVoltooid();

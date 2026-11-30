@@ -8,6 +8,7 @@ import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { IfcForeignOpenError, readIfcBytes } from '@/services/ifc/foreign/ifcBytesRoute';
 import { oudeKop } from './ifcOudeKop';
 import { scanTargetBytes, scanTargetSource } from '@/services/ifc/foreign/targetModelScan';
+import { checkVoltooid } from './checkKit';
 
 // Het vaste voorbeeld is een volledig IFC-bestand. Alleen de onderzochte naam/commentaar verandert.
 const source = readFileSync('public/examples/showcase-appartementencomplex.ifc', 'utf8');
@@ -159,3 +160,4 @@ for (const control of ['\n', '\r', '\t', '\0', '\x1f', '\x7f']) {
 }
 console.log(`${checks} controles, ${failures} fouten`);
 process.exitCode = failures ? 1 : 0;
+checkVoltooid();

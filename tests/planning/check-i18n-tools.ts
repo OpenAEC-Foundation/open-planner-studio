@@ -9,6 +9,7 @@ import {
 } from '../../scripts/i18n-tools';
 import { hashUnit } from '../../scripts/translate/common';
 import { selectUnits } from '../../scripts/translate/ui';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -273,6 +274,7 @@ const canon = (v: Json): Json => {
 
 if (diffs.length === 0) {
   console.log(`OK  i18n-tools: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  i18n-tools: ${diffs.length} afwijking(en) van ${checks}`);

@@ -2,7 +2,7 @@
 import { getInt, getShort } from './mppPrimitives';
 import type { Props } from './mppContainer';
 
-export interface FieldEntry {
+interface FieldEntry {
   location: 'fixed' | 'fixed2' | 'var';
   fixedOffset?: number;
   varDataKey?: number;

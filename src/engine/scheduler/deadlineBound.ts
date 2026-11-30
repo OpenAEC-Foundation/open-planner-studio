@@ -1,7 +1,6 @@
 import type { CalendarEngine } from './CalendarEngine';
-import { parseDate, parseInstant, utcDayStart, MS_PER_DAY } from '@/utils/dateUtils';
+import {  parseDate, parseInstant, utcDayStart, MS_PER_DAY , MS_PER_MIN } from '@/utils/dateUtils';
 
-const MS_PER_MIN = 60_000;
 
 export function deadlineBound(deadline: string | undefined, eng: CalendarEngine): Date | null {
   if (!deadline) return null;

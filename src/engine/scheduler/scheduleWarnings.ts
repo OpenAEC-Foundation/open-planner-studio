@@ -6,7 +6,7 @@ import { effectiveExternalLinks } from './expandSummaryRelations';
 import { parseInstant } from '@/utils/dateUtils';
 import type { ResourceLoadResult } from './ResourceLoad';
 
-export type ScheduleWarningKind =
+type ScheduleWarningKind =
   | 'scheduleError'
   | 'missedDeadline'
   | 'violatedConstraint'
@@ -19,9 +19,9 @@ export type ScheduleWarningKind =
   | 'externalLagCalendar'
   | 'overallocation';
 
-export type ScheduleWarningSeverity = 'error' | 'warning';
+type ScheduleWarningSeverity = 'error' | 'warning';
 
-export type ScheduleWarningTarget =
+type ScheduleWarningTarget =
   | { type: 'task'; taskId: string }
   | { type: 'sequence'; sequenceId: string; predecessorId: string; successorId: string }
   | { type: 'resource'; resourceId: string }
@@ -54,7 +54,7 @@ export interface ScheduleWarning {
   facts: ScheduleWarningFacts;
 }
 
-export interface ScheduleWarningsInput {
+interface ScheduleWarningsInput {
   tasks: readonly Task[];
   sequences: readonly Sequence[];
   resources: readonly Resource[];
@@ -208,7 +208,7 @@ export function hasScheduleWarningTarget(w: ScheduleWarning): boolean {
   return w.target.type !== 'project' || w.target.taskIds.length > 0;
 }
 
-export interface ScheduleWarningSummary {
+interface ScheduleWarningSummary {
   errors: number;
   warnings: number;
   total: number;

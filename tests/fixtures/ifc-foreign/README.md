@@ -39,10 +39,17 @@ python3 scripts/proef/maak-corpus.py --controleer tests/fixtures/ifc-foreign  # 
 | `latin1.ifc` | `bonsai-4d.ifc` met een rauw Latin-1-byte in een tekst | nee: geen geldige UTF-8 |
 | `complexe-instanties.ifc` | `model-ifc4.ifc` met complexe instanties `#n=(A()B());` | nee: tekstbewerking |
 | `dubbele-globalids.ifc` | `bonsai-4d.ifc` met een GlobalId die twee keer voorkomt | nee: bewust dubbel |
+| `eigen-plus-model-oud-dubbel.ifc` | uitvoer van de writer van `origin/main` (`98cddc9d6`): `eigen-plus-model.ifc` geopend, ‘Set up site’ gewist, opgeslagen; de dubbele `IfcApplication` OPS (`#5` bewaard, `#9281` geschreven) staat erin — zie provenance hieronder | nee: dubbele `IfcApplication` (UR1/UR2) |
 
 Voor `oud-eigen-0.1-plus-model.ifc` opent het script de bron via een tijdelijke kopie met
 `FILE_SCHEMA(('IFC4X3_ADD2'))`: IfcOpenShell 0.9 opent de oude kop `FILE_SCHEMA(('IFC4X3'))` van onze eigen oude
 bestanden niet ("Unsupported schema"). Zie `knownbugs.md`.
+
+Provenance van `eigen-plus-model-oud-dubbel.ifc`: één keer gemaakt van `origin/main` (`98cddc9d6`), niet met dit
+script. In een throwaway-uitcheck van die commit: `eigen-plus-model.ifc` (`twoTasksAndChain`) openen in de teststore
+met de flag aan, `deleteTask` van ‘Set up site’, dan `prepareIfcWrite` — de writer van main schreef `#9280`/`#9281`
+naast de bewaarde `#4`/`#5`. De proef `check-ifc-foreign-verwijderen.ts` heropent dit bestand, bewerkt en slaat het op
+met de writer van deze branch.
 
 ## Proefbestanden van de council (`council/`)
 

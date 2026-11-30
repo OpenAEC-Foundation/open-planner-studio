@@ -50,6 +50,13 @@ export function skipStepComment(text: string, at: number): number {
   return text.length;
 }
 
+export function unquoteStepToken(token: string | undefined): string {
+  const t = (token ?? '').trim();
+  return t.length >= 2 && t.charCodeAt(0) === 0x27 && t.charCodeAt(t.length - 1) === 0x27
+    ? t.slice(1, -1).replace(/''/g, "'")
+    : '';
+}
+
 export function unescapeStepQuotes(body: string, literal = false): string {
   let out = '';
   let state = StepStringState.Text;

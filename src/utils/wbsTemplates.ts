@@ -4,7 +4,7 @@ import type { Sequence } from '@/types/sequence';
 import { generateId } from '@/utils/id';
 import { noteSiteHostSettingChanged } from '@/services/fileAccess/siteHostSettings';
 
-export interface WbsTemplateTask {
+interface WbsTemplateTask {
   id: string;
   parentId: string | null;
   name: string;
@@ -14,7 +14,7 @@ export interface WbsTemplateTask {
   durationDays: number;
 }
 
-export interface WbsTemplateSequence {
+interface WbsTemplateSequence {
   predecessorId: string;
   successorId: string;
   type: Sequence['type'];

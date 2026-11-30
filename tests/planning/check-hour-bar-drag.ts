@@ -2,6 +2,7 @@ import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { formatInstant } from '@/utils/dateUtils';
 import { ELAPSED_DRAG_CLOCK, resolveHourBarDrag } from '@/engine/renderer/hourBarDragMath';
 import type { WorkCalendar } from '@/types/calendar';
+import { checkVoltooid } from './checkKit';
 
 const failures: string[] = [];
 let checks = 0;
@@ -145,3 +146,4 @@ if (failures.length > 0) {
 }
 
 console.log(`OK hour-bar-drag: ${checks} checks groen`);
+checkVoltooid();

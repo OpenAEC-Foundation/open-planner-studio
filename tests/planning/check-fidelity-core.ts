@@ -8,6 +8,7 @@ import {
   countFidelityAxis,
   emptyFidelityCounts,
 } from './fidelityCore';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -87,3 +88,4 @@ if (diffs.length === 0) {
   for (const diff of diffs) console.log(`   XX ${diff}`);
   process.exit(1);
 }
+checkVoltooid();

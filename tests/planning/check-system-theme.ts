@@ -11,6 +11,7 @@ import {
   resolveUITheme,
   subscribeSystemPrefersDark,
 } from '@/utils/theme';
+import { checkVoltooid } from './checkKit';
 
 let failures = 0;
 const ok = (condition: boolean, message: string) => {
@@ -188,3 +189,4 @@ if (failures > 0) {
   process.exit(1);
 }
 console.log('system-theme: alles groen');
+checkVoltooid();

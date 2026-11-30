@@ -12,7 +12,7 @@ function hasForwardConstraint(c: TaskConstraint | undefined): boolean {
   return !!c && !!c.date && (c.type === 'SNET' || c.type === 'MSO' || c.type === 'FNET' || c.type === 'MFO');
 }
 
-export interface ClampProjectStartAnchorsInput {
+interface ClampProjectStartAnchorsInput {
   tasks: Task[];
   sequences: Sequence[];
   calendar: WorkCalendar;

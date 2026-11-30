@@ -46,6 +46,7 @@ import { indexOfStepDataSection, StepDataSectionFinder } from '@/services/ifc/st
 import { scanTargetBytes, TargetModelScanner, type TargetScanStep } from '@/services/ifc/foreign/targetModelScan';
 import { oudeKopVelden } from './ifcOudeKop';
 import type { ImportResult } from '@/services/importTypes';
+import { checkVoltooid } from './checkKit';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const ROOT = join(HERE, '..', '..');
@@ -435,6 +436,7 @@ const CORPUS: Record<string, number[]> = {
   'crlf-commentaar.ifc': [168, 13, 15, 13, 127, 0, 11],
   'dubbele-globalids.ifc': [168, 13, 15, 13, 127, 0, 11],
   'eigen-plus-model.ifc': [400, 310, 13, 0, 77, 0, 0],
+  'eigen-plus-model-oud-dubbel.ifc': [403, 310, 13, 1, 79, 0, 0],
   'latin1.ifc': [168, 13, 15, 13, 127, 0, 11],
   'model-ifc2x3.ifc': [86, 0, 0, 0, 86, 0, 0],
   'model-ifc4.ifc': [78, 0, 0, 0, 78, 0, 0],
@@ -956,6 +958,7 @@ if (diffs.length === 0) {
   console.log(`OK  ifc-foreign-classify: alle checks groen (${checks}; eigen ${ownFullP}/${ownCount - exceptionsSeen.size} 100 % P plus `
     + `${exceptionsSeen.size} uitzonderingen, ${roundTrips} keer writeIFC(readIFC(x)) 100 % P, corpus ${corpusScans.size} bestanden, `
     + `waarvan ${corpusRead} zonder model, selectPlanning = lezer op ${selectionCompared} bestanden (corpus via de bytes-route)${pythonNote})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  ifc-foreign-classify: ${diffs.length} afwijking(en) van ${checks}`);

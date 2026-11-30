@@ -4,7 +4,7 @@ import { gridCellKey, useTaskGridContext, type DataGridCellModel, type DataGridC
 import { GRID_CLIP_ATTRIBUTE, isGridCellTruncated, resolveGridCellTitle } from '@/engine/taskGrid/cellTitle';
 import type { GridCellAddress } from '@/engine/taskGrid/selection';
 
-export interface GridCellProps {
+interface GridCellProps {
   cell: GridCellAddress;
   column: DataGridColumnModel;
   columnIndex: number;

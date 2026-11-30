@@ -4,6 +4,7 @@ import {
   planTauriV3RecoverySave,
   RECOVERY_MANIFEST_VERSION,
 } from '@/services/recovery/recoveryStore';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 
@@ -476,6 +477,7 @@ eq('9h een ongeldige sha is geen blob', PROD.archiveSha('recovery.xerarchive.xyz
 
 if (diffs.length === 0) {
   console.log(`OK  recovery-isolation-check: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  recovery-isolation-check: ${diffs.length} afwijking(en) van ${checks}`);

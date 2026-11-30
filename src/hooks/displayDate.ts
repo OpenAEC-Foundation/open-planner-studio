@@ -6,7 +6,7 @@ import type { InstantSide } from '@/engine/calendar/workdayRules';
 import type { Task } from '@/types/task';
 import { taskDateLabelIn, type TaskDateLabelOptions } from '@/utils/taskDateLabel';
 
-export function useDateNotation(): DateNotation {
+function useDateNotation(): DateNotation {
   return useAppStore(s => s.ui.dateNotation);
 }
 
@@ -26,7 +26,7 @@ export function useDisplayDate(): {
   }), [notation, timeNotation]);
 }
 
-export type TaskDateText = (task: Task, value: string | undefined, side: InstantSide, opts?: TaskDateLabelOptions) => string;
+type TaskDateText = (task: Task, value: string | undefined, side: InstantSide, opts?: TaskDateLabelOptions) => string;
 
 export function useTaskDateText(): TaskDateText {
   const dd = useDisplayDate();

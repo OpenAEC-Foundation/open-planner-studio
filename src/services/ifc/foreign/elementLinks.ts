@@ -2,7 +2,7 @@ import { IFC_BUILDING_MODEL_TYPES } from '../ifcBuildingModelTypes';
 import { ifcObjectSeed } from '../ifcWriter';
 import { splitStepArgs, type StepIndex } from './stepScanner';
 
-export type ElementLinkDirection = 'input' | 'output';
+type ElementLinkDirection = 'input' | 'output';
 
 export interface ElementLink {
   readonly direction: ElementLinkDirection;

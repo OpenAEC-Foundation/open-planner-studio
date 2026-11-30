@@ -7,24 +7,24 @@ export type PlanningModel = Pick<WriteIFCInput,
   | 'ifcLiteralCalendarIds' | 'minuteModelPending' | 'recordedFields' | 'activityCodeTypes' | 'customFieldDefs' | 'customTaskTypes'
   | 'recordedSourceFormat' | 'resources' | 'assignments' | 'baselines' | 'activeBaselineId' | 'comparedBaselineIds' | 'baselineOrphanGuids'>;
 
-export interface IdentityReference {
+interface IdentityReference {
   readonly field: string;
   readonly kind: IfcObjectKind;
   readonly id: string;
 }
 
-export interface IdentityObject {
+interface IdentityObject {
   readonly id: string;
   readonly references: readonly IdentityReference[];
 }
 
-export interface IdentityKind {
+interface IdentityKind {
   readonly kind: IfcObjectKind;
   readonly area: string;
   readonly objects: (model: PlanningModel) => readonly IdentityObject[];
 }
 
-export interface IdentityProblem {
+interface IdentityProblem {
   readonly field: string;
   readonly detail: string;
 }

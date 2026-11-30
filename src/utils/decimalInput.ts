@@ -1,18 +1,22 @@
-import { decimalSeparatorOf, formatReportNumber } from '@/utils/reportNumber';
+import { decimalSeparatorOf, formatReportNumber, latnNumberLocale } from '@/utils/reportNumber';
 
 const DECIMAL = /^(?:\d+(?:[.,]\d*)?|[.,]\d+)$/;
+
+export function parseFlexibleDecimal(text: string): number {
+  return Number(text.replace(',', '.'));
+}
 
 export function parsePositiveDecimal(text: string): number | null {
   const trimmed = text.trim();
   if (!DECIMAL.test(trimmed)) return null;
-  const n = Number(trimmed.replace(',', '.'));
+  const n = parseFlexibleDecimal(trimmed);
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
 export function parseNonNegativeDecimal(text: string): number | null {
   const trimmed = text.trim();
   if (!DECIMAL.test(trimmed)) return null;
-  const n = Number(trimmed.replace(',', '.'));
+  const n = parseFlexibleDecimal(trimmed);
   return Number.isFinite(n) && n >= 0 ? n : null;
 }
 
@@ -24,9 +28,8 @@ export function formatDecimalInput(n: number, locale: string): string {
   let fmt = smallFormatters.get(locale);
   if (fmt === undefined) {
     try {
-      fmt = Intl.NumberFormat.supportedLocalesOf([locale]).length > 0
-        ? new Intl.NumberFormat(`${locale}-u-nu-latn`, { maximumSignificantDigits: 3, useGrouping: false })
-        : null;
+      const base = latnNumberLocale(locale);
+      fmt = base ? new Intl.NumberFormat(`${base}-u-nu-latn`, { maximumSignificantDigits: 3, useGrouping: false }) : null;
     } catch {
       fmt = null;
     }

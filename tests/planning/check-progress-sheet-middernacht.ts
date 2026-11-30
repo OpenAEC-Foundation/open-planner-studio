@@ -9,6 +9,7 @@ import type { Task } from '@/types/task';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkVoltooid } from './checkKit';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -183,3 +184,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  check-progress-sheet-middernacht: ${checks} controles groen`);
+checkVoltooid();

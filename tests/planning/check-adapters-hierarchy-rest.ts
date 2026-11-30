@@ -7,6 +7,7 @@ import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Project } from '@/types/project';
 import { installDOMParser } from './xmldom-shim';
+import { checkVoltooid } from './checkKit';
 
 installDOMParser();
 
@@ -139,6 +140,7 @@ const parentName = (tasks: readonly Task[], n: string) => { const t = tasks.find
 
 if (fails === 0) {
   console.log(`OK  check-adapters-hierarchy-rest: alles groen (${checks} checks)`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`check-adapters-hierarchy-rest: ${fails}/${checks} checks gefaald`);

@@ -3,16 +3,15 @@ import i18n from '@/i18n/config';
 import { dataUrlToBytes } from '@/utils/dataUrl';
 import { GITHUB_REPO } from '@/services/githubRepo';
 
-export const FEEDBACK_ENDPOINT = 'https://open-feedback-studio.pages.dev/api/feedback';
-export const FEEDBACK_APP_ID = 'open-planner-studio';
-export const FEEDBACK_TIMEOUT_MS = 20_000;
+const FEEDBACK_ENDPOINT = 'https://open-feedback-studio.pages.dev/api/feedback';
+const FEEDBACK_APP_ID = 'open-planner-studio';
+const FEEDBACK_TIMEOUT_MS = 20_000;
 let timeoutMs = FEEDBACK_TIMEOUT_MS;
 export function setFeedbackTimeoutForTests(ms: number | null): void {
   if (!import.meta.env.DEV) return;
   timeoutMs = ms ?? FEEDBACK_TIMEOUT_MS;
 }
 export const FEEDBACK_MESSAGE_MIN = 10;
-export const FEEDBACK_MESSAGE_MAX = 5000;
 export const FEEDBACK_IMAGE_MAX_BYTES = 900 * 1024;
 const SCREENSHOT_QUALITIES = [0.9, 0.85, 0.8, 0.75];
 const SCREENSHOT_SHRINK_STEP = 0.8;
@@ -21,7 +20,7 @@ const SCREENSHOT_MIN_WIDTH = 480;
 import type { FeedbackType } from './feedbackDraft';
 export type { FeedbackType } from './feedbackDraft';
 
-export interface FeedbackPayload {
+interface FeedbackPayload {
   type: FeedbackType;
   title: string;
   description: string;
@@ -39,7 +38,7 @@ export class FeedbackSubmitError extends Error {
   }
 }
 
-export interface SubmitFeedbackInput extends FeedbackPayload {
+interface SubmitFeedbackInput extends FeedbackPayload {
   email: string;
 }
 
@@ -87,7 +86,7 @@ async function getPlatform(): Promise<string> {
   return navigator.platform || 'unknown';
 }
 
-export function readableOsName(raw: string): string {
+function readableOsName(raw: string): string {
   const r = raw.toLowerCase();
   if (/mac|darwin/.test(r)) return 'macOS';
   if (/iphone|ipad|ios/.test(r)) return 'iOS';
@@ -114,7 +113,7 @@ export function feedbackUserText(title: string, description: string): string {
   return d ? `${t}\n\n${d}` : t;
 }
 
-export function buildFeedbackMessage(payload: Pick<FeedbackPayload, 'title' | 'description'>, os: string, locale: string): string {
+function buildFeedbackMessage(payload: Pick<FeedbackPayload, 'title' | 'description'>, os: string, locale: string): string {
   return `${feedbackUserText(payload.title, payload.description)}\n\n---\nOpen Planner Studio v${__APP_VERSION__} · ${os} · ${locale}`;
 }
 

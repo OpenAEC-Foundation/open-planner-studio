@@ -30,14 +30,8 @@ import type { Resource } from '@/types/resource';
 import type { WorkCalendar } from '@/types/calendar';
 import { buildNestedCfb, buildVarMetaBytes, concatBytes, encodePropsEntries } from './mppFixtures';
 
-const diffs: string[] = [];
-let checks = 0;
-function eq(label: string, got: unknown, want: unknown): void {
-  checks++;
-  if (JSON.stringify(got) !== JSON.stringify(want)) {
-    diffs.push(`${label}: verwacht ${JSON.stringify(want)}, kreeg ${JSON.stringify(got)}`);
-  }
-}
+import { createCheckKit } from './checkKit';
+const { eq, finish } = createCheckKit();
 
 // ── Bytefixtures (zelfde vorm als de Z8-sectie in check-mpp-import.ts) ───────────────────────────
 const PROPSKEY_ASSIGNMENT_FIELD_MAP = 131095; // PropsKey.java, zie fieldMap14.ts
@@ -235,12 +229,4 @@ const finishOf = (id: string) => tasks.find((t) => t.id === id)?.time.earlyFinis
 eq('A "Task 8" eindigt na 2400 werkminuten, zoals MSP (vr 17:00; zonder inzet ma 14:00)', finishOf('t-units'), '2026-01-09T17:00');
 eq('B OzBuild eindigt op vr 17:00 zoals MSP (geen oprekking door de kostenresource)', finishOf('t-cost'), '2026-01-09T17:00');
 eq('C materiaal bepaalt het einde niet: 960 werkminuten ⇒ di 2026-01-06 17:00', finishOf('t-material'), '2026-01-06T17:00');
-
-if (diffs.length === 0) {
-  console.log(`OK  mpp-walk-units: alle checks groen (${checks})`);
-  process.exit(0);
-} else {
-  console.log(`XX  mpp-walk-units: ${diffs.length} afwijking(en) van ${checks}`);
-  for (const d of diffs) console.log(`   - ${d}`);
-  process.exit(1);
-}
+finish('mpp-walk-units');

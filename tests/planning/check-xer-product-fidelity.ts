@@ -8,6 +8,7 @@ import { activeImportResult } from '@/services/importTypes';
 import { scanXerGroundTruth, XER_FIDELITY_AXES, type XerFidelityAxis } from './xerGroundTruth';
 import { measureXerFidelity, type XerSolvedProject, type XerSolvedTask } from './xerFidelity';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -261,3 +262,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  XER-productfidelity: ${checks} pins groen`);
+checkVoltooid();

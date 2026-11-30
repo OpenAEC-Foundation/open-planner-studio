@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Task } from '@/types/task';
 import { TaskDateTimeInput } from '@/components/common/TaskDateTimeInput';
 import type { ActualStartQuestion, ProgressEntryResult } from '@/engine/progressEntry';
-import { askActualStart } from '@/state/actualStartQuestion';
+import { askActualStart } from '@/state/pendingQuestion';
 import { Field } from './shared';
 import { durationSuffixesFrom, formatRemainingDurationText } from '@/utils/taskDuration';
 import { isSummaryTask } from '@/utils/taskHierarchy';

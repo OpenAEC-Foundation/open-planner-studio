@@ -9,7 +9,7 @@ export const RESOURCE_LOAD_NEUTRAL_TASK_KEYS: ReadonlySet<keyof Task> = new Set<
   'name', 'description', 'wbsCode', 'color', 'activityCodes', 'customFields', 'notes', 'externalLinks', 'deadline', 'priority',
 ]);
 
-export interface ResourceLoadInputs {
+interface ResourceLoadInputs {
   tasks: readonly Task[];
   assignments: readonly ResourceAssignment[];
   resources: readonly Resource[];

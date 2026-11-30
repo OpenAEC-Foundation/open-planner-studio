@@ -13,18 +13,18 @@ import { BASELINE_FIELDS, BASELINE_KEYS_CARRIED, BASELINE_SHARED_FIELDS, BASELIN
 export type NodeKind = 'workplan' | 'schedule' | 'calendar' | 'task' | 'sequence' | 'resource' | 'assignment' | 'baseline';
 export type ModelKey = keyof WriteIFCInput;
 
-export interface AttributeRegistration {
+interface AttributeRegistration {
   readonly name: IfcxAttributeName;
   readonly fields: readonly (IfcxMember & { readonly key: string })[];
 }
 
-export interface CarriedObjectKeys {
+interface CarriedObjectKeys {
   readonly object: string;
   readonly instances: (model: WriteIFCInput) => readonly (readonly [string, object])[];
   readonly keys: readonly string[];
 }
 
-export interface NodeRegistration {
+interface NodeRegistration {
   readonly kind: NodeKind;
   readonly attributes: readonly AttributeRegistration[];
   readonly modelKeys: readonly ModelKey[];

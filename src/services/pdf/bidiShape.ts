@@ -33,7 +33,7 @@ export interface ShapingFonts {
 
 export type FontKey = 'F0' | 'F1' | 'F2' | 'F3';
 
-export interface PlacedGlyph {
+interface PlacedGlyph {
   gid: number;
   hex: string;
   x: number;
@@ -49,7 +49,7 @@ export interface ShapedRun {
   width: number;
 }
 
-export interface RawRun {
+interface RawRun {
   text: string;
   level: number;
   dir: 'ltr' | 'rtl';

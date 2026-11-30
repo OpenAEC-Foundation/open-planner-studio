@@ -80,7 +80,7 @@ export interface GanttGridRevealRequest {
   nonce: number;
 }
 
-export interface GanttCanvasProps {
+interface GanttCanvasProps {
   revealRequest?: GanttGridRevealRequest | null;
   histogramHost: HTMLDivElement | null;
   histogramPickerWidth: number;

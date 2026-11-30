@@ -14,7 +14,7 @@ function minOfDefined(values: (number | undefined)[]): number | undefined {
   return minOf(values as number[]);
 }
 
-export interface ApplyCpmCalendars {
+interface ApplyCpmCalendars {
   projectCalendar: WorkCalendar;
   calendars: WorkCalendar[];
 }

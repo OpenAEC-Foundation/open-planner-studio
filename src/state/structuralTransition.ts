@@ -32,11 +32,11 @@ export interface PhaseTransition {
   targetTaskId: string | null;
 }
 
-export type PhaseRefusal =
+type PhaseRefusal =
   | { kind: 'noAssignableChild'; phaseId: string }
   | { kind: 'duplicateResource'; phaseId: string; childId: string; resourceId: string };
 
-export type PhasePlan =
+type PhasePlan =
   | { ok: true; transitions: PhaseTransition[] }
   | { ok: false; refusal: PhaseRefusal };
 

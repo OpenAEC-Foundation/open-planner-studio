@@ -28,10 +28,13 @@ export const IFC_FOREIGN_SAVE_BLOCKED_NOTICE: NotifyInput = refusalNotice({
 });
 
 /** De bron ontbreekt na crashherstel; het kenmerk kan ook uit een planningsbackup komen. */
-export function ifcWriteBlockedNotice(s: Parameters<typeof ifcSaveBlocked>[0]): NotifyInput {
-  return s.foreignSourceMark?.sourceMissing
+export function ifcWriteBlockedNotice(s: Parameters<typeof ifcSaveBlocked>[0] & {
+  readonly ui: { readonly featureFlags: Readonly<FeatureFlagValues> };
+}): NotifyInput {
+  if (!s.foreignSourceMark?.sourceMissing) return IFC_FOREIGN_SAVE_BLOCKED_NOTICE;
+  return ifcForeignContentEnabled(s.ui.featureFlags)
     ? refusalNotice({ messageKey: 'notifications.ifcForeignSourceMissing', dedupeKey: 'ifc-foreign-source-missing' })
-    : IFC_FOREIGN_SAVE_BLOCKED_NOTICE;
+    : refusalNotice({ messageKey: 'notifications.ifcForeignSourceMissingFlagOff', dedupeKey: 'ifc-foreign-source-missing' });
 }
 
 /** Weigert de app IFC-uitvoer van dit document (fase 1a)? Met een `ifcSource` met een vreemd deel, en na crashherstel
@@ -316,7 +319,7 @@ async function isOwnLocalFile(
 }
 
 /** Wat de doelcontrole nodig heeft: de open documenten en de flag. */
-export interface WriteTargetState {
+interface WriteTargetState {
   getOpenDocumentPayloads(): readonly { readonly id: string; readonly payload: Pick<DocumentPayload,
     'foreignSourceMark' | 'ifcSource' | 'siteFileId' | 'siteFileVersion' | 'fileHandle' | 'filePath' | 'fileFormat'>
     & Partial<Pick<DocumentPayload, 'ifcxReferences'>> }[];

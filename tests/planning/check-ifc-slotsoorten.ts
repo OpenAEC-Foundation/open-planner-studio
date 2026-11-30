@@ -6,6 +6,7 @@ import {
 } from '@/services/ifc/ifcSlotTables';
 import { isBaselineWorkControl } from '@/services/ifc/ifcWorkControlSlots';
 import { IFC_SCHEMA_TABLES, type IfcSchemaTable } from './ifcSchemaTable';
+import { checkVoltooid } from './checkKit';
 
 const fails: string[] = [];
 let checks = 0;
@@ -266,3 +267,4 @@ if (fails.length > 0) {
 }
 console.log(`   vaste lijst constante slots met een #-token: ${[...constantReferenceSlots].join(', ')}`);
 console.log(`OK check-ifc-slotsoorten: ${checks} toetsen groen (${IFC_SLOT_TABLES.length} tabellen, ${IFC_SLOT_TABLES.reduce((n, t) => n + t.slots.length, 0)} slots)`);
+checkVoltooid();

@@ -155,10 +155,3 @@ export interface Project {
   anchorsFromOpenDocuments?: boolean;
 }
 
-export interface ProjectStats {
-  totalTasks: number;
-  totalMilestones: number;
-  criticalPathLength: number;
-  totalFloat: number;
-  percentComplete: number;
-}

@@ -6,7 +6,7 @@ import { compareFilePaths, type FileIdentityFs } from './fileIdentity';
 import type { IfcxClassification } from '@/services/ifc/ifcx';
 import type { FileRef } from './index';
 
-export interface ForeignSourceTargetDeps {
+interface ForeignSourceTargetDeps {
   identityFs?: FileIdentityFs;
 }
 

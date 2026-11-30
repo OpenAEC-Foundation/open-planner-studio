@@ -20,7 +20,7 @@ function keyGlyph(key: string): string {
   }
 }
 
-export function formatCombo(combo: ShortcutCombo, isMac: boolean): string {
+function formatCombo(combo: ShortcutCombo, isMac: boolean): string {
   if (!combo.mod && !combo.alt && !combo.shift && combo.key === '=') return '+ / =';
 
   const glyph = keyGlyph(combo.key);

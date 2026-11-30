@@ -1,5 +1,7 @@
-import type { HolidayCountry } from '@/engine/calendar/holidays';
-import type { LibraryOrigin } from '@/types/library';
+import type { Holiday, HolidayCountry } from '@/types/holiday';
+import type { LibraryOrigin } from '@/types/libraryOrigin';
+
+export type { Holiday } from '@/types/holiday';
 
 export type P6NonWorkPenaltyDatesState = 'ABSENT' | 'VALID_EMPTY' | 'VALID_VALUES' | 'REJECTED';
 
@@ -47,12 +49,6 @@ export interface CalendarGeneration {
   breakChoice?: 'noord' | 'midden' | 'zuid';
   generatedFromYear: number;
   generatedToYear: number;
-}
-
-export interface Holiday {
-  name: string;
-  startDate: string;
-  endDate: string;
 }
 
 export function isHourModeCalendar(calendar: Pick<WorkCalendar, 'workTime'> | undefined): boolean {
