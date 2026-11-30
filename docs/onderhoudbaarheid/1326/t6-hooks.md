@@ -4,8 +4,8 @@ Batch binnen de doorlopende architectuur-entropy-reductie #1326. Doel: de duplic
 
 ## Nieuwe hooks (`src/hooks/`)
 
-- `useDisclosure.ts` — `useDisclosure(initial?): [open, { open, close, toggle, set }]` voor boolean `useState(false)`-popover-flags. `set` is de ruwe setter, dus bestaande `setX(true)` / `setX(false)` / `setX(v => !v)` call sites blijven ongewijzigd.
-- `useEscapeKey.ts` — `useEscapeKey(handler, active?, capture?)` voor `document.addEventListener('keydown')` Escape-handlers. De hook checkt `event.key === 'Escape'`; de handler houdt zijn eigen extra guards. De handler loopt via `useLatestRef`, dus inline handlers binden niet opnieuw bij elke render.
+- `useDisclosure.ts` — `useDisclosure(initial?): [open, { open, close, toggle, set }]` voor boolean `useState(false)`-popover-flags. De gemigreerde callers gebruiken `open` / `close` / `toggle` voor de rechte overgangen; `set` blijft alleen voor callers die een berekende waarde toekennen (bijv. `setKeyboardOpen(viaKeyboard)`).
+- `useEscapeKey.ts` — `useEscapeKey(handler, active?, capture?)` voor `document.addEventListener('keydown')` Escape-handlers. De hook checkt `event.key === 'Escape'`; de handler houdt zijn eigen extra guards. De handler loopt via `useLatestRef`, dus inline handlers binden niet opnieuw bij elke render. `useEscapeCapture.ts` is hierop gebouwd: ene Escape-listener-implementatie, met capture-fase + `preventDefault` + `stopImmediatePropagation` in de handler (ContourDialog-gedrag ongewijzigd).
 - `useWindowResizeScroll.ts` — `useWindowResizeScroll(handler, active?)` voor het identieke `window`-`resize` + `scroll` (capture) listenerpaar.
 - `useAnchoredPopover.ts` — `useAnchoredPopover(anchorRef, active?): [anchorRect | null, sync]`; houdt de anchor-rect van een popover gesynced via `useWindowResizeScroll`.
 
@@ -40,9 +40,9 @@ Batch binnen de doorlopende architectuur-entropy-reductie #1326. Doel: de duplic
 ## Verificatie (lokaal, deze branch)
 
 - `npm run typecheck` — groen (EXIT 0)
-- `npm run lint:fast` — groen (EXIT 0; twee initiële `exhaustive-deps`-meldingen opgelost: `commit` in `RelationTypePopover` in `useCallback`, `setInfoVisible` aan de deps in `TaskDurationField`)
-- `node scripts/verify-comments.mjs` — OK, geen nieuw commentaar in 17 gewijzigde bestanden
-- `tests/planning/check-relation-cell-editor.ts` — contract-check paste zijn regex aan op de gemigreerde vorm (`useWindowResizeScroll(updatePosition, rawText === undefined)` i.p.v. de letterlijke `window.addEventListener('scroll', …)`; de invariant — popover via portal + `position: fixed` + herpositioneren op window-scroll met capture — is ongewijzigd). Lokaal groen, plus `check-relation-ribbon-trace`, `check-dialog-backdrop`, `check-app-quit-lifecycle`, `check-ext-contract`, `check-ifc-roundtrip`.
+- `npm run lint:fast` — groen (EXIT 0; twee initiële `exhaustive-deps`-meldingen opgelost: `commit` in `RelationTypePopover` in `useCallback`, `close` aan de deps in `TaskDurationField`)
+- `node scripts/verify-comments.mjs` — OK, geen nieuw commentaar in 19 Gewijzigde bestanden
+- `tests/planning/check-relation-cell-editor.ts` — contract-check accepteert de gemigreerde vorm (`useWindowResizeScroll(updatePosition, rawText === undefined)`) én pinnt los de capture-registratie in de hook (`window.addEventListener('scroll', onEvent, true)` + matching remove), zodat grid-scroll met open editor gedekt blijft (element-scroll bubbelt niet naar window). Het browsert scenario in `tests/browser/relation-sentence.spec.ts` scrollt daarenboven de grid terwijl de relation-editor open is en verifieert dat de pop-over met de cel meebeweegt. Lokaal groen, plus `check-relation-ribbon-trace`, `check-dialog-backdrop`, `check-app-quit-lifecycle`, `check-ext-contract`, `check-ifc-roundtrip`.
 - `node scripts/verify-store-boundaries.mjs` — OK
 - `node scripts/verify-text-roles.mjs` — OK (6 rollen, 584 bestanden)
 - browser-smoke `node scripts/run-browser-tests.mjs tests/browser/smoke.spec.ts` — `2 passed, 1 failed`; de falende test (`#root > div` binnen 5 s zichtbaar) faalt identiek op een schone `origin/main`-worktree in deze omgeving (serverload vertraagt de eerste paint), dus geen regressie van deze branch; de andere twee smoke-tests (incl. Bestand/backstage-interactie) zijn groen.

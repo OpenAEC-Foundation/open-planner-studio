@@ -11,7 +11,7 @@ export function RibbonDropdown<T extends string>({ value, options, onChange }: {
   options: { value: T; label: string }[];
   onChange: (v: T) => void;
 }) {
-  const [open, { set: setOpen }] = useDisclosure();
+  const [open, { close, toggle }] = useDisclosure();
   const id = useId();
 
   const current = options.find(o => o.value === value);
@@ -19,13 +19,13 @@ export function RibbonDropdown<T extends string>({ value, options, onChange }: {
   return (
     <Popover
       open={open}
-      onClose={() => setOpen(false)}
+      onClose={() => close()}
       containerStyle={{ minWidth: 100 }}
       panelStyle={{ marginTop: 2, zIndex: 9999 }}
       trigger={
         <button
           id={id}
-          onClick={() => setOpen(o => !o)}
+          onClick={() => toggle()}
           className="!text-body"
           style={{
             width: '100%',
@@ -49,7 +49,7 @@ export function RibbonDropdown<T extends string>({ value, options, onChange }: {
       {options.map(o => (
         <button
           key={o.value}
-          onClick={() => { onChange(o.value); setOpen(false); }}
+          onClick={() => { onChange(o.value); close(); }}
           className="!text-body"
           style={{
             display: 'block',

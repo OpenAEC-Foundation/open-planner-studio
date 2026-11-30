@@ -42,7 +42,7 @@ export function TaskDurationField({ task, calendar, onChange }: {
   const [value, setValue] = useState(seed);
   const [message, setMessage] = useState<string | null>(null);
   const [notExact, setNotExact] = useState<string | null>(null);
-  const [infoVisible, { set: setInfoVisible }] = useDisclosure();
+  const [infoVisible, { open, close }] = useDisclosure();
   const infoButtonRef = useRef<HTMLButtonElement>(null);
   const [infoAnchor, syncInfoAnchor] = useAnchoredPopover(infoButtonRef, infoVisible);
   const awaitFreshInfoHover = useRef(false);
@@ -54,9 +54,9 @@ export function TaskDurationField({ task, calendar, onChange }: {
   useEffect(() => {
     if (!showUnitControls) {
       awaitFreshInfoHover.current = true;
-      setInfoVisible(false);
+      close();
     }
-  }, [showUnitControls, setInfoVisible]);
+  }, [showUnitControls, close]);
 
   useEffect(() => {
     setValue(seed);
@@ -108,7 +108,7 @@ export function TaskDurationField({ task, calendar, onChange }: {
 
   const showInfo = () => {
     syncInfoAnchor();
-    setInfoVisible(true);
+    open();
   };
 
   const showInfoOnHover = () => {
@@ -124,7 +124,7 @@ export function TaskDurationField({ task, calendar, onChange }: {
 
   const hideInfoOnMouseLeave = () => {
     awaitFreshInfoHover.current = false;
-    setInfoVisible(false);
+    close();
   };
 
   return (
@@ -176,7 +176,7 @@ export function TaskDurationField({ task, calendar, onChange }: {
                 onMouseLeave={hideInfoOnMouseLeave}
                 onPointerMove={showInfoOnPointerMove}
                 onFocus={showInfo}
-                onBlur={() => setInfoVisible(false)}
+                onBlur={() => close()}
                 data-ops-duration-info
               >
                 <Icon id="help.context-hint" size={14} aria-hidden="true" />
