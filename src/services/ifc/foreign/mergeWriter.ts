@@ -396,7 +396,13 @@ export function mergeIdPlan(index: StepIndex, cls: Classification, stepIds: Read
   const historyExtras: number[] = [];
   const workPlan = cls.selection.workPlan;
   const planHistory = workPlan >= 0 ? index.refAt(workPlan, 1) : -1;
-  if (planHistory >= 0 && index.isEntity(planHistory) && index.type(planHistory) === 'IFCOWNERHISTORY' && isP(planHistory)) {
+  const histArgs = planHistory >= 0 ? index.argTokens(planHistory) ?? [] : [];
+  const recordsChange = histArgs.length >= 8
+    && ((histArgs[3].trim() !== '$' && histArgs[3].trim() !== '.NOCHANGE.')
+      || histArgs[4].trim() !== '$'
+      || /^#\d+$/.test(histArgs[5].trim())
+      || /^#\d+$/.test(histArgs[6].trim()));
+  if (planHistory >= 0 && index.isEntity(planHistory) && index.type(planHistory) === 'IFCOWNERHISTORY' && isP(planHistory) && recordsChange) {
     carriedHistory = planHistory;
     const chain: number[] = [];
     const seen = new Set<number>();
