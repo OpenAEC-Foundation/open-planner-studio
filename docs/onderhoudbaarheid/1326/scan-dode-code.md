@@ -97,8 +97,8 @@ export {
 };
 export type { RecurrenceSpec, RecordContribution, ParsedExceptions, HolidayBudget };
 ```
-Dit is een pure doorgeeflaag van `@/services/calendarRecurrence`, maar álle consumers importeren die namen direct uit `calendarRecurrence` (`src/services/msproject/mspdiReader.ts:53-54`, `tests/planning/check-mpp-calendars.ts:13`), niet via `mppCalendars`. Caller-count van het blok = 0.
-**Refactor:** verwijder regels 17–23 (7 regels incl. blanco) uit `mppCalendars.ts`.
+Dit is een pure doorgeeflaag van `@/services/calendarRecurrence`. De meeste consumers importeren direct uit `calendarRecurrence` (`src/services/msproject/mspdiReader.ts:53-54`), maar `tests/planning/check-mpp-calendars.ts:10-11` importeert `MAX_BASE_CHAIN_DEPTH` (en meer) WÉL via dit re-export-blok — caller-count van het blok is dus niet 0 (review #1426 round 1/2).
+**Refactor:** migreer eerst de import in `check-mpp-calendars.ts` naar `@/services/calendarRecurrence`; verwijder daarna regels 17–23 (7 regels incl. blanco) uit `mppCalendars.ts`.
 
 ### C2. `src/extensions/eventBus.ts` (9L) — re-export-only, 1 importer — ernst: laag — [BEVESTIGD]
 Bestaat puur uit `export { … } from '@/services/extensionEvents'`; enige importer is `src/extensions/index.ts:10`.

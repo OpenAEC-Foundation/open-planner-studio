@@ -1,4 +1,4 @@
-import type { FieldRef } from '@/types/view';
+import type { FieldRef } from '@/types/fieldRef';
 
 export interface CriticalBarColors {
   critical?: string;
