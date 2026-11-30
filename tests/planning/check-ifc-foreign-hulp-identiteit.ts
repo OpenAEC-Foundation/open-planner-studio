@@ -18,6 +18,7 @@ import { generatedModel } from './ifcGeneratedModel';
 import { installDeterminism } from './ifcPariteitKern';
 import { applyEdit, cloneDomain, mergeProblems, newObjectEdits, openForeign, ordinaryEdits, tryMerge, type Domain } from './ifcMergeKern';
 import { readbackDifference } from './ifcReadbackEquality';
+import { checkVoltooid } from './checkVoltooid';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const reseed = installDeterminism();
@@ -296,3 +297,4 @@ check('E16 gewone route: byte voor byte de gewone writer, zonder behoudstap', Bu
 
 if (failures.length) { for (const failure of failures) console.error(`XX ${failure}`); throw new Error(`${failures.length} afwijkingen in hulpidentiteit`); }
 console.log('OK hulpidentiteit: gekoppelde bron-GlobalIds en bron-ids; dubbelzinnigheid, terugval en gewone bytepariteit');
+checkVoltooid();

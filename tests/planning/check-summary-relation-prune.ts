@@ -6,6 +6,7 @@ import { isLeafTask } from '@/utils/taskHierarchy';
 import type { Task } from '@/types/task';
 import type { Sequence, SequenceType } from '@/types/sequence';
 import type { WorkCalendar } from '@/types/calendar';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -206,6 +207,7 @@ if (prunedMixed < 20) diffs.push(`te weinig gemengde snoeigevallen: ${prunedMixe
 
 if (diffs.length === 0) {
   console.log(`OK  summary-relation-prune: alle checks groen (${checks}; ${pruned} gesnoeid vergeleken waarvan ${prunedMixed} gemengd, ${skipped} niet snoeibaar)`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  summary-relation-prune: ${diffs.length} afwijking(en) van ${checks}`);

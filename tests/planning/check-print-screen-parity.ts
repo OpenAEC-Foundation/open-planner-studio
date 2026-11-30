@@ -2,6 +2,7 @@ import './domStub';
 import { getWeekNumberFor, parseDate, isoDayOfWeek } from '@/utils/dateUtils';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import type { WorkCalendar } from '@/types/calendar';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -124,3 +125,4 @@ if (diffs.length === 0) {
   for (const d of diffs) console.log(`   XX ${d}`);
   process.exit(1);
 }
+checkVoltooid();

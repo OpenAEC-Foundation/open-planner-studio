@@ -6,6 +6,7 @@ import {
 import { LayoutsNotSavedError, loadLayouts, saveLayouts, SettingsUnreadableError, updateLayouts } from '@/utils/settingsStore';
 import { generateId } from '@/utils/id';
 import type { FilterNode, Layout, LayoutOverlays, SavedFilter } from '@/types/view';
+import { checkVoltooid } from './checkVoltooid';
 
 async function main(): Promise<void> {
   const storage = new Map<string, string>();
@@ -263,6 +264,7 @@ async function main(): Promise<void> {
 
   if (failures > 0) process.exit(1);
   console.log('layout-presets: alles groen');
+  checkVoltooid();
 }
 
 await main();

@@ -3,6 +3,7 @@ import { resourceNames, resourceCellValue, type ViewContext } from '@/engine/vie
 import { useAppStore } from '@/state/appStore';
 import type { Task } from '@/types/task';
 import type { Resource, ResourceAssignment } from '@/types/resource';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -91,6 +92,7 @@ eq('05 de cel-weergave hangt op dezelfde join', resourceCellValue(task('t1'), ct
 
 if (diffs.length === 0) {
   console.log(`OK  view-index: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  view-index: ${diffs.length} afwijking(en) van ${checks}`);

@@ -51,6 +51,7 @@ import type { StepIndex } from '@/services/ifc/foreign/stepScanner';
 import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
 import { classify } from '@/services/ifc/foreign/classify';
 import type { MergePhase2Case } from '@/services/ifc/foreign/mergeWriter';
+import { checkVoltooid } from './checkVoltooid';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const reseed = installDeterminism();
@@ -506,4 +507,5 @@ if (others.length > 0) {
 }
 if (others.length > 0 || ownRefused.length > 0) process.exit(1);
 console.log(`OK  ifc-foreign-merge-telling: ${asRead.n} pogingen over ${tally.size} bestanden; ${merges} merges: ${asRead.ok} geschreven, ${asRead.n - asRead.ok - asRead.appRejected - asRead.notApplicable - asRead.other} getypeerd geweigerd; ${asRead.appRejected} door app geweigerd, ${asRead.notApplicable} niet van toepassing, ${asRead.other} anders (${seconds} s)`);
+checkVoltooid();
 process.exit(0);

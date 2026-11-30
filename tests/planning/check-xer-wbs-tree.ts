@@ -4,6 +4,7 @@ import { solveProject } from '@/engine/scheduler/solveProject';
 import { solveInputFor } from '@/engine/scheduler/solveInput';
 import { computeViewRows, type ViewContext, type ViewRowOpts } from '@/engine/view/visibleRows';
 import type { Task } from '@/types/task';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -136,3 +137,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  XER-WBS-boom: ${checks} checks (wortel, numerieke siblingvolgorde, boomvolgorde, rollup, raster)`);
+checkVoltooid();

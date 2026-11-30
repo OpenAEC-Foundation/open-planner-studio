@@ -30,6 +30,7 @@ import {
   buildNestedCfb, buildVarMetaBytes, encodeCompObjFileFormat, encodePropsEntries, encodePropsSingleByteEntry,
   mppTimestampBytes,
 } from './mppFixtures';
+import { checkVoltooid } from './checkVoltooid';
 
 installDOMParser();
 let checks = 0;
@@ -295,3 +296,4 @@ if (errors.length) {
 } else {
   console.log(`OK kalender-ms-wandeling: ${checks} controles groen`);
 }
+checkVoltooid();

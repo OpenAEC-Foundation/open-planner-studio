@@ -5,6 +5,7 @@ import {
 } from '@/services/recovery/recoveryStore';
 import { notifyRecoveryError } from '@/state/recoveryManifestNotice';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
+import { checkVoltooid } from './checkVoltooid';
 
 async function main(): Promise<void> {
   const routes = ['read', 'save', 'both', 'overlap', 'fallback'] as const;
@@ -20,6 +21,7 @@ async function main(): Promise<void> {
       }
     }
     console.log('OK  recovery-refused-later: vijf geïsoleerde routes groen');
+    checkVoltooid();
     process.exit(0);
   }
   if (!routes.some(name => name === route)) throw new Error(`Onbekende route: ${route}`);
@@ -120,6 +122,7 @@ async function main(): Promise<void> {
     process.exit(1);
   }
   console.log(`OK  recovery-refused-later/${route}: ${checks} checks — opslagbewijs en foutclassificatie`);
+  checkVoltooid();
 }
 
 await main();

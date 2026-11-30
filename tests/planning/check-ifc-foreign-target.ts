@@ -56,6 +56,7 @@ import { byteWrite, installNodeFileIpc } from './nodeFileIpc';
 import { openSecondTabOn } from './sameFileTabFixture';
 import { fakeScanWorker, fakeScanWorkerStats, LATE_MS } from './fakeScanWorker';
 import { brokenNameFiles, commentFile, dataKopBestanden, paramDataFile, solFile, solFileAllSplit, stringFile, terraFile, verstopteWandBestanden } from './ifcDoelBestanden';
+import { checkVoltooid } from './checkVoltooid';
 
 async function main(): Promise<void> {
   const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -2154,6 +2155,7 @@ async function main(): Promise<void> {
     process.exit(1);
   }
   console.log(`OK  ifc-foreign-target: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 }
 

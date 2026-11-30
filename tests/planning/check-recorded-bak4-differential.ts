@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   CSV_FIXTURE, CSV_FIXTURE_DATES_ONLY, CSV_FIXTURE_UNREADABLE_DATES, MSPDI_FIXTURE, P6XML_FIXTURE,
 } from '../fixtures/recordedTimesFormats';
+import { checkVoltooid } from './checkVoltooid';
 
 declare const process: { env: Record<string, string | undefined>; cwd(): string; exit(code: number): never };
 
@@ -214,6 +215,7 @@ if (!existsSync(crawl)) {
 rmSync(workDir, { recursive: true, force: true });
 if (diffs.length === 0) {
   console.log(`OK  recorded-bak4-differential: ${checks} checks groen`);
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  recorded-bak4-differential: ${diffs.length} afwijking(en) van ${checks}`);

@@ -6,6 +6,7 @@ import {
 import { parseZipEntries } from '@/services/zip';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { Task } from '@/types/task';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -349,3 +350,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK voortgangsblad-xlsx-schrijver (#27): ${checks} checks groen`);
+checkVoltooid();

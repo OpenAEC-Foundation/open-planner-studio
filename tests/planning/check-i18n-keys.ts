@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -64,6 +65,7 @@ for (const [label, source] of green) {
 
 if (diffs.length === 0) {
   console.log(`OK  i18n-keys: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  i18n-keys: ${diffs.length} afwijking(en) van ${checks}`);

@@ -1,6 +1,7 @@
 import { useAppStore } from '@/state/appStore';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { encodeBandKey } from '@/engine/view/visibleRows';
+import { checkVoltooid } from './checkVoltooid';
 
 const S = () => useAppStore.getState();
 let fails = 0;
@@ -76,4 +77,5 @@ S().collapseAllGroups();
 check(S().view.collapsedGroupKeys.length === 0, 'collapseAllGroups zonder groepering is een no-op');
 
 console.log(fails === 0 ? 'BAND-COLLAPSE: alles groen' : `BAND-COLLAPSE: ${fails} fout(en)`);
+checkVoltooid();
 process.exit(fails === 0 ? 0 : 1);

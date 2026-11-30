@@ -17,6 +17,7 @@ import type { WorkCalendar } from '@/types/calendar';
 import type { Sequence } from '@/types/sequence';
 import { historyDepthsForActiveScope } from '@/state/sessionHistory';
 import { legacyCpmOptions, opsSolveInput } from './legacySolveOptions';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -202,6 +203,7 @@ eq('en meldt het verlies (eerste keer voor dit document)',
 // ── Uitkomst ──────────────────────────────────────────────────────────────
 if (diffs.length === 0) {
   console.log(`OK  leveling-delay-units: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  leveling-delay-units: ${diffs.length} afwijking(en) van ${checks}`);

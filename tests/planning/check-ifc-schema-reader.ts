@@ -4,6 +4,7 @@ import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readIFC } from '@/services/ifc/ifcReader';
 import type { ImportResult } from '@/services/importTypes';
 import { buildRichSchemaProject } from './ifcSchemaFixture';
+import { checkVoltooid } from './checkVoltooid';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const ROOT = join(HERE, '..', '..');
@@ -257,3 +258,4 @@ if (fails.length) {
   process.exit(1);
 }
 console.log(`OK check-ifc-schema-reader: ${checks}/${checks} groen`);
+checkVoltooid();

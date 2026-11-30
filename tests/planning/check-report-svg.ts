@@ -23,6 +23,7 @@ import { paginateVectorToPdfBytes } from '@/services/print/paginateVector';
 import { buildPrintRows, measureTableColumnWidths, measureTaskNameColumnWidth, nameCellFont } from '@/services/print/printPreview';
 import type { PdfVectorDraw2D } from '@/services/pdf/pdfVectorDraw2d';
 import type { Task } from '@/types/task';
+import { checkVoltooid } from './checkVoltooid';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -522,3 +523,4 @@ if (failures > 0) {
   process.exit(1);
 }
 console.log('OK report-svg: SVG-papier = zelfde tekenopdrachten en bladen als de PDF; delen klikbaar');
+checkVoltooid();

@@ -27,6 +27,7 @@ import type { DocumentPayload } from '@/state/documentContract';
 import type { OpenedImport } from '@/services/importTypes';
 import type { WorkCalendar } from '@/types/calendar';
 import { installDOMParser } from './xmldom-shim';
+import { checkVoltooid } from './checkVoltooid';
 
 declare const process: { exit(code: number): never };
 
@@ -144,3 +145,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(`OK  check-mspdi-uitzondering-hele-dag: ${checks} controles groen`);
+checkVoltooid();

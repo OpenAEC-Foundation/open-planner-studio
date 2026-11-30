@@ -6,6 +6,7 @@ import { exportP6TruncatedNotice } from '@/state/slices/fileSlice';
 import type { ImportResult } from '@/services/importTypes';
 import type { Sequence } from '@/types/sequence';
 import { installDOMParser } from './xmldom-shim';
+import { checkVoltooid } from './checkVoltooid';
 
 declare const process: { exitCode?: number };
 installDOMParser();
@@ -216,3 +217,4 @@ if (fails.length > 0) {
 } else {
   console.log(`OK  p6xml-writer-p6: ${checks} controles groen (P6-vorm, round-trip, oude vorm leesbaar)`);
 }
+checkVoltooid();

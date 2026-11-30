@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkVoltooid } from './checkVoltooid';
 
 let passed = 0;
 let failed = 0;
@@ -49,3 +50,4 @@ try {
 }
 console.log(passed + ' groen, ' + failed + ' rood');
 if (failed) process.exit(1);
+checkVoltooid();

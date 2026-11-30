@@ -25,6 +25,7 @@ import {
   projectOverviewCloseButtonId,
   projectOverviewCloseFocusTarget,
 } from '@/components/layout/DocumentChrome/projectOverviewFocus';
+import { checkVoltooid } from './checkVoltooid';
 
 async function main(): Promise<void> {
   const deferredAnimationFrames: FrameRequestCallback[] = [];
@@ -481,6 +482,7 @@ async function main(): Promise<void> {
     process.exit(1);
   }
   console.log(`OK  document-tab-navigation: alle ${checks} checks groen`);
+  checkVoltooid();
 }
 
 await main();

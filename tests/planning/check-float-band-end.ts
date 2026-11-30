@@ -7,6 +7,7 @@ import type { Draw2D } from '@/services/pdf/draw2d';
 import type { WorkCalendar } from '@/types/calendar';
 import type { TaskTime } from '@/types/task';
 import { parseInstant } from '@/utils/dateUtils';
+import { checkVoltooid } from './checkVoltooid';
 
 const S = () => useAppStore.getState();
 
@@ -180,6 +181,7 @@ function dayScenario(holidays: WorkCalendar['holidays'] = []): string {
 
 if (diffs.length === 0) {
   console.log(`OK  float-band-end: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  float-band-end: ${diffs.length} afwijking(en) van ${checks}`);

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { installBrowserStubs, installDeterminism } from './ifcPariteitKern';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
 import { installNodeFileIpc } from './nodeFileIpc';
+import { checkVoltooid } from './checkVoltooid';
 
 async function main(): Promise<void> {
   installBrowserStubs();
@@ -1639,6 +1640,7 @@ async function main(): Promise<void> {
   for (const diff of diffs) console.log(`XX ${diff}`);
   console.log(`one-file-one-tab: ${checks} controles, ${diffs.length} afwijkingen`);
   if (diffs.length) process.exitCode = 1;
+  checkVoltooid();
 }
 
 await main();

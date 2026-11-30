@@ -7,6 +7,7 @@ import { calendarHasHolidayIssue, holidayIssue, withCanonicalHolidayEnds } from 
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { createDefaultCalendar, createNewCalendar } from '@/engine/calendar/defaultCalendar';
 import { parseDate } from '@/utils/dateUtils';
+import { checkVoltooid } from './checkVoltooid';
 
 const failures: string[] = [];
 let checks = 0;
@@ -177,3 +178,4 @@ if (failures.length > 0) {
 } else {
   console.log(`OK calendar-dialog-commits: ${checks} controles groen`);
 }
+checkVoltooid();

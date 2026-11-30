@@ -4,6 +4,7 @@ import { readP6XML } from '@/services/p6/p6xmlReader';
 import { writeP6XML } from '@/services/p6/p6xmlWriter';
 import { useAppStore } from '@/state/appStore';
 import { installDOMParser } from './xmldom-shim';
+import { checkVoltooid } from './checkVoltooid';
 
 declare const process: { exitCode?: number };
 installDOMParser();
@@ -113,3 +114,4 @@ if (fails.length) {
 } else {
   console.log(`OK  check-p6xml-constraint-labels: ${checks} checks (PMXML-labels + CS_-tokens, round-trip, herberekening)`);
 }
+checkVoltooid();

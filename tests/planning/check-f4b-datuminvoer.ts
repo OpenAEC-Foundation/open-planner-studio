@@ -10,6 +10,7 @@ import { taskDateClock, taskDateLabel } from '@/utils/taskDateLabel';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { WorkCalendar, WorkTimeBands } from '@/types/calendar';
 import type { Task, TaskTime } from '@/types/task';
+import { checkVoltooid } from './checkVoltooid';
 
 declare const process: { exit(code: number): never };
 
@@ -125,4 +126,5 @@ if (failures.length > 0) {
 }
 console.log(`   OK ${checks} controles op de datuminvoer (F4b, §3.6)`);
 console.log('\nTOTAAL: alles groen');
+checkVoltooid();
 process.exit(0);

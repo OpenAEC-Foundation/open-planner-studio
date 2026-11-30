@@ -3,6 +3,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:f
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { checkVoltooid } from './checkVoltooid';
 
 (globalThis as unknown as { document: { documentElement: { dir: string; lang: string } } }).document = {
   documentElement: { dir: 'ltr', lang: 'en' },
@@ -82,3 +83,4 @@ for (const file of devLinkImporters) {
 }
 
 if (failures > 0) process.exit(1);
+checkVoltooid();

@@ -6,6 +6,7 @@ import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { WORK_RULES } from '@/types/workRule';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -142,4 +143,5 @@ for (const rule of WORK_RULES) {
 
 console.log(`${checks} checks, ${diffs.length} afwijkingen`);
 for (const d of diffs) console.log(`XX ${d}`);
+checkVoltooid();
 process.exit(diffs.length ? 1 : 0);

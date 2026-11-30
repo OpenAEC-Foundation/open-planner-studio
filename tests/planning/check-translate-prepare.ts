@@ -3,6 +3,7 @@ import {
 } from '../../scripts/translate/common';
 import { buildUiPackages, packageText, selectUnits, termsFor, type UiItem } from '../../scripts/translate/ui';
 import type { JsonObject } from '../../scripts/i18n-tools';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -115,6 +116,7 @@ const ok = (label: string, cond: boolean) => { checks++; if (!cond) diffs.push(l
 
 if (diffs.length === 0) {
   console.log(`OK  translate-prepare: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  translate-prepare: ${diffs.length} afwijking(en) van ${checks}`);

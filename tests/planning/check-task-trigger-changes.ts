@@ -2,6 +2,7 @@ import './domStub';
 import { sameValue } from '@/utils/sameValue';
 import { createDefaultTaskTime, mergeTaskTime, taskTriggerChanges } from '@/utils/taskDefaults';
 import type { Task, TaskTime } from '@/types/task';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -75,7 +76,7 @@ eq('een CPM-uitvoerveld (earlyStart) is geen trigger',
     taskTriggerChanges(legacy, { ...legacy, time: mergeTaskTime(legacy.time, { completion: 0 }) }), none);
 }
 
-if (diffs.length === 0) { console.log(`OK  task-trigger-changes: alle checks groen (${checks})`); process.exit(0); }
+if (diffs.length === 0) { console.log(`OK  task-trigger-changes: alle checks groen (${checks})`); checkVoltooid(); process.exit(0); }
 console.log(`XX  task-trigger-changes: ${diffs.length} afwijking(en) van ${checks}`);
 for (const d of diffs) console.log(`   - ${d}`);
 process.exit(1);

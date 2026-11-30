@@ -24,6 +24,7 @@ import {
 } from '@/utils/settingsStore';
 import { activityCodeColumnId, customFieldColumnId, taskColumnId } from '@/engine/taskGrid/fieldIds';
 import { bootstrapTaskGridPreferences } from '@/state/taskGridBootstrap';
+import { checkVoltooid } from './checkVoltooid';
 
 async function main(): Promise<void> {
   const diffs: string[] = [];
@@ -565,6 +566,7 @@ async function main(): Promise<void> {
     process.exit(1);
   }
   console.log(`OK task-grid-preferences: ${checks}/${checks} checks groen`);
+  checkVoltooid();
 }
 
 await main();

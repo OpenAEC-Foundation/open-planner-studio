@@ -6,6 +6,7 @@ import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { ExternalLink, Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import type { ReportContext } from '@/engine/reports/reportCommon';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 const failures: string[] = [];
@@ -100,3 +101,4 @@ if (failures.length) {
   process.exit(1);
 }
 console.log(`OK external-summary: ${checks}/${checks}`);
+checkVoltooid();

@@ -5,6 +5,7 @@ import { disableExtension, enableExtension, getActivePlugins, loadAllExtensions,
 import { removeExtension } from '@/extensions/extensionService';
 import { parseExtensionManifest } from '@/extensions/validation';
 import { useAppStore } from '@/state/appStore';
+import { checkVoltooid } from './checkVoltooid';
 
 async function main(): Promise<void> {
   const diffs: string[] = [];
@@ -202,6 +203,7 @@ async function main(): Promise<void> {
 
   if (diffs.length === 0) {
     console.log(`OK  extension-lifecycle: alle checks groen (${checks})`);
+    checkVoltooid();
     process.exit(0);
   } else {
     console.log(`XX  extension-lifecycle: ${diffs.length} afwijking(en) van ${checks}`);

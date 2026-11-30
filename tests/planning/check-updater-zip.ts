@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -30,3 +31,4 @@ eq('Cargo.toml: directe zip zonder standaardfeatures', /default-features\s*=\s*f
 for (const diff of diffs) console.log(`XX ${diff}`);
 console.log(`updater-zip: ${checks} controles, ${diffs.length} afwijkingen`);
 if (diffs.length) process.exitCode = 1;
+checkVoltooid();

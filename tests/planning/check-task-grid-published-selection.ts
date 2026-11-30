@@ -10,6 +10,7 @@ import { taskColumnId } from '@/engine/taskGrid/fieldIds';
 import { GHOST_ROW_KEY } from '@/engine/taskGrid/ghostRow';
 import type { ViewRow } from '@/engine/view/visibleRows';
 import type { Task } from '@/types/task';
+import { checkVoltooid } from './checkVoltooid';
 
 // Voer de ECHTE setSelection-updater uit, zonder een productie-API alleen voor tests te maken.
 // Een verplaatste/meervoudige callback faalt expliciet. De browsertest bewaakt React en toetsen.
@@ -126,3 +127,4 @@ if (process.env.OPS_SELECTION_CONTRACT_OUT) {
   writeFileSync(process.env.OPS_SELECTION_CONTRACT_OUT, `${JSON.stringify(report, null, 2)}\n`);
 }
 console.log(`OK TaskGridSurface publicatieselectie: ${cases} randgevallen; ${JSON.stringify(budgets)}`);
+checkVoltooid();

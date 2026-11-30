@@ -9,6 +9,7 @@ import { renderReport } from '@/services/print/printPreview';
 import type { Draw2D } from '@/services/pdf/draw2d';
 import type { ViewRow } from '@/engine/view/visibleRows';
 import type { Task } from '@/types/task';
+import { checkVoltooid } from './checkVoltooid';
 
 const S = () => useAppStore.getState();
 
@@ -139,6 +140,7 @@ function renderPrint(task: Task, showCompletion: boolean): Fill[] {
 
 if (diffs.length === 0) {
   console.log(`OK  summary-bar-progress: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  summary-bar-progress: ${diffs.length} afwijking(en) van ${checks}`);

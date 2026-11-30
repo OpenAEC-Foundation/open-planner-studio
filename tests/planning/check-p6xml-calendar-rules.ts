@@ -4,6 +4,7 @@ import type { ImportResult } from '@/services/importTypes';
 import { solveProject } from '@/engine/scheduler/solveProject';
 import { opsSolveInput } from './legacySolveOptions';
 import { installDOMParser } from './xmldom-shim';
+import { checkVoltooid } from './checkVoltooid';
 
 declare const process: { exitCode?: number };
 installDOMParser();
@@ -109,3 +110,4 @@ if (fails.length > 0) {
 } else {
   console.log(`OK  p6xml-calendar-rules: ${checks} controles groen`);
 }
+checkVoltooid();

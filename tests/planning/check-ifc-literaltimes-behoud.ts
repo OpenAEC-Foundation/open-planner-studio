@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installBrowserStubs, installDeterminism } from './ifcPariteitKern';
+import { checkVoltooid } from './checkVoltooid';
 
 async function main(): Promise<void> {
   const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -452,6 +453,7 @@ async function main(): Promise<void> {
     process.exit(1);
   }
   console.log(`OK  ifc-literaltimes-behoud: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 }
 

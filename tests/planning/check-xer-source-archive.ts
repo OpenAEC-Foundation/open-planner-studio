@@ -9,6 +9,7 @@ import {
   sha256Hex,
   withXerArchiveDocumentView,
 } from '@/services/xerSourceArchive';
+import { checkVoltooid } from './checkVoltooid';
 
 declare const process: { exit(code: number): never };
 
@@ -172,6 +173,7 @@ equal('16 latere caller-mutatie werkt niet als alias door in de immutable docume
 
 if (failures.length === 0) {
   console.log(`OK  xer-source-archive: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  xer-source-archive: ${failures.length} afwijking(en) van ${checks}`);

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { placeFileExclusive, type PlaceFileOutcome } from '@/services/fileAccess/placeFileExclusive';
+import { checkVoltooid } from './checkVoltooid';
 
 let passed = 0;
 let failed = 0;
@@ -89,6 +90,7 @@ async function main() {
 
   console.log(`\n${passed} OK, ${failed} XX`);
   if (failed > 0) process.exit(1);
+  checkVoltooid();
 }
 
 await main();

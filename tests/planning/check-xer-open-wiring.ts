@@ -8,6 +8,7 @@ import { writeIFC } from '@/services/ifc/ifcWriter';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { TASK_TYPES_HELP_ARTICLE_ID } from '@/state/helpArticles';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -467,3 +468,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  XER-open-wiring: alle ${checks} centrale open/document/recovery-checks groen`);
+checkVoltooid();

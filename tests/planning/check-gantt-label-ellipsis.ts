@@ -6,6 +6,7 @@ import { useAppStore } from '@/state/appStore';
 import { GanttRenderer } from '@/engine/renderer/GanttRenderer';
 import type { ViewRow } from '@/engine/view/visibleRows';
 import type { Task } from '@/types/task';
+import { checkVoltooid } from './checkVoltooid';
 
 const S = () => useAppStore.getState();
 
@@ -296,6 +297,7 @@ if (rectKort && rectLang) {
 
 if (diffs.length === 0) {
   console.log(`OK  gantt-label-ellipsis: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  gantt-label-ellipsis: ${diffs.length} afwijking(en) van ${checks}`);

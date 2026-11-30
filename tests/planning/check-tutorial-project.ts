@@ -16,6 +16,7 @@ import {
   buildTutorialProject, collectStageFacts, STAGE_IDS, TASKS, RESOURCES, BOUWVAK_REGION,
   type StageFacts, type StageId, type TaskKey, type TutorialBuild,
 } from '../../scripts/tutorial-project';
+import { checkVoltooid } from './checkVoltooid';
 
 const S = () => useAppStore.getState();
 const diffs: string[] = [];
@@ -1009,6 +1010,7 @@ async function main(): Promise<void> {
 
   await whatIfs(nl);
   for (const build of [nl, en]) await tut6Stages(build);
+  checkVoltooid();
 }
 
 function taskIdOf(key: TaskKey): string {
@@ -1179,6 +1181,7 @@ async function tut6Stages(build: TutorialBuild): Promise<void> {
 await main().then(() => {
   if (diffs.length === 0) {
     console.log(`OK  tutorial-project: alle checks groen (${checks})`);
+    checkVoltooid();
     process.exit(0);
   } else {
     console.log(`XX  tutorial-project: ${diffs.length} afwijking(en) van ${checks}`);

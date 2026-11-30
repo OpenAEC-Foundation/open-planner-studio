@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { checkOptionalDocLang, optionalLangReportLine, type OptionalLangInput } from '../../scripts/lib/docs-translations';
 import { structureHash } from '../../scripts/lib/docs-structure';
 import { resolveHelpImagePath } from '@/utils/helpManifest';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -119,3 +120,4 @@ try {
 
 if (diffs.length === 0) console.log(`OK: docs-vertalingen (poort 12) — ${checks} checks groen`);
 else { console.log(`XX docs-vertalingen (poort 12) — ${diffs.length} van ${checks} checks rood:`); for (const d of diffs) console.log(`  - ${d}`); process.exit(1); }
+checkVoltooid();

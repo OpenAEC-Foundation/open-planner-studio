@@ -42,6 +42,7 @@ import type { ExternalLink } from '@/types/task';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join as joinPath, resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkVoltooid } from './checkVoltooid';
 
 async function main(): Promise<void> {
   const S = () => useAppStore.getState();
@@ -1579,6 +1580,7 @@ async function main(): Promise<void> {
 
   if (diffs.length === 0) {
     console.log(`OK  recorded-dates: alle checks groen (${checks})`);
+    checkVoltooid();
     process.exit(0);
   } else {
     console.log(`XX  recorded-dates: ${diffs.length} afwijking(en) van ${checks}`);

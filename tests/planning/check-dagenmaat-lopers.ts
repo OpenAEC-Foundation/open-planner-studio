@@ -5,6 +5,7 @@ import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { workdayDateOfInstant } from '@/engine/calendar/workdayRules';
 import { formatInstant, parseInstant, MS_PER_DAY } from '@/utils/dateUtils';
 import type { WorkCalendar, WorkTimeBands } from '@/types/calendar';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -307,3 +308,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  dagenmaat-lopers: alle checks groen (${checks}; ${samples} willekeurige lopen, slechtste verhouding tot de foutgrens ${worstRatio.toFixed(3)})`);
+checkVoltooid();

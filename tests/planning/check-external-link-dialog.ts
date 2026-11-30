@@ -7,6 +7,7 @@ import {
 } from '@/components/dialogs/ExternalLinkDialog';
 import type { ExternalLink } from '@/types/task';
 import { formatExternalLagShort, parseExternalLagInput } from '@/engine/taskGrid/relationFormat';
+import { checkVoltooid } from './checkVoltooid';
 
 const failures: string[] = [];
 let checks = 0;
@@ -98,3 +99,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(`OK external-link-dialog: ${checks}/${checks}`);
+checkVoltooid();

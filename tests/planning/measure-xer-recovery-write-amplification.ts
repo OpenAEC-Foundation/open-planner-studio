@@ -1,5 +1,6 @@
 import { clearRecovery, loadRecovery, saveRecovery } from '@/services/recovery/recoveryStore';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
+import { checkVoltooid } from './checkVoltooid';
 
 declare const process: { exit(code: number): never };
 
@@ -76,6 +77,7 @@ if (
   && metadataRecovery.activeDocumentId === changed[1]!.id
 ) {
   console.log('OK  X9 delta-recovery: één mutatie schrijft één IFC-record; actieve-tabwissel is manifest-only');
+  checkVoltooid();
   process.exit(0);
 }
 console.log(

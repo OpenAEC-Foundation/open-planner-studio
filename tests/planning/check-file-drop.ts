@@ -1,3 +1,4 @@
+import { checkVoltooid } from './checkVoltooid';
 async function main(): Promise<void> {
   // Slepen en neerzetten van bestanden (issue #771): de ontvangstkant en de route naar Bestand → Openen.
   //
@@ -322,6 +323,7 @@ async function main(): Promise<void> {
   }
 
   console.log(failures === 0 ? 'file-drop: alles groen' : `file-drop: ${failures} fout(en)`);
+  checkVoltooid();
   process.exit(failures === 0 ? 0 : 1);
 }
 

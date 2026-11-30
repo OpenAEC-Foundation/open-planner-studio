@@ -17,6 +17,7 @@ import { readbackDifference } from './ifcReadbackEquality';
 import { changedScopes, pristineDomain } from '@/services/ifc/foreign/lossCheck';
 import { planningCanon, planningDifference } from '@/services/ifc/foreign/planningCanon';
 import { sourceFormWhereUnchanged } from '@/services/ifc/foreign/sourceForm';
+import { checkVoltooid } from './checkVoltooid';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const reseed = installDeterminism();
@@ -364,3 +365,4 @@ await check('1709: twee lezingen van dezelfde bron: canon gelijk, de melding noe
 
 console.log(`Voorbereid schrijfresultaat: ${passed} geslaagd, ${failed} mislukt.`);
 if (failed) process.exitCode = 1;
+checkVoltooid();

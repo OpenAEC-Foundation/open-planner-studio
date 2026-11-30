@@ -6,6 +6,7 @@ import type { Task } from '@/types/task';
 import type { SequenceType } from '@/types/sequence';
 import type { WorkCalendar } from '@/types/calendar';
 import { opsSolveInput } from './legacySolveOptions';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -253,6 +254,7 @@ for (const hourMode of [true, false]) {
 
 if (diffs.length === 0) {
   console.log(`OK  calendar-mirror: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  calendar-mirror: ${diffs.length} afwijking(en) van ${checks}`);

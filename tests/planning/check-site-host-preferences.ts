@@ -3,6 +3,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import { pathToFileURL } from 'node:url';
+import { checkVoltooid } from './checkVoltooid';
 
 async function main(): Promise<void> {
   type AnyRecord = Record<string, unknown>;
@@ -911,6 +912,7 @@ async function main(): Promise<void> {
   } else {
     console.log('\nTOTAAL: alles groen');
   }
+  checkVoltooid();
 }
 
 await main();

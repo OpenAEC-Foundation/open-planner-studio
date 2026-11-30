@@ -11,6 +11,7 @@ import {
 } from '../../scripts/translate/ui';
 import { checkPackage } from '../../scripts/translate/gates';
 import { LOCALES, serialize, type JsonObject } from '../../scripts/i18n-tools';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -252,6 +253,7 @@ const en: JsonObject = {
 
 if (diffs.length === 0) {
   console.log(`OK  translate-apply: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  translate-apply: ${diffs.length} afwijking(en) van ${checks}`);

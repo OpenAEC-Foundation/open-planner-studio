@@ -26,6 +26,7 @@ import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
 import { scanStep, type StepIndex } from '@/services/ifc/foreign/stepScanner';
 import { cloneDomain, openForeign, settle, tryMerge } from './ifcMergeKern';
 import { storeEdit } from './ifcAppRoute';
+import { checkVoltooid } from './checkVoltooid';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const started = performance.now();
@@ -474,3 +475,4 @@ if (diffs.length) {
   console.log(`XX telling op het verschil: ${diffs.length} van ${checks} checks rood`);
   process.exitCode = 1;
 } else console.log(`telling op het verschil: ${checks} checks groen`);
+checkVoltooid();

@@ -14,6 +14,7 @@ import { shownStart } from '@/utils/taskDates';
 import type { MilestoneKind, Task } from '@/types/task';
 import type { SequenceType } from '@/types/sequence';
 import type { WorkCalendar } from '@/types/calendar';
+import { checkVoltooid } from './checkVoltooid';
 
 const failures: string[] = [];
 let checks = 0;
@@ -345,6 +346,7 @@ for (const [blockEnd, snap, expected] of [[30, 60, '2026-09-09T00:30'], [10, 15,
 
 if (failures.length === 0) {
   console.log(`OK  milestone-drag: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  milestone-drag: ${failures.length} afwijking(en) van ${checks}`);

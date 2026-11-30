@@ -9,6 +9,7 @@ import { makeBands } from '@/utils/effectiveWorkTime';
 import type { WorkCalendar } from '@/types/calendar';
 import type { CellEditIntent } from '@/types/taskGrid';
 import type { Task } from '@/types/task';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 const failures: string[] = [];
@@ -135,3 +136,4 @@ for (const [actualFinish, applied] of [
 for (const failure of failures) console.log('XX ' + failure);
 console.log('F1-statusregel: ' + checks + ' controles, ' + failures.length + ' fouten');
 if (failures.length) process.exit(1);
+checkVoltooid();

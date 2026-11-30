@@ -3,6 +3,7 @@ import { documentFingerprint, type FingerprintInput } from '@/services/library/p
 import { createDefaultProject } from '@/state/defaults';
 import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 import type { AppState } from '@/state/appStore';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -96,6 +97,7 @@ console.log('-- check-mutation-seq: de vingerafdruk --');
 
 if (diffs.length === 0) {
   console.log(`OK  check-mutation-seq: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  check-mutation-seq: ${diffs.length} afwijking(en) van ${checks}`);

@@ -14,6 +14,7 @@ import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Sequence } from '@/types/sequence';
 import type { Resource } from '@/types/resource';
+import { checkVoltooid } from './checkVoltooid';
 
 declare const process: { exit(code: number): never };
 
@@ -165,6 +166,7 @@ eq('P6 XML openen: de profielmelding zoals bij XER', [own?.messageKey, own?.para
 
 if (diffs.length === 0) {
   console.log(`OK  p6xml-export-loss: ${checks} checks groen`);
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  p6xml-export-loss: ${diffs.length} afwijking(en) van ${checks}`);

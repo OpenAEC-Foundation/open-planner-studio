@@ -14,6 +14,7 @@ import { makeSectionedRenderReport } from '@/services/pdf/pdfTable';
 import { paginateVectorToPdfBytes } from '@/services/print/paginateVector';
 import { parseReportFontChoice } from '@/utils/reportSettings';
 import { assembleReportMeasureFonts, measureReportText, type ReportFontkitFont } from '@/services/pdf/reportTextMeasure';
+import { checkVoltooid } from './checkVoltooid';
 
 async function main(): Promise<void> {
   const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -366,6 +367,7 @@ async function main(): Promise<void> {
     process.exit(1);
   }
   console.log('OK check-custom-report-font: eigen lettertype lezen, weigeren, kiezen en inbedden');
+  checkVoltooid();
 }
 
 await main();

@@ -15,6 +15,7 @@ import {
   type DateCommitMode,
   type SegState,
 } from '@/components/common/DateTextInput';
+import { checkVoltooid } from './checkVoltooid';
 
 let failures = 0;
 function check(name: string, cond: boolean): void {
@@ -224,5 +225,6 @@ if (failures > 0) {
   process.exit(1);
 } else {
   console.log('\nTOTAAL: alles groen');
+  checkVoltooid();
   process.exit(0);
 }

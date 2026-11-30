@@ -10,6 +10,7 @@ import {
   pruneSessionHistory,
   type SessionHistoryEvent,
 } from '@/state/sessionHistory';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -111,6 +112,7 @@ const newestFirst = (events: readonly SessionHistoryEvent[]) => [...events].sort
 
 if (diffs.length === 0) {
   console.log(`OK  undo-memory-cap: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  undo-memory-cap: ${diffs.length} afwijking(en) van ${checks}`);

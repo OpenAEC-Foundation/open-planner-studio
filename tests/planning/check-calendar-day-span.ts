@@ -9,6 +9,7 @@ import { effectiveCalendarOf, effHoursPerDay } from '@/utils/taskDuration';
 import { shownFinish, shownStart } from '@/utils/taskDates';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Task, TaskTime } from '@/types/task';
+import { checkVoltooid } from './checkVoltooid';
 
 const S = () => useAppStore.getState();
 
@@ -133,3 +134,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`check-calendar-day-span: ${checks} controles groen`);
+checkVoltooid();

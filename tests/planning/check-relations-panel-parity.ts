@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { checkVoltooid } from './checkVoltooid';
 
 type SourceReference = Readonly<{
   file: string;
@@ -152,3 +153,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(`OK relations-panel-parity: ${checks}/${checks} checks groen`);
+checkVoltooid();

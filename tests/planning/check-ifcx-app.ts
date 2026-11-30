@@ -49,6 +49,7 @@ import type { FeatureFlagValues } from '@/utils/featureFlags';
 import { loadFeatureFlags, saveFeatureFlags } from '@/utils/settingsStore';
 import type { FileRef } from '@/services/fileAccess';
 import type { Task } from '@/types/task';
+import { checkVoltooid } from './checkVoltooid';
 
 installDeterminism();
 await loadStore();
@@ -2095,3 +2096,4 @@ await check('de flag ifcx gaat uit midden in een poging, op elk wachtpunt: de ui
 
 console.log(`\nIFCX in de app: ${passed} proeven geslaagd, ${failed} fouten`);
 if (failed > 0) process.exit(1);
+checkVoltooid();

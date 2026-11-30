@@ -25,6 +25,7 @@ import {
   buildNestedCfb, buildVarMetaBytes, concatBytes, encodeCompObjFileFormat, encodePropsEntries,
   encodePropsSingleByteEntry, minimalMpp14Bytes, mppTimestampBytes, type CfbTreeNode,
 } from './mppFixtures';
+import { checkVoltooid } from './checkVoltooid';
 
 declare const process: { exitCode?: number };
 const S = () => useAppStore.getState();
@@ -754,6 +755,7 @@ async function main(): Promise<void> {
   numericBaseline.tasks[0].vars = { 27: int32(4800), 43: emptyDates[2][1] };
   numericBaseline.assignments[0].vars = { 32: double(500), 146: emptyDates[3][1] };
   eq('7 duur en kosten naast lege datums blijven tellen, dezelfde baseline één keer', (await readFixture(numericBaseline)).msProjectReport?.baselines, 1);
+  checkVoltooid();
 }
 
 await main().then(() => {

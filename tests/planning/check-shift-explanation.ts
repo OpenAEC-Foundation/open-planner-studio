@@ -8,6 +8,7 @@ import { builtInProfile } from '@/engine/scheduler/conventions/registry';
 import { isLeafTask } from '@/utils/taskHierarchy';
 import type { ShiftReason } from '@/engine/scheduler/shiftExplanation';
 import type { Task } from '@/types/task';
+import { checkVoltooid } from './checkVoltooid';
 
 type Store = ReturnType<typeof createAppStoreContext>['store'];
 
@@ -585,3 +586,4 @@ if (failed.length) {
 }
 
 console.log('OK  check-shift-explanation');
+checkVoltooid();

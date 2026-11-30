@@ -11,6 +11,7 @@ import { MINUTE_MODEL_TIME_MODEL } from '@/state/migrations/minuteModel';
 import { shownStart, shownFinish } from '@/utils/taskDates';
 import { ATTRIBUTE } from '@/services/ifc/ifcx/profile';
 import { loadStore } from './ifcAppRoute';
+import { checkVoltooid } from './checkVoltooid';
 
 const dir = join(dirname(fileURLToPath(import.meta.url)), '../fixtures/ifcx/planningsimport');
 const fixture = (name: string) => readFileSync(join(dir, name + '.ifcx'));
@@ -244,3 +245,4 @@ assert.throws(() => read('ongeldig-veld'), (error: unknown) => {
   return true;
 });
 console.log('OK vreemde IFCX-planning, laadgrens, herkomst, identiteiten, brongegevens en eigen weigeringen');
+checkVoltooid();

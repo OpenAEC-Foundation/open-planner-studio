@@ -21,6 +21,7 @@ import type { GanttAxis } from '@/engine/renderer/timeAxis';
 import type { HistogramSeries, HistogramPickerItem } from '@/engine/renderer/HistogramRenderer';
 import type { TraceMode } from '@/state/slices/types';
 import { buildRecordedTime, cpmResultFromRecorded } from '@/engine/scheduler/recordedDates';
+import { checkVoltooid } from './checkVoltooid';
 
 const S = () => useAppStore.getState();
 
@@ -613,6 +614,7 @@ eq('35 secundair: eigen scrollX', optsSecondary.view.scrollX, 400);
 
 if (diffs.length === 0) {
   console.log(`OK  gantt-render-options: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  gantt-render-options: ${diffs.length} afwijking(en) van ${checks}`);

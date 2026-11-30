@@ -13,6 +13,7 @@ import {
   buildEdgeCalendarProject, buildEmptySchemaProject, buildRichSchemaProject, buildXerSchemaProject,
   RICH_NEGATIVE_TOTAL_FLOAT,
 } from './ifcSchemaFixture';
+import { checkVoltooid } from './checkVoltooid';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const ROOT = join(HERE, '..', '..');
@@ -154,3 +155,4 @@ if (fails.length) {
   process.exit(1);
 }
 console.log(`OK check-ifc-schema: ${checks} toetsen groen (${seen.entities.size} entiteittypen, ${seen.schemas.size} schema's, ${publicFiles.length} publieke voorbeelden)`);
+checkVoltooid();

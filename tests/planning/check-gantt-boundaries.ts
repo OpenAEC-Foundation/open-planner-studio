@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -127,3 +128,4 @@ if (diffs.length === 0) {
   for (const diff of diffs) console.log(`  - ${diff}`);
   process.exit(1);
 }
+checkVoltooid();

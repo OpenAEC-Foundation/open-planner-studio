@@ -15,6 +15,7 @@ import type { Sequence } from '@/types/sequence';
 import type { Project } from '@/types/project';
 import type { WorkCalendar } from '@/types/calendar';
 import type { ImportResult } from '@/services/importTypes';
+import { checkVoltooid } from './checkVoltooid';
 
 const writeCSV: typeof writeCSVForLocale = (...args) => {
   args[9] = 'nl-NL';
@@ -411,6 +412,7 @@ const lagsByLink = (r: ImportResult) => {
 
 if (diffs.length === 0) {
   console.log(`OK  csv-import-check: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  csv-import-check: ${diffs.length} afwijking(en) van ${checks}`);

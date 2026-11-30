@@ -17,6 +17,7 @@ import type { Task } from '@/types/task';
 import type { Project } from '@/types/project';
 import type { Resource } from '@/types/resource';
 import { installDOMParser } from './xmldom-shim';
+import { checkVoltooid } from './checkVoltooid';
 
 declare const process: { exit(code: number): never };
 
@@ -204,4 +205,5 @@ const isoHours = (minutes: number) => `PT${Math.floor(minutes / 60)}H${minutes %
 
 console.log(`check-mspdi-export-klok-capaciteit-drempel: ${checks} controles, ${failures.length} fout`);
 for (const f of failures) console.log(`XX ${f}`);
+checkVoltooid();
 process.exit(failures.length === 0 ? 0 : 1);

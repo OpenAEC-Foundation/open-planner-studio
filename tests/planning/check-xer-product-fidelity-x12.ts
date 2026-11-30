@@ -48,6 +48,7 @@ import { solveOptionsFor } from '@/engine/scheduler/solveInput';
 import { builtInProfile, resolveConventions } from '@/engine/scheduler/conventions/registry';
 import { setConvention, withoutP6Semantics } from './p6SemanticsOff';
 import { p6SemanticsOff } from './p6SemanticsOff';
+import { checkVoltooid } from './checkVoltooid';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const REPORT = process.env.OPS_XER_FIDELITY_REPORT;
@@ -2709,3 +2710,4 @@ if (REPORT !== undefined) {
     console.log(`MEASURE ONLY X12 productfidelity: meetcommando voltooid; ${checks} corpusloze checks groen`);
   }
 } else console.log(`X12 PRODUCTGATE GREEN: ${checks} checks groen`);
+checkVoltooid();

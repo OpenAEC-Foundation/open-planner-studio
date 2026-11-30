@@ -2,6 +2,7 @@ import { readMSPDI } from '@/services/msproject/mspdiReader';
 import { writeMSPDI } from '@/services/msproject/mspdiWriter';
 import type { ImportResult } from '@/services/importTypes';
 import { installDOMParser } from './xmldom-shim';
+import { checkVoltooid } from './checkVoltooid';
 
 installDOMParser();
 let checks = 0;
@@ -73,3 +74,4 @@ if (failures.length) {
   process.exit(1);
 }
 console.log(`OK mspdi-baseline-kloktijden: ${checks}/${checks}`);
+checkVoltooid();

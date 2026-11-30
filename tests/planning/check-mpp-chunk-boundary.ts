@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkVoltooid } from './checkVoltooid';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const SRC_ROOT = join(HERE, '..', '..', 'src');
@@ -51,6 +52,7 @@ if (!dynamicImportFound) {
 
 if (diffs.length === 0) {
   console.log(`OK  mpp-chunk-boundary: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  mpp-chunk-boundary: ${diffs.length} afwijking(en) van ${checks}`);

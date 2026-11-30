@@ -18,6 +18,7 @@ import {
   type UserFileFs,
 } from '@/services/fileAccess/atomicWrite';
 import { compareFilePaths, type FileIdentityInfo, type FileIdentityFs } from '@/services/fileAccess/fileIdentity';
+import { checkVoltooid } from './checkVoltooid';
 
 declare const process: { exit(code: number): never; umask(): number };
 
@@ -602,6 +603,7 @@ async function main(): Promise<void> {
 
   if (diffs.length === 0) {
     console.log(`OK  user-file-write: alle checks groen (${checks})`);
+    checkVoltooid();
     process.exit(0);
   } else {
     console.log(`XX  user-file-write: ${diffs.length} afwijking(en) van ${checks}`);

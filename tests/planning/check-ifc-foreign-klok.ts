@@ -14,6 +14,7 @@ import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { openInStore, lengthen, lengthenedTask, storeEdit } from './ifcAppRoute';
 import { mergeProblems } from './ifcMergeKern';
 import { installDeterminism } from './ifcPariteitKern';
+import { checkVoltooid } from './checkVoltooid';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const RealDate = Date, realRandom = Math.random;
@@ -337,3 +338,4 @@ try {
 } finally { globalThis.Date = RealDate; Math.random = realRandom; }
 console.log(`IFC-klok: ${passed} proeven geslaagd, ${failed} fouten`);
 if (failed) process.exitCode = 1;
+checkVoltooid();

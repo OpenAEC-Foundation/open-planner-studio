@@ -3,6 +3,7 @@ import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/regis
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
+import { checkVoltooid } from './checkVoltooid';
 
 const DAY: WorkCalendar = { id: 'c', name: 'c', description: 'c', workDays: [1, 2, 3, 4, 5], workStartHour: 8, workEndHour: 16, hoursPerDay: 8, holidays: [] };
 const BAND = [{ start: 480, end: 960 }];
@@ -27,3 +28,4 @@ for (const base of ['p6', 'ops', 'msproject'] as const) {
 }
 if (fails) { console.log(`XX  p6-ff-day-hour: ${fails} ROOD`); process.exit(1); }
 console.log('OK  p6-ff-day-hour: alle profielen rekenen door (3)');
+checkVoltooid();

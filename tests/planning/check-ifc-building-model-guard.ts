@@ -13,6 +13,7 @@ import { indexOfStepDataSection } from '@/services/ifc/stepDataSection';
 import { brokenHeaderDataFiles, brokenNameFiles, DATA_KOP_VORMEN, metDataKop } from './ifcDoelBestanden';
 import nl from '@/i18n/locales/nl/common.json';
 import en from '@/i18n/locales/en/common.json';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 const failures: string[] = [];
@@ -115,5 +116,6 @@ async function main(): Promise<void> {
   console.log(`${checks - failures.length}/${checks} IFC-bouwmodelbeveiligingschecks groen`);
   for (const failure of failures) console.error(`XX ${failure}`);
   if (failures.length) process.exitCode = 1;
+  checkVoltooid();
 }
 await main().catch(error => { console.error(error); process.exitCode = 1; });

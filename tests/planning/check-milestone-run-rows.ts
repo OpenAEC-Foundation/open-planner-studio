@@ -12,6 +12,7 @@ import { createEmptyGridSelection, reconcileGridSelection, syncActiveCellToPubli
 import { copyTaskGridSelection, planTaskGridPaste } from '@/engine/taskGrid/clipboard';
 import type { Sequence } from '@/types/sequence';
 import { milestoneGroups } from '@/engine/renderer/milestoneGroups';
+import { checkVoltooid } from './checkVoltooid';
 
 const S = () => useAppStore.getState();
 
@@ -296,3 +297,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`check-milestone-run-rows: alle ${checks} checks groen`);
+checkVoltooid();

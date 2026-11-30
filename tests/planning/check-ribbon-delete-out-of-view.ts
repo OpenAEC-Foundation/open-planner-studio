@@ -7,6 +7,7 @@ import { isTaskListInView } from '@/state/ganttVisibility';
 import {
   RIBBON_TABS, type RibbonButtonSpec, type RibbonGroupSpec, type RibbonItemSpec,
 } from '@/components/layout/Ribbon/ribbonConfig';
+import { checkVoltooid } from './checkVoltooid';
 
 const S = () => useAppStore.getState();
 const diffs: string[] = [];
@@ -92,3 +93,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`check-ribbon-delete-out-of-view: alle ${checks} checks groen`);
+checkVoltooid();

@@ -1,6 +1,7 @@
 import './domStub';
 import { createAppStore } from '@/state/appStore';
 import type { CellEditIntent } from '@/types/taskGrid';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -43,6 +44,7 @@ eq('…en één undo', names(), ['A2', 'B-raster']);
 
 if (diffs.length === 0) {
   console.log(`OK  undo-coalesce-grid: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  undo-coalesce-grid: ${diffs.length} afwijking(en) van ${checks}`);

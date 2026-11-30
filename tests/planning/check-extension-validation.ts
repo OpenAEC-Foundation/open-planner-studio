@@ -19,6 +19,7 @@ import {
 } from '@/extensions/extensionLoader';
 import { createAppStoreContext, useAppStore } from '@/state/appStore';
 import { KNOWN_PERMISSIONS } from '@/extensions/permissions';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -550,3 +551,4 @@ if (diffs.length === 0) {
   for (const diff of diffs) console.log(`   XX ${diff}`);
   process.exit(1);
 }
+checkVoltooid();

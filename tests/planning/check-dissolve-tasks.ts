@@ -7,6 +7,7 @@ import { RIBBON_TABS, type RibbonGroupSpec } from '@/components/layout/Ribbon/ri
 import type { SequenceType } from '@/types/sequence';
 import { planDissolve } from '@/state/dissolveTasks';
 import { flattenOrder } from '@/utils/wbs';
+import { checkVoltooid } from './checkVoltooid';
 
 const S = () => useAppStore.getState();
 const diffs: string[] = [];
@@ -536,3 +537,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`check-dissolve-tasks: alle ${checks} checks groen`);
+checkVoltooid();

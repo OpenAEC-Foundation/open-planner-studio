@@ -6,6 +6,7 @@ import { useAppStore } from '@/state/appStore';
 import { GanttRenderer, type GanttRenderOptions } from '@/engine/renderer/GanttRenderer';
 import type { ViewRow } from '@/engine/view/visibleRows';
 import type { Task } from '@/types/task';
+import { checkVoltooid } from './checkVoltooid';
 
 const S = () => useAppStore.getState();
 
@@ -217,3 +218,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`check-gantt-bar-dates: alle ${checks} checks groen`);
+checkVoltooid();

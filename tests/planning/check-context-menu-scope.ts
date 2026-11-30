@@ -12,6 +12,7 @@ import { RIBBON_TABS, type RibbonGroupSpec } from '@/components/layout/Ribbon/ri
 import type { Task } from '@/types/task';
 import { historyDepthsForActiveScope } from '@/state/sessionHistory';
 import { answerActualStartQuestion } from '@/state/actualStartQuestion';
+import { checkVoltooid } from './checkVoltooid';
 
 async function main(): Promise<void> {
   const S = () => useAppStore.getState();
@@ -653,6 +654,7 @@ async function main(): Promise<void> {
 
   if (diffs.length === 0) {
     console.log(`OK  context-menu-scope-check: alle checks groen (${checks})`);
+    checkVoltooid();
     process.exit(0);
   } else {
     console.log(`XX  context-menu-scope-check: ${diffs.length} afwijking(en) van ${checks}`);

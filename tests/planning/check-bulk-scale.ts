@@ -22,6 +22,7 @@ import type { Sequence } from '@/types/sequence';
 import type { ResourceAssignment } from '@/types/resource';
 import { applyWbsNumbering } from '@/utils/wbs';
 import { indentFixture, legacyIndent } from './indentFixture';
+import { checkVoltooid } from './checkVoltooid';
 
 const S = () => useAppStore.getState();
 const bulk = createTaskBulkActions(appStoreContext);
@@ -249,3 +250,4 @@ if (fails.length) {
   process.exit(1);
 }
 console.log(`check-bulk-scale: ${checks}/${checks} groen`);
+checkVoltooid();

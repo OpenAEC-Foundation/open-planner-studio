@@ -30,6 +30,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { ifcGuid128, writeIFC } from '@/services/ifc/ifcWriter';
 import { createRecoverySnapshotSerializer, type RecoveryWorker } from '@/services/recovery/recoverySnapshotSerializer';
 import type { RecoveryWorkerRequest, RecoveryWorkerResponse } from '@/services/recovery/recoverySnapshot.worker';
+import { checkVoltooid } from './checkVoltooid';
 
 async function main(): Promise<void> {
   installDeterminism();
@@ -580,6 +581,7 @@ async function main(): Promise<void> {
   assert(unwritten.every(pattern => accepted.some(label => pattern.test(label))), 'de grens van de toets is nog dezelfde: werk deze proef en de PR-tekst bij');
   assert.deepEqual(normalized, [], 'geen verschuiving wordt door het activeren rechtgezet');
   console.log(`PROEF 13 GROEN: ${variants.length - accepted.length} van ${variants.length} verschuivingen na een geldige koppeling (een id naar een bestaand id en een object weg in ${lists.map(([key]) => key).join(', ')}, en elke verwijzing naar een ander object) laten de koppeling vallen; de ${accepted.length} andere zitten in velden die de planningswriter niet schrijft (toewijzings-id, parentId en resourceIds van een taak) of halen een bewaarde GlobalId weg die de writer zelf ook afleidt.`);
+  checkVoltooid();
 }
 
 await main();

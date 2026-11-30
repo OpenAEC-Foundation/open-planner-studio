@@ -27,6 +27,7 @@ import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
 import { installNodeFileIpc } from './nodeFileIpc';
 import { installDeterminism } from './ifcPariteitKern';
 import { InProcessWorker } from './inProcessSaveWorker';
+import { checkVoltooid } from './checkVoltooid';
 
 installDeterminism();
 await loadStore();
@@ -1281,3 +1282,4 @@ await check('2203 na #1179: Opslaan als over een bestaand bestand en Exporteren 
 rmSync(dir, { recursive: true, force: true });
 console.log(`Tabblad kent de schijfversie: ${passed} geslaagd, ${failed} mislukt.`);
 if (failed) process.exitCode = 1;
+checkVoltooid();

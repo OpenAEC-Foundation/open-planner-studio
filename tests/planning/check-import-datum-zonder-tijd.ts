@@ -13,6 +13,7 @@ import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { blocksClock, dayEndInstant, dayStartInstant } from '@/engine/calendar/workdayRules';
 import type { Task } from '@/types/task';
 import type { Baseline } from '@/types/baseline';
+import { checkVoltooid } from './checkVoltooid';
 
 installDOMParser();
 let checks = 0;
@@ -313,3 +314,4 @@ if (errors.length) {
   process.exitCode = 1;
 }
 console.log(`import-datum-zonder-tijd: ${checks - errors.length}/${checks} groen`);
+checkVoltooid();

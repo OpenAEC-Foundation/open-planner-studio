@@ -30,6 +30,7 @@ import { registerRecoveryFlush } from '@/services/recovery/recoveryFlush';
 import { pendingIfcSourceSha256, replaceWithRecoveryPending } from '@/services/recovery/recoveryPendingSource';
 import { runProjectFileWrite } from '@/services/fileAccess/writeCoordinator';
 import { castDraft } from 'immer';
+import { checkVoltooid } from './checkVoltooid';
 
 async function main(): Promise<void> {
   /** Deze proeven kennen geen afsluiten of update: de poort van de schrijfrij staat altijd open. */
@@ -702,6 +703,7 @@ async function main(): Promise<void> {
   await clearRecovery();
   console.log('PROEF 1131-3 GROEN: vastleggen/slagen/wissen, mislukken en fout wissen, manifest niet te schrijven of geen ronde: niets vervangen; twee documenten los.');
   console.log(`PENDING-COMPAT-INVOER: ${evidenceDir}/pending-compat-input.json`);
+  checkVoltooid();
 }
 
 await main();

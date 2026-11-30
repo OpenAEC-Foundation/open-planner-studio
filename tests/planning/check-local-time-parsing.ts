@@ -1,6 +1,7 @@
 import { computeGenerateSpan } from '@/engine/calendar/generateCalendarHolidays';
 import { buildThumbnail } from '@/utils/documents';
 import type { Task } from '@/types/task';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -43,6 +44,7 @@ eq('Miniatuur: uur- en dagtaak even breed', bars[0] && bars[1] ? bars[0].widthPc
 
 if (diffs.length === 0) {
   console.log(`OK  local-time-parsing: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  local-time-parsing: ${diffs.length} afwijking(en) van ${checks}`);

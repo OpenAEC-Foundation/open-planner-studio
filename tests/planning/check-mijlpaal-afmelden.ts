@@ -26,6 +26,7 @@ import type { Draw2D } from '@/services/pdf/draw2d';
 import type { MilestoneKind, Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import type { CellEditIntent } from '@/types/taskGrid';
+import { checkVoltooid } from './checkVoltooid';
 
 declare const process: { exit(code: number): never };
 
@@ -1082,3 +1083,4 @@ for (const [label, cal, predecessorHours, moment, nextStart] of [
 for (const failure of failures) console.log('XX ' + failure);
 console.log(`Mijlpaal afmelden met de geplande tijd: ${checks} controles, ${failures.length} fouten`);
 if (failures.length) process.exit(1);
+checkVoltooid();

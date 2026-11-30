@@ -5,6 +5,7 @@ import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { WorkCalendar } from '@/types/calendar';
 import type { CellEditIntent, GridIntent } from '@/types/taskGrid';
 import type { TaskTime } from '@/types/task';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -283,3 +284,4 @@ if (diffs.length > 0) {
 } else {
   console.log(`OK  auto-actual-start: ${checks}/${checks}`);
 }
+checkVoltooid();

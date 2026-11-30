@@ -3,6 +3,7 @@ import { buildXerMetadataCatalog, materializeXerMetadata } from '@/services/xer/
 import { readXER } from '@/services/xer/xerReader';
 import { parseXerTables } from '@/services/xer/xerTables';
 import { createAppStore } from '@/state/appStore';
+import { checkVoltooid } from './checkVoltooid';
 
 const rows = [
   'ERMHDR\t23.12', '%T\tPROJECT', '%F\tproj_id\tproj_short_name\tclndr_id\tsum_base_proj_id',
@@ -107,3 +108,4 @@ eq('notitiediagnostiek onderscheidt duplicate memo-id, ontbrekend memotype, dang
 
 if (diffs.length) { console.error(`XX X8 reviewerprobes (${checks})\n${diffs.join('\n')}`); process.exitCode = 1; }
 else console.log(`OK X8 reviewerprobes (${checks} checks)`);
+checkVoltooid();

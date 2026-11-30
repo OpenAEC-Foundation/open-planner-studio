@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import {
   isP6DialogDefaultLeveling, LEVELING_QUANTITIES, levelingPriorityQuantity, resolveLevelingPriority, resolveLevelingResources,
 } from '@/services/leveling/levelingInput';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -66,3 +67,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  leveling-input: alle checks groen (${checks})`);
+checkVoltooid();

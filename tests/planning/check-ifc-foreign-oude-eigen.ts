@@ -32,6 +32,7 @@ import { partialDateTime, sameMeaning } from '@/services/ifc/foreign/lossCheck';
 import { scanStep } from '@/services/ifc/foreign/stepScanner';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { clockToMinutes, getCalendarBands, minutesToClock } from '@/services/subdayIo';
+import { checkVoltooid } from './checkVoltooid';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const reseed = installDeterminism();
@@ -850,4 +851,5 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  ifc-foreign-oude-eigen: alle checks groen (${checks}; ${rows.length} proeven)`);
+checkVoltooid();
 process.exit(0);

@@ -10,6 +10,7 @@ import { writeIFC } from '@/services/ifc/ifcWriter';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import type { CellEditIntent, TaskColumnContext } from '@/types/taskGrid';
 import type { Task } from '@/types/task';
+import { checkVoltooid } from './checkVoltooid';
 
 async function main(): Promise<void> {
   const diffs: string[] = [];
@@ -201,6 +202,7 @@ async function main(): Promise<void> {
     console.log(`XX  verzameltaak-voortgang (afgeleid, alleen-lezen): ${diffs.length}/${checks} controles rood`);
     process.exit(1);
   }
+  checkVoltooid();
 }
 
 await main();

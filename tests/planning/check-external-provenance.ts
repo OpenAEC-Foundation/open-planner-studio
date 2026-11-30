@@ -11,6 +11,7 @@ import { writeIFC } from '@/services/ifc/ifcWriter';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { ExternalLink, Task } from '@/types/task';
 import type { RelationSetIntent, TaskColumnContext } from '@/types/taskGrid';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 const failures: string[] = [];
@@ -178,3 +179,4 @@ if (failures.length) {
   process.exit(1);
 }
 console.log(`OK external-provenance: ${checks} checks`);
+checkVoltooid();

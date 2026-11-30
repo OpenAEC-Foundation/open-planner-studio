@@ -8,6 +8,7 @@ import {
 } from '@/state/timephasedLossNotice';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -159,6 +160,7 @@ console.log('-- scratch-document: geval 5b, de sessie-gates van de app blijven v
 
 if (diffs.length === 0) {
   console.log(`OK  scratch-document: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  scratch-document: ${diffs.length} afwijking(en) van ${checks}`);

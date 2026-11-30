@@ -9,6 +9,7 @@ import type { WorkCalendar } from '@/types/calendar';
 
 import nl from '@/i18n/locales/nl/report.json';
 import { legacyCpmOptions } from './legacySolveOptions';
+import { checkVoltooid } from './checkVoltooid';
 
 let failures = 0;
 const fail = (msg: string) => { console.log(`   XX ${msg}`); failures++; };
@@ -287,3 +288,4 @@ if (failures > 0) {
   process.exit(1);
 }
 console.log('RELATIELIJN-STIJL: alles groen');
+checkVoltooid();

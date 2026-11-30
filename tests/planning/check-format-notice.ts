@@ -1,4 +1,5 @@
 import { installDOMParser } from './xmldom-shim';
+import { checkVoltooid } from './checkVoltooid';
 
 const g = globalThis as any;
 g.window = g.window ?? {};
@@ -102,3 +103,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK check-format-notice: ${checks} checks groen`);
+checkVoltooid();

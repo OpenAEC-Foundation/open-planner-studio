@@ -6,6 +6,7 @@ import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import { legacyCpmOptions } from './legacySolveOptions';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -100,6 +101,7 @@ console.log('-- short-hour-task-load: nivelleren --');
 
 if (diffs.length === 0) {
   console.log(`OK  short-hour-task-load: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  short-hour-task-load: ${diffs.length} afwijking(en) van ${checks}`);

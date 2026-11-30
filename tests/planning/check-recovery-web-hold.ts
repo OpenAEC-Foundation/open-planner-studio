@@ -17,6 +17,7 @@ import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { createDefaultProject } from '@/state/defaults';
 import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
+import { checkVoltooid } from './checkVoltooid';
 
 async function main(): Promise<void> {
   const diffs: string[] = [];
@@ -774,6 +775,7 @@ async function main(): Promise<void> {
 
   if (diffs.length === 0) {
     console.log(`OK  recovery-web-hold: alle checks groen (${checks})`);
+    checkVoltooid();
     process.exit(0);
   } else {
     console.log(`XX  recovery-web-hold: ${diffs.length} afwijking(en) van ${checks}`);

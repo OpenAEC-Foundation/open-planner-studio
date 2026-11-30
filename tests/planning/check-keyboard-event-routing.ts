@@ -12,6 +12,7 @@ import { SHORTCUTS } from '@/hooks/keyboard/shortcutRegistry';
 import { useAppStore } from '@/state/appStore';
 import type { Task } from '@/types/task';
 import type { ViewRow } from '@/engine/view/visibleRows';
+import { checkVoltooid } from './checkVoltooid';
 
 const failures: string[] = [];
 let checks = 0;
@@ -174,3 +175,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(`OK keyboard-event-routing: ${checks}/${checks}`);
+checkVoltooid();

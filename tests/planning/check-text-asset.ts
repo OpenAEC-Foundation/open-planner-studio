@@ -1,4 +1,5 @@
 import { fetchTextAsset, looksLikeSpaFallback } from '@/utils/textAsset';
+import { checkVoltooid } from './checkVoltooid';
 
 let failures = 0;
 function check(name: string, cond: boolean): void {
@@ -66,6 +67,7 @@ async function main(): Promise<void> {
   } else {
     console.log('\nTOTAAL: alles groen');
   }
+  checkVoltooid();
 }
 
 await main();

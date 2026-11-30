@@ -6,6 +6,7 @@ import {
 import { OVERLAY_SCROLLBAR_SIZE, taskListScrollContentHeight } from '@/engine/taskGrid/scrollExtent';
 import fs from 'node:fs';
 import path from 'node:path';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -104,6 +105,7 @@ eq('00b beide taskgrids bedraden lokale relaties naar dezelfde focusOnTask-actie
 
 if (diffs.length === 0) {
   console.log(`OK  focus-task: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  focus-task: ${diffs.length} afwijking(en) van ${checks}`);

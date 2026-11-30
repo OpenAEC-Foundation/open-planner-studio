@@ -4,6 +4,7 @@ import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { Task } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
 import { opsSolveInput } from './legacySolveOptions';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -60,6 +61,7 @@ const N = 12000;
 
 if (diffs.length === 0) {
   console.log(`OK  lange-keten: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  lange-keten: ${diffs.length} afwijking(en) van ${checks}`);

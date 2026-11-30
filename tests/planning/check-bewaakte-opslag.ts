@@ -13,6 +13,7 @@ import { installNodeFileIpc } from './nodeFileIpc';
 import { installDeterminism } from './ifcPariteitKern';
 import { InProcessWorker } from './inProcessSaveWorker';
 import { fakeScanWorker } from './fakeScanWorker';
+import { checkVoltooid } from './checkVoltooid';
 
 installDeterminism();
 await loadStore();
@@ -1173,3 +1174,4 @@ await check('2212 met de flag uit: Ctrl+S en Automatisch opslaan op een BOM-best
 rmSync(dir, { recursive: true, force: true });
 console.log(`Bewaakte opslag: ${passed} geslaagd, ${failed} mislukt.`);
 if (failed) process.exitCode = 1;
+checkVoltooid();

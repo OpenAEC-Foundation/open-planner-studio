@@ -21,6 +21,7 @@ import { assignmentDayUnits } from '@/engine/scheduler/ResourceLoad';
 import type { ResourceAssignment } from '@/types/resource';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
+import { checkVoltooid } from './checkVoltooid';
 
 installDOMParser();
 
@@ -361,3 +362,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  check-resttempo: ${checks} checks groen`);
+checkVoltooid();

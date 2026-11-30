@@ -5,6 +5,7 @@ import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { __resetTimephasedLossNoticeForTests } from '@/state/timephasedLossNotice';
 import type { Task, TaskSplitGap } from '@/types/task';
 import type { AssignmentSetIntent, TaskAssignmentToken } from '@/types/taskGrid';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -218,3 +219,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK  assignment-invalidation: ${checks} checks groen`);
+checkVoltooid();

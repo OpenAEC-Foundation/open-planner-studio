@@ -4,6 +4,7 @@ import { readFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkVoltooid } from './checkVoltooid';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const diffs: string[] = [];
@@ -144,3 +145,4 @@ if (diffs.length === 0) {
   for (const diff of diffs) console.log(`   XX ${diff}`);
   process.exit(1);
 }
+checkVoltooid();

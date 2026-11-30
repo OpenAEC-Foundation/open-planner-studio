@@ -17,6 +17,7 @@ import { applyUiPackage, buildUiPackages, uiUnitStates, type NsInput, type UiOut
 import { SETTINGS_GROUP_IDS } from '../../src/utils/settingIds';
 import { unitMap } from '../../scripts/translate/common';
 import type { JsonObject } from '../../scripts/i18n-tools';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -734,6 +735,7 @@ const run = (out: string) => checkDocs(PKG.pkg, PKG.src, out);
 
 if (diffs.length === 0) {
   console.log(`OK  translate-docs: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  translate-docs: ${diffs.length} afwijking(en) van ${checks}`);

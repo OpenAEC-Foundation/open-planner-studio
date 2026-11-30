@@ -7,6 +7,7 @@ import { readXER } from '@/services/xer/xerReader';
 import type { ImportResult } from '@/services/importTypes';
 import type { BuiltInProfileId, SchedulingProfile } from '@/types/project';
 import type { NotifyInput } from '@/state/slices/types';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -81,3 +82,4 @@ eq('16 …en dat is de XER-openingsmelding', profileNotices()[0]?.messageKey, 'n
 
 if (diffs.length === 0) console.log(`OK: profielmelding — ${checks} checks groen`);
 else { console.log(`XX profielmelding — ${diffs.length} van ${checks} checks rood:`); for (const d of diffs) console.log(`  - ${d}`); process.exit(1); }
+checkVoltooid();

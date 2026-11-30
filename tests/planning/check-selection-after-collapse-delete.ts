@@ -1,6 +1,7 @@
 import './domStub';
 import { useAppStore } from '@/state/appStore';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
+import { checkVoltooid } from './checkVoltooid';
 
 const S = () => useAppStore.getState();
 let checks = 0;
@@ -218,3 +219,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`selectie na inklappen/verwijderen: ${checks} checks groen`);
+checkVoltooid();

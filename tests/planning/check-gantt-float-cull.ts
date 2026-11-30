@@ -4,6 +4,7 @@ g.getComputedStyle = () => ({ getPropertyValue: () => '' });
 
 import { useAppStore } from '@/state/appStore';
 import { GanttRenderer } from '@/engine/renderer/GanttRenderer';
+import { checkVoltooid } from './checkVoltooid';
 
 const S = () => useAppStore.getState();
 
@@ -104,6 +105,7 @@ eq('showFloatBand=false: band NIET getekend', bandAt(0, false), null);
 
 if (diffs.length === 0) {
   console.log(`OK  gantt-float-cull: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  gantt-float-cull: ${diffs.length} afwijking(en) van ${checks}`);

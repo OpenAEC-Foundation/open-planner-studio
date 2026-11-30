@@ -1,6 +1,7 @@
 import { useAppStore } from '@/state/appStore';
 import { ZOOM_STEP, DEFAULT_ZOOM, computeAnchoredZoom, computeTimelineZoom } from '@/utils/ganttViewport';
 import { maxGanttZoom } from '@/engine/renderer/timelineTiers';
+import { checkVoltooid } from './checkVoltooid';
 
 const S = () => useAppStore.getState();
 
@@ -101,6 +102,7 @@ eq('03k setZoom bereikt de kwartiergrens', S().view.zoom, 4000);
 
 if (diffs.length === 0) {
   console.log(`OK  zoom-steps: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  zoom-steps: ${diffs.length} afwijking(en) van ${checks}`);

@@ -9,6 +9,7 @@ import { LOCALES, NAMESPACES } from '../../scripts/i18n-tools';
 import type { UiPackage } from '../../scripts/translate/ui';
 import type { TermsPackage } from '../../scripts/translate/tbx';
 import { countToken, hashUnit, type Concept, type LangTermbase, type TermEntry } from '../../scripts/translate/common';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -358,6 +359,7 @@ eq('9c Cyrillisch en cijfer blijven grenzen bij een Cyrillische naam', countToke
 
 if (diffs.length === 0) {
   console.log(`OK  translate-gates: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  translate-gates: ${diffs.length} afwijking(en) van ${checks}`);

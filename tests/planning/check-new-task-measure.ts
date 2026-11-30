@@ -7,6 +7,7 @@ import { createAppStoreContext, type AppStoreContext } from '@/state/appStoreFac
 import { builtInProfile } from '@/engine/scheduler/conventions/registry';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { defaultTaskMeasure, defaultTaskMeasureLocked } from '@/state/newTaskMeasure';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 const errors: string[] = [];
@@ -134,5 +135,6 @@ async function rest() {
 
   if (errors.length) { for (const e of errors) console.log(`XX ${e}`); process.exitCode = 1; }
   console.log(`standaardmaat nieuwe taken: ${checks - errors.length}/${checks} groen`);
+  checkVoltooid();
 }
 await rest().catch(error => { console.error(error); process.exitCode = 1; });

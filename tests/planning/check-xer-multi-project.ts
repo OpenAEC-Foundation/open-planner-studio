@@ -22,6 +22,7 @@ import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readXerArchiveIFC as readIFC } from './xerArchiveTestReader';
 import { XER_SCHEDULING_DEFAULTS } from '@/services/xer/xerScheduleOptions';
 import { opsSolveInput } from './legacySolveOptions';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -897,3 +898,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  XER-multi-project: ${checks} selectiechecks groen`);
+checkVoltooid();

@@ -20,6 +20,7 @@ import type { Draw2D, TextAlign, TextBaseline } from '@/services/pdf/draw2d';
 import { buildBaselineLayers, buildBaselineOverlay, comparisonOverlays, type Baseline } from '@/types/baseline';
 import type { Task } from '@/types/task';
 import type { TaskColumnContext } from '@/types/taskGrid';
+import { checkVoltooid } from './checkVoltooid';
 
 const g = globalThis as unknown as Record<string, unknown>;
 g.getComputedStyle = () => ({ getPropertyValue: () => '' });
@@ -376,3 +377,4 @@ eq(J(await referentieBeeld()), J(voor), 'K4 na alle undo: tabel, rapporten, MCP 
 
 console.log(`check-baseline-referentie: ${checks} controles, ${failures} fout`);
 if (failures > 0) process.exit(1);
+checkVoltooid();

@@ -16,6 +16,7 @@ import { cloneDomain, openForeign } from './ifcMergeKern';
 import { lengthen, lengthenedTask, openInStore, recalculated } from './ifcAppRoute';
 import { installDeterminism } from './ifcPariteitKern';
 import { arrayAndCollectionOperations } from './operationCount';
+import { checkVoltooid } from './checkVoltooid';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 installDeterminism();
@@ -222,3 +223,4 @@ await check('één taak met veel bouwdelen en herhaalde koppelingen: volgorde en
 
 console.log(`Koppelingen taak↔bouwdeel: ${passed} geslaagd, ${failed} mislukt.`);
 if (failed) process.exitCode = 1;
+checkVoltooid();

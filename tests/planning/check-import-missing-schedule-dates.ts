@@ -16,6 +16,7 @@ import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { ImportResult } from '@/services/importTypes';
 import type { Task } from '@/types/task';
 import { MPP_NA, minimalMpp14Bytes as mppBytes } from './mppFixtures';
+import { checkVoltooid } from './checkVoltooid';
 
 installDOMParser();
 
@@ -219,6 +220,7 @@ function blankTaskTimeSlots(ifc: string, name: string, slots: number[]): string 
 
 if (diffs.length === 0) {
   console.log(`OK  import-missing-schedule-dates: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  import-missing-schedule-dates: ${diffs.length} afwijking(en) van ${checks}`);

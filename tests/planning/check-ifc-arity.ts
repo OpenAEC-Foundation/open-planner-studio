@@ -6,6 +6,7 @@ import { readFileSchema, readIFC } from '@/services/ifc/ifcReader';
 import { DEFAULT_IFC_SCHEMA, IFC_SCHEMAS, type IfcSchemaId, type Project } from '@/types/project';
 import { IFC_SCHEMA_TABLES } from './ifcSchemaTable';
 import { buildRichSchemaProject } from './ifcSchemaFixture';
+import { checkVoltooid } from './checkVoltooid';
 
 function arity(schema: IfcSchemaId): Readonly<Record<string, number>> {
   return Object.fromEntries(Object.entries(IFC_SCHEMA_TABLES[schema].attributes).map(([type, attrs]) => [type, attrs.length]));
@@ -104,6 +105,7 @@ for (const schema of IFC_SCHEMAS) {
 
 if (diffs.length === 0) {
   console.log(`OK  ifc-arity: alle checks groen (${checks}; ${seenTypes.size} entiteittypen in ${IFC_SCHEMAS.length} schema's)`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  ifc-arity: ${diffs.length} afwijking(en) van ${checks}`);

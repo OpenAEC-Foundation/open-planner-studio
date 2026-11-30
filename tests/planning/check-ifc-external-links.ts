@@ -4,6 +4,7 @@ import { dirname, resolve } from 'node:path';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { createAppStoreContext } from '@/state/appStore';
 import { formatExternalRelationVisible } from '@/engine/taskGrid/relationFormat';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 const failures: string[] = [];
@@ -80,3 +81,4 @@ if (failures.length) {
   process.exit(1);
 }
 console.log(`OK ifc-external-links: ${checks}/${checks}`);
+checkVoltooid();

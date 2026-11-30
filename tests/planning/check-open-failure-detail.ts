@@ -1,4 +1,5 @@
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
+import { checkVoltooid } from './checkVoltooid';
 const g = globalThis as unknown as Record<string, unknown>;
 const win: Record<string, unknown> = {};
 win.parent = win;
@@ -75,3 +76,4 @@ if (diffs.length) {
   console.log(`open-failure-detail: ${diffs.length} afwijkingen bij ${checks} controles`);
   process.exitCode = 1;
 } else console.log(`OK open-failure-detail: ${checks} controles groen`);
+checkVoltooid();

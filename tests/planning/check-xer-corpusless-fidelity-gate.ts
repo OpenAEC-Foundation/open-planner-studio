@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { PRODUCT_AXES, canonicalProductJson, createProductEnvelope, decodeProductEnvelopeUnchecked, deriveStrictEntryGate, productProjectionDigest, productSha256, sealProductBaseline, selectProductReportMode, validateProductBaselineV2, type ProductBaselineV2, type ProductCountsV2, type ProductEnvelopeV2, type ProductValidationPins } from './xerProductBaselineV2';
+import { checkVoltooid } from './checkVoltooid';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const AXES = ['es', 'ef', 'ls', 'lf', 'tf', 'ff'] as const;
@@ -664,6 +665,7 @@ if (pinMode !== undefined) {
     renameSync(temp, path);
     console.log(`OK  EXPECTED-pins ${next === sourceRaw ? 'ongewijzigd' : 'herschreven'} uit xer-product-fidelity-baseline-v2.json — draai deze check nu zonder OPS_XER_GATE_PINS`);
   }
+  checkVoltooid();
   process.exit(0);
 }
 const firstProductLabel = Object.keys(decodedProductV2.files)[0]!;
@@ -772,6 +774,7 @@ if (singleMutant !== undefined) {
   const problems = mutation.run();
   if (problems.length === 0) {
     console.log(`XX MUTANT ${mutation.id} werd ten onrechte geaccepteerd: ${mutation.label}`);
+    checkVoltooid();
     process.exit(0);
   }
   console.error(`MUTANT ${mutation.id} ROOD: ${mutation.label} — ${problems[0]}`);
@@ -1060,3 +1063,4 @@ if (diffs.length === 0) {
   for (const diff of diffs) console.log(`   XX ${diff}`);
   process.exit(1);
 }
+checkVoltooid();

@@ -5,6 +5,7 @@ import {
 } from '@/extensions/consent';
 import { buildConsentRequest } from '@/extensions/extensionService';
 import type { ExtensionManifest } from '@/extensions/types';
+import { checkVoltooid } from './checkVoltooid';
 
 async function main(): Promise<void> {
   const diffs: string[] = [];
@@ -185,6 +186,7 @@ async function main(): Promise<void> {
     for (const d of diffs) console.log(`   XX ${d}`);
     process.exit(1);
   }
+  checkVoltooid();
 }
 
 await main();

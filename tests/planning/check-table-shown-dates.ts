@@ -19,6 +19,7 @@ import { sourceAnchorDate } from '@/engine/externalLinks';
 import type { ExternalLink } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Task } from '@/types/task';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -330,3 +331,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK  check-table-shown-dates: ${checks} controles groen`);
+checkVoltooid();

@@ -3,6 +3,7 @@ import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/regis
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { Task, ExternalLink } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 const failures: string[] = [];
@@ -55,3 +56,4 @@ if (failures.length) {
   process.exit(1);
 }
 console.log(`OK external-lag-days: ${checks}/${checks}`);
+checkVoltooid();

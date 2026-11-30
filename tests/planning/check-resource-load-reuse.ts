@@ -5,6 +5,7 @@ import {
   type HistogramInput, type HistogramReport,
 } from '@/engine/scheduler/ResourceLoad';
 import { makeResourceLoadReuseFixture } from './resourceLoadReuseFixture';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 function eq(actual: unknown, expected: unknown, label: string): void {
@@ -130,3 +131,4 @@ for (const [label, run] of [['belasting', load], ['histogram', computeHistogramR
   console.log(`${label}: kalenderaanroepen 100×1=${one.calls}, 100×8=${eight.calls}, 200×8=${doubled.calls}`);
 }
 console.log(`OK resource-load-reuse: ${checks} exacte vergelijkingen en kalender-schaalpoorten`);
+checkVoltooid();

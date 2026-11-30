@@ -3,6 +3,7 @@ import { useAppStore } from '@/state/appStore';
 import { computedFinish, computedStart, finishIsActual, shownFinish, shownStart, startIsActual } from '@/utils/taskDates';
 import type { Task } from '@/types/task';
 import { installDOMParser } from './xmldom-shim';
+import { checkVoltooid } from './checkVoltooid';
 
 declare const process: { exitCode?: number };
 installDOMParser();
@@ -107,6 +108,7 @@ async function main(): Promise<void> {
   eq('M2 lopend: werkelijke start, berekend einde', [day(shownStart(m2)), startIsActual(m2), finishIsActual(m2), shownFinish(m2) === computedFinish(m2)],
     ['2026-02-24', true, false, true]);
   eq('M3 niet gestart: rekendatums', [shownStart(m3) === computedStart(m3), startIsActual(m3)], [true, false]);
+  checkVoltooid();
 }
 
 await main().then(() => {

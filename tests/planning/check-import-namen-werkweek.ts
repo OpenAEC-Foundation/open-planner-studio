@@ -8,6 +8,7 @@ import { readMSPDI } from '@/services/msproject/mspdiReader';
 import type { Task } from '@/types/task';
 import type { Resource } from '@/types/resource';
 import { installDOMParser } from './xmldom-shim';
+import { checkVoltooid } from './checkVoltooid';
 
 installDOMParser();
 
@@ -63,6 +64,7 @@ const ok = (label: string, cond: boolean) => {
 
 if (diffs.length === 0) {
   console.log(`OK  import-namen-werkweek: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  import-namen-werkweek: ${diffs.length} afwijking(en) van ${checks}`);

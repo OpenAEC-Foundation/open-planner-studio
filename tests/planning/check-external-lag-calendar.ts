@@ -25,6 +25,7 @@ import type { Task, ExternalLink, TaskConstraint } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
 import type { WorkCalendar } from '@/types/calendar';
 import type { SchedulingOptions } from '@/types/project';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 const failures: string[] = [];
@@ -365,3 +366,4 @@ if (failures.length) {
   process.exit(1);
 }
 console.log(`OK external-lag-calendar: ${checks} checks`);
+checkVoltooid();

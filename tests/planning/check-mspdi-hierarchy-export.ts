@@ -9,6 +9,7 @@ import type { Sequence } from '@/types/sequence';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Project } from '@/types/project';
 import { installDOMParser } from './xmldom-shim';
+import { checkVoltooid } from './checkVoltooid';
 
 installDOMParser();
 
@@ -281,6 +282,7 @@ ${[
 
 if (fails === 0) {
   console.log(`check-mspdi-hierarchy-export: alles groen (${checks} checks)`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`check-mspdi-hierarchy-export: ${fails}/${checks} checks gefaald`);

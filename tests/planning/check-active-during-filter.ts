@@ -2,6 +2,7 @@ import { useAppStore } from '@/state/appStore';
 import { evaluate, type ViewContext } from '@/engine/view/filterEval';
 import type { Task } from '@/types/task';
 import type { FilterNode } from '@/types/view';
+import { checkVoltooid } from './checkVoltooid';
 
 const S = () => useAppStore.getState();
 const diffs: string[] = [];
@@ -91,6 +92,7 @@ eq('15 uurtaak op de dag na de periode telt niet mee', evaluate(PERIODE, task(id
 
 if (diffs.length === 0) {
   console.log(`OK  active-during-filter: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  active-during-filter: ${diffs.length} afwijking(en) van ${checks}`);

@@ -3,6 +3,7 @@ import {
   recoveryStorageUnavailable, RecoveryStorageUnavailableError,
 } from '@/services/recovery/recoveryStore';
 import { notifyRecoveryError } from '@/state/recoveryManifestNotice';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -39,3 +40,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK  recovery-refused-missing: ${checks} checks — ontbrekende indexedDB zet crashherstel stil uit`);
+checkVoltooid();

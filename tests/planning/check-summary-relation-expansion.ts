@@ -7,6 +7,7 @@ import type { Sequence } from '@/types/sequence';
 import type { WorkCalendar } from '@/types/calendar';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { legacyCpmOptions } from './legacySolveOptions';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -381,3 +382,4 @@ if (diffs.length === 0) {
   for (const d of diffs) console.log(`   - ${d}`);
   process.exitCode = 1;
 }
+checkVoltooid();

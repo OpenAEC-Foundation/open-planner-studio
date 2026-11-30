@@ -22,6 +22,7 @@ import { loadStore, openInStore } from './ifcAppRoute';
 import { installDeterminism } from './ifcPariteitKern';
 import { PROGRESS_TASK, recordedExample, recordedPhaseExample, withWall } from './opgeslagenDatumsVoorbeeld';
 import { installDOMParser } from './xmldom-shim';
+import { checkVoltooid } from './checkVoltooid';
 
 installDeterminism();
 installDOMParser();
@@ -655,3 +656,4 @@ console.log(`Taaksoorten: ${[...probed.kinds].sort().join('; ')}.`);
 for (const [rule, count] of probed.empty) console.log(`LEEG VOLGENS DE REGEL (${count}×) ${rule}`);
 console.log(`Opgeslagen datums bij de merge: ${passed} geslaagd, ${failed} mislukt.`);
 if (failed) process.exitCode = 1;
+checkVoltooid();

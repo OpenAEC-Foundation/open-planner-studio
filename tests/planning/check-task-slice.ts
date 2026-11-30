@@ -6,6 +6,7 @@ import { runGridMutation } from '@/state/gridTransaction';
 import { progress } from '@/state/mcpValidation';
 import type { Task } from '@/types/task';
 import type { CellEditIntent } from '@/types/taskGrid';
+import { checkVoltooid } from './checkVoltooid';
 
 const S = () => useAppStore.getState();
 
@@ -352,6 +353,7 @@ ok(
 
 if (diffs.length === 0) {
   console.log(`OK  task-slice-check: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  task-slice-check: ${diffs.length} afwijking(en) van ${checks}`);

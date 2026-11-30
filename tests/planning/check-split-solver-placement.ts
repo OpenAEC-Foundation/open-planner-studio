@@ -11,6 +11,7 @@ import type { CPMResult } from '@/engine/scheduler/CPMSolver';
 import type { Task, TaskSplitGap } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import type { EffectiveSchedulingOptions } from '@/types/project';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 const failures: string[] = [];
@@ -202,4 +203,5 @@ measureCase('twee gaten vanaf wo 11:00', 'ops', task('g4', '2026-06-03T11:00', 3
 
 for (const f of failures) console.error(`XX ${f}`);
 console.log(`Split-as solver = plaatsing: ${checks} checks, ${failures.length} afwijkingen`);
+checkVoltooid();
 process.exit(failures.length ? 1 : 0);

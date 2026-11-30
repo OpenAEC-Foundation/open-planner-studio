@@ -6,6 +6,7 @@ import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { SchedulingProfile } from '@/types/project';
 import { loadCustomProfiles, saveCustomProfiles } from '@/services/schedulingProfiles/profileStore';
 import { projectInfoPatch } from '@/state/projectInfoPatch';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -160,3 +161,4 @@ eq('13 zonder verschoven taak geen melding', [r2.changed, r2.shifted, count()], 
 
 if (diffs.length === 0) console.log(`OK: rekenprofiel-actie — ${checks} checks groen`);
 else { console.log(`XX rekenprofiel-actie — ${diffs.length} van ${checks} checks rood:`); for (const d of diffs) console.log(`  - ${d}`); process.exit(1); }
+checkVoltooid();

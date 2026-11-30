@@ -15,6 +15,7 @@ import { __resetTaskTypesNoticeForTests, notifyTaskTypesUnlocked } from '@/state
 import { SETTINGS } from '@/utils/settingsRegistry';
 import { buildTaskColumnRegistry } from '@/engine/taskGrid/taskColumnRegistry';
 import { buildTaskRelationIndex } from '@/engine/taskGrid/relationIndex';
+import { checkVoltooid } from './checkVoltooid';
 
 const S = () => useAppStore.getState();
 let checks = 0;
@@ -1095,3 +1096,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log('OK  work-rule-store: werkdriehoek bedraad in store, raster en MCP');
+checkVoltooid();

@@ -24,6 +24,7 @@ import { createAppStoreContext } from '@/state/appStoreFactory';
 import type { Task } from '@/types/task';
 import type { CellEditIntent, CellValidationError, GridResult } from '@/types/taskGrid';
 import type { PlannedTaskEdit } from '@/engine/taskGrid/taskEditPlan';
+import { checkVoltooid } from './checkVoltooid';
 
 async function main(): Promise<void> {
   const diffs: string[] = [];
@@ -709,6 +710,7 @@ ${pr}<sheets><sheet name="Voortgang" sheetId="1" r:id="rId1"/></sheets></workboo
     process.exit(1);
   }
   console.log(`OK voortgangsimport xlsx (#27): ${checks} checks groen`);
+  checkVoltooid();
 }
 
 await main();

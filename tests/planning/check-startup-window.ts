@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
+import { checkVoltooid } from './checkVoltooid';
 
 async function main(): Promise<void> {
   let failures = 0;
@@ -56,6 +57,7 @@ async function main(): Promise<void> {
 
   if (failures === 0) console.log('OK: venster bij de start (#895) — alles groen');
   else console.log(`XX venster bij de start (#895) — ${failures} rood`);
+  checkVoltooid();
   process.exit(failures === 0 ? 0 : 1);
 }
 

@@ -7,6 +7,7 @@ import { openInStore, loadStore } from './ifcAppRoute';
 import { IfcParseError } from '@/services/ifc/ifcErrors';
 import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeWriter';
 import { hasForeignContent } from '@/services/ifc/foreign/ifcSource';
+import { checkVoltooid } from './checkVoltooid';
 
 installDeterminism();
 await loadStore();
@@ -99,3 +100,4 @@ try {
   console.error(`XX ${(error as Error).message}`);
   process.exitCode = 1;
 }
+checkVoltooid();

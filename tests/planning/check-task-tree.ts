@@ -18,6 +18,7 @@ import {
 } from '@/state/taskTree';
 import { useAppStore } from '@/state/appStore';
 import type { Task } from '@/types/task';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -261,6 +262,7 @@ const tree = (): Task[] => [
 // ── Uitslag ──────────────────────────────────────────────────────────────────
 if (diffs.length === 0) {
   console.log(`OK  task-tree: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  task-tree: ${diffs.length} afwijking(en) van ${checks}`);

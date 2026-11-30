@@ -9,6 +9,7 @@ import type { ResourceAssignment } from '@/types/resource';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import type { WorkRule } from '@/types/workRule';
+import { checkVoltooid } from './checkVoltooid';
 
 const S = () => useAppStore.getState();
 let checks = 0;
@@ -292,3 +293,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`check-work-others-notice: ${checks} checks groen`);
+checkVoltooid();

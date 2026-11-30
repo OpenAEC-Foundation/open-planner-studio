@@ -10,6 +10,7 @@ import { solveInputFor } from '@/engine/scheduler/solveInput';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Task } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
+import { checkVoltooid } from './checkVoltooid';
 
 declare const process: { exit(code: number): never };
 
@@ -83,6 +84,7 @@ eq('de rekening: leeg veld rekent als opvolger', startOfB(empty), startOfB(succe
 
 if (diffs.length === 0) {
   console.log(`OK  xer-lag-kalender-leeg: ${checks} checks groen`);
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  xer-lag-kalender-leeg: ${diffs.length} afwijking(en) van ${checks}`);

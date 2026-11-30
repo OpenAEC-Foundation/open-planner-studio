@@ -1,4 +1,5 @@
 import type { XerMetadataCatalog, XerMetadataProjectView } from '@/services/xer/xerMetadata';
+import { checkVoltooid } from './checkVoltooid';
 
 declare const catalog: XerMetadataCatalog;
 declare const projectView: XerMetadataProjectView;
@@ -22,3 +23,4 @@ projectView.activityCodeTypes[0].name = 'toegestaan';
 projectView.activityCodeTypes[0].values[0].code = 'toegestaan';
 projectView.customFieldDefs[0].name = 'toegestaan';
 projectView.taskMetadata.get('taak')!.notes![0].text = 'toegestaan';
+checkVoltooid();

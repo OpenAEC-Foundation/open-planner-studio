@@ -10,6 +10,7 @@ import { parseInstant } from '@/utils/dateUtils';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Sequence } from '@/types/sequence';
+import { checkVoltooid } from './checkVoltooid';
 
 const calendar: WorkCalendar = { id: 'c', name: 'c', description: '', workDays: [1, 2, 3, 4, 5],
   workStartHour: 7, workEndHour: 16, hoursPerDay: 8, holidays: [] };
@@ -423,3 +424,4 @@ for (const baseId of ['ops', 'p6', 'msproject'] as const) {
 for (const error of errors) console.error(`XX ${error}`);
 console.log(`F2-review: ${checks - errors.length}/${checks} controles geslaagd`);
 process.exitCode = errors.length ? 1 : 0;
+checkVoltooid();

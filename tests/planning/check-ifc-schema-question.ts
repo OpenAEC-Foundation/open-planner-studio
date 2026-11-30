@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkVoltooid } from './checkVoltooid';
 
 async function main(): Promise<void> {
   type AnyRecord = Record<string, unknown>;
@@ -307,6 +308,7 @@ async function main(): Promise<void> {
   resetIfcSchemaAsker();
   if (diffs.length === 0) {
     console.log(`OK  ifc-schema-question: alle checks groen (${checks})`);
+    checkVoltooid();
     process.exit(0);
   } else {
     console.log(`XX  ifc-schema-question: ${diffs.length} afwijking(en) van ${checks}`);

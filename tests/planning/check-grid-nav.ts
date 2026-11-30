@@ -7,6 +7,7 @@ import { createTaskGridRowIndex } from '@/engine/taskGrid/rowIndex';
 import { taskColumnId } from '@/engine/taskGrid/fieldIds';
 import type { Task } from '@/types/task';
 import type { ViewRow } from '@/engine/view/visibleRows';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -251,6 +252,7 @@ for (const key of ['a', ' ', 'Tab', 'Escape', 'ArrowLeft', 'ArrowRight', 'Home',
 
 if (diffs.length === 0) {
   console.log(`OK  rasternavigatie: ${checks}/${checks} groen`);
+  checkVoltooid();
   process.exit(0);
 }
 for (const d of diffs) console.log(`XX  ${d}`);

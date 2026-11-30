@@ -23,6 +23,7 @@ import type { WorkCalendar } from '@/types/calendar';
 import type { DurationType, Task, TaskDurationUnit } from '@/types/task';
 import type { CellEditIntent } from '@/types/taskGrid';
 import type { ViewRow } from '@/engine/view/visibleRows';
+import { checkVoltooid } from './checkVoltooid';
 
 declare const process: { exit(code: number): never };
 
@@ -446,3 +447,4 @@ if (failures.length > 0) {
 }
 for (const line of known) console.log(`BEKEND  ${line}`);
 console.log(`OK  F4b review r3: ${rows} rijen van de duurtabel groen (${known.length} met een bekende motorafwijking).`);
+checkVoltooid();

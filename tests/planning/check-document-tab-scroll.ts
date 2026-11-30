@@ -6,6 +6,7 @@ import {
   documentTabScrollTarget,
   wheelDeltaInPixels,
 } from '@/components/layout/DocumentChrome/documentTabScroll';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -57,3 +58,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  document-tab-scroll: alle ${checks} checks groen`);
+checkVoltooid();

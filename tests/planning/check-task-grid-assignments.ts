@@ -5,6 +5,7 @@ import { createAppStore } from '@/state/appStore';
 import type { Resource, ResourceAssignment } from '@/types/resource';
 import type { Task } from '@/types/task';
 import type { AssignmentSetIntent, CellEditIntent, TaskAssignmentToken } from '@/types/taskGrid';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -342,4 +343,5 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK  task-grid-assignments: ${checks}/${checks}`);
+checkVoltooid();
 process.exit(0);

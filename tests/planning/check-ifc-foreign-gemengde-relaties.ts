@@ -15,6 +15,7 @@ import { loadStore, openInStore } from './ifcAppRoute';
 import { ROOT } from './ifcBonsaiPin';
 import { canon, doubleMemberships, mergeProblems, openForeign, sameBytes, settle, shownAfterOpen } from './ifcMergeKern';
 import { installDeterminism } from './ifcPariteitKern';
+import { checkVoltooid } from './checkVoltooid';
 
 async function main(): Promise<void> {
   const reseed = installDeterminism();
@@ -582,6 +583,7 @@ async function main(): Promise<void> {
     process.exit(1);
   }
   console.log(`OK  ifc-foreign-gemengde-relaties: ${checks} toetsen groen (${CASES.length} vaste gevallen, ${SEEDS.length} reeksen)`);
+  checkVoltooid();
 }
 
 await main();

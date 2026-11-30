@@ -17,6 +17,7 @@ import {
 } from '@/extensions/guideRuntime';
 import { getRegisteredHelpArticles, resetRegisteredHelpArticles } from '@/utils/helpArticleRegistry';
 import type { ExtGuide, ExtHelpArticle, ExtensionApi, ExtensionPermission } from '@/extensions/types';
+import { checkVoltooid } from './checkVoltooid';
 
 async function main(): Promise<void> {
   const diffs: string[] = [];
@@ -428,6 +429,7 @@ async function main(): Promise<void> {
     for (const d of diffs) console.log(`   XX ${d}`);
     process.exit(1);
   }
+  checkVoltooid();
 }
 
 await main();

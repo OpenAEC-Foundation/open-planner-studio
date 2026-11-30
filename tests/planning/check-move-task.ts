@@ -1,5 +1,6 @@
 import { useAppStore } from '@/state/appStore';
 import type { Task } from '@/types/task';
+import { checkVoltooid } from './checkVoltooid';
 
 const S = () => useAppStore.getState();
 const diffs: string[] = [];
@@ -119,6 +120,7 @@ eq('34 expliciete builtin op kind wist de custom-type-id van de ouder', task(idK
 
 if (diffs.length === 0) {
   console.log(`OK  move-task-check: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  move-task-check: ${diffs.length} afwijking(en) van ${checks}`);

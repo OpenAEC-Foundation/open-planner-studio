@@ -25,6 +25,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Company, CompanyPool } from '@/types/library';
+import { checkVoltooid } from './checkVoltooid';
 
 installDOMParser();
 
@@ -358,3 +359,4 @@ if (failures.length > 0) {
 } else {
   console.log(`OK  werkdag-einde: ${checks} checks groen.`);
 }
+checkVoltooid();

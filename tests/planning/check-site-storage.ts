@@ -1,3 +1,4 @@
+import { checkVoltooid } from './checkVoltooid';
 async function main(): Promise<void> {
   // Opslag via de site (issue #309) — headless checks op de hele keten zonder browser.
   //
@@ -1115,6 +1116,7 @@ async function main(): Promise<void> {
 
   if (diffs.length === 0) {
     console.log(`OK  site-storage: alle checks groen (${checks})`);
+    checkVoltooid();
     process.exit(0);
   } else {
     console.log(`XX  site-storage: ${diffs.length} afwijking(en) van ${checks}`);

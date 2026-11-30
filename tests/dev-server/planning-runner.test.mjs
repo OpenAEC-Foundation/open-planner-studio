@@ -29,35 +29,52 @@ function runTargeted(name, body) {
   }
 }
 
-const HANGT = 'export {};\nlet klaar = false;\nasync function main(): Promise<void> {\n  await new Promise<void>(() => {});\n  klaar = true;\n}\n';
-const EINDE = 'process.on(\'exit\', () => { if (!klaar) console.log(\'XX niet klaar\'); });\n';
+const SIGNAAL = 'import { checkVoltooid } from \'./checkVoltooid\';\n';
+const HANGT = `${SIGNAAL}async function main(): Promise<void> {\n  await new Promise<void>(() => {});\n  console.log('OK runner-na-de-toetsen');\n  checkVoltooid();\n}\n`;
+const ZONDER_SIGNAAL = /XX {2}check stopte zonder voltooiingssignaal: checkVoltooid\(\) is na de laatste toets niet bereikt/;
 
-test('gerichte run: een afgewachte main die settlet is groen', () => {
+function assertRood(result, naam) {
+  assert.notEqual(result.status, 0, result.output);
+  assert.doesNotMatch(result.output, /OK runner-na-de-toetsen/);
+  assert.match(result.output, /EINDOORDEEL planningssuite: ROOD/);
+  assert.match(result.output, new RegExp(`${naam.replaceAll('.', '\\.')}`));
+}
+
+test('gerichte run: een gewone check die zijn signaal geeft is groen', () => {
   const result = runTargeted('check-zz-runner-groen.ts',
-    'export {};\nasync function main(): Promise<void> {\n  await Promise.resolve();\n  console.log(\'OK runner-groen\');\n}\nawait main();\n');
+    `${SIGNAAL}async function main(): Promise<void> {\n  await Promise.resolve();\n  console.log('OK runner-groen');\n  checkVoltooid();\n}\nawait main();\n`);
   assert.equal(result.status, 0, result.output);
   assert.match(result.output, /OK runner-groen/);
+  assert.doesNotMatch(result.output, ZONDER_SIGNAAL);
   assert.match(result.output, /EINDOORDEEL planningssuite: GROEN/);
 });
 
+test('gerichte run: een check die zonder signaal met exitcode 0 stopt is rood', () => {
+  const result = runTargeted('check-zz-runner-stil.ts', 'export {};\nconsole.log(\'klaar zonder signaal\');\nprocess.exit(0);\n');
+  assertRood(result, 'check-zz-runner-stil.ts');
+  assert.match(result.output, ZONDER_SIGNAAL);
+});
+
+test('gerichte run: een synchrone setup-helper die main niet afwacht is rood', () => {
+  const result = runTargeted('check-zz-runner-setup.ts', `${HANGT}function setup(): void {\n  void main();\n}\nsetup();\n`);
+  assertRood(result, 'check-zz-runner-setup.ts');
+  assert.match(result.output, ZONDER_SIGNAAL);
+});
+
 test('gerichte run: if (true) main() met een hangende main is rood', () => {
-  const result = runTargeted('check-zz-runner-if.ts', `${HANGT}${EINDE}if (true) main();\n`);
-  assert.notEqual(result.status, 0, result.output);
-  assert.match(result.output, /check-zz-runner-if\.ts: elke belofte op moduleniveau loopt via een directe await: regel \d+ \(belofte zonder await\): main\(\)/);
-  assert.match(result.output, /EINDOORDEEL planningssuite: ROOD/);
+  const result = runTargeted('check-zz-runner-if.ts', `${HANGT}if (true) main();\n`);
+  assertRood(result, 'check-zz-runner-if.ts');
+  assert.match(result.output, ZONDER_SIGNAAL);
 });
 
 test('gerichte run: const p = main() zonder await is rood', () => {
-  const result = runTargeted('check-zz-runner-const.ts', `${HANGT}${EINDE}const p = main();\nexport { p };\n`);
-  assert.notEqual(result.status, 0, result.output);
-  assert.match(result.output, /check-zz-runner-const\.ts: elke belofte op moduleniveau loopt via een directe await: regel \d+ \(belofte zonder await\): main\(\)/);
-  assert.match(result.output, /EINDOORDEEL planningssuite: ROOD/);
+  const result = runTargeted('check-zz-runner-const.ts', `${HANGT}const p = main();\nexport { p };\n`);
+  assertRood(result, 'check-zz-runner-const.ts');
+  assert.match(result.output, ZONDER_SIGNAAL);
 });
 
 test('gerichte run: een top-level await die nooit settlet is rood met exitcode 13 van Node', () => {
   const result = runTargeted('check-zz-runner-await.ts', `${HANGT}await main();\n`);
-  assert.notEqual(result.status, 0, result.output);
-  assert.match(result.output, /check-zz-runner-await\.ts: elke belofte op moduleniveau loopt via een directe await$/m);
+  assertRood(result, 'check-zz-runner-await.ts');
   assert.match(result.output, /Warning: Detected unsettled top-level await/);
-  assert.match(result.output, /EINDOORDEEL planningssuite: ROOD \(exit 1\)/);
 });

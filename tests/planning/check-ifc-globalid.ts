@@ -3,6 +3,7 @@ import { writeIFC, ifcGuid, ifcGuid128, ifcObjectSeed } from '@/services/ifc/ifc
 import { readIFC } from '@/services/ifc/ifcReader';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { createSnapshot, documentDataChanged, migrateSnapshot } from '@/state/snapshot';
+import { checkVoltooid } from './checkVoltooid';
 
 const S = () => useAppStore.getState();
 let checks = 0;
@@ -258,3 +259,4 @@ if (fails.length) {
   process.exit(1);
 }
 console.log(`OK  ifc-globalid: alle checks groen (${checks})`);
+checkVoltooid();

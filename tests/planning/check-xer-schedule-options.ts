@@ -20,6 +20,7 @@ import type { LegacySchedulingOptions } from '@/types/project';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
 import { builtInProfile, resolveConventions } from '@/engine/scheduler/conventions/registry';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -1216,3 +1217,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  XER-SCHEDOPTIONS: ${checks} checks groen`);
+checkVoltooid();

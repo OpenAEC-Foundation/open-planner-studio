@@ -7,6 +7,7 @@ import { readIFC } from '@/services/ifc/ifcReader';
 import { IfcParseError } from '@/services/ifc/ifcErrors';
 import { normalizeTaskDates } from '@/state/migrations/minuteModel';
 import type { ImportResult } from '@/services/importTypes';
+import { checkVoltooid } from './checkVoltooid';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const OLD = readFileSync(join(HERE, 'fixtures', 'ifc-arity-oude-writer.ifc'), 'utf8');
@@ -279,6 +280,7 @@ for (const [label, ifc] of [['oud', OLD], ['nieuw', NEW]] as const) {
 
 if (diffs.length === 0) {
   console.log(`OK  ifc-legacy-arity: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  ifc-legacy-arity: ${diffs.length} afwijking(en) van ${checks}`);

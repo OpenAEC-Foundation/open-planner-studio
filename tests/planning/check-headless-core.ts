@@ -31,6 +31,7 @@ import { taskDepths } from '@/utils/wbs';
 import type { Task } from '@/types/task';
 import { foreignWorkMethodSource, oldOwnSource, OLD_TASK_NAME } from '../mcp/headlessCorpus';
 import { answerDigest, FORMS } from '../../headless/server/smoke-corpus.mjs';
+import { checkVoltooid } from './checkVoltooid';
 
 async function main(): Promise<void> {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -813,6 +814,7 @@ async function main(): Promise<void> {
     for (const d of diffs) console.log(`  - ${d}`);
     process.exit(1);
   }
+  checkVoltooid();
 }
 
 await main();

@@ -46,6 +46,7 @@ import { stepFileGrammar } from '@/services/ifc/stepFileGrammar';
 import { IFC_BUILDING_MODEL_TYPES } from '@/services/ifc/ifcBuildingModelTypes';
 import { oudeKop } from './ifcOudeKop';
 import { brokenHeader, brokenHeaderDataFiles, commentFile, DATA_KOP_VORMEN, metDataKop, paramDataFile, solFile, solFileAllSplit, stringFile, terraFile, verstopteWandBestanden } from './ifcDoelBestanden';
+import { checkVoltooid } from './checkVoltooid';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 let checks = 0;
@@ -1077,4 +1078,5 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  ifc-target-model-scan: alle checks groen (${checks})`);
+checkVoltooid();
 process.exit(0);

@@ -1,4 +1,5 @@
 import { useAppStore } from '@/state/appStore';
+import { checkVoltooid } from './checkVoltooid';
 
 const S = () => useAppStore.getState();
 const diffs: string[] = [];
@@ -49,5 +50,6 @@ if (diffs.length > 0) {
   process.exit(1);
 } else {
   console.log(`OK verplichte start: ${checks} checks`);
+  checkVoltooid();
   process.exit(0);
 }

@@ -14,6 +14,7 @@ import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { projectInfoPatch } from '@/state/projectInfoPatch';
 import { readIFC } from '@/services/ifc/ifcReader';
 import type { ExternalLink, Task } from '@/types/task';
+import { checkVoltooid } from './checkVoltooid';
 
 async function main(): Promise<void> {
   let checks = 0;
@@ -506,6 +507,7 @@ async function main(): Promise<void> {
     process.exit(1);
   }
   console.log(`OK check-external-open-source: ${checks} controles (geopend brondocument, stap 1.7)`);
+  checkVoltooid();
 }
 
 await main();

@@ -13,6 +13,7 @@ import { createAppStoreContext } from '@/state/appStore';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { Task } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -95,3 +96,4 @@ void bad; void missing; void good;
 
 if (diffs.length === 0) console.log(`OK: solver-invoer — ${checks} checks groen`);
 else { console.log(`XX solver-invoer — ${diffs.length} van ${checks} checks rood:`); for (const d of diffs) console.log(`  - ${d}`); process.exit(1); }
+checkVoltooid();

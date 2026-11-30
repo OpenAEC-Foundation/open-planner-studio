@@ -6,6 +6,7 @@ import {
   createXerSourceArchive,
 } from '@/services/xerSourceArchive';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
+import { checkVoltooid } from './checkVoltooid';
 
 let captured: string | null = null;
 const g = globalThis as any;
@@ -142,6 +143,7 @@ for (const [name] of wantByName) {
 
 if (diffs.length === 0) {
   console.log(`OK  mspdi-baseline-export-check: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  mspdi-baseline-export-check: ${diffs.length} afwijking(en) van ${checks}`);

@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { isMultiDocumentImport } from '@/services/importTypes';
 import { indexXerProjectRows, readXER } from '@/services/xer/xerReader';
 import { XerImportError, type XerRow, type XerTables } from '@/services/xer/xerTables';
+import { checkVoltooid } from './checkVoltooid';
 
 const projects = Array.from({ length: 12 }, (_, index) => `P${index + 1}`);
 const taskIds = Array.from({ length: 100 }, (_, index) => `T${index + 1}`);
@@ -218,3 +219,4 @@ for (const document of imported.documents) {
 }
 
 console.log(`OK XER-projectindex: 12 projecten, 1.200 gelijke task_id's, 240 WBS, 360 relaties, exact ${index.visitCount} bezoeken`);
+checkVoltooid();

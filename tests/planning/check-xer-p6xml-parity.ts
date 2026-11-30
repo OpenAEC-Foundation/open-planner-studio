@@ -7,6 +7,7 @@ import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { installDOMParser } from './xmldom-shim';
 import { XER_DURATION_TYPE_TOKEN } from '@/engine/work/workRuleMapping';
 import { DEFAULT_WORK_RULE } from '@/types/workRule';
+import { checkVoltooid } from './checkVoltooid';
 
 declare const process: { exit(code: number): never };
 installDOMParser();
@@ -81,6 +82,7 @@ expect('6 ontbrekend <DurationType>-element erft de projectstandaard, geen meldi
 
 if (failures.length === 0) {
   console.log('OK  xer-p6xml-parity: asymmetrie zichtbaar, geen gelijkwaardigheidsclaim');
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  xer-p6xml-parity: ${failures.length} afwijking(en)`);

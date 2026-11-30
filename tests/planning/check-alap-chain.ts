@@ -4,6 +4,7 @@ import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { Task } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
 import type { WorkCalendar } from '@/types/calendar';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -79,6 +80,7 @@ for (const base of ['ops', 'p6', 'msproject'] as const) {
 
 if (diffs.length === 0) {
   console.log(`OK  alap-chain: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  alap-chain: ${diffs.length} afwijking(en) van ${checks}`);

@@ -7,6 +7,7 @@ import {
   type TriangleAssignment, type TriangleResult, type TriangleState,
 } from '@/engine/work/workTriangle';
 import { WORK_RULES, type WorkRule } from '@/types/workRule';
+import { checkVoltooid } from './checkVoltooid';
 
 declare const process: { exit(code: number): never };
 
@@ -310,3 +311,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  ${label}`);
+checkVoltooid();

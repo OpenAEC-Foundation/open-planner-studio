@@ -19,6 +19,7 @@ import frReport from '@/i18n/locales/fr/report.json';
 import nlCommon from '@/i18n/locales/nl/common.json';
 import enCommon from '@/i18n/locales/en/common.json';
 import frCommon from '@/i18n/locales/fr/common.json';
+import { checkVoltooid } from './checkVoltooid';
 
 let failures = 0;
 const fail = (msg: string) => { console.log(`   XX ${msg}`); failures++; };
@@ -951,3 +952,4 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
 
 if (failures > 0) { console.log(`print-report: ${failures} faalregels`); process.exit(1); }
 console.log('print-report: alles groen');
+checkVoltooid();

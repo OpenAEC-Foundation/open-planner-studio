@@ -21,6 +21,7 @@ import type {
 } from '@/services/xer/xerResourceTypes';
 import { readFileSync } from 'node:fs';
 import { builtInProfile } from '@/engine/scheduler/conventions/registry';
+import { checkVoltooid } from './checkVoltooid';
 
 declare const process: { exit(code: number): never };
 installDOMParser();
@@ -816,6 +817,7 @@ resetProject('Kostenresource export');
 
 if (failures.length === 0) {
   console.log(`OK  xer-export-loss: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  xer-export-loss: ${failures.length} afwijking(en) van ${checks}`);

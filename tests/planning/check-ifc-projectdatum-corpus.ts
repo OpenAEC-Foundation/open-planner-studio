@@ -12,6 +12,7 @@ import type { DocumentPayload } from '@/state/documentContract';
 import type { OpenedImport } from '@/services/importTypes';
 import { projectIfcSchema } from '@/types/project';
 import { checkIfcSchema } from './ifcSchemaCheck';
+import { checkVoltooid } from './checkVoltooid';
 
 declare const process: { env: Record<string, string | undefined>; exit(code: number): never };
 
@@ -87,6 +88,7 @@ function projectExportLines(p: DocumentPayload): string[] {
 const root = process.env.OPS_XER_CORPUS;
 if (!root) {
   console.log('OK  ifc-projectdatum-corpus: corpus niet aanwezig (OPS_XER_CORPUS); de corpusloze toets is check-ifc-projectdatum-tijd');
+  checkVoltooid();
   process.exit(0);
 }
 if (!existsSync(root)) {
@@ -141,3 +143,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(`OK  ifc-projectdatum-corpus: alle ${checks} checks groen`);
+checkVoltooid();

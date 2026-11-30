@@ -5,6 +5,7 @@ import { createBatchTransactions } from '@/state/runtime/createBatchTransactions
 import type { WorkCalendar } from '@/types/calendar';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { historyDepthsForActiveScope } from '@/state/sessionHistory';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -228,6 +229,7 @@ function documentState(context: AppStoreContext) {
 
 if (diffs.length === 0) {
   console.log(`OK: store-runtime-isolatie — ${checks} checks groen`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX store-runtime-isolatie — ${diffs.length} van ${checks} checks rood:`);

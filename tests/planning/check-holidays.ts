@@ -5,6 +5,7 @@ import {
 import { formatDate, parseDate } from '@/utils/dateUtils';
 import { materializeHolidays } from '@/engine/calendar/generateCalendarHolidays';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 const eq = (label: string, got: unknown, want: unknown) => {
@@ -280,6 +281,7 @@ if (canada) {
 
 if (diffs.length === 0) {
   console.log('OK  holidays-check: alle checks groen');
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  holidays-check: ${diffs.length} afwijking(en)`);

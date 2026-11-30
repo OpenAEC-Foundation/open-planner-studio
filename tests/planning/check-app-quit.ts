@@ -12,6 +12,7 @@ import { createFileAutoSaveController } from '@/services/actualAutosave/fileAuto
 import { isGlobalShortcutFrozen } from '@/hooks/keyboard/shortcutRegistry';
 import { isBlockingDialogOpen } from '@/state/blockingDialogs';
 import { installNodeFileIpc } from './nodeFileIpc';
+import { checkVoltooid } from './checkVoltooid';
 
 async function main(): Promise<void> {
   const diffs: string[] = [];
@@ -384,6 +385,7 @@ async function main(): Promise<void> {
 
   if (diffs.length === 0) {
     console.log(`OK  app-quit: alle checks groen (${checks})`);
+    checkVoltooid();
     process.exit(0);
   } else {
     console.log(`XX  app-quit: ${diffs.length} afwijking(en) van ${checks}`);

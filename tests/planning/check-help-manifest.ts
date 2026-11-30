@@ -26,6 +26,7 @@ import { promptBlocksOf, renderMiniMarkdown } from '@/utils/miniMarkdown';
 import { PromptBlock } from '@/components/common/PromptBlock';
 import { HELP_DOCS_LANG_KEY, loadHelpArticlePrompt } from '@/utils/helpArticlePrompt';
 import { AI_CONNECTION_HELP_ARTICLE_ID } from '@/state/helpArticles';
+import { checkVoltooid } from './checkVoltooid';
 
 async function main(): Promise<void> {
   const diffs: string[] = [];
@@ -260,6 +261,7 @@ async function main(): Promise<void> {
 
   if (diffs.length === 0) console.log(`OK: help-manifest v2 — ${checks} checks groen`);
   else { console.log(`XX help-manifest v2 — ${diffs.length} van ${checks} checks rood:`); for (const d of diffs) console.log(`  - ${d}`); process.exit(1); }
+  checkVoltooid();
 }
 
 await main();

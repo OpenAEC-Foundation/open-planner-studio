@@ -3,6 +3,7 @@ import { readIFC } from '@/services/ifc/ifcReader';
 import { IFC_SCHEMAS } from '@/types/project';
 import { ifcCalendarIndexFixture } from './ifcCalendarIndexFixture';
 import { parseStep } from './ifcSchemaCheck';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 const failures: string[] = [];
@@ -109,3 +110,4 @@ for (const calendarCount of [0, 1, 64]) {
 for (const failure of failures) console.log(`XX ${failure}`);
 console.log(`IFC-kalenderindex: ${checks - failures.length}/${checks} controles geslaagd`);
 if (failures.length > 0) process.exit(1);
+checkVoltooid();

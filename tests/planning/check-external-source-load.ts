@@ -10,6 +10,7 @@ import { readIFC } from '@/services/ifc/ifcReader';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { externIfc } from '../fixtures/recordedDatesIfc';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 const failures: string[] = [];
@@ -147,3 +148,4 @@ if (failures.length) {
   process.exit(1);
 }
 console.log(`OK external-source-load: ${checks}/${checks}`);
+checkVoltooid();

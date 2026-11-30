@@ -11,6 +11,7 @@ import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { leftRecordedDatesMode, needsExitRecompute, type RecordedDatesObservation } from '@/state/recordedDatesExit';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 const errors: string[] = [];
@@ -225,5 +226,6 @@ async function mcp() {
 
   if (errors.length) { for (const e of errors) console.log(`XX ${e}`); process.exitCode = 1; }
   console.log(`maatwissel vast werk (11c): ${checks - errors.length}/${checks} groen`);
+  checkVoltooid();
 }
 await mcp().catch(error => { console.error(error); process.exitCode = 1; });

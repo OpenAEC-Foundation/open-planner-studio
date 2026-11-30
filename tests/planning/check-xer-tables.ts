@@ -6,6 +6,7 @@ import {
   XER_TRANSPORT_KIND,
   type XerByteInput,
 } from '@/services/xer/xerTables';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -1240,3 +1241,4 @@ if (diffs.length === 0) {
   for (const diff of diffs) console.log(`   XX ${diff}`);
   process.exit(1);
 }
+checkVoltooid();

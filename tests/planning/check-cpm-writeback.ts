@@ -9,6 +9,7 @@ import { builtInProfile } from '@/engine/scheduler/conventions/registry';
 import { isLeafTask } from '@/utils/taskHierarchy';
 import { markScheduleStale } from '@/state/transaction';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
+import { checkVoltooid } from './checkVoltooid';
 
 for (const profile of ['ops', 'p6', 'msproject'] as const) {
   for (const hours of [false, true]) {
@@ -114,3 +115,4 @@ for (const profile of ['ops', 'p6', 'msproject'] as const) {
 }
 
 console.log('OK  CPM-writeback: pariteit voor drie profielen in dagen/uren, atomische commit, foutpad, handmatig rekenen en undo/redo');
+checkVoltooid();

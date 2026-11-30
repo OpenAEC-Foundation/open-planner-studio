@@ -68,6 +68,7 @@ ESBUILD_ARGS=(
   --define:import.meta.env.PROD=true
   --define:import.meta.env.MODE='"production"'
   --define:__OPS_DEV_INSTANCE__='"test"'
+  --inject:"$DIR/checkVoltooid.ts"
 )
 
 # ── Het plan ─────────────────────────────────────────────────────────────────────────────────
@@ -847,12 +848,6 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   IFCFOREIGNGRENSCHECK="$DIR/.ifc-foreign-grens.mjs"
   if bundle_check "$DIR/check-ifc-foreign-grens.ts" "$IFCFOREIGNGRENSCHECK"; then
     node "$IFCFOREIGNGRENSCHECK" || STATUS=1
-    unset 'BUNDLES[-1]'
-  fi
-
-  HOOFDBELOFTE="$DIR/.hoofdbelofte-check.mjs"
-  if bundle_check "$DIR/check-hoofdbelofte.ts" "$HOOFDBELOFTE"; then
-    node "$HOOFDBELOFTE" || STATUS=1
     unset 'BUNDLES[-1]'
   fi
 
@@ -2114,15 +2109,9 @@ fi
 # dat gedrag wordt hier gespiegeld zodat een gerichte aanroep niet stilzwijgend een relaxte
 # omgevingsvariabele van de aanroepende shell overneemt.
 if [ "${#CHECK_NAMES[@]}" -gt 0 ]; then
-  HOOFDBELOFTE="$DIR/.hoofdbelofte-check.mjs"
-  HOOFDBELOFTE_OK=0
-  if bundle_check "$DIR/check-hoofdbelofte.ts" "$HOOFDBELOFTE"; then HOOFDBELOFTE_OK=1; fi
   for name in "${CHECK_NAMES[@]}"; do
     base="${name%.ts}"
     out="$DIR/.$base.mjs"
-    if [ "$HOOFDBELOFTE_OK" -eq 1 ]; then
-      node "$HOOFDBELOFTE" --file "$DIR/$name" || STATUS=1
-    fi
     if bundle_check "$DIR/$name" "$out"; then
       case "$base" in
         check-reports)

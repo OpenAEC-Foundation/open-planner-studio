@@ -12,6 +12,7 @@ import { readFileSync } from 'node:fs';
 import { installDeterminism } from './ifcPariteitKern';
 import { canon, cloneDomain, applyEdit, EditNotAppliedError, ordinaryEdits, plannerEdits, mergeProblems, openForeign, shownAfterOpen, tryMerge } from './ifcMergeKern';
 import { writeIfcMerge, MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeWriter';
+import { checkVoltooid } from './checkVoltooid';
 
 const reseed = installDeterminism();
 const bytes = new Uint8Array(readFileSync(new URL('../fixtures/ifc-foreign/eigen-plus-model.ifc', import.meta.url)));
@@ -578,3 +579,4 @@ console.log('OK herleestoets: verplichte naad, afwijkende herberekening van de u
     console.log('1103 GEVAL ' + JSON.stringify({ bewerking: edit.label, uitkomst: outcome.ok ? 'schrijft' : outcome.kinds }));
   }
 }
+checkVoltooid();

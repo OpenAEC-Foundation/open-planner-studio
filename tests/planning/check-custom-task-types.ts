@@ -24,6 +24,7 @@ import { RecoveryDeltaTracker } from '@/services/recovery/recoveryDelta';
 import { recoverySnapshotInput } from '@/services/recovery/recoverySnapshotInput';
 import { createFileAutoSaveController } from '@/services/actualAutosave/fileAutoSave';
 import type { AppState } from '@/state/appStore';
+import { checkVoltooid } from './checkVoltooid';
 
 installDOMParser();
 
@@ -329,3 +330,4 @@ if (errors.length) {
   for (const error of errors) console.error(`XX ${error}`);
   process.exitCode = 1;
 } else console.log('OK custom task types: IFC + CSV/MSPDI/P6 id+naam round-trip, foreign fallback en hernoemen in het project');
+checkVoltooid();

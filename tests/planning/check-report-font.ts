@@ -16,6 +16,7 @@ import {
 } from '@/services/pdf/reportFont';
 import { readIFC } from '@/services/ifc/ifcReader';
 import type { Draw2D, TextAlign, TextBaseline } from '@/services/pdf/draw2d';
+import { checkVoltooid } from './checkVoltooid';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -316,3 +317,4 @@ if (failures > 0) {
   process.exit(1);
 }
 console.log('OK check-report-font: rapportletter als parameter + terugval op Inter');
+checkVoltooid();

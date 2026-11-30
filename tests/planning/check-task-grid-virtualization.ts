@@ -7,6 +7,7 @@ import {
   minimalScrollTopForRow,
   virtualizeTaskColumns,
 } from '@/engine/taskGrid/virtualization';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -106,3 +107,4 @@ if (diffs.length > 0) {
 } else {
   console.log(`OK  task-grid-virtualization: ${checks}/${checks}`);
 }
+checkVoltooid();

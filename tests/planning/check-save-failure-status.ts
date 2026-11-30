@@ -1,4 +1,5 @@
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
+import { checkVoltooid } from './checkVoltooid';
 declare const process: { exit(code: number): never; getuid?: () => number };
 
 async function main(): Promise<void> {
@@ -510,6 +511,7 @@ async function main(): Promise<void> {
 
   if (diffs.length === 0) {
     console.log(`OK  save-failure-status: alle checks groen (${checks})`);
+    checkVoltooid();
     process.exit(0);
   } else {
     console.log(`XX  save-failure-status: ${diffs.length} afwijking(en) van ${checks}`);

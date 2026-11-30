@@ -9,6 +9,7 @@ import { optionKeysOnly, legacyOptionsToProfile, legacyOptionsBlobFor, LEGACY_XE
 import { XER_SCHEDULING_DEFAULTS } from '@/services/xer/xerScheduleOptions';
 import { sanitizeProjectOptions, sanitizeSchedulingOptions } from '@/services/ifc/schedulingOptionsRead';
 import { LOCALES as I18N_LOCALES } from '../../scripts/i18n-tools';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -370,3 +371,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  conventions-registry: alle checks groen (${checks})`);
+checkVoltooid();

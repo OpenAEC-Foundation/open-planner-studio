@@ -5,6 +5,7 @@ import { isMultiDocumentImport } from '@/services/importTypes';
 import { buildXerMetadataCatalog } from '@/services/xer/xerMetadata';
 import { readXER, type XerReadResult } from '@/services/xer/xerReader';
 import { parseXerTables } from '@/services/xer/xerTables';
+import { checkVoltooid } from './checkVoltooid';
 
 interface Counts { actvtype: number; actvcode: number; taskactv: number; udftype: number; udfvalue: number; memotype: number; taskmemo: number; taskNotes: number; staticTypes: number; staticValues: number; }
 const empty = (): Counts => ({ actvtype: 0, actvcode: 0, taskactv: 0, udftype: 0, udfvalue: 0, memotype: 0, taskmemo: 0, taskNotes: 0, staticTypes: 0, staticValues: 0 });
@@ -46,6 +47,7 @@ if (probePath) {
     heapDeltaMiB: (after.heapUsed - before.heapUsed) / 1024 / 1024,
   };
   console.log(`X8_METADATA_PROBE ${JSON.stringify(probe)}`);
+  checkVoltooid();
   process.exit(0);
 }
 function productProbe(path: string): ProductProbe {
@@ -127,3 +129,4 @@ else {
   if (diffs.length) { for (const diff of diffs) console.error(`XX ${diff}`); process.exitCode = 1; }
   else console.log('OK XER metadata-corpus: onafhankelijke tellingen, projecties en performance groen');
 }
+checkVoltooid();

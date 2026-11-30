@@ -15,6 +15,7 @@ import type { Task } from '@/types/task';
 import { normalizeInsertedBranch, assignInsertedWbsCodes, insertRemappedRelations } from '@/state/insertedBranch';
 import { applyWbsNumbering, deriveWbsCodes } from '@/utils/wbs';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
+import { checkVoltooid } from './checkVoltooid';
 
 const S = () => useAppStore.getState();
 const diffs: string[] = [];
@@ -191,6 +192,7 @@ for (const size of [1000, 2000]) {
 
 if (diffs.length === 0) {
   console.log(`OK  paste-references: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  paste-references: ${diffs.length} afwijking(en) van ${checks}`);

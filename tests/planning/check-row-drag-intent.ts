@@ -1,4 +1,5 @@
 import { shouldPromoteToRowDrag } from '@/engine/taskGrid/rowDragIntent';
+import { checkVoltooid } from './checkVoltooid';
 
 const THRESHOLD = 4;
 
@@ -32,6 +33,7 @@ eq('geen beweging: geen promotie', shouldPromoteToRowDrag(0, 0, THRESHOLD), fals
 
 if (diffs.length === 0) {
   console.log(`OK  row-drag-intent: ${checks}/${checks} groen`);
+  checkVoltooid();
   process.exit(0);
 }
 for (const d of diffs) console.log(`XX  ${d}`);

@@ -3,6 +3,7 @@ import { isMultiDocumentImport } from '@/services/importTypes';
 import { readXER, type XerReadResult } from '@/services/xer/xerReader';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
 import { builtInProfile, resolveConventions } from '@/engine/scheduler/conventions/registry';
+import { checkVoltooid } from './checkVoltooid';
 
 const failures: string[] = [];
 let checks = 0;
@@ -221,3 +222,4 @@ if (failures.length > 0) {
 } else {
   console.log(`OK XER schedule-option provenance: ${checks} checks`);
 }
+checkVoltooid();

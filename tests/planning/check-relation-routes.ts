@@ -13,6 +13,7 @@ import {
 import { SHORTCUTS } from '@/hooks/keyboard/shortcutRegistry';
 import { liveSelectionAnchor, shiftAnchor } from '@/state/slices/selectionSlice';
 import type { RelationSetIntent } from '@/types/taskGrid';
+import { checkVoltooid } from './checkVoltooid';
 
 const S = () => useAppStore.getState();
 const diffs: string[] = [];
@@ -700,3 +701,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  relation-routes: alle checks groen (${checks})`);
+checkVoltooid();

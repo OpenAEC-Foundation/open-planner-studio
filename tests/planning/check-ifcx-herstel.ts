@@ -24,6 +24,7 @@ import { recoveryManifestName } from '@/services/recovery/recoveryPaths';
 import { registerRecoveryFlush } from '@/services/recovery/recoveryFlush';
 import { createRecoveryTickQueue } from '@/services/recovery/recoveryTickQueue';
 import { saveFeatureFlags } from '@/utils/settingsStore';
+import { checkVoltooid } from './checkVoltooid';
 
 async function main(): Promise<void> {
   const { createAppStoreContext } = await loadStore();
@@ -334,6 +335,7 @@ async function main(): Promise<void> {
   assert.equal(saveTargetRef(evicted.getState()), null);
   assert.deepEqual(evicted.getState().ifcxReferences, browserFiles.getState().ifcxReferences);
   console.log('OK een verdwenen Recent-verwijzing wijst geen nieuw schrijfdoel aan');
+  checkVoltooid();
 }
 
 await main();

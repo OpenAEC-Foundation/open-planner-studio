@@ -11,6 +11,7 @@ import {
   sha256Hex,
   type XerSourceArchive,
 } from '@/services/xerSourceArchive';
+import { checkVoltooid } from './checkVoltooid';
 
 declare const process: { exit(code: number): never };
 
@@ -190,6 +191,7 @@ expect('11 schema-2-uitvoer houdt de originele bron ongewijzigd na een gewone IF
 console.log(`X9 compact fixture: source=${source.length} compact-ifc=${compactIfc.length} legacy-ifc=${legacyIfc.length}`);
 if (failures.length === 0) {
   console.log(`OK  xer-archive-compact: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  xer-archive-compact: ${failures.length} afwijking(en)`);

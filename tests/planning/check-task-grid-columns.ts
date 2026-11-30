@@ -27,6 +27,7 @@ import { startAutoFitScheduler } from '@/engine/taskGrid/autoFitScheduler';
 import { holdAutoCalc, isAutoCalcHeld, onAutoCalcReleased } from '@/state/editHold';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.browser';
+import { checkVoltooid } from './checkVoltooid';
 
 async function main(): Promise<void> {
   const diffs: string[] = [];
@@ -386,6 +387,7 @@ async function main(): Promise<void> {
     process.exit(1);
   }
   console.log(`OK  task-grid-columns: ${checks}/${checks}`);
+  checkVoltooid();
   process.exit(0);
 }
 

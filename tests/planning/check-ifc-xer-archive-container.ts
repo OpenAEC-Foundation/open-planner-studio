@@ -9,6 +9,7 @@ import {
   sha256Hex,
 } from '@/services/xerSourceArchive';
 import { readXER } from '@/services/xer/xerReader';
+import { checkVoltooid } from './checkVoltooid';
 
 declare const process: { exit(code: number): never };
 const failures: string[] = [];
@@ -220,7 +221,7 @@ expect('16 geldige oudere IFC zonder XER-Psets blijft legacy-compatibel (en zond
 }
 
 for (const why of droppedFailures) failures.push(`   terugval: ${why}`);
-if (failures.length === 0) { console.log('OK  ifc-xer-archive-container: alle checks groen (33)'); process.exit(0); }
+if (failures.length === 0) { console.log('OK  ifc-xer-archive-container: alle checks groen (33)'); checkVoltooid(); process.exit(0); }
 console.log(`XX  ifc-xer-archive-container: ${failures.length} afwijking(en)`);
 for (const failure of failures) console.log(`   - ${failure}`);
 process.exit(1);

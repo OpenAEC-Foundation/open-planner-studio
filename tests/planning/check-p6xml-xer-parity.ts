@@ -41,6 +41,7 @@ import { captureTriangle, effectiveWorkRule, settleRuleChange, settleUnitsEdit, 
 import { XER_DURATION_TYPE_TOKEN } from '@/engine/work/workRuleMapping';
 import type { WorkRule } from '@/types/workRule';
 import { installDOMParser } from './xmldom-shim';
+import { checkVoltooid } from './checkVoltooid';
 
 declare const process: { exit(code: number): never };
 installDOMParser();
@@ -482,3 +483,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(`check-p6xml-xer-parity: ${checks} checks groen`);
+checkVoltooid();

@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
 import { crewEdgeResources } from './ifcCrewIndexFixture';
 import { COST_RESOURCE_NAMES, fixture, plainTime, RMember, TM, TX } from './ifcRoundtripFixture';
+import { checkVoltooid } from './checkVoltooid';
 
 declare const process: { exit(code: number): never };
 
@@ -1697,6 +1698,7 @@ for (const schema of IFC_SCHEMAS) {
 
 if (fails === 0) {
   console.log(`OK  ifc-roundtrip: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  ifc-roundtrip: ${fails}/${checks} checks GEFAALD`);

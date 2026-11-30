@@ -29,6 +29,7 @@ import type { Task } from '@/types/task';
 import type { Resource } from '@/types/resource';
 import type { WorkCalendar } from '@/types/calendar';
 import { buildNestedCfb, buildVarMetaBytes, concatBytes, encodePropsEntries } from './mppFixtures';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -238,6 +239,7 @@ eq('C materiaal bepaalt het einde niet: 960 werkminuten ⇒ di 2026-01-06 17:00'
 
 if (diffs.length === 0) {
   console.log(`OK  mpp-walk-units: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  mpp-walk-units: ${diffs.length} afwijking(en) van ${checks}`);

@@ -6,6 +6,7 @@ import { solveProject } from '@/engine/scheduler/solveProject';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
 import type { Task } from '@/types/task';
 import { readXerArchiveIFC as readIFC } from './xerArchiveTestReader';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -187,3 +188,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  XER-status-afleiden (knownbugs 117): ${checks} checks groen`);
+checkVoltooid();

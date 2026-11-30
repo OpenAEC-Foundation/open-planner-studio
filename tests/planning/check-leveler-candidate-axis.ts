@@ -7,6 +7,7 @@ import type { Task, TaskConstraint, TaskTime } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
 import type { Resource, ResourceAssignment } from '@/types/resource';
 import type { Holiday, WorkCalendar, WorkTimeBands } from '@/types/calendar';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -116,7 +117,7 @@ const hourTask = (minutes: number) => ({ durationUnit: 'hours' as const, duratio
   eq('feestdag: niets onopgelost', r.unresolved, 0);
 }
 
-if (diffs.length === 0) { console.log(`OK  leveler-candidate-axis: alle checks groen (${checks})`); process.exit(0); }
+if (diffs.length === 0) { console.log(`OK  leveler-candidate-axis: alle checks groen (${checks})`); checkVoltooid(); process.exit(0); }
 console.log(`XX  leveler-candidate-axis: ${diffs.length} afwijking(en) van ${checks}`);
 for (const d of diffs) console.log(`   - ${d}`);
 process.exit(1);

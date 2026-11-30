@@ -5,6 +5,7 @@ import { buildTaskRelationAnalysisItems } from '@/engine/taskGrid/relationCell';
 import type { ViewRow } from '@/engine/view/visibleRows';
 import type { Task } from '@/types/task';
 import type { CPMResult } from '@/engine/scheduler/CPMSolver';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -309,3 +310,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK  task-grid-adapter: ${checks}/${checks}`);
+checkVoltooid();

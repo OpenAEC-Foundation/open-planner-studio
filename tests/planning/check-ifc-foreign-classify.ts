@@ -46,6 +46,7 @@ import { indexOfStepDataSection, StepDataSectionFinder } from '@/services/ifc/st
 import { scanTargetBytes, TargetModelScanner, type TargetScanStep } from '@/services/ifc/foreign/targetModelScan';
 import { oudeKopVelden } from './ifcOudeKop';
 import type { ImportResult } from '@/services/importTypes';
+import { checkVoltooid } from './checkVoltooid';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const ROOT = join(HERE, '..', '..');
@@ -957,6 +958,7 @@ if (diffs.length === 0) {
   console.log(`OK  ifc-foreign-classify: alle checks groen (${checks}; eigen ${ownFullP}/${ownCount - exceptionsSeen.size} 100 % P plus `
     + `${exceptionsSeen.size} uitzonderingen, ${roundTrips} keer writeIFC(readIFC(x)) 100 % P, corpus ${corpusScans.size} bestanden, `
     + `waarvan ${corpusRead} zonder model, selectPlanning = lezer op ${selectionCompared} bestanden (corpus via de bytes-route)${pythonNote})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  ifc-foreign-classify: ${diffs.length} afwijking(en) van ${checks}`);

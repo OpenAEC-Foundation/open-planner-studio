@@ -6,6 +6,7 @@ import { solveOptionsFor } from '@/engine/scheduler/solveInput';
 import type { Task } from '@/types/task';
 import { readXER } from '@/services/xer/xerReader';
 import type { ImportResult } from '@/services/importTypes';
+import { checkVoltooid } from './checkVoltooid';
 
 const S = () => useAppStore.getState();
 const diffs: string[] = [];
@@ -217,3 +218,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK  dcma: ${checks} checks groen`);
+checkVoltooid();

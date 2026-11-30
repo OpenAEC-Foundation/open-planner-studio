@@ -5,6 +5,7 @@ import { readP6XMLDocuments } from '@/services/p6/p6xmlReader';
 import { P6XmlImportError } from '@/services/p6/p6xmlErrors';
 import { isMultiDocumentImport } from '@/services/importTypes';
 import { installDOMParser } from './xmldom-shim';
+import { checkVoltooid } from './checkVoltooid';
 
 declare const process: { env: Record<string, string | undefined>; exitCode?: number };
 installDOMParser();
@@ -181,3 +182,4 @@ if (dirs.length === 0) {
     console.log(`OK  p6xml-corpus: ${files} bestanden (${seen.size} unieke inhouden) gelijk aan de pins`);
   }
 }
+checkVoltooid();

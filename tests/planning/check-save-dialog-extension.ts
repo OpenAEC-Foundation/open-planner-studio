@@ -8,6 +8,7 @@ import {
   saveNewBytesDialogTauri, saveDataDialogTauri,
 } from '@/services/fileAccess/tauriBackend';
 import type { FileRef, SaveOutcome } from '@/services/fileAccess';
+import { checkVoltooid } from './checkVoltooid';
 
 const FILTERS = [{ name: 'IFC', extensions: ['ifc'] }];
 const NEW_TEXT = 'NIEUWE INHOUD\r\n';
@@ -254,5 +255,6 @@ async function main() {
   }
   console.log(`Opslaan als, extensie en venster: ${passed} geslaagd, ${failed} mislukt.`);
   if (failed) process.exitCode = 1;
+  checkVoltooid();
 }
 await main().catch(error => { console.error(error); process.exitCode = 1; });

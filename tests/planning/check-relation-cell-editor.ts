@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { checkVoltooid } from './checkVoltooid';
 
 const root = process.cwd();
 const read = (relative: string) => fs.readFileSync(path.join(root, relative), 'utf8');
@@ -83,3 +84,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK relation-cell-editor: ${checks}/${checks} checks groen`);
+checkVoltooid();

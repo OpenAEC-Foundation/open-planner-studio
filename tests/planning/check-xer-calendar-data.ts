@@ -8,6 +8,7 @@ import { parseP6StandardWorkWeek } from '@/services/p6/p6xmlReader';
 import { canonicalizeBands } from '@/services/subdayIo';
 import { parseXerTables } from '@/services/xer/xerTables';
 import { installDOMParser } from './xmldom-shim';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -561,6 +562,7 @@ eq('22e op een ma-vr-kalender geen herstelcode',
 
 if (diffs.length === 0) {
   console.log(`OK  xer-calendar-data: ${checks} checks groen`);
+  checkVoltooid();
   process.exit(0);
 }
 

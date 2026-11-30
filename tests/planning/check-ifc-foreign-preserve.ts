@@ -50,6 +50,7 @@ import { writeIFC } from '@/services/ifc/ifcWriter';
 import { ifcJson, ifcStr } from '@/services/ifc/ifcPsets';
 import { decodeStepText } from '@/services/ifc/stepText';
 import { projectInfoPatch } from '@/state/projectInfoPatch';
+import { checkVoltooid } from './checkVoltooid';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const reseed = installDeterminism();
@@ -1884,4 +1885,5 @@ if (diffs.length > 0) {
 }
 console.log(`OK  ifc-foreign-preserve: alle checks groen (${checks}; corpus: ${written} keer geschreven, waarvan ${ownWritten} eigen `
   + `bestanden zonder wijziging, en ${refused} keer getypeerd geweigerd; ${edited} bewerkingen van 1b met het vreemde deel byte-gelijk)`);
+checkVoltooid();
 process.exit(0);

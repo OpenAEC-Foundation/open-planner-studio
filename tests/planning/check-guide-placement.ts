@@ -1,5 +1,6 @@
 import { placeGuidePanel, type GuidePlacementInput, type PlacementRect } from '@/components/guide/guidePlacement';
 import { computeToastPlacement } from '@/components/layout/toastPlacement';
+import { checkVoltooid } from './checkVoltooid';
 
 const failures: string[] = [];
 const expect = (label: string, got: unknown, want: unknown) => {
@@ -79,3 +80,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log('OK guide-placement: paneel wijkt uit voor anker en venster, klapt in als het nergens past');
+checkVoltooid();

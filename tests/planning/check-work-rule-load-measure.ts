@@ -11,6 +11,7 @@ import { migrateToMinuteModel } from '@/state/migrations/minuteModel';
 import type { ImportResult } from '@/services/importTypes';
 import type { Task } from '@/types/task';
 import type { ResourceAssignment } from '@/types/resource';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 const errors: string[] = [];
@@ -182,3 +183,4 @@ const saveAndRead = (s: Store) => readIFC(writeIFC(buildWriteIFCInput(s.getState
 
 if (errors.length) { for (const e of errors) console.log(`XX ${e}`); process.exitCode = 1; }
 console.log(`B1a aan de laadgrens (knownbug 253): ${checks - errors.length}/${checks} groen`);
+checkVoltooid();

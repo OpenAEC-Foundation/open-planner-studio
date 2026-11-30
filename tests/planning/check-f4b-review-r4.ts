@@ -6,6 +6,7 @@ import { convertTaskDurationUnit, parseTaskDurationInput, taskDurationInputConte
 import { effHoursPerDay, effectiveCalendarOf, hourTaskScheduleDuration, profileCountsWorkdays } from '@/utils/taskDuration';
 import type { WorkCalendar } from '@/types/calendar';
 import type { DurationType, Task, TaskDurationUnit, TaskTime } from '@/types/task';
+import { checkVoltooid } from './checkVoltooid';
 
 declare const process: { exit(code: number): never };
 
@@ -134,3 +135,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(`OK  F4b review r4: ${rows} rijen (paneel en dialoog, lopende taak) groen.`);
+checkVoltooid();

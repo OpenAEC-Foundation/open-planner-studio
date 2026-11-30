@@ -2,6 +2,7 @@ import './domStub';
 import {
   DEFAULT_REPORT_SETTINGS, DEFAULT_RESOURCE_GANTT_OPTIONS, loadReportSettings, patchReportSettings,
 } from '@/utils/reportSettings';
+import { checkVoltooid } from './checkVoltooid';
 
 const failures: string[] = [];
 const expect = (label: string, got: unknown, want: unknown) => {
@@ -39,3 +40,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log('OK report-resource-gantt-setting: rapporttype en opties blijven bewaard en tolerant geladen');
+checkVoltooid();

@@ -4,6 +4,7 @@ import { COMMANDS, isCommandEnabled, type Command } from '@/state/commands';
 import { ZOOM_STEP } from '@/utils/ganttViewport';
 import { canRunShortcut, SHORTCUTS } from '@/hooks/keyboard/shortcutRegistry';
 import { historyDepthsForActiveScope } from '@/state/sessionHistory';
+import { checkVoltooid } from './checkVoltooid';
 
 const S = () => useAppStore.getState();
 
@@ -318,6 +319,7 @@ for (const cmd of Object.values(COMMANDS) as Command[]) {
 
 if (diffs.length === 0) {
   console.log(`OK  commands: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  commands: ${diffs.length} afwijking(en) van ${checks}`);

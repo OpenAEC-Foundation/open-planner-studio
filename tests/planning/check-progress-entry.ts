@@ -12,6 +12,7 @@ import { displayDate } from '@/utils/displayDate';
 import type { CellEditIntent } from '@/types/taskGrid';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Task } from '@/types/task';
+import { checkVoltooid } from './checkVoltooid';
 
 async function main(): Promise<void> {
   const diffs: string[] = [];
@@ -558,6 +559,7 @@ async function main(): Promise<void> {
     console.log(`XX  progress-entry: ${diffs.length} afwijking(en) van ${checks}`);
     process.exit(1);
   }
+  checkVoltooid();
 }
 
 await main();

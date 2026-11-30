@@ -7,6 +7,7 @@ import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { readXerArchiveIFC } from './xerArchiveTestReader';
 import type { Task } from '@/types/task';
 import { shownStart } from '@/utils/taskDates';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -119,3 +120,4 @@ for (const code of Object.keys(freshTimes)) {
 
 if (diffs.length === 0) console.log(`OK  profielwissel-datums (B1): ${checks} checks groen`);
 else { console.log(`XX  profielwissel-datums (B1): ${diffs.length} van ${checks} checks rood:`); for (const d of diffs) console.log(`  - ${d}`); process.exit(1); }
+checkVoltooid();

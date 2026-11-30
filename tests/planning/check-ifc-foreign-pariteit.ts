@@ -36,6 +36,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ParityFixture } from './ifcPariteitKern';
+import { checkVoltooid } from './checkVoltooid';
 
 process.env.TZ = 'Europe/Amsterdam';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -154,4 +155,5 @@ if (diffs.length > 0) {
 console.log(`OK  ifc-foreign-pariteit: alle checks groen (${checks}; ${own} eigen bestanden byte-gelijk aan main ${fixture.basis}, `
   + `${actions} echte opslagacties en ${targetActions} Ctrl+S naar een bestaand doel gelijk, ${refused} modelbestanden met `
   + `dezelfde weigering, ${markedBackup} backup met kenmerk gelijk aan main; extra vreemd bestand met eerste OTHER-eigenaar gelijk aan main ${extra.basis})`);
+checkVoltooid();
 process.exit(0);

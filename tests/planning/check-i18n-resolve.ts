@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LOCALES, NAMESPACES, serialize, type JsonObject } from '../../scripts/i18n-tools';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -165,6 +166,7 @@ try {
 
 if (diffs.length === 0) {
   console.log(`OK  i18n-resolve: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  i18n-resolve: ${diffs.length} afwijking(en) van ${checks}`);

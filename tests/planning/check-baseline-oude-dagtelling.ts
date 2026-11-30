@@ -13,6 +13,7 @@ import { effectiveCalendarOf, effHoursPerDay } from '@/utils/taskDuration';
 import type { BaselineTask } from '@/types/baseline';
 import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import type { OpenedImport } from '@/services/importTypes';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 const failures: string[] = [];
@@ -123,3 +124,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(`OK  baseline-oude-dagtelling: alle ${checks} checks groen`);
+checkVoltooid();

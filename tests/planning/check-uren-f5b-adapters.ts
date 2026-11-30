@@ -27,6 +27,7 @@ import {
   buildNestedCfb, buildVarMetaBytes, concatBytes, encodeCompObjFileFormat, encodePropsEntries,
   encodePropsSingleByteEntry, mppTimestampBytes, type CfbTreeNode,
 } from './mppFixtures';
+import { checkVoltooid } from './checkVoltooid';
 
 installDOMParser();
 let checks = 0;
@@ -667,3 +668,4 @@ if (errors.length) {
 } else {
   console.log(`OK uren-f5b: ${checks} controles groen`);
 }
+checkVoltooid();

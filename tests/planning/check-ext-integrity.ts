@@ -8,6 +8,7 @@ import {
 import { crc32 } from '@/services/zip/crc32';
 import { executeExtensionCode } from '@/extensions/extensionLoader';
 import { resetConsentAsker, setConsentAsker } from '@/extensions/consent';
+import { checkVoltooid } from './checkVoltooid';
 
 async function main(): Promise<void> {
   const diffs: string[] = [];
@@ -279,6 +280,7 @@ async function main(): Promise<void> {
     for (const d of diffs) console.log(`   XX ${d}`);
     process.exit(1);
   }
+  checkVoltooid();
 }
 
 await main();

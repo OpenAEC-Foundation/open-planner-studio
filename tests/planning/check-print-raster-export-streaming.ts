@@ -1,5 +1,6 @@
 import { paginateCanvasToPdfBytes } from '@/services/print/paginate';
 import { computeTileLayout } from '@/services/print/tileLayout';
+import { checkVoltooid } from './checkVoltooid';
 
 let failures = 0;
 const fail = (msg: string) => { console.log(`   XX ${msg}`); failures++; };
@@ -141,3 +142,4 @@ const expectedTotalPages = layout.rows * layout.cols;
 
 if (failures > 0) { console.log(`print-raster-export-streaming: ${failures} faalregels`); process.exit(1); }
 console.log('print-raster-export-streaming: alles groen');
+checkVoltooid();

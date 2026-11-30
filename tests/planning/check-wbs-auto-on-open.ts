@@ -9,6 +9,7 @@ import { buildExportIFCInput } from '@/state/ifcSaveInput';
 import { flattenOrder, deriveWbsCodes } from '@/utils/wbs';
 import type { Task } from '@/types/task';
 import { installDOMParser } from './xmldom-shim';
+import { checkVoltooid } from './checkVoltooid';
 
 declare const process: { exitCode?: number };
 installDOMParser();
@@ -153,6 +154,7 @@ async function main(): Promise<void> {
   } else {
     console.log(`OK  check-wbs-auto-on-open: ${checks} checks`);
   }
+  checkVoltooid();
 }
 
 await main().catch((e) => { console.log(`XX  check-wbs-auto-on-open crasht: ${(e as Error).stack}`); process.exitCode = 1; });

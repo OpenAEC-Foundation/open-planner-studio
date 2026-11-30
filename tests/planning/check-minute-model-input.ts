@@ -9,6 +9,7 @@ import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { historyDepthsForActiveScope } from '@/state/sessionHistory';
 import { normalizeTaskPatch } from '@/state/migrations/minuteModel';
 import type { Task } from '@/types/task';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 const errors: string[] = [];
@@ -100,3 +101,4 @@ for (const route of ROUTES) {
 
 if (errors.length) { for (const e of errors) console.log(`XX ${e}`); process.exitCode = 1; }
 console.log(`minutenmodel invoer: ${checks - errors.length}/${checks} groen`);
+checkVoltooid();

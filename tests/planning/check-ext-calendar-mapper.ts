@@ -1,5 +1,6 @@
 import { toExtCalendar, fromExtCalendar } from '@/extensions/extMappers';
 import type { WorkCalendar } from '@/types/calendar';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 let fails = 0;
@@ -62,3 +63,4 @@ if (fails > 0) {
   process.exit(1);
 }
 console.log(`\nOK  ext-calendar-mapper: alle checks groen (${checks})`);
+checkVoltooid();

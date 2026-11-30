@@ -9,6 +9,7 @@ import {
   formatMeasuredDurationText, formatRemainingDurationText, formatTaskDurationText, taskMeasuredDuration,
   type DurationTextFormat,
 } from '@/utils/taskDuration';
+import { checkVoltooid } from './checkVoltooid';
 
 declare const process: { exit(code: number): never };
 
@@ -111,4 +112,5 @@ if (failures.length > 0) {
 }
 console.log(`   OK ${checks} controles op de rapportduren (F4b, B8)`);
 console.log('\nTOTAAL: alles groen');
+checkVoltooid();
 process.exit(0);

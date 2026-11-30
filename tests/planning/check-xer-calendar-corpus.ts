@@ -6,6 +6,7 @@ import {
   type XerCalendarReadResult,
 } from '@/services/xer/xerCalendarData';
 import { parseXerTables, type XerTables } from '@/services/xer/xerTables';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -81,6 +82,7 @@ function structurallyRecoveredIds(result: XerCalendarReadResult): string[] {
 const corpusRoot = process.env.OPS_XER_CORPUS;
 if (!corpusRoot) {
   console.log('OK  xer-calendar-corpus: openbare bron niet ingesteld — corpuspins overgeslagen');
+  checkVoltooid();
   process.exit(0);
 }
 if (!existsSync(corpusRoot)) {
@@ -230,6 +232,7 @@ eq('4 statische 124-dossierdigest bewaakt dagmapping, alle banden, exceptions en
 
 if (diffs.length === 0) {
   console.log(`OK  xer-calendar-corpus: ${checks} checks groen`);
+  checkVoltooid();
   process.exit(0);
 }
 

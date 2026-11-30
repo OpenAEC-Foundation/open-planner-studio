@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
+import { checkVoltooid } from './checkVoltooid';
 
 const g = globalThis as unknown as Record<string, unknown>;
 const win: Record<string, unknown> = {};
@@ -127,3 +128,4 @@ eq('Desktop: scope-plugin als dependency',
 for (const diff of diffs) console.log(`XX ${diff}`);
 console.log(`recent-open: ${checks} controles, ${diffs.length} afwijkingen`);
 if (diffs.length) process.exitCode = 1;
+checkVoltooid();

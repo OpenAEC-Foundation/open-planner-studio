@@ -1,6 +1,7 @@
 import { useAppStore } from '@/state/appStore';
 import { MAX_UNDO } from '@/state/transaction';
 import { withTransaction } from '@/state/batchTransaction';
+import { checkVoltooid } from './checkVoltooid';
 
 const S = () => useAppStore.getState();
 const diffs: string[] = [];
@@ -112,6 +113,7 @@ truthy('18 undo na redo werkt nog', (S().undo(), S().tasks.find(t => t.id === id
 
 if (diffs.length === 0) {
   console.log(`OK  undo-bound-check: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  undo-bound-check: ${diffs.length} afwijking(en) van ${checks}`);

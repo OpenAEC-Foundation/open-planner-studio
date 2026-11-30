@@ -1,6 +1,7 @@
 import './domStub';
 import { DEFAULT_REPORT_SETTINGS, loadReportSettings, patchReportSettings } from '@/utils/reportSettings';
 import { REPORT_FONT_IDS } from '@/services/pdf/reportFont';
+import { checkVoltooid } from './checkVoltooid';
 
 const failures: string[] = [];
 const expect = (label: string, got: unknown, want: unknown) => {
@@ -37,3 +38,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log('OK report-font-setting: de rapportletter blijft bewaard en laadt tolerant');
+checkVoltooid();

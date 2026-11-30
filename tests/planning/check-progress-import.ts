@@ -11,6 +11,7 @@ import type { ProgressOverrides, ProgressRow } from '@/services/progressImport/t
 import type { Task } from '@/types/task';
 import type { CellEditIntent, CellValidationError, GridResult } from '@/types/taskGrid';
 import type { PlannedTaskEdit } from '@/engine/taskGrid/taskEditPlan';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -496,3 +497,4 @@ if (diffs.length > 0) {
 } else {
   console.log(`OK  progress-import: ${checks}/${checks}`);
 }
+checkVoltooid();

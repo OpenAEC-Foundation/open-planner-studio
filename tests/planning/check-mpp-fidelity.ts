@@ -13,6 +13,7 @@ import {
   encodeCompObjFileFormat, encodePropsSingleByteEntry, buildTwoRootStreamsCfb,
   encodeAsciiWithTerminator, encodePropsEntries, buildVarMetaBytes, buildNestedCfb, type CfbTreeNode,
 } from './mppFixtures';
+import { checkVoltooid } from './checkVoltooid';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 
@@ -503,6 +504,7 @@ if (REPORT === 'baseline') {
   for (const hash of Object.keys(reportEntries).sort()) sortedFiles[hash] = reportEntries[hash];
   const out: Baseline = { files: sortedFiles };
   console.log('#BASELINE ' + JSON.stringify(out, null, 2));
+  checkVoltooid();
   process.exit(0);
 }
 
@@ -605,6 +607,7 @@ if (diffs.length === 0) {
   console.log(`OK  mpp-fidelity: alle checks groen (${checks}); ${corpusFiles.length + crawlFiles.length} .mpp-bestand(en) gescand; `
     + `corpus=${corpusFiles.length}${corpusScanned ? '' : ' (overgeslagen)'}; `
     + `crawl=${crawlFiles.length}${crawlScanned ? '' : ' (overgeslagen)'}`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  mpp-fidelity: ${diffs.length} afwijking(en) van ${checks}`);

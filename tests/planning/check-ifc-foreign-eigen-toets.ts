@@ -55,6 +55,7 @@ import {
   propertyDescriptionPlace, psetDescriptionPlace, read, save, se, summary, withForeignMember, withLabelOnUntypedTask, withLines,
   withPropertyDescription, withPsetDescription, withWall, type Outcome, type S,
 } from './ifcEigenKern';
+import { checkVoltooid } from './checkVoltooid';
 
 async function main(): Promise<void> {
   type Expect = 'schrijft' | 'weigert';
@@ -1118,6 +1119,7 @@ async function main(): Promise<void> {
   }
 
   finish();
+  checkVoltooid();
 }
 
 await main();

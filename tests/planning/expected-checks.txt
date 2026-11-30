@@ -158,7 +158,6 @@ check-help-manifest.ts matrix
 check-histogram-picker-geometry.ts matrix
 check-history-materialization.ts matrix
 check-holidays.ts matrix
-check-hoofdbelofte.ts los
 check-hour-bar-drag.ts matrix
 check-hour-input-finish.ts matrix
 check-hours-f1-review.ts matrix

@@ -6,6 +6,7 @@ import { payloadFromImport } from '@/state/documentContract';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { TASKTIME_SLOT } from '@/services/ifc/ifcTaskSlots';
+import { checkVoltooid } from './checkVoltooid';
 
 const source = readFileSync('public/examples/showcase-appartementencomplex.ifc', 'utf8');
 const line = source.split('\n').find(l => l.startsWith('#55='))!;
@@ -58,3 +59,4 @@ for (const legacy of [false, true]) {
 }
 console.log(`${checks} controles, ${failures} fouten`);
 process.exitCode = failures ? 1 : 0;
+checkVoltooid();

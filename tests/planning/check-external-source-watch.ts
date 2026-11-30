@@ -1,6 +1,7 @@
 import { externalSourceWatchTargets, parentDir, watchEventTouchesSource } from '@/engine/externalSourceWatch';
 import type { ExternalLink, Task } from '@/types/task';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 const failures: string[] = [];
@@ -55,3 +56,4 @@ if (failures.length) {
   process.exit(1);
 }
 console.log(`OK external-source-watch: ${checks} checks`);
+checkVoltooid();

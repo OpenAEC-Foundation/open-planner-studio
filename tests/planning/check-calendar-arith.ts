@@ -1,6 +1,7 @@
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { addCalendarDays, formatDate, parseDate } from '@/utils/dateUtils';
 import type { WorkCalendar } from '@/types/calendar';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -120,6 +121,7 @@ for (let c = 0; c < 200; c++) {
 
 if (diffs.length === 0) {
   console.log(`OK  calendar-arith: alle checks groen (${checks} over ${n} aanroepen)`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  calendar-arith: ${diffs.length} afwijking(en) van ${checks}`);

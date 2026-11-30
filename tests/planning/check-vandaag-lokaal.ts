@@ -1,4 +1,5 @@
 import { localNowOnDayAxis, localTodayIso, parseDate, MS_PER_DAY } from '@/utils/dateUtils';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -19,6 +20,7 @@ for (const [h, m] of [[0, 30], [12, 0], [23, 45]] as const) {
 
 if (diffs.length === 0) {
   console.log(`OK  vandaag-lokaal: alle checks groen (${checks}, TZ=${process.env.TZ ?? '(systeem)'})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  vandaag-lokaal: ${diffs.length} afwijking(en) van ${checks}`);

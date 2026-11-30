@@ -6,6 +6,7 @@ import { selectOptions } from '@/components/viewControls/fieldCatalog';
 import { activityCodeColumnId } from '@/engine/taskGrid/fieldIds';
 import { buildTaskColumnRegistry } from '@/engine/taskGrid/taskColumnRegistry';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
+import { checkVoltooid } from './checkVoltooid';
 
 let fails = 0;
 const eq = (label: string, got: unknown, want: unknown) => {
@@ -99,4 +100,5 @@ eq('D2 de taakwaarde wijst na heropenen naar dezelfde code',
 }
 
 console.log(fails === 0 ? 'EINDOORDEEL: GROEN' : `EINDOORDEEL: ROOD (${fails})`);
+checkVoltooid();
 process.exit(fails === 0 ? 0 : 1);

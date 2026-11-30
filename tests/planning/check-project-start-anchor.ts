@@ -3,6 +3,7 @@ import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 import type { Sequence } from '@/types/sequence';
 import type { WorkCalendar } from '@/types/calendar';
+import { checkVoltooid } from './checkVoltooid';
 
 const S = () => useAppStore.getState();
 const N = () => S().ui.notifications;
@@ -183,6 +184,7 @@ eq('64 melding telt beide geklemde ankers', N()[0]?.params, { count: 2 });
 
 if (diffs.length === 0) {
   console.log(`OK  project-start-anchor: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  project-start-anchor: ${diffs.length} afwijking(en) van ${checks}`);

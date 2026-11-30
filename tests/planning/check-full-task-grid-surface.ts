@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { checkVoltooid } from './checkVoltooid';
 
 const root = process.cwd();
 const read = (relative: string) => fs.readFileSync(path.join(root, relative), 'utf8');
@@ -107,3 +108,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  full-task-grid-surface: ${checks}/${checks}`);
+checkVoltooid();

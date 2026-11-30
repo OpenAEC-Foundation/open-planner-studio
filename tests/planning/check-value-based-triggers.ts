@@ -8,6 +8,7 @@ import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { parseTaskDurationInput } from '@/utils/taskDurationInput';
 import { taskMilestoneTransition } from '@/engine/taskMilestoneTransition';
 import { __resetTimephasedLossNoticeForTests } from '@/state/timephasedLossNotice';
+import { checkVoltooid } from './checkVoltooid';
 
 async function main(): Promise<void> {
   let checks = 0;
@@ -437,7 +438,7 @@ async function main(): Promise<void> {
     }
   }
 
-  if (diffs.length === 0) { console.log(`OK  value-based-triggers: alle checks groen (${checks})`); process.exit(0); }
+  if (diffs.length === 0) { console.log(`OK  value-based-triggers: alle checks groen (${checks})`); checkVoltooid(); process.exit(0); }
   console.log(`XX  value-based-triggers: ${diffs.length} afwijking(en) van ${checks}`);
   for (const d of diffs) console.log(`   - ${d}`);
   process.exit(1);

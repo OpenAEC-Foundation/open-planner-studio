@@ -1,3 +1,4 @@
+import { checkVoltooid } from './checkVoltooid';
 async function main(): Promise<void> {
   const g = globalThis as unknown as Record<string, unknown>;
   g.window = g.window ?? {};
@@ -303,6 +304,7 @@ async function main(): Promise<void> {
   }
 
   console.log(failures === 0 ? 'launch-files: alles groen' : `launch-files: ${failures} fout(en)`);
+  checkVoltooid();
   process.exit(failures === 0 ? 0 : 1);
 }
 

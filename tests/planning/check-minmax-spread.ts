@@ -1,4 +1,5 @@
 import { minOf, maxOf } from '@/utils/collections';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -21,6 +22,7 @@ eq('geen stack-overflow bij 300k elementen', err, null);
 
 if (diffs.length === 0) {
   console.log(`OK  minmax-spread: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  minmax-spread: ${diffs.length} afwijking(en) van ${checks}`);

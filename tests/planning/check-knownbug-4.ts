@@ -4,6 +4,7 @@ import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Sequence } from '@/types/sequence';
+import { checkVoltooid } from './checkVoltooid';
 
 const calendar: WorkCalendar = { id: 'c', name: 'c', description: '', workDays: [1, 2, 3, 4, 5],
   workStartHour: 8, workEndHour: 16, hoursPerDay: 8, holidays: [] };
@@ -48,3 +49,4 @@ for (const profile of ['ops', 'p6', 'msproject'] as const) {
   }
 }
 console.log('KNOWNBUG4_SUMMARY', JSON.stringify({ cases }));
+checkVoltooid();

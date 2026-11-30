@@ -12,6 +12,7 @@ import { phaseAssignmentQuestionForTaskDialog } from '@/state/slices/taskSlice';
 import { saveTaskDialog } from '@/state/taskDialogSave';
 import type { CellEditIntent } from '@/types/taskGrid';
 import type { WbsTemplate } from '@/utils/wbsTemplates';
+import { checkVoltooid } from './checkVoltooid';
 
 const S = () => useAppStore.getState();
 const diffs: string[] = [];
@@ -557,6 +558,7 @@ const fingerprint = () => JSON.stringify({
 
 if (diffs.length === 0) {
   console.log(`OK  structural-transition: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  structural-transition: ${diffs.length} afwijking(en) van ${checks}`);

@@ -12,6 +12,7 @@ import {
 import {
   createModelAutoSaveRhythm, MODEL_AUTOSAVE_DUTY_FACTOR, MODEL_AUTOSAVE_MAX_DELAY_MS, MODEL_AUTOSAVE_REST_MS,
 } from '@/services/actualAutosave/modelAutoSaveRhythm';
+import { checkVoltooid } from './checkVoltooid';
 
 async function main(): Promise<void> {
   const diffs: string[] = [];
@@ -366,6 +367,7 @@ async function main(): Promise<void> {
 
   if (diffs.length === 0) {
     console.log(`OK  actual-autosave-check: alle checks groen (${checks})`);
+    checkVoltooid();
     process.exit(0);
   }
   console.log(`XX  actual-autosave-check: ${diffs.length} afwijking(en) van ${checks}`);

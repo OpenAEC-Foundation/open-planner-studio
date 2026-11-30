@@ -8,6 +8,7 @@ import { makeBands } from '@/utils/effectiveWorkTime';
 import type { Task, TaskTimephasedContour } from '@/types/task';
 import type { ResourceAssignment } from '@/types/resource';
 import type { WorkCalendar } from '@/types/calendar';
+import { checkVoltooid } from './checkVoltooid';
 
 const calendar: WorkCalendar = {
   id: 'plaatsing', name: 'plaatsing', description: '', workDays: [1, 2, 3, 4, 5],
@@ -153,4 +154,5 @@ eq('twee contouren: elke toewijzing haar eigen contour', [first, second].map(a =
 
 for (const failure of failures) console.error(`XX ${failure}`);
 console.log(`Plaatsingsbelasting: ${checks} checks, ${failures.length} afwijkingen`);
+checkVoltooid();
 process.exit(failures.length ? 1 : 0);

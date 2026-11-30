@@ -17,6 +17,7 @@ import { readMSPDI } from '@/services/msproject/mspdiReader';
 import { writeMSPDI } from '@/services/msproject/mspdiWriter';
 import { activeImportResult, isMultiDocumentImport, type OpenedImport } from '@/services/importTypes';
 import { installDOMParser } from './xmldom-shim';
+import { checkVoltooid } from './checkVoltooid';
 
 declare const process: { exitCode?: number };
 installDOMParser();
@@ -315,6 +316,7 @@ async function main(): Promise<void> {
       eq(`5 ${loc}: ${key}`, typeof json.notifications[key], 'string');
     }
   }
+  checkVoltooid();
 }
 
 await main().then(() => {

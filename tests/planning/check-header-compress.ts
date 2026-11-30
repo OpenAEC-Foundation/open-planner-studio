@@ -7,6 +7,7 @@ import { GanttRenderer } from '@/engine/renderer/GanttRenderer';
 import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 import { addCalendarDays } from '@/utils/dateUtils';
 import { buildCalendarAxis } from '@/engine/renderer/workdayAxis';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -169,6 +170,7 @@ for (const zoom of ZOOMS) {
 
 if (diffs.length === 0) {
   console.log(`OK  header-compress: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  header-compress: ${diffs.length} afwijking(en) van ${checks}`);

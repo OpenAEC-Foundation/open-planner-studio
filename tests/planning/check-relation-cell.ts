@@ -15,6 +15,7 @@ import { planRelationSet, type ParsedInternalRelationToken } from '@/engine/task
 import type { Sequence } from '@/types/sequence';
 import type { ExternalLink, Task } from '@/types/task';
 import type { TaskColumnContext } from '@/types/taskGrid';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -334,3 +335,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK relation-cell: ${checks}/${checks} checks groen`);
+checkVoltooid();

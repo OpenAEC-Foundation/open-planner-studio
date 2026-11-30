@@ -4,6 +4,7 @@ import vm from 'node:vm';
 import { THEME_MIGRATION, peekTheme } from '@/utils/settingsStore';
 import { OA_THEME_FOR, resolveUITheme } from '@/utils/theme';
 import { SITE_HOST_THEMES } from '@/services/fileAccess/siteHostPreferences';
+import { checkVoltooid } from './checkVoltooid';
 
 let failures = 0;
 function check(name: string, cond: boolean): void {
@@ -221,3 +222,4 @@ if (failures > 0) {
 } else {
   console.log('\nTOTAAL: alles groen');
 }
+checkVoltooid();

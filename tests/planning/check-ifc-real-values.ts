@@ -12,6 +12,7 @@ import { IFC_SCHEMAS } from '@/types/project';
 import type { Task } from '@/types/task';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { checkIfcSchema, parseStep } from './ifcSchemaCheck';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 const failures: string[] = [];
@@ -147,3 +148,4 @@ if (failures.length) {
   process.exit(1);
 }
 console.log(`OK  ifc-real-values: ${checks} checks groen`);
+checkVoltooid();

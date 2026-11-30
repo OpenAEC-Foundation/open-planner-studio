@@ -33,6 +33,7 @@ import { notifyRecoveryError } from '@/state/recoveryManifestNotice';
 import { IndexedDbUpgradeBlockedError } from '@/utils/idb';
 import { RecoveryManifestError } from '@/services/recovery/recoveryManifest';
 import { isStickyOpenNotice, withOpenNoticeSticky } from '@/state/openNoticeSticky';
+import { checkVoltooid } from './checkVoltooid';
 
 const S = () => useAppStore.getState();
 const N = () => S().ui.notifications;
@@ -794,3 +795,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK  notifications: alle checks groen (${checks})`);
+checkVoltooid();

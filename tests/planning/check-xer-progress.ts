@@ -5,6 +5,7 @@ import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readXER, type XerReadResult } from '@/services/xer/xerReader';
 import { XerImportError } from '@/services/xer/xerTables';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -250,3 +251,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  XER-X7-voortgang: ${checks} parser-/solverfirewallchecks groen`);
+checkVoltooid();

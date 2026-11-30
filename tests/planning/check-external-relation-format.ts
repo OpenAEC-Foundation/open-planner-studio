@@ -10,6 +10,7 @@ import {
   sourceProjectKeyFor,
 } from '@/engine/taskGrid/relationFormat';
 import type { ExternalLink } from '@/types/task';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -228,3 +229,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK  external relation format: ${checks}/${checks} checks groen`);
+checkVoltooid();

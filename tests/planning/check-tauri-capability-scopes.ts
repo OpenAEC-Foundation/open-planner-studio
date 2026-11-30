@@ -14,6 +14,7 @@
 // Mutatiebewijs: zet in `src-tauri/capabilities/default.json` één pad terug op `C:\\Windows\\Fonts\\**` ⇒ 1 rood.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { checkVoltooid } from './checkVoltooid';
 
 let failures = 0;
 function check(name: string, cond: boolean, detail = ''): void {
@@ -54,4 +55,5 @@ check('3 geen backslash in een scopepad (op Unix een letterteken, geen scheiding
 
 if (failures === 0) console.log('OK: scopepaden in de Tauri-capabilities (#946) — alles groen');
 else console.log(`XX scopepaden in de Tauri-capabilities (#946) — ${failures} rood`);
+checkVoltooid();
 process.exit(failures === 0 ? 0 : 1);

@@ -8,6 +8,7 @@ import {
   type SessionHistoryDelta,
 } from '@/state/sessionHistory';
 import type { TaskColumnId, TaskGridSurfacePreferences } from '@/types/taskGrid';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -156,3 +157,4 @@ if (diffs.length > 0) {
 } else {
   console.log(`OK  session-history-store: ${checks}/${checks}`);
 }
+checkVoltooid();

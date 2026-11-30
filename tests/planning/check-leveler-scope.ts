@@ -6,6 +6,7 @@ import type { Sequence } from '@/types/sequence';
 import type { Resource, ResourceAssignment } from '@/types/resource';
 import type { WorkCalendar } from '@/types/calendar';
 import { legacyCpmOptions, opsSolveInput } from './legacySolveOptions';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -116,6 +117,7 @@ console.log('-- leveler-scope: computePF respecteert een behouden out-of-scope-d
 
 if (diffs.length === 0) {
   console.log(`OK  leveler-scope: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  leveler-scope: ${diffs.length} afwijking(en) van ${checks}`);

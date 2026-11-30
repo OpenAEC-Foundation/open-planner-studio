@@ -6,6 +6,7 @@ import { useAppStore } from '@/state/appStore';
 import { GanttRenderer } from '@/engine/renderer/GanttRenderer';
 import type { Task } from '@/types/task';
 import type { ViewRow } from '@/engine/view/visibleRows';
+import { checkVoltooid } from './checkVoltooid';
 
 const S = () => useAppStore.getState();
 
@@ -104,6 +105,7 @@ eq('Uitstulping begint op de voortgangspunt', tip?.kind, 'M');
 
 if (diffs.length === 0) {
   console.log(`OK  gantt-progress-line: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  gantt-progress-line: ${diffs.length} afwijking(en) van ${checks}`);

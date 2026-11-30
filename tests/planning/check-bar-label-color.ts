@@ -8,6 +8,7 @@ import {
   BAR_LABEL_DARK,
   BAR_LABEL_LIGHT,
 } from '@/engine/renderer/themePalette';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -79,6 +80,7 @@ eq('CSS-var ⇒ wit', barLabelColor('var(--theme-accent)'), BAR_LABEL_LIGHT);
 
 if (diffs.length === 0) {
   console.log(`OK  bar-label-color: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  bar-label-color: ${diffs.length} afwijking(en) van ${checks}`);

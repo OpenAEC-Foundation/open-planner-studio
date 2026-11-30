@@ -14,6 +14,7 @@ import { recoveryInputFromParsed } from '@/state/documentContract';
 import { serializeRecoverySnapshot } from '@/services/recovery/recoverySnapshot';
 import { retainActiveDocument } from '@/extensions/retainActiveDocument';
 import { fromExtProject, toExtProject } from '@/extensions/extMappers';
+import { checkVoltooid } from './checkVoltooid';
 
 declare const process: { exitCode?: number };
 
@@ -295,3 +296,4 @@ if (fails.length > 0) {
 } else {
   console.log(`OK  p6xml-project-code: ${checks} controles groen (code los van de naam: import, weergave, hernoemen, undo, wissel, P6/IFC-export, crashherstel, XER, extensie-load, dupliceren, oude exports)`);
 }
+checkVoltooid();

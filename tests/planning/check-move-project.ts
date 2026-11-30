@@ -24,6 +24,7 @@ import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { collectScheduleWarnings } from '@/engine/scheduler/scheduleWarnings';
+import { checkVoltooid } from './checkVoltooid';
 
 const S = () => useAppStore.getState();
 const diffs: string[] = [];
@@ -569,6 +570,7 @@ eq('156 de verschuiving is echt aangekomen (geen toevallig gelijke waarden)',
 // ── Uitslag ──────────────────────────────────────────────────────────────────
 if (diffs.length === 0) {
   console.log(`OK  move-project-check: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  move-project-check: ${diffs.length} afwijking(en) van ${checks}`);

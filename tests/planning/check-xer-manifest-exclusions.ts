@@ -13,6 +13,7 @@ import {
   rewriteExclusionPin, type XerExclusionRecord,
 } from './xerManifestExclusions';
 import { createHash } from 'node:crypto';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -334,3 +335,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  manifestuitsluiting: ${checks} checks groen — lezer (decision verplicht), telling (X12 + X1), oplossen zonder stille no-op, digest-pin, cel-poort (fileset/hard), mutanten`);
+checkVoltooid();

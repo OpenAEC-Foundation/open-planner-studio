@@ -7,6 +7,7 @@ import type { Task } from '@/types/task';
 import type { Resource, ResourceAssignment } from '@/types/resource';
 import type { WorkCalendar } from '@/types/calendar';
 import { legacyCpmOptions } from './legacySolveOptions';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -299,6 +300,7 @@ console.log('-- B1c-plan3 taak 1: scatter-randen --');
 
 if (diffs.length === 0) {
   console.log(`OK  leveler-splitmode: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  leveler-splitmode: ${diffs.length} afwijking(en) van ${checks}`);

@@ -19,6 +19,7 @@ import { desktopRoute, endDifferences, refusalText } from './ifcDetachedRoute';
 import { openForeign } from './ifcMergeKern';
 import { installDeterminism } from './ifcPariteitKern';
 import { twoTasksAndChain } from './ifcTwoTasksChain';
+import { checkVoltooid } from './checkVoltooid';
 
 installDeterminism();
 await loadStore();
@@ -466,3 +467,4 @@ await check('flag aan, niets gewist: geen detached en geen teruggezet stuk', asy
 route.dispose();
 console.log(`Detached: ${passed} geslaagd, ${failed} mislukt.`);
 if (failed) process.exitCode = 1;
+checkVoltooid();

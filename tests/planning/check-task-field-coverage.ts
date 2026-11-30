@@ -7,6 +7,7 @@ import {
 } from '@/engine/taskGrid/fieldCoverage';
 import type { Task } from '@/types/task';
 import { buildTaskColumnRegistry } from '@/engine/taskGrid/taskColumnRegistry';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -50,3 +51,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK task-field-coverage: ${checks}/${checks} checks groen`);
+checkVoltooid();

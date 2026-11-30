@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { hasUiBaseline } from '../../scripts/translate/common';
 import { REQUIRED_LOCALES } from '../../scripts/i18n-tools';
+import { checkVoltooid } from './checkVoltooid';
 
 const LOCALES = [
   'ar', 'bg', 'cs', 'da', 'de', 'en', 'es', 'fa', 'fi', 'fr', 'hr', 'hu', 'it', 'ja', 'ko', 'lo', 'nb', 'nl', 'pl', 'pt',
@@ -371,3 +372,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(`OK task-grid-i18n: ${checks}/${checks}`);
+checkVoltooid();

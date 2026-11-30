@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server.browser';
 import { Icon, ICON_IDS, toIconId } from '@/components/icons/Icon';
 import { FEATURE_FLAGS } from '@/utils/featureFlags';
 import { loadFeatureFlags } from '@/utils/settingsStore';
+import { checkVoltooid } from './checkVoltooid';
 
 const manifest: string[] = JSON.parse(readFileSync('src/components/icons/b2/ids.json', 'utf8'));
 assert.deepEqual([...ICON_IDS].sort(), manifest.sort());
@@ -35,4 +36,5 @@ assert.match(renderToStaticMarkup(createElement(Icon, { id: 'task.add', size: 14
 assert.equal(toIconId('task.add'), 'task.add');
 assert.equal(toIconId('onbekend'), undefined);
 console.log(`B2 standaard: ${ICON_IDS.length} iconen, twee maten en oude opgeslagen keuzes gecontroleerd.`);
+checkVoltooid();
 process.exit(0);

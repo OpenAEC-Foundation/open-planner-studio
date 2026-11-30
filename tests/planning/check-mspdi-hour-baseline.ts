@@ -9,6 +9,7 @@ import { solveProject } from '@/engine/scheduler/solveProject';
 import { solveInputFor } from '@/engine/scheduler/solveInput';
 import { localTodayIso } from '@/utils/dateUtils';
 import { installDOMParser } from './xmldom-shim';
+import { checkVoltooid } from './checkVoltooid';
 
 declare const process: { exitCode?: number };
 installDOMParser();
@@ -124,3 +125,4 @@ if (fails.length) {
 } else {
   console.log(`OK  mspdi-hour-baseline: ${checks} controles groen`);
 }
+checkVoltooid();

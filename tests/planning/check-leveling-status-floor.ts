@@ -4,6 +4,7 @@ import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { WorkCalendar } from '@/types/calendar';
+import { checkVoltooid } from './checkVoltooid';
 
 const { store } = createAppStoreContext();
 const state = store.getState;
@@ -403,3 +404,4 @@ for (const finishStartFirst of [false, true]) {
 }
 assert.deepEqual(tiedFinishDates, Array.from({ length: 4 }, () => ['2026-06-02T16:00', '2026-06-03T09:00', 120]));
 assert.deepEqual(pinnedDates, Array.from({ length: 8 }, () => ['2026-06-03T08:00', '2026-06-03T09:00', 0]));
+checkVoltooid();

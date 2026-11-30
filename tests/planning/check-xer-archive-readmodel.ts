@@ -14,6 +14,7 @@ import { useAppStore } from '@/state/appStore';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { recoveryInputFromParsed } from '@/state/documentContract';
 import { writeExpandedLegacyXerArchiveFixture } from './xerArchiveLegacyFixture';
+import { checkVoltooid } from './checkVoltooid';
 
 declare const process: { exit(code: number): never };
 const failures: string[] = [];
@@ -769,6 +770,7 @@ truthy('10b recovery weigert een ontbrekende selectorview hard en getypeerd', mi
 for (const why of metadataDropFailures) failures.push(`terugval: ${why}`);
 if (failures.length === 0) {
   console.log(`OK  xer-archive-readmodel: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  xer-archive-readmodel: ${failures.length} afwijking(en) van ${checks}`);

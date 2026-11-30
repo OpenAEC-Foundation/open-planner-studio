@@ -9,6 +9,7 @@ import {
   userDownloads,
   type StatsStorage,
 } from '@/services/stats/downloadStats';
+import { checkVoltooid } from './checkVoltooid';
 
 let failures = 0;
 let checks = 0;
@@ -125,6 +126,7 @@ await (async () => {
 
 if (failures === 0) {
   console.log(`OK  download-stats: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  download-stats: ${failures} afwijking(en) van ${checks}`);

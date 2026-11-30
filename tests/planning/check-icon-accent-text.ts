@@ -4,6 +4,7 @@ import path from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.browser';
 import { B2_ICONS } from '@/components/icons/b2/icons.generated';
+import { checkVoltooid } from './checkVoltooid';
 
 const { Icon } = await import('@/components/icons/Icon');
 
@@ -172,6 +173,7 @@ if (checked < 5 || cssClasses.size < 5) fail(`de check vond te weinig oranje ple
 
 if (failures === 0) {
   console.log(`OK  iconen: geen icoon helemaal oranje door de plek (${checked} oranje plekken in de code, ${cssClasses.size} CSS-klassen nagelopen)`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  iconen: ${failures} plek(ken) maken een icoon helemaal oranje`);

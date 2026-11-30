@@ -3,6 +3,7 @@ import type { Resource, ResourceAssignment } from '@/types/resource';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -163,6 +164,7 @@ console.log('-- resource-load-splits: VOLTOOIDE taak mapt op earlyStart..earlyFi
 
 if (diffs.length === 0) {
   console.log(`OK  resource-load-splits: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  resource-load-splits: ${diffs.length} afwijking(en) van ${checks}`);

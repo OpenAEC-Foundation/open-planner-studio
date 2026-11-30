@@ -23,6 +23,7 @@ import { fakeScanWorker, fakeScanWorkerStats, type FakeScanWorkerMode } from './
 import { oldHeaderTable, compareOldHeaderTable, type OldHeaderRow } from './ifcOudeKopVergelijking';
 import { oudeKop, oudeKopVelden, oudeWand } from './ifcOudeKop';
 import { indexOfStepDataSection } from '@/services/ifc/stepDataSection';
+import { checkVoltooid } from './checkVoltooid';
 
 async function main(): Promise<void> {
   const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -818,6 +819,7 @@ async function main(): Promise<void> {
   }
   console.log(`OK  ifc-foreign-open: alle checks groen (${checks}; ${ownEqual} eigen bestanden byte-gelijk met en zonder flag, `
     + `${ownForeign} eigen bestanden met een bewust vreemd deel)`);
+  checkVoltooid();
   process.exit(0);
 }
 

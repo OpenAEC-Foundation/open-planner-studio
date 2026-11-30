@@ -10,6 +10,7 @@ import { computeMoveImpact } from '@/engine/moveProject';
 import type { CellEditIntent } from '@/types/taskGrid';
 import type { Task } from '@/types/task';
 import { installDOMParser } from './xmldom-shim';
+import { checkVoltooid } from './checkVoltooid';
 
 installDOMParser();
 
@@ -207,3 +208,4 @@ if (diffs.length === 0) {
   console.log(`XX  verzameltaak-werkelijke datums (afgeleid, alleen-lezen): ${diffs.length}/${checks} controles rood`);
   process.exit(1);
 }
+checkVoltooid();

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { useAppStore } from '@/state/appStore';
 import { refusalNotice } from '@/state/refusalNotice';
 import { addTaskNearSelection } from '@/state/taskInsertActions';
+import { checkVoltooid } from './checkVoltooid';
 
 const S = () => useAppStore.getState();
 const N = () => S().ui.notifications;
@@ -141,3 +142,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  refusal-lifetime-check: ${checks} checks`);
+checkVoltooid();

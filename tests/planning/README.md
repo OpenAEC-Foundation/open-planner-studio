@@ -55,11 +55,13 @@ check-scriptinventaris bovenin `run.sh` somt ze op). Een eigen regel is alleen n
 die iets bijzonders vraagt — een omgevingsvariabele, een vaste plek, of juist niet in de
 tijdzone-matrix (zie de twee performance-checks). Een check die bewust níét mag meedraaien, zet je
 met een reden op `CHECK_SCRIPT_ALLOWLIST`.
-Asynchroon werk dat een check op moduleniveau start, loopt via een directe top-level `await`, meestal
-`await main();`. `check-hoofdbelofte.ts` keurt elke andere belofte op moduleniveau af (ook in een `if`, een
-blok, een variabele of een async functie als argument van een aanroep die niet zelf wordt afgewacht), en draait
-bij een gerichte run eerst op het gevraagde bestand. Blijft zo'n `await` hangen, dan stopt Node met exitcode 13
-en is de run rood; `tests/dev-server/planning-runner.test.mjs` bewijst dat.
+Elke check roept `checkVoltooid()` uit `checkVoltooid.ts` aan als laatste stap van zijn eigen werk: na de laatste
+toets, aan het einde van `main` als de check een `main` heeft, en vóór elke `process.exit` die geen fout meldt.
+`run.sh` en `scripts/planning-pool.mjs` bundelen elke check met `--inject` van dat bestand; stopt het proces met
+exitcode 0 zonder dat signaal, dan maakt het de exitcode 1 en schrijft het een `XX`-regel. Zo is een check rood
+die eindigt voordat zijn toetsen klaar zijn, hoe het werk ook werd gestart: een `main()` zonder `await`, in een
+`if`, in een variabele of via een synchrone helper. Blijft een top-level `await` hangen, dan stopt Node met
+exitcode 13. `tests/dev-server/planning-runner.test.mjs` en `planning-pool.test.mjs` bewijzen beide.
 Vertrouw pas op een gerichte run voor snel itereren; draai vóór een commit/PR altijd `run.sh` zonder
 argumenten. Een onbekende bestandsnaam (geen bestaand `cases-*.json`/`check-*.ts` in deze map) geeft
 een `XX`-foutregel en exitcode ≠ 0, zonder de rest van de gevraagde bestanden te blokkeren.

@@ -6,6 +6,7 @@ import type { Resource, ResourceAssignment } from '@/types/resource';
 import type { WorkCalendar } from '@/types/calendar';
 import { historyDepthsForActiveScope } from '@/state/sessionHistory';
 import { legacyCpmOptions } from './legacySolveOptions';
+import { checkVoltooid } from './checkVoltooid';
 
 const S = () => useAppStore.getState();
 const diffs: string[] = [];
@@ -229,6 +230,7 @@ console.log('-- apply-leveling-scope: deel 5, tijdbasis-bewerkingen wissen level
 
 if (diffs.length === 0) {
   console.log(`OK  apply-leveling-scope: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  apply-leveling-scope: ${diffs.length} afwijking(en) van ${checks}`);

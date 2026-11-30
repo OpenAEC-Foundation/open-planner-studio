@@ -7,6 +7,7 @@ import { readMPP } from '@/services/mpp/mppReader';
 import { selectProfile, totalFloatModeToUi, withDefaultOptions, type ProfileChoice } from '@/state/schedulingProfileDraft';
 import type { ProjectSchedulingOptions, SchedulingProfile } from '@/types/project';
 import { minimalMpp14Bytes } from './mppFixtures';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -87,3 +88,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  msproject-float-default: alle checks groen (${checks})`);
+checkVoltooid();

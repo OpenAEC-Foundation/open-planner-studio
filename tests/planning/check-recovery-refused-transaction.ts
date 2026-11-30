@@ -4,6 +4,7 @@ import {
 } from '@/services/recovery/recoveryStore';
 import { notifyRecoveryError } from '@/state/recoveryManifestNotice';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -59,3 +60,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK  recovery-refused-transaction: ${checks} checks — geweigerde eerste transactie zet crashherstel stil uit`);
+checkVoltooid();

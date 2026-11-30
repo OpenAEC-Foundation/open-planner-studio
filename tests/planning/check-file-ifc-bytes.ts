@@ -11,6 +11,7 @@ import { ByteWriteError } from '@/services/fileAccess/byteWrite';
 import { NEW_NAME_LOG_CHANNEL } from '@/services/fileAccess/atomicWrite';
 import { appLog } from '@/services/debug/appLog';
 import { saveNewSiteFileBytes, saveSiteFileVersionBytes } from '@/services/fileAccess/siteBackend';
+import { checkVoltooid } from './checkVoltooid';
 
 // Latin-1, CRLF, ongeldige UTF-8 en een geldige UTF-8-reeks: de bytes gaan ongewijzigd door, nooit als tekst.
 const bytes = new Uint8Array([
@@ -455,5 +456,6 @@ async function main() {
   });
   console.log(`IFC-bytes: ${passed} geslaagd, ${failed} mislukt.`);
   if (failed) process.exitCode = 1;
+  checkVoltooid();
 }
 await main().catch(error => { console.error(error); process.exitCode = 1; });

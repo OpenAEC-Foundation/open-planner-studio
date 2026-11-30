@@ -6,6 +6,7 @@ import { useAppStore } from '@/state/appStore';
 import { GanttRenderer } from '@/engine/renderer/GanttRenderer';
 import type { Task } from '@/types/task';
 import type { ViewRow } from '@/engine/view/visibleRows';
+import { checkVoltooid } from './checkVoltooid';
 
 const S = () => useAppStore.getState();
 
@@ -148,6 +149,7 @@ if (renderError === null) {
 
 if (diffs.length === 0) {
   console.log(`OK  milestone-duration-render: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  milestone-duration-render: ${diffs.length} afwijking(en) van ${checks}`);

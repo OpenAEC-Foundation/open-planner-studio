@@ -9,6 +9,7 @@ import { builtInProfile } from '@/engine/scheduler/conventions/registry';
 import { EXPORT_FORMATS, type ExportFormat } from '@/services/formatRegistry';
 import { exportProfileAdvice } from '@/state/exportProfileAdvice';
 import type { SchedulingProfile } from '@/types/project';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -106,6 +107,7 @@ for (const locale of locales) {
 
 if (diffs.length === 0) {
   console.log(`OK  export-profile-hint: ${checks} checks groen`);
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  export-profile-hint: ${diffs.length} afwijking(en) van ${checks}`);

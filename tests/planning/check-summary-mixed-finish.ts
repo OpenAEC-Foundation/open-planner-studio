@@ -4,6 +4,7 @@ import { GanttRenderer } from '@/engine/renderer/GanttRenderer';
 import type { WorkCalendar } from '@/types/calendar';
 import type { TaskTime } from '@/types/task';
 import { finishInstant } from '@/utils/taskDates';
+import { checkVoltooid } from './checkVoltooid';
 
 const S = () => useAppStore.getState();
 
@@ -113,6 +114,7 @@ function render() {
 
 if (diffs.length === 0) {
   console.log(`OK  summary-mixed-finish: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  summary-mixed-finish: ${diffs.length} afwijking(en) van ${checks}`);

@@ -9,6 +9,7 @@ import {
 } from '@/state/documentContract';
 import type { WorkCalendar } from '@/types/calendar';
 import type { TaskTime } from '@/types/task';
+import { checkVoltooid } from './checkVoltooid';
 
 declare const process: { exit(code: number): never };
 
@@ -299,6 +300,7 @@ for (const [key, reden] of Object.entries(NIET_HERSTELD)) {
 
 if (diffs.length === 0) {
   console.log(`OK  recovery-content: alle checks groen (${checks}); id's na herstel opnieuw uitgegeven: ${idMap.size}; toleranties toegepast: ${tolerant.length} (${[...new Set(tolerant.map((x) => x.split(' ')[0]))].join(', ')})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  recovery-content: ${diffs.length} afwijking(en) van ${checks}`);

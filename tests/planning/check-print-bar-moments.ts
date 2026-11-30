@@ -7,6 +7,7 @@ import type { Draw2D } from '@/services/pdf/draw2d';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Task, TaskTime } from '@/types/task';
 import { parseDate } from '@/utils/dateUtils';
+import { checkVoltooid } from './checkVoltooid';
 
 const S = () => useAppStore.getState();
 
@@ -190,6 +191,7 @@ function project(calendar: WorkCalendar): void {
 
 if (diffs.length === 0) {
   console.log(`OK  print-bar-moments: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  print-bar-moments: ${diffs.length} afwijking(en) van ${checks}`);

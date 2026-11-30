@@ -17,6 +17,7 @@ import {
 } from '../../scripts/translate/night';
 import { buildUiPackages, selectUnits, type UiSources } from '../../scripts/translate/ui';
 import { hashUnit } from '../../scripts/translate/common';
+import { checkVoltooid } from './checkVoltooid';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -190,6 +191,7 @@ try {
 
 if (diffs.length === 0) {
   console.log(`OK  translate-night: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  translate-night: ${diffs.length} afwijking(en) van ${checks}`);

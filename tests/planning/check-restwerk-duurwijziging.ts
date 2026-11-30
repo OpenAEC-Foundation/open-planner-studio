@@ -49,6 +49,7 @@ import type { CellEditIntent } from '@/types/taskGrid';
 import type { Task } from '@/types/task';
 import type { ResourceAssignment } from '@/types/resource';
 import type { WorkRule } from '@/types/workRule';
+import { checkVoltooid } from './checkVoltooid';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -708,3 +709,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  check-restwerk-duurwijziging: ${checks} checks groen`);
+checkVoltooid();

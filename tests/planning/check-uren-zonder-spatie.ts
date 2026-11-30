@@ -13,6 +13,7 @@ import { readCSV } from '@/services/csv/csvReader';
 import { parseableHourSuffix } from '@/utils/durationFormat';
 import type { TaskColumnId } from '@/types/taskGrid';
 import type { TaskTime } from '@/types/task';
+import { checkVoltooid } from './checkVoltooid';
 
 const S = () => useAppStore.getState();
 const H = 60;
@@ -178,3 +179,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK  uren-zonder-spatie: ${checks} checks groen`);
+checkVoltooid();

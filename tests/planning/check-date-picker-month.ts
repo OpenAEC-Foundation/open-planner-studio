@@ -5,6 +5,7 @@ import {
   monthGrid,
   monthOf,
 } from '@/utils/datePickerMonth';
+import { checkVoltooid } from './checkVoltooid';
 
 let failures = 0;
 function check(name: string, cond: boolean): void {
@@ -100,3 +101,4 @@ if (failures > 0) {
   process.exit(1);
 }
 console.log('OK datumkiezer-raster: alles groen');
+checkVoltooid();
