@@ -30,13 +30,26 @@ export interface IfcSaveWorkerOptions {
 export interface IfcSaveWorker {
   readonly compute: IfcOutputCompute;
   readonly classifyIfcx: (bytes: Uint8Array) => Promise<IfcxClassification>;
-  warm(): void;
+  seed(document: string, input: IFCWriteInput): void;
+  forget(document: string): void;
   dispose(): void;
 }
 
 export function defaultCreateIfcSaveWorker(): IfcSaveWorkerPort | null {
   if (typeof Worker === 'undefined') return null;
   return new Worker(new URL('./ifcSave.worker.ts', import.meta.url), { type: 'module' });
+}
+
+interface PendingRequest {
+  readonly started: () => void;
+  readonly reply: (data: IfcSaveResponse) => void;
+  readonly failed: (event: ErrorEvent) => void;
+  readonly unreadable: () => void;
+}
+
+interface SentInput {
+  readonly version: number;
+  readonly input: IFCWriteInput;
 }
 
 export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWorker {
@@ -49,8 +62,10 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   let unavailable = false;
   let disposed = false;
   let nextId = 0;
-  let confirmed: { readonly version: number; readonly input: IFCWriteInput } | null = null;
   let mirrorVersion = 0;
+  const sent = new Map<string, SentInput>();
+  const confirmed = new Map<string, SentInput>();
+  let pending: PendingRequest | null = null;
   let tail: Promise<unknown> = Promise.resolve();
   let abortActive: ((error: Error) => void) | null = null;
 
@@ -58,7 +73,39 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     worker?.terminate();
     worker = null;
     started = false;
-    confirmed = null;
+    sent.clear();
+    confirmed.clear();
+  };
+  const confirm = (document: string, version: number) => {
+    const last = sent.get(document);
+    if (last?.version === version) confirmed.set(document, last);
+  };
+  const attach = (port: IfcSaveWorkerPort) => {
+    port.onmessage = ({ data }: MessageEvent<IfcSaveResponse>) => {
+      if (worker !== port) return;
+      if ('started' in data) {
+        if (started) return;
+        started = true;
+        startedOnce = true;
+        pending?.started();
+      } else if ('seeded' in data) confirm(data.seeded, data.version);
+      else pending?.reply(data);
+    };
+    port.onerror = (event) => {
+      event.preventDefault();
+      if (worker !== port) return;
+      if (pending) pending.failed(event);
+      else stopWorker();
+    };
+    port.onmessageerror = () => { if (worker === port) pending?.unreadable(); };
+  };
+  const create = (): IfcSaveWorkerPort | null => {
+    try { worker = createWorker(); } catch { worker = null; }
+    started = false;
+    sent.clear();
+    confirmed.clear();
+    if (worker) attach(worker);
+    return worker;
   };
   const wireJob = (job: IfcSaveJob, delta: InputDelta | null): IfcSaveWireJob => {
     if (job.kind === 'merge') return job;
@@ -66,12 +113,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     return { ...rest, delta: delta! };
   };
   const ensureWorker = (workerOnly: boolean): IfcSaveWorkerPort | null => {
-    if (!worker && (!unavailable || workerOnly)) {
-      try { worker = createWorker(); } catch { worker = null; }
-      started = false;
-      confirmed = null;
-      if (!worker && !workerOnly) unavailable = true;
-    }
+    if (!worker && (!unavailable || workerOnly) && !create() && !workerOnly) unavailable = true;
     return worker;
   };
   const disposedError = () => new IfcSaveWorkerError('disposed', 'De opslagworker is gestopt.');
@@ -96,23 +138,19 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
           : setTimeout(() => reject(new IfcSaveWorkerNotStarted('De opslagworker startte niet op tijd.')), startTimeoutMs);
       };
       abortActive = reject;
-      port.onmessage = ({ data }: MessageEvent<IfcSaveResponse>) => {
-        if ('started' in data) {
-          if (!started) { started = true; startedOnce = true; arm(); }
-          return;
-        }
-        if (data.id !== id) return;
-        const value = 'error' in data ? undefined : fits(data);
-        if ('error' in data && wireErrorFits(data.error)) reject(errorFromWire(data.error));
-        else if (value !== undefined) resolve(value);
-        else reject(new IfcSaveWorkerError('transport', 'De opslagworker gaf een antwoord dat niet bij het verzoek past.'));
+      pending = {
+        started: arm,
+        reply: (data) => {
+          if (!('id' in data) || data.id !== id) return;
+          const value = 'error' in data ? undefined : fits(data);
+          if ('error' in data && wireErrorFits(data.error)) reject(errorFromWire(data.error));
+          else if (value !== undefined) resolve(value);
+          else reject(new IfcSaveWorkerError('transport', 'De opslagworker gaf een antwoord dat niet bij het verzoek past.'));
+        },
+        failed: (event) => reject(started ? new IfcSaveWorkerError('crashed', event.message || 'De opslagworker stierf tijdens het rekenen.')
+          : new IfcSaveWorkerNotStarted(event.message || 'De opslagworker startte niet.')),
+        unreadable: () => reject(new IfcSaveWorkerError('transport', 'De opslagworker gaf een onleesbaar antwoord.')),
       };
-      port.onerror = (event) => {
-        event.preventDefault();
-        reject(started ? new IfcSaveWorkerError('crashed', event.message || 'De opslagworker stierf tijdens het rekenen.')
-          : new IfcSaveWorkerNotStarted(event.message || 'De opslagworker startte niet.'));
-      };
-      port.onmessageerror = () => reject(new IfcSaveWorkerError('transport', 'De opslagworker gaf een onleesbaar antwoord.'));
       arm();
       try {
         port.postMessage({ id, ...body } satisfies IfcSaveWorkerRequest);
@@ -123,9 +161,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
       clearTimeout(timer);
       if (onStop) stop?.removeEventListener('abort', onStop);
       abortActive = null;
-      port.onmessage = null;
-      port.onerror = null;
-      port.onmessageerror = null;
+      pending = null;
     });
   };
 
@@ -144,19 +180,21 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
           'mirrorMissing' in data && job.kind === 'writer' ? MIRROR_MISSING
             : 'result' in data && resultFits(job, data.result) ? data.result : undefined;
         const writerInput = job.kind === 'writer' ? job.input : null;
-        const base = confirmed;
-        confirmed = null;
-        let version = ++mirrorVersion;
-        const send = (from: typeof base) => ask(port, {
-          job: wireJob(job, writerInput ? encodeInputDelta(from, writerInput, version) : null),
-        }, fits, timeoutMs(job), stop);
-        let answer = await send(base);
-        if (answer === MIRROR_MISSING && base) {
+        const document = job.kind === 'writer' ? job.document : undefined;
+        const base = document === undefined ? null : confirmed.get(document) ?? null;
+        if (document !== undefined) confirmed.delete(document);
+        let version = 0;
+        const send = (from: SentInput | null) => {
           version = ++mirrorVersion;
-          answer = await send(null);
-        }
+          if (document !== undefined && writerInput) sent.set(document, { version, input: writerInput });
+          return ask(port, {
+            job: wireJob(job, writerInput ? encodeInputDelta(from, writerInput, version) : null),
+          }, fits, timeoutMs(job), stop);
+        };
+        let answer = await send(base);
+        if (answer === MIRROR_MISSING && base) answer = await send(null);
         if (answer === MIRROR_MISSING) throw new IfcSaveWorkerError('transport', 'De opslagworker kende de volledige invoer niet.');
-        if (writerInput && worker === port) confirmed = { version, input: writerInput };
+        if (document !== undefined && worker === port) confirm(document, version);
         return outputFromResult(job, answer);
       } catch (error) {
         if (stop?.aborted) throw error;
@@ -180,12 +218,8 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   const classifyIfcx = (bytes: Uint8Array): Promise<IfcxClassification> => {
     const run = tail.then(async () => {
       if (disposed) throw disposedError();
-      if (!worker) {
-        try { worker = createWorker(); } catch { worker = null; }
-        started = false;
-        if (!worker) throw notStartedError('De opslagworker kon niet worden aangemaakt.');
-      }
-      const port = worker;
+      const port = worker ?? create();
+      if (!port) throw notStartedError('De opslagworker kon niet worden aangemaakt.');
       const fits = (data: IfcSaveResponse) => 'classification' in data && classificationFits(data.classification) ? data.classification : undefined;
       try {
         return await ask(port, { classify: bytes }, fits, IFCX_CLASSIFY_TIMEOUT_MS);
@@ -199,23 +233,31 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     return run;
   };
 
-  const warm = () => {
-    if (disposed || worker || unavailable) return;
+  const seed = (document: string, input: IFCWriteInput) => {
+    if (disposed) return;
     const port = ensureWorker(false);
     if (!port) return;
-    port.onmessage = ({ data }: MessageEvent<IfcSaveResponse>) => {
-      if ('started' in data && worker === port) { started = true; startedOnce = true; }
-    };
-    port.onerror = (event) => {
-      event.preventDefault();
-      if (worker === port) stopWorker();
-    };
+    const version = ++mirrorVersion;
+    confirmed.delete(document);
+    sent.set(document, { version, input });
+    try {
+      port.postMessage({ seed: document, delta: encodeInputDelta(null, input, version) } satisfies IfcSaveWorkerRequest);
+    } catch {
+      sent.delete(document);
+    }
+  };
+
+  const forget = (document: string) => {
+    sent.delete(document);
+    confirmed.delete(document);
+    try { worker?.postMessage({ forget: document } satisfies IfcSaveWorkerRequest); } catch { stopWorker(); }
   };
 
   return {
     compute,
     classifyIfcx,
-    warm,
+    seed,
+    forget,
     dispose: () => {
       disposed = true;
       const abort = abortActive;

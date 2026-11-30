@@ -18,12 +18,12 @@ export type IfcSaveWireJob =
   | Extract<IfcSaveJob, { kind: 'merge' }>;
 export type IfcSaveRequest = { readonly id: number; readonly job: IfcSaveWireJob };
 export type IfcxClassifyRequest = { readonly id: number; readonly classify: Uint8Array };
-export type IfcSaveWorkerRequest = IfcSaveRequest | IfcxClassifyRequest;
+export type IfcSeedRequest = { readonly seed: string; readonly delta: InputDelta };
+export type IfcForgetRequest = { readonly forget: string };
+export type IfcSaveWorkerRequest = IfcSaveRequest | IfcxClassifyRequest | IfcSeedRequest | IfcForgetRequest;
 export type IfcSaveRequestBody = { readonly job: IfcSaveWireJob } | { readonly classify: Uint8Array };
 
-export interface WorkerMirror {
-  current: MirroredInput | null;
-}
+export type WorkerMirrors = Map<string, MirroredInput>;
 
 export type IfcSaveResult =
   | { readonly kind: 'writer'; readonly bytes: Uint8Array; readonly literalCalendarIds: readonly string[]; readonly sha256?: string }
@@ -32,6 +32,7 @@ export type IfcSaveResult =
 
 export type IfcSaveResponse =
   | { readonly started: true }
+  | { readonly seeded: string; readonly version: number }
   | { readonly id: number; readonly result: IfcSaveResult }
   | { readonly id: number; readonly classification: IfcxClassification }
   | { readonly id: number; readonly mirrorMissing: true }
@@ -75,21 +76,35 @@ export function resultTransfer(result: IfcSaveResult): ArrayBuffer[] {
   return [...new Set(views.map(view => view.buffer as ArrayBuffer))];
 }
 
-function mirrorDelta(mirror: WorkerMirror, delta: InputDelta): MirroredInput {
-  const base = mirror.current;
-  mirror.current = null;
-  mirror.current = applyInputDelta(base, delta);
-  return mirror.current;
+function mirrorDelta(mirrors: WorkerMirrors, document: string | undefined, delta: InputDelta): MirroredInput {
+  if (document === undefined) return applyInputDelta(null, delta);
+  const base = mirrors.get(document) ?? null;
+  mirrors.delete(document);
+  const next = applyInputDelta(base, delta);
+  mirrors.set(document, next);
+  return next;
 }
 
-function jobFromWire(wire: IfcSaveWireJob, mirror: WorkerMirror): IfcSaveJob {
+function jobFromWire(wire: IfcSaveWireJob, mirrors: WorkerMirrors): IfcSaveJob {
   if (wire.kind === 'merge') return wire;
   const { delta, ...rest } = wire;
-  return { ...rest, input: { ...(mirrorDelta(mirror, delta).input as IFCWriteInput) } };
+  return { ...rest, input: { ...(mirrorDelta(mirrors, wire.document, delta).input as IFCWriteInput) } };
+}
+
+export function handleIfcMirrorRequest(request: IfcSeedRequest | IfcForgetRequest, mirrors: WorkerMirrors): IfcSaveResponse | null {
+  if ('forget' in request) {
+    mirrors.delete(request.forget);
+    return null;
+  }
+  try {
+    return { seeded: request.seed, version: mirrorDelta(mirrors, request.seed, request.delta).version };
+  } catch {
+    return null;
+  }
 }
 
 export async function handleIfcSaveRequest(
-  request: IfcSaveWorkerRequest, mirror: WorkerMirror = { current: null },
+  request: IfcSaveRequest | IfcxClassifyRequest, mirrors: WorkerMirrors = new Map(),
 ): Promise<{ response: IfcSaveResponse; transfer: ArrayBuffer[] }> {
   try {
     if ('classify' in request) {
@@ -98,7 +113,7 @@ export async function handleIfcSaveRequest(
     }
     let job: IfcSaveJob;
     try {
-      job = jobFromWire(request.job, mirror);
+      job = jobFromWire(request.job, mirrors);
     } catch (error) {
       if (error instanceof MirrorMismatchError) return { response: { id: request.id, mirrorMissing: true }, transfer: [] };
       throw error;

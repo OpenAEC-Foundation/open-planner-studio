@@ -2,7 +2,7 @@
 // Hij draait de echte handler en verstuurt berichten zoals een browser: een kopie (`structuredClone`), en wat in de
 // overdrachtslijst staat, is daarna aan de kant van de afzender leeg. Zo is te zien wat gekopieerd en wat overgedragen
 // wordt. De handler laadt pas bij het eerste antwoord, na de kale browseromgeving van de proef.
-import type { IfcSaveRequest, IfcSaveResponse, WorkerMirror } from '@/services/ifc/saveWorker/ifcSaveProtocol';
+import type { IfcSaveRequest, IfcSaveResponse, IfcSaveWorkerRequest, WorkerMirrors } from '@/services/ifc/saveWorker/ifcSaveProtocol';
 import type { IfcSaveWorkerPort } from '@/services/ifc/saveWorker/ifcSaveWorker';
 import type { IfcSaveJob } from '@/state/prepareIfcOutput';
 import type { IFCWriteInput } from '@/state/ifcSaveInput';
@@ -13,8 +13,9 @@ export class InProcessWorker implements IfcSaveWorkerPort {
   onerror: Worker['onerror'] = null;
   onmessageerror: Worker['onmessageerror'] = null;
   readonly requests: IfcSaveRequest[] = [];
+  readonly mirrorRequests: Exclude<IfcSaveWorkerRequest, { readonly id: number }>[] = [];
   readonly jobs: IfcSaveJob[] = [];
-  readonly mirror: WorkerMirror = { current: null };
+  readonly mirrors: WorkerMirrors = new Map();
   /** De buffers die de worker teruggaf, zoals hij ze daarna nog ziet (overgedragen = leeg). */
   readonly sentBack: Uint8Array[] = [];
   terminated = false;
@@ -22,9 +23,19 @@ export class InProcessWorker implements IfcSaveWorkerPort {
   constructor(private readonly mode: 'auto' | 'manual' | 'silent' = 'auto') {}
   postMessage(message: unknown, options?: StructuredSerializeOptions | Transferable[]) {
     const transfer = Array.isArray(options) ? options : options?.transfer ?? [];
-    const request = structuredClone(message as IfcSaveRequest, { transfer });
-    this.requests.push(request);
+    const request = structuredClone(message as IfcSaveWorkerRequest, { transfer });
+    if (!('id' in request)) {
+      this.mirrorRequests.push(request);
+      if (this.mode === 'auto') setTimeout(() => { this.start(); void this.mirror(request); }, 0);
+      return;
+    }
+    this.requests.push(request as IfcSaveRequest);
     if (this.mode === 'auto') setTimeout(() => { this.start(); void this.answer(this.requests.length - 1); }, 0);
+  }
+  async mirror(request: Exclude<IfcSaveWorkerRequest, { readonly id: number }>) {
+    const { handleIfcMirrorRequest } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
+    const response = handleIfcMirrorRequest(request, this.mirrors);
+    if (response && !this.terminated) this.emit(structuredClone(response));
   }
   start() {
     if (this.startedSent || this.terminated) return;
@@ -34,8 +45,8 @@ export class InProcessWorker implements IfcSaveWorkerPort {
   async answer(index: number) {
     const { handleIfcSaveRequest } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
     const request = this.requests[index]!;
-    const { response, transfer } = await handleIfcSaveRequest(request, this.mirror);
-    if ('job' in request && !('mirrorMissing' in response)) this.jobs.push(this.jobOf(request.job));
+    const { response, transfer } = await handleIfcSaveRequest(request, this.mirrors);
+    if ('job' in request && !('mirrorMissing' in response)) this.jobs.push(await this.jobOf(request.job));
     if (this.terminated) return;
     const views = 'result' in response && response.result.kind !== 'merge-unchanged'
       ? response.result.kind === 'writer' ? [response.result.bytes] : [response.result.prepared.bytes] : [];
@@ -43,10 +54,12 @@ export class InProcessWorker implements IfcSaveWorkerPort {
     this.sentBack.push(...views);
     this.emit(delivered);
   }
-  private jobOf(wire: IfcSaveRequest['job']): IfcSaveJob {
+  private async jobOf(wire: IfcSaveRequest['job']): Promise<IfcSaveJob> {
     if (wire.kind === 'merge') return wire;
-    const { delta: _delta, ...rest } = wire;
-    return { ...rest, input: { ...(this.mirror.current!.input as IFCWriteInput) } };
+    const { delta, ...rest } = wire;
+    const { applyInputDelta } = await import('@/services/ifc/saveWorker/writerInputMirror');
+    const input = wire.document === undefined ? applyInputDelta(null, delta).input : this.mirrors.get(wire.document)!.input;
+    return { ...rest, input: { ...(input as IFCWriteInput) } };
   }
   emit(data: IfcSaveResponse) {
     this.onmessage?.call(this as unknown as Worker, { data } as MessageEvent<IfcSaveResponse>);

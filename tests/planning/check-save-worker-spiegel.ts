@@ -3,6 +3,8 @@ import { serialize } from 'node:v8';
 import type { InputDelta, MirroredInput } from '@/services/ifc/saveWorker/writerInputMirror';
 import type { IfcOutput, IfcSaveJob } from '@/state/prepareIfcOutput';
 import type { IFCWriteInput } from '@/state/ifcSaveInput';
+import type { AppState } from '@/state/appStoreFactory';
+import type { IfcSaveWorker } from '@/services/ifc/saveWorker/ifcSaveWorker';
 import { installDeterminism } from './ifcPariteitKern';
 import { loadStore } from './ifcAppRoute';
 import { InProcessWorker } from './inProcessSaveWorker';
@@ -16,6 +18,7 @@ const { createAppStoreContext } = await import('@/state/appStoreFactory');
 const { buildWriteIFCInput } = await import('@/state/ifcSaveInput');
 const { unrecordedExportFields } = await import('@/state/recordedDatesSelectors');
 const { generateBenchmarkProject } = await import('@/services/benchmark/generateProject');
+const { giveSaveWorkerDocumentBases } = await import('@/state/saveWorkerBase');
 
 let passed = 0, failed = 0;
 async function check(name: string, action: () => void | Promise<void>) {
@@ -121,28 +124,33 @@ const lastRequests = (count: number) => workers.flatMap(w => w.requests).slice(-
 const lastDelta = () => deltaOf(lastRequests(1)[0]);
 const leaf = (index: number) => S().tasks.filter(t => !S().tasks.some(child => child.parentId === t.id))[index]!.id;
 
-async function sameAsFullWrite(label: string, mode: 'merge' | 'planOnly' = 'merge', extra: Partial<IfcSaveJob> = {}, more: object = {}) {
-  const input = { ...buildWriteIFCInput(S(), mode), ...more } as IFCWriteInput;
-  const job = { kind: 'writer', input, ...extra } as IfcSaveJob;
+async function sameAsFullWrite(
+  label: string, mode: 'merge' | 'planOnly' = 'merge', extra: Partial<IfcSaveJob> = {}, more: object = {},
+  get: () => AppState = S, through: IfcSaveWorker = client,
+) {
+  const input = { ...buildWriteIFCInput(get(), mode), ...more } as IFCWriteInput;
+  const job = { kind: 'writer', input, document: get().activeDocumentId, ...extra } as IfcSaveJob;
   reseed(1);
   const full = await computeIfcOutputHere(job);
   reseed(1);
-  const via: IfcOutput = await client.compute(job);
+  const via: IfcOutput = await through.compute(job);
   assert.ok(via.bytes, `${label}: de worker rekende`);
   assert.equal(new TextDecoder().decode(via.bytes), full.content, `${label}: dezelfde bytes als een volledige write`);
   assert.deepEqual([...via.literalCalendarIds], [...full.literalCalendarIds], `${label}: dezelfde letterlijke kalenders`);
   return full.content ?? '';
 }
 
-await check('warm houden: de worker start vóór de eerste opslag, en die opslag rekent erin', async () => {
-  client.warm();
+await check('de basis start de worker vóór de eerste opslag, en die opslag rekent erin als verschil', async () => {
+  client.seed(S().activeDocumentId, buildWriteIFCInput(S(), 'merge'));
   assert.equal(createdWorkers, 1, 'een worker voor de eerste opslag');
-  client.warm();
-  assert.equal(createdWorkers, 1, 'nog eens warm houden start geen tweede');
+  client.seed(S().activeDocumentId, buildWriteIFCInput(S(), 'merge'));
+  assert.equal(createdWorkers, 1, 'nog een basis start geen tweede worker');
+  await new Promise(resolve => setTimeout(resolve, 0));
+  await turn();
   await sameAsFullWrite('eerste opslag');
   assert.equal(createdWorkers, 1, 'de eerste opslag gebruikte de warme worker');
   assert.equal(workers[0]!.requests.length, 1);
-  assert.equal(lastDelta().base, null, 'de eerste opslag stuurt alles');
+  assert.notEqual(lastDelta().base, null, 'de eerste opslag stuurt het verschil tegen de basis');
 });
 
 await check('een reeks bewerkingen via het verschil: na elke stap bytegelijk aan een volledige write, en klein', async () => {
@@ -224,7 +232,7 @@ await check('datums zoals opgenomen: de lijst van verzwegen velden gaat niet opn
 
 await check('de worker kent de basis niet: de client stuurt alles opnieuw', async () => {
   S().updateTask(leaf(11), { name: 'Basis kwijt' });
-  workers.at(-1)!.mirror.current = null;
+  workers.at(-1)!.mirrors.clear();
   await sameAsFullWrite('basis kwijt');
   const [first, second] = lastRequests(2).map(deltaOf);
   assert.notEqual(first!.base, null, 'eerst het verschil');
@@ -260,24 +268,188 @@ await check('een fout van de writer: de volgende opslag stuurt alles', async () 
   reseed(1);
   const full = await computeIfcOutputHere({ kind: 'writer', input }).then(() => null, (error: unknown) => error);
   reseed(1);
-  const via = await client.compute({ kind: 'writer', input }).then(() => null, (error: unknown) => error);
+  const via = await client.compute({ kind: 'writer', input, document: S().activeDocumentId }).then(() => null, (error: unknown) => error);
   assert.ok(full instanceof Error && via instanceof Error && via.name === full.name, `dezelfde fout (${String(full)})`);
   store.setState(s => { delete s.calendar.workTime; });
   await sameAsFullWrite('na de fout');
   assert.equal(lastDelta().base, null, 'na een fout de volledige invoer');
 });
 
-await check('warm houden na dispose of zonder workers doet niets', () => {
+await check('een basis na dispose of zonder workers doet niets', () => {
   client.dispose();
   const before = createdWorkers;
-  client.warm();
+  client.seed(S().activeDocumentId, buildWriteIFCInput(S(), 'merge'));
   assert.equal(createdWorkers, before, 'na dispose geen worker');
   let asked = 0;
   const none = createIfcSaveWorker({ createWorker: () => { asked++; return null; } });
-  none.warm();
-  none.warm();
+  none.seed('x', buildWriteIFCInput(S(), 'merge'));
+  none.seed('x', buildWriteIFCInput(S(), 'merge'));
   assert.equal(asked, 1, 'zonder workers één poging');
   none.dispose();
+});
+
+const isWhole = (change: unknown) => typeof change === 'object' && change !== null && 'whole' in change;
+const tasksChange = (delta: InputDelta) => {
+  const change = delta.change;
+  if (!change || isWhole(change)) return change;
+  return 'entries' in change ? change.entries.set.find(([key]) => key === 'tasks')?.[1] : undefined;
+};
+
+await check('een grote vervanging gaat als geheel, zonder per element te vergelijken; een kleine niet', () => {
+  const tasks = Array.from({ length: 1_000 }, (_, i) => ({ id: `t${i}`, name: `Taak ${i}`, dates: { start: '2027-01-04' } }));
+  const other = tasks.map(task => ({ ...task, dates: { ...task.dates } }));
+  const replaced = encodeInputDelta({ version: 1, input: { tasks, n: 1 } }, { tasks: other, n: 1 }, 2);
+  assert.ok(isWhole(tasksChange(replaced)), 'een lijst met vooral nieuwe elementen gaat als geheel');
+  const record = Object.fromEntries(tasks.map(task => [task.id, task]));
+  const otherRecord = Object.fromEntries(other.map(task => [task.id, task]));
+  const recordReplaced = encodeInputDelta({ version: 1, input: { record } }, { record: otherRecord }, 2);
+  const recordChange = recordReplaced.change && 'entries' in recordReplaced.change ? recordReplaced.change.entries.set[0]?.[1] : undefined;
+  assert.ok(isWhole(recordChange), 'een record met vooral nieuwe waarden gaat als geheel');
+  const few = tasks.map((task, i) => i % 100 === 0 ? { ...task, name: 'Hernoemd' } : task);
+  const small = tasksChange(encodeInputDelta({ version: 1, input: { tasks, n: 1 } }, { tasks: few, n: 1 }, 2));
+  assert.ok(small && 'list' in small && small.list.changed.length === 10, 'tien hernoemde taken gaan als tien elementen');
+  roundTrip([{ tasks, record }, { tasks: other, record: otherRecord }, { tasks: few, record }]);
+});
+
+const baseWorkers: InProcessWorker[] = [];
+const based = createIfcSaveWorker({ createWorker: () => { const w = new InProcessWorker('auto'); baseWorkers.push(w); return w; } });
+const tabs = createAppStoreContext().store;
+const T = () => tabs.getState();
+tabs.getState().openAsDocument(generateBenchmarkProject(300), { name: 'plan-a.ifc', ref: null });
+const docA = T().activeDocumentId;
+tabs.getState().openAsDocument(generateBenchmarkProject(300), { name: 'plan-b.ifc', ref: null });
+const docB = T().activeDocumentId;
+const baseRequests = () => baseWorkers.flatMap(w => w.requests);
+const lastBaseDelta = () => deltaOf(baseRequests().at(-1));
+const leafIn = (get: () => AppState, index: number) => get().tasks.filter(t => !get().tasks.some(child => child.parentId === t.id))[index]!.id;
+
+await check('de basis na het openen: één volledige post buiten de opslag, en de eerste Ctrl+S stuurt alleen het verschil', async () => {
+  assert.notEqual(docA, docB, 'twee tabbladen');
+  T().switchDocument(docA);
+  const input = buildWriteIFCInput(T(), 'merge');
+  based.seed(docA, input);
+  const [seedRequest] = baseWorkers[0]!.mirrorRequests;
+  assert.ok(seedRequest && 'seed' in seedRequest && seedRequest.seed === docA && seedRequest.delta.base === null, 'de basis gaat volledig mee');
+  await turn();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  await turn();
+  assert.ok(baseWorkers[0]!.mirrors.has(docA), 'de worker kent de basis van A');
+  T().updateTask(leafIn(T, 4), { name: 'Eerste bewerking' });
+  await sameAsFullWrite('eerste Ctrl+S na de basis', 'merge', {}, {}, T, based);
+  assert.equal(baseRequests().length, 1, 'één opslagverzoek');
+  assert.notEqual(lastBaseDelta().base, null, 'de eerste Ctrl+S ging als verschil');
+  assert.ok(bytesOf(lastBaseDelta()) * 20 < bytesOf(seedRequest.delta), `verschil ${bytesOf(lastBaseDelta())} tegen basis ${bytesOf(seedRequest.delta)} bytes`);
+});
+
+await check('twee grote tabbladen om en om: B krijgt nooit een verschil tegen A, en elk tabblad houdt zijn eigen basis', async () => {
+  T().switchDocument(docB);
+  T().updateTask(leafIn(T, 6), { name: 'B bewerkt' });
+  await sameAsFullWrite('B voor het eerst', 'merge', {}, {}, T, based);
+  assert.equal(lastBaseDelta().base, null, 'B zonder eigen basis: de volledige invoer, geen verschil tegen A');
+  T().switchDocument(docA);
+  T().updateTask(leafIn(T, 7), { name: 'A weer bewerkt' });
+  await sameAsFullWrite('A na B', 'merge', {}, {}, T, based);
+  assert.notEqual(lastBaseDelta().base, null, 'A stuurt het verschil tegen zijn eigen basis');
+  assert.ok(bytesOf(lastBaseDelta()) < 5_000, `A: ${bytesOf(lastBaseDelta())} bytes`);
+  T().switchDocument(docB);
+  T().updateTask(leafIn(T, 8), { name: 'B weer bewerkt' });
+  await sameAsFullWrite('B na A', 'merge', {}, {}, T, based);
+  assert.notEqual(lastBaseDelta().base, null, 'B stuurt het verschil tegen zijn eigen basis');
+  assert.ok(bytesOf(lastBaseDelta()) < 5_000, `B: ${bytesOf(lastBaseDelta())} bytes`);
+  T().undo();
+  await sameAsFullWrite('B ongedaan', 'merge', {}, {}, T, based);
+  T().switchDocument(docA);
+  await sameAsFullWrite('A zonder wijziging', 'merge', {}, {}, T, based);
+  assert.deepEqual([...baseWorkers[0]!.mirrors.keys()].sort(), [docA, docB].sort(), 'een spiegel per document');
+  assert.equal(baseWorkers.length, 1, 'steeds dezelfde worker');
+});
+
+await check('een opslag zonder document of vóór de bevestiging van de basis stuurt de volledige invoer, zoals base', async () => {
+  const input = buildWriteIFCInput(T(), 'merge');
+  reseed(1);
+  const full = await computeIfcOutputHere({ kind: 'writer', input });
+  reseed(1);
+  const via = await based.compute({ kind: 'writer', input });
+  assert.equal(new TextDecoder().decode(via.bytes!), full.content, 'zonder document: dezelfde bytes');
+  assert.equal(lastBaseDelta().base, null, 'zonder document: de volledige invoer');
+  assert.equal(lastBaseDelta().change && isWhole(lastBaseDelta().change), true);
+
+  const manual: InProcessWorker[] = [];
+  const early = createIfcSaveWorker({ createWorker: () => { const w = new InProcessWorker('manual'); manual.push(w); return w; } });
+  early.seed(docA, input);
+  const run = early.compute({ kind: 'writer', input, document: docA });
+  await turn();
+  const w = manual[0]!;
+  assert.equal(w.mirrorRequests.length, 1, 'de basis is verstuurd');
+  assert.equal(w.requests.length, 1, 'de opslag is verstuurd');
+  assert.equal(deltaOf(w.requests[0]).base, null, 'de opslag wacht niet op de basis en stuurt alles');
+  w.start();
+  await w.mirror(w.mirrorRequests[0]!);
+  await w.answer(0);
+  const later = await run;
+  assert.ok(later.bytes, 'de opslag rekende in de worker');
+  T().updateTask(leafIn(T, 9), { name: 'Na de vroege opslag' });
+  const next = early.compute({ kind: 'writer', input: buildWriteIFCInput(T(), 'merge'), document: docA });
+  await turn();
+  assert.equal(deltaOf(w.requests[1]).base, deltaOf(w.requests[0]).version, 'daarna het verschil tegen de bevestigde opslag, niet tegen de basis');
+  await w.answer(1);
+  await next;
+  early.dispose();
+});
+
+await check('een gesloten document: de client en de worker vergeten zijn basis', async () => {
+  based.forget(docB);
+  await turn();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  await turn();
+  assert.deepEqual([...baseWorkers[0]!.mirrors.keys()], [docA], 'alleen A blijft');
+  T().switchDocument(docB);
+  T().updateTask(leafIn(T, 10), { name: 'B na vergeten' });
+  await sameAsFullWrite('B na vergeten', 'merge', {}, {}, T, based);
+  assert.equal(lastBaseDelta().base, null, 'na vergeten de volledige invoer');
+  based.dispose();
+});
+
+await check('de app geeft de basis bij openen en bij een nieuw tabblad, niet opnieuw bij terugschakelen, en vergeet bij sluiten', async () => {
+  const calls: string[] = [];
+  const seen = (): string[] => [...calls];
+  const queue: (() => void)[] = [];
+  const idle = (run: () => void) => { queue.push(run); };
+  const flush = () => { while (queue.length) queue.shift()!(); };
+  const app = createAppStoreContext().store;
+  const A = () => app.getState();
+  const stop = giveSaveWorkerDocumentBases(app, {
+    seed: (document, input) => { calls.push(`seed:${document}:${input.tasks.length}`); },
+    forget: document => { calls.push(`forget:${document}`); },
+  }, idle);
+  assert.equal(queue.length, 1, 'bij de start één rustmoment');
+  flush();
+  assert.deepEqual(seen(), [`seed:${A().activeDocumentId}:${A().tasks.length}`], 'het startdocument');
+  calls.length = 0;
+  A().openAsDocument(generateBenchmarkProject(120), { name: 'p.ifc', ref: null });
+  const p = A().activeDocumentId;
+  A().updateTask(leafIn(A, 1), { name: 'nog voor het rustmoment' });
+  assert.equal(queue.length, 1, 'één rustmoment, hoe vaak de store ook wijzigt');
+  flush();
+  assert.deepEqual(seen().filter(call => call.startsWith('seed')), [`seed:${p}:${A().tasks.length}`], 'het geopende document, één keer');
+  calls.length = 0;
+  A().updateTask(leafIn(A, 2), { name: 'een bewerking' });
+  flush();
+  assert.deepEqual(seen(), [], 'een bewerking geeft geen nieuwe basis');
+  A().openAsDocument(generateBenchmarkProject(80), { name: 'q.ifc', ref: null });
+  const q = A().activeDocumentId;
+  flush();
+  assert.deepEqual(seen().filter(call => call.startsWith('seed')), [`seed:${q}:${A().tasks.length}`], 'het tweede tabblad');
+  calls.length = 0;
+  A().switchDocument(p);
+  flush();
+  A().switchDocument(q);
+  flush();
+  assert.deepEqual(seen(), [], 'terugschakelen geeft geen nieuwe basis');
+  assert.equal(A().closeDocument(p), true);
+  flush();
+  assert.deepEqual(seen(), [`forget:${p}`], 'sluiten vergeet de basis');
+  stop();
 });
 
 console.log(`\n${passed} OK, ${failed} XX`);

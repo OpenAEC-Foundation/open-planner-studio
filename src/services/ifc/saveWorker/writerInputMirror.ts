@@ -52,15 +52,20 @@ function isPlainRecord(value: unknown): value is Fields {
 const own = (record: Fields, key: string) => Object.prototype.hasOwnProperty.call(record, key);
 const ownValue = (record: Fields, key: string) => own(record, key) ? record[key] : undefined;
 
+const REPLACED_MINIMUM = 16;
+const mostlyReplaced = (replaced: number, total: number) => replaced > REPLACED_MINIMUM && replaced * 2 > total;
+
 function diff(old: unknown, next: unknown): ValueChange {
-  if (Array.isArray(old) && Array.isArray(next)) return { list: listChange(old, next) };
-  if (isPlainRecord(old) && isPlainRecord(next)) return { entries: entriesChange(old, next) };
-  return { whole: next };
+  const change = Array.isArray(old) && Array.isArray(next) ? listChange(old, next)
+    : isPlainRecord(old) && isPlainRecord(next) ? entriesChange(old, next) : null;
+  return change ?? { whole: next };
 }
 
-function listChange(old: readonly unknown[], next: readonly unknown[]): ListChange {
+function listChange(old: readonly unknown[], next: readonly unknown[]): { readonly list: ListChange } | null {
   const index = new Map<object, number>();
   old.forEach((item, at) => { if (isObject(item)) index.set(item, at); });
+  const found = next.map((item, at) => isObject(item) ? index.get(item) : at < old.length && Object.is(old[at], item) ? at : undefined);
+  if (mostlyReplaced(found.reduce<number>((count, at) => at === undefined ? count + 1 : count, 0), next.length)) return null;
   const runs: number[] = [];
   const changed: ElementChange[] = [];
   const extend = (from: number) => {
@@ -70,7 +75,7 @@ function listChange(old: readonly unknown[], next: readonly unknown[]): ListChan
     else runs.push(from < 0 ? -1 : from, 1);
   };
   next.forEach((item, at) => {
-    const same = isObject(item) ? index.get(item) : at < old.length && Object.is(old[at], item) ? at : undefined;
+    const same = found[at];
     if (same !== undefined) {
       extend(same);
       return;
@@ -79,7 +84,7 @@ function listChange(old: readonly unknown[], next: readonly unknown[]): ListChan
     const base = at < old.length ? at : -1;
     changed.push({ base, change: base < 0 ? { whole: item } : diff(old[base], item) });
   });
-  return { runs: Int32Array.from(runs), changed };
+  return { list: { runs: Int32Array.from(runs), changed } };
 }
 
 function expectedOrder(old: Fields, removed: readonly string[], set: readonly (readonly [string, unknown])[]): string[] {
@@ -91,16 +96,13 @@ function sameOrder(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((key, at) => key === b[at]);
 }
 
-function entriesChange(old: Fields, next: Fields): EntriesChange {
+function entriesChange(old: Fields, next: Fields): { readonly entries: EntriesChange } | null {
   const keys = Object.keys(next);
-  const set: (readonly [string, ValueChange])[] = [];
-  for (const key of keys) {
-    const value = next[key];
-    if (!own(old, key)) set.push([key, { whole: value }]);
-    else if (!Object.is(old[key], value)) set.push([key, diff(old[key], value)]);
-  }
+  const differs = keys.filter(key => !own(old, key) || !Object.is(old[key], next[key]));
+  if (mostlyReplaced(differs.length, keys.length)) return null;
+  const set = differs.map((key): readonly [string, ValueChange] => [key, own(old, key) ? diff(old[key], next[key]) : { whole: next[key] }]);
   const removed = Object.keys(old).filter(key => !own(next, key));
-  return sameOrder(expectedOrder(old, removed, set), keys) ? { set, removed } : { set, removed, order: keys };
+  return { entries: sameOrder(expectedOrder(old, removed, set), keys) ? { set, removed } : { set, removed, order: keys } };
 }
 
 export function encodeInputDelta(mirror: MirroredInput | null, input: object, version: number): InputDelta {

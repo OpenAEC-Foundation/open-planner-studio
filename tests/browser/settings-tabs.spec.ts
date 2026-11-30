@@ -489,6 +489,36 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
   await demo.uncheck();
   expect(await enabledDemo(page)).toBe(false);
   await expect(animation).toHaveCount(0);
+  // #804 stap 5 (knownbug 1849): de app start de opslagworker zelf, via zijn eigen constructor, bij de eerste opslag met
+  // een gebouwmodel. De proef kijkt alleen mee: welke workers de app maakt, wat de opslagworker terugstuurt en (knownbug
+  // 1936) of de app hem stopt.
+  await page.addInitScript(() => {
+    const Native = window.Worker;
+    const log: Array<{ url: string; type?: string; messages: string[]; writerBytes?: number[]; terminated: boolean }> = [];
+    (window as unknown as { __saveWorkerLog: typeof log }).__saveWorkerLog = log;
+    const entries = new WeakMap<Worker, (typeof log)[number]>();
+    window.Worker = class extends Native {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options);
+        if (!String(url).includes('ifcSave.worker')) return;
+        const entry: (typeof log)[number] = { url: String(url), type: options?.type, messages: [], terminated: false };
+        log.push(entry);
+        entries.set(this, entry);
+        this.addEventListener('message', (event: MessageEvent) => {
+          const data = event.data as Record<string, { kind?: string; bytes?: Uint8Array }>;
+          entry.messages.push('started' in data ? 'started' : 'result' in data ? `result:${data.result.kind}`
+            : 'mirrorMissing' in data ? 'mirrorMissing' : 'seeded' in data ? 'seeded' : 'error');
+          // #804 stap 6: wat de worker voor de gewone writer teruggaf, om met het bestand te vergelijken.
+          if ('result' in data && data.result.kind === 'writer') entry.writerBytes = Array.from(data.result.bytes!);
+        });
+      }
+      override terminate() {
+        const entry = entries.get(this);
+        if (entry) entry.terminated = true;
+        super.terminate();
+      }
+    };
+  });
   await reloadSettingsApp(page);
   await expect.poll(() => enabledDemo(page)).toBe(false);
   await expect(animation).toHaveCount(0);
@@ -508,39 +538,6 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
   await expect(ifcxToggle).toBeChecked();
   expect(await page.evaluate(() => window.__OPS__!.store.getState().ui.featureFlags.ifcx)).toBe(true);
   await gearDialog.locator('.modal-close-btn').click();
-
-  // #804 stap 5 (knownbug 1849): de app start de opslagworker zelf, via zijn eigen constructor, bij de eerste opslag met
-  // een gebouwmodel. De proef kijkt alleen mee: welke workers de app maakt, wat de opslagworker terugstuurt en (knownbug
-  // 1936) of de app hem stopt.
-  await page.addInitScript(() => {
-    const Native = window.Worker;
-    const log: Array<{ url: string; type?: string; messages: string[]; writerBytes?: number[]; terminated: boolean }> = [];
-    (window as unknown as { __saveWorkerLog: typeof log }).__saveWorkerLog = log;
-    const entries = new WeakMap<Worker, (typeof log)[number]>();
-    window.Worker = class extends Native {
-      constructor(url: string | URL, options?: WorkerOptions) {
-        super(url, options);
-        if (!String(url).includes('ifcSave.worker')) return;
-        const entry: (typeof log)[number] = { url: String(url), type: options?.type, messages: [], terminated: false };
-        log.push(entry);
-        entries.set(this, entry);
-        this.addEventListener('message', (event: MessageEvent) => {
-          const data = event.data as Record<string, { kind?: string; bytes?: Uint8Array }>;
-          entry.messages.push('started' in data ? 'started' : 'result' in data ? `result:${data.result.kind}`
-            : 'mirrorMissing' in data ? 'mirrorMissing' : 'error');
-          // #804 stap 6: wat de worker voor de gewone writer teruggaf, om met het bestand te vergelijken.
-          if ('result' in data && data.result.kind === 'writer') entry.writerBytes = Array.from(data.result.bytes!);
-        });
-      }
-      override terminate() {
-        const entry = entries.get(this);
-        if (entry) entry.terminated = true;
-        super.terminate();
-      }
-    };
-  });
-  await reloadSettingsApp(page);
-  expect(await page.evaluate(() => window.__OPS__!.store.getState().ui.featureFlags)).toMatchObject({ ifcForeignContent: true, ifcx: true });
 
   // #804 stap 5 en 6: de statusbalk toont "Opslaan…" en daarna "Opgeslagen <tijd>". Een waarnemer noteert elke stand,
   // want "Opslaan…" kan kort zijn.
@@ -580,7 +577,8 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
     expect(log.length, `${label}: precies één nieuwe opslagworker`).toBe(expectedSaveWorkers);
     const worker = log.at(-1)!;
     expect(worker.type, label).toBe('module');
-    expect(worker.messages, `${label}: gestart en één merge-antwoord`).toEqual(['started', expect.stringMatching(answer)]);
+    expect(worker.messages.filter(message => message !== 'seeded'), `${label}: gestart en één merge-antwoord`)
+      .toEqual(['started', expect.stringMatching(answer)]);
     expect(worker.terminated, `${label}: na zijn merge gestopt`).toBe(true);
   };
   /** Een echte duurbewerking van de eerste bladtaak, via het eigenschappenpaneel; F5 rekent. */
@@ -603,7 +601,8 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
 
   // De stand vóór de eerste opslag met een gebouwmodel; vanaf hier telt de proef door.
   await expect.poll(async () => (await saveWorkerLog()).map(worker => ({ messages: worker.messages, terminated: worker.terminated })),
-    { message: 'de app houdt vóór de eerste opslag één opslagworker warm' }).toEqual([{ messages: ['started'], terminated: false }]);
+    { message: 'de app geeft de opslagworker vóór de eerste opslag de basis van het startdocument' })
+    .toEqual([{ messages: ['started', 'seeded'], terminated: false }]);
   expectedSaveWorkers = (await saveWorkerLog()).length - 1;
 
   // De brug zet alleen een geopende bestandsfixture. Ctrl+S is de echte gebruikershandeling.
@@ -770,6 +769,9 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
       // momentopname hetzelfde bestand, op de aanmaaktijd na.
       const task = await editFirstLeafDuration();
       await expect(page.locator('[data-ops-save-status]')).toHaveAttribute('data-ops-save-status', 'unsaved');
+      await expect.poll(async () => (await saveWorkerLog()).at(-1)!, { message: 'het gewone document kreeg na openen zijn basis' })
+        .toMatchObject({ terminated: false, messages: ['started', 'seeded'] });
+      expectedSaveWorkers += 1;
       const workersBefore = await saveWorkerLog();
       const answersBefore = workersBefore.at(-1)!.messages.length;
       await watchSaveStatus();
@@ -1035,7 +1037,8 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
   await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().isDirty)).toBe(false);
   await expectSavingThenSaved();
   const ifcxWorker = (await saveWorkerLog()).at(-1)!;
-  expect(ifcxWorker.messages.slice(ifcxAnswersBefore), 'IFCX rekende in de opslagworker').toEqual(['result:writer']);
+  expect(ifcxWorker.messages.slice(ifcxAnswersBefore).filter(message => message !== 'seeded'), 'IFCX rekende in de opslagworker')
+    .toEqual(['result:writer']);
   const ifcxSaved = await page.evaluate(async (id) => {
     const state = window.__OPS__!.store.getState();
     const file = new Uint8Array(await (await state.fileHandle!.getFile()).arrayBuffer());

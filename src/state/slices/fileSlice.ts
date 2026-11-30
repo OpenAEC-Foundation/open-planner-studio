@@ -64,8 +64,8 @@ import { askForeignChanges, type ForeignChangesQuestion } from '@/services/ifc/f
 import { saveForeignChangesQuestion } from '@/utils/settingsStore';
 import { castDraft } from 'immer';
 import {
-  bomMark, prepareDocumentWrite as prepareDocumentOutput, prepareIfcOutput, planOnlyQuestionApplies, withUtf8Bom, writtenFingerprint, IfcWriteBlockedError,
-  type IfcOutput, type IfcOutputCompute,
+  bomMark, computeForDocument, prepareDocumentWrite as prepareDocumentOutput, prepareIfcOutput, planOnlyQuestionApplies, withUtf8Bom,
+  writtenFingerprint, IfcWriteBlockedError, type IfcOutput, type IfcOutputCompute,
 } from '../prepareIfcOutput';
 import { ByteWriteError } from '@/services/fileAccess/byteWrite';
 import { capturedTargetReaders, type TargetReaders } from '@/services/fileAccess/foreignSourceTarget';
@@ -591,7 +591,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
     }
     const refs = format === 'ifcx' ? state.ifcxReferences : null;
     const copy = refs && ifcxCopies.get(refs);
-    const worker = runtime.ifcSaveCompute;
+    const worker = computeForDocument(runtime.ifcSaveCompute, state.activeDocumentId);
     const reuse: IfcOutputCompute | undefined = copy && worker
       ? async (job, stop) => {
         if (job.kind !== 'writer') return worker(job, stop);
