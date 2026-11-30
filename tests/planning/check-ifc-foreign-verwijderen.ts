@@ -279,6 +279,41 @@ await check('alleen het bedrijf wijzigen: de historische organisatie van de hist
   assert.equal(reopened.project.company, 'Nieuw bedrijf BV', 'na heropenen staat het nieuwe bedrijf erin (uit de projectinstellingen)');
 });
 
+const RICH_HISTORY = LAST_MODIFYING
+  .replace("#9277=IFCPERSON($,'Contractor',$,$,$,$,$,$);", "#9277=IFCPERSON('C-100','Contractor','Jan',$,$,$,$,$);")
+  .replace("#9278=IFCORGANIZATION($,'Van Dijk Construction BV',$,$,$);", "#9278=IFCORGANIZATION($,'Van Dijk Construction BV','Aannemingsbedrijf sinds 1932',$,$);");
+
+await check('auteur wijzigen met een rijke historische persoon: het hele record blijft byte-gelijk', async () => {
+  const opened = await openInStore(encode(RICH_HISTORY));
+  const source = opened.store.getState().ifcSource!;
+  opened.store.getState().setProject({ author: 'New auteur' });
+  const prepared = await saveLater(opened, PLUS_30_DAGEN);
+  for (const id of [9277, 9278, 9279, 9280, 9281, 9282]) {
+    assert.equal(lineOf(prepared.bytes, id), lineOf(source.bytes, id), `#${id} is byte-gelijk aan de bron`);
+  }
+  assert.equal(lineOf(prepared.bytes, 9277), `#9277=IFCPERSON('C-100','Contractor','Jan',$,$,$,$,$);`,
+    'Identification en GivenName van de historische persoon blijven staan, geen mix met de nieuwe auteur');
+  assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+  const reopened = await openForeign(prepared.bytes);
+  assert.equal(reopened.project.author, 'New auteur', 'na heropenen staat de nieuwe auteur erin (uit de projectinstellingen)');
+  assert.match(decode(prepared.bytes), /\('New auteur'\)/, 'de kop FILE_NAME draagt de huidige auteur');
+});
+
+await check('alleen het bedrijf wijzigen met een rijke historische organisatie: het hele record blijft byte-gelijk', async () => {
+  const opened = await openInStore(encode(RICH_HISTORY));
+  const source = opened.store.getState().ifcSource!;
+  opened.store.getState().setProject({ company: 'Nieuw bedrijf BV' });
+  const prepared = await saveLater(opened, PLUS_30_DAGEN);
+  for (const id of [9277, 9278, 9279, 9280, 9281, 9282]) {
+    assert.equal(lineOf(prepared.bytes, id), lineOf(source.bytes, id), `#${id} is byte-gelijk aan de bron`);
+  }
+  assert.equal(lineOf(prepared.bytes, 9278), `#9278=IFCORGANIZATION($,'Van Dijk Construction BV','Aannemingsbedrijf sinds 1932',$,$);`,
+    'Description van de historische organisatie blijft staan, geen mix met het nieuwe bedrijf');
+  assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+  const reopened = await openForeign(prepared.bytes);
+  assert.equal(reopened.project.company, 'Nieuw bedrijf BV', 'na heropenen staat het nieuwe bedrijf erin (uit de projectinstellingen)');
+});
+
 await check('een aparte historische bewerker via LastModifyingUser (#1463): een description-only save lukt en bewaart haar records', async () => {
   const historical = withLines(LAST_MODIFYING.replace("#9282=IFCOWNERHISTORY(#9279,#9281,$,.MODIFIED.,1794225600,#9279,#9281,1794225600);",
     "#9282=IFCOWNERHISTORY(#9279,#9281,$,.MODIFIED.,1794225600,#9292,#9281,1794225600);"), [

@@ -270,6 +270,8 @@ export interface MergeIdPlan {
   readonly appDuplicate?: { readonly retained: number; readonly duplicate: number; readonly org: number };
 }
 
+const HISTORY_WRITER_LINE_TYPES: ReadonlySet<string> = new Set(['IFCPERSONANDORGANIZATION', 'IFCPERSON', 'IFCORGANIZATION', 'IFCAPPLICATION']);
+
 /**
  * Het hoogste getal na een `#` in `bytes[start, end)`, overal: ook in commentaar en in strings, en stuurtekens tellen niet
  * mee (fixronde 8 van #867, knownbug 1100). Volgens de norm vallen stuurtekens overal weg; dan is `/* a *⏎/ #402=…;` geen
@@ -416,7 +418,7 @@ export function mergeIdPlan(index: StepIndex, cls: Classification, stepIds: Read
     const covered = new Set<number>();
     const walkCovered = (c: number): void => {
       if (c < 0 || covered.has(c) || !index.isEntity(c) || !isP(c)) return;
-      covered.add(c);
+      if (HISTORY_WRITER_LINE_TYPES.has(index.type(c))) covered.add(c);
       for (let k = 0; k < index.argCount(c); k++) for (const t of index.refsAt(c, k)) walkCovered(t);
     };
     walkCovered(index.refAt(planHistory, 0));
@@ -602,12 +604,23 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     const carriedHistoryChunk = plan.carriedHistory !== undefined && index.type(plan.carriedHistory) === 'IFCOWNERHISTORY' ? plan.carriedHistory : -1;
     if (carriedHistoryChunk >= 0) {
       const personOrgId = written.idMap.get('_personorg');
+      const personId = written.idMap.get('_person');
+      const orgId = written.idMap.get('_org');
       const appId = plan.appSourceId ?? written.idMap.get('_app');
+      const appOrgId = plan.appSourceId !== undefined ? undefined : written.idMap.get('_apporg');
       const covered = new Map<number, number>();
-      const pao = index.refAt(carriedHistoryChunk, 0);
-      if (pao >= 0 && personOrgId !== undefined) covered.set(pao, personOrgId);
-      const appChunk = index.refAt(carriedHistoryChunk, 1);
-      if (appChunk >= 0 && appId !== undefined) covered.set(appChunk, appId);
+      const seenCovered = new Set<number>();
+      const mapCovered = (c: number, byType: ReadonlyMap<string, number | undefined>): void => {
+        if (c < 0 || seenCovered.has(c) || !index.isEntity(c) || !isP(c)) return;
+        seenCovered.add(c);
+        const id = byType.get(index.type(c));
+        if (id !== undefined) covered.set(c, id);
+        for (let k = 0; k < index.argCount(c); k++) for (const t of index.refsAt(c, k)) mapCovered(t, byType);
+      };
+      mapCovered(index.refAt(carriedHistoryChunk, 0),
+        new Map([['IFCPERSONANDORGANIZATION', personOrgId], ['IFCPERSON', personId], ['IFCORGANIZATION', orgId]]));
+      mapCovered(index.refAt(carriedHistoryChunk, 1),
+        new Map([['IFCAPPLICATION', appId], ['IFCORGANIZATION', appOrgId]]));
       const extraIds = new Map<number, number>();
       for (const c of plan.historyExtras ?? []) extraIds.set(c, sid(c));
       const outRef = (token: string): string => {
@@ -621,28 +634,17 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       };
       const srcArgs = index.argTokens(carriedHistoryChunk) ?? [];
       const ownerLine = byId.get(written.idMap.get('_owner') ?? -1);
+      const pao = index.refAt(carriedHistoryChunk, 0);
       if (ownerLine && srcArgs.length > 0 && srcArgs.length === ownerLine.args.length) {
         const args = srcArgs.map(outRef);
-        if (pao >= 0 && personOrgId !== undefined) args[0] = `#${personOrgId}`;
+        if (pao >= 0 && covered.has(pao)) args[0] = `#${covered.get(pao)}`;
         if (appId !== undefined) args[1] = `#${appId}`;
         setArgs(ownerLine, args);
       }
-      if (pao >= 0 && index.type(pao) === 'IFCPERSONANDORGANIZATION') {
-        const personLine = byId.get(written.idMap.get('_person') ?? -1);
-        const orgLine = byId.get(written.idMap.get('_org') ?? -1);
-        const person = index.refAt(pao, 0), org = index.refAt(pao, 1);
-        const srcPerson = person >= 0 && index.type(person) === 'IFCPERSON' ? index.argTokens(person) ?? [] : [];
-        const srcOrg = org >= 0 && index.type(org) === 'IFCORGANIZATION' ? index.argTokens(org) ?? [] : [];
-        if (personLine && srcPerson.length === personLine.args.length && srcPerson[1] !== undefined) {
-          const a = [...personLine.args];
-          a[1] = srcPerson[1];
-          setArgs(personLine, a);
-        }
-        if (orgLine && srcOrg.length === orgLine.args.length && srcOrg[1] !== undefined) {
-          const a = [...orgLine.args];
-          a[1] = srcOrg[1];
-          setArgs(orgLine, a);
-        }
+      for (const [srcChunk, outId] of covered) {
+        const line = byId.get(outId);
+        const src = index.argTokens(srcChunk) ?? [];
+        if (line && !line.drop && src.length > 0 && src.length === line.args.length) setArgs(line, src.map(outRef));
       }
       for (const c of plan.historyExtras ?? []) {
         const src = index.argTokens(c) ?? [];
