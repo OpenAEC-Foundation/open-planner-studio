@@ -11,6 +11,8 @@ import type { CPMResult } from '@/engine/scheduler/CPMSolver';
 import type { RecordedDatesState } from '@/engine/scheduler/recordedDates';
 import type { ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
 import { normalizeComparedBaselines, noComparedBaselines, type Baseline, type ComparedBaselineIds } from '@/types/baseline';
+import type { TargetFingerprint, DocumentFileFormat } from './documentContractTypes';
+export type { TargetFingerprint, DocumentFileFormat } from './documentContractTypes';
 export { isFreshImportOrigin } from '@/services/documentData';
 import type { ImportResult, ReadImportResult } from '@/services/importTypes';
 import type { XerArchiveIssue, XerImportMetadata } from '@/services/importTypes';
@@ -71,15 +73,6 @@ export interface DocumentPayload {
   ifcGlobalIds: Readonly<Record<string, string>> | null;
   ifcLiteralCalendarIds: string[] | null;
 }
-
-export interface TargetFingerprint {
-  readonly sha256: string;
-  readonly byteLength: number;
-  readonly origin: 'opened' | 'written';
-  readonly utf8Bom?: true;
-}
-
-export type DocumentFileFormat = 'ifc' | 'ifcx';
 
 export interface RecoveryIfcxMark {
   readonly known: TargetFingerprint | null;

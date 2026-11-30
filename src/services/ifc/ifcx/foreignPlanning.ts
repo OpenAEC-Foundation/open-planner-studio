@@ -3,7 +3,7 @@ import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { emptyMissingScheduleDates, resolveMissingScheduleDates } from '@/services/importDates';
 import { reconstructResourceIds } from '@/services/importNormalize';
 import { generateId } from '@/utils/id';
-import type { TaskElementLinks } from '../foreign/elementLinks';
+import type { TaskElementLinks } from '../foreign/elementLinkTypes';
 import { MINUTE_MODEL_TIME_MODEL } from '../ifcConstants';
 import { DOCUMENT_FIELDS, emptyProject, type DocumentReadTarget } from './fields/documentFields';
 import { emptyStructure } from './fields/structureFields';

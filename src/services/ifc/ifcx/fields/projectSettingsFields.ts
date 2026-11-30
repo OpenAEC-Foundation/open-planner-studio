@@ -3,7 +3,7 @@ import type { RecordedSourceFormat } from '@/services/importTypes';
 import { WORK_RULES } from '@/types/workRule';
 import { BOOLEAN, enumOf, TEXT, type IfcxField, type IfcxValue } from '../fieldTable';
 import { enumOfTable, passthroughField } from './passthroughFields';
-import type { DocumentReadTarget, DocumentWriteSource } from './documentFields';
+import type { DocumentReadTarget, DocumentWriteSource } from './documentTargets';
 
 type DocumentField = IfcxField<DocumentWriteSource, DocumentReadTarget>;
 

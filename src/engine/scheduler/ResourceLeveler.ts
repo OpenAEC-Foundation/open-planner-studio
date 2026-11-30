@@ -22,6 +22,8 @@ import { calendarForEngine } from '@/utils/effectiveWorkTime';
 import { isLeafTask, isSummaryTask } from '@/utils/taskHierarchy';
 import { maxOf } from '@/utils/collections';
 
+import type { LevelingReason, LevelingShift, LevelingIntrinsicOverrun, LevelingResult } from './levelingTypes';
+export type { LevelingReason, LevelingResult } from './levelingTypes';
 export interface LevelingPoolLedger {
   poolItemOf(resourceId: string): string | null;
   residualOn(poolItemId: string, iso: string): number;
@@ -37,37 +39,6 @@ export interface LevelingOptions {
   overrunCeilingDays?: number;
   poolLedger?: LevelingPoolLedger;
   allowSplits?: boolean;
-}
-
-export type LevelingReason =
-  | 'CALENDAR_MISMATCH' | 'INSUFFICIENT_CAPACITY' | 'INTRINSIC_OVERRUN'
-  | 'CEILING_TOO_TIGHT'
-  | 'CEILING_UNREACHABLE'
-  | 'NO_WINDOW_IN_HORIZON'
-  | 'RESIDUAL_FULL';
-
-interface LevelingShift {
-  oldStart: string;
-  newStart: string;
-  delta: number;
-}
-
-interface LevelingIntrinsicOverrun {
-  resourceId: string;
-  peak: number;
-  capacity: number;
-}
-
-export interface LevelingResult {
-  delays: Record<string, number>;
-  delayMinutes?: Record<string, number>;
-  unresolved: Record<string, string[]>;
-  unresolvedReasons: Record<string, LevelingReason>;
-  intrinsicOverruns?: Record<string, LevelingIntrinsicOverrun>;
-  shifts: Record<string, LevelingShift>;
-  projectEndBefore: string;
-  projectEndAfter: string;
-  gaps: Record<string, TaskSplitGap[]>;
 }
 
 const HARD_SCAN_CAP = 200_000;

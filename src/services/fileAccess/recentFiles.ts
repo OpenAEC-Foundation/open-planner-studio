@@ -1,4 +1,4 @@
-import type { FileRef } from './index';
+import type { FileRef } from './fileAccessTypes';
 import { idbGetAll, idbPut, idbDelete } from '@/utils/idb';
 import { generateId } from '@/utils/id';
 import { basename } from '@/utils/filePath';

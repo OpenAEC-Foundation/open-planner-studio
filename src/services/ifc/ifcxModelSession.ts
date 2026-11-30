@@ -3,7 +3,7 @@ import type { FileIdentityFs } from '@/services/fileAccess/fileIdentity';
 import { sameEntry, sameLocalFile } from '@/services/fileAccess/foreignSourceTarget';
 import type { IfcxModelReferences } from './ifcx/modelReferences';
 import type { ModelSource } from './ifcx/modelSource';
-import type { TaskElementLinks } from './foreign/elementLinks';
+import type { TaskElementLinks } from './foreign/elementLinkTypes';
 import { basename } from '@/utils/filePath';
 
 export type ModelElements = ModelSource['elements'];
