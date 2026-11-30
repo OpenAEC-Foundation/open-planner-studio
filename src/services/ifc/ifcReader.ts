@@ -116,6 +116,7 @@ export interface TaskTimeReading {
 }
 
 const STEP_TERMINATOR = 'END-ISO-10303-21;';
+const CLASSIC_DATA_END = 'ENDSEC;';
 const TERMINATOR_PROBE = 4096;
 
 export function assertIfcIntegrity(content: string): void {
@@ -871,7 +872,7 @@ function readInstanceLikeClassicLoop(span: string): StepEntity | undefined {
 }
 
 function isClassicDataEnd(content: string, keywordAt: number, semicolonAt: number): boolean {
-  return stripStepComments(content.slice(keywordAt, semicolonAt + 1), false) === 'ENDSEC;';
+  return stripStepComments(content.slice(keywordAt, semicolonAt + 1), false) === CLASSIC_DATA_END;
 }
 
 export function stepEntitiesFromGrammar(content: string, grammar: StepFileGrammar): StepEntity[] | undefined {
