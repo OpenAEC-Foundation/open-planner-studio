@@ -1182,10 +1182,21 @@ function applyTaskTimeRecords(
     const durations = readDayMeasureDurations(task);
     const effCal = resolveCalendar(task.calendarId, resourceCalendars, projectCal);
     const minutesPerDay = taskMinutesPerDay(task, effHoursPerDay(effCal));
-    const slotDays = (index: number) => isoDurationLeadingDays(stripQuotes(e.args[index] || ''));
+    const parsedSlots = new Map<number, ReturnType<typeof parseIfcDuration> | null>();
+    const slotDuration = (index: number) => {
+      let parsed = parsedSlots.get(index);
+      if (parsed === undefined) {
+        const iso = stripQuotes(e.args[index] || '');
+        parsed = !iso || iso === '$' ? null : parseIfcDuration(iso);
+        parsedSlots.set(index, parsed);
+      }
+      return parsed;
+    };
+    const slotDays = (index: number) => slotDuration(index)?.days ?? 0;
     const slotMinutes = (index: number) => {
-      const minutes = isoDurationToMinutes(stripQuotes(e.args[index] || ''));
-      const days = minutes === null ? 0 : slotDays(index);
+      const parsed = slotDuration(index);
+      const minutes = parsed ? parsed.timeMinutes : null;
+      const days = minutes === null ? 0 : parsed!.days;
       return minutes === null || days === 0 ? minutes : minutes + days * minutesPerDay;
     };
     if (t.durationUnit === 'hours' && slotDays(TASKTIME_SLOT.scheduleDuration) !== 0) {
@@ -1253,7 +1264,7 @@ function applyTaskTimeRecords(
       const exact = (key: 'TotalFloat' | 'FreeFloat', slot: number, apply: (days: number, minutes: number | null) => void) => {
         const record = floats[key];
         const raw = e.args[slot];
-        if (!record || !raw || raw === '$' || isoDurationToMinutes(stripQuotes(raw)) !== null) return;
+        if (!record || !raw || raw === '$' || (slotDuration(slot)?.timeMinutes ?? null) !== null) return;
         apply(record[0], record[1]);
       };
       exact('TotalFloat', TASKTIME_SLOT.totalFloat, (days, minutes) => {
