@@ -35,6 +35,7 @@ const isWordChar = (u: number) => isUpper(u) || isDigit(u)
   || u === MINUS || u === PLUS || u === DOT || u === DOLLAR || u === STAR || u === HASH || u === AT || u === BANG;
 
 const WORD_MAX = 1 << 20;
+const WORD_TEXT_CHUNK = 1 << 13;
 const DEPTH_MAX = 4096;
 const HEADER_ENTITIES: readonly (readonly [string, number])[] = [['FILE_DESCRIPTION', 2], ['FILE_NAME', 7], ['FILE_SCHEMA', 1]];
 
@@ -401,7 +402,11 @@ export class StepFileGrammar {
   }
 
   private wordText(): string {
-    return String.fromCharCode.apply(null, this.word.subarray(0, this.wordLength) as unknown as number[]);
+    let text = '';
+    for (let k = 0; k < this.wordLength; k += WORD_TEXT_CHUNK) {
+      text += String.fromCharCode.apply(null, this.word.subarray(k, Math.min(k + WORD_TEXT_CHUNK, this.wordLength)) as unknown as number[]);
+    }
+    return text;
   }
 
   private wordKind(): W {
