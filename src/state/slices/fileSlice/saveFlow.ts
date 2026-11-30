@@ -43,7 +43,7 @@ import {
 } from '../../ifcxGuard';
 import { literalCalendarIdsWritten, mergeLiteralCalendarIds, rememberLiteralCalendarsWritten } from '../../savedLiteralCalendars';
 import {
-  changedKnownTarget, contentLeftToKnownTarget, guardedKnownTarget, stillWrittenKnownTarget, writtenKnownTarget, type KnownTargetState,
+  changedKnownTarget, contentLeftToKnownTarget, guardedKnownTarget, stillWrittenKnownTarget, verifiedKnownTarget, type KnownTargetState,
 } from '../../knownTargetGuard';
 import { buildWriteIFCInput, sameIFCSource, unchangedSaveFields, type IFCSaveSource, type IFCWriteInput } from '../../ifcSaveInput';
 import { flushRecoveryNow } from '@/services/recovery/recoveryFlush';
@@ -630,10 +630,10 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       const questionFile = ownPath ? basename(ownPath.path) : ownHandle ? ownHandle.handle.name
         : ref?.kind === 'site' && siteStorageAvailable() ? documentFileName(state) : null;
       if (!(await confirmForeignChanges(state, write, questionFile))) return false;
-      const ownWritten = ref && !handleRefused && !write.prepared ? writtenKnownTarget(start, ref) : null;
+      const ownVerified = ref && !handleRefused && !write.prepared ? verifiedKnownTarget(start, ref, state.ifcSource) : null;
       const bomData = ownBomVersion && !handleRefused && !write.prepared ? withUtf8Bom(writerData(write)) : null;
       const bomHashing = bomData && write.sha256 !== undefined ? writtenFingerprint(state.ui.featureFlags, format, write, bomData) : null;
-      if (ref && await documentTargetCheck(state, write, true, { leaveContentToKnownTarget: !!ownWritten, ownKnown: ownVersion })(ref)) return false;
+      if (ref && await documentTargetCheck(state, write, true, { leaveContentToKnownTarget: !!ownVerified, ownKnown: ownVersion })(ref)) return false;
       if (ownHandle && write.prepared) return await replaceOwnHandle(documentId, state, write.prepared, write, ownHandle, failureNoticeKey);
       if (ownPath) return write.prepared ? await replaceOwnPath(documentId, state, write.prepared, write, ownPath, failureNoticeKey) : false;
       if (ref?.kind === 'site' && siteStorageAvailable()) {
@@ -659,8 +659,8 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       }
       if (ref && !handleRefused && !(write.prepared && ref.kind === 'handle')) {
         try {
-          const stable = !!ownWritten && await stillWrittenKnownTarget(ownWritten, ref);
-          if (!stable && ownWritten && await documentTargetCheck(state, write, true, { ownKnown: ownVersion })(ref)) return false;
+          const stable = !!ownVerified && await stillWrittenKnownTarget(ownVerified, ref);
+          if (!stable && ownVerified && await documentTargetCheck(state, write, true, { ownKnown: ownVersion })(ref)) return false;
           const known = stable || write.prepared ? null : guardedKnownTarget(start, ref);
           if (known && await refuseChangedKnownTarget(ref, known, start)) return false;
           if (refuseChangedDocumentWrite(state, write)) return false;

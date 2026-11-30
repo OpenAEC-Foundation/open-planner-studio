@@ -32,7 +32,7 @@ import {
 } from '@/services/fileAccess/writeCoordinator';
 import { pendingReplaceFor, tauriReplaceRecords } from '@/services/fileAccess/replaceRecords';
 import { tightAnchorsIfSaved } from '@/state/dependentCandidates';
-import { changedKnownTarget, contentLeftToKnownTarget, guardedKnownTarget, stillWrittenKnownTarget, writtenKnownTarget, type KnownTargetState } from '@/state/knownTargetGuard';
+import { changedKnownTarget, contentLeftToKnownTarget, guardedKnownTarget, stillWrittenKnownTarget, verifiedKnownTarget, type KnownTargetState } from '@/state/knownTargetGuard';
 import {
   ifcFullWriteBlocked, ifcWriteBlockedNotice, IFC_FOREIGN_TARGET_AUTOSAVE_NOTICE, IFC_SAVE_WORKER_FAILED_NOTICE,
   IFC_UNREADABLE_TARGET_AUTOSAVE_NOTICE, ifcSaveBlocked, refusedTargetIdentity, refusedWriteTarget, type WriteTargetDeps,
@@ -482,17 +482,17 @@ export function createFileAutoSaveController(deps: {
       // #804 fixronde 2: dezelfde doelcontrole als Opslaan, onder dezelfde lock. Fixronde 1 van #1027 (review Sol): ná het
       // rekenen, vlak vóór het schrijven, zoals Ctrl+S: een gebouwmodel dat tijdens het rekenen op het doel verscheen,
       // wordt niet overschreven. Eén doelscan; daarna beslist alleen nog de synchrone inhoudscontrole hieronder.
-      const ownWritten = writtenKnownTarget(start, candidate.ref!);
+      const ownVerified = verifiedKnownTarget(start, candidate.ref!, current.ifcSource);
       const bomData = ownBomVersion ? withUtf8Bom(output.bytes ?? output.content) : null;
       const bomHashing = bomData && output.sha256 !== undefined ? writtenFingerprint(ui.featureFlags, format, output, bomData) : null;
       const writeDeps: WriteTargetDeps = {
         ...targetDeps, ...(format === 'ifcx' ? { writesIfcx: true, classifyIfcx: deps.classifyIfcx, knownVersion: !!ownVersion } : {}),
         ...(ownBomVersion ? { ownBomVersion } : {}),
       };
-      let reason = ownWritten ? contentLeftToKnownTarget(await refusedTargetIdentity(at, candidate.ref!, writeDeps))
+      let reason = ownVerified ? contentLeftToKnownTarget(await refusedTargetIdentity(at, candidate.ref!, writeDeps))
         : await refusedWriteTarget(at, candidate.ref!, writeDeps);
-      const stable = !reason && !!ownWritten && await stillWrittenKnownTarget(ownWritten, candidate.ref!);
-      if (!reason && ownWritten && !stable) reason = await refusedWriteTarget(at, candidate.ref!, writeDeps);
+      const stable = !reason && !!ownVerified && await stillWrittenKnownTarget(ownVerified, candidate.ref!);
+      if (!reason && ownVerified && !stable) reason = await refusedWriteTarget(at, candidate.ref!, writeDeps);
       if (reason) {
         refuseTarget(candidate.id, candidate.ref!, current.ifcSource, null);
         if (!targetNotified.has(candidate.id)) {

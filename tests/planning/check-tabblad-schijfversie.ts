@@ -1279,6 +1279,94 @@ await check('2203 na #1179: Opslaan als over een bestaand bestand en Exporteren 
   } finally { modelIpc.dispose(); }
 });
 
+const unreadableTarget = () => new TextEncoder().encode('ISO-10303-21;\nHEADER;\nENDSEC;\nEND-ISO-10303-21;\n');
+type TargetRoute = 'pad' | 'handle';
+async function plainOwnTarget(route: TargetRoute, name: string) {
+  if (route === 'pad') {
+    const ipc = desktop(), path = fileAt(`${name}.ifc`, plainBytes());
+    const { store } = await openAt({ kind: 'path', path }, plainBytes());
+    const scansBefore = ipc.calls.length;
+    return {
+      store, dispose: () => ipc.dispose(),
+      put: (data: Uint8Array) => writeFileSync(path, data),
+      remove: () => rmSync(path),
+      now: () => onDisk(path),
+      fullScans: () => ipc.calls.slice(scansBefore)
+        .filter(call => call.command === 'plugin:fs|open' && call.path === path && call.options?.read && !call.options.write).length,
+    };
+  }
+  const handle = newHandle(plainBytes());
+  const { store } = await openAt(handleRef(handle), plainBytes());
+  const stream = File.prototype.stream;
+  let streams = 0;
+  File.prototype.stream = function (this: File) { if (this.name === handle.name) streams++; return stream.call(this); };
+  return {
+    store, dispose: () => { File.prototype.stream = stream; },
+    put: (data: Uint8Array) => { handleFiles.set(handle.name, data); },
+    remove: () => { handleFiles.delete(handle.name); },
+    now: () => onHandle(handle),
+    fullScans: () => streams,
+  };
+}
+
+for (const route of ['pad', 'handle'] as const) {
+  await check(`vlaggen aan, gewone planning via het eigen ${route}: de eerste Ctrl+S vergelijkt het doel met de geverifieerde bron en scant het niet opnieuw`, async () => {
+    const own = await plainOwnTarget(route, 'eerste-opslag-zonder-scan');
+    try {
+      assert.equal(origin(own.store), 'opened');
+      const source = own.store.getState().ifcSource!;
+      assert.deepEqual(known(own.store), { sha256: source.sha256, byteLength: source.bytes.byteLength }, 'de vingerafdruk is die van de geverifieerde bron');
+      edit(own.store);
+      assert.equal(await ctrlS(own.store), true);
+      assert.equal(own.fullScans(), 0, 'geen enkele herbouw van de vreemde-inhoudsindex op een ongewijzigd doel');
+      assert.equal(origin(own.store), 'written');
+      assert.deepEqual(known(own.store), own.now());
+      assert.deepEqual(errors(own.store), []);
+    } finally { own.dispose(); }
+  });
+
+  const refusals: { readonly name: string; readonly target: () => Uint8Array | null; readonly notice: string | null }[] = [
+    { name: 'een andere gewone planning op het doel', target: otherPlainBytes, notice: 'notifications.ifcForeignTargetChanged' },
+    { name: 'een gebouwmodel op het doel', target: () => modelBytes, notice: 'notifications.ifcForeignTargetSave' },
+    { name: 'een onleesbaar STEP-doel', target: unreadableTarget, notice: 'notifications.ifcUnreadableTargetSave' },
+  ];
+  for (const refusal of refusals) {
+    await check(`vlaggen aan, gewone planning via het eigen ${route}, ${refusal.name}: de eerste Ctrl+S weigert zoals de volledige doelscan`, async () => {
+      const own = await plainOwnTarget(route, `eerste-opslag-${refusal.notice!.split('.')[1]}`);
+      try {
+        const other = refusal.target()!;
+        own.put(other);
+        edit(own.store);
+        assert.equal(await quietly(() => ctrlS(own.store)), false);
+        assert.deepEqual(errors(own.store), [refusal.notice]);
+        assert.deepEqual(own.now(), print(other), 'het doel bleef zoals het was');
+        assert(own.fullScans() >= 1, 'een afwijkend doel krijgt de volledige doelscan');
+        assert.equal(origin(own.store), 'opened', 'de vingerafdruk blijft die van het openen');
+        assert.equal(own.store.getState().isDirty, true);
+      } finally { own.dispose(); }
+    });
+  }
+
+  await check(`vlaggen aan, gewone planning via het eigen ${route}: Automatisch opslaan scant een ongewijzigd doel niet en weigert een gebouwmodel`, async () => {
+    const own = await plainOwnTarget(route, 'auto-zonder-scan');
+    try {
+      own.store.getState().setAutoSaveToFile(true);
+      const controller = createFileAutoSaveController({ getState: own.store.getState, enabled: () => true });
+      edit(own.store);
+      await controller.flush();
+      assert.equal(own.store.getState().isDirty, false, 'de ronde schreef');
+      assert.equal(own.fullScans(), 0, 'geen herbouw op een ongewijzigd doel');
+      assert.equal(origin(own.store), 'written');
+      own.put(modelBytes);
+      edit(own.store);
+      await quietly(() => controller.flush());
+      assert.equal(own.store.getState().isDirty, true, 'een gebouwmodel op het doel wordt niet overschreven');
+      assert.deepEqual(own.now(), print(modelBytes));
+      assert(own.fullScans() >= 1);
+    } finally { own.dispose(); }
+  });
+}
+
 rmSync(dir, { recursive: true, force: true });
 console.log(`Tabblad kent de schijfversie: ${passed} geslaagd, ${failed} mislukt.`);
 if (failed) process.exitCode = 1;
