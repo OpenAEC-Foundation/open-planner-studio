@@ -70,29 +70,34 @@
    if (!skip.has('autosave')) await attempt('fileAutoSave', async () => {
      await setAutoSave(true);
      try {
-@@ -243,5 +270,43 @@
+@@ -243,5 +270,65 @@
      phases.autosave = { ok: true, ms: tx.end - start, editToCommitMs: tx.end - edit, idbTransactionMs: tx.end - tx.start,
        ifcChars: tx.bytes, longestTaskMs: await longest(start, tx.end) };
    });
-+  if (!skip.has('tabs')) await attempt('tabB1', async () => {
++  if (!skip.has('tabs')) await attempt('seedB', async () => {
 +    await setAutoSave(false);
-+    const second = 'tweede-' + dataset.file;
-+    const first = await page.evaluate(async ({ from, to }) => {
-+      const root = await navigator.storage.getDirectory();
-+      const source = await (await root.getFileHandle(from)).getFile();
-+      await source.stream().pipeTo(await (await root.getFileHandle(to, { create: true })).createWritable());
++    const first = await page.evaluate(() => {
 +      const s = window.__OPS__.store.getState();
-+      window.__nm.nextFile = to;
-+      window.__nm.holdSeed = { pass: 1, held: [] };
 +      return { id: s.activeDocumentId, file: s.fileHandle?.name };
-+    }, { from: dataset.file, to: second });
-+    await page.locator('button.ribbon-btn').filter({ hasText: /^(Open|Openen)$/ }).click();
-+    await page.waitForFunction(({ name, tasks }) => {
-+      const s = window.__OPS__.store.getState();
-+      return s.fileHandle?.name === name && s.tasks.length === tasks;
-+    }, { name: second, tasks: dataset.tasks }, { timeout });
-+    const secondId = await page.evaluate(() => window.__OPS__.store.getState().activeDocumentId);
-+    if (secondId === first.id) throw new Error('Het tweede bestand opende niet in een eigen tabblad');
++    });
++    const openCopy = async (to, hold) => {
++      const before = await page.evaluate(async ({ from, to, hold }) => {
++        const root = await navigator.storage.getDirectory();
++        const source = await (await root.getFileHandle(from)).getFile();
++        await source.stream().pipeTo(await (await root.getFileHandle(to, { create: true })).createWritable());
++        window.__nm.nextFile = to;
++        window.__nm.holdSeed = hold ? { pass: 1, held: [] } : null;
++        return window.__nm.seeds.length;
++      }, { from: dataset.file, to, hold });
++      await page.locator('button.ribbon-btn').filter({ hasText: /^(Open|Openen)$/ }).click();
++      await page.waitForFunction(({ name, tasks }) => {
++        const s = window.__OPS__.store.getState();
++        return s.fileHandle?.name === name && s.tasks.length === tasks;
++      }, { name: to, tasks: dataset.tasks }, { timeout });
++      const opened = await page.evaluate(() => ({ id: window.__OPS__.store.getState().activeDocumentId, at: performance.now() }));
++      if (opened.id === first.id) throw new Error('Het bestand opende niet in een eigen tabblad');
++      return { ...opened, before };
++    };
 +    const settle = () => page.evaluate(() => performance.now()).then(from =>
 +      page.waitForFunction(at => performance.now() >= at, from + 1500, { timeout }));
 +    const activate = async id => {
@@ -100,17 +105,34 @@
 +      await page.waitForFunction(id => window.__OPS__.store.getState().activeDocumentId === id, id, { timeout });
 +      await settle();
 +    };
-+    await measureWrite('tabB1', 'Meting-Tab-B1', 'Control+s', second, false);
-+    await page.evaluate(() => {
-+      const hold = window.__nm.holdSeed;
-+      window.__nm.holdSeed = null;
-+      for (const run of hold?.held.splice(0) ?? []) run();
-+    });
-+    await settle();
++    const second = 'tweede-' + dataset.file;
++    const b = await openCopy(second, false);
++    const quietMs = 1000;
++    const last = await (await page.waitForFunction(({ from, quiet }) => {
++      const seeds = window.__nm.seeds;
++      const at = seeds.length ? Math.max(from, seeds.at(-1).at) : from;
++      return performance.now() >= at + quiet ? at : false;
++    }, { from: b.at, quiet: quietMs }, { timeout, polling: 50 })).jsonValue();
++    const posts = await page.evaluate(n => window.__nm.seeds.slice(n).length, b.before);
++    phases.seedB = { ok: true, ms: last - b.at, posts, windowMs: last + quietMs - b.at, longestTaskMs: await longest(b.at, last + quietMs) };
++    await attempt('tabB1', () => measureWrite('tabB1', 'Meting-Tab-B1', 'Control+s', second, false));
 +    await activate(first.id);
 +    await attempt('tabA', () => measureWrite('tabA', 'Meting-Tab-A', 'Control+s', first.file, false));
-+    await activate(secondId);
++    await activate(b.id);
 +    await attempt('tabB2', () => measureWrite('tabB2', 'Meting-Tab-B2', 'Control+s', second, false));
++    const third = 'derde-' + dataset.file;
++    await attempt('tabC1', async () => {
++      await openCopy(third, true);
++      try {
++        await measureWrite('tabC1', 'Meting-Tab-C1', 'Control+s', third, false);
++      } finally {
++        await page.evaluate(() => {
++          const hold = window.__nm.holdSeed;
++          window.__nm.holdSeed = null;
++          for (const run of hold?.held.splice(0) ?? []) run();
++        });
++      }
++    });
 +  });
    return recoveryTaskId;
  }

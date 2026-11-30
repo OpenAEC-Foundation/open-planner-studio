@@ -17,9 +17,11 @@ STEPS = {"open": "Openen tot Gantt", "scroll": "Scrollen", "zoom": "Zoomen",
          "save": "Eerste bewerking + Ctrl+S na openen, na het einde van de basis (automatisch opslaan uit)",
          "saveRepeat": "Herhaalde bewerking + Ctrl+S",
          "saveAs": "Opslaan als na bewerking", "fileAutoSave": "Automatisch opslaan naar eigen bestand",
-         "tabB1": "Tweede groot tabblad B: eerste bewerking + Ctrl+S na openen, vóór het einde van de basis (gedwongen: na het eerste brok houdt de meting de basis vast)",
+         "seedB": "Tweede groot tabblad B geopend: de basis op de achtergrond (tijd = openen tot laatste brok; langste taak van openen tot 1 s na het laatste brok)",
+         "tabB1": "Tabblad B: eerste bewerking + Ctrl+S na openen, na het einde van de basis",
          "tabA": "Daarna tabblad A: bewerking + Ctrl+S",
-         "tabB2": "Daarna weer tabblad B: bewerking + Ctrl+S"}
+         "tabB2": "Daarna weer tabblad B: bewerking + Ctrl+S",
+         "tabC1": "Derde groot tabblad C: eerste bewerking + Ctrl+S na openen, vóór het einde van de basis (gedwongen: na het eerste brok houdt de meting de basis vast)"}
 PATCH = Path(__file__).resolve().with_name("measure-snel-opslaan-1027-bewerken.patch")
 
 
