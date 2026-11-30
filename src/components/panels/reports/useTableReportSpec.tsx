@@ -27,8 +27,10 @@ import {
   type DcmaMetric, DCMA_DAYS, type ResourceLoadingRow, type ResourceAssignmentRow, type WbsSummaryRow,
   computeLookAhead, computeCriticalReport, computeProgressReport, computeScheduleHealth,
   computeResourceLoading, computeResourceAssignments, computeWbsSummary, computeProgressCurve, type ProgressCurveRiskRow,
+  narrowReportContext, scopedActivityCounts,
 } from '@/engine/reports';
 import type { CurveChartSpec } from '@/services/pdf/pdfCurveChart';
+import { useTableReportTaskScope, type TableReportScopeLabel } from './useTableReportTaskScope';
 import { REPORT_COLORS, section, type ReportColumn, type ReportSummaryItem, type TableReportSpec } from './tableReportSpec';
 
 type T = TFunction<'report'>;
@@ -138,6 +140,14 @@ function commonNotes(t: T, dd: DD, ctx: ReportContext, stale: boolean, statusDat
   else if (stale) notes.push(t('tableReports.staleNote'));
   if (statusDateMissing) notes.push(t('tableReports.statusDateMissingNote', { date: dd.date(ctx.today) }));
   return notes;
+}
+
+function scopeNote(t: T, ctx: ReportContext, label: TableReportScopeLabel | null): string | null {
+  if (!label || !ctx.scope) return null;
+  const counts = scopedActivityCounts(ctx);
+  return label.kind === 'view'
+    ? t('tableReports.taskSource.noteView', counts)
+    : t('tableReports.taskSource.noteLayout', { ...counts, name: label.name });
 }
 
 function resourcesText(names: string[]): string {
@@ -603,23 +613,28 @@ export function useTableReportSpec(reportType: ReportType, options: TableReportO
     };
   }, [dates, locale, hourSuffix, ctx, tCommon, durationDisplay]);
   const datesAsRecorded = useAppStore(s => s.datesAsRecorded);
+  const scope = useTableReportTaskScope(reportType, options);
+  const scoped = useMemo(() => narrowReportContext(ctx, scope.filter, scope.viewCtx), [ctx, scope.filter, scope.viewCtx]);
   return useMemo(() => {
     if (!isTableReportType(reportType)) return null;
     const build = (): TableReportSpec | null => {
       switch (reportType) {
-        case 'lookAhead': return buildLookAhead(ctx, options, t, dd, stale);
-        case 'critical': return buildCritical(ctx, options, t, dd, stale);
-        case 'progress': return buildProgress(ctx, options, t, dd, stale);
+        case 'lookAhead': return buildLookAhead(scoped, options, t, dd, stale);
+        case 'critical': return buildCritical(scoped, options, t, dd, stale);
+        case 'progress': return buildProgress(scoped, options, t, dd, stale);
         case 'progressCurve': return buildProgressCurve(ctx, t, dd, stale, locale);
         case 'health': return buildHealth(ctx, options, t, dd, stale);
         case 'resourceLoading': return buildResourceLoading(ctx, options, t, tCommon, dd, stale, locale);
-        case 'resourceAssignments': return buildResourceAssignments(ctx, options, t, tCommon, dd, stale);
-        case 'wbsSummary': return buildWbsSummary(ctx, options, t, dd, stale);
+        case 'resourceAssignments': return buildResourceAssignments(scoped, options, t, tCommon, dd, stale);
+        case 'wbsSummary': return buildWbsSummary(scoped, options, t, dd, stale);
         default: return null;
       }
     };
     const spec = build();
-    if (spec && datesAsRecorded) spec.notes = [t('tableReports.recordedDatesNote'), ...spec.notes];
+    if (!spec) return spec;
+    const filterNote = scopeNote(t, scoped, scope.label);
+    if (filterNote) spec.notes = [filterNote, ...spec.notes];
+    if (datesAsRecorded) spec.notes = [t('tableReports.recordedDatesNote'), ...spec.notes];
     return spec;
-  }, [reportType, options, ctx, stale, datesAsRecorded, t, tCommon, dd, locale]);
+  }, [reportType, options, ctx, scoped, scope.label, stale, datesAsRecorded, t, tCommon, dd, locale]);
 }

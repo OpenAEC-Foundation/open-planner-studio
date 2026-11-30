@@ -55,6 +55,8 @@ export function computeCriticalReport(ctx: ReportContext, opts: CriticalReportOp
     || a.start.localeCompare(b.start)
     || a.wbs.localeCompare(b.wbs));
   const cpm = ctx.cpmResult && !ctx.cpmResult.error ? ctx.cpmResult : null;
+  const inScope = new Set(ctx.tasks.map(t => t.id));
+  const paths = !cpm ? [] : ctx.scope ? cpm.criticalPaths.filter(path => path.some(id => inScope.has(id))) : cpm.criticalPaths;
   return {
     rows,
     counts: {
@@ -62,7 +64,7 @@ export function computeCriticalReport(ctx: ReportContext, opts: CriticalReportOp
       nearCritical: rows.filter(r => r.status === 'nearCritical').length,
       leaves: leaves.length,
     },
-    pathCount: cpm ? cpm.criticalPaths.length : 0,
+    pathCount: paths.length,
     calculated: cpm !== null,
   };
 }

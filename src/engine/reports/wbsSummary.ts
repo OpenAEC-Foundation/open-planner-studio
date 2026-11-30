@@ -3,8 +3,12 @@ import type { Task } from '@/types/task';
 import { flattenOrder } from '@/utils/wbs';
 import { signedWorkDaysBetween } from '@/engine/variance';
 import { descendantLeaves, isSummaryProgressDerived, summaryProgressOf } from '@/engine/scheduler/summaryProgress';
+import { parseDate, parseInstant } from '@/utils/dateUtils';
+import { isDateOnly } from '@/engine/calendar/workdayRules';
+import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
+import { projectTasksOf } from './reportTaskScope';
 import {
-  type ReportContext, durationDays, durationMeasure, taskHoursPerDay, makeEngineCache, progressState,
+  type ReportContext, dayOf, round1, durationDays, durationMeasure, taskHoursPerDay, makeEngineCache, progressState,
   taskDepths, taskFinish, taskStart,
 } from './reportCommon';
 
@@ -40,6 +44,7 @@ export interface WbsSummaryResult {
 
 export function computeWbsSummary(ctx: ReportContext, opts: WbsSummaryOptions): WbsSummaryResult {
   const byId = new Map(ctx.tasks.map(t => [t.id, t]));
+  const projectById = ctx.scope ? new Map(projectTasksOf(ctx).map(t => [t.id, t])) : null;
   const depths = taskDepths(ctx.tasks);
   const baseMap = new Map(ctx.baseline ? ctx.baseline.tasks.map(b => [b.taskId, b]) : []);
   const projectEngine = makeEngineCache(ctx).project;
@@ -66,9 +71,11 @@ export function computeWbsSummary(ctx: ReportContext, opts: WbsSummaryOptions): 
         if (!bFinish || b.finish > bFinish) bFinish = b.finish;
       }
     }
-    const start = taskStart(t);
-    const finish = taskFinish(t);
-    const completion = isSummary && (!isSummaryProgressDerived(t) || ctx.datesAsRecorded)
+    const partial = isSummary && !!projectById && descendantLeaves(t, projectById).length !== leaves.length;
+    const span = partial ? leafSpan(leaves) : undefined;
+    const start = span?.start ?? taskStart(t);
+    const finish = span?.finish ?? taskFinish(t);
+    const completion = isSummary && !partial && (!isSummaryProgressDerived(t) || ctx.datesAsRecorded)
       ? Math.round(Math.min(1, Math.max(0, t.time.completion)) * 1000) / 1000
       : summaryProgressOf(leaves, workDays).completion;
     if (isSummary) elements++; else activities++;
@@ -82,7 +89,7 @@ export function computeWbsSummary(ctx: ReportContext, opts: WbsSummaryOptions): 
       finish,
       baselineStart: bStart,
       baselineFinish: bFinish,
-      durationDays: isSummary ? Math.max(0, t.time.scheduleDuration) : durationDays(ctx, t),
+      durationDays: span ? spanWorkDays(projectEngine, span) : isSummary ? Math.max(0, t.time.scheduleDuration) : durationDays(ctx, t),
       ...(isSummary ? {} : { duration: durationMeasure(t) }),
       hoursPerDay: taskHoursPerDay(ctx, t),
       completion,
@@ -98,4 +105,23 @@ export function computeWbsSummary(ctx: ReportContext, opts: WbsSummaryOptions): 
     });
   }
   return { rows, counts: { elements, activities } };
+}
+
+function leafSpan(leaves: readonly Task[]): { start: string; finish: string } | undefined {
+  let start: string | undefined;
+  let finish: string | undefined;
+  for (const l of leaves) {
+    const s = taskStart(l);
+    const f = taskFinish(l);
+    if (s && (!start || s < start)) start = s;
+    if (f && (!finish || f > finish)) finish = f;
+  }
+  return start && finish ? { start, finish } : undefined;
+}
+
+function spanWorkDays(eng: CalendarEngine, span: { start: string; finish: string }): number {
+  if (!eng.isHourMode) return eng.workDaysBetween(parseDate(dayOf(span.start)), parseDate(dayOf(span.finish)));
+  const from = isDateOnly(span.start) ? parseDate(span.start) : parseInstant(span.start);
+  const to = isDateOnly(span.finish) ? new Date(parseDate(span.finish).getTime() + 86_400_000) : parseInstant(span.finish);
+  return to > from ? round1(eng.workMinutesBetween(from, to) / (eng.hoursPerDay * 60)) : 0;
 }

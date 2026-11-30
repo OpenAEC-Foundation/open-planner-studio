@@ -4,8 +4,10 @@ import {
   computeLookAhead, computeCriticalReport, computeProgressReport, computeScheduleHealth,
   computeResourceLoading, computeResourceAssignments, computeResourceGanttRows, computeWbsSummary, progressState,
   computeProgressCurve, PROGRESS_CURVE_MAX_SAMPLES, type CurvePoint,
-  remainingDays, resourceBandLabels, taskDepths, taskFinish, taskStart,
+  remainingDays, resourceBandLabels, taskDepths, taskFinish, taskStart, narrowReportContext, scopedActivityCounts,
 } from '@/engine/reports';
+import type { ViewContext } from '@/engine/view/filterEval';
+import type { FilterNode } from '@/types/view';
 import { assignmentCurveState, contouredAssignmentIds } from '@/engine/contour/curveState';
 import { formatReportNumber, formatSignedReportNumber, localizeDecimalPoint } from '@/utils/reportNumber';
 import { layoutRuns, stripBidiControls, type ShapeFontkitFont, type ShapingFonts } from '@/services/pdf/bidiShape';
@@ -462,6 +464,69 @@ eq('scenario: B rest = 6 wd (10 × 60%)', remainingDays(ctx, byId(B)), 6);
   eq('wbs: volledige boom met activiteiten ⇒ 8 rijen in documentvolgorde', r2.rows.map(x => x.name), ['Fase 1', 'A fundering', 'B casco', 'C gevel', 'E oplevering casco', 'D los werk', 'F lange taak', 'G kort los werk']);
   eq('wbs: niveaus', r2.rows.map(x => x.level), [1, 2, 2, 2, 2, 1, 1, 1]);
   eq('wbs: tellingen', [r2.counts.elements, r2.counts.activities], [1, 7]);
+}
+
+{
+  const viewCtx: ViewContext = {
+    activityCodeTypes: [], customFieldDefs: [], resources: [...ctx.resources], assignments: [...ctx.assignments], noneLabel: '—',
+  };
+  const ploeg: FilterNode = { kind: 'rule', field: { src: 'resource' }, operator: 'in', value: ['Ploeg 1'] };
+  eq('1471: zonder filter blijft de context dezelfde', narrowReportContext(ctx, null, viewCtx) === ctx, true);
+  const sub = narrowReportContext(ctx, ploeg, viewCtx);
+  const inScope = new Set([A, B, D]);
+  eq('1471: bladtaken die het filter halen plus hun ouders', sub.tasks.map(t => t.id), [fase, A, B, D]);
+  eq('1471: de context weet de hele planning', sub.scope?.projectTasks.length, ctx.tasks.length);
+  eq('1471: tellingen van de selectie', scopedActivityCounts(sub), { shown: 3, total: 7 });
+  eq('1471: zonder selectie telt alles', scopedActivityCounts(ctx), { shown: 7, total: 7 });
+
+  const project: ReportingPeriod = { preset: 'project' };
+  const laFull = computeLookAhead(ctx, { period: project, nearCriticalDays: 5 });
+  const laSub = computeLookAhead(sub, { period: project, nearCriticalDays: 5 });
+  eq('1471: look-ahead "hele project" blijft de projectspanne', [laSub.from, laSub.to], [laFull.from, laFull.to]);
+  eq('1471: look-ahead = dezelfde rijen, alleen uit de selectie',
+    laSub.rows.map(r => r.taskId), laFull.rows.filter(r => inScope.has(r.taskId)).map(r => r.taskId));
+  eq('1471: look-ahead telt alleen de selectie', laSub.counts.total, laSub.rows.length);
+
+  const crFull = computeCriticalReport(ctx, { nearCriticalDays: 5 });
+  const crSub = computeCriticalReport(sub, { nearCriticalDays: 5 });
+  eq('1471: kritiek = rijen uit de selectie', crSub.rows.map(r => r.taskId), crFull.rows.filter(r => inScope.has(r.taskId)).map(r => r.taskId));
+  eq('1471: kritiek telt de bladtaken van de selectie', crSub.counts.leaves, 3);
+  const paths = ctx.cpmResult!.criticalPaths.filter(p => p.some(id => inScope.has(id) || id === fase)).length;
+  eq('1471: kritiek telt alleen paden door de selectie', crSub.pathCount, paths);
+
+  const prSub = computeProgressReport(sub, { period: { preset: 'lastMonth' }, nearCriticalDays: 5 });
+  eq('1471: voortgang telt de selectie', prSub.summary.counts.total, 3);
+  const latest = (xs: (string | undefined)[]) => xs.filter((x): x is string => !!x).sort().at(-1);
+  eq('1471: prognose-einde = laatste einde in de selectie', prSub.summary.forecastFinish, latest([A, B, D].map(id => taskFinish(byId(id)))));
+  eq('1471: baseline-einde = laatste baseline-einde in de selectie', prSub.summary.baselineFinish,
+    latest(ctx.baseline!.tasks.filter(b => inScope.has(b.taskId)).map(b => b.finish)));
+  const prFull = computeProgressReport(ctx, { period: { preset: 'lastMonth' }, nearCriticalDays: 5 });
+  eq('1471: zonder selectie blijft het projecteinde', prFull.summary.baselineFinish, ctx.baseline!.projectEnd);
+
+  const raFull = computeResourceAssignments(ctx, { period: project, includeCompleted: true });
+  const raSub = computeResourceAssignments(sub, { period: project, includeCompleted: true });
+  eq('1471: toewijzingen van de selectie', raSub.rows.map(r => r.assignmentId), raFull.rows.filter(r => inScope.has(r.taskId)).map(r => r.assignmentId));
+  eq('1471: zonder resource telt alleen de selectie', [raFull.counts.unassignedTasks > 0, raSub.counts.unassignedTasks], [true, 0]);
+
+  const wbs = computeWbsSummary(sub, { maxLevel: 0, includeActivities: true });
+  eq('1471: wbs toont alleen de selectie', wbs.rows.map(r => r.name), ['Fase 1', 'A fundering', 'B casco', 'D los werk']);
+  const f = wbs.rows[0];
+  eq('1471: wbs telt alleen activiteiten uit de selectie', f.counts.total, 2);
+  eq('1471: wbs-element loopt van de eerste tot de laatste activiteit in de selectie',
+    [f.start, f.finish], [taskStart(byId(A)), taskFinish(byId(B))]);
+  ok('1471: wbs-voortgang over de selectie ligt tussen A en B', f.completion > byId(B).time.completion && f.completion < 1, `kreeg ${f.completion}`);
+  ok('1471: wbs-duur van het deel is positief', f.durationDays > 0, `kreeg ${f.durationDays}`);
+  const full = computeWbsSummary(ctx, { maxLevel: 1, includeActivities: false }).rows[0];
+  eq('1471: zonder selectie de eigen datums van het element', [full.start, full.finish], [byId(fase).time.earlyStart, byId(fase).time.earlyFinish]);
+
+  eq('1471: standaard alle taken', DEFAULT_TABLE_REPORT_OPTIONS.lookAheadTaskSource, { kind: 'all' });
+  const parsed = parseTableReportOptions({
+    lookAheadTaskSource: { kind: 'view' }, criticalTaskSource: { kind: 'layout', id: 'lay-1' },
+    progressTaskSource: { kind: 'layout', id: '' }, resourceAssignmentTaskSource: 'view', wbsSummaryTaskSource: { kind: 'onbekend' },
+  });
+  eq('1471: bronnen inlezen', [parsed.lookAheadTaskSource, parsed.criticalTaskSource, parsed.progressTaskSource,
+    parsed.resourceAssignmentTaskSource, parsed.wbsSummaryTaskSource],
+  [{ kind: 'view' }, { kind: 'layout', id: 'lay-1' }, { kind: 'all' }, { kind: 'all' }, { kind: 'all' }]);
 }
 
 {

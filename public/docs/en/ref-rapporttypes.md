@@ -216,6 +216,20 @@ The schedule rolled up per WBS element: the management overview. Options under *
 
 The columns include *WBS*, *Name*, *Start*, *Finish*, *Baseline start*, *Baseline finish*, *Duration*, *Compl.*, *Δ finish (wd)*, *Min. TF*, *Act.* (number of activities), *Crit.*, *Active* and *Done*. Start and finish of a summary task come from the last calculation. Progress is duration-weighted over the leaf tasks. *Min. TF* and the counts concern the leaf tasks below. The block *Summary* counts *WBS elements* and *Activities*.
 
+## Tasks in the table reports
+
+Five table reports can show part of the tasks: *Look-ahead*, *Critical & near-critical*, *Progress report*, *Resource assignments* and *WBS summary*. Under *Report options* they have the drop-down *Tasks:*. Each report remembers its own choice.
+
+**All tasks** — Default. Effect: the report looks at the whole schedule, as before.
+
+**As the view** — Effect: the report uses the filter of your current Gantt chart. Without a filter on the screen nothing changes.
+
+**Layout: …** — a layout with a filter, from *Manage layouts* or a built-in one. Effect: the report uses the filter of that layout; your Gantt chart does not change. If you delete the layout or remove its filter, the report shows all tasks again, with a notice.
+
+The filter picks the activities the way the screen does: the leaf tasks that match the filter, with their summary tasks above them. At the top of the report, and in the PDF, it then says for example *Filtered as the view: 12 of 40 activities.* Counts and the *Overview* block only cover those activities. In the *Progress report*, *Baseline finish* and *Forecast finish* are then the latest finish of the chosen activities, not of the project. In *Critical & near-critical*, *Critical chains* only counts the chains through the chosen tasks. In the *WBS summary*, the start, finish, duration and progress of an element that does not show all its activities run over the activities shown. The period *Project duration* stays the whole schedule.
+
+*Schedule health*, *Progress curve* and *Resource loading* always look at the whole schedule: the DCMA check, the curve and the load of a resource only mean something for the whole.
+
 ## Reporting period
 
 Four table reports work with a *Reporting period:*: *Look-ahead*, *Progress report*, *Resource loading* and *Resource assignments*. Each report remembers its own period. Below the drop-down are *From* and *To*, with the dates the choice produces. The Gantt chart, also with the Resource diagram layout, has no drop-down but the checkbox *Custom period* (see above).

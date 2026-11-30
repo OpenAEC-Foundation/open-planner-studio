@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Select } from '@/components/common/Select';
 import {
-  TABLE_REPORT_LIMITS, type ReportOrientation, type ReportPaperSize, type ReportType, type TableReportOptions,
+  TABLE_REPORT_LIMITS, tableReportTaskSourceKey, type ReportOrientation, type ReportPaperSize, type ReportType, type TableReportOptions,
   type TableReportPeriodKey,
 } from '@/utils/reportSettings';
 import type { ResourceLoadingBucket } from '@/engine/reports';
 import type { ReportFontChoice } from '@/services/pdf/reportFont';
 import { ReportingPeriodField } from './ReportingPeriodField';
+import { useFilterLayouts } from './useTableReportTaskScope';
+import { taskSourceFromKey, taskSourceKey } from '../reportStudio/reportLayouts';
 import { OrientationSelect, PaperSizeSelect, ReportCheckRow, ReportFieldRow, ReportFontSelect, ReportOptionsCard } from './reportFormPrimitives';
 
 interface Props {
@@ -60,6 +62,29 @@ function NumberField({ id, value, min, max, onCommit, dataKey }: {
 export function TableReportOptionsBlock({ reportType, options, onChange, paperSize, orientation, onPaperSize, onOrientation, fontFamily, onFontFamily }: Props) {
   const { t } = useTranslation('report');
   const L = TABLE_REPORT_LIMITS;
+  const { layouts: filterLayouts } = useFilterLayouts();
+  const sourceKey = tableReportTaskSourceKey(reportType);
+
+  const taskSourceRow = sourceKey ? (
+    <div className="flex flex-col gap-1 min-w-0">
+      <label className="text-text-secondary" htmlFor="report-opt-taskSource">{t('tableReports.options.taskSource')}</label>
+      <Select
+        id="report-opt-taskSource"
+        className="w-full min-w-0"
+        aria-label={t('tableReports.options.taskSource')}
+        value={taskSourceKey(options[sourceKey])}
+        onChange={v => onChange({ [sourceKey]: taskSourceFromKey(v) })}
+        options={[
+          { value: 'all', label: t('tableReports.options.taskSourceAll') },
+          { value: 'view', label: t('tableReports.options.taskSourceView'), description: t('tableReports.options.taskSourceViewText') },
+          ...filterLayouts.map(layout => ({
+            value: taskSourceKey({ kind: 'layout', id: layout.id }),
+            label: t('tableReports.options.taskSourceLayout', { name: layout.name }),
+          })),
+        ]}
+      />
+    </div>
+  ) : null;
 
   const numberRow = (
     key: keyof TableReportOptions & ('nearCriticalDays' | 'healthHighFloatDays' | 'healthLongDurationDays' | 'healthLagDays'),
@@ -175,6 +200,7 @@ export function TableReportOptionsBlock({ reportType, options, onChange, paperSi
             <ReportFontSelect id="report-opt-font" className="w-full min-w-0" value={fontFamily} onChange={onFontFamily} />
           </div>
         </div>
+        {taskSourceRow}
         {body}
       </div>
     </ReportOptionsCard>

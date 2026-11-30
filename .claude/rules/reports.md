@@ -55,6 +55,17 @@ uit `src/engine/reports/reportingPeriod.ts`, per rapport opgeslagen in `TableRep
 UI het gedeelde `ReportingPeriodField`, en in de engine opgelost via `resolvePeriodFor(ctx, period)`
 — nooit een eigen weken-getal erbij bouwen.
 
+**Takenbron van de tabelrapporten** (issue #1471). Look-ahead, kritiek, voortgang, resourcetoewijzingen en
+WBS-samenvatting hebben per rapport een `ReportTaskSource` (`*TaskSource` in `TableReportOptions`, sleutel via
+`tableReportTaskSourceKey`; standaard `all`): *Alle taken*, *Zoals de weergave* (`view.filter`) of een layout mét filter.
+`useTableReportTaskScope` kiest het filter (een verdwenen layout valt terug op `all`, met `reportLayoutGone`);
+`narrowReportContext` (`reportTaskScope.ts`) smalt de `ReportContext` tot de bladtaken die het filter halen plus hun
+ouders (`leavesWithAncestors`, de schermregel) en zet `scope.projectTasks`. Met `scope`: `resolvePeriodFor` houdt de
+projectspanne, het voortgangsrapport neemt baseline- en prognose-einde uit de selectie, het kritiek-rapport telt alleen
+paden door de selectie, en een WBS-element dat niet al zijn bladtaken heeft neemt start, einde, duur en voortgang uit
+de getoonde. Het rapport meldt het filter in `notes` (`tableReports.taskSource.*`). Gezondheid, curve en belasting
+blijven op het hele project. Bewaking: `check-reports.ts` (blok 1471).
+
 **Tijdvak van de Gantt-afdruk** (issue #997). Eén `ReportingPeriod` voor elke rijenbron van de stap Taken
 (`ReportSettings.period`). Standaard `project`: de hele duur, zonder keuze. In de UI staat onder de keuze van de rijen
 één vinkje *Eigen periode* (`data-rs-option="ownPeriod"`, besluit eigenaar 2026-11-23: geen keuzelijst en geen vaste

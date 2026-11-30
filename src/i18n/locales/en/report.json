@@ -196,7 +196,12 @@
       "includeCompleted": "Include completed tasks",
       "wbsLevel": "Level:",
       "wbsLevelAll": "Full WBS",
-      "includeActivities": "Show activities"
+      "includeActivities": "Show activities",
+      "taskSource": "Tasks:",
+      "taskSourceAll": "All tasks",
+      "taskSourceView": "As the view",
+      "taskSourceViewText": "With the filter of your current Gantt chart.",
+      "taskSourceLayout": "Layout: {{name}}"
     },
     "periodPresets": {
       "nextWeek": "Next week",
@@ -420,6 +425,10 @@
       "noProgressNote": "No progress entered yet: the actual curve is at 0%.",
       "riskHeading": "Tasks at risk: late or negative float",
       "riskEmpty": "No late tasks and no negative float."
+    },
+    "taskSource": {
+      "noteView": "Filtered as the view: {{shown}} of {{total}} activities.",
+      "noteLayout": "Filtered with the layout ‘{{name}}’: {{shown}} of {{total}} activities."
     }
   },
   "reportFontFamily": {

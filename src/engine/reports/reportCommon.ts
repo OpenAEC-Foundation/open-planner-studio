@@ -18,6 +18,7 @@ import { isDateOnly, isInstant, type InstantSide } from '@/engine/calendar/workd
 import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { progressState, taskWorkDays, type ProgressState } from '@/engine/scheduler/summaryProgress';
 import { type ReportingPeriod, type ResolvedPeriod, resolveReportingPeriod } from './reportingPeriod';
+import type { ReportTaskScope } from './reportTaskScope';
 
 export interface ReportContext {
   tasks: readonly Task[];
@@ -32,6 +33,7 @@ export interface ReportContext {
   today: string;
   datesAsRecorded?: boolean;
   solveOptions?: ProjectSolveOptions;
+  scope?: ReportTaskScope;
 }
 
 export type SolvedReportContext = ReportContext & { solveOptions: ProjectSolveOptions };
@@ -159,7 +161,7 @@ export function projectSpan(tasks: readonly Task[]): ResolvedPeriod | undefined 
 
 export function resolvePeriodFor(ctx: ReportContext, period: ReportingPeriod): ResolvedPeriod & { refDay: string; statusDateMissing: boolean } {
   const { day, statusDateMissing } = referenceDay(ctx);
-  const resolved = resolveReportingPeriod(period, day, projectSpan(ctx.tasks));
+  const resolved = resolveReportingPeriod(period, day, projectSpan(ctx.scope?.projectTasks ?? ctx.tasks));
   return { ...resolved, refDay: day, statusDateMissing };
 }
 

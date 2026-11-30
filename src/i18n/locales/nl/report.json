@@ -196,7 +196,12 @@
       "includeCompleted": "Voltooide taken meenemen",
       "wbsLevel": "Niveau:",
       "wbsLevelAll": "Volledige WBS",
-      "includeActivities": "Activiteiten tonen"
+      "includeActivities": "Activiteiten tonen",
+      "taskSource": "Taken:",
+      "taskSourceAll": "Alle taken",
+      "taskSourceView": "Zoals de weergave",
+      "taskSourceViewText": "Met het filter van je huidige Gantt-diagram.",
+      "taskSourceLayout": "Layout: {{name}}"
     },
     "periodPresets": {
       "nextWeek": "Volgende week",
@@ -420,6 +425,10 @@
       "noProgressNote": "Nog geen voortgang ingevoerd: de werkelijke curve ligt op 0%.",
       "riskHeading": "Risicotaken: te laat of negatieve speling",
       "riskEmpty": "Geen taken te laat en geen negatieve speling."
+    },
+    "taskSource": {
+      "noteView": "Gefilterd zoals de weergave: {{shown}} van {{total}} activiteiten.",
+      "noteLayout": "Gefilterd met de layout ‘{{name}}’: {{shown}} van {{total}} activiteiten."
     }
   },
   "reportFontFamily": {

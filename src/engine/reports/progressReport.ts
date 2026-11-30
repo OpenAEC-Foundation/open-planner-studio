@@ -117,9 +117,9 @@ export function computeProgressReport(ctx: ReportContext, opts: ProgressReportOp
 
   const all = [...rows.values()];
   const cpm = ctx.cpmResult && !ctx.cpmResult.error ? ctx.cpmResult : null;
-  const forecastFinish = cpm?.projectEnd
-    ?? (all.length ? all.map(r => r.finish).sort()[all.length - 1] : undefined);
-  const baselineFinish = ctx.baseline?.projectEnd;
+  const latestFinish = all.length ? all.map(r => r.finish).sort()[all.length - 1] : undefined;
+  const forecastFinish = ctx.scope ? latestFinish : cpm?.projectEnd ?? latestFinish;
+  const baselineFinish = ctx.scope ? latestBaselineFinish(all) : ctx.baseline?.projectEnd;
   const projectEngine = engines.project;
   const finishVarianceDays = baselineFinish && forecastFinish
     ? signedWorkDaysBetween(projectEngine, baselineFinish, forecastFinish)
@@ -167,4 +167,10 @@ export function computeProgressReport(ctx: ReportContext, opts: ProgressReportOp
     },
     completedInPeriod, inProgress, startingNext, overdue, critical,
   };
+}
+
+function latestBaselineFinish(rows: readonly ProgressRow[]): string | undefined {
+  let latest: string | undefined;
+  for (const r of rows) if (r.baselineFinish && (!latest || r.baselineFinish > latest)) latest = r.baselineFinish;
+  return latest;
 }
