@@ -127,8 +127,9 @@ hierboven. Verder geldt dit:
 - Registreer de PR bij T3 en noem hem in het issue.
 - Markeer de PR als klaar. De automatische reviewer leest hem na zodra de PR-CI groen is; zijn oordeel is de status
   `review`. Fix wat hij onder "To fix in this pull request" zet, in dezelfde PR.
-- Zet elke VERVOLG als genummerd punt in `knownbugs.md` op de fixbranch. Een commit met alleen die punten vraagt
-  groene PR-CI, geen nieuwe review.
+- Zet elke VERVOLG als genummerd punt in `knownbugs.md` op de fixbranch, vóór je de PR als klaar markeert. Elke
+  nieuwe commit krijgt opnieuw CI en review. Wat de reviewer zelf al in een vervolg-issue zet, hoort niet nog eens
+  in `knownbugs.md`.
 - Is `review` groen, dan merget GitHub de PR zelf. `--admin` werkt niet meer op main.
 - Hapert een andere test op de fix-PR: die telt ook als rood. Neem hem mee in deze job.
 - Wacht op de groene `ci.yml`-pushrun op de merge-SHA. Rood: herstel dit op dezelfde manier.

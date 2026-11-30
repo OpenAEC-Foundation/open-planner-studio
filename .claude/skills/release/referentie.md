@@ -176,8 +176,11 @@ maak geen dubbele PR. Een al verbruikte rerunpoging begint na een weekwissel nie
    Een rode fix-PR-check volgt dezelfde eenmalige rerun en herstelronde op deze fixbranch; maak daarvoor geen keten
    van fix-PR's.
 4. Main neemt alleen een PR aan met een groene `review`; `--admin` werkt niet meer. Een gewone fix merget GitHub
-   zelf zodra `review` groen is. Een PR met uitsluitend cijfercorrecties moet squashen: zet direct na het openen
-   `gh pr merge <nr> --auto --squash --match-head-commit <head-SHA>`; GitHub squasht hem dan na het akkoord.
+   zelf zodra `review` groen is. Een PR met uitsluitend cijfercorrecties moet squashen en vlak vóór de merge
+   tegen de actuele main kloppen. Geef hem daarom een titel die begint met `Release v<versie>: cijfers`; zo'n PR
+   merget de reviewer niet zelf. Wacht op groene PR-CI en groene `review`, haal main op en reken de cijfers opnieuw.
+   Kloppen ze, squash dan de gereviewde head: `gh pr merge <nr> --squash --match-head-commit <head-SHA>`.
+   Is main verder en kloppen ze niet meer, werk ze bij, push en wacht opnieuw op CI en review.
    De cijfercorrectie voegt zo precies één commit toe; bereken vanaf de actuele basis volgens
    [Releasecijfers](#releasecijfers). Na een inhoudelijke fix kan een aparte cijfercorrectie nodig zijn.
    Haal main na de merge opnieuw op en wacht op groene `ci.yml` met event `push`, branch `main` en exact de
@@ -189,7 +192,7 @@ maak geen dubbele PR. Een al verbruikte rerunpoging begint na een weekwissel nie
    Een lokale releasepoort krijgt dezelfde kleinste fix en review; zonder run valt alleen de rerun weg.
 
 De release-PR zelf merget het script: het wacht na de groene PR-CI op een groene `review` en squasht dan, zonder
-`--admin`. De reviewer laat een PR met een titel die begint met `Release v` daarom aan het script.
+`--admin`. De reviewer laat elke PR met een titel die begint met `Release v` aan het script of de release-thread.
 
 ### Herstel na de tag
 
