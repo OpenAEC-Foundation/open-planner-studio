@@ -17,7 +17,7 @@ import { hasManualPlacement, placementFollowsSpan, type PlacementResult } from '
 import { createTaskEngineCache } from './taskEngineCache';
 import { isPinnedComplete, isPinnedInProgress } from './duration';
 import { workdayDateOfInstant } from '@/engine/calendar/workdayRules';
-import { parseDate, parseInstant, formatDate, formatInstant, addCalendarDays, diffCalendarDays } from '@/utils/dateUtils';
+import {  parseDate, parseInstant, formatDate, formatInstant, addCalendarDays, diffCalendarDays , MS_PER_MIN } from '@/utils/dateUtils';
 import { calendarForEngine } from '@/utils/effectiveWorkTime';
 import { isLeafTask, isSummaryTask } from '@/utils/taskHierarchy';
 import { maxOf } from '@/utils/collections';
@@ -46,13 +46,13 @@ export type LevelingReason =
   | 'NO_WINDOW_IN_HORIZON'
   | 'RESIDUAL_FULL';
 
-export interface LevelingShift {
+interface LevelingShift {
   oldStart: string;
   newStart: string;
   delta: number;
 }
 
-export interface LevelingIntrinsicOverrun {
+interface LevelingIntrinsicOverrun {
   resourceId: string;
   peak: number;
   capacity: number;
@@ -497,7 +497,7 @@ export function levelResources(
     let delayMin: number | undefined;
     if (pickedTask.time.durationType === 'ELAPSEDTIME') {
       delay = diffCalendarDays(pf, startDate);
-      delayMin = delay > 0 ? Math.round((startDate.getTime() - pf.getTime()) / 60_000) : undefined;
+      delayMin = delay > 0 ? Math.round((startDate.getTime() - pf.getTime()) / MS_PER_MIN) : undefined;
     } else if (pickEngine.isHourMode) {
       if (skipped > 0) {
         delay = skipped;
@@ -511,7 +511,7 @@ export function levelResources(
       if (beforeFloor) {
         if (pickedTask.time.durationType === 'ELAPSEDTIME') {
           delay = diffCalendarDays(beforeFloor, startDate);
-          delayMin = Math.round((startDate.getTime() - beforeFloor.getTime()) / 60_000);
+          delayMin = Math.round((startDate.getTime() - beforeFloor.getTime()) / MS_PER_MIN);
         } else {
           const anchor = nextCandidateFor(pickedTask, beforeFloor);
           const anchorDay = workdayDateOfInstant(pickEngine, anchor, 'start');

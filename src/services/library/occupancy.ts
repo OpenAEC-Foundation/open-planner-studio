@@ -60,7 +60,7 @@ export function solveClone(
   return { tasks, result };
 }
 
-export interface OccupancyDocBooking {
+interface OccupancyDocBooking {
   docId: string;
   title: string;
   scheduleStale: boolean;

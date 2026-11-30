@@ -1,21 +1,30 @@
 const NEGATIVE_ZERO = /^\u200E?[-\u2212]0$/;
 const formatters = new Map<string, Intl.NumberFormat | null>();
 
+export function latnNumberLocale(locale: string): string | null {
+  try {
+    return Intl.NumberFormat.supportedLocalesOf([locale]).length > 0 ? locale : null;
+  } catch {
+    return null;
+  }
+}
+
 function intlFormatter(locale: string, signed: boolean): Intl.NumberFormat | null {
   const key = `${locale}|${signed ? 's' : 'u'}`;
   const cached = formatters.get(key);
   if (cached !== undefined) return cached;
   let fmt: Intl.NumberFormat | null = null;
-  try {
-    if (Intl.NumberFormat.supportedLocalesOf([locale]).length > 0) {
-      fmt = new Intl.NumberFormat(`${locale}-u-nu-latn`, {
+  const base = latnNumberLocale(locale);
+  if (base) {
+    try {
+      fmt = new Intl.NumberFormat(`${base}-u-nu-latn`, {
         maximumFractionDigits: 2,
         useGrouping: false,
         ...(signed ? { signDisplay: 'exceptZero' as const } : {}),
       });
+    } catch {
+      fmt = null;
     }
-  } catch {
-    fmt = null;
   }
   formatters.set(key, fmt);
   return fmt;

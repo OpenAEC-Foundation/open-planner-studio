@@ -170,6 +170,24 @@ measureCase('twee gaten vanaf wo 11:00', 'ops', task('g4', '2026-06-03T11:00', 3
 }
 
 {
+  const band = [{ start: 480, end: 915 }];
+  const cal715: WorkCalendar = {
+    ...CAL, id: 'dag-7u15', workStartHour: 8, workEndHour: 15.25, hoursPerDay: 7.25,
+    workTime: { byWeekday: { 1: band, 2: band, 3: band, 4: band, 5: band, 6: [], 7: [] } },
+  };
+  const t = task('frac43', '2026-11-30T08:00', 4.3, [{ afterMinutes: 435, gapMinutes: 435 }]);
+  const solved = solveProject({ tasks: [t], sequences: [], calendar: cal715, calendars: [], schedulingOptions: OPS });
+  eq('breukdeel 4,3 d: geen solverfout', solved.error ?? null, null);
+  const eng = new CalendarEngine(cal715);
+  const recipe = taskWorkPlacement(t, eng, OPS);
+  const placed = recipe ? workPlacement(eng, recipe) : null;
+  eq('breukdeel 4,3 d: einde solver', t.time.earlyFinish, '2026-12-07T10:11');
+  eq('breukdeel 4,3 d: einde plaatsing = einde solver',
+    placed?.finish.getTime(), parseInstant(t.time.earlyFinish!).getTime());
+  eq('breukdeel 4,3 d: laatste dag 131 min (niet 130)', placed?.days.at(-1)?.minutes, 131);
+}
+
+{
   const start = '2026-06-05T07:00';
   const cases: Array<[string, TaskSplitGap[]]> = [
     ['hele minuten', [{ afterMinutes: 120, gapMinutes: 60 }, { afterMinutes: 300, gapMinutes: 60 }]],

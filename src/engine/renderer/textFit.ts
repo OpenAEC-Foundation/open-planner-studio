@@ -1,4 +1,4 @@
-export interface TextMeasurer {
+interface TextMeasurer {
   measureText(text: string): { width: number };
 }
 

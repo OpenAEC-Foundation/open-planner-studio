@@ -3,7 +3,7 @@ import type { ExternalLink, Task } from '@/types/task';
 import { resolveEffectiveLagDays } from '@/engine/scheduler/CPMSolver';
 import { knownDrivingSequenceIds } from '@/engine/scheduler/drivingInfo';
 
-export interface InternalTaskRelationEntry {
+interface InternalTaskRelationEntry {
   kind: 'internal';
   taskId: string;
   direction: 'predecessor' | 'successor';
@@ -11,7 +11,7 @@ export interface InternalTaskRelationEntry {
   sequence: Sequence;
 }
 
-export interface ExternalTaskRelationEntry {
+interface ExternalTaskRelationEntry {
   kind: 'external';
   taskId: string;
   direction: 'predecessor' | 'successor';
@@ -21,26 +21,26 @@ export interface ExternalTaskRelationEntry {
 
 export type TaskRelationEntry = InternalTaskRelationEntry | ExternalTaskRelationEntry;
 
-export type InternalRelationWarning =
+type InternalRelationWarning =
   | 'dropped'
   | 'truncated-lead'
   | 'lead-exceeds-duration'
   | 'out-of-sequence';
-export type ExternalRelationWarning = 'source-missing';
+type ExternalRelationWarning = 'source-missing';
 
-export interface InternalRelationAnalysis {
+interface InternalRelationAnalysis {
   driving: boolean | undefined;
   freeFloat?: number;
   warnings: readonly InternalRelationWarning[];
 }
 
-export interface RelationTraceEdge {
+interface RelationTraceEdge {
   otherTaskId: string;
   sequenceId: string;
   driving: boolean | undefined;
 }
 
-export interface RelationIndexAnalysisInput {
+interface RelationIndexAnalysisInput {
   drivingSequenceIds: readonly string[];
   drivingUnknown?: true;
   error?: string;

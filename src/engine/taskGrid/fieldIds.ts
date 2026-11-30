@@ -10,7 +10,7 @@ export type BaselineTaskColumnField =
   | 'isMilestone'
   | 'milestoneKind';
 
-export type DynamicTaskColumnIdParts =
+type DynamicTaskColumnIdParts =
   | { kind: 'activity-code'; projectId: string; typeId: string }
   | { kind: 'custom-field'; projectId: string; defId: string }
   | { kind: 'baseline'; projectId: string; baselineId: string; field: BaselineTaskColumnField };

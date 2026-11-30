@@ -1,7 +1,7 @@
 import type { Task } from '@/types/task';
 import { TaskGridSurface } from './FullTaskGrid';
 
-export interface GanttTaskGridProps {
+interface GanttTaskGridProps {
   onPlainTaskClick?: (task: Task) => void;
 }
 

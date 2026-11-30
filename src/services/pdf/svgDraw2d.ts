@@ -14,7 +14,7 @@ export type SvgOp =
   }
   | { k: 'text'; x: number; y: number; text: string; font: number; fill: string; anchor: 'start' | 'middle' | 'end'; b: Bounds };
 
-export type Bounds = [number, number, number, number];
+type Bounds = [number, number, number, number];
 
 function n(v: number): string {
   const r = Math.round(v * 100) / 100;
@@ -492,7 +492,7 @@ export function opsToSvg(ops: readonly SvgOp[], classPrefix: FontClasses, rtl = 
   return out;
 }
 
-export type FontClasses = string | readonly string[];
+type FontClasses = string | readonly string[];
 
 function fontClassOf(classes: FontClasses, font: number): string {
   return typeof classes === 'string' ? `${classes}${font}` : (classes[font] ?? `rf${font}`);

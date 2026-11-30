@@ -9,7 +9,7 @@ import type {
 } from '@/extensions/types';
 import type { AppSlice, RibbonTab } from './types';
 
-export interface ExtensionRibbonButton extends Omit<RibbonButtonRegistration, 'tab'> {
+interface ExtensionRibbonButton extends Omit<RibbonButtonRegistration, 'tab'> {
   tab: RibbonTab;
   extensionId: string;
 }

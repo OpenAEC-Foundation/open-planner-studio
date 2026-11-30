@@ -8,7 +8,7 @@ import { AI_CONNECTION_HELP_ARTICLE_ID } from '@/state/helpArticles';
 import { PromptBlock } from '@/components/common/PromptBlock';
 import { loadHelpArticlePrompt } from '@/utils/helpArticlePrompt';
 
-export interface AiConnectionDetailsDialogProps {
+interface AiConnectionDetailsDialogProps {
   port: number;
   token: string;
   onClose: () => void;

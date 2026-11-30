@@ -11,7 +11,7 @@ import { ifcForeignContentEnabled, ifcxEnabled, type FeatureFlagValues } from '@
 
 export interface FormatInput { name: string; text?: string; bytes?: Uint8Array }
 
-export interface ReadFormat {
+interface ReadFormat {
   id: string;
   extensions: string[];
   kind: 'text' | 'binary';
@@ -292,7 +292,7 @@ export async function writeXerExport(input: XerWriteInput): Promise<XerWriteResu
 
 export type ExportFormat = 'ifc' | 'csv' | 'mspdi' | 'p6' | 'xer' | 'progress-xlsx';
 
-export interface ExportFormatMeta {
+interface ExportFormatMeta {
   format: ExportFormat;
   icon: string;
   labelKey: string;

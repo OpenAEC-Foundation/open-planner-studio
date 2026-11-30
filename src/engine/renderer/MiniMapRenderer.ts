@@ -4,7 +4,7 @@ import type { Task } from '@/types/task';
 import { readMiniMapPalette, type MiniMapPalette } from './themePalette';
 import { shownStart, shownFinish } from '@/utils/taskDates';
 
-export interface MiniMapOptions {
+interface MiniMapOptions {
   rows: ViewRow[];
   canvasWidth: number;
   canvasHeight: number;

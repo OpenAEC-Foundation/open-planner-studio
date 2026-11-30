@@ -1,7 +1,7 @@
 import { introducedCycle, type RelationTree } from '@/engine/scheduler/relationRules';
 import type { Task } from '@/types/task';
 
-export interface HierarchyEditResult {
+interface HierarchyEditResult {
   changed: boolean;
   reparented: boolean;
 }

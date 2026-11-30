@@ -1,7 +1,7 @@
 import { projectIfcSchema, type Project } from '@/types/project';
 import { DEFAULT_WORK_RULE } from '@/types/workRule';
 
-export type ProjectInfoMetadata = Pick<
+type ProjectInfoMetadata = Pick<
   Project, 'name' | 'description' | 'author' | 'company' | 'startDate' | 'endDate' | 'defaultTaskDurationUnit' | 'defaultWorkRule'
 > & Partial<Pick<Project, 'ifcSchema' | 'anchorsFromOpenDocuments'>>;
 

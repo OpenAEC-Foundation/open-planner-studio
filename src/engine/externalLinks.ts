@@ -22,14 +22,14 @@ export interface LateDatesInFile {
   finish: boolean;
 }
 
-export interface RefreshResult {
+interface RefreshResult {
   tasks: Task[];
   refreshed: number;
   missing: number;
   changed: boolean;
 }
 
-export type ExternalSourceMatchScope = 'project-or-path' | 'file-path' | 'project-without-path' | 'site-file';
+type ExternalSourceMatchScope = 'project-or-path' | 'file-path' | 'project-without-path' | 'site-file';
 
 export type ExternalSourceLocator =
   | { kind: 'path'; filePath: string }
@@ -244,7 +244,7 @@ export function refreshFromSources(
   return { tasks: out, refreshed, missing, changed };
 }
 
-export type ExternalAnchorProvenance =
+type ExternalAnchorProvenance =
   | { kind: 'site'; version: string; readAt?: Date }
   | { kind: 'file'; modified: Date; readAt?: Date }
   | { kind: 'read'; readAt: Date }

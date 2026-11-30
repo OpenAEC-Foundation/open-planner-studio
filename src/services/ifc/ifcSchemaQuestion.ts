@@ -8,7 +8,7 @@ export interface IfcSchemaQuestion {
 
 export type IfcSchemaAnswer = IfcSchemaId | null;
 
-export type IfcSchemaAsker = (question: IfcSchemaQuestion) => Promise<IfcSchemaAnswer>;
+type IfcSchemaAsker = (question: IfcSchemaQuestion) => Promise<IfcSchemaAnswer>;
 
 export function ifcSchemaDisplayName(schema: string): string {
   switch (schema) {

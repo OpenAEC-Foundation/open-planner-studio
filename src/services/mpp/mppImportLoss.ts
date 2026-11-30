@@ -159,7 +159,7 @@ function openVar(cfb: CfbFile, storage: string): { meta: VarMeta12; data: Var2Da
   return { meta, data: new Var2Data(meta, cfb.getStream(['   114', storage, 'Var2Data'])) };
 }
 
-export interface MppImportLossInput {
+interface MppImportLossInput {
   cfb: CfbFile;
   taskFieldMap: FieldMapTable;
   resourceFieldMap: FieldMapTable;

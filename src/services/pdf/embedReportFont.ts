@@ -16,14 +16,14 @@ interface CustomFontEmbedderInternals {
   encodeText(text: string): PDFHexString;
 }
 
-export interface PdfGlyph {
+interface PdfGlyph {
   hex: string;
   advance: number;
   xOffset: number;
   yOffset: number;
 }
 
-export interface PdfTextLayout {
+interface PdfTextLayout {
   glyphs: PdfGlyph[];
   unitsPerEm: number;
 }

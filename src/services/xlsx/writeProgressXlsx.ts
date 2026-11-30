@@ -16,7 +16,7 @@ export interface ProgressXlsxText {
   validation?: { percentTitle: string; percentError: string; dateTitle: string; dateError: string };
 }
 
-export interface ProgressXlsxOptions {
+interface ProgressXlsxOptions {
   exportedAt?: string;
 }
 

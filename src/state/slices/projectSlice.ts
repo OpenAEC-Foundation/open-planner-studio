@@ -46,7 +46,7 @@ import { replaceDocumentContent } from '../documentSaveState';
 import { copyProfile, normalizeOptions, normalizeProfile } from '../schedulingProfileDraft';
 export { createDefaultProject };
 
-export interface NewProjectOptions {
+interface NewProjectOptions {
   name: string;
   description?: string;
   author?: string;
@@ -60,7 +60,7 @@ export interface NewProjectOptions {
   schedulingOptions?: ProjectSchedulingOptions;
 }
 
-export interface MoveProjectResult {
+interface MoveProjectResult {
   moved: boolean;
   deltaDays: number;
   taskCount: number;

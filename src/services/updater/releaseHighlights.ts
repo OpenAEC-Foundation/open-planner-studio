@@ -6,15 +6,15 @@ export type HighlightIcon = (typeof HIGHLIGHT_ICONS)[number];
 
 export const RELEASE_HIGHLIGHT_LOCALES = LOCALES;
 export type ReleaseHighlightLocale = Locale;
-export const LEGACY_RELEASE_HIGHLIGHT_LOCALES = ['nl', 'en', 'fr', 'de', 'es', 'zh', 'it', 'pt', 'pl', 'tr', 'ar', 'ja', 'ko', 'fa'] as const;
-export type LegacyReleaseHighlightLocale = (typeof LEGACY_RELEASE_HIGHLIGHT_LOCALES)[number];
-export const ALL_LOCALES_FROM_VERSION = '2026.10.0';
+const LEGACY_RELEASE_HIGHLIGHT_LOCALES = ['nl', 'en', 'fr', 'de', 'es', 'zh', 'it', 'pt', 'pl', 'tr', 'ar', 'ja', 'ko', 'fa'] as const;
+type LegacyReleaseHighlightLocale = (typeof LEGACY_RELEASE_HIGHLIGHT_LOCALES)[number];
+const ALL_LOCALES_FROM_VERSION = '2026.10.0';
 
 function versionParts(version: string): number[] {
   return version.replace(/^v/i, '').split('.').map(part => Number.parseInt(part, 10) || 0);
 }
 
-export function requiredHighlightLocales(version: string): readonly ReleaseHighlightLocale[] {
+function requiredHighlightLocales(version: string): readonly ReleaseHighlightLocale[] {
   const a = versionParts(version);
   const b = versionParts(ALL_LOCALES_FROM_VERSION);
   for (let i = 0; i < Math.max(a.length, b.length); i++) {
@@ -24,13 +24,13 @@ export function requiredHighlightLocales(version: string): readonly ReleaseHighl
   return RELEASE_HIGHLIGHT_LOCALES;
 }
 
-export interface LocalizedReleaseHighlight {
+interface LocalizedReleaseHighlight {
   readonly category: string;
   readonly title: string;
   readonly description: string;
 }
 
-export type LocalizedReleaseCopy = readonly [
+type LocalizedReleaseCopy = readonly [
   LocalizedReleaseHighlight,
   LocalizedReleaseHighlight,
   LocalizedReleaseHighlight,
@@ -38,16 +38,16 @@ export type LocalizedReleaseCopy = readonly [
   LocalizedReleaseHighlight,
 ];
 
-export interface PrimaryHighlightDefinition {
+interface PrimaryHighlightDefinition {
   readonly icon: HighlightIcon;
   readonly docsId?: string;
 }
 
-export interface SecondaryHighlightDefinition {
+interface SecondaryHighlightDefinition {
   readonly icon: HighlightIcon;
 }
 
-export type FourSecondaryHighlightDefinitions = readonly [
+type FourSecondaryHighlightDefinitions = readonly [
   SecondaryHighlightDefinition,
   SecondaryHighlightDefinition,
   SecondaryHighlightDefinition,
@@ -78,18 +78,18 @@ export interface ReleaseHighlight extends LocalizedReleaseHighlight {
   readonly docsId?: string;
 }
 
-export interface PrimaryReleaseHighlight extends ReleaseHighlight, PrimaryHighlightDefinition {}
-export interface SecondaryReleaseHighlight extends ReleaseHighlight, SecondaryHighlightDefinition {
+interface PrimaryReleaseHighlight extends ReleaseHighlight, PrimaryHighlightDefinition {}
+interface SecondaryReleaseHighlight extends ReleaseHighlight, SecondaryHighlightDefinition {
   readonly docsId?: never;
 }
-export type FourSecondaryReleaseHighlights = readonly [
+type FourSecondaryReleaseHighlights = readonly [
   SecondaryReleaseHighlight,
   SecondaryReleaseHighlight,
   SecondaryReleaseHighlight,
   SecondaryReleaseHighlight,
 ];
 
-export interface ReleaseHighlights {
+interface ReleaseHighlights {
   readonly version: string;
   readonly primary: PrimaryReleaseHighlight;
   readonly secondary: FourSecondaryReleaseHighlights;

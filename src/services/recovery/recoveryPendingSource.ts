@@ -20,7 +20,7 @@ export function confirmRecordedPending(recorded: (documentId: string) => string 
   for (const [id, entry] of pending) entry.recorded = recorded(id) === entry.sha256;
 }
 
-export type RecoveryPendingOutcome = 'replaced' | 'not-replaced' | 'not-recorded';
+type RecoveryPendingOutcome = 'replaced' | 'not-replaced' | 'not-recorded';
 
 export async function replaceWithRecoveryPending(
   documentId: string,

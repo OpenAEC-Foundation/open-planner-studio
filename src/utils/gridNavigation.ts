@@ -1,6 +1,6 @@
 export type GridDirection = 'up' | 'down' | 'left' | 'right';
 
-export interface GridCellRef<F extends string = string> {
+interface GridCellRef<F extends string = string> {
   rowId: string;
   field: F;
 }
@@ -45,7 +45,7 @@ export function controlKindOf(el: { tagName: string; type?: string } | null | un
   return 'text';
 }
 
-export interface GridBox {
+interface GridBox {
   top: number;
   bottom: number;
 }

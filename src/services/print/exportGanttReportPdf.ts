@@ -20,7 +20,7 @@ export function describeVectorFallback(err: unknown): string {
   return String(err);
 }
 
-export interface GanttReportPdfInput {
+interface GanttReportPdfInput {
   tasks: Task[];
   sequences: Sequence[];
   calendar: WorkCalendar;

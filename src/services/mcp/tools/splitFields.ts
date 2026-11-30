@@ -15,7 +15,7 @@ export interface Interruption {
   pauseHours?: number;
 }
 
-export interface SplitCalendars {
+interface SplitCalendars {
   calendars: WorkCalendar[];
   calendar: WorkCalendar;
 }
@@ -61,7 +61,7 @@ export function interruptionsOf(task: Task, cals: SplitCalendars): { interruptio
   return { interruptions: out, editable: true };
 }
 
-export type SplitPlan =
+type SplitPlan =
   | { ok: true; pieces: SplitPiece[] | null }
   | { ok: false; reason: string };
 

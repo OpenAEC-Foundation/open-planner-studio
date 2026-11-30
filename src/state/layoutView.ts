@@ -5,7 +5,7 @@ import type { LayoutOverlays, LayoutViewParts, ViewState } from '@/types/view';
 import type { TaskGridSurfaceId, TaskGridSurfacePreferences } from '@/types/taskGrid';
 import type { UIState } from './slices/types';
 
-export interface LayoutViewInputs {
+interface LayoutViewInputs {
   ui: Pick<UIState,
     | 'activeRibbonTab' | 'showBaselineOverlay' | 'showProgressLine' | 'showStatusDateLine'
     | 'showResourceAccent' | 'showFloatBand' | 'barColorSelection'>;

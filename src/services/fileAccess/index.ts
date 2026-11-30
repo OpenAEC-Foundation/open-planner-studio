@@ -74,7 +74,7 @@ export type RefuseBeforePlace = () => boolean;
 
 export type FileData = string | Uint8Array;
 
-export type CheckedSaveDialogOpts = SaveDialogOpts & { refuseTarget: SaveTargetCheck | null };
+type CheckedSaveDialogOpts = SaveDialogOpts & { refuseTarget: SaveTargetCheck | null };
 
 export interface SaveOutcome {
   ref: FileRef | null;
@@ -105,7 +105,7 @@ export function writeTargetReaders(): TargetReaders {
   };
 }
 
-export type LocalTargetRef = Extract<FileRef, { kind: 'path' | 'handle' }>;
+type LocalTargetRef = Extract<FileRef, { kind: 'path' | 'handle' }>;
 
 export function localTargetName(ref: LocalTargetRef): string {
   return ref.kind === 'path' ? ref.path : ref.handle.name;

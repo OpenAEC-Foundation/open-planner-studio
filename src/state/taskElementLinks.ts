@@ -10,7 +10,7 @@ interface ElementLinkState {
   readonly ifcxReferences?: IfcxModelReferences | null;
 }
 
-export interface ElementLinkCounts {
+interface ElementLinkCounts {
   readonly elements: number;
   readonly notFound: number;
 }

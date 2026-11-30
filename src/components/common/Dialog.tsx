@@ -5,7 +5,7 @@ import { useDialogKeys } from '@/hooks/useDialogKeys';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { HelpButton } from '@/components/common/HelpButton';
 
-export interface DialogProps {
+interface DialogProps {
   panelClassName: string;
   suspended?: boolean;
   initialFocus?: () => HTMLElement | null;
@@ -72,7 +72,7 @@ function DialogBehavior({ panelRef, initialFocus, ...keys }: {
   return null;
 }
 
-export interface DialogHelp {
+interface DialogHelp {
   articleId: string;
   confirmLeave?: {
     onSave: (openHelpLater: () => void) => boolean | 'later' | void;
@@ -81,7 +81,7 @@ export interface DialogHelp {
   close?: () => void;
 }
 
-export interface DialogHeaderProps {
+interface DialogHeaderProps {
   title: ReactNode;
   icon?: ReactNode;
   onClose: () => void;

@@ -1,5 +1,5 @@
 import { formatClock } from '@/utils/displayTime';
-import { parseDate, parseInstant } from '@/utils/dateUtils';
+import { dayOf, parseDate, parseInstant } from '@/utils/dateUtils';
 
 export function statusDateMinutes(statusDate: string | undefined): number | undefined {
   const m = /^\d{4}-\d{2}-\d{2}T(\d{2}):(\d{2})/.exec(statusDate ?? '');
@@ -7,7 +7,7 @@ export function statusDateMinutes(statusDate: string | undefined): number | unde
 }
 
 export function statusDateAsUsed(statusDate: string, usesTime: boolean): string {
-  return usesTime ? statusDate : statusDate.slice(0, 10);
+  return usesTime ? statusDate : dayOf(statusDate);
 }
 
 export function withStatusTime(statusDate: string | undefined, minutes: number | undefined): string | undefined {

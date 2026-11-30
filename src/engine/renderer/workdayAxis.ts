@@ -2,7 +2,7 @@ import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { MS_PER_DAY, utcDayIndex } from '@/utils/dateUtils';
 import { dateToX as calendarDateToX, xToDate as calendarXToDate, GanttAxis } from './timeAxis';
 
-export interface CalendarAxisOptions {
+interface CalendarAxisOptions {
   origin: Date;
   chartOriginX: number;
   zoom: number;
@@ -26,7 +26,7 @@ function dateFromUtcDayIndex(dayIdx: number): Date {
 
 const EPOCH = new Date(0);
 
-export interface WorkdayAxisOptions {
+interface WorkdayAxisOptions {
   calendar: CalendarEngine;
   origin: Date;
   chartOriginX: number;
@@ -155,7 +155,7 @@ export function buildWorkdayAxis(options: WorkdayAxisOptions): GanttAxis {
   return axis;
 }
 
-export interface ResolveGanttAxisOptions {
+interface ResolveGanttAxisOptions {
   calendar: CalendarEngine;
   compressNonWorkdays: boolean;
   origin: Date;
