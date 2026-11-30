@@ -57,6 +57,7 @@ import { taskCountsInWorkdays } from '@/engine/scheduler/conventions/durationMea
 import { calendarForEngine } from '@/utils/effectiveWorkTime';
 import { isFiniteNumber } from '@/utils/guards';
 import { isManuallyScheduled } from '@/utils/manualScheduling';
+import { MANUAL_SCHEDULING_REFUSAL_CODES, manualSchedulingPatch, manualSchedulingRefusal } from '@/engine/manualSchedulingTransition';
 import {
   constraintBlockingStart,
   startConstraintAfterEdit,
@@ -156,6 +157,7 @@ function expectedRoute(columnId: string): CellEditIntent['route'] | null {
   if (columnId.startsWith('task.constraint') || columnId === 'task.deadline') return 'task-constraint';
   if (columnId === 'task.isHammock') return 'task-hammock';
   if (columnId === 'task.calendarId' || columnId.startsWith('task.time.schedule')
+    || columnId === 'task.manuallyScheduled'
     || columnId === 'task.time.start' || columnId === 'task.time.finish'
     || columnId === 'task.time.durationType' || columnId === 'task.time.durationUnit') return 'task-schedule';
   if (columnId === 'task.name' || columnId === 'task.description' || columnId === 'task.wbsCode'
@@ -449,6 +451,14 @@ function applyScheduleEdit(
         lost = clearScheduleGuidance(task, true);
       }
     }
+  } else if (id === 'task.manuallyScheduled') {
+    if (typeof edit.value !== 'boolean') return failure('boolean', edit);
+    const refusal = manualSchedulingRefusal(task, edit.value);
+    if (refusal) return failure(MANUAL_SCHEDULING_REFUSAL_CODES[refusal], edit);
+    const patch = manualSchedulingPatch(task, edit.value);
+    if (!('manuallyScheduled' in patch)) return { ok: true, value: false };
+    task.manuallyScheduled = patch.manuallyScheduled;
+    if (patch.time) task.time = patch.time;
   } else if (id === 'task.calendarId') {
     if (!optionalString(edit.value)) return failure('calendar', edit);
     if (edit.value !== undefined && !environment.calendarIds.has(edit.value)) {

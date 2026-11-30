@@ -1511,6 +1511,9 @@ export function TaskGridSurface({
           onToggleMilestone={() => {
             if (contextMenu.task) contextMenuBulk.toggleMilestone(contextMenu.task);
           }}
+          onSetManualScheduling={(manual) => {
+            if (contextMenu.task) contextMenuBulk.setManualScheduling(contextMenu.task.id, manual);
+          }}
           onSetCalendar={calendarId => {
             if (contextMenu.task) contextMenuBulk.setCalendar(contextMenu.task.id, calendarId);
           }}

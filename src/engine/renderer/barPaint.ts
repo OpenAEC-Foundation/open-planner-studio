@@ -36,3 +36,33 @@ export function paintProgressBarPiece(
     fillSided(d, x1, doneTo, y, h, r, roundLeft, doneTo >= x2 && roundRight);
   }
 }
+
+export interface BracketPainter {
+  fillStyle: string | CanvasGradient | CanvasPattern;
+  fillRect(x: number, y: number, w: number, h: number): void;
+}
+
+export const MANUAL_BRACKET = { reach: 2, stroke: 1.5, lip: 3 } as const;
+
+export function paintManualBrackets(
+  d: BracketPainter,
+  x1: number, x2: number, y: number, h: number, color: string,
+  sides: { left: boolean; right: boolean } = { left: true, right: true },
+): void {
+  const { reach, stroke, lip } = MANUAL_BRACKET;
+  const top = y - reach;
+  const height = h + 2 * reach;
+  d.fillStyle = color;
+  if (sides.left) {
+    const x = x1 - reach;
+    d.fillRect(x, top, stroke, height);
+    d.fillRect(x, top, lip, stroke);
+    d.fillRect(x, top + height - stroke, lip, stroke);
+  }
+  if (sides.right) {
+    const x = x2 + reach;
+    d.fillRect(x - stroke, top, stroke, height);
+    d.fillRect(x - lip, top, lip, stroke);
+    d.fillRect(x - lip, top + height - stroke, lip, stroke);
+  }
+}

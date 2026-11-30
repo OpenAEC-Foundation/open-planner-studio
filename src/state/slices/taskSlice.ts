@@ -32,11 +32,14 @@ import {
 } from '@/state/taskTree';
 import { selectNeighbourAfterRemoval } from '@/state/selectionAfterRowChange';
 import { hasMilestoneBlockingAssignments, milestoneRefusal } from '@/engine/taskMilestoneTransition';
+import { manualSchedulingPatch, manualSchedulingRefusal, type ManualSchedulingRefusal } from '@/engine/manualSchedulingTransition';
+import { createBatchTransactions } from '@/state/runtime/createBatchTransactions';
+import { isManuallyScheduled } from '@/utils/manualScheduling';
 import { refusalNotice, refusedNamesLine, refusedSetKey } from '@/state/refusalNotice';
 import { headerTransfers, planDissolve } from '@/state/dissolveTasks';
 import { relationAddVerdict } from '@/state/relationRules';
 import {
-  applyPhaseTransitions, firstChildGains, milestoneRefusalNotices, phaseAssignmentQuestion, phaseRefusalNotice,
+  applyPhaseTransitions, firstChildGains, manualSchedulingRefusalNotices, milestoneRefusalNotices, phaseAssignmentQuestion, phaseRefusalNotice,
   phaseTransitionNotices, planPhaseTransitions, type PendingChild, type PhaseAssignmentChoice,
   type PhaseAssignmentMode, type PhaseGain, type PhaseTransition,
 } from '@/state/structuralTransition';
@@ -65,6 +68,11 @@ import type { ProgressConflictChoices, ProgressImportPlan, ProgressOverrides, Pr
 import type { ProgressPlanDeps } from '@/services/progressImport';
 import { notifyForeignLinksDropped } from '../foreignLinksNotice';
 
+export interface ManualSchedulingOutcome {
+  changed: string[];
+  refused: { id: string; name: string; refusal: ManualSchedulingRefusal }[];
+}
+
 interface PhaseAssignmentOptions {
   phaseAssignments?: PhaseAssignmentMode;
   answered?: boolean;
@@ -78,6 +86,7 @@ export interface TaskSlice {
   }, opts?: PhaseAssignmentOptions) => string;
   updateTask: (id: string, updates: Partial<Task>, opts?: { coalesceKey?: string }) => void;
   setTaskWorkRule: (id: string, rule: WorkRule | undefined) => void;
+  setTasksManuallyScheduled: (ids: readonly string[], manual: boolean) => ManualSchedulingOutcome;
   deleteTask: (id: string) => void;
   deleteTasksBulk: (ids: readonly string[]) => void;
   dissolveTasksBulk: (ids: readonly string[]) => void;
@@ -739,6 +748,16 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
           return;
         }
       }
+      if ('manuallyScheduled' in updates && (updates.manuallyScheduled === true) !== isManuallyScheduled(task)) {
+        const manual = updates.manuallyScheduled === true;
+        const refusal = manualSchedulingRefusal(task, manual);
+        if (refusal) {
+          refusedNotices = manualSchedulingRefusalNotices([{ id: task.id, name: task.name, refusal }]);
+          return;
+        }
+        const patch = manualSchedulingPatch(task, manual);
+        updates = { ...updates, ...patch, ...(patch.time ? { time: { ...patch.time, ...updates.time } } : {}) };
+      }
       const next = normalizeTaskDates(mergeTaskUpdate(task, updates), s);
       if (updates.time && routeFixedWorkDurationToHours(next, task.time, next.time, s.project.defaultWorkRule,
         taskCalendarHoursPerDay(next, s.calendars, s.calendar))) {
@@ -812,6 +831,29 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
     });
     get().recomputeResourceLoad();
     get().recomputeViewRows();
+  },
+
+  setTasksManuallyScheduled: (ids, manual) => {
+    const { tasks } = get();
+    const byId = new Map(tasks.map(task => [task.id, task]));
+    const outcome: ManualSchedulingOutcome = { changed: [], refused: [] };
+    const targets: string[] = [];
+    for (const id of new Set(ids)) {
+      const task = byId.get(id);
+      if (!task || isManuallyScheduled(task) === manual) continue;
+      const refusal = manualSchedulingRefusal(task, manual);
+      if (refusal) outcome.refused.push({ id, name: task.name, refusal });
+      else targets.push(id);
+    }
+    const apply = (id: string) => get().updateTask(id, { manuallyScheduled: manual ? true : undefined });
+    if (targets.length === 1) apply(targets[0]);
+    else if (targets.length > 1) {
+      createBatchTransactions({ store, runtime }).withTransaction(() => { for (const id of targets) apply(id); });
+    }
+    const after = new Map(get().tasks.map(task => [task.id, task]));
+    outcome.changed = targets.filter(id => (after.get(id)?.manuallyScheduled === true) === manual);
+    for (const notice of manualSchedulingRefusalNotices(outcome.refused)) get().notify(notice);
+    return outcome;
   },
 
   setTaskSplits: (taskId, pieces, opts) => {

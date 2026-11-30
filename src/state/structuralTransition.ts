@@ -1,8 +1,9 @@
 import type { Task } from '@/types/task';
 import type { Resource, ResourceAssignment } from '@/types/resource';
 import { taskMilestoneTransition, type MilestoneRefusal } from '@/engine/taskMilestoneTransition';
+import type { ManualSchedulingRefusal } from '@/engine/manualSchedulingTransition';
 import { relocateAssignment, removeAssignment } from './assignmentMutations';
-import type { NotifyInput, PhaseAssignmentQuestion, PhaseAssignmentQuestionItem } from './slices/types';
+import type { NotificationMessageKey, NotifyInput, PhaseAssignmentQuestion, PhaseAssignmentQuestionItem } from './slices/types';
 import { STRUCTURE_HELP_ARTICLE_ID } from '@/state/helpArticles';
 import { refusalNotice, refusedNamesLine, refusedSetKey } from './refusalNotice';
 
@@ -319,6 +320,29 @@ export function milestoneRefusalNotices(
       params: group.length === 1 ? { task: shortName(group[0].name) } : { count: group.length },
       ...(group.length > 1 ? { detailLines: refusedNamesLine(group.map(r => shortName(r.name)), 'untouched') } : {}),
       dedupeKey: refusedSetKey(`milestone-refused-${reason}`, group.map(r => r.id)),
+    }));
+  }
+  return notices;
+}
+
+const MANUAL_SCHEDULING_REFUSAL_KEYS: Record<ManualSchedulingRefusal, readonly [NotificationMessageKey, NotificationMessageKey]> = {
+  summary: ['notifications.manualSchedulingRefusedSummary', 'notifications.manualSchedulingRefusedSummaryMany'],
+  hammock: ['notifications.manualSchedulingRefusedHammock', 'notifications.manualSchedulingRefusedHammockMany'],
+};
+
+export function manualSchedulingRefusalNotices(
+  refused: readonly { id: string; name: string; refusal: ManualSchedulingRefusal }[],
+): NotifyInput[] {
+  const notices: NotifyInput[] = [];
+  for (const reason of ['summary', 'hammock'] as const) {
+    const group = refused.filter(r => r.refusal === reason);
+    if (group.length === 0) continue;
+    const [one, many] = MANUAL_SCHEDULING_REFUSAL_KEYS[reason];
+    notices.push(refusalNotice({
+      messageKey: group.length === 1 ? one : many,
+      params: group.length === 1 ? { task: shortName(group[0].name) } : { count: group.length },
+      ...(group.length > 1 ? { detailLines: refusedNamesLine(group.map(r => shortName(r.name)), 'untouched') } : {}),
+      dedupeKey: refusedSetKey(`manual-scheduling-refused-${reason}`, group.map(r => r.id)),
     }));
   }
   return notices;

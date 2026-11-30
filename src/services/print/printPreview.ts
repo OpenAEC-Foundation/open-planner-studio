@@ -14,7 +14,8 @@ import { isCompressedEffective, resolveGanttAxis } from '@/engine/renderer/workd
 import { taskSplitSegments } from '@/engine/renderer/splitBarGeometry';
 import { milestoneAnchorX, milestoneMoment, taskBarSpan, type TaskBarSpan } from '@/engine/renderer/barSpan';
 import { taskDateLabel } from '@/utils/taskDateLabel';
-import { paintProgressBarPiece } from '@/engine/renderer/barPaint';
+import { paintManualBrackets, paintProgressBarPiece } from '@/engine/renderer/barPaint';
+import { isManuallyScheduled } from '@/utils/manualScheduling';
 import { snapToChoice } from '@/utils/numberChoice';
 import { isLeafTask, isSummaryTask } from '@/utils/taskHierarchy';
 import {
@@ -1241,6 +1242,10 @@ export function renderReport(
           d2d.roundRect(sx1, y, sw, barHeight, 3);
           d2d.stroke();
         }
+      }
+
+      if (isManuallyScheduled(task)) {
+        paintManualBrackets(d2d, x1, windowed ? x2 : x1 + width, y, barHeight, PRINT_COLORS.text, { left: x1 === rawX1, right: x2 === rawX2 });
       }
 
       const bandEnd = options.showFloat && !isDone ? floatBandEnd(task) : null;

@@ -928,11 +928,12 @@ function observed(state: AppState): unknown {
       'task.time.finish', 'task.time.scheduleFinish', 'task.time.start',
       'task.status', 'task.time.actualStart', 'task.time.actualFinish', 'task.time.actualDuration',
       'task.time.remainingTime', 'task.time.completion',
-      'task.workRule',
+      'task.workRule', 'task.manuallyScheduled',
     ].sort());
   const manuallyScheduledDescriptor = byId.get('task.manuallyScheduled');
-  ok('task.manuallyScheduled is nooit los via een paste schrijfbaar (geen parse-functie)',
-    manuallyScheduledDescriptor !== undefined && typeof manuallyScheduledDescriptor.parse !== 'function');
+  ok('task.manuallyScheduled is via cell-edit schrijfbaar, langs de route task-schedule (#814)',
+    manuallyScheduledDescriptor !== undefined && typeof manuallyScheduledDescriptor.parse === 'function'
+      && manuallyScheduledDescriptor.route === 'task-schedule');
   for (const controllerId of controllerIdsInSource) {
     ok(`Controllerveld ${controllerId} bestaat als echte, via cell-edit schrijfbare kolom`,
       byId.has(controllerId) && typeof byId.get(controllerId)?.parse === 'function');

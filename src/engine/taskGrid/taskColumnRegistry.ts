@@ -59,6 +59,7 @@ import {
 import { isStrictIsoDateTime } from '@/utils/dateUtils';
 import { isFiniteNumber } from '@/utils/guards';
 import { isManuallyScheduled } from '@/utils/manualScheduling';
+import { MANUAL_SCHEDULING_REFUSAL_CODES, manualSchedulingRefusal } from '@/engine/manualSchedulingTransition';
 import { formatReportNumber, localizeDecimalPoint } from '@/utils/reportNumber';
 
 export const TASK_COLUMN_CATEGORY_ORDER: readonly TaskColumnCategory[] = [
@@ -868,7 +869,7 @@ function fixedTaskColumns(input: TaskColumnRegistryInput): TaskColumnDescriptor[
       format: (value, _task, ctx) => compactArraySummary(value, 'taskGrid.columns.timephasedContours', ctx),
       copy: task => canonicalGridJson(task.timephasedContours ?? []),
     }),
-    readonlyColumn({ id: 'task.manuallyScheduled', labelKey: 'taskGrid.columns.manuallyScheduled', category: 'technical', valueKind: 'boolean', read: task => task.manuallyScheduled }),
+    editableColumn({ id: 'task.manuallyScheduled', labelKey: 'taskGrid.columns.manuallyScheduled', category: 'planning', valueKind: 'boolean', editorKind: 'boolean', route: 'task-schedule', read: task => task.manuallyScheduled, readOnly: task => manualSchedulingRefusal(task, true) !== null, readOnlyReason: task => manualSchedulingRefusalCode(task), parse: parseBoolean, validate: validateBoolean }),
     readonlyColumn({ id: 'task.mspTaskType', labelKey: 'taskGrid.columns.mspTaskType', category: 'technical', valueKind: 'enum', read: task => task.mspTaskType }),
     readonlyColumn({ id: 'task.effortDriven', labelKey: 'taskGrid.columns.effortDriven', category: 'technical', valueKind: 'boolean', read: task => task.effortDriven }),
     editableColumn({ id: 'task.workRule', labelKey: 'taskGrid.columns.workRule', category: 'planning', valueKind: 'enum', editorKind: 'enum', editorOptions: enumOptions('workRule', WORK_RULES, true), route: 'task-field', available: ctx => ctx.taskTypesUnlocked === true, read: task => (task.isMilestone || task.childIds.length > 0 || task.isHammock === true ? undefined : task.workRule), readOnly: task => task.isMilestone || task.childIds.length > 0 || task.isHammock === true, parse: enumParser(WORK_RULES, true), validate: enumValidator(WORK_RULES, true) }),
@@ -919,6 +920,11 @@ function fixedTaskColumns(input: TaskColumnRegistryInput): TaskColumnDescriptor[
 
   columns.push(...fixedTimeColumns(), ...fixedRelationColumns(), ...fixedAssignmentColumns());
   return columns;
+}
+
+function manualSchedulingRefusalCode(task: Task): string | undefined {
+  const refusal = manualSchedulingRefusal(task, true);
+  return refusal ? MANUAL_SCHEDULING_REFUSAL_CODES[refusal] : undefined;
 }
 
 function derivedDatesTask(task: Task): boolean {

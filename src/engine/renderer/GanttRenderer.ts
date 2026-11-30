@@ -22,7 +22,8 @@ import type { ActivityCodeType, CustomFieldDef } from '@/types/structure';
 import { ensureCustomBarVisible, ensureHighContrastBarVisible, ensureThemeVisible } from '@/engine/renderer/resourcePalette';
 import { TimelineTier, TierConfig, TIER_CONFIG, pickTiers, nextTickBoundary, snapToTickStart } from './timelineTiers';
 import { readGanttPalette, barLabelColor, doneBarTones, type GanttPalette } from './themePalette';
-import { paintProgressBarPiece } from './barPaint';
+import { paintManualBrackets, paintProgressBarPiece } from './barPaint';
+import { isManuallyScheduled } from '@/utils/manualScheduling';
 import { xToDayOffset, type GanttAxis } from './timeAxis';
 import { resolveGanttAxis, isCompressedEffective } from './workdayAxis';
 import { computeSplitSegments, splitEngineFor, taskSplitMeasure } from './splitBarGeometry';
@@ -1158,6 +1159,8 @@ export class GanttRenderer {
         paintPiece(s.x1, s.x1 + sw, color, true, true);
       }
     }
+
+    if (isManuallyScheduled(task)) paintManualBrackets(ctx, x1, x1 + width, y, height, this.colors.text);
 
     const outlineColor = overrideColor ? null : modeAdvies?.outline;
     if (outlineColor) {
