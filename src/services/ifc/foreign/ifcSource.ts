@@ -18,6 +18,9 @@ import type { Detached } from './detached';
 import type { TaskElementLinks } from './elementLinks';
 import type { SourceSlots } from './sourceSlots';
 import type { StepIndex } from './stepScanner';
+import type { UnusedKeysOfTask } from './unusedKeysOfTask';
+
+export type { UnusedKeysOfTask } from './unusedKeysOfTask';
 
 /** Eén gecontroleerde schrijfvoorbereiding, nog zonder bestandsschrijf of documentwijziging.
  * Pas na geslaagde opslag legt de aanroeper `source` en de letterlijke kalender-ids vast.
@@ -31,11 +34,6 @@ export interface PreparedIfcWrite {
   /** Ruimte voor PR 6: een bewaarde uitvoerindex. Deze PR bewaart/hergebruikt hem nog niet. */
   readonly outputIndex?: StepIndex;
   readonly foreignChanges?: readonly ForeignChange[];
-}
-
-export interface UnusedKeysOfTask {
-  readonly taskStepId: number;
-  readonly propertyStepIds: readonly number[];
 }
 
 export interface IfcSource {
