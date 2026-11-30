@@ -113,7 +113,9 @@ eq('Grid heeft exact één bescheiden live region met de actieve fout',
 eq('Gesorteerde kolomkop meldt aria-sort descending', markup.includes('aria-sort="descending"'), true);
 eq('Sorteerbare maar ongesorteerde kolomkop meldt aria-sort none', count(markup, /aria-sort="none"/g), 1);
 eq('Kolom zonder sorteerveld krijgt geen aria-sort', count(markup, /aria-sort=/g), 2);
-eq('Sorteerpijl toont het niveau bij meer niveaus', markup.includes('data-grid-sort-dir="desc"') && markup.includes('\u25BC<!-- -->2'), true);
+eq('Sorteerpijl toont het niveau bij meer niveaus',
+  /class="task-grid-column-sort"[^>]*>([^<]|<!-- -->)*</.exec(markup)?.[0].replace(/<!-- -->/g, '').replace(/^[^>]*>|<$/g, ''),
+  '\u25BC2');
 eq('Pinned kolom staat één keer per taakrij plus één keer in de header', count(markup, /data-grid-pinned="true"/g), 4);
 
 const rtlMarkup = renderToStaticMarkup(createElement(DataGridCore, {
