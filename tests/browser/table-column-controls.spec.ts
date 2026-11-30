@@ -174,6 +174,8 @@ test('kolomkop: verplaatsen, verbreden, passend maken, vastzetten en verwijderen
   await header(page, surface, 'task.time.totalFloat').click({ button: 'right' });
   const menu = page.getByRole('menu', { name: /^(Total float|Totale speling)$/ });
   await expect(menu.getByRole('menuitem')).toHaveText([
+    /^(Sort ascending|Oplopend sorteren)$/,
+    /^(Sort descending|Aflopend sorteren)$/,
     /^(Pin|Vastzetten)$/,
     /^(Auto fit|Automatisch passend maken)$/,
     /^(Remove|Verwijderen): (Total float|Totale speling)$/,
@@ -191,7 +193,7 @@ test('kolomkop: verplaatsen, verbreden, passend maken, vastzetten en verwijderen
   expect(await undoDepth(page)).toBe(depth);
 
   await header(page, surface, 'task.time.totalFloat').click({ button: 'right' });
-  await expect(menu.getByRole('menuitem').first()).toHaveText(/^(Unpin|Losmaken)$/);
+  await expect(menu.getByRole('menuitem', { name: /^(Unpin|Losmaken)$/ })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
 
@@ -219,6 +221,31 @@ test('kolomkop: verplaatsen, verbreden, passend maken, vastzetten en verwijderen
   expect(await widthOf(page, surface, 'task.name')).toBe(240);
   expect((await storeColumns(page, surface)).every(column => !column.pinned)).toBe(true);
   expect((await state(page)).tasks.map(task => task.name)).toEqual(['Ruwbouw', 'Afbouw']);
+
+  const shownNames = () => page.evaluate(() => window.__OPS__!.store.getState().viewRows
+    .flatMap(row => (row.kind === 'task' ? [row.task.name] : [])));
+  const nameHeader = header(page, surface, 'task.name');
+  depth = await undoDepth(page);
+  await expect(nameHeader).toHaveAttribute('aria-sort', 'none');
+  await nameHeader.locator('.task-grid-column-label').click();
+  await expect.poll(shownNames).toEqual(['Afbouw', 'Ruwbouw']);
+  await expect(nameHeader).toHaveAttribute('aria-sort', 'ascending');
+  await nameHeader.locator('.task-grid-column-label').click();
+  await expect.poll(shownNames).toEqual(['Ruwbouw', 'Afbouw']);
+  await expect(nameHeader).toHaveAttribute('aria-sort', 'descending');
+  await header(page, surface, 'task.time.start').click({ modifiers: ['Shift'] });
+  await expect(header(page, surface, 'task.time.start').locator('.task-grid-column-sort')).toHaveText(/2$/);
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().view.sort.length)).toBe(2);
+  await nameHeader.click({ button: 'right' });
+  const nameMenu = page.getByRole('menu', { name: /^(Name|Naam|Task name|Taaknaam)$/ });
+  await nameMenu.getByRole('menuitem', { name: /^(Clear sort on this column|Sortering op deze kolom wissen)$/ }).click();
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().view.sort))
+    .toEqual([{ field: { src: 'builtin', key: 'start' }, dir: 'asc' }]);
+  await header(page, surface, 'task.time.start').locator('.task-grid-column-label').click();
+  await header(page, surface, 'task.time.start').locator('.task-grid-column-label').click();
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().view.sort)).toEqual([]);
+  await expect(nameHeader).toHaveAttribute('aria-sort', 'none');
+  expect(await undoDepth(page)).toBe(depth);
 });
 
 test('takenlijst naast de Gantt: eigen plus en eigen kolommen; het lint opent de kiezer van de Tabel', async ({ page, ops: _ops }) => {

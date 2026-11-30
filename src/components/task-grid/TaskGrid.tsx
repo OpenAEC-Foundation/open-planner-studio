@@ -20,7 +20,7 @@ import { isAutoCalcHeld, onAutoCalcReleased } from '@/state/editHold';
 import { ColumnChooser, type ColumnChooserLabels, type TaskGridColumnOption } from './ColumnChooser';
 import { DataGridCore, type DataGridCoreProps } from './DataGridCore';
 import { TASK_GRID_CHOOSER_STRIP } from '@/engine/taskGrid/scrollExtent';
-import type { DataGridColumnModel, DataGridLabels } from './taskGridContext';
+import type { DataGridColumnModel, DataGridColumnSort, DataGridLabels } from './taskGridContext';
 
 const AUTO_FIT_DELAY_MS = 250;
 
@@ -72,6 +72,7 @@ export interface TaskGridProps extends CoreProps {
   chooserOpen?: boolean;
   onChooserOpenChange?: (open: boolean) => void;
   chooserExternalToggleSelector?: string;
+  columnSort?: (columnId: TaskColumnId) => DataGridColumnSort | null | undefined;
 }
 
 export function TaskGrid({
@@ -91,6 +92,7 @@ export function TaskGrid({
   chooserOpen,
   onChooserOpenChange,
   chooserExternalToggleSelector,
+  columnSort,
   ...coreProps
 }: TaskGridProps) {
   const [previewWidths, setPreviewWidths] = useState<ReadonlyMap<TaskColumnId, number>>(
@@ -117,8 +119,9 @@ export function TaskGrid({
       width: previewWidths.get(preference.id) ?? preference.width,
       pinned: preference.pinned,
       align: option.align,
+      sort: columnSort?.(preference.id),
     }];
-  }), [surfacePreferences.columns, optionsById, previewWidths]);
+  }), [surfacePreferences.columns, optionsById, previewWidths, columnSort]);
 
   const allowAction = () => beforeColumnAction?.() !== false;
 

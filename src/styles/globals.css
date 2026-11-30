@@ -97,6 +97,17 @@
   user-select: none;
 }
 
+.task-grid-column-header[data-grid-sortable="true"] {
+  cursor: pointer;
+}
+
+.task-grid-column-sort {
+  flex: none;
+  margin-inline-start: 4px;
+  color: var(--theme-accent);
+  letter-spacing: 0;
+}
+
 .task-grid-column-label,
 .task-grid-cell-content,
 .task-grid-group-label {

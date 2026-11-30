@@ -28,8 +28,8 @@ function count(markup: string, pattern: RegExp): number {
 
 const columns: DataGridColumnModel[] = [
   { id: taskColumnId('task.wbsCode'), label: 'WBS', width: 80, pinned: true },
-  { id: taskColumnId('task.name'), label: 'Taaknaam', width: 220, pinned: false },
-  { id: taskColumnId('task.time.totalFloat'), label: 'Speling', width: 90, pinned: false },
+  { id: taskColumnId('task.name'), label: 'Taaknaam', width: 220, pinned: false, sort: { dir: 'desc', level: 2, levels: 2 } },
+  { id: taskColumnId('task.time.totalFloat'), label: 'Speling', width: 90, pinned: false, sort: null },
 ];
 const rows: DataGridRowModel[] = [
   { kind: 'data', rowKey: 'r-a', depth: 0 },
@@ -56,6 +56,7 @@ const markup = renderToStaticMarkup(createElement(DataGridCore, {
     viewportHeight: 300,
     viewportWidth: 500,
     scrollTop: 0,
+    onSortColumn: () => undefined,
     getCell: (row, column) => ({
       text: `${row.rowKey}:${column.label}`,
       readOnly: column.id === columns[2].id,
@@ -73,6 +74,10 @@ const markup = renderToStaticMarkup(createElement(DataGridCore, {
       pinColumn: 'Links vastzetten',
       unpinColumn: 'Links losmaken',
       autoFitColumn: 'Breedte automatisch',
+      sortColumn: label => `Sorteren op ${label}`,
+      sortAscending: 'Oplopend sorteren',
+      sortDescending: 'Aflopend sorteren',
+      clearSort: 'Sortering wissen',
     },
   }));
 
@@ -105,6 +110,10 @@ eq('Actieve foutcel is gekoppeld aan zijn fouttekst',
   markup.includes('aria-invalid="true"') && markup.includes('aria-describedby="grid-error-r-c-name"'), true);
 eq('Grid heeft exact één bescheiden live region met de actieve fout',
   count(markup, /aria-live="polite"/g) === 1 && markup.includes('Naam is ongeldig'), true);
+eq('Gesorteerde kolomkop meldt aria-sort descending', markup.includes('aria-sort="descending"'), true);
+eq('Sorteerbare maar ongesorteerde kolomkop meldt aria-sort none', count(markup, /aria-sort="none"/g), 1);
+eq('Kolom zonder sorteerveld krijgt geen aria-sort', count(markup, /aria-sort=/g), 2);
+eq('Sorteerpijl toont het niveau bij meer niveaus', markup.includes('data-grid-sort-dir="desc"') && markup.includes('\u25BC<!-- -->2'), true);
 eq('Pinned kolom staat één keer per taakrij plus één keer in de header', count(markup, /data-grid-pinned="true"/g), 4);
 
 const rtlMarkup = renderToStaticMarkup(createElement(DataGridCore, {
@@ -127,6 +136,10 @@ const rtlMarkup = renderToStaticMarkup(createElement(DataGridCore, {
     pinColumn: 'تثبيت إلى اليسار',
     unpinColumn: 'إلغاء التثبيت',
     autoFitColumn: 'ملاءمة تلقائية',
+    sortColumn: label => `${label} فرز`,
+    sortAscending: 'فرز تصاعدي',
+    sortDescending: 'فرز تنازلي',
+    clearSort: 'مسح الفرز',
   },
 }));
 eq('RTL-grid houdt de fysieke kolom- en scrollrichting links-naar-rechts',

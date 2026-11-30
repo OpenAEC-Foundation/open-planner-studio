@@ -8,6 +8,13 @@ export interface DataGridColumnModel {
   width: number;
   pinned: boolean;
   align?: 'start' | 'center' | 'end';
+  sort?: DataGridColumnSort | null;
+}
+
+export interface DataGridColumnSort {
+  dir: 'asc' | 'desc';
+  level: number;
+  levels: number;
 }
 
 export interface DataGridDataRowModel {
@@ -59,6 +66,10 @@ export interface DataGridLabels {
   pinColumn: string;
   unpinColumn: string;
   autoFitColumn: string;
+  sortColumn: (label: string) => string;
+  sortAscending: string;
+  sortDescending: string;
+  clearSort: string;
 }
 
 export interface TaskGridContextValue {
