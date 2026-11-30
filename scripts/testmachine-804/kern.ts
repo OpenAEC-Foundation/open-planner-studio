@@ -22,6 +22,8 @@ import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
 import { projectIfcSchema } from '@/types/project';
 import { classify } from '@/services/ifc/foreign/classify';
 import { goneStepIds } from '@/services/ifc/foreign/changeList';
+import { PROP } from '@/services/ifc/ifcPsets';
+import { DAY_MEASURE_DURATIONS_PROP, DAY_MEASURE_LAGS_PROP, EXACT_FLOAT_PROP, EXACT_MINUTES_PROP, EXACT_MINUTE_LAGS_PROP } from '@/services/ifc/dayMeasureIo';
 
 export const ROOT = process.cwd();
 
@@ -473,18 +475,40 @@ function canonJson(v: unknown): unknown {
   return v;
 }
 
+export const JSON_EIGENSCHAPPEN: ReadonlySet<string> = new Set([
+  PROP.TaskTypes.TaskTypes, PROP.StructureMeta.structure, PROP.Library.pool, PROP.Baselines.Baselines,
+  PROP.Baselines.TaskGuids, PROP.Baselines.ComparedBaselineIds, PROP.SchedulingOptions.SchedulingOptions,
+  PROP.SchedulingProfile.SchedulingProfile, PROP.Calendar.LibraryOrigin, PROP.Calendar.WorkingExceptionKeysV1,
+  PROP.Calendar.WorkingExceptionIds, PROP.Calendar.P6NonWorkPenaltyDates,
+  PROP.Sequences.P6StartAtPredecessorFinishBoundarySequenceGuids, PROP.Resource.LibraryOrigin, PROP.Timephased.Windows,
+  PROP.DurationWalks.DurationWalks, PROP.ExternalLink.Links, PROP.TaskNotes.Notes, PROP.Splits.Splits, PROP.Contours.Contours,
+  DAY_MEASURE_DURATIONS_PROP, EXACT_MINUTES_PROP, DAY_MEASURE_LAGS_PROP, EXACT_MINUTE_LAGS_PROP, EXACT_FLOAT_PROP,
+]);
+
+const PLANNERSNAAM_SLEUTELS = ['_cfv_', '_acid_', 'xerarchive_prop_', 'xerdoc_prop_'];
+const EIGENSCHAP_KOP = '=IFCPROPERTYSINGLEVALUE(\'';
+const JSON_WAARDE = /^((?:[^']|'')*)',\$,IFCTEXT\('((?:[^']|'')*)'\),\$\);$/;
+
+function draagtJson(identiteit: string, naam: string): boolean {
+  const sleutel = identiteit.slice('#IFCPROPERTYSINGLEVALUE:'.length);
+  return JSON_EIGENSCHAPPEN.has(naam) && !PLANNERSNAAM_SLEUTELS.some(p => sleutel.startsWith(p));
+}
+
+const SCHRIJFTIJD = /^(#IFCPROPERTYSINGLEVALUE:_ps_(?:createdat|modifiedat)=IFCPROPERTYSINGLEVALUE\('(?:CreatedAt|ModifiedAt)',\$,IFCTEXT\(')[^']*('\),\$\);)$/;
+
 function canonRegel(regel: string): string {
-  return regel
-    .replace(/(IFCPROPERTYSINGLEVALUE\('(?:CreatedAt|ModifiedAt)',\$,IFCTEXT\(')[^']*(')/g, '$1<tijd>$2')
-    .replace(/IFCTEXT\('((?:[^']|'')*)'\)/g, (heel, payload: string) => {
-      const tekst = payload.replace(/''/g, "'");
-      try {
-        const parsed: unknown = JSON.parse(tekst);
-        return `IFCTEXT('${JSON.stringify(canonJson(parsed)).replace(/'/g, "''")}')`;
-      } catch {
-        return heel;
-      }
-    });
+  const tijd = regel.replace(SCHRIJFTIJD, '$1<tijd>$2');
+  if (!tijd.startsWith('#IFCPROPERTYSINGLEVALUE:')) return tijd;
+  const kop = tijd.indexOf(EIGENSCHAP_KOP);
+  if (kop < 0) return tijd;
+  const m = JSON_WAARDE.exec(tijd.slice(kop + EIGENSCHAP_KOP.length));
+  if (!m || !draagtJson(tijd.slice(0, kop), m[1].replace(/''/g, "'"))) return tijd;
+  try {
+    const parsed: unknown = JSON.parse(m[2].replace(/''/g, "'"));
+    return `${tijd.slice(0, kop)}${EIGENSCHAP_KOP}${m[1]}',$,IFCTEXT('${JSON.stringify(canonJson(parsed)).replace(/'/g, "''")}'),$);`;
+  } catch {
+    return tijd;
+  }
 }
 
 function regelTellingen(tekst: string): Map<string, number> {
@@ -601,7 +625,18 @@ function zelfdeBytes(a: Uint8Array, b: Uint8Array): boolean {
   return true;
 }
 
-export type Vertrekrecht = ReadonlyMap<number, ReadonlySet<number>>;
+export type LedenPerRelatie = ReadonlyMap<number, ReadonlySet<number>>;
+
+export interface Vertrekrecht {
+  readonly moet: LedenPerRelatie;
+  readonly mag: LedenPerRelatie;
+}
+
+export const GEEN_VERTREK: Vertrekrecht = { moet: new Map(), mag: new Map() };
+
+export function vertrekVast(moet: LedenPerRelatie): Vertrekrecht {
+  return { moet, mag: moet };
+}
 
 interface Lid { readonly id: number; readonly van: number; readonly tot: number }
 
@@ -663,54 +698,115 @@ function isStepSpatie(c: number): boolean {
   return c === 32 || c === 9 || c === 10 || c === 13;
 }
 
+export type Oordeel =
+  | { readonly soort: 'gelijk' }
+  | { readonly soort: 'ingekort'; readonly vertrokken: readonly number[] }
+  | { readonly soort: 'fout'; readonly reden: string };
+
 export interface VreemdeRegel {
   readonly vervallen: ReadonlySet<number>;
+  readonly verplichtVervallen: ReadonlySet<number>;
   verwacht(rij: number): string | null;
+  oordeel(rij: number, uitvoer: Uint8Array, uitIndex: StepIndex, uitRij: number): Oordeel;
 }
 
-export function vreemdeRegel(bytes: Uint8Array, index: StepIndex, classes: Uint8Array, verdwenen: ReadonlySet<number>, vertrek: Vertrekrecht): VreemdeRegel {
+function geknipt(bytes: Uint8Array, index: StepIndex, rij: number, d: StukDelen, eruit: readonly ReadonlySet<number>[]): string {
+  const knippen = d.lijsten.flatMap((lijst, l) => {
+    const eerste = lijst.findIndex((_, n) => !eruit[l].has(n));
+    return lijst.flatMap((lid, n) => {
+      if (!eruit[l].has(n)) return [];
+      return n < eerste ? [[lid.van, lijst[n + 1].van]] : [[lijst[n - 1].tot, lid.tot]];
+    });
+  }).sort((a, b) => a[0] - b[0]);
+  let uit = '', vanaf = index.start(rij);
+  for (const [van, tot] of knippen) {
+    uit += latin1(bytes.subarray(vanaf, Math.max(vanaf, van)));
+    vanaf = Math.max(vanaf, tot);
+  }
+  return uit + latin1(bytes.subarray(vanaf, index.end(rij)));
+}
+
+function verwijderdePlekken(bron: readonly Lid[], uit: readonly Lid[]): Set<number> | null {
+  const eruit = new Set<number>();
+  let k = 0;
+  bron.forEach((lid, n) => {
+    if (k < uit.length && uit[k].id === lid.id) k++;
+    else eruit.add(n);
+  });
+  return k === uit.length ? eruit : null;
+}
+
+export function vreemdeRegel(
+  bytes: Uint8Array, index: StepIndex, classes: Uint8Array, verdwenen: ReadonlySet<number>, vertrek: Vertrekrecht,
+  inUitvoer: (id: number) => boolean = () => true,
+): VreemdeRegel {
   const delen = new Map<number, StukDelen>();
   for (let i = 0; i < index.count; i++) if (index.isEntity(i) && classes[i] >= 2) delen.set(i, stukDelen(bytes, index, i));
   const weg = new Set(verdwenen);
   const vervallen = new Set<number>();
-  const magWeg = (rel: number, lid: number) => weg.has(lid) || vertrek.get(rel)?.has(lid) === true;
+  const verplichtVervallen = new Set<number>();
+  const moetWeg = (rel: number, lid: number) => weg.has(lid) || vertrek.moet.get(rel)?.has(lid) === true;
+  const magWeg = (rel: number, lid: number) => moetWeg(rel, lid) || vertrek.mag.get(rel)?.has(lid) === true;
   for (let veranderd = true; veranderd;) {
     veranderd = false;
     for (const [i, d] of delen) {
       const rel = Number(index.id(i));
       if (vervallen.has(rel)) continue;
-      const valt = d.enkel.some(r => weg.has(r)) || d.lijsten.some(l => l.length > 0 && l.every(lid => magWeg(rel, lid.id)));
-      if (!valt) continue;
+      const verplicht = d.enkel.some(r => weg.has(r)) || d.lijsten.some(l => l.length > 0 && l.every(lid => moetWeg(rel, lid.id)));
+      const toegestaan = !inUitvoer(rel) && d.lijsten.some(l => l.length > 0 && l.every(lid => magWeg(rel, lid.id)));
+      if (!verplicht && !toegestaan) continue;
       vervallen.add(rel);
+      if (verplicht) verplichtVervallen.add(rel);
       weg.add(rel);
       veranderd = true;
     }
   }
   return {
     vervallen,
+    verplichtVervallen,
     verwacht(rij: number): string | null {
       const d = delen.get(rij);
       const rel = Number(index.id(rij));
       if (!d || vervallen.has(rel) || d.overig.some(r => weg.has(r))) return null;
-      const knippen = d.lijsten.flatMap(lijst => {
-        const eerste = lijst.findIndex(lid => !magWeg(rel, lid.id));
-        return lijst.flatMap((lid, n) => {
-          if (!magWeg(rel, lid.id)) return [];
-          return n < eerste ? [[lid.van, lijst[n + 1].van]] : [[lijst[n - 1].tot, lid.tot]];
-        });
-      }).sort((a, b) => a[0] - b[0]);
-      if (knippen.length === 0) return null;
-      let uit = '', vanaf = index.start(rij);
-      for (const [van, tot] of knippen) {
-        uit += latin1(bytes.subarray(vanaf, Math.max(vanaf, van)));
-        vanaf = Math.max(vanaf, tot);
+      const eruit = d.lijsten.map(lijst => new Set(lijst.flatMap((lid, n) => (moetWeg(rel, lid.id) ? [n] : []))));
+      return eruit.some(e => e.size > 0) ? geknipt(bytes, index, rij, d, eruit) : null;
+    },
+    oordeel(rij: number, uitvoer: Uint8Array, uitIndex: StepIndex, uitRij: number): Oordeel {
+      const rel = Number(index.id(rij));
+      const bronTekst = latin1(bytes.subarray(index.start(rij), index.end(rij)));
+      const uitTekst = latin1(uitvoer.subarray(uitIndex.start(uitRij), uitIndex.end(uitRij)));
+      if (vervallen.has(rel)) return { soort: 'fout', reden: 'vervalt volgens §4.7 maar staat er nog' };
+      const d = delen.get(rij);
+      if (!d) return bronTekst === uitTekst ? { soort: 'gelijk' } : { soort: 'fout', reden: 'gewijzigd' };
+      const verplicht = d.lijsten.flatMap(lijst => lijst.filter(lid => moetWeg(rel, lid.id)).map(lid => lid.id));
+      if (bronTekst === uitTekst) {
+        return verplicht.length === 0 ? { soort: 'gelijk' } : { soort: 'fout', reden: `houdt ${verplicht.map(id => `#${id}`).join(',')}, dat moest vertrekken` };
       }
-      return uit + latin1(bytes.subarray(vanaf, index.end(rij)));
+      if (d.overig.some(r => weg.has(r))) return { soort: 'fout', reden: 'gewijzigd, en een verwijzing buiten een zuivere ledenlijst verdween' };
+      const u = stukDelen(uitvoer, uitIndex, uitRij);
+      if (u.lijsten.length !== d.lijsten.length) return { soort: 'fout', reden: 'gewijzigd: andere ledenlijsten' };
+      const eruit: Set<number>[] = [];
+      const vertrokken: number[] = [];
+      for (let l = 0; l < d.lijsten.length; l++) {
+        const plekken = verwijderdePlekken(d.lijsten[l], u.lijsten[l]);
+        if (!plekken) return { soort: 'fout', reden: 'gewijzigd: een ledenlijst kreeg een ander of nieuw lid' };
+        if (plekken.size === d.lijsten[l].length) return { soort: 'fout', reden: 'een ledenlijst raakte leeg terwijl het stuk bleef staan' };
+        for (const n of plekken) {
+          const lid = d.lijsten[l][n].id;
+          if (!magWeg(rel, lid)) return { soort: 'fout', reden: `lid #${lid} vertrok zonder vertrekrecht` };
+          vertrokken.push(lid);
+        }
+        const blijft = d.lijsten[l].filter((lid, n) => !plekken.has(n) && moetWeg(rel, lid.id));
+        if (blijft.length > 0) return { soort: 'fout', reden: `houdt ${blijft.map(lid => `#${lid.id}`).join(',')}, dat moest vertrekken` };
+        eruit.push(plekken);
+      }
+      if (geknipt(bytes, index, rij, d, eruit) !== uitTekst) return { soort: 'fout', reden: 'gewijzigd buiten de vertrokken leden' };
+      return { soort: 'ingekort', vertrokken };
     },
   };
 }
 
-export function oraakel2(bron: BronKern, uitvoer: Uint8Array, verdween: ReadonlySet<number> = new Set(), vertrek: Vertrekrecht = new Map()): Oraakel2Resultaat {
+export function oraakel2(bron: BronKern, uitvoer: Uint8Array, verdween: ReadonlySet<number> = new Set(), vertrek: Vertrekrecht = GEEN_VERTREK): Oraakel2Resultaat {
   const leeg = leegOraakel2();
   const si = scanForeignStep(bron.bytes);
   const classes = bron.classes;
@@ -723,7 +819,13 @@ export function oraakel2(bron: BronKern, uitvoer: Uint8Array, verdween: Readonly
     return { ...leeg, vanToepassing: true, ok: false, diffKind: 'scanner-uitvoer', signatuur: [`scanner weigert de uitvoer: ${melding}`], voorbeelden: [melding] };
   }
   const oc = classify(oi);
-  const regel = vreemdeRegel(bron.bytes, si, classes, verdween, vertrek);
+  const outPerId = new Map<string, number>();
+  for (let j = 0; j < oi.count; j++) {
+    if (!oi.isEntity(j)) continue;
+    const id = oi.id(j);
+    if (!outPerId.has(id)) outPerId.set(id, j);
+  }
+  const regel = vreemdeRegel(bron.bytes, si, classes, verdween, vertrek, id => outPerId.has(String(id)));
   const signatuur: string[] = [];
   const ontbrekend: string[] = [];
   const gewijzigd: string[] = [];
@@ -757,12 +859,6 @@ export function oraakel2(bron: BronKern, uitvoer: Uint8Array, verdween: Readonly
       signatuur.push(`niet-entiteit stuk ${k + 1} (${si.kind(sp[k])}) bron=<${b}> uitvoer=<${o}>`);
     }
   }
-  const outPerId = new Map<string, number>();
-  for (let j = 0; j < oi.count; j++) {
-    if (!oi.isEntity(j)) continue;
-    const id = oi.id(j);
-    if (!outPerId.has(id)) outPerId.set(id, j);
-  }
   const bronPerId = new Set<string>();
   for (let i = 0; i < si.count; i++) {
     if (!si.isEntity(i)) continue;
@@ -788,20 +884,14 @@ export function oraakel2(bron: BronKern, uitvoer: Uint8Array, verdween: Readonly
       }
       continue;
     }
-    const outChunkTekst = latin1(uitvoer.subarray(oi.start(j), oi.end(j)));
-    const verwacht = regel.vervallen.has(Number(id)) ? null : regel.verwacht(i);
-    if (regel.vervallen.has(Number(id)) || (verwacht !== null && outChunkTekst === bronChunkTekst)) {
-      const reden = regel.vervallen.has(Number(id)) ? 'vervalt volgens §4.7 maar staat er nog' : 'houdt een lid dat moest vertrekken';
-      gewijzigd.push(`${label} — ${reden}`);
-      signatuur.push(`gewijzigd #${id} (${si.type(i)}) ${reden} bron=<${bronChunkTekst}> uitvoer=<${outChunkTekst}>`);
-    } else if (si.type(i) !== oi.type(j) || bronChunkTekst !== outChunkTekst) {
-      if (outChunkTekst === verwacht) {
-        toegestaan++;
-        verklaard.push(`${label} — alleen de leden met vertrekrecht uit de ledenlijst`);
-      } else {
-        gewijzigd.push(label);
-        signatuur.push(`gewijzigd #${id} (${si.type(i)}) bron=<${bronChunkTekst}> uitvoer=<${outChunkTekst}>`);
-      }
+    const oordeel = regel.oordeel(i, uitvoer, oi, j);
+    if (oordeel.soort === 'fout') {
+      const outChunkTekst = latin1(uitvoer.subarray(oi.start(j), oi.end(j)));
+      gewijzigd.push(`${label} — ${oordeel.reden}`);
+      signatuur.push(`gewijzigd #${id} (${si.type(i)}) ${oordeel.reden} bron=<${bronChunkTekst}> uitvoer=<${outChunkTekst}>`);
+    } else if (oordeel.soort === 'ingekort') {
+      toegestaan++;
+      verklaard.push(`${label} — alleen de leden met vertrekrecht uit de ledenlijst (${oordeel.vertrokken.map(v => `#${v}`).join(',')})`);
     }
   }
   for (let j = 0; j < oi.count; j++) {
@@ -896,17 +986,29 @@ export interface FaalSignature {
   message: string | null;
 }
 
-function stabieleReden(melding: string | null, rondeMap: string): string | null {
-  return melding && rondeMap ? melding.split(rondeMap).join('<ronde>') : melding;
+type ReplayContext = Pick<RondeUitkomst, 'rondeMap' | 'ankers'>;
+
+function vervangLangsteEerst(tekst: string, vervanging: ReadonlyMap<string, string>): string {
+  let uit = tekst;
+  for (const [van, naar] of [...vervanging].sort(([a], [b]) => b.length - a.length)) uit = uit.split(van).join(naar);
+  return uit;
 }
 
-export function throwSignature(fase: string, err: unknown, rondeMap = ''): FaalSignature {
+function stabieleReden(melding: string | null, context: string | ReplayContext): string | null {
+  if (!melding) return melding;
+  const { rondeMap, domein } = typeof context === 'string'
+    ? { rondeMap: context, domein: new Map<string, string>() }
+    : { rondeMap: context.rondeMap, domein: context.ankers.domein };
+  return vervangLangsteEerst(rondeMap ? melding.split(rondeMap).join('<ronde>') : melding, domein);
+}
+
+export function throwSignature(fase: string, err: unknown, context: string | ReplayContext = ''): FaalSignature {
   return {
     stage: fase,
     orakel: null,
     diffKind: 'throw',
     code: err instanceof Error ? err.name : 'ONBEKEND',
-    message: stabieleReden(err instanceof Error ? `${err.name}: ${err.message}` : String(err), rondeMap),
+    message: stabieleReden(err instanceof Error ? `${err.name}: ${err.message}` : String(err), context),
   };
 }
 
@@ -914,50 +1016,91 @@ export function verdweenStepIds(stepIds: Readonly<Record<string, number>> | unde
   return goneStepIds(stepIds ?? {}, buildWriteIFCInput(st, 'planOnly'));
 }
 
+export type PlanningStand = Pick<WriteIFCInput, 'tasks' | 'resources' | 'assignments' | 'calendar'>;
+
 export interface VertrekBron {
   readonly bytes: Uint8Array;
   readonly stepIds: Readonly<Record<string, number>>;
-  readonly opened?: { readonly assignments: readonly { readonly taskId: string; readonly resourceId: string }[] };
+  readonly opened?: PlanningStand;
 }
 
-const RELATED_OBJECTS = 4;
-const RELATING_PROCESS = 6;
+type PlanningSoort = 'task' | 'res' | 'cal';
 
-export function vertrekrechten(bron: VertrekBron, eind: Pick<AppState, 'tasks' | 'resources' | 'assignments'>): Vertrekrecht {
-  const uit = new Map<number, Set<number>>();
-  const geopend = bron.opened?.assignments;
-  if (!geopend || geopend.length === 0) return uit;
-  const paar = (taskId: string, resourceId: string) => `${taskId}\u0000${resourceId}`;
-  const eindParen = new Set(eind.assignments.map(a => paar(a.taskId, a.resourceId)));
-  const vertrokken = new Set(geopend.map(a => paar(a.taskId, a.resourceId)).filter(p => !eindParen.has(p)));
-  if (vertrokken.size === 0) return uit;
-  const levend = (soort: 'task' | 'res', ids: readonly { id: string }[]) => {
-    const m = new Map<number, string>();
-    for (const { id } of ids) {
-      const stepId = bron.stepIds[`${soort}:${id}`];
-      if (stepId !== undefined) m.set(stepId, id);
-    }
-    return m;
+interface PlanningObject { readonly soort: PlanningSoort; readonly id: string }
+
+function planningZicht(stand: PlanningStand) {
+  const taken = new Map(stand.tasks.map(t => [t.id, t]));
+  const ploegen = new Map(stand.resources.map(r => [r.id, r]));
+  const inzet = new Map<string, string[]>();
+  for (const a of stand.assignments) inzet.set(a.taskId, [...(inzet.get(a.taskId) ?? []), a.resourceId]);
+  return {
+    bestaat: (o: PlanningObject) => (o.soort === 'task' ? taken.has(o.id) : o.soort === 'res' ? ploegen.has(o.id) : true),
+    ouder: (taak: string) => taken.get(taak)?.parentId ?? null,
+    kinderen: (taak: string): readonly string[] => taken.get(taak)?.childIds ?? [],
+    ingezet: (taak: string): readonly string[] => inzet.get(taak) ?? [],
+    kalender: (o: PlanningObject) => (o.soort === 'task' ? taken.get(o.id)?.calendarId : o.soort === 'res' ? ploegen.get(o.id)?.calendarId : undefined) ?? stand.calendar.id,
   };
-  const taakPerStep = levend('task', eind.tasks);
-  const ploegPerStep = levend('res', eind.resources);
+}
+
+const RELATIEROLLEN: Readonly<Record<string, { readonly relating: number; readonly leden: number }>> = {
+  IFCRELNESTS: { relating: 4, leden: 5 },
+  IFCRELASSIGNSTOPROCESS: { relating: 6, leden: 4 },
+  IFCRELASSIGNSTOCONTROL: { relating: 6, leden: 4 },
+};
+
+const zelfdeVolgorde = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+const aantalIn = (lijst: readonly string[], id: string) => lijst.filter(x => x === id).length;
+
+export function vertrekrechten(bron: VertrekBron, eind: PlanningStand): Vertrekrecht {
+  const moet = new Map<number, Set<number>>();
+  const mag = new Map<number, Set<number>>();
+  if (!bron.opened) return { moet, mag };
+  const objecten = new Map<number, PlanningObject>();
+  for (const [sleutel, stepId] of Object.entries(bron.stepIds)) {
+    const at = sleutel.indexOf(':');
+    const soort = sleutel.slice(0, at);
+    if (objecten.has(stepId) || (soort !== 'task' && soort !== 'res' && soort !== 'cal')) continue;
+    objecten.set(stepId, { soort, id: sleutel.slice(at + 1) });
+  }
+  const was = planningZicht(bron.opened);
+  const nu = planningZicht(eind);
   const index = scanForeignStep(bron.bytes);
   for (let i = 0; i < index.count; i++) {
-    if (!index.isEntity(i) || index.type(i) !== 'IFCRELASSIGNSTOPROCESS') continue;
-    const proces = index.refAt(i, RELATING_PROCESS);
-    const taakId = proces >= 0 ? taakPerStep.get(Number(index.id(proces))) : undefined;
-    if (taakId === undefined) continue;
-    for (const t of index.refsAt(i, RELATED_OBJECTS)) {
-      const lid = Number(index.id(t));
-      const ploegId = ploegPerStep.get(lid);
-      if (ploegId === undefined || !vertrokken.has(paar(taakId, ploegId))) continue;
-      const rel = Number(index.id(i));
-      const leden = uit.get(rel) ?? new Set<number>();
-      leden.add(lid);
-      uit.set(rel, leden);
+    if (!index.isEntity(i)) continue;
+    const type = index.type(i);
+    const rollen = RELATIEROLLEN[type];
+    if (!rollen) continue;
+    const rel = Number(index.id(i));
+    const relatingRij = index.refAt(i, rollen.relating);
+    const eigenaar = relatingRij >= 0 ? objecten.get(Number(index.id(relatingRij))) : undefined;
+    const leden = index.refsAt(i, rollen.leden)
+      .map(t => ({ stap: Number(index.id(t)), object: objecten.get(Number(index.id(t))) }))
+      .filter((l): l is { stap: number; object: PlanningObject } => l.object !== undefined && nu.bestaat(l.object));
+    const zet = (doel: Map<number, Set<number>>, kies: (o: PlanningObject) => boolean) => {
+      for (const l of leden) {
+        if (!kies(l.object)) continue;
+        const set = doel.get(rel) ?? new Set<number>();
+        set.add(l.stap);
+        doel.set(rel, set);
+      }
+    };
+    if (type === 'IFCRELNESTS' && eigenaar?.soort === 'task') {
+      const p = eigenaar.id;
+      zet(moet, o => o.soort === 'task' && was.ouder(o.id) === p && nu.ouder(o.id) !== p);
+      if (!zelfdeVolgorde(was.kinderen(p), nu.kinderen(p))) zet(mag, o => o.soort === 'task');
+    } else if (type === 'IFCRELNESTS') {
+      zet(moet, o => o.soort === 'task' && was.ouder(o.id) !== nu.ouder(o.id));
+    } else if (type === 'IFCRELASSIGNSTOPROCESS' && eigenaar?.soort === 'task') {
+      const p = eigenaar.id;
+      zet(moet, o => o.soort === 'res' && aantalIn(was.ingezet(p), o.id) !== aantalIn(nu.ingezet(p), o.id));
+      if (!zelfdeVolgorde(was.ingezet(p), nu.ingezet(p))) zet(mag, o => o.soort === 'res');
+    } else if (type === 'IFCRELASSIGNSTOCONTROL' && eigenaar?.soort === 'cal') {
+      const c = eigenaar.id;
+      zet(moet, o => o.soort !== 'cal' && was.kalender(o) === c && nu.kalender(o) !== c);
     }
   }
-  return uit;
+  for (const [rel, leden] of moet) mag.set(rel, new Set([...(mag.get(rel) ?? []), ...leden]));
+  return { moet, mag };
 }
 
 export interface RondeUitkomst {
@@ -988,6 +1131,7 @@ export interface RondeUitkomst {
   ms: number;
   signature: FaalSignature | null;
   ankers: ReplayAnkers;
+  ankersNa: { ifc: Map<string, string>; ifcx: Map<string, string> };
   rondeMap: string;
 }
 
@@ -1020,6 +1164,7 @@ export function leegUitkomst(): RondeUitkomst {
     ms: 0,
     signature: null,
     ankers: legeAnkers(),
+    ankersNa: { ifc: new Map(), ifcx: new Map() },
     rondeMap: '',
   };
 }
@@ -1028,14 +1173,26 @@ function digest(tekst: string): string {
   return createHash('sha256').update(tekst).digest('hex');
 }
 
-export function vingerafdruk(regels: readonly string[], u: Pick<RondeUitkomst, 'ankers' | 'rondeMap'>): string {
-  const ankers = [...u.ankers.guids];
-  const verankerd = (regel: string): string => {
-    let uit = stabieleReden(regel, u.rondeMap) ?? regel;
-    for (const [guid, anker] of ankers) uit = uit.split(guid).join(anker);
-    return uit;
-  };
-  return digest(JSON.stringify(regels.map(verankerd).sort()));
+export const GLOBALID_GEWIJZIGD = '<GlobalId gewijzigd>';
+
+export function verankerdeRegels(regels: readonly string[], u: Pick<RondeUitkomst, 'ankers' | 'rondeMap'>, naGuids: ReadonlyMap<string, string> = new Map()): string[] {
+  const vervanging = new Map<string, string>(u.ankers.domein);
+  const voorPerAnker = new Map<string, string>();
+  for (const [guid, anker] of u.ankers.guids) {
+    vervanging.set(guid, anker);
+    voorPerAnker.set(anker, guid);
+  }
+  for (const [guid, anker] of naGuids) {
+    if (voorPerAnker.get(anker) === guid) continue;
+    const naam = `${anker}${GLOBALID_GEWIJZIGD}`;
+    const eerder = vervanging.get(guid);
+    vervanging.set(guid, eerder === undefined ? naam : `${eerder}|${naam}`);
+  }
+  return regels.map(regel => vervangLangsteEerst(stabieleReden(regel, u.rondeMap) ?? regel, vervanging)).sort();
+}
+
+export function vingerafdruk(regels: readonly string[], u: Pick<RondeUitkomst, 'ankers' | 'rondeMap'>, naGuids: ReadonlyMap<string, string> = new Map()): string {
+  return digest(JSON.stringify(verankerdeRegels(regels, u, naGuids)));
 }
 
 function onthoudNieuweObjecten(ankers: ReplayAnkers, voor: AppState, na: AppState, edit: EditSpec, res: ToolResultaat): void {
@@ -1051,11 +1208,11 @@ function onthoudNieuweObjecten(ankers: ReplayAnkers, voor: AppState, na: AppStat
 
 export function signatureVan(u: RondeUitkomst): FaalSignature | null {
   if (!u.openOk && !isVerwachteOpenWeigering(u.openCode, u.openError)) {
-    return { stage: 'open', orakel: null, diffKind: 'toolfout', code: u.openCode, message: stabieleReden(u.openError, u.rondeMap) };
+    return { stage: 'open', orakel: null, diffKind: 'toolfout', code: u.openCode, message: stabieleReden(u.openError, u) };
   }
   for (const e of u.editResultaten) {
     if (!e.ok && !isVerwachteBewerkingWeigering(e.code)) {
-      return { stage: `bewerk-${e.tool}`, orakel: null, diffKind: 'toolfout', code: e.code, message: stabieleReden(e.error, u.rondeMap) };
+      return { stage: `bewerk-${e.tool}`, orakel: null, diffKind: 'toolfout', code: e.code, message: stabieleReden(e.error, u) };
     }
   }
   for (const rc of u.rekenControles) {
@@ -1063,21 +1220,21 @@ export function signatureVan(u: RondeUitkomst): FaalSignature | null {
       return {
         stage: `reken-${rc.fase}`, orakel: null,
         diffKind: rc.scheduleError ? 'scheduleError' : 'toolfout',
-        code: rc.code, message: stabieleReden(rc.scheduleError ?? rc.error, u.rondeMap),
+        code: rc.code, message: stabieleReden(rc.scheduleError ?? rc.error, u),
       };
     }
   }
   if (u.exportError && !isVerwachteExportWeigering(u.exportCode, u.exportError)) {
-    return { stage: 'export-ifc', orakel: null, diffKind: 'toolfout', code: u.exportCode, message: stabieleReden(u.exportError, u.rondeMap) };
+    return { stage: 'export-ifc', orakel: null, diffKind: 'toolfout', code: u.exportCode, message: stabieleReden(u.exportError, u) };
   }
-  if (u.ifcxAangevraagd && u.ifcxError) return { stage: 'ifcx-schrijven', orakel: null, diffKind: 'uitvoerfout', code: null, message: stabieleReden(u.ifcxError, u.rondeMap) };
+  if (u.ifcxAangevraagd && u.ifcxError) return { stage: 'ifcx-schrijven', orakel: null, diffKind: 'uitvoerfout', code: null, message: stabieleReden(u.ifcxError, u) };
   if (u.ifcxAangevraagd && !u.ifcxOk && !u.ifcxError) return { stage: 'ifcx-schrijven', orakel: null, diffKind: 'geen-uitvoer', code: null, message: null };
-  if (u.ifcxAangevraagd && !u.heropenIfcxOk) return { stage: 'ifcx-heropenen', orakel: null, diffKind: 'heropenen-mislukt', code: null, message: stabieleReden(u.heropenIfcxError, u.rondeMap) };
+  if (u.ifcxAangevraagd && !u.heropenIfcxOk) return { stage: 'ifcx-heropenen', orakel: null, diffKind: 'heropenen-mislukt', code: null, message: stabieleReden(u.heropenIfcxError, u) };
   if (u.oraakel1Ifc && !u.oraakel1Ifc.ok) {
-    return { stage: 'ifc', orakel: 'oraakel1', diffKind: `${u.heropenIfcOk ? 'regels-afwijken' : 'heropenen-mislukt'}#${vingerafdruk(u.oraakel1Ifc.volledig ?? u.oraakel1Ifc.diffs, u)}`, code: null, message: null };
+    return { stage: 'ifc', orakel: 'oraakel1', diffKind: `${u.heropenIfcOk ? 'regels-afwijken' : 'heropenen-mislukt'}#${vingerafdruk(u.oraakel1Ifc.volledig ?? u.oraakel1Ifc.diffs, u, u.ankersNa.ifc)}`, code: null, message: null };
   }
   if (u.oraakel1Ifcx && !u.oraakel1Ifcx.ok) {
-    return { stage: 'ifcx', orakel: 'oraakel1', diffKind: `${u.heropenIfcxOk ? 'regels-afwijken' : 'heropenen-mislukt'}#${vingerafdruk(u.oraakel1Ifcx.volledig ?? u.oraakel1Ifcx.diffs, u)}`, code: null, message: null };
+    return { stage: 'ifcx', orakel: 'oraakel1', diffKind: `${u.heropenIfcxOk ? 'regels-afwijken' : 'heropenen-mislukt'}#${vingerafdruk(u.oraakel1Ifcx.volledig ?? u.oraakel1Ifcx.diffs, u, u.ankersNa.ifcx)}`, code: null, message: null };
   }
   if (u.oraakel2.vanToepassing && !u.oraakel2.ok) {
     return { stage: 'ifc', orakel: 'oraakel2', diffKind: `${u.oraakel2.diffKind || 'afwijking'}#${vingerafdruk(u.oraakel2.signatuur, u)}`, code: null, message: null };
@@ -1098,6 +1255,7 @@ export interface SpeelOpties {
   vlaggen: boolean;
   pogingsLabel: string;
   foutInjectie?: (fase: string) => Error | null;
+  naHeropenen?: (formaat: 'ifc' | 'ifcx', host: HeadlessHost) => void;
 }
 
 export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
@@ -1173,7 +1331,7 @@ export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
     const voor = canonTekst(st(), basis.ankers);
     const bron = st().ifcSource;
     const verdween = verdweenStepIds(bron?.stepIds, st());
-    const vertrek = bron ? vertrekrechten(bron, st()) : new Map<number, Set<number>>();
+    const vertrek = bron ? vertrekrechten(bron, buildWriteIFCInput(st(), 'planOnly')) : GEEN_VERTREK;
     const ifcPad = join(rondeMap, 'uit.ifc');
     try {
       fase = 'ifc-export';
@@ -1201,14 +1359,16 @@ export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
         if (heropenIfc.ok) {
           fase = 'ifc-herberekenen';
           basis.rekenControles.push(rekenControle(await callTool(hostB, 'planner_get_project_info', {}), 'heropen-ifc'));
+          opts.naHeropenen?.('ifc', hostB);
           fase = 'ifc-planningvergelijken';
-          basis.oraakel1Ifc = oraakel1(voor, canonTekst(hostB.app.store.getState()), 'ifc');
+          const naAnkers: ReplayAnkers = { domein: basis.ankers.domein, guids: basis.ankersNa.ifc };
+          basis.oraakel1Ifc = oraakel1(voor, canonTekst(hostB.app.store.getState(), naAnkers), 'ifc');
         } else {
           basis.oraakel1Ifc = { ok: false, diffs: [`heropenen mislukt: ${heropenIfc.error ?? 'onbekend'}`], ontwerp: [] };
         }
       }
     } catch (err) {
-      basis.signature = throwSignature(fase, err, rondeMap);
+      basis.signature = throwSignature(fase, err, basis);
     }
     if (opts.vlaggen) {
       const ifcxPad = join(rondeMap, 'uit.ifcx');
@@ -1244,8 +1404,10 @@ export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
           fase = 'ifcx-herberekenen';
           basis.rekenControles.push(rekenControle(await callTool(hostC, 'planner_get_project_info', {}), 'heropen-ifcx'));
           basis.heropenIfcxOk = true;
+          opts.naHeropenen?.('ifcx', hostC);
           fase = 'ifcx-planningvergelijken';
-          basis.oraakel1Ifcx = oraakel1(voor, canonTekst(hostC.app.store.getState()), 'ifcx');
+          const naAnkers: ReplayAnkers = { domein: basis.ankers.domein, guids: basis.ankersNa.ifcx };
+          basis.oraakel1Ifcx = oraakel1(voor, canonTekst(hostC.app.store.getState(), naAnkers), 'ifcx');
         }
       } catch (err) {
         if (basis.ifcxOk) {
@@ -1255,7 +1417,7 @@ export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
         } else {
           basis.ifcxError = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
         }
-        basis.signature = basis.signature ?? throwSignature(fase, err, rondeMap);
+        basis.signature = basis.signature ?? throwSignature(fase, err, basis);
       }
     }
     basis.signature = basis.signature ?? signatureVan(basis);
@@ -1263,7 +1425,7 @@ export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
     basis.ms = performance.now() - t0;
     return basis;
   } catch (err) {
-    basis.signature = throwSignature(fase, err, rondeMap);
+    basis.signature = throwSignature(fase, err, basis);
     basis.status = 'FAIL';
     basis.ms = performance.now() - t0;
     return basis;

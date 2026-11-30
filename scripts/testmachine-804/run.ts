@@ -1,10 +1,11 @@
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
   failed, kiesStart, leegUitkomst, mulberry32, speelRonde, shrink, zetBrowserStub,
   type EditSpec, type FaalSignature, type RondeUitkomst, type StartSpec,
 } from './kern';
+import { bewaarFaal } from './artefacten';
 
 function arg(naam: string): string | undefined {
   const i = process.argv.indexOf(naam);
@@ -86,11 +87,6 @@ async function main(): Promise<void> {
   zetBrowserStub();
   const werkRoot = mkdtempSync(join(tmpdir(), 'ops-testmachine-804-'));
   const runsPad = join(out, 'runs.jsonl');
-  let failTeller = 0;
-  for (const naam of readdirSync(out)) {
-    const m = /^fail-(\d+)\.json$/.exec(naam);
-    if (m) failTeller = Math.max(failTeller, Number(m[1]));
-  }
   const pogingen = { teller: 0 };
   try {
     for (let round = 0; round < rounds; round++) {
@@ -143,7 +139,6 @@ async function main(): Promise<void> {
       appendFileSync(runsPad, JSON.stringify(record) + '\n');
       console.log(`ronde ${round}: ${uitkomst.status}${uitkomst.signature ? ` (${uitkomst.signature.stage}/${uitkomst.signature.diffKind}${uitkomst.signature.code ? `/${uitkomst.signature.code}` : ''})` : ''} (${start.soort} ${start.label}, ${uitkomst.edits.length} edits, bewerkt=${uitkomst.bewerkt}, ${Math.round(uitkomst.ms)} ms)`);
       if (failed(uitkomst)) {
-        failTeller++;
         const gekrompen = await shrink(
           { round, start, edits: uitkomst.edits, werkRoot, vlaggen: vlaggenAan, signature: uitkomst.signature! },
           (edits: EditSpec[], label: string) => speelRonde({ round, rng, start, edits, werkRoot, vlaggen: vlaggenAan, pogingsLabel: label }),
@@ -151,9 +146,8 @@ async function main(): Promise<void> {
         );
         const rapp = gekrompen.reproductie ? gekrompen.uitkomst : uitkomst;
         const rappMap = gekrompen.reproductie ? gekrompen.map : uitkomst.rondeMap;
-        const failPad = join(out, `fail-${failTeller}.json`);
-        writeFileSync(failPad, JSON.stringify({
-          nummer: failTeller,
+        const nummer = bewaarFaal(out, n => JSON.stringify({
+          nummer: n,
           seed,
           round,
           vlaggen: vlaggenAan,
@@ -180,12 +174,11 @@ async function main(): Promise<void> {
           replayMap: rappMap,
           pogingen: pogingen.teller,
           timestamp: new Date().toISOString(),
-        }, null, 2));
-        for (const [bron, doel] of [['uit.ifc', 'ifc'], ['uit.ifcx', 'ifcx']] as const) {
-          const pad = join(rappMap, bron);
-          if (existsSync(pad)) copyFileSync(pad, join(out, `fail-${failTeller}.${doel}`));
-        }
-        console.log(`  FAIL fail-${failTeller}.json (minimaal ${gekrompen.edits.length} edits na ${pogingen.teller} pogingen, reproductie=${gekrompen.reproductie})`);
+        }, null, 2), [
+          { bron: join(rappMap, 'uit.ifc'), extensie: 'ifc' },
+          { bron: join(rappMap, 'uit.ifcx'), extensie: 'ifcx' },
+        ]);
+        console.log(`  FAIL fail-${nummer}.json (minimaal ${gekrompen.edits.length} edits na ${pogingen.teller} pogingen, reproductie=${gekrompen.reproductie})`);
       }
     }
   } finally {
