@@ -25,20 +25,23 @@ import { listenWindowDrag } from '@/hooks/listenWindowDrag';
  *  tot mouseup, dan gebeurt er niets en volgt de gewone klik/selectie. */
 export interface TableRowDragCandidate {
   taskId: string;
+  /** Een ingeklapte mijlpalenreeks (#868): de hele reeks verhuist; `taskId` is de kop. */
+  taskIds?: string[];
   startClientX: number;
   startClientY: number;
 }
 
 /** Actieve rijsleep (na de drempel). `dropTarget` is het actuele `moveTaskTo`-doel (null = geen
  *  geldig doel); `hoverRowIndex`/`hoverZone` voeden de indicator op de rij zelf. */
-export interface TableRowDragState {
+interface TableRowDragState {
   taskId: string;
+  taskIds?: string[];
   hoverRowIndex: number | null;
   hoverZone: 'before' | 'after' | 'nest' | null;
   dropTarget: DropTarget | null;
 }
 
-export interface UseTableRowDragOptions {
+interface UseTableRowDragOptions {
   /** De VOLLEDIGE `viewRows` (inclusief groepsrijen) — `resolveDropTarget` indexeert hierin. */
   rows: readonly ViewRow[];
   tasksById: Map<string, Task>;
@@ -169,6 +172,7 @@ export function useTableRowDrag({ rows, tasksById, moveTaskTo, selectedTaskIds, 
       const hover = computeHover(e.clientX, e.clientY, currentCandidate.taskId);
       setDragState({
         taskId: currentCandidate.taskId,
+        ...(currentCandidate.taskIds ? { taskIds: currentCandidate.taskIds } : {}),
         hoverRowIndex: hover?.rowIndex ?? null,
         hoverZone: hover?.zone ?? null,
         dropTarget: hover?.target ?? null,
@@ -177,7 +181,7 @@ export function useTableRowDrag({ rows, tasksById, moveTaskTo, selectedTaskIds, 
 
     const handleMouseUp = () => setCandidate(null);
 
-    return listenWindowDrag({ onMove: handleMouseMove, onUp: handleMouseUp });
+    return listenWindowDrag({ onMove: handleMouseMove, onUp: handleMouseUp, onDocumentSwitch: handleMouseUp });
   }, [candidateActive, candidateRef, optionsRef, computeHover]);
 
   // Opruimen van de "net-gesleept"-vlag, met een EXTRA vangnet dat een canvas niet nodig zou
@@ -268,7 +272,8 @@ export function useTableRowDrag({ rows, tasksById, moveTaskTo, selectedTaskIds, 
         // `moveTasksTo` doet de groep in één undo-stap.
         const groepssleep = options.selectedTaskIds.length > 1
           && options.selectedTaskIds.includes(current.taskId);
-        if (groepssleep) options.moveTasksTo(options.selectedTaskIds, dropTarget);
+        if (current.taskIds) options.moveTasksTo(current.taskIds, dropTarget);
+        else if (groepssleep) options.moveTasksTo(options.selectedTaskIds, dropTarget);
         else options.moveTaskTo(current.taskId, dropTarget);
       }
       // Geen geldig doel ⇒ stille no-op; de store-actie guardt cykels zelf ook nog eens.
@@ -277,17 +282,29 @@ export function useTableRowDrag({ rows, tasksById, moveTaskTo, selectedTaskIds, 
       setDragState(null);
     };
 
-    // Escape annuleert ZONDER mutatie. Capture-fase + stopImmediatePropagation, net als bij het
-    // canvas: anders kan een globale Escape-sneltoets er eerst tussen komen.
+    // Stoppen ZONDER mutatie: bij Escape, en bij een documentwissel (review #1004, ronde 12), want de
+    // verplaatsing hoort bij het document waarin de sleep begon.
+    const stop = () => {
+      if (frame) cancelAnimationFrame(frame);
+      frame = 0;
+      pending = null;
+      setDragState(null);
+    };
+
+    // Escape: capture-fase + stopImmediatePropagation, net als bij het canvas: anders kan een globale
+    // Escape-sneltoets er eerst tussen komen. De muis is nog ingedrukt; de click van het loslaten
+    // mag niets selecteren.
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       e.stopImmediatePropagation();
       optionsRef.current.justDraggedRef.current = true;
       armJustDraggedClear();
-      setDragState(null);
+      stop();
     };
 
-    const stopListening = listenWindowDrag({ onMove: handleMouseMove, onUp: handleMouseUp, onKeyDown: handleKeyDown, keyCapture: true });
+    const stopListening = listenWindowDrag({
+      onMove: handleMouseMove, onUp: handleMouseUp, onKeyDown: handleKeyDown, keyCapture: true, onDocumentSwitch: stop,
+    });
     return () => {
       if (frame) cancelAnimationFrame(frame);
       stopListening();

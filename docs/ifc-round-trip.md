@@ -53,6 +53,55 @@ richtingen:
 Ontbreekt `read`, dan wordt het slot bij het lezen bewust genegeerd (bijvoorbeeld `Name`, dat we uit
 de taak zelf afleiden). Dat is een keuze die je opschrijft, geen omissie.
 
+Zo'n tabel heeft elk type dat de lezer tot planning maakt (#804 fase 2, ontwerp §4.5): `IfcTask` en
+`IfcTaskTime` in `ifcTaskSlots.ts`; het werkplan, het live werkschema, het baselineschema en de werkkalender
+in `ifcWorkControlSlots.ts`; de resources in `ifcResourceSlots.ts`; `IfcRelSequence` en `IfcLagTime` in
+`ifcSequenceSlots.ts`; de zes relatietypen die een eigen relatie kunnen zijn (`IfcRelNests`, `IfcRelAggregates`,
+`IfcRelAssignsToControl`, `IfcRelAssignsToProcess` met `QuantityInProcess`, `IfcRelDeclares`,
+`IfcRelDefinesByProperties`) in `ifcRelationSlots.ts`. Het register `IFC_SLOT_TABLES` (`ifcSlotTables.ts`) noemt ze
+allemaal. De writer schrijft elke regel van zo'n type met `writeSlots` uit de tabel, behalve de relaties: die
+schrijft hij nog met zijn eigen sjablonen. De lezer leest de slots op naam (`TASK_SLOT`,
+`CALENDAR_SLOT`, `SEQUENCE_SLOT`, …); bij een type met een oude eigen lay-out kiest een functie de plekken op de
+argumenten (`taskSlots`, `workControlSlots`, `workCalendarSlots`, `resourceSlots`, `lagTimeSlots`). Een slot dat
+in een lay-out ontbreekt, staat daar op `-1`, ook `PredefinedType` van een werkplan of werkschema na `MergeProjects`.
+Per bronregel geeft `slotTableOf` precies één tabel: een werkschema is de baselinetabel als `isBaselineWorkControl`
+(`ifcWorkControlSlots.ts`, dezelfde herkenning als de lezer en de indeling) ja zegt, anders de livetabel.
+`schemaArgsOf` geeft per bronargument de plek in het schema volgens de plekken die de lay-out van de regel kiest;
+`knownLayout` zegt of dat aantal argumenten een bekende lay-out is: het aantal van het schema, of het aantal van de
+oude vorm van die tabel (`legacyArity`: een werkplan of werkschema met 15, een kalender met 8, een taak met 12, een
+resource met 9; de oude `IfcLagTime` en de vormen na `MergeProjects` hebben het aantal van het schema). De verliescontrole van de merge (`alignment` in `foreign/lossCheck.ts`) gebruikt die plekken. Een
+werkplan, werkschema of kalender vergelijkt zij bij elk aantal argumenten op die plekken (13 en 10 ook, zoals vóór het
+register); een ander type met een onbekend aantal geeft `aantal`. De bronkaart neemt alleen regels in de lay-out van
+het schema op (`inSchemaLayout`), en geen regel met een token dat niet verliesvrij te lezen is (een vervangteken na het
+decoderen, zoals bij een rauwe Latin-1-byte); zo'n stuk houdt de weigering `vreemde-herkomst`.
+
+De oude `IfcLagTime` met verwisselde argumenten vergelijkt zij op slotnaam als de writer de waarde exact zo schrijft:
+de oude tekstduur en de `IFCDURATION` van de writer als dagen met teken (de oude vorm kent alleen dagvormen, `lag-oud`
+in `foreign/durationForms.ts`), en hetzelfde type duur. Dan komt de lag in de vorm van het schema. Schrijft de writer
+de waarde niet exact (`'P0Y0M0.10000000000000001D'` wordt `P0.1D`), dan vergelijkt zij op positie, zoals vóór het
+register, en zet (b) het brontoken terug zolang de planner de lag niet wijzigde: de regel blijft zoals in de bron. Een
+oude vorm die niet op de lijst staat, weigert de duurcontrole al vóór het schrijven (`duur-deels-gelezen`).
+
+Elk slot heeft een **soort** (`ifcSlotSoort.ts`):
+
+- `domein`: de lezer maakt er een domeinveld van (de naam van een taak, de duur, het type relatie);
+- `afgeleid`: de writer rekent het uit andere gegevens (`StatusTime`, de start en het einde van het werkplan);
+- `constant`: de writer schrijft een vaste waarde en de lezer leest het slot niet (`LongDescription`, `Creators`);
+- `verwijzing`: een verwijzing die de writer zelf legt (`TaskTime`, `WorkingTimes`, de taken van een relatie).
+
+Wijkt de soort af bij een stuk van een ander programma, dan staat die in `soortVreemd` (de owner history is
+dan constant). `bronverwijzing` zet een constant slot op de vaste lijst slots waarin een `#`-token uit de bron
+mag blijven staan. `volgt` bindt een afhankelijk slot aan het slot waar het bij hoort (`ObjectType` bij een
+`USERDEFINED`-type). `rol` zegt welk slot van een relatie de relating is en welk de leden; de verliescontrole en de
+merge lezen de posities daaruit (`relationRoles`). Bij openen van een bron met een
+vreemd deel bewaart `ifcSource.sourceSlots` (`foreign/sourceSlots.ts`) de tokens per slotnaam van elk D- en R-stuk
+van een ander programma. De merge kiest er per slot mee tussen het brontoken en de waarde van de writer
+(`foreign/sourceSlotWrite.ts`); wat de kaart niet draagt, weigert de merge (`vreemde-herkomst`). De schrijfbeslissing
+per soort (regels A, B en C) staat op één plek uitgewerkt: `.claude/rules/tauri-ifc.md`. `check-ifc-slotsoorten.ts` eist dat elk slot een soort
+heeft, dat de slots de attributen van het schema volgen (in IFC4X3_ADD2, IFC4X3 en IFC4), dat de vaste lijst
+precies de constante slots bevat die volgens het schema een verwijzing kunnen dragen, en de plekken in de oude
+lay-outs.
+
 ### 2. Een `OPS_`-pset per taak
 
 Voor domeindata waar IFC geen slot voor heeft — constraints en deadlines, externe links, hammock,
@@ -77,6 +126,11 @@ géén descriptor hebben (`OPS_ProjectSettings`, `OPS_Resource`, `OPS_Assignment
 `OPS_ImportProvenance`, …). Die laatste
 hebben een afwijkende vorm — per resource, per kalender, of één blob op het schedule — en delen
 alleen de naam. Schrijf een nieuwe naam dus in `PSET`, nooit als losse string in de writer.
+
+Bij het lezen van `OPS_Resource` telt `Color` alleen als `#rrggbb` (zes hexadecimale cijfers); een andere
+waarde laat de kleur leeg. `ParentGuid` is een vangnet voor het ploeglidmaatschap: de lezer zoekt die GlobalId
+op tussen de resources en zet de ploeg alleen als die nog leeg is, en een `IFCRELNESTS` tussen resources
+overschrijft dat daarna.
 
 Twee dingen om te weten:
 
@@ -108,6 +162,17 @@ blijven. De lezer geeft hem voorrang op het (gemigreerde) `OPS_SchedulingOptions
 (`profileAfterRead` in `schedulingOptionsRead.ts`, migratie in `schedulingProfileMigration.ts`). Een nieuwe
 conventie heeft hier geen extra werk nodig (zie `docs/recepten/conventie.md`).
 
+De eigen taaktypes staan als JSON in `OPS_TaskTypes` (`definitions` en `taskTypeIds`). De lezer trimt id en
+naam van elke definitie en laat een definitie weg met een lege id of naam, een id die al voorkwam of een naam
+die al voorkwam (ongeacht hoofdletters); een taak krijgt haar type alleen via een niet-lege string in
+`taskTypeIds`.
+
+Levert `OPS_StructureMeta` geen enkel activity-code-type en geen enkele custom-field-definitie op (de pset
+ontbreekt, de JSON is corrupt of beide lijsten zijn leeg), dan leest de lezer de definities uit de sjablonen:
+`IFCPROPERTYSETTEMPLATE` `OPS_CustomFields` met `P_SINGLEVALUE`-sjablonen en `OPS_ActivityCodes` met
+`P_ENUMERATEDVALUE`-sjablonen, elk met een nieuwe id. Het veldtype volgt de meeteenheid van het sjabloon, anders
+wordt het `text`.
+
 Verliesloos en simpel, maar het is **ondoorzichtig voor andere programma's**. Gebruik deze route
 alleen als 1 en 2 niet kunnen, en niet omdat het sneller opschiet.
 
@@ -118,19 +183,21 @@ alleen als 1 en 2 niet kunnen, en niet omdat het sneller opschiet.
 1. **Voeg het veld toe** aan het domeintype in `src/types/`.
 2. **Kies een route** (hierboven) en schrijf de descriptor — write én read/apply in dezelfde
    descriptor. Kies je route 3, schrijf dan op waarom 1 en 2 niet konden.
-3. **Vul de fixture** in `tests/planning/check-ifc-roundtrip.ts` met een *onderscheidende* waarde.
+3. **Vul de fixture** in `tests/planning/ifcRoundtripFixture.ts` (de maximaal gevulde fixture van
+   `tests/planning/check-ifc-roundtrip.ts`) met een *onderscheidende* waarde.
    Niet de default: een fixture die toevallig de default draagt, kan een writer die niets schrijft
    niet van een writer die het goed doet onderscheiden.
 4. **Zet het veld in de canon-tabel** van datzelfde bestand: meedoen in de vergelijking, of
    gemotiveerd overslaan.
-5. **Draai `npm run verify`.** Ontbreekt er iets, dan valt het daar om — zie hieronder.
+5. **Geef het veld een plek in IFCX** (hieronder, *IFCX: een nieuw veld moet er ook in*).
+6. **Draai `npm run verify`.** Ontbreekt er iets, dan valt het daar om — zie hieronder.
 
 ## De poort
 
 `tests/planning/check-ifc-roundtrip.ts` is de bewaking, en hij is bewust **zelf-uitbreidend**: een
 nieuw domeinveld dwingt twee expliciete keuzes af, allebei op de compiler.
 
-- **De fixtures zijn `satisfies Required<…>`.** Een nieuw veld op `Task`, `Resource`, `Sequence`,
+- **De fixtures zijn `satisfies Required<…>`** (in `tests/planning/ifcRoundtripFixture.ts`). Een nieuw veld op `Task`, `Resource`, `Sequence`,
   `WorkCalendar`, `Project` of `TaskTime` moet een waarde krijgen, anders compileert de test niet.
   (`WorkCalendar` via een typegetuige: geen echte kalender draagt tegelijk een pauzepatroon en
   `workTime`. `workTime` zelf loopt wél door de vergelijking, via de uurkalender `hourCal`.)
@@ -150,17 +217,113 @@ De test doet daarnaast twee dingen die makkelijk te vergeten zijn:
   anders dan in het schrijvende document (daarna blijft het gelijk; `check-ifc-globalid`). Alle
   kruisverwijzingen worden vóór de vergelijking naar die sleutels herschreven.
 
+## IFCX: een nieuw veld moet er ook in
+
+IFCX (#804, achter de featureflag `ifcx`) schrijft wat STEP na de laadgrens teruggeeft; het profiel staat in
+`docs/ifcx-profiel.md`. Een veld dat STEP bewaart en IFCX niet draagt, laat opslaan als IFCX weigeren: met
+`unsupported` als het veld niet in de lijst van gedragen velden staat (`*_KEYS_CARRIED` in
+`src/services/ifc/ifcx/fields/`), met `self-check` als het er wel staat maar niet terugkomt. Daarom krijgt een
+nieuw veld ook een plek in IFCX:
+
+- **Een veld op project, taak, kalender of relatie** krijgt een veld in het precieze attribuut, in het veldbestand
+  van zijn gebied in `src/services/ifc/ifcx/fields/` (bijvoorbeeld `taskScheduleFields.ts` voor de constraints en
+  werkregels), met een vorm voor elke waarde die STEP teruggeeft. Het veldbestand staat met één regel in de lijst
+  van de kern (`TASK_FIELDS`, `DOCUMENT_FIELDS`, `CALENDAR_FIELDS`, `SEQUENCE_FIELDS`). Een gedeelde projectie
+  (`openaec::planning::`) alleen waar IFC er woorden voor heeft.
+- **Een nieuw veld in `IFC_SAVE_KEYS`** (`src/state/ifcSaveInput.ts`) is een compileerfout tot het een plek heeft in
+  `IFCX_PLACE_OF_SAVE_KEY` (`src/services/ifc/ifcx/saveKeyPlaces.ts`): de sleutels van de schrijverinvoer die het
+  draagt, of een benoemde uitzondering (alleen het P6-bronarchief en wat daaruit volgt, en wat de STEP-schrijver
+  niet krijgt).
+- **De proeven.** De waarde komt in `maximalPlan` van `tests/planning/check-ifcx-kern.ts` (dan doen de veldproef,
+  de mutatieproef en de proef die elk precies veld weghaalt het werk) en in de fixture hierboven. De
+  volledigheidspoort `tests/planning/check-ifcx-velden.ts` eist dat elk voorbeeld in `public/examples`, de bestanden
+  van oudere releases in `tests/planning/fixtures/oude-tags/` en de fixture als IFCX opslaan en openen als de eerste
+  STEP-lezing na de laadgrens, ook geopend in de app met de opslaginvoer van Ctrl+S, en dat een code, een eigen veld en
+  een werkregel die in de app zijn toegevoegd na heropenen en opnieuw opslaan gelijk zijn aan STEP.
+
+## IFCX: de bronverwijzing naar een los model
+
+`ifcxReferences` (`modelSource`, `elementLinks`, `sourcePaths`, `baselineStarts`) is een documentveld
+(`src/state/documentContract.ts`, veld `ifcxReferences` met snapshot `data`): het reist mee bij opslaan,
+heropenen, kopiëren en crashherstel, en bij openen van een IFCX-bestand vult `openIfcx`
+(`src/services/ifc/ifcxOpen.ts`) het uit de lezing. In de opslag staat het alleen bij IFCX:
+`IFCX_PLACE_OF_SAVE_KEY` (`src/services/ifc/ifcx/saveKeyPlaces.ts`) wijst de sleutel `ifcxReferences` van
+`IFC_SAVE_KEYS` (`src/state/ifcSaveInput.ts`) naar de attributen `openaec::ops::modelSource` en
+`openaec::links`, en `prepareDocumentWrite` (`src/state/prepareIfcOutput.ts`) geeft de verwijzingen alleen mee
+bij formaat `ifcx`.
+
+Per veld loopt de route door het bestand anders:
+
+- `modelSource` en `elementLinks` bewaart `savedModelReferences` (`src/services/ifc/ifcx/modelReferences.ts`,
+  aangeroepen in `filePlanning` in `src/services/ifc/ifcx/ifcxWriter.ts`): `modelSource` op het werkplan en per
+  taak `openaec::links` met `relation: "schedules"` (`composeIfcxDocument` in
+  `src/services/ifc/ifcx/projection.ts`). De lezer leest ze terug (`src/services/ifc/ifcx/ifcxReader.ts`,
+  koppelingen met `found: false`) en de zelfcontrole vergelijkt juist deze twee velden afgezonderlijk met de
+  teruggelezen waarden (`selfCheckDifferences` in `src/services/ifc/ifcx/selfCheck.ts`).
+- `sourcePaths` loopt via de entrypaden: `filePlanning` bewaart ze per GlobalId (`ifcxWriter.ts`), de projectie
+  zet ze via die GlobalId op hun eigen plek (`pathsOf` in `projection.ts`), en de lezer leest ze terug als
+  `sourcePaths` (`uniquePathGlobalId` in `ifcxReader.ts`; afgeweken paden staan alleen toe in profiel `1.2.0`
+  met een `modelSource` in het bestand, `sourcePathsAllowed` in `ifcxReader.ts`).
+- `baselineStarts` loopt via het gedeelde baseline-attribuut: `filePlanning` bewaart per baseline-id de start
+  waarvan de precieze kant er geen heeft (`ifcxWriter.ts`, `baselineStart` in `src/types/baseline.ts`), de
+  projectie schrijft die als gedeelde `start` (`sourceStart` in `projection.ts`), en de lezer leest een
+  gedeelde `start` zonder precieze start terug als `baselineStarts` (`ifcxReader.ts`).
+- In de zelfcontrole gaan `sourcePaths` en `baselineStarts` mee met de planning (`selfCheck.ts`).
+
+Bij heropenen zijn bronidentiteit, hashcontrole en inhoudscontrole drie aparte controles:
+
+- **Sessiereferentie.** `findIfcxModel` (`src/services/ifc/ifcxModelSession.ts`) zoekt het model naast het
+  planningsbestand (het eigen planbestand is geen kandidaat) of tussen de bekende handles op naam. Vindt het
+  geen bestand met de juiste hash, dan bewaart het de eerste kandidaat als sessiereferentie zonder geladen
+  elementen (`bindIfcxModel` zonder `elements`).
+- **Hashcontrole.** Alleen als de SHA-256 van de modelbytes gelijk is aan `modelSource.sha256` bindt
+  `findIfcxModel` het model met zijn elementen; pas dan zijn de bouwdeelpaden gecontroleerd (`checkedLinks` met
+  `found: elements.has(...)` in `ifcxModelSession.ts`). Bij een ontbrekend of gewijzigd model blijven de
+  oorspronkelijke bronverwijzing en doelpaden staan en zijn de koppelingen ongecontroleerd.
+- **Schrijfdoelcontrole van de app.** `refusedWriteTarget` (`src/state/ifcForeignGuard.ts`) weigert een doel
+  in twee stappen, los van de hash. De identiteitscontrole (`refusedTargetIdentity`) kijkt naar wat er open is:
+  - Het gebonden IFCX-model van een open document weigert ze altijd (`'open-source'` via `isIfcxModelTarget`, op
+    pad, handle, site-id of bestandsidentiteit), ook als het bronmodel intussen in het andere programma is gewijzigd.
+  - De STEP-bron van een open document met een vreemd deel (een document met `foreignSourceMark`) weigert ze ook
+    (`'open-source'`, via `isOpenForeignSourceTarget`). Een gewoon STEP-planningsbestand heeft geen kenmerk en valt
+    hier niet onder. Twee uitzonderingen gelden voor het eigen document met de flag `ifcForeignContent` aan en een
+    kenmerk dat bij de bron hoort (`ownVersion`): het eigen lokale bestand mag, als geen ander open document het als
+    bron heeft; de eigen sitebron mag, als de siteversie gelijk is aan de basis van het document.
+  - Het bestand van een ander open tabblad weigert ze als `'open-document'`: bij STEP-schrijven over het bestand van
+    een open IFCX-document, en bij *Opslaan als* en export (`openDocumentsExcept`) over het pad van een ander open
+    document, ook een gewoon STEP-bestand. Met de flag aan gaat die laatste controle vóór de bronbescherming,
+    zodat de bron van een ánder tabblad met een vreemd deel ook `'open-document'` geeft en `'open-source'` overblijft
+    voor de bron van het document zelf.
+
+  Daarna kijkt de inhoudscontrole in een bestaand doel, en die loopt niet altijd. Bij IFCX-schrijven classificeert
+  `ifcxTargetRefusal` (`src/services/fileAccess/foreignSourceTarget.ts`) een bestaand doel op pad of handle en
+  weigert vreemde inhoud met `'foreign-content'`; een sitedoel slaat die classificatie over, en een eigen lokaal doel
+  met een bekende versie (`knownVersion`, bij Ctrl+S en AutoSave) ook: daar toetst de schrijfroute het doel tegen dat
+  bekende kenmerk vóór het schrijven. Bij STEP-schrijven scant `refusedTargetContent` (`ifcForeignGuard.ts`, via
+  `targetRefusal`) het doel alleen als `refusedTargetIdentity` `'check-content'` teruggeeft: met de flag aan, of als
+  de aanroeper `protectExistingTargets` vraagt; met de flag uit en zonder die vraag volgt er geen scan. Een
+  onleesbaar doel geeft `'unreadable-target'`, een gevonden gebouwmodel `'building-model'`. Geeft de aanroeper een
+  gezien doel mee (`chosenTarget`: een pad en de bytes die op dat moment op dat pad stonden), dan scant de app die
+  bytes ook, maar laat ze na de scan vreemde inhoud op precies dat pad toe, en een gebouwmodel ook, tenzij de
+  aanroeper modelvervanging verbiedt (`protectModelTargets`); een onleesbaar doel blijft geweigerd. *Opslaan als* op de desktop
+  geeft het pad en de bytes die de kiezer las. De IFC-export op de desktop (`fileSlice.ts`, ook uit de kiezer) en
+  `planner_export_ifc` met `overwrite` (`src/services/mcp/tools/fileTools.ts`, met de bytes die de MCP-bestandslaag
+  via `replaceUserBytes.observe` las) doen het via `exportTargetPermission`, dat modelvervanging alleen toestaat als
+  de bron van het document zelf een gebouwmodel heeft. Wat de app dus belooft: het gebonden IFCX-model van een open
+  document weigert de identiteitscontrole altijd (niet de hash); de STEP-bron van een open document met een vreemd
+  deel alleen buiten de twee eigen-versie-uitzonderingen; het bestand van een ander open tabblad volgens de derde
+  regel hierboven; een ander bestaand doel wordt alleen op inhoud gecontroleerd onder de voorwaarden hierboven.
+
 ## Als een veld bewust níét round-trippt
 
-Dat mag, maar dan expliciet. `KNOWN_GAPS` is daarbij geen constante die je aanvult, maar de naam van
-een werkwijze in `tests/planning/check-ifc-roundtrip.ts`, in drie delen:
+Dat mag, maar dan expliciet, in `tests/planning/check-ifc-roundtrip.ts`, in twee delen:
 
 1. **Een `skip`-cel in de canon-tabel** van het type — `{ skip: '<classificatie + reden>' }`; de reden
-   is verplicht. Zo doet het veld niet mee in de round-trip-vergelijking.
-2. **Een assertie in blok (3)** (`// (3) KNOWN_GAPS — getest-als-bekend`) die bewijst dat het verlies er
-   echt is: de fixture draagt een waarde, het ingelezen resultaat niet.
-3. **Een regel in het `KNOWN_GAPS`-commentaar** bovenaan het bestand, met de classificatie: (a) echt
-   verlies, (b) bewuste normalisatie.
+   is verplicht, de classificatie is (a) echt verlies of (b) bewuste normalisatie. Zo doet het veld niet mee
+   in de round-trip-vergelijking.
+2. **Een assertie in het blok met de bekende verliezen**, met dezelfde classificatie vooraan in het label
+   (`'(a) …'` of `'(b) …'`), die bewijst dat het verlies er echt is: de fixture draagt een waarde, het
+   ingelezen resultaat niet.
 
 Het mechanisme is scherper dan een lijst met uitzonderingen. Elke gap-assertie bewijst dat het verlies
 er **nog steeds** is. Dicht iemand later de writer of de reader, dan **faalt** die assertie — en dat is
@@ -197,6 +360,29 @@ eerste werkdag, en zette de reader die op elke werkdag. Zo staat het nu in het b
 - **De scalar staat altijd in `OPS_Calendar`.** Bij meer groepen schrijft de writer `WorkStartHour` en
   `WorkEndHour` altijd. Zonder die eigenschappen zou een oudere reader ze afleiden uit de eerste
   `IfcWorkTime`, en deze reader uit de eerste werkdag met blokken.
+- **Klokprecisie.** De reader bewaart uren en minuten uit `IfcTimePeriod`, inclusief oude eigen
+  uurfracties zoals `7.5:00:00` en oude minuutfracties zoals `07:30.5:00`. Seconden veranderen een
+  scalaire kalender niet in een ononderbroken band: de pauze blijft effectief. Expliciete banden
+  blijven expliciet. De schrijver gebruikt gewone seconden/milliseconden waar die exact passen,
+  en zo nodig fijnere decimale seconden die bij teruglezen exact hetzelfde getal opleveren.
+  Fijnere bronprecisie en tijdzones blijven daarnaast als oorspronkelijke klokstrings bij het
+  kalenderobject (`ifcTimePeriods`). Een ongewijzigd tijdvak schrijft die bronwaarden terug in de
+  standaardvelden. De koppeling ligt vast per weekdag, band en klokgrens (of per werkende uitzondering);
+  een andere werkdag kan nooit als bron dienen voor een bewerking. Binnen die koppeling moeten
+  de grens of de vastgelegde scalaire importwaarde exact gelijk blijven, zonder getaltolerantie.
+  De ingelezen bandindeling wordt eenmaal vastgelegd. Draagt een bronklok informatie die de
+  schrijver niet zelf kan reproduceren, dan weigert een gewijzigde indeling getypeerd bij opslaan.
+  Oude eigen uur- en minuutfracties en de fijnere decimale seconden uit de huidige schrijver
+  blijven bewerkbaar. Toevoegen, verwijderen, verschuiven, kopiëren en werkende uitzonderingen
+  worden voor deze eigen schrijfvormen met gewone opslag, heropenen, undo en redo getoetst.
+  Bij gematerialiseerde scalaire banden blijven de pauzes in de standaard-IFC staan; de oorspronkelijke
+  precisie reist mee op de buitenste grenzen. Een waarde die niet exact kan
+  terugkomen, of een bewerkte bronzone die het model niet kan overnemen, weigert opslag getypeerd vóór
+  het schrijven, met de bestaande opslaanfoutmelding. Ook oude OPS-uurfracties blijven zonder
+  plannerbewerking opslaanbaar. Bij een getypeerde kalenderweigering slaat crashherstel alleen dat document over en logt dit;
+  zijn vorige snapshot blijft staan, als die er is. Andere documenten worden wel bijgewerkt.
+  De overgeslagen wijzigingen zijn daardoor nog niet beschermd tegen een crash.
+  Regressies: `check-ifc-kalendertijd.ts` en `check-recovery-worker.ts`.
 - **De reader** (`buildCalendarFromEntity`). Een `IfcWorkTime` met een StartDate of FinishDate doet niet
   mee in de week. Datumgebonden werktijden (een zomer- en een winterweek, een losse werkzaterdag) leest
   OPS dus (nog) niet; als gewone week zouden ze in elke week gelden. De terugvalweek van main valt hier
@@ -315,18 +501,24 @@ records tellen alleen als het `PT…`-slot nog de geschreven minuten draagt.
 **Speling (T5).** `TotalFloat` en `FreeFloat` in `IfcTaskTime` dragen hele dagen (afgerond,
 `wholeFloatDays`). De exacte dagen en de minuten (`totalFloatMinutes`, `freeFloatMinutes`) staan in de
 eigenschap `ExactFloat` van `OPS_Analysis`. Die eigenschap komt er alleen als de taak spelingminuten draagt
-of als de speling een breuk heeft. De lezer neemt de minuten als ze er zijn en leidt ze nergens zelf af.
+of als de speling een breuk heeft. De lezer neemt de minuten uit dat record, of rechtstreeks uit een slot met
+een tijddeel: `applyTaskTimeRecords` (`ifcReader.ts`) maakt van `TotalFloat='PT6H'` zonder pset 360 minuten, en de
+dagen zijn die minuten ÷ minuten per dag. Uit een slot in hele dagen zonder record leidt hij geen minuten af.
 In "Datums zoals opgeslagen" lopen de minuten mee in de vastlegging (`RecordedTime.totalFloatMinutes`/
 `freeFloatMinutes`, `recordedDates.ts`); gaf het bestand geen minuten, dan wist de modus de minuten van de
 verworpen berekening. Zo schrijft opslaan in de modus nooit de dagen uit het bestand naast minuten uit een
 solve (regressie: `check-recorded-dates.ts` §19).
 
 **De leesregel.** Een record telt alleen als het standaardveld nog precies de geschreven minuten draagt (op
-de hele minuut); bij de speling: als het slot nog de afgeronde dagen van het record draagt. Wijzigde een
+de hele minuut). Bij de speling telt `ExactFloat` alleen bij een aanwezig slot zonder tijddeel waarvan de dagen
+gelijk zijn aan de afgeronde dagen van het record (`wholeFloatDays`, in `applyTaskTimeRecords`). Een slot met een
+tijddeel gaat voor: op een kalender van acht uur leest `PT24H` als 3 d en 1440 min, ook als een oud record van 2,5 d
+naar 3 d afrondt (toets (8) in `tests/planning/check-ifc-dagenmaat.ts`). Wijzigde een
 ander programma de lengte, dan geldt het standaardveld. Een lag `PT4H0M0S` die `PT6H0M0S` werd, leest als
 360 min in de urenmaat (bij kalendertijd in kalenderminuten), zoals in v2026.9.0. Een duur wordt een
 urentaak; een rest of werkelijke duur van een dagtaak wordt minuten ÷ minuten per dag; een speling blijft
-het slot, zonder minuten. Corrupte JSON of een ongeldig record werkt als een bestand zonder record.
+het slot, zonder minuten, tenzij het slot een tijddeel heeft: dan levert het de minuten rechtstreeks (zie
+*Speling*). Corrupte JSON of een ongeldig record werkt als een bestand zonder record.
 
 **v2026.9.0** leest een nieuw bestand zonder dagen te verliezen of op te blazen: lag 0,5 d ⇒ 240 min
 urenmaat, 1,5 ed ⇒ 2160 kalenderminuten, duur 2,5 d ⇒ urentaak van 1200 min, speling 2,5 d ⇒ 3 d. Een
@@ -345,6 +537,29 @@ Toetsen: `check-ifc-dagenmaat.ts` (met `OPS_MINUTE_MODEL_OLD_READER` ook de leze
 `check-minute-model-compat.ts` (de bestanden D0 en D1), blok (18a) van `check-ifc-roundtrip.ts`, 2e van
 `check-ifc-legacy-arity.ts` (de ruwe route) en §7 van `check-ifc-projectdatum-tijd.ts`.
 
+## Letterlijke kalender blijft letterlijk
+
+Bron: besluit Trias (wrakko, 10 november 2026, optie a, uitgebreid: "staat een kalender eenmaal letterlijk in het
+bestand, dan blijft hij letterlijk"), knownbug 1026. Code: `minuteModelWriteView` (`src/services/ifc/minuteModelWrite.ts`,
+optie `keepLiteralCalendarIds`), het documentveld `ifcLiteralCalendarIds` (`src/state/documentContract.ts`) en
+`src/state/savedLiteralCalendars.ts`.
+
+De writer kiest per kalender ankerdatums of echte tijden met `LiteralTimes` (T17). Eén taak met een moment dat niet
+op een anker past, maakt de hele kalender letterlijk. Wiste de planner juist die taak, dan werd de kalender bij
+opslaan weer een ankerkalender: alle eindtijden van taken die niet veranderden gingen als `T07:00:00` het bestand
+in, en een ander programma las ze negen uur te vroeg. Nu levert `readIFC` de kalenders met `LiteralTimes = .T.`
+(`ImportResult.ifcLiteralCalendarIds`), en blijft zo'n kalender bij elke opslag letterlijk. Omdat de writer de
+eigenschap weer schrijft, geldt dat ook na heropenen. Dit wijkt alleen in de veilige richting af van T17: een
+letterlijke kalender schrijft elk moment met zijn echte tijd. Een bestand zonder `LiteralTimes` blijft byte-gelijk.
+Ook een kalender die de app in deze sessie letterlijk naar het eigen bestand schreef (Opslaan, Opslaan als,
+AutoSave naar het bestand, of een IFC-export over dat bestand), blijft letterlijk; anders kwam 1026 binnen één sessie
+terug. Een kalender die letterlijk werd maar nooit zo is opgeslagen, telt niet; een crashherstel-kopie of een export
+naar een ander bestand is geen opslag naar het eigen bestand. Een export telt als het doel niet aantoonbaar een ander
+bestand is (`exportHitsOwnFile`): bij twijfel hooguit een kalender te veel letterlijk, de veilige richting.
+De keuze wordt nooit kleiner: niet in undo, en IFC Toepassen voegt de letterlijke kalenders van de tekst toe. Ze reist
+mee bij documentwissel, kopie, crashherstel en een extensie die het project terugzet.
+Toets: `check-ifc-literaltimes-behoud.ts`.
+
 ## Lopend op 100 %: `IfcTask.Status`
 
 Een P6-taak `TK_Active` op 100 % komt uit de XER-lezer als status STARTED, `completion` 1 en zonder werkelijk
@@ -359,6 +574,29 @@ niets, en een andere Status-tekst negeert de lezer. Oude bestanden (`$`) lezen z
 app-versie negeert Status en maakt zo'n taak bij openen "Voltooid". De motor plant de vastgelegde restduur
 van zo'n taak nog niet in (`knownbugs.md` 114). Toets: `check-ifc-lopend-100.ts` en de twee IFC-corpuschecks
 (A3040 in torture).
+
+## Oude eigen FILE_NAME-kop
+
+De 17 tags v2026.2.0 t/m v2026.7.12 (ook `2026.7.12`) schreven projectnaam, auteur en bedrijf onbeschermd in
+FILE_NAME, steeds met hetzelfde LF/IFC4X3-sjabloon. Vanaf v2026.7.13 is de writer gerepareerd. Eén kleine herkenning
+in `src/services/ifc/oldOwnHeader.ts` bedient de C/A/V-scan, de doelcontrole en het begin van de datasectie voor de
+lezer. De vaste kop tot en met DATA moet letterlijk kloppen, inclusief datumvorm en de vaste OPS-velden.
+
+Bij een strenge scanfout maskeert de scan uitsluitend de drie vrije velden op een even lange zelfstandige kopie.
+De echte bytes en alle posities blijven staan; de DATA-sectie wordt streng ingedeeld. De lezer en de doelcontrole
+beginnen bij DATA na de vaste kopregels. Daardoor opent een oude naam `O'Hara DATA; Fase 1` met alle taken, ook
+zonder feature flag; eerder opende die stil als leeg project en kon Ctrl+S de bron wissen. DATA; en ENDSEC; in
+auteur, bedrijf of alle drie de velden hebben dezelfde bescherming. `O'Hara; Noord` krijgt met de flag een bron
+zonder terugval. Een aanwezige wand blijft vreemd; opslaan blijft geblokkeerd.
+
+Een puntkomma en losse apostrof mogen in een vrij veld; quote/veldgrenzen (ook met witruimte), regeleinden en stuurtekens niet. Andere vaste delen, extra
+velden of kopregels worden niet herkend. Alle drie gebruikers delen de bytegrens van main: maximaal 64 KiB UTF-8 vanaf het bestandsbegin t/m de LF na
+FILE_NAME, inclusief vaste stukken, exclusief de volgende FILE_SCHEMA/ENDSEC/DATA-regels. Daarboven volgt main,
+zonder maskering of grensverplaatsing. Mogelijke entiteitsbeginnen (`#` + woord-id + ASCII-witruimte + `=`),
+commentaarmarkeringen en quote/veldgrenzen (ook met witruimte) behouden eveneens de gewone main-route. De oude ruimere herkenning met `OPS_PREFIX_MAX` in de doelcontrole is verwijderd:
+kapotte huidige IFC4X3_ADD2-koppen, CRLF en afwijkende velden weigeren daar voortaan als 'unreadable'. Regeleinden
+in vrije velden blijven geweigerd. Voor elk niet-herkend bestand volgt de lezer de sectiezoekregel van main
+(knownbug 1061). De lexer, parseSTEP en de overige leesregels zijn hiervoor niet veranderd.
 
 ## Wat dit niet dekt
 
@@ -445,7 +683,12 @@ regel:
   enumeratie op 13 = IFC2X3. Alleen een stringliteral telt als tijd; in IFC2X3 staan daar verwijzingen.
 - IfcWorkCalendar: 9 = het schema; 8 = de oude OPS-indeling; 9 met een lijst op Identification = zo'n
   oud bestand na `MergeProjects`.
-- Resources leest de lezer alleen op GlobalId, Name en Description; daar maakt de indeling niets uit.
+- Resources leest de lezer op GlobalId, Name en Description, en op ObjectType met PredefinedType (de
+  kostenresource), altijd op de plekken van het schema (`RESOURCE_SLOT`). De oude OPS-indeling met 9
+  argumenten (`resourceSlots`, PredefinedType op 8) gebruikt de lezer niet: een kostenresource bestaat pas
+  sinds #815 (november 2026), na die indeling (`4f5008614`, oktober 2026).
+- IfcLagTime: de oude OPS-indeling heeft de waarde en het type duur verwisseld (`lagTimeSlots`, met
+  `lagValueSlot` in `ifcLagTimeSlots.ts`).
 
 `check-ifc-schema-reader.ts` bewijst dat een bestand in de oude OPS-indeling gelijk leest aan hetzelfde
 bestand in het schema, `check-ifc-legacy-arity.ts` doet dat met een echt bestand van de oude writer (ook
@@ -569,22 +812,33 @@ eigen besluit.
 
 | onderwerp | bestand |
 |---|---|
-| native slots (write + read per slot) | `src/services/ifc/ifcTaskSlots.ts` |
+| native slots (write + read per slot) | `src/services/ifc/ifcTaskSlots.ts`, `ifcWorkControlSlots.ts`, `ifcResourceSlots.ts`, `ifcSequenceSlots.ts` |
+| slotsoorten en het register van de slottabellen | `src/services/ifc/ifcSlotSoort.ts`, `ifcSlotTables.ts`, `ifcRelationSlots.ts`, `tests/planning/check-ifc-slotsoorten.ts` |
 | per-taak-psets (write + apply per descriptor) | `src/services/ifc/ifcPsets.ts` |
 | schrijven | `src/services/ifc/ifcWriter.ts` |
 | lezen | `src/services/ifc/ifcReader.ts` |
-| plekken per indeling (schema, oud, MergeProjects, IFC2X3) | `src/services/ifc/ifcWorkControlSlots.ts` |
+| plekken per indeling (schema, oud, MergeProjects, IFC2X3) | `src/services/ifc/ifcWorkControlSlots.ts`; voor taak, resources en `IfcLagTime`: `taskSlots`, `resourceSlots`, `lagTimeSlots` in hun eigen tabelbestand |
 | schemageldigheid: de poort, de toets per bestand, de tabel, de bronnen | `tests/planning/check-ifc-schema.ts`, `ifcSchemaCheck.ts`, `ifcSchemaTable.ts`, `ifcSchemaFixture.ts` |
-| de poort, de fixture, de canon-tabellen en de `KNOWN_GAPS`-asserties (blok 3) | `tests/planning/check-ifc-roundtrip.ts` |
+| de poort, de canon-tabellen en de asserties op de bekende verliezen | `tests/planning/check-ifc-roundtrip.ts` |
+| de maximaal gevulde fixture | `tests/planning/ifcRoundtripFixture.ts` |
+| IFCX: de velden per gebied, de typepoort en de volledigheidspoort | `src/services/ifc/ifcx/fields/`, `src/services/ifc/ifcx/saveKeyPlaces.ts`, `tests/planning/check-ifcx-velden.ts` |
 | werkblokken per weekdag (B7): groepen, geen terugvalweek, byte-identiek aan main, de lezer in beide indelingen | `tests/planning/check-ifc-werktijd-per-dag.ts` |
 | welke velden een save meeschrijft | `src/state/ifcSaveInput.ts` |
 | wat een "document" ís (breder dan IFC) | `src/state/documentContract.ts` |
+| de bronverwijzing (`ifcxReferences`) in document en IFCX-bestand | `src/services/ifc/ifcxOpen.ts`, `src/services/ifc/ifcx/modelReferences.ts`, `src/services/ifc/ifcxModelSession.ts` |
+| doelcontrole: identiteit (gebonden IFCX-model, STEP-bron met vreemd deel, bestand van een ander open tabblad) en daarna inhoud; uitzonderingen en voorwaarden in de alinea *Schrijfdoelcontrole van de app* hierboven | `src/state/ifcForeignGuard.ts`, `src/services/fileAccess/foreignSourceTarget.ts` |
+| per-veld-route van `ifcxReferences`: `modelSource`/`elementLinks` via `savedModelReferences`, `sourcePaths` per GlobalId via de entrypaden, `baselineStarts` per baseline-id via het gedeelde baseline-attribuut; in de zelfcontrole gaan `sourcePaths`/`baselineStarts` mee met de planning | `src/services/ifc/ifcx/modelReferences.ts`, `src/services/ifc/ifcx/ifcxWriter.ts`, `src/services/ifc/ifcx/projection.ts`, `src/services/ifc/ifcx/ifcxReader.ts`, `src/services/ifc/ifcx/selfCheck.ts` |
+| vergelijking van de vier subvelden van `ifcxReferences` in een MCP-transactie: elk subveld staat er expliciet in, een toekomstig subveld moet hier bij (anders wordt een wijziging van alleen dat veld teruggedraaid) | `src/state/snapshot.ts` (`documentDataChanged`), `src/state/runtime/createMcpTransactions.ts` |
+| crashherstel van `ifcxReferences` als aparte route: `ifcx.references` als JSON met omzetting voor `Map` in het manifest (versie 6), de planningssnapshot in de herstelset blijft STEP, bij herstel worden de referenties uitgelezen en weer aan de snapshot toegevoegd | `src/services/recovery/recoveryIfcx.ts`, `src/services/recovery/recoveryManifest.ts`, `src/state/recoverySourceDocument.ts`, `src/services/recovery/recoverySnapshotInput.ts`, `src/state/readRecoveryDocument.ts` |
 
 ### Werkende kalenderuitzonderingen na vernummering
 
 Nieuwe bestanden dragen in OPS_Calendar de property WorkingExceptionKeysV1: inhoudssleutels
 van naam, datumrange en tijdvakken, onafhankelijk van STEP-nummers. De reader gebruikt die
-markering alleen binnen dezelfde kalender en voor een dagelijkse recurrence. Geen markering
+markering alleen binnen dezelfde kalender en voor een dagelijkse recurrence. Behalve de huidige
+klokprojectie herkent zij ook een sleutel op de werkelijk gelezen klokteksten. Oude writers schreven
+bijvoorbeeld zowel de periode als de sleutel met `08:30.5:00`; een gewijzigde formatter mag die
+werkende uitzondering niet tot feestdag maken. Er komt geen nieuwe sleutelversie bij. Geen markering
 betekent nog steeds niet-werktijd; een gevulde recurrence is op zichzelf geen werkdagbewijs.
 WorkingExceptionIds blijft voor oudere lezers en voor het lezen van oude, niet-vernummerde
 bestanden. Aanwezige maar corrupte V1-metadata valt niet terug op mogelijk verouderde nummers.

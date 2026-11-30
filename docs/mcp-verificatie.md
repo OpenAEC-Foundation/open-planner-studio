@@ -42,7 +42,7 @@ legt vast wat de app als MCP-server levert, wat niet, en welke test het bewijst.
 
 - `capabilities` is alleen `{ tools: {} }`. Er zijn geen resources en geen prompts; `resources/list` en
   `prompts/list` geven `-32601`.
-- 41 `planner_*`-tools (`src/services/mcp/tools/`). Elke tool draagt `readOnlyHint`, `destructiveHint`,
+- 42 `planner_*`-tools (`src/services/mcp/tools/`). Elke tool draagt `readOnlyHint`, `destructiveHint`,
   `idempotentHint` en `openWorldHint` (`tools/helpers.ts`; `planner_batch` is `destructiveHint: true`).
 - `initialize` geeft `instructions` mee (`MCP_INSTRUCTIONS` in `dispatcher.ts`): de kernregels voor goed plannen.
   De volledige gids komt via de tool `planner_get_planning_guide`.
@@ -69,7 +69,8 @@ legt vast wat de app als MCP-server levert, wat niet, en welke test het bewijst.
 ## Mutatie, undo en backup
 
 - Elke wijzigende tool is één undo-stap (`createMcpTransactions`); `planner_batch` is één undo-stap voor alle
-  stappen samen, met één herberekening. Een geweigerde mutatie maakt geen undo-stap.
+  stappen samen. Binnen een batch kan meer dan één keer gerekend worden: vóór de transactie bij een lees- of
+  nivelleerstap, tussen de stappen en aan het eind (ADR 0240). Een geweigerde mutatie maakt geen undo-stap.
 - Vóór de eerste wijziging per document per bridge-sessie schrijft de app een IFC-backup naar
   `<appDataDir>/ai-backups/<docId>/` (instelling *Auto-backup*, standaard aan). Een batch telt als één backup.
   Uitzondering: een kopie die `planner_duplicate_document` maakte, krijgt geen automatische backup (het
@@ -123,7 +124,7 @@ legt vast wat de app als MCP-server levert, wat niet, en welke test het bewijst.
      voegde een taak toe. `claude mcp add --transport http … --header "Authorization: Bearer …"` schrijft
      hetzelfde fragment (`type: "http"`, `url`, `headers`).
    - `mcp-remote` 0.15.2 als stdio-brug (de route voor Claude Desktop), met `--header
-     "Authorization:${AUTH_HEADER}"` en het token in `env`: verbinding, 41 tools, leestool werkt, zowel met
+     "Authorization:${AUTH_HEADER}"` en het token in `env`: verbinding, 42 tools, leestool werkt, zowel met
      `localhost` als `127.0.0.1`, zonder `--allow-http`.
    - Claude Desktop met `mcp-remote` en het fragment uit de gids: getest door de eigenaar op 2026-10-23,
      tegen de desktop-app. De `.mcpb`-bundel zelf is nog niet in Claude Desktop geïnstalleerd (zie punt 4).
@@ -226,7 +227,7 @@ headless MCP-server (#572) op een werkmap. Dit is het schakelstuk uit het ontwer
   voorvoegsel `headless:` naar stderr. Zolang de app draait (`open-files.json` van een levend proces), vervangt de
   headless server geen bestaand bestand (slot in `headless/mcp-server/src/appLock.ts`, zie
   [Headless MCP-server](headless-mcp.md)).
-- **Dezelfde tools.** In beide standen gelden dezelfde 41 `planner_*`-tools, met dezelfde namen, beschrijvingen,
+- **Dezelfde tools.** In beide standen gelden dezelfde 42 `planner_*`-tools, met dezelfde namen, beschrijvingen,
   schema's en annotaties (getoetst). Geen tool heeft een scherm nodig; Gantt, dialogen, lint, afdrukken en PDF
   hebben geen tool, ook niet in de app. `initialize.instructions` is die van de planner, met een korte uitleg van
   de bundel erachter (`bundleInstructions`).
@@ -280,3 +281,26 @@ headless MCP-server (#572) op een werkmap. Dit is het schakelstuk uit het ontwer
 - Geen ondertekende `.mcpb`: de bundel is niet ondertekend, en er is geen downloadknop in het koppelvenster van de app.
 - Geen Claude-connector en geen interactieve MCP App: de bridge is niet publiek bereikbaar en heeft geen OAuth.
 - Geen MCP-resources, -prompts, -sampling of -notificaties van de server naar de client.
+
+## Volledige IFC-export in de app (#804, fase 1c PR 11b)
+
+`planner_export_ifc` gebruikt met `ifcForeignContent` en een bewaarde vreemde bron dezelfde voorbereiding als
+Opslaan als. De app schrijft de bytes via `McpFileFs.writeNewUserBytes` naar een exclusief nieuw einddoel (eerst een eigen
+tijdelijk bestand, dan `place_file_exclusive`; knownbug 1131 stap 4). Met `overwrite: true` vervangt de app een bestaand
+gewoon bestand via `McpFileFs.replaceUserBytes`, langs dezelfde vervanging als Opslaan als (`replaceOwnPathWithRecovery`,
+alleen het herstelrecord; #804). Een export vervangt geen documentbron en legt geen kalenderkeuzes vast. Het antwoord
+bevat `byteLength` voor deze byte-uitvoer; alleen de gewone tekstroute geeft `characters`.
+De echte-app-proef (`mcp-real-app.yml`) exporteert een gebouwmodel naar een nieuwe naam in de thuismap en leest via
+het ops-test-kanaal (`log`) de regel van `writeNewUserBytes` in het app-log (kanaal `nieuweNaam`): voor precies dat
+doel moet het echte `place_file_exclusive` `placed` of `dir-not-synced` hebben gegeven, zonder directe aanmaak. Daarna
+vervangt ze met `overwrite: true` een bestaand bestand: het heeft precies de exportbytes en er blijft geen hulpbestand.
+`cases-doc-file.ts` toetst via de dispatcher import, duuractie, export en volledige heropening, bronidentiteit,
+bestaande/eigen doelen, flag uit na openen, ontbrekende bron en Latin-1 zonder tekstrondgang, en op echte bestanden het
+vervangen met en zonder `overwrite`, een doel dat na het lezen verandert, links, het eigen bestand en een ander tabblad.
+De headless server (#804, fase 2 PR 10b) geeft elke geopende IFC één van drie standen: bewezen eigen (de route van main; sinds herstelronde 3 van #1219 alleen
+als de gewone writer elk slot van de planning teruggeeft, *Bewezen eigen, per slot*),
+bewaarde vreemde bron (de merge naar een nieuwe naam via `writeNewUserBytes` in `nodeFs.ts`: eigen halffabricaat, `fsync`,
+`link`; een bestaande naam weigert hij) of niet vast te stellen (openen zoals main, elke IFC-uitvoer geweigerd vóór I/O, ook
+de MCP-backup, met `backupWithheld` in het antwoord). Uitleg en proeven: *Gegevens van een ander
+programma* in `docs/headless-mcp.md`, `cases-headless-server.ts` en, tegen een werkmap van main,
+`cases-headless-pariteit.ts`.

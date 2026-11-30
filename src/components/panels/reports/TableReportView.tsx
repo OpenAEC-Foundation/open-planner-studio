@@ -1,12 +1,7 @@
-import { forwardRef } from 'react';
+import { forwardRef, type CSSProperties } from 'react';
 import type { TableReportSpec, ReportSection } from './tableReportSpec';
 import { CurveChartView } from './CurveChartView';
 
-/**
- * DOM-weergave van een gesectioneerd tabelrapport. Tekent exact wat `makeSectionedRenderReport`
- * in de PDF zet — zelfde kolomspec, zelfde kleuren, zelfde lege-staat-teksten — in de huisstijl
- * van het mijlpalen-/variance-rapport (`text-small leading-4`-tabel met thema-randen).
- */
 function SectionTable({ s }: { s: ReportSection }) {
   return (
     <table className="w-full text-small leading-4" style={{ borderCollapse: 'collapse' }} data-ops-report-section={s.key}>
@@ -54,12 +49,16 @@ function SectionTable({ s }: { s: ReportSection }) {
   );
 }
 
-export const TableReportView = forwardRef<HTMLDivElement, { spec: TableReportSpec }>(function TableReportView({ spec }, ref) {
+export function reportFontStyle(fontStack: string): CSSProperties {
+  return { fontFamily: fontStack, '--font-body': fontStack, '--font-heading': fontStack } as CSSProperties;
+}
+
+export const TableReportView = forwardRef<HTMLDivElement, { spec: TableReportSpec; fontStack: string }>(function TableReportView({ spec, fontStack }, ref) {
   return (
     <div
       ref={ref}
       className="bg-surface p-4"
-      style={{ borderRadius: 'var(--radius-md)', boxShadow: 'var(--shadow-card)', maxWidth: 1200 }}
+      style={{ borderRadius: 'var(--radius-md)', boxShadow: 'var(--shadow-card)', maxWidth: 1200, ...reportFontStyle(fontStack) }}
       data-ops-table-report={spec.fileSuffix}
     >
       <h3 className="ui-card-header !text-small !leading-4 mb-1">{spec.title}</h3>

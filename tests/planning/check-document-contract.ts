@@ -38,6 +38,7 @@ import { builtInProfile } from '@/engine/scheduler/conventions/registry';
 import type { Task } from '@/types/task';
 import { historyDepthsForActiveScope, latestAppliedDocumentDataDelta } from '@/state/sessionHistory';
 import type { Baseline } from '@/types/baseline';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 const diffs: string[] = [];
@@ -75,7 +76,7 @@ useAppStore.setState((s) => {
 for (const [label, artifact] of [
   ['DocumentPayload', capturePayload(S())],
   ['undo-snapshot', createSnapshot(S())],
-  ['IFC-schrijfinvoer', buildWriteIFCInput(S())],
+  ['IFC-schrijfinvoer', buildWriteIFCInput(S(), 'planOnly')],
 ] as const) {
   truthy(`gebruikersvoorkeur ontbreekt volledig in ${label}`,
     !JSON.stringify(artifact).includes(taskGridSentinel));
@@ -171,6 +172,7 @@ const valuesA: Record<string, unknown> = {
   customFieldDefs: [{ id: 'cfa', name: 'CFA', type: 'text', values: {} }],
   customTaskTypes: [{ id: 'tta', name: 'Engineering' }],
   ifcGlobalIds: null,
+  ifcxReferences: null,
   cpmResult: { marker: 'A' },
   resourceLoadResult: null,
   scheduleStale: false,
@@ -193,6 +195,7 @@ const valuesB: Record<string, unknown> = {
   customFieldDefs: [],
   customTaskTypes: [{ id: 'ttb', name: 'Werkvoorbereiding' }],
   ifcGlobalIds: { 'task:ta': '1BBBBBBBBBBBBBBBBBBBBB' },
+  ifcxReferences: { modelSource: { fileName: 'gevel.ifcx', sha256: 'a'.repeat(64) } },
   cpmResult: { marker: 'B' },
   resourceLoadResult: { marker: 'B' },
   scheduleStale: true,
@@ -266,7 +269,7 @@ const mkInput = (id: string, name: string): RecoveryDocInput => ({
   resourceCalendars: recCalendars,              // pre-2.8a-naam — moet als `calendars` landen
   activityCodeTypes: [{ id: `act-${id}`, name: 'Herstel-code', values: [] }],
   customFieldDefs: [],
-  customTaskTypes: [{ id: `type-${id}`, name: `Type ${name}` }],
+  customTaskTypes: [{ id: `type-${id}`, name: `Type ${name}`, color: '#0D9488' }],
   baselines: [{ id: `bl-${id}`, name: 'Herstel-BL', createdAt: '2031-01-01', tasks: [] } as never],
   activeBaselineId: `bl-${id}`,
   filePath: `/tmp/${id}.ifc`,
@@ -283,7 +286,7 @@ eq('d recovery: project overgenomen', S().project.name, 'DocB');
 eq('d recovery: tasks overgenomen', S().tasks.map(t => t.id), ['task-rec-b']);
 eq('d recovery: resourceCalendars → calendars (alias)', S().calendars.map(c => c.id), ['cal-rec']);
 eq('d recovery: activityCodeTypes overgenomen', S().activityCodeTypes.map(a => a.id), ['act-rec-b']);
-eq('d recovery: customTaskTypes overgenomen', S().customTaskTypes, [{ id: 'type-rec-b', name: 'Type DocB' }]);
+eq('d recovery: customTaskTypes overgenomen', S().customTaskTypes, [{ id: 'type-rec-b', name: 'Type DocB', color: '#0D9488' }]);
 eq('d recovery: activeBaselineId overgenomen', S().activeBaselineId, 'bl-rec-b');
 eq('d recovery: filePath overgenomen', S().filePath, '/tmp/rec-b.ifc');
 truthy('d recovery: isDirty', S().isDirty === true);
@@ -304,7 +307,7 @@ S().switchDocument('rec-a');
 eq('d recovery: switch naar rec-a laadt zijn project', S().project.name, 'DocA');
 eq('d recovery: rec-a tasks correct', S().tasks.map(t => t.id), ['task-rec-a']);
 eq('d recovery: rec-a calendars (alias)', S().calendars.map(c => c.id), ['cal-rec']);
-eq('d recovery: rec-a customTaskTypes uit registry', S().customTaskTypes, [{ id: 'type-rec-a', name: 'Type DocA' }]);
+eq('d recovery: rec-a customTaskTypes uit registry', S().customTaskTypes, [{ id: 'type-rec-a', name: 'Type DocA', color: '#0D9488' }]);
 eq('d recovery: rec-a filePath', S().filePath, '/tmp/rec-a.ifc');
 
 // Direct payloadFromInput-eenheidscheck: alias + verse defaults.
@@ -382,7 +385,7 @@ const kBlBefore = JSON.parse(JSON.stringify(S().baselines[0])) as Baseline;
 truthy('d K3 setup: baseline heeft taken', kBlBefore.tasks.length === 2);
 const kActiveBefore = S().activeBaselineId;
 
-const kIfc = writeIFC(buildWriteIFCInput(S()));
+const kIfc = writeIFC(buildWriteIFCInput(S(), 'planOnly'));
 truthy('d recovery-IFC bevat geen persoonlijke taakgridvoorkeur', !kIfc.includes(taskGridSentinel));
 const kParsed = readIFC(kIfc);
 // Exact het productiepad: de hook bouwt de recovery-invoer met deze functie, geen replica hier.
@@ -465,7 +468,7 @@ eq('d eigenaarsprincipe: venster IN DE STORE gewist ná de bewerking', eT1AfterE
 eq('d eigenaarsprincipe: contouren IN DE STORE blijven staan ná de bewerking',
   eT1AfterEdit?.timephasedContours?.length, 1);
 
-const eIfc = writeIFC(buildWriteIFCInput(S()));
+const eIfc = writeIFC(buildWriteIFCInput(S(), 'planOnly'));
 const eParsed = readIFC(eIfc);
 const eT1Read = eParsed.tasks.find(t => t.name === 'Eigenaarsprincipe A');
 eq('d eigenaarsprincipe-poort: het GESCHREVEN IFC draagt GEEN timephasedFinishFloor (echt gewist, niet alleen in-memory)',
@@ -495,7 +498,7 @@ truthy('d snapshot draagt geen afleidbare resourceLoadResult', !('resourceLoadRe
 // Mutatiebewijs: writeSchedulingProfileMeta in writeIFC uitgezet ⇒ deze assertie rood.
 S().newProject();
 S().setProject({ name: 'Profielproject', schedulingProfile: builtInProfile('p6') });
-const profIfc = writeIFC(buildWriteIFCInput(capturePayload(S())));
+const profIfc = writeIFC(buildWriteIFCInput(capturePayload(S()), 'planOnly'));
 S().restoreDocuments([recoveryInputFromParsed(readIFC(profIfc),
   { id: 'prof-doc', filePath: '/tmp/prof.ifc', isDirty: true, datesAsRecorded: false })], 'prof-doc');
 eq('d rekenprofiel overleeft de recovery-keten', S().project.schedulingProfile, builtInProfile('p6'));
@@ -566,7 +569,7 @@ for (const target of ['path', 'handle', 'site', 'untitled'] as const) {
     const beforeEdit = createSnapshot(editor());
     const historyBefore = historyDepthsForActiveScope(editor()).undoDepth;
     // Echte writer → reader, met behoud van libraryOrigin op resource én projectkalender.
-    const sourceText = writeIFC(buildWriteIFCInput(editor()));
+    const sourceText = writeIFC(buildWriteIFCInput(editor(), 'planOnly'));
     const editedText = sourceText
       .replace(/(=IFCTASK\('[^']*',#\d+,)'Voor IFC-bewerking'/, "$1'Na IFC-bewerking'")
       // Ook geplakte tekst van een ander project mag de identiteit/binding van deze sessie niet overnemen.
@@ -1030,7 +1033,7 @@ eq('i mutatie na undo wist de redo-stack', S().historyEvents.filter(event => eve
     timephasedDurationWalks: [{ anchor: '2026-08-03T08:00', resourceCalendarId: fCalB }],
   });
 
-  const fIfc = writeIFC(buildWriteIFCInput(S()));
+  const fIfc = writeIFC(buildWriteIFCInput(S(), 'planOnly'));
   const fParsed = readIFC(fIfc);
   const fT1Read = fParsed.tasks.find(t => t.name === 'F1-taak-A');
   const fT2Read = fParsed.tasks.find(t => t.name === 'F1-taak-B');
@@ -1050,9 +1053,48 @@ eq('i mutatie na undo wist de redo-stack', S().historyEvents.filter(event => eve
   // Teruggezet naar de GUID-fix: weer correct/groen.
 }
 
+// ══ (i) ifcSource (#804 fase 1a) ═════════════════════════════════════════════════════════════════
+// De bron van een geopend IFC-bestand (bytes en indeling, §4.8): per document en per referentie, maar buiten undo, de
+// IFC-schrijfinvoer en de herstelketen. Een bewerking, undo, een kopie en een documentwissel houden hem; een nieuw
+// document en een herstelde kopie hebben er geen.
+{
+  const field = DOCUMENT_FIELDS.find(f => f.key === 'ifcSource');
+  eq('i ifcSource: in het contract, buiten de undo-snapshot', field?.snapshot, 'none');
+  S().newProject();
+  const iDoc = S().activeDocumentId;
+  S().addTask({ name: 'Taak met bron' });
+  const source = {
+    bytes: new Uint8Array([73, 83, 79]), sha256: 'sha', schemaName: 'IFC4', chunkStarts: new Uint32Array([0, 3]),
+    chunkIds: new Int32Array([-1]), classes: new Uint8Array([0]), stepIds: {}, foreignMembers: [], elementLinks: new Map(), foreign: true,
+    foreignObjectCount: 1, buildingModel: true, lineEnding: '\n' as const,
+  };
+  useAppStore.setState((s) => { s.ifcSource = source; });
+  const held = S().ifcSource;
+  truthy('i ifcSource: de store houdt de bytes zelf (geen kopie)', held?.bytes === source.bytes);
+  truthy('i ifcSource: niet in de undo-snapshot', !('ifcSource' in createSnapshot(S())));
+  truthy('i ifcSource: niet in de IFC-schrijfinvoer', !('ifcSource' in buildWriteIFCInput(S(), 'planOnly')));
+  truthy('i ifcSource: wel in de documentpayload, per referentie', capturePayload(S()).ifcSource === held);
+  S().addTask({ name: 'Bewerking' });
+  S().undo();
+  truthy('i ifcSource: bewerking plus undo laat de bron staan', S().ifcSource === held);
+  S().redo();
+  truthy('i ifcSource: redo laat de bron staan', S().ifcSource === held);
+  S().newDocument();
+  eq('i ifcSource: een nieuw document heeft geen bron', S().ifcSource, null);
+  S().switchDocument(iDoc);
+  truthy('i ifcSource: de bron komt terug met zijn document', S().ifcSource === held);
+  S().duplicateDocument();
+  truthy('i ifcSource: een kopie deelt de bron (het vreemde deel hoort ook bij de kopie)', S().ifcSource === held);
+  S().switchDocument(iDoc);
+  const iInput = recoveryInputFromParsed(readIFC(writeIFC(buildWriteIFCInput(S(), 'planOnly'))), { id: 'i-doc', filePath: null, isDirty: true, datesAsRecorded: false });
+  truthy('i ifcSource: niet in de herstelinvoer', !('ifcSource' in iInput));
+  eq('i ifcSource: een herstelde payload heeft geen bron', payloadFromInput(iInput).ifcSource, null);
+}
+
 // ── Uitslag ──────────────────────────────────────────────────────────────────
 if (diffs.length === 0) {
   console.log(`OK  document-contract-check: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  document-contract-check: ${diffs.length} afwijking(en) van ${checks}`);

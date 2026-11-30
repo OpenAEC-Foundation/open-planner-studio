@@ -1,19 +1,18 @@
+import { recoverySourceDocument, unchangedIfcxSaveTargets } from '@/state/recoverySourceDocument';
+import { ifcForeignContentEnabled, ifcxEnabled } from '@/utils/featureFlags';
 import { useEffect, type MutableRefObject } from 'react';
 import { appStoreContext, useAppStore } from '@/state/appStore';
 import { isTauri } from '@/utils/platform';
-import { writeIFC } from '@/services/ifc/ifcWriter';
-import { ifcSchemaBlocksSilentWrite } from '@/services/ifc/ifcSchemaQuestion';
-import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { RecoveryDeltaTracker, type RecoverySourceDocument } from '@/services/recovery/recoveryDelta';
 import { runRecoveryTick } from '@/services/recovery/recoverySnapshot';
-import { recoveryStorageUnavailable } from '@/services/recovery/recoveryStore';
+import { clearOwnRecovery, recoveryStorageUnavailable } from '@/services/recovery/recoveryStore';
 import { createRecoverySnapshotSerializer } from '@/services/recovery/recoverySnapshotSerializer';
 import { createRecoveryTickQueue } from '@/services/recovery/recoveryTickQueue';
-import { registerRecoveryFlush } from '@/services/recovery/recoveryFlush';
-import { canWriteToRefWithoutPrompt, saveTargetRef, saveToRefWithoutPrompt } from '@/services/fileAccess';
-import { AutoSaveTargetUnavailableError, actualAutoSaveDelay, createActualAutoSaveController, type ActualAutoSaveCandidate } from '@/services/actualAutosave/actualAutoSave';
-import { isProjectFileWriteBusy, runProjectFileWrite } from '@/services/fileAccess/writeCoordinator';
-import { sameIFCSource } from '@/state/ifcSaveInput';
+import { registerRecoveryClear, registerRecoveryFlush } from '@/services/recovery/recoveryFlush';
+import { hasPendingIfcSource } from '@/services/recovery/recoveryPendingSource';
+import { createFileAutoSaveController } from '@/services/actualAutosave/fileAutoSave';
+import { scheduleFileAutoSave } from '@/services/actualAutosave/fileAutoSaveTimers';
+import { onTextEntry } from '@/state/textEntryActivity';
 import { notifyRecoveryError } from '@/state/recoveryManifestNotice';
 
 // Auto-save GETHROTTLED op ~10 s (bewust geen debounce): bij een reeks wijzigingen
@@ -38,6 +37,7 @@ export function useAutoSave(autoSaveEnabled: MutableRefObject<boolean>): void {
     // storage-transaction mag hergebruik van IFC-tekst toelaten, maar nooit doen alsof de bron al
     // veilig op schijf staat.
     const recoveryDelta = new RecoveryDeltaTracker();
+    let retryIfcxRound = false;
 
     const saveRound = async () => {
       // Wacht tot de recovery-keuze gemaakt is: anders zou deze schrijfactie de
@@ -52,27 +52,26 @@ export function useAutoSave(autoSaveEnabled: MutableRefObject<boolean>): void {
       // echte save blijven actieve-tab- en metadatawijzigingen echter wél bewaard, ook als geen
       // document op dat moment dirty is. `isDirty` is dus hoogstens een eerste-eligibilityflag,
       // nooit de identiteit van IFC-inhoud.
-      if (!docs.some((d) => d.payload.isDirty) && !recoveryDelta.hasPersistedSnapshot) return;
+      // Een lopende vervanging (knownbug 1131) wacht op haar manifest, ook in een schone sessie.
+      if (!docs.some((d) => d.payload.isDirty) && !recoveryDelta.hasPersistedSnapshot && !hasPendingIfcSource() && !retryIfcxRound) return;
       try {
         // Vergelijk de echte IFC-bronvelden (Immer-referenties) en niet `isDirty`: zo krijgt één
         // taakbewerking één volledige IFC-upsert, terwijl een actieve-tabwissel manifest-only is.
-        const recoveryDocs: RecoverySourceDocument[] = docs.map(({ id, payload }) => ({
-          id,
-          source: payload,
-          filePath: payload.filePath,
-          // Het site-doel en de versie waarop DIT document rust: crashherstel zet ze terug, zodat
-          // Ctrl+S na herstel weer naar de site schrijft mét conflictcontrole.
-          siteFileId: payload.siteFileId,
-          siteFileVersion: payload.siteFileId ? payload.siteFileVersion : null,
-          isDirty: payload.isDirty,
-          // "Datums zoals opgeslagen" is een weergavestand, geen IFC-inhoud: hij reist als
-          // manifestmetadata mee zodat crashherstel hem terugzet i.p.v. hem te raden.
-          datesAsRecorded: payload.datesAsRecorded,
-        }));
+        const recoveryDocs: RecoverySourceDocument[] = docs.map(({ id, payload }) =>
+          recoverySourceDocument(id, payload, ifcForeignContentEnabled(state.ui.featureFlags), ifcxEnabled(state.ui.featureFlags)));
         // Backend-keuze (Tauri-bestanden of IndexedDB) zit in recoveryStore. De volledige
         // documentlijst is manifestmetadata; alleen `upserts` bevat IFC-teksten, en die dragen het
         // XER-bronarchief alleen als verwijzing (eigenaarsbesluit plan (9), `serializeRecoverySnapshot`).
-        await runRecoveryTick(recoveryDelta, state.activeDocumentId, recoveryDocs, serializer.serialize, enabled);
+        const current = () => {
+          if (!enabled()) return false;
+          const live = useAppStore.getState();
+          retryIfcxRound = !unchangedIfcxSaveTargets(recoveryDocs, state, live);
+          return !retryIfcxRound;
+        };
+        await runRecoveryTick(recoveryDelta, state.activeDocumentId, recoveryDocs, serializer.serialize, current, id => {
+          useAppStore.getState().notify({ severity: 'error', messageKey: 'notifications.ifcSourceCopyFailed',
+            dedupeKey: `ifc-source-copy-${id}` });
+        });
       } catch (err) {
         if (!enabled()) return;
         if (!notifyRecoveryError(err, useAppStore.getState().notify)) {
@@ -103,6 +102,15 @@ export function useAutoSave(autoSaveEnabled: MutableRefObject<boolean>): void {
     // Directe ronde op verzoek (updater vóór `relaunch`): wacht een lopende save af en schrijft
     // daarna de actuele staat, buiten de throttle om.
     const unregisterFlush = registerRecoveryFlush(runAutoSave);
+    // Schone exit (`useAppCloseGuard`): wissen in dezelfde volgorde als de rondes, en daarna geldt er geen opgeslagen basis
+    // meer. Gaat het venster toch niet dicht, dan schrijft de hervatte ronde alles opnieuw (knownbug 1819).
+    const unregisterClear = registerRecoveryClear(() => recoveryDelta.runExclusive(async () => {
+      try {
+        await clearOwnRecovery();
+      } finally {
+        recoveryDelta.forgetPersisted();
+      }
+    }));
     const unsub = useAppStore.subscribe(() => {
       if (timer) return; // er staat al een save gepland binnen dit interval
       const wait = Math.max(0, AUTOSAVE_INTERVAL_MS - (Date.now() - lastSaveAt));
@@ -121,65 +129,30 @@ export function useAutoSave(autoSaveEnabled: MutableRefObject<boolean>): void {
       if (timer) clearTimeout(timer);
       unsub();
       unregisterFlush();
+      unregisterClear();
     };
   }, [autoSaveEnabled]);
 
   // Echte AutoSave is een APART mechanisme: recovery hierboven blijft alle gewijzigde documenten
   // snapshotten, ook wanneer deze keuze uitstaat of een document nog nooit is opgeslagen.
   useEffect(() => {
-    const controller = createActualAutoSaveController({
-      listCandidates: (): ActualAutoSaveCandidate[] => {
-        // Tijdens de herstelkeuze bestaat de live state nog niet betrouwbaar uit de gekozen
-        // documenten. Geen bestand overschrijven vóór die blokkerende fase klaar is.
-        if (!autoSaveEnabled.current || isProjectFileWriteBusy()) return [];
-        return useAppStore.getState().getOpenDocumentPayloads().map(({ id, payload }) => {
-          // Eén afleiding van het opslagdoel, dezelfde als Opslaan. Een site-bestand valt hier
-          // bewust af: automatisch opslaan naar de site staat uit (elke ronde zou een nieuwe versie
-          // maken, besluit #309). Alleen Opslaan schrijft naar de site; crashherstel loopt gewoon door.
-          const target = saveTargetRef(payload);
-          const ref = target?.kind === 'site' ? null : target;
-          // Schemavraag (issue #292): staat die open voor een schema dat de app niet schrijft (IFC2X3),
-          // dan zou automatisch opslaan het bestandstype stil veranderen. Dan wacht het bestand op het
-          // eerste expliciete opslaan, met de vraag. Crashherstel loopt gewoon door.
-          const enabled = payload.autoSaveToFile && !ifcSchemaBlocksSilentWrite(payload.project);
-          return { id, enabled, dirty: payload.isDirty, ref, source: payload };
-        });
-      },
-      serialize: candidate => writeIFC(buildWriteIFCInput(candidate.source)),
-      canWrite: canWriteToRefWithoutPrompt,
-      write: (candidate, content) => runProjectFileWrite(async () => {
-        // Wachten op een handmatige write mag nooit alsnog een inmiddels oude autosave-inhoud
-        // laten overschrijven. Kijk dus OPNIEUW onder de exclusieve lock.
-        const current = useAppStore.getState().getOpenDocumentPayloads().find((d) => d.id === candidate.id)?.payload;
-        if (!current) return false;
-        if (!sameIFCSource(candidate.source, current)) return 'stale';
-        return saveToRefWithoutPrompt(candidate.ref!, content);
-      }),
-      markSavedIfUnchanged: candidate => useAppStore.getState().markAutoSaveVersionSaved(candidate.id, candidate.source),
-      onFailure: (_candidate, error) => {
-        console.error('Werkelijke AutoSave mislukt:', error);
-        useAppStore.getState().notify({
-          severity: 'error',
-          messageKey: error instanceof AutoSaveTargetUnavailableError
-            ? 'notifications.autoSaveNotWritable' : 'notifications.autoSaveFailed',
-          detail: error instanceof AutoSaveTargetUnavailableError ? undefined : (error as Error).message,
-          dedupeKey: 'actual-autosave',
-        });
-      },
+    // De controller (kandidaten, doelcontrole, write) staat in `fileAutoSave.ts`, zodat een test hem met de echte store
+    // en bestandslaag kan draaien (#804 fixronde 2). Deze hook plant alleen de rondes.
+    const controller = createFileAutoSaveController({
+      getState: () => useAppStore.getState(),
+      enabled: () => autoSaveEnabled.current,
+      // #804 stap 6: dezelfde berekenfunctie als Ctrl+S, dus de opslagworker.
+      compute: appStoreContext.runtime.ifcSaveCompute,
+      classifyIfcx: appStoreContext.runtime.ifcxClassify,
     });
 
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    let lastRunAt = 0;
-    const request = () => {
-      if (timer) return;
-      timer = setTimeout(() => {
-        timer = null;
-        lastRunAt = Date.now();
-        void controller.flush();
-      }, actualAutoSaveDelay(lastRunAt, Date.now()));
-    };
-    const unsub = useAppStore.subscribe(request);
-    return () => { if (timer) clearTimeout(timer); unsub(); };
+    // De wekkers (het gewone ritme van 10 s en, #804 stap 8, dat van een document met een gebouwmodel) staan in
+    // `fileAutoSaveTimers.ts`, zodat een test ze met een nagebootste klok kan draaien.
+    const schedule = scheduleFileAutoSave(controller);
+    const unsub = useAppStore.subscribe(schedule.request);
+    // Typen in een cel van de taakgrid staat pas bij Enter in de store; het telt wel als werken (fixronde 1 van #1033).
+    const unsubTextEntry = onTextEntry(schedule.textEntry);
+    return () => { schedule.dispose(); unsub(); unsubTextEntry(); };
   }, [autoSaveEnabled]);
 
   // Web-only sluitwaarschuwing: een browsertab kan zomaar gesloten/herladen worden terwijl er

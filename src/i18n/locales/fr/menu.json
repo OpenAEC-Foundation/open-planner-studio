@@ -24,6 +24,8 @@
     "undo": "Annuler",
     "redo": "Rétablir",
     "delete": "Supprimer",
+    "dissolve": "Dissolve",
+    "dissolveTitle": "Dissolve : supprime les tâches sélectionnées ; chaque prédécesseur est lié à chaque successeur (fin-début, sans décalage)",
     "undoTitle": "Annuler (Ctrl+Z)",
     "redoTitle": "Rétablir (Ctrl+Y)",
     "deleteTitle": "Supprimer la sélection (Delete)",
@@ -140,6 +142,7 @@
     "histogram": "Histogramme",
     "toggleHistogram": "Histogramme",
     "warningsPanel": "Panneau des avertissements",
+    "scheduleShiftPanel": "Tâches décalées",
     "prevResource": "Précédente",
     "nextResource": "Suivante",
     "leveling": "Nivellement",
@@ -154,6 +157,7 @@
     "barsGroup": "Barres",
     "manageBaselines": "Gérer les références…",
     "statusDate": "Date d'état",
+    "statusDateValue": "Date d'état : {{date}}",
     "statusDateClear": "Effacer la date d'état",
     "statusDateTime": "Heure de la date d'état",
     "statusDateTimeLater": "Heure plus tard",
@@ -196,9 +200,14 @@
     "splitTaskOnHint": "Activer le mode fractionnement ; cliquez ensuite sur une barre là où l’interruption commence",
     "splitTaskOffHint": "Désactiver le mode fractionnement",
     "ganttOnlyHint": "Disponible uniquement lorsque le diagramme de Gantt est visible",
+    "taskListOnlyHint": "Disponible uniquement si le tableau des tâches est affiché",
     "relationLinkSelected": "Lier les tâches sélectionnées",
-    "relationLinkSelectedHint": "La première sélection devient le prédécesseur et la seconde le successeur (FS, décalage 0)",
-    "relationSelectExactlyTwo": "Sélectionnez exactement deux tâches",
+    "relationLinkSelectedHint": "Liez les tâches dans l’ordre de la liste : chaque tâche devient le prédécesseur de la suivante (FS, décalage 0)",
+    "relationSelectAtLeastTwo": "Sélectionnez au moins deux tâches",
+    "relationSelectionHidden": "Toutes les tâches sélectionnées ne sont pas affichées (filtre ou phase réduite)",
+    "relationChainOrderUnclear": "L'ordre des tâches sélectionnées n'est pas fixe : une tâche se trouve à la fois avant et après une autre (regroupement), ou deux jalons partagent une série réduite",
+    "relationAssignPredecessorsHint": "Choisissez les prédécesseurs de cette tâche dans une liste consultable, avec type et décalage",
+    "relationAssignSuccessorsHint": "Choisissez les successeurs de cette tâche dans une liste consultable, avec type et décalage",
     "relationAddExternal": "Ajouter une relation externe…",
     "relationAddExternalHint": "Ajoutez un prédécesseur ou un successeur externe à la tâche sélectionnée",
     "relationSelectOne": "Sélectionnez exactement une tâche",
@@ -210,6 +219,7 @@
     "columnsHintGoToTable": "Choisir les colonnes de la vue Tableau — visibles sous l’onglet Tableau",
     "toggleResourceAccent": "Accent ressource",
     "toggleFloatBand": "Bande de marge",
+    "toggleBarDates": "Dates à côté des barres",
     "screenColors": "Couleurs des barres",
     "screenColors_critical": "Chemin critique",
     "screenColors_auto": "Par tâche — automatique",
@@ -218,7 +228,9 @@
     "screenColorsMissingField": "Ce champ n’existe pas dans ce projet. La catégorie de travaux est utilisée temporairement.",
     "screenColorsHint": "Hors du mode Chemin critique, un contour rouge marque le chemin critique.",
     "addLayout": "Nouvelle disposition",
-    "toggleRelations": "Lignes de liaison"
+    "toggleRelations": "Lignes de liaison",
+    "relationFindDependents": "Rechercher les projets dépendants…",
+    "relationFindDependentsHint": "Rechercher dans un dossier les projets ayant une relation externe avec ce planning."
   },
   "ifc": {
     "title": "Éditeur IFC",
@@ -236,6 +248,10 @@
     "company": "Entreprise",
     "startDate": "Date de début",
     "endDate": "Date de fin",
+    "defaultWorkRule": "Type de tâche par défaut",
+    "defaultWorkRuleHint": "Les tâches définies sur « Valeur par défaut du projet » suivent ce choix. Les tâches ayant leur propre type de tâche conservent leur choix.",
+    "anchorsFromOpenDocuments": "Prendre les ancres dans les documents ouverts",
+    "anchorsFromOpenDocumentsHint": "Si un projet source est ouvert avec des modifications non enregistrées, les ancres proviennent de ce document ouvert. Désactivé par défaut.",
     "calc": {
       "title": "Calcul",
       "subtitle": "Options de planification pour ce projet — stockées avec le fichier, pas avec l'application.",
@@ -274,7 +290,8 @@
       "label": "Schéma IFC à l'enregistrement",
       "optionIfc4x3": "IFC 4.3",
       "optionIfc4x3Add2": "IFC 4.3 ADD2 (par défaut)",
-      "optionIfc4": "IFC4"
+      "optionIfc4": "IFC4",
+      "foreignLocked": "Ce fichier contient des données d'une autre application. C'est pourquoi le schéma de son en-tête d'origine est conservé."
     }
   },
   "newProject": {
@@ -282,7 +299,23 @@
     "template": "Modèle de phasage",
     "tmplEmpty": "Vide",
     "tmplWoningbouw": "Construction résidentielle",
-    "tmplUtiliteit": "Tertiaire / rénovation"
+    "tmplUtiliteit": "Tertiaire / rénovation",
+    "phase": {
+      "siteGroundwork": "Chantier & terrassement",
+      "foundation": "Fondations",
+      "shell": "Gros œuvre / clos-couvert",
+      "roof": "Toiture",
+      "facadeFitOut": "Façade & second œuvre",
+      "services": "Installations (eau / élec.)",
+      "finishes": "Finitions",
+      "handover": "Livraison",
+      "demolitionStripOut": "Démolition & dépose",
+      "groundworkFoundation": "Terrassement & fondations",
+      "mainStructure": "Structure porteuse",
+      "facadeRoof": "Façade & toiture",
+      "fitOut": "Second œuvre",
+      "commissioning": "Réglage & essais"
+    }
   },
   "status": {
     "tasks": "Tâches :",
@@ -295,6 +328,8 @@
     "scale": "Échelle :",
     "zoom": "Zoom : {{level}}px/jour",
     "unsaved": "Non enregistré",
+    "saving": "Enregistrement…",
+    "saved": "Enregistré {{time}}",
     "scheduleStale": "Obsolète — recalculer (F5)"
   },
   "backstage": {
@@ -309,12 +344,14 @@
     "recentTitle": "Projets récents",
     "recentSubtitle": "Cliquez pour ouvrir.",
     "recentEmpty": "Aucun projet récemment ouvert.",
+    "recentLoading": "Chargement des fichiers récents…",
     "recentUnavailable": "Ce navigateur ne peut pas rouvrir les fichiers locaux récemment ouverts depuis « Récents ». Utilisez « Ouvrir » pour choisir de nouveau votre fichier de projet.",
     "recentOnSite": "Sur le site",
     "examples": "Exemples",
     "examplesTitle": "Projets d'exemple",
     "examplesSubtitle": "Plannings de construction fournis. Cliquez pour ouvrir dans un nouvel onglet.",
     "examplesLoading": "Chargement des exemples…",
+    "loading": "Chargement…",
     "examplesEmpty": "Aucun exemple disponible.",
     "examplesError": "Impossible de charger les exemples.",
     "examplesShowcaseHeading": "Plannings de démonstration complets",
@@ -323,7 +360,7 @@
     "exportTitle": "Exporter",
     "exportSubtitle": "Choisissez un format. Le projet sera converti et enregistré.",
     "progressImportCardTitle": "Mettre à jour l'avancement depuis une feuille",
-    "progressImportCardDesc": "Lisez une feuille CSV ou XLSX renvoyée et mettez à jour l'avancement, le début réel et la fin réelle.",
+    "progressImportCardDesc": "Lisez une feuille XLSX renvoyée et mettez à jour l'avancement, le début réel et la fin réelle.",
     "printTitle": "Imprimer",
     "printSubtitle": "Ouvrez l'écran de rapport pour l'aperçu avant impression et les paramètres.",
     "openPrintPreview": "Ouvrir l'aperçu avant impression",
@@ -385,16 +422,19 @@
       "plannedReadOnly": "prévu, ne pas modifier",
       "summaryRow": "— tâche récapitulative : ne pas remplir"
     },
-    "csvLabel": "CSV (séparé par des points-virgules)",
+    "csvLabel": "CSV",
     "csvDesc": "Export tableau universel. Toutes les tâches avec dates et durées.",
     "mspdiLabel": "MS Project XML",
     "mspdiDesc": "À ouvrir dans Microsoft Project. Structure WBS complète.",
     "p6Label": "Primavera P6 XML",
     "p6Desc": "Pour Oracle Primavera P6.",
+    "xerLabel": "Primavera P6 XER",
+    "xerDesc": "Pour Oracle Primavera P6, sous forme de fichier .xer.",
+    "experimentalBadge": "Expérimental",
     "profileHint": "Votre projet utilise actuellement le profil {{name}}. Nous recommandons le profil {{target}} pour une meilleure compatibilité avec ce format de fichier.",
     "ifcLabel": "IFC",
     "ifcDesc": "Standard buildingSMART, dans le schéma IFC du projet (par défaut IFC 4.3 ADD2). Liaison 4D avec les modèles BIM.",
-    "csvShort": "CSV (;)"
+    "csvShort": "CSV"
   },
   "extensions": {
     "title": "Extensions",
@@ -445,5 +485,18 @@
     "redo": "Rétablir",
     "zoomIn": "Zoom avant",
     "zoomOut": "Zoom arrière"
+  },
+  "native": {
+    "window": "Fenêtre",
+    "quit": "Quitter Open Planner Studio",
+    "about": "À propos de Open Planner Studio",
+    "services": "Services",
+    "hide": "Masquer Open Planner Studio",
+    "hideOthers": "Masquer les autres",
+    "showAll": "Tout afficher",
+    "closeWindow": "Fermer la fenêtre",
+    "cut": "Couper",
+    "fullscreen": "Basculer en plein écran",
+    "bringAllToFront": "Tout mettre au premier plan"
   }
 }

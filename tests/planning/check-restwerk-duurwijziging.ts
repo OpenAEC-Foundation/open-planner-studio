@@ -43,12 +43,13 @@ import { createTaskGridAdapter } from '@/engine/taskGrid/taskGridAdapter';
 import { taskColumnId } from '@/engine/taskGrid/fieldIds';
 import { effectiveCalendarOf, effHoursPerDay } from '@/utils/taskDuration';
 import { makeBands } from '@/utils/effectiveWorkTime';
-import { draftWithProgress, saveTaskDialog } from '@/state/taskDialogSave';
+import { planTaskDialogProgress, saveTaskDialog } from '@/state/taskDialogSave';
 import { shownStart } from '@/utils/taskDates';
 import type { CellEditIntent } from '@/types/taskGrid';
 import type { Task } from '@/types/task';
 import type { ResourceAssignment } from '@/types/resource';
 import type { WorkRule } from '@/types/workRule';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -329,7 +330,7 @@ console.log('-- (k) IFC opslaan en heropenen houdt de nieuwe rest en het nieuwe 
 openFixture();
 {
   setHours('E-1010', 88);
-  const ifc = writeIFC(buildWriteIFCInput(S()));
+  const ifc = writeIFC(buildWriteIFCInput(S(), 'planOnly'));
   // Opslaan zoals de app (`buildWriteIFCInput`, met het XER-bronarchief) en heropenen met de
   // archiefreconstructie die productie ook gebruikt.
   const back: ImportResult = readXerArchiveIFC(ifc);
@@ -383,7 +384,7 @@ openFixture();
 console.log('-- (n) contract: de restregel van settleDurationEdit raakt alleen niet-gestarte taken --');
 openFixture();
 {
-  // Een gestarte taak krijgt haar nieuwe rest van `carryRemainingThroughDurationEdit`, vóór deze stap.
+  // Een gestarte taak krijgt haar nieuwe rest van `settleEditedDuration`, vóór deze stap.
   // Roept een route `settleDurationEdit` aan zonder die stap, dan zet de restregel hier niets
   // (geen rest = duur × (1 − %), dat zou het gedane werk verschuiven).
   const t = byCode('E-1050');
@@ -614,6 +615,7 @@ console.log('-- (r) voltooien door duurverkorting: restwerk 0, verricht werk bli
   const completed = (name: string, label: string): void => {
     const t = taskNamed(name).time;
     eq(`${label}: 100 % en taakrest 0`, [t.completion, t.remainingTime], [1, 0]);
+    eq(`${label}: afgemeld op het einde van de nieuwe tweedaagse duur`, t.actualFinish, '2026-06-02T16:00');
     eq(`${label}: verricht 960 blijft, restwerk 0`, work(name), [960, 0]);
     eq(`${label}: belasting is het verrichte werk van 16 u`, r4(load(name)), 960);
   };
@@ -635,7 +637,7 @@ console.log('-- (r) voltooien door duurverkorting: restwerk 0, verricht werk bli
     eq(`r5 ${route}: redo herstelt de voltooide stand exact`, snapshot(name), done);
     S().runCPM();
     completed(name, `r6 ${route} na F5`);
-    const back = readIFC(writeIFC(buildWriteIFCInput(S())));
+    const back = readIFC(writeIFC(buildWriteIFCInput(S(), 'planOnly')));
     const a = back.assignments.find((x) => x.taskId === back.tasks.find((t) => t.name === name)!.id)!;
     eq(`r7 ${route}: IFC schrijft 960 verricht en 0 restwerk`, [a.actualWorkMinutes, a.remainingWorkMinutes], [960, 0]);
     S().applyLoadedProject(back, { linkedOpen: true, recompute: true, filePath: null });
@@ -664,10 +666,12 @@ console.log('-- (r) voltooien door duurverkorting: restwerk 0, verricht werk bli
   const saveDialog = (name: string, days: number): boolean => {
     const t = taskNamed(name);
     const duration = t.time.durationUnit === 'hours' ? { scheduleDuration: days, durationMinutes: days * 480 } : { scheduleDuration: days };
-    const edited = draftWithProgress({ ...t, time: { ...t.time, ...duration } }, 1, S().project.statusDate, S().calendar);
-    return saveTaskDialog({
-      editingTaskId: t.id, draft: edited, startDate: shownStart(t),
-      initialDuration: { unit: t.time.durationUnit, scheduleDuration: t.time.scheduleDuration, durationMinutes: t.time.durationMinutes },
+    const startDate = shownStart(t);
+    const initialDuration = { unit: t.time.durationUnit, scheduleDuration: t.time.scheduleDuration, durationMinutes: t.time.durationMinutes };
+    const plan = planTaskDialogProgress(S(), { ...t, time: { ...t.time, ...duration } }, startDate,
+      { field: 'completion', value: 1 }, { initialDuration });
+    return plan.ok && !!plan.change && saveTaskDialog({
+      editingTaskId: t.id, draft: plan.change.task, startDate, initialDuration,
     });
   };
   const pair = (name: string) => ({ work: work(name), units: own(name).unitsPerDay, load: r4(load(name)) });
@@ -693,7 +697,7 @@ console.log('-- (r) voltooien door duurverkorting: restwerk 0, verricht werk bli
       eq(`r17 ${name}: redo herstelt exact`, snapshot(name), saved);
       S().runCPM();
       eq(`r18 ${name}: F5 houdt het werkpaar`, pair(name), before);
-      S().applyLoadedProject(readIFC(writeIFC(buildWriteIFCInput(S()))), { linkedOpen: true, recompute: true, filePath: null });
+      S().applyLoadedProject(readIFC(writeIFC(buildWriteIFCInput(S(), 'planOnly'))), { linkedOpen: true, recompute: true, filePath: null });
       eq(`r19 ${name}: IFC-heropening houdt het werkpaar`, pair(name), before);
     }
   }
@@ -705,3 +709,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  check-restwerk-duurwijziging: ${checks} checks groen`);
+checkVoltooid();

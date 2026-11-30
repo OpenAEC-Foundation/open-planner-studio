@@ -24,6 +24,8 @@
     "undo": "Fortryd",
     "redo": "Gentag",
     "delete": "Slet",
+    "dissolve": "Dissolve",
+    "dissolveTitle": "Dissolve: sletter de valgte opgaver og sammenkæder hver foregående opgave med hver efterfølgende opgave (slut til start, uden forsinkelse)",
     "undoTitle": "Fortryd (Ctrl+Z)",
     "redoTitle": "Gentag (Ctrl+Y)",
     "deleteTitle": "Slet markering (Delete)",
@@ -140,6 +142,7 @@
     "histogram": "Histogram",
     "toggleHistogram": "Histogram",
     "warningsPanel": "Advarselspanel",
+    "scheduleShiftPanel": "Forskudte opgaver",
     "prevResource": "Forrige",
     "nextResource": "Næste",
     "leveling": "Udjævning",
@@ -153,6 +156,7 @@
     "barsGroup": "Bjælker",
     "manageBaselines": "Administrer oprindelige planer…",
     "statusDate": "Statusdato",
+    "statusDateValue": "Statusdato: {{date}}",
     "statusDateClear": "Ryd statusdato",
     "statusDateTime": "Tid for statusdato",
     "statusDateTimeLater": "Senere tid",
@@ -195,9 +199,14 @@
     "splitTaskOnHint": "Slå opdelingstilstand til; klik derefter på en bjælke, hvor afbrydelsen starter",
     "splitTaskOffHint": "Slå opdelingstilstand fra",
     "ganttOnlyHint": "Kun tilgængelig, når Gantt-diagrammet er synligt",
+    "taskListOnlyHint": "Kun tilgængelig, når opgavetabellen er synlig",
     "relationLinkSelected": "Sammenkæd valgte opgaver",
-    "relationLinkSelectedHint": "Det første valg bliver foregående opgave; det andet valg bliver efterfølgende opgave (FS, forsinkelse 0)",
-    "relationSelectExactlyTwo": "Vælg præcis to opgaver",
+    "relationLinkSelectedHint": "Sammenkæder opgaverne i listens rækkefølge: hver opgave bliver foregående opgave for den næste (FS, forsinkelse 0)",
+    "relationSelectAtLeastTwo": "Vælg mindst to opgaver",
+    "relationSelectionHidden": "Ikke alle valgte opgaver er synlige (filter eller sammenfoldet fase)",
+    "relationChainOrderUnclear": "Rækkefølgen af de valgte opgaver er ikke fast: en opgave står både før og efter en anden (gruppering), eller to milepæle deler en sammenfoldet række",
+    "relationAssignPredecessorsHint": "Vælg foregående opgaver til denne opgave fra en søgbar liste, med type og forsinkelse",
+    "relationAssignSuccessorsHint": "Vælg efterfølgende opgaver til denne opgave fra en søgbar liste, med type og forsinkelse",
     "relationAddExternal": "Tilføj ekstern afhængighed…",
     "relationAddExternalHint": "Tilføj en ekstern foregående opgave eller efterfølgende opgave til den valgte opgave",
     "relationSelectOne": "Vælg præcis én opgave",
@@ -209,6 +218,7 @@
     "columnsHintGoToTable": "Vælg kolonnerne i tabelvisningen — vises på fanen Tabel",
     "toggleResourceAccent": "Ressourceaccent",
     "toggleFloatBand": "Slækbånd",
+    "toggleBarDates": "Datoer ved bjælker",
     "screenColors": "Bjælkefarver",
     "screenColors_critical": "Kritisk vej",
     "screenColors_auto": "Pr. opgave — automatisk",
@@ -217,7 +227,9 @@
     "screenColorsMissingField": "Dette felt findes ikke i dette projekt. Arbejdskategori bruges midlertidigt.",
     "screenColorsHint": "Når Kritisk vej ikke er valgt, markerer en rød kant den kritiske vej.",
     "addLayout": "Opret layout",
-    "toggleRelations": "Afhængighedslinjer"
+    "toggleRelations": "Afhængighedslinjer",
+    "relationFindDependents": "Find afhængige projekter…",
+    "relationFindDependentsHint": "Søg i en mappe efter projekter med en ekstern afhængighed til denne tidsplan."
   },
   "ifc": {
     "title": "IFC-editor",
@@ -235,6 +247,10 @@
     "company": "Virksomhed",
     "startDate": "Startdato",
     "endDate": "Slutdato",
+    "defaultWorkRule": "Standardopgavetype",
+    "defaultWorkRuleHint": "Opgaver, der er sat til ‘Projektstandard’, følger dette valg. Opgaver med en egen opgavetype beholder deres valg.",
+    "anchorsFromOpenDocuments": "Hent ankre fra åbne dokumenter",
+    "anchorsFromOpenDocumentsHint": "Hvis et kildeprojekt er åbent med ikke-gemte ændringer, kommer ankrene fra det åbne dokument. Slået fra som standard.",
     "calc": {
       "title": "Beregning",
       "subtitle": "Beregningsindstillinger for dette projekt — gemmes med filen, ikke i appen.",
@@ -273,7 +289,8 @@
       "label": "IFC-skema ved lagring",
       "optionIfc4x3": "IFC 4.3",
       "optionIfc4x3Add2": "IFC 4.3 ADD2 (standard)",
-      "optionIfc4": "IFC4"
+      "optionIfc4": "IFC4",
+      "foreignLocked": "Filen indeholder data fra et andet program. Derfor bliver skemaet fra den oprindelige header bevaret."
     }
   },
   "newProject": {
@@ -281,7 +298,23 @@
     "template": "Faseringsskabelon",
     "tmplEmpty": "Tom",
     "tmplWoningbouw": "Boligbyggeri",
-    "tmplUtiliteit": "Erhvervsbyggeri / renovering"
+    "tmplUtiliteit": "Erhvervsbyggeri / renovering",
+    "phase": {
+      "siteGroundwork": "Byggeplads & jordarbejde",
+      "foundation": "Fundering",
+      "shell": "Råbygning / skal",
+      "roof": "Tag",
+      "facadeFitOut": "Facade & indretning",
+      "services": "Installationer (VVS/el)",
+      "finishes": "Afslutningsarbejder",
+      "handover": "Aflevering",
+      "demolitionStripOut": "Nedrivning & strip-out",
+      "groundworkFoundation": "Jordarbejde & fundering",
+      "mainStructure": "Hovedbærekonstruktion",
+      "facadeRoof": "Facade & tag",
+      "fitOut": "Indretning",
+      "commissioning": "Idriftsættelse & test"
+    }
   },
   "status": {
     "tasks": "Opgaver:",
@@ -293,6 +326,8 @@
     "scale": "Skala:",
     "zoom": "Zoom: {{level}}px/dag",
     "unsaved": "Ikke gemt",
+    "saving": "Gemmer…",
+    "saved": "Gemt {{time}}",
     "scheduleStale": "Forældet — genberegn (F5)"
   },
   "backstage": {
@@ -307,12 +342,14 @@
     "recentTitle": "Seneste projekter",
     "recentSubtitle": "Klik for at åbne.",
     "recentEmpty": "Ingen nyligt åbnede projekter endnu.",
+    "recentLoading": "Indlæser seneste filer…",
     "recentUnavailable": "Denne browser kan ikke åbne lokale filer igen fra „Seneste“. Brug „Åbn“ for at vælge din projektfil igen.",
     "recentOnSite": "På stedet",
     "examples": "Eksempler",
     "examplesTitle": "Eksempelprojekter",
     "examplesSubtitle": "Medfølgende byggetidsplaner. Klik for at åbne i en ny fane.",
     "examplesLoading": "Indlæser eksempler…",
+    "loading": "Indlæser…",
     "examplesEmpty": "Ingen eksempler tilgængelige.",
     "examplesError": "Eksemplerne kunne ikke indlæses.",
     "examplesShowcaseHeading": "Fulde showcase-tidsplaner",
@@ -321,7 +358,7 @@
     "exportTitle": "Eksportér",
     "exportSubtitle": "Vælg et format. Projektet konverteres og gemmes.",
     "progressImportCardTitle": "Opdater fremdrift fra et regneark",
-    "progressImportCardDesc": "Indlæs et tilbagesendt CSV- eller XLSX-ark og opdater færdiggørelsesgrad, faktisk startdato og faktisk slutdato.",
+    "progressImportCardDesc": "Indlæs et tilbagesendt Excel-ark (.xlsx) og opdater færdiggørelsesgrad, faktisk startdato og faktisk slutdato.",
     "printTitle": "Udskriv",
     "printSubtitle": "Åbn rapportskærmen for forhåndsvisning og indstillinger.",
     "openPrintPreview": "Åbn forhåndsvisning",
@@ -383,16 +420,19 @@
       "plannedReadOnly": "planlagt, ændr ikke",
       "summaryRow": "— hovedopgave: udfyld ikke"
     },
-    "csvLabel": "CSV (semikolonsepareret)",
+    "csvLabel": "CSV",
     "csvDesc": "Universel tabeleksport. Alle opgaver med datoer og varighed.",
     "mspdiLabel": "MS Project XML",
     "mspdiDesc": "Kan åbnes i Microsoft Project. Fuld WBS-struktur.",
     "p6Label": "Primavera P6 XML",
     "p6Desc": "Til Oracle Primavera P6.",
+    "xerLabel": "Primavera P6 XER",
+    "xerDesc": "Til Oracle Primavera P6, som .xer-fil.",
+    "experimentalBadge": "Eksperimentel",
     "profileHint": "Dit projekt bruger lige nu profilen {{name}}. Vi anbefaler profilen {{target}} for bedst mulig kompatibilitet med dette filformat.",
     "ifcLabel": "IFC",
     "ifcDesc": "BuildingSMART-standard, i projektets IFC-skema (standard IFC 4.3 ADD2). 4D-kobling med BIM-modeller.",
-    "csvShort": "CSV (;)"
+    "csvShort": "CSV"
   },
   "extensions": {
     "title": "Udvidelser",
@@ -443,5 +483,18 @@
     "redo": "Gentag",
     "zoomIn": "Zoom ind",
     "zoomOut": "Zoom ud"
+  },
+  "native": {
+    "window": "Vindue",
+    "quit": "Afslut Open Planner Studio",
+    "about": "Om Open Planner Studio",
+    "services": "Tjenester",
+    "hide": "Skjul Open Planner Studio",
+    "hideOthers": "Skjul andre",
+    "showAll": "Vis alle",
+    "closeWindow": "Luk vindue",
+    "cut": "Klip",
+    "fullscreen": "Skift fuldskærm",
+    "bringAllToFront": "Bring alle til forgrunden"
   }
 }

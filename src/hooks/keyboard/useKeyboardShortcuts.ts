@@ -1,9 +1,10 @@
 import { useEffect } from 'react';
-import { useAppStore } from '@/state/appStore';
+import { useAppStore, type AppState } from '@/state/appStore';
 import { isAutoCalcHeld } from '@/state/editHold';
 import { isTauri } from '@/utils/platform';
-import { SHORTCUTS, canRunShortcut, isDocumentLeaveBlocked, isGlobalShortcutFrozen, matchesCombo } from './shortcutRegistry';
+import { SAVE_COMBO, SHORTCUTS, canRunShortcut, isDocumentLeaveBlocked, isGlobalShortcutFrozen, matchesCombo } from './shortcutRegistry';
 import { isTypingTarget } from './isTypingTarget';
+import { leaveDatePicker } from '@/utils/datePickerFocus';
 // Zelfde bron als `shortcutRegistry` (dat al `i18n.t` gebruikt voor default-taaknamen): deze
 // voorpoort spiegelt de `file.open`-entry daar, dus spiegelt hij ook hóé het label wordt opgehaald.
 import i18n from '@/i18n/config';
@@ -36,6 +37,15 @@ function isBrowserShortcut(e: KeyboardEvent): boolean {
     && (s.ctrl ? ctrl : !ctrl)
     && (s.shift ? e.shiftKey : !e.shiftKey)
   );
+}
+
+export function handleFrozenShortcut(e: KeyboardEvent, state: AppState): boolean {
+  if (!isGlobalShortcutFrozen(state.ui)) return false;
+  if (isBrowserShortcut(e)) e.preventDefault();
+  if (matchesCombo(e, SAVE_COMBO) && !isGlobalShortcutFrozen(state.ui, state.activeDocumentId)) {
+    void state.saveFile();
+  }
+  return true;
 }
 
 /** Een component die dezelfde keydown al heeft afgehandeld, bezit het event volledig. */
@@ -76,7 +86,8 @@ export function shouldYieldClipboardShortcutToTaskGrid(event: {
  * Typt de gebruiker daarna verder, dan houdt `onInput` de berekening weer vast.
  */
 export function commitPendingTextEdit(target: EventTarget | null, opts: { recalculate: boolean }): void {
-  const el = target as HTMLElement | null;
+  // Vanuit een open datumkiezer: eerst terug naar zijn veld, dan rondt de blur dat veld af.
+  const el = leaveDatePicker(target) as HTMLElement | null;
   if (!el || !(el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
   el.blur();
   // Alleen vóór opslaan; F5 rekent zelf al (anders twee solves en bij een kring een melding ×2).
@@ -105,10 +116,7 @@ export function useKeyboardShortcuts() {
       // uit (ook F5/Ctrl+S van de voorpoort hieronder niet). Browsertoetsen (F5 = herladen, Ctrl+S =
       // pagina opslaan) blijven geblokkeerd, ook in dev: anders herlaadt F5 de pagina en is de vraag
       // met de wachtende handeling weg.
-      if (isGlobalShortcutFrozen()) {
-        if (isBrowserShortcut(e)) e.preventDefault();
-        return;
-      }
+      if (handleFrozenShortcut(e, useAppStore.getState())) return;
       // Block browser shortcuts in production but still run app actions
       if (isProduction && isBrowserShortcut(e)) {
         e.preventDefault();

@@ -1,7 +1,7 @@
 import type { BarColorSelection } from '@/types/barColor';
 import { DEFAULT_BAR_COLOR_SELECTION } from '@/types/barColor';
 import type { BuiltinFieldKey, FieldRef } from '@/types/view';
-import { getSetting, setSetting } from '@/utils/settingsStore';
+import { getSetting, setSetting, type SettingWriteOrigin } from '@/utils/settingsStore';
 
 const STORAGE_KEY = 'barColorSelection';
 
@@ -30,7 +30,6 @@ function parseFieldRef(raw: unknown): FieldRef | undefined {
   }
 }
 
-/** Structurele parser; projectcontext-validatie gebeurt later tegen de actuele Group-catalogus. */
 export function parseBarColorSelection(raw: unknown): BarColorSelection | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
   const selection = raw as Record<string, unknown>;
@@ -67,10 +66,6 @@ function legacySelection(mode: LegacyBarColorMode | undefined): BarColorSelectio
   }
 }
 
-/**
- * Zet de twee tijdelijke branch-instellingen om naar één keuze. Een expliciete, niet-standaard
- * schermkeuze wint; anders een niet-standaard rapportkeuze; anders het kritiek-pad-default.
- */
 export function migrateLegacyBarColorSelection(
   screenRaw: unknown,
   reportRaw: unknown,
@@ -85,8 +80,8 @@ export function migrateLegacyBarColorSelection(
   return legacySelection(screenMode) ?? legacySelection(reportMode) ?? DEFAULT_BAR_COLOR_SELECTION;
 }
 
-export async function saveBarColorSelection(selection: BarColorSelection): Promise<void> {
-  await setSetting(STORAGE_KEY, selection);
+export async function saveBarColorSelection(selection: BarColorSelection, origin: SettingWriteOrigin = 'user'): Promise<void> {
+  await setSetting(STORAGE_KEY, selection, origin);
 }
 
 export async function loadBarColorSelection(): Promise<BarColorSelection> {
@@ -97,6 +92,6 @@ export async function loadBarColorSelection(): Promise<BarColorSelection> {
     await getSetting<unknown>('screenBarColorMode'),
     await getSetting<unknown>('reportSettings'),
   );
-  await saveBarColorSelection(migrated);
+  await saveBarColorSelection(migrated, 'start');
   return migrated;
 }

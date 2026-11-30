@@ -1,15 +1,3 @@
-// Handmatig geplande taken in MS Project XML (MSPDI), issue #814.
-// - Lezen: `<Manual>1` ⇒ `manuallyScheduled`; het ankerpaar `<ManualStart>`/`<ManualFinish>` wint van
-//   `<Start>`/`<Finish>` (zelfde regel als de .mpp-lezer); zonder dat paar gelden `<Start>`/`<Finish>`.
-//   `<Manual>0` en geen element ⇒ automatisch gepland.
-// - Rekenen (de melding in #814): na F5 houdt een handmatige taak met 0 % voortgang haar datums, ook
-//   met een statusdatum erna; een automatische tweelingtaak schuift wel.
-// - Schrijven: `<Manual>1` met het ankerpaar, en terug lezen geeft dezelfde vlag en datums, ook voor een
-//   gestarte taak (dan draagt `<Start>` de werkelijke start). Een automatische taak krijgt geen `<Manual>`.
-// - Geen verliesmelding meer: het importverslag telt `<Manual>` niet (1g). Dat de MSPDI-export geen
-//   categorie `manual-scheduling` meer meldt, toetst `check-xer-export-loss.ts`.
-// MUTATIEBEWIJS: laat in `mspdiReader.ts` `isManual` altijd false zijn ⇒ 1a/2a/3c rood; laat de writer
-// `<Manual>` weglaten ⇒ 3a/3c rood; laat het ankerpaar weg ⇒ 3d rood.
 import { parseOpenedFile } from '@/services/formatRegistry';
 import { useAppStore } from '@/state/appStore';
 import { readMSPDI } from '@/services/msproject/mspdiReader';
@@ -47,7 +35,6 @@ const task = (uid: number, name: string, start: string, finish: string, extra = 
 const byName = (result: ImportResult, name: string) => result.tasks.find(t => t.name === name);
 
 async function main(): Promise<void> {
-  // (1) Lezen.
   const read = readMSPDI(wrap([
     task(1, 'Handmatig', '2026-03-02T08:00:00', '2026-03-03T17:00:00', '<Manual>1</Manual>'),
     task(2, 'Handmatig met anker', '2026-03-04T08:00:00', '2026-03-05T17:00:00',
@@ -70,7 +57,6 @@ async function main(): Promise<void> {
     day(byName(read, 'Automatisch met anker')?.time.scheduleStart), '2026-03-02');
   eq('1g geen importverslag voor <Manual>', read.msProjectReport, undefined);
 
-  // (2) De melding in #814: na F5 schuift een niet-gestarte handmatige taak niet naar de statusdatum.
   const parsed = await parseOpenedFile({ name: 'statusdatum.xml', text: wrap([
     task(1, 'Handmatig', '2026-03-02T08:00:00', '2026-03-03T17:00:00', '<Manual>1</Manual><PercentComplete>0</PercentComplete>'),
     task(2, 'Automatisch', '2026-03-02T08:00:00', '2026-03-03T17:00:00', '<PercentComplete>0</PercentComplete>'),
@@ -82,10 +68,8 @@ async function main(): Promise<void> {
   eq('2a handmatige taak na F5 nog handmatig', live('Handmatig')?.manuallyScheduled, true);
   eq('2b handmatige taak houdt haar datums', [day(live('Handmatig')?.time.earlyStart), day(live('Handmatig')?.time.earlyFinish)],
     ['2026-03-02', '2026-03-03']);
-  // Tegenproef: zonder de vlag schuift dezelfde taak wel (anders toetst 2b niets).
   eq('2c automatische tweeling schuift naar de statusdatum', (day(live('Automatisch')?.time.earlyStart) ?? '') >= '2026-03-16', true);
 
-  // (3) Schrijven en terug lezen, met een gestarte handmatige taak.
   const source = activeImportResult(parsed);
   const tasks = S().tasks.map(t => structuredClone(t));
   const started = tasks.find(t => t.name === 'Handmatig')!;
@@ -102,7 +86,6 @@ async function main(): Promise<void> {
     [day(byName(back, 'Handmatig')?.time.scheduleStart), day(byName(back, 'Handmatig')?.time.scheduleFinish)],
     [day(started.time.scheduleStart), day(started.time.scheduleFinish)]);
   eq('3e terug gelezen: de werkelijke start blijft', day(byName(back, 'Handmatig')?.time.actualStart), '2026-03-04');
-
 }
 
 main().then(() => {

@@ -8,6 +8,7 @@ import { recoveryInputFromParsed } from '@/state/documentContract';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import type { Task } from '@/types/task';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -84,7 +85,7 @@ eq('updateTask naar losse resume wist onmiddellijk de semantische vlag maar bewa
   flag: looseEdited.p6SuspendResume,
 }, { stop: undefined, resume: '2026-08-20T08:00', flag: undefined });
 
-const looseParsed = readIFC(writeIFC(buildWriteIFCInput(looseStore.getState())));
+const looseParsed = readIFC(writeIFC(buildWriteIFCInput(looseStore.getState(), 'planOnly')));
 const recoveryStore = createAppStore();
 recoveryStore.getState().restoreDocuments([
   recoveryInputFromParsed(looseParsed, { id: 'x7-recovery', filePath: '/tmp/x7-recovery.ifc', isDirty: true, datesAsRecorded: false }),
@@ -163,8 +164,6 @@ eq('geldig onveranderd paar round-tript exact en houdt P6-semantiek', {
   finish: solveFinish(validReload),
 }, { flag: true, finish: '2026-08-20T10:00' });
 
-// Compilebewijs: de echte updateTask-route accepteert een volledige TaskTime; extensions lopen
-// via exact deze route. MCP laat stop/resume niet toe en heeft dus geen schrijfpad om hier te testen.
 void (looseEdited satisfies Task);
 
 if (diffs.length > 0) {
@@ -173,3 +172,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK XER-X7-suspendinvariant: ${checks} checks groen`);
+checkVoltooid();

@@ -626,7 +626,7 @@ export function DataGridCore({
                         className="task-grid-group-toggle"
                         onClick={() => onToggleGroup?.(row.rowKey, !row.collapsed)}
                       >
-                        {expanded ? <Icon id="tree.collapse" size={16} /> : <Icon id="tree.expand" size={16} className="ops-icon-inline-flip" />}
+                        {(expanded ? <Icon id="tree.collapse" size={16} /> : <Icon id="tree.expand" size={16} className="ops-icon-inline-flip" />)}
                         <span className="task-grid-group-label">{row.label}</span>
                         <span className="task-grid-group-count">{row.count}</span>
                       </button>

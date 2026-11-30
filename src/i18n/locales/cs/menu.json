@@ -24,6 +24,8 @@
     "undo": "Zpět",
     "redo": "Znovu",
     "delete": "Smazat",
+    "dissolve": "Dissolve",
+    "dissolveTitle": "Dissolve: odstraní vybrané úkoly a propojí každého předchůdce s každým následníkem (dokončení-zahájení, bez prodlevy)",
     "undoTitle": "Vrátit zpět (Ctrl+Z)",
     "redoTitle": "Znovu (Ctrl+Y)",
     "deleteTitle": "Smazat výběr (Delete)",
@@ -140,6 +142,7 @@
     "histogram": "Histogram",
     "toggleHistogram": "Histogram",
     "warningsPanel": "Panel upozornění",
+    "scheduleShiftPanel": "Posunuté úkoly",
     "prevResource": "Předchozí",
     "nextResource": "Další",
     "leveling": "Vyrovnání",
@@ -155,6 +158,7 @@
     "barsGroup": "Pruhy",
     "manageBaselines": "Spravovat směrné plány…",
     "statusDate": "Datum stavu",
+    "statusDateValue": "Datum stavu: {{date}}",
     "statusDateClear": "Vymazat datum stavu",
     "statusDateTime": "Čas data stavu",
     "statusDateTimeLater": "Posunout čas později",
@@ -197,9 +201,14 @@
     "splitTaskOnHint": "Zapněte režim rozdělení; potom klikněte na pruh, kde začíná přerušení práce",
     "splitTaskOffHint": "Vypněte režim rozdělení",
     "ganttOnlyHint": "Dostupné jen tehdy, když je diagram Gantt vidět",
+    "taskListOnlyHint": "K dispozici jen tehdy, když je tabulka úkolů zobrazena",
     "relationLinkSelected": "Propojit vybrané úkoly",
-    "relationLinkSelectedHint": "První výběr se stane předchůdcem; druhý výběr následníkem (FS, prodleva 0)",
-    "relationSelectExactlyTwo": "Vyberte přesně dva úkoly",
+    "relationLinkSelectedHint": "Propojí úkoly v pořadí seznamu: každý úkol se stane předchůdcem následujícího (FS, prodleva 0)",
+    "relationSelectAtLeastTwo": "Vyberte alespoň dva úkoly",
+    "relationSelectionHidden": "Ne všechny vybrané úkoly jsou zobrazeny (filtr nebo sbalená fáze)",
+    "relationChainOrderUnclear": "Pořadí vybraných úkolů není pevné: úkol je před i za jiným úkolem (seskupení), nebo dva milníky sdílejí sbalenou řadu",
+    "relationAssignPredecessorsHint": "Vyberte pro tento úkol předchůdce ze seznamu s vyhledáváním, s typem a prodlevou",
+    "relationAssignSuccessorsHint": "Vyberte pro tento úkol následníky ze seznamu s vyhledáváním, s typem a prodlevou",
     "relationAddExternal": "Přidat vazbu mezi projekty…",
     "relationAddExternalHint": "Přidejte k vybranému úkolu předchůdce nebo následníka z jiného projektu",
     "relationSelectOne": "Vyberte přesně jeden úkol",
@@ -211,6 +220,7 @@
     "columnsHintGoToTable": "Vybrat sloupce zobrazení Tabulka — zobrazeno na kartě Tabulka",
     "toggleResourceAccent": "Zvýraznění zdrojů",
     "toggleFloatBand": "Pás časové rezervy",
+    "toggleBarDates": "Zobrazit data u pruhů",
     "screenColors": "Barvy pruhů",
     "screenColors_critical": "Kritická cesta",
     "screenColors_auto": "Podle úkolu — automaticky",
@@ -219,7 +229,9 @@
     "screenColorsMissingField": "Toto pole v tomto projektu neexistuje. Dočasně se použije druh práce.",
     "screenColorsHint": "Mimo režim Kritická cesta označuje červený okraj kritickou cestu.",
     "addLayout": "Nové rozložení",
-    "toggleRelations": "Čáry závislostí"
+    "toggleRelations": "Čáry závislostí",
+    "relationFindDependents": "Najít závislé projekty…",
+    "relationFindDependentsHint": "Vyhledat ve složce projekty s vazbou na tento harmonogram."
   },
   "ifc": {
     "title": "Editor IFC",
@@ -237,6 +249,10 @@
     "company": "Firma",
     "startDate": "Datum zahájení",
     "endDate": "Datum dokončení",
+    "defaultWorkRule": "Výchozí typ úkolu",
+    "defaultWorkRuleHint": "Úkoly nastavené na „Výchozí pro projekt“ se řídí touto volbou. Úkoly s vlastním typem úkolu si zachovají svou volbu.",
+    "anchorsFromOpenDocuments": "Brát kotvy z otevřených dokumentů",
+    "anchorsFromOpenDocumentsHint": "Je-li zdrojový projekt otevřený s neuloženými změnami, kotvy se berou z tohoto otevřeného dokumentu. Ve výchozím stavu vypnuto.",
     "calc": {
       "title": "Výpočet",
       "subtitle": "Možnosti výpočtu pro tento projekt. Patří k souboru, ne k aplikaci.",
@@ -275,7 +291,8 @@
       "label": "Schéma IFC při ukládání",
       "optionIfc4x3": "IFC 4.3",
       "optionIfc4x3Add2": "IFC 4.3 ADD2 (výchozí)",
-      "optionIfc4": "IFC4"
+      "optionIfc4": "IFC4",
+      "foreignLocked": "Soubor obsahuje data z jiné aplikace, proto se zachová schéma z jeho původní hlavičky."
     }
   },
   "newProject": {
@@ -283,7 +300,23 @@
     "template": "Šablona fází",
     "tmplEmpty": "Prázdný",
     "tmplWoningbouw": "Bytová výstavba",
-    "tmplUtiliteit": "Nebytová výstavba / rekonstrukce"
+    "tmplUtiliteit": "Nebytová výstavba / rekonstrukce",
+    "phase": {
+      "siteGroundwork": "Staveniště a zemní práce",
+      "foundation": "Základy",
+      "shell": "Hrubá stavba",
+      "roof": "Střecha",
+      "facadeFitOut": "Fasáda a dokončovací práce",
+      "services": "Technická zařízení budov",
+      "finishes": "Dokončovací práce",
+      "handover": "Předání",
+      "demolitionStripOut": "Demolice a vybourání",
+      "groundworkFoundation": "Zemní práce a základy",
+      "mainStructure": "Hlavní nosná konstrukce",
+      "facadeRoof": "Fasáda a střecha",
+      "fitOut": "Vnitřní dokončovací práce",
+      "commissioning": "Seřízení a zkoušení"
+    }
   },
   "status": {
     "tasks": "Úkoly:",
@@ -297,6 +330,8 @@
     "scale": "Měřítko:",
     "zoom": "Přiblížení: {{level}} px/den",
     "unsaved": "Neuloženo",
+    "saving": "Ukládání…",
+    "saved": "Uloženo {{time}}",
     "scheduleStale": "Zastaralé — přepočítejte (F5)"
   },
   "backstage": {
@@ -311,12 +346,14 @@
     "recentTitle": "Nedávné projekty",
     "recentSubtitle": "Klikněte pro otevření.",
     "recentEmpty": "Zatím nebyly otevřeny žádné nedávné projekty.",
+    "recentLoading": "Načítání nedávných souborů…",
     "recentUnavailable": "Tento prohlížeč nemůže znovu otevřít dříve otevřené místní soubory z „Nedávné“. Použijte „Otevřít“ a znovu vyberte soubor projektu.",
     "recentOnSite": "Na stavbě",
     "examples": "Příklady",
     "examplesTitle": "Ukázkové projekty",
     "examplesSubtitle": "Dodávané stavební plány. Klikněte pro otevření v nové kartě.",
     "examplesLoading": "Načítání příkladů…",
+    "loading": "Načítání…",
     "examplesEmpty": "Nejsou k dispozici žádné příklady.",
     "examplesError": "Příklady se nepodařilo načíst.",
     "examplesShowcaseHeading": "Úplné ukázkové plány",
@@ -325,7 +362,7 @@
     "exportTitle": "Export",
     "exportSubtitle": "Vyberte formát. Projekt bude převeden a uložen.",
     "progressImportCardTitle": "Aktualizovat průběh z tabulky",
-    "progressImportCardDesc": "Načtěte vrácenou tabulku CSV nebo XLSX a aktualizujte procento dokončení, skutečné zahájení a skutečné dokončení.",
+    "progressImportCardDesc": "Načtěte vrácenou tabulku XLSX a aktualizujte procento dokončení, skutečné zahájení a skutečné dokončení.",
     "printTitle": "Tisk",
     "printSubtitle": "Otevřete obrazovku sestav pro náhled tisku a nastavení.",
     "openPrintPreview": "Otevřít náhled tisku",
@@ -387,16 +424,19 @@
       "plannedReadOnly": "plánované, neměňte",
       "summaryRow": "— souhrnný úkol: nevyplňujte"
     },
-    "csvLabel": "CSV (oddělené středníkem)",
+    "csvLabel": "CSV",
     "csvDesc": "Univerzální export tabulky. Všechny úkoly, včetně dat a doby trvání.",
     "mspdiLabel": "MS Project XML",
     "mspdiDesc": "Lze otevřít v Microsoft Project. Úplná struktura WBS.",
     "p6Label": "Primavera P6 XML",
     "p6Desc": "Pro Oracle Primavera P6.",
+    "xerLabel": "Primavera P6 XER",
+    "xerDesc": "Pro Oracle Primavera P6 jako soubor .xer.",
+    "experimentalBadge": "Experimentální",
     "profileHint": "Váš projekt aktuálně používá profil „{{name}}“. Pro nejlepší kompatibilitu s tímto formátem souboru doporučujeme profil „{{target}}“.",
     "ifcLabel": "IFC",
     "ifcDesc": "Standard BuildingSMART, ve schématu IFC projektu (výchozí IFC 4.3 ADD2). 4D propojení s modely BIM.",
-    "csvShort": "CSV (;)"
+    "csvShort": "CSV"
   },
   "extensions": {
     "title": "Rozšíření",
@@ -447,5 +487,18 @@
     "redo": "Znovu",
     "zoomIn": "Přiblížit",
     "zoomOut": "Oddálit"
+  },
+  "native": {
+    "window": "Okno",
+    "quit": "Ukončit Open Planner Studio",
+    "about": "Zobrazit informace o programu Open Planner Studio",
+    "services": "Služby",
+    "hide": "Skrýt Open Planner Studio",
+    "hideOthers": "Skrýt ostatní",
+    "showAll": "Zobrazit vše",
+    "closeWindow": "Zavřít okno",
+    "cut": "Vyjmout",
+    "fullscreen": "Přepnout celou obrazovku",
+    "bringAllToFront": "Přenést vše do popředí"
   }
 }

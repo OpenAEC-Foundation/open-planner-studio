@@ -104,7 +104,7 @@ export function TaskConstraintFields({ task, onChange }: {
               data-ops-pin-hint
             >
               <span className="flex-1">{t('properties.hardPinHint')}</span>
-              <button onClick={() => setPinHint(false)} aria-label={tCommon('close')} title={tCommon('close')} className="inline-flex"><Icon id="ui.close" size={16} /></button>
+              {<button onClick={() => setPinHint(false)} aria-label={tCommon('close')} title={tCommon('close')} className="inline-flex"><Icon id="ui.close" size={16} /></button>}
             </div>
           )}
         </>

@@ -1,12 +1,8 @@
-import { useState, useId } from 'react';
+import { useId, useEffect, useRef, useCallback } from 'react';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
+import { useDisclosure } from '@/hooks/useDisclosure';
 import { Popover } from '@/components/common/Popover';
 import { Icon } from '@/components/icons';
-
-/**
- * Gedeelde ribbon-primitives: zowel het declaratieve render-pad (RibbonTabContent) als de
- * complexe widget-escape-hatches (ribbonWidgets) delen deze bouwstenen. De markup/CSS-klassen
- * horen bij Ribbon.css.
- */
 
 export { encodeFieldRef, decodeFieldRef } from '@/components/viewControls/fieldRefCodec';
 
@@ -15,7 +11,7 @@ export function RibbonDropdown<T extends string>({ value, options, onChange }: {
   options: { value: T; label: string }[];
   onChange: (v: T) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, { close, toggle }] = useDisclosure();
   const id = useId();
 
   const current = options.find(o => o.value === value);
@@ -23,13 +19,13 @@ export function RibbonDropdown<T extends string>({ value, options, onChange }: {
   return (
     <Popover
       open={open}
-      onClose={() => setOpen(false)}
+      onClose={() => close()}
       containerStyle={{ minWidth: 100 }}
       panelStyle={{ marginTop: 2, zIndex: 9999 }}
       trigger={
         <button
           id={id}
-          onClick={() => setOpen(o => !o)}
+          onClick={() => toggle()}
           className="!text-body"
           style={{
             width: '100%',
@@ -53,7 +49,7 @@ export function RibbonDropdown<T extends string>({ value, options, onChange }: {
       {options.map(o => (
         <button
           key={o.value}
-          onClick={() => { onChange(o.value); setOpen(false); }}
+          onClick={() => { onChange(o.value); close(); }}
           className="!text-body"
           style={{
             display: 'block',
@@ -75,11 +71,6 @@ export function RibbonDropdown<T extends string>({ value, options, onChange }: {
   );
 }
 
-/**
- * Compacte native keuzelijst voor een bediening die al ín een Popover staat. Een tweede
- * geportalde RibbonDropdown is daar niet veilig: de buitenste click-outside-handler ziet een klik
- * in dat tweede portaal als buitenklik en kan de opties vóór hun click-handler ontkoppelen.
- */
 export function RibbonInlineSelect<T extends string>({ value, options, onChange, ariaLabel }: {
   value: T;
   options: { value: T; label: string }[];
@@ -108,22 +99,12 @@ interface RibbonButtonProps {
   disabled?: boolean;
   primary?: boolean;
   danger?: boolean;
-  /** Dient een bestaand formulier buiten het lint in (rapportexport). */
   form?: string;
-  /** Tooltip — ook op de grote knop, waar de Relatie-knop afhankelijk van de selectie iets anders
-   *  doet. Puur een `title`-attribuut:
-   *  geen enkel effect op de vormgeving van het lint. */
   title?: string;
-  /** Spec-id van het lintitem als `data-ops-ribbon-item`. Stabiel aanknopingspunt voor de
-   *  browsertests: de toegankelijke naam is de (taalafhankelijke) tooltip, en het zichtbare label
-   *  verdwijnt in de icoon-only-standen. */
   itemId?: string;
-  /** Generiek anker `ribbon:<tab>:<itemId>` (`data-tour-anchor`) voor rondleiding en extensie-
-   *  begeleiding; gezet door het generieke render-pad (RibbonTabContent), niet per knop. */
   anchor?: string;
 }
 
-/** Grote en kleine lintknop delen alles behalve de `small`-klasse (en `primary` bestaat alleen groot). */
 function ribbonButton(
   small: boolean,
   { icon, label, onClick, active, disabled, primary, danger, form, title, itemId, anchor }: RibbonButtonProps,
@@ -133,11 +114,6 @@ function ribbonButton(
   if (disabled) cls.push('disabled');
   if (primary) cls.push('primary');
   if (danger) cls.push('danger');
-  // Zonder eigen tooltip valt het label terug als tooltip: in de icoon-only-standen (handmatig
-  // ingeklapt, of automatisch gedegradeerd) is het label verborgen en zou de knop anders volstrekt
-  // naamloos zijn. Een expliciete `title` (bv. de Relatie-knop) wint. Een zacht afbreekstreepje
-  // (U+00AD, bv. nl "Project­instellingen") of een harde regelafbreking (en "Project\nsettings")
-  // hoort alleen bij het afbreken van het label, niet in de tooltip of de toegankelijke naam.
   const tip = title ?? label.replace(/\u00ad/g, '').replace(/\s*\n\s*/g, ' ');
   return (
     <button
@@ -165,10 +141,6 @@ export function RibbonSmallButton(props: Omit<RibbonButtonProps, 'primary'>) {
   return ribbonButton(true, props);
 }
 
-/**
- * Icoon-only trigger van een compacte lintgroep: de hele groep zit dan achter deze ene knop en een
- * popover (Basislijnen/Voortgang, AI-verbinding).
- */
 export function RibbonCompactTrigger({ icon, title, ariaLabel, onClick }: {
   icon: React.ReactNode;
   title: string;
@@ -188,13 +160,73 @@ export function RibbonCompactTrigger({ icon, title, ariaLabel, onClick }: {
   );
 }
 
+export function RibbonCollapsible({ full, collapsed, popoverOpen, onHidden }: {
+  full: React.ReactNode;
+  collapsed: React.ReactNode;
+  popoverOpen: boolean;
+  onHidden: () => void;
+}) {
+  const collapsedRef = useRef<HTMLDivElement>(null);
+  const hiddenRef = useRef(onHidden);
+  hiddenRef.current = onHidden;
+  useEffect(() => {
+    const el = collapsedRef.current;
+    if (!popoverOpen || !el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      if (el.getClientRects().length === 0) hiddenRef.current();
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [popoverOpen]);
+  return (
+    <>
+      <div className="ribbon-collapse-full" data-ribbon-collapse-part="full">{full}</div>
+      <div
+        ref={collapsedRef}
+        data-ribbon-collapse-part="collapsed"
+        data-ribbon-popover-open={popoverOpen ? '' : undefined}
+      >
+        {collapsed}
+      </div>
+    </>
+  );
+}
+
+export function RibbonCollapsedTrigger({ icon, label, title, open, onClick }: {
+  icon: React.ReactNode;
+  label: string;
+  title: string;
+  open: boolean;
+  onClick: (viaKeyboard: boolean) => void;
+}) {
+  return (
+    <button
+      className="ribbon-btn"
+      onClick={event => onClick(event.detail === 0)}
+      title={title}
+      aria-label={label}
+      aria-haspopup="dialog"
+      aria-expanded={open}
+    >
+      <span className="ribbon-btn-icon">{icon}</span>
+      <span className="ribbon-btn-label">{label}<Icon id="ui.dropdown" size={16} className="ribbon-label-caret" /></span>
+    </button>
+  );
+}
+
+export function RibbonPopoverContent({ trap, children }: { trap: boolean; children: React.ReactNode }) {
+  return trap ? <FocusTrappedContent>{children}</FocusTrappedContent> : <>{children}</>;
+}
+
+function FocusTrappedContent({ children }: { children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const firstField = useCallback(() => ref.current?.querySelector<HTMLElement>('input:not([disabled]), select:not([disabled])') ?? null, []);
+  useFocusTrap(ref, firstField);
+  return <div ref={ref} style={{ display: 'contents' }}>{children}</div>;
+}
+
 type MenuItemOverflow = 'wrap' | 'nowrap' | 'ellipsis';
 
-/**
- * Tekstregel in een lint-keuzemenu (Mijlpaal, Sjablonen, Recent, Exporteren, Resource toewijzen).
- * `overflow` bepaalt of lange tekst doorloopt, op één regel blijft of met "…" afkapt; `fill` laat
- * de knop naast een ander element in een flex-rij de resterende breedte nemen (sjablonen).
- */
 export function RibbonMenuItem({ onClick, title, overflow = 'nowrap', fill = false, children }: {
   onClick: () => void;
   title?: string;
@@ -224,7 +256,6 @@ export function RibbonMenuItem({ onClick, title, overflow = 'nowrap', fill = fal
 
 export function RibbonGroup({ label, anchor, children }: {
   label: string;
-  /** Generiek anker `ribbon-group:<tab>:<groupId>` (zie `RibbonButtonProps.anchor`). */
   anchor?: string;
   children: React.ReactNode;
 }) {

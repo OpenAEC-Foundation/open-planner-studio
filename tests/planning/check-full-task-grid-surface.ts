@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { checkVoltooid } from './checkKit';
 
 const root = process.cwd();
 const read = (relative: string) => fs.readFileSync(path.join(root, relative), 'utf8');
@@ -33,7 +34,9 @@ if (fs.existsSync(fullGridPath)) {
   ok('FullTaskGrid draagt exact surface-id full-task-grid',
     /surfaceId\s*=\s*["']full-task-grid["']/.test(fullGrid));
   ok('Ontbrekende kolomvertalingen vallen terug op een leesbaar label en nooit op de interne sleutel',
-    /function resolveColumnLabel/.test(fullGrid)
+    /export function resolveColumnLabel/.test(read('src/engine/taskGrid/columnLabel.ts'))
+      && /import\s+\{[^}]*\bresolveColumnLabel\b[^}]*\}\s+from\s+'@\/engine\/taskGrid\/columnLabel'/.test(fullGrid)
+      && /labelForColumn:\s*labelKey\s*=>\s*resolveColumnLabel\(/.test(fullGrid)
       && !/labelForColumn:\s*labelKey\s*=>\s*tTask\(labelKey,\s*\{\s*defaultValue:\s*labelKey/.test(fullGrid));
   ok('De stale-status wordt voor het tonen vertaald',
     /statusText:\s*resolveGridStatusLabel\(\s*base\.statusText/.test(fullGrid));
@@ -105,3 +108,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  full-task-grid-surface: ${checks}/${checks}`);
+checkVoltooid();

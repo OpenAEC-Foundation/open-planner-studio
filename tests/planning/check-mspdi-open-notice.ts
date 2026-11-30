@@ -17,6 +17,7 @@ import { readMSPDI } from '@/services/msproject/mspdiReader';
 import { writeMSPDI } from '@/services/msproject/mspdiWriter';
 import { activeImportResult, isMultiDocumentImport, type OpenedImport } from '@/services/importTypes';
 import { installDOMParser } from './xmldom-shim';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exitCode?: number };
 installDOMParser();
@@ -137,7 +138,7 @@ async function main(): Promise<void> {
   // (4) Een bestand dat de app zelf schreef: haar transportvelden (duureenheid, soort mijlpaal,
   //     eigen taaktype) zijn geen verloren eigen velden.
   const own = readMSPDI(CLEAN);
-  const customTaskTypes = [{ id: 'ctt-1', name: 'Keuring' }];
+  const customTaskTypes = [{ id: 'ctt-1', name: 'Keuring', color: '#0D9488' }];
   own.tasks[0]!.customTaskTypeId = 'ctt-1';
   own.tasks[0]!.taskType = 'USERDEFINED';
   own.tasks[1]!.isMilestone = true;
@@ -314,9 +315,10 @@ async function main(): Promise<void> {
       eq(`5 ${loc}: ${key}`, typeof json.notifications[key], 'string');
     }
   }
+  checkVoltooid();
 }
 
-main().then(() => {
+await main().then(() => {
   if (fails.length > 0) {
     for (const f of fails) console.log(`XX  mspdi-open-notice: ${f}`);
     process.exitCode = 1;

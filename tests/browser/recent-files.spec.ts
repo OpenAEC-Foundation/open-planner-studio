@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { BaseDirectory } from '@tauri-apps/api/path';
 import { expect, test } from './fixtures/ops';
 
 const ifc = readFileSync('public/examples/10-villa-wassenaar.ifc', 'utf8');
@@ -7,15 +8,19 @@ test('Recent: leesfout meldt de reden en behoudt project en item; opnieuw prober
   async ({ page, ops }, testInfo) => {
     ops.acceptError(/Failed to open recent file:/);
     const path = 'D:\\Budowy Łódź\\Zażółć gęślą jaźń.ifc';
-    // Alleen de native I/O-rand is vervangen. De klikken, parser, store en melding zijn echt.
-    await page.evaluate(({ path, ifc }) => {
+    await page.evaluate(({ path, ifc, appDataDirectory }) => {
       const w = window as unknown as {
         __recentReadFails: boolean;
-        __TAURI_INTERNALS__: { invoke: (cmd: string, args: { path: string }) => Promise<Uint8Array> };
+        __TAURI_INTERNALS__: {
+          invoke: (cmd: string, args: { path?: string; directory?: number }) => Promise<unknown>;
+        };
       };
       w.__recentReadFails = true;
+      const appData = 'C:\\Users\\planner\\AppData\\Roaming\\org.openaec.planner';
       w.__TAURI_INTERNALS__ = {
         invoke: async (cmd, args) => {
+          if (cmd === 'plugin:path|resolve_directory' && args.directory === appDataDirectory) return appData;
+          if (cmd === 'plugin:fs|read_dir' && args.path === appData) return [];
           if (cmd !== 'plugin:fs|read_text_file' || args.path !== path) {
             throw new Error(`Onverwachte bestandsaanroep: ${cmd} ${args.path}`);
           }
@@ -26,7 +31,7 @@ test('Recent: leesfout meldt de reden en behoudt project en item; opnieuw prober
       window.__OPS__!.store.setState({ recentFiles: [{
         id: 'recent-windows', name: 'Zażółć gęślą jaźń.ifc', ref: { kind: 'path', path }, addedAt: 1,
       }] });
-    }, { path, ifc });
+    }, { path, ifc, appDataDirectory: BaseDirectory.AppData });
     const snapshot = () => page.evaluate(() => {
       const s = window.__OPS__!.store.getState();
       return JSON.stringify({ active: s.activeDocumentId, documents: s.getOpenDocumentPayloads(),
@@ -45,7 +50,6 @@ test('Recent: leesfout meldt de reden en behoudt project en item; opnieuw prober
     await page.screenshot({ path: testInfo.outputPath('recent-leesfout.png') });
     await error.locator('[data-ops-toast-close]').click();
 
-    // Een herstelde leesmogelijkheid moet dezelfde entry opnieuw kunnen openen.
     await page.evaluate(() => {
       (window as unknown as { __recentReadFails: boolean }).__recentReadFails = false;
     });

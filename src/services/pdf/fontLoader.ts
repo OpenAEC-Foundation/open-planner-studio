@@ -1,87 +1,174 @@
-import interRegularUrl from './fonts/Inter-Regular.ttf?url';
-import interBoldUrl from './fonts/Inter-Bold.ttf?url';
-import notoArabicRegularUrl from './fonts/NotoSansArabic-Regular.ttf?url';
-import notoArabicBoldUrl from './fonts/NotoSansArabic-Bold.ttf?url';
-import { INTER_PDF_FAMILY } from './reportFont';
+import { ARABIC_REPORT_FAMILY, ARABIC_REPORT_UNICODE_RANGE, CUSTOM_REPORT_FAMILY, REPORT_FONTS, type ReportFontChoice, type ReportFontId } from './reportFont';
+import { getCustomFont, type CustomFontRecord } from './customFontStore';
+import { assembleReportMeasureFonts, createReportTextMetrics, type ReportFontkitFont, type ReportTextMetrics } from './reportTextMeasure';
+import { createCanvasTextMetrics } from './canvasTextMetrics';
 
-/**
- * Font-loader voor het gevendorde Inter (statische glyf-TTF, wght 400/700). Doel: de print-renderer
- * meet en tekent op één deterministisch, inbedbaar font (family `'InterPDF'`) i.p.v. de per-platform
- * verschillende systeem-font-stack. Dat maakt `measureText` in de preview identiek aan de
- * pdf-lib-vector-export, die dezelfde TTF-bytes inbedt.
- *
- * Alles is browser-only (FontFace, fetch) — geen Tauri-imports; werkt in de web- én de desktop-build.
- */
+const FONT_URLS = import.meta.glob<string>('./fonts/*.ttf', { query: '?url', import: 'default', eager: true });
 
-const FAMILY = INTER_PDF_FAMILY;
-
-/** Cache van de rauwe TTF-bytes per gewicht (voor de PDF-embedding én de FontFace-registratie). */
-const byteCache: Partial<Record<400 | 700, Uint8Array>> = {};
+function fontUrl(file: string): string {
+  const url = FONT_URLS[`./fonts/${file}`];
+  if (!url) throw new Error(`Gevendord font ontbreekt: ${file}`);
+  return url;
+}
 
 async function fetchBytes(url: string): Promise<Uint8Array> {
   const res = await fetch(url);
-  const buf = await res.arrayBuffer();
-  return new Uint8Array(buf);
+  if (!res.ok) throw new Error(`Font laden mislukt (${res.status}): ${url}`);
+  return new Uint8Array(await res.arrayBuffer());
 }
 
-/**
- * Rauwe TTF-bytes van het gevendorde Inter voor een gewicht (400 = Regular, 700 = Bold). Bedoeld voor
- * de pdf-lib-embedding in `paginateVector.ts` (`embedFont(bytes, { subset: false })`). Cachet per
- * gewicht.
- */
-export async function getInterFontBytes(weight: 400 | 700): Promise<Uint8Array> {
-  if (byteCache[weight]) return byteCache[weight]!;
-  const url = weight === 700 ? interBoldUrl : interRegularUrl;
-  const bytes = await fetchBytes(url);
-  byteCache[weight] = bytes;
-  return bytes;
+const byteCache = new Map<string, Promise<Uint8Array>>();
+
+function cachedBytes(file: string): Promise<Uint8Array> {
+  let pending = byteCache.get(file);
+  if (!pending) {
+    pending = fetchBytes(fontUrl(file));
+    pending.catch(() => { byteCache.delete(file); });
+    byteCache.set(file, pending);
+  }
+  return pending;
 }
 
-/** Cache van de rauwe Noto-Sans-Arabic-TTF-bytes per gewicht (voor de RTL-shaping-embedding). */
-const arabicByteCache: Partial<Record<400 | 700, Uint8Array>> = {};
-
-/**
- * Rauwe TTF-bytes van het gevendorde Noto Sans Arabic voor een gewicht (400 = Regular, 700 = Bold).
- * Bedoeld voor de RTL-vector-uitbreiding: het gemengde Arabisch/Perzisch wordt door de bidi/shaping-kern
- * ({@link file://./bidiShape.ts}) geshapt en als apart CID-font (naast Inter) ingebed. Statische glyf-TTF's
- * met GSUB/GPOS (zie `fonts/README.md`); cachet per gewicht, net als {@link getInterFontBytes}.
- *
- * Deze functie levert alléén de bytes voor de PDF-embedding; ze registreert geen canvas-`FontFace`.
- */
-export async function getArabicFontBytes(weight: 400 | 700): Promise<Uint8Array> {
-  if (arabicByteCache[weight]) return arabicByteCache[weight]!;
-  const url = weight === 700 ? notoArabicBoldUrl : notoArabicRegularUrl;
-  const bytes = await fetchBytes(url);
-  arabicByteCache[weight] = bytes;
-  return bytes;
+function customBytes(font: CustomFontRecord, weight: 400 | 700): Uint8Array {
+  return weight === 700 ? font.bold ?? font.regular : font.regular;
 }
 
-let loadPromise: Promise<void> | null = null;
+async function requireCustomFont(): Promise<CustomFontRecord> {
+  const font = await getCustomFont();
+  if (!font) throw new Error('Eigen lettertype ontbreekt');
+  return font;
+}
 
-/**
- * Zorgt dat family `'InterPDF'` (weight 400 en 700) als `FontFace` geregistreerd én geladen is, zodat
- * `ctx.measureText`/`ctx.fillText` op `'InterPDF'` de juiste glyf-metrics gebruiken. Idempotent: laadt
- * één keer, cachet de Promise. Wacht op `document.fonts.load(...)` voor beide gewichten én op
- * `document.fonts.ready` — anders meet/tekent de eerste render op fallback-metrics.
- */
-export function ensureInterLoaded(): Promise<void> {
-  if (loadPromise) return loadPromise;
-  loadPromise = (async () => {
+export function getReportFontBytes(id: ReportFontChoice, weight: 400 | 700): Promise<Uint8Array> {
+  if (id === 'custom') return requireCustomFont().then(font => customBytes(font, weight));
+  const { files } = REPORT_FONTS[id];
+  return cachedBytes(weight === 700 ? files.bold : files.regular);
+}
+
+export function getInterFontBytes(weight: 400 | 700): Promise<Uint8Array> {
+  return getReportFontBytes('inter', weight);
+}
+
+const ARABIC_FILES = { regular: 'NotoSansArabic-Regular.ttf', bold: 'NotoSansArabic-Bold.ttf' } as const;
+
+export function getArabicFontBytes(weight: 400 | 700): Promise<Uint8Array> {
+  return cachedBytes(weight === 700 ? ARABIC_FILES.bold : ARABIC_FILES.regular);
+}
+
+interface FaceSpec {
+  family: string;
+  urls: { regular: string; bold: string };
+  unicodeRange?: string;
+  sample?: string;
+}
+
+const ARABIC_FACES: FaceSpec = {
+  family: ARABIC_REPORT_FAMILY, urls: { regular: fontUrl(ARABIC_FILES.regular), bold: fontUrl(ARABIC_FILES.bold) }, unicodeRange: ARABIC_REPORT_UNICODE_RANGE, sample: '\u0627\u0628',
+};
+
+const faceLoads = new Map<string, Promise<void>>();
+
+function ensureFaces(key: string, { family, urls, unicodeRange, sample }: FaceSpec): Promise<void> {
+  let pending = faceLoads.get(key);
+  if (pending) return pending;
+  const style = document.createElement('style');
+  style.dataset.opsReportFont = key;
+  style.textContent = ([[urls.regular, 400], [urls.bold, 700]] as const).map(([url, weight]) => (
+    `@font-face { font-family: "${family}"; src: url("${url}") format("truetype"); `
+    + `font-weight: ${weight}; font-style: normal; font-display: block;${unicodeRange ? ` unicode-range: ${unicodeRange};` : ''} }`
+  )).join('\n');
+  document.head.appendChild(style);
+  pending = (async () => {
     const [regular, bold] = await Promise.all([
-      getInterFontBytes(400),
-      getInterFontBytes(700),
+      document.fonts.load(`9px "${family}"`, sample),
+      document.fonts.load(`bold 9px "${family}"`, sample),
     ]);
-    // FontFace kopieert de buffer; een view op de gecachte Uint8Array is prima als bron.
-    const regularFace = new FontFace(FAMILY, regular as BufferSource, { weight: '400', style: 'normal' });
-    const boldFace = new FontFace(FAMILY, bold as BufferSource, { weight: '700', style: 'normal' });
-    await Promise.all([regularFace.load(), boldFace.load()]);
-    document.fonts.add(regularFace);
-    document.fonts.add(boldFace);
+    if (regular.length === 0 || bold.length === 0) throw new Error(`Letter '${key}' niet geladen`);
+  })();
+  pending.catch(() => {
+    faceLoads.delete(key);
+    style.remove();
+  });
+  faceLoads.set(key, pending);
+  return pending;
+}
+
+function ensureReportFaces(id: ReportFontId): Promise<void> {
+  const { family, files } = REPORT_FONTS[id];
+  return ensureFaces(id, { family, urls: { regular: fontUrl(files.regular), bold: fontUrl(files.bold) } });
+}
+
+let customFaceUrls: { key: string; regular: string; bold: string } | null = null;
+
+async function ensureCustomFaces(): Promise<void> {
+  const font = await requireCustomFont();
+  const key = `custom:${font.rev}`;
+  if (customFaceUrls?.key !== key) {
+    if (customFaceUrls) {
+      faceLoads.delete(customFaceUrls.key);
+      document.head.querySelector(`style[data-ops-report-font="${customFaceUrls.key}"]`)?.remove();
+      URL.revokeObjectURL(customFaceUrls.regular);
+      URL.revokeObjectURL(customFaceUrls.bold);
+    }
+    const toUrl = (bytes: Uint8Array) => URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'font/ttf' }));
+    const regular = toUrl(font.regular);
+    customFaceUrls = { key, regular, bold: font.bold ? toUrl(font.bold) : regular };
+  }
+  return ensureFaces(key, { family: CUSTOM_REPORT_FAMILY, urls: customFaceUrls });
+}
+
+export async function ensureReportFontLoaded(id: ReportFontChoice = 'inter'): Promise<void> {
+  try {
     await Promise.all([
-      document.fonts.load(`9px ${FAMILY}`),
-      document.fonts.load(`bold 9px ${FAMILY}`),
+      ensureReportFaces('inter'),
+      ...(id === 'inter' ? [] : [id === 'custom' ? ensureCustomFaces() : ensureReportFaces(id)]),
+      ensureFaces('arabic', ARABIC_FACES),
     ]);
     await document.fonts.ready;
+  } catch (err) {
+    console.warn(`[fontLoader] Rapportletter '${id}' niet geladen; het canvas valt terug op de volgende letter in de stack:`, err);
+  }
+}
+
+const metricLoads = new Map<string, Promise<ReportTextMetrics>>();
+
+export function loadReportTextMetrics(id: ReportFontChoice = 'inter', baseDir: 'ltr' | 'rtl' = 'ltr'): Promise<ReportTextMetrics> {
+  if (id === 'custom') {
+    return getCustomFont().then(font => (font ? loadMetrics(`custom:${font.rev}|${baseDir}`, 'custom', baseDir) : createCanvasTextMetrics()));
+  }
+  return loadMetrics(`${id}|${baseDir}`, id, baseDir);
+}
+
+function loadMetrics(key: string, id: ReportFontChoice, baseDir: 'ltr' | 'rtl'): Promise<ReportTextMetrics> {
+  let pending = metricLoads.get(key);
+  if (pending) return pending;
+  pending = (async () => {
+    try {
+      const [{ fontkit }, regular, bold, arabicRegular, arabicBold, interRegular, interBold] = await Promise.all([
+        import('@/services/pdf/fontkit'),
+        getReportFontBytes(id, 400),
+        getReportFontBytes(id, 700),
+        getArabicFontBytes(400),
+        getArabicFontBytes(700),
+        id === 'inter' ? Promise.resolve(null) : getInterFontBytes(400),
+        id === 'inter' ? Promise.resolve(null) : getInterFontBytes(700),
+      ]);
+      const fonts = assembleReportMeasureFonts(
+        bytes => fontkit.create(bytes) as unknown as ReportFontkitFont,
+        { regular, bold },
+        {
+          interFallback: interRegular && interBold ? { regular: interRegular, bold: interBold } : undefined,
+          arabic: { regular: arabicRegular, bold: arabicBold },
+          baseDir,
+        },
+      );
+      return createReportTextMetrics(fonts, createCanvasTextMetrics());
+    } catch (err) {
+      metricLoads.delete(key);
+      console.warn(`[fontLoader] Lettermaten van '${id}' niet geladen; het papier meet met het canvas:`, err);
+      return createCanvasTextMetrics();
+    }
   })();
-  return loadPromise;
+  metricLoads.set(key, pending);
+  return pending;
 }

@@ -1,6 +1,6 @@
 # Tabelkolommen
 
-De takentabel heeft 86 vaste kolommen, plus een kolom per activity code en eigen veld van het project en acht kolommen per baseline. In dit artikel staat per kolom wat hij toont, of je hem kunt bewerken en in welke vorm de waarde staat. Hoe je kolommen kiest en ordent, staat in [Tabelkolommen aanpassen](docs://howto-tabelkolommen-aanpassen).
+De takentabel heeft 87 vaste kolommen, plus een kolom per activity code en eigen veld van het project en acht kolommen per baseline. In dit artikel staat per kolom wat hij toont, of je hem kunt bewerken en in welke vorm de waarde staat. Hoe je kolommen kiest en ordent, staat in [Tabelkolommen aanpassen](docs://howto-tabelkolommen-aanpassen).
 
 ## Waar je kolommen kiest
 
@@ -11,8 +11,8 @@ Standaard toont de tabel naast de Gantt *WBS*, *Taaknaam* en *Duur*. De tabel op
 ## Hoe je waarden leest en bewerkt
 
 - **Berekende kolommen** — de kolommen in de categorie *Berekend* en een aantal andere zijn alleen-lezen: ze komen uit de berekening. Probeer je een alleen-lezen cel te bewerken, dan zegt de app *Deze berekende kolom kan niet worden bewerkt.* Die tekst is de algemene melding voor elke alleen-lezen cel, ook als de kolom niet berekend is. Zijn ze verouderd omdat je iets wijzigde, dan staat er *verouderd* bij tot je *Bereken* drukt.
-- **Datums** — staan in de notatie die je koos onder *App-instellingen*, tabblad *Weergave*, kop *Datumnotatie*.
-- **Duren en speling** — een duur staat in de eenheid van de taak (`5d`, `12u`), of volgens *Duurweergave* op hetzelfde tabblad (*Automatisch (eigen eenheid per taak)*, *Altijd dagen* of *Altijd uren*). Speling staat in werkdagen met twee decimalen en het decimaalteken van je taal.
+- **Datums** — staan in de notatie die je koos onder *App-instellingen*, groep *Notatie*, bij [Datumnotatie](settings://dateNotation).
+- **Duren en speling** — een duur staat in de eenheid van de taak (`5d`, `12u`), of volgens [Duurweergave](settings://durationDisplay) in dezelfde groep (*Automatisch (eigen eenheid per taak)*, *Altijd dagen* of *Altijd uren*). Speling staat in werkdagen met twee decimalen en het decimaalteken van je taal.
 - **Ja/Nee** — een ja/nee-waarde staat als *Ja* of *Nee*; een lege waarde als een streepje (—).
 - **Bewerken** — typ of kies een waarde. Een ongeldige waarde wordt geweigerd met een reden onder de cel, bijvoorbeeld *Voer een geldige duur in, zoals 5d of 8u.* of *Voer een percentage tussen 0 en 100 in.* Plakken van een blok cellen werkt cel voor cel; alleen-lezen cellen worden overgeslagen en de app meldt hoeveel.
 
@@ -38,7 +38,7 @@ Standaard toont de tabel naast de Gantt *WBS*, *Taaknaam* en *Duur*. De tabel op
 - **Kalender** — de naam van de kalender van de taak. Zonder eigen kalender staat er *Projectkalender*, gevolgd door de naam. Open de cel en kies een kalender op naam; kies *Projectkalender* om weer de projectkalender te volgen. De opgeslagen waarde en kopiëren/plakken blijven het kalender-id gebruiken, zodat gelijke namen niet worden verwisseld. Een onbekend id blijft zichtbaar als terugval en kan door een geldige keuze worden vervangen.
 - **Duurtype** — *Werktijd* (de duur telt in werkdagen of werkuren van de kalender) of *Verstreken tijd* (de duur telt in doorlopende kloktijd, zonder kalender). Bewerkbaar.
 - **Duureenheid** — *Dagen* of *Uren*. Bewerkbaar behalve bij een samenvattingstaak, hammock of mijlpaal; wisselen kan alleen als de omrekening exact klopt.
-- **Duur** — de duur van de taak, in de eenheid van de taak of volgens *Duurweergave*. Bewerkbaar: typ `5d`, `12u` of `1u 30m`; ook een getal in de eenheid van de taak. Alleen-lezen bij een samenvattingstaak, hammock en mijlpaal met duur 0.
+- **Duur** — de duur van de taak, in de eenheid van de taak of volgens *Duurweergave* (*App-instellingen*, groep *Notatie*). Bewerkbaar: typ `5d`, `12u` of `1u 30m`; ook een getal in de eenheid van de taak. Alleen-lezen bij een samenvattingstaak, hammock en mijlpaal met duur 0.
 - **Start** — de getoonde start, dezelfde datum als de Gantt-balk. Bij een gestarte taak is dat de werkelijke start. Bewerkbaar. Een taak met voorganger die je een nieuwe start geeft, krijgt de constraint *Start niet eerder dan (SNET)* op die datum. Alleen-lezen bij een samenvattingstaak of hammock, tenzij handmatig gepland, en bij een gestarte taak (*Deze taak is gestart; de start is de werkelijke start. Wijzig die via de voortgang.*).
 - **Einde** — het getoonde einde. Bij een voltooide taak is dat het werkelijke einde. Bewerkbaar: een nieuw einde wordt een nieuwe duur. De app weigert het bij een mijlpaal, een taak in verstreken tijd en een taak met onderbrekingen, en een einde vóór de start (*Het einde ligt vóór de start.*). Alleen-lezen bij een samenvattingstaak of hammock, tenzij handmatig gepland, en bij een voltooide taak (*Deze taak is gereed; het einde is het werkelijke einde. Wijzig dat via de voortgang.*).
 - **Geplande start** — het planningsanker waar de berekening van uitgaat (niet noodzakelijk de getoonde start). Bewerkbaar; hetzelfde effect als typen in *Start*.
@@ -96,6 +96,7 @@ Alle kolommen in deze categorie zijn alleen-lezen.
 - **Interfererende speling** — totale speling min vrije speling.
 - **Bijna kritiek** — *Ja* voor een bijna-kritieke taak. Alleen gevuld als *Bijna-kritiek markeren* aan staat (*Projectinstellingen*, blok *Rekenprofiel en reken-opties*); anders een streepje.
 - **Spelingpad** — het nummer van het spelingpad, 1 voor het meest kritieke. Alleen gevuld als *Meerdere speling-paden* aan staat; anders een streepje.
+- **Kalenderdagen** — het aantal kalenderdagen van de dag in *Start* tot en met de dag in *Einde*, als geheel getal zoals `12`. Weekenden en feestdagen tellen mee. De app telt beide dagen mee: start en einde op dezelfde dag geeft 1. Een taak van 10 werkdagen van maandag 2 november tot en met vrijdag 13 november 2026 heeft 12 kalenderdagen. Een mijlpaal zonder duur geeft 0. Dat geldt ook voor elke taak zonder lengte, waarvan het einde niet na de start ligt, zoals een taak met duur 0 of een fase met alleen een mijlpaal: zo'n taak is een moment en telt geen dag. Bij een samenvattingstaak telt de span van haar kinderen. Zonder start of einde staat er een streepje. Kopiëren geeft hetzelfde getal. Deze kolom is alleen een telling. *Duur* telt in werktijd van de kalender. Het duurtype *Verstreken tijd* verandert hoe de app de taak rekent; deze kolom verandert niets aan de berekening.
 - **Herkomst (opgeslagen datums)** — zolang de app de datums uit het bestand toont: *Deels niet vastgelegd* bij een taak waarvan het bestand niet alles bevat. Alleen zichtbaar in de kiezer in die weergave. Bij een niet vastgelegde as staat *Niet vastgelegd* in de late-datum- en spelingkolommen.
 
 Zie [Rekenopties en conventies](docs://ref-rekenopties-en-conventies).

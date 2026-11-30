@@ -5,6 +5,7 @@ import { createAppStore } from '@/state/appStore';
 import type { Resource, ResourceAssignment } from '@/types/resource';
 import type { Task } from '@/types/task';
 import type { AssignmentSetIntent, CellEditIntent, TaskAssignmentToken } from '@/types/taskGrid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -83,7 +84,7 @@ eq('Expliciete UNIFORM wordt naar de canonieke lege curve genormaliseerd',
 for (const [label, taskId, tokens, code] of [
   ['onbekende taak', 't-missing', [], 'assignmentTaskNotFound'],
   ['summary', 't-summary', [], 'assignmentTaskUnavailable'],
-  ['mijlpaal', 't-milestone', [], 'assignmentTaskUnavailable'],
+  ['mijlpaal met werk', 't-milestone', [{ resourceId: 'r-a', unitsPerDay: 1 }], 'assignmentTaskUnavailable'],
   ['onbekende resource', 't-leaf', [{ resourceId: 'r-missing', unitsPerDay: 1 }], 'assignmentResourceNotFound'],
   ['dubbele resource', 't-leaf', [{ resourceId: 'r-a', unitsPerDay: 1 }, { resourceId: 'r-a', unitsPerDay: 2 }], 'assignmentDuplicateResource'],
 ] as const) {
@@ -342,4 +343,5 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK  task-grid-assignments: ${checks}/${checks}`);
+checkVoltooid();
 process.exit(0);

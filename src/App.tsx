@@ -1,14 +1,16 @@
-import { lazy, Suspense, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { setNoneLabelValue, setResourceTypeLabelsValue } from '@/utils/noneLabel';
 import { useResolvedUITheme, useSystemColorSchemeSync } from '@/hooks/useResolvedUITheme';
 import { applyThemeAttributes } from '@/utils/theme';
 import { appLog } from '@/services/debug/appLog';
 import { installConsentDialogAsker } from '@/extensions/consentBridge';
-import { installSiteDialogAskers } from '@/state/siteDialogBridge';
-import { installIfcSchemaAsker } from '@/state/ifcSchemaQuestionBridge';
+import {
+  installDependentAnchorAsker, installForeignChangesAsker, installIfcSchemaAsker, installPlanOnlyAsker, installSiteDialogAskers,
+} from '@/state/pendingQuestion';
+import { endWindowDragsForDocumentSwitch } from '@/hooks/listenWindowDrag';
 import { getGuideView, subscribeGuideView } from '@/extensions/guideRuntime';
-import { EXTENSIONS_ENABLED } from '@/utils/buildFlags';
+import { EXTENSIONS_ENABLED, FEEDBACK_AVAILABLE, UPDATES_AVAILABLE } from '@/utils/buildFlags';
 import { isTauri } from '@/utils/platform';
 import { TitleBar } from '@/components/layout/TitleBar/TitleBar';
 import '@/components/layout/TitleBar/TitleBar.css';
@@ -25,13 +27,18 @@ import { ProjectRail } from '@/components/layout/DocumentChrome/ProjectRail';
 import { NewOrOpenProjectDialog } from '@/components/dialogs/NewOrOpenProjectDialog';
 import { ProjectOverview } from '@/components/layout/DocumentChrome/ProjectOverview';
 import { CloseDocumentDialog } from '@/components/layout/DocumentChrome/CloseDocumentDialog';
+import { SavingBeforeCloseNotice } from '@/components/layout/DocumentChrome/SavingBeforeCloseNotice';
 import { useMacOSMenu } from '@/hooks/useMacOSMenu';
 import { useKeyboardShortcuts } from '@/hooks/keyboard/useKeyboardShortcuts';
 import { isGlobalShortcutFrozen } from '@/hooks/keyboard/shortcutRegistry';
 import { useSettingsBootstrap } from '@/hooks/useSettingsBootstrap';
 import { useDemoStartExample } from '@/hooks/useDemoStartExample';
 import { useSiteInitialFile } from '@/hooks/useSiteInitialFile';
+import { useLaunchFiles } from '@/hooks/useLaunchFiles';
 import { useAutoCalcCPM } from '@/hooks/useAutoCalcCPM';
+import { useExternalSourceCheck } from '@/hooks/useExternalSourceCheck';
+import { useDependentProjectsAutoSearch } from '@/hooks/useDependentProjectsAutoSearch';
+import { useExternalSourceWatch } from '@/hooks/useExternalSourceWatch';
 import { useExitRecordedDates } from '@/hooks/useExitRecordedDates';
 import { useAutoSave } from '@/hooks/useAutoSave';
 import { useAppCloseGuard } from '@/hooks/useAppCloseGuard';
@@ -43,13 +50,18 @@ import { useFullscreenSync } from '@/hooks/useFullscreenSync';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { useAppStore } from '@/state/appStore';
 import { UI_FONT_STACKS } from '@/utils/uiFont';
+import { fontsSettled, revealAppWindow } from '@/startup/appWindow';
+import { Backstage, preloadBackstageSections } from '@/components/backstage/Backstage';
 import { StructureLockedNotice } from '@/components/layout/StructureLockedNotice';
 import { DependencyModeNotice } from '@/components/layout/DependencyModeNotice';
 import { SplitModeNotice } from '@/components/layout/SplitModeNotice';
 import { isGanttWorkspaceVisible } from '@/state/ganttVisibility';
 import { isOnboardingActive } from '@/state/onboarding';
 import { RecordedDatesNotice } from '@/components/layout/RecordedDatesNotice';
+import { ExternalSourceNotice } from '@/components/layout/ExternalSourceNotice';
+import { ChangedOnDiskNotice } from '@/components/layout/ChangedOnDiskNotice';
 import { NotificationHost } from '@/components/layout/NotificationHost';
+import { FileDropOverlay } from '@/components/layout/FileDropOverlay';
 import { DOCUMENT_TABPANEL_ID, documentTabId } from '@/components/layout/DocumentChrome/documentTabNavigation';
 
 // Code-splitting: componenten die pas achter een `ui.show*`-vlag, een ribbontab of een
@@ -60,7 +72,7 @@ import { DOCUMENT_TABPANEL_ID, documentTabId } from '@/components/layout/Documen
 // Elke lazy-render zit in een <Suspense fallback={null}> — een dialoog/overlay die 1 frame later
 // verschijnt is prima.
 const IFCPanel = lazy(() => import('@/components/panels/IFCPanel').then(m => ({ default: m.IFCPanel })));
-const ReportPanel = lazy(() => import('@/components/panels/ReportPanel').then(m => ({ default: m.ReportPanel })));
+const ReportWorkspace = lazy(() => import('@/components/panels/ReportWorkspace').then(m => ({ default: m.ReportWorkspace })));
 const TaskDialog = lazy(() => import('@/components/dialogs/TaskDialog').then(m => ({ default: m.TaskDialog })));
 const ProjectInfoDialog = lazy(() => import('@/components/dialogs/ProjectInfoDialog').then(m => ({ default: m.ProjectInfoDialog })));
 const SettingsDialog = lazy(() => import('@/components/dialogs/SettingsDialog').then(m => ({ default: m.SettingsDialog })));
@@ -78,17 +90,22 @@ const PhaseAssignmentDialog = lazy(() => import('@/components/dialogs/PhaseAssig
 const SiteOpenDialog = lazy(() => import('@/components/dialogs/SiteOpenDialog').then(m => ({ default: m.SiteOpenDialog })));
 const FormatNoticeDialog = lazy(() => import('@/components/dialogs/FormatNoticeDialog').then(m => ({ default: m.FormatNoticeDialog })));
 const SiteSaveDialog = lazy(() => import('@/components/dialogs/SiteSaveDialog').then(m => ({ default: m.SiteSaveDialog })));
+const DependentAnchorWarningDialog = lazy(() => import('@/components/dialogs/DependentAnchorWarningDialog').then(m => ({ default: m.DependentAnchorWarningDialog })));
+const PlanOnlyQuestionDialog = lazy(() => import('@/components/dialogs/PlanOnlyQuestionDialog').then(m => ({ default: m.PlanOnlyQuestionDialog })));
+const ForeignChangesQuestionDialog = lazy(() => import('@/components/dialogs/ForeignChangesQuestionDialog').then(m => ({ default: m.ForeignChangesQuestionDialog })));
 const IfcSchemaQuestionDialog = lazy(() => import('@/components/dialogs/IfcSchemaQuestionDialog').then(m => ({ default: m.IfcSchemaQuestionDialog })));
 const FeedbackDialog = lazy(() => import('@/components/dialogs/FeedbackDialog').then(m => ({ default: m.FeedbackDialog })));
 const LevelingDialog = lazy(() => import('@/components/dialogs/LevelingDialog').then(m => ({ default: m.LevelingDialog })));
 const BaselineDialog = lazy(() => import('@/components/dialogs/BaselineDialog').then(m => ({ default: m.BaselineDialog })));
 const MoveProjectDialog = lazy(() => import('@/components/dialogs/MoveProjectDialog').then(m => ({ default: m.MoveProjectDialog })));
+const ExternalSourceReviewDialog = lazy(() => import('@/components/dialogs/ExternalSourceReviewDialog').then(m => ({ default: m.ExternalSourceReviewDialog })));
 const ColumnsDialog = lazy(() => import('@/components/dialogs/ColumnsDialog').then(m => ({ default: m.ColumnsDialog })));
 const FilterDialog = lazy(() => import('@/components/dialogs/FilterDialog').then(m => ({ default: m.FilterDialog })));
 const LayoutsDialog = lazy(() => import('@/components/dialogs/LayoutsDialog').then(m => ({ default: m.LayoutsDialog })));
 const ShortcutsDialog = lazy(() => import('@/components/dialogs/ShortcutsDialog').then(m => ({ default: m.ShortcutsDialog })));
 const BenchmarkDialog = lazy(() => import('@/components/dialogs/BenchmarkDialog').then(m => ({ default: m.BenchmarkDialog })));
 const StatsDialog = lazy(() => import('@/components/dialogs/StatsDialog').then(m => ({ default: m.StatsDialog })));
+const SettingsDelayDialog = lazy(() => import('@/components/dialogs/SettingsDelayDialog').then(m => ({ default: m.SettingsDelayDialog })));
 const PoolImportDialog = lazy(() => import('@/components/dialogs/PoolImportDialog').then(m => ({ default: m.PoolImportDialog })));
 const ProgressImportDialog = lazy(() => import('@/components/dialogs/ProgressImportDialog').then(m => ({ default: m.ProgressImportDialog })));
 const LibraryLinkDialog = lazy(() => import('@/components/dialogs/LibraryLinkDialog').then(m => ({ default: m.LibraryLinkDialog })));
@@ -98,7 +115,6 @@ const TourOverlay = lazy(() => import('@/components/tour/TourOverlay').then(m =>
 const TutorialOfferDialog = EXTENSIONS_ENABLED
   ? lazy(() => import('@/components/dialogs/TutorialOfferDialog').then(m => ({ default: m.TutorialOfferDialog })))
   : () => null;
-const Backstage = lazy(() => import('@/components/backstage/Backstage').then(m => ({ default: m.Backstage })));
 const GuidePanel = lazy(() => import('@/components/guide/GuidePanel').then(m => ({ default: m.GuidePanel })));
 
 /** Loopt er een begeleiding van een extensie (`api.help.startGuide`)? Module-state, geen store-vlag:
@@ -112,6 +128,9 @@ function AppContent() {
 
   const activeTab = useAppStore(s => s.ui.activeRibbonTab);
   const questionPending = useAppStore(s => isGlobalShortcutFrozen(s.ui));
+  // De laatste fase van afsluiten (#804 stap 3, fixronde 2): de hele app is inert, ook een dialoog die al openstond en
+  // het werkvlak. Alles blijft gemount; breekt het afsluiten af, dan staat alles er weer met zijn invoer.
+  const appClosing = useAppStore(s => s.ui.appClosing);
   const showProjectInfoDialog = useAppStore(s => s.ui.showProjectInfoDialog);
   const showNewProjectDialog = useAppStore(s => s.ui.showNewProjectDialog);
   const showNewOrOpenProjectDialog = useAppStore(s => s.ui.showNewOrOpenProjectDialog);
@@ -127,6 +146,8 @@ function AppContent() {
   const showLevelingDialog = useAppStore(s => s.ui.showLevelingDialog);
   const showBaselineDialog = useAppStore(s => s.ui.showBaselineDialog);
   const showMoveProjectDialog = useAppStore(s => s.ui.showMoveProjectDialog);
+  const externalSourceReview = useAppStore(s => s.ui.externalSourceReview);
+  const pendingDependentAnchorWarning = useAppStore(s => s.ui.pendingDependentAnchorWarning !== null);
   const showProgressImportDialog = useAppStore(s => s.ui.showProgressImportDialog);
   const showColumnsDialog = useAppStore(s => s.ui.showColumnsDialog);
   const showFilterDialog = useAppStore(s => s.ui.showFilterDialog);
@@ -134,6 +155,7 @@ function AppContent() {
   const showShortcutsDialog = useAppStore(s => s.ui.showShortcutsDialog);
   const showBenchmarkDialog = useAppStore(s => s.ui.showBenchmarkDialog);
   const showStatsDialog = useAppStore(s => s.ui.showStatsDialog);
+  const showSettingsDelayDialog = useAppStore(s => s.ui.showSettingsDelayDialog);
   const pendingFormatNotice = useAppStore(s => s.ui.pendingFormatNotice);
   const showWelcomeDialog = useAppStore(s => s.ui.showWelcomeDialog);
   const showTourOverlay = useAppStore(s => s.ui.showTourOverlay);
@@ -151,6 +173,15 @@ function AppContent() {
   const activeDocumentId = useAppStore(s => s.activeDocumentId);
   const guideActive = useSyncExternalStore(subscribeGuideView, guideActiveSnapshot);
 
+
+  // Het venster tonen (#895): de eerste weergave is vastgelegd en de lettertypen zijn binnen. Het venster
+  // start verborgen (`tauri.conf.json`); zie `startup/appWindow.ts`. Daarna de zware secties van Bestand
+  // vooraf laden.
+  useEffect(() => {
+    void fontsSettled()
+      .then(() => revealAppWindow('gereed'))
+      .then(() => preloadBackstageSections());
+  }, []);
 
   // Recovery-restore bij opstarten (Tauri én web): detectie + RecoveryDialog-callbacks; levert ook
   // de auto-save-poort (`autoSaveEnabled`) en het reactieve "flow afgehandeld"-signaal.
@@ -178,10 +209,21 @@ function AppContent() {
   useEffect(() => { installSiteDialogAskers(); }, []);
   // De schemavraag bij opslaan (issue #292): zonder deze registratie houdt opslaan stil het schema van
   // het bestand (de veilige terugval), maar dan krijgt de gebruiker de keuze niet.
-  useEffect(() => { installIfcSchemaAsker(); }, []);
+  useEffect(() => { installIfcSchemaAsker(); installPlanOnlyAsker(); installForeignChangesAsker(); }, []);
+  // Een lopend sleepgebaar hoort bij zijn document (review #1004, ronde 12): een documentwissel
+  // beëindigt het, synchroon binnen de wissel.
+  useEffect(() => useAppStore.subscribe((state, previous) => {
+    if (state.activeDocumentId !== previous.activeDocumentId) endWindowDragsForDocumentSwitch();
+  }), []);
+  // De waarschuwing vóór opslaan over te krappe ankers van afhankelijke projecten (stap 1.11). Zonder
+  // deze registratie slaat de app zonder vraag op.
+  useEffect(() => { installDependentAnchorAsker(); }, []);
   // Bestand van de host bij de start: na de herstelkeuze, alleen in een leeg document. Zonder site
   // gebeurt er niets.
   useSiteInitialFile(recoveryResolved, recovery);
+  // Desktop: een bestand dat bij het starten is meegegeven, of door een tweede start (issue #1091). Ook pas
+  // na de herstelkeuze; tot dan houdt Rust de paden vast.
+  useLaunchFiles(recoveryResolved, recovery);
   // Dev-link `?open=<pad>` (alleen de browser op de dev-server, docs/dev-link.md): opent na de
   // herstelkeuze een bestand uit de repo, bijv. `examples/…`, via de gewone openroute. Niet in Tauri-dev. Valt
   // met de dynamische import uit elke productiebouw, net als de haken in main.tsx.
@@ -213,6 +255,11 @@ function AppContent() {
 
   // Automatisch berekenen: runCPM zodra de planning verouderd raakt (als de instelling aanstaat).
   useAutoCalcCPM();
+  // Stap 1.5: een nieuwe versie van een bron opmerken bij openen en als het venster weer actief wordt.
+  useExternalSourceCheck();
+  useDependentProjectsAutoSearch();
+  // Stap 1.6: in de desktop-app de map van elk bronbestand bewaken, zodat de balk meteen komt.
+  useExternalSourceWatch();
 
   // "Datums zoals opgeslagen": rekent één keer door zodra de modus via een BEWERKING
   // wordt verlaten — F5 en de strook zelf roepen runCPM al rechtstreeks aan, dit dekt de rest.
@@ -226,7 +273,7 @@ function AppContent() {
   const resourceTypeLabels = useMemo(() => ({
     LABOR: t('resource.type.labor'), CREW: t('resource.type.crew'),
     SUBCONTRACTOR: t('resource.type.subcontractor'), EQUIPMENT: t('resource.type.equipment'),
-    MATERIAL: t('resource.type.material'),
+    MATERIAL: t('resource.type.material'), COST: t('resource.type.cost'),
   }), [t]);
   useEffect(() => {
     setNoneLabelValue(noneLabel);
@@ -238,8 +285,10 @@ function AppContent() {
   useSystemColorSchemeSync();
 
   // Apply theme to document — de VOORKEUR met 'system' al opgelost naar dark/light; er is geen
-  // 'system'-blok in globals.css. Zet `data-theme` en `data-oa-theme` samen.
-  useEffect(() => {
+  // 'system'-blok in globals.css. Zet `data-theme` en `data-oa-theme` samen. Een layout-effect, net
+  // als het lettertype hieronder: `theme-prepaint.js` zet het thema al vóór de eerste weergave, en een
+  // afwijkende keuze (bv. de dev-link `?theme=`) staat er zo ook vóór het eerste frame.
+  useLayoutEffect(() => {
     applyThemeAttributes(document.documentElement, resolvedTheme);
   }, [resolvedTheme]);
 
@@ -250,7 +299,9 @@ function AppContent() {
   // defaults (Space Grotesk / Inter) weer gelden. Eén effect = één render-pas bij wijzigen.
   // De stacks komen uit `@/utils/uiFont` — dezelfde tabel die `GanttCanvas` gebruikt om de
   // Canvas-2D-renderers hun `ctx.font`-familie te geven (een canvas leest geen CSS-variabelen).
-  useEffect(() => {
+  // Een layout-effect (#895): de bewaarde instellingen staan al vóór de eerste render in de store
+  // (`main.tsx`), en zo staan schaal en familie er al vóór de eerste weergave, niet een frame later.
+  useLayoutEffect(() => {
     const style = document.documentElement.style;
     style.setProperty('--ui-font-scale', String(uiFontScale / 100));
     if (uiFontFamily === 'default') {
@@ -307,7 +358,7 @@ function AppContent() {
   // StatusBar/Backstage) valt weg; alleen de Gantt-kaart full-bleed (+ mini-map, indien aan) blijft.
   if (presentationMode) {
     return (
-      <div className="flex flex-col h-screen w-screen overflow-hidden bg-surface text-text-primary">
+      <div className="flex flex-col h-screen w-screen overflow-hidden bg-surface text-text-primary" inert={appClosing} data-ops-app-root>
         <div className="flex-1 flex overflow-hidden">
           <GanttWorkspace />
         </div>
@@ -315,12 +366,14 @@ function AppContent() {
         {/* Gebruikersmeldingen — óók in de presentatiemodus: hier is verder geen
             chrome, dus een stille opslaafout mag juist niet onzichtbaar worden. */}
         <NotificationHost />
+        {/* Slepen en neerzetten: ook hier, anders opent de browser een gesleept bestand zelf. */}
+        <FileDropOverlay />
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col h-screen w-screen overflow-hidden bg-surface text-text-primary">
+    <div className="flex flex-col h-screen w-screen overflow-hidden bg-surface text-text-primary" inert={appClosing} data-ops-app-root>
       {/* De Help-pauze heft de modaliteit van de vraag niet op. Scherm achtergrondbediening per
           shellgebied af, inclusief toekomstige knoppen; Help en de vraag staan buiten deze grenzen. */}
       <div className="contents" inert={questionPending} data-ops-background-controls="title">
@@ -347,12 +400,16 @@ function AppContent() {
             `activeTab === 'file'`-vertakking (net als de meldingen hierboven), zodat de strook
             zichtbaar blijft in élke weergave — Gantt, tabel, rapport én Backstage. */}
         <RecordedDatesNotice />
+
+        {/* Nieuwe versie van een bron (stap 1.5): per bron een strook met Bekijken en Later. */}
+        <ExternalSourceNotice />
+        <ChangedOnDiskNotice />
       </div>
 
       {/* Backstage view (File-tab actief) — neemt de volledige body over.
           Anders: gradient strip + main content. */}
       {activeTab === 'file' ? (
-        <Suspense fallback={null}><Backstage /></Suspense>
+        <Backstage />
       ) : (
         <>
       {/* A · Documenttabs — tabstrip onder het lint (multi-document) */}
@@ -391,7 +448,7 @@ function AppContent() {
               <Suspense fallback={null}>
                 {activeTab === 'table' && <FullTaskGrid />}
                 {activeTab === 'ifc' && <IFCPanel />}
-                {activeTab === 'report' && <ReportPanel />}
+                {activeTab === 'report' && <ReportWorkspace />}
               </Suspense>
             )}
           </div>
@@ -423,6 +480,8 @@ function AppContent() {
 
       {/* Sluit-bevestiging bij niet-opgeslagen wijzigingen (3-weg) */}
       <CloseDocumentDialog />
+      {/* "Wordt nog opgeslagen…": sluiten of afsluiten wacht op een lopende opslag (#804 stap 3). */}
+      <SavingBeforeCloseNotice />
 
       {/* Dialogs — lazy geladen; één Suspense-grens rond het hele blok. Alle dialogs
           zijn standaard verborgen (gated of intern `return null`), dus een null-fallback tijdens het
@@ -441,21 +500,25 @@ function AppContent() {
         {showSettingsDialog && <SettingsDialog />}
         {showCalendarDialog && <CalendarDialog />}
         {showStructureDialog && <StructureDialog />}
-        {showFeedbackDialog && <FeedbackDialog />}
+        {/* Feedback en updates ontbreken in de platformbouw (#818, `buildFlags.ts`). */}
+        {FEEDBACK_AVAILABLE && showFeedbackDialog && <FeedbackDialog />}
         {showLevelingDialog && <LevelingDialog />}
         {showBaselineDialog && <BaselineDialog />}
         {showMoveProjectDialog && <MoveProjectDialog />}
+        {externalSourceReview !== null && <ExternalSourceReviewDialog />}
         {showColumnsDialog && activeTab !== 'table' && <ColumnsDialog />}
         {showFilterDialog && <FilterDialog />}
         {showLayoutsDialog && <LayoutsDialog />}
         {showShortcutsDialog && <ShortcutsDialog />}
         {showBenchmarkDialog && <BenchmarkDialog />}
         {showStatsDialog && <StatsDialog />}
+        {/* Ingebed (#818): de instellingen van de host kwamen niet op tijd; de app wacht verder. */}
+        {showSettingsDelayDialog && <SettingsDelayDialog />}
         {showWelcomeDialog && <WelcomeDialog />}
         {/* Tutorialvraag na een voltooide rondleiding (eenmalig, `state/onboarding.ts`). Vóór de
             toestemmingsdialoog gemount: die stapelt er bij "Ja" bovenop. */}
         {EXTENSIONS_ENABLED && showTutorialOffer && <TutorialOfferDialog />}
-        <UpdateDialog />
+        {UPDATES_AVAILABLE && <UpdateDialog />}
         <PoolImportDialog />
         {/* Voorwaardelijk gemount — anders dan PoolImportDialog, die permanent
             gemount blijft en intern op `!open` teruggeeft. Bij deze dialoog is dat verschil van
@@ -479,6 +542,10 @@ function AppContent() {
         <SiteSaveDialog />
         {/* De schemavraag bij opslaan (issue #292): rendert alleen bij `ui.pendingIfcSchemaQuestion`. */}
         <IfcSchemaQuestionDialog />
+        <PlanOnlyQuestionDialog />
+        <ForeignChangesQuestionDialog />
+        {/* Te krappe ankers van afhankelijke projecten vóór opslaan (stap 1.11). */}
+        {pendingDependentAnchorWarning && <DependentAnchorWarningDialog />}
         {/* Uitleg na het openen van een ander formaat dan IFC; `key` = vinkje leeg bij elke nieuwe uitleg. */}
         {pendingFormatNotice && <FormatNoticeDialog key={pendingFormatNotice} kind={pendingFormatNotice} />}
         <LibraryLinkDialog />
@@ -494,7 +561,7 @@ function AppContent() {
         {/* Pas na de hele eerste-startervaring (`isOnboardingActive`): niet in het venster waarin de
             welkomst nog op komst is, niet onder de rondleiding (z 9997, zou de dialoog onklikbaar
             maken) en niet onder de tutorialvraag. */}
-        {justUpdated && recoveryResolved && recovery === null && !showUpdateDialog && !onboardingActive
+        {UPDATES_AVAILABLE && justUpdated && recoveryResolved && recovery === null && !showUpdateDialog && !onboardingActive
           && <JustUpdatedDialog />}
       </Suspense>
 
@@ -521,6 +588,10 @@ function AppContent() {
         <NotificationHost />
         <TooltipHost />
       </div>
+
+      {/* Slepen en neerzetten (#771): de laag "Laat los om te openen". Buiten het `inert`-blok: een
+          inert element krijgt geen sleep-events. */}
+      <FileDropOverlay />
     </div>
   );
 }

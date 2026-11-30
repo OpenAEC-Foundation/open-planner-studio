@@ -1,40 +1,59 @@
 import type { ActivityCodeType, ActivityCodeValue, CustomFieldDef, CustomFieldType, CustomFieldValue } from '@/types/structure';
 import { assignTaskActivityCode, assignTaskCustomField } from '@/engine/taskMutationRules';
-import { customTaskTypeClashes } from '@/services/taskTypes/customTaskTypeRules';
-import type { CustomTaskType } from '@/types/taskType';
+import { customTaskTypeClashes, customTaskTypeInUse, renamedCustomTaskTypes } from '@/services/taskTypes/customTaskTypeRules';
+import type { CustomTaskType, CustomTaskTypeDraft } from '@/types/taskType';
+import { enteringDocument } from '@/services/taskTypes/customTaskTypeColors';
 import { generateId } from '@/utils/id';
+import { rewriteDocumentHistorySnapshots } from '../sessionHistory';
+import type { Snapshot } from '../snapshot';
+import type { AppState } from '../appStore';
 import type { AppSliceFactory } from './types';
 
-/**
- * Structuurdefinities: activity-code-types en custom fields, per document
- * (round-trippen door IFC; zitten in undo-snapshots en de document-payloads).
- * Taak-toewijzingen leven op de taken zelf (task.activityCodes / task.customFields)
- * en liften daardoor vanzelf mee met snapshot/klembord/IFC-taken.
- */
 export interface StructureSlice {
   activityCodeTypes: ActivityCodeType[];
   customFieldDefs: CustomFieldDef[];
-  /** Projectkopieën van de zelfgekozen taaktypen; bewust per document en IFC-roundtrip. */
   customTaskTypes: CustomTaskType[];
 
   addActivityCodeType: (name: string) => string;
   renameActivityCodeType: (id: string, name: string) => void;
-  /** Verwijdert het type én alle toewijzingen ervan op taken; reset een actieve groepering erop. */
   removeActivityCodeType: (id: string) => void;
   addActivityCodeValue: (typeId: string, value: Omit<ActivityCodeValue, 'id'>) => string;
   updateActivityCodeValue: (typeId: string, valueId: string, patch: Partial<Omit<ActivityCodeValue, 'id'>>) => void;
-  /** Verwijdert de waarde én alle taak-toewijzingen ervan. */
+  moveActivityCodeValue: (typeId: string, valueId: string, delta: -1 | 1) => void;
   removeActivityCodeValue: (typeId: string, valueId: string) => void;
-  /** Wijs een codewaarde toe aan een taak (null = toewijzing weghalen). Max één waarde per type. */
   setTaskActivityCode: (taskId: string, typeId: string, valueId: string | null) => void;
 
   addCustomField: (name: string, type: CustomFieldType) => string;
   renameCustomField: (id: string, name: string) => void;
-  /** Verwijdert het veld én alle waarden ervan op taken. */
   removeCustomField: (id: string) => void;
-  /** Zet een veldwaarde op een taak (null = waarde weghalen). */
   setTaskCustomField: (taskId: string, defId: string, value: CustomFieldValue | null) => void;
-  ensureProjectTaskType: (type: CustomTaskType) => void;
+  ensureProjectTaskType: (type: CustomTaskTypeDraft) => void;
+  renameProjectTaskType: (documentId: string, id: string, name: string) => RenameProjectTaskTypeResult;
+  renameUnusedProjectTaskType: (documentId: string, id: string, name: string) => RenameProjectTaskTypeResult;
+}
+
+type RenameProjectTaskTypeResult =
+  | { status: 'renamed' }
+  | { status: 'unchanged' }
+  | { status: 'missing' }
+  | { status: 'empty' }
+  | { status: 'unused' }
+  | { status: 'inUse' }
+  | { status: 'otherDocument' }
+  | { status: 'nameTaken'; takenName: string };
+
+function checkProjectTaskTypeRename(
+  state: AppState, documentId: string, id: string, name: string, used: boolean,
+): { status: 'allowed'; name: string } | RenameProjectTaskTypeResult {
+  if (state.activeDocumentId !== documentId) return { status: 'otherDocument' };
+  const clean = name.trim();
+  if (!clean) return { status: 'empty' };
+  const { sameId, sameNameOtherId } = customTaskTypeClashes(state.customTaskTypes, { id, name: clean });
+  if (!sameId) return { status: 'missing' };
+  if (customTaskTypeInUse(state.tasks, id) !== used) return { status: used ? 'unused' : 'inUse' };
+  if (sameNameOtherId) return { status: 'nameTaken', takenName: sameNameOtherId.name };
+  if (sameId.name === clean) return { status: 'unchanged' };
+  return { status: 'allowed', name: clean };
 }
 
 export const createStructureSlice: AppSliceFactory<StructureSlice> = (runtime) => (set, get) => ({
@@ -49,9 +68,39 @@ export const createStructureSlice: AppSliceFactory<StructureSlice> = (runtime) =
       const { sameId, sameNameOtherId } = customTaskTypeClashes(s.customTaskTypes, { id, name });
       if (sameId || sameNameOtherId || !id || !name) return;
       runtime.beginUndoable(s);
-      s.customTaskTypes.push({ id, name });
+      s.customTaskTypes.push(enteringDocument({ id, name, color: type.color }, s.customTaskTypes));
       runtime.finishMutation(s);
     });
+  },
+
+  renameProjectTaskType: (documentId, id, name) => {
+    const check = checkProjectTaskTypeRename(get(), documentId, id, name, true);
+    if (check.status !== 'allowed') return check;
+    set((s) => {
+      runtime.beginUndoable(s);
+      s.customTaskTypes = s.customTaskTypes.map(type => type.id === id ? { ...type, name: check.name } : type);
+      runtime.finishMutation(s);
+    });
+    get().recomputeViewRows();
+    return { status: 'renamed' };
+  },
+
+  renameUnusedProjectTaskType: (documentId, id, name) => {
+    const state = get();
+    const check = checkProjectTaskTypeRename(state, documentId, id, name, false);
+    if (check.status !== 'allowed') return check;
+    const renamed = new Map<readonly CustomTaskType[], CustomTaskType[] | null>();
+    const rename = (types: readonly CustomTaskType[]): CustomTaskType[] | null => {
+      if (!renamed.has(types)) renamed.set(types, renamedCustomTaskTypes(types, id, check.name));
+      return renamed.get(types)!;
+    };
+    const historyEvents = rewriteDocumentHistorySnapshots(state.historyEvents, documentId, (snapshot: Snapshot) => {
+      if (customTaskTypeInUse(snapshot.tasks, id)) return snapshot;
+      const customTaskTypes = rename(snapshot.customTaskTypes);
+      return customTaskTypes ? { ...snapshot, customTaskTypes } : snapshot;
+    });
+    set({ customTaskTypes: rename(state.customTaskTypes)!, historyEvents });
+    return { status: 'renamed' };
   },
 
   addActivityCodeType: (name) => {
@@ -84,7 +133,6 @@ export const createStructureSlice: AppSliceFactory<StructureSlice> = (runtime) =
       for (const task of s.tasks) {
         if (task.activityCodes && id in task.activityCodes) delete task.activityCodes[id];
       }
-      // Groep-/sort-niveaus die naar dit type verwezen laten vallen.
       s.view.group = s.view.group.filter(g => !(g.field.src === 'activityCode' && g.field.typeId === id));
       s.view.sort = s.view.sort.filter(g => !(g.field.src === 'activityCode' && g.field.typeId === id));
       runtime.finishMutation(s);
@@ -111,6 +159,20 @@ export const createStructureSlice: AppSliceFactory<StructureSlice> = (runtime) =
       if (!v) return;
       runtime.beginUndoable(s);
       Object.assign(v, patch);
+      runtime.finishMutation(s);
+    });
+    get().recomputeViewRows();
+  },
+
+  moveActivityCodeValue: (typeId, valueId, delta) => {
+    set((s) => {
+      const t = s.activityCodeTypes.find(x => x.id === typeId);
+      const from = t ? t.values.findIndex(v => v.id === valueId) : -1;
+      const to = from + delta;
+      if (!t || from < 0 || to < 0 || to >= t.values.length) return;
+      runtime.beginUndoable(s);
+      const [moved] = t.values.splice(from, 1);
+      t.values.splice(to, 0, moved!);
       runtime.finishMutation(s);
     });
     get().recomputeViewRows();

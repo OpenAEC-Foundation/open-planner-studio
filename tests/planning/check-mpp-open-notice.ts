@@ -25,6 +25,7 @@ import {
   buildNestedCfb, buildVarMetaBytes, concatBytes, encodeCompObjFileFormat, encodePropsEntries,
   encodePropsSingleByteEntry, minimalMpp14Bytes, mppTimestampBytes, type CfbTreeNode,
 } from './mppFixtures';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exitCode?: number };
 const S = () => useAppStore.getState();
@@ -555,7 +556,7 @@ async function main(): Promise<void> {
     eq(`46 ${raw}: twee bladtaken getoetst`, S().tasks.length, 2);
     eq(`46 ${raw}: berekende kritiekvlag gebruikt de grens`,
       S().tasks.map(task => task.time.isCritical), S().tasks.map(task => task.time.totalFloat <= expected));
-    const restored = readIFC(writeIFC(buildWriteIFCInput(S())));
+    const restored = readIFC(writeIFC(buildWriteIFCInput(S(), 'planOnly')));
     eq(`46 ${raw}: IFC-round-trip behoudt de grens`, restored.project.schedulingOptions?.criticalDefinition, want);
     S().applyOpenedImport(restored, { filePath: null, recompute: true, fit: false, linkedOpen: true });
     eq(`46 ${raw}: heropend project behoudt de grens`, S().project.schedulingOptions?.criticalDefinition, want);
@@ -754,9 +755,10 @@ async function main(): Promise<void> {
   numericBaseline.tasks[0].vars = { 27: int32(4800), 43: emptyDates[2][1] };
   numericBaseline.assignments[0].vars = { 32: double(500), 146: emptyDates[3][1] };
   eq('7 duur en kosten naast lege datums blijven tellen, dezelfde baseline één keer', (await readFixture(numericBaseline)).msProjectReport?.baselines, 1);
+  checkVoltooid();
 }
 
-main().then(() => {
+await main().then(() => {
   if (fails.length > 0) {
     for (const f of fails) console.log(`XX  mpp-open-notice: ${f}`);
     process.exitCode = 1;

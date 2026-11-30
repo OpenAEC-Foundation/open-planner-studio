@@ -188,6 +188,12 @@
  * op de cellen zelf werken). */
 .task-grid-data-row {
   position: relative;
+  box-shadow: inset 0 -1px 0 var(--theme-border-light);
+}
+
+.task-grid-data-row,
+.task-grid-group-row {
+  margin-inline-end: calc(-1 * var(--task-grid-chooser-strip, 16px));
 }
 
 .task-grid-data-row[data-grid-row-selected="true"] .task-grid-cell {
@@ -424,7 +430,7 @@
 /* Issue #89: de subtaak-plus staat ná de naam en wordt met `margin-inline-start: auto` tegen
  * de rechter kolomrand gedrukt, zodat hij op elke samenvattende rij op dezelfde plek staat en
  * de naamtekst links de hiërarchie kan laten zien. De lichte rand maakt hem als knop herkenbaar. */
-.gantt-task-grid-add-child {
+.task-grid-add-child {
   flex: none;
   margin-inline-start: auto;
   /* Vrij van de kolomrand (issue #89, punt 4 vroeg juist om lucht rond zo'n knop). */
@@ -439,8 +445,8 @@
   line-height: 1;
 }
 
-.gantt-task-grid-add-child:hover,
-.gantt-task-grid-add-child:focus-visible {
+.task-grid-add-child:hover,
+.task-grid-add-child:focus-visible {
   color: var(--theme-accent);
   border-color: var(--theme-accent);
   background: var(--theme-hover);
@@ -911,15 +917,26 @@
   border-inline-end: 0;
 }
 
+/* De knop die de eigen datumkiezer opent (#904); zelfde rand als het tekstveld ernaast. */
 .task-grid-date-picker {
-  width: 2.25rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
   min-width: 0;
   height: 100%;
-  padding: 0 2px;
-  color: var(--theme-text);
+  padding: 0;
+  color: var(--theme-text-dim);
   background: var(--theme-surface);
   border: 1px solid var(--theme-accent);
-  font: inherit;
+  border-inline-start: 0;
+  cursor: pointer;
+}
+
+.task-grid-date-picker:hover,
+.task-grid-date-picker[aria-expanded="true"] {
+  color: var(--theme-text);
+  background: var(--theme-hover);
 }
 
 .task-grid-assignment-editor {
@@ -1487,6 +1504,10 @@ button.task-grid-relation-reference {
      `panel`. Zo heeft de titelbalk een eigen tint naast het lint. */
   --theme-ribbon-tab-bg: var(--oa-panel);
   --theme-ribbon-content-bg: var(--oa-panel);
+  /* Scheidingslijn tussen de lintgroepen: de randkleur `border` (#474750). De rasterlijn
+     (`--theme-border-light`, #30303A) lag vrijwel gelijk aan het lint (`panel`, #33333C) en viel weg
+     (Ethan, 7 november 2026). In licht en hoog contrast blijft de lijn zoals hij was. */
+  --theme-ribbon-separator: var(--oa-border);
   --theme-docbar-bg: var(--oa-docbar);
   --theme-file-tab-bg: var(--oa-accent);
   --theme-file-tab-hover: var(--oa-accent-hover);
@@ -1571,6 +1592,8 @@ button.task-grid-relation-reference {
   --theme-ribbon-bg: var(--oa-panel);
   --theme-ribbon-tab-bg: var(--oa-panel);
   --theme-ribbon-content-bg: var(--oa-panel);
+  /* Scheidingslijn tussen de lintgroepen: ongewijzigd de rasterlijn; in licht is die goed zichtbaar. */
+  --theme-ribbon-separator: var(--theme-border-light);
   /* Neutraal grijs: `docbar` #E9E9EC en `frame` #F4F4F5 sinds v2026.45.0, zie boven. */
   --theme-docbar-bg: var(--oa-docbar);
   --theme-file-tab-bg: var(--oa-accent);
@@ -1682,6 +1705,7 @@ button.task-grid-relation-reference {
   --theme-ribbon-bg: linear-gradient(to bottom, #141414 0%, #0a0a0a 100%);
   --theme-ribbon-tab-bg: linear-gradient(to bottom, #141414 0%, #0d0d0d 100%);
   --theme-ribbon-content-bg: #0a0a0a;
+  --theme-ribbon-separator: var(--theme-border-light);
   /* De documentbalk hield hier de tint van de linttabs. */
   --theme-docbar-bg: linear-gradient(to bottom, #141414 0%, #0d0d0d 100%);
   --theme-file-tab-bg: #ffff00;
@@ -1928,6 +1952,36 @@ body {
   pointer-events: auto;
 }
 
+/* Issue #989: voorgangers en opvolgers als twee aparte lijsten, elk met een eigen kop. De twee
+   kolommen staan naast elkaar zodra de sectie breed genoeg is (elke kolom moet dan minstens
+   ~11rem kwijt kunnen aan de vaste bedieningskolommen van een rij); op een smalle rail stapelen
+   ze onder elkaar. */
+.dependency-cols {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.5rem;
+  align-items: start;
+}
+
+@container (max-width: 22rem) {
+  .dependency-col { grid-column: 1 / -1; }
+}
+
+.dependency-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.dependency-col-head {
+  font-size: var(--text-small);
+  line-height: 1rem;
+  font-weight: 600;
+  color: var(--theme-text-secondary);
+}
+
 /* Issue #65: alleen de WBS-kolom veert mee; de overige kolommen blijven over alle regels gelijk.
    De container-query is gekoppeld aan de echte paneelinhoud (niet het viewport): op de minimale
    railbreedte krijgt WBS een eigen regel, terwijl de vier bedieningselementen eronder uitlijnen. */
@@ -2094,6 +2148,48 @@ body {
   overflow-wrap: anywhere;
 }
 
+/* Kop van Afhankelijkheden met de pijlen naar voorganger en opvolger (issue #888): zo loop je de
+   keten af, bij meerdere relaties langs de sturende. */
+.dependency-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem;
+}
+
+.dependency-step {
+  display: flex;
+  gap: 2px;
+}
+
+.dependency-step-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: var(--radius-sm);
+  color: var(--theme-text-dim);
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.dependency-step-button:hover:not(:disabled) {
+  background: var(--theme-hover);
+  color: var(--theme-text);
+}
+
+.dependency-step-button:focus-visible {
+  outline: 2px solid var(--theme-text);
+  outline-offset: 1px;
+}
+
+.dependency-step-button:disabled {
+  color: var(--theme-text-muted);
+  opacity: 0.5;
+  cursor: default;
+}
+
 /* Relatie toevoegen vanuit het eigenschappenpaneel (2026-09). De conceptrij hergebruikt bewust
    `.dependency-row` voor type/lag/bevestigen, zodat hij exact onder de bestaande relaties uitlijnt
    — ook in de smalle container-query-variant. Alleen de kop (richting + zoekveld) staat erboven,
@@ -2142,8 +2238,9 @@ body {
   width: 6.5rem;
 }
 
-/* De trefferlijst zweeft boven de rest van het paneel: hij mag de conceptrij en de knoppen
-   eronder niet verspringen terwijl er getypt wordt. */
+/* De trefferlijst staat sinds #888 in de conceptrij, onder het zoekveld: met de muis vink je meerdere
+   taken aan, en de knop om ze vast te leggen moet daarbij bereikbaar blijven. Een zwevende lijst lag
+   over die knop heen. */
 .dependency-draft-search {
   position: relative;
   flex: 1 1 auto;
@@ -2151,10 +2248,6 @@ body {
 }
 
 .dependency-draft-options {
-  position: absolute;
-  inset-inline: 0;
-  top: calc(100% + 2px);
-  z-index: var(--z-dropdown);
   max-height: 12rem;
   overflow-y: auto;
   margin: 0;
@@ -2167,7 +2260,9 @@ body {
 }
 
 .dependency-draft-option {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 4px;
   width: 100%;
   padding: 2px 4px;
   border-radius: var(--radius-sm);
@@ -2183,6 +2278,52 @@ body {
 .dependency-draft-option:hover,
 [data-ops-dependency-highlighted].dependency-draft-option {
   background: color-mix(in srgb, var(--theme-accent) 18%, transparent);
+}
+
+.dependency-draft-check {
+  display: flex;
+  flex: none;
+  width: 10px;
+}
+
+/* De aangevinkte taken als labels met een kruisje (#888). */
+.dependency-draft-picked {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dependency-draft-chip {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  padding: 0 2px 0 4px;
+  border: 1px solid var(--theme-border-light);
+  border-radius: var(--radius-sm);
+  background: var(--theme-surface-elevated);
+  font-size: var(--text-small);
+}
+
+.dependency-draft-chip button {
+  display: flex;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  color: var(--theme-text-muted);
+  cursor: pointer;
+}
+
+.dependency-draft-chip button:hover {
+  background: var(--theme-hover);
+  color: var(--theme-text);
+}
+
+.dependency-draft-chip button:focus-visible {
+  outline: 2px solid var(--theme-text);
+  outline-offset: 1px;
 }
 
 
@@ -2324,6 +2465,50 @@ body {
   }
 }
 
+/* Slepen en neerzetten (issue #771): de laag over het hele venster zolang er een bestand boven de app
+   hangt. Licht grijs in het lichte thema (de werkruimtekleur, geen crème; Ethan, 7 november 2026),
+   de donkere werkruimte in het donkere thema; hoog contrast volgt via dezelfde tokens. Boven alles,
+   ook de rondleiding (9997): tijdens een sleep is dit het enige wat telt. De laag zelf vangt de
+   sleep-events; de kaart niet, zodat er geen extra dragenter/dragleave tussen laag en kaart ontstaat. */
+.file-drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9998;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--sp-6);
+  background: color-mix(in srgb, var(--theme-bg) 80%, transparent);
+  backdrop-filter: blur(2px);
+}
+
+/* Het neerzetvlak: een gestippelde accentrand rondom, binnen de rand van het venster. */
+.file-drop-overlay::before {
+  content: '';
+  position: absolute;
+  inset: var(--sp-4);
+  border: 2px dashed var(--theme-accent);
+  border-radius: var(--radius-lg);
+  pointer-events: none;
+}
+
+.file-drop-overlay-card {
+  position: relative;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-2);
+  max-width: min(360px, 100%);
+  padding: var(--sp-6) calc(var(--sp-6) * 1.5);
+  background: var(--theme-surface);
+  color: var(--theme-text);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-pop);
+  text-align: center;
+}
+
 /* Onbepaalde voortgangsbalk (update-download zonder bekende totale grootte).
    Een smal segment dat heen en weer loopt over de track. */
 @keyframes ops-indeterminate {
@@ -2362,7 +2547,7 @@ body {
   padding: var(--sp-3) var(--sp-6);
   font-family: var(--font-body);
   font-size: var(--text-body);
-  font-weight: 600;
+  font-weight: 400;
   border-radius: var(--radius-md);
   border: none;
   cursor: pointer;
@@ -2377,6 +2562,7 @@ body {
 .btn--lg  { padding: var(--sp-4) var(--sp-8); font-size: var(--text-large); }
 
 .btn--primary {
+  font-weight: 600;
   background: var(--theme-accent);
   color: var(--theme-accent-on);
 }
@@ -2726,4 +2912,75 @@ input[type="checkbox"]:focus-visible {
 input[type="checkbox"]:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+/* ============================================================================
+   Uniforme schuifjes (check Ethan 9-11-2026, Rapport-tabblad) — ÉÉN stijl voor ALLE
+   `input[type="range"]` in de app, net als de vinkjes hierboven. De eigen tekening van de browser
+   zette in een donker thema een lichte rand om de hele baan, ook om het oranje deel ("waarom zit de
+   witte rand ook om het oranje heen"). Nu: een smalle baan in de randkleur van een veld, zonder rand,
+   en een effen knop in het accent. Geen gevuld deel: Chromium en WebKit kennen daar geen eigen
+   onderdeel voor, en zo ziet het schuifje er in de browser en in de desktopapp hetzelfde uit.
+   ============================================================================ */
+/* Alleen buiten geforceerde systeemkleuren: daar tekent de browser het schuifje zelf, met baan, knop en
+   focusrand in systeemkleuren. Met `appearance: none` bleef er dan niets zichtbaars over (review r6). */
+@media (forced-colors: none) {
+  input[type="range"] {
+    appearance: none;
+    -webkit-appearance: none;
+    height: 16px;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 4px;
+    border: none;
+    border-radius: 2px;
+    background: var(--theme-control-border);
+  }
+  input[type="range"]::-moz-range-track {
+    height: 4px;
+    border: none;
+    border-radius: 2px;
+    background: var(--theme-control-border);
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    margin-top: -5px;
+    border: none;
+    border-radius: 50%;
+    background: var(--theme-accent);
+    transition: box-shadow 0.12s ease;
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    border: none;
+    border-radius: 50%;
+    background: var(--theme-accent);
+  }
+  input[type="range"]:hover::-webkit-slider-thumb {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--theme-accent) 20%, transparent);
+  }
+  input[type="range"]:hover::-moz-range-thumb {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--theme-accent) 20%, transparent);
+  }
+  input[type="range"]:focus-visible {
+    outline: none;
+  }
+  input[type="range"]:focus-visible::-webkit-slider-thumb {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--theme-accent) 30%, transparent);
+  }
+  input[type="range"]:focus-visible::-moz-range-thumb {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--theme-accent) 30%, transparent);
+  }
+  input[type="range"]:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
 }

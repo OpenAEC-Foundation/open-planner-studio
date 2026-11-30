@@ -21,6 +21,7 @@ import type {
 } from '@/services/xer/xerResourceTypes';
 import { readFileSync } from 'node:fs';
 import { builtInProfile } from '@/engine/scheduler/conventions/registry';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 installDOMParser();
@@ -292,10 +293,6 @@ resetProject('Native verzameltaak met constraints');
     JSON.stringify(nativeLoss(await store().exportAs('mspdi'))) === JSON.stringify(['constraints']));
 }
 
-// #554 (review ronde 1): handmatige planning en hammock schrijven CSV en P6 XML niet. MSPDI schrijft
-// handmatige planning sinds #814 wel (`<Manual>`), een hammock niet.
-// MUTATIEBEWIJS: haal de 'manual-scheduling'- of 'hammock-tasks'-regel uit `categoriesFor` ⇒ rood; zet
-// `manualScheduling` van mspdi op false ⇒ rood.
 resetProject('Native handmatig en hammock');
 {
   const manualId = store().addTask({ name: 'Handmatig' });
@@ -310,8 +307,7 @@ resetProject('Native handmatig en hammock');
     expect(`${format}: wat de writer niet schrijft van handmatig en hammock staat in de envelope (#554, #814)`,
       result.ok === true && result.warnings[0]?.code === 'EXPORT_DATA_NOT_EXPRESSIBLE'
       && JSON.stringify(result.warnings[0]?.categories) === JSON.stringify(
-        // P6 XML schrijft een hammock als Level of Effort (#775): geen hammock-categorie. MSPDI schrijft
-        // `<Manual>` (#814): geen categorie voor handmatige planning.
+        // P6 XML schrijft een hammock als Level of Effort (#775): geen hammock-categorie.
         forFormat(format, format === 'p6' ? ['manual-scheduling']
           : format === 'mspdi' ? ['hammock-tasks'] : ['manual-scheduling', 'hammock-tasks'])));
   }
@@ -716,7 +712,7 @@ expect('herhaalde export vanuit dezelfde centrale funnel dedupet tot één meldi
 const backstageSource = readFileSync('src/components/backstage/Backstage.tsx', 'utf8');
 const ribbonSource = readFileSync('src/components/layout/Ribbon/ribbonWidgets.tsx', 'utf8');
 expect('Backstage en ribbon roepen beide uitsluitend de centrale exportAs-funnel aan',
-  backstageSource.includes('await exportAs(format)')
+  backstageSource.includes('await exportAs(format, ')
   && ribbonSource.includes('void exportAs(f.format)')
   && !backstageSource.includes('notifications.xerExportLoss')
   && !ribbonSource.includes('notifications.xerExportLoss'));
@@ -773,8 +769,54 @@ expect('X-03 projectgegevens en XER-bronverlies als detailregel',
 expect('X-04 notities blijven buiten de XER-categorieën (de writer schrijft ze)',
   !categoriesOf(xerResult).includes('notes'));
 
+// Kostenresource (#815, review punt 1): MSPDI, XER en P6 XML slaan COST over, met een verliesmelding.
+// Een export die de eigen app bij openen verkeerd leest (type 2 ⇒ LABOR, geen <Cost>) mag niet.
+resetProject('Kostenresource export');
+{
+  const costTask = store().addTask({ name: 'Vergunning' });
+  const costRes = store().addResource({ name: 'Leges gemeente', type: 'COST', description: '', maxUnits: 1 });
+  const workRes = store().addResource({ name: 'Timmerman', type: 'LABOR', description: '', maxUnits: 1 });
+  store().assignResource(costTask, costRes, 1, undefined, 1250.5);
+  store().assignResource(costTask, workRes, 1);
+  store().runCPM();
+  for (const format of ['xer', 'p6', 'mspdi'] as const) {
+    clearNotifications();
+    captures.length = 0;
+    const result = await store().exportAs(format);
+    const raw = captures.at(-1) ?? '';
+    // XER gaat als bytes (Windows-1252) de Blob in; `join` maakt daar een getallenlijst van.
+    const out = /^\d+(,\d+)*$/.test(raw) ? String.fromCharCode(...raw.split(',').map(Number)) : raw;
+    expect(`K-${format}-00 export slaagt`, result.ok === true);
+    expect(`K-${format}-01 de kostenresource staat niet in het bestand`, !out.includes('Leges gemeente'));
+    expect(`K-${format}-02 de werkresource staat er wel in`, out.includes('Timmerman'));
+    expect(`K-${format}-03 geen bedrag in het bestand`, !out.includes('1250.5') && !out.includes('1250,5'));
+    const notes = store().ui.notifications;
+    const lines = notes.flatMap(n => (n.detailLines ?? []).map(line => ({ key: line.messageKey as string, count: line.params?.count })));
+    if (format === 'mspdi') {
+      const notice = notes.find(n => (n.messageKey as string) === 'notifications.exportCostResourcesLost');
+      expect('K-mspdi-04 eigen verliesmelding met het aantal kostenresources', notice?.params?.count === 1);
+    } else {
+      const item = lines.find(line => line.key === 'notifications.exportXerLossItem.costResources');
+      expect(`K-${format}-04 detailregel costResources met aantal 1`, item?.count === 1);
+      expect(`K-${format}-05 geen MSPDI-melding bij ${format}`,
+        !notes.some(n => (n.messageKey as string) === 'notifications.exportCostResourcesLost'));
+    }
+  }
+  // Zonder kostenresource: geen melding (geen vals verlies).
+  store().removeResource(costRes);
+  for (const format of ['xer', 'p6', 'mspdi'] as const) {
+    clearNotifications();
+    await store().exportAs(format);
+    const notes = store().ui.notifications;
+    const anyCost = notes.some(n => (n.messageKey as string) === 'notifications.exportCostResourcesLost'
+      || (n.detailLines ?? []).some(line => (line.messageKey as string) === 'notifications.exportXerLossItem.costResources'));
+    expect(`K-${format}-06 zonder kostenresource geen kostenverlies`, !anyCost);
+  }
+}
+
 if (failures.length === 0) {
   console.log(`OK  xer-export-loss: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  xer-export-loss: ${failures.length} afwijking(en) van ${checks}`);

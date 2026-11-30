@@ -24,6 +24,8 @@
     "undo": "Kumoa",
     "redo": "Tee uudelleen",
     "delete": "Poista",
+    "dissolve": "Dissolve",
+    "dissolveTitle": "Dissolve: poistaa valitut tehtävät, ja jokainen edeltäjä linkitään jokaiseen seuraajaan (lopusta alkuun, ilman viivettä)",
     "undoTitle": "Kumoa (Ctrl+Z)",
     "redoTitle": "Tee uudelleen (Ctrl+Y)",
     "deleteTitle": "Poista valinta (Delete)",
@@ -140,6 +142,7 @@
     "histogram": "Histogrammi",
     "toggleHistogram": "Histogrammi",
     "warningsPanel": "Varoituspaneeli",
+    "scheduleShiftPanel": "Siirretyt tehtävät",
     "prevResource": "Edellinen",
     "nextResource": "Seuraava",
     "leveling": "Tasaaminen",
@@ -153,6 +156,7 @@
     "barsGroup": "Palkit",
     "manageBaselines": "Hallitse perustason suunnitelmia…",
     "statusDate": "Raportointipäivä",
+    "statusDateValue": "Raportointipäivä: {{date}}",
     "statusDateClear": "Tyhjennä raportointipäivä",
     "statusDateTime": "Raportointipäivän aika",
     "statusDateTimeLater": "Myöhempi aika",
@@ -195,9 +199,14 @@
     "splitTaskOnHint": "Ota jaetun tehtävän tila käyttöön; napsauta sen jälkeen palkkia, josta tauko alkaa",
     "splitTaskOffHint": "Sulje jaetun tehtävän tila",
     "ganttOnlyHint": "Käytettävissä vain, kun Gantt-kaavio on näkyvissä",
+    "taskListOnlyHint": "Käytettävissä vain, kun tehtävätaulukko on näkyvissä",
     "relationLinkSelected": "Linkitä valitut tehtävät",
-    "relationLinkSelectedHint": "Ensimmäinen valinta on edeltäjä; toinen valinta on seuraaja (FS, viive 0)",
-    "relationSelectExactlyTwo": "Valitse täsmälleen kaksi tehtävää",
+    "relationLinkSelectedHint": "Linkitään tehtävät listan järjestyksessä: jokaisesta tehtävästä tulee seuraavan edeltäjä (FS, viive 0)",
+    "relationSelectAtLeastTwo": "Valitse vähintään kaksi tehtävää",
+    "relationSelectionHidden": "Kaikki valitut tehtävät eivät ole näkyvissä (suodatin tai supistettu vaihe)",
+    "relationChainOrderUnclear": "Valittujen tehtävien järjestys ei ole kiinteä: tehtävä on sekä ennen että jälkeen toisen (ryhmittely), tai kaksi välitavoitetta jakavat supistetun sarjan",
+    "relationAssignPredecessorsHint": "Valitse tälle tehtävälle edeltäjät hakukelpoisesta luettelosta, tyyppi ja viive mukaan lukien",
+    "relationAssignSuccessorsHint": "Valitse tälle tehtävälle seuraajat hakukelpoisesta luettelosta, tyyppi ja viive mukaan lukien",
     "relationAddExternal": "Lisää ulkoinen riippuvuus…",
     "relationAddExternalHint": "Lisää valittuun tehtävään ulkoinen edeltäjä tai seuraaja",
     "relationSelectOne": "Valitse täsmälleen yksi tehtävä",
@@ -209,6 +218,7 @@
     "columnsHintGoToTable": "Valitse Taulukko-näkymän sarakkeet — näkyy Taulukko-välilehdellä",
     "toggleResourceAccent": "Resurssikorostus",
     "toggleFloatBand": "Pelivaranauha",
+    "toggleBarDates": "Päivät palkkien vieressä",
     "screenColors": "Palkkien värit",
     "screenColors_critical": "Kriittinen polku",
     "screenColors_auto": "Tehtävittäin — automaattinen",
@@ -217,7 +227,9 @@
     "screenColorsMissingField": "Tätä kenttää ei ole tässä projektissa. Työlajia käytetään väliaikaisesti.",
     "screenColorsHint": "Muualla kuin tilassa Kriittinen polku punainen reunus merkitsee kriittisen polun.",
     "addLayout": "Uusi asettelu",
-    "toggleRelations": "Riippuvuusviivat"
+    "toggleRelations": "Riippuvuusviivat",
+    "relationFindDependents": "Etsi riippuvaiset projektit…",
+    "relationFindDependentsHint": "Etsi kansiosta projektit, joilla on ulkoinen riippuvuus tähän aikatauluun."
   },
   "ifc": {
     "title": "IFC-muokkain",
@@ -235,6 +247,10 @@
     "company": "Yritys",
     "startDate": "Aloituspäivä",
     "endDate": "Loppupäivä",
+    "defaultWorkRule": "Oletustehtävätyyppi",
+    "defaultWorkRuleHint": "Tehtävät, joiden tehtävätyyppi on ”Projektin oletus”, noudattavat tätä valintaa. Tehtävät, joilla on oma tehtävätyyppi, säilyttävät oman valintansa.",
+    "anchorsFromOpenDocuments": "Hae ankkurit avoimista asiakirjoista",
+    "anchorsFromOpenDocumentsHint": "Jos lähdeprojekti on auki tallentamattomin muutoksin, ankkurit tulevat siitä avoimesta asiakirjasta. Oletuksena pois päältä.",
     "calc": {
       "title": "Laskenta",
       "subtitle": "Laskenta-asetukset tälle projektille — tallennetaan tiedostoon, ei sovellukseen.",
@@ -273,7 +289,8 @@
       "label": "IFC-skeema tallennettaessa",
       "optionIfc4x3": "IFC 4.3",
       "optionIfc4x3Add2": "IFC 4.3 ADD2 (oletus)",
-      "optionIfc4": "IFC4"
+      "optionIfc4": "IFC4",
+      "foreignLocked": "Tiedosto sisältää toisen sovelluksen tietoja, joten alkuperäisen otsikon skeema säilytetään."
     }
   },
   "newProject": {
@@ -281,7 +298,23 @@
     "template": "Vaihemalli",
     "tmplEmpty": "Tyhjä",
     "tmplWoningbouw": "Asuntorakentaminen",
-    "tmplUtiliteit": "Toimitilarakentaminen / saneeraus"
+    "tmplUtiliteit": "Toimitilarakentaminen / saneeraus",
+    "phase": {
+      "siteGroundwork": "Työmaa & maanrakennus",
+      "foundation": "Perustukset",
+      "shell": "Runkotyöt",
+      "roof": "Katto",
+      "facadeFitOut": "Julkisivu & sisätyöt",
+      "services": "Talotekniikka (MEP)",
+      "finishes": "Pintatyöt",
+      "handover": "Luovutus",
+      "demolitionStripOut": "Purku & strip-out",
+      "groundworkFoundation": "Maanrakennus & perustukset",
+      "mainStructure": "Pääkantava rakenne",
+      "facadeRoof": "Julkisivu & katto",
+      "fitOut": "Sisäviimeistely",
+      "commissioning": "Säätö & testaus"
+    }
   },
   "status": {
     "tasks": "Tehtävät:",
@@ -293,6 +326,8 @@
     "scale": "Mittakaava:",
     "zoom": "Zoom: {{level}} px/päivä",
     "unsaved": "Tallentamaton",
+    "saving": "Tallennetaan…",
+    "saved": "Tallennettu {{time}}",
     "scheduleStale": "Vanhentunut — laske uudelleen (F5)"
   },
   "backstage": {
@@ -307,12 +342,14 @@
     "recentTitle": "Viimeisimmät projektit",
     "recentSubtitle": "Avaa napsauttamalla.",
     "recentEmpty": "Ei vielä viimeksi avattuja projekteja.",
+    "recentLoading": "Viimeisimpiä tiedostoja ladataan…",
     "recentUnavailable": "Tämä selain ei voi avata paikallisia tiedostoja uudelleen kohdasta Viimeisimmät. Valitse Avaa, jotta projektitiedosto valitaan uudelleen.",
     "recentOnSite": "Sivustolla",
     "examples": "Esimerkit",
     "examplesTitle": "Esimerkkiprojektit",
     "examplesSubtitle": "Mukana toimitetut rakennusaikataulut. Avaa napsauttamalla uudessa välilehdessä.",
     "examplesLoading": "Ladataan esimerkkejä…",
+    "loading": "Ladataan…",
     "examplesEmpty": "Esimerkkejä ei ole saatavilla.",
     "examplesError": "Esimerkkejä ei voitu ladata.",
     "examplesShowcaseHeading": "Täydet esittelyaikataulut",
@@ -321,7 +358,7 @@
     "exportTitle": "Vienti",
     "exportSubtitle": "Valitse muoto. Projekti muunnetaan ja tallennetaan.",
     "progressImportCardTitle": "Päivitä edistyminen taulukosta",
-    "progressImportCardDesc": "Lue palautettu CSV- tai XLSX-taulukko ja päivitä valmiusaste, toteutunut alkamispäivä ja toteutunut valmistumispäivä.",
+    "progressImportCardDesc": "Lue palautettu Excel-taulukko (.xlsx) sisään ja päivitä valmiusaste, toteutunut alkamispäivä ja toteutunut valmistumispäivä.",
     "printTitle": "Tulostus",
     "printSubtitle": "Avaa raporttinäkymä tulostuksen esikatselua ja asetuksia varten.",
     "openPrintPreview": "Avaa tulostuksen esikatselu",
@@ -383,16 +420,19 @@
       "plannedReadOnly": "suunniteltu, ei muuteta",
       "summaryRow": "— yhteenvetotehtävä: ei täytetä"
     },
-    "csvLabel": "CSV (puolipisteillä erotettu)",
+    "csvLabel": "CSV",
     "csvDesc": "Yleinen taulukkovienti. Kaikki tehtävät päivämäärineen ja kestoineen.",
     "mspdiLabel": "MS Project XML",
     "mspdiDesc": "Avattavissa ohjelmassa Microsoft Project. Täysi WBS-rakenne.",
     "p6Label": "Primavera P6 XML",
     "p6Desc": "Oracle Primavera P6 -ohjelmalle.",
+    "xerLabel": "Primavera P6 XER",
+    "xerDesc": "Oracle Primavera P6 -ohjelmistoa varten, .xer-tiedostona.",
+    "experimentalBadge": "Kokeellinen",
     "profileHint": "Projektissa käytetään tällä hetkellä profiilia {{name}}. Tämän tiedostomuodon kanssa parhaaseen yhteensopivuuteen suositellaan profiilia {{target}}.",
     "ifcLabel": "IFC",
     "ifcDesc": "BuildingSMART-standardi, projektin IFC-skeemassa (oletuksena IFC 4.3 ADD2). 4D-yhteys BIM-malleihin.",
-    "csvShort": "CSV (;)"
+    "csvShort": "CSV"
   },
   "extensions": {
     "title": "Laajennukset",
@@ -443,5 +483,18 @@
     "redo": "Tee uudelleen",
     "zoomIn": "Lähennä",
     "zoomOut": "Loitonna"
+  },
+  "native": {
+    "window": "Ikkuna",
+    "quit": "Lopeta Open Planner Studio",
+    "about": "Tietoja: Open Planner Studio",
+    "services": "Palvelut",
+    "hide": "Piilota Open Planner Studio",
+    "hideOthers": "Piilota muut",
+    "showAll": "Näytä kaikki",
+    "closeWindow": "Sulje ikkuna",
+    "cut": "Leikkaa",
+    "fullscreen": "Vaihda kokonäyttötilaan",
+    "bringAllToFront": "Tuo kaikki eteen"
   }
 }

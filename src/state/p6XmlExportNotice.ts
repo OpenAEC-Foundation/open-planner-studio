@@ -22,17 +22,10 @@ export interface P6XmlLossInput {
   readonly baselineCount: number;
 }
 
-/** XER-broninformatie die geen writer terugschrijft: één regel, net als bij de XER-export. */
 const SOURCE_ONLY: ReadonlySet<XerExportLossCategory> = new Set<XerExportLossCategory>([
   'exact-source-bytes', 'unknown-tables-and-fields', 'typed-diagnostics', 'raw-curves-and-assignment-quantities',
 ]);
 
-/**
- * De melding na een geslaagde P6 XML-export: wat niet, of niet precies, mee kon, gemeten tegen
- * `p6xmlWriter.ts`. Dezelfde vorm als de XER-melding (`exportXerLossNotice`), met de regels van dit formaat.
- * Onderbrekingen, ingekorte namen en ongeldige tekens hebben hun eigen melding in `exportAs`. Niets verloren ⇒
- * geen melding.
- */
 export function exportP6XmlLossNotice(
   input: P6XmlLossInput,
   categories: readonly XerExportLossCategory[] = [],
@@ -50,8 +43,6 @@ export function exportP6XmlLossNotice(
 
   const advised = exportProfileAdvice('p6', project.schedulingProfile) !== null;
   fact('notifications.exportXerLossItem.schedulingRules', advised);
-  // De schrijver zet de rekenopties in `<ScheduleOptions>`, net als de XER-schrijver in SCHEDOPTIONS (#775). Alleen
-  // wat P6 niet kent, gaat verloren: dezelfde toets als de XER-export.
   fact('notifications.exportP6XmlLossItem.schedulingOptions', !advised
     && p6SchedulingRulesDiffer(project, effectiveSchedulingOptions(project), tasks));
   item('notifications.exportP6XmlLossItem.baselines', input.baselineCount);
@@ -82,10 +73,13 @@ export function exportP6XmlLossNotice(
   item('notifications.exportXerLossItem.taskDescriptions', count(t => isSummaryTask(t) && !!t.description?.trim()));
   item('notifications.exportP6XmlLossItem.notes', tasks.reduce((n, t) => n + (t.notes?.length ?? 0), 0));
   item('notifications.exportP6XmlLossItem.resourceTypes', resources.filter(r => r.type === 'CREW' || r.type === 'SUBCONTRACTOR').length);
+  item('notifications.exportXerLossItem.costResources', resources.filter(r => r.type === 'COST').length);
   item('notifications.exportP6XmlLossItem.capacitySteps', resources.filter(r => (r.availabilitySteps?.length ?? 0) > 0).length);
-  item('notifications.exportXerLossItem.libraryLinks', resources.filter(r => r.libraryOrigin).length);
+  item('notifications.exportXerLossItem.libraryLinks', resources.filter(r => r.libraryOrigin && r.type !== 'COST').length);
   item('notifications.exportXerLossItem.holidayNames', input.calendars.reduce((n, cal) =>
     n + cal.holidays.filter(h => h.name.trim()).length + (cal.workingExceptions ?? []).filter(w => w.name.trim()).length, 0));
+  fact('notifications.exportP6XmlLossItem.visualDetails', tasks.some(t => !!t.color?.trim())
+    || resources.some(r => !!(r.color?.trim() || r.description?.trim())));
   fact('notifications.exportP6XmlLossItem.projectDetails', !!(project.author?.trim() || project.company?.trim()));
   fact('notifications.exportXerLossItem.sourceDetails', categories.some(category => SOURCE_ONLY.has(category)));
   if (lines.length === 0) return null;

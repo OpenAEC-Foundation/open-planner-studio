@@ -1,11 +1,7 @@
 import { useAppStore } from '@/state/appStore';
 import type { UIState, UITheme } from '@/state/slices/types';
-import { saveAutoCalcCPM, saveTheme } from '@/utils/settingsStore';
+import { hostThemeWinsNextStart, saveAutoCalcCPM, saveTheme } from '@/utils/settingsStore';
 
-// Bewust een losse module zonder `@/i18n/config`: het lint (ribbonWidgets) gebruikt dit ook, en
-// headless checks laden dat lint in Node zonder DOM.
-
-/** Live toepassen + persisteren: het vaste recept van een instelling (eerst setUI, dan de saver). */
 export function applySetting<K extends keyof UIState>(
   key: K,
   value: UIState[K],
@@ -15,6 +11,17 @@ export function applySetting<K extends keyof UIState>(
   void save(value);
 }
 
-export const applyTheme = (theme: UITheme) => applySetting('uiTheme', theme, saveTheme);
+let hostThemeNoticeShown = false;
+
+export function applyTheme(theme: UITheme): void {
+  const before = useAppStore.getState().ui.uiTheme;
+  applySetting('uiTheme', theme, saveTheme);
+  if (theme === before || hostThemeNoticeShown || !hostThemeWinsNextStart()) return;
+  hostThemeNoticeShown = true;
+  useAppStore.getState().notify({
+    severity: 'info', messageKey: 'notifications.hostThemeUntilRestart', dedupeKey: 'host-theme-until-restart',
+    durationMs: 10_000,
+  });
+}
 
 export const applyAutoCalcCPM = (checked: boolean) => applySetting('autoCalcCPM', checked, saveAutoCalcCPM);

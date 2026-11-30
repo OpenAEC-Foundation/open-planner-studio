@@ -9,6 +9,7 @@ import {
   parseBarColorSelection,
   saveBarColorSelection,
 } from '@/utils/barColorSettings';
+import { checkVoltooid } from './checkKit';
 
 let failures = 0;
 const ok = (condition: boolean, message: string) => {
@@ -80,3 +81,4 @@ if (failures > 0) {
   process.exit(1);
 }
 console.log('bar-color-settings: alles groen');
+checkVoltooid();
