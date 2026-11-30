@@ -24,6 +24,7 @@ import type { Task, ExternalLink } from '@/types/task';
 type ExternalRelationType = ExternalLink['relType'];
 import type { Sequence } from '@/types/sequence';
 import type { WorkCalendar } from '@/types/calendar';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const failures: string[] = [];
@@ -361,3 +362,4 @@ if (failures.length) {
   process.exit(1);
 }
 console.log(`OK external-successor-violation: ${checks} checks`);
+checkVoltooid();

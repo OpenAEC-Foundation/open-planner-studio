@@ -1,4 +1,5 @@
-import { stepStringEnd, skipStepComment, unescapeStepQuotes } from './stepLexical';
+import { errorText } from '@/utils/errors';
+import { stepStringEnd, skipStepComment, unescapeStepQuotes, unquoteStepToken } from './stepLexical';
 import { parseIfcDuration } from './isoDuration';
 import { ifcCalendarBandLayout, parseIfcClock } from './ifcClock';
 import { ACTIVITY_CODE_ID_SUFFIX, milestoneWasAtDayEnd } from './ifcPsets';
@@ -13,7 +14,7 @@ import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { isLeafTask, isSummaryTask } from '@/utils/taskHierarchy';
 import { firstById } from '@/utils/firstById';
 import { effHoursPerDay, hourTaskScheduleDuration } from '@/utils/taskDuration';
-import { Sequence, SequenceType } from '@/types/sequence';
+import { Sequence, SequenceType, SEQUENCE_TYPES } from '@/types/sequence';
 import { Resource, ResourceAssignment, AvailabilityStep, ResourceCurve, isResourceCurve, clearCostResourceFields, normalizeAssignmentForResource, type ResourceType } from '@/types/resource';
 import { Project, ProjectSchedulingOptions, SchedulingOptions, SchedulingProfile, isIfcSchemaId, type IfcSchemaId } from '@/types/project';
 import { WorkCalendar, Holiday, CalendarGeneration, WorkingException, type WorkTimeBands } from '@/types/calendar';
@@ -81,7 +82,7 @@ import {
   registerCalendarBands, workDayFromBlocks,
 } from '@/services/subdayIo';
 
-export type XerArchiveReconstructor = (bytes: Uint8Array) => XerSourceReconstruction;
+type XerArchiveReconstructor = (bytes: Uint8Array) => XerSourceReconstruction;
 
 export interface IfcReadOptions {
   projectTimestampFallback?: Pick<Project, 'createdAt' | 'modifiedAt'>;
@@ -439,7 +440,7 @@ function readXerArchiveOrIssue(
       issue: {
         code: 'structure',
         detail: capXerArchiveDetail(
-          `Ongeldig OPS_XerSourceArchive: onverwachte fout bij het lezen: ${error instanceof Error ? error.message : String(error)}`,
+          `Ongeldig OPS_XerSourceArchive: onverwachte fout bij het lezen: ${errorText(error)}`,
         ),
       },
     };
@@ -660,7 +661,7 @@ function extractXerSourceArchive(
       recordedTimesByProject: {},
     };
   } catch (error) {
-    xerArchiveError(`diagnostics/readmodel kon niet worden opgebouwd: ${error instanceof Error ? error.message : String(error)}`, 'metadata-invalid');
+    xerArchiveError(`diagnostics/readmodel kon niet worden opgebouwd: ${errorText(error)}`, 'metadata-invalid');
   }
 }
 
@@ -732,7 +733,7 @@ function reconstructVerifiedXerSource(
   try {
     reconstruction = reconstructXerArchive(sourceBytes);
   } catch (error) {
-    xerArchiveError(`compacte bron kon niet worden gereconstrueerd: ${error instanceof Error ? error.message : String(error)}`, 'metadata-invalid');
+    xerArchiveError(`compacte bron kon niet worden gereconstrueerd: ${errorText(error)}`, 'metadata-invalid');
   }
   const archive = reconstruction.archive;
   if (archive.sha256 !== sourceHash || archive.byteLength !== byteLength) {
@@ -976,10 +977,7 @@ function decodeQuotedSegments(arg: string, literalStrings: boolean): string {
 export { decodeStepText } from './stepText';
 
 function stripQuotes(s: string): string {
-  if (s.startsWith("'") && s.endsWith("'")) {
-    return s.slice(1, -1).replace(/''/g, "'");
-  }
-  return s;
+  return s.startsWith("'") && s.endsWith("'") ? unquoteStepToken(s) : s;
 }
 
 function ifcSlotText(s: string | undefined): string {
@@ -1024,13 +1022,7 @@ function parseTaskType(s: string): TaskType {
 
 function parseSequenceType(s: string): SequenceType {
   const clean = s.replace(/\./g, '').trim();
-  const map: Record<string, SequenceType> = {
-    'FINISH_START': 'FINISH_START',
-    'START_START': 'START_START',
-    'FINISH_FINISH': 'FINISH_FINISH',
-    'START_FINISH': 'START_FINISH',
-  };
-  return map[clean] || 'FINISH_START';
+  return SEQUENCE_TYPES.includes(clean as SequenceType) ? clean as SequenceType : 'FINISH_START';
 }
 
 function extractProject(

@@ -4,6 +4,7 @@ import type { Task } from '@/types/task';
 import type { Resource, ResourceAssignment } from '@/types/resource';
 import type { WorkCalendar } from '@/types/calendar';
 import { legacyCpmOptions } from './legacySolveOptions';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -119,6 +120,7 @@ console.log('-- leveler-ceiling: onbereikbaar plafond door een deadline (geval 3
 
 if (diffs.length === 0) {
   console.log(`OK  leveler-ceiling: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  leveler-ceiling: ${diffs.length} afwijking(en) van ${checks}`);

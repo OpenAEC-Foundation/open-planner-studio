@@ -3,17 +3,17 @@ import type { NotificationSeverity } from '@/state/slices/types';
 import { appLog } from '@/services/debug/appLog';
 import type { ExtensionHostBinding } from './extensionApi';
 
-export type ExtensionNotificationType = 'info' | 'warning' | 'error';
+type ExtensionNotificationType = 'info' | 'warning' | 'error';
 
 export const EXT_NOTIFY_MAX_PER_WINDOW = 3;
 export const EXT_NOTIFY_WINDOW_MS = 10_000;
 export const EXT_NOTIFY_MAX_LENGTH = 500;
 
-export function extensionNotificationSeverity(type: ExtensionNotificationType): NotificationSeverity {
+function extensionNotificationSeverity(type: ExtensionNotificationType): NotificationSeverity {
   return type === 'error' ? 'error' : 'info';
 }
 
-export interface ExtensionNotifierOptions {
+interface ExtensionNotifierOptions {
   now?: () => number;
 }
 

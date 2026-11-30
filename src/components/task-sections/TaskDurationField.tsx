@@ -15,6 +15,8 @@ import {
 import { durationSuffixesFrom, effHoursPerDay, formatTaskDurationText, hourTaskScheduleDuration } from '@/utils/taskDuration';
 import { localizeDecimalPoint } from '@/utils/reportNumber';
 import { useEffectiveDurationDisplay, useProfileCountsWorkdays } from '@/hooks/useDurationMeasure';
+import { useDisclosure } from '@/hooks/useDisclosure';
+import { useAnchoredPopover } from '@/hooks/useAnchoredPopover';
 import { effectiveWorkRule, workRuleApplies } from '@/engine/work/workRuleApply';
 import { isZeroDurationMilestone } from '@/engine/scheduler/duration';
 import type { WorkCalendar } from '@/types/calendar';
@@ -40,9 +42,9 @@ export function TaskDurationField({ task, calendar, onChange }: {
   const [value, setValue] = useState(seed);
   const [message, setMessage] = useState<string | null>(null);
   const [notExact, setNotExact] = useState<string | null>(null);
-  const [infoVisible, setInfoVisible] = useState(false);
-  const [infoAnchor, setInfoAnchor] = useState<{ left: number; top: number; width: number } | null>(null);
+  const [infoVisible, { open, close }] = useDisclosure();
   const infoButtonRef = useRef<HTMLButtonElement>(null);
+  const [infoAnchor, syncInfoAnchor] = useAnchoredPopover(infoButtonRef, infoVisible);
   const awaitFreshInfoHover = useRef(false);
   const infoId = useId();
   const [commitTick, setCommitTick] = useState(0);
@@ -52,9 +54,9 @@ export function TaskDurationField({ task, calendar, onChange }: {
   useEffect(() => {
     if (!showUnitControls) {
       awaitFreshInfoHover.current = true;
-      setInfoVisible(false);
+      close();
     }
-  }, [showUnitControls]);
+  }, [showUnitControls, close]);
 
   useEffect(() => {
     setValue(seed);
@@ -104,14 +106,9 @@ export function TaskDurationField({ task, calendar, onChange }: {
   };
 
 
-  const syncInfoAnchor = () => {
-    const rect = infoButtonRef.current?.getBoundingClientRect();
-    if (rect) setInfoAnchor({ left: rect.left, top: rect.top, width: rect.width });
-  };
-
   const showInfo = () => {
     syncInfoAnchor();
-    setInfoVisible(true);
+    open();
   };
 
   const showInfoOnHover = () => {
@@ -127,18 +124,8 @@ export function TaskDurationField({ task, calendar, onChange }: {
 
   const hideInfoOnMouseLeave = () => {
     awaitFreshInfoHover.current = false;
-    setInfoVisible(false);
+    close();
   };
-
-  useEffect(() => {
-    if (!infoVisible) return;
-    window.addEventListener('resize', syncInfoAnchor);
-    window.addEventListener('scroll', syncInfoAnchor, true);
-    return () => {
-      window.removeEventListener('resize', syncInfoAnchor);
-      window.removeEventListener('scroll', syncInfoAnchor, true);
-    };
-  }, [infoVisible]);
 
   return (
     <div className="flex flex-col gap-1.5" data-ops-task-duration>
@@ -189,7 +176,7 @@ export function TaskDurationField({ task, calendar, onChange }: {
                 onMouseLeave={hideInfoOnMouseLeave}
                 onPointerMove={showInfoOnPointerMove}
                 onFocus={showInfo}
-                onBlur={() => setInfoVisible(false)}
+                onBlur={() => close()}
                 data-ops-duration-info
               >
                 <Icon id="help.context-hint" size={14} aria-hidden="true" />

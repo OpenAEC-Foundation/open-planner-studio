@@ -18,7 +18,7 @@ export const WORK_RULE_SENTENCES = [
 
 export type WorkRuleSentence = typeof WORK_RULE_SENTENCES[number];
 
-export interface WorkRuleExplanation {
+interface WorkRuleExplanation {
   lead: WorkRuleSentence;
   rest: readonly WorkRuleSentence[];
 }

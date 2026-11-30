@@ -45,7 +45,7 @@ export function csvDateOrToday(s: string): string {
   return csvDate(s) ?? localTodayIso();
 }
 
-export interface MissingScheduleDates {
+interface MissingScheduleDates {
   start: Set<string>;
   finish: Set<string>;
 }

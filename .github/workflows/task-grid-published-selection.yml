@@ -68,6 +68,7 @@ jobs:
           cp head/tests/browser/table-editor.spec.ts base/tests/browser/table-editor.spec.ts
           cp head/tests/browser/fixtures/publishedSelection.ts base/tests/browser/fixtures/publishedSelection.ts
           cp head/tests/planning/check-task-grid-published-selection.ts base/tests/planning/check-task-grid-published-selection.ts
+          cp head/tests/planning/checkKit.ts base/tests/planning/checkKit.ts
       - name: Installeer basis
         working-directory: base
         run: npm ci

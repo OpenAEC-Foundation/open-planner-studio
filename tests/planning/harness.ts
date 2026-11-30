@@ -32,6 +32,7 @@ import { calendarForEngine } from '@/utils/effectiveWorkTime';
 import { isElapsedTask, isPinnedComplete } from '@/engine/scheduler/duration';
 import { isSummaryTask } from '@/utils/taskHierarchy';
 import type { WorkCalendar } from '@/types/calendar';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 const CLEAN_WORKDAYS = [1, 2, 3, 4, 5];
@@ -1486,7 +1487,9 @@ for (const file of files) {
 }
 if (MM_RUN) {
   if (!finishMinuteRun()) anyFail = true;
+  checkVoltooid();
   process.exit(anyFail ? 1 : 0);
 }
 console.log(`\nTOTAAL: ${grandPass}/${grandTotal}${anyFail ? '  (FALEN)' : '  (alles groen)'}`);
+checkVoltooid();
 process.exit(anyFail ? 1 : 0);

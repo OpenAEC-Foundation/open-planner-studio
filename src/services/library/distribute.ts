@@ -23,13 +23,13 @@ export interface DistributionDocInput extends OccupancyDocInput {
   levelInput: OccupancySolveInput;
 }
 
-export interface DistributionOptions {
+interface DistributionOptions {
   allowSplits: boolean;
 }
 
-export type DistributionPinReason = 'pin' | 'dates-as-recorded';
+type DistributionPinReason = 'pin' | 'dates-as-recorded';
 
-export type DistributionBlockReason = 'UNCOUNTED_DOCUMENT' | 'MATERIAL_ITEM' | 'NO_DEMAND';
+type DistributionBlockReason = 'UNCOUNTED_DOCUMENT' | 'MATERIAL_ITEM' | 'NO_DEMAND';
 
 export interface DistributionShortfall {
   taskId: string;

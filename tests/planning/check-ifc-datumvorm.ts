@@ -12,6 +12,7 @@ import type { ImportResult, OpenedImport } from '@/services/importTypes';
 import type { WorkCalendar, WorkTimeBands } from '@/types/calendar';
 import type { Task } from '@/types/task';
 import { checkIfcSchema } from './ifcSchemaCheck';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 
@@ -212,3 +213,4 @@ if (failures.length) {
   process.exit(1);
 }
 console.log(`OK  ifc-datumvorm: ${checks} checks`);
+checkVoltooid();

@@ -1,7 +1,7 @@
 import { isTauri } from '@/utils/platform';
 import { appLog } from '@/services/debug/appLog';
 
-export type RevealReason = 'gereed' | 'fout';
+type RevealReason = 'gereed' | 'fout';
 
 let reveal: Promise<void> | null = null;
 

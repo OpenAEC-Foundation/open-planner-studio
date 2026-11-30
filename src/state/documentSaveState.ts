@@ -64,7 +64,7 @@ export function hasChangedOnDisk(s: Readonly<Registry>, documentId: string): boo
   return s.documents.find(document => document.id === documentId)?.changedOnDisk === true;
 }
 
-export type SaveStatus =
+type SaveStatus =
   | { readonly kind: 'saving' }
   | { readonly kind: 'unsaved' }
   | { readonly kind: 'saved'; readonly at: number }

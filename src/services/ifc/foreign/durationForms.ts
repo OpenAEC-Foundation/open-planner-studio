@@ -1,6 +1,6 @@
 export type DurationSlot = 'duur' | 'werkelijk' | 'rest' | 'speling' | 'lag-werktijd' | 'lag-kalendertijd' | 'lag-oud';
 
-export interface DurationForm {
+interface DurationForm {
   readonly name: string;
   readonly pattern: RegExp;
   readonly slots: readonly DurationSlot[];

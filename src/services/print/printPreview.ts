@@ -27,7 +27,7 @@ import {
   effectiveBarColorSelection,
   visibleBarColorCategories,
   type BarColorContext,
-} from '@/services/print/barColorCategories';
+} from '@/engine/view/barColorCategories';
 import type { Resource, ResourceAssignment } from '@/types/resource';
 import type { ActivityCodeType, CustomFieldDef } from '@/types/structure';
 import type { BarColorSelection } from '@/types/barColor';
@@ -80,7 +80,7 @@ const COL = {
   curve:     { w: 98 },
 };
 
-export type AutoColumnKey = 'wbs' | 'duration' | 'start' | 'end' | 'complete' | 'units';
+type AutoColumnKey = 'wbs' | 'duration' | 'start' | 'end' | 'complete' | 'units';
 
 export type TableColumnWidths = Partial<Record<AutoColumnKey, number>> & { readonly [columnKey: string]: number | undefined };
 
@@ -274,7 +274,7 @@ const AUTO_COLUMN_HEADER: Record<AutoColumnKey, keyof TableHeaderLabels> = {
   wbs: 'wbs', duration: 'duration', start: 'start', end: 'end', complete: 'completion', units: 'unitsPerDay',
 };
 
-export interface PrintRow {
+interface PrintRow {
   kind: 'task' | 'group';
   task?: Task;
   depth: number;
@@ -411,7 +411,7 @@ function taskTableCellTexts(row: PrintRow, options: CellTextOptions): TaskTableC
   };
 }
 
-export interface TableColumnMeasureInput extends CellTextOptions {
+interface TableColumnMeasureInput extends CellTextOptions {
   showCompletion: boolean;
   assignmentColumns?: boolean;
   tableHeaders?: Partial<TableHeaderLabels>;
@@ -419,7 +419,7 @@ export interface TableColumnMeasureInput extends CellTextOptions {
   tableColumns?: readonly PrintTableColumn[];
 }
 
-export interface TableColumnMeasureCache {
+interface TableColumnMeasureCache {
   builtin: Map<string, number>;
   custom: WeakMap<object, number>;
 }

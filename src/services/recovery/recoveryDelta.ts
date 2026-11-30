@@ -17,14 +17,14 @@ export interface RecoverySourceDocument extends RecoveryDocMetadata {
   sourceCopy?: RecoverySourceCopy;
 }
 
-export interface PersistedRecoveryState {
+interface PersistedRecoveryState {
   activeDocumentId: string | null;
   documents: RecoveryDocMetadata[];
   sources: ReadonlyMap<string, IFCSaveSource>;
   copyVersions?: ReadonlyMap<string, string | null>;
 }
 
-export interface RecoveryDelta {
+interface RecoveryDelta {
   changedDocuments: RecoverySourceDocument[];
   manifestChanged: boolean;
   needsPersist: boolean;

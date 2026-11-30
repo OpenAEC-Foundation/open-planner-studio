@@ -17,6 +17,7 @@ import {
   clearCjkFontProviders,
   getCjkFontProviders,
 } from '@/services/pdf/fontRegistry';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -421,3 +422,4 @@ if (diffs.length === 0) {
   for (const d of diffs) console.log(`   XX ${d}`);
   process.exit(1);
 }
+checkVoltooid();

@@ -12,7 +12,7 @@ export interface SettingBinding {
   defaultValue?: () => unknown;
 }
 
-export interface SettingRequirement {
+interface SettingRequirement {
   met: (state: AppState) => boolean;
   reasonKey: CommonKey;
   hide?: 'browse' | 'always';
@@ -30,7 +30,7 @@ interface EntryBase {
   legacy?: boolean;
 }
 
-export interface ToggleEntry extends EntryBase {
+interface ToggleEntry extends EntryBase {
   kind: 'toggle';
   binding: SettingBinding;
   visual?: ComponentType<{ on: boolean }>;
@@ -52,7 +52,7 @@ export interface ChoiceEntry extends EntryBase {
   valueHintKeys?: Partial<Record<string, CommonKey>>;
 }
 
-export interface CustomEntry extends EntryBase {
+interface CustomEntry extends EntryBase {
   kind: 'custom';
   Control: ComponentType;
   inline?: boolean;

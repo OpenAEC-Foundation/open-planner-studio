@@ -10,7 +10,7 @@ import { OWNED_BY_TABLE, type SourcePieceSlots } from './sourceSlots';
 import { sourceEntity, sourceSlotArgs } from './sourceSlotWrite';
 import { skipBlank, splitStepArgs } from './stepScanner';
 
-export interface DetachedPiece {
+interface DetachedPiece {
   readonly bytes: Uint8Array;
   readonly objects: ReadonlyMap<number, string>;
   readonly at?: number;
@@ -21,7 +21,7 @@ export interface DetachedObject {
   readonly links?: readonly ElementLink[];
 }
 
-export interface DetachedRelation {
+interface DetachedRelation {
   readonly type: string;
   readonly relating: string;
   readonly members: readonly string[];
@@ -34,9 +34,9 @@ export interface Detached {
   readonly relations: ReadonlyMap<string, DetachedRelation>;
 }
 
-export type PieceTarget = { readonly seed: string } | { readonly piece: number } | { readonly source: number };
+type PieceTarget = { readonly seed: string } | { readonly piece: number } | { readonly source: number };
 
-export interface RestorablePiece {
+interface RestorablePiece {
   readonly key: number;
   readonly bytes: Uint8Array;
   readonly targets: ReadonlyMap<number, PieceTarget>;
@@ -90,7 +90,7 @@ export function restorablePieces(detached: Detached | undefined, present: (seed:
   });
 }
 
-export interface RestoredOutput {
+interface RestoredOutput {
   readonly inPlace: ReadonlyMap<number, Uint8Array>;
   readonly appended: readonly Uint8Array[];
   readonly entries: readonly RestoredForeignPiece[];
@@ -132,7 +132,7 @@ function pieceLine(bytes: Uint8Array): { type: string; args: string[] } | undefi
   return m ? { type: m[1], args: splitStepArgs(m[2]) } : undefined;
 }
 
-export interface WriterView {
+interface WriterView {
   readonly lines: readonly OwnLine[];
   readonly idOf: (seed: string) => number | undefined;
   readonly scheduleSeed: string;
@@ -280,7 +280,7 @@ export interface CarriedRelation extends DetachedRelation {
   readonly key: string;
 }
 
-export interface DetachedAfterWrite {
+interface DetachedAfterWrite {
   readonly previous: Detached | undefined;
   readonly restorable: readonly RestorablePiece[];
   readonly placed: ReadonlyMap<number, number>;

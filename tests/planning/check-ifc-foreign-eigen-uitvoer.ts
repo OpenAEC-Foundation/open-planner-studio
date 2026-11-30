@@ -48,6 +48,7 @@ import {
   save, se, summary, templateIn, withForeignMember, withLabelOnUntypedTask, withLines, withPropertyDescription, withPsetDescription,
   withTemplateDescription, type S,
 } from './ifcEigenKern';
+import { checkVoltooid } from './checkKit';
 
 const clockStart = () => clock.start();
 let caseNo = 0;
@@ -987,3 +988,4 @@ function hasKey(x: unknown, key: string, seen = new Set<object>()): boolean {
 }
 
 finish();
+checkVoltooid();

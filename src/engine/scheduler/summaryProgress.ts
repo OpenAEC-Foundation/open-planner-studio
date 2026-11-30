@@ -1,3 +1,4 @@
+import { clamp } from '@/utils/collections';
 import type { Task, TaskStatus } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import { effHoursPerDay, effectiveCalendarOf, taskDurationMinutes } from '@/utils/taskDuration';
@@ -65,7 +66,7 @@ export function summaryProgressOf(leaves: readonly Task[], workDaysOf: (t: Task)
   for (const l of leaves) {
     const d = workDaysOf(l);
     weight += d;
-    done += d * Math.min(1, Math.max(0, l.time.completion));
+    done += d * clamp(l.time.completion, 0, 1);
     const state = progressState(l);
     if (state === 'complete') complete++;
     else if (state === 'inProgress') started++;

@@ -40,7 +40,7 @@ export function relationVerdict(
 }
 
 export type RelationAddRejection = RelationRejection | 'cycle';
-export type RelationAddVerdict =
+type RelationAddVerdict =
   | { ok: true }
   | { ok: false; reason: RelationRejection }
   | { ok: false; reason: 'cycle'; cycle: readonly string[] };

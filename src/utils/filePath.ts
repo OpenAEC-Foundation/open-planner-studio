@@ -16,6 +16,16 @@ export function extensionOf(name: string): string {
   return name.split('.').pop()?.toLowerCase() ?? '';
 }
 
+export function stripExtension(path: string): string {
+  return path.replace(/\.[^.]+$/, '');
+}
+
+export function dirnameOf(path: string): string {
+  const windowsPath = /^[a-z]:[\\/]|^\\\\/i.test(path);
+  const lastSeparator = windowsPath ? Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) : path.lastIndexOf('/');
+  return lastSeparator < 0 ? '' : path.slice(0, lastSeparator + 1);
+}
+
 export function isIfcxName(name: string | null | undefined): boolean {
   return !!name && /\.ifcx$/i.test(name);
 }

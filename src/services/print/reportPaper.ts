@@ -2,7 +2,7 @@ import type { RenderReportResult } from '@/services/print/printPreview';
 import type { TileLayout } from '@/services/print/tileLayout';
 import { clipOpToWindow, fontClassCss, opsInWindow, opsToSvg, reportFontClass, type RecordedReport, type SvgOp } from '@/services/pdf/svgDraw2d';
 
-export interface PageWindow {
+interface PageWindow {
   srcX: number;
   srcY: number;
   srcW: number;
@@ -40,7 +40,7 @@ export function pageLabel(layout: TileLayout, pageIndex: number): { text: string
   };
 }
 
-export interface ReportPageSvgOptions {
+interface ReportPageSvgOptions {
   rtl?: boolean;
   pageLabelFont?: string;
   embedFontStyle?: boolean;
@@ -99,12 +99,12 @@ export type PaperRegionId = 'header' | 'columns' | 'chart' | 'footer';
 
 export interface PaperRect { x: number; y: number; w: number; h: number }
 
-export interface PaperRegion {
+interface PaperRegion {
   id: PaperRegionId;
   rects: PaperRect[];
 }
 
-export interface PaperColumnRect extends PaperRect {
+interface PaperColumnRect extends PaperRect {
   key: string;
 }
 

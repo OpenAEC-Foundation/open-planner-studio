@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createAppStoreContext } from '@/state/appStoreFactory';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
+import { checkVoltooid } from './checkKit';
 
 const { store } = createAppStoreContext();
 const state = store.getState;
@@ -34,3 +35,4 @@ assert.equal(proposal.delays[successor], undefined);
 assert.equal(startOf(successor), '2026-06-03');
 assert.deepEqual(state().resourceLoadResult?.overallocatedDays[machine], ['2026-06-03']);
 assert.deepEqual(proposal.unresolved[successor], ['2026-06-03']);
+checkVoltooid();

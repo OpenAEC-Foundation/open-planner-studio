@@ -23,7 +23,7 @@ export interface ReportPaperModel {
   prepare: (pages: readonly number[]) => void;
 }
 
-export interface ReportPaperState {
+interface ReportPaperState {
   paper: ReportPaperModel | null;
   stale: boolean;
 }

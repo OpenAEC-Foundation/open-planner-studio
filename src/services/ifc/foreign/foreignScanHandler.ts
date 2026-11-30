@@ -1,3 +1,4 @@
+import { errorText } from '@/utils/errors';
 import { foreignScanTransferables, scanForeign, scanForeignToOpen, type ForeignScanOutcome } from './foreignScan';
 import { targetScanPush, type TargetScanStep } from './targetModelScan';
 
@@ -24,7 +25,7 @@ export function createForeignScanHandler(
         post({ id: request.id, outcome }, foreignScanTransferables(outcome));
       }
     } catch (error) {
-      post({ id: request.id, error: error instanceof Error ? error.message : String(error) }, []);
+      post({ id: request.id, error: errorText(error) }, []);
     }
   };
 }

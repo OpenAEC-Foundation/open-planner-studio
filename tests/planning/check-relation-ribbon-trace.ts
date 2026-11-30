@@ -7,6 +7,7 @@ import { relationActionAvailability } from '@/components/layout/Ribbon/ribbonWid
 import { useAppStore } from '@/state/appStore';
 import type { Sequence } from '@/types/sequence';
 import type { CPMResult } from '@/engine/scheduler/CPMSolver';
+import { checkVoltooid } from './checkKit';
 
 const root = process.cwd();
 const read = (relative: string) => fs.readFileSync(path.join(root, relative), 'utf8');
@@ -171,3 +172,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(`OK relation-ribbon-trace: ${checks}/${checks}`);
+checkVoltooid();

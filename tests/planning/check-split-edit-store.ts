@@ -8,6 +8,7 @@ import { setGapLength, toSplitPieces, type SplitPiece } from '@/engine/scheduler
 import { contourDaySlots } from '@/engine/contour/contourEdit';
 import { historyDepthsForActiveScope } from '@/state/sessionHistory';
 import { __resetTimephasedLossNoticeForTests } from '@/state/timephasedLossNotice';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -267,7 +268,7 @@ console.log('-- split-edit-store: opgeschoven opvolger houdt zijn balk op earlyS
   eq('#171 de herberekening bevestigt hetzelfde einde', S().tasks.find(x => x.id === succ)!.time.earlyFinish, "2026-06-29T16:00");
 }
 
-if (diffs.length === 0) { console.log(`OK  split-edit-store: alle checks groen (${checks})`); process.exit(0); }
+if (diffs.length === 0) { console.log(`OK  split-edit-store: alle checks groen (${checks})`); checkVoltooid(); process.exit(0); }
 console.log(`XX  split-edit-store: ${diffs.length} afwijking(en) van ${checks}`);
 for (const d of diffs) console.log(`   - ${d}`);
 process.exit(1);

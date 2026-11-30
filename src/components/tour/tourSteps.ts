@@ -2,7 +2,7 @@ import type { ParseKeys } from 'i18next';
 import { useAppStore } from '@/state/appStore';
 import { FEEDBACK_AVAILABLE } from '@/utils/buildFlags';
 
-export interface TourStep {
+interface TourStep {
   anchor: string;
   titleKey: ParseKeys<'common'>;
   bodyKey: ParseKeys<'common'>;

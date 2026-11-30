@@ -18,6 +18,7 @@ import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { unrecordedAxes } from '@/state/recordedDatesSelectors';
 import { withRecordedDatesNotice } from '@/state/slices/fileSlice';
 import { recoveryInputFromParsed } from '@/state/documentContract';
+import { checkVoltooid } from './checkKit';
 
 installDOMParser();
 
@@ -392,6 +393,7 @@ const recordedOf = (r: ImportResult, wbs: string): RecordedTime | undefined => {
 
 if (diffs.length === 0) {
   console.log(`OK  recorded-times-formats: ${checks} checks groen`);
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  recorded-times-formats: ${diffs.length} afwijking(en) van ${checks}`);

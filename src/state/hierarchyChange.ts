@@ -1,7 +1,8 @@
 import { introducedCycle, type RelationTree } from '@/engine/scheduler/relationRules';
+import { isSelfOrDescendant, reparentTask } from '@/state/taskTree';
 import type { Task } from '@/types/task';
 
-export interface HierarchyEditResult {
+interface HierarchyEditResult {
   changed: boolean;
   reparented: boolean;
 }
@@ -20,4 +21,25 @@ export function hierarchyChangeVerdict(state: RelationTree, edit: HierarchyEdit)
   if (!result.changed) return { ok: true, ...result };
   const cycle = introducedCycle(state, { tasks: trial, sequences: state.sequences });
   return cycle ? { ok: false, reason: 'cycle', cycle } : { ok: true, ...result };
+}
+
+export function moveTaskEdit(id: string, newParentId: string | null, position?: number): HierarchyEdit {
+  return (tasks) => {
+    const task = tasks.find(t => t.id === id);
+    if (!task) return NO_HIERARCHY_CHANGE;
+    if (newParentId != null && isSelfOrDescendant(tasks, newParentId, id)) return NO_HIERARCHY_CHANGE;
+    const oldParentId = task.parentId;
+
+    reparentTask(tasks, id, newParentId, position);
+    return { changed: true, reparented: newParentId !== oldParentId };
+  };
+}
+
+export function moveTaskVerdict(
+  state: RelationTree,
+  id: string,
+  newParentId: string | null,
+  position?: number,
+): HierarchyChangeVerdict {
+  return hierarchyChangeVerdict(state, moveTaskEdit(id, newParentId, position));
 }

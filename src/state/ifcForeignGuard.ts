@@ -319,7 +319,7 @@ async function isOwnLocalFile(
 }
 
 /** Wat de doelcontrole nodig heeft: de open documenten en de flag. */
-export interface WriteTargetState {
+interface WriteTargetState {
   getOpenDocumentPayloads(): readonly { readonly id: string; readonly payload: Pick<DocumentPayload,
     'foreignSourceMark' | 'ifcSource' | 'siteFileId' | 'siteFileVersion' | 'fileHandle' | 'filePath' | 'fileFormat'>
     & Partial<Pick<DocumentPayload, 'ifcxReferences'>> }[];

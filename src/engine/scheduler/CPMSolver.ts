@@ -5,12 +5,12 @@ import type { WorkCalendar } from '@/types/calendar';
 import { dayEndInstant, dayStartInstant, blocksClock, workdayDateOfInstant } from '@/engine/calendar/workdayRules';
 import { calendarForEngine } from '@/utils/effectiveWorkTime';
 import { CalendarEngine } from './CalendarEngine';
+import { cachedCalendarEngine } from './engineCache';
 import { LevelingQueue } from './levelingQueue';
 import { resolveCalendar } from './resolveCalendar';
-import {
+import { 
   parseDate, formatDate, parseInstant, utcDayStart, MS_PER_DAY,
-  formatInstant,
-} from '@/utils/dateUtils';
+  formatInstant, MS_PER_MIN } from '@/utils/dateUtils';
 import {
   durationMinutesOf, elapsedMinutesOf, elapsedMilliseconds, addElapsedMinutes, subtractElapsedMinutes,
   signedElapsedSpan, isZeroDurationMilestone, splitTotalSpanMinutes, splitTotalSpanDays,
@@ -33,7 +33,7 @@ import {
 } from './p6CompletedRouteTrace';
 import { explainOpenXerLoeTargetSpanEligibilityResolved } from './p6OpenLoeTargetSpanTrace';
 import {
-  forwardConstraint, forwardFinishFloor, backwardConstraint, MS_PER_MIN, type RelationDeps,
+  forwardConstraint, forwardFinishFloor, backwardConstraint, type RelationDeps,
   dayTaskRequiredFinish, finishFinishRequirement, finishStartLaggedStart, previousBlockEndIfSame, relationBoundaryFlags,
 } from './relationMath';
 import { taskCountsInWorkdays, lagCountsInWorkdays } from './conventions/durationMeasure';
@@ -76,12 +76,12 @@ export type CpmProjectEndSource =
   | 'completedDisplayWindow'
   | 'useProjectEndDateForFloat';
 
-export type CpmLateFinishSource =
+type CpmLateFinishSource =
   | 'projectEnd'
   | 'successorConstraint'
   | 'completedRemainingWindow';
 
-export type CpmLateStartSource =
+type CpmLateStartSource =
   | 'subDuration'
   | 'subRemainingDuration'
   | 'completedRemainingWindow';
@@ -118,7 +118,7 @@ export interface CPMPlannedFloorTrace {
   boundaryPredecessorTaskCode?: string;
 }
 
-export type TaskDateDriver =
+type TaskDateDriver =
   | { kind: 'relation'; predecessorIds: string[] }
   | { kind: 'constraint' | 'ownStart' | 'plannedStart' | 'projectStart' | 'statusDate' | 'leveling'
     | 'progress' | 'manual' | 'hammock' | 'other' };
@@ -160,12 +160,7 @@ export function engineForTaskCalendar(
   cache: Map<string, CalendarEngine>,
   cal: WorkCalendar,
 ): CalendarEngine {
-  let e = cache.get(cal.id);
-  if (!e) {
-    e = new CalendarEngine(calendarForEngine(cal));
-    cache.set(cal.id, e);
-  }
-  return e;
+  return cachedCalendarEngine(cache, cal.id, () => new CalendarEngine(calendarForEngine(cal)));
 }
 
 export function resolveEffectiveLagDays(seq: Sequence, predTask: Task, hoursPerDay?: number): number {
@@ -696,7 +691,7 @@ export class CPMSolver {
   }
   private p6PreviousCalendarFinishBoundary(task: Task, start: Date): Date {
     const plannedFinish = parseInstant(task.time.scheduleFinish);
-    const clockMs = (plannedFinish.getUTCHours() * 60 + plannedFinish.getUTCMinutes()) * 60_000;
+    const clockMs = (plannedFinish.getUTCHours() * 60 + plannedFinish.getUTCMinutes()) * MS_PER_MIN;
     return new Date(utcDayStart(start).getTime() - MS_PER_DAY + clockMs);
   }
 

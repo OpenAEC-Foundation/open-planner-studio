@@ -10,6 +10,7 @@ import {
 import { createTaskGridRowIndex } from '@/engine/taskGrid/rowIndex';
 import type { ViewRow } from '@/engine/view/visibleRows';
 import type { Task } from '@/types/task';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -259,3 +260,4 @@ if (diffs.length > 0) {
 } else {
   console.log(`OK  task-grid-selection: ${checks}/${checks}`);
 }
+checkVoltooid();

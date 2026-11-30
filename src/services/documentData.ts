@@ -8,7 +8,7 @@ import { hasTaskTypeData } from '@/state/taskTypesVisibility';
 import { normalizeComparedBaselines } from '@/types/baseline';
 import { projectForWbsRoundTrip } from '@/utils/wbs';
 
-export type ImportedDocumentData = Pick<DocumentPayload,
+type ImportedDocumentData = Pick<DocumentPayload,
   | 'project' | 'calendar' | 'tasks' | 'sequences' | 'resources' | 'assignments' | 'calendars'
   | 'activityCodeTypes' | 'customFieldDefs' | 'customTaskTypes' | 'baselines' | 'activeBaselineId' | 'comparedBaselineIds'
   | 'xerImportMetadata' | 'xerSourceArchive' | 'xerSourceProjectId' | 'ifcSource' | 'foreignSourceMark' | 'ifcxReferences'

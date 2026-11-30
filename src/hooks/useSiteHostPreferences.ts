@@ -11,9 +11,9 @@ import {
 } from '@/services/fileAccess/siteHostSettings';
 import { loadAllSettings, settingFieldsByStorageKey } from '@/utils/settingsRegistry';
 
-export type LateSettingsHandler = (keys: ReadonlySet<string>) => Promise<void> | void;
+type LateSettingsHandler = (keys: ReadonlySet<string>) => Promise<void> | void;
 
-export interface LateSettingsDeps {
+interface LateSettingsDeps {
   take(): LateSettingsApplied | null;
   settle(keys: Iterable<string>): void;
   release(): void;

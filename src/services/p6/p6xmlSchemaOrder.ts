@@ -110,9 +110,6 @@ function truncateUnique(text: string, max: number, used: Set<string>): string {
   return candidate;
 }
 
-export function renderP6Xml(root: P6Node, rootAttributes: string): string {
-  return renderP6XmlWithReport(root, rootAttributes).xml;
-}
 
 export function renderP6XmlWithReport(
   root: P6Node,

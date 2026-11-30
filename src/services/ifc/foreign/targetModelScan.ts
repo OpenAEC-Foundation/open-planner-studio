@@ -3,6 +3,7 @@ import { IFC_BUILDING_MODEL_TYPES } from '../ifcBuildingModelTypes';
 import { STEP_HEADER, StepDataSectionFinder, startsWithStepHeader } from '../stepDataSection';
 import { OLD_OWN_HEADER_PREFIX_MAX, recognizeOldOwnHeader } from '../oldOwnHeader';
 import { StepFileGrammar } from '../stepFileGrammar';
+import { MODEL_TYPE_FNV_OFFSET, MODEL_TYPE_FNV_PRIME, isModelTypeHash } from '../stepModelTypes';
 
 export type TargetModelScan = 'model' | 'no-model' | 'not-ifc' | 'unreadable';
 
@@ -43,14 +44,6 @@ const WORD = new Uint8Array(256);
 for (let b = 0; b < 256; b++) {
   if ((b >= 0x30 && b <= 0x39) || (b >= 0x41 && b <= 0x5a) || (b >= 0x61 && b <= 0x7a) || b === 0x5f) WORD[b] = 1;
 }
-const FNV_OFFSET = 0x811c9dc5;
-const FNV_PRIME = 0x01000193;
-const MODEL_HASH = new Uint8Array(1 << 16);
-for (const type of IFC_BUILDING_MODEL_TYPES) {
-  let h = FNV_OFFSET;
-  for (let k = 0; k < type.length; k++) h = Math.imul(h ^ type.charCodeAt(k), FNV_PRIME);
-  MODEL_HASH[h & 0xffff] = 1;
-}
 const EMPTY = new Uint8Array(0);
 const DATA_SEMI_LENGTH = 5;
 const upper = (b: number) => (b >= 0x61 && b <= 0x7a ? b - 0x20 : b);
@@ -59,7 +52,7 @@ const isSpace = (b: number) => b === 0x20 || (b >= 0x09 && b <= 0x0d);
 const text = (buf: Uint8Array, length: number) => String.fromCharCode.apply(null, buf.subarray(0, length) as unknown as number[]);
 
 function isModelType(buf: Uint8Array, length: number, hash: number): boolean {
-  if (length === 0 || length > TYPE_MAX || MODEL_HASH[hash & 0xffff] === 0) return false;
+  if (length === 0 || length > TYPE_MAX || !isModelTypeHash(hash)) return false;
   return IFC_BUILDING_MODEL_TYPES.has(text(buf, length));
 }
 
@@ -119,7 +112,7 @@ export class TargetModelScanner {
   private name = 0;
   private readonly type = new Uint8Array(TYPE_MAX);
   private typeLength = 0;
-  private typeHash = FNV_OFFSET;
+  private typeHash = MODEL_TYPE_FNV_OFFSET;
 
   get done(): TargetModelScan | null { return this.result; }
 
@@ -480,7 +473,7 @@ export class TargetModelScanner {
             const b = chunk[i];
             if (WORD[b] === 0) break;
             const v = b >= 0x61 ? b - 0x20 : b;
-            hash = Math.imul(hash ^ v, FNV_PRIME);
+            hash = Math.imul(hash ^ v, MODEL_TYPE_FNV_PRIME);
             if (length < TYPE_MAX) this.type[length] = v;
             length++;
           }
@@ -686,14 +679,14 @@ export class TargetModelScanner {
 
   private pushType(u: number): void {
     const v = upper(u);
-    this.typeHash = Math.imul(this.typeHash ^ v, FNV_PRIME);
+    this.typeHash = Math.imul(this.typeHash ^ v, MODEL_TYPE_FNV_PRIME);
     if (this.typeLength < TYPE_MAX) this.type[this.typeLength] = v;
     this.typeLength++;
   }
 
   private resetType(): void {
     this.typeLength = 0;
-    this.typeHash = FNV_OFFSET;
+    this.typeHash = MODEL_TYPE_FNV_OFFSET;
   }
 
   private entityDone(): void {

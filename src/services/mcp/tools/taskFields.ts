@@ -18,7 +18,7 @@ import {
   type ConstraintPairIssue,
 } from '@/engine/scheduler/constraintValidation';
 
-export interface TaskTimePatch {
+interface TaskTimePatch {
   scheduleDuration?: number;
   durationUnit?: 'days' | 'hours';
   durationMinutes?: number;
@@ -106,7 +106,7 @@ const REJECT_HINTS: Record<string, string> = {
   p6ExpectedFinish: 'P6\'s Expected Finish is not settable via the bridge (pure .xer import data, no agent input form — see planner_get_task)',
 };
 
-export type TaskFieldResult =
+type TaskFieldResult =
   | { ok: true; patch: TaskFieldPatch }
   | { ok: false; reason: string };
 
@@ -342,7 +342,7 @@ export function parseTaskFields(raw: unknown, ctx: TaskFieldContext): TaskFieldR
   };
 }
 
-export const PROGRESS_FIELD_NAMES = ['completion', 'actualStart', 'actualFinish'] as const;
+const PROGRESS_FIELD_NAMES = ['completion', 'actualStart', 'actualFinish'] as const;
 
 const PROGRESS_REJECT_HINTS: Record<string, string> = {
   percent: 'use `completion` (PERCENT 0–100)',
@@ -362,13 +362,13 @@ const PROGRESS_REJECT_HINTS: Record<string, string> = {
   remainingTime: 'the remaining duration is derived from `completion`',
 };
 
-export interface ProgressPatch {
+interface ProgressPatch {
   completion?: number;
   actualStart?: string;
   actualFinish?: string;
 }
 
-export type ProgressParseResult =
+type ProgressParseResult =
   | { ok: true; value: ProgressPatch }
   | { ok: false; reason: string };
 

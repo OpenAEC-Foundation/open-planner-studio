@@ -22,6 +22,7 @@ import {
 import type { Task } from '@/types/task';
 import type { TaskColumnContext, TaskColumnId } from '@/types/taskGrid';
 import type { ViewRow } from '@/engine/view/visibleRows';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -783,3 +784,4 @@ if (diffs.length > 0) {
 } else {
   console.log(`OK  task-grid-clipboard: ${checks}/${checks}`);
 }
+checkVoltooid();

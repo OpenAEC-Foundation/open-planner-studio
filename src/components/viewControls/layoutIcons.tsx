@@ -17,7 +17,7 @@ const LAYOUT_ICONS = {
   star: 'layout.star',
 } as const satisfies Record<string, IconId>;
 
-export type LayoutIconKey = keyof typeof LAYOUT_ICONS;
+type LayoutIconKey = keyof typeof LAYOUT_ICONS;
 export const LAYOUT_ICON_KEYS = Object.keys(LAYOUT_ICONS) as LayoutIconKey[];
 
 export function layoutIcon(key: string | undefined, size = 24): ReactNode {

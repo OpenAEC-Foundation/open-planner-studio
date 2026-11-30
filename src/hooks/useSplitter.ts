@@ -2,7 +2,7 @@ import { useEffect, useState, type PointerEvent as ReactPointerEvent } from 'rea
 import { useLatestRef } from '@/hooks/useLatestRef';
 import { listenWindowDrag } from '@/hooks/listenWindowDrag';
 
-export interface UseSplitterOptions {
+interface UseSplitterOptions {
   min: number;
   max: number | (() => number);
   computeSize: (e: Pick<MouseEvent, 'clientX' | 'clientY'>) => number;
@@ -16,8 +16,8 @@ export interface Splitter {
   startPointer: (event: ReactPointerEvent<HTMLElement>) => void;
 }
 
-export type PanelSide = 'inline-start' | 'inline-end';
-export type InlineDirection = 'ltr' | 'rtl';
+type PanelSide = 'inline-start' | 'inline-end';
+type InlineDirection = 'ltr' | 'rtl';
 
 export function inlineDirectionOf(element: Element | null | undefined): InlineDirection {
   const target = element ?? document.documentElement;

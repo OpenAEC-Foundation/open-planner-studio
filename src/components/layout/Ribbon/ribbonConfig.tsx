@@ -45,7 +45,7 @@ export interface RibbonButtonSpec {
   use?: () => RibbonButtonBinding;
 }
 
-export interface RibbonStackSpec {
+interface RibbonStackSpec {
   kind: 'stack';
   id: string;
   items: (RibbonButtonSpec | RibbonComponentSpec)[];
@@ -66,7 +66,7 @@ export interface RibbonGroupSpec {
   useVisible?: () => boolean;
 }
 
-export type RibbonTabConfig = RibbonGroupSpec[];
+type RibbonTabConfig = RibbonGroupSpec[];
 
 function uiAction(patch: Partial<UIState>): () => RibbonButtonBinding {
   return function useUiAction() {

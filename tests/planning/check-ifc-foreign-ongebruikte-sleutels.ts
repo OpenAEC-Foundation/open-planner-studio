@@ -12,6 +12,7 @@ import { writeIFC } from '@/services/ifc/ifcWriter';
 import { unusedAssignmentKeyNames } from '@/services/ifc/assignmentKeys';
 import { outputFromResult, resultFits, runIfcSaveJob } from '@/services/ifc/saveWorker/ifcSaveProtocol';
 import type { IfcSaveJob } from '@/state/prepareIfcOutput';
+import { checkVoltooid } from './checkKit';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const reseed = installDeterminism();
@@ -344,4 +345,5 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  ifc-foreign-ongebruikte-sleutels: alle checks groen (${checks})`);
+checkVoltooid();
 process.exit(0);

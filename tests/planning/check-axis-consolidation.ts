@@ -8,6 +8,7 @@ import { dateToX, xToDate, xToDayOffset } from '@/engine/renderer/timeAxis';
 import { addCalendarDays, diffCalendarDays, parseDate, MS_PER_DAY } from '@/utils/dateUtils';
 import fs from 'node:fs';
 import path from 'node:path';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -250,6 +251,7 @@ eq('histogramas in de viewportcoördinator begint op het plotbegin van dezelfde 
 
 if (diffs.length === 0) {
   console.log(`OK  axis-consolidation: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  axis-consolidation: ${diffs.length} afwijking(en) van ${checks}`);

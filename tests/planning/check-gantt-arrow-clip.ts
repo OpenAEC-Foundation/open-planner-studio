@@ -5,6 +5,7 @@ import { readGanttPalette } from '@/engine/renderer/themePalette';
 import type { TaskTime } from '@/types/task';
 import { addCalendarDays, formatDate, parseDate } from '@/utils/dateUtils';
 import { createLargeSchedule, countsOf } from './largeScheduleFixture';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 const fails: string[] = [];
@@ -155,3 +156,4 @@ if (fails.length) {
   process.exit(1);
 }
 console.log(`gantt-arrow-clip: ${checks} checks groen`);
+checkVoltooid();

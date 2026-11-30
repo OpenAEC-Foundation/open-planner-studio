@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { fullRecoverySave, loadRecovery, recoveryStorageUnavailable, saveRecovery } from '@/services/recovery/recoveryStore';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
+import { checkVoltooid } from './checkKit';
 
 const routes = ['getter', 'request', 'reject', 'occupied', 'missing', 'granted'] as const;
 const route = process.argv[2];
@@ -15,6 +16,7 @@ if (!route) {
       failed = true;
     }
   }
+  checkVoltooid();
   process.exit(failed ? 1 : 0);
 }
 if (!routes.some(name => name === route)) throw new Error(`Onbekende route: ${route}`);
@@ -71,3 +73,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK  recovery-lock-refusal/${route}: ${checks} checks`);
+checkVoltooid();
