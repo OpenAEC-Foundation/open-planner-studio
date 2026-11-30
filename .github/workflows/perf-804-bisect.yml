@@ -29,10 +29,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: perf-804-bisect-${{ github.ref_name }}
-  cancel-in-progress: true
-
 jobs:
   meten:
     if: github.event_name == 'workflow_dispatch'
