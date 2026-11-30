@@ -32,7 +32,7 @@ export function mspdiWallClock(raw: string): string | undefined {
   return `${y}-${mo}-${d}T${hh}:${mm}`;
 }
 
-export type ConsumedExtendedAttribute = (fieldId: string, value: string) => boolean;
+type ConsumedExtendedAttribute = (fieldId: string, value: string) => boolean;
 
 export function scanMspdiImportLoss(root: Element, isConsumed: ConsumedExtendedAttribute): MsProjectImportReport {
   const report = emptyMsProjectImportReport('mspdi');

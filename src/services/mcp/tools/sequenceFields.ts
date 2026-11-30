@@ -6,7 +6,7 @@ export const SEQ_TYPES: SequenceType[] = [...SEQUENCE_TYPES];
 
 const SEQ_TYPE_ALIASES: Record<string, SequenceType> = invertRecord(SEQUENCE_TYPE_ABBREV);
 
-export const SEQ_TYPE_SHORT = Object.keys(SEQ_TYPE_ALIASES);
+const SEQ_TYPE_SHORT = Object.keys(SEQ_TYPE_ALIASES);
 
 export function normalizeSeqType(v: unknown): SequenceType | null {
   if (typeof v !== 'string') return null;

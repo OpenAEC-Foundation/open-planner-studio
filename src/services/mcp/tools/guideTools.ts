@@ -11,7 +11,7 @@ export const AGENT_GUIDE_URL = `${GUIDE_PUBLIC_BASE}/${AGENT_GUIDE_PATH}`;
 
 export const AGENT_SKILLS = [{ name: 'goed-plannen' }, { name: 'progress-update' }] as const;
 
-export type AgentSkillName = (typeof AGENT_SKILLS)[number]['name'];
+type AgentSkillName = (typeof AGENT_SKILLS)[number]['name'];
 
 export function skillAssetPath(name: AgentSkillName): string {
   return `skills/${name}/SKILL.md`;
@@ -21,7 +21,7 @@ export function publicAssetUrl(path: string): string {
   return `${GUIDE_PUBLIC_BASE}/${path}`;
 }
 
-export type GuideLanguage = 'nl' | 'en';
+type GuideLanguage = 'nl' | 'en';
 
 export const GUIDE_PARTS = {
   'goed-plannen': { guide: true, skills: ['goed-plannen'], install: true },
@@ -31,9 +31,9 @@ export const GUIDE_PARTS = {
   both: { guide: true, skills: ['goed-plannen', 'progress-update'], install: true },
 } as const satisfies Record<string, { guide: boolean; skills: readonly AgentSkillName[]; install: boolean }>;
 
-export type GuidePart = keyof typeof GUIDE_PARTS;
+type GuidePart = keyof typeof GUIDE_PARTS;
 
-export const DEFAULT_GUIDE_PART: GuidePart = 'guide';
+const DEFAULT_GUIDE_PART: GuidePart = 'guide';
 
 export const SKILL_INSTALL_HINT =
   `Install ${GUIDE_PUBLIC_BASE}/skills/<name>/SKILL.md to .claude/skills/<name>/SKILL.md (project or ~/); ` +
@@ -49,13 +49,13 @@ export function readingText(markdown: string): string {
   return text.replace(/\n{2,}/g, '\n');
 }
 
-export interface MissingAsset {
+interface MissingAsset {
   path: string;
   url: string;
   reason: string;
 }
 
-export interface PlanningGuidePayload {
+interface PlanningGuidePayload {
   languageNote?: string;
   guide?: string;
   skills?: { name: AgentSkillName; text: string }[];

@@ -122,7 +122,7 @@ function mapRustState(state: string): McpServerStatus['state'] {
   }
 }
 
-export interface StatusHandlerDeps {
+interface StatusHandlerDeps {
   setStatus: (status: McpServerStatus) => void;
 }
 
@@ -138,7 +138,7 @@ export function createStatusHandler(
   };
 }
 
-export interface AttemptStartDeps {
+interface AttemptStartDeps {
   invoke: (cmd: string, args: Record<string, unknown>) => Promise<unknown>;
   setStatus: (status: McpServerStatus) => void;
   port: number;
@@ -170,7 +170,7 @@ export interface BridgeDeps {
   onBridgeStopped?: () => void | Promise<void>;
 }
 
-export interface BridgeController {
+interface BridgeController {
   start: () => Promise<void>;
   stop: () => Promise<void>;
   restart: () => Promise<void>;

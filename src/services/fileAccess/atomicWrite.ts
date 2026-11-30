@@ -158,7 +158,7 @@ export async function writeUserFileTauri(path: string, data: FileData, refuseBef
     : replaceUserFile(tauriUserFileFs<Uint8Array>(fs, (p, b, o) => fs.writeFile(p, b, o)), path, data, refuseBeforePlace);
 }
 
-export type NewUserBytesFs = Pick<UserFileFs<Uint8Array>, 'createNew' | 'remove'> & {
+type NewUserBytesFs = Pick<UserFileFs<Uint8Array>, 'createNew' | 'remove'> & {
   place(from: string, to: string): Promise<PlaceFileOutcome>;
 };
 

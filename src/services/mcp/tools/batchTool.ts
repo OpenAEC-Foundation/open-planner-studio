@@ -26,7 +26,7 @@ interface ParsedStep {
 
 type StepStatus = 'uitgevoerd' | 'gefaald' | 'niet bereikt';
 
-export interface StepReport {
+interface StepReport {
   step: number;
   tool: string;
   status: StepStatus;

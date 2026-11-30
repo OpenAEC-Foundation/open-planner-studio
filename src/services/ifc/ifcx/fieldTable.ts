@@ -13,7 +13,7 @@ export type IfcxValue =
   | { readonly dataType: 'Array'; readonly item: IfcxValue }
   | { readonly dataType: 'Object'; readonly members: Readonly<Record<string, IfcxMember>> };
 
-export interface IfcxForm {
+interface IfcxForm {
   readonly name: string;
   readonly pattern: RegExp;
   readonly accepts?: (value: string) => boolean;
@@ -121,7 +121,7 @@ export function ifc5ValueDescription(value: IfcxValue, optional = false): Record
   return base;
 }
 
-export type IfcxValueProblem =
+type IfcxValueProblem =
   | { readonly kind: 'unknown-field'; readonly field: string }
   | { readonly kind: 'invalid'; readonly field: string; readonly detail: string };
 

@@ -45,7 +45,7 @@ export class ForeignScanFailure extends Error {}
 class ScanWorkerUnavailable extends Error {}
 
 /** De verzoeken van één scan aan zijn Worker, één voor één. */
-export interface ForeignScanSession {
+interface ForeignScanSession {
   /** Scan en indeling van `bytes` (een kopie). */
   outcome(bytes: Uint8Array): Promise<ForeignScanOutcome>;
   opened(bytes: Uint8Array): Promise<OpenedForeignScanOutcome>;

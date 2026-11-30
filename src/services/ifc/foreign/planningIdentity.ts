@@ -52,7 +52,7 @@ export function planningIdentityInput<T extends ImportResult>(input: T): T {
   });
 }
 
-export interface PlanningIdRenames {
+interface PlanningIdRenames {
   readonly resource: (id: string) => string;
   readonly calendar: (id: string) => string;
   readonly ifcGlobalIds: Readonly<Record<string, string>>;

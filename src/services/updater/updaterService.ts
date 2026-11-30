@@ -5,7 +5,7 @@ import { flushRecoveryNow } from '@/services/recovery/recoveryFlush';
 import { closeProjectFileWrites } from '@/services/fileAccess/writeCoordinator';
 import { claimShutdownWhenFree } from '@/services/appQuit/shutdownPhase';
 
-export interface UpdateInfo {
+interface UpdateInfo {
   version: string;
   body: string;
   date?: string;

@@ -1,5 +1,5 @@
 import { isRecord } from '@/utils/guards';
-export const SUPPORTED_KEYWORDS: readonly string[] = [
+const SUPPORTED_KEYWORDS: readonly string[] = [
   'type',
   'enum',
   'required',

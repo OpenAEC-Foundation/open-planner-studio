@@ -1,7 +1,7 @@
 import type { TaskSplitGap } from '@/types/task';
 import type { DistributionProposal } from './distribute';
 
-export interface DistributionWrite {
+interface DistributionWrite {
   docId: string;
   scopeTaskIds: string[];
   write: {
@@ -11,7 +11,7 @@ export interface DistributionWrite {
   };
 }
 
-export type DistributionWritePlan =
+type DistributionWritePlan =
   | { ok: true; writes: DistributionWrite[] }
   | { ok: false; reason: 'blocked' | 'shortfall' | 'nothing-to-write' };
 

@@ -31,7 +31,7 @@ function nonEmpty(value: unknown): string | null {
   return typeof value === 'string' && value.length > 0 ? value : null;
 }
 
-export interface OpenedSiteFile extends OpenedFile {
+interface OpenedSiteFile extends OpenedFile {
   file: SiteFileInfo;
   version: string | null;
   readOnly: boolean;
@@ -92,7 +92,7 @@ export async function latestSiteVersion(id: string): Promise<SiteVersionInfo | n
   return latest ?? null;
 }
 
-export interface SavedSiteFile {
+interface SavedSiteFile {
   id: string;
   name: string;
   version: string;

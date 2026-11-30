@@ -127,7 +127,7 @@ export type OwnFileReplaceOutcome =
   | { code: 'planning-changed' }
   | { code: 'replace-withdrawn' };
 
-export interface OwnFileReplaceInput {
+interface OwnFileReplaceInput {
   /** Het doel: het eigen bestand van het document. */
   path: string;
   /** Het id van de hulpnamen, gelijk aan dat van het herstelrecord. */

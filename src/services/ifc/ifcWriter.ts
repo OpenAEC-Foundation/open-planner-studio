@@ -149,7 +149,7 @@ function ifcDurationHour(minutes: number): string {
   return `'${minutesToIsoDuration(minutes)}'`;
 }
 
-export interface WriteContext {
+interface WriteContext {
   literalCalendarIds?: ReadonlySet<string>;
   milestonesAtDayEnd?: ReadonlySet<string>;
   lines: string[];

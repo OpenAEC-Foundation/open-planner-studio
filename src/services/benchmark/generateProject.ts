@@ -9,7 +9,6 @@ import { parseDate, formatDate, addCalendarDays } from '@/utils/dateUtils';
 import { isLeafTask } from '@/utils/taskHierarchy';
 
 export const BENCHMARK_SIZES = [100, 500, 1000, 2500, 5000] as const;
-export type BenchmarkSize = (typeof BENCHMARK_SIZES)[number];
 
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -41,7 +40,7 @@ const RESOURCE_POOL: { name: string; type: ResourceType; maxUnits: number; costP
 export const BENCHMARK_RESOURCE_COUNTS = [0, 4, 8, 25, 80, 250] as const;
 export const DEFAULT_RESOURCE_COUNT = RESOURCE_POOL.length;
 
-export interface BenchmarkOptions {
+interface BenchmarkOptions {
   seed?: number;
   resourceCount?: number;
 }

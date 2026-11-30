@@ -202,7 +202,7 @@ export interface McpFileFs extends FileIdentityFs {
   readonly replaceUserBytes?: UserFileReplace;
 }
 
-export interface UserFileReplace {
+interface UserFileReplace {
   observe(path: string): Promise<PickedSaveTarget['current'] | 'missing'>;
   replace(path: string, prepared: { bytes: Uint8Array; sha256: string }, expected: Uint8Array, guards: {
     stopBeforeWrite: () => Promise<boolean>; refuseBeforePlace: RefuseBeforePlace; planningChanged: () => boolean; replaceAllowed: () => boolean;

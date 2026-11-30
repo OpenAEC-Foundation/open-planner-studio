@@ -1,7 +1,7 @@
 import type { IFCSaveSource } from '@/services/documentData';
 import type { ModelKey } from './nodes';
 
-export type IfcxSaveKeyPlace =
+type IfcxSaveKeyPlace =
   | { readonly attributes: readonly ['openaec::ops::modelSource', 'openaec::links'] }
   | { readonly carriedAs: readonly ModelKey[]; readonly stepOnlyProjectField?: keyof IFCSaveSource['project'] }
   | { readonly exception: 'xer-archive'; readonly modelKeys: readonly ModelKey[] }

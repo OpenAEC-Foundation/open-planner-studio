@@ -3,13 +3,13 @@ import { GITHUB_REPO } from '@/services/githubRepo';
 
 export const DOWNLOAD_STATS_URL = `https://raw.githubusercontent.com/${GITHUB_REPO}/stats/downloads.json`;
 export const DOWNLOAD_STATS_CACHE_MS = 30 * 60 * 1000;
-export const DOWNLOAD_STATS_SCHEMA_VERSION = 1;
+const DOWNLOAD_STATS_SCHEMA_VERSION = 1;
 const STORAGE_KEY = 'ops-downloadStats';
 
 export type StatsOs = 'windows' | 'macos' | 'linux';
 export const STATS_OS_ORDER: readonly StatsOs[] = ['windows', 'macos', 'linux'];
 
-export interface OsBucket {
+interface OsBucket {
   install: number;
   update: number;
   both: number;
@@ -24,7 +24,7 @@ export interface ReleaseStats {
   polls: number;
 }
 
-export interface DownloadStats {
+interface DownloadStats {
   schemaVersion: typeof DOWNLOAD_STATS_SCHEMA_VERSION;
   generatedAt: string;
   releases: ReleaseStats[];
@@ -148,7 +148,7 @@ export interface LoadOptions {
   url?: string;
 }
 
-export interface LoadResult extends CachedStats {
+interface LoadResult extends CachedStats {
   fromCache: boolean;
 }
 

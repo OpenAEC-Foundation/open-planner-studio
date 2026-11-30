@@ -13,9 +13,9 @@ import { generateBenchmarkProject, type GeneratedProject } from './generateProje
 import { formatBytes } from '@/utils/formatBytes';
 
 export type PhaseId = 'generate' | 'cpm' | 'ifcWrite' | 'ifcRead' | 'render';
-export const PHASE_ORDER: PhaseId[] = ['generate', 'cpm', 'ifcWrite', 'ifcRead', 'render'];
+const PHASE_ORDER: PhaseId[] = ['generate', 'cpm', 'ifcWrite', 'ifcRead', 'render'];
 
-export interface PhaseResult {
+interface PhaseResult {
   phase: PhaseId;
   iterations: number;
   median: number;
@@ -218,7 +218,7 @@ export async function runBenchmark({ size, version, resourceCount, onProgress }:
   };
 }
 
-export function phaseDetailEnglish(phase: PhaseId, r: BenchmarkResult): string {
+function phaseDetailEnglish(phase: PhaseId, r: BenchmarkResult): string {
   switch (phase) {
     case 'generate': return `${r.tasks} tasks · ${r.sequences} relationships`;
     case 'cpm': return `${r.leafTasks} leaf tasks · ${r.sequences} relationships · ${r.criticalTasks} critical`;

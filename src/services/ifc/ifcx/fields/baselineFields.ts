@@ -6,7 +6,7 @@ import {
 } from '../fieldTable';
 import { existingDatePart } from '../dateProjection';
 
-export interface BaselineWriteSource {
+interface BaselineWriteSource {
   readonly baseline: Baseline;
   readonly path: string;
   readonly taskPathById: ReadonlyMap<string, string>;

@@ -1,7 +1,7 @@
 import { PLATFORM_BUILD } from '@/utils/buildFlags';
 import { isSuperCloudHost, superCloudStorage, type HostVersion } from './superCloudHost';
 
-export interface HostFileRef { id: string; name: string; version: HostVersion }
+interface HostFileRef { id: string; name: string; version: HostVersion }
 
 export interface SiteFileInfo {
   id: string;

@@ -1,6 +1,6 @@
 import type { LevelingPriorityKey, LevelingSettings, LevelingResourceSetting } from '@/types/project';
 
-export type LevelingQuantity =
+type LevelingQuantity =
   | 'earlyStart' | 'earlyFinish' | 'lateStart' | 'lateFinish' | 'totalFloat' | 'freeFloat'
   | 'activityPriority' | 'activityId' | 'originalDuration' | 'remainingDuration';
 

@@ -82,7 +82,7 @@ import {
   registerCalendarBands, workDayFromBlocks,
 } from '@/services/subdayIo';
 
-export type XerArchiveReconstructor = (bytes: Uint8Array) => XerSourceReconstruction;
+type XerArchiveReconstructor = (bytes: Uint8Array) => XerSourceReconstruction;
 
 export interface IfcReadOptions {
   projectTimestampFallback?: Pick<Project, 'createdAt' | 'modifiedAt'>;

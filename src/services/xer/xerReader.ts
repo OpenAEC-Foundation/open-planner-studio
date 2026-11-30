@@ -76,9 +76,9 @@ export interface XerReadResult extends ImportResult {
   xer: XerImportMetadata;
 }
 
-export type XerOpenResult = XerReadResult | XerMultiProjectImport;
+type XerOpenResult = XerReadResult | XerMultiProjectImport;
 
-export interface XerProjectRowsIndex {
+interface XerProjectRowsIndex {
   tasksByProject: ReadonlyMap<string, readonly XerRow[]>;
   wbsByProject: ReadonlyMap<string, readonly XerRow[]>;
   relationsByProject: ReadonlyMap<string, readonly XerRow[]>;

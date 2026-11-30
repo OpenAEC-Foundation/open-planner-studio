@@ -13,7 +13,7 @@ import { precomputeSha256 } from '@/services/xerSourceArchive';
 
 export type TargetForeignScan = TargetModelScan | 'foreign';
 export interface OwnBomVersion { readonly sha256: string; readonly byteLength: number }
-export type TargetScanOptions = ForeignScanRunOptions & { readonly ownBomVersion?: OwnBomVersion | null };
+type TargetScanOptions = ForeignScanRunOptions & { readonly ownBomVersion?: OwnBomVersion | null };
 
 async function isOwnBomVersion(bytes: Uint8Array, version: OwnBomVersion | null | undefined): Promise<boolean> {
   return !!version && bytes.byteLength === version.byteLength && await precomputeSha256(bytes) === version.sha256;
@@ -47,7 +47,7 @@ export function scanForeignTargetBytes(bytes: Uint8Array): TargetForeignScan {
 
 export type TextWriteRefusal = Exclude<TargetForeignScan, 'no-model' | 'not-ifc'>;
 
-export type TextWriteCheck = TextWriteRefusal | ((written: string) => TextWriteRefusal | null);
+type TextWriteCheck = TextWriteRefusal | ((written: string) => TextWriteRefusal | null);
 
 export function textWriteCheck(text: string): TextWriteCheck {
   const scan = planningOnly(new TextEncoder().encode(text.replace(/^\uFEFF/, '').trimStart()));

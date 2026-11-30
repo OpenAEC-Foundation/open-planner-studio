@@ -4,7 +4,7 @@ import {
 } from './bidiShape';
 import { hasRtlText } from './reportFont';
 
-export interface MeasureFont {
+interface MeasureFont {
   unitsPerEm: number;
   ascent: number;
   descent: number;
@@ -13,7 +13,7 @@ export interface MeasureFont {
   glyphForCodePoint(codePoint: number): { advanceWidth: number };
 }
 
-export interface MeasureFallbackFont {
+interface MeasureFallbackFont {
   covers(codePoint: number): boolean;
   regular: MeasureFont;
   bold: MeasureFont;
@@ -108,7 +108,7 @@ export function measureReportText(fonts: ReportMeasureFonts, text: string, bold:
   return fontAdvanceWidth(bold ? fonts.bold : fonts.regular, plain, size);
 }
 
-export function coversReportText(fonts: ReportMeasureFonts, text: string): boolean {
+function coversReportText(fonts: ReportMeasureFonts, text: string): boolean {
   const shaping = hasRtlText(text) ? fonts.shaping : undefined;
   const arabicHas = (cp: number) => shaping?.arabicRegular.hasGlyphForCodePoint?.(cp) ?? false;
   const covered = (cp: number): boolean => {
@@ -133,7 +133,7 @@ export function fontVerticalMetrics(font: MeasureFont): { ascentEm: number; desc
   return { ascentEm: ascent / upem, descentEm: descent / upem };
 }
 
-export function reportBaselineShift(fonts: ReportMeasureFonts, bold: boolean, size: number, baseline: TextBaseline): number {
+function reportBaselineShift(fonts: ReportMeasureFonts, bold: boolean, size: number, baseline: TextBaseline): number {
   if (baseline === 'alphabetic') return 0;
   const { ascentEm, descentEm } = fontVerticalMetrics(bold ? fonts.bold : fonts.regular);
   const ascentPx = ascentEm * size;

@@ -41,7 +41,7 @@ export function collectValidTaskIndices(fixedMeta: FixedMeta, fixedData: FixedDa
 export const ASSIGNMENT_FIXED_META_ITEM_SIZE = 34;
 export const ASSIGNMENT_FIXED_DATA_ITEM_SIZE = 110;
 
-export interface AssignmentRecord {
+interface AssignmentRecord {
   uid: number;
   data: Uint8Array;
 }
