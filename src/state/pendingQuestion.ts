@@ -21,16 +21,17 @@ interface QuestionKindBinding {
   show: (payload: unknown) => void;
   hide: () => void;
   cancel: unknown;
+  clearOnReplace?: boolean;
 }
 
 const bindings = new Map<string, QuestionKindBinding>();
 const resolvers = new Map<string, Resolver>();
 
-function defineQuestionKind<P>(kind: string, binding: { show: (payload: P) => void; hide: () => void; cancel: unknown }): void {
+function defineQuestionKind<P>(kind: string, binding: { show: (payload: P) => void; hide: () => void; cancel: unknown; clearOnReplace?: boolean }): void {
   bindings.set(kind, binding as QuestionKindBinding);
 }
 
-export function askQuestion<A>(kind: string, payload: unknown): Promise<A> {
+function askQuestion<A>(kind: string, payload: unknown): Promise<A> {
   return new Promise<A>((resolve) => {
     const binding = bindings.get(kind);
     if (!binding) {
@@ -40,6 +41,7 @@ export function askQuestion<A>(kind: string, payload: unknown): Promise<A> {
     const previous = resolvers.get(kind);
     if (previous) {
       resolvers.delete(kind);
+      if (binding.clearOnReplace) binding.hide();
       previous(binding.cancel);
     }
     resolvers.set(kind, (answer) => resolve(answer as A));
@@ -47,7 +49,7 @@ export function askQuestion<A>(kind: string, payload: unknown): Promise<A> {
   });
 }
 
-export function answerQuestion(kind: string, answer: unknown): void {
+function answerQuestion(kind: string, answer: unknown): void {
   const resolve = resolvers.get(kind);
   if (!resolve) return;
   resolvers.delete(kind);
@@ -59,6 +61,7 @@ defineQuestionKind<ActualStartQuestionRequest>('actualStart', {
   show: (payload) => useAppStore.getState().setUI({ pendingActualStartQuestion: payload }),
   hide: () => useAppStore.getState().setUI({ pendingActualStartQuestion: null }),
   cancel: null,
+  clearOnReplace: true,
 });
 
 defineQuestionKind<IfcSchemaQuestion>('ifcSchema', {
