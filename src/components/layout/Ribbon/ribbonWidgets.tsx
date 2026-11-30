@@ -52,7 +52,7 @@ import {
 } from './ribbonPrimitives';
 import { useRibbonDensity } from './ribbonDensity';
 import { ZOOM_STEP, DEFAULT_ZOOM } from '@/utils/ganttViewport';
-import { linkTasksInChain, requestRelationAssign, selectionChainOrderFixed, selectionInView } from '@/state/relationActions';
+import { linkTasksInChain, requestRelationAssign, ribbonLinkSelectionOfStoreSnapshot } from '@/state/relationActions';
 import { isGanttWorkspaceVisible, isTaskListInView } from '@/state/ganttVisibility';
 import { ExternalLinkDialog } from '@/components/dialogs/ExternalLinkDialog';
 import { searchDependentProjectsManually } from '@/state/dependentProjectsSearch';
@@ -319,8 +319,7 @@ export function RelationDropdown() {
   const dependencyMode = useAppStore(s => s.ui.showDependencyMode);
   const ganttVisible = useAppStore(s => isGanttWorkspaceVisible(s.ui));
   const taskListInView = useAppStore(s => isTaskListInView(s.ui));
-  const selectionVisible = useAppStore(selectionInView);
-  const chainOrderFixed = useAppStore(selectionChainOrderFixed);
+  const linkSelection = useAppStore(ribbonLinkSelectionOfStoreSnapshot);
   const externalRelationCount = useAppStore(s => s.tasks.reduce(
     (count, task) => count + (task.externalLinks?.length ?? 0),
     0,
@@ -331,7 +330,7 @@ export function RelationDropdown() {
   const [unreadSources, setUnreadSources] = useState<{ projectIds: string[]; others: number }>({ projectIds: [], others: 0 });
   const canChooseSources = unreadSources.projectIds.length > 0 && !isTauri() && !siteStorageAvailable();
   const availability = relationActionAvailability(
-    selectedTaskIds.length, externalRelationCount, taskListInView, selectionVisible, chainOrderFixed,
+    selectedTaskIds.length, externalRelationCount, taskListInView, linkSelection.inView, linkSelection.chainOrderFixed,
   );
 
   const items: Array<{
@@ -361,7 +360,7 @@ export function RelationDropdown() {
       title: availability.linkSelected ? tMenu('ribbon.relationLinkSelectedHint')
         : !taskListInView ? tMenu('ribbon.taskListOnlyHint')
         : selectedTaskIds.length < 2 ? tMenu('ribbon.relationSelectAtLeastTwo')
-        : !selectionVisible ? tMenu('ribbon.relationSelectionHidden')
+        : !linkSelection.inView ? tMenu('ribbon.relationSelectionHidden')
         : tMenu('ribbon.relationChainOrderUnclear'),
       onClick: () => {
         linkTasksInChain(selectedTaskIds);
