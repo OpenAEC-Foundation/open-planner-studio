@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "source": "github-releases",
   "repo": "OpenAEC-Foundation/open-planner-studio",
-  "generatedAt": "2026-11-29T22:01:05.987Z",
-  "downloads": 5588,
+  "generatedAt": "2026-11-30T00:01:36.779Z",
+  "downloads": 5601,
   "releases": [
     {
       "tag": "v2026.48.0",
@@ -11,36 +11,36 @@
       "prerelease": false,
       "os": {
         "windows": {
-          "install": 252,
-          "update": 321,
+          "install": 257,
+          "update": 325,
           "both": 0,
           "byKind": {
-            "exe": 252,
-            "nsis.zip": 321
+            "exe": 257,
+            "nsis.zip": 325
           }
         },
         "macos": {
-          "install": 65,
+          "install": 68,
           "update": 34,
           "both": 0,
           "byKind": {
-            "dmg": 65,
+            "dmg": 68,
             "app.tar.gz": 34
           }
         },
         "linux": {
-          "install": 8,
+          "install": 9,
           "update": 0,
-          "both": 176,
+          "both": 180,
           "byKind": {
-            "snap": 8,
-            "rpm": 18,
-            "AppImage": 103,
-            "deb": 55
+            "snap": 9,
+            "rpm": 19,
+            "AppImage": 105,
+            "deb": 56
           }
         }
       },
-      "polls": 3385
+      "polls": 3422
     },
     {
       "tag": "v2026.47.0",
@@ -1002,36 +1002,36 @@
   ],
   "totals": {
     "windows": {
-      "install": 3248,
-      "update": 1469,
+      "install": 3253,
+      "update": 1473,
       "both": 0,
       "byKind": {
-        "exe": 3248,
-        "nsis.zip": 1469
+        "exe": 3253,
+        "nsis.zip": 1473
       }
     },
     "macos": {
-      "install": 581,
+      "install": 584,
       "update": 228,
       "both": 0,
       "byKind": {
-        "dmg": 581,
+        "dmg": 584,
         "app.tar.gz": 228
       }
     },
     "linux": {
-      "install": 130,
+      "install": 131,
       "update": 0,
-      "both": 1629,
+      "both": 1633,
       "byKind": {
-        "snap": 130,
-        "rpm": 228,
-        "AppImage": 887,
-        "deb": 514
+        "snap": 131,
+        "rpm": 229,
+        "AppImage": 889,
+        "deb": 515
       }
     }
   },
-  "polls": 17542,
+  "polls": 17579,
   "unknown": [
     "v2026.48.0: open-planner-studio-2026.48.0.mcpb",
     "v2026.47.0: open-planner-studio-2026.47.0.mcpb",
