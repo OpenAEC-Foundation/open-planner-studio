@@ -130,7 +130,13 @@ export function genereerEdits(st: AppState, rng: () => number): EditSpec[] {
   const seqs = st.sequences;
   const toewijzingen = st.assignments;
   for (let i = 0; i < aantal; i++) {
-    if (taken.length === 0) break;
+    if (taken.length === 0) {
+      ARTEFACTEN.push({
+        tool: 'planner_add_tasks',
+        args: { tasks: [{ tempId: `tmp-${i}-${heleGetal(rng, 100, 999)}`, name: `Eerste taak ${heleGetal(rng, 100, 999)}`, duration: heleGetal(rng, 1, 10), durationUnit: 'days' }] },
+      });
+      break;
+    }
     const soort = heleGetal(rng, 0, 9);
     const taak = kies(rng, taken);
     const blad = bladeren.length > 0 ? kies(rng, bladeren) : taak;
@@ -172,6 +178,7 @@ export function genereerEdits(st: AppState, rng: () => number): EditSpec[] {
       const velden: Record<string, unknown> = {};
       if (rng() < 0.5) velden.type = kies(rng, SEQ_TYPEN);
       if (rng() < 0.5) velden.lag = rng() < 0.5 ? heleGetal(rng, 1, 4) : `-${heleGetal(rng, 1, 2)}`;
+      if (Object.keys(velden).length === 0) velden.type = kies(rng, SEQ_TYPEN);
       ARTEFACTEN.push({ tool: 'planner_update_dependencies', args: { updates: [{ seqId: seq.id, ...velden }] } });
     } else if (soort === 5 && seqs.length > 0) {
       const seq = kies(rng, seqs);
@@ -560,9 +567,7 @@ export function canonTekst(state: AppState, ankers?: ReplayAnkers): string {
 function canonJson(v: unknown): unknown {
   if (Array.isArray(v)) return v.map(canonJson);
   if (v !== null && typeof v === 'object') {
-    const obj: Record<string, unknown> = {};
-    for (const k of Object.keys(v as Record<string, unknown>).sort()) obj[k] = canonJson((v as Record<string, unknown>)[k]);
-    return obj;
+    return Object.fromEntries(Object.keys(v as Record<string, unknown>).sort().map(k => [k, canonJson((v as Record<string, unknown>)[k])]));
   }
   return v;
 }
@@ -952,11 +957,10 @@ export function oraakel2(bron: BronKern, uitvoer: Uint8Array, verdween: Readonly
       signatuur.push(`niet-entiteit stuk ${k + 1} (${si.kind(sp[k])}) bron=<${b}> uitvoer=<${o}>`);
     }
   }
-  const bronPerId = new Set<string>();
+  const vergeleken = new Set<number>();
   for (let i = 0; i < si.count; i++) {
     if (!si.isEntity(i)) continue;
     const id = si.id(i);
-    bronPerId.add(id);
     const klasse = classes[i];
     if (klasse < 2) continue;
     if (klasse === 2) cKlasse++;
@@ -977,6 +981,7 @@ export function oraakel2(bron: BronKern, uitvoer: Uint8Array, verdween: Readonly
       }
       continue;
     }
+    vergeleken.add(j);
     behouden.push({ id, bron: i, uit: j });
     const oordeel = regel.oordeel(i, uitvoer, oi, j);
     if (oordeel.soort === 'fout') {
@@ -991,7 +996,7 @@ export function oraakel2(bron: BronKern, uitvoer: Uint8Array, verdween: Readonly
   for (let j = 0; j < oi.count; j++) {
     if (!oi.isEntity(j)) continue;
     const id = oi.id(j);
-    if (bronPerId.has(id)) continue;
+    if (vergeleken.has(j)) continue;
     if (oc.classes[j] === 1) continue;
     const outChunkTekst = latin1(uitvoer.subarray(oi.start(j), oi.end(j)));
     nieuw.push(`#${id} (${oi.type(j)}, klasse ${KLASSE_NAMEN[oc.classes[j]] ?? oc.classes[j]})`);
@@ -1033,8 +1038,48 @@ export function isVerwachteExportWeigering(code: string | null, fout: string | n
   return code === 'VALIDATION' && !!fout && (FASE2_PATROON.test(fout) || VREEMD_DEEL_PATROON.test(fout));
 }
 
-export function isVerwachteBewerkingWeigering(code: string | null): boolean {
-  return code === 'VALIDATION' || code === 'NOT_FOUND' || code === 'CYCLE' || code === 'STALE_PRECONDITION';
+export const ITEMWEIGERING = 'ITEM';
+
+interface WeigerRegel {
+  readonly tools: readonly string[];
+  readonly code: string;
+  readonly reden: RegExp;
+}
+
+const BESTAAT_NIET = /^(?:task|relationship|assignment|resource|calendar|predecessor|successor) .+ does not exist$/;
+
+const GEGENEREERDE_TOOLS = [
+  'planner_update_tasks', 'planner_move_task', 'planner_add_dependencies', 'planner_update_dependencies',
+  'planner_remove_dependencies', 'planner_add_tasks', 'planner_delete_tasks', 'planner_update_calendar', 'planner_manage_assignments',
+] as const;
+
+export const VERWACHTE_WEIGERINGEN: readonly WeigerRegel[] = [
+  { tools: GEGENEREERDE_TOOLS, code: 'NOT_FOUND', reden: BESTAAT_NIET },
+  { tools: GEGENEREERDE_TOOLS, code: ITEMWEIGERING, reden: BESTAAT_NIET },
+  { tools: ['planner_move_task', 'planner_add_dependencies'], code: 'CYCLE', reden: /^circular dependency detected: / },
+  { tools: ['planner_move_task'], code: 'VALIDATION', reden: /^cannot place a task under itself or one of its own descendants/ },
+  { tools: ['planner_move_task'], code: 'VALIDATION', reden: /^task .+ has resource assignments and would become a phase as a result, but none of the new subtasks may carry assignments/ },
+  { tools: ['planner_move_task'], code: 'VALIDATION', reden: /^task .+ would become a phase as a result; its assignment of resource .+ cannot move to the first new subtask .+, because that one already has that resource/ },
+  { tools: ['planner_update_calendar'], code: 'VALIDATION', reden: /^Task .+ has no valid working hours in its calendar/ },
+  { tools: ['planner_update_dependencies'], code: ITEMWEIGERING, reden: /^relationship .+ is already .+; there is nothing to change$/ },
+  { tools: ['planner_add_dependencies'], code: ITEMWEIGERING, reden: /^a relationship between a task and its own ancestor summary task \(direct parent or higher\) is not allowed/ },
+  { tools: ['planner_add_dependencies'], code: ITEMWEIGERING, reden: /^a relationship cannot connect task .+ to itself$/ },
+  { tools: ['planner_add_dependencies'], code: ITEMWEIGERING, reden: /^relationship already existed$/ },
+  { tools: ['planner_manage_assignments'], code: ITEMWEIGERING, reden: /^resource .+ is already assigned to task .+ \(a second assignment would double-count the load\)$/ },
+  { tools: ['planner_manage_assignments'], code: ITEMWEIGERING, reden: /^task .+ is a milestone; a milestone carries no work or material resources/ },
+  { tools: ['planner_manage_assignments'], code: ITEMWEIGERING, reden: /^task .+ is a summary task; assign resources to the leaf tasks$/ },
+  { tools: ['planner_update_tasks'], code: ITEMWEIGERING, reden: /^an hour task requires a task calendar with concrete work blocks$/ },
+  { tools: ['planner_update_tasks'], code: ITEMWEIGERING, reden: /^a summary task duration is derived from its subtasks/ },
+];
+
+export function isVerwachteBewerkingWeigering(tool: string, code: string | null, reden: string | null): boolean {
+  return code !== null && reden !== null && VERWACHTE_WEIGERINGEN.some(r => r.code === code && r.tools.includes(tool) && r.reden.test(reden));
+}
+
+export function onverwachteWeigering(e: Pick<BewerkResultaat, 'tool' | 'ok' | 'code' | 'error' | 'itemRejections'>): { code: string | null; reden: string | null } | null {
+  if (!e.ok) return isVerwachteBewerkingWeigering(e.tool, e.code, e.error) ? null : { code: e.code, reden: e.error };
+  const item = e.itemRejections.find(ir => !isVerwachteBewerkingWeigering(e.tool, ITEMWEIGERING, ir.reason));
+  return item ? { code: ITEMWEIGERING, reden: `${item.id}: ${item.reason}` } : null;
 }
 
 const OPEN_GUARD_PATROONEN = [/IFC open refused:/, /contains building model objects\. Opening is blocked/];
@@ -1311,8 +1356,9 @@ export function signatureVan(u: RondeUitkomst): FaalSignature | null {
     return { stage: 'open', orakel: null, diffKind: 'toolfout', code: u.openCode, message: stabieleReden(u.openError, u) };
   }
   for (const e of u.editResultaten) {
-    if (!e.ok && !isVerwachteBewerkingWeigering(e.code)) {
-      return { stage: `bewerk-${e.tool}`, orakel: null, diffKind: 'toolfout', code: e.code, message: stabieleReden(e.error, u) };
+    const fout = onverwachteWeigering(e);
+    if (fout) {
+      return { stage: `bewerk-${e.tool}`, orakel: null, diffKind: e.ok ? 'itemweigering' : 'toolfout', code: fout.code, message: stabieleReden(fout.reden, u) };
     }
   }
   for (const rc of u.rekenControles) {
@@ -1419,7 +1465,7 @@ export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
         tool: edit.tool, args: edit.args, ok: r.ok, code: r.code, error: r.error,
         itemRejections: r.itemRejections, toegepast,
       });
-      if (!r.ok && !isVerwachteBewerkingWeigering(r.code)) {
+      if (onverwachteWeigering(basis.editResultaten[basis.editResultaten.length - 1])) {
         basis.signature = signatureVan(basis);
         basis.status = 'FAIL';
         basis.ms = performance.now() - t0;

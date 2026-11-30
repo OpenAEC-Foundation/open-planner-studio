@@ -207,13 +207,16 @@ async function main(): Promise<void> {
       [stuk(122), chunk(122).replace('(#104,#108,#144,#160)', '(#108,#144,#160)')],
     ]);
     const vervallen = [120, 126, 176].map(stuk);
-    const uit = herbouw(index, b.bytes, ingekort, new Set([stuk(104), ...vervallen]));
+    const planning = [104, 106, 109, 112].map(stuk);
+    const uit = herbouw(index, b.bytes, ingekort, new Set([...planning, ...vervallen]));
     const res = oraakel2(b, uit, new Set([104]));
     assert.ok(res.ok, `verwacht ok: ${res.voorbeelden.join(' | ')}`);
     assert.equal(res.verklaard.length, 5, res.verklaard.join(' | '));
-    assert.ok(!oraakel2(b, herbouw(index, b.bytes, ingekort, new Set([stuk(104), stuk(120), stuk(176)])), new Set([104])).ok, '#126 verwijst alleen naar #104 en moet vervallen');
+    assert.ok(!oraakel2(b, herbouw(index, b.bytes, ingekort, new Set([...planning, stuk(120), stuk(176)])), new Set([104])).ok, '#126 verwijst alleen naar #104 en moet vervallen');
     assert.ok(!oraakel2(b, uit, new Set()).ok, 'zonder gewiste taak mag niets vervallen');
-    assert.ok(!oraakel2(b, herbouw(index, b.bytes, ingekort, new Set([stuk(104), ...vervallen, stuk(121)])), new Set([104])).ok, 'QuantityInProcess #121 blijft staan (regel 4)');
+    assert.ok(!oraakel2(b, herbouw(index, b.bytes, ingekort, new Set([...planning, ...vervallen, stuk(121)])), new Set([104])).ok, 'QuantityInProcess #121 blijft staan (regel 4)');
+    const blijft = oraakel2(b, herbouw(index, b.bytes, ingekort, new Set([stuk(104), ...vervallen])), new Set([104]));
+    assert.ok(!blijft.ok && blijft.diffKind === 'nieuw' && blijft.voorbeelden.some(v => v.startsWith('#112 (IFCRELSEQUENCE')), `een planningstuk van de bron dat als vreemd stuk in de uitvoer staat, is nieuw: ${blijft.voorbeelden.join(' | ')}`);
   });
 
   await check('oraakel2: §4.7 werkt door op stukken die naar een vervallen stuk verwijzen, en een lijst die leeg raakt laat het stuk vervallen', () => {
@@ -309,11 +312,11 @@ async function main(): Promise<void> {
     assert.ok(isVerwachteExportWeigering('VALIDATION', 'The active document contains a building model or data from other programs. The app cannot save or export it as IFC yet, because the IFC would lose that content.'));
     assert.ok(!isVerwachteExportWeigering('INTERNAL', 'would not be fully preserved'));
     assert.ok(!isVerwachteExportWeigering('VALIDATION', 'A file already exists at ...'));
-    assert.ok(isVerwachteBewerkingWeigering('CYCLE'));
-    assert.ok(isVerwachteBewerkingWeigering('VALIDATION'));
-    assert.ok(isVerwachteBewerkingWeigering('NOT_FOUND'));
-    assert.ok(!isVerwachteBewerkingWeigering('INTERNAL'));
-    assert.ok(!isVerwachteBewerkingWeigering('SCOPE'));
+    assert.ok(isVerwachteBewerkingWeigering('planner_add_dependencies', 'CYCLE', 'circular dependency detected: a → b → a'));
+    assert.ok(isVerwachteBewerkingWeigering('planner_move_task', 'VALIDATION', 'cannot place a task under itself or one of its own descendants'));
+    assert.ok(isVerwachteBewerkingWeigering('planner_move_task', 'NOT_FOUND', "task 'x' does not exist"));
+    assert.ok(!isVerwachteBewerkingWeigering('planner_move_task', 'INTERNAL', 'circular dependency detected: a → b'));
+    assert.ok(!isVerwachteBewerkingWeigering('planner_move_task', 'SCOPE', 'cannot place a task under itself or one of its own descendants'));
   });
 
   await check('zelfafhankelijkheid: itemRejections opgenomen, geen toegepast, onbewerkte roundtrip', async () => {
@@ -1221,7 +1224,7 @@ async function main(): Promise<void> {
     assert.ok((await callTool(host, 'planner_import_schedule', { path: pad })).ok);
     const st = host.app.store.getState();
     const stap = (n: number) => st.tasks.find(t => st.ifcSource!.stepIds[`task:${t.id}`] === n)!.id;
-    return { t104: stap(104), t108: stap(108), t131: stap(131), ploeg: st.resources.find(r => r.name === 'Metselploeg')!.id };
+    return { t104: stap(104), t108: stap(108), t131: stap(131), ploeg: st.resources.find(r => r.name === 'Metselploeg')!.id, seq: st.sequences[0].id };
   };
   const ankerGuid = (u: K.RondeUitkomst, anker: string) => {
     const gevonden = [...u.ankers.guids].filter(([, a]) => a === anker).map(([g]) => g);
@@ -1302,6 +1305,113 @@ async function main(): Promise<void> {
     const na = [o('assignments', 'b2', 'y'), o('sequences', 'seq-ifc-anders', 'm9'), o('sequences', 'seq-oud', 'm1'), o('tasks', 't1', 'gewijzigd'), o('assignments', 'b1', 'z')];
     assert.deepEqual([...K.koppel(voor, na)].sort(), [['b1', 'a1'], ['b2', 'a2'], ['seq-ifc-anders', 'seq-nieuw'], ['seq-oud', 'seq-oud'], ['t1', 't1']]);
   });
+
+  await check('R6.1 een vreemd stuk op een vrijgekomen planning-id of met een dubbel id is nieuw, ook als het id in de bron bestond', () => metMap(async map => {
+    const ids = await bonsaiIds(map);
+    const wis: EditSpec = { tool: 'planner_delete_tasks', args: { ids: [ids.t108] } };
+    const ronde = (label: string, mutatie?: (tekst: string) => string) => speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map,
+      vlaggen: true, pogingsLabel: label, start: { soort: 'vreemd', bestand: bonsai, label: 'Bonsai', genSeed: 0, grootte: 0 }, edits: [wis],
+      naExport: mutatie ? (formaat, pad) => { if (formaat === 'ifc') writeFileSync(pad, latin1Bytes(mutatie(latin1(readFileSync(pad))))); } : undefined });
+    const schoon = await ronde('schoon');
+    assert.ok(schoon.bewerkt && schoon.exportOk && schoon.oraakel2.vanToepassing && schoon.oraakel2.ok && schoon.signature === null, JSON.stringify(schoon.signature));
+    const tekst = latin1(readFileSync(join(schoon.rondeMap, 'uit.ifc')));
+    assert.equal(stukRegel(108, tekst), undefined, 'de gewiste taak #108 staat niet meer in de export');
+    const wand = "#108=IFCWALL('2NieuweWandOpVrijId0001',$,'Wand op een vrij id',$,$,$,$,$,$);";
+    const ingevoegd = await ronde('wand', t => vervangEens(t, '\nENDSEC;\nEND-ISO-10303-21;', `\n${wand}\nENDSEC;\nEND-ISO-10303-21;`));
+    assert.ok(ingevoegd.heropenIfcOk, ingevoegd.heropenIfcError ?? '');
+    assert.ok(!ingevoegd.oraakel2.ok && ingevoegd.oraakel2.diffKind === 'nieuw', ingevoegd.oraakel2.voorbeelden.join(' | '));
+    assert.ok(ingevoegd.oraakel2.voorbeelden.some(v => v.startsWith('#108 (IFCWALL')), ingevoegd.oraakel2.voorbeelden.join(' | '));
+    assert.equal(ingevoegd.signature?.orakel, 'oraakel2');
+    const dubbel = await ronde('dubbel', t => vervangEens(t, '\nENDSEC;\nEND-ISO-10303-21;', `\n${stukRegel(61, t)!.slice(1).replace('Wand B', 'Wand C')}\nENDSEC;\nEND-ISO-10303-21;`));
+    assert.ok(!dubbel.oraakel2.ok, `een tweede #61 is niet de bewaarde #61: ${dubbel.oraakel2.voorbeelden.join(' | ')}`);
+  }));
+
+  await check('R6.2 een bewerking geldt alleen als verwachte weigering bij een bekende tool, code en reden', () => metMap(async map => {
+    const ids = await bonsaiIds(map);
+    const V = K.isVerwachteBewerkingWeigering;
+    assert.ok(V('planner_move_task', 'CYCLE', 'circular dependency detected: a → b → a'));
+    assert.ok(V('planner_add_dependencies', K.ITEMWEIGERING, "a relationship cannot connect task 'x' to itself"));
+    assert.ok(V('planner_update_tasks', 'NOT_FOUND', "task 'x' does not exist"));
+    assert.ok(!V('planner_add_tasks', 'VALIDATION', 'invalid arguments for planner_add_tasks: tasks[0].tempId must start with tmp-'));
+    assert.ok(!V('planner_update_calendar', 'CYCLE', 'circular dependency detected: a → b'), 'een bekende reden bij een andere tool telt niet');
+    assert.ok(!V('planner_move_task', 'VALIDATION', 'iets anders'), 'een onbekende reden telt niet');
+    assert.ok(!V('planner_update_dependencies', K.ITEMWEIGERING, 'no change given; give at least one of `type`, `lag`, `predecessorId`, `successorId`'), 'een lege wijziging van de generator is een fout');
+    assert.ok(!V('planner_move_task', null, null));
+    const ongeldig: EditSpec = { tool: 'planner_add_tasks', args: { tasks: [{ tempId: 'ongeldig', name: 'Schemafout', duration: 2 }] } };
+    const u = await speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map, vlaggen: true, pogingsLabel: 'schema',
+      start: { soort: 'vreemd', bestand: bonsai, label: 'Bonsai', genSeed: 0, grootte: 0 }, edits: [ongeldig] });
+    assert.equal(u.status, 'FAIL', `een schemafout in een bewerking is geen geslaagde ronde: ${JSON.stringify(u.editResultaten)}`);
+    assert.equal(u.signature?.stage, 'bewerk-planner_add_tasks');
+    assert.equal(u.exportStatus, null, 'na een onverwachte weigering wordt niet geëxporteerd');
+    const leeg: EditSpec = { tool: 'planner_update_dependencies', args: { updates: [{ seqId: ids.seq }] } };
+    const w = await speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map, vlaggen: true, pogingsLabel: 'leeg',
+      start: { soort: 'vreemd', bestand: bonsai, label: 'Bonsai', genSeed: 0, grootte: 0 }, edits: [leeg] });
+    assert.ok(w.status === 'FAIL' && w.signature?.diffKind === 'itemweigering', `een onbekende itemweigering is een fout: ${JSON.stringify(w.signature)} ${JSON.stringify(w.editResultaten)}`);
+    for (let seed = 1; seed <= 400; seed++) {
+      for (const e of K.genereerEdits({ tasks: [{ id: 't1', childIds: [] }, { id: 't2', childIds: [] }], calendar: { id: 'c' }, calendars: [], resources: [], sequences: [{ id: 's1' }], assignments: [] } as unknown as AppState, mulberry32(seed))) {
+        if (e.tool !== 'planner_update_dependencies') continue;
+        const upd = (e.args.updates as Record<string, unknown>[])[0];
+        assert.ok(Object.keys(upd).some(k => k !== 'seqId'), `seed ${seed}: de generator geeft elke relatiewijziging minstens één veld`);
+      }
+    }
+  }));
+
+  await check('R6.3 bij een model zonder taken maakt de generator een eerste taak, die export en heropenen in IFC en IFCX overleeft', () => metMap(async map => {
+    const model = join(root, 'tests/fixtures/ifc-foreign/model-ifc4x3.ifc');
+    const host = await maakHost(map, true);
+    const pad = join(map, 'model.ifc');
+    copyFileSync(model, pad);
+    assert.ok((await callTool(host, 'planner_import_schedule', { path: pad })).ok);
+    assert.equal(host.app.store.getState().tasks.length, 0, 'het model heeft geen taken');
+    for (let seed = 1; seed <= 20; seed++) {
+      const edits = K.genereerEdits(host.app.store.getState(), mulberry32(seed));
+      assert.equal(edits.length, 1, `seed ${seed}`);
+      assert.equal(edits[0].tool, 'planner_add_tasks');
+      assert.ok(!('parentId' in (edits[0].args.tasks as Record<string, unknown>[])[0]), 'een taak in de wortel');
+    }
+    const taken: Record<string, string[]> = {};
+    const u = await speelRonde({ round: 0, rng: mulberry32(7), werkRoot: map, vlaggen: true, pogingsLabel: 'model',
+      start: { soort: 'vreemd', bestand: model, label: 'model-ifc4x3', genSeed: 0, grootte: 0 },
+      naHeropenen: (formaat, h) => { taken[formaat] = h.app.store.getState().tasks.map(t => t.name); } });
+    assert.ok(u.edits.length === 1 && u.editResultaten[0].ok && u.editResultaten[0].toegepast && u.bewerkt, JSON.stringify(u.editResultaten));
+    assert.ok(u.exportOk && u.heropenIfcOk && u.ifcxOk && u.heropenIfcxOk, `${u.exportError} ${u.heropenIfcError} ${u.ifcxError} ${u.heropenIfcxError}`);
+    assert.ok(u.oraakel1Ifc?.ok && u.oraakel1Ifcx?.ok && u.oraakel2.ok && u.signature === null, JSON.stringify(u.signature));
+    const naam = (u.edits[0].args.tasks as { name: string }[])[0].name;
+    assert.deepEqual(taken, { ifc: [naam], ifcx: [naam] });
+  }));
+
+  await check('R6.4 schrijver-JSON met een eigen sleutel __proto__ verliest die sleutel niet in de canon', () => {
+    const voor = gegenereerdDomein();
+    voor.customTaskTypes = [{ id: 'tt-p', name: 'Proto', color: '#123456' }];
+    voor.tasks[0].customTaskTypeId = 'tt-p';
+    const canon = canonDeel(voor);
+    const regel = canon.split('\n').find(r => r.startsWith('#IFCPROPERTYSINGLEVALUE:_ps_tasktypes_json='))!;
+    const m = /IFCTEXT\(('(?:[^']|'')*')\)/.exec(regel)!;
+    const json = K.stapTekst(m[1].slice(1, -1));
+    const metProto = vervangEens(canon, regel, vervangEens(regel, m[1], ifcStr(`{"__proto__":{"x":1},${json.slice(1)}`)));
+    assert.ok(!oraakel1(canon, metProto).ok, 'een extra sleutel __proto__ is een andere waarde');
+    const tweemaal = vervangEens(canon, regel, vervangEens(regel, m[1], ifcStr(`{"__proto__":{"x":2},${json.slice(1)}`)));
+    assert.ok(!oraakel1(metProto, tweemaal).ok, 'een andere waarde onder __proto__ telt');
+  });
+
+  await check('R6.5 de CLI weigert ongeldige getallen vóór hij uitvoer reserveert, en eindigt niet met 0 na een gefaalde ronde', () => metMap(async map => {
+    const draai = (args: string[]) => spawnSync(process.execPath, ['scripts/run-ts.mjs', 'scripts/testmachine-804/run.ts', ...args],
+      { cwd: root, encoding: 'utf8', timeout: 300_000 });
+    for (const [naam, waarde] of [['--rounds', 'oops'], ['--rounds', '0'], ['--rounds', '301'], ['--rounds', '2.5'], ['--seed', '-1'], ['--seed', '1e3'], ['--seed', '4294967296']]) {
+      const uit = join(map, `ongeldig-${naam.slice(2)}-${waarde}`);
+      const r = draai([...(naam === '--seed' ? ['--rounds', '1'] : ['--seed', '1']), '--flags', 'off', naam, waarde, '--out', uit]);
+      assert.equal(r.status, 2, `${naam} ${waarde}: ${r.stdout}\n${r.stderr}`);
+      assert.ok(r.stderr.includes('gebruik:'), r.stderr);
+      assert.ok(!existsSync(uit), `${naam} ${waarde}: er is niets gereserveerd`);
+    }
+    const uit = join(map, 'fout');
+    const r = draai(['--seed', '440', '--rounds', '1', '--flags', 'on', '--start', join(root, 'tests/fixtures/ifc-foreign/twee-werkplannen.ifc'), '--out', uit]);
+    assert.equal(r.status, 1, `${r.stdout}\n${r.stderr}`);
+    const samenvatting = JSON.parse(readFileSync(join(uit, 'summary.json'), 'utf8')) as { perFlags: { on: { fail: number } }; fails: string[] };
+    assert.equal(samenvatting.perFlags.on.fail, 1);
+    assert.deepEqual(samenvatting.fails, ['fail-1.json']);
+    assert.ok(existsSync(join(uit, 'fail-1.json')) && readFileSync(join(uit, 'runs.jsonl'), 'utf8').trim().split('\n').length === 1, 'rapporten staan er vóór de exitcode');
+  }));
 
   console.log(`testmachine-804 zelftests: ${passed} geslaagd, ${failedCount} fouten`);
   if (failedCount) process.exitCode = 1;

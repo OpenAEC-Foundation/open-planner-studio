@@ -12,22 +12,28 @@ function arg(naam: string): string | undefined {
   return i >= 0 ? process.argv[i + 1] : undefined;
 }
 
-const seedArg = Number(arg('--seed') ?? '1');
-const roundsArg = Math.min(300, Math.max(1, Number(arg('--rounds') ?? '10')));
+const GEBRUIK = 'gebruik: node scripts/run-ts.mjs scripts/testmachine-804/run.ts --seed <0..4294967295> --rounds <1..300> --flags on|off --out <map> [--start <ifc-bestand>]';
+
+function weiger(melding: string): never {
+  console.error(`${melding}\n${GEBRUIK}`);
+  process.exit(2);
+}
+
+function geheelArg(naam: string, standaard: number, min: number, max: number): number {
+  const tekst = arg(naam) ?? String(standaard);
+  const waarde = /^\d+$/.test(tekst) ? Number(tekst) : NaN;
+  if (!Number.isSafeInteger(waarde) || waarde < min || waarde > max) weiger(`${naam} moet een geheel getal van ${min} tot en met ${max} zijn, kreeg: ${tekst}`);
+  return waarde;
+}
+
+const seed = geheelArg('--seed', 1, 0, 0xffffffff);
+const rounds = geheelArg('--rounds', 10, 1, 300);
 const flagsArg = arg('--flags') ?? 'on';
 const outArg = arg('--out');
 const startArg = arg('--start');
-if (!outArg) {
-  console.error('gebruik: node scripts/run-ts.mjs scripts/testmachine-804/run.ts --seed <n> --rounds <n<=300> --flags on|off --out <map> [--start <ifc-bestand>]');
-  process.exit(2);
-}
-if (flagsArg !== 'on' && flagsArg !== 'off') {
-  console.error(`--flags moet on of off zijn, kreeg: ${flagsArg}`);
-  process.exit(2);
-}
+if (!outArg) weiger('--out ontbreekt');
+if (flagsArg !== 'on' && flagsArg !== 'off') weiger(`--flags moet on of off zijn, kreeg: ${flagsArg}`);
 const vlaggenAan = flagsArg === 'on';
-const seed = seedArg >>> 0;
-const rounds = roundsArg;
 const out = resolve(outArg);
 const invoer = startArg
   ? [resolve(startArg)]
@@ -219,7 +225,9 @@ async function main(): Promise<void> {
     schrijfSamenvatting();
     rmSync(werkRoot, { recursive: true, force: true });
   }
-  console.log(`klaar: ${rounds} rondes, vlaggen ${flagsArg}, uitvoer in ${out}`);
+  const gefaald = records.filter(r => r.status === 'FAIL').length;
+  console.log(`klaar: ${rounds} rondes, vlaggen ${flagsArg}, ${gefaald} gefaald, uitvoer in ${out}`);
+  if (gefaald > 0) process.exitCode = 1;
 }
 
 await main();
