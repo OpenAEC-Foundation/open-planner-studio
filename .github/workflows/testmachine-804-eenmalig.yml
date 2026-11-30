@@ -53,9 +53,11 @@ jobs:
               mut('kern.ts', "      canonVóór = canonNa;\n    }\n    fase = 'reken-voor-export';", "      canonVóór = canonNa;\n    }\n    basis.bewerkt = basis.editResultaten.some(e => e.toegepast);\n    fase = 'reken-voor-export';")
           elif n == '4':
               mut('run.ts', "  if (i < 0) return undefined;\n  const waarde = process.argv[i + 1];\n  if (waarde === undefined || waarde.startsWith('--')) weiger(`${naam} zonder waarde`);\n  return waarde;", "  return i >= 0 ? process.argv[i + 1] : undefined;")
+          elif n == '5':
+              mut('kern.ts', "      const vrij = stand.vrijeTypen(seq);\n", "      const vrij = [...SEQ_TYPEN];\n")
           PY
           alle=0
-          for n in 1 2 3 4; do
+          for n in 1 2 3 4 5; do
             python3 "$RUNNER_TEMP/mut.py" $n || { echo "mutatie $n paste niet"; alle=1; continue; }
             bash tests/planning/run.sh check-testmachine-804.ts > "$RUNNER_TEMP/mut-$n.log" 2>&1
             rc=$?
