@@ -121,7 +121,7 @@ melding per document per sessie.
 
 **AutoSave met een gebouwmodel** (#804 stap 8, flag aan, bron aanwezig; `fileAutoSave.ts`). Dezelfde vervanging als
 Ctrl+S op het eigen doel, nooit `saveToRefWithoutPrompt`: in de browser `replaceOwnHandleWithRecovery`, op de desktop
-`replaceOwnPathWithRecovery` (beide in `src/state/ownFileReplace.ts`, gedeeld met `fileSlice.ts`), ook voor een slapend
+`replaceOwnPathWithRecovery` (beide in `src/state/ownFileReplace.ts`, gedeeld met `fileSlice/saveFlow.ts`), ook voor een slapend
 document. Eén schrijfbeurt (`runYieldingProjectFileWrite`): inhoudscontrole, doel- en bronvergelijking (dezelfde
 doelbewaking als `documentTargetCheck` met het eigen doel), de merge in de opslagworker, de doelbewaking opnieuw, de
 vervanging met herstelrecord en de commit (`markAutoSaveVersionSaved` met `prepared`). Ritme per document
@@ -137,7 +137,7 @@ gebouwmodel aan de beurt zet (`flushModels`, `listModels`); de gewone ingang (`f
 alleen documenten zonder gebouwmodel, zoals main. Bij de beurt in de rij toetst `writeModel` het ritme opnieuw
 (`stillDue`, vóór `roundStarted`): typte of wijzigde de planner intussen, dan begint de ronde niet. Voorrang (besluit
 technisch beslisser 19 november 2026): elke `runProjectFileWrite`, elke `whenProjectFileWritesIdle` (ook
-`closeProjectFileWrites`) en een IFC-export over zijn hele volgorde (`withIfcExportPriority` in `fileSlice.ts`:
+`closeProjectFileWrites`) en een IFC-export over zijn hele volgorde (`withIfcExportPriority` in `fileSlice/exportImport.ts`:
 `claimProjectFileWrite` vanaf de bronkeuze, ook terwijl de vraag "alleen de planning" open staat) laat een ronde wijken
 tot de grens in de gedeelde vervanging (`stopBeforeWrite` met `YieldingTurn.pass()`: het herstel ligt vast, browser de
 komende versie in het manifest, desktop ook het herstelrecord; nog niets op het doel geschreven). Een ronde die de grens

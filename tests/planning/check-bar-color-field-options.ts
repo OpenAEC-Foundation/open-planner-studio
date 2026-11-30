@@ -2,7 +2,8 @@ import {
   barColorFieldOptions,
   effectiveBarColorControl,
 } from '@/components/viewControls/barColorFieldOptions';
-import { groupFieldList, type FieldCatalogCtx } from '@/components/viewControls/fieldCatalog';
+import { type FieldCatalogCtx } from '@/components/viewControls/fieldCatalog';
+import { groupFieldList } from '@/engine/view/fieldLists';
 import {
   encodeFieldRef,
   RibbonInlineSelect,

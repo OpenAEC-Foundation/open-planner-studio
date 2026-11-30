@@ -2,7 +2,7 @@ import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '@/state/appStore';
 import { Dialog, DialogHeader } from '@/components/common/Dialog';
-import { answerDependentAnchorWarning } from '@/state/dependentAnchorQuestionBridge';
+import { answerDependentAnchorWarning } from '@/state/pendingQuestion';
 import type { TightAnchor } from '@/engine/dependentProjects';
 
 const anchorText = (anchor: string) => anchor.replace('T', ' ');

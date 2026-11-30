@@ -1,5 +1,6 @@
 import { resolveCornerRadii, type CornerRadii, type Draw2D, type TextAlign, type TextBaseline } from './draw2d';
 import { isRtlReportFont, reportTextFont } from './reportFont';
+import { escapeXmlAttr, escapeXmlText } from '@/services/xmlInterchange';
 
 export interface SvgTextMetrics {
   measure(text: string, font: string): number;
@@ -407,19 +408,11 @@ export function opsInWindow(rec: RecordedReport, x0: number, y0: number, x1: num
   return [...hit].sort((a, b) => a - b);
 }
 
-function esc(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
-
-function escAttr(text: string): string {
-  return esc(text).replace(/"/g, '&quot;');
-}
-
 function paintAttrs(op: { fill?: string; stroke?: string; lw?: number; dash?: string }): string {
   if (op.stroke !== undefined) {
-    return ` fill="none" stroke="${escAttr(op.stroke)}" stroke-width="${n(op.lw ?? 1)}"${op.dash ? ` stroke-dasharray="${op.dash}"` : ''}`;
+    return ` fill="none" stroke="${escapeXmlAttr(op.stroke)}" stroke-width="${n(op.lw ?? 1)}"${op.dash ? ` stroke-dasharray="${op.dash}"` : ''}`;
   }
-  return ` fill="${escAttr(op.fill ?? '#000000')}"`;
+  return ` fill="${escapeXmlAttr(op.fill ?? '#000000')}"`;
 }
 
 export function opToSvg(op: SvgOp, classPrefix: FontClasses, rtl = false): string {
@@ -430,7 +423,7 @@ export function opToSvg(op: SvgOp, classPrefix: FontClasses, rtl = false): strin
       return `<path d="${op.d}"${paintAttrs(op)}/>`;
     case 'text': {
       const anchor = rtl && op.anchor !== 'middle' ? (op.anchor === 'start' ? 'end' : 'start') : op.anchor;
-      return `<text class="${fontClassOf(classPrefix, op.font)}" x="${n(op.x)}" y="${n(op.y)}"${anchor === 'start' ? '' : ` text-anchor="${anchor}"`} fill="${escAttr(op.fill)}">${esc(op.text)}</text>`;
+      return `<text class="${fontClassOf(classPrefix, op.font)}" x="${n(op.x)}" y="${n(op.y)}"${anchor === 'start' ? '' : ` text-anchor="${anchor}"`} fill="${escapeXmlAttr(op.fill)}">${escapeXmlText(op.text)}</text>`;
     }
   }
 }

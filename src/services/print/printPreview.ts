@@ -27,7 +27,7 @@ import {
   effectiveBarColorSelection,
   visibleBarColorCategories,
   type BarColorContext,
-} from '@/services/print/barColorCategories';
+} from '@/engine/view/barColorCategories';
 import type { Resource, ResourceAssignment } from '@/types/resource';
 import type { ActivityCodeType, CustomFieldDef } from '@/types/structure';
 import type { BarColorSelection } from '@/types/barColor';
