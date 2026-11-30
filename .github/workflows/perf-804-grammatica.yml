@@ -1,0 +1,100 @@
+name: Meting snelle STEP-grammatica (804)
+
+on:
+  push:
+    branches:
+      - perf/804-grammatica-snel
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  meten:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        schakelaars: [uit, aan]
+    env:
+      TZ: Europe/Amsterdam
+      NODE_OPTIONS: --max-old-space-size=6144
+      PERF_BASE: ed2f919c5020cba99cf2b0c0a349e85276fe656d
+      PERF_MAIN: a070898cefe557610ef342224a6ab475e0672019
+      PERF_GRAMMAR: d091189a367096d01b256bb1fc8ac8193a1b624a
+      PERF_OTHER: 183359fa6dd1b5465d8c8190ddab1727f2b4d615
+      PERF_DRIVER: 1cb805ed914427d53ea5aeaa112f1a6a5422fcdf
+      BISECT_SIZES: '1000,5000,10000'
+      BISECT_REPEATS: '5'
+      BISECT_FLAGS: ${{ matrix.schakelaars == 'aan' && 'ifcForeignContent,ifcx' || '' }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: self
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          path: harness
+          ref: b7afb184ca0ec82f692f94b24015d89a6d8690b1
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Bouw de vastgelegde revisies
+        env:
+          VITE_OPS_BENCH_BRIDGE: '1'
+        run: |
+          set -eu
+          mkdir -p builds evidence
+          for sha in "$PERF_OTHER" "$PERF_DRIVER"; do
+            git -C self cat-file -e "$sha^{commit}" || git -C self fetch origin "$sha"
+          done
+          git -C self show "$PERF_DRIVER:scripts/measure-bisect-804.py" > "$RUNNER_TEMP/measure-bisect-804.py"
+          for label in base main pr1452 pr1452-plus1490 kandidaat; do
+            case "$label" in
+              base) sha="$PERF_BASE" ;;
+              main) sha="$PERF_MAIN" ;;
+              pr1452|pr1452-plus1490) sha="$PERF_GRAMMAR" ;;
+              kandidaat) sha="$GITHUB_SHA" ;;
+            esac
+            git -C self worktree add --detach "$GITHUB_WORKSPACE/builds/$label" "$sha"
+            tree=$(git -C self rev-parse "$sha^{tree}")
+            if [ "$label" = pr1452-plus1490 ] || [ "$label" = kandidaat ]; then
+              tree=$(git -C self merge-tree --write-tree "$sha" "$PERF_OTHER")
+              git -C "builds/$label" read-tree -u --reset "$tree"
+              printf '%s %s + %s = %s\n' "$label" "$sha" "$PERF_OTHER" "$tree" >> evidence/revisies.txt
+            else
+              printf '%s %s = %s\n' "$label" "$sha" "$tree" >> evidence/revisies.txt
+            fi
+            (cd "builds/$label" && npm ci && npx --no-install vite build --logLevel warn)
+          done
+          cat evidence/revisies.txt
+      - name: Maak één meetbestand per grootte
+        run: |
+          set -eu
+          cd harness
+          npm ci
+          npx playwright install --with-deps --only-shell chromium
+          for size in 1000 5000 10000; do
+            node scripts/run-ts.mjs scripts/measure-large-plans-data.ts --out "$RUNNER_TEMP/bisect-804/ifc-none-$size" \
+              --sizes "$size" --repeats 1 --format ifc --model none
+          done
+          sha256sum "$RUNNER_TEMP"/bisect-804/ifc-none-*/*.ifc > "$GITHUB_WORKSPACE/evidence/bestanden.sha256"
+      - name: Meet scenario B met wisselende revisievolgorde
+        run: |
+          python3 "$RUNNER_TEMP/measure-bisect-804.py" harness evidence "$RUNNER_TEMP/bisect-804" \
+            base=builds/base main=builds/main pr1452=builds/pr1452 \
+            pr1452-plus1490=builds/pr1452-plus1490 kandidaat=builds/kandidaat
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: grammatica-804-${{ matrix.schakelaars }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Toon de tabellen
+        if: always()
+        run: test ! -f evidence/tabel.md || cat evidence/tabel.md >> "$GITHUB_STEP_SUMMARY"
