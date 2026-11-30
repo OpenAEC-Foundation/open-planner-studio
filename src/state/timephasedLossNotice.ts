@@ -64,7 +64,7 @@ export function notifyLevelingDelayRounded(
   );
 }
 
-export interface TimephasedLossNoticeClaimSnapshot {
+interface TimephasedLossNoticeClaimSnapshot {
   readonly timephasedDocIds: ReadonlySet<string>;
   readonly levelingDelayDocIds: ReadonlySet<string>;
 }

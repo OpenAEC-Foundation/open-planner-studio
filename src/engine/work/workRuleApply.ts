@@ -22,7 +22,7 @@ import {
   applyUnitsEdit, applyWorkEdit, durationEditKeepsWork, type TriangleAssignment, type TriangleState,
 } from '@/engine/work/workTriangle';
 
-export interface WorkRuleContext {
+interface WorkRuleContext {
   hoursPerDay: number;
   defaultWorkRule?: WorkRule;
   resourceById?: (id: string) => Resource | undefined;
@@ -98,7 +98,7 @@ export function triangleStateOf(task: Task, assignments: readonly ResourceAssign
   };
 }
 
-export interface TriangleWriteBack {
+interface TriangleWriteBack {
   durationChanged: boolean;
   changedAssignmentIds: string[];
 }
@@ -281,7 +281,7 @@ export interface RecomputedRemainingWork {
   afterMinutes: number;
 }
 
-export interface DurationEditWriteBack extends TriangleWriteBack {
+interface DurationEditWriteBack extends TriangleWriteBack {
   recomputedWork: RecomputedRemainingWork[];
 }
 
@@ -374,7 +374,7 @@ export function settleUnitsEdit(
   return applyTriangleResult(task, assignments, captured.state, result.state, captured.ctx, { actualWork: captured.actualWork });
 }
 
-export interface TrianglePlan {
+interface TrianglePlan {
   captured: CapturedTriangle;
   after: TriangleState;
 }
@@ -438,7 +438,7 @@ export function settleAssignmentRemoved(
   return applyTriangleResult(task, assignments, captured.state, result.state, captured.ctx, { actualWork: captured.actualWork });
 }
 
-export interface RuleChangeWriteBack extends TriangleWriteBack {
+interface RuleChangeWriteBack extends TriangleWriteBack {
   durationUnitChanged: boolean;
 }
 
@@ -563,7 +563,7 @@ export function captureCalendarChange(task: Task, assignments: readonly Resource
   };
 }
 
-export interface CalendarSettle {
+interface CalendarSettle {
   durationChanged: boolean;
   timephasedLost: boolean;
 }
@@ -735,7 +735,7 @@ export function settleEditedDuration(
   return { progress, timephasedLost };
 }
 
-export interface ProgressWorkCapture {
+interface ProgressWorkCapture {
   restMinutes: number;
   totalMinutes: number;
   ctx: WorkRuleContext;

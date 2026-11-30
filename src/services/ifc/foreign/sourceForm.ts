@@ -66,7 +66,7 @@ export type SourceFormLeaf =
   /** Een kalender die bij deze opslag letterlijk wordt (alleen in de herleestoets). */
   | { readonly kind: 'calendar'; readonly id: string };
 
-export interface SourceForm {
+interface SourceForm {
   /** Het domein dat de merge schrijft: de invoer, met de bronwaarde in elk veld dat de planner niet wijzigde. */
   readonly input: WriteIFCInput;
   /** De velden die de omzetting maakte en die nu de bronwaarde hebben, en de datums en kalenders die bij deze opslag

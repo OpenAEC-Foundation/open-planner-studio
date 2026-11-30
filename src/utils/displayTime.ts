@@ -1,10 +1,8 @@
 import type { TimeNotation } from '@/types/view';
+import { pad2 } from '@/utils/dateUtils';
+import { gregoryBaseLocale } from '@/utils/monthLabel';
 
 const MIN_PER_DAY = 1440;
-
-function pad2(n: number): string {
-  return String(n).padStart(2, '0');
-}
 
 export function formatClock(minutes: number, notation: TimeNotation, opts: { endOfDay?: boolean } = {}): string {
   const total = Math.round(minutes);
@@ -31,7 +29,7 @@ export function formatAxisClock(
 }
 
 export function formatLocalDateTime(date: Date, locale: string, notation: TimeNotation): string {
-  const base = locale.split('-u-')[0] || 'en';
+  const base = gregoryBaseLocale(locale);
   let dateFormat: Intl.DateTimeFormat;
   try {
     dateFormat = new Intl.DateTimeFormat(`${base}-u-ca-gregory-nu-latn`, { dateStyle: 'medium' });

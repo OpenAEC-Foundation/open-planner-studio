@@ -1,3 +1,4 @@
+import { errorText } from '@/utils/errors';
 import { computeIfcOutputHere, type IfcOutputCompute, type IfcSaveJob } from '@/state/prepareIfcOutput';
 import type { IFCWriteInput } from '@/state/ifcSaveInput';
 import type { IfcxClassification } from '@/services/ifc/ifcx';
@@ -155,7 +156,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
       try {
         port.postMessage({ id, ...body } satisfies IfcSaveWorkerRequest);
       } catch (error) {
-        reject(new IfcSaveWorkerError('transport', `Het opslagverzoek kon niet naar de worker: ${error instanceof Error ? error.message : String(error)}`));
+        reject(new IfcSaveWorkerError('transport', `Het opslagverzoek kon niet naar de worker: ${errorText(error)}`));
       }
     }).finally(() => {
       clearTimeout(timer);

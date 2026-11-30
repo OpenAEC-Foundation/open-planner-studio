@@ -26,7 +26,7 @@ import { Icon } from '@/components/icons';
 import { DATE_PICKER_ICONS, DatePickerPanel } from '@/components/common/DatePicker';
 import { noteTextEntry } from '@/state/textEntryActivity';
 
-export interface CommitTaskCellEditorValueInput {
+interface CommitTaskCellEditorValueInput {
   adapter: TaskGridAdapter;
   cell: GridCellAddress;
   text: string;
@@ -104,7 +104,7 @@ export function commitTaskCellEditorValue(input: CommitTaskCellEditorValueInput)
   return { ok: true };
 }
 
-export interface TaskCellEditorProps {
+interface TaskCellEditorProps {
   adapter: TaskGridAdapter;
   cell: GridCellAddress;
   label: string;

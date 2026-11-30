@@ -125,35 +125,3 @@ export function formatTaskDurationDisplay(
   return formatTaskDurationText(task, effHoursPerDay(cal), { display, suffixes, locale });
 }
 
-export function detectMixedCalendars(
-  tasks: Task[],
-  projectCal: WorkCalendar,
-  library: WorkCalendar[],
-): {
-  mixed: boolean;
-  hpds: number[];
-  hasDay: boolean;
-  hasHour: boolean;
-  calendars: { id: string; name: string; hpd: number; isHour: boolean }[];
-} {
-  const hpdSet = new Set<number>();
-  let hasDay = false;
-  let hasHour = false;
-  const seen = new Map<string, { id: string; name: string; hpd: number; isHour: boolean }>();
-  const consider = (cal: WorkCalendar) => {
-    const hpd = effHoursPerDay(cal);
-    hpdSet.add(hpd);
-    const hour = isHourModeCalendar(cal);
-    if (!seen.has(cal.id)) seen.set(cal.id, { id: cal.id, name: cal.name, hpd, isHour: hour });
-  };
-  consider(projectCal);
-  for (const t of tasks) {
-    if (t.isMilestone) continue;
-    consider(effectiveCalendarOf(t, projectCal, library));
-    if (taskDurationUnit(t) === 'hours') hasHour = true;
-    else hasDay = true;
-  }
-  const hpds = [...hpdSet].sort((a, b) => a - b);
-  const mixed = hpds.length > 1 || (hasDay && hasHour);
-  return { mixed, hpds, hasDay, hasHour, calendars: [...seen.values()] };
-}

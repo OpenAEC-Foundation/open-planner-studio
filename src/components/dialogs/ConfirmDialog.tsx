@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Dialog } from '@/components/common/Dialog';
 
-export interface ConfirmDialogProps {
+interface ConfirmDialogProps {
   message: string;
   onConfirm: () => void;
   onCancel: () => void;

@@ -1,28 +1,10 @@
 import type { TaskGridColumnPreference } from '@/types/taskGrid';
 import type { BarColorSelection } from '@/types/barColor';
+import type { FieldRef } from '@/types/fieldRef';
+import type { TimeScale } from '@/types/display';
 
-export type TimeScale = 'day' | 'week' | 'month' | 'quarter' | 'year' | 'hour';
-
-export type DateNotation = 'dmy' | 'mdy' | 'ymd';
-
-export type TimeNotation = '24h' | '12h';
-
-export type DurationDisplay = 'auto' | 'days' | 'hours';
-
-export type BarSplitMode = 'never' | 'selection' | 'always';
-
-export type BuiltinFieldKey =
-  | 'name' | 'wbsCode' | 'duration' | 'start' | 'finish'
-  | 'totalFloat' | 'isCritical' | 'completion' | 'taskType' | 'isMilestone'
-  | 'freeFloat' | 'interferingFloat' | 'isNearCritical' | 'floatPath'
-  | 'activeDuring';
-
-export type FieldRef =
-  | { src: 'builtin'; key: BuiltinFieldKey }
-  | { src: 'activityCode'; typeId: string }
-  | { src: 'customField'; defId: string }
-  | { src: 'resource' }
-  | { src: 'resourceType' };
+export type { BuiltinFieldKey, FieldRef } from '@/types/fieldRef';
+export type { BarSplitMode, DateNotation, DurationDisplay, TimeNotation, TimeScale } from '@/types/display';
 
 export interface ColumnConfig {
   field: FieldRef;

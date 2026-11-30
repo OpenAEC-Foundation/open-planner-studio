@@ -21,9 +21,9 @@ export class ZipCompressionUnsupportedError extends ZipValidationError {
   }
 }
 
-export type ZipInflate = (compressed: Uint8Array, budget: number) => Promise<Uint8Array>;
+type ZipInflate = (compressed: Uint8Array, budget: number) => Promise<Uint8Array>;
 
-export interface ZipReadOptions {
+interface ZipReadOptions {
   inflate?: ZipInflate | null;
 }
 

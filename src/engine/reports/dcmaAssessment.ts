@@ -8,10 +8,10 @@ import type { ProjectSolveOptions } from '@/engine/scheduler/solveInput';
 import { taskDurationUnit } from '@/engine/scheduler/duration';
 import { isTaskActualPastStatusDate } from '@/engine/taskMutationRules';
 import { effHoursPerDay, effectiveCalendarOf, taskDurationMinutes } from '@/utils/taskDuration';
-import { parseDate } from '@/utils/dateUtils';
+import { dayOf, parseDate } from '@/utils/dateUtils';
 import { signedWorkDaysBetween } from '@/engine/variance';
 import {
-  type ReportContext, activityTasks, dayOf, durationDays, makeEngineCache, progressState, taskFinish, taskStart,
+  type ReportContext, activityTasks, durationDays, makeEngineCache, progressState, taskFinish, taskStart,
 } from './reportCommon';
 import { type LogicIndex, isHardConstraint } from './logicIndex';
 

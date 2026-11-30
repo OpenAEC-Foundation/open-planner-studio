@@ -45,14 +45,10 @@ const { projectInfoPatch } = await import('@/state/projectInfoPatch');
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const OLD_FILE = readFileSync(join(HERE, 'fixtures', 'ifc-arity-oude-writer.ifc'), 'utf8');
 
-let checks = 0;
-const diffs: string[] = [];
-const eq = (label: string, got: unknown, want: unknown) => {
-  checks++;
-  if (JSON.stringify(got) !== JSON.stringify(want)) diffs.push(`${label}: verwacht ${JSON.stringify(want)}, kreeg ${JSON.stringify(got)}`);
-};
+import { createCheckKit } from './checkKit';
+const { diffs, eq, addCheck, finish } = createCheckKit();
 const truthy = (label: string, cond: unknown) => {
-  checks++;
+  addCheck();
   if (!cond) diffs.push(label);
 };
 const S = () => useAppStore.getState();
@@ -303,11 +299,4 @@ truthy('0 oude fixture: geen schemamarkering', !hasProp(OLD_FILE, 'IfcSchemaConf
 }
 
 resetIfcSchemaAsker();
-if (diffs.length === 0) {
-  console.log(`OK  ifc-schema-question: alle checks groen (${checks})`);
-  process.exit(0);
-} else {
-  console.log(`XX  ifc-schema-question: ${diffs.length} afwijking(en) van ${checks}`);
-  for (const d of diffs) console.log(`   - ${d}`);
-  process.exit(1);
-}
+finish('ifc-schema-question');

@@ -9,7 +9,7 @@ export interface ForeignChangesAnswer {
   readonly dontAskAgain: boolean;
 }
 
-export type ForeignChangesAsker = (question: ForeignChangesQuestion) => Promise<ForeignChangesAnswer>;
+type ForeignChangesAsker = (question: ForeignChangesQuestion) => Promise<ForeignChangesAnswer>;
 
 export const CANCEL_FOREIGN_CHANGES: ForeignChangesAnswer = Object.freeze({ save: false, dontAskAgain: false });
 

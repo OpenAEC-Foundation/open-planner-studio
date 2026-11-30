@@ -31,7 +31,7 @@ const MARGIN = 8;
 
 interface PanelPos { top: number; left: number; openUp: boolean }
 
-export interface DatePickerPanelProps {
+interface DatePickerPanelProps {
   anchorRef: RefObject<HTMLElement | null>;
   value: string;
   onPick: (iso: string) => void;

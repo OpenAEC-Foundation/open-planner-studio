@@ -76,7 +76,7 @@ const table = (name: string, rows: XerRow[]): XerTable => ({
   name, fields: [...new Set(rows.flatMap(r => Object.keys(r.cells)))], rows,
 });
 
-export interface P6XmlScheduleOptionsSource {
+interface P6XmlScheduleOptionsSource {
   project: (field: string) => string;
   schedule: ((field: string) => string) | null;
 }

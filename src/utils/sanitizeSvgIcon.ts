@@ -1,4 +1,4 @@
-export type SanitizedIcon =
+type SanitizedIcon =
   | { kind: 'text'; text: string }
   | { kind: 'svg'; markup: string };
 
@@ -11,17 +11,17 @@ export interface IconNode {
 
 export const TEXT_NODE_TAG = '#text';
 
-export const ALLOWED_ELEMENTS: ReadonlyMap<string, string> = new Map([
+const ALLOWED_ELEMENTS: ReadonlyMap<string, string> = new Map([
   'svg', 'g', 'path', 'circle', 'ellipse', 'rect', 'line', 'polyline', 'polygon',
   'text', 'tspan', 'defs', 'title', 'desc', 'linearGradient', 'radialGradient',
   'stop', 'clipPath',
 ].map(name => [name.toLowerCase(), name] as [string, string]));
 
-export const FORBIDDEN_ELEMENTS: ReadonlySet<string> = new Set([
+const FORBIDDEN_ELEMENTS: ReadonlySet<string> = new Set([
   'script', 'foreignobject', 'use', 'image', 'animate', 'set', 'a',
 ]);
 
-export const ALLOWED_ATTRIBUTES: ReadonlyMap<string, string> = new Map([
+const ALLOWED_ATTRIBUTES: ReadonlyMap<string, string> = new Map([
   'viewBox', 'width', 'height', 'fill', 'stroke', 'stroke-width', 'stroke-linecap',
   'stroke-linejoin', 'stroke-dasharray', 'd', 'x', 'y', 'x1', 'y1', 'x2', 'y2',
   'cx', 'cy', 'r', 'rx', 'ry', 'points', 'transform', 'opacity', 'fill-rule',

@@ -7,7 +7,7 @@ export type XerReadonly<T> = T extends readonly unknown[]
     ? { readonly [Key in keyof T]: XerReadonly<T[Key]> }
     : T;
 
-export type XerSourceRow = Readonly<{
+type XerSourceRow = Readonly<{
   line: XerRow['line'];
   cells: Readonly<XerRow['cells']>;
 }>;
@@ -80,7 +80,7 @@ export interface XerResourceCurveSource {
 
 export type XerAssignmentUnitScale = 'DIRECT_FRACTION' | 'MATERIAL_PER_HOUR';
 
-export interface XerAssignmentEntitySource {
+interface XerAssignmentEntitySource {
   kind: 'RESOURCE' | 'ROLE';
   sourceId: string;
   internalId: string;
@@ -124,7 +124,7 @@ export interface XerTaskResourceSource {
   rawResourceType?: string;
 }
 
-export type XerResourceIssueCode =
+type XerResourceIssueCode =
   | 'XER_RESOURCE_CALENDAR_MISSING'
   | 'XER_RESOURCE_NONLABOR_FALLBACK'
   | 'XER_RESOURCE_TYPE_FALLBACK'

@@ -1,4 +1,4 @@
-import type { LibraryOrigin } from '@/types/library';
+import type { LibraryOrigin } from '@/types/libraryOrigin';
 
 export function isValidUnits(n: unknown): n is number {
   return typeof n === 'number' && Number.isFinite(n) && n > 0;

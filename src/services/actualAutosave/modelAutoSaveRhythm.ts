@@ -4,7 +4,7 @@ export const MODEL_AUTOSAVE_REST_MS = 30_000;
 export const MODEL_AUTOSAVE_MAX_DELAY_MS = 5 * 60_000;
 export const MODEL_AUTOSAVE_DUTY_FACTOR = 10;
 
-export type ModelRoundOutcome = 'written' | 'yielded' | 'other';
+type ModelRoundOutcome = 'written' | 'yielded' | 'other';
 
 export interface ModelAutoSaveRhythm {
   observe(id: string, source: IFCSaveSource, dirty: boolean): void;

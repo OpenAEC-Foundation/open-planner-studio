@@ -1,4 +1,4 @@
-export type TaskGridMenuNavigationKey = 'ArrowDown' | 'ArrowUp' | 'Home' | 'End';
+type TaskGridMenuNavigationKey = 'ArrowDown' | 'ArrowUp' | 'Home' | 'End';
 
 export function nextTaskGridMenuIndex(
   key: TaskGridMenuNavigationKey,

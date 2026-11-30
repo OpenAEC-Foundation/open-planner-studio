@@ -1,3 +1,4 @@
+import { errorText } from '@/utils/errors';
 import i18n from '@/i18n/config';
 import { buildImportLabels } from '@/i18n/importLabels';
 import { useAppStore } from '@/state/appStore';
@@ -6,6 +7,7 @@ import type { OpenedFile } from '@/services/fileAccess';
 import { binaryExtensions, readOptionsFor } from '@/services/formatRegistry';
 import type { RibbonTab } from '@/state/slices/types';
 import { FEATURE_FLAGS } from '@/utils/featureFlags';
+import { basename } from '@/utils/filePath';
 import { readExternalSource } from '@/state/externalSource';
 
 const RIBBON_TABS: readonly RibbonTab[] = ['file', 'start', 'planning', 'resources', 'beeld', 'instellingen', 'table', 'ifc', 'report', 'ai'];
@@ -24,7 +26,7 @@ async function fetchDevFile(param: string, raw: string, extensions: readonly str
   if (!res.ok || (res.headers.get('content-type') ?? '').includes('text/html')) {
     throw new Error(`?${param}=${raw}: niet gevonden`);
   }
-  const name = raw.split('/').pop()!;
+  const name = basename(raw);
   const file = new File([await res.blob()], name);
   return openedFromFile(file, null, { binaryExtensions: [...extensions] });
 }
@@ -38,10 +40,10 @@ function installDevSources(raws: string[]): void {
   const sources = raws.map(raw => {
     const path = devFilePath(raw);
     if (!path) throw new Error(`?source=${raw}: alleen een pad vanaf de repo-root, zonder ..`);
-    return { raw, url: `${import.meta.env.BASE_URL}${path}`, name: raw.split('/').pop()! };
+    return { raw, url: `${import.meta.env.BASE_URL}${path}`, name: basename(raw) };
   });
   const pick = (filePath: string) => {
-    const name = filePath.split(/[\\/]/).pop();
+    const name = basename(filePath);
     return sources.find(source => source.name === name);
   };
   const modified = (res: Response): string | undefined => {
@@ -92,7 +94,7 @@ export function takeDevConnectionDetails(): boolean {
   return open;
 }
 
-export function devFeatureFlags(raw: string | null): string[] {
+function devFeatureFlags(raw: string | null): string[] {
   if (!raw) return [];
   const known = new Set(FEATURE_FLAGS.map(flag => flag.id));
   return raw.split(',').map(id => id.trim()).filter(id => known.has(id));
@@ -135,7 +137,7 @@ export async function openDevLinkOnce(): Promise<void> {
   } catch (err) {
     console.error('[dev-link]', err);
     useAppStore.getState().notify({
-      severity: 'error', messageKey: 'notifications.openFailed', detail: err instanceof Error ? err.message : String(err),
+      severity: 'error', messageKey: 'notifications.openFailed', detail: errorText(err),
     });
   }
   if (tab) useAppStore.getState().setUI({ activeRibbonTab: tab });

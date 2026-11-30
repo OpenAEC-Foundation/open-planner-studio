@@ -1,4 +1,4 @@
-export interface TaskGridEditPresence {
+interface TaskGridEditPresence {
   indexedRowExists: boolean;
   liveRowExists: boolean;
   columnVisible: boolean;
@@ -8,7 +8,7 @@ export function shouldCancelTaskGridEdit(presence: TaskGridEditPresence): boolea
   return !presence.columnVisible || (!presence.indexedRowExists && !presence.liveRowExists);
 }
 
-export interface TaskGridCellFocusRequest {
+interface TaskGridCellFocusRequest {
   mode: 'select' | 'edit';
   activeKey: string | null;
   lastRequestedActiveKey: string | null;

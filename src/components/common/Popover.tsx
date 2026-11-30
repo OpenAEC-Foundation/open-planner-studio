@@ -11,7 +11,7 @@ const BASE_PANEL_STYLE: CSSProperties = {
   boxShadow: 'var(--shadow-pop)',
 };
 
-export interface PopoverProps {
+interface PopoverProps {
   open: boolean;
   onClose: () => void;
   trigger: ReactNode;

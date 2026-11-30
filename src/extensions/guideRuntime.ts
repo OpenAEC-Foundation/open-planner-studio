@@ -1,6 +1,6 @@
 import type { ExtGuideStep, ExtHelpText, ExtensionApi } from './types';
 
-export interface GuideBinding {
+interface GuideBinding {
   extensionId: string;
   api: ExtensionApi;
   subscribe(listener: () => void): () => void;
@@ -9,7 +9,7 @@ export interface GuideBinding {
   reportError(stepId: string, error: unknown): void;
 }
 
-export interface GuideStepView {
+interface GuideStepView {
   id: string;
   body: ExtHelpText;
   anchor?: string;
@@ -18,7 +18,7 @@ export interface GuideStepView {
   hasReset: boolean;
 }
 
-export interface GuideView {
+interface GuideView {
   session: number;
   extensionId: string;
   guideId: string;

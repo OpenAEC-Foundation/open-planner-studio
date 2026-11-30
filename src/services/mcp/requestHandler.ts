@@ -1,3 +1,4 @@
+import { errorText } from '@/utils/errors';
 import { record as recordActivity, capField } from './activityLog';
 import type { ActivityEntry, McpContext } from './contracts';
 
@@ -286,6 +287,6 @@ function internalErrorResponse(rawBody: string, error: unknown): string {
     if (parsed && typeof parsed === 'object' && !('id' in parsed)) return '';
     id = parsed?.id ?? null;
   } catch { }
-  const message = error instanceof Error ? error.message : String(error);
+  const message = errorText(error);
   return JSON.stringify({ jsonrpc: '2.0', id, error: { code: -32603, message: `Internal error: ${message}` } });
 }

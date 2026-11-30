@@ -123,7 +123,7 @@ import type { AssignmentOrigin } from './assignmentOrigin';
 export interface OutLine { readonly id: number; readonly type: string; readonly args: readonly string[] }
 
 /** Wat de bewaking meldt. Bij `niet-gedragen` staat het verschil erbij (`diff`). */
-export interface LossFinding { kind: MergePhase2Kind; chunk: number; detail: string; diff?: LossDiff }
+interface LossFinding { kind: MergePhase2Kind; chunk: number; detail: string; diff?: LossDiff }
 
 /**
  * Eén verschil van bronstuk `chunk`. Zonder `whole`: argument `arg` van de bron (`source`) staat anders in de uitvoer
@@ -157,7 +157,7 @@ export interface LossDiff {
  * lezer alleen de datum leest). Een tekst die de lezer helemaal niet draagt (O0 leeg, zoals `Status 'ON HOLD'`), is een
  * `tekst`: wijzigt de planner dat veld, dan geldt zijn waarde.
  */
-export type SlotKind = 'enumeratie' | 'duur' | 'tekst' | 'samengesteld' | 'getal' | 'verwijzing' | 'lijst' | 'json' | 'leeg';
+type SlotKind = 'enumeratie' | 'duur' | 'tekst' | 'samengesteld' | 'getal' | 'verwijzing' | 'lijst' | 'json' | 'leeg';
 /** Properties waarvan de waarde een lijst STEP-ids van de writer is (`ifcWriter.ts`, `writeCalendarGenerationMeta`). */
 const ID_LIST_PROPS: ReadonlySet<string> = new Set([PROP.Calendar.WorkingExceptionIds]);
 /** Is dit slot de waarde van zo'n property? */
@@ -180,7 +180,7 @@ const PARTIAL_KINDS: ReadonlySet<SlotKind> = new Set<SlotKind>(['lijst', 'json',
 
 /** (b): een slot van een P-stuk dat de lezer niet draagt. De merge zet de bronwaarde terug zolang de planner het veld
  *  niet wijzigde. */
-export interface SlotRestore {
+interface SlotRestore {
   readonly chunk: number;
   /** Het argument in de bron en het slot in de uitvoer. */
   readonly arg: number;
@@ -1433,7 +1433,7 @@ function isGuidToken(token: string): boolean {
 }
 
 /** Wat er tussen het gelezen en het bewerkte domein veranderde (`changedScopes`). */
-export interface ChangedScopes { readonly any: boolean; readonly keys: ReadonlySet<string> }
+interface ChangedScopes { readonly any: boolean; readonly keys: ReadonlySet<string> }
 
 /** De soorten domeinobjecten met een eigen stuk in de bron (`stepIds`). Een verschil in een stuk van zo'n object mag
  *  alleen als het veld veranderde dat de writer daar schrijft (fixronde 4, plek 3: per veld, `explainScope`). */
@@ -2715,7 +2715,7 @@ export function sameDuration(a: string, b: string): boolean {
 }
 
 /** Een duur zoals de lezer haar ziet, met het slot waarin ze staat (`durationTexts`, `durationForms.ts`). */
-export interface DurationText {
+interface DurationText {
   /** De duur na de STEP-decodering; een token dat geen tekst is (een getypeerde waarde, een enum), letterlijk. */
   readonly text: string;
   readonly slot: DurationSlot;
@@ -2759,7 +2759,7 @@ export function durationTexts(index: StepIndex, i: number): DurationText[] {
 }
 
 /** Wat in een datumslot staat: een datum-tijd (`IfcDateTime`), een tijd (`IfcTime`) of een datum (`IfcDate`). */
-export type DateTimeKind = 'datum-tijd' | 'tijd' | 'datum';
+type DateTimeKind = 'datum-tijd' | 'tijd' | 'datum';
 
 /**
  * De slots met een datum-tijd, tijd of datum die de lezer leest (fixronde 5, zoektocht punt 4; fixronde 6, zoektocht 2):
@@ -2778,7 +2778,7 @@ const DATETIME_SLOTS: Readonly<Record<string, { readonly slots: readonly number[
  *  haar weg, `parseImportedInstant` en `clockToMinutes`), of een andere vorm (`vorm`: seconden die niet 0 zijn, die de
  *  lezer weglaat; een spatie in plaats van `T`, waarna hij de tijd niet leest; een uur van één cijfer; bij een datum alles
  *  behalve `JJJJ-MM-DD`, want de lezer neemt de eerste tien tekens). */
-export type PartialDateTime = 'zone' | 'vorm';
+type PartialDateTime = 'zone' | 'vorm';
 
 /** Een klok als uurbreuk, zoals OPS tot `32b6222de` (v2026.9.0 en ouder) het begin of einde van de werkdag schreef:
  *  `${String(cal.workStartHour).padStart(2, '0')}:00:00`, dus `7.5:00:00` voor half acht. */

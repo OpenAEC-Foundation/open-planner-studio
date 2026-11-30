@@ -17,7 +17,7 @@ export type IfcSaveWireJob =
   | (Omit<WriterJob, 'input'> & { readonly delta: InputDelta })
   | Extract<IfcSaveJob, { kind: 'merge' }>;
 export type IfcSaveRequest = { readonly id: number; readonly job: IfcSaveWireJob };
-export type IfcxClassifyRequest = { readonly id: number; readonly classify: Uint8Array };
+type IfcxClassifyRequest = { readonly id: number; readonly classify: Uint8Array };
 export type IfcSeedRequest = { readonly seed: string; readonly delta: InputDelta };
 export type IfcForgetRequest = { readonly forget: string };
 export type IfcSaveWorkerRequest = IfcSaveRequest | IfcxClassifyRequest | IfcSeedRequest | IfcForgetRequest;
@@ -44,7 +44,7 @@ const CONTENT_ERRORS = {
 } as const;
 type ContentErrorType = keyof typeof CONTENT_ERRORS;
 
-export interface IfcSaveWireError {
+interface IfcSaveWireError {
   readonly type: ContentErrorType;
   readonly name: string;
   readonly message: string;
@@ -64,7 +64,7 @@ export async function runIfcSaveJob(job: IfcSaveJob): Promise<IfcSaveResult> {
   return { kind: 'merge', prepared: output.prepared };
 }
 
-export function resultTransfer(result: IfcSaveResult): ArrayBuffer[] {
+function resultTransfer(result: IfcSaveResult): ArrayBuffer[] {
   if (result.kind === 'merge-unchanged') return [];
   const references = result.kind === 'merge' ? result.prepared.source.foreignReferences : undefined;
   const changes = result.kind === 'merge' ? result.prepared.foreignChanges ?? [] : [];

@@ -369,9 +369,9 @@ export type ExportResult =
   | { ok: true; warnings: readonly XerExportLossWarning[]; cancelled?: true }
   | { ok: false; error: string; errorInfo?: ScheduleErrorInfo };
 
-export interface ExportOptions { readonly withoutBuildingModel?: boolean }
+interface ExportOptions { readonly withoutBuildingModel?: boolean }
 
-export interface ApplyLoadedProjectOpts {
+interface ApplyLoadedProjectOpts {
   intent?: 'edit';
   filePath?: string | null;
   fileHandle?: FileSystemFileHandle | null;
@@ -384,14 +384,14 @@ export interface ApplyLoadedProjectOpts {
   deferTaskTypesNotice?: boolean;
 }
 
-export interface OpenedFileSource {
+interface OpenedFileSource {
   name: string;
   ref: FileRef | null;
   siteFileVersion?: string | null;
   saveTarget?: false;
 }
 
-export interface AppliedOpenedImport {
+interface AppliedOpenedImport {
   documentIds: string[];
   activeDocumentId: string;
   reusedActiveTab: boolean;
@@ -399,7 +399,7 @@ export interface AppliedOpenedImport {
 }
 
 /** Opties van `openOpenedFile`. */
-export interface OpenOpenedFileOptions {
+interface OpenOpenedFileOptions {
   /** Wacht vóór het activeren zolang dit waar geeft (slepen: een open dialoog, de formaatuitleg van het vorige bestand). */
   waitWhile?: () => boolean;
   /** Het open tabblad met dit bestand, of `null`. Gevraagd in dezelfde synchrone stap als het activeren, na het wachten:
@@ -464,7 +464,7 @@ export interface FileSlice {
   openAsDocument: (parsed: OpenedImport, source: OpenedFileSource) => AppliedOpenedImport;
 }
 
-export interface ExternalRefreshAllResult {
+interface ExternalRefreshAllResult {
   refreshed: number;
   missing: number;
   sources: number;
@@ -472,7 +472,7 @@ export interface ExternalRefreshAllResult {
   unreadProjectIds: string[];
 }
 
-export interface ChosenFilesRefresh {
+interface ChosenFilesRefresh {
   refreshed: number;
   missing: number;
   sources: number;
@@ -480,7 +480,7 @@ export interface ChosenFilesRefresh {
   readProjectIds: string[];
 }
 
-export type ChosenExternalSource =
+type ChosenExternalSource =
   | { kind: 'cancelled' }
   | { kind: 'failed' }
   | { kind: 'path'; filePath: string }
@@ -491,7 +491,7 @@ const SOURCE_FILE_FILTERS = [{ name: 'IFC', extensions: ['ifc'] }];
 
 type IfcxDroppedKey = 'xerImportMetadata' | 'xerSourceArchive' | 'xerSourceProjectId';
 
-export interface SaveDestination {
+interface SaveDestination {
   filePath: string;
   fileHandle: FileSystemFileHandle | null;
   siteFileId: string | null;

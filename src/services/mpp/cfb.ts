@@ -32,7 +32,7 @@ interface RawDirEntry {
   size: number;
 }
 
-export interface CfbEntry {
+interface CfbEntry {
   name: string;
   type: 'storage' | 'stream';
   size: number;

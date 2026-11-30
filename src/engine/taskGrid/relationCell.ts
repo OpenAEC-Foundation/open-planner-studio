@@ -266,7 +266,7 @@ export function relationCellClipboardText(items: readonly RelationCellItem[]): s
   return items.map(item => item.clipboardText).join('; ');
 }
 
-export function formatParsedRelationToken(token: ParsedRelationToken): string {
+function formatParsedRelationToken(token: ParsedRelationToken): string {
   if (token.kind === 'internal') return `${token.wbsCode} ${token.relType}${token.lagText}`;
   return formatExternalRelationVisible({
     id: token.external.origin.linkId,
@@ -291,7 +291,7 @@ export function normalizeRelationTokenSources(
   });
 }
 
-export interface RelationTaskOption {
+interface RelationTaskOption {
   taskId: string;
   wbsCode: string;
   name: string;

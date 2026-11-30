@@ -10,18 +10,18 @@ import {
   legacyDocumentColumnsToTaskGridPreferences,
 } from '@/engine/taskGrid/preferences';
 
-export interface TaskGridBootstrapStore {
+interface TaskGridBootstrapStore {
   getState: () => AppState;
 }
 
-export interface TaskGridBootstrapDependencies {
+interface TaskGridBootstrapDependencies {
   load?: (
     defaults: PersistedTaskGridPreferencesV1,
   ) => Promise<TaskGridPreferencesLoadResult>;
   save?: (preferences: PersistedTaskGridPreferencesV1) => Promise<void>;
 }
 
-export type TaskGridBootstrapOutcome = 'valid' | 'migrated' | 'invalid-fallback';
+type TaskGridBootstrapOutcome = 'valid' | 'migrated' | 'invalid-fallback';
 
 function sourceSnapshot(state: AppState): {
   defaults: PersistedTaskGridPreferencesV1;

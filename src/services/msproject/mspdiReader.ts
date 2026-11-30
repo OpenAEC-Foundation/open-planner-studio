@@ -1,4 +1,5 @@
 // Bron: MPXJ, © Jon Iles e.a., `MSPDIReader.readRecurringData` geport; `MSPDIReader` en `ConstraintFactory` als referentie voor codetabellen (LGPL-2.1, github.com/joniles/mpxj).
+import { cachedCalendarEngine } from '@/engine/scheduler/engineCache';
 import { Task, TaskConstraint, ConstraintType, type MilestoneKind } from '@/types/task';
 import { Sequence, SequenceType } from '@/types/sequence';
 import { Resource, ResourceAssignment } from '@/types/resource';
@@ -607,13 +608,7 @@ export function readMSPDI(content: string): ImportResult {
   const taskById = new Map(tasks.map(t => [t.id, t] as const));
   const engineCache = new Map<string, CalendarEngine>();
   const engineForTask = (task: Task): CalendarEngine => {
-    const key = task.calendarId ?? '';
-    let eng = engineCache.get(key);
-    if (!eng) {
-      eng = new CalendarEngine(calendarForEngine(resolveCalendar(task.calendarId, resourceCalendars, calendar)));
-      engineCache.set(key, eng);
-    }
-    return eng;
+    return cachedCalendarEngine(engineCache, task.calendarId ?? '', () => new CalendarEngine(calendarForEngine(resolveCalendar(task.calendarId, resourceCalendars, calendar))));
   };
   const contoursByTaskId = new Map<string, TaskTimephasedContour[]>();
   if (assignmentsRoot) {

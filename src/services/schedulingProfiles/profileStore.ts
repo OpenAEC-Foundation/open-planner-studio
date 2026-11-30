@@ -7,7 +7,7 @@ export { displayNameKey } from '@/engine/scheduler/conventions/registry';
 
 export const SCHEDULING_PROFILES_KEY = 'ops-schedulingProfiles';
 export const MAX_CUSTOM_PROFILES = 100;
-export const MAX_STORED_PROFILES_LENGTH = 256 * 1024;
+const MAX_STORED_PROFILES_LENGTH = 256 * 1024;
 
 export type ProfileStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
@@ -79,7 +79,7 @@ export function saveCustomProfiles(
   }
 }
 
-export type UpsertProfileResult = 'saved' | 'invalid' | 'limit' | 'storage';
+type UpsertProfileResult = 'saved' | 'invalid' | 'limit' | 'storage';
 
 export function upsertCustomProfileResult(
   profile: SchedulingProfile, storage: ProfileStorage | undefined = defaultStorage(),

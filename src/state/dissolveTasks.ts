@@ -8,7 +8,7 @@ import { isSummaryTask } from '@/utils/taskHierarchy';
 type Endpoint = ({ id: string; link?: undefined } | { id?: undefined; link: ExternalLink })
   & { via?: string; fs?: boolean };
 
-export interface DissolvePlan {
+interface DissolvePlan {
   bridges: Omit<Sequence, 'id'>[];
   externalBridges: { taskId: string; link: Omit<ExternalLink, 'id'> }[];
   refused: string[];
