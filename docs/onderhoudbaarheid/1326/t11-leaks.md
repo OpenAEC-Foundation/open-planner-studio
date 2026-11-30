@@ -1,9 +1,14 @@
 # #1326 T11 — cross-layer leaks dichten (services→state, components→engine, services→components, hooks→components)
 
-Batch: `chore/1326-t11-leaks` (base `f1dc65c20`, tip van origin/main). Scan: eigen import-graph script
-(regex over alle `src/**/*.{ts,tsx}`, value-edges; type-only edges apart geteld) — counts op de base:
-`services->state` 60, `components->engine` 153, `engine->services` 1, `services->components` 1,
-`hooks->components` 1, `utils->components` 1, `components->state` 255, `services->state/slices` 2.
+Batch: `chore/1326-t11-leaks` (base `f1dc65c20`; branch inmiddels gemerged met origin/main `0a92884c1` —
+de na-counts hieronder zijn op de gemergde tip gemeten en identiek aan de pre-merge tip). Scan: eigen
+import-graph script over alle `src/**/*.{ts,tsx}` — import-statements worden multiline geparseerd (een
+`import { … } from '…'` die over meerdere regels loopt telt als één statement en wordt meegeteld). Een
+edge telt als value-edge zodra de import-clause minstens één non-type specifier bevat: hele
+`import type …`-statements en losse `type X`-specifiers binnen een named import zijn type-only en tellen
+niet als value; type-only edges worden apart geteld. — counts op de base:
+`services->state` 64, `components->engine` 177, `engine->services` 1, `services->components` 1,
+`hooks->components` 1, `utils->components` 1, `components->state` 260, `services->state/slices` 2.
 
 ## Beoordeling: wat is echt fout vs. bewust
 
@@ -19,13 +24,14 @@ Bewust/gedocumenteerd (niet aangeraakt):
 - `services/ifc/saveWorker/ifcSave.worker.ts` → `state/appStoreFactory.ts` — именно de voorgeschreven
   fabriek in plaats van de singleton.
 - `engine->services`: `engine/renderer/GanttRenderer.ts:16` → `services/print/barColors.ts` is de enige
-  edge. ADR 0230 verankert `computeBarColors` (`barColors.ts`) in de printlaag; de richting engine→services
-  is hier bewust. **Vervolgpunt**, niet in deze batch verplaatst.
-- `components->engine` (153 edges, o.a. `GanttCanvas.tsx:24-68`) is de geaccepteerde richting: componenten
+  edge. Het is een bestaande dependency van vóór deze batch (niet door T11 geïntroduceerd); ADR 0230
+  verankert `computeBarColors` (`barColors.ts`) als de gedeelde kleurberekening voor print en renderer.
+  **Vervolgpunt**, niet in deze batch verplaatst.
+- `components->engine` (177 edges, o.a. `GanttCanvas.tsx:24-68`) is de geaccepteerde richting: componenten
   gebruiken pure engine-functies; `verify:gantt-boundaries` gate alleen renderer-constructie, viewporthelpers
   en gesture-starts. Geen lek. Het god-component-probleem van `GanttCanvas.tsx` staat al in
   `docs/onderhoudbaarheid/deelrapporten/rapport-architectuur.md` §11.
-- `components->state` (255 edges) is de architectuur (UI leest/muteert via `useAppStore`); idem voor de
+- `components->state` (260 edges) is de architectuur (UI leest/muteert via `useAppStore`); idem voor de
   71 componentbestanden met directe slice-aanroepen buiten hooks (`contextMenuScope.ts:30-127`,
   `GanttCanvas.tsx:348-1063`, `ribbonWidgets.tsx:254+`) — zustand-standaard in event handlers.
   **Vervolgpunt**: plain (niet-hook) modules zoals `contextMenuScope.ts` zouden de store expliciet als
@@ -67,7 +73,8 @@ Bewust/gedocumenteerd (niet aangeraakt):
 - `services->components`: 1 → **0**
 - `hooks->components`: 1 → **0**
 - `services->state/slices`: 2 → **0** (rest: seam-modules + de 3 ge-gate-de appStore-imports + appStoreFactory)
-- `components->engine`: 153 → 158 (toename is de correcte richting: field-helpers lopen nu via engine)
+- `components->engine`: 177 → 182 (toename is de correcte richting: field-helpers lopen nu via engine;
+  24 van deze edges zijn multiline import-statements, o.a. de `splitEdit`-import in `TaskSplitsSection.tsx`)
 - `engine->services`: 1 (bewust, zie boven) — ongewijzigd
 - `utils->components`: 1 (`utils/miniMarkdown.tsx:4` → `components/common/PromptBlock`) — ongewijzigd
 

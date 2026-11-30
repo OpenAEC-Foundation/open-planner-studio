@@ -1,6 +1,5 @@
 import type { ActivityCodeType, CustomFieldDef } from '@/types/structure';
-import type { BuiltinFieldKey } from '@/state/slices/types';
-import type { FieldRef } from '@/types/view';
+import type { BuiltinFieldKey, FieldRef } from '@/types/view';
 
 export const GROUP_BUILTIN_KEYS: BuiltinFieldKey[] = ['wbsCode', 'taskType'];
 

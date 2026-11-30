@@ -1,5 +1,5 @@
 import { introducedCycle, type RelationTree } from '@/engine/scheduler/relationRules';
-import { attachToParent, detachFromParent, isSelfOrDescendant } from '@/state/taskTree';
+import { isSelfOrDescendant, reparentTask } from '@/state/taskTree';
 import type { Task } from '@/types/task';
 
 interface HierarchyEditResult {
@@ -30,28 +30,7 @@ export function moveTaskEdit(id: string, newParentId: string | null, position?: 
     if (newParentId != null && isSelfOrDescendant(tasks, newParentId, id)) return NO_HIERARCHY_CHANGE;
     const oldParentId = task.parentId;
 
-    detachFromParent(tasks, id);
-
-    attachToParent(tasks, id, newParentId, position);
-    const fromIdx = tasks.findIndex(t => t.id === id);
-    const [moved] = tasks.splice(fromIdx, 1);
-    const sibIdx: number[] = [];
-    tasks.forEach((t, i) => { if (t.parentId === newParentId) sibIdx.push(i); });
-    const at = position === undefined
-      ? sibIdx.length
-      : Math.max(0, Math.min(position, sibIdx.length));
-    let insertAt: number;
-    if (at < sibIdx.length) {
-      insertAt = sibIdx[at];
-    } else if (sibIdx.length > 0) {
-      insertAt = sibIdx[sibIdx.length - 1] + 1;
-    } else if (newParentId) {
-      const p = tasks.findIndex(t => t.id === newParentId);
-      insertAt = p >= 0 ? p + 1 : tasks.length;
-    } else {
-      insertAt = tasks.length;
-    }
-    tasks.splice(insertAt, 0, moved);
+    reparentTask(tasks, id, newParentId, position);
     return { changed: true, reparented: newParentId !== oldParentId };
   };
 }

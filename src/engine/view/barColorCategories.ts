@@ -148,8 +148,9 @@ export function visibleBarColorCategories(
   for (const task of tasks) {
     if (task.childIds.length > 0) continue;
     for (const value of resolveBarCategoryValues(task, field, ctx)) {
-      if (seen.has(value.key)) continue;
-      seen.add(value.key);
+      const seenKey = `${value.isNone}:${value.key}`;
+      if (seen.has(seenKey)) continue;
+      seen.add(seenKey);
       categories.push(value);
     }
   }
