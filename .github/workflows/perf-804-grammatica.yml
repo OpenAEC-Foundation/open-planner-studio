@@ -22,8 +22,8 @@ jobs:
       TZ: Europe/Amsterdam
       NODE_OPTIONS: --max-old-space-size=6144
       PERF_BASE: ed2f919c5020cba99cf2b0c0a349e85276fe656d
-      PERF_MAIN: a80ee1a20531e3d2b47b290b12db3884eb282042
-      PERF_GRAMMAR: d091189a367096d01b256bb1fc8ac8193a1b624a
+      PERF_MAIN: cee149530ade1150bd30d2b8f42ac1d396ca7a53
+      PERF_GRAMMAR: 4d001ec08ecb51ba4e888146aa5fd119fedc1695
       PERF_OTHER: 183359fa6dd1b5465d8c8190ddab1727f2b4d615
       PERF_DRIVER: 1cb805ed914427d53ea5aeaa112f1a6a5422fcdf
       BISECT_SIZES: ${{ matrix.omvang == 'groot' && '20000,50000' || '1000,5000,10000' }}
