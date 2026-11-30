@@ -2,7 +2,7 @@ export type BuiltinFieldKey =
   | 'name' | 'wbsCode' | 'duration' | 'start' | 'finish'
   | 'totalFloat' | 'isCritical' | 'completion' | 'taskType' | 'isMilestone'
   | 'freeFloat' | 'interferingFloat' | 'isNearCritical' | 'floatPath'
-  | 'activeDuring';
+  | 'activeDuring' | 'status';
 
 export type FieldRef =
   | { src: 'builtin'; key: BuiltinFieldKey }
