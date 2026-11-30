@@ -9,6 +9,7 @@ import {
   RibbonInlineSelect,
 } from '@/components/layout/Ribbon/ribbonPrimitives';
 import type { ChangeEvent } from 'react';
+import { checkVoltooid } from './checkKit';
 
 let failures = 0;
 const ok = (condition: boolean, label: string) => {
@@ -91,3 +92,4 @@ if (failures > 0) {
   process.exit(1);
 }
 console.log('bar-color-field-options: alles groen');
+checkVoltooid();

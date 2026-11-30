@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import type * as TS from 'typescript';
 import { OWN_PSET_PROPERTY_NAMES, PER_TASK_PSETS, PER_TASK_PSET_BY_NAME, PROP, PSET } from '@/services/ifc/ifcPsets';
+import { checkVoltooid } from './checkKit';
 
 const ts = createRequire(import.meta.url)('typescript') as typeof TS;
 
@@ -151,6 +152,7 @@ for (const [pset, names] of Object.entries(OWN_PSET_PROPERTY_NAMES)) {
 if (diffs.length === 0) {
   console.log(`OK  ifc-pset-register: alle checks groen (${checks}; ${REGISTER_NAMES.size} namen in ${Object.keys(PROP).length} psets, `
     + `${FILES.length} bronnen zonder propertynaam als tekst)`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  ifc-pset-register: ${diffs.length} afwijking(en) van ${checks}`);

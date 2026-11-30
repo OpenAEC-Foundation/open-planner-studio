@@ -10,6 +10,7 @@ import { flattenOrder } from '@/utils/wbs';
 import type { Task } from '@/types/task';
 import { buildRichSchemaProject } from './ifcSchemaFixture';
 import { sheetFromText } from './progressSheetFixture';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -387,3 +388,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  check-progress-sinds-export: ${checks} controles`);
+checkVoltooid();

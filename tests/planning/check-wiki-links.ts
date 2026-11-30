@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { deadWikiLinks } from '../../scripts/lib/wiki-links';
+import { checkVoltooid } from './checkKit';
 let checks = 0;
 const diffs: string[] = [];
 const eq = (label: string, got: unknown, want: unknown) => {
@@ -41,3 +42,4 @@ if (diffs.length) {
   diffs.forEach(d => console.log(`XX ${d}`));
   process.exitCode = 1;
 } else console.log(`OK wiki-links: ${checks} controles groen`);
+checkVoltooid();

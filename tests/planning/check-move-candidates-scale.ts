@@ -4,6 +4,7 @@ import { isLeafTask } from '@/utils/taskHierarchy';
 import type { ResourceAssignment } from '@/types/resource';
 import type { Task } from '@/types/task';
 import { createLargeSchedule, countsOf } from './largeScheduleFixture';
+import { checkVoltooid } from './checkKit';
 
 const fails: string[] = [];
 let checks = 0;
@@ -104,3 +105,4 @@ if (fails.length) {
   process.exit(1);
 }
 console.log(`move-candidates-scale: ${checks} checks groen`);
+checkVoltooid();

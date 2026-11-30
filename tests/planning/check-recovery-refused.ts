@@ -5,6 +5,7 @@ import {
 import { notifyRecoveryError } from '@/state/recoveryManifestNotice';
 import { IndexedDbUpgradeBlockedError } from '@/utils/idb';
 import type { NotifyInput } from '@/state/slices/types';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -81,3 +82,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK  recovery-refused: ${checks} checks — geweigerde IndexedDB zet crashherstel stil uit`);
+checkVoltooid();

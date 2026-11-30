@@ -21,6 +21,7 @@ import type { Project } from '@/types/project';
 import type { WorkCalendar, WorkTimeBands } from '@/types/calendar';
 import type { Task } from '@/types/task';
 import { opsSolveInput } from './legacySolveOptions';
+import { checkVoltooid } from './checkKit';
 
 const failures: string[] = [];
 let checks = 0;
@@ -292,3 +293,4 @@ if (failures.length > 0) {
 }
 
 console.log(`OK  T1-duureenheid: ${checks} checks groen.`);
+checkVoltooid();

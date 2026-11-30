@@ -1,5 +1,6 @@
 import { scopeTaskResources } from '@/utils/taskResourceScope';
 import type { Resource, ResourceAssignment } from '@/types/resource';
+import { checkVoltooid } from './checkKit';
 
 let failures = 0;
 const fail = (message: string) => { console.log(`   XX ${message}`); failures++; };
@@ -45,3 +46,4 @@ if (failures > 0) {
   process.exit(1);
 }
 console.log('task-resource-scope: alle controles groen');
+checkVoltooid();

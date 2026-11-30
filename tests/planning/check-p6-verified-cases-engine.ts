@@ -13,6 +13,7 @@ import { explainP6CompletedDataDateWindow } from '@/engine/scheduler/p6Completed
 import { explainP6CompletedLateRemainingWindowEligibilityResolved } from '@/engine/scheduler/p6CompletedRouteTrace';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
+import { checkVoltooid } from './checkKit';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const diffs: string[] = [];
@@ -653,3 +654,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`P6 VERIFIED CASES ENGINE GREEN: ${checks} checks groen`);
+checkVoltooid();

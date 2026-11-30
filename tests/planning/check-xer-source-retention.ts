@@ -9,6 +9,7 @@ import { createAppStore, type AppState } from '@/state/appStore';
 import { payloadFromImport, recoveryInputFromParsed } from '@/state/documentContract';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { env: Record<string, string | undefined>; exit(code: number): never };
 
@@ -654,6 +655,7 @@ equal('32 onafhankelijke raw digest blijft gelijk aan originele bronbytes',
 
 if (failures.length === 0) {
   console.log(`OK  xer-source-retention: alle checks groen (${checks})${mutant ? `; mutant=${mutant}` : ''}`);
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  xer-source-retention: ${failures.length} inhoudelijke afwijking(en) van ${checks}${mutant ? `; mutant=${mutant}` : ''}`);

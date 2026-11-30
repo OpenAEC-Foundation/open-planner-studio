@@ -6,6 +6,7 @@ import type { Task, TaskSplitGap } from '@/types/task';
 import { splitTotalSpanDays } from '@/engine/scheduler/duration';
 import type { WorkCalendar } from '@/types/calendar';
 import { parseDate, formatDate, parseInstant, formatInstant } from '@/utils/dateUtils';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -232,6 +233,7 @@ console.log('-- split-walk: computeSplitSegments in de dagenmaat (breuk, start m
 
 if (diffs.length === 0) {
   console.log(`OK  split-walk: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  split-walk: ${diffs.length} afwijking(en) van ${checks}`);

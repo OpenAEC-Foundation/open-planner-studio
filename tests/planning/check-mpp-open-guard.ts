@@ -2,6 +2,7 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { installDOMParser } from './xmldom-shim';
+import { checkVoltooid } from './checkKit';
 
 const g = globalThis as any;
 g.window = g.window ?? {};
@@ -203,6 +204,7 @@ function makeFakeHandle(file: unknown): FileSystemFileHandle {
 
 if (diffs.length === 0) {
   console.log(`OK  mpp-open-guard-check: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  mpp-open-guard-check: ${diffs.length} afwijking(en) van ${checks}`);

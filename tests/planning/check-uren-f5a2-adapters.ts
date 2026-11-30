@@ -12,6 +12,7 @@ import type { ImportResult } from '@/services/importTypes';
 import type { Task, TaskTime } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
 import type { WorkCalendar, WorkTimeBands } from '@/types/calendar';
+import { checkVoltooid } from './checkKit';
 
 installDOMParser();
 let checks = 0;
@@ -476,3 +477,4 @@ if (errors.length) {
 } else {
   console.log(`OK uren-f5a2: ${checks} controles groen`);
 }
+checkVoltooid();

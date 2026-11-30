@@ -7,6 +7,7 @@ import {
 } from '@/engine/renderer/HistogramRenderer';
 import type { ViewState } from '@/types/view';
 import type { HistogramPalette } from '@/engine/renderer/themePalette';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -133,3 +134,4 @@ if (diffs.length > 0) {
   for (const d of diffs) console.log(`XX ${d}`);
   process.exit(1);
 }
+checkVoltooid();

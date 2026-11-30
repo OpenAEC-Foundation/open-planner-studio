@@ -18,6 +18,7 @@ import { openInStore, lengthenedTask } from './ifcAppRoute';
 import { mergeProblems, openForeign, sameBytes } from './ifcMergeKern';
 import { generatedModel } from './ifcGeneratedModel';
 import { installDeterminism } from './ifcPariteitKern';
+import { checkVoltooid } from './checkKit';
 
 installDeterminism();
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -242,3 +243,4 @@ await check('zonder vreemd deel: gewone Opslaan als laat de openingsbron ongewij
 
 console.log(`Bronvastlegging: ${passed} geslaagd, ${failed} mislukt.`);
 if (failed) process.exitCode = 1;
+checkVoltooid();
