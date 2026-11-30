@@ -5266,7 +5266,8 @@ en noem het in je rapport of PR-tekst.
       commentaar van `atomicWrite.ts`, niet nagespeeld. Bij vervanging van het eigen desktoppad telt
       `replaceOwnFileBytes` ook `dir-not-synced` bij beide hernoemingen als geslaagd. De bestaande proef
       in `check-ifc-own-file-replace.ts` verwacht dan `replaced` en een opgeruimd herstelrecord. De uitkomst
-      na stroomuitval met een mislukte mapsynchronisatie is nog niet beproefd. — S
+      na stroomuitval met een mislukte mapsynchronisatie is nog niet beproefd. Het [opslagontwerp, §5 en §6](docs/superpowers/specs/2026-11-28-804-snel-en-bewezen-design.md#5-controle-vóór-plaatsing)
+      beschrijft voor deze twee hernoemingen de uitkomst *plaatsing onzeker* en de herstelproeven bij herstart. — S
 
 ## Rondleiding, Help en extensie-gidsen
 
