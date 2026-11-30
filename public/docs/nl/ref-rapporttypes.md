@@ -131,16 +131,21 @@ Het blok *Overzicht* toont *Statusdatum*, *Periode*, *Vooruitblik t/m*, *Baselin
 
 ## Voortgangscurve
 
-Hoe het project ervoor staat, in één blad: vier kerncijfers, een S-curve van de voortgang en de taken met risico. Dit rapport heeft geen eigen opties, alleen *Papier:*, *Oriëntatie:* en *Lettertype:*.
+Hoe het project ervoor staat, in één blad: vier kerncijfers, een S-curve van de voortgang en de taken met risico. Opties onder *Rapportopties*, naast *Papier:*, *Oriëntatie:* en *Lettertype:*.
+
+**Weging:** — *Werkdagen* of *Kosten*. Standaard: *Werkdagen*. Effect: bepaalt hoe zwaar elke taak telt in *Gereed* en in de S-curve.
+
+- *Werkdagen* — elke taak telt naar haar duur in werkdagen.
+- *Kosten* — elke taak telt naar haar kosten. Dat zijn dezelfde kosten als in de kolom *Totaal* van de resourcetabel: het uurtarief van een resource maal de uren die zij op de taak werkt, plus het bedrag van een kostenresource. Een taak zonder kosten telt niet mee. De arbeidskosten volgen het werk over de tijd, ook een aangepaste urenverdeling: werkt een resource de eerste helft van een taak dubbel, dan valt daar ook het grootste deel van de kosten. Het bedrag van een kostenresource wordt gelijkmatig over de taak verdeeld. De geplande lijn legt de huidige kosten op de data van de baseline, want een baseline bewaart geen kosten. Bij *Werkelijk* verdient een taak het deel van haar kosten dat bij haar voltooiing hoort. Bovenaan staat *Gewogen naar kosten*, in *Overzicht* staat *Totale kosten*, en er komt een kerncijfer *Verdiende kosten* bij: het verdiende bedrag, met eronder het geplande bedrag op de statusdatum en de totale kosten. Bedragen staan zonder valuta, want een project heeft geen valuta. Heeft het project geen kosten, dan staat dat in een melding en tekent het rapport geen curve.
 
 Het blok *Overzicht* toont *Statusdatum*, *Baseline-einde*, *Prognose-einde* en *Δ einde (wd)*. Daaronder staan vier kerncijfers:
 
-- *Gereed* — de werkelijke voortgang, gewogen naar de duur van de taken. Eronder staat de geplande voortgang op de statusdatum. Zonder baseline komt *gepland* uit de huidige planning en staat er *(huidige planning)* achter. Het getal is rood als je achterloopt op de planning.
+- *Gereed* — de werkelijke voortgang, gewogen zoals *Weging:* zegt. Eronder staat de geplande voortgang op de statusdatum. Zonder baseline komt *gepland* uit de huidige planning en staat er *(huidige planning)* achter. Het getal is rood als je achterloopt op de planning.
 - *Te laat* — open taken die volgens de planning al hadden moeten starten of eindigen, of die later eindigen dan de baseline. Eronder staat hoeveel daarvan kritiek zijn.
 - *Negatieve speling* — open taken met een totale speling onder nul. Eronder staat de grootste negatieve speling.
 - *Volgende mijlpaal* — de eerste open mijlpaal, met de datum en over hoeveel kalenderdagen. Ligt de mijlpaal al voor de statusdatum, dan staat er hoeveel dagen geleden, in rood.
 
-De S-curve toont de cumulatieve voortgang van 0 tot 100 %, gewogen naar duur:
+De S-curve toont de cumulatieve voortgang van 0 tot 100 %, gewogen zoals *Weging:* zegt. Bij *Kosten* staat onder de curve welk bedrag 100 % is:
 
 - *Gepland (baseline)* — gestippeld: de voortgang volgens de actieve baseline. Zonder baseline is er geen geplande lijn.
 - *Werkelijk* — doorgetrokken, tot de statusdatum. De app bewaart geen voortgang per week. De lijn is daarom een benadering: per taak loopt de voortgang gelijkmatig van de werkelijke start tot de huidige voltooiing.

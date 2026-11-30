@@ -258,10 +258,14 @@ const CURVE_COLORS = {
   marker: REPORT_COLORS.error,
 } as const;
 
-function buildProgressCurve(ctx: ReportContext, t: T, dd: DD, stale: boolean, locale: string): TableReportSpec {
-  const r = computeProgressCurve(ctx);
+function buildProgressCurve(ctx: SolvedReportContext, o: TableReportOptions, t: T, dd: DD, stale: boolean, locale: string): TableReportSpec {
+  const r = computeProgressCurve(ctx, o.progressCurveWeighting === 'cost'
+    ? { weighting: 'cost', loadOptions: ctx.solveOptions.schedulingOptions }
+    : { weighting: 'workDays' });
   const p = 'tableReports.progressCurve';
+  const amount = (n: number) => dd.num(Math.round(n));
   const notes = commonNotes(t, dd, ctx, stale, r.statusDateMissing);
+  if (r.costMissing) notes.push(t(`${p}.noCostNote`));
   if (!r.hasBaseline) notes.push(t(`${p}.noBaselineNote`));
   if (!r.hasProgress) notes.push(t(`${p}.noProgressNote`));
 
@@ -272,12 +276,20 @@ function buildProgressCurve(ctx: ReportContext, t: T, dd: DD, stale: boolean, lo
     : m.daysUntil > 0 ? `${dd.date(m.day)} · ${t(`${p}.milestoneIn`, { count: m.daysUntil })}`
     : `${dd.date(m.day)} · ${t(`${p}.milestoneAgo`, { count: -m.daysUntil })}`;
   const kpis = [
-    {
-      label: t(`${p}.kpiComplete`),
-      value: `${dd.num(r.actualPct)}%`,
-      detail: t(`${p}.kpiPlanned_${r.plannedBasis}`, { value: `${dd.num(r.plannedPct)}%` }),
+    r.costMissing
+      ? { label: t(`${p}.kpiComplete`), value: '—', detail: t(`${p}.noCostKpi`) }
+      : {
+        label: t(`${p}.kpiComplete`),
+        value: `${dd.num(r.actualPct)}%`,
+        detail: t(`${p}.kpiPlanned_${r.plannedBasis}`, { value: `${dd.num(r.plannedPct)}%` }),
+        color: behind ? REPORT_COLORS.error : REPORT_COLORS.ok,
+      },
+    ...(r.cost ? [{
+      label: t(`${p}.kpiEarnedCost`),
+      value: amount(r.cost.actual),
+      detail: t(`${p}.kpiCostDetail`, { planned: amount(r.cost.planned), total: amount(r.cost.total) }),
       color: behind ? REPORT_COLORS.error : REPORT_COLORS.ok,
-    },
+    }] : []),
     {
       label: t(`${p}.kpiLate`),
       value: String(r.lateTasks.count),
@@ -299,7 +311,7 @@ function buildProgressCurve(ctx: ReportContext, t: T, dd: DD, stale: boolean, lo
   ];
 
   let chart: CurveChartSpec | undefined;
-  if (r.axis) {
+  if (r.axis && !r.costMissing) {
     const monthLabel = makeMonthLabeler(locale);
     const series: CurveChartSpec['series'] = [];
     if (r.plannedCurve) series.push({ key: 'planned', label: t(`${p}.seriesPlanned`), color: CURVE_COLORS.planned, dashed: true, points: r.plannedCurve });
@@ -314,7 +326,9 @@ function buildProgressCurve(ctx: ReportContext, t: T, dd: DD, stale: boolean, lo
       xTicks: r.ticks.map(tk => ({ day: tk.day, label: tk.kind === 'month' ? monthLabel(tk.day) : dd.date(tk.day) })),
       yTicks: [0, 25, 50, 75, 100].map(v => ({ pct: v, label: `${dd.num(v)}%` })),
       ariaLabel: t(`${p}.chartLabel`),
-      footnote: t(`${p}.actualFootnote`),
+      footnote: r.cost
+        ? `${t(`${p}.actualFootnote`)} ${t(`${p}.costFootnote`, { total: amount(r.cost.total) })}`
+        : t(`${p}.actualFootnote`),
     };
   }
 
@@ -342,15 +356,17 @@ function buildProgressCurve(ctx: ReportContext, t: T, dd: DD, stale: boolean, lo
     : r.finishVarianceDays > 0 ? REPORT_COLORS.error : r.finishVarianceDays < 0 ? REPORT_COLORS.info : REPORT_COLORS.ok;
   return {
     title: t(`${p}.title`),
+    subtitle: r.weighting === 'cost' ? t(`${p}.costSubtitle`) : undefined,
     notes,
     summary: [
       { label: t('tableReports.statusDate'), value: dd.date(r.statusDate) },
+      ...(r.cost ? [{ label: t(`${p}.totalCost`), value: amount(r.cost.total) }] : []),
       { label: t('tableReports.progress.baselineFinish'), value: dd.date(r.baselineFinish) || '—' },
       { label: t('tableReports.progress.forecastFinish'), value: dd.date(r.forecastFinish) || '—' },
       { label: t('tableReports.progress.finishVariance'), value: r.finishVarianceDays === undefined ? '—' : dd.signed(r.finishVarianceDays), color: varianceColor },
     ],
     kpis,
-    chart: { spec: chart, emptyText: t(`${p}.emptyChart`) },
+    chart: { spec: chart, emptyText: r.costMissing ? t(`${p}.noCostChart`) : t(`${p}.emptyChart`) },
     sections: [section<ProgressCurveRiskRow>({ key: 'risk', heading: t(`${p}.riskHeading`), columns, rows: r.riskRows, emptyText: t(`${p}.riskEmpty`) })],
     fileSuffix: t('fileSuffix.progressCurve'),
   };
@@ -610,7 +626,7 @@ export function useTableReportSpec(reportType: ReportType, options: TableReportO
         case 'lookAhead': return buildLookAhead(ctx, options, t, dd, stale);
         case 'critical': return buildCritical(ctx, options, t, dd, stale);
         case 'progress': return buildProgress(ctx, options, t, dd, stale);
-        case 'progressCurve': return buildProgressCurve(ctx, t, dd, stale, locale);
+        case 'progressCurve': return buildProgressCurve(ctx, options, t, dd, stale, locale);
         case 'health': return buildHealth(ctx, options, t, dd, stale);
         case 'resourceLoading': return buildResourceLoading(ctx, options, t, tCommon, dd, stale, locale);
         case 'resourceAssignments': return buildResourceAssignments(ctx, options, t, tCommon, dd, stale);

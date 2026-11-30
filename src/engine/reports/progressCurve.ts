@@ -3,10 +3,18 @@ import { MS_PER_DAY, dayOf } from '@/utils/dateUtils';
 import type { Task } from '@/types/task';
 import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { signedWorkDaysBetween } from '@/engine/variance';
+import type { LoadOptions } from '@/engine/scheduler/ResourceLoad';
 import {
   type ReportContext, activityTasks, durationDays, elapsedWorkFraction, makeEngineCache, progressState, referenceDay,
   round1, scheduleSlip, statusMoment, taskFinish, taskStart,
 } from './reportCommon';
+import { EVEN_COST_SHAPE, computeTaskCosts, costShareAt } from './taskCost';
+
+export type ProgressCurveWeighting = 'workDays' | 'cost';
+
+export type ProgressCurveOptions =
+  | { weighting: 'workDays' }
+  | { weighting: 'cost'; loadOptions: LoadOptions };
 
 export interface CurvePoint {
   day: string;
@@ -32,7 +40,16 @@ export interface ProgressCurveNextMilestone {
   daysUntil: number;
 }
 
+export interface ProgressCurveCost {
+  total: number;
+  planned: number;
+  actual: number;
+}
+
 export interface ProgressCurveResult {
+  weighting: ProgressCurveWeighting;
+  cost?: ProgressCurveCost;
+  costMissing: boolean;
   statusDate: string;
   statusDateMissing: boolean;
   hasBaseline: boolean;
@@ -69,7 +86,11 @@ function isoOfDayNum(n: number): string {
 
 interface Window { start: string; finish: string; startAt: string; finishAt: string }
 
-interface Weighted { task: Task; weight: number; eng: CalendarEngine }
+interface Weighted { task: Task; weight: number; shape: readonly number[]; eng: CalendarEngine }
+
+function earned(it: Weighted, scale: number, fraction: number): number {
+  return it.shape === EVEN_COST_SHAPE ? it.weight * scale * fraction : it.weight * costShareAt(it.shape, scale * fraction);
+}
 
 function curveOver(
   items: readonly Weighted[], windowOf: (w: Weighted) => Window | undefined, valueScale: (w: Weighted) => number,
@@ -83,12 +104,12 @@ function curveOver(
   for (const it of items) {
     const win = windowOf(it);
     if (!win) continue;
-    const amount = it.weight * valueScale(it);
-    if (amount <= 0) continue;
+    const scale = valueScale(it);
+    if (it.weight * scale <= 0) continue;
     const i0 = Math.max(0, Math.ceil((isoDayNumber(win.start) - first) / step));
     const iFull = Math.max(0, Math.ceil((isoDayNumber(win.finish) - first) / step));
-    for (let i = i0; i < Math.min(iFull, n); i++) sums[i] += amount * elapsedWorkFraction(it.eng, win.startAt, win.finishAt, samples[i]);
-    if (iFull < n) full[iFull] += amount;
+    for (let i = i0; i < Math.min(iFull, n); i++) sums[i] += earned(it, scale, elapsedWorkFraction(it.eng, win.startAt, win.finishAt, samples[i]));
+    if (iFull < n) full[iFull] += earned(it, scale, 1);
   }
   let acc = 0;
   return sums.map((v, i) => {
@@ -101,7 +122,7 @@ function valueAt(items: readonly Weighted[], windowOf: (w: Weighted) => Window |
   let sum = 0;
   for (const it of items) {
     const win = windowOf(it);
-    if (win) sum += it.weight * elapsedWorkFraction(it.eng, win.startAt, win.finishAt, day, moment);
+    if (win) sum += earned(it, 1, elapsedWorkFraction(it.eng, win.startAt, win.finishAt, day, moment));
   }
   return totalWeight > 0 ? (sum / totalWeight) * 100 : 0;
 }
@@ -142,7 +163,7 @@ function axisTicks(from: number, to: number): { day: string; kind: 'month' | 'we
   return mondays.filter((_, i) => i % k === 0).map(day => ({ day, kind: 'week' as const }));
 }
 
-export function computeProgressCurve(ctx: ReportContext): ProgressCurveResult {
+export function computeProgressCurve(ctx: ReportContext, options: ProgressCurveOptions = { weighting: 'workDays' }): ProgressCurveResult {
   const { day: ref, statusDateMissing } = referenceDay(ctx);
   const moment = statusMoment(ctx);
   const engines = makeEngineCache(ctx);
@@ -152,17 +173,20 @@ export function computeProgressCurve(ctx: ReportContext): ProgressCurveResult {
   const hasLateDates = !!cpm;
 
   const leaves = activityTasks(ctx.tasks);
+  const costs = options.weighting === 'cost' ? computeTaskCosts(ctx, options.loadOptions) : undefined;
   const items: Weighted[] = [];
   let totalWeight = 0;
   let actualSum = 0;
   let hasProgress = false;
   for (const t of leaves) {
     if (t.time.completion > 0 || progressState(t) !== 'notStarted') hasProgress = true;
-    const weight = durationDays(ctx, t);
+    const cost = costs?.byTask.get(t.id);
+    const weight = costs ? cost?.total ?? 0 : durationDays(ctx, t);
     if (!(weight > 0)) continue;
-    items.push({ task: t, weight, eng: engines.forTask(t) });
+    const item: Weighted = { task: t, weight, shape: cost?.shape ?? EVEN_COST_SHAPE, eng: engines.forTask(t) };
+    items.push(item);
     totalWeight += weight;
-    actualSum += weight * clamp(progressState(t) === 'complete' ? 1 : t.time.completion, 0, 1);
+    actualSum += earned(item, 1, clamp(progressState(t) === 'complete' ? 1 : t.time.completion, 0, 1));
   }
 
   const earlyWin = (w: Weighted) => win(taskStart(w.task), taskFinish(w.task));
@@ -288,6 +312,11 @@ export function computeProgressCurve(ctx: ReportContext): ProgressCurveResult {
     : undefined;
 
   return {
+    weighting: options.weighting,
+    cost: costs && totalWeight > 0
+      ? { total: totalWeight, planned: (plannedPct / 100) * totalWeight, actual: actualSum }
+      : undefined,
+    costMissing: !!costs && !(totalWeight > 0),
     statusDate: ref,
     statusDateMissing,
     hasBaseline,

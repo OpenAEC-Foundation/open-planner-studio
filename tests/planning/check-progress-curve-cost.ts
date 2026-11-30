@@ -1,0 +1,157 @@
+import { useAppStore } from '@/state/appStore';
+import {
+  type SolvedReportContext, type CurvePoint,
+  computeProgressCurve, computeTaskCosts, costShareAt, EVEN_COST_SHAPE,
+} from '@/engine/reports';
+import { workDaySlotsToPeriods } from '@/engine/contour/contourEdit';
+import { resourceCostTotals } from '@/utils/resourceCostTotals';
+import { DEFAULT_TABLE_REPORT_OPTIONS, parseTableReportOptions } from '@/utils/reportSettings';
+import { solveOptionsFor } from '@/engine/scheduler/solveInput';
+import type { Task } from '@/types/task';
+import { createCheckKit } from './checkKit';
+
+const { eq, diffs, addCheck, finish } = createCheckKit();
+const ok = (label: string, cond: boolean, info = '') => {
+  addCheck();
+  if (!cond) diffs.push(`${label}${info ? ` (${info})` : ''}`);
+};
+const near = (label: string, got: number | undefined, want: number, tol = 0.01) => {
+  addCheck();
+  if (got === undefined || !(Math.abs(got - want) <= tol)) diffs.push(`${label}: verwacht ≈${want}, kreeg ${got}`);
+};
+const rising = (c: readonly CurvePoint[]) => c.every((p, i) => i === 0 || p.pct + 1e-9 >= c[i - 1].pct);
+
+const S = () => useAppStore.getState();
+S().newProject();
+S().setProject({ name: 'Kostencurve', startDate: '2026-09-07' });
+
+const task = (name: string, dur: number) => {
+  const id = S().addTask({ name });
+  const cur = S().tasks.find(t => t.id === id)!;
+  S().updateTask(id, { time: { ...cur.time, scheduleDuration: dur } });
+  return id;
+};
+const A = task('A grondwerk', 5);
+const B = task('B casco', 10);
+const C = task('C vergunning', 5);
+const D = task('D zonder kosten', 4);
+const E = task('E voorbelast', 4);
+S().addSequence({ predecessorId: A, successorId: B, type: 'FINISH_START', lagDays: 0 });
+S().addSequence({ predecessorId: B, successorId: E, type: 'FINISH_START', lagDays: 0 });
+
+const L = S().addResource({ name: 'Timmerman', type: 'LABOR', description: '', maxUnits: 4, costPerHour: 50 });
+const K = S().addResource({ name: 'Leges', type: 'COST', description: '', maxUnits: 1 });
+S().assignResource(A, L, 1);
+S().assignResource(B, L, 2);
+S().assignResource(C, K, 1, undefined, 1000);
+S().assignResource(E, L, 1);
+const mpd = 480;
+const eAssignment = S().assignments.find(a => a.taskId === E)!;
+S().setAssignmentContour(eAssignment.id, workDaySlotsToPeriods([480, 480, 0, 0], undefined, mpd));
+S().runCPM();
+S().saveBaseline('B0');
+S().setActiveBaseline(S().baselines[0].id);
+
+const ctxOf = (): SolvedReportContext => {
+  const s = S();
+  return {
+    tasks: s.tasks, sequences: s.sequences, resources: s.resources, assignments: s.assignments,
+    calendar: s.calendar, calendars: s.calendars, cpmResult: s.cpmResult,
+    baseline: s.activeBaselineId ? s.baselines.find(b => b.id === s.activeBaselineId) ?? null : null,
+    statusDate: s.project.statusDate, today: '2026-09-07',
+    solveOptions: solveOptionsFor({ ...s.project, statusDate: s.project.statusDate }),
+  };
+};
+const costOptions = (ctx: SolvedReportContext) => ({ weighting: 'cost' as const, loadOptions: ctx.solveOptions.schedulingOptions });
+
+{
+  const ctx = ctxOf();
+  const costs = computeTaskCosts(ctx, ctx.solveOptions.schedulingOptions);
+  near('kosten: A = 5 d × 8 u × 50', costs.byTask.get(A)?.total, 2000);
+  near('kosten: B = 10 d × 2 × 8 u × 50', costs.byTask.get(B)?.total, 8000);
+  near('kosten: C = bedrag van de kostenresource', costs.byTask.get(C)?.total, 1000);
+  eq('kosten: D zonder resource telt niet mee', costs.byTask.has(D), false);
+  near('kosten: E = contour 2 × 8 u × 50', costs.byTask.get(E)?.total, 800);
+  near('kosten: totaal', costs.total, 11800);
+
+  const perResource = resourceCostTotals(S().resources, S().assignments, S().resourceLoadResult?.hours);
+  near('kosten: zelfde totaal als de resourcetabel', (perResource[L] ?? 0) + (perResource[K] ?? 0), costs.total);
+
+  eq('kostenresource: gelijkmatig over de taak', costs.byTask.get(C)?.shape, EVEN_COST_SHAPE);
+  const eShape = costs.byTask.get(E)!.shape;
+  ok('contour: vorm stijgt van 0 tot 1', eShape[0] === 0 && eShape[eShape.length - 1] === 1 && eShape.every((v, i) => i === 0 || v >= eShape[i - 1]));
+  near('contour: na een kwart van E is de helft van de kosten verdiend', costShareAt(eShape, 0.25), 0.5);
+  near('contour: na de helft van E is alles verdiend', costShareAt(eShape, 0.5), 1);
+  near('uniforme taak: kostenaandeel volgt de tijd', costShareAt(costs.byTask.get(B)!.shape, 0.3), 0.3);
+  near('gelijke vorm: aandeel = fractie', costShareAt(EVEN_COST_SHAPE, 0.4), 0.4);
+}
+
+{
+  const ctx = ctxOf();
+  const def = computeProgressCurve(ctx);
+  const days = computeProgressCurve(ctx, { weighting: 'workDays' });
+  eq('werkdagen blijft de standaard', JSON.stringify(def), JSON.stringify(days));
+  eq('werkdagen: geen kostenvelden', [def.weighting, def.cost, def.costMissing], ['workDays', undefined, false]);
+  eq('werkdagen: taken met een duur tellen', def.weightedTasks, 5);
+  eq('instelling: standaard werkdagen', DEFAULT_TABLE_REPORT_OPTIONS.progressCurveWeighting, 'workDays');
+  eq('instelling: kosten blijft bewaard', parseTableReportOptions({ progressCurveWeighting: 'cost' }).progressCurveWeighting, 'cost');
+  eq('instelling: onzin valt terug op werkdagen', parseTableReportOptions({ progressCurveWeighting: 'euro' }).progressCurveWeighting, 'workDays');
+}
+
+S().setStatusDate('2026-09-16');
+S().setActualStart(A, '2026-09-07');
+S().setActualFinish(A, '2026-09-11');
+S().setActualStart(B, '2026-09-14');
+S().setTaskProgress(B, 0.25);
+S().setActualStart(C, '2026-09-07');
+S().setTaskProgress(C, 0.4);
+S().runCPM();
+
+const costsNow = () => {
+  const ctx = ctxOf();
+  return computeTaskCosts(ctx, ctx.solveOptions.schedulingOptions);
+};
+const totalOf = (id: string) => costsNow().byTask.get(id)?.total ?? 0;
+
+{
+  const ctx = ctxOf();
+  const costs = costsNow();
+  const perResource = resourceCostTotals(S().resources, S().assignments, S().resourceLoadResult?.hours);
+  near('na voortgang: zelfde totaal als de resourcetabel', (perResource[L] ?? 0) + (perResource[K] ?? 0), costs.total);
+  const r = computeProgressCurve(ctx, costOptions(ctx));
+  eq('kosten: weging en zonder melding', [r.weighting, r.costMissing], ['cost', false]);
+  eq('kosten: alleen taken met kosten', r.weightedTasks, 4);
+  near('kosten: totaal in het resultaat', r.cost?.total, costs.total);
+  const earned = totalOf(A) + 0.25 * totalOf(B) + 0.4 * totalOf(C);
+  near('kosten: verdiend = A + 25 % van B + 40 % van C', r.cost?.actual, earned);
+  near('kosten: werkelijk % = verdiend / totaal', r.actualPct, (earned / costs.total) * 100, 0.051);
+  near('kosten: gepland bedrag = gepland % × totaal', r.cost?.planned, (r.plannedPct / 100) * costs.total, costs.total * 0.0006);
+  ok('kosten: geplande curve stijgt', !!r.plannedCurve && rising(r.plannedCurve));
+  eq('kosten: geplande curve eindigt op 100 %', r.plannedCurve?.[r.plannedCurve.length - 1].pct, 100);
+  ok('kosten: werkelijke curve stijgt', rising(r.actualCurve));
+  near('kosten: werkelijke curve eindigt op werkelijk %', r.actualCurve[r.actualCurve.length - 1].pct, (earned / costs.total) * 100, 0.051);
+  const days = computeProgressCurve(ctx);
+  ok('kosten wegen anders dan werkdagen', Math.abs(days.actualPct - r.actualPct) > 1, `${days.actualPct} / ${r.actualPct}`);
+}
+
+{
+  S().setTaskProgress(E, 0.5);
+  S().setActualStart(E, '2026-09-14');
+  const ctx = ctxOf();
+  const r = computeProgressCurve(ctx, costOptions(ctx));
+  const before = totalOf(A) + 0.25 * totalOf(B) + 0.4 * totalOf(C);
+  near('contour: E op 50 % verdient al zijn kosten', r.cost?.actual, before + totalOf(E));
+  const eStart = { ...ctx, tasks: ctx.tasks.map(t => (t.id === E ? { ...t, time: { ...t.time, completion: 0.25 } } as Task : t)) };
+  near('contour: E op 25 % verdient de helft', computeProgressCurve(eStart, costOptions(eStart)).cost?.actual, before + totalOf(E) / 2);
+}
+
+{
+  const ctx = ctxOf();
+  const noRates = { ...ctx, resources: ctx.resources.map(r => ({ ...r, costPerHour: undefined })), assignments: ctx.assignments.filter(a => a.resourceId !== K) };
+  const r = computeProgressCurve(noRates, costOptions(noRates));
+  eq('geen kosten: melding, geen bedragen en geen curve-gewicht', [r.costMissing, r.cost, r.weightedTasks, r.axis], [true, undefined, 0, undefined]);
+  const zeroRate = { ...ctx, resources: ctx.resources.map(r => ({ ...r, costPerHour: 0 })), assignments: ctx.assignments.map(a => ({ ...a, costAmount: a.costAmount === undefined ? undefined : 0 })) };
+  eq('kosten nul telt als geen kosten', computeProgressCurve(zeroRate, costOptions(zeroRate)).costMissing, true);
+}
+
+finish('voortgangscurve naar kosten');

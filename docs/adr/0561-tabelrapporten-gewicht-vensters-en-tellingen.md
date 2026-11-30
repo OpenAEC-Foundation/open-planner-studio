@@ -20,3 +20,19 @@ spiegelt zo'n aangepaste of projectperiode niet naar voren: *Start in de komende
 - De planningsgezondheid (`scheduleHealth.ts`) meldt geen solverfouten die het waarschuwingenpaneel al geeft
   (cyclus, afgekapte leads, hammocks); ze gaat over de kwaliteit van een planning die rekent. Geschonden constraints
   en gemiste deadlines staan er wel in, want die verklaren negatieve speling.
+
+## Voortgangscurve naar kosten (#1295)
+
+Met *Weging: Kosten* weegt de voortgangscurve (`computeProgressCurve`) elke taak met haar kosten uit `computeTaskCosts`
+(`src/engine/reports/taskCost.ts`). Die rekent niet zelf: arbeidskosten zijn uurtarief maal de uren die
+`computeResourceLoad` per toewijzing boekt (dezelfde uren als de kolom *Totaal* van de resourcetabel via
+`resourceCostTotals`), en hun verdeling over de dagen volgt de dagbelasting van die toewijzing, dus ook een contour of
+curve. Het bedrag van een kostenresource heeft in de app geen eigen verdeling; het rapport spreidt het gelijkmatig over de
+taak. Per taak wordt dat een cumulatieve vorm over haar werkdagen, die de curve leest op de verstreken fractie van het
+venster (baseline, vroegst, laatst, werkelijk). Zo komt een contour ook op de baselinedatums terecht.
+
+- Een baseline bewaart geen kosten; de geplande lijn legt de huidige kosten op de baselinedatums.
+- *Werkelijk* verdient per taak het deel van de kosten bij haar voltooiing in die vorm, niet de voltooiing maal de
+  kosten: een taak die precies volgens plan loopt, valt zo op de geplande lijn.
+- Een project zonder kosten tekent geen curve maar geeft een melding; een vlakke lijn op 0 % zou "achter" lijken.
+- Met *Werkdagen* blijft de berekening byte-gelijk aan die van vóór deze keuze.

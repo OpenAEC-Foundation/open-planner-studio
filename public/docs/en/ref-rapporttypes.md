@@ -131,16 +131,21 @@ The block *Summary* shows *Status date*, *Period*, *Look ahead until*, *Baseline
 
 ## Progress curve
 
-Where the project stands, on one sheet: four key figures, an S-curve of progress and the tasks at risk. This report has no options of its own, only *Paper:*, *Orientation:* and *Font:*.
+Where the project stands, on one sheet: four key figures, an S-curve of progress and the tasks at risk. Options under *Report options*, next to *Paper:*, *Orientation:* and *Font:*.
+
+**Weighting:** — *Work days* or *Cost*. Default: *Work days*. Effect: sets how much each task counts in *Complete* and in the S-curve.
+
+- *Work days* — each task counts by its duration in work days.
+- *Cost* — each task counts by its cost. That is the same cost as in the *Total* column of the resource table: a resource's cost per hour times the hours it works on the task, plus the amount of a cost resource. A task without cost does not count. Labour cost follows the work over time, including an adjusted hours distribution: if a resource works double in the first half of a task, most of the cost falls there too. The amount of a cost resource is spread evenly over the task. The planned line puts the current costs on the baseline dates, because a baseline stores no costs. For *Actual*, a task earns the part of its cost that belongs to its completion. At the top it says *Weighted by cost*, *Overview* shows *Total cost*, and a key figure *Earned cost* is added: the earned amount, with the planned amount on the status date and the total cost below it. Amounts have no currency, because a project has no currency. If the project has no costs, a notice says so and the report draws no curve.
 
 The *Overview* block shows *Status date*, *Baseline finish*, *Forecast finish* and *Δ finish (wd)*. Below it are four key figures:
 
-- *Complete* — the actual progress, weighted by task duration. Below it is the planned progress on the status date. Without a baseline, *planned* comes from the current schedule and is followed by *(current schedule)*. The figure is red when you are behind the plan.
+- *Complete* — the actual progress, weighted as *Weighting:* says. Below it is the planned progress on the status date. Without a baseline, *planned* comes from the current schedule and is followed by *(current schedule)*. The figure is red when you are behind the plan.
 - *Late* — open tasks that should already have started or finished according to the schedule, or that finish later than the baseline. Below it is how many of them are critical.
 - *Negative float* — open tasks with total float below zero. Below it is the largest negative float.
 - *Next milestone* — the first open milestone, with its date and in how many calendar days. If the milestone is before the status date, it shows how many days ago, in red.
 
-The S-curve shows cumulative progress from 0 to 100%, weighted by duration:
+The S-curve shows cumulative progress from 0 to 100%, weighted as *Weighting:* says. With *Cost*, the amount that is 100% is shown below the curve:
 
 - *Planned (baseline)* — dashed: progress according to the active baseline. Without a baseline there is no planned line.
 - *Actual* — solid, up to the status date. The app does not store progress per week. The line is therefore an estimate: per task, progress runs evenly from the actual start to the current completion.

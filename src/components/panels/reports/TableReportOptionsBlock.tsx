@@ -5,7 +5,7 @@ import {
   TABLE_REPORT_LIMITS, type ReportOrientation, type ReportPaperSize, type ReportType, type TableReportOptions,
   type TableReportPeriodKey,
 } from '@/utils/reportSettings';
-import type { ResourceLoadingBucket } from '@/engine/reports';
+import type { ProgressCurveWeighting, ResourceLoadingBucket } from '@/engine/reports';
 import type { ReportFontChoice } from '@/services/pdf/reportFont';
 import { ReportingPeriodField } from './ReportingPeriodField';
 import { OrientationSelect, PaperSizeSelect, ReportCheckRow, ReportFieldRow, ReportFontSelect, ReportOptionsCard } from './reportFormPrimitives';
@@ -114,6 +114,22 @@ export function TableReportOptionsBlock({ reportType, options, onChange, paperSi
       body = <>{periodRow('progressPeriod')}{numberRow('nearCriticalDays', t('tableReports.options.nearCriticalDays'), L.nearCriticalDays.min, L.nearCriticalDays.max)}</>;
       break;
     case 'progressCurve':
+      body = (
+        <div className="flex flex-col gap-1 min-w-0">
+          <label className="text-text-secondary" htmlFor="report-opt-progressCurveWeighting">{t('tableReports.options.weighting')}</label>
+          <Select
+            id="report-opt-progressCurveWeighting"
+            className="w-full min-w-0"
+            aria-label={t('tableReports.options.weighting')}
+            value={options.progressCurveWeighting}
+            onChange={v => onChange({ progressCurveWeighting: v as ProgressCurveWeighting })}
+            options={[
+              { value: 'workDays', label: t('tableReports.options.weighting_workDays') },
+              { value: 'cost', label: t('tableReports.options.weighting_cost') },
+            ]}
+          />
+        </div>
+      );
       break;
     case 'health':
       body = (

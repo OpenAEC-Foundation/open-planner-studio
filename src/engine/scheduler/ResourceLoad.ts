@@ -230,7 +230,7 @@ export function computeResourceLoad(
   projectCalendar: WorkCalendar,
   resourceCalendars: WorkCalendar[],
   options: LoadOptions,
-  onAssignmentLoad?: (assignment: ResourceAssignment, daily: { isos: readonly string[]; units: readonly number[] }) => void,
+  onAssignmentLoad?: (assignment: ResourceAssignment, daily: { isos: readonly string[]; units: readonly number[] }, hours: number) => void,
 ): ResourceLoadResult {
   const load: Record<string, DailyLoad> = {};
   const capacity: Record<string, DailyLoad> = {};
@@ -259,7 +259,6 @@ export function computeResourceLoad(
     const daily = assignmentDaily(task, a, taskEngine, contour, placed);
     const { isos: workDayIsos, units: days } = daily;
     if (days.length === 0) continue;
-    onAssignmentLoad?.(a, daily);
 
     if (!load[a.resourceId]) load[a.resourceId] = {};
     const bucket = load[a.resourceId];
@@ -270,7 +269,9 @@ export function computeResourceLoad(
       units += days[i];
     }
     const work = placed ? assignmentPlacementWork(days, placed.days, contour, taskEngine.hoursPerDay * 60) : units;
-    hours[a.resourceId] = (hours[a.resourceId] ?? 0) + work * taskEngine.hoursPerDay;
+    const assignmentHours = work * taskEngine.hoursPerDay;
+    hours[a.resourceId] = (hours[a.resourceId] ?? 0) + assignmentHours;
+    onAssignmentLoad?.(a, daily, assignmentHours);
   }
 
   for (const resource of resources) {

@@ -196,7 +196,10 @@
       "includeCompleted": "Voltooide taken meenemen",
       "wbsLevel": "Niveau:",
       "wbsLevelAll": "Volledige WBS",
-      "includeActivities": "Activiteiten tonen"
+      "includeActivities": "Activiteiten tonen",
+      "weighting": "Weging:",
+      "weighting_workDays": "Werkdagen",
+      "weighting_cost": "Kosten"
     },
     "periodPresets": {
       "nextWeek": "Volgende week",
@@ -395,9 +398,13 @@
     },
     "progressCurve": {
       "title": "Voortgangscurve",
+      "costSubtitle": "Gewogen naar kosten",
       "kpiComplete": "Gereed",
       "kpiPlanned_baseline": "gepland {{value}}",
       "kpiPlanned_current": "gepland {{value}} (huidige planning)",
+      "kpiEarnedCost": "Verdiende kosten",
+      "kpiCostDetail": "gepland {{planned}} van {{total}}",
+      "totalCost": "Totale kosten",
       "kpiLate": "Te laat",
       "kpiLateCritical": "waarvan kritiek: {{value}}",
       "kpiNegativeFloat": "Negatieve speling",
@@ -415,9 +422,13 @@
       "seriesEarly": "Vroegste data",
       "band": "Doelband: vroegste tot laatste data",
       "actualFootnote": "De werkelijke curve is benaderd: per taak lineair van de werkelijke start tot de huidige voltooiing.",
+      "costFootnote": "100% = de totale kosten ({{total}}).",
       "emptyChart": "Geen taken met een duur: er is geen curve te tekenen.",
+      "noCostChart": "Dit project heeft geen kosten: er is geen kostencurve te tekenen.",
       "noBaselineNote": "Geen actieve baseline: er is geen geplande curve. Gepland komt uit de huidige planning.",
       "noProgressNote": "Nog geen voortgang ingevoerd: de werkelijke curve ligt op 0%.",
+      "noCostNote": "Dit project heeft geen kosten. Geef resources een uurtarief of wijs een kostenresource met een bedrag toe, of kies bij Weging: Werkdagen.",
+      "noCostKpi": "geen kosten",
       "riskHeading": "Risicotaken: te laat of negatieve speling",
       "riskEmpty": "Geen taken te laat en geen negatieve speling."
     }
