@@ -3,12 +3,12 @@ import type { Task } from '@/types/task';
 import { flattenOrder } from '@/utils/wbs';
 import { signedWorkDaysBetween } from '@/engine/variance';
 import { descendantLeaves, isSummaryProgressDerived, summaryProgressOf } from '@/engine/scheduler/summaryProgress';
-import { parseDate, parseInstant } from '@/utils/dateUtils';
+import { MS_PER_DAY, dayOf, parseDate, parseInstant } from '@/utils/dateUtils';
 import { isDateOnly } from '@/engine/calendar/workdayRules';
 import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { projectTasksOf } from './reportTaskScope';
 import {
-  type ReportContext, dayOf, round1, durationDays, durationMeasure, taskHoursPerDay, makeEngineCache, progressState,
+  type ReportContext, round1, durationDays, durationMeasure, taskHoursPerDay, makeEngineCache, progressState,
   taskDepths, taskFinish, taskStart,
 } from './reportCommon';
 
@@ -122,6 +122,6 @@ function leafSpan(leaves: readonly Task[]): { start: string; finish: string } | 
 function spanWorkDays(eng: CalendarEngine, span: { start: string; finish: string }): number {
   if (!eng.isHourMode) return eng.workDaysBetween(parseDate(dayOf(span.start)), parseDate(dayOf(span.finish)));
   const from = isDateOnly(span.start) ? parseDate(span.start) : parseInstant(span.start);
-  const to = isDateOnly(span.finish) ? new Date(parseDate(span.finish).getTime() + 86_400_000) : parseInstant(span.finish);
+  const to = isDateOnly(span.finish) ? new Date(parseDate(span.finish).getTime() + MS_PER_DAY) : parseInstant(span.finish);
   return to > from ? round1(eng.workMinutesBetween(from, to) / (eng.hoursPerDay * 60)) : 0;
 }

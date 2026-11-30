@@ -30,14 +30,14 @@ export function isTableReportType(type: ReportType): boolean {
 
 export type ReportTaskSource = { kind: 'all' } | { kind: 'view' } | { kind: 'layout'; id: string };
 
-export const TABLE_REPORT_TASK_SOURCE_KEYS = {
+const TABLE_REPORT_TASK_SOURCE_KEYS = {
   lookAhead: 'lookAheadTaskSource',
   critical: 'criticalTaskSource',
   progress: 'progressTaskSource',
   resourceAssignments: 'resourceAssignmentTaskSource',
   wbsSummary: 'wbsSummaryTaskSource',
 } as const satisfies Partial<Record<ReportType, string>>;
-export type TableReportTaskSourceKey = (typeof TABLE_REPORT_TASK_SOURCE_KEYS)[keyof typeof TABLE_REPORT_TASK_SOURCE_KEYS];
+type TableReportTaskSourceKey = (typeof TABLE_REPORT_TASK_SOURCE_KEYS)[keyof typeof TABLE_REPORT_TASK_SOURCE_KEYS];
 
 export function tableReportTaskSourceKey(type: ReportType): TableReportTaskSourceKey | undefined {
   return (TABLE_REPORT_TASK_SOURCE_KEYS as Partial<Record<ReportType, TableReportTaskSourceKey>>)[type];
@@ -254,7 +254,7 @@ function legacyWeeksPeriod(raw: unknown, direction: 'next' | 'last', zeroIsProje
 
 const LOAD_BUCKETS: readonly ResourceLoadingBucket[] = ['week', 'month'];
 
-export function parseReportTaskSource(raw: unknown): ReportTaskSource {
+function parseReportTaskSource(raw: unknown): ReportTaskSource {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { kind: 'all' };
   const s = raw as Record<string, unknown>;
   if (s.kind === 'view') return { kind: 'view' };

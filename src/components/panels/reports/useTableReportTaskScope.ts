@@ -11,7 +11,7 @@ import { useReportLayouts } from '../reportStudio/useReportLayouts';
 
 export type TableReportScopeLabel = { kind: 'view' } | { kind: 'layout'; name: string };
 
-export interface TableReportTaskScope {
+interface TableReportTaskScope {
   filter: FilterNode | null;
   viewCtx: ViewContext;
   label: TableReportScopeLabel | null;
@@ -22,7 +22,7 @@ export function useFilterLayouts(): { layouts: Layout[]; loaded: boolean } {
   return useMemo(() => ({ layouts: layouts.filter(layout => !!layout.filter), loaded }), [layouts, loaded]);
 }
 
-export function tableReportTaskSource(reportType: ReportType, options: TableReportOptions): ReportTaskSource {
+function tableReportTaskSource(reportType: ReportType, options: TableReportOptions): ReportTaskSource {
   const key = tableReportTaskSourceKey(reportType);
   return key ? options[key] : { kind: 'all' };
 }
