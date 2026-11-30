@@ -3,7 +3,7 @@ import type { Resource, ResourceAssignment, ResourceCurve } from '@/types/resour
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import type { WorkRule } from '@/types/workRule';
-import type { DurationDisplay, TimeNotation } from '@/types/view';
+import type { DurationDisplay, TimeNotation } from '@/types/display';
 import type { TaskRelationIndex } from '@/engine/taskGrid/relationIndex';
 
 export type TaskGridSurfaceId = 'gantt-task-grid' | 'full-task-grid';

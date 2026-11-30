@@ -6,16 +6,10 @@ import type { WorkCalendar } from '@/types/calendar';
 
 const S = () => useAppStore.getState();
 const N = () => S().ui.notifications;
-const diffs: string[] = [];
-let checks = 0;
-const eq = (label: string, got: unknown, want: unknown) => {
-  checks++;
-  if (JSON.stringify(got) !== JSON.stringify(want)) {
-    diffs.push(`${label}: verwacht ${JSON.stringify(want)}, kreeg ${JSON.stringify(got)}`);
-  }
-};
+import { createCheckKit } from './checkKit';
+const { diffs, eq, addCheck, finish } = createCheckKit();
 const truthy = (label: string, got: boolean) => {
-  checks++;
+  addCheck();
   if (!got) diffs.push(`${label}: verwacht waar, kreeg onwaar`);
 };
 const clearAll = () => { for (const n of [...N()]) S().dismissNotification(n.id); };
@@ -180,12 +174,4 @@ eq('62 klem en solver kiezen hetzelfde moment (anker = door setProject herbereke
 eq('63 scalaire kalender, dagtaak: kale datum zonder tijd (ongewijzigd)',
   S().tasks.find(t => t.id === tSd)?.time.scheduleStart, "2026-08-17T07:00");
 eq('64 melding telt beide geklemde ankers', N()[0]?.params, { count: 2 });
-
-if (diffs.length === 0) {
-  console.log(`OK  project-start-anchor: alle checks groen (${checks})`);
-  process.exit(0);
-} else {
-  console.log(`XX  project-start-anchor: ${diffs.length} afwijking(en) van ${checks}`);
-  for (const d of diffs) console.log(`   - ${d}`);
-  process.exit(1);
-}
+finish('project-start-anchor');

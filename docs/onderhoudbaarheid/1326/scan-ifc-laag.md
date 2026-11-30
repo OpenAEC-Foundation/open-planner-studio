@@ -48,6 +48,7 @@ Beide gebruiken `splitStepArgs` uit `stepScanner.ts` voor de args. De regex is 1
 Beide splitsen STEP-args op komma's op depth 0, met quote-awareness. De ifcReader-versie is iets eleganter (gebruikt `stepStringEnd`), de stepScanner-versie heeft eigen `inString` state. `splitArgs(` wordt 4× aangeroepen in `ifcReader.ts`.
 
 **Refactorvoorstel:** één implementatie in `stepLexical.ts` of `stepScanner.ts` die beide paden bedient; `ifcReader` importeert `splitStepArgs`.
+**Voorwaarde (review #1426 round 2):** de gedeelde tokenizer moet beide string-modi behouden — de encoded-string modus van `ifcReader` (`literalStrings = false`, waarin `\S\` de apostrof-quote verschuift) én de legacy literal-string modus. Voorbeeld dat pariteit moet halen: args `'a\S\',b',42` → in encoded-modus blijft de eerste komma ín de string en is `42` het tweede argument; de scanner splitst bij de verkeerde komma. Voeg hiervoor een parity-case met de verschoven apostrof toe aan de tokenizer-checks.
 
 ---
 

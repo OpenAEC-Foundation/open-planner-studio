@@ -7,7 +7,7 @@ import { Task, TaskConstraint, ConstraintType } from '@/types/task';
 import type { P6ActivityType, P6CompletePctType, P6DurationType } from '@/types/task';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { effHoursPerDay } from '@/utils/taskDuration';
-import { Sequence, SequenceType, seqTypeFromAbbrev } from '@/types/sequence';
+import { Sequence, SequenceType } from '@/types/sequence';
 import { Resource, ResourceAssignment, ResourceType, ResourceCurve } from '@/types/resource';
 import { Project } from '@/types/project';
 import { WorkCalendar, Holiday, WorkingException } from '@/types/calendar';
@@ -139,8 +139,15 @@ function p6ActivityCompletionPercent(actEl: Element, writtenByOps: boolean): num
 
 const P6_LINK_TYPE_BY_NAME: Record<string, SequenceType> = invertRecord(P6_LINK_TYPE);
 
+const P6_LEGACY_SEQUENCE_TYPE: Readonly<Record<string, SequenceType>> = {
+  PR_FS: 'FINISH_START',
+  PR_FF: 'FINISH_FINISH',
+  PR_SS: 'START_START',
+  PR_SF: 'START_FINISH',
+};
+
 function sequenceTypeFromP6Token(token: string): SequenceType {
-  return P6_LINK_TYPE_BY_NAME[token] ?? seqTypeFromAbbrev(token.replace(/^PR_/, '')) ?? 'FINISH_START';
+  return P6_LINK_TYPE_BY_NAME[token] ?? P6_LEGACY_SEQUENCE_TYPE[token] ?? 'FINISH_START';
 }
 
 const P6_DURATION_FIELDS = { duration: 'PlannedDuration', remaining: 'RemainingDuration' } as const;
