@@ -767,12 +767,4 @@ if (stillRetry !== retrySingle) {
 }
 openings[1]!.request.result.onversionchange?.();
 
-if (diffs.length === 0) {
-  console.log(`OK  recovery-web-hold: alle checks groen (${checks})`);
-  process.exit(0);
-} else {
-  console.log(`XX  recovery-web-hold: ${diffs.length} afwijking(en) van ${checks}`);
-  for (const d of diffs) console.log(`   - ${d}`);
-  process.exit(1);
-}
 finish('recovery-web-hold');
