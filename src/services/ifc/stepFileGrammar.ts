@@ -1,6 +1,9 @@
 import { StepStringState, isStepControl, stepString } from './stepLexical';
 import { IFC_BUILDING_MODEL_TYPES } from './ifcBuildingModelTypes';
 import { MODEL_TYPE_FNV_OFFSET, MODEL_TYPE_FNV_PRIME, MODEL_TYPE_MAX_LENGTH, isModelTypeHash } from './stepModelTypes';
+import { StepInstanceRecords, type StepEntity, type StepInstanceReader } from './stepInstanceRecords';
+
+export type { StepEntity } from './stepInstanceRecords';
 
 const QUOTE = 0x27;
 const DQUOTE = 0x22;
@@ -37,9 +40,6 @@ const isWordChar = (u: number) => isUpper(u) || isDigit(u)
 const WORD_MAX = 1 << 20;
 const WORD_TEXT_CHUNK = 1 << 13;
 const DEPTH_MAX = 4096;
-const INSTANCE_BUDGET = 80 * 1024 * 1024;
-const INSTANCE_OVERHEAD = 128;
-const ARGUMENT_OVERHEAD = 40;
 const PLAIN_STRING_BODY = /[^'\\]*'/y;
 const PLAIN_VALUE_WORD = /[+-]?[0-9]+(?:\.[0-9]*(?:[Ee][+-]?[0-9]+)?)?|\.[A-Za-z_][A-Za-z_0-9]*\./y;
 const HEADER_ENTITIES: readonly (readonly [string, number])[] = [['FILE_DESCRIPTION', 2], ['FILE_NAME', 7], ['FILE_SCHEMA', 1]];
@@ -69,20 +69,12 @@ const enum W { Keyword, Name, Enum, Number, Dollar, Star, Bad }
 
 type StepGrammarState = 'running' | 'valid' | 'failed';
 export type StepGrammarRunMode = 'fast' | 'step';
-type StepInstanceReader = (span: string) => StepEntity | undefined;
 type StepSectionEndTest = (keywordAt: number, semicolonAt: number) => boolean;
 
 interface StepInstanceRecording {
   dataAt: number;
   read: StepInstanceReader;
   endsReading: StepSectionEndTest;
-}
-
-export interface StepEntity {
-  id: string;
-  type: string;
-  args: string[];
-  raw: string;
 }
 
 function plainValueEnd(text: string, at: number, c: number): number {
@@ -107,18 +99,16 @@ export class StepFileGrammar {
   dataSections = 0;
   model = false;
   failedAt = -1;
-  private entities: StepEntity[] | undefined;
+  private instanceRecords: StepInstanceRecords | undefined;
   private collecting = false;
-  private instanceBudget = INSTANCE_BUDGET;
   private sectionTokenAt = -1;
   private text = '';
   private instStart = -1;
   private instIdEnd = -1;
-  private instType = '';
-  private readonly typeNames = new Map<number | string, string>();
+  private instTypeAt = -1;
+  private instFirstArg = -1;
   private instArgStart = -1;
-  private instArgCount = 0;
-  private readonly instArgs: string[] = [];
+  private instArgFrom = 0;
   private instComplex = false;
   private instExotic = false;
   private wordGap = false;
@@ -482,24 +472,17 @@ export class StepFileGrammar {
     return true;
   }
 
-  private typeName(): string {
-    const known = this.typeNames.get(this.wordHash);
-    if (known !== undefined && this.wordIs(known)) return known;
-    const name = this.wordText();
-    this.typeNames.set(this.wordHash, name);
-    return name;
-  }
-
   private isModelWord(): boolean {
     if (this.wordLength > MODEL_TYPE_MAX_LENGTH || !isModelTypeHash(this.wordHash)) return false;
     return IFC_BUILDING_MODEL_TYPES.has(this.wordText());
   }
 
   private beginInstance(at: number, idEnd: number, exotic: boolean): void {
-    if (!this.collecting || !this.reserveInstanceSpace(INSTANCE_OVERHEAD + 2 * (idEnd - at))) return;
+    if (!this.collecting) return;
     this.instStart = at;
     this.instIdEnd = idEnd;
-    this.instType = '';
+    this.instTypeAt = -1;
+    this.instFirstArg = -1;
     this.instArgStart = -1;
     this.instComplex = false;
     this.instExotic = exotic;
@@ -550,15 +533,11 @@ export class StepFileGrammar {
 
     this.beginInstance(at, idEnd, false);
     const type = text.slice(typeAt, open);
-    const cached = this.typeNames.get(type);
-    if (cached === undefined && !this.model && IFC_BUILDING_MODEL_TYPES.has(type)) {
+    if (!this.model && type.length <= MODEL_TYPE_MAX_LENGTH && IFC_BUILDING_MODEL_TYPES.has(type)) {
       this.model = true;
       this.stopCollecting();
     }
-    if (this.instStart >= 0 && this.reserveInstanceSpace(2 * type.length)) {
-      if (cached === undefined) this.typeNames.set(type, type);
-      this.instType = cached ?? type;
-    }
+    this.instTypeAt = typeAt;
     this.meta = this.dataSections !== 1 ? undefined : type === 'IFCAPPLICATION' ? 'application'
       : type === 'IFCPROPERTYSET' ? 'pset' : undefined;
     this.appVersion = false;
@@ -590,8 +569,8 @@ export class StepFileGrammar {
       case P.InstVal:
       case P.ComplexNext:
         if (kind !== W.Keyword) { this.fail(at); return; }
-        if (this.p === P.InstVal && this.instStart >= 0 && this.reserveInstanceSpace(2 * this.wordLength)) {
-          this.instType = this.typeName();
+        if (this.p === P.InstVal && this.instStart >= 0) {
+          this.instTypeAt = at;
           for (let k = 0; k < this.wordLength; k++) {
             const w = this.word[k];
             if (!(w >= 0x30 && w <= 0x39) && !(w >= 0x41 && w <= 0x5a) && w !== 0x5f) { this.instExotic = true; break; }
@@ -728,9 +707,10 @@ export class StepFileGrammar {
   }
 
   private openRecord(at: number): void {
-    if (this.instStart >= 0 && !this.instComplex) {
+    if (this.instStart >= 0 && !this.instComplex && this.instanceRecords !== undefined) {
+      this.instFirstArg = at + 1;
       this.instArgStart = at + 1;
-      this.instArgCount = 0;
+      this.instArgFrom = this.instanceRecords.argumentCount;
     }
     this.p = P.Params;
     this.x = X.ValueOrClose;
@@ -855,10 +835,8 @@ export class StepFileGrammar {
   }
 
   private recordArgument(at: number, last: boolean, plainStart: number): void {
-    if (this.instArgStart < 0 || !this.reserveInstanceSpace(ARGUMENT_OVERHEAD + 2 * (at - this.instArgStart))) return;
-    const span = this.text.slice(this.instArgStart, at);
-    const arg = plainStart === this.instArgStart ? span : span.trim();
-    if (!last || arg.length > 0) this.instArgs[this.instArgCount++] = arg;
+    if (this.instArgStart < 0 || this.instExotic || (last && this.instArgStart === at)) return;
+    if (!this.instanceRecords?.appendArgument(at, plainStart === this.instArgStart)) { this.stopCollecting(); return; }
     this.instArgStart = at + 1;
   }
 
@@ -891,45 +869,28 @@ export class StepFileGrammar {
   }
 
   private recordInstance(at: number): void {
-    const text = this.text;
-    const entities = this.entities;
-    if (entities === undefined) return;
-    if (!this.instExotic) {
-      entities.push({
-        id: text.slice(this.instStart + 1, this.instIdEnd),
-        type: this.instType,
-        args: this.instArgs.slice(0, this.instArgCount),
-        raw: text.slice(this.instStart, at + 1),
-      });
-      return;
+    const records = this.instanceRecords;
+    if (records === undefined) return;
+    if (this.instExotic) {
+      records.rewindArguments(this.instArgFrom);
+      if (!records.append(this.instStart, at + 1, 0, 0, 0, 0)) this.stopCollecting();
+    } else if (!records.append(this.instStart, at + 1, this.instIdEnd, this.instTypeAt, this.instFirstArg, this.instArgFrom)) {
+      this.stopCollecting();
     }
-    if (!this.reserveInstanceSpace(2 * (at + 1 - this.instStart))) return;
-    const entity = this.recording?.read(text.slice(this.instStart, at + 1));
-    if (entity !== undefined) entities.push(entity);
   }
 
   takeInstances(): StepEntity[] | undefined {
     if (this.result !== 'valid') return undefined;
-    const entities = this.entities;
+    const records = this.instanceRecords;
     this.stopCollecting();
-    return entities;
-  }
-
-  private reserveInstanceSpace(cost: number): boolean {
-    this.instanceBudget -= cost;
-    if (this.instanceBudget >= 0) return true;
-    this.stopCollecting();
-    return false;
+    return this.recording === undefined ? undefined : records?.take(this.text, this.recording.read);
   }
 
   private stopCollecting(): void {
     this.collecting = false;
     this.instStart = -1;
-    this.instType = '';
     this.instArgStart = -1;
-    this.instArgs.length = 0;
-    this.entities = undefined;
-    this.typeNames.clear();
+    this.instanceRecords = undefined;
   }
 
   private noteUri(): void {
@@ -944,7 +905,7 @@ export class StepFileGrammar {
     this.p = P.Stmt;
     if (this.recording?.dataAt === this.sectionTokenAt && !this.model && !this.uriInData) {
       this.collecting = true;
-      this.entities = [];
+      this.instanceRecords = new StepInstanceRecords();
     }
   }
 }

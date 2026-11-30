@@ -171,13 +171,13 @@ eq('geen DATA-sectie', reason(showcase.slice(0, showcase.indexOf('\nDATA;') + 1)
 eq('alleen een sectiekop DATA(…): geen datasectie, zoals main', reason(showcase.replace('\nDATA;\n', "\nDATA('deel 1',('IFC4X3_ADD2'));\n")), 'no-data-section');
 const broken = task52('\n#999998=IFCREAL(1E5);\n#52=IFCTASK(');
 eq('een bestand buiten de grammatica: de grammatica keurt het af', readStepGrammar(broken).state, 'failed');
-eq('een bestand buiten de grammatica: de verzamelde instanties zijn vrijgegeven', readStepGrammar(broken)['entities']?.length ?? 0, 0);
+eq('een bestand buiten de grammatica: de verzamelde instanties zijn vrijgegeven', readStepGrammar(broken)['instanceRecords']?.length ?? 0, 0);
 sameAsClassicLoop('een bestand buiten de grammatica', broken);
 eq('een bestand buiten de grammatica opent zoals voorheen met de lus', readIFC(broken).tasks.length, 260);
 
 const afterClassicEnd = showcase.slice(0, closing) + 'ENDSEC;\nDATA;\n#3000000=IFCREAL(1.0);\n' + showcase.slice(closing);
 eq('het record na de letterlijke ENDSEC wordt niet bewaard',
-  readStepGrammar(afterClassicEnd)['entities']?.length, readStepGrammar(showcase)['entities']?.length);
+  readStepGrammar(afterClassicEnd)['instanceRecords']?.length, readStepGrammar(showcase)['instanceRecords']?.length);
 const beforeClassicStart = showcase.replace('\nDATA;\n', "\nDATA('eerste',('IFC4X3_ADD2'));\n#3000000=IFCREAL(1.0);\nENDSEC;\nDATA;\n");
 sameAsClassicLoop('na een eerste sectie zonder letterlijke DATA begint de inzameling bij DATA;', beforeClassicStart, true);
 
@@ -218,6 +218,9 @@ eq('de fuzz loopt meestal via de grammatica', viaGrammar > fuzzCount / 4, true);
 
 const shortFile = (records: string) => "ISO-10303-21;HEADER;FILE_DESCRIPTION(('x'),'2;1');"
   + "FILE_NAME('x','',$,$,$,$,$);FILE_SCHEMA(('IFC4'));ENDSEC;DATA;" + records + 'ENDSEC;END-ISO-10303-21;';
+const compact = readStepGrammar(shortFile('#1=IFCREAL(1.0,$,*,#1);'.repeat(600_000)))['instanceRecords'];
+eq('600.000 gewone instanties behouden hun index', compact?.length, 600_000);
+eq('600.000 gewone instanties gebruiken hoogstens 26 MiB aan posities', (compact?.bytes ?? Infinity) <= 26 * 1024 * 1024, true);
 const testRecords = [
   "#1=_A01($,*,#0001,+010,-002,13.,-2.0E-08,1.2e+3,.Enum_1.,'tekst','',('t',#1),IFCREAL(1.));",
   "#0001=ifcreal(1.);#2=IFC-DING('x');#3=!IFC_EXT(*);",
