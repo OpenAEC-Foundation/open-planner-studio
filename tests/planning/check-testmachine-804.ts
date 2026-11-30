@@ -1021,6 +1021,44 @@ async function main(): Promise<void> {
     assert.equal(K.throwSignature('ifc-export', fout, ctx).message, 'Error: scan @edit-1-tasks-0');
   });
 
+  await check('R4.6 een melding met de GlobalId van een nieuw object is over replays gelijk', () => {
+    const melding = (guid: string) => {
+      const u = leegUitkomst();
+      u.openOk = true;
+      u.ankers.guids.set(guid, 'task_@edit-0-tasks-tmp-a');
+      u.exportCode = 'INTERNAL';
+      u.exportError = `taak ${guid} kon niet worden geschreven`;
+      return signatureVan(u);
+    };
+    const a = melding('1aBcDeFgHiJkLmNoPqRsTu'), b = melding('2zYxWvUtSrQpOnMlKjIhGf');
+    assert.ok(zelfdeSignature(a, b), `${a?.message} / ${b?.message}`);
+    assert.equal(a!.message, 'taak task_@edit-0-tasks-tmp-a kon niet worden geschreven');
+  });
+
+  await check('R4.7 een resource die van ouder wisselt moet de gemengde Nests met een vreemde ouder verlaten', () => {
+    const bytes = latin1Bytes([
+      'ISO-10303-21;', 'HEADER;', "FILE_DESCRIPTION((''),'2;1');", "FILE_NAME('','',(''),(''),'','','');",
+      "FILE_SCHEMA(('IFC4X3_ADD2'));", 'ENDSEC;', 'DATA;',
+      "#1=IFCCREWRESOURCE('0aaaaaaaaaaaaaaaaaaaaa',$,'A',$,$,$,$,$,$,$,$);",
+      "#2=IFCCREWRESOURCE('0bbbbbbbbbbbbbbbbbbbbb',$,'B',$,$,$,$,$,$,$,$);",
+      "#3=IFCTASK('0ccccccccccccccccccccc',$,'T',$,$,$,$,$,$,.F.,$,$,$);",
+      "#4=IFCBUILDING('0ddddddddddddddddddddd',$,'Gebouw',$,$,$,$,$,$,$,$,$);",
+      "#5=IFCRELNESTS('0eeeeeeeeeeeeeeeeeeeee',$,$,$,#4,(#1,#2,#3));",
+      'ENDSEC;', 'END-ISO-10303-21;', '',
+    ].join('\n'));
+    const stand = (ouderR1: string | undefined, ouderT: string | null) => ({
+      tasks: [{ id: 't', parentId: ouderT, childIds: [] }],
+      resources: [{ id: 'r1', parentId: ouderR1 }, { id: 'r2', parentId: 'g' }],
+      assignments: [],
+      calendar: { id: 'c' },
+    }) as unknown as K.PlanningStand;
+    const bron: K.VertrekBron = { bytes, stepIds: { 'res:r1': 1, 'res:r2': 2, 'task:t': 3 }, opened: stand('g', null) };
+    const recht = K.vertrekrechten(bron, stand('h', null));
+    assert.deepEqual([...(recht.moet.get(5) ?? [])], [1]);
+    assert.deepEqual([...K.vertrekrechten(bron, stand('g', 'p')).moet.get(5) ?? []], [3]);
+    assert.equal(K.vertrekrechten(bron, stand('g', null)).moet.size, 0);
+  });
+
   console.log(`testmachine-804 zelftests: ${passed} geslaagd, ${failedCount} fouten`);
   if (failedCount) process.exitCode = 1;
 }

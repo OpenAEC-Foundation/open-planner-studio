@@ -996,10 +996,10 @@ function vervangLangsteEerst(tekst: string, vervanging: ReadonlyMap<string, stri
 
 function stabieleReden(melding: string | null, context: string | ReplayContext): string | null {
   if (!melding) return melding;
-  const { rondeMap, domein } = typeof context === 'string'
-    ? { rondeMap: context, domein: new Map<string, string>() }
-    : { rondeMap: context.rondeMap, domein: context.ankers.domein };
-  return vervangLangsteEerst(rondeMap ? melding.split(rondeMap).join('<ronde>') : melding, domein);
+  const { rondeMap, vervanging } = typeof context === 'string'
+    ? { rondeMap: context, vervanging: new Map<string, string>() }
+    : { rondeMap: context.rondeMap, vervanging: new Map([...context.ankers.domein, ...context.ankers.guids]) };
+  return vervangLangsteEerst(rondeMap ? melding.split(rondeMap).join('<ronde>') : melding, vervanging);
 }
 
 export function throwSignature(fase: string, err: unknown, context: string | ReplayContext = ''): FaalSignature {
@@ -1035,7 +1035,7 @@ function planningZicht(stand: PlanningStand) {
   for (const a of stand.assignments) inzet.set(a.taskId, [...(inzet.get(a.taskId) ?? []), a.resourceId]);
   return {
     bestaat: (o: PlanningObject) => (o.soort === 'task' ? taken.has(o.id) : o.soort === 'res' ? ploegen.has(o.id) : true),
-    ouder: (taak: string) => taken.get(taak)?.parentId ?? null,
+    ouder: (o: PlanningObject) => (o.soort === 'task' ? taken.get(o.id)?.parentId : o.soort === 'res' ? ploegen.get(o.id)?.parentId : undefined) ?? null,
     kinderen: (taak: string): readonly string[] => taken.get(taak)?.childIds ?? [],
     ingezet: (taak: string): readonly string[] => inzet.get(taak) ?? [],
     kalender: (o: PlanningObject) => (o.soort === 'task' ? taken.get(o.id)?.calendarId : o.soort === 'res' ? ploegen.get(o.id)?.calendarId : undefined) ?? stand.calendar.id,
@@ -1086,10 +1086,10 @@ export function vertrekrechten(bron: VertrekBron, eind: PlanningStand): Vertrekr
     };
     if (type === 'IFCRELNESTS' && eigenaar?.soort === 'task') {
       const p = eigenaar.id;
-      zet(moet, o => o.soort === 'task' && was.ouder(o.id) === p && nu.ouder(o.id) !== p);
+      zet(moet, o => o.soort === 'task' && was.ouder(o) === p && nu.ouder(o) !== p);
       if (!zelfdeVolgorde(was.kinderen(p), nu.kinderen(p))) zet(mag, o => o.soort === 'task');
     } else if (type === 'IFCRELNESTS') {
-      zet(moet, o => o.soort === 'task' && was.ouder(o.id) !== nu.ouder(o.id));
+      zet(moet, o => o.soort !== 'cal' && was.ouder(o) !== nu.ouder(o));
     } else if (type === 'IFCRELASSIGNSTOPROCESS' && eigenaar?.soort === 'task') {
       const p = eigenaar.id;
       zet(moet, o => o.soort === 'res' && aantalIn(was.ingezet(p), o.id) !== aantalIn(nu.ingezet(p), o.id));
@@ -1309,7 +1309,7 @@ export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
       const voorEdit = st();
       const r = await callTool(hostA, edit.tool, losEditArgs(edit, voorEdit));
       onthoudNieuweObjecten(basis.ankers, voorEdit, st(), edit, r);
-      const canonNa = canonTekst(st());
+      const canonNa = canonTekst(st(), basis.ankers);
       const toegepast = r.ok && canonNa !== canonVóór;
       basis.editResultaten.push({
         tool: edit.tool, args: edit.args, ok: r.ok, code: r.code, error: r.error,
