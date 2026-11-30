@@ -95,7 +95,7 @@ test('layoutknop: Voltooide verbergen haalt afgeronde taken met één klik weg e
 
   await page.locator(RESOURCE_DIAGRAM).click();
   await expect(button).toHaveClass(/active/);
-  await expect(page.locator('[data-grid-group-cell]')).toHaveCount(2);
+  await expect(page.locator('[data-grid-group-cell]')).toHaveCount(3);
   await page.locator(RESOURCE_DIAGRAM).click();
 
   await button.click();
