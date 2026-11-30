@@ -57,7 +57,7 @@ export const RELATIONS_PANEL_PARITY: readonly ParityRow[] = [
     id: 'external-crud',
     requirement: 'Externe relaties toevoegen, bekijken, vernieuwen en verwijderen',
     registry: [{ file: 'src/engine/taskGrid/taskColumnRegistry.ts', needle: "id: 'relation.externalTechnical'" }],
-    planner: [{ file: 'src/state/slices/taskSlice.ts', needle: 'removeExternalLink:' }, { file: 'src/state/slices/fileSlice.ts', needle: 'refreshAllExternalAnchors:' }],
+    planner: [{ file: 'src/state/slices/taskSlice.ts', needle: 'removeExternalLink:' }, { file: 'src/state/slices/fileSlice/index.ts', needle: 'refreshAllExternalAnchors:' }],
     ribbon: [{ file: 'src/components/layout/Ribbon/ribbonWidgets.tsx', needle: "key: 'addExternal'" }, { file: 'src/components/layout/Ribbon/ribbonWidgets.tsx', needle: "key: 'refreshExternal'" }],
     automatedChecks: [{ file: 'tests/planning/check-external-link-edit.ts', needle: 'addExternalLink' }, { file: 'tests/planning/check-relation-cell-editor.ts', needle: 'rechtsklik op de externe token' }],
     evidenceId: 'external-crud',
