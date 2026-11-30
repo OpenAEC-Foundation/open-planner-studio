@@ -47,7 +47,7 @@ ok('interactieve chipbesturing blijft binnen de editor en start geen rijselectie
 ok('de actieve editorpop-over wordt niet door de ellipsiswrapper van de cel afgeknipt',
   /createPortal\(editor, document\.body\)/.test(editor)
     && /\.task-grid-relation-editor\s*\{[\s\S]*?position:\s*fixed/.test(styles)
-    && /window\.addEventListener\('scroll', updatePosition, true\)/.test(editor));
+    && /useWindowResizeScroll\(updatePosition, rawText === undefined\)/.test(editor));
 ok('volledige tekstvervanging blijft een aparte strikte parserroute',
   /relations-raw/.test(editor)
     && /initialText === undefined[\s\S]*directValue: relationTokens/.test(read('src/components/task-grid/TaskCellEditor.tsx')));

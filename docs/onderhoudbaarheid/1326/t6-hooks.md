@@ -41,7 +41,8 @@ Batch binnen de doorlopende architectuur-entropy-reductie #1326. Doel: de duplic
 
 - `npm run typecheck` — groen (EXIT 0)
 - `npm run lint:fast` — groen (EXIT 0; twee initiële `exhaustive-deps`-meldingen opgelost: `commit` in `RelationTypePopover` in `useCallback`, `setInfoVisible` aan de deps in `TaskDurationField`)
-- `node scripts/verify-comments.mjs` — OK, geen nieuw commentaar in 16 gewijzigde bestanden
+- `node scripts/verify-comments.mjs` — OK, geen nieuw commentaar in 17 gewijzigde bestanden
+- `tests/planning/check-relation-cell-editor.ts` — contract-check paste zijn regex aan op de gemigreerde vorm (`useWindowResizeScroll(updatePosition, rawText === undefined)` i.p.v. de letterlijke `window.addEventListener('scroll', …)`; de invariant — popover via portal + `position: fixed` + herpositioneren op window-scroll met capture — is ongewijzigd). Lokaal groen, plus `check-relation-ribbon-trace`, `check-dialog-backdrop`, `check-app-quit-lifecycle`, `check-ext-contract`, `check-ifc-roundtrip`.
 - `node scripts/verify-store-boundaries.mjs` — OK
 - `node scripts/verify-text-roles.mjs` — OK (6 rollen, 584 bestanden)
 - browser-smoke `node scripts/run-browser-tests.mjs tests/browser/smoke.spec.ts` — `2 passed, 1 failed`; de falende test (`#root > div` binnen 5 s zichtbaar) faalt identiek op een schone `origin/main`-worktree in deze omgeving (serverload vertraagt de eerste paint), dus geen regressie van deze branch; de andere twee smoke-tests (incl. Bestand/backstage-interactie) zijn groen.
