@@ -9,7 +9,10 @@ import { bewaarFaal, reserveerUitvoer, UitvoerBotsing } from './artefacten';
 
 function arg(naam: string): string | undefined {
   const i = process.argv.indexOf(naam);
-  return i >= 0 ? process.argv[i + 1] : undefined;
+  if (i < 0) return undefined;
+  const waarde = process.argv[i + 1];
+  if (waarde === undefined || waarde.startsWith('--')) weiger(`${naam} zonder waarde`);
+  return waarde;
 }
 
 const GEBRUIK = 'gebruik: node scripts/run-ts.mjs scripts/testmachine-804/run.ts --seed <0..4294967295> --rounds <1..300> --flags on|off --out <map> [--start <ifc-bestand>]';

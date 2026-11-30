@@ -315,7 +315,7 @@ async function main(): Promise<void> {
     assert.ok(!isVerwachteExportWeigering('VALIDATION', 'A file already exists at ...'));
     assert.ok(isVerwachteBewerkingWeigering('planner_add_dependencies', 'CYCLE', 'circular dependency detected: a → b → a'));
     assert.ok(isVerwachteBewerkingWeigering('planner_move_task', 'VALIDATION', 'cannot place a task under itself or one of its own descendants'));
-    assert.ok(isVerwachteBewerkingWeigering('planner_move_task', 'NOT_FOUND', "task 'x' does not exist"));
+    assert.ok(!isVerwachteBewerkingWeigering('planner_move_task', 'NOT_FOUND', "task 'x' does not exist"), 'de generator raakt nooit iets dat weg is');
     assert.ok(!isVerwachteBewerkingWeigering('planner_move_task', 'INTERNAL', 'circular dependency detected: a → b'));
     assert.ok(!isVerwachteBewerkingWeigering('planner_move_task', 'SCOPE', 'cannot place a task under itself or one of its own descendants'));
   });
@@ -1332,7 +1332,9 @@ async function main(): Promise<void> {
     const V = K.isVerwachteBewerkingWeigering;
     assert.ok(V('planner_move_task', 'CYCLE', 'circular dependency detected: a → b → a'));
     assert.ok(V('planner_add_dependencies', K.ITEMWEIGERING, "a relationship cannot connect task 'x' to itself"));
-    assert.ok(V('planner_update_tasks', 'NOT_FOUND', "task 'x' does not exist"));
+    assert.ok(!V('planner_update_tasks', 'NOT_FOUND', "task 'x' does not exist"));
+    assert.ok(!V('planner_move_task', 'NOT_FOUND', "new parent 'x' does not exist"));
+    assert.ok(!V('planner_add_dependencies', K.ITEMWEIGERING, "successor 'x' does not exist"));
     assert.ok(!V('planner_add_tasks', 'VALIDATION', 'invalid arguments for planner_add_tasks: tasks[0].tempId must start with tmp-'));
     assert.ok(!V('planner_update_calendar', 'CYCLE', 'circular dependency detected: a → b'), 'een bekende reden bij een andere tool telt niet');
     assert.ok(!V('planner_move_task', 'VALIDATION', 'iets anders'), 'een onbekende reden telt niet');
@@ -1412,6 +1414,73 @@ async function main(): Promise<void> {
     assert.equal(samenvatting.perFlags.on.fail, 1);
     assert.deepEqual(samenvatting.fails, ['fail-1.json']);
     assert.ok(existsSync(join(uit, 'fail-1.json')) && readFileSync(join(uit, 'runs.jsonl'), 'utf8').trim().split('\n').length === 1, 'rapporten staan er vóór de exitcode');
+  }));
+
+  await check('R7.1 run.ts --seed 319 --start twee-werkplannen (ronde 0): geen bewerking op een gewiste taak, en de ronde haalt export en heropenen', () => metMap(async map => {
+    const start = join(root, 'tests/fixtures/ifc-foreign/twee-werkplannen.ifc');
+    const u = await speelRonde({ round: 0, rng: mulberry32((319 ^ Math.imul(1, 0x9e3779b9)) >>> 0), werkRoot: map, vlaggen: true, pogingsLabel: 'seed319',
+      start: { soort: 'vreemd', bestand: start, label: 'twee-werkplannen', genSeed: 0, grootte: 0 } });
+    const gewist = u.edits.filter(e => e.tool === 'planner_delete_tasks');
+    assert.ok(gewist.length > 0, `seed 319 wist nog steeds een taak: ${JSON.stringify(u.edits)}`);
+    assert.ok(u.editResultaten.every(e => !K.onverwachteWeigering(e)), JSON.stringify(u.editResultaten));
+    assert.ok(u.exportOk && u.heropenIfcOk && u.ifcxOk && u.heropenIfcxOk, `${JSON.stringify(u.signature)} ${u.exportError} ${u.heropenIfcError}`);
+  }));
+
+  await check('R7.2 de generator raakt in een ronde nooit een taak, relatie of toewijzing die een eerdere bewerking al weghaalde', () => metMap(async map => {
+    const bestanden = ['twee-werkplannen.ifc', 'bonsai-4d.ifc', 'latin1.ifc', 'crlf-commentaar.ifc'].map(n => join(root, 'tests/fixtures/ifc-foreign', n));
+    let rondes = 0, bewerkingen = 0, wissen = 0;
+    const fouten: string[] = [];
+    for (const bestand of bestanden) {
+      for (let seed = 1; seed <= 60; seed++) {
+        const host = await maakHost(map, true);
+        const pad = join(map, `r72-${seed}-${bestand.split('/').pop()}`);
+        copyFileSync(bestand, pad);
+        assert.ok((await callTool(host, 'planner_import_schedule', { path: pad })).ok);
+        const edits = K.genereerEdits(host.app.store.getState(), mulberry32(seed));
+        rondes++;
+        for (const edit of edits) {
+          const r = await callTool(host, edit.tool, losEditArgs(edit, host.app.store.getState()));
+          bewerkingen++;
+          if (edit.tool === 'planner_delete_tasks' && r.ok) wissen++;
+          const redenen = [...(r.ok ? [] : [r.error ?? '']), ...r.itemRejections.map(x => x.reason)];
+          for (const reden of redenen.filter(x => /does not exist/.test(x))) fouten.push(`${bestand.split('/').pop()} seed ${seed} ${edit.tool}: ${reden}`);
+        }
+        rmSync(pad, { force: true });
+      }
+    }
+    assert.deepEqual(fouten, [], `${fouten.length} bewerkingen op iets dat al weg was`);
+    assert.ok(rondes === 240 && wissen > 10 && bewerkingen > 500, `${rondes} rondes, ${bewerkingen} bewerkingen, ${wissen} keer gewist`);
+  }));
+
+  await check('R7.3 een toegepaste bewerking telt als bewerkt, ook als een latere bewerking onverwacht geweigerd wordt', () => metMap(async map => {
+    const ids = await bonsaiIds(map);
+    const u = await speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map, vlaggen: true, pogingsLabel: 'half',
+      start: { soort: 'vreemd', bestand: bonsai, label: 'Bonsai', genSeed: 0, grootte: 0 },
+      edits: [
+        { tool: 'planner_update_tasks', args: { updates: [{ id: ids.t108, fields: { name: 'Wand B hernoemd' } }] } },
+        { tool: 'planner_add_tasks', args: { tasks: [{ tempId: 'ongeldig', name: 'Schemafout', duration: 2 }] } },
+      ] });
+    assert.equal(u.status, 'FAIL');
+    assert.ok(u.editResultaten[0].toegepast, JSON.stringify(u.editResultaten));
+    assert.equal(u.bewerkt, true, 'de eerste bewerking is toegepast');
+  }));
+
+  await check('R7.4 een optie zonder waarde is een gebruiksfout vóór er uitvoer wordt gereserveerd', () => metMap(async map => {
+    const draai = (args: string[]) => spawnSync(process.execPath, ['scripts/run-ts.mjs', 'scripts/testmachine-804/run.ts', ...args],
+      { cwd: root, encoding: 'utf8', timeout: 300_000 });
+    const gevallen: [string, string[]][] = [
+      ['rounds-laatste', ['--seed', '1', '--flags', 'off', '--out', join(map, 'a'), '--rounds']],
+      ['seed-laatste', ['--rounds', '1', '--flags', 'off', '--out', join(map, 'b'), '--seed']],
+      ['flags-laatste', ['--seed', '1', '--rounds', '1', '--out', join(map, 'c'), '--flags']],
+      ['seed-zonder-waarde', ['--seed', '--rounds', '1', '--flags', 'off', '--out', join(map, 'd')]],
+      ['start-laatste', ['--seed', '1', '--rounds', '1', '--flags', 'off', '--out', join(map, 'e'), '--start']],
+    ];
+    for (const [naam, args] of gevallen) {
+      const r = draai(args);
+      assert.equal(r.status, 2, `${naam}: ${r.stdout}\n${r.stderr}`);
+      assert.ok(r.stderr.includes('zonder waarde') && r.stderr.includes('gebruik:'), `${naam}: ${r.stderr}`);
+    }
+    assert.deepEqual(readdirSync(map), [], 'er is niets gereserveerd');
   }));
 
   console.log(`testmachine-804 zelftests: ${passed} geslaagd, ${failedCount} fouten`);

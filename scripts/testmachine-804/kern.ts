@@ -120,16 +120,73 @@ export interface EditSpec {
 
 const SEQ_TYPEN = ['FINISH_START', 'START_START', 'FINISH_FINISH', 'START_FINISH'] as const;
 
+export class GeneratorStand {
+  private readonly weg = new Set<string>();
+  private readonly ouder = new Map<string, string | null>();
+  private readonly ooitOuder = new Set<string>();
+  private readonly seqWeg = new Set<string>();
+  private readonly toewijzingWeg = new Set<string>();
+  private readonly faseGeworden = new Set<string>();
+
+  constructor(private readonly st: AppState) {
+    for (const t of st.tasks) {
+      this.ouder.set(t.id, t.parentId ?? null);
+      if (t.childIds.length > 0) this.ooitOuder.add(t.id);
+    }
+  }
+
+  taken() { return this.st.tasks.filter(t => !this.weg.has(t.id)); }
+  bladeren() { return this.taken().filter(t => !this.ooitOuder.has(t.id)); }
+  seqs() { return this.st.sequences.filter(s => !this.seqWeg.has(s.id) && !this.weg.has(s.predecessorId) && !this.weg.has(s.successorId)); }
+  toewijzingen() {
+    return this.st.assignments.filter(a => !this.weg.has(a.taskId) && !this.faseGeworden.has(a.taskId) && !this.toewijzingWeg.has(`${a.taskId}|${a.resourceId}`));
+  }
+
+  private nakomelingen(id: string): string[] {
+    const uit = [id];
+    for (let i = 0; i < uit.length; i++) for (const [kind, o] of this.ouder) if (o === uit[i] && !this.weg.has(kind)) uit.push(kind);
+    return uit;
+  }
+
+  private wordtOuder(id: string): void {
+    this.ooitOuder.add(id);
+    this.faseGeworden.add(id);
+  }
+
+  pasToe(edit: EditSpec): void {
+    const a = edit.args as Record<string, unknown>;
+    if (edit.tool === 'planner_delete_tasks') {
+      for (const id of a.ids as string[]) for (const n of this.nakomelingen(id)) this.weg.add(n);
+    } else if (edit.tool === 'planner_remove_dependencies') {
+      for (const id of a.ids as string[]) this.seqWeg.add(id);
+    } else if (edit.tool === 'planner_move_task') {
+      const id = a.id as string;
+      const naar = a.newParentId as string | null;
+      if (naar !== null && this.nakomelingen(id).includes(naar)) return;
+      this.ouder.set(id, naar);
+      if (naar !== null) this.wordtOuder(naar);
+    } else if (edit.tool === 'planner_add_tasks') {
+      for (const t of a.tasks as { parentId?: string }[]) if (t.parentId) this.wordtOuder(t.parentId);
+    } else if (edit.tool === 'planner_manage_assignments') {
+      for (const act of a.actions as { action: string; taskId: string; resourceId: string }[]) {
+        if (act.action === 'remove') this.toewijzingWeg.add(`${act.taskId}|${act.resourceId}`);
+      }
+    }
+  }
+}
+
 export function genereerEdits(st: AppState, rng: () => number): EditSpec[] {
-  const taken = st.tasks;
-  const bladeren = taken.filter(t => t.childIds.length === 0);
+  const stand = new GeneratorStand(st);
   const ARTEFACTEN: EditSpec[] = [];
   const aantal = heleGetal(rng, 1, 5);
   const kalenders = [st.calendar, ...st.calendars].map(c => c.id);
   const resources = st.resources.map(r => r.id);
-  const seqs = st.sequences;
-  const toewijzingen = st.assignments;
   for (let i = 0; i < aantal; i++) {
+    if (i > 0) stand.pasToe(ARTEFACTEN[ARTEFACTEN.length - 1]);
+    const taken = stand.taken();
+    const bladeren = stand.bladeren();
+    const seqs = stand.seqs();
+    const toewijzingen = stand.toewijzingen();
     if (taken.length === 0) {
       ARTEFACTEN.push({
         tool: 'planner_add_tasks',
@@ -1046,16 +1103,7 @@ interface WeigerRegel {
   readonly reden: RegExp;
 }
 
-const BESTAAT_NIET = /^(?:task|relationship|assignment|resource|calendar|predecessor|successor) .+ does not exist$/;
-
-const GEGENEREERDE_TOOLS = [
-  'planner_update_tasks', 'planner_move_task', 'planner_add_dependencies', 'planner_update_dependencies',
-  'planner_remove_dependencies', 'planner_add_tasks', 'planner_delete_tasks', 'planner_update_calendar', 'planner_manage_assignments',
-] as const;
-
 export const VERWACHTE_WEIGERINGEN: readonly WeigerRegel[] = [
-  { tools: GEGENEREERDE_TOOLS, code: 'NOT_FOUND', reden: BESTAAT_NIET },
-  { tools: GEGENEREERDE_TOOLS, code: ITEMWEIGERING, reden: BESTAAT_NIET },
   { tools: ['planner_move_task', 'planner_add_dependencies'], code: 'CYCLE', reden: /^circular dependency detected: / },
   { tools: ['planner_move_task'], code: 'VALIDATION', reden: /^cannot place a task under itself or one of its own descendants/ },
   { tools: ['planner_move_task'], code: 'VALIDATION', reden: /^task .+ has resource assignments and would become a phase as a result, but none of the new subtasks may carry assignments/ },
@@ -1465,6 +1513,7 @@ export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
         tool: edit.tool, args: edit.args, ok: r.ok, code: r.code, error: r.error,
         itemRejections: r.itemRejections, toegepast,
       });
+      basis.bewerkt ||= toegepast;
       if (onverwachteWeigering(basis.editResultaten[basis.editResultaten.length - 1])) {
         basis.signature = signatureVan(basis);
         basis.status = 'FAIL';
@@ -1473,7 +1522,6 @@ export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
       }
       canonVóór = canonNa;
     }
-    basis.bewerkt = basis.editResultaten.some(e => e.toegepast);
     fase = 'reken-voor-export';
     injecteer();
     basis.rekenControles.push(rekenControle(await callTool(hostA, 'planner_get_project_info', {}), 'voor-export'));
