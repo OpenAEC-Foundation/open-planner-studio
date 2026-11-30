@@ -8,6 +8,7 @@ import { readIFC } from '@/services/ifc/ifcReader';
 import { readIfcx, writeIfcx } from '@/services/ifc/ifcx';
 import { buildExportIFCInput } from '@/state/ifcSaveInput';
 import { flattenOrder } from '@/utils/wbs';
+import { checkVoltooid } from './checkKit';
 import { cloneDomain, openForeign } from './ifcMergeKern';
 import { loadStore, openInStore } from './ifcAppRoute';
 import { installDeterminism } from './ifcPariteitKern';
@@ -112,3 +113,4 @@ await check('een bron zonder vlag waarvan de codes wel matchen, opent nog steeds
 
 console.log(`WBS-nummering na wissen + opslaan + heropenen: ${passed} geslaagd, ${failed} mislukt.`);
 if (failed) process.exitCode = 1;
+else checkVoltooid();
