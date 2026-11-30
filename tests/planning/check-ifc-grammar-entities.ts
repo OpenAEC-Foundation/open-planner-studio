@@ -1,4 +1,5 @@
 import './domStub';
+import { checkVoltooid } from './checkKit';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,6 +14,7 @@ const heapChildFile = process.env.OPS_GRAMMAR_HEAP_FILE;
 if (heapChildFile !== undefined) {
   try { readIFC(readFileSync(heapChildFile, 'utf8')); console.log('geopend'); }
   catch (error) { console.log(error instanceof IfcParseError ? error.reason : 'andere fout'); }
+  checkVoltooid();
   process.exit(0);
 }
 
@@ -191,3 +193,4 @@ eq('de fuzz loopt meestal via de grammatica', viaGrammar > fuzzCount / 4, true);
 console.log(`${checks - failures.length}/${checks} checks: de entiteiten uit de grammatica zijn die van de lus van main (${viaGrammar} keer via de grammatica)`);
 for (const failure of failures) console.error(`XX ${failure}`);
 if (failures.length) process.exitCode = 1;
+checkVoltooid();
