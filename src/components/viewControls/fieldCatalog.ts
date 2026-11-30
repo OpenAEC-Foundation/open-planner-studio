@@ -1,5 +1,6 @@
 import type { ActivityCodeType, CustomFieldDef } from '@/types/structure';
 import type { Resource } from '@/types/resource';
+import { fieldsEqual } from '@/engine/view/fieldLists';
 import type { BuiltinFieldKey, FieldRef, FilterOperator } from '@/state/slices/types';
 import type { FilterNode } from '@/types/view';
 
@@ -21,27 +22,11 @@ export const FILTER_SORT_BUILTIN_KEYS: BuiltinFieldKey[] = [
   'freeFloat', 'interferingFloat', 'isNearCritical', 'floatPath',
 ];
 
-export const GROUP_BUILTIN_KEYS: BuiltinFieldKey[] = ['wbsCode', 'taskType'];
-
-export const FILTER_ONLY_BUILTIN_KEYS: BuiltinFieldKey[] = ['activeDuring'];
-
-function fieldKey(field: FieldRef): string {
-  switch (field.src) {
-    case 'builtin': return `builtin:${field.key}`;
-    case 'activityCode': return `activityCode:${field.typeId}`;
-    case 'customField': return `customField:${field.defId}`;
-    case 'resource': return 'resource';
-    case 'resourceType': return 'resourceType';
-  }
-}
-
-export function fieldsEqual(a: FieldRef, b: FieldRef): boolean {
-  return fieldKey(a) === fieldKey(b);
-}
+const FILTER_ONLY_BUILTIN_KEYS: BuiltinFieldKey[] = ['activeDuring'];
 
 type FieldDefsCtx = Pick<FieldCatalogCtx, 'activityCodeTypes' | 'customFieldDefs'>;
 
-export function fullFieldList(ctx: FieldDefsCtx): FieldRef[] {
+function fullFieldList(ctx: FieldDefsCtx): FieldRef[] {
   return [
     ...FILTER_SORT_BUILTIN_KEYS.map((key): FieldRef => ({ src: 'builtin', key })),
     ...ctx.activityCodeTypes.map((t): FieldRef => ({ src: 'activityCode', typeId: t.id })),
@@ -58,21 +43,6 @@ export function filterFieldList(ctx: FieldCatalogCtx): FieldRef[] {
   return [
     ...fullFieldList(ctx),
     ...FILTER_ONLY_BUILTIN_KEYS.map((key): FieldRef => ({ src: 'builtin', key })),
-  ];
-}
-
-export function groupFieldList(
-  ctx: {
-    activityCodeTypes: ReadonlyArray<ActivityCodeType>;
-    customFieldDefs: ReadonlyArray<CustomFieldDef>;
-  },
-): FieldRef[] {
-  return [
-    ...GROUP_BUILTIN_KEYS.map((key): FieldRef => ({ src: 'builtin', key })),
-    ...ctx.activityCodeTypes.map((t): FieldRef => ({ src: 'activityCode', typeId: t.id })),
-    ...ctx.customFieldDefs.map((d): FieldRef => ({ src: 'customField', defId: d.id })),
-    { src: 'resource' },
-    { src: 'resourceType' },
   ];
 }
 
@@ -115,7 +85,7 @@ export function fieldOptions(
   });
 }
 
-export type FieldKind = 'text' | 'number' | 'date' | 'boolean' | 'select' | 'multiselect' | 'activePeriod';
+type FieldKind = 'text' | 'number' | 'date' | 'boolean' | 'select' | 'multiselect' | 'activePeriod';
 
 export function fieldKind(field: FieldRef, ctx: FieldCatalogCtx): FieldKind {
   if (field.src === 'builtin') {

@@ -7,12 +7,12 @@ import type { RelationAssignDirection } from '@/state/slices/types';
 import { isSummaryTask } from '@/utils/taskHierarchy';
 import { Icon } from '@/components/icons';
 
-export interface ContextMenuGroupInfo {
+interface ContextMenuGroupInfo {
   key: string;
   collapsed: boolean;
 }
 
-export interface ContextMenuProps {
+interface ContextMenuProps {
   x: number;
   y: number;
   task: Task | null;

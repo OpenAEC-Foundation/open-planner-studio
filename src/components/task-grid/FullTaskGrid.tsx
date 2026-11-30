@@ -91,7 +91,7 @@ import type {
   CellEditIntent, CellValidationError, GridIntent, GridResult, TaskColumnCategory, TaskColumnId,
   TaskGridColumnPreference, TaskGridSurfaceId,
 } from '@/types/taskGrid';
-import { askActualStart } from '@/state/actualStartQuestion';
+import { askActualStart } from '@/state/pendingQuestion';
 import { TASK_ROW_HEIGHT } from '@/engine/taskGrid/rowHeight';
 import { Icon } from '@/components/icons';
 
@@ -219,7 +219,7 @@ function editorNeighbour(
   return row ? { rowKey: row.rowKey, columnId: cell.columnId } : undefined;
 }
 
-export interface TaskGridSurfaceProps {
+interface TaskGridSurfaceProps {
   surfaceId: TaskGridSurfaceId;
   baseHeaderHeight?: number;
   onPlainTaskClick?: (task: Task) => void;

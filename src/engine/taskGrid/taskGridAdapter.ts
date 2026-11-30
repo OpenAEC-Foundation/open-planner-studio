@@ -36,7 +36,7 @@ export interface TaskGridAdapterColumn {
   align?: 'start' | 'center' | 'end';
 }
 
-export type TaskGridAdapterRow =
+type TaskGridAdapterRow =
   | {
       kind: 'data';
       rowKey: string;
@@ -47,7 +47,7 @@ export type TaskGridAdapterRow =
     }
   | { kind: 'group'; rowKey: string; label: string; count: number; depth: number; collapsed: boolean };
 
-export interface TaskGridTaskRowMeta {
+interface TaskGridTaskRowMeta {
   rowKey: string;
   taskId: string;
   kind: 'task';
@@ -58,7 +58,7 @@ export interface TaskGridTaskRowMeta {
   tooltipData: { task: Task };
 }
 
-export interface TaskGridGroupRowMeta {
+interface TaskGridGroupRowMeta {
   rowKey: string;
   kind: 'group';
   depth: number;
@@ -66,7 +66,7 @@ export interface TaskGridGroupRowMeta {
   traceClass: null;
 }
 
-export interface TaskGridMilestonesRowMeta {
+interface TaskGridMilestonesRowMeta {
   rowKey: string;
   kind: 'milestones';
   taskIds: string[];
@@ -75,9 +75,9 @@ export interface TaskGridMilestonesRowMeta {
   traceClass: null;
 }
 
-export type TaskGridRowMeta = TaskGridTaskRowMeta | TaskGridGroupRowMeta | TaskGridMilestonesRowMeta;
+type TaskGridRowMeta = TaskGridTaskRowMeta | TaskGridGroupRowMeta | TaskGridMilestonesRowMeta;
 
-export interface TaskGridAdapterCell {
+interface TaskGridAdapterCell {
   text: string;
   value: unknown;
   copyText: string;
@@ -98,7 +98,7 @@ export interface TaskGridAdapterEventTarget {
   columnId?: TaskColumnId;
 }
 
-export interface TaskGridAdapterCallbacks {
+interface TaskGridAdapterCallbacks {
   onSelection?: (target: TaskGridAdapterEventTarget) => void;
   onCollapse?: (rowKey: string, collapsed: boolean) => void;
   onPrepareEdit?: (target: TaskGridAdapterEventTarget) => boolean;
@@ -110,7 +110,7 @@ export interface TaskGridAdapterCallbacks {
   onHover?: (target: TaskGridAdapterEventTarget | null) => void;
 }
 
-export interface CreateTaskGridAdapterDomainInput {
+interface CreateTaskGridAdapterDomainInput {
   projectId: string;
   tasks: readonly Task[];
   sequences: readonly Sequence[];
@@ -143,7 +143,7 @@ export interface CreateTaskGridAdapterDomainInput {
   defaultWorkRule?: WorkRule;
 }
 
-export interface CreateTaskGridAdapterProjectionInput {
+interface CreateTaskGridAdapterProjectionInput {
   surfaceId: TaskGridSurfaceId;
   rows: readonly ViewRow[];
   selectedTaskIds: readonly string[] | ReadonlySet<string>;
@@ -151,7 +151,7 @@ export interface CreateTaskGridAdapterProjectionInput {
   callbacks?: TaskGridAdapterCallbacks;
 }
 
-export type CreateTaskGridAdapterInput = CreateTaskGridAdapterDomainInput
+type CreateTaskGridAdapterInput = CreateTaskGridAdapterDomainInput
   & CreateTaskGridAdapterProjectionInput;
 
 export interface TaskGridAdapterDomain {

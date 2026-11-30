@@ -147,7 +147,7 @@ function applyParents(tasks: Task[], parents: Map<string, string | null>): void 
   }
 }
 
-export type ImportedHierarchySource = 'outline' | 'wbs';
+type ImportedHierarchySource = 'outline' | 'wbs';
 
 export function rebuildImportedHierarchy(tasks: Task[], levels: readonly (number | undefined)[]): ImportedHierarchySource {
   const outline = outlineParents(tasks, levels);

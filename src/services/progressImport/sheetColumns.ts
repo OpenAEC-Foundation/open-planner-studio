@@ -6,7 +6,7 @@ import type {
   RawProgressRow,
 } from './types';
 
-export const PROGRESS_COLUMN_ALIASES: Record<string, readonly string[]> = {
+const PROGRESS_COLUMN_ALIASES: Record<string, readonly string[]> = {
   taskId: ['ops task id', 'ops taskid', 'task id'],
   wbs: ['wbs', 'wbs code', 'wbscode'],
   name: ['name', 'task name', 'naam', 'taak'],
@@ -18,9 +18,9 @@ export const PROGRESS_COLUMN_ALIASES: Record<string, readonly string[]> = {
   exportState: ['ops export'],
 };
 
-export const HEADER_INSTRUCTION_MARKERS = [' — ', ' - ', '('];
+const HEADER_INSTRUCTION_MARKERS = [' — ', ' - ', '('];
 
-export function matchColumnKey(header: string): string | undefined {
+function matchColumnKey(header: string): string | undefined {
   const h = header.toLowerCase().trim();
   for (const [key, aliases] of Object.entries(PROGRESS_COLUMN_ALIASES)) {
     if (aliases.includes(h)) return key;
@@ -47,7 +47,7 @@ export function mapColumnIndex(headers: readonly string[]): Record<string, numbe
   return map;
 }
 
-export function boundedCell(raw: string | undefined, maxChars: number): string | undefined {
+function boundedCell(raw: string | undefined, maxChars: number): string | undefined {
   if (raw === undefined) return undefined;
   const trimmed = raw.trim();
   if (trimmed.length === 0) return undefined;
@@ -55,7 +55,7 @@ export function boundedCell(raw: string | undefined, maxChars: number): string |
   return trimmed;
 }
 
-export function hasControlChar(value: string): boolean {
+function hasControlChar(value: string): boolean {
   return Array.from(value).some(ch => {
     const code = ch.codePointAt(0) ?? 0;
     return code <= 31 || code === 127;
@@ -85,7 +85,7 @@ export function progressHeaderIssue(
   return undefined;
 }
 
-export interface SheetRow {
+interface SheetRow {
   readonly rowNumber: number;
   readonly texts: readonly string[];
 }

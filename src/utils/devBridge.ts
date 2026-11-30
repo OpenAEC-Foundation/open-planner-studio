@@ -140,7 +140,7 @@ async function scanStoredExtensions(): Promise<Array<{
   });
 }
 
-export interface OpsCommand {
+interface OpsCommand {
   id?: string;
   op: 'ping' | 'getState' | 'roundTrip' | 'save' | 'open' | 'dispatch' | 'feedbackTest' | 'mcpConnection' | 'mcpRestart' | 'mcpStop' | 'log';
   args?: Record<string, unknown>;

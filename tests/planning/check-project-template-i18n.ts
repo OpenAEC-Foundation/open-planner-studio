@@ -4,6 +4,7 @@ import i18next from 'i18next';
 import nlMenu from '@/i18n/locales/nl/menu.json';
 import enMenu from '@/i18n/locales/en/menu.json';
 import { PROJECT_TEMPLATES, templatePhases } from '@/utils/projectTemplates';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -57,3 +58,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`check-project-template-i18n: ${checks} checks groen`);
+checkVoltooid();

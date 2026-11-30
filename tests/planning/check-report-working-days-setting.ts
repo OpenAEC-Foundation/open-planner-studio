@@ -1,5 +1,6 @@
 import './domStub';
 import { DEFAULT_REPORT_SETTINGS, loadReportSettings, patchReportSettings } from '@/utils/reportSettings';
+import { checkVoltooid } from './checkKit';
 
 const failures: string[] = [];
 const expect = (label: string, got: unknown, want: unknown) => {
@@ -23,3 +24,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log('OK report-working-days-setting: rapportkeuze blijft zelfstandig bewaard');
+checkVoltooid();

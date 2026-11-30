@@ -3,6 +3,7 @@ import { readXerArchiveIFC as readIFC } from './xerArchiveTestReader';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { payloadFromImport } from '@/state/documentContract';
 import { readXER } from '@/services/xer/xerReader';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -89,3 +90,4 @@ if (diffs.length > 0) {
 } else {
   console.log(`OK XER metadata-wiring: ${checks} checks`);
 }
+checkVoltooid();

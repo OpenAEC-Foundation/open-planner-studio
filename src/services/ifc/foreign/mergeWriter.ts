@@ -257,7 +257,7 @@ class Bag {
 }
 
 /** Het id-plan van de merge (§4.3, §4.4) en wat de merge en de bewaking ervan nodig hebben. */
-export interface MergeIdPlan {
+interface MergeIdPlan {
   readonly plan: WriterMergeIds;
   /** sleutel van de writer → bron-#id */
   readonly keep: ReadonlyMap<string, number>;
@@ -413,7 +413,7 @@ export function mergeIdPlan(index: StepIndex, cls: Classification, stepIds: Read
 /** Alleen voor foutnabootsing: ontvangt de al heropende, bevroren planning. Kan de vaste
  * adapter niet vervangen; identiteit, mutatie en afwijkende uitkomsten worden geweigerd.
  */
-export type OpenMergePlanning = (planning: WriteIFCInput, side: 'uitvoer' | 'domein') => Promise<WriteIFCInput>;
+type OpenMergePlanning = (planning: WriteIFCInput, side: 'uitvoer' | 'domein') => Promise<WriteIFCInput>;
 
 export async function writeIfcMerge(input: WriteIFCInput, source: IfcSource, probe?: OpenMergePlanning): Promise<Uint8Array> {
   return (await prepareIfcWrite(input, source, probe)).bytes;

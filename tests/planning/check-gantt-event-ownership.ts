@@ -5,6 +5,7 @@ import {
 } from '@/components/canvas/ganttEventOwnership';
 import fs from 'node:fs';
 import path from 'node:path';
+import { checkVoltooid } from './checkKit';
 
 const expectedCurrentOwners = {
   rowselect: 'DOM-grid/workspace',
@@ -96,6 +97,7 @@ for (const link of delegationChain) {
 
 if (diffs.length === 0) {
   console.log(`OK  gantt-event-ownership: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 }
 

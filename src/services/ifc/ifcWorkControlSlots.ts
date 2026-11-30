@@ -4,7 +4,7 @@ import {
   ABSENT_SLOT, OWNER_HISTORY_SOORTEN, slotIndex, type SlotPositions, type SlotSoorten, type WriteSlot,
 } from './ifcSlotSoort';
 
-export interface WorkControlWriteCtx {
+interface WorkControlWriteCtx {
   guid: string;
   ownerHistId: number;
   name: string;
@@ -36,7 +36,7 @@ function workControlTable(rol: WorkControlRolSoorten) {
   ] as const satisfies readonly WriteSlot<WorkControlWriteCtx>[];
 }
 
-export type WorkControlSlotKey = ReturnType<typeof workControlTable>[number]['key'];
+type WorkControlSlotKey = ReturnType<typeof workControlTable>[number]['key'];
 
 type WorkControlSlot = WriteSlot<WorkControlWriteCtx, WorkControlSlotKey>;
 
@@ -58,7 +58,7 @@ export const IFC_BASELINE_SCHEDULE_SLOTS: readonly WorkControlSlot[] = workContr
   description: { soort: 'constant' },
 });
 
-export interface CalendarWriteCtx {
+interface CalendarWriteCtx {
   calendar: WorkCalendar;
   ownerHistId: number;
   guidArg: string;
@@ -90,7 +90,7 @@ const CALENDAR_TABLE = [
   { key: 'predefinedType', soort: 'domein', write: (w) => shiftToPredefinedType(w.calendar.shift) },
 ] as const satisfies readonly WriteSlot<CalendarWriteCtx>[];
 
-export type CalendarSlotKey = (typeof CALENDAR_TABLE)[number]['key'];
+type CalendarSlotKey = (typeof CALENDAR_TABLE)[number]['key'];
 
 export const IFC_CALENDAR_SLOTS: readonly WriteSlot<CalendarWriteCtx, CalendarSlotKey>[] = CALENDAR_TABLE;
 
@@ -99,9 +99,9 @@ export const LEGACY_OPS_WORK_CONTROL_ARITY = 15;
 export const WORK_CALENDAR_ARITY = IFC_CALENDAR_SLOTS.length;
 export const LEGACY_OPS_WORK_CALENDAR_ARITY = 8;
 
-export type WorkControlSlots = SlotPositions<WorkControlSlotKey>;
+type WorkControlSlots = SlotPositions<WorkControlSlotKey>;
 
-export type WorkCalendarSlots = SlotPositions<CalendarSlotKey>;
+type WorkCalendarSlots = SlotPositions<CalendarSlotKey>;
 
 export const WORK_CONTROL_SLOT: WorkControlSlots = slotIndex(IFC_WORK_PLAN_SLOTS);
 const WORK_CONTROL_LEGACY_OPS: WorkControlSlots = { ...WORK_CONTROL_SLOT, startTime: 12, finishTime: 13, predefinedType: 14 };

@@ -25,7 +25,7 @@ export interface DependentLink {
   anchorDate: string;
 }
 
-export interface DependentSearchSummary {
+interface DependentSearchSummary {
   projects: number;
   links: number;
 }

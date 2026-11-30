@@ -9,6 +9,7 @@ import {
 import { computeResourceLoad, type ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
 import type { TaskColumnId, TaskGridSurfacePreferences } from '@/types/taskGrid';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -214,3 +215,4 @@ if (diffs.length > 0) {
 } else {
   console.log(`OK  history-materialization: ${checks}/${checks}`);
 }
+checkVoltooid();

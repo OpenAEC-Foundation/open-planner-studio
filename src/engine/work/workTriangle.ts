@@ -15,7 +15,7 @@ export interface TriangleState {
   assignments: readonly TriangleAssignment[];
 }
 
-export type TriangleRejection =
+type TriangleRejection =
   | 'invalid-duration'
   | 'invalid-units'
   | 'invalid-work'

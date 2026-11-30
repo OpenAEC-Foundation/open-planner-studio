@@ -88,7 +88,7 @@ export function serializeStepValue(value: StepValue): string {
 const memberRef = (value: StepValue) => value.kind === 'atom' && /^#\d+$/.test(value.text) ? Number(value.text.slice(1)) : undefined;
 const looseRefs = (text: string) => text.startsWith(QUOTE) ? [] : [...text.matchAll(/#(\d+)/g)].map(m => Number(m[1]));
 
-export interface PlaceTriggers {
+interface PlaceTriggers {
   readonly direct: number[];
   readonly lists: number[][];
 }

@@ -23,6 +23,7 @@ import {
   buildCalFixedDataRecord, buildCalFixedMetaBlob, buildCalHoursBlock, buildNestedCfb, buildVarMetaBytes,
   encodeCompObjFileFormat, encodePropsEntries, encodePropsSingleByteEntry, mppTimestampBytes,
 } from './mppFixtures';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -457,6 +458,7 @@ for (const [name, imported] of [
 
 if (diffs.length === 0) {
   console.log(`OK  import-explicit-rest: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  import-explicit-rest: ${diffs.length} afwijking(en) van ${checks}`);

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useCallback, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
+import { useEscapeKey } from '@/hooks/useEscapeKey';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
 import type { AnnotationShape, AnnotationPoint, AnnotationText } from '@/services/feedback/feedbackDraft';
@@ -249,21 +250,15 @@ export function ScreenshotAnnotator({
     setTextValue('');
   }, [committedShapes]);
 
-  useEffect(() => {
-    if (!editorOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.stopPropagation();
-      if (textInput) {
-        setTextInput(null);
-        setTextValue('');
-      } else {
-        cancelEditor();
-      }
-    };
-    document.addEventListener('keydown', onKey, true);
-    return () => document.removeEventListener('keydown', onKey, true);
-  }, [editorOpen, textInput, cancelEditor]);
+  useEscapeKey((e) => {
+    e.stopPropagation();
+    if (textInput) {
+      setTextInput(null);
+      setTextValue('');
+    } else {
+      cancelEditor();
+    }
+  }, editorOpen, true);
 
   const onMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if (!canvasRef.current) return;

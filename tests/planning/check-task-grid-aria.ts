@@ -13,6 +13,7 @@ import type {
   DataGridRowModel,
 } from '@/components/task-grid/taskGridContext';
 import type { GridSelectionState } from '@/engine/taskGrid/selection';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -267,5 +268,6 @@ if (diffs.length > 0) {
   process.exit(1);
 } else {
   console.log(`OK  task-grid-aria: ${checks}/${checks}`);
+  checkVoltooid();
   process.exit(0);
 }

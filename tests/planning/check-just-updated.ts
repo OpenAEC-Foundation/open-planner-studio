@@ -20,6 +20,7 @@ import {
   type ReleaseHighlightCatalog,
   type VersionedReleaseHighlights,
 } from '@/services/updater/releaseHighlights';
+import { checkVoltooid } from './checkKit';
 
 let failures = 0;
 function check(name: string, cond: boolean): void {
@@ -172,3 +173,4 @@ if (failures > 0) {
 } else {
   console.log('\nTOTAAL: alles groen');
 }
+checkVoltooid();

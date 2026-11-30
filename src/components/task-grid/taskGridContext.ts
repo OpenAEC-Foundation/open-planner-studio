@@ -29,7 +29,7 @@ export interface DataGridDataRowModel {
   dragging?: boolean;
 }
 
-export interface DataGridGroupRowModel {
+interface DataGridGroupRowModel {
   kind: 'group';
   rowKey: string;
   label: string;
@@ -72,7 +72,7 @@ export interface DataGridLabels {
   clearSort: string;
 }
 
-export interface TaskGridContextValue {
+interface TaskGridContextValue {
   selection: Readonly<GridSelectionState>;
   registerCell: (cell: GridCellAddress, node: HTMLDivElement | null) => void;
   requestCellFocus: (cell: GridCellAddress) => void;

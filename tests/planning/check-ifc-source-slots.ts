@@ -23,6 +23,7 @@ import type { ForeignScanWorker } from '@/services/ifc/foreign/foreignScanRunner
 import { cloneDomain, openForeign } from './ifcMergeKern';
 import { lengthen, lengthenedTask, loadStore, openInStore, recalculated } from './ifcAppRoute';
 import { installDeterminism } from './ifcPariteitKern';
+import { checkVoltooid } from './checkKit';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 installDeterminism();
@@ -385,3 +386,4 @@ await check('veel taken en één relatie met tienduizenden leden: het werk groei
 
 console.log(`sourceSlots: ${passed} geslaagd, ${failed} mislukt.`);
 if (failed) process.exitCode = 1;
+checkVoltooid();

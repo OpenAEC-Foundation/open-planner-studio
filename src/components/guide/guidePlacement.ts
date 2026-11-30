@@ -20,7 +20,7 @@ export interface GuidePlacement {
   autoCompact: boolean;
 }
 
-export function rectsOverlap(a: PlacementRect, b: PlacementRect): boolean {
+function rectsOverlap(a: PlacementRect, b: PlacementRect): boolean {
   return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 }
 

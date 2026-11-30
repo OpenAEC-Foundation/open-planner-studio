@@ -14,6 +14,7 @@ import { CLOCK, encode, stepToIfcxDifferences, publicRouteProblems, withFilledGl
 import { PROJECT_KEYS_CARRIED } from '@/services/ifc/ifcx/fields/documentFields';
 import { lengthenedTask, openInStore } from './ifcAppRoute';
 import { fixture } from './ifcRoundtripFixture';
+import { checkVoltooid } from './checkKit';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const IFCX_ON: FeatureFlagValues = { ifcx: true };
@@ -141,3 +142,4 @@ await test('wat geen plek heeft omdat de STEP-schrijver het niet krijgt, verande
 
 console.log(`IFCX-velden: ${passed} proeven geslaagd, ${failed} fouten`);
 if (failed) process.exitCode = 1;
+checkVoltooid();

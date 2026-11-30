@@ -3,6 +3,7 @@ import {
   TASK_GRID_PERFORMANCE_BUDGETS,
   runTaskGridPasteBenchmark,
 } from './taskGridPerformanceHarness';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -45,6 +46,7 @@ if (!relaxed) {
 
 if (diffs.length === 0) {
   console.log(`OK  task-grid-paste-performance: ${checks}/${checks} groen (${measurementLine}, ${relaxed ? 'alleen meten' : 'poort actief'}, ${result.writeCount} writes)`);
+  checkVoltooid();
   process.exit(0);
 }
 for (const d of diffs) console.log(`XX  ${d}`);

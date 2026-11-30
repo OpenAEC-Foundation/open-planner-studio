@@ -15,10 +15,10 @@ import type { DataGridColumnModel, DataGridLabels } from './taskGridContext';
 import type { ColumnSortAction } from '@/engine/view/columnSort';
 import { nextFrame } from '@/utils/nextFrame';
 
-export const DATA_GRID_COLUMN_MIN_WIDTH = 40;
-export const DATA_GRID_COLUMN_MAX_WIDTH = 480;
+const DATA_GRID_COLUMN_MIN_WIDTH = 40;
+const DATA_GRID_COLUMN_MAX_WIDTH = 480;
 
-export interface PinnedColumnLayout {
+interface PinnedColumnLayout {
   stickyEnabled: boolean;
   totalPinnedWidth: number;
   leftByColumnId: ReadonlyMap<TaskColumnId, number>;

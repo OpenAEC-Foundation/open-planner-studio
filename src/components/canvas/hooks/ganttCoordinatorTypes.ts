@@ -27,7 +27,7 @@ import type { DependencyDragState } from './useDependencyDraw';
 import type { SplitGestureState } from './useSplitGesture';
 import type { SplitPiece } from '@/engine/scheduler/splitEdit';
 
-export interface GanttViewportRefs {
+interface GanttViewportRefs {
   paneRowRef: RefObject<HTMLDivElement | null>;
   primaryContainerRef: RefObject<HTMLDivElement | null>;
   secondaryContainerRef: RefObject<HTMLDivElement | null>;
@@ -91,7 +91,7 @@ export interface GanttViewportCoordinatorInput {
   persistHistogramHeight: (height: number) => void;
 }
 
-export interface GanttPaneViewport {
+interface GanttPaneViewport {
   chartWidth: number;
   contentWidth: number;
   scrollbarWidth: number;
@@ -99,17 +99,17 @@ export interface GanttPaneViewport {
   zoom: number;
 }
 
-export interface GanttViewportScrollHandlers {
+interface GanttViewportScrollHandlers {
   onPrimaryHorizontalScroll: (event: ReactUIEvent<HTMLDivElement>) => void;
   onSecondaryHorizontalScroll: (event: ReactUIEvent<HTMLDivElement>) => void;
 }
 
-export interface GanttViewportSplitters {
+interface GanttViewportSplitters {
   histogram: Splitter;
   ratio: Splitter;
 }
 
-export interface GanttViewportMiniMapControllers {
+interface GanttViewportMiniMapControllers {
   primaryScrollTo: (scrollX: number) => void;
   secondaryScrollTo: (scrollX: number) => void;
 }

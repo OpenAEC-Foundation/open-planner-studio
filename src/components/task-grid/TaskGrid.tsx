@@ -24,7 +24,7 @@ import type { DataGridColumnModel, DataGridColumnSort, DataGridLabels } from './
 
 const AUTO_FIT_DELAY_MS = 250;
 
-export interface TaskGridHistoryLabels {
+interface TaskGridHistoryLabels {
   addColumn: (label: string) => string;
   removeColumn: (label: string) => string;
   pinColumn: (label: string) => string;
@@ -55,7 +55,7 @@ type CoreProps = Omit<
   | 'onReorderColumn'
 >;
 
-export interface TaskGridProps extends CoreProps {
+interface TaskGridProps extends CoreProps {
   surfaceId: TaskGridSurfaceId;
   surfacePreferences: Readonly<TaskGridSurfacePreferences>;
   recentColumnIds: readonly TaskColumnId[];

@@ -8,6 +8,7 @@ import {
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import type { WorkCalendar } from '@/types/calendar';
 import { parseDate, parseInstant } from '@/utils/dateUtils';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -152,7 +153,7 @@ eq('T5 voorbij het taakeinde klemt op het werktotaal', offs('2026-08-01', t5Piec
 eq('T5 uur-modus middaginstant', workOffsetAtDate(toSplitPieces(undefined, 2400)!, parseInstant('2026-06-01T08:00'),
   parseInstant('2026-06-01T12:00'), t5HourEng, true), { workMinutes: 240, inGap: false });
 
-if (diffs.length === 0) { console.log(`OK  split-edit: alle checks groen (${checks})`); process.exit(0); }
+if (diffs.length === 0) { console.log(`OK  split-edit: alle checks groen (${checks})`); checkVoltooid(); process.exit(0); }
 console.log(`XX  split-edit: ${diffs.length} afwijking(en) van ${checks}`);
 for (const d of diffs) console.log(`   - ${d}`);
 process.exit(1);

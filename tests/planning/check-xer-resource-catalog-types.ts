@@ -1,5 +1,6 @@
 import type { XerResourceCatalog } from '@/services/xer/xerResources';
 import type { XerResourceReadResult } from '@/services/xer/xerResourceTypes';
+import { checkVoltooid } from './checkKit';
 
 declare const catalog: XerResourceCatalog;
 declare const projectView: XerResourceReadResult;
@@ -29,3 +30,4 @@ projectView.sources.assignments[0].assignedRole!.sourceId = 'toegestaan';
 projectView.sources.assignments[0].quantities.target = 1;
 projectView.sources.assignments[0].costs.target = 1;
 projectView.sources.assignments[0].rawCurves.target = 'TC';
+checkVoltooid();

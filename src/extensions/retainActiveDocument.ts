@@ -1,3 +1,4 @@
+import { errorText } from '@/utils/errors';
 import type { AppState, AppStore } from '@/state/appStore';
 import { markDocumentEdited } from '@/state/documentEdited';
 import type { ExtImportResult } from './extTypes';
@@ -48,7 +49,7 @@ function mergeCustomTaskTypes(
   ];
 }
 
-export type ActiveDocument = Pick<AppState,
+type ActiveDocument = Pick<AppState,
   'project' | 'tasks' | 'sequences' | 'assignments' | 'customTaskTypes' | 'calendars' | 'baselines' | 'activeBaselineId' | 'activityCodeTypes' | 'customFieldDefs' | 'ifcGlobalIds'
   | 'ifcLiteralCalendarIds' | 'xerImportMetadata'>;
 
@@ -95,7 +96,7 @@ export function retainActiveDocument(loaded: ImportResult, active: ActiveDocumen
   });
 }
 
-export function cleanDanglingReferences(loaded: ImportResult): ImportResult {
+function cleanDanglingReferences(loaded: ImportResult): ImportResult {
   const calendarIds = new Set([loaded.calendar.id, ...(loaded.resourceCalendars ?? []).map((c) => c.id)]);
   const known = (id: string | undefined) => !id || calendarIds.has(id);
   return {
@@ -161,7 +162,7 @@ export async function importWithExtension(
       severity: 'error',
       messageKey: 'notifications.extImportFailed',
       params: { name: importer.name },
-      detail: err instanceof Error ? err.message : String(err),
+      detail: errorText(err),
     });
     return false;
   }

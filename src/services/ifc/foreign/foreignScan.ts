@@ -18,7 +18,7 @@ import { foreignReferences } from './foreignReferences';
 export const IFC_FOREIGN_SCAN_MAX_BYTES = 300 * 1024 * 1024;
 
 /** De keuze van de lezer (§4.2 stap 1) als stukindexen in bronvolgorde. */
-export interface ForeignScanSelection {
+interface ForeignScanSelection {
   /** Het eerste `IfcWorkPlan`, of -1. */
   readonly workPlan: number;
   /** Het eerste werkschema dat geen baseline is (het schema dat de lezer kiest), of -1. */
@@ -68,7 +68,7 @@ export interface OpenedForeignScan extends ForeignScanResult {
 }
 
 /** De scanner weigerde de invoer (ongeschikte of onvolledige STEP); de bytes-route valt dan terug (afwijking 7). */
-export interface ForeignScanRefusal {
+interface ForeignScanRefusal {
   readonly ok: false;
   readonly reason: StepScanReason;
   readonly message: string;

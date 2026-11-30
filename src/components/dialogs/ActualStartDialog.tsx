@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useAppStore } from '@/state/appStore';
 import { Dialog, DialogHeader } from '@/components/common/Dialog';
 import { DateTextInput } from '@/components/common/DateTextInput';
-import { answerActualStartQuestion, type ActualStartAnswers } from '@/state/actualStartQuestion';
+import { answerActualStartQuestion, type ActualStartAnswers } from '@/state/pendingQuestion';
 import { ACTUAL_START_HELP_ARTICLE_ID } from '@/state/helpArticles';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { actualStartAnswerIssue } from '@/engine/progressEntry';

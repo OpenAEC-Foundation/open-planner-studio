@@ -1,10 +1,11 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useAppStore } from '@/state/appStore';
 import type { HistorySessionMark } from '@/state/slices/historySlice';
-import { moveTaskVerdict, phaseAssignmentQuestionForTaskDialog } from '@/state/slices/taskSlice';
+import { phaseAssignmentQuestionForTaskDialog } from '@/state/slices/taskSlice';
+import { moveTaskVerdict } from '@/state/hierarchyChange';
 import type { PhaseAssignmentChoice } from '@/state/structuralTransition';
 import { notifyHierarchyCycle } from '@/state/hierarchyRelationNotice';
-import { askActualStart } from '@/state/actualStartQuestion';
+import { askActualStart } from '@/state/pendingQuestion';
 import { useTranslation } from 'react-i18next';
 import { Task } from '@/types/task';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';

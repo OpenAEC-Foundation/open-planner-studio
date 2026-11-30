@@ -60,7 +60,7 @@ export function recoveryIdentityRows(raw: unknown): RecoveryIdentityRow[] | null
   return rows;
 }
 
-export function recoverySnapshotIdentities(raw: unknown): RecoverySnapshotIdentities | null {
+function recoverySnapshotIdentities(raw: unknown): RecoverySnapshotIdentities | null {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
   const sha256 = hasOwn(raw, 'sha256') ? (raw as { sha256: unknown }).sha256 : undefined;
   if (typeof sha256 !== 'string' || !SHA256_HEX.test(sha256)) return null;

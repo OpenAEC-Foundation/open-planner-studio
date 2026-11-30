@@ -3,14 +3,14 @@ import { gregorianDateFormat } from './monthLabel';
 
 export type WeekStartDay = 'monday' | 'sunday';
 
-export interface DatePickerDay {
+interface DatePickerDay {
   iso: string;
   day: number;
   inMonth: boolean;
   isoWeekday: number;
 }
 
-export interface DatePickerWeek {
+interface DatePickerWeek {
   weekNumber: number;
   days: DatePickerDay[];
 }
@@ -69,7 +69,7 @@ export function datePickerKeyTarget(
   }
 }
 
-export interface DatePickerLabels {
+interface DatePickerLabels {
   monthTitle: (year: number, month: number) => string;
   dayLabel: (iso: string) => string;
 }

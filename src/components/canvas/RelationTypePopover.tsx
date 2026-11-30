@@ -1,13 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useClickOutside } from '@/hooks/useClickOutside';
+import { useEscapeKey } from '@/hooks/useEscapeKey';
 import { SequenceType, SEQUENCE_TYPE_OPTIONS, type Sequence } from '@/types/sequence';
 import { SequenceLagInput } from '@/components/common/SequenceLagInput';
 import { RelationSentence, relationSentenceName } from '@/components/common/RelationSentence';
 import { Select } from '@/components/common/Select';
 import { useAppStore } from '@/state/appStore';
 
-export interface RelationTypePopoverProps {
+interface RelationTypePopoverProps {
   sourceTaskId: string;
   targetTaskId: string;
   x: number;
@@ -38,7 +39,7 @@ export function RelationTypePopover({
 
   const [committing, setCommitting] = useState(false);
   const committed = useRef(false);
-  const commit = () => setCommitting(true);
+  const commit = useCallback(() => setCommitting(true), []);
   useEffect(() => {
     if (!committing || committed.current) return;
     committed.current = true;
@@ -47,22 +48,23 @@ export function RelationTypePopover({
 
   useClickOutside(popoverRef, commit, true, { defer: true });
 
+  useEscapeKey((event) => {
+    if ((event.target as Element | null)?.closest?.('[aria-expanded="true"]')) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    onCancel();
+  }, true, true);
+
   useEffect(() => {
-    const handleEscape = (event: KeyboardEvent) => {
+    const onKey = (event: KeyboardEvent) => {
       if ((event.target as Element | null)?.closest?.('[aria-expanded="true"]')) return;
-      if (event.key === 'Enter' && !event.isComposing) {
-        event.preventDefault();
-        commit();
-        return;
-      }
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Enter' || event.isComposing) return;
       event.preventDefault();
-      event.stopImmediatePropagation();
-      onCancel();
+      commit();
     };
-    document.addEventListener('keydown', handleEscape, true);
-    return () => document.removeEventListener('keydown', handleEscape, true);
-  }, [onCancel]);
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, [commit]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {

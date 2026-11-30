@@ -19,7 +19,7 @@ export interface ReportSummaryItem {
   color?: string;
 }
 
-export type ReportKpi = PdfReportKpi;
+type ReportKpi = PdfReportKpi;
 
 export interface TableReportSpec {
   title: string;

@@ -11,7 +11,7 @@ import { projectFileWriteTurns } from '@/services/fileAccess/writeCoordinator';
 export const OPEN_FILES_EVENT = 'ops:open-files';
 export const OPEN_FILES_READY_EVENT = 'ops:open-files-ready';
 
-export interface LaunchFilesBus {
+interface LaunchFilesBus {
   listen(event: string, handler: (payload: unknown) => void): Promise<() => void>;
   emit(event: string): Promise<void>;
 }
@@ -38,7 +38,7 @@ function openFilePath(store: LaunchFilesStore, id: string): string | null {
   return store.getState().getOpenDocumentPayloads().find((doc) => doc.id === id)?.payload.filePath ?? null;
 }
 
-export interface LaunchFileOptions {
+interface LaunchFileOptions {
   readOptions?: FormatReadOptions;
   identityFs?: () => Promise<FileIdentityFs | undefined>;
 }

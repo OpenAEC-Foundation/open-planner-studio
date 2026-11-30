@@ -14,7 +14,7 @@ import {
   type XerTables,
 } from './xerTables';
 
-export interface XerStructuredRecord {
+interface XerStructuredRecord {
   role: XerStructuredRecordRole;
   number: string;
   name: string;
@@ -22,7 +22,7 @@ export interface XerStructuredRecord {
   children: XerStructuredRecord[];
 }
 
-export type XerStructuredRecordRole =
+type XerStructuredRecordRole =
   | 'ROOT'
   | 'CONTAINER'
   | 'DAY'
@@ -30,7 +30,7 @@ export type XerStructuredRecordRole =
   | 'BAND'
   | 'RECORD';
 
-export interface DecodedXerCalendarData {
+interface DecodedXerCalendarData {
   bands: WorkTimeBands;
   holidays: Holiday[];
   workingExceptions: WorkingException[];
@@ -40,14 +40,14 @@ export interface DecodedXerCalendarData {
   recoveries: XerCalendarRecovery[];
 }
 
-export type XerCalendarRecovery =
+type XerCalendarRecovery =
   | 'COMPACT_RECORD'
   | 'SURPLUS_CLOSE'
   | 'MULTIPLE_EXCEPTIONS'
   | 'DUPLICATE_EXCEPTION'
   | 'WEEKEND_CLAMP_RECONSTRUCTED';
 
-export type XerCalendarIssueCode =
+type XerCalendarIssueCode =
   | 'XER_CALENDAR_COMPACT_RECORD_RECOVERED'
   | 'XER_CALENDAR_SURPLUS_CLOSE_RECOVERED'
   | 'XER_CALENDAR_INVALID_STRUCTURE'
@@ -69,7 +69,7 @@ export type XerCalendarIssueCode =
   | 'XER_CALENDAR_SELF_BASE'
   | 'XER_CALENDAR_BASE_CYCLE';
 
-export interface XerCalendarIssue {
+interface XerCalendarIssue {
   code: XerCalendarIssueCode;
   calendarId: string;
   line: number;
@@ -77,7 +77,7 @@ export interface XerCalendarIssue {
   resolution: 'RECOVERED' | 'REJECTED' | 'UNLINKED';
 }
 
-export type XerCalendarType = 'GLOBAL' | 'PROJECT' | 'RESOURCE' | 'UNKNOWN';
+type XerCalendarType = 'GLOBAL' | 'PROJECT' | 'RESOURCE' | 'UNKNOWN';
 
 export interface XerCalendar extends WorkCalendar {
   calendarType: XerCalendarType;

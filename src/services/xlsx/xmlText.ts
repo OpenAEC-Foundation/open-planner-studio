@@ -1,3 +1,5 @@
+import { escapeXmlAttr as escapeXmlAttrEntities, escapeXmlText as escapeXmlTextEntities } from '@/services/xmlInterchange';
+
 const ALLOWED_CONTROL = new Set([0x09, 0x0a, 0x0d]);
 
 const toXChar = (code: number): string => `_x${code.toString(16).toUpperCase().padStart(4, '0')}_`;
@@ -21,14 +23,11 @@ function escapeXStringSpecials(s: string): string {
 }
 
 export function escapeXmlText(s: string): string {
-  return escapeXStringSpecials(s)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+  return escapeXmlTextEntities(escapeXStringSpecials(s));
 }
 
 export function escapeXmlAttr(s: string): string {
-  return escapeXmlText(s).replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+  return escapeXmlAttrEntities(escapeXStringSpecials(s));
 }
 
 const ENTITIES: Readonly<Record<string, string>> = {

@@ -9,6 +9,7 @@ import type { Task } from '@/types/task';
 import { spawnSync } from 'node:child_process';
 import { installDOMParser } from './xmldom-shim';
 import { opsSolveInput } from './legacySolveOptions';
+import { checkVoltooid } from './checkKit';
 
 installDOMParser();
 
@@ -65,6 +66,7 @@ const CYCLE_DOC = doc(cal(1, 'Proj', MA_ZA + `<Exceptions>${exc('2026-07-01', '2
 if (process.argv.includes('--cyclus-probe')) {
   const r = readMSPDI(CYCLE_DOC);
   console.log(JSON.stringify((r.resourceCalendars ?? []).map((c) => [c.name, c.holidays.length, c.workDays])));
+  checkVoltooid();
   process.exit(0);
 }
 
@@ -363,3 +365,4 @@ if (fails.length > 0) {
   process.exit(1);
 }
 console.log(`OK  check-mspdi-feestdagen: ${checks}/${checks} groen`);
+checkVoltooid();

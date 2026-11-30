@@ -2,7 +2,7 @@ export function looksLikeSpaFallback(body: string): boolean {
   return /^\uFEFF?\s*<(?:!doctype|html)\b/i.test(body);
 }
 
-export interface TextAssetResponse {
+interface TextAssetResponse {
   ok: boolean;
   status: number;
   text(): Promise<string>;

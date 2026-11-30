@@ -66,7 +66,7 @@ export const TASK_COLUMN_CATEGORY_ORDER: readonly TaskColumnCategory[] = [
   'progress', 'computed', 'baseline', 'custom', 'technical',
 ];
 
-export interface TaskColumnRegistryInput {
+interface TaskColumnRegistryInput {
   projectId: string;
   activityCodeTypes: readonly ActivityCodeType[];
   customFieldDefs: readonly CustomFieldDef[];

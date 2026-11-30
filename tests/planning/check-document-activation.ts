@@ -9,6 +9,7 @@ import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { ephemeralSolve, occupancySolveInputFor } from '@/services/library/occupancy';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
 import type { Sequence } from '@/types/sequence';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -471,3 +472,4 @@ if (diffs.length > 0) {
 } else {
   console.log(`OK  document-activation: ${checks}/${checks}`);
 }
+checkVoltooid();

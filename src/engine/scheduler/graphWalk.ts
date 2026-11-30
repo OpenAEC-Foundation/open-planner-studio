@@ -1,6 +1,6 @@
 import type { Sequence } from '@/types/sequence';
 
-export interface DirectedRelationEdge {
+interface DirectedRelationEdge {
   predecessorId: string;
   successorId: string;
 }
@@ -172,7 +172,7 @@ function shortestPath(
   return null;
 }
 
-export interface TraceResult {
+interface TraceResult {
   predecessors: Set<string>;
   drivingPredecessors: Set<string>;
   successors: Set<string>;

@@ -1,3 +1,4 @@
+import { errorText } from '@/utils/errors';
 import { changesOnlyDateNeutralFields } from '../taskDateChanges';
 import { beginRecordedDateEdit, endRecordedDateEdit, keepsRecordedDates, recordedDateRuleChange } from '../recordedDateEditGate';
 import { assertMinuteModelTaskDates, normalizeTaskDates, normalizeTaskPatch } from '../migrations/minuteModel';
@@ -83,7 +84,7 @@ export type BulkTaskItem = Partial<Task> & {
   position?: number;
 };
 
-export type McpDurationProgressOutcome =
+type McpDurationProgressOutcome =
   | { refused: Extract<DurationEditProgress, { refused: true }> }
   | { progress: Extract<DurationEditProgress, { refused: false }> }
   | null;
@@ -792,7 +793,7 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
           store.getState().recomputeResourceLoad();
         }
       } catch (error) {
-        return rollback(error instanceof Error ? error.message : String(error));
+        return rollback(errorText(error));
       }
 
       if (!dataChanged) {

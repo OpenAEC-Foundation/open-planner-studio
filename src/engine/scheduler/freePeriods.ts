@@ -2,7 +2,7 @@ import { holidayEndDate, WorkCalendar } from '@/types/calendar';
 import { CalendarEngine } from './CalendarEngine';
 import { parseDate, addCalendarDays, diffCalendarDays, formatDate, utcDayIndex } from '@/utils/dateUtils';
 
-export interface FreePeriod {
+interface FreePeriod {
   start: string;
   end: string;
   days: number;

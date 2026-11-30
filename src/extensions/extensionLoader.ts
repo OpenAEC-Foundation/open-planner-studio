@@ -1,3 +1,4 @@
+import { errorText } from '@/utils/errors';
 import type {
   ExtensionManifest,
   ExtensionPlugin,
@@ -52,7 +53,7 @@ export function cancelPendingEnable(id: string): boolean {
   return true;
 }
 
-export const EXTENSION_ONLOAD_TIMEOUT_MS = 15_000;
+const EXTENSION_ONLOAD_TIMEOUT_MS = 15_000;
 
 function withOnLoadTimeout(work: Promise<void> | void, id: string, timeoutMs: number): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -95,7 +96,7 @@ export async function removeExtensionFromDb(key: IDBValidKey): Promise<void> {
   });
 }
 
-export interface RawStoredExtension {
+interface RawStoredExtension {
   storageKey: IDBValidKey;
   value: unknown;
 }
@@ -113,7 +114,7 @@ function bytesToHex(bytes: Uint8Array): string {
   return hex;
 }
 
-export function encodeIdbKey(key: IDBValidKey): string {
+function encodeIdbKey(key: IDBValidKey): string {
   if (typeof key === 'string') {
     const bytes = new TextEncoder().encode(key);
     return `s${bytes.byteLength}:${bytesToHex(bytes)}`;
@@ -220,7 +221,7 @@ function quarantineRecord(id: string, raw: RawStoredExtension, reason: string): 
 }
 
 function reportStorageWriteFailure(id: string, error: unknown): void {
-  const message = error instanceof Error ? error.message : String(error);
+  const message = errorText(error);
   useAppStore.getState().setExtensionPersistenceError(id, message);
   appLog.emit('error', 'Extensies', `Status van "${id}" kon niet worden opgeslagen: ${message}`);
 }
@@ -341,7 +342,7 @@ export async function enableExtension(
     } catch (cleanupErr) {
       console.error(`[Extensies] Cleanup na mislukte activatie van "${id}" faalde:`, cleanupErr);
     }
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorText(err);
     store.setExtensionStatus(id, 'error', message);
     console.error(`[Extensies] Activeren van "${id}" mislukt:`, err);
   } finally {
@@ -434,7 +435,7 @@ export async function loadAllExtensions(
         await enableExtension(ext.id, storage);
       }
     } catch (err) {
-      const reason = err instanceof Error ? err.message : String(err);
+      const reason = errorText(err);
       const quarantined: QuarantinedExtension = {
         kind: 'quarantined',
         quarantineId: quarantineIdForStorageKey(raw.storageKey),

@@ -9,6 +9,7 @@ import { buildTaskColumnRegistry } from '@/engine/taskGrid/taskColumnRegistry';
 import { buildTaskRelationIndex } from '@/engine/taskGrid/relationIndex';
 import { createTaskGridAdapter } from '@/engine/taskGrid/taskGridAdapter';
 import { taskColumnId } from '@/engine/taskGrid/fieldIds';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -294,3 +295,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK recorded-dates-mark: ${checks}/${checks} checks groen`);
+checkVoltooid();

@@ -11,7 +11,7 @@ export interface DroppedFile {
   stale?: () => boolean;
 }
 
-export interface DataTransferLike {
+interface DataTransferLike {
   types: ArrayLike<string>;
   items?: ArrayLike<Pick<DataTransferItem, 'kind' | 'getAsFile' | 'getAsFileSystemHandle'>> | null;
   files?: ArrayLike<File> | null;

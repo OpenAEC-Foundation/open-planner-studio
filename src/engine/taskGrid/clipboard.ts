@@ -174,7 +174,7 @@ function targetRectangle(
   };
 }
 
-export interface TaskGridPasteOptions {
+interface TaskGridPasteOptions {
   skipReadOnlyCells?: boolean;
 }
 

@@ -1,3 +1,4 @@
+import { errorText } from '@/utils/errors';
 import type { WriteIFCInput } from '../ifcWriter';
 import type { ImportResult } from '@/services/importTypes';
 import { checkValue } from './fieldTable';
@@ -53,7 +54,7 @@ export function ownFileFor(planning: PlanningModel & IfcxModelReferences, writte
     document = composeIfcxDocument(planning, writtenAt, globalIdOf);
   } catch (error) {
     if (error instanceof IfcxWriteRefusedError) throw error;
-    throw refused([`De planning heeft een vorm die de writer niet kan schrijven: ${error instanceof Error ? error.message : String(error)}`], ['planning']);
+    throw refused([`De planning heeft een vorm die de writer niet kan schrijven: ${errorText(error)}`], ['planning']);
   }
   const header = checkValue(HEADER_VALUE, document.header);
   if (header) throw refused([`Ongeldige kop: ${header.kind === 'invalid' ? header.detail : 'onbekend veld'}`], [`header.${header.field}`]);

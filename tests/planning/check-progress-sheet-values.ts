@@ -10,6 +10,7 @@ import type { WorkCalendar } from '@/types/calendar';
 import type { CellEditIntent, CellValidationError, GridResult } from '@/types/taskGrid';
 import type { PlannedTaskEdit } from '@/engine/taskGrid/taskEditPlan';
 import { sheetFromText } from './progressSheetFixture';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -443,3 +444,4 @@ if (diffs.length > 0) {
 } else {
   console.log(`OK  progress-sheet-values: ${checks}/${checks}`);
 }
+checkVoltooid();

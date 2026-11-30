@@ -70,7 +70,7 @@ const DONE_BAR_GREY = { light: '#E5E7EB', dark: '#4E5561' } as const;
 const DONE_BAR_TEXT = { light: '#4B5563', dark: '#E2E5EA' } as const;
 const DONE_BAR_HUE = 0.08;
 
-export interface DoneBarTones {
+interface DoneBarTones {
   fill: string;
   text: string;
 }
