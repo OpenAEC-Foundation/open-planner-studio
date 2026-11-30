@@ -12,6 +12,7 @@ import { profileCountsWorkdays, remainingTaskMeasure } from '@/utils/taskDuratio
 import { remainingMeasure } from '@/engine/reports/reportCommon';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Task } from '@/types/task';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 
@@ -99,4 +100,5 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK  restduur-dagdelen: ${checks}/${checks}`);
+checkVoltooid();
 process.exit(0);

@@ -17,6 +17,7 @@ import {
 } from '@/engine/renderer/HistogramRenderer';
 import { readGanttPalette, readHistogramPalette } from '@/engine/renderer/themePalette';
 import { computeSplitPaneWidths, computeTimelineZoom, splitPanePrimaryWidthCss } from '@/utils/ganttViewport';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -337,3 +338,4 @@ if (diffs.length > 0) {
 }
 
 console.log(`OK  gantt-coordinate-contracts: ${checks}/${checks}`);
+checkVoltooid();

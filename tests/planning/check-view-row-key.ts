@@ -7,6 +7,7 @@ import type { Task } from '@/types/task';
 import type { Resource, ResourceAssignment } from '@/types/resource';
 import type { FilterNode, GroupLevel } from '@/types/view';
 import type { ViewContext, ViewRow, ViewRowOpts } from '@/engine/view/visibleRows';
+import { checkVoltooid } from './checkKit';
 
 type TaskViewRow = Extract<ViewRow, { kind: 'task' }>;
 type TaskRowCursor = { rowKey: string; rowIndex: number; taskId: string };
@@ -292,6 +293,7 @@ if (typeof occurrenceApi.normalizeTaskRowCursor !== 'function') {
 
 if (diffs.length === 0) {
   console.log(`OK  view-row-key: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 }
 

@@ -4,6 +4,7 @@ import { readIFC } from '@/services/ifc/ifcReader';
 import { IfcParseError } from '@/services/ifc/ifcErrors';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import type { ImportResult } from '@/services/importTypes';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 const diffs: string[] = [];
@@ -316,6 +317,7 @@ eq('9o writer: taak overleeft de round-trip', rt9l.tasks.map(t => t.name), ['Taa
 
 if (diffs.length === 0) {
   console.log(`OK  step-strings-check: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  step-strings-check: ${diffs.length} afwijking(en) van ${checks}`);

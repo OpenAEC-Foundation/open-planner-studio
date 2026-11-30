@@ -14,6 +14,7 @@ import {
   type SessionHistoryDelta,
   type SessionHistoryEvent,
 } from '@/state/sessionHistory';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -200,3 +201,4 @@ if (diffs.length > 0) {
 } else {
   console.log(`OK  session-history-model: ${checks}/${checks}`);
 }
+checkVoltooid();

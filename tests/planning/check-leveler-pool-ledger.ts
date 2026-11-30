@@ -4,6 +4,7 @@ import type { Task } from '@/types/task';
 import type { Resource, ResourceAssignment } from '@/types/resource';
 import type { WorkCalendar } from '@/types/calendar';
 import { legacyCpmOptions } from './legacySolveOptions';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -152,6 +153,7 @@ console.log('-- leveler-pool-ledger: geen boeking voor een niet-plaatsbare taak 
 
 if (diffs.length === 0) {
   console.log(`OK  leveler-pool-ledger: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  leveler-pool-ledger: ${diffs.length} afwijking(en) van ${checks}`);

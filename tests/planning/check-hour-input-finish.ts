@@ -13,6 +13,7 @@ import type { ExtTaskTime } from '@/extensions/extTypes';
 import type { WorkCalendar } from '@/types/calendar';
 import type { AssignmentSetIntent, CellEditIntent } from '@/types/taskGrid';
 import type { Task } from '@/types/task';
+import { checkVoltooid } from './checkKit';
 
 const part = (t: Partial<Task['time']>) => t as Task['time'];
 
@@ -380,3 +381,4 @@ eq('24 duur 0: het einde is de start', hourTaskInputFinish(
 
 if (diffs.length === 0) console.log(`OK  ingevoerd einde urentaak (B1-vervolg): ${checks} checks groen`);
 else { console.log(`XX  ingevoerd einde urentaak (B1-vervolg): ${diffs.length} van ${checks} checks rood:`); for (const d of diffs) console.log(`  - ${d}`); process.exit(1); }
+checkVoltooid();

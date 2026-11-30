@@ -2,6 +2,7 @@ import { useAppStore } from '@/state/appStore';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 let checks = 0;
@@ -37,3 +38,4 @@ if (fails.length) {
   process.exit(1);
 }
 console.log(`check-ifc-crlf: ${checks}/${checks} groen`);
+checkVoltooid();

@@ -7,6 +7,7 @@ import enMenu from '@/i18n/locales/en/menu.json';
 import nlMenu from '@/i18n/locales/nl/menu.json';
 import { exportFileSuffix } from '@/i18n/exportFileSuffix';
 import type { Task } from '@/types/task';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 const diffs: string[] = [];
@@ -149,6 +150,7 @@ eq('27 ontbrekende bibliotheekvertaling valt terug op Engels', exportFileSuffix(
 
 if (diffs.length === 0) {
   console.log(`OK  export-guard-check: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  export-guard-check: ${diffs.length} afwijking(en) van ${checks}`);

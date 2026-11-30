@@ -1,6 +1,7 @@
 import { useAppStore } from '@/state/appStore';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 const diffs: string[] = [];
@@ -81,6 +82,7 @@ eq('11 geldige toewijzing overleeft de vergiftigde buurman', ifcPoisoned.include
 
 if (diffs.length === 0) {
   console.log(`OK  assign-resource-guard-check: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  assign-resource-guard-check: ${diffs.length} afwijking(en) van ${checks}`);

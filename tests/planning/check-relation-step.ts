@@ -2,6 +2,7 @@ import './domStub';
 import { useAppStore } from '@/state/appStore';
 import { relationStepTarget } from '@/state/relationStep';
 import type { TaskTime } from '@/types/task';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 const diffs: string[] = [];
@@ -113,3 +114,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  relation-step: alle checks groen (${checks})`);
+checkVoltooid();

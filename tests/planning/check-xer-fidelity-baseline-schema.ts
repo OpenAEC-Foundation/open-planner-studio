@@ -7,6 +7,7 @@ import {
   type XerFidelityBaseline, type XerScannerPrecisionFacts,
   emptyAxisCounts, emptyCounters, createEmptyXerFidelityBaseline,
 } from './xerFidelityTypes';
+import { checkVoltooid } from './checkKit';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const EXPECTED_BASELINE_KEYS = [
@@ -294,3 +295,4 @@ if (diffs.length === 0) {
   for (const d of diffs) console.log(`   XX ${d}`);
   process.exit(1);
 }
+checkVoltooid();

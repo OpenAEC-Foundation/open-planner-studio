@@ -54,6 +54,7 @@ import { fileURLToPath } from 'node:url';
 import { opsSolveInput } from './legacySolveOptions';
 import { builtInProfile } from '@/engine/scheduler/conventions/registry';
 import { readMppCorpusEntry, resolveMppCrawlScopes } from './mppCorpus';
+import { checkVoltooid } from './checkKit';
 
 const crawlScopes = resolveMppCrawlScopes(process.env);
 
@@ -4653,6 +4654,7 @@ function z4MakeTask(id: string, scheduleStart: Date, childIds: string[] = []): T
 
 if (diffs.length === 0) {
   console.log(`OK  mpp-import: alle checks groen (${checks} hard + ${softChecksTotal} budget-gedekt soft, zie softChecksTotal)`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  mpp-import: ${diffs.length} afwijking(en) van ${checks}`);

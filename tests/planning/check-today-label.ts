@@ -9,6 +9,7 @@ import fr from '@/i18n/locales/fr/report.json';
 import ar from '@/i18n/locales/ar/report.json';
 import ja from '@/i18n/locales/ja/report.json';
 import pl from '@/i18n/locales/pl/report.json';
+import { checkVoltooid } from './checkKit';
 
 const LOCALES: Record<string, Record<string, any>> = { nl, en, fr, ar, ja, pl };
 
@@ -172,3 +173,4 @@ if (failures > 0) {
   process.exit(1);
 }
 console.log('\nOK  vandaag-label: alles groen');
+checkVoltooid();

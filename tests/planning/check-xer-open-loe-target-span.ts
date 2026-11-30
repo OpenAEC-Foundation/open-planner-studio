@@ -10,6 +10,7 @@ import type { Task } from '@/types/task';
 import { parseInstant } from '@/utils/dateUtils';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
 import { setConvention, withoutP6Semantics } from './p6SemanticsOff';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -290,3 +291,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`XER open LOE targetspan GREEN: ${checks} checks groen`);
+checkVoltooid();
