@@ -1,7 +1,9 @@
-import { stepStringEnd, skipStepComment, unescapeStepQuotes } from './stepLexical';
+import { errorText } from '@/utils/errors';
+import { stepStringEnd, skipStepComment, unescapeStepQuotes, unquoteStepToken } from './stepLexical';
 import { parseIfcDuration } from './isoDuration';
 import { ifcCalendarBandLayout, parseIfcClock } from './ifcClock';
 import { ACTIVITY_CODE_ID_SUFFIX, milestoneWasAtDayEnd } from './ifcPsets';
+import { isAssignmentKeyName } from './assignmentKeys';
 import { calendarExceptionKey, calendarExceptionKeyFromClocks } from './calendarExceptionKey';
 import { Task, TaskTime, TaskType, TASK_TYPES } from '@/types/task';
 import { WORK_RULES, type WorkRule } from '@/types/workRule';
@@ -10,8 +12,9 @@ import type { CustomTaskType, CustomTaskTypeDraft } from '@/types/taskType';
 import { isTaskTypeColor, withTaskTypeColors } from '@/services/taskTypes/customTaskTypeColors';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { isLeafTask, isSummaryTask } from '@/utils/taskHierarchy';
+import { firstById } from '@/utils/firstById';
 import { effHoursPerDay, hourTaskScheduleDuration } from '@/utils/taskDuration';
-import { Sequence, SequenceType } from '@/types/sequence';
+import { Sequence, SequenceType, SEQUENCE_TYPES } from '@/types/sequence';
 import { Resource, ResourceAssignment, AvailabilityStep, ResourceCurve, isResourceCurve, clearCostResourceFields, normalizeAssignmentForResource, type ResourceType } from '@/types/resource';
 import { Project, ProjectSchedulingOptions, SchedulingOptions, SchedulingProfile, isIfcSchemaId, type IfcSchemaId } from '@/types/project';
 import { WorkCalendar, Holiday, CalendarGeneration, WorkingException, type WorkTimeBands } from '@/types/calendar';
@@ -28,8 +31,10 @@ import { decodeStepText } from './stepText';
 import { IFC_BUILDING_MODEL_TYPES } from './ifcBuildingModelTypes';
 import { indexOfStepDataSection, startsWithStepHeader, STEP_HEADER } from './stepDataSection';
 import { stepFileGrammar } from './stepFileGrammar';
-import { workCalendarSlots, workControlSlots } from './ifcWorkControlSlots';
+import { CALENDAR_SLOT, WORK_CONTROL_SLOT, isBaselineWorkControl, workCalendarSlots, workControlSlots } from './ifcWorkControlSlots';
 import { LAG_SLOT, lagValueSlot } from './ifcLagTimeSlots';
+import { SEQUENCE_SLOT, lagTimeSlots } from './ifcSequenceSlots';
+import { RESOURCE_SLOT } from './ifcResourceSlots';
 import { cleanIfcSchemaName, ifcSchemaUnconfirmedOnRead } from './ifcSchemaQuestion';
 import { parseForeignSourceFingerprint, parseForeignSourceTarget, type ForeignSourceRecord } from './foreign/foreignSourceMark';
 import type { ImportLabels, ImportResult, RecordedSourceFormat, XerArchiveIssue, XerArchiveIssueCode } from '@/services/importTypes';
@@ -42,10 +47,11 @@ import {
 } from './ifcPsets';
 import {
   DAY_MEASURE_LAGS_PROP, EXACT_MINUTE_LAGS_PROP, parseDayMeasureLags, taskMinutesPerDay,
-  wholeFloatDays, type DayMeasureRecord, type ExactMinutesRecord,
+  wholeFloatDays, type DayMeasureDurationRecords, type DayMeasureRecord, type ExactFloatRecords, type ExactMinutesRecord,
+  type ExactMinutesRecords,
 } from './dayMeasureIo';
 import {
-  IFC_TASKTIME_SLOTS, ALL_RECORDED_SLOT_KEYS, TASK_SLOT, TASKTIME_SLOT, IFC_TASK_STATUS_RUNNING,
+  IFC_TASKTIME_SLOTS, ALL_RECORDED_SLOT_KEYS, TASK_SLOT, TASKTIME_SLOT, IFC_TASK_STATUS_RUNNING, taskSlots,
   type RecordedFieldKey, type TaskTimeReadHelpers,
 } from './ifcTaskSlots';
 import { normalizeImportedProgress, reconstructResourceIds } from '@/services/importNormalize';
@@ -76,7 +82,7 @@ import {
   registerCalendarBands, workDayFromBlocks,
 } from '@/services/subdayIo';
 
-export type XerArchiveReconstructor = (bytes: Uint8Array) => XerSourceReconstruction;
+type XerArchiveReconstructor = (bytes: Uint8Array) => XerSourceReconstruction;
 
 export interface IfcReadOptions {
   projectTimestampFallback?: Pick<Project, 'createdAt' | 'modifiedAt'>;
@@ -85,7 +91,27 @@ export interface IfcReadOptions {
   literalStepIds?: ReadonlySet<string>;
   planningTaskStepIds?: ReadonlySet<string>;
   stepIdsOut?: Record<string, string>;
+  unusedAssignmentKeysOut?: Map<string, string[]>;
   projectDataInSettings?: boolean;
+  taskTimeReadingsOut?: Map<string, TaskTimeReading>;
+}
+
+export const TASK_TIME_READING_FIELDS = [
+  'scheduleStart', 'scheduleFinish', 'earlyStart', 'earlyFinish', 'lateStart', 'lateFinish', 'actualStart', 'actualFinish',
+  'durationUnit', 'scheduleDuration', 'durationMinutes', 'remainingTime', 'remainingMinutes', 'actualDuration',
+  'totalFloat', 'totalFloatMinutes', 'freeFloat', 'freeFloatMinutes',
+] as const satisfies readonly (keyof TaskTime)[];
+
+export interface TaskTimeReading {
+  readonly id: string;
+  readonly args: readonly string[];
+  readonly time: Pick<TaskTime, typeof TASK_TIME_READING_FIELDS[number]>;
+  readonly minutesPerDay: number;
+  readonly records: {
+    readonly dayMeasure?: DayMeasureDurationRecords;
+    readonly exactMinutes?: ExactMinutesRecords;
+    readonly exactFloat?: ExactFloatRecords;
+  };
 }
 
 interface StepEntity {
@@ -164,8 +190,9 @@ export function readIFC(
   const baselineTaskStepIds = options.planningTaskStepIds
     ? tasksOutsideSelection(entities, options.planningTaskStepIds)
     : collectBaselineTaskStepIds(entities);
+  const milestoneSlotDurations = options.taskTimeReadingsOut ? new Map<string, number>() : undefined;
   const { tasks, taskStepIdMap, taskTimeEntities, recordedFields, runningStatusIds } = extractTasks(
-    entities, entityMap, baselineTaskStepIds, taskIdentityByStepId, calendar.hoursPerDay,
+    entities, entityMap, baselineTaskStepIds, taskIdentityByStepId, calendar.hoursPerDay, milestoneSlotDurations,
   );
   const { boundaryGuids: p6BoundarySequenceGuids, dayMeasureLags, exactMinuteLags } = extractSequenceMeta(
     entities, entityMap, new Set(taskStepIdMap.keys()),
@@ -182,8 +209,8 @@ export function readIFC(
   );
   const projectCalendarEntityForGuid = entities.find(e => e.type === 'IFCWORKCALENDAR');
   if (projectCalendarEntityForGuid) {
-    calendarIdByGuid.set(stripQuotes(projectCalendarEntityForGuid.args[0] || ''), calendar.id);
-    const projectCalendarGuid = ifcSlotText(projectCalendarEntityForGuid.args[0]);
+    calendarIdByGuid.set(stripQuotes(projectCalendarEntityForGuid.args[CALENDAR_SLOT.globalId] || ''), calendar.id);
+    const projectCalendarGuid = ifcSlotText(projectCalendarEntityForGuid.args[CALENDAR_SLOT.globalId]);
     if (projectCalendarGuid) guidLog[ifcObjectSeed('cal', calendar.id)] = projectCalendarGuid;
   }
   applyHourModeIFC(tasks, calendar, resourceCalendars, taskTimeEntities);
@@ -191,7 +218,7 @@ export function readIFC(
     if (cal.ifcTimePeriods?.[0]) cal.ifcTimePeriods[0].layout = ifcCalendarBandLayout(cal);
   }
   fillEmptyComputedDateSlots(tasks, taskTimeEntities, recordedFields);
-  const assignments = extractAssignments(entities, entityMap, taskStepIdMap, resourceStepIdMap);
+  const assignments = extractAssignments(entities, entityMap, taskStepIdMap, resourceStepIdMap, options.unusedAssignmentKeysOut);
   normalizeCostResources(resources, assignments);
   reconstructResourceIds(tasks, assignments);
   const libraryPoolOut: { value: import('@/types/library').CompanyPool | undefined } = { value: undefined };
@@ -204,6 +231,18 @@ export function readIFC(
   const ifcSchemaUnconfirmed = ifcSchemaUnconfirmedOnRead(fileSchemaName, ifcSchemaMarkers);
   if (ifcSchemaUnconfirmed) project.ifcSchemaUnconfirmed = ifcSchemaUnconfirmed;
   applyTaskTimeRecords(tasks, taskTimeEntities, calendar, resourceCalendars);
+  if (options.taskTimeReadingsOut) {
+    for (const task of tasks) {
+      const e = taskTimeEntities.get(task.id);
+      if (!e) continue;
+      const time = Object.fromEntries(TASK_TIME_READING_FIELDS.map(f => [f, task.time[f]])) as TaskTimeReading['time'];
+      const slotDuration = milestoneSlotDurations?.get(task.id);
+      if (slotDuration !== undefined && time.durationUnit !== 'hours') time.scheduleDuration = slotDuration;
+      const minutesPerDay = taskMinutesPerDay(task, effHoursPerDay(resolveCalendar(task.calendarId, resourceCalendars, calendar)));
+      const records = { dayMeasure: readDayMeasureDurations(task), exactMinutes: readExactMinutes(task), exactFloat: readExactFloat(task) };
+      options.taskTimeReadingsOut.set(task.id, { id: e.id, args: [...e.args], time, minutesPerDay, records });
+    }
+  }
   for (const task of tasks) reconcileP6SuspendResume(task);
   const customTaskTypes = extractTaskTypeMeta(entities, entityMap, tasks, taskStepIdMap);
   extractTimephasedDurationWalksMeta(entities, entityMap, tasks, taskStepIdMap, calendarIdByGuid);
@@ -212,6 +251,7 @@ export function readIFC(
   const { baselines, activeBaselineId, comparedBaselineIds, orphanGuids } = extractBaselines(entities, entityMap, taskStepIdMap);
 
   const schedulingOptions = extractSchedulingOptions(entities, entityMap);
+  let tasksById: Map<string, Task> | undefined;
   const sequences = extractSequences(
     entities, entityMap, taskStepIdMap, p6BoundarySequenceGuids, dayMeasureLags, exactMinuteLags, calendar.hoursPerDay, guidLog,
     stepLog,
@@ -219,7 +259,8 @@ export function readIFC(
       const mode = schedulingOptions?.lagCalendar;
       if (mode === '24hour') return 24;
       const id = mode === 'successor' ? succId : predId;
-      const task = tasks.find(t => t.id === id);
+      tasksById ??= firstById(tasks);
+      const task = tasksById.get(id);
       return effHoursPerDay(mode === 'projectDefault' ? calendar : resolveCalendar(task?.calendarId, resourceCalendars, calendar));
     },
   );
@@ -310,10 +351,10 @@ function collectIfcGlobalIds(
   const projectGuid = proj ? ifcSlotText(proj.args[0]) : '';
   if (projectGuid) out[ifcObjectSeed('proj', projectId)] = projectGuid;
   const plan = entities.find(e => e.type === 'IFCWORKPLAN');
-  const planGuid = plan ? ifcSlotText(plan.args[0]) : '';
+  const planGuid = plan ? ifcSlotText(plan.args[WORK_CONTROL_SLOT.globalId]) : '';
   if (planGuid) out[ifcObjectSeed('wp', projectId)] = planGuid;
-  const schedule = entities.find(e => e.type === 'IFCWORKSCHEDULE' && !isBaselineSchedule(e));
-  const scheduleGuid = schedule ? ifcSlotText(schedule.args[0]) : '';
+  const schedule = entities.find(e => e.type === 'IFCWORKSCHEDULE' && !isBaselineWorkControl(e.args));
+  const scheduleGuid = schedule ? ifcSlotText(schedule.args[WORK_CONTROL_SLOT.globalId]) : '';
   if (scheduleGuid) out[ifcObjectSeed('ws', projectId)] = scheduleGuid;
   return Object.keys(out).length > 0 ? out : undefined;
 }
@@ -353,7 +394,7 @@ function collectIfcStepIds(
   if (proj) out[ifcObjectSeed('proj', projectId)] = proj.id;
   const plan = entities.find(e => e.type === 'IFCWORKPLAN');
   if (plan) out[ifcObjectSeed('wp', projectId)] = plan.id;
-  const schedule = entities.find(e => e.type === 'IFCWORKSCHEDULE' && !isBaselineSchedule(e));
+  const schedule = entities.find(e => e.type === 'IFCWORKSCHEDULE' && !isBaselineWorkControl(e.args));
   if (schedule) out[ifcObjectSeed('ws', projectId)] = schedule.id;
   return out;
 }
@@ -399,7 +440,7 @@ function readXerArchiveOrIssue(
       issue: {
         code: 'structure',
         detail: capXerArchiveDetail(
-          `Ongeldig OPS_XerSourceArchive: onverwachte fout bij het lezen: ${error instanceof Error ? error.message : String(error)}`,
+          `Ongeldig OPS_XerSourceArchive: onverwachte fout bij het lezen: ${errorText(error)}`,
         ),
       },
     };
@@ -620,7 +661,7 @@ function extractXerSourceArchive(
       recordedTimesByProject: {},
     };
   } catch (error) {
-    xerArchiveError(`diagnostics/readmodel kon niet worden opgebouwd: ${error instanceof Error ? error.message : String(error)}`, 'metadata-invalid');
+    xerArchiveError(`diagnostics/readmodel kon niet worden opgebouwd: ${errorText(error)}`, 'metadata-invalid');
   }
 }
 
@@ -692,7 +733,7 @@ function reconstructVerifiedXerSource(
   try {
     reconstruction = reconstructXerArchive(sourceBytes);
   } catch (error) {
-    xerArchiveError(`compacte bron kon niet worden gereconstrueerd: ${error instanceof Error ? error.message : String(error)}`, 'metadata-invalid');
+    xerArchiveError(`compacte bron kon niet worden gereconstrueerd: ${errorText(error)}`, 'metadata-invalid');
   }
   const archive = reconstruction.archive;
   if (archive.sha256 !== sourceHash || archive.byteLength !== byteLength) {
@@ -873,9 +914,6 @@ export function readFileSchema(content: string): IfcSchemaId | undefined {
   return isIfcSchemaId(name) ? name : undefined;
 }
 
-function isBaselineSchedule(e: StepEntity): boolean {
-  return (e.args[workControlSlots(e.args).predefinedType] || '').includes('BASELINE');
-}
 
 function splitArgs(argsStr: string, literalStrings = true): string[] {
   const args: string[] = [];
@@ -939,10 +977,7 @@ function decodeQuotedSegments(arg: string, literalStrings: boolean): string {
 export { decodeStepText } from './stepText';
 
 function stripQuotes(s: string): string {
-  if (s.startsWith("'") && s.endsWith("'")) {
-    return s.slice(1, -1).replace(/''/g, "'");
-  }
-  return s;
+  return s.startsWith("'") && s.endsWith("'") ? unquoteStepToken(s) : s;
 }
 
 function ifcSlotText(s: string | undefined): string {
@@ -987,13 +1022,7 @@ function parseTaskType(s: string): TaskType {
 
 function parseSequenceType(s: string): SequenceType {
   const clean = s.replace(/\./g, '').trim();
-  const map: Record<string, SequenceType> = {
-    'FINISH_START': 'FINISH_START',
-    'START_START': 'START_START',
-    'FINISH_FINISH': 'FINISH_FINISH',
-    'START_FINISH': 'START_FINISH',
-  };
-  return map[clean] || 'FINISH_START';
+  return SEQUENCE_TYPES.includes(clean as SequenceType) ? clean as SequenceType : 'FINISH_START';
 }
 
 function extractProject(
@@ -1053,7 +1082,7 @@ function extractProject(
       ? `proj-ifc-${projectGlobalId}`
       : `proj-ifc-step-${proj?.id ?? wp?.id ?? 'missing'}`,
     name: proj ? ifcSlotText(proj.args[2]) : (labels.importedProject || DEFAULT_IMPORTED_PROJECT_NAME),
-    description: ifcSlotText(wp?.args[3]) || ifcSlotText(proj?.args[3]),
+    description: ifcSlotText(wp?.args[wpSlots.description]) || ifcSlotText(proj?.args[3]),
     startDate: ifcSlotText(wpStart) ? parseDateFromIFC(wpStart) : '',
     endDate: ifcSlotText(wpFinish) ? parseDateFromIFC(wpFinish) : '',
     calendarId: 'cal-default',
@@ -1307,6 +1336,7 @@ function extractTasks(
   baselineTaskStepIds: Set<string> = new Set(),
   persistedIds: Map<string, string> = new Map(),
   hoursPerDay = 8,
+  milestoneSlotDurations?: Map<string, number>,
 ): {
   tasks: Task[]; taskStepIdMap: Map<string, string>; taskTimeEntities: Map<string, StepEntity>;
   recordedFields: Record<string, RecordedFieldKey[]>; runningStatusIds: Set<string>;
@@ -1323,25 +1353,23 @@ function extractTasks(
     const id = stableIfcTaskId(te, persistedIds, usedIds);
     taskStepIdMap.set(te.id, id);
 
-    const legacy12 = te.args.length === 12;
-    const shift = legacy12 ? 1 : 0;
-    const isMilestoneIdx = TASK_SLOT.isMilestone - shift;
-    const priorityIdx = TASK_SLOT.priority - shift;
-    const taskTimeIdx = TASK_SLOT.taskTime - shift;
-    const predefinedTypeIdx = TASK_SLOT.predefinedType - shift;
+    const slots = taskSlots(te.args);
 
-    const taskTimeRef = parseRef(te.args[taskTimeIdx] || '');
+    const taskTimeRef = parseRef(te.args[slots.taskTime] || '');
     const ttEntity = taskTimeRef ? entityMap.get(taskTimeRef) : undefined;
     const time = ttEntity ? parseTaskTime(ttEntity, hoursPerDay) : createDefaultTaskTime(localTodayIso(), 5);
     if (ttEntity) taskTimeEntities.set(id, ttEntity);
     recordedFields[id] = ttEntity ? recordedSlotsOf(ttEntity) : [];
 
-    if (ifcSlotText(te.args[TASK_SLOT.status]) === IFC_TASK_STATUS_RUNNING) runningStatusIds.add(id);
+    if (ifcSlotText(te.args[slots.status]) === IFC_TASK_STATUS_RUNNING) runningStatusIds.add(id);
 
-    const isMilestone = te.args[isMilestoneIdx]?.includes('T') || false;
-    if (isMilestone) time.scheduleDuration = 0;
+    const isMilestone = te.args[slots.isMilestone]?.includes('T') || false;
+    if (isMilestone) {
+      milestoneSlotDurations?.set(id, time.scheduleDuration);
+      time.scheduleDuration = 0;
+    }
 
-    const priorityRaw = (te.args[priorityIdx] || '').trim();
+    const priorityRaw = (te.args[slots.priority] || '').trim();
     let priority = DEFAULT_PRIORITY;
     if (priorityRaw && priorityRaw !== '$') {
       const p = parseInt(priorityRaw, 10);
@@ -1350,10 +1378,10 @@ function extractTasks(
 
     tasks.push({
       id,
-      name: ifcSlotText(te.args[TASK_SLOT.name]) || 'Naamloze taak',
-      description: ifcSlotText(te.args[TASK_SLOT.description]),
-      wbsCode: ifcSlotText(te.args[TASK_SLOT.identification]),
-      taskType: te.args[predefinedTypeIdx] ? parseTaskType(te.args[predefinedTypeIdx]) : 'CONSTRUCTION',
+      name: ifcSlotText(te.args[slots.name]) || 'Naamloze taak',
+      description: ifcSlotText(te.args[slots.description]),
+      wbsCode: ifcSlotText(te.args[slots.identification]),
+      taskType: te.args[slots.predefinedType] ? parseTaskType(te.args[slots.predefinedType]) : 'CONSTRUCTION',
       customTaskTypeId: undefined,
       status: 'NOT_STARTED',
       isMilestone,
@@ -1499,8 +1527,8 @@ function extractSequences(
   const usedIds = new Set<string>();
 
   for (const se of seqEntities) {
-    const predRef = parseRef(se.args[4] || '');
-    const succRef = parseRef(se.args[5] || '');
+    const predRef = parseRef(se.args[SEQUENCE_SLOT.relatingProcess] || '');
+    const succRef = parseRef(se.args[SEQUENCE_SLOT.relatedProcess] || '');
     if (!predRef || !succRef) continue;
 
     const predId = taskStepIdMap.get(predRef);
@@ -1511,12 +1539,12 @@ function extractSequences(
     let lagUnit: Sequence['lagUnit'];
     let lagPercent: number | undefined;
     let lagMinutes: number | undefined;
-    const lagRef = parseRef(se.args[6] || '');
+    const lagRef = parseRef(se.args[SEQUENCE_SLOT.timeLag] || '');
     if (lagRef) {
       const lagEntity = entityMap.get(lagRef);
       if (lagEntity && lagEntity.type === 'IFCLAGTIME') {
         const lagValue = lagValueSlot(lagEntity.args);
-        const durType = (lagEntity.args[lagValue.kind === LAG_SLOT.oud ? 3 : 4] || '').trim();
+        const durType = (lagEntity.args[lagTimeSlots(lagEntity.args).durationType] || '').trim();
         if (lagValue.kind === LAG_SLOT.ratio) {
           lagPercent = Math.round(parseFloat(lagValue.text) * 100 * 1e6) / 1e6;
         } else {
@@ -1533,12 +1561,12 @@ function extractSequences(
         if (/ELAPSEDTIME/i.test(durType)) lagUnit = 'ELAPSEDTIME';
       }
     }
-    const dayRecord = dayMeasureLags.get(stripQuotes(se.args[0] || ''));
+    const dayRecord = dayMeasureLags.get(stripQuotes(se.args[SEQUENCE_SLOT.globalId] || ''));
     if (dayRecord && lagMinutes !== undefined && lagPercent === undefined && lagMinutes === dayRecord[1]) {
       lagDays = dayRecord[0];
       lagMinutes = undefined;
     }
-    const exactRecord = exactMinuteLags.get(stripQuotes(se.args[0] || ''));
+    const exactRecord = exactMinuteLags.get(stripQuotes(se.args[SEQUENCE_SLOT.globalId] || ''));
     if (exactRecord && lagMinutes !== undefined && lagPercent === undefined && lagMinutes === exactRecord[1]) {
       lagMinutes = exactRecord[0];
     }
@@ -1547,13 +1575,13 @@ function extractSequences(
       id: stableIdFromGuid('seq', 'seq', se, usedIds, guidLog, stepLog),
       predecessorId: predId,
       successorId: succId,
-      type: parseSequenceType(se.args[7] || ''),
+      type: parseSequenceType(se.args[SEQUENCE_SLOT.sequenceType] || ''),
       lagDays,
     };
     if (lagUnit) seq.lagUnit = lagUnit;
     if (lagPercent !== undefined) seq.lagPercent = lagPercent;
     if (lagMinutes !== undefined) seq.lagMinutes = lagMinutes;
-    if (p6BoundarySequenceGuids.has(stripQuotes(se.args[0] || ''))) {
+    if (p6BoundarySequenceGuids.has(stripQuotes(se.args[SEQUENCE_SLOT.globalId] || ''))) {
       seq.p6StartAtPredecessorFinishBoundary = true;
     }
     sequences.push(seq);
@@ -1572,14 +1600,14 @@ function extractSequenceMeta(
     if (entity.type === 'IFCRELNESTS') {
       const scheduleId = parseRef(entity.args[4] || '');
       const schedule = scheduleId ? entityMap.get(scheduleId) : undefined;
-      if (schedule?.type === 'IFCWORKSCHEDULE' && !isBaselineSchedule(schedule)
+      if (schedule?.type === 'IFCWORKSCHEDULE' && !isBaselineWorkControl(schedule.args)
         && parseRefs(entity.args[5] || '').some(id => liveTaskStepIds.has(id))) {
         relevantScheduleIds.add(scheduleId!);
       }
     } else if (entity.type === 'IFCRELASSIGNSTOCONTROL') {
       const scheduleId = parseRef(entity.args[6] || '');
       const schedule = scheduleId ? entityMap.get(scheduleId) : undefined;
-      if (schedule?.type === 'IFCWORKSCHEDULE' && !isBaselineSchedule(schedule)
+      if (schedule?.type === 'IFCWORKSCHEDULE' && !isBaselineWorkControl(schedule.args)
         && parseRefs(entity.args[4] || '').some(id => liveTaskStepIds.has(id))) {
         relevantScheduleIds.add(scheduleId!);
       }
@@ -1872,20 +1900,20 @@ function extractResources(
     const mappedType = IFC_TO_RESOURCE_TYPE[e.type];
     if (!mappedType) continue;
     const resType: ResourceType = mappedType === 'MATERIAL'
-      && ifcSlotText(e.args[4]) === COST_RESOURCE_OBJECT_TYPE
-      && (e.args[10] ?? '').trim().toUpperCase() === '.USERDEFINED.'
+      && ifcSlotText(e.args[RESOURCE_SLOT.objectType]) === COST_RESOURCE_OBJECT_TYPE
+      && (e.args[RESOURCE_SLOT.predefinedType] ?? '').trim().toUpperCase() === '.USERDEFINED.'
       ? 'COST'
       : mappedType;
 
     const id = stableIdFromGuid('res', 'res', e, usedIds, guidLog);
     resourceStepIdMap.set(e.id, id);
-    resourceGuidMap.set(stripQuotes(e.args[0] || ''), id);
+    resourceGuidMap.set(stripQuotes(e.args[RESOURCE_SLOT.globalId] || ''), id);
 
     resources.push({
       id,
-      name: ifcSlotText(e.args[2]) || 'Resource',
+      name: ifcSlotText(e.args[RESOURCE_SLOT.name]) || 'Resource',
       type: resType,
-      description: ifcSlotText(e.args[3]),
+      description: ifcSlotText(e.args[RESOURCE_SLOT.description]),
       maxUnits: 1,
     });
   }
@@ -2266,12 +2294,12 @@ function buildCalendarFromEntity(
   entities: StepEntity[],
 ): WorkCalendar {
   const calendar = createDefaultCalendar();
-  calendar.name = ifcSlotText(cal.args[2]) || calendar.name;
-  calendar.description = ifcSlotText(cal.args[3]);
+  const calSlots = workCalendarSlots(cal.args);
+  calendar.name = ifcSlotText(cal.args[calSlots.name]) || calendar.name;
+  calendar.description = ifcSlotText(cal.args[calSlots.description]);
   Object.assign(calendar, extractCalendarSimpleBreak(cal.id, entities, entityMap));
   const hourMeta = extractCalendarHourMeta(cal.id, entities, entityMap);
 
-  const calSlots = workCalendarSlots(cal.args);
   const workTimeRefs = parseRefs(cal.args[calSlots.workingTimes] || '');
   const recurrences: StepEntity[] = [];
   const datedRecurrences: StepEntity[] = [];
@@ -2530,7 +2558,7 @@ function extractCalendarLibrary(
       cal.id = stableIdFromGuid('cal', 'rescal', controlEntity, usedIds, guidLog, stepLog);
       calByStepId.set(controlRef, cal);
       calendars.push(cal);
-      idByGuid.set(stripQuotes(controlEntity.args[0] || ''), cal.id);
+      idByGuid.set(stripQuotes(controlEntity.args[CALENDAR_SLOT.globalId] || ''), cal.id);
     }
 
     const relatedRefs = parseRefs(ce.args[4] || '');
@@ -2557,7 +2585,7 @@ function extractCalendarLibrary(
     cal.id = stableIdFromGuid('cal', 'rescal', ce, usedIds, guidLog, stepLog);
     calByStepId.set(ce.id, cal);
     calendars.push(cal);
-    idByGuid.set(stripQuotes(ce.args[0] || ''), cal.id);
+    idByGuid.set(stripQuotes(ce.args[CALENDAR_SLOT.globalId] || ''), cal.id);
   }
 
   return { calendars, idByGuid };
@@ -2593,9 +2621,12 @@ function extractAssignments(
   entityMap: Map<string, StepEntity>,
   taskStepIdMap: Map<string, string>,
   resourceStepIdMap: Map<string, string>,
+  unusedKeysOut?: Map<string, string[]>,
 ): ResourceAssignment[] {
   const metaByTask = new Map<string, TaskAssignmentMeta>();
   const windowsByTask = new Map<string, Map<string, WindowMeta[]>>();
+  const keysByTask = unusedKeysOut ? new Map<string, { prop: StepEntity; meta?: AssignmentMeta }[]>() : undefined;
+  const usedMeta = new Set<AssignmentMeta>();
   for (const { pset, name: psetName, objectRefs } of propertySetRelations(entities, entityMap)) {
 
     if (psetName === PSET.Timephased) {
@@ -2658,14 +2689,20 @@ function extractAssignments(
         metaByTask.set(objRef, taskMeta);
       }
       const indexed: { guid: string; index: number; meta: AssignmentMeta }[] = [];
+      let taskKeys = keysByTask?.get(objRef);
+      if (keysByTask && !taskKeys) keysByTask.set(objRef, taskKeys = []);
       for (const prop of props) {
         const propName = stripQuotes(prop.args[0] || '');
         const value = parseTypedValue(prop.args[2] || '');
-        if (typeof value !== 'string') continue;
+        if (typeof value !== 'string') {
+          taskKeys?.push({ prop });
+          continue;
+        }
         const [unitsRaw, curveRaw] = value.split('|');
         const unitsPerDay = parseFloat(unitsRaw);
         const curve = isResourceCurve(curveRaw) ? curveRaw : undefined;
         const meta: AssignmentMeta = { unitsPerDay: Number.isFinite(unitsPerDay) ? unitsPerDay : 1, curve };
+        taskKeys?.push({ prop, meta });
         const m = propName.match(/^(.+)#(\d+)$/);
         if (m) {
           indexed.push({ guid: m[1], index: parseInt(m[2], 10), meta });
@@ -2682,6 +2719,8 @@ function extractAssignments(
     }
   }
 
+  for (const { queues } of metaByTask.values()) for (const queue of queues.values()) queue.reverse();
+  for (const windows of windowsByTask.values()) for (const queue of windows.values()) queue.reverse();
   const assignEntities = entities.filter(e => e.type === 'IFCRELASSIGNSTOPROCESS');
   const assignments: ResourceAssignment[] = [];
 
@@ -2698,9 +2737,10 @@ function extractAssignments(
       if (!resId) continue;
 
       const resEntity = entityMap.get(resRef);
-      const resGuid = resEntity ? stripQuotes(resEntity.args[0] || '') : '';
-      const meta = taskMeta?.queues.get(resGuid)?.shift() ?? taskMeta?.legacy.get(resGuid);
-      const window = windowsByTask.get(taskRef)?.get(resGuid)?.shift();
+      const resGuid = resEntity ? stripQuotes(resEntity.args[RESOURCE_SLOT.globalId] || '') : '';
+      const meta = taskMeta?.queues.get(resGuid)?.pop() ?? taskMeta?.legacy.get(resGuid);
+      if (meta && keysByTask) usedMeta.add(meta);
+      const window = windowsByTask.get(taskRef)?.get(resGuid)?.pop();
 
       assignments.push({
         id: generateId('asgn'),
@@ -2720,6 +2760,13 @@ function extractAssignments(
     }
   }
 
+  for (const [taskRef, keys] of keysByTask ?? []) {
+    if (!taskStepIdMap.has(taskRef)) continue;
+    const unused = keys
+      .filter(({ prop, meta }) => !(meta && usedMeta.has(meta)) && isAssignmentKeyName(stripQuotes(prop.args[0] || '')))
+      .map(({ prop }) => prop.id);
+    if (unused.length > 0) unusedKeysOut!.set(taskRef, unused);
+  }
   return assignments;
 }
 
@@ -2762,7 +2809,7 @@ function collectBaselineTaskStepIds(entities: StepEntity[]): Set<string> {
   const baselineSchedIds = new Set<string>();
   const liveSchedIds = new Set<string>();
   for (const e of entities) {
-    if (e.type === 'IFCWORKSCHEDULE') (isBaselineSchedule(e) ? baselineSchedIds : liveSchedIds).add(e.id);
+    if (e.type === 'IFCWORKSCHEDULE') (isBaselineWorkControl(e.args) ? baselineSchedIds : liveSchedIds).add(e.id);
   }
   const taskStepIds = new Set<string>();
   if (baselineSchedIds.size === 0 || liveSchedIds.size === 0) return taskStepIds;

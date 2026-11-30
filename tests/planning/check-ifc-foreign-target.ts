@@ -53,6 +53,7 @@ import { fileURLToPath } from 'node:url';
 import { installBrowserStubs, installDeterminism } from './ifcPariteitKern';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
 import { byteWrite, installNodeFileIpc } from './nodeFileIpc';
+import { openSecondTabOn } from './sameFileTabFixture';
 import { fakeScanWorker, fakeScanWorkerStats, LATE_MS } from './fakeScanWorker';
 import { brokenNameFiles, commentFile, dataKopBestanden, paramDataFile, solFile, solFileAllSplit, stringFile, terraFile, verstopteWandBestanden } from './ifcDoelBestanden';
 
@@ -106,6 +107,7 @@ const externalPset = enc.encode(dec(showcase).replace('ENDSEC;\nEND-ISO-10303-21
   "#99002=IFCPROPERTYSET('0abcdefghijkmnopqrstuv',$,'ExternPset',$,(#99001));\nENDSEC;\nEND-ISO-10303-21;"));
 const SAVE_BLOCKED = 'notifications.ifcForeignSaveBlocked';
 const SOURCE_MISSING = 'notifications.ifcForeignSourceMissing';
+const SOURCE_MISSING_FLAG_OFF = 'notifications.ifcForeignSourceMissingFlagOff';
 const TARGET_SAVE = 'notifications.ifcForeignTargetSave';
 /** Een eigen app-datamap voor de nagebootste bestandslaag: Opslaan als over een bestaand bestand legt met de flag aan
  *  het herstelrecord van de vervanging daar vast (fixronde 2 van #1071). */
@@ -113,13 +115,15 @@ const tempAppData = () => mkdtempSync(join(tmpdir(), 'ops-804-appdata-'));
 const OPEN_IN_TAB_SAVE = 'notifications.ifcForeignTargetOpenInTab';
 const TARGET_EXPORT = 'notifications.ifcForeignTargetExport';
 const TARGET_AUTOSAVE = 'notifications.ifcForeignTargetAutoSave';
+const KNOWN_TARGET_AUTOSAVE = 'notifications.ifcForeignAutoSaveTargetChanged';
 const UNREADABLE_SAVE = 'notifications.ifcUnreadableTargetSave';
 const UNREADABLE_AUTOSAVE = 'notifications.ifcUnreadableTargetAutoSave';
-const MODEL_KEYS = [SAVE_BLOCKED, SOURCE_MISSING, TARGET_SAVE, TARGET_EXPORT, TARGET_AUTOSAVE];
+const MODEL_KEYS = [SAVE_BLOCKED, SOURCE_MISSING, SOURCE_MISSING_FLAG_OFF, TARGET_SAVE, TARGET_EXPORT, TARGET_AUTOSAVE];
 
 
 /** Een nep-FSA-handle met echte `isSameEntry` (zelfde object), `getFile` en `createWritable`. Functies erin: een
  *  `structuredClone` van iets wat de handle bevat, faalt (zo bewijst de test dat hij niet in Worker of manifest komt). */
+class FileHandleLike {}
 function fakeHandle(name: string, initial: Uint8Array, opts: { streamChunk?: number } = {}) {
   let data = initial;
   let streamed = 0;
@@ -160,6 +164,7 @@ function fakeHandle(name: string, initial: Uint8Array, opts: { streamChunk?: num
     queryPermission: async () => { permissionQueries++; return 'granted' as const; },
     requestPermission: async () => 'granted' as const,
   };
+  Object.setPrototypeOf(handle, FileHandleLike.prototype);
   return {
     handle: handle as unknown as FileSystemFileHandle, writes, writables: () => writables, text: () => dec(data),
     /** Een ander programma vervangt het bestand. */
@@ -434,7 +439,7 @@ let oldRecoveryText = '';
   })], 'twee');
   await twice.getState().saveFileAs();
   eq('herstel, tweede keer: het kenmerk blijft en Opslaan als weigert (ook met de flag uit)',
-    [twice.getState().foreignSourceMark?.sourceMissing, fresh.writables(), noticeCount(twice, SOURCE_MISSING)], [true, 0, 1]);
+    [twice.getState().foreignSourceMark?.sourceMissing, fresh.writables(), noticeCount(twice, SOURCE_MISSING_FLAG_OFF)], [true, 0, 1]);
   ok('herstel: het kenmerk blijft tot het document sluit', R().foreignSourceMark?.sha256 === sha(bonsai));
   pick = null;
 }
@@ -556,7 +561,7 @@ for (const flag of [false, true]) {
     dialogAnswer = modelPath;
     await restored.getState().saveFileAs();
     eq('Tauri herstel: Opslaan als naar het oude pad geweigerd', [unchanged(), restored.getState().filePath], [sha(bonsai), null]);
-    ok('Tauri herstel: met de melding van een vreemd deel (fixronde 2 van #886)', modelNotices(restored).some(n => n.messageKey === SOURCE_MISSING));
+    ok('Tauri herstel: met de melding van een vreemd deel zonder Opslaan als (flag uit, knownbug 1596)', modelNotices(restored).some(n => n.messageKey === SOURCE_MISSING_FLAG_OFF));
     dialogAnswer = join(dir, 'link.csv');
     const tauriCsv = await restored.getState().exportAs('csv');
     eq('Tauri herstel: export via een link naar het oude pad geweigerd', [tauriCsv, unchanged()], [{ ok: true, warnings: [], cancelled: true }, sha(bonsai)]);
@@ -686,9 +691,10 @@ const OLD_CONTENT = 'OUDE-INHOUD;van;een;ander;programma\n';
   const S = () => store.getState();
   const aId = S().activeDocumentId;
   S().setAutoSaveToFile(true);
-  // Een ander programma vervangt het bestand door een versie met model; de planner opent die als document B.
   shared.replace(bonsai);
-  await open('planning.ifc', bonsai, { kind: 'handle', handle: shared.handle }, store);
+  const copyOfB = fakeHandle('planning-kopie.ifc', bonsai);
+  await openSecondTabOn(store, { kind: 'handle', handle: shared.handle, name: 'planning.ifc' },
+    () => open('planning.ifc', bonsai, { kind: 'handle', handle: copyOfB.handle }, store));
   const bId = S().activeDocumentId;
   ok('AutoSave: B is het modelbestand, met een vreemd deel en dezelfde handle',
     bId !== aId && S().ifcSource?.foreign === true && S().foreignSourceMark?.handle === shared.handle);
@@ -1723,10 +1729,11 @@ for (const entry of ['herstel', 'backup'] as const) for (const route of ['handle
     auto.replace(t.bytes);
     A().addTask({ name: 'Werk voor AutoSave' });
     await createFileAutoSaveController({ getState: A, enabled: () => true }).flush();
-    eq(`fixronde 4, handle, ${t.name}: AutoSave ${t.refuse ? 'schrijft niet, de bestaande tekst, A blijft gewijzigd, één melding' : 'schrijft'}`,
+    const otherVersion = sha(t.bytes) !== sha(showcase);
+    eq(`fixronde 4, handle, ${t.name}: AutoSave ${t.refuse ? 'schrijft niet, de bestaande tekst, A blijft gewijzigd, één melding' : otherVersion ? 'stopt zonder modelweigering: het bestand is niet meer de bekende versie' : 'schrijft'}`,
       t.refuse ? [auto.writes.length, auto.text() === dec(t.bytes), A().isDirty, noticeCount(autoStore, autoKey)]
-        : [auto.writes.length, A().isDirty, noticeCount(autoStore, TARGET_AUTOSAVE) + noticeCount(autoStore, UNREADABLE_AUTOSAVE)],
-      t.refuse ? [0, true, true, 1] : [1, false, 0]);
+        : [auto.writes.length, A().isDirty, noticeCount(autoStore, TARGET_AUTOSAVE) + noticeCount(autoStore, UNREADABLE_AUTOSAVE), noticeCount(autoStore, KNOWN_TARGET_AUTOSAVE)],
+      t.refuse ? [0, true, true, 1] : otherVersion ? [0, true, 0, 1] : [1, false, 0, 0]);
   }
   // 9b. Tauri-pad: dezelfde doelen via de echte plugin-JS (`open`, `read`, `seek`) met nep-IPC naar Node-fs.
   const dir = mkdtempSync(join(tmpdir(), 'ops-804-r4-'));
@@ -1790,10 +1797,12 @@ for (const entry of ['herstel', 'backup'] as const) for (const route of ['handle
       writeFileSync(autoPath, t.bytes);
       A().addTask({ name: 'Werk voor AutoSave' });
       await createFileAutoSaveController({ getState: A, enabled: () => true }).flush();
-      eq(`fixronde 4, Tauri, ${t.name}: AutoSave ${t.refuse ? 'schrijft niet, de bestaande tekst, A blijft gewijzigd, één melding' : 'schrijft'}`,
+      const otherVersion = sha(t.bytes) !== sha(showcase);
+      eq(`fixronde 4, Tauri, ${t.name}: AutoSave ${t.refuse ? 'schrijft niet, de bestaande tekst, A blijft gewijzigd, één melding' : otherVersion ? 'stopt zonder modelweigering: het bestand is niet meer de bekende versie' : 'schrijft'}`,
         t.refuse ? [sha(readFileSync(autoPath)), A().isDirty, noticeCount(autoStore, autoKey)]
-          : [readFileSync(autoPath, 'utf8').includes('Werk voor AutoSave'), A().isDirty, noticeCount(autoStore, TARGET_AUTOSAVE) + noticeCount(autoStore, UNREADABLE_AUTOSAVE)],
-        t.refuse ? [sha(t.bytes), true, 1] : [true, false, 0]);
+          : [otherVersion ? sha(readFileSync(autoPath)) === sha(t.bytes) : readFileSync(autoPath, 'utf8').includes('Werk voor AutoSave'), A().isDirty,
+            noticeCount(autoStore, TARGET_AUTOSAVE) + noticeCount(autoStore, UNREADABLE_AUTOSAVE), noticeCount(autoStore, KNOWN_TARGET_AUTOSAVE)],
+        t.refuse ? [sha(t.bytes), true, 1] : otherVersion ? [true, true, 0, 1] : [true, false, 0, 0]);
     }
     eq('fixronde 4, Tauri: de lezer sluit elk bestand', ipc.openHandles(), 0);
   } finally {
@@ -1855,6 +1864,7 @@ for (const entry of ['herstel', 'backup'] as const) for (const route of ['handle
       ['geen Worker', () => null],
     ] as const;
     const csv = enc.encode('Naam;Duur\nFundering;5\n');
+    const startsWithBom = (bytes: Uint8Array) => bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
     const cases: Array<{ name: string; bytes: Uint8Array; want?: Scan }> = [
       { name: 'eigen planning', bytes: showcase, want: 'no-model' },
       { name: 'vreemde inhoud', bytes: externalPset, want: 'foreign' },
@@ -1862,6 +1872,9 @@ for (const entry of ['herstel', 'backup'] as const) for (const route of ['handle
       { name: 'gebouwmodel', bytes: modelIfc4, want: 'model' },
       { name: 'kapotte kop (Terra)', bytes: enc.encode(terraFile(dec(modelIfc4))), want: 'unreadable' },
       { name: 'leeg bestand', bytes: new Uint8Array(0), want: 'not-ifc' },
+      { name: 'eigen planning met UTF-8-BOM, onleesbaar zoals main', bytes: new Uint8Array([0xef, 0xbb, 0xbf, ...showcase]), want: 'unreadable' },
+      { name: 'UTF-8-BOM, witruimte en commentaar vóór de kop, onleesbaar zoals main',
+        bytes: new Uint8Array([0xef, 0xbb, 0xbf, ...enc.encode(`\n  /* kop */ ${dec(showcase)}`)]), want: 'unreadable' },
       { name: 'CSV', bytes: csv, want: 'not-ifc' },
       // De STEP-scanner van de indeling weigert, de modelscan niet: 'unreadable' uit de indeling zelf.
       ...dataKopBestanden(dec(showcase), 'scannerWeigert').slice(0, 2)
@@ -1870,7 +1883,7 @@ for (const entry of ['herstel', 'backup'] as const) for (const route of ['handle
     for (const c of cases) {
       const sync = scanForeignTargetBytes(c.bytes);
       eq(`9c ${c.name}: synchrone uitkomst`, sync, c.want);
-      const classifies = scanTargetBytes(c.bytes) === 'no-model';
+      const classifies = scanTargetBytes(c.bytes) === 'no-model' && !startsWithBom(c.bytes);
       for (const [mode, createWorker] of modes) {
         // Korte grenzen alleen waar de modus erop wacht; 9d toetst de productiewaarde van de starttimer.
         const opts: RunOptions = { createWorker, startTimeoutMs: mode === 'stil' || mode === 'laat' ? 20 : 2_000,
@@ -1916,7 +1929,7 @@ for (const entry of ['herstel', 'backup'] as const) for (const route of ['handle
       for (const c of cases) {
         const refusal = (scan: Scan) => (scan === 'model' || scan === 'foreign' || scan === 'unreadable' ? scan : null);
         const want = refusal(scanForeignTargetBytes(c.bytes));
-        const classifies = scanTargetBytes(c.bytes) === 'no-model';
+        const classifies = scanTargetBytes(c.bytes) === 'no-model' && !startsWithBom(c.bytes);
         globalThis.Worker = class { constructor() { return fakeScanWorker('ok', stats); } } as unknown as typeof Worker;
         const workers = stats.workers;
         const classify = stats.classify;
@@ -1929,6 +1942,18 @@ for (const entry of ['herstel', 'backup'] as const) for (const route of ['handle
         eq(`9c ${c.name}: een fout uit de Worker geeft dezelfde weigering`, failing, want);
       }
     } finally { globalThis.Worker = originalWorker; }
+    const { refusedTargetContent } = await import('@/state/ifcForeignGuard');
+    const asHandle = (bytes: Uint8Array) => ({ kind: 'handle', handle: fakeHandle('doel.ifc', bytes).handle } as const);
+    for (const c of cases) {
+      const withoutBom = await refusedTargetContent(asHandle(startsWithBom(c.bytes) ? c.bytes.subarray(3) : c.bytes), { readers: () => ({}) });
+      const version = { sha256: createHash('sha256').update(c.bytes).digest('hex'), byteLength: c.bytes.byteLength };
+      const own = await refusedTargetContent(asHandle(c.bytes), { readers: () => ({}), ownBomVersion: version });
+      const other = await refusedTargetContent(asHandle(c.bytes), { readers: () => ({}), ownBomVersion: { ...version, sha256: '0'.repeat(64) } });
+      const none = await refusedTargetContent(asHandle(c.bytes), { readers: () => ({}) });
+      const unreadable = startsWithBom(c.bytes) ? 'unreadable-target' : withoutBom;
+      eq(`9c ${c.name}: knownbug 2212, het doel met precies de vastgelegde eigen BOM-versie scant zoals hetzelfde bestand zonder BOM; elke andere BOM-versie en een doel zonder vastgelegde versie blijven onleesbaar`,
+        [own, other, none], [withoutBom, unreadable, unreadable]);
+    }
   }
   // 9d. Fixronde 1 van #985 (Sol): een Worker die niet start, houdt de opslag niet twee minuten op. De runner wacht kort
   // op de startbevestiging (`FOREIGN_SCAN_START_TIMEOUT_MS`) en daarna pas de ruime rekentijd.

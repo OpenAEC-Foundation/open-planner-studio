@@ -171,6 +171,7 @@ const valuesA: Record<string, unknown> = {
   customFieldDefs: [{ id: 'cfa', name: 'CFA', type: 'text', values: {} }],
   customTaskTypes: [{ id: 'tta', name: 'Engineering' }],
   ifcGlobalIds: null,
+  ifcxReferences: null,
   cpmResult: { marker: 'A' },
   resourceLoadResult: null,
   scheduleStale: false,
@@ -193,6 +194,7 @@ const valuesB: Record<string, unknown> = {
   customFieldDefs: [],
   customTaskTypes: [{ id: 'ttb', name: 'Werkvoorbereiding' }],
   ifcGlobalIds: { 'task:ta': '1BBBBBBBBBBBBBBBBBBBBB' },
+  ifcxReferences: { modelSource: { fileName: 'gevel.ifcx', sha256: 'a'.repeat(64) } },
   cpmResult: { marker: 'B' },
   resourceLoadResult: { marker: 'B' },
   scheduleStale: true,
@@ -1062,7 +1064,7 @@ eq('i mutatie na undo wist de redo-stack', S().historyEvents.filter(event => eve
   S().addTask({ name: 'Taak met bron' });
   const source = {
     bytes: new Uint8Array([73, 83, 79]), sha256: 'sha', schemaName: 'IFC4', chunkStarts: new Uint32Array([0, 3]),
-    chunkIds: new Int32Array([-1]), classes: new Uint8Array([0]), stepIds: {}, foreignMembers: [], foreign: true,
+    chunkIds: new Int32Array([-1]), classes: new Uint8Array([0]), stepIds: {}, foreignMembers: [], elementLinks: new Map(), foreign: true,
     foreignObjectCount: 1, buildingModel: true, lineEnding: '\n' as const,
   };
   useAppStore.setState((s) => { s.ifcSource = source; });

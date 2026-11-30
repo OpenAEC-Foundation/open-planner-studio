@@ -22,8 +22,10 @@ import { readFileSchemaName } from '../ifcReader';
 import { ifcObjectSeed } from '../ifcWriter';
 import { readerBytes, readerOptions, type ForeignScanResult, type ForeignScanOutcome } from './foreignScan';
 import { runForeignScan, type ForeignScanRunOptions } from './foreignScanRunner';
+import { elementLinksByTask } from './elementLinks';
 import type { IfcSource } from './ifcSource';
 import type { StepScanReason } from './stepScanner';
+import { unusedKeysFromRead } from './unusedKeys';
 
 /** Grootste bron voor de bytes-route: 300 MiB. De meting van fase 0 (vraag 4) liep tot 300 MB zonder harde grens;
  *  daarboven alleen de gewone route als bewezen is dat er geen vreemd deel is. Geen nieuwe grens zonder meting. */
@@ -34,13 +36,13 @@ import { IFC_FOREIGN_SCAN_MAX_BYTES as IFC_BYTES_ROUTE_MAX_BYTES } from './forei
 const FOREIGN_CONTENT_SCHEMAS: ReadonlySet<string> = new Set(['IFC4', 'IFC4X3', 'IFC4X3_ADD1', 'IFC4X3_ADD2', 'IFC4X3_TC1']);
 
 /** Waarom de bytes-route terugviel op de huidige route. */
-export type IfcBytesFallback =
+type IfcBytesFallback =
   | { kind: 'te-groot'; size: number }
   | { kind: 'scanner'; reason: StepScanReason; message: string }
   | { kind: 'schema'; schemaName: string | undefined }
   | { kind: 'selectie'; field: string };
 
-export interface IfcBytesRead {
+interface IfcBytesRead {
   result: ImportResult;
   /** Gezet als de bytes-route terugviel; dan heeft `result` geen `ifcSource`. */
   fallback?: IfcBytesFallback;
@@ -56,7 +58,7 @@ export class IfcForeignOpenError extends Error {
 }
 
 /** De Worker-keuze voor tests, en de herstelnaad voor een XER-archiefverwijzing (crashherstel, zoals de huidige route). */
-export type IfcBytesRouteOptions = ForeignScanRunOptions & Pick<IfcReadWithXerOptions, 'resolveXerArchiveReference'> & {
+type IfcBytesRouteOptions = ForeignScanRunOptions & Pick<IfcReadWithXerOptions, 'resolveXerArchiveReference'> & {
   /** Proefnaad binnen de bestaande leesopties: alleen lager dan de productiegrens, nooit hoger. */
   maxBytes?: number;
 };
@@ -103,20 +105,22 @@ export async function readIfcBytesDetailed(
     return currentRoute(bytes, labels, opts, { kind: 'schema', schemaName }, scan);
   }
 
+  const { C, A, V } = scan.counts;
+  const foreignObjectCount = C + A + V;
   const stepIdsOut: Record<string, string> = {};
+  const unusedAssignmentKeysOut = foreignObjectCount > 0 ? new Map<string, string[]>() : undefined;
   // Knownbug 1151: de modelweigering draait ook hier, op de tekst van de lezer (zonder V). Ziet de grammatica daar een
   // modeltype dat de scanner niet als V telde (bijv. een wand na `*⏎/`, voor de scanner commentaar), dan weigert
   // openen zoals zonder flag. Anders zou opslaan in een later fase dat stuk herschrijven en de wand wissen.
   const result = await readIFCWithXerReconstruction(readerText, labels, {
-    ...xerOptions(opts), ...readerOptions(scan), stepIdsOut,
+    ...xerOptions(opts), ...readerOptions(scan), stepIdsOut, unusedAssignmentKeysOut,
   });
   const mismatch = selectionMismatch(scan, stepIdsOut, result.project.id);
   if (mismatch) return currentRoute(bytes, labels, opts, { kind: 'selectie', field: mismatch }, scan);
 
-  const { C, A, V } = scan.counts;
-  const foreignObjectCount = C + A + V;
   const stepIds: Record<string, number> = {};
   for (const [key, id] of Object.entries(stepIdsOut)) stepIds[key] = Number(id);
+  const unusedKeys = unusedAssignmentKeysOut && unusedKeysFromRead(unusedAssignmentKeysOut);
   const ifcSource: IfcSource = {
     bytes,
     sha256: await precomputeSha256(bytes),
@@ -126,6 +130,10 @@ export async function readIfcBytesDetailed(
     classes: scan.classes,
     stepIds,
     foreignMembers: Array.from(scan.foreignMembers),
+    elementLinks: elementLinksByTask(scan.stepElementLinks, stepIds),
+    ...(unusedKeys ? { unusedKeys } : {}),
+    ...(scan.sourceSlots ? { sourceSlots: scan.sourceSlots } : {}),
+    ...(foreignObjectCount > 0 && scan.foreignReferences && scan.foreignReferences.stepIds.length > 0 ? { foreignReferences: scan.foreignReferences } : {}),
     foreign: foreignObjectCount > 0,
     foreignObjectCount,
     buildingModel: scan.buildingModel,

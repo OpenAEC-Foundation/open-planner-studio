@@ -229,7 +229,7 @@ async function runEdits(shown: string, bytes: Uint8Array, opened: Opened, route:
         console.log('LEESWEG VERSCHIL ' + JSON.stringify({ bestand: where, bewerking: edit.label, difference }));
         fail('naad en volledige bytes-route: ' + difference); continue;
       }
-      const problems = mergeProblems(source.bytes, outcome.bytes);
+      const problems = mergeProblems(source.bytes, outcome.bytes, edit.kind === 'taak-wissen' ? outcome.changes : []);
       if (problems.length > 0) { fail(`invariant: ${problems[0]}`); continue; }
       const doubles = doubleMemberships(outcome.bytes).filter(k => !sourceDoubles.includes(k));
       if (doubles.length > 0) { fail(`dubbel lidmaatschap: ${doubles[0]}`); continue; }
@@ -271,8 +271,7 @@ for (const file of ['eigen-plus-model.ifc', `${EXAMPLES}/03-kantoorgebouw-zuidas
   const shown = shownName(file) + (ownPath(file) ? ' + wand' : '');
   try {
     const raw = bytesOf.get(shown)!, saved = await savedCatalogStart(raw), single = await savedCatalogStart(raw, false);
-    const opened = await openForeign(saved);
-    for (const [i, edit] of fixedCatalogEdits(opened).entries()) {
+    for (const [i, edit] of fixedCatalogEdits().entries()) {
       const bytes = i === 1 ? single : saved;
       const result = await runEdits(shown, bytes, await openForeign(bytes), APP, others, true, 0, [edit]);
       for (const [kind, counts] of result) {

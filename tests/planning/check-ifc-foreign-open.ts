@@ -36,7 +36,7 @@ const { createAppStoreContext } = await import('@/state/appStoreFactory');
 const { FEATURE_FLAGS, ifcForeignContentEnabled } = await import('@/utils/featureFlags');
 const { binaryExtensions, readsAsBytes } = await import('@/services/formatRegistry');
 const { readIfcBytesDetailed, readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
-const { scanForeign } = await import('@/services/ifc/foreign/foreignScan');
+const { scanForeign, scanForeignToOpen } = await import('@/services/ifc/foreign/foreignScan');
 const { scanStep } = await import('@/services/ifc/foreign/stepScanner');
 const { classify, classOf } = await import('@/services/ifc/foreign/classify');
 const { readIFC } = await import('@/services/ifc/ifcReader');
@@ -487,7 +487,7 @@ let pickerCalls = 0;
 win.showOpenFilePicker = () => { throw new Error('niet in deze test'); };
 win.showSaveFilePicker = async () => { pickerCalls++; throw new DOMException('geannuleerd', 'AbortError'); };
 {
-  const store = await open(true, 'bonsai-4d.ifc', bonsai);
+  const store = await open(true, 'proef-bonsai-achtig.ifc', fileBytes(`${FOREIGN}/council/proef-bonsai-achtig.ifc`));
   const S = () => store.getState();
   S().addTask({ name: 'Nieuwe taak' });
   const dirty = S().isDirty;
@@ -510,7 +510,7 @@ win.showSaveFilePicker = async () => { pickerCalls++; throw new DOMException('ge
     [{ ok: true, warnings: [], cancelled: true }, ['exportWithPool']]);
   eq('opslaan: drie mergeweigeringen en geen opslagweigering', [mergeNotices()[0]?.count, blockedNotices().length], [3, 0]);
   eq('opslaan: geen opslagdialoog geopend', pickerCalls, 0);
-  eq('opslaan: het document blijft gewijzigd en houdt zijn doel', [S().isDirty, S().filePath], [dirty, 'bonsai-4d.ifc']);
+  eq('opslaan: het document blijft gewijzigd en houdt zijn doel', [S().isDirty, S().filePath], [dirty, 'proef-bonsai-achtig.ifc']);
   // Andere formaten dragen alleen planning en blijven mogelijk: de CSV-export komt tot de opslagdialoog.
   await S().exportAs('csv');
   eq('opslaan: CSV-export komt tot de opslagdialoog, zonder nieuwe melding', [pickerCalls, blockedNotices().length], [1, 0]);
@@ -670,8 +670,8 @@ win.showSaveFilePicker = async () => { pickerCalls++; throw new DOMException('ge
         onerror = null;
         onmessageerror = null;
         terminate() {}
-        postMessage(msg: { id: number; bytes: Uint8Array }) {
-          const outcome = scanForeign(msg.bytes);
+        postMessage(msg: { id: number; bytes: Uint8Array; open?: true }) {
+          const outcome = msg.open ? scanForeignToOpen(msg.bytes) : scanForeign(msg.bytes);
           if (!outcome.ok) throw new Error(outcome.message);
           const data = { id: msg.id, outcome: { ...outcome, selection: { ...outcome.selection, resources: Int32Array.of(-1) } } };
           // Eerst de startbevestiging, zoals `foreignScan.worker.ts`; anders valt de runner na de starttijd terug.

@@ -1,7 +1,7 @@
 import { useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '@/state/appStore';
-import { answerPlanOnlyQuestion } from '@/state/planOnlyQuestionBridge';
+import { answerPlanOnlyQuestion } from '@/state/pendingQuestion';
 import type { PlanOnlyReason } from '@/services/ifc/planOnlyQuestion';
 import { Dialog, DialogHeader } from '@/components/common/Dialog';
 
@@ -18,6 +18,18 @@ const TEXTS = {
   exportWithPool: {
     title: 'ifcExportWithoutModel.title', body: 'ifcExportWithoutModel.bodyWithPool',
     continue: 'ifcExportWithoutModel.continue', cancel: 'ifcExportWithoutModel.cancel',
+  },
+  ifcxSaveAs: {
+    title: 'ifcx.saveAs.title', body: 'ifcx.saveAs.planOnlyBody',
+    continue: 'ifcx.saveAs.planOnlyContinue', cancel: 'ifcx.saveAs.cancel',
+  },
+  ifcxXerArchive: {
+    title: 'ifcx.saveAs.title', body: 'ifcx.saveAs.xerArchiveBody',
+    continue: 'ifcx.saveAs.xerArchiveContinue', cancel: 'ifcx.saveAs.cancel',
+  },
+  ifcxModelSaveAsIfc: {
+    title: 'ifcMissingSourceSaveAs.title', body: 'ifcx.saveAs.ifcWithoutLinksBody',
+    continue: 'ifcx.saveAs.planOnlyContinue', cancel: 'ifcx.saveAs.cancel',
   },
 } as const satisfies Record<PlanOnlyReason, Record<'title' | 'body' | 'continue' | 'cancel', string>>;
 
