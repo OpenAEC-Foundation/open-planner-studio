@@ -5263,7 +5263,10 @@ en noem het in je rapport of PR-tekst.
       bestand en hernoemen het over het doel, zonder `fsync` (plugin-fs heeft er geen). Tegen een crash van de app helpt
       dat; bij stroomuitval of een kernel-panic kan de hernoeming op sommige bestandssystemen vóór de data op schijf
       staan. Voor de herstelopslag van een gebouwmodel staat hetzelfde in 1765. Overgenomen uit het weggehaalde
-      commentaar van `atomicWrite.ts`, niet nagespeeld. — S
+      commentaar van `atomicWrite.ts`, niet nagespeeld. Bij vervanging van het eigen desktoppad telt
+      `replaceOwnFileBytes` ook `dir-not-synced` bij beide hernoemingen als geslaagd. De bestaande proef
+      in `check-ifc-own-file-replace.ts` verwacht dan `replaced` en een opgeruimd herstelrecord. De uitkomst
+      na stroomuitval met een mislukte mapsynchronisatie is nog niet beproefd. — S
 
 ## Rondleiding, Help en extensie-gidsen
 
