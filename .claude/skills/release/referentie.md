@@ -193,8 +193,9 @@ maak geen dubbele PR. Een al verbruikte rerunpoging begint na een weekwissel nie
    Wacht opnieuw op groene release-PR-CI en main-CI. Geen tweede bump.
    Een lokale releasepoort krijgt dezelfde kleinste fix en review; zonder run valt alleen de rerun weg.
 
-De release-PR staat als concept zolang `verify:translations` rood is; pas daarna zet het script hem op klaar, zodat de
-reviewer geen ronde besteedt aan een onvolledige release. De release-PR zelf merget het script: het wacht na de groene
+Het script draait `verify:translations` op elke versie van de releasebranch die het pusht, ook nadat het main heeft
+ingemerged. Is die rood, dan staat de release-PR als concept (een klare PR zet het eerst terug); is hij groen, dan
+zet het hem op klaar. Zo komt er geen onvolledige release bij de reviewer. De release-PR zelf merget het script: het wacht na de groene
 PR-CI op een groene `review` en squasht dan, zonder
 `--admin`. De reviewer laat elke PR met een titel die begint met `Release v`, of met het label `zelf-mergen`, aan
 het script of de thread die hem maakte.

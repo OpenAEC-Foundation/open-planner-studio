@@ -700,12 +700,7 @@ function releasePrKlaarmaken(ctx, { kandidaat, prev, base, afgeschreven }) {
   const info = { versie, prev, base, afgeschreven, pad };
   teksten(ctx, pad, info);
 
-  const vertaling = ctx.run('npm', ['run', 'verify:translations'], { cwd: pad });
   const prBranch = ctx.git(['branch', '--show-current'], { cwd: pad });
-  pushEnPr(ctx, { pad, branch: prBranch, versie, info, klaar: vertaling.status === 0 });
-  if (vertaling.status !== 0) {
-    throw new ReleaseTaak('vertalen', `verify:translations is rood in ${pad} (branch ${prBranch}); volg update-ui-lang daar, commit en start het script opnieuw`);
-  }
 
   for (let ronde = 1; ; ronde++) {
     if (ronde > 4) throw new ReleaseStop('main-beweegt', 'origin/main schoof vier keer op tijdens de PR-CI');
@@ -717,7 +712,11 @@ function releasePrKlaarmaken(ctx, { kandidaat, prev, base, afgeschreven }) {
       });
     }
     if (vulCijfers(ctx, pad, { versie, prev, base: nuBase })) commitAlles(ctx, pad, `Release v${versie}: releasecijfers`);
-    const { nummer } = pushEnPr(ctx, { pad, branch: prBranch, versie, info, klaar: true });
+    const vertaald = ctx.run('npm', ['run', 'verify:translations'], { cwd: pad }).status === 0;
+    const { nummer } = pushEnPr(ctx, { pad, branch: prBranch, versie, info, klaar: vertaald });
+    if (!vertaald) {
+      throw new ReleaseTaak('vertalen', `verify:translations is rood in ${pad} (branch ${prBranch}); volg update-ui-lang daar, commit en start het script opnieuw`);
+    }
     const head = ctx.git(['rev-parse', 'HEAD'], { cwd: pad });
     wachtOpChecks(ctx, { sha: head, event: 'pull_request', label: `PR-CI op ${head.slice(0, 12)}`, stopcode: 'pr-ci-rood' });
     wachtOpReview(ctx, { sha: head, label: `PR #${nummer}` });
@@ -741,8 +740,9 @@ function pushEnPr(ctx, { pad, branch, versie, klaar }) {
   if (branch === 'main' || (!/^release\//.test(branch) && branch !== releaseBranchVanPr(ctx, versie))) throw new ReleaseStop('werkplek', `weiger te pushen naar ${branch || 'een losse HEAD'}`);
   const head = ctx.git(['rev-parse', 'HEAD'], { cwd: pad });
   const remote = ctx.gitOk(['rev-parse', '--verify', '--quiet', `origin/${branch}`], { cwd: pad }) ? ctx.git(['rev-parse', `origin/${branch}`], { cwd: pad }) : null;
-  if (remote !== head) ctx.act(`push ${branch}`, () => ctx.git(['push', '--quiet', 'origin', `HEAD:refs/heads/${branch}`], { cwd: pad }));
   let pr = releasePr(ctx, `v${versie}`, 'open')[0];
+  if (pr && !klaar && !pr.isDraft) ctx.act(`PR #${pr.number} terug naar concept`, () => ctx.gh(['pr', 'ready', String(pr.number), '--repo', ctx.repo, '--undo']));
+  if (remote !== head) ctx.act(`push ${branch}`, () => ctx.git(['push', '--quiet', 'origin', `HEAD:refs/heads/${branch}`], { cwd: pad }));
   if (!pr) {
     ctx.act(`PR "Release v${versie}" maken`, () => ctx.gh(['pr', 'create', '--repo', ctx.repo, '--base', 'main', '--head', branch,
       ...(klaar ? [] : ['--draft']), '--title', `Release v${versie}`, '--body', `De wekelijkse release v${versie}.\n\nGemaakt door het releasescript (\`scripts/release/run.mjs\`), gestart door een AI-assistent. De voortgang staat in de reactie met \`<!-- ops-release:v${versie} -->\`.`]));
