@@ -768,13 +768,11 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
 
   const applyRefreshedTasks = (targetDocumentId: string, tasks: Task[]): boolean => {
     let applied = false;
-    set((s) => {
-      if (s.activeDocumentId !== targetDocumentId) return;
-      runtime.beginUndoable(s);
+    runtime.mutate(set, (s) => {
+      if (s.activeDocumentId !== targetDocumentId) return false;
       s.tasks = tasks.map(task => normalizeTaskDates(task, s));
-      runtime.finishMutation(s, { stale: true });
       applied = true;
-    });
+    }, { stale: true });
     if (applied) {
       get().recomputeViewRows();
       get().runCPM({ withinEvent: true });
@@ -1900,10 +1898,9 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
       if (ownSource && !editing && hasForeignContent(ownSource) && activation.payload.ifcSource === ownSource) {
         activation.payload = { ...activation.payload, ifcSource: { ...ownSource, opened: buildWriteIFCInput(activation.payload, 'merge') } };
       }
-      set((s) => {
+      runtime.mutate(set, (s) => {
         clearRefusals(s.ui);
-        if (editing) runtime.beginUndoable(s, { label: 'IFC toepassen' });
-        else {
+        if (!editing) {
           removeSessionHistoryForDocumentFromState(s, s.activeDocumentId);
           if (replacesContent) replaceDocumentContent(s, s.activeDocumentId);
         }
@@ -1916,8 +1913,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
         s.resourceLoadResult = activation.resourceLoadResult;
         s.ui.showLibraryLinkDialog = activation.signals.showLibraryLinkDialog;
         s.ui.libraryRefreshNotice = activation.signals.libraryRefreshNotice;
-        if (editing) runtime.finishMutation(s);
-      });
+      }, { begin: editing, finish: editing, label: 'IFC toepassen' });
       if (parsed.ownIfcxPlanBytes && parsed.ifcxRead && !editing && opts.linkedOpen && !payload.minuteModelPending && !activation.signals.refreshed) {
         const opened = get();
         if (opened.ifcxReferences) ifcxCopies.set(opened.ifcxReferences, {
