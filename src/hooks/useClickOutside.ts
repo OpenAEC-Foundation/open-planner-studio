@@ -1,6 +1,6 @@
 import { useEffect, useRef, type RefObject } from 'react';
 
-export interface UseClickOutsideOptions {
+interface UseClickOutsideOptions {
   escape?: boolean;
   contextmenu?: boolean;
   defer?: boolean;

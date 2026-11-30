@@ -21,6 +21,7 @@ import { prepareLoadedPayload } from '@/state/documentActivation';
 import { minuteModelTransition, normalizeRecordedTimes } from '@/state/minuteModelTransition';
 import { migrateToMinuteModel } from '@/state/migrations/minuteModel';
 import { externIfc } from '../fixtures/recordedDatesIfc';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const errors: string[] = [];
@@ -318,5 +319,6 @@ async function finish() {
 
   if (errors.length) { for (const e of errors) console.log(`XX ${e}`); process.exitCode = 1; }
   console.log(`minutenovergang: ${checks - errors.length}/${checks} groen`);
+  checkVoltooid();
 }
-void finish().catch(error => { console.error(error); process.exitCode = 1; });
+await finish().catch(error => { console.error(error); process.exitCode = 1; });

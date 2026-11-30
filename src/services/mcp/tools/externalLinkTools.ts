@@ -1,3 +1,4 @@
+import { errorText } from '@/utils/errors';
 import type { McpToolDef, McpToolResult } from '../contracts';
 import { ScopeEscapeError } from '../fileScopeError';
 import { refreshFromSources, type ExternalSourceDoc } from '@/engine/externalLinks';
@@ -49,7 +50,7 @@ export const externalLinkTools: McpToolDef[] = [
       try {
         fs = await fileToolDeps.getFs();
       } catch (e) {
-        return toolError(ctx, 'INTERNAL', e instanceof Error ? e.message : String(e));
+        return toolError(ctx, 'INTERNAL', errorText(e));
       }
       const home = await fs.homeDir();
       const sources: ExternalSourceDoc[] = [];
@@ -80,7 +81,7 @@ export const externalLinkTools: McpToolDef[] = [
           report.push({
             path: filePath,
             status: e instanceof ScopeEscapeError ? 'outOfScope' : 'unreadable',
-            reason: e instanceof Error ? e.message : String(e),
+            reason: errorText(e),
           });
         }
       }

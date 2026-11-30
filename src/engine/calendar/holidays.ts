@@ -1,12 +1,9 @@
-import type { Holiday } from '@/types/calendar';
+import type { Holiday, HolidayCountry } from '@/types/holiday';
 import { addCalendarDays, formatDate, isoDayOfWeek } from '@/utils/dateUtils';
 import { CA_SET } from './canadianHolidays';
 
-export const HOLIDAY_COUNTRIES = [
-  'NL', 'DE', 'BE', 'FR', 'UK', 'AT', 'CH', 'US', 'CA', 'BO',
-  'ES', 'IT', 'PL', 'PT', 'CZ', 'SE', 'DK', 'NO', 'FI',
-] as const;
-export type HolidayCountry = typeof HOLIDAY_COUNTRIES[number];
+export { HOLIDAY_COUNTRIES } from '@/types/holiday';
+export type { HolidayCountry } from '@/types/holiday';
 
 export type HolidayRule =
   | { kind: 'fixed'; month: number; day: number; days?: number;
@@ -38,7 +35,7 @@ export interface HolidaySet {
   nationalDefs?: HolidayDef[];
 }
 
-export interface RegionalBreakTable {
+interface RegionalBreakTable {
   id: 'nl-bouwvak';
   byRegion: Record<'noord' | 'midden' | 'zuid', {
     byYear: Record<number, { start: string; end: string }>;
@@ -204,7 +201,7 @@ export const DE_SET: HolidaySet = {
   ],
 };
 
-export const BE_SET: HolidaySet = {
+const BE_SET: HolidaySet = {
   country: 'BE',
   defs: [
     { id: 'be-nieuwjaar', name: 'Nieuwjaar', rule: { kind: 'fixed', month: 1, day: 1 } },
@@ -220,7 +217,7 @@ export const BE_SET: HolidaySet = {
   ],
 };
 
-export const FR_SET: HolidaySet = {
+const FR_SET: HolidaySet = {
   country: 'FR',
   regions: [{ id: 'alsace-moselle', name: 'Alsace-Moselle' }],
   defs: [
@@ -260,7 +257,7 @@ export const UK_SET: HolidaySet = {
   ],
 };
 
-export const AT_SET: HolidaySet = {
+const AT_SET: HolidaySet = {
   country: 'AT',
   defs: [
     { id: 'at-neujahr', name: 'Neujahr', rule: { kind: 'fixed', month: 1, day: 1 } },
@@ -279,7 +276,7 @@ export const AT_SET: HolidaySet = {
   ],
 };
 
-export const CH_SET: HolidaySet = {
+const CH_SET: HolidaySet = {
   country: 'CH',
   regions: [
     { id: 'ZH', name: 'Zürich' }, { id: 'BE', name: 'Bern' }, { id: 'LU', name: 'Luzern' },
@@ -346,7 +343,7 @@ const BO_SET: HolidaySet = {
   ],
 };
 
-export const ES_SET: HolidaySet = {
+const ES_SET: HolidaySet = {
   country: 'ES',
   defs: [
     { id: 'es-ano-nuevo', name: 'Año Nuevo', rule: { kind: 'fixed', month: 1, day: 1 } },
@@ -362,7 +359,7 @@ export const ES_SET: HolidaySet = {
   ],
 };
 
-export const IT_SET: HolidaySet = {
+const IT_SET: HolidaySet = {
   country: 'IT',
   defs: [
     { id: 'it-capodanno', name: 'Capodanno', rule: { kind: 'fixed', month: 1, day: 1 } },
@@ -379,7 +376,7 @@ export const IT_SET: HolidaySet = {
   ],
 };
 
-export const PL_SET: HolidaySet = {
+const PL_SET: HolidaySet = {
   country: 'PL',
   defs: [
     { id: 'pl-nowy-rok', name: 'Nowy Rok', rule: { kind: 'fixed', month: 1, day: 1 } },
@@ -399,7 +396,7 @@ export const PL_SET: HolidaySet = {
 
 const PT_SUSPENDED_HOLIDAY_YEARS = [2013, 2014, 2015] as const;
 
-export const PT_SET: HolidaySet = {
+const PT_SET: HolidaySet = {
   country: 'PT',
   defs: [
     { id: 'pt-ano-novo', name: 'Ano Novo', rule: { kind: 'fixed', month: 1, day: 1 } },
@@ -418,7 +415,7 @@ export const PT_SET: HolidaySet = {
   ],
 };
 
-export const CZ_SET: HolidaySet = {
+const CZ_SET: HolidaySet = {
   country: 'CZ',
   defs: [
     { id: 'cs-den-vzniku-statu', name: 'Den vzniku samostatného českého státu', rule: { kind: 'fixed', month: 1, day: 1 } },
@@ -436,7 +433,7 @@ export const CZ_SET: HolidaySet = {
   ],
 };
 
-export const SE_SET: HolidaySet = {
+const SE_SET: HolidaySet = {
   country: 'SE',
   defs: [
     { id: 'sv-nyarsdagen', name: 'Nyårsdagen', rule: { kind: 'fixed', month: 1, day: 1 } },
@@ -454,7 +451,7 @@ export const SE_SET: HolidaySet = {
   ],
 };
 
-export const DK_SET: HolidaySet = {
+const DK_SET: HolidaySet = {
   country: 'DK',
   defs: [
     { id: 'dk-nytaarsdag', name: 'Nytårsdag', rule: { kind: 'fixed', month: 1, day: 1 } },
@@ -469,7 +466,7 @@ export const DK_SET: HolidaySet = {
   ],
 };
 
-export const NO_SET: HolidaySet = {
+const NO_SET: HolidaySet = {
   country: 'NO',
   defs: [
     { id: 'no-nyttaarsdag', name: 'Nyttårsdag', rule: { kind: 'fixed', month: 1, day: 1 } },
@@ -485,7 +482,7 @@ export const NO_SET: HolidaySet = {
   ],
 };
 
-export const FI_SET: HolidaySet = {
+const FI_SET: HolidaySet = {
   country: 'FI',
   defs: [
     { id: 'fi-uudenvuodenpaiva', name: 'Uudenvuodenpäivä', rule: { kind: 'fixed', month: 1, day: 1 } },
@@ -514,7 +511,7 @@ function bouwvakApprox(year: number, weekOffset: number): { start: string; end: 
   return { start: formatDate(d), end: formatDate(addCalendarDays(d, 18)) };
 }
 
-export const NL_BOUWVAK: RegionalBreakTable = {
+const NL_BOUWVAK: RegionalBreakTable = {
   id: 'nl-bouwvak',
   byRegion: {
     noord: {

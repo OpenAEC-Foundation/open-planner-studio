@@ -23,7 +23,7 @@ export interface ConventionDescriptor {
   requires?: ConventionRequires;
 }
 
-export interface ConventionRequires {
+interface ConventionRequires {
   hourPlanning?: true;
   xerOrigin?: true;
 }

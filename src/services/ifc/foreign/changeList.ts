@@ -1,4 +1,4 @@
-import type { UnusedKeysOfTask } from './ifcSource';
+import type { UnusedKeysOfTask } from './unusedKeysOfTask';
 
 export const SINGLE_REFERENCES = 0;
 
@@ -15,14 +15,14 @@ export const emptyForeignReferences = (): ForeignReferences => ({
   targetStart: Int32Array.of(0), targets: new Int32Array(0),
 });
 
-export interface ChangedForeignPiece {
+interface ChangedForeignPiece {
   readonly kind: 'gewijzigd';
   readonly id: number;
   readonly oldBytes: Uint8Array;
   readonly newBytes: Uint8Array;
 }
 
-export interface DroppedForeignPiece {
+interface DroppedForeignPiece {
   readonly kind: 'vervallen';
   readonly id: number;
   readonly oldBytes: Uint8Array;
@@ -40,7 +40,7 @@ export type ForeignChange = ChangedForeignPiece | DroppedForeignPiece | Restored
 export const countedForeignChanges = (changes: readonly ForeignChange[] | undefined): number =>
   (changes ?? []).filter(change => change.kind !== 'teruggezet').length;
 
-export interface DroppedUnusedKey {
+interface DroppedUnusedKey {
   readonly taskStepId: number;
   readonly propertyStepId: number;
 }
@@ -52,7 +52,7 @@ export interface ForeignRuleOutcome {
   readonly droppedUnusedKeys: readonly DroppedUnusedKey[];
 }
 
-export interface DomainObjectIds {
+interface DomainObjectIds {
   readonly calendar: { readonly id: string };
   readonly tasks: readonly { readonly id: string }[];
   readonly resources: readonly { readonly id: string }[];

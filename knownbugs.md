@@ -390,13 +390,6 @@ en noem het in je rapport of PR-tekst.
      verplaatsen kan die velden dus verliezen terwijl beide checks groen blijven. Voorstel: de drie waarden in de
      bestaande fixture zetten en ze controleren in het bestaande scenario met ongedaan maken. Uit de review van #809
      na de merge met #807 (GPT-6.1-Sol, xhigh, op `b570b2044`, VERVOLG). — S
-884. **VERVOLG: geen test voor *Later* terwijl een broncontrole nog loopt.**
-     `src/state/slices/fileSlice.ts:632` (`checkExternalSourcesOnce`) zet een bestaande balk niet meer vast in `found`;
-     de eindfilter leest de actuele balken. Zo komt een balk waarop de planner tijdens de controle *Later* koos, niet
-     terug. `tests/planning/check-external-source-update.ts:147` wacht de controle helemaal af vóór *Later* en raakt
-     dat pad dus niet. Voorstel: twee bronnen, de controle laten wachten op de tweede (vertraagde lezing), intussen
-     *Later* voor de eerste, de controle laten eindigen, en controleren dat de eerste balk wegblijft. Uit de review
-     van #811 ronde 3 (GPT-6.1-Sol, xhigh, op `6407277d5`, VERVOLG). — S
 970. **VERVOLG: *Bronbestand kiezen…* is niet getest in de echte desktop-app.**
      Stap 1.8 opent op de desktop de kiezer van `@tauri-apps/plugin-dialog` (`open`, filter IFC) in
      `chooseExternalSourceFile` (`src/state/slices/fileSlice.ts`); het pad gaat daarna door `parseExternalSource`.
@@ -1379,10 +1372,6 @@ en noem het in je rapport of PR-tekst.
      Haalde Opslaan het laatste gebruik weg (`unused`), dan krijgt de kopie sinds het eigenaarsbesluit van
      18 november 2026 de naam stil, zoals elke ongebruikte kopie; dat geval is opgelost. Gevonden door de review van
      #999, ronde 2. — B (review)
-1835. **VERVOLG (#804 keuze 7, opruimen): *Taak bewerken* kopieert de projectcatalogus ook als er geen hernoeming wacht.**
-     `TaskTypeField.tsx` bouwt de lijst met de uitgestelde naam met een `map` over alle projectwerksoorten; één
-     voorwaarde volstaat om dat over te slaan zolang er niets wacht. Geen fout in gedrag. Gevonden door de review van
-     #999, ronde 2. — B (review)
 1851. **VERVOLG: één MCP-verzoek berekent de planning opnieuw na voortgang op meerdere voorgangers.**
       De echte dispatcher deed in een plan met 1.000 taken voor 80 percentage-updates op losse taken
       2 volledige berekeningen in 0,26 s. Met 80 onafhankelijke FS-paren waren het 81 berekeningen in
@@ -1531,11 +1520,6 @@ en noem het in je rapport of PR-tekst.
       in `src/engine/taskGrid/selection.ts` doet dat al. Eén omzetting volstaat, plus het weglaten van de
       spookregel bij publiceren naar de store. Opruimen, geen fout. Uit de review van #1004 (GPT-6.2-Sol,
       xhigh, ronde 6, BEVESTIGD, VERVOLG). — B
-1877. **VERVOLG (#1004): het menu Relatie loopt de zichtbare rijen twee keer door bij elke wijziging.**
-      `RelationDropdown` in `ribbonWidgets.tsx` abonneert zich op `selectionInView` én `chainOrder`, ook
-      bij nul of één gekozen taak en met het menu dicht; `chainOrder` maakt per rij een tijdelijke array.
-      Eén doorloop, alleen bij twee of meer gekozen taken, volstaat. Het effect op scrollen is niet gemeten.
-      Uit de review van #1004 (GPT-6.2-Sol, xhigh, ronde 7, BEVESTIGD, VERVOLG). — B
 1878. **VERVOLG (#1004): in de 26 andere talen belooft de lintuitleg nog de klikvolgorde.** #1004 maakt de
       keten de volgorde op het scherm en past `menu:ribbon.relationLinkSelectedHint` en de Help aan in nl en
       en. De andere talen houden de oude tekst ("de eerst gekozen taak wordt voorganger") tot de
@@ -3439,13 +3423,6 @@ en noem het in je rapport of PR-tekst.
      twee gewone opslagacties bewaakt bytepariteit en bronidentiteit. PR 9 mag een bron zonder vreemd deel niet als
      huidige schijfversie gebruiken; verversen zou een extra scan/heropening per gewone opslag vragen. Bewezen in
      `check-ifc-saved-source.ts` en `check-ifc-document-save.ts`. — B
-1566. **VERVOLG (#804, documentatie): handleiding nl/en vóór vrijgeven van de flag.**
-     Fase 1c PR 11b voegt bewust geen gids in `public/docs/` toe: `ifcForeignContent` staat standaard uit.
-     De PR die de flag aanzet moet de handleiding nl/en en de manifestvermelding toevoegen, met de
-     volledige exportroute en de nog geldende opslaggrenzen. Ook de meldingen in `handoff.md` moeten
-     vóór die vrijgave door de eigenaar beoordeeld zijn. Afspraak van Trias, 14 november 2026. Sinds fase 1c PR 13
-     hoort daar ook bij: Exporteren → IFC met het vinkje Zonder gebouwmodel en de export met de resourcebibliotheek,
-     allebei na de vraag "Exporteren zonder gebouwmodel?", met wat het nieuwe bestand wel en niet bevat (1741). — B
 
 1568. **VERVOLG (bediening): blijvende meldingen kunnen de IFC-exportkaart bedekken.**
      In de echte browserroute van `settings-tabs.spec.ts` liggen na openen, een geweigerde Ctrl+S en F5
@@ -3463,23 +3440,6 @@ en noem het in je rapport of PR-tekst.
      programma), maar nog niet welke route geweigerd is (bijvoorbeeld pool-export of de flag uit) en wat de planner in
      plaats daarvan kan doen. Die zinnen staan op de lijst "Teksten voor de planner" in `handoff.md`, die de eigenaar
      beoordeelt. Gevonden door de review van #928. — B
-
-1593. **VERVOLG (#804, test): drie opslagscenario's staan nog niet blijvend in de klokproef.**
-     `tests/planning/check-ifc-foreign-klok.ts` toetst een gewijzigde `modifiedAt`, een lege planstart en een baseline
-     zonder eigen aanmaakdatum alleen op ongelijkheid van de canon, niet met daadwerkelijk schrijven en heropenen. De
-     review van #934 deed dat met een eigen proef (zorgcentrum met een toegevoegde wand, en `latin1.ifc`; vier
-     bewerkingen bij drie opslagmomenten): alles groen. Richting: die stappen in de bestaande check opnemen; geen nieuw
-     testbestand. Geen aangetoonde productfout. — B
-
-1594. **VERVOLG (#804, meting): de telling ziet geen fouten die van de klok afhangen en vergelijkt geen weigerredenen.**
-     `tests/planning/check-ifc-foreign-merge-telling.ts` zet de klok (`Date` en `Date.now`) vast vóór het openen. De
-     twee klokfouten die PR 7e repareerde (de schrijfklok in de canon, de leesklok bij ontbrekende projecttijdstempels)
-     waren daardoor in de telling nooit zichtbaar: onbewerkte `latin1.ifc` stond er al als "schrijft", terwijl de app
-     hem altijd weigerde. De vergelijkscripts van de bouwers vergelijken bovendien alleen de uitkomst per geval, niet de
-     reden van een weigering. De telling bewaakt dus regressie onder een vaste klok, niet het gedrag bij een lopende
-     klok; dat doet `check-ifc-foreign-klok.ts`. Richting: bij een volgende wijziging van de telling ten minste één
-     reeks met een lopende of verspringende klok opnemen, en de weigerreden per geval meevergelijken. Gevonden door de
-     review van #934. — B
 
 1595. **VERVOLG (#804, gemaakt geval): na Opslaan als zonder gebouwmodel kent alleen het open document het oorspronkelijke bestand.**
      PR 9e houdt het kenmerk na de bewuste opslag als doelbescherming (`sourceMissing: false`), ook na een crash en met
@@ -3525,7 +3485,9 @@ en noem het in je rapport of PR-tekst.
      waarmee hij de rij zocht (`taskGuids?.[id] ?? ifcGuid(id)`), en bij een `TaskGuids`-kaart met een getal als waarde
      is dat dat getal (proef: blok 8 van `check-ifc-foreign-eigen-uitvoer.ts`, `12345`). De gebruikers geven de waarde
      ongewijzigd door; er is geen opslagfout gevonden. Richting: het type rechttrekken, zonder de lezing te normaliseren
-     en zonder nieuwe terugval. Gevonden door de review van #968, ronde 2. — B
+     en zonder nieuwe terugval. Richting uit de review van #1428, ronde 1: de ruwe weeswaarden apart naar de
+     `TaskGuids`-writer en zijn outputchecks dragen, en `ifcGlobalIds` en de IFCX-velden tekstwaardig houden.
+     Gevonden door de review van #968, ronde 2. — B
 
 1774. **VERVOLG (#804, gemaakte bron): een `TaskGuids`-kaart die de sleutel van een weesrij mist, weigert bij een taak en een baseline erbij.**
      Alleen met een bewerkte bron: de gewone writer schrijft voor elke niet-lege baselinerij een sleutel. Haal je de
@@ -4131,11 +4093,14 @@ en noem het in je rapport of PR-tekst.
      browser kan dat sinds 1131 stap 2 wel; de echte reden is het andere tabblad. Er gaat niets verloren (nul bytes,
      `check-ifc-document-save.ts`). Richting: een eigen zin, of de zin algemener; met de teksten van stap 6. — B (proef)
 
-1767. **VERVOLG (#804, niet gemeten): Ctrl+S via een handle uit de bestandskiezer in een echte browser.** De
-     browserproef gebruikt een handle uit OPFS (`navigator.storage.getDirectory()`): geen toestemmingsvraag, geen
-     wisselbestand naast een bestand van de planner. Niet gemeten: een handle uit `showOpenFilePicker` in Chrome of Edge
-     (de vraag om schrijftoestemming, wat de browser na een crash midden in `close()` achterlaat), en de duur bij grote
-     bestanden: twee volledige inhoudscontroles en de merge, alle op de hoofdthread. Richting: meenemen in de proef in
+1767. **VERVOLG (#804, niet gemeten): native metingen rond een handle uit de bestandskiezer.** De browserproeven dekken
+     de OPFS-route partieel: schrijftoestemming via `requestPermission` geteld (alleen een `readwrite`-vraag voor het
+     gekozen handle wordt granted), duur gemeten en na een geslaagde opslag staat de wijziging in het OPFS-bestand
+     (`new-open-task-flow.spec.ts`); een geïnjecteerde afwijzing van `close()` (onderbroken opslag in
+     `settings-tabs.spec.ts`) laat het bestand heel met de melding `notifications.ifcForeignReplaceFailed`. Nog niet
+     gemeten: een handle uit `showOpenFilePicker` in Chrome of Edge — de native toestemmingsvraag van de browser zelf,
+     en wat de browser na een native crash midden in `close()` naast een door de planner gekozen bestand achterlaat —
+     en de duur bij grote bestanden: twee volledige inhoudscontroles en de merge. Richting: meenemen in de proef in
      een echte browser van 1574 en de meting van PR 6. — S
 
 1830. **VERVOLG (#804, productkeuze): de andere downloads van een document met een gebouwmodel zetten het document nog op opgeslagen.**
@@ -4153,11 +4118,6 @@ en noem het in je rapport of PR-tekst.
      `writeActiveDocument` en `saveDocumentAsOnTurn` in `fileSlice.ts` (`commitSavedDocument` na `viaDownload`).
      Gevonden bij het bouwen van 1768. — B voor (2) (proef "download: twee volledige heropeningen" in
      `check-ifc-document-save.ts`), S voor (1) (code gelezen)
-1831. **VERVOLG (#804, handleiding): de tekst bij de experimentele instelling zegt nog dat opslaan met een gebouwmodel geblokkeerd is.**
-     `public/docs/nl/ref-instellingen.md` en `public/docs/en/ref-instellingen.md`, bij *IFC met gebouwmodel openen*:
-     "Opslaan van een bestand met zo'n vreemd deel blijft geblokkeerd." Dat klopt niet meer: Opslaan als werkt, in de
-     browser ook Ctrl+S, en Ctrl+S op de desktop volgt (knownbug 1131). Bijwerken met de handleiding van stap 6 van
-     1131. Gezien door de bouwer van #1002. — B
 
 1843. **VERVOLG (#804, melding): de kopiemelding verdwijnt vanzelf, terwijl het document gewijzigd blijft.**
      Browser, flag aan. Na de download bij een geweigerde schrijftoestemming (knownbug 1768) noemt een gewone
@@ -4267,9 +4227,6 @@ en noem het in je rapport of PR-tekst.
      verplaatsing, maar de app en MCP tonen de bestaande melding van `source-changed` dat de stand op schijf onbekend
      is (`ifcForeignGuard.ts`, `fileTools.ts`); die is ruimer dan nodig. Een preciezere melding vraagt onderscheid
      tussen een weigering vóór de stap en een wissel die pas erna is ontdekt. — S
-1821. **VERVOLG (#804, #996, opruimen): `SourceInfo` in `place_file.rs` heeft ongebruikte derives.** `Debug`, `Clone`
-     en `Copy` op `SourceInfo` (`src-tauri/src/commands/place_file.rs`) worden nergens gebruikt; de regel kan weg.
-     Geen fout in gedrag. Gevonden door de review van #996, ronde 2. — B (review)
 
 1823. **VERVOLG (#804, #996): op een bestandssysteem dat harde links verbergt, komt een bron met meer dan één naam door de controle.**
      SSHFS 3.7.7 meldt ook voor een harde link op de server één naam (`st_nlink=1`), ook op de open handle, en kan
@@ -5222,6 +5179,15 @@ en noem het in je rapport of PR-tekst.
       staan. Voor de herstelopslag van een gebouwmodel staat hetzelfde in 1765. Overgenomen uit het weggehaalde
       commentaar van `atomicWrite.ts`, niet nagespeeld. — S
 
+2447. **De export van alleen de planning, van de resourcebibliotheek of van een gewone planning naar IFC schrijft in de desktop-app door een hard link heen.**
+      `saveDataDialog` (`src/services/fileAccess/index.ts` → `saveDataToPathTauri` → `writeUserFileTauri`/`replaceUserFile`
+      in `src/services/fileAccess/atomicWrite.ts`) schrijft het gekozen doel direct als dat een tweede naam heeft
+      (nlink > 1): exporteren naar `delivery.ifc` overschrijft dan ook `archive.ifc` als beide namen naar hetzelfde
+      bestand wijzen. De doelbescherming van *Opslaan als* (onder meer: een bestand met een tweede naam wordt niet
+      vervangen) geldt alleen voor de volledige IFC-export via de merge-route (`placeOnDesktop`), dus alleen voor een
+      document met een vreemd deel; een gewone planning gaat ook bij de kaart *IFC* zonder opties via `saveDataDialog`.
+      Gereproduceerd door de review van #1428, rondes 1 en 2. Richting: dezelfde doelbescherming als Opslaan als. — B
+
 ## Rondleiding, Help en extensie-gidsen
 
 493. **Cursief binnen vet toont losse sterretjes in de Help.** In "Een MCP-client koppelen" (en) staat
@@ -5276,13 +5242,6 @@ en noem het in je rapport of PR-tekst.
       rekenen met werkdagen van 8 uur zonder dat te zeggen; bij *Vaste inzet* op een kalender van 6 uur per dag duurt
       80 uur kraanwerk 13⅓ werkdagen. Richting: elk voorbeeld als situatie ("je wijzigt …, dan …") en de daglengte
       noemen. Alleen tekst; de eigenaar vond de huidige tekst "voorlopig prima zo" (21 november 2026). — B
-
-1127. **Ontwerp #804 noemt twee versies en twee groottewaarden.** Het ontwerpbestand
-     `docs/superpowers/specs/2026-11-07-gebouwmodel-behouden-ifc-ifcx-design.md` heet v20, maar §4.9 noemt
-     de tijdelijke terugval "v21, fase 1a". De grootte is gelijkgezet (21 november 2026): §4.13 noemt twee getallen, de
-     drempel van 150 MiB voor de waarschuwing bij openen (`IFC_FOREIGN_OPEN_WARN_BYTES`) en de technische grens van de
-     bytes-route van 300 MiB (`IFC_FOREIGN_SCAN_MAX_BYTES`, de meting van fase 0); meting en besluit bij 1936. VERVOLG
-     (docs): de versieverwijzing in het ontwerp gelijkzetten. — B
 
 1936. **Opslaan van een groot gebouwmodel vraagt op de desktop veel geheugen: bij de grens van 150 MiB een piek van
      3.547 MB over zes opslagen, 549 MB onder het plafond van 4 GB; alleen op Linux gemeten (#804, flag aan).**
@@ -5506,15 +5465,6 @@ en noem het in je rapport of PR-tekst.
      herstellen* "260 taken" en de statusbalk "Taken: 240, Mijlpalen: 17". Het bestand heeft 260 `IFCTASK`-regels.
      Gezien op 21 november 2026 (desktop Linux, main `1830e5e67`, het voorbeeld De Vaart met een gebouwmodel erbij).
      Alleen tekst; niet uitgezocht welke telling waar bedoeld is. — B (waarneming)
-
-1129. **VERVOLG: de proef voor het vergrendelde schema in Projectinstellingen toetst broncodetekst.**
-     `tests/planning/check-ifc-foreign-open.ts` (het blok "Projectinstellingen: keuze gebonden aan vreemd deel")
-     zoekt vier stukjes tekst in `src/components/settings/ProjectInfoPanelContent.tsx`. Dat toetst de schrijfwijze,
-     niet de bediening. De bediening klopt: de review van #914 heeft in Chromium een bestaand IFC4-model geopend,
-     Projectinstellingen bekeken in licht en donker, de naam gewijzigd en Ctrl+S gebruikt; de keuze staat uit, de
-     bronkop en de uitleg zijn zichtbaar, het schema blijft IFC4 en opslaan weigert zonder download of schemavraag.
-     Richting: de tekstzoekactie vervangen door een stap in een bestaande browserroute voor de schemavraag
-     (`tests/browser/`), bij het onderhoud van de browserproeven. Gevonden door de review van #914 (Sol). — B
 
 1128. **VERVOLG: de scanner draagt 23 bestaande gemaakte oude-kopgevallen nog niet.** In de vaste 97-gevallenproef
      zijn dat naam-10/11/12/15/17/18/19/21, Sol-entiteit-6/9/10 voor elk van de drie vrije velden, de lange auteur
@@ -6284,13 +6234,6 @@ en noem het in je rapport of PR-tekst.
       daarbij `default-features = false`, in zip 4.6.1 en 9.5.1). Dat `miniz_oxide` actief is komt doordat
       `flate2/rust_backend` via andere dependencies binnenkomt. Pas de toelichting aan. Sol-review op
       2fe63a9e4 (PR #944): [BEVESTIGD] VERVOLG. — B
-1753. **VERVOLG (#804, proeven): een check die op een belofte blijft wachten, eindigt stil met exit 0.**
-     Gezien bij 1131 stap 4: in `check-file-ifc-bytes.ts` wachtte een proef op een belofte die nooit afliep; Node
-     stopte omdat er niets meer te doen was, zonder fout, en `run.sh` gaf "EINDOORDEEL planningssuite: GROEN (exit 0)"
-     terwijl de proeven erna niet draaiden en er al een `XX`-regel stond. Die check heeft nu een `exit`-bewaking (niet
-     afgerond is rood). Andere `check-*.ts` met `main().catch(...)` of top-level `await` hebben die bewaking niet; of er
-     nu een stil afbrekende check is, is niet nagegaan. Richting: één bewaking in de harness (`run.sh` of de bundel van
-     een check) die eist dat het script zijn einde haalde, in plaats van per check. — B (voor die ene check), S (rest)
 
 1710. **VERVOLG: de zoekroute over alle zichtbare teksten slaat het blok Experimenteel over.**
       `assertVisibleTextsFindTheirSetting` in `tests/browser/settings-tabs.spec.ts` draait vóór het
@@ -7151,13 +7094,6 @@ en noem het in je rapport of PR-tekst.
      `constraint` in de rij van het overzicht of van het kritieke pad. Besluit orkestrator: dit nummer, in #836; het
      is een gedragswijziging in een tool, geen tekst. — B
 
-1003. **VERVOLG: de controle van de skillkop laat een `description` door die geen tekst is.** `checkSkillFrontmatter`
-     (`scripts/lib/agent-skills-check.ts:43`) leest elke waarde als tekst. `description: null`, `true` of `123` geeft
-     daardoor geen fout, terwijl een echte YAML-lezer er `null`, een boolean of een getal van maakt. De twee huidige
-     skills hebben een geldige tekstwaarde; de controle bewijst dus minder dan ze belooft. Voorstel: eis een niet-lege
-     tekst tussen aanhalingstekens (of een vast formaat met twee tekstvelden) en voeg deze drie gevallen als
-     negatieve test toe. Uit de eindreview van #836 (GPT-6.1-Sol, xhigh, BEVESTIGD, VERVOLG). — B
-
 1004. **VERVOLG: bij `te_groot` op de voortgangsskill wijst de uitweg niet naar die skill.** Is `part: "progress-update"`
      te groot voor de SuperCloud-limiet, dan adviseert de melding in `src/services/mcp/siteAppTools.ts:125` hetzelfde
      part opnieuw, en de enige download-URL is die van de opbouwgids. `part: "guide"` past wel, maar bevat geen
@@ -7801,13 +7737,6 @@ en noem het in je rapport of PR-tekst.
      opslagmeldingen. Erbij: de regel `.claude/rules/tauri-ifc.md` eindigt bij dit onderwerp met de te brede zin dat het
      eigen bestand een gewoon doel blijft; dat geldt alleen voor projectuitvoer waarop de overige doelcontroles slagen.
      Review #1064 (Sol, ronde 2). — B (code)
-
-1935. **VERVOLG (#804, alleen commentaar): het Rust-commentaar noemt de hulpnaam van de vorige versie nog in de ruime vorm.**
-     `src-tauri/src/commands/place_file.rs` (rond regel 124–134) zegt dat de vorige versie `<naam>.ops-vorige-<id>`
-     krijgt. Die vorm is wat het commando aanvaardt en klopt; wat de app zelf schrijft is sinds #1071 de korte naam
-     `save-<id>.ops-vorige-<id>`, zoals de regel `tauri-ifc` en het ontwerp §4.10 al zeggen. Bewust niet aangepast in
-     #1071, om Rust daar niet te raken. Meenemen bij de eerstvolgende wijziging in dat bestand. Gevonden door de review
-     van #1071, ronde 4. — S (code)
 
 1940. **VERVOLG (review #1074, test): de proef van #1050 toetst geen regelafbreking, geen verticale offset en geen
      kerning.** `check-custom-report-font.ts` deel G leest uit de echte PDF de tekst (ToUnicode), de breedte van de door

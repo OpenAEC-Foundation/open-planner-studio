@@ -8,7 +8,7 @@ import { markReportInput } from './studioPerf';
 
 export type StudioSettingKey = keyof ReportSettings;
 
-export interface StudioSettingsApi {
+interface StudioSettingsApi {
   settings: ReportSettings;
   patch: (patch: ReportSettingsPatch, input?: string) => void;
   remember: (patch: Partial<ReportSettings>) => void;

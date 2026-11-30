@@ -5,7 +5,7 @@ import { resourceIsLevelable, type Resource, type ResourceAssignment } from '@/t
 import type { Task } from '@/types/task';
 import { computedFinish, computedStart } from '@/utils/taskDates';
 
-export interface GanttHistogramTooltip {
+interface GanttHistogramTooltip {
   x: number;
   y: number;
   lines: string[];

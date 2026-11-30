@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import type { SequenceType } from '@/types/sequence';
 
-export type RelationTypeCode = 'FS' | 'SS' | 'FF' | 'SF';
+type RelationTypeCode = 'FS' | 'SS' | 'FF' | 'SF';
 
 const CODE_BY_SEQUENCE_TYPE: Record<SequenceType, RelationTypeCode> = {
   FINISH_START: 'FS',
@@ -28,7 +28,7 @@ export function relationSentenceName(task: { name?: string; wbsCode?: string } |
   return task?.name?.trim() || task?.wbsCode?.trim() || '?';
 }
 
-export interface RelationSentenceProps {
+interface RelationSentenceProps {
   type: SequenceType | RelationTypeCode;
   predecessorName: string;
   successorName: string;

@@ -173,7 +173,7 @@ export function countScheduleNotes(
   return { total, leveled, split, timephased };
 }
 
-export interface ReadTasksContext {
+interface ReadTasksContext {
   cfb: CfbFile;
   taskFieldMap: FieldMapTable;
   hoursPerDay: number;
@@ -602,7 +602,7 @@ export function parseProjectProperties(
   };
 }
 
-export interface OpenMppProject {
+interface OpenMppProject {
   cfb: CfbFile;
   projectProps: Props;
   applicationVersion: number | null;
@@ -832,7 +832,7 @@ export function deriveTimephasedContoursForTasks(
   return contoursByTask;
 }
 
-export interface TimephasedWindowResult {
+interface TimephasedWindowResult {
   finishFloor: Date | null;
   startAnchor: Date | null;
   durationWalks: { anchor: Date; resourceCalendarId: string; workMinutes?: number }[];

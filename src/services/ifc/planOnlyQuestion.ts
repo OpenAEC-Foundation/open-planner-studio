@@ -1,6 +1,6 @@
 export type PlanOnlyReason = 'missingSourceSaveAs' | 'export' | 'exportWithPool' | 'ifcxSaveAs' | 'ifcxXerArchive' | 'ifcxModelSaveAsIfc';
 
-export type PlanOnlyAsker = (reason: PlanOnlyReason) => Promise<boolean>;
+type PlanOnlyAsker = (reason: PlanOnlyReason) => Promise<boolean>;
 
 export interface PlanOnlyConfirmation { readonly reason: PlanOnlyReason }
 

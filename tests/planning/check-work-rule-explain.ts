@@ -7,6 +7,7 @@ import {
 } from '@/engine/work/workTriangle';
 import { WORK_RULES, type WorkRule } from '@/types/workRule';
 import { WORK_RULE_SENTENCES, workRuleExplanation, type WorkRuleSentence } from '@/components/task-sections/workRuleExplain';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 
@@ -194,3 +195,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK  check-work-rule-explain: ${checks} controles; elke uitlegzin klopt met de rekenkern (4 regels × 3 effortDriven × 4 bewerkingen)`);
+checkVoltooid();

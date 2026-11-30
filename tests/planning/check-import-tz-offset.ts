@@ -4,6 +4,7 @@ import { writeMSPDI } from '@/services/msproject/mspdiWriter';
 import { readMSPDI } from '@/services/msproject/mspdiReader';
 import { importDateTime, importStatusDate, parseImportedInstant } from '@/services/importDates';
 import { formatInstant } from '@/utils/dateUtils';
+import { checkVoltooid } from './checkKit';
 
 installDOMParser();
 const S = () => useAppStore.getState();
@@ -48,3 +49,4 @@ if (fails.length) {
   process.exit(1);
 }
 console.log(`check-import-tz-offset: ${checks}/${checks} groen`);
+checkVoltooid();

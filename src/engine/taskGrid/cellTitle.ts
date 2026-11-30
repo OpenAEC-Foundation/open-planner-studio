@@ -1,4 +1,4 @@
-export interface GridCellTitleInput {
+interface GridCellTitleInput {
   tooltip?: string;
   title?: string;
   text?: string;

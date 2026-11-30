@@ -6,12 +6,8 @@ import { removeExtension } from '@/extensions/extensionService';
 import { parseExtensionManifest } from '@/extensions/validation';
 import { useAppStore } from '@/state/appStore';
 
-const diffs: string[] = [];
-let checks = 0;
-const eq = (label: string, got: unknown, want: unknown) => {
-  checks++;
-  if (JSON.stringify(got) !== JSON.stringify(want)) diffs.push(`${label}: verwacht ${JSON.stringify(want)}, kreeg ${JSON.stringify(got)}`);
-};
+import { createCheckKit } from './checkKit';
+const { eq, finish } = createCheckKit();
 
 const g = globalThis as unknown as Record<string, unknown>;
 const ls = new Map<string, string>();
@@ -198,12 +194,4 @@ for (const { lng, versionMessage, permissionMessage } of [
 }
 delete g.__versionGuardEffects;
 delete g.__permissionGuardEffects;
-
-if (diffs.length === 0) {
-  console.log(`OK  extension-lifecycle: alle checks groen (${checks})`);
-  process.exit(0);
-} else {
-  console.log(`XX  extension-lifecycle: ${diffs.length} afwijking(en) van ${checks}`);
-  for (const d of diffs) console.log(`   - ${d}`);
-  process.exit(1);
-}
+finish('extension-lifecycle');

@@ -9,6 +9,7 @@ import { readIFC } from '@/services/ifc/ifcReader';
 import { createDefaultProject } from '@/state/defaults';
 import { deriveHoursPerDay } from '@/services/subdayIo';
 import type { WorkCalendar, WorkTimeBands } from '@/types/calendar';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let count = 0;
@@ -195,6 +196,7 @@ eq('instelling: default in de store is 24 uur', useAppStore.getState().ui.timeNo
 
 if (diffs.length === 0) {
   console.log(`OK  tijdnotatie-check: alle checks groen (${count})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  tijdnotatie-check: ${diffs.length} afwijking(en)`);

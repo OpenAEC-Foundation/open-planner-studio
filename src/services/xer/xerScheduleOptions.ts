@@ -44,7 +44,7 @@ export interface XerScheduleOptionsIndex {
   maxUnitsPerHourByResource: ReadonlyMap<string, number>;
 }
 
-export type XerScheduleOptionColumnDisposition =
+type XerScheduleOptionColumnDisposition =
   | { field: string; status: 'mapped'; target: string }
   | { field: string; status: 'ignored' | 'todo'; reason: string };
 

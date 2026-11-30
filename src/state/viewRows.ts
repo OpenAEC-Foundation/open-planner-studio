@@ -6,7 +6,7 @@ import {
 } from '@/engine/view/visibleRows';
 import { getNoneLabelValue, getResourceTypeLabelsValue } from '@/utils/noneLabel';
 
-export interface ViewRowsState {
+interface ViewRowsState {
   tasks: Parameters<typeof computeViewRows>[0];
   view: {
     filter: ViewRowOpts['filter'];

@@ -97,7 +97,7 @@ export async function readExternalSource(
 }
 
 /** Het deel van een `File` dat de bronlezer gebruikt; de tests geven een eigen object. */
-export interface ExternalSourceFile {
+interface ExternalSourceFile {
   name: string;
   lastModified: number;
   text(): Promise<string>;

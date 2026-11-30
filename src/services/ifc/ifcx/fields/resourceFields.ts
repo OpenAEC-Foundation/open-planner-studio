@@ -5,7 +5,7 @@ import {
   arrayOf, enumOf, NON_EMPTY_TEXT, objectOf, REAL, REFERENCE, TEXT, type IfcxField, type SharedField,
 } from '../fieldTable';
 
-export interface ResourceWriteSource {
+interface ResourceWriteSource {
   readonly resource: Resource;
   readonly path: string;
   readonly parentPath?: string;

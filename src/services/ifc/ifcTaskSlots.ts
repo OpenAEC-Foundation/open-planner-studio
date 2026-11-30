@@ -39,7 +39,7 @@ export interface TaskTimeReadHelpers {
   optDur: (arg: string | undefined) => number | undefined;
 }
 
-export interface TaskTimeSlot<K extends string = string> extends WriteSlot<TaskTimeWriteCtx, K> {
+interface TaskTimeSlot<K extends string = string> extends WriteSlot<TaskTimeWriteCtx, K> {
   read?(t: TaskTime, arg: string | undefined, p: TaskTimeReadHelpers): void;
 }
 
@@ -147,7 +147,7 @@ export const RECORDED_SLOT_KEYS = [
   'earlyStart', 'earlyFinish', 'lateStart', 'lateFinish', 'freeFloat', 'totalFloat', 'isCritical',
 ] as const satisfies readonly (keyof TaskTimeComputed)[];
 
-export type RecordedSlotKey = typeof RECORDED_SLOT_KEYS[number];
+type RecordedSlotKey = typeof RECORDED_SLOT_KEYS[number];
 
 type _Expect<T extends true> = T;
 type _IsNever<T> = [T] extends [never] ? true : false;
@@ -156,7 +156,7 @@ void _assertAlleRekenslots;
 
 export const RECORDED_INPUT_SLOT_KEYS = ['scheduleStart', 'scheduleFinish'] as const satisfies readonly (keyof TaskTimeInput)[];
 
-export type RecordedInputSlotKey = typeof RECORDED_INPUT_SLOT_KEYS[number];
+type RecordedInputSlotKey = typeof RECORDED_INPUT_SLOT_KEYS[number];
 
 export type RecordedFieldKey = RecordedSlotKey | RecordedInputSlotKey;
 
@@ -177,7 +177,7 @@ function isRunningAtFullCompletion(task: Task): boolean {
     && task.status === 'STARTED' && task.time.completion >= 1 && !task.time.actualFinish;
 }
 
-export type TaskSlot<K extends string = string> = WriteSlot<TaskWriteCtx, K>;
+type TaskSlot<K extends string = string> = WriteSlot<TaskWriteCtx, K>;
 
 const TASK_TABLE = [
   { key: 'globalId', soort: 'domein', write: (w) => w.guidArg },
@@ -195,7 +195,7 @@ const TASK_TABLE = [
   { key: 'predefinedType', soort: 'domein', write: (w) => `.${w.task.customTaskTypeId ? 'USERDEFINED' : w.task.taskType}.` },
 ] as const satisfies readonly TaskSlot[];
 
-export type TaskSlotKey = (typeof TASK_TABLE)[number]['key'];
+type TaskSlotKey = (typeof TASK_TABLE)[number]['key'];
 
 export const IFC_TASK_SLOTS: readonly TaskSlot<TaskSlotKey>[] = TASK_TABLE;
 

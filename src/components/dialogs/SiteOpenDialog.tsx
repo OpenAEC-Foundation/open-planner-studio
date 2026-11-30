@@ -4,7 +4,7 @@ import { Icon } from '@/components/icons';
 import { useAppStore } from '@/state/appStore';
 import { formatLocalDateTime } from '@/utils/displayTime';
 import { Dialog, DialogHeader } from '@/components/common/Dialog';
-import { answerSiteOpen } from '@/state/siteDialogBridge';
+import { answerSiteOpen } from '@/state/pendingQuestion';
 import { listSiteFiles, listSiteVersions } from '@/services/fileAccess/siteBackend';
 import { siteErrorMessage, type SiteFileInfo, type SiteVersionInfo } from '@/services/fileAccess/siteHost';
 

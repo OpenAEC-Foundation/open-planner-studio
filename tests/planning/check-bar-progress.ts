@@ -5,6 +5,7 @@ g.getComputedStyle = () => ({ getPropertyValue: () => '' });
 import { readGanttPalette, contrastRatio, doneBarTones, GANTT_TRACE_COLORS } from '@/engine/renderer/themePalette';
 import { RESOURCE_PALETTE, ensureThemeVisible } from '@/engine/renderer/resourcePalette';
 import { paintProgressBarPiece, type BarPainter } from '@/engine/renderer/barPaint';
+import { checkVoltooid } from './checkKit';
 
 const LABEL_MIN_CONTRAST = 4.5;
 const GREY_MAX_CHROMA = 40;
@@ -104,6 +105,7 @@ const piece = (progressX: number, roundLeft = true, roundRight = true) =>
 
 if (diffs.length === 0) {
   console.log(`OK  bar-progress: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  bar-progress: ${diffs.length} afwijking(en) van ${checks}`);

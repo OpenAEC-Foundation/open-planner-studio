@@ -1,5 +1,5 @@
 import { Task, TaskType, TASK_TYPES } from '@/types/task';
-import { Sequence, SequenceType } from '@/types/sequence';
+import { Sequence, SequenceType, seqTypeFromAbbrev } from '@/types/sequence';
 import { Project } from '@/types/project';
 import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 import { generateId } from '@/utils/id';
@@ -153,15 +153,8 @@ function parsePredecessorString(predStr: string): { wbs: string; type: SequenceT
       const typeStr = (match[2] || 'FS').toUpperCase();
       const lagStr = match[3] || '';
 
-      const typeMap: Record<string, SequenceType> = {
-        'FS': 'FINISH_START',
-        'FF': 'FINISH_FINISH',
-        'SS': 'START_START',
-        'SF': 'START_FINISH',
-      };
-
       const lag = (lagStr && parseLagInput(lagStr)) || { lagDays: 0 };
-      results.push({ wbs, type: typeMap[typeStr] || 'FINISH_START', lag });
+      results.push({ wbs, type: seqTypeFromAbbrev(typeStr) ?? 'FINISH_START', lag });
     }
   }
 

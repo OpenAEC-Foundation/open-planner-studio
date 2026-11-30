@@ -21,6 +21,7 @@ import type { Task } from '@/types/task';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { clearRecovery, fullRecoverySave, loadRecovery, saveRecovery } from '@/services/recovery/recoveryStore';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
+import { checkVoltooid } from './checkKit';
 
 declare const process: {
   exit(code: number): never;
@@ -155,6 +156,7 @@ expect('10 recovery deelt een hash+lengte-hit pas na inhoudelijke manifest/chunk
 
 if (failures.length === 0) {
   console.log(`OK  xer-source-archive-lifecycle: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  xer-source-archive-lifecycle: ${failures.length} afwijking(en)`);

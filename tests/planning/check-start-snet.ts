@@ -25,6 +25,7 @@ import i18next from 'i18next';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { LOCALES as I18N_LOCALES } from '../../scripts/i18n-tools';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -384,3 +385,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK  check-start-snet: ${checks} controles groen`);
+checkVoltooid();

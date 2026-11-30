@@ -6,13 +6,13 @@ import { isStrictIsoDateTime } from '@/utils/dateUtils';
 export type ExternalDirection = ExternalLink['direction'];
 export type ExternalRelationType = ExternalLink['relType'];
 
-export interface ExternalRelationOrigin {
+interface ExternalRelationOrigin {
   ownerTaskId: string;
   direction: ExternalDirection;
   linkId: string;
 }
 
-export interface ExternalRelationClipboardV1 {
+interface ExternalRelationClipboardV1 {
   v: 1;
   origin: ExternalRelationOrigin;
   sourceProjectKey: string;
@@ -24,7 +24,7 @@ export interface ExternalRelationClipboardV1 {
   sourceMissing: boolean;
 }
 
-export type ExternalLag =
+type ExternalLag =
   | { lagDays: number; lagMinutes?: never }
   | { lagDays?: never; lagMinutes: number };
 
@@ -42,7 +42,7 @@ export interface ParsedExternalRelationClipboard {
   copiedLag: ExternalLag;
 }
 
-export type ExternalRelationClipboardResult =
+type ExternalRelationClipboardResult =
   | { ok: true; value: ParsedExternalRelationClipboard }
   | { ok: false; code: string; message: string };
 

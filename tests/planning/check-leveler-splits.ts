@@ -5,6 +5,7 @@ import type { Task } from '@/types/task';
 import type { Resource, ResourceAssignment } from '@/types/resource';
 import type { WorkCalendar } from '@/types/calendar';
 import { legacyCpmOptions, opsSolveInput } from './legacySolveOptions';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -486,6 +487,7 @@ console.log('-- leveler-splits: memoisatie van occurrenceFor sleutelt op (taak, 
 
 if (diffs.length === 0) {
   console.log(`OK  leveler-splits: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  leveler-splits: ${diffs.length} afwijking(en) van ${checks}`);

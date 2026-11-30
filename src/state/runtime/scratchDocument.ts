@@ -15,7 +15,7 @@ export function createScratchDocumentContext(): AppStoreContext {
   return contextFactory({ emitHostEvents: false });
 }
 
-export interface ScratchRunResult<T> {
+interface ScratchRunResult<T> {
   payload: DocumentPayload;
   result: T | undefined;
   notifications: NotifyInput[];

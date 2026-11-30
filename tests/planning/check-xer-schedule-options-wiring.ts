@@ -14,6 +14,7 @@ import {
 } from './xerScheduleOptionsGroundTruth';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
 import { builtInProfile, resolveConventions } from '@/engine/scheduler/conventions/registry';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -602,3 +603,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  XER-SCHEDOPTIONS-wiring: ${checks} checks groen`);
+checkVoltooid();

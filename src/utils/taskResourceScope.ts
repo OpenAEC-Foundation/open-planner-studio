@@ -1,6 +1,6 @@
 import type { Resource, ResourceAssignment } from '@/types/resource';
 
-export interface TaskResourceScope {
+interface TaskResourceScope {
   resources: Resource[];
   assignments: ResourceAssignment[];
   isFiltered: boolean;

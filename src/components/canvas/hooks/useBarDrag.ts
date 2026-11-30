@@ -41,7 +41,7 @@ import { refusalNotice } from '@/state/refusalNotice';
 let dragSeq = 0;
 let splitDragSeq = 0;
 
-export interface SplitDragContext {
+interface SplitDragContext {
   kind: 'gap' | 'work';
   index: number;
   pieces0: SplitPiece[];

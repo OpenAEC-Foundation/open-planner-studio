@@ -20,6 +20,7 @@ import {
   canonicalGridJson,
   readOnlyValidationCode,
 } from '@/engine/taskGrid/taskColumnRegistry';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -473,3 +474,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK task-column-registry: ${checks}/${checks} checks groen`);
+checkVoltooid();

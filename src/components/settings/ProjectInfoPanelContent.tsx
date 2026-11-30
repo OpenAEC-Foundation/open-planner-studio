@@ -42,11 +42,11 @@ export interface ProjectInfoPanelContentHandle {
   discard: () => void;
 }
 
-export interface ProjectInfoSubmitOptions {
+interface ProjectInfoSubmitOptions {
   skipDone?: boolean;
 }
 
-export interface ProjectInfoPanelContentProps {
+interface ProjectInfoPanelContentProps {
   mode: 'wizard' | 'edit';
   onDone: () => void;
   autoFocusName?: boolean;

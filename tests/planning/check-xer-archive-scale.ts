@@ -7,6 +7,7 @@ import {
 } from '@/services/xerSourceArchive';
 import { isMultiDocumentImport } from '@/services/importTypes';
 import { readXER } from '@/services/xer/xerReader';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never; resourceUsage(): { maxRSS: number } };
 const failures: string[] = [];
@@ -70,6 +71,7 @@ console.log(`X9 archive scale: ${measurements.map(item =>
 
 if (failures.length === 0) {
   console.log(`OK  xer-archive-scale: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  xer-archive-scale: ${failures.length} afwijking(en) van ${checks}`);

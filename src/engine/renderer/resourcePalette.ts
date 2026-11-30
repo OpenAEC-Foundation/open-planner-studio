@@ -1,3 +1,4 @@
+import { clamp } from '@/utils/collections';
 import type { Resource } from '@/types/resource';
 import { TASK_TYPES } from '@/types/task';
 import { contrastRatio } from '@/engine/renderer/themePalette';
@@ -98,7 +99,7 @@ export function hslToHex(h: number, s: number, l: number): string {
   else if (hp < 5) [r, g, b] = [x, 0, c];
   else [r, g, b] = [c, 0, x];
   const m = l - c / 2;
-  const to = (v: number) => Math.round(Math.min(1, Math.max(0, v + m)) * 255).toString(16).padStart(2, '0');
+  const to = (v: number) => Math.round(clamp(v + m, 0, 1) * 255).toString(16).padStart(2, '0');
   return `#${to(r)}${to(g)}${to(b)}`;
 }
 
@@ -133,7 +134,7 @@ export function ensureHighContrastBarVisible(hex: string, backgrounds: readonly 
   const towardWhite = minimumContrast([255, 255, 255]) >= minimumContrast([0, 0, 0]);
   let lightness = l;
   for (let i = 0; i < 100; i++) {
-    lightness = Math.max(0, Math.min(1, lightness + (towardWhite ? 0.01 : -0.01)));
+    lightness = clamp(lightness + (towardWhite ? 0.01 : -0.01), 0, 1);
     const result = hslToHex(h, s, lightness);
     if (minimumContrast(rgb(result)!) >= 7) return result;
   }

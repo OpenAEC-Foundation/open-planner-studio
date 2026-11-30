@@ -12,6 +12,7 @@ import { GanttRenderer, type GanttRenderOptions } from '@/engine/renderer/GanttR
 import type { ViewRow } from '@/engine/view/visibleRows';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 
@@ -304,3 +305,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK duur-pil (#51): ${checks} checks groen`);
+checkVoltooid();

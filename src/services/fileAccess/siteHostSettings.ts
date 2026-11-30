@@ -13,19 +13,19 @@ export const MAX_RETRIES = 10;
 
 export type SettingWriteOrigin = 'user' | 'start';
 
-export interface SettingsStorageLike {
+interface SettingsStorageLike {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
   removeItem(key: string): void;
 }
 
-export interface SettingChange {
+interface SettingChange {
   key: string;
   oldValue: string | null;
   newValue: string | null;
 }
 
-export interface HostSettingsSyncDeps {
+interface HostSettingsSyncDeps {
   storage(): SettingsStorageLike | null;
   host(): SiteHostSettings | null;
   setTimer(fn: () => void, ms: number): unknown;
@@ -35,7 +35,7 @@ export interface HostSettingsSyncDeps {
   changed?(changes: readonly SettingChange[]): void;
 }
 
-export type HydrateOutcome = 'geen-host' | 'geladen' | 'time-out' | 'fout' | 'al-geladen';
+type HydrateOutcome = 'geen-host' | 'geladen' | 'time-out' | 'fout' | 'al-geladen';
 
 export interface LateSettingsApplied {
   changed: readonly string[];
@@ -44,9 +44,9 @@ export interface LateSettingsApplied {
   reverted: boolean;
 }
 
-export type HostSettingsEvent = 'vertraagd' | 'toegepast' | 'uit';
+type HostSettingsEvent = 'vertraagd' | 'toegepast' | 'uit';
 
-export interface HostSettingsSync {
+interface HostSettingsSync {
   hydrate(timeoutMs?: number): Promise<HydrateOutcome>;
   adoptLateHost(timeoutMs?: number): void;
   noteChanged(key: string, origin?: SettingWriteOrigin): void;

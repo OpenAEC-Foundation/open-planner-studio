@@ -13,6 +13,7 @@ import { recoverySourceDocument } from '@/state/recoverySourceDocument';
 import { readRecoveryDocument } from '@/state/readRecoveryDocument';
 import { payloadFromInput, type DocumentPayload, type RecoveryDocInput } from '@/state/documentContract';
 import { prepareLoadedPayload } from '@/state/documentActivation';
+import { checkVoltooid } from './checkKit';
 
 installDeterminism();
 await loadStore();
@@ -263,3 +264,4 @@ assert.equal(web.pairs, WEB_KINDS.length ** 2);
 assert.equal(disk.pairs, DESKTOP_KINDS.length ** 2);
 assert(verdicts.eigen > 0 && verdicts.main > 0, 'beide uitkomsten komen voor');
 console.log(`OK  recovery-identiteit-reeksen: na elke stap het eigen herstel (${verdicts.eigen}x) of precies dat van main (${verdicts.main}x), ${verdicts.leeg}x niets op schijf; nooit een object met het id van een ander.`);
+checkVoltooid();

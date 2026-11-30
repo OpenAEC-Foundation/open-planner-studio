@@ -23,6 +23,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 
@@ -305,3 +306,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(`OK  dag-is-werktijd: alle ${checks} checks groen`);
+checkVoltooid();

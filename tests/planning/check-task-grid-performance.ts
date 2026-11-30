@@ -10,6 +10,7 @@ import {
   createTaskGridPerformanceFixture,
   runTaskGridPerformanceBenchmark,
 } from './taskGridPerformanceHarness';
+import { checkVoltooid } from './checkKit';
 
 const failures: string[] = [];
 let checks = 0;
@@ -134,4 +135,5 @@ if (failures.length > 0) {
 
 console.log(`OK task-grid-performance: ${checks}/${checks} (${relaxed ? 'alleen meten' : 'poorten actief'})`);
 console.log(`   ${measurementLine}`);
+checkVoltooid();
 process.exit(0);

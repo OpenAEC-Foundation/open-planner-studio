@@ -2,7 +2,7 @@ import type { RefObject } from 'react';
 import type { GanttRenderer } from '@/engine/renderer/GanttRenderer';
 import { parseDate } from '@/utils/dateUtils';
 
-export type GanttTestSurface = 'primary' | 'secondary';
+type GanttTestSurface = 'primary' | 'secondary';
 export type GanttPaintSurface = GanttTestSurface | 'histogram';
 
 interface GanttTestRefs {

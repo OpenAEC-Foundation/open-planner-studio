@@ -5,12 +5,12 @@ import {
 } from '@/engine/calendar/generateCalendarHolidays';
 import type { Holiday, WorkCalendar } from '@/types/calendar';
 
-export interface CalendarHolidayInput {
+interface CalendarHolidayInput {
   generate?: HolidayGenParams;
   rawHolidays?: Holiday[];
 }
 
-export interface CalendarHolidayResult {
+interface CalendarHolidayResult {
   holidays: Holiday[];
   generation?: WorkCalendar['generation'];
   becameLiteral: boolean;

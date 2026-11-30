@@ -2,7 +2,7 @@ import type { ResourceAssignment } from '@/types/resource';
 import type { Task } from '@/types/task';
 import { isLeafTask } from '@/utils/taskHierarchy';
 
-export interface MoveCandidateLookup {
+interface MoveCandidateLookup {
   has(sourceTaskId: string, resourceId: string): boolean;
   list(sourceTaskId: string, resourceId: string): Task[];
 }

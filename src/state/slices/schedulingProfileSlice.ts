@@ -9,8 +9,8 @@ import {
   copyProfile, hasValidProfileName, normalizeOptions, normalizeProfile, sameSettings, type SchedulingSettingsDraft,
 } from '@/state/schedulingProfileDraft';
 
-export type SchedulingSettings = SchedulingSettingsDraft;
-export type ApplyResult = { changed: boolean; shifted: number | null };
+type SchedulingSettings = SchedulingSettingsDraft;
+type ApplyResult = { changed: boolean; shifted: number | null };
 
 export interface SchedulingProfileSlice {
   applySchedulingSettings: (next: SchedulingSettings) => ApplyResult;

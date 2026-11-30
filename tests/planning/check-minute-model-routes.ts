@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import type * as Ts from 'typescript';
+import { checkVoltooid } from './checkKit';
 const ts = createRequire(import.meta.url)('typescript') as typeof Ts;
 const actual: Record<string, string[]> = {};
 function scan(dir: string): void {
@@ -53,7 +54,8 @@ const expected: Record<string, string[]> = {
   'src/state/progressPlannedDates.ts': ['solveProject'],
   'src/state/runtime/createMcpTransactions.ts': ['bewerking'],
   'src/state/slices/documentSlice.ts': ['solveProject'],
-  'src/state/slices/fileSlice.ts': ['bewerking', 'bereken', 'bereken'],
+  'src/state/slices/fileSlice/exportImport.ts': ['bereken', 'bereken'],
+  'src/state/slices/fileSlice/index.ts': ['bewerking'],
   'src/state/slices/librarySlice.ts': ['runInScratchDocument'],
   'src/state/slices/projectSlice.ts': ['bewerking', 'bewerking'],
   'src/state/slices/scheduleSlice.ts': ['solveProject', 'bereken', 'bereken', 'bewerking', 'bewerking'],
@@ -67,3 +69,4 @@ for (const path of new Set([...Object.keys(actual), ...Object.keys(expected)])) 
 for (const error of failures) console.log(`XX rekenroute ${error}`);
 console.log(`Rekenroutes: ${Object.values(actual).flat().length} aanroepen; ${failures.length} afwijkingen.`);
 if (failures.length) process.exitCode = 1;
+checkVoltooid();

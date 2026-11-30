@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '@/state/appStore';
-import { answerForeignChangesQuestion } from '@/state/foreignChangesQuestionBridge';
+import { answerForeignChangesQuestion } from '@/state/pendingQuestion';
 import type { ForeignChangesQuestion } from '@/services/ifc/foreignChangesQuestion';
 import { Dialog, DialogHeader } from '@/components/common/Dialog';
 

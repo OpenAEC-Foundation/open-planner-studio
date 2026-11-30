@@ -20,7 +20,7 @@ export interface RecoveryState {
   onClose: () => void;
 }
 
-export interface RecoveryRestore {
+interface RecoveryRestore {
   recovery: RecoveryState | null;
   recoveryResolved: boolean;
   autoSaveEnabled: MutableRefObject<boolean>;

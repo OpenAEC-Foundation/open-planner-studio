@@ -4,6 +4,7 @@ import { checkUi } from '../../scripts/translate/gates';
 import { styleErrors } from '../../scripts/translate/termbase';
 import { buildUiPackages, resolveKeyList, selectAvoid, avoidRules, type UiSources } from '../../scripts/translate/ui';
 import { serialize, type JsonObject } from '../../scripts/i18n-tools';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -169,6 +170,7 @@ const input = { ns: 'task', nl, en, target: hr };
 
 if (diffs.length === 0) {
   console.log(`OK  translate-termfix: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  translate-termfix: ${diffs.length} afwijking(en) van ${checks}`);

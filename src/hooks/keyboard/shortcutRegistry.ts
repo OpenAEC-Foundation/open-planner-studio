@@ -23,7 +23,7 @@ import type { UIState } from '@/state/slices/types';
 import { isBlockingDialogOpen, otherDocumentAutoSaveQuestion } from '@/state/blockingDialogs';
 import type { AppState } from '@/state/appStore';
 import { isBlockedByDialog } from '@/state/dialogStack';
-import { isBackstageLeaveGuardActive, leaveBackstageGuarded } from '@/components/backstage/backstageLeaveGuard';
+import { isBackstageLeaveGuardActive, leaveBackstageGuarded } from '@/state/backstageLeaveGuard';
 // DOM-vrij en JSX-vrij bij constructie (zie de kop van dat bestand): de anker- en weergaveregels
 // voor nieuwe taken wonen daar zodat sneltoets, menu, lintknop én regressiebatterij letterlijk
 // dezelfde functie draaien.

@@ -1,4 +1,4 @@
-export type DocumentTabNavigationKey = 'ArrowLeft' | 'ArrowRight' | 'Home' | 'End';
+type DocumentTabNavigationKey = 'ArrowLeft' | 'ArrowRight' | 'Home' | 'End';
 export type DocumentTabDirection = 'ltr' | 'rtl';
 
 export const DOCUMENT_TABPANEL_ID = 'ops-document-tabpanel';
@@ -31,14 +31,14 @@ export function documentTabKeyDestination(
   }
 }
 
-export interface DocumentTabKeyEvent {
+interface DocumentTabKeyEvent {
   key: string;
   target: unknown;
   currentTarget: unknown;
   preventDefault(): void;
 }
 
-export interface DocumentTabKeyActions {
+interface DocumentTabKeyActions {
   switchTo(documentId: string): void;
   focusTab(documentId: string): void;
 }
@@ -59,7 +59,7 @@ export function handleDocumentTabKeyDown(
   return nextId;
 }
 
-export interface DocumentTabFocusState {
+interface DocumentTabFocusState {
   id: string;
   isActive: boolean;
 }
@@ -74,11 +74,11 @@ export function documentTabCloseFocusTarget(
   return currentDocuments.find(document => document.isActive)?.id ?? null;
 }
 
-export interface RevealableDocumentTab {
+interface RevealableDocumentTab {
   scrollIntoView(options?: ScrollIntoViewOptions): void;
 }
 
-export interface FocusableDocumentTab extends RevealableDocumentTab {
+interface FocusableDocumentTab extends RevealableDocumentTab {
   focus(options?: FocusOptions): void;
 }
 

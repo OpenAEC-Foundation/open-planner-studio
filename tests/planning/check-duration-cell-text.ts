@@ -11,6 +11,7 @@ import type { WorkCalendar } from '@/types/calendar';
 import type { TaskTime } from '@/types/task';
 import type { DurationDisplay } from '@/types/view';
 import type { DurationSuffixes } from '@/utils/durationFormat';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 
@@ -124,6 +125,7 @@ for (const display of ['auto', 'hours', 'days'] as DurationDisplay[]) {
 
 if (diffs.length === 0) {
   console.log(`OK  duration-cell-text: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  duration-cell-text: ${diffs.length} afwijking(en) van ${checks}`);

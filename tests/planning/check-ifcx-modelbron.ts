@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { IfcxReadError } from '@/services/ifc/ifcx/ifcxErrors';
 import { readIfcxModelSource } from '@/services/ifc/ifcx/modelSource';
+import { checkVoltooid } from './checkKit';
 
 function fixture(name: string): Buffer {
   return readFileSync(new URL(`../fixtures/ifcx/extern/${name}.ifcx`, import.meta.url));
@@ -124,3 +125,4 @@ await test('Een bijdrage met een array of null als attributes geeft invalid', as
     await assert.rejects(readContributions([{ path: 'Muur', attributes }]), readError('invalid', /attributen/));
   }
 });
+checkVoltooid();

@@ -4,7 +4,7 @@ import {
   resolveBarCategoryValues,
   type BarCategoryValue,
   type BarColorContext,
-} from '@/services/print/barColorCategories';
+} from '@/engine/view/barColorCategories';
 import type { BarColorSelection } from '@/types/barColor';
 import type { Resource, ResourceAssignment } from '@/types/resource';
 import type { Task } from '@/types/task';
