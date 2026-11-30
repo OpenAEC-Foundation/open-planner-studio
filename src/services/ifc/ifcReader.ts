@@ -30,7 +30,7 @@ import { IfcParseError } from './ifcErrors';
 import { decodeStepText } from './stepText';
 import { IFC_BUILDING_MODEL_TYPES } from './ifcBuildingModelTypes';
 import { indexOfStepDataSection, startsWithStepHeader, STEP_HEADER } from './stepDataSection';
-import { stepFileGrammar, StepFileGrammar, type StepEntity } from './stepFileGrammar';
+import { stepFileGrammar, StepFileGrammar, type StepEntity, type StepGrammarRunMode } from './stepFileGrammar';
 import { CALENDAR_SLOT, WORK_CONTROL_SLOT, isBaselineWorkControl, workCalendarSlots, workControlSlots } from './ifcWorkControlSlots';
 import { LAG_SLOT, lagValueSlot } from './ifcLagTimeSlots';
 import { SEQUENCE_SLOT, lagTimeSlots } from './ifcSequenceSlots';
@@ -861,12 +861,12 @@ function indexOfDataSection(content: string, literalStrings = false): number {
   return indexOfStepDataSection(content, literalStrings);
 }
 
-export function readStepGrammar(content: string): StepFileGrammar {
+export function readStepGrammar(content: string, mode?: StepGrammarRunMode): StepFileGrammar {
   return stepFileGrammar(content, {
     dataAt: indexOfDataSection(content),
     read: readInstanceLikeClassicLoop,
     endsReading: (keywordAt, semicolonAt) => isClassicDataEnd(content, keywordAt, semicolonAt),
-  });
+  }, mode);
 }
 
 function readInstanceLikeClassicLoop(span: string): StepEntity | undefined {
