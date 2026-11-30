@@ -1,3 +1,5 @@
+import { decodeStepText } from './stepText';
+
 export const enum StepStringState { Text, Quote, Back, BackS, Shift, End }
 export const isStepControl = (c: number): boolean => c < 0x20 || c === 0x7f;
 
@@ -48,6 +50,16 @@ export function skipStepComment(text: string, at: number): number {
     if (text.charCodeAt(slash) === 0x2f) return slash + 1;
   }
   return text.length;
+}
+
+export function unquoteStepToken(token: string | undefined): string {
+  const t = (token ?? '').trim();
+  return t.startsWith("'") && t.endsWith("'") && t.length >= 2 ? t.slice(1, -1).replace(/''/g, "'") : '';
+}
+
+export function stepText(token: string | undefined, literal = false): string {
+  const body = unquoteStepToken(token);
+  return literal ? body : decodeStepText(body);
 }
 
 export function unescapeStepQuotes(body: string, literal = false): string {

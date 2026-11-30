@@ -2,6 +2,7 @@ import { useAppStore } from '@/state/appStore';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readIFC, decodeStepText } from '@/services/ifc/ifcReader';
 import { encodeStepText, asciiJson } from '@/services/ifc/ifcPsets';
+import { stepStringEnd, stepText, unquoteStepToken } from '@/services/ifc/stepLexical';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 
 const S = () => useAppStore.getState();
@@ -73,6 +74,21 @@ eq('ander pakket: projectnaam gedecodeerd', foreignBack.project.name, 'Café Zui
   const jsonBack = readIFC(jsonText);
   eq('notitie verliesvrij terug', jsonBack.tasks.find((t) => t.id === jid)?.notes?.[0]?.text, noteText);
   eq('baselinenaam verliesvrij terug', jsonBack.baselines?.map((b) => b.name), ['Basis één']);
+}
+
+{
+  const args = `'a\\S\\',b',42`;
+  eq('verschoven apostrof: string eindigt bij de apostrof na b', args[stepStringEnd(args, 0)], "'");
+  const shifted = `'a\\S\\',b'`;
+  eq('stepText: verschoven apostrof gedecodeerd (encoded-string modus)', stepText(shifted), 'a§,b');
+  eq('stepText: legacy literal modus behoudt de \\S\\-reeks letterlijk', stepText(shifted, true), `a\\S\\',b`);
+  const tokens = [shifted, `'it''s'`, `'C:\\\\temp\\\\né ''t'`, '$', '42', args, ''];
+  for (const tok of tokens) {
+    eq(`parity encoded: stepText === decode(unquote) voor ${JSON.stringify(tok)}`, stepText(tok), decodeStepText(unquoteStepToken(tok)));
+    eq(`parity literal: stepText(literal) === unquote voor ${JSON.stringify(tok)}`, stepText(tok, true), unquoteStepToken(tok));
+  }
+  eq('unquoteStepToken: non-quote token geeft lege string', unquoteStepToken('b\',42'), '');
+  eq('unquoteStepToken: undefined geeft lege string', unquoteStepToken(undefined), '');
 }
 
 if (fails.length) {
