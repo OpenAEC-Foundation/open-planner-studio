@@ -8,6 +8,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '@/components/icons';
+import { useWindowResizeScroll } from '@/hooks/useWindowResizeScroll';
 import './Select.css';
 
 export type SelectOption = {
@@ -134,20 +135,17 @@ export function Select({
     });
   }, []);
 
+  const onScrollOrResize = useCallback((e: Event) => {
+    if (e.target instanceof Node && menuRef.current?.contains(e.target)) return;
+    computeRect();
+  }, [computeRect]);
+
   useLayoutEffect(() => {
     if (!open) return;
     computeRect();
-    const onScrollOrResize = (e: Event) => {
-      if (e.target instanceof Node && menuRef.current?.contains(e.target)) return;
-      computeRect();
-    };
-    window.addEventListener('scroll', onScrollOrResize, true);
-    window.addEventListener('resize', onScrollOrResize);
-    return () => {
-      window.removeEventListener('scroll', onScrollOrResize, true);
-      window.removeEventListener('resize', onScrollOrResize);
-    };
   }, [open, computeRect]);
+
+  useWindowResizeScroll(onScrollOrResize, open);
 
   useLayoutEffect(() => {
     if (!open || !rect || !menuRef.current) return;

@@ -70,7 +70,7 @@ import {
   resolveBarCategoryValues,
   visibleBarColorCategories,
   type BarColorContext,
-} from '@/services/print/barColorCategories';
+} from '@/engine/view/barColorCategories';
 import type { Task, TaskTime } from '@/types/task';
 import type { Resource, ResourceAssignment } from '@/types/resource';
 import { checkVoltooid } from './checkKit';

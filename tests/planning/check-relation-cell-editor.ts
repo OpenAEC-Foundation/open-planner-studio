@@ -17,6 +17,7 @@ const styles = read('src/styles/globals.css');
 const dialog = read('src/components/dialogs/ExternalLinkDialog.tsx');
 const taskSlice = read('src/state/slices/taskSlice.ts');
 const registry = read('src/engine/taskGrid/taskColumnRegistry.ts');
+const resizeScroll = read('src/hooks/useWindowResizeScroll.ts');
 
 ok('lokale referentie gebruikt exact issue-65 HoverTooltip plus TaskTooltipContent',
   /<HoverTooltip/.test(editor) && /<TaskTooltipContent task=\{hover\.item\.otherTask\}/.test(editor));
@@ -48,7 +49,11 @@ ok('interactieve chipbesturing blijft binnen de editor en start geen rijselectie
 ok('de actieve editorpop-over wordt niet door de ellipsiswrapper van de cel afgeknipt',
   /createPortal\(editor, document\.body\)/.test(editor)
     && /\.task-grid-relation-editor\s*\{[\s\S]*?position:\s*fixed/.test(styles)
-    && /window\.addEventListener\('scroll', updatePosition, true\)/.test(editor));
+    && /useWindowResizeScroll\(updatePosition, rawText === undefined\)/.test(editor));
+ok('grid-scroll met open editor herpositioneert de pop-over via een capture-listener (element-scroll bubbelt niet naar window)',
+  /window\.addEventListener\('scroll', onEvent, true\)/.test(resizeScroll)
+    && /window\.removeEventListener\('scroll', onEvent, true\)/.test(resizeScroll)
+    && /window\.addEventListener\('resize', onEvent\)/.test(resizeScroll));
 ok('volledige tekstvervanging blijft een aparte strikte parserroute',
   /relations-raw/.test(editor)
     && /initialText === undefined[\s\S]*directValue: relationTokens/.test(read('src/components/task-grid/TaskCellEditor.tsx')));
