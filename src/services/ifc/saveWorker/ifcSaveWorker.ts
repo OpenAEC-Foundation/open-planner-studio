@@ -1,4 +1,5 @@
 import { errorText } from '@/utils/errors';
+import { createSerialQueue } from '@/services/asyncUtil';
 import { computeIfcOutputHere, type IfcOutputCompute, type IfcSaveJob } from '@/state/prepareIfcOutput';
 import type { IfcxClassification } from '@/services/ifc/ifcx';
 import {
@@ -46,7 +47,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   let unavailable = false;
   let disposed = false;
   let nextId = 0;
-  let tail: Promise<unknown> = Promise.resolve();
+  const queue = createSerialQueue();
   let abortActive: ((error: Error) => void) | null = null;
 
   const stopWorker = () => {
@@ -110,7 +111,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   };
 
   const compute: IfcOutputCompute = (job, stop) => {
-    const run = tail.then(async () => {
+    return queue.run(async () => {
       if (disposed) throw disposedError();
       if (stop?.aborted) throw stop.reason;
       const workerOnly = (job.kind === 'merge' && startedOnce) || (job.kind === 'writer' && job.format === 'ifcx');
@@ -142,12 +143,10 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
         if (job.kind === 'merge' && worker === port) stopWorker();
       }
     });
-    tail = run.catch(() => undefined);
-    return run;
   };
 
   const classifyIfcx = (bytes: Uint8Array): Promise<IfcxClassification> => {
-    const run = tail.then(async () => {
+    return queue.run(async () => {
       if (disposed) throw disposedError();
       if (!worker) {
         try { worker = createWorker(); } catch { worker = null; }
@@ -164,8 +163,6 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
         throw error instanceof IfcSaveWorkerNotStarted ? notStartedError(error.message) : error;
       }
     });
-    tail = run.catch(() => undefined);
-    return run;
   };
 
   return {

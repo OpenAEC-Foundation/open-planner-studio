@@ -130,7 +130,7 @@ const modules: Record<string, unknown> = {
   '@/services/recovery/recoverySnapshot': await import('@/services/recovery/recoverySnapshot'),
   '@/services/recovery/recoveryStore': await import('@/services/recovery/recoveryStore'),
   '@/services/recovery/recoverySnapshotSerializer': await import('@/services/recovery/recoverySnapshotSerializer'),
-  '@/services/recovery/recoveryTickQueue': await import('@/services/recovery/recoveryTickQueue'),
+  '@/services/asyncUtil': await import('@/services/asyncUtil'),
   '@/services/recovery/recoveryFlush': await import('@/services/recovery/recoveryFlush'),
   '@/services/recovery/recoveryPendingSource': await import('@/services/recovery/recoveryPendingSource'),
   '@/services/actualAutosave/actualAutoSave': await import('@/services/actualAutosave/actualAutoSave'),
