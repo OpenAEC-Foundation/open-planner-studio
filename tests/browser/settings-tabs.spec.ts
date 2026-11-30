@@ -512,7 +512,7 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
   // #804 stap 5 (knownbug 1849): de app start de opslagworker zelf, via zijn eigen constructor, bij de eerste opslag met
   // een gebouwmodel. De proef kijkt alleen mee: welke workers de app maakt, wat de opslagworker terugstuurt en (knownbug
   // 1936) of de app hem stopt.
-  await page.evaluate(() => {
+  await page.addInitScript(() => {
     const Native = window.Worker;
     const log: Array<{ url: string; type?: string; messages: string[]; writerBytes?: number[]; terminated: boolean }> = [];
     (window as unknown as { __saveWorkerLog: typeof log }).__saveWorkerLog = log;
@@ -526,7 +526,8 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
         entries.set(this, entry);
         this.addEventListener('message', (event: MessageEvent) => {
           const data = event.data as Record<string, { kind?: string; bytes?: Uint8Array }>;
-          entry.messages.push('started' in data ? 'started' : 'result' in data ? `result:${data.result.kind}` : 'error');
+          entry.messages.push('started' in data ? 'started' : 'result' in data ? `result:${data.result.kind}`
+            : 'mirrorMissing' in data ? 'mirrorMissing' : 'error');
           // #804 stap 6: wat de worker voor de gewone writer teruggaf, om met het bestand te vergelijken.
           if ('result' in data && data.result.kind === 'writer') entry.writerBytes = Array.from(data.result.bytes!);
         });
@@ -538,6 +539,8 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
       }
     };
   });
+  await reloadSettingsApp(page);
+  expect(await page.evaluate(() => window.__OPS__!.store.getState().ui.featureFlags)).toMatchObject({ ifcForeignContent: true, ifcx: true });
 
   // #804 stap 5 en 6: de statusbalk toont "Opslaan…" en daarna "Opgeslagen <tijd>". Een waarnemer noteert elke stand,
   // want "Opslaan…" kan kort zijn.
@@ -599,7 +602,9 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
   };
 
   // De stand vóór de eerste opslag met een gebouwmodel; vanaf hier telt de proef door.
-  expectedSaveWorkers = (await saveWorkerLog()).length;
+  await expect.poll(async () => (await saveWorkerLog()).map(worker => ({ messages: worker.messages, terminated: worker.terminated })),
+    { message: 'de app houdt vóór de eerste opslag één opslagworker warm' }).toEqual([{ messages: ['started'], terminated: false }]);
+  expectedSaveWorkers = (await saveWorkerLog()).length - 1;
 
   // De brug zet alleen een geopende bestandsfixture. Ctrl+S is de echte gebruikershandeling.
   // De eigen planning wordt na openen niet bewerkt: ook dan moet de doelcontrole schrijven toelaten.

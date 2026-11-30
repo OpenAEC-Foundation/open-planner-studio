@@ -46,7 +46,7 @@ export class InProcessWorker implements IfcSaveWorkerPort {
   private jobOf(wire: IfcSaveRequest['job']): IfcSaveJob {
     if (wire.kind === 'merge') return wire;
     const { delta: _delta, ...rest } = wire;
-    return { ...rest, input: { ...this.mirror.current!.fields } as unknown as IFCWriteInput };
+    return { ...rest, input: { ...(this.mirror.current!.input as IFCWriteInput) } };
   }
   emit(data: IfcSaveResponse) {
     this.onmessage?.call(this as unknown as Worker, { data } as MessageEvent<IfcSaveResponse>);

@@ -2,7 +2,6 @@ import { bindDefaultGridTransactionStore } from './gridTransaction';
 import { mountedPendingTextEdits } from './pendingTextEdits';
 import { createAppStoreContext } from './appStoreFactory';
 import { createIfcSaveWorker } from '@/services/ifc/saveWorker/ifcSaveWorker';
-import { keepSaveWorkerMirrored } from './saveWorkerMirror';
 
 export {
   createAppStoreContext, createAppStore,
@@ -16,4 +15,4 @@ export const appStoreContext = createAppStoreContext({
 });
 export const useAppStore = appStoreContext.store;
 bindDefaultGridTransactionStore(useAppStore.getState, useAppStore.setState);
-keepSaveWorkerMirrored(useAppStore, ifcSaveWorker.mirrorInput);
+if (typeof requestIdleCallback === 'function') requestIdleCallback(() => ifcSaveWorker.warm());

@@ -17,10 +17,9 @@ export type IfcSaveWireJob =
   | (Omit<WriterJob, 'input'> & { readonly delta: InputDelta })
   | Extract<IfcSaveJob, { kind: 'merge' }>;
 export type IfcSaveRequest = { readonly id: number; readonly job: IfcSaveWireJob };
-export type IfcMirrorRequest = { readonly id: number; readonly mirror: InputDelta };
 export type IfcxClassifyRequest = { readonly id: number; readonly classify: Uint8Array };
-export type IfcSaveWorkerRequest = IfcSaveRequest | IfcMirrorRequest | IfcxClassifyRequest;
-export type IfcSaveRequestBody = { readonly job: IfcSaveWireJob } | { readonly mirror: InputDelta } | { readonly classify: Uint8Array };
+export type IfcSaveWorkerRequest = IfcSaveRequest | IfcxClassifyRequest;
+export type IfcSaveRequestBody = { readonly job: IfcSaveWireJob } | { readonly classify: Uint8Array };
 
 export interface WorkerMirror {
   current: MirroredInput | null;
@@ -35,7 +34,6 @@ export type IfcSaveResponse =
   | { readonly started: true }
   | { readonly id: number; readonly result: IfcSaveResult }
   | { readonly id: number; readonly classification: IfcxClassification }
-  | { readonly id: number; readonly mirrored: true }
   | { readonly id: number; readonly mirrorMissing: true }
   | { readonly id: number; readonly error: IfcSaveWireError };
 
@@ -87,7 +85,7 @@ function mirrorDelta(mirror: WorkerMirror, delta: InputDelta): MirroredInput {
 function jobFromWire(wire: IfcSaveWireJob, mirror: WorkerMirror): IfcSaveJob {
   if (wire.kind === 'merge') return wire;
   const { delta, ...rest } = wire;
-  return { ...rest, input: { ...mirrorDelta(mirror, delta).fields } as unknown as IFCWriteInput };
+  return { ...rest, input: { ...(mirrorDelta(mirror, delta).input as IFCWriteInput) } };
 }
 
 export async function handleIfcSaveRequest(
@@ -100,10 +98,6 @@ export async function handleIfcSaveRequest(
     }
     let job: IfcSaveJob;
     try {
-      if ('mirror' in request) {
-        mirrorDelta(mirror, request.mirror);
-        return { response: { id: request.id, mirrored: true }, transfer: [] };
-      }
       job = jobFromWire(request.job, mirror);
     } catch (error) {
       if (error instanceof MirrorMismatchError) return { response: { id: request.id, mirrorMissing: true }, transfer: [] };

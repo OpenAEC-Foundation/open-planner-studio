@@ -318,7 +318,16 @@ de stukken terug zonder vraag: er vervalt niets. Proeven: de blokken "vraag vó�
 **De opslagworker** (#804 stap 4 tot en met 6, `src/services/ifc/saveWorker/`) rekent wat `prepareIfcOutput` rekent (de
 gewone writer of `prepareIfcWrite`) in een Web Worker. De gewone writer hergebruikt hem; na elk antwoord op een merge (een
 uitkomst of een weigering) stopt hij en start het volgende verzoek een nieuwe (knownbug 1936: een worker houdt het afval
-van zijn kopie van de bron en de indexen vast, op de desktop bij 157 MB ongeveer 2 GB). De gemounte app bezit één client (`appStore.ts`) en
+van zijn kopie van de bron en de indexen vast, op de desktop bij 157 MB ongeveer 2 GB). De gemounte app start de worker
+op het eerste rustmoment (`ifcSaveWorker.warm()` in `appStore.ts`, verder gebeurt er dan niets), zodat de eerste opslag
+geen workerstart betaalt; na een merge start het volgende verzoek een verse. Een gewoon writerverzoek kloont niet meer
+de hele `IFCWriteInput`: de worker houdt de laatste invoer waarmee hij rekende (`writerInputMirror.ts`), en de client
+stuurt bij de opslag zelf alleen het verschil met de invoer die de worker het laatst bevestigde, op referentie (Immer
+houdt ongewijzigde data), ook binnen een gewijzigd element (een hernoemde basislijn stuurt zijn rijen niet opnieuw).
+Lijsten gaan als reeksen hergebruikte indexen plus de gewijzigde elementen, records als sleutel-waardeparen (eigen
+sleutels als `__proto__` blijven eigen sleutels). De worker bouwt de volledige invoer terug, diep bevroren, en draait de
+writer ongewijzigd. Het eerste verzoek aan een worker, een onbekende basis (`mirrorMissing`), een fout en een afbreking
+sturen de volledige invoer. Buiten een opslag is er geen spiegelwerk. De gemounte app bezit één client (`appStore.ts`) en
 geeft de berekenfunctie onvoorwaardelijk door, via `StoreRuntimeOptions.ifcSaveCompute`: de gewone writer en de merge
 rekenen in de worker voor Ctrl+S (ook *Opslaan* in de sluitvraag), Opslaan als, Exporteren → IFC, de export met de
 resourcebibliotheek en Automatisch opslaan naar het bestand. Headless-, scratch- en testcontexten, het crashherstel en
@@ -346,7 +355,9 @@ mislukte opslag of export van vóór elke I/O, met één melding (`ifcSaveWorker
 zonder React, de modules uit `STUBBED` als stub). Bewijs: `check-save-worker.ts` (bytes, fouten, levensduur),
 `check-ifc-document-save.ts` (de routes met een geïnjecteerde worker: typen, tweede Ctrl+S, tabbladwissel, fouten),
 `save-worker-production.spec.ts` (de worker uit de echte productieconfiguratie, met zijn modules, ook dynamisch) en
-`settings-tabs.spec.ts` (de app start de worker zelf bij een echte Ctrl+S, met een model en met een gewoon bestand). De
+`settings-tabs.spec.ts` (de app houdt vóór de eerste opslag één worker warm en rekent daarin bij een echte Ctrl+S, met
+een model en met een gewoon bestand) en `check-save-worker-spiegel.ts` (het verschilprotocol: na elke bewerking
+bytegelijk aan een volledige write, de grootte van een kleine bewerking, eigen sleutels, herstart en fout). De
 opslagstand in de statusbalk staat in `state.md`. Waarom een merge na een eerste start niet terugvalt:
 `docs/adr/1070-opslagworker-merge-valt-na-een-start-niet-terug.md`.
 

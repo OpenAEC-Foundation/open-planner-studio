@@ -446,7 +446,15 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
 - **Save worker (#804 steps 4 to 6).** `src/services/ifc/saveWorker/` computes what `prepareIfcOutput` computes (the
   plain writer, or the merge with a foreign part) in a Web Worker. The plain writer reuses it; after every answer to a
   merge (a result or a refusal) it stops and the next request starts a fresh one (knownbug 1936: a worker keeps the
-  garbage of its source copy and indexes, about 2 GB on the desktop at 157 MB). The mounted app owns one client
+  garbage of its source copy and indexes, about 2 GB on the desktop at 157 MB). The mounted app starts the worker at its
+  first idle moment (`ifcSaveWorker.warm()` in `appStore.ts`, nothing else runs then), so the first save pays no worker
+  start; after a merge stopped it, the next request starts a fresh one. A plain writer request never clones the whole
+  `IFCWriteInput` again: the worker keeps the last input it computed (`writerInputMirror.ts`) and the client sends, at
+  the save itself, only the difference with the input the worker last confirmed, by reference (Immer keeps unchanged
+  data), also inside a changed element (a renamed baseline does not resend its rows); lists go as runs of reused
+  indexes plus the changed elements, records as key/value pairs (own keys such as `__proto__` stay own keys). The worker
+  rebuilds the full input, deep-frozen, and runs the writer unchanged. The first request to a worker, an unknown base
+  (`mirrorMissing`), an error and an abort send the full input. There is no mirror work outside a save. The mounted app owns one client
   (`appStore.ts`) and hands its compute function to the save routes unconditionally, through
   `StoreRuntimeOptions.ifcSaveCompute`: the plain writer and the merge run in the worker for Ctrl+S (also *Save* in the
   close question), Save As, Export → IFC, the export with the resource library and Auto-save to the file
@@ -472,7 +480,9 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   bundles get the headless-core boundary (`vite.config.ts`: `zustand` without React, `STUBBED` modules as throwing
   stubs). Tests: `check-save-worker.ts` (bytes, errors, lifetime), `check-ifc-document-save.ts` (the routes with an
   injected worker), `save-worker-production.spec.ts` (the production config, its modules incl. dynamic chunks) and
-  `settings-tabs.spec.ts` (the app starts the worker itself on a real Ctrl+S, for a model and a plain file).
+  `settings-tabs.spec.ts` (the app warms one worker before the first save and computes in it on a real Ctrl+S, for a
+  model and a plain file), plus `check-save-worker-spiegel.ts` (the difference protocol: byte-identical to a full write
+  after every edit, size of a small edit, own keys, restart and error).
 - **Save status in the status bar** (#804 step 5, every document): "Saving…" from the request (Ctrl+S, Save As, *Save*
   in the close question) through the end of the whole save, then "Saved 14:32", and "Unsaved" once the document changes
   again. It lives on the document registry (`DocumentEntry.saveState`, `src/state/documentSaveState.ts`), not in
