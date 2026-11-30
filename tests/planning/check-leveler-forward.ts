@@ -9,6 +9,7 @@ import type { Sequence } from '@/types/sequence';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Resource } from '@/types/resource';
 import type { BuiltInProfileId } from '@/types/project';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const failures: string[] = [];
@@ -172,4 +173,5 @@ checks++;
 if (small === 0 || large > small * 2.1) failures.push(`kalenderwerk groeit sterker dan lineair: ${small} -> ${large}`);
 console.log(`${failures.length ? 'XX' : 'OK'}  leveler-forward: ${checks} checks; kalenderwerk 100/200: ${small}/${large}`);
 for (const failure of failures.slice(0, 10)) console.log(`   ${failure}`);
+checkVoltooid();
 process.exit(failures.length ? 1 : 0);

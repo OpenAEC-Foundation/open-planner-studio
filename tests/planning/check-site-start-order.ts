@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
+import { checkVoltooid } from './checkKit';
 
 type AnyRecord = Record<string, unknown>;
 const g = globalThis as unknown as AnyRecord;
@@ -145,4 +146,5 @@ check('2f de start schreef niets naar de host', !hostCalls.some((call) => !call.
 
 if (failures === 0) console.log('OK: startvolgorde van de platformbouw met een host — alles groen');
 else console.log(`XX startvolgorde van de platformbouw met een host — ${failures} rood`);
+checkVoltooid();
 process.exit(failures === 0 ? 0 : 1);

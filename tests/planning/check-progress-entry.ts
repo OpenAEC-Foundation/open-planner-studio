@@ -13,6 +13,7 @@ import { displayDate } from '@/utils/displayDate';
 import type { CellEditIntent } from '@/types/taskGrid';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Task } from '@/types/task';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -576,3 +577,4 @@ if (diffs.length === 0) {
   console.log(`XX  progress-entry: ${diffs.length} afwijking(en) van ${checks}`);
   process.exit(1);
 }
+checkVoltooid();

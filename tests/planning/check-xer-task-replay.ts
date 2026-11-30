@@ -20,6 +20,7 @@ import {
   runXerTaskReplayCorpus,
   XER_TASK_REPLAY_MEMORY_MODEL,
 } from './xerTaskReplayCorpus';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -716,3 +717,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`XER TASK REPLAY GREEN: ${checks} checks groen`);
+checkVoltooid();

@@ -73,6 +73,7 @@ import {
 } from '@/engine/view/barColorCategories';
 import type { Task, TaskTime } from '@/types/task';
 import type { Resource, ResourceAssignment } from '@/types/resource';
+import { checkVoltooid } from './checkKit';
 
 const PAL: BarPalette = {
   critical: '#DC2626', normal: '#2563EB', nearCritical: '#F59E0B',
@@ -342,3 +343,4 @@ const withAssignments = (assignments: ResourceAssignment[]): BarColorContext => 
 
 if (failures > 0) { console.log(`bar-colors: ${failures} faalregels`); process.exit(1); }
 console.log('bar-colors: alles groen');
+checkVoltooid();

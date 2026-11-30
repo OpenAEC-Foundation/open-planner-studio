@@ -3,6 +3,7 @@ import { useAppStore } from '@/state/appStore';
 import { fixedScaleStartDayWidth, renderReport, type PrintOptions } from '@/services/print/printPreview';
 import type { Draw2D } from '@/services/pdf/draw2d';
 import type { TaskTime } from '@/types/task';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 
@@ -178,3 +179,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`check-print-bar-dates: alle ${checks} checks groen`);
+checkVoltooid();

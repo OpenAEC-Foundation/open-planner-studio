@@ -12,6 +12,7 @@ import type { ResourceAssignment } from '@/types/resource';
 import type { Task } from '@/types/task';
 import { WORK_RULES } from '@/types/workRule';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const failures: string[] = [];
@@ -228,4 +229,5 @@ for (const hour of [false, true]) {
 
 for (const failure of failures) console.log(`XX  ${failure}`);
 console.log(`${failures.length ? 'XX' : 'OK'}  check-work-rule-days-measure: ${checks} controles, ${failures.length} afwijkingen`);
+checkVoltooid();
 process.exit(failures.length ? 1 : 0);

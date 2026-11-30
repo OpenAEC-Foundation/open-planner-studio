@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkVoltooid } from './checkKit';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const root = join(here, '..', '..');
@@ -83,3 +84,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log('OK  XER-chunk-boundary: lazy registry-import, eigen chunk en productveld-whitelist');
+checkVoltooid();

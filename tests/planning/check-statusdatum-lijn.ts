@@ -7,6 +7,7 @@ import { GanttRenderer } from '@/engine/renderer/GanttRenderer';
 import { readGanttPalette } from '@/engine/renderer/themePalette';
 import { parseDate } from '@/utils/dateUtils';
 import type { WorkCalendar } from '@/types/calendar';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 let checks = 0;
@@ -124,3 +125,4 @@ if (fails.length) {
   process.exit(1);
 }
 console.log(`check-statusdatum-lijn: ${checks}/${checks} groen`);
+checkVoltooid();

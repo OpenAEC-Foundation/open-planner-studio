@@ -10,6 +10,7 @@ import {
   TEXT_NODE_TAG,
   type IconNode,
 } from '@/utils/sanitizeSvgIcon';
+import { checkVoltooid } from './checkKit';
 
 let failures = 0;
 function check(name: string, cond: boolean): void {
@@ -153,3 +154,4 @@ if (failures > 0) {
 } else {
   console.log('TOTAAL: alles groen');
 }
+checkVoltooid();

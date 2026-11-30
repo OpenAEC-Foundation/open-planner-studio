@@ -35,6 +35,7 @@ import type { WorkCalendar } from '@/types/calendar';
 import { installDOMParser } from './xmldom-shim';
 import { legacyCpmOptions } from './legacySolveOptions';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
+import { checkVoltooid } from './checkKit';
 
 installDOMParser();
 
@@ -530,3 +531,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK contour-engine: ${checks}/${checks} groen`);
+checkVoltooid();

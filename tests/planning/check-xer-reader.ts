@@ -15,6 +15,7 @@ import { nameWithProjectCode } from '@/utils/projectCodeName';
 import { documentTitle, documentFileBase } from '@/utils/documents';
 import { readFileSync } from 'node:fs';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -854,3 +855,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  XER-reader: ${checks} corpusloze project/taak/WBS/relatie/constraint-checks`);
+checkVoltooid();

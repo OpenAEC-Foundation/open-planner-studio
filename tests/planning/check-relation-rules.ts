@@ -7,6 +7,7 @@ import {
 import { useAppStore } from '@/state/appStore';
 import { produce } from 'immer';
 import { insertRemappedRelations } from '@/state/insertedBranch';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -323,6 +324,7 @@ try {
 
 if (diffs.length === 0) {
   console.log(`OK  relation-rules: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  relation-rules: ${diffs.length} afwijking(en) van ${checks}`);

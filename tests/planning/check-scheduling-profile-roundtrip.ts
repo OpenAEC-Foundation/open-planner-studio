@@ -21,6 +21,7 @@ import {
   SCHEDULING_PROFILES_KEY, deleteCustomProfile, loadCustomProfiles, saveCustomProfiles,
   upsertCustomProfileResult, MAX_CUSTOM_PROFILES, type ProfileStorage,
 } from '@/services/schedulingProfiles/profileStore';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -384,3 +385,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  scheduling-profile-roundtrip: alle checks groen (${checks})`);
+checkVoltooid();

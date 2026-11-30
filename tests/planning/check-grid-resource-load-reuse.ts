@@ -8,6 +8,7 @@ import type { Task } from '@/types/task';
 import type { SchedulingOptions, SchedulingProfile } from '@/types/project';
 import { createLargeSchedule } from './largeScheduleFixture';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
+import { checkVoltooid } from './checkKit';
 
 const fails: string[] = [];
 let checks = 0;
@@ -106,3 +107,4 @@ if (fails.length) {
   process.exit(1);
 }
 console.log(`grid-resource-load-reuse: ${checks} checks groen`);
+checkVoltooid();

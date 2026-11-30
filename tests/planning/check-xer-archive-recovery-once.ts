@@ -12,6 +12,7 @@ import {
 import { useAppStore } from '@/state/appStore';
 import { recoveryInputFromParsed } from '@/state/documentContract';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 
@@ -209,3 +210,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(`OK  xer-archive-recovery-once: alle ${checks} checks groen`);
+checkVoltooid();
