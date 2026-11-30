@@ -8,6 +8,7 @@ import type { IfcSaveWorker } from '@/services/ifc/saveWorker/ifcSaveWorker';
 import { installDeterminism } from './ifcPariteitKern';
 import { loadStore } from './ifcAppRoute';
 import { InProcessWorker } from './inProcessSaveWorker';
+import { checkVoltooid } from './checkKit';
 
 const reseed = installDeterminism();
 await loadStore();
@@ -535,3 +536,4 @@ await check('een opslag vóór de basis, dan een ander tabblad, dan het opgeslag
 
 console.log(`\n${passed} OK, ${failed} XX`);
 if (failed) process.exit(1);
+checkVoltooid();
