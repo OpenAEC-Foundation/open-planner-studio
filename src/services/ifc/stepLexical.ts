@@ -57,6 +57,7 @@ export function unquoteStepToken(token: string | undefined): string {
   return t.length >= 2 && t.charCodeAt(0) === 0x27 && t.charCodeAt(t.length - 1) === 0x27
     ? t.slice(1, -1).replace(/''/g, "'")
     : '';
+}
 
 export function stepText(token: string | undefined, literal = false): string {
   const body = unquoteStepToken(token);
