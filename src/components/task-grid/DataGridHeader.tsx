@@ -428,7 +428,7 @@ export function DataGridHeader({
             role="columnheader"
             dir={textDirection}
             aria-colindex={columnIndex + 1}
-            aria-sort={column.sort ? (column.sort.dir === 'asc' ? 'ascending' : 'descending') : sortable(column) ? 'none' : undefined}
+            aria-sort={column.sort?.level === 1 ? (column.sort.dir === 'asc' ? 'ascending' : 'descending') : sortable(column) ? 'none' : undefined}
             title={sortable(column) ? labels.sortColumn(column.label) : undefined}
             data-grid-sortable={sortable(column) ? 'true' : undefined}
             data-grid-sorted={column.sort ? 'true' : undefined}
@@ -491,6 +491,9 @@ export function DataGridHeader({
                 {column.sort.dir === 'asc' ? '\u25B2' : '\u25BC'}
                 {column.sort.levels > 1 ? column.sort.level : null}
               </span>
+            )}
+            {column.sort && column.sort.levels > 1 && (
+              <span className="sr-only">{labels.sortRank(column.sort.level, column.sort.dir)}</span>
             )}
             <button
               type="button"

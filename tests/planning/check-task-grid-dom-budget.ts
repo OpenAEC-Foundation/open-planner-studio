@@ -69,6 +69,7 @@ const markup = renderToStaticMarkup(createElement(DataGridCore, {
       sortAscending: 'Oplopend sorteren',
       sortDescending: 'Aflopend sorteren',
       clearSort: 'Sortering wissen',
+      sortRank: (level, dir) => `Sorteerniveau ${level}, ${dir === 'asc' ? 'oplopend' : 'aflopend'}`,
     },
   }));
 

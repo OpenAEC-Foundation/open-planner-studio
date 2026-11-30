@@ -273,6 +273,8 @@
       "sortAscending": "Oplopend sorteren",
       "sortDescending": "Aflopend sorteren",
       "clearSort": "Sortering op deze kolom wissen",
+      "sortRankAscending": "Sorteerniveau {{level}}, oplopend",
+      "sortRankDescending": "Sorteerniveau {{level}}, aflopend",
       "search": "Zoeken",
       "searchResults": "Zoekresultaten",
       "noResults": "Geen resultaten"

@@ -70,6 +70,7 @@ export interface DataGridLabels {
   sortAscending: string;
   sortDescending: string;
   clearSort: string;
+  sortRank: (level: number, dir: 'asc' | 'desc') => string;
 }
 
 interface TaskGridContextValue {

@@ -1957,6 +1957,8 @@
     "taskGrid.controls.sortAscending": "4c349dea42955ff8",
     "taskGrid.controls.sortDescending": "997ebbda510d756b",
     "taskGrid.controls.clearSort": "8876ab0920999ec2",
+    "taskGrid.controls.sortRankAscending": "28ea6eee74d3519c",
+    "taskGrid.controls.sortRankDescending": "3755866002f100f8",
     "taskGrid.controls.search": "6331affa0bb51c08",
     "taskGrid.controls.searchResults": "54d2f391e8e1894e",
     "taskGrid.controls.noResults": "150d269848a41ceb",

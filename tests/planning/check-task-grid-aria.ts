@@ -30,7 +30,7 @@ function count(markup: string, pattern: RegExp): number {
 const columns: DataGridColumnModel[] = [
   { id: taskColumnId('task.wbsCode'), label: 'WBS', width: 80, pinned: true },
   { id: taskColumnId('task.name'), label: 'Taaknaam', width: 220, pinned: false, sort: { dir: 'desc', level: 2, levels: 2 } },
-  { id: taskColumnId('task.time.totalFloat'), label: 'Speling', width: 90, pinned: false, sort: null },
+  { id: taskColumnId('task.time.totalFloat'), label: 'Speling', width: 90, pinned: false, sort: { dir: 'asc', level: 1, levels: 2 } },
 ];
 const rows: DataGridRowModel[] = [
   { kind: 'data', rowKey: 'r-a', depth: 0 },
@@ -79,6 +79,7 @@ const markup = renderToStaticMarkup(createElement(DataGridCore, {
       sortAscending: 'Oplopend sorteren',
       sortDescending: 'Aflopend sorteren',
       clearSort: 'Sortering wissen',
+      sortRank: (level, dir) => `Sorteerniveau ${level}, ${dir === 'asc' ? 'oplopend' : 'aflopend'}`,
     },
   }));
 
@@ -111,9 +112,12 @@ eq('Actieve foutcel is gekoppeld aan zijn fouttekst',
   markup.includes('aria-invalid="true"') && markup.includes('aria-describedby="grid-error-r-c-name"'), true);
 eq('Grid heeft exact één bescheiden live region met de actieve fout',
   count(markup, /aria-live="polite"/g) === 1 && markup.includes('Naam is ongeldig'), true);
-eq('Gesorteerde kolomkop meldt aria-sort descending', markup.includes('aria-sort="descending"'), true);
-eq('Sorteerbare maar ongesorteerde kolomkop meldt aria-sort none', count(markup, /aria-sort="none"/g), 1);
+eq('Alleen de eerste sorteerkolom meldt aria-sort', markup.includes('aria-sort="ascending"') && !markup.includes('aria-sort="descending"'), true);
+eq('Een volgend sorteerniveau meldt aria-sort none', count(markup, /aria-sort="none"/g), 1);
 eq('Kolom zonder sorteerveld krijgt geen aria-sort', count(markup, /aria-sort=/g), 2);
+eq('Schermlezers horen niveau en richting van elke sorteerkolom',
+  [...markup.matchAll(/class="sr-only">([^<]*)</g)].map(match => match[1]).filter(text => text.startsWith('Sorteerniveau')),
+  ['Sorteerniveau 2, aflopend', 'Sorteerniveau 1, oplopend']);
 eq('Sorteerpijl toont het niveau bij meer niveaus',
   /class="task-grid-column-sort"[^>]*>([^<]|<!-- -->)*</.exec(markup)?.[0].replace(/<!-- -->/g, '').replace(/^[^>]*>|<$/g, ''),
   '\u25BC2');
@@ -143,6 +147,7 @@ const rtlMarkup = renderToStaticMarkup(createElement(DataGridCore, {
     sortAscending: 'فرز تصاعدي',
     sortDescending: 'فرز تنازلي',
     clearSort: 'مسح الفرز',
+    sortRank: (level, dir) => `Sorteerniveau ${level}, ${dir === 'asc' ? 'oplopend' : 'aflopend'}`,
   },
 }));
 eq('RTL-grid houdt de fysieke kolom- en scrollrichting links-naar-rechts',
@@ -178,6 +183,7 @@ const offscreenMarkup = renderToStaticMarkup(createElement(DataGridCore, {
     sortAscending: 'Oplopend sorteren',
     sortDescending: 'Aflopend sorteren',
     clearSort: 'Sortering wissen',
+    sortRank: (level, dir) => `Sorteerniveau ${level}, ${dir === 'asc' ? 'oplopend' : 'aflopend'}`,
   },
 }));
 eq('Ongemounte actieve cel geeft tijdelijk precies één tabstop aan de container',
@@ -215,6 +221,7 @@ const externallyScrolledMarkup = renderToStaticMarkup(createElement(DataGridCore
     sortAscending: 'Oplopend sorteren',
     sortDescending: 'Aflopend sorteren',
     clearSort: 'Sortering wissen',
+    sortRank: (level, dir) => `Sorteerniveau ${level}, ${dir === 'asc' ? 'oplopend' : 'aflopend'}`,
   },
 }));
 eq('Externe sprong op 200 rijen monteert zichtbare rijen rond taak 150',

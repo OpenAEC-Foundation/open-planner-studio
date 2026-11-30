@@ -943,6 +943,7 @@ export function TaskGridSurface({
     sortAscending: tTask('taskGrid.controls.sortAscending'),
     sortDescending: tTask('taskGrid.controls.sortDescending'),
     clearSort: tTask('taskGrid.controls.clearSort'),
+    sortRank: (level, dir) => tTask(dir === 'asc' ? 'taskGrid.controls.sortRankAscending' : 'taskGrid.controls.sortRankDescending', { level }),
     chooser: {
       addColumn: tTask('table.addColumn', { defaultValue: 'Kolom toevoegen' }),
       title: tTask('table.chooseColumn', { defaultValue: 'Kolom kiezen' }),

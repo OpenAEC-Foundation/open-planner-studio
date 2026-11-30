@@ -56,9 +56,16 @@ const ids = (tasks: Task[]) => tasks.map(t => t.id);
 const wbs: FieldRef = { src: 'builtin', key: 'wbsCode' };
 const wbsTasks = ['1.10', '1.2', '1.1', '1.11', '1.9', '1.2.1', '1.A2', '1.A10', '2'].map(code => task(code, { wbsCode: code }));
 eq('WBS sorteert per genummerd deel', ids(sortTasks(wbsTasks, [{ field: wbs, dir: 'asc' }], ctx)),
-  ['1.1', '1.2', '1.2.1', '1.9', '1.10', '1.11', '1.A10', '1.A2', '2']);
+  ['1.1', '1.2', '1.2.1', '1.9', '1.10', '1.11', '1.A2', '1.A10', '2']);
 eq('WBS aflopend keert die volgorde om', ids(sortTasks(wbsTasks, [{ field: wbs, dir: 'desc' }], ctx)),
-  ['2', '1.A2', '1.A10', '1.11', '1.10', '1.9', '1.2.1', '1.2', '1.1']);
+  ['2', '1.A10', '1.A2', '1.11', '1.10', '1.9', '1.2.1', '1.2', '1.1']);
+const mixed = ['1.10', '1.1A', '1.2', '1.1', '1.01'];
+const mixedOrders = [mixed, [...mixed].reverse(), ['1.2', '1.1A', '1.01', '1.10', '1.1']];
+for (const [index, order] of mixedOrders.entries()) {
+  eq(`gemengde WBS-codes sorteren gelijk, invoervolgorde ${index + 1}`,
+    ids(sortTasks(order.map(code => task(code, { wbsCode: code })), [{ field: wbs, dir: 'asc' }], ctx)),
+    ['1.01', '1.1', '1.1A', '1.2', '1.10']);
+}
 
 const codeTasks = [
   task('z', { activityCodes: { fase: 'acv_a' } }),

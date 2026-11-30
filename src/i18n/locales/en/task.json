@@ -273,6 +273,8 @@
       "sortAscending": "Sort ascending",
       "sortDescending": "Sort descending",
       "clearSort": "Clear sort on this column",
+      "sortRankAscending": "Sort level {{level}}, ascending",
+      "sortRankDescending": "Sort level {{level}}, descending",
       "search": "Search",
       "searchResults": "Search results",
       "noResults": "No results"

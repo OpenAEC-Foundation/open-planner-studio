@@ -282,6 +282,7 @@ async function main(): Promise<void> {
     sortAscending: 'Oplopend sorteren',
     sortDescending: 'Aflopend sorteren',
     clearSort: 'Sortering wissen',
+    sortRank: (level, dir) => `Sorteerniveau ${level}, ${dir === 'asc' ? 'oplopend' : 'aflopend'}`,
     noColumns: 'Voeg een kolom toe om taakgegevens te tonen.',
     chooser: {
       addColumn: 'Kolom toevoegen',

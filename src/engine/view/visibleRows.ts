@@ -69,16 +69,35 @@ function cmpValues(a: FieldValue, b: FieldValue): number {
   return sa < sb ? -1 : sa > sb ? 1 : 0;
 }
 
+type WbsToken = number | string;
+
+function wbsTokens(segment: string): WbsToken[] {
+  return (segment.match(/\d+|\D+/g) ?? []).map(part => (/^\d/.test(part) ? Number(part) : part));
+}
+
+function compareWbsTokens(a: WbsToken, b: WbsToken): number {
+  if (typeof a === 'number' && typeof b === 'number') return a - b;
+  if (typeof a === 'number') return -1;
+  if (typeof b === 'number') return 1;
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function compareTokenLists(a: readonly WbsToken[], b: readonly WbsToken[]): number {
+  for (let i = 0; i < Math.min(a.length, b.length); i++) {
+    const c = compareWbsTokens(a[i], b[i]);
+    if (c !== 0) return c;
+  }
+  return a.length - b.length;
+}
+
 function compareWbsCodes(a: string, b: string): number {
   const sa = a.split('.'), sb = b.split('.');
   for (let i = 0; i < Math.min(sa.length, sb.length); i++) {
-    const x = sa[i], y = sb[i];
-    const c = /^\d+$/.test(x) && /^\d+$/.test(y)
-      ? Number(x) - Number(y)
-      : x < y ? -1 : x > y ? 1 : 0;
+    const c = compareTokenLists(wbsTokens(sa[i]), wbsTokens(sb[i]));
     if (c !== 0) return c;
   }
-  return sa.length - sb.length;
+  if (sa.length !== sb.length) return sa.length - sb.length;
+  return a < b ? -1 : a > b ? 1 : 0;
 }
 
 function isWbsField(field: FieldRef): boolean {

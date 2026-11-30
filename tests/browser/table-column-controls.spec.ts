@@ -258,6 +258,28 @@ test('kolomkop: verplaatsen, verbreden, passend maken, vastzetten en verwijderen
   expect((await storeColumns(page, surface)).some(column => column.id === 'task.time.scheduleDuration')).toBe(true);
   await durationHeader.locator('.task-grid-column-label').click();
   await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().view.sort)).toEqual([]);
+
+  const nameHandle = nameHeader.locator('.task-grid-resize-handle');
+  const nameHandleBox = (await nameHandle.boundingBox())!;
+  await page.mouse.move(nameHandleBox.x + nameHandleBox.width / 2, nameHandleBox.y + nameHandleBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(nameHandleBox.x - 400, nameHandleBox.y + nameHandleBox.height / 2, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(() => widthOf(page, surface, 'task.name')).toBe(40);
+  depth++;
+  await nameHeader.click({ position: { x: 6, y: 10 } });
+  await header(page, surface, 'task.time.start').click({ modifiers: ['Shift'] });
+  const nameArrow = nameHeader.locator('.task-grid-column-sort');
+  await expect(nameArrow).toHaveText(/1$/);
+  await nameArrow.hover();
+  await expect(nameHeader.locator('.task-grid-remove-column')).toBeHidden();
+  await nameArrow.click();
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().view.sort))
+    .toEqual([{ field: { src: 'builtin', key: 'name' }, dir: 'asc' }]);
+  expect((await storeColumns(page, surface)).some(column => column.id === 'task.name')).toBe(true);
+  await nameArrow.click();
+  await nameArrow.click();
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().view.sort)).toEqual([]);
   expect(await undoDepth(page)).toBe(depth);
 });
 

@@ -100,6 +100,7 @@ const markup = renderToStaticMarkup(createElement(DataGridCore, {
     sortAscending: 'Oplopend sorteren',
     sortDescending: 'Aflopend sorteren',
     clearSort: 'Sortering wissen',
+    sortRank: (level, dir) => `Sorteerniveau ${level}, ${dir === 'asc' ? 'oplopend' : 'aflopend'}`,
   },
 }));
 const actualMountedRows = markup.split('data-grid-data-row=').length - 1;
