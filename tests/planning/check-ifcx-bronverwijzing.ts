@@ -5,6 +5,7 @@ import { readIfcx, writeIfcx, classifyIfcx, IfcxReadError, IfcxWriteRefusedError
 import type { TaskElementLinks } from '@/services/ifc/foreign/elementLinks';
 import { selfCheckDifferences } from '@/services/ifc/ifcx/selfCheck';
 import { CLOCK, documentOf, encode } from './ifcxProof';
+import { checkVoltooid } from './checkKit';
 
 const dir = join(import.meta.dirname, '../fixtures/ifcx/eigen');
 const base = readIfcx(readFileSync(join(dir, 'datumgevallen.ifcx')));
@@ -137,3 +138,4 @@ refused(JSON.stringify({ ...futureWorkplan, data: [duplicate, ...futureWorkplan.
 assert.ok(selfCheckDifferences(back, { ...back, modelSource: mixedCase }).some(path => path.startsWith('modelSource.fileName:')));
 assert.ok(selfCheckDifferences(back, { ...back, elementLinks: undefined }).some(path => path.startsWith('elementLinks:')));
 console.log('IFCX 1.2.0: bron, externe koppelingen, versie, weigeringen en bytegetrouwe rondgang geslaagd');
+checkVoltooid();

@@ -31,6 +31,7 @@ import {
 } from './xerScheduleOptionsGroundTruth';
 import { legacyEffective } from './legacySolveOptions';
 import { resolveConventions } from '@/engine/scheduler/conventions/registry';
+import { checkVoltooid } from './checkKit';
 
 const BLAST_AXES = [...XER_FIDELITY_AXES, 'isCritical'] as const;
 type BlastAxis = typeof BLAST_AXES[number];
@@ -978,3 +979,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  XER-SCHEDOPTIONS-corpus: ${checks} checks groen`);
+checkVoltooid();

@@ -5,6 +5,7 @@ g.getComputedStyle = () => ({ getPropertyValue: () => '' });
 import { useAppStore } from '@/state/appStore';
 import { GanttRenderer } from '@/engine/renderer/GanttRenderer';
 import { readGanttPalette } from '@/engine/renderer/themePalette';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 let checks = 0;
@@ -92,3 +93,4 @@ if (fails.length) {
   process.exit(1);
 }
 console.log(`check-arrow-hour-anchor: ${checks}/${checks} groen`);
+checkVoltooid();

@@ -8,6 +8,7 @@ import { loadBarColorSelection } from '@/utils/barColorSettings';
 import { loadLayouts, saveLayouts } from '@/utils/settingsStore';
 import { currentOverlays } from '@/state/layoutView';
 import { legacyOptionsToProfile } from '@/services/ifc/schedulingProfileMigration';
+import { checkVoltooid } from './checkKit';
 const S=()=>useAppStore.getState();
 interface Fill { x: number; y: number; w: number; h: number; style: string }
 function makeCtx(): { ctx: CanvasRenderingContext2D; fills: Fill[] } {
@@ -140,3 +141,4 @@ check(floatScreen[1]?.fills.includes('#005500') === true, 'eigen kleur wint van 
 check(floatScreen[2]?.fills.includes('#005500') === true, 'eigen kleur wint van float-pad 3');
 if (failures.length) { console.error(failures); process.exit(1); }
 console.log('eigen balkkleuren: alle controles geslaagd');
+checkVoltooid();

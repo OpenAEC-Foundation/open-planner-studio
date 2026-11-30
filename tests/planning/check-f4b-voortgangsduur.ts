@@ -12,6 +12,7 @@ import type { WorkCalendar } from '@/types/calendar';
 import type { DurationType, Task } from '@/types/task';
 import type { TaskColumnId } from '@/types/taskGrid';
 import type { ViewRow } from '@/engine/view/visibleRows';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 
@@ -199,3 +200,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(`OK  F4b voortgangsduur: ${rows} rijen groen.`);
+checkVoltooid();

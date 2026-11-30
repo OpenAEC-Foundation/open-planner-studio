@@ -2,6 +2,7 @@ import { useAppStore } from '@/state/appStore';
 import { sameIFCSource } from '@/state/ifcSaveInput';
 import { normalizeTaskDurationUnits } from '@/utils/taskDefaults';
 import type { Task } from '@/types/task';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 const fails: string[] = [];
@@ -39,3 +40,4 @@ if (fails.length) {
   process.exit(1);
 }
 console.log(`check-document-switch-identity: ${checks}/${checks} groen`);
+checkVoltooid();

@@ -1,5 +1,6 @@
 import { loadSavedFilters, saveSavedFilters } from '@/utils/settingsStore';
 import type { SavedFilter } from '@/types/view';
+import { checkVoltooid } from './checkKit';
 
 const storage = new Map<string, string>();
 Object.defineProperty(globalThis, 'localStorage', {
@@ -56,3 +57,4 @@ ok(guarded.length === 1 && guarded[0]?.id === 'critical-only', 'corrupte opgesla
 
 if (failures > 0) process.exit(1);
 console.log('saved-filters: alles groen');
+checkVoltooid();

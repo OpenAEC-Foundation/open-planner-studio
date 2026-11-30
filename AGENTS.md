@@ -55,6 +55,9 @@ A new `check-*.ts` runs automatically (also in the timezone matrix); add your ow
 `tests/planning/run.sh` only for an environment variable, a fixed order or no matrix (grep a neighbouring check).
 Every check must also be listed in `tests/planning/expected-checks.txt`, otherwise the full run is red:
 `bash tests/planning/run.sh --list-checks > tests/planning/expected-checks.txt` (bundles and runs nothing).
+Every check calls `checkVoltooid()` (`tests/planning/checkKit.ts`; `finish()` of `createCheckKit()` calls it) as the
+last step of its own work (end of `main`, and before each `process.exit` that does not report a failure); the runner
+turns exit 0 without that signal red.
 The full run goes through `scripts/planning-pool.mjs`, at most 4 processes at once (`OPS_PLANNING_JOBS`), and CI
 splits it over five jobs (`--shard=k/5`); the job `test` checks that every run happened exactly once.
 On a PR, CI builds the Tauri app on Ubuntu always, and on Windows and macOS only when `scripts/ci-changes.mjs` sees a

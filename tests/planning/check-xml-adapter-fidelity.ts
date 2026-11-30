@@ -13,6 +13,7 @@ import type { Project } from '@/types/project';
 import type { Baseline } from '@/types/baseline';
 import { activeImportResult, type ImportResult } from '@/services/importTypes';
 import { installDOMParser } from './xmldom-shim';
+import { checkVoltooid } from './checkKit';
 
 installDOMParser();
 console.warn = () => {};
@@ -446,6 +447,7 @@ async function main(): Promise<void> {
 
   if (fails === 0) {
     console.log(`OK  xml-adapter-fidelity: alle checks groen (${checks})`);
+    checkVoltooid();
     process.exit(0);
   } else {
     console.log(`XX  xml-adapter-fidelity: ${fails}/${checks} checks GEFAALD`);

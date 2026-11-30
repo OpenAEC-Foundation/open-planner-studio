@@ -16,6 +16,7 @@ import type { CompanyPool } from '@/types/library';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkVoltooid } from './checkKit';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 
@@ -376,3 +377,4 @@ if (failures.length > 0) {
 } else {
   console.log(`OK ifc-kalenderidentiteit (H7): ${checks} controles groen`);
 }
+checkVoltooid();

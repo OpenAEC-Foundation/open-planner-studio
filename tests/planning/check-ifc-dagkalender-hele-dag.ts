@@ -10,6 +10,7 @@ import type { DocumentPayload } from '@/state/documentContract';
 import type { ImportResult, OpenedImport } from '@/services/importTypes';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Task } from '@/types/task';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 
@@ -109,3 +110,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(`OK  check-ifc-dagkalender-hele-dag: ${checks} controles groen`);
+checkVoltooid();

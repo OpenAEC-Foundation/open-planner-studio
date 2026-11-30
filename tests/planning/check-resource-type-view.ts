@@ -5,6 +5,7 @@ import { RESOURCE_TYPE_BAND_ORDER } from '@/engine/view/filterEval';
 import type { Task } from '@/types/task';
 import type { Resource, ResourceAssignment } from '@/types/resource';
 import type { GroupLevel, SortLevel } from '@/types/view';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -82,7 +83,7 @@ eq('zonder vertaalde labels valt de bandkop terug op de typenaam',
   outline(computeViewRows([task('t-graven')], opts([{ field: { src: 'resourceType' }, dir: 'asc' }]),
     { ...ctx, resourceTypeLabels: undefined }))[0], '[EQUIPMENT]');
 
-if (diffs.length === 0) { console.log(`OK  resource-type-view: alle checks groen (${checks})`); process.exit(0); }
+if (diffs.length === 0) { console.log(`OK  resource-type-view: alle checks groen (${checks})`); checkVoltooid(); process.exit(0); }
 console.log(`XX  resource-type-view: ${diffs.length} afwijking(en) van ${checks}`);
 for (const d of diffs) console.log(`   - ${d}`);
 process.exit(1);

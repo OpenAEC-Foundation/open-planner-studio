@@ -1,6 +1,7 @@
 import { readMSPDI } from '@/services/msproject/mspdiReader';
 import type { ImportResult } from '@/services/importTypes';
 import { installDOMParser } from './xmldom-shim';
+import { checkVoltooid } from './checkKit';
 
 installDOMParser();
 let checks = 0;
@@ -61,3 +62,4 @@ if (failures.length) {
   process.exit(1);
 }
 console.log(`OK mspdi-resource-tarief: ${checks}/${checks}`);
+checkVoltooid();

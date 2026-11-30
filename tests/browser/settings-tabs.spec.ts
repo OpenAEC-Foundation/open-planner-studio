@@ -266,7 +266,7 @@ async function reloadSettingsApp(page: Page): Promise<void> {
   });
 }
 
-test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde experimentele schakelaars', async ({ page, ops: _ops }) => {
+test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde experimentele schakelaars', async ({ page, ops }) => {
   // Lange route: drie ingangen, twee talen en een zoekopdracht per zichtbare tekst van elke instelling.
   test.setTimeout(120_000);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -835,7 +835,9 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
       const readSaved = () => page.evaluate(async () => {
         const state = window.__OPS__!.store.getState();
         const file = await state.fileHandle!.getFile();
-        return { text: await file.text(), name: file.name, source: state.ifcSource!.sha256, mark: state.foreignSourceMark!.sha256,
+        const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()));
+        const bytes = Array.from(digest, b => b.toString(16).padStart(2, '0')).join('');
+        return { text: await file.text(), bytes, name: file.name, source: state.ifcSource!.sha256, mark: state.foreignSourceMark!.sha256,
           refusals: state.ui.notifications.filter(n => n.severity === 'error').map(n => n.messageKey) };
       });
       let saved = await readSaved();
@@ -843,6 +845,53 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
       expect(saved.text).not.toBe(text);
       expect(saved.text).toContain('IFCWALL(');
       expect(saved.source).toBe(saved.mark);
+      ops.acceptError(/^Save failed: ByteWriteError: Bytes konden niet worden opgeslagen \(close\)\./);
+      await editFirstLeafDuration();
+      task.duration += 1;
+      await page.evaluate(() => {
+        const tellers = window as unknown as {
+          __writes: number; __closes: number; __origineelCreateWritable?: () => Promise<FileSystemWritableFileStream>;
+        };
+        tellers.__writes = 0;
+        tellers.__closes = 0;
+        const proto = FileSystemFileHandle.prototype as unknown as {
+          createWritable: () => Promise<FileSystemWritableFileStream>;
+        };
+        tellers.__origineelCreateWritable = proto.createWritable;
+        proto.createWritable = async function (this: FileSystemFileHandle) {
+          const stream = await tellers.__origineelCreateWritable!.call(this);
+          return {
+            write: async (data: unknown) => { await stream.write(data as FileSystemWriteChunkType); tellers.__writes++; },
+            seek: (pos: number) => stream.seek(pos),
+            truncate: (size: number) => stream.truncate(size),
+            abort: () => stream.abort(),
+            close: async () => { tellers.__closes++; throw new DOMException('crash midden in close()', 'AbortError'); },
+          } as unknown as FileSystemWritableFileStream;
+        };
+      });
+      await page.keyboard.press('Control+s');
+      await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().ui.notifications
+        .some(n => n.messageKey === 'notifications.ifcForeignReplaceFailed')), { timeout: 20_000 }).toBe(true);
+      expect(await page.evaluate(() => ({
+        writes: (window as unknown as { __writes: number }).__writes,
+        closes: (window as unknown as { __closes: number }).__closes,
+      }))).toEqual({ writes: 1, closes: 1 });
+      await expectOneFreshMergeWorker(/^result:merge$/, 'de onderbroken opslag');
+      expect(await page.evaluate(() => window.__OPS__!.store.getState().isDirty)).toBe(true);
+      const naCrash = await readSaved();
+      expect(naCrash.bytes).toBe(saved.bytes);
+      expect(naCrash.refusals).toEqual(['notifications.ifcForeignReplaceFailed']);
+      await page.evaluate(() => {
+        const proto = FileSystemFileHandle.prototype as unknown as {
+          createWritable: () => Promise<FileSystemWritableFileStream>;
+        };
+        proto.createWritable = (window as unknown as {
+          __origineelCreateWritable: () => Promise<FileSystemWritableFileStream>;
+        }).__origineelCreateWritable;
+        const state = window.__OPS__!.store.getState();
+        const melding = state.ui.notifications.find(n => n.messageKey === 'notifications.ifcForeignReplaceFailed');
+        if (melding) state.dismissNotification(melding.id);
+      });
       // #804 stap 8: Automatisch opslaan bij dit bestand met een gebouwmodel. De schakelaar in de titelbalk, een echte
       // bewerking, en de klok vooruit: na 10 s (het ritme van een gewoon document) nog niets, na 30 s rust vervangt de app
       // het eigen bestand via dezelfde handle, met de merge uit de opslagworker. Het heropenen hieronder leest dat bestand:

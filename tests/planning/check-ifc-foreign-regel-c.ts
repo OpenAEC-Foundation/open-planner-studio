@@ -15,6 +15,7 @@ import { bonsaiPlanning, PIN_FILE, ROOT } from './ifcBonsaiPin';
 import { cloneDomain, openForeign, sameBytes, shownAfterOpen, tryMerge, type Domain, type MergeOutcome, type Opened } from './ifcMergeKern';
 import { installDeterminism } from './ifcPariteitKern';
 import { editScope, referenceGraph, regelC } from './ifcRegelC';
+import { checkVoltooid } from './checkKit';
 
 installDeterminism();
 let checks = 0;
@@ -476,3 +477,4 @@ if (fails.length > 0) {
   process.exit(1);
 }
 console.log(`OK  ifc-foreign-regel-c: ${checks} toetsen groen (${SOURCES.length} bronnen, ${total.written + total.refused} gevallen: ${total.written} geschreven, ${total.refused} geweigerd)`);
+checkVoltooid();

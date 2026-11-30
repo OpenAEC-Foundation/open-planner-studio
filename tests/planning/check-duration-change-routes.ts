@@ -8,6 +8,7 @@ import { parseTaskDurationInput } from '@/utils/taskDurationInput';
 import { canSplitTask, type SplitPiece } from '@/engine/scheduler/splitEdit';
 import { taskMilestoneTransition } from '@/engine/taskMilestoneTransition';
 import { createTaskDialogSave } from '@/state/taskDialogSave';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -346,7 +347,7 @@ runProgressCase({
   expect: { completion: 1, remainingTime: 0, status: 'COMPLETED' },
 });
 
-if (diffs.length === 0) { console.log(`OK  duration-change-routes: alle checks groen (${checks})`); process.exit(0); }
+if (diffs.length === 0) { console.log(`OK  duration-change-routes: alle checks groen (${checks})`); checkVoltooid(); process.exit(0); }
 console.log(`XX  duration-change-routes: ${diffs.length} afwijking(en) van ${checks}`);
 for (const d of diffs) console.log(`   - ${d}`);
 process.exit(1);

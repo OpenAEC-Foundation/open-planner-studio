@@ -2,6 +2,7 @@ import { hashUnit } from '../../scripts/translate/common';
 import { checkUi } from '../../scripts/translate/gates';
 import { buildLabelIndex, buildUiPackages, labelsFor, LABEL_COMMON_WORD_MAX, type NsInput, type UiPackage, type UiSources } from '../../scripts/translate/ui';
 import type { JsonObject } from '../../scripts/i18n-tools';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -124,6 +125,7 @@ const sources = { common: hashes(nlCommon, ['title', 'profile', 'restore']), men
 
 if (diffs.length === 0) {
   console.log(`OK  translate-labels: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  translate-labels: ${diffs.length} afwijking(en) van ${checks}`);

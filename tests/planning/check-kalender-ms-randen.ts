@@ -58,6 +58,7 @@ import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { CPMResult } from '@/engine/scheduler/CPMSolver';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const errors: string[] = [];
@@ -454,3 +455,4 @@ if (errors.length) {
 } else {
   console.log(`OK kalender-ms-randen: ${checks} controles groen`);
 }
+checkVoltooid();
