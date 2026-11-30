@@ -102,6 +102,24 @@ export function wachtOpChecks(ctx, { sha, event, label, stopcode }) {
   return checks;
 }
 
+export function wachtOpReview(ctx, { sha, label }) {
+  let laatste = null;
+  try {
+    return wacht(ctx, `${label}: review`, () => {
+      laatste = api(ctx, `repos/${ctx.repo}/commits/${sha}/status`)?.statuses?.find(s => s.context === 'review') ?? null;
+      if (laatste?.state === 'success') return laatste;
+      if (laatste?.state === 'failure') {
+        throw new ReleaseStop('review-nee', `${label}: de reviewer keurt ${sha.slice(0, 12)} niet goed (${laatste.description}); zie zijn reactie op de PR`);
+      }
+      return undefined;
+    });
+  } catch (err) {
+    if (!(err instanceof ReleaseStop) || err.code !== 'wacht-te-lang') throw err;
+    const stand = laatste ? `${laatste.state}: ${laatste.description}` : 'nog geen status';
+    throw new ReleaseStop('wacht-te-lang', `${err.reden}; laatste review-status op ${sha.slice(0, 12)}: ${stand}`);
+  }
+}
+
 export const BEGIN = '<!-- ops-release-script:begin -->';
 export const EIND = '<!-- ops-release-script:end -->';
 
