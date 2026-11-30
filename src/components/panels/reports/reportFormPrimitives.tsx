@@ -1,7 +1,9 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Select } from '@/components/common/Select';
-import { latestReportSettings, patchReportSettings, type ReportOrientation, type ReportPaperSize } from '@/utils/reportSettings';
+import { Select, type SelectOption } from '@/components/common/Select';
+import { latestReportSettings, patchReportSettings, type ReportOrientation } from '@/utils/reportSettings';
+import { isPaperSize, PAPER_SIZE_SPECS, paperSizeSpec, type PaperGroup, type PaperSize } from '@/services/print/paperSizes';
+import { formatReportNumber } from '@/utils/reportNumber';
 import { isReportFontId, REPORT_FONT_IDS, type ReportFontChoice, type ReportFontId } from '@/services/pdf/reportFont';
 import { getCustomFont, saveCustomFont } from '@/services/pdf/customFontStore';
 import { fontReadIsCurrent } from '@/services/pdf/customFontGuard';
@@ -58,7 +60,41 @@ export function ReportCheckRow({ checked, onChange, label, spaced = false, input
   );
 }
 
-const PAPER_OPTIONS = (['A4', 'A3', 'A2', 'A1'] as const).map(p => ({ value: p, label: p }));
+const PAPER_GROUP_KEYS = {
+  isoA: 'paperSize.group.isoA',
+  isoB: 'paperSize.group.isoB',
+  ansi: 'paperSize.group.ansi',
+  arch: 'paperSize.group.arch',
+} as const satisfies Record<PaperGroup, string>;
+
+const TRANSLATED_PAPER_NAME_KEYS: Partial<Record<PaperSize, 'paperSize.name.Letter' | 'paperSize.name.Legal' | 'paperSize.name.Tabloid'>> = {
+  Letter: 'paperSize.name.Letter',
+  Legal: 'paperSize.name.Legal',
+  Tabloid: 'paperSize.name.Tabloid',
+};
+
+export function usePaperSizeLabel(): (paper: PaperSize) => string {
+  const { t } = useTranslation('report');
+  return useCallback((paper: PaperSize) => {
+    const key = TRANSLATED_PAPER_NAME_KEYS[paper];
+    return key ? t(key) : paperSizeSpec(paper).name;
+  }, [t]);
+}
+
+function usePaperSizeOptions(): SelectOption[] {
+  const { t, i18n } = useTranslation('report');
+  const label = usePaperSizeLabel();
+  const locale = i18n.language;
+  return useMemo(() => PAPER_SIZE_SPECS.map(spec => ({
+    value: spec.id,
+    label: label(spec.id),
+    hint: t(spec.unit === 'mm' ? 'paperSize.size.mm' : 'paperSize.size.in', {
+      width: formatReportNumber(spec.width, locale),
+      height: formatReportNumber(spec.height, locale),
+    }),
+    group: t(PAPER_GROUP_KEYS[spec.group]),
+  })), [t, label, locale]);
+}
 
 const REPORT_FONT_LABEL_KEYS = {
   inter: 'reportFontFamily.inter',
@@ -143,21 +179,23 @@ export function useCustomReportFontGuard(value: ReportFontChoice): void {
   }, [value, rev]);
 }
 
-export function PaperSizeSelect({ id, className, value, onChange }: {
+export function PaperSizeSelect({ id, className, value, onChange, ariaLabel }: {
   id?: string;
   className: string;
-  value: ReportPaperSize;
-  onChange: (paper: ReportPaperSize) => void;
+  value: PaperSize;
+  onChange: (paper: PaperSize) => void;
+  ariaLabel?: string;
 }) {
   const { t } = useTranslation('report');
+  const options = usePaperSizeOptions();
   return (
     <Select
       id={id}
       className={className}
-      aria-label={t('paper')}
+      aria-label={ariaLabel ?? t('paper')}
       value={value}
-      onChange={v => onChange(v as ReportPaperSize)}
-      options={PAPER_OPTIONS}
+      onChange={v => { if (isPaperSize(v)) onChange(v); }}
+      options={options}
     />
   );
 }

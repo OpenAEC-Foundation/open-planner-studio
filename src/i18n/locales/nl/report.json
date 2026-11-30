@@ -677,5 +677,22 @@
       "noRegular": "alleen cursief, geen gewone letter",
       "unreadable": "geen leesbaar lettertypebestand"
     }
+  },
+  "paperSize": {
+    "group": {
+      "isoA": "ISO A",
+      "isoB": "ISO B",
+      "ansi": "VS (ANSI)",
+      "arch": "VS architectuur (ARCH)"
+    },
+    "name": {
+      "Letter": "Letter",
+      "Legal": "Legal",
+      "Tabloid": "Tabloid (ANSI B)"
+    },
+    "size": {
+      "mm": "{{width}} × {{height}} mm",
+      "in": "{{width}} × {{height}} inch"
+    }
   }
 }

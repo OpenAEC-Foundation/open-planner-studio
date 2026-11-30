@@ -20,7 +20,7 @@ Open the *Report* tab (or press Ctrl+P). For the Gantt chart, on the left is a s
 
 ## Paper and orientation
 
-**Paper:** — the paper size of the PDF. Choose from A4, A3, A2 and A1. Default: A3. Effect: the pages are laid out for that size. There is one choice for all reports: what you choose for one report also holds for the others. On portrait A4 a wide table gets small, because the table is scaled to the page width. Where: the *Page* step (Gantt chart) or *Report options* (the table reports). The Milestone overview and the Variance show no choices.
+**Paper:** — the paper size of the PDF. Choose from four groups, each size with its dimensions: ISO A (A4, A3, A2, A1), ISO B (B4 250 × 353 mm, B3 353 × 500 mm), US (ANSI) (Letter 8.5 × 11 in, Legal 8.5 × 14 in, Tabloid (ANSI B) 11 × 17 in, ANSI C 17 × 22 in, ANSI D 22 × 34 in, ANSI E 34 × 44 in) and US architectural (ARCH) (Arch A 9 × 12 in, Arch B 12 × 18 in, Arch C 18 × 24 in, Arch D 24 × 36 in, Arch E 36 × 48 in). Default: A3. A size this version does not know (for example from a newer version) becomes A3. Effect: the pages are laid out for that size. There is one choice for all reports: what you choose for one report also holds for the others. On portrait A4 a wide table gets small, because the table is scaled to the page width. Where: the *Page* step (Gantt chart) or *Report options* (the table reports). The Milestone overview and the Variance show no choices.
 
 **Orientation:** — landscape or portrait. Choose from *Landscape* and *Portrait*. Default: *Landscape*. Effect: like *Paper:*. Where: the same place as *Paper:*.
 

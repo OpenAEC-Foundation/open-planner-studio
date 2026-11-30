@@ -17,6 +17,7 @@ export type SelectOption = {
   disabled?: boolean;
   description?: string;
   hint?: string;
+  group?: string;
 };
 
 interface SelectProps {
@@ -446,7 +447,14 @@ export function Select({
                   ? <span id={descriptionId(highlight)} hidden>{options[highlight].description}</span>
                   : null}
               </>
-            ) : options.map(renderOption)}
+            ) : options.map((opt, i) => (
+              opt.group !== undefined && opt.group !== options[i - 1]?.group
+                ? [
+                    <div key={`group-${i}`} role="presentation" className="ops-select__group" data-ops-select-group={opt.group}>{opt.group}</div>,
+                    renderOption(opt, i),
+                  ]
+                : renderOption(opt, i)
+            ))}
             {!virtual && options.map((opt, i) => opt.description
               ? <span key={`desc-${opt.value}`} id={descriptionId(i)} hidden>{opt.description}</span>
               : null)}

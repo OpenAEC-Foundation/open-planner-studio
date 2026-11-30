@@ -69,6 +69,11 @@ async function openStep(page: Page, step: string): Promise<void> {
   await expect(head).toHaveAttribute('aria-expanded', 'true');
 }
 
+async function pickPaper(page: Page, size: string): Promise<void> {
+  await page.locator('#rs-paper-size').click();
+  await page.locator(`[role="option"][data-value="${size}"]`).click();
+}
+
 async function exportStudioPdf(page: Page, name: RegExp): Promise<Uint8Array> {
   const downloadPromise = page.waitForEvent('download');
   await page.locator('[data-rs-export]').click();
@@ -240,7 +245,7 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
   await page.locator('[data-rs-step="columns"] [data-rs-reset="columns"]').click();
   await expect(page.locator('[data-rs-column]')).toHaveCount(6);
   await openStep(page, 'page');
-  await page.locator('[data-rs-segmented="paperSize"] [data-rs-value="A2"]').click();
+  await pickPaper(page, 'A2');
   await page.locator('[data-rs-undo-button]').click();
   await expect.poll(async () => (await saved()).columns.length).toBe(7);
   expect((await saved()).paperSize).toBe('A2');
@@ -349,11 +354,11 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
   await page.locator('[data-rs-step="columns"] [data-rs-reset="columns"]').click();
   await expect(page.locator('[data-rs-column]')).toHaveCount(6);
   await openStep(page, 'page');
-  await page.locator('[data-rs-segmented="paperSize"] [data-rs-value="A3"]').click();
+  await pickPaper(page, 'A3');
   await expect.poll(async () => (await saved()).paperSize).toBe('A3');
   await expect(page.locator('[data-rs-undo-button]')).toBeVisible();
   await refreshStored({ paperSize: 'A1', columns: ['task.name'] });
-  await expect(page.locator('[data-rs-segmented="paperSize"] [data-rs-value="A1"]')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('#rs-paper-size')).toHaveAttribute('data-value', 'A1');
   await expect(page0.locator('text', { hasText: /^Start$/ })).toHaveCount(0);
   await expect(page.locator('[data-rs-undo-button]')).toHaveCount(0);
   await page.locator('[data-rs-segmented="orientation"] [data-rs-value="portrait"]').click();
@@ -368,6 +373,16 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
   expect(await saved()).toMatchObject({ paperSize: 'A1', columns: ['task.name'], tableReports: { nearCriticalDays: 13 } });
   await page.locator('[data-rs-segmented="orientation"] [data-rs-value="portrait"]').click();
   await expect.poll(async () => (await saved()).orientation).toBe('portrait');
+  await page.locator('#rs-paper-size').click();
+  await expect(page.locator('.ops-select__group')).toHaveText([/^ISO A$/i, /^ISO B$/i, /ANSI/i, /ARCH/i]);
+  await expect(page.locator('[role="option"][data-value="Letter"]')).toContainText(/8[.,]5 × 11 in/);
+  await page.locator('[role="option"][data-value="ARCH-D"]').click();
+  await expect.poll(async () => (await saved()).paperSize).toBe('ARCH-D');
+  await expect(page.locator('#rs-paper-size')).toContainText('Arch D');
+  await refreshStored({ paperSize: 'A0' });
+  await expect(page.locator('#rs-paper-size')).toHaveAttribute('data-value', 'A3');
+  await pickPaper(page, 'A1');
+  await expect.poll(async () => (await saved()).paperSize).toBe('A1');
 
   await refreshStored({ reportType: 'milestones' });
   await expect(studio).toHaveCount(0);
@@ -396,7 +411,7 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
   await typePicker.click();
   await page.getByRole('option', { name: /^(Gantt chart|Gantt-afdruk)$/ }).click();
   await expect(studio).toBeVisible();
-  await expect(page.locator('[data-rs-segmented="paperSize"] [data-rs-value="A4"]')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('#rs-paper-size')).toHaveAttribute('data-value', 'A4');
   await expect(page0.locator('text', { hasText: /^Start$/ })).toHaveCount(0);
   expect(await saved()).toMatchObject({ reportType: 'gantt', paperSize: 'A4', columns: ['task.name'], orientation: 'portrait' });
   const kept = ['columns', 'barColors', 'layoutId', 'followView', 'sidebar', 'resourceGantt', 'truncateTaskNames', 'taskNameColumnWidth'];
@@ -695,10 +710,10 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
   const paperBefore = (await saved()).paperSize;
   const otherPaper = paperBefore === 'A2' ? 'A3' : 'A2';
   await openStep(page, 'page');
-  await page.locator(`[data-rs-segmented="paperSize"] [data-rs-value="${otherPaper}"]`).click();
+  await pickPaper(page, otherPaper);
   await expect.poll(async () => (await saved()).paperSize).toBe(otherPaper);
   expect(await saved()).toMatchObject({ layoutId: 'layout-rapport', followView: false });
-  await page.locator(`[data-rs-segmented="paperSize"] [data-rs-value="${paperBefore}"]`).click();
+  await pickPaper(page, paperBefore);
   await expect.poll(async () => (await saved()).paperSize).toBe(paperBefore);
   await page.locator('[data-rs-step-head="tasks"]').click();
   await page.locator('[data-rs-step-body="tasks"] [data-rs-value="all"]').click();
