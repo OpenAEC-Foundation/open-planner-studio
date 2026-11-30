@@ -361,8 +361,12 @@ en noem het in je rapport of PR-tekst.
 874. **VERVOLG: de geëiste finish van een dagtaak na een FF-lag staat op twee plekken.** `dayTaskRequiredFinish`
      (`src/engine/scheduler/relationMath.ts`) heeft één aanroeper, de externe voorganger; de interne FF-tak in
      `forwardHour` houdt dezelfde twee stappen (`previousBlockEndIfSame`, dan `workdayFinishNotBefore`) apart.
-     Voorstel: de interne tak laten aanroepen wat de externe gebruikt, met de batterijen `cases-hours-blokgrenzen`
-     en `cases-advanced-cpm` als bewijs. Uit de review van #808 (GPT-6.1-Sol, xhigh, op `446809cc2`, VERVOLG). — B
+     Voorstel: deel de helper alleen voor werkende FF-lag die daadwerkelijk verschuift, met een dagenmaat-opvolger
+     en zonder de speciale voorgangergrens `predEndsBeginOfDay`. Alleen daar zijn ook de twee ondergrenzen gelijk:
+     `predResult.ef` voor terugschuiven en `lagEng.prevWorkInstant(lagged)` voor de uiteindelijke finish.
+     Bij effectieve nul-lag gebruikt intern juist de rauwe `predResult.ef` als laatste ondergrens; laat ook het
+     aparte kalendertijdpad en de mijlpaalafhandeling intact. Draai vóór een motorwijziging `cases-hours-blokgrenzen`,
+     `cases-advanced-cpm`, `check-external-lag-calendar.ts` en de profiel/corpusmeting. Uit de review van #808 (GPT-6.1-Sol, xhigh, op `446809cc2`, VERVOLG). — B
 875. **VERVOLG: de externe lagkalender is niet getest met verwijderen, meer koppelingen en ongedaan maken.**
      `tests/planning/check-external-lag-calendar.ts` test de vier lagkalenders, alle types, mijlpalen en een korte
      vrijdag met één koppeling op de solver. Een koppeling verwijderen (de melding verdwijnt), twee koppelingen op
@@ -386,15 +390,6 @@ en noem het in je rapport of PR-tekst.
      verplaatsen kan die velden dus verliezen terwijl beide checks groen blijven. Voorstel: de drie waarden in de
      bestaande fixture zetten en ze controleren in het bestaande scenario met ongedaan maken. Uit de review van #809
      na de merge met #807 (GPT-6.1-Sol, xhigh, op `b570b2044`, VERVOLG). — S
-882. **VERVOLG: de melding bij een harde pin zegt "negatieve speling", ook als de pin staat en de speling nul is.**
-     `src/engine/scheduler/CPMSolver.ts:3478` (`registerHardPinViolation`) en `src/i18n/locales/nl/common.json:782`
-     (`warnings.kind.violatedConstraint`: "Constraint {{constraint}} wordt door de logica overschreden (negatieve
-     speling)"). Een harde MSO op di 2 juni 08:00 met een externe SS-opvolger (zelfde anker, één uur lag in de
-     24-uurskalender): de pin blijft staan, de taak staat in `violatedConstraintTaskIds`, de externe melding noemt de
-     koppeling, en de totale speling is 0 minuten. Beide meldingen zijn terecht: de pin doorbreekt de logica, de
-     externe melding noemt de koppeling. Alleen de tekst van de pinmelding klopt dan niet. Zo ook op main
-     (`7f0207182`). Oplossing: een tekst voor een pin die de logica doorbreekt, zonder "negatieve speling"; de
-     externe melding blijft. Uit de review van #810 ronde 3 (GPT-6.1-Sol, xhigh, op `568ce4a10`). — B
 884. **VERVOLG: geen test voor *Later* terwijl een broncontrole nog loopt.**
      `src/state/slices/fileSlice.ts:632` (`checkExternalSourcesOnce`) zet een bestaande balk niet meer vast in `found`;
      de eindfilter leest de actuele balken. Zo komt een balk waarop de planner tijdens de controle *Later* koos, niet
@@ -482,24 +477,11 @@ en noem het in je rapport of PR-tekst.
      cloud krijgt de andere planner ook geen bericht (keuze 3: alleen met de SuperCloud, deel 3). Voorstel: de
      gevonden bestanden opnieuw lezen vlak vóór de waarschuwing (wijzigingstijd vergelijken), of de map bewaken
      zoals stap 1.6. — S
-990. **VERVOLG: een late IndexedDB-fout kan de verbinding van een nieuwe poging uit de cache halen.** `openDb`
-     (`src/utils/idb.ts`) haalt een geblokkeerde aanvraag A uit de cache, zodat een nieuwe poging B kan starten. Komt
-     daarna alsnog `onerror` van A, dan verwijdert de foutafhandeling blind de cache-entry van B; de volgende aanroep
-     opent dan een derde verbinding (review #858, ronde 2, nagebootst). Geen dataverlies of gewoon optreden
-     aangetoond. Voorstel: alleen verwijderen als de cache nog naar deze aanvraag wijst, zoals `openDbStores` al
-     doet. — B
 991. **VERVOLG: de gedeeltelijke herkeuze van bronbestanden heeft geen test van de gebruikersroute.** De planning-check
      test alleen `remainingUnreadSources`; het browserscenario kiest de enige bron zonder pad opnieuw. Niet getoetst:
      twee bronnen zonder pad, alleen A kiezen ⇒ B blijft geteld en *Bronbestanden kiezen…* blijft; daarna B kiezen
      ⇒ de knop verdwijnt (review #858, ronde 2). Voorstel: het bestaande browserblok in
      `tests/browser/external-source-update.spec.ts` zo uitbreiden. — B
-992. **VERVOLG: de balk op de site kan een versie noemen die de app niet las.** In de controle op nieuwe versies
-     (`fileSlice.ts`, rond regel 782) krijgt de balk op de site de versie uit `versions(id)`, ook als `open(id)` een
-     oudere versie met een ander anker gaf. *Later* zet dan die nieuwere versie op afgehandeld, en de volgende
-     controle leest de echte nieuwe versie niet meer: geen balk (review #859, ronde 2, nagebootst: koppeling op
-     versie 0, `versions` geeft 2, `open` geeft 1). Alleen de tak zonder ankerwijziging onthoudt de echt gelezen
-     versie. Treedt alleen op als de site op `versions` en `open` verschillende antwoorden geeft. Voorstel: balk en
-     afhandeling aan de gelezen versie koppelen, of de balk uitstellen tot beide antwoorden gelijk zijn. — B
 993. **VERVOLG: na een mislukte keuze van bestand B in de browser blijft bestand A gekozen.** In
      `ExternalLinkDialog.tsx` (`chooseFile`, bij `chosen.kind === 'failed'`) zet OPS alleen de foutmelding; `picked`
      blijft A. Na het kiezen kan de planner met Enter A bewaren, bij toevoegen en bij bewerken (review #859, ronde 2;
@@ -1396,10 +1378,6 @@ en noem het in je rapport of PR-tekst.
      naam, de projectkopie de oude, zonder melding. Er gaat niets verloren. Richting: een melding bij deze weigering.
      Haalde Opslaan het laatste gebruik weg (`unused`), dan krijgt de kopie sinds het eigenaarsbesluit van
      18 november 2026 de naam stil, zoals elke ongebruikte kopie; dat geval is opgelost. Gevonden door de review van
-     #999, ronde 2. — B (review)
-1835. **VERVOLG (#804 keuze 7, opruimen): *Taak bewerken* kopieert de projectcatalogus ook als er geen hernoeming wacht.**
-     `TaskTypeField.tsx` bouwt de lijst met de uitgestelde naam met een `map` over alle projectwerksoorten; één
-     voorwaarde volstaat om dat over te slaan zolang er niets wacht. Geen fout in gedrag. Gevonden door de review van
      #999, ronde 2. — B (review)
 1851. **VERVOLG: één MCP-verzoek berekent de planning opnieuw na voortgang op meerdere voorgangers.**
       De echte dispatcher deed in een plan met 1.000 taken voor 80 percentage-updates op losse taken
@@ -3457,13 +3435,6 @@ en noem het in je rapport of PR-tekst.
      twee gewone opslagacties bewaakt bytepariteit en bronidentiteit. PR 9 mag een bron zonder vreemd deel niet als
      huidige schijfversie gebruiken; verversen zou een extra scan/heropening per gewone opslag vragen. Bewezen in
      `check-ifc-saved-source.ts` en `check-ifc-document-save.ts`. — B
-1566. **VERVOLG (#804, documentatie): handleiding nl/en vóór vrijgeven van de flag.**
-     Fase 1c PR 11b voegt bewust geen gids in `public/docs/` toe: `ifcForeignContent` staat standaard uit.
-     De PR die de flag aanzet moet de handleiding nl/en en de manifestvermelding toevoegen, met de
-     volledige exportroute en de nog geldende opslaggrenzen. Ook de meldingen in `handoff.md` moeten
-     vóór die vrijgave door de eigenaar beoordeeld zijn. Afspraak van Trias, 14 november 2026. Sinds fase 1c PR 13
-     hoort daar ook bij: Exporteren → IFC met het vinkje Zonder gebouwmodel en de export met de resourcebibliotheek,
-     allebei na de vraag "Exporteren zonder gebouwmodel?", met wat het nieuwe bestand wel en niet bevat (1741). — B
 
 1568. **VERVOLG (bediening): blijvende meldingen kunnen de IFC-exportkaart bedekken.**
      In de echte browserroute van `settings-tabs.spec.ts` liggen na openen, een geweigerde Ctrl+S en F5
@@ -3476,12 +3447,11 @@ en noem het in je rapport of PR-tekst.
      `/tmp/fase1c-pr11b-bewijs/browser-eerste-run/`; geslaagde route en screenshot-herstel in
      `/tmp/fase1c-pr11b-bewijs/browser-vervolg-1/`. — B
 
-1563. **VERVOLG (#804, tekst): de algemene blokkademelding noemt de reden en de uitweg niet.**
-     `notifications.ifcForeignSaveBlocked` zegt "Dit bestand bevat een gebouwmodel; opslaan is nog niet mogelijk." De
-     planner ziet haar bij een geblokkeerde route (bijvoorbeeld pool-export of de flag uit), en ook
-     als het bestand alleen gegevens van een ander programma bevat. Zij noemt de geweigerde route en het
-     passende alternatief niet. PR 9e geeft bron ontbreekt de uitweg Opslaan als naar een nieuw bestand na bevestigen,
-     voor crashherstel en geopende backups; de overige weigeringen blijven bij de lijst "Teksten voor de planner" in `handoff.md`, die de eigenaar beoordeelt. Gevonden door de review van #928. — B
+1563. **VERVOLG (#804, tekst): de algemene blokkademelding noemt de geweigerde route en de uitweg niet.**
+     `notifications.ifcForeignSaveBlocked` noemt sinds deze PR de reden (een gebouwmodel of gegevens van een ander
+     programma), maar nog niet welke route geweigerd is (bijvoorbeeld pool-export of de flag uit) en wat de planner in
+     plaats daarvan kan doen. Die zinnen staan op de lijst "Teksten voor de planner" in `handoff.md`, die de eigenaar
+     beoordeelt. Gevonden door de review van #928. — B
 
 1593. **VERVOLG (#804, test): drie opslagscenario's staan nog niet blijvend in de klokproef.**
      `tests/planning/check-ifc-foreign-klok.ts` toetst een gewijzigde `modifiedAt`, een lege planstart en een baseline
@@ -3508,14 +3478,6 @@ en noem het in je rapport of PR-tekst.
      overheen, zoals main met elk gewoon document doet. Met de flag aan weigert de inhoudscontrole van het doel dit wel.
      Alleen uit de code gelezen, niet gemeten. Richting: bij fase 2 of 9c beslissen of de bescherming met het bestand
      mee moet. — S
-
-1596. **VERVOLG (#804, tekst): met de flag uit noemt de melding bij "bron ontbreekt" Opslaan als, dat dan weigert.**
-     `notifications.ifcForeignSourceMissing` zegt sinds PR 9e "Gebruik Opslaan als om alleen de planning in een nieuw
-     bestand te bewaren". Die uitweg bestaat alleen met `ifcForeignContent` aan. Een document met dat kenmerk ontstaat
-     alleen met de flag aan; zet iemand de flag uit tussen crash en herstel, dan weigert Opslaan als met dezelfde
-     melding. Alleen uit de code gelezen. Richting: verdwijnt als de flag eraf gaat; anders een tweede tekst zonder die
-     zin voor de flag uit. — S
-
 
 1770. **VERVOLG (#804, gebouwmodel): op een baseline van OPS v2026.7.4 tot v2026.7.14 krijgt een weesrij na de eerste merge de interne id uit de bron.**
      Op de oude showcase (`v2026.7.12-data-showcase-verbouwing-eengezinswoning.ifc` met een wand) zet de herleestoets (b)
@@ -3552,7 +3514,9 @@ en noem het in je rapport of PR-tekst.
      waarmee hij de rij zocht (`taskGuids?.[id] ?? ifcGuid(id)`), en bij een `TaskGuids`-kaart met een getal als waarde
      is dat dat getal (proef: blok 8 van `check-ifc-foreign-eigen-uitvoer.ts`, `12345`). De gebruikers geven de waarde
      ongewijzigd door; er is geen opslagfout gevonden. Richting: het type rechttrekken, zonder de lezing te normaliseren
-     en zonder nieuwe terugval. Gevonden door de review van #968, ronde 2. — B
+     en zonder nieuwe terugval. Richting uit de review van #1428, ronde 1: de ruwe weeswaarden apart naar de
+     `TaskGuids`-writer en zijn outputchecks dragen, en `ifcGlobalIds` en de IFCX-velden tekstwaardig houden.
+     Gevonden door de review van #968, ronde 2. — B
 
 1774. **VERVOLG (#804, gemaakte bron): een `TaskGuids`-kaart die de sleutel van een weesrij mist, weigert bij een taak en een baseline erbij.**
      Alleen met een bewerkte bron: de gewone writer schrijft voor elke niet-lege baselinerij een sleutel. Haal je de
@@ -3678,22 +3642,6 @@ en noem het in je rapport of PR-tekst.
      `customTaskType` met een bekend id en een andere naam. Een AI-assistent kan een werksoort van het project dus niet
      hernoemen. Gezien in de code, niet nagespeeld met een MCP-client. Voorstel: een eigen tool of veld dat dezelfde
      store-regel gebruikt. — S
-
-1709. **VERVOLG (#804, melding): de weigering `planning-na-openen` noemt soms een id van een toewijzing als verschil.**
-     In de tegenproeven van `check-ifc-foreign-eigen-uitvoer.ts` weigert een fout in `TaskTypes` (een definitie gewijzigd
-     of weg) of in de baselines terecht met `planning-na-openen`, maar de melding noemt als eerste verschil
-     `planning.assignments.0.id: "asgn-…" → "asgn-…"`: een id die de lezer bij elke lezing nieuw maakt. Niet uitgezocht of
-     `planningDifference` daar een ander vergelijk gebruikt dan `planningCanon`. Alleen de tekst van de melding. — S
-
-1741. **VERVOLG (#804, uitleg): de vraag vóór Exporteren zonder gebouwmodel noemt niet wat er van de planning van een ander programma wegvalt.**
-     Gemeten in fase 1c PR 13 op `tests/fixtures/ifc-foreign/bonsai-4d.ifc` (bewijs in `/tmp/fase1c-pr13-bewijs/proef2/`
-     op aia09-mp50): het nieuwe bestand heeft alleen planning (82 stukken, geen gedeelde, gekoppelde of vreemde) en heropent
-     met dezelfde 4 taken, 1 relatie, 1 resource, 1 toewijzing en 2 kalenders. Het `IfcProject` houdt zijn GlobalId. Weg zijn,
-     zoals bedoeld: het gebouwmodel (wanden, geometrie, terrein, gebouw, verdieping), maar ook de koppelingen taak↔wand
-     (`IfcRelAssignsToProduct`), het tweede werkschema en de baseline van het andere programma met hun drie taken, de
-     vreemde pset-waarden en de herkomst (owner history) van het andere programma. De vraag zegt alleen in het algemeen
-     dat "de gegevens van een ander programma" niet meegaan. Richting: in de handleiding (1566) opsommen wat wegvalt;
-     een telling in de vraag alleen als de eigenaar dat wil. — B
 
 1742. **VERVOLG (browsertest): in `settings-tabs.spec.ts` verschijnt na de twee heropeningen nog een vierde document.**
      Na Exporteren → IFC (download, Ctrl+O) en Ctrl+Shift+S (download, Ctrl+O) staat het heropende bestand actief. Kort
@@ -4196,11 +4144,6 @@ en noem het in je rapport of PR-tekst.
      `writeActiveDocument` en `saveDocumentAsOnTurn` in `fileSlice.ts` (`commitSavedDocument` na `viaDownload`).
      Gevonden bij het bouwen van 1768. — B voor (2) (proef "download: twee volledige heropeningen" in
      `check-ifc-document-save.ts`), S voor (1) (code gelezen)
-1831. **VERVOLG (#804, handleiding): de tekst bij de experimentele instelling zegt nog dat opslaan met een gebouwmodel geblokkeerd is.**
-     `public/docs/nl/ref-instellingen.md` en `public/docs/en/ref-instellingen.md`, bij *IFC met gebouwmodel openen*:
-     "Opslaan van een bestand met zo'n vreemd deel blijft geblokkeerd." Dat klopt niet meer: Opslaan als werkt, in de
-     browser ook Ctrl+S, en Ctrl+S op de desktop volgt (knownbug 1131). Bijwerken met de handleiding van stap 6 van
-     1131. Gezien door de bouwer van #1002. — B
 
 1843. **VERVOLG (#804, melding): de kopiemelding verdwijnt vanzelf, terwijl het document gewijzigd blijft.**
      Browser, flag aan. Na de download bij een geweigerde schrijftoestemming (knownbug 1768) noemt een gewone
@@ -4310,9 +4253,6 @@ en noem het in je rapport of PR-tekst.
      verplaatsing, maar de app en MCP tonen de bestaande melding van `source-changed` dat de stand op schijf onbekend
      is (`ifcForeignGuard.ts`, `fileTools.ts`); die is ruimer dan nodig. Een preciezere melding vraagt onderscheid
      tussen een weigering vóór de stap en een wissel die pas erna is ontdekt. — S
-1821. **VERVOLG (#804, #996, opruimen): `SourceInfo` in `place_file.rs` heeft ongebruikte derives.** `Debug`, `Clone`
-     en `Copy` op `SourceInfo` (`src-tauri/src/commands/place_file.rs`) worden nergens gebruikt; de regel kan weg.
-     Geen fout in gedrag. Gevonden door de review van #996, ronde 2. — B (review)
 
 1823. **VERVOLG (#804, #996): op een bestandssysteem dat harde links verbergt, komt een bron met meer dan één naam door de controle.**
      SSHFS 3.7.7 meldt ook voor een harde link op de server één naam (`st_nlink=1`), ook op de open handle, en kan
@@ -5265,6 +5205,15 @@ en noem het in je rapport of PR-tekst.
       staan. Voor de herstelopslag van een gebouwmodel staat hetzelfde in 1765. Overgenomen uit het weggehaalde
       commentaar van `atomicWrite.ts`, niet nagespeeld. — S
 
+2447. **De export van alleen de planning, van de resourcebibliotheek of van een gewone planning naar IFC schrijft in de desktop-app door een hard link heen.**
+      `saveDataDialog` (`src/services/fileAccess/index.ts` → `saveDataToPathTauri` → `writeUserFileTauri`/`replaceUserFile`
+      in `src/services/fileAccess/atomicWrite.ts`) schrijft het gekozen doel direct als dat een tweede naam heeft
+      (nlink > 1): exporteren naar `delivery.ifc` overschrijft dan ook `archive.ifc` als beide namen naar hetzelfde
+      bestand wijzen. De doelbescherming van *Opslaan als* (onder meer: een bestand met een tweede naam wordt niet
+      vervangen) geldt alleen voor de volledige IFC-export via de merge-route (`placeOnDesktop`), dus alleen voor een
+      document met een vreemd deel; een gewone planning gaat ook bij de kaart *IFC* zonder opties via `saveDataDialog`.
+      Gereproduceerd door de review van #1428, rondes 1 en 2. Richting: dezelfde doelbescherming als Opslaan als. — B
+
 ## Rondleiding, Help en extensie-gidsen
 
 493. **Cursief binnen vet toont losse sterretjes in de Help.** In "Een MCP-client koppelen" (en) staat
@@ -5319,13 +5268,6 @@ en noem het in je rapport of PR-tekst.
       rekenen met werkdagen van 8 uur zonder dat te zeggen; bij *Vaste inzet* op een kalender van 6 uur per dag duurt
       80 uur kraanwerk 13⅓ werkdagen. Richting: elk voorbeeld als situatie ("je wijzigt …, dan …") en de daglengte
       noemen. Alleen tekst; de eigenaar vond de huidige tekst "voorlopig prima zo" (21 november 2026). — B
-
-1127. **Ontwerp #804 noemt twee versies en twee groottewaarden.** Het ontwerpbestand
-     `docs/superpowers/specs/2026-11-07-gebouwmodel-behouden-ifc-ifcx-design.md` heet v20, maar §4.9 noemt
-     de tijdelijke terugval "v21, fase 1a". De grootte is gelijkgezet (21 november 2026): §4.13 noemt twee getallen, de
-     drempel van 150 MiB voor de waarschuwing bij openen (`IFC_FOREIGN_OPEN_WARN_BYTES`) en de technische grens van de
-     bytes-route van 300 MiB (`IFC_FOREIGN_SCAN_MAX_BYTES`, de meting van fase 0); meting en besluit bij 1936. VERVOLG
-     (docs): de versieverwijzing in het ontwerp gelijkzetten. — B
 
 1936. **Opslaan van een groot gebouwmodel vraagt op de desktop veel geheugen: bij de grens van 150 MiB een piek van
      3.547 MB over zes opslagen, 549 MB onder het plafond van 4 GB; alleen op Linux gemeten (#804, flag aan).**
@@ -7845,13 +7787,6 @@ en noem het in je rapport of PR-tekst.
      eigen bestand een gewoon doel blijft; dat geldt alleen voor projectuitvoer waarop de overige doelcontroles slagen.
      Review #1064 (Sol, ronde 2). — B (code)
 
-1935. **VERVOLG (#804, alleen commentaar): het Rust-commentaar noemt de hulpnaam van de vorige versie nog in de ruime vorm.**
-     `src-tauri/src/commands/place_file.rs` (rond regel 124–134) zegt dat de vorige versie `<naam>.ops-vorige-<id>`
-     krijgt. Die vorm is wat het commando aanvaardt en klopt; wat de app zelf schrijft is sinds #1071 de korte naam
-     `save-<id>.ops-vorige-<id>`, zoals de regel `tauri-ifc` en het ontwerp §4.10 al zeggen. Bewust niet aangepast in
-     #1071, om Rust daar niet te raken. Meenemen bij de eerstvolgende wijziging in dat bestand. Gevonden door de review
-     van #1071, ronde 4. — S (code)
-
 1940. **VERVOLG (review #1074, test): de proef van #1050 toetst geen regelafbreking, geen verticale offset en geen
      kerning.** `check-custom-report-font.ts` deel G leest uit de echte PDF de tekst (ToUnicode), de breedte van de door
      GSUB gekozen glyphs (`/W`) en de x van elke glyph (G6) terug, voor Noto Sans Coptic en Carlito. Niet getoetst:
@@ -8264,10 +8199,12 @@ en noem het in je rapport of PR-tekst.
       doel, maar de dialoog toont alleen de naam en het aantal. Gevolgd in `fileAutoSave.ts` en
       `ForeignChangesQuestionDialog.tsx`. — S
 
-2434. **Na het wissen in een eigen bestand met een gebouwmodel staat de applicatie OPS twee keer in de uitvoer.**
-      `check-ifc-foreign-verwijderen.ts` met `OPS_IFC_UITVOER_MAP` (proef `eigen`, van `eigen-plus-model.ifc`): na het
-      wissen van "Set up site" en de eerste opslag bevat `eigen.uitvoer.ifc` naast de `IfcApplication` `#5` uit de
-      bron een tweede, `#9281`, met dezelfde `ApplicationIdentifier` (`OPS`), naam en versie. IfcOpenShell
-      0.9.0.post1 meldt daarop `IfcApplication.UR1` en `UR2`; de bron zelf valideert zonder die meldingen. Gezien bij
-      de bouw van #1425. Vóór de flag `ifcForeignContent` standaard aan gaat: de schrijver hergebruikt een bestaande
-      eigen `IfcApplication`, met een proef die de uitvoer valideert. — B
+2448. **Na het wissen in een eigen bestand met model blijft de dubbele `IfcApplication` OPS staan als de bewaarde OPS-applicatie in de bron de letterlijke tekstmarker `'0.1'` heeft.**
+      In een bestand van een oude versie (zoals `tests/fixtures/ifc-foreign/oud-eigen-0.1-plus-model.ifc`) staat de
+      bewaarde OPS-applicatie met `Version '0.1'`. Die marker is geen releaseversie maar de tekstcodering van de schrijver:
+      `'0.1'` leest de lezer als letterlijke tekst, `'0.2'` als STEP-escaped tekst (`ifcPsets.ts`, `stepScanner.ts`,
+      `ifcReader.ts`). Hergebruik van dat record zou de nieuwe owner history op letterlijke tekst zetten terwijl de writer
+      escaped schrijft, dus de merge schrijft eigen `'0.2'`-records en het bestand houdt twee `ApplicationIdentifier 'OPS'`
+      (IfcOpenShell meldt daarop UR1/UR2). Bevestigd in de proef `check-ifc-foreign-verwijderen.ts`: een taak hernoemd naar
+      `Café` slaat als escape goed op en leest goed terug, en de uitvoer telt twee OPS-records. Richting: de oude letterlijke
+      tekst en haar marker samen migreren naar `'0.2'`. — B

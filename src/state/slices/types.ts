@@ -255,6 +255,7 @@ export type NotificationMessageKey =
   | 'notifications.ifc2x3PlanningOnly'
   | 'notifications.ifcForeignSaveBlocked'
   | 'notifications.ifcForeignSourceMissing'
+  | 'notifications.ifcForeignSourceMissingFlagOff'
   | 'notifications.foreignLinksDropped'
   | 'notifications.foreignChangesWritten'
   | 'notifications.foreignChangesDownloaded'

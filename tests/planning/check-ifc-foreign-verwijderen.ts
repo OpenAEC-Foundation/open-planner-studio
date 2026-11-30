@@ -28,6 +28,7 @@ const withLines = (content: string, lines: readonly string[]) => {
   return content.slice(0, end) + lines.join('\n') + '\n' + content.slice(end);
 };
 const lineOf = (bytes: Uint8Array, id: number) => new RegExp(`^#${id}=.*$`, 'm').exec(decode(bytes))?.[0];
+const opsAppLines = (bytes: Uint8Array) => (decode(bytes).match(/^#\d+=IFCAPPLICATION\(.*$/gm) ?? []).filter(l => l.endsWith(`,'OPS');`));
 const listed = (changes: readonly ForeignChange[] | undefined) => (changes ?? []).map(c => `${c.kind} #${c.id}`);
 
 function writeIfcPair(name: string, sourceKind: 'bron' | 'bron-ongeldig', source: Uint8Array, output: Uint8Array) {
@@ -84,6 +85,11 @@ await check('regels 1 tot en met 4 in één opslag, en wat niet op de lijst staa
   writeIfcPair('eigen', 'bron-ongeldig', source.bytes, prepared.bytes);
   assert.deepEqual(listed(prepared.foreignChanges), ALL_DROPPED_FOR_SET_UP_SITE);
   assert.deepEqual(mergeProblems(source.bytes, prepared.bytes, prepared.foreignChanges), []);
+  const bronApps = opsAppLines(source.bytes);
+  assert.equal(bronApps.length, 1, 'de bron heeft één eigen IfcApplication');
+  const uitvoerApps = opsAppLines(prepared.bytes);
+  assert.equal(uitvoerApps.length, 1, 'de uitvoer heeft precies één IfcApplication met ApplicationIdentifier OPS');
+  assert.equal(uitvoerApps[0], bronApps[0], 'de eigen IfcApplication uit de bron is hergebruikt, er staat geen tweede');
   for (const id of [393, 354, 9007, 9008]) assert.equal(lineOf(prepared.bytes, id), lineOf(source.bytes, id), `#${id} blijft staan (regel 4)`);
   const changed = prepared.foreignChanges!.find(c => c.id === 9003)!;
   assert(changed.kind === 'gewijzigd');
@@ -104,6 +110,119 @@ await check('regels 1 tot en met 4 in één opslag, en wat niet op de lijst staa
   const next = await save(opened);
   assert.equal(next.foreignChanges, undefined, 'een volgende opslag met een bewerking op de nieuwe bron');
   assert.deepEqual(mergeProblems(prepared.bytes, next.bytes), []);
+  assert.equal(opsAppLines(next.bytes).length, 1, 'ook de volgende opslag schrijft geen tweede IfcApplication OPS');
+});
+
+await check('uitvoer van vóór de fix met dubbele OPS-applicatie: heropenen, bewerken en opslaan laat het duplicaat vallen', async () => {
+  const opened = await openInStore(encode(text('tests/fixtures/ifc-foreign/eigen-plus-model-oud-dubbel.ifc')));
+  const source = opened.store.getState().ifcSource!;
+  const index = scanForeignStep(source.bytes), cls = classify(index);
+  assert.equal(cls.classes[index.chunkOf('5')], 2, 'de bewaarde OPS-applicatie #5 is C');
+  assert.equal(cls.classes[index.chunkOf('9281')], 1, 'het writer-gegenereerde duplicaat #9281 is P');
+  assert.equal(index.application(index.chunkOf('9281'))?.version, '0.2');
+  opened.store.getState().setProject({ description: 'bewerkte uitvoer van vóór de fix' });
+  const prepared = await save(opened);
+  assert.equal(prepared.foreignChanges, undefined);
+  assert.deepEqual(opsAppLines(prepared.bytes), [`#5=IFCAPPLICATION(#4,'0.2','Open Planner Studio','OPS');`],
+    'precies de bewaarde OPS-applicatie staat in de uitvoer');
+  assert.equal(lineOf(prepared.bytes, 9281), undefined, 'het duplicaat is weg');
+  assert.equal(lineOf(prepared.bytes, 9280), undefined, 'zijn développeurorganisatie is weg');
+  const taskStep = source.stepIds[`task:${taskId(opened, 'Demolish existing extension')}`]!;
+  const historyRef = Number(/^#\d+=IFCTASK\('[^']*',#(\d+),/.exec(lineOf(prepared.bytes, taskStep)!)![1]);
+  assert.match(lineOf(prepared.bytes, historyRef)!, /^#\d+=IFCOWNERHISTORY\(#\d+,#5,/,
+    'de owner history van een opgeslagen taak wijst naar #5');
+  assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+  const reopened = await openForeign(prepared.bytes);
+  assert.equal(planningCanon(cloneDomain(reopened)), planningCanon(cloneDomain(await shownAfterOpen(cloneDomain(opened.snapshot(opened.store))))),
+    'heropenen geeft dezelfde planning');
+  const again = await prepareIfcWrite(cloneDomain(reopened), reopened.ifcSource!);
+  assert.deepEqual(opsAppLines(again.bytes), opsAppLines(prepared.bytes), 'een volgende opslag schrijft geen tweede OPS-applicatie');
+  assert.deepEqual(again.bytes, prepared.bytes, 'een volgende opslag zonder bewerking verandert niets');
+});
+
+const OUD_DUBBEL = text('tests/fixtures/ifc-foreign/eigen-plus-model-oud-dubbel.ifc');
+
+await check('uitvoer van vóór de fix met een gedeelde développeurorganisatie: opslaan lukt en hergebruikt #5', async () => {
+  const shared = OUD_DUBBEL.replace("#9281=IFCAPPLICATION(#9280,'0.2','Open Planner Studio','OPS');",
+    "#9281=IFCAPPLICATION(#4,'0.2','Open Planner Studio','OPS');");
+  const opened = await openInStore(encode(shared));
+  const source = opened.store.getState().ifcSource!;
+  const index = scanForeignStep(source.bytes), cls = classify(index);
+  assert.equal(cls.classes[index.chunkOf('5')], 2, 'de bewaarde OPS-applicatie #5 is C');
+  assert.equal(cls.classes[index.chunkOf('9281')], 1, 'het duplicaat #9281 is P');
+  assert.equal(index.refAt(index.chunkOf('9281'), 0), index.chunkOf('4'), 'beide OPS-applicaties delen #4');
+  opened.store.getState().setProject({ description: 'gedeelde développeurorganisatie' });
+  const prepared = await save(opened);
+  assert.deepEqual(opsAppLines(prepared.bytes), [`#5=IFCAPPLICATION(#4,'0.2','Open Planner Studio','OPS');`],
+    'precies de bewaarde OPS-applicatie staat in de uitvoer');
+  assert.equal(lineOf(prepared.bytes, 9281), undefined, 'het duplicaat is weg');
+  assert.equal(lineOf(prepared.bytes, 4), lineOf(source.bytes, 4), 'de gedeelde organisatie is niet verwijderd');
+  assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+  const reopened = await openForeign(prepared.bytes);
+  assert.equal(reopened.project.description, 'gedeelde développeurorganisatie', 'na heropenen staat de bewerking erin');
+});
+
+await check('uitvoer van vóór de fix met een andere naam voor de bewaarde développeur: de writer schrijft eigen records, zoals main', async () => {
+  const otherName = OUD_DUBBEL.replace("#4=IFCORGANIZATION($,'OpenAEC Foundation',$,$,$);",
+    "#4=IFCORGANIZATION($,'OpenAEC Ontwikkeling',$,$,$);");
+  const opened = await openInStore(encode(otherName));
+  const source = opened.store.getState().ifcSource!;
+  const index = scanForeignStep(source.bytes), cls = classify(index);
+  assert.equal(cls.classes[index.chunkOf('5')], 2, 'de bewaarde OPS-applicatie #5 is C');
+  assert.equal(cls.classes[index.chunkOf('9281')], 1, 'het duplicaat #9281 is P');
+  opened.store.getState().setProject({ description: 'andere naam voor de bewaarde développeur' });
+  const prepared = await save(opened);
+  const outApps = opsAppLines(prepared.bytes);
+  assert.equal(outApps.length, 2, 'de bewaarde #5 en het eigen record van de writer staan er allebei, zoals op main');
+  assert(outApps.some(l => l.startsWith('#5=')), 'de bewaarde applicatie #5 staat erbij');
+  assert.equal(lineOf(prepared.bytes, 4), lineOf(source.bytes, 4), 'de bewaarde organisatie #4 blijft byte-gelijk staan');
+  const taskStep = source.stepIds[`task:${taskId(opened, 'Demolish existing extension')}`]!;
+  const historyRef = Number(/^#\d+=IFCTASK\('[^']*',#(\d+),/.exec(lineOf(prepared.bytes, taskStep)!)![1]);
+  const ownerApp = Number(/^#\d+=IFCOWNERHISTORY\(#\d+,#(\d+),/.exec(lineOf(prepared.bytes, historyRef)!)![1]);
+  assert.notEqual(ownerApp, 5, 'de owner history van een opgeslagen taak wijst naar het eigen record van de writer, niet naar #5');
+  assert(outApps.some(l => l.startsWith(`#${ownerApp}=`)), 'dat eigen record staat in de uitvoer');
+  assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+  const reopened = await openForeign(prepared.bytes);
+  assert.equal(reopened.project.description, 'andere naam voor de bewaarde développeur', 'na heropenen staat de bewerking erin');
+});
+
+await check('een verweesde OPS-applicatie in het model wordt niet hergebruikt', async () => {
+  const opened = await openInStore(encode(withLines(text('tests/fixtures/ifc-foreign/model-ifc4.ifc'), [
+    "#9300=IFCORGANIZATION($,'OpenAEC Foundation',$,$,$);",
+    "#9301=IFCAPPLICATION(#9300,'0.2','Open Planner Studio','OPS');",
+  ])));
+  const source = opened.store.getState().ifcSource!;
+  const index = scanForeignStep(source.bytes), cls = classify(index);
+  assert.equal(cls.classes[index.chunkOf('9301')], 4, 'het verweesde OPS-record is V');
+  opened.store.getState().setProject({ description: 'met verweesd OPS-record' });
+  const prepared = await save(opened);
+  assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+  assert.equal(lineOf(prepared.bytes, 9301), lineOf(source.bytes, 9301), 'het verweesde record blijft byte-gelijk staan');
+  assert.equal(lineOf(prepared.bytes, 9300), lineOf(source.bytes, 9300), 'zijn organisatie ook');
+  const out = decode(prepared.bytes);
+  const ops02 = (out.match(/^#\d+=IFCAPPLICATION\(#\d+,'0\.2','Open Planner Studio','OPS'\);$/gm) ?? []).filter(l => !l.startsWith('#9301='));
+  assert.equal(ops02.length, 1, 'de writer schrijft één eigen OPS-applicatie naast het verweesde record');
+  const newAppId = /^#(\d+)=/.exec(ops02[0])![1];
+  assert(new RegExp(`^#\\d+=IFCOWNERHISTORY\\(#\\d+,#${newAppId},`, 'm').test(out), 'de nieuwe owner history wijst naar de eigen applicatie');
+  assert(!new RegExp('^#\\d+=IFCOWNERHISTORY\\(#\\d+,#9301,', 'm').test(out), 'geen owner history wijst naar het verweesde record');
+});
+
+await check('oude bron met letterlijke tekstcodering (0.1): hernoemen naar Café slaat op en leest terug goed', async () => {
+  const opened = await openInStore(encode(text('tests/fixtures/ifc-foreign/oud-eigen-0.1-plus-model.ifc')));
+  const source = opened.store.getState().ifcSource!;
+  const id = taskId(opened, 'Set up site');
+  opened.store.getState().updateTask(id, { name: 'Café' });
+  const prepared = await save(opened);
+  assert.equal(opsAppLines(prepared.bytes).length, 2, 'de writer schrijft eigen 0.2-records naast de 0.1 uit de bron');
+  assert(opsAppLines(prepared.bytes).some(l => l.includes(`'0.2'`) && !l.startsWith('#5=')), 'het nieuwe record heeft de STEP-coderingsmarker 0.2');
+  assert(opsAppLines(prepared.bytes).some(l => l.startsWith('#5=') && l.includes(`'0.1'`)), 'het bewaarde 0.1-record staat er nog');
+  assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+  const reopened = await openForeign(prepared.bytes);
+  assert.equal(reopened.tasks.find(t => t.id === id)?.name, 'Café', 'de STEP-escape leest terug als Café');
+  const again = await prepareIfcWrite(cloneDomain(reopened), reopened.ifcSource!);
+  assert.equal(opsAppLines(again.bytes).length, 2, 'ook de volgende opslag houdt twee OPS-records (bekend als 2448)');
+  const reread = await openForeign(again.bytes);
+  assert.equal(reread.tasks.find(t => t.id === id)?.name, 'Café', 'na een tweede opslag leest de tekst nog steeds goed');
 });
 
 await check('een stuk dat zijn laatste verwijzing naar de planning kwijtraakt: de nieuwe bron deelt het in zoals heropenen', async () => {

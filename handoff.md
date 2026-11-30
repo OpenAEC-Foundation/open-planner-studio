@@ -553,28 +553,31 @@ gerichte run op aia telt niet als bewijs, alleen als melding." De CI is de poort
   - nl: Exporteren zonder gebouwmodel?
   - en: Export without building model?
 - `ifcExportWithoutModel.body` — Tekst van die vraag bij Exporteren → IFC met het vinkje Zonder gebouwmodel.
-  - nl: Het nieuwe bestand bevat alleen de planning. Het gebouwmodel en de gegevens van een ander programma gaan niet mee. Het geopende bestand blijft ongewijzigd. Wil je doorgaan?
-  - en: The new file will contain only the schedule. The building model and data from another program are not included. The open file will remain unchanged. Do you want to continue?
+  - nl: Het nieuwe bestand bevat alleen de planning, met alle taken van je planning. Het gebouwmodel en de gegevens van het andere programma gaan niet mee: de koppelingen tussen taken en modelonderdelen, de werkschema's en baselines van dat programma, de eigenschapswaarden en de herkomst (owner history). Het geopende bestand blijft ongewijzigd. Wil je doorgaan?
+  - en: The new file will contain only the schedule, with all tasks of your schedule. The building model and the other program's data are not included: the links between tasks and model elements, that program's work schedules and baselines, its property values and its origin (owner history). The open file will remain unchanged. Do you want to continue?
 - `ifcExportWithoutModel.bodyWithPool` — Tekst van die vraag bij de export met de resourcebibliotheek.
-  - nl: Het projectbestand bevat alleen de planning; de resourcebibliotheek komt in een tweede bestand. Het gebouwmodel en de gegevens van een ander programma gaan niet mee. Het geopende bestand blijft ongewijzigd. Wil je doorgaan?
-  - en: The project file will contain only the schedule; the resource library goes into a second file. The building model and data from another program are not included. The open file will remain unchanged. Do you want to continue?
+  - nl: Het projectbestand bevat alleen de planning, met alle taken van je planning; de resourcebibliotheek komt in een tweede bestand. Het gebouwmodel en de gegevens van het andere programma gaan niet mee: de koppelingen tussen taken en modelonderdelen, de werkschema's en baselines van dat programma, de eigenschapswaarden en de herkomst (owner history). Het geopende bestand blijft ongewijzigd. Wil je doorgaan?
+  - en: The project file will contain only the schedule, with all tasks of your schedule; the resource library goes into a second file. The building model and the other program's data are not included: the links between tasks and model elements, that program's work schedules and baselines, its property values and its origin (owner history). The open file will remain unchanged. Do you want to continue?
 - `ifcExportWithoutModel.continue`
   - nl: Exporteren
   - en: Export
 - `ifcExportWithoutModel.cancel`
   - nl: Annuleren
   - en: Cancel
-- `notifications.ifcForeignSourceMissing` — Bij alle andere IFC-opslag in die toestand; Opslaan als vraagt apart om bevestiging en blijft met de flag uit geweigerd.
+- `notifications.ifcForeignSourceMissing` — Bij alle andere IFC-opslag in die toestand, met de flag aan; Opslaan als vraagt apart om bevestiging.
   - nl: Niet opgeslagen. Het gebouwmodel of de gegevens van een ander programma zijn niet gevonden. Gebruik Opslaan als om alleen de planning in een nieuw bestand te bewaren. Open het oorspronkelijke IFC-bestand om weer met het volledige bestand te werken.
   - en: File not saved. The building model or data from another program could not be found. Use Save As to save only the schedule in a new file. Open the original IFC file to work with the complete file again.
+- `notifications.ifcForeignSourceMissingFlagOff` — Dezelfde toestand met de flag uit. Opslaan als blijft dan geweigerd, en een IFC-bestand met een gebouwmodel opent de app met de flag uit niet (knownbug 110); daarom noemt deze tekst geen uitweg.
+  - nl: Niet opgeslagen. Het gebouwmodel of de gegevens van een ander programma zijn niet gevonden. De planning blijft open in de app.
+  - en: File not saved. The building model or data from another program could not be found. The schedule stays open in the app.
 
 - `notifications.ifcSourceCopyFailed` — Eén keer na een mislukte bronkopie en een geslaagde planningcommit.
   - nl: De planning wordt voor crashherstel bewaard, maar de kopie van het gebouwmodel kon niet worden bewaard. Na een crash kan het gebouwmodel ontbreken. Bewaar je werk zelf als volledig IFC-bestand.
   - en: The schedule is being saved for crash recovery, but the building model copy could not be saved. The building model may be missing after a crash. Save your work yourself as a complete IFC file.
 
-- `notifications.ifcForeignSaveBlocked` — Bij een geblokkeerde IFC-route of de flag uit na openen.
-  - nl: Dit bestand bevat een gebouwmodel; opslaan is nog niet mogelijk.
-  - en: This file contains a building model; saving is not possible yet.
+- `notifications.ifcForeignSaveBlocked` — Bij een geblokkeerde IFC-route of de flag uit na openen. Open besluit (knownbug 1563): of de tekst per route moet zeggen welke route geweigerd is en wat de planner in plaats daarvan kan doen.
+  - nl: Dit bestand bevat een gebouwmodel of gegevens van een ander programma; opslaan is nog niet mogelijk.
+  - en: This file contains a building model or data from another program; saving is not possible yet.
 - `replaceCopy.otherProgram` — Deel van de bestandsnaam van de versie die een ander programma tijdens het opslaan schreef: `<naam> (… <datum tijd>).ifc` (1131 stap 5a; tijd als `2026-11-17 14.32`, in elke taal gelijk).
   - nl: versie van ander programma {{when}}
   - en: version from another program {{when}}
