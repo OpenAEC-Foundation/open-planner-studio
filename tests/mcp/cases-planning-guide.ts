@@ -383,10 +383,10 @@ test('poort 9: de frontmatter is geldige YAML (mutatiebewijs met de fout uit cou
 
 test('poort 9: een wees in .claude/skills/ en een niet-gedeelde agent-skill worden gemeld', () => {
   const real = sharedClaudeSkills(readFileSync(join(ROOT, '.gitignore'), 'utf8'));
-  for (const n of ['release', 'wiki', 'docs-update', 'docs-audit', 'update-ui-lang', 'update-docs-lang', 'goed-plannen', 'progress-update']) {
+  for (const n of ['release', 'wiki', 'update-ui-lang', 'update-docs-lang', 'goed-plannen', 'progress-update']) {
     assert(real.includes(n), `.gitignore deelt ${n} niet`);
   }
-  const base = { publicSkills: ['goed-plannen', 'progress-update'], claudeDirs: ['release', 'wiki', 'docs-update', 'goed-plannen', 'progress-update', 'lokaal'], shared: real };
+  const base = { publicSkills: ['goed-plannen', 'progress-update'], claudeDirs: ['release', 'wiki', 'goed-plannen', 'progress-update', 'lokaal'], shared: real };
   assertEq(checkSkillSets(base), [], 'de huidige situatie (plus een lokale, niet-gedeelde map) is groen');
   const orphan = checkSkillSets({ ...base, publicSkills: ['goed-plannen'] });
   assert(orphan.some((d) => d.includes('.claude/skills/progress-update/ is een wees')), `wees niet gemeld: ${JSON.stringify(orphan)}`);

@@ -17,6 +17,7 @@ import { documentFileFilters, isIfcxName, nameWithFormat, outputFormat } from '@
 import { computeIfcOutputHere, documentSaveCompute, type IfcOutputCompute } from '@/state/prepareIfcOutput';
 import { readIfcx, classifyIfcx, writeIfcx } from '@/services/ifc/ifcx';
 import { ATTRIBUTE } from '@/services/ifc/ifcx/profile';
+import { materializeHolidays } from '@/engine/calendar/generateCalendarHolidays';
 import { isUuidPath } from '@/services/ifc/ifcx/identityPath';
 import type { IfcxEntry } from '@/services/ifc/ifcx/ifcxWriter';
 import { shownStart, shownFinish } from '@/utils/taskDates';
@@ -1184,6 +1185,37 @@ await check('een eerder geschreven IFCX met een open vraag kan rechtstreeks teru
     assert.deepEqual(errors(store), []);
     assert.equal(headerSchema(bytesAt(back)), 'IFC4');
     assert.equal(readIFC(text(bytesAt(back))).project.ifcSchemaUnconfirmed, undefined);
+
+    const canadaBase = readIfcx(own);
+    const generated = materializeHolidays({ country: 'CA', region: 'QC', bouwvak: 'geen' }, 2029, 2029);
+    const canadaText = writeIfcx(buildWriteIFCInput(documentDataFromImport({ ...canadaBase, calendar: { ...canadaBase.calendar, ...generated } }), 'merge'));
+    const canadaDocument = JSON.parse(canadaText);
+    const legacyCanada = canadaText.replace('            "wbsAutoNumber": {', [
+      '            "ifcSchemaUnconfirmed": {', '              "dataType": "String",', '              "optional": true',
+      '            },', '            "wbsAutoNumber": {',
+    ].join('\n'));
+    const canadaPath = join(dir, 'oud-documentschema-canada.ifcx');
+    assert.ok(legacyCanada.includes('"ifcSchemaUnconfirmed"'), 'de oude velddefinitie staat in de invoer');
+    writeFileSync(canadaPath, legacyCanada);
+    assert.equal(classifyIfcx(bytesAt(canadaPath)), 'own', 'oud documentschema met Canadese kalender is een eigen bestand');
+    const caStore = await openAt(canadaPath, IFCX_ON);
+    assert.deepEqual(errors(caStore), [], 'oud documentschema met Canadese kalender opent zonder melding');
+    const caCalendar = caStore.getState().calendar;
+    assert.equal(caCalendar.generation?.ruleSetId, 'CA');
+    assert.deepEqual(caCalendar.holidays, generated.holidays);
+    const caTasks = shown(caStore.getState().tasks);
+    assert.equal(await save(caStore), true, 'Ctrl+S op het oude documentschema met Canadese kalender');
+    const savedCanada = bytesAt(canadaPath);
+    assert(isIfcxText(savedCanada));
+    assert.ok(!text(savedCanada).includes('"ifcSchemaUnconfirmed"'), 'na opslaan is de teruggezette definitie weg');
+    const savedDocument = JSON.parse(text(savedCanada));
+    assert.deepEqual(savedDocument.schemas[ATTRIBUTE.document], canadaDocument.schemas[ATTRIBUTE.document], 'na opslaan is het documentschema het huidige');
+    const caReopened = await openAt(canadaPath, IFCX_ON);
+    assert.deepEqual(errors(caReopened), []);
+    assert.deepEqual(caReopened.getState().calendar, caCalendar, 'de Canadese kalender komt met dezelfde feestdagen terug');
+    assert.equal(shown(caReopened.getState().tasks), caTasks, 'de taakdatums zijn gelijk na heropenen');
+    assert.equal(await save(caReopened), true);
+    assert.deepEqual(bytesAt(canadaPath), savedCanada, 'een tweede opslag zonder wijziging is bytegelijk');
   } finally { ipc.dispose(); resetIfcSchemaAsker(); }
 });
 
