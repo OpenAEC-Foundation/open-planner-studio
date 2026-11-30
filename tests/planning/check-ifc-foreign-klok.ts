@@ -169,12 +169,20 @@ try {
         let { store } = await openInStore(bytes, `${name}.ifc`);
         const task = lengthenedTask(buildWriteIFCInput(store.getState(), 'merge'));
         store.getState().updateTask(task.id, { time: { ...task.time, scheduleDuration: task.time.scheduleDuration + 1 } });
+        const langereDuur = store.getState().tasks.find(t => t.id === task.id)!.time.scheduleDuration;
+        assert(langereDuur > task.time.scheduleDuration, 'de duurwijziging maakt de taak langer');
+        const metNaam = (s: Store, naam: string) => s.getState().tasks.filter(t => t.name === naam);
         let saved = await echteOpslag(store);
         store = await heropenEnHerschrijf(name, saved);
-        store.getState().addTask({ name: 'Kloktaak na heropenen', position: { anchorId: task.id, where: 'below' } },
+        assert.equal(metNaam(store, task.name).length, 1, 'de verlengde taak staat er na het eerste heropenen precies één keer');
+        assert.equal(metNaam(store, task.name)[0].time.scheduleDuration, langereDuur, 'de langere duur overleeft opslaan en heropenen');
+        const anker = metNaam(store, task.name)[0].id;
+        store.getState().addTask({ name: 'Kloktaak na heropenen', position: { anchorId: anker, where: 'below' } },
           { phaseAssignments: 'move', answered: true });
         saved = await echteOpslag(store);
         store = await heropenEnHerschrijf(name, saved);
+        assert.equal(metNaam(store, 'Kloktaak na heropenen').length, 1, 'de toegevoegde taak staat er na het tweede heropenen precies één keer');
+        assert.equal(metNaam(store, task.name)[0].time.scheduleDuration, langereDuur, 'de langere duur staat er na het tweede heropenen nog');
         const modifiedAtVoorHernoeming = store.getState().project.modifiedAt;
         clock('uur');
         store.getState().setProject({ name: 'Echte projectwijziging na heropenen' });
