@@ -6,6 +6,7 @@ import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 import { parseDate, diffCalendarDays, addCalendarDays } from '@/utils/dateUtils';
 import type { Task } from '@/types/task';
 import type { ViewRow } from '@/engine/view/visibleRows';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const fails: string[] = [];
@@ -100,3 +101,4 @@ if (fails.length) {
   process.exit(1);
 }
 console.log(`check-workday-axis-nav: ${checks}/${checks} groen`);
+checkVoltooid();

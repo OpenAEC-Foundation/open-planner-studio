@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -246,6 +247,7 @@ const concepts: Concept[] = [
 
 if (diffs.length === 0) {
   console.log(`OK  translate-tbx: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  translate-tbx: ${diffs.length} afwijking(en) van ${checks}`);

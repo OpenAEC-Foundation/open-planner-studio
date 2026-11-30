@@ -13,6 +13,7 @@ import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { Draw2D, TextAlign, TextBaseline } from '@/services/pdf/draw2d';
 import type { WorkCalendar, WorkTimeBands } from '@/types/calendar';
 import type { Task, TaskSplitGap, TaskTime } from '@/types/task';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 
@@ -238,3 +239,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(`OK  F4b-splits: ${checks} checks groen.`);
+checkVoltooid();

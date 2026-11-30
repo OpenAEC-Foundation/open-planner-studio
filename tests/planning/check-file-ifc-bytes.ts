@@ -11,6 +11,7 @@ import { ByteWriteError } from '@/services/fileAccess/byteWrite';
 import { NEW_NAME_LOG_CHANNEL } from '@/services/fileAccess/atomicWrite';
 import { appLog } from '@/services/debug/appLog';
 import { saveNewSiteFileBytes, saveSiteFileVersionBytes } from '@/services/fileAccess/siteBackend';
+import { checkVoltooid } from './checkKit';
 
 // Latin-1, CRLF, ongeldige UTF-8 en een geldige UTF-8-reeks: de bytes gaan ongewijzigd door, nooit als tekst.
 const bytes = new Uint8Array([
@@ -455,11 +456,6 @@ async function main() {
   });
   console.log(`IFC-bytes: ${passed} geslaagd, ${failed} mislukt.`);
   if (failed) process.exitCode = 1;
-  finished = true;
+  checkVoltooid();
 }
-// Een route die blijft hangen mag de proef niet stil laten eindigen: dan is ze niet afgerond, dus rood.
-let finished = false;
-process.on('exit', () => {
-  if (!finished) { console.error('XX de proef is niet afgerond (een route bleef hangen)'); process.exitCode = 1; }
-});
-main().catch(error => { console.error(error); process.exitCode = 1; });
+await main().catch(error => { console.error(error); process.exitCode = 1; });

@@ -5,6 +5,7 @@ import { isMultiDocumentImport } from '@/services/importTypes';
 import { readXER, type XerReadResult } from '@/services/xer/xerReader';
 import { parseInstant } from '@/utils/dateUtils';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -186,3 +187,4 @@ if (diffs.length > 0) {
 }
 
 console.log(`OK XER PROJECT.data_date (${checks} checks)`);
+checkVoltooid();

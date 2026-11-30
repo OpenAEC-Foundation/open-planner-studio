@@ -26,6 +26,7 @@ import type { ViewRow } from '@/engine/view/visibleRows';
 import type { Sequence, SequenceType } from '@/types/sequence';
 import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 let checks = 0;
@@ -263,3 +264,4 @@ if (fails.length) {
 console.log(`check-render-caches: ${checks}/${checks} groen`);
 if (process.env.OPS_RENDER_BENCHMARK_OUT) writeFileSync(process.env.OPS_RENDER_BENCHMARK_OUT,
   JSON.stringify({ revision: process.env.OPS_RENDER_REVISION, measurements }, null, 2) + '\n');
+checkVoltooid();

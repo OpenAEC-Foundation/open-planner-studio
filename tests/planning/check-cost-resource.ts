@@ -24,6 +24,7 @@ import { classifyResourceOnOpen, computeResourceHash, copyResourceToProject } fr
 import { POOL_COST_RESOURCE_MARKER, readPoolIFC, writePoolIFC } from '@/services/library/libraryIfc';
 import type { Task, TaskSplitGap } from '@/types/task';
 import type { AssignmentSetIntent, TaskAssignmentToken } from '@/types/taskGrid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 
@@ -709,6 +710,7 @@ const costOf = (S: () => ReturnType<Store['getState']>, taskId: string, resource
 
 if (diffs.length === 0) {
   console.log(`OK  cost-resource: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  cost-resource: ${diffs.length}/${checks} checks GEFAALD`);

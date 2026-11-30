@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { GROUPED_NAME_INDENT_UNIT, SUMMARY_ADD_SLOT_WIDTH, TASK_NAME_INDENT_UNIT, taskNameFixedWidth, taskNameIndent } from '@/engine/taskGrid/nameIndent';
 import { isClippedBoxTruncated, isGridCellTruncated, resolveGridCellTitle } from '@/engine/taskGrid/cellTitle';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -155,3 +156,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`taakgrid-presentatie: ${checks} checks OK`);
+checkVoltooid();

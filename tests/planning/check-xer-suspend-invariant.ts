@@ -8,6 +8,7 @@ import { recoveryInputFromParsed } from '@/state/documentContract';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import type { Task } from '@/types/task';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -171,3 +172,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK XER-X7-suspendinvariant: ${checks} checks groen`);
+checkVoltooid();

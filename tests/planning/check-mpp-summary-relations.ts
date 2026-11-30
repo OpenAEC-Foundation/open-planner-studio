@@ -7,6 +7,7 @@ import { CPMSolver } from '@/engine/scheduler/CPMSolver';
 import { expandSummaryRelations, foldSyntheticSequenceIds } from '@/engine/scheduler/expandSummaryRelations';
 import { installDOMParser } from './xmldom-shim';
 import { legacyCpmOptions } from './legacySolveOptions';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -148,3 +149,4 @@ if (!path) {
     process.exitCode = 1;
   }
 }
+checkVoltooid();

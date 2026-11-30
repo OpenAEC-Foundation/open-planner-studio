@@ -6,6 +6,7 @@ import { normalizeImportedProgress } from '@/services/importNormalize';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import type { CellEditIntent } from '@/types/taskGrid';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 let checks = 0;
@@ -140,6 +141,7 @@ const DAY_30 = { remainingMinutes: undefined, remainingTime: 3.5 };
 
 if (diffs.length === 0) {
   console.log(`OK  remaining-duration: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  remaining-duration: ${diffs.length} afwijking(en) van ${checks}`);

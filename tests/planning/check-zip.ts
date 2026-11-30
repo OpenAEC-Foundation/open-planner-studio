@@ -7,6 +7,7 @@ import {
 } from '@/services/zip/zipReader';
 import { crc32 } from '@/services/zip/crc32';
 import { writeZip, type ZipFileInput } from '@/services/zip/zipWriter';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -414,3 +415,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK: zip-laag — ${checks} checks groen`);
+checkVoltooid();

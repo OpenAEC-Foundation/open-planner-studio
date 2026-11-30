@@ -2,6 +2,7 @@ import './domStub';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { barLabelColor, doneBarTones, readGanttPalette } from '@/engine/renderer/themePalette';
+import { checkVoltooid } from './checkKit';
 
 const read = (rel: string) => readFileSync(resolve(process.cwd(), rel), 'utf8');
 const tokensCss = read('src/styles/openaec-tokens.css');
@@ -174,6 +175,7 @@ if (process.argv.includes('--dump')) {
 }
 if (failures === 0) {
   console.log(`OK  theme-contrast: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  theme-contrast: ${failures} afwijking(en) van ${checks}`);

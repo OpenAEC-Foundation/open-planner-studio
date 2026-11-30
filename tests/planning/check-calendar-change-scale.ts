@@ -4,6 +4,7 @@ import { captureCalendarChange, settleCalendarChange } from '@/engine/work/workR
 import { tasksFollowingProjectCalendar, tasksOnCalendar } from '@/state/calendarTasks';
 import { syncProjectCalendar } from '@/state/syncProjectCalendar';
 import type { AppState } from '@/state/appStore';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 const fails: string[] = [];
@@ -82,3 +83,4 @@ if (fails.length) {
   process.exit(1);
 }
 console.log(`check-calendar-change-scale: ${checks}/${checks} groen`);
+checkVoltooid();

@@ -15,6 +15,7 @@ import {
 import type { Task } from '@/types/task';
 import type { ViewRow } from '@/engine/view/visibleRows';
 import type { RefObject } from 'react';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -167,6 +168,7 @@ ok('paintobserver muteert geen renderer-/taakdata', JSON.stringify(healthy) === 
 
 if (diffs.length === 0) {
   console.log(`OK  gantt-test-driver: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  gantt-test-driver: ${diffs.length} afwijking(en) van ${checks}`);

@@ -3,6 +3,7 @@ import { createAppStoreContext, type AppStoreContext } from '@/state/appStore';
 import { capturePayload } from '@/state/documentContract';
 import { createExtensionApi, type ExtensionHostBinding } from '@/extensions/extensionApi';
 import type { ExtensionApi } from '@/extensions/types';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -192,3 +193,4 @@ if (diffs.length === 0) {
   for (const d of diffs) console.log(`   XX ${d}`);
   process.exit(1);
 }
+checkVoltooid();

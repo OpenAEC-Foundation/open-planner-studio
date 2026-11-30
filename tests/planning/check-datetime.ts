@@ -3,6 +3,7 @@ import { parseDuration, formatDuration } from '@/utils/durationFormat';
 import { durationMinutesOf, durationDaysOf } from '@/engine/scheduler/duration';
 import { formatGridDateTime, parseGridDateTime } from '@/engine/taskGrid/editors';
 import type { Task } from '@/types/task';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -114,6 +115,7 @@ eq('68 datetime 12h roundtrip bewaart ISO-minuut (middernacht)',
 
 if (diffs.length === 0) {
   console.log(`OK  datetime-check: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  datetime-check: ${diffs.length} afwijking(en)`);

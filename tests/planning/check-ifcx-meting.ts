@@ -18,6 +18,7 @@ import { installNodeFileIpc } from './nodeFileIpc';
 import { InProcessWorker } from './inProcessSaveWorker';
 import { createIfcSaveWorker } from '@/services/ifc/saveWorker/ifcSaveWorker';
 import type { IfcOutputCompute } from '@/state/prepareIfcOutput';
+import { checkVoltooid } from './checkKit';
 
 const MAX_RATIO = 4;
 const SIZE = 10000;
@@ -280,3 +281,4 @@ if (process.env.OPS_IFCX_MEASURE === '1') {
 
 console.log(`IFCX-meting: ${failed ? 'ROOD' : 'GROEN'}`);
 if (failed) process.exitCode = 1;
+checkVoltooid();

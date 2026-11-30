@@ -13,6 +13,7 @@ import { writeMSPDI } from '@/services/msproject/mspdiWriter';
 import type { DocumentPayload } from '@/state/documentContract';
 import type { OpenedImport } from '@/services/importTypes';
 import type { WorkCalendar } from '@/types/calendar';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { env: Record<string, string | undefined>; exit(code: number): never };
 
@@ -92,6 +93,7 @@ function exportHours(p: DocumentPayload): { p6: string[]; mspdi: string[] } {
 const root = process.env.OPS_XER_CORPUS;
 if (!root) {
   console.log('OK  ifc-urenperdag-corpus: corpus niet aanwezig (OPS_XER_CORPUS); de corpusloze toets is check-ifc-urenperdag-blokken');
+  checkVoltooid();
   process.exit(0);
 }
 if (!existsSync(root)) {
@@ -139,3 +141,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(`OK  ifc-urenperdag-corpus: alle ${checks} checks groen`);
+checkVoltooid();

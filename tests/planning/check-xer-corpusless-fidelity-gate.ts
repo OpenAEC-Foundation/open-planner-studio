@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { PRODUCT_AXES, canonicalProductJson, createProductEnvelope, decodeProductEnvelopeUnchecked, deriveStrictEntryGate, productProjectionDigest, productSha256, sealProductBaseline, selectProductReportMode, validateProductBaselineV2, type ProductBaselineV2, type ProductCountsV2, type ProductEnvelopeV2, type ProductValidationPins } from './xerProductBaselineV2';
+import { checkVoltooid } from './checkKit';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const AXES = ['es', 'ef', 'ls', 'lf', 'tf', 'ff'] as const;
@@ -97,11 +98,15 @@ const ALLOWED_STATIC_IMPORTS = new Set([
   'node:url',
   'node:zlib',
   './xerProductBaselineV2',
+  './checkKit',
+]);
+const CHECKKIT_ALLOWED_STATIC_IMPORTS = new Set([
+  'node:worker_threads',
 ]);
 const diffs: string[] = [];
 const mutationEvidence: string[] = [];
-const EXPECTED_MUTANTS = 52;
-const EXPECTED_POSITIVE_CONTROLS = 5;
+const EXPECTED_MUTANTS = 53;
+const EXPECTED_POSITIVE_CONTROLS = 6;
 const EXPECTED_TOTAL_CHECKS = EXPECTED_MUTANTS + EXPECTED_POSITIVE_CONTROLS;
 let mutationChecks = 0;
 let positiveChecks = 0;
@@ -515,7 +520,7 @@ const DYNAMIC_REQUIRE_RE = new RegExp(['\\b', 'require', '\\s*', '\\('].join('')
 const DYNAMIC_IMPORT_LABEL = ['import', '()'].join('');
 const DYNAMIC_REQUIRE_LABEL = ['require', '()'].join('');
 
-function validateOwnSource(raw: string): string[] {
+function validateSourceImports(raw: string, bron: string, allowed: ReadonlySet<string>, count: number): string[] {
   const problems: string[] = [];
   const importModules: string[] = [];
   const lines = raw.split(/\r?\n/);
@@ -526,26 +531,30 @@ function validateOwnSource(raw: string): string[] {
 
     const match = trimmed.match(/^import\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?['"]([^'"]+)['"];?$/);
     if (!match) {
-      issue(problems, `bron ${index + 1}: statische importregel is niet line-anchored of niet exact`);
+      issue(problems, `${bron} ${index + 1}: statische importregel is niet line-anchored of niet exact`);
       continue;
     }
     importModules.push(match[1]!);
   }
 
-  equal(problems, 'bron.statische-import-aantal', importModules.length, 6);
-  equal(problems, 'bron.statische-import-modules', [...new Set(importModules)].sort(), [...ALLOWED_STATIC_IMPORTS].sort());
+  equal(problems, `${bron}.statische-import-aantal`, importModules.length, count);
+  equal(problems, `${bron}.statische-import-modules`, [...new Set(importModules)].sort(), [...allowed].sort());
   for (const module of importModules) {
-    if (!ALLOWED_STATIC_IMPORTS.has(module)) {
-      issue(problems, `bron: verboden statische import ${module}`);
+    if (!allowed.has(module)) {
+      issue(problems, `${bron}: verboden statische import ${module}`);
     }
   }
 
   const executableScan = stripExecutableNoise(raw);
-  if (DYNAMIC_IMPORT_RE.test(executableScan)) issue(problems, `bron: dynamische ${DYNAMIC_IMPORT_LABEL} is verboden`);
-  if (DYNAMIC_REQUIRE_RE.test(executableScan)) issue(problems, `bron: ${DYNAMIC_REQUIRE_LABEL} is verboden`);
+  if (DYNAMIC_IMPORT_RE.test(executableScan)) issue(problems, `${bron}: dynamische ${DYNAMIC_IMPORT_LABEL} is verboden`);
+  if (DYNAMIC_REQUIRE_RE.test(executableScan)) issue(problems, `${bron}: ${DYNAMIC_REQUIRE_LABEL} is verboden`);
 
   return problems;
 }
+
+const validateOwnSource = (raw: string): string[] => validateSourceImports(raw, 'bron', ALLOWED_STATIC_IMPORTS, 7);
+const validateCheckKitSource = (raw: string): string[] =>
+  validateSourceImports(raw, 'checkKit', CHECKKIT_ALLOWED_STATIC_IMPORTS, 1);
 
 function validateContract(manifestRaw: unknown, oracleRaw: unknown, replayRaw: unknown): string[] {
   const inventory = validateInventory(manifestRaw);
@@ -569,9 +578,9 @@ function expectProductRejected(label: string, envelope: string | ProductEnvelope
   else mutationEvidence.push(`${label}: ROOD — ${problems[0]}`);
 }
 
-function expectSourceRejected(label: string, raw: string): void {
+function expectSourceRejected(label: string, raw: string, validate: (raw: string) => string[] = validateOwnSource): void {
   mutationChecks++;
-  const problems = validateOwnSource(raw);
+  const problems = validate(raw);
   if (problems.length === 0) diffs.push(`${label}: bronmutant werd ten onrechte geaccepteerd`);
   else mutationEvidence.push(`${label}: ROOD — ${problems[0]}`);
 }
@@ -581,6 +590,7 @@ const oracleRaw = readFileSync(join(HERE, 'xer-fidelity-baseline.json'), 'utf8')
 const replayRaw = readFileSync(join(HERE, 'xer-task-replay-public-pin.json'), 'utf8');
 const productV2Raw = readFileSync(join(HERE, 'xer-product-fidelity-baseline-v2.json'), 'utf8');
 const sourceRaw = readFileSync(join(HERE, 'check-xer-corpusless-fidelity-gate.ts'), 'utf8');
+const checkKitRaw = readFileSync(join(HERE, 'checkKit.ts'), 'utf8');
 const manifest = JSON.parse(manifestRaw) as Manifest;
 const oracle = JSON.parse(oracleRaw) as OracleBaseline;
 const replay = JSON.parse(replayRaw) as ReplayPin;
@@ -664,6 +674,7 @@ if (pinMode !== undefined) {
     renameSync(temp, path);
     console.log(`OK  EXPECTED-pins ${next === sourceRaw ? 'ongewijzigd' : 'herschreven'} uit xer-product-fidelity-baseline-v2.json — draai deze check nu zonder OPS_XER_GATE_PINS`);
   }
+  checkVoltooid();
   process.exit(0);
 }
 const firstProductLabel = Object.keys(decodedProductV2.files)[0]!;
@@ -772,6 +783,7 @@ if (singleMutant !== undefined) {
   const problems = mutation.run();
   if (problems.length === 0) {
     console.log(`XX MUTANT ${mutation.id} werd ten onrechte geaccepteerd: ${mutation.label}`);
+    checkVoltooid();
     process.exit(0);
   }
   console.error(`MUTANT ${mutation.id} ROOD: ${mutation.label} — ${problems[0]}`);
@@ -784,6 +796,10 @@ if (singleMutant !== undefined) {
 
   expectSourceRejected('bronmutant met readXER-import wordt afgewezen',
     `${sourceRaw}\nimport { readXER } from '@/services/xer/xerReader';\n`);
+
+  checkPositive('checkKit.ts importeert alleen node:worker_threads en is strikt corpusloos', validateCheckKitSource(checkKitRaw), []);
+  expectSourceRejected('checkKit-mutant met readXER-import wordt afgewezen',
+    `${checkKitRaw}\nimport { readXER } from '@/services/xer/xerReader';\n`, validateCheckKitSource);
 
   const templateExpressionRequireSource = [
     sourceRaw,
@@ -1060,3 +1076,4 @@ if (diffs.length === 0) {
   for (const diff of diffs) console.log(`   XX ${diff}`);
   process.exit(1);
 }
+checkVoltooid();

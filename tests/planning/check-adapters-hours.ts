@@ -24,6 +24,7 @@ import { installDOMParser } from './xmldom-shim';
 import { opsSolveInput } from './legacySolveOptions';
 import { p6SchedulingRulesDiffer } from '@/services/p6SchedulingRules';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
+import { checkVoltooid } from './checkKit';
 
 installDOMParser();
 
@@ -994,6 +995,7 @@ function roundTrip(label: string, tk: Task[], seq: Sequence[], cal: WorkCalendar
 
 if (fails === 0) {
   console.log(`OK  adapters-hours: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  adapters-hours: ${fails}/${checks} checks GEFAALD`);
