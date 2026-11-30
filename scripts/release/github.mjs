@@ -102,6 +102,19 @@ export function wachtOpChecks(ctx, { sha, event, label, stopcode }) {
   return checks;
 }
 
+// De automatische reviewer zet de commitstatus `review`. Main neemt niets aan zonder een groene `review`,
+// dus de release wacht erop. Een `error` is een mislukte reviewrun die de reviewer zelf opnieuw probeert.
+export function wachtOpReview(ctx, { sha, label }) {
+  return wacht(ctx, `${label}: review`, () => {
+    const review = api(ctx, `repos/${ctx.repo}/commits/${sha}/status`)?.statuses?.find(s => s.context === 'review');
+    if (review?.state === 'success') return review;
+    if (review?.state === 'failure') {
+      throw new ReleaseStop('review-nee', `${label}: de reviewer keurt ${sha.slice(0, 12)} niet goed (${review.description}); zie zijn reactie op de PR`);
+    }
+    return undefined;
+  });
+}
+
 export const BEGIN = '<!-- ops-release-script:begin -->';
 export const EIND = '<!-- ops-release-script:end -->';
 

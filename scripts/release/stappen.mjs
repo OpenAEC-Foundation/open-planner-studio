@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { parseVersion } from '../bump-version.js';
 import { DroogStop, ReleaseStop, ReleaseTaak } from './uitkomst.mjs';
-import { api, runs, volgRun, wacht, wachtOfNull, wachtOpChecks, schrijfVerslag } from './github.mjs';
+import { api, runs, volgRun, wacht, wachtOfNull, wachtOpChecks, wachtOpReview, schrijfVerslag } from './github.mjs';
 import { tekstOpdracht, herstelOpdracht, websiteOpdracht, TEKST_PADEN, WEBSITE_TEKST_PADEN, TEKST_TOOLS, WEBSITE_TOOLS } from './agent.mjs';
 
 const MINUUT = 60_000;
@@ -718,12 +718,13 @@ function releasePrKlaarmaken(ctx, { kandidaat, prev, base, afgeschreven }) {
     const { nummer } = pushEnPr(ctx, { pad, branch: prBranch, versie, info });
     const head = ctx.git(['rev-parse', 'HEAD'], { cwd: pad });
     wachtOpChecks(ctx, { sha: head, event: 'pull_request', label: `PR-CI op ${head.slice(0, 12)}`, stopcode: 'pr-ci-rood' });
+    wachtOpReview(ctx, { sha: head, label: `PR #${nummer}` });
     haal(ctx);
     if (ctx.git(['rev-parse', 'origin/main']) !== nuBase) continue;
     if (vergelijkCijfers(ctx, pad, { versie, prev, base: nuBase })) continue;
-    schrijfVerslag(ctx, { nummer, tag: `v${versie}`, kop: 'PR groen; squashmerge', regels: [`PR-head \`${head}\` groen.`, `Basis \`${nuBase}\`.`, ...(info.tekstAntwoord ? [`Tekstagent: ${info.tekstAntwoord}`] : [])] });
+    schrijfVerslag(ctx, { nummer, tag: `v${versie}`, kop: 'PR groen; squashmerge', regels: [`PR-head \`${head}\` groen en goedgekeurd door de reviewer.`, `Basis \`${nuBase}\`.`, ...(info.tekstAntwoord ? [`Tekstagent: ${info.tekstAntwoord}`] : [])] });
     ctx.act(`PR #${nummer} squashmergen op ${head}`, () =>
-      ctx.gh(['pr', 'merge', String(nummer), '--repo', ctx.repo, '--squash', '--admin', '--match-head-commit', head]));
+      ctx.gh(['pr', 'merge', String(nummer), '--repo', ctx.repo, '--squash', '--match-head-commit', head]));
     return { versie, nummer };
   }
 }
