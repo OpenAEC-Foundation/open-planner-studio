@@ -58,6 +58,7 @@ const REPEATS = Number(opt('--repeats', '3'));
 const HEADED = argv.includes('--headed');
 const PARITY = argv.includes('--parity');
 const SKIP = new Set(opt('--skip', '').split(',').filter(Boolean));
+const WHEEL_PHASE_OFFSETS = 8;
 const STEP_TIMEOUT_MS = Number(opt('--step-timeout-s', '900')) * 1000;
 const fileRoute = ['--format', '--model', '--flags'].some(option => argv.includes(option));
 const format = opt('--format', 'ifc');
@@ -208,6 +209,33 @@ const INIT_SCRIPT = `(() => {
     FileSystemWritableFileStream.prototype.close = function () { return origClose.call(this).then(v => { nm.fsaCloseAt = performance.now(); return v; }); };
   }
   const S = () => window.__OPS__.store.getState();
+  const viewportKey = st => st.view.zoom + '|' + st.view.scrollX + '|' + st.view.scrollY;
+  nm.wheelWatch = false;
+  nm.wheelRec = null;
+  window.addEventListener('wheel', e => {
+    if (!nm.wheelWatch || nm.wheelRec || !window.__OPS__) return;
+    nm.wheelRec = { at: e.timeStamp, phaseMs: e.timeStamp - nm.frameRef, keyBefore: viewportKey(S()), viewportAt: null, paintIndex: null };
+  }, { capture: true, passive: true });
+  nm.measureFrame = () => new Promise(resolve => {
+    const stamps = [];
+    const tick = stamp => {
+      stamps.push(stamp);
+      if (stamps.length < 31) { requestAnimationFrame(tick); return; }
+      const gaps = stamps.slice(1).map((v, i) => v - stamps[i]).sort((a, b) => a - b);
+      nm.frameMs = gaps[Math.floor(gaps.length / 2)];
+      resolve(nm.frameMs);
+    };
+    requestAnimationFrame(tick);
+  });
+  nm.armWheel = fraction => new Promise(resolve => {
+    nm.arm('wheel', {});
+    nm.wheelRec = null;
+    nm.wheelWatch = false;
+    requestAnimationFrame(stamp => {
+      nm.frameRef = stamp;
+      setTimeout(() => { nm.wheelWatch = true; resolve(); }, fraction * nm.frameMs);
+    });
+  });
   // Store-voorwaarden: de subscription in arm() noteert het EERSTE moment dat ze waar zijn
   // (synchroon binnen de store-update, dus vóór React en vóór de tekening).
   const storeConds = {
@@ -223,6 +251,12 @@ const INIT_SCRIPT = `(() => {
     store: a => nm.storeAt != null && (!a.paint || !!paintAfter(nm.storeAt)),
     levelApplied: () => nm.storeAt != null && nm.cpmAt != null && !!paintAfterCpm(),
     paint: a => nm.paintLog.length > a.p0 && nm.paintLog[a.p0].e != null,
+    wheelDrawn: () => {
+      const w = nm.wheelRec;
+      if (!w || w.viewportAt == null) return false;
+      const p = nm.paintLog[w.paintIndex];
+      return !!p && p.e != null;
+    },
     levelDone: () => {
       const d = document.querySelector('[role="dialog"]');
       if (!d || d.querySelector('[role="status"]')) return false;
@@ -252,6 +286,12 @@ const INIT_SCRIPT = `(() => {
             nm.cpmAt = performance.now();
             nm.cpmPaintIndex = nm.paintLog.length;
           }
+        } else if (kind === 'wheel') {
+          const w = nm.wheelRec;
+          if (w && w.viewportAt == null && viewportKey(st) !== w.keyBefore) {
+            w.viewportAt = performance.now();
+            w.paintIndex = nm.paintLog.length;
+          }
         } else if (nm.storeAt == null && storeConds[kind](st, a)) nm.storeAt = performance.now();
       });
     }
@@ -267,8 +307,12 @@ const INIT_SCRIPT = `(() => {
       try { ok = conds[name](a); } catch {}
       if (ok) {
         const p = name === 'levelApplied' ? paintAfterCpm()
-          : name === 'paint' ? nm.paintLog[a.p0] : (nm.storeAt != null ? paintAfter(nm.storeAt) : null);
-        resolve({ hit: performance.now(), storeAt: nm.storeAt, cpmAt: nm.cpmAt, paintStart: p ? p.s : null, paintEnd: p ? p.e : null });
+          : name === 'paint' ? nm.paintLog[a.p0]
+          : name === 'wheelDrawn' ? nm.paintLog[nm.wheelRec.paintIndex]
+          : (nm.storeAt != null ? paintAfter(nm.storeAt) : null);
+        const wheel = name === 'wheelDrawn' ? { at: nm.wheelRec.at, phaseMs: nm.wheelRec.phaseMs, viewportAt: nm.wheelRec.viewportAt } : null;
+        if (name === 'wheelDrawn') nm.wheelWatch = false;
+        resolve({ hit: performance.now(), storeAt: nm.storeAt, cpmAt: nm.cpmAt, paintStart: p ? p.s : null, paintEnd: p ? p.e : null, wheel });
         return;
       }
       if (performance.now() - start > timeoutMs) { resolve(null); return; }
@@ -402,25 +446,36 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex, recordProg
       const canvas = page.getByTestId('gantt-primary-canvas');
       const box = await canvas.boundingBox();
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      const frameMs = await ev(() => window.__nm.measureFrame());
       const steps = async (n, dy, shift) => {
-        const lat = []; const render = []; let missed = 0;
+        const lat = []; const render = []; const wait = []; const phases = []; let missed = 0;
         if (shift) await page.keyboard.down('Shift');
         for (let i = 0; i < n; i++) {
-          const { p0 } = await arm();
+          await ev(fraction => window.__nm.armWheel(fraction), (i % WHEEL_PHASE_OFFSETS) / WHEEL_PHASE_OFFSETS);
           await page.mouse.wheel(0, dy);
-          const hit = await until('paint', { p0 }, 3000);
-          if (!hit) { missed++; continue; }
-          const input = await ev(() => window.__nm.input.wheel);
-          lat.push(hit.paintEnd - input);
+          const hit = await until('wheelDrawn', {}, 3000);
+          if (!hit?.wheel) { missed++; continue; }
+          lat.push(hit.paintEnd - hit.wheel.at);
           render.push(hit.paintEnd - hit.paintStart);
+          wait.push(hit.wheel.viewportAt - hit.wheel.at);
+          phases.push(((hit.wheel.phaseMs % frameMs) + frameMs) % frameMs / frameMs);
         }
         if (shift) await page.keyboard.up('Shift');
-        return { lat, render, missed };
+        return { lat, render, wait, phases, missed };
       };
+      const phaseQuarterMedians = st => [0, 1, 2, 3].map(quarter => {
+        const inQuarter = st.lat.filter((_, i) => Math.min(3, Math.floor(st.phases[i] * 4)) === quarter);
+        return inQuarter.length ? r1(pct(inQuarter, 0.5)) : null;
+      });
       const pack = st => ({
-        steps: st.lat.length, noPaint: st.missed,
+        steps: st.lat.length, noViewportDraw: st.missed, frameIntervalMs: r1(frameMs),
         frameMedianMs: r1(pct(st.lat, 0.5)), frameP95Ms: r1(pct(st.lat, 0.95)), frameMaxMs: r1(Math.max(...st.lat)),
+        wheelToViewportMedianMs: r1(pct(st.wait, 0.5)),
         renderMedianMs: r1(pct(st.render, 0.5)), renderMaxMs: r1(Math.max(...st.render)),
+        ...Object.fromEntries(phaseQuarterMedians(st).map((median, quarter) => [`frameMedianPhaseQ${quarter + 1}Ms`, median])),
+        wheelSteps: st.lat.map((ms, i) => ({
+          phase: Math.round(st.phases[i] * 100) / 100, ms: r1(ms), toViewportMs: r1(st.wait[i]), renderMs: r1(st.render[i]),
+        })),
       });
       const t0 = await ev(() => performance.now());
       const scroll = await steps(30, 300, true);
@@ -433,7 +488,10 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex, recordProg
       const t2 = await ev(() => performance.now());
       r.phases.scroll = { ok: scroll.lat.length > 0, ...pack(scroll), scrollYAfter: r1(yAfter), longestTaskMs: r1(await longest(t0, t1)) };
       r.phases.zoom = { ok: zoomIn.lat.length + zoomOut.lat.length > 0,
-        ...pack({ lat: [...zoomIn.lat, ...zoomOut.lat], render: [...zoomIn.render, ...zoomOut.render], missed: zoomIn.missed + zoomOut.missed }),
+        ...pack({
+          lat: [...zoomIn.lat, ...zoomOut.lat], render: [...zoomIn.render, ...zoomOut.render],
+          wait: [...zoomIn.wait, ...zoomOut.wait], phases: [...zoomIn.phases, ...zoomOut.phases], missed: zoomIn.missed + zoomOut.missed,
+        }),
         longestTaskMs: r1(await longest(t1, t2)) };
       r.viewAfterInteraction = await ev(() => { const v = window.__OPS__.store.getState().view; return { zoom: v.zoom, scrollY: v.scrollY }; });
     }
@@ -696,9 +754,11 @@ const ROWS = [
   ['open', 'storeMs', 'Openen: bestand gekozen → taken in de store'],
   ['scroll', 'frameMedianMs', 'Verticaal scrollen (Shift+wiel): wiel → tekening klaar, mediaan per stap'],
   ['scroll', 'frameP95Ms', 'Verticaal scrollen: p95 per stap'],
+  ['scroll', 'wheelToViewportMedianMs', 'Verticaal scrollen: wiel → nieuwe viewport in de store, mediaan'],
   ['scroll', 'renderMedianMs', 'Verticaal scrollen: duur van één Gantt-tekening, mediaan'],
   ['zoom', 'frameMedianMs', 'Zoomen (wiel): wiel → tekening klaar, mediaan per stap'],
   ['zoom', 'frameP95Ms', 'Zoomen: p95 per stap'],
+  ['zoom', 'wheelToViewportMedianMs', 'Zoomen: wiel → nieuwe viewport in de store, mediaan'],
   ['zoom', 'renderMedianMs', 'Zoomen: duur van één Gantt-tekening, mediaan'],
   ['f5', 'ms', 'F5: toets → Gantt getekend'],
   ['f5', 'storeMs', 'F5: toets → nieuw rekenresultaat in de store'],

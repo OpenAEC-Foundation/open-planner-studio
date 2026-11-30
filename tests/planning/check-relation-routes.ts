@@ -8,6 +8,7 @@ import {
   chainOrder,
   linkTasksInChain,
   requestRelationAssign,
+  ribbonLinkSelectionOfStoreSnapshot,
   selectionInView,
 } from '@/state/relationActions';
 import { SHORTCUTS } from '@/hooks/keyboard/shortcutRegistry';
@@ -503,6 +504,34 @@ function expectRefused(label: string, depth: number, cycle: string, parents: Rec
   eq('13.25 een kader rond de onderste B, dan Shift A', S().selectedTaskIds.map(name), ['A', 'D', 'C', 'B']);
   eq('13.27 A en D liggen vast', chainOrder(S().viewRows, [d, a])?.map(name), ['A', 'D']);
   eq('13.28 B voor én na D ligt niet vast', chainOrder(S().viewRows, [d, b]), null);
+  S().selectTasks([d, b], false);
+  ok('13.28a rijen en selectie in de store zijn bevroren, dus de lintkeuze mag ze onthouden',
+    Object.isFrozen(S().viewRows) && Object.isFrozen(S().selectedTaskIds));
+  const ribbon = () => ribbonLinkSelectionOfStoreSnapshot(S());
+  eq('13.28b het lint ziet dat B voor én na D niet vastligt', ribbon(), { inView: true, chainOrderFixed: false });
+  ok('13.28c een tweede vraag op dezelfde stand geeft hetzelfde antwoord terug', ribbon() === ribbon());
+  S().selectTasks([d, a], false);
+  eq('13.28d een andere selectie op dezelfde rijen ligt wel vast', ribbon(), { inView: true, chainOrderFixed: true });
+  S().selectTasks([d, b], false);
+  eq('13.28e terug naar B en D ligt weer niet vast', ribbon(), { inView: true, chainOrderFixed: false });
+  let rowReads = 0;
+  const countedRows = new Proxy(S().viewRows, {
+    get(target, key, receiver) {
+      rowReads++;
+      return Reflect.get(target, key, receiver);
+    },
+  });
+  S().selectTask(d, false);
+  eq('13.28f met één gekozen taak kijkt het lint niet naar de rijen',
+    [ribbonLinkSelectionOfStoreSnapshot({ ...S(), viewRows: countedRows }), rowReads], [{ inView: true, chainOrderFixed: true }, 0]);
+  S().selectTasks([d, b], false);
+  const twoChosen = { ...S(), viewRows: countedRows };
+  ribbonLinkSelectionOfStoreSnapshot(twoChosen);
+  const readsOnFirstAsk = rowReads;
+  ribbonLinkSelectionOfStoreSnapshot(twoChosen);
+  ribbonLinkSelectionOfStoreSnapshot({ ...twoChosen, ui: { ...twoChosen.ui } });
+  ok(`13.28g bij twee gekozen taken leest het lint de rijen één keer per stand (${readsOnFirstAsk}, daarna ${rowReads})`,
+    readsOnFirstAsk > 0 && rowReads === readsOnFirstAsk);
   clearNotes();
   const chainBefore = S().sequences.length;
   eq('13.29 dan legt Ctrl+F2 niets', linkTasksInChain([b, d]), []);
@@ -690,6 +719,14 @@ function expectRefused(label: string, depth: number, cycle: string, parents: Rec
     eq('13.55 en meldt waarom', notes().map(n => n.key), ['notifications.relationChainOrderUnclear']);
     eq('13.56 geen relatie erbij', S().sequences.length, before);
     eq('13.57 één ruitje en de taak eronder liggen wel vast', chainOrder(S().viewRows, [na, laat]), [laat, na]);
+    const looseRows = S().viewRows.map(row => row.kind === 'milestones' ? { ...row, tasks: [...row.tasks] } : row);
+    const looseRun = looseRows.find(row => row.kind === 'milestones');
+    const loose = { selectedTaskIds: [vroeg, na], viewRows: looseRows };
+    ok('13.58 Vroeg en Na staan in een losse rijlijst in beeld', selectionInView(loose));
+    eq('13.59 en liggen daar op volgorde', chainOrder(looseRows, [vroeg, na]), [vroeg, na]);
+    if (looseRun?.kind === 'milestones') looseRun.tasks.splice(looseRun.tasks.findIndex(task => task.id === vroeg), 1);
+    ok('13.60 haalt iemand Vroeg uit de reeksrij van die lijst, dan staat Vroeg niet meer in beeld', !selectionInView(loose));
+    eq('13.61 en telt alleen Na nog mee voor de volgorde', chainOrder(looseRows, [vroeg, na]), [na]);
   }
 }
 

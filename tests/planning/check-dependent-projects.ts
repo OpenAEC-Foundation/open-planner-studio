@@ -271,7 +271,7 @@ await (async () => {
 
 {
   const read = (p: string) => readFileSync(p, 'utf8');
-  const slice = read('src/state/slices/fileSlice.ts');
+  const slice = read('src/state/slices/fileSlice/saveFlow.ts');
   eq('8a fileSlice vraagt het op precies twee plekken', (slice.match(/await settleDependentAnchors\(\)/g) ?? []).length, 2);
   const writeStart = slice.indexOf('const writeActiveDocument');
   const asStart = slice.indexOf('const saveActiveDocumentAs');

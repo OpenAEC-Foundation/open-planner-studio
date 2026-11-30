@@ -836,7 +836,8 @@ eq('28 unieke wbs_id is tie-breaker, onafhankelijk van bronhussel',
       xerProjectCode(result.xer)),
     documentTitle(null, result.project.name, xerProjectCode(result.xer)));
   eq('46 bestandsnaambasis niet-XER ongewijzigd', documentFileBase('Brug'), 'Brug');
-  const fileSliceSrc = readFileSync(new URL('../../src/state/slices/fileSlice.ts', import.meta.url), 'utf8');
+  const fileSliceSrc = ['shared.ts', 'saveFlow.ts', 'exportImport.ts', 'index.ts']
+    .map((f) => readFileSync(new URL(`../../src/state/slices/fileSlice/${f}`, import.meta.url), 'utf8')).join('\n');
   eq('47 fileSlice: geen kale projectFileBase(project.name) als opslaanvoorstel',
     /projectFileBase\(\s*state\.project\.name/.test(fileSliceSrc) || !/suggestedFileBase\(state\)/.test(fileSliceSrc)
       || !/documentFileBase\(s\.project\.name,\s*documentProjectCode\(s\.project,\s*s\.xerImportMetadata\)\)/.test(fileSliceSrc),
