@@ -4,7 +4,7 @@
 // iconenlicentie open in issue #15 daar). Hoofdkleur `currentColor`, accent `var(--icon-accent)`.
 
 /** Eén tekenonderdeel: soort (0 = lijn met ronde kappen, 1 = vlak evenodd), kleur (0 = hoofd, 1 = accent), pad. */
-export type IconPart = readonly [kind: 0 | 1, tone: 0 | 1, d: string];
+type IconPart = readonly [kind: 0 | 1, tone: 0 | 1, d: string];
 
 /** Eén master (16 of 24 px): lijndikte en onderdelen in tekenvolgorde. */
 export interface IconMaster { readonly w: number; readonly parts: readonly IconPart[]; }

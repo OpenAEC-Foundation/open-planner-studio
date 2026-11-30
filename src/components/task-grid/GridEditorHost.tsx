@@ -14,7 +14,7 @@ export interface GridEditorInputProps {
   onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
 }
 
-export interface GridEditorHostProps {
+interface GridEditorHostProps {
   cell: GridCellAddress;
   error?: DataGridError;
   onCancel: () => void;

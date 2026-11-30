@@ -39,7 +39,7 @@ export function readAccentColor(): string {
   return getComputedStyle(document.documentElement).getPropertyValue('--theme-accent').trim() || '#F59E0B';
 }
 
-export interface UseCanvasLayerOptions {
+interface UseCanvasLayerOptions {
   canvasRef: RefObject<HTMLCanvasElement | null>;
   containerRef: RefObject<HTMLElement | null>;
   containerNode?: HTMLElement | null;

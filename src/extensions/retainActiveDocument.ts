@@ -49,7 +49,7 @@ function mergeCustomTaskTypes(
   ];
 }
 
-export type ActiveDocument = Pick<AppState,
+type ActiveDocument = Pick<AppState,
   'project' | 'tasks' | 'sequences' | 'assignments' | 'customTaskTypes' | 'calendars' | 'baselines' | 'activeBaselineId' | 'activityCodeTypes' | 'customFieldDefs' | 'ifcGlobalIds'
   | 'ifcLiteralCalendarIds' | 'xerImportMetadata'>;
 
@@ -96,7 +96,7 @@ export function retainActiveDocument(loaded: ImportResult, active: ActiveDocumen
   });
 }
 
-export function cleanDanglingReferences(loaded: ImportResult): ImportResult {
+function cleanDanglingReferences(loaded: ImportResult): ImportResult {
   const calendarIds = new Set([loaded.calendar.id, ...(loaded.resourceCalendars ?? []).map((c) => c.id)]);
   const known = (id: string | undefined) => !id || calendarIds.has(id);
   return {

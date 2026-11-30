@@ -12,7 +12,7 @@ import type {
 import { isRecord } from '@/utils/guards';
 import { KNOWN_PERMISSIONS } from './permissions';
 
-export type ManifestParseMode = 'fresh' | 'stored-legacy';
+type ManifestParseMode = 'fresh' | 'stored-legacy';
 
 export const EXTENSION_LIMITS = {
   id: 128,

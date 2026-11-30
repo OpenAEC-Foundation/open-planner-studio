@@ -53,7 +53,7 @@ export function cancelPendingEnable(id: string): boolean {
   return true;
 }
 
-export const EXTENSION_ONLOAD_TIMEOUT_MS = 15_000;
+const EXTENSION_ONLOAD_TIMEOUT_MS = 15_000;
 
 function withOnLoadTimeout(work: Promise<void> | void, id: string, timeoutMs: number): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -96,7 +96,7 @@ export async function removeExtensionFromDb(key: IDBValidKey): Promise<void> {
   });
 }
 
-export interface RawStoredExtension {
+interface RawStoredExtension {
   storageKey: IDBValidKey;
   value: unknown;
 }
@@ -114,7 +114,7 @@ function bytesToHex(bytes: Uint8Array): string {
   return hex;
 }
 
-export function encodeIdbKey(key: IDBValidKey): string {
+function encodeIdbKey(key: IDBValidKey): string {
   if (typeof key === 'string') {
     const bytes = new TextEncoder().encode(key);
     return `s${bytes.byteLength}:${bytesToHex(bytes)}`;

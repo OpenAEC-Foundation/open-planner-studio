@@ -23,7 +23,7 @@ export const FILTER_SORT_BUILTIN_KEYS: BuiltinFieldKey[] = [
 
 export const GROUP_BUILTIN_KEYS: BuiltinFieldKey[] = ['wbsCode', 'taskType'];
 
-export const FILTER_ONLY_BUILTIN_KEYS: BuiltinFieldKey[] = ['activeDuring'];
+const FILTER_ONLY_BUILTIN_KEYS: BuiltinFieldKey[] = ['activeDuring'];
 
 function fieldKey(field: FieldRef): string {
   switch (field.src) {
@@ -39,7 +39,7 @@ export function fieldsEqual(a: FieldRef, b: FieldRef): boolean {
   return fieldKey(a) === fieldKey(b);
 }
 
-export function fullFieldList(ctx: FieldCatalogCtx): FieldRef[] {
+function fullFieldList(ctx: FieldCatalogCtx): FieldRef[] {
   return [
     ...FILTER_SORT_BUILTIN_KEYS.map((key): FieldRef => ({ src: 'builtin', key })),
     ...ctx.activityCodeTypes.map((t): FieldRef => ({ src: 'activityCode', typeId: t.id })),
@@ -113,7 +113,7 @@ export function fieldOptions(
   });
 }
 
-export type FieldKind = 'text' | 'number' | 'date' | 'boolean' | 'select' | 'multiselect' | 'activePeriod';
+type FieldKind = 'text' | 'number' | 'date' | 'boolean' | 'select' | 'multiselect' | 'activePeriod';
 
 export function fieldKind(field: FieldRef, ctx: FieldCatalogCtx): FieldKind {
   if (field.src === 'builtin') {

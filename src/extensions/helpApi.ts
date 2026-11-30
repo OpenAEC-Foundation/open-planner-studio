@@ -6,11 +6,11 @@ import type { ExtensionHostBinding } from './extensionApi';
 import { validateGuide } from './guideModel';
 import { startGuideSession, stopGuideSession } from './guideRuntime';
 
-export interface AlreadyNotifiedError extends Error {
+interface AlreadyNotifiedError extends Error {
   alreadyNotified: true;
 }
 
-export function isAlreadyNotified(error: unknown): boolean {
+function isAlreadyNotified(error: unknown): boolean {
   return typeof error === 'object' && error !== null
     && (error as Partial<AlreadyNotifiedError>).alreadyNotified === true;
 }
@@ -30,7 +30,7 @@ function imageType(path: string): string {
   return IMAGE_TYPES[ext] ?? 'application/octet-stream';
 }
 
-export interface HelpApiContext {
+interface HelpApiContext {
   extensionId: string;
   assets: Record<string, Uint8Array> | undefined;
   document: AppStoreContext;
