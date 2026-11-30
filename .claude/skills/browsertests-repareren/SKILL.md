@@ -118,10 +118,11 @@ Volg [CI herstellen](../release/referentie.md#ci-herstellen), stap 2 tot en met 
 hierboven. Verder geldt dit:
 
 - Branch `fix/browsertests-<datum>-<onderwerp>` vanaf vers opgehaalde `origin/main`. De kleinste fix, één oorzaak per PR.
-- Zet meteen het label, zodat de PR de hele set draait. `gh pr edit --add-label` faalt in deze repo:
+- Zet meteen het label `browsertests`, zodat de PR de hele set draait, en het label `zelf-mergen`: dan merget de
+  reviewer de PR niet, maar deze job, binnen zijn tijd. `gh pr edit --add-label` faalt in deze repo:
 
   ```bash
-  gh api "repos/$REPO/issues/$PR/labels" -f 'labels[]=browsertests'
+  gh api "repos/$REPO/issues/$PR/labels" -f 'labels[]=browsertests' -f 'labels[]=zelf-mergen'
   ```
 
 - Registreer de PR bij T3 en noem hem in het issue.
@@ -130,8 +131,8 @@ hierboven. Verder geldt dit:
   in `knownbugs.md`.
 - Markeer de PR als klaar. De automatische reviewer leest hem na zodra de PR-CI groen is; zijn oordeel is de status
   `review`. Fix wat hij onder "To fix in this pull request" zet, in dezelfde PR.
-- Is `review` groen, dan merget GitHub de PR zelf. `--admin` werkt niet meer op main. Een PR die als concept
-  staat, merget niet; daarmee houdt de job zich aan de stoptijd (zie *Stoppen om 14:00*).
+- Merge zelf, en alleen vóór 14:00: met groene PR-CI en een groene `review` op dezelfde head,
+  `gh pr merge "$PR" --repo "$REPO" --merge --match-head-commit "$HEAD"`. `--admin` werkt niet meer op main.
 - Hapert een andere test op de fix-PR: die telt ook als rood. Neem hem mee in deze job.
 - Wacht op de groene `ci.yml`-pushrun op de merge-SHA. Rood: herstel dit op dezelfde manier.
 
@@ -146,9 +147,8 @@ fix-PR's, reviews, VERVOLG en de bewijsrun.
 
 ## Stoppen om 14:00
 
-Doe geen nieuwe merge of dispatch meer. Zet elke open fix-PR terug op concept
-(`gh pr ready <nr> --repo "$REPO" --undo`), zodat hij na de stop niet alsnog merget. Open fix-PR's blijven staan;
-de volgende reparatie markeert ze weer als klaar. Schrijf de stand in het issue. Het issue blijft
+Doe geen nieuwe merge of dispatch meer. Open fix-PR's blijven staan; door het label `zelf-mergen` merget niemand
+ze na de stop. Schrijf de stand in het issue. Het issue blijft
 open. Zet bovenaan het eindrapport wat er nog rood is, voor Ethan. De volgende reparatie hervat dit werk: de
 ochtendtaak (zie *Taken die nu draaien*), de eerstvolgende dag van maandag tot en met zaterdag om 08:00.
 Zaterdag na 23:50 en op zondag werkt niemand; een reparatie die dan nog openstaat, wacht tot maandag 08:00, en de
@@ -231,8 +231,8 @@ draaien groen, dan is hij nog niet gerepareerd: maak de test of de code stabiel,
 Geen test overslaan, geen check verzwakken, geen retries erbij om het rood te verbergen.
 Zet VERVOLG-punten in knownbugs.md op de fixbranch vóór je de fix-PR als klaar markeert; wat de reviewer al in een
 vervolg-issue zet, niet nog eens. Markeer de fix-PR dan als klaar. De automatische reviewer leest hem na; fix wat hij
-onder "To fix in this pull request" zet, in dezelfde PR. Is de status review groen, dan merget GitHub de PR zelf.
-Delegeer niets. Om 14:00 zet je elke open fix-PR terug op concept (gh pr ready <nr> --undo).
+onder "To fix in this pull request" zet, in dezelfde PR. De fix-PR krijgt ook het label zelf-mergen; merge hem
+zelf vóór 14:00, met groene PR-CI en groene review op dezelfde head, met --merge --match-head-commit. Delegeer niets.
 Start na de laatste merge de browserrun op main opnieuw en bewijs dat hij groen is. Dat is het einde van de job.
 Geen tag, geen release, geen andere releasestappen. Kom niet aan de gate in release.yml.
 Draai zo min mogelijk lokaal. De browsersuite draait in CI, niet op aia. Volg de Node-grenzen uit de skill.

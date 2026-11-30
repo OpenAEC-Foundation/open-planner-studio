@@ -194,7 +194,8 @@ maak geen dubbele PR. Een al verbruikte rerunpoging begint na een weekwissel nie
    Een lokale releasepoort krijgt dezelfde kleinste fix en review; zonder run valt alleen de rerun weg.
 
 De release-PR zelf merget het script: het wacht na de groene PR-CI op een groene `review` en squasht dan, zonder
-`--admin`. De reviewer laat elke PR met een titel die begint met `Release v` aan het script of de release-thread.
+`--admin`. De reviewer laat elke PR met een titel die begint met `Release v`, of met het label `zelf-mergen`, aan
+het script of de thread die hem maakte.
 
 ### Herstel na de tag
 
