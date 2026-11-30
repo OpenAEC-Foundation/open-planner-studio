@@ -186,6 +186,17 @@ await check('uitvoer van vóór de fix met een andere naam voor de bewaarde dév
   assert.equal(reopened.project.description, 'andere naam voor de bewaarde développeur', 'na heropenen staat de bewerking erin');
 });
 
+const RealDate = globalThis.Date;
+const shiftedClock = (ms: number) => class extends RealDate {
+  constructor(...a: unknown[]) { if (a.length === 0) super(RealDate.now() + ms); else super(...(a as [number])); }
+  static now(): number { return RealDate.now() + ms; }
+} as unknown as DateConstructor;
+const saveLater = async (opened: Opened, ms: number) => {
+  globalThis.Date = shiftedClock(ms);
+  try { return await save(opened); } finally { globalThis.Date = RealDate; }
+};
+const PLUS_30_DAGEN = 30 * 86_400_000;
+
 await check('uitvoer van vóór de fix met het duplicaat ook als LastModifyingApplication: de writer schrijft eigen records, zoals main', async () => {
   const lastModifying = OUD_DUBBEL.replace("#9282=IFCOWNERHISTORY(#9279,#9281,$,.NOCHANGE.,$,$,$,1794225600);",
     "#9282=IFCOWNERHISTORY(#9279,#9281,$,.MODIFIED.,1794225600,#9279,#9281,1794225600);");
@@ -196,7 +207,7 @@ await check('uitvoer van vóór de fix met het duplicaat ook als LastModifyingAp
   assert.equal(cls.classes[index.chunkOf('9281')], 1, 'het duplicaat #9281 is P');
   assert.equal(index.refAt(index.chunkOf('9282'), 6), index.chunkOf('9281'), '#9282 noemt #9281 als LastModifyingApplication');
   opened.store.getState().setProject({ description: 'wijzigingsgeschiedenis in de owner history' });
-  const prepared = await save(opened);
+  const prepared = await saveLater(opened, PLUS_30_DAGEN);
   writeIfcPair('oud-dubbel-lastmodifying', 'bron', source.bytes, prepared.bytes);
   const outApps = opsAppLines(prepared.bytes);
   assert.equal(outApps.length, 2, 'de bewaarde #5 en het eigen record van de writer staan er allebei, zoals op main');
@@ -214,6 +225,81 @@ await check('uitvoer van vóór de fix met het duplicaat ook als LastModifyingAp
   assert(outApps.some(l => l.startsWith(`#${ownerApp}=`)), 'dat eigen record staat in de uitvoer');
   assert.equal(lineOf(prepared.bytes, 9282), lineOf(source.bytes, 9282),
     'de wijzigingsgeschiedenis van #9282 (ChangeAction, LastModifiedDate, LastModifyingUser, LastModifyingApplication #9281) is bewaard');
+  assert(!decode(prepared.bytes).includes('1796817600'), 'de schrijfklok 30 dagen later staat nergens in de uitvoer');
+});
+
+const LAST_MODIFYING = OUD_DUBBEL.replace("#9282=IFCOWNERHISTORY(#9279,#9281,$,.NOCHANGE.,$,$,$,1794225600);",
+  "#9282=IFCOWNERHISTORY(#9279,#9281,$,.MODIFIED.,1794225600,#9279,#9281,1794225600);");
+
+await check('met de klok 30 dagen later: de meegevoerde history houdt haar CreationDate en alle velden van de bron', async () => {
+  const opened = await openInStore(encode(LAST_MODIFYING));
+  const source = opened.store.getState().ifcSource!;
+  opened.store.getState().setProject({ description: 'opgeslagen 30 dagen na de bron' });
+  const prepared = await saveLater(opened, PLUS_30_DAGEN);
+  assert.equal(prepared.foreignChanges, undefined);
+  for (const id of [9277, 9278, 9279, 9280, 9281, 9282]) {
+    assert.equal(lineOf(prepared.bytes, id), lineOf(source.bytes, id), `#${id} is byte-gelijk aan de bron`);
+  }
+  assert.match(lineOf(prepared.bytes, 9282)!, /,1794225600\);$/, 'CreationDate van #9282 is die van de bron, niet de schrijfklok');
+  assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+  const reopened = await openForeign(prepared.bytes);
+  assert.equal(reopened.project.description, 'opgeslagen 30 dagen na de bron', 'na heropenen staat de bewerking erin');
+  opened.store.setState(s => { s.ifcSource = castDraft(prepared.source); });
+  const again = await saveLater(opened, PLUS_30_DAGEN);
+  assert.deepEqual(again.bytes, prepared.bytes, 'een tweede opslag zonder nieuwe bewerking verandert niets');
+});
+
+await check('auteur wijzigen: de historische persoon en organisatie van de history blijven byte-gelijk', async () => {
+  const opened = await openInStore(encode(LAST_MODIFYING));
+  const source = opened.store.getState().ifcSource!;
+  opened.store.getState().setProject({ author: 'New auteur' });
+  const prepared = await saveLater(opened, PLUS_30_DAGEN);
+  for (const id of [9277, 9278, 9279, 9281, 9282]) {
+    assert.equal(lineOf(prepared.bytes, id), lineOf(source.bytes, id), `#${id} is byte-gelijk aan de bron`);
+  }
+  assert.equal(lineOf(prepared.bytes, 9277), `#9277=IFCPERSON($,'Contractor',$,$,$,$,$,$);`,
+    'de persoon waar LastModifyingUser/OwningUser naar wijst houdt de historische naam');
+  assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+  const reopened = await openForeign(prepared.bytes);
+  assert.equal(reopened.project.author, 'New auteur', 'na heropenen staat de nieuwe auteur erin (uit de projectinstellingen)');
+});
+
+await check('alleen het bedrijf wijzigen: de historische organisatie van de history blijft byte-gelijk', async () => {
+  const opened = await openInStore(encode(LAST_MODIFYING));
+  const source = opened.store.getState().ifcSource!;
+  opened.store.getState().setProject({ company: 'Nieuw bedrijf BV' });
+  const prepared = await saveLater(opened, PLUS_30_DAGEN);
+  for (const id of [9277, 9278, 9279, 9281, 9282]) {
+    assert.equal(lineOf(prepared.bytes, id), lineOf(source.bytes, id), `#${id} is byte-gelijk aan de bron`);
+  }
+  assert.equal(lineOf(prepared.bytes, 9278), `#9278=IFCORGANIZATION($,'Van Dijk Construction BV',$,$,$);`,
+    'de organisatie waar de history naar wijst houdt de historische naam');
+  assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+  const reopened = await openForeign(prepared.bytes);
+  assert.equal(reopened.project.company, 'Nieuw bedrijf BV', 'na heropenen staat het nieuwe bedrijf erin (uit de projectinstellingen)');
+});
+
+await check('een aparte historische bewerker via LastModifyingUser (#1463): een description-only save lukt en bewaart haar records', async () => {
+  const historical = withLines(LAST_MODIFYING.replace("#9282=IFCOWNERHISTORY(#9279,#9281,$,.MODIFIED.,1794225600,#9279,#9281,1794225600);",
+    "#9282=IFCOWNERHISTORY(#9279,#9281,$,.MODIFIED.,1794225600,#9292,#9281,1794225600);"), [
+    "#9290=IFCPERSON($,'Historische bewerker',$,$,$,$,$,$);",
+    "#9291=IFCORGANIZATION($,'Historisch bedrijf BV',$,$,$);",
+    "#9292=IFCPERSONANDORGANIZATION(#9290,#9291,$);",
+  ]);
+  const opened = await openInStore(encode(historical));
+  const source = opened.store.getState().ifcSource!;
+  const index = scanForeignStep(source.bytes);
+  assert.equal(index.refAt(index.chunkOf('9282'), 5), index.chunkOf('9292'), '#9282 noemt #9292 als LastModifyingUser');
+  opened.store.getState().setProject({ description: 'alleen de omschrijving bewerkt' });
+  const prepared = await saveLater(opened, PLUS_30_DAGEN);
+  writeIfcPair('oud-dubbel-historische-bewerker', 'bron', source.bytes, prepared.bytes);
+  for (const id of [9277, 9278, 9279, 9281, 9282, 9290, 9291, 9292]) {
+    assert.equal(lineOf(prepared.bytes, id), lineOf(source.bytes, id), `#${id} is byte-gelijk aan de bron`);
+  }
+  assert.match(lineOf(prepared.bytes, 9282)!, /,#9292,#9281,1794225600\);$/, 'LastModifyingUser van #9282 wijst nog naar #9292');
+  assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+  const reopened = await openForeign(prepared.bytes);
+  assert.equal(reopened.project.description, 'alleen de omschrijving bewerkt', 'na heropenen staat de bewerking erin');
 });
 
 await check('een verweesde OPS-applicatie in het model wordt niet hergebruikt', async () => {

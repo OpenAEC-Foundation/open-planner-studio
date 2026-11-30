@@ -392,6 +392,34 @@ export function mergeIdPlan(index: StepIndex, cls: Classification, stepIds: Read
   // Ook een vast id buiten D (het project als het P is) mag de reeks niet uitgeven.
   for (const id of keep.values()) reserved.add(id);
   if (appSourceId !== undefined) reserved.add(appSourceId);
+  let carriedHistory = -1;
+  const historyExtras: number[] = [];
+  const workPlan = cls.selection.workPlan;
+  const planHistory = workPlan >= 0 ? index.refAt(workPlan, 1) : -1;
+  if (planHistory >= 0 && index.isEntity(planHistory) && index.type(planHistory) === 'IFCOWNERHISTORY' && isP(planHistory)) {
+    carriedHistory = planHistory;
+    const chain: number[] = [];
+    const seen = new Set<number>();
+    const walk = (c: number): void => {
+      if (c < 0 || seen.has(c) || !index.isEntity(c) || !isP(c)) return;
+      seen.add(c);
+      chain.push(c);
+      for (let k = 0; k < index.argCount(c); k++) for (const t of index.refsAt(c, k)) walk(t);
+    };
+    walk(planHistory);
+    const covered = new Set<number>();
+    const walkCovered = (c: number): void => {
+      if (c < 0 || covered.has(c) || !index.isEntity(c) || !isP(c)) return;
+      covered.add(c);
+      for (let k = 0; k < index.argCount(c); k++) for (const t of index.refsAt(c, k)) walkCovered(t);
+    };
+    walkCovered(index.refAt(planHistory, 0));
+    walkCovered(index.refAt(planHistory, 1));
+    for (const c of chain) {
+      reserved.add(sid(c));
+      if (c !== planHistory && !covered.has(c)) historyExtras.push(c);
+    }
+  }
   // De koppen van de eigen baselines (D) staan niet in `stepIds`; ze houden hun id via hun GlobalId. Een GlobalId dat
   // twee koppen delen, telt niet: dan is niet te zeggen welke kop bij welke baseline hoort.
   const baselineHeads = new Map<string, number>();
@@ -408,6 +436,7 @@ export function mergeIdPlan(index: StepIndex, cls: Classification, stepIds: Read
     keep, firstId: maxNonP + 1, reserved, baselineHeads,
     ...(projectIsP || projectChunk < 0 ? {} : { projectSourceId: sid(projectChunk) }),
     ...(appSourceId !== undefined ? { appSourceId } : {}),
+    ...(carriedHistory >= 0 ? { carriedHistory, historyExtras } : {}),
   };
   return { plan, keep, bySource, reserved, baselineHeads, projects, ...(appDuplicate ? { appDuplicate } : {}) };
 }
@@ -563,6 +592,59 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     for (const line of lines) {
       if (byId.has(line.id)) throw new Error(`mergeWriter: de writer gaf #${line.id} twee keer uit`);
       byId.set(line.id, line);
+    }
+    const carriedHistoryChunk = plan.carriedHistory !== undefined && index.type(plan.carriedHistory) === 'IFCOWNERHISTORY' ? plan.carriedHistory : -1;
+    if (carriedHistoryChunk >= 0) {
+      const personOrgId = written.idMap.get('_personorg');
+      const appId = plan.appSourceId ?? written.idMap.get('_app');
+      const covered = new Map<number, number>();
+      const pao = index.refAt(carriedHistoryChunk, 0);
+      if (pao >= 0 && personOrgId !== undefined) covered.set(pao, personOrgId);
+      const appChunk = index.refAt(carriedHistoryChunk, 1);
+      if (appChunk >= 0 && appId !== undefined) covered.set(appChunk, appId);
+      const extraIds = new Map<number, number>();
+      for (const c of plan.historyExtras ?? []) extraIds.set(c, sid(c));
+      const outRef = (token: string): string => {
+        const m = /^#(\d+)$/.exec(token.trim());
+        if (!m) return token;
+        const t = index.chunkOf(m[1]);
+        if (t < 0) return token;
+        if (covered.has(t)) return `#${covered.get(t)}`;
+        if (extraIds.has(t)) return `#${extraIds.get(t)}`;
+        return `#${sid(t)}`;
+      };
+      const srcArgs = index.argTokens(carriedHistoryChunk) ?? [];
+      const ownerLine = byId.get(written.idMap.get('_owner') ?? -1);
+      if (ownerLine && srcArgs.length > 0 && srcArgs.length === ownerLine.args.length) {
+        const args = srcArgs.map(outRef);
+        if (pao >= 0 && personOrgId !== undefined) args[0] = `#${personOrgId}`;
+        if (appId !== undefined) args[1] = `#${appId}`;
+        setArgs(ownerLine, args);
+      }
+      if (pao >= 0 && index.type(pao) === 'IFCPERSONANDORGANIZATION') {
+        const personLine = byId.get(written.idMap.get('_person') ?? -1);
+        const orgLine = byId.get(written.idMap.get('_org') ?? -1);
+        const person = index.refAt(pao, 0), org = index.refAt(pao, 1);
+        const srcPerson = person >= 0 && index.type(person) === 'IFCPERSON' ? index.argTokens(person) ?? [] : [];
+        const srcOrg = org >= 0 && index.type(org) === 'IFCORGANIZATION' ? index.argTokens(org) ?? [] : [];
+        if (personLine && srcPerson.length === personLine.args.length && srcPerson[1] !== undefined) {
+          const a = [...personLine.args];
+          a[1] = srcPerson[1];
+          setArgs(personLine, a);
+        }
+        if (orgLine && srcOrg.length === orgLine.args.length && srcOrg[1] !== undefined) {
+          const a = [...orgLine.args];
+          a[1] = srcOrg[1];
+          setArgs(orgLine, a);
+        }
+      }
+      for (const c of plan.historyExtras ?? []) {
+        const src = index.argTokens(c) ?? [];
+        const line: OwnLine = { id: sid(c), type: index.type(c), args: src.map(outRef), text: '', drop: false };
+        setArgs(line, line.args);
+        lines.push(line);
+        byId.set(line.id, line);
+      }
     }
     const outIdOf = (key: string) => written.idMap.get(key);
     const scheduleOut = outIdOf('_worksched');
