@@ -142,9 +142,9 @@ function commonNotes(t: T, dd: DD, ctx: ReportContext, stale: boolean, statusDat
   return notes;
 }
 
-function scopeNote(t: T, ctx: ReportContext, label: TableReportScopeLabel | null): string | null {
+function scopeNote(t: T, reportType: ReportType, ctx: ReportContext, label: TableReportScopeLabel | null): string | null {
   if (!label || !ctx.scope) return null;
-  const counts = scopedActivityCounts(ctx);
+  const counts = scopedActivityCounts(ctx, { includeHammocks: reportType === 'resourceAssignments' });
   return label.kind === 'view'
     ? t('tableReports.taskSource.noteView', counts)
     : t('tableReports.taskSource.noteLayout', { ...counts, name: label.name });
@@ -632,7 +632,7 @@ export function useTableReportSpec(reportType: ReportType, options: TableReportO
     };
     const spec = build();
     if (!spec) return spec;
-    const filterNote = scopeNote(t, scoped, scope.label);
+    const filterNote = scopeNote(t, reportType, scoped, scope.label);
     if (filterNote) spec.notes = [filterNote, ...spec.notes];
     if (datesAsRecorded) spec.notes = [t('tableReports.recordedDatesNote'), ...spec.notes];
     return spec;

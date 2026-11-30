@@ -6,6 +6,8 @@ import { descendantLeaves, isSummaryProgressDerived, summaryProgressOf } from '@
 import { MS_PER_DAY, dayOf, parseDate, parseInstant } from '@/utils/dateUtils';
 import { isDateOnly } from '@/engine/calendar/workdayRules';
 import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
+import { isLeafTask } from '@/utils/taskHierarchy';
+import { latestFinish } from '@/utils/taskDates';
 import { projectTasksOf } from './reportTaskScope';
 import {
   type ReportContext, round1, durationDays, durationMeasure, taskHoursPerDay, makeEngineCache, progressState,
@@ -68,11 +70,12 @@ export function computeWbsSummary(ctx: ReportContext, opts: WbsSummaryOptions): 
       const b = baseMap.get(l.id);
       if (b) {
         if (!bStart || b.start < bStart) bStart = b.start;
-        if (!bFinish || b.finish > bFinish) bFinish = b.finish;
+        bFinish = bFinish ? latestFinish([bFinish, b.finish]) : b.finish;
       }
     }
-    const partial = isSummary && !!projectById && descendantLeaves(t, projectById).length !== leaves.length;
-    const span = partial ? leafSpan(leaves) : undefined;
+    const spanLeaves = isSummary && projectById ? leafDescendants(t, byId) : [];
+    const partial = isSummary && !!projectById && leafDescendants(t, projectById).length !== spanLeaves.length;
+    const span = partial ? leafSpan(spanLeaves) : undefined;
     const start = span?.start ?? taskStart(t);
     const finish = span?.finish ?? taskFinish(t);
     const completion = isSummary && !partial && (!isSummaryProgressDerived(t) || ctx.datesAsRecorded)
@@ -107,15 +110,29 @@ export function computeWbsSummary(ctx: ReportContext, opts: WbsSummaryOptions): 
   return { rows, counts: { elements, activities } };
 }
 
+function leafDescendants(root: Task, byId: ReadonlyMap<string, Task>): Task[] {
+  const out: Task[] = [];
+  const seen = new Set<string>([root.id]);
+  const stack: Task[] = [root];
+  while (stack.length) {
+    const t = stack.pop()!;
+    for (const id of t.childIds) {
+      const c = byId.get(id);
+      if (!c || seen.has(c.id)) continue;
+      seen.add(c.id);
+      if (isLeafTask(c)) out.push(c); else stack.push(c);
+    }
+  }
+  return out;
+}
+
 function leafSpan(leaves: readonly Task[]): { start: string; finish: string } | undefined {
   let start: string | undefined;
-  let finish: string | undefined;
   for (const l of leaves) {
     const s = taskStart(l);
-    const f = taskFinish(l);
     if (s && (!start || s < start)) start = s;
-    if (f && (!finish || f > finish)) finish = f;
   }
+  const finish = latestFinish(leaves.map(taskFinish));
   return start && finish ? { start, finish } : undefined;
 }
 

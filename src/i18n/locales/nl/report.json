@@ -427,8 +427,8 @@
       "riskEmpty": "Geen taken te laat en geen negatieve speling."
     },
     "taskSource": {
-      "noteView": "Gefilterd zoals de weergave: {{shown}} van {{total}} activiteiten.",
-      "noteLayout": "Gefilterd met de layout ‘{{name}}’: {{shown}} van {{total}} activiteiten."
+      "noteView": "{{shown}} van {{total}} activiteiten, gefilterd zoals de weergave.",
+      "noteLayout": "{{shown}} van {{total}} activiteiten, gefilterd met de layout ‘{{name}}’."
     }
   },
   "reportFontFamily": {

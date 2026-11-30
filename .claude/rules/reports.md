@@ -61,10 +61,14 @@ WBS-samenvatting hebben per rapport een `ReportTaskSource` (`*TaskSource` in `Ta
 `useTableReportTaskScope` kiest het filter (een verdwenen layout valt terug op `all`, met `reportLayoutGone`);
 `narrowReportContext` (`reportTaskScope.ts`) smalt de `ReportContext` tot de bladtaken die het filter halen plus hun
 ouders (`leavesWithAncestors`, de schermregel) en zet `scope.projectTasks`. Met `scope`: `resolvePeriodFor` houdt de
-projectspanne, het voortgangsrapport neemt baseline- en prognose-einde uit de selectie, het kritiek-rapport telt alleen
-paden door de selectie, en een WBS-element dat niet al zijn bladtaken heeft neemt start, einde, duur en voortgang uit
-de getoonde. Het rapport meldt het filter in `notes` (`tableReports.taskSource.*`). Gezondheid, curve en belasting
-blijven op het hele project. Bewaking: `check-reports.ts` (blok 1471).
+projectspanne, het voortgangsrapport neemt baseline- en prognose-einde uit de selectie (laatste einde via `latestFinish`,
+nooit een stringvergelijking), het kritiek-rapport telt alleen paden door een gekozen bladtaak (`selectedLeafIds`), en
+een WBS-element dat niet al zijn bladtaken heeft neemt start, einde en duur uit de getoonde bladtaken mét hammocks
+(één verzameling voor de vergelijking en de spanne), de voortgang zonder hammocks. Het rapport meldt het filter in
+`notes` (`tableReports.taskSource.*`); `scopedActivityCounts` telt met `isLeafTask` (geen lege WBS-elementen), hammocks
+alleen voor resourcetoewijzingen. *Gepland (baseline)* in het voortgangsrapport staat er alleen als een meegewogen
+activiteit baselinedatums gaf. Gezondheid, curve en belasting blijven op het hele project. Bewaking: `check-reports.ts`
+(blokken 1471).
 
 **Tijdvak van de Gantt-afdruk** (issue #997). Eén `ReportingPeriod` voor elke rijenbron van de stap Taken
 (`ReportSettings.period`). Standaard `project`: de hele duur, zonder keuze. In de UI staat onder de keuze van de rijen

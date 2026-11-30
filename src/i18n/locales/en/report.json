@@ -427,8 +427,8 @@
       "riskEmpty": "No late tasks and no negative float."
     },
     "taskSource": {
-      "noteView": "Filtered as the view: {{shown}} of {{total}} activities.",
-      "noteLayout": "Filtered with the layout ‘{{name}}’: {{shown}} of {{total}} activities."
+      "noteView": "{{shown}} of {{total}} activities, filtered as the view.",
+      "noteLayout": "{{shown}} of {{total}} activities, filtered with the layout ‘{{name}}’."
     }
   },
   "reportFontFamily": {
