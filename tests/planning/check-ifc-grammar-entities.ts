@@ -5,6 +5,7 @@ import { appendFileSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSyn
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { readIFC, readStepGrammar, stepEntitiesFromClassicLoop, stepEntitiesFromGrammar } from '@/services/ifc/ifcReader';
+import { readIfcBytesDetailed } from '@/services/ifc/foreign/ifcBytesRoute';
 import { IfcParseError } from '@/services/ifc/ifcErrors';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { StepFileGrammar } from '@/services/ifc/stepFileGrammar';
@@ -12,7 +13,12 @@ import type { ImportResult } from '@/services/importTypes';
 
 const heapChildFile = process.env.OPS_GRAMMAR_HEAP_FILE;
 if (heapChildFile !== undefined) {
-  try { console.log(`taken: ${readIFC(readFileSync(heapChildFile, 'utf8')).tasks.length}`); }
+  try {
+    const tasks = process.env.OPS_GRAMMAR_HEAP_ROUTE === 'bytes'
+      ? (await readIfcBytesDetailed(new Uint8Array(readFileSync(heapChildFile)), {}, { createWorker: () => null })).result.tasks.length
+      : readIFC(readFileSync(heapChildFile, 'utf8')).tasks.length;
+    console.log(`taken: ${tasks}`);
+  }
   catch (error) { console.log(error instanceof IfcParseError ? error.reason : 'andere fout'); }
   checkVoltooid();
   process.exit(0);
@@ -123,7 +129,7 @@ eq('twee keer lezen met dezelfde grammatica: dezelfde planning', plan(secondRead
 eq('twee keer lezen met dezelfde grammatica: gelijk aan een verse lezing', plan(secondRead), plan(readIFC(namedText)));
 
 const heapDir = mkdtempSync(join(tmpdir(), 'ops-grammar-heap-'));
-function heapFixture(name: string, count: number, record: (id: number) => string, before: string, after: string): string {
+function heapFixture(name: string, count: number, record: (id: number) => string, before: string, after: string, heapMiB = 192, route = 'text'): string {
   const file = join(heapDir, name);
   writeFileSync(file, before);
   for (let from = 0; from < count; from += 10_000) {
@@ -133,8 +139,8 @@ function heapFixture(name: string, count: number, record: (id: number) => string
   }
   appendFileSync(file, after);
   try {
-    return execFileSync(process.execPath, ['--max-old-space-size=192', process.argv[1]], {
-      env: { ...process.env, OPS_GRAMMAR_HEAP_FILE: file }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+    return execFileSync(process.execPath, [`--max-old-space-size=${heapMiB}`, process.argv[1]], {
+      env: { ...process.env, OPS_GRAMMAR_HEAP_FILE: file, OPS_GRAMMAR_HEAP_ROUTE: route }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
     }).trim();
   } catch { return 'geheugen op of andere fout'; }
 }
@@ -155,6 +161,9 @@ try {
     heapFixture('late-fout.ifc', 300_000, property, before, '#3000000=IFCREAL(1E5);\n' + after), 'taken: 260');
   eq('500.000 eigenschappen na de letterlijke ENDSEC met 192 MiB heap: opent 260 taken, zoals base',
     heapFixture('tweede-sectie.ifc', 500_000, property, before + 'ENDSEC;\nDATA;\n', after), 'taken: 260');
+  const legacyBefore = before.replace(/FILE_SCHEMA\(.*?\);/, "FILE_SCHEMA(('IFC2X3'));");
+  eq('IFC2X3 via de bytesroute met 180.000 eigenschappen en 120 MiB heap: opent 260 taken, zoals base',
+    heapFixture('ifc2x3.ifc', 180_000, property, legacyBefore, after, 120, 'bytes'), 'taken: 260');
 } finally { rmSync(heapDir, { recursive: true, force: true }); }
 
 const uri = task52("\n#999999=IFCPROPERTYSINGLEVALUE(<x);#7=IFCTASK(>,$,$,$);\n#52=IFCTASK(");

@@ -103,6 +103,7 @@ export async function readIfcBytesDetailed(
   const grammar = readStepGrammar(readerText);
   const schemaName = readFileSchemaName(readerText, grammar.failed || grammar.literalStrings);
   if (schemaName === undefined || !FOREIGN_CONTENT_SCHEMAS.has(schemaName)) {
+    grammar.releaseInstances();
     return currentRoute(bytes, labels, opts, { kind: 'schema', schemaName }, scan);
   }
 

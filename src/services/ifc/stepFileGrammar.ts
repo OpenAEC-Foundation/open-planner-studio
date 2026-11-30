@@ -825,6 +825,10 @@ export class StepFileGrammar {
     return entities;
   }
 
+  releaseInstances(): void {
+    this.stopCollecting();
+  }
+
   private reserveInstanceSpace(cost: number): boolean {
     this.instanceBudget -= cost;
     if (this.instanceBudget >= 0) return true;
