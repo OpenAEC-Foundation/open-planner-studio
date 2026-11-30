@@ -1426,8 +1426,8 @@ async function main(): Promise<void> {
     assert.ok(u.exportOk && u.heropenIfcOk && u.ifcxOk && u.heropenIfcxOk, `${JSON.stringify(u.signature)} ${u.exportError} ${u.heropenIfcError}`);
   }));
 
-  await check('R7.2 de generator raakt in een ronde nooit een taak, relatie of toewijzing die een eerdere bewerking al weghaalde', () => metMap(async map => {
-    const bestanden = ['twee-werkplannen.ifc', 'bonsai-4d.ifc', 'latin1.ifc', 'crlf-commentaar.ifc'].map(n => join(root, 'tests/fixtures/ifc-foreign', n));
+  await check('R7.2 de generator raakt in een ronde nooit een taak, relatie of toewijzing die een eerdere bewerking al weghaalde, en maakt geen dubbele relatie', () => metMap(async map => {
+    const bestanden = ['twee-werkplannen.ifc', 'bonsai-4d.ifc', 'latin1.ifc', 'crlf-commentaar.ifc', 'council/r5sol-parallelle-relaties.ifc'].map(n => join(root, 'tests/fixtures/ifc-foreign', n));
     let rondes = 0, bewerkingen = 0, wissen = 0;
     const fouten: string[] = [];
     for (const bestand of bestanden) {
@@ -1443,13 +1443,13 @@ async function main(): Promise<void> {
           bewerkingen++;
           if (edit.tool === 'planner_delete_tasks' && r.ok) wissen++;
           const redenen = [...(r.ok ? [] : [r.error ?? '']), ...r.itemRejections.map(x => x.reason)];
-          for (const reden of redenen.filter(x => /does not exist/.test(x))) fouten.push(`${bestand.split('/').pop()} seed ${seed} ${edit.tool}: ${reden}`);
+          for (const reden of redenen.filter(x => /does not exist|would create a duplicate of relationship/.test(x))) fouten.push(`${bestand.split('/').pop()} seed ${seed} ${edit.tool}: ${reden}`);
         }
         rmSync(pad, { force: true });
       }
     }
     assert.deepEqual(fouten, [], `${fouten.length} bewerkingen op iets dat al weg was`);
-    assert.ok(rondes === 240 && wissen > 10 && bewerkingen > 500, `${rondes} rondes, ${bewerkingen} bewerkingen, ${wissen} keer gewist`);
+    assert.ok(rondes === 300 && wissen > 10 && bewerkingen > 600, `${rondes} rondes, ${bewerkingen} bewerkingen, ${wissen} keer gewist`);
   }));
 
   await check('R7.3 een toegepaste bewerking telt als bewerkt, ook als een latere bewerking onverwacht geweigerd wordt', () => metMap(async map => {
@@ -1481,6 +1481,15 @@ async function main(): Promise<void> {
       assert.ok(r.stderr.includes('zonder waarde') && r.stderr.includes('gebruik:'), `${naam}: ${r.stderr}`);
     }
     assert.deepEqual(readdirSync(map), [], 'er is niets gereserveerd');
+  }));
+
+  await check('R7.5 CI-ronde seed 201 ronde 12 (r5sol-parallelle-relaties, vlaggen uit): geen typewijziging die een parallelle relatie verdubbelt', () => metMap(async map => {
+    const rng = mulberry32((201 ^ Math.imul(12 + 1, 0x9e3779b9)) >>> 0);
+    const start = K.kiesStart(rng);
+    assert.ok(start.label.endsWith('r5sol-parallelle-relaties.ifc'), start.label);
+    const u = await speelRonde({ round: 12, rng, start, werkRoot: map, vlaggen: false, pogingsLabel: 'r75' });
+    assert.ok(u.edits.some(e => e.tool === 'planner_update_dependencies'), JSON.stringify(u.edits));
+    assert.ok(u.status === 'ok' && u.signature === null, `${JSON.stringify(u.signature)} ${JSON.stringify(u.editResultaten)}`);
   }));
 
   console.log(`testmachine-804 zelftests: ${passed} geslaagd, ${failedCount} fouten`);

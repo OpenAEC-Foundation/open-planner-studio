@@ -127,6 +127,8 @@ export class GeneratorStand {
   private readonly seqWeg = new Set<string>();
   private readonly toewijzingWeg = new Set<string>();
   private readonly faseGeworden = new Set<string>();
+  private readonly typeVan = new Map<string, string>();
+  private readonly toegevoegd: { p: string; s: string; t: string }[] = [];
 
   constructor(private readonly st: AppState) {
     for (const t of st.tasks) {
@@ -140,6 +142,12 @@ export class GeneratorStand {
   seqs() { return this.st.sequences.filter(s => !this.seqWeg.has(s.id) && !this.weg.has(s.predecessorId) && !this.weg.has(s.successorId)); }
   toewijzingen() {
     return this.st.assignments.filter(a => !this.weg.has(a.taskId) && !this.faseGeworden.has(a.taskId) && !this.toewijzingWeg.has(`${a.taskId}|${a.resourceId}`));
+  }
+
+  vrijeTypen(seq: { id: string; predecessorId: string; successorId: string }): (typeof SEQ_TYPEN)[number][] {
+    const zelfde = (p: string, s: string) => p === seq.predecessorId && s === seq.successorId;
+    return SEQ_TYPEN.filter(t => !this.seqs().some(o => o.id !== seq.id && zelfde(o.predecessorId, o.successorId) && (this.typeVan.get(o.id) ?? o.type) === t)
+      && !this.toegevoegd.some(o => zelfde(o.p, o.s) && o.t === t));
   }
 
   private nakomelingen(id: string): string[] {
@@ -159,6 +167,10 @@ export class GeneratorStand {
       for (const id of a.ids as string[]) for (const n of this.nakomelingen(id)) this.weg.add(n);
     } else if (edit.tool === 'planner_remove_dependencies') {
       for (const id of a.ids as string[]) this.seqWeg.add(id);
+    } else if (edit.tool === 'planner_update_dependencies') {
+      for (const u of a.updates as { seqId: string; type?: string }[]) if (u.type) this.typeVan.set(u.seqId, u.type);
+    } else if (edit.tool === 'planner_add_dependencies') {
+      for (const d of a.dependencies as { predecessorId: string; successorId: string; type: string }[]) this.toegevoegd.push({ p: d.predecessorId, s: d.successorId, t: d.type });
     } else if (edit.tool === 'planner_move_task') {
       const id = a.id as string;
       const naar = a.newParentId as string | null;
@@ -232,10 +244,14 @@ export function genereerEdits(st: AppState, rng: () => number): EditSpec[] {
       });
     } else if (soort === 4 && seqs.length > 0) {
       const seq = kies(rng, seqs);
+      const vrij = stand.vrijeTypen(seq);
       const velden: Record<string, unknown> = {};
-      if (rng() < 0.5) velden.type = kies(rng, SEQ_TYPEN);
+      if (rng() < 0.5 && vrij.length > 0) velden.type = kies(rng, vrij);
       if (rng() < 0.5) velden.lag = rng() < 0.5 ? heleGetal(rng, 1, 4) : `-${heleGetal(rng, 1, 2)}`;
-      if (Object.keys(velden).length === 0) velden.type = kies(rng, SEQ_TYPEN);
+      if (Object.keys(velden).length === 0) {
+        if (vrij.length > 0) velden.type = kies(rng, vrij);
+        else velden.lag = heleGetal(rng, 1, 4);
+      }
       ARTEFACTEN.push({ tool: 'planner_update_dependencies', args: { updates: [{ seqId: seq.id, ...velden }] } });
     } else if (soort === 5 && seqs.length > 0) {
       const seq = kies(rng, seqs);
