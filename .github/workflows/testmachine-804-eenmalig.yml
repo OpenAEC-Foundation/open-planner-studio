@@ -76,3 +76,41 @@ jobs:
           name: testmachine-${{ matrix.seed }}-${{ matrix.flags }}
           path: uitvoer
           if-no-files-found: warn
+
+  samenvatting:
+    needs: machine
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: testmachine-*
+          path: alles
+      - name: Tellingen en fouten
+        run: |
+          node --input-type=module -e '
+          import { readFileSync, readdirSync } from "node:fs";
+          import { join } from "node:path";
+          const dirs = [];
+          for (const a of readdirSync("alles")) for (const d of readdirSync(join("alles", a))) dirs.push(join("alles", a, d));
+          const records = dirs.flatMap(d => readFileSync(join(d, "runs.jsonl"), "utf8").trim().split("\n").map(l => JSON.parse(l)));
+          const ms = rs => { const a = rs.map(r => r.ms).sort((x, y) => x - y); return a[Math.floor(a.length / 2)]; };
+          for (const v of [true, false]) {
+            const rs = records.filter(r => r.vlaggen === v);
+            const tel = f => rs.filter(f).length;
+            console.log(JSON.stringify({ vlaggen: v, rondes: rs.length, ok: tel(r => r.status === "ok"), fail: tel(r => r.status === "FAIL"),
+              openGeweigerd: tel(r => r.status === "open-geweigerd"), exportGeweigerd: tel(r => r.exportStatus === "geweigerd-bescherming"),
+              bewerkt: tel(r => r.bewerkt === true), onbewerkt: tel(r => r.bewerkt === false && r.status !== "open-geweigerd"),
+              ifcxGeschreven: tel(r => r.ifcxOk === true), ifcxFout: tel(r => r.ifcxError !== null),
+              oraakel1Fail: tel(r => (r.oraakel1Ifc && !r.oraakel1Ifc.ok) || (r.oraakel1Ifcx && !r.oraakel1Ifcx.ok)),
+              oraakel2Toegepast: tel(r => r.oraakel2 && r.oraakel2.vanToepassing), oraakel2Fail: tel(r => r.oraakel2 && !r.oraakel2.ok),
+              oraakel2Verklaard: tel(r => r.oraakel2 && r.oraakel2.verklaard.length > 0), mediaanMs: ms(rs) }));
+          }
+          for (const d of dirs) for (const f of readdirSync(d).filter(n => /^fail-\d+\.json$/.test(n)).sort()) {
+            const j = JSON.parse(readFileSync(join(d, f), "utf8"));
+            console.log(JSON.stringify({ map: d, f, seed: j.seed, round: j.round, start: j.start.label, signature: j.signature, reproductie: j.reproductie,
+              minimaal: j.editsMinimaal, o1: j.oraakel1Ifc && j.oraakel1Ifc.diffs.slice(0, 6), o1x: j.oraakel1Ifcx && j.oraakel1Ifcx.diffs.slice(0, 6),
+              o2: j.oraakel2 && j.oraakel2.voorbeelden.slice(0, 6) }));
+          }
+          '
