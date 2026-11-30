@@ -293,7 +293,11 @@ test('Ctrl+S via een handvat uit de bestandskiezer: schrijftoestemming gevraagd,
     Object.defineProperty(document, 'featurePolicy', { configurable: true, value: undefined });
     Object.defineProperty(window, 'showOpenFilePicker', {
       configurable: true, writable: true,
-      value: async () => [await (await navigator.storage.getDirectory()).getFileHandle('kiezer.ifc')],
+      value: async () => {
+        const gekozen = await (await navigator.storage.getDirectory()).getFileHandle('kiezer.ifc');
+        (window as unknown as { __gekozenHandvat: FileSystemHandle }).__gekozenHandvat = gekozen;
+        return [gekozen];
+      },
     });
   }, model);
   await page.locator('button.ribbon-btn').filter({ hasText: /^(Open|Openen)$/ }).click();
@@ -301,7 +305,10 @@ test('Ctrl+S via een handvat uit de bestandskiezer: schrijftoestemming gevraagd,
 
   await page.evaluate(() => {
     window.__OPS__!.store.getState().addTask({ name: 'Kiezerwijziging' });
-    const w = window as unknown as { __permissionRequests: { name: string; mode?: string }[] };
+    const w = window as unknown as {
+      __permissionRequests: { name: string; mode?: string; gekozen: boolean }[];
+      __gekozenHandvat: FileSystemHandle;
+    };
     w.__permissionRequests = [];
     const proto = FileSystemHandle.prototype as unknown as {
       queryPermission: (opts?: FileSystemHandlePermissionDescriptor) => Promise<PermissionState>;
@@ -309,18 +316,18 @@ test('Ctrl+S via een handvat uit de bestandskiezer: schrijftoestemming gevraagd,
     };
     proto.queryPermission = async () => 'prompt';
     proto.requestPermission = async function (this: FileSystemHandle, opts?: FileSystemHandlePermissionDescriptor) {
-      w.__permissionRequests.push({ name: this.name, mode: opts?.mode });
-      return opts?.mode === 'readwrite' ? 'granted' : 'denied';
+      const gekozen = await this.isSameEntry(w.__gekozenHandvat);
+      w.__permissionRequests.push({ name: this.name, mode: opts?.mode, gekozen });
+      return gekozen && opts?.mode === 'readwrite' ? 'granted' : 'denied';
     };
   });
   const t0 = Date.now();
   await page.keyboard.press('Control+s');
   await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().isDirty)).toBe(false);
   const duurMs = Date.now() - t0;
-  const requests = await page.evaluate(() => (window as unknown as { __permissionRequests: { name: string; mode?: string }[] }).__permissionRequests);
-  const kiezerVragen = requests.filter(r => r.name === 'kiezer.ifc');
-  expect(kiezerVragen.length).toBeGreaterThan(0);
-  expect(kiezerVragen.every(r => r.mode === 'readwrite')).toBe(true);
+  const requests = await page.evaluate(() => (window as unknown as { __permissionRequests: { name: string; mode?: string; gekozen: boolean }[] }).__permissionRequests);
+  expect(requests.length).toBeGreaterThan(0);
+  expect(requests).toEqual(requests.map(() => ({ name: 'kiezer.ifc', mode: 'readwrite', gekozen: true })));
   const leesKiezer = () => page.evaluate(async () => {
     const root = await navigator.storage.getDirectory();
     const handle = await root.getFileHandle('kiezer.ifc');
@@ -330,5 +337,5 @@ test('Ctrl+S via een handvat uit de bestandskiezer: schrijftoestemming gevraagd,
   });
   const saved = await leesKiezer();
   expect(saved.tekst).toContain('Kiezerwijziging');
-  console.log(`Ctrl+S via kiezer-handvat: ${duurMs} ms, ${requests.length} toestemmingsvraag(en) (kiezer.ifc: ${kiezerVragen.map(r => r.mode).join(', ')}), OPFS: ${saved.namen.join(', ')}`);
+  console.log(`Ctrl+S via kiezer-handvat: ${duurMs} ms, ${requests.length} toestemmingsvraag(en) (${requests.map(r => `${r.name} ${r.mode}`).join(', ')}), OPFS: ${saved.namen.join(', ')}`);
 });
