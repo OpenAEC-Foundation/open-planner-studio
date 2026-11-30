@@ -823,7 +823,9 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
       const readSaved = () => page.evaluate(async () => {
         const state = window.__OPS__!.store.getState();
         const file = await state.fileHandle!.getFile();
-        return { text: await file.text(), name: file.name, source: state.ifcSource!.sha256, mark: state.foreignSourceMark!.sha256,
+        const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()));
+        const bytes = Array.from(digest, b => b.toString(16).padStart(2, '0')).join('');
+        return { text: await file.text(), bytes, name: file.name, source: state.ifcSource!.sha256, mark: state.foreignSourceMark!.sha256,
           refusals: state.ui.notifications.filter(n => n.severity === 'error').map(n => n.messageKey) };
       });
       let saved = await readSaved();
@@ -865,7 +867,7 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
       await expectOneFreshMergeWorker(/^result:merge$/, 'de onderbroken opslag');
       expect(await page.evaluate(() => window.__OPS__!.store.getState().isDirty)).toBe(true);
       const naCrash = await readSaved();
-      expect(naCrash.text).toBe(saved.text);
+      expect(naCrash.bytes).toBe(saved.bytes);
       expect(naCrash.refusals).toEqual(['notifications.ifcForeignReplaceFailed']);
       await page.evaluate(() => {
         const proto = FileSystemFileHandle.prototype as unknown as {

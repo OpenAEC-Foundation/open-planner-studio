@@ -157,11 +157,9 @@ try {
     };
     const heropenEnHerschrijf = async (name: string, saved: Uint8Array) => {
       const { store: heropend } = await openInStore(saved, `${name}-heropend.ifc`);
-      const input = buildWriteIFCInput(heropend.getState(), 'merge');
-      const source = heropend.getState().ifcSource!;
-      const opnieuw = await prepareIfcWrite(input, source);
-      realWriteClock(opnieuw.bytes);
-      identical(opnieuw.bytes, saved);
+      const opnieuw = await echteOpslag(heropend);
+      realWriteClock(opnieuw);
+      identical(opnieuw, saved);
       return heropend;
     };
     try {
