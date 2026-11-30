@@ -214,6 +214,7 @@ export interface LossCheckInput {
    *  de applicatie schrijfvelden. */
   readonly owner0?: number;
   readonly owner1?: number;
+  readonly appReplacement?: { readonly retained: number; readonly duplicate: number; readonly org: number };
   /** Meetstand: elk verschil dat na (b) in O0 overblijft (alleen voor proeven en de telling). */
   readonly collect?: (diff: LossDiff) => void;
   /** Meetstand: elk slot dat (b) in O0 terugzet. */
@@ -1220,6 +1221,16 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
     if (!alive[u] || matched[u]) continue;
     const first = (index.argTokens(u) ?? []).map(t => t.trim()).find(t => !isEmpty(t) && !t.startsWith('#') && !t.startsWith('(#')) ?? '';
     diffs.push({ chunk: u, arg: -1, source: first, out: '', whole: 'ontbreekt' });
+  }
+  const repl = input.appReplacement;
+  if (repl) {
+    const retainedId = `#${index.id(repl.retained)}`;
+    const duplicateId = `#${index.id(repl.duplicate)}`;
+    return diffs.filter(d => {
+      if (d.whole === 'ontbreekt' && (d.chunk === repl.duplicate || d.chunk === repl.org)) return false;
+      return !(d.whole === undefined && d.outArg === 1 && index.type(d.chunk) === 'IFCOWNERHISTORY'
+        && d.source.trim() === duplicateId && d.out.trim() === retainedId);
+    });
   }
   return diffs;
 }

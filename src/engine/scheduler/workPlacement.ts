@@ -6,7 +6,7 @@ import { CalendarEngine } from './CalendarEngine';
 import { taskCountsInWorkdays } from './conventions/durationMeasure';
 import { durationMinutesOf, isPinnedComplete, isPinnedInProgress, splitTotalSpanMinutes } from './duration';
 import { isDateOnly } from '@/engine/calendar/workdayRules';
-import {  addCalendarDays, formatDate, parseInstant, utcDayStart , MS_PER_MIN } from '@/utils/dateUtils';
+import {  addCalendarDays, formatDate, parseInstant, utcDayStart , MIN_PER_HOUR, MS_PER_MIN } from '@/utils/dateUtils';
 
 type PlacementMeasure = 'minutes' | 'workdays';
 
@@ -254,7 +254,7 @@ function measuredWorkdayWalk(
 
 function measuredSpanDays(durationDays: number, gaps: readonly TaskSplitGap[], engine: CalendarEngine): number {
   if (gaps.length === 0) return durationDays;
-  const workMinutes = durationDays * minutesPerWorkDay(engine.hoursPerDay);
+  const workMinutes = durationDays * engine.hoursPerDay * MIN_PER_HOUR;
   return durationDays + (splitTotalSpanMinutes(gaps, workMinutes) - workMinutes) / (minutesPerWorkDay(engine.hoursPerDay));
 }
 

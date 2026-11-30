@@ -1,12 +1,9 @@
-import type { Holiday } from '@/types/calendar';
+import type { Holiday, HolidayCountry } from '@/types/holiday';
 import { addCalendarDays, formatDate, isoDayOfWeek } from '@/utils/dateUtils';
 import { CA_SET } from './canadianHolidays';
 
-export const HOLIDAY_COUNTRIES = [
-  'NL', 'DE', 'BE', 'FR', 'UK', 'AT', 'CH', 'US', 'CA', 'BO',
-  'ES', 'IT', 'PL', 'PT', 'CZ', 'SE', 'DK', 'NO', 'FI',
-] as const;
-export type HolidayCountry = typeof HOLIDAY_COUNTRIES[number];
+export { HOLIDAY_COUNTRIES } from '@/types/holiday';
+export type { HolidayCountry } from '@/types/holiday';
 
 export type HolidayRule =
   | { kind: 'fixed'; month: number; day: number; days?: number;

@@ -24,14 +24,8 @@ import { buildRecordedTime, cpmResultFromRecorded } from '@/engine/scheduler/rec
 
 const S = () => useAppStore.getState();
 
-let checks = 0;
-const diffs: string[] = [];
-const eq = (label: string, got: unknown, want: unknown) => {
-  checks++;
-  if (JSON.stringify(got) !== JSON.stringify(want)) {
-    diffs.push(`${label}: verwacht ${JSON.stringify(want)}, kreeg ${JSON.stringify(got)}`);
-  }
-};
+import { createCheckKit } from './checkKit';
+const { diffs, eq, addCheck, finish } = createCheckKit();
 const shape = (v: unknown): unknown => {
   if (v instanceof Map) return { __map: [...v.entries()].map(([k, val]) => [k, shape(val)]).sort() };
   if (v instanceof Set) return { __set: [...v].sort() };
@@ -210,7 +204,7 @@ for (const compress of [false, true]) {
       computeContentSpanDays(tasks, evs, compress, axisNew), oldContentSpanDays(tasks, evs, compress, axisOld));
   }
   const axis0 = buildSharedAxis({ calendar, compressNonWorkdays: compress, viewStartDate: evs, ...VIEWPORTS[0] });
-  checks++;
+  addCheck();
   const span = computeContentSpanDays(tasks, evs, compress, axis0);
   if (span === null || span <= 365) diffs.push(`05b.${compress} fixture te kort: contentSpanDays bleef op de 365-bodem (${span}) — de check is dan vacuüm`);
   eq(`05c.${compress} contentSpanDays volgt elke schakel van de finish-veldketen`,
@@ -241,13 +235,13 @@ eq('06 contentSpanDays: leeg project ⇒ null', computeContentSpanDays([], '2027
 
   const timelineWidth = 1200;
   const fit = computeFitToProject([startOnlyTask], timelineWidth, false);
-  checks++;
+  addCheck();
   if (!fit) {
     diffs.push('06c computeFitToProject: verwacht een fit voor een taak met alleen een start');
   } else {
     const span = computeContentSpanDays([startOnlyTask], fit.viewStartDate, false, axisFar);
     const fitTargetOffsetDays = diffDays(fit.viewStartDate, soloStart);
-    checks++;
+    addCheck();
     if (span === null || fitTargetOffsetDays > span) {
       diffs.push(`06d contentSpanDays (${String(span)}) dekt de fit-doeldatum (${fitTargetOffsetDays} dagen) niet — de fit zou buiten maxScrollX vallen`);
     }
@@ -266,9 +260,9 @@ for (const mode of traceModes) {
 }
 {
   const tr = buildTrace('both', [idB], sequences, cpm)!;
-  checks++;
+  addCheck();
   if (tr.predecessors.length === 0) diffs.push('10z fixture: focus heeft geen voorgangers — de trace-checks zijn dan half vacuüm');
-  checks++;
+  addCheck();
   if (tr.successors.length === 0) diffs.push('10z fixture: focus heeft geen opvolgers — de trace-checks zijn dan half vacuüm');
 }
 eq('11 trace: lege selectie ⇒ undefined', buildTrace('both', [], sequences, cpm), undefined);
@@ -477,7 +471,7 @@ const passthrough: [string, unknown, unknown][] = [
 for (const [name, got, want] of passthrough) {
   eqDeep(`29.${name} gaat ongewijzigd door naar de renderer`, got, want);
 }
-checks++;
+addCheck();
 if (optsOk.axis !== axis) diffs.push('30 axis: renderer krijgt niet dezelfde as-INSTANTIE als de histogram');
 
 const optsSecondary = buildGanttRenderOptions({
@@ -506,7 +500,7 @@ eq('35 secundair: eigen scrollX', optsSecondary.view.scrollX, 400);
   const coordinatorPath = join(root, 'src/components/canvas/hooks/useGanttViewportCoordinator.ts');
   const histogramInteractionPath = join(root, 'src/components/canvas/hooks/useGanttHistogramInteraction.ts');
   const viewportPath = join(root, 'src/utils/ganttViewport.ts');
-  checks++;
+  addCheck();
   if (!existsSync(canvasPath) || !existsSync(hostPath) || !existsSync(coordinatorPath)
     || !existsSync(histogramInteractionPath) || !existsSync(viewportPath)) {
     diffs.push(`36 bron-assert overgeslagen: repo-root niet gevonden vanaf ${dirname(fileURLToPath(import.meta.url))}`);
@@ -610,12 +604,4 @@ eq('35 secundair: eigen scrollX', optsSecondary.view.scrollX, 400);
       && /new HistogramRenderer[\s\S]{0,200}\.\.\.input\.histogram/.test(hostSrc), true);
   }
 }
-
-if (diffs.length === 0) {
-  console.log(`OK  gantt-render-options: alle checks groen (${checks})`);
-  process.exit(0);
-} else {
-  console.log(`XX  gantt-render-options: ${diffs.length} afwijking(en) van ${checks}`);
-  for (const d of diffs) console.log(`   - ${d}`);
-  process.exit(1);
-}
+finish('gantt-render-options');

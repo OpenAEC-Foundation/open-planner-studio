@@ -8,16 +8,10 @@ import { historyDepthsForActiveScope } from '@/state/sessionHistory';
 import { legacyCpmOptions } from './legacySolveOptions';
 
 const S = () => useAppStore.getState();
-const diffs: string[] = [];
-let checks = 0;
-function eq(label: string, got: unknown, want: unknown): void {
-  checks++;
-  if (JSON.stringify(got) !== JSON.stringify(want)) {
-    diffs.push(`${label}: verwacht ${JSON.stringify(want)}, kreeg ${JSON.stringify(got)}`);
-  }
-}
+import { createCheckKit } from './checkKit';
+const { diffs, eq, addCheck, finish } = createCheckKit();
 function ok(label: string, cond: boolean): void {
-  checks++;
+  addCheck();
   if (!cond) diffs.push(label);
 }
 
@@ -226,12 +220,4 @@ console.log('-- apply-leveling-scope: deel 5, tijdbasis-bewerkingen wissen level
   eq('een taak met alleen importsplits blijft ongemoeid', tOnlyImport?.splitGaps?.length, 1);
   eq('en de importsplit is exact hetzelfde gebleven', tOnlyImport?.splitGaps?.[0]?.afterMinutes, 480);
 }
-
-if (diffs.length === 0) {
-  console.log(`OK  apply-leveling-scope: alle checks groen (${checks})`);
-  process.exit(0);
-} else {
-  console.log(`XX  apply-leveling-scope: ${diffs.length} afwijking(en) van ${checks}`);
-  for (const d of diffs) console.log(`   - ${d}`);
-  process.exit(1);
-}
+finish('apply-leveling-scope');

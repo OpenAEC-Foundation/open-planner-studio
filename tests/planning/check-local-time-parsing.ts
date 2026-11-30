@@ -2,14 +2,8 @@ import { computeGenerateSpan } from '@/engine/calendar/generateCalendarHolidays'
 import { buildThumbnail } from '@/utils/documents';
 import type { Task } from '@/types/task';
 
-const diffs: string[] = [];
-let checks = 0;
-function eq(label: string, got: unknown, want: unknown): void {
-  checks++;
-  if (JSON.stringify(got) !== JSON.stringify(want)) {
-    diffs.push(`${label}: verwacht ${JSON.stringify(want)}, kreeg ${JSON.stringify(got)}`);
-  }
-}
+import { createCheckKit } from './checkKit';
+const { eq, finish } = createCheckKit();
 
 eq('Generatiespanne vanaf 1 januari: startjaar zelf', computeGenerateSpan('2026-01-01', undefined), { from: 2025, to: 2029 });
 eq('Generatiespanne met projecteinde op 1 januari', computeGenerateSpan('2026-01-01', '2027-01-01'), { from: 2025, to: 2028 });
@@ -40,12 +34,4 @@ const bars = buildThumbnail([
 eq('Miniatuur: uur- en dagtaak op dezelfde instant beginnen gelijk',
   bars[0] && bars[1] ? bars[0].leftPct === bars[1].leftPct : 'geen balken', true);
 eq('Miniatuur: uur- en dagtaak even breed', bars[0] && bars[1] ? bars[0].widthPct === bars[1].widthPct : 'geen balken', true);
-
-if (diffs.length === 0) {
-  console.log(`OK  local-time-parsing: alle checks groen (${checks})`);
-  process.exit(0);
-} else {
-  console.log(`XX  local-time-parsing: ${diffs.length} afwijking(en) van ${checks}`);
-  for (const d of diffs) console.log(`   - ${d}`);
-  process.exit(1);
-}
+finish('local-time-parsing');
