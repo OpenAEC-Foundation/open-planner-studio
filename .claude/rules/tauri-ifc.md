@@ -339,7 +339,7 @@ volgende gewone verzoek een verse worker starten, zolang de gewone route nog bes
 hergebruikte; start die niet, dan rekent de hoofdthread de rest van de sessie voor gewone verzoeken, en
 blijft hij stil, dan wacht dat verzoek eerst tot de starttijd van 10 s voorbij is. Een merge valt alleen terug zolang er in deze sessie nog nooit een worker startte; daarna is
 een startfout bij een merge een fout (`not-started`), nooit de hoofdthread. Sterft hij na de start, of verloopt de
-rekentijd (60 s plus 1 s per MiB bron), dan is het ook een fout en rekent de hoofdthread niet opnieuw. `prepareAppIfcWrite` (`fileSlice.ts`) maakt daar een
+rekentijd (60 s plus 1 s per MiB bron), dan is het ook een fout en rekent de hoofdthread niet opnieuw. `prepareAppIfcWrite` (`fileSlice/exportImport.ts`) maakt daar een
 mislukte opslag of export van vóór elke I/O, met één melding (`ifcSaveWorkerFailed`). De worker laadt
 `appStoreFactory.ts`, nooit `appStore.ts` (`verify:store-boundaries`). Een antwoord dat niet bij het verzoek past
 (`resultFits`), is een transportfout. Workerbundels krijgen de grens van de headless kern (`vite.config.ts`: `zustand`
@@ -769,7 +769,7 @@ Proeven: `check-ifc-document-save.ts` (nep-handle met echte herstelrondes) en `s
 ### Ctrl+S op het eigen bestand op de desktop: de vervanging (#804, knownbug 1131 stap 5a en 5b)
 
 **De route (5b, #1008).** Ctrl+S en *Opslaan* in de sluitvraag (`writeActiveDocument` → `replaceOwnPath` in
-`fileSlice.ts`), alleen met de flag aan en een vreemd deel, alleen op het eigen pad. Eén `runProjectFileWrite` houdt
+`fileSlice/saveFlow.ts`), alleen met de flag aan en een vreemd deel, alleen op het eigen pad. Eén `runProjectFileWrite` houdt
 alles vast: de doelcontrole met de uitzondering "eigen doel" (`refusedWriteTarget`, ook voor een pad: precies het pad
 van document en kenmerk, zonder handle; een ander open document met dat bestand als bron blijft
 `ifcForeignReplaceBlocked`), de merge, de vervanging, de broncommit, de laatste herstelronde en het wissen van het
@@ -790,7 +790,7 @@ over een andere bestaande naam ook (zie *Exporteren → IFC over een andere best
 
 **Opslaan als over een andere bestaande naam (stap 8, #1019, keuze 4).** Alleen desktop, flag aan: de merge, en met de
 flag ook een document zonder vreemd deel. *Opslaan als* en de bestandskiezer van Ctrl+S zonder opslagdoel dragen de keuze
-zelf (was knownbug 1891; fixronde 1 van #1071): `saveAsOnDesktop` (`fileSlice.ts`) vraagt het pad aan `pickSaveTarget`
+zelf (was knownbug 1891; fixronde 1 van #1071): `saveAsOnDesktop` (`fileSlice/saveFlow.ts`) vraagt het pad aan `pickSaveTarget`
 (`fileAccess/index.ts`), die direct na de terugkeer van de kiezer vastlegt wat er staat (`lstat`, geen link volgen; een
 gewoon bestand wordt helemaal gelezen, een onleesbaar gewoon bestand geeft `'unreadable'`, niets, een link of een map
 geeft `null`; een toen leeg pad houdt de exclusieve aanmaakroute, 1890). Dan de doelcontrole (`documentTargetCheck` met
@@ -821,7 +821,7 @@ als het doel in deze sessie nooit geopend was. Proeven: `check-ifc-own-file-repl
 
 **Exporteren → IFC over een andere bestaande naam (#804, besluit van de eigenaar, 21 november 2026).** Alleen desktop,
 flag aan, een document met een vreemd deel (`preparedExport`). Opslaan als en deze export delen één functie,
-`placeOnDesktop` (`fileSlice.ts`, geeft `SaveOutcome | null`): de kiezer met de doelwaarneming, de doelcontrole met die
+`placeOnDesktop` (`fileSlice/shared.ts`, geeft `SaveOutcome | null`): de kiezer met de doelwaarneming, de doelcontrole met die
 waarneming, pas daarna de bytes, en dan de vervanging, de exclusieve aanmaak of de weigering zoals hierboven. De route
 geeft de doelcontrole, de late controle, het document voor het manifest, de commit en de meldingen mee. De export:
 - **Bevestiging.** Dezelfde waarneming als Opslaan als: de versie die `pickSaveTarget` direct na de keuze leest, is de
