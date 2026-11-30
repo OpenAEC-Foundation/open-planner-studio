@@ -16,6 +16,7 @@ import { applyDemoLibraryToShowcaseProject } from '@/state/demoLibraryShowcase';
 import { buildImportLabels } from '@/i18n/importLabels';
 import type { ImportLabels } from '@/services/importTypes';
 import { isAnyDialogOpen } from '@/hooks/useDialogKeys';
+import { useEscapeKey } from '@/hooks/useEscapeKey';
 import { EXTENSIONS_ENABLED } from '@/utils/buildFlags';
 import { leaveBackstageGuarded, setBackstageLeaveGuard } from '@/state/backstageLeaveGuard';
 import { UnappliedChangesDialog } from './UnappliedChangesDialog';
@@ -96,14 +97,10 @@ export function Backstage() {
     closeWithGuard({ id: activeDocumentId });
   };
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || isAnyDialogOpen()) return;
-      leaveBackstageGuarded(closeBackstage);
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [closeBackstage]);
+  useEscapeKey((e) => {
+    if (e.defaultPrevented || isAnyDialogOpen()) return;
+    leaveBackstageGuarded(closeBackstage);
+  });
 
   const goTo = (s: BackstageSection) => {
     if (s === section) return;
