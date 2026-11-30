@@ -286,7 +286,11 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   (`src/services/ifc/stepFileGrammar.ts`); without the flag below, a model type it sees refuses, also before the point
   where a file breaks (with the flag the bytes route runs it on the text the reader gets, without the
   model part V).
-  Otherwise `readIFC` reads only the first data section: the first `DATA;` up to the first `ENDSEC;`. The save-target
+  Otherwise `readIFC` reads only the first data section: the first `DATA;` up to the first `ENDSEC;`. It takes those
+  entities from the same grammar pass, in one pass over the file; an instance with a comment, control character or
+  print directive is read on its own as before. A failed grammar, literal OPS 0.1 strings, a URI in the data or a
+  `DATA;` that is not a grammar section head: the old loop reads the file. Guard: `check-ifc-grammar-entities.ts`
+  (entities equal to the old loop over the corpus and a fuzz). The save-target
   check runs only with the flag `ifcForeignContent`: model content refuses early, then the full C/A/V scan must
   prove that no foreign part remains. Unreadable existing targets refuse. Historical own headers share the exact
   recognition below; their DATA sections are still scanned strictly.
