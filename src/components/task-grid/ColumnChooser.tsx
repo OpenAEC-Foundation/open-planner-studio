@@ -23,17 +23,17 @@ export interface TaskGridColumnOption {
   align?: 'start' | 'center' | 'end';
 }
 
-export interface ColumnChooserItem extends TaskGridColumnOption {
+interface ColumnChooserItem extends TaskGridColumnOption {
   selected: boolean;
   disabled: boolean;
 }
 
-export interface ColumnChooserCategory {
+interface ColumnChooserCategory {
   category: TaskColumnCategory;
   items: ColumnChooserItem[];
 }
 
-export interface ColumnChooserModel {
+interface ColumnChooserModel {
   recent: ColumnChooserItem[];
   search: ColumnChooserItem[];
   categories: ColumnChooserCategory[];
@@ -86,7 +86,7 @@ export interface ColumnChooserLabels {
 
 export const COLUMNS_RIBBON_TOGGLE_SELECTOR = '[data-ops-ribbon-item="tableColumns"]';
 
-export interface ColumnChooserTrigger {
+interface ColumnChooserTrigger {
   anchorClassName: string;
   className: string;
   content: ReactNode;
@@ -94,7 +94,7 @@ export interface ColumnChooserTrigger {
   data?: Record<`data-${string}`, string | boolean>;
 }
 
-export interface ColumnChooserProps {
+interface ColumnChooserProps {
   options: readonly TaskGridColumnOption[];
   recentIds: readonly TaskColumnId[];
   visibleIds: ReadonlySet<TaskColumnId>;

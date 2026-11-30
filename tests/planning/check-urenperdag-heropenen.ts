@@ -20,6 +20,7 @@ import type { Sequence } from '@/types/sequence';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { installDOMParser } from './xmldom-shim';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { env: Record<string, string | undefined>; exit(code: number): never };
 
@@ -291,3 +292,4 @@ if (fails > 0) {
   process.exit(1);
 }
 console.log(`OK  urenperdag-heropenen: ${checks} checks groen`);
+checkVoltooid();

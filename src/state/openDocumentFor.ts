@@ -32,7 +32,7 @@ export function startOpenLookup(s: Tabs, ref: HandleRef): OpenLookup {
   return { hits };
 }
 
-export type ReadVersion =
+type ReadVersion =
   | { readonly kind: 'site'; readonly version: string }
   | { readonly kind: 'bytes'; readonly fingerprint: Pick<TargetFingerprint, 'sha256' | 'byteLength'> };
 
@@ -70,7 +70,7 @@ function versionMatches(tab: TabFile, read: ReadVersion | null): boolean | null 
   return known.sha256 === read.fingerprint.sha256 && known.byteLength === read.fingerprint.byteLength;
 }
 
-export interface OpenTab {
+interface OpenTab {
   readonly id: string;
   readonly changedOnDisk: boolean;
   readonly provenSame: boolean;

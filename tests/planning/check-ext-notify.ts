@@ -8,6 +8,7 @@ import {
 } from '@/extensions/extensionNotifications';
 import { parseExtensionManifest } from '@/extensions/validation';
 import { appLog } from '@/services/debug/appLog';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -111,3 +112,4 @@ if (diffs.length === 0) {
   for (const d of diffs) console.log(`   XX ${d}`);
   process.exit(1);
 }
+checkVoltooid();

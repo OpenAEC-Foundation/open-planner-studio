@@ -1,3 +1,4 @@
+import { errorText } from '@/utils/errors';
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { useAppStore } from '@/state/appStore';
 import { useTranslation } from 'react-i18next';
@@ -80,7 +81,7 @@ export function LevelingDialog() {
       })
       .catch((error: unknown) => {
         if (runRef.current !== run || error instanceof LevelingCancelledError) return;
-        setProblem(t('resource.leveling.failed', { message: error instanceof Error ? error.message : String(error) }));
+        setProblem(t('resource.leveling.failed', { message: errorText(error) }));
       })
       .finally(() => {
         if (runRef.current === run) { runRef.current = null; setRunning(false); }

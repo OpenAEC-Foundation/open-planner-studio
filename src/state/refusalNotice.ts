@@ -13,7 +13,7 @@ export function clearRefusals(ui: UIState): void {
 
 export const REFUSED_NAMES_SHOWN = 5;
 
-export type RefusedNamesKind = 'untouched' | 'notApplied' | 'relations';
+type RefusedNamesKind = 'untouched' | 'notApplied' | 'relations';
 
 const KEYS = {
   untouched: ['notifications.refusedTaskNames', 'notifications.refusedTaskNamesMore'],

@@ -5,6 +5,7 @@ import { WORK_CONTROL_ARITY, workControlSlots } from '@/services/ifc/ifcWorkCont
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { Task } from '@/types/task';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 const THIS_YEAR = new Date().getFullYear().toString();
@@ -111,6 +112,7 @@ const isTaskTime = (name: string) => (args: string[]) => args[0] === `'${name} T
 
 if (diffs.length === 0) {
   console.log(`OK  ifc-empty-date-slots: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  ifc-empty-date-slots: ${diffs.length} afwijking(en) van ${checks}`);

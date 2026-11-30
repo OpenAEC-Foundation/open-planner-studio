@@ -14,6 +14,7 @@ import { readXerArchiveIFC } from './xerArchiveTestReader';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
+import { checkVoltooid } from './checkKit';
 
 declare const process: {
   env: Record<string, string | undefined>;
@@ -450,3 +451,4 @@ if (failures.length === 0) {
   for (const failure of failures) console.log(`   XX ${failure}`);
   process.exit(1);
 }
+checkVoltooid();

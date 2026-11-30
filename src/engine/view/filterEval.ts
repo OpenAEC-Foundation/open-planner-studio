@@ -1,3 +1,4 @@
+import { dayOf } from '@/utils/dateUtils';
 import type { Task } from '@/types/task';
 import type { ActivityCodeType, CustomFieldDef } from '@/types/structure';
 import type { Resource, ResourceAssignment, ResourceType } from '@/types/resource';
@@ -193,7 +194,7 @@ export function evaluate(node: FilterNode, task: Task, ctx: ViewContext): boolea
   if (node.field.src === 'builtin' && (node.field.key === 'start' || node.field.key === 'finish')
     && typeof v === 'string' && typeof node.value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(node.value)
     && (node.value2 === undefined || (typeof node.value2 === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(node.value2)))) {
-    return applyOperator(node.operator, v.slice(0, 10), node.value, node.value2);
+    return applyOperator(node.operator, dayOf(v), node.value, node.value2);
   }
   return applyOperator(node.operator, v, node.value, node.value2);
 }

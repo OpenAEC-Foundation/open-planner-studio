@@ -5,7 +5,7 @@ import type { Task } from '@/types/task';
 
 const MAX_PICKER_OPTIONS = 200;
 
-export interface ProgressImportLinkPickerProps {
+interface ProgressImportLinkPickerProps {
   tasks: readonly Task[];
   takenTaskIds: ReadonlySet<string>;
   value: string | undefined;

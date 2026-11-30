@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react';
 import { useAppStore } from '@/state/appStore';
-import { leaveBackstageGuarded } from '@/components/backstage/backstageLeaveGuard';
+import { leaveBackstageGuarded } from '@/state/backstageLeaveGuard';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
 import { POPOVER_REPOSITION_EVENT } from '@/components/common/Popover';

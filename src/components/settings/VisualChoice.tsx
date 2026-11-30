@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 
-export interface VisualChoiceOption {
+interface VisualChoiceOption {
   key: string;
   label: string;
   visual: ReactNode;

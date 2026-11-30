@@ -2,7 +2,7 @@ import { holidayEndDate, type Holiday, type WorkCalendar } from '@/types/calenda
 
 export const ISO_DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
-export type HolidayIssue = 'invalidStart' | 'invalidEnd' | 'endBeforeStart';
+type HolidayIssue = 'invalidStart' | 'invalidEnd' | 'endBeforeStart';
 
 export function holidayIssue(holiday: Pick<Holiday, 'startDate' | 'endDate'>): HolidayIssue | undefined {
   if (!ISO_DATE_ONLY.test(holiday.startDate)) return 'invalidStart';

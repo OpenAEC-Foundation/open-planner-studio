@@ -5,6 +5,7 @@ import {
   type RecoverySourceDocument,
 } from '@/services/recovery/recoveryDelta';
 import type { IFCSaveSource } from '@/state/ifcSaveInput';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 
@@ -97,6 +98,7 @@ eq('16 na succesvolle edit is actieve-tabwissel manifest-only', [manifestOnly.up
 
 if (failures.length === 0) {
   console.log(`OK  recovery-delta: alle ${checks} checks groen`);
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  recovery-delta: ${failures.length} afwijking(en) van ${checks}`);

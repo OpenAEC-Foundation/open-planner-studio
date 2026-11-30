@@ -134,7 +134,7 @@ export async function replaceHandleWithBytesWeb(
   return true;
 }
 
-export interface PickedWebFile {
+interface PickedWebFile {
   file: File;
   handle: FileSystemFileHandle | null;
 }

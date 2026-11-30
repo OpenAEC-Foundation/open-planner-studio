@@ -12,6 +12,7 @@ import {
   parseExternalRelationClipboard,
 } from '@/engine/taskGrid/relationFormat';
 import { detectCycleInEdges } from '@/engine/scheduler/graphWalk';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -344,3 +345,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  relation-set-plan: ${checks}/${checks}`);
+checkVoltooid();

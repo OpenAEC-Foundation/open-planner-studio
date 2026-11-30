@@ -3,6 +3,7 @@ import { lagCountsInWorkdays, taskCountsInWorkdays } from '@/engine/scheduler/co
 import type { BuiltInProfileId } from '@/types/project';
 import type { DurationType, TaskDurationUnit } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -65,3 +66,4 @@ eq('lag ops: dagen na een urentaak', lagCountsInWorkdays({}, optionsFor('ops'), 
 
 if (diffs.length === 0) console.log(`OK: dagenmaat of urenmaat — ${checks} checks groen`);
 else { console.log(`XX dagenmaat of urenmaat — ${diffs.length} van ${checks} checks rood:`); for (const d of diffs) console.log(`  - ${d}`); process.exit(1); }
+checkVoltooid();

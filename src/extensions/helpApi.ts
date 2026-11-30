@@ -1,3 +1,4 @@
+import { errorText } from '@/utils/errors';
 import type { AppStoreContext } from '@/state/appStore';
 import { registerHelpArticles, type RegisteredHelpArticleInput } from '@/utils/helpArticleRegistry';
 import type { ExtensionApi, ExtGuide, ExtHelpArticle } from './types';
@@ -5,11 +6,11 @@ import type { ExtensionHostBinding } from './extensionApi';
 import { validateGuide } from './guideModel';
 import { startGuideSession, stopGuideSession } from './guideRuntime';
 
-export interface AlreadyNotifiedError extends Error {
+interface AlreadyNotifiedError extends Error {
   alreadyNotified: true;
 }
 
-export function isAlreadyNotified(error: unknown): boolean {
+function isAlreadyNotified(error: unknown): boolean {
   return typeof error === 'object' && error !== null
     && (error as Partial<AlreadyNotifiedError>).alreadyNotified === true;
 }
@@ -29,7 +30,7 @@ function imageType(path: string): string {
   return IMAGE_TYPES[ext] ?? 'application/octet-stream';
 }
 
-export interface HelpApiContext {
+interface HelpApiContext {
   extensionId: string;
   assets: Record<string, Uint8Array> | undefined;
   document: AppStoreContext;
@@ -102,7 +103,7 @@ export function createHelpApi(ctx: HelpApiContext): ExtensionApi['help'] {
           severity: 'error',
           messageKey: 'notifications.extHelpProjectOpenFailed',
           params: { name: extensionName(), file: String(assetName) },
-          detail: error instanceof Error ? error.message : String(error),
+          detail: errorText(error),
         });
       })
       .finally(() => { linkOpening = false; });
@@ -110,7 +111,7 @@ export function createHelpApi(ctx: HelpApiContext): ExtensionApi['help'] {
 
   function reportError(stepId: string, error: unknown): void {
     if (isAlreadyNotified(error)) return;
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorText(error);
     host.app.store.getState().notify({
       severity: 'error',
       messageKey: 'notifications.extGuideCallbackFailed',

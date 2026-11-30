@@ -38,6 +38,7 @@ import { builtInProfile } from '@/engine/scheduler/conventions/registry';
 import type { Task } from '@/types/task';
 import { historyDepthsForActiveScope, latestAppliedDocumentDataDelta } from '@/state/sessionHistory';
 import type { Baseline } from '@/types/baseline';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 const diffs: string[] = [];
@@ -1093,6 +1094,7 @@ eq('i mutatie na undo wist de redo-stack', S().historyEvents.filter(event => eve
 // ── Uitslag ──────────────────────────────────────────────────────────────────
 if (diffs.length === 0) {
   console.log(`OK  document-contract-check: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  document-contract-check: ${diffs.length} afwijking(en) van ${checks}`);

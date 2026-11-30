@@ -11,6 +11,7 @@ import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { Task } from '@/types/task';
 import { installDOMParser } from './xmldom-shim';
+import { checkVoltooid } from './checkKit';
 
 installDOMParser();
 const diffs: string[] = [];
@@ -74,3 +75,4 @@ if (mppFile) {
 
 if (diffs.length === 0) console.log(`OK: lezerprofielen — ${checks} checks groen`);
 else { console.log(`XX lezerprofielen — ${diffs.length} van ${checks} checks rood:`); for (const d of diffs) console.log(`  - ${d}`); process.exit(1); }
+checkVoltooid();

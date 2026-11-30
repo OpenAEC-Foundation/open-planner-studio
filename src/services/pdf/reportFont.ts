@@ -6,7 +6,7 @@ export const REPORT_FONT_IDS = ['inter', 'liberationSans', 'carlito', 'liberatio
 export type ReportFontId = (typeof REPORT_FONT_IDS)[number];
 export const DEFAULT_REPORT_FONT_ID: ReportFontId = 'inter';
 
-export interface ReportFontDef {
+interface ReportFontDef {
   family: string;
   files: { regular: string; bold: string };
   generic: 'sans-serif' | 'serif' | 'monospace';

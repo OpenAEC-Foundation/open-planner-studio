@@ -7,6 +7,7 @@ import { MINUTE_MODEL_TIME_MODEL } from '@/state/migrations/minuteModel';
 import type { ImportResult } from '@/services/importTypes';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { writeIFC } from '@/services/ifc/ifcWriter';
+import { checkVoltooid } from './checkKit';
 
 const FACTOR = 1.5;
 let failures = 0;
@@ -305,3 +306,4 @@ await linear('veel toewijzingsrelaties van Bonsai aan één taak, dezelfde ploeg
 
 console.log(failures === 0 ? 'OK  werk lineair en randgevallen gelijk' : `XX  ${failures} mislukt`);
 process.exitCode = failures === 0 ? 0 : 1;
+checkVoltooid();

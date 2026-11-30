@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
+import { useDisclosure } from '@/hooks/useDisclosure';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
 import { Popover } from '@/components/common/Popover';
@@ -8,7 +9,7 @@ import { buildBaselineLayers, MAX_COMPARED_BASELINES } from '@/types/baseline';
 
 export function BaselineOverlaySplitButton() {
   const { t: tMenu } = useTranslation('menu');
-  const [open, setOpen] = useState(false);
+  const [open, { close, toggle }] = useDisclosure();
   const showBaselineOverlay = useAppStore(s => s.ui.showBaselineOverlay);
   const setOverlays = useAppStore(s => s.setOverlays);
   const baselines = useAppStore(s => s.baselines);
@@ -33,7 +34,7 @@ export function BaselineOverlaySplitButton() {
   return (
     <Popover
       open={open}
-      onClose={() => setOpen(false)}
+      onClose={() => close()}
       fitViewport
       panelStyle={{
         marginTop: 2, zIndex: 9999, minWidth: 240, maxWidth: 320, padding: 6,
@@ -59,7 +60,7 @@ export function BaselineOverlaySplitButton() {
             aria-haspopup="menu"
             aria-expanded={open}
             data-ops-baseline-menu-toggle
-            onClick={() => setOpen(o => !o)}
+            onClick={() => toggle()}
           >
             {(
               <>

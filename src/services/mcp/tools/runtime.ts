@@ -1,3 +1,4 @@
+import { errorText } from '@/utils/errors';
 import type { AppState } from '@/state/appStore';
 import { isBlockingDialogOpen } from '@/state/blockingDialogs';
 import type { DocumentInfo } from '@/state/slices/documentSlice';
@@ -154,7 +155,7 @@ export function runReadTool(
     return { ok: true, envelope, data };
   } catch (e) {
     if (e instanceof McpStepError) return toolError(ctx, e.code, e.message);
-    return toolError(ctx, 'INTERNAL', e instanceof Error ? e.message : String(e));
+    return toolError(ctx, 'INTERNAL', errorText(e));
   }
 }
 
@@ -180,7 +181,7 @@ export async function runMutateTool(
   try {
     backupPath = backupWithheld ? null : await ctx.ensureBackup(backupDocId, kind);
   } catch (e) {
-    return toolError(ctx, 'BACKUP_FAILED', `AI backup before the change failed: ${e instanceof Error ? e.message : String(e)}`);
+    return toolError(ctx, 'BACKUP_FAILED', `AI backup before the change failed: ${errorText(e)}`);
   }
 
   const postErr = postAwaitGuards(ctx);

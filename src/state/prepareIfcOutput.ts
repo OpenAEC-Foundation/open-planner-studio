@@ -34,7 +34,7 @@ export async function computeIfcOutputHere(job: IfcSaveJob): Promise<IfcOutput> 
   return { prepared, literalCalendarIds: prepared.literalCalendarIds };
 }
 
-export type WrittenFingerprint = TargetFingerprint | Promise<TargetFingerprint> | null;
+type WrittenFingerprint = TargetFingerprint | Promise<TargetFingerprint> | null;
 type FeatureFlags = Parameters<typeof ifcForeignContentEnabled>[0];
 
 export function documentSaveCompute(

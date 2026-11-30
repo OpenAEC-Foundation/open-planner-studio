@@ -28,19 +28,19 @@ export type XerSourceArchiveEncoding = 'utf-8' | 'utf-16le' | 'utf-16be' | 'wind
 export type XerSourceArchiveBom = 'utf-8' | 'utf-16le' | 'utf-16be' | 'none';
 export type XerSourceArchiveNewline = 'crlf' | 'lf' | 'cr' | 'mixed' | 'none';
 
-export interface XerNumberFormatMetadata {
+interface XerNumberFormatMetadata {
   readonly decimal: '.' | ',';
   readonly group: '.' | ',' | null;
   readonly source: 'currtype' | 'default';
   readonly currencyCode: string;
 }
 
-export interface XerArchiveSourceRowV1 {
+interface XerArchiveSourceRowV1 {
   readonly line: number;
   readonly cells: Readonly<Record<string, string>>;
 }
 
-export interface XerArchiveReadModelV1 {
+interface XerArchiveReadModelV1 {
   readonly schemaVersion: 1;
   readonly numberFormat: XerNumberFormatMetadata;
   readonly scheduleOptionsSourceArchive: XerScheduleOptionsSourceArchive;
@@ -49,7 +49,7 @@ export interface XerArchiveReadModelV1 {
   readonly taskSourceRowsByProject: Readonly<Record<string, readonly XerArchiveSourceRowV1[]>>;
 }
 
-export type XerArchiveScheduleOptionsViewV1 = Omit<
+type XerArchiveScheduleOptionsViewV1 = Omit<
   XerScheduleOptionsMetadata,
   'sourceArchive' | 'sourceRows'
 >;
@@ -66,7 +66,7 @@ export type XerArchiveDocumentViewV1 = Omit<
   };
 };
 
-export interface XerArchiveDiagnosticsV1 {
+interface XerArchiveDiagnosticsV1 {
   readonly schemaVersion: 1;
   readonly file: {
     readonly tableReport: XerTableReportMetadata;
@@ -117,7 +117,7 @@ export interface XerSourceReconstruction {
   readonly recordedTimesByProject: Readonly<Record<string, Record<string, RecordedTime>>>;
 }
 
-export interface XerSourceArchivePresentation {
+interface XerSourceArchivePresentation {
   readonly schemaVersion?: typeof XER_SOURCE_ARCHIVE_SCHEMA_VERSION;
   readonly format?: 'primavera-p6-xer';
   readonly encoding: XerSourceArchiveEncoding;
@@ -127,7 +127,7 @@ export interface XerSourceArchivePresentation {
   readonly readModel: XerArchiveReadModelV1;
 }
 
-export interface XerChunkedBytes {
+interface XerChunkedBytes {
   readonly byteLength: number;
   readonly sha256: string;
   readonly byteChunks: readonly string[];
@@ -310,7 +310,7 @@ function buildArchiveDocumentView(
   };
 }
 
-export function archiveDocumentView(source: XerImportMetadata): XerArchiveDocumentViewV1 {
+function archiveDocumentView(source: XerImportMetadata): XerArchiveDocumentViewV1 {
   return buildArchiveDocumentView(source, false);
 }
 

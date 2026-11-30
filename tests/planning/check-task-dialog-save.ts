@@ -11,6 +11,7 @@ import { writeIFC } from '@/services/ifc/ifcWriter';
 import { addPersonalTaskType } from '@/services/taskTypes/personalTaskTypes';
 import { taskMilestoneTransition } from '@/engine/taskMilestoneTransition';
 import type { Task } from '@/types/task';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -371,3 +372,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK  check-task-dialog-save: ${checks}/${checks} (voortgangsregels en één undo-stap bij Opslaan)`);
+checkVoltooid();

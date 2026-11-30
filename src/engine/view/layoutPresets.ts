@@ -38,7 +38,7 @@ export function liveSessionLayouts(session: LayoutSession | undefined, current: 
   return (session?.layouts ?? []).filter(layout => layoutMatchesView(layout, current));
 }
 
-export interface LayoutSwitch {
+interface LayoutSwitch {
   session: LayoutSession | undefined;
   write: Layout;
 }

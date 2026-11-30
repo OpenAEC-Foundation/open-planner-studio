@@ -3,6 +3,7 @@ import type { Draw2D, TextAlign, TextBaseline } from '@/services/pdf/draw2d';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import { PRINT_PALETTE } from '@/engine/renderer/themePalette';
+import { checkVoltooid } from './checkKit';
 
 let failures = 0;
 const fail = (msg: string) => { console.log(`   XX ${msg}`); failures++; };
@@ -106,3 +107,4 @@ if (failures > 0) {
   process.exit(1);
 }
 console.log('\nOK  print-workingExceptions: alles groen');
+checkVoltooid();

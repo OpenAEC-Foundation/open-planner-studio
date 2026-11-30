@@ -247,7 +247,7 @@ const LEVELING_GAP_TIME_TRIGGERS = new Set<keyof TaskTime>([
 
 const LEVELING_GAP_TASK_TRIGGERS = ['calendarId', 'constraint', 'constraint2'] as const satisfies readonly (keyof Task)[];
 
-export interface TaskTriggerChanges {
+interface TaskTriggerChanges {
   timeBase: boolean;
   calendar: boolean;
   levelingGaps: boolean;

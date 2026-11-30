@@ -32,7 +32,7 @@ const A = 3;
 const V = 4;
 
 /** Wat de lezer tot domeingegevens maakt (stap 1). Alle waarden zijn stukindexen in bronvolgorde. */
-export interface PlanningSelection {
+interface PlanningSelection {
   /** Het werkplan dat de lezer kiest: het eerste `IfcWorkPlan` in het bestand, of -1. */
   readonly workPlan: number;
   /** Alle werkschema's die geen baseline zijn. */

@@ -7,7 +7,7 @@ import { CalendarEngine } from './CalendarEngine';
 import { isPinnedInProgress } from './duration';
 import { resolveCalendar } from './resolveCalendar';
 import { captureTriangle, settleAssignmentAdded, settleAssignmentRemoved } from '@/engine/work/workRuleApply';
-import { parseInstant } from '@/utils/dateUtils';
+import {  parseInstant , dayOf } from '@/utils/dateUtils';
 import { isLeafTask } from '@/utils/taskHierarchy';
 import { shownFinish, shownStart } from '@/utils/taskDates';
 
@@ -19,7 +19,7 @@ export type ShiftReason =
   | { kind: 'resource'; resourceIds: string[] }
   | { kind: 'duration' | 'ownStart' | 'plannedStart' | 'projectStart' | 'progress' | 'manual' | 'hammock' | 'unknown' };
 
-export interface ShiftedTask {
+interface ShiftedTask {
   taskId: string;
   previousFinish: string;
   finish: string;
@@ -41,7 +41,7 @@ export interface ShiftBasis {
   statusDate?: string;
 }
 
-export interface ShiftReportInput {
+interface ShiftReportInput {
   tasksBefore: Task[];
   tasksAfter: Task[];
   result: CPMResult;
@@ -55,7 +55,7 @@ export interface ShiftReportInput {
 
 function sameMoment(a: string, b: string): boolean {
   if (a === b) return true;
-  if (a.length === 10 || b.length === 10) return a.slice(0, 10) === b.slice(0, 10);
+  if (a.length === 10 || b.length === 10) return dayOf(a) === dayOf(b);
   return parseInstant(a).getTime() === parseInstant(b).getTime();
 }
 

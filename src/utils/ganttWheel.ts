@@ -3,7 +3,7 @@ import type { ModifierMap, PositionDivision, ScrollMode, WheelFunction } from '@
 const HORIZONTAL_SPLIT = 0.5;
 const VERTICAL_BAND = 0.3;
 
-export interface WheelFunctionInput {
+interface WheelFunctionInput {
   mode: ScrollMode;
   ctrl: boolean;
   shift: boolean;

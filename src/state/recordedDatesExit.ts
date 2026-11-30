@@ -1,4 +1,4 @@
-export interface HistoryEventStatus {
+interface HistoryEventStatus {
   id: string;
   state: 'applied' | 'undone';
 }

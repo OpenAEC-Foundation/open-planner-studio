@@ -78,7 +78,7 @@ export interface ProgressEntryContext {
   plannedDates?: (task: Task) => PlannedProgressDates | undefined;
 }
 
-export type ProgressEntryRefusal =
+type ProgressEntryRefusal =
   | { ok: false; reason: 'afterStatusDate' }
   | { ok: false; reason: 'actualFinishBeforeStart' }
   | { ok: false; reason: 'needsActualStart'; question: ActualStartQuestion };

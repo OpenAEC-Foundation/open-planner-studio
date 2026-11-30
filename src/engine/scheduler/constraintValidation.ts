@@ -7,7 +7,7 @@ export type ConstraintPairIssue =
   | 'secondary-type-invalid'
   | 'secondary-same-side';
 
-export interface ConstraintPairValidation {
+interface ConstraintPairValidation {
   ok: boolean;
   issues: ConstraintPairIssue[];
 }

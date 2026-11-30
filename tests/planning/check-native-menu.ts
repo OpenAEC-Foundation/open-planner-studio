@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { useAppStore } from '@/state/appStore';
 import { SHORTCUTS } from '@/hooks/keyboard/shortcutRegistry';
 import { NATIVE_SHORTCUT_IDS, openNativeSettings, runNativeShortcut } from '@/hooks/keyboard/nativeMenuActions';
+import { checkVoltooid } from './checkKit';
 
 const g = globalThis as unknown as Record<string, unknown>;
 class FocusedInput {
@@ -148,3 +149,4 @@ assert.equal(saves, 2);
 assert.equal(S().ui.showSettingsDialog, false);
 useAppStore.setState(s => ({ ui: { ...s.ui, pendingActualStartQuestion: null } }));
 console.log('OK native menu: bestaande acties, invoerbewaking, tekst-undo/redo, modale bewaking en opslaan');
+checkVoltooid();

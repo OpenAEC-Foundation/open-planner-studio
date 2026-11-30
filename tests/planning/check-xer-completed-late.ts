@@ -11,6 +11,7 @@ import {
 import type { SchedulingOptions } from '@/types/project';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
 import { setConvention } from './p6SemanticsOff';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -331,3 +332,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`XER COMPLETED LATE GREEN: ${checks} checks groen`);
+checkVoltooid();

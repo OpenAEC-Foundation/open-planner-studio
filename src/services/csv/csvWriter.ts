@@ -1,6 +1,6 @@
 import { Task } from '@/types/task';
 import type { UnrecordedExportField } from '@/state/recordedDatesSelectors';
-import { Sequence, SequenceType } from '@/types/sequence';
+import { Sequence, SEQUENCE_TYPE_ABBREV } from '@/types/sequence';
 import { Resource, ResourceAssignment } from '@/types/resource';
 import { Project } from '@/types/project';
 import { WorkCalendar } from '@/types/calendar';
@@ -16,15 +16,6 @@ export function escapeCSV(value: string): string {
     return `"${value.replace(/"/g, '""')}"`;
   }
   return value;
-}
-
-function sequenceTypeToAbbrev(type: SequenceType): string {
-  switch (type) {
-    case 'FINISH_START': return 'FS';
-    case 'FINISH_FINISH': return 'FF';
-    case 'START_START': return 'SS';
-    case 'START_FINISH': return 'SF';
-  }
 }
 
 export function formatCompletionPercent(completion: number): string {
@@ -69,7 +60,7 @@ export function writeCSV(
   for (const seq of sequences) {
     const predTask = taskByIdMap.get(seq.predecessorId);
     if (!predTask) continue;
-    const abbrev = sequenceTypeToAbbrev(seq.type);
+    const abbrev = SEQUENCE_TYPE_ABBREV[seq.type];
     const lag = formatLagShort(seq, lagHourSuffix);
     const predStr = `${predTask.wbsCode}${abbrev}${lag}`;
     if (!predMap.has(seq.successorId)) {

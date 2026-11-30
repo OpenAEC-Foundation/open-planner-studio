@@ -24,6 +24,7 @@ import { RecoveryManifestError } from '@/services/recovery/recoveryManifest';
 import { notifyRecoveryError } from '@/state/recoveryManifestNotice';
 import * as recoverySource from '@/state/recoverySourceDocument';
 import * as featureFlags from '@/utils/featureFlags';
+import { errorText } from '@/utils/errors';
 import type { UpdateStatus } from '@/services/updater/updaterService';
 import { loadStore } from './ifcAppRoute';
 import { installNodeFileIpc } from './nodeFileIpc';
@@ -107,6 +108,7 @@ export async function checkRecoveryUpdateFlush(failWrites: (error?: Error) => vo
   const updater = loadModule<{ downloadAndInstall: (onStatus: (status: UpdateStatus) => void) => Promise<void> }>(
     'src/services/updater/updaterService.ts', {
       '@/utils/platform': { isTauri: () => true },
+      '@/utils/errors': { errorText },
       '@/services/githubRepo': { GITHUB_REPO: 'geen-netwerk' },
       '@/services/recovery/recoveryFlush': { flushRecoveryNow },
       '@/services/fileAccess/writeCoordinator': { closeProjectFileWrites },
@@ -274,6 +276,7 @@ export async function checkUpdaterFinalPhase(): Promise<void> {
   const updater = loadModule<{ downloadAndInstall: (onStatus: (status: UpdateStatus) => void) => Promise<void> }>(
     'src/services/updater/updaterService.ts', {
       '@/utils/platform': { isTauri: () => true },
+      '@/utils/errors': { errorText },
       '@/services/githubRepo': { GITHUB_REPO: 'geen-netwerk' },
       '@/services/recovery/recoveryFlush': { flushRecoveryNow },
       '@/services/fileAccess/writeCoordinator': { closeProjectFileWrites },

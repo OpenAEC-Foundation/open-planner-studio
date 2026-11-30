@@ -7,6 +7,7 @@ import { GanttRenderer } from '@/engine/renderer/GanttRenderer';
 import { GANTT_TRACE_COLORS, doneBarTones, readGanttPalette } from '@/engine/renderer/themePalette';
 import { buildTrace } from '@/engine/taskGrid/trace';
 import type { ViewRow } from '@/engine/view/visibleRows';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 
@@ -102,3 +103,4 @@ if (diffs.length === 0) {
   console.log(`check-gantt-trace-progress: ${diffs.length}/${checks} checks rood`);
   process.exit(1);
 }
+checkVoltooid();

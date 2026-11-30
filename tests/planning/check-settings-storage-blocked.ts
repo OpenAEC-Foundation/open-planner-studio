@@ -1,4 +1,5 @@
 import './domStub';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -61,6 +62,7 @@ ok(`geen enkele instellingenactie gooit bij geblokkeerde opslag, kreeg ${String(
 
 if (diffs.length === 0) {
   console.log(`OK  settings-storage-blocked: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  settings-storage-blocked: ${diffs.length} afwijking(en) van ${checks}`);

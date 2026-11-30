@@ -4,7 +4,7 @@ import { GITHUB_REPO } from '@/services/githubRepo';
 
 const RELEASES_API = `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=30`;
 
-export interface GhAsset {
+interface GhAsset {
   name: string;
   size: number;
 }
@@ -24,7 +24,7 @@ export interface ReleaseComparison {
   currentSizeBytes: number | null;
 }
 
-export type OsName = 'linux' | 'windows' | 'macos' | string;
+type OsName = 'linux' | 'windows' | 'macos' | string;
 
 export function detectJustUpdated(
   stored: string | undefined,

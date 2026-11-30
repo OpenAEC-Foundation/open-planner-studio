@@ -57,7 +57,7 @@ export class XerImportError extends Error {
   }
 }
 
-export interface XerHeader {
+interface XerHeader {
   version: string;
   defaultCurrencyCode: string;
 }
@@ -84,7 +84,7 @@ interface MutableXerTable {
   rows: MutableXerRow[];
 }
 
-export type XerImportIssueCode =
+type XerImportIssueCode =
   | 'XER_MISSING_END_MARKER'
   | 'XER_TRAILING_RECORDS_AFTER_END'
   | 'XER_CURRENCY_NOT_FOUND'
@@ -94,7 +94,7 @@ export type XerImportIssueCode =
   | 'XER_DUPLICATE_FIELD'
   | 'XER_UNKNOWN_RECORD';
 
-export interface XerImportIssue {
+interface XerImportIssue {
   code: XerImportIssueCode;
   line: number;
   table?: string;

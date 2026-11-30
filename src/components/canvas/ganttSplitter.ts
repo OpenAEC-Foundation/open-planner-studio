@@ -3,7 +3,7 @@ import {
   TASK_TABLE_MIN_WIDTH,
 } from '@/utils/settingsStore';
 
-export const GANTT_MIN_TIMELINE_WIDTH = 180;
+const GANTT_MIN_TIMELINE_WIDTH = 180;
 
 export const GANTT_WORKSPACE_SPLITTER_GRIP = 5;
 

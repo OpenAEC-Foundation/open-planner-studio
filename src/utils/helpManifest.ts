@@ -1,6 +1,6 @@
 import { LOCALES, type Locale } from '../i18n/locales';
 
-export type HelpKind = 'tutorial' | 'howto' | 'uitleg' | 'referentie';
+type HelpKind = 'tutorial' | 'howto' | 'uitleg' | 'referentie';
 
 export const HELP_KINDS: readonly HelpKind[] = ['tutorial', 'howto', 'uitleg', 'referentie'];
 export const MANIFEST_HELP_KINDS: readonly HelpKind[] = ['howto', 'uitleg', 'referentie'];
@@ -146,10 +146,10 @@ export function extractHeadingSlugs(source: string): string[] {
   return out;
 }
 
-export const HELP_IMAGE_LANG_PLACEHOLDER = '{lang}';
+const HELP_IMAGE_LANG_PLACEHOLDER = '{lang}';
 
-export const HELP_IMAGE_LANGS = ['nl', 'en'] as const;
-export type HelpImageLang = typeof HELP_IMAGE_LANGS[number];
+const HELP_IMAGE_LANGS = ['nl', 'en'] as const;
+type HelpImageLang = typeof HELP_IMAGE_LANGS[number];
 
 export function helpImageLang(docLang: string): HelpImageLang {
   return (HELP_IMAGE_LANGS as readonly string[]).includes(docLang) ? docLang as HelpImageLang : 'en';

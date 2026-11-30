@@ -13,6 +13,7 @@ import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { ImportResult } from '@/services/importTypes';
 import type { Task } from '@/types/task';
+import { checkVoltooid } from './checkKit';
 
 installDOMParser();
 
@@ -180,6 +181,7 @@ function open(parsed: ImportResult, name: string): void {
 
 if (diffs.length === 0) {
   console.log(`OK  import-progress-default: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  import-progress-default: ${diffs.length} afwijking(en) van ${checks}`);
