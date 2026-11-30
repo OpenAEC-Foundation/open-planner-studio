@@ -52,6 +52,11 @@ canonieke in `xmlInterchange.ts` plus de twee pre-pass-wrappers in `xlsx/xmlText
   `check-progress-import-xlsx`, `check-xml-export-text`, `check-report-svg`, `check-print-report`,
   `check-mspdi-baseline-export`
 
+## Resultaat
+
+- Branch `chore/1326-t2c-escape-xml`, head `1c138ab64dfb47a03dc675a8686b498fba581caf`
+- Draft PR: https://github.com/OpenAEC-Foundation/open-planner-studio/pull/1454
+
 ## Bestanden
 
 - `src/services/xmlInterchange.ts` — nieuwe `escapeXmlText` + `escapeXmlAttr`
