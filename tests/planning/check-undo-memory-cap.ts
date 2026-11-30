@@ -10,7 +10,7 @@ import {
   pruneSessionHistory,
   type SessionHistoryEvent,
 } from '@/state/sessionHistory';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

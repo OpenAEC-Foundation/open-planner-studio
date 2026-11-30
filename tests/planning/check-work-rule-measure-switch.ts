@@ -11,7 +11,7 @@ import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { leftRecordedDatesMode, needsExitRecompute, type RecordedDatesObservation } from '@/state/recordedDatesExit';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const errors: string[] = [];

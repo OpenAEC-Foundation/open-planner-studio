@@ -12,7 +12,7 @@ import { addCalendarDays, formatDate, parseDate } from '@/utils/dateUtils';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Task } from '@/types/task';
 import type { Baseline } from '@/types/baseline';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const failures: string[] = [];
 let checks = 0;

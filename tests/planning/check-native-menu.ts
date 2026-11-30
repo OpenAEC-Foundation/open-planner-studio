@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { useAppStore } from '@/state/appStore';
 import { SHORTCUTS } from '@/hooks/keyboard/shortcutRegistry';
 import { NATIVE_SHORTCUT_IDS, openNativeSettings, runNativeShortcut } from '@/hooks/keyboard/nativeMenuActions';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const g = globalThis as unknown as Record<string, unknown>;
 class FocusedInput {

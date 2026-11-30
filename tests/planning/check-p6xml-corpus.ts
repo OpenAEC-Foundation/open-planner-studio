@@ -5,7 +5,7 @@ import { readP6XMLDocuments } from '@/services/p6/p6xmlReader';
 import { P6XmlImportError } from '@/services/p6/p6xmlErrors';
 import { isMultiDocumentImport } from '@/services/importTypes';
 import { installDOMParser } from './xmldom-shim';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { env: Record<string, string | undefined>; exitCode?: number };
 installDOMParser();

@@ -4,7 +4,7 @@ import { readIFC } from '@/services/ifc/ifcReader';
 import { ifcGuid128, ifcObjectSeed, writeIFC } from '@/services/ifc/ifcWriter';
 import { parseStep } from './ifcSchemaCheck';
 import { createIfcNestingFixture } from './ifcNestingFixture';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const same = (actual: unknown, expected: unknown, label: string) => {

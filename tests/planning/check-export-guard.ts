@@ -7,7 +7,7 @@ import enMenu from '@/i18n/locales/en/menu.json';
 import nlMenu from '@/i18n/locales/nl/menu.json';
 import { exportFileSuffix } from '@/i18n/exportFileSuffix';
 import type { Task } from '@/types/task';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 const diffs: string[] = [];

@@ -1,6 +1,6 @@
 import type { Task } from '@/types/task';
 import { isPinnedComplete } from '@/engine/scheduler/duration';
-import { MS_PER_DAY, parseDate, parseInstant } from '@/utils/dateUtils';
+import { MS_PER_DAY, dayOf, parseDate, parseInstant } from '@/utils/dateUtils';
 
 export function computedStart(task: Task): string {
   return task.time.earlyStart || task.time.scheduleStart;
@@ -39,8 +39,8 @@ export function startAnchorAfterEdit(task: Task, value: string): string | undefi
 }
 
 export function shownSpanOverlapsDays(task: Task, fromDay: string, toDay: string): boolean {
-  return shownStart(task).slice(0, 10) <= toDay.slice(0, 10)
-    && shownFinish(task).slice(0, 10) >= fromDay.slice(0, 10);
+  return dayOf(shownStart(task)) <= dayOf(toDay)
+    && dayOf(shownFinish(task)) >= dayOf(fromDay);
 }
 
 export function finishInstant(iso: string): Date {
@@ -65,6 +65,6 @@ export function latestFinish(values: readonly string[]): string {
 export function floatBandEnd(task: Task, dayGranular = false): Date | null {
   const { totalFloat, isCritical, lateFinish } = task.time;
   if (!(totalFloat > 0) || isCritical || !lateFinish) return null;
-  const end = finishInstant(dayGranular ? lateFinish.slice(0, 10) : lateFinish);
+  const end = finishInstant(dayGranular ? dayOf(lateFinish) : lateFinish);
   return Number.isNaN(end.getTime()) ? null : end;
 }

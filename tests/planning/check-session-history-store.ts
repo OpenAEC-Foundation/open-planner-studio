@@ -8,7 +8,7 @@ import {
   type SessionHistoryDelta,
 } from '@/state/sessionHistory';
 import type { TaskColumnId, TaskGridSurfacePreferences } from '@/types/taskGrid';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

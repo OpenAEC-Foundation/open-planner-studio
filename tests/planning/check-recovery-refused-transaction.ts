@@ -4,7 +4,7 @@ import {
 } from '@/services/recovery/recoveryStore';
 import { notifyRecoveryError } from '@/state/recoveryManifestNotice';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

@@ -14,7 +14,7 @@
 // Mutatiebewijs: zet in `src-tauri/capabilities/default.json` één pad terug op `C:\\Windows\\Fonts\\**` ⇒ 1 rood.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let failures = 0;
 function check(name: string, cond: boolean, detail = ''): void {

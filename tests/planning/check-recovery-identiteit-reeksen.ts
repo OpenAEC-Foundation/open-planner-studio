@@ -13,7 +13,7 @@ import { recoverySourceDocument } from '@/state/recoverySourceDocument';
 import { readRecoveryDocument } from '@/state/readRecoveryDocument';
 import { payloadFromInput, type DocumentPayload, type RecoveryDocInput } from '@/state/documentContract';
 import { prepareLoadedPayload } from '@/state/documentActivation';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 installDeterminism();
 await loadStore();

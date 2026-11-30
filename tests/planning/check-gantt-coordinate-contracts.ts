@@ -17,7 +17,7 @@ import {
 } from '@/engine/renderer/HistogramRenderer';
 import { readGanttPalette, readHistogramPalette } from '@/engine/renderer/themePalette';
 import { computeSplitPaneWidths, computeTimelineZoom, splitPanePrimaryWidthCss } from '@/utils/ganttViewport';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

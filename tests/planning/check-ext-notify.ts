@@ -8,7 +8,7 @@ import {
 } from '@/extensions/extensionNotifications';
 import { parseExtensionManifest } from '@/extensions/validation';
 import { appLog } from '@/services/debug/appLog';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

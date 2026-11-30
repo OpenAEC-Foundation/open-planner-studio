@@ -3,7 +3,7 @@ import { PRINT_PALETTE } from '@/engine/renderer/themePalette';
 import type { Draw2D, TextAlign, TextBaseline } from '@/services/pdf/draw2d';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 interface RectEvent { x: number; y: number; w: number; h: number; color: string; }
 interface RoundRectEvent { x: number; y: number; w: number; h: number; color: string; }

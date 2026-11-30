@@ -7,7 +7,7 @@ import {
 } from '@/services/xerSourceArchive';
 import { isMultiDocumentImport } from '@/services/importTypes';
 import { readXER } from '@/services/xer/xerReader';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never; resourceUsage(): { maxRSS: number } };
 const failures: string[] = [];

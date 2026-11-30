@@ -3,7 +3,7 @@ import { isMultiDocumentImport } from '@/services/importTypes';
 import { readXER, type XerReadResult } from '@/services/xer/xerReader';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
 import { builtInProfile, resolveConventions } from '@/engine/scheduler/conventions/registry';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const failures: string[] = [];
 let checks = 0;

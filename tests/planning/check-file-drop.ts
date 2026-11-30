@@ -1,4 +1,4 @@
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 async function main(): Promise<void> {
   // Slepen en neerzetten van bestanden (issue #771): de ontvangstkant en de route naar Bestand → Openen.
   //

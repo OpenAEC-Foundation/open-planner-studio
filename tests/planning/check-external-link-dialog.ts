@@ -7,7 +7,7 @@ import {
 } from '@/components/dialogs/ExternalLinkDialog';
 import type { ExternalLink } from '@/types/task';
 import { formatExternalLagShort, parseExternalLagInput } from '@/engine/taskGrid/relationFormat';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const failures: string[] = [];
 let checks = 0;

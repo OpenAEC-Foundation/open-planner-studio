@@ -7,7 +7,7 @@ import { readXER } from '@/services/xer/xerReader';
 import type { ImportResult } from '@/services/importTypes';
 import type { BuiltInProfileId, SchedulingProfile } from '@/types/project';
 import type { NotifyInput } from '@/state/slices/types';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

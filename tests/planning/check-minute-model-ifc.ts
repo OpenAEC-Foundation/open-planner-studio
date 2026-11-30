@@ -12,7 +12,7 @@ import type { Task } from '@/types/task';
 import { computeCalendarHash } from '@/services/library/libraryOps';
 import { migrateToMinuteModel } from '@/state/migrations/minuteModel';
 import { createAppStoreContext } from '@/state/appStoreFactory';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const errors: string[] = [];

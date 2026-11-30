@@ -15,7 +15,7 @@ import { runInNewContext } from 'node:vm';
 import type * as Ts from 'typescript';
 import { installBrowserStubs } from './ifcPariteitKern';
 import { installNodeFileIpc } from './nodeFileIpc';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const ts = createRequire(import.meta.url)('typescript') as typeof Ts;
 const turn = () => new Promise<void>((r) => { setImmediate(r); });

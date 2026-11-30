@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { useAppStore } from '@/state/appStore';
 import type { Task } from '@/types/task';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 const failures: string[] = [];

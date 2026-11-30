@@ -38,7 +38,7 @@ import { builtInProfile } from '@/engine/scheduler/conventions/registry';
 import type { Task } from '@/types/task';
 import { historyDepthsForActiveScope, latestAppliedDocumentDataDelta } from '@/state/sessionHistory';
 import type { Baseline } from '@/types/baseline';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 const diffs: string[] = [];

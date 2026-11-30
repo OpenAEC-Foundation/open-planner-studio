@@ -5,7 +5,7 @@ import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { workdayDateOfInstant } from '@/engine/calendar/workdayRules';
 import { formatInstant, parseInstant, MS_PER_DAY } from '@/utils/dateUtils';
 import type { WorkCalendar, WorkTimeBands } from '@/types/calendar';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

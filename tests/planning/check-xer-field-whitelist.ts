@@ -3,7 +3,7 @@ import { join, resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import type * as TS from 'typescript';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 const ts = createRequire(import.meta.url)('typescript') as typeof TS;
 
 const diffs: string[] = [];

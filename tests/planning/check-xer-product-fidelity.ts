@@ -8,7 +8,7 @@ import { activeImportResult } from '@/services/importTypes';
 import { scanXerGroundTruth, XER_FIDELITY_AXES, type XerFidelityAxis } from './xerGroundTruth';
 import { measureXerFidelity, type XerSolvedProject, type XerSolvedTask } from './xerFidelity';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

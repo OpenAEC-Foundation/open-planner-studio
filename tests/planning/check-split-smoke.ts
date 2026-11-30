@@ -10,7 +10,7 @@ import { computeWbsSummary, computeProgressReport, remainingDays, type ReportCon
 import { computeVariance } from '@/engine/variance';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { calendarForEngine } from '@/utils/effectiveWorkTime';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 let checks = 0;

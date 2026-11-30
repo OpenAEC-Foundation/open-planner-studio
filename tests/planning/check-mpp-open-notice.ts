@@ -25,7 +25,7 @@ import {
   buildNestedCfb, buildVarMetaBytes, concatBytes, encodeCompObjFileFormat, encodePropsEntries,
   encodePropsSingleByteEntry, minimalMpp14Bytes, mppTimestampBytes, type CfbTreeNode,
 } from './mppFixtures';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exitCode?: number };
 const S = () => useAppStore.getState();

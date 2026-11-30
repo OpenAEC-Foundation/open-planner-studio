@@ -26,7 +26,7 @@ import type { ViewRow } from '@/engine/view/visibleRows';
 import type { Sequence, SequenceType } from '@/types/sequence';
 import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 let checks = 0;

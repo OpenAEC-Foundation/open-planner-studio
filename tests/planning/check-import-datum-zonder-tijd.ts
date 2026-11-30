@@ -13,7 +13,7 @@ import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { blocksClock, dayEndInstant, dayStartInstant } from '@/engine/calendar/workdayRules';
 import type { Task } from '@/types/task';
 import type { Baseline } from '@/types/baseline';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 installDOMParser();
 let checks = 0;

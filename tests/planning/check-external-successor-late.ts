@@ -12,7 +12,7 @@ import { computedFinish, computedStart } from '@/utils/taskDates';
 import type { FormatIO } from '@/services/formatRegistry';
 import type { ExternalLink, Task } from '@/types/task';
 import { installDOMParser } from './xmldom-shim';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 installDOMParser();
 let checks = 0;

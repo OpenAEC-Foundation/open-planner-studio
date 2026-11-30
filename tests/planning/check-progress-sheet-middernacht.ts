@@ -9,7 +9,7 @@ import type { Task } from '@/types/task';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 

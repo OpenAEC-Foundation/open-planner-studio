@@ -8,7 +8,7 @@ import { recoveryInputFromParsed } from '@/state/documentContract';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import type { Task } from '@/types/task';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

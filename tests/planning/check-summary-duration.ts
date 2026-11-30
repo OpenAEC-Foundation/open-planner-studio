@@ -9,7 +9,7 @@ import type { CellEditIntent, TaskColumnContext } from '@/types/taskGrid';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import { opsSolveInput } from './legacySolveOptions';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

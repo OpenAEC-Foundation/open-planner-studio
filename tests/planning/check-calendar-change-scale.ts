@@ -4,7 +4,7 @@ import { captureCalendarChange, settleCalendarChange } from '@/engine/work/workR
 import { tasksFollowingProjectCalendar, tasksOnCalendar } from '@/state/calendarTasks';
 import { syncProjectCalendar } from '@/state/syncProjectCalendar';
 import type { AppState } from '@/state/appStore';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 const fails: string[] = [];

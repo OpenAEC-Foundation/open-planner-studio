@@ -1,6 +1,6 @@
 import { scopeTaskResources } from '@/utils/taskResourceScope';
 import type { Resource, ResourceAssignment } from '@/types/resource';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let failures = 0;
 const fail = (message: string) => { console.log(`   XX ${message}`); failures++; };

@@ -9,7 +9,7 @@ import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { historyDepthsForActiveScope } from '@/state/sessionHistory';
 import { normalizeTaskPatch } from '@/state/migrations/minuteModel';
 import type { Task } from '@/types/task';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const errors: string[] = [];

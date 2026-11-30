@@ -7,7 +7,7 @@ const STEP_PX = 50;
 const LINE_PX = 40;
 const IDLE_RESET_MS = 300;
 
-export function ribbonTabAfterWheel(tabs: readonly RibbonTab[], active: RibbonTab, direction: 1 | -1): RibbonTab | null {
+function ribbonTabAfterWheel(tabs: readonly RibbonTab[], active: RibbonTab, direction: 1 | -1): RibbonTab | null {
   const index = tabs.indexOf(active);
   if (index < 0) return null;
   return tabs[index + direction] ?? null;

@@ -6,7 +6,7 @@ import { selectOptions } from '@/components/viewControls/fieldCatalog';
 import { activityCodeColumnId } from '@/engine/taskGrid/fieldIds';
 import { buildTaskColumnRegistry } from '@/engine/taskGrid/taskColumnRegistry';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let fails = 0;
 const eq = (label: string, got: unknown, want: unknown) => {

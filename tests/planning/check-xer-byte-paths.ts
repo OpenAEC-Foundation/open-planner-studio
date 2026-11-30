@@ -4,7 +4,7 @@ import { openFileDialogWeb, readBytesFromRefWeb } from '@/services/fileAccess/we
 import { activeImportResult } from '@/services/importTypes';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

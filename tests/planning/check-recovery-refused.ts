@@ -5,7 +5,7 @@ import {
 import { notifyRecoveryError } from '@/state/recoveryManifestNotice';
 import { IndexedDbUpgradeBlockedError } from '@/utils/idb';
 import type { NotifyInput } from '@/state/slices/types';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

@@ -11,7 +11,7 @@ import { precomputeSha256, XerSourceArchiveValidationError } from '@/services/xe
 import { computeIfcOutputHere, type IfcOutput, type IfcSaveJob } from '@/state/prepareIfcOutput';
 
 export type IfcSaveRequest = { readonly id: number; readonly job: IfcSaveJob };
-export type IfcxClassifyRequest = { readonly id: number; readonly classify: Uint8Array };
+type IfcxClassifyRequest = { readonly id: number; readonly classify: Uint8Array };
 export type IfcSaveWorkerRequest = IfcSaveRequest | IfcxClassifyRequest;
 export type IfcSaveRequestBody = { readonly job: IfcSaveJob } | { readonly classify: Uint8Array };
 
@@ -32,7 +32,7 @@ const CONTENT_ERRORS = {
 } as const;
 type ContentErrorType = keyof typeof CONTENT_ERRORS;
 
-export interface IfcSaveWireError {
+interface IfcSaveWireError {
   readonly type: ContentErrorType;
   readonly name: string;
   readonly message: string;
@@ -52,7 +52,7 @@ export async function runIfcSaveJob(job: IfcSaveJob): Promise<IfcSaveResult> {
   return { kind: 'merge', prepared: output.prepared };
 }
 
-export function resultTransfer(result: IfcSaveResult): ArrayBuffer[] {
+function resultTransfer(result: IfcSaveResult): ArrayBuffer[] {
   if (result.kind === 'merge-unchanged') return [];
   const references = result.kind === 'merge' ? result.prepared.source.foreignReferences : undefined;
   const changes = result.kind === 'merge' ? result.prepared.foreignChanges ?? [] : [];

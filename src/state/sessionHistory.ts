@@ -58,7 +58,7 @@ export function estimateSessionHistoryEventBytes(draftOrEvent: SessionHistoryEve
   return bytes;
 }
 
-export type HistoryScopeKey = `document:${string}` | `grid:${TaskGridSurfaceId}`;
+type HistoryScopeKey = `document:${string}` | `grid:${TaskGridSurfaceId}`;
 
 export type ViewLayoutHistoryState = Pick<
   ViewState,
@@ -99,14 +99,14 @@ export interface SessionHistoryEvent {
   sessionKey?: string;
 }
 
-export type HistoryTargetSide = 'before' | 'after';
+type HistoryTargetSide = 'before' | 'after';
 
-export interface SessionHistoryDepths {
+interface SessionHistoryDepths {
   undoDepth: number;
   redoDepth: number;
 }
 
-export type MaterializedHistoryTarget =
+type MaterializedHistoryTarget =
   | {
       kind: 'document-data';
       documentId: string;

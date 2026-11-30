@@ -7,7 +7,7 @@ import { RIBBON_TABS, type RibbonGroupSpec } from '@/components/layout/Ribbon/ri
 import type { SequenceType } from '@/types/sequence';
 import { planDissolve } from '@/state/dissolveTasks';
 import { flattenOrder } from '@/utils/wbs';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 const diffs: string[] = [];

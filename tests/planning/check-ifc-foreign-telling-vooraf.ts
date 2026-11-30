@@ -7,7 +7,7 @@ import { openInStore, loadStore } from './ifcAppRoute';
 import { IfcParseError } from '@/services/ifc/ifcErrors';
 import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeWriter';
 import { hasForeignContent } from '@/services/ifc/foreign/ifcSource';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 installDeterminism();
 await loadStore();

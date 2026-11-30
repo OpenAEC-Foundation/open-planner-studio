@@ -21,7 +21,7 @@ import { assignmentDayUnits } from '@/engine/scheduler/ResourceLoad';
 import type { ResourceAssignment } from '@/types/resource';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 installDOMParser();
 

@@ -5,7 +5,7 @@ import {
 } from '@/services/recovery/recoveryStore';
 import { notifyRecoveryError } from '@/state/recoveryManifestNotice';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 async function main(): Promise<void> {
   const routes = ['read', 'save', 'both', 'overlap', 'fallback'] as const;

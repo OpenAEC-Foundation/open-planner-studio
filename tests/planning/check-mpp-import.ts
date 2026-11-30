@@ -54,7 +54,7 @@ import { fileURLToPath } from 'node:url';
 import { opsSolveInput } from './legacySolveOptions';
 import { builtInProfile } from '@/engine/scheduler/conventions/registry';
 import { readMppCorpusEntry, resolveMppCrawlScopes } from './mppCorpus';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const crawlScopes = resolveMppCrawlScopes(process.env);
 

@@ -13,7 +13,7 @@ import { installNodeFileIpc } from './nodeFileIpc';
 import { installDeterminism } from './ifcPariteitKern';
 import { InProcessWorker } from './inProcessSaveWorker';
 import { fakeScanWorker } from './fakeScanWorker';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 installDeterminism();
 await loadStore();

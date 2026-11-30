@@ -6,7 +6,7 @@ import { useAppStore } from '@/state/appStore';
 import { GanttRenderer, gridDensityForZoom } from '@/engine/renderer/GanttRenderer';
 import type { ViewRow } from '@/engine/view/visibleRows';
 import type { Task } from '@/types/task';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 

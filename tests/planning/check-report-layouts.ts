@@ -15,7 +15,7 @@ import type { WorkCalendar } from '@/types/calendar';
 import type { FieldRef, FilterNode, Layout } from '@/types/view';
 import { taskColumnId } from '@/engine/taskGrid/fieldIds';
 import { missingFilterFields, type FieldCatalogCtx } from '@/components/viewControls/fieldCatalog';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let failures = 0;
 const fail = (msg: string) => { console.log(`XX ${msg}`); failures++; };

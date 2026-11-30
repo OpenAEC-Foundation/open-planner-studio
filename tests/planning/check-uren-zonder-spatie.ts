@@ -13,7 +13,7 @@ import { readCSV } from '@/services/csv/csvReader';
 import { parseableHourSuffix } from '@/utils/durationFormat';
 import type { TaskColumnId } from '@/types/taskGrid';
 import type { TaskTime } from '@/types/task';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 const H = 60;

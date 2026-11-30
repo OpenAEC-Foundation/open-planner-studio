@@ -46,7 +46,7 @@ import { indexOfStepDataSection, StepDataSectionFinder } from '@/services/ifc/st
 import { scanTargetBytes, TargetModelScanner, type TargetScanStep } from '@/services/ifc/foreign/targetModelScan';
 import { oudeKopVelden } from './ifcOudeKop';
 import type { ImportResult } from '@/services/importTypes';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const ROOT = join(HERE, '..', '..');

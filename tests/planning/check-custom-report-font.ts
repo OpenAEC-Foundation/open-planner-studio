@@ -14,7 +14,7 @@ import { makeSectionedRenderReport } from '@/services/pdf/pdfTable';
 import { paginateVectorToPdfBytes } from '@/services/print/paginateVector';
 import { parseReportFontChoice } from '@/utils/reportSettings';
 import { assembleReportMeasureFonts, measureReportText, type ReportFontkitFont } from '@/services/pdf/reportTextMeasure';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 async function main(): Promise<void> {
   const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');

@@ -9,7 +9,7 @@ import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 import { resolveGanttAxis } from '@/engine/renderer/workdayAxis';
 import { getWeekNumberFor, formatDate } from '@/utils/dateUtils';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];

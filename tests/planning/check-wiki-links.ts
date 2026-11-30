@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { deadWikiLinks } from '../../scripts/lib/wiki-links';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 let checks = 0;
 const diffs: string[] = [];
 const eq = (label: string, got: unknown, want: unknown) => {

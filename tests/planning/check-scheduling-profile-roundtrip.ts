@@ -21,7 +21,7 @@ import {
   SCHEDULING_PROFILES_KEY, deleteCustomProfile, loadCustomProfiles, saveCustomProfiles,
   upsertCustomProfileResult, MAX_CUSTOM_PROFILES, type ProfileStorage,
 } from '@/services/schedulingProfiles/profileStore';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

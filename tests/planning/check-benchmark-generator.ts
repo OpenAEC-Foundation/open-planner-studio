@@ -26,7 +26,7 @@ import './domStub';
 import {
   generateBenchmarkProject, BENCHMARK_SIZES, BENCHMARK_RESOURCE_COUNTS, DEFAULT_RESOURCE_COUNT,
 } from '@/services/benchmark/generateProject';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

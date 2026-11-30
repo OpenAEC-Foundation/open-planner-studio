@@ -11,7 +11,7 @@ import { MINUTE_MODEL_TIME_MODEL } from '@/state/migrations/minuteModel';
 import { shownStart, shownFinish } from '@/utils/taskDates';
 import { ATTRIBUTE } from '@/services/ifc/ifcx/profile';
 import { loadStore } from './ifcAppRoute';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const dir = join(dirname(fileURLToPath(import.meta.url)), '../fixtures/ifcx/planningsimport');
 const fixture = (name: string) => readFileSync(join(dir, name + '.ifcx'));

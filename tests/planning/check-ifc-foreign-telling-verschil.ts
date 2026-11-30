@@ -26,7 +26,7 @@ import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
 import { scanStep, type StepIndex } from '@/services/ifc/foreign/stepScanner';
 import { cloneDomain, openForeign, settle, tryMerge } from './ifcMergeKern';
 import { storeEdit } from './ifcAppRoute';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const started = performance.now();

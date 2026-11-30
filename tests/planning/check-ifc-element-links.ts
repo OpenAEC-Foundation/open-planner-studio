@@ -16,7 +16,7 @@ import { cloneDomain, openForeign } from './ifcMergeKern';
 import { lengthen, lengthenedTask, openInStore, recalculated } from './ifcAppRoute';
 import { installDeterminism } from './ifcPariteitKern';
 import { arrayAndCollectionOperations } from './operationCount';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 installDeterminism();

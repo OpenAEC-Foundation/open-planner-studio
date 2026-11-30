@@ -6,7 +6,7 @@ import { doneBarTones } from '@/engine/renderer/themePalette';
 import type { Task } from '@/types/task';
 import type { Resource, ResourceAssignment } from '@/types/resource';
 import type { BarColorSelection } from '@/types/barColor';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const g = globalThis as unknown as Record<string, unknown>;
 g.document = { documentElement: {} };

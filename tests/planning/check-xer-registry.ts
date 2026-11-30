@@ -10,7 +10,7 @@ import {
 } from '@/services/formatRegistry';
 import { XerImportError, type XerImportErrorCode } from '@/services/xer/xerTables';
 import { activeImportResult } from '@/services/importTypes';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

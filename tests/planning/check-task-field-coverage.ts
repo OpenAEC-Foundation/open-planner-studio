@@ -7,7 +7,7 @@ import {
 } from '@/engine/taskGrid/fieldCoverage';
 import type { Task } from '@/types/task';
 import { buildTaskColumnRegistry } from '@/engine/taskGrid/taskColumnRegistry';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

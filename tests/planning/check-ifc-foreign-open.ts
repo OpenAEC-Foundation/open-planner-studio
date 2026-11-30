@@ -23,7 +23,7 @@ import { fakeScanWorker, fakeScanWorkerStats, type FakeScanWorkerMode } from './
 import { oldHeaderTable, compareOldHeaderTable, type OldHeaderRow } from './ifcOudeKopVergelijking';
 import { oudeKop, oudeKopVelden, oudeWand } from './ifcOudeKop';
 import { indexOfStepDataSection } from '@/services/ifc/stepDataSection';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 async function main(): Promise<void> {
   const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');

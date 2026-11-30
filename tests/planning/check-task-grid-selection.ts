@@ -10,7 +10,7 @@ import {
 import { createTaskGridRowIndex } from '@/engine/taskGrid/rowIndex';
 import type { ViewRow } from '@/engine/view/visibleRows';
 import type { Task } from '@/types/task';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

@@ -7,7 +7,7 @@ import { readMPP } from '@/services/mpp/mppReader';
 import { selectProfile, totalFloatModeToUi, withDefaultOptions, type ProfileChoice } from '@/state/schedulingProfileDraft';
 import type { ProjectSchedulingOptions, SchedulingProfile } from '@/types/project';
 import { minimalMpp14Bytes } from './mppFixtures';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

@@ -9,7 +9,7 @@ import {
   formatMeasuredDurationText, formatRemainingDurationText, formatTaskDurationText, taskMeasuredDuration,
   type DurationTextFormat,
 } from '@/utils/taskDuration';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 

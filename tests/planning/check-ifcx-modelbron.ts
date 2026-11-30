@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { IfcxReadError } from '@/services/ifc/ifcx/ifcxErrors';
 import { readIfcxModelSource } from '@/services/ifc/ifcx/modelSource';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 function fixture(name: string): Buffer {
   return readFileSync(new URL(`../fixtures/ifcx/extern/${name}.ifcx`, import.meta.url));

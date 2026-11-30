@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { XmlDomParser } from '../../headless/mcp-server/src/xmlDom';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const parser = new XmlDomParser();
 for (const depth of [100, 1000, 8000]) {

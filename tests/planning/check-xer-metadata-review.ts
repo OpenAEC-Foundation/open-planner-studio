@@ -3,7 +3,7 @@ import { buildXerMetadataCatalog, materializeXerMetadata } from '@/services/xer/
 import { readXER } from '@/services/xer/xerReader';
 import { parseXerTables } from '@/services/xer/xerTables';
 import { createAppStore } from '@/state/appStore';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const rows = [
   'ERMHDR\t23.12', '%T\tPROJECT', '%F\tproj_id\tproj_short_name\tclndr_id\tsum_base_proj_id',

@@ -13,7 +13,7 @@ import {
   rewriteExclusionPin, type XerExclusionRecord,
 } from './xerManifestExclusions';
 import { createHash } from 'node:crypto';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

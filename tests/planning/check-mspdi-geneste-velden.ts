@@ -3,7 +3,7 @@ import { writeMSPDI } from '@/services/msproject/mspdiWriter';
 import type { ImportResult } from '@/services/importTypes';
 import { hourTaskScheduleDuration } from '@/utils/taskDuration';
 import { installDOMParser } from './xmldom-shim';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 installDOMParser();
 let checks = 0;

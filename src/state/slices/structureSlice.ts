@@ -32,7 +32,7 @@ export interface StructureSlice {
   renameUnusedProjectTaskType: (documentId: string, id: string, name: string) => RenameProjectTaskTypeResult;
 }
 
-export type RenameProjectTaskTypeResult =
+type RenameProjectTaskTypeResult =
   | { status: 'renamed' }
   | { status: 'unchanged' }
   | { status: 'missing' }

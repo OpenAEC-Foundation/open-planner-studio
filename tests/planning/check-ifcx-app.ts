@@ -49,7 +49,7 @@ import type { FeatureFlagValues } from '@/utils/featureFlags';
 import { loadFeatureFlags, saveFeatureFlags } from '@/utils/settingsStore';
 import type { FileRef } from '@/services/fileAccess';
 import type { Task } from '@/types/task';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 installDeterminism();
 await loadStore();

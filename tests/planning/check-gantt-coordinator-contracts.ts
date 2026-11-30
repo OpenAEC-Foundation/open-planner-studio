@@ -9,7 +9,7 @@ import type {
   GanttViewportCoordinatorInput,
   GanttViewportCoordinatorOutput,
 } from '@/components/canvas/hooks/ganttCoordinatorTypes';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

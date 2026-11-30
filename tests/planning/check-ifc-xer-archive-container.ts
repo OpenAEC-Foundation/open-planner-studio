@@ -9,7 +9,7 @@ import {
   sha256Hex,
 } from '@/services/xerSourceArchive';
 import { readXER } from '@/services/xer/xerReader';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 const failures: string[] = [];

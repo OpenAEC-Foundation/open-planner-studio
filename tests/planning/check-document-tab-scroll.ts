@@ -6,7 +6,7 @@ import {
   documentTabScrollTarget,
   wheelDeltaInPixels,
 } from '@/components/layout/DocumentChrome/documentTabScroll';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

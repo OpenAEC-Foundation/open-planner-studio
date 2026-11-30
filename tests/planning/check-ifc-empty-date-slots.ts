@@ -5,7 +5,7 @@ import { WORK_CONTROL_ARITY, workControlSlots } from '@/services/ifc/ifcWorkCont
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { Task } from '@/types/task';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 const THIS_YEAR = new Date().getFullYear().toString();

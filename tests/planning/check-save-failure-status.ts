@@ -1,5 +1,5 @@
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 declare const process: { exit(code: number): never; getuid?: () => number };
 
 async function main(): Promise<void> {

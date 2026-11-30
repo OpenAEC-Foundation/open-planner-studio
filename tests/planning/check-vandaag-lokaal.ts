@@ -1,5 +1,5 @@
 import { localNowOnDayAxis, localTodayIso, parseDate, MS_PER_DAY } from '@/utils/dateUtils';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

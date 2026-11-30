@@ -16,7 +16,7 @@ import {
 } from '@/services/pdf/reportFont';
 import { readIFC } from '@/services/ifc/ifcReader';
 import type { Draw2D, TextAlign, TextBaseline } from '@/services/pdf/draw2d';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 

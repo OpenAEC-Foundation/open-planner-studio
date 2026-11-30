@@ -1,4 +1,5 @@
 import { generateId } from '@/utils/id';
+import { dirnameOf } from '@/utils/filePath';
 import { appLog } from '@/services/debug/appLog';
 import { ByteWriteError } from './byteWrite';
 import { placeFileExclusive, type PlaceFileOutcome } from './placeFileExclusive';
@@ -56,9 +57,7 @@ export function userFileHelperId(): string {
 }
 
 export function userFileDir(path: string): string {
-  const windowsPath = /^[a-z]:[\\/]|^\\\\/i.test(path);
-  const lastSeparator = windowsPath ? Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) : path.lastIndexOf('/');
-  return path.slice(0, lastSeparator + 1);
+  return dirnameOf(path);
 }
 
 export interface UserFileFs<D> {
@@ -159,7 +158,7 @@ export async function writeUserFileTauri(path: string, data: FileData, refuseBef
     : replaceUserFile(tauriUserFileFs<Uint8Array>(fs, (p, b, o) => fs.writeFile(p, b, o)), path, data, refuseBeforePlace);
 }
 
-export type NewUserBytesFs = Pick<UserFileFs<Uint8Array>, 'createNew' | 'remove'> & {
+type NewUserBytesFs = Pick<UserFileFs<Uint8Array>, 'createNew' | 'remove'> & {
   place(from: string, to: string): Promise<PlaceFileOutcome>;
 };
 

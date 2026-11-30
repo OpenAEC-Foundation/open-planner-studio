@@ -3,7 +3,7 @@ import { readXerArchiveIFC as readIFC } from './xerArchiveTestReader';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { payloadFromImport } from '@/state/documentContract';
 import { readXER } from '@/services/xer/xerReader';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

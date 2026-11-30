@@ -22,7 +22,7 @@ import {
 import type { Task } from '@/types/task';
 import type { TaskColumnContext, TaskColumnId } from '@/types/taskGrid';
 import type { ViewRow } from '@/engine/view/visibleRows';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

@@ -15,7 +15,7 @@ import type { DurationDisplay } from '@/types/view';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Task } from '@/types/task';
 import type { ViewRow } from '@/engine/view/visibleRows';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 

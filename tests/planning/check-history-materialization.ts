@@ -9,7 +9,7 @@ import {
 import { computeResourceLoad, type ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
 import type { TaskColumnId, TaskGridSurfacePreferences } from '@/types/taskGrid';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

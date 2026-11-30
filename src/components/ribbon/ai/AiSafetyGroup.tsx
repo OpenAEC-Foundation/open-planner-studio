@@ -1,3 +1,4 @@
+import { errorText } from '@/utils/errors';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
@@ -50,7 +51,7 @@ export function AiSafetyGroup() {
         argsJson: '{}', resultJson: JSON.stringify({ path }),
       });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = errorText(err);
       flash({ kind: 'err', text: t('aiSafety.backupErr', { error: msg }) });
       recordActivity({
         ts: started, tool: 'manual_backup', summary: t('aiSafety.backupNow'),
@@ -65,7 +66,7 @@ export function AiSafetyGroup() {
   const onOpenFolder = () => {
     if (!tauri) return;
     void openBackupFolder().catch((err) => {
-      flash({ kind: 'err', text: t('aiSafety.openErr', { error: err instanceof Error ? err.message : String(err) }) });
+      flash({ kind: 'err', text: t('aiSafety.openErr', { error: errorText(err) }) });
     });
   };
 

@@ -14,7 +14,7 @@ import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { openInStore, lengthen, lengthenedTask, storeEdit } from './ifcAppRoute';
 import { mergeProblems } from './ifcMergeKern';
 import { installDeterminism } from './ifcPariteitKern';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const RealDate = Date, realRandom = Math.random;

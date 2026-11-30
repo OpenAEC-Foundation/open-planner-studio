@@ -5,7 +5,7 @@ import { readXerCalendars } from '@/services/xer/xerCalendarData';
 import { indexXerTaskResourceRows } from '@/services/xer/xerResourceAssignments';
 import { buildXerResourceCatalog, materializeXerResources } from '@/services/xer/xerResources';
 import { CONTOUR_SHAPE_VALUES } from '@/engine/contour/contourEngine';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

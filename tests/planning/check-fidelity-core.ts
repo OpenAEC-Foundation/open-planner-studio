@@ -8,7 +8,7 @@ import {
   countFidelityAxis,
   emptyFidelityCounts,
 } from './fidelityCore';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

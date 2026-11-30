@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { buildXerTargetBaseline, type XerCorpusManifest } from './xerFidelity';
 import { scanXerGroundTruth } from './xerGroundTruth';
 import { leveledSummary, readManifestLeveledProjects, resolveLeveledProjects } from './xerManifestLeveling';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

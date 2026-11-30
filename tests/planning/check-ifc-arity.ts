@@ -6,7 +6,7 @@ import { readFileSchema, readIFC } from '@/services/ifc/ifcReader';
 import { DEFAULT_IFC_SCHEMA, IFC_SCHEMAS, type IfcSchemaId, type Project } from '@/types/project';
 import { IFC_SCHEMA_TABLES } from './ifcSchemaTable';
 import { buildRichSchemaProject } from './ifcSchemaFixture';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 function arity(schema: IfcSchemaId): Readonly<Record<string, number>> {
   return Object.fromEntries(Object.entries(IFC_SCHEMA_TABLES[schema].attributes).map(([type, attrs]) => [type, attrs.length]));

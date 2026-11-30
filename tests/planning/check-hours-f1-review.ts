@@ -12,7 +12,7 @@ import { makeBands } from '@/utils/effectiveWorkTime';
 import { parseLagInput } from '@/utils/lagFormat';
 import type { CellEditIntent } from '@/types/taskGrid';
 import type { Task } from '@/types/task';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const failures: string[] = [];

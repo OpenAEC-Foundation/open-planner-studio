@@ -12,7 +12,7 @@ import { createEmptyGridSelection, reconcileGridSelection, syncActiveCellToPubli
 import { copyTaskGridSelection, planTaskGridPaste } from '@/engine/taskGrid/clipboard';
 import type { Sequence } from '@/types/sequence';
 import { milestoneGroups } from '@/engine/renderer/milestoneGroups';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 

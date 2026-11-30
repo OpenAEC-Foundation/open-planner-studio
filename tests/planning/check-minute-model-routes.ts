@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import type * as Ts from 'typescript';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 const ts = createRequire(import.meta.url)('typescript') as typeof Ts;
 const actual: Record<string, string[]> = {};
 function scan(dir: string): void {

@@ -5,7 +5,7 @@ import {
   monthGrid,
   monthOf,
 } from '@/utils/datePickerMonth';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let failures = 0;
 function check(name: string, cond: boolean): void {

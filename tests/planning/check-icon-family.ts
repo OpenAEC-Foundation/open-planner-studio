@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server.browser';
 import { Icon, ICON_IDS, toIconId } from '@/components/icons/Icon';
 import { FEATURE_FLAGS } from '@/utils/featureFlags';
 import { loadFeatureFlags } from '@/utils/settingsStore';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const manifest: string[] = JSON.parse(readFileSync('src/components/icons/b2/ids.json', 'utf8'));
 assert.deepEqual([...ICON_IDS].sort(), manifest.sort());

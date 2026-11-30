@@ -18,7 +18,7 @@ import { installNodeFileIpc } from './nodeFileIpc';
 import { InProcessWorker } from './inProcessSaveWorker';
 import { createIfcSaveWorker } from '@/services/ifc/saveWorker/ifcSaveWorker';
 import type { IfcOutputCompute } from '@/state/prepareIfcOutput';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const MAX_RATIO = 4;
 const SIZE = 10000;

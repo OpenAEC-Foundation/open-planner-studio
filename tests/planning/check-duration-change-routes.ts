@@ -8,7 +8,7 @@ import { parseTaskDurationInput } from '@/utils/taskDurationInput';
 import { canSplitTask, type SplitPiece } from '@/engine/scheduler/splitEdit';
 import { taskMilestoneTransition } from '@/engine/taskMilestoneTransition';
 import { createTaskDialogSave } from '@/state/taskDialogSave';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];

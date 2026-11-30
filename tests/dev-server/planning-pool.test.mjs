@@ -91,11 +91,11 @@ test('een gebundelde check zonder voltooiingssignaal is rood, met signaal groen'
   const dir = mkdtempSync(join(tmpdir(), 'ops-pool-test-'));
   try {
     const checks = [
-      { id: 'check-met.ts', body: `import { checkVoltooid } from ${JSON.stringify(join(root, 'tests/planning/checkVoltooid.ts'))};\nconsole.log('uitvoer-met');\ncheckVoltooid();\n` },
+      { id: 'check-met.ts', body: `import { checkVoltooid } from ${JSON.stringify(join(root, 'tests/planning/checkKit.ts'))};\nconsole.log('uitvoer-met');\ncheckVoltooid();\n` },
       { id: 'check-zonder.ts', body: "console.log('uitvoer-zonder');\n" },
     ];
     const esbuild = ['--bundle', '--platform=node', '--format=esm', '--log-level=error',
-      `--inject:${join(root, 'tests/planning/checkVoltooid.ts')}`];
+      `--inject:${join(root, 'tests/planning/checkKit.ts')}`];
     const lines = [['esbuild', ...esbuild].join('\t'), 'zones\tUTC'];
     for (const [i, c] of checks.entries()) {
       const src = join(dir, `c${i}.ts`);

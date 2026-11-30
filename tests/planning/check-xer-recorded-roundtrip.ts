@@ -14,7 +14,7 @@ import { readXerArchiveIFC } from './xerArchiveTestReader';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: {
   env: Record<string, string | undefined>;

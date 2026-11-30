@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createAppStoreContext } from '@/state/appStoreFactory';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const { store } = createAppStoreContext();
 const state = store.getState;

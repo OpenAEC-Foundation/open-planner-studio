@@ -1,8 +1,9 @@
+import { clamp } from '@/utils/collections';
 import type { MeasuredDuration } from '@/utils/taskDuration';
-import { parseDate } from '@/utils/dateUtils';
+import { dayOf, parseDate } from '@/utils/dateUtils';
 import { signedWorkDaysBetween } from '@/engine/variance';
 import {
-  type ReportContext, type ProgressState, dayOf, durationDays, elapsedWorkFraction, isNearCritical, activityTasks, makeEngineCache, onHourCalendar, progressState, scheduleSlip,
+  type ReportContext, type ProgressState, durationDays, elapsedWorkFraction, isNearCritical, activityTasks, makeEngineCache, onHourCalendar, progressState, scheduleSlip,
   remainingDays, remainingMeasure, resolvePeriodFor, round1, statusMoment, taskFinish, taskStart,
 } from './reportCommon';
 import { type ReportingPeriod, periodDays, windowEnd } from './reportingPeriod';
@@ -109,10 +110,10 @@ export function computeProgressReport(ctx: ReportContext, opts: ProgressReportOp
     if (onHourCalendar(ctx, t) || (moment && eng.isHourMode)) plannedFrac = elapsedWorkFraction(eng, start, finish, ref, moment);
     else if (refDate < parseDate(start)) plannedFrac = 0;
     else if (refDate >= parseDate(finish)) plannedFrac = 1;
-    else plannedFrac = Math.min(1, Math.max(0, eng.workDaysBetween(parseDate(start), refDate) / weight));
+    else plannedFrac = clamp(eng.workDaysBetween(parseDate(start), refDate) / weight, 0, 1);
     weightSum += weight;
     plannedSum += weight * plannedFrac;
-    actualSum += weight * Math.min(1, Math.max(0, t.time.completion));
+    actualSum += weight * clamp(t.time.completion, 0, 1);
   }
 
   const all = [...rows.values()];

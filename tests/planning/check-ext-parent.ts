@@ -3,7 +3,7 @@ import { createAppStoreContext, type AppStoreContext } from '@/state/appStore';
 import { capturePayload } from '@/state/documentContract';
 import { createExtensionApi, type ExtensionHostBinding } from '@/extensions/extensionApi';
 import type { ExtensionApi } from '@/extensions/types';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

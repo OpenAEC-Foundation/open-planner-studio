@@ -6,7 +6,7 @@ import {
 } from '@/services/ifc/ifcSlotTables';
 import { isBaselineWorkControl } from '@/services/ifc/ifcWorkControlSlots';
 import { IFC_SCHEMA_TABLES, type IfcSchemaTable } from './ifcSchemaTable';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const fails: string[] = [];
 let checks = 0;

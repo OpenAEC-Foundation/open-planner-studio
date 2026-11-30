@@ -50,7 +50,7 @@ import { writeIFC } from '@/services/ifc/ifcWriter';
 import { ifcJson, ifcStr } from '@/services/ifc/ifcPsets';
 import { decodeStepText } from '@/services/ifc/stepText';
 import { projectInfoPatch } from '@/state/projectInfoPatch';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const reseed = installDeterminism();

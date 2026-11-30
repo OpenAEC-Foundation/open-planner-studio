@@ -5,7 +5,7 @@ import { isMultiDocumentImport, type ImportResult } from '@/services/importTypes
 import { documentTitle } from '@/utils/documents';
 import { documentProjectCode } from '@/utils/documentProjectCode';
 import { installDOMParser } from './xmldom-shim';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exitCode?: number };
 installDOMParser();

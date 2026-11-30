@@ -1,14 +1,9 @@
 import './domStub';
 import { createAppStore } from '@/state/appStore';
 import type { CellEditIntent } from '@/types/taskGrid';
-import { checkVoltooid } from './checkVoltooid';
 
-const diffs: string[] = [];
-let checks = 0;
-function eq(label: string, got: unknown, want: unknown): void {
-  checks++;
-  if (JSON.stringify(got) !== JSON.stringify(want)) diffs.push(`${label}: verwacht ${JSON.stringify(want)}, kreeg ${JSON.stringify(got)}`);
-}
+import { createCheckKit } from './checkKit';
+const { eq, finish } = createCheckKit();
 const cell = (taskId: string, value: string): CellEditIntent =>
   ({ kind: 'cell-edit', taskId, columnId: 'task.name' as CellEditIntent['columnId'], route: 'task-field', value });
 
@@ -41,13 +36,4 @@ S().updateTask(a, { name: 'A4' }, { coalesceKey: 'typen:A2' });
 eq('aaneengesloten gekeyde stappen: één event', S().historyEvents.length - before, 1);
 S().undo();
 eq('…en één undo', names(), ['A2', 'B-raster']);
-
-if (diffs.length === 0) {
-  console.log(`OK  undo-coalesce-grid: alle checks groen (${checks})`);
-  checkVoltooid();
-  process.exit(0);
-} else {
-  console.log(`XX  undo-coalesce-grid: ${diffs.length} afwijking(en) van ${checks}`);
-  for (const d of diffs) console.log(`   - ${d}`);
-  process.exit(1);
-}
+finish('undo-coalesce-grid');

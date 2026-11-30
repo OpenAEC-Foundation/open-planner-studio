@@ -8,7 +8,7 @@ import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { readXerArchiveIFC } from './xerArchiveTestReader';
 import { recountShiftedAfterLibraryRefresh } from '@/state/documentActivation';
 import type { Sequence } from '@/types/sequence';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];

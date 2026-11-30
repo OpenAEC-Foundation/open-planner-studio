@@ -1,3 +1,4 @@
+import { errorText } from '@/utils/errors';
 import { cleanupRecoverySourceCopies, sourceCopyReferenceKey, writeRecoverySourceCopy, type RecoverySourceCopy } from './recoverySourceCopies';
 import { ifcSourceMetaFields, type RecoveryIfcSource } from './recoveryIfcSource';
 import { snapshotIdentityFields, type RecoverySnapshotIdentities } from './recoveryIdentity';
@@ -168,7 +169,7 @@ const adoptedIfc = new Set<string>();
 const restoredIfc = new Set<string>();
 const ownWrittenArchives = new Set<string>();
 
-export type ManifestOwnership = 'none' | 'own' | 'legacy' | 'foreign';
+type ManifestOwnership = 'none' | 'own' | 'legacy' | 'foreign';
 
 export function manifestOwnership(prev: RecoveryManifest | null, self: string): ManifestOwnership {
   if (!prev) return 'none';
@@ -176,7 +177,7 @@ export function manifestOwnership(prev: RecoveryManifest | null, self: string): 
   return prev.ownerId === self ? 'own' : 'foreign';
 }
 
-export interface RecoveryCleanupInput {
+interface RecoveryCleanupInput {
   listing: string[];
   prev: RecoveryManifest | null;
   self: string;
@@ -189,7 +190,7 @@ export interface RecoveryCleanupInput {
   ownWrittenArchives?: string[];
 }
 
-export interface RecoveryCleanupPlan {
+interface RecoveryCleanupPlan {
   ownership: ManifestOwnership;
   remove: string[];
   carryOver: RecoveryManifestDoc[];
@@ -582,7 +583,7 @@ async function loadTauri(): Promise<LoadedRecovery> {
           });
         } catch (err) {
           console.error('Recovery: kon documentsnapshot niet lezen:', d.id, err);
-          readFailures.push({ id: d.id, detail: err instanceof Error ? err.message : String(err) });
+          readFailures.push({ id: d.id, detail: errorText(err) });
         }
       }
       if (docs.length > 0 || readFailures.length > 0) {

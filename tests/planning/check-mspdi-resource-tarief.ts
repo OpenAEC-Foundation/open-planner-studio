@@ -1,7 +1,7 @@
 import { readMSPDI } from '@/services/msproject/mspdiReader';
 import type { ImportResult } from '@/services/importTypes';
 import { installDOMParser } from './xmldom-shim';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 installDOMParser();
 let checks = 0;

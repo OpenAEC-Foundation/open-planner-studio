@@ -21,7 +21,7 @@ import { scanStep } from '@/services/ifc/foreign/stepScanner';
 import { scanTargetBytes } from '@/services/ifc/foreign/targetModelScan';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { IfcParseError } from '@/services/ifc/ifcErrors';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const reseed = installDeterminism();

@@ -11,7 +11,7 @@ import { migrateToMinuteModel } from '@/state/migrations/minuteModel';
 import type { ImportResult } from '@/services/importTypes';
 import type { Task } from '@/types/task';
 import type { ResourceAssignment } from '@/types/resource';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const errors: string[] = [];

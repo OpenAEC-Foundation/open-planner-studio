@@ -31,7 +31,7 @@ import { taskDepths } from '@/utils/wbs';
 import type { Task } from '@/types/task';
 import { foreignWorkMethodSource, oldOwnSource, OLD_TASK_NAME } from '../mcp/headlessCorpus';
 import { answerDigest, FORMS } from '../../headless/server/smoke-corpus.mjs';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 async function main(): Promise<void> {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');

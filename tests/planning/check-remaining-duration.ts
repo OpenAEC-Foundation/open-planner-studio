@@ -6,7 +6,7 @@ import { normalizeImportedProgress } from '@/services/importNormalize';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import type { CellEditIntent } from '@/types/taskGrid';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 let checks = 0;

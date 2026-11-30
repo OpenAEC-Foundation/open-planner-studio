@@ -15,7 +15,7 @@ import { nameWithProjectCode } from '@/utils/projectCodeName';
 import { documentTitle, documentFileBase } from '@/utils/documents';
 import { readFileSync } from 'node:fs';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

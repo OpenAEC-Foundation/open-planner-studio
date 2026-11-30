@@ -1,7 +1,7 @@
 import './domStub';
 import { DEFAULT_REPORT_SETTINGS, loadReportSettings, patchReportSettings } from '@/utils/reportSettings';
 import { REPORT_FONT_IDS } from '@/services/pdf/reportFont';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const failures: string[] = [];
 const expect = (label: string, got: unknown, want: unknown) => {

@@ -21,7 +21,7 @@ import { convertTaskDurationUnit, parseTaskDurationInput } from '@/utils/taskDur
 import { profileCountsWorkdays } from '@/utils/taskDuration';
 import { parseLagInput } from '@/utils/lagFormat';
 import type { Sequence } from '@/types/sequence';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 

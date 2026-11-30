@@ -4,7 +4,7 @@ import type { ImportResult } from '@/services/importTypes';
 import { solveProject } from '@/engine/scheduler/solveProject';
 import { opsSolveInput } from './legacySolveOptions';
 import { installDOMParser } from './xmldom-shim';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exitCode?: number };
 installDOMParser();

@@ -4,7 +4,7 @@ import { readXER } from '@/services/xer/xerReader';
 import { activeImportResult } from '@/services/importTypes';
 import { cloneTasksForSolve, solveProject } from '@/engine/scheduler/solveProject';
 import { solveInputFor } from '@/engine/scheduler/solveInput';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const root = process.env.OPS_XER_CORPUS;
 const file = root && join(root, 'crawl-xer-extra/jailaff-xer-splitter/rehab-2.xer');

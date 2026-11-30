@@ -18,7 +18,7 @@ import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { unrecordedAxes } from '@/state/recordedDatesSelectors';
 import { withRecordedDatesNotice } from '@/state/slices/fileSlice';
 import { recoveryInputFromParsed } from '@/state/documentContract';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 installDOMParser();
 

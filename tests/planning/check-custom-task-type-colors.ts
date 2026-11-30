@@ -15,7 +15,7 @@ import { addPersonalTaskType, getPersonalTaskTypes, renamePersonalTaskType } fro
 import { withTaskTypeColors } from '@/services/taskTypes/customTaskTypeColors';
 import { resolveBarCategoryValues } from '@/services/print/barColorCategories';
 import { TASK_TYPE_BAR_COLOR_FIELD } from '@/types/barColor';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const errors: string[] = [];
 let checks = 0;

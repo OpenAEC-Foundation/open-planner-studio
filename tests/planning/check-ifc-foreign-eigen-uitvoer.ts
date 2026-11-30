@@ -48,7 +48,7 @@ import {
   save, se, summary, templateIn, withForeignMember, withLabelOnUntypedTask, withLines, withPropertyDescription, withPsetDescription,
   withTemplateDescription, type S,
 } from './ifcEigenKern';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const clockStart = () => clock.start();
 let caseNo = 0;

@@ -4,7 +4,7 @@ import { capturePayload } from '@/state/documentContract';
 import { createExtensionApi, type ExtensionHostBinding } from '@/extensions/extensionApi';
 import type { ExtensionApi } from '@/extensions/types';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

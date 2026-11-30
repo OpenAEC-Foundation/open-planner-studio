@@ -8,7 +8,7 @@ import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { parseTaskDurationInput } from '@/utils/taskDurationInput';
 import { taskMilestoneTransition } from '@/engine/taskMilestoneTransition';
 import { __resetTimephasedLossNoticeForTests } from '@/state/timephasedLossNotice';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 async function main(): Promise<void> {
   let checks = 0;

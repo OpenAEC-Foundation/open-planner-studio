@@ -9,7 +9,7 @@ import type { SchedulingProfile } from '@/types/project';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

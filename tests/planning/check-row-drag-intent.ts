@@ -1,5 +1,5 @@
 import { shouldPromoteToRowDrag } from '@/engine/taskGrid/rowDragIntent';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const THRESHOLD = 4;
 

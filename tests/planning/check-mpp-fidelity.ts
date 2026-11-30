@@ -13,7 +13,7 @@ import {
   encodeCompObjFileFormat, encodePropsSingleByteEntry, buildTwoRootStreamsCfb,
   encodeAsciiWithTerminator, encodePropsEntries, buildVarMetaBytes, buildNestedCfb, type CfbTreeNode,
 } from './mppFixtures';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 

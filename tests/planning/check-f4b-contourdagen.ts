@@ -13,7 +13,7 @@ import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { WorkCalendar, WorkTimeBands } from '@/types/calendar';
 import type { ResourceAssignment } from '@/types/resource';
 import type { Task, TaskTime, TaskTimephasedContour } from '@/types/task';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 

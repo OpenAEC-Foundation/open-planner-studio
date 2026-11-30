@@ -58,7 +58,7 @@ import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { CPMResult } from '@/engine/scheduler/CPMSolver';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const errors: string[] = [];

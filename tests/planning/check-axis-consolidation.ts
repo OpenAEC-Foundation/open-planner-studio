@@ -8,7 +8,7 @@ import { dateToX, xToDate, xToDayOffset } from '@/engine/renderer/timeAxis';
 import { addCalendarDays, diffCalendarDays, parseDate, MS_PER_DAY } from '@/utils/dateUtils';
 import fs from 'node:fs';
 import path from 'node:path';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];

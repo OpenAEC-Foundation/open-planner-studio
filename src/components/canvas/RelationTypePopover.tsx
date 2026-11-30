@@ -7,7 +7,7 @@ import { RelationSentence, relationSentenceName } from '@/components/common/Rela
 import { Select } from '@/components/common/Select';
 import { useAppStore } from '@/state/appStore';
 
-export interface RelationTypePopoverProps {
+interface RelationTypePopoverProps {
   sourceTaskId: string;
   targetTaskId: string;
   x: number;

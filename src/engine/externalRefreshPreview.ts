@@ -30,7 +30,7 @@ export function externalAnchorChanges(before: readonly Task[], after: readonly T
   return out;
 }
 
-export interface ExternalRefreshDoc {
+interface ExternalRefreshDoc {
   project: SolveProjectFields;
   tasks: Task[];
   sequences: Sequence[];

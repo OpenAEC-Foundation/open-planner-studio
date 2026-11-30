@@ -8,7 +8,7 @@ import { builtInProfile } from '@/engine/scheduler/conventions/registry';
 import { isLeafTask } from '@/utils/taskHierarchy';
 import type { ShiftReason } from '@/engine/scheduler/shiftExplanation';
 import type { Task } from '@/types/task';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 type Store = ReturnType<typeof createAppStoreContext>['store'];
 

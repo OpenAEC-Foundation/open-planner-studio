@@ -7,7 +7,7 @@ import {
 } from '@/services/zip/zipReader';
 import { crc32 } from '@/services/zip/crc32';
 import { writeZip, type ZipFileInput } from '@/services/zip/zipWriter';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

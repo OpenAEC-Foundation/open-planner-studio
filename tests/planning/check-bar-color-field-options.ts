@@ -8,7 +8,7 @@ import {
   RibbonInlineSelect,
 } from '@/components/layout/Ribbon/ribbonPrimitives';
 import type { ChangeEvent } from 'react';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let failures = 0;
 const ok = (condition: boolean, label: string) => {

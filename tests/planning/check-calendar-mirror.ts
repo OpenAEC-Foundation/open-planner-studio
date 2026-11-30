@@ -6,7 +6,7 @@ import type { Task } from '@/types/task';
 import type { SequenceType } from '@/types/sequence';
 import type { WorkCalendar } from '@/types/calendar';
 import { opsSolveInput } from './legacySolveOptions';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];

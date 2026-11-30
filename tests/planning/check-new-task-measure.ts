@@ -7,7 +7,7 @@ import { createAppStoreContext, type AppStoreContext } from '@/state/appStoreFac
 import { builtInProfile } from '@/engine/scheduler/conventions/registry';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { defaultTaskMeasure, defaultTaskMeasureLocked } from '@/state/newTaskMeasure';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const errors: string[] = [];

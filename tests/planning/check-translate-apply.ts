@@ -11,7 +11,7 @@ import {
 } from '../../scripts/translate/ui';
 import { checkPackage } from '../../scripts/translate/gates';
 import { LOCALES, serialize, type JsonObject } from '../../scripts/i18n-tools';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];

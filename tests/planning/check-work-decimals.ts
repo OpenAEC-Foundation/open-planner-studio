@@ -6,7 +6,7 @@ import { taskColumnId } from '@/engine/taskGrid/fieldIds';
 import type { TaskAssignmentToken } from '@/types/taskGrid';
 import type { ResourceAssignment } from '@/types/resource';
 import type { Task } from '@/types/task';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

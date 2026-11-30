@@ -26,7 +26,7 @@ import { parseDate, parseInstant } from '@/utils/dateUtils';
 import { payloadFromImport } from '@/state/documentContract';
 import { seedScalarWorkTime } from '@/utils/effectiveWorkTime';
 import { blocksClock, dayStartInstant } from '@/engine/calendar/workdayRules';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never; env: Record<string, string | undefined> };
 

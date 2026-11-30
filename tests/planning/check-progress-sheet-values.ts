@@ -10,7 +10,7 @@ import type { WorkCalendar } from '@/types/calendar';
 import type { CellEditIntent, CellValidationError, GridResult } from '@/types/taskGrid';
 import type { PlannedTaskEdit } from '@/engine/taskGrid/taskEditPlan';
 import { sheetFromText } from './progressSheetFixture';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

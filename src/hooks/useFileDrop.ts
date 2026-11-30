@@ -13,7 +13,7 @@ import { openDroppedFiles } from '@/state/fileDrop';
 
 const dropReadOptions = () => readOptionsFor(useAppStore.getState().ui.featureFlags);
 
-export const FILE_DRAG_IDLE_MS = 1500;
+const FILE_DRAG_IDLE_MS = 1500;
 
 function openDropped(files: DroppedFile[], readOptions: FormatReadOptions): void {
   void openDroppedFiles(

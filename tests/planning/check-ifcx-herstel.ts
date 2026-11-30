@@ -24,7 +24,7 @@ import { recoveryManifestName } from '@/services/recovery/recoveryPaths';
 import { registerRecoveryFlush } from '@/services/recovery/recoveryFlush';
 import { createRecoveryTickQueue } from '@/services/recovery/recoveryTickQueue';
 import { saveFeatureFlags } from '@/utils/settingsStore';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 async function main(): Promise<void> {
   const { createAppStoreContext } = await loadStore();

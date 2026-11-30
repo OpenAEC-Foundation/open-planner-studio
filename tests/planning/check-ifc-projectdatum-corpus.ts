@@ -12,7 +12,7 @@ import type { DocumentPayload } from '@/state/documentContract';
 import type { OpenedImport } from '@/services/importTypes';
 import { projectIfcSchema } from '@/types/project';
 import { checkIfcSchema } from './ifcSchemaCheck';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { env: Record<string, string | undefined>; exit(code: number): never };
 

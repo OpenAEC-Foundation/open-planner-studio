@@ -13,7 +13,7 @@ import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { Draw2D, TextAlign, TextBaseline } from '@/services/pdf/draw2d';
 import type { WorkCalendar, WorkTimeBands } from '@/types/calendar';
 import type { Task, TaskSplitGap, TaskTime } from '@/types/task';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 

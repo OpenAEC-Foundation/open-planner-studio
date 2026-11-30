@@ -1,4 +1,4 @@
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 async function main(): Promise<void> {
   const g = globalThis as unknown as Record<string, unknown>;
   g.window = g.window ?? {};

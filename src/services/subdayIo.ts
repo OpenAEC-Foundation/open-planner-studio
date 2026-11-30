@@ -123,7 +123,7 @@ export function hoursPerDayDiffers(stored: number, derived: number | undefined):
   return stored !== derived;
 }
 
-export interface BlockedWorkDay {
+interface BlockedWorkDay {
   startHour: number;
   endHour: number;
   netHours: number;

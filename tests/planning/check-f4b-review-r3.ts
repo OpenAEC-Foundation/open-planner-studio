@@ -23,7 +23,7 @@ import type { WorkCalendar } from '@/types/calendar';
 import type { DurationType, Task, TaskDurationUnit } from '@/types/task';
 import type { CellEditIntent } from '@/types/taskGrid';
 import type { ViewRow } from '@/engine/view/visibleRows';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 

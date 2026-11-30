@@ -19,7 +19,7 @@ import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/regis
 import { solveProject } from '@/engine/scheduler/solveProject';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { profileCountsWorkdays } from '@/utils/taskDuration';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 

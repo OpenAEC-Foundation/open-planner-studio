@@ -51,7 +51,7 @@ import type { CPMResult, ScheduleErrorCode } from '@/engine/scheduler/CPMSolver'
 import type { Task } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
 import type { WorkCalendar } from '@/types/calendar';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

@@ -6,7 +6,7 @@ import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import type { WorkCalendar, WorkTimeBands } from '@/types/calendar';
 import type { Task } from '@/types/task';
 import type { ImportResult } from '@/services/importTypes';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 

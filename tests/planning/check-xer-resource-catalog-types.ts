@@ -1,6 +1,6 @@
 import type { XerResourceCatalog } from '@/services/xer/xerResources';
 import type { XerResourceReadResult } from '@/services/xer/xerResourceTypes';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const catalog: XerResourceCatalog;
 declare const projectView: XerResourceReadResult;

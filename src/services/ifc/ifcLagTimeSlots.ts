@@ -1,4 +1,4 @@
-export type LagValueSlot =
+type LagValueSlot =
   | { readonly kind: 'ratio' | 'duur' | 'tekst'; readonly arg: 3; readonly text: string }
   | { readonly kind: 'oud'; readonly arg: 4; readonly text: string };
 

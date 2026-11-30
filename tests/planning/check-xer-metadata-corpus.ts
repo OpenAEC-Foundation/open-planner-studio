@@ -5,7 +5,7 @@ import { isMultiDocumentImport } from '@/services/importTypes';
 import { buildXerMetadataCatalog } from '@/services/xer/xerMetadata';
 import { readXER, type XerReadResult } from '@/services/xer/xerReader';
 import { parseXerTables } from '@/services/xer/xerTables';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 interface Counts { actvtype: number; actvcode: number; taskactv: number; udftype: number; udfvalue: number; memotype: number; taskmemo: number; taskNotes: number; staticTypes: number; staticValues: number; }
 const empty = (): Counts => ({ actvtype: 0, actvcode: 0, taskactv: 0, udftype: 0, udfvalue: 0, memotype: 0, taskmemo: 0, taskNotes: 0, staticTypes: 0, staticValues: 0 });

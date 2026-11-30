@@ -32,7 +32,7 @@ import { calendarForEngine } from '@/utils/effectiveWorkTime';
 import { isElapsedTask, isPinnedComplete } from '@/engine/scheduler/duration';
 import { isSummaryTask } from '@/utils/taskHierarchy';
 import type { WorkCalendar } from '@/types/calendar';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 const CLEAN_WORKDAYS = [1, 2, 3, 4, 5];

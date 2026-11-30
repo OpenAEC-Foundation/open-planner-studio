@@ -12,7 +12,7 @@ import { GanttRenderer, type GanttRenderOptions } from '@/engine/renderer/GanttR
 import type { ViewRow } from '@/engine/view/visibleRows';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 

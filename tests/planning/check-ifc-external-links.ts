@@ -4,7 +4,7 @@ import { dirname, resolve } from 'node:path';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { createAppStoreContext } from '@/state/appStore';
 import { formatExternalRelationVisible } from '@/engine/taskGrid/relationFormat';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const failures: string[] = [];

@@ -27,7 +27,7 @@ import {
   buildNestedCfb, buildVarMetaBytes, concatBytes, encodeCompObjFileFormat, encodePropsEntries,
   encodePropsSingleByteEntry, mppTimestampBytes, type CfbTreeNode,
 } from './mppFixtures';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 installDOMParser();
 let checks = 0;

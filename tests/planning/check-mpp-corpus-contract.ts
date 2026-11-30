@@ -6,7 +6,7 @@ import { readMppCorpusEntry, resolveMppCrawlScopes } from './mppCorpus';
 import {
   buildNestedCfb, encodeCompObjFileFormat, encodePropsEntries, minimalMpp14Bytes,
 } from './mppFixtures';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

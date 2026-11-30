@@ -4,7 +4,7 @@ import './domStub';
 import { useAppStore } from '@/state/appStore';
 import { createSnapshot, type Snapshot } from '@/state/snapshot';
 import { withTransaction } from '@/state/batchTransaction';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 const diffs: string[] = [];

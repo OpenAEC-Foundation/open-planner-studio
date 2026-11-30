@@ -13,7 +13,7 @@ import {
   buildEdgeCalendarProject, buildEmptySchemaProject, buildRichSchemaProject, buildXerSchemaProject,
   RICH_NEGATIVE_TOTAL_FLOAT,
 } from './ifcSchemaFixture';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const ROOT = join(HERE, '..', '..');

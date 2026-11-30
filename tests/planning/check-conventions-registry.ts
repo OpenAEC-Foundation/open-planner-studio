@@ -9,7 +9,7 @@ import { optionKeysOnly, legacyOptionsToProfile, legacyOptionsBlobFor, LEGACY_XE
 import { XER_SCHEDULING_DEFAULTS } from '@/services/xer/xerScheduleOptions';
 import { sanitizeProjectOptions, sanitizeSchedulingOptions } from '@/services/ifc/schedulingOptionsRead';
 import { LOCALES as I18N_LOCALES } from '../../scripts/i18n-tools';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

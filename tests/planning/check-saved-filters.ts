@@ -1,6 +1,6 @@
 import { loadSavedFilters, saveSavedFilters } from '@/utils/settingsStore';
 import type { SavedFilter } from '@/types/view';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const storage = new Map<string, string>();
 Object.defineProperty(globalThis, 'localStorage', {

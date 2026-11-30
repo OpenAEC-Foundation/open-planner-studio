@@ -8,7 +8,7 @@ import {
 import { crc32 } from '@/services/zip/crc32';
 import { executeExtensionCode } from '@/extensions/extensionLoader';
 import { resetConsentAsker, setConsentAsker } from '@/extensions/consent';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 async function main(): Promise<void> {
   const diffs: string[] = [];

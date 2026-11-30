@@ -9,7 +9,7 @@ import { workDaySlotsToPeriods } from '@/engine/contour/contourEdit';
 import { writeMSPDI } from '@/services/msproject/mspdiWriter';
 import type { AppState } from '@/state/appStore';
 import { resourceCostTotals } from '@/utils/resourceCostTotals';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];

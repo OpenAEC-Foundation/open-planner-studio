@@ -18,7 +18,7 @@ export interface AppQuitDependencies {
   claimShutdown: () => (() => void) | null;
 }
 
-export interface AppQuitController {
+interface AppQuitController {
   requestQuit: () => boolean;
   step: () => void;
   readonly active: boolean;

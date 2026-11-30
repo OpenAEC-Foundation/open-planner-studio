@@ -24,7 +24,7 @@ import { createAppStoreContext } from '@/state/appStoreFactory';
 import type { Task } from '@/types/task';
 import type { CellEditIntent, CellValidationError, GridResult } from '@/types/taskGrid';
 import type { PlannedTaskEdit } from '@/engine/taskGrid/taskEditPlan';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 async function main(): Promise<void> {
   const diffs: string[] = [];

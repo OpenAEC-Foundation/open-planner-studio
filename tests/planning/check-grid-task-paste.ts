@@ -1,7 +1,7 @@
 import './domStub';
 import { useAppStore } from '@/state/appStore';
 import { pastesGridTaskCopy } from '@/state/slices/selectionSlice';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 let checks = 0;

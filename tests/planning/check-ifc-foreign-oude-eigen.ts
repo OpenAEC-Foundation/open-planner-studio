@@ -32,7 +32,7 @@ import { partialDateTime, sameMeaning } from '@/services/ifc/foreign/lossCheck';
 import { scanStep } from '@/services/ifc/foreign/stepScanner';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { clockToMinutes, getCalendarBands, minutesToClock } from '@/services/subdayIo';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const reseed = installDeterminism();

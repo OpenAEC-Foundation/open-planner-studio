@@ -23,7 +23,7 @@ import type { ForeignScanWorker } from '@/services/ifc/foreign/foreignScanRunner
 import { cloneDomain, openForeign } from './ifcMergeKern';
 import { lengthen, lengthenedTask, loadStore, openInStore, recalculated } from './ifcAppRoute';
 import { installDeterminism } from './ifcPariteitKern';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 installDeterminism();

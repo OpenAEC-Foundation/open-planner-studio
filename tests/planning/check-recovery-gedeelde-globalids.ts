@@ -30,7 +30,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { ifcGuid128, writeIFC } from '@/services/ifc/ifcWriter';
 import { createRecoverySnapshotSerializer, type RecoveryWorker } from '@/services/recovery/recoverySnapshotSerializer';
 import type { RecoveryWorkerRequest, RecoveryWorkerResponse } from '@/services/recovery/recoverySnapshot.worker';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 async function main(): Promise<void> {
   installDeterminism();

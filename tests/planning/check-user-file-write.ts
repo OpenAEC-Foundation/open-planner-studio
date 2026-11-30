@@ -18,7 +18,7 @@ import {
   type UserFileFs,
 } from '@/services/fileAccess/atomicWrite';
 import { compareFilePaths, type FileIdentityInfo, type FileIdentityFs } from '@/services/fileAccess/fileIdentity';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never; umask(): number };
 

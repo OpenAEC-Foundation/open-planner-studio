@@ -5,7 +5,7 @@ import { isMultiDocumentImport } from '@/services/importTypes';
 import { readXER, type XerReadResult } from '@/services/xer/xerReader';
 import { parseInstant } from '@/utils/dateUtils';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

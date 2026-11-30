@@ -12,7 +12,7 @@ import { SHORTCUTS } from '@/hooks/keyboard/shortcutRegistry';
 import { useAppStore } from '@/state/appStore';
 import type { Task } from '@/types/task';
 import type { ViewRow } from '@/engine/view/visibleRows';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const failures: string[] = [];
 let checks = 0;

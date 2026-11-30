@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const started = performance.now();
 const result = execFileSync(process.execPath, [join(root, 'scripts/proef/meet-merge-heropenen.mjs'), '--groot'], {

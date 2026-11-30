@@ -26,7 +26,7 @@ import { OLD_FRACTIONAL_CLOCK, dateTimeTexts, durationTexts, partialDateTime } f
 import { StepScanError, scanStep, type StepScanReason } from '@/services/ifc/foreign/stepScanner';
 import { IfcParseError } from '@/services/ifc/ifcErrors';
 import { writeIFC } from '@/services/ifc/ifcWriter';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 installDeterminism();

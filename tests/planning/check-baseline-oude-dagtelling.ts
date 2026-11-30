@@ -13,7 +13,7 @@ import { effectiveCalendarOf, effHoursPerDay } from '@/utils/taskDuration';
 import type { BaselineTask } from '@/types/baseline';
 import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import type { OpenedImport } from '@/services/importTypes';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const failures: string[] = [];

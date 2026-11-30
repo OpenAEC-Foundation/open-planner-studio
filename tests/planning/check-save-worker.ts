@@ -15,7 +15,7 @@ import type { WriteIFCInput } from '@/services/ifc/ifcWriter';
 import { installDeterminism } from './ifcPariteitKern';
 import { lengthen, lengthenedTask, loadStore, openInStore } from './ifcAppRoute';
 import { InProcessWorker } from './inProcessSaveWorker';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const reseed = installDeterminism();

@@ -3,7 +3,7 @@ import { parseInstant, formatInstant, formatDate } from '@/utils/dateUtils';
 import { seedScalarWorkTime, seedScalarBands } from '@/utils/shiftPresets';
 import { deriveHoursPerDay } from '@/services/subdayIo';
 import type { WorkCalendar, WorkTimeBands, Holiday } from '@/types/calendar';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

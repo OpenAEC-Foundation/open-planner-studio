@@ -9,7 +9,7 @@ import { readIFC } from '@/services/ifc/ifcReader';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { materializeBehindOnlyRefresh } from '@/state/documentActivation';
 import { capturePayload } from '@/state/documentContract';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];

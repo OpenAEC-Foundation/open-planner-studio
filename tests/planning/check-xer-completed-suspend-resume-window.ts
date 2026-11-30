@@ -6,7 +6,7 @@ import { explainP6CompletedDataDateWindow } from '@/engine/scheduler/p6Completed
 import type { Task } from '@/types/task';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
 import { setConvention, withoutP6Semantics } from './p6SemanticsOff';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

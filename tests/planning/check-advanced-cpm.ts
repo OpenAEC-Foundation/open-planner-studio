@@ -18,7 +18,7 @@ import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { applyCpmResult } from '@/engine/scheduler/applyCpmResult';
 import { legacyCpmOptions, legacyEffective } from './legacySolveOptions';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

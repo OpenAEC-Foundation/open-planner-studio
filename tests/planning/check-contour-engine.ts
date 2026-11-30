@@ -35,7 +35,7 @@ import type { WorkCalendar } from '@/types/calendar';
 import { installDOMParser } from './xmldom-shim';
 import { legacyCpmOptions } from './legacySolveOptions';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 installDOMParser();
 

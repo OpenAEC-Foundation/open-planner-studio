@@ -12,7 +12,7 @@ import {
   parseExternalRelationClipboard,
 } from '@/engine/taskGrid/relationFormat';
 import { detectCycleInEdges } from '@/engine/scheduler/graphWalk';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

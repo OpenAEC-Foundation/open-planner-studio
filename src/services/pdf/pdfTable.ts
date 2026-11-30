@@ -7,7 +7,7 @@ import {
   drawCurveChart, drawCurveLegend, layoutCurveChart,
 } from './pdfCurveChart';
 
-export type PdfTableAlign = 'left' | 'right' | 'center';
+type PdfTableAlign = 'left' | 'right' | 'center';
 
 export interface PdfTableColumn<Row> {
   header: string;
@@ -19,14 +19,14 @@ export interface PdfTableColumn<Row> {
   indent?(row: Row): number;
 }
 
-export interface PdfTableSpec<Row> {
+interface PdfTableSpec<Row> {
   title?: string;
   columns: PdfTableColumn<Row>[];
   rows: Row[];
   emptyText?: string;
 }
 
-export interface PdfReportSection<Row = unknown> {
+interface PdfReportSection<Row = unknown> {
   heading?: string;
   columns: PdfTableColumn<Row>[];
   rows: Row[];
@@ -78,7 +78,7 @@ const KPI_HEIGHT = 66;
 const KPI_GAP = 10;
 const BLOCK_GAP = 14;
 
-export type MeasureText = (text: string, font: string) => number;
+type MeasureText = (text: string, font: string) => number;
 
 function columnHeaderFont(fontStack: string): string {
   return `bold ${HEADER_FONT_SIZE}px ${fontStack}`;

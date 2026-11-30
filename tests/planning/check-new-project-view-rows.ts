@@ -1,7 +1,7 @@
 import './domStub';
 import { createAppStoreContext } from '@/state/appStore';
 import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

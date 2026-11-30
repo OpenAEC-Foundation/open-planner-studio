@@ -12,7 +12,7 @@ import {
 } from './ifcMergeKern';
 import { asciiJson } from '@/services/ifc/ifcPsets';
 import { SOURCES, bytesOf, clock, finish, idsAt, latin1, ok, read, save, se, summary, withWall } from './ifcEigenKern';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const colorsOf = (d: Domain) => Object.fromEntries((d.customTaskTypes ?? []).map(t => [t.id, t.color]).sort(([a], [b]) => (a < b ? -1 : 1)));
 const withoutColorField = (b: Uint8Array) => bytesOf(latin1(b).replace(/,"color":"#[0-9A-Fa-f]{6}"/g, ''));

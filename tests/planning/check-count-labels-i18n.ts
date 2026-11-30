@@ -57,7 +57,7 @@ import daMenu from '@/i18n/locales/da/menu.json';
 import fiMenu from '@/i18n/locales/fi/menu.json';
 import loMenu from '@/i18n/locales/lo/menu.json';
 import { LOCALES as UI_LOCALES } from '@/i18n/locales';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 type Bundle = Record<string, unknown>;
 const LOCALES: Record<string, { common: Bundle; menu: Bundle }> = {

@@ -9,7 +9,7 @@ import type { Task } from '@/types/task';
 import { spawnSync } from 'node:child_process';
 import { installDOMParser } from './xmldom-shim';
 import { opsSolveInput } from './legacySolveOptions';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 installDOMParser();
 

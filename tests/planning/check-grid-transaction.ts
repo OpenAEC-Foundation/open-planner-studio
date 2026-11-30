@@ -6,7 +6,7 @@ import { createAppStore, useAppStore, type AppState } from '@/state/appStore';
 import { commitPreparedGridMutation, prepareGridMutation, runGridMutation, type PreparedGridMutation } from '@/state/gridTransaction';
 import { buildTaskColumnRegistry } from '@/engine/taskGrid/taskColumnRegistry';
 import type { CellEditIntent, PasteIntent, RelationSetIntent } from '@/types/taskGrid';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

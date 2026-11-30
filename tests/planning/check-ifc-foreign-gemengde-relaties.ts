@@ -15,7 +15,7 @@ import { loadStore, openInStore } from './ifcAppRoute';
 import { ROOT } from './ifcBonsaiPin';
 import { canon, doubleMemberships, mergeProblems, openForeign, sameBytes, settle, shownAfterOpen } from './ifcMergeKern';
 import { installDeterminism } from './ifcPariteitKern';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 async function main(): Promise<void> {
   const reseed = installDeterminism();

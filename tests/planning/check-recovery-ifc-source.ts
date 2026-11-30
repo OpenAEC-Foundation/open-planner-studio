@@ -30,7 +30,7 @@ import { registerRecoveryFlush } from '@/services/recovery/recoveryFlush';
 import { pendingIfcSourceSha256, replaceWithRecoveryPending } from '@/services/recovery/recoveryPendingSource';
 import { runProjectFileWrite } from '@/services/fileAccess/writeCoordinator';
 import { castDraft } from 'immer';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 async function main(): Promise<void> {
   /** Deze proeven kennen geen afsluiten of update: de poort van de schrijfrij staat altijd open. */

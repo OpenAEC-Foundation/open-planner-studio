@@ -4,7 +4,7 @@ import type { NotifyInput } from './slices/types';
 
 let explainedThisSession = false;
 
-export interface BrowserSaveContext {
+interface BrowserSaveContext {
   hadFile: boolean;
   existingName: string | null;
   outcome: SaveOutcome;

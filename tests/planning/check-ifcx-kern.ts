@@ -49,7 +49,7 @@ import {
   ASSIGNMENT_ID_NOT_COMPARED, attempt, CLOCK, documentOf, encode, modelDifferences, stepToIfcxDifferences, openedAsStep, projectionOf, publicRouteProblems,
   saveInputViaApp, stepRoundtrip, timestampOf,
 } from './ifcxProof';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const examplesDir = join(root, 'public/examples');

@@ -3,16 +3,9 @@ import { resourceNames, resourceCellValue, type ViewContext } from '@/engine/vie
 import { useAppStore } from '@/state/appStore';
 import type { Task } from '@/types/task';
 import type { Resource, ResourceAssignment } from '@/types/resource';
-import { checkVoltooid } from './checkVoltooid';
 
-let checks = 0;
-const diffs: string[] = [];
-const eq = (label: string, got: unknown, want: unknown) => {
-  checks++;
-  if (JSON.stringify(got) !== JSON.stringify(want)) {
-    diffs.push(`${label}: verwacht ${JSON.stringify(want)}, kreeg ${JSON.stringify(got)}`);
-  }
-};
+import { createCheckKit } from './checkKit';
+const { diffs, eq, addCheck, finish } = createCheckKit();
 
 const task = (id: string): Task => ({ id } as unknown as Task);
 const res = (id: string, name: string): Resource =>
@@ -86,16 +79,7 @@ eq('05 de cel-weergave hangt op dezelfde join', resourceCellValue(task('t1'), ct
   const na = S().viewRows.filter(r => r.kind === 'group').map(r => (r as { label: string }).label).sort();
   eq('11 store: een nieuwe toewijzing is meteen zichtbaar (geen verouderde index)', na, ['Ploeg A', 'Ploeg B']);
   const rowsA = S().viewRows.filter(r => r.kind === 'task').length;
-  checks++;
+  addCheck();
   if (rowsA < 3) diffs.push(`12 store: taak met twee resources hoort in béíde groepen te staan (kreeg ${rowsA} taakrijen)`);
 }
-
-if (diffs.length === 0) {
-  console.log(`OK  view-index: alle checks groen (${checks})`);
-  checkVoltooid();
-  process.exit(0);
-} else {
-  console.log(`XX  view-index: ${diffs.length} afwijking(en) van ${checks}`);
-  for (const d of diffs) console.log(`   - ${d}`);
-  process.exit(1);
-}
+finish('view-index');

@@ -6,7 +6,7 @@ import { periodsToSlotWork } from '@/engine/contour/contourEngine';
 import { addCalendarDays, formatDate, utcDayStart } from '@/utils/dateUtils';
 import { isSummaryTask } from '@/utils/taskHierarchy';
 
-export type ContourKind = TimephasedContourPeriod['kind'];
+type ContourKind = TimephasedContourPeriod['kind'];
 
 export function countSplitTasksWithoutContour(tasks: readonly Task[]): number {
   return tasks.filter(t => t.splitGaps && t.splitGaps.length > 0
@@ -123,7 +123,7 @@ function intersectGapIntervals(a: readonly TaskSplitGap[], b: readonly TaskSplit
   return result;
 }
 
-export interface ContourDayItem {
+interface ContourDayItem {
   iso: string;
   start: Date;
   finish: Date;

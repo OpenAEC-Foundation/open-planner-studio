@@ -4,7 +4,7 @@ import { computeMilestoneRows } from '@/components/panels/MilestoneReport';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Task, TaskTime } from '@/types/task';
 import type { SchedulingOptions } from '@/types/project';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 

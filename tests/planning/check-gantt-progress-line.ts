@@ -6,18 +6,11 @@ import { useAppStore } from '@/state/appStore';
 import { GanttRenderer } from '@/engine/renderer/GanttRenderer';
 import type { Task } from '@/types/task';
 import type { ViewRow } from '@/engine/view/visibleRows';
-import { checkVoltooid } from './checkVoltooid';
 
 const S = () => useAppStore.getState();
 
-let checks = 0;
-const diffs: string[] = [];
-function eq(label: string, got: unknown, want: unknown): void {
-  checks++;
-  if (JSON.stringify(got) !== JSON.stringify(want)) {
-    diffs.push(`${label}: verwacht ${JSON.stringify(want)}, kreeg ${JSON.stringify(got)}`);
-  }
-}
+import { createCheckKit } from './checkKit';
+const { eq, finish } = createCheckKit();
 
 interface Pt { kind: 'M' | 'L'; x: number; y: number }
 function makeCtx(): { ctx: CanvasRenderingContext2D; lines: Pt[] } {
@@ -102,13 +95,4 @@ const control = bend(2);
 eq('Controle: een half voltooide taak stulpt uit', control !== null && control !== 0, true);
 const tip = lines.find(p => p.y === HDRH + 2 * ROWH + ROWH / 2);
 eq('Uitstulping begint op de voortgangspunt', tip?.kind, 'M');
-
-if (diffs.length === 0) {
-  console.log(`OK  gantt-progress-line: alle checks groen (${checks})`);
-  checkVoltooid();
-  process.exit(0);
-} else {
-  console.log(`XX  gantt-progress-line: ${diffs.length} afwijking(en) van ${checks}`);
-  for (const d of diffs) console.log(`   - ${d}`);
-  process.exit(1);
-}
+finish('gantt-progress-line');

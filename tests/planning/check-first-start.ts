@@ -19,7 +19,7 @@ import type { TourUiSnapshot } from '@/state/slices/types';
 import { TOUR_STEPS } from '@/components/tour/tourSteps';
 import { FEEDBACK_AVAILABLE, UPDATES_AVAILABLE } from '@/utils/buildFlags';
 import { FetchTimeoutError, fetchWithIdleTimeout, fetchWithTimeout, readBodyBytes } from '@/services/fetchWithTimeout';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 async function main(): Promise<void> {
   const diffs: string[] = [];

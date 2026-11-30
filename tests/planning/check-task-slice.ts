@@ -6,7 +6,7 @@ import { runGridMutation } from '@/state/gridTransaction';
 import { progress } from '@/state/mcpValidation';
 import type { Task } from '@/types/task';
 import type { CellEditIntent } from '@/types/taskGrid';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 

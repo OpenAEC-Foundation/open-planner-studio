@@ -21,7 +21,7 @@ import type {
 } from '@/services/xer/xerResourceTypes';
 import { readFileSync } from 'node:fs';
 import { builtInProfile } from '@/engine/scheduler/conventions/registry';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 installDOMParser();

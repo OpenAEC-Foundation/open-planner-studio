@@ -12,7 +12,7 @@ import { IFC_SCHEMAS } from '@/types/project';
 import type { Task } from '@/types/task';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { checkIfcSchema, parseStep } from './ifcSchemaCheck';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const failures: string[] = [];

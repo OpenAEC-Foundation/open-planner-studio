@@ -10,7 +10,7 @@ import {
   BASELINE_HEADS, TASK_OBJECT_TYPES, linesView, restoredOwnGroupDifference, restoredOwnSlots, type RestoredOwnSlots,
 } from '@/services/ifc/foreign/ownGroups';
 import { PSET } from '@/services/ifc/ifcPsets';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let passed = 0, failed = 0;
 function ok(name: string, cond: boolean, detail = '') {

@@ -12,7 +12,7 @@ import { writeViaTemp, type AtomicWriteFs } from '@/services/fileAccess/atomicWr
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 

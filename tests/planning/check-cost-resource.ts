@@ -24,7 +24,7 @@ import { classifyResourceOnOpen, computeResourceHash, copyResourceToProject } fr
 import { POOL_COST_RESOURCE_MARKER, readPoolIFC, writePoolIFC } from '@/services/library/libraryIfc';
 import type { Task, TaskSplitGap } from '@/types/task';
 import type { AssignmentSetIntent, TaskAssignmentToken } from '@/types/taskGrid';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 

@@ -7,7 +7,7 @@ import { isTaskListInView } from '@/state/ganttVisibility';
 import {
   RIBBON_TABS, type RibbonButtonSpec, type RibbonGroupSpec, type RibbonItemSpec,
 } from '@/components/layout/Ribbon/ribbonConfig';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 const diffs: string[] = [];

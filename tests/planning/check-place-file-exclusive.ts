@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { placeFileExclusive, type PlaceFileOutcome } from '@/services/fileAccess/placeFileExclusive';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let passed = 0;
 let failed = 0;

@@ -13,7 +13,7 @@ import type { XerCorpusManifest, XerCorpusRole } from './xerFidelity';
 import { XER_FIDELITY_AXES, scanXerGroundTruth } from './xerGroundTruth';
 import type { XerDateFidelityAxis } from './xerGroundTruth';
 import type { XerFidelityBaseline } from './xerFidelityTypes';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

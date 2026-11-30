@@ -9,7 +9,7 @@ import {
 } from '../../scripts/i18n-tools';
 import { hashUnit } from '../../scripts/translate/common';
 import { selectUnits } from '../../scripts/translate/ui';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];

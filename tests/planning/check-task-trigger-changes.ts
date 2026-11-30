@@ -2,7 +2,7 @@ import './domStub';
 import { sameValue } from '@/utils/sameValue';
 import { createDefaultTaskTime, mergeTaskTime, taskTriggerChanges } from '@/utils/taskDefaults';
 import type { Task, TaskTime } from '@/types/task';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];

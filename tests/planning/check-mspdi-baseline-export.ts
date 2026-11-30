@@ -6,7 +6,7 @@ import {
   createXerSourceArchive,
 } from '@/services/xerSourceArchive';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let captured: string | null = null;
 const g = globalThis as any;

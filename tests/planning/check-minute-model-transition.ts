@@ -21,7 +21,7 @@ import { prepareLoadedPayload } from '@/state/documentActivation';
 import { minuteModelTransition, normalizeRecordedTimes } from '@/state/minuteModelTransition';
 import { migrateToMinuteModel } from '@/state/migrations/minuteModel';
 import { externIfc } from '../fixtures/recordedDatesIfc';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const errors: string[] = [];

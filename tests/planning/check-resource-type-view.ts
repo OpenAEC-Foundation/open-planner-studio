@@ -5,7 +5,7 @@ import { RESOURCE_TYPE_BAND_ORDER } from '@/engine/view/filterEval';
 import type { Task } from '@/types/task';
 import type { Resource, ResourceAssignment } from '@/types/resource';
 import type { GroupLevel, SortLevel } from '@/types/view';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];

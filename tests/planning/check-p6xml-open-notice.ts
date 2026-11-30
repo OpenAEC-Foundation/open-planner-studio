@@ -6,7 +6,7 @@ import { P6XmlImportError } from '@/services/p6/p6xmlErrors';
 import { isStickyOpenNotice, withOpenNoticeSticky } from '@/state/openNoticeSticky';
 import { activeImportResult, isMultiDocumentImport, type OpenedImport } from '@/services/importTypes';
 import { installDOMParser } from './xmldom-shim';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exitCode?: number };
 installDOMParser();

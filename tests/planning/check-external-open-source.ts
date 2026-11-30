@@ -14,7 +14,7 @@ import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { projectInfoPatch } from '@/state/projectInfoPatch';
 import { readIFC } from '@/services/ifc/ifcReader';
 import type { ExternalLink, Task } from '@/types/task';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 async function main(): Promise<void> {
   let checks = 0;

@@ -8,7 +8,7 @@ export interface BarLayout {
   baselineStripeWidth: number;
 }
 
-export interface BarLayoutOptions {
+interface BarLayoutOptions {
   resourceAccent?: boolean;
   baselines?: boolean;
 }

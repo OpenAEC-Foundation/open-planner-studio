@@ -8,7 +8,7 @@ import {
   type DocumentPayload,
   type RecoveryDocInput,
 } from '@/state/documentContract';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

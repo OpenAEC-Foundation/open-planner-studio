@@ -7,7 +7,7 @@ import {
   minimalScrollTopForRow,
   virtualizeTaskColumns,
 } from '@/engine/taskGrid/virtualization';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

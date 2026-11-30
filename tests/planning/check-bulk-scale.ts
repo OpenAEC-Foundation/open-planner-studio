@@ -22,7 +22,7 @@ import type { Sequence } from '@/types/sequence';
 import type { ResourceAssignment } from '@/types/resource';
 import { applyWbsNumbering } from '@/utils/wbs';
 import { indentFixture, legacyIndent } from './indentFixture';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 const bulk = createTaskBulkActions(appStoreContext);

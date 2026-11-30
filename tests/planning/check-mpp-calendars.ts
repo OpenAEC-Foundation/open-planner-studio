@@ -30,7 +30,7 @@ import {
   type CfbTreeNode,
 } from './mppFixtures';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

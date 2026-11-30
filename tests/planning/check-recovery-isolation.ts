@@ -4,7 +4,7 @@ import {
   planTauriV3RecoverySave,
   RECOVERY_MANIFEST_VERSION,
 } from '@/services/recovery/recoveryStore';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 

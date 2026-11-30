@@ -5,7 +5,7 @@ import { createAppStore } from '@/state/appStore';
 import type { Resource, ResourceAssignment } from '@/types/resource';
 import type { Task } from '@/types/task';
 import type { AssignmentSetIntent, CellEditIntent, TaskAssignmentToken } from '@/types/taskGrid';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

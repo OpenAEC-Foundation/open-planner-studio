@@ -1,7 +1,7 @@
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import type { WorkCalendar } from '@/types/calendar';
 import { calendarForEngine } from '@/utils/effectiveWorkTime';
-import { formatDate, formatInstant, MS_PER_DAY, parseDate, parseInstant, utcDayIndex } from '@/utils/dateUtils';
+import {  formatDate, formatInstant, MS_PER_DAY, parseDate, parseInstant, utcDayIndex , MS_PER_MIN } from '@/utils/dateUtils';
 
 export type InstantSide = 'start' | 'end';
 
@@ -23,7 +23,6 @@ export function blocksClock(calendar: WorkCalendar): DayClock {
 
 const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const INSTANT_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
-const MS_PER_MIN = 60_000;
 
 export function isDateOnly(value: string): boolean {
   return DATE_ONLY_RE.test(value);

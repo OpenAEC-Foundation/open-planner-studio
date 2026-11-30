@@ -7,7 +7,7 @@ import { GanttRenderer } from '@/engine/renderer/GanttRenderer';
 import { GANTT_TRACE_COLORS, doneBarTones, readGanttPalette } from '@/engine/renderer/themePalette';
 import { buildTrace } from '@/engine/taskGrid/trace';
 import type { ViewRow } from '@/engine/view/visibleRows';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 

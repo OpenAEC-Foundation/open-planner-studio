@@ -3,7 +3,7 @@ import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readIFC, decodeStepText } from '@/services/ifc/ifcReader';
 import { encodeStepText, asciiJson } from '@/services/ifc/ifcPsets';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 let checks = 0;

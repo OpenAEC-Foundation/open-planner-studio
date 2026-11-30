@@ -7,7 +7,7 @@ import { GanttRenderer } from '@/engine/renderer/GanttRenderer';
 import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 import { addCalendarDays } from '@/utils/dateUtils';
 import { buildCalendarAxis } from '@/engine/renderer/workdayAxis';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];

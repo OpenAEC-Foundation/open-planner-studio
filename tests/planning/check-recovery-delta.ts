@@ -5,7 +5,7 @@ import {
   type RecoverySourceDocument,
 } from '@/services/recovery/recoveryDelta';
 import type { IFCSaveSource } from '@/state/ifcSaveInput';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 

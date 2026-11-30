@@ -24,7 +24,7 @@ import { installDOMParser } from './xmldom-shim';
 import { opsSolveInput } from './legacySolveOptions';
 import { p6SchedulingRulesDiffer } from '@/services/p6SchedulingRules';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 installDOMParser();
 

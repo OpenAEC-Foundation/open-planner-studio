@@ -4,9 +4,9 @@ import type { Task } from '@/types/task';
 import { lastTaskRow } from '@/engine/taskGrid/ghostRow';
 import { refusalNotice } from '@/state/refusalNotice';
 
-export type InsertWhere = 'above' | 'below';
+type InsertWhere = 'above' | 'below';
 
-export type NewTaskInput = Partial<Task> & { name: string };
+type NewTaskInput = Partial<Task> & { name: string };
 
 function finishNewTask(id: string): string {
   const store = useAppStore.getState();

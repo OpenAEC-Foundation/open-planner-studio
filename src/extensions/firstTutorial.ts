@@ -9,7 +9,7 @@ export type FirstTutorialOutcome =
   | { kind: 'declined' }
   | { kind: 'unavailable'; reason: FirstTutorialUnavailableReason };
 
-export type FirstTutorialUnavailableReason =
+type FirstTutorialUnavailableReason =
   | 'catalog-error'
   | 'no-entry'
   | 'install-failed'

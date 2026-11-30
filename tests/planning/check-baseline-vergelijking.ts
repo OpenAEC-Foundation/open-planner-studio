@@ -17,7 +17,7 @@ import type { Draw2D, TextAlign, TextBaseline } from '@/services/pdf/draw2d';
 import { shownBaselineReach, type Baseline, type BaselineOverlay } from '@/types/baseline';
 import type { Task } from '@/types/task';
 import type { ViewRow } from '@/engine/view/visibleRows';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const g = globalThis as unknown as Record<string, unknown>;
 g.document = { documentElement: {} };

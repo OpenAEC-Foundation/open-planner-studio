@@ -8,7 +8,7 @@ import type { Task } from '@/types/task';
 import type { SchedulingOptions, SchedulingProfile } from '@/types/project';
 import { createLargeSchedule } from './largeScheduleFixture';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const fails: string[] = [];
 let checks = 0;

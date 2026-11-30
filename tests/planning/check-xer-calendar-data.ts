@@ -8,7 +8,7 @@ import { parseP6StandardWorkWeek } from '@/services/p6/p6xmlReader';
 import { canonicalizeBands } from '@/services/subdayIo';
 import { parseXerTables } from '@/services/xer/xerTables';
 import { installDOMParser } from './xmldom-shim';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

@@ -8,7 +8,7 @@ import { makeBands } from '@/utils/effectiveWorkTime';
 import type { Task, TaskTimephasedContour } from '@/types/task';
 import type { ResourceAssignment } from '@/types/resource';
 import type { WorkCalendar } from '@/types/calendar';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const calendar: WorkCalendar = {
   id: 'plaatsing', name: 'plaatsing', description: '', workDays: [1, 2, 3, 4, 5],

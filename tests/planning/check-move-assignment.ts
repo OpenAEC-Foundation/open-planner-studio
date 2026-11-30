@@ -1,5 +1,5 @@
 import { useAppStore } from '@/state/appStore';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 const diffs: string[] = [];

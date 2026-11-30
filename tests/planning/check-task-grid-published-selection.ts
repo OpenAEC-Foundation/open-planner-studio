@@ -10,7 +10,7 @@ import { taskColumnId } from '@/engine/taskGrid/fieldIds';
 import { GHOST_ROW_KEY } from '@/engine/taskGrid/ghostRow';
 import type { ViewRow } from '@/engine/view/visibleRows';
 import type { Task } from '@/types/task';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 // Voer de ECHTE setSelection-updater uit, zonder een productie-API alleen voor tests te maken.
 // Een verplaatste/meervoudige callback faalt expliciet. De browsertest bewaakt React en toetsen.

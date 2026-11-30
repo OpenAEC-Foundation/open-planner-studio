@@ -20,7 +20,7 @@ import {
   canonicalGridJson,
   readOnlyValidationCode,
 } from '@/engine/taskGrid/taskColumnRegistry';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

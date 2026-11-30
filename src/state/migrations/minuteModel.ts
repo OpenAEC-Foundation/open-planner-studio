@@ -120,7 +120,7 @@ export function externalAnchorField(direction: 'predecessor' | 'successor', relT
   return letter === 'F' ? 'externalAnchorFinish' : 'externalAnchorStart';
 }
 
-export interface CalendarRepair {
+interface CalendarRepair {
   calendarId: string;
   calendarName: string;
   kind: 'dropBreak' | 'extendEnd';
@@ -128,7 +128,7 @@ export interface CalendarRepair {
   after: Pick<WorkCalendar, 'workStartHour' | 'workEndHour' | 'hoursPerDay' | 'simpleBreakStartMinute' | 'simpleBreakDurationMinutes'>;
 }
 
-export interface UnresolvedDate {
+interface UnresolvedDate {
   where: 'task' | 'baseline' | 'calendar';
   id: string;
   field: TaskDateField | 'projectEnd' | 'workEndHour';
@@ -136,7 +136,7 @@ export interface UnresolvedDate {
   reason: 'notADate' | 'noWorkTime' | 'endPastMidnight';
 }
 
-export interface MinuteModelReport {
+interface MinuteModelReport {
   legacyFile: boolean;
   conversionPending: boolean;
   normalizedCount: number;
@@ -146,14 +146,14 @@ export interface MinuteModelReport {
   fixedWorkToHours: string[];
 }
 
-export interface MinuteModelOptions {
+interface MinuteModelOptions {
   timeModel?: string | null;
   milestonesAtDayEnd?: ReadonlySet<string>;
 }
 
-export type MinuteModelPayload = Pick<DocumentPayload, 'project' | 'calendar' | 'calendars' | 'tasks' | 'baselines' | 'resources'>;
+type MinuteModelPayload = Pick<DocumentPayload, 'project' | 'calendar' | 'calendars' | 'tasks' | 'baselines' | 'resources'>;
 
-export interface MinuteModelMigration<P extends MinuteModelPayload = DocumentPayload> {
+interface MinuteModelMigration<P extends MinuteModelPayload = DocumentPayload> {
   payload: P;
   report: MinuteModelReport;
 }

@@ -10,7 +10,7 @@ import { payloadFromImport } from '@/state/documentContract';
 import { prepareLoadedPayload } from '@/state/documentActivation';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import type { ImportResult } from '@/services/importTypes';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 async function main() {
   const reader = process.env.OPS_MINUTE_MODEL_OLD_READER;

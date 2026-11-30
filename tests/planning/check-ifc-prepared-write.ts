@@ -17,7 +17,7 @@ import { readbackDifference } from './ifcReadbackEquality';
 import { changedScopes, pristineDomain } from '@/services/ifc/foreign/lossCheck';
 import { planningCanon, planningDifference } from '@/services/ifc/foreign/planningCanon';
 import { sourceFormWhereUnchanged } from '@/services/ifc/foreign/sourceForm';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const reseed = installDeterminism();

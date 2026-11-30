@@ -16,7 +16,7 @@ import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import type { CellEditIntent } from '@/types/taskGrid';
 import type { WorkCalendar, WorkTimeBands } from '@/types/calendar';
 import type { Task } from '@/types/task';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 

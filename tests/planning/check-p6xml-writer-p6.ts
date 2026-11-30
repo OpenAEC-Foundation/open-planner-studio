@@ -6,7 +6,7 @@ import { exportP6TruncatedNotice } from '@/state/slices/fileSlice';
 import type { ImportResult } from '@/services/importTypes';
 import type { Sequence } from '@/types/sequence';
 import { installDOMParser } from './xmldom-shim';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exitCode?: number };
 installDOMParser();

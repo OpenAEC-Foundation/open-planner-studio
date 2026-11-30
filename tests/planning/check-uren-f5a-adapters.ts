@@ -5,7 +5,7 @@ import { writeP6XML } from '@/services/p6/p6xmlWriter';
 import type { ImportResult } from '@/services/importTypes';
 import type { Sequence } from '@/types/sequence';
 import { installDOMParser } from './xmldom-shim';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 installDOMParser();
 const fails: string[] = [];

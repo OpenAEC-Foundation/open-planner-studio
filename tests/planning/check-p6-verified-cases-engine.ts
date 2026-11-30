@@ -13,7 +13,7 @@ import { explainP6CompletedDataDateWindow } from '@/engine/scheduler/p6Completed
 import { explainP6CompletedLateRemainingWindowEligibilityResolved } from '@/engine/scheduler/p6CompletedRouteTrace';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const diffs: string[] = [];

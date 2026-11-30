@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { fullRecoverySave, loadRecovery, recoveryStorageUnavailable, saveRecovery } from '@/services/recovery/recoveryStore';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const routes = ['getter', 'request', 'reject', 'occupied', 'missing', 'granted'] as const;
 const route = process.argv[2];

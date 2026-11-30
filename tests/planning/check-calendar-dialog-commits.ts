@@ -7,7 +7,7 @@ import { calendarHasHolidayIssue, holidayIssue, withCanonicalHolidayEnds } from 
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { createDefaultCalendar, createNewCalendar } from '@/engine/calendar/defaultCalendar';
 import { parseDate } from '@/utils/dateUtils';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const failures: string[] = [];
 let checks = 0;

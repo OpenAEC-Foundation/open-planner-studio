@@ -3,7 +3,7 @@ import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/regis
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { Task, ExternalLink } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const failures: string[] = [];

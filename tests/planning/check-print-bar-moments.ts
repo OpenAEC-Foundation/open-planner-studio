@@ -7,7 +7,7 @@ import type { Draw2D } from '@/services/pdf/draw2d';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Task, TaskTime } from '@/types/task';
 import { parseDate } from '@/utils/dateUtils';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 

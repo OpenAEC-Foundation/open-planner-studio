@@ -1,7 +1,7 @@
 import { useAppStore } from '@/state/appStore';
 import { MAX_UNDO } from '@/state/transaction';
 import { withTransaction } from '@/state/batchTransaction';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 const diffs: string[] = [];

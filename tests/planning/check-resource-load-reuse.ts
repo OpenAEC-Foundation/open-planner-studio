@@ -5,7 +5,7 @@ import {
   type HistogramInput, type HistogramReport,
 } from '@/engine/scheduler/ResourceLoad';
 import { makeResourceLoadReuseFixture } from './resourceLoadReuseFixture';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 function eq(actual: unknown, expected: unknown, label: string): void {

@@ -11,7 +11,7 @@ import { writeIFC } from '@/services/ifc/ifcWriter';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { ExternalLink, Task } from '@/types/task';
 import type { RelationSetIntent, TaskColumnContext } from '@/types/taskGrid';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const failures: string[] = [];

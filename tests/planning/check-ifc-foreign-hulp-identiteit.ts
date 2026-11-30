@@ -18,7 +18,7 @@ import { generatedModel } from './ifcGeneratedModel';
 import { installDeterminism } from './ifcPariteitKern';
 import { applyEdit, cloneDomain, mergeProblems, newObjectEdits, openForeign, ordinaryEdits, tryMerge, type Domain } from './ifcMergeKern';
 import { readbackDifference } from './ifcReadbackEquality';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const reseed = installDeterminism();

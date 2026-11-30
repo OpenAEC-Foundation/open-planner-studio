@@ -3,7 +3,7 @@ import { documentFingerprint, type FingerprintInput } from '@/services/library/p
 import { createDefaultProject } from '@/state/defaults';
 import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 import type { AppState } from '@/state/appStore';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];

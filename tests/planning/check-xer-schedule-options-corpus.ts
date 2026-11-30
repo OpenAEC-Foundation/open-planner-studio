@@ -31,7 +31,7 @@ import {
 } from './xerScheduleOptionsGroundTruth';
 import { legacyEffective } from './legacySolveOptions';
 import { resolveConventions } from '@/engine/scheduler/conventions/registry';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const BLAST_AXES = [...XER_FIDELITY_AXES, 'isCritical'] as const;
 type BlastAxis = typeof BLAST_AXES[number];

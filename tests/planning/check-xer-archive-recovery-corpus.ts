@@ -14,7 +14,7 @@ import { decodeXerSourceArchive, sha256Hex } from '@/services/xerSourceArchive';
 import { useAppStore } from '@/state/appStore';
 import { recoveryInputFromParsed, type RecoveryDocInput } from '@/state/documentContract';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: {
   argv: string[];

@@ -15,7 +15,7 @@ import type { Sequence } from '@/types/sequence';
 import type { Project } from '@/types/project';
 import type { WorkCalendar } from '@/types/calendar';
 import type { ImportResult } from '@/services/importTypes';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const writeCSV: typeof writeCSVForLocale = (...args) => {
   args[9] = 'nl-NL';

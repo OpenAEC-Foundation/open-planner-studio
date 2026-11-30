@@ -9,7 +9,7 @@ import { buildExportIFCInput } from '@/state/ifcSaveInput';
 import { flattenOrder, deriveWbsCodes } from '@/utils/wbs';
 import type { Task } from '@/types/task';
 import { installDOMParser } from './xmldom-shim';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exitCode?: number };
 installDOMParser();

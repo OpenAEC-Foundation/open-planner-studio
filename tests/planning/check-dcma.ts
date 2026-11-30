@@ -6,7 +6,7 @@ import { solveOptionsFor } from '@/engine/scheduler/solveInput';
 import type { Task } from '@/types/task';
 import { readXER } from '@/services/xer/xerReader';
 import type { ImportResult } from '@/services/importTypes';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 const diffs: string[] = [];

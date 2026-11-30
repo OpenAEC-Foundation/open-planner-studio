@@ -48,7 +48,7 @@ import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { shownFinish, shownStart } from '@/utils/taskDates';
 import type { ExternalSourceRead } from '@/state/externalSource';
 import type { ExternalLink, Task } from '@/types/task';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 async function main(): Promise<void> {
   let checks = 0;

@@ -12,7 +12,7 @@ import { RIBBON_TABS, type RibbonGroupSpec } from '@/components/layout/Ribbon/ri
 import type { Task } from '@/types/task';
 import { historyDepthsForActiveScope } from '@/state/sessionHistory';
 import { answerActualStartQuestion } from '@/state/actualStartQuestion';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 async function main(): Promise<void> {
   const S = () => useAppStore.getState();

@@ -9,7 +9,7 @@ import { builtInProfile } from '@/engine/scheduler/conventions/registry';
 import { EXPORT_FORMATS, type ExportFormat } from '@/services/formatRegistry';
 import { exportProfileAdvice } from '@/state/exportProfileAdvice';
 import type { SchedulingProfile } from '@/types/project';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

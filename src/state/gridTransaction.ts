@@ -85,7 +85,7 @@ export interface PreparedGridMutation {
   label: string;
 }
 
-export interface GridMutationError {
+interface GridMutationError {
   code: 'documentChanged' | 'stateChanged' | 'commitFailed' | 'reentrant';
   message: string;
 }

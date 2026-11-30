@@ -171,7 +171,7 @@ export function createDiscoveryWriter(deps: DiscoveryWriterDeps): DiscoveryWrite
   };
 }
 
-export interface DiscoveryStateView extends DiscoveryDocumentFields {
+interface DiscoveryStateView extends DiscoveryDocumentFields {
   documents: ReadonlyArray<{ id: string; payload: DiscoveryDocumentFields | null }>;
   activeDocumentId: string;
 }

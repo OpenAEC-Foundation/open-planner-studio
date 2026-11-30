@@ -29,7 +29,7 @@ function runTargeted(name, body) {
   }
 }
 
-const SIGNAAL = 'import { checkVoltooid } from \'./checkVoltooid\';\n';
+const SIGNAAL = 'import { checkVoltooid } from \'./checkKit\';\n';
 const HANGT = `${SIGNAAL}async function main(): Promise<void> {\n  await new Promise<void>(() => {});\n  console.log('OK runner-na-de-toetsen');\n  checkVoltooid();\n}\n`;
 const ZONDER_SIGNAAL = /XX {2}check stopte zonder voltooiingssignaal: checkVoltooid\(\) is na de laatste toets niet bereikt/;
 

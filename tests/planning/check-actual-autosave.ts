@@ -12,7 +12,7 @@ import {
 import {
   createModelAutoSaveRhythm, MODEL_AUTOSAVE_DUTY_FACTOR, MODEL_AUTOSAVE_MAX_DELAY_MS, MODEL_AUTOSAVE_REST_MS,
 } from '@/services/actualAutosave/modelAutoSaveRhythm';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 async function main(): Promise<void> {
   const diffs: string[] = [];

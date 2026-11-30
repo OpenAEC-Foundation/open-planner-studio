@@ -36,7 +36,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ParityFixture } from './ifcPariteitKern';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 process.env.TZ = 'Europe/Amsterdam';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');

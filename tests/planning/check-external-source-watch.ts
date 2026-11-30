@@ -1,7 +1,7 @@
 import { externalSourceWatchTargets, parentDir, watchEventTouchesSource } from '@/engine/externalSourceWatch';
 import type { ExternalLink, Task } from '@/types/task';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const failures: string[] = [];

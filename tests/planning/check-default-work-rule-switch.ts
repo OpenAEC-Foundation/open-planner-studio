@@ -14,7 +14,7 @@ import { leftRecordedDatesMode, needsExitRecompute, type RecordedDatesObservatio
 import { projectInfoPatch } from '@/state/projectInfoPatch';
 import { builtInProfile } from '@/engine/scheduler/conventions/registry';
 import { DEFAULT_WORK_RULE, WORK_RULES } from '@/types/workRule';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const errors: string[] = [];

@@ -11,7 +11,7 @@ import {
   resolveUITheme,
   subscribeSystemPrefersDark,
 } from '@/utils/theme';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let failures = 0;
 const ok = (condition: boolean, message: string) => {

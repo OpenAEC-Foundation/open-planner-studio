@@ -5,7 +5,7 @@ import {
 import { formatDate, parseDate } from '@/utils/dateUtils';
 import { materializeHolidays } from '@/engine/calendar/generateCalendarHolidays';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 const eq = (label: string, got: unknown, want: unknown) => {

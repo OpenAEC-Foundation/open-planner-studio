@@ -3,7 +3,7 @@ import { useAppStore } from '@/state/appStore';
 import { computedFinish, computedStart, finishIsActual, shownFinish, shownStart, startIsActual } from '@/utils/taskDates';
 import type { Task } from '@/types/task';
 import { installDOMParser } from './xmldom-shim';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exitCode?: number };
 installDOMParser();

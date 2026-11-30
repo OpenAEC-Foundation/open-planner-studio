@@ -7,7 +7,7 @@ import {
 } from '@/engine/work/workTriangle';
 import { WORK_RULES, type WorkRule } from '@/types/workRule';
 import { WORK_RULE_SENTENCES, workRuleExplanation, type WorkRuleSentence } from '@/components/task-sections/workRuleExplain';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 

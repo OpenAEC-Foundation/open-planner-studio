@@ -7,7 +7,7 @@ import { readXerCalendars } from '@/services/xer/xerCalendarData';
 import { indexXerTaskResourceRows } from '@/services/xer/xerResourceAssignments';
 import { buildXerResourceCatalog, materializeXerResources } from '@/services/xer/xerResources';
 import { parseXerTables } from '@/services/xer/xerTables';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 interface Pin {
   bytes: number;

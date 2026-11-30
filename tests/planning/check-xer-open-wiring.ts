@@ -8,7 +8,7 @@ import { writeIFC } from '@/services/ifc/ifcWriter';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { TASK_TYPES_HELP_ARTICLE_ID } from '@/state/helpArticles';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

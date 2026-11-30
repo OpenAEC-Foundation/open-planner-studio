@@ -29,7 +29,7 @@ import da_ from '@/i18n/locales/da/common.json';
 import fi_ from '@/i18n/locales/fi/common.json';
 import lo_ from '@/i18n/locales/lo/common.json';
 import { LOCALES as UI_LOCALES } from '@/i18n/locales';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const LOCALES: Record<string, Record<string, unknown>> = {
   nl, en, fr, de, es, zh, it, pt, pl, tr, ar, ja, ko, fa,

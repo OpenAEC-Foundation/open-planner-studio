@@ -8,7 +8,7 @@ import {
   saveNewBytesDialogTauri, saveDataDialogTauri,
 } from '@/services/fileAccess/tauriBackend';
 import type { FileRef, SaveOutcome } from '@/services/fileAccess';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const FILTERS = [{ name: 'IFC', extensions: ['ifc'] }];
 const NEW_TEXT = 'NIEUWE INHOUD\r\n';

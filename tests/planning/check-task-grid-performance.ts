@@ -10,7 +10,7 @@ import {
   createTaskGridPerformanceFixture,
   runTaskGridPerformanceBenchmark,
 } from './taskGridPerformanceHarness';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const failures: string[] = [];
 let checks = 0;

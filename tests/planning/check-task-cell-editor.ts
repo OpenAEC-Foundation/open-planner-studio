@@ -11,7 +11,7 @@ import type { GridIntent } from '@/types/taskGrid';
 import type { Task } from '@/types/task';
 import { buildRelationCellItems } from '@/engine/taskGrid/relationCell';
 import { taskRelations } from '@/engine/taskGrid/relationIndex';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

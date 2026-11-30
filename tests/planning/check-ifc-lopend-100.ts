@@ -8,7 +8,7 @@ import { normalizeImportedProgress } from '@/services/importNormalize';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { Task } from '@/types/task';
 import type { DocumentPayload } from '@/state/documentContract';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 

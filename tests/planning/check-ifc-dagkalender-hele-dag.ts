@@ -10,7 +10,7 @@ import type { DocumentPayload } from '@/state/documentContract';
 import type { ImportResult, OpenedImport } from '@/services/importTypes';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Task } from '@/types/task';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 

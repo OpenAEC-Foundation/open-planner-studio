@@ -3,7 +3,7 @@ import { parseDuration, formatDuration } from '@/utils/durationFormat';
 import { durationMinutesOf, durationDaysOf } from '@/engine/scheduler/duration';
 import { formatGridDateTime, parseGridDateTime } from '@/engine/taskGrid/editors';
 import type { Task } from '@/types/task';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

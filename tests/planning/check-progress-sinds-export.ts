@@ -10,7 +10,7 @@ import { flattenOrder } from '@/utils/wbs';
 import type { Task } from '@/types/task';
 import { buildRichSchemaProject } from './ifcSchemaFixture';
 import { sheetFromText } from './progressSheetFixture';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

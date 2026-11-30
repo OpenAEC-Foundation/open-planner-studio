@@ -12,7 +12,7 @@ import {
 } from '@/state/migrations/minuteModel';
 import { workdayOfInstant, isDateOnly } from '@/engine/calendar/workdayRules';
 import type { Task } from '@/types/task';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const EX_DIR = join(HERE, 'fixtures', 'minute-model-examples-f0');

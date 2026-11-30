@@ -539,7 +539,7 @@ PNG's boven 150 KiB worden met ffmpeg verkleind; de demo gebruikt 8 beelden per 
 | `browser-shards.mjs` | `run-browser-tests.mjs` (`--duration-shard`); unit-test `tests/dev-server/browser-shards.test.mjs` | verdeelt de browserspecs op gemeten duur (`tests/browser/spec-durations.json`, langste eerst naar de lichtste shard) over de CI-shards; elke spec in precies één shard, ook zonder meting; `node scripts/browser-shards.mjs 4` toont de indeling, `--update "<bron>" <joblogs>` ververst de duren uit de CI-logs van een groene run |
 | `browser-test-server.mjs` | `webServer.command` in `playwright.config.ts`; `tests/dev-server/integration.sh` | leest `OPS_BROWSER_TEST_PORT` (moet in de browserbaan liggen), claimt het guard-slot voor die poort en start Vite op `127.0.0.1` (Playwright pollt bewust IPv4); geeft het slot bij afsluiten weer vrij |
 
-## Nulmeting grote planningen (niet in `verify`, niet in CI)
+## Nulmeting grote planningen
 
 `npm run measure:large-plans` → `measure-large-plans.mjs`, met `measure-large-plans-data.ts` (via
 `run-ts.mjs`) voor de datasets. Meet de prestaties bij 1.000, 5.000 en 10.000 activiteiten (#405 deel 2.4):
@@ -554,6 +554,21 @@ Node- en Chromiumversie vast en schrijft één JSON-bestand (standaard
 wijziging, dus dan mislukken autosave en herstel), `--step-timeout-s 900`. Exit 1 als een fase mislukt of een
 time-out geeft. Het script stelt
 geen doelen of drempels. De nulmeting staat in `docs/superpowers/evidence/nulmeting-grote-planningen.md`.
+
+Met `--format ifc|ifcx`, `--model none|MB` en `--flags ifcForeignContent,ifcx` gebruikt de proef
+schrijfbare Chromium-bestanden. Een lege lijst laat beide schakelaars uit. De proef wijzigt een taaknaam
+vóór Ctrl+S, een tick van Automatisch opslaan, Opslaan als en crashherstel. Na elke bestandsschrijf opent
+dezelfde productbuild de opgeslagen bytes of download in een verse browsercontext. Buiten de timer toetst
+de proef het aantal taken en de nieuwe naam op dezelfde taak-ID. Bij een ingebed IFC-model telt hij de wanden en vloeren.
+Bij IFCX opent hij eerst het bijbehorende modelbestand en controleert hij of de planning die bron op
+naam en SHA-256 terugvindt. Crashherstel telt zodra de laatste bewerking in de herstelde planning staat.
+
+De handmatige workflow `perf-804-voor-na.yml` bouwt de historische en de huidige productrevisie met hun
+eigen lockfile. Op dezelfde runner wisselt hij de scenario’s per herhaling af. Het artefact bevat de
+ruwe waarnemingen in `meting.json` en de medianen, spreiding, verhoudingen en fouten in `tabel.md`.
+Scenario F meet eerst het losse IFCX-model en daarna de IFCX-planning, beide vanaf de bestandskeuze
+tot de eerste voltooide Gantt-tekening na het laden. De tabel toont beide deeltijden. Voor F/E20
+deelt hij de mediaan van de som per herhaling door de mediaan voor het IFC-bestand met ingebed model.
 
 ## Handmatige hulpmiddelen (geen aanroeper)
 

@@ -9,7 +9,7 @@ import { LOCALES, NAMESPACES } from '../../scripts/i18n-tools';
 import type { UiPackage } from '../../scripts/translate/ui';
 import type { TermsPackage } from '../../scripts/translate/tbx';
 import { countToken, hashUnit, type Concept, type LangTermbase, type TermEntry } from '../../scripts/translate/common';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];

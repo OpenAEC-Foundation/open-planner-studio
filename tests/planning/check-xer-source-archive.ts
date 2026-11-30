@@ -9,7 +9,7 @@ import {
   sha256Hex,
   withXerArchiveDocumentView,
 } from '@/services/xerSourceArchive';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 

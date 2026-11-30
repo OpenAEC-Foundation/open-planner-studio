@@ -11,7 +11,7 @@ import type { WorkCalendar } from '@/types/calendar';
 import type { TaskTime } from '@/types/task';
 import type { DurationDisplay } from '@/types/view';
 import type { DurationSuffixes } from '@/utils/durationFormat';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 

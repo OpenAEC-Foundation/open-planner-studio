@@ -3,7 +3,7 @@ import {
   TASK_GRID_PERFORMANCE_BUDGETS,
   runTaskGridPasteBenchmark,
 } from './taskGridPerformanceHarness';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

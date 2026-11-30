@@ -17,7 +17,7 @@ import { applyUiPackage, buildUiPackages, uiUnitStates, type NsInput, type UiOut
 import { SETTINGS_GROUP_IDS } from '../../src/utils/settingIds';
 import { unitMap } from '../../scripts/translate/common';
 import type { JsonObject } from '../../scripts/i18n-tools';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];

@@ -2,9 +2,9 @@ import type { ExtensionPermission } from './types';
 import { appLog } from '@/services/debug/appLog';
 import i18next from 'i18next';
 
-export type PermissionMode = 'throw' | 'warn';
+type PermissionMode = 'throw' | 'warn';
 
-export interface PermissionCheck {
+interface PermissionCheck {
   perm: ExtensionPermission;
   mode: PermissionMode;
 }

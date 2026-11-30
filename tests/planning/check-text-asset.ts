@@ -1,5 +1,5 @@
 import { fetchTextAsset, looksLikeSpaFallback } from '@/utils/textAsset';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let failures = 0;
 function check(name: string, cond: boolean): void {

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { isMultiDocumentImport } from '@/services/importTypes';
 import { indexXerProjectRows, readXER } from '@/services/xer/xerReader';
 import { XerImportError, type XerRow, type XerTables } from '@/services/xer/xerTables';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const projects = Array.from({ length: 12 }, (_, index) => `P${index + 1}`);
 const taskIds = Array.from({ length: 100 }, (_, index) => `T${index + 1}`);

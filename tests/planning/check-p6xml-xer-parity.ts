@@ -41,7 +41,7 @@ import { captureTriangle, effectiveWorkRule, settleRuleChange, settleUnitsEdit, 
 import { XER_DURATION_TYPE_TOKEN } from '@/engine/work/workRuleMapping';
 import type { WorkRule } from '@/types/workRule';
 import { installDOMParser } from './xmldom-shim';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 installDOMParser();

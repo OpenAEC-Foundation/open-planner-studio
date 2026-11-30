@@ -1,5 +1,5 @@
 import type { XerMetadataCatalog, XerMetadataProjectView } from '@/services/xer/xerMetadata';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const catalog: XerMetadataCatalog;
 declare const projectView: XerMetadataProjectView;

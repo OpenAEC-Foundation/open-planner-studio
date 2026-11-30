@@ -5,7 +5,7 @@ import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { __resetTimephasedLossNoticeForTests } from '@/state/timephasedLossNotice';
 import type { Task, TaskSplitGap } from '@/types/task';
 import type { AssignmentSetIntent, TaskAssignmentToken } from '@/types/taskGrid';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

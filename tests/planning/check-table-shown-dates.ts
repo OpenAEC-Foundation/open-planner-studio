@@ -19,7 +19,7 @@ import { sourceAnchorDate } from '@/engine/externalLinks';
 import type { ExternalLink } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Task } from '@/types/task';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

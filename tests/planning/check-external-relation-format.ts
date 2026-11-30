@@ -10,7 +10,7 @@ import {
   sourceProjectKeyFor,
 } from '@/engine/taskGrid/relationFormat';
 import type { ExternalLink } from '@/types/task';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

@@ -20,7 +20,7 @@ import type { Sequence } from '@/types/sequence';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { installDOMParser } from './xmldom-shim';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { env: Record<string, string | undefined>; exit(code: number): never };
 

@@ -3,7 +3,7 @@ import { lagCountsInWorkdays, taskCountsInWorkdays } from '@/engine/scheduler/co
 import type { BuiltInProfileId } from '@/types/project';
 import type { DurationType, TaskDurationUnit } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

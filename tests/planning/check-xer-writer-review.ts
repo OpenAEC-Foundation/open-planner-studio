@@ -23,7 +23,7 @@ import { exportXerLossNotice } from '@/state/xerExportNotice';
 import { detectXerExportLoss, type XerExportLossInput } from '@/services/xerExportLoss';
 import { settleDefaultWorkRuleSwitch } from '@/state/defaultWorkRuleSwitch';
 import { effectiveWorkRule, settleRuleChange } from '@/engine/work/workRuleApply';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 

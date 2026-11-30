@@ -7,7 +7,7 @@ import type { Task } from '@/types/task';
 import type { Resource, ResourceAssignment } from '@/types/resource';
 import type { FilterNode, GroupLevel } from '@/types/view';
 import type { ViewContext, ViewRow, ViewRowOpts } from '@/engine/view/visibleRows';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 type TaskViewRow = Extract<ViewRow, { kind: 'task' }>;
 type TaskRowCursor = { rowKey: string; rowIndex: number; taskId: string };

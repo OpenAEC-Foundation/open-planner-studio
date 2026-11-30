@@ -3,7 +3,7 @@ import { readIFC } from '@/services/ifc/ifcReader';
 import { IFC_SCHEMAS } from '@/types/project';
 import { ifcCalendarIndexFixture } from './ifcCalendarIndexFixture';
 import { parseStep } from './ifcSchemaCheck';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const failures: string[] = [];

@@ -6,7 +6,7 @@ import {
   type XerCalendarReadResult,
 } from '@/services/xer/xerCalendarData';
 import { parseXerTables, type XerTables } from '@/services/xer/xerTables';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

@@ -1,4 +1,5 @@
 // Bron: MPXJ `XmlProjectReader`, `XmlProjectWriter` en `DurationTypeHelper` als referentie voor percentages en labels (LGPL-2.1, github.com/joniles/mpxj).
+import { cachedCalendarEngine } from '@/engine/scheduler/engineCache';
 import { nameWithProjectCode } from '@/utils/projectCodeName';
 import { P6XmlImportError } from './p6xmlErrors';
 import { p6ConstraintFromCodeOrLabel } from './p6ConstraintTypes';
@@ -136,6 +137,8 @@ function p6ActivityCompletionPercent(actEl: Element, writtenByOps: boolean): num
     : 0;
 }
 
+const P6_LINK_TYPE_BY_NAME: Record<string, SequenceType> = invertRecord(P6_LINK_TYPE);
+
 const P6_LEGACY_SEQUENCE_TYPE: Readonly<Record<string, SequenceType>> = {
   PR_FS: 'FINISH_START',
   PR_FF: 'FINISH_FINISH',
@@ -143,10 +146,9 @@ const P6_LEGACY_SEQUENCE_TYPE: Readonly<Record<string, SequenceType>> = {
   PR_SF: 'START_FINISH',
 };
 
-const SEQUENCE_TYPE_BY_P6: Partial<Record<string, SequenceType>> = {
-  ...P6_LEGACY_SEQUENCE_TYPE,
-  ...invertRecord(P6_LINK_TYPE),
-};
+function sequenceTypeFromP6Token(token: string): SequenceType {
+  return P6_LINK_TYPE_BY_NAME[token] ?? P6_LEGACY_SEQUENCE_TYPE[token] ?? 'FINISH_START';
+}
 
 const P6_DURATION_FIELDS = { duration: 'PlannedDuration', remaining: 'RemainingDuration' } as const;
 
@@ -991,7 +993,7 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
   const crossProjectRelations = new Set<string>();
   const ownProjectObjId = scope.projectObjectId;
   const lagKeyOf = (relEl: Element): string => lagRecordKey(getElementInt(relEl, 'PredecessorActivityObjectId', -1),
-    SEQUENCE_TYPE_BY_P6[getElementText(relEl, 'Type')] ?? 'FINISH_START');
+    sequenceTypeFromP6Token(getElementText(relEl, 'Type')));
   const lagKeyCount = new Map<string, number>();
   for (const relEl of relElements) {
     const key = `${getElementInt(relEl, 'SuccessorActivityObjectId', -1)}>${lagKeyOf(relEl)}`;
@@ -1034,7 +1036,7 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
       id: generateId('seq'),
       predecessorId: predId,
       successorId: succId,
-      type: SEQUENCE_TYPE_BY_P6[p6Type] ?? 'FINISH_START',
+      type: sequenceTypeFromP6Token(p6Type),
       lagDays: 0,
     };
     const predTask = leafById.get(predId);
@@ -1074,13 +1076,7 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
   const taskById = new Map(tasks.map(t => [t.id, t] as const));
   const engineCache = new Map<string, CalendarEngine>();
   const engineForTask = (task: Task): CalendarEngine => {
-    const key = task.calendarId ?? '';
-    let eng = engineCache.get(key);
-    if (!eng) {
-      eng = new CalendarEngine(calendarForEngine(resolveCalendar(task.calendarId, resourceCalendars, calendar)));
-      engineCache.set(key, eng);
-    }
-    return eng;
+    return cachedCalendarEngine(engineCache, task.calendarId ?? '', () => new CalendarEngine(calendarForEngine(resolveCalendar(task.calendarId, resourceCalendars, calendar))));
   };
   const contoursByTaskId = new Map<string, TaskTimephasedContour[]>();
 

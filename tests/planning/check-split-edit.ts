@@ -8,7 +8,7 @@ import {
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import type { WorkCalendar } from '@/types/calendar';
 import { parseDate, parseInstant } from '@/utils/dateUtils';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];

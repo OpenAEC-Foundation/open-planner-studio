@@ -13,7 +13,7 @@ import type {
   DataGridRowModel,
 } from '@/components/task-grid/taskGridContext';
 import type { GridSelectionState } from '@/engine/taskGrid/selection';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

@@ -24,7 +24,7 @@ import type { Task, ExternalLink } from '@/types/task';
 type ExternalRelationType = ExternalLink['relType'];
 import type { Sequence } from '@/types/sequence';
 import type { WorkCalendar } from '@/types/calendar';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const failures: string[] = [];

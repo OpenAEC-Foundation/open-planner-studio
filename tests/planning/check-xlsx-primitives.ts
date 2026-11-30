@@ -1,6 +1,6 @@
 import { escapeXmlText, escapeXmlAttr, unescapeXml } from '@/services/xlsx/xmlText';
 import { isoHasClock, isoToSerial, serialToIso } from '@/services/xlsx/serialDate';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];

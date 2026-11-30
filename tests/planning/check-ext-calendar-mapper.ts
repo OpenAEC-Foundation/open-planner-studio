@@ -1,6 +1,6 @@
 import { toExtCalendar, fromExtCalendar } from '@/extensions/extMappers';
 import type { WorkCalendar } from '@/types/calendar';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 let fails = 0;

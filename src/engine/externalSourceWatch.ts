@@ -1,7 +1,7 @@
 import type { Task } from '@/types/task';
 import { normalizeExternalSourcePath } from './taskGrid/relationFormat';
 
-export interface ExternalSourceWatchTargets {
+interface ExternalSourceWatchTargets {
   dirs: string[];
   files: Set<string>;
   key: string;
@@ -36,7 +36,7 @@ export function externalSourceWatchTargets(tasks: readonly Task[]): ExternalSour
   return { dirs: [...dirs.values()], files: new Set(keys), key: keys.join('\n') };
 }
 
-export interface SourceWatchEvent {
+interface SourceWatchEvent {
   type: unknown;
   paths: readonly string[];
 }

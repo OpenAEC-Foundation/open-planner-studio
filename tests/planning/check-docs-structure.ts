@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import {
   sectionHash, splitSections, structureHash, structureOf, subsetErrors,
 } from '../../scripts/lib/docs-structure';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

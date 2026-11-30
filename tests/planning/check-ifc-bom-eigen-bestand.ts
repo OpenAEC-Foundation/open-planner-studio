@@ -6,7 +6,7 @@ import {
   atBomVersion, differences, inputHashes, isSwitch, loadFiles, recorded, runBoundaries, runCases, sha256, switchBaseline, SWITCHES,
   type Recording, type StepTrace,
 } from './bomEigenBestand';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const recording = JSON.parse(readFileSync(join(repo, 'tests/planning/fixtures/main-bom-eigen-bestand.json'), 'utf8')) as Recording;

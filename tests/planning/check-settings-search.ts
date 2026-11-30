@@ -1,6 +1,6 @@
 import { matchesSearch, normalizeSearchText, searchTerms, splitKeywords } from '@/components/settings/catalog/settingsSearch';
 import { SETTING_IDS, SETTINGS_GROUP_IDS, isSettingId } from '@/utils/settingIds';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const fails: string[] = [];
 let checks = 0;

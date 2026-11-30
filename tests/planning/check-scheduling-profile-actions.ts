@@ -6,7 +6,7 @@ import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { SchedulingProfile } from '@/types/project';
 import { loadCustomProfiles, saveCustomProfiles } from '@/services/schedulingProfiles/profileStore';
 import { projectInfoPatch } from '@/state/projectInfoPatch';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

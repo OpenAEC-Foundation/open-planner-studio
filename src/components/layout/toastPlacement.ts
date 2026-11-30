@@ -6,9 +6,9 @@ export type ToastPlacement =
   | { kind: 'underModal' }
   | { kind: 'above'; bottom: number };
 
-export const MIN_SIDE_WIDTH = 220;
-export const TOAST_GAP = 16;
-export const DEFAULT_BOTTOM = 24;
+const MIN_SIDE_WIDTH = 220;
+const TOAST_GAP = 16;
+const DEFAULT_BOTTOM = 24;
 
 function union(rects: readonly Rect[]): Rect {
   return rects.reduce((u, r) => ({

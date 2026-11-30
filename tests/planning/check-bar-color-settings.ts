@@ -9,7 +9,7 @@ import {
   parseBarColorSelection,
   saveBarColorSelection,
 } from '@/utils/barColorSettings';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let failures = 0;
 const ok = (condition: boolean, message: string) => {

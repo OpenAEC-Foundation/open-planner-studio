@@ -8,7 +8,7 @@ import {
   BAR_LABEL_DARK,
   BAR_LABEL_LIGHT,
 } from '@/engine/renderer/themePalette';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];

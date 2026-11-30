@@ -15,7 +15,7 @@ import {
   type DateCommitMode,
   type SegState,
 } from '@/components/common/DateTextInput';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let failures = 0;
 function check(name: string, cond: boolean): void {

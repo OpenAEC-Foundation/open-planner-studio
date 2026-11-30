@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
 import { crewEdgeResources } from './ifcCrewIndexFixture';
 import { COST_RESOURCE_NAMES, fixture, plainTime, RMember, TM, TX } from './ifcRoundtripFixture';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 

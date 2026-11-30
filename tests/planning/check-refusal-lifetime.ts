@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { useAppStore } from '@/state/appStore';
 import { refusalNotice } from '@/state/refusalNotice';
 import { addTaskNearSelection } from '@/state/taskInsertActions';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 const N = () => S().ui.notifications;

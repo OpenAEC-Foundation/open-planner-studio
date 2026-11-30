@@ -19,7 +19,7 @@ import {
 } from '@/extensions/extensionLoader';
 import { createAppStoreContext, useAppStore } from '@/state/appStore';
 import { KNOWN_PERMISSIONS } from '@/extensions/permissions';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

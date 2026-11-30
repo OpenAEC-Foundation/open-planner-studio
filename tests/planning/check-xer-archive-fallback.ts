@@ -12,7 +12,7 @@ import { XER_IMPORT_HELP_ARTICLE_ID } from '@/state/helpArticles';
 import { XER_ARCHIVE_ISSUE_CODES } from '@/services/importTypes';
 import type { AppNotification } from '@/state/slices/types';
 import { archiveDropped } from './xerArchiveFallbackAssert';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 const failures: string[] = [];

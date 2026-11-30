@@ -8,18 +8,11 @@ import {
 } from '@/state/timephasedLossNotice';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
-import { checkVoltooid } from './checkVoltooid';
 
-let checks = 0;
-const diffs: string[] = [];
-function eq(label: string, got: unknown, want: unknown): void {
-  checks++;
-  if (JSON.stringify(got) !== JSON.stringify(want)) {
-    diffs.push(`${label}: verwacht ${JSON.stringify(want)}, kreeg ${JSON.stringify(got)}`);
-  }
-}
+import { createCheckKit } from './checkKit';
+const { diffs, eq, addCheck, finish } = createCheckKit();
 function ok(label: string, cond: boolean): void {
-  checks++;
+  addCheck();
   if (!cond) diffs.push(label);
 }
 
@@ -157,13 +150,4 @@ console.log('-- scratch-document: geval 5b, de sessie-gates van de app blijven v
   ok('geval 5b: en die van het app-document nog steeds niet', claimLevelingDelayRoundedNotice(appDocId));
   __resetTimephasedLossNoticeForTests();
 }
-
-if (diffs.length === 0) {
-  console.log(`OK  scratch-document: alle checks groen (${checks})`);
-  checkVoltooid();
-  process.exit(0);
-} else {
-  console.log(`XX  scratch-document: ${diffs.length} afwijking(en) van ${checks}`);
-  for (const d of diffs) console.log(`   - ${d}`);
-  process.exit(1);
-}
+finish('scratch-document');

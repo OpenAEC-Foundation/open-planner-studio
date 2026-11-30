@@ -8,7 +8,7 @@ import type { Sequence, SequenceType } from '@/types/sequence';
 import type { Resource, ResourceType } from '@/types/resource';
 import type { WorkRule } from '@/types/workRule';
 import { installDOMParser } from './xmldom-shim';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exitCode?: number };
 installDOMParser();

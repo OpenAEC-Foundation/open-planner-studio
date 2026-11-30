@@ -15,7 +15,7 @@ import {
 import type { Task } from '@/types/task';
 import type { ViewRow } from '@/engine/view/visibleRows';
 import type { RefObject } from 'react';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];

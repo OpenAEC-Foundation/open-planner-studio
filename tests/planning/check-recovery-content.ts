@@ -9,7 +9,7 @@ import {
 } from '@/state/documentContract';
 import type { WorkCalendar } from '@/types/calendar';
 import type { TaskTime } from '@/types/task';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 

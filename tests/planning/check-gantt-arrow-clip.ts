@@ -5,7 +5,7 @@ import { readGanttPalette } from '@/engine/renderer/themePalette';
 import type { TaskTime } from '@/types/task';
 import { addCalendarDays, formatDate, parseDate } from '@/utils/dateUtils';
 import { createLargeSchedule, countsOf } from './largeScheduleFixture';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 const fails: string[] = [];

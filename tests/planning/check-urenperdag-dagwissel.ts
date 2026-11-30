@@ -16,7 +16,7 @@ import type { DocumentPayload } from '@/state/documentContract';
 import type { OpenedImport } from '@/services/importTypes';
 import type { WorkCalendar } from '@/types/calendar';
 import { buildProject, CASES, on, week, type Band, type Day } from './urenperdagBlokken';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { env: Record<string, string | undefined>; exit(code: number): never };
 

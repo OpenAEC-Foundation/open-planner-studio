@@ -8,18 +8,13 @@ import { readMSPDI } from '@/services/msproject/mspdiReader';
 import type { Task } from '@/types/task';
 import type { Resource } from '@/types/resource';
 import { installDOMParser } from './xmldom-shim';
-import { checkVoltooid } from './checkVoltooid';
 
 installDOMParser();
 
-const diffs: string[] = [];
-let checks = 0;
-const eq = (label: string, got: unknown, want: unknown) => {
-  checks++;
-  if (JSON.stringify(got) !== JSON.stringify(want)) diffs.push(`${label}: verwacht ${JSON.stringify(want)}, kreeg ${JSON.stringify(got)}`);
-};
+import { createCheckKit } from './checkKit';
+const { diffs, eq, addCheck, finish } = createCheckKit();
 const ok = (label: string, cond: boolean) => {
-  checks++;
+  addCheck();
   if (!cond) diffs.push(label);
 };
 
@@ -61,13 +56,4 @@ const ok = (label: string, cond: boolean) => {
   eq('2 zaterdag uit een tijdelijke werkweek wordt geen permanente werkdag', cal?.workDays, calendar.workDays);
   eq('2 de standaarduren komen uit de standaardweek, niet uit de tijdelijke', [cal?.workStartHour, cal?.workEndHour], [calendar.workStartHour, calendar.workEndHour]);
 }
-
-if (diffs.length === 0) {
-  console.log(`OK  import-namen-werkweek: alle checks groen (${checks})`);
-  checkVoltooid();
-  process.exit(0);
-} else {
-  console.log(`XX  import-namen-werkweek: ${diffs.length} afwijking(en) van ${checks}`);
-  for (const d of diffs) console.log(`   - ${d}`);
-  process.exit(1);
-}
+finish('import-namen-werkweek');

@@ -7,7 +7,7 @@ import {
 import { useAppStore } from '@/state/appStore';
 import { produce } from 'immer';
 import { insertRemappedRelations } from '@/state/insertedBranch';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];

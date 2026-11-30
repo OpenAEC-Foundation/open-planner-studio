@@ -2,7 +2,7 @@ import './domStub';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { barLabelColor, doneBarTones, readGanttPalette } from '@/engine/renderer/themePalette';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const read = (rel: string) => readFileSync(resolve(process.cwd(), rel), 'utf8');
 const tokensCss = read('src/styles/openaec-tokens.css');

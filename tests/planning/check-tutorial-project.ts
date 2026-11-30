@@ -16,7 +16,7 @@ import {
   buildTutorialProject, collectStageFacts, STAGE_IDS, TASKS, RESOURCES, BOUWVAK_REGION,
   type StageFacts, type StageId, type TaskKey, type TutorialBuild,
 } from '../../scripts/tutorial-project';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 const diffs: string[] = [];

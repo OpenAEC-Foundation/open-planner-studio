@@ -20,7 +20,7 @@ import { regelCOf } from './ifcRegelC';
 import { bonsaiPlanning, groupOf, NOT_CARRIED, PIN_FILE, ROOT, SAME_AS_WRITER, soort } from './ifcBonsaiPin';
 import { localTodayIso } from '@/utils/dateUtils';
 import type { Task } from '@/types/task';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 installDeterminism();
 const dump = (name: string, bytes: Uint8Array) => {

@@ -15,7 +15,7 @@ import { __resetTaskTypesNoticeForTests, notifyTaskTypesUnlocked } from '@/state
 import { SETTINGS } from '@/utils/settingsRegistry';
 import { buildTaskColumnRegistry } from '@/engine/taskGrid/taskColumnRegistry';
 import { buildTaskRelationIndex } from '@/engine/taskGrid/relationIndex';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 let checks = 0;

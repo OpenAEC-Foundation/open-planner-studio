@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import {
   isP6DialogDefaultLeveling, LEVELING_QUANTITIES, levelingPriorityQuantity, resolveLevelingPriority, resolveLevelingResources,
 } from '@/services/leveling/levelingInput';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

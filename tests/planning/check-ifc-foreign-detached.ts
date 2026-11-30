@@ -19,7 +19,7 @@ import { desktopRoute, endDifferences, refusalText } from './ifcDetachedRoute';
 import { openForeign } from './ifcMergeKern';
 import { installDeterminism } from './ifcPariteitKern';
 import { twoTasksAndChain } from './ifcTwoTasksChain';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 installDeterminism();
 await loadStore();

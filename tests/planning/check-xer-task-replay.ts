@@ -20,7 +20,7 @@ import {
   runXerTaskReplayCorpus,
   XER_TASK_REPLAY_MEMORY_MODEL,
 } from './xerTaskReplayCorpus';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

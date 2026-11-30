@@ -1,6 +1,6 @@
 import { paginateCanvasToPdfBytes } from '@/services/print/paginate';
 import { computeTileLayout } from '@/services/print/tileLayout';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let failures = 0;
 const fail = (msg: string) => { console.log(`   XX ${msg}`); failures++; };

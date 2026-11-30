@@ -20,7 +20,7 @@ import type { Draw2D, TextAlign, TextBaseline } from '@/services/pdf/draw2d';
 import { buildBaselineLayers, buildBaselineOverlay, comparisonOverlays, type Baseline } from '@/types/baseline';
 import type { Task } from '@/types/task';
 import type { TaskColumnContext } from '@/types/taskGrid';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const g = globalThis as unknown as Record<string, unknown>;
 g.getComputedStyle = () => ({ getPropertyValue: () => '' });

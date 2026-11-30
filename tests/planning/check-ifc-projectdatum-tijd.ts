@@ -17,7 +17,7 @@ import type { WorkCalendar, WorkTimeBands } from '@/types/calendar';
 import type { Task } from '@/types/task';
 import { checkIfcSchema, parseStep } from './ifcSchemaCheck';
 import { IFC_SCHEMAS } from '@/types/project';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 

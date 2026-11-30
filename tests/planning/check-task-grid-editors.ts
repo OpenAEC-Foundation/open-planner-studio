@@ -7,7 +7,7 @@ import { activityCodeColumnId, customFieldColumnId, taskColumnId } from '@/engin
 import type { CellEditIntent, CellEditRoute } from '@/types/taskGrid';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

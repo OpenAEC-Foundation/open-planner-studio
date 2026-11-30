@@ -9,7 +9,7 @@ import { builtInProfile } from '@/engine/scheduler/conventions/registry';
 import { isLeafTask } from '@/utils/taskHierarchy';
 import { markScheduleStale } from '@/state/transaction';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 for (const profile of ['ops', 'p6', 'msproject'] as const) {
   for (const hours of [false, true]) {

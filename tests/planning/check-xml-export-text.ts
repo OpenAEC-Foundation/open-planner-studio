@@ -9,7 +9,7 @@
 import { spawnSync } from 'node:child_process';
 import { readCSV } from '@/services/csv/csvReader';
 import { escapeXml, replaceInvalidXmlChars } from '@/services/xmlInterchange';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 const failures: string[] = [];

@@ -12,7 +12,7 @@ import { writeIFC } from '@/services/ifc/ifcWriter';
 import { unusedAssignmentKeyNames } from '@/services/ifc/assignmentKeys';
 import { outputFromResult, resultFits, runIfcSaveJob } from '@/services/ifc/saveWorker/ifcSaveProtocol';
 import type { IfcSaveJob } from '@/state/prepareIfcOutput';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const reseed = installDeterminism();

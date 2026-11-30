@@ -17,7 +17,7 @@ import {
 } from '@/extensions/guideRuntime';
 import { getRegisteredHelpArticles, resetRegisteredHelpArticles } from '@/utils/helpArticleRegistry';
 import type { ExtGuide, ExtHelpArticle, ExtensionApi, ExtensionPermission } from '@/extensions/types';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 async function main(): Promise<void> {
   const diffs: string[] = [];

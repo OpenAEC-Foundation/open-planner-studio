@@ -7,7 +7,7 @@
 import { installDOMParser } from './xmldom-shim';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { Project } from '@/types/project';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 // ── Headless browser-stubs: zonder `showOpenFilePicker` pakt de web-backend de download-fallback ──────
 let captured: string | null = null;

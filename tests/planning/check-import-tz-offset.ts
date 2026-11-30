@@ -4,7 +4,7 @@ import { writeMSPDI } from '@/services/msproject/mspdiWriter';
 import { readMSPDI } from '@/services/msproject/mspdiReader';
 import { importDateTime, importStatusDate, parseImportedInstant } from '@/services/importDates';
 import { formatInstant } from '@/utils/dateUtils';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 installDOMParser();
 const S = () => useAppStore.getState();

@@ -6,7 +6,7 @@ import { readGanttPalette, contrastRatio, doneBarTones, PRINT_PALETTE } from '@/
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];

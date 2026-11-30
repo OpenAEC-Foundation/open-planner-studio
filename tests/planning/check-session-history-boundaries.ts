@@ -5,7 +5,7 @@ import { runInMcpTransaction } from '@/state/mcpTransaction';
 import { createSnapshot } from '@/state/snapshot';
 import { scopeKeysOf } from '@/state/sessionHistory';
 import type { TaskGridSurfacePreferences } from '@/types/taskGrid';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 const diffs: string[] = [];

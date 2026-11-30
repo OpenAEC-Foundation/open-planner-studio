@@ -3,7 +3,7 @@ import { parseDate, MS_PER_DAY } from '@/utils/dateUtils';
 import { buildWorkdayAxis, buildCalendarAxis } from '@/engine/renderer/workdayAxis';
 import { dateToX as calendarDateToX } from '@/engine/renderer/timeAxis';
 import type { WorkCalendar } from '@/types/calendar';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

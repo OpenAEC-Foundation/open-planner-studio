@@ -5,7 +5,7 @@ import {
 } from '@/extensions/consent';
 import { buildConsentRequest } from '@/extensions/extensionService';
 import type { ExtensionManifest } from '@/extensions/types';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 async function main(): Promise<void> {
   const diffs: string[] = [];

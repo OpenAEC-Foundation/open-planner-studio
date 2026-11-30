@@ -2,12 +2,7 @@ import i18next from 'i18next';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Resource } from '@/types/resource';
 
-export interface LibraryOrigin {
-  companyId: string;
-  libraryItemId: string;
-  poolVersion: number;
-  syncedHash?: string;
-}
+export type { LibraryOrigin } from '@/types/libraryOrigin';
 
 export interface Company {
   id: string;

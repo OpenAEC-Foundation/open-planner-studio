@@ -2,7 +2,7 @@ import { useAppStore } from '@/state/appStore';
 import { sameIFCSource } from '@/state/ifcSaveInput';
 import { normalizeTaskDurationUnits } from '@/utils/taskDefaults';
 import type { Task } from '@/types/task';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 const fails: string[] = [];

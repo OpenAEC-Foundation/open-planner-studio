@@ -18,7 +18,7 @@ import { openInStore, lengthenedTask } from './ifcAppRoute';
 import { mergeProblems, openForeign, sameBytes } from './ifcMergeKern';
 import { generatedModel } from './ifcGeneratedModel';
 import { installDeterminism } from './ifcPariteitKern';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 installDeterminism();
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');

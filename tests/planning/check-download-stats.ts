@@ -9,7 +9,7 @@ import {
   userDownloads,
   type StatsStorage,
 } from '@/services/stats/downloadStats';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let failures = 0;
 let checks = 0;

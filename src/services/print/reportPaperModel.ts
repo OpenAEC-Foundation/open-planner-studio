@@ -18,7 +18,7 @@ export function ganttTileOptions(options: PrintOptions, repeatHeader: boolean, r
   };
 }
 
-export interface ReportPaperRecording {
+interface ReportPaperRecording {
   result: RenderReportResult;
   layout: TileLayout;
   recording: RecordedReport;
@@ -57,7 +57,7 @@ export function recordReportPaper(
   return { result: pass.result, layout, recording: indexRecording(pass.recorder), passes };
 }
 
-export function pagesRowRange(layout: TileLayout, pages: readonly number[]): { y0: number; y1: number } | null {
+function pagesRowRange(layout: TileLayout, pages: readonly number[]): { y0: number; y1: number } | null {
   const total = layout.rows * layout.cols;
   let y0 = Infinity;
   let y1 = -Infinity;
@@ -71,7 +71,7 @@ export function pagesRowRange(layout: TileLayout, pages: readonly number[]): { y
   return y0 <= y1 ? { y0, y1 } : null;
 }
 
-export interface ReportPaperRecorder {
+interface ReportPaperRecorder {
   result: RenderReportResult;
   layout: TileLayout;
   passes: number;

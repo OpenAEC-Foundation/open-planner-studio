@@ -8,7 +8,7 @@ import { setGapLength, toSplitPieces, type SplitPiece } from '@/engine/scheduler
 import { contourDaySlots } from '@/engine/contour/contourEdit';
 import { historyDepthsForActiveScope } from '@/state/sessionHistory';
 import { __resetTimephasedLossNoticeForTests } from '@/state/timephasedLossNotice';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];

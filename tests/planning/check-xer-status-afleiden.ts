@@ -6,7 +6,7 @@ import { solveProject } from '@/engine/scheduler/solveProject';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
 import type { Task } from '@/types/task';
 import { readXerArchiveIFC as readIFC } from './xerArchiveTestReader';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;

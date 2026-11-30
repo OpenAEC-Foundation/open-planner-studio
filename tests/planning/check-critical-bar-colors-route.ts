@@ -8,7 +8,7 @@ import { loadBarColorSelection } from '@/utils/barColorSettings';
 import { loadLayouts, saveLayouts } from '@/utils/settingsStore';
 import { currentOverlays } from '@/state/layoutView';
 import { legacyOptionsToProfile } from '@/services/ifc/schedulingProfileMigration';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 const S=()=>useAppStore.getState();
 interface Fill { x: number; y: number; w: number; h: number; style: string }
 function makeCtx(): { ctx: CanvasRenderingContext2D; fills: Fill[] } {

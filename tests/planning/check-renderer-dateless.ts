@@ -7,7 +7,7 @@ import { GanttRenderer } from '@/engine/renderer/GanttRenderer';
 import { parseInstant } from '@/utils/dateUtils';
 import type { Task } from '@/types/task';
 import type { ViewRow } from '@/engine/view/visibleRows';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 

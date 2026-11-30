@@ -1,6 +1,6 @@
 import type { TaskViewRow, ViewRow } from '@/engine/view/visibleRows';
 
-export type MilestonesViewRow = Extract<ViewRow, { kind: 'milestones' }>;
+type MilestonesViewRow = Extract<ViewRow, { kind: 'milestones' }>;
 
 export interface TaskGridRowIndex {
   readonly rows: readonly ViewRow[];

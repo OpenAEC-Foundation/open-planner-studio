@@ -73,7 +73,7 @@ import {
 } from '@/services/print/barColorCategories';
 import type { Task, TaskTime } from '@/types/task';
 import type { Resource, ResourceAssignment } from '@/types/resource';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const PAL: BarPalette = {
   critical: '#DC2626', normal: '#2563EB', nearCritical: '#F59E0B',

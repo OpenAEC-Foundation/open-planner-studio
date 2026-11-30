@@ -39,16 +39,11 @@ import { createAppStoreContext } from '@/state/appStore';
 import type { Task } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
 import type { WorkCalendar } from '@/types/calendar';
-import { checkVoltooid } from './checkVoltooid';
 
-const diffs: string[] = [];
-let checks = 0;
-const eq = (label: string, got: unknown, want: unknown) => {
-  checks++;
-  if (JSON.stringify(got) !== JSON.stringify(want)) diffs.push(`${label}: verwacht ${JSON.stringify(want)}, kreeg ${JSON.stringify(got)}`);
-};
+import { createCheckKit } from './checkKit';
+const { diffs, eq, addCheck, finish } = createCheckKit();
 const near = (label: string, got: number, want: number) => {
-  checks++;
+  addCheck();
   if (!(Math.abs(got - want) < 1e-9)) diffs.push(`${label}: verwacht ${want}, kreeg ${got}`);
 };
 
@@ -198,7 +193,7 @@ for (const profile of PROFILES) {
   const without = run(profile, [task('A', 2), task('B', 1, { unit: 'hours' })], seqs, SCALAR, '24hour');
   eq(`${label}: B beweegt niet`, [r.tasks.get('B')!.earlyStart, r.tasks.get('B')!.earlyFinish],
     [without.tasks.get('B')!.earlyStart, without.tasks.get('B')!.earlyFinish]);
-  checks++;
+  addCheck();
   if (!((r.tasks.get('A')!.freeFloatMinutes ?? 0) >= 0)) diffs.push(`${label}: negatieve vrije speling voor A`);
   expectFeasible(label, profile, tasks, seqs, SCALAR, 'A', '24hour');
 }
@@ -459,7 +454,7 @@ for (const { profile, calName, cal } of variants(SHORT_FRIDAY_EXCEPTION, SHORT_F
             const moved = run(profile, withoutAlapAt(tasks, 'A', later.toISOString().slice(0, 16)), seqs, cal, lagCalendar, [TEN]);
             const ma = moved.tasks.get('A')!;
             const mb = moved.tasks.get('B')!;
-            checks++;
+            addCheck();
             if (ma.earlyStart > ar.earlyStart && ma.earlyFinish <= r.projectEnd
               && mb.earlyStart === br.earlyStart && mb.earlyFinish === br.earlyFinish) {
               diffs.push(`${label}: een dag later laat B gelijk (speling over): A ${ar.earlyStart}, kon ${ma.earlyStart}`);
@@ -508,13 +503,4 @@ for (const { profile, calName, cal } of variants(SHORT_FRIDAY_EXCEPTION, SHORT_F
     console.log(`::notice title=Knownbug 361::${JSON.stringify(summary)}`);
   }
 }
-
-if (diffs.length === 0) {
-  console.log(`OK  alap-maatplaatsing: alle checks groen (${checks})`);
-  checkVoltooid();
-  process.exit(0);
-} else {
-  console.log(`XX  alap-maatplaatsing: ${diffs.length} afwijking(en) van ${checks}`);
-  for (const d of diffs) console.log(`   - ${d}`);
-  process.exit(1);
-}
+finish('alap-maatplaatsing');

@@ -15,17 +15,10 @@ import type { Task } from '@/types/task';
 import { normalizeInsertedBranch, assignInsertedWbsCodes, insertRemappedRelations } from '@/state/insertedBranch';
 import { applyWbsNumbering, deriveWbsCodes } from '@/utils/wbs';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
-import { checkVoltooid } from './checkVoltooid';
 
 const S = () => useAppStore.getState();
-const diffs: string[] = [];
-let checks = 0;
-const eq = (label: string, got: unknown, want: unknown) => {
-  checks++;
-  if (JSON.stringify(got) !== JSON.stringify(want)) {
-    diffs.push(`${label}: verwacht ${JSON.stringify(want)}, kreeg ${JSON.stringify(got)}`);
-  }
-};
+import { createCheckKit } from './checkKit';
+const { eq, finish } = createCheckKit();
 const noticeCount = () => S().ui.notifications
   .filter(n => n.messageKey === 'notifications.referencesClearedOnPaste')
   .map(n => n.params?.count);
@@ -189,13 +182,4 @@ for (const size of [1000, 2000]) {
   eq(`${size}/100 handmatige WBS: afleiding plus één id-lezing per documenttaak`,
     reads <= derivationReads + size, true);
 }
-
-if (diffs.length === 0) {
-  console.log(`OK  paste-references: alle checks groen (${checks})`);
-  checkVoltooid();
-  process.exit(0);
-} else {
-  console.log(`XX  paste-references: ${diffs.length} afwijking(en) van ${checks}`);
-  for (const d of diffs) console.log(`   - ${d}`);
-  process.exit(1);
-}
+finish('paste-references');

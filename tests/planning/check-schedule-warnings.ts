@@ -5,7 +5,7 @@ import { revealScheduleWarning } from '@/state/warningNavigation';
 import { COMMANDS } from '@/state/commands';
 import type { CPMResult } from '@/engine/scheduler/CPMSolver';
 import type { ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];

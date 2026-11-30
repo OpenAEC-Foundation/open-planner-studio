@@ -17,7 +17,7 @@ import type { WorkCalendar } from '@/types/calendar';
 import type { Sequence } from '@/types/sequence';
 import { historyDepthsForActiveScope } from '@/state/sessionHistory';
 import { legacyCpmOptions, opsSolveInput } from './legacySolveOptions';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];

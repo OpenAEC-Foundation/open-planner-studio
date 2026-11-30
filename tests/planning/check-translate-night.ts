@@ -17,7 +17,7 @@ import {
 } from '../../scripts/translate/night';
 import { buildUiPackages, selectUnits, type UiSources } from '../../scripts/translate/ui';
 import { hashUnit } from '../../scripts/translate/common';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];

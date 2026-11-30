@@ -17,7 +17,7 @@ import type { Task } from '@/types/task';
 import type { Project } from '@/types/project';
 import type { Resource } from '@/types/resource';
 import { installDOMParser } from './xmldom-shim';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 

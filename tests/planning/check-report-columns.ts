@@ -20,7 +20,7 @@ import {
   reportColumnsFromGrid, resolveReportColumns,
 } from '@/components/panels/reportStudio/reportColumns';
 import type { ViewRow } from '@/engine/view/visibleRows';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 

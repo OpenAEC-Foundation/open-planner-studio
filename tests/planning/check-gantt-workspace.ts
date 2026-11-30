@@ -5,7 +5,7 @@ import {
   effectiveTaskGridMax,
 } from '../../src/components/canvas/ganttSplitter';
 import { TASK_GRID_CHOOSER_STRIP } from '../../src/engine/taskGrid/scrollExtent';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const root = process.cwd();
 const read = (relative: string) => fs.readFileSync(path.join(root, relative), 'utf8');

@@ -5,7 +5,7 @@ export type { SiteHostSettings };
 export const SITE_HOST_PREFERENCES_EVENT = 'openaec-host-preferences';
 
 export const SITE_HOST_THEMES = ['light', 'dark'] as const;
-export type SiteHostTheme = typeof SITE_HOST_THEMES[number];
+type SiteHostTheme = typeof SITE_HOST_THEMES[number];
 
 function field(host: Record<string, unknown>, name: string): unknown {
   try {

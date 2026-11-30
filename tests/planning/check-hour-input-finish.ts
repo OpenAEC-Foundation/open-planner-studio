@@ -13,7 +13,7 @@ import type { ExtTaskTime } from '@/extensions/extTypes';
 import type { WorkCalendar } from '@/types/calendar';
 import type { AssignmentSetIntent, CellEditIntent } from '@/types/taskGrid';
 import type { Task } from '@/types/task';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const part = (t: Partial<Task['time']>) => t as Task['time'];
 

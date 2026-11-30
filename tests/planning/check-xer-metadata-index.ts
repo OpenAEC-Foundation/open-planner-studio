@@ -1,6 +1,6 @@
 import { buildXerMetadataCatalog, materializeXerMetadata } from '@/services/xer/xerMetadata';
 import { parseXerTables } from '@/services/xer/xerTables';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const projects = 120;
 const lines = ['ERMHDR\t23.12', '%T\tTASK', '%F\ttask_id\tproj_id\ttask_code'];

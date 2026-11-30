@@ -6,7 +6,7 @@ import { convertTaskDurationUnit, parseTaskDurationInput, taskDurationInputConte
 import { effHoursPerDay, effectiveCalendarOf, hourTaskScheduleDuration, profileCountsWorkdays } from '@/utils/taskDuration';
 import type { WorkCalendar } from '@/types/calendar';
 import type { DurationType, Task, TaskDurationUnit, TaskTime } from '@/types/task';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 

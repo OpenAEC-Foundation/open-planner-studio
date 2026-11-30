@@ -1,4 +1,4 @@
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 (globalThis as unknown as { document: { documentElement: { dir: string; lang: string } } }).document = {
   documentElement: { dir: 'ltr', lang: 'en' },
 };

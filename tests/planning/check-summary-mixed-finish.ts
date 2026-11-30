@@ -4,7 +4,7 @@ import { GanttRenderer } from '@/engine/renderer/GanttRenderer';
 import type { WorkCalendar } from '@/types/calendar';
 import type { TaskTime } from '@/types/task';
 import { finishInstant } from '@/utils/taskDates';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 

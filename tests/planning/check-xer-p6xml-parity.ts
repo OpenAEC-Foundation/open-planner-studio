@@ -7,7 +7,7 @@ import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { installDOMParser } from './xmldom-shim';
 import { XER_DURATION_TYPE_TOKEN } from '@/engine/work/workRuleMapping';
 import { DEFAULT_WORK_RULE } from '@/types/workRule';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 installDOMParser();

@@ -1,4 +1,4 @@
-export type ShutdownOwner = 'quit' | 'update';
+type ShutdownOwner = 'quit' | 'update';
 
 let owner: ShutdownOwner | null = null;
 let waiting: Array<() => void> = [];

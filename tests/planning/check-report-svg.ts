@@ -23,7 +23,7 @@ import { paginateVectorToPdfBytes } from '@/services/print/paginateVector';
 import { buildPrintRows, measureTableColumnWidths, measureTaskNameColumnWidth, nameCellFont } from '@/services/print/printPreview';
 import type { PdfVectorDraw2D } from '@/services/pdf/pdfVectorDraw2d';
 import type { Task } from '@/types/task';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 

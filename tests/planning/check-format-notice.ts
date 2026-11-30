@@ -1,5 +1,5 @@
 import { installDOMParser } from './xmldom-shim';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const g = globalThis as any;
 g.window = g.window ?? {};

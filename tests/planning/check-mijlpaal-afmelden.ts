@@ -26,7 +26,7 @@ import type { Draw2D } from '@/services/pdf/draw2d';
 import type { MilestoneKind, Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import type { CellEditIntent } from '@/types/taskGrid';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 

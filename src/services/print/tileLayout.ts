@@ -33,9 +33,9 @@ export function printableWidthLogicalPx(
 
 export const PAGE_NUMBER_PT = 14;
 
-export const MAX_TIMELINE_COLUMNS = 32;
+const MAX_TIMELINE_COLUMNS = 32;
 
-export interface TileLayoutInput {
+interface TileLayoutInput {
   paperSize: PaperSize;
   orientation: Orientation;
   mode: PaginateMode;
@@ -50,17 +50,17 @@ export interface TileLayoutInput {
   marginPt?: number;
 }
 
-export interface TileXWindow {
+interface TileXWindow {
   srcX: number;
   srcW: number;
   pageX: number;
 }
 
-export interface TileColumn {
+interface TileColumn {
   xWindows: TileXWindow[];
 }
 
-export interface TileBodyRow {
+interface TileBodyRow {
   srcY: number;
   srcH: number;
 }
@@ -69,7 +69,7 @@ export function footerLayoutWidthFor(layout: Pick<TileLayout, 'repeatFooterPx' |
   return layout.repeatFooterPx > 0 ? layout.footerLayoutWidthPx : undefined;
 }
 
-export interface ReportTileDims {
+interface ReportTileDims {
   width: number;
   height: number;
   tableWidth: number;

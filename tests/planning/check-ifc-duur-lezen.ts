@@ -6,7 +6,7 @@ import { payloadFromImport } from '@/state/documentContract';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { TASKTIME_SLOT } from '@/services/ifc/ifcTaskSlots';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const source = readFileSync('public/examples/showcase-appartementencomplex.ifc', 'utf8');
 const line = source.split('\n').find(l => l.startsWith('#55='))!;

@@ -14,7 +14,7 @@ import { hourTaskScheduleDuration } from '@/utils/taskDuration';
 import type { WorkCalendar } from '@/types/calendar';
 import { getCalendarBands, hoursPerDayForBlocks, workDaysFromBands } from '@/services/subdayIo';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 installBrowserStubs();
 installDeterminism();

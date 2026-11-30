@@ -49,7 +49,7 @@ import {
 } from '@/extensions/retainActiveDocument';
 import type { CalendarGeneration } from '@/types/calendar';
 import { ifcSchemaBlocksSilentWrite } from '@/services/ifc/ifcSchemaQuestion';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 async function main(): Promise<void> {
   const diffs: string[] = [];

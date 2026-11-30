@@ -7,7 +7,7 @@ import {
   type TriangleAssignment, type TriangleResult, type TriangleState,
 } from '@/engine/work/workTriangle';
 import { WORK_RULES, type WorkRule } from '@/types/workRule';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 

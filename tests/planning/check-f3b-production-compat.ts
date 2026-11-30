@@ -18,7 +18,7 @@ import type { EffectiveSchedulingOptions } from '@/types/project';
 import type { Task } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
 import type { Resource, ResourceAssignment } from '@/types/resource';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const calendar: WorkCalendar = {
   id: 'cal', name: 'cal', description: '', workDays: [1, 2, 3, 4, 5],

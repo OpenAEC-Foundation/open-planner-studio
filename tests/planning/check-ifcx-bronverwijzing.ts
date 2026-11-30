@@ -5,7 +5,7 @@ import { readIfcx, writeIfcx, classifyIfcx, IfcxReadError, IfcxWriteRefusedError
 import type { TaskElementLinks } from '@/services/ifc/foreign/elementLinks';
 import { selfCheckDifferences } from '@/services/ifc/ifcx/selfCheck';
 import { CLOCK, documentOf, encode } from './ifcxProof';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const dir = join(import.meta.dirname, '../fixtures/ifcx/eigen');
 const base = readIfcx(readFileSync(join(dir, 'datumgevallen.ifcx')));

@@ -14,7 +14,7 @@ import { recoveryInputFromParsed } from '@/state/documentContract';
 import { serializeRecoverySnapshot } from '@/services/recovery/recoverySnapshot';
 import { retainActiveDocument } from '@/extensions/retainActiveDocument';
 import { fromExtProject, toExtProject } from '@/extensions/extMappers';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exitCode?: number };
 

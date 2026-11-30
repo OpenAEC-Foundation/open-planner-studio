@@ -14,7 +14,7 @@ import { useAppStore } from '@/state/appStore';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { recoveryInputFromParsed } from '@/state/documentContract';
 import { writeExpandedLegacyXerArchiveFixture } from './xerArchiveLegacyFixture';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 const failures: string[] = [];

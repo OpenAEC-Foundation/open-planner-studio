@@ -1,5 +1,5 @@
 import { parseXerNumber, type XerNumberFormat } from '@/services/xer/xerTables';
-import { checkVoltooid } from './checkVoltooid';
+import { checkVoltooid } from './checkKit';
 
 const fails: string[] = [];
 let checks = 0;
