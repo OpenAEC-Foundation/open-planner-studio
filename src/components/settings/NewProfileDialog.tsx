@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Dialog } from '@/components/common/Dialog';
+import { useEscapeKey } from '@/hooks/useEscapeKey';
 
 interface NewProfileDialogProps {
   sourceName: string;
@@ -21,17 +22,17 @@ export function NewProfileDialog({ sourceName, initialName, onCreate, onCancel }
     inputRef.current?.select();
   }, []);
 
+  useEscapeKey((e) => { e.preventDefault(); e.stopPropagation(); onCancel(); }, true, true);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onCancel(); }
-      else if (e.key === 'Enter' && !e.isComposing) {
-        e.preventDefault(); e.stopPropagation();
-        if (name.trim().length > 0) onCreate(name);
-      }
+      if (e.key !== 'Enter' || e.isComposing) return;
+      e.preventDefault(); e.stopPropagation();
+      if (name.trim().length > 0) onCreate(name);
     };
     document.addEventListener('keydown', onKey, true);
     return () => document.removeEventListener('keydown', onKey, true);
-  }, [name, onCancel, onCreate]);
+  }, [name, onCreate]);
 
   return (
     <Dialog

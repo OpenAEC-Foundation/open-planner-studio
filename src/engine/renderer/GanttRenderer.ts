@@ -16,7 +16,7 @@ import { cachedCalendarEngine } from '@/engine/scheduler/engineCache';
 import { isZeroDurationMilestone, taskDurationUnit } from '@/engine/scheduler/duration';
 import { firstRowIndexByTask, type ViewRow } from '@/engine/view/visibleRows';
 import { assignmentsForTask, computeBarColors, type BarPalette } from '@/services/print/barColors';
-import type { BarColorContext } from '@/services/print/barColorCategories';
+import type { BarColorContext } from '@/engine/view/barColorCategories';
 import type { BarColorSelection } from '@/types/barColor';
 import type { ActivityCodeType, CustomFieldDef } from '@/types/structure';
 import { ensureCustomBarVisible, ensureHighContrastBarVisible, ensureThemeVisible } from '@/engine/renderer/resourcePalette';
