@@ -1699,6 +1699,13 @@ async function main(): Promise<void> {
     assert.equal(zonderIds.losgemaakt, 0, `een nieuw STEP-id voor de set verandert het lidmaatschap niet: ${zonderIds.voorbeelden.join(' | ')}`);
     const zonderIdsLos = oraakel2(b, latin1Bytes(vervangEens(hernummerd, leden, '(#47,#48,#49,#50));')));
     assert.equal(zonderIdsLos.losgemaakt, 1);
+    assert.equal(oraakel2(b, latin1Bytes(vervangEens(tekst, leden, '(#47,#48,#49,#50));')), new Set([46])).losgemaakt, 0, 'een gewiste eigenaar houdt geen leden');
+    const dubbel = join(root, 'tests/fixtures/ifc-foreign/dubbele-globalids.ifc');
+    const tweeling = await speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map, vlaggen: true, pogingsLabel: 'r11-dubbel',
+      start: { soort: 'vreemd', bestand: dubbel, label: 'dubbele-globalids', genSeed: 0, grootte: 0 },
+      edits: [{ tool: 'planner_delete_tasks', args: { ids: ['task-ifc-22icVZXFsEZ1Ius5rjnii6'] } }] });
+    assert.ok(tweeling.editResultaten[0]?.ok && tweeling.oraakel2?.vanToepassing, JSON.stringify(tweeling.editResultaten));
+    assert.equal(tweeling.oraakel2.losgemaakt, 0, `wissen van één van twee taken met dezelfde GlobalId (seed 102 ronde 49): ${tweeling.oraakel2.voorbeelden.join(' | ')}`);
     const u = await speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map, vlaggen: true, pogingsLabel: 'r11',
       start: { soort: 'vreemd', bestand: pad, label: 'onbekende-property', genSeed: 0, grootte: 0 }, edits: [] });
     assert.ok(u.oraakel2 === null || u.oraakel2.losgemaakt === 0, `de echte rondgang houdt VendorSecretNote aan de kalender: ${JSON.stringify(u.oraakel2?.voorbeelden)}`);

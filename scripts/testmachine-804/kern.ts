@@ -994,7 +994,7 @@ function lidInhoud(bytes: Uint8Array, index: StepIndex, rij: number): string {
   return latin1(bytes.subarray(index.start(rij), index.end(rij))).replace(/^\s*#\d+\s*=\s*/, '').trimEnd();
 }
 
-export function propertyLidmaatschappen(bytes: Uint8Array, index: StepIndex, telt: (lid: number) => boolean): Map<string, { lid: PropertyLidmaatschap; aantal: number }> {
+export function propertyLidmaatschappen(bytes: Uint8Array, index: StepIndex, telt: (lid: number) => boolean, eigenaarTelt: (rij: number) => boolean = () => true): Map<string, { lid: PropertyLidmaatschap; aantal: number }> {
   const uit = new Map<string, { lid: PropertyLidmaatschap; aantal: number }>();
   for (let r = 0; r < index.count; r++) {
     if (!index.isEntity(r) || index.type(r) !== 'IFCRELDEFINESBYPROPERTIES') continue;
@@ -1005,7 +1005,7 @@ export function propertyLidmaatschappen(bytes: Uint8Array, index: StepIndex, tel
     if (leden.length === 0) continue;
     for (const eigenaar of index.refsAt(r, 4)) {
       const gid = index.globalId(eigenaar);
-      if (!gid) continue;
+      if (!gid || !eigenaarTelt(eigenaar)) continue;
       for (const lid of leden) {
         const inhoud = lidInhoud(bytes, index, lid);
         const sleutel = createHash('sha256').update(`${gid}\u0000${naam}\u0000${inhoud}`).digest('hex');
@@ -1123,7 +1123,7 @@ export function oraakel2(bron: BronKern, uitvoer: Uint8Array, verdween: Readonly
   const blijvendeGids = new Set<string>();
   for (let j = 0; j < oi.count; j++) if (oi.isEntity(j) && oi.globalId(j)) blijvendeGids.add(oi.globalId(j));
   const uitLeden = propertyLidmaatschappen(uitvoer, oi, () => true);
-  for (const [sleutel, { lid, aantal }] of propertyLidmaatschappen(bron.bytes, si, r => classes[r] >= 2 && !regel.vervallen.has(Number(si.id(r))))) {
+  for (const [sleutel, { lid, aantal }] of propertyLidmaatschappen(bron.bytes, si, r => classes[r] >= 2 && !regel.vervallen.has(Number(si.id(r))), r => !verdween.has(Number(si.id(r))))) {
     if (!blijvendeGids.has(lid.gid)) continue;
     const over = uitLeden.get(sleutel)?.aantal ?? 0;
     if (over >= aantal) continue;
