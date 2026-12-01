@@ -34,6 +34,8 @@ De runners krimpen 348 → 270 (−78); het gedupliceerde skelet (~192 regels) i
 
 ## Checks (lokaal, deze branch)
 
+Uitvoeringshost: `aia09-mp50`. Zware checks (o.a. `npm run typecheck`) draaiden via de gedeelde lock `/tmp/ops-zwaar.lock`, één tegelijk; de lichte planning-checks direct.
+
 - `npm run typecheck`: 0 errors (app + tests).
 - `npm run lint:fast`: 0 bevindingen.
 - `npm run verify:comments` / `verify:cycles` / `verify:conventions` / `verify:store-boundaries`: OK (workerTransport importeert niets; geen nieuwe commentaarregels — de nieuwe module bevat geen commentaar).
@@ -44,4 +46,4 @@ Baseline vóór de ingreep was voor dezelfde checks eveneens GROEN.
 ## Obstakels
 
 - `check-save-worker` controleert dat verzoeknummers over workers heen doorlopen; de eerste versie van de transport had een per-worker teller — opgelost met de injecteerbare `nextId`.
-- De gedeelde `/tmp/ops-zwaar.lock` werd lang vastgehouden door een andere sessie; plaatselijk eigen lock gebruikt.
+- De zware checks draaiden op `aia09-mp50`; vanaf nu gaat dat altijd via de gedeelde lock `/tmp/ops-zwaar.lock` (nooit een privé-lock).

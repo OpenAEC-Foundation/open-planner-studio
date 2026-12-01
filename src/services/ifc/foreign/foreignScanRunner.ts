@@ -108,7 +108,7 @@ export async function withScanWorker<T>(
   } catch (error) {
     if (!(error instanceof ScanWorkerUnavailable)) throw error;
   } finally {
-    transport.close();
+    transport.close(new ScanWorkerUnavailable('De scanner-Worker is gestopt.'));
   }
   return fallback();
 }

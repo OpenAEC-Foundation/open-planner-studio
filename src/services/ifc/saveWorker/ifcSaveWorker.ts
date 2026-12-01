@@ -50,11 +50,12 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   let disposed = false;
   let tail: Promise<unknown> = Promise.resolve();
 
-  const stopTransport = () => {
-    transport?.close();
+  const stopTransport = (reason: Error) => {
+    transport?.close(reason);
     transport = null;
   };
   const disposedError = () => new IfcSaveWorkerError('disposed', 'De opslagworker is gestopt.');
+  const stoppedError = () => new IfcSaveWorkerError('transport', 'De opslagworker is gestopt.');
   const notStartedError = (message: string) => new IfcSaveWorkerError('not-started', message);
 
   const openTransport = (): SaveTransport | null => {
@@ -77,7 +78,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
         contentError: (data) => 'error' in data && wireErrorFits(data.error) ? errorFromWire(data.error) : null,
       },
       onStarted: () => { startedOnce = true; },
-      onAbort: () => { if (transport === t) stopTransport(); },
+      onAbort: (stop) => { if (transport === t) stopTransport(stop.reason); },
     });
     return t;
   };
@@ -102,16 +103,16 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
       } catch (error) {
         if (stop?.aborted) throw error;
         if (error instanceof IfcSaveWorkerNotStarted) {
-          if (transport === t) stopTransport();
+          if (transport === t) stopTransport(error);
           if (disposed) throw disposedError();
           if (workerOnly) throw notStartedError(error.message);
           unavailable = true;
           return computeIfcOutputHere(job);
         }
-        if (error instanceof IfcSaveWorkerError && transport === t) stopTransport();
+        if (error instanceof IfcSaveWorkerError && transport === t) stopTransport(error);
         throw error;
       } finally {
-        if (job.kind === 'merge' && transport === t) stopTransport();
+        if (job.kind === 'merge' && transport === t) stopTransport(stoppedError());
       }
     });
     tail = run.catch(() => undefined);
@@ -130,7 +131,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
       try {
         return await t.ask({ classify: bytes }, fits, { limitMs: IFCX_CLASSIFY_TIMEOUT_MS });
       } catch (error) {
-        if (transport === t && (error instanceof IfcSaveWorkerNotStarted || error instanceof IfcSaveWorkerError)) stopTransport();
+        if (transport === t && (error instanceof IfcSaveWorkerNotStarted || error instanceof IfcSaveWorkerError)) stopTransport(error);
         if (disposed) throw disposedError();
         throw error instanceof IfcSaveWorkerNotStarted ? notStartedError(error.message) : error;
       }
@@ -144,9 +145,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     classifyIfcx,
     dispose: () => {
       disposed = true;
-      const t = transport;
-      stopTransport();
-      t?.interrupt(disposedError());
+      stopTransport(disposedError());
     },
   };
 }

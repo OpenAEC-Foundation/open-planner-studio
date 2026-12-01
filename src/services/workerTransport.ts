@@ -35,8 +35,7 @@ export interface WorkerAskOptions {
 export interface WorkerTransport<TRequest extends { readonly id: number }, TResponse extends WorkerWireResponse> {
   readonly started: boolean;
   ask<T>(body: WorkerRequestBody<TRequest>, fits: (data: TResponse) => T | undefined, opts: WorkerAskOptions): Promise<T>;
-  interrupt(error: Error): void;
-  close(): void;
+  close(reason: Error): void;
 }
 
 export function createWorkerTransport<TRequest extends { readonly id: number }, TResponse extends WorkerWireResponse>(
@@ -108,17 +107,23 @@ export function createWorkerTransport<TRequest extends { readonly id: number }, 
           settle: (data) => {
             clearTimeout(timer);
             pending = null;
-            const content = hooks.contentError(data);
-            if (content) reject(content);
-            else {
-              const value = fits(data);
-              if (value !== undefined) resolve(value);
+            let checked: { readonly error: Error } | { readonly value: T } | undefined;
+            try {
+              const content = hooks.contentError(data);
+              if (content) checked = { error: content };
               else {
-                const error = hooks.mismatch();
-                broken ??= error;
-                reject(error);
+                const value = fits(data);
+                checked = value === undefined ? undefined : { value };
               }
+            } catch {
+              checked = undefined;
             }
+            if (!checked) {
+              const error = hooks.mismatch();
+              broken ??= error;
+              reject(error);
+            } else if ('error' in checked) reject(checked.error);
+            else resolve(checked.value);
           },
         };
         if (stop) {
@@ -142,15 +147,12 @@ export function createWorkerTransport<TRequest extends { readonly id: number }, 
         if (onStop && stop) stop.removeEventListener('abort', onStop);
       });
     },
-    interrupt(error) {
-      clearTimeout(timer);
-      const current = pending;
-      pending = null;
-      current?.reject(error);
-    },
-    close() {
+    close(reason) {
       clearTimeout(timer);
       detach();
+      const current = pending;
+      pending = null;
+      current?.reject(reason);
       port.terminate();
       started = false;
     },
