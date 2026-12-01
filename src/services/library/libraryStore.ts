@@ -2,6 +2,7 @@ import { isTauri } from '@/utils/platform';
 import type { CompanyLibrary } from '@/types/library';
 import { createDefaultLibrary } from '@/types/library';
 import { writeTextFileAtomic } from '@/services/fileAccess/atomicWrite';
+import { createSerialQueue } from '@/services/asyncUtil';
 import { openDb } from '@/utils/idb';
 
 const LIBRARY_FILE = 'ops-library.json';
@@ -55,11 +56,8 @@ export async function loadLibrary(): Promise<CompanyLibrary> {
   return loaded ?? createDefaultLibrary();
 }
 
-let lastSave: Promise<void> = Promise.resolve();
+const saveQueue = createSerialQueue();
 
 export function saveLibrary(lib: CompanyLibrary): Promise<void> {
-  const run = () => (isTauri() ? saveTauri(lib) : saveWeb(lib));
-  const result = lastSave.then(run, run);
-  lastSave = result.catch(() => {});
-  return result;
+  return saveQueue.run(() => (isTauri() ? saveTauri(lib) : saveWeb(lib)));
 }

@@ -22,7 +22,7 @@ import { recoverySnapshotInput, writeRecoverySnapshot } from '@/services/recover
 import { clearRecovery, loadRecovery, RecoveryManifestError } from '@/services/recovery/recoveryStore';
 import { recoveryManifestName } from '@/services/recovery/recoveryPaths';
 import { registerRecoveryFlush } from '@/services/recovery/recoveryFlush';
-import { createRecoveryTickQueue } from '@/services/recovery/recoveryTickQueue';
+import { createTickQueue } from '@/services/asyncUtil';
 import { saveFeatureFlags } from '@/utils/settingsStore';
 import { checkVoltooid } from './checkKit';
 
@@ -75,7 +75,7 @@ async function main(): Promise<void> {
     const busy = new Promise<void>(r => { started = r; });
     const waiting = new Promise<void>(r => { release = r; });
     const committed: boolean[] = [];
-    const queue = createRecoveryTickQueue(async () => {
+    const queue = createTickQueue(async () => {
       committed.push(await tick(s, tracker, async source => {
         if (source.ifcxReferences) { started(); await waiting; }
         return writeRecoverySnapshot(recoverySnapshotInput(source));
