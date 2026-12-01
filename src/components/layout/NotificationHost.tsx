@@ -6,7 +6,7 @@ import type { AppNotification, NotificationAction } from '@/state/slices/types';
 import { formatReportNumber } from '@/utils/reportNumber';
 import { notificationDetailText } from '@/utils/notificationDetail';
 import { subscribeDialogStack } from '@/hooks/useDialogKeys';
-import { leaveBackstageGuarded } from '@/components/backstage/backstageLeaveGuard';
+import { leaveBackstageGuarded } from '@/state/backstageLeaveGuard';
 import { clearViewArrangement } from '@/state/viewArrangement';
 import { canUndoScheduleShift, openScheduleShiftPanel } from '@/state/scheduleShift';
 import {

@@ -16,7 +16,7 @@ import type { XerSourceArchive } from './xerSourceArchive';
 import type { ForeignSourceRecord } from './ifc/foreign/foreignSourceMark';
 import type { IfcSource } from './ifc/foreign/ifcSource';
 
-export type XerSourceEncoding = 'utf-8' | 'utf-16le' | 'utf-16be' | 'windows-1252' | 'windows-1251' | 'windows-1253' | 'windows-1256';
+type XerSourceEncoding = 'utf-8' | 'utf-16le' | 'utf-16be' | 'windows-1252' | 'windows-1251' | 'windows-1253' | 'windows-1256';
 
 export interface XerTableReportMetadata {
   encoding: XerSourceEncoding;
@@ -37,7 +37,7 @@ export interface XerTableReportMetadata {
   unknownFields?: Array<{ table: string; name: string; rows: number }>;
 }
 
-export interface XerCalendarIssueMetadata {
+interface XerCalendarIssueMetadata {
   code: string;
   calendarId: string;
   line: number;
@@ -150,7 +150,7 @@ export interface XerResourceMetadata {
 }
 
 /** Bronbewijs: één readonly catalogus per geopend XER-bestand; projectvelden zijn losse views. */
-export interface XerMetadataMetadata {
+interface XerMetadataMetadata {
   catalog: XerMetadataCatalog;
 }
 
@@ -198,6 +198,7 @@ export interface XerImportMetadata {
  * Engelse default (net als `'Imported Calendar'` in de MSPDI-reader).
  */
 export interface ImportLabels {
+  ifcxPlanSuffix?: string;
   /**
    * Projectnaam voor een bestand dat GEEN `IFCPROJECT` bevat — het noodgeval-pad voor een kapot of
    * vreemd bestand. Deze naam wordt bewust in de DATA gestempeld (anders zou de weergave terugvallen
@@ -499,7 +500,15 @@ export interface MultiDocumentImport {
 }
 
 /** Het resultaat van een reader op de centrale open-pijplijn. */
-export type OpenedImport = ImportResult | MultiDocumentImport;
+export type ReadImportResult = ImportResult & {
+  readonly ifcxRead?: { readonly sha256: string; readonly byteLength: number };
+  readonly ownIfcxPlanBytes?: Uint8Array;
+  readonly ifcxReferences?: import('./ifc/ifcx/modelReferences').IfcxModelReferences;
+  readonly ifcxModel?: import('./ifc/ifcxModelSession').ModelElements;
+  readonly ifcxImport?: Pick<import('./ifc/ifcx/foreignPlanning').ForeignIfcxPlanning, 'leftBehind' | 'convertedToManual' | 'origin' | 'planningContent'>;
+};
+
+export type OpenedImport = ReadImportResult | MultiDocumentImport;
 
 export function isMultiDocumentImport(value: OpenedImport): value is MultiDocumentImport {
   return 'kind' in value && value.kind === 'multi-document';

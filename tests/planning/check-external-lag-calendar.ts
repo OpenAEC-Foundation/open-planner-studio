@@ -25,6 +25,7 @@ import type { Task, ExternalLink, TaskConstraint } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
 import type { WorkCalendar } from '@/types/calendar';
 import type { SchedulingOptions } from '@/types/project';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const failures: string[] = [];
@@ -360,9 +361,6 @@ for (const base of ['ops', 'p6', 'msproject'] as const) {
   }
 }
 
-// Knownbug 876: diagnose in een draft, niet de huidige foute uitkomst vastleggen als norm.
-// L krijgt de ruwe FS-bovengrens van de externe opvolger. Met SS0 en twee taken in
-// kalendertijd hoort P dezelfde late start te krijgen, ook als die op zondag valt.
 {
   const es = '2026-06-07T22:00';
   const elapsedTask = (id: string, hours: number, links?: ExternalLink[]) => task(id, es, 1, 'project', {
@@ -401,3 +399,4 @@ if (failures.length) {
   process.exit(1);
 }
 console.log(`OK external-lag-calendar: ${checks} checks`);
+checkVoltooid();

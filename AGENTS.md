@@ -55,6 +55,9 @@ A new `check-*.ts` runs automatically (also in the timezone matrix); add your ow
 `tests/planning/run.sh` only for an environment variable, a fixed order or no matrix (grep a neighbouring check).
 Every check must also be listed in `tests/planning/expected-checks.txt`, otherwise the full run is red:
 `bash tests/planning/run.sh --list-checks > tests/planning/expected-checks.txt` (bundles and runs nothing).
+Every check calls `checkVoltooid()` (`tests/planning/checkKit.ts`; `finish()` of `createCheckKit()` calls it) as the
+last step of its own work (end of `main`, and before each `process.exit` that does not report a failure); the runner
+turns exit 0 without that signal red.
 The full run goes through `scripts/planning-pool.mjs`, at most 4 processes at once (`OPS_PLANNING_JOBS`), and CI
 splits it over five jobs (`--shard=k/5`); the job `test` checks that every run happened exactly once.
 On a PR, CI builds the Tauri app on Ubuntu always, and on Windows and macOS only when `scripts/ci-changes.mjs` sees a
@@ -71,7 +74,8 @@ runs no verify of its own: it starts after a green ci.yml run on `main` (`workfl
 tested (a serial verify there took 31–45 min and hit the 45-minute job limit on 2026-10-13). The
 steps, in order: `typecheck` → `lint` → `test` (all five suites) → `verify:examples` → `verify:docs` →
 `verify:i18n` → `verify:release-highlights-json` → `verify:store-boundaries` → `verify:conventions` →
-`verify:gantt-boundaries` → `verify:cycles` → `verify:text-roles` → `verify:icons` → `verify:core-package`.
+`verify:gantt-boundaries` → `verify:cycles` → `verify:text-roles` → `verify:icons` → `verify:core-package` →
+`verify:comments`.
 
 Separate gates (most are in `verify`): `npm run verify:examples` (examples load/compute),
 `npm run verify:docs` (in-app guides + the mechanical claims in this file), `npm run verify:i18n` (keys + CLDR
@@ -81,6 +85,9 @@ plural forms + no cast on a key + fixed formatting), `npm run verify:store-bound
 convention registry, provenance data gates pinned), `npm run verify:cycles` (circular imports after type erasure),
 `npm run verify:core-package` (builds the headless core package, `npm pack`, installs it in a temporary copy of
 `headless/consumer-example/`, runs and type-checks that consumer),
+`npm run verify:comments` (no new code comments: every comment line in a changed file must already exist on the base
+commit, the merge base with `origin/main` locally and the first parent of the merge commit in CI; it fails on a PR and
+locally, and only reports on a push to `main`; see *Conventions*),
 `npm run verify:text-roles` (only the six text roles), `npm run verify:icons` (app icons match the approved logo in `docs/branding/`: source hash, sizes, web icons), `npm run verify:release-highlights-json` (in the chain)
 and `npm run verify:release-highlights` (separate: local update highlights and stats before a tagged release).
 `npm run verify:translations` (release gate, deliberately NOT in `verify`: every UI key in every locale translated
@@ -181,6 +188,7 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
 | Claude Desktop bundle (`integrations/claude-desktop/`) | `bash tests/mcp/run.sh cases-mcpb.ts` (builds the bundle, runs it over stdio against `bridgeMirror` and without the app) |
 | library code | `bash tests/library/run.sh [check-<x>.ts]` |
 | in-app docs/guides | `npm run verify:docs` |
+| any code change | `npm run verify:comments` (no new comments) |
 | before push | the targeted checks above; CI runs the rest of `npm run verify` on the PR, without the browser suite |
 
 ## Invariants that bite
@@ -209,8 +217,9 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   `config.ts`, `discovery.ts`, `headlessChild.ts`). Its manifest version is in the bump register;
   `release.yml` (job `build-mcpb`) attaches it to every release. Detail: `docs/mcp-verificatie.md`.
 - **macOS shell.** `src-tauri/tauri.macos.conf.json` restores native window decorations; custom window buttons stay Windows/Linux-only. `useMacOSMenu` installs translated native menus and `nativeMenuActions` reuses shortcut actions/guards and pending-text commits. Native Quit goes through window close so the unsaved-document guard remains active. The ribbon stays available on every platform.
-- **Rust is thin.** Exactly four commands (`install_kind`, `mcp_bridge_start`, `mcp_bridge_stop`,
-  `place_file_exclusive`); every new command is public surface. File I/O: extend `src/services/fileAccess/`, not a
+- **Rust is thin.** Exactly five commands (`install_kind`, `mcp_bridge_start`, `mcp_bridge_stop`,
+  `place_file_exclusive`, `open_backup_folder` — #1245, ADR 0508: opens `<appDataDir>/ai-backups` in the OS
+  file manager via `tauri-plugin-opener`, because plugin-shell `open` only allows web links); every new command is public surface. File I/O: extend `src/services/fileAccess/`, not a
   Rust command. The one exception, `place_file_exclusive` (#804, knownbug 1131), moves one file to a new name in the
   same real folder and fails if that name exists (`renameat2`/`RENAME_NOREPLACE`, `renameatx_np`/`RENAME_EXCL` on
   the open folder; Windows `SetFileInformationByHandle` on the open source without replace); it refuses unless
@@ -280,7 +289,12 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   (`src/services/ifc/stepFileGrammar.ts`); without the flag below, a model type it sees refuses, also before the point
   where a file breaks (with the flag the bytes route runs it on the text the reader gets, without the
   model part V).
-  Otherwise `readIFC` reads only the first data section: the first `DATA;` up to the first `ENDSEC;`. The save-target
+  Otherwise `readIFC` reads only the first data section: the first `DATA;` up to the first `ENDSEC;`. It takes those
+  entities from the same grammar pass, in one pass over the file; an instance with a comment, control character or
+  print directive is read on its own as before. A failed grammar, a reached recording limit, literal OPS 0.1 strings,
+  a URI in the data or a `DATA;` that is not a grammar section head sends reading to the old loop. The recording
+  limit accounts for the decoded source before collecting records. Guard: `check-ifc-grammar-entities.ts`
+  (entities equal to the old loop over the corpus and a fuzz). The save-target
   check runs only with the flag `ifcForeignContent`: model content refuses early, then the full C/A/V scan must
   prove that no foreign part remains. Unreadable existing targets refuse. Historical own headers share the exact
   recognition below; their DATA sections are still scanned strictly.
@@ -305,10 +319,36 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   Other inputs retain main's data-section rule (knownbug 1061); broken headers
   outside that exact template are unreadable as targets. Original bytes/positions and strict DATA scanning remain.
   Other foreign-content write routes stay blocked.
-- **IFC 4.3 is the native format**; there is no JSON project format. New domain data must round-trip through
+- **IFC 4.3 is the native format**; there is no JSON project format, except IFCX behind the feature flag `ifcx` (#804
+  phase 3, below). New domain data must round-trip through
   `ifcWriter`/`ifcReader`, or it is gone after saving. CSV/MSPDI/P6/`.mpp`/`.xer` are adapters. The file schema is
   per project (`Project.ifcSchema`, default `IFC4X3_ADD2`); never write silently in another one. Route:
   `docs/ifc-round-trip.md`; depth in the `tauri-ifc` rule.
+- **IFCX behind the flag `ifcx` (#804 phase 3, F3-4).** The core `src/services/ifc/ifcx/` (`writeIfcx`, `readIfcx`,
+  `classifyIfcx`, profile in `docs/ifcx-profiel.md`) imports nothing from `src/state/` and reaches no store, slice,
+  component or hook (`verify:store-boundaries`); the load boundary it shares with the app (`documentDataFromImport`,
+  `buildWriteIFCInput`) lives in `src/services/documentData.ts`. Only with the flag the registry knows the format `ifcx`
+  (`FormatReadOptions.ifcx`). The app's open routes (dialog, Recent, site, drop, launch files, MCP import and
+  external links, dev link) take their options from `readOptionsFor(flags)`; the launch route passes only its `ifcx`
+  part on, and the dev bridge (`window.__OPS__`) builds `{ ifcx: true }` itself, both only with the flag on. One name
+  rule, `isIfcxName` (a name without a dot is never IFCX), serves the registry and the write routes. **Rule F: the
+  format is a property of the document.** The reader that opened the file records it (`fileFormat` in
+  `DOCUMENT_FIELDS`, default `ifc`), and for IFCX also the read version (length and SHA-256 of the read bytes) as
+  `knownTargetFingerprint`; both survive a tab switch, duplicating and crash recovery (manifest field `ifcx`,
+  `recoveryIfcx.ts`). The #1174 version guard always applies to an IFCX document, also with `ifcForeignContent` off;
+  for a document read as STEP it stays as on main (`versionGuarded` in `src/state/versionGuard.ts`, the one place).
+  The name of a target never decides the format of an existing document: a document read as STEP writes STEP, also
+  when it is called `.ifcx`. A write attempt fixes the document format and the flags at its start (`outputFormat` in
+  `src/state/ifcxGuard.ts`, from the state it captures); a flag switch counts from the next attempt. An IFCX document
+  writes IFCX to its own target with the flag on and refuses with it off (`ifcxWriteBlocked`, one notice); Save As
+  then writes STEP to a name on `.ifc`. A new target gets a name in the written format (`nameWithFormat`); in the
+  browser an IFCX document writes a new target only as a download, like a merge (the save picker has already emptied
+  an existing file). A STEP write (export, `planner_export_ifc` with `overwrite: true`, dev bridge) to the file of an
+  open IFCX document refuses (`isOpenIfcxFile`), and `planner_export_ifc` refuses a `.ifcx` path while names follow the
+  format. An IFCX writer job runs only in the save worker (no main-thread fallback; without a worker the existing save
+  error); an existing target that is not the own known version is classified by the worker (`classifyIfcx`), and only
+  an own IFCX, an empty file or a new name may be replaced. A refusal of the core (`IfcxWriteRefusedError`, also across
+  the worker) is one notice; Auto-save does not compute the same refused content again. Proof: `check-ifcx-app.ts`.
 - **Document contract.** New project data belongs in `DOCUMENT_FIELDS` (`src/state/documentContract.ts`),
   otherwise it does not survive a document switch, undo, crash recovery or save. A `DocumentPayload` field
   missing from that list is a compile error.
@@ -319,7 +359,13 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   `src/utils/settingsRegistry.ts`. Undo/redo is snapshot-based (`beginUndoable` → mutation → `finishUndoable`).
 - **Headless core.** `src/core/` (`index.ts` + `api.ts`) is the public API of the package
   `@openaec/open-planner-core` (`npm run build:core`, not published): open IFC text, `schedule()` like F5,
-  JSON summary, `toIfc()`, one error type with a fixed `code`. It builds its own context per document from
+  JSON summary, `toIfc()`, one error type with a fixed `code`. `openIfcBytes` takes the bytes route of the app with
+  the flag `ifcForeignContent` on (set in the document's own context) only when it keeps foreign content, which main
+  refused (a building model when opening, other programs' data when writing): then `toIfcBytes()` returns that content
+  byte for byte and `foreignContent` is set (without foreign content the summary has no such field, as on main). Every
+  other input runs exactly the text route of main (`openIfc(text)`/`toIfc()`, unchanged; `docs/headless-kern.md`,
+  *Twee routes*). The HTTP API uses only the text route and answers every request as main does, byte for byte
+  (`headless/server/main-reference.json`, checked by the smoke test). The core builds its own context per document from
   `appStoreFactory.ts` and imports no value from `appStore.ts` (`verify:store-boundaries`); the build fails if
   React, Tauri, the singleton or the i18n UI config end up in the bundle. `api.ts` imports nothing and is the
   contract: a change there is a contract change (`docs/headless-kern.md`). Guards: `check-headless-core.ts`
@@ -334,9 +380,17 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   atomic save with no direct-write fallback), content checks of existing write targets independent of the app flag
   (`scanForeign` C/A/V; unreadable targets refused, historical own headers use the shared recognition), no replacing of an existing file while the desktop app runs (`appLock.ts`
   reads `open-files*.json` from the app's data folders or `--discovery-dir` on every write), its own XML parser as `DOMParser` (`xmlDom.ts`, for MSPDI/P6 XML) and
-  MCP backups in its own data folder. It reuses the
-  dispatcher, registry, `runtime.ts`, the tools and `requestHandler.ts` unchanged; host functions go through seams
-  (`fileToolDeps`, `McpFileFs.confine`, `guideToolDeps`, `createAppBackupService` overrides). Code it bundles imports
+  MCP backups in its own data folder. IFC follows the core's `openIfcBytes` rule (#804, knownbug 1136): the host sets
+  `ifcForeignContent` in its own store plus `fileToolDeps.mainRouteUnlessForeign`, and `planner_import_schedule` gives every
+  IFC one of three states: proven own (the core's write gate `textWriteCheck` finds no model, C, A or V, and the plain writer gives back every
+  slot of every piece with a slot table, #1219) opens on main's text route with main's answers and bytes; kept foreign content (the bytes route preserves it) exports by merge, only to a new
+  name (`McpFileFs.writeNewUserBytes`: own temp file, `fsync`, then `link`; knownbug 2240); anything else opens like main but
+  gets the existing "source missing" mark, so every IFC output refuses with `VALIDATION` before any I/O and the MCP backup is
+  skipped (`withheld` on the backup binding; the envelope says `backupWithheld`)
+  (`tests/mcp/cases-headless-server.ts`; `cases-headless-pariteit.ts` against a main worktree via `OPS_MAIN_WORKTREE`). It reuses the
+  dispatcher, registry, `runtime.ts`, the tools and `requestHandler.ts`; what differs from the app goes through seams that
+  the app leaves empty (`fileToolDeps` with `mainRouteUnlessForeign`, the backup binding's `withheld`, `McpFileFs.confine`,
+  `guideToolDeps`, `createAppBackupService` overrides). Code it bundles imports
   no value from `appStore.ts` (`verify:store-boundaries`); `npm run build:mcp-server` fails on React, Tauri, the
   singleton, `src/components/`, `src/hooks/` or the i18n UI config in the bundle. `tests/mcp/bridgeMirror.ts` uses its
   `http.ts`, so a change to `mcp_bridge.rs`'s HTTP layer means changing `headless/mcp-server/src/http.ts`.
@@ -416,8 +470,8 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   the same for every worker) did not start. A plain request then computes on the main thread, as on main, and plain
   requests stay there for the rest of the session; with the flag off for the whole session this is the only kind of
   request and the behaviour is main's. One difference (knownbug 2025): after an earlier merge in the same session (flag
-  on, a refusal too) that worker is gone, so a plain request starts a fresh one where main reused the started one; if
-  it does not start, plain requests compute on the main thread for the rest of the session, after waiting up to the
+  on, a refusal too) that worker is gone, so after an answer of a merge worker the next plain request can start a fresh
+  one, as long as the plain route is still available, where main reused the started one; if it does not start, plain requests compute on the main thread for the rest of the session, after waiting up to the
   10 s start limit when it stays silent. A merge falls
   back only while no worker has started yet in this session; after that its start failure is an error (`not-started`),
   never the main thread. A crash, timeout or unreadable answer after the start is an error, never a retry on the main
@@ -491,7 +545,8 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   a dependent project by the same assessment as Ctrl+S, `tightAnchorsIfSaved`: it skips the document). A
   changed or missing own file, a target outside the scope (knownbug 1762), an unrecordable or leftover recovery record
   stop it for that document with one notice per session (`state/modelAutoSaveNotices.ts`) until the planner saves or
-  picks another target. A plain document keeps its 10 s throttle and its route; with the flag off nothing changes.
+  picks another target. With the flag off a plain document keeps its 10 s throttle and its write route (for the save
+  worker after a model merge see knownbug 2025).
   Tests: `check-actual-autosave.ts` (rhythm, yielding), `check-ifc-document-save.ts`, `check-ifc-own-file-replace.ts`.
 - **`immer` is pinned exactly to `11.1.4` (no `^`) — do not put the caret back.** Immer sits directly under
   undo/redo, snapshot sharing and auto-freeze; from 11.1.8 the build breaks too (typing of `current`/`original`,
@@ -536,8 +591,15 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   removes its flag and the corresponding checks. List the flag's own UI texts in `texts` (`ns:path` or
   `ns:path.*`): the nightly translation skips them until the flag is gone, the release translates them.
   Elke feature flag krijgt een schakelaar in het verborgen blok Experimenteel (klik 5 seconden snel achter elkaar op het versienummer).
-- **Working language is Dutch**: code comments, commit messages and the canonical source translations.
+- **Working language is Dutch**: commit messages, ADRs and the canonical source translations.
   This file is English on purpose; the `.claude/rules/` files are Dutch.
+- **No comments in code** (`docs/adr/0001-geen-commentaar-in-code.md`). Do not write a comment in TypeScript or
+  JavaScript: say it with a name, a type or a test; record a decision that would surprise a reader in `docs/adr/`;
+  put a workaround or an unverified assumption in `knownbugs.md`. `verify:comments` fails on every comment line
+  that was not on the base commit: you may delete or move an existing comment, never write or rewrite one. Directives the
+  tools themselves recognise (`@ts-expect-error`, `eslint-disable`, `/// <reference`, `@vite-ignore`, `@jsxImportSource`,
+  `text-roles:`), JSDoc in `.mjs`/`.js` that holds type tags only, a bare `/** @deprecated */` or `/** @internal */`, and a one-line licence or source notice are not
+  comments. Existing comments may stay.
 - **Side findings go to [`knownbugs.md`](knownbugs.md).** Anything you run into that is not part of your own
   task (bugs, odd behaviour, stale text or docs, wishes) gets an entry there, numbered and marked B (confirmed) or
   S (reported only); do not quietly fix it in an unrelated PR. A PR that fixes an entry removes it. Check the file
@@ -560,17 +622,17 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   checked against today's date (`date`). Green main CI, a green
   last browser run (since Friday 22:00) and the release gates are mandatory. Resume unfinished work for the latest tag before checking for new
   commits or bumping. Outstanding website work does not block the next app release; retry it the next
-  Monday alongside that release. A push that `aur.yml` skipped because `AUR_SSH_PRIVATE_KEY` is missing is
-  neither unfinished work nor a stop reason, also for an older tag; the final report says Arch got no package
-  yet and why. A real AUR failure still stops the release (owner decision, 2026-10-31).
+  Monday alongside that release.
   Also resume open release PRs and untagged versions on main without another bump,
   only when their candidate version is numerically newer than the previous release; otherwise stop.
   Record workflow IDs, wiki commit and website PR in the release PR. Every release includes the UI
   translations for all locales, wiki publication and the two website blocks (the highlights in
   `#whats-new` and the new entry under `#releases`); guide translations beyond nl/en run only on the
   owner's separate request. The job repairs a red CI itself (owner decision 8; route in the `ci-release` rule).
+  Main accepts a PR only with a green `review` status from the automatic reviewer, and `--admin` does not get
+  around it (2026-11-28); the release script waits for that status before it squashes the release PR.
   The schedule lives in `.claude/skills/release/scheduled-job.md`. The fixed steps run in `scripts/release/run.mjs`
-  (owner, 2026-11-16): the release thread starts it, passes every `RELEASE-STOP <code>` to the orchestrator and
+  (owner, 2026-11-16): the release thread starts it, puts every `RELEASE-STOP <code>` in its final report for Ethan and
   never tags itself; release texts come from one `claude -p` text agent inside the script.
   Release text in `docs/release-notes/v<version>.md`; `docs/CHANGELOG.md` only at release.
 - The user term is "resourcebibliotheek"; code/IFC still say `companyId`/`companyName`.
@@ -594,7 +656,7 @@ See `docs/agents/triage-labels.md`.
 
 ### Domain docs
 
-Single-context: one `GLOSSARY.md` and `docs/adr/` at the root, created lazily. See `docs/agents/domain.md`.
+Single-context: one `GLOSSARY.md` (created lazily) and `docs/adr/` at the root. See `docs/agents/domain.md`.
 
 ## Where the depth lives
 
@@ -624,7 +686,7 @@ Single-context: one `GLOSSARY.md` and `docs/adr/` at the root, created lazily. S
 | `ci-release` | `.github/`, release notes, bump |
 | `docs-index` | `docs/`, `PLAN.md`, `artifacts/` |
 
-Skills in `.claude/skills/`: `release`, `nachtvertalingen` (nightly UI translations of finished texts), `browsertests-repareren` (the repair of a red browser run), `wiki`, `docs-update`, `docs-audit`, `update-ui-lang` (translation pipeline for the
+Skills in `.claude/skills/`: `release`, `nachtvertalingen` (nightly UI translations of finished texts), `browsertests-repareren` (the repair of a red browser run), `wiki`, `update-ui-lang` (translation pipeline for the
 UI, a release step), `update-docs-lang` (pipeline for the guides, on request), `goed-plannen`, `progress-update` (source of the
 last two: `public/skills/<name>/SKILL.md`, copied byte-identically; they are the agent skills that
 `planner_get_planning_guide` hands out, next to the English agent guide `public/agent/planning-guide.md`).
@@ -647,6 +709,7 @@ Design docs: start at `docs/superpowers/README.md` — read them as *why*, not a
 | CPM solver / calendar engine | `src/engine/scheduler/`, `src/engine/calendar/` |
 | Canvas renderer | `src/engine/renderer/` |
 | IFC read/write | `src/services/ifc/ifcReader`, `ifcWriter` |
+| IFCX (flag `ifcx`) | core `src/services/ifc/ifcx/`, load boundary `src/services/documentData.ts`, reader `src/services/ifc/ifcxOpen.ts`, document format `fileFormat` + `src/state/ifcxGuard.ts`, version guard `src/state/versionGuard.ts` |
 | File I/O (Tauri↔web↔site) | `src/services/fileAccess/` (+ `recentFiles.ts`; site contract `siteHost.ts`) |
 | Auto-save / recovery | `src/hooks/useAutoSave.ts`, `src/services/recovery/recoveryStore.ts` |
 | Rust commands (thin) | `src-tauri/src/commands/mod.rs` (`install_kind`), `src-tauri/src/commands/place_file.rs` (`place_file_exclusive`), `src-tauri/src/mcp_bridge.rs` (`mcp_bridge_start`/`mcp_bridge_stop`) |

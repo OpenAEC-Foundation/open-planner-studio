@@ -13,9 +13,11 @@
  * is. Tot dan wacht de runner hoogstens `FOREIGN_SCAN_START_TIMEOUT_MS`, daarna per verzoek de ruime rekentijd
  * (`timeoutMs`). Na een terugval is de Worker gestopt en zijn de luisteraars weg: een laat bericht doet niets.
  */
-import { scanForeign, type ForeignScanOutcome } from './foreignScan';
+import { errorText } from '@/utils/errors';
+import { scanForeignToOpen, type ForeignScanOutcome, type ForeignScanResult, type OpenedForeignScan, type OpenedForeignScanOutcome } from './foreignScan';
 import type { ForeignScanWorkerRequest, ForeignScanWorkerResponse } from './foreignScanHandler';
 import type { TargetScanStep } from './targetModelScan';
+import { isSourceSlots } from './sourceSlots';
 
 export type ForeignScanWorker = Pick<Worker, 'postMessage' | 'terminate' | 'onmessage' | 'onerror' | 'onmessageerror'>;
 
@@ -43,9 +45,10 @@ export class ForeignScanFailure extends Error {}
 class ScanWorkerUnavailable extends Error {}
 
 /** De verzoeken van één scan aan zijn Worker, één voor één. */
-export interface ForeignScanSession {
+interface ForeignScanSession {
   /** Scan en indeling van `bytes` (een kopie). */
   outcome(bytes: Uint8Array): Promise<ForeignScanOutcome>;
+  opened(bytes: Uint8Array): Promise<OpenedForeignScanOutcome>;
   /** Het volgende stuk (een kopie) voor de modelscan van de doelscan, `null` aan het einde. */
   step(chunk: Uint8Array | null): Promise<TargetScanStep>;
 }
@@ -56,6 +59,13 @@ function defaultCreateWorker(): ForeignScanWorker | null {
 }
 
 type Body<T> = T extends unknown ? Omit<T, 'id'> : never;
+
+const hasForeignPart = (outcome: ForeignScanResult) => outcome.counts.C + outcome.counts.A + outcome.counts.V > 0;
+
+const isOpenedScan = (outcome: ForeignScanOutcome): outcome is OpenedForeignScanOutcome =>
+  !outcome.ok || ('stepElementLinks' in outcome && Array.isArray(outcome.stepElementLinks)
+    && (hasForeignPart(outcome) ? 'sourceSlots' in outcome && isSourceSlots(outcome.sourceSlots) : !('sourceSlots' in outcome))
+    && ((outcome as OpenedForeignScan).foreignReferences === undefined || (outcome as OpenedForeignScan).foreignReferences!.targets instanceof Int32Array));
 
 /**
  * `work` met één Worker; zonder Worker of bij een fout van het transport `fallback` (na het stoppen van de Worker). Een
@@ -116,7 +126,7 @@ export async function withScanWorker<T>(
       try {
         active.postMessage({ id: lastId, ...request } as ForeignScanWorkerRequest);
       } catch (error) {
-        fail(new ScanWorkerUnavailable(error instanceof Error ? error.message : String(error)));
+        fail(new ScanWorkerUnavailable(errorText(error)));
       }
     });
   };
@@ -125,6 +135,11 @@ export async function withScanWorker<T>(
     outcome: async (bytes) => {
       const r = await ask({ bytes });
       if (!('outcome' in r)) throw unexpected();
+      return r.outcome;
+    },
+    opened: async (bytes) => {
+      const r = await ask({ bytes, open: true });
+      if (!('outcome' in r) || !isOpenedScan(r.outcome)) throw unexpected();
       return r.outcome;
     },
     step: async (chunk) => {
@@ -147,6 +162,6 @@ export async function withScanWorker<T>(
   return fallback();
 }
 
-export function runForeignScan(bytes: Uint8Array, opts: ForeignScanRunOptions = {}): Promise<ForeignScanOutcome> {
-  return withScanWorker(opts, session => session.outcome(bytes), () => scanForeign(bytes));
+export function runForeignScan(bytes: Uint8Array, opts: ForeignScanRunOptions = {}): Promise<OpenedForeignScanOutcome> {
+  return withScanWorker(opts, session => session.opened(bytes), () => scanForeignToOpen(bytes));
 }
