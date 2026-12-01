@@ -1,4 +1,5 @@
 import { errorText } from '@/utils/errors';
+import { createSerialQueue } from '@/services/asyncUtil';
 import { computeIfcOutputHere, type IfcOutputCompute, type IfcSaveJob } from '@/state/prepareIfcOutput';
 import type { IFCWriteInput } from '@/state/ifcSaveInput';
 import type { IfcxClassification } from '@/services/ifc/ifcx';
@@ -109,7 +110,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   const forgets = new Map<string, number>();
   const startedPorts = new WeakSet<IfcSaveWorkerPort>();
   let pending: PendingRequest | null = null;
-  let tail: Promise<unknown> = Promise.resolve();
+  const queue = createSerialQueue();
   let abortActive: ((error: Error) => void) | null = null;
 
   const stopWorker = () => {
@@ -250,7 +251,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   };
 
   const compute: IfcOutputCompute = (job, stop, document) => {
-    const run = tail.then(async () => {
+    return queue.run(async () => {
       if (disposed) throw disposedError();
       if (stop?.aborted) throw stop.reason;
       const workerOnly = (job.kind === 'merge' && startedOnce) || (job.kind === 'writer' && job.format === 'ifcx');
@@ -299,12 +300,10 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
         }
       }
     });
-    tail = run.catch(() => undefined);
-    return run;
   };
 
   const classifyIfcx = (bytes: Uint8Array): Promise<IfcxClassification> => {
-    const run = tail.then(async () => {
+    return queue.run(async () => {
       if (disposed) throw disposedError();
       const port = worker ?? create();
       if (!port) throw notStartedError('De opslagworker kon niet worden aangemaakt.');
@@ -317,8 +316,6 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
         throw error instanceof IfcSaveWorkerNotStarted ? notStartedError(error.message) : error;
       }
     });
-    tail = run.catch(() => undefined);
-    return run;
   };
 
   const seed = (document: string, input: IFCWriteInput) => {

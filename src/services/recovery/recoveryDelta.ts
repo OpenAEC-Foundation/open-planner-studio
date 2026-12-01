@@ -1,4 +1,5 @@
 import type { RecoverySourceCopy } from './recoverySourceCopies';
+import { createSerialQueue } from '@/services/asyncUtil';
 import { ifcSourceMetaFields, sameRecoveryIfcSource, type RecoveryIfcSource } from './recoveryIfcSource';
 import { ifcxMetaFields, sameRecoveryIfcx } from './recoveryIfcx';
 import { IfcCalendarTimePrecisionError } from '@/services/ifc/ifcErrors';
@@ -126,12 +127,10 @@ export class RecoveryDeltaTracker {
   private committed = new Map<string, SnapshotIdentities>();
   private upserted = new Map<string, SnapshotIdentities>();
   private readonly skipped = new Set<string>();
-  private tail: Promise<unknown> = Promise.resolve();
+  private readonly queue = createSerialQueue();
 
   runExclusive<T>(action: () => Promise<T>): Promise<T> {
-    const run = this.tail.then(action, action);
-    this.tail = run.catch(() => undefined);
-    return run;
+    return this.queue.run(action);
   }
 
   async prepareAsync(

@@ -54,9 +54,16 @@ console.log('-- resource-load-reasons: non-working-day (resourcekalender kent de
 {
   const taskA = task('t-a', '2026-06-01', '2026-06-05', 5);
   const resourceA = res('r-a', 1, { calendarId: 'cal-no-wednesday' });
-  const assignments = [assign('a-a', 't-a', 'r-a', 1)];
+  const projectResourceA = res('r-project-a');
+  const projectResourceB = res('r-project-b', 2, { availabilitySteps: [{ from: '2026-06-03', maxUnits: 3 }] });
+  const assignments = [
+    assign('a-a', 't-a', 'r-a', 1),
+    assign('a-project-a', 't-a', 'r-project-a', 1),
+    assign('a-project-b', 't-a', 'r-project-b', 1),
+  ];
 
-  const result = computeResourceLoad([resourceA], assignments, [taskA], PROJECT_CAL, [NO_WEDNESDAY_CAL], effectiveSchedulingOptions({}));
+  const result = computeResourceLoad([resourceA, projectResourceA, projectResourceB], assignments, [taskA],
+    PROJECT_CAL, [NO_WEDNESDAY_CAL], effectiveSchedulingOptions({}));
 
   eq('woensdag 06-03 is de enige overbezette dag',
     result.overallocatedDays['r-a'], ['2026-06-03']);
@@ -68,6 +75,8 @@ console.log('-- resource-load-reasons: non-working-day (resourcekalender kent de
     result.capacity['r-a']?.['2026-06-03'], 0);
   ok('load op woensdag > 0 (de taak werkt die dag gewoon door)',
     (result.load['r-a']?.['2026-06-03'] ?? 0) > 0);
+  eq('dezelfde woensdag heeft capaciteit op de projectkalender', result.capacity['r-project-a']['2026-06-03'], 1);
+  eq('een gedeelde kalender behoudt de capaciteit per resource', result.capacity['r-project-b']['2026-06-03'], 3);
 }
 
 console.log('-- resource-load-reasons: over-capacity (inzet groter dan capaciteit > 0) --');
