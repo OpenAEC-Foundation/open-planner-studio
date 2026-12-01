@@ -79,6 +79,11 @@ interface StepInstanceRecording {
   endsReading: StepSectionEndTest;
 }
 
+function skipSpaces(text: string, at: number): number {
+  while (text.charCodeAt(at) === SPACE) at++;
+  return at;
+}
+
 function plainValueEnd(text: string, at: number, c: number): number {
   let end = at + 1;
   if (c === HASH) {
@@ -98,12 +103,16 @@ function plainValueEnd(text: string, at: number, c: number): number {
 }
 
 function plainTypedValueEnd(text: string, at: number): number {
-  let open = at + 1;
-  let c = upper(text.charCodeAt(open));
-  while (isUpper(c) || isDigit(c)) c = upper(text.charCodeAt(++open));
-  if (c !== OPEN || open - at > WORD_MAX) return -1;
-  const end = plainValueEnd(text, open + 1, text.charCodeAt(open + 1));
-  return end >= 0 && text.charCodeAt(end) === CLOSE ? end + 1 : -1;
+  let typeEnd = at + 1;
+  let c = upper(text.charCodeAt(typeEnd));
+  while (isUpper(c) || isDigit(c)) c = upper(text.charCodeAt(++typeEnd));
+  const open = c === SPACE ? skipSpaces(text, typeEnd + 1) : typeEnd;
+  if (text.charCodeAt(open) !== OPEN || typeEnd - at > WORD_MAX) return -1;
+  const valueAt = skipSpaces(text, open + 1);
+  const end = plainValueEnd(text, valueAt, text.charCodeAt(valueAt));
+  if (end < 0) return -1;
+  const close = skipSpaces(text, end);
+  return text.charCodeAt(close) === CLOSE ? close + 1 : -1;
 }
 
 export class StepFileGrammar {
@@ -510,25 +519,31 @@ export class StepFileGrammar {
       if (c === QUOTE && metaAtTop && this.metadataField(params) !== undefined) break;
       const end = depth < DEPTH_MAX && isUpper(upper(c)) ? plainTypedValueEnd(text, at) : plainValueEnd(text, at, c);
       if (end < 0) break;
-      const delimiter = text.charCodeAt(end);
+      let delimiterAt = end;
+      let delimiter = text.charCodeAt(end);
+      if (delimiter === SPACE) {
+        delimiterAt = skipSpaces(text, end + 1);
+        delimiter = text.charCodeAt(delimiterAt);
+      }
+      const plainStart = delimiterAt === end ? at : -1;
       if (delimiter === COMMA && !typed) {
         if (depth === 1) {
           params = Math.max(params, 1) + 1;
-          this.recordArgument(end, false, at);
+          this.recordArgument(delimiterAt, false, plainStart);
         }
-        at = end + 1;
+        at = delimiterAt + 1;
         continue;
       }
       if (delimiter === CLOSE) {
         this.params = params;
         this.value();
         this.x = X.Sep;
-        this.close(end, at);
-        if (this.p === P.SimpleSemi && text.charCodeAt(end + 1) === SEMI) {
-          this.endInstance(end + 1);
-          return end + 2;
+        this.close(delimiterAt, plainStart);
+        if (this.p === P.SimpleSemi && text.charCodeAt(delimiterAt + 1) === SEMI) {
+          this.endInstance(delimiterAt + 1);
+          return delimiterAt + 2;
         }
-        return end + 1;
+        return delimiterAt + 1;
       }
       break;
     }
@@ -542,16 +557,19 @@ export class StepFileGrammar {
   private plainInstanceHead(text: string, at: number): number {
     let idEnd = at + 1;
     while (isDigit(text.charCodeAt(idEnd))) idEnd++;
-    if (idEnd === at + 1 || idEnd - at > WORD_MAX || text.charCodeAt(idEnd) !== EQUALS) return -1;
-    const typeAt = idEnd + 1;
+    if (idEnd === at + 1 || idEnd - at > WORD_MAX) return -1;
+    const equalsAt = skipSpaces(text, idEnd);
+    if (text.charCodeAt(equalsAt) !== EQUALS) return -1;
+    const typeAt = skipSpaces(text, equalsAt + 1);
     if (!isUpper(text.charCodeAt(typeAt))) return -1;
-    let open = typeAt + 1;
-    let c = text.charCodeAt(open);
-    while (isUpper(c) || isDigit(c)) c = text.charCodeAt(++open);
-    if (c !== OPEN || open - typeAt > WORD_MAX) return -1;
+    let typeEnd = typeAt + 1;
+    let c = text.charCodeAt(typeEnd);
+    while (isUpper(c) || isDigit(c)) c = text.charCodeAt(++typeEnd);
+    const open = c === SPACE ? skipSpaces(text, typeEnd + 1) : typeEnd;
+    if (text.charCodeAt(open) !== OPEN || typeEnd - typeAt > WORD_MAX) return -1;
 
     this.beginInstance(at, idEnd, false);
-    const type = text.slice(typeAt, open);
+    const type = text.slice(typeAt, typeEnd);
     if (!this.model && type.length <= MODEL_TYPE_MAX_LENGTH && IFC_BUILDING_MODEL_TYPES.has(type)) {
       this.model = true;
       this.stopCollecting();
@@ -836,10 +854,10 @@ export class StepFileGrammar {
     this.fail(at);
   }
 
-  private paramComma(at: number, plainStart = -1): void {
+  private paramComma(at: number): void {
     if (this.depth === 1) {
       this.params++;
-      this.recordArgument(at, false, plainStart);
+      this.recordArgument(at, false, -1);
     }
     this.x = X.Value;
   }

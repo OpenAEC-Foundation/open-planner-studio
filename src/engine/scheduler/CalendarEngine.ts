@@ -445,7 +445,7 @@ export class CalendarEngine {
     } else if (this.holidayDaySet.has(dayIdx)) {
       bands = [];
     } else {
-      if (Number.isNaN(dayIdx)) throw new RangeError('Invalid time value');
+      if (Number.isNaN(wd)) throw new RangeError('Invalid time value');
       bands = this.calendar.workTime!.byWeekday[wd] ?? [];
     }
     return bands;

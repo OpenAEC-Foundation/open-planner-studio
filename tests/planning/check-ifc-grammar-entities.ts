@@ -7,10 +7,12 @@ import { join, resolve } from 'node:path';
 import { readIFC, readStepGrammar, stepEntitiesFromClassicLoop, stepEntitiesFromGrammar } from '@/services/ifc/ifcReader';
 import { readIfcBytesDetailed } from '@/services/ifc/foreign/ifcBytesRoute';
 import { IfcParseError } from '@/services/ifc/ifcErrors';
-import { writeIFC } from '@/services/ifc/ifcWriter';
+import { writeIFC, writeIFCForComparison } from '@/services/ifc/ifcWriter';
+import { generateBenchmarkProject } from '@/services/benchmark/generateProject';
 import { stepInstanceBudget } from '@/services/ifc/stepInstanceBudget';
-import type { StepFileGrammar } from '@/services/ifc/stepFileGrammar';
+import { StepFileGrammar } from '@/services/ifc/stepFileGrammar';
 import type { ImportResult } from '@/services/importTypes';
+import { spaceWrittenStep } from '../fixtures/spacedIfc';
 
 const heapChildFile = process.env.OPS_GRAMMAR_HEAP_FILE;
 if (heapChildFile !== undefined) {
@@ -230,6 +232,33 @@ eq('de fuzz loopt meestal via de grammatica', viaGrammar > fuzzCount / 4, true);
 
 const shortFile = (records: string) => "ISO-10303-21;HEADER;FILE_DESCRIPTION(('x'),'2;1');"
   + "FILE_NAME('x','',$,$,$,$,$);FILE_SCHEMA(('IFC4'));ENDSEC;DATA;" + records + 'ENDSEC;END-ISO-10303-21;';
+const spacedRecord = "#1 = _A01($ ,* ,#0001  ,+12.3E-2 ,.T. ,'a,)= ''b''' ,IFCTEXT ( 'tekst'  )  );";
+const spacedText = shortFile(spacedRecord);
+const spacedGrammar = new StepFileGrammar(false);
+const fallbackWords: string[] = [];
+const finishWord = spacedGrammar['wordDone'].bind(spacedGrammar);
+spacedGrammar['wordDone'] = () => {
+  const at = spacedGrammar['wordAt'];
+  const recordStart = spacedText.indexOf(spacedRecord);
+  if (at >= recordStart && at < recordStart + spacedRecord.length) fallbackWords.push(spacedText.slice(at, at + 8));
+  finishWord();
+};
+spacedGrammar.run(spacedText);
+eq('spaties rond = en vóór scheidingstekens houden de instantie in het snelle pad', fallbackWords, []);
+sameAsClassicLoop('spaties rond = en vóór gewone en getypeerde parameterscheiding', spacedText, true);
+sameAsClassicLoop('commentaar en stuurtekens na gewone spaties blijven op het volledige pad',
+  shortFile("#1 = _A01(#2 /* tussenruimte */ ,1. \u007f,'tekst' \n );"), true);
+sameAsClassicLoop('spaties maken een ongeldig scheidingsteken niet geldig', shortFile('#1 = _A01(1.  ;);'));
+
+const generated = generateBenchmarkProject(5000, { seed: 0x5eed });
+generated.tasks[0].name = "Tekst, ) = 'met citaat'";
+const generatedIfc = writeIFCForComparison(generated);
+const spacedIfc = spaceWrittenStep(generatedIfc);
+sameAsClassicLoop('5.000 geschreven taken met spaties buiten literals', spacedIfc, true);
+const spacedPlan = readIFC(spacedIfc);
+eq('de geschreven planning met spaties blijft volledig', spacedPlan.tasks.length, 5000);
+eq('de geschreven planning met spaties houdt de waarden van de compacte invoer', plan(spacedPlan), plan(readIFC(generatedIfc)));
+
 const rawText = shortFile("#1=IFCTASK('tekst');#2=IFCTASK(/*commentaar*/'andere tekst');");
 const withoutRaw = stepEntitiesFromGrammar(rawText, readStepGrammar(rawText), false);
 eq('de leesroute bewaart geen ruwe instantie bij gewone en afwijkende records',

@@ -1,0 +1,115 @@
+name: Nameting IFC met STEP-spaties (804)
+
+on:
+  push:
+    branches:
+      - perf/804-grammatica-snel
+    paths:
+      - .github/workflows/perf-804-step-spaties.yml
+
+permissions:
+  contents: read
+
+jobs:
+  meten:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { schakelaars: uit, omvang: basis }
+          - { schakelaars: aan, omvang: basis }
+          - { schakelaars: uit, omvang: groot }
+          - { schakelaars: aan, omvang: groot }
+          - { schakelaars: uit, omvang: spaties }
+          - { schakelaars: aan, omvang: spaties }
+    env:
+      TZ: Europe/Amsterdam
+      NODE_OPTIONS: --max-old-space-size=6144
+      PERF_BASE: ed2f919c5020cba99cf2b0c0a349e85276fe656d
+      PERF_MAIN: 308e0d2ec965795620000dbbe5140015b7adaae1
+      PERF_REVIEW: 2c07a8c4a0c9835ed35a4e1b0a33ce8d0e515de2
+      PERF_DRIVER: 1cb805ed914427d53ea5aeaa112f1a6a5422fcdf
+      BISECT_SIZES: ${{ matrix.omvang == 'groot' && '20000,50000' || matrix.omvang == 'spaties' && '5000' || '1000,5000,10000' }}
+      PERF_OPEN_ONLY: ${{ matrix.omvang == 'basis' && '0' || '1' }}
+      BISECT_REPEATS: '5'
+      BISECT_FLAGS: ${{ matrix.schakelaars == 'aan' && 'ifcForeignContent,ifcx' || '' }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: self
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          path: harness
+          ref: b7afb184ca0ec82f692f94b24015d89a6d8690b1
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Bouw de vastgelegde revisies
+        env:
+          VITE_OPS_BENCH_BRIDGE: '1'
+        run: |
+          set -eu
+          mkdir -p builds evidence
+          git -C self cat-file -e "$PERF_DRIVER^{commit}" || git -C self fetch origin "$PERF_DRIVER"
+          git -C self show "$PERF_DRIVER:scripts/measure-bisect-804.py" > "$RUNNER_TEMP/measure-bisect-804.py"
+          for label in base main kandidaat; do
+            sha="$PERF_BASE"
+            if [ "$label" = main ]; then sha="$PERF_MAIN"; fi
+            if [ "$label" = kandidaat ]; then sha="$GITHUB_SHA"; fi
+            git -C self worktree add --detach "$GITHUB_WORKSPACE/builds/$label" "$sha"
+            tree=$(git -C self rev-parse "$sha^{tree}")
+            printf '%s %s = %s\n' "$label" "$sha" "$tree" >> evidence/revisies.txt
+            (cd "builds/$label" && npm ci && npx --no-install vite build --logLevel warn)
+          done
+          cat evidence/revisies.txt
+      - name: Maak één meetbestand per grootte
+        run: |
+          set -eu
+          cd harness
+          npm ci
+          npx playwright install --with-deps --only-shell chromium
+          for size in $(printf '%s\n' "$BISECT_SIZES" | tr ',' ' '); do
+            node scripts/run-ts.mjs scripts/measure-large-plans-data.ts --out "$RUNNER_TEMP/bisect-804/ifc-none-$size" \
+              --sizes "$size" --repeats 1 --format ifc --model none
+          done
+          if [ "${{ matrix.omvang }}" = spaties ]; then
+            (cd "$GITHUB_WORKSPACE/builds/kandidaat" && node scripts/run-ts.mjs scripts/space-bench-ifc.ts "$RUNNER_TEMP/bisect-804/ifc-none-5000")
+          fi
+          sha256sum "$RUNNER_TEMP"/bisect-804/ifc-none-*/*.ifc > "$GITHUB_WORKSPACE/evidence/bestanden.sha256"
+      - name: Herhaal de Node-leesproef uit de review
+        if: matrix.omvang == 'spaties' && matrix.schakelaars == 'uit'
+        run: |
+          set -eu
+          git -C self worktree add --detach "$GITHUB_WORKSPACE/builds/review" "$PERF_REVIEW"
+          (cd builds/review && npm ci)
+          printf 'review %s\n' "$PERF_REVIEW" >> evidence/revisies.txt
+          for label in base main review kandidaat; do
+            cp self/scripts/measure-spaced-ifc-read.ts "builds/$label/scripts/measure-spaced-ifc-read.ts"
+            (cd "builds/$label" && node scripts/run-ts.mjs scripts/measure-spaced-ifc-read.ts "$label" \
+              "$RUNNER_TEMP/bisect-804/ifc-none-5000/plan-5000.ifc") >> evidence/read-ifc.jsonl
+          done
+          cat evidence/read-ifc.jsonl
+      - name: Meet scenario B met wisselende revisievolgorde
+        run: |
+          set -eu
+          if [ "$PERF_OPEN_ONLY" = 1 ]; then
+            sed -i 's/f5,level,autosave,saveAs,recovery/f5,level,interaction,save,autosave,saveAs,recovery/; s/"95"/"150"/; s/"275"/"360"/' "$RUNNER_TEMP/measure-bisect-804.py"
+          fi
+          python3 "$RUNNER_TEMP/measure-bisect-804.py" harness evidence "$RUNNER_TEMP/bisect-804" \
+            base=builds/base main=builds/main kandidaat=builds/kandidaat
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: step-spaties-804-${{ matrix.omvang }}-${{ matrix.schakelaars }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Toon de tabellen
+        if: always()
+        run: test ! -f evidence/tabel.md || cat evidence/tabel.md >> "$GITHUB_STEP_SUMMARY"
