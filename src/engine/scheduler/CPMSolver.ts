@@ -1735,7 +1735,7 @@ export class CPMSolver {
               ? Math.max(0, totalSpan - remaining)
               : 0;
             if (elapsed > 0) {
-              const elapsedAnchor = isElapsedTask
+              const elapsedAnchor = work.measure === 'elapsed'
                 ? addElapsedMinutes(actualES, CPMSolver.elapsedWorkMinutes(elapsed, task))
                 : this.snapOnOrAfter(progressCal, this.walkCalendar(
                     progressCal, actualES, elapsed, work.measure, task,
