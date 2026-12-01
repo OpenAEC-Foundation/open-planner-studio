@@ -30,7 +30,7 @@ import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { taskDepths } from '@/utils/wbs';
 import type { Task } from '@/types/task';
 import { foreignWorkMethodSource, oldOwnSource, OLD_TASK_NAME } from '../mcp/headlessCorpus';
-import { answerDigest, FORMS } from '../../headless/server/smoke-corpus.mjs';
+import { answerDigest, corpusCases, FORMS } from '../../headless/server/smoke-corpus.mjs';
 import { checkVoltooid } from './checkKit';
 
 async function main(): Promise<void> {
@@ -434,6 +434,45 @@ async function main(): Promise<void> {
           && answerDigest(utf8(await viaBytes.toIfcBytes()), 'ifc', 200, body) === main.sha256, fromBytes);
       }
     }
+  }
+
+  {
+    type Answer = { status: number; sha256?: string; body?: string };
+    const reference = JSON.parse(readFileSync(join(root, 'headless/server/main-reference.json'), 'utf8')) as
+      { main: string; cases: Record<string, { summary?: Answer; ifc?: Answer }> };
+    const errorOf = (answer: Answer) => {
+      const error = (JSON.parse(answer.body ?? '{}') as { error?: { code?: string; details?: Record<string, unknown> } }).error;
+      return `${error?.code}:${JSON.stringify(error?.details ?? {})}`;
+    };
+    const attempt = async (run: () => unknown): Promise<{ text: string } | { error: string }> => {
+      try {
+        return { text: String(await run()) };
+      } catch (e) {
+        if (!(e instanceof PlannerCoreError)) throw e;
+        return { error: `${e.code}:${JSON.stringify({ ...e.details })}` };
+      }
+    };
+    const sameAs = (main: Answer | undefined, got: { text: string } | { error: string }, kind: 'summary' | 'ifc', body: Buffer) =>
+      main !== undefined && (main.status === 200
+        ? 'text' in got && answerDigest(got.text, kind, 200, body) === main.sha256
+        : 'error' in got && got.error === errorOf(main));
+    let cases = 0;
+    for (const { label, body } of corpusCases()) {
+      const main = reference.cases[label];
+      ok(`21 ${label}: staat in main-reference.json`, main !== undefined);
+      if (!main) continue;
+      cases++;
+      const opened = await attempt(async () => openIfc(body.toString('utf8')));
+      const doc = 'text' in opened ? await openIfc(body.toString('utf8')) : undefined;
+      const summary = doc ? await attempt(() => JSON.stringify(doc.schedule())) : opened;
+      ok(`21 ${label}: de samenvatting is die van main ${reference.main.slice(0, 9)}`, sameAs(main.summary, summary, 'summary', body),
+        'error' in summary ? summary.error : summary.text.slice(0, 300));
+      const written = doc && 'text' in summary ? await attempt(() => doc.toIfc()) : summary;
+      ok(`21 ${label}: toIfc() geeft wat main ${reference.main.slice(0, 9)} geeft`, sameAs(main.ifc, written, 'ifc', body),
+        'error' in written ? written.error : 'geschreven');
+    }
+    ok('21 het hele corpus van de smoke-test is gedraaid', cases === Object.keys(reference.cases).length,
+      `${cases} van ${Object.keys(reference.cases).length}`);
   }
 
   const foreignFixture = (name: string): string => join(root, 'tests/fixtures/ifc-foreign', name);

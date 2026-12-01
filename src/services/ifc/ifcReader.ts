@@ -994,8 +994,15 @@ function mixedFileLiteralIds(content: string, entities: StepEntity[]): Set<strin
 }
 
 function projectDataFromSettings(content: string, entities: StepEntity[]): boolean {
-  const named = new Set<string>([PROP.ProjectSettings.ProjectName, PROP.ProjectSettings.ProjectDescription]);
-  if (!entities.some(e => e.type === 'IFCPROPERTYSINGLEVALUE' && named.has(stripQuotes(e.args[0] || '')))) return false;
+  const block = [PROP.ProjectSettings.ProjectName, PROP.ProjectSettings.ProjectDescription, PROP.ProjectSettings.Author, PROP.ProjectSettings.Organization];
+  const present = new Set<string>();
+  for (const set of propertySetsNamed(entities, PSET.ProjectSettings)) {
+    for (const ref of parseRefs(set.args[4] || '')) {
+      const prop = entities.find(e => e.id === ref);
+      if (prop?.type === 'IFCPROPERTYSINGLEVALUE') present.add(stripQuotes(prop.args[0] || ''));
+    }
+  }
+  if (!block.every(name => present.has(name))) return false;
   const scan = scanForeign(new TextEncoder().encode(content));
   return 'projectNotP' in scan && scan.projectNotP;
 }
