@@ -256,12 +256,6 @@ const INIT_SCRIPT = `(() => {
     store: a => nm.storeAt != null && (!a.paint || !!paintAfter(nm.storeAt)),
     levelApplied: () => nm.storeAt != null && nm.cpmAt != null && !!paintAfterCpm(),
     paint: a => nm.paintLog.length > a.p0 && nm.paintLog[a.p0].e != null,
-    wheelDrawn: () => {
-      const w = nm.wheelRec;
-      if (!w || w.viewportAt == null) return false;
-      const p = nm.paintLog[w.paintIndex];
-      return !!p && p.e != null;
-    },
     levelDone: () => {
       const d = document.querySelector('[role="dialog"]');
       if (!d || d.querySelector('[role="status"]')) return false;
@@ -308,12 +302,15 @@ const INIT_SCRIPT = `(() => {
   nm.until = (name, a, timeoutMs) => new Promise(resolve => {
     const start = performance.now();
     const tick = () => {
+      const w = name === 'wheelDrawn' ? nm.wheelRec : null;
+      const wheelPaint = w?.viewportAt != null
+        ? nm.paintLog.find((p, index) => index >= w.paintIndex && p.e != null) ?? null : null;
       let ok = false;
-      try { ok = conds[name](a); } catch {}
+      try { ok = name === 'wheelDrawn' ? wheelPaint !== null : conds[name](a); } catch {}
       if (ok) {
         const p = name === 'levelApplied' ? paintAfterCpm()
           : name === 'paint' ? nm.paintLog[a.p0]
-          : name === 'wheelDrawn' ? nm.paintLog[nm.wheelRec.paintIndex]
+          : name === 'wheelDrawn' ? wheelPaint
           : (nm.storeAt != null ? paintAfter(nm.storeAt) : null);
         const wheel = name === 'wheelDrawn' ? { at: nm.wheelRec.at, phaseMs: nm.wheelRec.phaseMs, viewportAt: nm.wheelRec.viewportAt } : null;
         if (name === 'wheelDrawn') nm.wheelWatch = false;
@@ -580,12 +577,19 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex, recordProg
       if (!dirty) r.notes.push('autosave: document was niet gewijzigd; geen tick verwacht');
       // Wacht tot er een complete ronde met IFC-inhoud ligt die NA de laatste wijziging begon
       // (throttle: hoogstens ±10 s na de vorige ronde).
-      const since = await ev(() => Math.max(window.__nm.input.pointerdown, window.__nm.input.keydown));
-      const deadline = Date.now() + 60_000;
+      const bounds = await ev(() => ({
+        since: Math.max(window.__nm.input.pointerdown, window.__nm.input.keydown),
+        deadline: performance.now() + 60_000,
+      }));
       let tick = null;
-      while (Date.now() < deadline) {
-        tick = await ev(s => window.__nm.idb.findLast(x => x.start >= s && x.ok === true && x.bytes > 0) ?? null, since);
-        if (tick) break;
+      while (true) {
+        const poll = await ev(({ since, deadline }) => ({
+          commit: window.__nm.idb.findLast(x => x.start >= since && x.ok === true && x.bytes > 0
+            && x.end != null && x.end <= deadline) ?? null,
+          expired: performance.now() >= deadline,
+        }), bounds);
+        tick = poll.commit;
+        if (tick || poll.expired) break;
         await new Promise(res => setTimeout(res, 250));
       }
       if (!tick) fail('autosave', 'timeout: geen geslaagde autosave-tick met IFC-inhoud na de laatste invoer');
