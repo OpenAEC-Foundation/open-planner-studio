@@ -115,7 +115,8 @@ export function applyTaskStructure(before: WriteIFCInput, edit: TaskStructureEdi
       pending.push(child);
     }
   }
-  return pending.length === tasks.length ? { ...before, tasks, ...withoutRemovedTasks(before, removed) } : undefined;
+  return pending.length === tasks.length
+    ? { ...before, tasks, ...(removed.size ? withoutRemovedTasks(before, removed) : {}) } : undefined;
 }
 
 export function taskSaveIntent(before: WriteIFCInput, after: WriteIFCInput): TaskSaveIntent | undefined {

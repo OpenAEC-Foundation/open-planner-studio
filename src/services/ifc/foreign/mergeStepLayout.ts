@@ -8,32 +8,40 @@ export type StepPlacement = { readonly original: number; readonly shift: number 
 const decode = new TextDecoder('utf-8', { fatal: true });
 
 export function stepIndexForPlacement(bytes: Uint8Array, source: StepIndexData, placements: readonly StepPlacement[],
-  entityKind: number): StepIndex | undefined {
+  entityKind: number, sameIds: boolean): StepIndex | undefined {
   const count = placements.length;
   const kind = new Uint8Array(count);
   const start = new Int32Array(count), end = new Int32Array(count), entStart = new Int32Array(count);
   const typeCode = new Int32Array(count), idNum = new Int32Array(count);
   const names = [...source.typeNames], typeIds = new Map(names.map((name, i) => [name, i]));
-  const byNum = new Map<number, number>();
-  const outOff = new Int32Array(count + 1), rawTargets: number[] = [], rawArgs: number[] = [];
+  const dense = sameIds && source.byNum instanceof Int32Array ? new Int32Array(source.byNum.length).fill(-1) : undefined;
+  const sparse = dense ? undefined : new Map<number, number>();
+  const oldToNew = new Int32Array(source.kind.length).fill(-1);
+  const oldByNum = source.byNum;
+  const originalForId = (id: number) => oldByNum instanceof Int32Array ? (oldByNum[id] ?? -1) : (oldByNum.get(id) ?? -1);
+  const outOff = new Int32Array(count + 1);
+  const emitted = new Map<number, { targets: number[]; args: number[] }>();
+  let total = 0;
   for (let i = 0; i < count; i++) {
     const piece = placements[i];
-    outOff[i] = rawTargets.length;
+    outOff[i] = total;
     if ('original' in piece) {
       const { original, shift } = piece;
+      if (oldToNew[original] !== -1) return undefined;
+      oldToNew[original] = i;
       kind[i] = source.kind[original];
       start[i] = source.start[original] + shift;
       end[i] = source.end[original] + shift;
       entStart[i] = source.entStart[original] < 0 ? -1 : source.entStart[original] + shift;
       typeCode[i] = source.typeCode[original];
       idNum[i] = source.idNum[original];
-      for (let k = source.outOff[original]; k < source.outOff[original + 1]; k++) {
-        rawTargets.push(source.idNum[source.outTarget[k]]);
-        rawArgs.push(source.outArg[k]);
-      }
+      total += source.outOff[original + 1] - source.outOff[original];
     } else {
       const entity = readIndexedIfcEntity(decode.decode(bytes.subarray(piece.entityStart, piece.end)));
       if (!entity || entity.id !== String(piece.id)) return undefined;
+      const previous = originalForId(piece.id);
+      if (sameIds && previous < 0 || previous >= 0 && oldToNew[previous] !== -1) return undefined;
+      if (previous >= 0) oldToNew[previous] = i;
       let code = typeIds.get(entity.type);
       if (code === undefined) {
         code = names.length;
@@ -46,30 +54,56 @@ export function stepIndexForPlacement(bytes: Uint8Array, source: StepIndexData, 
       end[i] = piece.end;
       typeCode[i] = code;
       idNum[i] = piece.id;
+      const targets: number[] = [], args: number[] = [];
       entity.args.forEach((value, argument) => {
         if (!value.includes('#')) return;
         for (const id of refsOutsideText(value)) {
-          rawTargets.push(id);
-          rawArgs.push(argument);
+          targets.push(id);
+          args.push(argument);
         }
       });
+      emitted.set(i, { targets, args });
+      total += targets.length;
     }
     const id = idNum[i];
     if (id >= 0) {
-      if (id > MAX_STEP_ID || byNum.has(id)) return undefined;
-      byNum.set(id, i);
+      if (id > MAX_STEP_ID) return undefined;
+      if (dense) {
+        if (dense[id] !== -1) return undefined;
+        dense[id] = i;
+      } else {
+        if (sparse!.has(id)) return undefined;
+        sparse!.set(id, i);
+      }
     }
     if (i > 0 && start[i] !== end[i - 1] || end[i] <= start[i] || end[i] > bytes.length) return undefined;
   }
-  if (start[0] !== 0 || end[count - 1] !== bytes.length) return undefined;
-  outOff[count] = rawTargets.length;
-  const outTarget = new Int32Array(rawTargets.length), outArg = Int32Array.from(rawArgs);
+  if (start[0] !== 0 || end[count - 1] !== bytes.length || sameIds && count !== source.kind.length) return undefined;
+  outOff[count] = total;
+  const outTarget = new Int32Array(total), outArg = new Int32Array(total);
   const inOff = new Int32Array(count + 1);
-  for (let k = 0; k < rawTargets.length; k++) {
-    const target = byNum.get(rawTargets[k]);
-    if (target === undefined) return undefined;
-    outTarget[k] = target;
-    inOff[target + 1]++;
+  for (let i = 0; i < count; i++) {
+    const piece = placements[i];
+    let at = outOff[i];
+    if ('original' in piece) {
+      for (let k = source.outOff[piece.original]; k < source.outOff[piece.original + 1]; k++) {
+        const target = oldToNew[source.outTarget[k]];
+        if (target === undefined || target < 0) return undefined;
+        outTarget[at] = target;
+        outArg[at++] = source.outArg[k];
+        inOff[target + 1]++;
+      }
+    } else {
+      const refs = emitted.get(i)!;
+      for (let k = 0; k < refs.targets.length; k++) {
+        const id = refs.targets[k];
+        const target = dense ? dense[id] : sparse!.get(id);
+        if (target === undefined || target < 0) return undefined;
+        outTarget[at] = target;
+        outArg[at++] = refs.args[k];
+        inOff[target + 1]++;
+      }
+    }
   }
   for (let k = 0; k < count; k++) inOff[k + 1] += inOff[k];
   const fill = inOff.slice(0, count);
@@ -81,6 +115,6 @@ export function stepIndexForPlacement(bytes: Uint8Array, source: StepIndexData, 
       inArg[at] = outArg[r];
     }
   }
-  return new StepIndex({ bytes, kind, start, end, entStart, typeCode, typeNames: names, idNum, byNum,
+  return new StepIndex({ bytes, kind, start, end, entStart, typeCode, typeNames: names, idNum, byNum: dense ?? sparse!,
     outOff, outTarget, outArg, inOff, inSource, inArg, lineEnding: source.lineEnding, danglingRefCount: 0 });
 }

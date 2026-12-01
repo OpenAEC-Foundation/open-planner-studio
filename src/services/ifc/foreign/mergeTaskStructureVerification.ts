@@ -145,7 +145,7 @@ export async function writeVerifiedTaskStructure(source: IfcSource, cached: Rena
   copy(recovery.ownedEnd, source.bytes.length);
   const bytes = pack(source.bytes, pieces, length);
   if (!bytes) return undefined;
-  const index = stepIndexForPlacement(bytes, cached.data, placements, cached.data.kind[layout.first]);
+  const index = stepIndexForPlacement(bytes, cached.data, placements, cached.data.kind[layout.first], !!reorder);
   if (!index) return undefined;
   const foreignAt = layout.first + rows.length;
   if (index.count - foreignAt !== original.count - layout.foreignAt) return undefined;
