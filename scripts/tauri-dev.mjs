@@ -23,6 +23,7 @@ if (!root) {
   process.exit(1);
 }
 const instance = worktreeSlug(root);
+const tauri = nodeBin(join(dirname(fileURLToPath(import.meta.url)), '..'), '@tauri-apps/cli/tauri.js');
 const port = await allocatePort(root);
 
 let releaseGuard;
@@ -36,10 +37,7 @@ try {
 console.log(`\n  ▶ open-planner-studio dev — worktree "${instance}" → http://localhost:${port}/\n`);
 
 const config = JSON.stringify({ build: { devUrl: `http://localhost:${port}` } });
-const tauri = nodeBin(join(dirname(fileURLToPath(import.meta.url)), '..'), '@tauri-apps/cli', 'tauri.js', 'tauri', ['dev', '--config', config]);
-
-const child = spawn(tauri.command, tauri.args, {
-  shell: tauri.shell,
+const child = spawn(process.execPath, [tauri, 'dev', '--config', config], {
   stdio: 'inherit',
   env: {
     ...process.env,

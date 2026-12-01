@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process';
-import { join } from 'node:path';
 import process from 'node:process';
 import { PORT_LANES, worktreeRoot, worktreeSlug } from './dev-port.mjs';
 import { acquireNamedGuardLock } from './dev-lock.mjs';
@@ -19,6 +18,8 @@ if (!root) {
   process.exit(1);
 }
 
+const vite = nodeBin(root, 'vite/bin/vite.js');
+
 let releaseGuard;
 try {
   releaseGuard = acquireNamedGuardLock(root, port, 'browser');
@@ -34,14 +35,12 @@ const cleanup = () => {
   releaseGuard();
 };
 
-const vite = nodeBin(root, 'vite', 'bin/vite.js', 'vite', ['--host', '127.0.0.1']);
 const instance = `${worktreeSlug(root)}-browser-test`;
 // Playwright pollt bewust 127.0.0.1. Op sommige CI-runners resolveert Vites
 // standaardhost `localhost` uitsluitend naar ::1, waardoor Vite gezond draait
 // maar de webServer-poort na 60 seconden alsnog time-out. Bind beide kanten
 // daarom expliciet aan hetzelfde IPv4-adres.
-const child = spawn(vite.command, vite.args, {
-  shell: vite.shell,
+const child = spawn(process.execPath, [vite, '--host', '127.0.0.1'], {
   cwd: root,
   stdio: 'inherit',
   env: {

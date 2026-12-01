@@ -16,8 +16,8 @@ const run = promisify(execFile);
 const TOTAL = 4;
 
 async function playwrightFiles(extraArgs = []) {
-  const bin = join(root, 'node_modules', '.bin', process.platform === 'win32' ? 'playwright.cmd' : 'playwright');
-  const { stdout } = await run(bin, ['test', '--list', '--reporter=json', ...extraArgs], {
+  const cli = join(root, 'node_modules', '@playwright/test/cli.js');
+  const { stdout } = await run(process.execPath, [cli, 'test', '--list', '--reporter=json', ...extraArgs], {
     cwd: root,
     env: { ...process.env, OPS_BROWSER_TEST_PORT: '3999' },
     maxBuffer: 64 * 1024 * 1024,
@@ -105,14 +105,15 @@ test('het duurbestand noemt geen specs die niet (meer) bestaan', () => {
 test('runner: --duration-shard wordt een --test-list met precies de specs van die shard, daarna opgeruimd', async () => {
   let seen = null;
   const exitCode = await runBrowserTests({
-    root: '/tmp/ops-fixture/werkboom-shard',
+    root,
     allocate: async () => 3145,
     preflightHeadless: async () => ({ close: async () => {} }),
     planShard: (_root, current, total) => {
       assert.deepEqual([current, total], [2, 4]);
       return [`${SPEC_DIR}/b.spec.ts`, `${SPEC_DIR}/sub/c.spec.ts`];
     },
-    spawnTest: async ({ args }) => {
+    spawnTest: async ({ executable, args }) => {
+      assert.equal(executable, process.execPath);
       const at = args.indexOf('--test-list');
       seen = { args, list: readFileSync(args[at + 1], 'utf8'), file: args[at + 1] };
       return 0;
@@ -120,7 +121,7 @@ test('runner: --duration-shard wordt een --test-list met precies de specs van di
     args: ['--duration-shard=2/4', '--reporter=line'],
   });
   assert.equal(exitCode, 0);
-  assert.deepEqual(seen.args.filter((a) => a !== seen.file), ['test', '--reporter=line', '--test-list']);
+  assert.deepEqual(seen.args.filter((a) => a !== seen.file), [join(root, 'node_modules', '@playwright/test/cli.js'), 'test', '--reporter=line', '--test-list']);
   assert.equal(seen.list, 'b.spec.ts\nsub/c.spec.ts\n');
   assert.equal(existsSync(seen.file), false, 'de tijdelijke lijst is weg na de run');
 });

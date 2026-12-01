@@ -17,6 +17,7 @@ if (!root) {
   process.exit(1);
 }
 const slug = worktreeSlug(root);
+const vite = printOnly ? null : nodeBin(join(dirname(fileURLToPath(import.meta.url)), '..'), 'vite/bin/vite.js');
 
 // Geneste start onder tauri-dev: die heeft al toegewezen + het slot geclaimd.
 const guarded = Boolean(process.env.OPS_DEV_GUARDED);
@@ -39,10 +40,7 @@ if (printOnly) {
   process.exit(0);
 }
 
-const vite = nodeBin(join(dirname(fileURLToPath(import.meta.url)), '..'), 'vite', 'bin/vite.js', 'vite');
-
-const child = spawn(vite.command, vite.args, {
-  shell: vite.shell,
+const child = spawn(process.execPath, [vite], {
   stdio: 'inherit',
   env: { ...process.env, OPS_DEV_PORT: String(port) },
 });

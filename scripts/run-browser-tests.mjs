@@ -8,13 +8,9 @@ import process from 'node:process';
 import { chromium } from '@playwright/test';
 import { allocateNamedPort, worktreeRoot } from './dev-port.mjs';
 import { SPEC_DIR, parseShard, shardFiles } from './browser-shards.mjs';
+import { nodeBin } from './node-bin.mjs';
 
 const INSTALL_COMMAND = 'npx playwright install --only-shell chromium';
-
-function localPlaywrightBin(root) {
-  const bin = process.platform === 'win32' ? 'playwright.cmd' : 'playwright';
-  return join(root, 'node_modules', '.bin', bin);
-}
 
 function spawnPlaywright({ executable, cwd, env, args }) {
   return new Promise((resolveCode, reject) => {
@@ -81,13 +77,13 @@ export async function runBrowserTests({
   }
   try {
     return await spawnTest({
-      executable: localPlaywrightBin(root),
+      executable: process.execPath,
       cwd: root,
       env: {
         OPS_BROWSER_TEST_PORT: String(port),
         OPS_DEV_INSTANCE: `${basename(root)}-browser-test`,
       },
-      args: ['test', ...playwrightArgs],
+      args: [nodeBin(root, '@playwright/test/cli.js'), 'test', ...playwrightArgs],
     });
   } finally {
     if (listDir) rmSync(listDir, { recursive: true, force: true });
