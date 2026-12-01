@@ -102,7 +102,7 @@ export function scanForeignToOpen(bytes: Uint8Array, withMergeIndex = false): Op
     ...scan, stepElementLinks: scanElementLinks(index),
     ...(foreign ? { sourceSlots: scanSourceSlots(index, cls.foreignOrigin) } : {}),
     ...(foreign ? { foreignReferences: foreignReferences(index, cls.classes, bytes, cls.selection.inD) } : {}),
-    ...(foreign && withMergeIndex ? { mergeIndex: { data: index.indexData(), classification: cls } } : {}),
+    ...(foreign && withMergeIndex ? { mergeIndex: { data: StepIndex.dataOf(index), classification: cls } } : {}),
   };
 }
 

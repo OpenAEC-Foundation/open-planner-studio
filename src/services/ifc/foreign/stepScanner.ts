@@ -162,13 +162,13 @@ export class StepIndex {
     this.danglingRefCount = parts.danglingRefCount;
   }
 
-  indexData(): StepIndexData {
+  static dataOf(index: StepIndex): StepIndexData {
     return {
-      kind: this.#kind, start: this.#start, end: this.#end, entStart: this.#entStart, typeCode: this.#typeCode,
-      typeNames: this.#typeNames, idNum: this.#idNum, byNum: this.#byNum,
-      outOff: this.#outOff, outTarget: this.#outTarget, outArg: this.#outArg,
-      inOff: this.#inOff, inSource: this.#inSource, inArg: this.#inArg,
-      lineEnding: this.lineEnding, danglingRefCount: this.danglingRefCount,
+      kind: index.#kind, start: index.#start, end: index.#end, entStart: index.#entStart, typeCode: index.#typeCode,
+      typeNames: index.#typeNames, idNum: index.#idNum, byNum: index.#byNum,
+      outOff: index.#outOff, outTarget: index.#outTarget, outArg: index.#outArg,
+      inOff: index.#inOff, inSource: index.#inSource, inArg: index.#inArg,
+      lineEnding: index.lineEnding, danglingRefCount: index.danglingRefCount,
     };
   }
 

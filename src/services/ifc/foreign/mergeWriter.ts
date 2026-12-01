@@ -961,8 +961,10 @@ async function runMergeWriter(input: WriteIFCInput, source: IfcSource, probe: Op
   // O0: het domein zoals de lezer het uit de bron las (de verliesbewaking hieronder).
   const built0 = buildLines(pristine, () => {}, NOTHING_GONE, departuresOf(index, inD, undefined));
   if (baseline) {
-    const assignmentKeys = new Map(pristine.assignments.map(({ id, taskId, resourceId }, ordinal) =>
-      [`_asgn_${taskId}_${id}`, { ordinal, taskId, resourceId }] as const));
+    const assignmentKeys = new Map(pristine.assignments.map(({ id, taskId, resourceId }, ordinal) => {
+      const key: string = `_asgn_${taskId}_${id}`;
+      return [key, { ordinal, taskId, resourceId }] as const;
+    }));
     const stepIds = [...built0.idMap].map(([key, id]) => [assignmentKeys.get(key) ?? key, id]);
     const snapshot = JSON.stringify([
       plan.firstId, plan.projectSourceId, plan.appSourceId, [...keep], [...reserved], [...baselineHeads],
