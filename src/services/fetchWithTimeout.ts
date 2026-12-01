@@ -1,3 +1,5 @@
+import { withTimeout } from '@/services/asyncRetry';
+
 export class FetchTimeoutError extends Error {
   constructor(readonly url: string, readonly timeoutMs: number) {
     super(`geen antwoord binnen ${Math.ceil(timeoutMs / 1000)} s: ${url}`);
@@ -45,7 +47,7 @@ export async function readBodyBytes(res: Response, progress: () => void): Promis
   return bytes;
 }
 
-async function run<T>(
+function run<T>(
   url: string,
   init: FetchInit,
   ms: number,
@@ -53,26 +55,9 @@ async function run<T>(
   read: (res: Response, progress: () => void) => Promise<T>,
   fetchImpl: typeof fetch,
 ): Promise<T> {
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  let timer = setTimeout(abort, ms);
-  const progress = idle
-    ? () => { clearTimeout(timer); timer = setTimeout(abort, ms); }
-    : () => {};
-  const stopped = new Promise<never>((_, reject) => {
-    controller.signal.addEventListener('abort', () => reject(new Error('afgebroken')), { once: true });
-  });
-  try {
-    const work = (async () => {
-      const res = await fetchImpl(url, { ...init, signal: controller.signal });
-      progress();
-      return read(res, progress);
-    })();
-    return await Promise.race([work, stopped]);
-  } catch (err) {
-    if (controller.signal.aborted) throw new FetchTimeoutError(url, ms);
-    throw err;
-  } finally {
-    clearTimeout(timer);
-  }
+  return withTimeout(ms, () => new FetchTimeoutError(url, ms), async (signal, progress) => {
+    const res = await fetchImpl(url, { ...init, signal });
+    progress();
+    return read(res, progress);
+  }, idle);
 }

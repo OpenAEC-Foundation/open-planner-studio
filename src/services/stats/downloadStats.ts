@@ -1,4 +1,5 @@
 import { isRecord } from '@/utils/guards';
+import { createInFlightKeyed } from '@/services/asyncUtil';
 import { GITHUB_REPO } from '@/services/githubRepo';
 
 export const DOWNLOAD_STATS_URL = `https://raw.githubusercontent.com/${GITHUB_REPO}/stats/downloads.json`;
@@ -152,7 +153,7 @@ interface LoadResult extends CachedStats {
   fromCache: boolean;
 }
 
-const inflight = new Map<string, Promise<LoadResult>>();
+const inflight = createInFlightKeyed<string, LoadResult>();
 
 export async function loadDownloadStats(opts: LoadOptions = {}): Promise<LoadResult> {
   const now = opts.now ?? Date.now();
@@ -161,11 +162,7 @@ export async function loadDownloadStats(opts: LoadOptions = {}): Promise<LoadRes
   if (cached && !opts.force && isFresh(cached, now)) return { ...cached, fromCache: true };
 
   const url = opts.url ?? DOWNLOAD_STATS_URL;
-  const running = inflight.get(url);
-  if (running) return running;
-  const p = fetchAndCache(url, now, storage, opts.fetchImpl ?? fetch).finally(() => { inflight.delete(url); });
-  inflight.set(url, p);
-  return p;
+  return inflight.run(url, () => fetchAndCache(url, now, storage, opts.fetchImpl ?? fetch));
 }
 
 async function fetchAndCache(url: string, now: number, storage: StatsStorage | null, fetchImpl: typeof fetch): Promise<LoadResult> {
