@@ -1,9 +1,6 @@
-// Voet op elke pagina (issue #113): rapportvoorkeur in ops-reportSettings, naast de kopherhaling.
-// Bewaakt de default (aan — een uitgedeeld vel zonder legenda is onleesbaar), de round-trip door
-// de echte opslagroute en de tolerantie voor een ontbrekende of geprutste waarde (per veld terug op
-// de default; een opslag van vóór deze optie krijgt dus stil de nieuwe default en verliest niets).
 import './domStub';
 import { DEFAULT_REPORT_SETTINGS, loadReportSettings, patchReportSettings } from '@/utils/reportSettings';
+import { checkVoltooid } from './checkKit';
 
 const failures: string[] = [];
 const expect = (label: string, got: unknown, want: unknown) => {
@@ -34,3 +31,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log('OK report-footer-setting: voet-op-elke-pagina blijft bewaard en tolerant geladen');
+checkVoltooid();

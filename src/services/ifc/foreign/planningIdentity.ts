@@ -1,10 +1,6 @@
 import type { ImportResult } from '@/services/importTypes';
 import { ifcGuid128, ifcObjectSeed } from '../ifcWriter';
 
-/** Eén identiteitskoppeling voor alle vergelijkingen met heropende gegevens; alleen eenduidige resource-/bibliotheekkalender-ids.
- * Een botsende groep houdt haar interne ids en GUID-sleutels. Ook een bestaand id dat zelf zou verhuizen
- * blijft dan staan: geen doel mag een ander intern id overnemen, ook geen ongekoppelde verwijzing.
- */
 export function planningIdentities(input: ImportResult) {
   const candidates = [
     ...input.resources.map(r => ({ kind: 'res' as const, id: r.id })),
@@ -47,18 +43,26 @@ export function planningIdentities(input: ImportResult) {
   return { resource, calendar, guids };
 }
 
-/** Alleen interne resource-/bibliotheekkalender-ids wisselen bij de eerste heropening.
- * Vergelijk ze op hun IFC-objectidentiteit, inclusief verwijzingen en de bestaande GUID-kaart.
- * Geen object, veld, dubbel voorkomen of arrayvolgorde wordt hierdoor weggelaten.
- */
 export function planningIdentityInput<T extends ImportResult>(input: T): T {
   const ids = planningIdentities(input);
-  const resource = (id: string) => ids.resource.get(id) ?? id;
-  const calendar = (id: string) => ids.calendar.get(id) ?? id;
+  return withRenamedPlanningIds(input, {
+    resource: id => ids.resource.get(id) ?? id,
+    calendar: id => ids.calendar.get(id) ?? id,
+    ifcGlobalIds: ids.guids,
+  });
+}
+
+interface PlanningIdRenames {
+  readonly resource: (id: string) => string;
+  readonly calendar: (id: string) => string;
+  readonly ifcGlobalIds: Readonly<Record<string, string>>;
+}
+
+export function withRenamedPlanningIds<T extends ImportResult>(input: T, { resource, calendar, ifcGlobalIds }: PlanningIdRenames): T {
   const leveling = input.project.schedulingOptions?.leveling;
   return {
     ...input,
-    ifcGlobalIds: ids.guids,
+    ifcGlobalIds,
     resources: input.resources.map(r => ({ ...r, id: resource(r.id),
       ...(r.parentId !== undefined ? { parentId: resource(r.parentId) } : {}),
       ...(r.calendarId !== undefined ? { calendarId: calendar(r.calendarId) } : {}),

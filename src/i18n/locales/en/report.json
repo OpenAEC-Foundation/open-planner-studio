@@ -149,7 +149,7 @@
     "groupByType": "Group by resource type",
     "showAssignmentColumns": "Show units/day and curve",
     "columnsDropped": "The Units/d and Curve columns were left out: the table left too little room for the time axis. A larger paper size or landscape, a smaller font size or a narrower table gives more room.",
-    "emptyPeriod": "No tasks in the reporting period — choose another period or Project duration.",
+    "emptyPeriod": "No tasks in the custom period — choose other dates or turn off Custom period.",
     "outsidePeriod": "Outside the period:",
     "empty": "No resource assignments — assign resources to tasks first.",
     "resources": "Resources:",
@@ -196,7 +196,13 @@
       "includeCompleted": "Include completed tasks",
       "wbsLevel": "Level:",
       "wbsLevelAll": "Full WBS",
-      "includeActivities": "Show activities"
+      "includeActivities": "Show activities",
+      "taskSource": "Tasks:",
+      "taskSourceAll": "All tasks",
+      "taskSourceView": "As the view",
+      "taskSourceViewText": "With the filter of your current Gantt chart.",
+      "taskSourceLayout": "Layout: {{name}}",
+      "taskSourceLayoutUnresolved": "Layout (not read yet)"
     },
     "periodPresets": {
       "nextWeek": "Next week",
@@ -420,6 +426,12 @@
       "noProgressNote": "No progress entered yet: the actual curve is at 0%.",
       "riskHeading": "Tasks at risk: late or negative float",
       "riskEmpty": "No late tasks and no negative float."
+    },
+    "taskSource": {
+      "noteView": "{{shown}} of {{total}} activities, filtered as the view.",
+      "noteLayout": "{{shown}} of {{total}} activities, filtered with the layout ‘{{name}}’.",
+      "held_loading": "The layout for this report is still being read. The report and the PDF follow once its filter is known.",
+      "held_unreadable": "The layouts could not be read, so the filter for this report is unknown. Choose All tasks or another source under Tasks:, or reopen the report later."
     }
   },
   "reportFontFamily": {
@@ -465,7 +477,6 @@
     "pages_one": "{{count}} page",
     "pages_other": "{{count}} pages",
     "mm": "{{value}} mm",
-    "reportingPeriod": "Reporting period",
     "tasks": {
       "title": "Which tasks",
       "all": "All tasks",
@@ -646,6 +657,12 @@
       "chart": "Bars and timeline",
       "footer": "Legend and footer",
       "page": "Page"
+    },
+    "period": {
+      "hint": "Only tasks in this period are in the report. The timeline covers exactly the period; a bar that runs beyond it is cut off at the edge.",
+      "outside_one": "{{count}} task falls outside the period and is not in the report.",
+      "outside_other": "{{count}} tasks fall outside the period and are not in the report.",
+      "own": "Custom period"
     }
   },
   "customFont": {

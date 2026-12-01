@@ -21,6 +21,7 @@ import { convertTaskDurationUnit, parseTaskDurationInput } from '@/utils/taskDur
 import { profileCountsWorkdays } from '@/utils/taskDuration';
 import { parseLagInput } from '@/utils/lagFormat';
 import type { Sequence } from '@/types/sequence';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 
@@ -201,3 +202,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(`OK  check-docs-dagen-en-uren: ${checks} controles groen`);
+checkVoltooid();

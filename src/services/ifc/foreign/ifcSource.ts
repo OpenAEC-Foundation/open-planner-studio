@@ -13,7 +13,14 @@
  * `opened` (vervolg-PR van #867): een verwijzing naar het domein van het document zoals het na openen was.
  */
 import type { WriteIFCInput } from '../ifcWriter';
+import type { ForeignChange, ForeignReferences } from './changeList';
+import type { Detached } from './detached';
+import type { TaskElementLinks } from './elementLinks';
+import type { SourceSlots } from './sourceSlots';
 import type { StepIndex } from './stepScanner';
+import type { UnusedKeysOfTask } from './unusedKeysOfTask';
+
+export type { UnusedKeysOfTask } from './unusedKeysOfTask';
 
 /** Eén gecontroleerde schrijfvoorbereiding, nog zonder bestandsschrijf of documentwijziging.
  * Pas na geslaagde opslag legt de aanroeper `source` en de letterlijke kalender-ids vast.
@@ -26,6 +33,7 @@ export interface PreparedIfcWrite {
   readonly literalCalendarIds: readonly string[];
   /** Ruimte voor PR 6: een bewaarde uitvoerindex. Deze PR bewaart/hergebruikt hem nog niet. */
   readonly outputIndex?: StepIndex;
+  readonly foreignChanges?: readonly ForeignChange[];
 }
 
 export interface IfcSource {
@@ -46,6 +54,11 @@ export interface IfcSource {
   readonly stepIds: Readonly<Record<string, number>>;
   /** Properties in een eigen pset (of property-templates in een eigen template) die de lezer niet leest (stukken). */
   readonly foreignMembers: readonly number[];
+  readonly elementLinks: TaskElementLinks;
+  readonly unusedKeys?: readonly UnusedKeysOfTask[];
+  readonly sourceSlots?: SourceSlots;
+  readonly foreignReferences?: ForeignReferences;
+  readonly detached?: Detached;
   /** Is er een vreemd deel: een entiteit die niet P is (§3)? */
   readonly foreign: boolean;
   /** Aantal entiteiten dat niet P is (C, A en V), voor de melding van §4.15. */

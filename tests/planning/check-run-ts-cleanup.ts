@@ -1,9 +1,9 @@
-// De TS-runner ruimt uitsluitend zijn eigen bundelmap op, ook na build- en uitvoerfouten.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkVoltooid } from './checkKit';
 
 let passed = 0;
 let failed = 0;
@@ -11,7 +11,6 @@ function check(ok: boolean, label: string) {
   if (ok) { passed++; console.log('OK', label); }
   else { failed++; console.error('XX', label); }
 }
-// run.sh bundelt naast deze bron; de aanroeper hoeft niet in de repository te staan.
 const root = fileURLToPath(new URL('../../', import.meta.url)).replace(/[\\/]$/, '');
 const dir = mkdtempSync(join(tmpdir(), 'ops-runts-check-'));
 function run(name: string, source: string | null, args: string[] = []) {
@@ -51,3 +50,4 @@ try {
 }
 console.log(passed + ' groen, ' + failed + ' rood');
 if (failed) process.exit(1);
+checkVoltooid();

@@ -3,26 +3,17 @@ import type { Task } from '@/types/task';
 import { flattenOrder } from '@/utils/wbs';
 import { signedWorkDaysBetween } from '@/engine/variance';
 import { descendantLeaves, isSummaryProgressDerived, summaryProgressOf } from '@/engine/scheduler/summaryProgress';
+import { MS_PER_DAY, dayOf, parseDate, parseInstant } from '@/utils/dateUtils';
+import { isDateOnly } from '@/engine/calendar/workdayRules';
+import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
+import { isLeafTask } from '@/utils/taskHierarchy';
+import { latestFinish } from '@/utils/taskDates';
+import { projectTasksOf } from './reportTaskScope';
 import {
-  type ReportContext, durationDays, durationMeasure, taskHoursPerDay, makeEngineCache, progressState,
+  type ReportContext, round1, durationDays, durationMeasure, taskHoursPerDay, makeEngineCache, progressState,
   taskDepths, taskFinish, taskStart,
 } from './reportCommon';
 
-/**
- * WBS-/projectsamenvatting: de planning opgerold per WBS-element tot
- * een instelbaar niveau — het managementoverzicht.
- *
- * Aggregatieregels (met de duurgewogen voortgang als enige methode — resource-/kostgewogen vraagt
- * data die dit project niet per taak heeft):
- * - start/einde van een verzameltaak: de rollup uit de laatste berekening (min/max over de
- *   kinderen, `applyCpmResult`), dus identiek aan wat de Gantt toont;
- * - baseline-start/-einde: min/max over de nakomelingen in de actieve baseline;
- * - voortgang: Σ(duur × completion) / Σ(duur) over de bladnakomelingen — de gedeelde helper
- *   `summaryProgressOf` (summaryProgress.ts), dezelfde die `applyCpmResult` op de fase wegschrijft;
- * - minimale speling en de tellingen: over de bladnakomelingen.
- * `level` telt vanaf 1 (hoofdniveau); `maxLevel` 0 = de hele boom. Met `includeActivities`
- * verschijnen de bladtaken zelf ook, onder hun ouder.
- */
 export interface WbsSummaryRow {
   taskId: string;
   level: number;
@@ -34,12 +25,9 @@ export interface WbsSummaryRow {
   baselineStart?: string;
   baselineFinish?: string;
   durationDays: number;
-  /** De duur van een activiteit in haar maat (B8); ontbreekt bij een verzamelrij (die toont werkdagen). */
   duration?: MeasuredDuration;
-  /** De werktijd per dag van de taakkalender, voor Duurweergave onder P6 en MSP. */
   hoursPerDay: number;
   completion: number;
-  /** Werkdagen, getekend (+ = later dan de baseline). */
   finishVarianceDays?: number;
   minTotalFloat: number;
   isCritical: boolean;
@@ -47,7 +35,6 @@ export interface WbsSummaryRow {
 }
 
 export interface WbsSummaryOptions {
-  /** 0 = alle niveaus. */
   maxLevel: number;
   includeActivities: boolean;
 }
@@ -59,12 +46,11 @@ export interface WbsSummaryResult {
 
 export function computeWbsSummary(ctx: ReportContext, opts: WbsSummaryOptions): WbsSummaryResult {
   const byId = new Map(ctx.tasks.map(t => [t.id, t]));
+  const projectById = ctx.scope ? new Map(projectTasksOf(ctx).map(t => [t.id, t])) : null;
   const depths = taskDepths(ctx.tasks);
   const baseMap = new Map(ctx.baseline ? ctx.baseline.tasks.map(b => [b.taskId, b]) : []);
   const projectEngine = makeEngineCache(ctx).project;
 
-  // Bladnakomelingen per taak, gememoiseerd en cyclusvast — dezelfde verzameling als de
-  // voortgangsrollup van `applyCpmResult` (`descendantLeaves`, summaryProgress.ts).
   const leafCache = new Map<string, Task[]>();
   const workDays = (l: Task) => durationDays(ctx, l);
 
@@ -84,15 +70,15 @@ export function computeWbsSummary(ctx: ReportContext, opts: WbsSummaryOptions): 
       const b = baseMap.get(l.id);
       if (b) {
         if (!bStart || b.start < bStart) bStart = b.start;
-        if (!bFinish || b.finish > bFinish) bFinish = b.finish;
+        bFinish = bFinish ? latestFinish([bFinish, b.finish]) : b.finish;
       }
     }
-    const start = taskStart(t);
-    const finish = taskFinish(t);
-    // Voortgang: dezelfde helper als de verzameltaak-rollup, met dezelfde uitzonderingen — een
-    // handmatig geplande fase, of het hele document in "datums zoals opgeslagen", toont de opgeslagen
-    // waarde. Zo zegt het rapport altijd hetzelfde getal als Tabel, tooltip, PDF en MCP.
-    const completion = isSummary && (!isSummaryProgressDerived(t) || ctx.datesAsRecorded)
+    const spanLeaves = isSummary && projectById ? leafDescendants(t, byId) : [];
+    const partial = isSummary && !!projectById && leafDescendants(t, projectById).length !== spanLeaves.length;
+    const span = partial ? leafSpan(spanLeaves) : undefined;
+    const start = span?.start ?? taskStart(t);
+    const finish = span?.finish ?? taskFinish(t);
+    const completion = isSummary && !partial && (!isSummaryProgressDerived(t) || ctx.datesAsRecorded)
       ? Math.round(Math.min(1, Math.max(0, t.time.completion)) * 1000) / 1000
       : summaryProgressOf(leaves, workDays).completion;
     if (isSummary) elements++; else activities++;
@@ -106,9 +92,7 @@ export function computeWbsSummary(ctx: ReportContext, opts: WbsSummaryOptions): 
       finish,
       baselineStart: bStart,
       baselineFinish: bFinish,
-      // De rollup meet de fase al in de projectkalender, inclusief dagdelen. Een tweede,
-      // inclusieve dagtelling zou van een halve dag weer een hele dag maken.
-      durationDays: isSummary ? Math.max(0, t.time.scheduleDuration) : durationDays(ctx, t),
+      durationDays: span ? spanWorkDays(projectEngine, span) : isSummary ? Math.max(0, t.time.scheduleDuration) : durationDays(ctx, t),
       ...(isSummary ? {} : { duration: durationMeasure(t) }),
       hoursPerDay: taskHoursPerDay(ctx, t),
       completion,
@@ -124,4 +108,37 @@ export function computeWbsSummary(ctx: ReportContext, opts: WbsSummaryOptions): 
     });
   }
   return { rows, counts: { elements, activities } };
+}
+
+function leafDescendants(root: Task, byId: ReadonlyMap<string, Task>): Task[] {
+  const out: Task[] = [];
+  const seen = new Set<string>([root.id]);
+  const stack: Task[] = [root];
+  while (stack.length) {
+    const t = stack.pop()!;
+    for (const id of t.childIds) {
+      const c = byId.get(id);
+      if (!c || seen.has(c.id)) continue;
+      seen.add(c.id);
+      if (isLeafTask(c)) out.push(c); else stack.push(c);
+    }
+  }
+  return out;
+}
+
+function leafSpan(leaves: readonly Task[]): { start: string; finish: string } | undefined {
+  let start: string | undefined;
+  for (const l of leaves) {
+    const s = taskStart(l);
+    if (s && (!start || s < start)) start = s;
+  }
+  const finish = latestFinish(leaves.map(taskFinish));
+  return start && finish ? { start, finish } : undefined;
+}
+
+function spanWorkDays(eng: CalendarEngine, span: { start: string; finish: string }): number {
+  if (!eng.isHourMode) return eng.workDaysBetween(parseDate(dayOf(span.start)), parseDate(dayOf(span.finish)));
+  const from = isDateOnly(span.start) ? parseDate(span.start) : parseInstant(span.start);
+  const to = isDateOnly(span.finish) ? new Date(parseDate(span.finish).getTime() + MS_PER_DAY) : parseInstant(span.finish);
+  return to > from ? round1(eng.workMinutesBetween(from, to) / (eng.hoursPerDay * 60)) : 0;
 }

@@ -76,7 +76,7 @@
     "xmlUnknownSchedule": "Unknown XML schedule format. Open an MS Project XML (Project) or Primavera P6 XML (APIBusinessObjects).",
     "mppEncrypted": "This .mpp file is password-protected. In MS Project, export it as XML (File → Save As → XML) and open that file.",
     "saveFailed": "Failed to save",
-    "ifcForeignSaveBlocked": "This file contains a building model; saving is not possible yet.",
+    "ifcForeignSaveBlocked": "This file contains a building model or data from another program; saving is not possible yet.",
     "ifcForeignTargetSave": "This file contains a building model or data from another program. Choose another file to save to.",
     "ifcForeignTargetExport": "This file contains a building model or data from another program. Choose another file to export to.",
     "ifcExportChangedWhileWaiting": "The schedule changed while the export was waiting for another save. Nothing was exported. Export again.",
@@ -361,7 +361,7 @@
     "reportFontMissing": "Your own font {{name}} is no longer on this device. The report uses Inter again.",
     "layoutsNotSaved": "The layouts could not be saved. Nothing was changed. Please try again.",
     "ifcForeignOpenSchema": "This IFC file contains data from another application and has an unknown or missing schema. Opening was stopped to prevent data loss when saving.",
-    "ifcForeignOpenTooLarge": "This IFC file is larger than {{limit}} MB. An IFC file with a building model or with data from another application can be opened up to {{limit}} MB.",
+    "ifcForeignOpenLarge": "This file is larger than {{limit}} MB. Saving can fail because memory runs out. Recent changes can then be lost.",
     "ifcForeignOpenUnsafe": "This IFC file cannot be classified safely. Opening was stopped to prevent data loss when saving.",
     "ifc2x3PlanningOnly": "IFC2X3 was opened as a schedule. Data from other applications will not be included when saving.",
     "ifcForeignReplaceBlocked": "Not saved. This is the file you have open. Use Save to update it, or Save As with a new name for a copy.",
@@ -377,6 +377,14 @@
     "ifcForeignTargetOpenInTab": "Not saved. This file is open in another tab. Close that tab or choose another name.",
     "exportTargetOpenInTab": "Not exported. This file is open in another tab. Close that tab or choose another name.",
     "exportTargetOpenDocument": "Not exported. This file is open in a tab. Choose another name, or close that tab first.",
+    "exportTargetOwnFile": "Not exported. This is the file of this schedule. Use Save to update it, or export to another name.",
+    "exportReplaceNewTargetOnly": "Not exported. This file cannot be replaced safely here. The file has not changed. Export to a new name.",
+    "exportReplaceTargetChanged": "Not exported. The file was changed by another program in the meantime and has not been replaced. Export again.",
+    "exportReplaceTargetGone": "Not exported. The file was moved or deleted, or can no longer be read. Export again.",
+    "exportReplaceNotRecorded": "Not exported. The file cannot be replaced safely right now, because crash recovery cannot be updated. The file has not changed. Export to a new name.",
+    "exportReplaceFailed": "Not exported. The file could not be replaced. Try exporting again, or export to a new name.",
+    "exportReplaceTargetTaken": "Not exported. While exporting, another program put a new file at {{target}}. There are now three files: that new file at {{target}}, the export in {{temp}} and the previous version in {{previous}}.",
+    "exportReplacePreviousStranded": "Not exported, and the previous version of the file could not be put back. It is now in {{previous}}.",
     "ifcForeignPlaceUnknown": "The app does not know whether the file was saved correctly: something changed in the folder while saving. Your changes are still in the app. Check whether the file is correct, or save again under a new name.",
     "ifcForeignReplaceOtherVersion": "Another program changed {{file}} while the app was saving it. That version has been kept as {{copy}}.",
     "ifcForeignReplaceUnsavedCopy": "An earlier save of {{file}} did not finish. The schedule that was being saved is in {{copy}}. Delete that file if you no longer need it.",
@@ -386,6 +394,13 @@
     "ifcForeignReplaceLeftOver": "This file was left from an interrupted save of {{file}}: {{path}}. Check whether you still need it.",
     "ifcSourceCopyFailed": "The schedule is being saved for crash recovery, but the building model copy could not be saved. The building model may be missing after a crash. Save your work yourself as a complete IFC file.",
     "ifcForeignSourceMissing": "File not saved. The building model or data from another program could not be found. Use Save As to save only the schedule in a new file. Open the original IFC file to work with the complete file again.",
+    "ifcForeignSourceMissingFlagOff": "File not saved. The building model or data from another program could not be found. The schedule stays open in the app.",
+    "foreignLinksDropped_one": "{{count}} IFC item outside the schedule referred to what you deleted. If you save the schedule like this, it will be adjusted or removed.",
+    "foreignLinksDropped_other": "{{count}} IFC items outside the schedule referred to what you deleted. If you save the schedule like this, they will be adjusted or removed.",
+    "foreignChangesWritten_one": "{{file}}: {{count}} IFC item outside the schedule referred to something that was deleted from the schedule. It was adjusted or removed when saving.",
+    "foreignChangesWritten_other": "{{file}}: {{count}} IFC items outside the schedule referred to something that was deleted from the schedule. They were adjusted or removed when saving.",
+    "foreignChangesDownloaded_one": "{{file}} (download): {{count}} IFC item outside the schedule referred to something that was deleted from the schedule. It was adjusted or removed in the download.",
+    "foreignChangesDownloaded_other": "{{file}} (download): {{count}} IFC items outside the schedule referred to something that was deleted from the schedule. They were adjusted or removed in the download.",
     "taskTypeRenameNameTaken": "In this project the name stays “{{oldName}}”: another work category in this project is already called “{{takenName}}”.",
     "otherWork": {
       "durationDays_one": "The task now takes {{days}} day.",
@@ -502,7 +517,11 @@
     "demoTopbarAnimation": "Demo: top bar animation",
     "demoTopbarAnimationHint": "A gentle orange shimmer across the top bar. Demonstrates how an experimental toggle works.",
     "ifcForeignContent": "Open IFC with a building model",
-    "ifcForeignContentHint": "Also opens an IFC file with a building model or data from other programs. You can use Save As to a new file, save to the site, download in the browser and Export → IFC, also without the building model or with the resource library alongside (then with the schedule only). In Chrome and Edge, Save also saves the opened file itself. If another program changes this file exactly while saving, that change can be lost. In the desktop app, Save also saves the opened file itself if it is in your home folder. If another program changed the file in the meantime, saving stops or the app keeps that version as a separate copy next to the file; only a change at exactly the same moment can still be lost. Save As over another existing file in your home folder replaces that file in the same way, also when that file itself contains a building model or data from another program. A schedule without a building model can replace such a file too. The app does not replace a file it cannot read or a file with a second name (a link). Just before replacing, the app compares the file with the version it read after your choice: if it changed, saving stops and the file stays as it is. If the version the app moved aside turns out to be different after all, the app keeps it as a separate copy next to the file, with a message. Recovering the building model after a crash requires access to the original file or a saved copy in the browser.",
+    "ifcForeignContentHint": "Also opens an IFC file with a building model or data from other programs. You can use Save As to a new file, save to the site, download in the browser and Export → IFC, also without the building model or with the resource library alongside (then with the schedule only). In Chrome and Edge, Save also saves the opened file itself. If another program changes this file exactly while saving, that change can be lost. In the desktop app, Save also saves the opened file itself if it is in your home folder. If another program changed the file in the meantime, saving stops or the app keeps that version as a separate copy next to the file; only a change at exactly the same moment can still be lost. Save As over another existing file in your home folder replaces that file in the same way, also when that file itself contains a building model or data from another program. A schedule without a building model can replace such a file too. Export → IFC replaces an existing file you choose in the dialog in the same way, except the schedule's own file. The app does not replace a file it cannot read or a file with a second name (a link). Just before replacing, the app compares the file with the version it read after your choice: if it changed, saving stops and the file stays as it is. If the version the app moved aside turns out to be different after all, the app keeps it as a separate copy next to the file, with a message. Recovering the building model after a crash requires access to the original file or a saved copy in the browser.",
+    "foreignChangesQuestion": "Ask before saving when IFC items outside the schedule are removed",
+    "foreignChangesQuestionHint": "For a file with a building model. When off, the app saves right away and reports the number afterwards.",
+    "ifcx": "Open and save IFCX",
+    "ifcxHint": "Opens and saves IFCX schedules. You can open a model from another program with local building elements and no scheduling data to start a separate schedule file. Save that schedule manually as IFCX to keep the model reference and the links to building elements. Crash recovery keeps the model references and element links. Once the schedule has its own writable IFCX file, you can turn on Auto-save. On desktop, Save As lets you choose between IFC and IFCX. IFCX is under development. A later version may refuse a file you save today. Use Export → IFC to keep a P6 source archive (XER) or an embedded resource library.",
     "tourHint": "Take the app's introductory tour again.",
     "theme": "Theme",
     "themeHint": "The interface's colour scheme.",
@@ -654,6 +673,7 @@
       "mixedDayHour": "hours, days, duration unit, hourly scheduling",
       "dissolveSummaryMode": "dissolve, summary task, phase, subtasks, chain, relationships",
       "formatNotices": "explanation, notice, import, open, XER, MPP, P6, MS Project, CSV",
+      "foreignChangesQuestion": "save, ask, building model, IFC, link",
       "aiMode": "AI, MCP, assistant, Claude, bridge, connection",
       "aiAutostart": "AI, MCP, bridge, startup, automatic",
       "debugTerminal": "debug, log, terminal, console, troubleshooting",
@@ -780,6 +800,7 @@
     "closeTitle": "Unsaved changes",
     "closeBody": "'{{name}}' has changes that haven't been saved yet.",
     "dontSave": "Don't save",
+    "changedOnDisk": "{{name}} was changed outside this tab. This tab still shows the earlier version. Close this tab and open the file again to see the new version.",
     "stillSaving": "Still saving…"
   },
   "feedback": {
@@ -914,6 +935,7 @@
       "scheduleError": "The schedule could not be calculated: {{message}}",
       "missedDeadline": "Deadline {{deadline}} missed — early finish {{finish}}",
       "violatedConstraint": "Constraint {{constraint}} is overridden by the logic (negative float)",
+      "constraintLogicConflict": "Constraint {{constraint}} conflicts with the scheduling logic",
       "externalSuccessorViolatedSF": "Too tight for external successor {{task}} ({{project}}, {{relation}}): it finishes no later than {{anchor}}, this task starts only on {{own}}",
       "externalSuccessorViolatedFF": "Too tight for external successor {{task}} ({{project}}, {{relation}}): it finishes no later than {{anchor}}, this task finishes only on {{own}}",
       "externalSuccessorViolatedSS": "Too tight for external successor {{task}} ({{project}}, {{relation}}): it starts no later than {{anchor}}, this task starts only on {{own}}",
@@ -1194,6 +1216,7 @@
       "country": "Country",
       "region": "Region",
       "regionNone": "National",
+      "regionFederal": "Federal",
       "bouwvakLabel": "Construction holiday",
       "bouwvak": {
         "none": "None",
@@ -1221,7 +1244,17 @@
       "AT": "Austria",
       "CH": "Switzerland",
       "US": "United States",
+      "CA": "Canada",
       "BO": "Bolivia",
+      "ES": "Spain",
+      "IT": "Italy",
+      "PL": "Poland",
+      "PT": "Portugal",
+      "CZ": "Czechia",
+      "SE": "Sweden",
+      "DK": "Denmark",
+      "NO": "Norway",
+      "FI": "Finland",
       "none": "No holidays"
     },
     "preset": {
@@ -1340,6 +1373,7 @@
       "activeLayout": "Layout",
       "none": "(none)",
       "builtinResourceDiagram": "Resource diagram",
+      "builtinHideCompleted": "Hide completed",
       "newTitle": "New layout",
       "editTitle": "Edit layout",
       "icon": "Icon",
@@ -2056,13 +2090,61 @@
   "ifcExportWithoutModel": {
     "option": "Without building model",
     "title": "Export without building model?",
-    "body": "The new file will contain only the schedule. The building model and data from another program are not included. The open file will remain unchanged. Do you want to continue?",
-    "bodyWithPool": "The project file will contain only the schedule; the resource library goes into a second file. The building model and data from another program are not included. The open file will remain unchanged. Do you want to continue?",
+    "body": "The new file will contain only the schedule, with all tasks of your schedule. The building model and the other program's data are not included: the links between tasks and model elements, that program's work schedules and baselines, its property values and its origin (owner history). The open file will remain unchanged. Do you want to continue?",
+    "bodyWithPool": "The project file will contain only the schedule, with all tasks of your schedule; the resource library goes into a second file. The building model and the other program's data are not included: the links between tasks and model elements, that program's work schedules and baselines, its property values and its origin (owner history). The open file will remain unchanged. Do you want to continue?",
     "continue": "Export",
     "cancel": "Cancel"
   },
   "replaceCopy": {
     "otherProgram": "version from another program {{when}}",
     "unsavedSchedule": "unsaved schedule {{when}}"
+  },
+  "ifcx": {
+    "open": {
+      "foreign": "The app cannot open this IFCX file as a schedule or building model.",
+      "newer": "This IFCX file has a newer version than this app knows. Open it with a newer version of Open Planner Studio.",
+      "unsupportedVersion": "This IFCX file has an IFCX version this app does not support, so it does not open.",
+      "invalid": "The IFCX file contains invalid data and cannot be opened.",
+      "notIfcx": "This file is not an IFCX file.",
+      "noPlanning": "This IFCX file contains no supported scheduling data or local building elements."
+    },
+    "writeRefused": "The IFCX file was not written. This schedule contains data that the app does not yet keep in IFCX, or the check after writing found a difference. Keep the schedule with Export → IFC.",
+    "flagOff": "This is an IFCX file. Turn on the experimental feature Open and save IFCX to save it, or save the schedule as IFC with Save As.",
+    "nameMismatch": "This name does not match the file format of the schedule. Choose a name ending in .ifc for IFC or .ifcx for IFCX. Nothing was written to this file.",
+    "saveAs": {
+      "title": "Save as IFCX",
+      "planOnlyBody": "The IFCX file contains only the schedule, without the building model and without data from other programs. The open IFC file does not change. After saving, you continue working in the IFCX file.",
+      "planOnlyContinue": "Save schedule only",
+      "xerArchiveBody": "The P6 source archive is not included in IFCX. The schedule itself is. The open file does not change. After saving, you continue working in the IFCX file, without the source archive.",
+      "xerArchiveContinue": "Continue",
+      "cancel": "Cancel",
+      "ifcWithoutLinksBody": "The IFC file contains only the schedule. It omits the model reference and the links to building elements. The model and the previously saved IFCX schedule stay unchanged. You will continue working in the IFC file."
+    },
+    "fileDropRefused": "Not opened: {{names}}. The app only opens IFC, IFCX, XML, MPP, XER and CSV.",
+    "planSuffix": "schedule",
+    "model": {
+      "opened": "New schedule for {{file}}. The model stays unchanged.",
+      "unchecked": "The model {{file}} is missing or has changed. The element links are unchecked.",
+      "saveAsIfc": "Save this schedule as IFCX to keep its model references.",
+      "ifcExportLoss": "The model reference and element links stay in the IFCX schedule. The IFC export omits them."
+    },
+    "import": {
+      "opened": "Opened the schedule from {{file}}. Saving creates a separate schedule file.",
+      "origin": "Source listed in the file header: {{origin}}.",
+      "leftBehind": "Only in {{file}}: {{items}}.",
+      "workplans": "Other work plans in the source file ({{total}}): {{paths}}.",
+      "manual": "Tasks switched to manual scheduling because a date changed: {{total}}.",
+      "noTasks": "No supported scheduling data found."
+    }
+  },
+  "foreignChangesQuestion": {
+    "title": "Save to {{file}}",
+    "titleNew": "Save As",
+    "body_one": "{{count}} IFC item outside the schedule refers to something that was deleted from the schedule. Saving will adjust or remove it.",
+    "body_other": "{{count}} IFC items outside the schedule refer to something that was deleted from the schedule. Saving will adjust or remove them.",
+    "bodyNew_one": "{{count}} IFC item outside the schedule refers to something that was deleted from the schedule. It will be adjusted or removed in the new file. The file you opened does not change.",
+    "bodyNew_other": "{{count}} IFC items outside the schedule refer to something that was deleted from the schedule. They will be adjusted or removed in the new file. The file you opened does not change.",
+    "dontAskAgain": "Don't ask again",
+    "dontAskAgainHint": "You can turn this back on in Settings → Notices."
   }
 }

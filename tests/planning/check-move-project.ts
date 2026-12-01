@@ -24,6 +24,7 @@ import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { collectScheduleWarnings } from '@/engine/scheduler/scheduleWarnings';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 const diffs: string[] = [];
@@ -439,14 +440,14 @@ eq('156 de verschuiving is echt aangekomen (geen toevallig gelijke waarden)',
     constraint: { type: 'MSO', date: '2026-06-08', hard: true },
   });
   S().addSequence({ predecessorId: pre, successorId: pinnedTask, type: 'FINISH_START', lagDays: 0 });
-  const external = (anchorDate: string, taskId: string, sourceVersion: string, anchorReadAt: string) => ({
+  const external = (anchorDate: string, taskId: string, sourceVersion: string, anchorReadAt: string, siteFileId: string) => ({
     direction: 'predecessor' as const, relType: 'FS' as const, lagDays: 0, anchorDate, sourceMissing: false,
     sourceVersion, anchorReadAt,
     sourceRef: { projectId: 'leverancier', projectName: 'Leverancier', taskId,
-      filePath: '/projecten/leverancier.ifc', siteFileId: 'bronbestand-48' },
+      siteFileId },
   });
-  S().addExternalLink(pinnedTask, external('2026-06-05T16:00', 'l-1', '48', '2026-05-27T09:30:00.000Z'));
-  S().addExternalLink(pinnedTask, external('2026-05-29T16:00', 'l-2', '47', '2026-05-26T08:15:00.000Z'));
+  S().addExternalLink(pinnedTask, external('2026-06-05T16:00', 'l-1', '48', '2026-05-27T09:30:00.000Z', 'bronbestand-48'));
+  S().addExternalLink(pinnedTask, external('2026-05-29T16:00', 'l-2', '47', '2026-05-26T08:15:00.000Z', 'bronbestand-47'));
   S().runCPM();
   const violated = () => S().cpmResult?.violatedConstraintTaskIds ?? [];
   const warnedTasks = () => collectScheduleWarnings({
@@ -457,7 +458,7 @@ eq('156 de verschuiving is echt aangekomen (geen toevallig gelijke waarden)',
     [l.sourceRef.taskId, l.sourceVersion, l.anchorReadAt, l.sourceRef.siteFileId]);
   const expectedProvenance = [
     ['l-1', '48', '2026-05-27T09:30:00.000Z', 'bronbestand-48'],
-    ['l-2', '47', '2026-05-26T08:15:00.000Z', 'bronbestand-48'],
+    ['l-2', '47', '2026-05-26T08:15:00.000Z', 'bronbestand-47'],
   ];
   const montageStart = () => S().tasks.find(t => t.id === pinnedTask)!.time.earlyStart;
   eq('160 opzet: Montage start op de pin, ma 8 juni 07:00', montageStart(), '2026-06-08T07:00');
@@ -584,6 +585,7 @@ eq('156 de verschuiving is echt aangekomen (geen toevallig gelijke waarden)',
 // ── Uitslag ──────────────────────────────────────────────────────────────────
 if (diffs.length === 0) {
   console.log(`OK  move-project-check: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  move-project-check: ${diffs.length} afwijking(en) van ${checks}`);
