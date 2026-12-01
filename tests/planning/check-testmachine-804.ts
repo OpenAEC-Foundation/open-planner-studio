@@ -73,6 +73,18 @@ function bronVan(pad: string): BronKern {
   return { bytes, classes: classify(scanStep(bytes)).classes };
 }
 
+function vreemdeStukken(b: BronKern): Set<string> {
+  const si = scanStep(b.bytes);
+  const vreemd = new Set<string>();
+  for (let i = 0; i < si.count; i++) if (si.isEntity(i) && b.classes[i] >= 2) vreemd.add(latin1(b.bytes.subarray(si.start(i), si.end(i))).trim());
+  return vreemd;
+}
+
+function ruilIds(tekst: string, vreemd: ReadonlySet<string>, a: string, c: string, gidA: string, gidC: string): string {
+  return tekst.split('\n').map(regel => vreemd.has(regel.trim()) ? regel
+    : regel.replace(/#(\d+)(?!\d)/g, (m, n: string) => (n === a ? `#${c}` : n === c ? `#${a}` : m)).split(`'${gidA}'`).join('\u0000').split(`'${gidC}'`).join(`'${gidA}'`).split('\u0000').join(`'${gidC}'`)).join('\n');
+}
+
 function vindRelatie(bron: BronKern): { index: StepIndex; i: number; pRef: number } | null {
   const index = scanStep(bron.bytes);
   for (let i = 0; i < index.count; i++) {
@@ -1814,9 +1826,7 @@ async function main(): Promise<void> {
   await check('R14.1 orakel 2 vergelijkt de uitgaande verwijzingen van een vreemd stuk op identiteit, niet op STEP-id (review ronde 14)', () => metMap(async map => {
     const pad = join(root, 'tests/fixtures/ifc-foreign/council/r5sol-onbekende-property.ifc');
     const b = bronVan(pad);
-    const si = scanStep(b.bytes);
-    const vreemd = new Set<string>();
-    for (let i = 0; i < si.count; i++) if (si.isEntity(i) && b.classes[i] >= 2) vreemd.add(latin1(b.bytes.subarray(si.start(i), si.end(i))).trim());
+    const vreemd = vreemdeStukken(b);
     const product = "#905=IFCRELASSIGNSTOPRODUCT('3O2Fr$t4X7Zf8NOew3FLOH',#903,$,$,(#57),$,#904);";
     assert.ok(vreemd.has(product), 'de productrelatie is een vreemd stuk');
     const taak: EditSpec = { tool: 'planner_add_tasks', args: { tasks: [{ tempId: 'tmp-r14', name: 'Tweede taak', duration: 2, durationUnit: 'days' }] } };
@@ -1830,8 +1840,7 @@ async function main(): Promise<void> {
     const hoofd = taken.find(t => t.gid === 'urgPb5NfMvjfZ9SFNfwJQl');
     const tweede = taken.find(t => t.gid !== 'urgPb5NfMvjfZ9SFNfwJQl');
     assert.ok(taken.length === 2 && hoofd?.id === '57' && tweede, `taken in de uitvoer: ${JSON.stringify(taken)}`);
-    const ruil = (tekst: string, a: string, c: string, gidA: string, gidC: string) => tekst.split('\n').map(regel => vreemd.has(regel.trim()) ? regel
-      : regel.replace(/#(\d+)(?!\d)/g, (m, n: string) => (n === a ? `#${c}` : n === c ? `#${a}` : m)).split(`'${gidA}'`).join('\u0000').split(`'${gidC}'`).join(`'${gidA}'`).split('\u0000').join(`'${gidC}'`)).join('\n');
+    const ruil = (tekst: string, a: string, c: string, gidA: string, gidC: string) => ruilIds(tekst, vreemd, a, c, gidA, gidC);
     const geruild = oraakel2(b, latin1Bytes(ruil(uit, hoofd.id, tweede.id, 'x', 'y')));
     assert.ok(!geruild.ok && geruild.ontbrekend + geruild.gewijzigd + geruild.nieuw === 0 && geruild.losgemaakt === 1 && geruild.aangehecht === 1,
       `de STEP-ids van de twee taken geruild, #905 bytegelijk, elk verschil één keer gemeld: ${geruild.diffKind} ${geruild.voorbeelden.join(' | ')}`);
@@ -1884,7 +1893,78 @@ async function main(): Promise<void> {
     const klein = model(500), groot = model(2000);
     console.log(`  orakel 2 op 500 en 2000 vreemde muren in één relatie: ${klein} en ${groot} stappen`);
     assert.ok(groot <= 4.5 * klein, `vier keer zoveel muren mag hooguit ruim vier keer zoveel werk geven: ${klein} -> ${groot}`);
+    const basis = latin1(readFileSync(join(root, 'tests/fixtures/ifc-foreign/eigen-plus-model.ifc')));
+    const punten = (n: number) => {
+      const regels: string[] = [];
+      for (let k = 0; k < n; k++) regels.push(`#${900000 + k}=IFCCARTESIANPOINT((0.,0.,0.));`, `#${950000 + k}=IFCPOLYLINE((#${900000 + k}));`);
+      const tekst = vervangEens(basis, '\nENDSEC;\nEND-ISO-10303-21;', `\n${regels.join('\n')}\nENDSEC;\nEND-ISO-10303-21;`);
+      const bytes = latin1Bytes(tekst);
+      const b = { bytes, classes: classify(scanStep(bytes)).classes };
+      const res = oraakel2(b, bytes);
+      assert.ok(res.vanToepassing && res.ok, `${n} gelijke punten: ${res.voorbeelden.join(' | ')}`);
+      return res.werk;
+    };
+    const p2 = punten(2000), p8 = punten(8000), p16 = punten(16000);
+    console.log(`  orakel 2 op 2000, 8000 en 16000 gelijke IfcCartesianPoint-regels zonder GlobalId, elk met een gelijke IfcPolyline als wortel: ${p2}, ${p8} en ${p16} stappen`);
+    assert.ok(p8 > p2, `elke regel in een identiteitsemmer telt als werk: ${p2} -> ${p8}`);
+    assert.equal((p16 - p8) / 8000, (p8 - p2) / 6000, `elke extra gelijke regel kost even veel werk, ook in een grote emmer: ${p2}, ${p8}, ${p16}`);
   });
+
+  await check('R15.1 een geordende lijst uit het schema vergelijkt haar doelen als reeks, een SET als multiset (review ronde 15)', () => {
+    assert.ok(K.reeksBlijft(['a', 'b', 'c'], [false, true, false], ['a', 'c'], { stappen: 0 }), 'een lid met vertrekrecht mag uit de reeks');
+    assert.ok(K.reeksBlijft(['a', 'b'], [true, false], ['a', 'b'], { stappen: 0 }), 'vertrekrecht is geen vertrekplicht');
+    assert.ok(K.reeksBlijft(['a', 'a'], [true, false], ['a'], { stappen: 0 }), 'van twee gelijke leden mag het eerste vertrekken');
+    assert.ok(!K.reeksBlijft(['a', 'b', 'c'], [false, false, false], ['a', 'c'], { stappen: 0 }), 'zonder vertrekrecht blijft elk lid');
+    assert.ok(!K.reeksBlijft(['a', 'b', 'c'], [false, true, false], ['c', 'a'], { stappen: 0 }), 'vertrek ordent de rest niet om');
+    const pad = join(root, 'tests/fixtures/ifc-foreign/eigen-plus-model.ifc');
+    const nests = "#900001=IFCRELNESTS('0VreemdeVolgorde000001',#6,'Vreemde volgorde',$,#900000,(#57,#59));";
+    const tekst = vervangEens(latin1(readFileSync(pad)), '\nENDSEC;\nEND-ISO-10303-21;',
+      `\n#900000=IFCBUILDINGELEMENTPROXY('0VreemdeBundel00000001',#6,'Bundel',$,$,$,$,$,$);\n${nests}\nENDSEC;\nEND-ISO-10303-21;`);
+    const gidA = '1n$lOdfCwYOPEw0xCwJfs4', gidB = '0CMdRu9_igdkEDx$rLuYar';
+    for (const [schema, geordend] of [['IFC4X3_ADD2', true], ['IFC4', true], ['IFC2X3', false]] as const) {
+      const bronTekst = vervangEens(tekst, "FILE_SCHEMA(('IFC4X3_ADD2'));", `FILE_SCHEMA(('${schema}'));`);
+      const b = { bytes: latin1Bytes(bronTekst), classes: classify(scanStep(latin1Bytes(bronTekst))).classes };
+      const vreemd = vreemdeStukken(b);
+      assert.ok(vreemd.has(nests), `${schema}: de lijst is een vreemd stuk`);
+      assert.ok(!vreemd.has(latin1(readFileSync(pad)).split('\n').find(r => r.startsWith('#57='))!.trim()), `${schema}: taak #57 is een planningsstuk`);
+      assert.ok(oraakel2(b, b.bytes).ok, `${schema}: ongewijzigd is in orde`);
+      const geruild = oraakel2(b, latin1Bytes(ruilIds(bronTekst, vreemd, '57', '59', 'x', 'y')));
+      if (geordend) {
+        assert.ok(!geruild.ok && geruild.diffKind === 'herschikt' && geruild.herschikt === 1 && geruild.losgemaakt + geruild.aangehecht + geruild.ontbrekend + geruild.gewijzigd + geruild.nieuw === 0,
+          `${schema}: RelatedObjects is een LIST, de twee doelen zijn van plaats gewisseld: ${geruild.diffKind} ${geruild.voorbeelden.join(' | ')}`);
+        assert.ok(geruild.signatuur.includes(`herschikt IFCRELNESTS '0VreemdeVolgorde000001' reeks@5 bron=[G|IFCTASK|${gidA},G|IFCTASK|${gidB}] uitvoer=[G|IFCTASK|${gidB},G|IFCTASK|${gidA}]`), geruild.signatuur.join(' | '));
+      } else {
+        assert.ok(geruild.ok, `${schema}: RelatedObjects is een SET, de volgorde telt niet: ${geruild.voorbeelden.join(' | ')}`);
+      }
+      const controle = oraakel2(b, latin1Bytes(ruilIds(bronTekst, vreemd, '57', '59', gidA, gidB)));
+      assert.ok(controle.ok, `${schema}: ids geruild, maar elk doel houdt zijn identiteit en zijn plaats: ${controle.voorbeelden.join(' | ')}`);
+    }
+  });
+
+  await check('R15.2 orakel 1 vergelijkt de bewaarde CreatedAt en ModifiedAt van het project letterlijk (review ronde 15)', () => metMap(async map => {
+    const voor = gegenereerdDomein();
+    voor.project = { ...voor.project, createdAt: '2026-01-05T08:00:00.000Z', modifiedAt: '2026-02-05T08:00:00.000Z' };
+    const canon = canonDeel(voor);
+    assert.ok(canon.includes("IFCPROPERTYSINGLEVALUE('CreatedAt',$,IFCTEXT('2026-01-05T08:00:00.000Z'),$);"), 'de canon draagt de bewaarde CreatedAt');
+    assert.ok(canon.includes("IFCPROPERTYSINGLEVALUE('ModifiedAt',$,IFCTEXT('2026-02-05T08:00:00.000Z'),$);"), 'de canon draagt de bewaarde ModifiedAt');
+    const met = (velden: { createdAt?: string; modifiedAt?: string }) => oraakel1(canon, canonDeel({ ...voor, project: { ...voor.project, ...velden } }));
+    assert.ok(met({}).ok);
+    const anders = met({ createdAt: '2026-01-06T08:00:00.000Z' });
+    assert.ok(!anders.ok && anders.diffs.some(d => d.includes("'CreatedAt'")), `twee CreatedAt-waarden verschillen: ${anders.diffs.join(' | ')}`);
+    assert.ok(!met({ modifiedAt: '2026-02-06T08:00:00.000Z' }).ok, 'twee ModifiedAt-waarden verschillen');
+    const ronde = (bestand: string, label: string, naExport?: (tekst: string) => string) => speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map, vlaggen: true,
+      pogingsLabel: label, start: { soort: 'vreemd', bestand: join(root, bestand), label, genSeed: 0, grootte: 0 }, edits: [],
+      naExport: naExport ? (formaat, pad) => { if (formaat === 'ifc') writeFileSync(pad, latin1Bytes(naExport(latin1(readFileSync(pad))))); } : undefined });
+    const terugval = await ronde('tests/fixtures/ifc-foreign/bonsai-4d.ifc', 'r15-bonsai');
+    assert.ok(!latin1(readFileSync(join(terugval.rondeMap, 'uit.ifc'))).includes("'CreatedAt'"), 'de merge schrijft hier geen OPS_ProjectSettings: de lezer valt bij heropenen terug');
+    assert.ok(terugval.heropenIfcOk && terugval.oraakel1Ifc?.ok, `een terugval van de lezer is geen verschil: ${terugval.oraakel1Ifc?.diffs.join(' | ')}`);
+    const echt = await ronde('public/examples/10-villa-wassenaar.ifc', 'r15-villa');
+    assert.ok(echt.heropenIfcOk && echt.oraakel1Ifc?.ok, `de bewaarde CreatedAt komt letterlijk terug: ${echt.oraakel1Ifc?.diffs.join(' | ')}`);
+    const verschoven = await ronde('public/examples/10-villa-wassenaar.ifc', 'r15-villa-anders',
+      t => vervangEens(t, "IFCPROPERTYSINGLEVALUE('CreatedAt',$,IFCTEXT('2026-10-26T11:31:17.184Z'),$)", "IFCPROPERTYSINGLEVALUE('CreatedAt',$,IFCTEXT('2026-10-27T11:31:17.184Z'),$)"));
+    assert.ok(verschoven.heropenIfcOk && verschoven.oraakel1Ifc && !verschoven.oraakel1Ifc.ok
+      && verschoven.oraakel1Ifc.diffs.some(d => d.includes("IFCTEXT('2026-10-27T11:31:17.184Z')")), `een andere bewaarde CreatedAt is een verschil: ${verschoven.oraakel1Ifc?.diffs.join(' | ')}`);
+  }));
 
   console.log(`testmachine-804 zelftests: ${passed} geslaagd, ${failedCount} fouten`);
   if (failedCount) process.exitCode = 1;
