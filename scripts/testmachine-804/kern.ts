@@ -1315,7 +1315,7 @@ export function oraakel2(bron: BronKern, uitvoer: Uint8Array, verdween: Readonly
   const uitRijen = new Map<string, number[]>();
   for (const q of uitContext.wortels) uitRijen.set(uitIds[q], [...(uitRijen.get(uitIds[q]) ?? []), q]);
   const bronWortels = new Map<string, number[]>();
-  for (const q of bronContext.wortels) bronWortels.set(bronIds[q], [...(bronWortels.get(bronIds[q]) ?? []), q]);
+  for (const q of bronContext.wortels) if (classes[q] < 2) bronWortels.set(bronIds[q], [...(bronWortels.get(bronIds[q]) ?? []), q]);
   for (const [id, rijen] of bronWortels) {
     const daar = uitRijen.get(id);
     if (!daar) continue;

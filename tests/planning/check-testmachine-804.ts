@@ -1833,7 +1833,8 @@ async function main(): Promise<void> {
     const ruil = (tekst: string, a: string, c: string, gidA: string, gidC: string) => tekst.split('\n').map(regel => vreemd.has(regel.trim()) ? regel
       : regel.replace(/#(\d+)(?!\d)/g, (m, n: string) => (n === a ? `#${c}` : n === c ? `#${a}` : m)).split(`'${gidA}'`).join('\u0000').split(`'${gidC}'`).join(`'${gidA}'`).split('\u0000').join(`'${gidC}'`)).join('\n');
     const geruild = oraakel2(b, latin1Bytes(ruil(uit, hoofd.id, tweede.id, 'x', 'y')));
-    assert.ok(!geruild.ok && geruild.ontbrekend + geruild.gewijzigd + geruild.nieuw === 0, `de STEP-ids van de twee taken geruild, #35 bytegelijk: ${geruild.diffKind} ${geruild.voorbeelden.join(' | ')}`);
+    assert.ok(!geruild.ok && geruild.ontbrekend + geruild.gewijzigd + geruild.nieuw === 0 && geruild.losgemaakt === 1 && geruild.aangehecht === 1,
+      `de STEP-ids van de twee taken geruild, #905 bytegelijk, elk verschil één keer gemeld: ${geruild.diffKind} ${geruild.voorbeelden.join(' | ')}`);
     assert.ok(geruild.signatuur.includes("losgemaakt IFCRELASSIGNSTOPRODUCT '3O2Fr$t4X7Zf8NOew3FLOH' naar@4:G|IFCTASK|urgPb5NfMvjfZ9SFNfwJQl bron=1 uitvoer=0"), geruild.signatuur.join(' | '));
     assert.ok(geruild.signatuur.includes(`aangehecht IFCRELASSIGNSTOPRODUCT '3O2Fr$t4X7Zf8NOew3FLOH' naar@4:G|IFCTASK|${tweede.gid} bron=0 uitvoer=1`), geruild.signatuur.join(' | '));
     const controle = oraakel2(b, latin1Bytes(ruil(uit, hoofd.id, tweede.id, hoofd.gid, tweede.gid)));

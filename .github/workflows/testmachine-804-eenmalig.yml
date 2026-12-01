@@ -70,9 +70,11 @@ jobs:
               mut('kern.ts', '    if (c.klassen[r] === 2 && c.klassen[bron] === 1) continue;', '    if (c.klassen[r] === -2) continue;')
           elif n == '13':
               mut('kern.ts', '    uit.push({ sleutel: `${c.ids[r]}<${c.ids[q]}@${arg}`, pad: [r, q] });', '    for (const [k, p] of verwijzingen(c.index, c.ids, c.werk, [q], true)) for (const x of p) uit.push({ sleutel: `${c.ids[r]}<${c.ids[q]}@${arg}+${k}`, pad: [r, ...x] });')
+          elif n == '14':
+              mut('kern.ts', '  for (const q of bronContext.wortels) if (classes[q] < 2) bronWortels.set(', '  for (const q of bronContext.wortels) bronWortels.set(')
           PY
           alle=0
-          for n in 1 2 3 4 5 6 7 8 9 10 11 12 13; do
+          for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14; do
             python3 "$RUNNER_TEMP/mut.py" $n || { echo "mutatie $n paste niet"; alle=1; continue; }
             bash tests/planning/run.sh check-testmachine-804.ts > "$RUNNER_TEMP/mut-$n.log" 2>&1
             rc=$?
