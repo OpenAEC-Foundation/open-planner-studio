@@ -1813,16 +1813,6 @@ en noem het in je rapport of PR-tekst.
      over de afgewezen ruwe waarde. Gezien in de review van #1361 (Sol), in Node nagespeeld vanaf de store-aanroep, niet
      in de browser. — B
 
-2446. **Na opslaan en heropenen staat automatisch WBS-nummeren aan, terwijl het in de planner uit stond.** Flag aan
-    nagespeeld; flag uit niet nagegaan. `tests/fixtures/ifc-foreign/twee-werkplannen.ifc` heeft de codes 1, 1.1, 1.2 en 9
-    en noemt `wbsAutoNumber` niet; openen leidt dan niets af (`inferWbsAutoNumberOnOpen`, `src/utils/wbs.ts`), dus de
-    instelling is leeg en telt als uit. Verwijder `Inspectie` (code 9) met `planner_delete_tasks` en sla op: het bestand
-    noemt `wbsAutoNumber` nog steeds niet (`writeIfcParts` schrijft het alleen als het gezet is, `withProjectSource` in
-    `src/services/ifc/foreign/sourceForm.ts` kijkt alleen naar een gezette waarde). Bij heropenen kloppen de codes 1, 1.1,
-    1.2 wel met de afgeleide nummering, dus zet openen `wbsAutoNumber: true`. Daarna nummert de planner bij invoegen,
-    verplaatsen en inspringen de codes opnieuw. Gevonden door de testmachine (`scripts/testmachine-804/run.ts`, `--seed 101`,
-    ronde 98, orakel 1: `writeIFC` van de toestand vóór opslag tegen die na heropenen). — B
-
 ## Kalenders
 
 22. **Goede Vrijdag en Bevrijdingsdag** hebben `optional: true`, maar dat wordt nergens gelezen: ze worden
