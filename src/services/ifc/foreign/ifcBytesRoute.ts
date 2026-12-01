@@ -190,9 +190,8 @@ export async function readIfcBytesDetailed(
 
   const { C, A, V } = scan.counts;
   const foreignObjectCount = C + A + V;
-  const stepIdsOut: Record<string, string> = {};
   const fits = early !== undefined && readFitsScan(early, scan, readerText);
-  if (fits) Object.assign(stepIdsOut, early.stepIdsOut);
+  const stepIdsOut: Record<string, string> = fits ? early.stepIdsOut : {};
   const unusedAssignmentKeysOut = foreignObjectCount === 0 ? undefined : fits ? early.unusedAssignmentKeysOut : new Map<string, string[]>();
   // Knownbug 1151: de modelweigering draait ook hier, op de tekst van de lezer (zonder V). Ziet de grammatica daar een
   // modeltype dat de scanner niet als V telde (bijv. een wand na `*⏎/`, voor de scanner commentaar), dan weigert
