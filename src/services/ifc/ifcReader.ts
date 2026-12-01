@@ -1025,9 +1025,12 @@ function parseRef(s: string): string | null {
 
 function parseRefs(s: string): string[] {
   const refs: string[] = [];
-  const matches = s.matchAll(/#(\w+)/g);
-  for (const m of matches) {
-    refs.push(m[1]);
+  let at = s.indexOf('#');
+  while (at >= 0) {
+    let end = at + 1;
+    while (isWordCode(s.charCodeAt(end))) end++;
+    if (end > at + 1) refs.push(s.slice(at + 1, end));
+    at = s.indexOf('#', end);
   }
   return refs;
 }
@@ -1352,11 +1355,12 @@ function extractTaskIdentityByStepId(
 }
 
 function isValidPersistedIfcId(value: unknown): value is string {
-  return typeof value === 'string' && value.length > 0 && value.length <= 256
-    && !Array.from(value).some(character => {
-      const code = character.codePointAt(0) ?? 0;
-      return code <= 31 || code === 127;
-    });
+  if (typeof value !== 'string' || value.length === 0 || value.length > 256) return false;
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code <= 31 || code === 127) return false;
+  }
+  return true;
 }
 
 function stableIfcTaskId(

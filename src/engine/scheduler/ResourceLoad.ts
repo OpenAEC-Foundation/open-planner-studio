@@ -211,13 +211,16 @@ export interface ResourceLoadResult {
   hours: Record<string, number>;
 }
 
-function taskPlacementCache(options: LoadOptions): (task: Task, engine: CalendarEngine) => PlacementResult | null {
+function taskPlacementCache(options: LoadOptions): (task: Task, engine: CalendarEngine, retain?: boolean) => PlacementResult | null {
   const cache = new Map<string, PlacementResult | null>();
-  return (task, engine) => {
+  return (task, engine, retain = true) => {
     const cached = cache.get(task.id);
-    if (cached !== undefined) return cached;
+    if (cached !== undefined) {
+      if (!retain) cache.delete(task.id);
+      return cached;
+    }
     const placed = taskLoadPlacement(task, engine, options);
-    cache.set(task.id, placed);
+    if (retain) cache.set(task.id, placed);
     return placed;
   };
 }
@@ -242,19 +245,24 @@ export function computeResourceLoad(
   const { forTask: engineForTask } = createTaskEngineCache(resourceCalendars, projectCalendar);
 
   const costIds = costResourceIds(resources);
-  const validAssignments = assignments.filter(a => {
-    if (costIds.has(a.resourceId)) return false;
+  const lastAssignmentByTask = new Map<string, number>();
+  const validAssignments: ResourceAssignment[] = [];
+  for (const a of assignments) {
+    if (costIds.has(a.resourceId)) continue;
     const task = taskById.get(a.taskId);
-    return !!task && isLeafTask(task) && !task.isMilestone;
-  });
+    if (!task || !isLeafTask(task) || task.isMilestone) continue;
+    lastAssignmentByTask.set(task.id, validAssignments.length);
+    validAssignments.push(a);
+  }
 
   const contourOf = contourLookup(validAssignments);
   const placedOf = taskPlacementCache(options);
-  for (const a of validAssignments) {
+  for (let index = 0; index < validAssignments.length; index++) {
+    const a = validAssignments[index];
     const task = taskById.get(a.taskId)!;
     const taskEngine = engineForTask(task);
     const contour = contourOf(task, a);
-    const placed = placedOf(task, taskEngine);
+    const placed = placedOf(task, taskEngine, lastAssignmentByTask.get(task.id) !== index);
     const daily = assignmentDaily(task, a, taskEngine, contour, placed);
     const { isos: workDayIsos, units: days } = daily;
     if (days.length === 0) continue;

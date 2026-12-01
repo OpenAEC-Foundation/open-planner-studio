@@ -52,6 +52,18 @@ def instrument_app(root):
         part = before(part, "payload.scheduleStale = false;", "cpm-end")
         return text[:start] + part + text[end:]
 
+    def resource_load(text):
+        start = text.index("export function computeResourceLoad(")
+        end = text.index("\n}", start)
+        part = text[start:end]
+        part = after(part, "): ResourceLoadResult {", "resource-start")
+        part = before(part, "const contourOf = contourLookup(validAssignments);", "resource-assignments")
+        part = before(part, "for (const resource of resources)", "resource-capacity")
+        reasons = "for (const [resId, bucket] of loadByResource)" if "of loadByResource)" in part else "for (const resId of Object.keys(load))"
+        part = before(part, reasons, "resource-reasons")
+        part = before(part, "return { load, capacity, overallocatedDays, overallocatedReasons, hours };", "resource-end")
+        return text[:start] + part + text[end:]
+
     def store(text):
         start = text.index("    applyLoadedProject: (parsed, opts) => {")
         end = text.index("    applyOpenedImport: (parsed, opts) => {", start)
@@ -72,6 +84,7 @@ def instrument_app(root):
     update(root / "src/services/fileAccess/webBackend.ts", decode)
     update(root / "src/services/ifc/ifcReader.ts", reader)
     update(root / "src/state/documentActivation.ts", activation)
+    update(root / "src/engine/scheduler/ResourceLoad.ts", resource_load)
     renamed = root / "src/state/slices/fileSlice/exportImport.ts"
     update(renamed if renamed.exists() else root / "src/state/slices/fileSlice.ts", store)
 
@@ -94,10 +107,18 @@ def instrument_harness(root):
           'payload', 'voorCPM', 'CPM', 'datums', 'bibliotheekEnView', 'minutenomzetting', 'storeDraft',
           'immerEnAbonnees', 'naCommit', 'wachtOpTekenen', 'eersteTekening',
         ].map((name, index) => [name, r1(boundaries[index + 1] - boundaries[index])]));
+        const resourcePhases = Object.fromEntries([
+          ['bibliotheekVooraf', 'library-start', 'resource-start'],
+          ['resourceSelectie', 'resource-start', 'resource-assignments'],
+          ['resourcePlaatsingEnBoeking', 'resource-assignments', 'resource-capacity'],
+          ['resourceCapaciteit', 'resource-capacity', 'resource-reasons'],
+          ['resourceOorzakenEnResultaat', 'resource-reasons', 'resource-end'],
+          ['weergaverijen', 'resource-end', 'transition-start'],
+        ].map(([name, from, to]) => [name, r1(marks[to] - marks[from])]));
     """
     path = root / "scripts/measure-large-plans.mjs"
     anchor = "        return { ms: r1(hit.paintEnd - t0), storeMs:"
-    update(path, lambda text: insert(text, anchor, fetch + anchor.replace("return {", "return { openPhases,")))
+    update(path, lambda text: insert(text, anchor, fetch + anchor.replace("return {", "return { openPhases, resourcePhases,")))
 
 
 (instrument_app if sys.argv[1] == "app" else instrument_harness)(Path(sys.argv[2]))

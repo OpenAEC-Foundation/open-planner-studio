@@ -24,8 +24,8 @@ jobs:
       VITE_OPS_BENCH_BRIDGE: '1'
       BASE: ed2f919c5020cba99cf2b0c0a349e85276fe656d
       DRIVER: 1cb805ed914427d53ea5aeaa112f1a6a5422fcdf
-      BISECT_SIZES: '10000,50000'
-      BISECT_REPEATS: '5'
+      BISECT_SIZES: '1000,5000,10000,50000'
+      BISECT_REPEATS: '3'
       MODUS: ${{ matrix.modus }}
     steps:
       - uses: actions/checkout@v5
@@ -58,12 +58,12 @@ jobs:
               (cd "builds/$label" && npm ci && npx --no-install vite build --minify false --logLevel warn)
             fi
           done
-      - name: Bereid twee modelvrije IFC-plannen voor
+      - name: Bereid vier modelvrije IFC-plannen voor
         working-directory: harness
         run: |
           npm ci
           npx playwright install --with-deps --only-shell chromium
-          for size in 10000 50000; do
+          for size in 1000 5000 10000 50000; do
             node scripts/run-ts.mjs scripts/measure-large-plans-data.ts --out "$RUNNER_TEMP/ifc-none-$size" \
               --sizes "$size" --repeats 1 --format ifc --model none
           done

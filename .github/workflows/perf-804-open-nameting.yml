@@ -6,6 +6,7 @@ on:
       - perf/804-grammatica-snel
     paths:
       - .github/workflows/perf-804-open-nameting.yml
+      - scripts/instrument-open-804.py
 
 permissions:
   contents: read
