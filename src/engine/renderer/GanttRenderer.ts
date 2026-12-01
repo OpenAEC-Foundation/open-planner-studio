@@ -994,16 +994,16 @@ export class GanttRenderer {
     }
   }
 
-  private drawOutsideBarName(name: string, color: string, barRight: number, textY: number): void {
+  private drawOutsideBarName(name: string, color: string, barRight: number, textY: number, floor = -Infinity): void {
     const ctx = this.ctx;
     const edge = this.opts.canvasWidth - 4;
-    const maxWidth = Math.min(OUTSIDE_LABEL_MAX, edge - 4);
+    const maxWidth = Math.min(OUTSIDE_LABEL_MAX, edge - Math.max(floor, 4));
     ctx.font = this.font('body');
     ctx.textBaseline = 'middle';
     const label = name && maxWidth >= 16 ? this.ellipsize(name, maxWidth) : '';
     if (!label) return;
     const labelWidth = ctx.measureText(label).width;
-    const nameX = Math.min(barRight + GanttRenderer.ARROW_STUB + OUTSIDE_LABEL_GAP, edge - labelWidth);
+    const nameX = Math.max(floor, Math.min(barRight + GanttRenderer.ARROW_STUB + OUTSIDE_LABEL_GAP, edge - labelWidth));
     this.registerOutsideLabel(nameX, nameX + labelWidth, textY);
     this.drawKnockedOutText(label, nameX, textY, this.font('body'), color);
   }
@@ -1061,13 +1061,13 @@ export class GanttRenderer {
     return { name: shown, widths: { ...full, name: shown ? this.ctx.measureText(shown).width : 0 } };
   }
 
-  private drawOutsideBarLabel(name: string, color: string, dates: string, barRight: number, textY: number): void {
+  private drawOutsideBarLabel(name: string, color: string, dates: string, barLeft: number, barRight: number, textY: number): void {
     const edge = this.opts.canvasWidth - 4;
     const x = barRight + GanttRenderer.ARROW_STUB + OUTSIDE_LABEL_GAP;
-    const fitted = this.fitOutsideLabel(name, dates, edge - x, OUTSIDE_LABEL_MAX);
+    const fitted = this.fitOutsideLabel(name, dates, Infinity, OUTSIDE_LABEL_MAX);
     const total = barLabelWidth(fitted.widths, BAR_DATE_GAP);
     if (!dates || x + total > edge) {
-      this.drawOutsideBarName(name, color, barRight, textY);
+      this.drawOutsideBarName(name, color, barRight, textY, barLeft);
       return;
     }
     const layout = layoutAfterBar(fitted.widths, x, BAR_DATE_GAP, this.opts.rtl === true);
@@ -1344,7 +1344,7 @@ export class GanttRenderer {
           }
         } else {
           if (isDone && greyTones && width >= checkSize * 2.2 + 10) drawCheck(x1 + (width - checkSize * 2.2) / 2);
-          this.drawOutsideBarLabel(task.name, isDone ? this.colors.textSecondary : this.colors.text, dates, x1 + width, textY);
+          this.drawOutsideBarLabel(task.name, isDone ? this.colors.textSecondary : this.colors.text, dates, x1, x1 + width, textY);
         }
       } else if (fitsInside) {
         if (isDone && greyTones) {
@@ -1396,7 +1396,7 @@ export class GanttRenderer {
     }
 
     const dates = this.barDateText(task);
-    if (dates !== null) this.drawOutsideBarLabel(task.name, this.colors.text, dates, x1 + width, y + height / 2);
+    if (dates !== null) this.drawOutsideBarLabel(task.name, this.colors.text, dates, x1, x1 + width, y + height / 2);
     else this.drawOutsideBarName(task.name, this.colors.text, x1 + width, y + height / 2);
   }
 
@@ -1441,7 +1441,7 @@ export class GanttRenderer {
 
     const nameColor = completion >= 1 ? this.colors.textSecondary : this.colors.text;
     const dates = this.barDateText(task);
-    if (dates !== null) this.drawOutsideBarLabel(task.name, nameColor, dates, x1 + width, y + height / 2);
+    if (dates !== null) this.drawOutsideBarLabel(task.name, nameColor, dates, x1, x1 + width, y + height / 2);
     else this.drawOutsideBarName(task.name, nameColor, x1 + width, y + height / 2);
   }
 

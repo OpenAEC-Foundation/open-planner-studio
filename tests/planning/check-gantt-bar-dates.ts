@@ -231,14 +231,13 @@ const overlap = (ts: TextCall[]) => ts.some((a, i) => ts.some((b, j) => j > i &&
 }
 
 {
-  const smal = render({ showBarDates: true, dateNotation: 'dmy', canvasWidth: 450 });
+  const smal = render({ showBarDates: true, dateNotation: 'dmy', canvasWidth: 560 });
   const rect = smal.renderer.getTaskBarRect('lang');
   const r1 = inRow(smal.texts, 1);
-  const naam = r1.find(t => t.text.startsWith('Gevel'));
-  const datums = r1.find(t => t.text === RANGE);
-  ok(`smal: naam afgekapt, datums heel (${fmt(r1)})`, naam !== undefined && naam.text.endsWith('…') && datums !== undefined);
-  ok(`smal: label blijft achter de balk (${fmt(r1)})`, rect !== null && naam !== undefined && near(naam.x, rect.right + OUTSIDE_GAP));
-  ok(`smal: binnen het canvas (${fmt(r1)})`, datums !== undefined && datums.x + w(RANGE) <= 450 - 4);
+  const r0 = inRow(smal.texts, 0);
+  ok(`smal: past het label niet tot de rand, dan alleen de naam, zonder datums (${fmt(r1)})`,
+    r1.some(t => t.text.startsWith('Gevel')) && !r1.some(t => t.text === RANGE || t.text === SEP));
+  ok(`smal: de korte naam past wel met datums (${fmt(r0)})`, r0.some(t => t.text === KORT) && r0.some(t => t.text === RANGE));
   ok(`smal: niets overlapt (${fmt(r1)})`, !overlap(r1));
   if (rect) {
     const krap = render({ showBarDates: true, dateNotation: 'dmy', canvasWidth: Math.round(rect.right + OUTSIDE_GAP + 30) });
