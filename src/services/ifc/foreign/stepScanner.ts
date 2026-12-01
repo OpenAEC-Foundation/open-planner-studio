@@ -110,6 +110,9 @@ export class StepIndex {
   readonly #inArg: Int32Array;
   readonly #utf8 = new TextDecoder('utf-8');
   #literalCache: Int8Array | undefined;
+  #nameCache: (string | null)[] | undefined;
+  readonly #applicationCache = new Map<number, Readonly<ApplicationFields> | undefined>();
+  readonly #literalOwnerHistoryCache = new Map<number, boolean>();
   #fileCoding: { hasApplication: boolean; legacyLiteral: boolean } | undefined;
 
   readonly count: number;
@@ -215,8 +218,13 @@ export class StepIndex {
   name(i: number): string | undefined {
     const pos = NAME_POSITION[this.type(i)];
     if (pos === undefined) return undefined;
+    this.#nameCache ??= new Array<string | null>(this.count);
+    const cached = this.#nameCache[i];
+    if (cached !== undefined) return cached ?? undefined;
     const args = this.#rawArgs(i);
-    return args ? this.#text(i, args[pos]) : undefined;
+    const value = args ? this.#text(i, args[pos]) : undefined;
+    this.#nameCache[i] = value ?? null;
+    return value;
   }
 
   templateType(i: number): string {
@@ -260,9 +268,11 @@ export class StepIndex {
 
   application(i: number): ApplicationFields | undefined {
     if (this.type(i) !== 'IFCAPPLICATION') return undefined;
+    if (this.#applicationCache.has(i)) return this.#applicationCache.get(i);
     const args = this.#rawArgs(i);
-    if (!args) return undefined;
-    return { identifier: this.#text(i, args[3]), version: this.#text(i, args[1]) };
+    const value = args ? Object.freeze({ identifier: this.#text(i, args[3]), version: this.#text(i, args[1]) }) : undefined;
+    this.#applicationCache.set(i, value);
+    return value;
   }
 
   literalText(i: number): boolean { return this.#literal(i); }
@@ -332,6 +342,14 @@ export class StepIndex {
   }
 
   #isLiteralOwnerHistory(oh: number): boolean {
+    const known = this.#literalOwnerHistoryCache.get(oh);
+    if (known !== undefined) return known;
+    const value = this.#literalOwnerHistoryUncached(oh);
+    this.#literalOwnerHistoryCache.set(oh, value);
+    return value;
+  }
+
+  #literalOwnerHistoryUncached(oh: number): boolean {
     const app = this.refAt(oh, 1);
     if (app < 0 || this.type(app) !== 'IFCAPPLICATION') return false;
     const args = this.#rawArgs(app);
