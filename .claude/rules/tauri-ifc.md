@@ -184,7 +184,7 @@ het bestand en zoekt ze nog steeds naar modeltypen. Een instantie met commentaar
 of een printcode buiten strings leest de oude `readEntity` op die instantie alleen, na `stripStepComments`; een
 complexe instantie leest niemand, zoals voorheen. De grammatica geeft de posities vrij bij een model,
 een validatiefout of wanneer het opnamebudget is bereikt. De bron telt voor twee bytes per UTF-16-code-eenheid.
-Van 160 MiB voor bron en index samen kan maximaal 80 MiB naar `Uint32Array`-blokken. Als de bron het budget vult,
+Van 256 MiB voor bron en index samen kan maximaal 80 MiB naar `Uint32Array`-blokken. Als de bron het budget vult,
 verzamelt de grammatica vanaf het begin geen instanties. Als het bestand kan worden geopend, neemt `parseSTEPClassic`
 het over bij een validatiefout, het bereiken van de grens, letterlijke strings (OPS 0.1), een URI in de data of als
 het eerste `DATA;` geen sectiekop van de grammatica is. De afwijkingen van de norm blijven die van knownbug 1061. De doelcontrole

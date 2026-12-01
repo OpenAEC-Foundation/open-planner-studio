@@ -8,6 +8,7 @@ import { readIFC, readStepGrammar, stepEntitiesFromClassicLoop, stepEntitiesFrom
 import { readIfcBytesDetailed } from '@/services/ifc/foreign/ifcBytesRoute';
 import { IfcParseError } from '@/services/ifc/ifcErrors';
 import { writeIFC } from '@/services/ifc/ifcWriter';
+import { stepInstanceBudget } from '@/services/ifc/stepInstanceBudget';
 import type { StepFileGrammar } from '@/services/ifc/stepFileGrammar';
 import type { ImportResult } from '@/services/importTypes';
 
@@ -232,6 +233,8 @@ const shortFile = (records: string) => "ISO-10303-21;HEADER;FILE_DESCRIPTION(('x
 const compact = readStepGrammar(shortFile('#1=IFCREAL(1.0,$,*,#1);'.repeat(600_000)))['instanceRecords'];
 eq('600.000 gewone instanties behouden hun index', compact?.length, 600_000);
 eq('600.000 gewone instanties gebruiken hoogstens 26 MiB aan posities', (compact?.bytes ?? Infinity) <= 26 * 1024 * 1024, true);
+eq('een gedecodeerde planning van 60 MiB krijgt het volledige indexbudget', stepInstanceBudget(60 * 1024 * 1024), 80 * 1024 * 1024);
+eq('de lange puntenrij vult het bronbudget vóór de modelweigering', stepInstanceBudget(138_081_815), 0);
 const testRecords = [
   "#1=_A01($,*,#0001,+010,-002,13.,-2.0E-08,1.2e+3,.Enum_1.,'tekst','',('t',#1),IFCREAL(1.));",
   "#0001=ifcreal(1.);#2=IFC-DING('x');#3=!IFC_EXT(*);",
