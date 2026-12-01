@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { ifcGuid128, ifcObjectSeed, writeIFC } from '@/services/ifc/ifcWriter';
+import { ifcGuid128, ifcObjectSeed, writeIFCWithChoices } from '@/services/ifc/ifcWriter';
 import { readIfcx, writeIfcx } from '@/services/ifc/ifcx';
 import { ATTRIBUTE } from '@/services/ifc/ifcx/profile';
 import { pathOfGlobalId } from '@/services/ifc/ifcx/identityPath';
@@ -28,7 +28,7 @@ other.parentId = a.id;
 input.sequences = [];
 const firstGuid = input.ifcGlobalIds![ifcObjectSeed('task', a.id)];
 const secondGuid = input.ifcGlobalIds![ifcObjectSeed('task', b.id)];
-const cleanStep = writeIFC(input, clock);
+const cleanStep = writeIFCWithChoices(input, clock).content;
 const stepIndex = scanForeignStep(encode(cleanStep));
 const taskStepId = (id: string) => {
   for (let i = 0; i < stepIndex.count; i++) {
@@ -107,7 +107,7 @@ for (const [name, bytes, flags] of [
     assert.deepEqual(stateOf((await openInStore(bytes, name, flags)).store), rows);
     const saved = buildWriteIFCInput(state, 'planOnly');
     for (const [ext, out] of [
-      ['ifc', writeIFC(saved, clock)],
+      ['ifc', writeIFCWithChoices(saved, clock).content],
       ['ifcx', writeIfcx({ ...saved, ...state.ifcxReferences }, clock)],
     ] as const) {
       const { store: back } = await openInStore(encode(out), `opgeslagen.${ext}`, both);
@@ -124,8 +124,12 @@ await check('een externe bron en een afhankelijke kandidaat tonen dezelfde herst
   assert.deepEqual(parsed.ifcPlanningRepairs, candidate?.ifcPlanningRepairs);
   assert.equal(parsed.ifcPlanningRepairs?.length, 2);
   for (const tasks of [parsed.tasks, candidate!.tasks]) {
-    assert.equal(tasks.find(task => task.id === child.id)?.parentId, b.id);
-    assert.deepEqual(tasks.find(task => task.id === a.id)?.childIds, [other.id]);
+    const dependentChild = tasks.find(task => task.id === child.id);
+    const dependentParent = tasks.find(task => task.id === a.id);
+    assert.ok(dependentChild && 'parentId' in dependentChild);
+    assert.ok(dependentParent && 'childIds' in dependentParent);
+    assert.equal(dependentChild.parentId, b.id);
+    assert.deepEqual(dependentParent.childIds, [other.id]);
   }
 });
 
