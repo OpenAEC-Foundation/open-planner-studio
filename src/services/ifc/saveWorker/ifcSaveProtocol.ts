@@ -10,7 +10,9 @@ import { isSourceSlots } from '@/services/ifc/foreign/sourceSlots';
 import { precomputeSha256, XerSourceArchiveValidationError } from '@/services/xerSourceArchive';
 import { computeIfcOutputHere, type IfcOutput, type IfcSaveJob } from '@/state/prepareIfcOutput';
 import type { IFCWriteInput } from '@/state/ifcSaveInput';
-import { applyInputDelta, MirrorMismatchError, type InputDelta, type MirroredInput } from './writerInputMirror';
+import {
+  applyInputDelta, MirrorMismatchError, ValueBuilder, WorkerMirrors, type InputDelta, type MirroredInput, type SliceOps, type ValueChange,
+} from './writerInputMirror';
 
 type WriterJob = Extract<IfcSaveJob, { kind: 'writer' }>;
 export type IfcSaveWireJob =
@@ -18,12 +20,19 @@ export type IfcSaveWireJob =
   | Extract<IfcSaveJob, { kind: 'merge' }>;
 export type IfcSaveRequest = { readonly id: number; readonly job: IfcSaveWireJob };
 type IfcxClassifyRequest = { readonly id: number; readonly classify: Uint8Array };
-export type IfcSeedRequest = { readonly seed: string; readonly delta: InputDelta };
+export interface InputPart {
+  readonly base: number | null;
+  readonly version: number;
+  readonly index: number;
+  readonly ops: SliceOps;
+  readonly done: boolean;
+}
+export type IfcSeedRequest = { readonly seed: string; readonly part: InputPart };
 export type IfcForgetRequest = { readonly forget: string };
 export type IfcSaveWorkerRequest = IfcSaveRequest | IfcxClassifyRequest | IfcSeedRequest | IfcForgetRequest;
 export type IfcSaveRequestBody = { readonly job: IfcSaveWireJob } | { readonly classify: Uint8Array };
 
-export type WorkerMirrors = Map<string, MirroredInput>;
+export { WorkerMirrors } from './writerInputMirror';
 
 export type IfcSaveResult =
   | { readonly kind: 'writer'; readonly bytes: Uint8Array; readonly literalCalendarIds: readonly string[]; readonly sha256?: string }
@@ -84,6 +93,24 @@ function mirrorDelta(mirrors: WorkerMirrors, document: string | undefined, delta
   return next;
 }
 
+function receivePart(mirrors: WorkerMirrors, document: string, part: InputPart): void {
+  let partial = mirrors.partial.get(document);
+  if (part.index === 0) {
+    if (part.base !== null && mirrors.get(document)?.version !== part.base) throw new MirrorMismatchError('een overdracht zonder basis');
+    partial = { base: part.base, version: part.version, builder: new ValueBuilder(), next: 0 };
+  } else if (!partial || partial.version !== part.version || partial.base !== part.base || partial.next !== part.index) {
+    throw new MirrorMismatchError(`brok ${part.index} van versie ${part.version} past niet`);
+  }
+  partial.builder.add(part.ops);
+  partial.next++;
+  mirrors.partial.delete(document);
+  if (!part.done) {
+    mirrors.partial.set(document, partial);
+    return;
+  }
+  mirrorDelta(mirrors, document, { base: partial.base, version: partial.version, change: partial.builder.result() as ValueChange | null });
+}
+
 function jobFromWire(wire: IfcSaveWireJob, mirrors: WorkerMirrors): IfcSaveJob {
   if (wire.kind === 'merge') return wire;
   const { delta, document, ...rest } = wire;
@@ -96,14 +123,14 @@ export function handleIfcMirrorRequest(request: IfcSeedRequest | IfcForgetReques
     return;
   }
   try {
-    mirrorDelta(mirrors, request.seed, request.delta);
+    receivePart(mirrors, request.seed, request.part);
   } catch {
     mirrors.delete(request.seed);
   }
 }
 
 export async function handleIfcSaveRequest(
-  request: IfcSaveRequest | IfcxClassifyRequest, mirrors: WorkerMirrors = new Map(),
+  request: IfcSaveRequest | IfcxClassifyRequest, mirrors: WorkerMirrors = new WorkerMirrors(),
 ): Promise<{ response: IfcSaveResponse; transfer: ArrayBuffer[] }> {
   try {
     if ('classify' in request) {
