@@ -17,9 +17,6 @@ on:
         required: false
         type: string
         default: ''
-  push:
-    branches:
-      - perf/804-snel-opslaan-1027
 
 permissions:
   contents: read
