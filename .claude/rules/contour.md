@@ -16,6 +16,17 @@ paths:
 
 ### De contour-engine: werkverdeling-per-dag als data, de curve-formule als terugval
 
+Besluiten van dit onderdeel: `docs/adr/0002-contour-is-data-op-de-taakas.md`,
+`0003-contour-herschalen-bij-duurwijziging.md`, `0004-contourfasen-zijn-weergave.md` en
+`0005-curveweergave-los-van-verdeling.md`; de gevolgen van een duurwijziging in `utils/taskDefaults.ts`: `0214`. De code van `src/engine/contour/` heeft geen commentaar meer.
+Besluiten van de nivelleerder (`src/engine/scheduler/ResourceLeveler.ts`, zonder commentaar): `docs/adr/0160` tot en
+met `0165` (eigen verse planning, vaste last en pins, kandidaten op de taakkalender, het poolgrootboek, venster en
+reden, onderbrekingen).
+Besluiten van de belastingmotor (`src/engine/scheduler/ResourceLoad.ts`, zonder commentaar): `docs/adr/0310` tot en
+met `0314` (de formule `distributeUnits`, vorm en totaal van de dagslots, boeken op de plaatsing, capaciteit en reden
+van overbezetting, het histogramrapport).
+Keuzes die verrassen in `TaskAssignmentsSection` (de luie lijst *Verplaats naar…*): `docs/adr/0850-taaksecties-keuzes-die-verrassen.md`.
+
 `src/engine/contour/contourEngine.ts` (puur, 2026-09) is de rekenkern voor **resource-contouring**:
 een contourprofiel (`Task.timephasedContours`, periodes op de cumulatieve werkminuten-as van de taak
 — dezelfde as als `TaskSplitGap`) wordt per dagslot (`hoursPerDay × 60`) omgerekend naar werkminuten,
@@ -52,11 +63,14 @@ resourcenaam, `data-ops-assignment-expand`) — in FASEN (aaneengesloten
 werkdagen met één inzet, `src/engine/contour/contourPhases.ts`: run-length over de werkdagslots,
 splitsen/samenvoegen/grens/inzet), als sleepbare SVG-strook (`ContourPhaseStrip.tsx`, in het venster,
 dus buiten de Gantt-renderergrenzen) én als tabel; vorm-als-data, toepassen/loslaten — op het pure
-bewerkmodel `contourEdit.ts` (dagslots ↔ periodes met gat-herinvoeging; de OPSLAGvorm blijft één periode
-per werkdag) en de store-actie `resourceSlice.setAssignmentContour` (undo, `isDirty`, GEEN
+bewerkmodel `contourEdit.ts` (dagslots ↔ periodes met gat-herinvoeging; de OPSLAGvorm blijft per werkdag:
+aaneensluitende stukken van een dag zijn één periode, een onderbreking midden op de dag geeft er twee) en de store-actie `resourceSlice.setAssignmentContour` (undo, `isDirty`, GEEN
 `scheduleStale`: een contour raakt geen datum en maakt geen split; een 0-inzet-fase blijft binnen de duur;
 een aanwezig werkveld van de toewijzing volgt de contoursom, `syncAssignmentWorkToContour`).
-Dagenlijst via `ResourceLoad.ts`'s `taskWorkDayIsos` — dezelfde als het histogram. Regressie:
+Dagenlijst via `contourDayModel` (`src/engine/contour/contourDays.ts`), dat de dagen van `taskLoadPlacement` neemt,
+dezelfde plaatsing als histogram en nivelleerder op een kalender met werkblokken (ADR 0312); deel 7 van
+`check-f4b-contourdagen.ts` toetst in de broncode van de dialoog dat die `contourDayModel` aanroept en `taskWorkDayIsos`
+niet. Regressie:
 `tests/planning/check-contour-engine.ts` en `tests/browser/contour-dialog.spec.ts`; gidsen:
 `public/docs/{nl,en}/howto-urenverdeling-aanpassen.md` en, voor wat er bij import en export
 meegaat, `ref-import-exportformaten.md`.

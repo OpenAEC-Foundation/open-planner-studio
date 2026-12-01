@@ -18,8 +18,8 @@ Clicking *File* makes a screen of its own (the Backstage) take over the workspac
 - **Open** — picks a file and opens it as a document. Closes the Backstage.
 - **Recent** — a list of recently opened projects; a click opens one. Only visible when the environment can reopen files: in the desktop app and in browsers that offer file access, such as Chrome and Edge. In other browsers the button is there, but the page stays empty.
 - **Examples** — bundled example schedules, split into *Full showcase schedules* (badge *All features*) and *Simple examples*. A click opens one in a new tab.
-- **Save** — writes the project to the file of this document. If the document has no file yet, you first choose a name and place. A file you opened in a format other than IFC is never overwritten; then *Save* asks for a name and place for an IFC file.
-- **Save As** — picks a new name or place and saves there as IFC.
+- **Save** — updates the project file when the app can write to it. After importing CSV, XML, MPP or XER, the app saves the schedule in a new IFC file. Saving locally in Firefox downloads a copy.
+- **Save As** — saves a copy of the schedule. With the experimental setting *Open and save IFCX* on, you can also choose the file type in the desktop app. See [Opening and saving a file](docs://howto-bestand-openen-en-opslaan).
 - **Export** — cards per export format, with a description. A click converts the project and saves it, and takes you back to *Home*. If the schedule has a cycle, the error appears in the Backstage and you stay there. If the project is linked to a resource library, the checkbox *Save library file alongside* appears below; it only works for the IFC card.
 - **Import** — at the top the card *Update progress from a spreadsheet* (disabled without tasks), below it the importers that extensions add.
 - **Print** — the button *Open print preview* takes you to the *Report* tab.
@@ -49,7 +49,7 @@ Clicking *File* makes a screen of its own (the Backstage) take over the workspac
 
 - **Task** — adds a task named *New task*, with a duration of 5 working days, starting on the project start. (If you chose *Hour measure* under *Default measure for new tasks* in *Project settings*, the duration is 5 hours. In the P6 and MSP profiles it is 5 working days in hours.) If a task is selected and the view is the plain tree, it lands directly below the lowest selected task (tooltip *New task directly below the selection*). With no selection it goes at the bottom (tooltip *New task at the bottom of the list*). With a selection but while filtering, grouping or sorting, it also goes at the bottom. A red notification then says that the app cannot place it below your selection, with the *Clear* button. The new task becomes the only selection, the Gantt jumps to it and its name is ready to overwrite in the *Properties* panel.
 - **Milestone ▾** — a drop-down that puts a milestone (duration 0) in the same place as *Task*. *Start milestone* and *Finish milestone* set the kind of milestone; the new milestone is named *New milestone* and gets work category *Other*. *Inspection point (mandatory)* makes a finish milestone with work category *Inspection* and the flag *Mandatory (contractual)*, named *New inspection point*.
-- **Link ▾** — a drop-down with four fixed actions; the main button never changes meaning. See *Planning › Relations* for the four actions.
+- **Link ▾** — a drop-down with fixed actions; the main button never changes meaning. See *Planning › Relations* for the actions.
 - **Split task** — turns split mode on or off. On: a strip under the ribbon explains that you click on a bar where the break starts and drag right for its length. Disabled when the Gantt is not in view (on the *Table*, *IFC* and *Report* tabs and under the full resource panel); the tooltip then says *Only available when the Gantt chart is visible*. See [Splitting a task](docs://howto-taak-splitsen).
 
 ### Home › Schedule
@@ -72,10 +72,11 @@ The *Calculate* button is the same as on *Home*.
 
 ### Planning › Relations
 
-The group has the *Link ▾* button with four actions and the *Split task* button (same as on *Home*). The four actions:
+The group has the *Link ▾* button and the *Split task* button (same as on *Home*). The actions of *Link ▾*:
 
 - **Draw relation** — turns link mode on or off; a check mark appears when it is on, and the main button lights up. On: you drag from one bar to another in the Gantt to create a relation, and a strip under the ribbon says how to stop (*Stop* or Esc). Disabled when the Gantt is not in view.
-- **Link selected tasks** — creates a Finish-Start relation without lag between two tasks; the one selected first becomes the predecessor. Only available with exactly two tasks selected (otherwise *Select exactly two tasks*). A duplicate relation or a cycle is refused with a message.
+- **Link selected tasks** — creates a Finish-Start relation without lag between each selected task and the next, in the order of the list on screen; the top one becomes the predecessor of the next, and so on. The click order does not count. Shortcut Ctrl+F2. Only available with at least two tasks selected (otherwise *Select at least two tasks*) and with the task list in view (otherwise *Only available when the task list is visible*, for example under the full resource panel). If a selected task is not visible, for example because of a filter, the button is off too (*Not all selected tasks are visible*). A duplicate relation or a cycle is refused with a message; the other relations are still added.
+- **Assign predecessors…** and **Assign successors…** — open the *Dependencies* block in the *Properties* panel with a search field to choose other tasks, with type and lag; the direction is already set. Only available with exactly one task selected (otherwise *Select exactly one task*) and with the task list in view.
 - **Add external relation…** — opens a window to add an external predecessor or successor to the selected task. Only available with exactly one task selected (otherwise *Select exactly one task*).
 - **Refresh all external relations** — refreshes the anchors of all external relations and reports in the menu how many were updated or are missing. Only available when the project has external relations (otherwise *This project has no external relations*).
 

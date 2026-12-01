@@ -1,53 +1,33 @@
-/**
- * De bediening van de opslagworker (#804 stap 4), op het patroon van `recoverySnapshotSerializer.ts`: één herbruikbare
- * worker, hoogstens één verzoek tegelijk (een volgend verzoek wacht zijn beurt af), een verzoeknummer, een time-out die
- * met de grootte van de bron meegroeit, en `dispose` breekt een lopend verzoek af. De gemounte app bezit één client
- * (`appStore.ts`, stap 5) en geeft zijn berekenfunctie onvoorwaardelijk aan de opslagroutes: de merge én de gewone
- * writer rekenen hier (stap 6, besluit technisch beslisser 16 november 2026, zonder flag).
- *
- * De terugvalregel (besluit technisch beslisser, 16 november 2026): alleen als de worker niet start, rekent de
- * hoofdthread zelf, met `computeIfcOutputHere` (zoals `prepareIfcOutput` zonder worker). "Gestart" betekent: de worker
- * meldde `started` (zijn script en imports zijn geladen). Daarvóór zijn een ontbrekende `Worker`, een fout in de
- * constructor (de sandbox van de SuperCloud-werkplek, zie `backgroundLeveling.ts`), een fout bij het laden of geen
- * start binnen `IFC_SAVE_START_TIMEOUT_MS` een startprobleem: terugval, en de rest van de sessie rekent de hoofdthread.
- * Daarna is sterven, de tijd overschrijden of een onleesbaar antwoord een fout (`IfcSaveWorkerError`) die de aanroeper
- * als mislukte opslag krijgt; de hoofdthread rekent dan nooit opnieuw (een merge die de worker liet sterven, kan het
- * tabblad laten vastlopen). Een antwoord dat niet bij het verzoek past (`resultFits`), is ook zo'n fout. De volgende
- * opslag start een nieuwe worker. Een inhoudelijke fout (een weigering van de merge, een fout van de writer) komt als
- * dezelfde foutsoort aan en laat de worker staan.
- */
+import { errorText } from '@/utils/errors';
 import { computeIfcOutputHere, type IfcOutputCompute, type IfcSaveJob } from '@/state/prepareIfcOutput';
+import type { IfcxClassification } from '@/services/ifc/ifcx';
 import {
-  errorFromWire, outputFromResult, resultFits, wireErrorFits, type IfcSaveRequest, type IfcSaveResponse, type IfcSaveResult,
+  classificationFits, errorFromWire, outputFromResult, resultFits, wireErrorFits, type IfcSaveRequestBody,
+  type IfcSaveResponse, type IfcSaveWorkerRequest,
 } from './ifcSaveProtocol';
 import { IfcSaveWorkerError } from './ifcSaveWorkerError';
 
 export type IfcSaveWorkerPort = Pick<Worker, 'postMessage' | 'terminate' | 'onmessage' | 'onerror' | 'onmessageerror'>;
 
-/** Zonder `started` binnen deze tijd: de worker startte niet, dus terugval. Gekozen grens, niet gemeten (zie knownbug
- *  1759 voor de scanner): wie later start, krijgt de terugval, en die is nooit fout, alleen trager. */
 export const IFC_SAVE_START_TIMEOUT_MS = 10_000;
+const IFCX_CLASSIFY_TIMEOUT_MS = 60_000;
 
-/** De rekentijd: 60 s plus 1 s per begonnen MiB bron (een merge van 300 MB krijgt zo ruim zes minuten). */
 export function ifcSaveTimeoutMs(job: IfcSaveJob): number {
   const mib = job.kind === 'merge' ? Math.ceil(job.source.bytes.byteLength / 2 ** 20) : 0;
   return 60_000 + mib * 1_000;
 }
 
-/** De worker startte niet: alleen dan rekent de hoofdthread. */
 class IfcSaveWorkerNotStarted extends Error {}
 
 export interface IfcSaveWorkerOptions {
-  /** Injecteerbaar voor tests. Standaard een module-worker, of `null` zonder `Worker`. */
   createWorker?: () => IfcSaveWorkerPort | null;
   startTimeoutMs?: number;
   timeoutMs?: (job: IfcSaveJob) => number;
 }
 
 export interface IfcSaveWorker {
-  /** Voor `prepareIfcOutput(state, input, planOnly, compute)`: dezelfde uitkomst, berekend in de worker. */
   readonly compute: IfcOutputCompute;
-  /** Stopt de worker; een lopend en elk later verzoek eindigt met `IfcSaveWorkerError` (`disposed`). */
+  readonly classifyIfcx: (bytes: Uint8Array) => Promise<IfcxClassification>;
   dispose(): void;
 }
 
@@ -62,6 +42,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   const timeoutMs = opts.timeoutMs ?? ifcSaveTimeoutMs;
   let worker: IfcSaveWorkerPort | null = null;
   let started = false;
+  let startedOnce = false;
   let unavailable = false;
   let disposed = false;
   let nextId = 0;
@@ -74,27 +55,36 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     started = false;
   };
   const disposedError = () => new IfcSaveWorkerError('disposed', 'De opslagworker is gestopt.');
+  const notStartedError = (message: string) => new IfcSaveWorkerError('not-started', message);
 
-  const ask = (port: IfcSaveWorkerPort, job: IfcSaveJob): Promise<IfcSaveResult> => {
+  const ask = <T,>(
+    port: IfcSaveWorkerPort, body: IfcSaveRequestBody, fits: (data: IfcSaveResponse) => T | undefined, limitMs: number, stop?: AbortSignal,
+  ): Promise<T> => {
     const id = ++nextId;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    return new Promise<IfcSaveResult>((resolve, reject) => {
+    let onStop: (() => void) | undefined;
+    return new Promise<T>((resolve, reject) => {
+      onStop = () => {
+        if (worker === port) stopWorker();
+        reject(stop!.reason);
+      };
+      stop?.addEventListener('abort', onStop, { once: true });
       const arm = () => {
         clearTimeout(timer);
         timer = started
-          ? setTimeout(() => reject(new IfcSaveWorkerError('timeout', `De opslagworker antwoordde niet binnen ${timeoutMs(job)} ms.`)), timeoutMs(job))
+          ? setTimeout(() => reject(new IfcSaveWorkerError('timeout', `De opslagworker antwoordde niet binnen ${limitMs} ms.`)), limitMs)
           : setTimeout(() => reject(new IfcSaveWorkerNotStarted('De opslagworker startte niet op tijd.')), startTimeoutMs);
       };
       abortActive = reject;
       port.onmessage = ({ data }: MessageEvent<IfcSaveResponse>) => {
         if ('started' in data) {
-          if (!started) { started = true; arm(); }
+          if (!started) { started = true; startedOnce = true; arm(); }
           return;
         }
         if (data.id !== id) return;
-        // Het juiste nummer, maar een antwoord dat niet bij dit verzoek past: transport, nooit een uitkomst.
+        const value = 'error' in data ? undefined : fits(data);
         if ('error' in data && wireErrorFits(data.error)) reject(errorFromWire(data.error));
-        else if ('result' in data && resultFits(job, data.result)) resolve(data.result);
+        else if (value !== undefined) resolve(value);
         else reject(new IfcSaveWorkerError('transport', 'De opslagworker gaf een antwoord dat niet bij het verzoek past.'));
       };
       port.onerror = (event) => {
@@ -105,13 +95,13 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
       port.onmessageerror = () => reject(new IfcSaveWorkerError('transport', 'De opslagworker gaf een onleesbaar antwoord.'));
       arm();
       try {
-        // Een kopie, nooit een overdracht: de hoofdthread blijft eigenaar van de bronbytes.
-        port.postMessage({ id, job } satisfies IfcSaveRequest);
+        port.postMessage({ id, ...body } satisfies IfcSaveWorkerRequest);
       } catch (error) {
-        reject(new IfcSaveWorkerError('transport', `Het opslagverzoek kon niet naar de worker: ${error instanceof Error ? error.message : String(error)}`));
+        reject(new IfcSaveWorkerError('transport', `Het opslagverzoek kon niet naar de worker: ${errorText(error)}`));
       }
     }).finally(() => {
       clearTimeout(timer);
+      if (onStop) stop?.removeEventListener('abort', onStop);
       abortActive = null;
       port.onmessage = null;
       port.onerror = null;
@@ -119,28 +109,59 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     });
   };
 
-  const compute: IfcOutputCompute = (job) => {
+  const compute: IfcOutputCompute = (job, stop) => {
     const run = tail.then(async () => {
       if (disposed) throw disposedError();
-      if (!worker && !unavailable) {
+      if (stop?.aborted) throw stop.reason;
+      const workerOnly = (job.kind === 'merge' && startedOnce) || (job.kind === 'writer' && job.format === 'ifcx');
+      if (!worker && (!unavailable || workerOnly)) {
         try { worker = createWorker(); } catch { worker = null; }
         started = false;
-        if (!worker) unavailable = true;
+        if (!worker) {
+          if (workerOnly) throw notStartedError('De opslagworker kon niet worden aangemaakt.');
+          unavailable = true;
+        }
       }
       if (!worker) return computeIfcOutputHere(job);
       const port = worker;
       try {
-        return outputFromResult(job, await ask(port, job));
+        const fits = (data: IfcSaveResponse) => 'result' in data && resultFits(job, data.result) ? data.result : undefined;
+        return outputFromResult(job, await ask(port, { job }, fits, timeoutMs(job), stop));
       } catch (error) {
+        if (stop?.aborted) throw error;
         if (error instanceof IfcSaveWorkerNotStarted) {
           if (worker === port) stopWorker();
           if (disposed) throw disposedError();
+          if (workerOnly) throw notStartedError(error.message);
           unavailable = true;
           return computeIfcOutputHere(job);
         }
-        // Gestorven, verlopen of onleesbaar: deze worker niet meer gebruiken, en niet opnieuw rekenen.
         if (error instanceof IfcSaveWorkerError && worker === port) stopWorker();
         throw error;
+      } finally {
+        if (job.kind === 'merge' && worker === port) stopWorker();
+      }
+    });
+    tail = run.catch(() => undefined);
+    return run;
+  };
+
+  const classifyIfcx = (bytes: Uint8Array): Promise<IfcxClassification> => {
+    const run = tail.then(async () => {
+      if (disposed) throw disposedError();
+      if (!worker) {
+        try { worker = createWorker(); } catch { worker = null; }
+        started = false;
+        if (!worker) throw notStartedError('De opslagworker kon niet worden aangemaakt.');
+      }
+      const port = worker;
+      const fits = (data: IfcSaveResponse) => 'classification' in data && classificationFits(data.classification) ? data.classification : undefined;
+      try {
+        return await ask(port, { classify: bytes }, fits, IFCX_CLASSIFY_TIMEOUT_MS);
+      } catch (error) {
+        if (worker === port && (error instanceof IfcSaveWorkerNotStarted || error instanceof IfcSaveWorkerError)) stopWorker();
+        if (disposed) throw disposedError();
+        throw error instanceof IfcSaveWorkerNotStarted ? notStartedError(error.message) : error;
       }
     });
     tail = run.catch(() => undefined);
@@ -149,6 +170,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
 
   return {
     compute,
+    classifyIfcx,
     dispose: () => {
       disposed = true;
       const abort = abortActive;

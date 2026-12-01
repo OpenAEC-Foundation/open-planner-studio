@@ -22,8 +22,9 @@ import { createFileAutoSaveController } from '@/services/actualAutosave/fileAuto
 import { hasPendingIfcSource } from '@/services/recovery/recoveryPendingSource';
 import { RecoveryManifestError } from '@/services/recovery/recoveryManifest';
 import { notifyRecoveryError } from '@/state/recoveryManifestNotice';
-import { recoverySourceDocument } from '@/state/recoverySourceDocument';
-import { ifcForeignContentEnabled } from '@/utils/featureFlags';
+import * as recoverySource from '@/state/recoverySourceDocument';
+import * as featureFlags from '@/utils/featureFlags';
+import { errorText } from '@/utils/errors';
 import type { UpdateStatus } from '@/services/updater/updaterService';
 import { loadStore } from './ifcAppRoute';
 import { installNodeFileIpc } from './nodeFileIpc';
@@ -86,11 +87,13 @@ export async function checkRecoveryUpdateFlush(failWrites: (error?: Error) => vo
     '@/services/actualAutosave/actualAutoSave': {},
     // #804 fixronde 2: de controller van de werkelijke AutoSave staat in een eigen module; dat effect monteert hier niet.
     '@/services/actualAutosave/fileAutoSave': {},
+    '@/services/actualAutosave/fileAutoSaveTimers': {},
+    '@/state/textEntryActivity': {},
     '@/services/fileAccess/writeCoordinator': {},
     '@/state/recoveryManifestNotice': { notifyRecoveryError },
     // #804 1c: dezelfde momentopname en flagpoort als de echte hook.
-    '@/state/recoverySourceDocument': { recoverySourceDocument },
-    '@/utils/featureFlags': { ifcForeignContentEnabled },
+    '@/state/recoverySourceDocument': recoverySource,
+    '@/utils/featureFlags': featureFlags,
   }, {
     setTimeout: (callback: () => void) => { timers.set(++timerId, callback); return timerId; },
     clearTimeout: (id: number) => timers.delete(id),
@@ -105,6 +108,7 @@ export async function checkRecoveryUpdateFlush(failWrites: (error?: Error) => vo
   const updater = loadModule<{ downloadAndInstall: (onStatus: (status: UpdateStatus) => void) => Promise<void> }>(
     'src/services/updater/updaterService.ts', {
       '@/utils/platform': { isTauri: () => true },
+      '@/utils/errors': { errorText },
       '@/services/githubRepo': { GITHUB_REPO: 'geen-netwerk' },
       '@/services/recovery/recoveryFlush': { flushRecoveryNow },
       '@/services/fileAccess/writeCoordinator': { closeProjectFileWrites },
@@ -272,6 +276,7 @@ export async function checkUpdaterFinalPhase(): Promise<void> {
   const updater = loadModule<{ downloadAndInstall: (onStatus: (status: UpdateStatus) => void) => Promise<void> }>(
     'src/services/updater/updaterService.ts', {
       '@/utils/platform': { isTauri: () => true },
+      '@/utils/errors': { errorText },
       '@/services/githubRepo': { GITHUB_REPO: 'geen-netwerk' },
       '@/services/recovery/recoveryFlush': { flushRecoveryNow },
       '@/services/fileAccess/writeCoordinator': { closeProjectFileWrites },

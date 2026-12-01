@@ -17,6 +17,7 @@ import { readbackDifference } from './ifcReadbackEquality';
 import { changedScopes, pristineDomain } from '@/services/ifc/foreign/lossCheck';
 import { planningCanon, planningDifference } from '@/services/ifc/foreign/planningCanon';
 import { sourceFormWhereUnchanged } from '@/services/ifc/foreign/sourceForm';
+import { checkVoltooid } from './checkKit';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const reseed = installDeterminism();
@@ -242,15 +243,27 @@ await check('getalcontrole: vier verliezen op nieuwe objecten weigeren zonder by
   }
 });
 
-await check('vreemde herkomst: niets wijzigen bewaart de bron; wijzigen blijft veilig geweigerd', async () => {
+await check('vreemde herkomst: niets wijzigen bewaart de bron; wijzigen schrijft met de herkomst van Bonsai', async () => {
   const bytes = read('tests/fixtures/ifc-foreign/bonsai-4d.ifc');
   const opened = await openForeign(bytes), input = cloneDomain(opened);
   const result = await prepareIfcWrite(input, opened.ifcSource!);
   assert.strictEqual(result.source, opened.ifcSource);
   assert.deepEqual(result.bytes, bytes);
   const edited = await storeEdit(input, state => { state.setProject({ name: 'Bewerkt' }); });
+  const written = await prepareIfcWrite(edited, opened.ifcSource!);
+  const sourceIndex = scanForeignStep(bytes), outIndex = scanForeignStep(written.bytes);
+  const foreign = classify(sourceIndex).foreignOrigin.map(c => sourceIndex.id(c));
+  assert.deepEqual(classify(outIndex).foreignOrigin.map(c => outIndex.id(c)).filter(id => foreign.includes(id)).sort(), [...foreign].sort(),
+    'elk stuk van Bonsai houdt zijn herkomst');
+  assert.ok(written.source.sourceSlots && written.source.sourceSlots.size === opened.ifcSource!.sourceSlots!.size,
+    'de nieuwe bron heeft een kaart met evenveel stukken');
+});
+
+await check('vreemde herkomst in een lay-out die de kaart niet draagt: wijzigen blijft veilig geweigerd', async () => {
+  const opened = await openForeign(read('tests/fixtures/ifc-foreign/council/proef-bonsai-achtig.ifc'));
+  const edited = await storeEdit(cloneDomain(opened), state => { state.setProject({ name: 'Bewerkt' }); });
   await assert.rejects(prepareIfcWrite(edited, opened.ifcSource!), (e: unknown) => e instanceof MergeNeedsPhase2Error
-    && e.cases.some(c => c.kind === 'vreemde-herkomst'));
+    && e.cases.some(c => c.kind === 'vreemde-herkomst' && /^IFCTASK #30\b/.test(c.detail)));
 });
 
 await check('bewerking en undo: de oorspronkelijke bytes terug', async () => {
@@ -315,5 +328,41 @@ await check('zonder vreemd deel: gewone writer met en zonder bewerking, ook op o
   }
 });
 
+// #804, opslag van een groot gebouwmodel (ingreep 3): de sha256 van de uitvoer wordt één keer berekend, op de uitvoerbuffer
+// zelf, en vóór de uitvoercontrole. `observe` loopt in `prepareIfcWrite` direct vóór die controle (en haar uitvoerindex);
+// `crypto.subtle.digest` neemt een kopie van de bytes, die zo niet meer bovenop de controle staat.
+await check('de sha256 van de uitvoer: één keer, op de uitvoerbuffer, vóór de uitvoercontrole', async () => {
+  const opened = await openForeign(read('tests/fixtures/ifc-foreign/eigen-plus-model.ifc'));
+  const input = await lengthen(cloneDomain(opened), lengthenedTask(opened).id);
+  const subtle = Object.getPrototypeOf(globalThis.crypto.subtle) as SubtleCrypto;
+  const digest = subtle.digest;
+  const events: (Uint8Array | 'controle')[] = [];
+  subtle.digest = function (this: SubtleCrypto, algorithm: AlgorithmIdentifier, data: BufferSource) {
+    if (data instanceof Uint8Array) events.push(data);
+    return digest.call(this, algorithm, data);
+  } as SubtleCrypto['digest'];
+  let result: PreparedIfcWrite;
+  try { result = await prepareIfcWrite(input, opened.ifcSource!, undefined, () => { events.push('controle'); }); }
+  finally { subtle.digest = digest; }
+  const output = events.filter((e): e is Uint8Array => e !== 'controle' && e.length === result.bytes.length);
+  assert.equal(output.length, 1, 'één berekening over een buffer van de lengte van de uitvoer');
+  assert(output[0] === result.bytes, 'berekend op de uitvoerbuffer zelf, niet op een kopie');
+  assert(events.indexOf(output[0]) < events.indexOf('controle'), 'berekend vóór de uitvoercontrole');
+});
+
+await check('1709: twee lezingen van dezelfde bron: canon gelijk, de melding noemt geen toewijzings-id', async () => {
+  const bytes = read('tests/fixtures/ifc-foreign/eigen-plus-model.ifc');
+  reseed(0x1709);
+  const first = cloneDomain(await openForeign(bytes));
+  reseed(0x9017);
+  const second = cloneDomain(await openForeign(bytes));
+  assert(first.assignments.length > 0, 'de bron heeft toewijzingen');
+  assert.notDeepEqual(first.assignments.map(a => a.id), second.assignments.map(a => a.id), 'elke lezing maakt nieuwe toewijzings-ids');
+  assert.equal(planningCanon(first), planningCanon(second), 'de canon ziet geen verschil');
+  const diff = planningDifference(first, second);
+  assert(!diff.includes('asgn-'), `de melding noemt geen toewijzings-id: ${diff}`);
+});
+
 console.log(`Voorbereid schrijfresultaat: ${passed} geslaagd, ${failed} mislukt.`);
 if (failed) process.exitCode = 1;
+checkVoltooid();

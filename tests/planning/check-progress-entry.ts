@@ -1,35 +1,19 @@
-// F2: D1/D2/D7 normaliseren de ingevoerde kalenderdatum vóór de vergelijking (§4.2).
-// Voortgang INVULLEN via de UI (`engine/progressEntry.ts`) — de besluiten van de eigenaar, per regel
-// headless tegen de ECHTE store, via exact de functies die de UI-routes aanroepen:
-//   - eigenschappenpaneel: `enterTaskProgress` (TaskPropertiesPanel.tsx);
-//   - contextmenu: `contextMenuBulk.setProgress` (GanttCanvas/FullTaskGrid);
-//   - taakraster: `runGridMutation(intents, { progressEntry })` (FullTaskGrid.tsx);
-//   - "Taak bewerken": `draftWithProgress` + `createTaskDialogSave` (TaskDialog.tsx).
-//
-// Regel 1 (Z1): voortgang invullen zonder statusdatum ⇒ de statusdatum gaat op VANDAAG (zoals het
-// statusdatumveld hem oplevert: datum zonder tijd), in dezelfde undo-stap, met één melding. Zonder
-// statusdatum rekende de solver een lopende taak vooruit met haar restduur en achteruit met de volle
-// duur: speling −1 en onterecht kritiek (audit/weergaven z1-voortgang-zonder-statusdatum.ts).
-// De headless setters (`setTaskProgress` & co.) blijven het vangnet, zonder deze regel.
-//
-// Regel 2 (Z1b): voortgang op een taak zonder vastgelegde werkelijke start, waarvan de geplande
-// start NA de statusdatum ligt ⇒ de app vraagt de werkelijke start vóór de voortgang wordt toegepast;
-// annuleren verandert niets; een antwoord na de statusdatum of na het werkelijke einde wordt gemeld.
-// Vóór deze regel leidde elke route die start af uit de geplande start — een datum na de statusdatum.
-//
-// De browserkant (echte klikken/toetsen) staat in tests/browser/progress-entry.spec.ts.
-// Draait via run.sh. Exit 0 = alles groen.
 import './domShim';
 import { createAppStoreContext, useAppStore, type AppState, type AppStoreContext } from '@/state/appStore';
 import { contextMenuBulk } from '@/components/canvas/contextMenuScope';
-import { createTaskDialogSave, draftWithProgress } from '@/state/taskDialogSave';
+import { createTaskDialogSave, planTaskDialogProgress } from '@/state/taskDialogSave';
 import { answerActualStartQuestion } from '@/state/actualStartQuestion';
+import { askActualStart } from '@/state/pendingQuestion';
 import { planProgressEntry } from '@/engine/progressEntry';
+import { readIFC } from '@/services/ifc/ifcReader';
+import { writeIFC } from '@/services/ifc/ifcWriter';
+import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { historyDepthsForActiveScope } from '@/state/sessionHistory';
 import { displayDate } from '@/utils/displayDate';
 import type { CellEditIntent } from '@/types/taskGrid';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Task } from '@/types/task';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -38,20 +22,15 @@ function eq(label: string, got: unknown, want: unknown): void {
   if (JSON.stringify(got) !== JSON.stringify(want)) diffs.push(`${label}: verwacht ${JSON.stringify(want)}, kreeg ${JSON.stringify(got)}`);
 }
 
-// "Vandaag" zoals de gebruiker hem in het statusdatumveld typt: de LOKALE kalenderdag, zonder tijd.
-// Bewust hier los uitgeschreven (niet `localTodayIso` importeren): de check toetst die functie.
 const now = new Date();
 const pad = (n: number) => String(n).padStart(2, '0');
 const TODAY = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-/** Kalenderdag `days` vóór vandaag (UTC-rekenwerk op de datumstring, tijdzone-onafhankelijk). */
 function daysBeforeToday(days: number): string {
   const d = new Date(`${TODAY}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() - days);
   return d.toISOString().slice(0, 10);
 }
 
-/** Het Z1-scenario: A (5 wd) → B (3 wd) FS, projectstart vier weken vóór vandaag, geen statusdatum.
- *  B's geplande start ligt dus vóór vandaag. */
 function setup(S: () => AppState): { A: string; B: string; C: string } {
   S().newProject();
   S().setCalendar({ ...S().calendar, workDays: [1, 2, 3, 4, 5], holidays: [] } as WorkCalendar);
@@ -76,7 +55,6 @@ function cell(taskId: string, columnId: string, value: unknown): CellEditIntent 
   return { kind: 'cell-edit', taskId, columnId: columnId as CellEditIntent['columnId'], route: 'task-progress', value };
 }
 
-/** Referentie: dezelfde voortgang, maar de gebruiker zette de statusdatum eerst zelf op vandaag. */
 function referenceB(): { es?: string; ef?: string; tf?: number } {
   const { S } = fresh();
   const { B } = setup(S);
@@ -88,7 +66,36 @@ function referenceB(): { es?: string; ef?: string; tf?: number } {
 }
 const REF = referenceB();
 
-/** Wat elke UI-route na "B op 50 %" moet opleveren. */
+for (const withSuccessor of [false, true]) {
+  const { S } = fresh();
+  const today = '2026-11-18';
+  S().setProject({ startDate: '2026-10-28', statusDate: today });
+  S().setUI({ autoCalcCPM: false });
+  const id = S().addTask({ name: 'Montage', time: { scheduleDuration: 4 } as Task['time'] });
+  const next = withSuccessor ? S().addTask({ name: 'Controle' }) : undefined;
+  if (next) S().addSequence({ predecessorId: id, successorId: next, type: 'FINISH_START', lagDays: 0 });
+  S().runCPM();
+  S().enterTaskProgress(id, { field: 'completion', value: 0.5 }, { today });
+  S().runCPM();
+  const result = S().runGridMutation([{ kind: 'paste', writes: [
+    ...(next ? [cell(next, 'task.time.completion', 0.5)] : []),
+    { ...cell(id, 'task.time.scheduleDuration', { unit: 'days', scheduleDuration: 2, explicitUnit: true }), route: 'task-schedule' },
+    cell(id, 'task.time.actualStart', '2026-11-04'),
+  ] }], { progressEntry: { today } });
+  eq('#998 raster aanvaardt de geplakte duur én werkelijke start', result.ok ? 'ok' : result.errors.map(error => error.code), 'ok');
+  const facts = () => {
+    const { actualStart, actualFinish, completion, scheduleDuration } = S().tasks.find(task => task.name === 'Montage')!.time;
+    return [actualStart?.slice(0, 10), actualFinish?.slice(0, 10), completion, scheduleDuration];
+  };
+  const expected = ['2026-11-04', '2026-11-05', 1, 2];
+  eq('#998 raster leidt het einde af vanaf de opgegeven werkelijke start', facts(), expected);
+  if (next) eq('#998 dezelfde plak gebruikt het nieuwe werkelijke einde voor de opvolger',
+    taskOf(S, next).time.actualStart, '2026-11-06T07:00');
+  const reopened = readIFC(writeIFC(buildWriteIFCInput(S(), 'planOnly')));
+  S().applyLoadedProject(reopened, { linkedOpen: true, recompute: true, filePath: null });
+  eq('#998 raster behoudt beide datums en de nieuwe duur na IFC-heropening', facts(), expected);
+}
+
 function expectRule1(label: string, S: () => AppState, B: string, depthBefore: number): void {
   eq(`${label}: statusdatum = vandaag (datum zonder tijd)`, S().project.statusDate, TODAY);
   eq(`${label}: voortgang staat`, taskOf(S, B).time.completion, 0.5);
@@ -105,7 +112,6 @@ function expectRule1(label: string, S: () => AppState, B: string, depthBefore: n
     { statusDate: S().project.statusDate ?? null, completion: taskOf(S, B).time.completion }, { statusDate: null, completion: 0 });
 }
 
-// ── 1. Regel 1 per UI-route ──────────────────────────────────────────────────────────────────────
 {
   const { S } = fresh();
   const { B } = setup(S);
@@ -148,18 +154,65 @@ function expectRule1(label: string, S: () => AppState, B: string, depthBefore: n
   const { B } = setup(S);
   const d0 = undoDepth(S);
   const t = taskOf(S, B);
-  // De dialoog rekent de concepttaak zonder statusdatum met vandaag (TaskDialog.tsx).
-  const draft = draftWithProgress({ ...t, time: { ...t.time } }, 0.5, TODAY);
-  createTaskDialogSave(ctx)({
-    editingTaskId: B, draft, startDate: t.time.earlyStart || t.time.scheduleStart, today: TODAY,
-  });
+  const plan = planTaskDialogProgress(S(), t, undefined, { field: 'completion', value: 0.5 }, { today: TODAY });
+  if (!plan.ok || !plan.change) throw new Error('De dialoog legde geen voortgang vast');
+  createTaskDialogSave(ctx)({ editingTaskId: B, draft: plan.change.task, today: TODAY });
   expectRule1('1e Taak bewerken', S, B, d0);
 }
 
-// ── 2. Wat NIET verandert ────────────────────────────────────────────────────────────────────────
 {
-  // Geen voortgang over (0 %) ⇒ geen statusdatum en geen melding. (De eerste 0 % legt op een verse
-  // taak de restduur vast — het bestaande vangnetgedrag; daarna is 0 % een echte no-op.)
+  const { S } = fresh();
+  const today = '2026-11-18';
+  S().setProject({ startDate: '2026-10-21' });
+  const A = S().addTask({ name: 'Fundering', time: { scheduleDuration: 5 } as Task['time'] });
+  const B = S().addTask({ name: 'Metselwerk', time: { scheduleDuration: 3 } as Task['time'] });
+  S().addSequence({ predecessorId: A, successorId: B, type: 'FINISH_START', lagDays: 0 });
+  const depth = undoDepth(S);
+  for (const value of [0.25, 0.5, 1]) {
+    const result = S().enterTaskProgress(B, { field: 'completion', value }, { today, coalesceKey: 'schuif' });
+    eq(`#998 vóór F5: ${value * 100}% aanvaard`, result, { ok: true });
+  }
+  const { actualStart, actualFinish, scheduleDuration } = taskOf(S, B).time;
+  eq('#998 vóór F5: op 100% blijft het venster van de volgorde geldig',
+    [actualStart, actualFinish, scheduleDuration, undoDepth(S) - depth],
+    ['2026-10-28T07:00', '2026-10-30T16:00', 3, 1]);
+}
+
+for (const route of ['paneel', 'raster', 'dialoog', 'voortgangsblad', 'andere taken koppelen'] as const) {
+  const { ctx, S } = fresh();
+  const today = '2026-11-18';
+  S().setProject({ startDate: '2026-10-28' });
+  const B = S().addTask({ name: 'Metselwerk', time: { scheduleDuration: 3 } as Task['time'] });
+  const otherA = S().addTask({ name: 'Andere taak A' });
+  const otherB = S().addTask({ name: 'Andere taak B' });
+  S().runCPM();
+  S().enterTaskProgress(B, { field: 'completion', value: 0.5 }, { today });
+  if (route === 'andere taken koppelen') {
+    S().addSequence({ predecessorId: otherA, successorId: otherB, type: 'FINISH_START', lagDays: 0 });
+  }
+  const before = taskOf(S, B).time;
+  eq(`#998 ${route}: het getoonde einde staat nog op 30 oktober`, before.earlyFinish, '2026-10-30T16:00');
+  const edit = { field: 'completion', value: 1 } as const;
+  if (route === 'raster') S().runGridMutation([cell(B, 'task.time.completion', 1)], { progressEntry: { today } });
+  else if (route === 'dialoog') {
+    const plan = planTaskDialogProgress(S(), taskOf(S, B), undefined, edit, { today });
+    if (plan.ok && plan.change) createTaskDialogSave(ctx)({ editingTaskId: B, draft: plan.change.task, today });
+  } else if (route === 'voortgangsblad') S().applyProgressImport([
+    { rowNumber: 2, taskId: B, completion: { kind: 'value', value: 1 } },
+  ], undefined, { today });
+  else S().enterTaskProgress(B, edit, { today });
+  eq(`#998 ${route}: losse afmelding zonder F5 houdt het geplande einde`,
+    taskOf(S, B).time.actualFinish, '2026-10-30T16:00');
+  if (route === 'andere taken koppelen') {
+    const reopened = readIFC(writeIFC(buildWriteIFCInput(S(), 'planOnly')));
+    eq('#998 andere taken koppelen: IFC bewaart de einddag van de dagtaak',
+      reopened.tasks.find(task => task.name === 'Metselwerk')?.time.actualFinish, '2026-10-30');
+  }
+  S().undo();
+  eq(`#998 ${route}: één Ctrl+Z herstelt de toestand op 50%`, taskOf(S, B).time, before);
+}
+
+{
   const { S } = fresh();
   const { B } = setup(S);
   S().enterTaskProgress(B, { field: 'completion', value: 0 }, { today: TODAY });
@@ -171,7 +224,6 @@ function expectRule1(label: string, S: () => AppState, B: string, depthBefore: n
     { sd: null, steps: 0, notices: 0 });
 }
 {
-  // Een werkelijke datum ná vandaag bestaat niet zodra de statusdatum vandaag wordt ⇒ geweigerd.
   const { S } = fresh();
   const { B } = setup(S);
   const future = new Date(`${TODAY}T00:00:00Z`);
@@ -183,7 +235,6 @@ function expectRule1(label: string, S: () => AppState, B: string, depthBefore: n
     { res: { ok: false, reason: 'afterStatusDate' }, sd: null, as: null });
 }
 {
-  // Met een statusdatum: die blijft staan, geen melding.
   const { S } = fresh();
   const { B } = setup(S);
   S().setStatusDate(daysBeforeToday(1));
@@ -192,7 +243,6 @@ function expectRule1(label: string, S: () => AppState, B: string, depthBefore: n
     { sd: S().project.statusDate, notices: todayNotices(S).length }, { sd: daysBeforeToday(1), notices: 0 });
 }
 {
-  // Het headless vangnet (generatoren, testharnassen, extensies): ongewijzigd, geen statusdatum.
   const { S } = fresh();
   const { B } = setup(S);
   S().setTaskProgress(B, 0.5);
@@ -200,8 +250,6 @@ function expectRule1(label: string, S: () => AppState, B: string, depthBefore: n
   eq('2d setters en raster zonder invoerbeleid: geen statusdatum', S().project.statusDate ?? null, null);
 }
 
-// ── 3. Regel 2 (Z1b): voortgang op een taak die pas na de statusdatum begint ⇒ eerst vragen ───────
-// Project start twee weken ná vandaag: A en B liggen helemaal na de statusdatum (gisteren).
 function daysAfterToday(days: number): string { return daysBeforeToday(-days); }
 const SD = daysBeforeToday(1);
 function setupFuture(S: () => AppState, statusDate: string | undefined): { A: string; B: string; C: string; M: string } {
@@ -231,7 +279,11 @@ for (const scenario of ['voor F5', 'voorganger afmelden'] as const) {
   } else S().runCPM();
   const original = S().tasks;
   const writes = [cell(B, 'task.time.completion', 0.5)];
-  if (scenario === 'voorganger afmelden') writes.unshift(cell(A, 'task.time.completion', 1));
+  if (scenario === 'voorganger afmelden') writes.unshift(
+    cell(A, 'task.time.completion', 1),
+    cell(A, 'task.time.actualStart', '2026-06-08'),
+    cell(A, 'task.time.actualFinish', today),
+  );
   for (const order of [writes, [...writes].reverse()]) {
     const grid = S().runGridMutation([{ kind: 'paste', writes: order }], { progressEntry: { today } });
     eq(`#998 raster ${scenario} vraagt om start van opvolger`, grid.ok ? 'ok' : grid.errors.map(e => [e.code, e.taskId]), [['actualStartRequired', B]]);
@@ -295,14 +347,10 @@ for (const scenario of ['voor F5', 'voorganger afmelden'] as const) {
   const date = daysBeforeToday(2);
   eq('3d mijlpaal met een werkelijke datum: geen vraag (start = einde)',
     S().enterTaskProgress(M, { field: 'actualFinish', value: date }, { today: TODAY }), { ok: true });
-  // Een losse mijlpaal zonder soort staat in OPS om 16:00 (B6). Afgemeld met alleen een datum houdt hij
-  // die klokketijd (besluit Ethan 2026-10-29; D7 gaf 07:00). Zie check-mijlpaal-afmelden.ts.
   eq('3d mijlpaal: geplande tijd 16:00', taskOf(S, M).time.earlyStart?.slice(11), '16:00');
   eq('3d mijlpaal: werkelijke datum staat, met de geplande tijd', progressOf(S, M), { completion: 1, status: 'COMPLETED', as: `${date}T16:00`, af: `${date}T16:00` });
 }
 {
-  // Regel 1 + 2: geen statusdatum, taak begint na vandaag ⇒ vraag tegen VANDAAG; pas het antwoord
-  // zet de statusdatum (samen één undo-stap).
   const { S } = fresh();
   const { B } = setupFuture(S, undefined);
   const d0 = undoDepth(S);
@@ -316,7 +364,6 @@ for (const scenario of ['voor F5', 'voorganger afmelden'] as const) {
     { sd: TODAY, as: `${TODAY}T07:00`, steps: 1 });
 }
 {
-  // Geen vraag: taak met een vastgelegde werkelijke start, of een taak die volgens plan al begonnen is.
   const { S } = fresh();
   const { B } = setupFuture(S, SD);
   const as = daysBeforeToday(5);
@@ -340,7 +387,6 @@ for (const scenario of ['voor F5', 'voorganger afmelden'] as const) {
     { ok: grid.ok, start: taskOf(past.S, pastB).time.actualStart }, { ok: true, start: plannedStart });
 }
 {
-  // Een startbeperking in dezelfde plak telt mee vóór voortgang een werkelijke start afleidt.
   const { S } = fresh();
   const { B } = setup(S);
   S().setStatusDate(TODAY);
@@ -404,8 +450,6 @@ for (const scenario of ['voor F5', 'voorganger afmelden'] as const) {
     { ok: past.ok, start: taskOf(S, B).time.actualStart }, { ok: true, start: nextStart });
 }
 {
-  // Taakraster: de hele handeling wordt geweigerd met per taak `actualStartRequired`; dezelfde
-  // handeling mét een werkelijke start per taak slaagt (zo herhaalt FullTaskGrid hem na de vraag).
   const { S } = fresh();
   const { B, C } = setupFuture(S, SD);
   const d0 = undoDepth(S);
@@ -432,7 +476,6 @@ for (const scenario of ['voor F5', 'voorganger afmelden'] as const) {
   eq('3g raster status "gestart": ook de vraag', status.ok ? 'ok' : status.errors.map(e => e.code), ['actualStartRequired']);
 }
 {
-  // Contextmenu: alle taken die het nodig hebben in één vraag; annuleren verandert niets.
   const S = () => useAppStore.getState();
   const { B, C } = setupFuture(S, SD);
   S().selectTask(B, false);
@@ -454,8 +497,25 @@ for (const scenario of ['voor F5', 'voorganger afmelden'] as const) {
     { b: taskOf(S, B).time.actualStart, c: taskOf(S, C).time.actualStart, steps: undoDepth(S) - d0 },
     { b: `${daysBeforeToday(2)}T07:00`, c: `${daysBeforeToday(3)}T07:00`, steps: 1 });
 }
+
 {
-  // "Taak bewerken": de concepttaak volgt dezelfde beslissing (planProgressEntry).
+  const { S } = fresh();
+  const seen: Array<string | null> = [];
+  const unsub = useAppStore.subscribe((state) => {
+    seen.push(state.ui.pendingActualStartQuestion === null ? null : 'vraag');
+  });
+  const itemX = { taskId: 'X', taskName: 'X', statusDate: SD, latest: SD };
+  const itemY = { taskId: 'Y', taskName: 'Y', statusDate: SD, latest: SD };
+  const p1 = askActualStart([itemX]);
+  const p2 = askActualStart([itemY]);
+  eq('3i vervanging: UI-veld eerst null, dan de nieuwe vraag', seen, ['vraag', null, 'vraag']);
+  answerActualStartQuestion(null);
+  eq('3i annuleren: eerste vraag met null geannuleerd', await p1, null);
+  eq('3i annuleren: tweede vraag ook met null geannuleerd', await p2, null);
+  unsub();
+  eq('3i na annuleren: vraag weg', S().ui.pendingActualStartQuestion, null);
+}
+{
   const { S } = fresh();
   const { B } = setupFuture(S, SD);
   const draft = taskOf(S, B);
@@ -465,14 +525,12 @@ for (const scenario of ['voor F5', 'voorganger afmelden'] as const) {
   eq('3i dialoog-concept met antwoord', answered.ok && answered.change ? answered.change.task.time.actualStart : null, `${SD}T07:00`);
 }
 {
-  // Het vangnet: de setters zonder invoerbeleid leiden de start nog steeds af (import, generatoren).
   const { S } = fresh();
   const { B } = setupFuture(S, SD);
   S().setTaskProgress(B, 0.5);
   eq('3j vangnet setTaskProgress: afgeleide start zoals voorheen', taskOf(S, B).time.actualStart, taskOf(S, B).time.earlyStart);
 }
 
-// Werkelijke datums rechtstreeks invoeren: dezelfde volgordecontrole als raster/startvraag.
 for (const edit of [
   { field: 'actualStart' as const, value: '2026-09-21' },
   { field: 'actualFinish' as const, value: '2026-09-09' },
@@ -519,3 +577,4 @@ if (diffs.length === 0) {
   console.log(`XX  progress-entry: ${diffs.length} afwijking(en) van ${checks}`);
   process.exit(1);
 }
+checkVoltooid();
