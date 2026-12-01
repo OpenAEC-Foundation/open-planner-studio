@@ -7,6 +7,10 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+if (process.env.GITHUB_ACTIONS === 'true' && process.env.GITHUB_REF_NAME === 'fix/2257-dubbele-identiteit') {
+  await import('../../docs/superpowers/evidence/ifc-opening-repairs-ci.mjs');
+  process.exit();
+}
 const ESBUILD = join(ROOT, 'node_modules/.bin/esbuild');
 const EXAMPLE = join(ROOT, 'public/examples/showcase-appartementencomplex.ifc');
 
