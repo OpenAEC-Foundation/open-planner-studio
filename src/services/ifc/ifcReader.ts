@@ -3,7 +3,7 @@ import { stepStringEnd, skipStepComment, unescapeStepQuotes, unquoteStepToken } 
 import { parseIfcDuration } from './isoDuration';
 import { ifcCalendarBandLayout, parseIfcClock } from './ifcClock';
 import { ACTIVITY_CODE_ID_SUFFIX, milestoneWasAtDayEnd } from './ifcPsets';
-import { isAssignmentKeyName } from './assignmentKeys';
+import { assignmentKeyName, isAssignmentKeyName } from './assignmentKeys';
 import { calendarExceptionKey, calendarExceptionKeyFromClocks } from './calendarExceptionKey';
 import { Task, TaskTime, TaskType, TASK_TYPES } from '@/types/task';
 import { WORK_RULES, type WorkRule } from '@/types/workRule';
@@ -2657,6 +2657,7 @@ function extractCalendarLibrary(
 interface AssignmentMeta {
   unitsPerDay: number;
   curve?: ResourceCurve;
+  numberedKey?: string;
 }
 
 interface WindowMeta {
@@ -2687,7 +2688,7 @@ function extractAssignments(
   unusedKeysOut?: Map<string, string[]>,
 ): ResourceAssignment[] {
   const metaByTask = new Map<string, TaskAssignmentMeta>();
-  const windowsByTask = new Map<string, Map<string, WindowMeta[]>>();
+  const windowsByTask = new Map<string, Map<string, WindowMeta>>();
   const keysByTask = unusedKeysOut ? new Map<string, { prop: StepEntity; meta?: AssignmentMeta }[]>() : undefined;
   const usedMeta = new Set<AssignmentMeta>();
   for (const { pset, name: psetName, objectRefs } of propertySetRelations(entities, entityMap)) {
@@ -2702,10 +2703,9 @@ function extractAssignments(
       let parsed: unknown;
       try { parsed = JSON.parse(raw); } catch { continue; }
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) continue;
-      const indexed: { guid: string; index: number; meta: WindowMeta }[] = [];
+      const windows = new Map<string, WindowMeta>();
       for (const [key, val] of Object.entries(parsed as Record<string, unknown>)) {
-        const m = key.match(/^(.+)#(\d+)$/);
-        if (!m || !val || typeof val !== 'object') continue;
+        if (!/^(.+)#(\d+)$/.test(key) || !val || typeof val !== 'object') continue;
         const vv = val as Record<string, unknown>;
         const curveValues = normalizeCurveValues(vv.curveValues);
         const planned = workMinutesOf(vv.plannedWorkMinutes);
@@ -2724,17 +2724,13 @@ function extractAssignments(
           ...(costAmount !== undefined ? { costAmount } : {}),
         };
         if (Object.keys(meta).length === 0) continue;
-        indexed.push({ guid: m[1], index: parseInt(m[2], 10), meta });
+        windows.set(key, meta);
       }
-      indexed.sort((a, b) => a.index - b.index);
+      if (windows.size === 0) continue;
       for (const objRef of objectRefs) {
         let taskWindows = windowsByTask.get(objRef);
         if (!taskWindows) { taskWindows = new Map(); windowsByTask.set(objRef, taskWindows); }
-        for (const { guid, meta } of indexed) {
-          let queue = taskWindows.get(guid);
-          if (!queue) { queue = []; taskWindows.set(guid, queue); }
-          queue.push(meta);
-        }
+        for (const [key, meta] of windows) if (!taskWindows.has(key)) taskWindows.set(key, meta);
       }
       continue;
     }
@@ -2768,6 +2764,7 @@ function extractAssignments(
         taskKeys?.push({ prop, meta });
         const m = propName.match(/^(.+)#(\d+)$/);
         if (m) {
+          meta.numberedKey = propName;
           indexed.push({ guid: m[1], index: parseInt(m[2], 10), meta });
         } else {
           taskMeta.legacy.set(propName, meta);
@@ -2783,9 +2780,9 @@ function extractAssignments(
   }
 
   for (const { queues } of metaByTask.values()) for (const queue of queues.values()) queue.reverse();
-  for (const windows of windowsByTask.values()) for (const queue of windows.values()) queue.reverse();
   const assignEntities = entities.filter(e => e.type === 'IFCRELASSIGNSTOPROCESS');
   const assignments: ResourceAssignment[] = [];
+  const nextPlaceByTask = new Map<string, number>();
 
   for (const ae of assignEntities) {
     const taskRef = parseRef(ae.args[6] || '');
@@ -2793,6 +2790,8 @@ function extractAssignments(
     const taskId = taskStepIdMap.get(taskRef);
     if (!taskId) continue;
     const taskMeta = metaByTask.get(taskRef);
+    const taskWindows = windowsByTask.get(taskRef);
+    let place = taskWindows ? nextPlaceByTask.get(taskRef) ?? 0 : 0;
 
     const resRefs = parseRefs(ae.args[4] || '');
     for (const resRef of resRefs) {
@@ -2803,7 +2802,13 @@ function extractAssignments(
       const resGuid = resEntity ? stripQuotes(resEntity.args[RESOURCE_SLOT.globalId] || '') : '';
       const meta = taskMeta?.queues.get(resGuid)?.pop() ?? taskMeta?.legacy.get(resGuid);
       if (meta && keysByTask) usedMeta.add(meta);
-      const window = windowsByTask.get(taskRef)?.get(resGuid)?.pop();
+      let window: WindowMeta | undefined;
+      if (taskWindows) {
+        const key = meta?.numberedKey ?? assignmentKeyName(resGuid, place);
+        window = taskWindows.get(key);
+        if (window) taskWindows.delete(key);
+        place++;
+      }
 
       assignments.push({
         id: generateId('asgn'),
@@ -2821,6 +2826,7 @@ function extractAssignments(
         ...(window?.costAmount !== undefined ? { costAmount: window.costAmount } : {}),
       });
     }
+    if (taskWindows) nextPlaceByTask.set(taskRef, place);
   }
 
   for (const [taskRef, keys] of keysByTask ?? []) {

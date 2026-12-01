@@ -468,6 +468,42 @@ const hasP6BoundarySequence = (input: ImportResult) =>
 }
 
 {
+  const assignments: ResourceAssignment[] = [
+    { id: 'plain', taskId: TX.id, resourceId: 'r-mem', unitsPerDay: 1, curve: 'BELL' },
+    { id: 'cost', taskId: TX.id, resourceId: 'r-cost', unitsPerDay: 1, costAmount: 125.5 },
+    { id: 'window', taskId: TX.id, resourceId: 'r-mem', unitsPerDay: 0.5, curve: 'LATE_PEAK',
+      workWindowStart: '2026-03-04', workWindowFinish: '2026-03-05', plannedWorkMinutes: 240 },
+  ];
+  for (const schema of IFC_SCHEMAS) {
+    const written = writeIFC({ ...fixture, project: { ...fixture.project, ifcSchema: schema }, assignments });
+    const processOrder = /^(#\d+=IFCRELASSIGNSTOPROCESS\([^\n]*?,\()(#\d+),(#\d+),\2(\),[^\n]+)$/m;
+    const reordered = written.replace(processOrder, '$1$2,$2,$3$4');
+    assert(reordered !== written, `1961 ${schema}: testvoorwaarde: twee gelijke resources met een kostenresource ertussen`);
+    const legacy = written.replace(/(IFCPROPERTYSINGLEVALUE\('[^']+)#2('.*,IFCTEXT\('0\.5\|LATE_PEAK'\),\$\))/, '$1$2');
+    assert(legacy !== written, `1961 ${schema}: testvoorwaarde: kale toewijzingssleutel voor de tweede toewijzing`);
+    for (const [label, ifc] of [
+      ['gewone uitvoer', written], ['andere volgorde tussen resources', reordered], ['kale toewijzingssleutel', legacy],
+    ]) {
+      const read = readIFC(ifc);
+      const workResource = read.resources.find(r => r.name === RMember.name);
+      const costResource = read.resources.find(r => r.name === 'Leges vergunning');
+      const work = read.assignments.filter(a => a.resourceId === workResource?.id);
+      const cost = read.assignments.find(a => a.resourceId === costResource?.id);
+      assert(read.assignments.length === 3 && work.length === 2
+        && work[0].unitsPerDay === 1 && work[0].curve === 'BELL'
+        && work[1].unitsPerDay === 0.5 && work[1].curve === 'LATE_PEAK' && cost?.costAmount === 125.5,
+      `1961 ${schema}, ${label}: beide werktoewijzingen en de kostentoewijzing behouden hun eigen inzet, curve en bedrag`);
+      assert(work[0]?.workWindowStart === undefined && work[0]?.workWindowFinish === undefined
+        && work[0]?.plannedWorkMinutes === undefined,
+      `1961 ${schema}, ${label}: de eerste toewijzing blijft zonder werkvenster en begroot werk`);
+      assert(work[1]?.workWindowStart === '2026-03-04' && work[1]?.workWindowFinish === '2026-03-05'
+        && work[1]?.plannedWorkMinutes === 240,
+      `1961 ${schema}, ${label}: de tweede toewijzing behoudt haar werkvenster en begroot werk`);
+    }
+  }
+}
+
+{
   const orphanPenaltyIfc = writeIFC(fixture).split('\n')
     .filter(line => !line.includes("IFCPROPERTYSINGLEVALUE('P6Source'"))
     .join('\n');
