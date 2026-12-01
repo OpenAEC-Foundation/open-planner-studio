@@ -116,8 +116,8 @@ function lagFields(seq: Sequence, minutesPerLagDay: number): { linkLag: number; 
   return { linkLag: record[1] * 10, lagFormat: 7, ...(days !== 0 ? { record } : {}) };
 }
 
-function manualWorkOrigin(task: Task): string | undefined {
-  return task.manuallyScheduled ? task.timephasedStartAnchor || undefined : undefined;
+function contourOrigin(task: Task): string {
+  return task.manuallyScheduled ? task.time.scheduleStart : computedStart(task);
 }
 
 function dateTimeXmlText(iso: string): string {
@@ -450,16 +450,16 @@ export function writeMSPDIWithReport(
       lines.push(`${indent(3)}<Type>${MSPDI_TASK_TYPE_CODE[mspType.type]}</Type>`);
     }
     lines.push(`${indent(3)}<Duration>${durationTag}</Duration>`);
-    if (isManual) {
-      lines.push(`${indent(3)}<ManualStart>${dateTimeXmlText(task.time.scheduleStart)}</ManualStart>`);
-      lines.push(`${indent(3)}<ManualFinish>${dateTimeXmlText(task.time.scheduleFinish)}</ManualFinish>`);
-    }
     lines.push(`${indent(3)}<DurationFormat>${durationFormat}</DurationFormat>`);
     if (mspType && !isSummary) {
       lines.push(`${indent(3)}<EffortDriven>${mspType.effortDriven ? 1 : 0}</EffortDriven>`);
     }
-    lines.push(`${indent(3)}<Start>${dateTimeXmlText(manualWorkOrigin(task) ?? shownStart(task))}</Start>`);
+    lines.push(`${indent(3)}<Start>${dateTimeXmlText(shownStart(task))}</Start>`);
     lines.push(`${indent(3)}<Finish>${dateTimeXmlText(shownFinish(task))}</Finish>`);
+    if (isManual) {
+      lines.push(`${indent(3)}<ManualStart>${dateTimeXmlText(task.time.scheduleStart)}</ManualStart>`);
+      lines.push(`${indent(3)}<ManualFinish>${dateTimeXmlText(task.time.scheduleFinish)}</ManualFinish>`);
+    }
     lines.push(`${indent(3)}<WBS>${escapeXml(task.wbsCode)}</WBS>`);
     lines.push(`${indent(3)}<OutlineLevel>${depthById.get(task.id) ?? 1}</OutlineLevel>`);
     lines.push(`${indent(3)}<Summary>${isSummary ? 1 : 0}</Summary>`);
@@ -614,7 +614,7 @@ export function writeMSPDIWithReport(
         : taskDurationUnit(task) === 'hours' ? (task.time.durationMinutes ?? 0) * a.unitsPerDay
           : task.time.scheduleDuration * a.unitsPerDay * workHpd * 60;
       const taskContour = task ? contourOf(task, a) : undefined;
-      const workOrigin = task ? manualWorkOrigin(task) ?? computedStart(task) : '';
+      const workOrigin = task ? contourOrigin(task) : '';
       const dayItems = task && taskContour && workOrigin
         ? contourPeriodsToDayItems(
           engineForTask(task), resolveCalendar(task.calendarId, resourceCalendars, calendar),
