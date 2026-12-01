@@ -37,6 +37,7 @@ interface SelectProps {
   initialTypeahead?: string;
   onReselect?: (value: string) => void;
   describeValue?: boolean;
+  hintAsDescription?: boolean;
 }
 
 interface MenuRect {
@@ -88,6 +89,7 @@ export function Select({
   onReselect,
   initialTypeahead,
   describeValue = false,
+  hintAsDescription = false,
 }: SelectProps) {
   const reactId = useId();
   const listboxId = `${id ?? reactId}-listbox`;
@@ -378,8 +380,8 @@ export function Select({
         role="option"
         data-value={opt.value}
         aria-selected={isSelected}
-        aria-labelledby={opt.hint ? optionLabelId(i) : undefined}
-        aria-describedby={opt.hint ? optionHintId(i) : undefined}
+        aria-labelledby={hintAsDescription && opt.hint ? optionLabelId(i) : undefined}
+        aria-describedby={hintAsDescription && opt.hint ? optionHintId(i) : undefined}
         aria-disabled={opt.disabled || undefined}
         aria-setsize={virtual ? options.length : undefined}
         aria-posinset={virtual ? i + 1 : undefined}
