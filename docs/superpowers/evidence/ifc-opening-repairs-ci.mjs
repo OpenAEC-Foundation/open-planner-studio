@@ -87,7 +87,7 @@ const sizes = '1000,5000,10000,20000,50000';
 const dataset = join(work, 'dataset');
 run(node, ['scripts/run-ts.mjs', 'scripts/measure-large-plans-data.ts', '--out', dataset, '--sizes', sizes, '--repeats', '1']);
 evidence.datasets = JSON.parse(readFileSync(join(dataset, 'datasets.json'), 'utf8')).datasets.map(({ size, file, fileBytes }) => ({
-  size, fileBytes, sha256: hash(readFileSync(join(dataset, file))),
+  size, file, fileBytes, sha256: hash(readFileSync(join(dataset, file))),
 }));
 const profileEntry = readFileSync(join(root, 'docs/superpowers/evidence/ifc-opening-reader-profile.mjs'), 'utf8');
 const profileFile = join(dataset, evidence.datasets.find(row => row.size === 20000).file);
