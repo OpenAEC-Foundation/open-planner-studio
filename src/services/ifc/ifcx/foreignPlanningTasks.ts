@@ -15,6 +15,7 @@ import { PlanningIdentities, supplied } from './foreignPlanningObjects';
 import type { SourceNode } from './foreignPlanningSource';
 import { ATTRIBUTE } from './profile';
 import { hourDurationIsDerived } from './projection';
+import type { IfcPlanningRepair } from '../planningRepairs';
 
 function readTask(node: SourceNode, ids: PlanningIdentities) {
   const shared = node.attributes.get(ATTRIBUTE.activity)!;
@@ -95,6 +96,16 @@ function readWindow(row: ReturnType<typeof readTask>, calendar: WorkCalendar) {
 
 export function readTasks(nodes: SourceNode[], ids: PlanningIdentities, projectCalendar: WorkCalendar, calendars: WorkCalendar[]) {
   const rows = nodes.map(node => readTask(node, ids));
+  const repairs: IfcPlanningRepair[] = [];
+  const competingRows = rows.filter(({ shared, ops }) => typeof shared.parent === 'string'
+    && typeof ops?.parent === 'string' && shared.parent !== ops.parent);
+  if (competingRows.length) {
+    const names = new Map(rows.map(({ node, task }) => [node.path, task.name || task.id]));
+    for (const { shared, ops, task } of competingRows) {
+      const parent = names.get(String(shared.parent));
+      if (parent && names.has(String(ops?.parent))) repairs.push({ kind: 'parent', task: task.name || task.id, parent });
+    }
+  }
   const groups = new Map<string | null, typeof rows>();
   for (const row of rows) {
     const { task, node, target } = row;
@@ -119,5 +130,5 @@ export function readTasks(nodes: SourceNode[], ids: PlanningIdentities, projectC
     if (node.links.length) elementLinks.set(task.id, node.links.map(target => ({ direction: 'output', target, found: false })));
     return task.parentId === null ? roots[root++].task : task;
   });
-  return { tasks, elementLinks, recordedFields, convertedToManual };
+  return { tasks, elementLinks, recordedFields, convertedToManual, repairs };
 }

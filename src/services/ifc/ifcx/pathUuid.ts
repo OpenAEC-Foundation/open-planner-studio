@@ -1,4 +1,4 @@
-import { isUuidPath, uuidOfHex, uuidToCompactGlobalId } from './identityPath';
+import { globalIdOfPath, isUuidPath, uuidOfHex, uuidToCompactGlobalId } from './identityPath';
 
 const OPS_NAME_UUID_NAMESPACE = 'fd4e93a2-de83-56ee-929c-defaa450b626';
 
@@ -58,4 +58,8 @@ export function uniquePathGlobalId(path: string, kind: string, used: Set<string>
   for (let n = 2; used.has(guid); n++) guid = uuidToCompactGlobalId(uuidOfSourcePath(`${path}#${kind}-dup-${n}`));
   used.add(guid);
   return guid;
+}
+
+export function sourcePathGlobalId(path: string): string {
+  return globalIdOfPath(path) ?? uuidToCompactGlobalId(uuidOfSourcePath(path));
 }

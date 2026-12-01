@@ -409,7 +409,10 @@
       "durationHours_other": "Taak duurt nu {{hours}} uur.",
       "durationSame": "De duur blijft gelijk. De uren van de anderen zijn aangepast.",
       "line": "{{name}}: {{before}} → {{after}} u"
-    }
+    },
+    "ifcPlanningRepaired": "Conflicten in de IFC-planning hersteld",
+    "ifcRepairedTaskGlobalId": "Taak ‘{{task}}’ kreeg een nieuwe GlobalId: {{from}} → {{to}}.",
+    "ifcRepairedTaskParent": "Taak ‘{{task}}’ staat alleen nog onder ‘{{parent}}’."
   },
   "scheduleErrors": {
     "cycle": "Kringverwijzing tussen taken: {{path}}",

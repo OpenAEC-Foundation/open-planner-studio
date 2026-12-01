@@ -7,6 +7,7 @@ import {
 } from '../../openSourceDocument';
 import { externalAnchorChanges } from '@/engine/externalRefreshPreview';
 import { readExternalSiteSource, readExternalSource, readExternalSourceFile, type ExternalSourceRead } from '../../externalSource';
+import { ifcPlanningRepairNotice } from '../../ifcPlanningRepairNotice';
 import { latestSiteVersion, listSiteFiles, readSiteSourceFile } from '@/services/fileAccess/siteBackend';
 import { siteStorageAvailable, type SiteFileInfo, type SiteVersionInfo } from '@/services/fileAccess/siteHost';
 import { isTauri } from '@/utils/platform';
@@ -216,10 +217,16 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
   const sourceHandleFor = async (projectId: string): Promise<FileSystemFileHandle | null> =>
     (await get().externalSourceHandles()).get(projectId) ?? null;
 
+  const notifySourceRepair = (source: ExternalSourceRead) => {
+    const notice = ifcPlanningRepairNotice(source.ifcPlanningRepairs);
+    if (notice) get().notify({ ...notice, dedupeKey: `ifc-source-repair:${source.siteFileId ?? source.filePath ?? source.projectId}`, replaceOnDedupe: true });
+    return source;
+  };
+
   const readProjectFile = async (projectId: string, file: File, labels?: ImportLabels): Promise<ExternalSourceRead | null> => {
     try {
       const source = await readExternalSourceFile(file, labels, formatReadOptions());
-      return source.projectId === projectId ? source : null;
+      return source.projectId === projectId ? notifySourceRepair(source) : null;
     } catch (err) {
       console.error('readExternalSourceFile: kon bronbestand niet lezen:', err);
       return null;
@@ -330,7 +337,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
         const { readTextFile, readFile } = await import('@tauri-apps/plugin-fs');
         const version = await get().externalSourceVersion(filePath);
         const source = await readExternalSource(filePath, { readTextFile, readFile }, labels, formatReadOptions());
-        return { ...source, ...(version ? { version } : {}), readAt: new Date().toISOString() };
+        return { ...notifySourceRepair(source), ...(version ? { version } : {}), readAt: new Date().toISOString() };
       } catch (err) {
         console.error('parseExternalSource: kon bronbestand niet lezen:', err);
         return null;
@@ -454,7 +461,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
     parseExternalSiteSource: async (siteFileId, labels) => {
       if (isTauri() || !siteStorageAvailable()) return null;
       try {
-        return await readExternalSiteSource(await readSiteSourceFile(siteFileId), labels, formatReadOptions());
+        return notifySourceRepair(await readExternalSiteSource(await readSiteSourceFile(siteFileId), labels, formatReadOptions()));
       } catch (err) {
         console.error('parseExternalSiteSource: kon de bron op de site niet lezen:', siteFileId, err);
         return null;
@@ -482,7 +489,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
         const picked = await pickFilesWeb(SOURCE_FILE_FILTERS, false);
         if (!picked) return { kind: 'cancelled' };
         const [{ file, handle }] = picked;
-        return { kind: 'file', source: await readExternalSourceFile(file, labels, formatReadOptions()), handle };
+        return { kind: 'file', source: notifySourceRepair(await readExternalSourceFile(file, labels, formatReadOptions())), handle };
       } catch (err) {
         console.error('chooseExternalSourceFile:', err);
         return { kind: 'failed' };
@@ -518,7 +525,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
           continue;
         }
         if (!projectIds.has(source.projectId)) { unmatched++; continue; }
-        sourceDocs.push(source);
+        sourceDocs.push(notifySourceRepair(source));
         if (handle) await rememberExternalSourceHandle(source.projectId, handle);
       }
       for (const [index, source] of sourceDocs.entries()) {

@@ -398,7 +398,7 @@ const NOT_CARRIED_YET = [
   'libraryPool', 'sourceScheduleNotes', 'recordedTimes',
   'suggestedProfileId', 'xer', 'xerOrigin', 'xerSourceArchive', 'ifcSource', 'ifcLegacySchemaLoss', 'recoveryForeignSource',
   'xerSourceProjectId', 'xerArchiveIssue', 'xerMissingPlannedStarts', 'p6xmlReport', 'msProjectReport', 'withheldTaskTimeFields',
-  'xerSourceArchiveStorage',
+  'xerSourceArchiveStorage', 'ifcPlanningRepairs',
 ];
 
 function stepAssignmentIds(step: ImportResult): string[] {

@@ -7,6 +7,8 @@ import {
 } from '@/services/fileAccess/dependentFolder';
 import { candidateFromIfcText, candidatesFromOpenDocuments, dependentLinksFrom, withDependentResult } from './dependentCandidates';
 import type { DependentCandidate } from '@/engine/dependentProjects';
+import { ifcPlanningRepairNotice } from './ifcPlanningRepairNotice';
+import type { NotifyInput } from './slices/types';
 
 const isTauri = () => '__TAURI_INTERNALS__' in window;
 
@@ -16,12 +18,17 @@ async function searchIn(
 ): Promise<{ projects: number; links: number } | null> {
   const files = await read(ref);
   const candidates: DependentCandidate[] = [];
+  const repairs: NotifyInput[] = [];
   for (const file of files) {
     const candidate = await candidateFromIfcText(file.name, file.text, labels);
-    if (candidate) candidates.push(candidate);
+    if (!candidate) continue;
+    candidates.push(candidate);
+    const notice = ifcPlanningRepairNotice(candidate.ifcPlanningRepairs);
+    if (notice) repairs.push({ ...notice, dedupeKey: `ifc-candidate-repair:${file.name}`, replaceOnDedupe: true });
   }
   const s = useAppStore.getState();
   if (s.activeDocumentId !== documentId || s.project.id !== projectId) return null;
+  for (const notice of repairs) s.notify(notice);
   const opened = candidatesFromOpenDocuments(s.getOpenDocumentPayloads(), documentId);
   const links = dependentLinksFrom(opened, candidates, projectId);
   const open = new Set(s.documents.map(d => d.id));

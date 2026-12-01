@@ -445,12 +445,14 @@ function withDuplicateGuid(src: string): string {
   const l = await roundTrip('Latin-1-byte in het model', raw);
   if (l) ok('Latin-1-byte in het model: het rauwe byte staat er nog', lineOf(l.out, '904').includes('Wandé'));
 
-  // Twee taken met dezelfde GlobalId: de lezer leest beide, maar de writer geeft de tweede een eigen GlobalId. Die waarde
-  // komt dus niet terug (fixronde 2): `niet-gedragen`, alleen op die taak.
   const dup = enc.encode(withDuplicateGuid(baseText));
   eq('dubbele GlobalId: twee taken na openen', (await openForeign(dup)).tasks.length, 2);
-  await expectRefusal('twee taken met dezelfde GlobalId', dup, 'niet-gedragen', undefined,
-    /^IFCTASK #908, argument 0: 'urgPb5NfMvjfZ9SFNfwJQl' → /, /^IFCTASK #908\b/);
+  const repaired = await roundTrip('twee taken met dezelfde GlobalId', dup);
+  if (repaired) {
+    const index = scanStep(repaired.out);
+    eq('dubbele GlobalId: eerste taak behoudt het bron-id', index.globalId(index.chunkOf('57')), 'urgPb5NfMvjfZ9SFNfwJQl');
+    ok('dubbele GlobalId: tweede taak krijgt een eigen GlobalId', index.globalId(index.chunkOf('908')) !== 'urgPb5NfMvjfZ9SFNfwJQl');
+  }
 }
 
 // ── 3. "De eerste X": auteur en bedrijf, ook leeg ──
@@ -730,11 +732,10 @@ await expectRefusal('de gedeelde kalender wijzigen', await settle(read('tests/fi
 await expectRefusal('twee IfcProject', enc.encode(withLines(baseText, ["#907=IFCPROJECT('0tweedeProject00000000',#903,'Ander project',$,$,$,$,$,$);"])), 'meer-projecten');
 
 // ── 5b. De verliesbewaking vergelijkt met de bron (fixronde 1 van #867, `lossCheck.ts`) ──
-// BLOKKEERT 3: een dubbele GlobalId schakelt de bewaking niet uit; ze paart op het bron-#id. Sinds fixronde 3 zet (b) de
-// LongDescription van #57 terug (op #57 zelf, dus op het bron-#id); alleen de GlobalId van #908 blijft een geval.
 const LONG_57 = "#57=IFCTASK('urgPb5NfMvjfZ9SFNfwJQl',#6,'Externe bronactiviteit',$,$,'1','Lange omschrijving',$,$,.F.,$,#56,.CONSTRUCTION.);";
-await expectRefusal('LongDescription op een taak met een dubbele GlobalId', enc.encode(replaceLine(withDuplicateGuid(baseText), '#57=', LONG_57)),
-  'niet-gedragen', undefined, /^IFCTASK #908, argument 0/, /^IFCTASK #908\b/);
+const longWithRepair = await roundTrip('LongDescription op een taak met een dubbele GlobalId',
+  enc.encode(replaceLine(withDuplicateGuid(baseText), '#57=', LONG_57)), rewrite);
+if (longWithRepair) eq('LongDescription van #57 blijft bytegelijk', lineOf(longWithRepair.out, '57'), LONG_57);
 // BLOKKEERT 4: een hulpentiteit via haar eigenaar (taak → IfcTaskTime, volgorde → IfcLagTime).
 const TASKTIME_56 = "#56=IFCTASKTIME('Externe bronactiviteit Time',.USERDEFINED.,'Extern berekend',.WORKTIME.,'P0Y0M2D','2026-09-01T07:00:00','2026-09-02T07:00:00','2026-09-01T07:00:00','2026-09-02T07:00:00','2026-09-01T07:00:00','2026-09-02T07:00:00','P0Y0M0D','P0Y0M0D',.F.,$,$,$,$,$,$);";
 // Sinds fixronde 3 blijven beide staan (b): de lezer draagt ze niet, de planner wijzigde ze niet.

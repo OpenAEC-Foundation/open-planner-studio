@@ -26,6 +26,7 @@ import { elementLinksByTask } from './elementLinks';
 import type { IfcSource } from './ifcSource';
 import type { StepScanReason } from './stepScanner';
 import { unusedKeysFromRead } from './unusedKeys';
+import type { IfcStepRepairs } from '../planningRepairs';
 
 /** Grootste bron voor de bytes-route: 300 MiB. De meting van fase 0 (vraag 4) liep tot 300 MB zonder harde grens;
  *  daarboven alleen de gewone route als bewezen is dat er geen vreemd deel is. Geen nieuwe grens zonder meting. */
@@ -110,12 +111,14 @@ export async function readIfcBytesDetailed(
   const { C, A, V } = scan.counts;
   const foreignObjectCount = C + A + V;
   const stepIdsOut: Record<string, string> = {};
+  const stepRepairs: IfcStepRepairs | undefined = foreignObjectCount > 0
+    ? { globalIds: new Map(), nestMembers: new Map() } : undefined;
   const unusedAssignmentKeysOut = foreignObjectCount > 0 ? new Map<string, string[]>() : undefined;
   // Knownbug 1151: de modelweigering draait ook hier, op de tekst van de lezer (zonder V). Ziet de grammatica daar een
   // modeltype dat de scanner niet als V telde (bijv. een wand na `*⏎/`, voor de scanner commentaar), dan weigert
   // openen zoals zonder flag. Anders zou opslaan in een later fase dat stuk herschrijven en de wand wissen.
   const result = await readIFCWithXerReconstruction(readerText, labels, {
-    ...xerOptions(opts), ...readerOptions(scan), stepIdsOut, unusedAssignmentKeysOut, stepGrammarForContent: grammar,
+    ...xerOptions(opts), ...readerOptions(scan), stepIdsOut, unusedAssignmentKeysOut, stepGrammarForContent: grammar, stepRepairsOut: stepRepairs,
   });
   const mismatch = selectionMismatch(scan, stepIdsOut, result.project.id);
   if (mismatch) return currentRoute(bytes, labels, opts, { kind: 'selectie', field: mismatch }, scan);
@@ -131,6 +134,7 @@ export async function readIfcBytesDetailed(
     chunkIds: scan.chunkIds,
     classes: scan.classes,
     stepIds,
+    ...(stepRepairs && (stepRepairs.globalIds.size || stepRepairs.nestMembers.size) ? { stepRepairs } : {}),
     foreignMembers: Array.from(scan.foreignMembers),
     elementLinks: elementLinksByTask(scan.stepElementLinks, stepIds),
     ...(unusedKeys ? { unusedKeys } : {}),

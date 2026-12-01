@@ -32,10 +32,11 @@ function importedPaths({ paths, planning }: ForeignIfcxPlanning): Record<string,
 export async function openIfcx(bytes: Uint8Array, name: string, labels?: ImportLabels): Promise<ReadImportResult> {
   try {
     const read = readIfcx(bytes);
-    const { modelSource, elementLinks, sourcePaths, baselineStarts } = read;
+    const { modelSource, elementLinks, baselineStarts } = read;
+    const sourcePaths = pathsAfterRepair(read, read.sourcePaths);
     return { ...read, ...(modelSource || elementLinks ? { ifcxReferences: { modelSource, elementLinks,
       ...(sourcePaths && { sourcePaths }), ...(baselineStarts && { baselineStarts }) } } : {}),
-      ...(modelSource && { ownIfcxPlanBytes: Uint8Array.from(bytes) }),
+      ...(modelSource && !read.ifcPlanningRepairs && { ownIfcxPlanBytes: Uint8Array.from(bytes) }),
       ifcxRead: { sha256: await precomputeSha256(bytes), byteLength: bytes.byteLength } };
   } catch (error) {
     if (!(error instanceof IfcxReadError) || !(error.code === 'foreign' || (error.code === 'invalid' && utf8BomLength(bytes)))) throw error;
@@ -50,13 +51,13 @@ export async function openIfcx(bytes: Uint8Array, name: string, labels?: ImportL
       const { planning, elementLinks, planningContent, leftBehind, convertedToManual, origin } = imported;
       ifcxImport = { planningContent, leftBehind, convertedToManual, origin };
       if (planningContent === 'known') {
-        const sourcePaths = importedPaths(imported);
+        const sourcePaths = pathsAfterRepair(planning, importedPaths(imported));
         const baselineStarts = Object.fromEntries((planning.baselines ?? []).flatMap(baseline => {
           const start = imported.baselineStarts.get(baseline.id);
           return start && !baselineStart(baseline) ? [[baseline.id, start]] : [];
         }));
         return { ...planning, ifcxImport, ifcxModel: model.elements, ifcxReferences: {
-          modelSource, ...(elementLinks.size ? { elementLinks } : {}), ...(Object.keys(sourcePaths).length ? { sourcePaths } : {}),
+          modelSource, ...(elementLinks.size ? { elementLinks } : {}), ...(sourcePaths ? { sourcePaths } : {}),
           ...(Object.keys(baselineStarts).length ? { baselineStarts } : {}),
         } };
       }
@@ -67,4 +68,11 @@ export async function openIfcx(bytes: Uint8Array, name: string, labels?: ImportL
     return { project, calendar: createDefaultCalendar(), timeModel: MINUTE_MODEL_TIME_MODEL,
       tasks: [], sequences: [], resources: [], assignments: [], ifcxReferences: { modelSource }, ifcxModel: model.elements, ifcxImport };
   }
+}
+
+function pathsAfterRepair({ ifcPlanningRepairs }: ReadImportResult, paths?: Readonly<Record<string, string>>) {
+  if (!paths || !ifcPlanningRepairs) return paths;
+  const kept = { ...paths };
+  for (const repair of ifcPlanningRepairs) if (repair.kind === 'globalId') delete kept[repair.to];
+  return Object.keys(kept).length ? kept : undefined;
 }

@@ -57,6 +57,7 @@ import { assignmentOrigin } from './assignmentOrigin';
 import { foreignScanFrom, type ForeignScanResult } from './foreignScan';
 import { readIFCWithXerReconstruction } from '../ifcReadWithXer';
 import type { IfcSource, PreparedIfcWrite, UnusedKeysOfTask } from './ifcSource';
+import { repairIfcSource } from './repairSource';
 import {
   droppedUnusedKeysProblem, duplicateAssignmentKeyProblem, foreignAssignmentKeyNamesForWriter, unusedKeysForWriter, unusedKeysFromRead, unusedKeysProblem,
 } from './unusedKeys';
@@ -438,6 +439,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     const next = await writtenSource(input, bytes, index, scan, writerStepIds(input, metadata.idMap), classes, []);
     return { bytes, sha256: next.sha256, source: next, literalCalendarIds: written.literalCalendarIds };
   }
+  if (source.stepRepairs) source = await repairIfcSource(source);
   const index = scanForeignStep(source.bytes);
   const cls = classify(index);
   assertSameSource(index, cls, source);
@@ -1252,6 +1254,7 @@ export interface OwnOutputCheck extends RestoredOwnSlots, LiteralSourceSlots {
  *  uitvoer). Gooit `MergeNeedsPhase2Error` zoals bij opslaan. */
 export async function checkMergeOutput(bytes: Uint8Array, input: WriteIFCInput, source: IfcSource,
   own?: Omit<OwnOutputCheck, 'sourceRowGuid'>, changes: readonly ForeignChange[] = []): Promise<void> {
+  if (source.stepRepairs) source = await repairIfcSource(source);
   const index = scanForeignStep(source.bytes), cls = classify(index);
   assertSameSource(index, cls, source);
   // Zoals bij opslaan: de GlobalId van een weesrij uit de lezing van de bron.

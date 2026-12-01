@@ -40,7 +40,7 @@ const same = (actual: unknown, expected: unknown, label: string) => {
   const result = readIFC(text);
   const task = (id: string) => result.tasks.find(t => t.id === id)!;
   same(task(a.id).childIds, [d.id, b.id, c.id], 'kindvolgorde en deduplicatie over relaties');
-  same(task(b.id).childIds, [c.id], 'een ander ouderblok houdt zijn eigen lidmaatschap');
+  same(task(b.id).childIds, [], 'het kind verdwijnt uit de lijst van de verloren ouder');
   same(task(c.id).parentId, a.id, 'ook een gededupliceerd kind krijgt de laatste ouder');
   same(task(d.id).parentId, a.id, 'onbekende en niet-taakrefs veranderen geen taak');
   same(task(a.id).parentId, null, 'een onbekende ouder wordt overgeslagen');

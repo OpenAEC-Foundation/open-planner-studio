@@ -409,7 +409,10 @@
       "durationHours_other": "The task now takes {{hours}} hours.",
       "durationSame": "The duration stays the same. The hours of the others have changed.",
       "line": "{{name}}: {{before}} → {{after}} h"
-    }
+    },
+    "ifcPlanningRepaired": "Conflicts in the IFC schedule repaired",
+    "ifcRepairedTaskGlobalId": "Task ‘{{task}}’ received a new GlobalId: {{from}} → {{to}}.",
+    "ifcRepairedTaskParent": "Task ‘{{task}}’ now belongs only to ‘{{parent}}’."
   },
   "scheduleErrors": {
     "cycle": "Circular dependency between tasks: {{path}}",

@@ -67,7 +67,7 @@ export function readForeignIfcxPlanning(input: string | Uint8Array): ForeignIfcx
   }
   project.calendarId = calendar.id;
   const resourceCalendars = calendars.filter(cal => cal !== calendar);
-  const { tasks, recordedFields, elementLinks, convertedToManual } = readTasks(of(ATTRIBUTE.activity), ids, calendar, resourceCalendars);
+  const { tasks, recordedFields, elementLinks, convertedToManual, repairs } = readTasks(of(ATTRIBUTE.activity), ids, calendar, resourceCalendars);
   const missing = emptyMissingScheduleDates();
   for (const task of tasks) {
     if (!task.time.scheduleStart) missing.start.add(task.id);
@@ -97,6 +97,7 @@ export function readForeignIfcxPlanning(input: string | Uint8Array): ForeignIfcx
   reconstructResourceIds(tasks, assignments);
   const baselineStarts = new Map<string, string>();
   const baselines = of(ATTRIBUTE.baseline).map(node => readBaseline(node, ids, baselineStarts, document.removedTasks));
+  repairs.push(...ids.taskGuids.apply(ids.globalIds, tasks));
   const baselineId = (path: string | undefined, field: string) =>
     path === undefined ? null : ids.reference('baseline', path, workplan, ATTRIBUTE.document, field);
   const [first, second] = document.comparedBaselinePaths;
@@ -105,6 +106,7 @@ export function readForeignIfcxPlanning(input: string | Uint8Array): ForeignIfcx
       project, calendar, resourceCalendars, tasks, sequences, resources, assignments, baselines,
       ...document.structure, timeModel: MINUTE_MODEL_TIME_MODEL, recordedFields,
       recordedTimesOrigin: ops ? 'ifc-own' : 'ifc', ifcGlobalIds: ids.globalIds,
+      ...(repairs.length ? { ifcPlanningRepairs: repairs } : {}),
       ...(ops ? { importPristine: document.importPristine } : {}),
       ...(document.recordedSourceFormat !== undefined ? { recordedSourceFormat: document.recordedSourceFormat } : {}),
       activeBaselineId: baselineId(document.activeBaselinePath, 'activeBaseline'),

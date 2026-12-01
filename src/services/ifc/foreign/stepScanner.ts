@@ -290,14 +290,19 @@ export class StepIndex {
   }
 
   #rawArg0(i: number): string {
-    if (this.#kind[i] !== KIND_ENTITEIT || this.type(i) === COMPLEX_TYPE) return '';
+    const p = this.firstQuotedArgumentStart(i);
+    if (p < 0) return '';
     const b = this.#bytes;
-    const p = skipBlank(b, openParenOf(b, this.#entStart[i]) + 1);
-    if (b[p] !== CH_QUOTE) return '';
     const end = skipQuotedOrComment(b, p);
     let s = '';
     for (let k = p; k < end; k++) s += String.fromCharCode(b[k]);
     return s;
+  }
+
+  firstQuotedArgumentStart(i: number): number {
+    if (this.#kind[i] !== KIND_ENTITEIT || this.type(i) === COMPLEX_TYPE) return -1;
+    const start = skipBlank(this.#bytes, openParenOf(this.#bytes, this.#entStart[i]) + 1);
+    return this.#bytes[start] === CH_QUOTE ? start : -1;
   }
 
   #text(i: number, token: string | undefined): string {

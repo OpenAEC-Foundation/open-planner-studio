@@ -1,0 +1,169 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { ifcGuid128, ifcObjectSeed, writeIFC } from '@/services/ifc/ifcWriter';
+import { readIfcx, writeIfcx } from '@/services/ifc/ifcx';
+import { ATTRIBUTE } from '@/services/ifc/ifcx/profile';
+import { pathOfGlobalId } from '@/services/ifc/ifcx/identityPath';
+import { serializeIfcx, type IfcxDocument } from '@/services/ifc/ifcx/projection';
+import { prepareIfcWrite } from '@/services/ifc/foreign/mergeWriter';
+import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
+import { buildWriteIFCInput } from '@/services/documentData';
+import { candidateFromIfcText } from '@/state/dependentCandidates';
+import { readExternalSource } from '@/state/externalSource';
+import { openInStore } from './ifcAppRoute';
+import { installDeterminism } from './ifcPariteitKern';
+import { checkVoltooid } from './checkKit';
+
+installDeterminism();
+const encode = (text: string) => new TextEncoder().encode(text);
+const clock = new Date('2026-11-30T12:00:00Z');
+const both = { ifcForeignContent: true, ifcx: true };
+const datumgevallen = Uint8Array.from(readFileSync('tests/fixtures/ifcx/eigen/datumgevallen.ifcx'));
+const input = readIfcx(datumgevallen);
+const [a, b, child, other] = input.tasks;
+a.childIds = [other.id];
+b.childIds = [child.id];
+child.parentId = b.id;
+other.parentId = a.id;
+input.sequences = [];
+const firstGuid = input.ifcGlobalIds![ifcObjectSeed('task', a.id)];
+const secondGuid = input.ifcGlobalIds![ifcObjectSeed('task', b.id)];
+const cleanStep = writeIFC(input, clock);
+const stepIndex = scanForeignStep(encode(cleanStep));
+const taskStepId = (id: string) => {
+  for (let i = 0; i < stepIndex.count; i++) {
+    if (stepIndex.type(i) === 'IFCTASK' && stepIndex.globalId(i) === input.ifcGlobalIds![ifcObjectSeed('task', id)]) return stepIndex.id(i);
+  }
+  throw new Error(`Taak ${id} ontbreekt`);
+};
+const extraNest = `#90000=IFCRELNESTS('${ifcGuid128('extra-ouder')}',$,$,$,#${taskStepId(a.id)},(#${taskStepId(child.id)}));`;
+const stepWithBoth = cleanStep.replace('DATA;\n', `DATA;\n${extraNest}\n`)
+  .replace(`IFCTASK('${secondGuid}'`, `IFCTASK('${firstGuid}'`);
+const modelSource = { fileName: 'model.ifcx', sha256: 'a'.repeat(64) };
+const modelPlan = writeIfcx({ ...input, modelSource }, clock);
+const damagedIfcx: IfcxDocument = JSON.parse(modelPlan);
+const aPath = pathOfGlobalId(firstGuid), bPath = pathOfGlobalId(secondGuid);
+const alternate = `/${aPath.toUpperCase()}`;
+const childEntry = damagedIfcx.data.find(e => e.attributes[ATTRIBUTE.opsTask]?.id === child.id)!;
+const changedIfcx: IfcxDocument = {
+  ...damagedIfcx,
+  data: damagedIfcx.data.map(entry => {
+    if (entry.path === bPath) return { ...entry, path: alternate };
+    if (entry !== childEntry) return entry;
+    return { ...entry, attributes: {
+      ...entry.attributes,
+      [ATTRIBUTE.activity]: { ...entry.attributes[ATTRIBUTE.activity], parent: aPath },
+      [ATTRIBUTE.opsTask]: { ...entry.attributes[ATTRIBUTE.opsTask], parent: alternate },
+    } };
+  }),
+};
+
+type Store = Awaited<ReturnType<typeof openInStore>>['store'];
+const stateOf = (store: Store) => store.getState().tasks.map(task => ({
+  id: task.id, name: task.name, parent: task.parentId, children: task.childIds,
+  guid: store.getState().ifcGlobalIds?.[ifcObjectSeed('task', task.id)],
+}));
+const notices = (store: Store) => store.getState().ui.notifications.filter(n => n.messageKey === 'notifications.ifcPlanningRepaired');
+let failures = 0;
+async function check(name: string, run: () => Promise<void>) {
+  try { await run(); console.log(`OK  ${name}`); }
+  catch (error) { failures++; console.error(`XX  ${name}`, error); }
+}
+
+for (const [name, bytes, flags] of [
+  ['hersteld-off.ifc', encode(stepWithBoth), { ifcx: true }],
+  ['hersteld-on.ifc', encode(stepWithBoth), both],
+  ['hersteld.ifcx', encode(serializeIfcx(changedIfcx)), both],
+] as const) {
+  await check(`${name}: één melding, dezelfde ouder en GlobalId na beide opslagvormen`, async () => {
+    const { store } = await openInStore(bytes, name, flags);
+    const state = store.getState();
+    const rows = stateOf(store);
+    assert.ok(state.isDirty);
+    assert.equal(notices(store).length, 1);
+    const details = notices(store)[0].detailLines!;
+    const global = details.find(detail => detail.messageKey === 'notifications.ifcRepairedTaskGlobalId');
+    const parent = details.find(detail => detail.messageKey === 'notifications.ifcRepairedTaskParent');
+    const repairedGuid = ifcGuid128(`task-globalid-repair:${firstGuid}:2:0`);
+    assert.deepEqual(global?.params, { task: b.name, from: firstGuid, to: repairedGuid });
+    assert.deepEqual(parent?.params, { task: child.name, parent: b.name });
+    assert.equal(rows.find(row => row.id === a.id)?.guid, firstGuid);
+    assert.equal(rows.find(row => row.id === b.id)?.guid, repairedGuid);
+    assert.equal(rows.find(row => row.id === child.id)?.parent, b.id);
+    assert.deepEqual(rows.find(row => row.id === a.id)?.children, [other.id]);
+    assert.deepEqual(rows.find(row => row.id === b.id)?.children, [child.id]);
+    assert.deepEqual(stateOf((await openInStore(bytes, name, flags)).store), rows);
+    const saved = buildWriteIFCInput(state, 'planOnly');
+    for (const [ext, out] of [
+      ['ifc', writeIFC(saved, clock)],
+      ['ifcx', writeIfcx({ ...saved, ...state.ifcxReferences }, clock)],
+    ] as const) {
+      const { store: back } = await openInStore(encode(out), `opgeslagen.${ext}`, both);
+      assert.deepEqual(stateOf(back), rows);
+      assert.equal(notices(back).length, 0);
+      assert.equal(back.getState().isDirty, false);
+    }
+  });
+}
+
+await check('een externe bron en een afhankelijke kandidaat tonen dezelfde herstelde taakboom', async () => {
+  const parsed = await readExternalSource('bron.ifc', { readTextFile: async () => stepWithBoth, readFile: async () => encode(stepWithBoth) });
+  const candidate = await candidateFromIfcText('bron.ifc', stepWithBoth);
+  assert.deepEqual(parsed.ifcPlanningRepairs, candidate?.ifcPlanningRepairs);
+  assert.equal(parsed.ifcPlanningRepairs?.length, 2);
+  for (const tasks of [parsed.tasks, candidate!.tasks]) {
+    assert.equal(tasks.find(task => task.id === child.id)?.parentId, b.id);
+    assert.deepEqual(tasks.find(task => task.id === a.id)?.childIds, [other.id]);
+  }
+});
+
+for (const [file, changed] of [['bonsai-4d.ifc', false], ['dubbele-globalids.ifc', true]] as const) {
+  await check(`${file}: IFC-merge bewaart vreemde records en laat de taakidentiteiten overeenkomen met IFCX`, async () => {
+    const bytes = Uint8Array.from(readFileSync(`tests/fixtures/ifc-foreign/${file}`));
+    const { store } = await openInStore(bytes, file, both);
+    const state = store.getState();
+    if (changed) assert.equal(state.isDirty, true);
+    assert.equal(notices(store).length, changed ? 1 : 0);
+    const prepared = await prepareIfcWrite(buildWriteIFCInput(state, 'merge'), state.ifcSource!);
+    if (!changed) assert.deepEqual(prepared.bytes, bytes);
+    const before = scanForeignStep(bytes), after = scanForeignStep(prepared.bytes);
+    for (let i = 0; i < before.count; i++) {
+      if (state.ifcSource!.classes[i] < 2) continue;
+      const j = after.chunkOf(before.id(i));
+      assert.notEqual(j, -1, `Bronrecord #${before.id(i)} ontbreekt`);
+      assert.deepEqual(prepared.bytes.subarray(after.start(j), after.end(j)), bytes.subarray(before.start(i), before.end(i)));
+    }
+    const sameTasks = (otherStore: Store) => assert.deepEqual(stateOf(otherStore), stateOf(store));
+    sameTasks((await openInStore(prepared.bytes, 'opgeslagen.ifc', both)).store);
+    if (changed) {
+      const ifcx = writeIfcx(buildWriteIFCInput(state, 'planOnly'), clock);
+      sameTasks((await openInStore(encode(ifcx), 'opgeslagen.ifcx', both)).store);
+    }
+  });
+}
+
+await check('onbeschadigd eigen IFCX blijft bytegelijk bij dezelfde schrijfklok', async () => {
+  const { store } = await openInStore(encode(modelPlan), 'gezond.ifcx', both);
+  assert.equal(store.getState().isDirty, false);
+  assert.equal(notices(store).length, 0);
+  assert.equal(writeIfcx({ ...input, modelSource }, clock), modelPlan);
+});
+
+await check('IFC-merge houdt het vreemde lid in een nest waaruit de taak verdween', async () => {
+  const original = readFileSync('tests/fixtures/ifc-foreign/bonsai-4d.ifc', 'utf8');
+  const relation = `#90000=IFCRELNESTS('${ifcGuid128('gemengd-ouderconflict')}',#168,$,$,#131,(#104,#30));`;
+  const bytes = encode(original.replace('DATA;\n', `DATA;\n${relation}\n`));
+  const { store } = await openInStore(bytes, 'dubbele-ouder-met-model.ifc', both);
+  const state = store.getState();
+  assert.equal(notices(store).length, 1);
+  assert.deepEqual(notices(store)[0].detailLines?.[0]?.params, { task: 'Wand A bouwen', parent: 'Ruwbouw' });
+  const prepared = await prepareIfcWrite(buildWriteIFCInput(state, 'merge'), state.ifcSource!);
+  const out = new TextDecoder().decode(prepared.bytes);
+  assert.ok(out.includes(relation.replace('(#104,#30)', '(#30)')));
+  const back = await openInStore(prepared.bytes, 'bewaarde-ouder.ifc', both);
+  assert.deepEqual(stateOf(back.store), stateOf(store));
+  assert.equal(notices(back.store).length, 0);
+});
+
+checkVoltooid();
+process.exitCode = failures ? 1 : 0;

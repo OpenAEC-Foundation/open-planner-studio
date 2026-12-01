@@ -10,7 +10,8 @@ import { hourTaskScheduleDuration } from '@/utils/taskDuration';
 import { reconstructResourceIds } from '@/services/importNormalize';
 import { checkValue, hasKey, readFields, VERSION_FORM } from './fieldTable';
 import { globalIdOfPath, isIdentityPath, pathOfGlobalId } from './identityPath';
-import { uniquePathGlobalId } from './pathUuid';
+import { sourcePathGlobalId, uniquePathGlobalId } from './pathUuid';
+import { TaskGlobalIdRepairs, type IfcPlanningRepair } from '../planningRepairs';
 import { decodeIfcx, parseIfcx } from './ifcxInput';
 import { childrenInPlace } from './childOrder';
 import { hourDurationIsDerived, objectLabels, serializeIfcx, type IfcxAttributes, type IfcxDocument } from './projection';
@@ -287,9 +288,16 @@ function differenceFrom(text: string, document: Record<string, unknown>, own: Ow
     ?? firstDifference(document, own.document, 'missing') ?? (ownText === text ? undefined : firstTextDifference(text, ownText));
 }
 
-function assertOwnProjection(text: string, document: Record<string, unknown>, read: IfcxImportResult, legacyDocument: boolean, question: unknown): void {
+function assertOwnProjection(text: string, document: Record<string, unknown>, read: IfcxImportResult, legacyDocument: boolean, question: unknown,
+  sharedParents: ReadonlyMap<string, string>): void {
   const own = writerRefusal(() => ownFileFor(read, new Date(0), 'deferred'));
   const expected = legacyDocument ? { ...own, document: legacyDocumentProjection(own.document, question) } : own;
+  if (sharedParents.size) {
+    for (const entry of expected.document.data) {
+      const parent = sharedParents.get(entry.path);
+      if (parent) entry.attributes[ATTRIBUTE.activity]!.parent = parent;
+    }
+  }
   const difference = differenceFrom(text, document, expected);
   if (!difference) return;
   const labels = objectLabels(read, (kind, id) => read.ifcGlobalIds![ifcObjectSeed(kind, id)]);
@@ -354,7 +362,8 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
     reference(path, 'calendar', { ...documentPlace, field: `literalCalendars[${index}]` })!)!);
 
   const elementLinks = new Map<string, ElementLink[]>();
-  const taskTargets: TaskReadTarget[] = of('task').map(node => {
+  const taskNodes = of('task');
+  const taskTargets: TaskReadTarget[] = taskNodes.map(node => {
     const target: TaskReadTarget = { task: emptyTask(), path: node.path, unrecorded: [] };
     readFields(TASK_FIELDS, node.attributes.get(ATTRIBUTE.opsTask)!, target);
     const links = node.attributes.get(ATTRIBUTE.links);
@@ -362,10 +371,17 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
     return target;
   });
   const taskIdAt = new Map(taskTargets.map(target => [target.path, target.task.id]));
+  const sharedParents = new Map<string, string>();
+  const repairs: IfcPlanningRepair[] = [];
   const childrenOf = new Map<string, TaskReadTarget[]>();
-  for (const target of taskTargets) {
+  for (let i = 0; i < taskTargets.length; i++) {
+    const target = taskTargets[i];
     const place = { path: target.path, attribute: ATTRIBUTE.opsTask };
     const parentPath = reference(target.parentPath, 'task', { ...place, field: 'parent' });
+    const sharedParent = taskNodes[i].attributes.get(ATTRIBUTE.activity)?.parent;
+    if (parentPath && typeof sharedParent === 'string' && sharedParent !== parentPath && taskIdAt.has(sharedParent)) {
+      sharedParents.set(target.path, sharedParent);
+    }
     target.task.parentId = parentPath === undefined ? null : taskIdAt.get(parentPath)!;
     if (parentPath !== undefined) {
       const siblings = childrenOf.get(parentPath);
@@ -373,6 +389,12 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
     }
     const calendarPath = reference(target.calendarPath, 'calendar', { ...place, field: 'calendar' });
     if (calendarPath !== undefined) target.task.calendarId = calendarIdAt.get(calendarPath)!;
+  }
+  if (sharedParents.size) {
+    const names = new Map(taskTargets.map(({ task }) => [task.id, task.name || task.id]));
+    for (const { path, task } of taskTargets) {
+      if (sharedParents.has(path)) repairs.push({ kind: 'parent', task: task.name || task.id, parent: names.get(task.parentId!)! });
+    }
   }
   for (const target of taskTargets) {
     const { task } = target;
@@ -443,10 +465,14 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
   const assignments = assignmentTargets.map(target => target.assignment);
   reconstructResourceIds(tasks, assignments);
   const usedGlobalIds = new Set([header.projectGlobalId]);
-  const globalIdAt = new Map(nodes.map(({ path }) => [path, modelSource
-    ? uniquePathGlobalId(path, kindAt.get(path)!, usedGlobalIds, globalIdOfPath(path))
-    : globalIdOfPath(path)!]));
-  const sourcePaths = Object.fromEntries([...globalIdAt].filter(([path, guid]) => path !== pathOfGlobalId(guid)).map(([path, guid]) => [guid, path]));
+  const taskGuids = modelSource ? new TaskGlobalIdRepairs() : undefined;
+  const globalIdAt = new Map(nodes.map(({ path }) => {
+    if (!modelSource) return [path, globalIdOfPath(path)!] as const;
+    const guid = sourcePathGlobalId(path);
+    const taskId = taskIdAt.get(path);
+    if (taskId !== undefined) taskGuids!.add(taskId, guid);
+    return [path, uniquePathGlobalId(path, kindAt.get(path)!, usedGlobalIds, guid)] as const;
+  }));
   const ifcGlobalIds: Record<string, string> = {
     [ifcObjectSeed('proj', project.id)]: header.projectGlobalId,
     [ifcObjectSeed('wp', project.id)]: globalIdAt.get(workplan.path)!,
@@ -458,12 +484,18 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
   for (const target of resourceTargets) ifcGlobalIds[ifcObjectSeed('res', target.resource.id)] = globalIdAt.get(target.path)!;
   for (const target of assignmentTargets) ifcGlobalIds[ifcObjectSeed('asgn', target.assignment.id)] = globalIdAt.get(target.path)!;
   for (const target of baselineTargets) ifcGlobalIds[ifcObjectSeed('bl', target.baseline.id)] = globalIdAt.get(target.path)!;
+  if (taskGuids?.hasDuplicates) {
+    const pathByTask = new Map(taskTargets.map(({ task, path }) => [task.id, path]));
+    repairs.push(...taskGuids.apply(ifcGlobalIds, tasks, (id, guid) => globalIdAt.set(pathByTask.get(id)!, guid)));
+  }
+  const sourcePaths = Object.fromEntries([...globalIdAt].filter(([path, guid]) => path !== pathOfGlobalId(guid)).map(([path, guid]) => [guid, path]));
 
   const recordedFields: ImportResult['recordedFields'] = {};
   for (const target of taskTargets) recordedFields[target.task.id] = recordedFieldsOf(target.task, target.unrecorded);
 
   const read: IfcxImportResult = {
     project, calendar: projectCalendar, tasks, sequences, resources, assignments,
+    ...(repairs.length ? { ifcPlanningRepairs: repairs } : {}),
     ...(modelSource !== undefined ? { modelSource } : {}),
     ...(Object.keys(sourcePaths).length ? { sourcePaths } : {}),
     ...(Object.keys(baselineStarts).length ? { baselineStarts } : {}),
@@ -478,7 +510,7 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
     ...(Object.keys(documentTarget.removedTasks).length > 0 ? { baselineOrphanGuids: documentTarget.removedTasks } : {}),
     ...(ifcLiteralCalendarIds.length > 0 ? { ifcLiteralCalendarIds } : {}),
   };
-  if (checked) assertOwnProjection(text, document, read, legacyDocument, documentFields.ifcSchemaUnconfirmed);
+  if (checked) assertOwnProjection(text, document, read, legacyDocument, documentFields.ifcSchemaUnconfirmed, sharedParents);
   return read;
 }
 

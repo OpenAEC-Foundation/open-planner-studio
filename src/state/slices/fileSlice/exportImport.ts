@@ -21,6 +21,7 @@ import { askSiteOpen, type SiteOpenChoice } from '@/services/fileAccess/siteDial
 import { withXerArchiveIssueNotice } from '@/state/xerArchiveIssueNotice';
 import { P6XmlImportError } from '@/services/p6/p6xmlErrors';
 import { withOpenNoticeSticky } from '@/state/openNoticeSticky';
+import { ifcPlanningRepairNotice } from '@/state/ifcPlanningRepairNotice';
 import { clearRefusals, refusalNotice } from '@/state/refusalNotice';
 import {
   EXPORT_LOSS_HELP_ARTICLE_ID, P6XML_IMPORT_HELP_ARTICLE_ID, RECORDED_DATES_HELP_ARTICLE_ID, XER_IMPORT_HELP_ARTICLE_ID,
@@ -702,6 +703,8 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       }
       const conversionNotice = conversion && minuteModelNotice(conversion);
       if (conversionNotice) get().notify(conversionNotice);
+      const repairNotice = ifcPlanningRepairNotice(parsed.ifcPlanningRepairs);
+      if (repairNotice) get().notify(repairNotice);
       notifyCalendarLibrarySettle(get().notify, get().activeDocumentId, activation.workRuleSettle);
       {
         const st = get();
