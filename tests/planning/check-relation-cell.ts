@@ -137,7 +137,7 @@ eq('RTL keert alleen de betekenisdragende relatiepijlen om', [
   '→ 1.4: niet meegerekend, lead afgekapt; → 1.5: lead groter dan voorgangerduur, buiten volgorde; → Fundering, fase 1: bron ontbreekt',
 ]);
 eq('interactief opgebouwde interne tokens behouden relatie- en taakidentiteit', items[0]?.parsedToken, {
-  kind: 'internal', wbsCode: '1.2', taskId: 'B', relType: 'FS', lagText: '+2d', relationId: 'seq-fs',
+  kind: 'internal', wbsCode: '1.2', taskId: 'B', relType: 'FS', lagText: '+2d', shownLagText: '+2d', relationId: 'seq-fs',
   source: { index: 0, start: 0, end: 9, text: '1.2 FS+2d' },
 });
 
