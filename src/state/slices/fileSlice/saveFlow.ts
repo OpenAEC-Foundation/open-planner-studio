@@ -621,10 +621,15 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       if (hasForeignContent(state.ifcSource) && ref && ref.kind !== 'site') {
         if (await documentTargetCheck(state, undefined, true)(ref)) return false;
         if (ref.kind === 'path') ownPath = ref;
-        else if (await handleWritePermission(ref)) {
-          const content = await sourceTargetContent(ref, state.ifcSource!.bytes);
-          if (content !== 'same') { get().notify(ownTargetContentNotice(content)); return false; }
-          ownHandle = ref;
+        else {
+          const expected = state.ifcSource!.bytes;
+          const firstRead = sourceTargetContent(ref, expected);
+          if (await handleWritePermission(ref)) {
+            const checked = await firstRead;
+            const content = checked === 'unreadable' ? await sourceTargetContent(ref, expected) : checked;
+            if (content !== 'same') { get().notify(ownTargetContentNotice(content)); return false; }
+            ownHandle = ref;
+          }
         }
       }
       const write = await prepareDocumentWrite(state, buildWriteIFCInput(state, 'merge'));
