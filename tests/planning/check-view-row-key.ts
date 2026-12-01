@@ -84,6 +84,17 @@ const ctx: ViewContext = {
 };
 
 {
+  const field = { src: 'builtin', key: 'name' } as const;
+  for (const names of [['2', '10', '1A'], ['1A', '2', '10'], ['10', '1A', '2']]) {
+    const tasks = names.map(name => task(name));
+    eq(`#1511 oplopend vanaf ${names.join(', ')}`,
+      visibleRows.sortTasks(tasks, [{ field, dir: 'asc' }], ctx).map(t => t.name), ['2', '10', '1A']);
+    eq(`#1511 aflopend vanaf ${names.join(', ')}`,
+      visibleRows.sortTasks(tasks, [{ field, dir: 'desc' }], ctx).map(t => t.name), ['1A', '10', '2']);
+  }
+}
+
+{
   const rows = visibleRows.computeViewRows([task('boom-a'), task('boom-b')], opts(), ctx);
   eq('01 boomtaken gebruiken exact task.id als rowKey', rows.map(row => row.rowKey), ['boom-a', 'boom-b']);
 }
