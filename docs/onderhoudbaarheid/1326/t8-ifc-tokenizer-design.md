@@ -47,7 +47,7 @@ De resterende duplicatie zit in de ** glue** rond dat lexicon: unquote, splitArg
 **Wat de laag doet.** `readIFC(content, labels, options)` (:146) is de hoofdingang voor het openen van een eigen IFC-bestand: integriteitscontrole (`assertIfcIntegrity` :126 — kop `ISO-10303-21;` en terminator `END-ISO-10303-21;`), dan `stepFileGrammar(content)` (:154) voor validatie/letterlijke-string-detectie/gebouwmodel-vlag, dan `parseSTEP` (:867) die de `DATA;`-sectie lokaliseert (`indexOfDataSection` :892 → `indexOfStepDataSection`), commentaar stript (`stripStepComments` :792) en entiteiten leest (`readEntity` :811) met eigen `skipQuotedOrComment` (:760), en splitst op `splitArgs` (:917). Daarna: gebouwmodel-weigering via `IFC_BUILDING_MODEL_TYPES.has` (:158), string-decodering (`decodeEntityStrings` :948 → `decodeQuotedSegments` :957 → `decodeStepText(unescapeStepQuotes(...))` :964), en extractie van project/taken/kalenders/etc. Ook `readFileSchemaName` (:894, grammar op :896) en `readSchedulingProfile` (:2970, grammar op :2971) gebruiken dezelfde twee functies.
 
 **Gedupliceerde helpers in deze laag.**
-- Char-constanten `CH_*` :744-752 + `isWordCode` :753 + `isSpaceCode` :756 — zelfde semantiek als `stepScanner.ts`:15-37 en `stepFileGrammar.ts`:31-36.
+- Char-constanten `CH_*` :744-752 + `isWordCode` :753 + `isSpaceCode` :756 — `isWordCode`/`isSpaceCode` hebben dezelfde semantiek als `stepScanner.isWord`/`isStepSpaceChar` (:15-37); de twee AFWIJKENDE predikaten — `stepScanner.isUpperWord` (alleen hoofdletters) en `stepFileGrammar.isWordChar` (breder token-predikaat incl. `# . - +` etc., :31-36) — zijn géén equivalente checks, zie V6.
 - `skipQuotedOrComment(text, i, literalStrings)` :760 — string-variant; delegeert aan canoniek `stepStringEnd`/`skipStepComment`, maar verpakt ze met de `literalStrings`-flag die elders ontbreekt.
 - `startsWithTokenCI` :770 / `indexOfCode` :781 — case-insensitive token-zoek met quote/comment-skip.
 - `stripStepComments` :792 — eigen commentaar-stripper.
@@ -97,7 +97,7 @@ Terminatie- en fallback-beleid zijn per-runner apart (zie V7): de scan-runner te
 | Fouttypen | `ForeignScanFailure` (inhoudelijk → géén terugval), `ScanWorkerUnavailable` (transport → terugval) | `IfcSaveWorkerError` codes (`not-started`/`timeout`/`crashed`/`transport`/`disposed`), `IfcSaveWorkerNotStarted` → terugval, behalve `workerOnly`-jobs (merge na start, ifcx-writer) |
 | Terugval | `fallback()` — zelfde functies in hoofdthread | `computeIfcOutputHere(job)` |
 
-Gedeelde structuur: `started`-handshake, `arm()`-timeout-wissel, `fail()`/`reject`, `postMessage`-try/catch, cleanup van luisteraars + `terminate`. Verschillend (ontwerp, zie §6): levensduur, seriïsatie, abort, worker-only jobs.
+Gedeelde structuur (request-mechanics alléén): `started`-handshake, `arm()`-timeout-wissel, `fail()`/`reject`, `postMessage`-try/catch, cleanup van luisteraars. `terminate()` is géén gedeelde structuur — het is per-runner beleid (scan: in `finally`; save: hergebruik na plain write, terminate bij `onmessageerror`), zie §4/V7. Verschillend (ontwerp, zie §6): levensduur, seriïsatie, abort, worker-only jobs.
 
 ## 5. `lossCheck.ts` — de 16× inline decode-patroon
 
@@ -134,7 +134,8 @@ Alle voorstellen zijn puur intern in `src/services/ifc/`; geen publieke API, gee
 ### V4 (middel risico) — `splitArgs` unificeren op één string-implementatie
 **Wat:** één `splitStepArgs(argsStr, literalStrings?)` in `stepLexical.ts` (quote-skip via canonieke `stepStringEnd`, diepte-teller, komma-split). Vervang `ifcReader.splitArgs` :917 (heeft al `literalStrings`) en `stepScanner.splitArgs` :406.
 **Scanners quote-pair modus blijft expliciet:** de scanner splitst met een quote-pair `inString` zónder escape-state-machine en mag NIET door de default-modus van `stepStringEnd` — op `'a\S\',b',#42` splitst de scanner bij de komma vóór `b`, terwijl de lezer in encoded-modus de apostrof na `\S\` als string-data leest en splitst vóór `#42`. Commentaar-skipping blijft op zijn bestaande stage (de scanner stript commentaar afgezonderlijk op gedecodeerde tekst, `stripComments` :430 — niet ín de splitter; geen van beide bestaande splitters skipped comments zelf). Beide split-resultaten zijn gepind door de parity-blokken in `tests/planning/check-ifc-step-encoding.ts` (toegevoegd in #1486).
-**Seams:** de `literalStrings`-flag is de seam: L1 passed hem door (:857, :924), L3's `splitStepArgs` :402 called zonder. Gedrag moet per laag identiek blijven; de scanner gebruikt de args daarna via `#text` met per-stuk `literalText`.
+**Verwachte split-resultaten (beide pinnen vóór consolidatie):** op `'a\S\',b',#42` geeft de scanner (quote-pair modus) de tokens [`'a\S\'`, `b'`, `#42`] — split bij de komma vóór `b`; de lezer in encoded-modus splitst vóór `#42`. Beide arrays zijn geassert in de parity-blokken van `tests/planning/check-ifc-step-encoding.ts` (geland in #1486).
+**Seams:** de `literalStrings`-flag is de seam: L1 passed hem door (:857, :924); de scanner call site (:402) moet expliciet de quote-pair modus selecteren (géén default-modus van `stepStringEnd`), en gebruikt de args daarna via `#text` met per-stuk `literalText`. Gedrag moet per laag identiek blijven.
 **Dekking:** scanner-proeven `check-ifc-target-model-scan.ts` (chunk-grootten 1 en 7 bytes, terugspoelen), `check-ifc-foreign-strikt.ts`, `check-ifc-source-slots.ts`, `check-ifc-slotsoorten.ts`; L1-zijde `check-ifc-roundtrip.ts`, `check-ifc-arity.ts`, `check-ifc-legacy-arity.ts`.
 
 ### V5 (middel risico) — `skipQuotedOrComment`/`stripComments` op één string-implementatie
