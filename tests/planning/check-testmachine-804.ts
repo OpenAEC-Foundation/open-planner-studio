@@ -1798,6 +1798,19 @@ async function main(): Promise<void> {
     assert.ok(kringWeg.signatuur.some(r => r.startsWith("losgemaakt IFCPROPERTYSINGLEVALUE 'VendorRingNote'") && r.includes('IFCCOMPLEXPROPERTY@3>IFCCOMPLEXPROPERTY@3>IFCPROPERTYSET@4>')), `een lid achter de kring houdt zijn keten: ${kringWeg.signatuur.join(' | ')}`);
   });
 
+  await check('R13.3 de schrijver kiest zelf welke owner history zijn planningsstukken dragen, ook verder in de keten (seed 101 ronde 66)', () => metMap(async map => {
+    const pad = join(root, 'tests/fixtures/ifc-foreign/council/r5sol-gedeelde-calendar-pset.ifc');
+    const bron = latin1(readFileSync(pad));
+    const taak: EditSpec = { tool: 'planner_update_tasks', args: { updates: [{ id: 'task-ifc-urgPb5NfMvjfZ9SFNfwJQl', fields: { description: 'Beschrijving 586' } }] } };
+    const u = await speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map, vlaggen: true, pogingsLabel: 'r13',
+      start: { soort: 'vreemd', bestand: pad, label: 'gedeelde-calendar-pset', genSeed: 0, grootte: 0 }, edits: [taak] });
+    assert.ok(u.editResultaten[0]?.ok && u.exportStatus === 'geschreven' && u.oraakel2?.vanToepassing, JSON.stringify({ export: u.exportStatus, fout: u.exportError }));
+    const uit = latin1(readFileSync(join(u.rondeMap, 'uit.ifc')));
+    const telOh = (t: string) => (t.match(/=IFCOWNERHISTORY\(/g) ?? []).length;
+    assert.ok(telOh(uit) > telOh(bron), `de schrijver gaf zijn stukken een eigen owner history: ${telOh(bron)} -> ${telOh(uit)}`);
+    assert.ok(u.oraakel2.ok, `de oude keten (persoon, organisatie, owner history) blijft voor de vreemde stukken staan: ${u.oraakel2.voorbeelden.join(' | ')}`);
+  }));
+
   await check('R13.1 de kosten van orakel 2 op het grootste ifc-foreign-fixture blijven klein', () => {
     const bestanden = K.lijstIfc(join(root, 'tests/fixtures/ifc-foreign')).map(pad => ({ pad, grootte: readFileSync(pad).length })).sort((a, b) => b.grootte - a.grootte);
     const grootste = bestanden[0];

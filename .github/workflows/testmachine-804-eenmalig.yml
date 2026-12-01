@@ -45,9 +45,9 @@ jobs:
               open(d + f, 'w').write(s.replace(old, new))
           n = sys.argv[1]
           if n == '1':
-              mut('kern.ts', '      for (const b of omhoog(s)) uit.push({ sleutel: `${c.index.type(s)}@${c.index.inArg(k)}>${b.sleutel}`, pad: [r, ...b.pad] });', '      void omhoog(s);')
+              mut('kern.ts', '      for (const b of omhoog(s)) uit.push({ sleutel: `${c.index.type(s)}@${arg}>${b.sleutel}`, pad: [r, ...b.pad] });', '      void omhoog(s);')
           elif n == '2':
-              mut('kern.ts', "  return rootGlobalId(index, r) !== '' || index.inStart(r) === index.inEnd(r);", '  return index.inStart(r) === index.inEnd(r);')
+              mut('kern.ts', "    if (rootGlobalId(c.index, r) !== '' || boven.length === 0) {", '    if (boven.length === 0) {')
           elif n == '3':
               mut('kern.ts', '  if (plekken.every(m => c.domein[c.index.outTarget(m)] === 1)) return [];', '  if (plekken.length >= 0) return [];')
           elif n == '4':
@@ -67,7 +67,7 @@ jobs:
           elif n == '11':
               mut('kern.ts', '    if (kringen === kapVoor) memo.set(r, uit);', '    if (kringen >= kapVoor) memo.set(r, uit);')
           elif n == '12':
-              mut('kern.ts', '    const schrijverStuk = classes[i] === 2;', '    const schrijverStuk = classes[i] === -1;')
+              mut('kern.ts', '    if (c.klassen[r] === 2 && c.klassen[bron] === 1) continue;', '    if (c.klassen[r] === -2) continue;')
           PY
           alle=0
           for n in 1 2 3 4 5 6 7 8 9 10 11 12; do

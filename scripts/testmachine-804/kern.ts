@@ -1039,12 +1039,19 @@ interface Binding {
 export interface BindingContext {
   readonly index: StepIndex;
   readonly ids: readonly string[];
+  readonly klassen: Uint8Array;
   readonly domein: Uint8Array;
   readonly memo: Map<number, Binding[]>;
 }
 
-function isAnker(index: StepIndex, r: number): boolean {
-  return rootGlobalId(index, r) !== '' || index.inStart(r) === index.inEnd(r);
+function inkomend(c: BindingContext, r: number): { readonly bron: number; readonly arg: number }[] {
+  const uit: { bron: number; arg: number }[] = [];
+  for (let k = c.index.inStart(r); k < c.index.inEnd(r); k++) {
+    const bron = c.index.inSource(k);
+    if (c.klassen[r] === 2 && c.klassen[bron] === 1) continue;
+    uit.push({ bron, arg: c.index.inArg(k) });
+  }
+  return uit;
 }
 
 function deelnemers(c: BindingContext, q: number): Binding[] {
@@ -1057,28 +1064,28 @@ function deelnemers(c: BindingContext, q: number): Binding[] {
   return plekken.map(m => ({ sleutel: `${c.index.outArg(m)}:${c.ids[c.index.outTarget(m)]}`, pad: [c.index.outTarget(m)] }));
 }
 
-function ankerBindingen(c: BindingContext, r: number): Binding[] {
+function ankerBindingen(c: BindingContext, r: number, boven: readonly { readonly bron: number; readonly arg: number }[]): Binding[] {
   const uit: Binding[] = [{ sleutel: c.ids[r], pad: [r] }];
-  if (c.index.inStart(r) === c.index.inEnd(r)) {
+  if (boven.length === 0) {
     for (const d of deelnemers(c, r)) uit.push({ sleutel: `${c.ids[r]}+${d.sleutel}`, pad: [r, ...d.pad] });
   }
-  for (let k = c.index.inStart(r); k < c.index.inEnd(r); k++) {
-    const q = c.index.inSource(k);
-    if (c.index.inStart(q) !== c.index.inEnd(q)) continue;
-    for (const d of deelnemers(c, q)) uit.push({ sleutel: `${c.ids[r]}<${c.ids[q]}@${c.index.inArg(k)}+${d.sleutel}`, pad: [r, q, ...d.pad] });
+  for (const { bron: q, arg } of boven) {
+    if (inkomend(c, q).length > 0) continue;
+    for (const d of deelnemers(c, q)) uit.push({ sleutel: `${c.ids[r]}<${c.ids[q]}@${arg}+${d.sleutel}`, pad: [r, q, ...d.pad] });
   }
   return uit;
 }
 
-export function bindingen(c: BindingContext, doel: number, eersteTelt: (r: number) => boolean): Map<string, number[][]> {
+export function bindingen(c: BindingContext, doel: number): Map<string, number[][]> {
   const memo = c.memo;
   const opStapel = new Set<number>();
   let kringen = 0;
   const omhoog = (r: number): Binding[] => {
     const al = memo.get(r);
     if (al) return al;
-    if (isAnker(c.index, r)) {
-      const eigen = ankerBindingen(c, r);
+    const boven = inkomend(c, r);
+    if (rootGlobalId(c.index, r) !== '' || boven.length === 0) {
+      const eigen = ankerBindingen(c, r, boven);
       memo.set(r, eigen);
       return eigen;
     }
@@ -1089,20 +1096,17 @@ export function bindingen(c: BindingContext, doel: number, eersteTelt: (r: numbe
     opStapel.add(r);
     const kapVoor = kringen;
     const uit: Binding[] = [];
-    for (let k = c.index.inStart(r); k < c.index.inEnd(r); k++) {
-      const s = c.index.inSource(k);
-      for (const b of omhoog(s)) uit.push({ sleutel: `${c.index.type(s)}@${c.index.inArg(k)}>${b.sleutel}`, pad: [r, ...b.pad] });
+    for (const { bron: s, arg } of boven) {
+      for (const b of omhoog(s)) uit.push({ sleutel: `${c.index.type(s)}@${arg}>${b.sleutel}`, pad: [r, ...b.pad] });
     }
     opStapel.delete(r);
     if (kringen === kapVoor) memo.set(r, uit);
     return uit;
   };
   const uit = new Map<string, number[][]>();
-  for (let k = c.index.inStart(doel); k < c.index.inEnd(doel); k++) {
-    const r = c.index.inSource(k);
-    if (!eersteTelt(r)) continue;
+  for (const { bron: r, arg } of inkomend(c, doel)) {
     for (const b of omhoog(r)) {
-      const sleutel = `${c.index.type(r)}@${c.index.inArg(k)}>${b.sleutel}`;
+      const sleutel = `${c.index.type(r)}@${arg}>${b.sleutel}`;
       const lijst = uit.get(sleutel);
       if (lijst) lijst.push([...b.pad]);
       else uit.set(sleutel, [[...b.pad]]);
@@ -1268,15 +1272,14 @@ export function oraakel2(bron: BronKern, uitvoer: Uint8Array, verdween: Readonly
   const vertrokVan = (rel: number, lid: number) => vertrek.mag.get(Number(si.id(rel)))?.has(Number(si.id(lid))) === true;
   const verklaardVerlies = (pad: readonly number[]) => pad.some(magWeg) || pad.some((r, n) => n > 0 && (vertrokVan(r, pad[n - 1]) || vertrokVan(pad[n - 1], r)));
   const verklaardErbij = (pad: readonly number[]) => pad.some(r => isNieuw(r) || afgekapt(r));
-  const bronContext: BindingContext = { index: si, ids: bronIds, domein: selectPlanning(si).inD, memo: new Map() };
-  const uitContext: BindingContext = { index: oi, ids: uitIds, domein: oc.selection.inD, memo: new Map() };
+  const bronContext: BindingContext = { index: si, ids: bronIds, klassen: classes, domein: selectPlanning(si).inD, memo: new Map() };
+  const uitContext: BindingContext = { index: oi, ids: uitIds, klassen: oc.classes, domein: oc.selection.inD, memo: new Map() };
   for (let i = 0; i < si.count; i++) {
     if (!si.isEntity(i) || classes[i] < 2 || regel.vervallen.has(Number(si.id(i)))) continue;
     const j = outPerId.get(si.id(i));
     if (j === undefined) continue;
-    const schrijverStuk = classes[i] === 2;
-    const voor = bindingen(bronContext, i, r => !schrijverStuk || classes[r] !== 1);
-    const na = bindingen(uitContext, j, r => !schrijverStuk || oc.classes[r] !== 1);
+    const voor = bindingen(bronContext, i);
+    const na = bindingen(uitContext, j);
     const naam = identiteitLabel(si, bronIds, i);
     for (const [sleutel, paden] of voor) {
       const over = na.get(sleutel)?.length ?? 0;
