@@ -259,7 +259,9 @@ export function pristineFromScan(scan: ForeignScanResult, bytes: Uint8Array,
   projectTimestampFallback?: Pick<WriteIFCInput['project'], 'createdAt' | 'modifiedAt'>,
   unusedAssignmentKeysOut?: Map<string, string[]>, taskTimeReadingsOut?: Map<string, TaskTimeReading>): Promise<ImportResult> {
   const text = new TextDecoder('utf-8').decode(readerBytes(bytes, scan));
-  return readIFCWithXerReconstruction(text, {}, { ...readerOptions(scan), projectTimestampFallback, unusedAssignmentKeysOut, taskTimeReadingsOut });
+  return readIFCWithXerReconstruction(text, {}, {
+    ...readerOptions(scan), projectTimestampFallback, unusedAssignmentKeysOut, taskTimeReadingsOut, repairPlanning: false,
+  });
 }
 
 /**

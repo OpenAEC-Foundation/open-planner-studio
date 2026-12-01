@@ -40,7 +40,7 @@ export async function repairIfcSource(source: IfcSource): Promise<IfcSource> {
   }
   repaired.set(bytes.subarray(from), at);
   const { readIfcBytes } = await import('./ifcBytesRoute');
-  const next = (await readIfcBytes(repaired, {}, { createWorker: () => null })).ifcSource;
+  const next = (await readIfcBytes(repaired, {}, { createWorker: () => null, preserveTaskGlobalIds: source.preservedTaskGlobalIds })).ifcSource;
   if (!next || next.stepRepairs) throw new Error('Het herstel van de IFC-bron kon niet worden gecontroleerd');
   return { ...next, stepIds: source.stepIds, opened: source.opened, detached: source.detached };
 }

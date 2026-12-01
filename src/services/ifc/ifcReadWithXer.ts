@@ -4,14 +4,14 @@ import {
 } from '@/services/xerSourceArchive';
 import type { ImportLabels } from '@/services/importTypes';
 
-export type IfcReadWithXerOptions = Omit<IfcReadOptions, 'reconstructXerArchive' | 'repairPlanning'>;
+export type IfcReadWithXerOptions = Omit<IfcReadOptions, 'reconstructXerArchive'>;
 
 export async function readIFCWithXerReconstruction(
   content: string,
   labels: ImportLabels = {},
   options: IfcReadWithXerOptions = {},
 ): Promise<IfcStepReadResult> {
-  const readOptions = { ...options, repairPlanning: true };
+  const readOptions = { repairPlanning: true, ...options };
   if (content.includes(XER_SOURCE_ARCHIVE_COMPACT_STORAGE_FORMAT)
     || content.includes(XER_SOURCE_ARCHIVE_RECOVERY_REFERENCE_FORMAT)) {
     const { reconstructXerSourceFromBytes } = await import('@/services/xer/xerReader');

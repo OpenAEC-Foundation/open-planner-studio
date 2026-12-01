@@ -54,6 +54,7 @@ export interface IfcSource {
    *  (`cal:cal-default` is de projectkalender), en `proj`, `wp` en `ws` met het project-id. */
   readonly stepIds: Readonly<Record<string, number>>;
   readonly stepRepairs?: IfcStepRepairs;
+  readonly preservedTaskGlobalIds?: ReadonlySet<string>;
   /** Properties in een eigen pset (of property-templates in een eigen template) die de lezer niet leest (stukken). */
   readonly foreignMembers: readonly number[];
   readonly elementLinks: TaskElementLinks;

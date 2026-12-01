@@ -144,6 +144,7 @@ export async function readIfcBytesDetailed(
     classes: scan.classes,
     stepIds,
     ...(stepRepairs ? { stepRepairs } : {}),
+    ...(opts.preserveTaskGlobalIds ? { preservedTaskGlobalIds: opts.preserveTaskGlobalIds } : {}),
     foreignMembers: Array.from(scan.foreignMembers),
     elementLinks: elementLinksByTask(scan.stepElementLinks, stepIds),
     ...(unusedKeys ? { unusedKeys } : {}),
