@@ -7,6 +7,7 @@ import { installDeterminism } from './ifcPariteitKern';
 import { checkVoltooid } from './checkKit';
 import { InProcessWorker } from './inProcessSaveWorker';
 import { installNodeFileIpc } from './nodeFileIpc';
+import { taskColumnId } from '@/engine/taskGrid/fieldIds';
 
 const RealDate = Date;
 const reseed = installDeterminism();
@@ -211,8 +212,12 @@ try {
   assert.deepEqual(new Uint8Array(readFileSync(coldPath)), foreign);
   await flushRecoveryNow();
   now += 1_000;
-  app.getState().updateTask(summary.id, { name: 'Eerste hernoeming na openen' });
+  assert.ok(app.getState().runGridMutation([{
+    kind: 'cell-edit', taskId: summary.id, columnId: taskColumnId('task.name'), route: 'task-field', value: 'Eerste hernoeming na openen',
+  }]).ok);
   const coldInput = buildWriteIFCInput(app.getState(), 'merge');
+  assert.deepEqual(describeIfcEdits(coldSource.opened!, coldInput),
+    [{ kind: 'set', path: ['tasks', { id: summary.id }, 'name'], value: 'Eerste hernoeming na openen' }]);
   const firstOracle = await prepareIfcWrite(coldInput, coldSource, undefined, undefined, { writtenAt: now, observe: () => {} });
   await app.getState().saveFile();
   assert.equal(app.getState().isDirty, false);
