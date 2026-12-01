@@ -211,7 +211,13 @@ resource, toewijzing en baseline. De writer weigert een botsing met `inconsisten
 `task.childIds`) en een melding met de namen: het dubbele id, de GlobalId met beide eigenaren, de relatie of toewijzing
 met het ontbrekende doel, of het kind met beide ouders. STEP laat zo'n toewijzing stil vallen; IFCX mag haar weigeren
 (de uitzondering op de maat). Hij rekent nooit een vervangende
-GlobalId uit. De lezer toetst hetzelfde op het model dat hij las en weigert met `invalid`.
+GlobalId uit. De lezer toetst hetzelfde op het model dat hij las en weigert met `invalid` als een conflict overblijft.
+
+Bij het openen van een eigen planning met modelverwijzing kan een GlobalId achter meer dan één taakpad zitten.
+De eerste taak in bestandsvolgorde houdt die GlobalId. De volgende taak krijgt een vaste vervanging en gebruikt bij
+opslag het pad van die vervanging. Een taak met twee verschillende geldige ouderpaden houdt de ouder uit
+`openaec::ops::task`. De lezer meldt deze reparaties aan de laadroute. De schrijver weigert uitvoer die bij zijn
+eigen herleestoets nog herstel nodig heeft.
 
 De boom zelf (een kind dat niet bestaat, een ouder die het kind niet in zijn lijst heeft) valt niet onder R0: de
 STEP-rondgang maakt de boom uit de kinderlijsten, zoals STEP hem bewaart.
@@ -676,8 +682,10 @@ vast, op een bibliotheekkalender en op de projectkalender, vóór en na de omzet
 
 ## R4: het bestand is de projectie van de gelezen planning
 
-R4 geldt sinds fixronde 8 voor de projectie (R6): het bestand is byte voor byte de projectie van de planning die de
-lezer eruit leest. `readIfcx` doet, in deze volgorde:
+R4 geldt sinds fixronde 8 voor de projectie (R6). De lezer vergelijkt het bestand byte voor byte met de projectie.
+Om de twee R0-reparaties te kunnen herkennen, gebruikt deze vergelijking het oorspronkelijke taakpad en
+het oorspronkelijke gedeelde ouderveld op hun eigen plaats. De lezer geeft de herstelde planning en het
+herstelde pad terug. `readIfcx` doet, in deze volgorde:
 
 0. **De bytegrens**: begint het bestand met een UTF-8-BOM, dan weigert de lezer met `invalid` en `place.offset` 0. De
    eigen schrijver schrijft geen BOM, en de UTF-8-decoder zou haar anders weghalen vóór de vergelijking van de bytes.

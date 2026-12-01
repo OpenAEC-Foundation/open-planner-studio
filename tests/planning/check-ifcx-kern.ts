@@ -1955,7 +1955,7 @@ test('R6: precies één plek roept de STEP-rondgang en de laadgrens aan, in de s
   }
   const reader = sources.get('ifcxReader.ts')!, writer = sources.get('ifcxWriter.ts')!;
   assert.match(reader, /writerRefusal\(\(\) => ownFileFor\(read, new Date\(0\), 'deferred'\)\)/);
-  assert.match(reader, /if \(checked\) assertOwnProjection\(text, document, read, legacyDocument, documentFields\.ifcSchemaUnconfirmed\);\n\s+return read;/);
+  assert.match(reader, /if \(checked\) assertOwnProjection\(text, document, read, legacyDocument, documentFields\.ifcSchemaUnconfirmed, sharedParents\);/);
   assert.match(writer, /const planning = filePlanning\(given\);\n\s+const text = serializeIfcx\(ownFileFor\(planning, writtenAt\)\.document\);/);
   assert.match(writer, /reread = readIfcx\(new TextEncoder\(\)\.encode\(text\)\)/);
   assert.match(writer, /selfCheckDifferences\(planning, reread\)/);
