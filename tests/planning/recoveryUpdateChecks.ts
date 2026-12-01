@@ -14,7 +14,7 @@ import { RecoveryDeltaTracker } from '@/services/recovery/recoveryDelta';
 import { runRecoveryTick } from '@/services/recovery/recoverySnapshot';
 import { clearOwnRecovery, clearRecovery, loadRecovery, recoveryStorageUnavailable } from '@/services/recovery/recoveryStore';
 import { createRecoverySnapshotSerializer } from '@/services/recovery/recoverySnapshotSerializer';
-import { createRecoveryTickQueue } from '@/services/recovery/recoveryTickQueue';
+import { createTickQueue } from '@/services/asyncUtil';
 import { registerRecoveryClear, registerRecoveryFlush, flushRecoveryNow } from '@/services/recovery/recoveryFlush';
 import { closeProjectFileWrites, isProjectFileWriteBusy, runProjectFileWrite } from '@/services/fileAccess/writeCoordinator';
 import { claimShutdownWhenFree } from '@/services/appQuit/shutdownPhase';
@@ -79,7 +79,7 @@ export async function checkRecoveryUpdateFlush(failWrites: (error?: Error) => vo
         return serializer.serialize(...args);
       } };
     } },
-    '@/services/recovery/recoveryTickQueue': { createRecoveryTickQueue },
+    '@/services/asyncUtil': { createTickQueue },
     '@/services/recovery/recoveryFlush': { registerRecoveryClear, registerRecoveryFlush },
     // Knownbug 1131 stap 1: een lopende vervanging vraagt een ronde, ook in een schone sessie.
     '@/services/recovery/recoveryPendingSource': { hasPendingIfcSource },

@@ -1,4 +1,6 @@
 import { errorText } from '@/utils/errors';
+import { createSerialQueue } from '@/services/asyncUtil';
+import { withRetry } from '@/services/asyncRetry';
 import { cleanupRecoverySourceCopies, sourceCopyReferenceKey, writeRecoverySourceCopy, type RecoverySourceCopy } from './recoverySourceCopies';
 import { ifcSourceMetaFields, type RecoveryIfcSource } from './recoveryIfcSource';
 import { snapshotIdentityFields, type RecoverySnapshotIdentities } from './recoveryIdentity';
@@ -756,10 +758,12 @@ async function claimLock(id: string): Promise<ReleaseLock | null> {
 }
 
 async function claimWithRetry(id: string): Promise<ReleaseLock | null> {
-  const first = await claimLock(id);
-  if (first) return first;
-  await new Promise<void>(resolve => { setTimeout(resolve, CLAIM_RETRY_MS); });
-  return claimLock(id);
+  return withRetry(() => claimLock(id), {
+    retries: 1,
+    delayMs: CLAIM_RETRY_MS,
+    retryOn: (lock) => lock === null,
+    shouldRetry: () => false,
+  });
 }
 
 interface WebRecoverySession {
@@ -1304,11 +1308,9 @@ async function clearWeb(): Promise<void> {
   });
 }
 
-let recoveryWriteTail: Promise<unknown> = Promise.resolve();
+const recoveryWriteQueue = createSerialQueue();
 function serializeRecoveryWrite(action: () => Promise<void>): Promise<void> {
-  const run = recoveryWriteTail.then(action, action);
-  recoveryWriteTail = run.catch(() => undefined);
-  return run;
+  return recoveryWriteQueue.run(action);
 }
 
 const emptyRecovery = (): LoadedRecovery => ({ activeDocumentId: null, docs: [], archives: new Map() });
