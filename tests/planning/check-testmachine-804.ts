@@ -1419,8 +1419,9 @@ async function main(): Promise<void> {
     assert.deepEqual(faal.bijlagen, [], 'zonder export is er niets naast het rapport bewaard');
     assert.ok(!('replayMap' in faal), 'het rapport wijst niet naar de rondemap die de CLI weggooit');
     assert.ok(faal.signature.stage === 'open' && faal.signature.diffKind === 'toolfout' && faal.signature.message?.includes('ISO-10303-21'), JSON.stringify(faal.signature));
-    const samenvatting = JSON.parse(readFileSync(join(uit, 'summary.json'), 'utf8')) as { perFlags: { on: { fail: number } }; fails: string[] };
+    const samenvatting = JSON.parse(readFileSync(join(uit, 'summary.json'), 'utf8')) as { perFlags: { on: { fail: number; onbewerkt: number } }; fails: string[] };
     assert.equal(samenvatting.perFlags.on.fail, 1);
+    assert.equal(samenvatting.perFlags.on.onbewerkt, 0, 'een ronde die niet eens opende is geen onbewerkte rondgang');
     assert.deepEqual(samenvatting.fails, ['fail-1.json']);
     assert.ok(existsSync(join(uit, 'fail-1.json')) && readFileSync(join(uit, 'runs.jsonl'), 'utf8').trim().split('\n').length === 1, 'rapporten staan er vóór de exitcode');
   }));
@@ -1677,6 +1678,35 @@ async function main(): Promise<void> {
     assert.ok(!JSON.stringify(rapport).includes(ronde), 'geen verwijzing naar de weggegooide rondemap');
     for (const naam of rapport.bijlagen) assert.equal(readFileSync(join(uit, naam), 'utf8'), 'EXPORT');
     assert.deepEqual(readdirSync(uit).sort(), [`fail-${nummer}.ifc`, `fail-${nummer}.json`]);
+  }));
+
+  await check('R11.1 orakel 2 ziet een vreemde property die uit haar OPS-property-set is losgemaakt, los van STEP-ids', () => metMap(async map => {
+    const pad = join(root, 'tests/fixtures/ifc-foreign/council/r5sol-onbekende-property.ifc');
+    const b = bronVan(pad);
+    const tekst = latin1(b.bytes);
+    const leden = '(#47,#48,#49,#50,#906));';
+    assert.ok(tekst.includes(`'OPS_Calendar',$,${leden}`) && tekst.includes("#906=IFCPROPERTYSINGLEVALUE('VendorSecretNote'"));
+    const gelijk = oraakel2(b, b.bytes);
+    assert.ok(gelijk.ok && gelijk.losgemaakt === 0, gelijk.voorbeelden.join(' | '));
+    const los = oraakel2(b, latin1Bytes(vervangEens(tekst, leden, '(#47,#48,#49,#50));')));
+    assert.ok(!los.ok && los.diffKind === 'losgemaakt' && los.losgemaakt === 1, `${los.diffKind} ${los.voorbeelden.join(' | ')}`);
+    assert.equal(los.ontbrekend + los.gewijzigd + los.nieuw + los.volgorde + los.nietEntiteit, 0, 'alleen het lidmaatschap is anders; #906 zelf is bytegelijk');
+    assert.ok(los.signatuur.some(r => r.includes("IFCWORKCALENDAR '_HlbW$VPl1Yxnv_nBDbFBd'") && r.includes('set=OPS_Calendar') && r.includes('VendorSecretNote')), los.signatuur.join(' | '));
+    const andereSet = oraakel2(b, latin1Bytes(vervangEens(tekst, "'OPS_Calendar',$,", "'OPS_Kalender',$,")));
+    assert.ok(!andereSet.ok && andereSet.losgemaakt === 1, 'een set met een andere naam is niet dezelfde set');
+    const hernummerd = vervangEens(vervangEens(tekst, '#51=IFCPROPERTYSET(', '#5100=IFCPROPERTYSET('), ',(#46),#51);', ',(#46),#5100);');
+    const zonderIds = oraakel2(b, latin1Bytes(hernummerd));
+    assert.equal(zonderIds.losgemaakt, 0, `een nieuw STEP-id voor de set verandert het lidmaatschap niet: ${zonderIds.voorbeelden.join(' | ')}`);
+    const zonderIdsLos = oraakel2(b, latin1Bytes(vervangEens(hernummerd, leden, '(#47,#48,#49,#50));')));
+    assert.equal(zonderIdsLos.losgemaakt, 1);
+    const u = await speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map, vlaggen: true, pogingsLabel: 'r11',
+      start: { soort: 'vreemd', bestand: pad, label: 'onbekende-property', genSeed: 0, grootte: 0 }, edits: [] });
+    assert.ok(u.oraakel2 === null || u.oraakel2.losgemaakt === 0, `de echte rondgang houdt VendorSecretNote aan de kalender: ${JSON.stringify(u.oraakel2?.voorbeelden)}`);
+    assert.ok(K.isOnbewerkteRondgang(u) === (u.heropenIfcOk || u.heropenIfcError !== null || u.heropenIfcxOk || u.heropenIfcxError !== null));
+    const nooitGeopend = leegUitkomst();
+    assert.equal(K.isOnbewerkteRondgang(nooitGeopend), false, 'zonder heropen-controle geen onbewerkte rondgang');
+    assert.equal(K.isOnbewerkteRondgang({ ...nooitGeopend, heropenIfcOk: true }), true);
+    assert.equal(K.isOnbewerkteRondgang({ ...nooitGeopend, heropenIfcOk: true, bewerkt: true }), false);
   }));
 
   console.log(`testmachine-804 zelftests: ${passed} geslaagd, ${failedCount} fouten`);

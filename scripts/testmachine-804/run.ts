@@ -2,7 +2,7 @@ import { closeSync, mkdirSync, mkdtempSync, rmSync, unlinkSync, writeSync } from
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
-  ROOT, faalMap, faalRapport, failed, kiesStart, lijstIfc, leegUitkomst, mulberry32, speelRonde, shrink, zetBrowserStub,
+  ROOT, faalMap, faalRapport, failed, isOnbewerkteRondgang, kiesStart, lijstIfc, leegUitkomst, mulberry32, speelRonde, shrink, zetBrowserStub,
   type EditSpec, type FaalSignature, type RondeUitkomst, type StartSpec,
 } from './kern';
 import { bewaarFaal, reserveerUitvoer, UitvoerBotsing } from './artefacten';
@@ -71,6 +71,7 @@ function reserveerVasteUitvoer(): Uitvoer {
 
 type Rondeverslag = Record<string, unknown> & {
   status: string; vlaggen: boolean; bewerkt: boolean;
+  heropenIfcOk: boolean; heropenIfcError: string | null; heropenIfcxOk: boolean; heropenIfcxError: string | null;
   oraakel1Ifc: { ok: boolean } | null; oraakel1Ifcx: { ok: boolean } | null;
   oraakel2: { ok: boolean; vanToepassing: boolean } | null;
   signature: FaalSignature | null; ms: number;
@@ -101,7 +102,7 @@ function schrijfSamenvatting(): void {
       fail: tel(rs, r => r.status === 'FAIL'),
       openGeweigerd: tel(rs, r => r.status === 'open-geweigerd'),
       bewerkt: tel(rs, r => r.bewerkt === true),
-      onbewerkt: tel(rs, r => r.bewerkt === false && r.status !== 'open-geweigerd'),
+      onbewerkt: tel(rs, isOnbewerkteRondgang),
       exportGeweigerdBescherming: tel(rs, r => r.exportStatus === 'geweigerd-bescherming'),
       ifcxGeschreven: tel(rs, r => r.ifcxOk === true),
       ifcxFout: tel(rs, r => r.ifcxError !== null),

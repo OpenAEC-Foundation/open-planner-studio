@@ -775,6 +775,7 @@ export interface Oraakel2Resultaat {
   nieuw: number;
   nietEntiteit: number;
   volgorde: number;
+  losgemaakt: number;
   voorbeelden: string[];
   signatuur: string[];
   cKlasseAantal: number;
@@ -784,7 +785,7 @@ export interface Oraakel2Resultaat {
 
 export function leegOraakel2(): Oraakel2Resultaat {
   return {
-    vanToepassing: false, ok: true, diffKind: '', ontbrekend: 0, gewijzigd: 0, nieuw: 0, nietEntiteit: 0, volgorde: 0,
+    vanToepassing: false, ok: true, diffKind: '', ontbrekend: 0, gewijzigd: 0, nieuw: 0, nietEntiteit: 0, volgorde: 0, losgemaakt: 0,
     voorbeelden: [], signatuur: [], cKlasseAantal: 0, verklaard: [], toegestaan: 0,
   };
 }
@@ -982,6 +983,41 @@ export function bronvolgordeFouten(behouden: readonly BehoudenStuk[]): string[] 
   return fouten;
 }
 
+export interface PropertyLidmaatschap {
+  readonly eigenaar: string;
+  readonly gid: string;
+  readonly set: string;
+  readonly inhoud: string;
+}
+
+function lidInhoud(bytes: Uint8Array, index: StepIndex, rij: number): string {
+  return latin1(bytes.subarray(index.start(rij), index.end(rij))).replace(/^\s*#\d+\s*=\s*/, '').trimEnd();
+}
+
+export function propertyLidmaatschappen(bytes: Uint8Array, index: StepIndex, telt: (lid: number) => boolean): Map<string, { lid: PropertyLidmaatschap; aantal: number }> {
+  const uit = new Map<string, { lid: PropertyLidmaatschap; aantal: number }>();
+  for (let r = 0; r < index.count; r++) {
+    if (!index.isEntity(r) || index.type(r) !== 'IFCRELDEFINESBYPROPERTIES') continue;
+    const set = index.refAt(r, 5);
+    if (set < 0 || index.type(set) !== 'IFCPROPERTYSET') continue;
+    const naam = index.tokenText(set, index.argTokens(set)?.[2]);
+    const leden = index.refsAt(set, 4).filter(telt);
+    if (leden.length === 0) continue;
+    for (const eigenaar of index.refsAt(r, 4)) {
+      const gid = index.globalId(eigenaar);
+      if (!gid) continue;
+      for (const lid of leden) {
+        const inhoud = lidInhoud(bytes, index, lid);
+        const sleutel = createHash('sha256').update(`${gid}\u0000${naam}\u0000${inhoud}`).digest('hex');
+        const al = uit.get(sleutel);
+        if (al) al.aantal++;
+        else uit.set(sleutel, { lid: { eigenaar: `${index.type(eigenaar)} '${gid}'`, gid, set: naam, inhoud }, aantal: 1 });
+      }
+    }
+  }
+  return uit;
+}
+
 export function oraakel2(bron: BronKern, uitvoer: Uint8Array, verdween: ReadonlySet<number> = new Set(), vertrek: Vertrekrecht = GEEN_VERTREK): Oraakel2Resultaat {
   const leeg = leegOraakel2();
   const si = scanForeignStep(bron.bytes);
@@ -1083,17 +1119,29 @@ export function oraakel2(bron: BronKern, uitvoer: Uint8Array, verdween: Readonly
     nieuw.push(`#${id} (${oi.type(j)}, klasse ${KLASSE_NAMEN[oc.classes[j]] ?? oc.classes[j]})`);
     signatuur.push(`nieuw #${id} (${oi.type(j)}) klasse ${KLASSE_NAMEN[oc.classes[j]] ?? oc.classes[j]} uitvoer=<${outChunkTekst}>`);
   }
+  const losgemaakt: string[] = [];
+  const blijvendeGids = new Set<string>();
+  for (let j = 0; j < oi.count; j++) if (oi.isEntity(j) && oi.globalId(j)) blijvendeGids.add(oi.globalId(j));
+  const uitLeden = propertyLidmaatschappen(uitvoer, oi, () => true);
+  for (const [sleutel, { lid, aantal }] of propertyLidmaatschappen(bron.bytes, si, r => classes[r] >= 2 && !regel.vervallen.has(Number(si.id(r))))) {
+    if (!blijvendeGids.has(lid.gid)) continue;
+    const over = uitLeden.get(sleutel)?.aantal ?? 0;
+    if (over >= aantal) continue;
+    losgemaakt.push(`vreemde property ${lid.inhoud.slice(0, 120)} hangt niet meer in ${lid.set} van ${lid.eigenaar}`);
+    signatuur.push(`losgemaakt ${lid.eigenaar} set=${lid.set} lid=<${lid.inhoud}> bron=${aantal} uitvoer=${over}`);
+  }
   for (const fout of bronvolgordeFouten(behouden)) {
     volgorde.push(fout);
     signatuur.push(`volgorde ${fout}`);
   }
-  const ok = ontbrekend.length === 0 && gewijzigd.length === 0 && nieuw.length === 0 && nietEntiteit.length === 0 && volgorde.length === 0;
+  const ok = ontbrekend.length === 0 && gewijzigd.length === 0 && nieuw.length === 0 && nietEntiteit.length === 0 && volgorde.length === 0 && losgemaakt.length === 0;
   const diffKind = !ok
     ? (ontbrekend.length > 0 ? 'ontbrekend'
       : (nieuw.length > 0 ? 'nieuw'
         : (gewijzigd.length > 0 ? 'gewijzigd'
+          : (losgemaakt.length > 0 ? 'losgemaakt'
           : (volgorde.length > 0 ? 'volgorde'
-            : (nietEntiteit.length > 0 ? 'niet-entiteit' : 'scanner-uitvoer')))))
+            : (nietEntiteit.length > 0 ? 'niet-entiteit' : 'scanner-uitvoer'))))))
     : '';
   return {
     vanToepassing: true,
@@ -1104,7 +1152,8 @@ export function oraakel2(bron: BronKern, uitvoer: Uint8Array, verdween: Readonly
     nieuw: nieuw.length,
     nietEntiteit: nietEntiteit.length,
     volgorde: volgorde.length,
-    voorbeelden: [...ontbrekend, ...gewijzigd, ...nieuw, ...volgorde, ...nietEntiteit].slice(0, 20),
+    losgemaakt: losgemaakt.length,
+    voorbeelden: [...ontbrekend, ...gewijzigd, ...nieuw, ...losgemaakt, ...volgorde, ...nietEntiteit].slice(0, 20),
     signatuur,
     cKlasseAantal: cKlasse,
     verklaard: verklaard.slice(0, 20),
@@ -1755,6 +1804,10 @@ export interface FaalRapportInvoer {
   gekrompen: KrimpUitkomst;
   pogingen: number;
   bijlagen: readonly string[];
+}
+
+export function isOnbewerkteRondgang(r: Pick<RondeUitkomst, 'bewerkt' | 'heropenIfcOk' | 'heropenIfcError' | 'heropenIfcxOk' | 'heropenIfcxError'>): boolean {
+  return r.bewerkt === false && (r.heropenIfcOk || r.heropenIfcError !== null || r.heropenIfcxOk || r.heropenIfcxError !== null);
 }
 
 export function faalMap(uitkomst: RondeUitkomst, gekrompen: KrimpUitkomst): string {
