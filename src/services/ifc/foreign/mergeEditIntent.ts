@@ -35,22 +35,24 @@ export interface TaskTimeEdit {
 export type TaskSaveIntent = { readonly kind: 'rename'; readonly edit: TaskRename }
   | { readonly kind: 'task-time'; readonly edits: readonly TaskTimeEdit[] };
 
+const planEditFields = new Set(['tasks', 'writeMode']);
+const taskTimeFields = new Set(['time', 'status']);
+
 export function taskSaveIntent(before: WriteIFCInput, after: WriteIFCInput): TaskSaveIntent | undefined {
-  const edits = describeIfcEdits(before, after);
-  const rename = renameFromEdits(edits);
-  if (rename) return { kind: 'rename', edit: rename };
-  if (edits.length === 0) return undefined;
-  const ids = new Set<string>();
-  for (const { path } of edits) {
-    const [collection, target, field] = path;
-    if (collection !== 'tasks' || typeof target !== 'object' || (field !== 'time' && field !== 'status')) return undefined;
-    ids.add(target.id);
-  }
+  if (!sameFields(before, after, planEditFields) || before.tasks.length !== after.tasks.length) return undefined;
   const touched: TaskTimeEdit[] = [];
-  after.tasks.forEach(({ id, time, status }, position) => {
-    if (ids.has(id)) touched.push({ position, id, time, status });
-  });
-  return touched.length === ids.size ? { kind: 'task-time', edits: touched } : undefined;
+  for (let position = 0; position < after.tasks.length; position++) {
+    const old = before.tasks[position], next = after.tasks[position];
+    if (old === next) continue;
+    if (!sameFields(old, next, taskTimeFields)) {
+      const rename = touched.length === 0 ? taskRenameIntent(before, after) : undefined;
+      return rename && { kind: 'rename', edit: rename };
+    }
+    if (!sameWriteValue(old.time, next.time) || old.status !== next.status) {
+      touched.push({ position, id: next.id, time: next.time, status: next.status });
+    }
+  }
+  return touched.length > 0 ? { kind: 'task-time', edits: touched } : undefined;
 }
 
 type Fields = Readonly<Record<string, unknown>>;
@@ -73,6 +75,23 @@ function byId(values: readonly unknown[]): Map<string, Fields> | undefined {
 
 function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   return a.byteLength === b.byteLength && a.every((byte, index) => byte === b[index]);
+}
+
+function sameFields(before: object, after: object, omit?: ReadonlySet<string>): boolean {
+  const keys = (value: object) => omit ? Object.keys(value).filter(key => !omit.has(key)) : Object.keys(value);
+  const left = keys(before), right = keys(after);
+  const a = before as Fields, b = after as Fields;
+  return left.length === right.length && left.every((key, index) => key === right[index] && sameWriteValue(a[key], b[key]));
+}
+
+function sameWriteValue(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((value, i) => has(b, i) && sameWriteValue(value, b[i]))
+      && b.every((_, i) => has(a, i));
+  }
+  if (a instanceof Uint8Array && b instanceof Uint8Array) return sameBytes(a, b);
+  return isRecord(a) && isRecord(b) && sameFields(a, b);
 }
 
 export function describeIfcEdits(before: WriteIFCInput, after: WriteIFCInput): readonly IfcEdit[] {

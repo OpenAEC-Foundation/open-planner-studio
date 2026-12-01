@@ -269,12 +269,22 @@ export function writeIFCWithChoices(input: WriteIFCInput, writtenAt?: Date): {
   return { content: completeIfc(parts), literalCalendarIds: parts.literalCalendarIds, issuedGlobalIds: parts.issuedGlobalIds };
 }
 
+export interface IfcTaskPropertyRecord {
+  readonly id: number;
+  readonly name: string;
+  readonly value: string;
+}
+
+export type IfcTaskProperties = ReadonlyMap<string, readonly IfcTaskPropertyRecord[]>;
+
 export function writeIfcProjection(input: WriteIFCInput, writtenAt: Date): {
   header: string; lines: readonly string[]; footer: string; literalCalendarIds: readonly string[];
   taskSpans: readonly ReturnType<typeof ifcTaskSpan>[];
+  taskProperties: ReadonlyMap<string, IfcTaskProperties>;
 } {
-  const { header, lines, literalCalendarIds, taskSpans } = writeIfcParts(input, undefined, writtenAt);
-  return { header, lines, footer: IFC_FOOTER, literalCalendarIds, taskSpans };
+  const taskProperties = new Map<string, Map<string, readonly IfcTaskPropertyRecord[]>>();
+  const { header, lines, literalCalendarIds, taskSpans } = writeIfcParts(input, undefined, writtenAt, taskProperties);
+  return { header, lines, footer: IFC_FOOTER, literalCalendarIds, taskSpans, taskProperties };
 }
 
 const IFC_FOOTER = '\nENDSEC;\nEND-ISO-10303-21;\n';
@@ -301,7 +311,8 @@ export function plainWriteLiteralCalendarIds(input: WriteIFCInput): string[] {
   return writtenLiteralCalendarIds(calendar, resourceCalendars, writeView.literalCalendarIds);
 }
 
-function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonDate?: Date): {
+function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonDate?: Date,
+  taskProperties?: Map<string, Map<string, readonly IfcTaskPropertyRecord[]>>): {
   header: string; lines: string[]; idMap: ReadonlyMap<string, number>; literalCalendarIds: string[];
   issuedGlobalIds: ReadonlyMap<string, string>; taskSpans: readonly ReturnType<typeof ifcTaskSpan>[];
 } {
@@ -490,7 +501,7 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
   writeTaskTypeMeta(ctx, tasks, customTaskTypes, ownerHistId);
   writeLibraryPool(ctx, ownerHistId, libraryPool);
 
-  emitPerTaskPsets(ctx, tasks, ownerHistId, taskRecords);
+  emitPerTaskPsets(ctx, tasks, ownerHistId, taskRecords, taskProperties);
   writeBaselineMeta(ctx, workSchedId, baselines, activeBaselineId, comparedBaselineIds, ownerHistId);
   writeSchedulingOptionsMeta(ctx, workSchedId, legacyOptionsBlobFor(project), ownerHistId);
   writeSchedulingProfileMeta(ctx, workSchedId, project.schedulingProfile, ownerHistId);
@@ -757,6 +768,7 @@ function writeLibraryPool(
 
 function emitPerTaskPsets(
   ctx: WriteContext, tasks: Task[], ownerHistId: number, taskRecords: ReadonlyMap<string, PerTaskWriteOptions>,
+  taskProperties?: Map<string, Map<string, readonly IfcTaskPropertyRecord[]>>,
 ): void {
   for (const desc of PER_TASK_PSETS) {
     for (const task of tasks) {
@@ -765,9 +777,18 @@ function emitPerTaskPsets(
         ...taskRecords.get(task.id),
       });
       if (!specs || specs.length === 0) continue;
-      const propRefs = specs.map((s, i) =>
-        `#${addLine(ctx, `_prop_${desc.name}_${task.id}_${i}`,
-          `IFCPROPERTYSINGLEVALUE(${ifcStr(s.name)},$,${s.value},$)`)}`);
+      const records: IfcTaskPropertyRecord[] | undefined = taskProperties ? [] : undefined;
+      const propRefs = specs.map((s, i) => {
+        const id = addLine(ctx, `_prop_${desc.name}_${task.id}_${i}`,
+          `IFCPROPERTYSINGLEVALUE(${ifcStr(s.name)},$,${s.value},$)`);
+        records?.push({ id, name: s.name, value: s.value });
+        return `#${id}`;
+      });
+      if (records && taskProperties) {
+        let groups = taskProperties.get(task.id);
+        if (!groups) taskProperties.set(task.id, groups = new Map());
+        groups.set(desc.name, records);
+      }
       const setId = addLine(ctx, `_pset_${desc.name}_${task.id}`,
         `IFCPROPERTYSET(${ifcStr(guidOf(ctx, desc.psetSeed + task.id))},#${ownerHistId},${ifcStr(desc.name)},$,(${propRefs.join(',')}))`);
       addLine(ctx, `_rel_${desc.name}_${task.id}`,

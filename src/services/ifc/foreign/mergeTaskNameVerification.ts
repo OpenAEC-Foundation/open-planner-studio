@@ -2,7 +2,7 @@ import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { ifcStr } from '../ifcPsets';
 import { indexedIfcSlotText, readIndexedIfcEntity } from '../ifcReader';
 import { IFC_TASK_SLOTS, TASK_SLOT, TASKTIME_SLOT } from '../ifcTaskSlots';
-import { ifcDateTime, ifcObjectSeed, type ifcTaskSpan, type WriteIFCInput } from '../ifcWriter';
+import { ifcDateTime, ifcObjectSeed, type IfcTaskProperties, type ifcTaskSpan, type WriteIFCInput } from '../ifcWriter';
 import { WORK_CONTROL_ARITY, WORK_CONTROL_SLOT } from '../ifcWorkControlSlots';
 import type { StepEntity } from '../stepFileGrammar';
 import { hasOwnOrigin, type Classification } from './classify';
@@ -36,6 +36,7 @@ export interface RenameIndex {
   readonly clockReferences: ReadonlySet<number>;
   readonly recoveryPlan?: RecoveryPlanRanges;
   readonly taskSpans?: readonly ReturnType<typeof ifcTaskSpan>[];
+  readonly taskProperties?: ReadonlyMap<string, IfcTaskProperties>;
 }
 
 export function renameSourceIndex(index: StepIndex, classes: Uint8Array, schedule: number) {
@@ -129,11 +130,12 @@ function readWrittenPieces(index: StepIndex, bytes: Uint8Array, pieces: readonly
     const piece = pieces[i++];
     const { chunk } = piece;
     const shown = readIndexedIfcEntity(decode.decode(bytes.subarray(offset(index.entityStart(chunk)), offset(index.end(chunk)))));
-    const original = index.argTokens(chunk);
-    if (!shown || shown.id !== index.id(chunk) || shown.type !== index.type(chunk) || !original) return undefined;
-    let expected: readonly string[] = original;
+    if (!shown || shown.id !== index.id(chunk) || shown.type !== index.type(chunk)) return undefined;
+    let expected: readonly string[];
     if ('args' in piece) expected = piece.args;
     else {
+      const original = index.argTokens(chunk);
+      if (!original) return undefined;
       const changed = [...original];
       let slot = piece;
       for (;;) {
@@ -214,14 +216,20 @@ async function checkedStepRewrites(source: IfcSource, index: StepIndex, classifi
     const piece = pieces[i];
     shifts[i + 1] = shifts[i] + piece.bytes.length - (piece.end - piece.start);
   }
+  let cursor = 0, last = 0;
   const offset = (at: number): number => {
-    let left = 0, right = pieces.length;
-    while (left < right) {
-      const middle = (left + right) >>> 1;
-      if (pieces[middle].end <= at) left = middle + 1;
-      else right = middle;
+    if (at < last) {
+      let left = 0, right = cursor;
+      while (left < right) {
+        const middle = (left + right) >>> 1;
+        if (pieces[middle].end <= at) left = middle + 1;
+        else right = middle;
+      }
+      cursor = left;
     }
-    return at + shifts[left];
+    else while (cursor < pieces.length && pieces[cursor].end <= at) cursor++;
+    last = at;
+    return at + shifts[cursor];
   };
   const checked = readWrittenPieces(index, bytes, pieces, offset);
   if (!checked) return undefined;

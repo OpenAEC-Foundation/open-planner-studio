@@ -162,6 +162,7 @@ try {
   internals.invoke = invoke;
   const next = app.getState().ifcSource!;
   assert.ok(durationEdit(target.time.scheduleDuration + 3).ok);
+  app.getState().runCPM();
   const secondGuarded = await prepareIfcWrite(buildWriteIFCInput(app.getState(), 'merge'), next);
   await app.getState().saveFile();
   const second = app.getState().ifcSource!;

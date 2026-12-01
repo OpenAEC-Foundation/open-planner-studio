@@ -1,8 +1,8 @@
 import { effectiveCalendarByTask } from '@/services/subdayIo';
 import type { Task } from '@/types/task';
-import { ifcStr, PER_TASK_PSETS, type PerTaskWriteOptions } from '../ifcPsets';
-import { IFC_TASK_SLOTS, IFC_TASKTIME_SLOTS, TASK_SLOT, taskStatusArg } from '../ifcTaskSlots';
-import { ifcDateTime, ifcObjectSeed, ifcTaskSpan, projectIfcTaskTime } from '../ifcWriter';
+import { PER_TASK_PSETS, type PerTaskWriteOptions } from '../ifcPsets';
+import { IFC_TASKTIME_SLOTS, TASK_SLOT, taskStatusArg } from '../ifcTaskSlots';
+import { ifcDateTime, ifcObjectSeed, ifcTaskSpan, projectIfcTaskTime, type IfcTaskProperties, type IfcTaskPropertyRecord } from '../ifcWriter';
 import { WORK_CONTROL_SLOT } from '../ifcWorkControlSlots';
 import { minuteModelWriteView } from '../minuteModelWrite';
 import { effHoursPerDay } from '@/utils/taskDuration';
@@ -13,7 +13,6 @@ import { clockRewrites, writeCheckedStepRewrites, type RenameIndex, type StepRec
 import { StepIndex } from './stepScanner';
 
 const encode = new TextEncoder();
-const perTaskPsets = new Set(PER_TASK_PSETS.map(p => p.name));
 
 function isOwned(source: IfcSource, index: StepIndex, part: number, type: string): boolean {
   return part >= 0 && source.classes[part] === 1 && index.type(part) === type && !index.literalText(part);
@@ -29,40 +28,42 @@ function addSlot(pieces: StepSlotRewrite[], source: IfcSource, index: StepIndex,
   return true;
 }
 
-function collectTaskProperties(pieces: StepSlotRewrite[], source: IfcSource, index: StepIndex, root: number,
-  task: Task, options: PerTaskWriteOptions): boolean {
-  const psets = new Map<string, number>();
-  for (let ref = index.inStart(root); ref < index.inEnd(root); ref++) {
-    const relation = index.inSource(ref);
-    if (index.inArg(ref) !== 4 || index.type(relation) !== 'IFCRELDEFINESBYPROPERTIES') continue;
-    const group = index.refAt(relation, 5);
-    if (index.type(group) !== 'IFCPROPERTYSET') continue;
-    const name = index.name(group);
-    if (name === undefined || !perTaskPsets.has(name)) continue;
-    if (psets.has(name) || !isOwned(source, index, relation, 'IFCRELDEFINESBYPROPERTIES')
-      || !isOwned(source, index, group, 'IFCPROPERTYSET') || index.refsAt(relation, 4).length !== 1
-      || index.inEnd(group) - index.inStart(group) !== 1) return false;
-    psets.set(name, group);
-  }
+function projectTaskProperties(pieces: StepSlotRewrite[], source: IfcSource, index: StepIndex, prior: IfcTaskProperties,
+  task: Task, options: PerTaskWriteOptions): IfcTaskProperties | undefined {
+  let groups: Map<string, readonly IfcTaskPropertyRecord[]> | undefined;
   for (const desc of PER_TASK_PSETS) {
-    const specs = desc.write(task, options) ?? [];
-    const group = psets.get(desc.name);
-    const members = group === undefined ? [] : index.refsAt(group, 4);
-    if (members.length !== specs.length) return false;
-    for (let i = 0; i < specs.length; i++) {
-      const part = members[i];
-      const args = index.argTokens(part);
-      if (!isOwned(source, index, part, 'IFCPROPERTYSINGLEVALUE') || args?.[0] !== ifcStr(specs[i].name)
-        || index.inEnd(part) - index.inStart(part) !== 1 || !addSlot(pieces, source, index, part, 2, specs[i].value)) return false;
+    const specs = desc.write(task, options);
+    const members = prior.get(desc.name);
+    const count = specs?.length ?? 0;
+    if (count !== (members?.length ?? 0)) return undefined;
+    if (!members || !specs) continue;
+    let updated: IfcTaskPropertyRecord[] | undefined;
+    for (let i = 0; i < count; i++) {
+      const { id, name, value } = members[i];
+      if (specs[i].name !== name) return undefined;
+      if (specs[i].value === value) continue;
+      const part = index.chunkOf(String(id));
+      if (!isOwned(source, index, part, 'IFCPROPERTYSINGLEVALUE')) return undefined;
+      const rewrite = stepSlotRewrite(source.bytes, index, part, 2, value, specs[i].value);
+      if (!rewrite) return undefined;
+      pieces.push(rewrite);
+      (updated ??= [...members])[i] = { id, name, value: specs[i].value };
     }
+    if (updated) (groups ??= new Map(prior)).set(desc.name, updated);
   }
+  return groups ?? prior;
+}
+
+function sameRecord(source: Uint8Array, start: number, end: number, bytes: Uint8Array): boolean {
+  if (end - start !== bytes.length) return false;
+  for (let i = 0; i < bytes.length; i++) if (source[start + i] !== bytes[i]) return false;
   return true;
 }
 
 export async function writeVerifiedTaskTimes(source: IfcSource, cached: RenameIndex, edits: readonly TaskTimeEdit[],
   writtenAt = new Date()): Promise<{ prepared: PreparedIfcWrite; index: RenameIndex } | undefined> {
   const opened = source.opened;
-  if (!opened?.project.startDate || !cached.taskSpans || !cached.recoveryPlan || edits.length === 0) return undefined;
+  if (!opened?.project.startDate || !cached.taskSpans || !cached.taskProperties || !cached.recoveryPlan || edits.length === 0) return undefined;
   const tasks = opened.tasks.slice();
   const changed: Task[] = [];
   let previous = -1;
@@ -80,28 +81,29 @@ export async function writeVerifiedTaskTimes(source: IfcSource, cached: RenameIn
   const pieces: (StepRecordRewrite | StepSlotRewrite)[] = [];
   const slots: StepSlotRewrite[] = [];
   const spans = cached.taskSpans.slice();
+  let properties: Map<string, IfcTaskProperties> | undefined;
   const calendars = effectiveCalendarByTask(view.tasks, opened.calendar, opened.resourceCalendars ?? []);
   for (let i = 0; i < edits.length; i++) {
     const task = view.tasks[i];
     const root = index.chunkOf(String(source.stepIds[ifcObjectSeed('task', task.id)]));
-    if (!isOwned(source, index, root, 'IFCTASK') || !cached.selection.inD[root]
-      || index.argCount(root) !== IFC_TASK_SLOTS.length || !index.globalId(root)) return undefined;
+    if (!isOwned(source, index, root, 'IFCTASK') || !cached.selection.inD[root]) return undefined;
     const time = index.refAt(root, TASK_SLOT.taskTime);
     if (!isOwned(source, index, time, 'IFCTASKTIME') || index.inEnd(time) - index.inStart(time) !== 1
       || index.inSource(index.inStart(time)) !== root || index.inArg(index.inStart(time)) !== TASK_SLOT.taskTime
       || index.outEnd(time) !== index.outStart(time)) return undefined;
-    const before = index.argTokens(time);
     const calendar = calendars.get(task.id) ?? opened.calendar;
     const projection = projectIfcTaskTime(task, opened.project.statusDate, effHoursPerDay(calendar));
     const args = IFC_TASKTIME_SLOTS.map(slot => slot.write(projection.slots));
-    if (before?.length !== args.length) return undefined;
-    if (args.some((arg, k) => arg !== before[k])) pieces.push({
-      chunk: time, start: index.entityStart(time), end: index.end(time), args,
-      bytes: encode.encode(`#${index.id(time)}=IFCTASKTIME(${args.join(',')});`),
-    });
+    const bytes = encode.encode(`#${index.id(time)}=IFCTASKTIME(${args.join(',')});`);
+    const start = index.entityStart(time), end = index.end(time);
+    if (!sameRecord(source.bytes, start, end, bytes)) pieces.push({ chunk: time, start, end, args, bytes });
     const status = taskStatusArg(task);
-    if (!addSlot(slots, source, index, root, TASK_SLOT.status, status)
-      || !collectTaskProperties(slots, source, index, root, task, { atDayEnd: view.atDayEnd.has(task.id), ...projection.properties })) return undefined;
+    if (status !== taskStatusArg(opened.tasks[edits[i].position]) && !addSlot(slots, source, index, root, TASK_SLOT.status, status)) return undefined;
+    const prior = cached.taskProperties.get(task.id);
+    const next = prior && projectTaskProperties(slots, source, index, prior, task,
+      { atDayEnd: view.atDayEnd.has(task.id), ...projection.properties });
+    if (!next) return undefined;
+    if (next !== prior) (properties ??= new Map(cached.taskProperties)).set(task.id, next);
     spans[edits[i].position] = ifcTaskSpan(task);
   }
   if (pieces.length === 0 && slots.length === 0) return undefined;
@@ -120,5 +122,6 @@ export async function writeVerifiedTaskTimes(source: IfcSource, cached: RenameIn
   }
   pieces.push(...slots, ...clock);
   pieces.sort((a, b) => a.start - b.start);
-  return writeCheckedStepRewrites(source, index, { ...cached, taskSpans: spans }, { ...opened, tasks }, pieces, 'task-time');
+  return writeCheckedStepRewrites(source, index, { ...cached, taskSpans: spans, taskProperties: properties ?? cached.taskProperties },
+    { ...opened, tasks }, pieces, 'task-time');
 }
