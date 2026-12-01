@@ -11,11 +11,11 @@ export async function readIFCWithXerReconstruction(
   labels: ImportLabels = {},
   options: IfcReadWithXerOptions = {},
 ): Promise<IfcStepReadResult> {
-  const readOptions = { repairPlanning: true, ...options };
+  const repairPlanning = options.repairPlanning ?? true;
   if (content.includes(XER_SOURCE_ARCHIVE_COMPACT_STORAGE_FORMAT)
     || content.includes(XER_SOURCE_ARCHIVE_RECOVERY_REFERENCE_FORMAT)) {
     const { reconstructXerSourceFromBytes } = await import('@/services/xer/xerReader');
-    return readIFC(content, labels, { ...readOptions, reconstructXerArchive: reconstructXerSourceFromBytes });
+    return readIFC(content, labels, { ...options, reconstructXerArchive: reconstructXerSourceFromBytes }, repairPlanning);
   }
-  return readIFC(content, labels, readOptions);
+  return readIFC(content, labels, options, repairPlanning);
 }

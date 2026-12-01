@@ -28,7 +28,7 @@ import type { StepScanReason } from './stepScanner';
 import { unusedKeysFromRead } from './unusedKeys';
 import { scanForeignStep } from './oldOwnHeader';
 import { hasRemainingNestMembers } from './foreignReferences';
-import type { IfcPlanningRepair, IfcStepRepairs } from '../planningRepairs';
+import type { IfcNestConflict, IfcPlanningRepair, IfcStepRepairs } from '../planningRepairs';
 
 /** Grootste bron voor de bytes-route: 300 MiB. De meting van fase 0 (vraag 4) liep tot 300 MB zonder harde grens;
  *  daarboven alleen de gewone route als bewezen is dat er geen vreemd deel is. Geen nieuwe grens zonder meting. */
@@ -90,10 +90,10 @@ async function currentRoute(
 
 /** Alleen de herstelnaad gaat naar de lezer; de Worker-keuze niet. */
 function xerOptions(opts: IfcBytesRouteOptions): IfcReadWithXerOptions {
-  return {
-    ...(opts.resolveXerArchiveReference ? { resolveXerArchiveReference: opts.resolveXerArchiveReference } : {}),
-    ...(opts.preserveTaskGlobalIds ? { preserveTaskGlobalIds: opts.preserveTaskGlobalIds } : {}),
-  };
+  if (opts.preserveTaskGlobalIds) {
+    return { resolveXerArchiveReference: opts.resolveXerArchiveReference, preserveTaskGlobalIds: opts.preserveTaskGlobalIds };
+  }
+  return opts.resolveXerArchiveReference ? { resolveXerArchiveReference: opts.resolveXerArchiveReference } : {};
 }
 
 export async function readIfcBytesDetailed(
@@ -122,7 +122,7 @@ export async function readIfcBytesDetailed(
   // openen zoals zonder flag. Anders zou opslaan in een later fase dat stuk herschrijven en de wand wissen.
   const result = await readIFCWithXerReconstruction(readerText, labels, {
     ...xerOptions(opts), ...readerOptions(scan), stepIdsOut, unusedAssignmentKeysOut, stepGrammarForContent: grammar,
-    foreignSourceBytes: foreignObjectCount > 0 ? bytes : undefined, reserveSourceGlobalIds: sourceGlobalIds,
+    foreignSourceBytes: foreignObjectCount > 0 ? bytes : undefined, reserveSourceGlobalIds: sourceGlobalIds, chooseIfcNests,
   });
   const stepRepairs = result.ifcStepRepairs;
   const mismatch = selectionMismatch(scan, stepIdsOut, result.project.id);
@@ -158,6 +158,58 @@ export async function readIfcBytesDetailed(
   if (stepRepairs) delete result.ifcStepRepairs;
   result.ifcSource = ifcSource;
   return { result };
+}
+
+function chooseIfcNests(bytes: Uint8Array, conflicts: Iterable<IfcNestConflict>): ReadonlyMap<string, string> | undefined {
+  const index = scanForeignStep(bytes);
+  const candidates = new Map<string, { before: string[]; others: string[] }>();
+  for (const { childRef, current, nests } of conflicts) {
+    for (const { relation } of nests) {
+      const chunk = index.chunkOf(relation);
+      if (index.inStart(chunk) === index.inEnd(chunk)) continue;
+      let members = candidates.get(relation);
+      if (!members) candidates.set(relation, members = { before: [], others: [] });
+      (relation === current ? members.before : members.others).push(childRef);
+    }
+  }
+  const protectedNests = new Map<string, string[]>();
+  for (const [relation, { before, others }] of candidates) {
+    const movable = [...before, ...others];
+    if (!hasRemainingNestMembers(index, index.chunkOf(relation), new Set(movable.map(Number)))) protectedNests.set(relation, movable);
+  }
+  if (protectedNests.size === 0) return;
+  const assigned = new Map<string, string>();
+  for (const relation of protectedNests.keys()) {
+    const child = candidates.get(relation)!.before[0];
+    if (child) assigned.set(child, relation);
+  }
+  for (const relation of protectedNests.keys()) {
+    if (candidates.get(relation)!.before.length === 0) keepReferencedNest(relation, protectedNests, assigned);
+  }
+  return assigned;
+}
+
+function keepReferencedNest(relation: string, choices: ReadonlyMap<string, string[]>, assigned: Map<string, string>): void {
+  const queue = [relation];
+  const cameFrom = new Map<string, { nest: string; member: string }>();
+  for (let i = 0; i < queue.length; i++) {
+    let nest = queue[i];
+    for (const member of choices.get(nest)!) {
+      const other = assigned.get(member);
+      if (other === undefined) {
+        assigned.set(member, nest);
+        for (let edge = cameFrom.get(nest); edge; edge = cameFrom.get(nest)) {
+          assigned.set(edge.member, edge.nest);
+          nest = edge.nest;
+        }
+        return;
+      }
+      if (other !== relation && !cameFrom.has(other)) {
+        cameFrom.set(other, { nest, member });
+        queue.push(other);
+      }
+    }
+  }
 }
 
 function blockedNestActions(bytes: Uint8Array, nests: NonNullable<IfcStepRepairs['nestMembers']>): IfcPlanningRepair[] | undefined {

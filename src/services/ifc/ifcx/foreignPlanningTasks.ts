@@ -96,24 +96,26 @@ function readWindow(row: ReturnType<typeof readTask>, calendar: WorkCalendar) {
 
 export function readTasks(nodes: SourceNode[], ids: PlanningIdentities, projectCalendar: WorkCalendar, calendars: WorkCalendar[]) {
   const rows = nodes.map(node => readTask(node, ids));
-  const repairs: IfcPlanningRepair[] = [];
-  const competingRows = rows.filter(({ shared, ops }) => typeof shared.parent === 'string'
-    && typeof ops?.parent === 'string' && shared.parent !== ops.parent);
-  if (competingRows.length) {
-    const names = new Map(rows.map(({ node, task }) => [node.path, task.name || task.id]));
-    for (const { shared, ops, task } of competingRows) {
-      const parent = names.get(String(shared.parent));
-      if (parent && names.has(String(ops?.parent))) repairs.push({ kind: 'parent', task: task.name || task.id, parent });
-    }
-  }
+  let repairs: IfcPlanningRepair[] | undefined;
+  let competingRows: typeof rows | undefined;
   const groups = new Map<string | null, typeof rows>();
   for (const row of rows) {
-    const { task, node, target } = row;
+    const { task, node, target, shared, ops } = row;
+    if (typeof shared.parent === 'string' && typeof ops?.parent === 'string' && shared.parent !== ops.parent) {
+      (competingRows ??= []).push(row);
+    }
     if (target.parentPath !== undefined) task.parentId = ids.reference('task', target.parentPath, node, ATTRIBUTE.activity, 'parent');
     if (target.calendarPath !== undefined) task.calendarId = ids.reference('calendar', target.calendarPath, node, ATTRIBUTE.activity, 'calendar');
     const group = groups.get(task.parentId);
     if (group) group.push(row);
     else groups.set(task.parentId, [row]);
+  }
+  if (competingRows) {
+    const names = new Map(rows.map(({ node, task }) => [node.path, task.name || task.id]));
+    for (const { shared, ops, task } of competingRows) {
+      const parent = names.get(String(shared.parent));
+      if (parent && names.has(String(ops?.parent))) (repairs ??= []).push({ kind: 'parent', task: task.name || task.id, parent });
+    }
   }
   const ordered = (parent: string | null) => childrenInPlace(groups.get(parent) ?? [], row => row.target.place);
   const roots = ordered(null);

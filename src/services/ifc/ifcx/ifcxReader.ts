@@ -10,8 +10,8 @@ import { hourTaskScheduleDuration } from '@/utils/taskDuration';
 import { reconstructResourceIds } from '@/services/importNormalize';
 import { checkValue, hasKey, readFields, VERSION_FORM } from './fieldTable';
 import { globalIdOfPath, isIdentityPath, pathOfGlobalId } from './identityPath';
-import { uniquePathGlobalId } from './pathUuid';
-import { repairDuplicateTaskPaths } from './taskPathRepairs';
+import { hasCompetingTaskPath, repairDuplicateTaskPaths, uniquePathGlobalId } from './pathUuid';
+import type { IfcPlanningRepair } from '../planningRepairs';
 import { decodeIfcx, parseIfcx } from './ifcxInput';
 import { childrenInPlace } from './childOrder';
 import { hourDurationIsDerived, objectLabels, serializeIfcx, type IfcxAttributes, type IfcxDocument } from './projection';
@@ -92,7 +92,7 @@ function thrown(problem: IfcxCheckProblem): IfcxReadError {
   return new IfcxReadError(problem.code, problem.detail, problem.place);
 }
 
-function nodesOf(data: readonly unknown[], sourcePathsAllowed: boolean): IfcxNode[] {
+function nodesOf(data: readonly unknown[], sourcePathsAllowed: boolean, detectRepair = true): IfcxNode[] | undefined {
   const nodes = new Map<string, Map<IfcxAttributeName, unknown>>();
   for (const entry of data) {
     if (!isRecord(entry) || typeof entry.path !== 'string') throw invalid('Een entry heeft geen pad');
@@ -101,7 +101,9 @@ function nodesOf(data: readonly unknown[], sourcePathsAllowed: boolean): IfcxNod
     if ('children' in entry) throw foreign('Het bestand gebruikt children', { path });
     if ('inherits' in entry) throw foreign('Het bestand gebruikt inherits', { path });
     if (!isRecord(entry.attributes)) throw foreign('Een entry zonder attributen', { path });
-    const attributes = nodes.get(path) ?? new Map<IfcxAttributeName, unknown>();
+    const previous = nodes.get(path);
+    if (previous && detectRepair && hasCompetingTaskPath(path, previous, entry.attributes)) return;
+    const attributes = previous ?? new Map<IfcxAttributeName, unknown>();
     if (!path || (!sourcePathsAllowed && !isIdentityPath(path))) throw foreign('Een pad dat geen identiteitspad van Open Planner Studio is', { path });
     for (const [name, value] of Object.entries(entry.attributes)) {
       if (attributes.has(name as IfcxAttributeName)) throw foreign('Twee bijdragen van hetzelfde attribuut op één pad', { path, attribute: name });
@@ -289,16 +291,16 @@ function differenceFrom(text: string, document: Record<string, unknown>, own: Ow
 }
 
 function assertOwnProjection(text: string, document: Record<string, unknown>, read: IfcxImportResult, legacyDocument: boolean, question: unknown,
-  sharedParents: ReadonlyMap<string, string>, originalPaths: ReadonlyMap<string, string>): void {
+  sharedParents?: ReadonlyMap<string, string>, originalPaths?: ReadonlyMap<string, string>): void {
   const own = writerRefusal(() => ownFileFor(read, new Date(0), 'deferred'));
   const expected = legacyDocument ? { ...own, document: legacyDocumentProjection(own.document, question) } : own;
-  if (sharedParents.size) {
+  if (sharedParents) {
     for (const entry of expected.document.data) {
       const parent = sharedParents.get(entry.path);
       if (parent) entry.attributes[ATTRIBUTE.activity]!.parent = parent;
     }
   }
-  const original = originalPaths.size ? { ...expected, document: { ...expected.document,
+  const original = originalPaths ? { ...expected, document: { ...expected.document,
     data: expected.document.data.map(entry => ({ ...entry, path: originalPaths.get(entry.path) ?? entry.path })),
   } } : expected;
   const difference = differenceFrom(text, document, original);
@@ -313,8 +315,12 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
   const data = document.data as unknown[];
   const sourcePathsAllowed = profileVersion === MODEL_PROFILE_VERSION && data.some(entry =>
     isRecord(entry) && isRecord(entry.attributes) && hasKey(entry.attributes, ATTRIBUTE.modelSource));
-  const pathRepairs = repairDuplicateTaskPaths(data, header.projectGlobalId);
-  const nodes = nodesOf(pathRepairs.data, sourcePathsAllowed);
+  let pathRepairs: ReturnType<typeof repairDuplicateTaskPaths>;
+  let nodes = nodesOf(data, sourcePathsAllowed);
+  if (!nodes) {
+    pathRepairs = repairDuplicateTaskPaths(data, header.projectGlobalId);
+    nodes = nodesOf(pathRepairs?.data ?? data, sourcePathsAllowed, false)!;
+  }
   const legacyDocument = profileVersion !== MODEL_PROFILE_VERSION && usesLegacyDocumentSchema(document.schemas);
   if (checked) assertValues(nodes, legacyDocument);
   assertSchemas(document.schemas, nodes, legacyDocument);
@@ -375,8 +381,8 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
     return target;
   });
   const taskIdAt = new Map(taskTargets.map(target => [target.path, target.task.id]));
-  const sharedParents = new Map<string, string>();
-  const repairs = pathRepairs.repairs;
+  let sharedParents: Map<string, string> | undefined;
+  let repairs: IfcPlanningRepair[] | undefined = pathRepairs?.repairs;
   const childrenOf = new Map<string, TaskReadTarget[]>();
   for (let i = 0; i < taskTargets.length; i++) {
     const target = taskTargets[i];
@@ -384,7 +390,7 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
     const parentPath = reference(target.parentPath, 'task', { ...place, field: 'parent' });
     const sharedParent = taskNodes[i].attributes.get(ATTRIBUTE.activity)?.parent;
     if (parentPath && typeof sharedParent === 'string' && sharedParent !== parentPath && taskIdAt.has(sharedParent)) {
-      sharedParents.set(target.path, sharedParent);
+      (sharedParents ??= new Map()).set(target.path, sharedParent);
     }
     target.task.parentId = parentPath === undefined ? null : taskIdAt.get(parentPath)!;
     if (parentPath !== undefined) {
@@ -394,10 +400,10 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
     const calendarPath = reference(target.calendarPath, 'calendar', { ...place, field: 'calendar' });
     if (calendarPath !== undefined) target.task.calendarId = calendarIdAt.get(calendarPath)!;
   }
-  if (sharedParents.size) {
+  if (sharedParents) {
     const names = new Map(taskTargets.map(({ task }) => [task.id, task.name || task.id]));
     for (const { path, task } of taskTargets) {
-      if (sharedParents.has(path)) repairs.push({ kind: 'parent', task: task.name || task.id, parent: names.get(task.parentId!)! });
+      if (sharedParents.has(path)) (repairs ??= []).push({ kind: 'parent', task: task.name || task.id, parent: names.get(task.parentId!)! });
     }
   }
   for (const target of taskTargets) {
@@ -490,7 +496,7 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
 
   const read: IfcxImportResult = {
     project, calendar: projectCalendar, tasks, sequences, resources, assignments,
-    ...(repairs.length ? { ifcPlanningRepairs: repairs } : {}),
+    ...(repairs ? { ifcPlanningRepairs: repairs } : {}),
     ...(modelSource !== undefined ? { modelSource } : {}),
     ...(Object.keys(sourcePaths).length ? { sourcePaths } : {}),
     ...(Object.keys(baselineStarts).length ? { baselineStarts } : {}),
@@ -505,7 +511,7 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
     ...(Object.keys(documentTarget.removedTasks).length > 0 ? { baselineOrphanGuids: documentTarget.removedTasks } : {}),
     ...(ifcLiteralCalendarIds.length > 0 ? { ifcLiteralCalendarIds } : {}),
   };
-  if (checked) assertOwnProjection(text, document, read, legacyDocument, documentFields.ifcSchemaUnconfirmed, sharedParents, pathRepairs.originalPaths);
+  if (checked) assertOwnProjection(text, document, read, legacyDocument, documentFields.ifcSchemaUnconfirmed, sharedParents, pathRepairs?.originalPaths);
   return read;
 }
 

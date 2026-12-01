@@ -25,8 +25,8 @@ import { ActivityCodeType, CustomFieldDef, CustomFieldValue } from '@/types/stru
 import { Baseline, BaselineTask, normalizeComparedBaselines, type ComparedBaselineIds } from '@/types/baseline';
 import { generateId } from '@/utils/id';
 import { formatInstant, localTodayIso } from '@/utils/dateUtils';
-import { ifcGuid, ifcGuid128, ifcObjectSeed } from './ifcWriter';
-import { replacementTaskGlobalId, type IfcPlanningRepair, type IfcStepRepairs } from './planningRepairs';
+import { ifcGuid, ifcGuid128, ifcObjectSeed, replacementTaskGlobalId } from './ifcWriter';
+import type { ChooseIfcNests, IfcNestConflict, IfcPlanningRepair, IfcStepRepairs } from './planningRepairs';
 import { IfcParseError } from './ifcErrors';
 import { decodeStepText } from './stepText';
 import { IFC_BUILDING_MODEL_TYPES } from './ifcBuildingModelTypes';
@@ -101,6 +101,7 @@ export interface IfcReadOptions {
   preserveTaskGlobalIds?: ReadonlySet<string>;
   foreignSourceBytes?: Uint8Array;
   reserveSourceGlobalIds?: (bytes: Uint8Array) => Set<string>;
+  chooseIfcNests?: ChooseIfcNests;
 }
 
 export interface IfcStepReadResult extends ImportResult {
@@ -153,6 +154,7 @@ export function readIFC(
   content: string,
   labels: ImportLabels = {},
   options: IfcReadOptions = {},
+  repairPlanning = options.repairPlanning ?? false,
 ): IfcStepReadResult {
   assertIfcIntegrity(content);
   const buildingModel = () => new IfcParseError('building-model', labels.ifcBuildingModelUnsupported ??
@@ -198,14 +200,14 @@ export function readIFC(
   const milestoneSlotDurations = options.taskTimeReadingsOut ? new Map<string, number>() : undefined;
   const guidLog: Record<string, string> = {};
   const { tasks, taskStepIdMap, taskTimeEntities, recordedFields, runningStatusIds, taskRepairNotices, stepGlobalIds } = extractTasks(
-    entities, entityMap, baselineTaskStepIds, taskIdentityByStepId, calendar.hoursPerDay, milestoneSlotDurations, guidLog, options,
+    entities, entityMap, baselineTaskStepIds, taskIdentityByStepId, calendar.hoursPerDay, milestoneSlotDurations, guidLog, options, repairPlanning,
   );
   const { boundaryGuids: p6BoundarySequenceGuids, dayMeasureLags, exactMinuteLags } = extractSequenceMeta(
     entities, entityMap, new Set(taskStepIdMap.keys()),
   );
   const stepLog: Record<string, string> | undefined = options.stepIdsOut ? {} : undefined;
 
-  const nesting = extractNesting(entities, tasks, taskStepIdMap, options.repairPlanning, !!options.foreignSourceBytes, taskRepairNotices);
+  const nesting = extractNesting(entities, tasks, taskStepIdMap, options, repairPlanning, taskRepairNotices);
   const repairs = nesting?.repairs ?? taskRepairNotices;
   const nestMembers = nesting?.nestMembers;
   const { resources, resourceStepIdMap, resourceGuidMap } = extractResources(entities, entityMap, guidLog);
@@ -1393,7 +1395,8 @@ function extractTasks(
   hoursPerDay: number,
   milestoneSlotDurations: Map<string, number> | undefined,
   guidLog: Record<string, string>,
-  options: Pick<IfcReadOptions, 'repairPlanning' | 'preserveTaskGlobalIds' | 'foreignSourceBytes' | 'reserveSourceGlobalIds'>,
+  options: Pick<IfcReadOptions, 'preserveTaskGlobalIds' | 'foreignSourceBytes' | 'reserveSourceGlobalIds'>,
+  repairPlanning: boolean,
 ): {
   tasks: Task[]; taskStepIdMap: Map<string, string>; taskTimeEntities: Map<string, StepEntity>;
   recordedFields: Record<string, RecordedFieldKey[]>; runningStatusIds: Set<string>;
@@ -1405,7 +1408,7 @@ function extractTasks(
   const taskTimeEntities = new Map<string, StepEntity>();
   const recordedFields: Record<string, RecordedFieldKey[]> = {};
   const runningStatusIds = new Set<string>();
-  const taskGuids = options.repairPlanning ? new Set<string>() : undefined;
+  const taskGuids = repairPlanning ? new Set<string>() : undefined;
   let reserved: Set<string> | undefined;
   let repeats: Map<string, number> | undefined;
   let taskRepairNotices: IfcPlanningRepair[] | undefined;
@@ -1941,13 +1944,13 @@ function extractNesting(
   entities: StepEntity[],
   tasks: Task[],
   taskStepIdMap: Map<string, string>,
-  repairPlanning = false,
-  captureStepRepairs = false,
+  options: Pick<IfcReadOptions, 'foreignSourceBytes' | 'chooseIfcNests'>,
+  repairPlanning: boolean,
   taskRepairNotices?: IfcPlanningRepair[],
 ): { repairs: IfcPlanningRepair[]; nestMembers?: IfcStepRepairs['nestMembers'] } | undefined {
   const taskById = new Map<string, Task>(tasks.map(t => [t.id, t]));
   const nestsByParent = new Map<string, Map<string, string>>();
-  let competingNests: Map<Task, { childRef: string; nests: { parent: string; relation: string }[] }> | undefined;
+  let competingNests: Map<Task, IfcNestConflict> | undefined;
 
   for (const ne of entities) {
     if (ne.type !== 'IFCRELNESTS') continue;
@@ -1973,7 +1976,7 @@ function extractNesting(
         let conflict = competingNests.get(child);
         if (!conflict) {
           const previousNest = nestsByParent.get(previousParent)!.get(childId)!;
-          conflict = { childRef, nests: [{ parent: previousParent, relation: previousNest }] };
+          conflict = { childRef, nests: [{ parent: previousParent, relation: previousNest }], current: previousNest };
           competingNests.set(child, conflict);
         }
         const nests = conflict.nests;
@@ -1987,17 +1990,22 @@ function extractNesting(
     }
   }
   if (!competingNests) return;
+  for (const [child, conflict] of competingNests) conflict.current = nestsByParent.get(child.parentId!)!.get(child.id)!;
+  const bytes = options.foreignSourceBytes;
+  const preferred = bytes && options.chooseIfcNests?.(bytes, competingNests.values());
   const repairs = taskRepairNotices ?? [];
   let nestMembers: IfcStepRepairs['nestMembers'];
   const losingParents = new Set<string>();
-  for (const [child, { childRef, nests }] of competingNests) {
-    const parent = taskById.get(child.parentId!)!;
+  for (const [child, { childRef, nests, current }] of competingNests) {
+    const relation = preferred?.get(childRef) ?? current;
+    const keep = nests.find(nest => nest.relation === relation)!;
+    child.parentId = keep.parent;
+    const parent = taskById.get(keep.parent)!;
     repairs.push({ kind: 'parent', task: child.name || child.id, parent: parent.name || parent.id });
-    const keep = nests.find(nest => nest.parent === parent.id)!;
     for (const nest of nests) {
       if (nest === keep) continue;
       if (nest.parent !== parent.id) losingParents.add(nest.parent);
-      if (captureStepRepairs) {
+      if (bytes) {
         nestMembers ??= new Map();
         let members = nestMembers.get(nest.relation);
         if (!members) nestMembers.set(nest.relation, members = new Set());

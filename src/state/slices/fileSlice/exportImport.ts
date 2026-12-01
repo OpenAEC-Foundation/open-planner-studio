@@ -21,7 +21,6 @@ import { askSiteOpen, type SiteOpenChoice } from '@/services/fileAccess/siteDial
 import { withXerArchiveIssueNotice } from '@/state/xerArchiveIssueNotice';
 import { P6XmlImportError } from '@/services/p6/p6xmlErrors';
 import { withOpenNoticeSticky } from '@/state/openNoticeSticky';
-import { ifcPlanningRepairNotice } from '@/state/ifcPlanningRepairNotice';
 import { clearRefusals, refusalNotice } from '@/state/refusalNotice';
 import {
   EXPORT_LOSS_HELP_ARTICLE_ID, P6XML_IMPORT_HELP_ARTICLE_ID, RECORDED_DATES_HELP_ARTICLE_ID, XER_IMPORT_HELP_ARTICLE_ID,
@@ -323,6 +322,7 @@ export interface ApplyLoadedProjectOpts {
   linkedOpen?: boolean;
   viewStartDate?: string;
   deferTaskTypesNotice?: boolean;
+  ifcRepairNotice?: NotifyInput;
 }
 
 export interface OpenedFileSource {
@@ -330,6 +330,7 @@ export interface OpenedFileSource {
   ref: FileRef | null;
   siteFileVersion?: string | null;
   saveTarget?: false;
+  ifcRepairNotice?: NotifyInput;
 }
 
 export interface AppliedOpenedImport {
@@ -507,8 +508,10 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
     const opened = await openSiteFile(choice.id, { binaryExtensions: binaryExtensions(readOptions), version: choice.version });
     const parsed = await parseOpenedFile({ name: opened.name, text: opened.content, bytes: opened.bytes }, labels, readOptions);
     const modelRef = !isMultiDocumentImport(parsed) && parsed.ifcxModel ? { kind: 'site' as const, id: choice.id } : null;
+    const ifcRepairNotice = 'ifcPlanningRepairs' in parsed && parsed.ifcPlanningRepairs
+      ? (await import('@/state/ifcPlanningRepairNotice')).ifcPlanningRepairNotice(parsed.ifcPlanningRepairs) : undefined;
     if (choice.version === undefined && opened.readOnly) {
-      get().openAsDocument(parsed, { name: opened.name, ref: modelRef });
+      get().openAsDocument(parsed, { name: opened.name, ref: modelRef, ...(ifcRepairNotice && { ifcRepairNotice }) });
       offerFormatNotice(opened.name, opened.content);
       await pushRecent({ kind: 'site', id: choice.id }, opened.name);
       get().notify({ severity: 'info', sticky: true, messageKey: 'notifications.siteFileReadOnly', params: { name: opened.name } });
@@ -522,12 +525,12 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
         await pushRecent(opened.ref, opened.name);
         return;
       }
-      get().openAsDocument(parsed, { name: opened.name, ref: opened.ref, siteFileVersion: opened.version });
+      get().openAsDocument(parsed, { name: opened.name, ref: opened.ref, siteFileVersion: opened.version, ...(ifcRepairNotice && { ifcRepairNotice }) });
       offerFormatNotice(opened.name, opened.content);
       await pushRecent(opened.ref, opened.name);
       return;
     }
-    get().openAsDocument(parsed, { name: siteVersionCopyName(opened.name, choice.version, choice.copyName), ref: modelRef });
+    get().openAsDocument(parsed, { name: siteVersionCopyName(opened.name, choice.version, choice.copyName), ref: modelRef, ...(ifcRepairNotice && { ifcRepairNotice }) });
     offerFormatNotice(opened.name, opened.content);
   };
 
@@ -703,8 +706,16 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       }
       const conversionNotice = conversion && minuteModelNotice(conversion);
       if (conversionNotice) get().notify(conversionNotice);
-      const repairNotice = ifcPlanningRepairNotice(parsed.ifcPlanningRepairs);
-      if (repairNotice) get().notify(repairNotice);
+      if (parsed.ifcPlanningRepairs?.length) {
+        const repairs = parsed.ifcPlanningRepairs;
+        if (opts.ifcRepairNotice) get().notify(opts.ifcRepairNotice);
+        else {
+          import('@/state/ifcPlanningRepairNotice').then(({ ifcPlanningRepairNotice }) => {
+            const notice = ifcPlanningRepairNotice(repairs);
+            if (notice) get().notify(notice);
+          }).catch(console.error);
+        }
+      }
       notifyCalendarLibrarySettle(get().notify, get().activeDocumentId, activation.workRuleSettle);
       {
         const st = get();
@@ -851,6 +862,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
         recompute: true,
         fit: true,
         linkedOpen: true,
+        ...(source.ifcRepairNotice && { ifcRepairNotice: source.ifcRepairNotice }),
       });
     },
 
@@ -888,6 +900,8 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       try {
         for (const notice of remnantNotices(opened.replaceRemnants ?? [])) get().notify(notice);
         const parsed = await parseOpenedFile({ name: opened.name, text: opened.content, bytes: opened.bytes }, labels, formatReadOptions());
+        const ifcRepairNotice = 'ifcPlanningRepairs' in parsed && parsed.ifcPlanningRepairs
+          ? (await import('@/state/ifcPlanningRepairNotice')).ifcPlanningRepairNotice(parsed.ifcPlanningRepairs) : undefined;
         if (!isMultiDocumentImport(parsed) && parsed.ifcxRead && parsed.ifcxReferences?.modelSource) {
           const handles = get().getOpenDocumentPayloads().flatMap(({ payload }) => {
             const ref = ifcxModelSession(payload.ifcxReferences)?.ref;
@@ -919,7 +933,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
         }
         if (options?.stale?.()) return;
 
-        get().openAsDocument(parsed, { name: opened.name, ref: opened.ref });
+        get().openAsDocument(parsed, ifcRepairNotice ? { name: opened.name, ref: opened.ref, ifcRepairNotice } : { name: opened.name, ref: opened.ref });
         offerFormatNotice(opened.name, opened.content);
 
         await pushRecent(opened.ref, opened.name);

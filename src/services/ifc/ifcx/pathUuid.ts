@@ -1,4 +1,8 @@
-import { globalIdOfPath, isUuidPath, uuidOfHex, uuidToCompactGlobalId } from './identityPath';
+import { isRecord } from '@/utils/guards';
+import { replacementTaskGlobalId } from '../ifcWriter';
+import type { IfcPlanningRepair } from '../planningRepairs';
+import { globalIdOfPath, isUuidPath, pathOfGlobalId, uuidOfHex, uuidToCompactGlobalId } from './identityPath';
+import { ATTRIBUTE } from './profile';
 
 const OPS_NAME_UUID_NAMESPACE = 'fd4e93a2-de83-56ee-929c-defaa450b626';
 
@@ -62,4 +66,60 @@ export function uniquePathGlobalId(path: string, kind: string, used: Set<string>
 
 export function sourcePathGlobalId(path: string): string {
   return globalIdOfPath(path) ?? uuidToCompactGlobalId(uuidOfSourcePath(path));
+}
+
+function taskAt(entry: Record<string, unknown>, path: string): { id: string; name: string } | undefined {
+  const attributes = entry.attributes;
+  if (!isRecord(attributes) || !isRecord(attributes[ATTRIBUTE.activity])) return;
+  const own = attributes[ATTRIBUTE.opsTask];
+  if (!isRecord(own)) return;
+  const id = own.id ?? path;
+  if (typeof id !== 'string' || !id) return;
+  return { id, name: typeof own.name === 'string' && own.name ? own.name : id };
+}
+
+export function hasCompetingTaskPath(path: string, previous: ReadonlyMap<string, unknown>, attributes: Record<string, unknown>): boolean {
+  const first = previous.get(ATTRIBUTE.opsTask);
+  const later = attributes[ATTRIBUTE.opsTask];
+  return previous.has(ATTRIBUTE.activity) && isRecord(first) && isRecord(later) && isRecord(attributes[ATTRIBUTE.activity])
+    && (first.id ?? path) !== (later.id ?? path);
+}
+
+export function repairDuplicateTaskPaths(data: readonly unknown[], projectGlobalId?: string) {
+  const firstAt = new Map<string, number>();
+  const repeatedIds = new Map<string, Set<string>>();
+  const duplicates: { index: number; entry: Record<string, unknown>; path: string; name: string; occurrence: number }[] = [];
+  for (let index = 0; index < data.length; index++) {
+    const entry = data[index];
+    if (!isRecord(entry) || typeof entry.path !== 'string' || !entry.path) continue;
+    const path = entry.path;
+    const first = firstAt.get(path);
+    if (first === undefined) {
+      firstAt.set(path, index);
+      continue;
+    }
+    const firstTask = taskAt(data[first] as Record<string, unknown>, path);
+    const laterTask = taskAt(entry, path);
+    if (!firstTask || !laterTask || laterTask.id === firstTask.id) continue;
+    let taskIds = repeatedIds.get(path);
+    if (!taskIds) repeatedIds.set(path, taskIds = new Set([firstTask.id]));
+    if (taskIds.has(laterTask.id)) continue;
+    taskIds.add(laterTask.id);
+    duplicates.push({ index, entry, path, name: laterTask.name, occurrence: taskIds.size });
+  }
+  if (!duplicates.length) return;
+  const originalPaths = new Map<string, string>();
+  const repairs: IfcPlanningRepair[] = [];
+  const used = new Set(Array.from(firstAt.keys(), sourcePathGlobalId));
+  if (projectGlobalId) used.add(projectGlobalId);
+  const restored = [...data];
+  for (const duplicate of duplicates) {
+    const from = sourcePathGlobalId(duplicate.path);
+    const to = replacementTaskGlobalId(from, duplicate.occurrence, used);
+    const path = pathOfGlobalId(to);
+    originalPaths.set(path, duplicate.path);
+    restored[duplicate.index] = { ...duplicate.entry, path };
+    repairs.push({ kind: 'globalId', task: duplicate.name, from, to });
+  }
+  return { data: restored, originalPaths, repairs };
 }

@@ -194,12 +194,38 @@ await check('IFC-merge houdt het vreemde lid in een nest waaruit de taak verdwee
   assert.equal(notices(back.store).length, 0);
 });
 
-await check('een bronverwijzing naar een leeg nest vermeldt welke records eerst in de bron moeten worden hersteld', async () => {
+await check('een bronverwijzing houdt het anders lege nest in stand en de IFC schrijft beide bronrecords bytegelijk', async () => {
+  const original = readFileSync('tests/fixtures/ifc-foreign/bonsai-4d.ifc', 'utf8');
+  const relation = `#90000=IFCRELNESTS('${ifcGuid128('leeg-nest-ouderconflict')}',#168,$,$,#131,(#104));`;
+  const foreign = "#90001=IFCPROPERTYSINGLEVALUE('VendorRecord',$,IFCLABEL('bronmetadata'),#90000);";
+  const damaged = original.replace('DATA;\n', `DATA;\n${relation}\n${foreign}\n`);
+  const { store } = await openInStore(encode(damaged), 'leeg-nest-met-bronverwijzing.ifc', both);
+  const state = store.getState();
+  assert.ok(state.ifcSource);
+  assert.equal(notices(store).length, 1);
+  assert.deepEqual(notices(store)[0].detailLines?.map(line => line.params), [{ task: 'Wand A bouwen', parent: 'Stucwerk' }]);
+  const saved = await prepareIfcWrite(buildWriteIFCInput(state, 'merge'), state.ifcSource);
+  const output = new TextDecoder().decode(saved.bytes);
+  assert.ok(output.includes(relation) && output.includes(foreign));
+  const index = scanForeignStep(saved.bytes);
+  const child = index.chunkOf('104');
+  const nests: string[] = [];
+  for (let i = 0; i < index.count; i++) {
+    if (index.type(i) === 'IFCRELNESTS' && index.refsAt(i, 5).includes(child)) nests.push(index.id(i));
+  }
+  assert.deepEqual(nests, ['90000']);
+  const back = await openInStore(saved.bytes, 'bewaarde-bronverwijzing.ifc', both);
+  assert.deepEqual(stateOf(back.store), stateOf(store));
+  assert.equal(notices(back.store).length, 0);
+});
+
+await check('als elk kandidaatnest leeg zou worden met een bronverwijzing noemt de melding de te herstellen records', async () => {
   const original = readFileSync('tests/fixtures/ifc-foreign/bonsai-4d.ifc', 'utf8');
   const relation = `#90000=IFCRELNESTS('${ifcGuid128('leeg-nest-ouderconflict')}',#168,$,$,#131,(#104));`;
   const foreign = "#90001=IFCPROPERTYSINGLEVALUE('VendorRecord',$,IFCLABEL('bronmetadata'),#90000);";
   const correctedRecord = foreign.replace('#90000', '$');
-  const damaged = original.replace('DATA;\n', `DATA;\n${relation}\n${foreign}\n`);
+  const secondRef = "#90002=IFCPROPERTYSINGLEVALUE('VendorRecord2',$,IFCLABEL('bronmetadata'),#106);";
+  const damaged = original.replace('(#104,#108)', '(#104)').replace('DATA;\n', `DATA;\n${relation}\n${foreign}\n${secondRef}\n`);
   const opened = await openInStore(encode(damaged), 'leeg-nest-met-bronverwijzing.ifc', both);
   const state = opened.store.getState();
   assert.ok(state.ifcSource);
@@ -217,7 +243,8 @@ await check('een bronverwijzing naar een leeg nest vermeldt welke records eerst 
   const saved = await prepareIfcWrite(buildWriteIFCInput(fixed, 'merge'), fixed.ifcSource);
   const index = scanForeignStep(saved.bytes);
   assert.equal(index.chunkOf('90000'), -1);
-  assert.ok(new TextDecoder().decode(saved.bytes).includes(correctedRecord));
+  const output = new TextDecoder().decode(saved.bytes);
+  assert.ok(output.includes(correctedRecord) && output.includes(secondRef));
 });
 
 await check('een herstelde taak krijgt geen GlobalId dat al bij een bewaarde wand hoort', async () => {
