@@ -1,6 +1,3 @@
-// Kandidaten voor *Afhankelijke projecten zoeken…* (stap 1.11): gelezen bestanden en geopende
-// documenten, in de vorm die `findDependentLinks` leest. Zonder store, zodat de planningstests het
-// headless kunnen draaien; de zoekroute zelf staat in `dependentProjectsSearch.ts`.
 import type { DependentCandidate, DependentLink } from '@/engine/dependentProjects';
 import { findDependentLinks, tightDependentAnchors, type TightAnchor } from '@/engine/dependentProjects';
 import { externalSourceFromImport } from './externalSource';
@@ -10,15 +7,9 @@ import { ensureUniqueImportIds } from '@/services/importNormalize';
 import { payloadFromImport, type DocumentPayload } from './documentContract';
 import type { DependentProjectsResult } from './slices/types';
 import { basename } from '@/utils/filePath';
+import { writeIFC } from '@/services/ifc/ifcWriter';
+import { buildWriteIFCInput, type IFCSaveSource } from './ifcSaveInput';
 
-/**
- * Een IFC-bestand als kandidaat, alleen-lezen: de lezer van het formaat en dezelfde laadgrens als
- * openen (`payloadFromImport`: unieke id's en de omzetting naar het minutenmodel, die ook de ankers
- * van de koppelingen omzet), zonder het als document te openen en zonder door te rekenen. Zonder die
- * omzetting is een anker uit een dagenbestand een datum (`2027-03-05`) in plaats van het moment
- * waarop dat project rekent, en gaf de waarschuwing vóór opslaan een valse melding. Een bestand dat de
- * lezer weigert (geen planning, een gebouwmodel, kapot) ⇒ `null`.
- */
 export async function candidateFromIfcText(
   name: string, text: string, labels?: ImportLabels,
 ): Promise<DependentCandidate | null> {
@@ -37,8 +28,6 @@ export async function candidateFromIfcText(
   }
 }
 
-/** De geopende documenten als kandidaten, met hun koppelingen in het geheugen (ook niet-opgeslagen).
- *  Het actieve document zelf telt niet mee. */
 export function candidatesFromOpenDocuments(
   docs: readonly { id: string; payload: DocumentPayload }[],
   activeDocumentId: string,
@@ -54,7 +43,6 @@ export function candidatesFromOpenDocuments(
     }));
 }
 
-/** Zoekt de koppelingen; geopende documenten eerst, zodat ze winnen van hun bestand. */
 export function dependentLinksFrom(
   opened: readonly DependentCandidate[],
   files: readonly DependentCandidate[],
@@ -63,8 +51,6 @@ export function dependentLinksFrom(
   return findDependentLinks([...opened, ...files], ownProjectId);
 }
 
-/** De lijst met zoekresultaten met `next` voor zijn document (vervangt een eerder resultaat). Een
- *  document dat niet meer open is, valt weg. */
 export function withDependentResult(
   list: readonly DependentProjectsResult[],
   next: DependentProjectsResult,
@@ -73,18 +59,23 @@ export function withDependentResult(
   return [...list.filter(r => r.documentId !== next.documentId && openDocumentIds.has(r.documentId)), next];
 }
 
-/**
- * De te krappe ankers zoals het afhankelijke project ze ziet na dit opslaan (review #857 ronde 1). Het
- * afhankelijke project leest het opgeslagen bestand met de bronleesroute (`readExternalSource`): lezen,
- * de laadgrens van openen en een berekening zoals bij openen (`externalSourceFromImport`). Is de planning
- * hier niet herberekend (bijv. een langere duur zonder F5), dan rekent die route de nieuwe datums toch
- * door. Daarom vergelijkt de waarschuwing met precies die route, op de tekst die opgeslagen gaat worden.
- * Alles gebeurt op een kopie: het geopende document wordt niet herberekend (handmatig rekencontract).
- */
 export async function dependentAnchorsAsSaved(
   links: readonly DependentLink[], ifcText: string, labels?: ImportLabels,
 ): Promise<TightAnchor[]> {
   const name = 'opslaan.ifc';
   const source = externalSourceFromImport(activeImportResult(await parseOpenedFile({ name, text: ifcText }, labels)), name);
   return tightDependentAnchors(links, source.tasks, source);
+}
+
+export async function tightAnchorsIfSaved(
+  results: readonly DependentProjectsResult[], documentId: string, document: IFCSaveSource,
+): Promise<TightAnchor[]> {
+  const result = results.find(r => r.documentId === documentId);
+  if (!result || result.projectId !== document.project.id || result.links.length === 0) return [];
+  try {
+    return await dependentAnchorsAsSaved(result.links, writeIFC(buildWriteIFCInput(document, 'planOnly')));
+  } catch (err) {
+    console.warn('Afhankelijke projecten: bron als opgeslagen niet te lezen:', err);
+    return tightDependentAnchors(result.links, document.tasks);
+  }
 }

@@ -7,6 +7,7 @@
  */
 import { writeIFCForComparison, type WriteIFCInput } from '../ifcWriter';
 import { planningIdentityInput } from './planningIdentity';
+import { firstById } from '@/utils/firstById';
 import { orphanRowsWithoutId } from './sourceForm';
 
 /** Alleen de bibliotheek is op id geordend. Een array blijft een array: dubbele ids verdwijnen niet. */
@@ -27,6 +28,9 @@ export function planningCanon(input: WriteIFCInput): string {
   return `${written}\nresourceCalendars=${exact}`;
 }
 
+const isRegeneratedAssignmentId = (path: string, key: string): boolean =>
+  key === 'id' && /^planning\.assignments\.\d+$/.test(path);
+
 /** Benoem het eerste verschil met domeinpad en taak-id; de canon bepaalt óf er een verschil is. */
 export function planningDifference(a: WriteIFCInput, b: WriteIFCInput): string {
   function first(x: unknown, y: unknown, path: string): string | undefined {
@@ -35,6 +39,7 @@ export function planningDifference(a: WriteIFCInput, b: WriteIFCInput): string {
       const left = x as Record<string, unknown>, right = y as Record<string, unknown>;
       for (const key of new Set([...Object.keys(left), ...Object.keys(right)])) {
         if (path === 'planning' && key === 'writeMode') continue; // Routemetadata, geen planningsverschil.
+        if (isRegeneratedAssignmentId(path, key)) continue;
         const found = first(left[key], right[key], `${path}.${key}`);
         if (found) return found;
       }
@@ -42,8 +47,9 @@ export function planningDifference(a: WriteIFCInput, b: WriteIFCInput): string {
     }
     return `${path}: ${JSON.stringify(x)} → ${JSON.stringify(y)}`;
   }
+  const others = firstById(b.tasks);
   for (const task of a.tasks) {
-    const other = b.tasks.find(t => t.id === task.id);
+    const other = others.get(task.id);
     const diff = first(task, other, `taak ${task.id}`);
     if (diff) return diff;
   }

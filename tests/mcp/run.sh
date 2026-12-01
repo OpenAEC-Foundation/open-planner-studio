@@ -28,12 +28,13 @@ for src in "${FILES[@]}"; do
   name="$(basename "$src")"
   out="$DIR/.$(basename "$src" .ts).mjs"
   if ! "$ROOT/node_modules/.bin/esbuild" "$src" \
+      --log-level=error \
       --bundle --platform=node --format=esm --alias:@="$ROOT/src" \
       --define:import.meta.env.DEV=false \
       --define:import.meta.env.PROD=true \
       --define:import.meta.env.MODE='"production"' \
       --define:__OPS_DEV_INSTANCE__='"test"' \
-      --outfile="$out" >/dev/null 2>&1; then
+      --outfile="$out" >/dev/null; then
     echo "  BUILD-FAIL  $name"
     FAIL=$((FAIL + 1)); STATUS=1
     continue

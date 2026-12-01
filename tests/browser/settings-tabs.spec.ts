@@ -266,7 +266,7 @@ async function reloadSettingsApp(page: Page): Promise<void> {
   });
 }
 
-test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde experimentele schakelaars', async ({ page, ops: _ops }) => {
+test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde experimentele schakelaars', async ({ page, ops }) => {
   // Lange route: drie ingangen, twee talen en een zoekopdracht per zichtbare tekst van elke instelling.
   test.setTimeout(120_000);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -365,7 +365,7 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
   await expect(experimental).toBeVisible();
   await expect(experimental).toContainText('Demo: animatie in de bovenbalk');
   // Elke echte flag is kiesbaar, ook ifcForeignContent met de technische IFC-markering.
-  await expect(experimental.getByRole('checkbox')).toHaveCount(2);
+  await expect(experimental.getByRole('checkbox')).toHaveCount(3);
   expect(await page.evaluate(() => localStorage.getItem('ops-experimentalSettingsVisible'))).toBe('true');
   await page.clock.resume();
 
@@ -378,7 +378,7 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
   const demo = gearExperimental.locator('[data-ops-feature-flag="demo-topbar-animation"]');
   await expect(gearExperimental).toBeVisible();
   await expect(demo).not.toBeChecked();
-  await expect(gearExperimental.getByRole('checkbox')).toHaveCount(2);
+  await expect(gearExperimental.getByRole('checkbox')).toHaveCount(3);
   await expect(gearExperimental.locator('[data-ops-feature-flag="ifcForeignContent"]')).not.toBeChecked();
   await demo.check();
   expect(await enabledDemo(page)).toBe(true);
@@ -502,26 +502,39 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
   await expect(ifcToggle).toBeChecked();
   expect(await page.evaluate(() => window.__OPS__!.store.getState().ui.featureFlags.ifcForeignContent)).toBe(true);
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('ops-featureFlags') ?? '{}').ifcForeignContent)).toBe(true);
+  const ifcxToggle = gearExperimental.locator('[data-ops-feature-flag="ifcx"]');
+  await expect(ifcxToggle).not.toBeChecked();
+  await ifcxToggle.check();
+  await expect(ifcxToggle).toBeChecked();
+  expect(await page.evaluate(() => window.__OPS__!.store.getState().ui.featureFlags.ifcx)).toBe(true);
   await gearDialog.locator('.modal-close-btn').click();
 
   // #804 stap 5 (knownbug 1849): de app start de opslagworker zelf, via zijn eigen constructor, bij de eerste opslag met
-  // een gebouwmodel. De proef kijkt alleen mee: welke workers de app maakt en wat de opslagworker terugstuurt.
+  // een gebouwmodel. De proef kijkt alleen mee: welke workers de app maakt, wat de opslagworker terugstuurt en (knownbug
+  // 1936) of de app hem stopt.
   await page.evaluate(() => {
     const Native = window.Worker;
-    const log: Array<{ url: string; type?: string; messages: string[]; writerBytes?: number[] }> = [];
+    const log: Array<{ url: string; type?: string; messages: string[]; writerBytes?: number[]; terminated: boolean }> = [];
     (window as unknown as { __saveWorkerLog: typeof log }).__saveWorkerLog = log;
+    const entries = new WeakMap<Worker, (typeof log)[number]>();
     window.Worker = class extends Native {
       constructor(url: string | URL, options?: WorkerOptions) {
         super(url, options);
         if (!String(url).includes('ifcSave.worker')) return;
-        const entry: (typeof log)[number] = { url: String(url), type: options?.type, messages: [] };
+        const entry: (typeof log)[number] = { url: String(url), type: options?.type, messages: [], terminated: false };
         log.push(entry);
+        entries.set(this, entry);
         this.addEventListener('message', (event: MessageEvent) => {
           const data = event.data as Record<string, { kind?: string; bytes?: Uint8Array }>;
           entry.messages.push('started' in data ? 'started' : 'result' in data ? `result:${data.result.kind}` : 'error');
           // #804 stap 6: wat de worker voor de gewone writer teruggaf, om met het bestand te vergelijken.
           if ('result' in data && data.result.kind === 'writer') entry.writerBytes = Array.from(data.result.bytes!);
         });
+      }
+      override terminate() {
+        const entry = entries.get(this);
+        if (entry) entry.terminated = true;
+        super.terminate();
       }
     };
   });
@@ -540,16 +553,33 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
     note();
     new MutationObserver(note).observe(bar, { subtree: true, childList: true, characterData: true, attributes: true });
   });
-  const expectSavingThenSaved = async () => {
+  /** `first`: de stand vóór de opslag; een schone opslag begint zonder "Niet opgeslagen". */
+  const expectSavingThenSaved = async (first: RegExp = /^unsaved\|/) => {
     await expect(page.locator('[data-ops-save-status="saved"]')).toHaveText(/^(Opgeslagen|Saved) \d{1,2}:\d{2}( [AP]M)?$/);
     const seen = await page.evaluate(() => (window as unknown as { __saveStatusSeen: string[] }).__saveStatusSeen);
-    expect(seen[0]).toMatch(/^unsaved\|/);
+    expect(seen[0]).toMatch(first);
     expect(seen.some(v => /^saving\|(Opslaan…|Saving…)$/.test(v)), seen.join(' → ')).toBe(true);
     expect(seen.at(-1)).toMatch(/^saved\|(Opgeslagen|Saved) \d/);
   };
   const saveWorkerLog = () => page.evaluate(() => (window as unknown as {
-    __saveWorkerLog: Array<{ url: string; type?: string; messages: string[]; writerBytes?: number[] }>;
+    __saveWorkerLog: Array<{ url: string; type?: string; messages: string[]; writerBytes?: number[]; terminated: boolean }>;
   }).__saveWorkerLog);
+  /** Knownbug 1936: de verwachte stand van het workerlog, doorlopend over de opslagen met een gebouwmodel hieronder (van de
+   *  eerste schone Ctrl+S tot de ronde na Escape). Zo telt elke start mee, ook een tussen twee controles. */
+  let expectedSaveWorkers = 0;
+  const expectNoNewSaveWorker = async (label: string) =>
+    expect((await saveWorkerLog()).length, `${label}: geen nieuwe opslagworker`).toBe(expectedSaveWorkers);
+  /** Deze ene opslag met een gebouwmodel rekende in precies één nieuwe opslagworker van de app, die startte, één
+   *  merge-antwoord gaf en daarna door de app gestopt werd. */
+  const expectOneFreshMergeWorker = async (answer: RegExp, label: string) => {
+    expectedSaveWorkers += 1;
+    const log = await saveWorkerLog();
+    expect(log.length, `${label}: precies één nieuwe opslagworker`).toBe(expectedSaveWorkers);
+    const worker = log.at(-1)!;
+    expect(worker.type, label).toBe('module');
+    expect(worker.messages, `${label}: gestart en één merge-antwoord`).toEqual(['started', expect.stringMatching(answer)]);
+    expect(worker.terminated, `${label}: na zijn merge gestopt`).toBe(true);
+  };
   /** Een echte duurbewerking van de eerste bladtaak, via het eigenschappenpaneel; F5 rekent. */
   const editFirstLeafDuration = async () => {
     const task = await page.evaluate(() => {
@@ -567,6 +597,9 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
     await page.keyboard.press('F5');
     return task;
   };
+
+  // De stand vóór de eerste opslag met een gebouwmodel; vanaf hier telt de proef door.
+  expectedSaveWorkers = (await saveWorkerLog()).length;
 
   // De brug zet alleen een geopende bestandsfixture. Ctrl+S is de echte gebruikershandeling.
   // De eigen planning wordt na openen niet bewerkt: ook dan moet de doelcontrole schrijven toelaten.
@@ -598,8 +631,12 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
     expect(before.foreign, fixture.path).toBe(fixture.foreign);
     expect(before.blocked, fixture.path).toBe(fixture.foreign);
     if (!fixture.foreign) expect(before.dirty, fixture.path).toBe(false);
+    if (fixture.foreign) await watchSaveStatus();
     await page.keyboard.press('Control+s');
     if (fixture.foreign) {
+      // De schone opslag liep echt: "Opslaan…" en daarna "Opgeslagen <tijd>", met één eigen worker.
+      await expectSavingThenSaved(/^(?!saving\|)/);
+      await expectOneFreshMergeWorker(/^result:merge(-unchanged)?$/, `${fixture.path}: schone Ctrl+S`);
       await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().isDirty)).toBe(false);
       expect(await page.evaluate(async () => (await window.__OPS__!.store.getState().fileHandle!.getFile()).text())).toBe(text);
       expect(await page.evaluate(() => window.__OPS__!.store.getState().ui.notifications
@@ -610,6 +647,117 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
       expect(await page.evaluate(() => window.__OPS__!.store.getState().ui.notifications.filter(n => n.refusal))).toEqual([]);
     }
     expect(await page.evaluate(() => JSON.stringify(window.__OPS__!.store.getState().tasks))).toBe(before.tasks);
+    if (fixture.path.endsWith('bonsai-4d.ifc')) {
+      await page.evaluate(() => window.__OPS__!.store.getState().setUI({ showPropertiesPanel: true, rightPanelCollapsed: false }));
+      const nameCell = (name: string) => page.locator(
+        '[data-task-grid-surface-id="gantt-task-grid"] [data-grid-data-cell="true"][data-grid-column-id="task.name"]', { hasText: name });
+      const taskId = (name: string) => page.evaluate(n => window.__OPS__!.store.getState().tasks.find(t => t.name === n)!.id, name);
+      const linksNotice = page.locator('[data-ops-task-element-links]');
+      for (const [name, elements] of [['Wand A bouwen', 1], ['Ruwbouw', 0]] as const) {
+        await expect(nameCell(name), `${name} staat in de taaktabel`).toBeVisible();
+        await nameCell(name).click();
+        const id = await taskId(name);
+        await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().activeTaskId), `${name} is de actieve taak`).toBe(id);
+        if (elements === 0) {
+          await expect(linksNotice, `${name}: geen koppeling, geen blok`).toHaveCount(0);
+        } else {
+          await expect(linksNotice, `${name}: één wand, als invoer en als uitvoer`)
+            .toHaveText(/^(Gekoppeld aan 1 bouwdeel|Linked to 1 building element)$/);
+          await expect(linksNotice).toHaveAttribute('data-ops-task-element-links', String(elements));
+          await expect(linksNotice).toHaveAttribute('data-ops-task-element-links-not-found', '0');
+        }
+      }
+      const question = page.locator('[data-ops-foreign-changes-question]');
+      const state = () => page.evaluate(async () => {
+        const s = window.__OPS__!.store.getState();
+        return { tasks: s.tasks.length, dirty: s.isDirty, ask: s.ui.foreignChangesQuestion, file: await (await s.fileHandle!.getFile()).text(),
+          counts: s.ui.notifications.filter(n => n.messageKey === 'notifications.foreignChangesWritten').length };
+      });
+      await nameCell('Wand A bouwen').click({ button: 'right' });
+      await page.getByRole('button', { name: /^(Delete|Verwijderen)$/ }).last().click();
+      await expect(nameCell('Wand A bouwen')).toHaveCount(0);
+      const expectedCount = await page.evaluate(async () => {
+        const noticePath = '/src/state/foreignLinksNotice.ts';
+        const { foreignChangesIfSaved } = await import(/* @vite-ignore */ noticePath);
+        return foreignChangesIfSaved(window.__OPS__!.store.getState()) as number;
+      });
+      expect(expectedCount).toBeGreaterThan(0);
+      const deleted = await state();
+      await page.keyboard.press('Control+s');
+      await expect(question).toBeVisible();
+      await expect(question).toHaveAttribute('data-ops-foreign-changes-question', 'own');
+      await expect(question).toHaveAttribute('data-ops-foreign-changes-count', String(expectedCount));
+      await expect(question.locator('#foreign-changes-question-title')).toHaveText(/^(Save to|Opslaan in) bonsai-4d\.ifc$/);
+      await expect(question.locator('[data-ops-foreign-changes-cancel]')).toBeFocused();
+      await page.keyboard.press('Delete');
+      await page.keyboard.press('Control+s');
+      await expect(question).toHaveCount(1);
+      expect((await state()).tasks, 'Delete doet niets terwijl de vraag staat').toBe(deleted.tasks);
+      await page.keyboard.press('Enter');
+      await expect(question).toHaveCount(0);
+      await expectOneFreshMergeWorker(/^result:merge$/, 'de geannuleerde vraag');
+      expect(await state(), 'Enter annuleert: niets geschreven, het document blijft gewijzigd')
+        .toEqual({ ...deleted, dirty: true, file: text, counts: 0 });
+      await page.keyboard.press('Control+s');
+      await expect(question).toBeVisible();
+      await question.locator('[data-ops-foreign-changes-dont-ask]').check();
+      await question.locator('[data-ops-foreign-changes-save]').click();
+      await expect(question).toHaveCount(0);
+      await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().isDirty)).toBe(false);
+      await expectOneFreshMergeWorker(/^result:merge$/, 'Opslaan in de vraag');
+      const savedAfterQuestion = await state();
+      expect(savedAfterQuestion.file).not.toBe(text);
+      const named = (file: string) => file.split("'Wand A bouwen'").length - 1;
+      expect(named(savedAfterQuestion.file), 'de gewiste taak staat niet meer in het bestand').toBe(named(text) - 1);
+      expect(savedAfterQuestion.counts, 'na de beantwoorde vraag geen telling').toBe(0);
+      expect(savedAfterQuestion.ask).toBe(false);
+      await expect.poll(() => page.evaluate(() => localStorage.getItem('ops-foreignChangesQuestion'))).toBe('false');
+      await page.getByTitle(/^(App settings|App-instellingen)$/, { exact: true }).click();
+      const noticesDialog = page.locator('.settings-dialog');
+      const changedFilter = noticesDialog.locator('[data-ops-settings-changed-only]');
+      const changedRows = async () => {
+        const counted = Number(/\((\d+)\)$/.exec((await changedFilter.textContent()) ?? '')?.[1]);
+        if (counted === 0) {
+          await expect(changedFilter).toBeDisabled();
+          return { counted, ids: [] as string[] };
+        }
+        await changedFilter.click();
+        await expect(changedFilter).toHaveAttribute('aria-pressed', 'true');
+        const ids = await noticesDialog.locator('[data-ops-setting]').evaluateAll(rows => rows.map(r => r.getAttribute('data-ops-setting')!));
+        await changedFilter.click();
+        await expect(changedFilter).toHaveAttribute('aria-pressed', 'false');
+        return { counted, ids };
+      };
+      const flagToggle = noticesDialog.locator('[data-ops-experimental-settings] [data-ops-feature-flag="ifcForeignContent"]');
+      const questionSetting = noticesDialog.locator('[data-ops-setting="foreignChangesQuestion"]');
+      const questionBox = questionSetting.locator('[data-ops-setting-foreign-changes-question]');
+      const withQuestionOff = await changedRows();
+      expect(withQuestionOff.ids).toContain('foreignChangesQuestion');
+      expect(withQuestionOff.ids.length, 'de teller telt wat de lijst toont').toBe(withQuestionOff.counted);
+      await group(noticesDialog, 'about').click();
+      await flagToggle.uncheck();
+      await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().ui.featureFlags.ifcForeignContent)).toBe(false);
+      const flagOff = await changedRows();
+      expect(flagOff.ids, 'met de flag uit staat de vraag niet in de lijst').not.toContain('foreignChangesQuestion');
+      expect(flagOff.counted, 'en de teller telt haar niet mee').toBe(flagOff.ids.length);
+      expect(flagOff.counted).toBe(withQuestionOff.counted - 1);
+      await group(noticesDialog, 'notices').click();
+      await expect(questionSetting).toHaveCount(0);
+      expect(await page.evaluate(() => window.__OPS__!.store.getState().ui.foreignChangesQuestion), 'de keuze blijft bewaard').toBe(false);
+      expect(await page.evaluate(() => localStorage.getItem('ops-foreignChangesQuestion'))).toBe('false');
+      await group(noticesDialog, 'about').click();
+      await flagToggle.check();
+      await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().ui.featureFlags.ifcForeignContent)).toBe(true);
+      expect(await changedRows(), 'met de flag weer aan geldt de bewaarde keuze weer').toEqual(withQuestionOff);
+      await group(noticesDialog, 'notices').click();
+      await expect(questionBox).not.toBeChecked();
+      await expect(questionSetting).toHaveAttribute('data-ops-setting-changed', 'true');
+      await questionSetting.locator('[data-ops-setting-reset="foreignChangesQuestion"]').click();
+      await expect(questionBox).toBeChecked();
+      await expect.poll(() => page.evaluate(() => localStorage.getItem('ops-foreignChangesQuestion'))).toBe('true');
+      await noticesDialog.locator('.modal-close-btn').click();
+      await expect(noticesDialog).toBeHidden();
+    }
     if (!fixture.foreign) {
       // #804 stap 6: een gewoon bestand rekent ook in de opslagworker van de app. Een echte bewerking, Ctrl+S; de statusbalk
       // toont "Opslaan…" en "Opgeslagen <tijd>", het antwoord van de worker is een writerantwoord, en het bestand achter de
@@ -617,14 +765,18 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
       // momentopname hetzelfde bestand, op de aanmaaktijd na.
       const task = await editFirstLeafDuration();
       await expect(page.locator('[data-ops-save-status]')).toHaveAttribute('data-ops-save-status', 'unsaved');
-      const answersBefore = (await saveWorkerLog())[0]!.messages.length;
+      const workersBefore = await saveWorkerLog();
+      const answersBefore = workersBefore.at(-1)!.messages.length;
       await watchSaveStatus();
       await page.keyboard.press('Control+s');
       await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().isDirty)).toBe(false);
       await expectSavingThenSaved();
       const saveWorkers = await saveWorkerLog();
-      expect(saveWorkers.length, 'nog steeds één opslagworker').toBe(1);
-      expect(saveWorkers[0]!.messages.slice(answersBefore), 'de gewone writer rekende in de worker').toEqual(['result:writer']);
+      // Knownbug 1936: de gewone writer houdt zijn worker; alleen na een merge stopt de app hem.
+      expect(saveWorkers.length, 'dezelfde opslagworker als bij de vorige gewone opslag').toBe(workersBefore.length);
+      const plainWorker = saveWorkers.at(-1)!;
+      expect(plainWorker.messages.slice(answersBefore), 'de gewone writer rekende in de worker').toEqual(['result:writer']);
+      expect(plainWorker.terminated, 'de gewone writer laat de worker staan').toBe(false);
       const plain = await page.evaluate(async () => {
         const state = window.__OPS__!.store.getState();
         const file = new Uint8Array(await (await state.fileHandle!.getFile()).arrayBuffer());
@@ -636,8 +788,8 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
           refusals: state.ui.notifications.filter(n => n.severity === 'error').map(n => n.messageKey) };
       });
       expect(plain.refusals).toEqual([]);
-      expect(plain.file.length).toBe(saveWorkers[0]!.writerBytes!.length);
-      expect(Buffer.from(plain.file).equals(Buffer.from(saveWorkers[0]!.writerBytes!)), 'het bestand is de bytes van de worker').toBe(true);
+      expect(plain.file.length).toBe(plainWorker.writerBytes!.length);
+      expect(Buffer.from(plain.file).equals(Buffer.from(plainWorker.writerBytes!)), 'het bestand is de bytes van de worker').toBe(true);
       // Alleen de aanmaaktijd (de kop, de eigenaarsgeschiedenis, werkplan en werkschema) hangt van het rekenmoment af.
       const timeLine = /^(FILE_NAME\(|#\d+=IFC(OWNERHISTORY|WORKPLAN|WORKSCHEDULE)\()/;
       const withoutTime = (text: string) => text.split('\n').map(line => !timeLine.test(line) ? line
@@ -665,21 +817,135 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
       await page.keyboard.press('Control+s');
       await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().isDirty)).toBe(false);
       await expectSavingThenSaved();
-      const saveWorkers = await saveWorkerLog();
-      expect(saveWorkers.length, 'één opslagworker, door de app zelf gestart').toBe(1);
-      expect(saveWorkers[0]!.type).toBe('module');
-      expect(saveWorkers[0]!.messages[0]).toBe('started');
-      expect(saveWorkers[0]!.messages.at(-1), 'de bewerkte merge kwam uit de worker').toBe('result:merge');
-      const saved = await page.evaluate(async () => {
+      // Knownbug 1936: elke opslag met een gebouwmodel rekent in een eigen opslagworker, door de app zelf gestart, en de
+      // app stopt hem na zijn antwoord. Het bestand hieronder komt uit de worker die toen al gestopt was.
+      await expectOneFreshMergeWorker(/^result:merge$/, 'de bewerkte Ctrl+S');
+      const readSaved = () => page.evaluate(async () => {
         const state = window.__OPS__!.store.getState();
         const file = await state.fileHandle!.getFile();
-        return { text: await file.text(), name: file.name, source: state.ifcSource!.sha256, mark: state.foreignSourceMark!.sha256,
+        const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()));
+        const bytes = Array.from(digest, b => b.toString(16).padStart(2, '0')).join('');
+        return { text: await file.text(), bytes, name: file.name, source: state.ifcSource!.sha256, mark: state.foreignSourceMark!.sha256,
           refusals: state.ui.notifications.filter(n => n.severity === 'error').map(n => n.messageKey) };
       });
+      let saved = await readSaved();
       expect(saved.refusals).toEqual([]);
       expect(saved.text).not.toBe(text);
       expect(saved.text).toContain('IFCWALL(');
       expect(saved.source).toBe(saved.mark);
+      ops.acceptError(/^Save failed: ByteWriteError: Bytes konden niet worden opgeslagen \(close\)\./);
+      await editFirstLeafDuration();
+      task.duration += 1;
+      await page.evaluate(() => {
+        const tellers = window as unknown as {
+          __writes: number; __closes: number; __origineelCreateWritable?: () => Promise<FileSystemWritableFileStream>;
+        };
+        tellers.__writes = 0;
+        tellers.__closes = 0;
+        const proto = FileSystemFileHandle.prototype as unknown as {
+          createWritable: () => Promise<FileSystemWritableFileStream>;
+        };
+        tellers.__origineelCreateWritable = proto.createWritable;
+        proto.createWritable = async function (this: FileSystemFileHandle) {
+          const stream = await tellers.__origineelCreateWritable!.call(this);
+          return {
+            write: async (data: unknown) => { await stream.write(data as FileSystemWriteChunkType); tellers.__writes++; },
+            seek: (pos: number) => stream.seek(pos),
+            truncate: (size: number) => stream.truncate(size),
+            abort: () => stream.abort(),
+            close: async () => { tellers.__closes++; throw new DOMException('crash midden in close()', 'AbortError'); },
+          } as unknown as FileSystemWritableFileStream;
+        };
+      });
+      await page.keyboard.press('Control+s');
+      await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().ui.notifications
+        .some(n => n.messageKey === 'notifications.ifcForeignReplaceFailed')), { timeout: 20_000 }).toBe(true);
+      expect(await page.evaluate(() => ({
+        writes: (window as unknown as { __writes: number }).__writes,
+        closes: (window as unknown as { __closes: number }).__closes,
+      }))).toEqual({ writes: 1, closes: 1 });
+      await expectOneFreshMergeWorker(/^result:merge$/, 'de onderbroken opslag');
+      expect(await page.evaluate(() => window.__OPS__!.store.getState().isDirty)).toBe(true);
+      const naCrash = await readSaved();
+      expect(naCrash.bytes).toBe(saved.bytes);
+      expect(naCrash.refusals).toEqual(['notifications.ifcForeignReplaceFailed']);
+      await page.evaluate(() => {
+        const proto = FileSystemFileHandle.prototype as unknown as {
+          createWritable: () => Promise<FileSystemWritableFileStream>;
+        };
+        proto.createWritable = (window as unknown as {
+          __origineelCreateWritable: () => Promise<FileSystemWritableFileStream>;
+        }).__origineelCreateWritable;
+        const state = window.__OPS__!.store.getState();
+        const melding = state.ui.notifications.find(n => n.messageKey === 'notifications.ifcForeignReplaceFailed');
+        if (melding) state.dismissNotification(melding.id);
+      });
+      // #804 stap 8: Automatisch opslaan bij dit bestand met een gebouwmodel. De schakelaar in de titelbalk, een echte
+      // bewerking, en de klok vooruit: na 10 s (het ritme van een gewoon document) nog niets, na 30 s rust vervangt de app
+      // het eigen bestand via dezelfde handle, met de merge uit de opslagworker. Het heropenen hieronder leest dat bestand:
+      // de nieuwe duur, en het vreemde deel byte voor byte.
+      // De klok staat stil vanaf vóór de bewerking: alleen de sprongen hieronder laten tijd verstrijken, niet het wachten
+      // van de proef. Is de ronde verschuldigd, dan loopt de klok weer gewoon tot de opslag klaar is, zodat de echte start
+      // en het echte antwoord van de worker hun eigen tijd houden (knownbug 1936, review van #1111).
+      const autoSaveToggle = page.locator('[data-ops-autosave]');
+      await autoSaveToggle.click();
+      await expect(autoSaveToggle).toHaveAttribute('aria-checked', 'true');
+      const ctrlSText = saved.text;
+      await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100));
+      await editFirstLeafDuration();
+      task.duration += 1;
+      await expect(page.locator('[data-ops-save-status]')).toHaveAttribute('data-ops-save-status', 'unsaved');
+      await page.clock.fastForward(10_000);
+      expect(await page.evaluate(() => window.__OPS__!.store.getState().isDirty), 'na 10 s nog niet: het model wacht op 30 s rust').toBe(true);
+      await expectNoNewSaveWorker('na 10 s');
+      await page.clock.fastForward(21_000);
+      await page.clock.resume();
+      await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().isDirty), { timeout: 20_000 }).toBe(false);
+      saved = await readSaved();
+      expect(saved.refusals).toEqual([]);
+      expect(saved.text).not.toBe(ctrlSText);
+      expect(saved.text).toContain('IFCWALL(');
+      expect(saved.source).toBe(saved.mark);
+      await expectOneFreshMergeWorker(/^result:merge$/, 'de eerste ronde van Automatisch opslaan');
+      // Fixronde 1 van de review van #1033 (punt 6): typen in een cel van de taakgrid telt als werken, ook vóór Enter. Een
+      // vastgelegde wijziging, 28 s later een taaknaam typen zonder Enter: 31 s na die wijziging schrijft de ronde nog
+      // niet. Na Escape (niets vastgelegd) en 30 s rust wel. Fixronde 2: de eerste letter op een geselecteerde cel opent de
+      // editor met die letter (zonder F2) en telt ook; daarna verder typen, en 28 s later nog steeds niets geschreven.
+      const autoSavedText = saved.text;
+      await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100));
+      await editFirstLeafDuration();
+      task.duration += 1;
+      await page.clock.fastForward(28_000);
+      const nameCell = page.locator(`[data-grid-data-row="true"][data-grid-row-key="${task.id}"] [data-grid-data-cell="true"][data-grid-column-id="task.name"]`).first();
+      await nameCell.click();
+      await page.keyboard.press('X');
+      const nameInput = nameCell.locator('input');
+      await expect(nameInput).toBeVisible();
+      await expect(nameInput).toHaveValue('X');
+      await page.clock.fastForward(3_000);
+      await page.waitForTimeout(2_000);
+      expect(await page.evaluate(() => window.__OPS__!.store.getState().isDirty), 'de eerste letter in de cel houdt de ronde tegen').toBe(true);
+      expect((await readSaved()).text, 'het bestand bleef staan').toBe(autoSavedText);
+      await expectNoNewSaveWorker('de eerste letter in de cel');
+      await nameInput.pressSequentially(' en verder');
+      await page.clock.fastForward(28_000);
+      await page.waitForTimeout(2_000);
+      expect(await page.evaluate(() => window.__OPS__!.store.getState().isDirty), 'verder typen in de cel houdt de ronde tegen').toBe(true);
+      expect((await readSaved()).text, 'het bestand bleef staan').toBe(autoSavedText);
+      await expectNoNewSaveWorker('verder typen in de cel');
+      await nameInput.press('Escape');
+      // Escape legt niets vast: hier mag nog geen opslag beginnen, anders telt die later als de ronde na de rusttijd.
+      await expectNoNewSaveWorker('direct na Escape');
+      await page.clock.fastForward(31_000);
+      await page.clock.resume();
+      await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().isDirty), { timeout: 20_000 }).toBe(false);
+      saved = await readSaved();
+      expect(saved.refusals).toEqual([]);
+      expect(saved.text).not.toBe(autoSavedText);
+      expect(saved.text).toContain('IFCWALL(');
+      await expectOneFreshMergeWorker(/^result:merge$/, 'de ronde na Escape');
+      await autoSaveToggle.click();
+      await expect(autoSaveToggle).toHaveAttribute('aria-checked', 'false');
       // Eerst wachten tot het heropende document actief is: het bewerkte document heeft dezelfde duur.
       const savedDocument = await page.evaluate(() => window.__OPS__!.store.getState().activeDocumentId);
       const savedChooser = page.waitForEvent('filechooser');
@@ -790,5 +1056,43 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
     }
 
   }
+
+  await page.keyboard.press('Escape');
+  const ifcxText = await readFile('tests/fixtures/ifcx/eigen/verbouwing-eengezinswoning-kern.ifcx', 'utf8');
+  await page.evaluate(async ({ text }) => {
+    const root = await navigator.storage.getDirectory();
+    const handle = await root.getFileHandle('plan.ifcx', { create: true });
+    const writer = await handle.createWritable();
+    await writer.write(text);
+    await writer.close();
+    await window.__OPS__!.store.getState().openOpenedFile({
+      name: 'plan.ifcx', content: '', bytes: new TextEncoder().encode(text), ref: { kind: 'handle', handle },
+    });
+  }, { text: ifcxText });
+  expect(await page.evaluate(() => window.__OPS__!.store.getState().filePath)).toBe('plan.ifcx');
+  const ifcxTask = await editFirstLeafDuration();
+  await expect(page.locator('[data-ops-save-status]')).toHaveAttribute('data-ops-save-status', 'unsaved');
+  const ifcxWorkersBefore = await saveWorkerLog();
+  const ifcxAnswersBefore = ifcxWorkersBefore.at(-1)?.messages.length ?? 0;
+  await watchSaveStatus();
+  await page.keyboard.press('Control+s');
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().isDirty)).toBe(false);
+  await expectSavingThenSaved();
+  const ifcxWorker = (await saveWorkerLog()).at(-1)!;
+  expect(ifcxWorker.messages.slice(ifcxAnswersBefore), 'IFCX rekende in de opslagworker').toEqual(['result:writer']);
+  const ifcxSaved = await page.evaluate(async (id) => {
+    const state = window.__OPS__!.store.getState();
+    const file = new Uint8Array(await (await state.fileHandle!.getFile()).arrayBuffer());
+    const kernPath = '/src/services/ifc/ifcx/index.ts';
+    const { readIfcx } = await import(/* @vite-ignore */ kernPath);
+    const reread = readIfcx(file) as { tasks: { id: string; time: { scheduleDuration: number } }[] };
+    return { file: Array.from(file), header: JSON.parse(new TextDecoder().decode(file)).header.ifcxVersion as string,
+      duration: reread.tasks.find(t => t.id === id)!.time.scheduleDuration,
+      refusals: state.ui.notifications.filter(n => n.severity === 'error').map(n => n.messageKey) };
+  }, ifcxTask.id);
+  expect(ifcxSaved.refusals).toEqual([]);
+  expect(ifcxSaved.header).toBe('ifcx_alpha');
+  expect(ifcxSaved.duration).toBe(ifcxTask.duration + 1);
+  expect(Buffer.from(ifcxSaved.file).equals(Buffer.from(ifcxWorker.writerBytes!)), 'het bestand is de bytes van de worker').toBe(true);
 
 });

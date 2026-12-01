@@ -4,7 +4,8 @@
  * naam al iets staat, in één systeemstap; nooit een terugval (`src-tauri/src/commands/place_file.rs`).
  *
  * Het commando weigert tenzij beide paden absoluut zijn, in dezelfde map staan, precies één van beide
- * namen een eigen hulpbestand is (`save-<id>.ops-save.tmp` of `<naam>.ops-vorige-<id>`) en plugin-fs
+ * namen een eigen hulpbestand is (`save-<id>.ops-save.tmp` of `<naam>.ops-vorige-<id>`; de vervanging gebruikt
+ * `save-<id>.ops-vorige-<id>`, `previousVersionPath`) en plugin-fs
  * `rename` beide paden voor deze webview toelaat, en de bron een gewoon bestand is waarvoor het bestandssysteem
  * precies één naam meldt. Meldt het er meer, dan weigert het commando met `hard-linked` (besluit van de technisch
  * beslisser van 18 november 2026: anders lopen de twee namen na een vervanging stil uiteen); nul namen geeft
@@ -27,9 +28,10 @@
  */
 
 import { isTauri } from '@/utils/platform';
+import type { invoke as TauriInvoke } from '@tauri-apps/api/core';
 
 /** Welke controle van het commando weigerde. Gelijk aan `RefusalReason` in `place_file.rs`. */
-export type PlaceFileRefusal = 'path-shape' | 'helper-name' | 'scope' | 'not-regular-file' | 'hard-linked';
+type PlaceFileRefusal = 'path-shape' | 'helper-name' | 'scope' | 'not-regular-file' | 'hard-linked';
 
 /**
  * Elke uitkomst, op `code`. Gelijk aan `PlaceOutcome` en `PlaceError` in `place_file.rs`; de proef
@@ -87,6 +89,10 @@ function toPlaceFileOutcome(value: unknown): PlaceFileOutcome {
 export async function placeFileExclusive(from: string, to: string): Promise<PlaceFileOutcome> {
   if (!isTauri()) return { code: 'unsupported', message: 'not-tauri' };
   const { invoke } = await import('@tauri-apps/api/core');
+  return placeFileExclusiveWith(invoke, from, to);
+}
+
+export async function placeFileExclusiveWith(invoke: typeof TauriInvoke, from: string, to: string): Promise<PlaceFileOutcome> {
   try {
     return toPlaceFileOutcome(await invoke('place_file_exclusive', { from, to }));
   } catch (error) {

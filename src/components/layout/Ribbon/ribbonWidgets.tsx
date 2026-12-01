@@ -31,7 +31,8 @@ import { RibbonTab, type Layout, type TimeScale } from '@/state/slices/types';
 import { isCostResource, type ResourceCurve } from '@/types/resource';
 import { RESOURCE_CURVES, CURVE_KEY } from '@/components/task-sections/shared';
 import { UnitsInput } from '@/components/common/UnitsInput';
-import { groupFieldList, sortFieldList, fieldOptions } from '@/components/viewControls/fieldCatalog';
+import { sortFieldList, fieldOptions } from '@/components/viewControls/fieldCatalog';
+import { groupFieldList } from '@/engine/view/fieldLists';
 import { useFieldCatalogCtx } from '@/components/viewControls/useFieldCatalogCtx';
 import {
   barColorFieldOptions,
@@ -52,42 +53,23 @@ import {
 } from './ribbonPrimitives';
 import { useRibbonDensity } from './ribbonDensity';
 import { ZOOM_STEP, DEFAULT_ZOOM } from '@/utils/ganttViewport';
-import { createRelationWithFeedback } from '@/state/relationActions';
-import { isGanttWorkspaceVisible } from '@/state/ganttVisibility';
+import { linkTasksInChain, requestRelationAssign, ribbonLinkSelectionOfStoreSnapshot } from '@/state/relationActions';
+import { isGanttWorkspaceVisible, isTaskListInView } from '@/state/ganttVisibility';
 import { ExternalLinkDialog } from '@/components/dialogs/ExternalLinkDialog';
 import { searchDependentProjectsManually } from '@/state/dependentProjectsSearch';
 import { useStoredSettingRefresh } from '@/hooks/useStoredSettingRefresh';
+import { useDisclosure } from '@/hooks/useDisclosure';
 
-/**
- * Ribbon-widgets: de "component-escape-hatch" uit de config-registry — de
- * onderdelen die te complex zijn voor pure data (eigen state, popovers, inputs, dropdowns).
- * Elke widget haalt zijn eigen store-state op (geen props uit een god-functie), zodat de
- * registry ze zonder plumbing kan opnemen.
- */
-
-/**
- * Baselines & voortgang-groep: knop Baselines beheren + statusdatum + voortgangsmodus.
- *
- * Volle breedte: de knop en beide velden staan naast elkaar. De groep heeft ook een ingeklapte
- * vorm: één knop met een popover die dezelfde bediening bevat (zelfde patroon als
- * MilestoneDropdown/TemplatesDropdown hieronder). Die vorm verschijnt
- *  - bij het handmatig ingeklapte lint (`ui.ribbonCompact`): de vier bedieningen samen zijn te breed
- *    voor de 40px-strip;
- *  - bij een smal venster, via de automatische inpassing (`RibbonCollapsible`, `useRibbonAutoFit`):
- *    een veld kan niet tot een icoon krimpen, dus de groep klapt als geheel in.
- */
 export function BaselinesProgressGroupContent() {
   const { t: tMenu } = useTranslation('menu');
-  const [open, setOpen] = useState(false);
-  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const [open, { close, toggle }] = useDisclosure();
+  const [keyboardOpen, { set: setKeyboardOpen }] = useDisclosure();
   const compact = useRibbonDensity() !== 'full';
   const setUI = useAppStore(s => s.setUI);
   const statusDate = useAppStore(s => s.project.statusDate);
   const progressMode = useAppStore(s => s.project.progressMode);
   const setStatusDate = useAppStore(s => s.setStatusDate);
   const setProgressMode = useAppStore(s => s.setProgressMode);
-  // Tijdveld alleen als de solver de tijd van de statusdatum gebruikt: projectkalender in uur-modus
-  // (besluit orkestrator 2026-10-19: toon wat de motor gebruikt). De schakelaar Urenplanning telt niet.
   const showTime = useAppStore(s => isHourModeCalendar(s.calendar));
   const displayDate = useDisplayDate();
 
@@ -110,9 +92,6 @@ export function BaselinesProgressGroupContent() {
           }}
         />
         {showTime && <StatusDateTimeField statusDate={statusDate} onCommit={setStatusDate} />}
-        {/* De wisknop houdt ook zonder datum zijn plek (onzichtbaar en niet bedienbaar). Anders
-            hangt de groepsbreedte af van de waarde, en klapt de groep bij een vaste vensterbreedte
-            om door alleen een datum in te vullen of te wissen. */}
         <button
           className="ribbon-btn small"
           title={statusDate ? tMenu('ribbon.statusDateClear') : undefined}
@@ -121,14 +100,10 @@ export function BaselinesProgressGroupContent() {
           disabled={!statusDate}
           tabIndex={statusDate ? undefined : -1}
           onClick={event => {
-            // Met het toetsenbord gewist: de knop wordt onbedienbaar, dus de focus gaat naar het
-            // datumveld ernaast in plaats van naar `body` (anders valt hij uit de popover). Pas na de
-            // render: een veld met focus neemt de nieuwe (lege) waarde niet over.
             const field = event.detail === 0 ? event.currentTarget.parentElement?.querySelector<HTMLInputElement>('input') : null;
             setStatusDate(undefined);
             if (field) setTimeout(() => field.focus(), 0);
           }}
-          // `minWidth: 0`: een kleine knop is standaard 70 px breed; alleen het icoon past ruim in 22 px.
           style={{ padding: 0, minWidth: 0, visibility: statusDate ? undefined : 'hidden' }}
         >
           <Icon id="planning.clear-status-date" size={16} />
@@ -141,8 +116,6 @@ export function BaselinesProgressGroupContent() {
     { value: 'RETAINED_LOGIC', label: tMenu('ribbon.progressModeRetained') },
     { value: 'PROGRESS_OVERRIDE', label: tMenu('ribbon.progressModeOverride') },
   ];
-  // In de popover een native keuzelijst: een tweede geportalde RibbonDropdown binnen de popover
-  // is niet veilig (zie RibbonInlineSelect).
   const progressModeControl = (inPopover: boolean) => (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '2px 4px' }}>
       <span className="ribbon-info">{tMenu('ribbon.progressMode')}</span>
@@ -166,7 +139,7 @@ export function BaselinesProgressGroupContent() {
   const popover = (
     <Popover
       open={open}
-      onClose={() => setOpen(false)}
+      onClose={() => close()}
       align="right"
       panelRole="dialog"
       panelAriaLabel={tMenu('ribbon.baselines')}
@@ -179,11 +152,9 @@ export function BaselinesProgressGroupContent() {
           icon={<Icon id="planning.progress-menu" size={16} />}
           title={tMenu('ribbon.baselines')}
           ariaLabel={tMenu('ribbon.baselines')}
-          onClick={() => setOpen(o => !o)}
+          onClick={() => toggle()}
         />
       ) : (
-        // Automatisch ingeklapt (smal venster): een grote knop zoals Mijlpaal ▾. De tooltip noemt
-        // de ingevulde statusdatum, zodat zichtbaar blijft wat er achter de knop staat.
         <RibbonCollapsedTrigger
           icon={<Icon id="planning.progress-menu" size={24} />}
           label={tMenu('ribbon.baselines')}
@@ -191,7 +162,7 @@ export function BaselinesProgressGroupContent() {
             ? `${tMenu('ribbon.baselines')}\n${tMenu('ribbon.statusDateValue', { date: showTime ? displayDate.dateTime(statusDate) : displayDate.date(statusDate) })}`
             : tMenu('ribbon.baselines')}
           open={open}
-          onClick={viaKeyboard => { setKeyboardOpen(viaKeyboard); setOpen(o => !o); }}
+          onClick={viaKeyboard => { setKeyboardOpen(viaKeyboard); toggle(); }}
         />
       )}
     >
@@ -199,7 +170,7 @@ export function BaselinesProgressGroupContent() {
         <button
           className="ribbon-btn small"
           style={{ width: '100%' }}
-          onClick={() => { onManageBaselines(); setOpen(false); }}
+          onClick={() => { onManageBaselines(); close(); }}
         >
           <span className="ribbon-btn-icon"><Icon id="planning.baselines" size={16} /></span>
           <span className="ribbon-btn-label">{tMenu('ribbon.manageBaselines')}</span>
@@ -216,7 +187,7 @@ export function BaselinesProgressGroupContent() {
   return (
     <RibbonCollapsible
       popoverOpen={open}
-      onHidden={() => setOpen(false)}
+      onHidden={() => close()}
       full={
         <>
           <RibbonButton icon={<Icon id="planning.baselines" size={24} />} label={tMenu('ribbon.manageBaselines')} onClick={onManageBaselines} />
@@ -229,17 +200,6 @@ export function BaselinesProgressGroupContent() {
   );
 }
 
-/**
- * Tijdveld naast de statusdatum (besluit eigenaar 2026-10-17). Zichtbaar volgens
- * `isHourModeCalendar` (projectkalender in uur-modus); de tijd volgt de instelling Tijdnotatie, de
- * opslag blijft ISO 24 uur. Het datumveld ernaast houdt het tijddeel vast bij een datumwijziging
- * (`dateCommitValue` in `DateTextInput`).
- *
- * Het veld toont de modelwaarde tot de gebruiker typt; pas bij blur/Enter wordt het concept gelezen
- * (één commit ⇒ één undo-stap, `setStatusDate` markeert de planning als verouderd). Leeg maken haalt de
- * tijd weg (alleen de datum). Een onleesbare tijd valt stil terug op de modelwaarde. Zonder statusdatum
- * is het veld uitgeschakeld: een tijd zonder datum bestaat niet.
- */
 function StatusDateTimeField({ statusDate, onCommit }: {
   statusDate: string | undefined;
   onCommit: (next: string | undefined) => void;
@@ -287,17 +247,10 @@ function StatusDateTimeField({ statusDate, onCommit }: {
   );
 }
 
-/**
- * Mijlpaal-knop met keuzemenu: startmijlpaal, eindmijlpaal of
- * inspectiemoment (eindmijlpaal + taaktype Keuring/Inspectie + verplicht).
- *
- * Plaatst de mijlpaal onder de selectie i.p.v. altijd achteraan — exact dezelfde regel
- * en dezelfde gedeelde route als de lintknop "+ Taak" (`addTaskNearSelection`).
- */
 export function MilestoneDropdown() {
   const { t: tMenu } = useTranslation('menu');
   const { t: tTask } = useTranslation('task');
-  const [open, setOpen] = useState(false);
+  const [open, { close, toggle }] = useDisclosure();
 
   const add = (kind: 'START' | 'FINISH', inspection: boolean) => {
     addTaskNearSelection({
@@ -307,7 +260,7 @@ export function MilestoneDropdown() {
       taskType: inspection ? 'ATTENDANCE' : 'USERDEFINED',
       ...(inspection ? { mandatory: true } : {}),
     });
-    setOpen(false);
+    close();
   };
 
   const items: { key: string; label: string; onClick: () => void }[] = [
@@ -319,10 +272,10 @@ export function MilestoneDropdown() {
   return (
     <Popover
       open={open}
-      onClose={() => setOpen(false)}
+      onClose={() => close()}
       panelStyle={{ zIndex: 1000, minWidth: 200, padding: '4px 0' }}
       trigger={
-        <button className="ribbon-btn" onClick={() => setOpen(!open)}>
+        <button className="ribbon-btn" onClick={() => toggle()}>
           <span className="ribbon-btn-icon"><Icon id="task.milestone-menu" size={24} /></span>
           <span className="ribbon-btn-label">{tMenu('ribbon.milestone')}<Icon id="ui.dropdown" size={16} className="ribbon-label-caret" /></span>
         </button>
@@ -335,39 +288,40 @@ export function MilestoneDropdown() {
   );
 }
 
-export interface RelationActionAvailability {
+interface RelationActionAvailability {
   linkSelected: boolean;
+  assign: boolean;
   addExternal: boolean;
   refreshExternal: boolean;
 }
 
-/** Pure beschikbaarheidsregels achter de vier vaste dropdownacties. */
 export function relationActionAvailability(
   selectedTaskCount: number,
   externalRelationCount: number,
+  taskListInView: boolean,
+  selectionVisible: boolean,
+  chainOrderFixed: boolean,
 ): RelationActionAvailability {
   return {
-    linkSelected: selectedTaskCount === 2,
+    linkSelected: taskListInView && selectionVisible && chainOrderFixed && selectedTaskCount >= 2,
+    assign: taskListInView && selectedTaskCount === 1,
     addExternal: selectedTaskCount === 1,
     refreshExternal: externalRelationCount > 0,
   };
 }
 
-/**
- * Relatie is bewust een keuzemenu met vier vaste betekenissen. De selectie bepaalt alleen of een
- * actie beschikbaar is; de hoofdknop verandert nooit stil van gedrag.
- */
 export function RelationDropdown() {
   const { t: tMenu } = useTranslation('menu');
   const { t: tTask } = useTranslation('task');
   const { t: tCommon } = useTranslation('common');
-  const [open, setOpen] = useState(false);
+  const [open, { close, toggle }] = useDisclosure();
   const [externalTaskId, setExternalTaskId] = useState<string | null>(null);
   const [refreshStatus, setRefreshStatus] = useState('');
   const selectedTaskIds = useAppStore(s => s.selectedTaskIds);
   const dependencyMode = useAppStore(s => s.ui.showDependencyMode);
-  // Tekenen gebeurt van balk naar balk; zonder Gantt in beeld kan dat niet.
   const ganttVisible = useAppStore(s => isGanttWorkspaceVisible(s.ui));
+  const taskListInView = useAppStore(s => isTaskListInView(s.ui));
+  const linkSelection = useAppStore(ribbonLinkSelectionOfStoreSnapshot);
   const externalRelationCount = useAppStore(s => s.tasks.reduce(
     (count, task) => count + (task.externalLinks?.length ?? 0),
     0,
@@ -375,14 +329,14 @@ export function RelationDropdown() {
   const setUI = useAppStore(s => s.setUI);
   const refreshAllExternalAnchors = useAppStore(s => s.refreshAllExternalAnchors);
   const refreshFromChosenFiles = useAppStore(s => s.refreshExternalAnchorsFromChosenFiles);
-  // Stap 1.8: in de browser zonder host kan de planner de bronbestanden die niet gelezen zijn opnieuw kiezen.
-  // De app onthoudt welke bronnen zonder pad nog openstaan, en hoeveel bronnen met pad niet gelezen zijn.
   const [unreadSources, setUnreadSources] = useState<{ projectIds: string[]; others: number }>({ projectIds: [], others: 0 });
   const canChooseSources = unreadSources.projectIds.length > 0 && !isTauri() && !siteStorageAvailable();
-  const availability = relationActionAvailability(selectedTaskIds.length, externalRelationCount);
+  const availability = relationActionAvailability(
+    selectedTaskIds.length, externalRelationCount, taskListInView, linkSelection.inView, linkSelection.chainOrderFixed,
+  );
 
   const items: Array<{
-    key: 'draw' | 'linkSelected' | 'addExternal' | 'refreshExternal' | 'findDependents';
+    key: 'draw' | 'linkSelected' | 'assignPredecessors' | 'assignSuccessors' | 'addExternal' | 'refreshExternal' | 'findDependents';
     label: string;
     disabled: boolean;
     title: string;
@@ -398,21 +352,35 @@ export function RelationDropdown() {
         : tMenu(dependencyMode ? 'ribbon.relationDrawOffHint' : 'ribbon.relationDrawOnHint'),
       onClick: () => {
         setUI({ showDependencyMode: !dependencyMode });
-        setOpen(false);
+        close();
       },
     },
     {
       key: 'linkSelected',
       label: tMenu('ribbon.relationLinkSelected'),
       disabled: !availability.linkSelected,
-      title: availability.linkSelected
-        ? tMenu('ribbon.relationLinkSelectedHint')
-        : tMenu('ribbon.relationSelectExactlyTwo'),
+      title: availability.linkSelected ? tMenu('ribbon.relationLinkSelectedHint')
+        : !taskListInView ? tMenu('ribbon.taskListOnlyHint')
+        : selectedTaskIds.length < 2 ? tMenu('ribbon.relationSelectAtLeastTwo')
+        : !linkSelection.inView ? tMenu('ribbon.relationSelectionHidden')
+        : tMenu('ribbon.relationChainOrderUnclear'),
       onClick: () => {
-        createRelationWithFeedback(selectedTaskIds[0], selectedTaskIds[1], 'FINISH_START');
-        setOpen(false);
+        linkTasksInChain(selectedTaskIds);
+        close();
       },
     },
+    ...(['predecessor', 'successor'] as const).map(direction => ({
+      key: direction === 'predecessor' ? 'assignPredecessors' as const : 'assignSuccessors' as const,
+      label: tCommon(direction === 'predecessor' ? 'context.assignPredecessors' : 'context.assignSuccessors'),
+      disabled: !availability.assign,
+      title: !taskListInView ? tMenu('ribbon.taskListOnlyHint')
+        : !availability.assign ? tMenu('ribbon.relationSelectOne')
+        : tMenu(direction === 'predecessor' ? 'ribbon.relationAssignPredecessorsHint' : 'ribbon.relationAssignSuccessorsHint'),
+      onClick: () => {
+        requestRelationAssign(selectedTaskIds[0], direction);
+        close();
+      },
+    })),
     {
       key: 'addExternal',
       label: tMenu('ribbon.relationAddExternal'),
@@ -422,7 +390,7 @@ export function RelationDropdown() {
         : tMenu('ribbon.relationSelectOne'),
       onClick: () => {
         setExternalTaskId(selectedTaskIds[0]);
-        setOpen(false);
+        close();
       },
     },
     {
@@ -435,7 +403,6 @@ export function RelationDropdown() {
       onClick: () => {
         void (async () => {
           const result = await refreshAllExternalAnchors(buildImportLabels(tCommon));
-          // Geen bron gaat stil verloren: de uitslag noemt hoeveel bronnen niet gelezen zijn.
           setRefreshStatus(result.sources === 0 && result.unread === 0
             ? tTask('externalLinks.noSourcesToast')
             : [
@@ -447,14 +414,12 @@ export function RelationDropdown() {
       },
     },
     {
-      // Stap 1.11: wie hangt van deze planning af? Altijd beschikbaar; het resultaat komt als melding
-      // en staat bij de taken (eigenschappenpaneel).
       key: 'findDependents',
       label: tMenu('ribbon.relationFindDependents'),
       disabled: false,
       title: tMenu('ribbon.relationFindDependentsHint'),
       onClick: () => {
-        setOpen(false);
+        close();
         void searchDependentProjectsManually(buildImportLabels(tCommon));
       },
     },
@@ -464,12 +429,12 @@ export function RelationDropdown() {
     <>
       <Popover
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={() => close()}
         panelStyle={{ zIndex: 1000, minWidth: 260, padding: '4px 0' }}
         trigger={
           <button
             className={`ribbon-btn${dependencyMode ? ' active' : ''}`}
-            onClick={() => setOpen(current => !current)}
+            onClick={() => toggle()}
             title={tMenu('ribbon.relation')}
             aria-label={tMenu('ribbon.relation')}
             aria-haspopup="menu"
@@ -507,7 +472,6 @@ export function RelationDropdown() {
                 void (async () => {
                   const result = await refreshFromChosenFiles(buildImportLabels(tCommon));
                   if (!result) return;
-                  // Wat niet gekozen is, blijft open: de melding telt het, en de knop blijft voor die bronnen.
                   const remaining = remainingUnreadSources(unreadSources.projectIds, result.readProjectIds);
                   const stillUnread = remaining.length + unreadSources.others;
                   setRefreshStatus([
@@ -532,15 +496,13 @@ export function RelationDropdown() {
   );
 }
 
-/** Sjablonen: lijst uit localStorage; klik = invoegen onder de selectie (of root). */
 export function TemplatesDropdown() {
   const { t: tMenu } = useTranslation('menu');
-  const [open, setOpen] = useState(false);
+  const [open, { close, toggle }] = useDisclosure();
   const [templates, setTemplates] = useState<WbsTemplate[]>([]);
   const insertWbsTemplate = useAppStore(s => s.insertWbsTemplate);
   const selectedTaskIds = useAppStore(s => s.selectedTaskIds);
 
-  // Sjablonenlijst verversen bij elk openen (localStorage kan intussen gewijzigd zijn).
   useEffect(() => {
     if (open) setTemplates(listWbsTemplates());
   }, [open]);
@@ -548,10 +510,10 @@ export function TemplatesDropdown() {
   return (
     <Popover
       open={open}
-      onClose={() => setOpen(false)}
+      onClose={() => close()}
       panelStyle={{ zIndex: 1000, minWidth: 240, maxWidth: 360, padding: '4px 0' }}
       trigger={
-        <button className="ribbon-btn small" onClick={() => setOpen(!open)}>
+        <button className="ribbon-btn small" onClick={() => toggle()}>
           <span className="ribbon-btn-icon"><Icon id="wbs.templates" size={16} /></span>
           <span className="ribbon-btn-label">{tMenu('ribbon.templates')}</span>
         </button>
@@ -570,7 +532,7 @@ export function TemplatesDropdown() {
               title={tMenu('ribbon.insertTemplateHint')}
               onClick={() => {
                 insertWbsTemplate(tpl, selectedTaskIds[0] ?? null);
-                setOpen(false);
+                close();
               }}
             >
               {tpl.name}
@@ -595,24 +557,22 @@ export function TemplatesDropdown() {
 export function RecentFilesDropdown() {
   const { t: tMenu } = useTranslation('menu');
   const { t: tCommon } = useTranslation('common');
-  const [open, setOpen] = useState(false);
+  const [open, { close, toggle }] = useDisclosure();
   const allRecentFiles = useAppStore(s => s.recentFiles);
   const openRecentFile = useAppStore(s => s.openRecentFile);
 
-  // Fallback-web (Firefox/Safari) zonder site: geen herbruikbare refs → geen (dode) recents tonen.
   if (!supportsRecentFiles()) return null;
-  // Een site-bestand is alleen te openen zolang de site er is; anders tonen we het niet.
   const recentFiles = siteStorageAvailable() ? allRecentFiles : allRecentFiles.filter(e => e.ref.kind !== 'site');
 
   return (
     <Popover
       open={open}
-      onClose={() => setOpen(false)}
+      onClose={() => close()}
       panelStyle={{ zIndex: 1000, minWidth: 280, maxWidth: 400, padding: '4px 0' }}
       trigger={
         <button
           className="ribbon-btn small"
-          onClick={() => setOpen(!open)}
+          onClick={() => toggle()}
         >
           <span className="ribbon-btn-icon"><Icon id="project.recent" size={16} /></span>
           <span className="ribbon-btn-label">{tMenu('backstage.recent')}</span>
@@ -625,15 +585,13 @@ export function RecentFilesDropdown() {
         </div>
       ) : (
         recentFiles.map(e => {
-          // Subregel: het echte pad (Tauri), een label voor een site-bestand, of de bestandsnaam
-          // (web-handle, geen pad beschikbaar).
           const sub = e.ref.kind === 'path' ? e.ref.path : e.ref.kind === 'site' ? tMenu('backstage.recentOnSite') : e.name;
           return (
             <RibbonMenuItem
               key={e.id}
               overflow="ellipsis"
               title={sub}
-              onClick={() => { void openRecentFile(e.id, buildImportLabels(tCommon)); setOpen(false); }}
+              onClick={() => { void openRecentFile(e.id, buildImportLabels(tCommon)); close(); }}
             >
               {e.name}
               <span className="!text-caption" style={{ display: 'block', color: 'var(--theme-text-dim)', marginTop: 1 }}>
@@ -649,7 +607,7 @@ export function RecentFilesDropdown() {
 
 export function ExportDropdown() {
   const { t: tMenu } = useTranslation('menu');
-  const [open, setOpen] = useState(false);
+  const [open, { close, toggle }] = useDisclosure();
   const exportAs = useAppStore(s => s.exportAs);
 
   const formats: { label: string; format: ExportFormat; experimental: boolean }[] = EXPORT_FORMATS.map(
@@ -659,12 +617,12 @@ export function ExportDropdown() {
   return (
     <Popover
       open={open}
-      onClose={() => setOpen(false)}
+      onClose={() => close()}
       panelStyle={{ zIndex: 1000, minWidth: 180, padding: '4px 0' }}
       trigger={
         <button
           className="ribbon-btn small"
-          onClick={() => setOpen(!open)}
+          onClick={() => toggle()}
         >
           <span className="ribbon-btn-icon"><Icon id="file.export-options" size={16} /></span>
           <span className="ribbon-btn-label">{tMenu('backstage.export')}</span>
@@ -676,11 +634,8 @@ export function ExportDropdown() {
           key={f.format}
           overflow="wrap"
           onClick={() => {
-            // exportAs geeft een resultaat terug. Op dit tabblad is
-            // GanttCanvas gemonteerd, dus bij een cyclus (ok===false) vuurt daar al de
-            // cyclus-toast — bewust géén tweede meldmechanisme hier. Popover direct dicht, vóór de dialoog.
             void exportAs(f.format);
-            setOpen(false);
+            close();
           }}
         >
           {f.label}
@@ -692,10 +647,6 @@ export function ExportDropdown() {
   );
 }
 
-/**
- * Extensie-knoppen: door extensies geregistreerde ribbon-knoppen, gegroepeerd
- * per groepslabel, achteraan de actieve tab gerenderd.
- */
 export function ExtensionRibbonGroups({ tab }: { tab: RibbonTab }) {
   const buttons = useAppStore(s => s.extensionRibbonButtons);
   const forTab = buttons.filter(b => b.tab === tab);
@@ -718,8 +669,6 @@ export function ExtensionRibbonGroups({ tab }: { tab: RibbonTab }) {
               <RibbonButton
                 key={`${b.extensionId}:${b.label}`}
                 label={b.label}
-                // Ribbon-iconen komen uit draaiende extensiecode — hygiëne, maar loopt
-                // langs dezelfde sanitizer als de manifest-iconen.
                 icon={
                   <ExtensionIcon
                     raw={b.icon}
@@ -737,18 +686,11 @@ export function ExtensionRibbonGroups({ tab }: { tab: RibbonTab }) {
   );
 }
 
-/**
- * Toewijs-popover: alleen actief bij precies één geselecteerde leaf-taak; toont de nog-niet-toegewezen
- * resources en roept `assignResource` direct aan. Op een mijlpaal alleen kostenresources (#815); een
- * kostenresource krijgt geen inzet of curve.
- */
 export function ResourceAssignDropdown() {
   const { t: tMenu } = useTranslation('menu');
   const { t: tTask } = useTranslation('task');
   const { t: tCommon } = useTranslation('common');
-  const [open, setOpen] = useState(false);
-  // Toewijzingsparameters in de popover: eenheden/dag + verdeelcurve, zodat een
-  // toewijzing in één beweging compleet is.
+  const [open, { close, toggle }] = useDisclosure();
   const [units, setUnits] = useState(1);
   const [curve, setCurve] = useState<ResourceCurve>('UNIFORM');
   const selectedTaskIds = useAppStore(s => s.selectedTaskIds);
@@ -770,10 +712,10 @@ export function ResourceAssignDropdown() {
   return (
     <Popover
       open={open}
-      onClose={() => setOpen(false)}
+      onClose={() => close()}
       panelStyle={{ zIndex: 1000, minWidth: 200, maxHeight: 300, overflowY: 'auto', padding: '4px 0' }}
       trigger={
-        <button className={`ribbon-btn${open ? ' active' : ''}`} onClick={() => setOpen(!open)}>
+        <button className={`ribbon-btn${open ? ' active' : ''}`} onClick={() => toggle()}>
           <span className="ribbon-btn-icon"><Icon id="resource.assign" size={24} /></span>
           <span className="ribbon-btn-label">{tMenu('ribbon.assignResource')}<Icon id="ui.dropdown" size={16} className="ribbon-label-caret" /></span>
         </button>
@@ -785,7 +727,6 @@ export function ResourceAssignDropdown() {
             </div>
           ) : (
             <>
-              {/* Eenheden/dag + curve gelden voor de volgende toewijzing die je aanklikt (niet voor kosten). */}
               {anyWorkResource && (<>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px' }}>
                 <label className="!text-small" style={{ color: 'var(--theme-text-dim)' }}>{tTask('properties.assignments.unitsPerDay')}</label>
@@ -817,7 +758,7 @@ export function ResourceAssignDropdown() {
                   onClick={() => {
                     if (isCostResource(r)) assignResource(task!.id, r.id, 1);
                     else assignResource(task!.id, r.id, units, curve);
-                    setOpen(false);
+                    close();
                   }}
                 >
                   {r.name || r.id}
@@ -829,19 +770,6 @@ export function ResourceAssignDropdown() {
   );
 }
 
-/**
- * Groeperen-popover: tot 2 rijen {veld ▾, richting}. Live via `setGroup` (geen apart "toepassen").
- *
- * Let op de `!w-32` op de richting-select. `.input` staat in `globals.css` **buiten** elke
- * cascade-layer met `width: 100%`, terwijl Tailwind-utilities in `@layer utilities` zitten —
- * unlayered wint altijd van layered, dus een gewone `w-28` doet niets. Zonder die vaste breedte
- * eist de richting-select 100% van de rij en houdt het veld-dropdown (`flex-1`, dus
- * flex-basis 0) ~12px over: een sliver zonder leesbare tekst.
- */
-/**
- * Eén app-globale bediening voor scherm én rapport. Categorievelden komen rechtstreeks uit Group;
- * een projectgebonden veld dat hier ontbreekt blijft bewaard maar gebruikt tijdelijk Taaktype.
- */
 export function ScreenColorsPopoverButton() {
   const { t: tMenu } = useTranslation('menu');
   const selection = useAppStore(s => s.ui.barColorSelection);
@@ -849,7 +777,7 @@ export function ScreenColorsPopoverButton() {
   const ctx = useFieldCatalogCtx();
   const fields = barColorFieldOptions(ctx);
   const control = effectiveBarColorControl(selection, ctx);
-  const [open, setOpen] = useState(false);
+  const [open, { close, toggle }] = useDisclosure();
 
   const updateSelection = (next: typeof selection) => setOverlays({ barColors: next });
   const selectMode = (mode: 'critical' | 'auto' | 'category') => {
@@ -869,7 +797,7 @@ export function ScreenColorsPopoverButton() {
   return (
     <Popover
       open={open}
-      onClose={() => setOpen(false)}
+      onClose={() => close()}
       fitViewport
       panelClassName="!text-body"
       panelStyle={{
@@ -882,7 +810,7 @@ export function ScreenColorsPopoverButton() {
           title={tMenu('ribbon.screenColors')}
           aria-label={tMenu('ribbon.screenColors')}
           data-ops-bar-colors-toggle
-          onClick={() => setOpen(o => !o)}
+          onClick={() => toggle()}
         >
           <span className="ribbon-btn-icon"><Icon id="planning.bar-colors" size={16} /></span>
           <span className="ribbon-btn-label">{tMenu('ribbon.screenColors')}</span>
@@ -941,7 +869,7 @@ export function ScreenColorsPopoverButton() {
   );
 }
 
-export function GroupPopoverButton() {
+function GroupPopoverButton() {
   const { t: tMenu } = useTranslation('menu');
   const { t: tCommon } = useTranslation('common');
   const group = useAppStore(s => s.view.group);
@@ -949,12 +877,12 @@ export function GroupPopoverButton() {
   const ctx = useFieldCatalogCtx();
   const fields = groupFieldList(ctx);
   const options = fieldOptions(fields, ctx);
-  const [open, setOpen] = useState(false);
+  const [open, { close, toggle }] = useDisclosure();
 
   return (
     <Popover
       open={open}
-      onClose={() => setOpen(false)}
+      onClose={() => close()}
       panelStyle={{
         marginTop: 2, zIndex: 9999, minWidth: 300, padding: 8,
         display: 'flex', flexDirection: 'column', gap: 6,
@@ -964,7 +892,7 @@ export function GroupPopoverButton() {
           className={`ribbon-btn small${group.length > 0 ? ' active' : ''}`}
           title={tMenu('ribbon.group')}
           aria-label={tMenu('ribbon.group')}
-          onClick={() => setOpen(o => !o)}
+          onClick={() => toggle()}
         >
           <span className="ribbon-btn-icon"><Icon id="list.group-by" size={16} /></span>
           <span className="ribbon-btn-label">{tMenu('ribbon.group')}</span>
@@ -984,11 +912,7 @@ export function GroupPopoverButton() {
   );
 }
 
-/**
- * Sorteren-popover: herhaalbare rijen {veld ▾, richting}, "+ niveau" onbeperkt.
- * Live via `setSort`.
- */
-export function SortPopoverButton() {
+function SortPopoverButton() {
   const { t: tMenu } = useTranslation('menu');
   const { t: tCommon } = useTranslation('common');
   const sort = useAppStore(s => s.view.sort);
@@ -996,12 +920,12 @@ export function SortPopoverButton() {
   const ctx = useFieldCatalogCtx();
   const fields = sortFieldList(ctx);
   const options = fieldOptions(fields, ctx);
-  const [open, setOpen] = useState(false);
+  const [open, { close, toggle }] = useDisclosure();
 
   return (
     <Popover
       open={open}
-      onClose={() => setOpen(false)}
+      onClose={() => close()}
       panelStyle={{
         marginTop: 2, zIndex: 9999, minWidth: 300, maxHeight: 320, overflowY: 'auto', padding: 8,
         display: 'flex', flexDirection: 'column', gap: 6,
@@ -1011,7 +935,7 @@ export function SortPopoverButton() {
           className={`ribbon-btn small${sort.length > 0 ? ' active' : ''}`}
           title={tMenu('ribbon.sort')}
           aria-label={tMenu('ribbon.sort')}
-          onClick={() => setOpen(o => !o)}
+          onClick={() => toggle()}
         >
           <span className="ribbon-btn-icon"><Icon id="list.sort-fields" size={16} /></span>
           <span className="ribbon-btn-label">{tMenu('ribbon.sort')}</span>
@@ -1030,13 +954,6 @@ export function SortPopoverButton() {
   );
 }
 
-/**
- * Layout-groep: elke layout is een eigen lintknop met icoon en naam — één klik zet hem
- * aan, nogmaals klikken zet hem uit en brengt het beeld van vóór de klik terug (`toggleLayout`). De
- * plusknop opent de layoutdialoog. Knoppen die verschillende delen dragen kunnen samen aanstaan
- * (resourcediagram + een filterknop); een opgeslagen filter is zo'n filterknop.
- * Opslag app-globaal via `settingsStore`; meegeleverde layouts komen uit code (`builtinLayouts`).
- */
 export function LayoutGroupContent() {
   const { t: tMenu } = useTranslation('menu');
   const { t: tCommon } = useTranslation('common');
@@ -1044,17 +961,14 @@ export function LayoutGroupContent() {
   const showFilterDialog = useAppStore(s => s.ui.showFilterDialog);
   const showLayoutsDialog = useAppStore(s => s.ui.showLayoutsDialog);
   const toggleLayout = useAppStore(s => s.toggleLayout);
-  // Als tekst geselecteerd: een selector die telkens een nieuwe array teruggeeft zou elke render
-  // als wijziging tellen.
   const activeKey = useAppStore(s => activeLayoutIds(s).join('\n'));
   const activeIds = useMemo(() => new Set(activeKey ? activeKey.split('\n') : []), [activeKey]);
 
   const [layouts, setLayouts] = useState<Layout[]>([]);
   const reload = useCallback(() => { void loadLayouts().then(setLayouts, ignoreUnreadable); }, []);
   useEffect(() => { reload(); }, [reload]);
-  useStoredSettingRefresh('ops-taskGridLayouts', reload); // de host na de start (#818) of een ander tabblad
+  useStoredSettingRefresh('ops-taskGridLayouts', reload);
 
-  // Ná het sluiten van de layout- of filterdialoog (mogelijke CRUD) de knoppenrij verversen.
   const dialogOpen = showLayoutsDialog || showFilterDialog;
   const prevOpenRef = useRef(dialogOpen);
   useEffect(() => {
@@ -1067,12 +981,8 @@ export function LayoutGroupContent() {
     [tCommon, layouts],
   );
 
-  // Rechtsklik op een layoutknop: bewerken / dupliceren / verwijderen. Meegeleverde layouts zijn
-  // alleen te dupliceren. Verwijderen vraagt eerst een bevestiging (geen native dialoog).
   const [menuId, setMenuId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Layout | null>(null);
-  // Een wijziging op de vers gelezen lijst, nooit de kopie van de knoppenrij terugschrijven: die mist bijvoorbeeld
-  // een filter dat net in de filterdialoog is opgeslagen (`updateLayouts`, knownbug 1362).
   const persist = (change: (current: Layout[]) => Layout[]) => { void updateLayouts(change).then(setLayouts, layoutsNotSaved); };
   const duplicate = (layout: Layout) => {
     const { id: _id, ...rest } = layout;
@@ -1143,7 +1053,6 @@ export function LayoutGroupContent() {
   );
 }
 
-/** Presentatie-groep: presentation-toggle (F11), split view, mini-map. */
 export function PresentationGroupContent() {
   const { t: tMenu } = useTranslation('menu');
   const presentationMode = useAppStore(s => s.ui.presentationMode);
@@ -1187,11 +1096,6 @@ export function PresentationGroupContent() {
   );
 }
 
-/**
- * Tijdschaal-groep (beeld): zoom +/-/reset + schaal-dropdown. De keuze mapt naar een
- * zoom-preset; de getoonde waarde wordt AFGELEID uit zoom via scaleFromZoom — kan dus
- * nooit desyncen van de as.
- */
 export function TimeScaleGroupContent() {
   const { t: tMenu } = useTranslation('menu');
   const compact = useRibbonDensity() !== 'full';
@@ -1210,10 +1114,6 @@ export function TimeScaleGroupContent() {
   const resetFitButtons = (
     <>
       <RibbonSmallButton icon={<Icon id="view.zoom-default" size={16} />} label={tMenu('ribbon.zoomReset')} title={tMenu('ribbon.zoomResetTitle')} onClick={() => setZoom(DEFAULT_ZOOM)} />
-      {/* "Passend op project" ook hier: het canvas-contextmenu is onbereikbaar zodra de
-          takentabel volledig gevuld is. `requestFitToProject` is dezelfde
-          pendingFit-route als na het openen van een bestand — GanttCanvas kent de
-          viewport-breedte en voert de echte berekening uit. */}
       <RibbonSmallButton icon={<Icon id="view.fit" size={16} />} label={tMenu('ribbon.zoomFit')} title={tMenu('ribbon.zoomFitTitle')} onClick={() => requestFitToProject()} />
     </>
   );
@@ -1226,15 +1126,12 @@ export function TimeScaleGroupContent() {
         { value: 'month', label: tMenu('ribbon.month') },
         { value: 'week', label: tMenu('ribbon.week') },
         { value: 'day', label: tMenu('ribbon.day') },
-        // De uurschaal is altijd beschikbaar.
         { value: 'hour', label: tMenu('ribbon.hour') },
       ]}
       onChange={v => setTimeScale(v as TimeScale)}
     />
   );
 
-  // Compacte modus: alles op één platte rij i.p.v. een 2-regelige kolom die boven de
-  // 40px-strip uitsteekt. De afgeleide zoom-tekst valt weg (secundair); knoppen collapsen via CSS.
   if (compact) {
     return (
       <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
@@ -1259,36 +1156,20 @@ export function TimeScaleGroupContent() {
   );
 }
 
-/**
- * Kolommen-knop — gedeelde binding voor de Beeld-tab (kleine knop) en de Tabel-tab (grote knop).
- *
- * De Tabel-surface bezit de ene gedeelde `ColumnChooser`. Vanaf Beeld schakelt deze binding daarom
- * eerst naar Tabel en opent vervolgens diezelfde kiezer; er bestaat geen tweede kolomdefinitie.
- */
 export function useColumnsButtonBinding() {
   const { t: tMenu } = useTranslation('menu');
   const setUI = useAppStore(s => s.setUI);
-  // Precies de conditie waaronder App.tsx de volledige Tabel-weergave (FullTaskGrid) mount: alleen het
-  // volle, niet-gedockte resourcepaneel neemt de werkruimte over. Met Resourcedock aan staat de Tabel er gewoon.
   const tableVisible = useAppStore(s => s.ui.activeRibbonTab === 'table'
     && !(s.ui.showResourcePanel && !s.ui.resourcePanelDocked));
   const chooserOpen = useAppStore(s => s.ui.showColumnsDialog);
   return {
     title: tMenu(tableVisible ? 'ribbon.columnsHintTable' : 'ribbon.columnsHintGoToTable'),
-    // Een tweede klik sluit de kiezer weer (Ethan, 7 november 2026). De kiezer telt deze knop daarom
-    // niet als klik ernaast (`COLUMNS_RIBBON_TOGGLE_SELECTOR`); anders sloot `mousedown` hem en
-    // opende de `click` hem meteen opnieuw.
     onClick: () => setUI(tableVisible && chooserOpen
       ? { showColumnsDialog: false }
       : { activeRibbonTab: 'table', showColumnsDialog: true }),
   };
 }
 
-/**
- * Weergave-groep (beeld): kolommen-dialoog, filter-editor, groepeer-/
- * sorteer-popovers. Narrow "small"-knoppen zodat de groep smal blijft en in compacte modus
- * niet overlapt.
- */
 function SavedFilterDropdown() {
   const { t: tMenu } = useTranslation('menu');
   const { t: tCommon } = useTranslation('common');
@@ -1298,15 +1179,13 @@ function SavedFilterDropdown() {
   const applyLayout = useAppStore(s => s.applyLayout);
   const showFilterDialog = useAppStore(s => s.ui.showFilterDialog);
   const showLayoutsDialog = useAppStore(s => s.ui.showLayoutsDialog);
-  const [open, setOpen] = useState(false);
-  // Opgeslagen filters zijn layouts die alleen een filter dragen — één opslag, en
-  // toepassen loopt via `applyLayout` (dus mét undo-stap), net als in de layoutlijst.
+  const [open, { close, toggle }] = useDisclosure();
   const [savedFilters, setSavedFilters] = useState<Layout[]>([]);
 
   const loadFilterLayouts = useCallback(() => loadLayouts().then(all => all.filter(isFilterOnlyLayout)), []);
   const reload = useCallback(() => { void loadFilterLayouts().then(setSavedFilters, ignoreUnreadable); }, [loadFilterLayouts]);
   useEffect(() => { reload(); }, [reload]);
-  useStoredSettingRefresh('ops-taskGridLayouts', reload); // de host na de start (#818) of een ander tabblad
+  useStoredSettingRefresh('ops-taskGridLayouts', reload);
   const dialogOpen = showFilterDialog || showLayoutsDialog;
   const previousDialogOpen = useRef(dialogOpen);
   useEffect(() => {
@@ -1315,28 +1194,25 @@ function SavedFilterDropdown() {
   }, [dialogOpen, reload]);
 
   const openFilterControls = () => {
-    // Lees bij de klik opnieuw: bij het openen van de app kan de asynchrone initiële laadactie
-    // nog lopen. Daardoor wordt een bestaande preset nooit ten onrechte als een lege lijst gezien.
     void loadFilterLayouts().then(filters => {
       setSavedFilters(filters);
       if (filters.length === 0) {
         setUI({ showFilterDialog: true });
-        setOpen(false);
+        close();
         return;
       }
-      setOpen(value => !value);
+      toggle();
     }, (error: unknown) => {
-      // Niet te lezen: open de filterdialoog; opslaan daar leest de lijst opnieuw (`updateLayouts`).
       ignoreUnreadable(error);
       setUI({ showFilterDialog: true });
-      setOpen(false);
+      close();
     });
   };
 
   return (
     <Popover
       open={open}
-      onClose={() => setOpen(false)}
+      onClose={() => close()}
       panelStyle={{ marginTop: 2, zIndex: 9999, minWidth: 190, padding: 4, display: 'flex', flexDirection: 'column', gap: 2 }}
       trigger={
         <button
@@ -1350,17 +1226,17 @@ function SavedFilterDropdown() {
         </button>
       }
     >
-      <button className="ribbon-btn small" style={{ width: '100%' }} onClick={() => { setUI({ showFilterDialog: true }); setOpen(false); }}>
+      <button className="ribbon-btn small" style={{ width: '100%' }} onClick={() => { setUI({ showFilterDialog: true }); close(); }}>
         <span className="ribbon-btn-icon"><Icon id="list.filter" size={16} /></span>
         <span className="ribbon-btn-label">{tMenu('ribbon.filter')}</span>
       </button>
       {filter !== null && (
-        <button className="ribbon-btn small" style={{ width: '100%' }} onClick={() => { setFilter(null); setOpen(false); }}>
+        <button className="ribbon-btn small" style={{ width: '100%' }} onClick={() => { setFilter(null); close(); }}>
           <span className="ribbon-btn-label">{tCommon('view.filter.clear')}</span>
         </button>
       )}
       {savedFilters.map(saved => (
-        <button key={saved.id} className="ribbon-btn small" style={{ width: '100%', justifyContent: 'flex-start' }} onClick={() => { applyLayout(saved); setOpen(false); }}>
+        <button key={saved.id} className="ribbon-btn small" style={{ width: '100%', justifyContent: 'flex-start' }} onClick={() => { applyLayout(saved); close(); }}>
           <span className="ribbon-btn-label">{saved.name}</span>
         </button>
       ))}
@@ -1382,11 +1258,6 @@ export function DisplayGroupContent() {
   );
 }
 
-/**
- * Overallocatie-indicator (resources). Defensieve guard: zonder resources kan er
- * geen overallocatie zijn — voorkomt een fantoomvlag als een oud resourceLoadResult nog in de
- * store staat na een document-swap/leegmaken.
- */
 export function OverallocationIndicator() {
   const { t: tMenu } = useTranslation('menu');
   const resources = useAppStore(s => s.resources);
@@ -1412,7 +1283,6 @@ export function OverallocationIndicator() {
   );
 }
 
-/** IFC-tab: puur informatief label (de IFC-workflow leeft in het rechter IFC-paneel). */
 export function IfcInfo() {
   const { t: tMenu } = useTranslation('menu');
   return <span className="ribbon-info">{tMenu('ribbon.ifcInfo')}</span>;

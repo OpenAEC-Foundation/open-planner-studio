@@ -51,6 +51,7 @@ import type { StepIndex } from '@/services/ifc/foreign/stepScanner';
 import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
 import { classify } from '@/services/ifc/foreign/classify';
 import type { MergePhase2Case } from '@/services/ifc/foreign/mergeWriter';
+import { checkVoltooid } from './checkKit';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const reseed = installDeterminism();
@@ -229,7 +230,7 @@ async function runEdits(shown: string, bytes: Uint8Array, opened: Opened, route:
         console.log('LEESWEG VERSCHIL ' + JSON.stringify({ bestand: where, bewerking: edit.label, difference }));
         fail('naad en volledige bytes-route: ' + difference); continue;
       }
-      const problems = mergeProblems(source.bytes, outcome.bytes);
+      const problems = mergeProblems(source.bytes, outcome.bytes, edit.kind === 'taak-wissen' ? outcome.changes : []);
       if (problems.length > 0) { fail(`invariant: ${problems[0]}`); continue; }
       const doubles = doubleMemberships(outcome.bytes).filter(k => !sourceDoubles.includes(k));
       if (doubles.length > 0) { fail(`dubbel lidmaatschap: ${doubles[0]}`); continue; }
@@ -271,8 +272,7 @@ for (const file of ['eigen-plus-model.ifc', `${EXAMPLES}/03-kantoorgebouw-zuidas
   const shown = shownName(file) + (ownPath(file) ? ' + wand' : '');
   try {
     const raw = bytesOf.get(shown)!, saved = await savedCatalogStart(raw), single = await savedCatalogStart(raw, false);
-    const opened = await openForeign(saved);
-    for (const [i, edit] of fixedCatalogEdits(opened).entries()) {
+    for (const [i, edit] of fixedCatalogEdits().entries()) {
       const bytes = i === 1 ? single : saved;
       const result = await runEdits(shown, bytes, await openForeign(bytes), APP, others, true, 0, [edit]);
       for (const [kind, counts] of result) {
@@ -281,6 +281,69 @@ for (const file of ['eigen-plus-model.ifc', `${EXAMPLES}/03-kantoorgebouw-zuidas
       }
     }
   } catch (e) { others.push(`${shown} · voorbereiding catalogusreeksen mislukt: ${(e as Error).message}`); }
+}
+
+const GEPINDE_BRON = 'fixtures/werkdag-einde-tussenwaarde.ifc';
+const GEPINDE_WEIGERING = "duur-deels-gelezen | 55 | IFCTASKTIME #55: de speling 'PT16H' staat niet op de lijst van vormen die de lezer exact leest.\nduur-deels-gelezen | 55 | IFCTASKTIME #55: de speling 'PT72H' staat niet op de lijst van vormen die de lezer exact leest.";
+{
+  const VasteKlok = Date;
+  let offset = 0;
+  class VerspringendeKlok extends VasteKlok {
+    constructor(...args: unknown[]) {
+      if (args.length === 0) { offset += 61_000; super(VasteKlok.now() + offset); }
+      else super(...(args as [number]));
+    }
+    static now(): number { offset += 61_000; return VasteKlok.now() + offset; }
+  }
+  const reeks = async (file: string) => {
+    const bytes = bytesOf.get(file)!;
+    const opened = await openForeign(bytes);
+    const uit = [] as { label: string; ok: boolean; kinds: string[]; sig: string[]; fout: string }[];
+    for (const edit of plannerEdits(opened, 5)) {
+      try {
+        const d = await applyEdit(edit, cloneDomain(opened));
+        const r = await tryMerge(d, opened.ifcSource!);
+        uit.push({ label: edit.label, ok: r.ok, kinds: r.ok ? [] : [...r.kinds].sort(),
+          sig: r.ok ? [] : r.error.cases.map(refusalSignature).sort(), fout: '' });
+      } catch (e) {
+        uit.push({ label: edit.label, ok: false, kinds: [], sig: [],
+          fout: e instanceof EditNotAppliedError ? e.outcome : `fout: ${(e as Error).message.slice(0, 120)}` });
+      }
+    }
+    return uit;
+  };
+  for (const file of ['latin1.ifc', 'eigen-plus-model.ifc', GEPINDE_BRON]) {
+    reseed(0x804);
+    const vast = await reeks(file);
+    globalThis.Date = VerspringendeKlok as DateConstructor;
+    let lopend;
+    try {
+      reseed(0x804);
+      lopend = await reeks(file);
+    } finally { globalThis.Date = VasteKlok; }
+    if (vast.length !== lopend.length) others.push(`${file}: reekslengte onder verspringende klok wijkt af (${vast.length} vs ${lopend.length})`);
+    for (let i = 0; i < Math.min(vast.length, lopend.length); i++) {
+      if (JSON.stringify(vast[i]) !== JSON.stringify(lopend[i])) {
+        others.push(`${file} · ${vast[i].label}: vaste klok ${JSON.stringify(vast[i])} ≠ verspringende klok ${JSON.stringify(lopend[i])}`);
+      }
+    }
+    if (file === GEPINDE_BRON) {
+      const weigering = vast.find(v => !v.ok && v.sig.length > 0);
+      if (!weigering) others.push(`${file}: de reeks bevat geen getypeerde weigering met signatuur; de klokvergelijking is vacuüm`);
+      else {
+        const i = vast.indexOf(weigering);
+        if (JSON.stringify(lopend[i]?.sig) !== JSON.stringify(weigering.sig)) {
+          others.push(`${file} · ${weigering.label}: weigersignatuur onder de verspringende klok wijkt af van de vaste klok`);
+        }
+        if (weigering.sig.join('\n') !== GEPINDE_WEIGERING) {
+          others.push(`${file} · ${weigering.label}: signatuur wijkt af van de gepinde handtekening: ${weigering.sig.join(' | ')}`);
+        }
+        console.log(`  gepinde weigering ${file} · ${weigering.label}: ${weigering.sig.join(' | ')}`);
+      }
+    }
+    console.log(`verspringende klok: ${file}: ${vast.length} bewerkingen, ${vast.filter(v => v.ok).length} geschreven, `
+      + `${vast.length - vast.filter(v => v.ok).length} geweigerd — gelijk aan de vaste klok`);
+  }
 }
 
 // ── De tabellen ──
@@ -444,4 +507,5 @@ if (others.length > 0) {
 }
 if (others.length > 0 || ownRefused.length > 0) process.exit(1);
 console.log(`OK  ifc-foreign-merge-telling: ${asRead.n} pogingen over ${tally.size} bestanden; ${merges} merges: ${asRead.ok} geschreven, ${asRead.n - asRead.ok - asRead.appRejected - asRead.notApplicable - asRead.other} getypeerd geweigerd; ${asRead.appRejected} door app geweigerd, ${asRead.notApplicable} niet van toepassing, ${asRead.other} anders (${seconds} s)`);
+checkVoltooid();
 process.exit(0);

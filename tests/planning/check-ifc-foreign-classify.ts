@@ -46,6 +46,7 @@ import { indexOfStepDataSection, StepDataSectionFinder } from '@/services/ifc/st
 import { scanTargetBytes, TargetModelScanner, type TargetScanStep } from '@/services/ifc/foreign/targetModelScan';
 import { oudeKopVelden } from './ifcOudeKop';
 import type { ImportResult } from '@/services/importTypes';
+import { checkVoltooid } from './checkKit';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const ROOT = join(HERE, '..', '..');
@@ -435,6 +436,7 @@ const CORPUS: Record<string, number[]> = {
   'crlf-commentaar.ifc': [168, 13, 15, 13, 127, 0, 11],
   'dubbele-globalids.ifc': [168, 13, 15, 13, 127, 0, 11],
   'eigen-plus-model.ifc': [400, 310, 13, 0, 77, 0, 0],
+  'eigen-plus-model-oud-dubbel.ifc': [403, 310, 13, 1, 79, 0, 0],
   'latin1.ifc': [168, 13, 15, 13, 127, 0, 11],
   'model-ifc2x3.ifc': [86, 0, 0, 0, 86, 0, 0],
   'model-ifc4.ifc': [78, 0, 0, 0, 78, 0, 0],
@@ -880,7 +882,6 @@ if (WITH_PYTHON) {
     ['ENDSEC', h => h.replace('ENDSEC;', 'ENDSEC ;')],
     ['DATA', h => h.replace('\nDATA;\n', '\nDATA ;\n')],
     ['CRLF', h => h.replace(/\n/g, '\r\n')],
-    ['BOM', h => '\ufeff' + h],
   ];
   for (const [label, mutate] of headerMutations) {
     const rejected = scanForeign(enc.encode(mutate(badHeader) + body));
@@ -894,6 +895,17 @@ if (WITH_PYTHON) {
     const strict = scanOrError(good);
     const got = scanForeign(good);
     if (!(strict instanceof StepScanError)) eq(`oude kop ${label}: goede kop onveranderd`, got, foreignScanFrom(strict, classify(strict), good));
+  }
+  {
+    const plain = enc.encode(badHeader + body);
+    const withBom = new Uint8Array([0xef, 0xbb, 0xbf, ...plain]);
+    const [without, withIt] = [scanForeign(plain), scanForeign(withBom)];
+    ok('oude kop met BOM: de C/A/V-scan herkent de oude kop na de BOM, met dezelfde indeling als zonder BOM',
+      without.ok && withIt.ok && JSON.stringify(without.counts) === JSON.stringify(withIt.counts));
+    const text = '\ufeff' + badHeader + body;
+    eq('oude kop met BOM: de tekstherkenning zelf is ongewijzigd', recognizeOldOwnHeader(text), null);
+    eq('oude kop met BOM: lezer precies main', indexOfStepDataSection(text), mainDataStart(text));
+    eq('oude kop met BOM: het doel blijft onleesbaar', scanTargetBytes(enc.encode(text)), 'unreadable');
   }
   // Elk vast teken afzonderlijk: ook interpunctie/whitespace is deel van het gemeten sjabloon.
   const variableParts = ["O'Hara DATA; Fase 1", 'Auteur', 'Bedrijf', '2026-01-15T12:00:00'];
@@ -946,6 +958,7 @@ if (diffs.length === 0) {
   console.log(`OK  ifc-foreign-classify: alle checks groen (${checks}; eigen ${ownFullP}/${ownCount - exceptionsSeen.size} 100 % P plus `
     + `${exceptionsSeen.size} uitzonderingen, ${roundTrips} keer writeIFC(readIFC(x)) 100 % P, corpus ${corpusScans.size} bestanden, `
     + `waarvan ${corpusRead} zonder model, selectPlanning = lezer op ${selectionCompared} bestanden (corpus via de bytes-route)${pythonNote})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  ifc-foreign-classify: ${diffs.length} afwijking(en) van ${checks}`);

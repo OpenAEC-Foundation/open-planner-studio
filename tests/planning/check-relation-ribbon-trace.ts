@@ -7,6 +7,7 @@ import { relationActionAvailability } from '@/components/layout/Ribbon/ribbonWid
 import { useAppStore } from '@/state/appStore';
 import type { Sequence } from '@/types/sequence';
 import type { CPMResult } from '@/engine/scheduler/CPMSolver';
+import { checkVoltooid } from './checkKit';
 
 const root = process.cwd();
 const read = (relative: string) => fs.readFileSync(path.join(root, relative), 'utf8');
@@ -47,7 +48,6 @@ ok('trace uit geeft geen rol of gridklasse',
   classifyTraceTask(buildTrace('off', ['b'], sequences, cpm), 'a') === null
     && taskGridTraceClass(null) === null);
 
-// Knownbug 105: dezelfde trace blijft bestaan; alleen het onderscheid in nadruk ontbreekt.
 const unknownResults: Array<[string, CPMResult | null | undefined]> = [
   ['opgeslagen datums', { ...cpm, drivingUnknown: true, drivingSequenceIds: [] }],
   ['opgeslagen datums met oude ids', { ...cpm, drivingUnknown: true }],
@@ -80,17 +80,27 @@ ok('berekend zonder driving: gewone rollen, geen terugval naar sterke nadruk',
     && classifyTraceTask(calculatedEmpty, 'd') === 'successor');
 
 ok('zonder selectie zijn koppelen en extern toevoegen concreet niet beschikbaar', (() => {
-  const availability = relationActionAvailability(0, 0);
+  const availability = relationActionAvailability(0, 0, true, true, true);
   return !availability.linkSelected && !availability.addExternal && !availability.refreshExternal;
 })());
 ok('één selectie opent alleen de externe route', (() => {
-  const availability = relationActionAvailability(1, 0);
+  const availability = relationActionAvailability(1, 0, true, true, true);
   return !availability.linkSelected && availability.addExternal && !availability.refreshExternal;
 })());
 ok('twee selecties koppelen en bestaande externe links laten verversen', (() => {
-  const availability = relationActionAvailability(2, 1);
+  const availability = relationActionAvailability(2, 1, true, true, true);
   return availability.linkSelected && !availability.addExternal && availability.refreshExternal;
 })());
+ok('drie selecties koppelen als keten', relationActionAvailability(3, 0, true, true, true).linkSelected);
+ok('toewijzen alleen bij precies één taak', !relationActionAvailability(0, 0, true, true, true).assign
+  && relationActionAvailability(1, 0, true, true, true).assign && !relationActionAvailability(2, 0, true, true, true).assign);
+ok('zonder takenlijst in beeld geen koppelen of toewijzen', (() => {
+  const availability = relationActionAvailability(3, 0, false, true, true);
+  const single = relationActionAvailability(1, 0, false, true, true);
+  return !availability.linkSelected && !single.assign && single.addExternal;
+})());
+ok('een verborgen geselecteerde taak zet koppelen uit', !relationActionAvailability(3, 0, true, false, true).linkSelected);
+ok('een volgorde die niet vastligt zet koppelen uit', !relationActionAvailability(3, 0, true, true, false).linkSelected);
 
 const beforeUi = useAppStore.getState();
 const selectionBefore = [...beforeUi.selectedTaskIds];
@@ -125,7 +135,9 @@ for (const action of ['draw', 'linkSelected', 'addExternal', 'refreshExternal'])
   ok(`relatiedropdown bevat actie ${action}`, new RegExp(`key:\\s*['\"]${action}['\"]`).test(widgets));
 }
 ok('geselecteerde taken koppelen gebruikt de bewaakte gedeelde actie',
-  /createRelationWithFeedback\(selectedTaskIds\[0\],\s*selectedTaskIds\[1\],\s*'FINISH_START'\)/.test(widgets));
+  /linkTasksInChain\(selectedTaskIds\)/.test(widgets));
+ok('voorgangers en opvolgers toewijzen gebruikt de gedeelde ingang',
+  /requestRelationAssign\(selectedTaskIds\[0\],\s*direction\)/.test(widgets));
 ok('externe relatie opent de bestaande ExternalLinkDialog voor één taak',
   /<ExternalLinkDialog[\s\S]*taskId=\{externalTaskId\}/.test(widgets));
 ok('alle externe relaties vernieuwen gebruikt de bestaande refreshroute',
@@ -160,3 +172,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(`OK relation-ribbon-trace: ${checks}/${checks}`);
+checkVoltooid();

@@ -1,6 +1,7 @@
 import { useAppStore } from '@/state/appStore';
 import { buildManualExternalLinkSubmission } from '@/components/dialogs/ExternalLinkDialog';
 import type { ExternalLink, Task } from '@/types/task';
+import { checkVoltooid } from './checkKit';
 
 /** Minimale bladtaak voor een gestubte `parseExternalSource`-bron; alleen de velden die
  *  `refreshExternalAnchors` leest. Zelfde patroon als `mk` in check-recorded-dates.ts. */
@@ -236,3 +237,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK external-link-edit: ${checks}/${checks} checks groen`);
+checkVoltooid();
