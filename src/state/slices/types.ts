@@ -445,6 +445,7 @@ export type NotificationMessageKey =
   | 'notifications.msProjectLostExternalTasks'
   | 'notifications.msProjectLostLevelingDelays'
   | 'notifications.msProjectLostInactiveTasks'
+  | 'notifications.msProjectLostManualScheduleTexts'
   | 'notifications.msProjectLostCriticalSlack'
   // Dezelfde regel, formaatneutraal,
   // voor P6 XML/MSPDI/.mpp/CSV/IFC — één melding per geopend bestand (`applyOpenedImport`).

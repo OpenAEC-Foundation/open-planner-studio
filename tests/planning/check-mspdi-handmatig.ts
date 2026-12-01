@@ -2,8 +2,9 @@ import { parseOpenedFile } from '@/services/formatRegistry';
 import { useAppStore } from '@/state/appStore';
 import { readMSPDI } from '@/services/msproject/mspdiReader';
 import { writeMSPDI } from '@/services/msproject/mspdiWriter';
-import type { ImportResult } from '@/services/importTypes';
-import { activeImportResult } from '@/services/importTypes';
+import type { ImportResult, OpenedImport } from '@/services/importTypes';
+import { activeImportResult, isMultiDocumentImport } from '@/services/importTypes';
+import { msProjectImportNotice } from '@/state/msProjectImportNotice';
 import { installDOMParser } from './xmldom-shim';
 import { createCheckKit } from './checkKit';
 
@@ -12,12 +13,28 @@ const S = () => useAppStore.getState();
 const { eq, finish } = createCheckKit();
 const day = (iso: string | undefined) => iso?.slice(0, 10);
 
-const wrap = (inner: string, statusDate = '') => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+const wrap = (inner: string, statusDate = '', tail = '') => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Project xmlns="http://schemas.microsoft.com/project">
   <Name>Handmatig</Name><StartDate>2026-03-02T08:00:00</StartDate><MinutesPerDay>480</MinutesPerDay>
   ${statusDate ? `<StatusDate>${statusDate}</StatusDate>` : ''}
-  <Tasks>${inner}</Tasks>
+  <Tasks>${inner}</Tasks>${tail}
 </Project>`;
+
+const MANUAL_ANCHORS = '<ManualStart>2026-03-09T08:00:00</ManualStart><ManualFinish>2026-03-10T17:00:00</ManualFinish>';
+
+const timephased = (type: 1 | 2, date: string) => `<TimephasedData><Type>${type}</Type><UID>1</UID>
+  <Start>${date}T08:00:00</Start><Finish>${date}T17:00:00</Finish><Unit>2</Unit><Value>PT8H0M0S</Value></TimephasedData>`;
+
+const WORK_ON_SOURCE_DATES = `<Resources><Resource><UID>1</UID><ID>1</ID><Name>Timmerman</Name><Type>1</Type></Resource></Resources>
+<Assignments><Assignment><UID>1</UID><TaskUID>1</TaskUID><ResourceUID>1</ResourceUID><Units>1</Units>
+  <Work>PT16H0M0S</Work><ActualWork>PT8H0M0S</ActualWork><RemainingWork>PT8H0M0S</RemainingWork><WorkContour>8</WorkContour>
+  ${timephased(2, '2026-03-02')}${timephased(1, '2026-03-03')}</Assignment></Assignments>`;
+
+const timephasedDays = (xml: string): string[] =>
+  [...xml.matchAll(/<TimephasedData>[\s\S]*?<Start>(\d{4}-\d{2}-\d{2})T[\s\S]*?<Value>([^<]*)<\/Value>/g)]
+    .filter(m => m[2] !== 'PT0H0M0S').map(m => m[1]);
+const contourWork = (t: { timephasedContours?: { periods: { workMinutes: number }[] }[] } | undefined): number =>
+  (t?.timephasedContours ?? []).flatMap(c => c.periods).reduce((n, p) => n + p.workMinutes, 0);
 
 const task = (uid: number, name: string, start: string, finish: string, extra = '') =>
   `<Task><UID>${uid}</UID><ID>${uid}</ID><Name>${name}</Name>
@@ -25,6 +42,7 @@ const task = (uid: number, name: string, start: string, finish: string, extra = 
   <Duration>PT16H0M0S</Duration>${extra}</Task>`;
 
 const byName = (result: ImportResult, name: string) => result.tasks.find(t => t.name === name);
+const resultsOf = (parsed: OpenedImport) => isMultiDocumentImport(parsed) ? parsed.results : [parsed];
 
 async function main(): Promise<void> {
   const read = readMSPDI(wrap([
@@ -78,6 +96,70 @@ async function main(): Promise<void> {
     [day(byName(back, 'Handmatig')?.time.scheduleStart), day(byName(back, 'Handmatig')?.time.scheduleFinish)],
     [day(started.time.scheduleStart), day(started.time.scheduleFinish)]);
   eq('3e terug gelezen: de werkelijke start blijft', day(byName(back, 'Handmatig')?.time.actualStart), '2026-03-04');
+
+  const workXml = wrap(task(1, 'Gestart met werk', '2026-03-02T08:00:00', '2026-03-03T17:00:00',
+    `<Manual>1</Manual>${MANUAL_ANCHORS}<ActualStart>2026-03-02T08:00:00</ActualStart><PercentComplete>50</PercentComplete>`), '', WORK_ON_SOURCE_DATES);
+  const workRead = readMSPDI(workXml);
+  const workTask = byName(workRead, 'Gestart met werk');
+  eq('4a urenverdeling vóór het handmatige anker blijft bewaard', contourWork(workTask), 960);
+  eq('4b de oorsprong van de urenverdeling is de bron-<Start>', day(workTask?.timephasedStartAnchor), '2026-03-02');
+  eq('4c het handmatige anker blijft het rekenanker',
+    [day(workTask?.time.scheduleStart), day(workTask?.time.scheduleFinish)], ['2026-03-09', '2026-03-10']);
+  const workParsed = await parseOpenedFile({ name: 'werk.xml', text: workXml });
+  S().newProject();
+  S().applyOpenedImport(workParsed, { filePath: null, recompute: true, fit: false, linkedOpen: true });
+  S().runCPM();
+  const workExport = writeMSPDI(S().project, S().calendar, S().tasks, S().sequences, S().resources, S().assignments,
+    activeImportResult(workParsed).resourceCalendars ?? [], [], null, []);
+  eq('4d de export schrijft het werk op de brondatums', timephasedDays(workExport), ['2026-03-02', '2026-03-03']);
+  const workBack = byName(readMSPDI(workExport), 'Gestart met werk');
+  eq('4e opnieuw gelezen: werk, oorsprong en anker blijven',
+    [contourWork(workBack), day(workBack?.timephasedStartAnchor), day(workBack?.time.scheduleStart), workBack?.manuallyScheduled],
+    [960, '2026-03-02', '2026-03-09', true]);
+
+  const pairXml = wrap([
+    task(1, 'Alleen ManualStart', '2026-03-02T08:00:00', '2026-03-03T17:00:00',
+      '<Manual>1</Manual><ManualStart>2026-03-09T08:00:00</ManualStart>'),
+    task(2, 'ManualFinish NA', '2026-03-02T08:00:00', '2026-03-03T17:00:00',
+      '<Manual>1</Manual><ManualStart>2026-03-02T08:00:00</ManualStart><ManualFinish>NA</ManualFinish>'),
+    task(3, 'Omgekeerd paar', '2026-03-02T08:00:00', '2026-03-03T17:00:00',
+      '<Manual>1</Manual><ManualStart>2026-03-10T08:00:00</ManualStart><ManualFinish>2026-03-09T17:00:00</ManualFinish>'),
+  ].join('\n'));
+  const pairRead = readMSPDI(pairXml);
+  for (const name of ['Alleen ManualStart', 'ManualFinish NA', 'Omgekeerd paar']) {
+    eq(`5a ${name}: de gewone datums`, [day(byName(pairRead, name)?.time.scheduleStart), day(byName(pairRead, name)?.time.scheduleFinish)],
+      ['2026-03-02', '2026-03-03']);
+  }
+  S().newProject();
+  S().applyOpenedImport(await parseOpenedFile({ name: 'paar.xml', text: pairXml }), { filePath: null, recompute: true, fit: false, linkedOpen: true });
+  S().runCPM();
+  for (const name of ['Alleen ManualStart', 'ManualFinish NA', 'Omgekeerd paar']) {
+    const t = S().tasks.find(x => x.name === name);
+    eq(`5b ${name}: na F5 nog twee dagen`, [day(t?.time.earlyStart), day(t?.time.earlyFinish)], ['2026-03-02', '2026-03-03']);
+  }
+
+  const recordedRead = readMSPDI(wrap([
+    task(1, 'Zonder EarlyStart', '2026-03-02T08:00:00', '2026-03-03T17:00:00', `<Manual>1</Manual>${MANUAL_ANCHORS}`),
+    task(2, 'Met EarlyStart', '2026-03-02T08:00:00', '2026-03-03T17:00:00',
+      `<Manual>1</Manual>${MANUAL_ANCHORS}<EarlyStart>2026-03-04T08:00:00</EarlyStart><EarlyFinish>2026-03-05T17:00:00</EarlyFinish>`),
+  ].join('\n')));
+  const recordedOf = (name: string) => {
+    const t = byName(recordedRead, name);
+    const r = t ? recordedRead.recordedTimes?.[t.id] : undefined;
+    return [day(r?.start), day(r?.finish), day(t?.time.scheduleStart)];
+  };
+  eq('6a vastgelegde datums vallen terug op <Start>/<Finish>, niet op het anker', recordedOf('Zonder EarlyStart'),
+    ['2026-03-02', '2026-03-03', '2026-03-09']);
+  eq('6b <EarlyStart>/<EarlyFinish> gaan voor', recordedOf('Met EarlyStart'), ['2026-03-04', '2026-03-05', '2026-03-09']);
+
+  const textParsed = await parseOpenedFile({ name: 'tekst.xml', text: wrap([
+    task(1, 'Getypte duur', '2026-03-02T08:00:00', '2026-03-03T17:00:00', '<Manual>1</Manual><DurationText>ca. twee weken</DurationText>'),
+    task(2, 'Getypte start', '2026-03-02T08:00:00', '2026-03-03T17:00:00', '<Manual>1</Manual><StartText>na de vergunning</StartText><FinishText>?</FinishText>'),
+    task(3, 'Zonder tekst', '2026-03-02T08:00:00', '2026-03-03T17:00:00', '<Manual>1</Manual><StartText></StartText>'),
+  ].join('\n')) });
+  eq('7a importverslag telt de getypte tekst per taak', activeImportResult(textParsed).msProjectReport?.manualScheduleTexts, 2);
+  eq('7b de openingsmelding noemt het', msProjectImportNotice(resultsOf(textParsed))?.detailLines
+    ?.filter(l => l.messageKey === 'notifications.msProjectLostManualScheduleTexts').map(l => l.params?.count), [2]);
 }
 
 main().then(() => finish('mspdi-handmatig'), (error: unknown) => {

@@ -148,6 +148,13 @@ function getElementText(parent: Element, tagName: string): string {
   return descendantText(parent, tagName);
 }
 
+function manualAnchorPair(start: string | undefined, finish: string | undefined): { start: string; finish: string } | undefined {
+  if (start === undefined || finish === undefined) return undefined;
+  const from = parseInstant(start).getTime();
+  const to = parseInstant(finish).getTime();
+  return Number.isFinite(from) && Number.isFinite(to) && from <= to ? { start, finish } : undefined;
+}
+
 function isXmlTrue(text: string): boolean {
   return text === '1' || text.trim().toLowerCase() === 'true';
 }
@@ -313,6 +320,7 @@ export function readMSPDI(content: string): ImportResult {
   const taskElements = root.getElementsByTagName('Task');
   const tasks: Task[] = [];
   const recordedTimes: Record<string, RecordedTime> = {};
+  const workOriginByTaskId = new Map<string, string>();
   const runningAtFullIds = new Set<string>();
   const customTaskTypes = new Map<string, CustomTaskTypeDraft>();
   const uidToId = new Map<number, string>();
@@ -414,13 +422,19 @@ export function readMSPDI(content: string): ImportResult {
     const duration = measure.scheduleDuration;
     const manualRaw = getElementText(te, 'Manual').trim().toLowerCase();
     const isManual = manualRaw === '1' || manualRaw === 'true';
-    const startRaw = (isManual ? getElementText(te, 'ManualStart') : '') || getElementText(te, 'Start');
-    const finishRaw = (isManual ? getElementText(te, 'ManualFinish') : '') || getElementText(te, 'Finish');
     const parseTaskDate = (raw: string): string | undefined => xmlTaskDate(raw, timeRule, isHour);
-    const sourceStart = parseTaskDate(startRaw);
-    const sourceFinish = parseTaskDate(finishRaw);
+    const regularStart = parseTaskDate(getElementText(te, 'Start'));
+    const regularFinish = parseTaskDate(getElementText(te, 'Finish'));
+    const manualAnchors = isManual
+      ? manualAnchorPair(parseTaskDate(getElementText(te, 'ManualStart')), parseTaskDate(getElementText(te, 'ManualFinish')))
+      : undefined;
+    const sourceStart = manualAnchors?.start ?? regularStart;
+    const sourceFinish = manualAnchors?.finish ?? regularFinish;
     const start = sourceStart ?? localTodayIso();
     const finish = sourceFinish ?? localTodayIso();
+    if (manualAnchors && regularStart !== undefined && regularStart !== manualAnchors.start) {
+      workOriginByTaskId.set(id, regularStart);
+    }
     if (sourceStart === undefined) missingDates.start.add(id);
     if (sourceFinish === undefined) missingDates.finish.add(id);
 
@@ -434,8 +448,8 @@ export function readMSPDI(content: string): ImportResult {
       const earlyStartRaw = getElementText(te, 'EarlyStart');
       const earlyFinishRaw = getElementText(te, 'EarlyFinish');
       const recorded = buildRecordedTime({
-        start: parseTaskDate(earlyStartRaw) ?? sourceStart,
-        finish: parseTaskDate(earlyFinishRaw) ?? sourceFinish,
+        start: parseTaskDate(earlyStartRaw) ?? regularStart,
+        finish: parseTaskDate(earlyFinishRaw) ?? regularFinish,
         lateStart: parseTaskDate(getElementText(te, 'LateStart')),
         lateFinish: parseTaskDate(getElementText(te, 'LateFinish')),
         totalFloat: slackDays(getElementText(te, 'TotalSlack')),
@@ -667,9 +681,10 @@ export function readMSPDI(content: string): ImportResult {
             kind: type === 2 ? 'actual' : 'remaining',
           });
         }
-        if (items.length > 0 && task.time.scheduleStart) {
+        const workOrigin = workOriginByTaskId.get(taskId) ?? task.time.scheduleStart;
+        if (items.length > 0 && workOrigin) {
           const periods = absoluteItemsToContourPeriods(
-            engineForTask(task), parseInstant(task.time.scheduleStart), items,
+            engineForTask(task), parseInstant(workOrigin), items,
           );
           const hasWork = periods.some(p => p.workMinutes > 0);
           const informative = periods.length > 1 || contour === MSPDI_WORKCONTOUR_CONTOURED;
@@ -679,6 +694,10 @@ export function readMSPDI(content: string): ImportResult {
     }
   }
   attachContours(taskById, contoursByTaskId);
+  for (const [taskId, origin] of workOriginByTaskId) {
+    const task = taskById.get(taskId);
+    if (task?.timephasedContours) task.timephasedStartAnchor = origin;
+  }
   reconstructResourceIds(tasks, assignments);
 
   const baselines: Baseline[] = [];

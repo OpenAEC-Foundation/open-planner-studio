@@ -116,6 +116,10 @@ function lagFields(seq: Sequence, minutesPerLagDay: number): { linkLag: number; 
   return { linkLag: record[1] * 10, lagFormat: 7, ...(days !== 0 ? { record } : {}) };
 }
 
+function manualWorkOrigin(task: Task): string | undefined {
+  return task.manuallyScheduled ? task.timephasedStartAnchor || undefined : undefined;
+}
+
 function dateTimeXmlText(iso: string): string {
   return escapeXml(toXmlDateTime(iso));
 }
@@ -454,7 +458,7 @@ export function writeMSPDIWithReport(
     if (mspType && !isSummary) {
       lines.push(`${indent(3)}<EffortDriven>${mspType.effortDriven ? 1 : 0}</EffortDriven>`);
     }
-    lines.push(`${indent(3)}<Start>${dateTimeXmlText(shownStart(task))}</Start>`);
+    lines.push(`${indent(3)}<Start>${dateTimeXmlText(manualWorkOrigin(task) ?? shownStart(task))}</Start>`);
     lines.push(`${indent(3)}<Finish>${dateTimeXmlText(shownFinish(task))}</Finish>`);
     lines.push(`${indent(3)}<WBS>${escapeXml(task.wbsCode)}</WBS>`);
     lines.push(`${indent(3)}<OutlineLevel>${depthById.get(task.id) ?? 1}</OutlineLevel>`);
@@ -610,10 +614,11 @@ export function writeMSPDIWithReport(
         : taskDurationUnit(task) === 'hours' ? (task.time.durationMinutes ?? 0) * a.unitsPerDay
           : task.time.scheduleDuration * a.unitsPerDay * workHpd * 60;
       const taskContour = task ? contourOf(task, a) : undefined;
-      const dayItems = task && taskContour && computedStart(task)
+      const workOrigin = task ? manualWorkOrigin(task) ?? computedStart(task) : '';
+      const dayItems = task && taskContour && workOrigin
         ? contourPeriodsToDayItems(
           engineForTask(task), resolveCalendar(task.calendarId, resourceCalendars, calendar),
-          parseInstant(computedStart(task)), taskContour.periods,
+          parseInstant(workOrigin), taskContour.periods,
         )
         : [];
 
