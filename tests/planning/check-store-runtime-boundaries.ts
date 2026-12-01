@@ -97,6 +97,71 @@ try {
   rmSync(brokenRoot, { recursive: true, force: true });
 }
 
+// 4. Cross-slice veld-mutatie in een slicebestand wordt gemeld (directe write).
+const xmutRoot = fixture({
+  'src/state/slices/alphaSlice.ts': [
+    'export interface AlphaSlice { alpha: number; doIt: () => void; }',
+    'export const createAlphaSlice = (set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => set((s: any) => { s.beta = 1; }),',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { beta: number; }\n',
+});
+try {
+  const xmut = run(xmutRoot);
+  const output = `${xmut.stdout}${xmut.stderr}`;
+  ok('4 directe cross-slice write in een slicebestand geeft exit ongelijk aan nul', xmut.status !== 0, output.trim());
+  ok('4a rapport noemt het slicebestand', output.includes('src/state/slices/alphaSlice.ts'), output.trim());
+  ok('4b rapport noemt het gemuteerde veld en de eigenaar',
+    output.includes("'beta'") && output.includes('src/state/slices/betaSlice.ts'), output.trim());
+} finally {
+  rmSync(xmutRoot, { recursive: true, force: true });
+}
+
+// 5. Dezelfde poort catcht Object.assign op een veld van een andere slice.
+const assignRoot = fixture({
+  'src/state/slices/alphaSlice.ts': [
+    'export interface AlphaSlice { alpha: number; doIt: () => void; }',
+    'export const createAlphaSlice = (set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => set((s: any) => { Object.assign(s.beta, { x: 1 }); }),',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { beta: { x: number }; }\n',
+});
+try {
+  const assign = run(assignRoot);
+  const output = `${assign.stdout}${assign.stderr}`;
+  ok('5 Object.assign op een cross-slice veld wordt gemeld',
+    assign.status !== 0 && output.includes('src/state/slices/alphaSlice.ts') && output.includes("'beta'"), output.trim());
+} finally {
+  rmSync(assignRoot, { recursive: true, force: true });
+}
+
+// 6. Een gedeelde helper buiten src/state/slices mag het veld wel muteren.
+const helperRoot = fixture({
+  'src/state/alphaHelper.ts': [
+    'export function bumpBeta(s: { beta: number }): void { s.beta = 1; }',
+  ].join('\n'),
+  'src/state/slices/alphaSlice.ts': [
+    "import { bumpBeta } from '../alphaHelper';",
+    'export interface AlphaSlice { alpha: number; doIt: () => void; }',
+    'export const createAlphaSlice = (set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => set((s: any) => { bumpBeta(s); }),',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { beta: number; }\n',
+});
+try {
+  const helper = run(helperRoot);
+  ok('6 veld-logica in een gedeelde helper buiten de slices blijft toegestaan', helper.status === 0,
+    `${helper.stdout}${helper.stderr}`.trim());
+} finally {
+  rmSync(helperRoot, { recursive: true, force: true });
+}
+
 if (diffs.length === 0) {
   console.log(`OK: store-runtime-grenzen — ${checks} checks groen`);
 } else {

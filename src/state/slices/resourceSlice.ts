@@ -3,7 +3,8 @@ import type { WorkCalendar } from '@/types/calendar';
 import type { TimephasedContourPeriod } from '@/types/task';
 import { generateId } from '@/utils/id';
 import { sameValue } from '@/utils/sameValue';
-import { syncProjectCalendar } from '../syncProjectCalendar';
+import { promoteCalendarToProject, setProjectCalendarId, syncProjectCalendar } from '../syncProjectCalendar';
+import { setTaskTypesVisible } from '../projectPatch';
 import {
   clearTimephasedWindow, clearLevelingGaps, taskCalendarHoursPerDay, taskWorkMinutesOf, hourInputFinishBasis,
 } from '@/utils/taskDefaults';
@@ -185,7 +186,7 @@ export const createResourceSlice: AppSliceFactory<ResourceSlice> = (runtime) => 
       const sequence = s.nextHistorySequence;
       runtime.beginUndoable(s);
       const settled = commitTrianglePlan(task, s.assignments, plan);
-      s.taskTypesVisible = true;
+      setTaskTypesVisible(s, true);
       if (settled.durationChanged) lostTimephasedGuidance = settleDurationAftermath(task, s, oldWorkMinutes, finishBasis);
       runtime.finishMutation(s, { stale: settled.durationChanged });
       edit = { sequence, taskId: task.id, assignmentId };
@@ -331,10 +332,7 @@ export const createResourceSlice: AppSliceFactory<ResourceSlice> = (runtime) => 
       }
       if (s.project.calendarId === id) {
         const fallback = s.calendars[0];
-        if (fallback) {
-          s.project.calendarId = fallback.id;
-          s.calendar = fallback;
-        }
+        if (fallback) promoteCalendarToProject(s, fallback);
       }
       syncProjectCalendar(s);
       const settled = settleCalendarLibraryChange(s, k2);
@@ -369,9 +367,9 @@ export const createResourceSlice: AppSliceFactory<ResourceSlice> = (runtime) => 
         }
       }
       if (ids.has(projectCalendarId)) {
-        s.project.calendarId = projectCalendarId;
+        setProjectCalendarId(s, projectCalendarId);
       } else if (calendars[0]) {
-        s.project.calendarId = calendars[0].id;
+        setProjectCalendarId(s, calendars[0].id);
       }
       syncProjectCalendar(s);
       const settled = settleCalendarLibraryChange(s, k2);

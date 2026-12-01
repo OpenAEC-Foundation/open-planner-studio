@@ -30,7 +30,9 @@ import type { WbsTemplate } from '@/utils/wbsTemplates';
 import {
   detachFromParent, attachToParent, isSelfOrDescendant, removeTaskSubtrees, siblingIds,
 } from '@/state/taskTree';
-import { selectNeighbourAfterRemoval } from '@/state/selectionAfterRowChange';
+import { selectNeighbourAfterRemoval, selectSingleTask } from '@/state/selectionAfterRowChange';
+import { setPendingPhaseAssignmentQuestion } from '@/state/uiFields';
+import { setTaskTypesVisible, touchProjectStatusDate } from '@/state/projectPatch';
 import { hasMilestoneBlockingAssignments, milestoneRefusal } from '@/engine/taskMilestoneTransition';
 import { refusalNotice, refusedNamesLine, refusedSetKey } from '@/state/refusalNotice';
 import { headerTransfers, planDissolve } from '@/state/dissolveTasks';
@@ -512,10 +514,7 @@ function commitProgressEdit(
   runtime.beginUndoable(s, opts);
   const progressWork = captureProgressWork(task, s);
   const { task: updated, statusDateToday } = plan.change;
-  if (statusDateToday) {
-    s.project.statusDate = statusDateToday;
-    s.project.modifiedAt = new Date().toISOString();
-  }
+  if (statusDateToday) touchProjectStatusDate(s, statusDateToday);
   task.time = updated.time;
   task.status = updated.status;
   if (task.splitGaps !== updated.splitGaps) task.splitGaps = updated.splitGaps;
@@ -582,7 +581,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
   const askPhaseAssignments: AskPhaseAssignments = (question, onChoice, recheck) => {
     pendingPhaseChoice = onChoice;
     recheckPhaseQuestion = recheck;
-    set((s) => { s.ui.pendingPhaseAssignmentQuestion = question; });
+    set((s) => { setPendingPhaseAssignmentQuestion(s, question); });
   };
 
   const writeProgress = (
@@ -613,7 +612,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
     const recheck = recheckPhaseQuestion;
     pendingPhaseChoice = null;
     recheckPhaseQuestion = null;
-    set((s) => { s.ui.pendingPhaseAssignmentQuestion = null; });
+    set((s) => { setPendingPhaseAssignmentQuestion(s, null); });
     if (choice === null || !run) return;
     if (JSON.stringify(recheck?.() ?? null) !== JSON.stringify(asked)) {
       get().notify(refusalNotice({ messageKey: 'notifications.phaseQuestionOutdated', dedupeKey: 'phase-question-outdated' }));
@@ -676,7 +675,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
       const madeHours = settleNewTaskMeasure(task, s.project, partial.time?.durationUnit !== undefined, effHoursPerDay(effectiveNewTaskCalendar));
       seedNewHourTaskFinish(task, madeHours ? undefined : partial.time, effectiveNewTaskCalendar);
       Object.assign(task, normalizeTaskDates(task, s));
-      if (partial.workRule !== undefined) s.taskTypesVisible = true;
+      if (partial.workRule !== undefined) setTaskTypesVisible(s, true);
 
       if (anchorTask) {
         const anchorIdx = s.tasks.findIndex(t => t.id === anchorTask.id);
@@ -784,7 +783,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
       settleProgressWork(task, s.assignments, progressWork);
       if ('workRule' in updates && task.workRule !== workRule) {
         if (settleRuleChange(task, s.assignments, s, workRule).durationUnitChanged) keepsRecordedMode = false;
-        if (workRule !== undefined) s.taskTypesVisible = true;
+        if (workRule !== undefined) setTaskTypesVisible(s, true);
       }
       reconcileP6SuspendResume(task);
       if (calendarChanged) {
@@ -807,7 +806,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
       if (!task || task.workRule === rule) return;
       runtime.beginUndoable(s);
       const { durationUnitChanged } = settleRuleChange(task, s.assignments, s, rule);
-      s.taskTypesVisible = true;
+      setTaskTypesVisible(s, true);
       runtime.finishMutation(s, { stale: durationUnitChanged });
     });
     get().recomputeResourceLoad();
@@ -1142,10 +1141,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
       skippedRelations = insertRemappedRelations(s, template.sequences, idMap);
       assignInsertedWbsCodes(s, idMap.values());
 
-      if (newRootId) {
-        s.selectedTaskIds = [newRootId];
-        s.activeTaskId = newRootId;
-      }
+      if (newRootId) selectSingleTask(s, newRootId);
       settlePhaseTransitions(s, phasePlan.transitions, outcome, opts);
       runtime.finishMutation(s, { stale: true });
     });
@@ -1188,8 +1184,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
       runtime.beginUndoable(s);
       if (!s.project.statusDate && opts?.today
         && plan.rows.some(row => row.outcome === 'apply' && row.plannedTask && hasRecordedProgress(row.plannedTask.time))) {
-        s.project.statusDate = opts.today;
-        s.project.modifiedAt = new Date().toISOString();
+        touchProjectStatusDate(s, opts.today);
         statusDateToday = opts.today;
       }
       for (const row of plan.rows) {

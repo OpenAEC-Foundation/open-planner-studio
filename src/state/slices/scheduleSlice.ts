@@ -19,9 +19,10 @@ import {
 import { markScheduleStale } from '../transaction';
 import { restoreSnapshot, createSnapshot } from '../snapshot';
 import {
-  SCHEDULE_SHIFT_NOTICE_KEY, canUndoScheduleShift, previousSolveBasis, scheduleShiftNotice,
+  canUndoScheduleShift, dismissScheduleShiftNotification, previousSolveBasis, scheduleShiftNotice,
   type ScheduleShift,
 } from '../scheduleShift';
+import { setShowScheduleShiftPanel } from '../uiFields';
 import { buildShiftReport } from '@/engine/scheduler/shiftExplanation';
 import { scheduleFailedNotice } from '../scheduleErrorNotice';
 import { HOST_EVENTS } from '@/services/extensionEvents';
@@ -148,7 +149,7 @@ export const createScheduleSlice: AppSliceFactory<ScheduleSlice> = (runtime) => 
     if (!after.cpmResult || after.cpmResult.error) {
       set((s) => {
         s.scheduleShift = null;
-        s.ui.notifications = s.ui.notifications.filter(n => n.dedupeKey !== SCHEDULE_SHIFT_NOTICE_KEY);
+        dismissScheduleShiftNotification(s);
       });
       return;
     }
@@ -175,9 +176,7 @@ export const createScheduleSlice: AppSliceFactory<ScheduleSlice> = (runtime) => 
         historyEventId,
         refreshedHistoryEvent: historyEventId === null && before.scheduleStale && !before.datesAsRecorded,
       };
-      if (report.tasks.length === 0) {
-        s.ui.notifications = s.ui.notifications.filter(n => n.dedupeKey !== SCHEDULE_SHIFT_NOTICE_KEY);
-      }
+      if (report.tasks.length === 0) dismissScheduleShiftNotification(s);
     });
     if (report.tasks.length > 0) get().notify(scheduleShiftNotice(report));
   },
@@ -197,8 +196,8 @@ export const createScheduleSlice: AppSliceFactory<ScheduleSlice> = (runtime) => 
     }
     set((s) => {
       s.scheduleShift = null;
-      s.ui.showScheduleShiftPanel = false;
-      s.ui.notifications = s.ui.notifications.filter(n => n.dedupeKey !== SCHEDULE_SHIFT_NOTICE_KEY);
+      setShowScheduleShiftPanel(s, false);
+      dismissScheduleShiftNotification(s);
     });
     get().recomputeViewRows();
   },

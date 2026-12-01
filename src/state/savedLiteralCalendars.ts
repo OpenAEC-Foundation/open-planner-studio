@@ -30,3 +30,10 @@ export function mergeLiteralCalendarIds(current: string[] | null, add: readonly 
   const extra = [...new Set(add ?? [])].filter(id => !(current ?? []).includes(id));
   return extra.length === 0 ? current : [...(current ?? []), ...extra];
 }
+
+export function mergeProjectLiteralCalendarIds(
+  s: { ifcLiteralCalendarIds: string[] | null },
+  ids: readonly string[] | null | undefined,
+): void {
+  s.ifcLiteralCalendarIds = mergeLiteralCalendarIds(s.ifcLiteralCalendarIds, ids);
+}

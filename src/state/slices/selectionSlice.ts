@@ -6,6 +6,7 @@ import type { TaskAssignmentResourceKind } from '@/types/taskGrid';
 import { subtreeCollector } from '@/state/taskTree';
 import { generateId } from '@/utils/id';
 import { baseList } from '@/state/immerDraft';
+import { rememberSelectionAnchor, setGridActiveRowKey, setSelectionAnchor } from '../uiFields';
 import {
   assignInsertedWbsCodes, insertRemappedRelations, normalizeInsertedBranch, notifyAssignmentsSkipped, notifyReferencesCleared,
   notifyRelationsSkipped,
@@ -83,9 +84,7 @@ export function liveSelectionAnchor(s: AnchorState): StoredSelectionAnchor | nul
 }
 
 function rememberAnchor(s: AnchorState, anchor: SelectionAnchor | null, selection: readonly string[]): void {
-  s.ui.selectionAnchor = anchor
-    ? { rowKey: anchor.rowKey, taskIds: [...anchor.taskIds], selection }
-    : null;
+  rememberSelectionAnchor(s, anchor, selection);
 }
 
 type ShiftState = AnchorState & {
@@ -131,7 +130,7 @@ export const createSelectionSlice: AppSliceFactory<SelectionSlice> = (runtime) =
       const anchor = range ? shiftAnchor(s) : null;
       const rangeIds = anchor ? shiftRange(s.viewRows, anchor, id, clicked, row?.rowKey) : null;
       s.activeTaskId = id;
-      if (row?.rowKey !== undefined) s.ui.gridActiveRowKey = row.rowKey;
+      if (row?.rowKey !== undefined) setGridActiveRowKey(s, row.rowKey);
       if (anchor && rangeIds) {
         const next = [...rangeIds];
         s.selectedTaskIds = next;
@@ -150,7 +149,7 @@ export const createSelectionSlice: AppSliceFactory<SelectionSlice> = (runtime) =
     set((s) => {
       s.selectedTaskIds = [];
       s.activeTaskId = null;
-      s.ui.selectionAnchor = null;
+      setSelectionAnchor(s, null);
     }),
 
   selectAllTasks: () =>

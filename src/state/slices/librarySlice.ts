@@ -11,7 +11,7 @@ import { sameValue } from '@/utils/sameValue';
 import { nextFreePaletteColor } from '@/engine/renderer/resourcePalette';
 import { loadLibrary, saveLibrary, stripLibraryOrigins, bumpPool, makeOrigin, copyCalendarToProject, copyResourceToProject, diffCalendarVsPool, diffResourceVsPool, applyCalendarUpdate, applyResourceUpdate, resourceUpdateBlocked, writePoolIFC, isPoolNewer, computeCalendarHash, computeResourceHash, classifyCalendarOnOpen, classifyResourceOnOpen, matchByName, normalizePoolShape, resolveUniqueCompanyName, isReservedCompanyId, isSafeFileCompanyId, buildDemoLibrarySeed, migrateDemoLibrarySeed, DEMO_COMPANY_ID, DEMO_LIBRARY_SEED_VERSION, CALENDAR_DIFF_FIELDS as CALENDAR_DIFF_FIELDS_LOCAL, RESOURCE_DIFF_FIELDS as RESOURCE_DIFF_FIELDS_LOCAL } from '@/services/library';
 import { markScheduleStale } from '../transaction';
-import { refreshProjectCalendarCache, syncProjectCalendar } from '../syncProjectCalendar';
+import { refreshProjectCalendarCache, resetProjectCalendarCache, syncProjectCalendar } from '../syncProjectCalendar';
 import { appLog } from '@/services/debug/appLog';
 import { runInScratchDocument } from '../runtime/scratchDocument';
 import { restoreTimephasedLossNoticeClaims, snapshotTimephasedLossNoticeClaims } from '../timephasedLossNotice';
@@ -32,6 +32,10 @@ import { snapshotOfPayload, type Snapshot } from '../snapshot';
 import { capturePayload, hydratePayload, type DocumentPayload } from '../documentContract';
 import { materializeLibraryBoundary, recountShiftedAfterLibraryRefresh } from '../documentActivation';
 import { markDocumentEdited } from '@/state/documentEdited';
+import { appendCalendar, appendResource, assignRecordedDates, replaceResources } from '../collectionFields';
+import { bindProjectCompany, clearProjectCompany, renameBoundProjectCompany } from '../projectCompanyBinding';
+import { applyActivationResults } from '../documentActivation';
+import { applyDerivedResults } from '../viewRows';
 import {
   applyCalendarLibraryChange, mergeCalendarLibrarySettle, notifyCalendarLibrarySettle, NO_CALENDAR_LIBRARY_SETTLE,
 } from '../calendarTasks';
@@ -207,7 +211,7 @@ function recountRecordedShift(set: LibrarySliceSet, get: LibrarySliceGet, docume
   set((s) => {
     for (const [id, recorded] of updates) {
       if (id === s.activeDocumentId) {
-        s.recordedDates = castDraft(recorded);
+        assignRecordedDates(s, recorded);
         continue;
       }
       const doc = s.documents.find((d) => d.id === id);
@@ -277,7 +281,7 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
       if (!c) return;
       c.name = name.trim() || c.name;
       if (s.pools[id]) s.pools[id].companyName = c.name;
-      if (s.project.companyId === id) s.project.companyName = c.name;
+      renameBoundProjectCompany(s, id, c.name);
       for (const d of s.documents) {
         if (d.payload?.project.companyId !== id) continue;
         d.payload.project = { ...d.payload.project, companyName: c.name };
@@ -294,8 +298,7 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
       delete s.pools[id];
       if (s.defaultCompanyId === id) s.defaultCompanyId = s.companies[0].id;
       if (s.project.companyId === id) {
-        s.project.companyId = undefined;
-        s.project.companyName = undefined;
+        clearProjectCompany(s);
         stripLibraryOrigins(s, id);
         refreshProjectCalendarCache(s);
       }
@@ -486,9 +489,7 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
       const previous = s.project.companyId;
       const isRebind = !!previous && previous !== companyId;
       if (isRebind) runtime.beginUndoable(s);
-      s.project.companyId = company.id;
-      s.project.companyName = company.name;
-      s.project.modifiedAt = new Date().toISOString();
+      bindProjectCompany(s, company);
       if (isRebind) {
         stripLibraryOrigins(s, previous);
         refreshProjectCalendarCache(s);
@@ -514,7 +515,7 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
         return;
       }
       runtime.beginUndoable(s);
-      s.calendars = [...s.calendars, copy.calendar];
+      appendCalendar(s, copy.calendar);
       markDocumentEdited(s);
       result = { added: true, calendarId: copy.calendar.id };
       runtime.finishMutation(s);
@@ -541,9 +542,9 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
       }
       runtime.beginUndoable(s);
       if (copy.travelingCalendar && !copy.travelingCalendar.reused) {
-        s.calendars = [...s.calendars, copy.travelingCalendar.calendar];
+        appendCalendar(s, copy.travelingCalendar.calendar);
       }
-      s.resources = [...s.resources, copy.resource];
+      appendResource(s, copy.resource);
       result = { added: true, resourceId: copy.resource.id };
       runtime.finishMutation(s);
     });
@@ -636,10 +637,7 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
     set((s) => {
       s.pools[companyId] = normalized;
       hydratePayload(s, activation.payload);
-      s.viewRows = [...activation.viewRows];
-      s.resourceLoadResult = activation.resourceLoadResult;
-      s.ui.showLibraryLinkDialog = activation.signals.showLibraryLinkDialog;
-      s.ui.libraryRefreshNotice = activation.signals.libraryRefreshNotice;
+      applyActivationResults(s, activation);
       if (activation.invalidateRedoScope) invalidateDocumentRedo(s, s.activeDocumentId);
     });
     notifyCalendarLibrarySettle(get().notify, get().activeDocumentId, activation.workRuleSettle);
@@ -669,10 +667,7 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
       s.companies.push(company);
       s.pools[id] = normalized;
       hydratePayload(s, activation.payload);
-      s.viewRows = [...activation.viewRows];
-      s.resourceLoadResult = activation.resourceLoadResult;
-      s.ui.showLibraryLinkDialog = activation.signals.showLibraryLinkDialog;
-      s.ui.libraryRefreshNotice = activation.signals.libraryRefreshNotice;
+      applyActivationResults(s, activation);
       if (activation.invalidateRedoScope) invalidateDocumentRedo(s, s.activeDocumentId);
     });
     notifyCalendarLibrarySettle(get().notify, get().activeDocumentId, activation.workRuleSettle);
@@ -697,8 +692,7 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
     if (changed === 0) return 0;
     set((s) => {
       hydratePayload(s, activation.payload);
-      s.viewRows = [...activation.viewRows];
-      s.resourceLoadResult = activation.resourceLoadResult;
+      applyDerivedResults(s, activation);
       if (activation.invalidateRedoScope) invalidateDocumentRedo(s, s.activeDocumentId);
     });
     notifyCalendarLibrarySettle(get().notify, get().activeDocumentId, activation.workRuleSettle);
@@ -747,7 +741,7 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
         const docChanged = cals.calChanged + ress.resChanged;
         invalidateDocumentRedo(s, s.activeDocumentId);
         if (docChanged > 0) {
-          if (ress.resChanged > 0) s.resources = ress.items;
+          if (ress.resChanged > 0) replaceResources(s, ress.items);
           if (cals.calChanged > 0) {
             activeSettle = applyCalendarLibraryChange(s, (d) => {
               d.calendars = cals.items;
@@ -888,10 +882,9 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
     set((s) => {
       if (!s.project.companyId) return;
       runtime.beginUndoable(s);
-      s.project.companyId = undefined;
-      s.project.companyName = undefined;
+      clearProjectCompany(s);
       stripLibraryOrigins(s);
-      s.calendar = s.calendars.find((c) => c.id === s.project.calendarId) ?? { ...s.calendar };
+      resetProjectCalendarCache(s);
       runtime.finishMutation(s);
     });
     get().recomputeResourceLoad();

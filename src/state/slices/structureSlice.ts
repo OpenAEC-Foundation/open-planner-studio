@@ -5,6 +5,7 @@ import type { CustomTaskType, CustomTaskTypeDraft } from '@/types/taskType';
 import { enteringDocument } from '@/services/taskTypes/customTaskTypeColors';
 import { generateId } from '@/utils/id';
 import { rewriteDocumentHistorySnapshots } from '../sessionHistory';
+import { pruneViewGroupSort } from '../viewArrangement';
 import type { Snapshot } from '../snapshot';
 import type { AppState } from '../appStore';
 import type { AppSliceFactory } from './types';
@@ -133,8 +134,7 @@ export const createStructureSlice: AppSliceFactory<StructureSlice> = (runtime) =
       for (const task of s.tasks) {
         if (task.activityCodes && id in task.activityCodes) delete task.activityCodes[id];
       }
-      s.view.group = s.view.group.filter(g => !(g.field.src === 'activityCode' && g.field.typeId === id));
-      s.view.sort = s.view.sort.filter(g => !(g.field.src === 'activityCode' && g.field.typeId === id));
+      pruneViewGroupSort(s, f => f.src === 'activityCode' && f.typeId === id);
       runtime.finishMutation(s);
     });
     get().recomputeViewRows();
@@ -235,8 +235,7 @@ export const createStructureSlice: AppSliceFactory<StructureSlice> = (runtime) =
       for (const task of s.tasks) {
         if (task.customFields && id in task.customFields) delete task.customFields[id];
       }
-      s.view.group = s.view.group.filter(g => !(g.field.src === 'customField' && g.field.defId === id));
-      s.view.sort = s.view.sort.filter(g => !(g.field.src === 'customField' && g.field.defId === id));
+      pruneViewGroupSort(s, f => f.src === 'customField' && f.defId === id);
       runtime.finishMutation(s);
     });
     get().recomputeViewRows();

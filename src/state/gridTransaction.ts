@@ -31,6 +31,8 @@ import { notifyTimephasedLoss } from './timephasedLossNotice';
 import { startEditNotifications, type StartEditNotice } from './startConstraintNotice';
 import { predecessorDrivenTaskIds } from '@/engine/startEditConstraint';
 import { markDateMutation, snapshotsEqual } from './transaction';
+import { setTaskTypesVisible } from './projectPatch';
+import { applyDerivedResults } from './viewRows';
 import {
   captureCalendarChange, captureTriangle, remainingMinutesOf, settleAssignmentPlan, settleCalendarChange,
   settleDurationAftermath, settleDurationEdit, settleRuleChange, settleWorkEdit, type AssignmentSettleOp,
@@ -400,7 +402,7 @@ function applyAssignmentSet(
         if (!live) continue;
         const result = settleWorkEdit(task, state.assignments, state, live.id, w);
         if (result?.durationChanged) durationChanged = true;
-        if (result) state.taskTypesVisible = true;
+        if (result) setTaskTypesVisible(state, true);
       }
     }
     if (durationChanged) {
@@ -671,7 +673,7 @@ function applyCellEdits(
       if (settleRuleChange(state.tasks[taskIndex], state.assignments, state, state.tasks[taskIndex].workRule).durationUnitChanged) {
         scheduleStale = true;
       }
-      state.taskTypesVisible = true;
+      setTaskTypesVisible(state, true);
     }
   }
   if (changed && scheduleStale) markDateMutation(state);
@@ -1056,8 +1058,7 @@ function commitPreparedAgainstStore(
       set(state => {
         if (state.activeDocumentId !== prepared.documentId) throw new Error('Het actieve document is gewijzigd');
         restoreSnapshot(state, prepared.after);
-        state.viewRows = [...prepared.derivedAfter.viewRows];
-        state.resourceLoadResult = prepared.derivedAfter.resourceLoadResult;
+        applyDerivedResults(state, prepared.derivedAfter);
         markDocumentEdited(state);
         if (recordHistory) {
           recordDocumentDataHistoryDelta(

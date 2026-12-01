@@ -39,7 +39,8 @@ import {
   documentFileFilters, fileNameWithFormat, formatOfName, IFCX_NAME_MISMATCH_NOTICE, ifcxInputWithoutXerArchive, nameFitsFormat, namesFollowFormat, nameWithFormat,
   outputFormat, saveAsFileFilters, type DocumentFileFormat,
 } from '../../ifcxGuard';
-import { literalCalendarIdsWritten, mergeLiteralCalendarIds, rememberLiteralCalendarsWritten } from '../../savedLiteralCalendars';
+import { literalCalendarIdsWritten, mergeLiteralCalendarIds, mergeProjectLiteralCalendarIds, rememberLiteralCalendarsWritten } from '../../savedLiteralCalendars';
+import { clearKnownTargetFingerprint, clearProjectDirty } from '../../projectPatch';
 import {
   changedKnownTarget, contentLeftToKnownTarget, guardedKnownTarget, stillWrittenKnownTarget, writtenKnownTarget, type KnownTargetState,
 } from '../../knownTargetGuard';
@@ -513,8 +514,8 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         applyDestination(state);
         applyPrepared(state);
         applyKnownTarget(state);
-        state.ifcLiteralCalendarIds = mergeLiteralCalendarIds(state.ifcLiteralCalendarIds, literalIds);
-        if (unchanged) state.isDirty = false;
+        mergeProjectLiteralCalendarIds(state, literalIds);
+        if (unchanged) clearProjectDirty(state);
         return;
       }
       const entry = state.documents.find(document => document.id === documentId);
@@ -868,7 +869,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     forgetKnownTargetFingerprint: (documentId) => {
       set((state) => {
         if (state.activeDocumentId === documentId) {
-          state.knownTargetFingerprint = null;
+          clearKnownTargetFingerprint(state);
           return;
         }
         const entry = state.documents.find(document => document.id === documentId);
@@ -878,7 +879,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     recordLiteralCalendarsWritten: (documentId, ids) => {
       set((state) => {
         if (state.activeDocumentId === documentId) {
-          state.ifcLiteralCalendarIds = mergeLiteralCalendarIds(state.ifcLiteralCalendarIds, ids);
+          mergeProjectLiteralCalendarIds(state, ids);
           return;
         }
         const entry = state.documents.find(document => document.id === documentId);

@@ -22,6 +22,8 @@ import {
   classifyResourceOnOpen,
 } from '@/services/library';
 import { markScheduleStale } from './transaction';
+import { applyDerivedResults } from './viewRows';
+import type { UIState } from './slices/types';
 import type { DocumentPayload } from './documentContract';
 import { isFreshImportOrigin } from './documentContract';
 import { promoteProjectCalendarToLibrary, syncProjectCalendar } from './syncProjectCalendar';
@@ -54,6 +56,30 @@ export interface DocumentActivationMaterialization {
   signals: LibraryBoundarySignals;
   workRuleSettle: CalendarLibrarySettle;
   invalidateRedoScope: boolean;
+}
+
+interface ActivationResultsState {
+  viewRows: ViewRow[];
+  resourceLoadResult: ResourceLoadResult | null;
+  ui: Pick<UIState, 'showLibraryLinkDialog' | 'libraryRefreshNotice'>;
+}
+
+export function applyActivationSignals(
+  s: Pick<ActivationResultsState, 'ui'>,
+  signals: Pick<LibraryBoundarySignals, 'showLibraryLinkDialog' | 'libraryRefreshNotice'>,
+): void {
+  s.ui.showLibraryLinkDialog = signals.showLibraryLinkDialog;
+  s.ui.libraryRefreshNotice = signals.libraryRefreshNotice;
+}
+
+export function applyActivationResults(s: ActivationResultsState, activation: DocumentActivationMaterialization): void {
+  applyDerivedResults(s, activation);
+  applyActivationSignals(s, activation.signals);
+}
+
+export function clearLibraryBoundarySignals(s: Pick<ActivationResultsState, 'ui'>): void {
+  s.ui.showLibraryLinkDialog = false;
+  s.ui.libraryRefreshNotice = null;
 }
 
 function activationPayload(payload: Readonly<DocumentPayload>): DocumentPayload {

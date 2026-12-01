@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { existsSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { dirname, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   location, parse, pathsFor, repositoryRoot, slash, sourceFiles, ts, valueBindings,
@@ -275,8 +275,96 @@ for (const relativeAdapter of ['src/state/batchTransaction.ts', 'src/state/mcpTr
   ts.forEachChild(sourceFile, visit);
 }
 
+const slicesDir = resolve(root, 'src/state/slices');
+const sliceUnitFiles = [...sourceFiles(slicesDir), resolve(root, 'src/state/gridTransaction.ts')].filter(existsSync);
+const sliceKeyOwner = new Map();
+const sliceUnitOfFile = new Map();
+for (const file of sliceUnitFiles) {
+  const sourceFile = parse(file);
+  for (const statement of sourceFile.statements) {
+    if (!ts.isInterfaceDeclaration(statement) || !/Slice$/.test(statement.name.text)) continue;
+    if (!statement.modifiers?.some(modifier => modifier.kind === ts.SyntaxKind.ExportKeyword)) continue;
+    const within = relative(slicesDir, file);
+    const unit = within.includes(sep) ? dirname(file) : file;
+    sliceUnitOfFile.set(file, unit);
+    for (const member of statement.members) {
+      if (ts.isPropertySignature(member) && member.name && ts.isIdentifier(member.name)
+          && !sliceKeyOwner.has(member.name.text)) {
+        sliceKeyOwner.set(member.name.text, unit);
+      }
+    }
+  }
+}
+
+const assignmentOperators = new Set([
+  ts.SyntaxKind.EqualsToken, ts.SyntaxKind.PlusEqualsToken, ts.SyntaxKind.MinusEqualsToken,
+  ts.SyntaxKind.AsteriskEqualsToken, ts.SyntaxKind.SlashEqualsToken, ts.SyntaxKind.PercentEqualsToken,
+  ts.SyntaxKind.AmpersandEqualsToken, ts.SyntaxKind.BarEqualsToken, ts.SyntaxKind.CaretEqualsToken,
+  ts.SyntaxKind.LessThanLessThanEqualsToken, ts.SyntaxKind.GreaterThanGreaterThanEqualsToken,
+  ts.SyntaxKind.GreaterThanGreaterThanGreaterThanEqualsToken,
+]);
+
+function sliceUnitOf(file) {
+  const known = sliceUnitOfFile.get(file);
+  if (known) return known;
+  return relative(slicesDir, file).includes(sep) ? dirname(file) : null;
+}
+
+for (const file of sliceUnitFiles) {
+  const unit = sliceUnitOf(file);
+  if (!unit) continue;
+  const sourceFile = parse(file);
+  const stateRoots = new Set();
+  function registerMutator(argument) {
+    if ((ts.isArrowFunction(argument) || ts.isFunctionExpression(argument)) && argument.parameters.length > 0) {
+      const parameter = argument.parameters[0];
+      if (ts.isIdentifier(parameter.name)) stateRoots.add(parameter.name.text);
+    }
+  }
+  function collectRoots(node) {
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'set'
+        && node.arguments.length > 0) {
+      registerMutator(node.arguments[0]);
+      if (ts.isObjectLiteralExpression(node.arguments[0])) {
+        for (const property of node.arguments[0].properties) {
+          if (ts.isPropertyAssignment(property) && ts.isIdentifier(property.name)
+              && sliceKeyOwner.has(property.name.text) && sliceKeyOwner.get(property.name.text) !== unit) {
+            report(file, sourceFile, property,
+              `slicebestand muteert veld '${property.name.text}' van ${ownPath(sliceKeyOwner.get(property.name.text))} via set({ ... })`);
+          }
+        }
+      }
+    }
+    ts.forEachChild(node, collectRoots);
+  }
+  collectRoots(sourceFile);
+  function visitWrites(node) {
+    let target = null;
+    if (ts.isBinaryExpression(node) && assignmentOperators.has(node.operatorToken.kind)) target = node.left;
+    else if (ts.isDeleteExpression(node)) target = node.expression;
+    else if ((ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node))
+        && (node.operator === ts.SyntaxKind.PlusPlusToken || node.operator === ts.SyntaxKind.MinusMinusToken)) target = node.operand;
+    else if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)
+        && ts.isIdentifier(node.expression.expression) && node.expression.expression.text === 'Object'
+        && node.expression.name.text === 'assign' && node.arguments.length > 0) target = node.arguments[0];
+    if (target && ts.isPropertyAccessExpression(target)) {
+      let inner = target;
+      while (ts.isPropertyAccessExpression(inner.expression)) inner = inner.expression;
+      if (ts.isIdentifier(inner.expression) && stateRoots.has(inner.expression.text)) {
+        const key = inner.name.text;
+        if (sliceKeyOwner.has(key) && sliceKeyOwner.get(key) !== unit) {
+          report(file, sourceFile, node,
+            `slicebestand muteert veld '${key}' van ${ownPath(sliceKeyOwner.get(key))}; gedeelde veld-logica hoort in de owning slice of een helper in src/state/`);
+        }
+      }
+    }
+    ts.forEachChild(node, visitWrites);
+  }
+  visitWrites(sourceFile);
+}
+
 if (violations.length === 0) {
-  console.log(`OK — store-runtimegrenzen bewaakt in ${strictFiles.length} storegebonden modules, ${coreFiles.length} kernmodules, ${saveWorkerFiles.length} modules van de opslagworker, ${headlessMcpFiles.length} modules van de headless MCP-server en ${reached.size} modules die de IFCX-kern bij het draaien laadt.`);
+  console.log(`OK — store-runtimegrenzen bewaakt in ${strictFiles.length} storegebonden modules, ${coreFiles.length} kernmodules, ${saveWorkerFiles.length} modules van de opslagworker, ${headlessMcpFiles.length} modules van de headless MCP-server, ${reached.size} modules die de IFCX-kern bij het draaien laadt en ${sliceUnitFiles.length} slice-units zonder cross-slice veld-mutaties.`);
   process.exit(0);
 }
 

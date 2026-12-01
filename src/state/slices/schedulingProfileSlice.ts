@@ -4,9 +4,10 @@ import type { Project } from '@/types/project';
 import { splitIfcSchemaPatch } from '@/state/ifcSchemaChoice';
 import { countShiftedTasks, type RecordedTime } from '@/engine/scheduler/recordedDates';
 import { applyProjectPatch } from '@/state/projectPatch';
+import { applySchedulingProfileToProject } from '@/state/schedulingProfileDraft';
 import { isLeafTask } from '@/utils/taskHierarchy';
 import {
-  copyProfile, hasValidProfileName, normalizeOptions, normalizeProfile, sameSettings, type SchedulingSettingsDraft,
+  hasValidProfileName, normalizeOptions, normalizeProfile, sameSettings, type SchedulingSettingsDraft,
 } from '@/state/schedulingProfileDraft';
 
 type SchedulingSettings = SchedulingSettingsDraft;
@@ -45,9 +46,7 @@ export const createSchedulingProfileSlice: AppSliceFactory<SchedulingProfileSlic
     set((s) => {
       runtime.beginUndoable(s, { label: hasMetadata ? 'Projectinfo' : 'Rekenprofiel' });
       if (hasMetadata) clampedAnchors = applyProjectPatch(s, metadata).clampedAnchors;
-      s.project.schedulingProfile = profile ? { ...copyProfile(profile), name: profile.name.trim() } : undefined;
-      s.project.schedulingOptions = options;
-      s.project.modifiedAt = new Date().toISOString();
+      applySchedulingProfileToProject(s, profile, options);
       runtime.finishMutation(s, { stale: true });
     });
     get().runCPM({ withinEvent: true });

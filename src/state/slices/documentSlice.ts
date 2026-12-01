@@ -1,4 +1,3 @@
-import { SCHEDULE_SHIFT_NOTICE_KEY } from '../scheduleShift';
 import type { PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import { minuteModelTransition, minuteModelNotice, recordMinuteModelTransition, type MinuteModelTransition } from '../minuteModelTransition';
 import { captureRecordedDates } from '@/engine/scheduler/recordedDates';
@@ -43,7 +42,10 @@ import type { IFCSaveSource } from '../ifcSaveInput';
 import { withXerArchiveIssueNotice } from '../xerArchiveIssueNotice';
 import { ifcxModelSession } from '@/services/ifc/ifcxModelSession';
 import { scheduleFailedNotice } from '../scheduleErrorNotice';
-import { clearRefusals } from '../refusalNotice';
+import { resetDocumentScopedUI } from '../documentScopedUi';
+import { applyActivationResults } from '../documentActivation';
+import { setSavingBeforeClose } from '../uiFields';
+import { setProjectAutoSave } from '../projectPatch';
 import type { DocumentContentRef, DocumentSaveState } from '../documentSaveState';
 import {
   mergeCalendarLibrarySettle, notifyCalendarLibrarySettle, NO_CALENDAR_LIBRARY_SETTLE, type CalendarLibrarySettle,
@@ -60,26 +62,9 @@ interface DocumentEntry {
   changedOnDisk?: true;
 }
 
-function resetDocumentScopedUI(s: AppState): void {
-  s.ui.showTaskDialog = false;
-  s.ui.editingTaskId = null;
-  s.ui.selectionAnchor = null;
-  s.ui.pendingRelationAssign = null;
-  s.ui.showLibraryLinkDialog = false;
-  s.ui.libraryRefreshNotice = null;
-  s.ui.showProgressImportDialog = false;
-  s.ui.pendingPhaseAssignmentQuestion = null;
-  clearRefusals(s.ui);
-  s.scheduleShift = null;
-  s.ui.notifications = s.ui.notifications.filter(n => n.dedupeKey !== SCHEDULE_SHIFT_NOTICE_KEY);
-}
-
 function publishActivation(s: AppState, activation: DocumentActivationMaterialization): void {
   hydratePayload(s, activation.payload);
-  s.viewRows = [...activation.viewRows];
-  s.resourceLoadResult = activation.resourceLoadResult;
-  s.ui.showLibraryLinkDialog = activation.signals.showLibraryLinkDialog;
-  s.ui.libraryRefreshNotice = activation.signals.libraryRefreshNotice;
+  applyActivationResults(s, activation);
 }
 
 function announceWorkRuleSettle(
@@ -437,7 +422,7 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     return true;
   },
 
-  waitForSavesBeforeClose: saveWaitWithNotice((shown) => set((s) => { s.ui.savingBeforeClose = shown; })),
+  waitForSavesBeforeClose: saveWaitWithNotice((shown) => set((s) => { setSavingBeforeClose(s, shown); })),
 
   requestCloseDocument: (id) => {
     const saving = get().waitForSavesBeforeClose();
@@ -481,7 +466,7 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
   },
 
   setAutoSaveToFile: (enabled) => {
-    set((s) => { s.autoSaveToFile = enabled; });
+    set((s) => { setProjectAutoSave(s, enabled); });
   },
 
   markAutoSaveVersionSaved: (document, source, prepared, written = null, writtenName) => {
