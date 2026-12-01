@@ -431,6 +431,7 @@ interface ObserveMergeBaseline {
 export interface MergeWriteOptions {
   readonly checkRename: true;
   readonly prepareRenameBaseline?: true;
+  readonly sourceScan?: { readonly bytes: Uint8Array; readonly index: StepIndex; readonly classification: Classification };
   readonly verifiedRename?: (prepared: PreparedIfcWrite, index: StepIndex, classification: Classification) => void;
 }
 
@@ -473,8 +474,9 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   const rename = options && 'checkRename' in options ? options : undefined;
   const baseline = IFC_MERGE_COMPARISON && options && !('checkRename' in options) ? options : undefined;
   const verified = baseline && 'verified' in baseline ? baseline.verified : undefined;
-  const index = verified ? new StepIndex({ ...verified.data, bytes: source.bytes }) : scanForeignStep(source.bytes);
-  const cls = verified?.classification ?? classify(index);
+  const sourceScan = rename?.sourceScan?.bytes === source.bytes ? rename.sourceScan : undefined;
+  const index = sourceScan?.index ?? (verified ? new StepIndex({ ...verified.data, bytes: source.bytes }) : scanForeignStep(source.bytes));
+  const cls = sourceScan?.classification ?? verified?.classification ?? classify(index);
   index.cachePlanningArgs(cls.classes);
   assertSameSource(index, cls, source);
   // Stuk 1: de canon is dezelfde maat als de verliesbewaking. Ook teruggedraaide bewerkingen

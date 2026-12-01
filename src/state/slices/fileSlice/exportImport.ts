@@ -517,6 +517,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       const existing = opened.ref && oneTabPerFile(get().ui.featureFlags, parsed) && readFormatForFile(opened.name).canBeSaveTarget
         ? openTabFor(get(), opened.ref, null, readVersionOf(opened.ref, parsed, opened.version)) : null;
       if (existing !== null) {
+        if (opened.bytes) runtime.scanIfcForSave?.release(opened.bytes);
         switchToOpenDocument(get(), existing);
         await pushRecent(opened.ref, opened.name);
         return;
@@ -901,18 +902,23 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
         if (options?.existingDocument) {
           const launched = options.existingDocument();
           if (launched !== null) {
+            if (opened.bytes) runtime.scanIfcForSave?.release(opened.bytes);
             switchToOpenDocument(get(), launchTabFor(get(), launched, read));
             return;
           }
         } else if (oneTab && opened.ref && readFormatForFile(opened.name).canBeSaveTarget) {
           const existing = openTabFor(get(), opened.ref, options?.lookup ?? null, read);
           if (existing !== null) {
+            if (opened.bytes) runtime.scanIfcForSave?.release(opened.bytes);
             switchToOpenDocument(get(), existing);
             await pushRecent(opened.ref, opened.name);
             return;
           }
         }
-        if (options?.stale?.()) return;
+        if (options?.stale?.()) {
+          if (opened.bytes) runtime.scanIfcForSave?.release(opened.bytes);
+          return;
+        }
 
         get().openAsDocument(parsed, { name: opened.name, ref: opened.ref });
         offerFormatNotice(opened.name, opened.content);

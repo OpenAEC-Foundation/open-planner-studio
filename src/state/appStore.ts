@@ -13,6 +13,7 @@ const ifcSaveWorker = createIfcSaveWorker({ reuseMergeSource: true });
 
 export const appStoreContext = createAppStoreContext({
   pendingTextEdits: mountedPendingTextEdits, ifcSaveCompute: ifcSaveWorker.compute, ifcxClassify: ifcSaveWorker.classifyIfcx,
+  scanIfcForSave: ifcSaveWorker.scanIfcForSave,
 });
 export const useAppStore = appStoreContext.store;
 bindDefaultGridTransactionStore(useAppStore.getState, useAppStore.setState);

@@ -21,7 +21,7 @@ import { readIFCWithXerReconstruction, type IfcReadWithXerOptions } from '../ifc
 import { readFileSchemaName, readStepGrammar } from '../ifcReader';
 import { ifcObjectSeed } from '../ifcWriter';
 import { IFC_MERGE_COMPARISON } from './mergeComparison';
-import { readerBytes, readerOptions, type ForeignScanResult, type ForeignScanOutcome, type OpenMergeIndex } from './foreignScan';
+import { readerBytes, readerOptions, type ForeignScanResult, type ForeignScanOutcome, type OpenMergeIndex, type ScanIfcForSave } from './foreignScan';
 import { runForeignScan, type ForeignScanRunOptions } from './foreignScanRunner';
 import { elementLinksByTask } from './elementLinks';
 import type { IfcSource } from './ifcSource';
@@ -67,6 +67,7 @@ export class IfcForeignOpenError extends Error {
 
 /** De Worker-keuze voor tests, en de herstelnaad voor een XER-archiefverwijzing (crashherstel, zoals de huidige route). */
 type IfcBytesRouteOptions = ForeignScanRunOptions & Pick<IfcReadWithXerOptions, 'resolveXerArchiveReference'> & {
+  scanIfcForSave?: ScanIfcForSave;
   /** Proefnaad binnen de bestaande leesopties: alleen lager dan de productiegrens, nooit hoger. */
   maxBytes?: number;
 };
@@ -104,7 +105,20 @@ export async function readIfcBytesDetailed(
   opts: IfcBytesRouteOptions = {},
 ): Promise<IfcBytesRead> {
   if (bytes.length > Math.min(opts.maxBytes ?? IFC_BYTES_ROUTE_MAX_BYTES, IFC_BYTES_ROUTE_MAX_BYTES)) return currentRoute(bytes, labels, opts, { kind: 'te-groot', size: bytes.length });
-  const scan = await runForeignScan(bytes, opts);
+  const receipt = opts.scanIfcForSave && !opts.withMergeIndex ? await opts.scanIfcForSave(bytes) : undefined;
+  const scan = receipt?.outcome ?? await runForeignScan(bytes, opts);
+  let retained = false;
+  try {
+    const read = await readScannedIfc(bytes, scan, labels, opts, receipt?.sha256);
+    retained = read.result.ifcSource?.foreign === true;
+    return read;
+  } finally {
+    if (!retained) receipt?.release();
+  }
+}
+
+async function readScannedIfc(bytes: Uint8Array, scan: Awaited<ReturnType<typeof runForeignScan>>, labels: ImportLabels,
+  opts: IfcBytesRouteOptions, sha256?: string): Promise<IfcBytesRead> {
   if (!scan.ok) return currentRoute(bytes, labels, opts, { kind: 'scanner', reason: scan.reason, message: scan.message }, scan);
 
   const readerText = new TextDecoder('utf-8').decode(readerBytes(bytes, scan));
@@ -133,7 +147,7 @@ export async function readIfcBytesDetailed(
   const unusedKeys = unusedAssignmentKeysOut && unusedKeysFromRead(unusedAssignmentKeysOut);
   const ifcSource: IfcSource = {
     bytes,
-    sha256: await precomputeSha256(bytes),
+    sha256: sha256 ?? await precomputeSha256(bytes),
     schemaName,
     chunkStarts: scan.chunkStarts,
     chunkIds: scan.chunkIds,

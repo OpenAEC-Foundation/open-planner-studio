@@ -117,7 +117,7 @@ const saveWorker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: (
   ports.push(port);
   return port;
 } });
-const { store: app } = createAppStoreContext({ ifcSaveCompute: saveWorker.compute });
+const { store: app } = createAppStoreContext({ ifcSaveCompute: saveWorker.compute, scanIfcForSave: saveWorker.scanIfcForSave });
 const { scanForeignStep } = await import('@/services/ifc/foreign/oldOwnHeader');
 const { classify } = await import('@/services/ifc/foreign/classify');
 const { verifyTaskRename } = await import('@/services/ifc/foreign/mergeTaskNameVerification');
@@ -320,7 +320,16 @@ try {
   const nativeSource = app.getState().ifcSource!;
   const nativeDocument = app.getState().activeDocumentId;
   assert.ok(nativeRenameIndex(nativeSource)?.recoveryPlan, 'De native planning met een vreemde relatie heeft direct bronbewijs.');
+  const openedPort = ports.at(-1)!;
+  const lastScan: unknown = openedPort.requests.at(-1);
+  assert.ok(lastScan && typeof lastScan === 'object' && 'scanOpen' in lastScan);
+  assert.equal(nativeSource.sha256, await precomputeSha256(nativeSource.bytes));
   assert.ok(await saveWorker.prepareRename!(nativeDocument, nativeSource));
+  const preparation: unknown = openedPort.requests.at(-1);
+  assert.ok(preparation && typeof preparation === 'object' && 'prepareRename' in preparation);
+  const input = preparation.prepareRename as { opening: number; source: { bytes?: Uint8Array } };
+  assert.ok(input.opening > 0 && !input.source.bytes, 'O0 neemt de openingsscan over zonder de bronbytes opnieuw te versturen.');
+  assert.equal(openedPort.mirrors.opened, undefined, 'De openingsindex wordt door de documentspiegel overgenomen.');
   await flushRecoveryNow();
   for (const [taskId, label] of [[data.tasks[0].id, 'Naam met é en een langere WBS'], [data.tasks[1].id, 'Kort']] as const) {
     now += 1_000;
@@ -390,6 +399,21 @@ try {
     assert.equal(committed.ifcSource?.pendingSha256, undefined);
   }
   console.log('OK de herstelsnapshot uit hergebruik bewaart de bewerking vóór plaatsing, bij een kapot doel en na plaatsing');
+
+  const otherRow = [...native.matchAll(/^#\d+=IFCTASK\(.*;$/gm)][1][0];
+  const spelling = otherRow.replace('IFCTASK(', 'IFCTASK( ');
+  const noncanonical = new TextEncoder().encode(decoder.decode(nativeBytes).replace(otherRow, spelling));
+  const { store: different } = createAppStoreContext();
+  different.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
+  await different.getState().openOpenedFile({ name: 'variant.ifc', content: '', bytes: noncanonical, ref: null });
+  const differentSource = different.getState().ifcSource!;
+  assert.equal(nativeRenameIndex(differentSource), undefined, 'Een afwijkend onberoerd taakrecord vraagt de volledige voorbereiding.');
+  different.getState().updateTask(data.tasks[0].id, { name: 'De enige bewerkte naam' });
+  const variant = await prepareIfcWrite(buildWriteIFCInput(different.getState(), 'merge'), differentSource);
+  const originalLabel = otherRow.split('=')[0] + '=IFCTASK(';
+  const variantText = decoder.decode(variant.bytes);
+  assert.ok(variantText.includes(originalLabel) && !variantText.includes(originalLabel + ' '));
+  console.log('OK alleen de hernoemingsrecords vergelijken mist normalisatie van een andere taak');
 } finally {
   globalThis.Date = fullClock;
   unregisterRecovery();

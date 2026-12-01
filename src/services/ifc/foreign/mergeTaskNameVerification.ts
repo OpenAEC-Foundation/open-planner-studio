@@ -30,14 +30,19 @@ export interface RenameIndex {
   readonly recoveryPlan?: RecoveryPlanRanges;
 }
 
-export function renameIndex(index: StepIndex, { classes, selection }: RenameClassification, literalCalendarIds: readonly string[]): RenameIndex {
-  const { inD, workPlan, liveSchedules } = selection;
-  const clockOwner = liveSchedules.length === 1 ? index.refAt(liveSchedules[0], WORK_CONTROL_SLOT.ownerHistory) : -1;
+export function renameSourceIndex(index: StepIndex, classes: Uint8Array, schedule: number) {
+  const clockOwner = schedule >= 0 ? index.refAt(schedule, WORK_CONTROL_SLOT.ownerHistory) : -1;
   const clockReferences = new Set<number>();
   if (clockOwner >= 0) {
     for (const piece of affectedForeignReferences(index, classes, [clockOwner])) clockReferences.add(piece);
   }
-  return { data: stepIndexData(index), selection: { inD, workPlan, liveSchedules }, literalCalendarIds, clockOwner, clockReferences };
+  return { data: stepIndexData(index), clockOwner, clockReferences };
+}
+
+export function renameIndex(index: StepIndex, { classes, selection }: RenameClassification, literalCalendarIds: readonly string[]): RenameIndex {
+  const { inD, workPlan, liveSchedules } = selection;
+  return { ...renameSourceIndex(index, classes, liveSchedules.length === 1 ? liveSchedules[0] : -1),
+    selection: { inD, workPlan, liveSchedules }, literalCalendarIds };
 }
 
 function renamePieces(source: IfcSource, index: StepIndex, classification: RenameClassification, rename: TaskRename,

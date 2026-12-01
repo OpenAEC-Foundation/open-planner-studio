@@ -76,7 +76,11 @@ export function documentFileName(s: Pick<AppState, 'filePath' | 'project' | 'xer
 }
 
 export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
-  const formatReadOptions = (): FormatReadOptions => readOptionsFor(get().ui.featureFlags);
+  const formatReadOptions = (): FormatReadOptions => {
+    const options = readOptionsFor(get().ui.featureFlags);
+    if (options.ifcBytes && runtime.scanIfcForSave) options.scanIfcForSave = runtime.scanIfcForSave;
+    return options;
+  };
 
   const refuseIfcxWithoutFlag = (state: AppState = get()): boolean => {
     if (!ifcxWriteBlocked(state, state.ui.featureFlags)) return false;

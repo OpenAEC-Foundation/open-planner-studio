@@ -2,6 +2,9 @@ import { freeze } from 'immer';
 import type { MergeBaseline } from '@/services/ifc/foreign/mergeWriter';
 import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
 import type { RenameIndex } from '@/services/ifc/foreign/mergeTaskNameVerification';
+import type { NativeRenameScope } from '@/services/ifc/foreign/mergeNativeRename';
+import type { StepIndex } from '@/services/ifc/foreign/stepScanner';
+import type { Classification } from '@/services/ifc/foreign/classify';
 
 type Fields = Readonly<Record<string, unknown>>;
 
@@ -570,12 +573,15 @@ export interface PartialInput {
 
 export class WorkerMirrors extends Map<string, MirroredInput> {
   readonly partial = new Map<string, PartialInput>();
+  opened?: { readonly id: number; readonly bytes: Uint8Array; readonly sha256: string;
+    readonly index: StepIndex; readonly classification: Classification; native?: NativeRenameScope | null };
   override delete(document: string): boolean {
     this.partial.delete(document);
     return super.delete(document);
   }
   override clear(): void {
     this.partial.clear();
+    this.opened = undefined;
     super.clear();
   }
 }
