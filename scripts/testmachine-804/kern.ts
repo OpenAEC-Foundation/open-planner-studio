@@ -777,6 +777,7 @@ export interface Oraakel2Resultaat {
   volgorde: number;
   losgemaakt: number;
   aangehecht: number;
+  werk: number;
   voorbeelden: string[];
   signatuur: string[];
   cKlasseAantal: number;
@@ -786,7 +787,7 @@ export interface Oraakel2Resultaat {
 
 export function leegOraakel2(): Oraakel2Resultaat {
   return {
-    vanToepassing: false, ok: true, diffKind: '', ontbrekend: 0, gewijzigd: 0, nieuw: 0, nietEntiteit: 0, volgorde: 0, losgemaakt: 0, aangehecht: 0,
+    vanToepassing: false, ok: true, diffKind: '', ontbrekend: 0, gewijzigd: 0, nieuw: 0, nietEntiteit: 0, volgorde: 0, losgemaakt: 0, aangehecht: 0, werk: 0,
     voorbeelden: [], signatuur: [], cKlasseAantal: 0, verklaard: [], toegestaan: 0,
   };
 }
@@ -1041,11 +1042,14 @@ export interface BindingContext {
   readonly ids: readonly string[];
   readonly klassen: Uint8Array;
   readonly memo: Map<number, Binding[]>;
+  readonly werk: { stappen: number };
+  readonly wortels: Set<number>;
 }
 
 function inkomend(c: BindingContext, r: number): { readonly bron: number; readonly arg: number }[] {
   const uit: { bron: number; arg: number }[] = [];
   for (let k = c.index.inStart(r); k < c.index.inEnd(r); k++) {
+    c.werk.stappen++;
     const bron = c.index.inSource(k);
     if (c.klassen[r] === 2 && c.klassen[bron] === 1) continue;
     uit.push({ bron, arg: c.index.inArg(k) });
@@ -1053,23 +1057,29 @@ function inkomend(c: BindingContext, r: number): { readonly bron: number; readon
   return uit;
 }
 
-function deelnemers(c: BindingContext, q: number): Binding[] {
-  const uit: Binding[] = [];
-  for (let m = c.index.outStart(q); m < c.index.outEnd(q); m++) {
-    const t = c.index.outTarget(m);
-    if (t >= 0 && rootGlobalId(c.index, t) !== '') uit.push({ sleutel: `${c.index.outArg(m)}:${c.ids[t]}`, pad: [t] });
+function ankerBindingen(c: BindingContext, r: number, boven: readonly { readonly bron: number; readonly arg: number }[]): Binding[] {
+  const uit: Binding[] = [{ sleutel: c.ids[r], pad: [r] }];
+  if (boven.length === 0) c.wortels.add(r);
+  for (const { bron: q, arg } of boven) {
+    if (inkomend(c, q).length > 0) continue;
+    c.wortels.add(q);
+    uit.push({ sleutel: `${c.ids[r]}<${c.ids[q]}@${arg}`, pad: [r, q] });
   }
   return uit;
 }
 
-function ankerBindingen(c: BindingContext, r: number, boven: readonly { readonly bron: number; readonly arg: number }[]): Binding[] {
-  const uit: Binding[] = [{ sleutel: c.ids[r], pad: [r] }];
-  if (boven.length === 0) {
-    for (const d of deelnemers(c, r)) uit.push({ sleutel: `${c.ids[r]}+${d.sleutel}`, pad: [r, ...d.pad] });
-  }
-  for (const { bron: q, arg } of boven) {
-    if (inkomend(c, q).length > 0) continue;
-    for (const d of deelnemers(c, q)) uit.push({ sleutel: `${c.ids[r]}<${c.ids[q]}@${arg}+${d.sleutel}`, pad: [r, q, ...d.pad] });
+function verwijzingen(index: StepIndex, ids: readonly string[], werk: { stappen: number }, rijen: readonly number[], alleenRoot: boolean): Map<string, number[][]> {
+  const uit = new Map<string, number[][]>();
+  for (const q of rijen) {
+    for (let m = index.outStart(q); m < index.outEnd(q); m++) {
+      werk.stappen++;
+      const t = index.outTarget(m);
+      if (t < 0 || (alleenRoot && rootGlobalId(index, t) === '')) continue;
+      const sleutel = `naar@${index.outArg(m)}:${ids[t]}`;
+      const lijst = uit.get(sleutel);
+      if (lijst) lijst.push([q, t]);
+      else uit.set(sleutel, [[q, t]]);
+    }
   }
   return uit;
 }
@@ -1081,6 +1091,7 @@ export function bindingen(c: BindingContext, doel: number): Map<string, number[]
   const omhoog = (r: number): Binding[] => {
     const al = memo.get(r);
     if (al) return al;
+    c.werk.stappen++;
     const boven = inkomend(c, r);
     if (rootGlobalId(c.index, r) !== '' || boven.length === 0) {
       const eigen = ankerBindingen(c, r, boven);
@@ -1095,21 +1106,26 @@ export function bindingen(c: BindingContext, doel: number): Map<string, number[]
     const kapVoor = kringen;
     const uit: Binding[] = [];
     for (const { bron: s, arg } of boven) {
-      for (const b of omhoog(s)) uit.push({ sleutel: `${c.index.type(s)}@${arg}>${b.sleutel}`, pad: [r, ...b.pad] });
+      for (const b of omhoog(s)) {
+        c.werk.stappen++;
+        uit.push({ sleutel: `${c.index.type(s)}@${arg}>${b.sleutel}`, pad: [r, ...b.pad] });
+      }
     }
     opStapel.delete(r);
     if (kringen === kapVoor) memo.set(r, uit);
     return uit;
   };
   const uit = new Map<string, number[][]>();
+  const voegToe = (sleutel: string, pad: number[]) => {
+    c.werk.stappen++;
+    const lijst = uit.get(sleutel);
+    if (lijst) lijst.push(pad);
+    else uit.set(sleutel, [pad]);
+  };
   for (const { bron: r, arg } of inkomend(c, doel)) {
-    for (const b of omhoog(r)) {
-      const sleutel = `${c.index.type(r)}@${arg}>${b.sleutel}`;
-      const lijst = uit.get(sleutel);
-      if (lijst) lijst.push([...b.pad]);
-      else uit.set(sleutel, [[...b.pad]]);
-    }
+    for (const b of omhoog(r)) voegToe(`${c.index.type(r)}@${arg}>${b.sleutel}`, [...b.pad]);
   }
+  for (const [sleutel, paden] of verwijzingen(c.index, c.ids, c.werk, [doel], false)) for (const pad of paden) voegToe(sleutel, pad);
   return uit;
 }
 
@@ -1268,28 +1284,42 @@ export function oraakel2(bron: BronKern, uitvoer: Uint8Array, verdween: Readonly
   const vertrokVan = (rel: number, lid: number) => vertrek.mag.get(Number(si.id(rel)))?.has(Number(si.id(lid))) === true;
   const verklaardVerlies = (pad: readonly number[]) => pad.some(magWeg) || pad.some((r, n) => n > 0 && (vertrokVan(r, pad[n - 1]) || vertrokVan(pad[n - 1], r)));
   const verklaardErbij = (pad: readonly number[]) => pad.some(afgekapt);
-  const bronContext: BindingContext = { index: si, ids: bronIds, klassen: classes, memo: new Map() };
-  const uitContext: BindingContext = { index: oi, ids: uitIds, klassen: oc.classes, memo: new Map() };
-  for (let i = 0; i < si.count; i++) {
-    if (!si.isEntity(i) || classes[i] < 2 || regel.vervallen.has(Number(si.id(i)))) continue;
-    const j = outPerId.get(si.id(i));
-    if (j === undefined) continue;
-    const voor = bindingen(bronContext, i);
-    const na = bindingen(uitContext, j);
-    const naam = identiteitLabel(si, bronIds, i);
+  const werk = { stappen: 0 };
+  const bronContext: BindingContext = { index: si, ids: bronIds, klassen: classes, memo: new Map(), werk, wortels: new Set() };
+  const uitContext: BindingContext = { index: oi, ids: uitIds, klassen: oc.classes, memo: new Map(), werk, wortels: new Set() };
+  const vergelijk = (naam: string, voor: Map<string, number[][]>, na: Map<string, number[][]>) => {
     for (const [sleutel, paden] of voor) {
       const over = na.get(sleutel)?.length ?? 0;
       const kwijt = paden.length - over - paden.filter(verklaardVerlies).length;
       if (kwijt <= 0) continue;
-      losgemaakt.push(`${naam} is niet meer gebonden via ${paden[0].map(r => identiteitLabel(si, bronIds, r)).join(' < ')} (${kwijt}×)`);
+      losgemaakt.push(sleutel.startsWith('naar@')
+        ? `${naam} verwijst niet meer naar ${identiteitLabel(si, bronIds, paden[0][1])} (${sleutel.slice(0, sleutel.indexOf(':'))}, ${kwijt}×)`
+        : `${naam} is niet meer gebonden via ${paden[0].map(r => identiteitLabel(si, bronIds, r)).join(' < ')} (${kwijt}×)`);
       signatuur.push(`losgemaakt ${naam} ${sleutel} bron=${paden.length} uitvoer=${over}`);
     }
     for (const [sleutel, paden] of na) {
       const extra = paden.length - (voor.get(sleutel)?.length ?? 0) - paden.filter(verklaardErbij).length;
       if (extra <= 0) continue;
-      aangehecht.push(`${naam} is nu ook gebonden via ${paden[0].map(r => identiteitLabel(oi, uitIds, r)).join(' < ')} (${extra}×)`);
+      aangehecht.push(sleutel.startsWith('naar@')
+        ? `${naam} verwijst nu naar ${identiteitLabel(oi, uitIds, paden[0][1])} (${sleutel.slice(0, sleutel.indexOf(':'))}, ${extra}×)`
+        : `${naam} is nu ook gebonden via ${paden[0].map(r => identiteitLabel(oi, uitIds, r)).join(' < ')} (${extra}×)`);
       signatuur.push(`aangehecht ${naam} ${sleutel} bron=${voor.get(sleutel)?.length ?? 0} uitvoer=${paden.length}`);
     }
+  };
+  for (let i = 0; i < si.count; i++) {
+    if (!si.isEntity(i) || classes[i] < 2 || regel.vervallen.has(Number(si.id(i)))) continue;
+    const j = outPerId.get(si.id(i));
+    if (j === undefined) continue;
+    vergelijk(identiteitLabel(si, bronIds, i), bindingen(bronContext, i), bindingen(uitContext, j));
+  }
+  const uitRijen = new Map<string, number[]>();
+  for (const q of uitContext.wortels) uitRijen.set(uitIds[q], [...(uitRijen.get(uitIds[q]) ?? []), q]);
+  const bronWortels = new Map<string, number[]>();
+  for (const q of bronContext.wortels) bronWortels.set(bronIds[q], [...(bronWortels.get(bronIds[q]) ?? []), q]);
+  for (const [id, rijen] of bronWortels) {
+    const daar = uitRijen.get(id);
+    if (!daar) continue;
+    vergelijk(identiteitLabel(si, bronIds, rijen[0]), verwijzingen(si, bronIds, werk, rijen, true), verwijzingen(oi, uitIds, werk, daar, true));
   }
   for (const fout of bronvolgordeFouten(behouden)) {
     volgorde.push(fout);
@@ -1316,6 +1346,7 @@ export function oraakel2(bron: BronKern, uitvoer: Uint8Array, verdween: Readonly
     volgorde: volgorde.length,
     losgemaakt: losgemaakt.length,
     aangehecht: aangehecht.length,
+    werk: werk.stappen,
     voorbeelden: [...ontbrekend, ...gewijzigd, ...nieuw, ...losgemaakt, ...aangehecht, ...volgorde, ...nietEntiteit].slice(0, 20),
     signatuur,
     cKlasseAantal: cKlasse,

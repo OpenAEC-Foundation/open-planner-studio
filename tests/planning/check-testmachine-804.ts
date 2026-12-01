@@ -1695,28 +1695,28 @@ async function main(): Promise<void> {
     const gelijk = oraakel2(b, b.bytes);
     assert.ok(gelijk.ok && gelijk.losgemaakt === 0 && gelijk.aangehecht === 0, gelijk.voorbeelden.join(' | '));
     const los = oraakel2(b, latin1Bytes(vervangEens(tekst, leden, '(#47,#48,#49,#50));')));
-    assert.ok(!los.ok && los.diffKind === 'losgemaakt' && los.losgemaakt === 3 && los.aangehecht === 0, `${los.diffKind} ${los.voorbeelden.join(' | ')}`);
+    assert.ok(!los.ok && los.diffKind === 'losgemaakt' && los.losgemaakt === 2 && los.aangehecht === 0, `${los.diffKind} ${los.voorbeelden.join(' | ')}`);
     assert.equal(los.ontbrekend + los.gewijzigd + los.nieuw + los.volgorde + los.nietEntiteit, 0, 'alleen de aanhechting is anders; #906 zelf is bytegelijk');
     assert.ok(los.signatuur.some(r => r.startsWith('losgemaakt IFCPROPERTYSINGLEVALUE') && r.includes('IFCPROPERTYSET@4>G|IFCPROPERTYSET|qL5XmPUFgdlJ6X9$WtAtOZ')), los.signatuur.join(' | '));
     const projectLeden = "'OPS_ProjectSettings',$,(#60,#61,#62,#63,#64));";
     const erbij = oraakel2(b, latin1Bytes(vervangEens(tekst, projectLeden, "'OPS_ProjectSettings',$,(#60,#61,#62,#63,#64,#906));")));
-    assert.ok(!erbij.ok && erbij.diffKind === 'aangehecht' && erbij.aangehecht === 3 && erbij.losgemaakt === 0, `extra aanhechting aan OPS_ProjectSettings: ${erbij.diffKind} ${erbij.voorbeelden.join(' | ')}`);
+    assert.ok(!erbij.ok && erbij.diffKind === 'aangehecht' && erbij.aangehecht === 2 && erbij.losgemaakt === 0, `extra aanhechting aan OPS_ProjectSettings: ${erbij.diffKind} ${erbij.voorbeelden.join(' | ')}`);
     assert.ok(erbij.signatuur.some(r => r.includes('G|IFCPROPERTYSET|e5a3ArlP$tNZvpDF1ZK5n5')), erbij.signatuur.join(' | '));
     const eigenaar = "#52=IFCRELDEFINESBYPROPERTIES('bXh12hy$qvOdOP_VbbYntl',#6,$,$,(#46),#51);";
     assert.ok(tekst.includes(eigenaar));
     const tweeEigenaars = oraakel2(b, latin1Bytes(vervangEens(tekst, eigenaar, eigenaar.replace('(#46)', '(#46,#57)'))));
     assert.ok(!tweeEigenaars.ok && tweeEigenaars.losgemaakt === 0 && tweeEigenaars.aangehecht === 1 && tweeEigenaars.ontbrekend + tweeEigenaars.gewijzigd === 0,
       `een eigenaar erbij (taak #57), property en setlidmaatschap intact: ${tweeEigenaars.voorbeelden.join(' | ')}`);
-    assert.ok(tweeEigenaars.signatuur.some(r => r.startsWith("aangehecht IFCPROPERTYSINGLEVALUE 'VendorSecretNote'") && r.includes('+4:G|IFCTASK|urgPb5NfMvjfZ9SFNfwJQl')), tweeEigenaars.signatuur.join(' | '));
+    assert.ok(tweeEigenaars.signatuur.some(r => r === "aangehecht IFCRELDEFINESBYPROPERTIES 'bXh12hy$qvOdOP_VbbYntl' naar@4:G|IFCTASK|urgPb5NfMvjfZ9SFNfwJQl bron=0 uitvoer=1"), tweeEigenaars.signatuur.join(' | '));
     const andereEigenaar = oraakel2(b, latin1Bytes(vervangEens(tekst, eigenaar, eigenaar.replace('(#46)', '(#57)'))));
     assert.ok(!andereEigenaar.ok && andereEigenaar.losgemaakt === 1 && andereEigenaar.aangehecht === 1, `de eigenaar vervangen door taak #57: ${andereEigenaar.voorbeelden.join(' | ')}`);
-    assert.ok(andereEigenaar.signatuur.some(r => r.startsWith("losgemaakt IFCPROPERTYSINGLEVALUE 'VendorSecretNote'") && r.includes('+4:G|IFCWORKCALENDAR|_HlbW$VPl1Yxnv_nBDbFBd')), andereEigenaar.signatuur.join(' | '));
+    assert.ok(andereEigenaar.signatuur.some(r => r === "losgemaakt IFCRELDEFINESBYPROPERTIES 'bXh12hy$qvOdOP_VbbYntl' naar@4:G|IFCWORKCALENDAR|_HlbW$VPl1Yxnv_nBDbFBd bron=1 uitvoer=0"), andereEigenaar.signatuur.join(' | '));
     const andereSet = oraakel2(b, latin1Bytes(vervangEens(tekst, "#51=IFCPROPERTYSET('qL5XmPUFgdlJ6X9$WtAtOZ'", "#51=IFCPROPERTYSET('0anderePsetGlobalId000'")));
     assert.equal(andereSet.losgemaakt, 3, 'een set met een andere GlobalId is niet dezelfde set');
     const hernummerd = vervangEens(vervangEens(tekst, '#51=IFCPROPERTYSET(', '#5100=IFCPROPERTYSET('), ',(#46),#51);', ',(#46),#5100);');
     const zonderIds = oraakel2(b, latin1Bytes(hernummerd));
     assert.equal(zonderIds.losgemaakt + zonderIds.aangehecht, 0, `een nieuw STEP-id voor de set verandert niets: ${zonderIds.voorbeelden.join(' | ')}`);
-    assert.equal(oraakel2(b, latin1Bytes(vervangEens(hernummerd, leden, '(#47,#48,#49,#50));'))).losgemaakt, 3);
+    assert.equal(oraakel2(b, latin1Bytes(vervangEens(hernummerd, leden, '(#47,#48,#49,#50));'))).losgemaakt, 2);
     assert.equal(oraakel2(b, latin1Bytes(vervangEens(tekst, leden, '(#47,#48,#49,#50));')), new Set([46])).losgemaakt, 0, 'een gewiste eigenaar houdt geen aanhechting');
 
     const sjablonen = latin1(readFileSync(join(root, 'tests/fixtures/ifc-foreign/council/r8sol-lege-structuurmeta-met-templates.ifc')));
@@ -1788,7 +1788,7 @@ async function main(): Promise<void> {
     assert.ok(verhuisd.signatuur.some(r => r.startsWith("losgemaakt IFCPROPERTYSINGLEVALUE 'VendorSecretNote'") && r.includes('IFCCOMPLEXPROPERTY@3>IFCPROPERTYSET@4>G|IFCPROPERTYSET|qL5XmPUFgdlJ6X9$WtAtOZ')), verhuisd.signatuur.join(' | '));
     assert.ok(verhuisd.signatuur.some(r => r.startsWith("aangehecht IFCPROPERTYSINGLEVALUE 'VendorSecretNote'") && r.includes('IFCCOMPLEXPROPERTY@3>IFCPROPERTYSET@4>G|IFCPROPERTYSET|e5a3ArlP$tNZvpDF1ZK5n5')), verhuisd.signatuur.join(' | '));
     const eigenaar = oraakel2(b, latin1Bytes(vervangEens(tekst, ',(#46),#51);', ',(#46,#57),#51);')));
-    assert.ok(!eigenaar.ok && eigenaar.signatuur.some(r => r.startsWith("aangehecht IFCPROPERTYSINGLEVALUE 'VendorSecretNote'") && r.includes('+4:G|IFCTASK|urgPb5NfMvjfZ9SFNfwJQl')), eigenaar.signatuur.join(' | '));
+    assert.ok(!eigenaar.ok && eigenaar.signatuur.some(r => r === "aangehecht IFCRELDEFINESBYPROPERTIES 'bXh12hy$qvOdOP_VbbYntl' naar@4:G|IFCTASK|urgPb5NfMvjfZ9SFNfwJQl bron=0 uitvoer=1"), eigenaar.signatuur.join(' | '));
     const kring = vervangEens(vervangEens(tekst, "'Leverancier',(#906));", "'Leverancier',(#906,#908));"),
       '\nENDSEC;\nEND-ISO', "\n#908=IFCCOMPLEXPROPERTY('VendorRing',$,'Leverancier',(#907,#909));\n#909=IFCPROPERTYSINGLEVALUE('VendorRingNote',$,IFCTEXT('ring'),$);\nENDSEC;\nEND-ISO");
     const kb = bronUit(kring);
@@ -1811,17 +1811,78 @@ async function main(): Promise<void> {
     assert.ok(u.oraakel2.ok, `de oude keten (persoon, organisatie, owner history) blijft voor de vreemde stukken staan: ${u.oraakel2.voorbeelden.join(' | ')}`);
   }));
 
-  await check('R13.1 de kosten van orakel 2 op het grootste ifc-foreign-fixture blijven klein', () => {
-    const bestanden = K.lijstIfc(join(root, 'tests/fixtures/ifc-foreign')).map(pad => ({ pad, grootte: readFileSync(pad).length })).sort((a, b) => b.grootte - a.grootte);
-    const grootste = bestanden[0];
-    const b = bronVan(grootste.pad);
-    oraakel2(b, b.bytes);
-    const begin = performance.now();
-    const res = oraakel2(b, b.bytes);
-    const ms = performance.now() - begin;
-    console.log(`  orakel 2 op ${grootste.pad.slice(root.length + 1)} (${grootste.grootte} bytes, ${scanStep(b.bytes).entityCount} entiteiten): ${ms.toFixed(1)} ms`);
-    assert.ok(res.ok);
-    assert.ok(ms < 2000, `${ms} ms`);
+  await check('R14.1 orakel 2 vergelijkt de uitgaande verwijzingen van een vreemd stuk op identiteit, niet op STEP-id (review ronde 14)', () => metMap(async map => {
+    const pad = join(root, 'tests/fixtures/ifc-foreign/council/r5sol-onbekende-property.ifc');
+    const b = bronVan(pad);
+    const si = scanStep(b.bytes);
+    const vreemd = new Set<string>();
+    for (let i = 0; i < si.count; i++) if (si.isEntity(i) && b.classes[i] >= 2) vreemd.add(latin1(b.bytes.subarray(si.start(i), si.end(i))).trim());
+    const product = "#905=IFCRELASSIGNSTOPRODUCT('3O2Fr$t4X7Zf8NOew3FLOH',#903,$,$,(#57),$,#904);";
+    assert.ok(vreemd.has(product), 'de productrelatie is een vreemd stuk');
+    const taak: EditSpec = { tool: 'planner_add_tasks', args: { tasks: [{ tempId: 'tmp-r14', name: 'Tweede taak', duration: 2, durationUnit: 'days' }] } };
+    const u = await speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map, vlaggen: true, pogingsLabel: 'r14',
+      start: { soort: 'vreemd', bestand: pad, label: 'onbekende-property', genSeed: 0, grootte: 0 }, edits: [taak] });
+    assert.ok(u.editResultaten[0]?.ok && u.exportStatus === 'geschreven' && u.oraakel2?.vanToepassing && u.oraakel2.ok,
+      JSON.stringify({ export: u.exportStatus, fout: u.exportError, o2: u.oraakel2?.voorbeelden }));
+    const uit = latin1(readFileSync(join(u.rondeMap, 'uit.ifc')));
+    assert.ok(uit.includes(product), 'de productrelatie staat bytegelijk in de uitvoer');
+    const taken = [...uit.matchAll(/^#(\d+)=IFCTASK\('([0-9A-Za-z_$]{22})'/gm)].map(m => ({ id: m[1], gid: m[2] }));
+    const hoofd = taken.find(t => t.gid === 'urgPb5NfMvjfZ9SFNfwJQl');
+    const tweede = taken.find(t => t.gid !== 'urgPb5NfMvjfZ9SFNfwJQl');
+    assert.ok(taken.length === 2 && hoofd?.id === '57' && tweede, `taken in de uitvoer: ${JSON.stringify(taken)}`);
+    const ruil = (tekst: string, a: string, c: string, gidA: string, gidC: string) => tekst.split('\n').map(regel => vreemd.has(regel.trim()) ? regel
+      : regel.replace(/#(\d+)(?!\d)/g, (m, n: string) => (n === a ? `#${c}` : n === c ? `#${a}` : m)).split(`'${gidA}'`).join('\u0000').split(`'${gidC}'`).join(`'${gidA}'`).split('\u0000').join(`'${gidC}'`)).join('\n');
+    const geruild = oraakel2(b, latin1Bytes(ruil(uit, hoofd.id, tweede.id, 'x', 'y')));
+    assert.ok(!geruild.ok && geruild.ontbrekend + geruild.gewijzigd + geruild.nieuw === 0, `de STEP-ids van de twee taken geruild, #35 bytegelijk: ${geruild.diffKind} ${geruild.voorbeelden.join(' | ')}`);
+    assert.ok(geruild.signatuur.includes("losgemaakt IFCRELASSIGNSTOPRODUCT '3O2Fr$t4X7Zf8NOew3FLOH' naar@4:G|IFCTASK|urgPb5NfMvjfZ9SFNfwJQl bron=1 uitvoer=0"), geruild.signatuur.join(' | '));
+    assert.ok(geruild.signatuur.includes(`aangehecht IFCRELASSIGNSTOPRODUCT '3O2Fr$t4X7Zf8NOew3FLOH' naar@4:G|IFCTASK|${tweede.gid} bron=0 uitvoer=1`), geruild.signatuur.join(' | '));
+    const controle = oraakel2(b, latin1Bytes(ruil(uit, hoofd.id, tweede.id, hoofd.gid, tweede.gid)));
+    assert.ok(controle.ok, `ids geruild, maar het doel van #905 houdt zijn identiteit: ${controle.voorbeelden.join(' | ')}`);
+  }));
+
+  await check('R13.1 het werk van orakel 2 groeit lineair met het bestand, gemeten in stappen en niet in tijd (ADR 1250)', () => {
+    const maat = (bytes: Uint8Array) => {
+      const index = scanStep(bytes);
+      let randen = 0;
+      for (let i = 0; i < index.count; i++) if (index.isEntity(i)) randen += index.outEnd(i) - index.outStart(i);
+      return index.entityCount + randen;
+    };
+    let hoogste = 0, gemeten = 0;
+    for (const pad of K.lijstIfc(join(root, 'tests/fixtures/ifc-foreign'))) {
+      const b = bronVan(pad);
+      const begin = performance.now();
+      const res = oraakel2(b, b.bytes);
+      const ms = performance.now() - begin;
+      if (!res.vanToepassing) continue;
+      gemeten++;
+      const verhouding = res.werk / maat(b.bytes);
+      if (verhouding > hoogste) {
+        hoogste = verhouding;
+        console.log(`  orakel 2 op ${pad.slice(root.length + 1)}: ${res.werk} stappen, ${verhouding.toFixed(1)} per entiteit of verwijzing, ${ms.toFixed(1)} ms`);
+      }
+      assert.ok(verhouding <= 40, `${pad}: ${res.werk} stappen op maat ${maat(b.bytes)}`);
+    }
+    assert.ok(gemeten >= 20, `${gemeten} fixtures met vreemde stukken`);
+    const model = (n: number) => {
+      const regels = ['ISO-10303-21;', 'HEADER;', "FILE_DESCRIPTION((''),'2;1');", "FILE_NAME('','',(''),(''),'','','');", "FILE_SCHEMA(('IFC4X3_ADD2'));", 'ENDSEC;', 'DATA;',
+        '#1=IFCPERSON($,$,$,$,$,$,$,$);', "#2=IFCORGANIZATION($,'Arch',$,$,$);", '#3=IFCPERSONANDORGANIZATION(#1,#2,$);', "#4=IFCAPPLICATION(#2,'1','Revit','RVT');",
+        '#5=IFCOWNERHISTORY(#3,#4,$,.ADDED.,$,$,$,1);', "#6=IFCBUILDINGSTOREY('0verdieping00000000000',#5,'V',$,$,$,$,$,$,$);"];
+      const muren: string[] = [];
+      for (let k = 0; k < n; k++) {
+        const id = 100 + k;
+        regels.push(`#${id}=IFCWALL('${String(k).padStart(22, '0')}',#5,'Wand',$,$,$,$,$,$);`);
+        muren.push(`#${id}`);
+      }
+      regels.push(`#99=IFCRELCONTAINEDINSPATIALSTRUCTURE('0bevat0000000000000000',#5,$,$,(${muren.join(',')}),#6);`, 'ENDSEC;', 'END-ISO-10303-21;', '');
+      const bytes = latin1Bytes(regels.join('\n'));
+      const b = { bytes, classes: classify(scanStep(bytes)).classes };
+      const res = oraakel2(b, bytes);
+      assert.ok(res.vanToepassing && res.ok, `${n} muren: ${res.voorbeelden.join(' | ')}`);
+      return res.werk;
+    };
+    const klein = model(500), groot = model(2000);
+    console.log(`  orakel 2 op 500 en 2000 vreemde muren in één relatie: ${klein} en ${groot} stappen`);
+    assert.ok(groot <= 4.5 * klein, `vier keer zoveel muren mag hooguit ruim vier keer zoveel werk geven: ${klein} -> ${groot}`);
   });
 
   console.log(`testmachine-804 zelftests: ${passed} geslaagd, ${failedCount} fouten`);
