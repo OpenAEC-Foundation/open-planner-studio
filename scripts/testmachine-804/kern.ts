@@ -1192,28 +1192,13 @@ export function oraakel2(bron: BronKern, uitvoer: Uint8Array, verdween: Readonly
     const voor = aanhechtingen(si, bronIds, i, r => !schrijverStuk || classes[r] !== 1);
     const na = aanhechtingen(oi, uitIds, j, r => !schrijverStuk || oc.classes[r] !== 1);
     const naam = identiteitLabel(si, bronIds, i);
-    const herschreven = new Map<string, number>();
-    for (const { sleutel, bronnen } of na.values()) {
-      const arg = sleutel.slice(sleutel.lastIndexOf('|') + 1);
-      for (const x of bronnen) {
-        if (bekendInBron.has(uitIds[x]) || oc.classes[x] !== 1 || oi.globalId(x)) continue;
-        herschreven.set(`${oi.type(x)}|${arg}`, (herschreven.get(`${oi.type(x)}|${arg}`) ?? 0) + 1);
-      }
-    }
     for (const { sleutel, bronnen } of voor.values()) {
       const over = na.get(sleutel)?.bronnen.length ?? 0;
       const mogenWeg = bronnen.filter(r => dood[r] === 1 || regel.vervallen.has(Number(si.id(r)))).length;
-      let kwijt = bronnen.length - over - mogenWeg;
+      const kwijt = bronnen.length - over - mogenWeg;
       if (kwijt <= 0) continue;
       const r = bronnen[0];
       const arg = sleutel.slice(sleutel.lastIndexOf('|') + 1);
-      if (classes[r] === 1 && !si.globalId(r)) {
-        const vorm = `${si.type(r)}|${arg}`;
-        const paar = Math.min(kwijt, herschreven.get(vorm) ?? 0);
-        herschreven.set(vorm, (herschreven.get(vorm) ?? 0) - paar);
-        kwijt -= paar;
-        if (kwijt <= 0) continue;
-      }
       losgemaakt.push(`${naam} hangt niet meer aan ${identiteitLabel(si, bronIds, r)} (attribuut ${arg}, ${kwijt}×)`);
       signatuur.push(`losgemaakt ${naam} <- ${identiteitLabel(si, bronIds, r)} attribuut ${arg} bron=${bronnen.length} uitvoer=${over}`);
     }
