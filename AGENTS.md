@@ -55,6 +55,9 @@ A new `check-*.ts` runs automatically (also in the timezone matrix); add your ow
 `tests/planning/run.sh` only for an environment variable, a fixed order or no matrix (grep a neighbouring check).
 Every check must also be listed in `tests/planning/expected-checks.txt`, otherwise the full run is red:
 `bash tests/planning/run.sh --list-checks > tests/planning/expected-checks.txt` (bundles and runs nothing).
+Every check calls `checkVoltooid()` (`tests/planning/checkKit.ts`; `finish()` of `createCheckKit()` calls it) as the
+last step of its own work (end of `main`, and before each `process.exit` that does not report a failure); the runner
+turns exit 0 without that signal red.
 The full run goes through `scripts/planning-pool.mjs`, at most 4 processes at once (`OPS_PLANNING_JOBS`), and CI
 splits it over five jobs (`--shard=k/5`); the job `test` checks that every run happened exactly once.
 On a PR, CI builds the Tauri app on Ubuntu always, and on Windows and macOS only when `scripts/ci-changes.mjs` sees a
@@ -286,7 +289,12 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   (`src/services/ifc/stepFileGrammar.ts`); without the flag below, a model type it sees refuses, also before the point
   where a file breaks (with the flag the bytes route runs it on the text the reader gets, without the
   model part V).
-  Otherwise `readIFC` reads only the first data section: the first `DATA;` up to the first `ENDSEC;`. The save-target
+  Otherwise `readIFC` reads only the first data section: the first `DATA;` up to the first `ENDSEC;`. It takes those
+  entities from the same grammar pass, in one pass over the file; an instance with a comment, control character or
+  print directive is read on its own as before. A failed grammar, a reached recording limit, literal OPS 0.1 strings,
+  a URI in the data or a `DATA;` that is not a grammar section head sends reading to the old loop. The recording
+  limit accounts for the decoded source before collecting records. Guard: `check-ifc-grammar-entities.ts`
+  (entities equal to the old loop over the corpus and a fuzz). The save-target
   check runs only with the flag `ifcForeignContent`: model content refuses early, then the full C/A/V scan must
   prove that no foreign part remains. Unreadable existing targets refuse. Historical own headers share the exact
   recognition below; their DATA sections are still scanned strictly.
@@ -621,8 +629,10 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   translations for all locales, wiki publication and the two website blocks (the highlights in
   `#whats-new` and the new entry under `#releases`); guide translations beyond nl/en run only on the
   owner's separate request. The job repairs a red CI itself (owner decision 8; route in the `ci-release` rule).
+  Main accepts a PR only with a green `review` status from the automatic reviewer, and `--admin` does not get
+  around it (2026-11-28); the release script waits for that status before it squashes the release PR.
   The schedule lives in `.claude/skills/release/scheduled-job.md`. The fixed steps run in `scripts/release/run.mjs`
-  (owner, 2026-11-16): the release thread starts it, passes every `RELEASE-STOP <code>` to the orchestrator and
+  (owner, 2026-11-16): the release thread starts it, puts every `RELEASE-STOP <code>` in its final report for Ethan and
   never tags itself; release texts come from one `claude -p` text agent inside the script.
   Release text in `docs/release-notes/v<version>.md`; `docs/CHANGELOG.md` only at release.
 - The user term is "resourcebibliotheek"; code/IFC still say `companyId`/`companyName`.

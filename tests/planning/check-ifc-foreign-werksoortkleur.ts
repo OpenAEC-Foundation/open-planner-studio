@@ -12,6 +12,7 @@ import {
 } from './ifcMergeKern';
 import { asciiJson } from '@/services/ifc/ifcPsets';
 import { SOURCES, bytesOf, clock, finish, idsAt, latin1, ok, read, save, se, summary, withWall } from './ifcEigenKern';
+import { checkVoltooid } from './checkKit';
 
 const colorsOf = (d: Domain) => Object.fromEntries((d.customTaskTypes ?? []).map(t => [t.id, t.color]).sort(([a], [b]) => (a < b ? -1 : 1)));
 const withoutColorField = (b: Uint8Array) => bytesOf(latin1(b).replace(/,"color":"#[0-9A-Fa-f]{6}"/g, ''));
@@ -108,3 +109,4 @@ ok('bron met eigen kleuren: openen houdt precies de bewaarde kleur',
   JSON.stringify(Object.values(colorsOf(await openForeign(custom)))) === JSON.stringify(['#123456', '#654321']));
 
 finish();
+checkVoltooid();

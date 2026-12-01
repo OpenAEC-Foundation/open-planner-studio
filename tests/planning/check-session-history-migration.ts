@@ -8,6 +8,7 @@ import {
   type DocumentPayload,
   type RecoveryDocInput,
 } from '@/state/documentContract';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -107,3 +108,4 @@ if (diffs.length > 0) {
 } else {
   console.log(`OK  session-history-migration: ${checks}/${checks}`);
 }
+checkVoltooid();

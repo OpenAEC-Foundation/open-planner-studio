@@ -2,12 +2,14 @@ import {
   barColorFieldOptions,
   effectiveBarColorControl,
 } from '@/components/viewControls/barColorFieldOptions';
-import { groupFieldList, type FieldCatalogCtx } from '@/components/viewControls/fieldCatalog';
+import { type FieldCatalogCtx } from '@/components/viewControls/fieldCatalog';
+import { groupFieldList } from '@/engine/view/fieldLists';
 import {
   encodeFieldRef,
   RibbonInlineSelect,
 } from '@/components/layout/Ribbon/ribbonPrimitives';
 import type { ChangeEvent } from 'react';
+import { checkVoltooid } from './checkKit';
 
 let failures = 0;
 const ok = (condition: boolean, label: string) => {
@@ -32,8 +34,10 @@ const ctx: FieldCatalogCtx = {
     taskType: 'Taaktype', isCritical: 'Kritiek', totalFloat: 'Speling', completion: 'Gereed',
     isMilestone: 'Mijlpaal', freeFloat: 'Vrije speling', interferingFloat: 'Storende speling',
     isNearCritical: 'Bijna kritiek', floatPath: 'Spelingpad', activeDuring: 'Actief tussen',
+    status: 'Status',
   },
   taskTypeLabels: { CONSTRUCTION: 'Constructie' },
+  taskStatusLabels: { NOT_STARTED: 'Niet gestart', STARTED: 'Bezig', COMPLETED: 'Voltooid' },
   resourceLabel: 'Resource',
   activityCodeSuffix: 'activiteitcode',
   customFieldSuffix: 'eigen veld',
@@ -90,3 +94,4 @@ if (failures > 0) {
   process.exit(1);
 }
 console.log('bar-color-field-options: alles groen');
+checkVoltooid();

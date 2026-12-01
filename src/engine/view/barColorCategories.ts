@@ -1,4 +1,4 @@
-import { fieldsEqual, groupFieldList } from '@/components/viewControls/fieldCatalog';
+import { fieldKey, fieldsEqual, groupFieldList } from './fieldLists';
 import { TASK_TYPE_BAR_COLOR_FIELD, type BarColorSelection } from '@/types/barColor';
 import type { Resource, ResourceAssignment } from '@/types/resource';
 import type { ActivityCodeType, CustomFieldDef } from '@/types/structure';
@@ -31,19 +31,9 @@ interface EffectiveBarColorSelection {
   missingField?: FieldRef;
 }
 
-function fieldIdentity(field: FieldRef): string {
-  switch (field.src) {
-    case 'builtin': return `builtin:${field.key}`;
-    case 'activityCode': return `activityCode:${field.typeId}`;
-    case 'customField': return `customField:${field.defId}`;
-    case 'resource': return 'resource';
-    case 'resourceType': return 'resourceType';
-  }
-}
-
 function noneValue(field: FieldRef, noneLabel: string): BarCategoryValue {
   return {
-    key: `${fieldIdentity(field)}:none`,
+    key: `${fieldKey(field)}:none`,
     label: noneLabel,
     weight: 1,
     isNone: true,
@@ -158,8 +148,9 @@ export function visibleBarColorCategories(
   for (const task of tasks) {
     if (task.childIds.length > 0) continue;
     for (const value of resolveBarCategoryValues(task, field, ctx)) {
-      if (seen.has(value.key)) continue;
-      seen.add(value.key);
+      const seenKey = `${value.isNone}:${value.key}`;
+      if (seen.has(seenKey)) continue;
+      seen.add(seenKey);
       categories.push(value);
     }
   }

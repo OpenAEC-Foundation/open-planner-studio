@@ -16,6 +16,7 @@ import { isHourModeCalendar, type WorkCalendar } from '@/types/calendar';
 import type { DocumentPayload } from '@/state/documentContract';
 import type { OpenedImport } from '@/services/importTypes';
 import { installDOMParser } from './xmldom-shim';
+import { checkVoltooid } from './checkKit';
 
 installDOMParser();
 
@@ -121,3 +122,4 @@ if (failures.length) {
   process.exit(1);
 }
 console.log(`OK  statusdatum-tijd: ${checks} checks`);
+checkVoltooid();

@@ -6,6 +6,7 @@ import { readGanttPalette, contrastRatio, doneBarTones, PRINT_PALETTE } from '@/
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -153,6 +154,7 @@ const lStar = (hex: string): number => {
 
 if (diffs.length === 0) {
   console.log(`OK  theme-bar-contrast: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  theme-bar-contrast: ${diffs.length} afwijking(en) van ${checks}`);

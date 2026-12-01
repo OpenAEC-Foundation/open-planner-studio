@@ -2,7 +2,9 @@ import { useAppStore } from '@/state/appStore';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readIFC, decodeStepText } from '@/services/ifc/ifcReader';
 import { encodeStepText, asciiJson } from '@/services/ifc/ifcPsets';
+import { stepStringEnd, stepText, unquoteStepToken } from '@/services/ifc/stepLexical';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 let checks = 0;
@@ -75,9 +77,31 @@ eq('ander pakket: projectnaam gedecodeerd', foreignBack.project.name, 'Café Zui
   eq('baselinenaam verliesvrij terug', jsonBack.baselines?.map((b) => b.name), ['Basis één']);
 }
 
+{
+  const args = `'a\\S\\',b',42`;
+  const endEncoded = stepStringEnd(args, 0);
+  const endLegacy = stepStringEnd(args, 0, true);
+  eq('verschoven apostrof: encoded boundary op offset 8', endEncoded, 8);
+  eq('verschoven apostrof: legacy boundary op offset 5', endLegacy, 5);
+  const shifted = args.slice(0, endEncoded + 1);
+  eq('encoded: token gesliced op de boundary decodeert', stepText(shifted), 'a§,b');
+  eq('encoded: resterend argument na de boundary is 42', args.slice(endEncoded + 1).split(',').pop(), '42');
+  const legacyToken = args.slice(0, endLegacy + 1);
+  eq('legacy: token gesliced op de boundary decodeert', stepText(legacyToken, true), 'a\\S\\');
+  eq('legacy: resterend argument na de boundary is 42', args.slice(endLegacy + 1).split(',').pop(), '42');
+  const tokens = [shifted, `'it''s'`, `'C:\\\\temp\\\\né ''t'`, '$', '42', args, ''];
+  for (const tok of tokens) {
+    eq(`parity encoded: stepText === decode(unquote) voor ${JSON.stringify(tok)}`, stepText(tok), decodeStepText(unquoteStepToken(tok)));
+    eq(`parity literal: stepText(literal) === unquote voor ${JSON.stringify(tok)}`, stepText(tok, true), unquoteStepToken(tok));
+  }
+  eq('unquoteStepToken: non-quote token geeft lege string', unquoteStepToken('b\',42'), '');
+  eq('unquoteStepToken: undefined geeft lege string', unquoteStepToken(undefined), '');
+}
+
 if (fails.length) {
   for (const f of fails) console.log(`XX ${f}`);
   console.log(`XX  ifc-step-encoding: ${fails.length}/${checks} ROOD`);
   process.exit(1);
 }
 console.log(`OK  ifc-step-encoding: alle checks groen (${checks})`);
+checkVoltooid();

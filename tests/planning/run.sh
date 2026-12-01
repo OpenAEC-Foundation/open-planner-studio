@@ -68,6 +68,7 @@ ESBUILD_ARGS=(
   --define:import.meta.env.PROD=true
   --define:import.meta.env.MODE='"production"'
   --define:__OPS_DEV_INSTANCE__='"test"'
+  --inject:"$DIR/checkKit.ts"
 )
 
 # ── Het plan ─────────────────────────────────────────────────────────────────────────────────

@@ -14,6 +14,7 @@ import type { WorkCalendar } from '@/types/calendar';
 import type { Task } from '@/types/task';
 import type { Project } from '@/types/project';
 import { installDOMParser } from './xmldom-shim';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 
@@ -256,3 +257,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(`OK  check-mspdi-werktijd-minuten: ${checks} controles groen`);
+checkVoltooid();

@@ -12,6 +12,7 @@ import { XER_IMPORT_HELP_ARTICLE_ID } from '@/state/helpArticles';
 import { XER_ARCHIVE_ISSUE_CODES } from '@/services/importTypes';
 import type { AppNotification } from '@/state/slices/types';
 import { archiveDropped } from './xerArchiveFallbackAssert';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 const failures: string[] = [];
@@ -106,6 +107,7 @@ expect('D2 heropenen van het opgeslagen bestand: geen archief, geen issue (geen 
 
 if (failures.length === 0) {
   console.log(`OK  xer-archive-fallback: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  xer-archive-fallback: ${failures.length} afwijking(en) van ${checks}`);

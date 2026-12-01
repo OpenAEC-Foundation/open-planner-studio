@@ -90,6 +90,7 @@ test('relatiecel in de tabel: uitlegzin met de eigen taak als opvolger', async (
   await page.evaluate(() => {
     const store = window.__OPS__!.store.getState();
     store.setUI({ activeRibbonTab: 'table' });
+    for (let index = 1; index <= 30; index++) store.addTask({ name: `Extra ${index}` });
     const columns = store.taskGridSurfaces['full-task-grid'].columns;
     if (!columns.some(column => column.id === 'relation.predecessors')) {
       store.commitTaskGridColumns('full-task-grid', 'Relatiekolom voor browsertest', [
@@ -102,11 +103,41 @@ test('relatiecel in de tabel: uitlegzin met de eigen taak als opvolger', async (
   const cell = page.locator(
     `[data-task-grid-surface-id="full-task-grid"] [data-grid-row-key="${target}"][data-grid-column-id="relation.predecessors"]`,
   );
+  await expect(cell).toBeVisible();
+  await page.evaluate((id) => {
+    const core = document.querySelector<HTMLElement>('[data-task-grid-surface-id="full-task-grid"] .task-grid-core');
+    const cellNode = document.querySelector<HTMLElement>(`[data-task-grid-surface-id="full-task-grid"] [data-grid-row-key="${id}"][data-grid-column-id="relation.predecessors"]`);
+    if (core && cellNode) {
+      const coreRect = core.getBoundingClientRect();
+      const cellRect = cellNode.getBoundingClientRect();
+      core.scrollTop += cellRect.top - (coreRect.top + coreRect.height / 2);
+    }
+  }, target);
   await cell.click();
   await page.keyboard.press('Enter');
   const editor = page.locator('[data-task-editor-kind="relations"]');
   await expect(editor).toBeVisible();
   await expect(editor.locator('[data-ops-relation-sentence]')).toHaveCount(0);
+
+  const editorOffset = () => page.evaluate(() => {
+    const editorNode = document.querySelector<HTMLElement>('[data-task-editor-kind="relations"]');
+    const anchorNode = document.querySelector<HTMLElement>('.task-grid-relation-editor-anchor');
+    if (!editorNode || !anchorNode) return null;
+    return editorNode.getBoundingClientRect().top - anchorNode.getBoundingClientRect().top;
+  });
+  await expect.poll(editorOffset).not.toBeNull();
+  const offsetBefore = (await editorOffset())!;
+
+  const gridCore = page.locator('[data-task-grid-surface-id="full-task-grid"] .task-grid-core');
+  const scrollTopBefore = await gridCore.evaluate(core => core.scrollTop);
+  await gridCore.hover({ position: { x: 48, y: 120 } });
+  await page.mouse.wheel(0, 140);
+  await expect.poll(() => gridCore.evaluate(core => core.scrollTop)).toBeGreaterThan(scrollTopBefore);
+  await expect(editor).toBeVisible();
+  await expect.poll(async () => {
+    const offset = await editorOffset();
+    return offset === null ? Number.POSITIVE_INFINITY : Math.abs(offset - offsetBefore);
+  }).toBeLessThan(2);
 
   const type = editor.locator('.task-grid-relation-type .ops-select__trigger').first();
   await type.focus();

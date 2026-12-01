@@ -10,6 +10,7 @@ import { TaskTooltipContent } from '@/components/canvas/TaskTooltipContent';
 import { TaskProgressFields } from '@/components/task-sections/TaskProgressFields';
 import type { WorkCalendar } from '@/types/calendar';
 import type { TaskTime } from '@/types/task';
+import { checkVoltooid } from './checkKit';
 
 await setLocale('nl');
 const S = () => useAppStore.getState();
@@ -121,6 +122,7 @@ eq('4 paneel: lopend op 100 % toont 32u', /<input[^>]*value="([^"]*)"[^>]*disabl
 
 if (diffs.length === 0) {
   console.log(`OK  float-remaining-text: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  float-remaining-text: ${diffs.length} afwijking(en) van ${checks}`);

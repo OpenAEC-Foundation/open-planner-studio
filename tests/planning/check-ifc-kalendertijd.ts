@@ -14,6 +14,7 @@ import { hourTaskScheduleDuration } from '@/utils/taskDuration';
 import type { WorkCalendar } from '@/types/calendar';
 import { getCalendarBands, hoursPerDayForBlocks, workDaysFromBands } from '@/services/subdayIo';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
+import { checkVoltooid } from './checkKit';
 
 installBrowserStubs();
 installDeterminism();
@@ -1102,3 +1103,4 @@ eq('geweigerde Opslaan als gebruikt bestaande melding', fineStore.getState().ui.
 for (const failure of failures) console.log(`XX ${failure}`);
 console.log(`Kalendertijd: ${checks} controles, ${failures.length} fouten`);
 if (failures.length) process.exitCode = 1;
+checkVoltooid();

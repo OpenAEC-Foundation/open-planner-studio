@@ -1,5 +1,6 @@
 import { matchesSearch, normalizeSearchText, searchTerms, splitKeywords } from '@/components/settings/catalog/settingsSearch';
 import { SETTING_IDS, SETTINGS_GROUP_IDS, isSettingId } from '@/utils/settingIds';
+import { checkVoltooid } from './checkKit';
 
 const fails: string[] = [];
 let checks = 0;
@@ -38,3 +39,4 @@ if (fails.length > 0) {
   process.exit(1);
 }
 console.log(`OK instellingen zoeken — ${checks} checks groen`);
+checkVoltooid();

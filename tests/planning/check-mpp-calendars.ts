@@ -30,6 +30,7 @@ import {
   type CfbTreeNode,
 } from './mppFixtures';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -1192,6 +1193,7 @@ if (existsSync(process.env.OPS_MPP_CORPUS ?? '/home/nozzit/open-aec/voor claude/
 
 if (diffs.length === 0) {
   console.log(`OK  mpp-calendars: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  mpp-calendars: ${diffs.length} afwijking(en) van ${checks}`);

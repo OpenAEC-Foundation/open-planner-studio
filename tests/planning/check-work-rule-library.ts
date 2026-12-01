@@ -9,6 +9,7 @@ import { readIFC } from '@/services/ifc/ifcReader';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { materializeBehindOnlyRefresh } from '@/state/documentActivation';
 import { capturePayload } from '@/state/documentContract';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -266,3 +267,4 @@ console.log(`\n${checks} checks, ${diffs.length} afwijkingen`);
 for (const d of diffs) console.log(`XX ${d}`);
 if (diffs.length > 0) process.exit(1);
 console.log('OK  check-work-rule-library: bibliotheekverversing van een kalender volgt de werkregel op elke route');
+checkVoltooid();

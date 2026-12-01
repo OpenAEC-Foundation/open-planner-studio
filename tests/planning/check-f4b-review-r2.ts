@@ -15,6 +15,7 @@ import type { DurationDisplay } from '@/types/view';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Task } from '@/types/task';
 import type { ViewRow } from '@/engine/view/visibleRows';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 
@@ -180,3 +181,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(`OK  F4b review r2: ${checks} checks groen.`);
+checkVoltooid();

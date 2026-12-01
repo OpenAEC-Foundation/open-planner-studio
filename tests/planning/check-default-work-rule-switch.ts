@@ -14,6 +14,7 @@ import { leftRecordedDatesMode, needsExitRecompute, type RecordedDatesObservatio
 import { projectInfoPatch } from '@/state/projectInfoPatch';
 import { builtInProfile } from '@/engine/scheduler/conventions/registry';
 import { DEFAULT_WORK_RULE, WORK_RULES } from '@/types/workRule';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const errors: string[] = [];
@@ -288,5 +289,6 @@ async function mcp() {
 
   if (errors.length) { for (const e of errors) console.log(`XX ${e}`); process.exitCode = 1; }
   console.log(`projectstandaard vast werk (knownbug 251): ${checks - errors.length}/${checks} groen`);
+  checkVoltooid();
 }
-void mcp().catch(error => { console.error(error); process.exitCode = 1; });
+await mcp().catch(error => { console.error(error); process.exitCode = 1; });

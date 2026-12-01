@@ -10,11 +10,12 @@ import { payloadFromImport } from '@/state/documentContract';
 import { prepareLoadedPayload } from '@/state/documentActivation';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import type { ImportResult } from '@/services/importTypes';
+import { checkVoltooid } from './checkKit';
 
 async function main() {
   const reader = process.env.OPS_MINUTE_MODEL_OLD_READER;
   const fixtures = process.env.OPS_MINUTE_MODEL_COMPAT_OUT;
-  if (!reader || !fixtures) { console.log('Oude IFC-lezer: niet gemeten (OPS_MINUTE_MODEL_OLD_READER en OPS_MINUTE_MODEL_COMPAT_OUT ontbreken).'); return; }
+  if (!reader || !fixtures) { console.log('Oude IFC-lezer: niet gemeten (OPS_MINUTE_MODEL_OLD_READER en OPS_MINUTE_MODEL_COMPAT_OUT ontbreken).'); checkVoltooid(); return; }
   const old = await import(pathToFileURL(reader).href) as { readIFC: (text: string) => ImportResult };
   const files = readdirSync('examples').filter(f => f.endsWith('.ifc')).map(name => ({ name, text: readFileSync(join('examples', name), 'utf8'), rewrite: true }));
   files.push(...['W0', 'W1', 'W2'].map(name => ({ name, text: readFileSync(join(fixtures, `${name}.ifc`), 'utf8'), rewrite: false })));
@@ -77,5 +78,6 @@ async function main() {
   for (const error of errors.slice(0, 30)) console.log(`XX ${error}`);
   console.log(`Oude IFC-lezer v2026.9.0: ${checked - errors.length}/${checked} gelijk; ${files.length} bestanden, ${errors.length} afwijkingen.`);
   if (errors.length) process.exitCode = 1;
+  checkVoltooid();
 }
-void main().catch(error => { console.error(error); process.exitCode = 1; });
+await main().catch(error => { console.error(error); process.exitCode = 1; });

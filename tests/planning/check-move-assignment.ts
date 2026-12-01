@@ -1,4 +1,5 @@
 import { useAppStore } from '@/state/appStore';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 const diffs: string[] = [];
@@ -79,6 +80,7 @@ eq('19 terug op A: A.resourceIds bevat de resource weer', S().tasks.find(t => t.
 
 if (diffs.length === 0) {
   console.log(`OK  move-assignment-check: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  move-assignment-check: ${diffs.length} afwijking(en) van ${checks}`);

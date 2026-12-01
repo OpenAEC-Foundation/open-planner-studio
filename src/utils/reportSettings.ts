@@ -28,6 +28,21 @@ export function isTableReportType(type: ReportType): boolean {
   return TABLE_REPORT_TYPES.includes(type);
 }
 
+export type ReportTaskSource = { kind: 'all' } | { kind: 'view' } | { kind: 'layout'; id: string };
+
+const TABLE_REPORT_TASK_SOURCE_KEYS = {
+  lookAhead: 'lookAheadTaskSource',
+  critical: 'criticalTaskSource',
+  progress: 'progressTaskSource',
+  resourceAssignments: 'resourceAssignmentTaskSource',
+  wbsSummary: 'wbsSummaryTaskSource',
+} as const satisfies Partial<Record<ReportType, string>>;
+type TableReportTaskSourceKey = (typeof TABLE_REPORT_TASK_SOURCE_KEYS)[keyof typeof TABLE_REPORT_TASK_SOURCE_KEYS];
+
+export function tableReportTaskSourceKey(type: ReportType): TableReportTaskSourceKey | undefined {
+  return (TABLE_REPORT_TASK_SOURCE_KEYS as Partial<Record<ReportType, TableReportTaskSourceKey>>)[type];
+}
+
 export interface TableReportOptions {
   lookAheadPeriod: ReportingPeriod;
   nearCriticalDays: number;
@@ -42,6 +57,11 @@ export interface TableReportOptions {
   resourceAssignmentIncludeCompleted: boolean;
   wbsSummaryLevel: number;
   wbsSummaryIncludeActivities: boolean;
+  lookAheadTaskSource: ReportTaskSource;
+  criticalTaskSource: ReportTaskSource;
+  progressTaskSource: ReportTaskSource;
+  resourceAssignmentTaskSource: ReportTaskSource;
+  wbsSummaryTaskSource: ReportTaskSource;
 }
 
 export const DEFAULT_TABLE_REPORT_OPTIONS: TableReportOptions = {
@@ -58,6 +78,11 @@ export const DEFAULT_TABLE_REPORT_OPTIONS: TableReportOptions = {
   resourceAssignmentIncludeCompleted: false,
   wbsSummaryLevel: 2,
   wbsSummaryIncludeActivities: false,
+  lookAheadTaskSource: { kind: 'all' },
+  criticalTaskSource: { kind: 'all' },
+  progressTaskSource: { kind: 'all' },
+  resourceAssignmentTaskSource: { kind: 'all' },
+  wbsSummaryTaskSource: { kind: 'all' },
 };
 
 const TABLE_REPORT_PERIOD_KEYS = ['lookAheadPeriod', 'progressPeriod', 'resourceLoadPeriod', 'resourceAssignmentPeriod'] as const;
@@ -229,6 +254,15 @@ function legacyWeeksPeriod(raw: unknown, direction: 'next' | 'last', zeroIsProje
 
 const LOAD_BUCKETS: readonly ResourceLoadingBucket[] = ['week', 'month'];
 
+function parseReportTaskSource(raw: unknown): ReportTaskSource {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { kind: 'all' };
+  const s = raw as Record<string, unknown>;
+  if (s.kind === 'view') return { kind: 'view' };
+  if (s.kind !== 'layout') return { kind: 'all' };
+  const id = parseReportLayoutId(s.id);
+  return id ? { kind: 'layout', id } : { kind: 'all' };
+}
+
 export function parseTableReportOptions(raw: unknown): TableReportOptions {
   const d = DEFAULT_TABLE_REPORT_OPTIONS;
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ...d };
@@ -250,6 +284,11 @@ export function parseTableReportOptions(raw: unknown): TableReportOptions {
     resourceAssignmentIncludeCompleted: parseBoolean(s.resourceAssignmentIncludeCompleted) ?? d.resourceAssignmentIncludeCompleted,
     wbsSummaryLevel: parseClampedInt(s.wbsSummaryLevel, L.wbsLevel.min, L.wbsLevel.max) ?? d.wbsSummaryLevel,
     wbsSummaryIncludeActivities: parseBoolean(s.wbsSummaryIncludeActivities) ?? d.wbsSummaryIncludeActivities,
+    lookAheadTaskSource: parseReportTaskSource(s.lookAheadTaskSource),
+    criticalTaskSource: parseReportTaskSource(s.criticalTaskSource),
+    progressTaskSource: parseReportTaskSource(s.progressTaskSource),
+    resourceAssignmentTaskSource: parseReportTaskSource(s.resourceAssignmentTaskSource),
+    wbsSummaryTaskSource: parseReportTaskSource(s.wbsSummaryTaskSource),
   };
 }
 

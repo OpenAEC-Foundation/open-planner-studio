@@ -14,6 +14,7 @@ import { decodeXerSourceArchive, sha256Hex } from '@/services/xerSourceArchive';
 import { useAppStore } from '@/state/appStore';
 import { recoveryInputFromParsed, type RecoveryDocInput } from '@/state/documentContract';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
+import { checkVoltooid } from './checkKit';
 
 declare const process: {
   argv: string[];
@@ -211,6 +212,7 @@ if (probeArgs[0] === '--x9-recovery-probe') {
     throw new Error('X9-recoveryprobe kreeg ongeldige argumenten');
   }
   console.log(`X9_RECOVERY_PROBE ${JSON.stringify(await runProbe(label, mode, filePath))}`);
+  checkVoltooid();
   process.exit(0);
 }
 
@@ -269,3 +271,4 @@ if (!root || !existsSync(rehab) || !existsSync(ozb)) {
   }
   console.log(`OK  xer-archive-recovery-corpus: alle ${checks} corpuschecks groen`);
 }
+checkVoltooid();

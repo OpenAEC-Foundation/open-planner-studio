@@ -4,6 +4,7 @@ import { capturePayload } from '@/state/documentContract';
 import { createExtensionApi, type ExtensionHostBinding } from '@/extensions/extensionApi';
 import type { ExtensionApi } from '@/extensions/types';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -101,3 +102,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK  ext-resourceids: ${checks}/${checks} groen`);
+checkVoltooid();
