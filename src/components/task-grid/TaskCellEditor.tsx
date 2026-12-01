@@ -10,6 +10,7 @@ import { buildRelationCellItems } from '@/engine/taskGrid/relationCell';
 import {
   formatGridDate,
   formatGridDateTime,
+  opensListEditor,
   parseGridDate,
   parseGridDateTime,
 } from '@/engine/taskGrid/editors';
@@ -21,8 +22,11 @@ import {
 } from './GridEditorHost';
 import { controlKeyDown, RelationCellEditor } from './RelationCellEditor';
 import { formatReportNumber } from '@/utils/reportNumber';
+import { Icon } from '@/components/icons';
+import { DATE_PICKER_ICONS, DatePickerPanel } from '@/components/common/DatePicker';
+import { noteTextEntry } from '@/state/textEntryActivity';
 
-export interface CommitTaskCellEditorValueInput {
+interface CommitTaskCellEditorValueInput {
   adapter: TaskGridAdapter;
   cell: GridCellAddress;
   text: string;
@@ -30,7 +34,6 @@ export interface CommitTaskCellEditorValueInput {
   messageForError: (messageKey: string, error: CellValidationError) => string;
 }
 
-/** Komma of punt als decimaalteken, zoals de tekstparsers van de kolommen; leeg ⇒ NaN (geen stille 0). */
 function decimalFromText(text: string): number {
   const trimmed = text.trim();
   return trimmed === '' ? NaN : Number(trimmed.replace(',', '.'));
@@ -68,7 +71,6 @@ function localError(
   return editorError(cell, error, messageForError);
 }
 
-/** Voert de synchrone prepare → plan → commitgrens uit zonder een store- of slicenaam te kennen. */
 export function commitTaskCellEditorValue(input: CommitTaskCellEditorValueInput): GridEditorCommitResult {
   const { adapter, cell, text, messageForError } = input;
   const meta = adapter.rowMetaByKey.get(cell.rowKey);
@@ -102,7 +104,7 @@ export function commitTaskCellEditorValue(input: CommitTaskCellEditorValueInput)
   return { ok: true };
 }
 
-export interface TaskCellEditorProps {
+interface TaskCellEditorProps {
   adapter: TaskGridAdapter;
   cell: GridCellAddress;
   label: string;
@@ -118,10 +120,6 @@ export interface TaskCellEditorProps {
   onOpenExternal?: (taskId: string, relationId?: string) => void;
 }
 
-/**
- * Dunne React-schil. Task 12 vervangt het tekstveld per descriptor-editorKind; validatie,
- * schrijfplanning en commit blijven via dezelfde adaptergrens lopen.
- */
 export function TaskCellEditor({
   adapter,
   cell,
@@ -138,8 +136,11 @@ export function TaskCellEditor({
   onOpenExternal,
 }: TaskCellEditorProps) {
   const initialCell = adapter.getCell(cell.rowKey, cell.columnId);
+  const descriptor = adapter.descriptorsById.get(cell.columnId);
+  const isListEditor = opensListEditor(descriptor);
+  const listTypeahead = isListEditor && initialText ? initialText : undefined;
   const [text, setText] = useState(
-    () => initialText ?? initialCell?.editText ?? '',
+    () => (isListEditor ? undefined : initialText) ?? initialCell?.editText ?? '',
   );
   const [assignmentTokens, setAssignmentTokens] = useState<TaskAssignmentToken[]>(() => (
     Array.isArray(initialCell?.value)
@@ -147,19 +148,17 @@ export function TaskCellEditor({
       : []
   ));
   const [resourceQuery, setResourceQuery] = useState('');
-  const descriptor = adapter.descriptorsById.get(cell.columnId);
   const dateNotation = adapter.dateNotation ?? 'dmy';
   const dateEditorKind = descriptor?.editorKind === 'date' || descriptor?.editorKind === 'datetime'
     ? descriptor.editorKind
     : null;
-  const pickerValue = dateEditorKind === 'date'
-    ? parseGridDate(text, dateNotation) ?? ''
-    : dateEditorKind === 'datetime'
-      ? (() => {
-          const parsed = parseGridDateTime(text, dateNotation);
-          return parsed?.length === 10 ? `${parsed}T00:00` : parsed ?? '';
-        })()
-      : '';
+  const parsedDateText = dateEditorKind === 'date'
+    ? parseGridDate(text, dateNotation)
+    : dateEditorKind === 'datetime' ? parseGridDateTime(text, dateNotation) : null;
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const dateEditorRef = useRef<HTMLDivElement>(null);
+  const pickerButtonRef = useRef<HTMLButtonElement>(null);
+  const pickerPanelRef = useRef<HTMLDivElement>(null);
   const relationDirection = String(cell.columnId) === 'relation.predecessors'
     ? 'predecessor'
     : String(cell.columnId) === 'relation.successors' ? 'successor' : null;
@@ -188,10 +187,6 @@ export function TaskCellEditor({
   const editsAssignmentUnits = assignmentColumnId === 'assignment.unitsPerDay';
   const editsAssignmentCurve = assignmentColumnId === 'assignment.curve';
   const editsAssignmentWork = assignmentColumnId === 'assignment.remainingWork';
-  // Inzet en werk staan in de getalnotatie van de taal (nl "1,71", en "1.71"; hoogstens twee
-  // decimalen). Het veld is daarom tekst, geen `type="number"`. Een concepttekst per toewijzing;
-  // zolang die gelijk is aan de getoonde tekst blijft de EXACTE opgeslagen waarde staan, zodat
-  // openen en bevestigen zonder wijziging niets schrijft (geen afronding naar 1,71).
   const numberLocale = adapter.context.numberLocale;
   const [numberDrafts, setNumberDrafts] = useState<Readonly<Record<string, string>>>({});
   const initialTokenByKey = new Map((Array.isArray(initialCell?.value)
@@ -199,7 +194,6 @@ export function TaskCellEditor({
     : []).map(token => [token.assignmentId ?? token.resourceId, token] as const));
   const resourceOptions = descriptor?.editorOptions ?? [];
   const resourceOptionById = new Map(resourceOptions.map(option => [option.value, option] as const));
-  // Nog niet toegewezen resources die bij de zoekterm passen — voor de lijst én voor Enter.
   const resourceQueryKey = resourceQuery.trim().toLocaleLowerCase();
   const resourceCandidates = resourceQueryKey === '' ? [] : resourceOptions.filter(option => (
     !assignmentTokens.some(token => token.resourceId === option.value)
@@ -210,11 +204,6 @@ export function TaskCellEditor({
     'UNIFORM', 'FRONT_LOADED', 'BACK_LOADED', 'BELL', 'EARLY_PEAK', 'LATE_PEAK', 'DOUBLE_PEAK', 'TURTLE',
   ];
   const inputRef = useRef<HTMLInputElement | HTMLSelectElement>(null);
-  // `commit()` leest hieruit i.p.v. rechtstreeks uit de `text`-state.
-  // De enum/boolean-editor commit meteen bij het kiezen (klik of Enter — zie de onChange hieronder),
-  // in DEZELFDE synchrone afhandeling als de `setText`-aanroep die de keuze vastlegt. Zonder deze
-  // ref zou `commit` (via zijn `useCallback`-closure) nog de VORIGE render se `text` zien, want React
-  // herrendert pas ná deze functie — een ref is wél meteen bij, dus altijd de verse waarde.
   const textRef = useRef(text);
   textRef.current = text;
   useEffect(() => {
@@ -224,6 +213,9 @@ export function TaskCellEditor({
       if (initialText === undefined) node.select();
       else node.setSelectionRange(node.value.length, node.value.length);
     }
+  }, [cell.rowKey, cell.columnId, initialText]);
+  useEffect(() => {
+    if (initialText !== undefined) noteTextEntry();
   }, [cell.rowKey, cell.columnId, initialText]);
 
   const commit = useCallback((shiftKey = false): GridEditorCommitResult => {
@@ -251,30 +243,31 @@ export function TaskCellEditor({
     return () => onCommitReady(null);
   }, [commit, onCommitReady]);
 
-  // Gedeeld door de enum- en boolean-editor. Een klik op een optie
-  // heeft geen keydown om op te bubbelen, dus commit hier ZELF, meteen na het bijwerken van
-  // `textRef`/`text` — niet via `commit()`s closure (die pas ná de eerstvolgende render de nieuwe
-  // waarde ziet), maar via de synthetische Enter naar `inputProps.onKeyDown`, die `commit()` intern
-  // aanroept en dan al wél `textRef.current` (synchroon bijgewerkt) leest. Diezelfde weg voor een
-  // Enter-keuze in `Select` zelf: die stopt de propagatie van zijn eigen Enter (zie Select.tsx),
-  // dus dit is de ENIGE plek die de commit voor een gekozen waarde triggert — geen dubbele afhandeling.
-  // `Select` roept `onChange` niet aan als de gebruiker de al gekozen optie opnieuw kiest. De cel
-  // legt dan via `onReselect` toch vast en sluit, bij klik, Enter en Spatie, net als bij een andere
-  // waarde.
+  const pickedWithShiftEnterRef = useRef(false);
   const commitPickedValue = (value: string, inputProps: GridEditorInputProps) => {
     textRef.current = value;
     setText(value);
     inputProps.onKeyDown({
       key: 'Enter',
-      shiftKey: false,
+      shiftKey: pickedWithShiftEnterRef.current,
       preventDefault: () => {},
       stopPropagation: () => {},
     } as KeyboardEvent<HTMLElement>);
   };
 
-  // Escape in een keuzelijst-editor (enum/boolean): annuleer de celbewerking vóórdat `Select` de
-  // toets ziet. `Select` stopt Escape in een open lijst; zonder deze capture bleef de editor open.
-  const cancelOnEscapeCapture = (e: KeyboardEvent<HTMLElement>, inputProps: GridEditorInputProps) => {
+  const pickGridDate = (iso: string, inputProps: GridEditorInputProps) => {
+    inputRef.current?.focus();
+    setPickerOpen(false);
+    const time = dateEditorKind === 'datetime' && parsedDateText && parsedDateText.length > 10
+      ? parsedDateText.slice(10)
+      : '';
+    commitPickedValue(time
+      ? formatGridDateTime(iso + time, dateNotation, adapter.context.timeNotation ?? '24h')
+      : formatGridDate(iso, dateNotation), inputProps);
+  };
+
+  const onListKeyDownCapture = (e: KeyboardEvent<HTMLElement>, inputProps: GridEditorInputProps) => {
+    pickedWithShiftEnterRef.current = e.key === 'Enter' && e.shiftKey;
     if (e.key === 'Escape') inputProps.onKeyDown(e);
   };
 
@@ -396,8 +389,9 @@ export function TaskCellEditor({
                       onClick={() => setAssignmentTokens(current => (
                         current.filter((_, itemIndex) => itemIndex !== index)
                       ))}
+                      className="inline-flex items-center justify-center"
                     >
-                      ×
+                      <Icon id="list.item-remove" size={16} />
                     </button>}
                   </div>
                 );
@@ -449,26 +443,15 @@ export function TaskCellEditor({
             )}
           </div>
         ) : descriptor?.editorKind === 'enum' && descriptor.editorOptions ? (
-          // Een kaal native <select> toont bij het starten van
-          // bewerken geen uitgeklapte lijst — pijltjes cyclen alleen de waarde, zonder overzicht van
-          // alle opties. `Select` (src/components/common/Select.tsx) is het volwaardige
-          // component (open/highlight/typeahead/Enter-commit/Escape-annuleer) — hier met `autoOpen`
-          // zodat de volledige lijst er meteen staat. Select stopt Escape in een open lijst (anders
-          // sloot dezelfde toets ook een omringende dialoog). Daarom vangt de WRAPPER Escape al in de
-          // capture-fase af (`cancelOnEscapeCapture`): één Escape sluit de lijst én annuleert de
-          // celbewerking, zoals vroeger. `onKeyDown={inputProps.onKeyDown}` op de wrapper (niet op
-          // Select zelf, dat kent die prop niet) blijft voor de overige toetsen. Enter/klik op een
-          // optie roept `onChange` hieronder aan (of `onReselect` bij de al gekozen optie), die de
-          // commit ZELF triggert via een synthetische Enter naar `inputProps.onKeyDown` — Select
-          // stopt bij een keuze de propagatie van zijn eigen Enter, dus geen dubbele commit.
           <div
             className="task-grid-editor-input"
             data-task-editor-kind="enum"
-            onKeyDownCapture={e => cancelOnEscapeCapture(e, inputProps)}
+            onKeyDownCapture={e => onListKeyDownCapture(e, inputProps)}
             onKeyDown={inputProps.onKeyDown}
           >
             <Select
               autoOpen
+              initialTypeahead={listTypeahead}
               aria-label={label}
               aria-invalid={inputProps['aria-invalid']}
               aria-describedby={inputProps['aria-describedby']}
@@ -485,11 +468,12 @@ export function TaskCellEditor({
           <div
             className="task-grid-editor-input"
             data-task-editor-kind="boolean"
-            onKeyDownCapture={e => cancelOnEscapeCapture(e, inputProps)}
+            onKeyDownCapture={e => onListKeyDownCapture(e, inputProps)}
             onKeyDown={inputProps.onKeyDown}
           >
             <Select
               autoOpen
+              initialTypeahead={listTypeahead}
               aria-label={label}
               aria-invalid={inputProps['aria-invalid']}
               aria-describedby={inputProps['aria-describedby']}
@@ -504,7 +488,7 @@ export function TaskCellEditor({
             />
           </div>
         ) : dateEditorKind ? (
-          <div className="task-grid-date-editor">
+          <div className="task-grid-date-editor" ref={dateEditorRef}>
             <input
               {...inputProps}
               ref={node => { inputRef.current = node; }}
@@ -512,26 +496,51 @@ export function TaskCellEditor({
               aria-label={label}
               value={text}
               onChange={event => setText(event.currentTarget.value)}
+              onKeyDown={event => {
+                if (event.key === 'ArrowDown' && event.altKey) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setPickerOpen(true);
+                  return;
+                }
+                inputProps.onKeyDown(event);
+              }}
               className="task-grid-editor-input"
               data-task-editor-kind={dateEditorKind}
             />
-            <input
-              {...inputProps}
-              type={dateEditorKind === 'date' ? 'date' : 'datetime-local'}
-              step={dateEditorKind === 'datetime' ? 60 : undefined}
+            <button
+              ref={pickerButtonRef}
+              type="button"
+              tabIndex={-1}
               aria-label={calendarPickerLabel}
-              value={pickerValue}
-              onChange={event => {
-                const value = event.currentTarget.value;
-                setText(value === ''
-                  ? ''
-                  : dateEditorKind === 'date'
-                    ? formatGridDate(value, dateNotation)
-                    : formatGridDateTime(value, dateNotation, adapter.context.timeNotation ?? '24h'));
+              title={calendarPickerLabel}
+              aria-haspopup="dialog"
+              aria-expanded={pickerOpen}
+              aria-keyshortcuts="Alt+ArrowDown"
+              onMouseDown={event => event.preventDefault()}
+              onClick={() => {
+                if (pickerOpen) inputRef.current?.focus();
+                setPickerOpen(open => !open);
               }}
               className="task-grid-date-picker"
               data-task-editor-picker={dateEditorKind}
-            />
+            >
+              <Icon id={DATE_PICKER_ICONS.open} size={14} />
+            </button>
+            {pickerOpen && (
+              <DatePickerPanel
+                anchorRef={dateEditorRef}
+                panelRef={pickerPanelRef}
+                ignoreRef={pickerButtonRef}
+                value={parsedDateText?.slice(0, 10) ?? ''}
+                ariaLabel={label}
+                onPick={iso => pickGridDate(iso, inputProps)}
+                onClose={restoreFocus => {
+                  if (restoreFocus) inputRef.current?.focus();
+                  setPickerOpen(false);
+                }}
+              />
+            )}
           </div>
         ) : (
           <>

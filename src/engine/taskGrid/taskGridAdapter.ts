@@ -5,6 +5,7 @@ import type { ViewRow } from '@/engine/view/visibleRows';
 import type { Baseline } from '@/types/baseline';
 import type { Resource, ResourceAssignment } from '@/types/resource';
 import { groupBy } from '@/utils/collections';
+import { shownFinish, shownStart } from '@/utils/taskDates';
 import type { Sequence } from '@/types/sequence';
 import type { ActivityCodeType, CustomFieldDef } from '@/types/structure';
 import type { Task } from '@/types/task';
@@ -35,7 +36,7 @@ export interface TaskGridAdapterColumn {
   align?: 'start' | 'center' | 'end';
 }
 
-export type TaskGridAdapterRow =
+type TaskGridAdapterRow =
   | {
       kind: 'data';
       rowKey: string;
@@ -46,7 +47,7 @@ export type TaskGridAdapterRow =
     }
   | { kind: 'group'; rowKey: string; label: string; count: number; depth: number; collapsed: boolean };
 
-export interface TaskGridTaskRowMeta {
+interface TaskGridTaskRowMeta {
   rowKey: string;
   taskId: string;
   kind: 'task';
@@ -54,11 +55,10 @@ export interface TaskGridTaskRowMeta {
   dimmed: boolean;
   selected: boolean;
   traceClass: string | null;
-  /** De UI rendert hiermee de bestaande TaskTooltipContent; de adapter formatteert geen tweede tooltip. */
   tooltipData: { task: Task };
 }
 
-export interface TaskGridGroupRowMeta {
+interface TaskGridGroupRowMeta {
   rowKey: string;
   kind: 'group';
   depth: number;
@@ -66,24 +66,28 @@ export interface TaskGridGroupRowMeta {
   traceClass: null;
 }
 
-export type TaskGridRowMeta = TaskGridTaskRowMeta | TaskGridGroupRowMeta;
+interface TaskGridMilestonesRowMeta {
+  rowKey: string;
+  kind: 'milestones';
+  taskIds: string[];
+  depth: number;
+  selected: boolean;
+  traceClass: null;
+}
 
-export interface TaskGridAdapterCell {
+type TaskGridRowMeta = TaskGridTaskRowMeta | TaskGridGroupRowMeta | TaskGridMilestonesRowMeta;
+
+interface TaskGridAdapterCell {
   text: string;
   value: unknown;
   copyText: string;
   editText: string;
   readOnly: boolean;
-  /** Vertaalsleutel die uitlegt waarom de cel alleen-lezen is (`taskGrid.validation.<code>`), alleen
-   *  wanneer de kolom een eigen reden heeft; anders valt de UI terug op "berekende kolom". */
   readOnlyReason?: string;
   stale?: boolean;
   statusText?: string;
-  /** Volledige celwaarde; de cel toont hem alleen als de weergave is afgeknipt. */
   title?: string;
-  /** Kolomeigen uitleg die altijd als tooltip verschijnt, ongeacht afknippen. */
   tooltip?: string;
-  /** Een ⚠ naast de waarde, met uitleg (`TaskColumnDescriptor.warning`). */
   warning?: TaskCellWarning;
 }
 
@@ -94,7 +98,7 @@ export interface TaskGridAdapterEventTarget {
   columnId?: TaskColumnId;
 }
 
-export interface TaskGridAdapterCallbacks {
+interface TaskGridAdapterCallbacks {
   onSelection?: (target: TaskGridAdapterEventTarget) => void;
   onCollapse?: (rowKey: string, collapsed: boolean) => void;
   onPrepareEdit?: (target: TaskGridAdapterEventTarget) => boolean;
@@ -106,7 +110,7 @@ export interface TaskGridAdapterCallbacks {
   onHover?: (target: TaskGridAdapterEventTarget | null) => void;
 }
 
-export interface CreateTaskGridAdapterDomainInput {
+interface CreateTaskGridAdapterDomainInput {
   projectId: string;
   tasks: readonly Task[];
   sequences: readonly Sequence[];
@@ -119,7 +123,6 @@ export interface CreateTaskGridAdapterDomainInput {
   customTaskTypes?: readonly CustomTaskType[];
   scheduleStale: boolean;
   wbsAutoNumber: boolean;
-  /** Vertaalt de vertaalsleutel van een kolomkop. Krijgt nooit een naam van de gebruiker. */
   labelForColumn: (labelKey: string) => string;
   labelForBoolean?: (value: boolean) => string;
   labelForText?: (key: string, values?: Readonly<Record<string, string | number>>) => string;
@@ -127,27 +130,20 @@ export interface CreateTaskGridAdapterDomainInput {
   effectiveHoursPerDay?: (task: Task) => number;
   effectiveCalendar?: TaskColumnContext['effectiveCalendar'];
   signedWorkDaysBetween?: (fromIso: string, toIso: string) => number;
-  /** Zie `TaskColumnContext.baselineOldDay`. */
   baselineOldDay?: TaskColumnContext['baselineOldDay'];
   recordedMark?: (task: Task) => RecordedTaskMark;
   recordedUnrecordedAxes?: (task: Task) => readonly RecordedTaskAxis[];
   dateNotation?: DateNotation;
-  /** Instelling Tijdnotatie; komt in de kolomcontext (`TaskColumnContext.timeNotation`). */
   timeNotation?: TimeNotation;
   calendarOptions?: readonly { value: string; label: string }[];
-  /** Instelling Duurweergave (weergavetekst van de Duur-kolom); ontbreekt ⇒ `'auto'`. */
   durationDisplay?: DurationDisplay;
-  /** Zie `TaskColumnContext.workdayDurationMeasure`. */
   workdayDurationMeasure?: boolean;
-  /** App-taal voor het decimaalteken van duren en speling; ontbreekt ⇒ punt. */
   numberLocale?: string;
-  /** Zie `TaskColumnContext.taskTypesUnlocked`. */
   taskTypesUnlocked?: boolean;
-  /** Zie `TaskColumnContext.defaultWorkRule`. */
   defaultWorkRule?: WorkRule;
 }
 
-export interface CreateTaskGridAdapterProjectionInput {
+interface CreateTaskGridAdapterProjectionInput {
   surfaceId: TaskGridSurfaceId;
   rows: readonly ViewRow[];
   selectedTaskIds: readonly string[] | ReadonlySet<string>;
@@ -155,13 +151,9 @@ export interface CreateTaskGridAdapterProjectionInput {
   callbacks?: TaskGridAdapterCallbacks;
 }
 
-export type CreateTaskGridAdapterInput = CreateTaskGridAdapterDomainInput
+type CreateTaskGridAdapterInput = CreateTaskGridAdapterDomainInput
   & CreateTaskGridAdapterProjectionInput;
 
-/**
- * De selectie-onafhankelijke readmodel-laag van het taakraster. Een surface mag deze één keer
- * memoizen op domeinwijzigingen en daarna goedkoop verschillende rijselecties projecteren.
- */
 export interface TaskGridAdapterDomain {
   context: TaskColumnContext;
   descriptors: readonly TaskColumnDescriptor[];
@@ -239,7 +231,32 @@ function alignForDescriptor(descriptor: TaskColumnDescriptor): TaskGridAdapterCo
   return undefined;
 }
 
-/** Bouwt uitsluitend het dure, selectie-onafhankelijke domeindeel van de gridadapter. */
+function cellTextForValue(
+  domain: TaskGridAdapterDomain,
+  descriptor: TaskColumnDescriptor,
+  task: Task,
+  value: unknown,
+): string {
+  const { context } = domain;
+  const enumOption = descriptor.valueKind === 'enum'
+    ? descriptor.editorOptions?.find(option => option.value === value)
+    : undefined;
+  const enumLabelKey = enumOption && 'labelKey' in enumOption ? enumOption.labelKey : undefined;
+  const translatedEnum = enumOption?.label
+    ?? (enumLabelKey && domain.labelForText ? domain.labelForText(enumLabelKey) : undefined);
+  return typeof value === 'boolean' && domain.labelForBoolean
+    ? domain.labelForBoolean(value)
+    : translatedEnum ?? (domain.dateNotation
+      && (descriptor.valueKind === 'date' || descriptor.valueKind === 'datetime')
+      && typeof value === 'string'
+      ? copyGridEditorValue(descriptor, task, context, domain.dateNotation)
+      : descriptor.format(value, task, context));
+}
+
+export function taskGridCellText(domain: TaskGridAdapterDomain, descriptor: TaskColumnDescriptor, task: Task): string {
+  return cellTextForValue(domain, descriptor, task, descriptor.read(task, domain.context));
+}
+
 export function createTaskGridAdapterDomain(
   input: CreateTaskGridAdapterDomainInput,
 ): TaskGridAdapterDomain {
@@ -308,13 +325,6 @@ export function createTaskGridAdapterDomain(
   };
 }
 
-/**
- * Pure domein-naar-gridprojectie. Beide taakoppervlakken krijgen dezelfde input en kunnen daardoor
- * niet verschillen in rijwaarden, bewerkbaarheid of de intents die een bewerking oplevert.
- *
- * De tweeargumentenvorm gebruikt een vooraf gebouwd domein en is de productroute voor snelle
- * selectiewissels. De eenargumentvorm blijft een handige atomaire fabriek voor losse consumers.
- */
 export function createTaskGridAdapter(input: CreateTaskGridAdapterInput): TaskGridAdapter;
 export function createTaskGridAdapter(
   input: CreateTaskGridAdapterProjectionInput,
@@ -348,6 +358,13 @@ export function createTaskGridAdapter(
         depth: row.depth,
         collapsed: row.collapsed,
       };
+    }
+    if (row.kind === 'milestones') {
+      const selected = row.tasks.every(t => selectedTaskIds.has(t.id));
+      rowMetaByKey.set(row.rowKey, {
+        rowKey: row.rowKey, kind: 'milestones', taskIds: row.tasks.map(t => t.id), depth: row.depth, selected, traceClass: null,
+      });
+      return { kind: 'data', rowKey: row.rowKey, depth: row.depth, dimmed: row.dimmed, selected, traceClass: null };
     }
     rowMetaByKey.set(row.rowKey, {
       rowKey: row.rowKey,
@@ -383,34 +400,40 @@ export function createTaskGridAdapter(
   }
 
   function getCell(rowKey: string, columnId: TaskColumnId): TaskGridAdapterCell | null {
+    const meta = rowMetaByKey.get(rowKey);
+    if (meta?.kind === 'milestones') return milestonesCell(meta, columnId);
     const taskResult = resolveTask(rowKey, columnId);
     if (!taskResult.ok) return null;
+    return taskCell(taskResult.value, rowKey, columnId);
+  }
+
+  function milestonesCell(meta: TaskGridMilestonesRowMeta, columnId: TaskColumnId): TaskGridAdapterCell {
+    const empty: TaskGridAdapterCell = { text: '', value: undefined, copyText: '', editText: '', readOnly: true };
+    const tasks = meta.taskIds.map(id => context.tasksById.get(id)).filter((t): t is Task => !!t);
+    if (tasks.length === 0) return empty;
+    const pick = columnId === 'task.time.start'
+      ? tasks.reduce((a, b) => (shownStart(b) < shownStart(a) ? b : a))
+      : columnId === 'task.time.finish'
+        ? tasks.reduce((a, b) => (shownFinish(b) > shownFinish(a) ? b : a))
+        : null;
+    if (!pick) return empty;
+    const cell = taskCell(pick, meta.rowKey, columnId);
+    return cell ? { ...cell, readOnly: true, readOnlyReason: undefined } : empty;
+  }
+
+  function taskCell(task: Task, rowKey: string, columnId: TaskColumnId): TaskGridAdapterCell | null {
     const descriptor = descriptorsById.get(columnId);
     if (!descriptor) return null;
-    const task = taskResult.value;
     const value = descriptor.read(task, context);
     const readOnly = typeof descriptor.readOnly === 'function'
       ? descriptor.readOnly(task, context)
       : descriptor.readOnly;
-    // Dezelfde weigering die `planEdit` zou geven, maar alleen als de kolom een eigen reden heeft.
     const readOnlyRefusal = readOnly && descriptor.readOnlyReason
       ? failure(readOnlyValidationCode(descriptor, task, context), rowKey, columnId, task.id)
       : undefined;
     const stale = context.scheduleStale
       && (descriptor.category === 'computed' || descriptor.scheduleDerived === true);
-    const enumOption = descriptor.valueKind === 'enum'
-      ? descriptor.editorOptions?.find(option => option.value === value)
-      : undefined;
-    const enumLabelKey = enumOption && 'labelKey' in enumOption ? enumOption.labelKey : undefined;
-    const translatedEnum = enumOption?.label
-      ?? (enumLabelKey && domain.labelForText ? domain.labelForText(enumLabelKey) : undefined);
-    const text = typeof value === 'boolean' && domain.labelForBoolean
-      ? domain.labelForBoolean(value)
-      : translatedEnum ?? (domain.dateNotation
-        && (descriptor.valueKind === 'date' || descriptor.valueKind === 'datetime')
-        && typeof value === 'string'
-        ? copyGridEditorValue(descriptor, task, context, domain.dateNotation)
-        : descriptor.format(value, task, context));
+    const text = cellTextForValue(domain, descriptor, task, value);
     const tooltip = descriptor.tooltip?.(value, task, context) ?? undefined;
     const warning = descriptor.warning?.(value, task, context) ?? undefined;
     const title = tooltip

@@ -24,6 +24,8 @@
     "undo": "Anulare",
     "redo": "Refacere",
     "delete": "Ștergere",
+    "dissolve": "Dissolve",
+    "dissolveTitle": "Dissolve: șterge activitățile selectate și leagă fiecare predecesor de fiecare succesor (sfârșit-început, fără decalaj)",
     "undoTitle": "Anulare (Ctrl+Z)",
     "redoTitle": "Refacere (Ctrl+Y)",
     "deleteTitle": "Ștergere selecție (Delete)",
@@ -140,6 +142,7 @@
     "histogram": "Histogramă",
     "toggleHistogram": "Histogramă",
     "warningsPanel": "Panoul Avertismente",
+    "scheduleShiftPanel": "Deplasări",
     "prevResource": "Anterior",
     "nextResource": "Următor",
     "leveling": "Redistribuire",
@@ -151,8 +154,10 @@
     "overallocationCount_other": "{{count}} de resurse",
     "overallocationNone": "Niciuna",
     "baselines": "Referințe și progres",
+    "barsGroup": "Bare",
     "manageBaselines": "Gestionare referințe…",
     "statusDate": "Data raportului de stare",
+    "statusDateValue": "Data raportului de stare: {{date}}",
     "statusDateClear": "Golire data raportului de stare",
     "statusDateTime": "Ora datei raportului de stare",
     "statusDateTimeLater": "Ora mai târziu",
@@ -161,6 +166,11 @@
     "progressModeRetained": "Retained Logic",
     "progressModeOverride": "Progress Override",
     "toggleBaselineOverlay": "Suprapunere referință",
+    "baselineMenu": "Afișare în Gantt",
+    "baselineMenuOpen": "Alegere referințe pentru Gantt",
+    "baselineMenuActive": "activă",
+    "baselineMenuHint": "Maximum 3 simultan. Referința activă o alegeți în „Gestionare referințe”.",
+    "baselineMenuEmpty": "Încă nu există referințe. Salvați una în „Gestionare referințe”.",
     "toggleProgressLine": "Linie de progres",
     "toggleStatusDateLine": "Linia datei raportului de stare",
     "year": "An",
@@ -190,9 +200,14 @@
     "splitTaskOnHint": "Activați modul de scindare; apoi faceți clic pe o bară unde începe întreruperea",
     "splitTaskOffHint": "Dezactivare mod de scindare",
     "ganttOnlyHint": "Disponibil doar când diagrama Gantt este vizibilă",
+    "taskListOnlyHint": "Disponibil doar când tabelul de activități este vizibil",
     "relationLinkSelected": "Legare activități selectate",
-    "relationLinkSelectedHint": "Prima selecție devine predecesor; a doua selecție devine succesor (FS, decalaj 0)",
-    "relationSelectExactlyTwo": "Selectați exact două activități",
+    "relationLinkSelectedHint": "Leagă activitățile în ordinea listei: fiecare activitate devine predecesorul celei următoare (FS, decalaj 0)",
+    "relationSelectAtLeastTwo": "Selectați cel puțin două activități",
+    "relationSelectionHidden": "Nu toate activitățile selectate sunt vizibile (filtru sau fază restrânsă)",
+    "relationChainOrderUnclear": "Ordinea activităților selectate nu este fixă: o activitate apare atât înaintea, cât și după o altă activitate (grupare), sau două jaloane selectate împart o serie restrânsă.",
+    "relationAssignPredecessorsHint": "Alegeți predecesorii pentru această activitate dintr-o listă căutabilă, cu tip și decalaj",
+    "relationAssignSuccessorsHint": "Alegeți succesorii pentru această activitate dintr-o listă căutabilă, cu tip și decalaj",
     "relationAddExternal": "Adăugare legătură între proiecte…",
     "relationAddExternalHint": "Adăugați o legătură între proiecte: un predecesor sau un succesor la activitatea selectată",
     "relationSelectOne": "Selectați exact o activitate",
@@ -204,14 +219,18 @@
     "columnsHintGoToTable": "Alegeți coloanele vizualizării Tabel — apar pe fila Tabel",
     "toggleResourceAccent": "Accent resursă",
     "toggleFloatBand": "Bandă de marjă",
+    "toggleBarDates": "Date lângă bare",
     "screenColors": "Culori bare",
     "screenColors_critical": "Drum critic",
     "screenColors_auto": "Pe activitate — automat",
     "screenColors_category": "După categorie",
+    "screenColorsNearCritical": "Aproape critic",
     "screenColorsMissingField": "Acest câmp nu există în acest proiect. Categoria de lucrări se folosește temporar.",
     "screenColorsHint": "În afara opțiunii Drum critic, o margine roșie marchează drumul critic.",
     "addLayout": "Creare aspect",
-    "toggleRelations": "Linii de dependență"
+    "toggleRelations": "Linii de dependență",
+    "relationFindDependents": "Căutare proiecte dependente…",
+    "relationFindDependentsHint": "Căutare într-un folder a proiectelor cu o legătură externă către această planificare."
   },
   "ifc": {
     "title": "Editor IFC",
@@ -229,6 +248,10 @@
     "company": "Companie",
     "startDate": "Data de început",
     "endDate": "Data de sfârșit",
+    "defaultWorkRule": "Tip de activitate implicit",
+    "defaultWorkRuleHint": "Activitățile cu valoarea implicită „Standard de proiect” urmează această alegere. Activitățile cu un tip de activitate propriu își păstrează alegerea.",
+    "anchorsFromOpenDocuments": "Preia ancorele din documentele deschise",
+    "anchorsFromOpenDocumentsHint": "Dacă un proiect sursă este deschis cu modificări nesalvate, ancorele provin din acel document deschis. Dezactivat implicit.",
     "calc": {
       "title": "Calcul",
       "subtitle": "Opțiunile de calcul pentru acest proiect se păstrează în fișier, nu în aplicație.",
@@ -267,7 +290,8 @@
       "label": "Schema IFC la salvare",
       "optionIfc4x3": "IFC 4.3",
       "optionIfc4x3Add2": "IFC 4.3 ADD2 (implicit)",
-      "optionIfc4": "IFC4"
+      "optionIfc4": "IFC4",
+      "foreignLocked": "Fișierul conține date de la un alt program. De aceea schema din antetul original este păstrată."
     }
   },
   "newProject": {
@@ -275,7 +299,23 @@
     "template": "Șablon de etapizare",
     "tmplEmpty": "Gol",
     "tmplWoningbouw": "Construcție de locuințe",
-    "tmplUtiliteit": "Clădiri nerezidențiale / renovare"
+    "tmplUtiliteit": "Clădiri nerezidențiale / renovare",
+    "phase": {
+      "siteGroundwork": "Șantier & lucrări de pământ",
+      "foundation": "Fundații",
+      "shell": "Structură de rezistență",
+      "roof": "Acoperiș",
+      "facadeFitOut": "Fațadă & amenajare",
+      "services": "Instalații (MEP)",
+      "finishes": "Finisaje",
+      "handover": "Predare",
+      "demolitionStripOut": "Demolare & dezafectare",
+      "groundworkFoundation": "Lucrări de pământ & fundații",
+      "mainStructure": "Structură principală",
+      "facadeRoof": "Fațadă & acoperiș",
+      "fitOut": "Amenajări interioare",
+      "commissioning": "Punere în funcțiune & testare"
+    }
   },
   "status": {
     "tasks": "Activități:",
@@ -288,6 +328,8 @@
     "scale": "Scară:",
     "zoom": "Zoom: {{level}} px/zi",
     "unsaved": "Nesalvat",
+    "saving": "Se salvează…",
+    "saved": "Salvat la {{time}}",
     "scheduleStale": "Învechit — recalculați (F5)"
   },
   "backstage": {
@@ -302,11 +344,14 @@
     "recentTitle": "Proiecte recente",
     "recentSubtitle": "Faceți clic pentru a deschide.",
     "recentEmpty": "Încă nu ați deschis proiecte recente.",
+    "recentLoading": "Se încarcă fișierele recente…",
+    "recentUnavailable": "Acest browser nu poate redeschide fișiere locale din „Recente”. Folosiți „Deschidere” pentru a alege din nou fișierul de proiect.",
     "recentOnSite": "Pe șantier",
     "examples": "Exemple",
     "examplesTitle": "Proiecte exemplu",
     "examplesSubtitle": "Planificări de construcții incluse. Faceți clic pentru a deschide într-o filă nouă.",
     "examplesLoading": "Se încarcă exemplele…",
+    "loading": "Se încarcă…",
     "examplesEmpty": "Niciun exemplu disponibil.",
     "examplesError": "Exemplele nu au putut fi încărcate.",
     "examplesShowcaseHeading": "Planificări complete de prezentare",
@@ -315,7 +360,7 @@
     "exportTitle": "Exportare",
     "exportSubtitle": "Alegeți un format. Aplicația convertește și salvează proiectul.",
     "progressImportCardTitle": "Actualizare progres din foaie de calcul",
-    "progressImportCardDesc": "Citiți o foaie CSV sau XLSX returnată și actualizați procentul de finalizare, începutul efectiv și sfârșitul efectiv.",
+    "progressImportCardDesc": "Citiți o foaie Excel (.xlsx) returnată și actualizați procentul de finalizare, începutul efectiv și sfârșitul efectiv.",
     "printTitle": "Imprimare",
     "printSubtitle": "Deschideți ecranul rapoartelor pentru previzualizare la imprimare și setări.",
     "openPrintPreview": "Deschidere previzualizare la imprimare",
@@ -351,9 +396,14 @@
     "helpTutorialStep": "Tutorialul {{number}} din {{total}}",
     "helpTutorialsEmpty": "Nu sunt instalate încă tutoriale. Instalați-le ca extensie din catalog.",
     "helpTutorialsInstall": "Instalare tutoriale",
-    "helpDraft": "ciornă"
+    "helpDraft": "ciornă",
+    "helpCopyPrompt": "Copiere prompt",
+    "helpPromptCopied": "Copiat. Lipiți acum promptul în Claude.",
+    "helpPromptCopyFailed": "Copierea nu a reușit. Selectați textul de mai jos și copiați-l manual."
   },
   "export": {
+    "progressFileSuffix": "progres",
+    "libraryFileSuffix": "bibliotecă de resurse",
     "progressXlsxLabel": "Foaie de progres (Excel)",
     "progressXlsxDesc": "Foaie simplă cu doar ID, WBS, nume, date și procent de finalizare. Are lățimi fixe ale coloanelor, câmpuri blocate și verificarea datelor.",
     "progressXlsxShort": "Progres (Excel)",
@@ -367,28 +417,24 @@
     "progressXlsxNotes": {
       "completion": "de completat: 0 până la 100, zecimale permise",
       "actualStart": "de completat: data reală de început efectiv (ca dată)",
-      "actualFinish": "de completat: data reală de sfârșit efectiv (ca dată)"
-    },
-    "progressCsvLabel": "Foaie de progres (CSV)",
-    "progressCsvDesc": "Aceeași foaie simplă de progres, ca text simplu. Pentru cei care preferă să lucreze cu un CSV.",
-    "progressCsvShort": "Progres (CSV)",
-    "progressCsvNotes": {
+      "actualFinish": "de completat: data reală de sfârșit efectiv (ca dată)",
       "readOnly": "nu modificați",
       "plannedReadOnly": "planificat, nu modificați",
-      "completion": "de completat: 0 până la 100, numere întregi",
-      "actualStart": "de completat: data reală de început efectiv (zz-ll-aaaa)",
-      "actualFinish": "de completat: data reală de sfârșit efectiv (zz-ll-aaaa)",
       "summaryRow": "— activitate rezumat: nu completați"
     },
-    "csvLabel": "CSV (separat prin punct și virgulă)",
+    "csvLabel": "CSV",
     "csvDesc": "Export universal de tabel. Toate activitățile cu date și durate.",
     "mspdiLabel": "MS Project XML",
     "mspdiDesc": "Se deschide în Microsoft Project. Structură WBS completă.",
     "p6Label": "Primavera P6 XML",
     "p6Desc": "Pentru Oracle Primavera P6.",
+    "xerLabel": "Primavera P6 XER",
+    "xerDesc": "Pentru Oracle Primavera P6, ca fișier .xer.",
+    "experimentalBadge": "Experimental",
+    "profileHint": "Proiectul dumneavoastră utilizează în prezent profilul {{name}}. Vă recomandăm profilul {{target}} pentru cea mai bună compatibilitate cu acest format de fișier.",
     "ifcLabel": "IFC",
     "ifcDesc": "Standard BuildingSMART, în schema IFC a proiectului (implicit IFC 4.3 ADD2). Legătură 4D cu modele BIM.",
-    "csvShort": "CSV (;)"
+    "csvShort": "CSV"
   },
   "extensions": {
     "title": "Extensii",
@@ -439,5 +485,18 @@
     "redo": "Refacere",
     "zoomIn": "Mărire",
     "zoomOut": "Micșorare"
+  },
+  "native": {
+    "window": "Fereastră",
+    "quit": "Ieșire din Open Planner Studio",
+    "about": "Despre Open Planner Studio",
+    "services": "Servicii",
+    "hide": "Ascundere Open Planner Studio",
+    "hideOthers": "Ascundere altele",
+    "showAll": "Afișare totală",
+    "closeWindow": "Închidere fereastră",
+    "cut": "Decupare",
+    "fullscreen": "Comutare ecran complet",
+    "bringAllToFront": "Aducere tot în față"
   }
 }

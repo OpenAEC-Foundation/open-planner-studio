@@ -10,21 +10,23 @@ You add relations when you build a schedule, when a task is added, or when two j
 
 The default relation is **FS** (Finish-Start): the successor can only start once the predecessor is finished. The app also knows SS, FF and SF, which tie a start or finish to a start or finish; with SS (Start-Start), for example, the plastering can only start once the building services have started.
 
+A relation is a lower limit: the successor may start later, never earlier. Without a lag the app calculates like this. With FS the successor starts on the first work day after the predecessor's finish, with SS on the predecessor's start day. With FF the successor finishes on the predecessor's finish day, with SF on its start day; the app then counts back over the successor's duration. If a task has several predecessors, the latest date counts.
+
 Not sure which type you need? Below the type choice, a sentence with the real task names explains it, for example *Metselwerk can only start once Fundering has finished.* Choose another type and the sentence changes with it. You see it in the *Relation type* window, in the *Dependencies* block and in the *Predecessors* or *Successors* column.
 
 ## Steps
 
 There are four ways to add a relation. They create the same relation; pick whatever suits your situation best.
 
-### Linking two selected tasks
+### Linking selected tasks
 
-Useful when you work in the task list.
+Useful when you work in the task list, or want to put a series of tasks in a row in one go.
 
-1. In the task list, click the task that comes first: the predecessor.
-2. Hold Ctrl (⌘ on a Mac) and click the task that comes next: the successor.
-3. Choose *Home › Tasks › Link ▾ › Link selected tasks*. The same button is also on *Planning › Relations*.
+1. Make sure the task list shows the tasks in the order of the chain: the predecessor above the successor.
+2. Click the first task, hold Ctrl (⌘ on a Mac) and click the other tasks. Tasks that are listed one below the other can also be selected with Shift.
+3. Press Ctrl+F2 (⌘+F2 on a Mac), or choose *Home › Tasks › Link ▾ › Link selected tasks*. The same button is also on *Planning › Relations*.
 
-The app creates a Finish-Start relation without lag. You see it as an arrow in the Gantt and in the *Predecessors* column; a notification only appears if the app refuses the relation. The button only works with exactly two selected tasks.
+The app creates a Finish-Start relation without lag between each task and the next, in the order of the list on your screen: the top one becomes the predecessor of the next, that one of the one after, and so on. The order in which you click does not count. You see them as arrows in the Gantt and in the *Predecessors* column; a notification only appears if the app refuses a relation. If one of the relations already exists, the app says so and adds the others anyway. One *Undo* removes them all. The button works from two selected tasks.
 
 ### Drawing a relation in the Gantt
 
@@ -42,14 +44,16 @@ If you press Esc in the *Relation type* window, nothing is recorded. For a singl
 
 Useful when you are looking at one task and want to add its predecessors or successors.
 
-1. Select the task. The *Properties* panel is on the right; if you do not see it, turn it on with *View › Panels › Properties*.
-2. In the *Dependencies* block, click *Add relation*.
+1. Right-click the task, in the task list or on its bar, and choose *Assign predecessors…* or *Assign successors…*. The same two are in *Home › Tasks › Link ▾* when one task is selected. The *Properties* panel opens, the *Dependencies* block scrolls into view and the direction is already set. Continue at step 4.
+2. Or: select the task and click *Add relation* in the *Dependencies* block of the *Properties* panel. If you do not see the panel, turn it on with *View › Panels › Properties*.
 3. Leave the direction on *Predecessor* if the other task comes first, or choose *Successor*.
 4. Type part of the other task's name. Pick the right one with the arrow keys and Enter, or click it.
 5. Choose the type (FS by default) and fill in a lag if needed.
 6. Press Enter or click the tick (*Create relation*).
 
-The task's relations are then listed in *Dependencies*, each with the other task's WBS number, the type and the lag.
+The task's relations are then listed in *Dependencies*, in two separate lists: predecessors and successors. Each line shows the other task's WBS number, the type and the lag.
+
+**Several at once.** In step 4 you can tick more tasks. Click a task in the list and it gets a tick while the list stays open; click again to remove the tick. With the keyboard, Enter ticks the task; then type a new search for the next one. The chosen tasks are shown as labels below the list, with a cross to remove one. Type, lag and direction apply to all chosen tasks, and the tick is then called, for example, *Add 2 predecessors*. One *Undo* removes them all. If one of the relations is refused, for example because it already exists, the app says so; the others are still added and the refused one stays ticked.
 
 ### Typing relations in the Predecessors column
 
@@ -67,27 +71,31 @@ What you type replaces the whole cell. If there are predecessors in it already, 
 You type a lag in the box next to the type, with each of the ways above. You change an existing lag in *Dependencies*: click in the lag box, type the new value and press Enter.
 
 - `3` or `3d`: 3 work days. A weekend does not count. The app shows `+3d`.
-- `3ed`: 3 calendar days. The weekend does count, as with concrete that also cures on Saturday and Sunday.
+- `3ed`: 3 calendar days. The weekend does count. This is the unit for something that carries on without work being done, such as concrete that also cures on Saturday and Sunday.
 - `-1`: a negative lag (lead). The successor may start a day earlier, so the tasks overlap.
 - `4h`: 4 working hours; the app shows it as `+4h`. The app counts them exactly in working hours, also after a day task. If the predecessor finishes on Friday at 16:00, the successor starts on Monday at 11:00.
 - `1.5`: one and a half work days. A lag in days may be a fraction.
-- `50%`: half the predecessor's duration.
+- `50%`: half the predecessor's duration. The app works this out again at every calculation, exact to the minute.
+
+With FS the lag counts from the predecessor's finish, with SS from its start and with FF from its finish. A lag in working time counts in the calendar that *Lag calendar* chooses, by default the predecessor's (see [Calculation options and conventions](docs://ref-rekenopties-en-conventies)).
 
 Example: the foundation concrete has to cure before the bricklayer can work on it, so *Pour foundation → Foundation brickwork* gets an FS relation with lag `3`. If the pour is on Friday 18 June 2027, the brickwork starts after **Calculate** on Thursday 24 June: Monday to Wednesday is waiting time. With `3ed` the weekend counts and the brickwork starts on Tuesday 22 June.
 
 ### Finally: recalculate
 
-A new relation does not move any bars yet; the status bar says *Out of date — recalculate (F5)*. Press **Calculate** (F5), for example through *Home › Schedule › Calculate*. Only then do the successors get their new dates. If you want the app to do this for you, turn on *Calculate automatically* under *Settings › Project › App settings*, tab *Planning*.
+A new relation does not move any bars yet; the status bar says *Out of date — recalculate (F5)*. Press **Calculate** (F5), for example through *Home › Schedule › Calculate*. Only then do the successors get their new dates. If you want the app to do this for you, turn on [Calculate automatically](settings://autoCalc) under *Settings › Project › App settings*, group *Scheduling*.
 
 ## Pitfalls and what the app does
 
-**Reversed order.** With *Link selected tasks* the order in which you click counts, not the order in the list. If you click the later task first, the relation is the wrong way round. Delete it in *Dependencies* with the bin icon and add it again.
+**The chain follows the list.** *Link selected tasks* links from top to bottom as the list stands now, also when you sort or group it. If a later task should be the predecessor, sort differently, or choose *Assign predecessors…* or *Assign successors…* in the right-click menu. When you group by resource, a task appears under each crew. If a selected task then appears both above and below another selected task, the order is not fixed and nothing is linked; you get a message instead. The same applies to two selected milestones in one collapsed milestone series: expand the series first.
 
 **Typing in the column wipes what was there.** If the cell holds `3.4 FS; 3.2 FS` and you type only `3.2 FS`, the relation with 3.4 is gone, without a message. Type all predecessors, use Enter or F2 to add to them, or undo with Ctrl+Z.
 
 **A cycle.** If you add a relation that leads back to a task earlier in the chain, the schedule could never start. The app refuses such a relation: *This relation would create a cycle in the schedule (…) and was not created*, with the tasks of the cycle in brackets. First delete the relation that closes the cycle.
 
 **A task to its own phase.** A relation between a task and the summary task it sits under is not possible. The app says *A relation between a task and its own (grand)parent summary task is not allowed.*
+
+**A relation on a phase.** For the calculation the app puts such a relation on every task in the phase. If the phase is the predecessor with FS or FF, the successor waits for the task in the phase that finishes last. With SS or SF it waits for the task that starts last, not for the start of the phase. If you want the successor to follow the start of the phase, put the relation on the task in the phase that starts first. If the phase is the successor, every task in the phase has to meet the relation itself. With FF or SF that also goes for a task that could have been done much earlier. Rather put such a relation on the task in the phase that finishes last. If you move a task into or out of the phase, the relations that apply to that task change too.
 
 **Duplicate.** If the relation already exists, the app says *That relation already exists* and nothing changes.
 
@@ -97,8 +105,6 @@ A new relation does not move any bars yet; the status bar says *Out of date — 
 
 ## See also
 
-- [Critical path and float](docs://uitleg-kritiek-pad): what the app calculates from your relations, and why a task becomes critical.
-- [Relations and lag](docs://uitleg-relaties): what the four kinds of relation and a lag do to the dates.
 - [Tracing a path](docs://howto-pad-traceren): bringing the chain of predecessors and successors into view.
 - [Task dialog and properties panel](docs://ref-taak-eigenschappen): the fields for relations and lag in the panel and the dialog.
 - [Refurbishment & Extension of a Family Home](examples://showcase-verbouwing-eengezinswoning.ifc): a chain of finish-to-start relations with one start-to-start (walls and roof, lag of 2 days) and one finish-to-finish (tiling and painting, lag of 1 day).

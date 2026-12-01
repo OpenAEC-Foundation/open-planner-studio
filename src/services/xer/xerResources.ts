@@ -1,5 +1,3 @@
-/** Zelfstandige XER-resourcekern. Broncatalogus is bestandsbreed; projectprojecties blijven mutable. */
-
 import type { Resource, ResourceType } from '@/types/resource';
 import type {
   XerCurvePoints, XerEntityIdentity, XerReadonly, XerResourceCurveSource, XerResourceIssue,
@@ -9,6 +7,7 @@ import type {
 import { parseXerNumber, XerImportError, type XerRow, type XerTables } from './xerTables';
 import { readXerResourceCurves } from './xerResourceCurves';
 import { readXerResourceAssignments } from './xerResourceAssignments';
+import type { CapacityStepRecord } from './xerOpsMarkers';
 
 export type {
   XerEntityIdentity, XerResourceIssue, XerResourceCurveSource, XerResourceRateSource,
@@ -100,16 +99,9 @@ function readRatesForKind(tables: XerTables, kind: 'RESOURCE' | 'ROLE', ownerIds
       line: row.line, ...(date ? { effectiveDate: date } : {}), maxUnitsPerTime: numberOf(tables, row, table, 'max_qty_per_hr'), costs };
   });
 }
-/**
- * Bevriest de volledige catalogusgrafiek in-place. De parser levert XerRow-objecten al bevroren;
- * deze doorloop behoudt die referenties dus precies zoals zij uit de tabelparser kwamen en maakt
- * geen tweede (potentieel zeer grote) raw-row-kopie.
- */
 function deepFreeze<T>(value: T, seen = new Set<object>()): T {
   if (value === null || typeof value !== 'object') return value;
   const object = value as object;
-  // Parserrijen en hun cellmaps zijn al runtime-bevroren. Niet opnieuw door hun volledige,
-  // potentieel tienduizenden rijen tellende objectgraaf lopen is essentieel voor rehab-2.
   if (Object.isFrozen(object)) return value;
   if (seen.has(object)) return value;
   seen.add(object);
@@ -120,8 +112,16 @@ function deepFreeze<T>(value: T, seen = new Set<object>()): T {
   return value;
 }
 
-/** Bouw één bestandsbrede, immutable broncatalogus. TASKRSRC-rijen worden niet hier geprojecteerd. */
-export function buildXerResourceCatalog(tables: XerTables, availableCalendarIds: ReadonlySet<string>): XerResourceCatalog {
+export function buildXerResourceCatalog(
+  tables: XerTables,
+  availableCalendarIds: ReadonlySet<string>,
+  opsCapacity: {
+    flatCapacityByResource?: ReadonlyMap<string, number>;
+    capacityStepsByResource?: ReadonlyMap<string, ReadonlyMap<string, CapacityStepRecord>>;
+  } = {},
+): XerResourceCatalog {
+  const flatCapacityByResource = opsCapacity.flatCapacityByResource ?? new Map<string, number>();
+  const capacityStepsByResource = opsCapacity.capacityStepsByResource ?? new Map<string, ReadonlyMap<string, CapacityStepRecord>>();
   const resourceRows = tables.tables.get('RSRC')?.rows ?? [];
   const roleRows = tables.tables.get('ROLES')?.rows ?? [];
   assertUniqueSourceIds(resourceRows, 'RSRC', 'rsrc_id');
@@ -149,11 +149,22 @@ export function buildXerResourceCatalog(tables: XerTables, availableCalendarIds:
     const relatedRates = ratesByResource.get(sourceId) ?? [];
     const flatRate = relatedRates.find(rate => rate.costs[0] !== null);
     const sourceMaxUnits = numberOf(tables, row, 'RSRC', 'def_qty_per_hr');
-    const availabilitySteps = relatedRates.flatMap(rate => rate.effectiveDate && rate.maxUnitsPerTime !== null && rate.maxUnitsPerTime >= 0 ? [{ from: rate.effectiveDate, maxUnits: rate.maxUnitsPerTime }] : []);
+    const flatCapacity = flatCapacityByResource.get(sourceId);
+    const keptFlat = flatCapacity !== undefined && relatedRates.length === 1
+      && relatedRates[0].maxUnitsPerTime !== null && Math.abs(relatedRates[0].maxUnitsPerTime - flatCapacity) <= 1e-9;
+    const type = resourceType(row, sourceId, issues);
+    const stepRecords = type === 'MATERIAL' ? capacityStepsByResource.get(sourceId) : undefined;
+    const ratesPerDate = new Map<string, number>();
+    if (stepRecords) for (const rate of relatedRates) if (rate.effectiveDate) ratesPerDate.set(rate.effectiveDate, (ratesPerDate.get(rate.effectiveDate) ?? 0) + 1);
+    const stepMaxUnits = (date: string, maxUnitsPerTime: number): number => {
+      const record = stepRecords?.get(date);
+      return record && ratesPerDate.get(date) === 1 && Math.abs(maxUnitsPerTime - record[1]) <= 1e-9 ? record[0] : maxUnitsPerTime;
+    };
+    const availabilitySteps = keptFlat ? [] : relatedRates.flatMap(rate => rate.effectiveDate && rate.maxUnitsPerTime !== null && rate.maxUnitsPerTime >= 0 ? [{ from: rate.effectiveDate, maxUnits: stepMaxUnits(rate.effectiveDate, rate.maxUnitsPerTime) }] : []);
     const unitSourceId = row.cells.unit_id?.trim() || undefined;
     const unitOfMeasure = unitSourceId ? unitById.get(unitSourceId) : undefined;
     resources.push({ id: internalId, name: row.cells.rsrc_name?.trim() || row.cells.rsrc_short_name?.trim() || sourceId,
-      type: resourceType(row, sourceId, issues), description: row.cells.rsrc_notes ?? '', maxUnits: sourceMaxUnits !== null && sourceMaxUnits >= 0 ? sourceMaxUnits : 0,
+      type, description: row.cells.rsrc_notes ?? '', maxUnits: sourceMaxUnits !== null && sourceMaxUnits >= 0 ? sourceMaxUnits : 0,
       ...(calendarSourceId && availableCalendarIds.has(calendarSourceId) ? { calendarId: calendarSourceId } : {}), ...(unitOfMeasure ? { unitOfMeasure } : {}),
       ...(flatRate?.costs[0] !== null && flatRate?.costs[0] !== undefined ? { costPerHour: flatRate.costs[0] } : {}), ...(availabilitySteps.length ? { availabilitySteps } : {}),
       ...(parentSourceId && resourceIds.has(parentSourceId) ? { parentId: resourceInternalId(parentSourceId) } : {}) });
@@ -196,7 +207,6 @@ function cloneCurveSource(source: XerReadonly<XerResourceCurveSource>): XerResou
   };
 }
 
-/** Projectbound: kopieert uitsluitend de mutable projectprojectie en leest alleen zijn lineair gevonden TASKRSRC-rijen. */
 export function materializeXerResources(catalog: XerResourceCatalog, tables: XerTables, context: XerResourceReadContext, assignmentRows: readonly XerRow[]): XerResourceReadResult {
   const resources = structuredClone(catalog.resources) as Resource[];
   const assignments = readXerResourceAssignments(tables, context, resources, catalog.rows.resources, catalog.rows.roles, catalog.rows.rates, catalog.rows.curves, assignmentRows);

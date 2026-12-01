@@ -1,17 +1,4 @@
 #!/usr/bin/env node
-// Platformbouw voor de OpenAEC-app op Frappe (issue #307, #308).
-//
-//   npm run build:platform -- --base /assets/openaec/planner/
-//
-// De site serveert de bundel als statische bestanden onder een subpad en laadt hem vanaf een andere
-// pagina (via `index.html` in een iframe, of door de entry uit `.vite/manifest.json` in te voegen).
-// Daarom bouwt dit script altijd met:
-//   - een expliciet basispad (`--base`, verplicht): alle URL's in de bundel beginnen daarmee;
-//   - Vite-modus `platform`: leest `.env.platform` (bouwvlag, zie `src/utils/buildFlags.ts`), zet
-//     `build.manifest` aan en schrijft naar `dist-platform/` (zie `vite.config.ts`).
-// Eerst draait de typecheck, net als bij `npm run build` (`tsc && vite build`).
-//
-// Exitcode: 0 bij succes, 2 bij een fout argument, anders de exitcode van tsc of Vite.
 
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
@@ -26,7 +13,6 @@ function usageError(message) {
   process.exit(2);
 }
 
-/** Lees `--base <pad>` of `--base=<pad>` uit de argumenten. Andere argumenten zijn een fout. */
 export function parseArgs(argv) {
   let base;
   for (let i = 0; i < argv.length; i++) {
@@ -45,10 +31,10 @@ export function parseArgs(argv) {
   return { base };
 }
 
-/** Een basispad begint en eindigt met `/` en bevat alleen gewone padsegmenten. */
 export function validateBase(base) {
+  if (base === './') return null;
   if (!base.startsWith('/') || !base.endsWith('/')) {
-    return `Het basispad moet met "/" beginnen en eindigen, maar is "${base}".`;
+    return `Het basispad moet "./" zijn, of met "/" beginnen en eindigen, maar is "${base}".`;
   }
   const segments = base.slice(1, -1);
   if (segments === '') return null;
@@ -60,18 +46,13 @@ export function validateBase(base) {
   return null;
 }
 
-// `OPS_DEV_INSTANCE` is de slug van een dev- of testinstantie; `vite.config.ts` bakt hem in de bundel
-// (`__OPS_DEV_INSTANCE__`, voorvoegsel van de herstelbestanden). Een platformbundel heeft er nooit een,
-// ook niet als het script vanuit een dev- of testomgeving start.
-// Ook elke `VITE_*` uit de shell gaat eruit: Vite laat die vóór `.env.platform` gaan. Zo kan een
-// `VITE_OPS_BENCH_BRIDGE=1` geen testbrug (`window.__OPS__`) in de platformbundel zetten, en kan een
-// `VITE_OPS_PLATFORM` uit de shell de bouwvlag niet overschrijven. Alleen `.env.platform` telt.
 const BUILD_ENV = { ...process.env };
 delete BUILD_ENV.OPS_DEV_INSTANCE;
 for (const key of Object.keys(BUILD_ENV)) if (key.startsWith('VITE_')) delete BUILD_ENV[key];
 
 function run(bin, args) {
-  const result = spawnSync(path.join(ROOT, 'node_modules', '.bin', bin), args, { cwd: ROOT, stdio: 'inherit', env: BUILD_ENV });
+  const command = bin === 'node' ? process.execPath : path.join(ROOT, 'node_modules', '.bin', bin);
+  const result = spawnSync(command, args, { cwd: ROOT, stdio: 'inherit', env: BUILD_ENV });
   if (result.error) {
     console.error(`build-platform: ${bin} starten mislukt: ${result.error.message}`);
     process.exit(1);
@@ -92,7 +73,9 @@ function main() {
   run('tsc', []);
   console.log(`build-platform: vite build --mode platform --base ${parsed.base} → dist-platform/`);
   run('vite', ['build', '--mode', 'platform', '--base', parsed.base]);
-  console.log(`build-platform: klaar: dist-platform/ (manifest: dist-platform/.vite/manifest.json)`);
+  console.log(`build-platform: tooldefinities → dist-platform/mcp-tools.json`);
+  run('node', ['scripts/run-ts.mjs', 'scripts/export-mcp-tools.ts', 'dist-platform/mcp-tools.json']);
+  console.log(`build-platform: klaar: dist-platform/ (manifest: dist-platform/.vite/manifest.json, tools: dist-platform/mcp-tools.json)`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

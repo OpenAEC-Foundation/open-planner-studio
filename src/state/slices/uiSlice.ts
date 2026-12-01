@@ -1,13 +1,18 @@
 import type { UIState, AppSlice, AppNotification, NotifyInput } from './types';
 import type { FeedbackDraft } from '@/services/feedback/feedbackDraft';
 import type { McpServerStatus } from '@/services/mcp/contracts';
-import { MCP_DEFAULT_PORT, peekTheme } from '@/utils/settingsStore';
+import { loadFeatureFlags, MCP_DEFAULT_PORT, peekTheme } from '@/utils/settingsStore';
+import { ifcForeignContentEnabled } from '@/utils/featureFlags';
+import { versionGuarded } from '../versionGuard';
 import { detectSystemPrefersDark } from '@/utils/theme';
 import { DEFAULT_BAR_COLOR_SELECTION } from '@/types/barColor';
 import { maxGanttZoom } from '@/engine/renderer/timelineTiers';
 import { isSummaryTask } from '@/utils/taskHierarchy';
+import { milestoneRunHeadOf, milestoneRunHeads } from '@/engine/view/visibleRows';
 import { isGanttWorkspaceVisible } from '@/state/ganttVisibility';
 import { AI_MODE_AVAILABLE } from '@/utils/buildFlags';
+import { liftSelectionOutOfCollapsed } from '@/state/selectionAfterRowChange';
+import { uniqueTaskIds } from '@/engine/view/visibleRows';
 
 export interface UiSlice {
   ui: UIState;
@@ -86,12 +91,15 @@ export function createDefaultUI(): UIState {
     activeRibbonTab: 'start',
     backstageSection: 'recent',
     collapsedTaskIds: [],
+    gridActiveRowKey: null,
+    selectionAnchor: null,
     showSettingsDialog: false,
+    settingsFocusId: null,
     showCalendarDialog: false,
     showUpdateDialog: false,
     justUpdated: null,
     // Synchroon uit localStorage, zodat de default nooit afwijkt van wat het
-    // pre-paint-script in index.html al op <html> zette (headless valt peekTheme terug op 'dark').
+    // pre-paint-script (public/theme-prepaint.js) al op <html> zette (headless valt peekTheme terug op 'dark').
     uiTheme: peekTheme(),
     // Systeemkleurschema bij het bouwen van de store — synchroon, om dezelfde reden als hierboven:
     // bij voorkeur 'system' moet de eerste React-commit meteen het juiste thema kiezen. De
@@ -112,17 +120,21 @@ export function createDefaultUI(): UIState {
     modifierMap: { plain: 'vertical', ctrl: 'zoom', shift: 'horizontal' },
     debugTerminalEnabled: false,
     experimentalSettingsVisible: false,
-    featureFlags: {},
+    featureFlags: loadFeatureFlags(),
     debugTerminalOpen: false,
     documentChromeStyle: 'tabs',
     ribbonCompact: false,
     ribbonWheelSwitchesTabs: true,
     showProjectOverview: false,
     pendingCloseDocId: null,
+    closeQuestionSaving: false,
     appQuitPending: false,
+    savingBeforeClose: false,
+    appClosing: false,
     showNewProjectDialog: false,
     showNewOrOpenProjectDialog: false,
     pendingTaskNameFocusId: null,
+    pendingRelationAssign: null,
     showFeedbackDialog: false,
     feedbackEmail: '',
     feedbackDraft: null,
@@ -135,17 +147,23 @@ export function createDefaultUI(): UIState {
     showPropertiesPanel: true,
     railPropertiesHeight: 240,
     showWarningsPanel: false,
+    showScheduleShiftPanel: false,
     railWarningsHeight: 220,
     showHistogram: false,
     histogramHeight: 160,
     showLevelingDialog: false,
     showBaselineDialog: false,
     showMoveProjectDialog: false,
+    externalSourceUpdates: [],
+    externalSourceReview: null,
+    dependentProjects: [],
+    pendingDependentAnchorWarning: null,
     showBaselineOverlay: true,
     showProgressLine: true,
     showStatusDateLine: true,
     showResourceAccent: false,   // opt-in: expliciet aanzetten
     showFloatBand: true,         // standaard zichtbaar; uitzetten is een keuze
+    showBarDates: false,         // standaard uit: de Gantt verandert voor niemand ongevraagd (#868)
     barColorSelection: DEFAULT_BAR_COLOR_SELECTION,
     presentationMode: false,
     showMiniMap: false,
@@ -155,6 +173,7 @@ export function createDefaultUI(): UIState {
     layoutDialogTargetId: null,
     showClassicViewControls: false,
     autoCalcCPM: false,
+    autoFitColumns: false,
     // Bouwmodus: default AAN = bouwgerichte defaults/framing.
     // App.tsx hydrateert bij opstart uit localStorage (loadConstructionMode).
     constructionMode: true,
@@ -165,6 +184,7 @@ export function createDefaultUI(): UIState {
     allowMixedDayHour: true,
     durationDisplay: 'auto',
     barSplitMode: 'selection',
+    dissolveSummaryMode: 'branch',
     // «Alleen werkbare dagen tonen»: default UIT.
     compressNonWorkdays: false,
 
@@ -174,12 +194,16 @@ export function createDefaultUI(): UIState {
     showShortcutsDialog: false,
     showBenchmarkDialog: false,
     showStatsDialog: false,
+    showSettingsDelayDialog: false,
     pendingExtensionConsent: null,
     pendingActualStartQuestion: null,
     pendingPhaseAssignmentQuestion: null,
     pendingSiteOpen: null,
     pendingSiteSave: null,
     pendingIfcSchemaQuestion: null,
+    pendingPlanOnlyQuestion: null,
+    pendingForeignChangesQuestion: null,
+    foreignChangesQuestion: true,
     pendingFormatNotice: null,
     formatNoticeHidden: [],
     showPoolImportDialog: false,
@@ -294,7 +318,7 @@ export const createUiSlice: AppSlice<UiSlice> = (set, get) => ({
       const turnsDockOn = (updates.showResourcePanel === true || updates.resourcePanelDocked === true) && dockIsPresent;
       const turnsPropertiesOn = updates.showPropertiesPanel === true;
       // Het Waarschuwingenpaneel is het derde railpaneel en volgt dezelfde regel.
-      const turnsWarningsOn = updates.showWarningsPanel === true;
+      const turnsWarningsOn = updates.showWarningsPanel === true || updates.showScheduleShiftPanel === true;
       if ((turnsDockOn || turnsPropertiesOn || turnsWarningsOn) && updates.rightPanelCollapsed === undefined) {
         (updates as Partial<UIState>).rightPanelCollapsed = false;
       }
@@ -319,8 +343,19 @@ export const createUiSlice: AppSlice<UiSlice> = (set, get) => ({
           && (updates.resourcePanelDocked ?? s.ui.resourcePanelDocked);
         const propsFinal = updates.showPropertiesPanel ?? s.ui.showPropertiesPanel;
         const warningsFinal = updates.showWarningsPanel ?? s.ui.showWarningsPanel;
-        if (!dockFinal && !propsFinal && !warningsFinal) {
+        const shiftsFinal = updates.showScheduleShiftPanel ?? s.ui.showScheduleShiftPanel;
+        if (!dockFinal && !propsFinal && !warningsFinal && !shiftsFinal) {
           (updates as Partial<UIState>).showPropertiesPanel = true;
+        }
+      }
+      if (updates.featureFlags && ifcForeignContentEnabled(s.ui.featureFlags) && !ifcForeignContentEnabled(updates.featureFlags)) {
+        const flags = updates.featureFlags;
+        if (!versionGuarded(flags, s.fileFormat)) s.knownTargetFingerprint = null;
+        for (const document of s.documents) {
+          const format = document.id === s.activeDocumentId ? s.fileFormat : document.payload?.fileFormat ?? 'ifc';
+          if (versionGuarded(flags, format)) continue;
+          if (document.payload) document.payload.knownTargetFingerprint = null;
+          delete document.changedOnDisk;
         }
       }
       const helpWasOpen = s.ui.activeRibbonTab === 'file' && s.ui.backstageSection === 'help';
@@ -375,6 +410,7 @@ export const createUiSlice: AppSlice<UiSlice> = (set, get) => ({
           if (n.helpArticleId !== undefined) existing.helpArticleId = n.helpArticleId;
           // Rekenprofielen: de serialiseerbare vervolgactie volgt dezelfde regel.
           if (n.action !== undefined) existing.action = { ...n.action };
+          if (n.secondaryAction !== undefined) existing.secondaryAction = { ...n.secondaryAction };
           if (n.sticky !== undefined) existing.sticky = n.sticky;
           if (n.refusal !== undefined) existing.refusal = n.refusal;
           existing.detailKey = n.detailKey;
@@ -428,6 +464,7 @@ export const createUiSlice: AppSlice<UiSlice> = (set, get) => ({
     }),
 
   toggleCollapse: (taskId) => {
+    const visibleBefore = new Set(uniqueTaskIds(get().viewRows));
     set((s) => {
       const idx = s.ui.collapsedTaskIds.indexOf(taskId);
       if (idx >= 0) {
@@ -437,11 +474,15 @@ export const createUiSlice: AppSlice<UiSlice> = (set, get) => ({
       }
     });
     get().recomputeViewRows(); // taak-collapse verandert de zichtbaarheid van kinderen.
+    // Een verborgen geselecteerde taak gaat over op de ingeklapte ouder (issue #899).
+    set((s) => { liftSelectionOutOfCollapsed(s, visibleBefore); });
   },
 
   collapseTasks: (taskIds) => {
+    const visibleBefore = new Set(uniqueTaskIds(get().viewRows));
     set((s) => {
-      const summaryIds = s.tasks.filter(isSummaryTask).map((t) => t.id);
+      // Mijlpalenreeksen klappen in als een fase (#868): hun kop telt als inklapbaar.
+      const summaryIds = [...s.tasks.filter(isSummaryTask).map((t) => t.id), ...milestoneRunHeads(s.tasks)];
       if (!taskIds || taskIds.length === 0) {
         // Geen doellijst ⇒ alles. Bewust een VERVANGING (niet toevoegen): zo verdwijnen meteen ook
         // ids van taken die inmiddels geen summary meer zijn.
@@ -450,22 +491,24 @@ export const createUiSlice: AppSlice<UiSlice> = (set, get) => ({
       }
       const isSummary = new Set(summaryIds);
       const collapsed = new Set(s.ui.collapsedTaskIds);
-      for (const id of taskIds) {
+      // Een gekozen mijlpaal uit een reeks klapt zijn reeks in (#868).
+      for (const id of taskIds.map((taskId) => milestoneRunHeadOf(s.tasks, taskId) ?? taskId)) {
         if (!isSummary.has(id) || collapsed.has(id)) continue; // blad of al ingeklapt ⇒ overslaan
         collapsed.add(id);
         s.ui.collapsedTaskIds.push(id);
       }
     });
     get().recomputeViewRows(); // collapse verandert de zichtbaarheid van kinderen.
+    set((s) => { liftSelectionOutOfCollapsed(s, visibleBefore); }); // zie toggleCollapse
   },
 
   expandTasks: (taskIds) => {
     set((s) => {
-      const summaryIds = new Set(s.tasks.filter(isSummaryTask).map((t) => t.id));
-      // Doellijst beperken tot echte summary-taken; zonder lijst gelden ze allemaal.
+      const summaryIds = new Set([...s.tasks.filter(isSummaryTask).map((t) => t.id), ...milestoneRunHeads(s.tasks)]);
+      // Doellijst beperken tot echte summary-taken en reekskoppen; zonder lijst gelden ze allemaal.
       const targets = !taskIds || taskIds.length === 0
         ? summaryIds
-        : new Set(taskIds.filter((id) => summaryIds.has(id)));
+        : new Set(taskIds.map((id) => milestoneRunHeadOf(s.tasks, id) ?? id).filter((id) => summaryIds.has(id)));
       s.ui.collapsedTaskIds = s.ui.collapsedTaskIds.filter((id) => !targets.has(id));
     });
     get().recomputeViewRows();
@@ -480,6 +523,9 @@ export const createUiSlice: AppSlice<UiSlice> = (set, get) => ({
     // en zonder deze wacht deze lus dan oneindig i.p.v. de vier andere oudersketen-wandelingen in
     // dit project die er wél tegen bewaken.
     const bezocht = new Set<string>();
+    // Staat de taak zelf in een ingeklapte mijlpalenreeks (#868), dan klapt die reeks ook open.
+    const runHead = milestoneRunHeadOf(s.tasks, taskId);
+    if (runHead && s.ui.collapsedTaskIds.includes(runHead)) toExpand.push(runHead);
     let parentId = taskMap.get(taskId)?.parentId ?? null;
     while (parentId && !bezocht.has(parentId)) {
       bezocht.add(parentId);

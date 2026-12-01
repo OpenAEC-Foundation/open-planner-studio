@@ -1,6 +1,7 @@
+import { errorText } from '@/utils/errors';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pause, Play, Lock, Unlock, DatabaseBackup, Save, FolderOpen, Check, AlertTriangle } from 'lucide-react';
+import { Icon } from '@/components/icons';
 import { useAppStore } from '@/state/appStore';
 import { isTauri } from '@/utils/platform';
 import { basename } from '@/utils/filePath';
@@ -8,21 +9,6 @@ import { loadAiAutoBackup, saveAiAutoBackup } from '@/utils/settingsStore';
 import { makeManualBackup, openBackupFolder } from '@/services/mcp/backup';
 import { record as recordActivity } from '@/services/mcp/activityLog';
 import { RibbonButton } from '@/components/layout/Ribbon/ribbonPrimitives';
-
-/**
- * AI-ribbontab — groep **Veiligheid**:
- *  - **pauze**: toggelt `ui.aiPaused` (bridge blijft live; muterende tools krijgen tijdelijk een
- *    nette "gepauzeerd"-fout, lezen mag door) — status op de knop, hint als tooltip;
- *  - **alleen-lezen**: toggelt `ui.aiReadOnly` (mutaties geweigerd zolang actief);
- *  - **auto-backup**: persistente toggle (`saveAiAutoBackup`, default aan) — vóór de eerste mutatie
- *    per document schrijft de tool-laag dan een IFC-snapshot;
- *  - **"Nu backup maken"**: `makeManualBackup()` met succes/fout-feedback + een activiteit-regel;
- *  - **"Backup-map openen"**: `openBackupFolder()` via de shell-open-plugin.
- *
- * De twee fs-knoppen (handmatige backup / map openen) zijn Tauri-only; in de web-build zijn ze
- * uitgeschakeld met een "alleen desktop"-tooltip (net als de Server-groep). Pauze/alleen-lezen en de
- * backup-toggle zijn platform-agnostisch (ui-vlaggen + persistente setting).
- */
 
 type Feedback = { kind: 'ok' | 'err'; text: string } | null;
 
@@ -38,7 +24,6 @@ export function AiSafetyGroup() {
   const [feedback, setFeedback] = useState<Feedback>(null);
   const tauri = isTauri();
 
-  // De backup-toggle leeft in localStorage (settingsStore), niet in de store — init op mount.
   useEffect(() => { void loadAiAutoBackup().then(setAutoBackup); }, []);
 
   const onToggleAutoBackup = () => {
@@ -66,7 +51,7 @@ export function AiSafetyGroup() {
         argsJson: '{}', resultJson: JSON.stringify({ path }),
       });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = errorText(err);
       flash({ kind: 'err', text: t('aiSafety.backupErr', { error: msg }) });
       recordActivity({
         ts: started, tool: 'manual_backup', summary: t('aiSafety.backupNow'),
@@ -81,17 +66,16 @@ export function AiSafetyGroup() {
   const onOpenFolder = () => {
     if (!tauri) return;
     void openBackupFolder().catch((err) => {
-      flash({ kind: 'err', text: t('aiSafety.openErr', { error: err instanceof Error ? err.message : String(err) }) });
+      flash({ kind: 'err', text: t('aiSafety.openErr', { error: errorText(err) }) });
     });
   };
 
   return (
     <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
-      {/* Pauze + alleen-lezen (ui-vlaggen; werken overal). */}
       <div style={{ display: 'flex', gap: 6 }}>
         <span title={t('aiSafety.pauseHint')}>
           <RibbonButton
-            icon={paused ? <Play size={20} /> : <Pause size={20} />}
+            icon={paused ? <Icon id="ai.resume" size={24} /> : <Icon id="ai.pause" size={24} />}
             label={paused ? t('aiSafety.resume') : t('aiSafety.pause')}
             active={paused}
             danger={paused}
@@ -100,7 +84,7 @@ export function AiSafetyGroup() {
         </span>
         <span title={t('aiSafety.readOnlyHint')}>
           <RibbonButton
-            icon={readOnly ? <Lock size={20} /> : <Unlock size={20} />}
+            icon={readOnly ? <Icon id="ai.read-only-toggle" size={24} /> : <Icon id="ai.read-only-off" size={24} />}
             label={t('aiSafety.readOnly')}
             active={readOnly}
             onClick={() => setAiReadOnly(!readOnly)}
@@ -108,11 +92,10 @@ export function AiSafetyGroup() {
         </span>
       </div>
 
-      {/* Backup: toggle + handmatig + map openen. */}
       <div style={{ display: 'flex', gap: 6 }}>
         <span title={t('aiSafety.autoBackupHint')}>
           <RibbonButton
-            icon={<DatabaseBackup size={20} />}
+            icon={<Icon id="backup.auto" size={24} />}
             label={autoBackup ? t('aiSafety.autoBackupOn') : t('aiSafety.autoBackupOff')}
             active={autoBackup}
             onClick={onToggleAutoBackup}
@@ -120,7 +103,7 @@ export function AiSafetyGroup() {
         </span>
         <span title={!tauri ? t('ai.desktopOnly') : undefined}>
           <RibbonButton
-            icon={<Save size={20} />}
+            icon={<Icon id="backup.create" size={24} />}
             label={t('aiSafety.backupNow')}
             disabled={!tauri || busy}
             onClick={() => void onManualBackup()}
@@ -128,7 +111,7 @@ export function AiSafetyGroup() {
         </span>
         <span title={!tauri ? t('ai.desktopOnly') : undefined}>
           <RibbonButton
-            icon={<FolderOpen size={20} />}
+            icon={<Icon id="backup.folder" size={24} />}
             label={t('aiSafety.openFolder')}
             disabled={!tauri}
             onClick={onOpenFolder}
@@ -136,7 +119,6 @@ export function AiSafetyGroup() {
         </span>
       </div>
 
-      {/* Feedback-regel (handmatige backup succes/fout). */}
       {feedback && (
         <div
           className="!text-body"
@@ -145,7 +127,7 @@ export function AiSafetyGroup() {
             color: feedback.kind === 'ok' ? 'var(--success)' : 'var(--theme-critical-text)',
           }}
         >
-          {feedback.kind === 'ok' ? <Check size={13} /> : <AlertTriangle size={13} />}
+          {feedback.kind === 'ok' ? <Icon id="status.success" size={13} /> : <Icon id="status.error" size={13} />}
           <span>{feedback.text}</span>
         </div>
       )}

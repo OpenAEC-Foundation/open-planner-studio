@@ -1,5 +1,3 @@
-// Corpusvrije dekking van het testcontract voor knownbugs 175 (MPP-corpus) en 181.
-// Geen omgevingscorpus of schijf-fixtures: scopekeuze is puur, MPP-bytes zijn synthetisch.
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { MppUnsupportedError } from '@/services/mpp/errors';
@@ -8,6 +6,7 @@ import { readMppCorpusEntry, resolveMppCrawlScopes } from './mppCorpus';
 import {
   buildNestedCfb, encodeCompObjFileFormat, encodePropsEntries, minimalMpp14Bytes,
 } from './mppFixtures';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -133,6 +132,7 @@ for (const bytes of [new Uint8Array(8), container('MSProject.MPP4')]) {
 
 if (diffs.length === 0) {
   console.log(`OK  mpp-corpus-contract: alle ${checks} corpusvrije checks groen`);
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  mpp-corpus-contract: ${diffs.length} afwijking(en) van ${checks}`);

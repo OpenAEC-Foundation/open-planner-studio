@@ -1,16 +1,3 @@
-/**
- * Geërfd vast werk valt onder B1a (spec "alleen uren" §3.2; review #581 r1, knownbug 251). Een taak
- * zonder eigen regel erft `Project.defaultWorkRule` (`effectiveWorkRule`). Een wissel van die
- * standaard is voor haar dus een typewissel: dezelfde werkregelbrug als een wissel op de taak, en een
- * maatwijziging is planning (geval 11c, §5.2): de modus "datums zoals opgeslagen" gaat uit, de planning
- * wordt verouderd en er wordt doorgerekend, in één undo-stap.
- *
- * Voorbeeldweek (zoals `check-work-rule-measure-switch.ts`): ma–do 8 u, vr 6 u, werktijd per dag 8 u.
- * V (2 d, ma–di) → A (3 d, wo–vr 14:00) → B (2 d), alle drie zonder eigen regel, uit een vreemd IFC in
- * de modus. De standaard *Vast werk* maakt V 16 u, A 24 u (einde ma 09:00) en B 16 u.
- * De terugweg (van vast werk naar een andere standaard) laat de urenmaat staan, net als bij 11c.
- * Routes: de store (`setProject`) en MCP (`planner_update_project`, een batch, `draft.setProject`).
- */
 import { makeMcpContext } from '../mcp/harness';
 import { getTool } from '@/services/mcp/toolRegistry';
 import type { McpToolResult, McpToolOk } from '@/services/mcp/contracts';
@@ -24,6 +11,10 @@ import { readIFC } from '@/services/ifc/ifcReader';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { effectiveWorkRule } from '@/engine/work/workRuleApply';
 import { leftRecordedDatesMode, needsExitRecompute, type RecordedDatesObservation } from '@/state/recordedDatesExit';
+import { projectInfoPatch } from '@/state/projectInfoPatch';
+import { builtInProfile } from '@/engine/scheduler/conventions/registry';
+import { DEFAULT_WORK_RULE, WORK_RULES } from '@/types/workRule';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const errors: string[] = [];
@@ -61,7 +52,7 @@ function source() {
   app.getState().addSequence({ predecessorId: a, successorId: b, type: 'FINISH_START', lagDays: 0 });
   app.getState().updateTask(b, { constraint: { type: 'SNET', date: B_OPGESLAGEN } });
   app.getState().runCPM();
-  const parsed = readIFC(writeIFC(buildWriteIFCInput(app.getState())));
+  const parsed = readIFC(writeIFC(buildWriteIFCInput(app.getState(), 'planOnly')));
   parsed.recordedTimesOrigin = 'ifc';
   for (const t of parsed.tasks) if (t.name === 'B') delete t.constraint;
   return parsed;
@@ -92,8 +83,6 @@ const OPGESLAGEN = {
   aStart: WO, aFinish: VR_EINDE, bStart: B_OPGESLAGEN, inMode: true, stale: false, defaultWorkRule: null,
 };
 
-/** Een UI-bewerking plus wat `useExitRecordedDates` daarna doet (React; hier met dezelfde pure
- *  functies, zie `check-work-rule-measure-switch.ts`). Geeft het aantal berekeningen. */
 function viaUi(f: Fixture, action: () => void): number {
   const observe = (): RecordedDatesObservation => {
     const s = f.context.store.getState();
@@ -121,14 +110,12 @@ function expectUndone(label: string, f: Fixture, appliedBefore: number) {
   eq(`${label}: …en één undo-stap`, applied(f), appliedBefore);
 }
 
-// ── Voorwaarde ───────────────────────────────────────────────────────────────────
 {
   const f = fixture();
   eq('d0 voorwaarde: V, A en B zoals opgeslagen, in de modus, zonder eigen regel',
     [stand(f), [f.vId, f.aId, f.bId].map(id => taskOf(f, id).workRule ?? null)], [OPGESLAGEN, [null, null, null]]);
 }
 
-// ── Store ────────────────────────────────────────────────────────────────────────
 {
   const f = fixture();
   const before = applied(f);
@@ -138,7 +125,6 @@ function expectUndone(label: string, f: Fixture, appliedBefore: number) {
   eq('d1 setProject: één undo-stap voor wissel en berekening', applied(f), before + 1);
   expectUndone('d1 setProject', f, before);
 }
-// De terugweg: van vast werk naar een andere standaard. De urenmaat blijft (zoals 11c), datumneutraal.
 {
   const f = fixture();
   viaUi(f, () => f.context.store.getState().setProject({ defaultWorkRule: 'FIXED_WORK' }));
@@ -149,7 +135,6 @@ function expectUndone(label: string, f: Fixture, appliedBefore: number) {
     [st.a, st.aFinish, runs, st.stale, st.defaultWorkRule], [['hours', 1440, 3], MA_0900, 0, false, 'FIXED_DURATION_RATE']);
   eq('d2 terugweg: één undo-stap', applied(f), before + 1);
 }
-// Een taak met een eigen regel volgt de standaard niet.
 {
   const f = fixture();
   f.context.store.getState().setTaskWorkRule(f.bId, 'FIXED_DURATION_RATE');
@@ -157,7 +142,6 @@ function expectUndone(label: string, f: Fixture, appliedBefore: number) {
   eq('d3 eigen regel: B houdt de dagenmaat, A wordt urenmaat', [measure(taskOf(f, f.bId)), measure(taskOf(f, f.aId))],
     [['days', null, 2], ['hours', 1440, 3]]);
 }
-// Zonder de modus (de probe van de reviewer): 3 d vanaf wo op een korte vrijdag (vr 07:00–13:00).
 {
   const long = [{ start: 420, end: 900 }];
   const cal: WorkCalendar = { id: 'cal', name: 'cal', description: '', workDays: [1, 2, 3, 4, 5], workStartHour: 7,
@@ -166,7 +150,6 @@ function expectUndone(label: string, f: Fixture, appliedBefore: number) {
   const S = () => context.store.getState();
   context.store.setState(s => { s.project.startDate = '2026-06-03'; s.calendar = cal; s.calendars = []; });
   const id = S().addTask({ name: 'geërfd', time: createDefaultTaskTime(WO, 3) });
-  // Een resource met inzet 1: de brug legt het werk vast (24 u).
   const r = S().addResource({ name: 'R', type: 'LABOR', description: '', maxUnits: 1 });
   S().assignResource(id, r, 1);
   S().runCPM();
@@ -177,20 +160,88 @@ function expectUndone(label: string, f: Fixture, appliedBefore: number) {
     [S().assignments[0].unitsPerDay, S().assignments[0].remainingWorkMinutes], [1, 1440]);
   S().runCPM();
   eq('d4 opnieuw rekenen: het einde is ma 09:00', S().tasks[0].time.earlyFinish, MA_0900);
-  // Een mijlpaal en een ELAPSEDTIME-taak vallen buiten de regel en blijven ongemoeid.
   S().setProject({ defaultWorkRule: 'FIXED_DURATION_RATE' });
   const m = S().addTask({ name: 'M', isMilestone: true, time: createDefaultTaskTime(WO, 0) });
   const e = S().addTask({ name: 'E', time: { ...createDefaultTaskTime(WO, 2), durationType: 'ELAPSEDTIME' } });
   S().setProject({ defaultWorkRule: 'FIXED_WORK' });
   const byId = (x: string) => S().tasks.find(t => t.id === x)!;
   eq('d5 mijlpaal en ELAPSEDTIME: blijven in de dagenmaat', [byId(m).time.durationUnit, byId(e).time.durationUnit], ['days', 'days']);
-  // Dezelfde standaard opnieuw zetten is geen bewerking.
   const events = S().historyEvents.length;
   S().setProject({ defaultWorkRule: 'FIXED_WORK' });
   eq('d6 dezelfde standaard: geen undo-stap', S().historyEvents.length, events);
 }
 
-// ── MCP ──────────────────────────────────────────────────────────────────────────
+{
+  const context = createAppStoreContext();
+  const S = () => context.store.getState();
+  eq('p769: een leeg document begint zonder taaktypevelden', S().taskTypesVisible, false);
+  S().applyProjectInfo(projectInfoPatch(S().project, { ...S().project, defaultWorkRule: 'FIXED_WORK' }), undefined);
+  eq('p769: projectkeuze ontsluit de velden zonder de app-instelling te wijzigen',
+    [S().taskTypesVisible, S().ui.showTaskTypes], [true, false]);
+  S().undo();
+  eq('p769: undo wist de keuze en houdt de velden zichtbaar', [S().project.defaultWorkRule, S().taskTypesVisible], [undefined, true]);
+}
+
+for (const withProfile of [false, true]) {
+  const context = createAppStoreContext();
+  const S = () => context.store.getState();
+  context.store.setState(s => { s.project.startDate = '2026-06-01'; s.calendar = WEEK; s.calendars = []; });
+  const id = S().addTask({ name: 'Metselwerk', time: createDefaultTaskTime('2026-06-01T07:00', 2) });
+  const own = S().addTask({ name: 'Eigen type', workRule: 'FIXED_DURATION_RATE', time: createDefaultTaskTime('2026-06-01T07:00', 2) });
+  const r = S().addResource({ name: 'Metselaar', type: 'LABOR', description: '', maxUnits: 2 });
+  S().assignResource(id, r, 1);
+  S().assignResource(own, r, 1);
+  S().runCPM();
+  const task = () => S().tasks.find(t => t.id === id)!;
+  const assignment = () => S().assignments.find(a => a.taskId === id)!;
+  const ownState = () => {
+    const t = S().tasks.find(t => t.id === own)!;
+    const a = S().assignments.find(a => a.taskId === own)!;
+    return [t.workRule, measure(t), a.unitsPerDay, a.remainingWorkMinutes ?? null];
+  };
+  const beforeOwn = ownState();
+  const beforeEvents = S().historyEvents.filter(e => e.state === 'applied').length;
+  const label = `p769 ${withProfile ? 'met profiel' : 'alleen standaard'}`;
+  const patch = projectInfoPatch(S().project, { ...S().project, defaultWorkRule: 'FIXED_WORK' });
+  eq(`${label}: formulier geeft de keuze door`, patch, { defaultWorkRule: 'FIXED_WORK' });
+  S().applyProjectInfo({ defaultWorkRule: 'FIXED_WORK' }, withProfile ? { profile: builtInProfile('msproject'), options: undefined } : undefined);
+  eq(`${label}: de bestaande taak erft vast werk en bewaart 16 uur`,
+    [S().project.defaultWorkRule, task().workRule, task().time.durationUnit, task().time.durationMinutes, assignment().remainingWorkMinutes],
+    ['FIXED_WORK', undefined, 'hours', 960, 960]);
+  eq(`${label}: een eigen type blijft staan`, ownState(), beforeOwn);
+  eq(`${label}: de projectwijziging is één undo-stap`, S().historyEvents.filter(e => e.state === 'applied').length, beforeEvents + 1);
+
+  S().updateAssignment(assignment().id, { unitsPerDay: 2 });
+  eq(`${label}: 16 uur, inzet 1 → 2: duur 8 uur, werk blijft 16 uur`,
+    [task().time.durationMinutes, assignment().remainingWorkMinutes, assignment().unitsPerDay], [480, 960, 2]);
+  S().undo();
+  eq(`${label}: inzetwijziging ongedaan`, [task().time.durationMinutes, assignment().unitsPerDay], [960, 1]);
+  S().undo();
+  eq(`${label}: projectkeuze ongedaan, eigen type blijft staan`,
+    [S().project.defaultWorkRule, task().time.durationUnit, ownState()], [undefined, 'days', beforeOwn]);
+  S().redo();
+
+  for (const rule of WORK_RULES) {
+    S().applyProjectInfo({ defaultWorkRule: rule }, undefined);
+    const reopened = createAppStoreContext();
+    reopened.store.getState().applyLoadedProject(readIFC(writeIFC(buildWriteIFCInput(S(), 'planOnly'))), { recompute: true });
+    const back = reopened.store.getState();
+    eq(`${label}: IFC bewaart ${rule} en de overerving`,
+      [back.project.defaultWorkRule, back.tasks.find(t => t.id === id)?.workRule, back.tasks.find(t => t.id === own)?.workRule],
+      [rule, undefined, 'FIXED_DURATION_RATE']);
+    eq(`${label}: tweede IFC-opslag bewaart ${rule}`, readIFC(writeIFC(buildWriteIFCInput(back, 'planOnly'))).project.defaultWorkRule, rule);
+    if (rule === 'FIXED_WORK') {
+      const a = back.assignments.find(a => a.taskId === id)!;
+      back.updateAssignment(a.id, { unitsPerDay: 2 });
+      eq(`${label}: heropend metselwerk blijft 16 uur bij inzet 2`,
+        [reopened.store.getState().tasks.find(t => t.id === id)?.time.durationMinutes, reopened.store.getState().assignments.find(x => x.id === a.id)?.remainingWorkMinutes],
+        [480, 960]);
+    }
+  }
+  eq(`${label}: de huidige keuze toepassen is geen wijziging`,
+    projectInfoPatch(S().project, { ...S().project, defaultWorkRule: S().project.defaultWorkRule ?? DEFAULT_WORK_RULE }), {});
+}
+
 async function mcp() {
   {
     const f = fixture();
@@ -226,7 +277,6 @@ async function mcp() {
     expectSwitched('m3 draft.setProject', f);
     expectUndone('m3 draft.setProject', f, before);
   }
-  // De terugweg via MCP: `null` wist de standaard; de urenmaat blijft.
   {
     const f = fixture();
     await getTool('planner_update_project')!.handler({ defaultWorkRule: 'FIXED_WORK' }, makeMcpContext(f.context));
@@ -239,5 +289,6 @@ async function mcp() {
 
   if (errors.length) { for (const e of errors) console.log(`XX ${e}`); process.exitCode = 1; }
   console.log(`projectstandaard vast werk (knownbug 251): ${checks - errors.length}/${checks} groen`);
+  checkVoltooid();
 }
-void mcp().catch(error => { console.error(error); process.exitCode = 1; });
+await mcp().catch(error => { console.error(error); process.exitCode = 1; });

@@ -6,7 +6,7 @@ Doel: zien op welke dagen twee of meer geopende projecten samen meer van een res
 
 Je metselploeg staat in het ene project op de gevels en in het andere op de garages. Elk project vindt de ploeg netjes ingepland, want het histogram en de overbezetting van een project kijken alleen naar dat ene project. Pas als je de projecten naast elkaar legt, blijkt dat ze op dezelfde dagen samen meer vragen dan je metselaars hebt. Het bezettingsoverzicht doet dat naast elkaar leggen voor je.
 
-Het overzicht telt alleen resources die uit de resourcebibliotheek komen, in projecten die aan dezelfde bibliotheek gekoppeld zijn. Hoe dat rekent, lees je in [De resourcebibliotheek](docs://uitleg-resourcebibliotheek).
+Het overzicht telt alleen resources die uit de resourcebibliotheek komen, in projecten die aan dezelfde bibliotheek gekoppeld zijn.
 
 ## Stappen
 
@@ -43,7 +43,7 @@ Het overzicht laat het probleem zien, maar lost het niet op. Je hebt twee mogeli
 - Schuif een taak in een van de projecten, of geef haar minder eenheden per dag. Reken daarna dat project opnieuw door met F5.
 - Komt er echt een metselaar bij, zet dan *Max. eenheden* van de resource in de bibliotheek hoger. Dat doe je in *Resources › Beheer › Resources*, weergave *Bibliotheek*.
 
-*Nivelleren* in het lint helpt hier niet: dat kijkt naar de resources van het ene project waarin je staat, zie [Nivelleren](docs://uitleg-nivelleren).
+*Nivelleren* in het lint helpt hier niet: dat kijkt naar de resources van het ene project waarin je staat, zie [Overbezetting oplossen](docs://howto-overbezetting-oplossen).
 
 ## Valkuilen en wat de app dan doet
 
@@ -57,7 +57,7 @@ Het overzicht laat het probleem zien, maar lost het niet op. Je hebt twee mogeli
 
 **Een project is verouderd.** Een project is verouderd als je iets aan de planning wijzigde zonder opnieuw te berekenen. Het overzicht gaat dan als volgt om met dat project:
 
-- Een project dat niet het actieve tabblad is, rekent het overzicht zelf alvast door, zonder het project te wijzigen. Boven de tabel staat dan *Gewijzigde documenten zijn voor dit overzicht alvast doorgerekend; druk F5 in het document, of zet 'Automatisch berekenen' aan om dit blijvend te doen.* Achter het project staat *Alvast doorgerekend voor dit overzicht — het document zelf toont oudere datums tot je daar F5 drukt of 'Automatisch berekenen' aanzet.* Staat *Automatisch berekenen* aan (*Instellingen › Project › App-instellingen*, tabblad *Planning*), dan rekent de app zulke projecten wel echt door zodra je het overzicht bekijkt, en verdwijnt de melding. Is ook het actieve project verouderd, dan staat boven de tabel in plaats daarvan de melding uit het volgende punt.
+- Een project dat niet het actieve tabblad is, rekent het overzicht zelf alvast door, zonder het project te wijzigen. Boven de tabel staat dan *Gewijzigde documenten zijn voor dit overzicht alvast doorgerekend; druk F5 in het document, of zet 'Automatisch berekenen' aan om dit blijvend te doen.* Achter het project staat *Alvast doorgerekend voor dit overzicht — het document zelf toont oudere datums tot je daar F5 drukt of 'Automatisch berekenen' aanzet.* Staat [Automatisch berekenen](settings://autoCalc) aan (*Instellingen › Project › App-instellingen*, groep *Planning*), dan rekent de app zulke projecten wel echt door zodra je het overzicht bekijkt, en verdwijnt de melding. Is ook het actieve project verouderd, dan staat boven de tabel in plaats daarvan de melding uit het volgende punt.
 - Het actieve project wordt bij het openen van Bezetting één keer doorgerekend als de planning verouderd is, ook als *Automatisch berekenen* uitstaat. De modus *Datums zoals opgeslagen* wordt niet stil verlaten en een wachtende omzetting naar het minutenmodel wordt niet stil bevestigd. Wijzig je daarna iets terwijl het overzicht openblijft, dan volgt geen herberekening per toetsaanslag: gebruik F5, open het overzicht opnieuw of zet *Automatisch berekenen* aan. Tot die tijd kunnen oude datums met nieuwe duur/inzet worden gecombineerd; de melding *laatst berekende cijfers* is dan niet volledig juist. Een mislukte berekening wordt niet automatisch herhaald.
 - Kan het overzicht een project niet doorrekenen, bijvoorbeeld door een kringverwijzing in zijn relaties, dan telt dat project niet mee. Het staat er wel, met *Telt niet mee: planning niet doorgerekend — activeer dit document en druk F5.* en boven de tabel *Minstens één document is niet doorgerekend en telt niet mee in de bezetting.*
 
@@ -65,6 +65,6 @@ Het overzicht laat het probleem zien, maar lost het niet op. Je hebt twee mogeli
 
 ## Zie ook
 
-- [De resourcebibliotheek](docs://uitleg-resourcebibliotheek): hoe de bezetting wordt geteld, met een rekenvoorbeeld.
+- [Resourcepaneel](docs://ref-resourcepaneel): de weergave *Bezetting* per veld.
 - [De resourcebibliotheek gebruiken](docs://howto-resourcebibliotheek-gebruiken): projecten koppelen en resources toewijzen.
 - [Overbezetting oplossen](docs://howto-overbezetting-oplossen): overbezetting binnen één project.

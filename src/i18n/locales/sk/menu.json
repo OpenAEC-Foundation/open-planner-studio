@@ -24,6 +24,8 @@
     "undo": "Vrátiť späť",
     "redo": "Vykonať znova",
     "delete": "Odstrániť",
+    "dissolve": "Dissolve",
+    "dissolveTitle": "Dissolve: odstráni vybrané úlohy a prepojí každú predchádzajúcu úlohu s každou nasledujúcou úlohou (dokončenie-začiatok, bez oneskorenia)",
     "undoTitle": "Vrátiť späť (Ctrl+Z)",
     "redoTitle": "Vykonať znova (Ctrl+Y)",
     "deleteTitle": "Odstrániť výber (Delete)",
@@ -140,6 +142,7 @@
     "histogram": "Histogram",
     "toggleHistogram": "Histogram",
     "warningsPanel": "Panel upozornení",
+    "scheduleShiftPanel": "Posunuté úlohy",
     "prevResource": "Predchádzajúci",
     "nextResource": "Nasledujúci",
     "leveling": "Vyvažovanie",
@@ -152,8 +155,10 @@
     "overallocationCount_other": "{{count}} zdrojov",
     "overallocationNone": "Žiadne",
     "baselines": "Smerné plány a postup",
+    "barsGroup": "Pruhy",
     "manageBaselines": "Spravovať pôvodné plány…",
     "statusDate": "Dátum kontroly stavu",
+    "statusDateValue": "Dátum kontroly stavu: {{date}}",
     "statusDateClear": "Vymazať dátum kontroly stavu",
     "statusDateTime": "Čas dátumu kontroly stavu",
     "statusDateTimeLater": "Čas neskôr",
@@ -162,6 +167,11 @@
     "progressModeRetained": "Retained Logic",
     "progressModeOverride": "Progress Override",
     "toggleBaselineOverlay": "Prekrytie smerného plánu",
+    "baselineMenu": "Zobraziť v Gantt",
+    "baselineMenuOpen": "Vybrať pôvodné plány pre Gantt",
+    "baselineMenuActive": "aktívny",
+    "baselineMenuHint": "Najviac 3 naraz. Aktívny pôvodný plán vyberte v „Spravovať pôvodné plány“.",
+    "baselineMenuEmpty": "Zatiaľ žiadne pôvodné plány. Uložte jeden v „Spravovať pôvodné plány“.",
     "toggleProgressLine": "Čiara postupu",
     "toggleStatusDateLine": "Dátum kontroly stavu",
     "year": "Rok",
@@ -191,9 +201,14 @@
     "splitTaskOnHint": "Zapnúť režim rozdelenia; potom kliknúť na pruh, kde začína prerušenie",
     "splitTaskOffHint": "Vypnite režim rozdelenia.",
     "ganttOnlyHint": "Dostupné len vtedy, keď je Gantt zobrazený.",
+    "taskListOnlyHint": "Dostupné iba vtedy, keď je tabuľka úloh zobrazená",
     "relationLinkSelected": "Prepojiť vybrané úlohy",
-    "relationLinkSelectedHint": "Prvý výber sa stane predchádzajúcou úlohou. Druhý výber sa stane nasledujúcou úlohou (FS, oneskorenie 0).",
-    "relationSelectExactlyTwo": "Vyberte presne dve úlohy.",
+    "relationLinkSelectedHint": "Prepojí úlohy v poradí zoznamu: každá úloha sa stane predchádzajúcou úlohou pre nasledujúcu (FS, oneskorenie 0)",
+    "relationSelectAtLeastTwo": "Vyberte aspoň dve úlohy",
+    "relationSelectionHidden": "Nie všetky vybrané úlohy sú zobrazené (filter alebo zbalená fáza)",
+    "relationChainOrderUnclear": "Poradie vybraných úloh nie je pevné: úloha je pred aj za inou úlohou (zoskupenie), alebo dva medzníky zdieľajú zbalenú postupnosť",
+    "relationAssignPredecessorsHint": "Vyberte predchádzajúce úlohy pre túto úlohu zo zoznamu s vyhľadávaním, s typom a oneskorením",
+    "relationAssignSuccessorsHint": "Vyberte nasledujúce úlohy pre túto úlohu zo zoznamu s vyhľadávaním, s typom a oneskorením",
     "relationAddExternal": "Pridať prepojenie medzi projektmi…",
     "relationAddExternalHint": "Pridajte k vybranej úlohe externú predchádzajúcu alebo nasledujúcu úlohu.",
     "relationSelectOne": "Vyberte presne jednu úlohu.",
@@ -205,14 +220,18 @@
     "columnsHintGoToTable": "Vybrať stĺpce zobrazenia Tabuľka — zobrazia sa na karte Tabuľka",
     "toggleResourceAccent": "Zvýraznenie zdrojov",
     "toggleFloatBand": "Pás časovej rezervy",
+    "toggleBarDates": "Dátumy pri pruhoch",
     "screenColors": "Farby pruhov",
     "screenColors_critical": "Kritická cesta",
     "screenColors_auto": "Podľa úlohy — automaticky",
     "screenColors_category": "Podľa kategórie",
+    "screenColorsNearCritical": "Takmer kritická",
     "screenColorsMissingField": "Toto pole v tomto projekte neexistuje. Dočasne sa používa druh prác.",
     "screenColorsHint": "Mimo kritickej cesty červený obrys označuje kritickú cestu.",
     "addLayout": "Vytvoriť rozloženie",
-    "toggleRelations": "Čiary závislostí"
+    "toggleRelations": "Čiary závislostí",
+    "relationFindDependents": "Nájsť závislé projekty…",
+    "relationFindDependentsHint": "Vyhľadať v priečinku projekty s prepojením na tento harmonogram."
   },
   "ifc": {
     "title": "Editor IFC",
@@ -230,6 +249,10 @@
     "company": "Spoločnosť",
     "startDate": "Dátum začiatku",
     "endDate": "Dátum dokončenia",
+    "defaultWorkRule": "Predvolený typ úlohy",
+    "defaultWorkRuleHint": "Úlohy nastavené na „Štandard projektu“ nasledujú túto voľbu. Úlohy s vlastným typom úlohy si ponechajú svoju voľbu.",
+    "anchorsFromOpenDocuments": "Brať kotvy z otvorených dokumentov",
+    "anchorsFromOpenDocumentsHint": "Ak je zdrojový projekt otvorený s neuloženými zmenami, kotvy sa berú z tohto otvoreného dokumentu. Predvolene vypnuté.",
     "calc": {
       "title": "Výpočet",
       "subtitle": "Možnosti plánovania pre tento projekt. Ukladajú sa so súborom, nie s aplikáciou.",
@@ -268,7 +291,8 @@
       "label": "Schéma IFC pri ukladaní",
       "optionIfc4x3": "IFC 4.3",
       "optionIfc4x3Add2": "IFC 4.3 ADD2 (predvolené)",
-      "optionIfc4": "IFC4"
+      "optionIfc4": "IFC4",
+      "foreignLocked": "Súbor obsahuje údaje z inej aplikácie. Preto sa zachováva schéma z jeho pôvodnej hlavičky."
     }
   },
   "newProject": {
@@ -276,7 +300,23 @@
     "template": "Šablóna fáz",
     "tmplEmpty": "Prázdny",
     "tmplWoningbouw": "Bytová výstavba",
-    "tmplUtiliteit": "Nebytová výstavba / rekonštrukcia"
+    "tmplUtiliteit": "Nebytová výstavba / rekonštrukcia",
+    "phase": {
+      "siteGroundwork": "Stavenisko a zemné práce",
+      "foundation": "Základy",
+      "shell": "Hrubá stavba / kostra",
+      "roof": "Strecha",
+      "facadeFitOut": "Fasáda a dokončovanie",
+      "services": "Technické zariadenia budov (TZB)",
+      "finishes": "Povrchové úpravy",
+      "handover": "Odovzdanie",
+      "demolitionStripOut": "Búranie a demontáž",
+      "groundworkFoundation": "Zemné práce a základy",
+      "mainStructure": "Nosná konštrukcia",
+      "facadeRoof": "Fasáda a strecha",
+      "fitOut": "Dokončovacie práce",
+      "commissioning": "Nastavenie a skúšanie"
+    }
   },
   "status": {
     "tasks": "Úlohy:",
@@ -290,6 +330,8 @@
     "scale": "Mierka:",
     "zoom": "Priblíženie: {{level}} px/deň",
     "unsaved": "Neuložené",
+    "saving": "Ukladá sa…",
+    "saved": "Uložené {{time}}",
     "scheduleStale": "Zastaralé — prepočítajte (F5)"
   },
   "backstage": {
@@ -304,11 +346,14 @@
     "recentTitle": "Nedávne projekty",
     "recentSubtitle": "Kliknutím otvoríte.",
     "recentEmpty": "Zatiaľ nie sú žiadne nedávno otvorené projekty.",
+    "recentLoading": "Načítavanie nedávnych súborov…",
+    "recentUnavailable": "Tento prehliadač nemôže znovu otvoriť lokálne súbory z „Nedávne“. Vyberte svoj projektový súbor znova cez „Otvoriť“.",
     "recentOnSite": "Na stavbe",
     "examples": "Príklady",
     "examplesTitle": "Príkladové projekty",
     "examplesSubtitle": "Priložené stavebné plány. Kliknutím otvoríte v novej karte.",
     "examplesLoading": "Načítavajú sa príklady…",
+    "loading": "Načítavanie…",
     "examplesEmpty": "Nie sú k dispozícii žiadne príklady.",
     "examplesError": "Príklady sa nepodarilo načítať.",
     "examplesShowcaseHeading": "Úplné ukážkové plány",
@@ -317,7 +362,7 @@
     "exportTitle": "Exportovať",
     "exportSubtitle": "Vyberte formát. Projekt sa prevedie a uloží.",
     "progressImportCardTitle": "Aktualizovať postup z tabuľky",
-    "progressImportCardDesc": "Načítajte vrátenú tabuľku CSV alebo XLSX a aktualizujte percento dokončenia, skutočný začiatok a skutočné dokončenie.",
+    "progressImportCardDesc": "Načítajte vrátenú Excel-tabuľku (.xlsx) a aktualizujte percento dokončenia, skutočný začiatok a skutočné dokončenie.",
     "printTitle": "Tlač",
     "printSubtitle": "Otvorte prehľad zostáv s náhľadom tlače a nastaveniami.",
     "openPrintPreview": "Otvoriť náhľad tlače",
@@ -353,9 +398,14 @@
     "helpTutorialStep": "Návod {{number}} z {{total}}",
     "helpTutorialsEmpty": "Návody ešte nie sú nainštalované. Nainštalujte ich ako rozšírenie z katalógu.",
     "helpTutorialsInstall": "Nainštalovať návody",
-    "helpDraft": "koncept"
+    "helpDraft": "koncept",
+    "helpCopyPrompt": "Kopírovať prompt",
+    "helpPromptCopied": "Skopírované. Teraz vložte prompt do Claude.",
+    "helpPromptCopyFailed": "Kopírovanie sa nepodarilo. Vyberte text nižšie a skopírujte ho sami."
   },
   "export": {
+    "progressFileSuffix": "postup",
+    "libraryFileSuffix": "knižnica",
     "progressXlsxLabel": "Hárok postupu (Excel)",
     "progressXlsxDesc": "Štíhly hárok iba s ID, WBS, názvom, dátumami a percentom dokončenia — s pevnou šírkou stĺpcov, uzamknutými poľami a kontrolou dátumov.",
     "progressXlsxShort": "Postup (Excel)",
@@ -369,28 +419,24 @@
     "progressXlsxNotes": {
       "completion": "vyplňte: 0 až 100, desatinné čísla sú povolené",
       "actualStart": "vyplňte: skutočný začiatok (ako dátum)",
-      "actualFinish": "vyplňte: skutočné dokončenie (ako dátum)"
-    },
-    "progressCsvLabel": "Hárok postupu (CSV)",
-    "progressCsvDesc": "Rovnaký štíhly hárok postupu ako čistý text — pre tých, ktorí radšej pracujú s CSV.",
-    "progressCsvShort": "Postup (CSV)",
-    "progressCsvNotes": {
+      "actualFinish": "vyplňte: skutočné dokončenie (ako dátum)",
       "readOnly": "nemeňte",
       "plannedReadOnly": "plánované, nemeňte",
-      "completion": "vyplňte: 0 až 100, celé čísla",
-      "actualStart": "vyplňte: skutočný začiatok (dd-mm-rrrr)",
-      "actualFinish": "vyplňte: skutočné dokončenie (dd-mm-rrrr)",
       "summaryRow": "— súhrnná úloha: nevypĺňajte"
     },
-    "csvLabel": "CSV (oddelené bodkočiarkou)",
+    "csvLabel": "CSV",
     "csvDesc": "Univerzálny export tabuľky. Všetky úlohy s dátumami a trvaním.",
     "mspdiLabel": "MS Project XML",
     "mspdiDesc": "Otvára sa v Microsoft Project. Úplná WBS.",
     "p6Label": "Primavera P6 XML",
     "p6Desc": "Pre Oracle Primavera P6.",
+    "xerLabel": "Primavera P6 XER",
+    "xerDesc": "Pre Oracle Primavera P6 ako súbor .xer.",
+    "experimentalBadge": "Experimentálne",
+    "profileHint": "Váš projekt momentálne počíta podľa profilu „{{name}}“. Odporúčame použiť profil „{{target}}“ pre najlepšiu kompatibilitu s týmto formátom súboru.",
     "ifcLabel": "IFC",
     "ifcDesc": "Štandard BuildingSMART v schéme IFC projektu (predvolená verzia IFC 4.3 ADD2). 4D prepojenie s modelmi BIM.",
-    "csvShort": "CSV (;)"
+    "csvShort": "CSV"
   },
   "extensions": {
     "title": "Rozšírenia",
@@ -441,5 +487,18 @@
     "redo": "Zopakovať",
     "zoomIn": "Priblížiť",
     "zoomOut": "Oddialiť"
+  },
+  "native": {
+    "window": "Okno",
+    "quit": "Ukončiť Open Planner Studio",
+    "about": "O aplikácii Open Planner Studio",
+    "services": "Služby",
+    "hide": "Skryť Open Planner Studio",
+    "hideOthers": "Skryť ostatné",
+    "showAll": "Zobraziť všetko",
+    "closeWindow": "Zavrieť okno",
+    "cut": "Vystrihnúť",
+    "fullscreen": "Prepnúť celú obrazovku",
+    "bringAllToFront": "Priniesť všetko do popredia"
   }
 }

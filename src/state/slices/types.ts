@@ -1,5 +1,6 @@
 import type { StateCreator } from 'zustand';
 import type { AppState } from '../appStore';
+import type { SettingId } from '@/utils/settingIds';
 import type { StoreRuntime } from '../runtime/storeRuntime';
 
 /**
@@ -35,8 +36,18 @@ import type { McpServerStatus } from '@/services/mcp/contracts';
 // Opslag via de site: de VRAAG van de twee site-dialogen. Type-only import, net als hierboven.
 import type { SiteOpenRequest, SiteSaveRequest } from '@/services/fileAccess/siteDialogs';
 import type { IfcSchemaQuestion } from '@/services/ifc/ifcSchemaQuestion';
+import type { PlanOnlyReason } from '@/services/ifc/planOnlyQuestion';
+import type { ForeignChangesQuestion } from '@/services/ifc/foreignChangesQuestion';
 import type { FormatNoticeKind } from '@/services/formatNoticeKinds';
+import type { XerWriteLossCode } from '@/services/xerWriteTypes';
 import type { FeedbackDraft } from '@/services/feedback/feedbackDraft';
+import type { ExternalSourceLocator } from '@/engine/externalLinks';
+import type { DependentLink, TightAnchor } from '@/engine/dependentProjects';
+
+/** Eén detailregel van de XER-exportmelding: een verliessoort van de writer, of `sourceDetails`
+ *  (XER-broninformatie die geen writer terugschrijft, uit `detectXerExportLoss`), of een definitie
+ *  (activiteitcode, eigen veld). */
+type XerExportLossItem = XerWriteLossCode | 'sourceDetails' | 'activityCodeDefinitions' | 'customFieldDefinitions';
 export type { McpServerStatus };
 
 export type WeekStartDay = 'monday' | 'sunday';
@@ -60,11 +71,6 @@ export interface ModifierMap {
   shift: WheelFunction;
 }
 
-export const DEFAULT_MODIFIER_MAP: ModifierMap = {
-  plain: 'vertical',
-  ctrl: 'zoom',
-  shift: 'horizontal',
-};
 
 // Waarde-constanten bij de weergave-types uit `@/types/view`. De types worden
 // bovenaan her-geïmporteerd; deze arrays blijven in de state-laag (waarde-exports horen niet in
@@ -76,6 +82,10 @@ export const TIME_NOTATIONS: TimeNotation[] = ['24h', '12h'];
 export const DURATION_DISPLAYS: DurationDisplay[] = ['auto', 'days', 'hours'];
 
 export const BAR_SPLIT_MODES: BarSplitMode[] = ['never', 'selection', 'always'];
+
+/** Dissolve bij een samenvattingstaak (issue #887): de hele fase met subtaken, of alleen de kopregel. */
+export type DissolveSummaryMode = 'branch' | 'header';
+export const DISSOLVE_SUMMARY_MODES: DissolveSummaryMode[] = ['branch', 'header'];
 
 // 'system' is een VOORKEUR, geen tekenbaar thema: hij lost via `resolveUITheme`
 // (`@/utils/theme`) op naar 'dark' of 'light' op basis van `prefers-color-scheme`. Er is dus geen
@@ -183,9 +193,45 @@ export type NotificationSeverity = 'error' | 'info';
  * Een release vereist volledige, actuele UI-vertalingen in alle 28 talen (`verify:translations`).
  */
 export type NotificationMessageKey =
+  // Bijwerken uit de bibliotheek zou een resource met toewijzingen naar of van een kostenresource
+  // laten wisselen (issue #815); dat gaat niet door.
+  | 'notifications.costTypeChangeRefused'
+  // MSPDI-export liet kostenresources weg (issue #815, deel 1). Parameter `count`.
+  | 'notifications.exportCostResourcesLost'
+  // Dezelfde tekst als de hint bij de exportkeuze, na een geslaagde export (`exportProfileNotice`).
+  | 'menu:export.profileHint'
   | 'notifications.minuteModelConverted'
   | 'notifications.minuteModelCalendarRepaired'
   | 'notifications.openFailed'
+  | 'ifcx.open.foreign'
+  | 'ifcx.open.noPlanning'
+  | 'ifcx.import.opened'
+  | 'ifcx.import.origin'
+  | 'ifcx.import.leftBehind'
+  | 'ifcx.import.workplans'
+  | 'ifcx.import.manual'
+  | 'ifcx.import.noTasks'
+  | 'ifcx.open.newer'
+  | 'ifcx.open.unsupportedVersion'
+  | 'ifcx.open.invalid'
+  | 'ifcx.open.notIfcx'
+  | 'ifcx.writeRefused'
+  | 'ifcx.flagOff'
+  | 'ifcx.model.opened'
+  | 'ifcx.model.unchecked'
+  | 'ifcx.model.saveAsIfc'
+  | 'ifcx.model.ifcExportLoss'
+  | 'ifcx.nameMismatch'
+  // Rapport-tabblad (#861): de gekozen layout is verwijderd; het rapport valt terug op alle taken.
+  | 'notifications.reportLayoutGone'
+  // Eigen rapportlettertype (#770): zonder vette variant (vet in de gewone letter), of de kopie is weg (terug op Inter).
+  | 'notifications.reportFontNoBold'
+  | 'notifications.reportFontMissing'
+  | 'notifications.layoutsNotSaved'
+  // Slepen en neerzetten (#771): een formaat dat de app niet opent, of een dialoog die openstaat.
+  | 'notifications.fileDropRefused'
+  | 'ifcx.fileDropRefused'
+  | 'notifications.fileDropBlocked'
   | 'notifications.csvInvalidDate'
   | 'notifications.extGuideCallbackFailed'
   | 'notifications.extHelpProjectOpenFailed'
@@ -197,6 +243,67 @@ export type NotificationMessageKey =
   | 'notifications.extensionMessage'
   | 'notifications.extensionInstallFailed'
   | 'notifications.saveFailed'
+  // #804 fase 1a: opslaan van een document met een gebouwmodel is nog geweigerd (`state/ifcForeignGuard.ts`).
+  | 'notifications.ifcForeignOpenSchema'
+  | 'notifications.ifcForeignOpenUnsafe'
+  | 'notifications.ifcForeignOpenLarge'
+  | 'notifications.ifc2x3PlanningOnly'
+  | 'notifications.ifcForeignSaveBlocked'
+  | 'notifications.ifcForeignSourceMissing'
+  | 'notifications.ifcForeignSourceMissingFlagOff'
+  | 'notifications.foreignLinksDropped'
+  | 'notifications.foreignChangesWritten'
+  | 'notifications.foreignChangesDownloaded'
+  | 'notifications.ifcSourceCopyFailed'
+  | 'notifications.ifcForeignReplaceBlocked'
+  // Knownbug 1131 stap 2: Ctrl+S op het eigen bestand achter een handle.
+  | 'notifications.ifcForeignTargetChanged'
+  | 'notifications.ifcForeignTargetGone'
+  | 'notifications.ifcForeignReplaceNotRecorded'
+  | 'notifications.ifcForeignDownloadCopy'
+  | 'notifications.exportPlanOnly'
+  | 'notifications.ifcForeignReplaceFailed'
+  | 'notifications.ifcForeignMergeRefused'
+  // Knownbug 1131 stap 4: de nieuwe naam bestond al, of de plaatsing liet een onbekende stand op schijf achter.
+  | 'notifications.ifcForeignNewTargetOnly'
+  // Fixronde 1 van #1019: Opslaan als over een bestaande naam koos een bestand dat in een ander tabblad open staat.
+  | 'notifications.ifcForeignTargetOpenInTab'
+  // Knownbug 1907: Exporteren koos een bestand dat in een ander tabblad open staat.
+  | 'notifications.exportTargetOpenInTab'
+  // Review van #1064: een uitvoer zonder de planning (bibliotheek, rapport) koos een bestand dat in een tabblad open staat.
+  | 'notifications.exportTargetOpenDocument'
+  | 'notifications.exportTargetOwnFile'
+  | 'notifications.exportReplaceNewTargetOnly'
+  | 'notifications.exportReplaceTargetChanged'
+  | 'notifications.exportReplaceTargetGone'
+  | 'notifications.exportReplaceNotRecorded'
+  | 'notifications.exportReplaceFailed'
+  | 'notifications.exportReplaceTargetTaken'
+  | 'notifications.exportReplacePreviousStranded'
+  | 'notifications.ifcForeignPlaceUnknown'
+  // Knownbug 1131 stap 5: het eigen bestand vervangen op de desktop (`state/ownFileReplace.ts`) en de restbestanden na
+  // een crash. Parameters: paden (`file`, `copy`, `target`, `temp`, `previous`, `path`).
+  | 'notifications.ifcForeignReplaceOtherVersion'
+  | 'notifications.ifcForeignReplaceUnsavedCopy'
+  | 'notifications.ifcForeignReplaceTargetTaken'
+  | 'notifications.ifcForeignReplacePreviousStranded'
+  | 'notifications.ifcForeignReplaceSaveAsOnly'
+  | 'notifications.ifcForeignReplaceLeftOver'
+  | 'notifications.ifcSaveChangedWhileWaiting'
+  // #804 stap 5: de opslagworker faalde (`IfcSaveWorkerError`); niets geschreven.
+  | 'notifications.ifcSaveWorkerFailed'
+  | 'notifications.ifcForeignTargetSave'
+  | 'notifications.ifcForeignTargetExport'
+  | 'notifications.ifcExportChangedWhileWaiting'
+  | 'notifications.ifcForeignTargetAutoSave'
+  | 'notifications.ifcUnreadableTargetSave'
+  | 'notifications.ifcUnreadableTargetExport'
+  | 'notifications.ifcUnreadableTargetAutoSave'
+  // #804 stap 8: Automatisch opslaan bij een gebouwmodel stopt veilig (`state/modelAutoSaveNotices.ts`).
+  | 'notifications.ifcForeignAutoSaveTargetChanged'
+  | 'notifications.ifcForeignAutoSaveSaveAsOnly'
+  | 'notifications.ifcForeignAutoSaveNotRecorded'
+  | 'notifications.ifcForeignAutoSaveRemnant'
   // Inzet/werk (blok Toewijzingen): "1,500" in en of "1.500" in nl is dubbelzinnig (1500 of 1,5)
   // en wordt geweigerd. Parameters `text` (de getypte invoer) en `separator` (decimaalteken van de
   // taal; de vertaling toont het voorbeeld als 1{{separator}}5).
@@ -204,7 +311,12 @@ export type NotificationMessageKey =
   // Opslag via de site (issue #309): de site weigerde omdat het bestand intussen verder is
   // (`code === 'conflict'`). Parameter `name`. Het document blijft gewijzigd.
   | 'notifications.siteSaveConflict'
+  // SuperCloud-vorm (#818): de host bewaarde het werk na een conflict in een kopie. Parameters `name`
+  // (de kopie, nu het opslagdoel) en `original`. Het document telt als opgeslagen.
+  | 'notifications.siteSaveConflictCopy'
   | 'notifications.siteFileGone'
+  // De site gaf de nieuwste versie als alleen-lezen (#818): geopend zonder opslagdoel. Parameter `name`.
+  | 'notifications.siteFileReadOnly'
   | 'notifications.librarySaveFailed'
   | 'notifications.savedViaDownload'
   // Opslaan in een browser die niet terugschrijft — zie `browserSaveNotice.ts` (één keer per sessie).
@@ -216,10 +328,22 @@ export type NotificationMessageKey =
   | 'notifications.recoveryStorageBlocked'
   | 'notifications.recoveryReadFailed'
   | 'notifications.recoveryRestoreFailed'
+  // Ingebed (#818): de host heeft `settings`, maar een lokale fout (geen opslag, neerzetten of teruglezen
+  // faalde) zet het bewaren deze sessie uit.
+  | 'notifications.hostSettingsUnavailable'
+  // Ingebed (#818): de instellingen van de host kwamen pas na de start en zijn nu toegepast; de tweede
+  // vorm als de gebruiker intussen iets wijzigde dat daardoor terugging.
+  | 'notifications.settingsLoadedLate'
+  | 'notifications.settingsLoadedLateReverted'
+  // Ingebed met een thema van de host (#818): een themakeuze in de app geldt tot de volgende start.
+  | 'notifications.hostThemeUntilRestart'
   // Recovery-robuustheid (corrupt herstelbestand): `restoreDocuments` slaat een
   // document over waarvan de solve gooit (bv. cyclische WBS-relatie) i.p.v. het hele herstel te
   // blokkeren; deze melding vertelt hoeveel er zijn overgeslagen. Meervoud, `count`.
   | 'notifications.recoveryDocumentsSkipped'
+  // Stap 1.7 (keuze 5): een bron staat ook als document open, met niet-opgeslagen wijzigingen, en het vinkje
+  // *Ankers uit geopende documenten halen* staat uit. Het anker komt uit het opgeslagen bestand. Parameter `file`.
+  | 'notifications.externalOpenSourceUnsaved'
   | 'notifications.scheduleFailed'
   | 'notifications.ifcParseFailed'
   | 'notifications.templateSaved'
@@ -228,6 +352,9 @@ export type NotificationMessageKey =
   // De store-route weigert een relatie die een kring sluit (net als raster en MCP). Parameter
   // `cycle`: de taaknamen van de kring, "A → B → A".
   | 'notifications.relationCycle'
+  // Ctrl+F2 / Geselecteerde taken koppelen: een gekozen taak staat meer dan eens in de lijst (groeperen op
+  // resource), voor én na een andere gekozen taak. De keten wordt niet gelegd (review #1004, ronde 6).
+  | 'notifications.relationChainOrderUnclear'
   // Verhangen maakte een bestaande relatie tot voorouder-relatie (telt niet meer mee) — zie
   // `hierarchyRelationNotice.ts`. Meervoud, `count`.
   | 'notifications.relationsExcludedByHierarchy'
@@ -237,9 +364,13 @@ export type NotificationMessageKey =
   | 'notifications.summaryRelationsDropped'
   | 'notifications.duplicateIdsRenamed'
   | 'notifications.relationsSkippedOnInsert'
+  | 'notifications.relationsSkippedOnDissolve'
   // Plakken uit een ander document: kalender-/taaktype-/code-/veldverwijzingen die hier niet
   // bestaan zijn leeggemaakt (`insertedBranch.ts`s `normalizeInsertedBranch`). Meervoud, `count`.
   | 'notifications.referencesClearedOnPaste'
+  // Plakken: toewijzingen waarvan de soort (kosten of werk) of de mijlpaalregel niet past, zijn
+  // overgeslagen (`notifyAssignmentsSkipped`, #815). Meervoud, `count`.
+  | 'notifications.assignmentsSkippedOnPaste'
   // Structuurovergangen met toewijzingen (`src/state/structuralTransition.ts`):
   // wordt mijlpaal ⇒ weigeren; wordt fase ⇒ toewijzingen naar de eerste nieuwe subtaak, of weigeren
   // als dat niet schoon kan; een mijlpaal die kinderen krijgt verliest zijn mijlpaalvlag.
@@ -320,12 +451,22 @@ export type NotificationMessageKey =
   // voor P6 XML/MSPDI/.mpp/CSV/IFC — één melding per geopend bestand (`applyOpenedImport`).
   | 'notifications.importDatesAsRecorded'
   | 'notifications.xerExportLoss'
+  // Na een geslaagde XER-export: wat niet (precies) meeging, één detailregel per soort
+  // (`state/xerExportNotice.ts`).
+  | 'notifications.exportXerLoss'
+  | `notifications.exportXerLossItem.${XerExportLossItem}`
   | 'notifications.exportDataLoss'
+  // Na een geslaagde P6 XML-export (`state/p6XmlExportNotice.ts`): zelfde vorm als de XER-melding, met
+  // de XER-regels die ook hier kloppen en deze eigen regels.
+  | 'notifications.exportP6XmlLoss'
+  | `notifications.exportP6XmlLossItem.${'schedulingOptions' | 'baselines' | 'summaryRelations' | 'suspendResume' | 'priorities' | 'notes' | 'resourceTypes' | 'capacitySteps' | 'projectDetails' | 'visualDetails'}`
   | 'notifications.mppSourceScheduleNotes'
   | 'notifications.projectStartAnchorsClamped'
   | 'notifications.taskEditRevertBlocked'
   | 'notifications.mppTimephasedSteeringLost'
   | 'notifications.pasteSkippedReadOnly'
+  // Een eigen werksoort ook in het project hernoemen botst met een andere werksoort daar (#804 keuze 7).
+  | 'notifications.taskTypeRenameNameTaken'
   // Nivelleren/wissen overschrijft de
   // `.mpp`-eigen sub-dag-nivelleervertraging (`levelingDelayMinutes`/`levelingDelayElapsed`) met
   // hele werkdagen — zie `src/state/timephasedLossNotice.ts`s `notifyLevelingDelayRounded`.
@@ -334,6 +475,11 @@ export type NotificationMessageKey =
   // telling "N taken verschoven" na een profielwissel (`count`).
   | 'notifications.schedulingProfileApplied'
   | 'notifications.schedulingProfileShifted'
+  // De melding na F5 (#742): `count` taken verschoven, met een regel over de oplevering.
+  | 'scheduleShift.notice'
+  | 'scheduleShift.deliveryLater'
+  | 'scheduleShift.deliveryEarlier'
+  | 'scheduleShift.deliveryUnchanged'
   // Eigen rekenprofielen als sjabloon (critreview #169, B9): opgeslagen (param `name`), de limiet
   // (`max`), en een opslag die mislukt (quota of geen opslag) bij opslaan of verwijderen.
   | 'notifications.schedulingTemplateSaved'
@@ -348,6 +494,12 @@ export type NotificationMessageKey =
   // Een kalenderwissel loopt door de werkregel; wanneer dat de
   // duur van taken verandert (Vast werk/Vaste inzet), meldt de app hoeveel — zie `taskTypesNotice.ts`.
   | 'notifications.workRuleDurationsChanged'
+  // Een bewerking aan één toewijzing veranderde de uren van de andere resources op die taak (#954);
+  // zie `otherWorkNotice.ts`. Hoofdregel met of zonder nieuwe duur, één regel per resource.
+  | 'notifications.otherWork.durationDays'
+  | 'notifications.otherWork.durationHours'
+  | 'notifications.otherWork.durationSame'
+  | 'notifications.otherWork.line'
   // Onderbroken taken zonder urenverdeling verliezen hun onderbrekingen bij een
   // MSPDI-/P6-export — zie `fileSlice.ts`s `exportSplitsLostNotice`. Meervoud, `count`.
   | 'notifications.exportSplitsLost'
@@ -409,30 +561,46 @@ export type NotificationMessageKey =
   // *Taak* met een selectie buiten boommodus (filter/groepering/sortering): de taak staat achteraan
   // in plaats van onder de selectie — `addTaskNearSelection` in state/taskInsertActions.ts
   // (eigenaarsbesluit 2026-10-19 5a). Rode weigering met de actie `clearViewArrangement`.
-  | 'notifications.taskAddedAtEnd';
+  | 'notifications.taskAddedAtEnd'
+  // *Afhankelijke projecten zoeken…* (stap 1.11): het resultaat na een zoekactie met de hand.
+  | 'notifications.dependentProjectsFound'
+  | 'notifications.dependentProjectsNone'
+  | 'notifications.dependentProjectsFailed';
 
 /** Het actielabel van een melding is een i18n-sleutel in `common`. `view.filter.clear` ("Wissen")
  *  is hetzelfde label als op de strook `StructureLockedNotice`. */
-export type NotificationActionLabelKey =
+type NotificationActionLabelKey =
   | 'notifications.actions.openProjectInfo'
   | 'notifications.actions.openHelp'
-  | 'view.filter.clear';
+  | 'view.filter.clear'
+  | 'scheduleShift.why'
+  | 'scheduleShift.undo'
+  | 'notifications.actions.undo';
 
 /** Een SERIALISEERBARE vervolgactie op een melding (geen functies in de store). `NotificationHost`
  *  voert hem uit en sluit daarna de melding; nieuwe soorten krijgen een eigen `kind`.
  *  - `openBackstageSection`: open Bestand › `section` (rekenprofielen, tutorials);
+ *  - `showScheduleShift`: open het paneel Verschuivingen; de melding blijft staan (#742);
+ *  - `undoScheduleShift`: draai de herberekening terug; alleen zichtbaar zolang dat kan (#742);
+ *  - `undoHistoryEvent`: zet precies dit event uit de geschiedenis terug; de melding staat er alleen
+ *    zolang het document in de stand van die stap staat (`watchNotice` in `otherWorkNotice.ts`, #954);
  *  - `clearViewArrangement`: wis filter, groepering en sortering van het ACTIEVE document
  *    (eigenaarsbesluit 2026-10-19 5a). Veilig omdat een weigering bij een documentwissel verdwijnt
  *    (5b, `clearRefusals` in uiSlice): de knop staat dus nooit boven een ander document. */
 export type NotificationAction =
   | { kind: 'openBackstageSection'; section: BackstageSection; labelKey: NotificationActionLabelKey }
-  | { kind: 'clearViewArrangement'; labelKey: NotificationActionLabelKey };
+  | { kind: 'clearViewArrangement'; labelKey: NotificationActionLabelKey }
+  | { kind: 'showScheduleShift'; labelKey: NotificationActionLabelKey }
+  | { kind: 'undoScheduleShift'; labelKey: NotificationActionLabelKey }
+  | { kind: 'undoHistoryEvent'; eventId: string; labelKey: NotificationActionLabelKey };
 
 /** Een vertaalde detailregel onder een toast. Anders dan `detail` is deze tekst altijd
  * gebruikerszichtbaar en dus via dezelfde gesloten sleutelunie en i18n-keten getypeerd. */
 export interface NotificationDetailLine {
   messageKey: NotificationMessageKey;
   params?: Record<string, string | number>;
+  /** Getallen in de notatie van de app-taal, zie `AppNotification.numberParams`. */
+  numberParams?: Record<string, number>;
   /** Optioneel een EIGEN gidslink voor deze regel: de melding zelf linkt
    *  naar het artikel van het bestand/profiel; een samengevoegde regel over een ander onderwerp
    *  (werkregels) krijgt zo een eigen, aanklikbare link in plaats van een gidsnaam in de tekst.
@@ -480,6 +648,10 @@ export interface AppNotification {
   helpArticleId?: string;
   /** Optionele vervolgknop; zie `NotificationAction` (serialiseerbaar, nooit een functie). */
   action?: NotificationAction;
+  /** Een tweede vervolgknop naast `action`, voor een melding met een keuze (#742). */
+  secondaryAction?: NotificationAction;
+  /** Toon de melding rechtsonder in plaats van onderaan in het midden (#742). */
+  atEnd?: boolean;
   /** Alleen voor `info`: hoe lang de melding blijft staan, in ms (standaard 5000). Voor uitleg
    *  die je echt moet kunnen lezen, zoals de browseruitleg bij opslaan. */
   durationMs?: number;
@@ -542,6 +714,62 @@ export interface PhaseAssignmentQuestion {
   items: PhaseAssignmentQuestionItem[];
 }
 
+/**
+ * Een bron van het actieve document met een nieuwe versie (keuze 1, Ethan 2026-11-03; stap 1.5). De balk onder
+ * het lint toont er één per bron, met *Bekijken* en *Later*. Sessie-only: na herstarten kijkt de app opnieuw.
+ */
+/** Het zoekresultaat *Afhankelijke projecten* van één document (stap 1.11). */
+export interface DependentProjectsResult {
+  documentId: string;
+  /** Het project-id waarop gezocht is; een ander id (bijv. na Opslaan als kopie) telt niet. */
+  projectId: string;
+  links: DependentLink[];
+}
+
+export interface ExternalSourceUpdate {
+  /** Het document waar de koppelingen in staan; de balk staat alleen bij dat document. */
+  documentId: string;
+  /** De sleutel per bron (`externalSourceKey`): het genormaliseerde pad voor een bron met pad, of
+   *  `project:<id>` voor een bron zonder pad (stap 1.8, browser), of `site:<id>` voor een bron op de site
+   *  (stap 1.9). */
+  key: string;
+  /** Waar de app de bron leest: het pad zoals het in de koppeling staat, het project-id (onthouden
+   *  handvat in de browser) of het id op de site. */
+  locator: ExternalSourceLocator;
+  /** De bestandsnaam voor de tekst ("Installateur.ifc"). */
+  fileName: string;
+  /** De versie van de bron: de wijzigingstijd van het bestand (ISO), of op de site het versienummer. Bij een
+   *  balk uit een geopend document (`openDocumentId`) de vingerafdruk van het voorstel (`open:…`): *Later* onthoudt
+   *  die, zodat dezelfde voorgestelde ankers geen nieuwe balk geven. */
+  version: string;
+  /** Stap 1.7, vinkje *Ankers uit geopende documenten halen* aan: de bron staat als dit document open, met
+   *  niet-opgeslagen wijzigingen, en de balk komt uit dat document (geen versie, geen auteur). */
+  openDocumentId?: string;
+  /** De vingerafdruk van het voorstel (`proposalFingerprint`): de voorgestelde ankers per koppeling. *Later* onthoudt
+   *  hem naast de versie, zodat een balk uit een geopend document met dezelfde ankers niet terugkomt. */
+  proposal?: string;
+  /** Op de site: het label van die versie voor de tekst (`SiteVersionInfo.label`, anders `version`). Gezet ⇒
+   *  de balk noemt het versienummer in plaats van een opslagtijd. */
+  siteVersionLabel?: string;
+  /** De auteur uit de projectgegevens van de bron, als die er is. */
+  author?: string;
+  /** Hoeveel koppelingen een ander anker krijgen (of een brontaak die ontbreekt). Altijd ≥ 1. */
+  changedLinks: number;
+}
+
+/** De rij van de laatste klik zonder Shift, in de tijdlijn of de takenlijst, en de taken die daar
+ *  gekozen werden (een groepsruitje #868: zijn leden; een rij in de takenlijst: haar taken). Shift
+ *  begint hier, in beide oppervlakken, ook na uitvinken met Ctrl, zoals in een bestandsverkenner. */
+export interface SelectionAnchor { rowKey: string; taskIds: readonly string[] }
+
+/** Het anker zoals de store het bewaart: met de selectie waarvoor het geldt. Verandert de selectie
+ *  langs een andere weg (plakken, inklappen, Ctrl+A, MCP), dan geldt het niet meer
+ *  (`liveSelectionAnchor`); zo hoeft niet elke schrijver van de selectie het anker te kennen. */
+export interface StoredSelectionAnchor extends SelectionAnchor { selection: readonly string[] }
+
+/** Richting van een toe te wijzen relatie, gezien vanuit de taak waarvoor je kiest (issue #1000). */
+export type RelationAssignDirection = 'predecessor' | 'successor';
+
 export interface UIState {
   showTaskDialog: boolean;
   editingTaskId: string | null;
@@ -566,7 +794,17 @@ export interface UIState {
   activeRibbonTab: RibbonTab;
   backstageSection: BackstageSection; // huidige sub-sectie wanneer File-tab actief is
   collapsedTaskIds: string[];   // summary tasks that are collapsed
+  /** Rij (`ViewRow.rowKey`) van de celcursor in het taakraster; sessiestand, niet opgeslagen. In een
+   *  groepering staat een taak meer dan eens: verwijderen kiest de buur vanaf déze rij (issue #899).
+   *  Een klik in de tijdlijn zet hier de aangeklikte rij, en de takenlijst volgt (review #1004). */
+  gridActiveRowKey: string | null;
+  /** Beginpunt van Shift-klik, gedeeld door tijdlijn en takenlijst (review #1004). Sessiestand.
+   *  Lees het via `liveSelectionAnchor`. */
+  selectionAnchor: StoredSelectionAnchor | null;
   showSettingsDialog: boolean;
+  /** Directe link naar één instelling (`openSettingsAt`): het instellingenpaneel opent op die
+   *  instelling, laat hem oplichten en zet dit daarna terug op `null`. Sessiewerk, niet bewaard. */
+  settingsFocusId: SettingId | null;
   showCalendarDialog: boolean;
   showUpdateDialog: boolean;
   /** Als de app zojuist naar een nieuwe versie is geüpdatet — of voor het
@@ -596,14 +834,30 @@ export interface UIState {
   ribbonWheelSwitchesTabs: boolean; // persisted — muiswiel boven de lint-tabs wisselt van tab (#688)
   showProjectOverview: boolean;             // session — projectoverzicht-overlay open
   pendingCloseDocId: string | null;         // session — document met openstaande sluit-bevestiging
+  /** Session — *Opslaan* in de sluitvraag loopt (fixronde 1 van #1008). De knoppen van de sluitvraag én Escape
+   *  (`edit.deselect`) lezen deze ene vlag: tijdens die opslag verbergt niets de vraag. Alleen via de sluitvraag
+   *  (`onSavePendingChange` van `createCloseDocumentDialogActions`). */
+  closeQuestionSaving: boolean;
   /** Session — de gebruiker sluit de hele app: `useAppCloseGuard` loopt de documenten met
    *  niet-opgeslagen wijzigingen één voor één langs via de sluit-bevestiging (`pendingCloseDocId`). */
   appQuitPending: boolean;
+  /** Session — afsluiten, een document sluiten of de sluitvraag wacht op een lopende of wachtende projectopslag
+   *  (#804 stap 3): "Wordt nog opgeslagen…" (`SavingBeforeCloseNotice`). Zet de schil stil zoals een wachtende vraag.
+   *  Alleen via `waitForSavesBeforeClose` (documentSlice). */
+  savingBeforeClose: boolean;
+  /** Session — de laatste fase van afsluiten (#804 stap 3, fixronde 1): niets meer ongeopgeslagen, de poort voor
+   *  projectopslag is dicht en het venster gaat weg. Zet de schil stil tot het venster weg is, zonder eigen melding.
+   *  Alleen via `appQuitDependencies` (`closeWrites`). */
+  appClosing: boolean;
   showNewProjectDialog: boolean;            // session — nieuw-project-wizard open
   /** Compacte keuze na een plusknop in de projectkiezer; maakt pas na een keuze iets aan/open. */
   showNewOrOpenProjectDialog: boolean;
   /** Een pas gemaakte taak krijgt éénmalig de naamfocus in het eigenschappenpaneel. */
   pendingTaskNameFocusId: string | null;
+  /** Session — "Voorgangers/Opvolgers toewijzen…" (issue #1000, zoals Assign in Primavera): het
+   *  relatiepaneel opent éénmalig de keuzerij bij deze taak, met de richting al gekozen. Alleen via
+   *  `requestRelationAssign` (`state/relationActions.ts`); `TaskDependenciesSection` wist het. */
+  pendingRelationAssign: { taskId: string; direction: RelationAssignDirection } | null;
   showFeedbackDialog: boolean;              // session — feedback-dialoog open
   /** persisted (`ops-feedbackEmail`) — het optionele e-mailadres uit de feedbackdialoog, onthouden na
    *  een geslaagde melding. Geen paneelinstelling: het hoort bij het formulier zelf. */
@@ -645,6 +899,9 @@ export interface UIState {
    *  aan/uit-vlag, geen samengevouwen tussentoestand; aanzetten klapt de rail uit (`setUI`-
    *  invariant 1b). Default uit — de statusbalk blijft de compacte ingang. */
   showWarningsPanel: boolean;
+  /** session — het paneel Verschuivingen (#742): welke taken de laatste herberekening verschoof, en
+   *  waarom. Staat onderin de rail in dezelfde sectie als het Waarschuwingenpaneel, met dezelfde regels. */
+  showScheduleShiftPanel: boolean;
   /** Persisted — hoogte in px van het Waarschuwingenpaneel (kopbalk inbegrepen) wanneer
    *  er óók een ander railpaneel aan staat; staat alleen dit paneel aan, dan vult het de rail en is
    *  dit veld niet van kracht. Geklemd bij het laden (`settingsRegistry`) én live tijdens het slepen
@@ -655,6 +912,15 @@ export interface UIState {
   showLevelingDialog: boolean;              // session — nivelleer-dialoog open
   showBaselineDialog: boolean;              // session — baseline-dialoog open
   showMoveProjectDialog: boolean;           // session — "Project verplaatsen…"-dialoog open
+  /** session — bronnen met een nieuwe versie (de balk onder het lint, stap 1.5). */
+  externalSourceUpdates: ExternalSourceUpdate[];
+  /** session — het venster *Bekijken* voor deze bron (`ExternalSourceUpdate.key`) staat open. */
+  externalSourceReview: string | null;
+  /** session — het laatste zoekresultaat *Afhankelijke projecten* per document (stap 1.11). Afgeleide
+   *  data, geen projectdata: niet in `DOCUMENT_FIELDS` en niet in het IFC-bestand. */
+  dependentProjects: DependentProjectsResult[];
+  /** session — de vraag vóór opslaan: deze ankers van afhankelijke projecten worden te krap. */
+  pendingDependentAnchorWarning: TightAnchor[] | null;
   showBaselineOverlay: boolean;             // persisted — baseline-onderbalk in de Gantt
   showProgressLine: boolean;                // persisted — voortgangslijn in de Gantt
   showStatusDateLine: boolean;              // persisted — statusdatumlijn in de Gantt
@@ -662,6 +928,7 @@ export interface UIState {
    *  blijft kritiek-pad-gekleurd — resourcekleuren gelden voor de export, dit is het schermsignaal). */
   showResourceAccent: boolean;               // persisted
   showFloatBand: boolean;                    // persisted — groene spelingsband ná niet-kritieke balken
+  showBarDates: boolean;                     // persisted — begin- en einddatum naast de Gantt-balken (#868)
   /** Canonieke app-globale balkkleurkeuze; scherm en rapport delen deze selectie. */
   barColorSelection: BarColorSelection;       // persisted
   presentationMode: boolean;                // session — presentatie-modus; niet gepersisteerd
@@ -673,6 +940,7 @@ export interface UIState {
   showClassicViewControls: boolean;          // persisted — LEGACY: losse Kolommen/Filter/Groeperen/Sorteren-knoppen op Beeld, default uit
   layoutDialogTargetId: string | null;       // session — de layout die bewerkt wordt; null = nieuwe layout
   autoCalcCPM: boolean;                      // persisted — runCPM automatisch bij scheduleStale i.p.v. handmatig (F5)
+  autoFitColumns: boolean;                   // persisted — taakrasterkolommen passen zich zelf aan de inhoud aan (behalve met de hand versleepte)
   constructionMode: boolean;                 // persisted — bouwmodus (AAN=bouwgericht, default); UIT=bouw-agnostisch
 
   dateNotation: DateNotation;                // persisted — weergavenotatie voor datums; opslag blijft ISO
@@ -685,6 +953,7 @@ export interface UIState {
   allowMixedDayHour: boolean;                // persisted — Gemengde dag/uur-planning toestaan (default AAN); UI-poort
   durationDisplay: DurationDisplay;          // persisted — Duurweergave (default 'auto')
   barSplitMode: BarSplitMode;                // persisted — Taakbalken bij onderbrekingen (default 'selection')
+  dissolveSummaryMode: DissolveSummaryMode;  // persisted — Dissolve bij een samenvattingstaak (default 'branch')
   // «Alleen werkbare dagen tonen» — comprimeert de Gantt/Histogram-tijd-as (weekenden+feestdagen
   // weggelaten). Globaal (geen ViewState).
   compressNonWorkdays: boolean;               // persisted — default UIT
@@ -707,6 +976,10 @@ export interface UIState {
   /** session — statistieken-dialoog (downloads per OS/release van de stats-branch) open; knop
    *  op Instellingen → Toepassing, naast Benchmark. Leest alleen, raakt de store niet aan. */
   showStatsDialog: boolean;
+  /** session — pop-up "Je instellingen konden niet worden geladen" (#818): de host antwoordde niet binnen
+   *  5 s of wees de lezing af. Gaat dicht met OK, of vanzelf als de instellingen alsnog binnenkomen
+   *  (`useSiteHostPreferences`). */
+  showSettingsDelayDialog: boolean;
   /** session — de lopende toestemmingsvraag bij het installeren van een extensie, of
    *  `null` als er geen vraag openstaat. Bevat de gegevens die de dialoog toont; het ANTWOORD gaat
    *  niet via de store maar via de resolver in `extensions/consent.ts` — een promise-resolver hoort
@@ -734,6 +1007,11 @@ export interface UIState {
    *  of `null`. Draagt alleen de VRAAG; het antwoord gaat via de resolver in
    *  `state/ifcSchemaQuestionBridge.ts`. Modaal: telt mee in `hasBlockingDialogOpen`. */
   pendingIfcSchemaQuestion: IfcSchemaQuestion | null;
+  /** session — de openstaande vraag "alleen de planning" met haar reden (`services/ifc/planOnlyQuestion.ts`), of `null`.
+   *  Het antwoord gaat via `state/planOnlyQuestionBridge.ts`. Een wachtende modale vraag: bevriest sneltoetsen. */
+  pendingPlanOnlyQuestion: PlanOnlyReason | null;
+  pendingForeignChangesQuestion: ForeignChangesQuestion | null;
+  foreignChangesQuestion: boolean;
   /** session — de uitleg na het openen van een ander formaat dan IFC (`FormatNoticeDialog`), of
    *  `null`. Alleen de open-routes van de gebruiker zetten hem (`fileSlice`, `formatNoticeToShow`).
    *  Bewust NIET blokkerend in `hasBlockingDialogOpen`: het project staat er al achter, de uitleg

@@ -13,9 +13,16 @@ You see in the Gantt that the brickwork has to start two days later, or that the
 1. Press on the middle of a task bar and drag horizontally. Start and finish move together, in whole days; the duration stays the same.
 2. Let go. The bar stays at its new place. The schedule is then stale: press *Calculate* (F5), or let the app do it itself if *Calculate automatically* is on.
 
-If the task has a predecessor, the app records the new start as the constraint *Start no earlier than (SNET)*, and says so after you let go. Why that is, and what happens with another constraint, is in [Constraints and deadlines](docs://uitleg-constraints). If you drag back to the original start, the original constraint comes back too.
+If the task has a predecessor, the app records the new start as the constraint *Start no earlier than (SNET)*, and says so after you let go. Why that is, and what happens with another constraint, is in [Setting a constraint or deadline](docs://howto-constraint-deadline-zetten). If you drag back to the original start, the original constraint comes back too.
 
 If you drag mostly up or down instead of sideways, you move the task to another row and the dates stay. The direction you choose in the first few pixels applies to the whole drag, so one gesture never changes dates and structure at the same time. See [Adjusting the structure](docs://howto-structuur-aanpassen).
+
+You move a milestone (the diamond) the same way: press on the diamond and drag sideways. It stays a milestone without duration. A milestone has no edges, so you cannot change its duration. Where the diamond lands depends on the zoom and on the side of the milestone:
+
+- If you see days, the diamond moves per working day. If it was at the end of a working day, it lands at the end again, also on a shorter day. If it was at the start, it lands at the start. If you let go on a day off, it moves on to the first working day in the direction you dragged.
+- If you see hours, the diamond moves per hour or per quarter of an hour, to the time under the mouse. If that time is outside working time, a milestone on the finish side goes back to the end of the working time before it. A milestone on the start side goes on to the start of the next working time.
+
+A finish milestone is on the finish side. In the scheduling profile *Open Planner Studio*, a milestone without predecessor and without successor is also on the finish side. Any other milestone with a predecessor is on the start side: the app records the new date as *SNET*, and that holds it there. So the diamond stays where you let go after *Calculate* (F5). You cannot drag a summary task: its dates follow from the tasks below it.
 
 ### Adjusting the duration
 
@@ -31,7 +38,7 @@ One drag is one step in *Undo*, however long you drag. On a split bar the edges 
 
 ### Shifting the timeline
 
-What a drag on the empty background does depends on your scroll mode. You choose it in *App settings*, tab *Appearance*, under *Gantt › Scroll & zoom* at *Mode*:
+What a drag on the empty background does depends on your scroll mode. You choose it in *App settings*, group *Timeline*, at [Scroll and zoom](settings://scrollMode):
 
 - **Zoom + drag** (default): if you drag on the empty background with the left mouse button, the timeline moves with the mouse, like a map. The cursor is a hand. On a bar, a drag simply starts a bar gesture.
 - **Position** and **Keys**: the same drag makes a selection box. You shift the timeline with the wheel (see [App settings](docs://ref-instellingen)) or with the middle mouse button.
@@ -77,4 +84,4 @@ Hold the mouse still on a bar. A small card appears with the name of the task, *
 - [Right-click menus](docs://ref-contextmenus): the menus on a bar, a row and a group header.
 - [Keyboard shortcuts](docs://ref-sneltoetsen): the keys for zooming and for cancelling a gesture.
 - [App settings](docs://ref-instellingen): the scroll mode and the time axis.
-- [Constraints and deadlines](docs://uitleg-constraints): why a moved start becomes a constraint.
+- [Setting a constraint or deadline](docs://howto-constraint-deadline-zetten): why a moved start becomes a constraint.

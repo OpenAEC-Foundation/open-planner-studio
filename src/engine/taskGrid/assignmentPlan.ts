@@ -1,23 +1,24 @@
-import { isValidUnits, RESOURCE_CURVES, type Resource, type ResourceAssignment, type ResourceCurve } from '@/types/resource';
+import { isCostResource, isValidCostAmount, isValidUnits, RESOURCE_CURVES, type Resource, type ResourceAssignment, type ResourceCurve } from '@/types/resource';
 import type { Task } from '@/types/task';
 import { groupBy } from '@/utils/collections';
 import type { CellValidationError, GridResult, TaskAssignmentToken } from '@/types/taskGrid';
 import { invalidateForAssignmentChange } from '@/utils/taskDefaults';
 
-export type AssignmentPlanOperation =
+type AssignmentPlanOperation =
   | {
       kind: 'add';
       taskId: string;
       resourceId: string;
       unitsPerDay: number;
       curve?: ResourceCurve;
+      costAmount?: number;
     }
   | {
       kind: 'update';
       assignmentId: string;
       unitsPerDay: number;
-      /** Vereist veld: undefined betekent een bestaande curve echt wissen. */
       curve: ResourceCurve | undefined;
+      cost?: { amount: number | undefined };
     }
   | {
       kind: 'remove';
@@ -26,13 +27,13 @@ export type AssignmentPlanOperation =
       resourceId: string;
     };
 
-export interface TaskAssignmentPlan {
+interface TaskAssignmentPlan {
   operations: readonly AssignmentPlanOperation[];
   touchedTaskIds: readonly string[];
   membershipChangedTaskIds: readonly string[];
 }
 
-export interface PlanTaskAssignmentSetInput {
+interface PlanTaskAssignmentSetInput {
   taskId: string;
   tokens: readonly TaskAssignmentToken[];
   tasks: readonly Task[];
@@ -40,16 +41,15 @@ export interface PlanTaskAssignmentSetInput {
   assignments: readonly ResourceAssignment[];
   tasksById?: ReadonlyMap<string, Task>;
   resourcesById?: ReadonlyMap<string, Resource>;
-  /** Adapter-/transactie-index: voorkomt een volledige assignmentscan per bewerkte cel. */
   assignmentsForTask?: readonly ResourceAssignment[];
 }
 
-export interface MutableTaskAssignmentState {
+interface MutableTaskAssignmentState {
   tasks: Task[];
   assignments: ResourceAssignment[];
 }
 
-export interface AppliedTaskAssignmentPlan {
+interface AppliedTaskAssignmentPlan {
   timephasedGuidanceLostTaskIds: readonly string[];
 }
 
@@ -71,11 +71,6 @@ function failure(
   };
 }
 
-/**
- * Vergelijkt één volledige gewenste tokenverzameling met de bestaande assignments van de taak.
- * De planner muteert niets en genereert geen ids; de geïsoleerde gridtransactie doet dat pas bij
- * het toepassen van een geldige add-operatie.
- */
 export function planTaskAssignmentSet({
   taskId,
   tokens,
@@ -88,11 +83,15 @@ export function planTaskAssignmentSet({
 }: PlanTaskAssignmentSetInput): GridResult<TaskAssignmentPlan, readonly CellValidationError[]> {
   const task = tasksById?.get(taskId) ?? tasks.find(candidate => candidate.id === taskId);
   if (!task) return failure('assignmentTaskNotFound', taskId);
-  if (task.isMilestone || task.childIds.length > 0) {
+  if (task.childIds.length > 0) {
     return failure('assignmentTaskUnavailable', taskId);
   }
 
   const resourceIndex = resourcesById ?? new Map(resources.map(resource => [resource.id, resource] as const));
+  if (task.isMilestone && (tokens as readonly Partial<TaskAssignmentToken>[]).some(token =>
+    typeof token.resourceId !== 'string' || !isCostResource(resourceIndex.get(token.resourceId)))) {
+    return failure('assignmentTaskUnavailable', taskId);
+  }
   const current: ResourceAssignment[] = assignmentsForTask ? [...assignmentsForTask] : [];
   if (!assignmentsForTask) {
     for (const assignment of assignments) {
@@ -119,6 +118,15 @@ export function planTaskAssignmentSet({
       return failure('assignmentResourceNotFound', taskId, token);
     }
     if (!isValidUnits(token.unitsPerDay)) return failure('assignmentUnits', taskId, token);
+    const targetIsCost = isCostResource(resourceIndex.get(token.resourceId));
+    if (token.resourceKind !== undefined ? (token.resourceKind === 'cost') !== targetIsCost
+      : token.costAmount !== undefined && !targetIsCost) {
+      return failure('assignmentKindMismatch', taskId, token.resourceId);
+    }
+    if (targetIsCost
+      && (token.unitsPerDay !== 1 || (token.curve !== undefined && token.curve !== 'UNIFORM') || token.remainingWorkMinutes !== undefined)) {
+      return failure('assignmentCostResource', taskId, token);
+    }
     if (token.curve !== undefined && !RESOURCE_CURVES.includes(token.curve)) {
       return failure('assignmentCurve', taskId, token);
     }
@@ -146,14 +154,21 @@ export function planTaskAssignmentSet({
       tokenOperations.push({
         kind: 'add', taskId, resourceId: token.resourceId,
         unitsPerDay: token.unitsPerDay, curve: desiredCurve,
+        ...(isCostResource(resourceIndex.get(token.resourceId)) && typeof token.costAmount === 'number'
+          && Number.isFinite(token.costAmount) && token.costAmount >= 0 ? { costAmount: token.costAmount } : {}),
       });
       continue;
     }
     retainedAssignmentIds.add(existing.id);
-    if (existing.unitsPerDay !== token.unitsPerDay || existing.curve !== desiredCurve) {
+    const costChange = isCostResource(resourceIndex.get(token.resourceId))
+      && (token.costAmount === undefined || isValidCostAmount(token.costAmount))
+      && existing.costAmount !== token.costAmount
+      ? { cost: { amount: token.costAmount } }
+      : {};
+    if (existing.unitsPerDay !== token.unitsPerDay || existing.curve !== desiredCurve || 'cost' in costChange) {
       tokenOperations.push({
         kind: 'update', assignmentId: existing.id,
-        unitsPerDay: token.unitsPerDay, curve: desiredCurve,
+        unitsPerDay: token.unitsPerDay, curve: desiredCurve, ...costChange,
       });
     }
   }
@@ -168,7 +183,8 @@ export function planTaskAssignmentSet({
     }));
   const operations = [...removals, ...tokenOperations];
   const changed = operations.length > 0;
-  const membershipChanged = operations.some(operation => operation.kind !== 'update');
+  const membershipChanged = operations.some(operation => operation.kind !== 'update'
+    && !isCostResource(resourceIndex.get(operation.resourceId)));
   return {
     ok: true,
     value: {
@@ -179,7 +195,6 @@ export function planTaskAssignmentSet({
   };
 }
 
-/** Past een reeds volledig gevalideerd plan op een geïsoleerde documentdraft toe. */
 export function applyTaskAssignmentPlan(
   state: MutableTaskAssignmentState,
   plan: TaskAssignmentPlan,
@@ -223,6 +238,10 @@ export function applyTaskAssignmentPlan(
       if (!assignment) continue;
       assignment.unitsPerDay = operation.unitsPerDay;
       assignment.curve = operation.curve;
+      if (operation.cost) {
+        if (operation.cost.amount === undefined) delete assignment.costAmount;
+        else assignment.costAmount = operation.cost.amount;
+      }
     }
   }
   if (removedIds.size > 0) {
@@ -245,6 +264,7 @@ export function applyTaskAssignmentPlan(
       const assignment: ResourceAssignment = {
         id: nextId(), taskId: operation.taskId, resourceId: operation.resourceId,
         unitsPerDay: operation.unitsPerDay, curve: operation.curve,
+        ...(operation.costAmount !== undefined ? { costAmount: operation.costAmount } : {}),
       };
       state.assignments.push(assignment);
       assignmentsById.set(assignment.id, assignment);
@@ -263,9 +283,6 @@ export function applyTaskAssignmentPlan(
     task.resourceIds = [...resourceIds];
   }
 
-  // Dezelfde "toewijzingen"-trigger als de store en de MCP-draft (`assignmentMutations.ts`): één
-  // helper voor laag 3/4 én de nivelleergaten. Alleen bij een lidmaatschapswijziging (add/remove);
-  // een units/curve-update is — net als `updateAssignment` — geen trigger.
   const timephasedGuidanceLostTaskIds: string[] = [];
   for (const taskId of plan.membershipChangedTaskIds) {
     const task = tasksById.get(taskId);

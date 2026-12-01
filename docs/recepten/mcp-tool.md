@@ -52,7 +52,8 @@ document ooit achter, dan heeft de code gelijk.
 4. **Registreer de module** in `toolRegistry.ts`: importeer je array boven, voeg hem toe aan
    `MODULES`. Nieuw bestand? Dan is dit de enige plek die ervan moet weten — de registratie-STAAT zelf
    (`registerToolModules`/`getTool`/`getTools`) leeft bewust in de leaf-module `toolIndex.ts`, niet
-   hier (zie de kopcommentaren van beide bestanden voor de import-cyclus die dat voorkomt).
+   hier: zo krijgt `tools/batchTool.ts`, dat tools opzoekt met `getTool`, geen import-cyclus met `toolRegistry.ts`
+   (`verify:cycles` bewaakt dat).
 5. **Voeg een case toe** in `tests/mcp/` (`cases-<onderwerp>.ts` — het runscript pikt elk
    `cases-*.ts`-bestand vanzelf op, geen aparte registratie nodig). Roep de tool bij voorkeur via de
    ECHTE dispatch-weg aan (`handleMcpMessage`, zie `cases-schemavalidatie.ts`), niet rechtstreeks via
@@ -91,6 +92,40 @@ document ooit achter, dan heeft de code gelijk.
   diepte-instelling. Een nieuwe tool die `batchable: true` draagt, wordt dus automatisch ook binnen
   een draaiboek geschemavalideerd — niets extra's te doen, maar goed om te weten als je een
   `cases-batch.ts`-achtige regressie schrijft.
+
+## Grote antwoorden
+
+De assistent van de site (`window.__OPDS_APP__`, `src/services/mcp/siteAppTools.ts`) weigert een antwoord van een
+leestool boven 30.000 tekens met `te_groot` en noemt daarbij een uitweg. Een wijzigende tool of `planner_batch`
+krijgt nooit achteraf een fout: dat antwoord wordt ingekort. Daarom:
+
+- Geeft een leestool een lijst die met de planning meegroeit, geef hem dan `limit` en `offset`. Is de tool al
+  bekend zonder paginering, maak ze **optioneel**: zonder beide velden blijft het antwoord precies gelijk
+  (`optionalPage` en `OPTIONAL_PAGE_SCHEMA` in `tools/readTools.ts`, zoals bij `planner_get_critical_path`,
+  `planner_compare_baseline` en `planner_analyze_delay`). Dan vindt de site de uitweg vanzelf.
+- Heeft een leestool een andere uitweg (een deel, een filter, een andere tool), zet die dan in `narrowHint`
+  (`siteAppTools.ts`), en toets in `tests/mcp/cases-site-app-tools.ts` dat de uitweg echt binnen de grens blijft.
+- Uit het antwoord van een wijzigende tool valt op de site geen veld weg, ook niet als het te groot is. Steeds de
+  grootste verzameling in het hele antwoord wordt korter, op elke diepte: een lijst, of een map met minstens vijf
+  id-sleutels (sleutels met een cijfer, zoals taak-id's). Ze houdt haar eerste regels; `compacted.shortened` noemt
+  per pad het totaal en hoeveel er weg zijn. Zet een nevenwijziging of waarschuwing (zoals `phaseTransitions`,
+  `becameLiteral` of `clearedLagMinutes`) dus gewoon in het antwoord, als losse waarde of in een kleine lijst; het
+  hoeft nergens te worden ingedeeld. Zet een melding die altijd mee moet niet als regel in een lange lijst: die
+  regels vallen het eerst weg. Gebruik als sleutel van een map per item een id; een map met gewone veldnamen krimpt
+  nooit.
+- Heeft een wijzigende tool een proefstand, noem die dan `dryRun` (boolean). Met `dryRun: true` geldt de aanroep als
+  leesvariant: in een batch valt zijn uitvoer weg als het antwoord te groot is (`readOutputOmitted`).
+- Geeft een wijzigende tool een koppeling terug van een opgegeven label naar een nieuw id (zoals `created`,
+  `tempId` → id, of `calendars[].{requestedId, id}`), dan is die later niet meer op te vragen. Zet de tool dan in
+  `SITE_APP_ID_LINK_TOOLS`: `labels` (welke labels een aanroep aanmaakt, voor de controle vóór uitvoering), `field`,
+  bij een lijstveld `linkOf` (de koppeling uit één regel) en `perLink` (de vaste JSON-tekens per paar). Bij inkorten
+  komen die koppelingen uit de oorspronkelijke uitvoer en staan ze apart in `links`. Dat gebeurt niet vanzelf: voeg
+  ook een geval toe aan `LINK_CASES` in `tests/mcp/cases-site-app-tools.ts`, dat de echte invoer en de bewaarde
+  uitvoer toetst, direct en in een batch.
+- Geeft een wijzigende tool veel vaste velden terug die niet krimpen (meer dan ongeveer 200 tekens), geef hem dan
+  extra ruimte in `SITE_APP_STEP_EXTRA_CHARS` en toets zijn stap met `assertShellsFit`.
+- Een foutmelding (ook een JSON-RPC-fout) gaat door `boundedFailure`: een lange keten `a → b → …` wordt een aantal plus een fragment. Een
+  foutmelding met een lange lijst in een andere vorm wordt in het midden ingekort; zet de kern dus vooraan.
 
 ## Het nieuwe mechanische vangnet
 

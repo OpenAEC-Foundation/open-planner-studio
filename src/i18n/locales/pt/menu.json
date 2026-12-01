@@ -24,6 +24,8 @@
     "undo": "Desfazer",
     "redo": "Refazer",
     "delete": "Eliminar",
+    "dissolve": "Dissolve",
+    "dissolveTitle": "Dissolve: elimina as tarefas selecionadas; cada predecessora fica vinculada a cada sucessora (fim-início, sem desfasamento)",
     "undoTitle": "Desfazer (Ctrl+Z)",
     "redoTitle": "Refazer (Ctrl+Y)",
     "deleteTitle": "Eliminar selecção (Delete)",
@@ -140,6 +142,7 @@
     "histogram": "Histograma",
     "toggleHistogram": "Histograma",
     "warningsPanel": "Painel de avisos",
+    "scheduleShiftPanel": "Deslocações",
     "prevResource": "Anterior",
     "nextResource": "Seguinte",
     "leveling": "Nivelamento",
@@ -151,8 +154,10 @@
     "overallocationCount_other": "{{count}} recursos",
     "overallocationNone": "Nenhuma",
     "baselines": "Linhas de base e progresso",
+    "barsGroup": "Barras",
     "manageBaselines": "Gerir linhas de base…",
     "statusDate": "Data de estado",
+    "statusDateValue": "Data de estado: {{date}}",
     "statusDateClear": "Limpar data de estado",
     "statusDateTime": "Hora da data de estado",
     "statusDateTimeLater": "Hora mais tarde",
@@ -161,6 +166,11 @@
     "progressModeRetained": "Retained Logic",
     "progressModeOverride": "Progress Override",
     "toggleBaselineOverlay": "Sobreposição da linha de base",
+    "baselineMenu": "Mostrar no Gantt",
+    "baselineMenuOpen": "Escolher linhas de base para o Gantt",
+    "baselineMenuActive": "ativa",
+    "baselineMenuHint": "Máximo de 3 de cada vez. Escolha a linha de base ativa em «Gerir linhas de base».",
+    "baselineMenuEmpty": "Ainda não há linhas de base. Guarde uma em «Gerir linhas de base».",
     "toggleProgressLine": "Linha de progresso",
     "toggleStatusDateLine": "Linha da data de estado",
     "year": "Ano",
@@ -190,9 +200,14 @@
     "splitTaskOnHint": "Ative o modo de divisão e depois clique numa barra onde a interrupção começa",
     "splitTaskOffHint": "Desativar o modo de divisão",
     "ganttOnlyHint": "Disponível apenas quando o gráfico de Gantt está visível",
+    "taskListOnlyHint": "Disponível apenas quando a tabela de tarefas estiver visível",
     "relationLinkSelected": "Ligar tarefas selecionadas",
-    "relationLinkSelectedHint": "A primeira seleção torna-se predecessora e a segunda sucessora (FS, desfasamento 0)",
-    "relationSelectExactlyTwo": "Selecione exatamente duas tarefas",
+    "relationLinkSelectedHint": "Vincula as tarefas pela ordem da lista: cada tarefa torna-se predecessora da seguinte (FS, desfasamento 0)",
+    "relationSelectAtLeastTwo": "Selecione pelo menos duas tarefas",
+    "relationSelectionHidden": "Nem todas as tarefas selecionadas estão visíveis (filtro ou fase recolhida)",
+    "relationChainOrderUnclear": "A ordem das tarefas selecionadas não está fixa: uma tarefa aparece antes e depois de outra (agrupamento), ou dois marcos partilham uma série recolhida",
+    "relationAssignPredecessorsHint": "Escolha as predecessoras desta tarefa numa lista pesquisável, com tipo e desfasamento",
+    "relationAssignSuccessorsHint": "Escolha as sucessoras desta tarefa numa lista pesquisável, com tipo e desfasamento",
     "relationAddExternal": "Adicionar relação externa…",
     "relationAddExternalHint": "Adicione uma predecessora ou sucessora externa à tarefa selecionada",
     "relationSelectOne": "Selecione exatamente uma tarefa",
@@ -204,14 +219,18 @@
     "columnsHintGoToTable": "Escolher as colunas da vista Tabela — visíveis no separador Tabela",
     "toggleResourceAccent": "Acento de recurso",
     "toggleFloatBand": "Faixa de folga",
+    "toggleBarDates": "Datas junto às barras",
     "screenColors": "Cores das barras",
     "screenColors_critical": "Caminho crítico",
     "screenColors_auto": "Por tarefa — automático",
     "screenColors_category": "Por categoria",
+    "screenColorsNearCritical": "Quase crítico",
     "screenColorsMissingField": "Este campo não existe neste projeto. A categoria de trabalho é usada temporariamente.",
     "screenColorsHint": "Fora do modo Caminho crítico, um contorno vermelho marca o caminho crítico.",
     "addLayout": "Novo layout",
-    "toggleRelations": "Linhas de relação"
+    "toggleRelations": "Linhas de relação",
+    "relationFindDependents": "Procurar projetos dependentes…",
+    "relationFindDependentsHint": "Procurar numa pasta projetos com uma relação externa a este cronograma."
   },
   "ifc": {
     "title": "Editor IFC",
@@ -229,6 +248,10 @@
     "company": "Empresa",
     "startDate": "Data de início",
     "endDate": "Data de fim",
+    "defaultWorkRule": "Tipo de tarefa padrão",
+    "defaultWorkRuleHint": "As tarefas definidas como «Predefinição do projeto» seguem esta escolha. As tarefas com um tipo de tarefa próprio mantêm a sua escolha.",
+    "anchorsFromOpenDocuments": "Obter as âncoras dos documentos abertos",
+    "anchorsFromOpenDocumentsHint": "Se um projeto de origem estiver aberto com alterações não guardadas, as âncoras vêm desse documento aberto. Desativado por predefinição.",
     "calc": {
       "title": "Cálculo",
       "subtitle": "Opções de planeamento para este projeto — guardadas com o ficheiro, não com a aplicação.",
@@ -267,7 +290,8 @@
       "label": "Esquema IFC ao guardar",
       "optionIfc4x3": "IFC 4.3",
       "optionIfc4x3Add2": "IFC 4.3 ADD2 (padrão)",
-      "optionIfc4": "IFC4"
+      "optionIfc4": "IFC4",
+      "foreignLocked": "O ficheiro contém dados de outra aplicação. Por isso, o esquema do cabeçalho original é mantido."
     }
   },
   "newProject": {
@@ -275,7 +299,23 @@
     "template": "Modelo de fases",
     "tmplEmpty": "Vazio",
     "tmplWoningbouw": "Construção residencial",
-    "tmplUtiliteit": "Construção comercial / renovação"
+    "tmplUtiliteit": "Construção comercial / renovação",
+    "phase": {
+      "siteGroundwork": "Estaleiro & movimentação de terras",
+      "foundation": "Fundações",
+      "shell": "Estrutura / casco",
+      "roof": "Cobertura",
+      "facadeFitOut": "Fachada & acabamentos",
+      "services": "Instalações (MEP)",
+      "finishes": "Acabamentos",
+      "handover": "Entrega",
+      "demolitionStripOut": "Demolição & desmontagem",
+      "groundworkFoundation": "Movimentação de terras & fundações",
+      "mainStructure": "Estrutura principal",
+      "facadeRoof": "Fachada & cobertura",
+      "fitOut": "Acabamentos interiores",
+      "commissioning": "Regulação & ensaios"
+    }
   },
   "status": {
     "tasks": "Tarefas:",
@@ -288,6 +328,8 @@
     "scale": "Escala:",
     "zoom": "Zoom: {{level}}px/dia",
     "unsaved": "Não guardado",
+    "saving": "A guardar…",
+    "saved": "Guardado {{time}}",
     "scheduleStale": "Desatualizado — recalcule (F5)"
   },
   "backstage": {
@@ -302,11 +344,14 @@
     "recentTitle": "Projetos recentes",
     "recentSubtitle": "Clique para abrir.",
     "recentEmpty": "Ainda não há projetos abertos recentemente.",
+    "recentLoading": "A carregar ficheiros recentes…",
+    "recentUnavailable": "Este navegador não consegue reabrir ficheiros locais abertos recentemente a partir de «Recentes». Use «Abrir» para escolher de novo o seu ficheiro de projeto.",
     "recentOnSite": "No estaleiro",
     "examples": "Exemplos",
     "examplesTitle": "Projetos de exemplo",
     "examplesSubtitle": "Planificações de obra incluídas. Clique para abrir num novo separador.",
     "examplesLoading": "A carregar exemplos…",
+    "loading": "A carregar…",
     "examplesEmpty": "Não há exemplos disponíveis.",
     "examplesError": "Não foi possível carregar os exemplos.",
     "examplesShowcaseHeading": "Planificações de demonstração completas",
@@ -315,7 +360,7 @@
     "exportTitle": "Exportar",
     "exportSubtitle": "Escolha um formato. O projeto será convertido e guardado.",
     "progressImportCardTitle": "Atualizar o progresso a partir de uma planilha",
-    "progressImportCardDesc": "Leia uma folha de cálculo CSV ou XLSX devolvida e atualize a conclusão, o início real e o fim real.",
+    "progressImportCardDesc": "Leia uma folha de cálculo XLSX devolvida e atualize a conclusão, o início real e o fim real.",
     "printTitle": "Imprimir",
     "printSubtitle": "Abra o ecrã de relatório para pré-visualização e definições de impressão.",
     "openPrintPreview": "Abrir pré-visualização",
@@ -351,9 +396,14 @@
     "helpTutorialStep": "Tutorial {{number}} de {{total}}",
     "helpTutorialsEmpty": "Ainda não há tutoriais instalados. Instale-os como extensão a partir do catálogo.",
     "helpTutorialsInstall": "Instalar tutoriais",
-    "helpDraft": "rascunho"
+    "helpDraft": "rascunho",
+    "helpCopyPrompt": "Copiar prompt",
+    "helpPromptCopied": "Copiado. Cole agora o prompt no Claude.",
+    "helpPromptCopyFailed": "A cópia não funcionou. Selecione o texto abaixo e copie-o você mesmo."
   },
   "export": {
+    "progressFileSuffix": "progresso",
+    "libraryFileSuffix": "biblioteca de recursos",
     "progressXlsxLabel": "Folha de progresso (Excel)",
     "progressXlsxDesc": "Folha reduzida apenas com id, WBS, nome, datas e progresso — com larguras de coluna fixas, campos bloqueados e verificação de datas.",
     "progressXlsxShort": "Progresso (Excel)",
@@ -367,28 +417,24 @@
     "progressXlsxNotes": {
       "completion": "preencher: 0 a 100, decimais permitidos",
       "actualStart": "preencher: data de início real (como data)",
-      "actualFinish": "preencher: data de fim real (como data)"
-    },
-    "progressCsvLabel": "Folha de progresso (CSV)",
-    "progressCsvDesc": "A mesma folha de progresso reduzida em texto simples — para quem prefere trabalhar com um CSV.",
-    "progressCsvShort": "Progresso (CSV)",
-    "progressCsvNotes": {
+      "actualFinish": "preencher: data de fim real (como data)",
       "readOnly": "não alterar",
       "plannedReadOnly": "planeado, não alterar",
-      "completion": "preencher: 0 a 100, números inteiros",
-      "actualStart": "preencher: data de início real (dd-mm-aaaa)",
-      "actualFinish": "preencher: data de fim real (dd-mm-aaaa)",
       "summaryRow": "— tarefa de resumo: não preencher"
     },
-    "csvLabel": "CSV (separado por ponto e vírgula)",
+    "csvLabel": "CSV",
     "csvDesc": "Exportação de tabela universal. Todas as tarefas com datas e durações.",
     "mspdiLabel": "MS Project XML",
     "mspdiDesc": "Abre no Microsoft Project. Estrutura WBS completa.",
     "p6Label": "Primavera P6 XML",
     "p6Desc": "Para Oracle Primavera P6.",
+    "xerLabel": "Primavera P6 XER",
+    "xerDesc": "Para Oracle Primavera P6, como ficheiro .xer.",
+    "experimentalBadge": "Experimental",
+    "profileHint": "O seu projeto usa atualmente o perfil {{name}}. Recomendamos que utilize o perfil {{target}} para obter a melhor compatibilidade com este formato de ficheiro.",
     "ifcLabel": "IFC",
     "ifcDesc": "Norma BuildingSMART, no esquema IFC do projeto (padrão: IFC 4.3 ADD2). Ligação 4D com modelos BIM.",
-    "csvShort": "CSV (;)"
+    "csvShort": "CSV"
   },
   "extensions": {
     "title": "Extensões",
@@ -439,5 +485,18 @@
     "redo": "Refazer",
     "zoomIn": "Aproximar",
     "zoomOut": "Afastar"
+  },
+  "native": {
+    "window": "Janela",
+    "quit": "Sair do Open Planner Studio",
+    "about": "Acerca de Open Planner Studio",
+    "services": "Serviços",
+    "hide": "Ocultar Open Planner Studio",
+    "hideOthers": "Ocultar outras",
+    "showAll": "Mostrar tudo",
+    "closeWindow": "Fechar janela",
+    "cut": "Cortar",
+    "fullscreen": "Alternar ecrã completo",
+    "bringAllToFront": "Trazer tudo para a frente"
   }
 }

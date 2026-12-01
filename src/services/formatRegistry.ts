@@ -1,41 +1,34 @@
-// Eén registry voor de extensie→reader-dispatch (fileSlice.openFile/openRecentFile/
-// parseExternalSource, fileTools.parseByExtension, devBridge.openFromPath) plus de bijbehorende
-// exportlijst (Backstage).
-
-import { readIFC, type IfcReadOptions } from '@/services/ifc/ifcReader';
-import {
-  precomputeSha256, XER_SOURCE_ARCHIVE_COMPACT_STORAGE_FORMAT, XER_SOURCE_ARCHIVE_RECOVERY_REFERENCE_FORMAT,
-} from '@/services/xerSourceArchive';
+import type { XerWriteInput, XerWriteResult } from '@/services/xerWriteTypes';
+import type { BuiltInProfileId } from '@/types/project';
+import { readIFCWithXerReconstruction, type IfcReadWithXerOptions } from '@/services/ifc/ifcReadWithXer';
+import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { readCSV } from '@/services/csv/csvReader';
 import { readMSPDI } from '@/services/msproject/mspdiReader';
-import { readP6XMLDocuments } from '@/services/p6/p6xmlReader';
 import type { ImportLabels, ImportResult, OpenedImport } from '@/services/importTypes';
 import type { FileFilter, FileRef } from '@/services/fileAccess';
-import { extensionOf } from '@/utils/filePath';
+import { basename, extensionOf, isIfcxName } from '@/utils/filePath';
+import { ifcForeignContentEnabled, ifcxEnabled, type FeatureFlagValues } from '@/utils/featureFlags';
 
-/** Invoer voor een reader: tekstformaten krijgen `text`, binaire formaten `bytes`. */
 export interface FormatInput { name: string; text?: string; bytes?: Uint8Array }
 
-export interface ReadFormat {
+interface ReadFormat {
   id: string;
   extensions: string[];
   kind: 'text' | 'binary';
-  /** Dialoogfilterlabel — bewust hard-coded Engels (bestaande conventie: 'IFC Files'). */
   filterName: string;
-  /** Mag een geopend bestand van dit formaat het OPSLAGDOEL (filePath/fileHandle) van het document
-   *  worden? Opslaan schrijft ALTIJD IFC-tekst
-   *  terug — dat is alleen correct als de bron zelf ook IFC was; élk ander bronformaat zou de
-   *  eerstvolgende Ctrl+S zijn eigen bronbestand met IFC-inhoud laten overschrijven. Ontbreekt
-   *  (`undefined`) ⇒ `false`, dus alleen de IFC-entry hoeft 'm expliciet op `true` te zetten.
-   *  Eén vlag voor `fileSlice.ts` en `fileTools.ts`. */
   canBeSaveTarget?: boolean;
-  read(input: FormatInput, labels?: ImportLabels): Promise<OpenedImport>;
+  read(input: FormatInput, labels?: ImportLabels, opts?: FormatReadOptions): Promise<OpenedImport>;
 }
 
-/** Het root-element van een XML-document: lokale naam (zonder prefix) en de namespace die voor dat
- *  prefix (of de default) op het element zelf gedeclareerd is. Leest alleen de proloog (BOM, XML-
- *  declaratie, commentaar, DOCTYPE) en de start-tag — geen DOM, zodat de MCP-laag (label) en de
- *  registry (lezerkeuze) hetzelfde goedkope antwoord krijgen. `null` als er geen start-tag is. */
+export interface FormatReadOptions {
+  ifcBytes?: boolean;
+  ifcx?: boolean;
+}
+
+export function readOptionsFor(featureFlags: Readonly<FeatureFlagValues>): FormatReadOptions {
+  return { ifcBytes: ifcForeignContentEnabled(featureFlags), ...(ifcxEnabled(featureFlags) ? { ifcx: true } : {}) };
+}
+
 function xmlRootElement(content: string): { localName: string; namespace: string } | null {
   let i = content.charCodeAt(0) === 0xfeff ? 1 : 0;
   for (;;) {
@@ -49,7 +42,6 @@ function xmlRootElement(content: string): { localName: string; namespace: string
       if (end < 0) return null;
       i = end + 3;
     } else if (content.startsWith('<!', i)) {
-      // <!DOCTYPE …> — eventueel met interne subset `[ … ]`.
       const bracket = content.indexOf('[', i);
       const close = content.indexOf('>', i);
       if (close < 0) return null;
@@ -60,7 +52,6 @@ function xmlRootElement(content: string): { localName: string; namespace: string
       break;
     }
   }
-  // Sticky (`y`) vanaf `i`: geen kopie van een document van vele MB's.
   const startTag = /<([A-Za-z_][\w.-]*)(?::([A-Za-z_][\w.-]*))?((?:\s+[^\s=>/]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*\/?>/y;
   startTag.lastIndex = i;
   const tag = startTag.exec(content);
@@ -75,13 +66,6 @@ function xmlRootElement(content: string): { localName: string; namespace: string
   return { localName, namespace };
 }
 
-/** Welke XML-planning dit is, op basis van het ROOT-ELEMENT en zijn namespace — nooit op vrije
- *  tekst (`content.includes('Primavera')` zou een MS Project-XML met "Primavera" in een project- of
- *  taaknaam naar de P6-lezer sturen, die er zonder fout een leeg project "P6 Import" van maakt). Primavera P6-XML heeft altijd de root
- *  `APIBusinessObjects` (namespace `http://xmlns.oracle.com/Primavera/…`); MSPDI heeft de root
- *  `Project` in de MS Project-namespace (`http://schemas.microsoft.com/project`) — een `Project`
- *  zonder namespace blijft MSPDI. Eén beslissing voor de registry (lezerkeuze) en
- *  de MCP-import (`formatOf`-label), zodat die twee nooit uit elkaar kunnen lopen. */
 export function detectXmlFlavor(content: string): 'p6' | 'mspdi' | null {
   const root = xmlRootElement(content);
   if (!root) return null;
@@ -90,7 +74,6 @@ export function detectXmlFlavor(content: string): 'p6' | 'mspdi' | null {
   return null;
 }
 
-/** Technische fout voor MCP; de app vertaalt de code aan de notificatiegrens. */
 export class UnknownScheduleXmlError extends Error {
   readonly xmlCode = 'XML_UNKNOWN_SCHEDULE';
   constructor() {
@@ -99,45 +82,41 @@ export class UnknownScheduleXmlError extends Error {
   }
 }
 
-/** Interne subdispatch voor de xml-entry van `READ_FORMATS`: kies de juiste XML-reader op basis
- *  van het root-element (`detectXmlFlavor`). Gooit bij een onbekend formaat i.p.v. stil als MSPDI
- *  te parsen. Niet geëxporteerd: geen afnemer buiten deze module — de enige
- *  aanroeper is de xml-entry hieronder. */
-function parseProjectXml(content: string): OpenedImport {
+async function parseProjectXml(content: string): Promise<OpenedImport> {
   const flavor = detectXmlFlavor(content);
-  if (flavor === 'p6') return readP6XMLDocuments(content);
+  if (flavor === 'p6') {
+    const { readP6XMLDocuments } = await import('@/services/p6/p6xmlReader');
+    return readP6XMLDocuments(content);
+  }
   if (flavor === 'mspdi') return readMSPDI(content);
   throw new UnknownScheduleXmlError();
 }
 
-/**
- * Lees IFC met behoud van de lazy XER-chunkgrens. Alleen een schema-2-envelope (of een schema-3-
- * crashherstelverwijzing) laadt de parser; gewone IFC en historische schema-1-archieven blijven op
- * het bestaande synchrone hoofdpad. `resolveXerArchiveReference` geeft alleen crashherstel mee.
- */
-export async function readIFCWithXerReconstruction(
-  content: string,
-  labels: ImportLabels = {},
-  options: Pick<IfcReadOptions, 'resolveXerArchiveReference'> = {},
-): Promise<ImportResult> {
-  if (content.includes(XER_SOURCE_ARCHIVE_COMPACT_STORAGE_FORMAT)
-    || content.includes(XER_SOURCE_ARCHIVE_RECOVERY_REFERENCE_FORMAT)) {
-    const { reconstructXerSourceFromBytes } = await import('@/services/xer/xerReader');
-    return readIFC(content, labels, { ...options, reconstructXerArchive: reconstructXerSourceFromBytes });
-  }
-  return readIFC(content, labels, options);
-}
+export { readIFCWithXerReconstruction } from '@/services/ifc/ifcReadWithXer';
 
-/** Default-formaat bij een onbekende extensie. Een APARTE, benoemde const-entry i.p.v. `READ_FORMATS.find(...)!` —
- *  zo kan de default nooit "zoek 'm op en forceer met `!`" zijn (een niet-gevonden id zou dat stil
- *  tot een runtime-crash maken); de entry staat bovendien nog steeds gewoon IN `READ_FORMATS`,
- *  dus herordenen wisselt 'm nooit stilzwijgend. */
 const IFC_FORMAT: ReadFormat = {
   id: 'ifc', extensions: ['ifc'], kind: 'text', filterName: 'IFC Files', canBeSaveTarget: true,
-  read: async (i, labels) => readIFCWithXerReconstruction(i.text ?? '', labels),
+  read: async (i, labels, opts) => {
+    if (!opts?.ifcBytes) return readIFCWithXerReconstruction(i.text ?? '', labels);
+    return i.bytes ? readIfcViaBytesRoute(i.bytes, labels) : readIfcFromText(i.text ?? '', labels, opts);
+  },
 };
 
-// Volgorde = filtervolgorde in openFile ('All Supported' met ifc,csv,xml,mpp,xer).
+async function readIfcViaBytesRoute(
+  bytes: Uint8Array, labels?: ImportLabels, options: Pick<IfcReadWithXerOptions, 'resolveXerArchiveReference'> = {},
+): Promise<ImportResult> {
+  const { readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
+  return readIfcBytes(bytes, labels, options.resolveXerArchiveReference ? { resolveXerArchiveReference: options.resolveXerArchiveReference } : {});
+}
+
+export function readIfcFromText(
+  text: string, labels?: ImportLabels, opts?: FormatReadOptions & Pick<IfcReadWithXerOptions, 'resolveXerArchiveReference'>,
+): Promise<ImportResult> {
+  const xer = opts?.resolveXerArchiveReference ? { resolveXerArchiveReference: opts.resolveXerArchiveReference } : {};
+  if (!opts?.ifcBytes) return readIFCWithXerReconstruction(text, labels, xer);
+  return readIfcViaBytesRoute(new TextEncoder().encode(text), labels, xer);
+}
+
 const READ_FORMATS: ReadFormat[] = [
   IFC_FORMAT,
   { id: 'csv', extensions: ['csv'], kind: 'text', filterName: 'CSV Files',
@@ -147,76 +126,85 @@ const READ_FORMATS: ReadFormat[] = [
   { id: 'mpp', extensions: ['mpp'], kind: 'binary', filterName: 'MS Project Files',
     read: async (i, labels) => {
       if (!i.bytes) throw new Error('MPP requires binary content');
-      // Dynamic import: de parser (CFB + fieldmaps) blijft buiten de main chunk.
       const { readMPP } = await import('@/services/mpp/mppReader');
       return readMPP(i.bytes, labels);
     } },
   { id: 'xer', extensions: ['xer'], kind: 'binary', filterName: 'Primavera XER Files',
     read: async (i) => {
       if (!i.bytes) throw new Error('XER requires original binary content');
-      // Dynamic import: encodingdetectie en de semantische reader blijven buiten de main chunk.
       const { readXER } = await import('@/services/xer/xerReader');
-      // De archief-SHA-256 eerst native (`crypto.subtle`); `readXER` hergebruikt hem synchroon.
       await precomputeSha256(i.bytes);
       return readXER(i.bytes);
     } },
 ];
 
-/** Extensie-match; onbekende extensie ⇒ de default (IFC). */
-export function readFormatForFile(name: string): ReadFormat {
-  const ext = extensionOf(name);
-  return READ_FORMATS.find((f) => f.extensions.includes(ext)) ?? IFC_FORMAT;
+const IFCX_FORMAT: ReadFormat = {
+  id: 'ifcx', extensions: ['ifcx'], kind: 'binary', filterName: 'IFCX Files', canBeSaveTarget: true,
+  read: async (i, labels) => {
+    if (!i.bytes) throw new Error('IFCX requires binary content');
+    const { openIfcx } = await import('@/services/ifc/ifcxOpen');
+    return openIfcx(i.bytes, i.name, labels);
+  },
+};
+
+const READ_FORMATS_WITH_IFCX: readonly ReadFormat[] = [IFC_FORMAT, IFCX_FORMAT, ...READ_FORMATS.slice(1)];
+
+function readFormats(opts?: FormatReadOptions): readonly ReadFormat[] {
+  return opts?.ifcx ? READ_FORMATS_WITH_IFCX : READ_FORMATS;
 }
 
-export function openDialogFilters(): FileFilter[] {
+export function readFormatForFile(name: string, opts?: FormatReadOptions): ReadFormat {
+  const ext = extensionOf(name);
+  return readFormats(opts).find((f) => f.extensions.includes(ext) && (f !== IFCX_FORMAT || isIfcxName(name))) ?? IFC_FORMAT;
+}
+
+export const IFCX_FILE_FILTERS: readonly FileFilter[] = [{ name: IFCX_FORMAT.filterName, extensions: IFCX_FORMAT.extensions }];
+
+export function isReadableFileName(name: string, opts?: FormatReadOptions): boolean {
+  const base = basename(name);
+  const dot = base.lastIndexOf('.');
+  if (dot < 0) return false;
+  const ext = base.slice(dot + 1).toLowerCase();
+  return readFormats(opts).some((f) => f.extensions.includes(ext));
+}
+
+export function openDialogFilters(opts?: FormatReadOptions): FileFilter[] {
+  const formats = readFormats(opts);
   return [
-    { name: 'All Supported', extensions: READ_FORMATS.flatMap((f) => f.extensions) },
-    ...READ_FORMATS.map((f) => ({ name: f.filterName, extensions: f.extensions })),
+    { name: 'All Supported', extensions: formats.flatMap((f) => f.extensions) },
+    ...formats.map((f) => ({ name: f.filterName, extensions: f.extensions })),
   ];
 }
 
-export function binaryExtensions(): string[] {
-  return READ_FORMATS.filter((f) => f.kind === 'binary').flatMap((f) => f.extensions);
+function readsFormatAsBytes(format: ReadFormat, opts?: FormatReadOptions): boolean {
+  return format.kind === 'binary' || (!!opts?.ifcBytes && format === IFC_FORMAT);
 }
 
-/** Alle geregistreerde leesformaten — puur voor tests: `check-mpp-open-guard.ts` bewijst
- *  hiermee dat exact één formaat `canBeSaveTarget` draagt, zonder de private `READ_FORMATS`-array
- *  zelf te moeten exporteren. Geen productie-afnemer; introduceer er geen. */
+export function binaryExtensions(opts?: FormatReadOptions): string[] {
+  return readFormats(opts).filter((f) => readsFormatAsBytes(f, opts)).flatMap((f) => f.extensions);
+}
+
+export function readsAsBytes(name: string, opts?: FormatReadOptions): boolean {
+  return readsFormatAsBytes(readFormatForFile(name, opts), opts);
+}
+
 export function allReadFormats(): readonly ReadFormat[] {
   return READ_FORMATS;
 }
 
-export function parseOpenedFile(input: FormatInput, labels?: ImportLabels): Promise<OpenedImport> {
-  return readFormatForFile(input.name).read(input, labels);
+export function parseOpenedFile(input: FormatInput, labels?: ImportLabels, opts?: FormatReadOptions): Promise<OpenedImport> {
+  return readFormatForFile(input.name, opts).read(input, labels, opts);
 }
 
-/** Injecteerbare lees-naad voor `readFormatInput` — bewust een structureel subset-compatibele vorm
- *  van `McpFileFs` (fileTools.ts), zodat de MCP-kant 'm zonder wrapper kan meegeven; de twee
- *  Tauri-directe aanroepers (fileSlice, devBridge) geven de destructured `plugin-fs`-functies mee
- *  (`{ readTextFile, readFile }`), die dezelfde vorm hebben. */
 export interface FormatIO {
   readTextFile(path: string): Promise<string>;
   readFile(path: string): Promise<Uint8Array>;
 }
 
-/** Leest `name` als tekst óf bytes — welke van de twee hangt af van het geregistreerde formaat.
- *  Eén plek voor de "isBinary ? readFile : readTextFile"-beslissing (fileSlice.parseExternalSource,
- *  devBridge.openFromPath, fileTools.ts's `import_schedule`-handler); de
- *  aanroeper blijft verantwoordelijk voor foutafhandeling rond de I/O zelf. */
-export async function readFormatInput(name: string, io: FormatIO): Promise<FormatInput> {
-  const isBinary = readFormatForFile(name).kind === 'binary';
-  return isBinary ? { name, bytes: await io.readFile(name) } : { name, text: await io.readTextFile(name) };
+export async function readFormatInput(name: string, io: FormatIO, opts?: FormatReadOptions): Promise<FormatInput> {
+  return readsAsBytes(name, opts) ? { name, bytes: await io.readFile(name) } : { name, text: await io.readTextFile(name) };
 }
 
-/** Opslagdoel-beslissing: één plek voor de filePath/fileHandle/siteFileId-afleiding die
- *  `fileSlice.openAsDocument` (Bestand → Openen, Recente bestanden, Openen van de site) en de
- *  dev-brug nodig hebben. Een
- *  bestand van een niet-`canBeSaveTarget`-formaat krijgt GEEN opslagdoel (opslaan wordt dan
- *  opslaan-als); `ref` is de herbruikbare handle/pad/site-ref van de open-actie (`null` bij de
- *  download-terugval, een niet-herbruikbare bron of een oudere site-versie), `name` de bestandsnaam
- *  als terugvalwaarde voor `filePath` wanneer er geen pad-ref is (Tauri levert een pad,
- *  web-FSA een handle, de site een id, de input-terugval geen van drieën — dan blijft alleen de naam
- *  over). */
 export function saveTargetFor(
   readFormat: ReadFormat,
   ref: FileRef | null,
@@ -230,14 +218,17 @@ export function saveTargetFor(
   };
 }
 
-/** Vertaalsleutel voor een mislukte open-actie. Duck-typed op `mppCode` zodat deze module de
- *  (lazy geladen) mpp-chunk niet statisch hoeft te importeren. Returntype is de letterlijke
- *  union die de afnemer (`notify({ messageKey: … })`) verwacht — bewust
- *  hier als losse literals herhaald i.p.v. `NotificationMessageKey` te importeren, zodat deze
- *  laag (services/) niet van state/ afhangt. */
 export function importErrorMessageKey(
   err: unknown,
 ):
+  | 'notifications.ifcForeignOpenSchema'
+  | 'notifications.ifcForeignOpenUnsafe'
+  | 'ifcx.open.foreign'
+  | 'ifcx.open.noPlanning'
+  | 'ifcx.open.newer'
+  | 'ifcx.open.unsupportedVersion'
+  | 'ifcx.open.invalid'
+  | 'ifcx.open.notIfcx'
   | 'notifications.openFailed'
   | 'notifications.xmlUnknownSchedule'
   | 'notifications.mppEncrypted'
@@ -257,7 +248,17 @@ export function importErrorMessageKey(
   | 'notifications.xerDuplicateId'
   | 'notifications.xerAmbiguousLocalRelation'
   | 'notifications.xerDanglingLocalRelation' {
-  const typed = err as { mppCode?: string; xerCode?: string; xmlCode?: string; cfbCode?: string } | null | undefined;
+  const typed = err as { name?: string; mppCode?: string; xerCode?: string; xmlCode?: string; cfbCode?: string; code?: string; fallback?: { kind?: string } } | null | undefined;
+  if (typed?.name === 'IfcxReadError') {
+    if (typed.code === 'foreign') return 'ifcx.open.foreign';
+    if (typed.code === 'no-planning') return 'ifcx.open.noPlanning';
+    if (typed.code === 'version') return 'ifcx.open.unsupportedVersion';
+    if (typed.code === 'newer-profile') return 'ifcx.open.newer';
+    if (typed.code === 'not-ifcx') return 'ifcx.open.notIfcx';
+    return 'ifcx.open.invalid';
+  }
+  if (typed?.code === 'IFC_FOREIGN_OPEN_REFUSED') return typed.fallback?.kind === 'schema'
+    ? 'notifications.ifcForeignOpenSchema' : 'notifications.ifcForeignOpenUnsafe';
   if (typed?.xmlCode === 'XML_UNKNOWN_SCHEDULE') return 'notifications.xmlUnknownSchedule';
   if (typed?.cfbCode === 'CFB_INVALID') return 'notifications.mppInvalidContainer';
   if (typed?.mppCode === 'MPP_ENCRYPTED') return 'notifications.mppEncrypted';
@@ -284,26 +285,28 @@ export function importErrorMessageKey(
   return 'notifications.openFailed';
 }
 
-// ── Export-kant ──
+export async function writeXerExport(input: XerWriteInput): Promise<XerWriteResult> {
+  const { writeXER } = await import('@/services/xer/xerWriter');
+  return writeXER(input);
+}
 
-export type ExportFormat = 'ifc' | 'csv' | 'mspdi' | 'p6' | 'progress-csv' | 'progress-xlsx';
+export type ExportFormat = 'ifc' | 'csv' | 'mspdi' | 'p6' | 'xer' | 'progress-xlsx';
 
-export interface ExportFormatMeta {
+interface ExportFormatMeta {
   format: ExportFormat;
   icon: string;
   labelKey: string;
   descKey: string;
-  /** Korte variant voor de ribbon-exportdropdown (ExportDropdown); alleen csv wijkt af van
-   *  `labelKey` — de overige drie hergebruiken hun volle label. */
   shortLabelKey?: string;
+  experimental?: boolean;
+  recommendedProfile?: BuiltInProfileId;
 }
 
-/** Volgorde = de Backstage-volgorde (en die van ExportDropdown). */
 export const EXPORT_FORMATS = [
   { format: 'progress-xlsx', icon: 'XLSX', labelKey: 'export.progressXlsxLabel', descKey: 'export.progressXlsxDesc', shortLabelKey: 'export.progressXlsxShort' },
-  { format: 'progress-csv', icon: 'CSV', labelKey: 'export.progressCsvLabel', descKey: 'export.progressCsvDesc', shortLabelKey: 'export.progressCsvShort' },
   { format: 'csv', icon: 'CSV', labelKey: 'export.csvLabel', descKey: 'export.csvDesc', shortLabelKey: 'export.csvShort' },
-  { format: 'mspdi', icon: 'XML', labelKey: 'export.mspdiLabel', descKey: 'export.mspdiDesc', shortLabelKey: undefined },
-  { format: 'p6', icon: 'P6', labelKey: 'export.p6Label', descKey: 'export.p6Desc', shortLabelKey: undefined },
+  { format: 'mspdi', icon: 'XML', labelKey: 'export.mspdiLabel', descKey: 'export.mspdiDesc', shortLabelKey: undefined, recommendedProfile: 'msproject' },
+  { format: 'p6', icon: 'P6', labelKey: 'export.p6Label', descKey: 'export.p6Desc', shortLabelKey: undefined, experimental: true, recommendedProfile: 'p6' },
+  { format: 'xer', icon: 'XER', labelKey: 'export.xerLabel', descKey: 'export.xerDesc', shortLabelKey: undefined, experimental: true, recommendedProfile: 'p6' },
   { format: 'ifc', icon: 'IFC', labelKey: 'export.ifcLabel', descKey: 'export.ifcDesc', shortLabelKey: undefined },
 ] as const satisfies readonly ExportFormatMeta[];

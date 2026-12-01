@@ -8,11 +8,14 @@
 
 ### How it was verified
 
-<!-- `npm run verify` is the gate — CI, the release gate and the deploy gate all
-     run it. Note below what you ran and what came out of it. Tested by hand in
-     the app? Say what you clicked. -->
+<!-- `npm run verify` is the gate. CI runs it without the browser suite; the deploy
+     and release gates read that result (see AGENTS.md). Note below what
+     you ran and what came out of it. Tested by hand in the app? Say what you
+     clicked. -->
 
-- [ ] `npm run verify` green
+- [ ] PR-CI green
+- [ ] Browser coverage considered for dragging, focus, dialogs or saving: link the
+      browser run when needed, or explain why the targeted checks are sufficient.
 
 ### Does this touch
 

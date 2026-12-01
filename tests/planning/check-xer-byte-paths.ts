@@ -1,9 +1,10 @@
 import { openDialogFilters, binaryExtensions, parseOpenedFile } from '@/services/formatRegistry';
-import { readOpenedTauriPath } from '@/services/fileAccess/tauriBackend';
+import { readOpenedTauriPath, readsPathAsBytes } from '@/services/fileAccess/tauriBackend';
 import { openFileDialogWeb, readBytesFromRefWeb } from '@/services/fileAccess/webBackend';
 import { activeImportResult } from '@/services/importTypes';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -134,11 +135,12 @@ for (const [encoding, bytes] of encodings) {
 
   // Tauri-openroute: dezelfde oorspronkelijke bytes via plugin-fs.readFile, niet readTextFile.
   const tauriCalls: string[] = [];
-  const tauriOpened = await readOpenedTauriPath('/tmp/route.xer', {
+  const tauriOpened = await readOpenedTauriPath('/tmp/route.xer', readsPathAsBytes('/tmp/route.xer', {
     binaryExtensions: binaryExtensions(),
-  }, {
+  }), {
     readTextFile: async () => { tauriCalls.push('text'); return 'verboden'; },
     readFile: async () => { tauriCalls.push('bytes'); return bytes; },
+    settle: async () => [],
   });
   const tauriParsed = activeImportResult(await parseOpenedFile(tauriOpened));
   eq(`Tauri ${encoding}: plugin-fs-bytes blijven ongewijzigd`, {
@@ -348,3 +350,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  XER-bytepaden: ${checks} web/Tauri/recents/dev × drie encodings`);
+checkVoltooid();

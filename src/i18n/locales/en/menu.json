@@ -24,6 +24,8 @@
     "undo": "Undo",
     "redo": "Redo",
     "delete": "Delete",
+    "dissolve": "Dissolve",
+    "dissolveTitle": "Dissolve: deletes the selected tasks and links every predecessor to every successor (finish-to-start, no lag)",
     "undoTitle": "Undo (Ctrl+Z)",
     "redoTitle": "Redo (Ctrl+Y)",
     "deleteTitle": "Delete selection (Delete)",
@@ -140,6 +142,7 @@
     "histogram": "Histogram",
     "toggleHistogram": "Histogram",
     "warningsPanel": "Warnings panel",
+    "scheduleShiftPanel": "Shifted tasks",
     "prevResource": "Previous",
     "nextResource": "Next",
     "leveling": "Leveling",
@@ -153,6 +156,7 @@
     "barsGroup": "Bars",
     "manageBaselines": "Manage baselines…",
     "statusDate": "Status date",
+    "statusDateValue": "Status date: {{date}}",
     "statusDateClear": "Clear status date",
     "statusDateTime": "Status date time",
     "statusDateTimeLater": "Later time",
@@ -195,9 +199,14 @@
     "splitTaskOnHint": "Turn on split mode; then click a bar where the break starts",
     "splitTaskOffHint": "Turn off split mode",
     "ganttOnlyHint": "Only available when the Gantt chart is visible",
+    "taskListOnlyHint": "Only available when the task list is visible",
     "relationLinkSelected": "Link selected tasks",
-    "relationLinkSelectedHint": "First selection becomes predecessor; second selection becomes successor (FS, lag 0)",
-    "relationSelectExactlyTwo": "Select exactly two tasks",
+    "relationLinkSelectedHint": "Links the tasks in the order of the list: each task becomes the predecessor of the next (FS, lag 0)",
+    "relationSelectAtLeastTwo": "Select at least two tasks",
+    "relationSelectionHidden": "Not all selected tasks are visible (filter or collapsed phase)",
+    "relationChainOrderUnclear": "The order of the selected tasks is not fixed: a task appears both before and after another (grouping), or two milestones share a collapsed series",
+    "relationAssignPredecessorsHint": "Choose predecessors for this task from a searchable list, with type and lag",
+    "relationAssignSuccessorsHint": "Choose successors for this task from a searchable list, with type and lag",
     "relationAddExternal": "Add external relation…",
     "relationAddExternalHint": "Add an external predecessor or successor to the selected task",
     "relationSelectOne": "Select exactly one task",
@@ -209,14 +218,18 @@
     "columnsHintGoToTable": "Choose the columns of the Table view — shown on the Table tab",
     "toggleResourceAccent": "Resource accent",
     "toggleFloatBand": "Float band",
+    "toggleBarDates": "Dates beside bars",
     "screenColors": "Bar colors",
     "screenColors_critical": "Critical path",
     "screenColors_auto": "Per task — automatic",
     "screenColors_category": "By category",
+    "screenColorsNearCritical": "Near-critical",
     "screenColorsMissingField": "This field does not exist in this project. Work category is used temporarily.",
     "screenColorsHint": "Outside Critical path, a red outline marks the critical path.",
     "addLayout": "New layout",
-    "toggleRelations": "Relationship lines"
+    "toggleRelations": "Relationship lines",
+    "relationFindDependents": "Find dependent projects…",
+    "relationFindDependentsHint": "Search a folder for projects with an external relation to this schedule."
   },
   "ifc": {
     "title": "IFC Editor",
@@ -234,6 +247,10 @@
     "company": "Company",
     "startDate": "Start Date",
     "endDate": "End Date",
+    "defaultWorkRule": "Default task type",
+    "defaultWorkRuleHint": "Tasks set to ‘Project default’ follow this choice. Tasks with their own task type keep their choice.",
+    "anchorsFromOpenDocuments": "Take anchors from open documents",
+    "anchorsFromOpenDocumentsHint": "If a source project is open with unsaved changes, the anchors come from that open document. Off by default.",
     "calc": {
       "title": "Calculation",
       "subtitle": "Scheduling options for this project — stored with the file, not the app.",
@@ -272,7 +289,8 @@
       "label": "IFC schema when saving",
       "optionIfc4x3": "IFC 4.3",
       "optionIfc4x3Add2": "IFC 4.3 ADD2 (default)",
-      "optionIfc4": "IFC4"
+      "optionIfc4": "IFC4",
+      "foreignLocked": "The file contains data from another application, so the schema from its original header is kept."
     }
   },
   "newProject": {
@@ -280,7 +298,23 @@
     "template": "Phasing template",
     "tmplEmpty": "Empty",
     "tmplWoningbouw": "Residential construction",
-    "tmplUtiliteit": "Commercial / renovation"
+    "tmplUtiliteit": "Commercial / renovation",
+    "phase": {
+      "siteGroundwork": "Site setup & groundwork",
+      "foundation": "Foundations",
+      "shell": "Structural shell",
+      "roof": "Roof",
+      "facadeFitOut": "Facade & fit-out",
+      "services": "Building services (MEP)",
+      "finishes": "Finishes",
+      "handover": "Handover",
+      "demolitionStripOut": "Demolition & strip-out",
+      "groundworkFoundation": "Groundwork & foundations",
+      "mainStructure": "Primary structure",
+      "facadeRoof": "Facade & roof",
+      "fitOut": "Fit-out",
+      "commissioning": "Commissioning & testing"
+    }
   },
   "status": {
     "tasks": "Tasks:",
@@ -292,6 +326,8 @@
     "scale": "Scale:",
     "zoom": "Zoom: {{level}}px/day",
     "unsaved": "Unsaved",
+    "saving": "Saving…",
+    "saved": "Saved {{time}}",
     "scheduleStale": "Out of date — recalculate (F5)"
   },
   "backstage": {
@@ -306,12 +342,14 @@
     "recentTitle": "Recent projects",
     "recentSubtitle": "Click to open.",
     "recentEmpty": "No recently opened projects yet.",
+    "recentLoading": "Loading recent files…",
     "recentUnavailable": "This browser cannot reopen local files from Recent. Use Open to choose your project file again.",
     "recentOnSite": "On the site",
     "examples": "Examples",
     "examplesTitle": "Example projects",
     "examplesSubtitle": "Bundled construction schedules. Click to open in a new tab.",
     "examplesLoading": "Loading examples…",
+    "loading": "Loading…",
     "examplesEmpty": "No examples available.",
     "examplesError": "Examples could not be loaded.",
     "examplesShowcaseHeading": "Full showcase schedules",
@@ -320,7 +358,7 @@
     "exportTitle": "Export",
     "exportSubtitle": "Choose a format. The project will be converted and saved.",
     "progressImportCardTitle": "Update progress from a spreadsheet",
-    "progressImportCardDesc": "Read a returned CSV or XLSX sheet and update completion, actual start and actual finish.",
+    "progressImportCardDesc": "Read in a returned Excel sheet (.xlsx) and update completion, actual start and actual finish.",
     "printTitle": "Print",
     "printSubtitle": "Open the report screen for print preview and settings.",
     "openPrintPreview": "Open print preview",
@@ -356,7 +394,10 @@
     "helpTutorialStep": "Tutorial {{number}} of {{total}}",
     "helpTutorialsEmpty": "No tutorials are installed yet. You install them as an extension from the catalogue.",
     "helpTutorialsInstall": "Install tutorials",
-    "helpDraft": "draft"
+    "helpDraft": "draft",
+    "helpCopyPrompt": "Copy prompt",
+    "helpPromptCopied": "Copied. Now paste the prompt into Claude.",
+    "helpPromptCopyFailed": "Copying did not work. Select the text below and copy it yourself."
   },
   "export": {
     "progressFileSuffix": "progress",
@@ -374,28 +415,24 @@
     "progressXlsxNotes": {
       "completion": "fill in: 0 to 100, decimals allowed",
       "actualStart": "fill in: actual start date (as a date)",
-      "actualFinish": "fill in: actual finish date (as a date)"
-    },
-    "progressCsvLabel": "Progress sheet (CSV)",
-    "progressCsvDesc": "The same slim progress sheet as plain text — for those who prefer working with a CSV.",
-    "progressCsvShort": "Progress (CSV)",
-    "progressCsvNotes": {
+      "actualFinish": "fill in: actual finish date (as a date)",
       "readOnly": "do not change",
       "plannedReadOnly": "planned, do not change",
-      "completion": "fill in: 0 to 100, whole numbers",
-      "actualStart": "fill in: actual start date (dd-mm-yyyy)",
-      "actualFinish": "fill in: actual finish date (dd-mm-yyyy)",
       "summaryRow": "— summary task: do not fill in"
     },
-    "csvLabel": "CSV (semicolon-separated)",
+    "csvLabel": "CSV",
     "csvDesc": "Universal table export. All tasks with dates and durations.",
     "mspdiLabel": "MS Project XML",
     "mspdiDesc": "Opens in Microsoft Project. Full WBS structure.",
     "p6Label": "Primavera P6 XML",
     "p6Desc": "For Oracle Primavera P6.",
+    "xerLabel": "Primavera P6 XER",
+    "xerDesc": "For Oracle Primavera P6, as a .xer file.",
+    "experimentalBadge": "Experimental",
+    "profileHint": "Your project currently uses the {{name}} profile. We recommend the {{target}} profile for the best compatibility with this file format.",
     "ifcLabel": "IFC",
     "ifcDesc": "BuildingSMART standard, in the IFC schema of the project (default IFC 4.3 ADD2). 4D link with BIM models.",
-    "csvShort": "CSV (;)"
+    "csvShort": "CSV"
   },
   "extensions": {
     "title": "Extensions",
@@ -446,5 +483,25 @@
     "redo": "Redo",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out"
+  },
+  "native": {
+    "window": "Window",
+    "quit": "Quit Open Planner Studio",
+    "about": "About Open Planner Studio",
+    "services": "Services",
+    "hide": "Hide Open Planner Studio",
+    "hideOthers": "Hide Others",
+    "showAll": "Show All",
+    "closeWindow": "Close Window",
+    "cut": "Cut",
+    "fullscreen": "Toggle Full Screen",
+    "bringAllToFront": "Bring All to Front"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "File type",
+      "fileTypeHint": "To use a different file type, choose File → Save As in the desktop app.",
+      "schemaForIfcx": "IFCX has no IFC schema. This schema applies when you later save the schedule as IFC."
+    }
   }
 }

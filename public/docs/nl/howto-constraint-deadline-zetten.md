@@ -4,7 +4,7 @@ Doel: een datumafspraak op een taak vastleggen, zodat de planning er rekening me
 
 ## Wanneer je dit nodig hebt
 
-De stenen worden pas op 21 juni geleverd, dus het metselwerk mag niet eerder beginnen: een **constraint** *Start niet eerder dan*. Het dak moet dicht zijn voor de bouwvak, en je wilt gewaarschuwd worden als dat niet lukt: een **deadline**. De stort staat vast op een dag omdat de betoncentrale hem toegezegd heeft: *Moet starten op*. Welk type wanneer past en wat de app ermee rekent, staat in [Constraints en deadlines](docs://uitleg-constraints).
+De stenen worden pas op 21 juni geleverd, dus het metselwerk mag niet eerder beginnen: een **constraint** *Start niet eerder dan*. Het dak moet dicht zijn voor de bouwvak, en je wilt gewaarschuwd worden als dat niet lukt: een **deadline**. De stort staat vast op een dag omdat de betoncentrale hem toegezegd heeft: *Moet starten op*. Wat elk type in de berekening doet, staat in [Taakdialoog en eigenschappenpaneel](docs://ref-taak-eigenschappen).
 
 ## Stappen
 
@@ -20,7 +20,7 @@ Je stelt een constraint en een deadline in het paneel *Eigenschappen* in.
 
 De velden staan ook in het venster *Taak bewerken*, dat je opent met een rechtsklik op de taak en *Bewerken...*; je bevestigt met *Opslaan*.
 
-In de tabel gaat het via kolommen. Klik op de **+** in de tabelkop en kies onder *Beperkingen* de kolommen *Constrainttype*, *Constraintdatum* en *Deadline* (er zijn ook *Harde constraint*, *Type secundaire constraint* en *Datum secundaire constraint*). Dubbelklik op een cel om hem te bewerken: het type kies je uit een lijst, een datum typ je met streepjes, bijvoorbeeld 21-06-2027. *Harde constraint* is alleen te wijzigen bij MSO en MFO.
+In de tabel gaat het via kolommen. Klik op de **+** in de tabelkop en kies onder *Beperkingen* de kolommen *Constrainttype*, *Constraintdatum* en *Deadline* (er zijn ook *Harde constraint*, *Type secundaire constraint* en *Datum secundaire constraint*). Klik op een cel en druk op Enter, of begin te typen. Het type kies je uit een lijst, die je ook met een dubbelklik op de cel opent; een datum typ je met streepjes, bijvoorbeeld 21-06-2027. *Harde constraint* is alleen te wijzigen bij MSO en MFO.
 
 Heeft de taak een voorganger, dan is er een kortere weg voor *Start niet eerder dan*: typ gewoon een nieuwe startdatum in het veld *Start* (in het paneel *Eigenschappen*, in *Taak bewerken* of in de tabel), of verschuif de balk in de Gantt. De app maakt er dan zelf een constraint *Start niet eerder dan (SNET)* van en meldt dat.
 
@@ -52,9 +52,9 @@ Kies bij *Constraint* weer *Zo vroeg mogelijk (ASAP)*. Dat haalt ook de secundai
 
 ## Zie ook
 
-- [Constraints en deadlines](docs://uitleg-constraints): wat elk type doet, en de uitleg bij harde pin, negatieve speling en deadline.
-- [Kritiek pad en speling](docs://uitleg-kritiek-pad): wat negatieve speling met het kritieke pad doet.
-- [Relaties en lag](docs://uitleg-relaties): de relaties waar een constraint naast staat.
+- [Taakdialoog en eigenschappenpaneel](docs://ref-taak-eigenschappen): wat elk type doet, en de uitleg bij harde pin, negatieve speling en deadline.
+- [Rekenopties en conventies](docs://ref-rekenopties-en-conventies): wat negatieve speling met het kritieke pad doet.
+- [Relaties leggen](docs://howto-relaties-leggen): de relaties waar een constraint naast staat.
 - [Meldingen en waarschuwingen](docs://ref-meldingen): de waarschuwingen bij een overschreden constraint of deadline.
 - [Refurbishment & Extension of a Family Home](examples://showcase-verbouwing-eengezinswoning.ifc): een vergunningsconstraint *Start niet eerder dan* op *Demolish existing extension* (14 mei 2027) en een deadline die ruim gehaald wordt.
 - [6 New Terraced Houses, De Akkers](examples://showcase-rijwoningen-de-akkers.ifc): een bewust te krappe deadline op *Contractual project handover* (15 juli 2027): na het doorrekenen staat het einde op 17 augustus en hebben veel taken negatieve speling.

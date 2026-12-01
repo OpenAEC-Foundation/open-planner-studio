@@ -10,21 +10,23 @@ Je legt relaties bij het opbouwen van een planning, als er een taak bijkomt, of 
 
 De standaardrelatie is **FS** (Eind-Start): de opvolger kan pas beginnen als de voorganger klaar is. De app kent daarnaast SS, FF en SF, die een start of einde aan een start of einde koppelen; bij SS (Start-Start) kan het stucwerk bijvoorbeeld pas beginnen als de installaties begonnen zijn.
 
+Een relatie is een ondergrens: de opvolger mag later beginnen, nooit eerder. Zonder lag rekent de app zo. Bij FS begint de opvolger op de eerste werkdag na het einde van de voorganger, bij SS op de startdag van de voorganger. Bij FF eindigt de opvolger op de einddag van de voorganger, bij SF op de startdag; de app telt dan terug over de duur van de opvolger. Heeft een taak meer voorgangers, dan geldt de laatste datum.
+
 Twijfel je welk type je nodig hebt? Onder de keuze van het type staat een zin met de echte taaknamen, bijvoorbeeld *Metselwerk begint pas als Fundering klaar is.* Kies je een ander type, dan verandert de zin mee. Je ziet hem in het venster *Type relatie*, in het blok *Afhankelijkheden* en in de kolom *Voorgangers* of *Opvolgers*.
 
 ## Stappen
 
 Er zijn vier manieren om een relatie te leggen. Ze maken dezelfde relatie; kies wat het handigst is voor je situatie.
 
-### Twee geselecteerde taken koppelen
+### Geselecteerde taken koppelen
 
-Handig als je in de takenlijst werkt.
+Handig als je in de takenlijst werkt, of een reeks taken in één keer achter elkaar wilt zetten.
 
-1. Klik in de takenlijst op de taak die eerst moet: de voorganger.
-2. Houd Ctrl (op een Mac ⌘) ingedrukt en klik op de taak die daarna komt: de opvolger.
-3. Kies *Start › Taken › Relatie ▾ › Geselecteerde taken koppelen*. Dezelfde knop staat ook op *Planning › Relaties*.
+1. Zet de taken in de takenlijst in de volgorde van de keten: de voorganger boven de opvolger.
+2. Klik op de eerste taak, houd Ctrl (op een Mac ⌘) ingedrukt en klik op de andere taken. Taken die onder elkaar staan, selecteer je ook met Shift.
+3. Druk op Ctrl+F2 (op een Mac ⌘+F2), of kies *Start › Taken › Relatie ▾ › Geselecteerde taken koppelen*. Dezelfde knop staat ook op *Planning › Relaties*.
 
-De app legt een Eind-Start-relatie zonder lag. Je ziet hem als pijl in de Gantt en in de kolom *Voorgangers*; een melding komt er alleen als de app de relatie weigert. De knop werkt alleen met precies twee geselecteerde taken.
+De app legt tussen elke taak en de volgende een Eind-Start-relatie zonder lag, in de volgorde van de lijst op je scherm: de bovenste wordt voorganger van de volgende, die van de daaropvolgende, enzovoort. De volgorde waarin je klikt telt niet. Je ziet ze als pijlen in de Gantt en in de kolom *Voorgangers*; een melding komt er alleen als de app een relatie weigert. Bestaat een van de relaties al, dan meldt de app dat en komen de andere er wel bij. Eén keer *Ongedaan* haalt ze allemaal weg. De knop werkt vanaf twee geselecteerde taken.
 
 ### Een relatie tekenen in de Gantt
 
@@ -42,14 +44,16 @@ Druk je in het venster *Type relatie* op Esc, dan wordt er niets vastgelegd. Voo
 
 Handig als je één taak bekijkt en de voorgangers of opvolgers ervan wilt aanvullen.
 
-1. Selecteer de taak. Het paneel *Eigenschappen* staat rechts; zie je het niet, zet het dan aan met *Beeld › Panelen › Eigensch.*
-2. Klik in het blok *Afhankelijkheden* op *Relatie toevoegen*.
+1. Klik met de rechtermuisknop op de taak, in de takenlijst of op haar balk, en kies *Voorgangers toewijzen…* of *Opvolgers toewijzen…*. Dezelfde twee staan in *Start › Taken › Relatie ▾* als er één taak geselecteerd is. Het paneel *Eigenschappen* gaat open, het blok *Afhankelijkheden* schuift in beeld en de richting staat al goed. Ga verder bij stap 4.
+2. Of: selecteer de taak en klik in het blok *Afhankelijkheden* van het paneel *Eigenschappen* op *Relatie toevoegen*. Zie je het paneel niet, zet het dan aan met *Beeld › Panelen › Eigensch.*
 3. Laat de richting op *Voorganger* staan als de andere taak eerst komt, of kies *Opvolger*.
 4. Typ een deel van de naam van de andere taak. Kies de juiste met de pijltjestoetsen en Enter, of klik erop.
 5. Kies het type (standaard FS) en vul zo nodig een lag in.
 6. Druk op Enter of klik op het vinkje (*Relatie vastleggen*).
 
-De relaties van de taak staan daarna in *Afhankelijkheden*, elk met het WBS-nummer van de andere taak, het type en de lag.
+De relaties van de taak staan daarna in *Afhankelijkheden*, in twee aparte lijsten: voorgangers en opvolgers. Elke regel toont het WBS-nummer van de andere taak, het type en de lag.
+
+**Meerdere tegelijk.** In stap 4 kun je meer taken aanvinken. Klik je op een taak in de lijst, dan krijgt hij een vinkje en blijft de lijst open; klik nog eens om het vinkje weg te halen. Met het toetsenbord vinkt Enter de taak aan; typ daarna een nieuwe zoekterm voor de volgende. De gekozen taken staan als labels onder de lijst, met een kruisje om er een weg te halen. Type, lag en richting gelden voor alle gekozen taken, en het vinkje heet dan bijvoorbeeld *2 voorgangers toevoegen*. Eén keer *Ongedaan* haalt ze allemaal weg. Wordt een van de relaties geweigerd, bijvoorbeeld omdat hij al bestaat, dan meldt de app dat; de andere komen er wel bij en de geweigerde blijft aangevinkt staan.
 
 ### Relaties typen in de kolom Voorgangers
 
@@ -67,27 +71,31 @@ Wat je typt, vervangt de hele cel. Staan er al voorgangers in, typ die dan mee (
 Een lag typ je in het vak naast het type, bij elke manier hierboven. Een bestaande lag wijzig je in *Afhankelijkheden*: klik in het lagvak, typ de nieuwe waarde en druk op Enter.
 
 - `3` of `3d`: 3 werkdagen. Een weekend telt niet mee. De app toont `+3d`.
-- `3ed`: 3 kalenderdagen. Het weekend telt wel mee, zoals bij beton dat ook op zaterdag en zondag uithardt.
+- `3ed`: 3 kalenderdagen. Het weekend telt wel mee. Dit is de eenheid voor iets dat doorloopt zonder dat er gewerkt wordt, zoals beton dat ook op zaterdag en zondag uithardt.
 - `-1`: een negatieve lag (lead). De opvolger mag een dag eerder beginnen, zodat de taken overlappen.
 - `4u`: 4 werkuren. De app telt ze exact in werkuren, ook na een dagtaak. Eindigt de voorganger vrijdag om 16:00, dan begint de opvolger maandag om 11:00.
 - `1,5`: anderhalve werkdag. Een lag in dagen mag een breuk zijn.
-- `50%`: de helft van de duur van de voorganger.
+- `50%`: de helft van de duur van de voorganger. De app rekent dit bij elke berekening opnieuw uit, op de minuut exact.
+
+Bij FS telt de lag vanaf het einde van de voorganger, bij SS vanaf zijn start en bij FF vanaf zijn einde. Een lag in werktijd telt in de kalender die *Lag-kalender* kiest, standaard die van de voorganger (zie [Rekenopties en conventies](docs://ref-rekenopties-en-conventies)).
 
 Voorbeeld: het beton van de fundering moet uitharden voordat de metselaar erop kan, dus *Fundering storten → Funderingsmetselwerk* krijgt een FS-relatie met lag `3`. Is het storten op vrijdag 18 juni 2027, dan begint het metselwerk na **Bereken** op donderdag 24 juni: maandag tot en met woensdag is wachttijd. Met `3ed` telt het weekend mee en begint het metselwerk op dinsdag 22 juni.
 
 ### Tot slot: opnieuw berekenen
 
-Een nieuwe relatie verschuift nog geen balken; de statusbalk meldt *Verouderd — herbereken (F5)*. Druk op **Bereken** (F5), bijvoorbeeld via *Start › Planning › Bereken*. Pas dan krijgen de opvolgers hun nieuwe datums. Wil je dat de app dit zelf doet, zet dan *Automatisch berekenen* aan onder *Instellingen › Project › App-instellingen*, tabblad *Planning*.
+Een nieuwe relatie verschuift nog geen balken; de statusbalk meldt *Verouderd — herbereken (F5)*. Druk op **Bereken** (F5), bijvoorbeeld via *Start › Planning › Bereken*. Pas dan krijgen de opvolgers hun nieuwe datums. Wil je dat de app dit zelf doet, zet dan [Automatisch berekenen](settings://autoCalc) aan onder *Instellingen › Project › App-instellingen*, groep *Planning*.
 
 ## Valkuilen en wat de app dan doet
 
-**Omgekeerde volgorde.** Bij *Geselecteerde taken koppelen* telt de volgorde waarin je klikt, niet die in de lijst. Klik je eerst de latere taak aan, dan staat de relatie verkeerd om. Verwijder hem in *Afhankelijkheden* met het prullenbakje en leg hem opnieuw.
+**De keten volgt de lijst.** *Geselecteerde taken koppelen* koppelt van boven naar beneden zoals de lijst nu staat, ook als je hem sorteert of groepeert. Moet een latere taak juist voorganger worden, sorteer dan anders, of kies *Voorgangers toewijzen…* of *Opvolgers toewijzen…* in het rechtermuismenu. Bij groeperen op resource staat een taak in elke ploeg. Staat een gekozen taak zo zowel boven als onder een andere gekozen taak, dan ligt de volgorde niet vast en koppelt de app niets; je krijgt dan een melding. Hetzelfde geldt voor twee gekozen mijlpalen in één ingeklapte mijlpalenreeks: klap de reeks dan eerst uit.
 
 **Typen in de kolom wist wat er stond.** Staat in de cel `3.4 FS; 3.2 FS` en typ je alleen `3.2 FS`, dan is de relatie met 3.4 weg, zonder melding. Typ alle voorgangers mee, gebruik Enter of F2 om aan te vullen, of zet het terug met Ctrl+Z.
 
 **Een kring.** Leg je een relatie die terugloopt naar een taak die al eerder in de keten zit, dan zou de planning nooit kunnen beginnen. De app weigert zo'n relatie: *Deze relatie zou een kring in de planning maken (…) en is niet aangemaakt*, met tussen haakjes de taken van de kring. Verwijder eerst de relatie die de kring sluit.
 
 **Een taak aan de eigen fase.** Een relatie tussen een taak en de samenvattende taak waar de taak zelf onder valt, kan niet. De app meldt *Een relatie tussen een taak en zijn eigen (voor)ouder-samenvattingstaak is niet toegestaan.*
+
+**Een relatie op een fase.** De app legt zo'n relatie voor de berekening op elke taak in de fase. Is de fase voorganger bij FS of FF, dan wacht de opvolger op de taak in de fase die het laatst klaar is. Bij SS of SF wacht hij op de taak die het laatst begint, niet op de start van de fase. Wil je dat de opvolger meebeweegt met de start van de fase, leg de relatie dan op de taak die in de fase het eerst begint. Is de fase opvolger, dan moet elke taak in de fase zelf aan de relatie voldoen. Bij FF of SF geldt dat ook voor een taak die veel eerder klaar had kunnen zijn. Leg zo'n relatie liever op de taak die in de fase het laatst klaar is. Verplaats je een taak in of uit de fase, dan verandert ook welke relaties voor die taak gelden.
 
 **Dubbel.** Bestaat de relatie al, dan meldt de app *Deze relatie bestaat al* en verandert er niets.
 
@@ -97,8 +105,6 @@ Een nieuwe relatie verschuift nog geen balken; de statusbalk meldt *Verouderd �
 
 ## Zie ook
 
-- [Kritiek pad en speling](docs://uitleg-kritiek-pad): wat de app met je relaties uitrekent, en waarom een taak kritiek wordt.
-- [Relaties en lag](docs://uitleg-relaties): wat de vier soorten relaties en een lag met de datums doen.
 - [Een pad traceren](docs://howto-pad-traceren): de keten van voorgangers en opvolgers in beeld brengen.
 - [Taakdialoog en eigenschappenpaneel](docs://ref-taak-eigenschappen): de velden voor relaties en lag in het paneel en het venster.
 - [Refurbishment & Extension of a Family Home](examples://showcase-verbouwing-eengezinswoning.ifc): een keten van eind-start-relaties met één start-start (muren en dak, lag van 2 dagen) en één eind-eind (tegelwerk en schilderwerk, lag van 1 dag).

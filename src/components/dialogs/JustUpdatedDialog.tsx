@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useAppStore } from '@/state/appStore';
 import { useTranslation } from 'react-i18next';
-import { ArrowDown, ArrowUp, ExternalLink, Download, Library, GitBranch, ListTree, Boxes, BookOpen } from 'lucide-react';
+import { Icon, type IconId } from '@/components/icons';
 import { Dialog, DialogHeader } from '@/components/common/Dialog';
 import { getInstallKind } from '@/services/updater/updaterService';
 import { fetchReleaseComparison, type ReleaseComparison } from '@/services/updater/releaseInfo';
@@ -11,7 +11,7 @@ import { isTauri } from '@/utils/platform';
 import { openHelpArticleGuarded } from '@/components/common/HelpButton';
 
 const CHANGELOG_URL = 'https://github.com/OpenAEC-Foundation/open-planner-studio/wiki/Changelog';
-const ICONS: Record<HighlightIcon, typeof Download> = { import: Download, library: Library, relations: GitBranch, tasks: ListTree, examples: Boxes };
+const ICONS: Record<HighlightIcon, IconId> = { import: 'file.import', library: 'company.library', relations: 'planning.relations-menu', tasks: 'layout.task-tree', examples: 'file.examples' };
 
 async function openExternal(url: string): Promise<boolean> {
   try {
@@ -26,15 +26,6 @@ async function openExternal(url: string): Promise<boolean> {
   } catch { return false; }
 }
 
-/**
- * "Je bent net geüpdatet"-dialoog. Toont de versiesprong plus drie weetjes over de update:
- * grootteverschil van de installer, dagen sinds de vorige release en de GitHub-release-beschrijving.
- * Verschijnt zodra `ui.justUpdated` gevuld is (gezet door de opstart-detectie in useUpdateCheck, of
- * handmatig via Instellingen → "Wat is er nieuw"). Is `from` `null` (verse installatie / geen
- * eerdere versie bekend), dan tonen we geen pijl maar enkel de huidige versie.
- * Elke weetjes-regel toont zich alléén als de bijbehorende data beschikbaar is — bij offline/fout
- * blijft enkel de versiesprong over. Desktop-only qua trigger; de fetch werkt overal.
- */
 export function JustUpdatedDialog() {
   const { t, i18n } = useTranslation('common');
   const setUI = useAppStore((s) => s.setUI);
@@ -70,13 +61,11 @@ export function JustUpdatedDialog() {
   const stats = release?.stats;
   const shownDays = stats?.daysSincePrevious ?? days;
   const openLink = (url: string) => { setOpenError(false); void openExternal(url).then(ok => setOpenError(!ok)); };
-  // Eerst deze dialoog sluiten, dan Help openen — anders opende Help áchter de dialoog.
   const openGuide = (docsId: string) => { close(); openHelpArticleGuarded(docsId); };
   const Highlight = ({ item, primary = false }: { item: ReleaseHighlight; primary?: boolean }) => {
-    const Icon = ICONS[item.icon];
     return <article className={primary ? 'border border-border bg-surface-hover rounded-[12px] p-5 flex gap-4 items-start' : 'border border-border rounded-[10px] p-3 flex gap-3 items-start'}>
-      <Icon aria-hidden="true" size={primary ? 30 : 18} className="text-accent shrink-0 mt-0.5" />
-      <div className="min-w-0 flex-1"><p className="!text-small tracking-[0.12em] font-semibold text-text-secondary">{item.category}</p><h2 className={primary ? 'text-large leading-6 font-semibold mt-1' : 'text-body leading-5 font-semibold'}>{item.title}</h2><p className="text-small leading-5 text-text-secondary mt-1">{item.description}</p>{primary && item.docsId && <button onClick={() => openGuide(item.docsId!)} className="mt-2 inline-flex items-center gap-1 text-small leading-4 text-accent hover:underline"><BookOpen size={13} />{t('updates.justUpdated.readGuide')}</button>}</div>
+      <Icon id={ICONS[item.icon]} aria-hidden="true" size={primary ? 30 : 18} className="text-text-secondary shrink-0 mt-0.5" />
+      <div className="min-w-0 flex-1"><p className="!text-small tracking-[0.12em] font-semibold text-text-secondary">{item.category}</p><h2 className={primary ? 'text-large leading-6 font-semibold mt-1' : 'text-body leading-5 font-semibold'}>{item.title}</h2><p className="text-small leading-5 text-text-secondary mt-1">{item.description}</p>{primary && item.docsId && <button onClick={() => openGuide(item.docsId!)} className="mt-2 inline-flex items-center gap-1 text-small leading-4 text-accent hover:underline"><Icon id="ui.help" size={13} className="text-text-secondary" />{t('updates.justUpdated.readGuide')}</button>}</div>
     </article>;
   };
 
@@ -87,12 +76,9 @@ export function JustUpdatedDialog() {
       panelClassName="bg-surface border border-border rounded-[14px] shadow-[var(--shadow-pop)] w-[min(680px,calc(100vw-2rem))] max-h-[90vh] flex flex-col overflow-hidden"
       panelProps={{ 'data-ops-just-updated-dialog': true }}
     >
-      {/* Header */}
       <DialogHeader title={t('updates.justUpdated.title')} onClose={close} />
 
-      {/* Body */}
       <div className="flex-1 overflow-y-auto p-5 flex flex-col gap-5 text-small leading-4">
-        {/* Versiesprong — zonder bekende "van"-versie (verse installatie) alleen de huidige. */}
         {justUpdated.from === null ? (
           <div className="flex items-center gap-2 text-body leading-5 font-semibold"><span className="h-3 w-3 rounded-full bg-accent ring-4 ring-accent/20" /><span className="text-accent">{justUpdated.to}</span><span className="text-text-secondary">{t('updates.justUpdated.newVersion')}</span></div>
         ) : (
@@ -101,7 +87,7 @@ export function JustUpdatedDialog() {
           </div>
         )}
         {release && <><Highlight item={release.primary} primary /><div className="grid grid-cols-1 sm:grid-cols-2 gap-2">{release.secondary.map(item => <Highlight key={item.title} item={item} />)}</div></>}
-        <button onClick={() => openLink(CHANGELOG_URL)} className="self-start inline-flex items-center gap-1 text-small leading-4 text-accent hover:underline">{t('updates.justUpdated.fullNotes')} <ExternalLink size={13} /></button>
+        <button onClick={() => openLink(CHANGELOG_URL)} className="self-start inline-flex items-center gap-1 text-small leading-4 text-accent hover:underline">{t('updates.justUpdated.fullNotes')} <Icon id="link.open-external" size={13} className="text-text-secondary" /></button>
         {openError && <p role="alert" className="text-small leading-4 text-danger">{t('updates.justUpdated.openFailed')}</p>}
         {(shownDays !== null || stats?.commitsSincePrevious || stats?.addedCodeLines || sizeDelta !== null) && (
           <section className="border-t border-border pt-4">
@@ -110,13 +96,12 @@ export function JustUpdatedDialog() {
               {shownDays !== null && <div><strong className="block text-large leading-6">{shownDays}</strong><span className="text-text-secondary">{t('updates.justUpdated.days')}</span></div>}
               {stats?.commitsSincePrevious && <div><strong className="block text-large leading-6">{stats.commitsSincePrevious}</strong><span className="text-text-secondary">{t('updates.justUpdated.commits')}</span></div>}
               {stats?.addedCodeLines && <div title={t('updates.justUpdated.codeLinesHint')}><strong className="block text-large leading-6">+{stats.addedCodeLines.toLocaleString()}</strong><span className="text-text-secondary">{t('updates.justUpdated.codeLines')}</span></div>}
-              {sizeDelta !== null && <div><strong className="block text-large leading-6 inline-flex gap-1 items-center">{showSmaller ? <ArrowDown size={14} /> : showLarger ? <ArrowUp size={14} /> : null}{formatBytes(Math.abs(sizeDelta))}</strong><span className="text-text-secondary">{showSmaller ? t('updates.justUpdated.smallerLabel') : showLarger ? t('updates.justUpdated.largerLabel') : t('updates.justUpdated.sameSize')}</span></div>}
+              {sizeDelta !== null && <div><strong className="block text-large leading-6 inline-flex gap-1 items-center">{showSmaller ? <Icon id="status.install-size-smaller" size={14} /> : showLarger ? <Icon id="status.install-size-larger" size={14} /> : null}{formatBytes(Math.abs(sizeDelta))}</strong><span className="text-text-secondary">{showSmaller ? t('updates.justUpdated.smallerLabel') : showLarger ? t('updates.justUpdated.largerLabel') : t('updates.justUpdated.sameSize')}</span></div>}
             </div>
           </section>
         )}
       </div>
 
-      {/* Footer */}
       <div className="flex justify-end px-4 py-3 border-t border-border">
         <button onClick={close} className="btn btn--sm btn--primary">
           {t('updates.justUpdated.acknowledge')}

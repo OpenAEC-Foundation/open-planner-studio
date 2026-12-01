@@ -2,22 +2,16 @@ import { useTranslation } from 'react-i18next';
 import { Task, MilestoneKind } from '@/types/task';
 import { Field } from './shared';
 import { Select } from '@/components/common/Select';
-import { milestoneRefusal, taskMilestoneTransition } from '@/engine/taskMilestoneTransition';
+import { hasMilestoneBlockingAssignments, milestoneRefusal, taskMilestoneTransition } from '@/engine/taskMilestoneTransition';
 import { useAppStore } from '@/state/appStore';
 import { milestoneRefusalNotices } from '@/state/structuralTransition';
 
-/**
- * Mijlpaal-checkbox + mijlpaal-soort + verplicht-vlag — sectie van
- * `TaskPropertiesPanel`. `{ task, onChange }`; alleen de "wordt mijlpaal"-regel
- * leest de toewijzingen uit de store en meldt een weigering via het ene meldingskanaal — zo weigeren
- * paneel én dialoog (die hier een concept doorgeeft) vóór er iets in de patch of het concept landt.
- */
 export function TaskMilestoneFields({ task, onChange }: {
   task: Task;
   onChange: (patch: Partial<Task>) => void;
 }) {
   const { t } = useTranslation('task');
-  const hasAssignments = useAppStore(s => s.assignments.some(a => a.taskId === task.id));
+  const hasAssignments = useAppStore(s => hasMilestoneBlockingAssignments(task.id, s.assignments, s.resources));
   const notify = useAppStore(s => s.notify);
 
   return (
@@ -28,8 +22,6 @@ export function TaskMilestoneFields({ task, onChange }: {
             type="checkbox"
             checked={task.isMilestone}
             onChange={e => {
-              // Wordt mijlpaal: een fase of een taak met toewijzingen weigert, net als
-              // raster, MCP en store. Het vinkje is gecontroleerd en blijft dus gewoon uit.
               if (e.target.checked && !task.isMilestone) {
                 const refusal = milestoneRefusal({ hasChildren: task.childIds.length > 0, hasAssignments });
                 if (refusal) {

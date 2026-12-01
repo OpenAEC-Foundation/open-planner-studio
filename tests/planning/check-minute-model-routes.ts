@@ -1,8 +1,8 @@
-// Iedere blijvende berekening hoort bij het B5-protocol. Nieuwe aanroepen vragen een bewuste route.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import type * as Ts from 'typescript';
+import { checkVoltooid } from './checkKit';
 const ts = createRequire(import.meta.url)('typescript') as typeof Ts;
 const actual: Record<string, string[]> = {};
 function scan(dir: string): void {
@@ -15,8 +15,9 @@ function scan(dir: string): void {
       if (ts.isCallExpression(node)) {
         const callee = ts.isIdentifier(node.expression) ? node.expression.text
           : ts.isPropertyAccessExpression(node.expression) ? node.expression.name.text : '';
-        if (['runCPM', 'solveProject', 'runInScratchDocument'].includes(callee)) {
-          const route = callee === 'runCPM' ? node.arguments.some(arg => /withinEvent:\s*true/.test(arg.getText(source))) ? 'bewerking' : 'bereken'
+        if (['runCPM', 'recalculate', 'solveProject', 'runInScratchDocument'].includes(callee)) {
+          const route = callee === 'recalculate' ? 'bereken'
+            : callee === 'runCPM' ? node.arguments.some(arg => /withinEvent:\s*true/.test(arg.getText(source))) ? 'bewerking' : 'bereken'
             : callee;
           (actual[path] ??= []).push(route);
         }
@@ -31,30 +32,35 @@ const expected: Record<string, string[]> = {
   'src/components/dialogs/CalendarDialog.tsx': ['bewerking'],
   'src/components/layout/RecordedDatesNotice.tsx': ['bereken'],
   'src/components/panels/ReportPanel.tsx': ['bereken'],
-  'src/components/panels/ResourceOccupancyView.tsx': ['bereken'], // openen; slaat opgeslagen datums en pending minutenmigratie over
+  'src/components/panels/reportStudio/GanttReportStudio.tsx': ['bereken', 'bereken'],
+  'src/components/panels/ResourceOccupancyView.tsx': ['bereken'],
   'src/components/panels/TaskPropertiesPanel.tsx': ['bereken'],
   'src/components/panels/WarningsPanel.tsx': ['bereken'],
   'src/components/layout/Ribbon/ribbonConfig.tsx': ['bereken'],
   'src/core/index.ts': ['bereken'],
-  'src/engine/reports/dcmaAssessment.ts': ['solveProject'], // vluchtig rapport, nooit terugschrijven
+  'src/engine/externalRefreshPreview.ts': ['solveProject'],
+  'src/engine/reports/dcmaAssessment.ts': ['solveProject'],
+  'src/engine/scheduler/solveProject.ts': ['solveProject'],
   'src/extensions/extensionApi.ts': ['bereken'],
-  'src/extensions/retainActiveDocument.ts': ['bereken'], // na de laadgrens
+  'src/extensions/retainActiveDocument.ts': ['bereken'],
   'src/hooks/keyboard/shortcutRegistry.ts': ['bereken'],
-  'src/hooks/keyboard/useKeyboardShortcuts.ts': ['bewerking', 'bereken'], // veldcommit vóór opslaan
+  'src/hooks/keyboard/useKeyboardShortcuts.ts': ['bewerking', 'bereken'],
   'src/hooks/useAutoCalcCPM.ts': ['bereken'],
   'src/hooks/useExitRecordedDates.ts': ['bewerking'],
-  'src/services/library/occupancy.ts': ['solveProject'], // vluchtig op een kloon
-  'src/services/mcp/freshness.ts': ['bereken'], // verhuisd uit staleGuard.ts (#572)
+  'src/services/library/occupancy.ts': ['solveProject'],
+  'src/services/mcp/freshness.ts': ['bereken'],
   'src/services/mcp/tools/batchTool.ts': ['bewerking'],
-  'src/state/documentActivation.ts': ['solveProject', 'solveProject'], // vluchtige teller; laadgrens
+  'src/state/documentActivation.ts': ['solveProject', 'solveProject'],
+  'src/state/progressPlannedDates.ts': ['solveProject'],
   'src/state/runtime/createMcpTransactions.ts': ['bewerking'],
-  'src/state/slices/documentSlice.ts': ['solveProject'], // slaat omzetting open over
-  'src/state/slices/fileSlice.ts': ['bereken', 'bereken', 'bewerking', 'bewerking'],
-  'src/state/slices/librarySlice.ts': ['runInScratchDocument'], // applyLeveling bezit het event
+  'src/state/slices/documentSlice.ts': ['solveProject'],
+  'src/state/slices/fileSlice/exportImport.ts': ['bereken', 'bereken'],
+  'src/state/slices/fileSlice/index.ts': ['bewerking'],
+  'src/state/slices/librarySlice.ts': ['runInScratchDocument'],
   'src/state/slices/projectSlice.ts': ['bewerking', 'bewerking'],
-  'src/state/slices/scheduleSlice.ts': ['solveProject', 'bewerking', 'bewerking'],
+  'src/state/slices/scheduleSlice.ts': ['solveProject', 'bereken', 'bereken', 'bewerking', 'bewerking'],
   'src/state/slices/schedulingProfileSlice.ts': ['bewerking'],
-  'src/utils/qaScenes.ts': ['bereken', 'bereken'], // alleen ontwikkeling (ook het F4b-testproject)
+  'src/utils/qaScenes.ts': ['bereken', 'bereken'],
 };
 const failures: string[] = [];
 for (const path of new Set([...Object.keys(actual), ...Object.keys(expected)])) {
@@ -63,3 +69,4 @@ for (const path of new Set([...Object.keys(actual), ...Object.keys(expected)])) 
 for (const error of failures) console.log(`XX rekenroute ${error}`);
 console.log(`Rekenroutes: ${Object.values(actual).flat().length} aanroepen; ${failures.length} afwijkingen.`);
 if (failures.length) process.exitCode = 1;
+checkVoltooid();

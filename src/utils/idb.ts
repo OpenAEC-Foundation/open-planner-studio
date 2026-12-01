@@ -15,8 +15,18 @@ export function openDb(dbName: string, storeName: string, keyPath = 'id'): Promi
   const cacheKey = `${dbName}::${storeName}`;
   const existing = dbPromises.get(cacheKey);
   if (existing) return existing;
-  const p = new Promise<IDBDatabase>((resolve, reject) => {
+  const p: Promise<IDBDatabase> = new Promise((resolve, reject) => {
     const req = indexedDB.open(dbName, 1);
+    const forget = () => { if (dbPromises.get(cacheKey) === p) dbPromises.delete(cacheKey); };
+    // Geblokkeerd (een andere verbinding houdt de aanmaak tegen): meteen een fout, zodat de `idb*`-helpers hun
+    // stille terugval nemen in plaats van eindeloos te wachten. Opent hij later toch, dan sluiten we die
+    // verbinding; de volgende aanroep opent opnieuw (review #858).
+    let blocked = false;
+    req.onblocked = () => {
+      blocked = true;
+      forget();
+      reject(new Error(`IndexedDB ${dbName}: openen geblokkeerd`));
+    };
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(storeName)) {
@@ -25,15 +35,16 @@ export function openDb(dbName: string, storeName: string, keyPath = 'id'): Promi
     };
     req.onsuccess = () => {
       const db = req.result;
+      if (blocked) { db.close(); return; }
       // Sluit de verbinding als een andere tab een versie-upgrade wil (voorkomt blocking).
       db.onversionchange = () => {
         db.close();
-        dbPromises.delete(cacheKey);
+        forget();
       };
       resolve(db);
     };
     req.onerror = () => {
-      dbPromises.delete(cacheKey);
+      forget();
       reject(req.error);
     };
   });
@@ -42,7 +53,7 @@ export function openDb(dbName: string, storeName: string, keyPath = 'id'): Promi
 }
 
 /** Alleen schema-metadata; het aanmaken van een index herschrijft geen recordinhoud. */
-export interface DbStoreIndex {
+interface DbStoreIndex {
   storeName: string;
   name: string;
   keyPath: string;

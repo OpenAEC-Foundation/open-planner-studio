@@ -1,9 +1,3 @@
-// Groeperen en sorteren op Resourcetype (issue #173): het scherm moet de tweelaagse indeling van het
-// rapport Resourcediagram kunnen nabouwen — eerst een band per resourcetype in de VASTE volgorde van
-// dat rapport (arbeid, ploeg, onderaannemer, materieel, materiaal), daaronder per resource. Een taak
-// met resources van twee typen staat, net als bij groeperen op resource, onder beide typebanden.
-//
-// Draait via run.sh. Exit 0 = alles groen.
 import './domStub';
 import { computeViewRows, type ViewContext, type ViewRow, type ViewRowOpts } from '@/engine/view/visibleRows';
 import { RESOURCE_TYPE_BAND_ORDER as REPORT_ORDER } from '@/engine/reports/resourceGantt';
@@ -11,6 +5,7 @@ import { RESOURCE_TYPE_BAND_ORDER } from '@/engine/view/filterEval';
 import type { Task } from '@/types/task';
 import type { Resource, ResourceAssignment } from '@/types/resource';
 import type { GroupLevel, SortLevel } from '@/types/view';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -33,7 +28,6 @@ const resources = [
   res('r-jan', 'Jan', 'LABOR'),
   res('r-ploeg', 'Ploeg', 'CREW'),
 ];
-// t-graven: materieel; t-storten: arbeid + materiaal; t-ploeg: ploeg; t-leeg: niets.
 const assignments = [
   asg('t-graven', 'r-kraan'),
   asg('t-storten', 'r-beton'), asg('t-storten', 'r-jan'),
@@ -49,7 +43,8 @@ const opts = (group: GroupLevel[], sort: SortLevel[] = []): ViewRowOpts => ({
 });
 const outline = (rows: ViewRow[]) => rows.map(row => (row.kind === 'group'
   ? `${'  '.repeat(row.depth)}[${row.label}]`
-  : `${'  '.repeat(row.depth)}${row.task.id}`));
+  : row.kind === 'milestones' ? `${'  '.repeat(row.depth)}<${row.tasks.map(t => t.id).join('|')}>`
+    : `${'  '.repeat(row.depth)}${row.task.id}`));
 
 console.log('-- resourcetype: één laag --');
 eq('typebanden in de vaste rapportvolgorde, "(geen)" achteraan; een taak met twee typen onder beide',
@@ -88,7 +83,7 @@ eq('zonder vertaalde labels valt de bandkop terug op de typenaam',
   outline(computeViewRows([task('t-graven')], opts([{ field: { src: 'resourceType' }, dir: 'asc' }]),
     { ...ctx, resourceTypeLabels: undefined }))[0], '[EQUIPMENT]');
 
-if (diffs.length === 0) { console.log(`OK  resource-type-view: alle checks groen (${checks})`); process.exit(0); }
+if (diffs.length === 0) { console.log(`OK  resource-type-view: alle checks groen (${checks})`); checkVoltooid(); process.exit(0); }
 console.log(`XX  resource-type-view: ${diffs.length} afwijking(en) van ${checks}`);
 for (const d of diffs) console.log(`   - ${d}`);
 process.exit(1);

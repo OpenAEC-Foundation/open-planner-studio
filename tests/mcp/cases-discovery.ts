@@ -1,18 +1,15 @@
-// Ontdekkingsbestanden voor de MCP-plugin (issue #570): `runtime.json` en `open-files.json`.
-//
-// Headless, zonder Tauri: het contract (`discoveryContract.ts`) is puur, de writer
-// (`discoveryFiles.ts`) krijgt een geheugen-bestandssysteem, en de bridge-controller (`server.ts`)
-// krijgt fakes. De bijwerk-triggers toetsen we tegen de ECHTE store: dezelfde koppeling als
-// `useMcpDiscovery` (store-abonnement → `openFilePathsFromState` → `setOpenFiles`).
-// Wat hier NIET bewezen wordt: de echte plugin-fs-aanroepen, bestandsrechten op schijf en het
-// proces-id uit het initialisatiescript. Dat toetst `tests/mcp/realApp/run-real-app.ts` (CI, Linux).
-
 import { useAppStore, test, assert, assertEq, run } from './harness';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
+  MCP_APP_IDENTIFIER,
+  MCP_DISCOVERY_DIR_ENV,
   MCP_DISCOVERY_FILE_MODE,
   MCP_DISCOVERY_FORMAT_VERSION,
   buildOpenFilesFile,
   buildRuntimeFile,
+  mcpDiscoveryDirs,
   mcpDiscoveryNames,
   openFileList,
   openFilePathsFromDocuments,
@@ -31,7 +28,7 @@ import {
 } from '@/services/mcp/discoveryFiles';
 import { buildMcpContext, createBridgeController, type BridgeDeps } from '@/services/mcp/server';
 
-// --- Geheugen-bestandssysteem -----------------------------------------------------------------------
+const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
 interface MemFile { text: string; mode: number }
 
@@ -51,7 +48,7 @@ function memFs(opts: FsFaults = {}) {
       return {
         async write(text) {
           ops.push(`write ${name}`);
-          files.set(name, { text, mode }); // ook volledig geschreven bytes kunnen gevolgd worden door een fout
+          files.set(name, { text, mode });
           if (writeFailures > 0) { writeFailures--; throw new Error('ENOSPC'); }
         },
         async close() {
@@ -96,10 +93,7 @@ function makeWriter(over: Partial<DiscoveryWriterDeps> = {}, fsOpts?: FsFaults) 
 
 const readJson = (files: Map<string, MemFile>, name: string): any => JSON.parse(files.get(name)!.text);
 
-// --- (1) paden blijven letterlijk ---------------------------------------------------------------------
-
 test('openFileList bewaart paden letterlijk (spatie aan het eind, .., backslash, hoofdletters); alleen ontdubbelen en sorteren', () => {
-  // Review PR #573: `trim()` maakte van "/home/jan/plan.ifc " een ANDER bestand. Elke omvorming kan dat.
   const raw = ['/home/jan/plan.ifc ', '/home/jan/plan.ifc', '/a/../b.ifc', '/x/back\\slash.ifc', 'C:\\Users\\Jan\\Plan.IFC', '/b.ifc', '/b.ifc', ''];
   assertEq(
     openFileList(raw),
@@ -113,8 +107,6 @@ test('het register op schijf draagt het pad met spatie letterlijk', async () => 
   await writer.setOpenFiles(['/home/jan/plan.ifc ']);
   assertEq(readJson(files, 'open-files.json').files, ['/home/jan/plan.ifc '], 'geen trim');
 });
-
-// --- (2) inhoud en lezen ------------------------------------------------------------------------------
 
 test('runtime.json: opbouw, slot-newline en terugleesbaar; precies de zes velden', () => {
   const file = buildRuntimeFile({ pid: 7, port: 3877, token: 'abc', appVersion: '2026.43.1', startedAt: new Date('2026-10-23T08:00:00Z') });
@@ -179,6 +171,26 @@ test('bestandsnamen: canoniek in productie, met slug voor een dev-instantie', ()
   assertEq(mcpDiscoveryNames('wt-a'), { runtime: 'runtime.wt-a.json', openFiles: 'open-files.wt-a.json' }, 'dev');
 });
 
+test('mappen voor een lezer: per besturingssysteem, Snap erbij op Linux, en de vervangmap (#730)', () => {
+  const tauri = JSON.parse(readFileSync(join(ROOT, 'src-tauri/tauri.conf.json'), 'utf8')) as { identifier: string };
+  assertEq(MCP_APP_IDENTIFIER, tauri.identifier, 'identifier = die van de app');
+  const id = MCP_APP_IDENTIFIER;
+  assertEq(mcpDiscoveryDirs({ platform: 'linux', home: '/home/jan', env: {} }),
+    [`/home/jan/.local/share/${id}/mcp`, `/home/jan/snap/open-planner-studio/current/.local/share/${id}/mcp`], 'Linux standaard');
+  assertEq(mcpDiscoveryDirs({ platform: 'linux', home: '/home/jan', env: { XDG_DATA_HOME: '/data/' } })[0], `/data/${id}/mcp`, 'XDG_DATA_HOME');
+  assertEq(mcpDiscoveryDirs({ platform: 'linux', home: '/home/jan', env: { XDG_DATA_HOME: 'rel' } })[0],
+    `/home/jan/.local/share/${id}/mcp`, 'een relatief XDG_DATA_HOME telt niet');
+  assertEq(mcpDiscoveryDirs({ platform: 'darwin', home: '/Users/jan', env: {} }),
+    [`/Users/jan/Library/Application Support/${id}/mcp`], 'macOS');
+  assertEq(mcpDiscoveryDirs({ platform: 'win32', home: 'C:\\Users\\Jan', env: { APPDATA: 'C:\\Users\\Jan\\AppData\\Roaming' } }),
+    [`C:\\Users\\Jan\\AppData\\Roaming\\${id}\\mcp`], 'Windows');
+  assertEq(mcpDiscoveryDirs({ platform: 'win32', home: 'C:\\Users\\Jan', env: {} }),
+    [`C:\\Users\\Jan\\AppData\\Roaming\\${id}\\mcp`], 'Windows zonder APPDATA');
+  assertEq(mcpDiscoveryDirs({ platform: 'linux', home: '/h', env: { [MCP_DISCOVERY_DIR_ENV]: '/tmp/x' } }), ['/tmp/x'], 'vervangmap');
+  assertEq(mcpDiscoveryDirs({ platform: 'linux', home: '/h', env: { [MCP_DISCOVERY_DIR_ENV]: '${user_config.x}' } }).length, 2,
+    'een niet-ingevulde manifestvariabele telt niet');
+});
+
 test('alleen FileRef van de soort path telt: site, browserhandle en naamloos niet; browser ⇒ niets', () => {
   const docs = [
     { filePath: '/a.ifc', fileHandle: null, siteFileId: null },
@@ -189,8 +201,6 @@ test('alleen FileRef van de soort path telt: site, browserhandle en naamloos nie
   assertEq(openFilePathsFromDocuments(docs, true), ['/a.ifc'], 'desktop');
   assertEq(openFilePathsFromDocuments(docs, false), [], 'browser');
 });
-
-// --- (3) writer ---------------------------------------------------------------------------------------
 
 test('bridgeStarted schrijft runtime.json atomair (nieuw halffabricaat, 0600, dan rename)', async () => {
   const { writer, files, ops } = makeWriter();
@@ -326,8 +336,6 @@ test('buiten de desktop-app is er geen writer (browser, platformbouw, tests)', (
   assertEq(getMcpDiscoveryWriter(), null, 'geen Tauri ⇒ null');
 });
 
-// --- (4) bridge-controller → runtime-bestand ---------------------------------------------------------
-
 function fakeBridge(opts: { failStart?: boolean; token?: () => string; port?: () => number } = {}) {
   const events: string[] = [];
   const deps: BridgeDeps = {
@@ -379,8 +387,6 @@ test('controller: een fout in het ontdekkingsbestand stopt de bridge niet', asyn
   assertEq(c.activeListenerCount(), 2, 'listeners blijven gekoppeld');
 });
 
-// --- (5) bijwerk-triggers tegen de echte store ---------------------------------------------------------
-
 test('register volgt de store: openen, tweede document, documentwissel, Opslaan als, sluiten', async () => {
   const { writer, files } = makeWriter();
   const current = () => readJson(files, 'open-files.json').files as string[];
@@ -391,38 +397,31 @@ test('register volgt de store: openen, tweede document, documentwissel, Opslaan 
     await writer.idle();
     assertEq(current(), [], 'vers, naamloos document: leeg register');
 
-    // "Openen": het actieve document krijgt een pad.
     useAppStore.setState({ filePath: '/proj/a.ifc' });
     await writer.idle();
     assertEq(current(), ['/proj/a.ifc'], 'na openen');
 
-    // Tweede (naamloos) document: het eerste slaapt, maar blijft open.
     const first = useAppStore.getState().activeDocumentId;
     const second = useAppStore.getState().newDocument();
     await writer.idle();
     assertEq(current(), ['/proj/a.ifc'], 'slapend document telt mee, naamloos niet');
 
-    // "Opslaan als" op het tweede document.
     useAppStore.setState({ filePath: '/proj/b.ifc' });
     await writer.idle();
     assertEq(current(), ['/proj/a.ifc', '/proj/b.ifc'], 'na Opslaan als');
 
-    // Documentwissel verandert de set niet.
     useAppStore.getState().switchDocument(first);
     await writer.idle();
     assertEq(current(), ['/proj/a.ifc', '/proj/b.ifc'], 'na wissel');
 
-    // "Opslaan als" naar een andere naam: het oude pad verdwijnt.
     useAppStore.setState({ filePath: '/proj/a-v2.ifc' });
     await writer.idle();
     assertEq(current(), ['/proj/a-v2.ifc', '/proj/b.ifc'], 'oud pad weg');
 
-    // Sluiten.
     useAppStore.getState().closeDocument(second);
     await writer.idle();
     assertEq(current(), ['/proj/a-v2.ifc'], 'na sluiten');
 
-    // Site-bestand: geen pad op schijf.
     useAppStore.setState({ siteFileId: 'f-9' });
     await writer.idle();
     assertEq(current(), [], 'site-bestand telt niet');

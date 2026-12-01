@@ -1,5 +1,6 @@
 import { current, isDraft } from 'immer';
 import type { Task } from '@/types/task';
+import { costResourceIds } from '@/types/resource';
 import type { AppStoreContext } from './appStore';
 import type { Snapshot } from './snapshot';
 import { sameValue } from '@/utils/sameValue';
@@ -13,7 +14,6 @@ export function beginRecordedDateEdit(context: AppStoreContext, snapshot: Snapsh
 }
 export function endRecordedDateEdit(context: AppStoreContext): void { gates.delete(context); }
 
-/** Classificeer vóór de brug. Een eerder planningsverschil mag nooit in de overlay verdwijnen. */
 export function recordedDateRuleChange(context: AppStoreContext, task: Task, requestedNeutral: boolean, apply: () => void): void {
   const gate = gates.get(context);
   const expected = gate?.expected.get(task.id);
@@ -29,15 +29,24 @@ export function recordedDateRuleChange(context: AppStoreContext, task: Task, req
   gate!.expected.set(task.id, accepted);
 }
 
-/** Eén eindtoets voor de transactie én een leesstap midden in een batch. */
+function withoutCostMembership(task: Task, costIds: ReadonlySet<string>): Task {
+  if (costIds.size === 0 || !task.resourceIds.some(id => costIds.has(id))) return task;
+  return { ...task, resourceIds: task.resourceIds.filter(id => !costIds.has(id)) };
+}
+
 export function keepsRecordedDates(context: AppStoreContext): boolean {
   const gate = gates.get(context);
   const state = context.store.getState();
   if (!gate?.snapshot.datesAsRecorded || !state.datesAsRecorded) return false;
   const before = gate.snapshot;
   if (before.tasks.length !== state.tasks.length) return false;
+  const oldCostIds = costResourceIds(before.resources);
+  const newCostIds = costResourceIds(state.resources);
   if (!state.tasks.every((task, i) => before.tasks[i].id === task.id
-    && changesOnlyDateNeutralFields(gate.expected.get(task.id)!, task))) return false;
+    && changesOnlyDateNeutralFields(
+      withoutCostMembership(gate.expected.get(task.id)!, oldCostIds),
+      withoutCostMembership(task, newCostIds),
+    ))) return false;
   const { tasks: _oldTasks, ...oldInput } = planningInputOf(before);
   const { tasks: _newTasks, ...newInput } = planningInputOf(state);
   return sameValue(oldInput, newInput);

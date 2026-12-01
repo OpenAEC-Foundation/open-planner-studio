@@ -4,8 +4,9 @@ Thanks for joining in. This page describes what you need to get a change through
 the gate. In short: **`npm run verify` must be green**, and the rest of this
 document explains why things are the way they are.
 
-Note: this project's working language is Dutch — code comments, commit messages
-and the canonical source translations are Dutch. Issues and pull requests in
+Note: this project's working language is Dutch — commit messages, decision records
+and the canonical source translations are Dutch. Code carries no comments
+(`docs/adr/0001-geen-commentaar-in-code.md`). Issues and pull requests in
 English are welcome and will be answered in English.
 
 ## Setting up
@@ -34,9 +35,11 @@ multiple worktrees at the same time is fine for exactly that reason:
 npm run verify
 ```
 
-That is the same definition, in `package.json`, that the release gate runs; CI runs
-exactly its steps, split over parallel jobs by `scripts/verify-parts.mjs`, and the site deploy waits for a green CI run on
-`main`. Agents (see `AGENTS.md`) run targeted checks locally and let CI run the full gate on a draft PR. The steps, in this order:
+That is one definition, in `package.json`. CI runs its steps, split over parallel jobs by `scripts/verify-parts.mjs`;
+the site deploy waits for a green CI run on `main`, and the release gate checks that CI and the browser run are green.
+CI leaves out the browser suite on an ordinary pull request or push: that suite runs every Friday evening,
+with the label `browsertests` or on a manual start (see `AGENTS.md`). Agents run targeted checks locally and let CI run the
+gate on a draft PR. The steps, in this order:
 
 | component | what |
 |---|---|
@@ -52,6 +55,8 @@ exactly its steps, split over parallel jobs by `scripts/verify-parts.mjs`, and t
 | `npm run verify:gantt-boundaries` | AST gate on the renderer/viewport/pointer/table boundaries |
 | `npm run verify:cycles` | circular imports within `src/` |
 | `npm run verify:text-roles` | interface text sizes only via the six text roles (`text-caption` … `text-title`, `var(--text-…)`) — no bare px/rem, `text-[Npx]` or Tailwind default sizes |
+| `npm run verify:icons` | app icons match the approved logo in `docs/branding/`: source hash, size of every generated file, web icons named in `index.html` and the manifest |
+| `npm run verify:comments` | no new code comments: every comment line in a changed file must already exist on the base commit (`docs/adr/0001-geen-commentaar-in-code.md`) |
 | `npm run verify:core-package` | builds the headless core package `@openaec/open-planner-core`, packs it with `npm pack`, installs it in a temporary copy of `headless/consumer-example/` and runs and type-checks that consumer (see `docs/headless-kern.md`) |
 
 `npm run verify:audit` (`npm audit --audit-level=high`) exists as a separate command but is

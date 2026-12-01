@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useAppStore } from '@/state/appStore';
 import { useTranslation } from 'react-i18next';
-import { X, Trash2 } from 'lucide-react';
+import { Icon } from '@/components/icons';
 import { Dialog, DialogHeader } from '@/components/common/Dialog';
 import {
   filterFieldList, fieldOptions, fieldKind, operatorsForKind, selectOptions,
@@ -11,10 +11,12 @@ import { useFieldCatalogCtx } from '@/components/viewControls/useFieldCatalogCtx
 import { decodeFieldRef, encodeFieldRef } from '@/components/viewControls/fieldRefCodec';
 import { DateTextInput } from '@/components/common/DateTextInput';
 import { generateId } from '@/utils/id';
-import { loadLayouts, saveLayouts } from '@/utils/settingsStore';
+import { ignoreUnreadable, loadLayouts, updateLayouts } from '@/utils/settingsStore';
+import { layoutsNotSaved } from '@/components/viewControls/layoutsNotSaved';
 import { isFilterOnlyLayout } from '@/engine/view/layoutPresets';
 import type { FieldRef, FilterNode, FilterOperator, Layout } from '@/state/slices/types';
 import { LAYOUTS_HELP_ARTICLE_ID } from '@/state/helpArticles';
+import { useStoredSettingRefresh } from '@/hooks/useStoredSettingRefresh';
 
 export type GroupNode = Extract<FilterNode, { kind: 'group' }>;
 type RuleNode = Extract<FilterNode, { kind: 'rule' }>;
@@ -22,7 +24,6 @@ type RuleNode = Extract<FilterNode, { kind: 'rule' }>;
 const defaultRule = (): RuleNode => ({ kind: 'rule', field: { src: 'builtin', key: 'name' }, operator: 'contains', value: '' });
 export const defaultGroup = (): GroupNode => ({ kind: 'group', op: 'AND', children: [] });
 
-/** Waarde-editor die zich aanpast aan het veldtype/de operator. */
 function RuleValueEditor({
   rule, ctx, onChange,
 }: {
@@ -131,7 +132,6 @@ function RuleValueEditor({
     );
   }
 
-  // text
   return (
     <input type="text" value={typeof rule.value === 'string' ? rule.value : ''}
       onChange={e => onChange({ value: e.target.value })}
@@ -180,13 +180,12 @@ function RuleEditor({
       </select>
       <RuleValueEditor rule={rule} ctx={ctx} onChange={onChange} />
       <button onClick={onRemove} title={t('delete')} style={{ color: 'var(--error)' }} className="flex-shrink-0">
-        <Trash2 size={13} />
+        <Icon id="edit.delete" size={13} />
       </button>
     </div>
   );
 }
 
-/** De filterboom-editor; controlled, ook gebruikt door de layoutdialoog. */
 export function GroupEditor({
   node, depth, ctx, fields, onChange, onRemove,
 }: {
@@ -216,7 +215,7 @@ export function GroupEditor({
         </select>
         {depth > 0 && onRemove && (
           <button onClick={onRemove} title={t('delete')} style={{ color: 'var(--error)' }}>
-            <X size={13} />
+            <Icon id="list.item-remove" size={13} />
           </button>
         )}
       </div>
@@ -276,12 +275,6 @@ export function GroupEditor({
   );
 }
 
-/**
- * Filter-editor, P6-achtig: All/Any-groepen (in de UI max 2 diep, datastructuur
- * onbeperkt), rijen {veld ▾, operator ▾, waarde}. Waarde-invoer past zich aan het veldtype aan.
- * "Toepassen" schrijft naar `view.filter` (lege root ⇒ `null`, kanoniek "geen filter"); "Wissen" zet
- * direct `filter: null`.
- */
 export function FilterDialog() {
   const { t } = useTranslation('common');
   const setUI = useAppStore(s => s.setUI);
@@ -293,10 +286,7 @@ export function FilterDialog() {
   const [root, setRoot] = useState<GroupNode>(
     () => (viewFilter && viewFilter.kind === 'group' ? viewFilter : defaultGroup()),
   );
-  // Het filter bij het openen: de ?-knop vraagt alleen iets als de regels zijn veranderd.
   const [initialRoot] = useState(() => JSON.stringify(root));
-  // Een opgeslagen filter is een layout die alleen een filter draagt. Deze dialoog
-  // beheert dus een DEEL van de layoutlijst; de overige layouts reizen ongewijzigd mee bij opslaan.
   const [layouts, setLayouts] = useState<Layout[]>([]);
   const savedFilters = useMemo(() => layouts.filter(isFilterOnlyLayout), [layouts]);
   const [savedFilterName, setSavedFilterName] = useState('');
@@ -304,9 +294,10 @@ export function FilterDialog() {
 
   useEffect(() => {
     let cancelled = false;
-    void loadLayouts().then(all => { if (!cancelled) setLayouts(all); });
+    void loadLayouts().then(all => { if (!cancelled) setLayouts(all); }, ignoreUnreadable);
     return () => { cancelled = true; };
   }, []);
+  useStoredSettingRefresh('ops-taskGridLayouts', () => { void loadLayouts().then(setLayouts, ignoreUnreadable); });
 
   const ctx: FieldCatalogCtx = useFieldCatalogCtx();
   const fields = useMemo(() => filterFieldList(ctx), [ctx]);
@@ -322,9 +313,8 @@ export function FilterDialog() {
     setSelectedSavedFilterId('');
   };
 
-  const persistLayouts = (next: Layout[]) => {
-    setLayouts(next);
-    void saveLayouts(next);
+  const persistLayouts = (change: (current: Layout[]) => Layout[], onSaved: () => void) => {
+    void updateLayouts(change).then(next => { setLayouts(next); onSaved(); }, layoutsNotSaved);
   };
 
   const selectSavedFilter = (id: string) => {
@@ -343,19 +333,19 @@ export function FilterDialog() {
       name: savedFilterName.trim() || t('view.layout.name'),
       filter: structuredClone(root),
     };
-    persistLayouts([...layouts, saved]);
-    setSelectedSavedFilterId(saved.id);
-    setSavedFilterName('');
+    persistLayouts(current => [...current, saved], () => {
+      setSelectedSavedFilterId(saved.id);
+      setSavedFilterName('');
+    });
   };
 
   const removeSelectedSavedFilter = () => {
     if (!selectedSavedFilterId) return;
-    persistLayouts(layouts.filter(layout => layout.id !== selectedSavedFilterId));
-    setSelectedSavedFilterId('');
+    const id = selectedSavedFilterId;
+    persistLayouts(current => current.filter(layout => layout.id !== id), () => setSelectedSavedFilterId(''));
   };
 
   return (
-    // Let op: deze dialoog had bewust GEEN Escape-afhandeling — daarom geen `onCancel`.
     <Dialog
       panelClassName="bg-surface border border-border rounded-[14px] shadow-[var(--shadow-pop)] w-[640px] max-h-[88vh] flex flex-col overflow-hidden"
     >
@@ -384,7 +374,7 @@ export function FilterDialog() {
               className="btn btn--sm btn--secondary"
               style={{ color: selectedSavedFilterId ? 'var(--error)' : undefined }}
             >
-              <Trash2 size={13} />
+              <Icon id="edit.delete" size={13} />
             </button>
             <input
               value={savedFilterName}

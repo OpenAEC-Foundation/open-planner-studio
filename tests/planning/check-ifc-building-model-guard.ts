@@ -1,4 +1,3 @@
-// Knownbug 110: gecombineerde 4D-bestanden weigeren vóór documentaanmaak, niet pas bij opslaan.
 import './domStub';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { IfcParseError } from '@/services/ifc/ifcErrors';
@@ -10,8 +9,11 @@ import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { buildImportLabels } from '@/i18n/importLabels';
+import { indexOfStepDataSection } from '@/services/ifc/stepDataSection';
+import { brokenHeaderDataFiles, brokenNameFiles, DATA_KOP_VORMEN, metDataKop } from './ifcDoelBestanden';
 import nl from '@/i18n/locales/nl/common.json';
 import en from '@/i18n/locales/en/common.json';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const failures: string[] = [];
@@ -20,17 +22,18 @@ function eq(label: string, actual: unknown, expected: unknown): void {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) failures.push(label);
 }
 function rejected(text: string): boolean {
-  try { readIFC(text); return false; }
-  catch (error) { return error instanceof IfcParseError && error.reason === 'building-model'; }
+  return readReason(text) === 'building-model';
+}
+function readReason(text: string): string {
+  try { readIFC(text); return 'geopend'; }
+  catch (error) { return error instanceof IfcParseError ? error.reason : 'andere fout'; }
 }
 const S = () => useAppStore.getState();
 async function main(): Promise<void> {
   S().newProject();
   S().addTask({ name: 'Bestaande planning' });
-  const planning = writeIFC(buildWriteIFCInput(S()));
+  const planning = writeIFC(buildWriteIFCInput(S(), 'planOnly'));
   const add = (record: string) => planning.replace('DATA;', `DATA;\n${record}\n`);
-  // Alle schema-subtypen, niet alleen muren of entiteiten met geometrie. Minimale records zijn
-  // opzettelijk genoeg: de veiligheidsbeslissing hangt af van het type, niet van referenties.
   for (const type of IFC_BUILDING_MODEL_TYPES) {
     eq(`weigert ${type}`, rejected(add(`#900001=${type}($);`)), true);
   }
@@ -41,7 +44,52 @@ async function main(): Promise<void> {
   eq('gewone planning opent', readIFC(planning).tasks.length, 1);
   eq('geen tekstmatch in commentaar', readIFC(add('/* #900001=IFCWALL($); */')).tasks.length, 1);
   eq('geen tekstmatch in propertywaarde', readIFC(add("#900001=IFCPROPERTYSINGLEVALUE('test',$,IFCTEXT('#9=IFCWALL($);'),$);")).tasks.length, 1);
-  // De echte opgeslagen voorbeelden bewaken context, taken, resources, kalenders en lege modellen.
+  const second = (record: string) => planning.replace(/ENDSEC;(\s*END-ISO-10303-21;)/, `ENDSEC;\nDATA;\n${record}\nENDSEC;$1`);
+  eq('weigert een wand in een tweede DATA-sectie', rejected(second("#900001=IFCWALL('x',$);")), true);
+  eq('weigert een wand in een tweede DATA-sectie met sectiekop',
+    rejected(second("#900001=IFCWALL('x',$);").replace(/\nDATA;\n#900001/, "\nDATA('deel 2',('IFC4X3_ADD2'));\n#900001")), true);
+  eq('kapotte sectiekop DATA((…),(…)): opent zoals main',
+    readIFC(second("#900001=IFCWALL('x',$);").replace(/\nDATA;\n#900001/, "\nDATA(('deel 2'),('IFC4X3_ADD2'));\n#900001")).tasks.length, 1);
+  eq('een tweede DATA-sectie zonder model opent', readIFC(second("#900001=IFCPROPERTYSINGLEVALUE('x',$,IFCTEXT('y'),$);")).tasks.length, 1);
+  let twoDataReason: string | undefined;
+  try {
+    await parseOpenedFile({ name: 'fix3-twee-data.ifc', text: readFileSync(resolve('tests/fixtures/ifc-foreign/council/fix3-twee-data.ifc'), 'utf8') });
+  } catch (error) { twoDataReason = error instanceof IfcParseError ? error.reason : 'andere fout'; }
+  eq('fix3-twee-data (wand in de tweede DATA-sectie): de open-pijplijn zonder flag weigert', twoDataReason, 'building-model');
+  const firstParam = (text: string) => text.replace(/^DATA;$/m, "DATA('deel 1',('IFC4X3_ADD2'));");
+  eq('weigert een wand in de enige DATA-sectie met sectiekop', rejected(firstParam(add("#900001=IFCWALL('x',$);"))), true);
+  eq('een enige DATA-sectie met sectiekop zonder model: geen datasectie (zoals main)', readReason(firstParam(planning)), 'no-data-section');
+  {
+    const showcase = readFileSync(resolve('public/examples/showcase-verbouwing-eengezinswoning.ifc'), 'utf8');
+    const eigenPlus = readFileSync(resolve('tests/fixtures/ifc-foreign/eigen-plus-model.ifc'), 'utf8');
+    for (const vorm of DATA_KOP_VORMEN) {
+      eq(`kopvorm ${vorm.id}: een wand in de enige sectie wordt geweigerd`, rejected(metDataKop(add("#900001=IFCWALL('x',$);"), vorm)), true);
+      eq(`kopvorm ${vorm.id}: eigen-plus-model wordt geweigerd`, rejected(metDataKop(eigenPlus, vorm)), true);
+      const formed = metDataKop(showcase, vorm);
+      eq(`kopvorm ${vorm.id}: de showcase opent alleen met een DATA; voor main`, readReason(formed),
+        indexOfStepDataSection(formed) >= 0 ? 'geopend' : 'no-data-section');
+    }
+  }
+  {
+    const showcase = readFileSync(resolve('public/examples/showcase-verbouwing-eengezinswoning.ifc'), 'utf8');
+    const model = readFileSync(resolve('tests/fixtures/ifc-foreign/model-ifc4.ifc'), 'utf8');
+    for (const [[name, text], [, modelText]] of brokenNameFiles(showcase).map((f, i) => [f, brokenNameFiles(model)[i]] as const)) {
+      const parsed = await readIFCWithXerReconstruction(text);
+      eq(`${name}: de planning opent met 20 taken en schema IFC4X3_ADD2`, [parsed.tasks.length, parsed.project.ifcSchema], [20, 'IFC4X3_ADD2']);
+      eq(`${name}: model-ifc4 wordt geweigerd`, rejected(modelText), true);
+    }
+    for (const [name, text] of brokenHeaderDataFiles(showcase)) {
+      let outcome: string;
+      try { outcome = `${(await readIFCWithXerReconstruction(text)).tasks.length} taken`; }
+      catch (error) { outcome = error instanceof IfcParseError ? error.reason : 'andere fout'; }
+      eq(`${name}: de showcase opent met 20 taken, of wordt geweigerd`, ['20 taken', 'no-data-section'].includes(outcome), true);
+    }
+    for (const [name, text] of brokenHeaderDataFiles(model)) {
+      let reason = 'geopend';
+      try { readIFC(text); } catch (error) { reason = error instanceof IfcParseError ? error.reason : 'andere fout'; }
+      eq(`${name}: model-ifc4 wordt geweigerd`, ['building-model', 'no-data-section'].includes(reason), true);
+    }
+  }
   for (const file of readdirSync(resolve('public/examples')).filter(f => f.endsWith('.ifc'))) {
     const content = readFileSync(resolve('public/examples', file), 'utf8');
     const parsed = await readIFCWithXerReconstruction(content);
@@ -68,5 +116,6 @@ async function main(): Promise<void> {
   console.log(`${checks - failures.length}/${checks} IFC-bouwmodelbeveiligingschecks groen`);
   for (const failure of failures) console.error(`XX ${failure}`);
   if (failures.length) process.exitCode = 1;
+  checkVoltooid();
 }
-main().catch(error => { console.error(error); process.exitCode = 1; });
+await main().catch(error => { console.error(error); process.exitCode = 1; });

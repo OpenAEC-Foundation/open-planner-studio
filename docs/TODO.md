@@ -251,8 +251,8 @@ deze lijst verwijderd — wat klaar is, staat in de changelog en git-historie.
 
 > Ontwerp: `docs/superpowers/specs/2026-09-04-spec-taaktypes-opgeslagen-werk.md` (opvolger van de
 > spec van 2026-08-18). Gebouwd op PR #101 en als PR #170 (overname op de rekenprofielen-kop)
-> naar `main` gemerged. De gidsen staan sinds de omschakeling van de documentatie in
-> `uitleg-werkregels` en `howto-werkregel-kiezen` (nl+en). Eigenaarsbesluiten 1–10 staan in spec §3.
+> naar `main` gemerged. De gidsen staan sinds november 2026 in
+> `howto-werkregel-kiezen` en het veld *Taaktype* van `ref-taak-eigenschappen` (nl+en). Eigenaarsbesluiten 1–10 staan in spec §3.
 
 - [ ] **MS Project-meting van K2 en de Δ-regel (§6.4/§6.5):** beide zijn *documented* voor de richting
       en *reasoned* voor de OPS-werkdagen; wie MS Project heeft, meet cases 32–36 plus "duur wijzigen
@@ -417,10 +417,6 @@ importgrens). Deze drie zijn bewust blijven liggen.
       praktijk zeldzaam — het is een gratis extra drempel bovenop `ROW_DRAG_THRESHOLD`.
 
 ### Klein
-- [ ] **Mijlpaal horizontaal verslepen om de datum te wijzigen.** Nu geblokkeerd door dezelfde
-      `getTaskBarBounds`-null die het relatie-tekenen blokkeerde (opgelost in spec 2026-08-14). Raakt
-      `barDrag`: bij een 0-duurtaak mag alleen een body-sleep armen, nooit een resize-greep, en
-      snapping/undo/uur-modus moeten kloppen.
 - [ ] **Taakbewerkvenster en eigenschappenpaneel labelen hetzelfde duurveld verschillend:** het paneel
       toont `Duur (dagen)` (`task:properties.duration`), de dialoog (`TaskDialog`, via de gedeelde
       `task-sections`) `Duur (werkdagen)` (`task:dialog.duration`). Gemeten in een browsergebruikstest
@@ -955,8 +951,9 @@ met de dwingende volgorde, en het werkt alléén zolang de oude sleutel er nog i
 #### 3.8 Import/export
 > Zie ook GitHub-issue #17 (DutchSailor, 2026-07-06): onderbouwd formaten-voorstel met NL-marktanalyse
 > ("6+2"-lijst). Kern klopt met onze richting; prioriteiten hieronder daarop aangescherpt.
-- [ ] **Primavera XER export** — de XER-import bestaat (PR #109, `src/services/xer/`); een XER-schrijver
-  niet (export naar P6 loopt via P6-XML, met verliesmelding `xerExportLoss.ts`). Issue #17.
+- [x] **Primavera XER export** — `src/services/xer/xerWriter.ts`, *Bestand › Exporteren › Primavera P6 XER*,
+  met een verliesmelding per soort (issue #391, Must "Write XER"; eerder issue #17). Open: een import in
+  Primavera P6 zelf is nog niet getest; baselines (aparte XER-projecten) schrijft de writer nog niet.
 - [ ] **iCalendar (.ics) export** — mijlpalen/deadlines naar agenda-apps; goedkoop, hoge waarde (issue #17).
 - [ ] **MPP-vervolgetappes (user-wens 2026-08-15: de bewuste beperkingen van etappe 1 zijn geen
   eindstation — "als we hier een keer genoeg tokens tegenaan gooien dan lukt het wel").** In

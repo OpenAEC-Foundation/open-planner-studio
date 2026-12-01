@@ -174,9 +174,10 @@ geen verouderde inhoud achter.
 Elke projectkopie draagt naast de gewone herkomststempel een `syncedHash`: een hash van de gevolgde
 velden (zie de overzichtstabel hierboven — dit zijn precies de identiteitsvelden, niet max.
 eenheden/beschikbaarheid/kalenderkeuze) op het moment van materialiseren/laatste verversing, met
-**exact dezelfde normalisatie** als de diff-vergelijking (dezelfde veldenlijst, dezelfde
-array-als-multiset-sortering, dezelfde NFC/witruimte-behandeling). Dat maakt het verschil tussen twee
-heel verschillende situaties:
+dezelfde vergelijking als de diff: `diffKey` per veld, lijsten als multiset, en dezelfde veldenlijst op de twee
+hashvormen voor kalenders hieronder na. Hash en diff vergelijken de ruwe waarden, zonder de NFC- en
+witruimtebehandeling van `normalizeName` die het herkennen op naam gebruikt (ADR 0343). Dat maakt het verschil
+tussen twee heel verschillende situaties:
 
 - **`behind`** — het bestand is sinds de laatste synchronisatie **niet** lokaal bewerkt (huidige hash
   == `syncedHash`), maar de pool is intussen bijgewerkt. Dit wordt **stil** ververst — geen vraag.
@@ -344,7 +345,7 @@ herkennen en "vervangen" voorstellen — op de EIGEN bibliotheek van de ontvange
 daarom altijd uit van een match: ze selecteren ALTIJD "toevoegen" voor, en `importPoolAsNewCompany`
 mint er ALTIJD een vers id voor (nooit het bestand-id, ook niet als dat toevallig lokaal vrij is). Voor
 de praktische consequentie hiervan (geen automatische herkenning voor de meeste eenpitter-gebruikers)
-zie de gebruikersgids (`public/docs/{nl,en}/uitleg-resourcebibliotheek.md` en de how-to's ernaast).
+zie de gebruikersgids (`public/docs/{nl,en}/howto-resourcebibliotheek-gebruiken.md` en `howto-bibliotheken-beheren.md`).
 
 Daarnaast valideert `isSafeFileCompanyId` (critreview F2) elk bestand-companyId vóór het als
 state-sleutel gebruikt wordt: `readPoolIFC` laat elke niet-lege string door, en een vijandig bestand

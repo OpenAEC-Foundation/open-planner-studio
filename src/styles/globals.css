@@ -1,4 +1,6 @@
 @import "tailwindcss" source(none);
+/* OpenAEC-tokens 0.4: `--oa-*` per `data-oa-theme`. Gegenereerd, niet met de hand bewerken. */
+@import "./openaec-tokens.css";
 
 /* Alleen runtimebronnen scannen, ook de extensie-UI en HTML-strings in src/.
    Paden zijn relatief aan dit bestand; scripts, tests en docs horen niet in de app-CSS. */
@@ -186,6 +188,12 @@
  * op de cellen zelf werken). */
 .task-grid-data-row {
   position: relative;
+  box-shadow: inset 0 -1px 0 var(--theme-border-light);
+}
+
+.task-grid-data-row,
+.task-grid-group-row {
+  margin-inline-end: calc(-1 * var(--task-grid-chooser-strip, 16px));
 }
 
 .task-grid-data-row[data-grid-row-selected="true"] .task-grid-cell {
@@ -422,7 +430,7 @@
 /* Issue #89: de subtaak-plus staat ná de naam en wordt met `margin-inline-start: auto` tegen
  * de rechter kolomrand gedrukt, zodat hij op elke samenvattende rij op dezelfde plek staat en
  * de naamtekst links de hiërarchie kan laten zien. De lichte rand maakt hem als knop herkenbaar. */
-.gantt-task-grid-add-child {
+.task-grid-add-child {
   flex: none;
   margin-inline-start: auto;
   /* Vrij van de kolomrand (issue #89, punt 4 vroeg juist om lucht rond zo'n knop). */
@@ -437,8 +445,8 @@
   line-height: 1;
 }
 
-.gantt-task-grid-add-child:hover,
-.gantt-task-grid-add-child:focus-visible {
+.task-grid-add-child:hover,
+.task-grid-add-child:focus-visible {
   color: var(--theme-accent);
   border-color: var(--theme-accent);
   background: var(--theme-hover);
@@ -534,6 +542,9 @@
   flex: 0 0 16px;
   width: 16px;
   height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   padding: 0;
   border: 0;
   color: var(--theme-text-muted);
@@ -906,15 +917,26 @@
   border-inline-end: 0;
 }
 
+/* De knop die de eigen datumkiezer opent (#904); zelfde rand als het tekstveld ernaast. */
 .task-grid-date-picker {
-  width: 2.25rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
   min-width: 0;
   height: 100%;
-  padding: 0 2px;
-  color: var(--theme-text);
+  padding: 0;
+  color: var(--theme-text-dim);
   background: var(--theme-surface);
   border: 1px solid var(--theme-accent);
-  font: inherit;
+  border-inline-start: 0;
+  cursor: pointer;
+}
+
+.task-grid-date-picker:hover,
+.task-grid-date-picker[aria-expanded="true"] {
+  color: var(--theme-text);
+  background: var(--theme-hover);
 }
 
 .task-grid-assignment-editor {
@@ -1238,7 +1260,7 @@ button.task-grid-relation-reference {
    OpenAEC Foundation — Design Tokens
    Source: OpenAEC-style-book/brandbook/DESIGN-SYSTEM.md §2 + LAYOUTS.md §0/§4.1
    These are theme-independent primitives. Theme-specific tokens (--theme-*)
-   reference these and are defined per [data-theme] block below.
+   reference these and are defined per [data-oa-theme] block below.
    ============================================================================ */
 :root {
   /* Brand — primary */
@@ -1373,9 +1395,11 @@ button.task-grid-relation-reference {
        critical  #DC2626  4.63 / 2.67 / 4.10 / 4.83
        normal    #2563EB  4.95 / 2.49 / 3.83 / 5.17
        milestone #7C3AED  5.46 / 2.26 / 3.47 / 5.70
-       baseline  #6B7280  4.63 / 2.66 / 4.10 / 4.83
+       baseline  #1F2937  14.06 / 1.14 / 1.35 / 14.68  (licht; donker en hoog contrast zetten een eigen, lichte tint)
      Die 3:1-eis is dus opgegeven op de donkere kaart; formeel is dat non-conform met WCAG 1.4.11 —
-     bewust aanvaard voor licht en donker. De taakbalk tekent deze tinten effen; alleen het voltooide
+     bewust aanvaard voor licht en donker. Sinds de tokens 0.4 zijn de kaarten #FFFFFF en #2A2A32;
+     de actuele getallen en hun drempels staan in tests/planning/theme-contrast-thresholds.json
+     (check-theme-contrast.ts). De taakbalk tekent deze tinten effen; alleen het voltooide
      deel wordt grijs (`doneBarTones` in themePalette.ts). De speling (`--theme-bar-float`) is als enige WEL per thema
      gescheiden: die band is halfdoorzichtig en draagt geen label, dus hij moet het puur van zijn
      ondergrond winnen (donker #10B981 op #2E3239 = 5.07; licht #059669 op #FAFAFA = 3.61;
@@ -1389,179 +1413,214 @@ button.task-grid-relation-reference {
   --color-task-normal: #2563EB;
   --color-task-milestone: #7C3AED;
   --color-task-float: #10B981;
-  --color-task-baseline: #6B7280;
+  --color-task-baseline: #1F2937;
 }
 
-/* Dark theme — OpenAEC default
-   Construction Amber on Deep Forge. Dashboard tokens uit DESIGN-SYSTEM.md §2.5. */
+/* Brugblokken licht en donker (huisstijl fase B, stap 1). De kleuren komen uit de OpenAEC-tokens
+   0.4 (`openaec-tokens.css`, gegenereerd door `scripts/style-tokens.py`, vastgezet in
+   `openaec-tokens.lock.json`). Elk `--theme-*` dat een tegenhanger heeft in `--oa-*` leidt hij daar
+   hier uit af; zo blijven alle bestaande CSS, Tailwind-tokens en de Canvas-renderers
+   (`themePalette.ts` leest de opgeloste waarde) werken zonder dat ze iets van `--oa-*` weten.
+   Wat de tokens niet kennen (balktinten, weekendarcering, relatierollen, de lichte rasterlijn)
+   blijft een eigen OPS-waarde, per thema vastgezet. Volgende PR's vervangen `--theme-*` stap voor
+   stap door `--oa-*`; dit blok is de overgang. Spec: docs/superpowers/specs/2026-10-23-openaec-
+   style-repo-harmonisatie.md, fase B.
+
+   Sleutel is `data-oa-theme`, niet `data-theme`: een element met een eigen `data-oa-theme` krijgt
+   zo zowel de tokens als de brug opnieuw. `:root` staat erbij zodat een `<html>` zonder attribuut
+   (headless, of vóór de pre-paint) donker blijft, zoals voorheen. Elk brugblok zet dezelfde
+   volledige lijst; anders lekt een waarde uit het donkere `:root`-blok door naar licht.
+
+   Hoog contrast valt nog buiten de brug: `[data-theme="high-contrast"]` hieronder zet zijn eigen
+   hexwaarden over alles heen (stap 2 brengt de twee nieuwe hoogcontrastthema's). */
 :root,
-[data-theme="dark"] {
-  /* Koeler charcoal + Soft Depth. Werkruimte-tint (--theme-bg) is donkerder dan
-     de kaarten (--theme-surface) zodat panelen "zweven". */
+[data-oa-theme="dark"] {
+  /* Regel (Ethan, 2026-10-29): geen contrastpaar wordt slechter dan op main. Waar een token dat
+     niet haalt, staat hier een eigen OPS-waarde met de reden; de drempels bewaakt
+     tests/planning/check-theme-contrast.ts. De Blueprint-vlakken zijn lichter dan de oude
+     donkere vlakken, dus de kaart wordt `frame` (#2A2A32, donkerder dan de oude #2E3239: alle
+     balken, lijnen en tekst op de Gantt winnen) en de diepere lagen houden hun oude waarde. */
+  /* Werkruimte achter de kaarten: de oude OPS-waarde. Elk token is lichter en verlaagt tekst op de
+     werkruimte (15,16:1) en de stap kaart/werkruimte. */
   --theme-bg: #1B1D22;
-  --theme-surface: #2E3239;
+  --theme-surface: var(--oa-frame);
+  /* Koppen, statusbalk, verzonken vlakken: de oude OPS-waarde. Met `workspace` (#26262D) zakt tekst
+     op een kop onder de oude 13,62:1 en accent als tekst onder 4,75:1. */
   --theme-surface-alt: #23262D;
-  --theme-surface-elevated: #363B43;
-  --theme-border: #3A3F48;
-  --theme-border-light: #33373F;
-  /* Rand van inputs/selects/knoppen — zichtbaarder dan kaartrand (~3:1 op de card). */
-  --theme-control-border: #4A515C;
-  --theme-accent: #D97706;
-  --theme-accent-hover: #EA580C;
-  /* Tekstkleur op accent-achtergronden (wit in light/dark, zwart in high-contrast). */
-  --theme-accent-on: #ffffff;
+  /* Zwevend vlak (dialoog, pop-up): `panel`. `raised` (#3B3B45) haalt de oude 10,13:1 voor tekst net
+     niet. */
+  --theme-surface-elevated: var(--oa-panel);
+  --theme-border: var(--oa-border);
+  /* Rasterlijn en zachte scheiding: geen token. #30303A geeft op de kaart 1,09:1, net boven de oude
+     1,08:1: het Gantt-raster blijft even rustig als eerst.
+     https://github.com/OpenAEC-Foundation/OpenAEC-Blueprint/issues/41 */
+  --theme-border-light: #30303A;
+  --theme-control-border: var(--oa-border-strong);
+  --theme-accent: var(--oa-accent);
+  --theme-accent-hover: var(--oa-accent-hover);
+  /* Tokens 0.4: donkere tekst op amber (#1C1917), niet meer wit. */
+  --theme-accent-on: var(--oa-text-on-accent);
+  /* Tekst: de oude OPS-waarde. --oa-text (#EDEBE8) is iets donkerder en verlaagt elk tekstpaar. */
   --theme-text: #F1F3F5;
-  --theme-text-dim: #B6BCC6;
-  --theme-text-muted: #7C8492;
-  --theme-hover: rgba(255, 255, 255, 0.06);
-  --theme-active: #D97706;
-  /* Gelijk aan de vulling: een roodoranje rand (#EA580C) om een amber knop las als een rode ring. */
-  --theme-active-border: #D97706;
-  --theme-warning-text: #F59E0B;
-  --theme-grid-weekend: rgba(255, 255, 255, 0.035);
-  /* Om-en-om weekband bij gecomprimeerde as (issue #21 punt 2): dekt hele weken (5+ kolommen
-     aaneen), dus bewust nog subtieler dan de per-dag weekend-arcering hierboven. */
-  --theme-grid-week-band: rgba(255, 255, 255, 0.028);
-  /* Discussion #97: subtiele achtergrondtint voor samenvattingsrijen in het taakraster (naamkolom)
-     — dezelfde alpha-aanpak als de weekendarcering hierboven, zodat het geen eigen kleurfamilie
-     introduceert. Mijlpalen krijgen géén tint, alleen vette tekst in een lichtere paarstint
-     (beter leesbaar op donkere kaarten dan --color-task-milestone zelf). */
-  --theme-grid-summary-bg: rgba(255, 255, 255, 0.045);
-  --theme-grid-milestone-text: #A78BFA;
-  /* Spelingband, donker thema: 5,07:1 op de donkere kaart (#2E3239). */
-  --theme-bar-float: #10B981;
-  /* Samenvattingsbalk, donker thema: lichtere leisteen (slate-400), 5,0:1 op de donkere kaart
-     (#2E3239). Het merk-#475569 haalde daar maar 1,7 en viel samen met het grijs van voltooid werk. */
-  --theme-bar-summary: #94A3B8;
-  /* Issue #391: vergelijkingsbaselines, donker thema: cyaan-400 en fuchsia-400, beide
-     ruim boven 3:1 op de donkere kaart (#2E3239) en duidelijk anders dan het grijs van de actieve. */
-  --theme-bar-baseline-compare-1: #22D3EE;
+  /* Secundaire tekst: eigen neutraal grijs. --oa-text-secondary (#BEBDBD) zakt op de lichtere schil
+     onder main: niet-actieve linttab 7,93 → 6,67, lintlabels 7,22 → 6,67, niet-actief document
+     7,93 → 7,59 (review Sol r1). #CECED0 haalt 7,96 op het lint (#33333C) en 9,06 op de documentbalk.
+     https://github.com/OpenAEC-Foundation/OpenAEC-Blueprint/issues/42 */
+  --theme-text-dim: #CECED0;
+  /* Geen eigen trap in de tokens; --oa-text-disabled haalt geen AA en is voor uitgeschakeld.
+     https://github.com/OpenAEC-Foundation/OpenAEC-Blueprint/issues/42 */
+  --theme-text-muted: var(--oa-text-secondary);
+  --theme-hover: var(--oa-hover);
+  --theme-active: var(--oa-accent);
+  --theme-active-border: var(--oa-accent);
+  --theme-warning-text: var(--oa-warning);
+  --theme-critical-text: var(--oa-error);
+  /* Geen token voor velden: https://github.com/OpenAEC-Foundation/OpenAEC-Blueprint/issues/43 */
+  /* Veld: de oude OPS-waarde (#23262D, gelijk aan de kop). `raised` verlaagt tekst in een veld van
+     13,62 naar 9,30:1 en secundaire tekst van 7,93 naar 5,90:1. */
+  /* Issue #741, besluiten Ethan 2026-11-02: de drie baselines verschillen ook in helderheid, en
+     de actieve valt in elk thema het meest op. Op deze donkere kaart is hij dus het lichtst;
+     vergelijking 2 en vergelijking 1 worden stap voor stap donkerder (licht doet het omgekeerde).
+     Gemeten (CIELAB L*; kaart #2E3239 met L* 20.7 — sinds de tokens 0.4 is de kaart #2A2A32, iets
+     donkerder; contrast WCAG op de kaart / op normaal-balk #2563EB / op het grijs van een voltooide
+     balk #4B566C):
+       actief          #D1D5DB  L* 85.1   8.74 / 3.51 / 5.01  (gray-300)
+       vergelijking 2  #E879F9  L* 67.8   5.23 / 2.10 / 3.00  (fuchsia-400)
+       vergelijking 1  #0891B2  L* 55.6   3.50 / 1.40 / 2.00  (cyaan-600, dezelfde tint als licht)
+     Stappen 17.4 en 12.2 L*. De strook ligt los onder de balk, dus het balkcontrast is een extra.
+     Niet wit: Ethan vond wit hier te fel (check van #780); de test houdt actief op L* 90 of lager. */
+  --theme-bar-baseline: #D1D5DB;
+  --theme-bar-baseline-compare-1: #0891B2;
   --theme-bar-baseline-compare-2: #E879F9;
-  --theme-critical-text: #F87171;
   --theme-input-bg: #23262D;
-  --theme-dropdown-bg: #2E3239;
-  --theme-scrollbar-track: #23262D;
-  --theme-scrollbar-thumb: #454B55;
-  /* Effen vlakken i.p.v. gradients ("geen rare gradients"). */
-  --theme-ribbon-bg: #2A2D34;
-  --theme-ribbon-tab-bg: #23262D;
-  --theme-ribbon-content-bg: #2A2D34;
-  --theme-file-tab-bg: #D97706;
-  --theme-file-tab-hover: #EA580C;
-  --theme-titlebar-bg: #2A2D34;
-  --theme-titlebar-btn-hover: rgba(255, 255, 255, 0.07);
-  --theme-titlebar-btn-active: rgba(255, 255, 255, 0.12);
-  /* Soft Depth — schaduw-tokens. */
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.30), 0 6px 18px rgba(0, 0, 0, 0.35);
-  --shadow-pop: 0 10px 30px rgba(0, 0, 0, 0.50);
+  /* Keuzelijst: de kaartkleur, zoals eerst. */
+  --theme-dropdown-bg: var(--oa-frame);
+  --theme-scrollbar-track: var(--oa-frame);
+  /* Duim: eigen waarde, 1,79:1 op het spoor (oud 1,72). --oa-border haalt 1,55, --oa-border-strong
+     is met 3,93 te fel. */
+  --theme-scrollbar-thumb: #50505A;
+  --theme-ribbon-bg: var(--oa-panel);
+  /* Zoals de Blueprint-schermen: titelbalk en documentbalk in `frame`, linttabs en lint in
+     `panel`. Zo heeft de titelbalk een eigen tint naast het lint. */
+  --theme-ribbon-tab-bg: var(--oa-panel);
+  --theme-ribbon-content-bg: var(--oa-panel);
+  /* Scheidingslijn tussen de lintgroepen: de randkleur `border` (#474750). De rasterlijn
+     (`--theme-border-light`, #30303A) lag vrijwel gelijk aan het lint (`panel`, #33333C) en viel weg
+     (Ethan, 7 november 2026). In licht en hoog contrast blijft de lijn zoals hij was. */
+  --theme-ribbon-separator: var(--oa-border);
+  --theme-docbar-bg: var(--oa-docbar);
+  --theme-file-tab-bg: var(--oa-accent);
+  --theme-file-tab-hover: var(--oa-accent-hover);
+  --theme-titlebar-bg: var(--oa-frame);
+  --theme-titlebar-btn-hover: var(--oa-hover);
+  --theme-titlebar-btn-active: var(--oa-pressed);
+  --shadow-card: var(--oa-shadow-panel);
+  --shadow-pop: var(--oa-shadow-popup);
   --shadow-glow: 0 2px 10px rgba(217, 119, 6, 0.40);
 
-  /* Issue #94: rolkleuren voor Voorgangers/Opvolgers in het taakraster — voorganger volgt de
-     bestaande goud/amber-familie van GANTT_TRACE_COLORS, opvolger de paars/violet-familie
-     (zelfde conventie als de rolstip in TaskDependenciesSection). "Driving" is bewust de
-     STERKERE tint van diezelfde rolkleur, niet een andere kleur: op dit donkere thema betekent
-     sterker = lichter (op een lichte achtergrond zou het juist donkerder zijn). */
+  /* Eigen OPS-waarden (geen token). Weekend en weekband als alpha van wit, zodat ze op elke laag
+     dezelfde lichte tint geven (issue #21 punt 2: de weekband subtieler dan het weekend). */
+  /* 0.036: op de donkere kaart (#2A2A32) zakte 0.035 net onder de oude 1,11:1. */
+  --theme-grid-weekend: rgba(255, 255, 255, 0.036);
+  /* 0.032: op de donkere kaart (#2A2A32) zakte 0.028 onder de oude 1,09:1. */
+  --theme-grid-week-band: rgba(255, 255, 255, 0.032);
+  /* Discussion #97: tint van samenvattingsrijen en de mijlpaaltekst in het taakraster. */
+  --theme-grid-summary-bg: rgba(255, 255, 255, 0.045);
+  --theme-grid-milestone-text: #A78BFA;
+  /* Spelingband: 5,4:1 op de donkere kaart (#2A2A32). */
+  --theme-bar-float: #10B981;
+  /* Samenvattingsbalk: slate-400; het merk-#475569 valt op donker samen met het grijs van
+     voltooid werk. */
+  --theme-bar-summary: #94A3B8;
+  /* Issue #94: rolkleuren Voorgangers/Opvolgers; "driving" is de sterkere (hier lichtere) tint. */
   --relation-predecessor: #F59E0B;
   --relation-predecessor-driving: #FCD34D;
   --relation-successor: #A78BFA;
   --relation-successor-driving: #C4B5FD;
-
-  color-scheme: dark;
 }
 
-/* Light theme — OpenAEC light variant
-   Blueprint White-kaarten op een neutraal-grijze werkruimte, Deep Forge-tekst, Amber accent
-   (zelfde als dark — accent kleuren wisselen niet tussen modes).
-
-   Herontwerp 2026-09: het vorige light-palet was een KOELE blauwgrijze schaal (#DCE2EB /
-   #C7CFDB / #333845) die niets deelde met het merk-grijs (Deep Forge #36363E, Scaffold Gray
-   #A1A1AA en het charcoal van dark zijn allemaal neutrale zinc-tinten). Koel staalblauw naast
-   het amber accent oogde als een complementair kleurconflict, harde witte vlakken (#FFFFFF voor
-   kaart, input, dropdown én ribbon) gaven geen lagenwerking, en de weekendarcering (#E6EBF2 op
-   wit, 1.20:1) tekende zware strepen waar dark met 0.035 wit (≈1.11:1) volstaat. Het palet
-   hieronder is één NEUTRALE grijsschaal — bewust niet warm getint (een stone-variant is
-   geprobeerd en afgekeurd: "alsof er koffie overheen is gegooid") — met dezelfde drie-laagse
-   opbouw als dark: werkruimte < ingedrukte chrome (tabstrip) < kaart/ribbon-inhoud < zwevend
-   (popover/input). */
-[data-theme="light"] {
-  /* Lagen: --theme-bg is de getinte werkruimte (achter de kaarten); --theme-surface zijn de
-     kaarten/chrome (bewust géén #FFFFFF — dat blijft over voor wat er bovenop zweeft: inputs,
-     dropdowns, dialogen via --theme-surface-elevated). */
-  /* Samenvattingsbalk: het merk-leisteen. Expliciet, want het donkere blok hierboven geldt ook voor
-     `:root` en zet een lichtere tint. */
-  --theme-bar-summary: #475569;
+[data-oa-theme="light"] {
+  /* OPS tekent zwevende kaarten op een verzonken werkruimte; de Blueprint-schermen kennen die laag
+     niet (vlakke panelen). `frame` is daarvoor te warm en te licht (wit op `frame` = 1,16:1), dus
+     de werkruimte is het neutrale `pressed` (#E5E5E6, gelijk aan de oude #E5E5E8) en koppen en
+     verzonken vlakken het neutrale `hover` (#F2F2F3, oud #F1F1F3). Geen crème in OPS (besluit van
+     Ethan, 2026-11-02, PR #721). Sinds Blueprint v2026.45.0 (OpenAEC-Blueprint #71) zijn `frame`,
+     `docbar`, `text` en `border` zelf neutraal grijs; titelbalk, documentbalk, tekst en rand volgen die
+     tokens weer. De werkruimte zelf is de oude OPS-waarde #E5E5E8: `pressed`
+     (#E5E5E6) zakt voor tekst net onder de oude 11,33:1. */
   --theme-bg: #E5E5E8;
-  --theme-surface: #FAFAFA;
-  --theme-surface-alt: #F1F1F3;
-  --theme-surface-elevated: #FFFFFF;
-  /* Zachte kaart-/scheidingsranden in dezelfde schaal (1.42:1 op de kaart — een rand hoeft
-     geen contrastnorm te halen; de hiërarchie komt uit tint + schaduw) … */
-  --theme-border: #D4D4D8;
+  --theme-surface: var(--oa-panel);
+  --theme-surface-alt: var(--oa-hover);
+  --theme-surface-elevated: var(--oa-raised);
+  /* Rand tussen vlakken: `border` is sinds v2026.45.0 #D4D4D8, de neutrale rand van main
+     (1,48:1 op wit; https://github.com/OpenAEC-Foundation/OpenAEC-Blueprint/issues/44). */
+  --theme-border: var(--oa-border);
+  /* Rasterlijn: de oude OPS-waarde, 1,25:1 op wit (oud 1,22 op #FAFAFA). --oa-border-subtle haalt 1,20.
+     Zie ook https://github.com/OpenAEC-Foundation/OpenAEC-Blueprint/issues/41 */
   --theme-border-light: #E4E4E7;
-  /* … en een stevigere control-rand voor inputs/selects/knoppen: #88888F ≈ 3.4:1 op de kaart,
-     3.5:1 op wit en 3.1:1 op surface-alt (WCAG 1.4.11 AA voor UI-componenten). */
-  --theme-control-border: #88888F;
-  /* Construction Amber (gelijk aan dark). Wit op amber ~3.2:1 (3:1 voor UI-componenten/grote
-     tekst). Hover blijft in de amber-familie (amber-700, wit-op 5.0:1) i.p.v. naar rood-oranje
-     te kantelen zoals het vorige #C2410C. */
-  --theme-accent: #D97706;
-  --theme-accent-hover: #B45309;
-  --theme-accent-on: #ffffff;
-  /* Tekst: Deep Forge-tint, iets dieper voor lopende tekst (13.7:1 op de kaart). dim 6.9:1,
-     muted 5.1:1 op de kaart en 4.8:1 op surface-alt (labels — AA). */
-  --theme-text: #2A2A31;
+  --theme-control-border: var(--oa-border-strong);
+  --theme-accent: var(--oa-accent);
+  --theme-accent-hover: var(--oa-accent-hover);
+  --theme-accent-on: var(--oa-text-on-accent);
+  /* Tekst volgt `text` (#2A2A31 sinds v2026.45.0, 12,96:1 op de titelbalk). Secundaire tekst blijft
+     de oude OPS-waarde: --oa-text-secondary (#5F5F65) verlaagt die op de kaart van 6,86 naar 6,34:1,
+     en --oa-text-muted (#69696F) haalt op de documentbalk 4,50:1 tegen 5,90:1 nu. */
+  --theme-text: var(--oa-text);
   --theme-text-dim: #57575F;
-  --theme-text-muted: #6A6A73;
-  /* Hover/arcering als alpha van Deep Forge, zodat ze op élke laag dezelfde tint houden. */
-  --theme-hover: rgba(54, 54, 62, 0.07);
-  --theme-active: #D97706;
-  --theme-active-border: #B45309;
-  --theme-warning-text: #8A5A00; /* 5.7:1 op de kaart, 5.3:1 op surface-alt */
-  /* Weekendarcering als alpha (≈1.09:1 op de kaart) — pariteit met dark (0.035 wit ≈ 1.11:1),
-     zodat de tijdlijn geen strepenpatroon meer is. */
-  --theme-grid-weekend: rgba(54, 54, 62, 0.05);
-  /* Om-en-om weekband bij gecomprimeerde as (issue #21 punt 2): subtieler dan de weekend-
-     arcering, want hij bedekt hele weken i.p.v. losse dagkolommen. */
-  --theme-grid-week-band: rgba(54, 54, 62, 0.03);
-  /* Discussion #97: zelfde neutrale-grijsschaal-aanpak als de rest van dit lichte thema — een
-     alpha-tint van Deep Forge, geen eigen kleur. Mijlpaaltekst gaat iets dieper dan
-     --color-task-milestone (#7C3AED) voor voldoende contrast op de kaart (AA). */
-  --theme-grid-summary-bg: rgba(54, 54, 62, 0.06);
-  --theme-grid-milestone-text: #6D28D9;
-  /* Spelingband, licht thema: donkerder groen dan --color-task-float, 3,61:1 op de lichte kaart. */
-  --theme-bar-float: #059669;
-  /* Issue #391: vergelijkingsbaselines, licht thema: cyaan-600 en fuchsia-600 (>=3:1 op de kaart). */
+  --theme-text-muted: var(--oa-text-secondary);
+  /* Hover als alpha van --oa-text: een dichte --oa-hover zou op de koppen (zelf --oa-hover)
+     onzichtbaar zijn. Op wit geeft dit #EEEEEF. */
+  --theme-hover: rgba(42, 42, 50, 0.07);
+  --theme-active: var(--oa-accent);
+  --theme-active-border: var(--oa-accent-pressed);
+  --theme-warning-text: var(--oa-warning);
+  --theme-critical-text: var(--oa-error);
+  /* Geen token voor velden: https://github.com/OpenAEC-Foundation/OpenAEC-Blueprint/issues/43 */
+  --theme-input-bg: var(--oa-raised);
+  --theme-dropdown-bg: var(--oa-raised);
+  /* Issue #391/#741: vergelijkingsbaselines, licht thema. Besluit Ethan 2026-11-02: drie
+     helderheidsstappen, actief #1F2937 (BRAND, L* 16.3), vergelijking 2 fuchsia-700 #A21CAF
+     (L* 40.6, 6.06:1), vergelijking 1 cyaan-600 #0891B2 (L* 55.6, 3.53:1 op de kaart).
+     De actieve staat hier expliciet: `:root` hoort bij het donkere blok, dus zonder deze regel
+     erft het lichte thema de donkere baselinekleur. */
+  --theme-bar-baseline: #1F2937;
   --theme-bar-baseline-compare-1: #0891B2;
-  --theme-bar-baseline-compare-2: #C026D3;
-  --theme-critical-text: #C81E1E; /* 5.5:1 op de kaart, 4.6:1 op de werkruimte */
-  --theme-input-bg: #FFFFFF;
-  --theme-dropdown-bg: #FFFFFF;
+  --theme-bar-baseline-compare-2: #A21CAF;
   --theme-scrollbar-track: #E5E5E8;
-  --theme-scrollbar-thumb: #BDBDC4;
-  /* Effen vlakken i.p.v. gradients ("geen rare gradients"). Zelfde opbouw als dark: titelbalk
-     en ribbon-container één tint, de tabstrip ingedrukt (donkerder), de ribbon-inhoud als
-     kaart erbovenop. */
-  --theme-ribbon-bg: #F4F4F5;
-  --theme-ribbon-tab-bg: #E9E9EC;
-  --theme-ribbon-content-bg: #FAFAFA;
-  --theme-file-tab-bg: #D97706;
-  --theme-file-tab-hover: #B45309;
-  --theme-titlebar-bg: #F4F4F5;
+  /* Een rand is op de baan bijna onzichtbaar; de uitgeschakelde tekstkleur niet. */
+  --theme-scrollbar-thumb: var(--oa-text-disabled);
+  --theme-ribbon-bg: var(--oa-panel);
+  --theme-ribbon-tab-bg: var(--oa-panel);
+  --theme-ribbon-content-bg: var(--oa-panel);
+  /* Scheidingslijn tussen de lintgroepen: ongewijzigd de rasterlijn; in licht is die goed zichtbaar. */
+  --theme-ribbon-separator: var(--theme-border-light);
+  /* Neutraal grijs: `docbar` #E9E9EC en `frame` #F4F4F5 sinds v2026.45.0, zie boven. */
+  --theme-docbar-bg: var(--oa-docbar);
+  --theme-file-tab-bg: var(--oa-accent);
+  --theme-file-tab-hover: var(--oa-accent-hover);
+  --theme-titlebar-bg: var(--oa-frame);
+  /* Alpha zoals main: `hover` (#F2F2F3) is op #F4F4F5 niet te zien. */
   --theme-titlebar-btn-hover: rgba(54, 54, 62, 0.08);
   --theme-titlebar-btn-active: rgba(54, 54, 62, 0.14);
-  /* Soft Depth — schaduw-tokens, neutraal (zinc-900) i.p.v. blauwgrijs. */
-  --shadow-card: 0 1px 2px rgba(24, 24, 27, 0.06), 0 6px 18px rgba(24, 24, 27, 0.10);
-  --shadow-pop: 0 8px 28px rgba(24, 24, 27, 0.20);
+  --shadow-card: var(--oa-shadow-panel);
+  --shadow-pop: var(--oa-shadow-popup);
   --shadow-glow: 0 2px 10px rgba(217, 119, 6, 0.40);
 
-  /* Issue #94: zie dark hierboven — zelfde rolkleur-conventie, driving hier donkerder (sterker
-     op een lichte achtergrond). */
+  /* Eigen OPS-waarden (geen token): alpha van Deep Forge, zodat ze op elke laag gelijk blijven. */
+  --theme-grid-weekend: rgba(54, 54, 62, 0.05);
+  --theme-grid-week-band: rgba(54, 54, 62, 0.03);
+  --theme-grid-summary-bg: rgba(54, 54, 62, 0.06);
+  /* Iets dieper dan --color-task-milestone (#7C3AED) voor AA op de kaart. */
+  --theme-grid-milestone-text: #6D28D9;
+  /* Spelingband: donkerder groen dan --color-task-float, 3,8:1 op de witte kaart. */
+  --theme-bar-float: #059669;
+  /* Samenvattingsbalk: het merk-leisteen; expliciet, want het donkere `:root`-blok zet een lichtere. */
+  --theme-bar-summary: #475569;
+  /* Issue #94: zie donker; driving hier donkerder (sterker op een lichte ondergrond). */
   --relation-predecessor: #B45309;
   --relation-predecessor-driving: #92400E;
   --relation-successor: #6D28D9;
   --relation-successor-driving: #5B21B6;
-
-  color-scheme: light;
 }
 
 /* High Contrast theme — accessibility (WCAG AAA, niet brand-bound) */
@@ -1611,7 +1670,7 @@ button.task-grid-relation-reference {
        critical          #FF6B6B   7.13
        normal            #60A5FA   7.79
        milestone         #D9A6FF  10.23
-       baseline          #9CA3AF   7.80
+       baseline          #FFFFFF  19.80  (actieve baseline, #741: hier de lichtste van de drie)
      De taakbalk tekent deze tinten effen en maakt het voltooide deel grijs (`doneBarTones` in
      themePalette.ts); een aparte voortgangsvar is daardoor niet nodig.
      REIKWIJDTE, expliciet: deze vars sturen uitsluitend de CANVAS-renderers (Gantt, histogram,
@@ -1626,9 +1685,16 @@ button.task-grid-relation-reference {
   --theme-bar-critical: #FF6B6B;
   --theme-bar-normal: #60A5FA;
   --theme-bar-milestone: #D9A6FF;
-  --theme-bar-baseline: #9CA3AF;
-  /* Issue #391: vergelijkingsbaselines, hoog contrast: cyaan-300 en fuchsia-300. */
-  --theme-bar-baseline-compare-1: #67E8F9;
+  /* Issue #741, besluiten Ethan 2026-11-02: de actieve baseline valt het meest op, dus hier is hij
+     het lichtst; de vergelijkingen worden stap voor stap donkerder. Gemeten (CIELAB L*; contrast
+     op #0a0a0a / op normaal-balk #60A5FA / op het grijs van een voltooide balk #DAE2EC):
+       actief          #FFFFFF  L* 100.0  19.80 / 2.54 / 1.31
+       vergelijking 2  #F0ABFC  L*  78.9  11.25 / 1.45 / 1.35  (fuchsia-300)
+       vergelijking 1  #06B6D4  L*  68.2   8.15 / 1.05 / 1.86  (cyaan-500)
+     Stappen 21.1 en 10.7 L*. Elke lijn haalt de 7:1 van dit thema op de kaart; het lagere
+     balkcontrast is aanvaard, want de strook ligt los onder de balk. */
+  --theme-bar-baseline: #FFFFFF;
+  --theme-bar-baseline-compare-1: #06B6D4;
   --theme-bar-baseline-compare-2: #F0ABFC;
   /* Kritieke-pad-tekst: helder rood, >=4.5:1 op #0a0a0a/#000 (7.1–7.6:1). */
   --theme-critical-text: #FF6B6B;
@@ -1639,6 +1705,9 @@ button.task-grid-relation-reference {
   --theme-ribbon-bg: linear-gradient(to bottom, #141414 0%, #0a0a0a 100%);
   --theme-ribbon-tab-bg: linear-gradient(to bottom, #141414 0%, #0d0d0d 100%);
   --theme-ribbon-content-bg: #0a0a0a;
+  --theme-ribbon-separator: var(--theme-border-light);
+  /* De documentbalk hield hier de tint van de linttabs. */
+  --theme-docbar-bg: linear-gradient(to bottom, #141414 0%, #0d0d0d 100%);
   --theme-file-tab-bg: #ffff00;
   --theme-file-tab-hover: #ffcc00;
   --theme-titlebar-bg: linear-gradient(to bottom, #141414 0%, #0a0a0a 100%);
@@ -1809,7 +1878,9 @@ body {
 /* Issue #46 (slot): iconen die een RICHTING aanwijzen (de chevrons en het paneel-glyph in de
    rechter-rail) moeten in RTL meespiegelen — daar staat de rail links, dus "de rail wegklappen"
    wijst de andere kant op. Zelfde truc als `.ops-icon-rail` in Ribbon.css, maar dan bruikbaar
-   buiten de ribbon. Uitsluitend voor richtingsiconen; nooit voor iconen met tekst of een cijfer. */
+   buiten de ribbon. Uitsluitend voor richtingsiconen; nooit voor iconen met tekst of een cijfer.
+   Ook: terug, vorige/volgende resource, ongedaan maken/opnieuw, in- en uitspringen en de punthaak van een
+   ingeklapte rij. Die spiegelen ook in Material en in Compose (`AutoMirrored`). */
 [dir="rtl"] .ops-icon-inline-flip {
   transform: scaleX(-1);
 }
@@ -1879,6 +1950,36 @@ body {
    mag de portal ook voor hit-testing boven de Gantt liggen; de knop sluit hem zelf bij mouseleave. */
 .duration-unit-tooltip {
   pointer-events: auto;
+}
+
+/* Issue #989: voorgangers en opvolgers als twee aparte lijsten, elk met een eigen kop. De twee
+   kolommen staan naast elkaar zodra de sectie breed genoeg is (elke kolom moet dan minstens
+   ~11rem kwijt kunnen aan de vaste bedieningskolommen van een rij); op een smalle rail stapelen
+   ze onder elkaar. */
+.dependency-cols {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.5rem;
+  align-items: start;
+}
+
+@container (max-width: 22rem) {
+  .dependency-col { grid-column: 1 / -1; }
+}
+
+.dependency-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.dependency-col-head {
+  font-size: var(--text-small);
+  line-height: 1rem;
+  font-weight: 600;
+  color: var(--theme-text-secondary);
 }
 
 /* Issue #65: alleen de WBS-kolom veert mee; de overige kolommen blijven over alle regels gelijk.
@@ -2047,6 +2148,48 @@ body {
   overflow-wrap: anywhere;
 }
 
+/* Kop van Afhankelijkheden met de pijlen naar voorganger en opvolger (issue #888): zo loop je de
+   keten af, bij meerdere relaties langs de sturende. */
+.dependency-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem;
+}
+
+.dependency-step {
+  display: flex;
+  gap: 2px;
+}
+
+.dependency-step-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: var(--radius-sm);
+  color: var(--theme-text-dim);
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.dependency-step-button:hover:not(:disabled) {
+  background: var(--theme-hover);
+  color: var(--theme-text);
+}
+
+.dependency-step-button:focus-visible {
+  outline: 2px solid var(--theme-text);
+  outline-offset: 1px;
+}
+
+.dependency-step-button:disabled {
+  color: var(--theme-text-muted);
+  opacity: 0.5;
+  cursor: default;
+}
+
 /* Relatie toevoegen vanuit het eigenschappenpaneel (2026-09). De conceptrij hergebruikt bewust
    `.dependency-row` voor type/lag/bevestigen, zodat hij exact onder de bestaande relaties uitlijnt
    — ook in de smalle container-query-variant. Alleen de kop (richting + zoekveld) staat erboven,
@@ -2095,8 +2238,9 @@ body {
   width: 6.5rem;
 }
 
-/* De trefferlijst zweeft boven de rest van het paneel: hij mag de conceptrij en de knoppen
-   eronder niet verspringen terwijl er getypt wordt. */
+/* De trefferlijst staat sinds #888 in de conceptrij, onder het zoekveld: met de muis vink je meerdere
+   taken aan, en de knop om ze vast te leggen moet daarbij bereikbaar blijven. Een zwevende lijst lag
+   over die knop heen. */
 .dependency-draft-search {
   position: relative;
   flex: 1 1 auto;
@@ -2104,10 +2248,6 @@ body {
 }
 
 .dependency-draft-options {
-  position: absolute;
-  inset-inline: 0;
-  top: calc(100% + 2px);
-  z-index: var(--z-dropdown);
   max-height: 12rem;
   overflow-y: auto;
   margin: 0;
@@ -2120,7 +2260,9 @@ body {
 }
 
 .dependency-draft-option {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 4px;
   width: 100%;
   padding: 2px 4px;
   border-radius: var(--radius-sm);
@@ -2136,6 +2278,52 @@ body {
 .dependency-draft-option:hover,
 [data-ops-dependency-highlighted].dependency-draft-option {
   background: color-mix(in srgb, var(--theme-accent) 18%, transparent);
+}
+
+.dependency-draft-check {
+  display: flex;
+  flex: none;
+  width: 10px;
+}
+
+/* De aangevinkte taken als labels met een kruisje (#888). */
+.dependency-draft-picked {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dependency-draft-chip {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  padding: 0 2px 0 4px;
+  border: 1px solid var(--theme-border-light);
+  border-radius: var(--radius-sm);
+  background: var(--theme-surface-elevated);
+  font-size: var(--text-small);
+}
+
+.dependency-draft-chip button {
+  display: flex;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  color: var(--theme-text-muted);
+  cursor: pointer;
+}
+
+.dependency-draft-chip button:hover {
+  background: var(--theme-hover);
+  color: var(--theme-text);
+}
+
+.dependency-draft-chip button:focus-visible {
+  outline: 2px solid var(--theme-text);
+  outline-offset: 1px;
 }
 
 
@@ -2155,12 +2343,21 @@ body {
   pointer-events: none;   /* de stapel zelf vangt geen klikken … */
 }
 
+/* Een melding over de planning zelf (#742) staat rechtsonder, in RTL linksonder. */
+.ops-toast-stack--end {
+  left: auto;
+  transform: none;
+  inset-inline-end: var(--sp-6);
+  align-items: flex-end;
+}
+
 .ops-toast {
   pointer-events: auto;   /* … de losse melding wél (tekst selecteren, links, het kruisje) */
   position: relative;     /* anker voor het kruisje */
   background: var(--error);
   color: #ffffff;
   padding: var(--sp-3) var(--sp-6);
+  padding-inline-start: calc(var(--sp-4) + 16px + var(--sp-2)); /* ruimte voor het statusicoon */
   padding-inline-end: calc(var(--sp-6) + 20px); /* ruimte voor het kruisje, ook in RTL */
   border-radius: var(--radius-md);
   font-family: var(--font-body);
@@ -2169,6 +2366,14 @@ body {
   box-shadow: var(--shadow-lg);
   max-width: min(500px, 100%);
   animation: toast-in 0.3s ease-out;
+}
+
+/* Het statusicoon vóór de tekst (info of fout), zodat het verschil ook zonder kleur te zien is. Het staat op de
+   eerste tekstregel: regelhoogte 1,4 × 12 px is ongeveer 17 px, het icoon 16 px. */
+.ops-toast-icon {
+  position: absolute;
+  inset-block-start: var(--sp-3);
+  inset-inline-start: var(--sp-4);
 }
 
 /* Het kruisje rechtsboven (in RTL linksboven via inset-inline-end): de enige manier om een melding
@@ -2244,6 +2449,11 @@ body {
   font-size: var(--text-body);
 }
 
+.ops-toast-actions {
+  display: flex;
+  gap: var(--sp-3);
+}
+
 @keyframes toast-in {
   from {
     opacity: 0;
@@ -2253,6 +2463,50 @@ body {
     opacity: 1;
     transform: translateY(0);
   }
+}
+
+/* Slepen en neerzetten (issue #771): de laag over het hele venster zolang er een bestand boven de app
+   hangt. Licht grijs in het lichte thema (de werkruimtekleur, geen crème; Ethan, 7 november 2026),
+   de donkere werkruimte in het donkere thema; hoog contrast volgt via dezelfde tokens. Boven alles,
+   ook de rondleiding (9997): tijdens een sleep is dit het enige wat telt. De laag zelf vangt de
+   sleep-events; de kaart niet, zodat er geen extra dragenter/dragleave tussen laag en kaart ontstaat. */
+.file-drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9998;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--sp-6);
+  background: color-mix(in srgb, var(--theme-bg) 80%, transparent);
+  backdrop-filter: blur(2px);
+}
+
+/* Het neerzetvlak: een gestippelde accentrand rondom, binnen de rand van het venster. */
+.file-drop-overlay::before {
+  content: '';
+  position: absolute;
+  inset: var(--sp-4);
+  border: 2px dashed var(--theme-accent);
+  border-radius: var(--radius-lg);
+  pointer-events: none;
+}
+
+.file-drop-overlay-card {
+  position: relative;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-2);
+  max-width: min(360px, 100%);
+  padding: var(--sp-6) calc(var(--sp-6) * 1.5);
+  background: var(--theme-surface);
+  color: var(--theme-text);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-pop);
+  text-align: center;
 }
 
 /* Onbepaalde voortgangsbalk (update-download zonder bekende totale grootte).
@@ -2293,7 +2547,7 @@ body {
   padding: var(--sp-3) var(--sp-6);
   font-family: var(--font-body);
   font-size: var(--text-body);
-  font-weight: 600;
+  font-weight: 400;
   border-radius: var(--radius-md);
   border: none;
   cursor: pointer;
@@ -2308,6 +2562,7 @@ body {
 .btn--lg  { padding: var(--sp-4) var(--sp-8); font-size: var(--text-large); }
 
 .btn--primary {
+  font-weight: 600;
   background: var(--theme-accent);
   color: var(--theme-accent-on);
 }
@@ -2362,8 +2617,10 @@ body {
 
 /* Inputs (DESIGN-SYSTEM.md §3.2) */
 /* Gekleurd mededelingsblok (eigenaarsvoorkeur "info in gekleurde blokken", gebruikstest #170 E5).
-   OPS-vormtaal: het vlak blijft neutraal; kleur zit in een smalle accentbalk en het icoon. Tint
-   per variant via `--ops-note-accent` (standaard de accentkleur; `--warning` = amber tekstkleur). */
+   OPS-vormtaal: het vlak blijft neutraal; kleur zit in een smalle accentbalk. Tint per variant via
+   `--ops-note-accent` (standaard de accentkleur; `--warning` = amber tekstkleur). Het icoon krijgt die tint
+   niet: grijs is de basis en oranje het accent, dus het houdt de grijze tekstkleur of zijn eigen statuskleur
+   (Blueprint `docs/iconen.md`, "Grijs en oranje"; review van Sol op #765, ronde 2). */
 .ops-note {
   display: flex;
   align-items: flex-start;
@@ -2380,7 +2637,6 @@ body {
 .ops-note > svg {
   flex-shrink: 0;
   margin-top: 1px;
-  color: var(--ops-note-accent, var(--theme-accent));
 }
 .ops-note--warning {
   --ops-note-accent: var(--theme-warning-text);
@@ -2400,6 +2656,35 @@ body {
   flex-direction: column;
   gap: var(--sp-1);
   min-width: 0;
+}
+
+/* Label "Experimenteel" achter een exportkeuze (Backstage-kaart en lintlijst): klein en rustig,
+   een dunne rand (`--theme-border`) en tekst in de kleur van de beschrijvingstekst, geen vlakke
+   accentkleur (eigenaar, 2026-10-29). Tekst `--theme-text-dim`: contrast 6,9 (licht) en 6,7 (donker)
+   op de kaart; `--theme-text-muted` haalde in donker maar 3,4. */
+.ops-experimental-badge {
+  display: inline-block;
+  margin-inline-start: var(--sp-2);
+  padding: 0 6px;
+  border: 1px solid var(--theme-border);
+  border-radius: var(--radius-sm);
+  color: var(--theme-text-dim);
+  font-size: var(--text-caption);
+  font-weight: 600;
+  line-height: 1.5;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+/* Hint onder een exportkeuze als het project met een ander profiel rekent (`ExportProfileHint`):
+   een eigen regel in de kleur van de beschrijvingstekst, iets kleiner. */
+.ops-export-profile-hint {
+  display: block;
+  margin-top: var(--sp-1);
+  max-width: 34em;
+  color: var(--theme-text-dim);
+  font-size: var(--text-caption);
+  line-height: 1.4;
+  white-space: normal;
 }
 
 .input {
@@ -2627,4 +2912,75 @@ input[type="checkbox"]:focus-visible {
 input[type="checkbox"]:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+/* ============================================================================
+   Uniforme schuifjes (check Ethan 9-11-2026, Rapport-tabblad) — ÉÉN stijl voor ALLE
+   `input[type="range"]` in de app, net als de vinkjes hierboven. De eigen tekening van de browser
+   zette in een donker thema een lichte rand om de hele baan, ook om het oranje deel ("waarom zit de
+   witte rand ook om het oranje heen"). Nu: een smalle baan in de randkleur van een veld, zonder rand,
+   en een effen knop in het accent. Geen gevuld deel: Chromium en WebKit kennen daar geen eigen
+   onderdeel voor, en zo ziet het schuifje er in de browser en in de desktopapp hetzelfde uit.
+   ============================================================================ */
+/* Alleen buiten geforceerde systeemkleuren: daar tekent de browser het schuifje zelf, met baan, knop en
+   focusrand in systeemkleuren. Met `appearance: none` bleef er dan niets zichtbaars over (review r6). */
+@media (forced-colors: none) {
+  input[type="range"] {
+    appearance: none;
+    -webkit-appearance: none;
+    height: 16px;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 4px;
+    border: none;
+    border-radius: 2px;
+    background: var(--theme-control-border);
+  }
+  input[type="range"]::-moz-range-track {
+    height: 4px;
+    border: none;
+    border-radius: 2px;
+    background: var(--theme-control-border);
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    margin-top: -5px;
+    border: none;
+    border-radius: 50%;
+    background: var(--theme-accent);
+    transition: box-shadow 0.12s ease;
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    border: none;
+    border-radius: 50%;
+    background: var(--theme-accent);
+  }
+  input[type="range"]:hover::-webkit-slider-thumb {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--theme-accent) 20%, transparent);
+  }
+  input[type="range"]:hover::-moz-range-thumb {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--theme-accent) 20%, transparent);
+  }
+  input[type="range"]:focus-visible {
+    outline: none;
+  }
+  input[type="range"]:focus-visible::-webkit-slider-thumb {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--theme-accent) 30%, transparent);
+  }
+  input[type="range"]:focus-visible::-moz-range-thumb {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--theme-accent) 30%, transparent);
+  }
+  input[type="range"]:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
 }

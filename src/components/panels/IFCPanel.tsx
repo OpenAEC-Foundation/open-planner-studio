@@ -3,6 +3,7 @@ import { useAppStore } from '@/state/appStore';
 import { useTranslation } from 'react-i18next';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readIFCWithXerReconstruction } from '@/services/formatRegistry';
+import { ifcSaveBlocked } from '@/state/ifcForeignGuard';
 import { withXerArchiveIssueNotice } from '@/state/xerArchiveIssueNotice';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { buildImportLabels } from '@/i18n/importLabels';
@@ -20,28 +21,26 @@ export function IFCPanel() {
   const customFieldDefs = useAppStore(s => s.customFieldDefs);
   const customTaskTypes = useAppStore(s => s.customTaskTypes);
   const resourceCalendars = useAppStore(s => s.calendars);
-  // Baselines/activeBaselineId meesturen — anders schrijft dit paneel stil ONVOLLEDIGE IFC
-  // (baselines verloren bij genereren/kopiëren vanuit de IFC-tab).
   const baselines = useAppStore(s => s.baselines);
   const activeBaselineId = useAppStore(s => s.activeBaselineId);
   const comparedBaselineIds = useAppStore(s => s.comparedBaselineIds);
-  // In de modus "datums zoals opgeslagen" schrijft de writer `$` op
-  // de niet-vastgelegde assen — ook hier, anders toont/kopieert dit paneel de terugvallen als waarden.
   const recordedDates = useAppStore(s => s.recordedDates);
   const datesAsRecorded = useAppStore(s => s.datesAsRecorded);
   const minuteModelPending = useAppStore(s => s.minuteModelPending);
-  // Bewaarde GlobalIds uit het ingelezen bestand; zonder deze kreeg Toepassen overal hash-GlobalIds.
   const ifcGlobalIds = useAppStore(s => s.ifcGlobalIds);
+  const ifcLiteralCalendarIds = useAppStore(s => s.ifcLiteralCalendarIds);
+  const ifcSource = useAppStore(s => s.ifcSource);
   const applyProjectEdit = useAppStore(s => s.applyProjectEdit);
-  const notify = useAppStore(s => s.notify);  // het ene meldingenkanaal, geen alert()
+  const foreignContent = useAppStore(s => ifcSaveBlocked(s));
+  const notify = useAppStore(s => s.notify);
 
   const generated = useMemo(() => {
     return writeIFC(buildWriteIFCInput({
       project, calendar, tasks, sequences, resources, assignments,
       activityCodeTypes, customFieldDefs, customTaskTypes, calendars: resourceCalendars, baselines, activeBaselineId, comparedBaselineIds,
-      recordedDates, datesAsRecorded, minuteModelPending, ifcGlobalIds,
-    }));
-  }, [project, calendar, tasks, sequences, resources, assignments, activityCodeTypes, customFieldDefs, customTaskTypes, resourceCalendars, baselines, activeBaselineId, comparedBaselineIds, recordedDates, datesAsRecorded, minuteModelPending, ifcGlobalIds]);
+      recordedDates, datesAsRecorded, minuteModelPending, ifcGlobalIds, ifcLiteralCalendarIds, ifcSource,
+    }, 'planOnly'));
+  }, [project, calendar, tasks, sequences, resources, assignments, activityCodeTypes, customFieldDefs, customTaskTypes, resourceCalendars, baselines, activeBaselineId, comparedBaselineIds, recordedDates, datesAsRecorded, minuteModelPending, ifcGlobalIds, ifcLiteralCalendarIds, ifcSource]);
 
   const [content, setContent] = useState(generated);
   const [dirty, setDirty] = useState(false);
@@ -50,24 +49,21 @@ export function IFCPanel() {
     const ifc = writeIFC(buildWriteIFCInput({
       project, calendar, tasks, sequences, resources, assignments,
       activityCodeTypes, customFieldDefs, customTaskTypes, calendars: resourceCalendars, baselines, activeBaselineId, comparedBaselineIds,
-      recordedDates, datesAsRecorded, minuteModelPending, ifcGlobalIds,
-    }));
+      recordedDates, datesAsRecorded, minuteModelPending, ifcGlobalIds, ifcLiteralCalendarIds, ifcSource,
+    }, 'planOnly'));
     setContent(ifc);
     setDirty(false);
-  }, [project, calendar, tasks, sequences, resources, assignments, activityCodeTypes, customFieldDefs, customTaskTypes, resourceCalendars, baselines, activeBaselineId, comparedBaselineIds, recordedDates, datesAsRecorded, minuteModelPending, ifcGlobalIds]);
+  }, [project, calendar, tasks, sequences, resources, assignments, activityCodeTypes, customFieldDefs, customTaskTypes, resourceCalendars, baselines, activeBaselineId, comparedBaselineIds, recordedDates, datesAsRecorded, minuteModelPending, ifcGlobalIds, ifcLiteralCalendarIds, ifcSource]);
 
   const handleApply = useCallback(() => {
     void (async () => {
       try {
         const data = await readIFCWithXerReconstruction(content, buildImportLabels(tCommon));
-        // Eén documentbewerking: doorrekenen, undo en viewstart in dezelfde publicatie.
         applyProjectEdit(data, { viewStartDate: data.project.startDate });
         setDirty(false);
-        // Een onbruikbaar XER-bronarchief is weggelaten — nooit stil.
         const archiveNotice = withXerArchiveIssueNotice(undefined, [data.xerArchiveIssue]);
         if (archiveNotice) notify(archiveNotice);
       } catch (err) {
-        // Via het gecentraliseerde meldingenkanaal, geen alert().
         notify({
           severity: 'error',
           messageKey: 'notifications.ifcParseFailed',
@@ -85,7 +81,6 @@ export function IFCPanel() {
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden bg-surface">
-      {/* Toolbar */}
       <div className="flex items-center gap-2 px-3 py-2 bg-surface-alt" style={{ borderBottom: '1px solid var(--theme-border)' }}>
         <span
           className="text-small leading-4 font-bold uppercase"
@@ -103,7 +98,7 @@ export function IFCPanel() {
         </button>
         <button
           onClick={handleApply}
-          disabled={!dirty}
+          disabled={!dirty || foreignContent}
           className="px-3 py-1 text-small leading-4 bg-green-600 text-white hover:bg-green-700 disabled:opacity-40"
           style={{ borderRadius: 'var(--radius-md)' }}
         >
@@ -119,7 +114,6 @@ export function IFCPanel() {
         <span className="!text-small" style={{ color: 'var(--theme-text-muted)' }}>{lineCount} {t('ifc.lines')}</span>
       </div>
 
-      {/* Editor */}
       <div className="flex-1 overflow-hidden relative">
         <textarea
           value={content}

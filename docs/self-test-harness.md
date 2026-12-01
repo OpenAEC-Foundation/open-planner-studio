@@ -34,8 +34,8 @@ De runner reserveert een afzonderlijke browserpoort per worktree, start en stopt
 Chromium headless shell met één worker en nul retries. Een gerichte run geeft argumenten door, bv.
 `npm run test:browser -- tests/browser/gantt-drag-undo.spec.ts` of
 `npm run test:browser -- --grep "documentwissel"`. Bij falen staan screenshot en trace in
-`test-results/` en het HTML-rapport in `playwright-report/`; de gedeelde CI-, live- en release-gates
-uploaden deze mappen als foutartefact.
+`test-results/` en het HTML-rapport in `playwright-report/`; de CI uploadt deze mappen als
+foutartefact.
 
 De scheidslijn is bindend: klikken, typen, slepen, scrollen, taal kiezen en documenttabs wisselen
 gebeurt met echte muis-, toetsenbord- en DOM-events. `window.__OPS__` mag vooraf deterministische
@@ -219,6 +219,8 @@ hij `ready.json`. Op Linux is `appDataDir` = `~/.local/share/org.openaec.planner
      `tests/mcp/realApp/run-real-app.ts` dat `runtime.json` verdwijnt (`docs/mcp-ontdekking.md`)
    - `mcpConnection` — poort, token en status van de MCP-bridge (`{ port, token, status, aiMode }`); zo verbindt
      `tests/mcp/realApp/run-real-app.ts` een externe client met de echte bridge
+   - `log` `{channel}` — de regels van één kanaal uit het app-log (`appLog`), als tekst; dev-only. Zo ziet
+     `tests/mcp/realApp/run-real-app.ts` welke weg een opslag naar een nieuwe naam nam (kanaal `nieuweNaam`)
 3. Paden moeten binnen de fs-scope vallen (appData of home; zie `src-tauri/capabilities/default.json`).
 
 Voorbeeld:
@@ -232,6 +234,7 @@ beschikbaar (`roundTrip` werkt ook in Tier 1; `saveToPath`/`openFromPath` alleen
 
 ### Wat het bewust niet doet
 De native OS-picker aanklikken — die zit buiten de webview. Standaardpraktijk: omzeilen met een vast pad.
+Buiten een dev-bouw starten, ook niet in de benchmarkbouw met `VITE_OPS_BENCH_BRIDGE=1`: zie `docs/adr/1090-dev-brug-bestandskanaal-alleen-in-een-dev-bouw.md`.
 
 ### (Toekomst) echte desktop-UI-automatisering
 Moet ooit gerenderd webview-gedrag in de echte shell geautomatiseerd worden (géén native dialoog), dan is

@@ -17,19 +17,22 @@
 // een kale Escape-entry zonder `when` de presentatie-afsluiting nooit meer bereiken.
 
 import { useAppStore } from '@/state/appStore';
+import { milestoneGroups } from '@/engine/renderer/milestoneGroups';
 import type { ParseKeys } from 'i18next';
 import type { UIState } from '@/state/slices/types';
-import { isBlockingDialogOpen } from '@/state/blockingDialogs';
+import { isBlockingDialogOpen, otherDocumentAutoSaveQuestion } from '@/state/blockingDialogs';
 import type { AppState } from '@/state/appStore';
-import { isAnyDialogOpen } from '@/hooks/useDialogKeys';
-import { isBackstageLeaveGuardActive, leaveBackstageGuarded } from '@/components/backstage/backstageLeaveGuard';
+import { isBlockedByDialog } from '@/state/dialogStack';
+import { isBackstageLeaveGuardActive, leaveBackstageGuarded } from '@/state/backstageLeaveGuard';
 // DOM-vrij en JSX-vrij bij constructie (zie de kop van dat bestand): de anker- en weergaveregels
 // voor nieuwe taken wonen daar zodat sneltoets, menu, lintknop én regressiebatterij letterlijk
 // dezelfde functie draaien.
 import { insertTaskRelativeToScope, addTaskNearSelection } from '@/state/taskInsertActions';
 import { computeScrollToDate } from '@/utils/ganttViewport';
 // De acties die het lint EN het toetsenbord delen, staan één keer gedefinieerd.
-import { COMMANDS } from '@/state/commands';
+import { COMMANDS, isCommandEnabled } from '@/state/commands';
+import { linkTasksInChain, selectionInView } from '@/state/relationActions';
+import { isTaskListInView } from '@/state/ganttVisibility';
 import i18n from '@/i18n/config';
 import { isTauri } from '@/utils/platform';
 
@@ -57,6 +60,11 @@ export interface ShortcutDef {
   skipPreventDefault?: boolean;
 }
 
+/** Dezelfde invoer- en actiepoort voor toetsenbord en native menu. */
+export function canRunShortcut(entry: ShortcutDef, typing: boolean): boolean {
+  return !entry.displayOnly && (!typing || !!entry.allowInInput) && (!entry.when || entry.when());
+}
+
 /** Zie `isBlockingDialogOpen` (`state/blockingDialogs.ts`); zonder argument leest hij de app-store. */
 export function hasBlockingDialogOpen(ui: UIState = useAppStore.getState().ui): boolean {
   return isBlockingDialogOpen(ui);
@@ -71,7 +79,7 @@ export function hasBlockingDialogOpen(ui: UIState = useAppStore.getState().ui): 
  * benoemt wélke dialoog blokkeert en tegen een meegegeven (eventueel headless) `ui` evalueert.
  */
 export function isShortcutBlockedByDialog(): boolean {
-  return hasBlockingDialogOpen() || isAnyDialogOpen();
+  return isBlockedByDialog(useAppStore.getState().ui);
 }
 
 /**
@@ -79,10 +87,14 @@ export function isShortcutBlockedByDialog(): boolean {
  * uitgevoerde handeling. Intussen voert GEEN globale app-sneltoets iets uit (ook F5/Ctrl+S niet),
  * ook wanneer de startvraag tijdelijk voor Help verborgen is. Dezelfde pending-poort schermt de
  * achtergrondbediening in de shell af; de vraag en Help houden hun eigen toetsen.
- * Andere dialogen behouden hun bestaande toetscontract.
+ * Andere dialogen behouden hun bestaande toetscontract. Ook "Wordt nog opgeslagen…" (#804 stap 3)
+ * zet alles stil: afsluiten of sluiten wacht, en niets mag de ronde intussen laten veranderen. En de laatste fase van
+ * afsluiten (`appClosing`): het venster gaat weg, er wordt niets meer opgeslagen.
  */
-export function isGlobalShortcutFrozen(ui: UIState = useAppStore.getState().ui): boolean {
-  return ui.pendingActualStartQuestion !== null || ui.pendingPhaseAssignmentQuestion !== null;
+export function isGlobalShortcutFrozen(ui: UIState = useAppStore.getState().ui, savingDocumentId?: string): boolean {
+  return ui.pendingActualStartQuestion !== null || ui.pendingPhaseAssignmentQuestion !== null || ui.pendingPlanOnlyQuestion !== null
+    || (ui.pendingForeignChangesQuestion !== null && !otherDocumentAutoSaveQuestion(ui, savingDocumentId))
+    || ui.savingBeforeClose || ui.appClosing;
 }
 
 /**
@@ -103,26 +115,24 @@ export function isDocumentLeaveBlocked(): boolean {
  */
 function isEditShortcutBlocked(): boolean {
   const ui = useAppStore.getState().ui;
-  return isAnyDialogOpen() || hasBlockingDialogOpen({ ...ui, presentationMode: false });
+  return isBlockedByDialog({ ...ui, presentationMode: false });
 }
 
-/**
- * Delete/Backspace/Ctrl+C/Ctrl+V werken alleen als de planning in beeld is. In Backstage (tabblad
- * `file`), op de tabbladen Rapport en IFC en onder het VOLLEDIGE resourcepaneel staat de takenlijst
- * niet in beeld; daar verwijderde Delete met de focus op bv. *Terug*, *Exporteer PDF* of de lintknop
- * *Resources* een taak die de gebruiker niet zag, en ving Ctrl+C het kopiëren van gidstekst weg.
- * Ctrl+Z blijft daar wel werken (Projectinstellingen in Backstage leunt erop). De presentatie toont
- * altijd de Gantt.
- *
- * Bewust niet `isGanttWorkspaceVisible` (`state/ganttVisibility.ts`): die is ook `false` op het
- * tabblad Tabel, en daar staat de takenlijst juist wél in beeld. Wel dezelfde paneelregel: een
- * gedockt resourcepaneel deelt de werkruimte met de planning, een volledig paneel vervangt hem.
- */
+function canDeleteFromKeyboard(): boolean {
+  return !isEditShortcutBlocked() && isCommandEnabled(COMMANDS.delete, useAppStore.getState());
+}
+
+/** Zie `isTaskListInView` (`state/ganttVisibility.ts`), gedeeld met het lint. */
 function isTaskListOutOfView(): boolean {
-  const ui = useAppStore.getState().ui;
-  if (ui.presentationMode) return false;
-  if (ui.showResourcePanel && !ui.resourcePanelDocked) return true;
-  return ui.activeRibbonTab === 'file' || ui.activeRibbonTab === 'report' || ui.activeRibbonTab === 'ifc';
+  return !isTaskListInView(useAppStore.getState().ui);
+}
+
+/** De ene taak waarop F2 en Alt+↑/↓ werken: de eerste gekozen. Niets als die een ruitje deelt met andere
+ *  mijlpalen op dezelfde dag (#868): één lid daarvan bedien je na uitklappen, anders kiest de sneltoets er
+ *  willekeurig één. */
+function singleTarget(store: AppState): string | undefined {
+  const id = store.selectedTaskIds[0];
+  return id && !milestoneGroups(store.viewRows).has(id) ? id : undefined;
 }
 
 function hasSelection(): boolean {
@@ -159,6 +169,8 @@ const documentSwitchShortcuts: ShortcutDef[] = Array.from({ length: 9 }, (_, i) 
   };
 });
 
+export const SAVE_COMBO: ShortcutCombo = { key: 's', mod: true };
+
 export const SHORTCUTS: ShortcutDef[] = [
   // --- Bestand ---
   {
@@ -168,11 +180,11 @@ export const SHORTCUTS: ShortcutDef[] = [
     // Zelfde tekst als de "Bereken"-ribbonknop (F5 doet exact dat).
     labelKey: 'menu:ribbon.calculate',
     allowInInput: true,
-    run: (store) => store.runCPM(),
+    run: (store) => store.recalculate(),
   },
   {
     id: 'file.save',
-    combo: { key: 's', mod: true },
+    combo: SAVE_COMBO,
     category: 'file',
     labelKey: 'menu:ribbon.save',
     allowInInput: true,
@@ -288,7 +300,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     combo: { key: 'Delete' },
     category: 'edit',
     labelKey: 'context.delete',
-    when: () => hasSelection() && !isEditShortcutBlocked() && !isTaskListOutOfView(),
+    when: canDeleteFromKeyboard,
     run: COMMANDS.delete.run,
   },
   {
@@ -296,7 +308,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     combo: { key: 'Backspace' },
     category: 'edit',
     labelKey: 'context.delete',
-    when: () => hasSelection() && !isEditShortcutBlocked() && !isTaskListOutOfView(),
+    when: canDeleteFromKeyboard,
     run: COMMANDS.delete.run,
   },
   // Let op volgorde: MOET na `view.exitFullscreen` staan (zie bestandskop).
@@ -306,6 +318,9 @@ export const SHORTCUTS: ShortcutDef[] = [
     category: 'edit',
     labelKey: 'shortcuts.edit.deselect',
     skipPreventDefault: true, // geen e.preventDefault() voor de gewone Escape
+    // Fixronde 1 van #1008: dezelfde blokkering als de knoppen van de sluitvraag. Anders verborg Escape de vraag terwijl
+    // haar opslag liep, en kon een nieuwe bewerking samen met het tabblad verdwijnen.
+    when: () => !useAppStore.getState().ui.closeQuestionSaving,
     run: (store) => {
       store.deselectAll();
       store.setUI({
@@ -415,7 +430,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     labelKey: 'shortcuts.structure.moveUp',
     when: () => hasSelection() && !isShortcutBlockedByDialog(),
     run: (store) => {
-      const id = store.selectedTaskIds[0];
+      const id = singleTarget(store);
       if (id) store.reorderSibling(id, 'up');
     },
   },
@@ -426,7 +441,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     labelKey: 'shortcuts.structure.moveDown',
     when: () => hasSelection() && !isShortcutBlockedByDialog(),
     run: (store) => {
-      const id = store.selectedTaskIds[0];
+      const id = singleTarget(store);
       if (id) store.reorderSibling(id, 'down');
     },
   },
@@ -437,7 +452,7 @@ export const SHORTCUTS: ShortcutDef[] = [
     labelKey: 'context.edit',
     when: () => hasSelection() && !isShortcutBlockedByDialog(),
     run: (store) => {
-      const id = store.selectedTaskIds[0];
+      const id = singleTarget(store);
       if (id) store.setUI({ showTaskDialog: true, editingTaskId: id });
     },
   },
@@ -448,6 +463,20 @@ export const SHORTCUTS: ShortcutDef[] = [
     labelKey: 'shortcuts.edit.selectAll',
     when: () => !isShortcutBlockedByDialog(),
     run: (store) => store.selectAllTasks(),
+  },
+  {
+    // Issue #1000: zoals Ctrl+F2 in MS Project. Koppelt de selectie als keten (Eind-Start), in de
+    // volgorde op het scherm — dezelfde functie als "Geselecteerde taken koppelen" in het lint.
+    id: 'edit.linkSelected',
+    combo: { key: 'F2', mod: true },
+    category: 'edit',
+    labelKey: 'shortcuts.edit.linkSelected',
+    // Zelfde poorten als Delete: niet in een dialoog en alleen met de takenlijst in beeld, anders
+    // koppelt hij een selectie die de planner niet ziet (review #1004, vanuit Rapport).
+    // En alleen als de hele selectie in beeld staat: een weggefilterde taak hoort niet in de keten.
+    when: () => useAppStore.getState().selectedTaskIds.length >= 2 && !isEditShortcutBlocked() && !isTaskListOutOfView()
+      && selectionInView(useAppStore.getState()),
+    run: (store) => { linkTasksInChain(store.selectedTaskIds); },
   },
 
   // --- Weergave: zoom (Ctrl+=/-) + rapport-navigatie + sneltoetsen-overzicht ---

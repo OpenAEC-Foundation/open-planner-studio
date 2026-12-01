@@ -1,8 +1,3972 @@
 {
   "schema": 1,
   "product": "open-planner-studio",
-  "generated": "2026-10-24T15:04:26.522Z",
+  "generated": "2026-11-23T07:35:10.437Z",
   "releases": [
+    {
+      "version": "2026.48.0",
+      "tag": "v2026.48.0",
+      "stats": {
+        "daysSincePrevious": 6,
+        "commitsSincePrevious": 761,
+        "addedCodeLines": 39118
+      },
+      "highlights": {
+        "nl": {
+          "primary": {
+            "category": "RELATIES",
+            "title": "Koppel taken als in MS Project en P6",
+            "description": "Ctrl+F2 koppelt de selectie in de volgorde van de lijst; het rechtsklikmenu wijst voorgangers of opvolgers toe.",
+            "icon": "relations",
+            "docsId": "howto-relaties-leggen"
+          },
+          "secondary": [
+            {
+              "category": "DATUMS",
+              "title": "Kies datums in een kalender",
+              "description": "Datumvelden en datumcellen in de tabel openen een kalender met weeknummers.",
+              "icon": "tasks"
+            },
+            {
+              "category": "INSTELLINGEN",
+              "title": "Vind elke instelling",
+              "description": "Zoeken, acht groepen, plaatjes en terugzetten per gewijzigde instelling.",
+              "icon": "examples"
+            },
+            {
+              "category": "GANTT",
+              "title": "Vouw mijlpalen tot één regel",
+              "description": "Mijlpalen onder elkaar klappen in; eigen werkcategorieën krijgen een eigen kleur.",
+              "icon": "tasks"
+            },
+            {
+              "category": "OPSLAAN",
+              "title": "Opslaan op de achtergrond",
+              "description": "De statusbalk toont de opslagstand en sluiten wacht op een lopende opslag.",
+              "icon": "import"
+            }
+          ]
+        },
+        "en": {
+          "primary": {
+            "category": "DEPENDENCIES",
+            "title": "Link tasks as in MS Project and P6",
+            "description": "Ctrl+F2 links the selection in list order; the right-click menu assigns predecessors or successors.",
+            "icon": "relations",
+            "docsId": "howto-relaties-leggen"
+          },
+          "secondary": [
+            {
+              "category": "DATES",
+              "title": "Pick dates from a calendar",
+              "description": "Date fields and date cells in the table open a calendar with week numbers.",
+              "icon": "tasks"
+            },
+            {
+              "category": "SETTINGS",
+              "title": "Find every setting",
+              "description": "Search, eight groups, pictures and a reset for each changed setting.",
+              "icon": "examples"
+            },
+            {
+              "category": "GANTT",
+              "title": "Fold milestones into one row",
+              "description": "Milestone series collapse, and custom work categories get their own colour.",
+              "icon": "tasks"
+            },
+            {
+              "category": "SAVING",
+              "title": "Save in the background",
+              "description": "The status bar shows the save state, and closing waits for a running save.",
+              "icon": "import"
+            }
+          ]
+        },
+        "fr": {
+          "primary": {
+            "category": "RELATIONS",
+            "title": "Liez les tâches comme dans MS Project et P6",
+            "description": "Ctrl+F2 lie la sélection dans l’ordre de la liste ; le menu contextuel affecte prédécesseurs ou successeurs.",
+            "icon": "relations",
+            "docsId": "howto-relaties-leggen"
+          },
+          "secondary": [
+            {
+              "category": "DATES",
+              "title": "Choisissez les dates dans un calendrier",
+              "description": "Les champs de date et les cellules du tableau ouvrent un calendrier avec numéros de semaine.",
+              "icon": "tasks"
+            },
+            {
+              "category": "PARAMÈTRES",
+              "title": "Trouvez chaque paramètre",
+              "description": "Recherche, huit groupes, images et réinitialisation de chaque paramètre modifié.",
+              "icon": "examples"
+            },
+            {
+              "category": "GANTT",
+              "title": "Regroupez les jalons sur une ligne",
+              "description": "Les séries de jalons se replient et les catégories de travail personnalisées ont leur propre couleur.",
+              "icon": "tasks"
+            },
+            {
+              "category": "ENREGISTREMENT",
+              "title": "Enregistrez en arrière-plan",
+              "description": "La barre d’état indique l’enregistrement et la fermeture attend qu’il soit terminé.",
+              "icon": "import"
+            }
+          ]
+        },
+        "de": {
+          "primary": {
+            "category": "BEZIEHUNGEN",
+            "title": "Vorgänge wie in MS Project und P6 verknüpfen",
+            "description": "Strg+F2 verknüpft die Auswahl in Listenreihenfolge; das Kontextmenü weist Vorgänger oder Nachfolger zu.",
+            "icon": "relations",
+            "docsId": "howto-relaties-leggen"
+          },
+          "secondary": [
+            {
+              "category": "KALENDER",
+              "title": "Daten im Kalender wählen",
+              "description": "Datumsfelder und Tabellenzellen öffnen einen Kalender mit Kalenderwochen.",
+              "icon": "tasks"
+            },
+            {
+              "category": "EINSTELLUNGEN",
+              "title": "Jede Einstellung finden",
+              "description": "Suche, acht Gruppen, Bilder und Zurücksetzen für jede geänderte Einstellung.",
+              "icon": "examples"
+            },
+            {
+              "category": "GANTT",
+              "title": "Meilensteine in einer Zeile",
+              "description": "Meilensteinreihen lassen sich einklappen, eigene Arbeitskategorien erhalten eine eigene Farbe.",
+              "icon": "tasks"
+            },
+            {
+              "category": "SPEICHERN",
+              "title": "Im Hintergrund speichern",
+              "description": "Die Statusleiste zeigt den Speicherstand, und Schließen wartet auf laufendes Speichern.",
+              "icon": "import"
+            }
+          ]
+        },
+        "es": {
+          "primary": {
+            "category": "RELACIONES",
+            "title": "Vincule tareas como en MS Project y P6",
+            "description": "Ctrl+F2 vincula la selección en el orden de la lista; el menú contextual asigna predecesoras o sucesoras.",
+            "icon": "relations",
+            "docsId": "howto-relaties-leggen"
+          },
+          "secondary": [
+            {
+              "category": "FECHAS",
+              "title": "Elija fechas en un calendario",
+              "description": "Los campos de fecha y las celdas de la tabla abren un calendario con números de semana.",
+              "icon": "tasks"
+            },
+            {
+              "category": "CONFIGURACIÓN",
+              "title": "Encuentre cada ajuste",
+              "description": "Búsqueda, ocho grupos, imágenes y restablecimiento de cada ajuste modificado.",
+              "icon": "examples"
+            },
+            {
+              "category": "GANTT",
+              "title": "Agrupe hitos en una fila",
+              "description": "Las series de hitos se contraen y las categorías de trabajo propias tienen su propio color.",
+              "icon": "tasks"
+            },
+            {
+              "category": "GUARDADO",
+              "title": "Guarde en segundo plano",
+              "description": "La barra de estado muestra el guardado y el cierre espera a que termine.",
+              "icon": "import"
+            }
+          ]
+        },
+        "zh": {
+          "primary": {
+            "category": "依赖关系",
+            "title": "像 MS Project 和 P6 一样链接任务",
+            "description": "Ctrl+F2 按列表顺序链接所选任务；右键菜单可指定前置或后续任务。",
+            "icon": "relations",
+            "docsId": "howto-relaties-leggen"
+          },
+          "secondary": [
+            {
+              "category": "日期",
+              "title": "从日历中选择日期",
+              "description": "日期字段和表格单元格可打开带周数的日历。",
+              "icon": "tasks"
+            },
+            {
+              "category": "设置",
+              "title": "找到每项设置",
+              "description": "搜索、八个分组、示意图，并可重置每项已更改的设置。",
+              "icon": "examples"
+            },
+            {
+              "category": "甘特图",
+              "title": "将里程碑折叠为一行",
+              "description": "连续的里程碑可以折叠，自定义工作类别拥有自己的颜色。",
+              "icon": "tasks"
+            },
+            {
+              "category": "保存",
+              "title": "在后台保存",
+              "description": "状态栏显示保存状态，关闭时会等待正在进行的保存。",
+              "icon": "import"
+            }
+          ]
+        },
+        "it": {
+          "primary": {
+            "category": "RELAZIONI",
+            "title": "Collegare i compiti come in MS Project e P6",
+            "description": "Ctrl+F2 collega la selezione nell’ordine dell’elenco; il menu contestuale assegna predecessori o successori.",
+            "icon": "relations",
+            "docsId": "howto-relaties-leggen"
+          },
+          "secondary": [
+            {
+              "category": "DATE",
+              "title": "Scegliere le date da un calendario",
+              "description": "Campi data e celle della tabella aprono un calendario con i numeri di settimana.",
+              "icon": "tasks"
+            },
+            {
+              "category": "IMPOSTAZIONI",
+              "title": "Trovare ogni impostazione",
+              "description": "Ricerca, otto gruppi, immagini e ripristino di ogni impostazione modificata.",
+              "icon": "examples"
+            },
+            {
+              "category": "GANTT",
+              "title": "Milestone su una sola riga",
+              "description": "Le serie di milestone si comprimono e le categorie di lavoro personalizzate hanno un proprio colore.",
+              "icon": "tasks"
+            },
+            {
+              "category": "SALVATAGGIO",
+              "title": "Salvare in background",
+              "description": "La barra di stato mostra il salvataggio e la chiusura attende che finisca.",
+              "icon": "import"
+            }
+          ]
+        },
+        "pt": {
+          "primary": {
+            "category": "RELAÇÕES",
+            "title": "Ligue tarefas como no MS Project e no P6",
+            "description": "Ctrl+F2 liga a seleção pela ordem da lista; o menu de contexto atribui predecessoras ou sucessoras.",
+            "icon": "relations",
+            "docsId": "howto-relaties-leggen"
+          },
+          "secondary": [
+            {
+              "category": "DATAS",
+              "title": "Escolha datas num calendário",
+              "description": "Os campos de data e as células da tabela abrem um calendário com números de semana.",
+              "icon": "tasks"
+            },
+            {
+              "category": "DEFINIÇÕES",
+              "title": "Encontre cada definição",
+              "description": "Pesquisa, oito grupos, imagens e reposição de cada definição alterada.",
+              "icon": "examples"
+            },
+            {
+              "category": "GANTT",
+              "title": "Agrupe marcos numa linha",
+              "description": "As séries de marcos recolhem-se e as categorias de trabalho próprias têm a sua cor.",
+              "icon": "tasks"
+            },
+            {
+              "category": "GRAVAÇÃO",
+              "title": "Guarde em segundo plano",
+              "description": "A barra de estado mostra a gravação e o fecho espera que termine.",
+              "icon": "import"
+            }
+          ]
+        },
+        "pl": {
+          "primary": {
+            "category": "RELACJE",
+            "title": "Łącz zadania jak w MS Project i P6",
+            "description": "Ctrl+F2 łączy zaznaczenie w kolejności listy; menu kontekstowe przypisuje poprzedników lub następników.",
+            "icon": "relations",
+            "docsId": "howto-relaties-leggen"
+          },
+          "secondary": [
+            {
+              "category": "DATY",
+              "title": "Wybieraj daty z kalendarza",
+              "description": "Pola dat i komórki tabeli otwierają kalendarz z numerami tygodni.",
+              "icon": "tasks"
+            },
+            {
+              "category": "USTAWIENIA",
+              "title": "Znajdź każde ustawienie",
+              "description": "Wyszukiwanie, osiem grup, ilustracje i reset każdego zmienionego ustawienia.",
+              "icon": "examples"
+            },
+            {
+              "category": "GANTT",
+              "title": "Kamienie milowe w jednym wierszu",
+              "description": "Serie kamieni milowych można zwinąć, a własne kategorie prac mają własny kolor.",
+              "icon": "tasks"
+            },
+            {
+              "category": "ZAPIS",
+              "title": "Zapisuj w tle",
+              "description": "Pasek stanu pokazuje stan zapisu, a zamykanie czeka na trwający zapis.",
+              "icon": "import"
+            }
+          ]
+        },
+        "tr": {
+          "primary": {
+            "category": "İLİŞKİLER",
+            "title": "Görevleri MS Project ve P6’daki gibi bağlayın",
+            "description": "Ctrl+F2 seçimi liste sırasıyla bağlar; sağ tık menüsü önceki veya sonraki görevleri atar.",
+            "icon": "relations",
+            "docsId": "howto-relaties-leggen"
+          },
+          "secondary": [
+            {
+              "category": "TARİHLER",
+              "title": "Tarihleri takvimden seçin",
+              "description": "Tarih alanları ve tablo hücreleri hafta numaralı bir takvim açar.",
+              "icon": "tasks"
+            },
+            {
+              "category": "AYARLAR",
+              "title": "Her ayarı bulun",
+              "description": "Arama, sekiz grup, görseller ve değişen her ayar için sıfırlama.",
+              "icon": "examples"
+            },
+            {
+              "category": "GANTT",
+              "title": "Kilometre taşlarını tek satırda toplayın",
+              "description": "Ardışık kilometre taşları daraltılır, özel iş kategorileri kendi rengini alır.",
+              "icon": "tasks"
+            },
+            {
+              "category": "KAYDETME",
+              "title": "Arka planda kaydedin",
+              "description": "Durum çubuğu kayıt durumunu gösterir, kapatma süren kaydı bekler.",
+              "icon": "import"
+            }
+          ]
+        },
+        "ar": {
+          "primary": {
+            "category": "العلاقات",
+            "title": "اربط المهام كما في MS Project وP6",
+            "description": "يربط Ctrl+F2 التحديد بترتيب القائمة، وتعيّن قائمة النقر بزر الماوس الأيمن المهام السابقة أو اللاحقة.",
+            "icon": "relations",
+            "docsId": "howto-relaties-leggen"
+          },
+          "secondary": [
+            {
+              "category": "التواريخ",
+              "title": "اختر التواريخ من تقويم",
+              "description": "تفتح حقول التاريخ وخلايا الجدول تقويمًا بأرقام الأسابيع.",
+              "icon": "tasks"
+            },
+            {
+              "category": "الإعدادات",
+              "title": "اعثر على كل إعداد",
+              "description": "بحث وثماني مجموعات وصور وإعادة تعيين لكل إعداد تم تغييره.",
+              "icon": "examples"
+            },
+            {
+              "category": "مخطط جانت",
+              "title": "اطوِ الأحداث الرئيسية في صف واحد",
+              "description": "تُطوى سلاسل الأحداث الرئيسية، وتحصل فئات العمل المخصصة على لونها الخاص.",
+              "icon": "tasks"
+            },
+            {
+              "category": "الحفظ",
+              "title": "احفظ في الخلفية",
+              "description": "يعرض شريط الحالة حالة الحفظ، وينتظر الإغلاق انتهاء الحفظ الجاري.",
+              "icon": "import"
+            }
+          ]
+        },
+        "ja": {
+          "primary": {
+            "category": "依存関係",
+            "title": "MS Project や P6 のようにタスクをリンク",
+            "description": "Ctrl+F2 で選択をリスト順にリンク。右クリックメニューで先行・後続タスクを割り当て。",
+            "icon": "relations",
+            "docsId": "howto-relaties-leggen"
+          },
+          "secondary": [
+            {
+              "category": "日付",
+              "title": "カレンダーで日付を選択",
+              "description": "日付フィールドと表のセルから週番号付きのカレンダーを開けます。",
+              "icon": "tasks"
+            },
+            {
+              "category": "設定",
+              "title": "すべての設定を見つける",
+              "description": "検索、8つのグループ、図解、変更した設定ごとのリセット。",
+              "icon": "examples"
+            },
+            {
+              "category": "ガント",
+              "title": "マイルストーンを1行に",
+              "description": "連続するマイルストーンを折りたたみ、独自の作業カテゴリに専用の色を付けます。",
+              "icon": "tasks"
+            },
+            {
+              "category": "保存",
+              "title": "バックグラウンドで保存",
+              "description": "ステータスバーに保存状態を表示し、閉じる操作は保存の完了を待ちます。",
+              "icon": "import"
+            }
+          ]
+        },
+        "ko": {
+          "primary": {
+            "category": "관계",
+            "title": "MS Project와 P6처럼 작업 연결",
+            "description": "Ctrl+F2로 선택 항목을 목록 순서대로 연결하고, 오른쪽 클릭 메뉴로 선행·후행 작업을 지정합니다.",
+            "icon": "relations",
+            "docsId": "howto-relaties-leggen"
+          },
+          "secondary": [
+            {
+              "category": "날짜",
+              "title": "달력에서 날짜 선택",
+              "description": "날짜 필드와 표 셀에서 주 번호가 있는 달력을 엽니다.",
+              "icon": "tasks"
+            },
+            {
+              "category": "설정",
+              "title": "모든 설정 찾기",
+              "description": "검색, 여덟 개 그룹, 그림, 변경한 설정마다 초기화.",
+              "icon": "examples"
+            },
+            {
+              "category": "간트",
+              "title": "마일스톤을 한 줄로",
+              "description": "연속된 마일스톤을 접고, 사용자 작업 범주마다 고유한 색을 씁니다.",
+              "icon": "tasks"
+            },
+            {
+              "category": "저장",
+              "title": "백그라운드에서 저장",
+              "description": "상태 표시줄에 저장 상태가 보이고, 닫기는 진행 중인 저장을 기다립니다.",
+              "icon": "import"
+            }
+          ]
+        },
+        "fa": {
+          "primary": {
+            "category": "روابط",
+            "title": "فعالیت‌ها را مانند MS Project و P6 پیوند دهید",
+            "description": "Ctrl+F2 انتخاب را به ترتیب فهرست پیوند می‌دهد؛ منوی راست‌کلیک پیش‌نیاز یا پس‌نیاز تعیین می‌کند.",
+            "icon": "relations",
+            "docsId": "howto-relaties-leggen"
+          },
+          "secondary": [
+            {
+              "category": "تاریخ‌ها",
+              "title": "تاریخ را از تقویم انتخاب کنید",
+              "description": "فیلدهای تاریخ و خانه‌های جدول تقویمی با شماره هفته باز می‌کنند.",
+              "icon": "tasks"
+            },
+            {
+              "category": "تنظیمات",
+              "title": "هر تنظیمی را پیدا کنید",
+              "description": "جست‌وجو، هشت گروه، تصویر و بازنشانی هر تنظیم تغییرکرده.",
+              "icon": "examples"
+            },
+            {
+              "category": "گانت",
+              "title": "نقاط عطف را در یک ردیف جمع کنید",
+              "description": "سری نقاط عطف جمع می‌شود و دسته‌های کاری سفارشی رنگ خود را می‌گیرند.",
+              "icon": "tasks"
+            },
+            {
+              "category": "ذخیره",
+              "title": "ذخیره در پس‌زمینه",
+              "description": "نوار وضعیت وضعیت ذخیره را نشان می‌دهد و بستن منتظر پایان ذخیره می‌ماند.",
+              "icon": "import"
+            }
+          ]
+        },
+        "ru": {
+          "primary": {
+            "category": "СВЯЗИ",
+            "title": "Связывайте задачи как в MS Project и P6",
+            "description": "Ctrl+F2 связывает выделенное в порядке списка; контекстное меню назначает предшественников или последователей.",
+            "icon": "relations",
+            "docsId": "howto-relaties-leggen"
+          },
+          "secondary": [
+            {
+              "category": "ДАТЫ",
+              "title": "Выбирайте даты в календаре",
+              "description": "Поля дат и ячейки таблицы открывают календарь с номерами недель.",
+              "icon": "tasks"
+            },
+            {
+              "category": "НАСТРОЙКИ",
+              "title": "Находите любую настройку",
+              "description": "Поиск, восемь групп, иллюстрации и сброс каждой изменённой настройки.",
+              "icon": "examples"
+            },
+            {
+              "category": "ГАНТ",
+              "title": "Вехи в одной строке",
+              "description": "Серии вех сворачиваются, а свои категории работ получают собственный цвет.",
+              "icon": "tasks"
+            },
+            {
+              "category": "СОХРАНЕНИЕ",
+              "title": "Сохранение в фоне",
+              "description": "Строка состояния показывает сохранение, а закрытие ждёт его завершения.",
+              "icon": "import"
+            }
+          ]
+        },
+        "uk": {
+          "primary": {
+            "category": "ЗВ’ЯЗКИ",
+            "title": "Пов’язуйте завдання як у MS Project і P6",
+            "description": "Ctrl+F2 пов’язує виділене в порядку списку; контекстне меню призначає попередників або наступників.",
+            "icon": "relations",
+            "docsId": "howto-relaties-leggen"
+          },
+          "secondary": [
+            {
+              "category": "ДАТИ",
+              "title": "Вибирайте дати в календарі",
+              "description": "Поля дат і клітинки таблиці відкривають календар із номерами тижнів.",
+              "icon": "tasks"
+            },
+            {
+              "category": "НАЛАШТУВАННЯ",
+              "title": "Знаходьте будь-яке налаштування",
+              "description": "Пошук, вісім груп, ілюстрації та скидання кожного зміненого налаштування.",
+              "icon": "examples"
+            },
+            {
+              "category": "ҐАНТ",
+              "title": "Віхи в одному рядку",
+              "description": "Серії віх згортаються, а власні категорії робіт мають власний колір.",
+              "icon": "tasks"
+            },
+            {
+              "category": "ЗБЕРЕЖЕННЯ",
+              "title": "Збереження у фоні",
+              "description": "Рядок стану показує збереження, а закриття чекає на його завершення.",
+              "icon": "import"
+            }
+          ]
+        },
+        "cs": {
+          "primary": {
+            "category": "VAZBY",
+            "title": "Propojujte úkoly jako v MS Project a P6",
+            "description": "Ctrl+F2 propojí výběr v pořadí seznamu; místní nabídka přiřadí předchůdce nebo následníky.",
+            "icon": "relations",
+            "docsId": "howto-relaties-leggen"
+          },
+          "secondary": [
+            {
+              "category": "DATUMY",
+              "title": "Vybírejte data v kalendáři",
+              "description": "Datová pole a buňky tabulky otevírají kalendář s čísly týdnů.",
+              "icon": "tasks"
+            },
+            {
+              "category": "NASTAVENÍ",
+              "title": "Najděte každé nastavení",
+              "description": "Hledání, osm skupin, obrázky a obnovení každého změněného nastavení.",
+              "icon": "examples"
+            },
+            {
+              "category": "GANTT",
+              "title": "Milníky na jednom řádku",
+              "description": "Řady milníků lze sbalit a vlastní kategorie prací mají vlastní barvu.",
+              "icon": "tasks"
+            },
+            {
+              "category": "UKLÁDÁNÍ",
+              "title": "Ukládání na pozadí",
+              "description": "Stavový řádek ukazuje stav uložení a zavření čeká na jeho dokončení.",
+              "icon": "import"
+            }
+          ]
+        },
+        "sk": {
+          "primary": {
+            "category": "VÄZBY",
+            "title": "Prepájajte úlohy ako v MS Project a P6",
+            "description": "Ctrl+F2 prepojí výber v poradí zoznamu; kontextová ponuka priradí predchodcov alebo nasledovníkov.",
+            "icon": "relations",
+            "docsId": "howto-relaties-leggen"
+          },
+          "secondary": [
+            {
+              "category": "DÁTUMY",
+              "title": "Vyberajte dátumy v kalendári",
+              "description": "Dátumové polia a bunky tabuľky otvárajú kalendár s číslami týždňov.",
+              "icon": "tasks"
+            },
+            {
+              "category": "NASTAVENIA",
+              "title": "Nájdite každé nastavenie",
+              "description": "Vyhľadávanie, osem skupín, obrázky a obnovenie každého zmeneného nastavenia.",
+              "icon": "examples"
+            },
+            {
+              "category": "GANTT",
+              "title": "Míľniky v jednom riadku",
+              "description": "Rady míľnikov sa dajú zbaliť a vlastné kategórie prác majú vlastnú farbu.",
+              "icon": "tasks"
+            },
+            {
+              "category": "UKLADANIE",
+              "title": "Ukladanie na pozadí",
+              "description": "Stavový riadok ukazuje stav uloženia a zatvorenie čaká na jeho dokončenie.",
+              "icon": "import"
+            }
+          ]
+        },
+        "sr": {
+          "primary": {
+            "category": "ВЕЗЕ",
+            "title": "Повежите задатке као у MS Project и P6",
+            "description": "Ctrl+F2 повезује избор редоследом листе; контекстни мени додељује претходнике или следбенике.",
+            "icon": "relations",
+            "docsId": "howto-relaties-leggen"
+          },
+          "secondary": [
+            {
+              "category": "ДАТУМИ",
+              "title": "Бирајте датуме у календару",
+              "description": "Поља за датум и ћелије табеле отварају календар са бројевима недеља.",
+              "icon": "tasks"
+            },
+            {
+              "category": "ПОДЕШАВАЊА",
+              "title": "Пронађите свако подешавање",
+              "description": "Претрага, осам група, слике и враћање сваког промењеног подешавања.",
+              "icon": "examples"
+            },
+            {
+              "category": "ГАНТ",
+              "title": "Прекретнице у једном реду",
+              "description": "Низови прекретница се скупљају, а сопствене категорије радова добијају своју боју.",
+              "icon": "tasks"
+            },
+            {
+              "category": "ЧУВАЊЕ",
+              "title": "Чување у позадини",
+              "description": "Статусна трака приказује стање чувања, а затварање чека да се оно заврши.",
+              "icon": "import"
+            }
+          ]
+        },
+        "hr": {
+          "primary": {
+            "category": "VEZE",
+            "title": "Povežite zadatke kao u MS Projectu i P6",
+            "description": "Ctrl+F2 povezuje odabir redoslijedom popisa; kontekstni izbornik dodjeljuje prethodnike ili sljedbenike.",
+            "icon": "relations",
+            "docsId": "howto-relaties-leggen"
+          },
+          "secondary": [
+            {
+              "category": "DATUMI",
+              "title": "Birajte datume u kalendaru",
+              "description": "Polja datuma i ćelije tablice otvaraju kalendar s brojevima tjedana.",
+              "icon": "tasks"
+            },
+            {
+              "category": "POSTAVKE",
+              "title": "Pronađite svaku postavku",
+              "description": "Pretraživanje, osam grupa, slike i vraćanje svake promijenjene postavke.",
+              "icon": "examples"
+            },
+            {
+              "category": "GANTT",
+              "title": "Prekretnice u jednom retku",
+              "description": "Nizovi prekretnica se sažimaju, a vlastite kategorije radova dobivaju svoju boju.",
+              "icon": "tasks"
+            },
+            {
+              "category": "SPREMANJE",
+              "title": "Spremanje u pozadini",
+              "description": "Traka stanja prikazuje spremanje, a zatvaranje čeka da ono završi.",
+              "icon": "import"
+            }
+          ]
+        },
+        "bg": {
+          "primary": {
+            "category": "ВРЪЗКИ",
+            "title": "Свързвайте задачи като в MS Project и P6",
+            "description": "Ctrl+F2 свързва избраното по реда в списъка; контекстното меню задава предходни или следващи задачи.",
+            "icon": "relations",
+            "docsId": "howto-relaties-leggen"
+          },
+          "secondary": [
+            {
+              "category": "ДАТИ",
+              "title": "Избирайте дати от календар",
+              "description": "Полетата за дата и клетките в таблицата отварят календар с номера на седмиците.",
+              "icon": "tasks"
+            },
+            {
+              "category": "НАСТРОЙКИ",
+              "title": "Намерете всяка настройка",
+              "description": "Търсене, осем групи, илюстрации и нулиране на всяка променена настройка.",
+              "icon": "examples"
+            },
+            {
+              "category": "ГАНТ",
+              "title": "Етапи на един ред",
+              "description": "Поредици от етапи се свиват, а собствените категории работи получават свой цвят.",
+              "icon": "tasks"
+            },
+            {
+              "category": "ЗАПИСВАНЕ",
+              "title": "Записване във фонов режим",
+              "description": "Лентата на състоянието показва записа, а затварянето изчаква той да приключи.",
+              "icon": "import"
+            }
+          ]
+        },
+        "hu": {
+          "primary": {
+            "category": "KAPCSOLATOK",
+            "title": "Kapcsolja a feladatokat, mint az MS Projectben és a P6-ban",
+            "description": "A Ctrl+F2 a lista sorrendjében kapcsolja a kijelölést; a helyi menü elődöt vagy utódot rendel hozzá.",
+            "icon": "relations",
+            "docsId": "howto-relaties-leggen"
+          },
+          "secondary": [
+            {
+              "category": "DÁTUMOK",
+              "title": "Válasszon dátumot naptárból",
+              "description": "A dátummezők és a táblázatcellák hétszámokat mutató naptárt nyitnak.",
+              "icon": "tasks"
+            },
+            {
+              "category": "BEÁLLÍTÁSOK",
+              "title": "Találjon meg minden beállítást",
+              "description": "Keresés, nyolc csoport, ábrák és visszaállítás minden módosított beállításnál.",
+              "icon": "examples"
+            },
+            {
+              "category": "GANTT",
+              "title": "Mérföldkövek egy sorban",
+              "description": "A mérföldkősorozatok összecsukhatók, a saját munkakategóriák saját színt kapnak.",
+              "icon": "tasks"
+            },
+            {
+              "category": "MENTÉS",
+              "title": "Mentés a háttérben",
+              "description": "Az állapotsor mutatja a mentést, a bezárás pedig megvárja a folyamatban lévő mentést.",
+              "icon": "import"
+            }
+          ]
+        },
+        "ro": {
+          "primary": {
+            "category": "RELAȚII",
+            "title": "Legați sarcinile ca în MS Project și P6",
+            "description": "Ctrl+F2 leagă selecția în ordinea listei; meniul contextual atribuie predecesori sau succesori.",
+            "icon": "relations",
+            "docsId": "howto-relaties-leggen"
+          },
+          "secondary": [
+            {
+              "category": "CALENDAR",
+              "title": "Alegeți datele dintr-un calendar",
+              "description": "Câmpurile de dată și celulele tabelului deschid un calendar cu numerele săptămânilor.",
+              "icon": "tasks"
+            },
+            {
+              "category": "SETĂRI",
+              "title": "Găsiți orice setare",
+              "description": "Căutare, opt grupuri, imagini și resetare pentru fiecare setare modificată.",
+              "icon": "examples"
+            },
+            {
+              "category": "GANTT",
+              "title": "Jaloane pe un singur rând",
+              "description": "Seriile de jaloane se restrâng, iar categoriile de lucru proprii au culoarea lor.",
+              "icon": "tasks"
+            },
+            {
+              "category": "SALVARE",
+              "title": "Salvare în fundal",
+              "description": "Bara de stare arată salvarea, iar închiderea așteaptă terminarea ei.",
+              "icon": "import"
+            }
+          ]
+        },
+        "sv": {
+          "primary": {
+            "category": "SAMBAND",
+            "title": "Koppla aktiviteter som i MS Project och P6",
+            "description": "Ctrl+F2 kopplar markeringen i listans ordning; snabbmenyn tilldelar föregångare eller efterföljare.",
+            "icon": "relations",
+            "docsId": "howto-relaties-leggen"
+          },
+          "secondary": [
+            {
+              "category": "DATUM",
+              "title": "Välj datum i en kalender",
+              "description": "Datumfält och tabellceller öppnar en kalender med veckonummer.",
+              "icon": "tasks"
+            },
+            {
+              "category": "INSTÄLLNINGAR",
+              "title": "Hitta varje inställning",
+              "description": "Sökning, åtta grupper, bilder och återställning av varje ändrad inställning.",
+              "icon": "examples"
+            },
+            {
+              "category": "GANTT",
+              "title": "Milstolpar på en rad",
+              "description": "Serier av milstolpar fälls ihop och egna arbetskategorier får egen färg.",
+              "icon": "tasks"
+            },
+            {
+              "category": "SPARANDE",
+              "title": "Spara i bakgrunden",
+              "description": "Statusfältet visar sparläget och stängning väntar på pågående sparande.",
+              "icon": "import"
+            }
+          ]
+        },
+        "nb": {
+          "primary": {
+            "category": "AVHENGIGHETER",
+            "title": "Koble aktiviteter som i MS Project og P6",
+            "description": "Ctrl+F2 kobler utvalget i listens rekkefølge; høyreklikkmenyen tildeler forgjengere eller etterfølgere.",
+            "icon": "relations",
+            "docsId": "howto-relaties-leggen"
+          },
+          "secondary": [
+            {
+              "category": "DATOER",
+              "title": "Velg datoer i en kalender",
+              "description": "Datofelt og tabellceller åpner en kalender med ukenumre.",
+              "icon": "tasks"
+            },
+            {
+              "category": "INNSTILLINGER",
+              "title": "Finn hver innstilling",
+              "description": "Søk, åtte grupper, bilder og tilbakestilling av hver endret innstilling.",
+              "icon": "examples"
+            },
+            {
+              "category": "GANTT",
+              "title": "Milepæler på én rad",
+              "description": "Serier av milepæler felles sammen, og egne arbeidskategorier får egen farge.",
+              "icon": "tasks"
+            },
+            {
+              "category": "LAGRING",
+              "title": "Lagre i bakgrunnen",
+              "description": "Statuslinjen viser lagringen, og lukking venter til pågående lagring er ferdig.",
+              "icon": "import"
+            }
+          ]
+        },
+        "da": {
+          "primary": {
+            "category": "RELATIONER",
+            "title": "Forbind opgaver som i MS Project og P6",
+            "description": "Ctrl+F2 forbinder markeringen i listens rækkefølge; højreklikmenuen tildeler forgængere eller efterfølgere.",
+            "icon": "relations",
+            "docsId": "howto-relaties-leggen"
+          },
+          "secondary": [
+            {
+              "category": "DATOER",
+              "title": "Vælg datoer i en kalender",
+              "description": "Datofelter og tabelceller åbner en kalender med ugenumre.",
+              "icon": "tasks"
+            },
+            {
+              "category": "INDSTILLINGER",
+              "title": "Find hver indstilling",
+              "description": "Søgning, otte grupper, billeder og nulstilling af hver ændret indstilling.",
+              "icon": "examples"
+            },
+            {
+              "category": "GANTT",
+              "title": "Milepæle på én række",
+              "description": "Serier af milepæle foldes sammen, og egne arbejdskategorier får deres egen farve.",
+              "icon": "tasks"
+            },
+            {
+              "category": "GEMNING",
+              "title": "Gem i baggrunden",
+              "description": "Statuslinjen viser, om der gemmes, og lukning venter, til gemningen er færdig.",
+              "icon": "import"
+            }
+          ]
+        },
+        "fi": {
+          "primary": {
+            "category": "RIIPPUVUUDET",
+            "title": "Linkitä tehtävät kuten MS Projectissa ja P6:ssa",
+            "description": "Ctrl+F2 linkittää valinnan luettelon järjestyksessä; pikavalikko määrittää edeltäjät tai seuraajat.",
+            "icon": "relations",
+            "docsId": "howto-relaties-leggen"
+          },
+          "secondary": [
+            {
+              "category": "PÄIVÄMÄÄRÄT",
+              "title": "Valitse päivämäärät kalenterista",
+              "description": "Päivämääräkentät ja taulukon solut avaavat kalenterin viikkonumeroineen.",
+              "icon": "tasks"
+            },
+            {
+              "category": "ASETUKSET",
+              "title": "Löydä jokainen asetus",
+              "description": "Haku, kahdeksan ryhmää, kuvat ja palautus jokaiselle muutetulle asetukselle.",
+              "icon": "examples"
+            },
+            {
+              "category": "GANTT",
+              "title": "Virstanpylväät yhdelle riville",
+              "description": "Virstanpylväiden sarjat voi tiivistää, ja omat työluokat saavat oman värinsä.",
+              "icon": "tasks"
+            },
+            {
+              "category": "TALLENNUS",
+              "title": "Tallenna taustalla",
+              "description": "Tilarivi näyttää tallennuksen tilan, ja sulkeminen odottaa käynnissä olevaa tallennusta.",
+              "icon": "import"
+            }
+          ]
+        },
+        "lo": {
+          "primary": {
+            "category": "ຄວາມສຳພັນ",
+            "title": "ເຊື່ອມວຽກຄືໃນ MS Project ແລະ P6",
+            "description": "Ctrl+F2 ເຊື່ອມວຽກທີ່ເລືອກຕາມລຳດັບລາຍການ; ເມນູຄລິກຂວາກຳນົດວຽກກ່ອນ ຫຼືວຽກຕໍ່ໄປ.",
+            "icon": "relations",
+            "docsId": "howto-relaties-leggen"
+          },
+          "secondary": [
+            {
+              "category": "ວັນທີ",
+              "title": "ເລືອກວັນທີຈາກປະຕິທິນ",
+              "description": "ຊ່ອງວັນທີ ແລະຕາລາງໃນຕາຕະລາງເປີດປະຕິທິນທີ່ມີເລກອາທິດ.",
+              "icon": "tasks"
+            },
+            {
+              "category": "ການຕັ້ງຄ່າ",
+              "title": "ຊອກຫາທຸກການຕັ້ງຄ່າ",
+              "description": "ຄົ້ນຫາ, ແປດກຸ່ມ, ຮູບພາບ ແລະການຕັ້ງຄືນສຳລັບທຸກການຕັ້ງຄ່າທີ່ປ່ຽນ.",
+              "icon": "examples"
+            },
+            {
+              "category": "GANTT",
+              "title": "ລວມໝາຍສຳຄັນເປັນແຖວດຽວ",
+              "description": "ຊຸດໝາຍສຳຄັນພັບໄດ້ ແລະປະເພດວຽກທີ່ສ້າງເອງມີສີຂອງຕົນ.",
+              "icon": "tasks"
+            },
+            {
+              "category": "ການບັນທຶກ",
+              "title": "ບັນທຶກໃນພື້ນຫຼັງ",
+              "description": "ແຖບສະຖານະສະແດງສະຖານະການບັນທຶກ ແລະການປິດຈະລໍຖ້າການບັນທຶກທີ່ກຳລັງເຮັດ.",
+              "icon": "import"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "version": "2026.47.0",
+      "tag": "v2026.47.0",
+      "stats": {
+        "daysSincePrevious": 7,
+        "commitsSincePrevious": 712,
+        "addedCodeLines": 86292
+      },
+      "highlights": {
+        "nl": {
+          "primary": {
+            "category": "RAPPORTEN",
+            "title": "Van planning naar papier",
+            "description": "Vijf stappen, layouts, datums bij balken en je eigen lettertype.",
+            "icon": "tasks",
+            "docsId": "howto-rapport-maken-en-afdrukken"
+          },
+          "secondary": [
+            {
+              "category": "KOSTEN",
+              "title": "Ken vaste bedragen toe",
+              "description": "Kostenresources zetten een bedrag op een taak of mijlpaal, zonder uren.",
+              "icon": "library"
+            },
+            {
+              "category": "RELATIES",
+              "title": "Bouw en volg de keten",
+              "description": "Voeg meerdere relaties tegelijk toe en spring naar voorgangers en opvolgers.",
+              "icon": "relations"
+            },
+            {
+              "category": "BEWERKEN",
+              "title": "Haal een taak uit de keten",
+              "description": "Dissolve verbindt de taken ervoor en erna opnieuw.",
+              "icon": "tasks"
+            },
+            {
+              "category": "BETROUWBAARHEID",
+              "title": "Bewaar tijden nauwkeuriger",
+              "description": "Verbeterde IFC-kalenders, taakselectie en kopiëren tussen planningen.",
+              "icon": "import"
+            }
+          ]
+        },
+        "en": {
+          "primary": {
+            "category": "REPORTS",
+            "title": "From schedule to paper",
+            "description": "Five steps, layouts, dates beside bars and your own font.",
+            "icon": "tasks",
+            "docsId": "howto-rapport-maken-en-afdrukken"
+          },
+          "secondary": [
+            {
+              "category": "COSTS",
+              "title": "Assign fixed amounts",
+              "description": "Cost resources put an amount on a task or milestone, without hours.",
+              "icon": "library"
+            },
+            {
+              "category": "DEPENDENCIES",
+              "title": "Build and follow the chain",
+              "description": "Add several relations together and jump to predecessors and successors.",
+              "icon": "relations"
+            },
+            {
+              "category": "EDITING",
+              "title": "Remove a task from the chain",
+              "description": "Dissolve reconnects the tasks before and after it.",
+              "icon": "tasks"
+            },
+            {
+              "category": "RELIABILITY",
+              "title": "Preserve times more accurately",
+              "description": "Improved IFC calendars, task selection and copying between schedules.",
+              "icon": "import"
+            }
+          ]
+        },
+        "fr": {
+          "primary": {
+            "category": "RAPPORTS",
+            "title": "Du planning au papier",
+            "description": "Cinq étapes, des mises en page, des dates près des barres et votre police.",
+            "icon": "tasks",
+            "docsId": "howto-rapport-maken-en-afdrukken"
+          },
+          "secondary": [
+            {
+              "category": "COÛTS",
+              "title": "Affectez des montants fixes",
+              "description": "Les ressources de coût portent un montant par tâche ou jalon, sans heures.",
+              "icon": "library"
+            },
+            {
+              "category": "RELATIONS",
+              "title": "Construisez et suivez la chaîne",
+              "description": "Ajoutez plusieurs relations et accédez aux prédécesseurs et successeurs.",
+              "icon": "relations"
+            },
+            {
+              "category": "MODIFICATION",
+              "title": "Retirez une tâche de la chaîne",
+              "description": "Dissolve relie à nouveau les tâches qui la précèdent et la suivent.",
+              "icon": "tasks"
+            },
+            {
+              "category": "FIABILITÉ",
+              "title": "Conservez mieux les horaires",
+              "description": "Calendriers IFC, sélection et copie entre plannings améliorés.",
+              "icon": "import"
+            }
+          ]
+        },
+        "de": {
+          "primary": {
+            "category": "BERICHTE",
+            "title": "Vom Terminplan aufs Papier",
+            "description": "Fünf Schritte, Layouts, Daten neben Balken und Ihre eigene Schrift.",
+            "icon": "tasks",
+            "docsId": "howto-rapport-maken-en-afdrukken"
+          },
+          "secondary": [
+            {
+              "category": "KOSTEN",
+              "title": "Feste Beträge zuweisen",
+              "description": "Kostenressourcen tragen Beträge an Vorgängen oder Meilensteinen, ohne Stunden.",
+              "icon": "library"
+            },
+            {
+              "category": "BEZIEHUNGEN",
+              "title": "Ketten aufbauen und verfolgen",
+              "description": "Mehrere Beziehungen hinzufügen und zu Vorgängern und Nachfolgern springen.",
+              "icon": "relations"
+            },
+            {
+              "category": "BEARBEITUNG",
+              "title": "Vorgänge aus der Kette entfernen",
+              "description": "Dissolve verbindet die Vorgänge davor und danach erneut.",
+              "icon": "tasks"
+            },
+            {
+              "category": "ZUVERLÄSSIGKEIT",
+              "title": "Zeiten genauer erhalten",
+              "description": "Verbesserte IFC-Kalender, Vorgangsauswahl und Kopien zwischen Terminplänen.",
+              "icon": "import"
+            }
+          ]
+        },
+        "es": {
+          "primary": {
+            "category": "INFORMES",
+            "title": "De la planificación al papel",
+            "description": "Cinco pasos, diseños, fechas junto a las barras y su propia fuente.",
+            "icon": "tasks",
+            "docsId": "howto-rapport-maken-en-afdrukken"
+          },
+          "secondary": [
+            {
+              "category": "COSTES",
+              "title": "Asigne importes fijos",
+              "description": "Los recursos de coste asignan un importe a tareas o hitos, sin horas.",
+              "icon": "library"
+            },
+            {
+              "category": "RELACIONES",
+              "title": "Construya y siga la cadena",
+              "description": "Añada varias relaciones y salte a predecesoras y sucesoras.",
+              "icon": "relations"
+            },
+            {
+              "category": "EDICIÓN",
+              "title": "Quite una tarea de la cadena",
+              "description": "Dissolve vuelve a conectar las tareas anteriores y posteriores.",
+              "icon": "tasks"
+            },
+            {
+              "category": "FIABILIDAD",
+              "title": "Conserve las horas con precisión",
+              "description": "Mejoras en calendarios IFC, selección y copia entre planificaciones.",
+              "icon": "import"
+            }
+          ]
+        },
+        "zh": {
+          "primary": {
+            "category": "报告",
+            "title": "从计划到纸张",
+            "description": "五个步骤、布局、条形旁的日期和自选字体。",
+            "icon": "tasks",
+            "docsId": "howto-rapport-maken-en-afdrukken"
+          },
+          "secondary": [
+            {
+              "category": "成本",
+              "title": "分配固定金额",
+              "description": "成本资源为任务或里程碑分配金额，不涉及工时。",
+              "icon": "library"
+            },
+            {
+              "category": "依赖关系",
+              "title": "建立并追踪任务链",
+              "description": "同时添加多个关系，并跳转到前置或后续任务。",
+              "icon": "relations"
+            },
+            {
+              "category": "编辑",
+              "title": "从任务链中移除任务",
+              "description": "Dissolve 会重新连接其前后的任务。",
+              "icon": "tasks"
+            },
+            {
+              "category": "可靠性",
+              "title": "更准确地保留时间",
+              "description": "改进 IFC 日历、任务选择和计划间的复制。",
+              "icon": "import"
+            }
+          ]
+        },
+        "it": {
+          "primary": {
+            "category": "RAPPORTI",
+            "title": "Dal piano alla carta",
+            "description": "Cinque passaggi, layout, date accanto alle barre e il proprio carattere.",
+            "icon": "tasks",
+            "docsId": "howto-rapport-maken-en-afdrukken"
+          },
+          "secondary": [
+            {
+              "category": "COSTI",
+              "title": "Assegnare importi fissi",
+              "description": "Le risorse di costo assegnano importi a compiti o milestone, senza ore.",
+              "icon": "library"
+            },
+            {
+              "category": "RELAZIONI",
+              "title": "Creare e seguire la catena",
+              "description": "Aggiungere più relazioni e passare ai predecessori e successori.",
+              "icon": "relations"
+            },
+            {
+              "category": "MODIFICA",
+              "title": "Togliere un compito dalla catena",
+              "description": "Dissolve ricollega i compiti precedenti e successivi.",
+              "icon": "tasks"
+            },
+            {
+              "category": "AFFIDABILITÀ",
+              "title": "Conservare meglio gli orari",
+              "description": "Migliorati calendari IFC, selezione e copia tra piani.",
+              "icon": "import"
+            }
+          ]
+        },
+        "pt": {
+          "primary": {
+            "category": "RELATÓRIOS",
+            "title": "Do planeamento ao papel",
+            "description": "Cinco passos, disposições, datas junto às barras e o seu tipo de letra.",
+            "icon": "tasks",
+            "docsId": "howto-rapport-maken-en-afdrukken"
+          },
+          "secondary": [
+            {
+              "category": "CUSTOS",
+              "title": "Atribua montantes fixos",
+              "description": "Os recursos de custo atribuem montantes a tarefas ou marcos, sem horas.",
+              "icon": "library"
+            },
+            {
+              "category": "RELAÇÕES",
+              "title": "Crie e siga a cadeia",
+              "description": "Adicione várias relações e passe às predecessoras e sucessoras.",
+              "icon": "relations"
+            },
+            {
+              "category": "EDIÇÃO",
+              "title": "Retire uma tarefa da cadeia",
+              "description": "Dissolve volta a ligar as tarefas anteriores e posteriores.",
+              "icon": "tasks"
+            },
+            {
+              "category": "FIABILIDADE",
+              "title": "Preserve os horários com precisão",
+              "description": "Melhorias nos calendários IFC, seleção e cópia entre planeamentos.",
+              "icon": "import"
+            }
+          ]
+        },
+        "pl": {
+          "primary": {
+            "category": "RAPORTY",
+            "title": "Z harmonogramu na papier",
+            "description": "Pięć kroków, układy, daty obok słupków i własna czcionka.",
+            "icon": "tasks",
+            "docsId": "howto-rapport-maken-en-afdrukken"
+          },
+          "secondary": [
+            {
+              "category": "KOSZTY",
+              "title": "Przypisuj stałe kwoty",
+              "description": "Zasoby kosztowe przypisują kwoty do zadań lub kamieni milowych, bez godzin.",
+              "icon": "library"
+            },
+            {
+              "category": "RELACJE",
+              "title": "Buduj i śledź łańcuch",
+              "description": "Dodawaj wiele relacji i przechodź do poprzedników i następników.",
+              "icon": "relations"
+            },
+            {
+              "category": "EDYCJA",
+              "title": "Usuń zadanie z łańcucha",
+              "description": "Dissolve ponownie łączy zadania przed nim i po nim.",
+              "icon": "tasks"
+            },
+            {
+              "category": "NIEZAWODNOŚĆ",
+              "title": "Dokładniej zachowuj godziny",
+              "description": "Ulepszone kalendarze IFC, wybór zadań i kopiowanie między harmonogramami.",
+              "icon": "import"
+            }
+          ]
+        },
+        "tr": {
+          "primary": {
+            "category": "RAPORLAR",
+            "title": "Plandan kâğıda",
+            "description": "Beş adım, düzenler, çubukların yanında tarihler ve kendi yazı tipiniz.",
+            "icon": "tasks",
+            "docsId": "howto-rapport-maken-en-afdrukken"
+          },
+          "secondary": [
+            {
+              "category": "MALİYETLER",
+              "title": "Sabit tutarlar atayın",
+              "description": "Maliyet kaynakları görevlere veya kilometre taşlarına saat olmadan tutar atar.",
+              "icon": "library"
+            },
+            {
+              "category": "İLİŞKİLER",
+              "title": "Zinciri kurun ve izleyin",
+              "description": "Birden çok ilişki ekleyin, önceki ve sonraki görevlere geçin.",
+              "icon": "relations"
+            },
+            {
+              "category": "DÜZENLEME",
+              "title": "Bir görevi zincirden çıkarın",
+              "description": "Dissolve öncesindeki ve sonrasındaki görevleri yeniden bağlar.",
+              "icon": "tasks"
+            },
+            {
+              "category": "GÜVENİLİRLİK",
+              "title": "Saatleri daha doğru koruyun",
+              "description": "IFC takvimleri, görev seçimi ve planlar arasında kopyalama iyileştirildi.",
+              "icon": "import"
+            }
+          ]
+        },
+        "ar": {
+          "primary": {
+            "category": "التقارير",
+            "title": "من الجدول إلى الورق",
+            "description": "خمس خطوات وتخطيطات وتواريخ بجانب الأشرطة وخطك الخاص.",
+            "icon": "tasks",
+            "docsId": "howto-rapport-maken-en-afdrukken"
+          },
+          "secondary": [
+            {
+              "category": "التكاليف",
+              "title": "عيّن مبالغ ثابتة",
+              "description": "تعيّن موارد التكلفة مبلغًا للمهمة أو للحدث الرئيسي دون ساعات.",
+              "icon": "library"
+            },
+            {
+              "category": "العلاقات",
+              "title": "أنشئ السلسلة وتتبعها",
+              "description": "أضف عدة علاقات معًا وانتقل إلى المهام السابقة واللاحقة.",
+              "icon": "relations"
+            },
+            {
+              "category": "التحرير",
+              "title": "أزل مهمة من السلسلة",
+              "description": "يعيد Dissolve ربط المهام التي تسبقها وتليها.",
+              "icon": "tasks"
+            },
+            {
+              "category": "الموثوقية",
+              "title": "احتفظ بالأوقات بدقة أكبر",
+              "description": "تحسين تقاويم IFC وتحديد المهام والنسخ بين الجداول.",
+              "icon": "import"
+            }
+          ]
+        },
+        "ja": {
+          "primary": {
+            "category": "レポート",
+            "title": "計画から紙面へ",
+            "description": "5つの手順、レイアウト、バー横の日付、独自のフォント。",
+            "icon": "tasks",
+            "docsId": "howto-rapport-maken-en-afdrukken"
+          },
+          "secondary": [
+            {
+              "category": "コスト",
+              "title": "固定金額を割り当て",
+              "description": "コストリソースで、工数を使わずタスクやマイルストーンに金額を設定。",
+              "icon": "library"
+            },
+            {
+              "category": "依存関係",
+              "title": "チェーンを作成して追跡",
+              "description": "複数の関係をまとめて追加し、先行・後続タスクへ移動。",
+              "icon": "relations"
+            },
+            {
+              "category": "編集",
+              "title": "チェーンからタスクを除去",
+              "description": "Dissolve が前後のタスクを再接続します。",
+              "icon": "tasks"
+            },
+            {
+              "category": "信頼性",
+              "title": "時刻をより正確に保持",
+              "description": "IFC カレンダー、タスク選択、計画間のコピーを改善。",
+              "icon": "import"
+            }
+          ]
+        },
+        "ko": {
+          "primary": {
+            "category": "보고서",
+            "title": "일정에서 인쇄물로",
+            "description": "다섯 단계, 레이아웃, 막대 옆 날짜와 사용자 글꼴.",
+            "icon": "tasks",
+            "docsId": "howto-rapport-maken-en-afdrukken"
+          },
+          "secondary": [
+            {
+              "category": "비용",
+              "title": "고정 금액 배정",
+              "description": "비용 자원으로 시간 없이 작업이나 마일스톤에 금액을 배정합니다.",
+              "icon": "library"
+            },
+            {
+              "category": "관계",
+              "title": "연결을 만들고 따라가기",
+              "description": "여러 관계를 함께 추가하고 선행 및 후행 작업으로 이동합니다.",
+              "icon": "relations"
+            },
+            {
+              "category": "편집",
+              "title": "연결에서 작업 제거",
+              "description": "Dissolve가 앞뒤 작업을 다시 연결합니다.",
+              "icon": "tasks"
+            },
+            {
+              "category": "신뢰성",
+              "title": "시간을 더 정확하게 보존",
+              "description": "IFC 달력, 작업 선택, 일정 간 복사를 개선했습니다.",
+              "icon": "import"
+            }
+          ]
+        },
+        "fa": {
+          "primary": {
+            "category": "گزارش‌ها",
+            "title": "از برنامه تا کاغذ",
+            "description": "پنج مرحله، چیدمان‌ها، تاریخ کنار میله‌ها و قلم دلخواه شما.",
+            "icon": "tasks",
+            "docsId": "howto-rapport-maken-en-afdrukken"
+          },
+          "secondary": [
+            {
+              "category": "هزینه‌ها",
+              "title": "مبلغ ثابت تخصیص دهید",
+              "description": "منابع هزینه به فعالیت یا نقطه عطف مبلغ می‌دهند، بدون ساعت کار.",
+              "icon": "library"
+            },
+            {
+              "category": "روابط",
+              "title": "زنجیره را بسازید و دنبال کنید",
+              "description": "چند رابطه را هم‌زمان اضافه کنید و به پیش‌نیازها و پس‌نیازها بروید.",
+              "icon": "relations"
+            },
+            {
+              "category": "ویرایش",
+              "title": "فعالیتی را از زنجیره بردارید",
+              "description": "Dissolve فعالیت‌های قبل و بعد را دوباره به هم وصل می‌کند.",
+              "icon": "tasks"
+            },
+            {
+              "category": "قابلیت اعتماد",
+              "title": "زمان‌ها را دقیق‌تر نگه دارید",
+              "description": "بهبود تقویم‌های IFC، انتخاب فعالیت و کپی میان برنامه‌ها.",
+              "icon": "import"
+            }
+          ]
+        },
+        "ru": {
+          "primary": {
+            "category": "ОТЧЁТЫ",
+            "title": "От плана к бумаге",
+            "description": "Пять шагов, макеты, даты у полос и собственный шрифт.",
+            "icon": "tasks",
+            "docsId": "howto-rapport-maken-en-afdrukken"
+          },
+          "secondary": [
+            {
+              "category": "ЗАТРАТЫ",
+              "title": "Назначайте фиксированные суммы",
+              "description": "Ресурсы затрат задают сумму для задачи или вехи без трудозатрат.",
+              "icon": "library"
+            },
+            {
+              "category": "СВЯЗИ",
+              "title": "Стройте и прослеживайте цепочку",
+              "description": "Добавляйте несколько связей и переходите к предшественникам и последователям.",
+              "icon": "relations"
+            },
+            {
+              "category": "РЕДАКТИРОВАНИЕ",
+              "title": "Уберите задачу из цепочки",
+              "description": "Dissolve заново соединяет задачи до и после неё.",
+              "icon": "tasks"
+            },
+            {
+              "category": "НАДЁЖНОСТЬ",
+              "title": "Точнее сохраняйте время",
+              "description": "Улучшены календари IFC, выбор задач и копирование между планами.",
+              "icon": "import"
+            }
+          ]
+        },
+        "uk": {
+          "primary": {
+            "category": "ЗВІТИ",
+            "title": "Від плану до паперу",
+            "description": "П’ять кроків, макети, дати біля смуг і власний шрифт.",
+            "icon": "tasks",
+            "docsId": "howto-rapport-maken-en-afdrukken"
+          },
+          "secondary": [
+            {
+              "category": "ВИТРАТИ",
+              "title": "Призначайте фіксовані суми",
+              "description": "Ресурси витрат задають суму для завдання чи віхи без робочих годин.",
+              "icon": "library"
+            },
+            {
+              "category": "ЗВ’ЯЗКИ",
+              "title": "Будуйте й відстежуйте ланцюг",
+              "description": "Додавайте кілька зв’язків і переходьте до попередників та наступників.",
+              "icon": "relations"
+            },
+            {
+              "category": "РЕДАГУВАННЯ",
+              "title": "Вилучіть завдання з ланцюга",
+              "description": "Dissolve знову з’єднує завдання перед ним і після нього.",
+              "icon": "tasks"
+            },
+            {
+              "category": "НАДІЙНІСТЬ",
+              "title": "Точніше зберігайте час",
+              "description": "Поліпшено календарі IFC, вибір завдань і копіювання між планами.",
+              "icon": "import"
+            }
+          ]
+        },
+        "cs": {
+          "primary": {
+            "category": "SESTAVY",
+            "title": "Z plánu na papír",
+            "description": "Pět kroků, rozvržení, data u pruhů a vlastní písmo.",
+            "icon": "tasks",
+            "docsId": "howto-rapport-maken-en-afdrukken"
+          },
+          "secondary": [
+            {
+              "category": "NÁKLADY",
+              "title": "Přiřaďte pevné částky",
+              "description": "Nákladové zdroje přiřadí částku úkolu či milníku bez pracovních hodin.",
+              "icon": "library"
+            },
+            {
+              "category": "VAZBY",
+              "title": "Vytvořte a sledujte řetězec",
+              "description": "Přidejte více vazeb a přecházejte k předchůdcům a následníkům.",
+              "icon": "relations"
+            },
+            {
+              "category": "ÚPRAVY",
+              "title": "Vyjměte úkol z řetězce",
+              "description": "Dissolve znovu propojí úkoly před ním a za ním.",
+              "icon": "tasks"
+            },
+            {
+              "category": "SPOLEHLIVOST",
+              "title": "Uchovejte časy přesněji",
+              "description": "Vylepšené kalendáře IFC, výběr úkolů a kopírování mezi plány.",
+              "icon": "import"
+            }
+          ]
+        },
+        "sk": {
+          "primary": {
+            "category": "ZOSTAVY",
+            "title": "Z plánu na papier",
+            "description": "Päť krokov, rozloženia, dátumy pri pruhoch a vlastné písmo.",
+            "icon": "tasks",
+            "docsId": "howto-rapport-maken-en-afdrukken"
+          },
+          "secondary": [
+            {
+              "category": "NÁKLADY",
+              "title": "Priraďte pevné sumy",
+              "description": "Nákladové zdroje priradia sumu úlohe či míľniku bez pracovných hodín.",
+              "icon": "library"
+            },
+            {
+              "category": "VÄZBY",
+              "title": "Vytvorte a sledujte reťazec",
+              "description": "Pridajte viac väzieb a prechádzajte k predchodcom a nasledovníkom.",
+              "icon": "relations"
+            },
+            {
+              "category": "ÚPRAVY",
+              "title": "Vyberte úlohu z reťazca",
+              "description": "Dissolve znova prepojí úlohy pred ňou a za ňou.",
+              "icon": "tasks"
+            },
+            {
+              "category": "SPOĽAHLIVOSŤ",
+              "title": "Zachovajte časy presnejšie",
+              "description": "Vylepšené kalendáre IFC, výber úloh a kopírovanie medzi plánmi.",
+              "icon": "import"
+            }
+          ]
+        },
+        "sr": {
+          "primary": {
+            "category": "ИЗВЕШТАЈИ",
+            "title": "Од плана до папира",
+            "description": "Пет корака, распореди, датуми уз траке и сопствени фонт.",
+            "icon": "tasks",
+            "docsId": "howto-rapport-maken-en-afdrukken"
+          },
+          "secondary": [
+            {
+              "category": "ТРОШКОВИ",
+              "title": "Доделите фиксне износе",
+              "description": "Трошковни ресурси додељују износ задатку или прекретници, без сати.",
+              "icon": "library"
+            },
+            {
+              "category": "ВЕЗЕ",
+              "title": "Изградите и пратите ланац",
+              "description": "Додајте више веза и пређите на претходнике и следбенике.",
+              "icon": "relations"
+            },
+            {
+              "category": "УРЕЂИВАЊЕ",
+              "title": "Уклоните задатак из ланца",
+              "description": "Dissolve поново повезује задатке пре и после њега.",
+              "icon": "tasks"
+            },
+            {
+              "category": "ПОУЗДАНОСТ",
+              "title": "Прецизније сачувајте време",
+              "description": "Побољшани IFC календари, избор задатака и копирање између планова.",
+              "icon": "import"
+            }
+          ]
+        },
+        "hr": {
+          "primary": {
+            "category": "IZVJEŠTAJI",
+            "title": "Od plana do papira",
+            "description": "Pet koraka, izgledi, datumi uz trake i vlastiti font.",
+            "icon": "tasks",
+            "docsId": "howto-rapport-maken-en-afdrukken"
+          },
+          "secondary": [
+            {
+              "category": "TROŠKOVI",
+              "title": "Dodijelite fiksne iznose",
+              "description": "Troškovni resursi dodjeljuju iznos zadatku ili prekretnici, bez sati.",
+              "icon": "library"
+            },
+            {
+              "category": "VEZE",
+              "title": "Izgradite i pratite lanac",
+              "description": "Dodajte više veza i prijeđite na prethodnike i sljedbenike.",
+              "icon": "relations"
+            },
+            {
+              "category": "UREĐIVANJE",
+              "title": "Uklonite zadatak iz lanca",
+              "description": "Dissolve ponovno povezuje zadatke prije i poslije njega.",
+              "icon": "tasks"
+            },
+            {
+              "category": "POUZDANOST",
+              "title": "Preciznije sačuvajte vrijeme",
+              "description": "Poboljšani IFC kalendari, odabir zadataka i kopiranje između planova.",
+              "icon": "import"
+            }
+          ]
+        },
+        "bg": {
+          "primary": {
+            "category": "ОТЧЕТИ",
+            "title": "От плана до хартията",
+            "description": "Пет стъпки, оформления, дати до лентите и собствен шрифт.",
+            "icon": "tasks",
+            "docsId": "howto-rapport-maken-en-afdrukken"
+          },
+          "secondary": [
+            {
+              "category": "РАЗХОДИ",
+              "title": "Задавайте фиксирани суми",
+              "description": "Разходните ресурси задават сума за задача или етап, без часове.",
+              "icon": "library"
+            },
+            {
+              "category": "ВРЪЗКИ",
+              "title": "Изграждайте и следвайте веригата",
+              "description": "Добавяйте няколко връзки и преминавайте към предходни и следващи задачи.",
+              "icon": "relations"
+            },
+            {
+              "category": "РЕДАКТИРАНЕ",
+              "title": "Премахнете задача от веригата",
+              "description": "Dissolve свързва отново задачите преди и след нея.",
+              "icon": "tasks"
+            },
+            {
+              "category": "НАДЕЖДНОСТ",
+              "title": "Запазвайте часовете по-точно",
+              "description": "Подобрени IFC календари, избор на задачи и копиране между планове.",
+              "icon": "import"
+            }
+          ]
+        },
+        "hu": {
+          "primary": {
+            "category": "JELENTÉSEK",
+            "title": "A tervtől a papírig",
+            "description": "Öt lépés, elrendezések, dátumok a sávok mellett és saját betűtípus.",
+            "icon": "tasks",
+            "docsId": "howto-rapport-maken-en-afdrukken"
+          },
+          "secondary": [
+            {
+              "category": "KÖLTSÉGEK",
+              "title": "Rendeljen hozzá fix összegeket",
+              "description": "A költségerőforrás feladathoz vagy mérföldkőhöz rendel összeget, munkaóra nélkül.",
+              "icon": "library"
+            },
+            {
+              "category": "KAPCSOLATOK",
+              "title": "Építse és kövesse a láncot",
+              "description": "Adjon hozzá több kapcsolatot, és lépjen az elődökre vagy utódokra.",
+              "icon": "relations"
+            },
+            {
+              "category": "SZERKESZTÉS",
+              "title": "Vegyen ki egy feladatot a láncból",
+              "description": "A Dissolve újra összeköti az előtte és utána álló feladatokat.",
+              "icon": "tasks"
+            },
+            {
+              "category": "MEGBÍZHATÓSÁG",
+              "title": "Pontosabban őrizze meg az időket",
+              "description": "Javultak az IFC-naptárak, a feladatkijelölés és a tervek közti másolás.",
+              "icon": "import"
+            }
+          ]
+        },
+        "ro": {
+          "primary": {
+            "category": "RAPOARTE",
+            "title": "Din plan pe hârtie",
+            "description": "Cinci pași, aranjamente, date lângă bare și propriul font.",
+            "icon": "tasks",
+            "docsId": "howto-rapport-maken-en-afdrukken"
+          },
+          "secondary": [
+            {
+              "category": "COSTURI",
+              "title": "Atribuiți sume fixe",
+              "description": "Resursele de cost atribuie sume sarcinilor sau jaloanelor, fără ore.",
+              "icon": "library"
+            },
+            {
+              "category": "RELAȚII",
+              "title": "Construiți și urmăriți lanțul",
+              "description": "Adăugați mai multe relații și treceți la predecesori și succesori.",
+              "icon": "relations"
+            },
+            {
+              "category": "EDITARE",
+              "title": "Scoateți o sarcină din lanț",
+              "description": "Dissolve reconectează sarcinile dinaintea și de după ea.",
+              "icon": "tasks"
+            },
+            {
+              "category": "FIABILITATE",
+              "title": "Păstrați orele mai precis",
+              "description": "Calendare IFC, selecție și copiere între planuri îmbunătățite.",
+              "icon": "import"
+            }
+          ]
+        },
+        "sv": {
+          "primary": {
+            "category": "RAPPORTER",
+            "title": "Från plan till papper",
+            "description": "Fem steg, layouter, datum vid staplarna och ditt eget teckensnitt.",
+            "icon": "tasks",
+            "docsId": "howto-rapport-maken-en-afdrukken"
+          },
+          "secondary": [
+            {
+              "category": "KOSTNADER",
+              "title": "Tilldela fasta belopp",
+              "description": "Kostnadsresurser ger aktiviteter eller milstolpar belopp utan timmar.",
+              "icon": "library"
+            },
+            {
+              "category": "SAMBAND",
+              "title": "Bygg och följ kedjan",
+              "description": "Lägg till flera samband och gå till föregångare och efterföljare.",
+              "icon": "relations"
+            },
+            {
+              "category": "REDIGERING",
+              "title": "Ta bort en aktivitet ur kedjan",
+              "description": "Dissolve kopplar ihop aktiviteterna före och efter den igen.",
+              "icon": "tasks"
+            },
+            {
+              "category": "TILLFÖRLITLIGHET",
+              "title": "Bevara tider mer exakt",
+              "description": "Förbättrade IFC-kalendrar, aktivitetsval och kopiering mellan planer.",
+              "icon": "import"
+            }
+          ]
+        },
+        "nb": {
+          "primary": {
+            "category": "RAPPORTER",
+            "title": "Fra plan til papir",
+            "description": "Fem trinn, oppsett, datoer ved stolpene og din egen skrifttype.",
+            "icon": "tasks",
+            "docsId": "howto-rapport-maken-en-afdrukken"
+          },
+          "secondary": [
+            {
+              "category": "KOSTNADER",
+              "title": "Tildel faste beløp",
+              "description": "Kostnadsressurser gir aktiviteter eller milepæler beløp uten timer.",
+              "icon": "library"
+            },
+            {
+              "category": "AVHENGIGHETER",
+              "title": "Bygg og følg kjeden",
+              "description": "Legg til flere relasjoner og gå til forgjengere og etterfølgere.",
+              "icon": "relations"
+            },
+            {
+              "category": "REDIGERING",
+              "title": "Ta en aktivitet ut av kjeden",
+              "description": "Dissolve kobler aktivitetene før og etter den sammen igjen.",
+              "icon": "tasks"
+            },
+            {
+              "category": "PÅLITELIGHET",
+              "title": "Bevar tider mer nøyaktig",
+              "description": "Forbedrede IFC-kalendere, aktivitetsvalg og kopiering mellom planer.",
+              "icon": "import"
+            }
+          ]
+        },
+        "da": {
+          "primary": {
+            "category": "RAPPORTER",
+            "title": "Fra plan til papir",
+            "description": "Fem trin, layout, datoer ved bjælkerne og din egen skrifttype.",
+            "icon": "tasks",
+            "docsId": "howto-rapport-maken-en-afdrukken"
+          },
+          "secondary": [
+            {
+              "category": "OMKOSTNINGER",
+              "title": "Tildel faste beløb",
+              "description": "Omkostningsressourcer giver opgaver eller milepæle beløb uden timer.",
+              "icon": "library"
+            },
+            {
+              "category": "RELATIONER",
+              "title": "Byg og følg kæden",
+              "description": "Tilføj flere relationer, og gå til forgængere og efterfølgere.",
+              "icon": "relations"
+            },
+            {
+              "category": "REDIGERING",
+              "title": "Tag en opgave ud af kæden",
+              "description": "Dissolve forbinder opgaverne før og efter den igen.",
+              "icon": "tasks"
+            },
+            {
+              "category": "PÅLIDELIGHED",
+              "title": "Bevar tider mere præcist",
+              "description": "Forbedrede IFC-kalendere, opgavevalg og kopiering mellem planer.",
+              "icon": "import"
+            }
+          ]
+        },
+        "fi": {
+          "primary": {
+            "category": "RAPORTIT",
+            "title": "Suunnitelmasta paperille",
+            "description": "Viisi vaihetta, asettelut, päivämäärät palkkien vieressä ja oma fontti.",
+            "icon": "tasks",
+            "docsId": "howto-rapport-maken-en-afdrukken"
+          },
+          "secondary": [
+            {
+              "category": "KUSTANNUKSET",
+              "title": "Kohdista kiinteitä summia",
+              "description": "Kustannusresurssit antavat tehtäville tai virstanpylväille summan ilman tunteja.",
+              "icon": "library"
+            },
+            {
+              "category": "RIIPPUVUUDET",
+              "title": "Rakenna ja seuraa ketjua",
+              "description": "Lisää useita suhteita ja siirry edeltäjiin ja seuraajiin.",
+              "icon": "relations"
+            },
+            {
+              "category": "MUOKKAUS",
+              "title": "Poista tehtävä ketjusta",
+              "description": "Dissolve yhdistää sitä edeltävät ja seuraavat tehtävät uudelleen.",
+              "icon": "tasks"
+            },
+            {
+              "category": "LUOTETTAVUUS",
+              "title": "Säilytä ajat tarkemmin",
+              "description": "Parannetut IFC-kalenterit, tehtävien valinta ja kopiointi suunnitelmien välillä.",
+              "icon": "import"
+            }
+          ]
+        },
+        "lo": {
+          "primary": {
+            "category": "ລາຍງານ",
+            "title": "ຈາກແຜນສູ່ເຈ້ຍ",
+            "description": "ຫ້າຂັ້ນຕອນ, ຮູບແບບ, ວັນທີຂ້າງແຖບ ແລະຟອນຂອງທ່ານ.",
+            "icon": "tasks",
+            "docsId": "howto-rapport-maken-en-afdrukken"
+          },
+          "secondary": [
+            {
+              "category": "ຄ່າໃຊ້ຈ່າຍ",
+              "title": "ກຳນົດຈຳນວນເງິນຄົງທີ່",
+              "description": "ຊັບພະຍາກອນຄ່າໃຊ້ຈ່າຍກຳນົດເງິນໃຫ້ວຽກ ຫຼືໝາຍສຳຄັນ ໂດຍບໍ່ມີຊົ່ວໂມງ.",
+              "icon": "library"
+            },
+            {
+              "category": "ຄວາມສຳພັນ",
+              "title": "ສ້າງ ແລະຕິດຕາມລຳດັບ",
+              "description": "ເພີ່ມຫຼາຍຄວາມສຳພັນພ້ອມກັນ ແລະໄປຫາວຽກກ່ອນ ແລະວຽກຕໍ່ໄປ.",
+              "icon": "relations"
+            },
+            {
+              "category": "ການແກ້ໄຂ",
+              "title": "ເອົາວຽກອອກຈາກລຳດັບ",
+              "description": "Dissolve ເຊື່ອມວຽກກ່ອນ ແລະຫຼັງຄືນໃໝ່.",
+              "icon": "tasks"
+            },
+            {
+              "category": "ຄວາມໝັ້ນໃຈ",
+              "title": "ຮັກສາເວລາໃຫ້ແມ່ນຍຳຂຶ້ນ",
+              "description": "ປັບປຸງປະຕິທິນ IFC, ການເລືອກວຽກ ແລະການຄັດລອກລະຫວ່າງແຜນ.",
+              "icon": "import"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "version": "2026.45.0",
+      "tag": "v2026.45.0",
+      "stats": {
+        "daysSincePrevious": 9,
+        "commitsSincePrevious": 835,
+        "addedCodeLines": 44904
+      },
+      "highlights": {
+        "nl": {
+          "primary": {
+            "category": "BEREKENEN",
+            "title": "Zie waarom taken verschuiven",
+            "description": "F5 toont gewijzigde einddatums en hun reden. Open de lijst Verschuivingen of herstel de vorige datums.",
+            "icon": "tasks",
+            "docsId": "uitleg-verschuivingen"
+          },
+          "secondary": [
+            {
+              "category": "VOORTGANG",
+              "title": "Vergelijk het blad met je planning",
+              "description": "Los botsende Excel-wijzigingen op en bekijk geplande en werkelijke voortgang in het S-curverapport.",
+              "icon": "examples"
+            },
+            {
+              "category": "UITWISSELING",
+              "title": "Exporteer naar Primavera P6",
+              "description": "Probeer experimentele XER-export en krijg duidelijke meldingen over gegevensverlies bij XER en P6 XML.",
+              "icon": "import"
+            },
+            {
+              "category": "AI-ASSISTENT",
+              "title": "Claude met en zonder de app",
+              "description": "Eén Desktop-extensie werkt in je open plan of met een eigen planner in de gekozen werkmap.",
+              "icon": "library"
+            },
+            {
+              "category": "WERKRUIMTE",
+              "title": "Rustiger beeld, duidelijker bediening",
+              "description": "Neutrale grijstinten, herkenbare baselines en native macOS-menu’s.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "en": {
+          "primary": {
+            "category": "CALCULATE",
+            "title": "See why tasks move",
+            "description": "F5 shows changed finish dates and their reasons. Open the Shifts list or restore the previous dates.",
+            "icon": "tasks",
+            "docsId": "uitleg-verschuivingen"
+          },
+          "secondary": [
+            {
+              "category": "PROGRESS",
+              "title": "Compare the sheet with your plan",
+              "description": "Resolve conflicting Excel edits and view planned and actual progress in the S-curve report.",
+              "icon": "examples"
+            },
+            {
+              "category": "INTERCHANGE",
+              "title": "Export to Primavera P6",
+              "description": "Try experimental XER export and see clear loss notices for XER and P6 XML.",
+              "icon": "import"
+            },
+            {
+              "category": "AI ASSISTANT",
+              "title": "Claude with or without the app",
+              "description": "One Desktop extension works in your open plan or runs its own planner in the chosen working folder.",
+              "icon": "library"
+            },
+            {
+              "category": "WORKSPACE",
+              "title": "Calmer views, clearer controls",
+              "description": "Neutral greys, distinct baselines and native macOS menus.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "fr": {
+          "primary": {
+            "category": "CALCUL",
+            "title": "Comprenez les déplacements des tâches",
+            "description": "F5 affiche les fins modifiées et leurs raisons. Ouvrez la liste des décalages ou restaurez les dates précédentes.",
+            "icon": "tasks",
+            "docsId": "uitleg-verschuivingen"
+          },
+          "secondary": [
+            {
+              "category": "AVANCEMENT",
+              "title": "Comparez la feuille au planning",
+              "description": "Résolvez les modifications Excel contradictoires et consultez l’avancement prévu et réel dans le rapport en courbe S.",
+              "icon": "examples"
+            },
+            {
+              "category": "ÉCHANGES",
+              "title": "Exportez vers Primavera P6",
+              "description": "Essayez l’export XER expérimental et consultez les pertes signalées pour XER et P6 XML.",
+              "icon": "import"
+            },
+            {
+              "category": "ASSISTANT IA",
+              "title": "Claude avec ou sans l’application",
+              "description": "Une extension Desktop travaille dans le planning ouvert ou lance son propre planificateur dans le dossier choisi.",
+              "icon": "library"
+            },
+            {
+              "category": "ESPACE DE TRAVAIL",
+              "title": "Une interface plus lisible",
+              "description": "Gris neutres, références distinctes et menus natifs macOS.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "de": {
+          "primary": {
+            "category": "BERECHNUNG",
+            "title": "Erkennen Sie, warum Vorgänge rücken",
+            "description": "F5 zeigt geänderte Endtermine und ihre Gründe. Öffnen Sie die Verschiebungsliste oder stellen Sie die vorherigen Termine wieder her.",
+            "icon": "tasks",
+            "docsId": "uitleg-verschuivingen"
+          },
+          "secondary": [
+            {
+              "category": "FORTSCHRITT",
+              "title": "Tabelle und Terminplan vergleichen",
+              "description": "Lösen Sie widersprüchliche Excel-Änderungen und vergleichen Sie geplanten und tatsächlichen Fortschritt im S-Kurven-Bericht.",
+              "icon": "examples"
+            },
+            {
+              "category": "DATENAUSTAUSCH",
+              "title": "Nach Primavera P6 exportieren",
+              "description": "Testen Sie den experimentellen XER-Export mit klaren Verlusthinweisen für XER und P6 XML.",
+              "icon": "import"
+            },
+            {
+              "category": "KI-ASSISTENT",
+              "title": "Claude mit und ohne App",
+              "description": "Eine Desktop-Erweiterung arbeitet im offenen Plan oder startet einen eigenen Planer im gewählten Arbeitsordner.",
+              "icon": "library"
+            },
+            {
+              "category": "ARBEITSBEREICH",
+              "title": "Ruhigere Ansicht, klare Bedienung",
+              "description": "Neutrale Grautöne, unterscheidbare Basispläne und native macOS-Menüs.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "es": {
+          "primary": {
+            "category": "CÁLCULO",
+            "title": "Vea por qué se desplazan las tareas",
+            "description": "F5 muestra las fechas finales modificadas y sus motivos. Abra la lista de desplazamientos o restaure las fechas anteriores.",
+            "icon": "tasks",
+            "docsId": "uitleg-verschuivingen"
+          },
+          "secondary": [
+            {
+              "category": "PROGRESO",
+              "title": "Compare la hoja con su planificación",
+              "description": "Resuelva cambios de Excel en conflicto y consulte el progreso previsto y real en el informe de curva S.",
+              "icon": "examples"
+            },
+            {
+              "category": "INTERCAMBIO",
+              "title": "Exporte a Primavera P6",
+              "description": "Pruebe la exportación XER experimental y vea avisos claros de pérdidas en XER y P6 XML.",
+              "icon": "import"
+            },
+            {
+              "category": "ASISTENTE IA",
+              "title": "Claude con o sin la aplicación",
+              "description": "Una extensión Desktop trabaja en su planificación abierta o inicia su propio planificador en la carpeta elegida.",
+              "icon": "library"
+            },
+            {
+              "category": "ESPACIO DE TRABAJO",
+              "title": "Vistas más claras y controles cómodos",
+              "description": "Grises neutros, líneas base distinguibles y menús nativos de macOS.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "zh": {
+          "primary": {
+            "category": "计算",
+            "title": "了解任务为何移动",
+            "description": "F5 显示更改后的完成日期及原因。打开日期变动列表，或恢复之前的日期。",
+            "icon": "tasks",
+            "docsId": "uitleg-verschuivingen"
+          },
+          "secondary": [
+            {
+              "category": "进度",
+              "title": "将表格与计划进行比较",
+              "description": "解决 Excel 修改冲突，并在 S 曲线报告中查看计划进度和实际进度。",
+              "icon": "examples"
+            },
+            {
+              "category": "数据交换",
+              "title": "导出到 Primavera P6",
+              "description": "试用实验性 XER 导出，并查看 XER 和 P6 XML 的明确数据损失提示。",
+              "icon": "import"
+            },
+            {
+              "category": "AI 助手",
+              "title": "无论是否启动应用都能使用 Claude",
+              "description": "一个 Desktop 扩展可操作已打开的计划，也可在所选工作文件夹中启动独立计划程序。",
+              "icon": "library"
+            },
+            {
+              "category": "工作区",
+              "title": "更清晰的视图和操作",
+              "description": "中性灰色、易区分的基线和 macOS 原生菜单。",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "it": {
+          "primary": {
+            "category": "CALCOLO",
+            "title": "Scopri perché le attività si spostano",
+            "description": "F5 mostra le date di fine cambiate e i motivi. Apri l’elenco degli spostamenti o ripristina le date precedenti.",
+            "icon": "tasks",
+            "docsId": "uitleg-verschuivingen"
+          },
+          "secondary": [
+            {
+              "category": "AVANZAMENTO",
+              "title": "Confronta il foglio con il piano",
+              "description": "Risolvi le modifiche Excel in conflitto e confronta l’avanzamento previsto e reale nel rapporto con curva S.",
+              "icon": "examples"
+            },
+            {
+              "category": "SCAMBIO DATI",
+              "title": "Esporta in Primavera P6",
+              "description": "Prova l’esportazione XER sperimentale con avvisi chiari sulle perdite in XER e P6 XML.",
+              "icon": "import"
+            },
+            {
+              "category": "ASSISTENTE IA",
+              "title": "Claude con o senza l’app",
+              "description": "Un’estensione Desktop lavora nel piano aperto o avvia un proprio pianificatore nella cartella scelta.",
+              "icon": "library"
+            },
+            {
+              "category": "AREA DI LAVORO",
+              "title": "Viste più chiare e comandi più comodi",
+              "description": "Grigi neutri, baseline distinguibili e menu nativi macOS.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "pt": {
+          "primary": {
+            "category": "CÁLCULO",
+            "title": "Veja por que as tarefas se deslocam",
+            "description": "F5 mostra as datas de fim alteradas e os motivos. Abra a lista de deslocamentos ou restaure as datas anteriores.",
+            "icon": "tasks",
+            "docsId": "uitleg-verschuivingen"
+          },
+          "secondary": [
+            {
+              "category": "PROGRESSO",
+              "title": "Compare a folha com o plano",
+              "description": "Resolva alterações Excel em conflito e consulte o progresso previsto e real no relatório de curva S.",
+              "icon": "examples"
+            },
+            {
+              "category": "INTERCÂMBIO",
+              "title": "Exporte para Primavera P6",
+              "description": "Experimente a exportação XER experimental com avisos claros de perdas em XER e P6 XML.",
+              "icon": "import"
+            },
+            {
+              "category": "ASSISTENTE IA",
+              "title": "Claude com ou sem a aplicação",
+              "description": "Uma extensão Desktop trabalha no plano aberto ou inicia o seu próprio planeador na pasta escolhida.",
+              "icon": "library"
+            },
+            {
+              "category": "ÁREA DE TRABALHO",
+              "title": "Vistas mais claras e comandos simples",
+              "description": "Cinzentos neutros, linhas de base distintas e menus nativos do macOS.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "pl": {
+          "primary": {
+            "category": "OBLICZENIA",
+            "title": "Sprawdź, dlaczego zadania się przesuwają",
+            "description": "F5 pokazuje zmienione daty zakończenia i ich przyczyny. Otwórz listę przesunięć lub przywróć poprzednie daty.",
+            "icon": "tasks",
+            "docsId": "uitleg-verschuivingen"
+          },
+          "secondary": [
+            {
+              "category": "POSTĘP",
+              "title": "Porównaj arkusz z harmonogramem",
+              "description": "Rozstrzygnij sprzeczne zmiany w Excelu i porównaj planowany oraz rzeczywisty postęp w raporcie krzywej S.",
+              "icon": "examples"
+            },
+            {
+              "category": "WYMIANA DANYCH",
+              "title": "Eksportuj do Primavera P6",
+              "description": "Wypróbuj eksperymentalny eksport XER z czytelnymi informacjami o stratach w XER i P6 XML.",
+              "icon": "import"
+            },
+            {
+              "category": "ASYSTENT AI",
+              "title": "Claude z aplikacją i bez niej",
+              "description": "Jedno rozszerzenie Desktop pracuje w otwartym planie lub uruchamia własny planer w wybranym folderze.",
+              "icon": "library"
+            },
+            {
+              "category": "OBSZAR ROBOCZY",
+              "title": "Czytelniejsze widoki i obsługa",
+              "description": "Neutralne szarości, rozróżnialne plany bazowe i natywne menu macOS.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "tr": {
+          "primary": {
+            "category": "HESAPLAMA",
+            "title": "Görevlerin neden kaydığını görün",
+            "description": "F5 değişen bitiş tarihlerini ve nedenlerini gösterir. Kaymalar listesini açın veya önceki tarihleri geri yükleyin.",
+            "icon": "tasks",
+            "docsId": "uitleg-verschuivingen"
+          },
+          "secondary": [
+            {
+              "category": "İLERLEME",
+              "title": "Çalışma sayfasını planınızla karşılaştırın",
+              "description": "Çakışan Excel değişikliklerini çözün ve S eğrisi raporunda planlanan ve gerçekleşen ilerlemeyi inceleyin.",
+              "icon": "examples"
+            },
+            {
+              "category": "VERİ ALIŞVERİŞİ",
+              "title": "Primavera P6’ya dışa aktarın",
+              "description": "Deneysel XER dışa aktarımını deneyin; XER ve P6 XML veri kayıplarını açık bildirimlerde görün.",
+              "icon": "import"
+            },
+            {
+              "category": "YAPAY ZEKÂ ASİSTANI",
+              "title": "Uygulama açıkken veya kapalıyken Claude",
+              "description": "Tek Desktop uzantısı açık planınızda çalışır veya seçtiğiniz klasörde kendi planlayıcısını başlatır.",
+              "icon": "library"
+            },
+            {
+              "category": "ÇALIŞMA ALANI",
+              "title": "Daha sade görünüm, daha açık denetimler",
+              "description": "Nötr griler, ayırt edilebilir temel planlar ve yerel macOS menüleri.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "ar": {
+          "primary": {
+            "category": "الحساب",
+            "title": "اعرف سبب انتقال المهام",
+            "description": "يعرض F5 تواريخ الانتهاء المتغيرة وأسبابها. افتح قائمة التحركات أو استعد التواريخ السابقة.",
+            "icon": "tasks",
+            "docsId": "uitleg-verschuivingen"
+          },
+          "secondary": [
+            {
+              "category": "التقدم",
+              "title": "قارن ورقة العمل بخطتك",
+              "description": "احسم تعديلات Excel المتعارضة واعرض التقدم المخطط والفعلي في تقرير منحنى S.",
+              "icon": "examples"
+            },
+            {
+              "category": "تبادل البيانات",
+              "title": "صدّر إلى Primavera P6",
+              "description": "جرّب تصدير XER التجريبي واطّلع على تنبيهات واضحة لفقدان البيانات في XER وP6 XML.",
+              "icon": "import"
+            },
+            {
+              "category": "مساعد الذكاء الاصطناعي",
+              "title": "Claude مع التطبيق أو بدونه",
+              "description": "إضافة Desktop واحدة تعمل في خطتك المفتوحة أو تشغّل مخططها الخاص في مجلد العمل المختار.",
+              "icon": "library"
+            },
+            {
+              "category": "مساحة العمل",
+              "title": "عرض أهدأ وتحكم أوضح",
+              "description": "درجات رمادية محايدة وخطوط أساس مميزة وقوائم macOS الأصلية.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "ja": {
+          "primary": {
+            "category": "計算",
+            "title": "タスクが移動した理由を確認",
+            "description": "F5 で変更後の終了日と理由を表示。日程変更の一覧を開くか、以前の日付に戻せます。",
+            "icon": "tasks",
+            "docsId": "uitleg-verschuivingen"
+          },
+          "secondary": [
+            {
+              "category": "進捗",
+              "title": "シートと計画を比較",
+              "description": "Excel の変更競合を解決し、S カーブレポートで計画進捗と実績進捗を確認できます。",
+              "icon": "examples"
+            },
+            {
+              "category": "データ交換",
+              "title": "Primavera P6 にエクスポート",
+              "description": "試験的な XER エクスポートを試し、XER と P6 XML のデータ損失を明確な通知で確認できます。",
+              "icon": "import"
+            },
+            {
+              "category": "AI アシスタント",
+              "title": "アプリの有無を問わず Claude を利用",
+              "description": "1 つの Desktop 拡張機能で、開いている計画を操作したり、選択フォルダーで独立した計画機能を起動できます。",
+              "icon": "library"
+            },
+            {
+              "category": "ワークスペース",
+              "title": "落ち着いた表示と分かりやすい操作",
+              "description": "中立的なグレー、区別しやすいベースライン、macOS ネイティブメニュー。",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "ko": {
+          "primary": {
+            "category": "계산",
+            "title": "작업이 이동한 이유 확인",
+            "description": "F5가 변경된 종료일과 이유를 보여 줍니다. 이동 목록을 열거나 이전 날짜로 복원하세요.",
+            "icon": "tasks",
+            "docsId": "uitleg-verschuivingen"
+          },
+          "secondary": [
+            {
+              "category": "진행률",
+              "title": "시트와 계획 비교",
+              "description": "충돌하는 Excel 변경을 해결하고 S 곡선 보고서에서 계획 및 실제 진행률을 확인하세요.",
+              "icon": "examples"
+            },
+            {
+              "category": "데이터 교환",
+              "title": "Primavera P6로 내보내기",
+              "description": "실험적 XER 내보내기를 사용하고 XER 및 P6 XML의 데이터 손실 안내를 확인하세요.",
+              "icon": "import"
+            },
+            {
+              "category": "AI 도우미",
+              "title": "앱 실행 여부와 관계없이 Claude 사용",
+              "description": "하나의 Desktop 확장으로 열린 계획을 편집하거나 선택한 작업 폴더에서 자체 계획 도구를 실행합니다.",
+              "icon": "library"
+            },
+            {
+              "category": "작업 공간",
+              "title": "차분한 화면과 명확한 조작",
+              "description": "중성 회색, 구분하기 쉬운 기준선과 macOS 기본 메뉴.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "fa": {
+          "primary": {
+            "category": "محاسبه",
+            "title": "ببینید چرا کارها جابه‌جا می‌شوند",
+            "description": "F5 تاریخ‌های پایان تغییرکرده و دلیلشان را نشان می‌دهد. فهرست جابه‌جایی‌ها را باز کنید یا تاریخ‌های قبلی را برگردانید.",
+            "icon": "tasks",
+            "docsId": "uitleg-verschuivingen"
+          },
+          "secondary": [
+            {
+              "category": "پیشرفت",
+              "title": "برگه را با برنامه مقایسه کنید",
+              "description": "تغییرات متعارض Excel را حل کنید و پیشرفت برنامه‌ریزی‌شده و واقعی را در گزارش منحنی S ببینید.",
+              "icon": "examples"
+            },
+            {
+              "category": "تبادل داده",
+              "title": "به Primavera P6 خروجی بگیرید",
+              "description": "خروجی آزمایشی XER را امتحان کنید و اعلان‌های روشن حذف داده در XER و P6 XML را ببینید.",
+              "icon": "import"
+            },
+            {
+              "category": "دستیار هوش مصنوعی",
+              "title": "Claude با برنامه یا بدون آن",
+              "description": "یک افزونهٔ Desktop در برنامهٔ باز شما کار می‌کند یا برنامه‌ریز مستقل خود را در پوشهٔ انتخابی اجرا می‌کند.",
+              "icon": "library"
+            },
+            {
+              "category": "محیط کار",
+              "title": "نمای آرام‌تر و کنترل روشن‌تر",
+              "description": "خاکستری‌های خنثی، خطوط مبنای متمایز و منوهای بومی macOS.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "ru": {
+          "primary": {
+            "category": "РАСЧЁТ",
+            "title": "Узнайте причины сдвига задач",
+            "description": "F5 показывает изменённые даты окончания и причины. Откройте список сдвигов или восстановите прежние даты.",
+            "icon": "tasks",
+            "docsId": "uitleg-verschuivingen"
+          },
+          "secondary": [
+            {
+              "category": "ПРОГРЕСС",
+              "title": "Сравните таблицу с планом",
+              "description": "Разрешайте конфликты изменений Excel и смотрите плановый и фактический прогресс в отчёте с S-кривой.",
+              "icon": "examples"
+            },
+            {
+              "category": "ОБМЕН ДАННЫМИ",
+              "title": "Экспортируйте в Primavera P6",
+              "description": "Попробуйте экспериментальный экспорт XER с понятными уведомлениями о потерях в XER и P6 XML.",
+              "icon": "import"
+            },
+            {
+              "category": "ИИ-АССИСТЕНТ",
+              "title": "Claude с приложением и без него",
+              "description": "Одно расширение Desktop работает в открытом плане или запускает собственный планировщик в выбранной папке.",
+              "icon": "library"
+            },
+            {
+              "category": "РАБОЧАЯ ОБЛАСТЬ",
+              "title": "Спокойный вид, понятное управление",
+              "description": "Нейтральные серые тона, различимые базовые планы и встроенные меню macOS.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "uk": {
+          "primary": {
+            "category": "РОЗРАХУНОК",
+            "title": "Дізнайтеся причини зсуву завдань",
+            "description": "F5 показує змінені дати завершення та причини. Відкрийте список зсувів або відновіть попередні дати.",
+            "icon": "tasks",
+            "docsId": "uitleg-verschuivingen"
+          },
+          "secondary": [
+            {
+              "category": "ПРОГРЕС",
+              "title": "Порівняйте таблицю з планом",
+              "description": "Розв’язуйте конфлікти змін Excel і переглядайте плановий та фактичний прогрес у звіті з S-кривою.",
+              "icon": "examples"
+            },
+            {
+              "category": "ОБМІН ДАНИМИ",
+              "title": "Експортуйте до Primavera P6",
+              "description": "Спробуйте експериментальний експорт XER зі зрозумілими повідомленнями про втрати в XER і P6 XML.",
+              "icon": "import"
+            },
+            {
+              "category": "ШІ-АСИСТЕНТ",
+              "title": "Claude із застосунком і без нього",
+              "description": "Одне розширення Desktop працює у відкритому плані або запускає власний планувальник у вибраній папці.",
+              "icon": "library"
+            },
+            {
+              "category": "РОБОЧА ОБЛАСТЬ",
+              "title": "Спокійніший вигляд і зрозуміле керування",
+              "description": "Нейтральні сірі тони, розрізнювані базові плани та вбудовані меню macOS.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "cs": {
+          "primary": {
+            "category": "VÝPOČET",
+            "title": "Zjistěte, proč se úkoly posunuly",
+            "description": "F5 ukáže změněná data dokončení a jejich důvody. Otevřete seznam posunů nebo obnovte předchozí data.",
+            "icon": "tasks",
+            "docsId": "uitleg-verschuivingen"
+          },
+          "secondary": [
+            {
+              "category": "PRŮBĚH",
+              "title": "Porovnejte tabulku s plánem",
+              "description": "Vyřešte konfliktní změny v Excelu a sledujte plánovaný i skutečný průběh v sestavě s S-křivkou.",
+              "icon": "examples"
+            },
+            {
+              "category": "VÝMĚNA DAT",
+              "title": "Exportujte do Primavera P6",
+              "description": "Vyzkoušejte experimentální export XER s jasnými upozorněními na ztráty v XER a P6 XML.",
+              "icon": "import"
+            },
+            {
+              "category": "AI ASISTENT",
+              "title": "Claude s aplikací i bez ní",
+              "description": "Jedno rozšíření Desktop pracuje v otevřeném plánu nebo spustí vlastní plánovač ve vybrané složce.",
+              "icon": "library"
+            },
+            {
+              "category": "PRACOVNÍ PROSTOR",
+              "title": "Klidnější vzhled a jasné ovládání",
+              "description": "Neutrální šedá, rozlišitelné směrné plány a nativní nabídky macOS.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "sk": {
+          "primary": {
+            "category": "VÝPOČET",
+            "title": "Zistite, prečo sa úlohy posunuli",
+            "description": "F5 ukáže zmenené dátumy dokončenia a ich dôvody. Otvorte zoznam posunov alebo obnovte predchádzajúce dátumy.",
+            "icon": "tasks",
+            "docsId": "uitleg-verschuivingen"
+          },
+          "secondary": [
+            {
+              "category": "PRIEBEH",
+              "title": "Porovnajte tabuľku s plánom",
+              "description": "Vyriešte konfliktné zmeny v Exceli a sledujte plánovaný i skutočný priebeh v zostave s S-krivkou.",
+              "icon": "examples"
+            },
+            {
+              "category": "VÝMENA ÚDAJOV",
+              "title": "Exportujte do Primavera P6",
+              "description": "Vyskúšajte experimentálny export XER s jasnými upozorneniami na straty v XER a P6 XML.",
+              "icon": "import"
+            },
+            {
+              "category": "AI ASISTENT",
+              "title": "Claude s aplikáciou aj bez nej",
+              "description": "Jedno rozšírenie Desktop pracuje v otvorenom pláne alebo spustí vlastný plánovač vo vybranom priečinku.",
+              "icon": "library"
+            },
+            {
+              "category": "PRACOVNÝ PRIESTOR",
+              "title": "Pokojnejší vzhľad a jasné ovládanie",
+              "description": "Neutrálne sivé odtiene, odlíšiteľné základné plány a natívne menu macOS.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "sr": {
+          "primary": {
+            "category": "ПРОРАЧУН",
+            "title": "Сазнајте зашто се задаци померају",
+            "description": "F5 приказује промењене датуме завршетка и разлоге. Отворите листу померања или вратите претходне датуме.",
+            "icon": "tasks",
+            "docsId": "uitleg-verschuivingen"
+          },
+          "secondary": [
+            {
+              "category": "НАПРЕДАК",
+              "title": "Упоредите табелу са планом",
+              "description": "Разрешите сукобљене измене у Excel-у и погледајте планирани и стварни напредак у извештају са S-кривом.",
+              "icon": "examples"
+            },
+            {
+              "category": "РАЗМЕНА ПОДАТАКА",
+              "title": "Извезите у Primavera P6",
+              "description": "Испробајте експериментални XER извоз са јасним обавештењима о губицима у XER и P6 XML.",
+              "icon": "import"
+            },
+            {
+              "category": "AI АСИСТЕНТ",
+              "title": "Claude са апликацијом и без ње",
+              "description": "Једно Desktop проширење ради у отвореном плану или покреће сопствени планер у изабраној фасцикли.",
+              "icon": "library"
+            },
+            {
+              "category": "РАДНИ ПРОСТОР",
+              "title": "Мирнији приказ и јасније команде",
+              "description": "Неутралне сиве нијансе, разлучиви основни планови и изворни macOS менији.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "hr": {
+          "primary": {
+            "category": "IZRAČUN",
+            "title": "Saznajte zašto se zadaci pomiču",
+            "description": "F5 prikazuje promijenjene datume završetka i razloge. Otvorite popis pomaka ili vratite prethodne datume.",
+            "icon": "tasks",
+            "docsId": "uitleg-verschuivingen"
+          },
+          "secondary": [
+            {
+              "category": "NAPREDAK",
+              "title": "Usporedite tablicu s planom",
+              "description": "Riješite sukobljene izmjene u Excelu i pogledajte planirani i stvarni napredak u izvještaju sa S-krivuljom.",
+              "icon": "examples"
+            },
+            {
+              "category": "RAZMJENA PODATAKA",
+              "title": "Izvezite u Primavera P6",
+              "description": "Isprobajte eksperimentalni XER izvoz s jasnim obavijestima o gubicima u XER i P6 XML.",
+              "icon": "import"
+            },
+            {
+              "category": "AI ASISTENT",
+              "title": "Claude s aplikacijom i bez nje",
+              "description": "Jedno Desktop proširenje radi u otvorenom planu ili pokreće vlastiti planer u odabranoj mapi.",
+              "icon": "library"
+            },
+            {
+              "category": "RADNI PROSTOR",
+              "title": "Mirniji prikaz i jasnije kontrole",
+              "description": "Neutralne sive nijanse, prepoznatljivi osnovni planovi i izvorni izbornici macOS-a.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "bg": {
+          "primary": {
+            "category": "ИЗЧИСЛЕНИЕ",
+            "title": "Вижте защо задачите се изместват",
+            "description": "F5 показва променените крайни дати и причините. Отворете списъка с измествания или възстановете предишните дати.",
+            "icon": "tasks",
+            "docsId": "uitleg-verschuivingen"
+          },
+          "secondary": [
+            {
+              "category": "НАПРЕДЪК",
+              "title": "Сравнете таблицата с плана",
+              "description": "Разрешете конфликтните промени в Excel и вижте планирания и действителния напредък в отчета със S-крива.",
+              "icon": "examples"
+            },
+            {
+              "category": "ОБМЕН НА ДАННИ",
+              "title": "Експортирайте към Primavera P6",
+              "description": "Изпробвайте експерименталния XER експорт с ясни известия за загуби в XER и P6 XML.",
+              "icon": "import"
+            },
+            {
+              "category": "AI АСИСТЕНТ",
+              "title": "Claude с приложението и без него",
+              "description": "Едно Desktop разширение работи в отворения план или стартира собствен планировчик в избраната папка.",
+              "icon": "library"
+            },
+            {
+              "category": "РАБОТНО ПРОСТРАНСТВО",
+              "title": "По-спокоен изглед и ясни контроли",
+              "description": "Неутрални сиви тонове, различими базови планове и вградени менюта на macOS.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "hu": {
+          "primary": {
+            "category": "SZÁMÍTÁS",
+            "title": "Lássa, miért mozdulnak a feladatok",
+            "description": "Az F5 megmutatja a módosult befejezési dátumokat és okaikat. Nyissa meg az eltolódások listáját, vagy állítsa vissza a korábbi dátumokat.",
+            "icon": "tasks",
+            "docsId": "uitleg-verschuivingen"
+          },
+          "secondary": [
+            {
+              "category": "ELŐREHALADÁS",
+              "title": "Hasonlítsa össze a táblázatot a tervvel",
+              "description": "Oldja fel az ütköző Excel-módosításokat, és tekintse meg a tervezett és tényleges előrehaladást az S-görbe jelentésben.",
+              "icon": "examples"
+            },
+            {
+              "category": "ADATCSERE",
+              "title": "Exportáljon Primavera P6-ba",
+              "description": "Próbálja ki a kísérleti XER-exportot, egyértelmű adatvesztési értesítésekkel XER és P6 XML esetén.",
+              "icon": "import"
+            },
+            {
+              "category": "AI-ASSZISZTENS",
+              "title": "Claude alkalmazással és anélkül",
+              "description": "Egy Desktop-bővítmény a nyitott tervben dolgozik, vagy saját tervezőt indít a választott mappában.",
+              "icon": "library"
+            },
+            {
+              "category": "MUNKATERÜLET",
+              "title": "Nyugodtabb nézet, egyértelmű vezérlés",
+              "description": "Semleges szürkék, megkülönböztethető alaptervek és natív macOS-menük.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "ro": {
+          "primary": {
+            "category": "CALCUL",
+            "title": "Aflați de ce se deplasează sarcinile",
+            "description": "F5 arată datele de finalizare schimbate și motivele. Deschideți lista deplasărilor sau restaurați datele anterioare.",
+            "icon": "tasks",
+            "docsId": "uitleg-verschuivingen"
+          },
+          "secondary": [
+            {
+              "category": "PROGRES",
+              "title": "Comparați foaia cu planul",
+              "description": "Rezolvați modificările Excel în conflict și vedeți progresul planificat și real în raportul cu curbă S.",
+              "icon": "examples"
+            },
+            {
+              "category": "SCHIMB DE DATE",
+              "title": "Exportați în Primavera P6",
+              "description": "Încercați exportul XER experimental, cu notificări clare despre pierderile din XER și P6 XML.",
+              "icon": "import"
+            },
+            {
+              "category": "ASISTENT IA",
+              "title": "Claude cu sau fără aplicație",
+              "description": "O extensie Desktop lucrează în planul deschis sau pornește propriul planificator în dosarul ales.",
+              "icon": "library"
+            },
+            {
+              "category": "SPAȚIU DE LUCRU",
+              "title": "Vederi mai clare și comenzi simple",
+              "description": "Griuri neutre, planuri de referință distincte și meniuri native macOS.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "sv": {
+          "primary": {
+            "category": "BERÄKNING",
+            "title": "Se varför aktiviteter flyttas",
+            "description": "F5 visar ändrade slutdatum och deras orsaker. Öppna listan över förskjutningar eller återställ tidigare datum.",
+            "icon": "tasks",
+            "docsId": "uitleg-verschuivingen"
+          },
+          "secondary": [
+            {
+              "category": "FÖRLOPP",
+              "title": "Jämför kalkylbladet med planen",
+              "description": "Lös motstridiga Excel-ändringar och se planerat och faktiskt förlopp i S-kurverapporten.",
+              "icon": "examples"
+            },
+            {
+              "category": "DATAUTBYTE",
+              "title": "Exportera till Primavera P6",
+              "description": "Prova experimentell XER-export med tydliga meddelanden om dataförluster i XER och P6 XML.",
+              "icon": "import"
+            },
+            {
+              "category": "AI-ASSISTENT",
+              "title": "Claude med eller utan appen",
+              "description": "Ett Desktop-tillägg arbetar i den öppna planen eller startar en egen planerare i vald arbetsmapp.",
+              "icon": "library"
+            },
+            {
+              "category": "ARBETSUTRYMME",
+              "title": "Lugnare vyer och tydligare reglage",
+              "description": "Neutrala gråtoner, urskiljbara baslinjer och inbyggda macOS-menyer.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "nb": {
+          "primary": {
+            "category": "BEREGNING",
+            "title": "Se hvorfor oppgaver flyttes",
+            "description": "F5 viser endrede sluttdatoer og årsakene. Åpne listen over forskyvninger eller gjenopprett tidligere datoer.",
+            "icon": "tasks",
+            "docsId": "uitleg-verschuivingen"
+          },
+          "secondary": [
+            {
+              "category": "FREMDRIFT",
+              "title": "Sammenlign regnearket med planen",
+              "description": "Løs motstridende Excel-endringer og se planlagt og faktisk fremdrift i S-kurverapporten.",
+              "icon": "examples"
+            },
+            {
+              "category": "DATAUTVEKSLING",
+              "title": "Eksporter til Primavera P6",
+              "description": "Prøv eksperimentell XER-eksport med tydelige varsler om datatap i XER og P6 XML.",
+              "icon": "import"
+            },
+            {
+              "category": "KI-ASSISTENT",
+              "title": "Claude med eller uten appen",
+              "description": "Én Desktop-utvidelse arbeider i den åpne planen eller starter en egen planlegger i valgt arbeidsmappe.",
+              "icon": "library"
+            },
+            {
+              "category": "ARBEIDSOMRÅDE",
+              "title": "Roligere visning og tydelige kontroller",
+              "description": "Nøytrale gråtoner, baselinjer som kan skilles fra hverandre, og innebygde macOS-menyer.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "da": {
+          "primary": {
+            "category": "BEREGNING",
+            "title": "Se hvorfor opgaver flyttes",
+            "description": "F5 viser ændrede slutdatoer og deres årsager. Åbn listen over forskydninger, eller gendan tidligere datoer.",
+            "icon": "tasks",
+            "docsId": "uitleg-verschuivingen"
+          },
+          "secondary": [
+            {
+              "category": "FREMDRIFT",
+              "title": "Sammenlign regnearket med planen",
+              "description": "Løs modstridende Excel-ændringer, og se planlagt og faktisk fremdrift i S-kurverapporten.",
+              "icon": "examples"
+            },
+            {
+              "category": "DATAUDVEKSLING",
+              "title": "Eksportér til Primavera P6",
+              "description": "Prøv eksperimentel XER-eksport med tydelige beskeder om datatab i XER og P6 XML.",
+              "icon": "import"
+            },
+            {
+              "category": "AI-ASSISTENT",
+              "title": "Claude med eller uden appen",
+              "description": "Én Desktop-udvidelse arbejder i den åbne plan eller starter sin egen planlægger i den valgte arbejdsmappe.",
+              "icon": "library"
+            },
+            {
+              "category": "ARBEJDSOMRÅDE",
+              "title": "Roligere visning og tydelig betjening",
+              "description": "Neutrale gråtoner, genkendelige basislinjer og indbyggede macOS-menuer.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "fi": {
+          "primary": {
+            "category": "LASKENTA",
+            "title": "Näe, miksi tehtävät siirtyvät",
+            "description": "F5 näyttää muuttuneet päättymispäivät ja niiden syyt. Avaa siirtymäluettelo tai palauta aiemmat päivämäärät.",
+            "icon": "tasks",
+            "docsId": "uitleg-verschuivingen"
+          },
+          "secondary": [
+            {
+              "category": "EDISTYMINEN",
+              "title": "Vertaa taulukkoa suunnitelmaan",
+              "description": "Ratkaise ristiriitaiset Excel-muutokset ja tarkastele suunniteltua ja toteutunutta edistymistä S-käyräraportissa.",
+              "icon": "examples"
+            },
+            {
+              "category": "TIEDONSIIRTO",
+              "title": "Vie Primavera P6:een",
+              "description": "Kokeile kokeellista XER-vientiä ja lue selkeät ilmoitukset XER- ja P6 XML -tietohäviöistä.",
+              "icon": "import"
+            },
+            {
+              "category": "TEKOÄLYAVUSTAJA",
+              "title": "Claude sovelluksen kanssa tai ilman",
+              "description": "Yksi Desktop-laajennus käsittelee avointa suunnitelmaa tai käynnistää oman suunnittelijan valitussa työkansiossa.",
+              "icon": "library"
+            },
+            {
+              "category": "TYÖTILA",
+              "title": "Rauhallisempi näkymä ja selkeät toiminnot",
+              "description": "Neutraalit harmaat, erottuvat perusaikataulut ja macOS:n omat valikot.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "lo": {
+          "primary": {
+            "category": "ການຄຳນວນ",
+            "title": "ເບິ່ງເຫດຜົນທີ່ໜ້າວຽກເລື່ອນ",
+            "description": "F5 ສະແດງວັນສິ້ນສຸດທີ່ປ່ຽນ ແລະ ເຫດຜົນ. ເປີດລາຍການການເລື່ອນ ຫຼື ກູ້ຄືນວັນທີເກົ່າ.",
+            "icon": "tasks",
+            "docsId": "uitleg-verschuivingen"
+          },
+          "secondary": [
+            {
+              "category": "ຄວາມຄືບໜ້າ",
+              "title": "ປຽບທຽບຕາຕະລາງກັບແຜນ",
+              "description": "ແກ້ໄຂການປ່ຽນແປງ Excel ທີ່ຂັດກັນ ແລະ ເບິ່ງຄວາມຄືບໜ້າຕາມແຜນ ແລະ ຕົວຈິງໃນລາຍງານເສັ້ນໂຄ້ງ S.",
+              "icon": "examples"
+            },
+            {
+              "category": "ການແລກປ່ຽນຂໍ້ມູນ",
+              "title": "ສົ່ງອອກໄປ Primavera P6",
+              "description": "ທົດລອງສົ່ງອອກ XER ແລະ ເບິ່ງແຈ້ງການຂໍ້ມູນທີ່ສູນເສຍໃນ XER ແລະ P6 XML.",
+              "icon": "import"
+            },
+            {
+              "category": "ຜູ້ຊ່ວຍ AI",
+              "title": "Claude ໃຊ້ໄດ້ທັງມີ ແລະ ບໍ່ມີແອັບ",
+              "description": "ສ່ວນເສີມ Desktop ດຽວເຮັດວຽກໃນແຜນທີ່ເປີດ ຫຼື ເປີດຕົວວາງແຜນຂອງຕົນໃນໂຟນເດີທີ່ເລືອກ.",
+              "icon": "library"
+            },
+            {
+              "category": "ພື້ນທີ່ເຮັດວຽກ",
+              "title": "ພາບທີ່ສະບາຍຕາ ແລະ ຄວບຄຸມງ່າຍ",
+              "description": "ສີເທົາກາງ, ແຜນຖານທີ່ແຍກໄດ້ຊັດ ແລະ ເມນູ macOS ແບບດັ້ງເດີມ.",
+              "icon": "tasks"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "version": "2026.44.0",
+      "tag": "v2026.44.0",
+      "stats": {
+        "daysSincePrevious": 7,
+        "commitsSincePrevious": 918,
+        "addedCodeLines": 59393
+      },
+      "highlights": {
+        "nl": {
+          "primary": {
+            "category": "PLANNEN",
+            "title": "Dagen en uren op één tijdas",
+            "description": "Plan altijd in uren, gebruik gebroken dagen en laat taken direct op elkaar aansluiten.",
+            "icon": "tasks",
+            "docsId": "howto-taak-in-uren-plannen"
+          },
+          "secondary": [
+            {
+              "category": "BASELINES",
+              "title": "Vergelijk drie baselines",
+              "description": "Toon de actieve baseline en twee eerdere versies samen in de Gantt en op papier.",
+              "icon": "examples"
+            },
+            {
+              "category": "PRESTATIES",
+              "title": "Minder wachten bij grote plannen",
+              "description": "Gerichte versnellingen voor IFC, de Gantt, resourceweergaven en het zoeken naar relaties.",
+              "icon": "tasks"
+            },
+            {
+              "category": "UITWISSELING",
+              "title": "Behoud duur, rest en lag",
+              "description": "Nauwkeuriger uitwisselen met MS Project en P6, met duidelijkere meldingen bij exportverlies.",
+              "icon": "import"
+            },
+            {
+              "category": "HERSTEL",
+              "title": "Veiliger verder werken",
+              "description": "Verbeteringen aan crashherstel, updates en bestandswerk via MCP.",
+              "icon": "library"
+            }
+          ]
+        },
+        "en": {
+          "primary": {
+            "category": "SCHEDULING",
+            "title": "Days and hours on one timeline",
+            "description": "Always plan in hours, use fractional days and let tasks follow each other immediately.",
+            "icon": "tasks",
+            "docsId": "howto-taak-in-uren-plannen"
+          },
+          "secondary": [
+            {
+              "category": "BASELINES",
+              "title": "Compare three baselines",
+              "description": "Show the active baseline and two earlier versions together in the Gantt and in print.",
+              "icon": "examples"
+            },
+            {
+              "category": "PERFORMANCE",
+              "title": "Less waiting with large schedules",
+              "description": "Targeted improvements for IFC, the Gantt, resource views and dependency searches.",
+              "icon": "tasks"
+            },
+            {
+              "category": "INTERCHANGE",
+              "title": "Keep duration, remaining time and lag",
+              "description": "More accurate exchange with MS Project and P6, with clearer notices about export losses.",
+              "icon": "import"
+            },
+            {
+              "category": "RECOVERY",
+              "title": "Continue working more safely",
+              "description": "Improvements to crash recovery, updates and file operations through MCP.",
+              "icon": "library"
+            }
+          ]
+        },
+        "fr": {
+          "primary": {
+            "category": "PLANIFICATION",
+            "title": "Jours et heures sur une même échelle",
+            "description": "Planifiez toujours en heures, utilisez des fractions de jour et enchaînez les tâches sans attente.",
+            "icon": "tasks",
+            "docsId": "howto-taak-in-uren-plannen"
+          },
+          "secondary": [
+            {
+              "category": "RÉFÉRENCES",
+              "title": "Comparez trois références",
+              "description": "Affichez la référence active et deux versions antérieures dans le Gantt et à l’impression.",
+              "icon": "examples"
+            },
+            {
+              "category": "PERFORMANCES",
+              "title": "Moins d’attente sur les grands plannings",
+              "description": "Améliorations ciblées pour IFC, le Gantt, les vues de ressources et la recherche de dépendances.",
+              "icon": "tasks"
+            },
+            {
+              "category": "ÉCHANGES",
+              "title": "Conservez durées, reste et décalages",
+              "description": "Échanges plus précis avec MS Project et P6, et messages plus clairs sur les pertes à l’export.",
+              "icon": "import"
+            },
+            {
+              "category": "RÉCUPÉRATION",
+              "title": "Reprenez le travail plus sereinement",
+              "description": "Améliorations de la récupération, des mises à jour et des opérations sur les fichiers via MCP.",
+              "icon": "library"
+            }
+          ]
+        },
+        "de": {
+          "primary": {
+            "category": "TERMINPLANUNG",
+            "title": "Tage und Stunden auf einer Zeitachse",
+            "description": "Stundenplanung ist immer verfügbar. Nutzen Sie Tagesbruchteile und schließen Sie Vorgänge direkt aneinander an.",
+            "icon": "tasks",
+            "docsId": "howto-taak-in-uren-plannen"
+          },
+          "secondary": [
+            {
+              "category": "BASISPLÄNE",
+              "title": "Drei Basispläne vergleichen",
+              "description": "Zeigen Sie den aktiven Basisplan und zwei frühere Versionen im Gantt und im Ausdruck.",
+              "icon": "examples"
+            },
+            {
+              "category": "LEISTUNG",
+              "title": "Weniger warten bei großen Plänen",
+              "description": "Gezielte Verbesserungen für IFC, Gantt, Ressourcenansichten und die Suche nach Abhängigkeiten.",
+              "icon": "tasks"
+            },
+            {
+              "category": "DATENAUSTAUSCH",
+              "title": "Dauer, Restdauer und Abstand erhalten",
+              "description": "Genauerer Austausch mit MS Project und P6 sowie klarere Hinweise auf Exportverluste.",
+              "icon": "import"
+            },
+            {
+              "category": "WIEDERHERSTELLUNG",
+              "title": "Sicherer weiterarbeiten",
+              "description": "Verbesserte Wiederherstellung, Updates und Dateioperationen über MCP.",
+              "icon": "library"
+            }
+          ]
+        },
+        "es": {
+          "primary": {
+            "category": "PLANIFICACIÓN",
+            "title": "Días y horas en una misma escala",
+            "description": "Planifique siempre en horas, use fracciones de día y encadene tareas sin esperas.",
+            "icon": "tasks",
+            "docsId": "howto-taak-in-uren-plannen"
+          },
+          "secondary": [
+            {
+              "category": "LÍNEAS BASE",
+              "title": "Compare tres líneas base",
+              "description": "Muestre la línea base activa y dos versiones anteriores en el Gantt y en la impresión.",
+              "icon": "examples"
+            },
+            {
+              "category": "RENDIMIENTO",
+              "title": "Menos esperas con planes grandes",
+              "description": "Mejoras específicas en IFC, el Gantt, las vistas de recursos y la búsqueda de dependencias.",
+              "icon": "tasks"
+            },
+            {
+              "category": "INTERCAMBIO",
+              "title": "Conserve duración, tiempo restante y desfase",
+              "description": "Intercambio más preciso con MS Project y P6, con avisos más claros sobre pérdidas al exportar.",
+              "icon": "import"
+            },
+            {
+              "category": "RECUPERACIÓN",
+              "title": "Siga trabajando con más seguridad",
+              "description": "Mejoras en la recuperación, las actualizaciones y las operaciones de archivos mediante MCP.",
+              "icon": "library"
+            }
+          ]
+        },
+        "zh": {
+          "primary": {
+            "category": "计划",
+            "title": "在同一时间轴上使用天和小时",
+            "description": "随时按小时计划，使用小数天数，让任务紧密衔接。",
+            "icon": "tasks",
+            "docsId": "howto-taak-in-uren-plannen"
+          },
+          "secondary": [
+            {
+              "category": "基准",
+              "title": "比较三个基准",
+              "description": "在甘特图和打印结果中同时显示当前基准和两个早期版本。",
+              "icon": "examples"
+            },
+            {
+              "category": "性能",
+              "title": "大型计划等待更少",
+              "description": "针对 IFC、甘特图、资源视图和依赖关系搜索进行优化。",
+              "icon": "tasks"
+            },
+            {
+              "category": "数据交换",
+              "title": "保留工期、剩余时间和延迟",
+              "description": "与 MS Project 和 P6 的数据交换更准确，导出损失提示更清晰。",
+              "icon": "import"
+            },
+            {
+              "category": "恢复",
+              "title": "更安全地继续工作",
+              "description": "改进崩溃恢复、更新和通过 MCP 进行的文件操作。",
+              "icon": "library"
+            }
+          ]
+        },
+        "it": {
+          "primary": {
+            "category": "PIANIFICAZIONE",
+            "title": "Giorni e ore su un’unica scala",
+            "description": "Pianifichi sempre in ore, usi frazioni di giorno e colleghi le attività senza attese.",
+            "icon": "tasks",
+            "docsId": "howto-taak-in-uren-plannen"
+          },
+          "secondary": [
+            {
+              "category": "BASELINE",
+              "title": "Confronti tre baseline",
+              "description": "Mostri la baseline attiva e due versioni precedenti nel Gantt e nella stampa.",
+              "icon": "examples"
+            },
+            {
+              "category": "PRESTAZIONI",
+              "title": "Meno attese con piani grandi",
+              "description": "Miglioramenti mirati per IFC, Gantt, viste delle risorse e ricerca delle dipendenze.",
+              "icon": "tasks"
+            },
+            {
+              "category": "SCAMBIO DATI",
+              "title": "Conservi durata, residuo e ritardo",
+              "description": "Scambi più precisi con MS Project e P6, con avvisi più chiari sulle perdite in esportazione.",
+              "icon": "import"
+            },
+            {
+              "category": "RIPRISTINO",
+              "title": "Riprenda il lavoro con più sicurezza",
+              "description": "Miglioramenti al ripristino, agli aggiornamenti e alle operazioni sui file tramite MCP.",
+              "icon": "library"
+            }
+          ]
+        },
+        "pt": {
+          "primary": {
+            "category": "PLANEAMENTO",
+            "title": "Dias e horas na mesma escala",
+            "description": "Planeie sempre em horas, use frações de dia e encadeie tarefas sem espera.",
+            "icon": "tasks",
+            "docsId": "howto-taak-in-uren-plannen"
+          },
+          "secondary": [
+            {
+              "category": "LINHAS DE BASE",
+              "title": "Compare três linhas de base",
+              "description": "Mostre a linha de base ativa e duas versões anteriores no Gantt e na impressão.",
+              "icon": "examples"
+            },
+            {
+              "category": "DESEMPENHO",
+              "title": "Menos espera com planos grandes",
+              "description": "Melhorias específicas em IFC, Gantt, vistas de recursos e pesquisa de dependências.",
+              "icon": "tasks"
+            },
+            {
+              "category": "INTERCÂMBIO",
+              "title": "Preserve duração, tempo restante e atraso",
+              "description": "Troca mais precisa com MS Project e P6, com avisos mais claros sobre perdas na exportação.",
+              "icon": "import"
+            },
+            {
+              "category": "RECUPERAÇÃO",
+              "title": "Continue a trabalhar com mais segurança",
+              "description": "Melhorias na recuperação, nas atualizações e nas operações de ficheiros através de MCP.",
+              "icon": "library"
+            }
+          ]
+        },
+        "pl": {
+          "primary": {
+            "category": "HARMONOGRAM",
+            "title": "Dni i godziny na jednej osi",
+            "description": "Planuj zawsze w godzinach, używaj ułamków dni i łącz zadania bez zbędnej przerwy.",
+            "icon": "tasks",
+            "docsId": "howto-taak-in-uren-plannen"
+          },
+          "secondary": [
+            {
+              "category": "PLANY BAZOWE",
+              "title": "Porównaj trzy plany bazowe",
+              "description": "Pokaż aktywny plan bazowy i dwie wcześniejsze wersje na wykresie Gantta i na wydruku.",
+              "icon": "examples"
+            },
+            {
+              "category": "WYDAJNOŚĆ",
+              "title": "Mniej czekania przy dużych planach",
+              "description": "Usprawnienia IFC, wykresu Gantta, widoków zasobów i wyszukiwania zależności.",
+              "icon": "tasks"
+            },
+            {
+              "category": "WYMIANA DANYCH",
+              "title": "Zachowaj czas trwania, pozostały czas i zwłokę",
+              "description": "Dokładniejsza wymiana z MS Project i P6 oraz czytelniejsze informacje o stratach przy eksporcie.",
+              "icon": "import"
+            },
+            {
+              "category": "ODZYSKIWANIE",
+              "title": "Pracuj dalej bezpieczniej",
+              "description": "Ulepszenia odzyskiwania, aktualizacji i operacji na plikach przez MCP.",
+              "icon": "library"
+            }
+          ]
+        },
+        "tr": {
+          "primary": {
+            "category": "PLANLAMA",
+            "title": "Günler ve saatler tek zaman çizgisinde",
+            "description": "Her zaman saatle planlayın, kesirli günler kullanın ve görevleri beklemeden art arda yerleştirin.",
+            "icon": "tasks",
+            "docsId": "howto-taak-in-uren-plannen"
+          },
+          "secondary": [
+            {
+              "category": "TEMEL PLANLAR",
+              "title": "Üç temel planı karşılaştırın",
+              "description": "Etkin temel planı ve önceki iki sürümü Gantt'ta ve çıktıda birlikte gösterin.",
+              "icon": "examples"
+            },
+            {
+              "category": "PERFORMANS",
+              "title": "Büyük planlarda daha az bekleyin",
+              "description": "IFC, Gantt, kaynak görünümleri ve bağımlılık aramaları için hedefli iyileştirmeler.",
+              "icon": "tasks"
+            },
+            {
+              "category": "VERİ ALIŞVERİŞİ",
+              "title": "Süreyi, kalan süreyi ve gecikmeyi koruyun",
+              "description": "MS Project ve P6 ile daha doğru alışveriş ve dışa aktarma kayıpları için daha açık bildirimler.",
+              "icon": "import"
+            },
+            {
+              "category": "KURTARMA",
+              "title": "Daha güvenle çalışmaya devam edin",
+              "description": "Kurtarma, güncellemeler ve MCP üzerinden dosya işlemlerinde iyileştirmeler.",
+              "icon": "library"
+            }
+          ]
+        },
+        "ar": {
+          "primary": {
+            "category": "الجدولة",
+            "title": "الأيام والساعات على محور زمني واحد",
+            "description": "خطط بالساعات دائماً، واستخدم كسور الأيام، واجعل المهام تتتابع دون انتظار.",
+            "icon": "tasks",
+            "docsId": "howto-taak-in-uren-plannen"
+          },
+          "secondary": [
+            {
+              "category": "خطوط الأساس",
+              "title": "قارن ثلاثة خطوط أساس",
+              "description": "اعرض خط الأساس النشط وإصدارين سابقين معاً في مخطط جانت وفي الطباعة.",
+              "icon": "examples"
+            },
+            {
+              "category": "الأداء",
+              "title": "انتظار أقل مع الجداول الكبيرة",
+              "description": "تحسينات محددة لملفات IFC ومخطط جانت وعروض الموارد والبحث عن التبعيات.",
+              "icon": "tasks"
+            },
+            {
+              "category": "تبادل البيانات",
+              "title": "احتفظ بالمدة والوقت المتبقي والتأخير",
+              "description": "تبادل أدق مع MS Project وP6 وإشعارات أوضح عن البيانات التي يفقدها التصدير.",
+              "icon": "import"
+            },
+            {
+              "category": "الاسترداد",
+              "title": "واصل العمل بأمان أكبر",
+              "description": "تحسينات لاسترداد الأعطال والتحديثات وعمليات الملفات عبر MCP.",
+              "icon": "library"
+            }
+          ]
+        },
+        "ja": {
+          "primary": {
+            "category": "スケジュール",
+            "title": "日と時間を同じ時間軸で",
+            "description": "時間単位の計画が常に利用可能に。小数の日数を使い、タスクを途切れずにつなげます。",
+            "icon": "tasks",
+            "docsId": "howto-taak-in-uren-plannen"
+          },
+          "secondary": [
+            {
+              "category": "ベースライン",
+              "title": "3つのベースラインを比較",
+              "description": "現在のベースラインと過去の2つをガントチャートと印刷にまとめて表示します。",
+              "icon": "examples"
+            },
+            {
+              "category": "性能",
+              "title": "大きな計画での待ち時間を短縮",
+              "description": "IFC、ガントチャート、リソース表示、依存関係検索を重点的に改善。",
+              "icon": "tasks"
+            },
+            {
+              "category": "データ交換",
+              "title": "期間・残期間・ラグを保持",
+              "description": "MS ProjectやP6との交換精度を改善し、エクスポート時の損失を明確に通知します。",
+              "icon": "import"
+            },
+            {
+              "category": "復元",
+              "title": "より安全に作業を続行",
+              "description": "クラッシュ復元、更新、MCP経由のファイル操作を改善しました。",
+              "icon": "library"
+            }
+          ]
+        },
+        "ko": {
+          "primary": {
+            "category": "일정",
+            "title": "하나의 시간축에서 일과 시간 사용",
+            "description": "언제든 시간 단위로 계획하고 소수 일수를 사용하며 작업을 바로 이어 배치하세요.",
+            "icon": "tasks",
+            "docsId": "howto-taak-in-uren-plannen"
+          },
+          "secondary": [
+            {
+              "category": "기준선",
+              "title": "기준선 세 개 비교",
+              "description": "현재 기준선과 이전 두 버전을 간트 차트와 인쇄물에 함께 표시하세요.",
+              "icon": "examples"
+            },
+            {
+              "category": "성능",
+              "title": "큰 일정의 대기 시간 단축",
+              "description": "IFC, 간트 차트, 자원 보기, 의존 관계 검색을 집중 개선했습니다.",
+              "icon": "tasks"
+            },
+            {
+              "category": "데이터 교환",
+              "title": "기간·남은 시간·지연 유지",
+              "description": "MS Project 및 P6와 더 정확하게 교환하고 내보내기 손실을 더 명확하게 안내합니다.",
+              "icon": "import"
+            },
+            {
+              "category": "복구",
+              "title": "더 안전하게 작업 계속",
+              "description": "충돌 복구, 업데이트, MCP를 통한 파일 작업을 개선했습니다.",
+              "icon": "library"
+            }
+          ]
+        },
+        "fa": {
+          "primary": {
+            "category": "زمان‌بندی",
+            "title": "روز و ساعت روی یک محور زمان",
+            "description": "همیشه بر حسب ساعت برنامه‌ریزی کنید، از کسری از روز استفاده کنید و کارها را بدون انتظار پشت سر هم قرار دهید.",
+            "icon": "tasks",
+            "docsId": "howto-taak-in-uren-plannen"
+          },
+          "secondary": [
+            {
+              "category": "خطوط مبنا",
+              "title": "سه خط مبنا را مقایسه کنید",
+              "description": "خط مبنای فعال و دو نسخهٔ قبلی را هم‌زمان در گانت و چاپ نمایش دهید.",
+              "icon": "examples"
+            },
+            {
+              "category": "کارایی",
+              "title": "انتظار کمتر در برنامه‌های بزرگ",
+              "description": "بهبودهای هدفمند برای IFC، گانت، نماهای منابع و جست‌وجوی وابستگی‌ها.",
+              "icon": "tasks"
+            },
+            {
+              "category": "تبادل داده",
+              "title": "مدت، زمان باقی‌مانده و تأخیر را حفظ کنید",
+              "description": "تبادل دقیق‌تر با MS Project و P6 و اعلان‌های روشن‌تر دربارهٔ داده‌های از دست‌رفته در خروجی.",
+              "icon": "import"
+            },
+            {
+              "category": "بازیابی",
+              "title": "با اطمینان بیشتری کار را ادامه دهید",
+              "description": "بهبود بازیابی پس از خرابی، به‌روزرسانی‌ها و عملیات فایل از طریق MCP.",
+              "icon": "library"
+            }
+          ]
+        },
+        "ru": {
+          "primary": {
+            "category": "ПЛАНИРОВАНИЕ",
+            "title": "Дни и часы на одной шкале",
+            "description": "Планируйте в часах в любой момент, используйте доли дня и ставьте задачи сразу друг за другом.",
+            "icon": "tasks",
+            "docsId": "howto-taak-in-uren-plannen"
+          },
+          "secondary": [
+            {
+              "category": "БАЗОВЫЕ ПЛАНЫ",
+              "title": "Сравнивайте три базовых плана",
+              "description": "Показывайте активный базовый план и две прежние версии в диаграмме Ганта и при печати.",
+              "icon": "examples"
+            },
+            {
+              "category": "ПРОИЗВОДИТЕЛЬНОСТЬ",
+              "title": "Меньше ожидания в больших планах",
+              "description": "Улучшения IFC, диаграммы Ганта, представлений ресурсов и поиска зависимостей.",
+              "icon": "tasks"
+            },
+            {
+              "category": "ОБМЕН ДАННЫМИ",
+              "title": "Сохраняйте длительность, остаток и задержку",
+              "description": "Более точный обмен с MS Project и P6 и понятные сообщения о потерях при экспорте.",
+              "icon": "import"
+            },
+            {
+              "category": "ВОССТАНОВЛЕНИЕ",
+              "title": "Продолжайте работать безопаснее",
+              "description": "Улучшены восстановление после сбоев, обновления и операции с файлами через MCP.",
+              "icon": "library"
+            }
+          ]
+        },
+        "uk": {
+          "primary": {
+            "category": "ПЛАНУВАННЯ",
+            "title": "Дні й години на одній шкалі",
+            "description": "Плануйте в годинах будь-коли, використовуйте частки дня та розміщуйте завдання одразу одне за одним.",
+            "icon": "tasks",
+            "docsId": "howto-taak-in-uren-plannen"
+          },
+          "secondary": [
+            {
+              "category": "БАЗОВІ ПЛАНИ",
+              "title": "Порівнюйте три базові плани",
+              "description": "Показуйте активний базовий план і дві попередні версії на діаграмі Ганта та під час друку.",
+              "icon": "examples"
+            },
+            {
+              "category": "ПРОДУКТИВНІСТЬ",
+              "title": "Менше очікування у великих планах",
+              "description": "Поліпшення IFC, діаграми Ганта, подань ресурсів і пошуку залежностей.",
+              "icon": "tasks"
+            },
+            {
+              "category": "ОБМІН ДАНИМИ",
+              "title": "Зберігайте тривалість, залишок і затримку",
+              "description": "Точніший обмін із MS Project і P6 та зрозуміліші повідомлення про втрати під час експорту.",
+              "icon": "import"
+            },
+            {
+              "category": "ВІДНОВЛЕННЯ",
+              "title": "Працюйте далі безпечніше",
+              "description": "Поліпшено відновлення після збоїв, оновлення та операції з файлами через MCP.",
+              "icon": "library"
+            }
+          ]
+        },
+        "cs": {
+          "primary": {
+            "category": "PLÁNOVÁNÍ",
+            "title": "Dny a hodiny na jedné ose",
+            "description": "Plánujte kdykoli v hodinách, používejte části dne a navazujte úkoly bez čekání.",
+            "icon": "tasks",
+            "docsId": "howto-taak-in-uren-plannen"
+          },
+          "secondary": [
+            {
+              "category": "SMĚRNÉ PLÁNY",
+              "title": "Porovnejte tři směrné plány",
+              "description": "Zobrazte aktivní směrný plán a dvě starší verze v Ganttově diagramu i při tisku.",
+              "icon": "examples"
+            },
+            {
+              "category": "VÝKON",
+              "title": "Méně čekání u velkých plánů",
+              "description": "Cílená vylepšení IFC, Ganttova diagramu, pohledů na zdroje a hledání závislostí.",
+              "icon": "tasks"
+            },
+            {
+              "category": "VÝMĚNA DAT",
+              "title": "Zachovejte dobu, zbývající čas a prodlevu",
+              "description": "Přesnější výměna s MS Project a P6 a jasnější upozornění na ztráty při exportu.",
+              "icon": "import"
+            },
+            {
+              "category": "OBNOVA",
+              "title": "Pokračujte v práci bezpečněji",
+              "description": "Vylepšení obnovy po pádu, aktualizací a operací se soubory přes MCP.",
+              "icon": "library"
+            }
+          ]
+        },
+        "sk": {
+          "primary": {
+            "category": "PLÁNOVANIE",
+            "title": "Dni a hodiny na jednej osi",
+            "description": "Plánujte kedykoľvek v hodinách, používajte časti dňa a nadväzujte úlohy bez čakania.",
+            "icon": "tasks",
+            "docsId": "howto-taak-in-uren-plannen"
+          },
+          "secondary": [
+            {
+              "category": "ZÁKLADNÉ PLÁNY",
+              "title": "Porovnajte tri základné plány",
+              "description": "Zobrazte aktívny základný plán a dve staršie verzie v Ganttovom diagrame aj pri tlači.",
+              "icon": "examples"
+            },
+            {
+              "category": "VÝKON",
+              "title": "Menej čakania pri veľkých plánoch",
+              "description": "Cielené zlepšenia IFC, Ganttovho diagramu, pohľadov na zdroje a hľadania závislostí.",
+              "icon": "tasks"
+            },
+            {
+              "category": "VÝMENA ÚDAJOV",
+              "title": "Zachovajte trvanie, zvyšný čas a oneskorenie",
+              "description": "Presnejšia výmena s MS Project a P6 a jasnejšie upozornenia na straty pri exporte.",
+              "icon": "import"
+            },
+            {
+              "category": "OBNOVA",
+              "title": "Pokračujte v práci bezpečnejšie",
+              "description": "Zlepšenia obnovy po páde, aktualizácií a operácií so súbormi cez MCP.",
+              "icon": "library"
+            }
+          ]
+        },
+        "sr": {
+          "primary": {
+            "category": "ПЛАНИРАЊЕ",
+            "title": "Дани и сати на једној оси",
+            "description": "Увек планирајте у сатима, користите делове дана и нижите задатке без чекања.",
+            "icon": "tasks",
+            "docsId": "howto-taak-in-uren-plannen"
+          },
+          "secondary": [
+            {
+              "category": "ОСНОВНИ ПЛАНОВИ",
+              "title": "Упоредите три основна плана",
+              "description": "Прикажите активни основни план и две раније верзије у Гантовом дијаграму и при штампању.",
+              "icon": "examples"
+            },
+            {
+              "category": "ПЕРФОРМАНСЕ",
+              "title": "Мање чекања код великих планова",
+              "description": "Циљана побољшања за IFC, Гантов дијаграм, приказе ресурса и претрагу зависности.",
+              "icon": "tasks"
+            },
+            {
+              "category": "РАЗМЕНА ПОДАТАКА",
+              "title": "Сачувајте трајање, остатак и кашњење",
+              "description": "Прецизнија размена са MS Project и P6 и јаснија обавештења о губицима при извозу.",
+              "icon": "import"
+            },
+            {
+              "category": "ОПОРАВАК",
+              "title": "Наставите рад безбедније",
+              "description": "Побољшани опоравак после пада, ажурирања и операције са датотекама преко MCP-а.",
+              "icon": "library"
+            }
+          ]
+        },
+        "hr": {
+          "primary": {
+            "category": "PLANIRANJE",
+            "title": "Dani i sati na istoj osi",
+            "description": "Uvijek planirajte u satima, koristite dijelove dana i nižite zadatke bez čekanja.",
+            "icon": "tasks",
+            "docsId": "howto-taak-in-uren-plannen"
+          },
+          "secondary": [
+            {
+              "category": "OSNOVNI PLANOVI",
+              "title": "Usporedite tri osnovna plana",
+              "description": "Prikažite aktivni osnovni plan i dvije ranije verzije u Ganttovu dijagramu i pri ispisu.",
+              "icon": "examples"
+            },
+            {
+              "category": "PERFORMANSE",
+              "title": "Manje čekanja kod velikih planova",
+              "description": "Ciljana poboljšanja za IFC, Ganttov dijagram, prikaze resursa i pretraživanje ovisnosti.",
+              "icon": "tasks"
+            },
+            {
+              "category": "RAZMJENA PODATAKA",
+              "title": "Sačuvajte trajanje, ostatak i odgodu",
+              "description": "Preciznija razmjena s MS Projectom i P6 te jasnije obavijesti o gubicima pri izvozu.",
+              "icon": "import"
+            },
+            {
+              "category": "OPORAVAK",
+              "title": "Nastavite raditi sigurnije",
+              "description": "Poboljšani oporavak nakon rušenja, ažuriranja i operacije s datotekama putem MCP-a.",
+              "icon": "library"
+            }
+          ]
+        },
+        "bg": {
+          "primary": {
+            "category": "ПЛАНИРАНЕ",
+            "title": "Дни и часове на една ос",
+            "description": "Планирайте винаги в часове, използвайте части от деня и свързвайте задачите без изчакване.",
+            "icon": "tasks",
+            "docsId": "howto-taak-in-uren-plannen"
+          },
+          "secondary": [
+            {
+              "category": "БАЗОВИ ПЛАНОВЕ",
+              "title": "Сравнете три базови плана",
+              "description": "Покажете активния базов план и две предишни версии в диаграмата на Гант и при печат.",
+              "icon": "examples"
+            },
+            {
+              "category": "ПРОИЗВОДИТЕЛНОСТ",
+              "title": "По-малко чакане при големи планове",
+              "description": "Целеви подобрения за IFC, диаграмата на Гант, изгледите на ресурсите и търсенето на зависимости.",
+              "icon": "tasks"
+            },
+            {
+              "category": "ОБМЕН НА ДАННИ",
+              "title": "Запазете продължителността, остатъка и закъснението",
+              "description": "По-точен обмен с MS Project и P6 и по-ясни известия за загуби при износ.",
+              "icon": "import"
+            },
+            {
+              "category": "ВЪЗСТАНОВЯВАНЕ",
+              "title": "Продължете работа по-сигурно",
+              "description": "Подобрени възстановяване след срив, актуализации и файлови операции чрез MCP.",
+              "icon": "library"
+            }
+          ]
+        },
+        "hu": {
+          "primary": {
+            "category": "ÜTEMEZÉS",
+            "title": "Napok és órák egy időtengelyen",
+            "description": "Tervezzen bármikor órákban, használjon törtnapokat, és kapcsolja a feladatokat várakozás nélkül egymáshoz.",
+            "icon": "tasks",
+            "docsId": "howto-taak-in-uren-plannen"
+          },
+          "secondary": [
+            {
+              "category": "ALAPTERVEK",
+              "title": "Hasonlítson össze három alaptervet",
+              "description": "Jelenítse meg az aktív alaptervet és két korábbi változatot a Gantt-diagramon és nyomtatásban.",
+              "icon": "examples"
+            },
+            {
+              "category": "TELJESÍTMÉNY",
+              "title": "Kevesebb várakozás nagy terveknél",
+              "description": "Célzott javítások az IFC, a Gantt-diagram, az erőforrásnézetek és a függőségkeresés terén.",
+              "icon": "tasks"
+            },
+            {
+              "category": "ADATCSERE",
+              "title": "Őrizze meg az időtartamot, a hátralévő időt és a késleltetést",
+              "description": "Pontosabb adatcsere az MS Projecttel és a P6-tal, egyértelműbb jelzések az exportveszteségekről.",
+              "icon": "import"
+            },
+            {
+              "category": "HELYREÁLLÍTÁS",
+              "title": "Folytassa biztonságosabban a munkát",
+              "description": "Javult az összeomlás utáni helyreállítás, a frissítés és az MCP-n keresztüli fájlkezelés.",
+              "icon": "library"
+            }
+          ]
+        },
+        "ro": {
+          "primary": {
+            "category": "PLANIFICARE",
+            "title": "Zile și ore pe aceeași axă",
+            "description": "Planificați oricând în ore, folosiți fracțiuni de zi și înlănțuiți activitățile fără așteptare.",
+            "icon": "tasks",
+            "docsId": "howto-taak-in-uren-plannen"
+          },
+          "secondary": [
+            {
+              "category": "PLANURI DE REFERINȚĂ",
+              "title": "Comparați trei planuri de referință",
+              "description": "Afișați planul de referință activ și două versiuni anterioare în Gantt și la imprimare.",
+              "icon": "examples"
+            },
+            {
+              "category": "PERFORMANȚĂ",
+              "title": "Mai puțină așteptare la planuri mari",
+              "description": "Îmbunătățiri pentru IFC, Gantt, vizualizările resurselor și căutarea dependențelor.",
+              "icon": "tasks"
+            },
+            {
+              "category": "SCHIMB DE DATE",
+              "title": "Păstrați durata, timpul rămas și decalajul",
+              "description": "Schimb mai precis cu MS Project și P6 și notificări mai clare despre pierderile la export.",
+              "icon": "import"
+            },
+            {
+              "category": "RECUPERARE",
+              "title": "Continuați lucrul mai sigur",
+              "description": "Îmbunătățiri ale recuperării după blocare, actualizărilor și operațiilor cu fișiere prin MCP.",
+              "icon": "library"
+            }
+          ]
+        },
+        "sv": {
+          "primary": {
+            "category": "PLANERING",
+            "title": "Dagar och timmar på samma tidsaxel",
+            "description": "Planera alltid i timmar, använd delar av dagar och låt uppgifter följa direkt på varandra.",
+            "icon": "tasks",
+            "docsId": "howto-taak-in-uren-plannen"
+          },
+          "secondary": [
+            {
+              "category": "BASLINJER",
+              "title": "Jämför tre baslinjer",
+              "description": "Visa den aktiva baslinjen och två tidigare versioner i Gantt-schemat och på utskriften.",
+              "icon": "examples"
+            },
+            {
+              "category": "PRESTANDA",
+              "title": "Mindre väntan med stora tidplaner",
+              "description": "Riktade förbättringar för IFC, Gantt-schemat, resursvyer och sökning efter beroenden.",
+              "icon": "tasks"
+            },
+            {
+              "category": "DATAUTBYTE",
+              "title": "Behåll varaktighet, återstående tid och fördröjning",
+              "description": "Noggrannare utbyte med MS Project och P6 samt tydligare besked om exportförluster.",
+              "icon": "import"
+            },
+            {
+              "category": "ÅTERSTÄLLNING",
+              "title": "Fortsätt arbeta säkrare",
+              "description": "Förbättrad kraschåterställning, uppdatering och filhantering via MCP.",
+              "icon": "library"
+            }
+          ]
+        },
+        "nb": {
+          "primary": {
+            "category": "PLANLEGGING",
+            "title": "Dager og timer på samme tidsakse",
+            "description": "Planlegg alltid i timer, bruk deler av dager og la oppgaver følge rett etter hverandre.",
+            "icon": "tasks",
+            "docsId": "howto-taak-in-uren-plannen"
+          },
+          "secondary": [
+            {
+              "category": "GRUNNPLANER",
+              "title": "Sammenlign tre grunnplaner",
+              "description": "Vis den aktive grunnplanen og to tidligere versjoner i Gantt-diagrammet og på utskriften.",
+              "icon": "examples"
+            },
+            {
+              "category": "YTELSE",
+              "title": "Mindre venting med store planer",
+              "description": "Målrettede forbedringer for IFC, Gantt-diagrammet, ressursvisninger og søk etter avhengigheter.",
+              "icon": "tasks"
+            },
+            {
+              "category": "DATAUTVEKSLING",
+              "title": "Behold varighet, gjenstående tid og forsinkelse",
+              "description": "Mer nøyaktig utveksling med MS Project og P6 og tydeligere varsler om eksporttap.",
+              "icon": "import"
+            },
+            {
+              "category": "GJENOPPRETTING",
+              "title": "Fortsett arbeidet tryggere",
+              "description": "Bedre gjenoppretting etter krasj, oppdateringer og filoperasjoner gjennom MCP.",
+              "icon": "library"
+            }
+          ]
+        },
+        "da": {
+          "primary": {
+            "category": "PLANLÆGNING",
+            "title": "Dage og timer på samme tidsakse",
+            "description": "Planlæg altid i timer, brug dele af dage, og lad opgaver følge direkte efter hinanden.",
+            "icon": "tasks",
+            "docsId": "howto-taak-in-uren-plannen"
+          },
+          "secondary": [
+            {
+              "category": "BASISPLANER",
+              "title": "Sammenlign tre basisplaner",
+              "description": "Vis den aktive basisplan og to tidligere versioner i Gantt-diagrammet og på udskriften.",
+              "icon": "examples"
+            },
+            {
+              "category": "YDEEVNE",
+              "title": "Mindre ventetid med store planer",
+              "description": "Målrettede forbedringer af IFC, Gantt-diagrammet, ressourcevisninger og søgning efter afhængigheder.",
+              "icon": "tasks"
+            },
+            {
+              "category": "DATAUDVEKSLING",
+              "title": "Bevar varighed, resterende tid og forsinkelse",
+              "description": "Mere præcis udveksling med MS Project og P6 og tydeligere beskeder om eksporttab.",
+              "icon": "import"
+            },
+            {
+              "category": "GENDANNELSE",
+              "title": "Fortsæt arbejdet mere sikkert",
+              "description": "Bedre gendannelse efter nedbrud, opdateringer og filhandlinger via MCP.",
+              "icon": "library"
+            }
+          ]
+        },
+        "fi": {
+          "primary": {
+            "category": "AIKATAULUTUS",
+            "title": "Päivät ja tunnit samalla aika-akselilla",
+            "description": "Suunnittele aina tunneissa, käytä päivän osia ja aseta tehtävät jatkumaan heti toisistaan.",
+            "icon": "tasks",
+            "docsId": "howto-taak-in-uren-plannen"
+          },
+          "secondary": [
+            {
+              "category": "PERUSSUUNNITELMAT",
+              "title": "Vertaa kolmea perussuunnitelmaa",
+              "description": "Näytä aktiivinen perussuunnitelma ja kaksi aiempaa versiota Gantt-kaaviossa ja tulosteessa.",
+              "icon": "examples"
+            },
+            {
+              "category": "SUORITUSKYKY",
+              "title": "Vähemmän odotusta suurissa aikatauluissa",
+              "description": "Kohdennettuja parannuksia IFC:hen, Gantt-kaavioon, resurssinäkymiin ja riippuvuuksien hakuun.",
+              "icon": "tasks"
+            },
+            {
+              "category": "TIEDONSIIRTO",
+              "title": "Säilytä kesto, jäljellä oleva aika ja viive",
+              "description": "Tarkempi tiedonsiirto MS Projectin ja P6:n kanssa sekä selkeämmät ilmoitukset viennin menetyksistä.",
+              "icon": "import"
+            },
+            {
+              "category": "PALAUTUS",
+              "title": "Jatka työskentelyä turvallisemmin",
+              "description": "Parannuksia kaatumisesta palautumiseen, päivityksiin ja MCP:n kautta tehtäviin tiedostotoimintoihin.",
+              "icon": "library"
+            }
+          ]
+        },
+        "lo": {
+          "primary": {
+            "category": "ການວາງແຜນ",
+            "title": "ວັນ ແລະຊົ່ວໂມງໃນແກນເວລາດຽວ",
+            "description": "ວາງແຜນເປັນຊົ່ວໂມງໄດ້ສະເໝີ, ໃຊ້ເສດສ່ວນຂອງວັນ ແລະໃຫ້ວຽກຕໍ່ກັນທັນທີ.",
+            "icon": "tasks",
+            "docsId": "howto-taak-in-uren-plannen"
+          },
+          "secondary": [
+            {
+              "category": "ແຜນຖານ",
+              "title": "ປຽບທຽບສາມແຜນຖານ",
+              "description": "ສະແດງແຜນຖານທີ່ໃຊ້ຢູ່ ແລະສອງສະບັບກ່ອນໜ້າພ້ອມກັນໃນ Gantt ແລະເອກະສານພິມ.",
+              "icon": "examples"
+            },
+            {
+              "category": "ປະສິດທິພາບ",
+              "title": "ລໍຖ້າໜ້ອຍລົງກັບແຜນໃຫຍ່",
+              "description": "ປັບປຸງ IFC, Gantt, ມຸມມອງຊັບພະຍາກອນ ແລະການຄົ້ນຫາຄວາມສຳພັນ.",
+              "icon": "tasks"
+            },
+            {
+              "category": "ການແລກປ່ຽນຂໍ້ມູນ",
+              "title": "ຮັກສາໄລຍະເວລາ, ເວລາທີ່ເຫຼືອ ແລະຄວາມລ່າຊ້າ",
+              "description": "ແລກປ່ຽນກັບ MS Project ແລະ P6 ໄດ້ແມ່ນຍຳຂຶ້ນ ແລະແຈ້ງການສູນເສຍຂໍ້ມູນເມື່ອສົ່ງອອກໄດ້ຊັດເຈນຂຶ້ນ.",
+              "icon": "import"
+            },
+            {
+              "category": "ການກູ້ຄືນ",
+              "title": "ເຮັດວຽກຕໍ່ຢ່າງປອດໄພຂຶ້ນ",
+              "description": "ປັບປຸງການກູ້ຄືນຫຼັງຂັດຂ້ອງ, ການອັບເດດ ແລະການໃຊ້ໄຟລ໌ຜ່ານ MCP.",
+              "icon": "library"
+            }
+          ]
+        }
+      }
+    },
     {
       "version": "2026.43.0",
       "tag": "v2026.43.0",

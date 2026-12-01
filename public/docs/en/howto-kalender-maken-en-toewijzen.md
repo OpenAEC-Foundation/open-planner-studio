@@ -4,7 +4,7 @@ Goal: make a calendar of your own, for example a six-day work week, and give it 
 
 ## When you need this
 
-A subcontractor also works on Saturdays. A crew works only Monday to Thursday. A task falls in a period in which only that task stands still. The project calendar then has the wrong work days. With a calendar of your own, the app calculates those tasks on the right days, and the rest stays on the project calendar. What the app does with a calendar exactly, you can read in [Calendars and working days](docs://uitleg-kalenders).
+A subcontractor also works on Saturdays. A crew works only Monday to Thursday. A task falls in a period in which only that task stands still. The project calendar then has the wrong work days. With a calendar of your own, the app calculates those tasks on the right days, and the rest stays on the project calendar. What the app does with a calendar exactly, you can read in [Calendar windows](docs://ref-kalenders).
 
 ## Steps
 
@@ -33,7 +33,7 @@ A new calendar only does something once a task uses it. There are two ways.
 2. Choose *Assign calendar* and then the calendar, or *Project calendar* to remove the calendar of its own again. The calendar that applies now has a tick.
 3. If you want to give one calendar to several tasks at once, first select them with Ctrl (⌘ on a Mac) and right-click one of the selected tasks. The choice applies to all selected tasks. If you right-click a task that is not selected, it applies only to that task.
 
-A new calendar choice does not make the schedule current yet: the status bar reports *Out of date — recalculate (F5)*. Press **Calculate** (F5), for example via *Home › Schedule › Calculate*. If *Calculate automatically* is on (*Settings › Project › App settings*, tab *Planning*, heading *Calculation*), the app does this itself.
+A new calendar choice does not make the schedule current yet: the status bar reports *Out of date — recalculate (F5)*. Press **Calculate** (F5), for example via *Home › Schedule › Calculate*. If [Calculate automatically](settings://autoCalc) is on (*Settings › Project › App settings*, group *Scheduling*), the app does this itself.
 
 ### Switching the project calendar
 
@@ -63,7 +63,5 @@ Only the tasks without a calendar of their own move along.
 
 ## See also
 
-- [Calendars and working days](docs://uitleg-kalenders): how the app counts work days and which calendar wins.
-- [Days and hours](docs://uitleg-dagen-en-uren): what the standard workday does.
 - [Setting up a resource calendar](docs://howto-resourcekalender-instellen): a calendar for a resource instead of a task.
 - [Calendar windows](docs://ref-kalenders): all fields of the calendar windows.

@@ -18,9 +18,25 @@ regel, `EINDOORDEEL planningssuite: GROEN/ROOD`, volgt altijd de exitcode; tusse
 "(alles groen)" gaan alleen over hun eigen deel.
 `run.sh` bundelt `harness.ts` met esbuild (komt met Vite mee) en draait het op Node — geen extra deps.
 
-De tijdzone-matrix aan het eind (alle bundels opnieuw onder vijf tijdzones) draait de zones
-tegelijk, hoogstens zoveel als er processorkernen zijn; `OPS_TZ_JOBS=1 bash tests/planning/run.sh`
-draait ze één voor één, zoals vroeger. De uitvoer staat altijd in vaste zonevolgorde.
+De volledige run draait parallel: `run.sh` zet elke check in een plan en `scripts/planning-pool.mjs`
+draait de checks en de tijdzone-matrix (alle bundels opnieuw onder vijf tijdzones) met hoogstens 4
+processen tegelijk. `OPS_PLANNING_JOBS=1 bash tests/planning/run.sh` draait ze één voor één. Elk proces
+heeft een eigen logbestand en een eigen `TMPDIR`. De uitvoer van de gewone run staat in vaste volgorde;
+van een zone zie je alleen de checks die daar rood zijn, met hun eigen uitvoer. De twee
+performance-poorten draaien alleen, als de rest klaar is. Een rode check houdt de rest niet tegen.
+
+In de CI draait de suite in vijf jobs (`bash tests/planning/run.sh --shard=1/5` tot en met 5/5). De verdeling
+gaat op gemeten duur uit `check-durations.json`, langste eerst naar de lichtste job; alle runs van één
+check blijven in één job. Een check zonder meting krijgt de mediaan, dus een verouderd getal kost alleen
+balans en nooit dekking. Bijwerken: download de manifesten van een CI-run (`gh run download <run>`) en draai
+`node scripts/planning-pool.mjs durations planning-manifest-*/*.tsv > tests/planning/check-durations.json`.
+
+**Elke check moet precies één keer draaien.** `expected-checks.txt` noemt elke controle en of hij in de
+matrix hoort (`matrix`) of niet (`los`). Klopt het plan niet met die lijst, in welke richting ook, dan is
+de run rood. Een volledige run telt daarna wat er echt gedraaid heeft; in de CI doet de job `test` dat
+over de vijf jobs samen. Bij een nieuwe check of een bewuste wijziging werk je de lijst bij met
+`bash tests/planning/run.sh --list-checks > tests/planning/expected-checks.txt`. Dat bundelt en draait
+niets.
 
 ### Gerichte runs
 
@@ -32,12 +48,21 @@ mogelijk was. Sinds deze paragraaf print `run.sh` daarom aan het eind van een ge
 zichtbare waarschuwing met het aantal overgeslagen checks, dynamisch geteld uit het script zelf —
 er staat bewust geen getal in deze README, want dat veroudert bij elke nieuwe of verwijderde check;
 laat `bash tests/planning/run.sh <iets ongeldigs>` of een gerichte run het actuele aantal tonen.
-Een nieuwe `check-*.ts` hoef je **niet** in `run.sh` te bedraden: de volledige run bundelt en draait
+Een nieuwe `check-*.ts` hoef je **niet** in `run.sh` te bedraden (wel in `expected-checks.txt`, zie
+hierboven): de volledige run bundelt en draait
 elke `check-*.ts` zonder eigen `bundle_check`-regel automatisch, inclusief de tijdzone-matrix (de
 check-scriptinventaris bovenin `run.sh` somt ze op). Een eigen regel is alleen nodig voor een check
 die iets bijzonders vraagt — een omgevingsvariabele, een vaste plek, of juist niet in de
 tijdzone-matrix (zie de twee performance-checks). Een check die bewust níét mag meedraaien, zet je
 met een reden op `CHECK_SCRIPT_ALLOWLIST`.
+Elke check roept `checkVoltooid()` uit `checkKit.ts` aan als laatste stap van zijn eigen werk: na de laatste
+toets, aan het einde van `main` als de check een `main` heeft, en vóór elke `process.exit` die geen fout meldt.
+`finish()` van `createCheckKit()` doet dat zelf. `run.sh` en `scripts/planning-pool.mjs` bundelen elke check met
+`--inject` van dat bestand; stopt het proces met exitcode 0 zonder dat signaal, dan maakt het de exitcode 1 en
+schrijft het een `XX`-regel. Zo is een check rood
+die eindigt voordat zijn toetsen klaar zijn, hoe het werk ook werd gestart: een `main()` zonder `await`, in een
+`if`, in een variabele of via een synchrone helper. Blijft een top-level `await` hangen, dan stopt Node met
+exitcode 13. `tests/dev-server/planning-runner.test.mjs` en `planning-pool.test.mjs` bewijzen beide.
 Vertrouw pas op een gerichte run voor snel itereren; draai vóór een commit/PR altijd `run.sh` zonder
 argumenten. Een onbekende bestandsnaam (geen bestaand `cases-*.json`/`check-*.ts` in deze map) geeft
 een `XX`-foutregel en exitcode ≠ 0, zonder de rest van de gevraagde bestanden te blokkeren.

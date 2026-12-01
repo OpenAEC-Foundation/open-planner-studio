@@ -130,6 +130,13 @@ De lijst aanpassen verandert de selectie niet. Elke aanroep leest de actuele sel
 actief-documentwissel volgt die de documentcontext net als `getTasks()`. Het is een kern-API-methode
 zonder extra permissie, geen schrijfmethode. Extensies die haar gebruiken declareren `apiVersion: "1.5"`.
 
+`1.6.0` — kostenresource (#815): `ExtResource.type` kan `COST` zijn (een vast bedrag per toewijzing, geen
+tarief, capaciteit of kalender) en `ExtAssignment.costAmount` draagt dat begrote bedrag. Een extensie die
+op `COST` of `costAmount` rekent, declareert `apiVersion: "1.6"`.
+`loadProject(result)` weigert met een fout, vóór er iets laadt, een toewijzing die niet bij het type van
+haar resource past: `costAmount` op een werk- of materiaalresource, of inzet ≠ 1, een curve of werk op een
+kostenresource.
+
 > **Migratie (audit P16):**
 > - De permissie `commands` is verwijderd — die had nooit een API-oppervlak. Een nieuwe installatie met een manifest dat haar (of een andere onbekende waarde) noemt, wordt geweigerd. Alleen al opgeslagen legacy-installaties blijven werken: daar worden onbekende permissies weggefilterd met een waarschuwing.
 > - `backstage` is nu de permissie voor `api.importers.*`. Bestaande importer-extensies die haar niet declareren blijven werken (warn-modus); **declareer `backstage` in nieuwe extensies met een importer** — in een toekomstige versie wordt dit hard.
@@ -630,6 +637,7 @@ Alles wat via `api.data.*`, de importer-handlers en `sdk.factory.*` de extensie 
 - `api.data.addTask` met een niet-gestarte urentaak (`time.durationUnit: 'hours'` of `time.durationMinutes`) zonder `time.scheduleFinish`: de app leidt het geplande einde af uit start + duur op de taakkalender, net als bij een taak die de gebruiker toevoegt; een meegegeven `earlyFinish`/`lateFinish` telt dan niet (rekenuitvoer, de volgende berekening zet ze). Geef je zelf een `scheduleFinish` mee, dan wint dat. `sdk.factory.createTask` leidt niets af (geen document, geen kalender).
 - `api.data.getTasks()` (en de andere `get*`) leveren **verse, muteerbare kopieën**: je mag het teruggegeven object gerust muteren, dat raakt de store niet. Schrijf terug via `addTask`/`updateTask`/`addSequence` en roep `recalculate()` aan. (Vóór P16 waren dit Immer-*bevroren* objecten die je niet mocht muteren — die beperking is vervallen.)
 - Een importer-handler retourneert een `ExtImportResult` (bouw 'm met `sdk.factory.emptyImportResult()`); de host mapt dat intern.
+- Eenheden: `scheduleStart` en `scheduleFinish` zijn ISO 8601 (alleen een datum in dag-modus); `completion` loopt van 0 tot 1; een negatieve `lagDays` is een lead en `lagPercent` een percentage van de voorgangerduur; werktijdbanden staan in minuten vanaf middernacht, per ISO-weekdag (1 = maandag tot 7 = zondag).
 
 ## Host-SDK: `require('open-planner-studio')`
 

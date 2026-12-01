@@ -18,7 +18,7 @@ import type {
   CatalogEntry,
   ExtensionCategory,
 } from '@/extensions/types';
-import { AlertTriangle, Puzzle, FileArchive, FileCode, Plus } from 'lucide-react';
+import { Icon } from '@/components/icons';
 import { ExtensionIcon } from '@/components/common/ExtensionIcon';
 import './ExtensionManagerPanel.css';
 
@@ -40,16 +40,12 @@ export function ExtensionManagerPanel() {
   const notify = useAppStore(s => s.notify);
   const installLocal = async (install: () => Promise<InstallOutcome>) => {
     try {
-      // Annuleren/weigeren is geen fout; alleen een mislukte installatie krijgt een melding.
       if (await install() !== 'failed') return;
     } catch {
-      // Ook een onverwachte afwijzing mag niet stil verdwijnen vanuit een void-clickhandler.
     }
     notify({ severity: 'error', messageKey: 'notifications.extensionInstallFailed', dedupeKey: 'extension-local-install-failed' });
   };
 
-  // Eenmalig verzoek van buitenaf (Help → Tutorials installeren): open op Bladeren en haal de
-  // catalogus op, net als een klik op dat tabblad.
   const pendingTab = useAppStore(s => s.ui.pendingExtensionsTab);
   const setUI = useAppStore(s => s.setUI);
   useEffect(() => {
@@ -79,10 +75,10 @@ export function ExtensionManagerPanel() {
 
         <div className="ext-manager-actions">
           <button className="ext-install-btn" onClick={() => void installLocal(installFromFile)} title={t('extensions.installFromZip')}>
-            <FileArchive size={14} /> ZIP
+            <Icon id="extension.install-zip" size={14} /> ZIP
           </button>
           <button className="ext-install-btn" onClick={() => void installLocal(installFromJsFile)} title={t('extensions.installFromJs')}>
-            <FileCode size={14} /> JS
+            <Icon id="extension.install-js" size={14} /> JS
           </button>
         </div>
       </div>
@@ -172,9 +168,7 @@ function InstalledExtensionCard({ ext }: { ext: ReadyExtension }) {
   return (
     <div data-testid="extension-ready-card" className={`ext-card ${isError ? 'ext-card-error' : ''}`}>
       <div className="ext-card-icon">
-        {/* Manifest-iconen komen ongefilterd uit de ZIP en worden al vóór elke poort
-            geregistreerd (ook met status `disabled`) — dus altijd via de sanitizer. */}
-        <ExtensionIcon raw={ext.manifest.icon} fallback={<Puzzle size={24} />} />
+        <ExtensionIcon raw={ext.manifest.icon} fallback={<Icon id="extension.item" size={24} />} />
       </div>
 
       <div className="ext-card-body">
@@ -235,7 +229,7 @@ function QuarantinedExtensionCard({ ext }: { ext: QuarantinedExtension }) {
   return (
     <div data-testid="extension-quarantine-card" className="ext-card ext-card-quarantined">
       <div className="ext-card-icon ext-card-quarantine-icon" aria-hidden="true">
-        <AlertTriangle size={24} />
+        <Icon id="status.warning" size={24} />
       </div>
 
       <div className="ext-card-body">
@@ -341,16 +335,13 @@ function CatalogCard({ entry, isInstalled }: { entry: CatalogEntry; isInstalled:
     setFailed(false);
     const uitkomst = await installFromCatalog(entry);
     setInstalling(false);
-    // Alleen 'failed' is een fout. Een 'declined' is de gebruiker die de vertrouwensvraag met nee
-    // beantwoordde — daar hoort geen "installatie mislukt" bij.
     if (uitkomst === 'failed') setFailed(true);
   }, [entry]);
 
   return (
     <div className="ext-card">
-      {/* Catalogus-iconen bewust niet als HTML renderen vóór installatie (injectie via externe JSON). */}
       <div className="ext-card-icon">
-        <Plus size={24} />
+        <Icon id="extension.item" size={24} />
       </div>
 
       <div className="ext-card-body">

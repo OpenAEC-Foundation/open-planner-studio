@@ -1,18 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Building2, Plus, Trash2, Star, Download, Upload, ArrowUpFromLine, Pencil, Check, X } from 'lucide-react';
+import { Icon } from '@/components/icons';
 import { useAppStore } from '@/state/appStore';
-import { saveFileDialog } from '@/services/fileAccess';
 import { ConfirmDialog } from '@/components/dialogs/ConfirmDialog';
 import type { WorkCalendar } from '@/types/calendar';
 import './LibrarySection.css';
 
-/**
- * Backstage → Bibliotheek: BEDRIJVENBEHEER (aanmaken/hernoemen/verwijderen,
- * standaardbedrijf) + pool-export/-import. Rechtstreeks resource-poolbeheer en de resource-
- * promoveerknop leven in de Resources-tab Bibliotheekweergave. De kalender-
- * promoveerknop staat (nog) hier. Export is tevens het backupmechanisme.
- */
 export function LibrarySection() {
   const { t } = useTranslation();
   const companies = useAppStore(s => s.companies);
@@ -26,18 +19,13 @@ export function LibrarySection() {
   const removePoolCalendar = useAppStore(s => s.removePoolCalendar);
   const updatePoolCalendar = useAppStore(s => s.updatePoolCalendar);
   const promoteCalendarToPool = useAppStore(s => s.promoteCalendarToPool);
-  const exportPoolIFC = useAppStore(s => s.exportPoolIFC);
   const setUI = useAppStore(s => s.setUI);
-  // Actieve document: bron voor "+ Uit project" (kalender-promoveren).
   const projectCalendars = useAppStore(s => s.calendars);
 
   const [selectedId, setSelectedId] = useState(defaultCompanyId);
   const selected = companies.find(c => c.id === selectedId) ?? companies[0];
   const pool = pools[selected.id];
 
-  // Bedrijfsnaam als lokale draft: commit pas op blur/Enter i.p.v. een
-  // store-write (en dus een undo-stap + persist) per toetsaanslag. Wisselt de gebruiker van
-  // bedrijf, dan volgt de draft de nieuw geselecteerde naam.
   const [nameDraft, setNameDraft] = useState(selected.name);
   useEffect(() => setNameDraft(selected.name), [selected.id, selected.name]);
   const commitName = () => {
@@ -45,9 +33,6 @@ export function LibrarySection() {
     else setNameDraft(selected.name);
   };
 
-  // Promote-keuzelijstje (alleen kalenders): staat het
-  // promoveerpaneel open, plus een korte succes-melding. Sluiten/wisselen van bedrijf reset beide —
-  // geen stale UI-state.
   const [promotePanel, setPromotePanel] = useState<'calendar' | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [pendingRemoveCalendar, setPendingRemoveCalendar] = useState<{ companyId: string; calendarId: string; name: string } | null>(null);
@@ -58,8 +43,6 @@ export function LibrarySection() {
     if (id) setNotice(t('companyLibrary.added'));
   };
 
-  // Pool-item bewerken: inline draft, gecommit pas op "Opslaan" (zelfde
-  // niet-per-toetsaanslag-patroon als `nameDraft` hierboven).
   const [editingCalendarId, setEditingCalendarId] = useState<string | null>(null);
   const [calDraft, setCalDraft] = useState('');
   const startEditCalendar = (cal: WorkCalendar) => { setEditingCalendarId(cal.id); setCalDraft(cal.name); };
@@ -70,39 +53,16 @@ export function LibrarySection() {
     setEditingCalendarId(null);
   };
 
-  const onExport = async () => {
-    const content = exportPoolIFC(selected.id);
-    if (!content) return;
-    const outcome = await saveFileDialog(`bibliotheek-${selected.name}.ifc`, content, [{ name: 'IFC', extensions: ['ifc'] }]);
-    // Kwam het bestand via de download-terugval binnen (omgeving zonder schrijfrechten op
-    // File System Access-handles), dan staat het in de downloadmap en niet waar de gebruiker het
-    // aanwees — zeg dat, anders zoekt hij het op de verkeerde plek.
-    if (outcome?.viaDownload) {
-      useAppStore.getState().notify({
-        severity: 'info',
-        messageKey: 'notifications.savedViaDownload',
-        params: { name: outcome.name },
-        dedupeKey: 'saved-via-download',
-      });
-    }
-  };
+  const onExport = () => useAppStore.getState().exportLibrary(selected.id);
 
-  // Lokale bevestigings-state i.p.v. `window.confirm()` — zelfde patroon als
-  // `LayoutsDialog.tsx`/`BaselineDialog.tsx`. Geen globale singleton; `onConfirm` draagt de
-  // vervolg-logica.
   const [pendingRemoveCompany, setPendingRemoveCompany] = useState(false);
 
-  // Bedrijf verwijderen: meld hoeveel GEOPENDE documenten (actief + slapend) aan dit
-  // bedrijf gekoppeld zijn — `removeCompany` ontkoppelt die expliciet (stempels strippen).
   const onRemoveCompany = () => setPendingRemoveCompany(true);
 
   return (
     <div className="backstage-panel library-section">
       <h2>{t('companyLibrary.title')}</h2>
       <p className="library-intro">{t('companyLibrary.intro')}</p>
-      {/* Resource-CRUD leeft in de Resources-tab Bibliotheekweergave (dat IS de bron, met de
-          volledige inline-editor) — deze pagina beheert uitsluitend bedrijven + kalenders +
-          import/export. */}
       <p className="library-intro" data-ops-library-resource-hint>{t('companyLibrary.resourceManagementHint')}</p>
 
       <div className="library-layout">
@@ -110,15 +70,15 @@ export function LibrarySection() {
           <div className="library-companies-head">
             <span>{t('companyLibrary.companies')}</span>
             <button onClick={() => setSelectedId(addCompany(t('companyLibrary.newCompany')))} title={t('companyLibrary.addCompany')}>
-              <Plus size={14} />
+              <Icon id="company.new" size={14} />
             </button>
           </div>
           <ul>
             {companies.map(c => (
               <li key={c.id} className={c.id === selected.id ? 'active' : ''} onClick={() => setSelectedId(c.id)}>
-                <Building2 size={13} />
+                <Icon id="company.library" size={13} />
                 <span>{c.name}</span>
-                {c.id === defaultCompanyId && <Star size={12} className="default-star" />}
+                {c.id === defaultCompanyId && <Icon id="company.default-status" size={12} className="default-star" />}
               </li>
             ))}
           </ul>
@@ -136,20 +96,17 @@ export function LibrarySection() {
             />
             <div className="library-detail-actions">
               <button onClick={() => setDefaultCompany(selected.id)} disabled={selected.id === defaultCompanyId}>
-                <Star size={13} /> {t('companyLibrary.setDefault')}
+                <Icon id="company.default" size={13} /> {t('companyLibrary.setDefault')}
               </button>
-              <button onClick={() => { void onExport(); }}><Download size={13} /> {t('companyLibrary.export')}</button>
-              {/* Importdoel = het GEOPENDE bedrijf (`selected.id`), niet stilzwijgend het
-                  standaardbedrijf — anders overschrijft "Bibliotheek → Importeren" vanuit een ander
-                  bedrijf dan het standaardbedrijf per ongeluk de verkeerde pool. */}
-              <button onClick={() => setUI({ showPoolImportDialog: true, poolImportCompanyId: selected.id })}><Upload size={13} /> {t('companyLibrary.import')}</button>
+              <button onClick={() => { void onExport(); }}><Icon id="file.export" size={13} /> {t('companyLibrary.export')}</button>
+              <button onClick={() => setUI({ showPoolImportDialog: true, poolImportCompanyId: selected.id })}><Icon id="file.import" size={13} /> {t('companyLibrary.import')}</button>
               <button
                 className="danger"
                 onClick={onRemoveCompany}
                 disabled={companies.length <= 1}
                 title={companies.length <= 1 ? t('companyLibrary.cannotRemoveLast') : ''}
               >
-                <Trash2 size={13} /> {t('companyLibrary.removeCompany')}
+                <Icon id="edit.delete" size={13} /> {t('companyLibrary.removeCompany')}
               </button>
             </div>
           </div>
@@ -158,7 +115,7 @@ export function LibrarySection() {
 
           {notice && (
             <p className="library-notice" data-ops-library-notice>
-              <Check size={13} /> {notice}
+              <Icon id="status.success" size={13} /> {notice}
             </p>
           )}
 
@@ -169,7 +126,7 @@ export function LibrarySection() {
                 className="library-promote-toggle"
                 onClick={() => { setPromotePanel(p => (p === 'calendar' ? null : 'calendar')); setNotice(null); }}
               >
-                <Plus size={12} /> {t('companyLibrary.promoteFromProject')}
+                <Icon id="calendar.promote-menu" size={12} /> {t('companyLibrary.promoteFromProject')}
               </button>
             </h3>
             {promotePanel === 'calendar' && (
@@ -185,7 +142,7 @@ export function LibrarySection() {
                           <span className="library-promote-linked">{t('companyLibrary.alreadyLinked')}</span>
                         ) : (
                           <button className="library-promote-item" onClick={() => onPromoteCalendar(cal)}>
-                            <ArrowUpFromLine size={12} />
+                            <Icon id="calendar.promote" size={12} />
                           </button>
                         )}
                       </li>
@@ -207,16 +164,16 @@ export function LibrarySection() {
                       autoFocus
                     />
                     <div className="library-pool-item-edit-actions">
-                      <button className="confirm-icon" onClick={saveEditCalendar} title={t('save')}><Check size={12} /></button>
-                      <button className="cancel-icon" onClick={() => setEditingCalendarId(null)} title={t('cancel')}><X size={12} /></button>
+                      <button className="confirm-icon" onClick={saveEditCalendar} title={t('save')}><Icon id="input.confirm-draft" size={12} /></button>
+                      <button className="cancel-icon" onClick={() => setEditingCalendarId(null)} title={t('cancel')}><Icon id="ui.close" size={12} /></button>
                     </div>
                   </li>
                 ) : (
                   <li key={cal.id}>
                     <span>{cal.name}</span>
                     <div className="library-pool-item-actions">
-                      <button className="edit-icon" onClick={() => startEditCalendar(cal)} title={t('companyLibrary.editItem')}><Pencil size={12} /></button>
-                      <button className="danger-icon" aria-label={`${t('delete')} ${cal.name}`} onClick={() => setPendingRemoveCalendar({ companyId: selected.id, calendarId: cal.id, name: cal.name })}><Trash2 size={12} /></button>
+                      <button className="edit-icon" onClick={() => startEditCalendar(cal)} title={t('companyLibrary.editItem')}><Icon id="object.rename" size={12} /></button>
+                      <button className="danger-icon" aria-label={`${t('delete')} ${cal.name}`} onClick={() => setPendingRemoveCalendar({ companyId: selected.id, calendarId: cal.id, name: cal.name })}><Icon id="edit.delete" size={12} /></button>
                     </div>
                   </li>
                 )
@@ -225,7 +182,7 @@ export function LibrarySection() {
           </div>
 
           <p className="library-promote-hint">
-            <ArrowUpFromLine size={13} /> {t('companyLibrary.promoteHint')}
+            <Icon id="calendar.promote" size={13} /> {t('companyLibrary.promoteHint')}
           </p>
         </section>
       </div>
@@ -243,7 +200,6 @@ export function LibrarySection() {
       )}
 
       {pendingRemoveCompany && (
-        // In-app bevestiging i.p.v. `window.confirm()`, zie `onRemoveCompany` hierboven.
         <ConfirmDialog
           message={
             countDocumentsLinkedTo(selected.id) > 0

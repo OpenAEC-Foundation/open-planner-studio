@@ -9,3 +9,7 @@ export * from './resourceAssignments';
 export * from './wbsSummary';
 export * from './resourceGantt';
 export * from './dcmaAssessment';
+export * from './progressCurve';
+export * from './layoutReport';
+export * from './reportPeriodRows';
+export * from './reportTaskScope';

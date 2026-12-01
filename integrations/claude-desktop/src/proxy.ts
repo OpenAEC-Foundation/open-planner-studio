@@ -1,68 +1,54 @@
-// Doorstuurlogica naar de MCP-bridge van de draaiende desktop-app: elk MCP-bericht van een client gaat
-// één voor één als HTTP-POST naar de bridge, en de antwoorden gaan terug. Deze module kent geen
-// transport (stdio), geen manifest en geen client: wie hem gebruikt, levert poort, token, een `send` en
-// de tekst waar de gebruiker token en poort instelt (`settingsHint`). Nu gebruikt de Claude
-// Desktop-bundel hem (`main.ts`, `config.ts`); later de ene plugin die ook headless werkt (#570), die
-// het token uit het runtimebestand van de app leest.
-//
-// Het HTTP-contract van de bridge staat in `src-tauri/src/mcp_bridge.rs` (kopie voor tests:
-// `tests/mcp/bridgeMirror.ts`): `POST http://127.0.0.1:<poort>/mcp`, `Authorization: Bearer <token>`,
-// geen `Origin`-header, `Mcp-Session-Id` uit het `initialize`-antwoord bij elk later request
-// (onbekende sessie ⇒ 404). Bewust `127.0.0.1` en niet `localhost`: de bridge luistert alleen op IPv4,
-// en `localhost` kan op een systeem eerst `::1` opleveren.
-//
-// Keuzes:
-//   - Strikt één bericht tegelijk (zoals de bridge zelf). Zo kunnen twee requests niet tegelijk een
-//     verloren sessie herstellen en twee sessies openen.
-//   - Draait de app niet (of klopt het token niet) bij `initialize`, dan beantwoordt deze module
-//     `initialize` zelf en biedt hij één statustool aan. Zo blijft de client verbonden en krijgt het
-//     model een heldere fout in plaats van een stille lege toollijst. Komt de app later online, dan
-//     verbindt hij bij het volgende bericht en meldt hij `notifications/tools/list_changed`.
-//   - Sessieverlies (404: app herstart), ontdekt door welk bericht ook (ook een ping of notificatie):
-//     hij opent een nieuwe sessie met de oorspronkelijke `initialize`-parameters en herhaalt een
-//     leesrequest. Wijzigende tools blijven daarna geweigerd ("not carried out"), ook die al in de
-//     wachtrij stonden, tot een geslaagde `planner_switch_document` het anker van de nieuwe sessie
-//     expliciet vastlegt. Het drift-anker van de oude sessie is weg; een leestool bindt geen anker,
-//     dus zonder die keuze landde een wijziging op het document dat toevallig actief is.
-//   - Een annulering (`notifications/cancelled`) wordt direct bij ontvangst vastgelegd; een geannuleerde
-//     aanvraag die nog wachtte (ook op opnieuw verbinden), gaat nooit naar de bridge.
-//   - De toollijst wisselt tussen de plannertools en de statustool; bij elke wissel krijgt de client
-//     `notifications/tools/list_changed`, en `initialize` kondigt altijd `listChanged` aan.
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js';
 
-export const DEFAULT_BRIDGE_PORT = 3877;
-/** Iets ruimer dan de 120 s waarna de bridge zelf een 504 geeft. */
 export const DEFAULT_REQUEST_TIMEOUT_MS = 130_000;
-/** De lokale tool die alleen verschijnt zolang de app niet bereikbaar is. */
 export const STATUS_TOOL_NAME = 'open_planner_studio_status';
-/** Protocolversie voor een lokaal `initialize`-antwoord als de client er geen noemt. */
 const FALLBACK_PROTOCOL_VERSION = '2025-06-18';
 
+export type Mode = 'app' | 'headless';
+
+export interface AppTarget {
+  port: number;
+  token: string;
+  key: string;
+  appVersion: string;
+  pid: number;
+}
+
+export type HeadlessReply =
+  | { type: 'reply'; json: unknown }
+  | { type: 'none' }
+  | { type: 'timeout' }
+  | { type: 'exited'; detail: string };
+
+export interface HeadlessChannel {
+  readonly alive: boolean;
+  request(message: unknown, timeoutMs: number): Promise<HeadlessReply>;
+  close(): Promise<void>;
+}
+
+export interface HeadlessStarter {
+  readonly root: string | null;
+  start(): Promise<HeadlessChannel>;
+}
+
 export type ProxyFailure =
-  | { kind: 'no-token' }
+  | { kind: 'no-app' }
   | { kind: 'token' }
-  | { kind: 'unreachable'; detail: string }
+  | { kind: 'unreachable'; detail: string; maybeDelivered: boolean }
   | { kind: 'timeout' }
   | { kind: 'refused'; message: string }
-  | { kind: 'http'; status: number };
+  | { kind: 'http'; status: number }
+  | { kind: 'headless'; message: string };
 
-/**
- * De Engelse uitleg voor het model (en via het model voor de gebruiker). `settings` zegt waar de gebruiker
- * token en poort instelt, bijv. "the settings of the … extension in Claude Desktop".
- */
-export function failureMessage(failure: ProxyFailure, port: number, settings: string): string {
+export function appFailureMessage(failure: ProxyFailure, port: number | null): string {
+  const where = port === null ? 'the port in its runtime file' : `http://127.0.0.1:${port}/mcp`;
   switch (failure.kind) {
-    case 'no-token':
-      return 'No token is set for Open Planner Studio. Ask the user to open Open Planner Studio, go to the MCP tab, '
-        + `click "Connect" under "Connection", copy the token and paste it into "Token" in ${settings}.`;
+    case 'no-app':
+      return 'The Open Planner Studio desktop app is not running, or its MCP bridge is off.';
     case 'token':
-      return 'Open Planner Studio refused the token (HTTP 401). Ask the user to copy the token again from the MCP tab '
-        + `in Open Planner Studio ("Connection" › "Connect") and paste it into "Token" in ${settings}. `
-        + 'A new token in the app breaks every existing connection.';
+      return `Open Planner Studio refused the token from its runtime file (HTTP 401) on ${where}.`;
     case 'unreachable':
-      return `Open Planner Studio is not running or the MCP bridge is off: nothing answers on http://127.0.0.1:${port}/mcp. `
-        + 'Ask the user to open the Open Planner Studio desktop app, go to the MCP tab and click "Start bridge". '
-        + `If the app uses another port than ${port}, change "Port" in ${settings}.`;
+      return `Open Planner Studio does not answer on ${where} (${failure.detail}).`;
     case 'timeout':
       return `Open Planner Studio did not answer within ${Math.round(DEFAULT_REQUEST_TIMEOUT_MS / 1000)} seconds. `
         + 'It is not known whether the request was carried out. Ask the user to check the app '
@@ -70,48 +56,86 @@ export function failureMessage(failure: ProxyFailure, port: number, settings: st
     case 'refused':
       return `Open Planner Studio refused the connection: ${failure.message}`;
     case 'http':
-      return `Something answers on port ${port}, but it is not the Open Planner Studio MCP bridge (HTTP ${failure.status}). `
-        + `Ask the user to check the port on the MCP tab in the app and in ${settings}.`;
+      return `Something answers on ${where}, but it is not the Open Planner Studio MCP bridge (HTTP ${failure.status}).`;
+    case 'headless':
+      return failure.message;
   }
 }
 
-/**
- * Tool die na sessieverlies expliciet een bestaand document kiest en het drift-anker van de sessie daaraan
- * bindt (`bindExpectedDoc` in `src/services/mcp/tools/runtime.ts`). Ook een nieuw document of een import
- * heft de blokkade op (zie `DOCUMENT_RECOVERY_TOOLS`). Een leestool bindt geen anker; de eerste wijziging zou
- * het lege anker anders aan het dan actieve document binden.
- */
-export const DOCUMENT_CHOICE_TOOL = 'planner_switch_document';
-// Deze acties binden eveneens een nieuw anker en heffen de blokkade op, maar blijven mutaties: nooit
-// automatisch herhalen.
-const DOCUMENT_RECOVERY_TOOLS = new Set([DOCUMENT_CHOICE_TOOL, 'planner_new_document', 'planner_import_schedule']);
+export function offlineMessage(headless: ProxyFailure, app: ProxyFailure, port: number | null): string {
+  return `${appFailureMessage(app, port)} ${appFailureMessage(headless, null)} `
+    + 'To use the app, ask the user to open the Open Planner Studio desktop app, go to the MCP tab and click "Start bridge".';
+}
 
-/**
- * Fout voor een wijzigende tool na sessieverlies. Het drift-anker van de oude sessie is weg; een nieuwe
- * sessie zou een wijziging aan het document binden dat nu actief is, ook als het gesprek over een ander
- * document ging. Daarom blijven wijzigingen geblokkeerd tot het model expliciet een document kiest.
- */
+export const DOCUMENT_CHOICE_TOOL = 'planner_switch_document';
+const DOCUMENT_RECOVERY_TOOLS = new Set([DOCUMENT_CHOICE_TOOL, 'planner_new_document', 'planner_import_schedule']);
+export const EXPORT_TOOL = 'planner_export_ifc';
+
 export const SESSION_RESET_MESSAGE =
   'The connection to Open Planner Studio was reset (the app or its MCP bridge restarted), so this change was NOT carried out. '
   + 'Another document may be active now. Changes stay blocked until you choose the document explicitly: call '
   + `planner_list_documents, pick the document you mean, confirm it with ${DOCUMENT_CHOICE_TOOL}, then send the change again. `
   + 'Alternatively, explicitly create a new plan with planner_new_document or import a file with planner_import_schedule.';
 
-export interface BridgeProxyOptions {
-  port: number;
-  token: string;
-  /** Versie van de server (= appversie), voor het lokale `initialize`-antwoord. */
+const inFolder = (root: string | null) => (root === null ? 'the working folder' : `the working folder '${root}'`);
+
+export const SWITCH_TO_APP_MESSAGE =
+  'The Open Planner Studio app is open now with its MCP bridge, so requests go to the app again. This change was NOT carried out: '
+  + 'the documents in the app are not the ones you had open without the app. Call planner_list_documents, choose the document '
+  + `with ${DOCUMENT_CHOICE_TOOL} (or open a file with planner_import_schedule), then send the change again.`;
+
+export function switchToHeadlessMessage(root: string | null): string {
+  return 'The Open Planner Studio app closed (or its MCP bridge stopped), so requests now go to the planner without the app, '
+    + `which works on files in ${inFolder(root)}. This change was NOT carried out: the documents from the app are not open here. `
+    + 'Open a file with planner_import_schedule (a path like ~/plan.ifc is a file in that folder) or start a new plan with '
+    + 'planner_new_document, then send the change again. Changes here are only kept when you write them with planner_export_ifc.';
+}
+
+export function headlessLostMessage(root: string | null, detail: string): string {
+  return `The planner without the app (${inFolder(root)}) stopped unexpectedly (${detail}). It is not known whether the `
+    + 'last request was carried out, and changes that were not written with planner_export_ifc are lost. Changes stay blocked '
+    + 'until you open a file again with planner_import_schedule (or start a new plan with planner_new_document).';
+}
+
+const NOTE_PREFIX = 'Note from the Open Planner Studio extension: ';
+export const SWITCH_TO_APP_NOTE = `${NOTE_PREFIX}the Open Planner Studio app is open now, so this answer comes from the app. `
+  + 'Choose the document again before you change anything.';
+export function switchToHeadlessNote(root: string | null): string {
+  return `${NOTE_PREFIX}the Open Planner Studio app closed, so this answer comes from the planner without the app, in `
+    + `${inFolder(root)}. Documents from the app are not open here.`;
+}
+export const HEADLESS_RESTART_NOTE = `${NOTE_PREFIX}the planner without the app stopped unexpectedly and started again, `
+  + 'so this answer comes from a new, empty planner. Changes that were not written with planner_export_ifc are lost.';
+export const UNSAVED_STAY_NOTE = `${NOTE_PREFIX}the Open Planner Studio app is open now, but the planner without the app `
+  + 'still has changes that are not written to a file. Requests stay with the planner without the app until you write them '
+  + 'with planner_export_ifc. While the app runs, that planner does not replace an existing file, so choose a new file name. '
+  + 'After that, requests go to the app.';
+export const HEADLESS_BUSY_MESSAGE = 'The planner without the app did not answer an earlier change in time, and it does '
+  + 'not answer yet. This request was NOT carried out, so that the earlier change stays with the right document. Try '
+  + 'again in a moment; read-only tools still work.';
+export const UNKNOWN_OUTCOME_MESSAGE = 'The connection to the Open Planner Studio app broke before its answer came, so it is '
+  + 'not known whether this change was carried out. The extension does not send it again. Read the plan again before you '
+  + 'retry the change.';
+
+export function bundleInstructions(root: string | null): string {
+  return '\n\nThis extension uses the Open Planner Studio app while its MCP bridge runs; otherwise a planner without the app on '
+    + `files in ${inFolder(root)} (~/plan.ifc is a file there; no auto-save: keep changes with planner_export_ifc). It `
+    + 'switches by itself when the app opens or closes and says so in the next tool answer; then choose the document again '
+    + 'before you change anything.';
+}
+
+export interface PlannerProxyOptions {
   version: string;
-  /** Waar de gebruiker token en poort instelt; komt in de foutmeldingen (zie `failureMessage`). */
-  settingsHint: string;
+  findApp: () => AppTarget | null;
+  headless: HeadlessStarter;
   fetchImpl?: typeof fetch;
   requestTimeoutMs?: number;
   log?: (line: string) => void;
 }
 
-export interface BridgeProxy {
-  /** Verwerkt één bericht van de client; berichten worden strikt na elkaar verwerkt. */
+export interface PlannerProxy {
   handle(message: JSONRPCMessage): Promise<void>;
+  close(): Promise<void>;
 }
 
 type Id = string | number;
@@ -135,60 +159,58 @@ function describeError(error: unknown): string {
 const STATUS_TOOL = {
   name: STATUS_TOOL_NAME,
   title: 'Open Planner Studio connection status',
-  description: 'Checks the connection to the Open Planner Studio desktop app. The planner_ tools appear only while the app '
-    + 'runs with its MCP bridge started. Call this tool when they are missing: it connects if it can, and otherwise '
-    + 'explains what the user must do.',
+  description: 'Checks the connection of the Open Planner Studio extension. The planner_ tools appear while the desktop app '
+    + 'runs with its MCP bridge started, or while the extension can start the planner without the app in its working folder. '
+    + 'Call this tool when they are missing: it connects if it can, and otherwise explains what the user must do.',
   inputSchema: { type: 'object', properties: {} },
   annotations: { readOnlyHint: true, openWorldHint: false },
 };
 
-export function createBridgeProxy(opts: BridgeProxyOptions, send: (message: JSONRPCMessage) => Promise<void>): BridgeProxy {
-  const endpoint = `http://127.0.0.1:${opts.port}/mcp`;
+export function createPlannerProxy(opts: PlannerProxyOptions, send: (message: JSONRPCMessage) => Promise<void>): PlannerProxy {
   const fetchImpl = opts.fetchImpl ?? fetch;
   const timeoutMs = opts.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
   const log = opts.log ?? (() => {});
+  const root = opts.headless.root;
 
-  /** De `initialize`-parameters van de client; nodig om na een herstart opnieuw te verbinden. */
   let clientInitParams: Json | null = null;
-  let connected = false;
-  let sessionId: string | null = null;
-  let protocolVersion: string | null = null;
-  /**
-   * Welke toollijst de client het laatst kreeg: de plannertools van de app of alleen de statustool.
-   * Bij elke overgang krijgt de client `notifications/tools/list_changed`, ook als de sessie bleef staan
-   * (Stop/Start van de bridge).
-   */
   let toolsShown: 'planner' | 'status' | null = null;
-  /**
-   * Gezet zodra een sessie verloren ging (404), ongeacht welk bericht dat ontdekte. Zolang hij staat,
-   * weigert de proxy elke wijzigende tool, ook aanvragen die al in de wachtrij stonden. Alleen een
-   * geslaagde hersteltool (`DOCUMENT_RECOVERY_TOOLS`: document wisselen, nieuw document of importeren) heft
-   * hem op. Omdat de wachtrij strikt op volgorde loopt, zijn aanvragen die vóór dat herstel binnenkwamen dan
-   * al geweigerd.
-   */
-  let documentCheckNeeded = false;
-  /** Leestools volgens de laatste `tools/list` (`readOnlyHint`). Een onbekende tool telt als wijzigend. */
   const readOnlyTools = new Set<string>();
-  /** Aanvragen die nog niet zijn doorgestuurd, ook tijdens opnieuw verbinden. */
   const queuedIds = new Set<Id>();
-  /** Aanvragen die de client annuleerde vóór ze aan de beurt waren; die gaan nooit naar de bridge. */
   const cancelledIds = new Set<Id>();
   let internalId = 0;
   let queue: Promise<void> = Promise.resolve();
 
-  async function post(message: unknown, withSession: boolean): Promise<Upstream> {
-    if (opts.token === '') return { type: 'fail', failure: { kind: 'no-token' } };
+  let mode: Mode | null = null;
+  let blocked: string | null = null;
+  let pendingNote: string | null = null;
+
+  let app: AppTarget | null = null;
+  let appConnected = false;
+  let sessionId: string | null = null;
+  let protocolVersion: string | null = null;
+  let resumeSession: string | null = null;
+
+  let channel: HeadlessChannel | null = null;
+  let headlessReady = false;
+  const unsaved = new Set<string>();
+  let uncertainChange = false;
+  let unsavedNoted = false;
+
+  const endpoint = () => `http://127.0.0.1:${app?.port ?? 0}/mcp`;
+
+  async function postApp(message: unknown, withSession: boolean): Promise<Upstream> {
+    if (app === null) return { type: 'fail', failure: { kind: 'no-app' } };
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
       Accept: 'application/json, text/event-stream',
-      Authorization: `Bearer ${opts.token}`,
+      Authorization: `Bearer ${app.token}`,
     };
     const sentSession = withSession && sessionId !== null;
     if (sentSession) headers['Mcp-Session-Id'] = sessionId as string;
     if (withSession && protocolVersion) headers['Mcp-Protocol-Version'] = protocolVersion;
     let res: Response;
     try {
-      res = await fetchImpl(endpoint, {
+      res = await fetchImpl(endpoint(), {
         method: 'POST',
         headers,
         body: JSON.stringify(message),
@@ -198,22 +220,21 @@ export function createBridgeProxy(opts: BridgeProxyOptions, send: (message: JSON
       if (isObject(error) && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
         return { type: 'fail', failure: { kind: 'timeout' } };
       }
-      return { type: 'fail', failure: { kind: 'unreachable', detail: describeError(error) } };
+      const cause = isObject(error) && isObject(error.cause) ? error.cause : null;
+      const maybeDelivered = cause?.code !== 'ECONNREFUSED';
+      return { type: 'fail', failure: { kind: 'unreachable', detail: describeError(error), maybeDelivered } };
     }
     const text = await res.text().catch(() => '');
     if (res.status === 401) return { type: 'fail', failure: { kind: 'token' } };
     if (res.status === 404 && sentSession) {
-      // Elk bericht kan het verlies ontdekken (ook een ping of notificatie); de blokkade hoort bij de
-      // verbinding, niet bij dat bericht.
-      documentCheckNeeded = true;
-      log('session lost (app restarted); changes are blocked until the active plan is read again');
+      blocked = SESSION_RESET_MESSAGE;
+      log('session lost (app restarted); changes are blocked until a document is chosen again');
       return { type: 'session-lost' };
     }
     let json: unknown;
     if (text !== '') {
       try { json = JSON.parse(text); } catch { json = undefined; }
     }
-    // 200/202 zijn de gewone antwoorden; een 400 of 504 van de bridge draagt een JSON-RPC-fout.
     if (res.status === 200 || res.status === 202 || isObject(json)) {
       return { type: 'ok', status: res.status, sessionId: res.headers.get('mcp-session-id'), json };
     }
@@ -228,7 +249,6 @@ export function createBridgeProxy(opts: BridgeProxyOptions, send: (message: JSON
     };
   }
 
-  /** Neemt een geslaagd `initialize`-antwoord over. Geeft een fout als het antwoord een weigering is. */
   function adoptInitialize(reply: Upstream): ProxyFailure | null {
     if (reply.type === 'fail') return reply.failure;
     if (reply.type === 'session-lost') return { kind: 'http', status: 404 };
@@ -238,16 +258,14 @@ export function createBridgeProxy(opts: BridgeProxyOptions, send: (message: JSON
       const message = error && typeof error.message === 'string' ? error.message : `no valid initialize answer (HTTP ${reply.status})`;
       return { kind: 'refused', message };
     }
-    // Een app van vóór de MCP-sessies geeft geen sessie-id; dan werkt het ook zonder.
     sessionId = reply.sessionId && reply.sessionId !== '' ? reply.sessionId : null;
     protocolVersion = typeof json.result.protocolVersion === 'string' ? json.result.protocolVersion : null;
-    connected = true;
+    appConnected = true;
     return null;
   }
 
   const notifyToolsChanged = () => send({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' } as JSONRPCMessage);
 
-  /** De app antwoordt: kreeg de client de statustool, dan moet hij de plannertools ophalen. */
   async function markOnline(): Promise<void> {
     if (toolsShown === 'status') {
       toolsShown = null;
@@ -255,7 +273,6 @@ export function createBridgeProxy(opts: BridgeProxyOptions, send: (message: JSON
     }
   }
 
-  /** De app antwoordt niet: kreeg de client de plannertools, dan moet hij de statustool ophalen. */
   async function markOffline(): Promise<void> {
     if (toolsShown === 'planner') {
       toolsShown = null;
@@ -263,16 +280,137 @@ export function createBridgeProxy(opts: BridgeProxyOptions, send: (message: JSON
     }
   }
 
-  /** Opent een (nieuwe) sessie bij de bridge met de `initialize`-parameters van de client. */
-  async function connectUpstream(): Promise<ProxyFailure | null> {
+  async function connectApp(): Promise<ProxyFailure | null> {
     sessionId = null;
-    connected = false;
-    const reply = await post({ jsonrpc: '2.0', id: `ops-mcpb-init-${++internalId}`, method: 'initialize', params: initParams() }, false);
+    appConnected = false;
+    const reply = await postApp({ jsonrpc: '2.0', id: `ops-mcpb-init-${++internalId}`, method: 'initialize', params: initParams() }, false);
     const failure = adoptInitialize(reply);
     if (failure) return failure;
-    await post({ jsonrpc: '2.0', method: 'notifications/initialized' }, true);
-    log(`connected to ${endpoint}${sessionId ? ' (new session)' : ''}`);
+    resumeSession = null;
+    await postApp({ jsonrpc: '2.0', method: 'notifications/initialized' }, true);
+    log(`connected to the app: ${endpoint()} (Open Planner Studio ${app?.appVersion}, pid ${app?.pid})${sessionId ? ', new session' : ''}`);
+    if (mode === 'app' && blocked === null) {
+      blocked = SESSION_RESET_MESSAGE;
+      log('new session with the app; changes are blocked until a document is chosen again');
+    }
     return null;
+  }
+
+  async function closeHeadless(): Promise<void> {
+    const old = channel;
+    channel = null;
+    headlessReady = false;
+    unsaved.clear();
+    uncertainChange = false;
+    if (old) await old.close();
+  }
+
+  async function connectHeadless(clientId?: Id): Promise<{ failure: ProxyFailure } | { json: unknown }> {
+    await closeHeadless();
+    let started: HeadlessChannel;
+    try {
+      started = await opts.headless.start();
+    } catch (error) {
+      return { failure: { kind: 'headless', message: error instanceof Error ? error.message : String(error) } };
+    }
+    channel = started;
+    const init = await started.request({
+      jsonrpc: '2.0', id: clientId ?? `ops-mcpb-init-${++internalId}`, method: 'initialize', params: initParams(),
+    }, timeoutMs);
+    if (init.type !== 'reply' || !isObject(init.json) || !isObject(init.json.result)) {
+      const detail = init.type === 'exited' ? init.detail
+        : init.type === 'timeout' ? `no answer within ${Math.round(timeoutMs / 1000)} seconds` : 'no valid initialize answer';
+      await closeHeadless();
+      return { failure: { kind: 'headless', message: `The planner without the app could not start (${detail}).` } };
+    }
+    if (clientId === undefined) await started.request({ jsonrpc: '2.0', method: 'notifications/initialized' }, timeoutMs);
+    headlessReady = true;
+    log(`started the planner without the app on ${inFolder(root)}`);
+    return { json: init.json };
+  }
+
+  async function enter(next: Mode): Promise<void> {
+    if (mode === next) return;
+    const previous = mode;
+    mode = next;
+    if (previous === null) {
+      log(`mode: ${next === 'app' ? `the app (${endpoint()})` : `without the app (${inFolder(root)})`}`);
+      return;
+    }
+    resumeSession = null;
+    if (next === 'app') {
+      await closeHeadless();
+      blocked = SWITCH_TO_APP_MESSAGE;
+      pendingNote = SWITCH_TO_APP_NOTE;
+      log(`switched to the app (${endpoint()}); the planner without the app stopped; changes are blocked until a document is chosen`);
+    } else {
+      appConnected = false;
+      sessionId = null;
+      blocked = switchToHeadlessMessage(root);
+      pendingNote = switchToHeadlessNote(root);
+      log(`switched to working without the app (${inFolder(root)}); changes are blocked until a document is opened`);
+    }
+    toolsShown = null;
+    await notifyToolsChanged();
+  }
+
+  async function selectBackend(): Promise<Mode | ProxyFailure> {
+    if (headlessReady && channel?.alive !== true) {
+      headlessReady = false;
+      unsaved.clear();
+      uncertainChange = false;
+      if (mode === 'headless') {
+        blocked = headlessLostMessage(root, 'the process ended');
+        pendingNote = HEADLESS_RESTART_NOTE;
+      }
+      log('the planner without the app ended unexpectedly; its unsaved changes are lost');
+    }
+    const found = opts.findApp();
+    const pending = unsaved.size > 0 || uncertainChange;
+    if (found === null || !pending) unsavedNoted = false;
+    const stayHeadless = found !== null && mode === 'headless' && headlessReady && channel?.alive === true && pending;
+    if (stayHeadless && !unsavedNoted) {
+      unsavedNoted = true;
+      pendingNote = UNSAVED_STAY_NOTE;
+      log('the app is open, but the planner without the app has changes that are not written yet; staying without the app');
+    }
+    let appFailure: ProxyFailure = { kind: 'no-app' };
+    if (found !== null && !stayHeadless) {
+      if (app === null || app.key !== found.key) {
+        app = found;
+        appConnected = false;
+        sessionId = null;
+        resumeSession = null;
+      }
+      if (!appConnected && resumeSession !== null) {
+        sessionId = resumeSession;
+        const ping = await postApp({ jsonrpc: '2.0', id: `ops-mcpb-ping-${++internalId}`, method: 'ping' }, true);
+        if (ping.type === 'ok') {
+          appConnected = true;
+          resumeSession = null;
+          log(`the session with the app on port ${found.port} is still valid; continuing`);
+        } else {
+          if (ping.type === 'session-lost') resumeSession = null;
+          sessionId = null;
+        }
+      }
+      const failure = appConnected ? null : await connectApp();
+      if (failure === null) {
+        await enter('app');
+        return 'app';
+      }
+      if (failure.kind === 'timeout') return failure;
+      appFailure = failure;
+      log(`${appFailureMessage(failure, found.port)} Working without the app.`);
+    }
+    if (!headlessReady) {
+      const started = await connectHeadless();
+      if ('failure' in started) {
+        return { kind: 'headless', message: offlineMessage(started.failure, appFailure, found?.port ?? null) };
+      }
+    }
+    await enter('headless');
+    return 'headless';
   }
 
   const reply = (id: Id, result: Json) => send({ jsonrpc: '2.0', id, result } as JSONRPCMessage);
@@ -280,9 +418,8 @@ export function createBridgeProxy(opts: BridgeProxyOptions, send: (message: JSON
     send({ jsonrpc: '2.0', id, error: { code, message } } as JSONRPCMessage);
   const toolError = (id: Id, text: string) => reply(id, { content: [{ type: 'text', text }], isError: true });
 
-  /** Antwoord zonder bridge: de client krijgt een bruikbare uitleg in plaats van een kale fout. */
   async function answerOffline(id: Id, method: string, failure: ProxyFailure): Promise<void> {
-    const message = failureMessage(failure, opts.port, opts.settingsHint);
+    const message = appFailureMessage(failure, app?.port ?? null);
     if (method === 'tools/list') {
       toolsShown = 'status';
       await reply(id, { tools: [STATUS_TOOL] });
@@ -291,7 +428,6 @@ export function createBridgeProxy(opts: BridgeProxyOptions, send: (message: JSON
     if (method === 'tools/call') await toolError(id, message);
     else if (method === 'ping') await reply(id, {});
     else await replyError(id, message);
-    // Een timeout zegt niet dat de app weg is; de andere fouten wel.
     if (failure.kind !== 'timeout') await markOffline();
   }
 
@@ -305,79 +441,227 @@ export function createBridgeProxy(opts: BridgeProxyOptions, send: (message: JSON
     }
   }
 
-  /** Geeft een bridge-antwoord door; een fout zonder id krijgt het id van het request. */
-  async function forwardReply(id: Id, method: string, toolName: string | null, result: Upstream & { type: 'ok' }): Promise<void> {
-    const json = result.json;
+  const succeeded = (result: Json) => result.isError !== true
+    && !(isObject(result.structuredContent) && result.structuredContent.ok === false);
+
+  const changesDocument = (toolName: string | null): toolName is string => toolName !== null
+    && !readOnlyTools.has(toolName) && !DOCUMENT_RECOVERY_TOOLS.has(toolName) && toolName !== EXPORT_TOOL;
+
+  function activeDocument(result: Json): string | null {
+    const envelope = isObject(result.structuredContent) && isObject(result.structuredContent.envelope)
+      ? result.structuredContent.envelope : null;
+    return envelope && typeof envelope.activeDocumentId === 'string' ? envelope.activeDocumentId : null;
+  }
+
+  function trackUnsaved(toolName: string, result: Json): void {
+    if (!succeeded(result)) return;
+    const docId = activeDocument(result) ?? '(unknown)';
+    if (toolName === EXPORT_TOOL) unsaved.delete(docId);
+    else if (changesDocument(toolName)) unsaved.add(docId);
+  }
+
+  async function resolveUncertain(): Promise<void> {
+    const check = await (channel as HeadlessChannel).request({
+      jsonrpc: '2.0', id: `ops-mcpb-check-${++internalId}`, method: 'tools/call',
+      params: { name: 'planner_list_documents', arguments: {} },
+    }, timeoutMs);
+    const result = check.type === 'reply' && isObject(check.json) && isObject(check.json.result) ? check.json.result : null;
+    const docId = result ? activeDocument(result) : null;
+    if (docId === null) return;
+    unsaved.add(docId);
+    uncertainChange = false;
+    log(`the change without an answer counts as not written for document ${docId}`);
+  }
+
+  async function forwardReply(id: Id, method: string, toolName: string | null, json: unknown, status: number): Promise<void> {
     if (Array.isArray(json)) {
       for (const item of json) await send(item as JSONRPCMessage);
       return;
     }
     if (!isObject(json)) {
-      await replyError(id, `Open Planner Studio gave an empty answer (HTTP ${result.status}).`, -32603);
+      await replyError(id, `Open Planner Studio gave an empty answer (HTTP ${status}).`, -32603);
       return;
     }
     if (json.id === null || json.id === undefined) json.id = id;
-    if (method === 'initialize' && isObject(json.result)) {
-      // Altijd `listChanged` aankondigen: de proxy wisselt zelf tussen statustool en plannertools.
-      const capabilities = isObject(json.result.capabilities) ? json.result.capabilities : {};
+    const result = isObject(json.result) ? json.result : null;
+    if (method === 'initialize' && result) {
+      const capabilities = isObject(result.capabilities) ? result.capabilities : {};
       const tools = isObject(capabilities.tools) ? capabilities.tools : {};
-      json.result.capabilities = { ...capabilities, tools: { ...tools, listChanged: true } };
+      result.capabilities = { ...capabilities, tools: { ...tools, listChanged: true } };
+      if (typeof result.instructions === 'string') result.instructions += bundleInstructions(root);
     }
-    if (method === 'tools/list' && isObject(json.result)) {
+    if (method === 'tools/list' && result) {
       rememberTools(json);
       toolsShown = 'planner';
     }
-    // Het model koos expliciet een document en de sessie is daaraan gebonden: wijzigingen mogen weer.
-    if (documentCheckNeeded && toolName !== null && DOCUMENT_RECOVERY_TOOLS.has(toolName) && isObject(json.result) && json.result.isError !== true
-      && !(isObject(json.result.structuredContent) && json.result.structuredContent.ok === false)) {
-      documentCheckNeeded = false;
-      log(`document chosen with ${toolName}; changes are allowed again`);
+    if (method === 'tools/call' && result && toolName !== null) {
+      if (mode === 'headless') trackUnsaved(toolName, result);
+      if (blocked !== null && DOCUMENT_RECOVERY_TOOLS.has(toolName) && succeeded(result)) {
+        blocked = null;
+        log(`document chosen with ${toolName}; changes are allowed again`);
+      }
+      if (pendingNote !== null && Array.isArray(result.content)) {
+        result.content = [{ type: 'text', text: pendingNote }, ...result.content];
+        pendingNote = null;
+      }
     }
     await send(json as JSONRPCMessage);
   }
 
+  async function refuseBlocked(id: Id): Promise<void> {
+    await toolError(id, blocked as string);
+    pendingNote = null;
+  }
+
   async function handleStatusTool(id: Id): Promise<void> {
-    let failure: ProxyFailure | null = null;
-    if (connected) {
-      const ping = await post({ jsonrpc: '2.0', id: `ops-mcpb-ping-${++internalId}`, method: 'ping' }, true);
-      if (ping.type === 'session-lost') failure = await connectUpstream();
-      else if (ping.type === 'fail') failure = ping.failure;
-    } else {
-      failure = await connectUpstream();
+    if (mode === 'app' && appConnected) {
+      const ping = await postApp({ jsonrpc: '2.0', id: `ops-mcpb-ping-${++internalId}`, method: 'ping' }, true);
+      if (ping.type !== 'ok') {
+        appConnected = false;
+        if (ping.type === 'fail' && ping.failure.kind !== 'token') resumeSession = sessionId;
+      }
     }
-    if (failure) {
-      await toolError(id, failureMessage(failure, opts.port, opts.settingsHint));
-      if (failure.kind !== 'timeout') await markOffline();
+    const selected = await selectBackend();
+    if (typeof selected !== 'string') {
+      await toolError(id, appFailureMessage(selected, app?.port ?? null));
+      if (selected.kind !== 'timeout') await markOffline();
       return;
     }
+    const where = selected === 'app'
+      ? `the Open Planner Studio app (version ${app?.appVersion}) on port ${app?.port}`
+      : `the planner without the app, in ${inFolder(root)}`;
     await reply(id, {
-      content: [{ type: 'text', text: `Connected to Open Planner Studio on port ${opts.port}. The planner_ tools are available; ask for the tool list again if you do not see them.` }],
+      content: [{ type: 'text', text: `Connected to ${where}. The planner_ tools are available; ask for the tool list again if you do not see them.` }],
     });
     await markOnline();
   }
 
   async function handleInitialize(id: Id, params: Json): Promise<void> {
     clientInitParams = params;
-    sessionId = null;
-    connected = false;
     toolsShown = null;
-    const result = await post({ jsonrpc: '2.0', id, method: 'initialize', params }, false);
-    const failure = adoptInitialize(result);
-    if (!failure && result.type === 'ok') {
-      log(`connected to ${endpoint}`);
-      await forwardReply(id, 'initialize', null, result);
-      return;
+    blocked = null;
+    pendingNote = null;
+    mode = null;
+    appConnected = false;
+    sessionId = null;
+    resumeSession = null;
+    await closeHeadless();
+    let appFailure: ProxyFailure = { kind: 'no-app' };
+    const found = opts.findApp();
+    if (found !== null) {
+      app = found;
+      const result = await postApp({ jsonrpc: '2.0', id, method: 'initialize', params }, false);
+      const failure = adoptInitialize(result);
+      if (failure === null && result.type === 'ok') {
+        await enter('app');
+        await forwardReply(id, 'initialize', null, result.json, result.status);
+        return;
+      }
+      appFailure = failure ?? { kind: 'refused', message: 'no valid initialize answer' };
+      log(`${appFailureMessage(appFailure, found.port)}${appFailure.kind === 'timeout' ? '' : ' Working without the app.'}`);
     }
-    // Lokaal antwoorden: de extensie blijft bruikbaar en verbindt zodra de app er is.
-    const message = failureMessage(failure as ProxyFailure, opts.port, opts.settingsHint);
+    let message: string;
+    if (appFailure.kind === 'timeout') {
+      message = appFailureMessage(appFailure, found?.port ?? null);
+    } else {
+      const started = await connectHeadless(id);
+      if ('json' in started) {
+        await enter('headless');
+        await forwardReply(id, 'initialize', null, started.json, 200);
+        return;
+      }
+      message = offlineMessage(started.failure, appFailure, found?.port ?? null);
+    }
     log(`not connected: ${message}`);
     await reply(id, {
       protocolVersion: typeof params.protocolVersion === 'string' ? params.protocolVersion : FALLBACK_PROTOCOL_VERSION,
       capabilities: { tools: { listChanged: true } },
       serverInfo: { name: 'open-planner-studio', version: opts.version },
-      instructions: `Open Planner Studio is not connected yet. ${message} `
+      instructions: `Open Planner Studio is not available yet. ${message} `
         + `When the user has fixed this, call ${STATUS_TOOL_NAME}; the planner_ tools then appear.`,
     });
+  }
+
+  async function viaApp(id: Id, method: string, toolName: string | null, mutates: boolean, message: Json): Promise<'done' | 'retry'> {
+    queuedIds.delete(id);
+    let result = await postApp(message, true);
+    if (result.type === 'session-lost') {
+      queuedIds.add(id);
+      const failure = await connectApp();
+      if (cancelledIds.has(id)) return 'done';
+      if (failure) {
+        if (failure.kind === 'timeout') await answerOffline(id, method, failure);
+        else if (mutates) await toolError(id, SESSION_RESET_MESSAGE);
+        else return 'retry';
+        return 'done';
+      }
+      if (mutates) {
+        await toolError(id, SESSION_RESET_MESSAGE);
+        return 'done';
+      }
+      queuedIds.delete(id);
+      result = await postApp(message, true);
+      if (result.type === 'session-lost') {
+        await answerOffline(id, method, { kind: 'refused', message: 'the new session was refused right away; try again' });
+        return 'done';
+      }
+    }
+    if (result.type === 'fail') {
+      if (result.failure.kind === 'timeout') {
+        await answerOffline(id, method, result.failure);
+        return 'done';
+      }
+      appConnected = false;
+      if (result.failure.kind !== 'token') resumeSession = sessionId;
+      if (mutates && ((result.failure.kind === 'unreachable' && result.failure.maybeDelivered) || result.failure.kind === 'http')) {
+        log(`${appFailureMessage(result.failure, app?.port ?? null)} The change may have been carried out; not sending it again.`);
+        await toolError(id, UNKNOWN_OUTCOME_MESSAGE);
+        return 'done';
+      }
+      log(`${appFailureMessage(result.failure, app?.port ?? null)} Choosing again.`);
+      return 'retry';
+    }
+    await forwardReply(id, method, toolName, result.json, result.status);
+    await markOnline();
+    return 'done';
+  }
+
+  async function viaHeadless(id: Id, method: string, toolName: string | null, message: Json): Promise<void> {
+    if (uncertainChange) {
+      await resolveUncertain();
+      if (cancelledIds.has(id)) return;
+      if (uncertainChange && toolName !== null && !readOnlyTools.has(toolName)) {
+        await toolError(id, HEADLESS_BUSY_MESSAGE);
+        return;
+      }
+    }
+    queuedIds.delete(id);
+    const result = await (channel as HeadlessChannel).request(message, timeoutMs);
+    if (result.type === 'exited') {
+      headlessReady = false;
+      blocked = headlessLostMessage(root, result.detail);
+      log(`the planner without the app ended unexpectedly: ${result.detail}`);
+      if (method === 'tools/call') await toolError(id, blocked);
+      else await replyError(id, blocked);
+      return;
+    }
+    if (result.type === 'timeout') {
+      if (changesDocument(toolName)) {
+        uncertainChange = true;
+        log(`no answer in time to ${toolName}; the planner without the app counts as having changes that are not written`);
+      }
+      const text = `The planner without the app did not answer within ${Math.round(timeoutMs / 1000)} seconds. `
+        + 'It is not known whether the request was carried out. Read the plan again before you retry a change.';
+      if (method === 'tools/call') await toolError(id, text);
+      else await replyError(id, text);
+      return;
+    }
+    if (result.type === 'none') {
+      await replyError(id, 'The planner without the app gave no answer.', -32603);
+      return;
+    }
+    await forwardReply(id, method, toolName, result.json, 200);
+    await markOnline();
   }
 
   async function handleRequest(id: Id, method: string, message: Json): Promise<void> {
@@ -391,61 +675,44 @@ export function createBridgeProxy(opts: BridgeProxyOptions, send: (message: JSON
       await handleStatusTool(id);
       return;
     }
-    // De documentkeuze zelf mag altijd door (en na sessieverlies herhaald worden): zij heft de blokkade op.
     const mutates = toolName !== null && !readOnlyTools.has(toolName) && toolName !== DOCUMENT_CHOICE_TOOL;
-    if (mutates && documentCheckNeeded && !DOCUMENT_RECOVERY_TOOLS.has(toolName)) {
-      await toolError(id, SESSION_RESET_MESSAGE);
+    const refuses = () => mutates && blocked !== null && !DOCUMENT_RECOVERY_TOOLS.has(toolName as string);
+    if (refuses()) {
+      await refuseBlocked(id);
       return;
     }
-    if (!connected) {
-      const failure = await connectUpstream();
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const selected = await selectBackend();
       if (cancelledIds.has(id)) return;
-      if (failure) {
-        await answerOffline(id, method, failure);
+      if (typeof selected !== 'string') {
+        await answerOffline(id, method, selected);
         return;
       }
+      if (refuses()) {
+        await refuseBlocked(id);
+        return;
+      }
+      if (selected === 'headless') {
+        await viaHeadless(id, method, toolName, message);
+        return;
+      }
+      if (await viaApp(id, method, toolName, mutates, message) === 'done') return;
     }
-    queuedIds.delete(id); // vanaf deze POST is de aanvraag bij de bridge, niet meer lokaal wachtend
-    let result = await post(message, true);
-    if (result.type === 'session-lost') {
-      queuedIds.add(id); // een eventuele veilige herhaling is tijdens reconnect weer annuleerbaar
-      const failure = await connectUpstream();
-      if (cancelledIds.has(id)) return;
-      if (failure) {
-        await answerOffline(id, method, failure);
-        return;
-      }
-      // Alleen herhalen wat niets wijzigt; een wijziging zou zonder het oude anker kunnen verdwalen.
-      if (mutates) {
-        await toolError(id, SESSION_RESET_MESSAGE);
-        return;
-      }
-      queuedIds.delete(id);
-      result = await post(message, true);
-      if (result.type === 'session-lost') {
-        await answerOffline(id, method, { kind: 'refused', message: 'the new session was refused right away; try again' });
-        return;
-      }
-    }
-    if (result.type === 'fail') {
-      // De sessie blijft bewaard: na Stop/Start van de bridge in de app geldt hij nog.
-      await answerOffline(id, method, result.failure);
-      return;
-    }
-    await forwardReply(id, method, toolName, result);
-    await markOnline();
+    await answerOffline(id, method, { kind: 'refused', message: 'the connection changed twice during this request; try again' });
   }
 
   async function handleNotification(message: Json): Promise<void> {
-    // Een annulering van een aanvraag die de bridge nooit zag, hoeft niet door.
     if (message.method === 'notifications/cancelled' && isObject(message.params) && isId(message.params.requestId)
       && cancelledIds.delete(message.params.requestId)) {
       return;
     }
-    // Zonder sessie is er niemand om het aan te melden; de eigen `initialize` stuurt zijn eigen melding.
-    if (!connected) return;
-    const result = await post(message, true);
-    if (result.type === 'session-lost') await connectUpstream();
+    if (mode === 'headless' && headlessReady && channel !== null) {
+      await channel.request(message, timeoutMs);
+      return;
+    }
+    if (mode !== 'app' || !appConnected) return;
+    const result = await postApp(message, true);
+    if (result.type === 'session-lost') await connectApp();
   }
 
   async function processMessage(message: JSONRPCMessage): Promise<void> {
@@ -454,26 +721,22 @@ export function createBridgeProxy(opts: BridgeProxyOptions, send: (message: JSON
     if (method !== null && isId(raw.id)) {
       const id = raw.id;
       try {
-        // Geannuleerd terwijl hij wachtte: niet doorsturen en niet beantwoorden.
         if (cancelledIds.has(id)) {
           log(`request ${String(id)} was cancelled before it was sent; dropped`);
           return;
         }
         await handleRequest(id, method, raw);
       } finally {
-        queuedIds.delete(id); // ook lokale weigering/verbindingsfout ruimt de wachtregistratie op
+        queuedIds.delete(id);
       }
     } else if (method !== null) {
       await handleNotification(raw);
     }
-    // Een antwoord van de client hoort bij een request van de server; de bridge stuurt die niet.
   }
 
   return {
     handle(message) {
       const raw = message as unknown as Json;
-      // Annuleringen meteen verwerken, niet achter in de wachtrij: anders ging een wachtende wijziging
-      // die de client al had opgegeven alsnog naar de bridge (MCP 2025-06-18, cancellation).
       if (raw.method === 'notifications/cancelled' && isObject(raw.params) && isId(raw.params.requestId)
         && queuedIds.has(raw.params.requestId)) {
         cancelledIds.add(raw.params.requestId);
@@ -484,14 +747,14 @@ export function createBridgeProxy(opts: BridgeProxyOptions, send: (message: JSON
       }
       const next = queue.then(() => processMessage(message)).catch(async (error: unknown) => {
         log(`error while handling a message: ${describeError(error)}`);
-        // Een request zonder antwoord laat de client hangen; geef dus altijd iets terug.
         if (isId(raw.id) && typeof raw.method === 'string' && !cancelledIds.has(raw.id)) {
-          await replyError(raw.id, `Internal error in the Open Planner Studio MCP proxy: ${describeError(error)}`, -32603)
+          await replyError(raw.id, `Internal error in the Open Planner Studio extension: ${describeError(error)}`, -32603)
             .catch(() => {});
         }
       });
       queue = next;
       return next;
     },
+    close: closeHeadless,
   };
 }

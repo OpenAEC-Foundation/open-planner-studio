@@ -15,22 +15,25 @@ import {
   resolveLayoutColumnsForProject,
 } from '@/engine/taskGrid/preferences';
 import { saveTaskGridPreferences } from '@/utils/settingsStore';
+import { siteHostSettingWriteHeld, type SettingWriteOrigin } from '@/services/fileAccess/siteHostSettings';
 import type { ColumnConfig } from '@/types/view';
 import { recordGridPreferenceHistoryDelta } from '../sessionHistory';
 
-export interface PendingLegacyTaskGridColumns {
+interface PendingLegacyTaskGridColumns {
   projectId: string;
   columns: readonly ColumnConfig[];
 }
 
 export interface TaskGridSlice {
-  /** App-globaal en gebruikersgebonden; nooit onderdeel van een documentpayload. */
   taskGridSurfaces: Record<TaskGridSurfaceId, TaskGridSurfacePreferences>;
-  /** Eén gedeelde MRU voor de pluskiezer op beide taakgridoppervlakken. */
   recentTaskColumns: TaskColumnId[];
-  hydrateTaskGridPreferences: (preferences: PersistedTaskGridPreferencesV1) => void;
+  taskGridAutoWriteAllowed: boolean;
+  hydrateTaskGridPreferences: (
+    preferences: PersistedTaskGridPreferencesV1,
+    options?: { autoWrite?: boolean },
+  ) => void;
+  applyAutoFitTaskGridColumns: (surface: TaskGridSurfaceId, columns: readonly TaskGridColumnPreference[]) => void;
   setTaskGridColumns: (surface: TaskGridSurfaceId, columns: readonly TaskGridColumnPreference[]) => void;
-  /** Eén directe gebruikersactie: voorkeur en undo-record worden in dezelfde producer gepubliceerd. */
   commitTaskGridColumns: (
     surface: TaskGridSurfaceId,
     label: string,
@@ -39,13 +42,10 @@ export interface TaskGridSlice {
   setTaskGridScrollX: (surface: TaskGridSurfaceId, scrollX: number) => void;
   recordRecentTaskColumn: (id: TaskColumnId) => void;
   applyTaskGridLayoutColumns: (columns: readonly TaskGridColumnPreference[]) => void;
-  /** Tijdelijke, store-lokale migratiebron. Staat bewust niet als dataveld in AppState. */
   stageLegacyTaskGridColumns: (projectId: string, columns: readonly ColumnConfig[] | undefined) => void;
   peekPendingLegacyTaskGridColumns: () => PendingLegacyTaskGridColumns | null;
 }
 
-/** De te persisteren taakgridvoorkeuren (beide surfaces + recente kolommen) — ook gebruikt door
- *  `historySlice` wanneer een undo/redo een gridvoorkeur terugzet. */
 export function persistedTaskGridPreferences(
   state: Pick<TaskGridSlice, 'taskGridSurfaces' | 'recentTaskColumns'>,
 ): PersistedTaskGridPreferencesV1 {
@@ -69,15 +69,9 @@ const initial = createDefaultTaskGridPreferences({
   projectId: '', activityCodeTypeIds: [], customFieldDefIds: [],
 });
 
-/** Scroll-events komen tijdens trackpad- en muiswielgebruik iedere frame binnen. De zichtbare
- *  Zustand-state blijft direct actueel, maar de synchrone localStorage-write wacht tot de gebruiker
- *  even gestopt is. Niet-scrollmutaties slaan meteen op en annuleren een ouder scrolltimer. */
 const TASK_GRID_SCROLL_PERSIST_DELAY_MS = 120;
 
 export const createTaskGridSlice: AppSlice<TaskGridSlice> = (set, get) => {
-  // Per store-instantie, buiten de serialiseerbare Zustand-state. `hydratePayload` kan hierdoor de
-  // oude actieve `view.columns` veilig weg-normaliseren zonder de eenmalige migratiebron te verliezen.
-  // Na een expliciete nieuwe voorkeur of een bootstrap-hydrate is de bron definitief irrelevant.
   let preferencesReady = false;
   let pendingLegacyColumns: PendingLegacyTaskGridColumns | null = null;
   let scrollPersistenceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -88,9 +82,12 @@ export const createTaskGridSlice: AppSlice<TaskGridSlice> = (set, get) => {
     scrollPersistenceTimer = null;
   };
 
-  const persistImmediately = (preferences: PersistedTaskGridPreferencesV1) => {
+  const persistImmediately = (
+    preferences: PersistedTaskGridPreferencesV1,
+    origin: SettingWriteOrigin = 'user',
+  ) => {
     cancelScheduledScrollPersistence();
-    void saveTaskGridPreferences(preferences);
+    void saveTaskGridPreferences(preferences, origin);
   };
 
   const scheduleScrollPersistence = () => {
@@ -109,15 +106,16 @@ export const createTaskGridSlice: AppSlice<TaskGridSlice> = (set, get) => {
   return {
     taskGridSurfaces: initial.surfaces,
     recentTaskColumns: initial.recent,
+    taskGridAutoWriteAllowed: false,
 
-    hydrateTaskGridPreferences: (preferences) => {
+    hydrateTaskGridPreferences: (preferences, options) => {
       const normalized = cloneTaskGridPreferences(preferences);
+      cancelScheduledScrollPersistence();
       markPreferencesReady();
       set((state) => {
+        state.taskGridAutoWriteAllowed = options?.autoWrite !== false;
         state.taskGridSurfaces = normalized.surfaces;
         state.recentTaskColumns = normalized.recent;
-        // Een oude actieve documentpayload kan deze key runtime nog dragen. De migratie heeft hem
-        // vóór deze call gelezen; vanaf hier mag hij niet opnieuw door capturePayload meereizen.
         delete (state.view as typeof state.view & { columns?: unknown }).columns;
       });
     },
@@ -132,6 +130,19 @@ export const createTaskGridSlice: AppSlice<TaskGridSlice> = (set, get) => {
         persisted = persistedTaskGridPreferences(state);
       });
       if (persisted) persistImmediately(persisted);
+    },
+
+    applyAutoFitTaskGridColumns: (surface, columns) => {
+      if (!get().taskGridAutoWriteAllowed) return;
+      if (siteHostSettingWriteHeld('ops-taskGridPreferences')) return;
+      const normalized = normalizeTaskGridColumnPreferences(columns);
+      if (normalized === null) return;
+      let persisted: PersistedTaskGridPreferencesV1 | null = null;
+      set((state) => {
+        state.taskGridSurfaces[surface].columns = normalized;
+        persisted = persistedTaskGridPreferences(state);
+      });
+      if (persisted) persistImmediately(persisted, 'start');
     },
 
     commitTaskGridColumns: (surface, label, columns) => {

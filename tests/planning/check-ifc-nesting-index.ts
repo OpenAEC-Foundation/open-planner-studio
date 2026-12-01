@@ -4,6 +4,7 @@ import { readIFC } from '@/services/ifc/ifcReader';
 import { ifcGuid128, ifcObjectSeed, writeIFC } from '@/services/ifc/ifcWriter';
 import { parseStep } from './ifcSchemaCheck';
 import { createIfcNestingFixture } from './ifcNestingFixture';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const same = (actual: unknown, expected: unknown, label: string) => {
@@ -65,3 +66,4 @@ for (const size of [1_000, 5_000, 10_000]) {
   checks += 2;
 }
 console.log(`${checks} IFC-nestingcontroles geslaagd (exit 0)`);
+checkVoltooid();

@@ -1,100 +1,48 @@
-// Rapportinstellingen (Rapport-ribbontab) — persistente voorkeuren van het rapportpaneel.
-//
-// WAAROM een eigen moduletje en NIET het settings-register (`settingsRegistry.ts`)?
-// Dat register bindt elke instelling aan een veld in `UIState`, en alles wat in `UIState` landt valt
-// in dit project onder de "3-plekken-regel": elke app-instelling moet tegelijk verschijnen in de
-// tandwiel-popup, de Instellingen-ribbontab én Backstage → Instellingen (via het gedeelde
-// `SettingsPanelContent`). Rapportopties horen daar niet thuis — ze horen bij het rapportpaneel
-// zelf, waar ze in context staan naast de live preview. Bovendien zou het `UIState` met veertien
-// velden opblazen die verder geen enkel ander onderdeel van de app leest.
-//
-// WAAROM één sleutel met een object erin, en geen veertien losse `ops-*`-sleutels?
-// Dit is één samenhangende voorkeurenset van één paneel; als groep opslaan houdt localStorage
-// overzichtelijk, maakt het uitbreiden triviaal (veld erbij = default erbij) en voorkomt veertien
-// bijna-identieke `saveX`-wrappers in `settingsStore.ts`. De prefix (`ops-`) en JSON-serialisatie
-// komen van `getSetting`/`setSetting`, dus we blijven op hetzelfde opslagpad als de rest van de app.
-//
-// WAAROM staat `companyName` hier NIET bij:
-// die wordt in het paneel geïnitialiseerd uit `project.company` en is dus PROJECTDATA, geen
-// app-voorkeur. Zou hij globaal bewaard worden, dan zou de bedrijfsnaam van project A stilletjes in
-// het rapport van project B opduiken (of andersom: het projectveld overschrijven). Bedrijfsnaam
-// hoort in het projectbestand thuis (IFC-round-trip), niet in localStorage.
-
-import { getSetting, setSetting } from '@/utils/settingsStore';
+import { readLocal, tryReadLocal, writeLocal } from '@/utils/settingsStore';
 import { snapToChoice } from '@/utils/numberChoice';
-import { parseBoolean, parseClampedInt, parseEnum } from '@/utils/settingParsers';
-import { NAME_COLUMN_WIDTH_DEFAULT, NAME_COLUMN_WIDTH_MAX, NAME_COLUMN_WIDTH_MIN, REPORT_FONT_SCALES, REPORT_MAX_ZOOM, REPORT_MIN_ZOOM } from '@/services/print/printPreview';
+import { parseBoolean, parseClampedInt, parseClampedNumber, parseEnum } from '@/utils/settingParsers';
+import { parseBarColorSelection } from '@/utils/barColorSettings';
+import { DEFAULT_BAR_COLOR_SELECTION, type BarColorSelection } from '@/types/barColor';
+import { NAME_COLUMN_WIDTH_DEFAULT, NAME_COLUMN_WIDTH_MAX, NAME_COLUMN_WIDTH_MIN, REPORT_FONT_SCALES, REPORT_MAX_ZOOM, REPORT_MIN_DAY_WIDTH } from '@/services/print/printPreview';
 import {
   REPORTING_PERIOD_PRESETS, type ReportingPeriod, isIsoDay, weeksToPreset,
 } from '@/engine/reports/reportingPeriod';
 import type { ResourceLoadingBucket } from '@/engine/reports/resourceLoading';
+import { DEFAULT_REPORT_FONT_ID, REPORT_FONT_IDS, type ReportFontChoice } from '@/services/pdf/reportFont';
+import { RESOURCE_DIAGRAM_LAYOUT_ID } from '@/engine/view/layoutPresets';
 
-/** localStorage-sleutel (wordt door `setSetting` geprefixt tot `ops-reportSettings`). */
-const STORAGE_KEY = 'reportSettings';
+const LOCAL_KEY = 'ops-reportSettings';
 
 export type ReportType =
   | 'gantt'
-  // Resourcediagram (issue #113, gfayat): de Gantt-afdruk gegroepeerd per resource — "wie doet
-  // wat, en wanneer" — met desgewenst een pagina per resource. Zie `src/engine/reports/resourceGantt.ts`.
   | 'resourceGantt'
   | 'milestones' | 'variance'
-  // Tabelrapporten uit discussie #31 (manuvarkey) — zie `src/engine/reports/`.
-  | 'lookAhead' | 'critical' | 'progress' | 'health' | 'resourceLoading' | 'resourceAssignments' | 'wbsSummary';
+  | 'lookAhead' | 'critical' | 'progress' | 'health' | 'resourceLoading' | 'resourceAssignments' | 'wbsSummary'
+  | 'progressCurve';
 
-/**
- * De rapporttypen die door de Gantt-printpijplijn lopen (`renderReport` → raster-/vector-PDF met
- * de gepagineerde live preview). Het resourcediagram is dezelfde render met een andere rijenbron;
- * alle Gantt-tekenopties (kritiek pad, speling, relaties, balkkleuren, statuslijn, …) gelden er dus
- * onverkort — alleen *Volg weergave* niet, want de rijen komen dan niet van het scherm.
- */
-export function isGanttReportType(type: ReportType): boolean {
-  return type === 'gantt' || type === 'resourceGantt';
-}
-
-/**
- * Tekent dit rapporttype relatiepijlen? Het resourcediagram niet: een taak staat er onder élke
- * resource die eraan hangt, dus de printrender (`rowIndexOf`, laatste kopie wint) zou een pijl op
- * een willekeurige kopie ankeren en bij "blad per resource" de bladrand af sturen. Eén predicaat voor
- * de forcering van `showDeps` én het verbergen van het vinkje — twee losse condities lopen uit
- * elkaar.
- */
-export function reportTypeDrawsRelations(type: ReportType): boolean {
-  return type !== 'resourceGantt';
-}
-
-/**
- * Toont dit rapporttype het vinkje *Kritiek pad*? Met de balkkleurkeuze (`barColorSelection`)
- * stuurt dat vinkje alléén de relatielijnen (rood tussen twee kritieke taken) en de legendaregel;
- * de balken zelf volgen `criticalFill` in `barColors.ts`, ongeacht het vinkje. Bij een type zonder
- * relatiepijlen zou het vinkje dus nog uitsluitend de legendaregel wegnemen terwijl de balken rood
- * blijven — misleidend. Daarom hetzelfde predicaat als de relaties; het paneel
- * forceert `showCritical` dan op `true`, zodat de legenda bij de rode balken past.
- */
-export function reportTypeShowsCriticalToggle(type: ReportType): boolean {
-  return reportTypeDrawsRelations(type);
-}
-
-/** De rapporttypen die via het gedeelde tabelrapport (`TableReportView`) lopen. */
 export const TABLE_REPORT_TYPES: readonly ReportType[] = [
-  'lookAhead', 'critical', 'progress', 'health', 'resourceLoading', 'resourceAssignments', 'wbsSummary',
+  'lookAhead', 'critical', 'progress', 'progressCurve', 'health', 'resourceLoading', 'resourceAssignments', 'wbsSummary',
 ];
 
 export function isTableReportType(type: ReportType): boolean {
   return TABLE_REPORT_TYPES.includes(type);
 }
 
-/**
- * Opties van de tabelrapporten — één object, samen bewaard met de rest van de rapportinstellingen.
- * De drempels zijn werkdagen; de vensters zijn rapportageperiodes (één gedeeld periodemodel met
- * presets rond de statusdatum, de projectspanne of een eigen datumbereik — zie
- * `src/engine/reports/reportingPeriod.ts`). Defaults: look-ahead de komende maand,
- * voortgang de afgelopen maand, belasting en toewijzingen de hele projectspanne; near-critical ≤ 5 wd,
- * gezondheid volgens DCMA (44 wd). Bestaande gebruikers raken die defaults niet: hun opgeslagen
- * weken-getal migreert naar de bijbehorende preset (zie `legacyWeeksPeriod`). De oude sleutels
- * worden daarna NIET teruggeschreven — wie terugrolt naar een oudere appversie valt voor deze
- * vier opties stil terug op de fabrieksdefault. Dat is aanvaardbaar voor een rapportvoorkeur
- * (geen projectdata), maar het is een bewuste keuze, geen vergissing.
- */
+export type ReportTaskSource = { kind: 'all' } | { kind: 'view' } | { kind: 'layout'; id: string };
+
+const TABLE_REPORT_TASK_SOURCE_KEYS = {
+  lookAhead: 'lookAheadTaskSource',
+  critical: 'criticalTaskSource',
+  progress: 'progressTaskSource',
+  resourceAssignments: 'resourceAssignmentTaskSource',
+  wbsSummary: 'wbsSummaryTaskSource',
+} as const satisfies Partial<Record<ReportType, string>>;
+type TableReportTaskSourceKey = (typeof TABLE_REPORT_TASK_SOURCE_KEYS)[keyof typeof TABLE_REPORT_TASK_SOURCE_KEYS];
+
+export function tableReportTaskSourceKey(type: ReportType): TableReportTaskSourceKey | undefined {
+  return (TABLE_REPORT_TASK_SOURCE_KEYS as Partial<Record<ReportType, TableReportTaskSourceKey>>)[type];
+}
+
 export interface TableReportOptions {
   lookAheadPeriod: ReportingPeriod;
   nearCriticalDays: number;
@@ -103,14 +51,17 @@ export interface TableReportOptions {
   healthLongDurationDays: number;
   healthLagDays: number;
   resourceLoadPeriod: ReportingPeriod;
-  /** Aggregatie van het belastingsrapport: per kalenderweek of per kalendermaand. */
   resourceLoadBucket: ResourceLoadingBucket;
   resourceLoadOnlyOverloaded: boolean;
   resourceAssignmentPeriod: ReportingPeriod;
   resourceAssignmentIncludeCompleted: boolean;
-  /** 0 = volledige WBS. */
   wbsSummaryLevel: number;
   wbsSummaryIncludeActivities: boolean;
+  lookAheadTaskSource: ReportTaskSource;
+  criticalTaskSource: ReportTaskSource;
+  progressTaskSource: ReportTaskSource;
+  resourceAssignmentTaskSource: ReportTaskSource;
+  wbsSummaryTaskSource: ReportTaskSource;
 }
 
 export const DEFAULT_TABLE_REPORT_OPTIONS: TableReportOptions = {
@@ -127,28 +78,20 @@ export const DEFAULT_TABLE_REPORT_OPTIONS: TableReportOptions = {
   resourceAssignmentIncludeCompleted: false,
   wbsSummaryLevel: 2,
   wbsSummaryIncludeActivities: false,
+  lookAheadTaskSource: { kind: 'all' },
+  criticalTaskSource: { kind: 'all' },
+  progressTaskSource: { kind: 'all' },
+  resourceAssignmentTaskSource: { kind: 'all' },
+  wbsSummaryTaskSource: { kind: 'all' },
 };
 
-/** De periode-opties — één lijst, zodat UI en loader dezelfde velden kennen. */
-export const TABLE_REPORT_PERIOD_KEYS = ['lookAheadPeriod', 'progressPeriod', 'resourceLoadPeriod', 'resourceAssignmentPeriod'] as const;
+const TABLE_REPORT_PERIOD_KEYS = ['lookAheadPeriod', 'progressPeriod', 'resourceLoadPeriod', 'resourceAssignmentPeriod'] as const;
 export type TableReportPeriodKey = (typeof TABLE_REPORT_PERIOD_KEYS)[number];
 
-/**
- * Opties van het resourcediagram. `pageBreakPerResource` = "een blad per persoon":
- * elke resource begint op een nieuwe pagina, zodat je per ploeg of medewerker één vel kunt
- * uitdelen; uit = één doorlopend overlegdocument. `includeUnassigned` neemt de taken zonder
- * resource als laatste band mee — handig om in een overleg te zien wat nog niemand heeft.
- * `groupByType` zet er een laag boven: eerst een band per resourcetype (arbeid, ploeg,
- * onderaannemer, materieel, materiaal), daarbinnen per resource. `period` is de gedeelde
- * rapportageperiode: alleen taken die het venster raken, en de tijdas exact op het venster; default
- * `project` = de hele projectspanne. `showAssignmentColumns` zet achter de taaknaam twee kolommen met eenheden per dag en verdeelcurve van de resource van
- * de band — standaard aan: dat is de informatie waarvoor je dit rapport uitdeelt.
- */
 export interface ResourceGanttReportOptions {
   pageBreakPerResource: boolean;
   includeUnassigned: boolean;
   groupByType: boolean;
-  period: ReportingPeriod;
   showAssignmentColumns: boolean;
 }
 
@@ -156,11 +99,9 @@ export const DEFAULT_RESOURCE_GANTT_OPTIONS: ResourceGanttReportOptions = {
   pageBreakPerResource: false,
   includeUnassigned: false,
   groupByType: false,
-  period: { preset: 'project' },
   showAssignmentColumns: true,
 };
 
-/** Grenzen van de numerieke opties (de UI en de loader delen ze). */
 export const TABLE_REPORT_LIMITS = {
   nearCriticalDays: { min: 0, max: 60 },
   thresholdDays: { min: 1, max: 365 },
@@ -169,8 +110,17 @@ export const TABLE_REPORT_LIMITS = {
 } as const;
 export type ReportPaperSize = 'A4' | 'A3' | 'A2' | 'A1';
 export type ReportOrientation = 'landscape' | 'portrait';
-/** Alleen de rasterkwaliteit van de live preview; heeft bewust geen invloed op rapport/PDF-layout. */
-export type ReportPreviewQuality = '100' | '200' | '300';
+
+export const REPORT_DEFAULT_COLUMNS: readonly string[] = [
+  'task.wbsCode', 'task.name', 'task.time.scheduleDuration', 'task.time.start', 'task.time.finish', 'task.time.completion',
+];
+export const REPORT_REQUIRED_COLUMN = 'task.name';
+export const REPORT_MAX_COLUMNS = 24;
+
+type ReportSidebarMode = 'open' | 'rail';
+
+export const REPORT_STUDIO_STEPS = ['tasks', 'columns', 'bars', 'page', 'headerFooter'] as const;
+export type ReportStudioStep = typeof REPORT_STUDIO_STEPS[number];
 
 export interface ReportSettings {
   reportType: ReportType;
@@ -178,15 +128,12 @@ export interface ReportSettings {
   showFloat: boolean;
   showDeps: boolean;
   showWeekends: boolean;
-  /** Werkdagen-as alleen in het rapport; los van de scherm-Gantt-instelling. */
   compressNonWorkdays: boolean;
   showLegend: boolean;
   showTaskNames: boolean;
   showCompletion: boolean;
-  /** Taaknamen in de tabel afkappen op `taskNameColumnWidth` (aan), of de kolom aan de langste
-   *  naam laten aanpassen (uit). */
+  showBarDates: boolean;
   truncateTaskNames: boolean;
-  /** Breedte van de naamkolom (ongeschaalde px) wanneer `truncateTaskNames` aanstaat. */
   taskNameColumnWidth: number;
   showBaselineOverlay: boolean;
   autoFit: boolean;
@@ -194,23 +141,25 @@ export interface ReportSettings {
   paperSize: ReportPaperSize;
   orientation: ReportOrientation;
   repeatHeader: boolean;
-  /** Voet (projectnaam, afdrukdatum, legenda) op elke pagina — anders alleen op de laatste. */
   repeatFooter: boolean;
   timelineColumns: number;
   reportFontScale: number;
-  /** Statuslijn in de export: drie opties. */
+  reportFontFamily: ReportFontChoice;
+  customReportFont: CustomReportFontRef | null;
   statusLine: 'none' | 'statusDate' | 'progress';
-  /** Export volgt de schermweergave — filter, groepering, sortering én inklapstatus. */
   followView: boolean;
-  previewQuality: ReportPreviewQuality;
+  layoutId: string;
+  period: ReportingPeriod;
+  legacyResourcePeriod?: ReportingPeriod;
   tableReports: TableReportOptions;
   resourceGantt: ResourceGanttReportOptions;
+  columns: string[];
+  barColors: BarColorSelection;
+  sidebar: ReportSidebarMode;
+  studioStep: ReportStudioStep | 'none';
+  paperHintSeen: boolean;
 }
 
-/**
- * De defaults van een verse installatie (of een gewiste sleutel); persistentie mag geen stille
- * gedragswijziging zijn.
- */
 export const DEFAULT_REPORT_SETTINGS: ReportSettings = {
   reportType: 'gantt',
   showCritical: true,
@@ -221,6 +170,7 @@ export const DEFAULT_REPORT_SETTINGS: ReportSettings = {
   showLegend: true,
   showTaskNames: true,
   showCompletion: true,
+  showBarDates: false,
   truncateTaskNames: true,
   taskNameColumnWidth: NAME_COLUMN_WIDTH_DEFAULT,
   showBaselineOverlay: false,
@@ -229,42 +179,62 @@ export const DEFAULT_REPORT_SETTINGS: ReportSettings = {
   paperSize: 'A3',
   orientation: 'landscape',
   repeatHeader: true,
-  // Standaard aan, net als de kop: een uitdeelvel zonder legenda is onleesbaar.
   repeatFooter: true,
   timelineColumns: 1,
   reportFontScale: 100,
+  reportFontFamily: DEFAULT_REPORT_FONT_ID,
+  customReportFont: null,
   statusLine: 'none',
   followView: false,
-  previewQuality: '200',
+  layoutId: '',
+  period: { preset: 'project' },
   tableReports: { ...DEFAULT_TABLE_REPORT_OPTIONS },
   resourceGantt: { ...DEFAULT_RESOURCE_GANTT_OPTIONS },
+  columns: [...REPORT_DEFAULT_COLUMNS],
+  barColors: DEFAULT_BAR_COLOR_SELECTION,
+  sidebar: 'open',
+  studioStep: 'tasks',
+  paperHintSeen: false,
 };
 
-/** Toegestane waarden voor de keuzelijsten — 1-op-1 met de opties in `ReportPanel`. */
+function defaultReportColumns(showCompletion: boolean): string[] {
+  return REPORT_DEFAULT_COLUMNS.filter(id => showCompletion || id !== 'task.time.completion');
+}
+
+export function parseReportColumns(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const ids: string[] = [];
+  for (const value of raw) {
+    if (typeof value !== 'string' || value.length === 0 || value.length > 200) continue;
+    // eslint-disable-next-line no-control-regex
+    if (/[\u0000-\u001f\u007f]/.test(value)) continue;
+    if (!ids.includes(value)) ids.push(value);
+    if (ids.length >= REPORT_MAX_COLUMNS) break;
+  }
+  if (ids.length === 0) return undefined;
+  if (!ids.includes(REPORT_REQUIRED_COLUMN)) ids.unshift(REPORT_REQUIRED_COLUMN);
+  return ids.slice(0, REPORT_MAX_COLUMNS);
+}
+
+function parseReportLayoutId(raw: unknown): string | undefined {
+  if (typeof raw !== 'string' || raw.length > 200) return undefined;
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\u007f]/.test(raw)) return undefined;
+  return raw;
+}
+
 const REPORT_TYPES: readonly ReportType[] = ['gantt', 'resourceGantt', 'milestones', 'variance', ...TABLE_REPORT_TYPES];
 const PAPER_SIZES: readonly ReportPaperSize[] = ['A4', 'A3', 'A2', 'A1'];
 const ORIENTATIONS: readonly ReportOrientation[] = ['landscape', 'portrait'];
 const STATUS_LINES: readonly ReportSettings['statusLine'][] = ['none', 'statusDate', 'progress'];
-const PREVIEW_QUALITIES: readonly ReportPreviewQuality[] = ['100', '200', '300'];
-/** De vaste trap uit `printPreview` — bewust GEEN eigen kopie: de Select in het paneel, de klem in
- *  `makeMetrics` en deze parser moeten per definitie dezelfde waarden kennen, anders accepteert de
- *  ene laag iets wat de andere niet kan tonen of tekenen. */
+const SIDEBAR_MODES: readonly ReportSidebarMode[] = ['open', 'rail'];
+const STUDIO_STEPS: readonly ReportSettings['studioStep'][] = [...REPORT_STUDIO_STEPS, 'none'];
 const FONT_SCALES: readonly number[] = REPORT_FONT_SCALES;
-/** Grenzen van de zoom-slider resp. de tijdlijnkolommen-Select in het paneel. */
-const ZOOM_MIN = REPORT_MIN_ZOOM;
+const ZOOM_MIN = REPORT_MIN_DAY_WIDTH;
 const ZOOM_MAX = REPORT_MAX_ZOOM;
 const TIMELINE_COLUMNS_MIN = 1;
 const TIMELINE_COLUMNS_MAX = 8;
 
-// --- Parsers -----------------------------------------------------------------------------------
-// De veldparsers (`settingParsers.ts`) geven `undefined` terug bij een waarde die ze niet vertrouwen;
-// de aanroeper valt dan PER VELD terug op de default. Dat is bewust: een handmatig geprutste of
-// half-gemigreerde sleutel mag hooguit dát ene veld resetten, nooit de rest van de voorkeuren wegvagen.
-
-/**
- * Een opgeslagen rapportageperiode: een geldige preset, bij `custom` met twee geordende ISO-dagen.
- * Een `custom` zonder bruikbare datums valt terug op de default (niet op een halve periode).
- */
 export function parseReportingPeriod(raw: unknown, fallback: ReportingPeriod): ReportingPeriod {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ...fallback };
   const s = raw as Record<string, unknown>;
@@ -275,11 +245,6 @@ export function parseReportingPeriod(raw: unknown, fallback: ReportingPeriod): R
   return { ...fallback };
 }
 
-/**
- * Migratie van de oude "N weken"-getallen naar een preset: de kleinste preset
- * die N dekt (3 weken ⇒ 4 weken), 0 toewijzingsweken ⇒ hele project. Alleen gebruikt wanneer het
- * nieuwe periodeveld ontbreekt; de oude sleutel wordt daarna niet meer teruggeschreven.
- */
 function legacyWeeksPeriod(raw: unknown, direction: 'next' | 'last', zeroIsProject: boolean): ReportingPeriod | undefined {
   if (typeof raw !== 'number' || !Number.isFinite(raw)) return undefined;
   const n = Math.round(raw);
@@ -288,6 +253,15 @@ function legacyWeeksPeriod(raw: unknown, direction: 'next' | 'last', zeroIsProje
 }
 
 const LOAD_BUCKETS: readonly ResourceLoadingBucket[] = ['week', 'month'];
+
+function parseReportTaskSource(raw: unknown): ReportTaskSource {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { kind: 'all' };
+  const s = raw as Record<string, unknown>;
+  if (s.kind === 'view') return { kind: 'view' };
+  if (s.kind !== 'layout') return { kind: 'all' };
+  const id = parseReportLayoutId(s.id);
+  return id ? { kind: 'layout', id } : { kind: 'all' };
+}
 
 export function parseTableReportOptions(raw: unknown): TableReportOptions {
   const d = DEFAULT_TABLE_REPORT_OPTIONS;
@@ -310,7 +284,34 @@ export function parseTableReportOptions(raw: unknown): TableReportOptions {
     resourceAssignmentIncludeCompleted: parseBoolean(s.resourceAssignmentIncludeCompleted) ?? d.resourceAssignmentIncludeCompleted,
     wbsSummaryLevel: parseClampedInt(s.wbsSummaryLevel, L.wbsLevel.min, L.wbsLevel.max) ?? d.wbsSummaryLevel,
     wbsSummaryIncludeActivities: parseBoolean(s.wbsSummaryIncludeActivities) ?? d.wbsSummaryIncludeActivities,
+    lookAheadTaskSource: parseReportTaskSource(s.lookAheadTaskSource),
+    criticalTaskSource: parseReportTaskSource(s.criticalTaskSource),
+    progressTaskSource: parseReportTaskSource(s.progressTaskSource),
+    resourceAssignmentTaskSource: parseReportTaskSource(s.resourceAssignmentTaskSource),
+    wbsSummaryTaskSource: parseReportTaskSource(s.wbsSummaryTaskSource),
   };
+}
+
+function parseGanttPeriod(s: Record<string, unknown>): Pick<ReportSettings, 'period' | 'legacyResourcePeriod'> {
+  const project: ReportingPeriod = { preset: 'project' };
+  const period = s.period !== undefined ? parseReportingPeriod(s.period, project) : project;
+  const pending = s.legacyResourcePeriod !== undefined ? parseReportingPeriod(s.legacyResourcePeriod, project) : undefined;
+  if (pending) return pending.preset === 'project' ? { period } : { period, legacyResourcePeriod: pending };
+  const rg = s.resourceGantt && typeof s.resourceGantt === 'object' ? s.resourceGantt as Record<string, unknown> : null;
+  if (s.period !== undefined || rg?.period === undefined) return { period };
+  const legacy = parseReportingPeriod(rg.period, project);
+  if (legacy.preset === 'project') return { period };
+  if (s.reportType === 'resourceGantt' || s.layoutId === RESOURCE_DIAGRAM_LAYOUT_ID) return { period: legacy };
+  return { period, legacyResourcePeriod: legacy };
+}
+
+export function legacyPeriodPatch(settings: Pick<ReportSettings, 'legacyResourcePeriod'>, resourceSource: boolean): Partial<ReportSettings> | null {
+  if (!settings.legacyResourcePeriod || !resourceSource) return null;
+  return { period: settings.legacyResourcePeriod, legacyResourcePeriod: undefined };
+}
+
+export function periodChoicePatch(period: ReportingPeriod): Partial<ReportSettings> {
+  return { period, legacyResourcePeriod: undefined };
 }
 
 function parseResourceGanttOptions(raw: unknown): ResourceGanttReportOptions {
@@ -321,18 +322,49 @@ function parseResourceGanttOptions(raw: unknown): ResourceGanttReportOptions {
     pageBreakPerResource: parseBoolean(s.pageBreakPerResource) ?? d.pageBreakPerResource,
     includeUnassigned: parseBoolean(s.includeUnassigned) ?? d.includeUnassigned,
     groupByType: parseBoolean(s.groupByType) ?? d.groupByType,
-    period: parseReportingPeriod(s.period, d.period),
     showAssignmentColumns: parseBoolean(s.showAssignmentColumns) ?? d.showAssignmentColumns,
   };
 }
 
-/**
- * Laad de rapportinstellingen. Tolerant op alle drie de manieren waarop de sleutel "fout" kan staan:
- * hij ontbreekt (verse installatie), hij mist velden (opgeslagen door een oudere versie), of een
- * veld bevat rommel (handmatig geprutst). In alle gevallen wint de default voor precies dat veld.
- */
+interface CustomReportFontRef {
+  name: string;
+  rev: number;
+}
+
+function parseCustomReportFont(raw: unknown): CustomReportFontRef | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const { name, rev } = raw as Record<string, unknown>;
+  return typeof name === 'string' && name.trim() !== '' && typeof rev === 'number' && Number.isFinite(rev) ? { name, rev } : null;
+}
+
+export function parseReportFontChoice(raw: unknown, custom: CustomReportFontRef | null): ReportFontChoice {
+  if (raw === 'custom') return custom ? 'custom' : DEFAULT_REPORT_FONT_ID;
+  return parseEnum(REPORT_FONT_IDS, raw) ?? DEFAULT_REPORT_FONT_ID;
+}
+
+export function reportFontKey(settings: Pick<ReportSettings, 'reportFontFamily' | 'customReportFont'>): string {
+  return settings.reportFontFamily === 'custom' ? `custom:${settings.customReportFont?.rev ?? 0}` : settings.reportFontFamily;
+}
+
 export async function loadReportSettings(): Promise<ReportSettings> {
-  const raw = await getSetting<unknown>(STORAGE_KEY);
+  return readReportSettings();
+}
+
+function readReportSettings(): ReportSettings {
+  return readStoredReportSettings() ?? { ...DEFAULT_REPORT_SETTINGS };
+}
+
+function readStoredReportSettings(): ReportSettings | null {
+  const json = tryReadLocal(LOCAL_KEY);
+  if (json === false) return null;
+  let raw: unknown;
+  if (json !== null) {
+    try { raw = JSON.parse(json); } catch { raw = json; }
+  }
+  return parseReportSettings(raw);
+}
+
+function parseReportSettings(raw: unknown): ReportSettings {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ...DEFAULT_REPORT_SETTINGS };
   const s = raw as Record<string, unknown>;
   const d = DEFAULT_REPORT_SETTINGS;
@@ -346,29 +378,108 @@ export async function loadReportSettings(): Promise<ReportSettings> {
     showLegend: parseBoolean(s.showLegend) ?? d.showLegend,
     showTaskNames: parseBoolean(s.showTaskNames) ?? d.showTaskNames,
     showCompletion: parseBoolean(s.showCompletion) ?? d.showCompletion,
+    showBarDates: parseBoolean(s.showBarDates) ?? d.showBarDates,
     truncateTaskNames: parseBoolean(s.truncateTaskNames) ?? d.truncateTaskNames,
     taskNameColumnWidth: parseClampedInt(s.taskNameColumnWidth, NAME_COLUMN_WIDTH_MIN, NAME_COLUMN_WIDTH_MAX) ?? d.taskNameColumnWidth,
     showBaselineOverlay: parseBoolean(s.showBaselineOverlay) ?? d.showBaselineOverlay,
     autoFit: parseBoolean(s.autoFit) ?? d.autoFit,
-    customZoom: parseClampedInt(s.customZoom, ZOOM_MIN, ZOOM_MAX) ?? d.customZoom,
+    customZoom: parseClampedNumber(s.customZoom, ZOOM_MIN, ZOOM_MAX) ?? d.customZoom,
     paperSize: parseEnum(PAPER_SIZES, s.paperSize) ?? d.paperSize,
     orientation: parseEnum(ORIENTATIONS, s.orientation) ?? d.orientation,
     repeatHeader: parseBoolean(s.repeatHeader) ?? d.repeatHeader,
     repeatFooter: parseBoolean(s.repeatFooter) ?? d.repeatFooter,
     timelineColumns: parseClampedInt(s.timelineColumns, TIMELINE_COLUMNS_MIN, TIMELINE_COLUMNS_MAX) ?? d.timelineColumns,
-    // `snapToChoice`: dezelfde "getal buiten de keuzelijst"-semantiek als de settings-loader.
     reportFontScale: snapToChoice(FONT_SCALES, s.reportFontScale) ?? d.reportFontScale,
+    reportFontFamily: parseReportFontChoice(s.reportFontFamily, parseCustomReportFont(s.customReportFont)),
+    customReportFont: parseCustomReportFont(s.customReportFont),
     statusLine: parseEnum(STATUS_LINES, s.statusLine) ?? d.statusLine,
     followView: parseBoolean(s.followView) ?? d.followView,
-    // Een opgeslagen `previewZoom` (oudere versie) wordt bewust genegeerd: de preview verandert
-    // niet van CSS-formaat. Alleen een geldige kwaliteitswaarde heeft effect.
-    previewQuality: parseEnum(PREVIEW_QUALITIES, s.previewQuality) ?? d.previewQuality,
+    layoutId: parseReportLayoutId(s.layoutId) ?? d.layoutId,
+    ...parseGanttPeriod(s),
     tableReports: parseTableReportOptions(s.tableReports),
     resourceGantt: parseResourceGanttOptions(s.resourceGantt),
+    columns: parseReportColumns(s.columns) ?? defaultReportColumns(parseBoolean(s.showCompletion) ?? d.showCompletion),
+    barColors: parseBarColorSelection(s.barColors) ?? d.barColors,
+    sidebar: parseEnum(SIDEBAR_MODES, s.sidebar) ?? d.sidebar,
+    studioStep: parseEnum(STUDIO_STEPS, s.studioStep) ?? d.studioStep,
+    paperHintSeen: parseBoolean(s.paperHintSeen) ?? d.paperHintSeen,
   };
 }
 
-/** Schrijf de volledige set weg (één sleutel, dus altijd compleet — geen gedeeltelijke merge nodig). */
-export async function saveReportSettings(settings: ReportSettings): Promise<void> {
-  await setSetting(STORAGE_KEY, settings);
+type OptionGroup = 'tableReports' | 'resourceGantt';
+
+export type ReportSettingsPatch = Partial<Omit<ReportSettings, OptionGroup>> & {
+  tableReports?: Partial<TableReportOptions>;
+  resourceGantt?: Partial<ResourceGanttReportOptions>;
+};
+
+let current: ReportSettings | null = null;
+let pending: ReportSettingsPatch | null = null;
+const listeners = new Set<() => void>();
+
+function applyPatch(base: ReportSettings, patch: ReportSettingsPatch): ReportSettings {
+  return {
+    ...base,
+    ...patch,
+    tableReports: { ...base.tableReports, ...patch.tableReports },
+    resourceGantt: { ...base.resourceGantt, ...patch.resourceGantt },
+  };
+}
+
+function combinePatches(first: ReportSettingsPatch, next: ReportSettingsPatch): ReportSettingsPatch {
+  return {
+    ...first,
+    ...next,
+    tableReports: { ...first.tableReports, ...next.tableReports },
+    resourceGantt: { ...first.resourceGantt, ...next.resourceGantt },
+  };
+}
+
+export function latestReportSettings(): ReportSettings {
+  const stored = readStoredReportSettings();
+  if (stored === null) return current ?? { ...DEFAULT_REPORT_SETTINGS };
+  return pending ? applyPatch(stored, pending) : stored;
+}
+
+function notify(): void {
+  for (const listener of listeners) listener();
+}
+
+function onStorage(event: StorageEvent): void {
+  if (event.key !== null && event.key !== LOCAL_KEY) return;
+  current = latestReportSettings();
+  notify();
+}
+
+export function reportSettingsSnapshot(): ReportSettings {
+  return current ??= latestReportSettings();
+}
+
+export function subscribeReportSettings(listener: () => void): () => void {
+  if (listeners.size === 0 && typeof window !== 'undefined') {
+    current = latestReportSettings();
+    window.addEventListener('storage', onStorage);
+  }
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size === 0 && typeof window !== 'undefined') window.removeEventListener('storage', onStorage);
+  };
+}
+
+export function patchReportSettings(patch: ReportSettingsPatch): ReportSettings {
+  const chosen = pending ? combinePatches(pending, patch) : patch;
+  const stored = readStoredReportSettings();
+  if (stored === null) {
+    pending = chosen;
+    current = applyPatch(current ?? { ...DEFAULT_REPORT_SETTINGS }, patch);
+  } else {
+    const merged = applyPatch(stored, chosen);
+    const json = JSON.stringify(merged);
+    writeLocal(LOCAL_KEY, json);
+    pending = readLocal(LOCAL_KEY) === json ? null : chosen;
+    current = merged;
+  }
+  notify();
+  return current;
 }

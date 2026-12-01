@@ -1,30 +1,23 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { X, type LucideIcon } from 'lucide-react';
+import { Icon, type IconId } from '@/components/icons';
 
 interface NoticeStripProps {
-  icon: LucideIcon;
+  icon: IconId;
   text: ReactNode;
-  actionLabel: string;
-  onAction: () => void;
-  /** Weglaten = geen kruisje: een MODUS mag niet wegklikbaar zijn zonder hem te verlaten. */
+  actionLabel?: string;
+  onAction?: () => void;
+  secondaryAction?: { label: string; onAction: () => void; props?: Record<string, unknown> };
   onDismiss?: () => void;
   role?: 'status' | 'alert';
-  /** `error`: een weigering (eigenaarsbesluit 2026-10-17) — rood uit het thema i.p.v. de accentkleur. */
   tone?: 'accent' | 'error';
-  /** Data-attributen voor de self-test-harness, op de strook, de actieknop en het kruisje. */
   stripProps?: Record<string, unknown>;
   actionProps?: Record<string, unknown>;
   dismissProps?: Record<string, unknown>;
 }
 
-/**
- * De accentstrook onder het lint (modus- en aanbodmeldingen, bv. urendata): icoon, uitleg, één primaire knop en
- * optioneel een kruisje. Gedeeld door Split-/DependencyMode-, HourData-, StructureLocked- en
- * RecordedDatesNotice.
- */
 export function NoticeStrip({
-  icon: Icon, text, actionLabel, onAction, onDismiss, role, tone = 'accent', stripProps, actionProps, dismissProps,
+  icon, text, actionLabel, onAction, secondaryAction, onDismiss, role, tone = 'accent', stripProps, actionProps, dismissProps,
 }: NoticeStripProps) {
   const { t } = useTranslation('common');
   const error = tone === 'error';
@@ -42,11 +35,18 @@ export function NoticeStrip({
       data-ops-notice-tone={tone}
       {...stripProps}
     >
-      <Icon size={14} className={`shrink-0 ${error ? '' : 'text-accent'}`} style={error ? { color: 'var(--error)' } : undefined} />
+      <Icon id={icon} size={14} className={`shrink-0 ${error ? '' : 'text-text-secondary'}`} style={error ? { color: 'var(--error)' } : undefined} />
       <span className="flex-1">{text}</span>
-      <button onClick={() => onAction()} className="btn btn--sm btn--primary" {...actionProps}>
-        {actionLabel}
-      </button>
+      {onAction && (
+        <button onClick={() => onAction()} className="btn btn--sm btn--primary" {...actionProps}>
+          {actionLabel}
+        </button>
+      )}
+      {secondaryAction && (
+        <button onClick={() => secondaryAction.onAction()} className="btn btn--sm btn--secondary" {...secondaryAction.props}>
+          {secondaryAction.label}
+        </button>
+      )}
       {onDismiss && (
         <button
           onClick={() => onDismiss()}
@@ -54,7 +54,7 @@ export function NoticeStrip({
           title={t('close')}
           {...dismissProps}
         >
-          <X size={14} />
+          <Icon id="ui.close" size={14} />
         </button>
       )}
     </div>

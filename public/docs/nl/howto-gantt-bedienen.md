@@ -13,9 +13,16 @@ Je ziet in de Gantt dat het metselwerk twee dagen later moet beginnen, of dat de
 1. Druk op het midden van een taakbalk en sleep horizontaal. Start en einde schuiven samen op, in hele dagen; de duur blijft gelijk.
 2. Laat los. De balk blijft staan op de nieuwe plek. De planning is dan verouderd: druk op *Bereken* (F5), of laat de app het zelf doen als *Automatisch berekenen* aan staat.
 
-Heeft de taak een voorganger, dan legt de app de nieuwe start vast als constraint *Start niet eerder dan (SNET)*, en meldt dat na het loslaten. Dat geldt niet voor een taak met voortgang, een samenvattingstaak, een hammock of een handmatig geplande taak. Waarom dat zo is en wat er bij een andere constraint gebeurt, staat in [Constraints en deadlines](docs://uitleg-constraints). Sleep je terug naar de oorspronkelijke start, dan komt de oorspronkelijke constraint ook terug.
+Heeft de taak een voorganger, dan legt de app de nieuwe start vast als constraint *Start niet eerder dan (SNET)*, en meldt dat na het loslaten. Dat geldt niet voor een taak met voortgang, een samenvattingstaak, een hammock of een handmatig geplande taak. Waarom dat zo is en wat er bij een andere constraint gebeurt, staat in [Een constraint of deadline zetten](docs://howto-constraint-deadline-zetten). Sleep je terug naar de oorspronkelijke start, dan komt de oorspronkelijke constraint ook terug.
 
 Sleep je overwegend omhoog of omlaag in plaats van opzij, dan verplaats je de taak naar een andere rij en blijven de datums staan. De richting die je in de eerste paar pixels kiest, geldt voor de hele sleepbeweging, dus één gebaar verandert nooit tegelijk datums en structuur. Zie [Structuur aanpassen](docs://howto-structuur-aanpassen).
+
+Een mijlpaal (de ruit) verplaats je op dezelfde manier: druk op de ruit en sleep opzij. Hij blijft een mijlpaal zonder duur. Een mijlpaal heeft geen randen, dus de duur aanpassen kan niet. Waar de ruit landt, hangt af van de zoom en van de kant van de mijlpaal:
+
+- Zie je dagen, dan gaat de ruit per werkdag. Stond hij aan het einde van een werkdag, dan landt hij weer aan het einde, ook op een kortere dag. Stond hij aan het begin, dan landt hij aan het begin. Laat je hem los op een vrije dag, dan schuift hij door naar de eerste werkdag in de richting waarin je sleepte.
+- Zie je uren, dan gaat de ruit per uur of per kwartier, naar het tijdstip onder de muis. Valt dat tijdstip buiten de werktijd, dan gaat een mijlpaal aan de eindkant terug naar het einde van de werktijd ervoor. Een mijlpaal aan de beginkant gaat door naar het begin van de volgende werktijd.
+
+Een eindmijlpaal staat aan de eindkant. In het rekenprofiel *Open Planner Studio* staat ook een mijlpaal zonder voorganger en zonder opvolger aan de eindkant. Een andere mijlpaal met een voorganger staat aan de beginkant: de app legt de nieuwe datum vast als *SNET*, en die houdt hem daar. Zo blijft de ruit na *Bereken* (F5) staan waar je hem losliet. Een samenvattingstaak kun je niet verslepen: haar datums volgen uit de taken eronder.
 
 ### De duur aanpassen
 
@@ -31,7 +38,7 @@ Eén sleepbeweging is één stap in *Ongedaan*, hoe lang je ook sleept. Op een g
 
 ### De tijdlijn verschuiven
 
-Wat een sleepbeweging op lege achtergrond doet, hangt af van je scrollmodus. Die kies je in *App-instellingen*, tabblad *Weergave*, onder *Gantt › Scrollen & zoomen* bij *Modus*:
+Wat een sleepbeweging op lege achtergrond doet, hangt af van je scrollmodus. Die kies je in *App-instellingen*, groep *Tijdlijn*, bij [Scrollen en zoomen](settings://scrollMode):
 
 - **Zoom + slepen** (standaard): sleep je op lege achtergrond met de linker muisknop, dan verschuift de tijdlijn mee met de muis, zoals een kaart. De cursor is een hand. Op een balk begint een sleep gewoon een balkgebaar.
 - **Positie** en **Toetsen**: dezelfde sleepbeweging maakt een selectiekader. De tijdlijn verschuif je dan met het wiel (zie [App-instellingen](docs://ref-instellingen)) of met de middelste muisknop.
@@ -77,4 +84,4 @@ Houd de muis stil op een balk. Er verschijnt een kaartje met de naam van de taak
 - [Rechtermuismenu's](docs://ref-contextmenus): de menu's op een balk, een rij en een groepskop.
 - [Sneltoetsen](docs://ref-sneltoetsen): de toetsen voor zoomen en voor het annuleren van een gebaar.
 - [App-instellingen](docs://ref-instellingen): de scrollmodus en de tijdas.
-- [Constraints en deadlines](docs://uitleg-constraints): waarom een verschoven start een constraint wordt.
+- [Een constraint of deadline zetten](docs://howto-constraint-deadline-zetten): waarom een verschoven start een constraint wordt.

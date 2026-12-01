@@ -1,5 +1,11 @@
 name: CI
 
+# De browsersuite draait niet bij een gewone PR en niet bij een push op main (besluit eigenaar,
+# 2026-10-30): één run kostte 74 min rekentijd, waarvan 46 aan browsertests. Hij draait in drie
+# gevallen: elke vrijdagavond op main, handmatig op elke branch (`gh workflow run ci.yml --ref <branch>`,
+# ook als bewijs van de reparatie) en op een PR met het label `browsertests`. De gate van release.yml
+# leest of de pushrun en de laatste browserrun groen zijn.
+# Wanneer een agent dat doet staat in AGENTS.md.
 on:
   push:
     branches:
@@ -7,6 +13,19 @@ on:
   pull_request:
     branches:
       - main
+    # `labeled` is de enige toevoeging; de andere drie zijn de standaardtypen. Elk label start een
+    # run, en GitHub kan daar niet op filteren: bij een ander label dan `browsertests` slaan alle
+    # jobs over (zie de `if`'s) en laat de concurrency hieronder de lopende CI staan.
+    types: [opened, synchronize, reopened, labeled]
+  schedule:
+    # Vrijdag 22:00 Nederlandse tijd (besluit eigenaar, 2026-10-31). Met `timezone` blijft dat zo na de
+    # wisseling van zomer- en wintertijd. Wat rood is, repareert de vrijdagjob: zie de skill
+    # `.claude/skills/browsertests-repareren/`.
+    - cron: '0 22 * * 5'
+      timezone: Europe/Amsterdam
+  # De geplande en de handmatige run horen in deze workflow, niet in een eigen bestand: de wekker kijkt
+  # met `gh run list --branch main --workflow ci.yml --status completed --limit 1` of main rood staat.
+  workflow_dispatch:
 
 # Zonder dit erft elke job de repo-default van GITHUB_TOKEN, terwijl deze
 # workflow op een PR de afhankelijkheden van vreemde code installeert — een
@@ -19,26 +38,52 @@ permissions:
 # Bevinding O3: zonder dit draaien alle pushes op één branch tegelijk door.
 # Hier mág er wél geannuleerd worden — een afgebroken CI-run laat niets achter
 # (in tegenstelling tot release.yml/snap.yml, die daarom `false` gebruiken).
+# Het event zit in de naam, zodat een push op main de geplande of handmatige browserrun niet afbreekt
+# en omgekeerd; een afgebroken pushrun op main zou ook de deploy overslaan. Een ander label krijgt een
+# eigen groep per run: die run doet niets en mag de lopende CI van de PR niet annuleren. `browsertests`
+# zit wél in de groep van de PR: de labelrun vervangt een lopende run, zodat er nooit twee naast
+# elkaar draaien, ook niet als `opened` en `labeled` tegelijk binnenkomen.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}${{ github.event.action == 'labeled' && github.event.label.name != 'browsertests' && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 jobs:
-  build:
+  # Raakt deze run de Rust-kant of de pakketlijst? Buiten een PR altijd ja. Besluit Ethan (2026-11-02, optie 1
+  # uit PR #763): de Windows- en macOS-build draaien alleen dan; de Ubuntu-build altijd. De regel staat in
+  # scripts/ci-changes.mjs, zodat CodeQL hem ook kan gebruiken.
+  changes:
+    name: changes
+    if: >-
+      (github.event_name == 'push' || github.event_name == 'pull_request')
+      && (github.event.action != 'labeled' || github.event.label.name == 'browsertests')
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    outputs:
+      rust: ${{ steps.diff.outputs.rust }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # De merge-commit van de PR en zijn eerste ouder, de basis.
+          fetch-depth: 2
+
+      - name: Does this run touch Rust or the package list?
+        id: diff
+        run: node scripts/ci-changes.mjs "${{ github.event_name }}"
+
+  # De Tauri-build, als drie eigen jobs met een vaste naam in plaats van één matrix. Een matrixjob die
+  # overslaat verschijnt als `build (${{ matrix.platform }})`; deze jobs verschijnen ook bij overslaan
+  # onder hun eigen naam, als "skipped". De stappen staan één keer, bij build-ubuntu (YAML-anker).
+  build-ubuntu:
+    name: build (ubuntu-22.04)
+    # Niet in de browser-only runs (gepland, handmatig) en niet bij een ander label.
+    if: >-
+      (github.event_name == 'push' || github.event_name == 'pull_request')
+      && (github.event.action != 'labeled' || github.event.label.name == 'browsertests')
     # Bevinding O6: zonder limiet loopt een hangende job door tot de 6-uursgrens
     # van GitHub. De Tauri-build duurt normaal ~15-25 min per OS.
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: 'ubuntu-22.04'
-          - platform: 'windows-latest'
-          - platform: 'macos-latest'
-
-    runs-on: ${{ matrix.platform }}
-
-    steps:
+    runs-on: ubuntu-22.04
+    steps: &tauri-build-steps
       - uses: actions/checkout@v5
 
       - name: Setup Node.js
@@ -51,7 +96,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Install Rust targets (macOS universal)
-        if: matrix.platform == 'macos-latest'
+        if: runner.os == 'macOS'
         run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
 
       # Bevinding O7: de Rust-afhankelijkheden compileerden bij elke run op alle
@@ -64,62 +109,108 @@ jobs:
         uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
         with:
           workspaces: 'src-tauri -> target'
+          # De drie builds zijn sinds 2026-11-02 eigen jobs. Zonder vaste sleutel zou de jobnaam in de
+          # cachesleutel komen en begon elke build één keer koud; `build` was de naam van de oude matrixjob.
+          shared-key: build
+
+      # De gedownloade .deb-pakketten blijven bewaard (besluit Ethan 2026-11-02): dat scheelt het downloaden,
+      # ongeveer 24 s. `apt-get update` en de installatie zelf blijven; is er intussen een nieuwere versie, dan
+      # haalt apt die gewoon op. De sleutel hangt aan de runner-image, die wekelijks wisselt.
+      - name: APT cache key (Ubuntu only)
+        if: runner.os == 'Linux'
+        id: apt-key
+        run: echo "key=apt-debs-v1-$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+
+      - name: Restore APT package cache (Ubuntu only)
+        if: runner.os == 'Linux'
+        id: apt-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/apt-cache
+          key: ${{ steps.apt-key.outputs.key }}
 
       - name: Install dependencies (Ubuntu only)
-        if: matrix.platform == 'ubuntu-22.04'
+        if: runner.os == 'Linux'
         timeout-minutes: 10
         shell: bash
         run: |
-          # Bugs 184/191: ook bij een geslaagde update kunnen Azure-pakketdownloads te traag blijven.
-          # Kies vóór update én installatie rechtstreeks het officiële HTTPS-archief.
-          # De Jammy-runner gebruikt /etc/apt/sources.list met mirror+file: (Azure eerst).
-          # Vervang alleen de bron-URI; behoud suites, componenten, sleutelopties en externe bronnen.
-          # https://github.com/actions/runner-images/blob/ubuntu22/20261012.322/images/ubuntu/scripts/build/configure-apt-sources.sh
-          # https://manpages.ubuntu.com/manpages/jammy/man5/sources.list.5.html
-          if ! grep -Fq 'mirror+file:/etc/apt/apt-mirrors.txt' /etc/apt/sources.list; then
-            echo "::error::Onverwachte APT-bronnen: de Jammy-mirrorlijst ontbreekt; geen veilige automatische bronwissel."
-            exit 1
-          fi
-          sudo sed -i 's|mirror+file:/etc/apt/apt-mirrors\.txt|https://archive.ubuntu.com/ubuntu/|g' /etc/apt/sources.list
-
-          # apt.conf(5): één retry per bestand, 15 s verbindings-/datatime-out voor beide transports.
-          # https://manpages.ubuntu.com/manpages/jammy/man5/apt.conf.5.html
+          # Maximaal 2 + 2 min update, 5 min installatie + 30 s afsluitruimte < 10 min.
+          bash scripts/ci-apt-update.sh
           apt_options=(-o Acquire::Retries=1 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15)
 
-          # --error-on=any weigert ook gedeeltelijk mislukte updates met oude indexen.
-          # timeout draait als root voor de hele procesgroep (TERM, na 10 s KILL; geen --foreground).
-          # APT-budget: 2 + 5 min + tweemaal 10 s afsluitruimte = 7 min 20 s; staplimiet 10 min.
-          # https://manpages.ubuntu.com/manpages/jammy/man8/apt-get.8.html
-          # https://www.gnu.org/software/coreutils/manual/html_node/timeout-invocation.html
-          if ! sudo timeout --verbose --kill-after=10s 2m apt-get "${apt_options[@]}" --error-on=any update; then
-            echo "::error::APT-update via het officiële Ubuntu-archief mislukt of overschrijdt 2 min."
-            exit 1
-          fi
-
           # Eén installatiepoging: een timeout kan dpkg onderbreken; stop dan de job zonder herstel/retry.
-          if ! sudo timeout --verbose --kill-after=10s 5m apt-get "${apt_options[@]}" install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf; then
+          # De pakketten komen in ~/apt-cache/archives: wat daar al ligt, downloadt apt niet opnieuw.
+          mkdir -p "$HOME/apt-cache/archives/partial"
+          if ! sudo timeout --verbose --kill-after=10s 5m apt-get "${apt_options[@]}" -o Dir::Cache::archives="$HOME/apt-cache/archives" install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf; then
             echo "::error::APT-installatie mislukt of overschrijdt 5 min; frontendinstallatie en build worden niet gestart."
             exit 1
           fi
+          # apt schrijft als root; de cache-actie leest als de runner-gebruiker.
+          sudo chown -R "$(id -u):$(id -g)" "$HOME/apt-cache"
+
+      - name: Save APT package cache (Ubuntu only)
+        if: runner.os == 'Linux' && steps.apt-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/apt-cache
+          key: ${{ steps.apt-key.outputs.key }}
 
       # Bevinding O2: `npm install` mag de lockfile bijwerken, dus CI valideerde
       # hem nooit — een out-of-sync lock glipte groen door en klapte pas op de
       # productie-deploy (live.yml gebruikt al `npm ci`). Nu faalt CI hier.
+      # Op Ubuntu dezelfde node_modules-cache als de verify-jobs (sleutel op package.json én de lockfile, zie
+      # daar): `npm ci` draait zodra een van beide wijzigt. Windows en macOS installeren altijd.
+      - name: Restore node_modules (Ubuntu only)
+        if: runner.os == 'Linux'
+        id: node-modules
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-node22-${{ hashFiles('package.json', 'package-lock.json') }}
+
       - name: Install frontend dependencies (npm ci)
+        if: runner.os != 'Linux' || steps.node-modules.outputs.cache-hit != 'true'
         run: npm ci
 
       - name: Build Tauri app
         run: npm run tauri build -- --no-bundle
+
+
+  build-windows:
+    name: build (windows-latest)
+    needs: changes
+    if: >-
+      (github.event_name == 'push' || github.event_name == 'pull_request')
+      && (github.event.action != 'labeled' || github.event.label.name == 'browsertests')
+      && needs.changes.outputs.rust == 'true'
+    timeout-minutes: 45
+    runs-on: windows-latest
+    steps: *tauri-build-steps
+
+  build-macos:
+    name: build (macos-latest)
+    needs: changes
+    if: >-
+      (github.event_name == 'push' || github.event_name == 'pull_request')
+      && (github.event.action != 'labeled' || github.event.label.name == 'browsertests')
+      && needs.changes.outputs.rust == 'true'
+    timeout-minutes: 45
+    runs-on: macos-latest
+    steps: *tauri-build-steps
 
   # De `verify`-poort in parallelle delen. `scripts/verify-parts.mjs` leest de stappen RECHTSTREEKS
   # uit `npm run verify` in package.json en deelt ze alleen in; een stap die daar niet is ingedeeld
   # valt vanzelf in `static`, en het `static`-deel controleert dat deze matrix elk deel draait. Zo
   # blijft package.json de ene definitie (de reden dat hier eerst bewust één commando stond), terwijl
   # de wandkloktijd de langste job wordt in plaats van de som. live.yml draait zelf geen verify: die
-  # deployt pas als deze workflow op main geslaagd is. release.yml draait `npm run verify` nog in één
-  # keer (zie de timeout daar).
+  # deployt pas als deze workflow op main geslaagd is, en release.yml leest alleen of hij groen is
+  # (scripts/release-ci-check.mjs). De browsershards zijn hetzelfde `verify`-deel, maar staan in de eigen
+  # job `browser`: een `if` op jobniveau kan de matrix niet zien.
   verify:
     name: verify (${{ matrix.name }})
+    if: >-
+      (github.event_name == 'push' || github.event_name == 'pull_request')
+      && (github.event.action != 'labeled' || github.event.label.name == 'browsertests')
     timeout-minutes: 45
     runs-on: ubuntu-22.04
     strategy:
@@ -128,10 +219,86 @@ jobs:
         include:
           - part: static
             name: static
+          # De planningssuite in vijf jobs, elk met het volle aantal kernen: 21 min in één job op een
+          # trage runner, ~6 min in drie (PR #763), vijf sinds besluit Ethan 2026-11-02 ("in meer stukken").
+          # scripts/planning-pool.mjs verdeelt de checks op gemeten duur
+          # (tests/planning/check-durations.json); samen dekken de shards alles, en de job `test` telt
+          # dat na. Meer of minder shards: alleen deze regels aanpassen. De aanhalingstekens houden de regels
+          # `shard: k/4` uniek voor de browsershards; tests/dev-server/browser-shards.test.mjs muteert die.
           - part: planning
-            name: planning
+            name: planning 1-5
+            shard: '1/5'
+          - part: planning
+            name: planning 2-5
+            shard: '2/5'
+          - part: planning
+            name: planning 3-5
+            shard: '3/5'
+          - part: planning
+            name: planning 4-5
+            shard: '4/5'
+          - part: planning
+            name: planning 5-5
+            shard: '5/5'
           - part: suites
             name: suites
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      # node_modules uit de cache: `npm ci` kostte 25 tot 52 s per job. De sleutel hangt aan package.json én
+      # package-lock.json. Of `npm ci` slaagt, hangt alleen van die twee af; wijzigt er één, dan draait `npm ci`
+      # gewoon (en bewaart de cache pas na een geslaagde job). Zo blijft de lockfile-controle van bevinding O2.
+      - name: Restore node_modules
+        id: node-modules
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-node22-${{ hashFiles('package.json', 'package-lock.json') }}
+
+      - name: Install frontend dependencies (npm ci)
+        if: steps.node-modules.outputs.cache-hit != 'true'
+        run: npm ci
+
+      - name: Check that this matrix runs every verify part
+        if: matrix.part == 'static'
+        run: node scripts/verify-parts.mjs --check-ci .github/workflows/ci.yml
+
+      - name: Verify (${{ matrix.name }})
+        run: node scripts/verify-parts.mjs ${{ matrix.part }}${{ matrix.shard && format(' -- --shard={0} --manifest=planning-manifest-{1}.tsv', matrix.shard, strategy.job-index) || '' }}
+
+      # Elke uitgevoerde run met zijn exitcode; de job `test` legt de delen naast de verwachte lijst.
+      - name: Upload planning manifest
+        if: always() && matrix.part == 'planning'
+        uses: actions/upload-artifact@v4
+        with:
+          name: planning-manifest-${{ strategy.job-index }}
+          path: planning-manifest-${{ strategy.job-index }}.tsv
+          if-no-files-found: ignore
+          retention-days: 3
+          # Een herstart van één shard vervangt zijn eigen manifest en laat de andere staan.
+          overwrite: true
+
+  # De browsersuite, het duurste deel van `verify`; wanneer die draait staat bovenaan dit bestand.
+  # Dezelfde voorwaarde staat in de job `test`, die rood wordt als de twee uiteenlopen.
+  browser:
+    name: verify (${{ matrix.name }})
+    if: >-
+      github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+      || (contains(github.event.pull_request.labels.*.name, 'browsertests')
+      && (github.event.action != 'labeled' || github.event.label.name == 'browsertests'))
+    timeout-minutes: 45
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
           # De browsersuite is de langste stap (~31 min testtijd in één job). Vier runners, elk met een
           # eigen bewaakte Vite-server. De verdeling is op gemeten duur per spec
           # (`--duration-shard`, scripts/browser-shards.mjs + tests/browser/spec-durations.json), niet
@@ -163,19 +330,19 @@ jobs:
       - name: Install frontend dependencies (npm ci)
         run: npm ci
 
+      # Playwright --with-deps gebruikt apt-get update/install op dezelfde Jammy-bronnen.
+      - name: Select reachable APT source for Playwright
+        timeout-minutes: 5
+        run: bash scripts/ci-apt-update.sh
+
       - name: Install Playwright Chromium
-        if: matrix.part == 'browser'
         run: npx playwright install --with-deps --only-shell chromium
 
-      - name: Check that this matrix runs every verify part
-        if: matrix.part == 'static'
-        run: node scripts/verify-parts.mjs --check-ci .github/workflows/ci.yml
-
       - name: Verify (${{ matrix.name }})
-        run: node scripts/verify-parts.mjs ${{ matrix.part }} ${{ matrix.shard && format('-- --duration-shard={0}', matrix.shard) || '' }}
+        run: node scripts/verify-parts.mjs ${{ matrix.part }} -- --duration-shard=${{ matrix.shard }}
 
       - name: Upload Playwright failure artifacts
-        if: failure() && matrix.part == 'browser'
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: playwright-ci-${{ matrix.part }}-${{ strategy.job-index }}-${{ github.run_attempt }}
@@ -186,14 +353,61 @@ jobs:
           retention-days: 7
 
   # Houdt de bestaande checknaam `test` (waar een verplichte-check-instelling op kan staan) en is
-  # alleen groen als élk verify-deel groen is — ook bij een overgeslagen of afgebroken deel rood.
+  # alleen groen als elk deel dat in deze run hoort groen is. Elk deel moet precies de verwachte
+  # uitkomst hebben: een afgebroken deel is rood, en een deel dat onverwacht overslaat ook. Alleen
+  # bij een ander label slaat ook deze job over: die run heeft niets om te beoordelen. Geef die
+  # lege run een eigen naam, zodat hij de laatste echte `test`-check niet verdringt (#552).
+  # Ook de builds: de Ubuntu-build altijd, Windows en macOS alleen als `changes` zegt dat Rust of de
+  # pakketlijst geraakt is. Een build die overslaat terwijl hij had moeten draaien, is hier rood.
   test:
-    if: always()
-    needs: verify
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'browsertests' && 'label zonder controles' || 'test' }}
+    if: always() && (github.event.action != 'labeled' || github.event.label.name == 'browsertests')
+    needs: [verify, browser, changes, build-ubuntu, build-windows, build-macos]
     runs-on: ubuntu-22.04
     timeout-minutes: 5
     steps:
-      - name: All verify parts green
+      - name: All verify parts and builds green
+        env:
+          VERIFY_RESULT: ${{ needs.verify.result }}
+          VERIFY_EXPECTED: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && 'success' || 'skipped' }}
+          BROWSER_RESULT: ${{ needs.browser.result }}
+          BROWSER_EXPECTED: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'browsertests')) && 'success' || 'skipped' }}
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          UBUNTU_RESULT: ${{ needs.build-ubuntu.result }}
+          BUILD_EXPECTED: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && 'success' || 'skipped' }}
+          WINDOWS_RESULT: ${{ needs.build-windows.result }}
+          MACOS_RESULT: ${{ needs.build-macos.result }}
+          RUST_EXPECTED: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && needs.changes.outputs.rust == 'true' && 'success' || 'skipped' }}
         run: |
-          echo "verify: ${{ needs.verify.result }}"
-          test "${{ needs.verify.result }}" = "success"
+          echo "verify: $VERIFY_RESULT (verwacht: $VERIFY_EXPECTED)"
+          echo "browser: $BROWSER_RESULT (verwacht: $BROWSER_EXPECTED)"
+          echo "changes: $CHANGES_RESULT, build ubuntu: $UBUNTU_RESULT (verwacht: $BUILD_EXPECTED)"
+          echo "build windows: $WINDOWS_RESULT, build macos: $MACOS_RESULT (verwacht: $RUST_EXPECTED)"
+          test "$VERIFY_RESULT" = "$VERIFY_EXPECTED" && test "$BROWSER_RESULT" = "$BROWSER_EXPECTED" \
+            && test "$CHANGES_RESULT" = "$BUILD_EXPECTED" && test "$UBUNTU_RESULT" = "$BUILD_EXPECTED" \
+            && test "$WINDOWS_RESULT" = "$RUST_EXPECTED" && test "$MACOS_RESULT" = "$RUST_EXPECTED"
+
+      # Elke planningscheck moet precies één keer gedraaid hebben, over alle shards samen. Een check die
+      # wegvalt is hier rood, ook als elke shard groen is. Geen setup-node: de runner heeft Node, en dit
+      # script gebruikt alleen de standaardbibliotheek.
+      - name: Check out the expected list
+        if: github.event_name == 'push' || github.event_name == 'pull_request'
+        uses: actions/checkout@v5
+        with:
+          sparse-checkout: |
+            scripts/planning-pool.mjs
+            scripts/browser-shards.mjs
+            tests/planning/expected-checks.txt
+          sparse-checkout-cone-mode: false
+
+      - name: Download planning manifests
+        if: github.event_name == 'push' || github.event_name == 'pull_request'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: planning-manifest-*
+          path: planning-manifests
+          merge-multiple: true
+
+      - name: Every planning check ran exactly once
+        if: github.event_name == 'push' || github.event_name == 'pull_request'
+        run: node scripts/planning-pool.mjs count tests/planning/expected-checks.txt planning-manifests/*.tsv

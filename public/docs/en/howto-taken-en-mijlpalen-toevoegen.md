@@ -41,7 +41,7 @@ With several tasks selected, one new task is created: *Insert above* puts it abo
 
 ### Adding a subtask
 
-Right-click the task and choose *Add subtask*. The new task goes at the bottom of that task's subtasks. In the task list next to the Gantt, a summary task also has a small **+** after its name that does the same.
+Right-click the task and choose *Add subtask*. The new task goes at the bottom of that task's subtasks. In the task list next to the Gantt and in the Table, a summary task also has a small **+** after its name that does the same.
 
 ### Adding a milestone
 
@@ -73,7 +73,7 @@ If you turn it off again, it stays an ordinary task with duration 0: enter a dur
 
 The copy has the same name, the same dates and the same progress. It goes in as a sibling of the selected task (with several: the one you clicked first), at the bottom among those siblings. If nothing is selected, it goes at the bottom of the list. The copied tasks are selected afterwards, the WBS codes (each task's number in the tree, such as 1.2; see [Adjusting the structure](docs://howto-structuur-aanpassen)) are determined again and the schedule is out of date.
 
-The clipboard is shared by the whole app, so you can also paste into another document. What does not exist there, such as a task calendar, a custom work category, an activity code or a custom field, the app clears and tells you.
+The clipboard is shared by the whole app, so you can also paste into another document. That also works from the columns to the left of the Gantt or in the *Table*: click a cell of the task, press Ctrl+C, click a cell in the other plan and press Ctrl+V. In the same plan, Ctrl+V in the columns pastes only the cell values. What does not exist there, such as a task calendar, a custom work category, an activity code or a custom field, the app clears and tells you.
 
 ### Afterwards
 
@@ -98,7 +98,6 @@ A new task does not change the other dates yet. The status bar says *Out of date
 - [Adjusting the structure](docs://howto-structuur-aanpassen): indent and move tasks and keep the WBS numbers up to date.
 - [Adding relations](docs://howto-relaties-leggen): link tasks together.
 - [Selecting, deleting and undoing tasks](docs://howto-taken-selecteren-verwijderen): take a task away again.
-- [Critical path and float](docs://uitleg-kritiek-pad): what the app calculates once there are relations.
 - [Task dialog and properties panel](docs://ref-taak-eigenschappen): all fields of a task.
 - [New project and Project settings](docs://ref-projectinfo): starting with a phasing template.
 - [Right-click menus](docs://ref-contextmenus): all items of the menu on a task.

@@ -6,24 +6,20 @@
 // Het tweede deel doet hetzelfde voor de desktop (Tauri), tegen een nep-`invoke` voor plugin-fs.
 //
 // Draait via run.sh (esbuild-bundel). Exit 0 = alles groen — alleen de exitcode telt.
-import { ownRecoveryNames, type RecoveryManifest } from '@/hooks/recoveryPaths';
+import { ownRecoveryNames, type RecoveryManifest } from '@/services/recovery/recoveryPaths';
 import {
   clearOwnRecovery, clearRecovery, fullRecoverySave, holdRecoveryForLater, loadRecovery, saveRecovery,
   RECOVERY_MANIFEST_VERSION, RecoveryManifestError,
 } from '@/services/recovery/recoveryStore';
-import { IndexedDbUpgradeBlockedError, openDbStores } from '@/utils/idb';
+import { IndexedDbUpgradeBlockedError, openDb, openDbStores } from '@/utils/idb';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { createDefaultProject } from '@/state/defaults';
 import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 
-const diffs: string[] = [];
-let checks = 0;
-const eq = (label: string, got: unknown, want: unknown) => {
-  checks++;
-  if (JSON.stringify(got) !== JSON.stringify(want)) diffs.push(`${label}: verwacht ${JSON.stringify(want)}, kreeg ${JSON.stringify(got)}`);
-};
+import { createCheckKit } from './checkKit';
+const { eq, finish } = createCheckKit();
 
 let failRecordRead = false;
 const idb = installFakeRecoveryIndexedDb({ onRead: (store, method) => {
@@ -172,6 +168,26 @@ for (const version of [null, 1, 2]) {
     eq(`docIds v${version} dirty=${dirty}: opgeslagen vlag of veilige ontbrekend-terugval`,
       (await loadRecovery()).docs.map(d => d.isDirty), [dirty ?? true]);
     eq(`docIds v${version} dirty=${dirty}: lezen verandert de generatie niet`, webBytes(), before);
+    await clearRecovery();
+  }
+}
+// Knownbug 330: ook een documents-manifest kan de optionele dirty-metadata missen.
+// Lees dan de bewaarde recordvlag; alleen als beide ontbreken is de veilige terugval true.
+for (const version of [1, 2, 3, 4, 5]) {
+  for (const dirty of [false, true, undefined]) {
+    const record: Omit<typeof webRecord, 'isDirty'> & { isDirty?: boolean } = { ...webRecord };
+    if (dirty === undefined) delete record.isDirty;
+    else record.isDirty = dirty;
+    const metadata: Omit<typeof webManifest.documents[number], 'isDirty'> & { isDirty?: boolean } = {
+      ...webManifest.documents[0],
+    };
+    delete metadata.isDirty;
+    idb.store('records').set(record.id, record);
+    idb.store('records').set(webManifest.id, { ...webManifest, version, documents: [metadata] });
+    const before = webBytes();
+    eq(`documents v${version} zonder dirty, record=${dirty}: record of veilige terugval`,
+      (await loadRecovery()).docs.map(d => d.isDirty), [dirty ?? true]);
+    eq(`documents v${version} zonder dirty: lezen verandert geen herstelbytes`, webBytes(), before);
     await clearRecovery();
   }
 }
@@ -659,7 +675,7 @@ Reflect.deleteProperty(globalThis, 'window');
 // ── Openaanvraag-lifecycle: echte browserblokkade staat in de bestaande browserroute. ─────────
 // Hier ook de defensieve gebeurtenisvolgordes die de browser niet deterministisch kan leveren:
 // blocked → retry → late upgrade/error/success. Geen oude aanvraag mag een nieuwe verbinding wissen.
-const openings = Array.from({ length: 6 }, () => {
+const makeOpening = () => {
   const observed = { closes: 0, aborts: 0, schemaWrites: 0, transactions: 0, unique: false };
   const store = {
     indexNames: { contains: () => false },
@@ -682,7 +698,8 @@ const openings = Array.from({ length: 6 }, () => {
     transaction: { abort: () => { observed.aborts++; }, objectStore: () => store },
   };
   return { observed, request };
-});
+};
+let openings = Array.from({ length: 6 }, makeOpening);
 let openCount = 0;
 Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: {
   open: () => openings[openCount++]!.request,
@@ -727,11 +744,27 @@ await afterClose;
 eq('IDB onverwacht sluiten: volgende aanroep opent opnieuw', openCount, 6);
 openings[5]!.request.result.onversionchange?.();
 
-if (diffs.length === 0) {
-  console.log(`OK  recovery-web-hold: alle checks groen (${checks})`);
-  process.exit(0);
-} else {
-  console.log(`XX  recovery-web-hold: ${diffs.length} afwijking(en) van ${checks}`);
-  for (const d of diffs) console.log(`   - ${d}`);
-  process.exit(1);
+openings = Array.from({ length: 3 }, makeOpening);
+openCount = 0;
+const openSingle = () => openDb('single-store-open-lifecycle', 'records');
+const blockedSingle = openSingle().catch((error: unknown) => error);
+openings[0]!.request.onblocked?.();
+const firstError = await blockedSingle;
+eq('990 openDb: blocked wijst de eerste aanvraag direct af',
+  firstError instanceof Error && firstError.message.includes('openen geblokkeerd'), true);
+const retrySingle = openSingle();
+eq('990 openDb: een tweede aanvraag start na blocked', openCount, 2);
+openings[0]!.request.onerror?.();
+const stillRetry = openSingle();
+eq('990 openDb: late fout kan de nieuwe aanvraag niet uit de cache halen', [stillRetry === retrySingle, openCount], [true, 2]);
+openings[1]!.request.onsuccess?.();
+eq('990 openDb: de nieuwe verbinding blijft beschikbaar',
+  [Object.is(await retrySingle, openings[1]!.request.result), openSingle() === retrySingle], [true, true]);
+if (stillRetry !== retrySingle) {
+  openings[2]!.request.onsuccess?.();
+  await stillRetry;
+  openings[2]!.request.result.onversionchange?.();
 }
+openings[1]!.request.result.onversionchange?.();
+
+finish('recovery-web-hold');

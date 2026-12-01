@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useAppStore } from '@/state/appStore';
 import { useTranslation } from 'react-i18next';
-import { Plus, Trash2 } from 'lucide-react';
+import { Icon } from '@/components/icons';
 import { Dialog, DialogHeader } from '@/components/common/Dialog';
 import { CommitColorInput, CommitTextInput } from '@/components/common/CommitInput';
 import type { CustomFieldType } from '@/types/structure';
@@ -10,13 +10,6 @@ import { CODES_FIELDS_HELP_ARTICLE_ID } from '@/state/helpArticles';
 const inputCls = 'input !text-small !leading-4 !px-2 !py-1 w-full';
 const FIELD_TYPES: CustomFieldType[] = ['text', 'number', 'integer', 'cost', 'date', 'boolean'];
 
-/**
- * Beheerdialoog voor projectstructuur: activity-code-types met waarden
- * (code + omschrijving + kleur) en getypeerde custom fields. Wijzigingen gaan zonder concept-kopie
- * de store in, maar per VOLTOOIDE bewerking (`CommitTextInput`/`CommitColorInput`): tekst bij het
- * verlaten van het veld of Enter, kleur bij het kiezen — één undo-stap per bewerking, niet één per
- * toetsaanslag of sleepstap in de kleurkiezer.
- */
 export function StructureDialog() {
   const { t } = useTranslation('task');
   const setUI = useAppStore(s => s.setUI);
@@ -28,6 +21,7 @@ export function StructureDialog() {
   const addActivityCodeValue = useAppStore(s => s.addActivityCodeValue);
   const updateActivityCodeValue = useAppStore(s => s.updateActivityCodeValue);
   const removeActivityCodeValue = useAppStore(s => s.removeActivityCodeValue);
+  const moveActivityCodeValue = useAppStore(s => s.moveActivityCodeValue);
   const addCustomField = useAppStore(s => s.addCustomField);
   const renameCustomField = useAppStore(s => s.renameCustomField);
   const removeCustomField = useAppStore(s => s.removeCustomField);
@@ -46,7 +40,6 @@ export function StructureDialog() {
         <DialogHeader title={t('structure.title')} onClose={close} closeIconSize={14} help={{ articleId: CODES_FIELDS_HELP_ARTICLE_ID }} />
 
         <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-5 text-small leading-4">
-          {/* Activity-code-types */}
           <div className="flex flex-col gap-2">
             <span className="ui-card-header !text-small !leading-4">{t('structure.activityCodes')}</span>
             <p className="text-text-secondary">{t('structure.activityCodesHint')}</p>
@@ -63,10 +56,10 @@ export function StructureDialog() {
                     title={t('structure.removeType')}
                     style={{ color: 'var(--error)' }}
                   >
-                    <Trash2 size={13} />
+                    <Icon id="edit.delete" size={13} />
                   </button>
                 </div>
-                {type.values.map(v => (
+                {type.values.map((v, index) => (
                   <div key={v.id} className="flex items-center gap-1.5 pl-2">
                     <CommitTextInput
                       className="input !text-small !leading-4 !px-2 !py-1 !w-24"
@@ -87,10 +80,26 @@ export function StructureDialog() {
                       className="w-7 h-6 rounded cursor-pointer border border-border bg-transparent"
                     />
                     <button
+                      onClick={() => moveActivityCodeValue(type.id, v.id, -1)}
+                      disabled={index === 0}
+                      title={t('structure.moveValueUp')} aria-label={t('structure.moveValueUp')}
+                      className="disabled:opacity-30"
+                    >
+                      <span aria-hidden="true">↑</span>
+                    </button>
+                    <button
+                      onClick={() => moveActivityCodeValue(type.id, v.id, 1)}
+                      disabled={index === type.values.length - 1}
+                      title={t('structure.moveValueDown')} aria-label={t('structure.moveValueDown')}
+                      className="disabled:opacity-30"
+                    >
+                      <span aria-hidden="true">↓</span>
+                    </button>
+                    <button
                       onClick={() => removeActivityCodeValue(type.id, v.id)}
                       style={{ color: 'var(--error)' }}
                     >
-                      <Trash2 size={12} />
+                      <Icon id="edit.delete" size={12} />
                     </button>
                   </div>
                 ))}
@@ -98,7 +107,7 @@ export function StructureDialog() {
                   onClick={() => addActivityCodeValue(type.id, { code: `${t('structure.newValuePrefix')}${type.values.length + 1}` })}
                   className="btn btn--sm self-start flex items-center gap-1 !text-body"
                 >
-                  <Plus size={11} />
+                  <Icon id="planning.code-value-add" size={11} />
                   {t('structure.addValue')}
                 </button>
               </div>
@@ -120,7 +129,7 @@ export function StructureDialog() {
                 onClick={() => { if (newTypeName.trim()) { addActivityCodeType(newTypeName.trim()); setNewTypeName(''); } }}
                 className="btn btn--sm flex items-center gap-1 whitespace-nowrap"
               >
-                <Plus size={12} />
+                <Icon id="planning.code-type-add" size={12} />
                 {t('structure.addType')}
               </button>
             </div>
@@ -128,7 +137,6 @@ export function StructureDialog() {
 
           <div className="h-px" style={{ background: 'var(--theme-border-light)' }} />
 
-          {/* Custom fields */}
           <div className="flex flex-col gap-2">
             <span className="ui-card-header !text-small !leading-4">{t('structure.customFields')}</span>
             <p className="text-text-secondary">{t('structure.customFieldsHint')}</p>
@@ -141,7 +149,7 @@ export function StructureDialog() {
                 />
                 <span className="text-text-secondary w-24 shrink-0">{t(`structure.fieldType.${def.type}`)}</span>
                 <button onClick={() => removeCustomField(def.id)} style={{ color: 'var(--error)' }}>
-                  <Trash2 size={13} />
+                  <Icon id="edit.delete" size={13} />
                 </button>
               </div>
             ))}
@@ -171,7 +179,7 @@ export function StructureDialog() {
                 onClick={() => { if (newFieldName.trim()) { addCustomField(newFieldName.trim(), newFieldType); setNewFieldName(''); } }}
                 className="btn btn--sm flex items-center gap-1 whitespace-nowrap"
               >
-                <Plus size={12} />
+                <Icon id="planning.custom-field-add" size={12} />
                 {t('structure.addField')}
               </button>
             </div>

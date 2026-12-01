@@ -1,17 +1,12 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useAppStore } from '@/state/appStore';
 import { useTranslation } from 'react-i18next';
-import { Trash2 } from 'lucide-react';
+import { Icon } from '@/components/icons';
 import { displayDate } from '@/utils/displayDate';
 import { Dialog, DialogHeader } from '@/components/common/Dialog';
 import { ConfirmDialog } from './ConfirmDialog';
 import { BASELINES_HELP_ARTICLE_ID } from '@/state/helpArticles';
 
-/**
- * Baseline-dialoog. Lijst met inline-hernoemen, actief-radio en verwijderen
- * (bevestiging als het de actieve is); "nieuwe baseline opslaan" met default-naam en een
- * scheduleStale-hint ("herbereken eerst") — een hint, geen harde blokkade.
- */
 export function BaselineDialog() {
   const { t } = useTranslation('common');
   const baselines = useAppStore(s => s.baselines);
@@ -32,14 +27,14 @@ export function BaselineDialog() {
   }, [baselines.length, t, notation]);
 
   const [newName, setNewName] = useState(defaultName);
-  // Lokale bevestigings-state i.p.v. `window.confirm()` (geen globale singleton).
+  const [nameTouched, setNameTouched] = useState(false);
   const [pendingConfirm, setPendingConfirm] = useState<{ message: string; onConfirm: () => void } | null>(null);
 
-  // Nieuwe default-naam wanneer het aantal baselines wijzigt (bv. na opslaan/verwijderen).
-  useEffect(() => { setNewName(defaultName); }, [defaultName]);
+  useEffect(() => { if (!nameTouched) setNewName(defaultName); }, [defaultName, nameTouched]);
 
   const save = () => {
     saveBaseline(newName.trim() || defaultName);
+    setNameTouched(false);
   };
 
   const remove = (id: string) => {
@@ -61,7 +56,6 @@ export function BaselineDialog() {
         <DialogHeader title={t('baseline.dialog.title')} onClose={close} help={{ articleId: BASELINES_HELP_ARTICLE_ID }} />
 
         <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-4 text-small leading-4">
-          {/* Lijst van baselines */}
           {baselines.length === 0 ? (
             <span className="text-text-secondary">{t('baseline.dialog.noBaselines')}</span>
           ) : (
@@ -98,7 +92,7 @@ export function BaselineDialog() {
                     <td className="px-2 py-1">{displayDate(b.createdAt, notation) || '—'}</td>
                     <td className="px-2 py-1 text-center">
                       <button onClick={() => remove(b.id)} style={{ color: 'var(--error)' }} title={t('baseline.dialog.delete')}>
-                        <Trash2 size={12} />
+                        <Icon id="edit.delete" size={12} />
                       </button>
                     </td>
                   </tr>
@@ -107,18 +101,17 @@ export function BaselineDialog() {
             </table>
           )}
 
-          {/* Nieuwe baseline opslaan */}
           <div className="flex flex-col gap-2 border-t border-border pt-3">
             <span className="ui-card-header !text-small !leading-4">{t('baseline.dialog.saveNew')}</span>
             {scheduleStale && (
-              <div className="!text-body" style={{ color: 'var(--theme-warning-text)' }}>
-                ⚠ {t('baseline.dialog.staleHint')}
+              <div className="!text-body flex items-start gap-1" style={{ color: 'var(--theme-warning-text)' }} data-ops-baseline-stale-hint>
+                {<><Icon id="status.warning" size={16} /><span>{t('baseline.dialog.staleHint')}</span></>}
               </div>
             )}
             <div className="flex items-center gap-2">
               <input
                 value={newName}
-                onChange={e => setNewName(e.target.value)}
+                onChange={e => { setNewName(e.target.value); setNameTouched(true); }}
                 className="input !text-small !leading-4 !px-2.5 !py-1.5 flex-1"
                 aria-label={t('baseline.dialog.name')}
               />
@@ -135,7 +128,6 @@ export function BaselineDialog() {
           </button>
         </div>
 
-      {/* Bevestiging stapelt bóven deze dialoog (eigen fixed overlay op z-[60]). */}
       {pendingConfirm && (
         <ConfirmDialog
           message={pendingConfirm.message}

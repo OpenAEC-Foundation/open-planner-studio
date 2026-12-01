@@ -1,12 +1,12 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-// De module-side-effect (i18n.init met en) draait synchroon bij deze import; initLocale()
-// laadt daarna de actieve taal-chunk vóór de eerste paint (geen Engelse flits).
 import { initLocale } from './i18n/config';
 import { appLog } from '@/services/debug/appLog';
-import App from './App';
+import { installSiteAppTools } from '@/services/mcp/siteAppTools';
+import { PLATFORM_BUILD } from '@/utils/buildFlags';
+import { hydrateSiteHostSettings } from '@/services/fileAccess/siteHostSettings';
+import { showFatalError } from './startup/fatalError';
 
-// OpenAEC stylebook fonts (self-hosted via @fontsource, bundled with app for offline use)
 import '@fontsource/inter/400.css';
 import '@fontsource/inter/500.css';
 import '@fontsource/inter/600.css';
@@ -18,36 +18,44 @@ import '@fontsource/jetbrains-mono/400.css';
 import '@fontsource/jetbrains-mono/500.css';
 
 import './styles/globals.css';
+import './components/icons/icons.css';
 
 appLog.init();
 
-// Zelftesthaak (window.__OPS__) voor geautomatiseerd testen via Playwright MCP en de expliciete
-// productiebenchmark. Gewone productiebuilds zetten VITE_OPS_BENCH_BRIDGE niet en tree-shaken de
-// dynamische import dus nog steeds volledig weg; de benchmarkbuild gebruikt wel React/Vite PROD.
-if (import.meta.env.DEV || import.meta.env.VITE_OPS_BENCH_BRIDGE === '1') {
-  void import('@/utils/devBridge').then(({ installDevBridge }) => installDevBridge());
-}
+const hostSettingsReady = hydrateSiteHostSettings();
 
-// Nep-site voor opslag via de site (issue #309), alleen in DEV en met `?fakeSite=1`: valt uit elke
-// productiebouw, net als de zelftesthaak hierboven.
 if (import.meta.env.DEV && new URLSearchParams(window.location.search).get('fakeSite') === '1') {
   void import('@/services/fileAccess/fakeSiteHost').then(({ installFakeSiteHost }) => installFakeSiteHost());
 }
 
-// Kijkscène voor handmatige controle, alleen in DEV en met `?qaScene=<naam>` (zie qaScenes.ts).
-const qaScene = import.meta.env.DEV ? new URLSearchParams(window.location.search).get('qaScene') : null;
-if (qaScene) {
-  void import('@/utils/qaScenes').then(({ runQaScene }) => runQaScene(qaScene)).catch(e => console.error(e));
-}
-
-// Wacht tot de actieve taal geladen is voordat we renderen (voorkomt een Engelse flits).
-// Faalt de taal-load, dan valt i18next terug op de eager 'en'-resources en renderen we alsnog.
-initLocale()
-  .catch(() => { /* taal-load faalde → en-fallback; toch renderen */ })
-  .finally(() => {
-    ReactDOM.createRoot(document.getElementById('root')!).render(
+hostSettingsReady
+  .then(() => initLocale())
+  .catch(() => {})
+  .then(() => {
+    if (PLATFORM_BUILD) installSiteAppTools();
+    return Promise.all([
+      import('./App'),
+      import('./startup/initialSettings').then(({ loadSettingsBeforeFirstRender }) => loadSettingsBeforeFirstRender()),
+    ]);
+  })
+  .then(([{ default: App }]) => {
+    ReactDOM.createRoot(document.getElementById('root')!, { onUncaughtError: showFatalError }).render(
       <React.StrictMode>
         <App />
       </React.StrictMode>
     );
-  });
+    installDevHooks();
+  })
+  .catch(showFatalError);
+
+function installDevHooks(): void {
+  if (import.meta.env.DEV || import.meta.env.VITE_OPS_BENCH_BRIDGE === '1') {
+    void import('@/utils/devBridge').then(({ installDevBridge }) => installDevBridge());
+  }
+
+  const qaScene = import.meta.env.DEV ? new URLSearchParams(window.location.search).get('qaScene') : null;
+  if (qaScene) {
+    void import('@/utils/qaScenes').then(({ runQaScene }) => runQaScene(qaScene)).catch(e => console.error(e));
+  }
+
+}

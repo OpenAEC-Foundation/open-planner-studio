@@ -20,6 +20,7 @@ import {
   canonicalGridJson,
   readOnlyValidationCode,
 } from '@/engine/taskGrid/taskColumnRegistry';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -178,7 +179,7 @@ const registry = buildTaskColumnRegistry({
     id: 'fase:1', name: 'Fase', values: [{ id: 'v-1', code: 'A' }, { id: 'v-2', code: 'A' }],
   }],
   customFieldDefs: [{ id: 'cf:1', name: 'Eigen veld', type: 'text' }],
-  customTaskTypes: [{ id: 'custom-installation', name: 'Speciale installatie' }],
+  customTaskTypes: [{ id: 'custom-installation', name: 'Speciale installatie', color: '#0D9488' }],
   baselines: [baseline],
 });
 
@@ -247,9 +248,6 @@ baselineStart.copy(task, ctx);
 baselineStart.autoFitText(task, ctx);
 eq('Baseline.tasks wordt exact één keer per registrybouw geïndexeerd en nooit per cel', baselineTasksReads, 1);
 
-// Er is geen kalenderloze ma–vr-terugval meer: die negeerde feestdagen en de werkweek (en telde
-// vanaf een weekenddag één te veel). Zonder kalenderroute blijft de afwijking leeg; mét de echte
-// route telt Nieuwjaar (do 1 januari) niet als werkdag tussen baseline (wo) en huidig (do).
 eq('baselineafwijking zonder kalenderroute verzint geen ma–vr-telling',
   baselineVariance.read(task, { ...ctx, signedWorkDaysBetween: undefined }), undefined);
 const newYearEngine = new CalendarEngine({
@@ -257,8 +255,6 @@ const newYearEngine = new CalendarEngine({
   workStartHour: 8, workEndHour: 16, hoursPerDay: 8,
   holidays: [{ name: 'Nieuwjaar', startDate: '2026-01-01', endDate: '2026-01-01' }],
 });
-// Datumcellen valideren strikt en onafhankelijk van de JS-engine: `Date.parse` accepteerde in V8
-// ook een niet-bestaande dag (2026-02-31 rolde door naar 3 maart) en T24:00, WebKit weigerde die.
 const deadlineColumn = registry.find(column => column.id === 'task.deadline')!;
 const dateCellCases: readonly (readonly [string, boolean])[] = [
   ['2026-02-28', true], ['2024-02-29', true], ['2026-01-01T23:59', true],
@@ -292,9 +288,9 @@ eq('ontbrekende baselinetaak legt de lege cel uit',
   'Niet aanwezig in deze baseline');
 
 const expectedAssignmentTokens = [
-  { assignmentId: 'a-1', resourceId: 'r-1', unitsPerDay: 1 },
-  { assignmentId: 'a-2', curve: 'FRONT_LOADED', resourceId: 'r-2', unitsPerDay: 0.5 },
-  { assignmentId: 'a-3', resourceId: 'r-3', unitsPerDay: 2 },
+  { assignmentId: 'a-1', resourceId: 'r-1', resourceKind: 'work', unitsPerDay: 1 },
+  { assignmentId: 'a-2', curve: 'FRONT_LOADED', resourceId: 'r-2', resourceKind: 'work', unitsPerDay: 0.5 },
+  { assignmentId: 'a-3', resourceId: 'r-3', resourceKind: 'work', unitsPerDay: 2 },
 ];
 for (const id of ['assignment.resources', 'assignment.unitsPerDay', 'assignment.curve']) {
   const column = registry.find(candidate => candidate.id === id)!;
@@ -315,14 +311,14 @@ for (const id of ['assignment.resources', 'assignment.unitsPerDay', 'assignment.
 }
 
 const assignedResources = registry.find(column => column.id === 'assignment.resources')!;
-eq('Assignmenteditor blijft gesloten op summary en mijlpaal', [
+eq('Assignmenteditor gesloten op summary, open op mijlpaal (alleen kosten)', [
   (assignedResources.readOnly as (task: Task, ctx: TaskColumnContext) => boolean)(
     { ...task, childIds: ['kind'] }, ctx,
   ),
   (assignedResources.readOnly as (task: Task, ctx: TaskColumnContext) => boolean)(
     { ...task, isMilestone: true }, ctx,
   ),
-], [true, true]);
+], [true, false]);
 const workWindowStart = registry.find(column => column.id === 'assignment.workWindowStart')!;
 eq('Werkvenster toont resource-label en volledige waarde in plaats van alleen een telling',
   workWindowStart.format(workWindowStart.read(task, ctx), task, ctx),
@@ -447,8 +443,6 @@ for (const column of registry) {
       if (validated?.ok) {
         const planned = column.planWrite?.(validated.value, task, ctx);
         if (isReadOnly(column)) {
-          // De weigercode is `readOnly`, of de kolomeigen reden (bv. Gepland einde van een
-          // automatisch geplande taak: `scheduleFinishNotManual`).
           ok(`${column.id}: conditioneel read-only plant geen intent`,
             planned?.ok === false && planned.errors[0]?.code === readOnlyValidationCode(column, task, ctx));
         } else {
@@ -480,3 +474,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK task-column-registry: ${checks}/${checks} checks groen`);
+checkVoltooid();

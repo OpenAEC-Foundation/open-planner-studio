@@ -24,6 +24,8 @@
     "undo": "Скасувати",
     "redo": "Повторити",
     "delete": "Видалити",
+    "dissolve": "Dissolve",
+    "dissolveTitle": "Dissolve: видаляє вибрані завдання і пов'язує кожного попередника з кожним наступником (завершення-початок, без затримки)",
     "undoTitle": "Скасувати (Ctrl+Z)",
     "redoTitle": "Повторити (Ctrl+Y)",
     "deleteTitle": "Видалити вибране (Delete)",
@@ -140,6 +142,7 @@
     "histogram": "Гістограма",
     "toggleHistogram": "Гістограма",
     "warningsPanel": "Панель попереджень",
+    "scheduleShiftPanel": "Зсуви",
     "prevResource": "Попередній",
     "nextResource": "Наступний",
     "leveling": "Вирівнювання",
@@ -152,8 +155,10 @@
     "overallocationCount_other": "{{count}} ресурсу",
     "overallocationNone": "Немає",
     "baselines": "Базові плани та прогрес",
+    "barsGroup": "Смуги",
     "manageBaselines": "Керувати базовими планами…",
     "statusDate": "Дата звітування про стан",
+    "statusDateValue": "Дата звітування про стан: {{date}}",
     "statusDateClear": "Очистити дату звітування про стан",
     "statusDateTime": "Час дати звітування про стан",
     "statusDateTimeLater": "Час пізніше",
@@ -162,6 +167,11 @@
     "progressModeRetained": "Retained Logic",
     "progressModeOverride": "Progress Override",
     "toggleBaselineOverlay": "Показ базового плану",
+    "baselineMenu": "Показати в Gantt",
+    "baselineMenuOpen": "Вибрати базові плани для Gantt",
+    "baselineMenuActive": "активний",
+    "baselineMenuHint": "Не більше 3 одночасно. Активний базовий план виберіть у «Керування базовими планами».",
+    "baselineMenuEmpty": "Базових планів ще немає. Збережіть один у «Керування базовими планами».",
     "toggleProgressLine": "Лінія прогресу",
     "toggleStatusDateLine": "Лінія дати звітування про стан",
     "year": "Рік",
@@ -191,9 +201,14 @@
     "splitTaskOnHint": "Увімкнути режим розділення завдання; потім клацнути смугу там, де починається перерва",
     "splitTaskOffHint": "Вимкніть режим розподіленого завдання",
     "ganttOnlyHint": "Доступно лише тоді, коли видно діаграму Gantt",
+    "taskListOnlyHint": "Доступно лише тоді, коли таблицю завдань показано",
     "relationLinkSelected": "Пов'язати вибрані завдання",
-    "relationLinkSelectedHint": "Перший вибір стає попередником, другий вибір стає наступником (FS, затримка 0)",
-    "relationSelectExactlyTwo": "Виберіть рівно два завдання",
+    "relationLinkSelectedHint": "Пов'язує завдання в порядку списку: кожне завдання стає попередником наступного (FS, затримка 0)",
+    "relationSelectAtLeastTwo": "Виберіть щонайменше два завдання",
+    "relationSelectionHidden": "Не всі вибрані завдання видно (фільтр або згорнута фаза)",
+    "relationChainOrderUnclear": "Порядок вибраних завдань не визначено: одне завдання стоїть і перед, і після іншого (через групування), або дві вибрані віхи належать до одного згорнутого ряду",
+    "relationAssignPredecessorsHint": "Виберіть попередників для цього завдання зі списку з пошуком, з типом і затримкою",
+    "relationAssignSuccessorsHint": "Виберіть наступників для цього завдання зі списку з пошуком, з типом і затримкою",
     "relationAddExternal": "Додати зовнішню залежність…",
     "relationAddExternalHint": "Додайте зовнішнього попередника або наступника до вибраного завдання",
     "relationSelectOne": "Виберіть рівно одне завдання",
@@ -205,14 +220,18 @@
     "columnsHintGoToTable": "Вибрати стовпці подання «Таблиця» — показано на вкладці «Таблиця»",
     "toggleResourceAccent": "Акцент ресурсу",
     "toggleFloatBand": "Смуга резерву часу",
+    "toggleBarDates": "Дати біля смуг",
     "screenColors": "Кольори смуг",
     "screenColors_critical": "Критичний шлях",
     "screenColors_auto": "За завданням — автоматично",
     "screenColors_category": "За категорією",
+    "screenColorsNearCritical": "Майже критичне",
     "screenColorsMissingField": "Цього поля немає в цьому проєкті. Тимчасово використовується вид робіт.",
     "screenColorsHint": "Поза варіантом «Критичний шлях» червона рамка позначає критичний шлях.",
     "addLayout": "Новий макет",
-    "toggleRelations": "Лінії залежностей"
+    "toggleRelations": "Лінії залежностей",
+    "relationFindDependents": "Знайти залежні проєкти…",
+    "relationFindDependentsHint": "Знайти в теці проєкти із зовнішньою залежністю від цього графіка."
   },
   "ifc": {
     "title": "Редактор IFC",
@@ -230,6 +249,10 @@
     "company": "Компанія",
     "startDate": "Дата початку",
     "endDate": "Дата завершення",
+    "defaultWorkRule": "Тип завдання за замовчуванням",
+    "defaultWorkRuleHint": "Завдання з «Стандарт проєкту» наслідують цей вибір. Завдання з власним типом завдання зберігають свій вибір.",
+    "anchorsFromOpenDocuments": "Брати якорі з відкритих документів",
+    "anchorsFromOpenDocumentsHint": "Якщо вихідний проєкт відкрито з незбереженими змінами, якорі беруться з цього відкритого документа. Типово вимкнено.",
     "calc": {
       "title": "Обчислення",
       "subtitle": "Параметри обчислень для цього проєкту — зберігаються у файлі, а не в застосунку.",
@@ -268,7 +291,8 @@
       "label": "Схема IFC під час збереження",
       "optionIfc4x3": "IFC 4.3",
       "optionIfc4x3Add2": "IFC 4.3 ADD2 (за замовчуванням)",
-      "optionIfc4": "IFC4"
+      "optionIfc4": "IFC4",
+      "foreignLocked": "Файл містить дані іншої програми, тому схема з початкового заголовка зберігається."
     }
   },
   "newProject": {
@@ -276,7 +300,23 @@
     "template": "Шаблон фазування",
     "tmplEmpty": "Порожній",
     "tmplWoningbouw": "Житлове будівництво",
-    "tmplUtiliteit": "Нежитлове будівництво / реконструкція"
+    "tmplUtiliteit": "Нежитлове будівництво / реконструкція",
+    "phase": {
+      "siteGroundwork": "Будмайданчик і земляні роботи",
+      "foundation": "Фундамент",
+      "shell": "Несучий каркас",
+      "roof": "Дах",
+      "facadeFitOut": "Фасад і оздоблення",
+      "services": "Інженерні системи",
+      "finishes": "Оздоблення",
+      "handover": "Передача об'єкта",
+      "demolitionStripOut": "Демонтаж і зачистка",
+      "groundworkFoundation": "Земляні роботи і фундамент",
+      "mainStructure": "Основна несуча конструкція",
+      "facadeRoof": "Фасад і дах",
+      "fitOut": "Оздоблювальні роботи",
+      "commissioning": "Налагодження і випробування"
+    }
   },
   "status": {
     "tasks": "Завдання:",
@@ -290,6 +330,8 @@
     "scale": "Масштаб:",
     "zoom": "Збільшення: {{level}} пкс/день",
     "unsaved": "Не збережено",
+    "saving": "Зберігається…",
+    "saved": "Збережено {{time}}",
     "scheduleStale": "Застаріло — перерахувати (F5)"
   },
   "backstage": {
@@ -304,11 +346,14 @@
     "recentTitle": "Нещодавні проєкти",
     "recentSubtitle": "Клацніть, щоб відкрити.",
     "recentEmpty": "Ще немає нещодавно відкритих проєктів.",
+    "recentLoading": "Завантаження нещодавніх файлів…",
+    "recentUnavailable": "Цей браузер не може знову відкрити локальні файли з розділу «Нещодавні». Використайте «Відкрити» і виберіть файл проєкту знову.",
     "recentOnSite": "На сайті",
     "examples": "Приклади",
     "examplesTitle": "Приклади проєктів",
     "examplesSubtitle": "Вбудовані будівельні графіки. Клацніть, щоб відкрити в новій вкладці.",
     "examplesLoading": "Завантаження прикладів…",
+    "loading": "Завантаження…",
     "examplesEmpty": "Приклади недоступні.",
     "examplesError": "Не вдалося завантажити приклади.",
     "examplesShowcaseHeading": "Повні демонстраційні графіки",
@@ -317,7 +362,7 @@
     "exportTitle": "Експорт",
     "exportSubtitle": "Оберіть формат. Проєкт буде перетворено та збережено.",
     "progressImportCardTitle": "Оновити прогрес з аркуша",
-    "progressImportCardDesc": "Прочитайте повернутий CSV- або XLSX-аркуш і оновіть відсоток виконання, фактичний початок і фактичне завершення.",
+    "progressImportCardDesc": "Прочитайте повернутий Excel-аркуш (.xlsx) і оновіть відсоток виконання, фактичний початок і фактичне завершення.",
     "printTitle": "Друк",
     "printSubtitle": "Відкрийте екран звіту для попереднього перегляду друку та налаштувань.",
     "openPrintPreview": "Відкрити попередній перегляд друку",
@@ -353,9 +398,14 @@
     "helpTutorialStep": "Навчальний посібник {{number}} з {{total}}",
     "helpTutorialsEmpty": "Навчальні посібники ще не встановлено. Ви встановлюєте їх як розширення з каталогу.",
     "helpTutorialsInstall": "Встановити навчальні посібники",
-    "helpDraft": "чернетка"
+    "helpDraft": "чернетка",
+    "helpCopyPrompt": "Копіювати промпт",
+    "helpPromptCopied": "Скопійовано. Тепер вставте промпт у Claude.",
+    "helpPromptCopyFailed": "Копіювання не вдалося. Виберіть текст нижче та скопіюйте його самостійно."
   },
   "export": {
+    "progressFileSuffix": "прогрес",
+    "libraryFileSuffix": "бібліотека ресурсів",
     "progressXlsxLabel": "Аркуш прогресу (Excel)",
     "progressXlsxDesc": "Стислий аркуш лише з ідентифікатором, робочою структурою проєкту, назвою, датами та відсотком виконання — із фіксованою шириною стовпців, заблокованими полями та перевіркою дат.",
     "progressXlsxShort": "Прогрес (Excel)",
@@ -369,28 +419,24 @@
     "progressXlsxNotes": {
       "completion": "Заповніть: від 0 до 100, дроби дозволено",
       "actualStart": "Заповніть: фактична дата початку (як дата)",
-      "actualFinish": "Заповніть: фактична дата завершення (як дата)"
-    },
-    "progressCsvLabel": "Аркуш прогресу (CSV)",
-    "progressCsvDesc": "Той самий стислий аркуш прогресу у вигляді простого тексту — для тих, хто краще працює з CSV.",
-    "progressCsvShort": "Прогрес (CSV)",
-    "progressCsvNotes": {
+      "actualFinish": "Заповніть: фактична дата завершення (як дата)",
       "readOnly": "не змінювати",
       "plannedReadOnly": "плановий, не змінювати",
-      "completion": "Заповніть: від 0 до 100, цілі числа",
-      "actualStart": "Заповніть: фактична дата початку (дд-мм-рррр)",
-      "actualFinish": "Заповніть: фактична дата завершення (дд-мм-рррр)",
       "summaryRow": "— зведене завдання: не заповнювати"
     },
-    "csvLabel": "CSV (розділений крапкою з комою)",
+    "csvLabel": "CSV",
     "csvDesc": "Універсальний експорт таблиці. Усі завдання з датами та тривалістю.",
     "mspdiLabel": "MS Project XML",
     "mspdiDesc": "Відкривається в Microsoft Project. Повна робоча структура проєкту.",
     "p6Label": "Primavera P6 XML",
     "p6Desc": "Для Oracle Primavera P6.",
+    "xerLabel": "Primavera P6 XER",
+    "xerDesc": "Для Oracle Primavera P6, як файл .xer.",
+    "experimentalBadge": "Експериментально",
+    "profileHint": "Ваш проєкт зараз використовує профіль {{name}}. Радимо використовувати профіль {{target}} для найкращої сумісності з цим форматом файлу.",
     "ifcLabel": "IFC",
     "ifcDesc": "Стандарт BuildingSMART, у схемі IFC проєкту (за замовчуванням IFC 4.3 ADD2). 4D-зв'язок з BIM-моделями.",
-    "csvShort": "CSV (;)"
+    "csvShort": "CSV"
   },
   "extensions": {
     "title": "Розширення",
@@ -441,5 +487,18 @@
     "redo": "Повторити",
     "zoomIn": "Збільшити",
     "zoomOut": "Зменшити"
+  },
+  "native": {
+    "window": "Вікно",
+    "quit": "Вийти з Open Planner Studio",
+    "about": "Про Open Planner Studio",
+    "services": "Служби",
+    "hide": "Сховати Open Planner Studio",
+    "hideOthers": "Сховати інші",
+    "showAll": "Показати всі",
+    "closeWindow": "Закрити вікно",
+    "cut": "Вирізати",
+    "fullscreen": "Перемкнути повноекранний режим",
+    "bringAllToFront": "Перенести все на передній план"
   }
 }

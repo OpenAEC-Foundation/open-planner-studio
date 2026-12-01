@@ -95,6 +95,135 @@ test('document-plus kiest eerst nieuw of bestaand; annuleren verandert geen docu
   }
   await open(planning);
   await expect.poll(() => state(page).then(s => s.tasks.length)).toBeGreaterThan(0);
+
+  // Slepen en neerzetten (#771): tijdens een sleep met bestanden ligt de laag over het venster; hij
+  // gaat weg bij het verlaten van het venster, na de rusttijd zonder dragover en bij loslaten. Een
+  // onbekend formaat geeft een melding en verandert geen document; met een dialoog open blijven
+  // dialoog en documenten staan; een IFC-bestand opent in een nieuw tabblad. Playwright kan geen
+  // bestand uit het besturingssysteem slepen: dit zijn DragEvents met een echte DataTransfer. Zo'n
+  // DataTransfer negeert `dropEffect`, dus de test kijkt of de app de sleep accepteert
+  // (`preventDefault`, anders opent de browser het bestand zelf) en naar wat er daarna gebeurt.
+  const overlay = page.locator('[data-ops-file-drop-overlay]');
+  const dragged = (name: string, text: string) => page.evaluateHandle(([n, t]) => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([t], n));
+    return transfer;
+  }, [name, text] as const);
+  type Dragged = Awaited<ReturnType<typeof dragged>>;
+  /** Stuur één sleep-event naar `selector`; geeft terug of de app het accepteerde (`preventDefault`). */
+  const fire = (transfer: Dragged, type: string, selector = 'body') => transfer.evaluate((dataTransfer, [t, sel]) => {
+    const event = new DragEvent(t, { bubbles: true, cancelable: true, dataTransfer });
+    document.querySelector(sel)!.dispatchEvent(event);
+    return event.defaultPrevented;
+  }, [type, selector] as const);
+  const dragOverApp = async (transfer: Dragged) => {
+    await fire(transfer, 'dragenter');
+    return fire(transfer, 'dragover');
+  };
+
+  const pdf = await dragged('tekening.pdf', '%PDF-1.7');
+  expect(await dragOverApp(pdf)).toBe(true);
+  await expect(overlay).toBeVisible();
+  await expect(overlay).toContainText('Drop to open');
+  await expect(overlay).toContainText('Project file or import');
+  // Verlaten: een verse dragover vlak ervoor, zodat niet de rusttijd (1,5 s) de laag weghaalt.
+  await fire(pdf, 'dragover', '[data-ops-file-drop-overlay]');
+  await fire(pdf, 'dragleave', '[data-ops-file-drop-overlay]');
+  await expect(overlay).toBeHidden({ timeout: 1000 });
+  // De rusttijd: blijft dragover uit (een gemiste dragleave), dan gaat de laag vanzelf weg.
+  await dragOverApp(pdf);
+  await expect(overlay).toBeVisible();
+  await expect(overlay).toBeHidden({ timeout: 5000 });
+
+  const beforeDrop = await state(page);
+  await dragOverApp(pdf);
+  await expect(overlay).toBeVisible();
+  expect(await fire(pdf, 'drop', '[data-ops-file-drop-overlay]')).toBe(true);
+  await expect(overlay).toBeHidden({ timeout: 1000 });
+  const refused = page.locator('.ops-toast', { hasText: 'Not opened: tekening.pdf. The app only opens IFC, XML, MPP, XER and CSV.' });
+  await expect(refused).toBeVisible();
+  expect((await state(page)).documentIds).toEqual(beforeDrop.documentIds);
+  await refused.locator('[data-ops-toast-close]').click();
+
+  // Met een dialoog open: geen laag. De app accepteert de sleep wel (anders opent de browser het
+  // bestand zelf), en een drop zoals de desktopapp hem dan nog levert, laat dialoog en documenten staan.
+  await page.locator('[data-ops-tabstrip] .ops-tabstrip-add').click();
+  const dialog = page.locator('[data-ops-new-or-open-project-dialog]');
+  await expect(dialog).toBeVisible();
+  const ifc = await dragged('gesleept.ifc', planning);
+  expect(await dragOverApp(ifc)).toBe(true);
+  await expect(overlay).toBeHidden();
+  await fire(ifc, 'drop');
+  const blocked = page.locator('.ops-toast', { hasText: 'Not opened: gesleept.ifc. Close the open dialog first.' });
+  await expect(blocked).toBeVisible();
+  await expect(dialog).toBeVisible();
+  expect((await state(page)).documentIds).toEqual(beforeDrop.documentIds);
+  await blocked.locator('[data-ops-toast-close]').click();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+
+  await dragOverApp(ifc);
+  await expect(overlay).toBeVisible();
+  await fire(ifc, 'drop', '[data-ops-file-drop-overlay]');
+  await expect(overlay).toBeHidden({ timeout: 1000 });
+  await expect.poll(() => state(page).then(s => s.documentIds.length)).toBe(beforeDrop.documentIds.length + 1);
+  const afterDrop = await state(page);
+  expect(afterDrop.activeDocumentId).not.toBe(beforeDrop.activeDocumentId);
+  expect(afterDrop.tasks.length).toBeGreaterThan(0);
+  await expect(page.locator('[data-ops-tabstrip]')).toContainText('gesleept');
+
+  await page.evaluate(async (text) => {
+    window.__OPS__!.store.setState((s) => { s.ui.featureFlags = { ...s.ui.featureFlags, ifcForeignContent: true }; });
+    const root = await navigator.storage.getDirectory();
+    const handle = await root.getFileHandle('kantoor.ifc', { create: true });
+    const writable = await handle.createWritable();
+    await writable.write(text);
+    await writable.close();
+    Object.defineProperty(document, 'featurePolicy', { configurable: true, value: undefined });
+    Object.defineProperty(window, 'showOpenFilePicker', {
+      configurable: true, writable: true,
+      value: async () => [await (await navigator.storage.getDirectory()).getFileHandle('kantoor.ifc')],
+    });
+  }, planning);
+  const openButton = page.locator('button.ribbon-btn').filter({ hasText: /^(Open|Openen)$/ });
+  const tabs = page.locator('[data-ops-tabstrip] [role="tab"]');
+  const tabsBefore = await tabs.count();
+  await openButton.click();
+  await expect(tabs).toHaveCount(tabsBefore + 1);
+  const kantoor = page.locator('[data-ops-tabstrip] [role="tab"]', { hasText: 'kantoor' });
+  await expect(kantoor).toHaveAttribute('aria-selected', 'true');
+  await page.evaluate(() => window.__OPS__!.store.getState().addTask({ name: 'Onopgeslagen in kantoor', manuallyScheduled: true }));
+  const kantoorWork = await page.evaluate(() => window.__OPS__!.store.getState().tasks.map(t => t.name));
+  await page.locator('[data-ops-tabstrip] [role="tab"]', { hasText: 'gesleept' }).click();
+  await expect(kantoor).toHaveAttribute('aria-selected', 'false');
+  await openButton.click();
+  await expect(kantoor).toHaveAttribute('aria-selected', 'true');
+  await expect(tabs).toHaveCount(tabsBefore + 1);
+  const strip = page.locator('[data-ops-changed-on-disk]');
+  await expect(strip).toHaveCount(0);
+  expect(await page.evaluate(() => window.__OPS__!.store.getState().tasks.map(t => t.name))).toEqual(kantoorWork);
+  expect(await page.evaluate(() => window.__OPS__!.store.getState().isDirty)).toBe(true);
+
+  await page.evaluate(async (text) => {
+    const handle = await (await navigator.storage.getDirectory()).getFileHandle('kantoor.ifc');
+    const writable = await handle.createWritable();
+    await writable.write(`${text}\n`);
+    await writable.close();
+  }, planning);
+  await page.locator('[data-ops-tabstrip] [role="tab"]', { hasText: 'gesleept' }).click();
+  await openButton.click();
+  await expect(kantoor).toHaveAttribute('aria-selected', 'true');
+  await expect(tabs).toHaveCount(tabsBefore + 1);
+  await expect(strip).toBeVisible();
+  await expect(strip).toContainText('kantoor.ifc was changed outside this tab. This tab still shows the earlier version. Close this tab and open the file again to see the new version.');
+  await expect(strip.locator('button')).toHaveCount(0);
+  await expect(page.locator('.ops-toast', { hasText: 'was changed outside this tab' })).toHaveCount(0);
+  await page.locator('[data-ops-tabstrip] [role="tab"]', { hasText: 'gesleept' }).click();
+  await expect(strip).toHaveCount(0);
+  await kantoor.click();
+  await expect(strip).toBeVisible();
+  expect(await page.evaluate(() => window.__OPS__!.store.getState().tasks.map(t => t.name))).toEqual(kantoorWork);
+  await page.evaluate(() => window.__OPS__!.store.setState((s) => { s.ui.featureFlags = { ...s.ui.featureFlags, ifcForeignContent: false }; }));
 });
 
 test('Taak toevoegen selecteert, onthult en richt de nieuwe taak zonder zoomwijziging', async ({ page, ops: _ops }) => {
@@ -141,10 +270,72 @@ test('Taak toevoegen selecteert, onthult en richt de nieuwe taak zonder zoomwijz
   await expect(name).toBeFocused();
 
   // Alleen de expliciete inspectiekeuze blijft een verplichte keuring.
-  await page.getByRole('button', { name: 'Milestone ▾', exact: true }).click();
+  // De punthaak achter het label is een icoon (ui.dropdown); de knop zelf herken je aan zijn lint-icoon.
+  await page.locator('.ribbon-btn').filter({ has: page.locator('[data-icon="task.milestone-menu"]') }).click();
   await page.getByRole('button', { name: 'Inspection point (mandatory)', exact: true }).click();
   await expect.poll(() => page.evaluate(() => {
     const t = window.__OPS__!.store.getState().tasks.find(t => t.mandatory);
     return t && [t.isMilestone, t.taskType, t.milestoneKind];
   })).toEqual([true, 'ATTENDANCE', 'FINISH']);
+});
+
+test('Ctrl+S via een handvat uit de bestandskiezer: schrijftoestemming gevraagd, duur gemeten, wijziging staat in het OPFS-bestand', async ({ page, ops: _ops }) => {
+  test.setTimeout(120_000);
+  const model = readFileSync(resolve('tests/fixtures/ifc-foreign/eigen-plus-model.ifc'), 'utf8');
+  await page.evaluate(async (text) => {
+    const store = window.__OPS__!.store;
+    store.getState().setUI({ featureFlags: { ifcForeignContent: true }, foreignChangesQuestion: false });
+    const root = await navigator.storage.getDirectory();
+    const handle = await root.getFileHandle('kiezer.ifc', { create: true });
+    const writable = await handle.createWritable();
+    await writable.write(text);
+    await writable.close();
+    Object.defineProperty(document, 'featurePolicy', { configurable: true, value: undefined });
+    Object.defineProperty(window, 'showOpenFilePicker', {
+      configurable: true, writable: true,
+      value: async () => {
+        const gekozen = await (await navigator.storage.getDirectory()).getFileHandle('kiezer.ifc');
+        (window as unknown as { __gekozenHandvat: FileSystemHandle }).__gekozenHandvat = gekozen;
+        return [gekozen];
+      },
+    });
+  }, model);
+  await page.locator('button.ribbon-btn').filter({ hasText: /^(Open|Openen)$/ }).click();
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().fileHandle?.name ?? null)).toBe('kiezer.ifc');
+
+  await page.evaluate(() => {
+    window.__OPS__!.store.getState().addTask({ name: 'Kiezerwijziging' });
+    const w = window as unknown as {
+      __permissionRequests: { name: string; mode?: string; gekozen: boolean }[];
+      __gekozenHandvat: FileSystemHandle;
+    };
+    w.__permissionRequests = [];
+    const proto = FileSystemHandle.prototype as unknown as {
+      queryPermission: (opts?: FileSystemHandlePermissionDescriptor) => Promise<PermissionState>;
+      requestPermission: (this: FileSystemHandle, opts?: FileSystemHandlePermissionDescriptor) => Promise<PermissionState>;
+    };
+    proto.queryPermission = async () => 'prompt';
+    proto.requestPermission = async function (this: FileSystemHandle, opts?: FileSystemHandlePermissionDescriptor) {
+      const gekozen = await this.isSameEntry(w.__gekozenHandvat);
+      w.__permissionRequests.push({ name: this.name, mode: opts?.mode, gekozen });
+      return gekozen && opts?.mode === 'readwrite' ? 'granted' : 'denied';
+    };
+  });
+  const t0 = Date.now();
+  await page.keyboard.press('Control+s');
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().isDirty)).toBe(false);
+  const duurMs = Date.now() - t0;
+  const requests = await page.evaluate(() => (window as unknown as { __permissionRequests: { name: string; mode?: string; gekozen: boolean }[] }).__permissionRequests);
+  expect(requests.length).toBeGreaterThan(0);
+  expect(requests).toEqual(requests.map(() => ({ name: 'kiezer.ifc', mode: 'readwrite', gekozen: true })));
+  const leesKiezer = () => page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const handle = await root.getFileHandle('kiezer.ifc');
+    const namen: string[] = [];
+    for await (const key of (root as unknown as { keys(): AsyncIterable<string> }).keys()) namen.push(key);
+    return { tekst: new TextDecoder().decode(await (await handle.getFile()).arrayBuffer()), namen };
+  });
+  const saved = await leesKiezer();
+  expect(saved.tekst).toContain('Kiezerwijziging');
+  console.log(`Ctrl+S via kiezer-handvat: ${duurMs} ms, ${requests.length} toestemmingsvraag(en) (${requests.map(r => `${r.name} ${r.mode}`).join(', ')}), OPFS: ${saved.namen.join(', ')}`);
 });

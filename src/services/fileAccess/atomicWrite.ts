@@ -1,42 +1,26 @@
-/**
- * Schrijf-en-vervang voor bestanden die de app zelf in `appDataDir` beheert, en —
- * onderaan — voor de projectbestanden van de gebruiker.
- * `writeTextFile` truncate't het doelbestand vóórdat het schrijft, dus een crash midden in de
- * schrijfactie laat een AFGEKAPT bestand achter. Daarom eerst naar `<naam><tmpSuffix>`, dan
- * `rename` over het doel.
- *
- * Een atomaire schrijf-primitief kent `plugin-fs` niet; `rename` is het beste wat er is. Die mapt
- * op `std::fs::rename`, en binnen dezelfde map (dus gegarandeerd hetzelfde volume) is dat een
- * atomaire vervanging op zowel POSIX als Windows. Na een crash staat er dus óf het complete oude,
- * óf het complete nieuwe bestand — nooit een halve.
- *
- * Wat dit NIET afdekt: er is geen `fsync`/flush in `plugin-fs`, dus bij stroomuitval of een
- * kernel-panic kan de rename op sommige bestandssystemen vóór de data landen. Tegen een app-crash
- * dekt het wel volledig.
- */
-
 import { generateId } from '@/utils/id';
+import { dirnameOf } from '@/utils/filePath';
+import { appLog } from '@/services/debug/appLog';
+import { ByteWriteError } from './byteWrite';
+import { placeFileExclusive, type PlaceFileOutcome } from './placeFileExclusive';
+import type { FileData, RefuseBeforePlace } from './index';
 
-/** De drie bestandsoperaties die de schrijf-en-vervang nodig heeft — injecteerbaar voor tests. */
 export interface AtomicWriteFs {
   writeTextFile(path: string, text: string): Promise<void>;
   rename(from: string, to: string): Promise<void>;
   remove(path: string): Promise<void>;
 }
 
-/** Schrijf `text` naar `tmp` en vervang daarmee `target`. Mislukt de rename, dan wordt het
- *  halffabricaat opgeruimd en de fout doorgegeven; `target` blijft dan onaangeroerd. */
 export async function writeViaTemp(fs: AtomicWriteFs, target: string, tmp: string, text: string): Promise<void> {
   await fs.writeTextFile(tmp, text);
   try {
     await fs.rename(tmp, target);
   } catch (err) {
-    try { await fs.remove(tmp); } catch { /* al weg */ }
+    try { await fs.remove(tmp); } catch { }
     throw err;
   }
 }
 
-/** Tauri-variant: `name` in `dir`, halffabricaat `name + tmpSuffix` in dezelfde map. */
 export async function writeTextFileAtomic(dir: string, name: string, text: string, tmpSuffix = '.tmp'): Promise<void> {
   const fs = await import('@tauri-apps/plugin-fs');
   const { join } = await import('@tauri-apps/api/path');
@@ -48,143 +32,114 @@ export async function writeTextFileAtomic(dir: string, name: string, text: strin
   );
 }
 
-/** Tauri-variant voor binaire inhoud (de content-adressed XER-archiefblob van crashherstel). */
 export async function writeBytesFileAtomic(dir: string, name: string, bytes: Uint8Array, tmpSuffix = '.tmp'): Promise<void> {
   const fs = await import('@tauri-apps/plugin-fs');
   const { join } = await import('@tauri-apps/api/path');
   const target = await join(dir, name);
   const tmp = await join(dir, `${name}${tmpSuffix}`);
-  // Zelfde volgorde als `writeViaTemp`: eerst het halffabricaat, dan de atomaire rename.
   await fs.writeFile(tmp, bytes);
   try {
     await fs.rename(tmp, target);
   } catch (err) {
-    try { await fs.remove(tmp); } catch { /* al weg */ }
+    try { await fs.remove(tmp); } catch { }
     throw err;
   }
 }
 
-// ── Gebruikersbestanden (Opslaan, Opslaan als, automatisch opslaan, export) ──────────────────────
-//
-// Zelfde schrijf-en-vervang, maar voor een bestand dat de GEBRUIKER beheert. Daar gelden drie
-// extra randen die in appDataDir niet spelen:
-//  - scope: de capability geeft schrijfrecht onder `$HOME`; buiten `$HOME` geeft de bestandskiezer
-//    alleen het gekozen bestand zelf vrij, dus een halffabricaat ernaast wordt geweigerd
-//    ("forbidden path"). Dan blijft alleen direct schrijven over.
-//  - links: een rename zet een gewoon bestand op de plek van een symlink (het doel van de link
-//    blijft dan oud), en bij een harde link houdt de andere naam de oude inhoud. Een gelinkt bestand
-//    wordt daarom direct beschreven.
-//  - rechten: de permissiebits van het bestaande bestand worden als aanmaakmode meegegeven (Unix).
-//    De proces-umask kan die verder beperken; dit garandeert geen exact modebehoud. Eigenaar en
-//    ACL's gaan bij een rename wel verloren; dat kan plugin-fs niet overzetten.
-// Mislukt het vervangen zelf (bijv. Windows: het doel is geopend zonder deel-toegang), dan valt de
-// route terug op direct schrijven. Deze terugvallen hebben niet de foutveiligheid van vervangen.
-
-/** Achtervoegsel van het halffabricaat naast een gebruikersbestand. */
 export const USER_FILE_TMP_SUFFIX = '.ops-save.tmp';
 
-/** De bestandsoperaties die `replaceUserFile` nodig heeft — injecteerbaar voor tests. */
+export function userFileTempPath(path: string, id: string = userFileHelperId()): string {
+  return `${userFileDir(path)}save-${id}${USER_FILE_TMP_SUFFIX}`;
+}
+
+export function userFileHelperId(): string {
+  return generateId();
+}
+
+export function userFileDir(path: string): string {
+  return dirnameOf(path);
+}
+
 export interface UserFileFs<D> {
   lstat(path: string): Promise<{ isSymlink: boolean; nlink: number | null; mode: number | null }>;
-  /** Exclusief aanmaken: weigert ieder bestaand bestand, directory of link, ook een dode symlink.
-   *  Alleen een geslaagde aanmaak geeft de aanroeper eigendom voor schrijven en opruimen. */
-  createNew(path: string, mode?: number): Promise<{
-    write(data: D): Promise<void>;
-    close(): Promise<void>;
-  }>;
+  createNew(path: string, data: D, mode?: number): Promise<void>;
   write(path: string, data: D, mode?: number): Promise<void>;
   rename(from: string, to: string): Promise<void>;
   remove(path: string): Promise<void>;
 }
 
-/** Een scope-weigering van plugin-fs (`Error::PathForbidden`, tekst "forbidden path: …"). */
+export class OwnFileWriteError extends Error {
+  constructor(readonly cause: unknown) {
+    super(String(cause instanceof Error ? cause.message : cause));
+    this.name = 'OwnFileWriteError';
+  }
+}
+
 export function isForbiddenPathError(err: unknown): boolean {
   return String(err instanceof Error ? err.message : err).includes('forbidden path');
 }
 
-/** Schrijf eerst via een exclusief aangemaakt, eigen halffabricaat; schrijf- en sluitfouten laten
- *  het doel dan onaangeroerd. Scope, gelinkte doelen en rename-fouten houden de directe terugval.
- *  Dit vergrendelt geen paden tegen latere link-/directorywissels of concurrerende doelwijzigingen. */
-export async function replaceUserFile<D>(fs: UserFileFs<D>, path: string, data: D): Promise<void> {
+export async function replaceUserFile<D>(
+  fs: UserFileFs<D>, path: string, data: D, refuseBeforePlace?: RefuseBeforePlace | null,
+): Promise<boolean> {
+  const refused = () => refuseBeforePlace?.() === true;
   let info: Awaited<ReturnType<UserFileFs<D>['lstat']>> | null = null;
   try {
     info = await fs.lstat(path);
   } catch {
-    // Bestaat nog niet (Opslaan als naar een nieuwe naam) of geen metarecht: geen link bekend.
   }
   if (info && (info.isSymlink || (info.nlink ?? 1) > 1)) {
+    if (refused()) return false;
     await fs.write(path, data);
-    return;
+    return true;
   }
-  // Het oude vaste pad blijft geheel met rust, ook als daar een link of een andere save staat.
-  // Een verse naam voorkomt normale botsingen; createNew beslist, niet de willekeur of een lstat.
-  // Een zelfstandige, korte basename laat ook lange doelnamen toe. Behoud de map letterlijk;
-  // in een absoluut POSIX-pad is een backslash een geldig onderdeel van de bestandsnaam.
-  const windowsPath = /^[a-z]:[\\/]|^\\\\/i.test(path);
-  const lastSeparator = windowsPath ? Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) : path.lastIndexOf('/');
-  const tmp = `${path.slice(0, lastSeparator + 1)}${generateId('save')}${USER_FILE_TMP_SUFFIX}`;
+  const tmp = userFileTempPath(path);
   const mode = info?.mode != null ? info.mode & 0o777 : undefined;
-  let file: Awaited<ReturnType<UserFileFs<D>['createNew']>>;
+  const removeOwnTemp = async () => {
+    try { await fs.remove(tmp); } catch { }
+  };
   try {
-    file = await fs.createNew(tmp, mode);
+    await fs.createNew(tmp, data, mode);
   } catch (err) {
-    // Geen eigendom bij een mislukte aanmaak: niets verwijderen. Ook EEXIST is géén reden om
-    // direct te schrijven (of het bestaande halffabricaat te hergebruiken).
+    if (err instanceof OwnFileWriteError) {
+      await removeOwnTemp();
+      throw err.cause;
+    }
     if (isForbiddenPathError(err)) {
+      if (refused()) return false;
       await fs.write(path, data);
-      return;
+      return true;
     }
     throw err;
   }
-  const removeOwnTemp = async () => {
-    try { await fs.remove(tmp); } catch { /* eigen halffabricaat blijft mogelijk achter */ }
-  };
-  try {
-    await file.write(data);
-  } catch (err) {
-    try { await file.close(); } catch { /* behoud de schrijffout */ }
+  if (refused()) {
     await removeOwnTemp();
-    throw err;
-  }
-  try {
-    await file.close(); // Windows: sluit de handle vóór rename/remove.
-  } catch (err) {
-    await removeOwnTemp();
-    throw err;
+    return false;
   }
   try {
     await fs.rename(tmp, path);
   } catch {
     await removeOwnTemp();
+    if (refused()) return false;
     await fs.write(path, data);
   }
+  return true;
 }
 
 type TauriFs = typeof import('@tauri-apps/plugin-fs');
+export const WRITE_AFTER_CREATE_ERROR = 'failed to write bytes to file at path:';
+type TauriWriteOptions = import('@tauri-apps/plugin-fs').WriteFileOptions;
 
-function tauriUserFileFs<D>(
-  fs: TauriFs, write: (path: string, data: D, options?: { mode: number }) => Promise<void>,
-  encode: (data: D) => Uint8Array,
-): UserFileFs<D> {
+export function tauriUserFileFs<D>(fs: TauriFs, write: (path: string, data: D, options?: TauriWriteOptions) => Promise<void>): UserFileFs<D> {
   return {
     lstat: p => fs.lstat(p),
-    createNew: async (p, mode) => {
-      const file = await fs.open(p, { read: false, write: true, createNew: true, ...(mode === undefined ? {} : { mode }) });
-      return {
-        write: async data => {
-          const bytes = encode(data);
-          let offset = 0;
-          // De vastgelegde Rust-plugin gebruikt File::write, niet write_all: korte writes afmaken.
-          while (offset < bytes.length) {
-            const written = await file.write(bytes.subarray(offset));
-            if (!Number.isInteger(written) || written <= 0 || written > bytes.length - offset) {
-              throw new Error('Incomplete temporary file write');
-            }
-            offset += written;
-          }
-        },
-        close: () => file.close(),
-      };
+    createNew: async (p, data, mode) => {
+      try {
+        await write(p, data, { createNew: true, ...(mode === undefined ? {} : { mode }) });
+      } catch (err) {
+        if (String(err instanceof Error ? err.message : err).startsWith(WRITE_AFTER_CREATE_ERROR)) throw new OwnFileWriteError(err);
+        throw err;
+      }
     },
     write: (p, data, mode) => write(p, data, mode === undefined ? undefined : { mode }),
     rename: (a, b) => fs.rename(a, b),
@@ -192,14 +147,114 @@ function tauriUserFileFs<D>(
   };
 }
 
-/** Tauri: een tekstbestand van de gebruiker veilig vervangen (zie `replaceUserFile`). */
 export async function writeUserTextFileTauri(path: string, text: string): Promise<void> {
-  const fs = await import('@tauri-apps/plugin-fs');
-  await replaceUserFile(tauriUserFileFs<string>(fs, (p, t, o) => fs.writeTextFile(p, t, o), t => new TextEncoder().encode(t)), path, text);
+  await writeUserFileTauri(path, text);
 }
 
-/** Tauri: een binair bestand van de gebruiker (PDF-export) veilig vervangen. */
-export async function writeUserBytesTauri(path: string, bytes: Uint8Array): Promise<void> {
+export async function writeUserFileTauri(path: string, data: FileData, refuseBeforePlace?: RefuseBeforePlace | null): Promise<boolean> {
   const fs = await import('@tauri-apps/plugin-fs');
-  await replaceUserFile(tauriUserFileFs<Uint8Array>(fs, (p, b, o) => fs.writeFile(p, b, o), b => b), path, bytes);
+  return typeof data === 'string'
+    ? replaceUserFile(tauriUserFileFs<string>(fs, (p, t, o) => fs.writeTextFile(p, t, o)), path, data, refuseBeforePlace)
+    : replaceUserFile(tauriUserFileFs<Uint8Array>(fs, (p, b, o) => fs.writeFile(p, b, o)), path, data, refuseBeforePlace);
+}
+
+type NewUserBytesFs = Pick<UserFileFs<Uint8Array>, 'createNew' | 'remove'> & {
+  place(from: string, to: string): Promise<PlaceFileOutcome>;
+};
+
+export const NEW_NAME_LOG_CHANNEL = 'nieuweNaam';
+const logWay = (path: string, way: string) => appLog.emit('event', NEW_NAME_LOG_CHANNEL, `${path}: ${way}`);
+
+async function removeQuietly(fs: Pick<UserFileFs<Uint8Array>, 'remove'>, path: string): Promise<void> {
+  try { await fs.remove(path); } catch { }
+}
+
+export async function createOwnTemp(
+  fs: Pick<UserFileFs<Uint8Array>, 'createNew' | 'remove'>, tmp: string, bytes: Uint8Array, mode?: number,
+): Promise<{ failed: null } | { failed: 'forbidden' | 'write'; cause: unknown }> {
+  try {
+    await fs.createNew(tmp, bytes, mode);
+    return { failed: null };
+  } catch (error) {
+    if (error instanceof OwnFileWriteError) {
+      await removeQuietly(fs, tmp);
+      return { failed: 'write', cause: error.cause };
+    }
+    return { failed: isForbiddenPathError(error) ? 'forbidden' : 'write', cause: error };
+  }
+}
+
+export async function writeNewUserBytes(
+  fs: NewUserBytesFs, path: string, bytes: Uint8Array, refuseBeforePlace?: RefuseBeforePlace | null,
+): Promise<boolean> {
+  const tmp = userFileTempPath(path);
+  const removeOwnTemp = () => removeQuietly(fs, tmp);
+  const stopped = () => {
+    if (refuseBeforePlace?.() !== true) return false;
+    logWay(path, 'niet geplaatst (gestopt vóór de plaatsing)');
+    return true;
+  };
+  const directly = async (why: string) => {
+    if (stopped()) return false;
+    await createNewDirectly(fs, path, bytes, why);
+    return true;
+  };
+  const created = await createOwnTemp(fs, tmp, bytes);
+  if (created.failed === 'forbidden') return directly('forbidden path');
+  if (created.failed) throw new ByteWriteError('write', created.cause);
+  if (stopped()) {
+    await removeOwnTemp();
+    return false;
+  }
+  const outcome = await fs.place(tmp, path);
+  switch (outcome.code) {
+    case 'placed':
+      logWay(path, 'geplaatst (placed)');
+      return true;
+    case 'dir-not-synced':
+      logWay(path, 'geplaatst (dir-not-synced)');
+      console.warn(`Opgeslagen, maar de map is niet vastgelegd: ${outcome.message}`);
+      return true;
+    case 'target-exists':
+      logWay(path, 'niet geplaatst (target-exists)');
+      await removeOwnTemp();
+      throw new ByteWriteError('create-new');
+    case 'unsupported':
+      await removeOwnTemp();
+      return directly('unsupported');
+    case 'refused':
+      if (outcome.reason === 'scope') {
+        await removeOwnTemp();
+        return directly('refused/scope');
+      }
+      logWay(path, `niet geplaatst (refused/${outcome.reason})`);
+      if (outcome.reason !== 'not-regular-file') await removeOwnTemp();
+      throw new ByteWriteError('write', new Error(`place_file_exclusive: refused (${outcome.reason})`));
+    case 'source-changed':
+      logWay(path, 'niet geplaatst (source-changed)');
+      throw new ByteWriteError('source-changed');
+    case 'io':
+      logWay(path, 'niet geplaatst (io)');
+      await removeOwnTemp();
+      throw new ByteWriteError('write', new Error(outcome.message));
+  }
+}
+
+async function createNewDirectly(fs: Pick<NewUserBytesFs, 'createNew' | 'remove'>, path: string, bytes: Uint8Array, why: string): Promise<void> {
+  logWay(path, `directe aanmaak (${why})`);
+  try {
+    await fs.createNew(path, bytes);
+  } catch (error) {
+    if (!(error instanceof OwnFileWriteError)) throw new ByteWriteError('create-new', error);
+    try { await fs.remove(path); } catch { }
+    throw new ByteWriteError('write', error.cause);
+  }
+}
+
+export async function writeNewUserBytesTauri(path: string, bytes: Uint8Array, refuseBeforePlace?: RefuseBeforePlace | null): Promise<boolean> {
+  const fs = await import('@tauri-apps/plugin-fs');
+  return writeNewUserBytes({
+    ...tauriUserFileFs<Uint8Array>(fs, (p, b, o) => fs.writeFile(p, b, o)),
+    place: placeFileExclusive,
+  }, path, bytes, refuseBeforePlace);
 }

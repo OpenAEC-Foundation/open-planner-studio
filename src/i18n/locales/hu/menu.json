@@ -24,6 +24,8 @@
     "undo": "Visszavonás",
     "redo": "Megismétlés",
     "delete": "Törlés",
+    "dissolve": "Dissolve",
+    "dissolveTitle": "Dissolve: törli a kijelölt tevékenységeket, és minden elődöt összekapcsol minden utóddal (befejezés-kezdés, késleltetés nélkül)",
     "undoTitle": "Visszavonás (Ctrl+Z)",
     "redoTitle": "Megismétlés (Ctrl+Y)",
     "deleteTitle": "Kijelölés törlése (Delete)",
@@ -140,6 +142,7 @@
     "histogram": "Hisztogram",
     "toggleHistogram": "Hisztogram",
     "warningsPanel": "Figyelmeztetések panel",
+    "scheduleShiftPanel": "Eltolások",
     "prevResource": "Előző",
     "nextResource": "Következő",
     "leveling": "Kiegyenlítés",
@@ -150,8 +153,10 @@
     "overallocationCount_other": "{{count}} erőforrás",
     "overallocationNone": "Nincs",
     "baselines": "Alaptervek és előrehaladás",
+    "barsGroup": "Sávok",
     "manageBaselines": "Alapterv kezelése…",
     "statusDate": "Állapotdátum",
+    "statusDateValue": "Állapotdátum: {{date}}",
     "statusDateClear": "Állapotdátum törlése",
     "statusDateTime": "Az állapotdátum időpontja",
     "statusDateTimeLater": "Későbbi idő",
@@ -160,6 +165,11 @@
     "progressModeRetained": "Retained Logic",
     "progressModeOverride": "Progress Override",
     "toggleBaselineOverlay": "Alapterv-átfedés",
+    "baselineMenu": "Megjelenítés a Gantt-ban",
+    "baselineMenuOpen": "Alaptervek kiválasztása a Gantt-diagramhoz",
+    "baselineMenuActive": "aktív",
+    "baselineMenuHint": "Egyszerre legfeljebb 3. Válassza ki az aktív alaptervet a „Alaptervek kezelése” menüpontban választhatja ki.",
+    "baselineMenuEmpty": "Még nincs alapterv. Mentsen egyet a „Alaptervek kezelése” menüpontban.",
     "toggleProgressLine": "Előrehaladási vonal",
     "toggleStatusDateLine": "Állapotdátum-vonal",
     "year": "Év",
@@ -189,9 +199,14 @@
     "splitTaskOnHint": "Megszakítás-mód bekapcsolása; kattintson ezután arra a sávra, ahol a szünet kezdődik",
     "splitTaskOffHint": "Megszakítás-mód kikapcsolása",
     "ganttOnlyHint": "Csak akkor érhető el, ha a Gantt-diagram látható",
+    "taskListOnlyHint": "Csak akkor érhető el, ha a tevékenységtáblázat látszik",
     "relationLinkSelected": "Kijelöltek összekapcsolása",
-    "relationLinkSelectedHint": "Az első kijelölés lesz az előd; a második kijelölés lesz az utód (FS, késleltetés 0)",
-    "relationSelectExactlyTwo": "Válasszon ki pontosan két tevékenységet",
+    "relationLinkSelectedHint": "Összekapcsolja a tevékenységeket a lista sorrendjében: minden tevékenység a következő előde lesz (FS, késleltetés 0)",
+    "relationSelectAtLeastTwo": "Válasszon ki legalább két tevékenységet",
+    "relationSelectionHidden": "Nem minden kiválasztott tevékenység látszik (szűrő vagy összecsukott fázis)",
+    "relationChainOrderUnclear": "A kiválasztott tevékenységek sorrendje nincs rögzítve: egy tevékenység egy másik előtt és után is áll (csoportosítás), vagy két mérföldkő egy összecsukott sorozatot oszt meg",
+    "relationAssignPredecessorsHint": "Válassza ki ehhez a tevékenységhez az elődöket egy kereshető listából, típussal és késleltetéssel",
+    "relationAssignSuccessorsHint": "Válassza ki ehhez a tevékenységhez az utódokat egy kereshető listából, típussal és késleltetéssel",
     "relationAddExternal": "Projektközi kapcsolat hozzáadása…",
     "relationAddExternalHint": "Adjon hozzá egy projektközi előd vagy utód kapcsolatot a kijelölt tevékenységhez",
     "relationSelectOne": "Válasszon ki pontosan egy tevékenységet",
@@ -203,14 +218,18 @@
     "columnsHintGoToTable": "Válassza ki a Táblázat nézet oszlopait — a Táblázat lapon jelenik meg",
     "toggleResourceAccent": "Erőforrás-kiemelés",
     "toggleFloatBand": "Tartalékidő-sáv",
+    "toggleBarDates": "Dátumok a sávok mellett",
     "screenColors": "Sávszínek",
     "screenColors_critical": "Kritikus út",
     "screenColors_auto": "Tevékenységenként — automatikus",
     "screenColors_category": "Kategória szerint",
+    "screenColorsNearCritical": "Közel kritikus",
     "screenColorsMissingField": "Ez a mező nem létezik ebben a projektben. Átmenetileg a munkanem van használatban.",
     "screenColorsHint": "Ha nem a Kritikus út szerint színez, piros szegély jelöli a kritikus utat.",
     "addLayout": "Elrendezés létrehozása",
-    "toggleRelations": "Kapcsolatvonalak"
+    "toggleRelations": "Kapcsolatvonalak",
+    "relationFindDependents": "Függő projektek keresése…",
+    "relationFindDependentsHint": "Mappa keresése olyan projektekért, amelyek külső kapcsolattal kötődnek ehhez az ütemtervhez."
   },
   "ifc": {
     "title": "IFC-szerkesztő",
@@ -228,6 +247,10 @@
     "company": "Cég",
     "startDate": "Kezdési dátum",
     "endDate": "Befejezési dátum",
+    "defaultWorkRule": "Alapértelmezett tevékenységtípus",
+    "defaultWorkRuleHint": "A(z) „Projektalapbeállítás” értékre állított tevékenységek ezt a választást követik. A saját tevékenységtípussal rendelkező tevékenységek megtartják a választásukat.",
+    "anchorsFromOpenDocuments": "Horgonyok átvétele a megnyitott dokumentumokból",
+    "anchorsFromOpenDocumentsHint": "Ha egy forrásprojekt nem mentett módosításokkal van megnyitva, a horgonyok abból a megnyitott dokumentumból származnak. Alapértelmezés szerint ki van kapcsolva.",
     "calc": {
       "title": "Számítás",
       "subtitle": "Ütemezési beállítások ehhez a projekthez — a fájlban tárolódnak, nem az alkalmazásban.",
@@ -266,7 +289,8 @@
       "label": "IFC-séma mentéskor",
       "optionIfc4x3": "IFC 4.3",
       "optionIfc4x3Add2": "IFC 4.3 ADD2 (alapértelmezett)",
-      "optionIfc4": "IFC4"
+      "optionIfc4": "IFC4",
+      "foreignLocked": "A fájl más programhoz tartozó adatokat tartalmaz, ezért az eredeti fejléc sémája megmarad."
     }
   },
   "newProject": {
@@ -274,7 +298,23 @@
     "template": "Fázissablon",
     "tmplEmpty": "Üres",
     "tmplWoningbouw": "Lakóépítés",
-    "tmplUtiliteit": "Nem lakó célú építés / felújítás"
+    "tmplUtiliteit": "Nem lakó célú építés / felújítás",
+    "phase": {
+      "siteGroundwork": "Építési terület & földmunka",
+      "foundation": "Alapozás",
+      "shell": "Nyers szerkezet / váz",
+      "roof": "Tető",
+      "facadeFitOut": "Homlokzat & kiépítés",
+      "services": "Épületgépészet (MEP)",
+      "finishes": "Befejező munkák",
+      "handover": "Átadás",
+      "demolitionStripOut": "Bontás & kibontás",
+      "groundworkFoundation": "Földmunka & alapozás",
+      "mainStructure": "Főtartószerkezet",
+      "facadeRoof": "Homlokzat & tető",
+      "fitOut": "Belső kiépítés",
+      "commissioning": "Beszabályozás & tesztelés"
+    }
   },
   "status": {
     "tasks": "Tevékenységek:",
@@ -286,6 +326,8 @@
     "scale": "Lépték:",
     "zoom": "Nagyítás: {{level}} px/nap",
     "unsaved": "Nincs mentve",
+    "saving": "Mentés…",
+    "saved": "Mentve {{time}}",
     "scheduleStale": "Elavult — újraszámítsa (F5)"
   },
   "backstage": {
@@ -300,11 +342,14 @@
     "recentTitle": "Legutóbbi projektek",
     "recentSubtitle": "Kattintson a megnyitáshoz.",
     "recentEmpty": "Még nincs legutóbb megnyitott projekt.",
+    "recentLoading": "Legutóbbi fájlok betöltése…",
+    "recentUnavailable": "Ez a böngésző nem tudja újra megnyitni a korábban megnyitott helyi fájlokat a „Legutóbbi” listából. Használja a „Megnyitás” parancsot a projektfájl újbóli kiválasztásához.",
     "recentOnSite": "Helyszínen",
     "examples": "Példák",
     "examplesTitle": "Példaprojektek",
     "examplesSubtitle": "Mellékelt építési ütemezések. Kattintson az új lapon való megnyitáshoz.",
     "examplesLoading": "Példák betöltése…",
+    "loading": "Betöltés…",
     "examplesEmpty": "Nincs elérhető példa.",
     "examplesError": "A példákat nem lehetett betölteni.",
     "examplesShowcaseHeading": "Teljes bemutató-ütemezések",
@@ -313,7 +358,7 @@
     "exportTitle": "Exportálás",
     "exportSubtitle": "Válasszon formátumot. A projekt át lesz alakítva és mentve lesz.",
     "progressImportCardTitle": "Előrehaladás frissítése táblázatból",
-    "progressImportCardDesc": "Olvassa be a visszaküldött CSV- vagy XLSX-táblázatot, és frissítse az elkészültséget, a tényleges kezdést és a tényleges befejezést.",
+    "progressImportCardDesc": "Olvassa be a visszaküldött Excel-táblázatot (.xlsx), és frissítse az elkészültséget, a tényleges kezdést és a tényleges befejezést.",
     "printTitle": "Nyomtatás",
     "printSubtitle": "Nyissa meg a jelentésnézetet a nyomtatási előnézethez és a beállításokhoz.",
     "openPrintPreview": "Nyomtatási előnézet megnyitása",
@@ -349,9 +394,14 @@
     "helpTutorialStep": "Oktatóanyag {{number}} / {{total}}",
     "helpTutorialsEmpty": "Még nincs oktatóanyag telepítve. Ezeket bővítményként telepítheti a katalógusból.",
     "helpTutorialsInstall": "Oktatóanyagok telepítése",
-    "helpDraft": "vázlat"
+    "helpDraft": "vázlat",
+    "helpCopyPrompt": "Prompt másolása",
+    "helpPromptCopied": "Másolva. Illessze most be a promptot a Claude-ba.",
+    "helpPromptCopyFailed": "Nem sikerült a másolás. Jelölje ki lent a szöveget, és másolja ki maga."
   },
   "export": {
+    "progressFileSuffix": "előrehaladás",
+    "libraryFileSuffix": "erőforrástár",
     "progressXlsxLabel": "Előrehaladási lap (Excel)",
     "progressXlsxDesc": "Egyszerű lap, csak ezekkel: azonosító, WBS, név, dátumok és elkészültség — rögzített oszlopszélességgel, zárolt mezőkkel és dátumellenőrzéssel.",
     "progressXlsxShort": "Előrehaladás (Excel)",
@@ -365,28 +415,24 @@
     "progressXlsxNotes": {
       "completion": "kitöltendő: 0–100, tizedes számok is megadhatók",
       "actualStart": "kitöltendő: tényleges kezdés (dátumként)",
-      "actualFinish": "kitöltendő: tényleges befejezés (dátumként)"
-    },
-    "progressCsvLabel": "Előrehaladási lap (CSV)",
-    "progressCsvDesc": "Ugyanaz az egyszerű előrehaladási lap sima szövegként — azoknak, akik inkább CSV-vel dolgoznak.",
-    "progressCsvShort": "Előrehaladás (CSV)",
-    "progressCsvNotes": {
+      "actualFinish": "kitöltendő: tényleges befejezés (dátumként)",
       "readOnly": "ne módosítsa",
       "plannedReadOnly": "tervezett, ne módosítsa",
-      "completion": "kitöltendő: 0–100, egész számok",
-      "actualStart": "kitöltendő: tényleges kezdés (nn-hh-éééé)",
-      "actualFinish": "kitöltendő: tényleges befejezés (nn-hh-éééé)",
       "summaryRow": "— összefoglaló tevékenység: ne töltse ki"
     },
-    "csvLabel": "CSV (pontosvesszővel tagolt)",
+    "csvLabel": "CSV",
     "csvDesc": "Általános táblázat-export. Az összes tevékenység dátumokkal és időtartamokkal.",
     "mspdiLabel": "MS Project XML",
     "mspdiDesc": "Megnyitható a Microsoft Project-ben. Teljes WBS-szerkezet.",
     "p6Label": "Primavera P6 XML",
     "p6Desc": "Oracle Primavera P6-hoz.",
+    "xerLabel": "Primavera P6 XER",
+    "xerDesc": "Oracle Primavera P6-hoz, .xer fájlként.",
+    "experimentalBadge": "Kísérleti",
+    "profileHint": "A projekt jelenleg a {{name}} profillal számol. Ehhez a fájlformátumhoz a legjobb kompatibilitás érdekében a {{target}} profil használatát javasoljuk.",
     "ifcLabel": "IFC",
     "ifcDesc": "BuildingSMART-szabvány, a projekt IFC-sémájában (alapértelmezés: IFC 4.3 ADD2). 4D-összekapcsolás BIM-modellekkel.",
-    "csvShort": "CSV (;)"
+    "csvShort": "CSV"
   },
   "extensions": {
     "title": "Bővítmények",
@@ -437,5 +483,18 @@
     "redo": "Megismétlés",
     "zoomIn": "Nagyítás",
     "zoomOut": "Kicsinyítés"
+  },
+  "native": {
+    "window": "Ablak",
+    "quit": "Kilépés: Open Planner Studio",
+    "about": "Az Open Planner Studio névjegye",
+    "services": "Szolgáltatások",
+    "hide": "Open Planner Studio elrejtése",
+    "hideOthers": "Többi elrejtése",
+    "showAll": "Összes megjelenítése",
+    "closeWindow": "Ablak bezárása",
+    "cut": "Kivágás",
+    "fullscreen": "Teljes képernyő váltása",
+    "bringAllToFront": "Összes előtérbe hozása"
   }
 }

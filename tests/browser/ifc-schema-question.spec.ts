@@ -162,3 +162,110 @@ function readRecoverySnapshot(page: Page, needle: string): Promise<string | null
     };
   }), needle);
 }
+
+// Andere beginstand dan de schemavraag: planning zonder de oorspronkelijke modelbytes.
+// De fixture mag de herstel-/backupstand zetten; de vraag, toetsen en opslag blijven echte bediening.
+test('Ontbrekend gebouwmodel: Opslaan als vraagt bewust doorgaan, Annuleren heeft de beginfocus',
+  async ({ page, ops: _ops }) => {
+    const model = readFileSync(join(process.cwd(), 'tests/fixtures/ifc-foreign/eigen-plus-model.ifc'), 'utf8');
+    let downloads = 0;
+    page.on('download', () => { downloads++; });
+    for (const entry of ['herstel', 'backup'] as const) {
+      await page.evaluate(async ({ model, entry }) => {
+        const store = window.__OPS__!.store;
+        store.getState().setUI({ featureFlags: { ifcForeignContent: true } });
+        await store.getState().openOpenedFile({ name: 'met-gebouwmodel.ifc', content: '', bytes: new TextEncoder().encode(model), ref: null });
+        store.getState().addTask({ name: 'Planning zonder gevonden gebouwmodel' });
+        const inputPath = '/src/state/ifcSaveInput.ts';
+        const writerPath = '/src/services/ifc/ifcWriter.ts';
+        const markPath = '/src/services/ifc/foreign/foreignSourceMark.ts';
+        const { buildWriteIFCInput } = await import(/* @vite-ignore */ inputPath);
+        const { writeIFC } = await import(/* @vite-ignore */ writerPath);
+        const { foreignSourceBackupRecord, foreignSourceTargetOf } = await import(/* @vite-ignore */ markPath);
+        const state = store.getState();
+        const text = writeIFC({ ...buildWriteIFCInput(state, 'planOnly'), recoveryForeignSource: foreignSourceBackupRecord(state.foreignSourceMark) });
+        if (entry === 'backup') await state.openOpenedFile({ name: 'backup.ifc', content: '', bytes: new TextEncoder().encode(text), ref: null });
+        else {
+          const recoveryPath = '/src/state/readRecoveryDocument.ts';
+          const { readRecoveryDocument } = await import(/* @vite-ignore */ recoveryPath);
+          const restored = await readRecoveryDocument({ id: 'hersteld', filePath: null, isDirty: true, datesAsRecorded: false,
+            ifc: text, foreignSource: foreignSourceTargetOf(state.foreignSourceMark) }, new Map(), true);
+          state.restoreDocuments([restored], 'hersteld');
+        }
+      }, { model, entry });
+      const dialog = page.locator('[data-ops-plan-only-question="missingSourceSaveAs"]');
+      const before = downloads;
+      await page.keyboard.press('Control+s');
+      await expect(dialog).toHaveCount(0);
+      for (const cancel of ['Enter', 'Escape', 'klik'] as const) {
+        await page.keyboard.press('Control+Shift+s');
+        await expect(dialog).toBeVisible();
+        await expect(dialog.getByRole('button', { name: /^(Cancel|Annuleren)$/ })).toBeFocused();
+        // Terwijl de vraag wacht blijven globale opslag- en documentacties stil.
+        await page.keyboard.press('Control+s');
+        await expect(dialog).toBeVisible();
+        if (cancel === 'klik') await dialog.getByRole('button', { name: /^(Cancel|Annuleren)$/ }).click();
+        else await page.keyboard.press(cancel);
+        await expect(dialog).toHaveCount(0);
+        expect(downloads).toBe(before);
+        expect(await page.evaluate(() => window.__OPS__!.store.getState().foreignSourceMark?.sourceMissing)).toBe(true);
+      }
+      await page.keyboard.press('Control+Shift+s');
+      await expect(dialog).toBeVisible();
+      const download = page.waitForEvent('download');
+      const proceed = dialog.getByRole('button', { name: /^(Continue|Doorgaan)$/ });
+      if (entry === 'herstel') await proceed.click();
+      else {
+        // Toetsenbord: vanaf Annuleren via de sluitknop naar Doorgaan (de focus blijft in de dialoog), dan Enter.
+        await page.keyboard.press('Tab');
+        await page.keyboard.press('Tab');
+        await expect(proceed).toBeFocused();
+        await page.keyboard.press('Enter');
+      }
+      const text = await readFile((await (await download).path())!, 'utf8');
+      await expect(dialog).toHaveCount(0);
+      expect(text).toContain('Planning zonder gevonden gebouwmodel');
+      expect(text).not.toContain('IFCWALL(');
+      expect(text).not.toContain('OPS_RecoveryForeignSource');
+      expect(await page.evaluate(() => window.__OPS__!.store.getState().foreignSourceMark?.sourceMissing)).toBe(false);
+    }
+  });
+
+test('Vreemd deel: de schema-keuze in Projectinstellingen staat uit en toont de bronkop; opslaan zonder schemavraag houdt IFC4', async ({ page, ops: _ops }) => {
+  test.setTimeout(120_000);
+  const model = readFileSync(join(process.cwd(), 'tests/fixtures/ifc-foreign/model-ifc4.ifc'), 'utf8');
+  await page.evaluate(async (text) => {
+    const store = window.__OPS__!.store;
+    store.getState().setUI({ featureFlags: { ifcForeignContent: true }, foreignChangesQuestion: false });
+    await store.getState().openOpenedFile({ name: 'model-ifc4.ifc', content: '', bytes: new TextEncoder().encode(text), ref: null });
+  }, model);
+  await expect.poll(() => state(page).then(s => s.filePath)).toBe('model-ifc4.ifc');
+  const schemaVelden = () => page.evaluate(() => {
+    const s = window.__OPS__!.store.getState();
+    return [s.project.ifcSchema ?? null, s.project.ifcSchemaUnconfirmed ?? null, s.ifcSource?.schemaName ?? null];
+  });
+  const voor = await schemaVelden();
+  expect(voor[2]).toBe('IFC4');
+
+  await page.getByRole('button', { name: /^(File|Bestand)$/ }).first().click();
+  await page.locator('.backstage-sidebar').getByRole('button', { name: /^(Project settings|Projectinstellingen)$/ }).click();
+  const schemaVeld = page.locator('[data-ops-project-ifc-schema]');
+  await expect(schemaVeld).toBeVisible();
+  const kiezer = schemaVeld.getByRole('button', { name: /^(IFC schema when saving|IFC-schema bij opslaan)$/ });
+  await expect(kiezer).toBeDisabled();
+  await expect(kiezer).toHaveText(/^IFC4$/);
+  await expect(schemaVeld).toContainText(/(gegevens van een ander programma|data from another application)/);
+
+  await page.locator('[data-ops-project-name]').fill('Vergrendeld schema');
+  await page.locator('[data-ops-project-info-actions]').getByRole('button', { name: /^(Apply|Toepassen)$/ }).click();
+  await expect.poll(() => state(page).then(s => s.name)).toBe('Vergrendeld schema');
+  expect((await schemaVelden()).slice(0, 2)).toEqual(voor.slice(0, 2));
+
+  const download = page.waitForEvent('download', { timeout: 20_000 }).catch(() => null);
+  await page.keyboard.press('Control+s');
+  const dl = await download;
+  await expect(question(page)).toHaveCount(0);
+  expect((await schemaVelden()).slice(0, 2)).toEqual(voor.slice(0, 2));
+  expect(dl, 'Ctrl+S schrijft het bestand met het vreemde deel').not.toBeNull();
+  expect(fileSchema(await readFile((await dl!.path())!, 'utf8'))).toBe('IFC4');
+});

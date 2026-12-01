@@ -17,16 +17,17 @@ Download the latest installer for your platform from the
 
 - **Windows** — the signed `.exe` installer.
 - **macOS** — the universal `.dmg` (Apple Silicon and Intel).
-- **Linux** — an AppImage, a `.deb`, an `.rpm`, or a `.snap` package. Arch Linux users can use the
-  `open-planner-studio-bin` AUR package. AppImage launches add a menu entry and icon for your user.
+- **Linux** — an AppImage, a `.deb`, an `.rpm`, or a `.snap` package. AppImage launches add a menu entry and icon for your user.
 
-For Claude Desktop, install the release's `.mcpb` extension and enter the connection details from
-the running app's MCP tab. See [Connecting an MCP client](docs://howto-ai-assistent-koppelen).
+For **v2026.47.0**, the `.snap` file is available from the [GitHub release assets](https://github.com/OpenAEC-Foundation/open-planner-studio/releases/tag/v2026.47.0). This version is **not yet available in the Snap Store**; store publication is waiting for renewed publishing credentials.
+
+For Claude Desktop, install the release's `.mcpb` extension and choose a working folder. It works with
+the running app and without it. See [Connecting an MCP client](docs://howto-ai-assistent-koppelen).
 
 ## Automatic updates
 
-The desktop app checks for updates on startup and can install them in place. Snap and AUR
-installations use snapd and pacman respectively; the in-app updater steps aside for both. AppImage
+The desktop app checks for updates on startup and can install them in place. Snap
+installations use snapd; the in-app updater steps aside. AppImage
 and `.deb` installations use the in-app updater.
 
 ## Build from source

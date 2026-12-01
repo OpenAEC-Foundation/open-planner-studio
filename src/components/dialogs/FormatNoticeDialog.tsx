@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { BookOpen, CircleCheck, CircleMinus, Save } from 'lucide-react';
+import { Icon } from '@/components/icons';
 import { useAppStore } from '@/state/appStore';
 import { Dialog, DialogHeader } from '@/components/common/Dialog';
 import { openHelpArticleGuarded } from '@/components/common/HelpButton';
@@ -15,7 +15,6 @@ import {
   XER_IMPORT_HELP_ARTICLE_ID,
 } from '@/state/helpArticles';
 
-/** "Lees meer" per formaat: de eigen gids voor .xer en .mpp, anders het kopje in de formatenreferentie. */
 const HELP_ARTICLE: Record<FormatNoticeKind, string> = {
   xer: XER_IMPORT_HELP_ARTICLE_ID,
   mpp: MPP_TIMEPHASED_HELP_ARTICLE_ID,
@@ -24,14 +23,6 @@ const HELP_ARTICLE: Record<FormatNoticeKind, string> = {
   csv: FORMAT_NOTICE_CSV_HELP_ARTICLE_ID,
 };
 
-/**
- * Uitleg na het openen van een ander formaat dan IFC (eigenaarsbesluit 2026-10-12): wat de app
- * overnam (groen), wat niet of beperkt (amber) en hoe opslaan en terugschrijven werken (blauw), met
- * "Lees meer" en "Niet meer tonen voor <formaat>". Rendert op `ui.pendingFormatNotice`; App mount hem
- * met `key={kind}`, zodat het vinkje bij elke nieuwe uitleg leeg begint. Het project staat er al
- * achter: sluiten (knop, kruisje of Escape) zet alleen het vinkje door. Geen backdrop-sluiten: het
- * vinkje is invoer (regel in `Dialog.tsx`, `check-dialog-backdrop.ts`).
- */
 export function FormatNoticeDialog({ kind }: { kind: FormatNoticeKind }) {
   const { t } = useTranslation('common');
   const [dontShowAgain, setDontShowAgain] = useState(false);
@@ -44,7 +35,6 @@ export function FormatNoticeDialog({ kind }: { kind: FormatNoticeKind }) {
     }
     useAppStore.getState().setUI({ pendingFormatNotice: null });
   };
-  // Eerst sluiten, dan Help openen: anders opent Help áchter de dialoog.
   const readMore = () => { close(); openHelpArticleGuarded(HELP_ARTICLE[kind]); };
 
   return (
@@ -59,15 +49,15 @@ export function FormatNoticeDialog({ kind }: { kind: FormatNoticeKind }) {
 
       <div className="flex-1 overflow-y-auto px-4 pb-4 pt-2 flex flex-col">
         <div className="ops-note ops-note--success !text-body text-text-primary" data-ops-format-notice-kept>
-          <CircleCheck size={14} aria-hidden />
+          <Icon id="status.success" size={14} aria-hidden />
           <span>{t(`formatNotice.formats.${kind}.kept`)}</span>
         </div>
         <div className="ops-note ops-note--warning !text-body text-text-primary" data-ops-format-notice-limited>
-          <CircleMinus size={14} aria-hidden />
+          <Icon id="status.warning" size={14} aria-hidden />
           <span>{t(`formatNotice.formats.${kind}.limited`)}</span>
         </div>
         <div className="ops-note ops-note--info !text-body text-text-primary" data-ops-format-notice-save>
-          <Save size={14} aria-hidden />
+          <Icon id="file.save" size={14} aria-hidden />
           <span>{t(`formatNotice.formats.${kind}.save`)}</span>
         </div>
         <button
@@ -76,7 +66,7 @@ export function FormatNoticeDialog({ kind }: { kind: FormatNoticeKind }) {
           className="mt-3 self-start inline-flex items-center gap-1 text-small leading-4 text-accent hover:underline"
           data-ops-format-notice-read-more
         >
-          <BookOpen size={13} aria-hidden />
+          <Icon id="ui.help" size={13} aria-hidden className="text-text-secondary" />
           {t('formatNotice.readMore')}
         </button>
       </div>

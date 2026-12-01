@@ -1,21 +1,26 @@
-// Register, veilige defaults en opslag. Klikken, toetsen en herladen staan in settings-tabs.spec.ts.
 import './domStub';
 import { FEATURE_FLAGS, isFeatureEnabled, parseFeatureFlagValues } from '@/utils/featureFlags';
 import { loadAllSettings } from '@/utils/settingsRegistry';
 import { saveExperimentalSettingsVisible, saveFeatureFlags } from '@/utils/settingsStore';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 const ok = (condition: boolean, message: string) => { if (!condition) diffs.push(message); };
 
+for (const flag of FEATURE_FLAGS) {
+  ok(!('hidden' in flag), `flag ${flag.id} heeft geen verborgen-veld`);
+  ok(!isFeatureEnabled({}, flag.id), `flag ${flag.id}: standaard uit`);
+}
+
 FEATURE_FLAGS.push(
-  { id: 'voorbeeld', nameKey: 'settings.experimentalSection', writesNewIfcData: false },
-  { id: 'nieuwe-ifc', nameKey: 'settings.version', writesNewIfcData: true },
+  { id: 'voorbeeld', nameKey: 'settings.experimentalSection', writesNewIfcData: false, texts: [] },
+  { id: 'nieuwe-ifc', nameKey: 'settings.version', writesNewIfcData: true, texts: [] },
 );
 ok(!isFeatureEnabled({}, 'voorbeeld'), 'ontbrekend is uit');
 ok(!isFeatureEnabled({ voorbeeld: false }, 'voorbeeld'), 'expliciet uit blijft uit');
 ok(isFeatureEnabled({ voorbeeld: true }, 'voorbeeld'), 'expliciet aan werkt voor een geregistreerde flag');
 ok(!isFeatureEnabled({ onbekend: true }, 'onbekend'), 'bewaarde onbekende ids activeren geen functie');
-ok(!isFeatureEnabled({ 'nieuwe-ifc': true }, 'nieuwe-ifc'), 'nieuwe IFC-data blijft uit, ook met een bewaarde true');
+ok(isFeatureEnabled({ 'nieuwe-ifc': true }, 'nieuwe-ifc'), 'ook nieuwe IFC-data volgt de bewaarde keuze');
 ok(!isFeatureEnabled(Object.create({ voorbeeld: true }) as Record<string, boolean>, 'voorbeeld'), 'geërfde waarden activeren geen functie');
 
 for (const invalid of [undefined, null, true, 1, 'true', [], ['voorbeeld']]) {
@@ -30,7 +35,7 @@ await saveFeatureFlags({ voorbeeld: true, 'nieuwe-ifc': true });
 const visible = await loadAllSettings();
 ok(visible.experimentalSettingsVisible === true, 'zichtbaarheid laadt via het instellingenregister');
 ok(isFeatureEnabled(visible.featureFlags ?? {}, 'voorbeeld'), 'de flagkeuze laadt via het instellingenregister');
-ok(!isFeatureEnabled(visible.featureFlags ?? {}, 'nieuwe-ifc'), 'IFC-flag blijft na laden ontoegankelijk');
+ok(isFeatureEnabled(visible.featureFlags ?? {}, 'nieuwe-ifc'), 'IFC-flag blijft na laden aan');
 
 await saveExperimentalSettingsVisible(false);
 const hidden = await loadAllSettings();
@@ -44,3 +49,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log('OK  feature-flags: alle checks groen');
+checkVoltooid();

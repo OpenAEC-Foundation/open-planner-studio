@@ -31,7 +31,8 @@ de `verify:i18n`-poort. De overige scripts draaien via hun npm-script in de kete
 
 | script | npm-script | doet |
 |---|---|---|
-| `verify-parts.mjs` | `.github/workflows/ci.yml` (job `verify`) | verdeelt de stappen van `npm run verify` — rechtstreeks gelezen uit `package.json` — over de parallelle CI-delen; een niet-ingedeelde stap valt in `static`. `--list` toont de indeling, `--check-ci` eist dat de CI-matrix elk deel draait en dat de browsershards samen precies `1/n` … `n/n` zijn |
+| `verify-parts.mjs` | `.github/workflows/ci.yml` (jobs `verify` en `browser`) | verdeelt de stappen van `npm run verify` — rechtstreeks gelezen uit `package.json` — over de parallelle CI-delen; een niet-ingedeelde stap valt in `static`. `--list` toont de indeling, `--check-ci` eist dat `ci.yml` elk deel in een matrix heeft en dat de browsershards samen precies `1/n` … `n/n` zijn |
+| `planning-pool.mjs` | `tests/planning/run.sh` (volledige run), `.github/workflows/ci.yml` (job `test`) | voert het plan van `run.sh` parallel uit, met eigen log en `TMPDIR` per proces; `run --shard=k/n` draait één deel, `count` controleert of elke run uit `tests/planning/expected-checks.txt` precies één keer gedraaid heeft |
 | `i18n-diff.mjs` | `verify:i18n` | ontbrekende vertaalsleutels t.o.v. `nl`, met CLDR-pluralcategorieën. Fout: een gat in `en`, of een halve meervoudsfamilie in welke taal ook. Rapport (exit 0, één regel per taal; `--verbose` noemt de sleutels): een sleutel die in een andere taal helemaal ontbreekt (besluit B5) |
 | `verify-i18n-keys.mjs` | `verify:i18n` | geen cast (`as 'a.b'`) op een vertaalsleutel in `src/`: zo'n cast zet de typecheck van die sleutel uit (`as const` mag); bewezen door `tests/planning/check-i18n-keys.ts` |
 | `i18n-fmt.ts` | `verify:i18n` (met `--check`) en `npm run i18n:fmt` (schrijven) | de vaste opmaak van alle 112 locale-bestanden: één sleutel per regel, volgorde van `nl`, meervoudsfamilies in CLDR-volgorde |
@@ -44,12 +45,13 @@ de `verify:i18n`-poort. De overige scripts draaien via hun npm-script in de kete
 | `verify-gantt-boundaries.mjs` | `verify:gantt-boundaries` | de eigendomsgrenzen van Gantt-shell, coordinators, renderers en taakraster; `--root` voor `tests/planning/check-gantt-boundaries.ts` |
 | `lib/ts-imports.mjs` | de twee grenspoorten hierboven | hun gedeelde AST-steiger: bronbestanden verzamelen, parsen, `@/`-/relatieve imports naar een modulepad vertalen, runtimebindings van een importclause |
 | `lib/agent-skills-check.ts` | `verify:docs` (poort 9), `tests/mcp/cases-planning-guide.ts` | pure toetsen op de agent-skills: frontmatter (`name` = mapnaam, niet-lege `description`), `.gitignore` deelt elke skill, geen wees in `.claude/skills/` |
-| `lib/agent-guide-coupling.ts` | `verify:docs` (poort 11), `tests/mcp/cases-planning-guide.ts` | de koppeltabel principe-van-`gids-goed-plannen` (nl, en) ↔ sectie van de agentgids, plus de pure toets erop (ook het mutatiebewijs in de MCP-suite) |
+| `lib/agent-guide-links.ts` | `verify:docs` (poort 11), `tests/mcp/cases-planning-guide.ts` | de pure toets dat de agentgids `public/agent/planning-guide.md` geen `docs://`-, `examples://`- of `project://`-links bevat (ook het mutatiebewijs in de MCP-suite) |
 | `lib/docs-structure.ts` | `verify:docs`, de docs-straat | contract C1 van de vertaalstraat: secties (`splitSections`), `sectionHash`, `structureOf`/`structureHash` en de mini-Markdown-subset (`subsetErrors`); puur, alleen `node:crypto`, geen `@/` |
 | `lib/docs-translations.ts` | `verify:docs` (poort 12) | de optionele docstalen: `index.json` ↔ bestanden, indextitel = H1, subset en structuur tegen `i18n/docs-sources/<taal>.json` zijn fouten; ontbrekend, verouderd, wees en een onbekende link zijn een rapport |
-| `verify-docs.ts` | `verify:docs` | de in-app gidsen in `public/docs/`: manifest v2 (`kind`, `draft`, `aliases`), nl en en verplicht (de andere taalmappen via poort 12), manifest-dekking, weesbestanden, `docs://`/`examples://`-links (incl. `#anker`), afbeeldingen (alt-tekst, bestand bestaat), of de inhoud binnen de mini-Markdown-subset blijft, en (poort 10) of elk artikel-id uit `src/state/helpArticles.ts` en de release-hoogtepunten bestaat; bewaakt daarnaast dat elke skill onder `public/skills/<naam>/SKILL.md` byte-identiek in `.claude/skills/<naam>/` staat (poort 9) en dat elk principe van `gids-goed-plannen` (nl én en) via de koppeltabel in `scripts/lib/agent-guide-coupling.ts` een tegenhanger heeft in de agentgids `public/agent/planning-guide.md` (poort 11) |
+| `verify-docs.ts` | `verify:docs` | de in-app gidsen in `public/docs/`: manifest v2 (`kind`, `draft`, `aliases`), nl en en verplicht (de andere taalmappen via poort 12), manifest-dekking, weesbestanden, `docs://`/`examples://`-links (incl. `#anker`), afbeeldingen (alt-tekst, bestand bestaat), of de inhoud binnen de mini-Markdown-subset blijft, en (poort 10) of elk artikel-id uit `src/state/helpArticles.ts` en de release-hoogtepunten bestaat; bewaakt daarnaast dat elke skill onder `public/skills/<naam>/SKILL.md` byte-identiek in `.claude/skills/<naam>/` staat (poort 9) en dat de agentgids `public/agent/planning-guide.md` bestaat en alleen volledige URL's gebruikt (poort 11, `scripts/lib/agent-guide-links.ts`) |
 | `verify-examples.ts` | `verify:examples` | de gebundelde voorbeeldprojecten laden en rekenen door zoals verwacht |
 | `verify-conventions.mjs` | `verify:conventions` | AST-poort van de rekenprofielen (ook aangeroepen door `tests/planning/check-conventions-boundary.ts`): de motor (`src/engine/` plus de motorhelper `src/utils/p6SuspendResume.ts`) leest geen bronformaat (`p6Source`/`importFormat`/`readFormat`/`xerSourceProjectId`/`xerSourceArchive`/`xerImportMetadata`, ook via string-index, `in` of destructuring; geen lezer-, `formatRegistry`- of `xerSourceArchive`-imports en geen niet-letterlijke dynamische imports); opties-sleutels alleen uit het register (`convention('…')` in `CONVENTIONS` plus de projectopties uit `interface SchedulingOptions`): een onbekende of niet-letterlijke sleutel op een opties-object, `Reflect.get`/`Object.keys|values|entries` op een opties-object (ook via hernoemde imports, type-aliassen en `import('…')`-typen), een registerconventie die in geen vanuit `solveProject.ts` bereikbaar bestand gelezen wordt, en een ongepind herkomstveld (`p6…`/`xer…`/`mpp…`/`msp…`/`mpx…` dat geen eigen lid op `this` of op een in hetzelfde bestand gedeclareerd object is) zijn rood (Fable-critreview PR #169, bevinding 4 + critreview 2e ronde). Grens: syntactisch, dus een opties-object dat via een helper in een ander bestand onder een neutrale naam binnenkomt, of een waarde die al als `any` binnenkomt, ziet de poort niet; herkomst-datagates (ook via destructuring en `in`) gepind in `verify-conventions.datagates.json`, alleen omlaag (`--write-baseline` herpint, alleen als alles groen is). Een optionele `verify-conventions.allowlist.json` kan overgangscode tijdelijk vrijstellen (alleen namen, alleen bestaande bestanden, reden met de overgangsmarkering); in de eindstand bestaat hij niet |
+| `verify-comments.mjs` | `verify:comments` | keurt nieuw commentaar in code af: elke commentaarregel in een gewijzigd bestand moet al op de basiscommit staan (lokaal de merge-base met `origin/main`, in CI de eerste ouder van de merge-commit, die het script zelf ophaalt; `VERIFY_COMMENTS_BASE` kiest een andere, nodig in een ondiepe lokale checkout); op een push naar `main` meldt hij alleen. Ook: `--list <pad>` (de commentaarblokken als JSON), `--stats [pad]` (aantallen en regelwinst), `--strip <pad>` (haalt alle blokken van het pad weg, laat JSDoc met een tag die het gereedschap leest en elk blok dat een licentie of copyright noemt voor de hand en weigert als de code verandert) |
 | `verify-core-package.mjs` | `verify:core-package` | bouwt het kernpakket in een tijdelijke map, `npm pack`, installeert de tarball in een kopie van `headless/consumer-example/`, draait het voorbeeld (verwachte uitkomst voor `examples/01-grachtenpand-amsterdam.ifc`, herberekend IFC, foutcode) en typecheckt een TypeScript-consument tegen de declaraties. Zie `docs/headless-kern.md` |
 
 ## Vertaalstraat (`npm run translate`)
@@ -57,16 +59,17 @@ de `verify:i18n`-poort. De overige scripts draaien via hun npm-script in de kete
 Termbase, UI- en docsvertaling door kleine Haiku-agents per werkpakket; ontwerp
 `docs/superpowers/specs/2026-10-09-vertaalstraat-design.md`. Logica in pure modules (getoetst in
 `tests/planning/check-translate-*.ts`), I/O alleen in `cli.ts`. Werkmap `build/translate/` en cache
-`build/cache/` staan in `.gitignore`.
+`build/cache/` staan in `.gitignore`. Kleinere keuzes in de code: `docs/adr/0600-vertaalstraat-keuzes-in-de-code.md`.
 
 | script | aangeroepen door | doet |
 |---|---|---|
-| `translate/cli.ts` | `npm run translate -- <commando>` | `validate-termbase`, `concepts-candidates`, `concepts-merge`, `terms-lookup <taal>`, `apply-terms <taal>`, `prepare ui <taal> [--missing\|--stale\|--all\|--avoid [--stale]\|--keys <bestand>]`, `bundle-check`, `apply ui <taal>`, `apply-findings <taal> <bestand>`, `packages ui\|docs <taal…> [--red]` (open pakketten als JSON, invoer voor `translate/workflows/`), `status [taal] [--strict]`, `prepare docs <taal> [--missing\|--stale\|--ids a,b] [--max-words N]`, `apply docs <taal>`, `check-docs <taal> [id…]` (pakketpoort op gepubliceerde artikelen; zonder id's worden verouderde artikelen apart gemeld, met genoemde id's is een verouderd artikel rood), `rename-doc <oud> <nieuw>`, `remove-doc <id>`, `docs-budget <taal…>`, `docs-literal`; `status --strict` is de releasepoort `npm run verify:translations` (exit 1 bij elke ontbrekende, verouderde of hashloze UI-vertaling of termbasefout; achterlopende docs worden alleen gemeld, besluit 2026-10-12). `apply ui` keurt elk pakket ook tegen de huidige nl en de taal. `prepare` legt per pakketbestand een zegel (sha-256) vast in `build/translate-seal/<taal>.json`, buiten de map van de agents; `apply` en `packages --red` keuren een pakket rood dat daarna veranderde. `terms-lookup` verzegelt ook `terms-NN.json`; `apply-terms` weigert ontbrekende/gewijzigde zegels en controleert bij een blinde-controle-uitkomst zowel het bronpakket als de koppeltabel vóór iedere write. Oude onverzegelde termenpakketten moeten opnieuw worden gegenereerd |
+| `translate/cli.ts` | `npm run translate -- <commando>` | `validate-termbase`, `concepts-candidates`, `concepts-merge`, `terms-lookup <taal>`, `apply-terms <taal>`, `prepare ui <taal> [--missing\|--stale\|--open\|--all\|--avoid [--stale]\|--keys <bestand>] [--only <bestand>]` (`--open` = ontbrekend en verouderd samen; `--only` = doorsnede met een sleutellijst), `bundle-check`, `apply ui <taal>`, `apply-findings <taal> <bestand>`, `packages ui\|docs <taal…> [--red]` (open pakketten als JSON, invoer voor `translate/workflows/`; `packages ui … --bundle <tekens>` geeft bundels per taal), `settled --out <bestand>` (de nl-sleutels die af zijn: 48 uur ongewijzigd op main, niet van een feature flag) en `night-guard <BASE>` (exit 1 als main na BASE de selectie-invoer raakte; skill `nachtvertalingen`), `status [taal] [--strict]`, `prepare docs <taal> [--missing\|--stale\|--ids a,b] [--max-words N]`, `apply docs <taal>`, `check-docs <taal> [id…]` (pakketpoort op gepubliceerde artikelen; zonder id's worden verouderde artikelen apart gemeld, met genoemde id's is een verouderd artikel rood), `rename-doc <oud> <nieuw>`, `remove-doc <id>`, `docs-budget <taal…>`, `docs-literal`; `status --strict` is de releasepoort `npm run verify:translations` (exit 1 bij elke ontbrekende, verouderde of hashloze UI-vertaling of termbasefout; achterlopende docs worden alleen gemeld, besluit 2026-10-12). `apply ui` keurt elk pakket ook tegen de huidige nl en de taal. `prepare` legt per pakketbestand een zegel (sha-256) vast in `build/translate-seal/<taal>.json`, buiten de map van de agents; `apply` en `packages --red` keuren een pakket rood dat daarna veranderde. `terms-lookup` verzegelt ook `terms-NN.json`; `apply-terms` weigert ontbrekende/gewijzigde zegels en controleert bij een blinde-controle-uitkomst zowel het bronpakket als de koppeltabel vóór iedere write. Oude onverzegelde termenpakketten moeten opnieuw worden gegenereerd |
 | `translate/workflows/*.js` | de Workflow-tool (skills `update-ui-lang`, `update-docs-lang`) | `stations.js` (vertalen → nalezen → herstellen per pakket, Haiku), `docs-spotcheck.js` (steekproef, Sonnet), `docs-spotcheck-fix.js` (herstel na de steekproef, Haiku) |
 | `translate/check.ts` | gebundeld tot `build/translate/check.mjs` (door `prepare`, `terms-lookup`, `concepts-candidates`) | de poort die een agent zelf draait: `node build/translate/check.mjs <pakket>`; zelfstandig, zonder `node_modules`. Staat `<pakket>.src.md` ernaast, dan is het een docs-pakket en leest hij `<pakket>.out.md` |
 | `translate/gates.ts` | `check.ts`, `apply.ts`, `cli.ts` | de harde en zachte poorten (§7) en de schema's van concepten-, termen- en blinde-controle-uitvoer; `checkDocs` (per sectie: opbouw, subset, dubbele kop, labels a/b/c, inline code behalve display, cijfers alleen ASCII, geen "getal + punt" vooraan, tokens/keep; zacht: termen, avoid als los woord, lengte) en `checkDocsArticle` (het samengevoegde artikel) |
 | `translate/docs.ts` | `cli.ts`, `gates.ts` | docs-straat: labelkaart uit de en-UI (a: UI-label, b: patroon met `{{…}}`, c: `i18n/docs-literal.json`), pakketten per artikel of per reeks hele `##`-secties (±2.500 woorden), `--stale` per sectie gekoppeld op inhoud (en-hash of label-hash veranderd, `previous` erbij), samenvoegen, `public/docs/<taal>/index.json` (C2), `i18n/docs-sources/<taal>.json` (C3), status en releasegaten. Secties en hashes uit `lib/docs-structure.ts` (C1) |
-| `translate/ui.ts`, `apply.ts` | `cli.ts`, `i18n-add.ts` | UI-pakketten (`--missing`, `--stale`, `--avoid`, `--keys`), samenvoegen (alleen groen), bron-hashes `i18n/ui-sources/<taal>.json`, status |
+| `translate/night.ts` | `cli.ts` | de nachtvertaling: welke nl-eenheden af zijn (momentopnames van first-parent main, `FeatureFlag.texts`), `night-guard` en bundelen; git via een meegegeven functie, getoetst in `check-translate-night.ts` |
+| `translate/ui.ts`, `apply.ts` | `cli.ts`, `i18n-add.ts` | UI-pakketten (`--missing`, `--stale`, `--open`, `--only`, `--avoid`, `--keys`), samenvoegen (alleen groen), bron-hashes `i18n/ui-sources/<taal>.json`, status |
 | `translate/findings.ts` | `cli.ts` | `apply-findings`: een lijst `[{ "key": "ns:pad", "fix": … }]` per regel door de harde poorten en dan in de locale; een rode of onleesbare regel wordt overgeslagen en gemeld (exit 1); bron-hashes blijven staan, want nl veranderde niet |
 | `translate/termbase.ts`, `tbx.ts`, `candidates.ts`, `common.ts` | `cli.ts` | termbase-schema en samenvoegen, Microsoft-terminologie (TBX, map `OPS_MSTERMS_DIR`, standaard `build/cache/msterms`), kandidaat-termen |
 | `translate/prompts/*.md` | de orkestrator | de vaste opdrachten voor de agents (Engels); plekhouders in `prompts/README.md` |
@@ -146,7 +149,7 @@ Taak-, fase-, resource-, kalender- en baselinenamen zijn vertaald; de data is ve
   app-checkout, omdat het de store en motor van de app nodig heeft. Ze staan bewust niet in
   `public/examples/` of het voorbeeldenmanifest.
 - `-- --report` drukt per stand de einddatum, de kritieke taken en per taak start, einde en speling
-  af: de getallen voor de tutorialtekst. Ze staan ook als commentaarblok bovenin `tutorial-project.ts`.
+  af: de getallen voor de tutorialtekst.
 - Het project ligt op een vast jaar (start ma 7 juni 2027, bouwvak regio Midden 2027), omdat de tekst
   letterlijke datums noemt. Feestdagen en bouwvak komen uit de feestdagengenerator van de app.
 - Elke stand asserteert tijdens het bouwen zijn beoogde effect (bijv. de bouwvak verschuift de
@@ -536,7 +539,7 @@ PNG's boven 150 KiB worden met ffmpeg verkleind; de demo gebruikt 8 beelden per 
 | `browser-shards.mjs` | `run-browser-tests.mjs` (`--duration-shard`); unit-test `tests/dev-server/browser-shards.test.mjs` | verdeelt de browserspecs op gemeten duur (`tests/browser/spec-durations.json`, langste eerst naar de lichtste shard) over de CI-shards; elke spec in precies één shard, ook zonder meting; `node scripts/browser-shards.mjs 4` toont de indeling, `--update "<bron>" <joblogs>` ververst de duren uit de CI-logs van een groene run |
 | `browser-test-server.mjs` | `webServer.command` in `playwright.config.ts`; `tests/dev-server/integration.sh` | leest `OPS_BROWSER_TEST_PORT` (moet in de browserbaan liggen), claimt het guard-slot voor die poort en start Vite op `127.0.0.1` (Playwright pollt bewust IPv4); geeft het slot bij afsluiten weer vrij |
 
-## Nulmeting grote planningen (niet in `verify`, niet in CI)
+## Nulmeting grote planningen
 
 `npm run measure:large-plans` → `measure-large-plans.mjs`, met `measure-large-plans-data.ts` (via
 `run-ts.mjs`) voor de datasets. Meet de prestaties bij 1.000, 5.000 en 10.000 activiteiten (#405 deel 2.4):
@@ -549,12 +552,31 @@ Node- en Chromiumversie vast en schrijft één JSON-bestand (standaard
 `--sizes 1000,5000,10000`, `--repeats 3`, `--out PAD`, `--dist BESTAANDE-BUILD`, `--headed`,
 `--skip fase,…` (`interaction`, `f5`, `level`, `autosave`, `recovery`, `save`; zonder `level` is er geen
 wijziging, dus dan mislukken autosave en herstel), `--step-timeout-s 900`. Exit 1 als een fase mislukt of een
-time-out geeft. Het script stelt
+time-out geeft. Bij scrollen en zoomen telt per wielstap de tijd van de wielgebeurtenis tot het einde van de
+eerste Gantt-tekening die begint nadat dát wiel de viewport (zoom, scrollX, scrollY) in de store veranderde; een
+eerdere, nog lopende tekening telt niet mee. Het wiel komt om beurten op acht fasen van het frame
+(een rAF plus 0/8 tot 7/8 frame). De JSON geeft daarnaast wiel → nieuwe viewport (`wheelToViewportMedianMs`),
+de mediaan per kwart frame (`frameMedianPhaseQ1Ms`…`Q4Ms`) en per stap de fase en de tijden (`wheelSteps`). Het script stelt
 geen doelen of drempels. De nulmeting staat in `docs/superpowers/evidence/nulmeting-grote-planningen.md`.
+
+Met `--format ifc|ifcx`, `--model none|MB` en `--flags ifcForeignContent,ifcx` gebruikt de proef
+schrijfbare Chromium-bestanden. Een lege lijst laat beide schakelaars uit. De proef wijzigt een taaknaam
+vóór Ctrl+S, een tick van Automatisch opslaan, Opslaan als en crashherstel. Na elke bestandsschrijf opent
+dezelfde productbuild de opgeslagen bytes of download in een verse browsercontext. Buiten de timer toetst
+de proef het aantal taken en de nieuwe naam op dezelfde taak-ID. Bij een ingebed IFC-model telt hij de wanden en vloeren.
+Bij IFCX opent hij eerst het bijbehorende modelbestand en controleert hij of de planning die bron op
+naam en SHA-256 terugvindt. Crashherstel telt zodra de laatste bewerking in de herstelde planning staat.
+
+De handmatige workflow `perf-804-voor-na.yml` bouwt de historische en de huidige productrevisie met hun
+eigen lockfile. Op dezelfde runner wisselt hij de scenario’s per herhaling af. Het artefact bevat de
+ruwe waarnemingen in `meting.json` en de medianen, spreiding, verhoudingen en fouten in `tabel.md`.
+Scenario F meet eerst het losse IFCX-model en daarna de IFCX-planning, beide vanaf de bestandskeuze
+tot de eerste voltooide Gantt-tekening na het laden. De tabel toont beide deeltijden. Voor F/E20
+deelt hij de mediaan van de som per herhaling door de mediaan voor het IFC-bestand met ingebed model.
 
 ## Handmatige hulpmiddelen (geen aanroeper)
 
-Deze vijf worden door geen npm-script, workflow, ander script of test aangeroepen; ze zijn alleen met
+Deze zes worden door geen npm-script, workflow, ander script of test aangeroepen; ze zijn alleen met
 de hand te draaien (en worden genoemd in bewijsdocumenten onder `docs/superpowers/evidence/`, of in
 het geval van `ops-test-client.mjs` nergens). Daarmee wijken ze af van de regel bovenaan.
 
@@ -564,6 +586,7 @@ het geval van `ops-test-client.mjs` nergens). Daarmee wijken ze af van de regel 
 | `bench-task-grid-product.mjs` | `node scripts/bench-task-grid-product.mjs --url URL --fixture PAD [--label NAAM] [--revision HASH] [--warmups 2] [--runs 9] [--tasks 10000] [--out PAD]` | productmeting van de klik op de linttab **Tabel** in een draaiende dev-build (hij heeft `window.__OPS__` nodig): serveert de IFC-fixture lokaal, start headless `/usr/bin/google-chrome` (hard pad) via CDP en rapporteert medianen als JSON. Zie `docs/superpowers/evidence/tabel-overhaul-performance.md` |
 | `verify-task-grid-spreadsheet.mjs` | `node scripts/verify-task-grid-spreadsheet.mjs <absoluut-soffice-pad>` | klembordcontract van het taakraster tegen een echte spreadsheet: bouwt TSV met de productie-serializer, laat LibreOffice Calc die naar XLSX en terug converteren en controleert met de productieparser dat alle cellen (incl. OPS-EXT/1-suffix) exact terugkomen. Vereist LibreOffice |
 | `ifc-schema-table.py` | `source <venv met ifcopenshell>/bin/activate; python -I scripts/ifc-schema-table.py > tests/planning/ifcSchemaTable.ts` | leidt de attribuut- en enumtabellen per IFC-schema (IFC4X3_ADD2, IFC4X3, IFC4) af voor de poort `tests/planning/check-ifc-schema.ts`. CI draait geen Python: draai het met de hand opnieuw na een nieuwe writer-entiteit (zie `docs/ifc-round-trip.md`) |
+| `measure-report-paper.mjs` | `node scripts/measure-report-paper.mjs --url URL [--out PAD]` | snelheid van het Rapport-tabblad (#817) in een draaiende dev-build (hij heeft `window.__OPS__` nodig): maakt zo nodig het plan van 5000 taken met `measure-large-plans-data.ts` in `qa/report-paper/`, loopt in headless Chromium één vaste route (sprongen, zoom, kolom erbij en weg, A2 ↔ A3, Speling) en meet per handeling van het klik-event tot het eerste frame met het nieuwe papier; JSON naar `qa/report-paper/snelheid-<commit>.json`. Methode en uitkomst: `docs/superpowers/specs/2026-11-07-rapport-tabblad-bevindingen.md` |
 | `ops-test-client.mjs` | `node scripts/ops-test-client.mjs <ops-test-map> '<json-opdracht met id>'` | stuurt één opdracht naar het dev-only Tauri-testkanaal van `src/utils/devBridge.ts` (`<appDataDir>/ops-test/cmd.json`, atomair geschreven) en wacht maximaal 15 s op een `res.json` met hetzelfde id; exit 0 bij `ok: true`. Werkt alleen tegen een draaiende `npm run tauri:dev` |
 
 ## Platformbouw (OpenAEC-app op Frappe)
@@ -577,7 +600,7 @@ npm run build:platform -- --base /assets/openaec/planner/
 
 | script | npm-script | doet |
 |---|---|---|
-| `build-platform.mjs` | `npm run build:platform` | eist `--base /pad/` (begint en eindigt met `/`; anders exit 2 met een voorbeeld), draait `tsc` zoals `npm run build`, en bouwt dan `vite build --mode platform --base <pad>`. De modus `platform` leest `.env.platform` (bouwvlag `VITE_OPS_PLATFORM=1`, zie `src/utils/buildFlags.ts`: geen demo-start, geen extensies, geen AI-modus), zet `build.manifest` aan en schrijft naar `dist-platform/` (met `dist-platform/.vite/manifest.json`). `OPS_DEV_INSTANCE` wordt gewist, zodat geen dev-slug in de bundel komt. De gewone `npm run build` blijft ongewijzigd |
+| `build-platform.mjs` | `npm run build:platform` | eist `--base /pad/` (begint en eindigt met `/`) of `--base ./` (relatief, #818); anders exit 2 met een voorbeeld, draait `tsc` zoals `npm run build`, en bouwt dan `vite build --mode platform --base <pad>`. De modus `platform` leest `.env.platform` (bouwvlag `VITE_OPS_PLATFORM=1`, zie `src/utils/buildFlags.ts`: geen demo-start, geen extensies, geen AI-modus), zet `build.manifest` aan en schrijft naar `dist-platform/` (met `dist-platform/.vite/manifest.json`). Daarna schrijft `export-mcp-tools.ts` de tooldefinities voor de assistent van de site naar `dist-platform/mcp-tools.json`. `OPS_DEV_INSTANCE` wordt gewist, zodat geen dev-slug in de bundel komt. De gewone `npm run build` blijft ongewijzigd |
 
 Getest door `tests/browser/platform-build.spec.ts` (draait in `npm run test:browser`): die bouwt één
 keer met `--base /tools/planner/` en laadt de app vanaf dat subpad.
@@ -589,13 +612,15 @@ Let op in Git Bash op Windows: die zet een argument als `/pad/` om naar een Wind
 | script | npm-script | doet |
 |---|---|---|
 | `build-core.mjs` | `npm run build:core` | bundelt `src/core/index.ts` met esbuild tot één ESM-bestand voor Node 22 in `dist-core/` (of `--out <map>`), met typedeclaraties (`ts.transpileDeclaration`, alleen `index.d.ts` en `api.d.ts`, die niet naar interne modules mogen wijzen), een gegenereerde `package.json` (versie en licentie uit de root), de eigen licentieteksten en `THIRD-PARTY-NOTICES.md` (per meegebundeld pakket uit de metafile: naam, versie en volledige licentietekst; zonder licentiebestand faalt de bouw). Faalt als React, Tauri, `src/state/appStore.ts`, UI-componenten of de i18n-UI-config in de bundel komen. Publiceert niets. Zie `docs/headless-kern.md` |
-| `build-mcpb.mjs` | `npm run build:mcpb` | bouwt de Claude Desktop-bundel uit `integrations/claude-desktop/` in `dist-mcpb/` (of `--out <map>`): de doorstuurserver (`src/main.ts` + `src/proxy.ts`) met esbuild tot één geminificeerd ESM-bestand voor Node 18 (`bundle/server/index.mjs`), het manifest, het app-icoon (`src-tauri/icons/512x512.png`), `LICENSE`, `LICENSE.GPL` en `THIRD-PARTY-NOTICES.md` (via `lib/third-party-notices.mjs`, dezelfde helper als `build-core.mjs`), en zipt dat met de ZIP-schrijver van de app tot `open-planner-studio-<versie>.mcpb`. Faalt als de manifestversie of -licentie afwijkt van `package.json` of als app-code (`src/`) in de server komt. Test: `tests/mcp/cases-mcpb.ts`; schemacontrole met `mcpb validate` in `.github/workflows/mcpb.yml`. Zie `docs/mcp-verificatie.md` |
+| `build-mcpb.mjs` | `npm run build:mcpb` | bouwt de Claude Desktop-bundel uit `integrations/claude-desktop/` in `dist-mcpb/` (of `--out <map>`): het schakelstuk (`src/main.ts` + `src/proxy.ts` en de modules ernaast) met esbuild tot één geminificeerd ESM-bestand voor Node 18 (`bundle/server/index.mjs`), de headless server via `build-mcp-server.mjs` (`bundle/server/headless.mjs`, ongewijzigd), het manifest, het app-icoon (`src-tauri/icons/512x512.png`), `LICENSE`, `LICENSE.GPL` en `THIRD-PARTY-NOTICES.md` (via `lib/third-party-notices.mjs`, dezelfde helper als `build-core.mjs`), en zipt dat met de ZIP-schrijver van de app tot `open-planner-studio-<versie>.mcpb`. Faalt als de manifestversie of -licentie afwijkt van `package.json`, als de headless bouw faalt, of als app-code (`src/`, behalve `discoveryContract.ts`) in het schakelstuk komt. Test: `tests/mcp/cases-mcpb.ts`; schemacontrole met `mcpb validate` in `.github/workflows/mcpb.yml`. Zie `docs/mcp-verificatie.md` |
 
 ## Release en publicatie
 
 | script | aangeroepen door | doet |
 |---|---|---|
 | `bump-version.js` | `npm run bump [JJJJ.W.N]` | zonder argument: ISO-weekjaar/week van vandaag + hoogste volgnummer uit actuele origin-tags (`git ls-remote --tags origin 'v*'`) en de huidige versie plus 1 (of `.0` als beide ontbreken in die week). Ontbrekende/onbereikbare origin stopt zonder schrijven; geen lokale terugval; expliciet: schema en downgrade bewaken. Synct app, npm-lockfile, Cargo + eigen lockpakket, beide headless-pakketten, OpenAPI-documentversie, Snap en het manifest van de Claude Desktop-bundel. Kernbouw erft de appversie. `OPS_BUMP_DATE=JJJJ-MM-DD` of functieargumenten voor datum/tags in tests; `--check JJJJ.W.N` controleert alle velden tegen de releasetag zonder schrijven. Tests: `tests/dev-server/bump-version.test.mjs` (onderdeel van `npm test`). |
+| `release-ci-check.mjs` | `.github/workflows/release.yml` (gate), het releasescript en de skill `browsertests-repareren` | leest met `gh api` of de `ci.yml`-pushrun op precies deze commit groen is en of de laatste browserrun op main sinds de laatste vrijdag 22:00 Nederlandse tijd groen is, op een voorouder of deze commit zelf. Poging 1 en de huidige conclusie moeten groen zijn; een run met overgeslagen browserjobs is geen browserrun. Met `--browser` alleen die browsercontrole, voor de release-skill en de reparatie. De laatste regel noemt de beoordeelde run (`BROWSERRUN=<id>`). Elke stop geeft `::error::` en exit 1, ook een fout of lege uitvoer van `gh` |
+| `release/run.mjs` | de `release`-skill (de release-thread op aia09-mp50, maandag 07:00) | de vaste stappen van de wekelijkse release in vaste volgorde, alleen met de bestaande hulpmiddelen: browsercontrole, de vorige tag afronden, kandidaat, bump, teksten via één `claude -p`-tekstagent, PR, cijfers, squashmerge, poorten, tag, uitlevering, wiki en website. Herstartbaar: elke stap kijkt eerst op GitHub of hij al af is. De laatste regel is `RELEASE-KLAAR`, `RELEASE-STOP <code>: <reden>` (exit 2), `RELEASE-TAAK <code>` (exit 3) of, met `--droog`, `RELEASE-DROOG <stap>`. Tests: `tests/dev-server/release-run.test.mjs` |
 | `release-notes.mjs` | `.github/workflows/release.yml` (twee plekken) | `docs/release-notes/v<versie>.md` → `--format=body` voor de GitHub-releasepagina, `--format=notes` (platte tekst) voor het `notes`-veld in `latest.json` |
 | `release-highlights.mjs` | `npm run verify:release-highlights` en `.github/workflows/release.yml` (met de tagversie) | start de getypeerde releasehighlight-verifier: eist één volledig versieblok met alle 28 UI-locales (blokken van vóór 2026.10.0: de 14 oorspronkelijke), één primary en vier secondary-kaarten zonder gidslink, veilige pictogrammen en reproduceerbare Git-cijfers; docs, vertalingen, lock-, gegenereerde en vendorbestanden tellen niet mee |
 | `verify-release-highlights.ts` | `release-highlights.mjs` hierboven (via `run-ts.mjs`; argumenten gaan door) | de eigenlijke verifier: valideert de catalogus in `src/services/updater/releaseHighlights.ts` voor de versie (argument, anders `package.json`) en vergelijkt de bewaarde cijfers (dagen, commits, toegevoegde coderegels) met `git` tussen de vorige stabiele tag en de huidige tag of `HEAD` |
@@ -605,31 +630,64 @@ Let op in Git Bash op Windows: die zet een argument als `/pad/` om naar een Wind
 | `check-wiki-links.ts` | `node scripts/run-ts.mjs scripts/check-wiki-links.ts [map]` | controleert de gegenereerde wiki (standaard `.wiki-build`), slaat codevoorbeelden over en faalt bij echte dode links; publiceert niets |
 | `download-stats.mjs` | `npm run stats:downloads` en `.github/workflows/download-stats.yml` (elke 2 uur + op verzoek) | downloadcijfers per besturingssysteem uit de `download_count` per release-asset van de GitHub Releases-API — tekst, markdown of JSON. Let op: Linux is install+update samen (de updater haalt hetzelfde `.deb`/`.rpm`/`.AppImage` op), de Snap Store zit er niet in, `.sig`-bestanden tellen niet mee. Het veld `downloads` is het totaal dat de README-badge toont (shields dynamic JSON op de stats-branch). Unit-test: `tests/dev-server/download-stats.test.mjs` |
 | `windows-sign.ps1` | `.github/workflows/release.yml` (build-windows) en `.github/workflows/windows-sign-check.yml` | Authenticode met Azure Artifact Signing. `-Setup`: haalt de Microsoft-signeerclient (NuGet `Microsoft.ArtifactSigning.Client`, vaste versie, SHA512 gecontroleerd) en schrijft een Tauri-config-override met `bundle.windows.signCommand`; `<bestand>`: tekent één bestand (signtool, SHA256, RFC 3161-tijdstempel). Uitleg: `docs/release-verificatie.md` |
+| `check-appimage-im-modules.sh` | `.github/workflows/release.yml` (build-linux-mac, na de build) en `.github/workflows/appimage-im-check.yml`; met de hand: `bash scripts/check-appimage-im-modules.sh <AppImage of AppDir>` | eist dat de AppImage de GTK-invoermodules voor `ibus`, `fcitx` en `fcitx5` meelevert: een regel in de `immodules.cache` waar `GTK_IM_MODULE_FILE` naar wijst, het modulebestand en een werkende link in `usr/lib`. Zonder die modules typt de AppImage geen Vietnamees of CJK (issue #764). Pakt een `.AppImage` uit met `--appimage-extract`; exit 1 noemt elke ontbrekende module |
 | `verify-release.mjs` | `.github/workflows/release-verify.yml` (Linux-jobs); met de hand: `node scripts/verify-release.mjs [<tag>] [--dir <map>] [--out <rapport.md>]` | controleert de assets van één release: elke updater-`.sig` (minisign, tegen de pubkey in `tauri.conf.json`), `latest.json` (URL → asset, signature = asset-`.sig`), sha256 tegen de GitHub-`digest`, en informatief de codesign in de macOS-`app.tar.gz`. Markdown-rapport; exit 0 OK, 1 FOUT, 2 crash. Uitleg: `docs/release-verificatie.md`. Unit-test: `tests/dev-server/verify-release.test.mjs` |
 | `release-check.ps1` | `.github/workflows/release-verify.yml` (Windows-job, dot-source) | `Record` (zelfde TSV-log als `release-check.sh`) en `Test-Alive`: start een programma en registreert alleen OK als er na de wachttijd echt een proces draait; een mislukte start is FOUT. Test: `tests/dev-server/release-check.test.mjs` (als `pwsh` er is) |
 | `release-check.sh` | `.github/workflows/release-verify.yml` | boekhouding per job: `run`/`alive`/`record` leggen een controle vast zonder de job te stoppen; `finish` schrijft de tabel naar de job-samenvatting en faalt alleen bij een FOUT in strenge modus (`RELEASE_VERIFY_STRICT=1`); `valid-tag` keurt een tag als hele waarde. Exit 3 = kapotte infrastructuur (commando weg, exit 126/127, syntaxfout), ook in rapportmodus hard. Test: `tests/dev-server/release-check.test.mjs` |
-| `aur/render-pkgbuild.mjs` | `.github/workflows/aur.yml` | vult `packaging/aur/PKGBUILD` in (pkgver, pkgrel, sha256) voor een stabiele release en biedt een lokale vergelijking van twee `.SRCINFO`-bestanden. De push-stap vergelijkt versies met systeemgereedschap en voert geen uitgecheckte scripts uit met de SSH-sleutel in de omgeving. Test: `node --test scripts/aur/render-pkgbuild.test.mjs` |
-| `aur/build-in-container.sh` | `.github/workflows/aur.yml`, in de container `archlinux:base-devel` | `makepkg` als gewone gebruiker, `.SRCINFO`, `namcap` (een `E:` is fout), het pakket installeren, `ldd` zonder ontbrekende bibliotheken, en pacman bezit `/usr/bin/open-planner-studio` |
 | `publish-stats-branch.sh` | `.github/workflows/download-stats.yml`, direct na het genereren | schrijft `download-stats.json` als `downloads.json` naar de `stats`-databranch met git-plumbing (`hash-object` → `mktree` → `commit-tree` → gewone push, dus geen checkout en geen force). Vaste leeslocatie: `https://raw.githubusercontent.com/OpenAEC-Foundation/open-planner-studio/stats/downloads.json` — hetzelfde raw-patroon als de extensiecatalogus, CORS-vrij, en een push naar `stats` triggert geen CI of deploy. Regressietest tegen een tijdelijke bare repo: `tests/dev-server/publish-stats-branch.test.mjs` |
 
-### AUR-pakket
+## IFCX-controle van buiten (`scripts/ifcx/`, niet in `verify`)
 
-`aur.yml` vult `packaging/aur/PKGBUILD` in na een stabiele release, test hem in een
-`archlinux`-container en pusht alleen met het secret `AUR_SSH_PRIVATE_KEY`.
+De workflow `ifcx.yml` gebruikt deze scripts; de opzet staat in `docs/ifcx-profiel.md`, *Controle van buiten*.
 
-Een pakketreparatie bij dezelfde release: zet `pkgver` in `packaging/aur/PKGBUILD` eerst op
-de releaseversie en verhoog daarna `pkgrel`. Bij een afwijkende sjabloonversie zet de renderer
-`pkgrel` namelijk terug op 1.
+- `maak-uitvoer.ts <uitmap>` — schrijft elk voorbeeldproject in `public/examples` als IFCX (`writeIfcx` na `readIFC`,
+  vaste klok). Uitgang 1 als de schrijver een voorbeeld weigert.
+- `kapot.mjs <goed.ifcx> <uitmap>` — maakt `kapot-schema.ifcx`, `kapot-pad.ifcx` en `kapot-waarde.ifcx`, elk met één
+  fout.
+- `ifc5-controle.mjs <validator|compositie> <map van IFC5-development> <bestand>...` — bundelt `LoadIfcxFile` uit die
+  map met esbuild en draait controle 1 of 2. Er hoeft niets in die map geïnstalleerd te zijn.
+- `ifcx-project-controle/` — een klein Rust-programma op `crates/ifcx-project` van ifcx-explorer, dat het verwacht in
+  `.ifcx-bron/ifcx-explorer` (controle 3). Het schrijft per bestand alleen de foutcodes en de paden uit het eigen
+  bestand, geen meldtekst van `ifcx-project`. De workflow kopieert de `Cargo.lock` van ifcx-explorer erin, zodat dezelfde
+  versies meedoen.
+- `bouw-ifcx-project-controle.mjs` — bouwt dat programma met `cargo build --message-format=json` en zet alleen het
+  niveau, de foutcode en de plaats in het eigen programma in de log; de tekst van cargo en de compiler niet.
+- `vreemd.ts <bestand of map>...` — eist dat `readIfcx` en `classifyIfcx` elk bestand als vreemd weigeren. Het schrijft
+  alleen de bestandsnaam, de uitslag en de foutcode, niets uit het bestand.
+- `eis-afgekeurd.sh <reden> <opdracht>...` — slaagt alleen als de opdracht met uitgang 1 eindigt en de reden noemt.
 
-Lokaal controleren: `node --test scripts/aur/render-pkgbuild.test.mjs` en
-`actionlint .github/workflows/aur.yml`.
+Alle controles geven uitgang 0 als alles goed is, 1 als een bestand is afgekeurd en 2 bij een fout in de opzet.
+ifcx-explorer is privé: in de job van controle 3 komt niets uit die repository in de log, in een artefact of in een
+cache.
+
+## Proeven en metingen bij het gebouwmodel (`scripts/proef/`, niet in `verify`)
+
+Deze scripts maken de vaste verwachtingen in `tests/planning/fixtures/` voor de IFC-checks, of meten. Ze bundelen elk
+alleen de gerichte code met esbuild en draaien die in een eigen Node-proces.
+
+| script | draaien | doet |
+|---|---|---|
+| `maak-main-pariteit.mjs` | `node scripts/proef/maak-main-pariteit.mjs [--uitvoer <map>]` | draait `tests/planning/ifcPariteitKern.ts` met `src/` van de vaste `BASIS` (`git archive`) en schrijft `tests/planning/fixtures/main-pariteit.json`, waartegen `check-ifc-foreign-pariteit.ts` vergelijkt; `--uitvoer` schrijft ook de bestanden die main per invoer schrijft (de gewone writer en de proefacties *Opslaan* en *Opslaan als*). Opnieuw maken als een invoerbestand verandert of na een bewuste wijziging van lezer of writer op main, met een nieuwe `BASIS` |
+| `maak-main-toets-trias.mjs` | `node scripts/proef/maak-main-toets-trias.mjs` | draait `trias` uit `tests/planning/ifcAppRoute.ts` met `src/` van dezelfde `BASIS` en schrijft per bestand de sha256 naar `tests/planning/fixtures/main-toets-trias.json`, voor `check-ifc-foreign-oude-eigen.ts` |
+| `maak-oude-kop-main.mjs` | `node scripts/proef/maak-oude-kop-main.mjs [basis=origin/main] [uitvoer=tests/planning/fixtures/oude-kop-main.json]` | meet `oldHeaderTable` (`tests/planning/ifcOudeKopVergelijking.ts`) met de code van die commit, voor `check-ifc-foreign-open.ts` |
+| `maak-oude-uitvoer.mjs` | `node scripts/proef/maak-oude-uitvoer.mjs [label …]` | schrijft per regel van `JOBS` een voorbeeld met lezer en writer van die tag of commit (`git archive` van `src/` en `public/examples/`, vaste klok, eventueel eerst een kleine wijziging) naar `tests/planning/fixtures/oude-tags/<label>-<voorbeeld>.ifc`; zonder label alle regels. Waarom deze tags: `docs/superpowers/evidence/2026-11-ifc-fase0.md` |
+| `meet-merge-heropenen.mjs` | `node scripts/proef/meet-merge-heropenen.mjs [--groot]` | meet de merge en het opnieuw openen op gegenereerde modellen van 5 en 10 MiB (`--groot`: alleen 10 MiB, met een duurwijziging) rond het voorbeeld `showcase-appartementencomplex.ifc` |
+| `meet-scanner.mjs` | `node scripts/proef/meet-scanner.mjs [--mb=50] [--browser=chromium,webkit] [--out=meting.json]` | meet scanner, indeling, de doelcontrole, de merge-writer en de sha256 op synthetische bestanden van de gevraagde groottes, in Node en met `--browser` ook in Playwright; de merge-writer meet het alleen in Node. Boven 50 MB alleen met `CI=true`, via de handmatige job in `ifc-foreign.yml`; exit 1 als een gevraagde meting mislukte of een verkeerde uitkomst gaf |
 
 ## Overig
 
 - `run-ts.mjs` — de TypeScript-runner waarmee de `.ts`-scripts hierboven draaien (esbuild → Node).
   Alle `node scripts/run-ts.mjs scripts/x.ts`-aanroepen in `package.json` gaan hierlangs.
-- `generate-icon.mjs` — genereert het app-icoon uit code (het vorige logo, dat de app en de
-  installers weer gebruiken; besluit eigenaar 2026-10-29). **Draait niet zonder extra installatie:**
-  hij importeert `sharp`, en dat staat bewust niet in `package.json` (het is een zware native
-  dependency voor een handeling die je hooguit bij een rebranding doet). Wil je hem draaien:
-  `npm i --no-save sharp` en dan `node scripts/generate-icon.mjs`.
+- `generate-icon.mjs` — roept `generate-approved-icons.py` aan (Python 3 + Pillow). Dat script maakt
+  alle app-iconen (desktop, Windows ICO, macOS ICNS, Linux/snap, web, manifest, mobiel) uit het
+  goedgekeurde Snap Store-logo in `docs/branding/` en weigert te draaien als de bronhash afwijkt
+  (issue #820). Tekent niets meer zelf. `npm run verify:icons` controleert de uitkomst zonder Python.
+- `style-tokens.py` — haalt `web/openaec-tokens.css` (OpenAEC-tokens 0.4, `--oa-*` per
+  `data-oa-theme`) uit de [OpenAEC-Blueprint](https://github.com/OpenAEC-Foundation/OpenAEC-Blueprint)
+  op een release-tag en schrijft het byte-identiek naar `src/styles/openaec-tokens.css`. De tag,
+  de commit van die tag en de SHA-256 staan in `src/styles/openaec-tokens.lock.json`. Zonder opties:
+  opnieuw schrijven op de vastgezette tag; `--check`: exit 1 als de repo afwijkt (of de tag is
+  verplaatst); `--tag <tag>`: andere tag vastzetten; `--latest`: print de nieuwste release-tag.
+  Alleen de Python-standaardbibliotheek. De Blueprint is privé: zet een token met leesrecht
+  (`GITHUB_TOKEN` of `GH_TOKEN`, bijv. `GH_TOKEN=$(gh auth token)`), anders geeft GitHub 404.
+  `globals.css` importeert het bestand en leidt `--theme-*` er per thema uit af (het brugblok).

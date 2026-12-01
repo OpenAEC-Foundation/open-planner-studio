@@ -6,28 +6,24 @@ export function createCloseDocumentActionGate(): CloseDocumentActionGate {
   return { started: false };
 }
 
-export interface CloseDocumentDialogActionDependencies {
+interface CloseDocumentDialogActionDependencies {
   gate?: CloseDocumentActionGate;
   pendingId: string;
   getActiveDocumentId: () => string;
   switchDocument: (id: string) => void;
-  closeDocument: (id: string) => void;
+  closeDocument: (id: string, options?: { onlyIfClean?: boolean }) => void | boolean | Promise<void | boolean>;
   saveFile: () => Promise<boolean>;
   clearPending: () => void;
   restoreOpenerFocus: () => void;
   onSavePendingChange: (pending: boolean) => void;
 }
 
-export interface CloseDocumentDialogActions {
+interface CloseDocumentDialogActions {
   cancel: () => void;
-  discard: () => void;
+  discard: () => Promise<void>;
   save: () => Promise<void>;
 }
 
-/**
- * De drie sluitkeuzes als uitvoerbare productieacties. Alleen een succesvolle Save die de actieve
- * state schoon achterlaat mag sluiten; annuleren of falen sluit wel de dialoog en herstelt focus.
- */
 export function createCloseDocumentDialogActions(
   dependencies: CloseDocumentDialogActionDependencies,
 ): CloseDocumentDialogActions {
@@ -55,9 +51,9 @@ export function createCloseDocumentDialogActions(
       clearPending();
       restoreOpenerFocus();
     },
-    discard: () => {
+    discard: async () => {
       if (!claimAction()) return;
-      closeDocument(pendingId);
+      await closeDocument(pendingId);
       clearPending();
     },
     save: async () => {
@@ -67,13 +63,8 @@ export function createCloseDocumentDialogActions(
       onSavePendingChange(true);
       try {
         const saved = await saveFile();
-        if (saved) {
-          closeDocument(pendingId);
-          closed = true;
-        }
+        if (saved) closed = (await closeDocument(pendingId, { onlyIfClean: true })) !== false;
       } catch {
-        // `saveFile` vangt normale opslagfouten zelf; ook een onverwachte reject mag geen document
-        // sluiten of de bevestiging boven de app laten hangen.
       } finally {
         clearPending();
         if (!closed) restoreOpenerFocus();

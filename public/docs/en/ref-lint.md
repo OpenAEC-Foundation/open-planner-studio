@@ -5,7 +5,7 @@ The ribbon at the top of the screen has tabs, and each tab has groups of buttons
 ## How the ribbon behaves
 
 - **Tabs** — *File* is on the left, then *Home*, *Planning*, *Resources*, *View*, *Settings*, *Table*, *IFC*, *Report* and, only with the MCP connection on, *MCP*.
-- **Switch with the mouse wheel** — turn the mouse wheel over the tabs. Down goes to the next tab, up to the previous one. It stops at the first and the last tab. *File* is not included. Over the buttons, the wheel does nothing. To turn it off: *App settings*, *Appearance* tab, *Ribbon* section.
+- **Switch with the mouse wheel** — turn the mouse wheel over the ribbon, over the tabs or over the buttons. Down goes to the next tab, up to the previous one. It stops at the first and the last tab. *File* is not included. To turn it off: *App settings*, group *Workspace*, [Switch tabs with the mouse wheel](settings://ribbonWheel).
 - **Narrow window** — when the ribbon does not fit, buttons shrink to an icon from right to left. The name is then the tooltip on the button. Every button without its own tooltip shows its name.
 - **Collapse the ribbon** — the small arrow at the bottom right of the ribbon turns it into a flat strip with icons only. The *Baselines & progress* group and the *Connection* group on the MCP tab then disappear behind a single button with a pop-up. Default: expanded. Your choice is remembered.
 - **Extension buttons** — an extension can add its own group at the end of a tab. Such a button does what the extension gave it.
@@ -18,8 +18,8 @@ Clicking *File* makes a screen of its own (the Backstage) take over the workspac
 - **Open** — picks a file and opens it as a document. Closes the Backstage.
 - **Recent** — a list of recently opened projects; a click opens one. Only visible when the environment can reopen files: in the desktop app and in browsers that offer file access, such as Chrome and Edge. In other browsers the button is there, but the page stays empty.
 - **Examples** — bundled example schedules, split into *Full showcase schedules* (badge *All features*) and *Simple examples*. A click opens one in a new tab.
-- **Save** — writes the project to the file of this document. If the document has no file yet, you first choose a name and place. A file you opened in a format other than IFC is never overwritten; then *Save* asks for a name and place for an IFC file.
-- **Save As** — picks a new name or place and saves there as IFC.
+- **Save** — updates the project file when the app can write to it. After importing CSV, XML, MPP or XER, the app saves the schedule in a new IFC file. Saving locally in Firefox downloads a copy.
+- **Save As** — saves a copy of the schedule. With the experimental setting *Open and save IFCX* on, you can also choose the file type in the desktop app. See [Opening and saving a file](docs://howto-bestand-openen-en-opslaan).
 - **Export** — cards per export format, with a description. A click converts the project and saves it, and takes you back to *Home*. If the schedule has a cycle, the error appears in the Backstage and you stay there. If the project is linked to a resource library, the checkbox *Save library file alongside* appears below; it only works for the IFC card.
 - **Import** — at the top the card *Update progress from a spreadsheet* (disabled without tasks), below it the importers that extensions add.
 - **Print** — the button *Open print preview* takes you to the *Report* tab.
@@ -49,12 +49,12 @@ Clicking *File* makes a screen of its own (the Backstage) take over the workspac
 
 - **Task** — adds a task named *New task*, with a duration of 5 working days, starting on the project start. (If you chose *Hour measure* under *Default measure for new tasks* in *Project settings*, the duration is 5 hours. In the P6 and MSP profiles it is 5 working days in hours.) If a task is selected and the view is the plain tree, it lands directly below the lowest selected task (tooltip *New task directly below the selection*). With no selection it goes at the bottom (tooltip *New task at the bottom of the list*). With a selection but while filtering, grouping or sorting, it also goes at the bottom. A red notification then says that the app cannot place it below your selection, with the *Clear* button. The new task becomes the only selection, the Gantt jumps to it and its name is ready to overwrite in the *Properties* panel.
 - **Milestone ▾** — a drop-down that puts a milestone (duration 0) in the same place as *Task*. *Start milestone* and *Finish milestone* set the kind of milestone; the new milestone is named *New milestone* and gets work category *Other*. *Inspection point (mandatory)* makes a finish milestone with work category *Inspection* and the flag *Mandatory (contractual)*, named *New inspection point*.
-- **Link ▾** — a drop-down with four fixed actions; the main button never changes meaning. See *Planning › Relations* for the four actions.
+- **Link ▾** — a drop-down with fixed actions; the main button never changes meaning. See *Planning › Relations* for the actions.
 - **Split task** — turns split mode on or off. On: a strip under the ribbon explains that you click on a bar where the break starts and drag right for its length. Disabled when the Gantt is not in view (on the *Table*, *IFC* and *Report* tabs and under the full resource panel); the tooltip then says *Only available when the Gantt chart is visible*. See [Splitting a task](docs://howto-taak-splitsen).
 
 ### Home › Schedule
 
-- **Calculate** — calculates the schedule: dates, float, critical path and resource load. This never happens by itself, unless you turn on *Calculate automatically* (*App settings*, tab *Planning*, heading *Calculation*). While the schedule is out of date, the status bar says *Out of date — recalculate (F5)*.
+- **Calculate** — calculates the schedule: dates, float, critical path and resource load. This never happens by itself, unless you turn on [Calculate automatically](settings://autoCalc) (*App settings*, group *Scheduling*). While the schedule is out of date, the status bar says *Out of date — recalculate (F5)*.
 
 ### Home › Zoom
 
@@ -72,14 +72,15 @@ The *Calculate* button is the same as on *Home*.
 
 ### Planning › Relations
 
-The group has the *Link ▾* button with four actions and the *Split task* button (same as on *Home*). The four actions:
+The group has the *Link ▾* button and the *Split task* button (same as on *Home*). The actions of *Link ▾*:
 
 - **Draw relation** — turns link mode on or off; a check mark appears when it is on, and the main button lights up. On: you drag from one bar to another in the Gantt to create a relation, and a strip under the ribbon says how to stop (*Stop* or Esc). Disabled when the Gantt is not in view.
-- **Link selected tasks** — creates a Finish-Start relation without lag between two tasks; the one selected first becomes the predecessor. Only available with exactly two tasks selected (otherwise *Select exactly two tasks*). A duplicate relation or a cycle is refused with a message.
+- **Link selected tasks** — creates a Finish-Start relation without lag between each selected task and the next, in the order of the list on screen; the top one becomes the predecessor of the next, and so on. The click order does not count. Shortcut Ctrl+F2. Only available with at least two tasks selected (otherwise *Select at least two tasks*) and with the task list in view (otherwise *Only available when the task list is visible*, for example under the full resource panel). If a selected task is not visible, for example because of a filter, the button is off too (*Not all selected tasks are visible*). A duplicate relation or a cycle is refused with a message; the other relations are still added.
+- **Assign predecessors…** and **Assign successors…** — open the *Dependencies* block in the *Properties* panel with a search field to choose other tasks, with type and lag; the direction is already set. Only available with exactly one task selected (otherwise *Select exactly one task*) and with the task list in view.
 - **Add external relation…** — opens a window to add an external predecessor or successor to the selected task. Only available with exactly one task selected (otherwise *Select exactly one task*).
 - **Refresh all external relations** — refreshes the anchors of all external relations and reports in the menu how many were updated or are missing. Only available when the project has external relations (otherwise *This project has no external relations*).
 
-For the why of relations see [Creating relations](docs://howto-relaties-leggen) and [Relations and lag](docs://uitleg-relaties).
+How the app calculates with relations is in [Creating relations](docs://howto-relaties-leggen).
 
 ### Planning › Path tracing
 
@@ -104,7 +105,7 @@ You can have both on at once; a second click on a button turns that side off aga
 ### Planning › Baselines & progress
 
 - **Manage baselines…** — opens the baseline window. See [Saving and managing a baseline](docs://howto-baseline-opslaan-en-beheren).
-- **Status date** — the date up to which you measure progress. Type a date; the cross (*Clear status date*) removes it. If the project calendar has working-time blocks, the app calculates in hours and a time field shows next to the date (MS Project often stores 17:00). The time then counts: 12:00 instead of 17:00 gives half a day of different remaining work. Without working-time blocks the app calculates in whole days and there is no time field. Effect: progress is measured up to that date, and the status date line and progress line in the Gantt sit on it. See [Progress, status date and baseline](docs://uitleg-voortgang).
+- **Status date** — the date up to which you measure progress. Type a date; the cross (*Clear status date*) removes it. If the project calendar has working-time blocks, the app calculates in hours and a time field shows next to the date (MS Project often stores 17:00). The time then counts: 12:00 instead of 17:00 gives half a day of different remaining work. Without working-time blocks the app calculates in whole days and there is no time field. Effect: progress is measured up to that date, and the status date line and progress line in the Gantt sit on it. See [Updating progress](docs://howto-voortgang-bijwerken).
 - **Progress mode** — a choice between *Retained Logic* and *Progress Override*. Default: *Retained Logic*. Effect: with *Retained Logic* the remaining work of a started successor follows the relation; with *Progress Override* the remaining work starts on the status date, without waiting for the predecessor. See [Choosing the progress mode](docs://howto-voortgangsmodus-kiezen).
 
 In the collapsed ribbon these three sit behind one flag button titled *Baselines & progress*.
@@ -114,7 +115,7 @@ In the collapsed ribbon these three sit behind one flag button titled *Baselines
 - **Export progress sheet** — makes an `.xlsx` sheet with the tasks, to fill in progress outside the app. Disabled without tasks.
 - **Update progress from a spreadsheet** — opens the import window for a returned sheet. Disabled without tasks. See [Importing progress from a spreadsheet](docs://howto-voortgang-importeren).
 
-This group is also on *Table* and *Report*.
+This group is also on *Table*.
 
 ## Resources
 
@@ -135,7 +136,7 @@ This group is also on *Table* and *Report*.
 
 ### Resources › Leveling
 
-- **Level…** — opens the *Level resources* window. See [Leveling](docs://uitleg-nivelleren).
+- **Level…** — opens the *Level resources* window. See [Resolving overallocation](docs://howto-overbezetting-oplossen).
 - **Clear leveling** — removes the delays and breaks that leveling applied. Disabled when no task has a leveling result.
 
 ### Resources › Overallocation
@@ -153,11 +154,11 @@ This group is also on *Table* and *Report*.
 
 ### View › Display
 
-- **Columns…**, **Filter…**, **Group…** and **Sort…** — only visible when *Show classic view buttons* is on (*App settings*, tab *Advanced*, heading *Legacy features*). Default: off. *Columns…* takes you to *Table* and opens the column picker there. *Filter…* opens the filter window straight away as long as there is no saved filter; with saved filters it opens a menu with *Filter…*, *Clear* (only when a filter is active) and the saved filters. *Group…* allows two levels. *Sort…* allows more levels. A button lights up when that view setting is active. In the current ribbon you do this with layout buttons; see [Creating and using a layout](docs://howto-layouts-gebruiken).
+- **Columns…**, **Filter…**, **Group…** and **Sort…** — only visible when [Show classic view buttons](settings://classicViewControls) is on (*App settings*, group *Advanced*). Default: off. *Columns…* takes you to *Table* and opens the column picker there. *Filter…* opens the filter window straight away as long as there is no saved filter; with saved filters it opens a menu with *Filter…*, *Clear* (only when a filter is active) and the saved filters. *Group…* allows two levels. *Sort…* allows more levels. A button lights up when that view setting is active. In the current ribbon you do this with layout buttons; see [Creating and using a layout](docs://howto-layouts-gebruiken).
 
 ### View › Outline
 
-- **Collapse** — collapses the selected summary tasks; without a selection all of them. In a grouped view it collapses all groups and a selection has no effect.
+- **Collapse** — collapses the selected summary tasks; without a selection all of them. Series of milestones directly below each other collapse with them into one row. In a grouped view it collapses all groups and a selection has no effect.
 - **Expand** — the reverse.
 
 ### View › Layout
@@ -189,22 +190,23 @@ The *Resources*, *Resource dock* and *Histogram* buttons are the same as on *Res
 
 This group has the same name as the one on *Planning*, but holds the drawing options of the Gantt for baselines and progress.
 
-- **Baseline overlay** — a large button in two parts. The upper part shows or hides the active baseline as a narrow strip under each task bar. Default: on. Without an active baseline there is nothing to see. The arrow ▾ below it opens the menu *Show in the Gantt*: tick up to two extra baselines there. Where baselines cover the same days, the strip has diagonal stripes in their colours. The choice belongs to the project. See [Saving and managing a baseline](docs://howto-baseline-opslaan-en-beheren).
+- **Baseline overlay** — a large button in two parts. The upper part shows or hides the active baseline as a narrow strip under each task bar. Default: on. Without an active baseline there is nothing to see. The arrow ▾ below it opens the menu *Show in the Gantt*: tick up to two extra baselines there. Where baselines cover the same days, they share the height of the strip: each baseline is its own line. The choice belongs to the project. See [Saving and managing a baseline](docs://howto-baseline-opslaan-en-beheren).
 - **Progress line** — draws a line on the status date that bulges out per task to its progress. Default: on. Without a status date there is nothing to see. When the progress line is on, that line is also the marker of the status date.
 - **Status date line** — draws a dashed line on the status date. Default: on. You only see it when the progress line is off, because otherwise that line takes its place. The label with the date in the header stays as long as at least one of the two is on. The label follows your date notation, for example 20-09-2006. If the app calculates in hours, line and label sit at the time of day and the label also shows the time, for example 20-09-2006 17:00.
 ### View › Bars
 
-- **Bar colors** — chooses how the bars are coloured: *Critical path* (default), *Per task — automatic* or *By category* with a choice of field. If that field is not in this project, the menu says that *Work category* is used temporarily. Outside *Critical path*, a red outline marks the critical path. The choice also applies to the report.
+- **Bar colors** — chooses how the bars are coloured: *Critical path* (default), *Per task — automatic* or *By category* with a choice of field. If that field is not in this project, the menu says that *Work category* is used temporarily. Outside *Critical path*, a red outline marks the critical path. Under *Critical path*, choose colours for critical, near-critical and normal tasks; *Restore default* resets them. The choice is saved with a layout. The report has its own bar colours; only with *As in the view* does it follow this choice. Very light or dark colours are adjusted to remain visible against the background.
 - **Resource accent** — draws a thin strip in the resource colour under each leaf bar, divided in proportion to the units per day. Default: off.
 - **Float band** — draws the green band after a non-critical bar, up to the task's late finish. Default: on.
 - **Relationship lines** — shows or hides the relationship lines between tasks. Default: on. The choice belongs to the document and to the layout.
+- **Dates beside bars** — puts the start date to the left of each bar and the finish date to the right of it, in your date notation. A milestone gets one date, between the diamond and the name. A name behind the bar comes after the finish date; if there is too little room on the right, it is cut off and the finish date is left out if needed. Default: off. The choice applies to the app, not per document.
 
 ## Settings
 
 ### Settings › Project
 
 - **Project settings** — opens the *Project settings* window: the metadata of the project and, in the block *Calculation profile and options*, how the project calculates. See [New project and Project settings](docs://ref-projectinfo).
-- **App settings** — opens the *App settings* window with the tabs *Appearance*, *Planning* and *Advanced*. The same settings are under *File › App settings*.
+- **App settings** — opens the *App settings* window with eight groups on the left and a search bar at the top. The same settings are under *File › App settings*.
 
 ### Settings › Calendar
 
@@ -228,13 +230,11 @@ The tab shows the IFC panel in the workspace. The ribbon has no buttons here, on
 
 ## Report
 
-### Report › Report
-
-- **Print** — only on this tab, where it does nothing because *Report* is already open; the report choices are in the report screen.
+The tab shows the report screen in the workspace, with the report choices and *Export PDF*. The ribbon has no content here: it collapses to the tab names, so the paper gets the height. The *Progress* group is on *Planning* and *Table*.
 
 ## MCP
 
-The *MCP* tab only exists when *Allow MCP connection* is on (*App settings*, tab *Advanced*, heading *MCP connection*). Default: off. Turning it off removes the tab and stops the bridge. An MCP client works with your schedule through an MCP bridge that you start here. See [Connecting an MCP client](docs://howto-ai-assistent-koppelen).
+The *MCP* tab only exists when [Allow MCP connection](settings://aiMode) is on (*App settings*, group *Advanced*). Default: off. Turning it off removes the tab and stops the bridge. An MCP client works with your schedule through an MCP bridge that you start here. See [Connecting an MCP client](docs://howto-ai-assistent-koppelen).
 
 ### MCP › Server
 

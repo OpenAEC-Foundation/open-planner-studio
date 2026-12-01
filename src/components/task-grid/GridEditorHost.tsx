@@ -1,6 +1,8 @@
 import { useContext, useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { GridCellAddress } from '@/engine/taskGrid/selection';
 import { TaskGridContext, type DataGridError } from './taskGridContext';
+import { noteTextEntry } from '@/state/textEntryActivity';
+import { isTextEntry } from '@/hooks/useTextEntryAutoCalcHold';
 
 export type GridEditorCommitResult =
   | { ok: true; nextCell?: GridCellAddress }
@@ -12,7 +14,7 @@ export interface GridEditorInputProps {
   onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
 }
 
-export interface GridEditorHostProps {
+interface GridEditorHostProps {
   cell: GridCellAddress;
   error?: DataGridError;
   onCancel: () => void;
@@ -34,6 +36,7 @@ export function GridEditorHost({
   useEffect(() => setCurrentError(error), [error, cell.rowKey, cell.columnId]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.nativeEvent?.isComposing || event.nativeEvent?.keyCode === 229) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
@@ -61,7 +64,11 @@ export function GridEditorHost({
   };
 
   return (
-    <div className="task-grid-editor-host" data-grid-editor-cell={`${cell.rowKey}\u0000${cell.columnId}`}>
+    <div
+      className="task-grid-editor-host"
+      data-grid-editor-cell={`${cell.rowKey}\u0000${cell.columnId}`}
+      onInputCapture={event => { if (isTextEntry(event.target)) noteTextEntry(); }}
+    >
       {children({
         'aria-invalid': currentError ? true : undefined,
         'aria-describedby': currentError?.id,

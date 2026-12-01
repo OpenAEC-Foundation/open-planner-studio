@@ -20,10 +20,13 @@ import { buildTrace } from '@/engine/taskGrid/trace';
 import { useTableRowDrag } from '@/components/panels/hooks/useTableRowDrag';
 import { useGanttRowDragBridge } from '@/components/canvas/ganttRowDragBridge';
 import { createTaskGridAdapter, createTaskGridAdapterDomain } from '@/engine/taskGrid/taskGridAdapter';
-import { createTaskGridRowIndex } from '@/engine/taskGrid/rowIndex';
-import { taskNameIndent } from '@/engine/taskGrid/nameIndent';
+import { humanizeTaskGridKey, resolveColumnLabel } from '@/engine/taskGrid/columnLabel';
+import { createTaskGridRowIndex, type TaskGridRowIndex } from '@/engine/taskGrid/rowIndex';
+import type { SelectionAnchor } from '@/state/slices/types';
+import { taskNameFixedWidth, taskNameIndent } from '@/engine/taskGrid/nameIndent';
 import { GRID_CLIP_ATTRIBUTE } from '@/engine/taskGrid/cellTitle';
 import { shouldCancelTaskGridEdit } from '@/engine/taskGrid/editLifecycle';
+import { opensListEditor } from '@/engine/taskGrid/editors';
 import {
   computeTaskGridAutoFitWidth,
   defaultTaskGridSurfaceColumns,
@@ -36,7 +39,7 @@ import {
   createEmptyGridSelection,
   reconcileGridSelection,
   sameCellAddress,
-  syncActiveCellToPublishedTask,
+  syncActiveCellToPublishedTask, withSelectionAnchor,
   updateGridSelection,
   type GridCellAddress,
   type GridSelectionState,
@@ -54,7 +57,9 @@ import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { signedWorkDaysBetween } from '@/engine/variance';
 import { createBaselineOldDayCheck } from '@/engine/baselineOldDay';
 import { endOfListPosition, insertTaskRelativeToScope } from '@/state/taskInsertActions';
+import { COLUMNS_RIBBON_TOGGLE_SELECTOR } from './ColumnChooser';
 import { withTransaction } from '@/state/batchTransaction';
+import { requestRelationAssign } from '@/state/relationActions';
 import {
   appendGhostRow,
   GHOST_ROW_KEY,
@@ -70,6 +75,7 @@ import { newTaskTimeUnit, settleNewTaskMeasure } from '@/state/newTaskMeasure';
 import { recordedGridBinding } from '@/state/recordedDatesSelectors';
 import { useEffectiveDurationDisplay, useProfileCountsWorkdays } from '@/hooks/useDurationMeasure';
 import { useAppStore } from '@/state/appStore';
+import { liveSelectionAnchor, pastesGridTaskCopy, shiftAnchor } from '@/state/slices/selectionSlice';
 import { isGanttWorkspaceVisible } from '@/state/ganttVisibility';
 import { saveBranchAsWbsTemplate } from '@/utils/wbsTemplates';
 import { buildImportLabels } from '@/i18n/importLabels';
@@ -80,10 +86,11 @@ import type { GridMutationOptions } from '@/state/gridTransaction';
 import { localTodayIso } from '@/utils/dateUtils';
 import type {
   CellEditIntent, CellValidationError, GridIntent, GridResult, TaskColumnCategory, TaskColumnId,
-  TaskGridSurfaceId,
+  TaskGridColumnPreference, TaskGridSurfaceId,
 } from '@/types/taskGrid';
-import { askActualStart } from '@/state/actualStartQuestion';
+import { askActualStart } from '@/state/pendingQuestion';
 import { TASK_ROW_HEIGHT } from '@/engine/taskGrid/rowHeight';
+import { Icon } from '@/components/icons';
 
 interface EditingCell {
   documentId: string;
@@ -135,9 +142,6 @@ function useElementSize() {
   return { ref, size };
 }
 
-/** Breedte die de subtaak-plus (Gantt-takenlijst) in de naamkolom inneemt: 18px knop + 4px gap. */
-const SUMMARY_ADD_BUTTON_WIDTH = 22;
-
 /** Het taakraster is een UI-route voor voortgang: de invoerregels van `engine/progressEntry.ts`
  *  gelden (statusdatum op vandaag zonder statusdatum; zo nodig eerst de startvraag). Per
  *  handeling vers, zodat een sessie die over middernacht heen openstaat de juiste dag gebruikt. */
@@ -187,60 +191,6 @@ function categoryFallback(category: TaskColumnCategory): string {
   } satisfies Record<TaskColumnCategory, string>)[category];
 }
 
-const COLUMN_LABEL_ALIASES: Readonly<Record<string, string>> = {
-  'taskGrid.columns.wbs': 'table.wbs',
-  'taskGrid.columns.name': 'table.name',
-  'taskGrid.columns.description': 'properties.description',
-  'taskGrid.columns.duration': 'table.duration',
-  'taskGrid.columns.scheduleStart': 'table.start',
-  'taskGrid.columns.scheduleFinish': 'table.finish',
-  'taskGrid.columns.taskType': 'table.type',
-  'taskGrid.columns.critical': 'table.critical',
-  'taskGrid.columns.totalFloat': 'table.totalFloat',
-  'taskGrid.columns.freeFloat': 'table.freeFloat',
-  'taskGrid.columns.interferingFloat': 'table.interferingFloat',
-  'taskGrid.columns.nearCritical': 'table.isNearCritical',
-  'taskGrid.columns.floatPath': 'table.floatPath',
-  'taskGrid.columns.completion': 'table.completion',
-  'taskGrid.columns.milestone': 'table.milestone',
-  'taskGrid.columns.milestoneKind': 'properties.milestoneKind',
-  'taskGrid.columns.mandatoryMilestone': 'properties.mandatory',
-  'taskGrid.columns.constraintType': 'properties.constraint',
-  'taskGrid.columns.constraintDate': 'properties.constraintDate',
-  'taskGrid.columns.constraint2Type': 'properties.constraint2',
-  'taskGrid.columns.constraint2Date': 'properties.constraint2Date',
-  'taskGrid.columns.hammock': 'properties.hammock',
-  'taskGrid.columns.deadline': 'properties.deadline',
-  'taskGrid.columns.actualStart': 'properties.progress.actualStart',
-  'taskGrid.columns.actualFinish': 'properties.progress.actualFinish',
-  'taskGrid.columns.remainingTime': 'properties.progress.remaining',
-};
-
-function humanizeTaskGridKey(labelKey: string): string {
-  const parts = labelKey.split('.');
-  const leaf = parts[parts.length - 1] ?? labelKey;
-  const words = leaf
-    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-    .replace(/[_-]+/g, ' ')
-    .replace(/\bid\b/gi, 'ID')
-    .replace(/\bwbs\b/gi, 'WBS')
-    .replace(/\bcpm\b/gi, 'CPM');
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
-
-/** Vertaalt de sleutel van een kolomkop, met een leesbare terugval als een vertaling ontbreekt. Krijgt
- *  alleen vertaalsleutels: namen die de gebruiker gaf (codes, eigen velden, baselines) zet
- *  `taskColumnLabel` letterlijk in de kop, zodat ze nooit door `t()` of `humanizeTaskGridKey` gaan. */
-function resolveColumnLabel(labelKey: string, translate: (key: string) => string): string {
-  const direct = translate(labelKey);
-  if (direct !== labelKey) return direct;
-  const alias = COLUMN_LABEL_ALIASES[labelKey];
-  if (alias) {
-    const translatedAlias = translate(alias);
-    if (translatedAlias !== alias) return translatedAlias;
-  }
-  return humanizeTaskGridKey(labelKey);
-}
 
 function resolveGridStatusLabel(
   statusKey: string | undefined,
@@ -266,17 +216,65 @@ function editorNeighbour(
   return row ? { rowKey: row.rowKey, columnId: cell.columnId } : undefined;
 }
 
-export interface TaskGridSurfaceProps {
+interface TaskGridSurfaceProps {
   surfaceId: TaskGridSurfaceId;
   baseHeaderHeight?: number;
-  showSummaryAdd?: boolean;
   onPlainTaskClick?: (task: Task) => void;
+}
+
+/** Het Shift-anker van de lijst voor de store: de ankerrij en haar taken (een reeksrij: alle; de
+ *  spookregel: geen, maar wel het beginpunt van een bereik in de lijst). */
+function gridAnchor(selection: GridSelectionState, rowIndex: TaskGridRowIndex): SelectionAnchor | undefined {
+  const rowKey = selection.anchor?.rowKey;
+  if (!rowKey) return undefined;
+  const taskRow = rowIndex.taskByRowKey.get(rowKey);
+  const taskIds = taskRow
+    ? (isGhostTaskId(taskRow.task.id) ? [] : [taskRow.task.id])
+    : rowIndex.runByRowKey.get(rowKey)?.tasks.map(task => task.id);
+  return taskIds ? { rowKey, taskIds } : undefined;
+}
+
+/**
+ * Shift in de lijst begint bij het anker van de store, hetzelfde als in de tijdlijn (review #1004,
+ * ronde 8): de lijst houdt geen eigen beginpunt bij dat kan afwijken. Van de ankerrij tellen alleen
+ * de taken van dat anker, ook als de cursor op die rij eindigt: één ruitje uit een ingeklapte reeks
+ * blijft één ruitje. Geeft het anker terug om te publiceren.
+ */
+function extendFromSharedAnchor(
+  selection: GridSelectionState,
+  cell: GridCellAddress,
+  rowIndex: TaskGridRowIndex,
+  columns: readonly TaskColumnId[],
+): { next: GridSelectionState; anchor?: SelectionAnchor } {
+  // Hetzelfde beginpunt als de tijdlijn (`shiftAnchor`), met één uitzondering: de spookregel, die de
+  // tijdlijn niet heeft, zolang die in de lijst staat (een filter verbergt haar, ronde 18). Geen eigen
+  // toets op de ankerrij: een rij die er nog staat maar de taak van het anker niet meer draagt (een
+  // omgezette mijlpaal), is geen beginpunt meer (review #1004, ronde 17). Is er geen beginpunt (bv. de
+  // ankerrij en de actieve taak zijn weggefilterd), dan ook hier niet het eigen rasteranker: Shift kiest
+  // dan alleen de aangeklikte regel, net als in de tijdlijn (ronde 15).
+  const state = useAppStore.getState();
+  const live = liveSelectionAnchor(state);
+  const anchor = live?.rowKey === GHOST_ROW_KEY && rowIndex.absoluteIndexByRowKey.has(GHOST_ROW_KEY)
+    ? live
+    : shiftAnchor(state);
+  const from = anchor && rowIndex.absoluteIndexByRowKey.has(anchor.rowKey)
+    ? withSelectionAnchor(selection, anchor.rowKey)
+    : { ...selection, anchor: null };
+  const next = updateGridSelection(from, cell, rowIndex, columns, 'extend');
+  if (!anchor || next.anchor?.rowKey !== anchor.rowKey) return { next };
+  const rowTaskIds = gridAnchor(next, rowIndex)?.taskIds ?? [];
+  const selectedTaskIds = next.selectedTaskIds.filter(id => !rowTaskIds.includes(id) || anchor.taskIds.includes(id));
+  // Eindigt de cursor op de ankerrij (een reeksregel), dan is de actieve taak een gekozen lid, niet
+  // het eerste lid van de reeks (ronde 9).
+  const activeTaskId = next.activeTaskId !== null && !selectedTaskIds.includes(next.activeTaskId)
+    ? anchor.taskIds.find(id => selectedTaskIds.includes(id)) ?? next.activeTaskId
+    : next.activeTaskId;
+  return { next: { ...next, selectedTaskIds, activeTaskId }, anchor };
 }
 
 export function TaskGridSurface({
   surfaceId,
   baseHeaderHeight = 32,
-  showSummaryAdd = false,
   onPlainTaskClick,
 }: TaskGridSurfaceProps) {
   const { t: tTask, i18n: taskI18n } = useTranslation('task');
@@ -304,6 +302,11 @@ export function TaskGridSurface({
   const recordedDates = useAppStore(state => state.recordedDates);
   const datesAsRecorded = useAppStore(state => state.datesAsRecorded);
   const viewRows = useAppStore(state => state.viewRows);
+  // Eerste mijlpalen van uitgeklapte reeksen (#868): die krijgen het pijltje om in te klappen.
+  const runHeadIds = useMemo(
+    () => new Set(viewRows.flatMap(row => (row.kind === 'task' && row.runSize ? [row.task.id] : []))),
+    [viewRows],
+  );
   const view = useAppStore(state => state.view);
   const dateNotation = useAppStore(state => state.ui.dateNotation);
   const timeNotation = useAppStore(state => state.ui.timeNotation);
@@ -316,6 +319,7 @@ export function TaskGridSurface({
   const collapsedTaskIds = useAppStore(state => state.ui.collapsedTaskIds);
   const selectedTaskIds = useAppStore(state => state.selectedTaskIds);
   const publishedActiveTaskId = useAppStore(state => state.activeTaskId);
+  const publishedRowKey = useAppStore(state => state.ui.gridActiveRowKey);
   const surfacePreferences = useAppStore(state => state.taskGridSurfaces[surfaceId]);
   const recentColumnIds = useAppStore(state => state.recentTaskColumns);
   const selectTask = useAppStore(state => state.selectTask);
@@ -325,6 +329,7 @@ export function TaskGridSurface({
   const refreshExternalAnchorsFrom = useAppStore(state => state.refreshExternalAnchorsFrom);
   const addTask = useAppStore(state => state.addTask);
   const pasteTasks = useAppStore(state => state.pasteTasks);
+  const copyTasks = useAppStore(state => state.copyTasks);
   const taskClipboard = useAppStore(state => state.taskClipboard);
   const setUI = useAppStore(state => state.setUI);
   const ganttVisible = useAppStore(state => isGanttWorkspaceVisible(state.ui));
@@ -340,6 +345,9 @@ export function TaskGridSurface({
   const notifyStructureLocked = useAppStore(state => state.notifyStructureLocked);
   const runGridMutation = useAppStore(state => state.runGridMutation);
   const commitTaskGridColumns = useAppStore(state => state.commitTaskGridColumns);
+  const applyAutoFitTaskGridColumns = useAppStore(state => state.applyAutoFitTaskGridColumns);
+  // Pas aanpassen als de opgeslagen kolomvoorkeuren geladen zijn; eerder staan er standaardkolommen.
+  const autoFitColumns = useAppStore(state => state.ui.autoFitColumns && state.taskGridAutoWriteAllowed);
   const setTaskGridScrollX = useAppStore(state => state.setTaskGridScrollX);
   const recordRecentTaskColumn = useAppStore(state => state.recordRecentTaskColumn);
   const constructionMode = useAppStore(state => state.ui.constructionMode);
@@ -568,6 +576,9 @@ export function TaskGridSurface({
   }), [activityCodeTypes, customFieldDefs, project.id, surfaceId]);
 
   const previousRowsRef = useRef(rowIndex);
+  // De cursorrij die deze lijst zelf in de store zette. Alleen een andere rij is een verzoek van
+  // buiten (de tijdlijn of verwijderen); anders trok een oude waarde de cursor terug na een klik.
+  const ownRowKeyRef = useRef<string | null>(null);
   const previousColumnsRef = useRef<readonly TaskColumnId[]>(visibleColumnIds);
   useEffect(() => {
     // Net vastgelegd op de spookregel. Bleef de cursor in dezelfde kolom (Enter), dan staat hij nu
@@ -594,13 +605,25 @@ export function TaskGridSurface({
         return;
       }
     }
+    // De vorige rijen/kolommen NU vastleggen: React voert de updater pas bij de volgende render uit,
+    // en dan staan de refs hieronder al op de nieuwe waarde. Dan kende de herstelregel de oude plek
+    // van een verborgen of verwijderde rij niet en viel hij terug op de bovenste rij (issue #899).
+    const previousRows = previousRowsRef.current;
+    const previousColumns = previousColumnsRef.current;
+    // Na verwijderen in een groepering zet de store de gekozen buurrij hier neer (issue #899), en een
+    // klik in de tijdlijn de aangeklikte rij (review #1004).
+    const preferredRowKey = publishedRowKey === ownRowKeyRef.current ? null : publishedRowKey;
     setSelection(current => {
       if (!current.active) {
         const preferredTaskIds = publishedActiveTaskId
           ? [publishedActiveTaskId, ...selectedTaskIds.filter(id => id !== publishedActiveTaskId)]
           : selectedTaskIds;
+        const runRows = [...rowIndex.runByRowKey.values()];
         const selectedRows = preferredTaskIds
-          .flatMap(id => rowIndex.taskRows.filter(row => row.task.id === id));
+          .flatMap(id => [
+            ...rowIndex.taskRows.filter(row => row.task.id === id),
+            ...runRows.filter(run => run.tasks.some(task => task.id === id)),
+          ]);
         // Nooit vanzelf op de spookregel beginnen: dan zie je zijn grijze label "Nieuwe taak" niet.
         const selected = selectedRows[0] ?? rowIndex.taskRows.find(row => row.rowKey !== GHOST_ROW_KEY);
         const columnId = visibleColumnIds[0];
@@ -615,9 +638,9 @@ export function TaskGridSurface({
       }
       const reconciled = reconcileGridSelection(
         current,
-        previousRowsRef.current,
+        previousRows,
         rowIndex,
-        previousColumnsRef.current,
+        previousColumns,
         visibleColumnIds,
       );
       let samePublishedSelection = current.selectedTaskIds.length === selectedTaskIds.length;
@@ -627,17 +650,30 @@ export function TaskGridSurface({
         samePublishedSelection = current.selectedTaskIds.every(id => publishedSelectionIds.has(id));
       }
       const samePublishedActiveTask = current.activeTaskId === publishedActiveTaskId;
-      if (samePublishedSelection && samePublishedActiveTask) return reconciled;
+      const samePublishedRow = preferredRowKey === null || preferredRowKey === reconciled.active?.rowKey;
+      if (samePublishedSelection && samePublishedActiveTask && samePublishedRow) return reconciled;
 
       // syncActiveCellToPublishedTask trekt de celcursor
       // (data-grid-active) gelijk met de gepubliceerde actieve taak (data-grid-row-selected) — zie
       // die functie voor waarom dat zonder deze aanroep uit elkaar loopt tussen een gantt-klik en
       // pijltjesnavigatie.
-      return syncActiveCellToPublishedTask(reconciled, publishedActiveTaskId, selectedTaskIds, rowIndex, visibleColumnIds);
+      return syncActiveCellToPublishedTask(
+        reconciled, publishedActiveTaskId, selectedTaskIds, rowIndex, visibleColumnIds, preferredRowKey,
+      );
     });
     previousRowsRef.current = rowIndex;
     previousColumnsRef.current = visibleColumnIds;
-  }, [publishedActiveTaskId, rowIndex, selectTasks, selectedTaskIds, visibleColumnIds]);
+  }, [publishedActiveTaskId, publishedRowKey, rowIndex, selectTasks, selectedTaskIds, visibleColumnIds]);
+
+  // De store kent alleen taak-ids; in een groepering staat een taak meer dan eens. Verwijderen kiest
+  // de buur vanaf de rij van de celcursor (issue #899). De spookregel is geen taakrij.
+  const activeRowKey = selection.active?.rowKey ?? null;
+  useEffect(() => {
+    const rowKey = activeRowKey === GHOST_ROW_KEY ? null : activeRowKey;
+    ownRowKeyRef.current = rowKey;
+    if (useAppStore.getState().ui.gridActiveRowKey !== rowKey) setUI({ gridActiveRowKey: rowKey });
+  }, [activeRowKey, setUI]);
+  useEffect(() => () => setUI({ gridActiveRowKey: null }), [setUI]);
 
   useEffect(() => {
     if (!editing || editing.documentId !== activeDocumentId) return;
@@ -675,16 +711,18 @@ export function TaskGridSurface({
     return true;
   }, [editing]);
 
-  const applySelection = useCallback((next: GridSelectionState) => {
+  const applySelection = useCallback((next: GridSelectionState, anchor?: SelectionAnchor) => {
     setSelection(next);
-    // De spookregel is geen taak: die id gaat nooit naar de store-selectie.
+    // De spookregel is geen taak: die id gaat nooit naar de store-selectie. Het anker van de lijst is
+    // ook het beginpunt van Shift in de tijdlijn (review #1004).
     selectTasks(
       next.selectedTaskIds.filter(id => !isGhostTaskId(id)),
       false,
       isGhostTaskId(next.activeTaskId) ? null : next.activeTaskId,
+      anchor ?? gridAnchor(next, rowIndex),
     );
     setSurfaceError(null);
-  }, [selectTasks]);
+  }, [rowIndex, selectTasks]);
 
   const selectCell = useCallback((
     cell: GridCellAddress,
@@ -693,8 +731,11 @@ export function TaskGridSurface({
     if (event.button !== 0) return;
     if (!sameCellAddress(editing?.cell ?? null, cell) && !finishEditing()) return;
     const gesture = event.shiftKey ? 'extend' : event.ctrlKey || event.metaKey ? 'toggle-task' : 'replace';
-    const next = updateGridSelection(selection, cell, rowIndex, visibleColumnIds, gesture);
-    if (next !== selection) applySelection(next);
+    const extended = gesture === 'extend' ? extendFromSharedAnchor(selection, cell, rowIndex, visibleColumnIds) : null;
+    const next = extended?.next ?? updateGridSelection(selection, cell, rowIndex, visibleColumnIds, gesture);
+    // Een gewone klik is altijd het nieuwe beginpunt van Shift, ook op de al actieve cel waar de
+    // rasterselectie gelijk blijft (review #1004, ronde 16).
+    if (next !== selection || gesture === 'replace') applySelection(next, extended?.anchor);
     if (gesture === 'replace' && onPlainTaskClick) {
       const meta = adapter.rowMetaByKey.get(cell.rowKey);
       const task = meta?.kind === 'task' ? tasksById.get(meta.taskId) : undefined;
@@ -748,14 +789,10 @@ export function TaskGridSurface({
   const handleCommand = useCallback((command: TaskGridCommand) => {
     if (command.kind === 'move') {
       if (!finishEditing()) return;
-      const next = updateGridSelection(
-        selection,
-        command.cell,
-        rowIndex,
-        visibleColumnIds,
-        command.extend ? 'extend' : 'replace',
-      );
-      applySelection(next);
+      const extended = command.extend
+        ? extendFromSharedAnchor(selection, command.cell, rowIndex, visibleColumnIds)
+        : { next: updateGridSelection(selection, command.cell, rowIndex, visibleColumnIds, 'replace') };
+      applySelection(extended.next, extended.anchor);
       if (!command.extend && onPlainTaskClick) {
         const meta = adapter.rowMetaByKey.get(command.cell.rowKey);
         const task = meta?.kind === 'task' ? tasksById.get(meta.taskId) : undefined;
@@ -801,6 +838,11 @@ export function TaskGridSurface({
         name: tTask('defaultTask', { defaultValue: 'Nieuwe taak' }),
       });
       if (!id) return;
+      // Hier typt de gebruiker de naam in de cel (de editor hieronder). `insertTaskRelativeToScope` zet ook de
+      // naamfocus van het eigenschappenpaneel klaar; die zou de focus uit deze editor halen, afhankelijk van welk
+      // effect het laatst draait. Dan landt het typen in het paneel en blijft de cel leeg open (#818, gezien in
+      // de productiebundel). Eén eigenaar van de focus: de cel.
+      useAppStore.getState().setUI({ pendingTaskNameFocusId: null });
       const live = useAppStore.getState().viewRows.find(candidate => candidate.kind === 'task' && candidate.task.id === id);
       if (!live) return;
       selectTask(id, false);
@@ -862,7 +904,8 @@ export function TaskGridSurface({
     return {
       ...row,
       ghost: row.rowKey === GHOST_ROW_KEY,
-      dragging: meta?.kind === 'task' && dragState?.taskId === meta.taskId,
+      dragging: (meta?.kind === 'task' && dragState?.taskId === meta.taskId)
+        || (meta?.kind === 'milestones' && dragState?.taskId === meta.taskIds[0]),
       dropZone: dragState?.hoverRowIndex === absoluteIndex ? dragState.hoverZone : null,
     };
   }), [adapter.rowMetaByKey, adapter.rows, dragState]);
@@ -903,9 +946,8 @@ export function TaskGridSurface({
   // voor de auto-fit-meting, die anders de inspringing en de subtaak-plus niet meetelt.
   const nameIndentMode = isTreeMode(view) ? 'tree' : 'grouped';
   const nameLeadingWidth = useCallback((depth: number, task: Task): number => (
-    taskNameIndent(depth, task.childIds.length > 0, nameIndentMode)
-      + (showSummaryAdd && task.childIds.length > 0 ? SUMMARY_ADD_BUTTON_WIDTH : 0)
-  ), [nameIndentMode, showSummaryAdd]);
+    taskNameFixedWidth(depth, task.childIds.length > 0, nameIndentMode)
+  ), [nameIndentMode]);
 
   const computeAutoFitWidth = useCallback(async (columnId: TaskColumnId): Promise<number | null> => {
     const descriptor = adapter.descriptorsById.get(columnId);
@@ -920,6 +962,10 @@ export function TaskGridSurface({
     return computeTaskGridAutoFitWidth({
       columnId,
       headerText: option.label,
+      // Met de instelling "Kolommen automatisch aanpassen" aan telt de kop niet mee: de kop kapt
+      // af met een ellips (zoals bij de standaardbreedtes), de waarden bepalen de breedte. Ook de
+      // dubbelklik volgt dan deze regel, anders sprong de kolom na het loslaten weer terug.
+      includeHeader: !autoFitColumns,
       rows: rowIndex.taskRows.map(row => {
         const value = descriptor.read(row.task, adapter.context);
         const visibleText = adapter.getCell(row.rowKey, columnId)?.text ?? '';
@@ -938,7 +984,13 @@ export function TaskGridSurface({
       cache: autoFitCacheRef.current,
       measureText: text => context2d.measureText(text).width,
     });
-  }, [activeDocumentId, adapter, containerRef, nameLeadingWidth, rowIndex.taskRows, uiFontScale]);
+  }, [activeDocumentId, adapter, autoFitColumns, containerRef, nameLeadingWidth, rowIndex.taskRows, uiFontScale]);
+
+  // Automatisch gemeten breedtes: wel bewaard, geen eigen undo-stap (de gebruiker koos ze niet).
+  const applyAutoFit = useCallback(
+    (columns: readonly TaskGridColumnPreference[]) => applyAutoFitTaskGridColumns(surfaceId, columns),
+    [applyAutoFitTaskGridColumns, surfaceId],
+  );
 
   const getCell = useCallback((row: DataGridDataRowModel, column: { id: TaskColumnId; label: string }): DataGridCellModel => {
     const base = adapter.getCell(row.rowKey, column.id);
@@ -954,11 +1006,13 @@ export function TaskGridSurface({
     // tekst. Dezelfde rij omhult ook de naameditor, zodat die de inspringing respecteert en de
     // resterende kolombreedte volledig benut.
     const renderNameRow = (summary: Task, body: ReactNode, editingName: boolean): ReactNode => {
-      const hasDisclosure = summary.childIds.length > 0;
+      const hasChildren = summary.childIds.length > 0;
+      // Een fase, of de eerste mijlpaal van een uitgeklapte reeks (#868): allebei een pijltje.
+      const hasDisclosure = hasChildren || runHeadIds.has(summary.id);
       // Samenvattingen en mijlpalen krijgen een licht typografisch accent in de
       // naamkolom, gestuurd via dit attribuut — CSS doet de rest (vet, tint, mijlpaalkleur).
       // Tijdens het bewerken van de naam blijft het editorveld ongemoeid (geen attribuut daarop).
-      const taskKind = summary.isMilestone ? 'milestone' : hasDisclosure ? 'summary' : undefined;
+      const taskKind = summary.isMilestone ? 'milestone' : hasChildren ? 'summary' : undefined;
       return (
         <span
           className="full-task-grid-name"
@@ -970,19 +1024,23 @@ export function TaskGridSurface({
             <button
               type="button"
               className="full-task-grid-disclosure"
-              aria-label={tTask('table.toggleSummary', { defaultValue: 'Samenvatting in- of uitklappen' })}
+              aria-label={hasChildren
+                ? tTask('table.toggleSummary', { defaultValue: 'Samenvatting in- of uitklappen' })
+                : tTask('table.toggleMilestones', { defaultValue: 'Mijlpalen in- of uitklappen' })}
               aria-expanded={!collapsedTaskIds.includes(summary.id)}
               onPointerDown={event => event.stopPropagation()}
               onClick={event => { event.stopPropagation(); toggleCollapse(summary.id); }}
             >
-              {collapsedTaskIds.includes(summary.id) ? '▸' : '▾'}
+              {(collapsedTaskIds.includes(summary.id)
+                  ? <Icon id="tree.expand" size={16} className="ops-icon-inline-flip" />
+                  : <Icon id="tree.collapse" size={16} />)}
             </button>
           )}
           {body}
-          {hasDisclosure && showSummaryAdd && !editingName && (
+          {hasChildren && !editingName && (
             <button
               type="button"
-              className="gantt-task-grid-add-child"
+              className="task-grid-add-child"
               aria-label={`${tTask('defaultTask', { defaultValue: 'Nieuwe taak' })}: ${summary.name}`}
               onPointerDown={event => event.stopPropagation()}
               onClick={event => {
@@ -999,6 +1057,38 @@ export function TaskGridSurface({
         </span>
       );
     };
+    // Ingeklapte mijlpalenreeks (#868): "Mijlpalen (3)" met het pijltje om uit te klappen; de andere
+    // cellen komen alleen-lezen uit de adapter (Start = vroegste, Einde = laatste).
+    if (meta?.kind === 'milestones') {
+      const headId = meta.taskIds[0];
+      return {
+        text: base.text,
+        readOnly: true,
+        title: base.title,
+        content: isName ? (
+          <span
+            className="full-task-grid-name"
+            data-grid-name-depth={row.depth}
+            data-grid-task-kind="milestone"
+            style={{ paddingInlineStart: taskNameIndent(row.depth, true, nameIndentMode) }}
+          >
+            <button
+              type="button"
+              className="full-task-grid-disclosure"
+              aria-label={tTask('table.toggleMilestones', { defaultValue: 'Mijlpalen in- of uitklappen' })}
+              aria-expanded={false}
+              onPointerDown={event => event.stopPropagation()}
+              onClick={event => { event.stopPropagation(); toggleCollapse(headId); }}
+            >
+              <Icon id="tree.expand" size={16} className="ops-icon-inline-flip" />
+            </button>
+            <span className="full-task-grid-name-label" {...{ [GRID_CLIP_ATTRIBUTE]: 'true' }}>
+              {tTask('table.milestonesRun', { n: meta.taskIds.length, defaultValue: `Mijlpalen (${meta.taskIds.length})` })}
+            </span>
+          </span>
+        ) : undefined,
+      };
+    }
     if (editing?.documentId === activeDocumentId && sameCellAddress(editing.cell, cell)) {
       const editor = (
           <TaskCellEditor
@@ -1006,7 +1096,7 @@ export function TaskGridSurface({
             adapter={adapter}
             cell={cell}
             label={column.label}
-            calendarPickerLabel={column.label}
+            calendarPickerLabel={`${tCommon('dateInput.openCalendar')} — ${column.label}`}
             initialText={editing.replacement}
             previousCell={editorNeighbour(cell, rowIndex.taskRows, -1)}
             nextCell={editorNeighbour(cell, rowIndex.taskRows, 1)}
@@ -1095,7 +1185,7 @@ export function TaskGridSurface({
         false,
       ) : undefined,
     };
-  }, [activeDocumentId, adapter, addTask, applySelection, collapsedTaskIds, editing, focusOnTask, ghostTask, nameIndentMode, rowIndex, selection, showSummaryAdd, tCommon, tTask, tasksById, toggleCollapse, validationMessage, visibleColumnIds]);
+  }, [activeDocumentId, adapter, addTask, applySelection, collapsedTaskIds, editing, focusOnTask, ghostTask, nameIndentMode, rowIndex, runHeadIds, selection, tCommon, tTask, tasksById, toggleCollapse, validationMessage, visibleColumnIds]);
 
   // Zelfde basis als de Gantt-tijdlijn (`taskGrid/rowHeight.ts`), zodat raster en balken rij-op-rij lopen.
   const rowHeight = Math.max(25, Math.round(TASK_ROW_HEIGHT * uiFontScale / 100));
@@ -1159,6 +1249,12 @@ export function TaskGridSurface({
           if (meta?.kind !== 'task') return;
           const next = updateGridSelection(createEmptyGridSelection(), cell, rowIndex, visibleColumnIds, 'replace');
           applySelection(next);
+          // Besluit 21 nov (#970): een bewerkbare keuzelijstcel opent meteen de lijst in de cel.
+          const model = adapter.getCell(cell.rowKey, cell.columnId);
+          if (model && !model.readOnly && opensListEditor(adapter.descriptorsById.get(cell.columnId))) {
+            startEdit(cell);
+            return;
+          }
           setUI({ showPropertiesPanel: true, rightPanelCollapsed: false });
         }}
         onEmptyContextMenu={openEmptyContextMenu}
@@ -1204,12 +1300,18 @@ export function TaskGridSurface({
           if (!copied.ok) return;
           event.preventDefault();
           event.clipboardData.setData('text/plain', copied.value);
+          // Ook naar het app-brede takenklembord, voor plakken in een andere planning (issue #900).
+          copyTasks(undefined, copied.value);
         }}
         onPaste={event => {
           if (!finishEditing()) return;
-          const planned = planTaskGridPaste(
-            event.clipboardData.getData('text/plain'), clipboardEnvironment(), { skipReadOnlyCells: true },
-          );
+          const text = event.clipboardData.getData('text/plain');
+          if (pastesGridTaskCopy(useAppStore.getState().taskClipboard, text, activeDocumentId)) {
+            event.preventDefault();
+            pasteTasks();
+            return;
+          }
+          const planned = planTaskGridPaste(text, clipboardEnvironment(), { skipReadOnlyCells: true });
           if (!planned.ok) {
             setSurfaceError(validationMessage(planned.errors[0], 'taskGrid.validation.pasteNotPossible'));
             return;
@@ -1228,6 +1330,11 @@ export function TaskGridSurface({
           if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey
             || (event.target as HTMLElement).closest('button,input,select,textarea')) return;
           const meta = adapter.rowMetaByKey.get(row.rowKey);
+          // Een ingeklapte mijlpalenreeks verhuist als geheel (#868, punt 8).
+          if (meta?.kind === 'milestones') {
+            startRowDrag({ taskId: meta.taskIds[0], taskIds: meta.taskIds, startClientX: event.clientX, startClientY: event.clientY });
+            return;
+          }
           if (meta?.kind !== 'task') return;
           startRowDrag({ taskId: meta.taskId, startClientX: event.clientX, startClientY: event.clientY });
         }}
@@ -1235,10 +1342,14 @@ export function TaskGridSurface({
         onRecordRecentColumn={recordRecentTaskColumn}
         beforeColumnAction={finishEditing}
         onComputeAutoFitWidth={computeAutoFitWidth}
+        autoFitColumns={autoFitColumns}
+        autoFitPaused={editing !== null}
+        onApplyAutoFit={applyAutoFit}
         chooserOpen={surfaceId === 'full-task-grid' ? showColumnsDialog : undefined}
         onChooserOpenChange={surfaceId === 'full-task-grid'
           ? open => setUI({ showColumnsDialog: open })
           : undefined}
+        chooserExternalToggleSelector={surfaceId === 'full-task-grid' ? COLUMNS_RIBBON_TOGGLE_SELECTOR : undefined}
       />
       {surfaceError && <div className="full-task-grid-error" role="alert">{surfaceError}</div>}
       {externalRelationMenu?.documentId === activeDocumentId && (
@@ -1342,6 +1453,9 @@ export function TaskGridSurface({
             selectTask(contextMenu.task.id, false);
             setUI({ showDependencyMode: true });
           }}
+          onAssignRelation={direction => {
+            if (contextMenu.task) requestRelationAssign(contextMenu.task.id, direction);
+          }}
           onSaveTemplate={() => {
             if (!contextMenu.task) return;
             const state = useAppStore.getState();
@@ -1372,6 +1486,9 @@ export function TaskGridSurface({
           }}
           onDelete={() => {
             if (contextMenu.task) contextMenuBulk.remove(contextMenu.task.id);
+          }}
+          onDissolve={() => {
+            if (contextMenu.task) contextMenuBulk.dissolve(contextMenu.task.id);
           }}
           onAddTask={() => addAtEndAndEditName(false)}
           showViewItems={false}

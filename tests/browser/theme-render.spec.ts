@@ -1,6 +1,3 @@
-// Karakterisering voor expliciete canvas- en documentinvalidatie. Fixtures bouwen alleen de
-// deterministische toestand; thema-, splitter-, Gantt- en documenttabhandelingen zijn echte
-// browserevents. Na elke paint-trigger volgen twee rustige vensters van 500 ms.
 import type { Page } from '@playwright/test';
 import { expect, seedProject, state, test } from './fixtures/ops';
 
@@ -22,6 +19,42 @@ async function waitForFontsAndTwoQuietWindows(page: Page, surface: PaintSurface)
 
 async function canvasDataUrl(page: Page, selector: string): Promise<string> {
   return page.locator(selector).evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+}
+
+async function ganttBackground(page: Page): Promise<string> {
+  return page.locator('[data-testid="gantt-primary-canvas"]').evaluate((canvas: HTMLCanvasElement) => {
+    const ctx = canvas.getContext('2d')!;
+    const y = Math.floor(canvas.height * 0.6);
+    const { data } = ctx.getImageData(0, y, canvas.width, Math.floor(canvas.height * 0.3));
+    const counts = new Map<string, number>();
+    for (let i = 0; i < data.length; i += 4) {
+      const hex = '#' + [data[i], data[i + 1], data[i + 2]].map(c => c.toString(16).padStart(2, '0')).join('').toUpperCase();
+      counts.set(hex, (counts.get(hex) ?? 0) + 1);
+    }
+    return [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
+  });
+}
+
+async function themeAttributes(page: Page): Promise<[string | null, string | null]> {
+  return page.evaluate(() => [
+    document.documentElement.getAttribute('data-theme'),
+    document.documentElement.getAttribute('data-oa-theme'),
+  ]);
+}
+
+async function shellTints(page: Page): Promise<Record<string, string>> {
+  return page.evaluate(() => {
+    const bg = (selector: string) => {
+      const el = document.querySelector(selector);
+      return el ? getComputedStyle(el).backgroundColor : 'ontbreekt';
+    };
+    return {
+      titlebar: bg('.title-bar'),
+      ribbonTabs: bg('.ribbon-tabs'),
+      docbar: bg('.ops-tabstrip'),
+      workspace: bg('#ops-document-tabpanel'),
+    };
+  });
 }
 
 async function addLibraryBooking(page: Page, taskId: string, label: string): Promise<{
@@ -77,17 +110,48 @@ test('theme switch tekent Gantt en minimap opnieuw en wordt daarna stil', async 
     minimap: await canvasDataUrl(page, '[data-testid="minimap"] canvas'),
   };
 
-  // Het openen mag fixturematig; de geteste gebruikershandeling is de echte klik op de themakaart.
+  expect(await themeAttributes(page)).toEqual(['dark', 'dark']);
+  expect(await ganttBackground(page)).toBe('#2A2A32');
+  expect(await shellTints(page)).toEqual({
+    titlebar: 'rgb(42, 42, 50)', ribbonTabs: 'rgb(51, 51, 60)', docbar: 'rgb(42, 42, 50)', workspace: 'rgb(27, 29, 34)',
+  });
+
   await page.evaluate(() => window.__OPS__!.store.getState().setUI({ showSettingsDialog: true }));
   const settings = page.getByRole('dialog');
   await expect(settings).toBeVisible();
+
+  await settings.locator('[data-ops-theme-card="light"]').click();
+  await expect.poll(() => themeAttributes(page)).toEqual(['light', 'light']);
+  await expect.poll(() => ganttBackground(page)).toBe('#FFFFFF');
+  expect(await page.evaluate(() => {
+    const cs = getComputedStyle(document.documentElement);
+    return ['--theme-surface', '--theme-bg', '--theme-text', '--theme-accent']
+      .map(name => cs.getPropertyValue(name).trim());
+  })).toEqual(['#FFFFFF', '#E5E5E8', '#2A2A31', '#D97706']);
+  expect(await shellTints(page)).toEqual({
+    titlebar: 'rgb(244, 244, 245)', ribbonTabs: 'rgb(255, 255, 255)', docbar: 'rgb(233, 233, 236)', workspace: 'rgb(229, 229, 232)',
+  });
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--theme-border').trim()))
+    .toBe('#D4D4D8');
+  const lightGantt = await canvasDataUrl(page, '[data-testid="gantt-primary-canvas"]');
+  await waitForFontsAndTwoQuietWindows(page, 'primary');
+  before.paint = await paintCount(page, 'primary');
+  before.gantt = lightGantt;
+  before.minimap = await canvasDataUrl(page, '[data-testid="minimap"] canvas');
+
   await settings.locator('[data-ops-theme-card="high-contrast"]').click();
   await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().ui.uiTheme))
     .toBe('high-contrast');
   await expect.poll(() => paintCount(page, 'primary')).toBeGreaterThan(before.paint);
   await expect.poll(() => canvasDataUrl(page, '[data-testid="gantt-primary-canvas"]')).not.toBe(before.gantt);
   await expect.poll(() => canvasDataUrl(page, '[data-testid="minimap"] canvas')).not.toBe(before.minimap);
+  expect(await themeAttributes(page)).toEqual(['high-contrast', 'high-contrast-dark']);
+  expect(await ganttBackground(page)).toBe('#0A0A0A');
   await waitForFontsAndTwoQuietWindows(page, 'primary');
+
+  await settings.locator('[data-ops-theme-card="dark"]').click();
+  await expect.poll(() => themeAttributes(page)).toEqual(['dark', 'dark']);
+  await expect.poll(() => ganttBackground(page)).toBe('#2A2A32');
 });
 
 test('histogramsplitter tekent de nieuwe hoogte en veroorzaakt geen ResizeObserver-loop', async ({ page, ops: _ops }) => {
@@ -128,7 +192,6 @@ test('occupancy ververst na actieve-documentedit zonder documentwissel', async (
   }], 'Bezettingsproject');
   const { poolResourceId } = await addLibraryBooking(page, taskId, 'Actief');
   const documentId = (await state(page)).activeDocumentId;
-  // Openen moet ook met automatisch berekenen UIT het actieve project één keer bijwerken.
   const beforeOpen = await page.evaluate(id => {
     const s = window.__OPS__!.store.getState();
     s.setUI({ autoCalcCPM: false });
@@ -147,46 +210,35 @@ test('occupancy ververst na actieve-documentedit zonder documentwissel', async (
   });
   expect(afterOpen.end).not.toBe(beforeOpen.end);
   expect(afterOpen.dirty).toBe(beforeOpen.dirty);
-  // F5 kan de huidige event-afterdata verversen, maar maakt geen extra undo-event.
   expect(afterOpen.history.map(e => e.id)).toEqual(beforeOpen.history.map(e => e.id));
   const row = page.locator(`[data-ops-occupancy-row="${poolResourceId}"]`);
   await expect(row).toBeVisible();
   const beforeText = await row.innerText();
 
-  // Het volledige resourcepaneel blijft gemount terwijl de taakdialoog erboven opent. De
-  // toewijzingseenheden zijn in deze gedeelde sectie direct-storeful: typen is dus de echte
-  // gebruikershandeling en moet het onderliggende overzicht meteen invalidateren.
   await page.evaluate(id => window.__OPS__!.store.getState().setUI({
     showTaskDialog: true,
     editingTaskId: id,
   }), taskId);
   const taskDialog = page.locator('[data-ops-task-dialog]');
   await expect(taskDialog).toBeVisible();
-  // Het inzetveld is het eerste veld van de enige toewijzingsrij (tekstveld met `inputMode="decimal"`).
   await expect(taskDialog.locator('[data-ops-assignment-row]')).toHaveCount(1);
   const units = taskDialog.locator('[data-ops-assignment-row] input').first();
-  // TaskDialog zet 30 ms na openen de focus (met selectie) op het naamveld. Wacht daarop: valt die
-  // focuswissel midden in `fill`, dan belandt de tekst in de taaknaam (CI-run 36032473792).
   await expect(taskDialog.locator('input:focus')).toHaveCount(1);
   await units.fill('1.5');
-  // Het inzetveld commit op Enter of blur, niet per toetsaanslag.
   await units.press('Enter');
 
   await expect.poll(() => row.innerText()).not.toBe(beforeText);
   expect((await state(page)).activeDocumentId).toBe(documentId);
-  // Een duurwijziging maakt de planning stale; alleen inzet wijzigen hoeft dat niet te doen.
   const duration = taskDialog.locator('[data-ops-duration-value]');
   await duration.fill('20');
   await duration.blur();
   await taskDialog.locator('[data-ops-task-save]').click();
   await expect(taskDialog).toBeHidden();
-  // Een edit in een reeds geopend overzicht start geen CPM per toetsaanslag.
   await page.waitForTimeout(150);
   expect(await page.evaluate(() => window.__OPS__!.store.getState().scheduleStale)).toBe(true);
   await openOccupancyWithRealClick(page);
   await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().scheduleStale)).toBe(false);
 
-  // Openen is nooit stil toestemming om de modus 'datums zoals opgeslagen' te verlaten.
   await page.evaluate(() => window.__OPS__!.store.setState(s => {
     s.datesAsRecorded = true;
     s.scheduleStale = true;
@@ -197,7 +249,6 @@ test('occupancy ververst na actieve-documentedit zonder documentwissel', async (
     return [s.datesAsRecorded, s.scheduleStale];
   })).toEqual([true, true]);
 
-  // Ook een foutieve invoer krijgt maar één poging, geen render-/notificatielus.
   await page.evaluate(id => window.__OPS__!.store.setState(s => {
     s.datesAsRecorded = false;
     s.tasks.find(t => t.id === id)!.time.scheduleStart = '';
@@ -232,8 +283,6 @@ test('occupancy gebruikt na echte documenttabwissel de nieuwe company- en poolca
 
   await page.locator(`[data-testid="document-tab"][data-ops-tab="${documentA}"]`).click();
   await expect.poll(() => state(page).then(snapshot => snapshot.activeDocumentId)).toBe(documentA);
-  // De bestaande documentgrens zet deze app-globale paneelkeuze bewust terug naar Project;
-  // opnieuw op Occupancy klikken is daarom onderdeel van de echte gebruikershandeling.
   await page.locator('[data-ops-occupancy-view-button]').click();
   await expect(page.locator(`[data-ops-occupancy-row="${a.poolResourceId}"]`)).toBeVisible();
   await expect(page.locator(`[data-ops-occupancy-row="${b.poolResourceId}"]`)).toHaveCount(0);

@@ -16,10 +16,12 @@ The roofing only starts in three weeks and you want to know which task decides t
 
 If you select another task while tracing, the path follows the new selection.
 
+If you want to walk the path step by step, for example back along the critical path, use the arrows next to the *Dependencies* heading in the *Properties* panel. The left one goes to the driving predecessor, the right one to the successor the task drives, and the path follows. You can also click the WBS code of a predecessor or successor to jump to that task. The relations themselves are listed in two separate lists: the predecessors and the successors of the selected task, each with its own heading (side by side in a wide panel, stacked in a narrow one).
+
 ## Reading the result
 
 - Predecessors are gold, successors purple. In the Gantt the bars change colour, in the task list a stripe appears to the left of the row: solid for predecessors, dashed for successors. The chosen task has an outline.
-- A darker colour, in the task list a thicker stripe with bold text, marks the chain of **driving** relations: the relations that really determine the dates. What that means is explained in [Relations and lag](docs://uitleg-relaties).
+- A darker colour, in the task list a thicker stripe with bold text, marks the chain of **driving** relations: the relations that really determine the dates. What that means is explained in [Table columns](docs://ref-tabelkolommen).
 - All tasks outside the path are dimmed. Relation lines that do not belong to the path are fainter and dotted.
 
 ## Pitfalls and what the app does
@@ -34,6 +36,6 @@ If you select another task while tracing, the path follows the new selection.
 
 ## See also
 
-- [Relations and lag](docs://uitleg-relaties): why a relation is driving and how the app calculates a task's start date.
-- [Critical path and float](docs://uitleg-kritiek-pad): which chain decides the end of the project.
+- [Table columns](docs://ref-tabelkolommen): why a relation is driving and how the app calculates a task's start date.
+- [Calculation options and conventions](docs://ref-rekenopties-en-conventies): which chain decides the end of the project.
 - [Adding relations](docs://howto-relaties-leggen): adding a relation if you miss a connection in the path.

@@ -26,42 +26,32 @@ import {
   type ReportContext, type SolvedReportContext, type LookAheadRow, type CriticalRow, type ProgressRow, type HealthCheck, type HealthItem,
   type DcmaMetric, DCMA_DAYS, type ResourceLoadingRow, type ResourceAssignmentRow, type WbsSummaryRow,
   computeLookAhead, computeCriticalReport, computeProgressReport, computeScheduleHealth,
-  computeResourceLoading, computeResourceAssignments, computeWbsSummary,
+  computeResourceLoading, computeResourceAssignments, computeWbsSummary, computeProgressCurve, type ProgressCurveRiskRow,
+  narrowReportContext, scopedActivityCounts,
 } from '@/engine/reports';
+import type { CurveChartSpec } from '@/services/pdf/pdfCurveChart';
+import type { TableReportTaskScope } from './useTableReportTaskScope';
+import { scopeNoteCountOptions, type TableReportScopeLabel } from './tableReportScope';
 import { REPORT_COLORS, section, type ReportColumn, type ReportSummaryItem, type TableReportSpec } from './tableReportSpec';
 
-/**
- * Bouwt per tabelrapporttype de `TableReportSpec` uit de live store: engine-uitvoer → vertaalde
- * kolommen, samenvatting en secties. Eén hook voor alle zeven rapporten, zodat `ReportPanel` er
- * niets van hoeft te weten behalve "is dit een tabelrapport, en wat is de spec".
- *
- * Alle store-lezingen zijn echte subscriptions (geen `getState`): het rapport moet mee-verversen
- * met een F5/Bereken, een voortgangsinvoer of een baselinewissel.
- */
 type T = TFunction<'report'>;
-/** Datum- én getalnotatie van het rapport, gebonden aan de app-instellingen en -taal. */
 type DD = ReturnType<typeof useDisplayDate> & {
   num: (n: number) => string;
   signed: (n: number) => string;
   lagText: (lag: string) => string;
-  /** Een datum van een taak volgens B4 (`makeTaskDateLabeler`), in de notatie van de app. */
   taskDate: (taskId: string, value: string | undefined, side: InstantSide, opts?: TaskDateLabelOptions) => string;
-  /** Een duur in de maat van de taak (B8): "2,5d" bij de dagenmaat, "40u" bij de urenmaat; onder P6 en
-   *  MSP volgens Duurweergave, zoals de kolom Duur van de tabel. */
   duration: (duration: MeasuredDuration, hoursPerDay: number) => string;
-  /** Een restduur in de maat van de taak, zoals de kolom Resterende duur van de tabel (altijd de eigen maat). */
   remaining: (duration: MeasuredDuration) => string;
-  /** Een aantal werkdagen met de dag-afkorting ("3d"). */
   workDays: (days: number) => string;
 };
 
-/** Zelfde sleutelmap als `ResourcePanel.tsx` — `t()` is strikt getypeerd, dus geen template-sleutel. */
 const RESOURCE_TYPE_KEY = {
   LABOR: 'resource.type.labor',
   EQUIPMENT: 'resource.type.equipment',
   MATERIAL: 'resource.type.material',
   SUBCONTRACTOR: 'resource.type.subcontractor',
   CREW: 'resource.type.crew',
+  COST: 'resource.type.cost',
 } as const satisfies Record<ResourceType, string>;
 
 const pct = (c: number) => `${Math.round(c * 100)}%`;
@@ -78,8 +68,6 @@ function useReportContext(): { ctx: SolvedReportContext; stale: boolean } {
   const baselines = useAppStore(s => s.baselines);
   const activeBaselineId = useAppStore(s => s.activeBaselineId);
   const statusDate = useAppStore(s => s.project.statusDate);
-  // De velden die de solver van het project leest (`SolveProjectFields`) — voor de kritiek-padtest
-  // van de DCMA-beoordeling, die zelf een what-if doorrekent.
   const progressMode = useAppStore(s => s.project.progressMode);
   const schedulingOptions = useAppStore(s => s.project.schedulingOptions);
   const schedulingProfile = useAppStore(s => s.project.schedulingProfile);
@@ -87,7 +75,6 @@ function useReportContext(): { ctx: SolvedReportContext; stale: boolean } {
   const endDate = useAppStore(s => s.project.endDate);
   const stale = useAppStore(s => s.scheduleStale);
   const datesAsRecorded = useAppStore(s => s.datesAsRecorded);
-  // "Vandaag" één keer per dag stabiel: een nieuwe dag geeft een nieuwe waarde, binnen de dag niet.
   const today = localTodayIso();
   const ctx = useMemo<SolvedReportContext>(() => ({
     tasks, sequences, resources, assignments, calendar, calendars, cpmResult,
@@ -99,7 +86,6 @@ function useReportContext(): { ctx: SolvedReportContext; stale: boolean } {
   return { ctx, stale };
 }
 
-// ── Gedeelde kolommen ────────────────────────────────────────────────────────────────────────────
 function wbsCol<R extends { wbs: string }>(t: T): ReportColumn<R> {
   return { key: 'wbs', header: t('tableReports.common.wbs'), width: 70, align: 'left', text: r => r.wbs };
 }
@@ -109,7 +95,6 @@ function nameCol<R extends { name: string }>(t: T, width = 220): ReportColumn<R>
 function dateCol<R>(key: string, header: string, get: (r: R) => string | undefined, dd: DD, width = 95): ReportColumn<R> {
   return { key, header, width, align: 'left', text: r => dd.date(get(r)) || '—' };
 }
-/** Een datumkolom van een taak: B4, een tijd alleen als het moment midden op de werkdag valt. */
 function taskDateCol<R extends { taskId: string }>(
   key: string, header: string, get: (r: R) => string | undefined, side: InstantSide, dd: DD, width = 95,
 ): ReportColumn<R> {
@@ -158,17 +143,19 @@ function commonNotes(t: T, dd: DD, ctx: ReportContext, stale: boolean, statusDat
   return notes;
 }
 
-/** Kort de resourcelijst in: "A, B, +2". */
+function scopeNote(t: T, reportType: ReportType, options: TableReportOptions, ctx: ReportContext, label: TableReportScopeLabel | null): string | null {
+  if (!label || !ctx.scope) return null;
+  const counts = scopedActivityCounts(ctx, scopeNoteCountOptions(reportType, options));
+  return label.kind === 'view'
+    ? t('tableReports.taskSource.noteView', counts)
+    : t('tableReports.taskSource.noteLayout', { ...counts, name: label.name });
+}
+
 function resourcesText(names: string[]): string {
   if (names.length <= 2) return names.join(', ');
   return `${names.slice(0, 2).join(', ')} +${names.length - 2}`;
 }
 
-// ── Rapportbouwers ───────────────────────────────────────────────────────────────────────────────
-/**
- * "Periode: 10 sep 2026 – 7 okt 2026" — dezelfde ondertitel voor elk rapport met een venster; bij
- * *Hele project* staat de presetnaam erachter, zodat je ziet wélke spanne dat is.
- */
 function periodSubtitle(t: T, dd: DD, from: string, to: string, preset?: ReportingPeriod['preset']): string {
   const base = `${t('tableReports.period')}: ${dd.date(from)} – ${dd.date(to)}`;
   return preset === 'project' ? `${base} · ${t('tableReports.periodPresets.project')}` : base;
@@ -262,7 +249,6 @@ function buildProgress(ctx: ReportContext, o: TableReportOptions, t: T, dd: DD, 
   ];
   return {
     title: t(`${p}.title`),
-    // Geen ondertitel: de statusdatum staat al als eerste regel van de samenvatting.
     notes: commonNotes(t, dd, ctx, stale, s.statusDateMissing),
     summary,
     sections: [
@@ -276,11 +262,114 @@ function buildProgress(ctx: ReportContext, o: TableReportOptions, t: T, dd: DD, 
   };
 }
 
+const CURVE_COLORS = {
+  planned: REPORT_COLORS.info,
+  actual: REPORT_COLORS.warn,
+  band: REPORT_COLORS.ok,
+  marker: REPORT_COLORS.error,
+} as const;
+
+function buildProgressCurve(ctx: ReportContext, t: T, dd: DD, stale: boolean, locale: string): TableReportSpec {
+  const r = computeProgressCurve(ctx);
+  const p = 'tableReports.progressCurve';
+  const notes = commonNotes(t, dd, ctx, stale, r.statusDateMissing);
+  if (!r.hasBaseline) notes.push(t(`${p}.noBaselineNote`));
+  if (!r.hasProgress) notes.push(t(`${p}.noProgressNote`));
+
+  const behind = r.actualPct + 0.05 < r.plannedPct;
+  const m = r.nextMilestone;
+  const milestoneWhen = !m ? t(`${p}.noMilestone`)
+    : m.daysUntil === 0 ? `${dd.date(m.day)} · ${t(`${p}.milestoneToday`)}`
+    : m.daysUntil > 0 ? `${dd.date(m.day)} · ${t(`${p}.milestoneIn`, { count: m.daysUntil })}`
+    : `${dd.date(m.day)} · ${t(`${p}.milestoneAgo`, { count: -m.daysUntil })}`;
+  const kpis = [
+    {
+      label: t(`${p}.kpiComplete`),
+      value: `${dd.num(r.actualPct)}%`,
+      detail: t(`${p}.kpiPlanned_${r.plannedBasis}`, { value: `${dd.num(r.plannedPct)}%` }),
+      color: behind ? REPORT_COLORS.error : REPORT_COLORS.ok,
+    },
+    {
+      label: t(`${p}.kpiLate`),
+      value: String(r.lateTasks.count),
+      detail: t(`${p}.kpiLateCritical`, { value: String(r.lateTasks.critical) }),
+      color: r.lateTasks.count > 0 ? REPORT_COLORS.error : REPORT_COLORS.ok,
+    },
+    {
+      label: t(`${p}.kpiNegativeFloat`),
+      value: String(r.negativeFloat.count),
+      detail: r.negativeFloat.minDays === undefined ? '—' : t(`${p}.kpiLargest`, { value: dd.workDays(r.negativeFloat.minDays) }),
+      color: r.negativeFloat.count > 0 ? REPORT_COLORS.error : REPORT_COLORS.ok,
+    },
+    {
+      label: t(`${p}.kpiNextMilestone`),
+      value: m ? m.name : '—',
+      detail: milestoneWhen,
+      color: m && m.daysUntil < 0 ? REPORT_COLORS.error : undefined,
+    },
+  ];
+
+  let chart: CurveChartSpec | undefined;
+  if (r.axis) {
+    const monthLabel = makeMonthLabeler(locale);
+    const series: CurveChartSpec['series'] = [];
+    if (r.plannedCurve) series.push({ key: 'planned', label: t(`${p}.seriesPlanned`), color: CURVE_COLORS.planned, dashed: true, points: r.plannedCurve });
+    if (!r.lateCurve) series.push({ key: 'early', label: t(`${p}.seriesEarly`), color: CURVE_COLORS.band, points: r.earlyCurve });
+    series.push({ key: 'actual', label: t(`${p}.seriesActual`), color: CURVE_COLORS.actual, points: r.actualCurve });
+    chart = {
+      from: r.axis.from,
+      to: r.axis.to,
+      series,
+      band: r.lateCurve ? { key: 'band', label: t(`${p}.band`), color: CURVE_COLORS.band, upper: r.earlyCurve, lower: r.lateCurve } : undefined,
+      marker: { day: r.statusDate, label: t('tableReports.statusDate'), color: CURVE_COLORS.marker },
+      xTicks: r.ticks.map(tk => ({ day: tk.day, label: tk.kind === 'month' ? monthLabel(tk.day) : dd.date(tk.day) })),
+      yTicks: [0, 25, 50, 75, 100].map(v => ({ pct: v, label: `${dd.num(v)}%` })),
+      ariaLabel: t(`${p}.chartLabel`),
+      footnote: t(`${p}.actualFootnote`),
+    };
+  }
+
+  const columns: ReportColumn<ProgressCurveRiskRow>[] = [
+    wbsCol(t), nameCol(t),
+    taskDateCol('baselineFinish', t('tableReports.progress.baselineFinish'), r => r.baselineFinish, 'end', dd),
+    taskDateCol('finish', t('tableReports.progress.forecastFinish'), r => r.finish, 'end', dd),
+    {
+      key: 'variance', header: t('tableReports.progress.finishVariance'), width: 80, align: 'right',
+      text: r => (r.finishVarianceDays === undefined ? '—' : dd.signed(r.finishVarianceDays)),
+      color: r => (r.finishVarianceDays !== undefined && r.finishVarianceDays > 0 ? REPORT_COLORS.error : undefined),
+      bold: r => r.finishVarianceDays !== undefined && r.finishVarianceDays > 0,
+    },
+    tfCol(t, dd),
+    {
+      key: 'critical', header: t('tableReports.common.critical'), width: 70, align: 'left',
+      text: r => (r.isCritical ? t('tableReports.common.yes') : ''), color: r => (r.isCritical ? REPORT_COLORS.error : undefined), bold: r => r.isCritical,
+    },
+    {
+      key: 'late', header: t(`${p}.kpiLate`), width: 70, align: 'left',
+      text: r => (r.late ? t('tableReports.common.yes') : ''), color: r => (r.late ? REPORT_COLORS.error : undefined),
+    },
+  ];
+  const varianceColor = r.finishVarianceDays === undefined ? undefined
+    : r.finishVarianceDays > 0 ? REPORT_COLORS.error : r.finishVarianceDays < 0 ? REPORT_COLORS.info : REPORT_COLORS.ok;
+  return {
+    title: t(`${p}.title`),
+    notes,
+    summary: [
+      { label: t('tableReports.statusDate'), value: dd.date(r.statusDate) },
+      { label: t('tableReports.progress.baselineFinish'), value: dd.date(r.baselineFinish) || '—' },
+      { label: t('tableReports.progress.forecastFinish'), value: dd.date(r.forecastFinish) || '—' },
+      { label: t('tableReports.progress.finishVariance'), value: r.finishVarianceDays === undefined ? '—' : dd.signed(r.finishVarianceDays), color: varianceColor },
+    ],
+    kpis,
+    chart: { spec: chart, emptyText: t(`${p}.emptyChart`) },
+    sections: [section<ProgressCurveRiskRow>({ key: 'risk', heading: t(`${p}.riskHeading`), columns, rows: r.riskRows, emptyText: t(`${p}.riskEmpty`) })],
+    fileSuffix: t('fileSuffix.progressCurve'),
+  };
+}
+
 interface HealthSummaryRow { id: HealthCheck['id']; severity: HealthCheck['severity']; count: number }
 interface HealthDetailRow { id: HealthCheck['id']; severity: HealthCheck['severity']; item: HealthItem }
 
-/** B4 voor de datum in een gezondheidsregel: een beperking volgt haar kant, een deadline en een gemist
- *  baseline-einde zijn eindachtig. Alleen het baseline-einde is een eigen veld van de taak (mijlpaalregel). */
 function healthDateText(dd: DD, id: HealthCheck['id'], item: HealthItem, date: string): string {
   if (!item.taskId) return dd.date(date);
   const field = item.detail.constraintType ? constraintDateField(item.detail.constraintType) : null;
@@ -294,8 +383,6 @@ function healthDetailText(t: T, dd: DD, id: HealthCheck['id'], item: HealthItem)
   if (d.reason) parts.push(t(`tableReports.health.reason_${d.reason}`));
   if (d.constraintType) parts.push(d.constraintType);
   if (d.relationType) parts.push(SEQUENCE_TYPE_OPTIONS.find(o => o.value === d.relationType)?.label ?? d.relationType);
-  // De engine levert de lag taalneutraal ("+1.5d", "+2u", `formatLagShort`); hier krijgt hij hetzelfde
-  // decimaalteken als `dd.num(d.float)` verderop in dezelfde cel, en de uur-afkorting van de taal.
   if (d.lag) parts.push(t('tableReports.health.detail_lag', { value: dd.lagText(d.lag) }));
   else if (d.days !== undefined) parts.push(t('tableReports.health.detail_days', { value: dd.num(d.days) }));
   if (d.float !== undefined) parts.push(t('tableReports.health.detail_float', { value: dd.num(d.float) }));
@@ -391,12 +478,6 @@ function buildHealth(ctx: ReportContext, o: TableReportOptions, t: T, dd: DD, st
   };
 }
 
-/**
- * Groepering per resource: de resourcenaam en het type alleen op de eerste rij van elke
- * groep, vet — DOM én PDF. Vooraf bepaald op de rijenlijst: een teller in `text()` zou bij een
- * her-render (StrictMode, PDF ná DOM) met de vorige eindstand beginnen en de eerste groepsnaam
- * laten wegvallen.
- */
 function firstOfResourceGroup<R extends { resourceId: string }>(rows: R[], keyOf: (r: R) => string): Set<string> {
   const first = new Set<string>();
   let prev = '';
@@ -414,7 +495,6 @@ function buildResourceLoading(ctx: SolvedReportContext, o: TableReportOptions, t
   const monthly = o.resourceLoadBucket === 'month';
   const rowKey = (row: ResourceLoadingRow) => `${row.resourceId}\u0000${row.bucketStart}`;
   const firstOfGroup = firstOfResourceGroup(r.rows, rowKey);
-  // Eén formatter per rapport, niet per cel; Gregoriaans + Latijnse cijfers (zie `monthLabel.ts`).
   const monthLabel = makeMonthLabeler(locale);
   const columns: ReportColumn<ResourceLoadingRow>[] = [
     { key: 'resource', header: t(`${p}.resource`), width: 180, align: 'left', text: row => (firstOfGroup.has(rowKey(row)) ? row.resourceName : ''), bold: () => true },
@@ -426,7 +506,6 @@ function buildResourceLoading(ctx: SolvedReportContext, o: TableReportOptions, t
     { key: 'available', header: t(`${p}.available`), width: 90, align: 'right', text: r => dd.num(r.available) },
     { key: 'variance', header: t(`${p}.variance`), width: 80, align: 'right', text: r => dd.signed(r.variance), color: r => (r.variance < 0 ? REPORT_COLORS.error : undefined), bold: r => r.variance < 0 },
     { key: 'peak', header: t(`${p}.peak`), width: 80, align: 'right', text: r => dd.num(r.peakDayLoad) },
-    // Aantal overbelaste dagen als getal: geen taalkundig meervoud nodig (Pools "dni" was fout bij 1).
     { key: 'overloaded', header: t(`${p}.overloaded`), width: 100, align: 'right', text: r => (r.overloaded ? String(r.overloadedDays) : ''), color: r => (r.overloaded ? REPORT_COLORS.error : undefined), bold: r => r.overloaded },
   ];
   const subtitleParts = [
@@ -452,8 +531,6 @@ function buildResourceLoading(ctx: SolvedReportContext, o: TableReportOptions, t
 function buildResourceAssignments(ctx: ReportContext, o: TableReportOptions, t: T, tCommon: TFunction<'common'>, dd: DD, stale: boolean): TableReportSpec {
   const r = computeResourceAssignments(ctx, { period: o.resourceAssignmentPeriod, includeCompleted: o.resourceAssignmentIncludeCompleted });
   const p = 'tableReports.resourceAssignments';
-  // Groepering per resource: naam en type alleen op de eerste rij van elke groep (DOM én PDF) —
-  // dezelfde stijl als het belastingsrapport.
   const firstOfGroup = firstOfResourceGroup(r.rows, row => row.assignmentId);
   const columns: ReportColumn<ResourceAssignmentRow>[] = [
     { key: 'resource', header: t(`${p}.resource`), width: 170, align: 'left', text: row => (firstOfGroup.has(row.assignmentId) ? row.resourceName : ''), bold: () => true },
@@ -462,7 +539,8 @@ function buildResourceAssignments(ctx: ReportContext, o: TableReportOptions, t: 
     taskDateCol('start', t('tableReports.common.start'), r => r.start, 'start', dd),
     taskDateCol('finish', t('tableReports.common.finish'), r => r.finish, 'end', dd),
     remainingCol(t, dd),
-    { key: 'units', header: t(`${p}.units`), width: 75, align: 'right', text: r => dd.num(r.unitsPerDay) },
+    { key: 'units', header: t(`${p}.units`), width: 75, align: 'right',
+      text: r => r.resourceType === 'COST' ? (r.costAmount !== undefined ? dd.num(r.costAmount) : '—') : dd.num(r.unitsPerDay) },
     completionCol(t),
     { key: 'critical', header: t('tableReports.common.critical'), width: 60, align: 'left', text: r => (r.isCritical ? t('tableReports.common.yes') : ''), color: r => (r.isCritical ? REPORT_COLORS.error : undefined), bold: r => r.isCritical },
     statusCol(t, r => t(`tableReports.progress.status_${r.state}`), r => PROGRESS_COLOR[r.state], 110),
@@ -513,8 +591,7 @@ function buildWbsSummary(ctx: ReportContext, o: TableReportOptions, t: T, dd: DD
   };
 }
 
-/** De spec voor `reportType`, of null wanneer het geen tabelrapport is (gantt/milestones/variance). */
-export function useTableReportSpec(reportType: ReportType, options: TableReportOptions): TableReportSpec | null {
+export function useTableReportSpec(reportType: ReportType, options: TableReportOptions, scope: TableReportTaskScope): TableReportSpec | null {
   const { t, i18n } = useTranslation('report');
   const { t: tCommon } = useTranslation('common');
   const dates = useDisplayDate();
@@ -522,8 +599,6 @@ export function useTableReportSpec(reportType: ReportType, options: TableReportO
   const locale = i18n.language;
   const hourSuffix = parseableHourSuffix(tCommon('duration.suffixHour'));
   const durationDisplay = useEffectiveDurationDisplay();
-  // Getallen in de app-taal (komma in nl/de/fr): dezelfde notatie als de toewijzingskolommen van het
-  // resourcediagram (`formatReportNumber`), zodat de rapporten in één paneel niet uiteenlopen.
   const dd = useMemo<DD>(() => {
     const label = makeTaskDateLabeler(ctx);
     const suffixes = durationSuffixesFrom(tCommon);
@@ -538,27 +613,28 @@ export function useTableReportSpec(reportType: ReportType, options: TableReportO
       workDays: days => formatWorkDaysText(days, { suffixes, locale }),
     };
   }, [dates, locale, hourSuffix, ctx, tCommon, durationDisplay]);
-  // "Datums zoals opgeslagen": in de modus lezen de
-  // rapporten `task.time` zoals de tabel, maar zónder de "niet vastgelegd"-poort van de kolommen —
-  // een as die het bestand niet vastlegde staat er dan als leeg/0. Eén melding bovenaan elk rapport
-  // (en dus ook in de PDF, die dezelfde spec tekent) zegt waar die nullen vandaan komen.
   const datesAsRecorded = useAppStore(s => s.datesAsRecorded);
+  const scoped = useMemo(() => narrowReportContext(ctx, scope.filter, scope.viewCtx), [ctx, scope.filter, scope.viewCtx]);
   return useMemo(() => {
     if (!isTableReportType(reportType)) return null;
     const build = (): TableReportSpec | null => {
       switch (reportType) {
-        case 'lookAhead': return buildLookAhead(ctx, options, t, dd, stale);
-        case 'critical': return buildCritical(ctx, options, t, dd, stale);
-        case 'progress': return buildProgress(ctx, options, t, dd, stale);
+        case 'lookAhead': return buildLookAhead(scoped, options, t, dd, stale);
+        case 'critical': return buildCritical(scoped, options, t, dd, stale);
+        case 'progress': return buildProgress(scoped, options, t, dd, stale);
+        case 'progressCurve': return buildProgressCurve(ctx, t, dd, stale, locale);
         case 'health': return buildHealth(ctx, options, t, dd, stale);
         case 'resourceLoading': return buildResourceLoading(ctx, options, t, tCommon, dd, stale, locale);
-        case 'resourceAssignments': return buildResourceAssignments(ctx, options, t, tCommon, dd, stale);
-        case 'wbsSummary': return buildWbsSummary(ctx, options, t, dd, stale);
+        case 'resourceAssignments': return buildResourceAssignments(scoped, options, t, tCommon, dd, stale);
+        case 'wbsSummary': return buildWbsSummary(scoped, options, t, dd, stale);
         default: return null;
       }
     };
     const spec = build();
-    if (spec && datesAsRecorded) spec.notes = [t('tableReports.recordedDatesNote'), ...spec.notes];
+    if (!spec) return spec;
+    const filterNote = scopeNote(t, reportType, options, scoped, scope.label);
+    if (filterNote) spec.notes = [filterNote, ...spec.notes];
+    if (datesAsRecorded) spec.notes = [t('tableReports.recordedDatesNote'), ...spec.notes];
     return spec;
-  }, [reportType, options, ctx, stale, datesAsRecorded, t, tCommon, dd, locale]);
+  }, [reportType, options, ctx, scoped, scope.label, stale, datesAsRecorded, t, tCommon, dd, locale]);
 }

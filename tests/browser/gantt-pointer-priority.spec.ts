@@ -1,11 +1,6 @@
-// Karakterisering vóór pointerextractie: alle concurrerende canvasgebaren lopen door één
-// mousedown-prioriteit. De tests gebruiken uitsluitend echte muis-/toetsenbordevents; de
-// dev-bridge observeert alleen de resulterende domein- en viewstate.
 import type { Page } from '@playwright/test';
 import { barPoint, expect, seedProject, state, test } from './fixtures/ops';
 
-// Deze route bedient tijdlijnbalken naast de takenlijst en de eigenschappenrail.
-// Reserveer expliciet genoeg canvasruimte, onafhankelijk van de standaard paneelbreedte.
 test.use({ viewport: { width: 1600, height: 900 } });
 
 async function canvasBounds(page: Page) {
@@ -72,7 +67,6 @@ test('Gantt pointer priority: actieve middelpan weigert een tweede bargesture', 
 
   await page.mouse.move(point.x, point.y);
   await page.mouse.down({ button: 'middle' });
-  // Terwijl de middelpan actief is, mag een linkse mousedown op dezelfde balk geen bar drag armen.
   await page.mouse.down({ button: 'left' });
   await page.mouse.move(point.x + 64, point.y + 12, { steps: 4 });
   await page.mouse.up({ button: 'left' });
@@ -163,7 +157,6 @@ for (const mode of ['Shift', 'dependency mode'] as const) {
     await page.mouse.up();
     if (mode === 'Shift') await page.keyboard.up('Shift');
 
-    // De getrokken relatie is eerst een concept. Klik-buiten bewaart die als één undoable mutatie.
     await expect(page.locator('[data-ops-relation-popover]')).toBeVisible();
     await page.getByRole('button', { name: 'File', exact: true }).click();
     await expect.poll(() => state(page).then(s => s.sequences.length)).toBe(1);
@@ -178,8 +171,93 @@ for (const mode of ['Shift', 'dependency mode'] as const) {
   });
 }
 
-// Zonder deze annulering blijft een via de popover afgebroken relatie als onzichtbare
-// projectmutatie bestaan: zij verschijnt bij undo/redo en meldt ten onrechte succes.
+test('Gantt pointer priority: naam over de balk bij de rand wint van balk- en relatiesleep', async ({ page, ops: _ops }) => {
+  const [, targetId, longId] = await seedProject(page, [
+    { name: 'Naam anker', start: '2026-11-02', finish: '2026-11-04', durationDays: 3 },
+    { name: 'Naam doel', start: '2027-01-04', finish: '2027-01-06', durationDays: 3 },
+    { name: 'Lange naam die niet in de balk past en bij de rand over de balk schuift', start: '2027-01-18', finish: '2027-01-20', durationDays: 3 },
+  ]);
+  await page.evaluate(() => {
+    const s = window.__OPS__!.store.getState();
+    s.setUI({ showPropertiesPanel: false, rightPanelCollapsed: true });
+    s.setZoom(18);
+    s.setScroll(0, 0);
+  });
+  await expect(page.locator('[data-ops-rail="true"]')).toHaveCount(0);
+  const bounds = await canvasBounds(page);
+  const canvasRight = bounds.x + bounds.width;
+  const rightEdge = await barPoint(page, longId, 'right');
+  const scrollX = await page.evaluate(() => window.__OPS__!.store.getState().view.scrollX);
+  await page.evaluate(x => window.__OPS__!.store.getState().setScroll(x, 0), scrollX + rightEdge.x - (canvasRight - 20));
+  await expect.poll(async () => Math.round((await barPoint(page, longId, 'right')).x)).toBe(Math.round(canvasRight - 20));
+  const target = await barPoint(page, targetId);
+  expect(target.x).toBeGreaterThan(bounds.x);
+  const onName = { x: canvasRight - 22, y: rightEdge.y };
+  const before = await state(page);
+
+  await page.mouse.move(onName.x, onName.y);
+  await page.mouse.down();
+  await page.mouse.move(onName.x - 60, onName.y, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(() => state(page).then(s => s.selectedTaskIds)).toEqual([longId]);
+  let after = await state(page);
+  expect(taskDates(after)).toEqual(taskDates(before));
+  expect(after.undoDepth).toBe(before.undoDepth);
+
+  await page.keyboard.down('Shift');
+  await page.mouse.move(onName.x, onName.y);
+  await page.mouse.down();
+  await page.mouse.move(target.x, target.y, { steps: 5 });
+  await page.mouse.up();
+  await page.keyboard.up('Shift');
+  await expect(page.locator('[data-ops-relation-popover]')).toHaveCount(0);
+  after = await state(page);
+  expect(after.sequences).toHaveLength(0);
+  expect(after.undoDepth).toBe(before.undoDepth);
+
+  await page.mouse.click(canvasRight - 8, onName.y, { button: 'right' });
+  await expect(page.getByRole('button', { name: 'Start relation from here', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'New task', exact: true })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Start relation from here', exact: true })).toHaveCount(0);
+
+  const rowBox = await tableRow(page, longId).boundingBox();
+  expect(rowBox).not.toBeNull();
+  const aboveText = rowBox!.y + 3;
+  expect(aboveText).toBeLessThan(onName.y - 8);
+
+  const barAbove = { x: canvasRight - 47, y: aboveText };
+  await page.mouse.move(barAbove.x, barAbove.y);
+  await page.mouse.down();
+  await page.mouse.move(barAbove.x - 36, barAbove.y, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(() => state(page).then(s => s.tasks.find(t => t.id === longId)?.scheduleStart)).not.toBe(
+    before.tasks.find(t => t.id === longId)?.scheduleStart,
+  );
+  after = await state(page);
+  expect(after.undoDepth).toBe(before.undoDepth + 1);
+  expect(after.tasks.find(t => t.id === targetId)?.scheduleStart).toBe(before.tasks.find(t => t.id === targetId)?.scheduleStart);
+
+  const emptyAbove = { x: canvasRight - 200, y: aboveText };
+  const movedRight = await barPoint(page, longId, 'left');
+  expect(emptyAbove.x).toBeLessThan(movedRight.x - 6 - 1);
+  await page.keyboard.down('Control');
+  await page.mouse.move(emptyAbove.x, emptyAbove.y);
+  await page.mouse.down();
+  await page.mouse.move(emptyAbove.x - 40, emptyAbove.y + 40, { steps: 4 });
+  await expect(page.getByTestId('box-select-rect')).toBeVisible();
+  await page.mouse.up();
+  await page.keyboard.up('Control');
+  await expect(page.getByTestId('box-select-rect')).toHaveCount(0);
+
+  const scrollBefore = await page.evaluate(() => window.__OPS__!.store.getState().view.scrollX);
+  await page.mouse.move(emptyAbove.x, emptyAbove.y);
+  await page.mouse.down();
+  await page.mouse.move(emptyAbove.x - 80, emptyAbove.y, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().view.scrollX)).toBeGreaterThan(scrollBefore);
+});
+
 test('Gantt relationpopover Escape annuleert zonder relatie, undo-stap of melding', async ({ page, ops: _ops }) => {
   const [sourceId, targetId] = await seedProject(page, [
     { name: 'Annuleren bron', start: '2026-09-07', finish: '2026-09-11', durationDays: 5 },
@@ -209,9 +287,6 @@ test('Gantt relationpopover Escape annuleert zonder relatie, undo-stap of meldin
     .toBe(notificationsBefore);
 });
 
-// Audit taakmutaties, bevinding 2: een Shift-sleep die een kring sluit meldde "Relatie aangemaakt"
-// en pas F5 liep vast op "Circular dependency". Raster en MCP weigerden dat al vooraf; nu ook de
-// store-route waar de Gantt op uitkomt, met een melding die de kring noemt.
 test('Gantt Shift-sleep die een kring sluit wordt geweigerd met een kringmelding', async ({ page, ops: _ops }) => {
   const [firstId, secondId] = await seedProject(page, [
     { name: 'Kring voor', start: '2026-09-07', finish: '2026-09-11', durationDays: 5 },
@@ -420,8 +495,6 @@ test('Gantt pointer priority: Escape annuleert row- en boxgesture zonder mutatie
   await expect(page.getByTestId('box-select-rect')).toHaveCount(0);
 });
 
-// Eigenaar 2026-09-24: na het slepen van een relatie moest je ernaast klikken om het venstertje te
-// sluiten en de relatie vast te leggen; Enter hoort dat ook te doen — ook vanuit het lagveld.
 for (const via of ['type', 'lag'] as const) {
   test(`Gantt relationpopover: Enter legt de relatie vast (vanuit ${via}veld)`, async ({ page, ops: _ops }) => {
     const [sourceId, targetId] = await seedProject(page, [

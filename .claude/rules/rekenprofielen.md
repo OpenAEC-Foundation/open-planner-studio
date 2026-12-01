@@ -3,6 +3,8 @@ paths:
   - "src/engine/scheduler/conventions/**"
   - "src/engine/scheduler/solveInput.ts"
   - "src/engine/scheduler/CPMSolver.ts"
+  - "src/engine/scheduler/CalendarEngine.ts"
+  - "src/engine/scheduler/relationMath.ts"
   - "src/engine/scheduler/p6*"
   - "src/services/ifc/schedulingProfileMigration.ts"
   - "src/services/schedulingProfiles/**"
@@ -39,7 +41,7 @@ het origineel terug.
 De solver krijgt uitsluitend `EffectiveSchedulingOptions` via `solveOptionsFor`/`solveInputFor`
 (`src/engine/scheduler/solveInput.ts`) — `CPMOptions.schedulingOptions` is verplicht dat type, dus een
 aanroeper die het profiel overslaat compileert niet. Lezers stellen het profiel voor
-(`ImportResult.suggestedProfileId`: XER ⇒ p6, `.mpp` ⇒ msproject, MSPDI/P6-XML/CSV ⇒ ops deze etappe);
+(`ImportResult.suggestedProfileId`: XER en P6 XML ⇒ p6 (P6 XML sinds #775, met `<ScheduleOptions>` via `deriveXerScheduleOptions`), `.mpp` ⇒ msproject, MSPDI/CSV ⇒ ops);
 openen meldt het profiel met een actie naar Projectinstellingen (`src/state/schedulingProfileNotice.ts`; bij een
 onbruikbaar XER-archief stapelt `withXerArchiveIssueNotice` er als buitenste laag omheen). IFC:
 `OPS_SchedulingProfile` (alle negenentwintig opgelost plus de letterlijke afwijkingen, alleen ≠
@@ -61,6 +63,20 @@ opties-object via een helper in een ander bestand onder een neutrale naam, of vi
 Recept: `docs/recepten/conventie.md`; gidsen: `public/docs/{nl,en}/uitleg-rekenprofielen.md` en `ref-rekenopties-en-conventies.md`; spec:
 `docs/superpowers/specs/2026-09-22-rekenprofielen-design.md`; regel A en B:
 `docs/superpowers/plans/2026-09-22-goalprompt-x12-naar-nul.md`.
+Besluiten in de solver (`CPMSolver.ts`) staan in `docs/adr/0010` tot en met `0031`: invoer en fouten (0010),
+projectstart en eigen anker (0011), projecteinde (0012), werkelijke datums (0013), blokgrenzen en mijlpalen (0014),
+splitgaten (0015), kalendertijd (0016), nivelleervertraging (0017), de voorwaartse pass voor de nivelleerder (0018),
+zijsporen (0019), late kant, driving en vrije speling (0020), constraints en harde pinnen (0021), externe koppelingen
+(0022), hammocks (0023), handmatig gepland (0024), voortgang zoals MS Project (0025), timephased vensters (0026),
+P6: voltooid werk (0027), lopende taken (0028), relatie- en mijlpaalgrenzen (0029), ALAP (0030), de SF-finishvloer
+(0031). Besluiten in de kalenderrekenkern (`CalendarEngine.ts`): werkdagen rekenkundig tellen (0220), een werkende
+uitzondering wint van een feestdag (0221), een werkblok hoort bij zijn begindag (0222), werkminuten heen en terug als
+elkaars spiegel (0223) en de lopers van de dagenmaat (0224). Besluiten in de relatiewiskunde (`relationMath.ts`): een ingang per richting (0270), mijlpaalgrenzen (0271), FS zonder lag tussen twee kalenders (0272), kalendertijd (0273), een taak in de dagenmaat op een relatiegrens (0274) en de SF-finishvloer alleen voor SF (0275). Besluiten bij de typen in `src/types/project.ts`: nivelleerinstellingen als data (0180), projectopties uit het
+P6-bronbestand (0181), het bewijs achter de conventies (0182) en het rekenprofiel en zijn typen (0183).
+Besluiten bij de taakvelden in `src/types/task.ts` staan in `docs/adr/0300` tot en met `0305`.
+Het oprollen van verzameltaken staat in `docs/adr/0750`; kleinere keuzes elders in `src/engine/scheduler/` (splitgaten
+in dagen, kringtoetsen, lange vrije periodes, de verklaring van een verschuiving, conventies die in elk ingebouwd
+profiel uit staan) in `docs/adr/0751`.
 
 ### Het nivelleringsfundament (projectoptie `leveling`)
 
@@ -83,3 +99,5 @@ nivelleerdialoog rekent in een Web Worker (`src/engine/scheduler/levelingWorker.
 `src/services/leveling/backgroundLeveling.ts`, met `setTimeout`-terugval zonder Worker) op de invoer van
 `scheduleSlice.levelingInput`, met Stoppen; een uitkomst op verouderde store-invoer wordt niet toegepast.
 De MCP-tool en de store-actie blijven synchroon (planner_batch rekent op een synchrone bridge).
+Besluiten van de nivelleerder: `docs/adr/0160` tot en met `0165`.
+Waarom `check-conventions-boundary.ts` de poort in het eigen proces laadt via een berekend pad: `docs/adr/1240`.

@@ -147,7 +147,11 @@
   border: 1px solid transparent;
   border-radius: var(--radius-md);
   cursor: pointer;
-  transition: all 0.15s ease;
+  /* Alleen kleuren animeren, nooit maten. De automatische inpassing (Ribbon.tsx) meet de breedte
+     direct na het zetten van `data-ribbon-mini`; met `transition: all` las die meting nog de oude
+     maat (de overgang begint bij de oude waarde). Dan koos de automaat een stand die achteraf niet
+     paste, of verkleinde hij meer knoppen dan nodig. */
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
   min-width: 54px;
   gap: 4px;
   height: 66px;
@@ -229,6 +233,14 @@
    klasse — de overige lint-iconen zijn richtingloos en mogen niet spiegelen. */
 [dir='rtl'] .ribbon-btn-icon .ops-icon-rail {
   transform: scaleX(-1);
+}
+
+/* De punthaak achter het label van een lintknop met een menu (Mijlpaal, Relatie, Toewijzen, Filter, Baselines).
+   De punthaak zelf is 4 px hoog; de negatieve marge houdt de labelregel even hoog als zonder icoon. */
+.ribbon-label-caret {
+  display: inline-block;
+  vertical-align: middle;
+  margin-block: -4px;
 }
 
 .ribbon-btn:hover .ribbon-btn-label {
@@ -487,6 +499,26 @@
   letter-spacing: 0.06em;
 }
 
+/* Groep met invoervelden (RibbonCollapsible): beide vormen staan in de DOM, de automatische
+   inpassing kiest er één met `data-ribbon-collapsed` op de groep. De volle vorm gedraagt zich als
+   de groepsinhoud zelf (rij met 2px tussenruimte); de ingeklapte vorm is één grote knop met ▾ en
+   een popover. */
+.ribbon-collapse-full {
+  display: flex;
+  gap: 2px;
+  align-items: flex-start;
+}
+.ribbon-group:not([data-ribbon-collapsed]) [data-ribbon-collapse-part="collapsed"],
+.ribbon-group[data-ribbon-collapsed] [data-ribbon-collapse-part="full"] {
+  display: none;
+}
+/* Ingeklapt met een grote knop: die knop draagt de naam van de groep al (zoals in Office), dus
+   het groepslabel eronder vervalt. Wordt de knop zelf klein, dan staat de groep op
+   `data-ribbon-fully-mini` en komt het label gedraaid terug. */
+.ribbon-group[data-ribbon-collapsed]:not([data-ribbon-fully-mini]) .ribbon-group-label {
+  display: none;
+}
+
 /* File tab (backstage trigger) — altijd amber, opvallend links */
 .ribbon-tab--file {
   background: var(--theme-file-tab-bg);
@@ -556,10 +588,9 @@
 }
 
 .ribbon-relation-menu-mark {
-  width: 14px;
-  flex: 0 0 14px;
-  font-weight: 700;
-  text-align: center;
+  width: 16px;
+  flex: 0 0 16px;
+  display: inline-flex;
 }
 
 .ribbon-relation-menu-status {
@@ -585,10 +616,11 @@
   white-space: nowrap;
 }
 
-/* Separator between groups */
+/* Scheidingslijn tussen de groepen. De kleur komt per thema uit `--theme-ribbon-separator` (globals.css): in donker
+   de randkleur van de huisstijl, in licht en hoog contrast de rasterlijn zoals eerst (Ethan, 7 november 2026). */
 .ribbon-separator {
   width: 1px;
-  background: var(--theme-border-light);
+  background: var(--theme-ribbon-separator);
   margin: 8px 2px;
   align-self: stretch;
 }
@@ -703,8 +735,8 @@
 }
 
 .ribbon-split-large > .ribbon-btn.ribbon-split-top[data-ribbon-mini] .ribbon-btn-icon svg {
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
 }
 
 .ribbon-split-large:has(> .ribbon-split-top[data-ribbon-mini]) .ribbon-split-bottom .ribbon-btn-label {
@@ -788,6 +820,84 @@
 
 .ribbon-check-item.is-disabled .ribbon-check-box.is-checked {
   opacity: 0.6;
+}
+
+/* Keuze uit meerdere standen: rond rondje in plaats van een vinkje. */
+.ribbon-check-box.is-radio {
+  border-radius: 50%;
+}
+
+.ribbon-check-box.is-radio.is-checked::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--theme-accent-on);
+}
+
+/* Wat bij een keuze hoort staat eronder en springt in tot de tekst van die keuze
+   (6px marge + 14px rondje + 8px gat, min de 6px marge van de regels zelf). */
+.ribbon-choice-detail {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  padding-inline-start: 22px;
+}
+
+/* Eigen vlak onder een keuze, zodat de regels erin niet op de volgende keuze lijken. Het vlak
+   begint op de tekst van de keuze; de rand draagt het verschil in hoog contrast, waar de
+   achtergrond gelijk is aan het menu. */
+.ribbon-choice-block {
+  flex: none;
+  margin-block: 2px 4px;
+  margin-inline: 28px 6px;
+  padding: 2px;
+  border: 1px solid var(--theme-border-light);
+  border-radius: var(--radius-sm);
+  background: var(--theme-surface-alt);
+}
+
+.ribbon-choice-block .ribbon-choice-detail {
+  padding-inline-start: 0;
+}
+
+/* De tekstgrootte komt van de plek waar dit staat: het menu of het venster Layouts. */
+.ribbon-choice-detail .ribbon-check-item {
+  font-size: inherit;
+}
+
+.ribbon-choice-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 6px;
+  color: var(--theme-text);
+}
+
+.ribbon-color-swatch {
+  flex-shrink: 0;
+  width: 28px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid var(--theme-control-border);
+  border-radius: var(--radius-sm);
+  background: none;
+  cursor: pointer;
+}
+
+.ribbon-color-swatch::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.ribbon-color-swatch::-webkit-color-swatch {
+  border: none;
+  border-radius: 1px;
+}
+
+.ribbon-color-swatch::-moz-color-swatch {
+  border: none;
+  border-radius: 1px;
 }
 
 .ribbon-check-strip {

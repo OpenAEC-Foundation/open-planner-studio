@@ -1,6 +1,8 @@
-import type { CustomTaskType } from '@/types/taskType';
+import type { CustomTaskType, CustomTaskTypeDraft } from '@/types/taskType';
 import { generateId } from '@/utils/id';
 import { sameTaskTypeName } from './customTaskTypeRules';
+import { isTaskTypeColor, withTaskTypeColors } from './customTaskTypeColors';
+import { noteSiteHostSettingChanged } from '@/services/fileAccess/siteHostSettings';
 
 const KEY = 'ops-personalTaskTypes';
 let cached: CustomTaskType[] | null = null;
@@ -10,36 +12,43 @@ function normalize(raw: unknown): CustomTaskType[] {
   if (!Array.isArray(raw)) return [];
   const seen = new Set<string>();
   const ids = new Set<string>();
-  const result: CustomTaskType[] = [];
+  const result: CustomTaskTypeDraft[] = [];
   for (const value of raw) {
     if (!value || typeof value !== 'object') continue;
-    const candidate = value as { id?: unknown; name?: unknown };
+    const candidate = value as { id?: unknown; name?: unknown; color?: unknown };
     const id = typeof candidate.id === 'string' ? candidate.id.trim() : '';
     const name = typeof candidate.name === 'string' ? candidate.name.trim() : '';
     const key = name.toLocaleLowerCase();
     if (!id || !name || seen.has(key) || ids.has(id)) continue;
     seen.add(key);
     ids.add(id);
-    result.push({ id, name });
+    result.push({ id, name, ...(isTaskTypeColor(candidate.color) ? { color: candidate.color } : {}) });
   }
-  return result.sort((a, b) => a.name.localeCompare(b.name));
+  return withTaskTypeColors(result).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 function load(): CustomTaskType[] {
   if (cached) return cached;
-  try { cached = normalize(JSON.parse(localStorage.getItem(KEY) ?? '[]')); }
-  catch { cached = []; }
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]');
+    cached = normalize(raw);
+  } catch { cached = []; }
   return cached;
 }
 
-function save(next: CustomTaskType[]): void {
+function persist(types: CustomTaskType[]): void {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(types));
+    noteSiteHostSettingChanged(KEY);
+  } catch { }
+}
+
+function save(next: CustomTaskTypeDraft[]): void {
   cached = normalize(next);
-  try { localStorage.setItem(KEY, JSON.stringify(cached)); } catch { /* opslag kan geblokkeerd zijn */ }
+  persist(cached);
   for (const listener of listeners) listener();
 }
 
-// Een tweede venster of een oudere tab kan localStorage wijzigen. Herlees dan defensief in plaats
-// van op de modulecache te blijven hangen; corruptie normaliseert naar een lege, bruikbare lijst.
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (event) => {
     if (event.key !== KEY) return;
@@ -54,7 +63,9 @@ export function subscribePersonalTaskTypes(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
-export function addPersonalTaskType(name: string, preferredId?: string): CustomTaskType | null {
+export function addPersonalTaskType(
+  name: string, preferredId?: string, color?: string, inUse: readonly CustomTaskType[] = [],
+): CustomTaskType | null {
   const clean = name.trim();
   if (!clean) return null;
   const all = load();
@@ -62,7 +73,7 @@ export function addPersonalTaskType(name: string, preferredId?: string): CustomT
   if (existingById) return sameTaskTypeName(existingById.name, clean) ? existingById : null;
   const existing = all.find(t => sameTaskTypeName(t.name, clean));
   if (existing) return preferredId && existing.id !== preferredId ? null : existing;
-  const type = { id: preferredId ?? generateId('tasktype'), name: clean };
+  const [type] = withTaskTypeColors([{ id: preferredId ?? generateId('tasktype'), name: clean, color }], [...all, ...inUse]);
   save([...all, type]);
   return type;
 }

@@ -1,13 +1,21 @@
 import { useCallback, useState } from 'react';
 
-/**
- * Kopiëren naar het klembord met een tijdelijke "gekopieerd"-markering. `copiedKey` is de sleutel
- * van de knop die net kopieerde (meerdere kopieerknoppen delen zo één staat) en valt na `resetMs`
- * terug op `null` — tenzij er intussen een andere knop kopieerde.
- *
- * `copy` geeft `false` als het klembord ontbreekt of weigert; wie een eigen terugval heeft (de
- * benchmark kopieert dan via een verborgen textarea) roept daarna `markCopied` zelf aan.
- */
+export function copyViaTextarea(text: string): boolean {
+  const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  let copied = false;
+  try { copied = document.execCommand('copy'); } catch { }
+  document.body.removeChild(ta);
+  focused?.focus();
+  return copied;
+}
+
 export function useCopyFeedback(resetMs: number) {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
