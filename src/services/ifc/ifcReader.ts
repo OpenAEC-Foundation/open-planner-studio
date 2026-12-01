@@ -2351,6 +2351,10 @@ function unionPeriods(list: ReadonlyArray<{ start: number; end: number }>): { st
   return out;
 }
 
+const LEGACY_WORK_WEEK_LABEL = 'Standard work week (for older Open Planner Studio versions)';
+const LEGACY_WORK_WEEK_DATE_TOKEN = "'1900-01-01'";
+const UNIT_RECURRENCE_INTERVAL_TOKEN = '1';
+
 function regularWorkRecurrence(rec: StepEntity): { recurrence: 'DAILY' | 'WEEKLY'; weekdays?: number[] } | null {
   const recurrence = rec.args[0]?.toUpperCase();
   const isSet = (i: number) => !!rec.args[i] && rec.args[i] !== '$';
@@ -2422,8 +2426,8 @@ function buildCalendarFromEntity(
     const wt = entityMap.get(wtRef);
     if (!wt || wt.type !== 'IFCWORKTIME') continue;
     if (wt.args.slice(4, 6).some(arg => arg !== '$')) {
-      if (ifcSlotText(wt.args[0]) !== 'Standard work week (for older Open Planner Studio versions)'
-        || wt.args[4] !== "'1900-01-01'" || wt.args[5] !== "'1900-01-01'") datedWorkTimes.push(wt);
+      if (ifcSlotText(wt.args[0]) !== LEGACY_WORK_WEEK_LABEL
+        || wt.args[4] !== LEGACY_WORK_WEEK_DATE_TOKEN || wt.args[5] !== LEGACY_WORK_WEEK_DATE_TOKEN) datedWorkTimes.push(wt);
       continue;
     }
     const recurrenceRef = parseRef(wt.args[3] || '');
@@ -2608,7 +2612,7 @@ function buildCalendarFromEntity(
     if (!isWorking) {
       if (calendar.boundedWorkingTimes && excRecRef
         && (recurrence?.type !== 'IFCRECURRENCEPATTERN' || recurrence.args[0] !== '.DAILY.'
-          || recurrence.args.slice(1).some((value, i) => value !== '$' && !(i === 4 && value === '1')))) refuseException();
+          || recurrence.args.slice(1).some((value, i) => value !== '$' && !(i === 4 && value === UNIT_RECURRENCE_INTERVAL_TOKEN)))) refuseException();
       holidays.push({ name: ifcSlotText(wt.args[0]) || 'Feestdag', ...range });
       continue;
     }
