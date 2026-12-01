@@ -1585,6 +1585,7 @@ export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
       basis.exportCode = exportRes.code;
       if (!exportRes.ok) {
         basis.exportStatus = isVerwachteExportWeigering(exportRes.code, exportRes.error) ? 'geweigerd-bescherming' : 'fout';
+        if (basis.exportStatus === 'fout') basis.signature = basis.signature ?? signatureVan(basis);
       } else {
         basis.exportStatus = 'geschreven';
         opts.naExport?.('ifc', ifcPad, basis);
@@ -1702,27 +1703,95 @@ export interface ShrinkOpts {
   werkRoot: string;
   vlaggen: boolean;
   signature: FaalSignature;
+  uitkomst?: RondeUitkomst;
 }
 
-export async function shrink(opts: ShrinkOpts, speel: SpeelFn, pogingen: { teller: number }, maxReplays = 60): Promise<{ edits: EditSpec[]; uitkomst: RondeUitkomst; map: string; reproductie: boolean; origineel: RondeUitkomst }> {
+export interface KrimpUitkomst {
+  edits: EditSpec[];
+  uitkomst: RondeUitkomst;
+  map: string;
+  reproductie: boolean | null;
+  origineel: RondeUitkomst;
+  overgeslagen: string | null;
+}
+
+export function krimpOvergeslagen(signature: FaalSignature): string | null {
+  if (signature.stage !== 'export-ifc' || !signature.message || !/merge-needs-phase2/.test(signature.message)) return null;
+  return 'de exportweigering (merge-needs-phase2) noemt per soort alleen een aantal; twee verschillende fouten van dezelfde soort geven dezelfde signature, dus een kleinere ronde kan een andere fout reproduceren. De originele bewerkingen en uitvoer blijven bewaard.';
+}
+
+export async function shrink(opts: ShrinkOpts, speel: SpeelFn, pogingen: { teller: number }, maxReplays = 60): Promise<KrimpUitkomst> {
+  const overgeslagen = krimpOvergeslagen(opts.signature);
+  if (overgeslagen && opts.uitkomst) {
+    return { edits: opts.edits, uitkomst: opts.uitkomst, map: opts.uitkomst.rondeMap, reproductie: null, origineel: opts.uitkomst, overgeslagen };
+  }
   let poging = 0;
   const origineel = await speel(opts.edits, `k${pogingen.teller++}`);
   poging++;
   const reproductie = zelfdeSignature(opts.signature, origineel.signature);
-  let beste = { edits: opts.edits as EditSpec[], uitkomst: origineel, map: origineel.rondeMap, reproductie, origineel };
-  if (reproductie) {
+  let beste: KrimpUitkomst = { edits: opts.edits as EditSpec[], uitkomst: origineel, map: origineel.rondeMap, reproductie, origineel, overgeslagen };
+  if (reproductie && !overgeslagen) {
     for (const subset of subsetsOpGrootte(opts.edits)) {
       if (subset.length === opts.edits.length) continue;
       if (poging >= maxReplays) break;
       const u = await speel(subset, `k${pogingen.teller++}`);
       poging++;
       if (u.signature && zelfdeSignature(opts.signature, u.signature)) {
-        beste = { edits: [...subset], uitkomst: u, map: u.rondeMap, reproductie, origineel };
+        beste = { edits: [...subset], uitkomst: u, map: u.rondeMap, reproductie, origineel, overgeslagen };
         break;
       }
     }
   }
   return beste;
+}
+
+export interface FaalRapportInvoer {
+  nummer: number;
+  seed: number;
+  round: number;
+  vlaggen: boolean;
+  start: StartSpec;
+  uitkomst: RondeUitkomst;
+  gekrompen: KrimpUitkomst;
+  pogingen: number;
+}
+
+export function faalMap(uitkomst: RondeUitkomst, gekrompen: KrimpUitkomst): string {
+  return gekrompen.reproductie ? gekrompen.map : uitkomst.rondeMap;
+}
+
+export function faalRapport(v: FaalRapportInvoer): Record<string, unknown> {
+  const r = v.gekrompen.reproductie ? v.gekrompen.uitkomst : v.uitkomst;
+  return {
+    nummer: v.nummer,
+    seed: v.seed,
+    round: v.round,
+    vlaggen: v.vlaggen,
+    start: { soort: v.start.soort, label: v.start.label },
+    signature: v.uitkomst.signature,
+    reproductie: v.gekrompen.reproductie,
+    krimpen: v.gekrompen.overgeslagen ? { overgeslagen: true, reden: v.gekrompen.overgeslagen } : { overgeslagen: false },
+    editsOrigineel: v.uitkomst.edits,
+    editsMinimaal: v.gekrompen.edits,
+    editResultaten: r.editResultaten,
+    oraakel1Ifc: r.oraakel1Ifc,
+    oraakel1Ifcx: r.oraakel1Ifcx,
+    oraakel2: r.oraakel2,
+    rekenControles: r.rekenControles,
+    heropenIfcOk: r.heropenIfcOk,
+    heropenIfcError: r.heropenIfcError,
+    heropenIfcxOk: r.heropenIfcxOk,
+    heropenIfcxError: r.heropenIfcxError,
+    ifcxOk: r.ifcxOk,
+    ifcxError: r.ifcxError,
+    exportStatus: r.exportStatus,
+    exportError: r.exportError,
+    exportCode: r.exportCode,
+    openError: r.openError,
+    replayMap: faalMap(v.uitkomst, v.gekrompen),
+    pogingen: v.pogingen,
+    timestamp: new Date().toISOString(),
+  };
 }
 
 export { latin1, latin1Bytes };

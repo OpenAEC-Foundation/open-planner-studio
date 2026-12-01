@@ -2,7 +2,7 @@ import { closeSync, mkdirSync, mkdtempSync, rmSync, unlinkSync, writeSync } from
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
-  ROOT, failed, kiesStart, lijstIfc, leegUitkomst, mulberry32, speelRonde, shrink, zetBrowserStub,
+  ROOT, faalMap, faalRapport, failed, kiesStart, lijstIfc, leegUitkomst, mulberry32, speelRonde, shrink, zetBrowserStub,
   type EditSpec, type FaalSignature, type RondeUitkomst, type StartSpec,
 } from './kern';
 import { bewaarFaal, reserveerUitvoer, UitvoerBotsing } from './artefacten';
@@ -181,46 +181,17 @@ async function main(): Promise<void> {
       console.log(`ronde ${round}: ${uitkomst.status}${uitkomst.signature ? ` (${uitkomst.signature.stage}/${uitkomst.signature.diffKind}${uitkomst.signature.code ? `/${uitkomst.signature.code}` : ''})` : ''} (${start.soort} ${start.label}, ${uitkomst.edits.length} edits, bewerkt=${uitkomst.bewerkt}, ${Math.round(uitkomst.ms)} ms)`);
       if (failed(uitkomst)) {
         const gekrompen = await shrink(
-          { round, start, edits: uitkomst.edits, werkRoot, vlaggen: vlaggenAan, signature: uitkomst.signature! },
+          { round, start, edits: uitkomst.edits, werkRoot, vlaggen: vlaggenAan, signature: uitkomst.signature!, uitkomst },
           (edits: EditSpec[], label: string) => speelRonde({ round, rng, start, edits, werkRoot, vlaggen: vlaggenAan, pogingsLabel: label }),
           pogingen,
         );
-        const rapp = gekrompen.reproductie ? gekrompen.uitkomst : uitkomst;
-        const rappMap = gekrompen.reproductie ? gekrompen.map : uitkomst.rondeMap;
-        const nummer = bewaarFaal(out, n => JSON.stringify({
-          nummer: n,
-          seed,
-          round,
-          vlaggen: vlaggenAan,
-          start: { soort: start.soort, label: start.label },
-          signature: uitkomst.signature,
-          reproductie: gekrompen.reproductie,
-          editsOrigineel: uitkomst.edits,
-          editsMinimaal: gekrompen.edits,
-          editResultaten: rapp.editResultaten,
-          oraakel1Ifc: rapp.oraakel1Ifc,
-          oraakel1Ifcx: rapp.oraakel1Ifcx,
-          oraakel2: rapp.oraakel2,
-          rekenControles: rapp.rekenControles,
-          heropenIfcOk: rapp.heropenIfcOk,
-          heropenIfcError: rapp.heropenIfcError,
-          heropenIfcxOk: rapp.heropenIfcxOk,
-          heropenIfcxError: rapp.heropenIfcxError,
-          ifcxOk: rapp.ifcxOk,
-          ifcxError: rapp.ifcxError,
-          exportStatus: rapp.exportStatus,
-          exportError: rapp.exportError,
-          exportCode: rapp.exportCode,
-          openError: rapp.openError,
-          replayMap: rappMap,
-          pogingen: pogingen.teller,
-          timestamp: new Date().toISOString(),
-        }, null, 2), [
+        const rappMap = faalMap(uitkomst, gekrompen);
+        const nummer = bewaarFaal(out, n => JSON.stringify(faalRapport({ nummer: n, seed, round, vlaggen: vlaggenAan, start, uitkomst, gekrompen, pogingen: pogingen.teller }), null, 2), [
           { bron: join(rappMap, 'uit.ifc'), extensie: 'ifc' },
           { bron: join(rappMap, 'uit.ifcx'), extensie: 'ifcx' },
         ], invoer);
         fails.push(`fail-${nummer}.json`);
-        console.log(`  FAIL fail-${nummer}.json (minimaal ${gekrompen.edits.length} edits na ${pogingen.teller} pogingen, reproductie=${gekrompen.reproductie})`);
+        console.log(`  FAIL fail-${nummer}.json (minimaal ${gekrompen.edits.length} edits na ${pogingen.teller} pogingen, reproductie=${gekrompen.reproductie}${gekrompen.overgeslagen ? ', krimpen overgeslagen' : ''})`);
       }
     }
   } finally {

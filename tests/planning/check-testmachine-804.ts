@@ -1569,6 +1569,82 @@ async function main(): Promise<void> {
     assert.ok(res.voorbeelden.some(v => v.includes('#30') && v.includes('stuk')), res.voorbeelden.join(' | '));
   }));
 
+  const weigerExport = (melding: string): NonNullable<K.SpeelOpties['voorExport']> => host => {
+    const echt = host.handleMessage;
+    host.handleMessage = async (body, ctx) => {
+      const raw = await echt(body, ctx);
+      const vraag = JSON.parse(body) as { params?: { name?: string } };
+      if (!raw || vraag.params?.name !== 'planner_export_ifc') return raw;
+      const antwoord = JSON.parse(raw) as { result: { structuredContent: Record<string, unknown>; content: { text: string }[]; isError?: boolean } };
+      antwoord.result.structuredContent = { ok: false, code: 'VALIDATION', error: melding };
+      antwoord.result.content = [{ text: melding }];
+      antwoord.result.isError = true;
+      return JSON.stringify(antwoord);
+    };
+  };
+  const exportMelding = (soorten: string) => `IFC export refused (${soorten}): the building model or data from other programs would not be fully preserved. Undo the last change or export the schedule to another format.`;
+
+  await check('R9.1 een ronde die faalt op een exportweigering wordt niet gekrompen: originele bewerkingen en uitvoer blijven, het faalrapport zegt waarom', async () => {
+    const wand = new MergeNeedsPhase2Error([{ kind: 'uitvoer-controle', detail: 'stuk #30 (IFCWALL) is anders dan in de bron' }]);
+    const verwijzing = new MergeNeedsPhase2Error([{ kind: 'uitvoer-controle', detail: '#900 wijst naar #901, dat niet in de uitvoer staat' }]);
+    assert.equal(wand.message, verwijzing.message, 'twee verschillende uitvoerfouten geven dezelfde melding');
+    const metExportFout = (melding: string, map: string) => {
+      const u = leegUitkomst();
+      u.openOk = true;
+      u.rondeMap = map;
+      u.exportOk = false;
+      u.exportStatus = 'fout';
+      u.exportCode = 'VALIDATION';
+      u.exportError = exportMelding(melding);
+      u.signature = signatureVan(u);
+      return u;
+    };
+    const a = metExportFout(wand.message, '/ronde/hoofd');
+    const b = metExportFout(verwijzing.message, '/ronde/k3');
+    assert.ok(a.signature && zelfdeSignature(a.signature, b.signature), 'de shrinker kan ze niet uit elkaar houden');
+    const edits: EditSpec[] = [
+      { tool: 'planner_update_tasks', args: { updates: [{ id: 'a', fields: { name: 'A' } }] } },
+      { tool: 'planner_update_tasks', args: { updates: [{ id: 'b', fields: { name: 'B' } }] } },
+    ];
+    a.edits = edits;
+    let replays = 0;
+    const speel: SpeelFn = async sub => { replays++; const u = metExportFout(verwijzing.message, `/ronde/k${replays}`); u.edits = sub; return u; };
+    const r = await shrink({ round: 0, start: a.start, edits, werkRoot: '', vlaggen: true, signature: a.signature, uitkomst: a }, speel, { teller: 0 });
+    assert.equal(replays, 0, 'geen enkele herhaling');
+    assert.ok(r.overgeslagen && r.overgeslagen.includes('merge-needs-phase2'), String(r.overgeslagen));
+    assert.equal(r.edits, edits);
+    assert.equal(r.reproductie, null);
+    assert.equal(K.faalMap(a, r), '/ronde/hoofd');
+    const rapport = K.faalRapport({ nummer: 1, seed: 1, round: 0, vlaggen: true, start: a.start, uitkomst: a, gekrompen: r, pogingen: 0 });
+    assert.deepEqual(rapport.krimpen, { overgeslagen: true, reden: r.overgeslagen });
+    assert.deepEqual(rapport.editsMinimaal, edits);
+    assert.equal(rapport.replayMap, '/ronde/hoofd');
+    assert.equal(rapport.exportError, a.exportError);
+    const anders = metExportFout('', '/ronde/hoofd');
+    anders.exportCode = 'INTERNAL';
+    anders.exportError = 'Writing to <ronde>/uit.ifc failed: disk vol';
+    anders.signature = signatureVan(anders);
+    assert.equal(K.krimpOvergeslagen(anders.signature!), null, 'een andere exportfout krimpt gewoon');
+    const gewoon = await shrink({ round: 0, start: a.start, edits, werkRoot: '', vlaggen: true, signature: anders.signature!, uitkomst: anders },
+      async sub => { const u = metExportFout('', '/x'); u.edits = sub; if (!sub.some(e => JSON.stringify(e.args).includes('"B"'))) { u.exportOk = true; u.exportStatus = 'geschreven'; u.exportCode = null; u.exportError = null; } else { u.exportCode = 'INTERNAL'; u.exportError = anders.exportError; } u.signature = signatureVan(u); return u; }, { teller: 0 });
+    assert.ok(gewoon.edits.length === 1 && gewoon.edits[0] === edits[1] && gewoon.overgeslagen === null && gewoon.reproductie === true, JSON.stringify(gewoon.edits));
+    assert.deepEqual(K.faalRapport({ nummer: 2, seed: 1, round: 0, vlaggen: true, start: a.start, uitkomst: anders, gekrompen: gewoon, pogingen: 0 }).krimpen, { overgeslagen: false });
+  });
+
+  await check('R9.2 de signature van een IFC-exportfout staat vast vóór de IFCX-controle; een IFCX-fout blijft in de velden', () => metMap(async map => {
+    const ids = await bonsaiIds(map);
+    const fout = new MergeNeedsPhase2Error([{ kind: 'uitvoer-controle', detail: 'stuk #30 (IFCWALL) is anders dan in de bron' }]);
+    const u = await speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map, vlaggen: true, pogingsLabel: 'ifcx-gooit',
+      start: { soort: 'vreemd', bestand: bonsai, label: 'Bonsai', genSeed: 0, grootte: 0 },
+      edits: [{ tool: 'planner_update_tasks', args: { updates: [{ id: ids.t108, fields: { name: 'Wand B hernoemd' } }] } }],
+      voorExport: weigerExport(exportMelding(fout.message)),
+      foutInjectie: fase => (fase === 'ifcx-schrijfinvoer' ? new Error('IFCX gooit hier') : null) });
+    assert.equal(u.status, 'FAIL');
+    assert.ok(u.signature?.stage === 'export-ifc' && u.signature.code === 'VALIDATION' && u.signature.message?.includes('uitvoer-controle'), JSON.stringify(u.signature));
+    assert.ok(u.ifcxError?.includes('IFCX gooit hier') && !u.ifcxOk, `IFCX-fout in de velden: ${u.ifcxError}`);
+    assert.equal(K.krimpOvergeslagen(u.signature!) !== null, true);
+  }));
+
   console.log(`testmachine-804 zelftests: ${passed} geslaagd, ${failedCount} fouten`);
   if (failedCount) process.exitCode = 1;
 }
