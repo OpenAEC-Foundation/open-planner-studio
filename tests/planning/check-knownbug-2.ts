@@ -3,6 +3,7 @@
 import { CPMSolver } from '@/engine/scheduler/CPMSolver';
 import { builtInProfile, effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
+import { checkVoltooid } from './checkKit';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Sequence } from '@/types/sequence';
@@ -23,3 +24,4 @@ for(const profile of ['ops','p6','msproject'] as const) for(const mins of [240,4
 }
 
 console.log(`Knownbug 2 deelgevallen: ${errors} fouten`); process.exitCode=errors?1:0;
+checkVoltooid();
