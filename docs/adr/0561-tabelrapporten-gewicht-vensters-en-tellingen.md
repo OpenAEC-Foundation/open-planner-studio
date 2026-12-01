@@ -28,7 +28,8 @@ Met *Weging: Kosten* weegt de voortgangscurve (`computeProgressCurve`) elke taak
 `computeResourceLoad` per toewijzing boekt (dezelfde uren als de kolom *Totaal* van de resourcetabel via
 `resourceCostTotals`), en hun verdeling over de dagen volgt de dagbelasting van die toewijzing, dus ook een contour of
 curve. Het bedrag van een kostenresource heeft in de app geen eigen verdeling; het rapport spreidt het gelijkmatig over de
-taak. Per taak wordt dat een cumulatieve vorm over haar werkdagen, die de curve leest op de verstreken fractie van het
+taak. Per taak wordt dat een cumulatieve vorm over haar werkdagen, elke dag zo breed als haar deel van de werktijd van de
+taak (een halve dag telt half), die de curve leest op de verstreken fractie van het
 venster (baseline, vroegst, laatst, werkelijk). Zo komt een contour ook op de baselinedatums terecht.
 
 - Een baseline bewaart geen kosten; de geplande lijn legt de huidige kosten op de baselinedatums.

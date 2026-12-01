@@ -8,7 +8,7 @@ import {
   type ReportContext, activityTasks, durationDays, elapsedWorkFraction, makeEngineCache, progressState, referenceDay,
   round1, scheduleSlip, statusMoment, taskFinish, taskStart,
 } from './reportCommon';
-import { EVEN_COST_SHAPE, computeTaskCosts, costShareAt } from './taskCost';
+import { EVEN_COST_SHAPE, computeTaskCosts, costShareAt, type CostShape } from './taskCost';
 
 export type ProgressCurveWeighting = 'workDays' | 'cost';
 
@@ -86,7 +86,7 @@ function isoOfDayNum(n: number): string {
 
 interface Window { start: string; finish: string; startAt: string; finishAt: string }
 
-interface Weighted { task: Task; weight: number; shape: readonly number[]; eng: CalendarEngine }
+interface Weighted { task: Task; weight: number; shape: CostShape; eng: CalendarEngine }
 
 function earned(it: Weighted, scale: number, fraction: number): number {
   return it.shape === EVEN_COST_SHAPE ? it.weight * scale * fraction : it.weight * costShareAt(it.shape, scale * fraction);

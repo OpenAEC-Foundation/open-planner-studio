@@ -79,7 +79,9 @@ const costOptions = (ctx: SolvedReportContext) => ({ weighting: 'cost' as const,
 
   eq('kostenresource: gelijkmatig over de taak', costs.byTask.get(C)?.shape, EVEN_COST_SHAPE);
   const eShape = costs.byTask.get(E)!.shape;
-  ok('contour: vorm stijgt van 0 tot 1', eShape[0] === 0 && eShape[eShape.length - 1] === 1 && eShape.every((v, i) => i === 0 || v >= eShape[i - 1]));
+  const eCost = eShape.cost;
+  ok('contour: vorm stijgt van 0 tot 1', eCost[0] === 0 && eCost[eCost.length - 1] === 1 && eCost.every((v, i) => i === 0 || v >= eCost[i - 1]));
+  ok('contour: tijdas stijgt van 0 tot 1', eShape.time[0] === 0 && eShape.time[eShape.time.length - 1] === 1 && eShape.time.length === eCost.length);
   near('contour: na een kwart van E is de helft van de kosten verdiend', costShareAt(eShape, 0.25), 0.5);
   near('contour: na de helft van E is alles verdiend', costShareAt(eShape, 0.5), 1);
   near('uniforme taak: kostenaandeel volgt de tijd', costShareAt(costs.byTask.get(B)!.shape, 0.3), 0.3);
