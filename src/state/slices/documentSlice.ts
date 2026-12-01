@@ -497,7 +497,7 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
           payload: p, companies: state.companies, pools: state.pools, mode: 'open-boundary',
         });
         conversion = minuteModelTransition(rawPayload, a.payload,
-          captureRecordedDates(rawPayload.tasks, candidate.recordedFields, candidate.recordedTimes));
+          () => captureRecordedDates(rawPayload.tasks, candidate.recordedFields, candidate.recordedTimes));
         a.payload = conversion.after;
         active = candidate;
         prepared = conversion.after;

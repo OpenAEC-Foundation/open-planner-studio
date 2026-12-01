@@ -442,9 +442,10 @@ export class CalendarEngine {
       const override = this.workingExceptionBandsByDay.get(dayIdx);
       const ownWeekdayBands = this.calendar.workTime!.byWeekday[wd];
       bands = override ?? (ownWeekdayBands && ownWeekdayBands.length > 0 ? ownWeekdayBands : this.standardWorkdayBands);
-    } else if (this.holidaySet.has(formatDate(d))) {
+    } else if (this.holidayDaySet.has(dayIdx)) {
       bands = [];
     } else {
+      if (Number.isNaN(wd)) throw new RangeError('Invalid time value');
       bands = this.calendar.workTime!.byWeekday[wd] ?? [];
     }
     return bands;

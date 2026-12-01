@@ -1,9 +1,9 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '@/state/appStore';
-import { Dialog, DialogHeader } from '@/components/common/Dialog';
 import { formatReportNumber } from '@/utils/reportNumber';
 import type { PhaseAssignmentQuestion, PhaseAssignmentQuestionItem } from '@/state/slices/types';
+import { PendingQuestionDialog, type PendingQuestionButton } from '@/components/dialogs/PendingQuestionDialog';
 
 function formatNameList(locale: string, names: readonly string[]): string {
   try {
@@ -45,10 +45,7 @@ function PhaseAssignmentDialogBody({ question }: { question: PhaseAssignmentQues
 
   const cancel = () => answer(null);
   const primary = () => answer(primaryKind === 'cancel' ? null : primaryKind);
-  const primaryClass = 'btn btn--sm btn--primary shadow-[var(--shadow-glow)]';
-  const secondaryClass = 'btn btn--sm btn--secondary';
-
-  useEffect(() => { primaryRef.current?.focus(); }, []);
+  const isPrimary = (kind: 'cancel' | 'remove' | 'move') => primaryKind === kind;
 
   const blockedLine = (item: PhaseAssignmentQuestionItem) => withIsolatedNames(name => (item.blocked?.kind === 'duplicateResource'
     ? t('phaseAssignmentQuestion.blockedDuplicate', {
@@ -64,97 +61,84 @@ function PhaseAssignmentDialogBody({ question }: { question: PhaseAssignmentQues
     ? t('phaseAssignmentQuestion.moveTo', { child: targetName })
     : t('phaseAssignmentQuestion.moveToSubtasks');
 
+  const buttons: PendingQuestionButton[] = [
+    {
+      label: t('cancel'), onClick: cancel, variant: isPrimary('cancel') ? 'primary' : 'secondary', glow: isPrimary('cancel'),
+      buttonRef: isPrimary('cancel') ? primaryRef : undefined, className: 'shrink-0', dataOps: 'data-ops-phase-cancel',
+    },
+    {
+      label: t('phaseAssignmentQuestion.remove', { count: assignmentCount }), onClick: () => answer('remove'),
+      variant: isPrimary('remove') ? 'primary' : 'secondary', glow: isPrimary('remove'),
+      buttonRef: isPrimary('remove') ? primaryRef : undefined, className: 'shrink-0', dataOps: 'data-ops-phase-remove',
+    },
+    {
+      label: <span className="truncate" dir="auto" data-ops-phase-move-label>{moveLabel}</span>, onClick: () => answer('move'),
+      disabled: !canMove, variant: isPrimary('move') ? 'primary' : 'secondary', glow: isPrimary('move'),
+      buttonRef: isPrimary('move') ? primaryRef : undefined, className: 'min-w-0', title: moveTitle, dataOps: 'data-ops-phase-move',
+    },
+  ];
+
   return (
-    <Dialog
+    <PendingQuestionDialog
+      title={t('phaseAssignmentQuestion.title')}
       onCancel={cancel}
       onConfirm={primary}
-      focusedButtonOwnsEnter
+      initialFocusRef={primaryRef}
       overlayClassName="bg-black/60 z-[60]"
       stopBackdropPropagation
-      panelClassName="bg-surface border border-border rounded-[14px] shadow-[var(--shadow-pop)] w-[500px] max-h-[85vh] flex flex-col overflow-hidden"
+      panelSizeClassName="w-[500px] max-h-[85vh]"
       panelProps={{ 'data-ops-phase-dialog': true }}
+      bodyClassName="flex-1 overflow-y-auto p-4 flex flex-col gap-3 text-small leading-5 text-text-primary"
+      footerClassName="flex justify-end gap-3 px-4 py-3 border-t border-border min-w-0"
+      buttons={buttons}
     >
-        <DialogHeader
-          title={t('phaseAssignmentQuestion.title')}
-          onClose={cancel}
-        />
-        <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-3 text-small leading-5 text-text-primary">
-          {single ? (
-            <p data-ops-phase-dialog-text>
-              {withIsolatedNames(name => t('phaseAssignmentQuestion.intro', {
-                count: single.childCount, phase: name(single.phaseName), child: name(single.firstChildName),
-              }))}
-              {' '}
-              {t('phaseAssignmentQuestion.noOwnAssignments')}
-              {' '}
-              {withIsolatedNames(name => t('phaseAssignmentQuestion.question', {
-                count: single.resourceNames.length, resources: list(single.resourceNames, name),
-              }))}
-            </p>
-          ) : (
-            <>
-              <p data-ops-phase-dialog-text>
-                {t('phaseAssignmentQuestion.introMany', { count: items.length })}
-                {' '}
-                {t('phaseAssignmentQuestion.noOwnAssignments')}
-                {' '}
-                {t('phaseAssignmentQuestion.questionMany')}
-              </p>
-              <ul className="flex flex-col gap-1 pl-4 list-disc">
-                {items.map(item => (
-                  <li key={item.phaseId} data-ops-phase-dialog-row={item.phaseId}>
-                    {withIsolatedNames(name => t('phaseAssignmentQuestion.row', {
-                      phase: name(item.phaseName), resources: list(item.resourceNames, name),
-                    }))}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-          {(!canMove || actualWork.length > 0) && (
-            <div className="alert alert--info flex flex-col gap-1" data-ops-phase-notice>
-              {blocked.map(item => <span key={item.phaseId} data-ops-phase-move-blocked>{blockedLine(item)}</span>)}
-              {actualWork.map((work, index) => {
-                const hours = Math.round(work.minutes / 60 * 100) / 100;
-                return (
-                  <span key={index} data-ops-phase-actual-work>
-                    {withIsolatedNames(name => t('phaseAssignmentQuestion.actualWorkLost', {
-                      count: hours, hours: formatReportNumber(hours, i18n.language), resource: name(work.resourceName),
-                    }))}
-                  </span>
-                );
-              })}
-            </div>
-          )}
+      {single ? (
+        <p data-ops-phase-dialog-text>
+          {withIsolatedNames(name => t('phaseAssignmentQuestion.intro', {
+            count: single.childCount, phase: name(single.phaseName), child: name(single.firstChildName),
+          }))}
+          {' '}
+          {t('phaseAssignmentQuestion.noOwnAssignments')}
+          {' '}
+          {withIsolatedNames(name => t('phaseAssignmentQuestion.question', {
+            count: single.resourceNames.length, resources: list(single.resourceNames, name),
+          }))}
+        </p>
+      ) : (
+        <>
+          <p data-ops-phase-dialog-text>
+            {t('phaseAssignmentQuestion.introMany', { count: items.length })}
+            {' '}
+            {t('phaseAssignmentQuestion.noOwnAssignments')}
+            {' '}
+            {t('phaseAssignmentQuestion.questionMany')}
+          </p>
+          <ul className="flex flex-col gap-1 pl-4 list-disc">
+            {items.map(item => (
+              <li key={item.phaseId} data-ops-phase-dialog-row={item.phaseId}>
+                {withIsolatedNames(name => t('phaseAssignmentQuestion.row', {
+                  phase: name(item.phaseName), resources: list(item.resourceNames, name),
+                }))}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {(!canMove || actualWork.length > 0) && (
+        <div className="alert alert--info flex flex-col gap-1" data-ops-phase-notice>
+          {blocked.map(item => <span key={item.phaseId} data-ops-phase-move-blocked>{blockedLine(item)}</span>)}
+          {actualWork.map((work, index) => {
+            const hours = Math.round(work.minutes / 60 * 100) / 100;
+            return (
+              <span key={index} data-ops-phase-actual-work>
+                {withIsolatedNames(name => t('phaseAssignmentQuestion.actualWorkLost', {
+                  count: hours, hours: formatReportNumber(hours, i18n.language), resource: name(work.resourceName),
+                }))}
+              </span>
+            );
+          })}
         </div>
-        <div className="flex justify-end gap-3 px-4 py-3 border-t border-border min-w-0">
-          <button
-            ref={primaryKind === 'cancel' ? primaryRef : undefined}
-            onClick={cancel}
-            className={`${primaryKind === 'cancel' ? primaryClass : secondaryClass} shrink-0`}
-            data-ops-phase-cancel
-          >
-            {t('cancel')}
-          </button>
-          <button
-            ref={primaryKind === 'remove' ? primaryRef : undefined}
-            onClick={() => answer('remove')}
-            className={`${primaryKind === 'remove' ? primaryClass : secondaryClass} shrink-0`}
-            data-ops-phase-remove
-          >
-            {t('phaseAssignmentQuestion.remove', { count: assignmentCount })}
-          </button>
-          <button
-            ref={primaryKind === 'move' ? primaryRef : undefined}
-            onClick={() => answer('move')}
-            disabled={!canMove}
-            className={`${primaryKind === 'move' ? primaryClass : secondaryClass} min-w-0`}
-            title={moveTitle}
-            data-ops-phase-move
-          >
-            <span className="truncate" dir="auto" data-ops-phase-move-label>{moveLabel}</span>
-          </button>
-        </div>
-    </Dialog>
+      )}
+    </PendingQuestionDialog>
   );
 }
