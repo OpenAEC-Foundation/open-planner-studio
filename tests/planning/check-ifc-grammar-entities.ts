@@ -256,6 +256,8 @@ const testRecords = [
   "#1=IFCTASK('a'/*opmerking*/,$);", "#1=IFCTASK(#1\u007f,$\u0001, * );",
   "#1\u0001=IFC\u0001TASK('x');", "#1=IFCTASK(1\u00012,@32);", "#1=IFCTASK(#1#2);",
   "#1=IFCAPPLICATION(#2,'0.1','x','OPS');", "#1=IFCPROPERTYSET('guid',$,'OPS_Taken',(),$);",
+  "#1=IFCAPPLICATION('OPS','0.2','OPS','ANDERS');#2=IFCPROPERTYSET('OPS_GUID',$,'Normaal','OPS_Omschrijving',$);",
+  "#1=IFCAPPLICATION('naam','0.1','0.2','OPS');#2=IFCPROPERTYSET('guid',$,'OPS_Taken','anders',$);",
   "#1=IFCTASK('x');ENDSEC/* einde */;DATA;#2=IFCWALL($);",
   "#1=IFCTASK('x');ENDSEC ;DATA;#2=IFCTASK('y');",
   "#1=IFCTASK('x');ENDSEC;DATA;#2=IFCTASK(<u>);",

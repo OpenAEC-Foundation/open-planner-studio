@@ -7,6 +7,7 @@ on:
     paths:
       - .github/workflows/perf-804-open-fasen.yml
       - scripts/instrument-open-804.py
+      - src/services/ifc/stepFileGrammar.ts
 
 permissions:
   contents: read

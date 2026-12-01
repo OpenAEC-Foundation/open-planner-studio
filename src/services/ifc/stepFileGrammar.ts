@@ -70,6 +70,7 @@ const enum W { Keyword, Name, Enum, Number, Dollar, Star, Bad }
 type StepGrammarState = 'running' | 'valid' | 'failed';
 export type StepGrammarRunMode = 'fast' | 'step';
 type StepSectionEndTest = (keywordAt: number, semicolonAt: number) => boolean;
+type StepMetadataField = 'version' | 'identifier' | 'pset';
 
 interface StepInstanceRecording {
   dataAt: number;
@@ -125,7 +126,7 @@ export class StepFileGrammar {
   private uriInData = false;
 
   private meta: 'application' | 'pset' | undefined;
-  private capture: 'version' | 'identifier' | 'pset' | undefined;
+  private capture: StepMetadataField | undefined;
   private captured = '';
   private appVersion = false;
   private appIdentifier = false;
@@ -503,19 +504,23 @@ export class StepFileGrammar {
     const depth = this.depth;
     const metaAtTop = depth === 1 && this.meta !== undefined;
     const typed = this.stack[depth - 1] === Ctx.Typed;
+    let params = this.params;
     while (at < text.length) {
       const c = text.charCodeAt(at);
-      if (c === QUOTE && metaAtTop) return at;
+      if (c === QUOTE && metaAtTop && this.metadataField(params) !== undefined) break;
       const end = depth < DEPTH_MAX && isUpper(upper(c)) ? plainTypedValueEnd(text, at) : plainValueEnd(text, at, c);
-      if (end < 0) return at;
+      if (end < 0) break;
       const delimiter = text.charCodeAt(end);
       if (delimiter === COMMA && !typed) {
-        this.value();
-        this.paramComma(end, at);
+        if (depth === 1) {
+          params = Math.max(params, 1) + 1;
+          this.recordArgument(end, false, at);
+        }
         at = end + 1;
         continue;
       }
       if (delimiter === CLOSE) {
+        this.params = params;
         this.value();
         this.x = X.Sep;
         this.close(end, at);
@@ -525,7 +530,11 @@ export class StepFileGrammar {
         }
         return end + 1;
       }
-      return at;
+      break;
+    }
+    if (at !== from) {
+      this.params = params;
+      this.x = X.Value;
     }
     return at;
   }
@@ -665,13 +674,16 @@ export class StepFileGrammar {
     this.nextSec = next;
   }
 
+  private metadataField(params: number): StepMetadataField | undefined {
+    if (this.meta === 'application') return params === 2 ? 'version' : params === 4 ? 'identifier' : undefined;
+    return this.meta === 'pset' && params === 3 ? 'pset' : undefined;
+  }
+
   private atom(at: number): void {
     switch (this.p) {
       case P.Params:
         if (this.lex === Lex.Str && this.depth === 1) {
-          this.capture = this.meta === 'application' && this.params === 2 ? 'version'
-            : this.meta === 'application' && this.params === 4 ? 'identifier'
-            : this.meta === 'pset' && this.params === 3 ? 'pset' : undefined;
+          this.capture = this.metadataField(this.params);
           this.captured = '';
         }
         if (this.lex === Lex.Uri) break;

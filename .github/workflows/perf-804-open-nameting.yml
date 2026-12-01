@@ -7,6 +7,7 @@ on:
     paths:
       - .github/workflows/perf-804-open-nameting.yml
       - scripts/instrument-open-804.py
+      - src/services/ifc/stepFileGrammar.ts
 
 permissions:
   contents: read
@@ -18,16 +19,20 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        schakelaars: [uit, aan]
-        omvang: [basis, groot]
+        include:
+          - { schakelaars: uit, omvang: basis }
+          - { schakelaars: aan, omvang: basis }
+          - { schakelaars: uit, omvang: groot }
+          - { schakelaars: aan, omvang: groot }
+          - { schakelaars: uit, omvang: klein }
     env:
       TZ: Europe/Amsterdam
       NODE_OPTIONS: --max-old-space-size=6144
       PERF_BASE: ed2f919c5020cba99cf2b0c0a349e85276fe656d
       PERF_DRIVER: 1cb805ed914427d53ea5aeaa112f1a6a5422fcdf
-      BISECT_SIZES: ${{ matrix.omvang == 'groot' && '20000,50000' || '1000,5000,10000' }}
-      PERF_GROOT: ${{ matrix.omvang == 'groot' && '1' || '0' }}
-      BISECT_REPEATS: '5'
+      BISECT_SIZES: ${{ matrix.omvang == 'groot' && '20000,50000' || matrix.omvang == 'klein' && '1000' || '1000,5000,10000' }}
+      PERF_OPEN_ONLY: ${{ matrix.omvang == 'basis' && '0' || '1' }}
+      BISECT_REPEATS: ${{ matrix.omvang == 'klein' && '11' || '5' }}
       BISECT_FLAGS: ${{ matrix.schakelaars == 'aan' && 'ifcForeignContent,ifcx' || '' }}
     steps:
       - uses: actions/checkout@v5
@@ -75,7 +80,7 @@ jobs:
       - name: Meet scenario B met wisselende revisievolgorde
         run: |
           set -eu
-          if [ "$PERF_GROOT" = 1 ]; then
+          if [ "$PERF_OPEN_ONLY" = 1 ]; then
             sed -i 's/f5,level,autosave,saveAs,recovery/f5,level,interaction,save,autosave,saveAs,recovery/; s/"95"/"150"/; s/"275"/"360"/' "$RUNNER_TEMP/measure-bisect-804.py"
           fi
           python3 "$RUNNER_TEMP/measure-bisect-804.py" harness evidence "$RUNNER_TEMP/bisect-804" \
