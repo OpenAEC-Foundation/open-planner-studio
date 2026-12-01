@@ -32,8 +32,7 @@ function importedPaths({ paths, planning }: ForeignIfcxPlanning): Record<string,
 export async function openIfcx(bytes: Uint8Array, name: string, labels?: ImportLabels): Promise<ReadImportResult> {
   try {
     const read = readIfcx(bytes);
-    const { modelSource, elementLinks, baselineStarts } = read;
-    const sourcePaths = pathsAfterRepair(read, read.sourcePaths);
+    const { modelSource, elementLinks, sourcePaths, baselineStarts } = read;
     return { ...read, ...(modelSource || elementLinks ? { ifcxReferences: { modelSource, elementLinks,
       ...(sourcePaths && { sourcePaths }), ...(baselineStarts && { baselineStarts }) } } : {}),
       ...(modelSource && !read.ifcPlanningRepairs && { ownIfcxPlanBytes: Uint8Array.from(bytes) }),

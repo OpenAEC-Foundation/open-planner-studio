@@ -511,6 +511,10 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
     ...(ifcLiteralCalendarIds.length > 0 ? { ifcLiteralCalendarIds } : {}),
   };
   if (checked) assertOwnProjection(text, document, read, legacyDocument, documentFields.ifcSchemaUnconfirmed, sharedParents);
+  if (taskGuids?.hasDuplicates) {
+    for (const repair of repairs) if (repair.kind === 'globalId') delete sourcePaths[repair.to];
+    return { ...read, sourcePaths: Object.keys(sourcePaths).length ? sourcePaths : undefined };
+  }
   return read;
 }
 

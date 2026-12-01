@@ -165,6 +165,14 @@ await check('onbeschadigd eigen IFCX blijft bytegelijk bij dezelfde schrijfklok'
   assert.equal(writeIfcx(readIfcx(encode(modelPlan)), clock), modelPlan);
 });
 
+await check('de IFCX-lezer geeft ook rechtstreeks schrijfbare identiteiten en paden terug', async () => {
+  const parsed = readIfcx(encode(serializeIfcx(changedIfcx)));
+  assert.equal(parsed.ifcPlanningRepairs?.length, 2);
+  const roundTrip = readIfcx(encode(writeIfcx(parsed, clock)));
+  assert.equal(roundTrip.ifcPlanningRepairs, undefined);
+  assert.deepEqual(roundTrip.ifcGlobalIds, parsed.ifcGlobalIds);
+});
+
 await check('IFC-merge houdt het vreemde lid in een nest waaruit de taak verdween', async () => {
   const original = readFileSync('tests/fixtures/ifc-foreign/bonsai-4d.ifc', 'utf8');
   const relation = `#90000=IFCRELNESTS('${ifcGuid128('gemengd-ouderconflict')}',#168,$,$,#131,(#104,#30));`;
