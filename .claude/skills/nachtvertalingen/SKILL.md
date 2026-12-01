@@ -1,6 +1,6 @@
 ---
 name: nachtvertalingen
-description: Gebruik alleen wanneer de geplande nachttaak (maandag tot en met zaterdag 01:00 op aia09-mp50) deze skill start, of bij een expliciete /nachtvertalingen. Vertaalt de UI-teksten die af zijn in de 26 andere talen, in een eigen PR die zichzelf merget na groene CI. Nooit vanzelf na een commit, merge of release, en niet voor docs.
+description: Gebruik alleen wanneer de geplande nachttaak (maandag tot en met zaterdag 01:00 op aia09-mp50) deze skill start, of bij een expliciete /nachtvertalingen. Vertaalt de UI-teksten die af zijn in de 26 andere talen, in een eigen PR die de nachttaak merget na groene CI en automatische review. Nooit vanzelf na een commit, merge of release, en niet voor docs.
 ---
 
 # Nachtvertalingen — de UI-teksten die af zijn, elke nacht
@@ -16,7 +16,7 @@ definitief zijn". De nacht vertaalt dus alleen wat af is; de release vertaalt de
 `npm run translate -- settled` uit; doe het nooit met de hand.
 
 **Kernregels:** vertaal nooit zelf en pas geen locale met de hand aan. Alles gaat door de straat:
-pakket → Haiku-stations → poort → `apply`. Geen Sol-review op de nachtelijke PR (besluit 2026-11-16).
+pakket → Haiku-stations → poort → `apply`. De nachtelijke PR volgt na CI de vereiste automatische review.
 Node alleen volgens besluit 9, de lijst *Node-uitzondering voor de nachttaak* in
 [referentie.md](../release/referentie.md#node-uitzondering-voor-de-nachttaak).
 
@@ -96,17 +96,39 @@ Niets gestaged: klaar zonder PR. Commit met het ingestelde noreply-adres:
 ### 7. PR en merge
 ```bash
 git push -u origin "vertalingen/$(date +%F):vertalingen/$(date +%F)"
-gh pr create --base main --title "UI-vertalingen $(date +%F)" --body-file <tekst>
+HEAD=$(git rev-parse HEAD)
+gh pr create --draft --base main --label zelf-mergen --title "UI-vertalingen $(date +%F)" --body-file <tekst>
 ```
 PR-tekst: per taal het aantal vertaalde teksten en bevindingen van de nalezer, de rode/open pakketten
 met de foutregel, en uit `settled` hoeveel teksten te nieuw of van een flag waren. Vermeld dat een
 AI-assistent de PR maakte.
 
-Wacht in de voorgrond tot de CI op de head klaar is (`gh pr checks <nr> --watch`).
-- Groen: `git fetch origin`. Is `origin/main` nog `$NIEUW`, dan
-  `gh pr merge <nr> --merge --admin --match-head-commit "$(git rev-parse HEAD)"`.
-  Is main verder: sluit de PR met de reden "main is verder; de volgende nacht doet het opnieuw".
-- Rood: geen herstel; sluit de PR met de rode check in de reden.
+Controleer met `gh pr view <nr> --json isDraft,labels,headRefOid` dat de PR het label `zelf-mergen`
+en head `$HEAD` heeft. Zet hem dan op klaar (`gh pr ready <nr>`). Het label laat de merge aan deze taak.
+
+Wacht in de voorgrond tot de CI op `$HEAD` klaar is (`timeout 3h gh pr checks <nr> --watch --fail-fast`). Bevestig daarna met
+`gh pr view <nr> --json headRefOid` dat de gecontroleerde head nog `$HEAD` is. Bij rode CI: sluit de PR
+met de rode check in de reden. Sluit hem ook bij een opvraagfout of verlopen wachttijd. Lees bij groene
+checks de commitstatus voor de opgeslagen SHA:
+
+```bash
+gh api "repos/OpenAEC-Foundation/open-planner-studio/commits/$HEAD/status" \
+  --jq '[.statuses[] | select(.context == "review") | .state][0] // "missing"'
+```
+
+Herhaal bij `missing` of `pending` om de twee minuten, maximaal drie uur. Ga alleen bij `success` door.
+Bij `failure`, `error`, een opvraagfout, een verlopen wachttijd of een gewijzigde PR-head vervalt de nacht.
+Sluit de PR met de reden. Controleer bij succesvolle review vlak vóór de merge opnieuw de basis:
+
+```bash
+git fetch origin &&
+  test "$(git rev-parse origin/main)" = "$NIEUW" &&
+  gh pr merge <nr> --merge --match-head-commit "$HEAD"
+```
+
+Is main verder: sluit de PR met de reden "main is verder; de volgende nacht doet het opnieuw".
+Controleer na de mergepoging met `gh pr view <nr> --json state` of de PR `MERGED` is. Sluit een nog
+open PR met de foutreden, zodat de release er niet op blijft wachten.
 
 ### 8. Eind
 `git worktree remove "$W"` (na de merge of het sluiten), `rm -f "$M"`. Mislukte of vervallen de vorige
