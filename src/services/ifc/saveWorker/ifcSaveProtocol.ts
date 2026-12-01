@@ -7,7 +7,6 @@ import type { IfcxClassification } from '@/services/ifc/ifcx';
 import type { IfcSource, PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import type { VerifiedOpenMergeIndex } from '@/services/ifc/foreign/ifcBytesRoute';
 import { describeIfcEdits, type IfcEdit } from '@/services/ifc/foreign/mergeEditIntent';
-import { IFC_MERGE_COMPARISON } from '@/services/ifc/foreign/mergeComparison';
 import { isDetached } from '@/services/ifc/foreign/detached';
 import { isSourceSlots } from '@/services/ifc/foreign/sourceSlots';
 import { precomputeSha256, XerSourceArchiveValidationError } from '@/services/xerSourceArchive';
@@ -60,7 +59,8 @@ export interface InputPart {
 }
 export type IfcSeedRequest = { readonly seed: string; readonly part: InputPart };
 export type IfcForgetRequest = { readonly forget: string };
-export type IfcSaveWorkerRequest = IfcSaveRequest | IfcxClassifyRequest | IfcSeedRequest | IfcForgetRequest | MergePrepareRequest | MergeIntentRequest;
+export type IfcProductionWorkerRequest = IfcSaveRequest | IfcxClassifyRequest | IfcSeedRequest | IfcForgetRequest;
+export type IfcSaveWorkerRequest = IfcProductionWorkerRequest | MergePrepareRequest | MergeIntentRequest;
 export type IfcSaveRequestBody = { readonly job: IfcSaveWireJob } | { readonly classify: Uint8Array }
   | Omit<MergePrepareRequest, 'id'> | Omit<MergeIntentRequest, 'id'>;
 
@@ -164,14 +164,33 @@ export function handleIfcMirrorRequest(request: IfcSeedRequest | IfcForgetReques
 }
 
 export async function handleIfcSaveRequest(
-  request: IfcSaveRequest | IfcxClassifyRequest | MergePrepareRequest | MergeIntentRequest, mirrors: WorkerMirrors = new WorkerMirrors(),
+  request: IfcSaveRequest | IfcxClassifyRequest, mirrors: WorkerMirrors = new WorkerMirrors(),
 ): Promise<{ response: IfcSaveResponse; transfer: ArrayBuffer[] }> {
   try {
     if ('classify' in request) {
       const { classifyIfcx } = await import('@/services/ifc/ifcx/ifcxReader');
       return { response: { id: request.id, classification: classifyIfcx(request.classify) }, transfer: [] };
     }
-    if (IFC_MERGE_COMPARISON && 'prepare' in request) {
+    let job: IfcSaveJob;
+    try {
+      job = jobFromWire(request.job, mirrors);
+    } catch (error) {
+      if (error instanceof MirrorMismatchError) return { response: { id: request.id, mirrorMissing: true }, transfer: [] };
+      throw error;
+    }
+    const result = await runIfcSaveJob(job);
+    return { response: { id: request.id, result }, transfer: resultTransfer(result) };
+  } catch (error) {
+    return { response: { id: request.id, error: wireError(error) }, transfer: [] };
+  }
+}
+
+export async function handleIfcSaveComparisonRequest(
+  request: IfcSaveRequest | IfcxClassifyRequest | MergePrepareRequest | MergeIntentRequest, mirrors: WorkerMirrors = new WorkerMirrors(),
+): Promise<{ response: IfcSaveResponse; transfer: ArrayBuffer[] }> {
+  if ('classify' in request || 'job' in request) return handleIfcSaveRequest(request, mirrors);
+  try {
+    if ('prepare' in request) {
       const { version, generation, source, verified } = request.prepare;
       if (version !== MERGE_PREPARATION_VERSION) throw new Error('Mergevoorbereiding: onbekende protocolversie.');
       const summary = await prepareMergeBaseline(source, verified);
@@ -179,42 +198,31 @@ export async function handleIfcSaveRequest(
         ...summary, version, generation, sourceSha256: source.sha256, schemaName: source.schemaName,
       } }, transfer: [] };
     }
-    if (IFC_MERGE_COMPARISON && 'mergeIntent' in request) {
-      const { version, document, source, baseline, delta, prepare } = request.mergeIntent;
-      try {
-        if (version !== MERGE_PREPARATION_VERSION) throw new MirrorMismatchError('onbekende versie van de merge-intentie');
-        if (baseline) {
-          const registered = { ...mirrorDelta(mirrors, document, baseline), mergeSource: { key: source } };
-          mirrors.set(document, registered);
-          if (prepare) {
-            if (!prepare.source.opened || describeIfcEdits(registered.input as IFCWriteInput, prepare.source.opened).length) {
-              throw new MirrorMismatchError('openingsinvoer past niet bij het bronbewijs');
-            }
-            const proof = await prepareMergeBaseline(prepare.source, prepare.verified);
-            if (mirrors.get(document) !== registered) throw new MirrorMismatchError('mergebron vrijgegeven tijdens voorbereiding');
-            mirrors.set(document, { ...registered, mergeSource: { key: source, proof } });
-          }
-        }
-        const base = mirrors.get(document);
-        if (!base || base.mergeSource?.key !== source || delta.base !== base.version) throw new MirrorMismatchError('andere mergebron');
-        const current = applyInputDelta(base, delta);
-        const edits = describeIfcEdits(base.input as IFCWriteInput, current.input as IFCWriteInput);
-        const proof = base.mergeSource.proof;
-        return { response: { id: request.id, intent: { source, edits, ...(proof ? { proof } : {}) } }, transfer: [] };
-      } catch (error) {
-        if (!(error instanceof MirrorMismatchError)) throw error;
-        return { response: { id: request.id, mirrorMissing: true }, transfer: [] };
-      }
-    }
-    let job: IfcSaveJob;
+    const { version, document, source, baseline, delta, prepare } = request.mergeIntent;
     try {
-      job = jobFromWire((request as IfcSaveRequest).job, mirrors);
+      if (version !== MERGE_PREPARATION_VERSION) throw new MirrorMismatchError('onbekende versie van de merge-intentie');
+      if (baseline) {
+        const registered = { ...mirrorDelta(mirrors, document, baseline), mergeSource: { key: source } };
+        mirrors.set(document, registered);
+        if (prepare) {
+          if (!prepare.source.opened || describeIfcEdits(registered.input as IFCWriteInput, prepare.source.opened).length) {
+            throw new MirrorMismatchError('openingsinvoer past niet bij het bronbewijs');
+          }
+          const proof = await prepareMergeBaseline(prepare.source, prepare.verified);
+          if (mirrors.get(document) !== registered) throw new MirrorMismatchError('mergebron vrijgegeven tijdens voorbereiding');
+          mirrors.set(document, { ...registered, mergeSource: { key: source, proof } });
+        }
+      }
+      const base = mirrors.get(document);
+      if (!base || base.mergeSource?.key !== source || delta.base !== base.version) throw new MirrorMismatchError('andere mergebron');
+      const current = applyInputDelta(base, delta);
+      const edits = describeIfcEdits(base.input as IFCWriteInput, current.input as IFCWriteInput);
+      const proof = base.mergeSource.proof;
+      return { response: { id: request.id, intent: { source, edits, ...(proof ? { proof } : {}) } }, transfer: [] };
     } catch (error) {
-      if (error instanceof MirrorMismatchError) return { response: { id: request.id, mirrorMissing: true }, transfer: [] };
-      throw error;
+      if (!(error instanceof MirrorMismatchError)) throw error;
+      return { response: { id: request.id, mirrorMissing: true }, transfer: [] };
     }
-    const result = await runIfcSaveJob(job);
-    return { response: { id: request.id, result }, transfer: resultTransfer(result) };
   } catch (error) {
     return { response: { id: request.id, error: wireError(error) }, transfer: [] };
   }

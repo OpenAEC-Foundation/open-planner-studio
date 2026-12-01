@@ -14,7 +14,7 @@ const { createAppStoreContext, buildWriteIFCInput } = await loadStore();
 const { readIfcBytesDetailed } = await import('@/services/ifc/foreign/ifcBytesRoute');
 const { MERGE_BASELINE_CLOCK, prepareIfcWrite, prepareMergeBaseline } = await import('@/services/ifc/foreign/mergeWriter');
 const { createIfcSaveWorker } = await import('@/services/ifc/saveWorker/ifcSaveWorker');
-const { handleIfcSaveRequest, MERGE_PREPARATION_VERSION } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
+const { handleIfcSaveComparisonRequest, MERGE_PREPARATION_VERSION } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
 const { writeIFC } = await import('@/services/ifc/ifcWriter');
 const { generateBenchmarkProject } = await import('@/services/benchmark/generateProject');
 
@@ -30,7 +30,7 @@ async function open(bytes: Uint8Array) {
   const stats = fakeScanWorkerStats();
   const start = performance.now();
   const { result, mergePreparation: verified } = await readIfcBytesDetailed(bytes, {}, {
-    withMergeIndex: true, createWorker: () => fakeScanWorker('ok', stats), startTimeoutMs: 5_000,
+    withMergeIndex: true, createWorker: () => fakeScanWorker('ok', stats, true), startTimeoutMs: 5_000,
   });
   assert.ok(verified);
   assert.equal(verified.sha256, hash(bytes));
@@ -115,7 +115,7 @@ await check('een nieuwe documentgeneratie rekent opnieuw en onjuiste bron of pro
   const bytes = original.bytes.slice();
   bytes[bytes.length - 1] ^= 1;
   await assert.rejects(prepareMergeBaseline({ ...original, bytes }, doc.request.verified), /horen niet bij elkaar/);
-  const { response } = await handleIfcSaveRequest({ id: 1, prepare: { ...doc.request, version: 0 as 1 } });
+  const { response } = await handleIfcSaveComparisonRequest({ id: 1, prepare: { ...doc.request, version: 0 as 1 } });
   assert.ok('error' in response && response.error.message.includes('protocolversie'));
   let starts = 0;
   const worker = createIfcSaveWorker({ createWorker: () => { starts++; return new InProcessWorker(); } });
