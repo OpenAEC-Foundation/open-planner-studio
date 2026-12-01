@@ -1038,13 +1038,16 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
 
   let saveAttemptSequence = 0;
   const writeActiveDocument = (expectedDocumentId?: string): Promise<boolean> => runProjectFileWrite(async () => {
+    performance.mark('ops-m:turn');
     if (expectedDocumentId && expectedDocumentId !== get().activeDocumentId) return false;
     if (!(await settleIfcSchemaQuestion())) return false;
     if (!(await settleDependentAnchors())) return false;
     const state = get();
     const documentId = state.activeDocumentId;
     if (expectedDocumentId && expectedDocumentId !== documentId) return false;
+    performance.mark('ops-m:preparing');
     const content = writeIFC(buildWriteIFCInput(state));
+    performance.mark('ops-m:prepared');
     // Gezet zolang er naar de SITE geschreven wordt: dan meldt de catch een sitefout (met conflict-
     // melding) in plaats van de gewone opslaanfout. Zonder site blijft hij `null`.
     let siteName: string | null = null;
@@ -1140,13 +1143,16 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
 
   /** Opslaan als (Ctrl+Shift+S / Bestand → Opslaan als). */
   const saveActiveDocumentAs = (): Promise<void> => runProjectFileWrite(async () => {
+    performance.mark('ops-m:turn');
     if (!(await settleIfcSchemaQuestion())) return;
     if (!(await settleDependentAnchors())) return;
     const state = get();
     const documentId = state.activeDocumentId;
     // Gedeelde helper: één plek voor het state→IFC-options-object, zodat dit
     // pad geen velden kan laten vallen.
+    performance.mark('ops-m:preparing');
     const content = writeIFC(buildWriteIFCInput(state));
+    performance.mark('ops-m:prepared');
     // `state` = momentopname vóór de eerste await; zelfde reden als bij saveFile: isDirty pas
     // wissen als er tijdens de opslaan-als-dialoog niets gewijzigd is.
     let siteName: string | null = null;
@@ -1163,14 +1169,18 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
           return;
         }
       }
+      performance.mark('ops-m:dialog');
       const outcome = await saveFileDialog(
         state.filePath ?? `${suggestedFileBase(state)}.ifc`,
         content,
         [{ name: 'IFC Files', extensions: ['ifc'] }],
       );
+      performance.mark('ops-m:written');
       if (!outcome) return;
       commitSavedDocument(documentId, state, localDestination(outcome));
+      performance.mark('ops-m:committed');
       await pushRecent(outcome.ref, outcome.name);
+      performance.mark('ops-m:recent');
       noticeIfDownloaded(outcome);
     } catch (err) {
       if (siteName !== null) {
@@ -1566,6 +1576,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
     },
 
     exportAs: async (format: ExportFormat): Promise<ExportResult> => {
+      performance.mark('ops-m:begin');
       // Alle vier exporters schrijven de CPM-uitvoer
       // (task.time.earlyStart en afgeleiden) weg naar derden die die datums contractueel lezen.
       // Een verouderde of cyclische planning mag dus niet stil worden uitgevoerd. Daarom: bij een
@@ -1707,7 +1718,9 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
         case 'ifc':
         default:
           // Een export vraagt niets; een open vraag die niet bij de kop past gaat niet mee (#336).
+          performance.mark('ops-m:preparing');
           payload = writeIFC(buildExportIFCInput(state));
+          performance.mark('ops-m:prepared');
           ext = 'ifc';
           filters = [{ name: 'IFC Files', extensions: ['ifc'] }];
           break;
@@ -1718,13 +1731,16 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
       const dialogOpts = format === 'progress-xlsx'
         ? { preferDownloads: true, mime }
         : undefined;
+      performance.mark('ops-m:turn');
       const outcome = typeof payload === 'string'
         ? await saveFileDialog(defaultName, payload, filters, dialogOpts)
         : await saveBytesDialog(defaultName, payload, filters, dialogOpts);
+      performance.mark('ops-m:written');
       // Cancel is geen export: geen toast en ook geen latente warnings in de succes-envelope.
       // De centrale plaatsing hier maakt Backstage en ribbon automatisch één meldschrijver.
       if (!outcome) return { ok: true, warnings: [], cancelled: true };
       if (exportGoesToRecents(format)) await pushRecent(outcome.ref, outcome.name);
+      performance.mark('ops-m:recent');
       noticeIfDownloaded(outcome);
       // Eén verliesmelding per export. XER: de writer telt zelf per soort, plus de XER-broninformatie.
       // Anders: de XER-melding noemt XER-broninformatie en hoort alleen bij een XER-document; een
