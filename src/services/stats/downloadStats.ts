@@ -74,9 +74,10 @@ export function parseDownloadStats(input: unknown): ParseResult {
     if (!isRecord(r) || typeof r.tag !== 'string' || r.tag === '') return { ok: false, error: `releases[${i}]: tag ontbreekt` };
     const os = parseOsMap(r.os, `releases[${i}].os`);
     if (typeof os === 'string') return { ok: false, error: os };
+    const publishedAt = typeof r.publishedAt === 'string' && !Number.isNaN(Date.parse(r.publishedAt)) ? r.publishedAt : null;
     releases.push({
       tag: r.tag,
-      publishedAt: typeof r.publishedAt === 'string' ? r.publishedAt : null,
+      publishedAt,
       prerelease: r.prerelease === true,
       os,
       polls: num(r.polls),

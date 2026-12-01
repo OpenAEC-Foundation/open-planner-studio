@@ -147,7 +147,8 @@ const P6_LEGACY_SEQUENCE_TYPE: Readonly<Record<string, SequenceType>> = {
 };
 
 function sequenceTypeFromP6Token(token: string): SequenceType {
-  return P6_LINK_TYPE_BY_NAME[token] ?? P6_LEGACY_SEQUENCE_TYPE[token] ?? 'FINISH_START';
+  return P6_LINK_TYPE_BY_NAME[token]
+    ?? (Object.hasOwn(P6_LEGACY_SEQUENCE_TYPE, token) ? P6_LEGACY_SEQUENCE_TYPE[token] : 'FINISH_START');
 }
 
 const P6_DURATION_FIELDS = { duration: 'PlannedDuration', remaining: 'RemainingDuration' } as const;

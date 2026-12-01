@@ -121,6 +121,13 @@ await (async () => {
   const bad = memStorage();
   bad.map.set('ops-downloadStats', '{"fetchedAt": 1, "stats": {"schemaVersion": 1}}');
   check('corrupte cache-inhoud wordt genegeerd', readCachedStats(bad) === null);
+  const releaseWithBadDate = { ...FIXTURE.releases[0], publishedAt: 'ongeldige datum' };
+  const badDateFixture = { ...FIXTURE, releases: [releaseWithBadDate] };
+  const badDateStorage = memStorage();
+  badDateStorage.setItem('ops-downloadStats', JSON.stringify({ fetchedAt: T0, stats: badDateFixture }));
+  check('#1505: ongeldige datum uit bestaande cache wordt leeg', readCachedStats(badDateStorage)?.stats.releases[0].publishedAt === null);
+  const loaded = await loadDownloadStats({ storage: null, fetchImpl: fakeFetch([], badDateFixture) });
+  check('#1505: ongeldige datum uit HTTP-antwoord wordt leeg', loaded.stats.releases[0].publishedAt === null);
   check('zonder opslag werkt laden ook', (await loadDownloadStats({ storage: null, fetchImpl: fakeFetch([], FIXTURE) })).stats.polls === 1061);
 })();
 
