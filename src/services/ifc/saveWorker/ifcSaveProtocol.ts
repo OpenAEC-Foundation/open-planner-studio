@@ -1,6 +1,7 @@
 import { freeze } from 'immer';
 import { IfcCalendarTimePrecisionError, IfcParseError } from '@/services/ifc/ifcErrors';
-import { MergeNeedsPhase2Error, prepareMergeBaseline, type MergeBaseline } from '@/services/ifc/foreign/mergeWriter';
+import { MergeNeedsPhase2Error, prepareIfcWrite, prepareMergeBaseline, type MergeBaseline } from '@/services/ifc/foreign/mergeWriter';
+import type { RenameIndex } from '@/services/ifc/foreign/mergeTaskNameVerification';
 import { StepScanError } from '@/services/ifc/foreign/stepScanner';
 import { IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
 import type { IfcxClassification } from '@/services/ifc/ifcx';
@@ -19,9 +20,10 @@ import {
 type WriterJob = Extract<IfcSaveJob, { kind: 'writer' }>;
 export type IfcSaveWireJob =
   | (Omit<WriterJob, 'input'> & { readonly delta: InputDelta; readonly document?: string })
-  | Extract<IfcSaveJob, { kind: 'merge' }>;
+  | (Extract<IfcSaveJob, { kind: 'merge' }> & { readonly document?: string });
 export type IfcSaveRequest = { readonly id: number; readonly job: IfcSaveWireJob };
 type IfcxClassifyRequest = { readonly id: number; readonly classify: Uint8Array };
+type RenamePrepareRequest = { readonly id: number; readonly prepareRename: { readonly document: string; readonly source: IfcSource } };
 export const MERGE_PREPARATION_VERSION = 1;
 export interface MergePreparationRequest {
   readonly version: typeof MERGE_PREPARATION_VERSION;
@@ -59,10 +61,10 @@ export interface InputPart {
 }
 export type IfcSeedRequest = { readonly seed: string; readonly part: InputPart };
 export type IfcForgetRequest = { readonly forget: string };
-export type IfcProductionWorkerRequest = IfcSaveRequest | IfcxClassifyRequest | IfcSeedRequest | IfcForgetRequest;
+export type IfcProductionWorkerRequest = IfcSaveRequest | IfcxClassifyRequest | RenamePrepareRequest | IfcSeedRequest | IfcForgetRequest;
 export type IfcSaveWorkerRequest = IfcProductionWorkerRequest | MergePrepareRequest | MergeIntentRequest;
 export type IfcSaveRequestBody = { readonly job: IfcSaveWireJob } | { readonly classify: Uint8Array }
-  | Omit<MergePrepareRequest, 'id'> | Omit<MergeIntentRequest, 'id'>;
+  | Omit<MergePrepareRequest, 'id'> | Omit<MergeIntentRequest, 'id'> | Omit<RenamePrepareRequest, 'id'>;
 
 export { WorkerMirrors } from './writerInputMirror';
 
@@ -76,6 +78,7 @@ export type IfcSaveResponse =
   | { readonly id: number; readonly result: IfcSaveResult }
   | { readonly id: number; readonly classification: IfcxClassification }
   | { readonly id: number; readonly preparation: MergePreparationResult }
+  | { readonly id: number; readonly renameReady: boolean }
   | { readonly id: number; readonly intent: MergeIntentResult }
   | { readonly id: number; readonly mirrorMissing: true }
   | { readonly id: number; readonly error: IfcSaveWireError };
@@ -151,6 +154,55 @@ function jobFromWire(wire: IfcSaveWireJob, mirrors: WorkerMirrors): IfcSaveJob {
   return { ...rest, input: { ...(mirrorDelta(mirrors, document, delta).input as IFCWriteInput) } };
 }
 
+function renameSlot(mirrors: WorkerMirrors, document: string) {
+  const entry: MirroredInput = { ...(mirrors.get(document) ?? { version: 0, input: null }) };
+  mirrors.set(document, entry);
+  return {
+    cached: entry.rename,
+    retain(source: IfcSource, index: RenameIndex, baseline?: IfcSource): boolean {
+      if (mirrors.get(document) !== entry) return false;
+      mirrors.set(document, { ...entry, rename: { sha256: source.sha256, schemaName: source.schemaName, index, baseline } });
+      return true;
+    },
+  };
+}
+
+async function prepareRenameSource(mirrors: WorkerMirrors, document: string, source: IfcSource): Promise<boolean> {
+  if (!source.foreign || !source.opened || source.detached) return false;
+  const slot = renameSlot(mirrors, document);
+  if (await precomputeSha256(source.bytes) !== source.sha256) return false;
+  const { renameIndex } = await import('@/services/ifc/foreign/mergeTaskNameVerification');
+  let ready: RenameIndex | undefined;
+  const prepared = await prepareIfcWrite(source.opened, source, undefined, undefined, {
+    checkRename: true, prepareRenameBaseline: true,
+    verifiedRename: (out, index, classification) => { ready = renameIndex(index, classification.selection, out.literalCalendarIds); },
+  });
+  return !!ready && !!prepared.source.renameProof && !prepared.foreignChanges?.length && slot.retain(source, ready, prepared.source);
+}
+
+async function runCheckedMerge(job: Extract<IfcSaveJob, { kind: 'merge' }>, document: string, mirrors: WorkerMirrors): Promise<IfcSaveResult> {
+  const slot = renameSlot(mirrors, document);
+  const { cached } = slot;
+  const { writeVerifiedTaskRename, renameIndex } = await import('@/services/ifc/foreign/mergeTaskNameVerification');
+  if (cached?.sha256 === job.source.sha256 && cached.schemaName === job.source.schemaName
+    && (!cached.baseline || await precomputeSha256(job.source.bytes) === job.source.sha256)) {
+    const source = cached.baseline ?? job.source;
+    const written = await writeVerifiedTaskRename(source, cached.index, job.input).catch(() => undefined);
+    if (written) {
+      const { prepared } = written;
+      slot.retain(prepared.source, written.index);
+      return { kind: 'merge', prepared: { ...prepared, source: { ...prepared.source, opened: undefined } } };
+    }
+  }
+  const prepared = await prepareIfcWrite(job.input, job.source, undefined, undefined, {
+    checkRename: true,
+    verifiedRename: (out, index, classification) =>
+      { slot.retain(out.source, renameIndex(index, classification.selection, out.literalCalendarIds)); },
+  });
+  return prepared.source === job.source ? { kind: 'merge-unchanged', literalCalendarIds: prepared.literalCalendarIds }
+    : { kind: 'merge', prepared };
+}
+
 export function handleIfcMirrorRequest(request: IfcSeedRequest | IfcForgetRequest, mirrors: WorkerMirrors): void {
   if ('forget' in request) {
     mirrors.delete(request.forget);
@@ -164,9 +216,14 @@ export function handleIfcMirrorRequest(request: IfcSeedRequest | IfcForgetReques
 }
 
 export async function handleIfcSaveRequest(
-  request: IfcSaveRequest | IfcxClassifyRequest, mirrors: WorkerMirrors = new WorkerMirrors(),
+  request: IfcSaveRequest | IfcxClassifyRequest | RenamePrepareRequest, mirrors: WorkerMirrors = new WorkerMirrors(),
 ): Promise<{ response: IfcSaveResponse; transfer: ArrayBuffer[] }> {
   try {
+    if ('prepareRename' in request) {
+      const { document, source } = request.prepareRename;
+      const renameReady = await prepareRenameSource(mirrors, document, source).catch(() => false);
+      return { response: { id: request.id, renameReady }, transfer: [] };
+    }
     if ('classify' in request) {
       const { classifyIfcx } = await import('@/services/ifc/ifcx/ifcxReader');
       return { response: { id: request.id, classification: classifyIfcx(request.classify) }, transfer: [] };
@@ -178,7 +235,9 @@ export async function handleIfcSaveRequest(
       if (error instanceof MirrorMismatchError) return { response: { id: request.id, mirrorMissing: true }, transfer: [] };
       throw error;
     }
-    const result = await runIfcSaveJob(job);
+    const doc = request.job.document;
+    const result = job.kind === 'merge' && job.checkRename && doc !== undefined
+      ? await runCheckedMerge(job, doc, mirrors) : await runIfcSaveJob(job);
     return { response: { id: request.id, result }, transfer: resultTransfer(result) };
   } catch (error) {
     return { response: { id: request.id, error: wireError(error) }, transfer: [] };
@@ -186,9 +245,9 @@ export async function handleIfcSaveRequest(
 }
 
 export async function handleIfcSaveComparisonRequest(
-  request: IfcSaveRequest | IfcxClassifyRequest | MergePrepareRequest | MergeIntentRequest, mirrors: WorkerMirrors = new WorkerMirrors(),
+  request: IfcSaveRequest | IfcxClassifyRequest | RenamePrepareRequest | MergePrepareRequest | MergeIntentRequest, mirrors: WorkerMirrors = new WorkerMirrors(),
 ): Promise<{ response: IfcSaveResponse; transfer: ArrayBuffer[] }> {
-  if ('classify' in request || 'job' in request) return handleIfcSaveRequest(request, mirrors);
+  if ('classify' in request || 'job' in request || 'prepareRename' in request) return handleIfcSaveRequest(request, mirrors);
   try {
     if ('prepare' in request) {
       const { version, generation, source, verified } = request.prepare;
@@ -273,6 +332,10 @@ export function outputFromResult(job: IfcSaveJob, result: IfcSaveResult): IfcOut
     const { source } = job;
     return { prepared: { bytes: source.bytes, sha256: source.sha256, source, literalCalendarIds: result.literalCalendarIds },
       literalCalendarIds: result.literalCalendarIds };
+  }
+  if (result.prepared.source.renameProof?.checked === 'rename' && result.prepared.source.opened === undefined) {
+    const prepared = { ...result.prepared, source: { ...result.prepared.source, opened: freeze(job.input, true) } };
+    return { prepared, literalCalendarIds: prepared.literalCalendarIds };
   }
   if (result.prepared.source.opened) freeze(result.prepared.source.opened, true);
   return { prepared: result.prepared, literalCalendarIds: result.prepared.literalCalendarIds };

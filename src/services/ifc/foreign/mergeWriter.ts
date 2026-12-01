@@ -428,7 +428,11 @@ interface ObserveMergeBaseline {
   readonly writtenAt: number;
   readonly observe: (baseline: MergeBaseline) => void;
 }
-type MergeWriteOptions = { readonly checkRename: true };
+export interface MergeWriteOptions {
+  readonly checkRename: true;
+  readonly prepareRenameBaseline?: true;
+  readonly verifiedRename?: (prepared: PreparedIfcWrite, index: StepIndex, classification: Classification) => void;
+}
 
 export async function prepareMergeBaseline(source: IfcSource, verified: VerifiedOpenMergeIndex): Promise<MergeBaseline> {
   if (!source.foreign || !source.opened || source.sha256 !== verified.sha256 || source.schemaName !== verified.schemaName
@@ -466,7 +470,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     const next = await writtenSource(input, bytes, index, scan, writerStepIds(input, metadata.idMap), classes, []);
     return { bytes, sha256: next.sha256, source: next, literalCalendarIds: written.literalCalendarIds };
   }
-  const checkRename = options && 'checkRename' in options && options.checkRename;
+  const rename = options && 'checkRename' in options ? options : undefined;
   const baseline = IFC_MERGE_COMPARISON && options && !('checkRename' in options) ? options : undefined;
   const verified = baseline && 'verified' in baseline ? baseline.verified : undefined;
   const index = verified ? new StepIndex({ ...verified.data, bytes: source.bytes }) : scanForeignStep(source.bytes);
@@ -475,7 +479,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   assertSameSource(index, cls, source);
   // Stuk 1: de canon is dezelfde maat als de verliesbewaking. Ook teruggedraaide bewerkingen
   // mogen de bron letterlijk teruggeven; dit staat vóór herkomst-/project-/verstopt-stukregels.
-  if (!verified && source.opened && sameWrittenPlanning(input, source.opened)) {
+  if (!verified && !rename?.prepareRenameBaseline && source.opened && sameWrittenPlanning(input, source.opened)) {
     await checkedBytes(source.bytes, input, source, index, cls, source.opened, probe);
     return { bytes: source.bytes, sha256: source.sha256, source,
       literalCalendarIds: input.ifcLiteralCalendarIds ?? [] };
@@ -1128,7 +1132,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       if (!present(target)) throw new MergeNeedsPhase2Error([{ kind: 'uitvoer-controle', detail: `#${line.id} wijst naar #${target}, dat niet in de uitvoer staat` }]);
     }
   }
-  async function checkedOutput(candidate: readonly OutLine[], allowRename: boolean): Promise<PreparedIfcWrite> {
+  async function checkedOutput(candidate: readonly OutLine[]): Promise<PreparedIfcWrite> {
     if (candidate.length !== block.length) throw new Error('mergeWriter: hernummering veranderde de regelaantallen');
     const remap = new Map(block.map((line, i) => [line.id, candidate[i].id]));
     const stepIds = writerStepIds(input, built.idMap, id => remap.get(id) ?? id);
@@ -1157,12 +1161,6 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       const line = renumbered.get(remap.get(e.id) ?? -1);
       if (line?.args[e.arg]?.trim() === e.token.trim()) continue;
       throw new MergeNeedsPhase2Error([{ kind: 'uitvoer-controle', detail: `#${line?.id ?? e.id} argument ${e.arg} draagt na het hernummeren niet meer de bronwaarde ${e.token.trim()}` }]);
-    }
-    if (allowRename && source.renameProof && !probe && !observe && written.length === 0) {
-      const verifiedRename = await import('./mergeTaskNameVerification')
-        .then(({ verifyTaskRename }) => verifyTaskRename(source, index, cls, assembled, input, writtenAt, stepIds, built.literalCalendarIds))
-        .catch(() => undefined);
-      if (verifiedRename) return verifiedRename;
     }
     const own: OwnOutputCheck = {
       stepIds, writtenAt, sourceRowGuid: rowGuid, skip: new Set([...restored.skip, ...unmapped]),
@@ -1200,22 +1198,24 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     });
     const writtenVersion = await writtenSource(input, actual.bytes, actual.index, actual.scan, stepIds, classes, members, actual.unusedKeys,
       outLines.map(line => actual.index.chunkOf(String(line.id))), nextReferences, detached);
-    const next: IfcSource = checkRename && !writtenVersion.detached
+    const next: IfcSource = rename && writtenVersion.foreign && !writtenVersion.detached
       ? { ...writtenVersion, renameProof: { version: 1, sha256: writtenVersion.sha256, checked: 'full' } } : writtenVersion;
     // Alleen de nieuwe buffer blijft via het resultaat vastgehouden; de oude bron kan na commit weg.
-    return { bytes: actual.bytes, sha256: next.sha256, source: next, literalCalendarIds: built.literalCalendarIds,
+    const prepared: PreparedIfcWrite = { bytes: actual.bytes, sha256: next.sha256, source: next, literalCalendarIds: built.literalCalendarIds,
       ...(written.length > 0 ? { foreignChanges: written } : {}) };
+    if (next.renameProof) rename?.verifiedRename?.(prepared, actual.index, actual.classification);
+    return prepared;
   }
   const block = checkedLines?.lines ?? lossInput.o1;
   let preserved: readonly OutLine[] | undefined;
   try {
     preserved = preserveAuxiliaryIdentities(lossInput, block, checkedLines?.pairing);
-    return await checkedOutput(preserved, checkRename === true);
+    return await checkedOutput(preserved);
   } catch (error) {
     if (preserved === block) throw error;
     // De optimalisatie mag nooit een nieuwe weigering introduceren. Ook de kale uitvoer
     // gaat door dezelfde volledige bytes-, open-, canon- en getalcontrole.
-    return checkedOutput(block, false);
+    return checkedOutput(block);
   }
 }
 

@@ -9,7 +9,7 @@ export {
   type AppState, type AppStore, type AppStoreContext, type ExportFormat,
 } from './appStoreFactory';
 
-const ifcSaveWorker = createIfcSaveWorker();
+const ifcSaveWorker = createIfcSaveWorker({ reuseMergeSource: true });
 
 export const appStoreContext = createAppStoreContext({
   pendingTextEdits: mountedPendingTextEdits, ifcSaveCompute: ifcSaveWorker.compute, ifcxClassify: ifcSaveWorker.classifyIfcx,

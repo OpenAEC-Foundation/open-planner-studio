@@ -8,7 +8,7 @@ import type { IfcSource, PreparedIfcWrite } from './ifcSource';
 import type { IfcEdit } from './mergeEditIntent';
 import { MERGE_BASELINE_CLOCK } from './mergeWriter';
 import { StepIndex } from './stepScanner';
-import { stepSlotRewrite, type StepSlotRewrite } from './mergeTaskNameSlots';
+import { stepSlotRewrite, writeTaskNameRanges, type StepSlotRewrite } from './mergeTaskNameSlots';
 export { preservesTaskNameRanges } from './mergeTaskNameSlots';
 
 type Refusal = { readonly kind: 'existing-writer'; readonly reason: 'edit' | 'source' | 'projection' | 'clock' };
@@ -69,16 +69,6 @@ export function writeTaskNameCandidate(
   const timeName = stepSlotRewrite(source.bytes, index, time, TASKTIME_SLOT.name, ifcStr(task.name + ' Time'), ifcStr(edit.value + ' Time'));
   if (!taskName || !timeName) return { kind: 'existing-writer', reason: 'projection' };
   const rewrites = [taskName, timeName].sort((a, b) => a.start - b.start);
-  const bytes = new Uint8Array(source.bytes.length
-    + rewrites.reduce((length, part) => length + part.bytes.length - (part.end - part.start), 0));
-  let from = 0, to = 0;
-  for (const part of rewrites) {
-    bytes.set(source.bytes.subarray(from, part.start), to);
-    to += part.start - from;
-    bytes.set(part.bytes, to);
-    from = part.end;
-    to += part.bytes.length;
-  }
-  bytes.set(source.bytes.subarray(from), to);
+  const bytes = writeTaskNameRanges(source.bytes, rewrites);
   return { kind: 'candidate', bytes, rewrites };
 }

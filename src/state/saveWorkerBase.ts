@@ -1,5 +1,6 @@
 import { whenIdle, type Idle, type IfcSaveWorker } from '@/services/ifc/saveWorker/ifcSaveWorker';
-import { hasForeignContent } from '@/services/ifc/foreign/ifcSource';
+import { hasForeignContent, type IfcSource } from '@/services/ifc/foreign/ifcSource';
+import { ifcForeignContentEnabled } from '@/utils/featureFlags';
 import type { AppState, AppStore } from './appStoreFactory';
 import { documentContentOf } from './documentSaveState';
 import { buildWriteIFCInput } from './ifcSaveInput';
@@ -7,21 +8,45 @@ import { buildWriteIFCInput } from './ifcSaveInput';
 const activeContent = (state: AppState) => documentContentOf(state, state.activeDocumentId)?.content;
 
 export function giveSaveWorkerDocumentBases(
-  store: Pick<AppStore, 'getState' | 'subscribe'>, worker: Pick<IfcSaveWorker, 'seed' | 'forget' | 'generation'>, idle: Idle = whenIdle,
+  store: Pick<AppStore, 'getState' | 'subscribe'>, worker: Pick<IfcSaveWorker, 'seed' | 'forget' | 'generation' | 'prepareRename'>,
+  idle: Idle = whenIdle,
 ): () => void {
-  const based = new Map<string, { readonly content: number; readonly generation: number }>();
+  const based = new Map<string, { readonly content: number; readonly generation: number; readonly source?: IfcSource }>();
   let scheduled = false;
+  let disposed = false;
+  const mergeSource = (state: AppState): IfcSource | undefined => {
+    if (!worker.prepareRename || !ifcForeignContentEnabled(state.ui.featureFlags) || state.fileFormat !== 'ifc'
+      || !state.ifcSource?.foreign || !state.ifcSource.opened || state.foreignSourceMark?.sourceMissing) return undefined;
+    return state.ifcSource;
+  };
   const unbased = (state: AppState) => {
     const content = activeContent(state);
     const base = based.get(state.activeDocumentId);
-    return content !== undefined && (base?.content !== content || base.generation !== worker.generation);
+    return content !== undefined && (base?.content !== content || base.generation !== worker.generation || base.source !== mergeSource(state));
   };
   const giveBase = () => {
     scheduled = false;
     const state = store.getState();
-    if (!unbased(state)) return;
-    if (!hasForeignContent(state.ifcSource)) worker.seed(state.activeDocumentId, buildWriteIFCInput(state, 'merge'));
-    based.set(state.activeDocumentId, { content: activeContent(state)!, generation: worker.generation });
+    if (disposed || !unbased(state)) return;
+    const document = state.activeDocumentId;
+    const source = mergeSource(state);
+    if (!hasForeignContent(state.ifcSource)) worker.seed(document, buildWriteIFCInput(state, 'merge'));
+    const entry = { content: activeContent(state)!, generation: worker.generation, source };
+    based.set(document, entry);
+    if (!source || source.renameProof || source.detached || !worker.prepareRename) return;
+    const prepare = () => {
+      if (disposed || based.get(document) !== entry) return;
+      const current = store.getState();
+      if (current.activeDocumentId !== document || activeContent(current) !== entry.content || mergeSource(current) !== source) {
+        based.delete(document);
+        return;
+      }
+      void worker.prepareRename?.(document, source).then(() => {
+        if (based.get(document) === entry) based.set(document, { ...entry, generation: worker.generation });
+      });
+    };
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => idle(prepare));
+    else idle(prepare);
   };
   const schedule = () => {
     if (scheduled) return;
@@ -29,7 +54,22 @@ export function giveSaveWorkerDocumentBases(
     idle(giveBase);
   };
   const unsubscribe = store.subscribe((state, previous) => {
-    if (state.documents === previous.documents && state.activeDocumentId === previous.activeDocumentId) return;
+    if (state.documents === previous.documents && state.activeDocumentId === previous.activeDocumentId && state.ifcSource === previous.ifcSource
+      && state.fileFormat === previous.fileFormat && state.foreignSourceMark === previous.foreignSourceMark
+      && state.ui.featureFlags === previous.ui.featureFlags) return;
+    const oldMerge = mergeSource(previous);
+    const newMerge = mergeSource(state);
+    if (state.documents === previous.documents && state.activeDocumentId === previous.activeDocumentId && oldMerge === newMerge) return;
+    if (worker.prepareRename && ifcForeignContentEnabled(previous.ui.featureFlags) && !ifcForeignContentEnabled(state.ui.featureFlags)) {
+      for (const [id, entry] of based) {
+        if (!entry.source) continue;
+        based.delete(id);
+        worker.forget(id);
+      }
+    } else if (oldMerge && oldMerge !== newMerge && state.activeDocumentId === previous.activeDocumentId && !newMerge?.renameProof) {
+      based.delete(state.activeDocumentId);
+      worker.forget(state.activeDocumentId);
+    }
     if (state.documents !== previous.documents) {
       const contents = new Map(state.documents.map(entry => [entry.id, entry.content ?? 0]));
       for (const entry of previous.documents) {
@@ -41,5 +81,9 @@ export function giveSaveWorkerDocumentBases(
     if (unbased(state)) schedule();
   });
   schedule();
-  return unsubscribe;
+  return () => {
+    disposed = true;
+    unsubscribe();
+    for (const [id, entry] of based) if (entry.source) worker.forget(id);
+  };
 }

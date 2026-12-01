@@ -110,7 +110,7 @@ class RenameClock extends RealDate {
   static now() { return now; }
 }
 globalThis.Date = RenameClock as DateConstructor;
-const saveWorker = createIfcSaveWorker({ createWorker: () => new InProcessWorker() });
+const saveWorker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => new InProcessWorker() });
 const { store: app } = createAppStoreContext({ ifcSaveCompute: saveWorker.compute });
 const { scanForeignStep } = await import('@/services/ifc/foreign/oldOwnHeader');
 const { classify } = await import('@/services/ifc/foreign/classify');
@@ -198,6 +198,45 @@ try {
   assert.deepEqual(new Uint8Array(readFileSync(filepath)), previous.bytes);
   assert.equal(app.getState().isDirty, true);
   console.log('OK andere bewerking loopt volledig en een veranderd doel vervangt bronbewijs of doelbestand niet');
+
+  const coldPath = join(fileDirectory, 'eerste-ifc-hernoeming.ifc');
+  writeFileSync(coldPath, foreign);
+  await app.getState().openOpenedFile({ name: 'eerste-ifc-hernoeming.ifc', content: '', bytes: foreign,
+    ref: { kind: 'path', path: coldPath } });
+  const coldSource = app.getState().ifcSource!;
+  const coldDocument = app.getState().activeDocumentId;
+  assert.equal(coldSource.renameProof, undefined);
+  assert.ok(await saveWorker.prepareRename!(coldDocument, coldSource), 'De pas geopende bron krijgt een bruikbare O0.');
+  assert.equal(app.getState().ifcSource, coldSource);
+  assert.deepEqual(new Uint8Array(readFileSync(coldPath)), foreign);
+  await flushRecoveryNow();
+  now += 1_000;
+  app.getState().updateTask(summary.id, { name: 'Eerste hernoeming na openen' });
+  const coldInput = buildWriteIFCInput(app.getState(), 'merge');
+  const firstOracle = await prepareIfcWrite(coldInput, coldSource, undefined, undefined, { writtenAt: now, observe: () => {} });
+  await app.getState().saveFile();
+  assert.equal(app.getState().isDirty, false);
+  const first = app.getState().ifcSource!;
+  assert.equal(first.renameProof?.checked, 'rename');
+  assert.deepEqual(new Uint8Array(readFileSync(coldPath)), firstOracle.bytes);
+  assert.deepEqual(first.bytes, firstOracle.bytes);
+  assert.equal((await readIfcBytes(first.bytes)).tasks.find(task => task.id === summary.id)?.name, 'Eerste hernoeming na openen');
+  console.log('OK de eerste Ctrl+S na openen schrijft met de O0-deelcontrole en levert exact de volledig bewaakte bytes');
+
+  const waiting = new InProcessWorker('manual');
+  let created = 0;
+  const early = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => created++ === 0 ? waiting : new InProcessWorker() });
+  try {
+    const pending = early.prepareRename!(coldDocument, coldSource);
+    await Promise.resolve();
+    assert.equal(waiting.requests.length, 1);
+    const result = await early.compute({ kind: 'merge', checkRename: true, source: coldSource, input: coldInput }, undefined, coldDocument);
+    assert.equal(await pending, false);
+    assert.equal(waiting.terminated, true);
+    assert.equal(result.prepared?.source.renameProof?.checked, 'full');
+    assert.deepEqual(result.prepared?.bytes, firstOracle.bytes);
+  } finally { early.dispose(); }
+  console.log('OK een opslag vóór einde O0 onderbreekt de voorbereiding en gebruikt de volledige controle');
 } finally {
   globalThis.Date = fullClock;
   unregisterRecovery();
