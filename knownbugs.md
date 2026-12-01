@@ -7269,13 +7269,13 @@ en noem het in je rapport of PR-tekst.
      volgens T3 niet te bestaan. Geen uitbreiding van de appbescherming met flag uit in deze PR.
      Uit de bouw van fase 1c PR 4 (GPT-6.1-Sol via Codex, BEVESTIGD). — B
 
-1134. **VERVOLG: de uitgebreide doelcontrole weigert zestien gemaakte eigen DATA-kopvormen die de lezer wel toelaat.**
+1134. **VERVOLG: de uitgebreide doelcontrole weigert vijftien gemaakte eigen DATA-kopvormen die de lezer wel toelaat.**
      Met `ifcForeignContent` aan moet naast de modelcontrole ook `scanForeign` slagen. De bestaande
      `scannerWeigert`-groep uit `tests/planning/ifcDoelBestanden.ts` bevat kleine letters buiten de norm en gaten
      bij afdrukcodes, stuurtekens en ANCHOR; de gewone modelscanner liet de eigen varianten nog als doel toe.
      Opslaan als, CSV-export en AutoSave weigeren die nu veilig met 'unreadable', via handle en Tauri-pad.
-     De 26 ondersteunde eigen kopvormen en de echte oude releasebestanden blijven schrijfbaar. Geen lexer- of
-     lezerreparatie in #915; vlag uit blijft main. Hoort bij 1054/1061. Uit de bouw van #804 fase 1c PR 4,
+     De 27 ondersteunde eigen kopvormen en de echte oude releasebestanden blijven schrijfbaar. De scanner leest ook
+     de gecodeerde apostrof in de naam van een DATA-sectie sinds #1520. Hoort bij 1054/1061. Uit de bouw van #804 fase 1c PR 4,
      na de nieuwe werkwijze van de eigenaar (13 november 2026, GPT-6.1-Sol via Codex).
      Importgrens van de headless MCP-server (#1219, fase 2 PR 10b): vijftien gemaakte eigen vormen vallen daar bij het
      openen in stand 3 (niet vast te stellen), omdat de schrijfpoort van de kern (`textWriteCheck`) ze niet volledig
