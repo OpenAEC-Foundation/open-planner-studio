@@ -1411,8 +1411,12 @@ async function main(): Promise<void> {
       assert.ok(!existsSync(uit), `${naam} ${waarde}: er is niets gereserveerd`);
     }
     const uit = join(map, 'fout');
-    const r = draai(['--seed', '440', '--rounds', '1', '--flags', 'on', '--start', join(root, 'tests/fixtures/ifc-foreign/twee-werkplannen.ifc'), '--out', uit]);
+    const geenIfc = join(map, 'geen-ifc.ifc');
+    writeFileSync(geenIfc, 'dit is geen IFC-bestand\n');
+    const r = draai(['--seed', '440', '--rounds', '1', '--flags', 'on', '--start', geenIfc, '--out', uit]);
     assert.equal(r.status, 1, `${r.stdout}\n${r.stderr}`);
+    const faal = JSON.parse(readFileSync(join(uit, 'fail-1.json'), 'utf8')) as { signature: FaalSignature };
+    assert.ok(faal.signature.stage === 'open' && faal.signature.diffKind === 'toolfout' && faal.signature.message?.includes('ISO-10303-21'), JSON.stringify(faal.signature));
     const samenvatting = JSON.parse(readFileSync(join(uit, 'summary.json'), 'utf8')) as { perFlags: { on: { fail: number } }; fails: string[] };
     assert.equal(samenvatting.perFlags.on.fail, 1);
     assert.deepEqual(samenvatting.fails, ['fail-1.json']);
