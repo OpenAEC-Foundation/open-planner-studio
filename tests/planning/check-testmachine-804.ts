@@ -1933,6 +1933,9 @@ async function main(): Promise<void> {
         assert.ok(!geruild.ok && geruild.diffKind === 'herschikt' && geruild.herschikt === 1 && geruild.losgemaakt + geruild.aangehecht + geruild.ontbrekend + geruild.gewijzigd + geruild.nieuw === 0,
           `${schema}: RelatedObjects is een LIST, de twee doelen zijn van plaats gewisseld: ${geruild.diffKind} ${geruild.voorbeelden.join(' | ')}`);
         assert.ok(geruild.signatuur.includes(`herschikt IFCRELNESTS '0VreemdeVolgorde000001' reeks@5 bron=[G|IFCTASK|${gidA},G|IFCTASK|${gidB}] uitvoer=[G|IFCTASK|${gidB},G|IFCTASK|${gidA}]`), geruild.signatuur.join(' | '));
+        const ander = oraakel2(b, latin1Bytes(ruilIds(bronTekst, vreemd, '59', '61', 'x', 'y')));
+        assert.ok(!ander.ok && ander.losgemaakt === 1 && ander.aangehecht === 1 && ander.herschikt === 0,
+          `${schema}: een ander lid op de plaats van #59 is één keer losgemaakt en één keer aangehecht, geen herschikking: ${ander.diffKind} ${ander.voorbeelden.join(' | ')}`);
       } else {
         assert.ok(geruild.ok, `${schema}: RelatedObjects is een SET, de volgorde telt niet: ${geruild.voorbeelden.join(' | ')}`);
       }

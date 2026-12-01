@@ -1,0 +1,186 @@
+name: Testmachine 804 eenmalig
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/testmachine-804-eenmalig.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testmachine-804-eenmalig-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  zelftest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      TZ: Europe/Amsterdam
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Zelftest op de head
+        run: bash tests/planning/run.sh check-testmachine-804.ts
+      - name: Mutatiebewijs, elke mutatie apart
+        run: |
+          set +e
+          mkdir -p "$RUNNER_TEMP/nieuw"
+          cp scripts/testmachine-804/*.ts "$RUNNER_TEMP/nieuw/"
+          cat > "$RUNNER_TEMP/mut.py" <<'PY'
+          import sys
+          d = 'scripts/testmachine-804/'
+          def mut(f, old, new):
+              s = open(d + f).read()
+              assert s.count(old) == 1, (f, old)
+              open(d + f, 'w').write(s.replace(old, new))
+          n = sys.argv[1]
+          if n == '1':
+              mut('kern.ts', '      for (const b of omhoog(s)) {\n        c.werk.stappen++;\n        uit.push(', '      for (const b of omhoog(s).slice(0, 0)) {\n        c.werk.stappen++;\n        uit.push(')
+          elif n == '2':
+              mut('kern.ts', "    if (rootGlobalId(c.index, r) !== '' || boven.length === 0) {", '    if (boven.length === 0) {')
+          elif n == '3':
+              mut('kern.ts', '  for (const [sleutel, paden] of verwijzingen(c.index, c.ids, c.werk, [doel], false, c.lijsten)) for (const pad of paden) voegToe(sleutel, pad);', '')
+          elif n == '4':
+              mut('kern.ts', '    vergelijk(identiteitLabel(si, bronIds, rijen[0]), verwijzingen(si, bronIds, werk, rijen, true, bronLijsten), verwijzingen(oi, uitIds, werk, daar, true, uitLijsten));', '    void rijen;')
+          elif n == '5':
+              mut('kern.ts', "      if (t < 0 || (alleenRoot && rootGlobalId(index, t) === '')) continue;", '      if (t < 0) continue;')
+          elif n == '6':
+              mut('kern.ts', "  return /^'[0-9A-Za-z_$]{22}'$/.test(gid) &&", "  return /^'.*'$/.test(gid) &&")
+          elif n == '7':
+              mut('kern.ts', '  const vertrokVan = (rel: number, lid: number) => vertrek.mag.get(Number(si.id(rel)))?.has(Number(si.id(lid))) === true;', '  const vertrokVan = (rel: number, lid: number) => rel < 0 && lid < 0;')
+          elif n == '8':
+              mut('kern.ts', '  const verklaardErbij = (pad: readonly number[]) => pad.some(afgekapt);', '  const verklaardErbij = (pad: readonly number[]) => pad.length < 0;')
+          elif n == '9':
+              mut('kern.ts', '  const verklaardVerlies = (pad: readonly number[]) => pad.some(magWeg) ||', '  const verklaardVerlies = (pad: readonly number[]) =>')
+          elif n == '10':
+              mut('kern.ts', '    if (opStapel.has(r)) {', '    if (opStapel.has(r) && r < 0) {')
+          elif n == '11':
+              mut('kern.ts', '    if (kringen === kapVoor) memo.set(r, uit);', '    if (kringen >= kapVoor) memo.set(r, uit);')
+          elif n == '12':
+              mut('kern.ts', '    if (c.klassen[r] === 2 && c.klassen[bron] === 1) continue;', '    if (c.klassen[r] === -2) continue;')
+          elif n == '13':
+              mut('kern.ts', '    uit.push({ sleutel: `${c.ids[r]}<${c.ids[q]}@${arg}`, pad: [r, q] });', '    for (const [k, p] of verwijzingen(c.index, c.ids, c.werk, [q], true, c.lijsten)) for (const x of p) uit.push({ sleutel: `${c.ids[r]}<${c.ids[q]}@${arg}+${k}`, pad: [r, ...x] });')
+          elif n == '14':
+              mut('kern.ts', '  const bronWortels = emmers(bronContext.wortels, bronIds, q => classes[q] < 2);', '  const bronWortels = emmers(bronContext.wortels, bronIds, q => q >= 0);')
+          elif n == '15':
+              mut('kern.ts', '      if (geordend.includes(arg)) voeg(', '      if (geordend.includes(-1)) voeg(')
+          elif n == '16':
+              mut('kern.ts', "  if (schema.startsWith('IFC2X3')) return LIJST_ATTRIBUTEN.IFC2X3;", "  if (schema.startsWith('IFC2X3')) return LIJST_ATTRIBUTEN.IFC4;")
+          elif n == '17':
+              mut('kern.ts', '      if (weg[i] && s < vertrokken) volgende[s + 1] = 1;', '      if (weg[i] && s < vertrokken && s < 0) volgende[s + 1] = 1;')
+          elif n == '18':
+              mut('kern.ts', "      if (!sleutel.startsWith('reeks@') || verschilt.has(`naar@${sleutel.slice(6)}`)) continue;", "      if (!sleutel.startsWith('reeks@')) continue;")
+          elif n == '19':
+              mut('kern.ts', 'function canonRegel(regel: string): string {\n', "function canonRegel(r: string): string {\n  const regel = r.replace(/('(?:CreatedAt|ModifiedAt)',\\$,IFCTEXT\\(')[^']*/, '$1<tijd>');\n")
+          elif n == '20':
+              mut('kern.ts', '      return canonStand(tijden ? {', '      return canonStand(tijden && !tijden ? {')
+          elif n == '21':
+              mut('kern.ts', '      if (emmer) emmer.push(q);', '      if (emmer) {\n        werk.stappen += emmer.length;\n        uit.set(ids[q], [...emmer, q]);\n      }')
+          PY
+          alle=0
+          for n in $(seq 1 21); do
+            python3 "$RUNNER_TEMP/mut.py" $n || { echo "mutatie $n paste niet"; alle=1; continue; }
+            bash tests/planning/run.sh check-testmachine-804.ts > "$RUNNER_TEMP/mut-$n.log" 2>&1
+            rc=$?
+            cp "$RUNNER_TEMP/nieuw/"*.ts scripts/testmachine-804/
+            echo "== mutatie $n: exit $rc"
+            grep -E '^ *XX|geslaagd' "$RUNNER_TEMP/mut-$n.log" | cut -c1-300
+            test "$rc" -ne 0 || alle=1
+          done
+          git diff --exit-code -- scripts/testmachine-804 && echo "scripts weer bytegelijk" || alle=1
+          exit $alle
+
+  machine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { seed: 101, flags: 'on' }
+          - { seed: 102, flags: 'on' }
+          - { seed: 103, flags: 'on' }
+          - { seed: 201, flags: 'off' }
+          - { seed: 202, flags: 'off' }
+          - { seed: 203, flags: 'off' }
+    env:
+      TZ: Europe/Amsterdam
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Machine seed ${{ matrix.seed }} vlaggen ${{ matrix.flags }}
+        run: |
+          set +e
+          node scripts/run-ts.mjs scripts/testmachine-804/run.ts --seed ${{ matrix.seed }} --rounds 100 --flags ${{ matrix.flags }} --out "uitvoer/${{ matrix.seed }}-${{ matrix.flags }}"
+          rc=$?
+          echo "exitcode machine: $rc"
+          test "$rc" -eq 0 -o "$rc" -eq 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: testmachine-${{ matrix.seed }}-${{ matrix.flags }}
+          path: uitvoer
+          if-no-files-found: warn
+
+  samenvatting:
+    needs: machine
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: testmachine-*
+          path: alles
+      - name: Tellingen en fouten
+        run: |
+          node --input-type=module -e '
+          import { readFileSync, readdirSync } from "node:fs";
+          import { join } from "node:path";
+          const dirs = [];
+          for (const a of readdirSync("alles")) for (const d of readdirSync(join("alles", a))) dirs.push(join("alles", a, d));
+          const records = dirs.flatMap(d => readFileSync(join(d, "runs.jsonl"), "utf8").trim().split("\n").map(l => JSON.parse(l)));
+          const ms = rs => { const a = rs.map(r => r.ms).sort((x, y) => x - y); return a[Math.floor(a.length / 2)]; };
+          for (const v of [true, false]) {
+            const rs = records.filter(r => r.vlaggen === v);
+            const tel = f => rs.filter(f).length;
+            console.log(JSON.stringify({ vlaggen: v, rondes: rs.length, ok: tel(r => r.status === "ok"), fail: tel(r => r.status === "FAIL"),
+              openGeweigerd: tel(r => r.status === "open-geweigerd"), exportGeweigerd: tel(r => r.exportStatus === "geweigerd-bescherming"),
+              bewerkt: tel(r => r.bewerkt === true), onbewerkt: tel(r => r.bewerkt === false && (r.heropenIfcOk || r.heropenIfcError !== null || r.heropenIfcxOk || r.heropenIfcxError !== null)),
+              ifcxGeschreven: tel(r => r.ifcxOk === true), ifcxFout: tel(r => r.ifcxError !== null),
+              oraakel1Fail: tel(r => (r.oraakel1Ifc && !r.oraakel1Ifc.ok) || (r.oraakel1Ifcx && !r.oraakel1Ifcx.ok)),
+              oraakel2Toegepast: tel(r => r.oraakel2 && r.oraakel2.vanToepassing), oraakel2Fail: tel(r => r.oraakel2 && !r.oraakel2.ok), oraakel2Volgorde: tel(r => r.oraakel2 && r.oraakel2.volgorde > 0), oraakel2Losgemaakt: tel(r => r.oraakel2 && r.oraakel2.losgemaakt > 0), oraakel2Aangehecht: tel(r => r.oraakel2 && r.oraakel2.aangehecht > 0),
+              oraakel2Verklaard: tel(r => r.oraakel2 && r.oraakel2.verklaard.length > 0), mediaanMs: ms(rs) }));
+          }
+          for (const d of dirs) {
+            const rs = readFileSync(join(d, "runs.jsonl"), "utf8").trim().split("\n").map(l => JSON.parse(l));
+            const tel = f => rs.filter(f).length;
+            console.log(JSON.stringify({ map: d, rondes: rs.length, ok: tel(r => r.status === "ok"), fail: tel(r => r.status === "FAIL"),
+              openGeweigerd: tel(r => r.status === "open-geweigerd"), exportGeweigerd: tel(r => r.exportStatus === "geweigerd-bescherming"),
+              bewerkt: tel(r => r.bewerkt === true), oraakel2Toegepast: tel(r => r.oraakel2 && r.oraakel2.vanToepassing),
+              exportFout: tel(r => r.exportStatus === "fout"),
+              weg: rs.flatMap(r => r.editResultaten || []).filter(e => [...(e.ok ? [] : [e.error || ""]), ...e.itemRejections.map(x => x.reason)].some(x => /does not exist/.test(x))).length }));
+          }
+          for (const d of dirs) for (const f of readdirSync(d).filter(n => /^fail-\d+\.json$/.test(n)).sort()) {
+            const j = JSON.parse(readFileSync(join(d, f), "utf8"));
+            console.log(JSON.stringify({ map: d, f, seed: j.seed, round: j.round, start: j.start.label, signature: j.signature, reproductie: j.reproductie, krimpen: j.krimpen,
+              minimaal: j.editsMinimaal, o1: j.oraakel1Ifc && j.oraakel1Ifc.diffs.slice(0, 6), o1x: j.oraakel1Ifcx && j.oraakel1Ifcx.diffs.slice(0, 6),
+              o2: j.oraakel2 && j.oraakel2.voorbeelden.slice(0, 6) }));
+          }
+          '
