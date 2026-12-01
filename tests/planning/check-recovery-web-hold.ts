@@ -115,8 +115,8 @@ eq('geen records meer over', idb.store('records').size + idb.store('xer-archives
 
 for (const failingKey of ['ops-recovery-session:held', 'ops-recovery-session']) {
   await saveRecovery(fullRecoverySave('A', [doc('A')]));
-  const sid = session.get('ops-recovery-session');
   const before = [...idb.store('records')];
+  const pointers = [...session];
   let holdRejected = false;
   let saveRejected = false;
   blockedSessionWrite = failingKey;
@@ -124,7 +124,7 @@ for (const failingKey of ['ops-recovery-session:held', 'ops-recovery-session']) 
     try { await holdRecoveryForLater(); } catch { holdRejected = true; }
     try { await saveRecovery(fullRecoverySave('B', [doc('B')])); } catch { saveRejected = true; }
     eq(`1997 ${failingKey}: uitstellen meldt de schrijffout`, holdRejected, true);
-    eq(`1997 ${failingKey}: uitstellen bewaart de actieve sessie-id`, session.get('ops-recovery-session'), sid);
+    eq(`1997 ${failingKey}: uitstellen bewaart beide sessieverwijzingen`, [...session], pointers);
     eq(`1997 ${failingKey}: een nieuwe herstelronde blijft geblokkeerd`, saveRejected, true);
     eq(`1997 ${failingKey}: herstelrecords blijven intact`, [...idb.store('records')], before);
     eq(`1997 ${failingKey}: het oude document blijft aangeboden`, await ids(), ['A']);

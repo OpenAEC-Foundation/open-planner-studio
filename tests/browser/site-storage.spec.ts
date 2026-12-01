@@ -729,4 +729,20 @@ test('zonder site: Ctrl+O en Ctrl+S gaan als vanouds naar bestandskiezer en down
   expect((await download).suggestedFilename()).toBe('Lokaal plan.ifc');
   await expect(saveDialog(page)).toHaveCount(0);
   expect((await doc(page)).siteFileId).toBeNull();
+
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'locks', { value: undefined });
+    Reflect.deleteProperty(window, 'showSaveFilePicker');
+  });
+  await page.reload();
+  await waitForOps(page);
+  const warning = page.getByRole('alert').filter({ hasText: /Crashherstel is gepauzeerd|Crash recovery is paused/ });
+  await expect(warning).toBeVisible();
+  await expect(page.locator('[data-ops-recovery-dialog]')).toHaveCount(0);
+  await page.evaluate(() => window.__OPS__!.store.getState().setProject({ name: 'Plan zonder crashherstel' }));
+  await makeDirty(page, 'Gewijzigde taak');
+  const saveAsDownload = page.waitForEvent('download');
+  await page.keyboard.press('Control+Shift+s');
+  expect((await saveAsDownload).suggestedFilename()).toBe('Plan zonder crashherstel.ifc');
+  await expect(warning).toBeVisible();
 });

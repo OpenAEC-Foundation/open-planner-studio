@@ -1,9 +1,15 @@
 import { spawnSync } from 'node:child_process';
-import { fullRecoverySave, loadRecovery, recoveryStorageUnavailable, saveRecovery } from '@/services/recovery/recoveryStore';
+import {
+  clearOwnRecovery, clearRecovery, fullRecoverySave, holdRecoveryForLater, loadRecovery, recoveryStorageUnavailable,
+  RecoverySessionError, saveRecovery,
+} from '@/services/recovery/recoveryStore';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
 import { checkVoltooid } from './checkKit';
 
-const routes = ['getter', 'request', 'reject', 'occupied', 'missing', 'granted'] as const;
+const routes = [
+  'getter', 'request', 'reject', 'occupied', 'missing', 'granted', 'rotate', 'rotate-held', 'storage-getter',
+  'storage-read', 'held-read', 'storage-write', 'storage-noop', 'fresh-write', 'legacy-default',
+] as const;
 const route = process.argv[2];
 if (!route) {
   let failed = false;
@@ -26,47 +32,85 @@ function eq(label: string, got: unknown, want: unknown): void {
   checks++;
   if (JSON.stringify(got) !== JSON.stringify(want)) diffs.push(`${label}: verwacht ${JSON.stringify(want)}, kreeg ${JSON.stringify(got)}`);
 }
-let transactions = 0;
-installFakeRecoveryIndexedDb({ onTransaction: () => { transactions++; } });
+let opens = 0;
+const idb = installFakeRecoveryIndexedDb({ onOpen: () => { opens++; } });
+const activeKey = 'ops-recovery-session';
+const heldKey = activeKey + ':held';
 const oldId = 'gekopieerde-sessie';
-const session = new Map([['ops-recovery-session', oldId]]);
-Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: {
-  getItem: (key: string) => session.get(key) ?? null,
-  setItem: (key: string, value: string) => { session.set(key, value); },
-  removeItem: (key: string) => { session.delete(key); },
+const heldId = 'uitgestelde-sessie';
+const session = new Map([[heldKey, JSON.stringify([heldId])]]);
+if (route !== 'storage-noop') session.set(activeKey, route === 'legacy-default' ? 'default' : oldId);
+const beforePointers = [...session];
+const security = () => new DOMException('Browseropslag geweigerd', 'SecurityError');
+Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, get() {
+  if (route === 'storage-getter') throw security();
+  return {
+    getItem: (key: string) => {
+      if (route === 'storage-read' || (route === 'held-read' && key === heldKey)) throw security();
+      return session.get(key) ?? null;
+    },
+    setItem: (key: string, value: string) => {
+      if (key === activeKey && (route === 'storage-write' || route === 'fresh-write')) throw security();
+      if (key !== activeKey || route !== 'storage-noop') session.set(key, value);
+    },
+    removeItem: (key: string) => { session.delete(key); },
+  };
 } });
-const security = () => new DOMException('Web Locks geweigerd', 'SecurityError');
-let claims = 0;
-const locks = { request: (_name: string, _options: unknown, callback: (lock: object | null) => unknown) => {
-  claims++;
-  if (route === 'request') throw security();
-  if (route === 'reject') return Promise.reject(security());
-  callback(route === 'occupied' ? null : {});
-  return Promise.resolve();
+const calls: string[] = [];
+const released: string[] = [];
+const locks = { async request(name: string, _options: unknown, callback: (lock: object | null) => unknown) {
+  calls.push(name);
+  if (route === 'request' || route === 'reject') throw security();
+  const rotate = ['rotate', 'rotate-held', 'fresh-write'].includes(route);
+  const busy = route === 'occupied' || (rotate && name === activeKey + ':' + oldId)
+    || (['rotate-held', 'fresh-write'].includes(route) && name === activeKey + ':' + heldId);
+  if (busy) return callback(null);
+  try { return await callback({ name }); }
+  finally { released.push(name); }
 } };
 Object.defineProperty(globalThis, 'navigator', { configurable: true, value: {
   get locks() {
-    if (route === 'getter') { claims++; throw security(); }
+    if (route === 'getter') throw security();
+    if (route === 'request') return { request() { throw security(); } };
     return route === 'missing' ? undefined : locks;
   },
 } });
-const messages: unknown[][] = [];
-const info = console.info;
-console.info = (...args: unknown[]) => { messages.push(args); };
-const loaded = await loadRecovery();
-const rotated = route !== 'missing' && route !== 'granted';
-eq('opstarten geeft lege herstelset', loaded.docs.length, 0);
-eq('IndexedDB werd werkelijk benaderd', transactions > 0, true);
-eq('crashherstel blijft beschikbaar', recoveryStorageUnavailable(), false);
-eq('bij onzekere claim wordt het geërfde id niet hergebruikt', session.get('ops-recovery-session') !== oldId, rotated);
-eq('claim heeft bestaande retry en nieuwe-id-poging', claims, route === 'missing' ? 0 : rotated ? 3 : 1);
+for (const sid of [oldId, heldId, 'default']) {
+  idb.store('records').set(sid + '::manifest', {
+    id: sid + '::manifest', kind: 'manifest', sessionId: sid, docIds: [sid], activeDocumentId: sid, addedAt: Date.now(),
+  });
+  idb.store('records').set(sid + '::doc::' + sid, {
+    id: sid + '::doc::' + sid, kind: 'doc', sessionId: sid, docId: sid, ifc: sid, addedAt: Date.now(),
+  });
+}
+idb.store('xer-archives').set('ongewijzigd', { id: 'ongewijzigd', bytes: new Uint8Array([0, 255, 42]) });
+const records = () => [...idb.store('records'), ...idb.store('xer-archives')];
+const beforeRecords = records();
 const doc = { id: 'A', ifc: 'ISO-10303-21; /* lock test */', filePath: null, isDirty: true, datesAsRecorded: false };
-let saveError: unknown = null;
-try { await saveRecovery(fullRecoverySave('A', [doc])); } catch (error) { saveError = error; }
-eq('opslaan blijft mogelijk', saveError, null);
-eq('opgeslagen hersteldata komt terug', (await loadRecovery()).docs.map(d => d.ifc), [doc.ifc]);
-eq('geen melding dat IndexedDB is uitgezet', messages.length, 0);
-console.info = info;
+const save = () => saveRecovery(fullRecoverySave('A', [doc]));
+if (route === 'granted' || route === 'rotate' || route === 'rotate-held') {
+  const prior = route === 'granted' ? [oldId, heldId] : route === 'rotate' ? [heldId] : [];
+  eq('opstart leest bewezen generaties', (await loadRecovery()).docs.map(d => d.id), prior);
+  eq('IndexedDB werd benaderd', opens > 0, true);
+  eq('bewezen sessie blijft beschikbaar', recoveryStorageUnavailable(), false);
+  eq('alleen een bezet geërfd id wordt vervangen', session.get(activeKey) !== oldId, route !== 'granted');
+  await save();
+  eq('de herstelschrijfbeurt landt in de eigen generatie', (await loadRecovery()).docs.map(d => d.id), ['A', ...prior.filter(id => id !== oldId)]);
+  eq('vreemd default blijft buiten de herstelset', idb.store('records').has('default::manifest'), true);
+} else {
+  for (const [label, action] of [
+    ['load', loadRecovery], ['save', save], ['hold', holdRecoveryForLater], ['clear', clearRecovery],
+  ] as const) {
+    const error = await action().then(() => null, (failure: unknown) => failure);
+    eq(label + ' weigert de onbewezen sessie', error instanceof RecoverySessionError, true);
+    eq(label + ' bewaart pointers en records', [[...session], records()], [beforePointers, beforeRecords]);
+  }
+  await clearOwnRecovery();
+  eq('geen database geopend of geüpgraded', opens, 0);
+  eq('volgende herstelrondes blijven gepauzeerd', recoveryStorageUnavailable(), true);
+  if (route === 'occupied') eq('bezet id krijgt één retry en een verse poging', calls.length, 3);
+  if (route === 'storage-write' || route === 'storage-noop') eq('mislukte opstart geeft alle verkregen locks vrij', released, calls);
+}
 if (diffs.length) {
   console.log(`XX  recovery-lock-refusal/${route}: ${diffs.length} van ${checks} checks FOUT`);
   for (const diff of diffs) console.log(`    - ${diff}`);

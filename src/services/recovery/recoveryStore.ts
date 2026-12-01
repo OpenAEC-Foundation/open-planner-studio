@@ -692,7 +692,7 @@ let webStorageUnavailable = false;
 let webStorageProven = false;
 
 export function recoveryStorageUnavailable(): boolean {
-  return !isTauri() && webStorageUnavailable;
+  return !isTauri() && (webStorageUnavailable || webSessionError !== null);
 }
 
 const isStorageRefusal = (error: unknown): boolean =>
@@ -729,61 +729,46 @@ const openRecoveryDb = async (): Promise<IDBDatabase> => {
   }
 };
 const SESSION_KEY = 'ops-recovery-session';
+const HELD_KEY = `${SESSION_KEY}:held`;
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 const CLAIM_RETRY_MS = 150;
+type ReleaseLock = () => void;
 
-async function claimLock(name: string): Promise<boolean> {
-  try {
-    const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
-    if (!locks) return true;
-    return await new Promise<boolean>((resolve, reject) => {
-      locks.request(name, { mode: 'exclusive', ifAvailable: true }, (lock) => {
-        resolve(lock !== null);
-        if (!lock) return undefined;
-        return new Promise<never>(() => { });
-      }).catch(reject);
-    });
-  } catch {
-    return false;
+export class RecoverySessionError extends Error {
+  constructor(readonly failure: unknown) {
+    super('Het tabblad kan zijn eigen herstelsessie niet vastleggen.');
+    this.name = 'RecoverySessionError';
   }
 }
 
-const delay = (ms: number) => new Promise<void>((r) => { setTimeout(r, ms); });
+let webSessionError: RecoverySessionError | null = null;
 
-async function resolveSessionId(): Promise<string> {
-  let id: string;
-  try {
-    const stored = sessionStorage.getItem(SESSION_KEY);
-    id = stored ?? newRecoveryId();
-    if (!stored) sessionStorage.setItem(SESSION_KEY, id);
-  } catch {
-    return 'default';
-  }
-
-  const key = (v: string) => `${SESSION_KEY}:${v}`;
-  if (await claimLock(key(id))) return id;
-  await delay(CLAIM_RETRY_MS);
-  if (await claimLock(key(id))) return id;
-
-  id = newRecoveryId();
-  try { sessionStorage.setItem(SESSION_KEY, id); } catch { }
-  console.warn('Recovery: sessie-id was al in gebruik door een ander tabblad — nieuwe id genomen.');
-  await claimLock(key(id));
-  return id;
+async function claimLock(id: string): Promise<ReleaseLock | null> {
+  const locks = navigator.locks;
+  if (!locks) throw new Error('Web Locks is niet beschikbaar.');
+  return new Promise((resolve, reject) => {
+    locks.request(`${SESSION_KEY}:${id}`, { mode: 'exclusive', ifAvailable: true }, (lock) => {
+      if (!lock) { resolve(null); return; }
+      return new Promise<void>(release => resolve(release));
+    }).catch(reject);
+  });
 }
 
-let sessionIdPromise: Promise<string> | null = null;
-function sessionId(): Promise<string> {
-  if (!sessionIdPromise) sessionIdPromise = resolveSessionId();
-  return sessionIdPromise;
+async function claimWithRetry(id: string): Promise<ReleaseLock | null> {
+  const first = await claimLock(id);
+  if (first) return first;
+  await new Promise<void>(resolve => { setTimeout(resolve, CLAIM_RETRY_MS); });
+  return claimLock(id);
 }
 
-const HELD_KEY = `${SESSION_KEY}:held`;
+interface WebRecoverySession {
+  id: string;
+  held: string[];
+}
 
-function readHeldSessionIds(): string[] {
+function readHeldSessionIds(raw: string | null): string[] {
   try {
-    const raw = sessionStorage.getItem(HELD_KEY);
     const parsed: unknown = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : [];
   } catch {
@@ -791,29 +776,75 @@ function readHeldSessionIds(): string[] {
   }
 }
 
-function writeHeldSessionIds(ids: readonly string[]): void {
+function persistWebSession(
+  storage: Storage, id: string, previousId: string | null, previousHeld: string | null, held?: readonly string[],
+): void {
+  let wroteHeld = false;
+  let wroteId = false;
+  const restore = (key: string, value: string | null) => {
+    if (value === null) storage.removeItem(key);
+    else storage.setItem(key, value);
+  };
   try {
-    if (ids.length === 0) sessionStorage.removeItem(HELD_KEY);
-    else sessionStorage.setItem(HELD_KEY, JSON.stringify(ids));
-  } catch { }
+    if (held) {
+      const nextHeld = JSON.stringify(held);
+      storage.setItem(HELD_KEY, nextHeld);
+      wroteHeld = true;
+      if (storage.getItem(HELD_KEY) !== nextHeld) throw new Error('De uitgestelde herstelsessies zijn niet opgeslagen.');
+    }
+    storage.setItem(SESSION_KEY, id);
+    wroteId = true;
+    if (storage.getItem(SESSION_KEY) !== id) throw new Error('De herstelsessie is niet opgeslagen.');
+  } catch (error) {
+    try {
+      if (wroteId && id !== previousId) restore(SESSION_KEY, previousId);
+    } finally {
+      if (wroteHeld) restore(HELD_KEY, previousHeld);
+    }
+    throw error;
+  }
 }
 
-let heldSessionIdsPromise: Promise<string[]> | null = null;
-function heldSessionIds(): Promise<string[]> {
-  if (!heldSessionIdsPromise) {
-    heldSessionIdsPromise = (async () => {
-      const own: string[] = [];
-      for (const id of readHeldSessionIds()) {
-        const key = `${SESSION_KEY}:${id}`;
-        if (await claimLock(key)) { own.push(id); continue; }
-        await delay(CLAIM_RETRY_MS);
-        if (await claimLock(key)) own.push(id);
+async function resolveWebSession(): Promise<WebRecoverySession> {
+  const claims: ReleaseLock[] = [];
+  try {
+    const storage = sessionStorage;
+    const stored = storage.getItem(SESSION_KEY);
+    const rawHeld = storage.getItem(HELD_KEY);
+    const inherited = readHeldSessionIds(rawHeld);
+    if (stored === 'default' || inherited.includes('default')) {
+      throw new Error('De gedeelde herstelsessie kan niet aan dit tabblad worden toegewezen.');
+    }
+    let id = stored || newRecoveryId();
+    let release = await claimWithRetry(id);
+    if (!release) {
+      id = newRecoveryId();
+      release = await claimLock(id);
+      if (!release) throw new Error('De nieuwe herstelsessie is bezet.');
+    }
+    claims.push(release);
+    const held: string[] = [];
+    for (const previous of new Set(inherited)) {
+      if (previous === id) continue;
+      const releaseHeld = await claimWithRetry(previous);
+      if (releaseHeld) {
+        claims.push(releaseHeld);
+        held.push(previous);
       }
-      writeHeldSessionIds(own);
-      return own;
-    })();
+    }
+    persistWebSession(storage, id, stored, rawHeld, held.length === inherited.length ? undefined : held);
+    return { id, held };
+  } catch (error) {
+    for (const release of claims) release();
+    webSessionError = new RecoverySessionError(error);
+    throw webSessionError;
   }
-  return heldSessionIdsPromise;
+}
+
+let webSessionPromise: Promise<WebRecoverySession> | undefined;
+async function webSession(): Promise<WebRecoverySession> {
+  if (webSessionError) throw webSessionError;
+  return webSessionPromise ??= resolveWebSession();
 }
 
 export class RecoveryHoldError extends Error {
@@ -826,22 +857,38 @@ export class RecoveryHoldError extends Error {
 let webHoldError: RecoveryHoldError | null = null;
 
 async function holdWeb(): Promise<void> {
-  const current = await sessionId();
-  const held = await heldSessionIds();
-  checkWebGenerations((await readWebRecovery(true)).records, [current, ...held]);
-  const nextHeld = held.includes(current) ? held : [...held, current];
+  const session = await webSession();
+  const { id: current, held } = session;
   const fresh = newRecoveryId();
+  let release: ReleaseLock | null;
+  let storage: Storage;
+  let rawHeld: string | null;
   try {
-    if (!await claimLock(`${SESSION_KEY}:${fresh}`)) throw new Error('De nieuwe herstelsessie is niet beschikbaar.');
-    sessionStorage.setItem(HELD_KEY, JSON.stringify(nextHeld));
-    sessionStorage.setItem(SESSION_KEY, fresh);
+    storage = sessionStorage;
+    if (storage.getItem(SESSION_KEY) !== current) throw new Error('De actieve herstelsessie is gewijzigd.');
+    rawHeld = storage.getItem(HELD_KEY);
+    release = await claimLock(fresh);
+    if (!release) throw new Error('De nieuwe herstelsessie is bezet.');
   } catch (error) {
-    webHoldError = new RecoveryHoldError(error);
-    throw webHoldError;
+    webSessionError = new RecoverySessionError(error);
+    throw webSessionError;
   }
-  heldSessionIdsPromise = Promise.resolve(nextHeld);
-  sessionIdPromise = Promise.resolve(fresh);
-  webHoldError = null;
+  try {
+    checkWebGenerations((await readWebRecovery(true)).records, [current, ...held]);
+    const nextHeld = [...held, current];
+    try {
+      persistWebSession(storage, fresh, current, rawHeld, nextHeld);
+    } catch (error) {
+      webHoldError = new RecoveryHoldError(error);
+      throw webHoldError;
+    }
+    session.held = nextHeld;
+    session.id = fresh;
+    webHoldError = null;
+  } catch (error) {
+    release();
+    throw error;
+  }
 }
 
 interface WebDocRecord {
@@ -964,7 +1011,10 @@ async function cleanupWebSourceCopies(generations = new Set<string>()): Promise<
     hashes.add(source.sha256);
     references.add(sourceCopyReferenceKey(document.ifc, source.sha256));
   }
-  if (generations.size === 0) for (const id of [await sessionId(), ...await heldSessionIds()]) generations.add(id);
+  if (generations.size === 0) {
+    const { id, held } = await webSession();
+    for (const generation of [id, ...held]) generations.add(generation);
+  }
   await cleanupRecoverySourceCopies(generations, references, hashes);
 }
 
@@ -973,8 +1023,9 @@ const failedSourceCopies = new Set<string>();
 async function prepareWebSourceCopies(input: RecoverySaveInput): Promise<{ input: RecoverySaveInput; failed: string[] }> {
   if (!input.ifcSourceCopies?.size) return { input, failed: [] };
   sourceCopiesUsed = true;
-  const sid = await sessionId(), db = await openRecoveryDb();
-  checkWebGenerations(await sourceCopyManifests(db), [sid, ...await heldSessionIds()]);
+  const { id: sid, held } = await webSession();
+  const db = await openRecoveryDb();
+  checkWebGenerations(await sourceCopyManifests(db), [sid, ...held]);
   const failed: string[] = [], missing = new Set<string>();
   for (const document of input.documents) {
     const copy = input.ifcSourceCopies.get(document.id);
@@ -994,8 +1045,7 @@ async function prepareWebSourceCopies(input: RecoverySaveInput): Promise<{ input
 }
 
 async function saveWeb(input: RecoverySaveInput): Promise<void> {
-  const sid = await sessionId();
-  const held = await heldSessionIds();
+  const { id: sid, held } = await webSession();
   const now = Date.now();
   const db = await openRecoveryDb();
   await new Promise<void>((resolve, reject) => {
@@ -1167,9 +1217,9 @@ async function readWebRecovery(strict = false): Promise<{ records: WebRecord[]; 
 }
 
 async function loadWeb(): Promise<LoadedRecovery> {
-  const sid = await sessionId();
-  const held = await heldSessionIds();
+  const { id: sid, held } = await webSession();
   const { records: all, archives: allArchives } = await readWebRecovery();
+  if (webSessionError) throw webSessionError;
   if (webStorageUnavailable) return emptyRecovery();
   const candidates = webManifestCandidates(all);
   checkWebGenerations(candidates, [sid, ...held]);
@@ -1217,8 +1267,8 @@ async function loadWeb(): Promise<LoadedRecovery> {
 }
 
 async function clearWeb(): Promise<void> {
-  const sid = await sessionId();
-  const generations = new Set([sid, ...(await heldSessionIds())]);
+  const session = await webSession();
+  const generations = new Set([session.id, ...session.held]);
   const db = await openRecoveryDb();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction([WEB_STORE, WEB_ARCHIVE_STORE], 'readwrite');
@@ -1246,8 +1296,8 @@ async function clearWeb(): Promise<void> {
         const orphanArchives = (unknownManifest ? [] : keysRequest.result as IDBValidKey[])
           .filter((key): key is string => typeof key === 'string' && !stillReferenced.has(key));
         for (const key of orphanArchives) archiveStore.delete(key);
-        writeHeldSessionIds([]);
-        heldSessionIdsPromise = Promise.resolve([]);
+        try { sessionStorage.removeItem(HELD_KEY); } catch { }
+        session.held = [];
         if (ours.length === 0 && orphanArchives.length === 0) queueMicrotask(resolve);
       };
     };
@@ -1275,6 +1325,7 @@ export function saveRecovery(input: RecoverySaveInput): Promise<void> {
   return serializeRecoveryWrite(async () => {
     if (isTauri()) { await saveTauri(input); return; }
     if (webStorageUnavailable) throw new RecoveryStorageUnavailableError();
+    await webSession();
     if (webHoldError) throw webHoldError;
     try {
       const prepared = await prepareWebSourceCopies(input);
@@ -1302,7 +1353,8 @@ export async function loadRecovery(): Promise<LoadedRecovery> {
 
 export function clearRecovery(): Promise<void> {
   return serializeRecoveryWrite(() => (isTauri() ? clearTauri() : quietWhenRefused(async () => {
-    const generations = new Set([await sessionId(), ...await heldSessionIds()]);
+    const { id, held } = await webSession();
+    const generations = new Set([id, ...held]);
     await clearWeb();
     webHoldError = null;
     await cleanupWebSourceCopies(generations).catch(() => {});
