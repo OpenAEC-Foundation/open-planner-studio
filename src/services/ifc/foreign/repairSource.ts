@@ -1,5 +1,4 @@
 import { ifcStr } from '../ifcPsets';
-import { readIfcBytes } from './ifcBytesRoute';
 import type { IfcSource } from './ifcSource';
 import { withoutReferences } from './foreignReferences';
 import { scanForeignStep } from './oldOwnHeader';
@@ -40,6 +39,7 @@ export async function repairIfcSource(source: IfcSource): Promise<IfcSource> {
     from = edit.end;
   }
   repaired.set(bytes.subarray(from), at);
+  const { readIfcBytes } = await import('./ifcBytesRoute');
   const next = (await readIfcBytes(repaired, {}, { createWorker: () => null })).ifcSource;
   if (!next || next.stepRepairs) throw new Error('Het herstel van de IFC-bron kon niet worden gecontroleerd');
   return { ...next, stepIds: source.stepIds, opened: source.opened, detached: source.detached };
