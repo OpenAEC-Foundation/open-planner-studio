@@ -67,12 +67,12 @@ export async function serializeWithReplacementPlan<T>(documentId: string, source
   if (ready !== undefined) return ready;
   if (!source.ifcSource?.foreign) return serialize();
   const stop = new AbortController();
-  let usePlan!: (ifc: string) => void;
-  const replacement = new Promise<string>(resolve => { usePlan = resolve; });
+  let resolveReplacement!: (ifc: string) => void;
+  const replacement = new Promise<string>(resolve => { resolveReplacement = resolve; });
   const offer = () => {
     const ifc = recoveryPlanForReplacement(documentId, source);
     if (ifc === undefined) return;
-    usePlan(ifc);
+    resolveReplacement(ifc);
     stop.abort();
   };
   const waiters = awaitingPlan.get(documentId) ?? new Set();
