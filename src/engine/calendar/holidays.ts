@@ -505,7 +505,7 @@ export const HOLIDAY_SETS: Record<HolidayCountry, HolidaySet> = {
 };
 
 export function isHolidayCountry(country: string): country is HolidayCountry {
-  return Object.hasOwn(HOLIDAY_SETS, country);
+  return Object.prototype.hasOwnProperty.call(HOLIDAY_SETS, country);
 }
 
 function bouwvakApprox(year: number, weekOffset: number): { start: string; end: string } {
