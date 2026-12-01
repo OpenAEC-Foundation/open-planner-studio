@@ -67,6 +67,12 @@ export function inferWbsAutoNumberOnOpen(project: Project, tasks: readonly Task[
   return { ...project, wbsAutoNumber: true };
 }
 
+export function projectForWbsRoundTrip(project: Project, tasks: readonly Task[]): Project {
+  if (project.wbsAutoNumber !== undefined) return project;
+  if (inferWbsAutoNumberOnOpen(project, tasks).wbsAutoNumber !== true) return project;
+  return { ...project, wbsAutoNumber: false };
+}
+
 export function taskDepths(tasks: readonly Task[]): Map<string, number> {
   const depth = new Map<string, number>();
   for (const t of flattenOrder(tasks)) {

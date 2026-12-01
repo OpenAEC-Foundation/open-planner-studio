@@ -19,6 +19,7 @@ import { reportFontStyle, TableReportView } from './reports/TableReportView';
 import { TableReportOptionsBlock } from './reports/TableReportOptionsBlock';
 import { ReportOptionsCard } from './reports/reportFormPrimitives';
 import { useTableReportSpec } from './reports/useTableReportSpec';
+import { useFilterLayouts, useTableReportTaskScope } from './reports/useTableReportTaskScope';
 import { toPdfSpec } from './reports/tableReportSpec';
 import { useTaskIdDateText, type TaskIdDateText } from '@/hooks/displayDate';
 import { MilestoneReport, useMilestoneRows, STATUS_COLOR as MILESTONE_STATUS_COLOR, type MilestoneRow } from './MilestoneReport';
@@ -138,7 +139,10 @@ export function ReportPanel() {
   const milestoneRef = useRef<HTMLDivElement>(null);
   const varianceRef = useRef<HTMLDivElement>(null);
   const tableReportRef = useRef<HTMLDivElement>(null);
-  const tableSpec = useTableReportSpec(reportType, tableOptions);
+  const filterLayouts = useFilterLayouts();
+  const taskScope = useTableReportTaskScope(reportType, tableOptions, filterLayouts);
+  const tableSpec = useTableReportSpec(reportType, tableOptions, taskScope);
+  const scopeHeld = tableSpec ? taskScope.held : null;
   const locale = i18n.language;
 
   const milestoneRows = useMilestoneRows();
@@ -161,6 +165,7 @@ export function ReportPanel() {
   }, []);
 
   const runExport = useCallback(async () => {
+    if (scopeHeld) return;
     const cpm = useAppStore.getState().cpmResult;
     if (cpm?.error) {
       setExportError({ error: cpm.error, errorInfo: cpm.errorInfo });
@@ -270,7 +275,7 @@ export function ReportPanel() {
     }
 
     await writePdf(tablePdfBytes, `${fileBase}-${suffix}.pdf`);
-  }, [reportType, fileBase, paperSize, orientation, writePdf, t, taskDate, locale, milestoneRows, varianceResult, tableSpec,
+  }, [reportType, fileBase, paperSize, orientation, writePdf, t, taskDate, locale, milestoneRows, varianceResult, tableSpec, scopeHeld,
     reportFontFamily, reportFont]);
 
   const exportPendingRef = useRef(false);
@@ -385,6 +390,7 @@ export function ReportPanel() {
           onOrientation={setOrientation}
           fontFamily={reportFontFamily}
           onFontFamily={setReportFontFamily}
+          filterLayouts={filterLayouts}
         />
 
         <form
@@ -394,7 +400,8 @@ export function ReportPanel() {
         >
           <button
             type="submit"
-            className="px-4 py-2 bg-accent text-accent-on rounded-lg hover:bg-accent-hover text-small leading-4 font-medium"
+            disabled={!!scopeHeld}
+            className="px-4 py-2 bg-accent text-accent-on rounded-lg hover:bg-accent-hover disabled:opacity-50 disabled:cursor-not-allowed text-small leading-4 font-medium"
             style={{ boxShadow: 'var(--shadow-glow)' }}
           >
             {t('exportPDF', { defaultValue: 'Exporteer PDF' })}
@@ -408,7 +415,13 @@ export function ReportPanel() {
       </div>
 
       <div className="flex-1 min-w-0 min-h-0" style={{ background: 'var(--theme-bg)' }}>
-        {tableSpec ? (
+        {scopeHeld ? (
+          <div className="h-full overflow-auto p-4">
+            <p className="text-small leading-4 text-text-secondary" role="status" data-ops-report-scope-held={scopeHeld}>
+              {t(`tableReports.taskSource.held_${scopeHeld}`)}
+            </p>
+          </div>
+        ) : tableSpec ? (
           <div className="h-full overflow-auto p-4">
             <TableReportView ref={tableReportRef} spec={tableSpec} fontStack={reportFont} />
           </div>
