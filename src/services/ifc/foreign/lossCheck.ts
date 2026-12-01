@@ -216,7 +216,8 @@ export interface LossCheckInput {
   readonly owner0?: number;
   readonly owner1?: number;
   readonly appReplacement?: { readonly retained: number; readonly duplicate: number; readonly org: number };
-  readonly ownHistoryKept?: { readonly history: number; readonly chunks: ReadonlySet<number> };
+  readonly ownHistoryKept?: ReadonlySet<number>;
+  readonly carriedChain?: { readonly all: ReadonlySet<number>; readonly shared: ReadonlySet<number>; readonly released: ReadonlySet<number> };
   /** Meetstand: elk verschil dat na (b) in O0 overblijft (alleen voor proeven en de telling). */
   readonly collect?: (diff: LossDiff) => void;
   /** Meetstand: elk slot dat (b) in O0 terugzet. */
@@ -659,9 +660,13 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
       // vreemde werktijd in de eigen kalender) paart niet met een regel van de writer; de lijst van de eigenaar ziet dan
       // een verschil.
       let todo = src.filter(t => {
+        const chain = input.carriedChain;
+        const carried = chain !== undefined && (chain.all.has(t) || chain.released.has(t));
+        if (chain?.all.has(t) && inType.has(sid(t)) && !taken.has(sid(t))) { taken.add(sid(t)); pair(t, sid(t)); return false; }
+        if (carried && !chain!.shared.has(t)) return false;
         const o = outIdOf(t);
         if (o !== undefined && inType.has(o) && !taken.has(o)) { taken.add(o); if (!inD[t] && isP(t)) pair(t, o); return false; }
-        return o === undefined || (!isP(t) && COPY_TYPES.has(index.type(t)));
+        return o === undefined || carried || (!isP(t) && COPY_TYPES.has(index.type(t)));
       });
       let left = outOfType.filter(x => !taken.has(x));
       /** Paar op een sleutel. Hebben meer bronstukken of meer regels dezelfde sleutel, dan is het paar niet eenduidig
@@ -802,8 +807,9 @@ export function preserveAuxiliaryIdentities(input: LossCheckInput, lines: readon
   const paired = pairEditedOutput(input, lines, pairOutput(input, input.o0));
   const ids = new Map<number, number>();
   const guids = new Map<number, string>();
+  const carriedIds = new Set([...(input.carriedChain?.all ?? [])].map(c => Number(index.id(c))));
   for (const [s, oldId] of paired.pairs) {
-    if (cls.classes[s] !== 1 || cls.selection.inD[s] || fixed.has(Number(index.id(s)))) continue;
+    if (cls.classes[s] !== 1 || cls.selection.inD[s] || fixed.has(Number(index.id(s))) || carriedIds.has(Number(index.id(s)))) continue;
     if (paired.ambiguous[s] || paired.pairedOut.get(s)?.length !== 1 || paired.sourceOf.get(oldId) !== s) continue;
     ids.set(oldId, Number(index.id(s)));
     const line = paired.out.get(oldId)!;
@@ -817,7 +823,7 @@ export function preserveAuxiliaryIdentities(input: LossCheckInput, lines: readon
   let next = 0;
   for (let s = 0; s < index.count; s++) if (index.isEntity(s)) next = Math.max(next, Number(index.id(s)));
   for (const line of lines) next = Math.max(next, line.id);
-  for (const line of lines) if (!ids.has(line.id)) ids.set(line.id, fixed.has(line.id) ? line.id : ++next);
+  for (const line of lines) if (!ids.has(line.id)) ids.set(line.id, fixed.has(line.id) || carriedIds.has(line.id) ? line.id : ++next);
   const remap = (id: number) => ids.get(id) ?? id;
   let changed = false;
   const kept = lines.map(line => {
@@ -1230,10 +1236,10 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
     diffs.push({ chunk: u, arg: -1, source: first, out: '', whole: 'ontbreekt' });
   }
   const kept = input.ownHistoryKept;
-  const left = kept && ownerOut !== undefined
-    ? diffs.filter(d => !(d.whole === undefined && d.outArg === 1 && kept.chunks.has(d.chunk)
-      && d.source.trim() === `#${index.id(kept.history)}` && d.out.trim() === `#${ownerOut}`))
-    : diffs;
+  const released = input.carriedChain?.released;
+  const left = diffs.filter(d => !(released?.has(d.chunk) && d.whole === 'ontbreekt')
+    && !(kept && ownerOut !== undefined && d.whole === undefined && d.outArg === 1 && kept.has(d.chunk)
+      && d.source.trim() === `#${index.id(index.refAt(d.chunk, 1))}` && d.out.trim() === `#${ownerOut}`));
   const repl = input.appReplacement;
   if (repl) {
     const retainedId = `#${index.id(repl.retained)}`;

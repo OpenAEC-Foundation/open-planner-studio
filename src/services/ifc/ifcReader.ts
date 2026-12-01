@@ -37,6 +37,9 @@ import { SEQUENCE_SLOT, lagTimeSlots } from './ifcSequenceSlots';
 import { RESOURCE_SLOT } from './ifcResourceSlots';
 import { cleanIfcSchemaName, ifcSchemaUnconfirmedOnRead } from './ifcSchemaQuestion';
 import { parseForeignSourceFingerprint, parseForeignSourceTarget, type ForeignSourceRecord } from './foreign/foreignSourceMark';
+import { scanForeignStep } from './foreign/oldOwnHeader';
+import { scanForeign } from './foreign/foreignScan';
+import type { StepIndex } from './foreign/stepScanner';
 import type { ImportLabels, ImportResult, RecordedSourceFormat, XerArchiveIssue, XerArchiveIssueCode } from '@/services/importTypes';
 import {
   DEFAULT_PRIORITY, IFC_TIME_ANCHOR, MEASURE_TO_FIELD, IFC_TO_RESOURCE_TYPE, COST_RESOURCE_OBJECT_TYPE,
@@ -162,7 +165,11 @@ export function readIFC(
   if (options.literalStepIds) {
     const literal = options.literalStepIds;
     decodeEntityStrings(entities.filter(e => !literal.has(e.id)), literalStrings);
-  } else if (stringsAreStepEncoded(entities)) decodeEntityStrings(entities, literalStrings);
+  } else {
+    const mixed = mixedFileLiteralIds(content, entities);
+    if (mixed) decodeEntityStrings(entities.filter(e => !mixed.has(e.id)), literalStrings);
+    else if (stringsAreStepEncoded(entities)) decodeEntityStrings(entities, literalStrings);
+  }
   const entityMap = new Map<string, StepEntity>();
   for (const e of entities) {
     entityMap.set(e.id, e);
@@ -226,7 +233,7 @@ export function readIFC(
   const ifcSchemaMarkers: IfcSchemaMarkers = { confirmed: false };
   const { activityCodeTypes, customFieldDefs } = extractStructure(
     entities, entityMap, project, tasks, taskStepIdMap, libraryPoolOut, projectStartRecorded, ifcSchemaMarkers,
-    options.projectDataInSettings === true,
+    options.projectDataInSettings ?? (options.planningTaskStepIds === undefined && projectDataFromSettings(content, entities)),
   );
   const ifcSchemaUnconfirmed = ifcSchemaUnconfirmedOnRead(fileSchemaName, ifcSchemaMarkers);
   if (ifcSchemaUnconfirmed) project.ifcSchemaUnconfirmed = ifcSchemaUnconfirmed;
@@ -937,6 +944,33 @@ function splitArgs(argsStr: string, literalStrings = true): string[] {
   return args;
 }
 
+function mixedFileLiteralIds(content: string, entities: StepEntity[]): Set<string> | undefined {
+  let legacy = false;
+  let current = false;
+  for (const e of entities) {
+    if (e.type !== 'IFCAPPLICATION' || stripQuotes(e.args[3] || '') !== 'OPS') continue;
+    if (stripQuotes(e.args[1] || '') === OPS_LEGACY_LITERAL_APP_VERSION) legacy = true;
+    else current = true;
+  }
+  if (!legacy || !current) return undefined;
+  let index: StepIndex;
+  try {
+    index = scanForeignStep(new TextEncoder().encode(content));
+  } catch {
+    return undefined;
+  }
+  const ids = new Set<string>();
+  for (let i = 0; i < index.count; i++) if (index.isEntity(i) && index.literalText(i)) ids.add(index.id(i));
+  return ids;
+}
+
+function projectDataFromSettings(content: string, entities: StepEntity[]): boolean {
+  const named = new Set<string>([PROP.ProjectSettings.ProjectName, PROP.ProjectSettings.ProjectDescription]);
+  if (!entities.some(e => e.type === 'IFCPROPERTYSINGLEVALUE' && named.has(stripQuotes(e.args[0] || '')))) return false;
+  const scan = scanForeign(new TextEncoder().encode(content));
+  return 'projectNotP' in scan && scan.projectNotP;
+}
+
 function stringsAreStepEncoded(entities: StepEntity[]): boolean {
   for (const e of entities) {
     if (e.type === 'IFCAPPLICATION' && stripQuotes(e.args[3] || '') === 'OPS') {
@@ -1062,17 +1096,15 @@ function extractProject(
       if (org && org.type === 'IFCORGANIZATION') company = ifcSlotText(org.args[1]);
     }
   }
-  if (preferProjectOwner || options.projectDataInSettings === true) {
-    for (const set of propertySetsNamed(entities, PSET.ProjectSettings)) {
-      for (const ref of parseRefs(set.args[4] || '')) {
-        const prop = entityMap.get(ref);
-        if (prop?.type !== 'IFCPROPERTYSINGLEVALUE') continue;
-        const name = stripQuotes(prop.args[0] || '');
-        if (name !== PROP.ProjectSettings.Author && name !== PROP.ProjectSettings.Organization) continue;
-        const value = parseTypedValue(prop.args[2] || '');
-        if (name === PROP.ProjectSettings.Author) author = typeof value === 'string' ? value : '';
-        else company = typeof value === 'string' ? value : '';
-      }
+  for (const set of propertySetsNamed(entities, PSET.ProjectSettings)) {
+    for (const ref of parseRefs(set.args[4] || '')) {
+      const prop = entityMap.get(ref);
+      if (prop?.type !== 'IFCPROPERTYSINGLEVALUE') continue;
+      const name = stripQuotes(prop.args[0] || '');
+      if (name !== PROP.ProjectSettings.Author && name !== PROP.ProjectSettings.Organization) continue;
+      const value = parseTypedValue(prop.args[2] || '');
+      if (name === PROP.ProjectSettings.Author) author = typeof value === 'string' ? value : '';
+      else company = typeof value === 'string' ? value : '';
     }
   }
 
