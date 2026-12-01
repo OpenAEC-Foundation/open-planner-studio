@@ -24,7 +24,7 @@ const GROUP_LABELS: Record<string, RegExp> = {
 // Tijdlijn maar staan pas in beeld bij hun scrollmodus; Experimenteel pas na ontgrendelen.
 const GROUP_SETTINGS: Record<string, string[]> = {
   appearance: ['theme', 'language', 'fontFamily', 'fontScale'],
-  notation: ['dateNotation', 'timeNotation', 'durationDisplay', 'weekStartDay'],
+  notation: ['dateNotation', 'timeNotation', 'dateMarkers', 'durationDisplay', 'weekStartDay'],
   timeline: ['compressNonWorkdays', 'quarterHourZoom', 'barSplitMode', 'scrollMode'],
   workspace: ['documentChrome', 'ribbonWheel', 'autoFitColumns'],
   planning: ['constructionMode', 'autoCalc', 'taskTypes', 'mixedDayHour', 'dissolveSummaryMode'],

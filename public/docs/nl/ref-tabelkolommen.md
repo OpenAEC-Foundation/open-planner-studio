@@ -16,6 +16,21 @@ Standaard toont de tabel naast de Gantt *WBS*, *Taaknaam* en *Duur*. De tabel op
 - **Ja/Nee** — een ja/nee-waarde staat als *Ja* of *Nee*; een lege waarde als een streepje (—).
 - **Bewerken** — typ of kies een waarde. Een ongeldige waarde wordt geweigerd met een reden onder de cel, bijvoorbeeld *Voer een geldige duur in, zoals 5d of 8u.* of *Voer een percentage tussen 0 en 100 in.* Plakken van een blok cellen werkt cel voor cel; alleen-lezen cellen worden overgeslagen en de app meldt hoeveel.
 
+## Datumtekens
+
+Met [Datumtekens](settings://dateMarkers) aan staat achter een datum in *Start* en *Einde* een klein grijs teken, zoals in Primavera P6:
+
+- `A` — een werkelijke datum, ingevoerd als voortgang. Achter *Start* bij een gestarte taak, achter *Einde* bij een voltooide taak.
+- `*` — de datum heeft een constraint. *Start niet eerder dan*, *Start niet later dan* en *Moet starten op* zetten het teken achter *Start*; *Eindig niet eerder dan*, *Eindig niet later dan* en *Moet eindigen op* achter *Einde*. Dat geldt ook voor de tweede constraint. *Zo vroeg mogelijk* en *Zo laat mogelijk* hebben geen datum en geen teken. Bij een mijlpaal staat het teken achter beide datums, want start en einde zijn hetzelfde moment.
+
+Een werkelijke datum wint: een gestarte taak met *Moet starten op* toont `A` achter *Start*. Een samenvattingstaak, een hammock en een handmatig geplande taak krijgen geen constraintteken, want hun datums volgen niet uit de constraint.
+
+Wijs je het teken aan, dan zegt een tooltip wat het betekent, bijvoorbeeld *Werkelijke start, ingevoerd als voortgang* of *Constraint op deze datum: Start niet eerder dan (SNET), 12-03-2027*. De tooltip van de kolomkop geeft de legenda: `A = werkelijke datum · * = constraint`. Dezelfde tekens staan in de kolommen *Start* en *Einde* (en *Prognose-einde*) van de tabelrapporten, op het scherm en in de PDF, met de legenda als voetnoot onder het rapport.
+
+Het teken hoort niet bij de datum zelf: kopiëren, de export naar CSV of Excel, de celeditor en de AI-assistent zien alleen de datum. *Kolommen automatisch aanpassen* rekent het teken mee in de breedte van de kolom. De Gantt verandert niet.
+
+Standaard staat de instelling op *Automatisch*: aan bij een project met het rekenprofiel *Primavera P6* (een geïmporteerd P6-bestand krijgt dat profiel), anders uit. Kies *Altijd aan* of *Uit* om dat vast te zetten.
+
 ## Taak
 
 - **Taaknaam** — de naam van de taak. Bewerkbaar; verplicht. Een samenvattingstaak staat vet, met een lichte achtergrondtint op de naamcel; een mijlpaal staat vet in de mijlpaalkleur (dezelfde kleurfamilie als de mijlpaal in de Gantt). Een gewone taak blijft ongewijzigd. Dat is alleen opmaak: selecteren, slepen en bewerken werken hetzelfde.

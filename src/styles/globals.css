@@ -118,6 +118,16 @@
   overflow: visible;
 }
 
+.date-marker {
+  flex-shrink: 0;
+  margin-inline-start: 2px;
+  color: var(--theme-text-muted);
+  font-size: var(--text-caption);
+  font-weight: 600;
+  line-height: 1;
+  cursor: help;
+}
+
 .task-grid-cell {
   position: relative;
   padding-inline: 7px;

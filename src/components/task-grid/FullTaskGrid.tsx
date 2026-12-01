@@ -75,6 +75,9 @@ import { newTaskTimeUnit, settleNewTaskMeasure } from '@/state/newTaskMeasure';
 import { recordedGridBinding } from '@/state/recordedDatesSelectors';
 import { useEffectiveDurationDisplay, useProfileCountsWorkdays } from '@/hooks/useDurationMeasure';
 import { useAppStore } from '@/state/appStore';
+import { useDateMarkerLabel, useDateMarkerLegend, useDateMarkersShown } from '@/hooks/useDateMarkers';
+import { DateMarkerTag } from '@/components/common/DateMarkerTag';
+import { DATE_MARKER_GLYPHS } from '@/utils/dateMarkers';
 import { liveSelectionAnchor, pastesGridTaskCopy, shiftAnchor } from '@/state/slices/selectionSlice';
 import { isGanttWorkspaceVisible } from '@/state/ganttVisibility';
 import { saveBranchAsWbsTemplate } from '@/utils/wbsTemplates';
@@ -121,6 +124,8 @@ interface ExternalRelationDialogState {
   taskId: string;
   relationId?: string;
 }
+
+const DATE_MARKER_GAP = 2;
 
 function useElementSize() {
   const ref = useRef<HTMLDivElement | null>(null);
@@ -310,6 +315,9 @@ export function TaskGridSurface({
   const view = useAppStore(state => state.view);
   const dateNotation = useAppStore(state => state.ui.dateNotation);
   const timeNotation = useAppStore(state => state.ui.timeNotation);
+  const dateMarkersShown = useDateMarkersShown();
+  const dateMarkerLegend = useDateMarkerLegend();
+  const dateMarkerLabel = useDateMarkerLabel();
   // B9: in een profiel met de dagenmaat telt Duurweergave niet; B8: daar is "d" de dagenmaat.
   const durationDisplay = useEffectiveDurationDisplay();
   const countsWorkdays = useProfileCountsWorkdays();
@@ -482,9 +490,10 @@ export function TaskGridSurface({
       ? tCommon(key, { ...values, defaultValue: key })
       : tTask(key, { ...values, defaultValue: key }),
     textDirection,
+    ...(dateMarkersShown ? { dateMarkers: { legend: dateMarkerLegend } } : {}),
   }), [
     activityCodeTypes, assignments, baselines, calendar, calendarEngine, calendarOptions, calendars,
-    cpmResult, customFieldDefs, customTaskTypes, datesAsRecorded, dateNotation, timeNotation, durationDisplay, countsWorkdays, project.id,
+    cpmResult, customFieldDefs, customTaskTypes, dateMarkerLegend, dateMarkersShown, datesAsRecorded, dateNotation, timeNotation, durationDisplay, countsWorkdays, project.id,
     project.defaultWorkRule, project.wbsAutoNumber, recordedDates, resources, scheduleStale, sequences, showTaskTypes,
     taskTypesVisible, tCommon, tTask, taskI18n.language, tasks, textDirection, showGhostRow, ghostTask,
   ]);
@@ -968,11 +977,15 @@ export function TaskGridSurface({
       includeHeader: !autoFitColumns,
       rows: rowIndex.taskRows.map(row => {
         const value = descriptor.read(row.task, adapter.context);
-        const visibleText = adapter.getCell(row.rowKey, columnId)?.text ?? '';
+        const visibleCell = adapter.getCell(row.rowKey, columnId);
+        const visibleText = visibleCell?.text ?? '';
         return {
           rowKey: row.rowKey,
           text: visibleText,
           leadingWidth: columnId === 'task.name' ? nameLeadingWidth(row.depth, row.task) : 0,
+          trailingWidth: visibleCell?.marker
+            ? Math.ceil(context2d.measureText(DATE_MARKER_GLYPHS[visibleCell.marker.kind]).width) + DATE_MARKER_GAP
+            : 0,
           valueVersion: taskGridAutoFitValueVersion(
             value,
             visibleText,
@@ -1065,6 +1078,7 @@ export function TaskGridSurface({
         text: base.text,
         readOnly: true,
         title: base.title,
+        adornment: base.marker ? <DateMarkerTag label={dateMarkerLabel(base.marker)} /> : undefined,
         content: isName ? (
           <span
             className="full-task-grid-name"
@@ -1160,6 +1174,7 @@ export function TaskGridSurface({
       title: base.title,
       tooltip: base.tooltip,
       warning: base.warning,
+      adornment: base.marker ? <DateMarkerTag label={dateMarkerLabel(base.marker)} /> : undefined,
       content: relationDirection && task && relationItems.length > 0 ? (
         <RelationCellContent
           items={relationItems}
@@ -1185,7 +1200,7 @@ export function TaskGridSurface({
         false,
       ) : undefined,
     };
-  }, [activeDocumentId, adapter, addTask, applySelection, collapsedTaskIds, editing, focusOnTask, ghostTask, nameIndentMode, rowIndex, runHeadIds, selection, tCommon, tTask, tasksById, toggleCollapse, validationMessage, visibleColumnIds]);
+  }, [activeDocumentId, adapter, addTask, applySelection, collapsedTaskIds, dateMarkerLabel, editing, focusOnTask, ghostTask, nameIndentMode, rowIndex, runHeadIds, selection, tCommon, tTask, tasksById, toggleCollapse, validationMessage, visibleColumnIds]);
 
   // Zelfde basis als de Gantt-tijdlijn (`taskGrid/rowHeight.ts`), zodat raster en balken rij-op-rij lopen.
   const rowHeight = Math.max(25, Math.round(TASK_ROW_HEIGHT * uiFontScale / 100));

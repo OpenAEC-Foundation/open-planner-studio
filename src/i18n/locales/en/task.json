@@ -763,5 +763,11 @@
     "successor": "Successor there",
     "predecessor": "Predecessor there",
     "anchor": "uses {{date}}"
+  },
+  "dateMarkers": {
+    "actualStart": "Actual start, entered as progress",
+    "actualFinish": "Actual finish, entered as progress",
+    "constraint": "Constraint on this date: {{type}}, {{date}}",
+    "legend": "A = actual date · * = constraint"
   }
 }

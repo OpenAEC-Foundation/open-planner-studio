@@ -272,6 +272,7 @@ interface TaskGridAutoFitRow {
   valueVersion: string | number;
   text: string;
   leadingWidth?: number;
+  trailingWidth?: number;
 }
 
 interface ComputeTaskGridAutoFitWidthInput {
@@ -320,7 +321,7 @@ export async function computeTaskGridAutoFitWidth(
         width = input.measureText(row.text);
         input.cache.set(key, width);
       }
-      widest = Math.max(widest, width + Math.max(0, row.leadingWidth ?? 0));
+      widest = Math.max(widest, width + Math.max(0, row.leadingWidth ?? 0) + Math.max(0, row.trailingWidth ?? 0));
     }
     if (end < input.rows.length) await yieldToMain();
   }
