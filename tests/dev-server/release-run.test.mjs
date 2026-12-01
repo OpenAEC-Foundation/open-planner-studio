@@ -459,14 +459,15 @@ test('slot: één run tegelijk; een dood proces laat geen slot achter', () => {
   }
 });
 
-test('claude -p: Opus 5.5 high, zonder vragen, met alleen de genoemde tools', () => {
-  const args = claudeArgs('doe het', { tools: ['Read', 'Bash'], toegestaan: ['Read', 'Bash(git log:*)'] });
+test('claude -p: Opus 5.5 high, zonder vragen, met alleen de genoemde tools, opdracht via stdin', () => {
+  const args = claudeArgs({ tools: ['Read', 'Bash'], toegestaan: ['Read', 'Bash(git log:*)'] });
   const waarde = vlag => args[args.indexOf(vlag) + 1];
   assert.equal(waarde('--model'), 'claude-opus-5-5');
   assert.equal(waarde('--effort'), 'high');
   assert.equal(waarde('--permission-mode'), 'dontAsk');
   assert.equal(waarde('--tools'), 'Read,Bash');
   assert.deepEqual(args.slice(args.indexOf('--allowedTools') + 1, args.indexOf('--strict-mcp-config')), ['Read', 'Bash(git log:*)']);
+  assert.equal(args[args.indexOf('-p') + 1], '--model');
 });
 
 test('release-PR: wacht op een groene review en stopt bij een nee', () => {
