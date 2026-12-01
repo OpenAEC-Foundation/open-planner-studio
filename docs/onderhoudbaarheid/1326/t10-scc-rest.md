@@ -83,12 +83,14 @@ is gedurende de hele batch een DAG gebleven (`verify:cycles` groen, zie verifica
 | **volledige-graaf SCCs > 1** | **8** (200 + 7×2) | **1** (189) |
 | grootste SCC | 200 modules | 189 modules |
 | **2-cycli in de volledige graaf** | **32** | **6** |
-| fileAccess-modules in de mega-SCC | 13 | 7 (via value-edges naar de barrel — zie round 1) |
+| fileAccess-modules in de mega-SCC | 11 | 7 (via value-edges naar de barrel — zie round 1) |
 
 Alle zeven losse 2-SCCs (`CPMSolver⇄scheduleAnalysis`, `ResourceLeveler⇄taskDefaults`,
 `holidays⇄canadianHolidays`, `siteHost⇄superCloudHost`, `sequenceFields⇄sequenceSourceFields`,
-`ribbonConfig⇄useCommandBinding`, `extensionApi⇄helpApi`) zijn opgelost; de hele fileAccess-barrel
-en de ifcx-ster evenzo.
+`ribbonConfig⇄useCommandBinding`, `extensionApi⇄helpApi`) zijn opgelost. De directe type-only
+barrel-cycli van fileAccess zijn wél doorbroken (round 1), maar de barrel zelf zit nog in de
+mega-SCC: `siteHost` en `superCloudHost` vormen daarnaast een eigen 2-component (vandaar 11 en niet
+13 in de baseline-kolom).
 
 ### Round 1 (review #1494): de fileAccess-barrel zat wél in de mega-SCC
 
@@ -112,8 +114,11 @@ gebruikte inline `import('@/services/fileAccess').FileRef`; nu top-level
 `services/formatRegistry.ts`, `services/ifc/ifcxModelSession.ts` (en 4 inline type-imports in
 `tests/planning/`).
 
-**Hermeting na de fix:** nog steeds 1 SCC van 189 modules met dezelfde 7 fileAccess-modules.
-De overlevende paden zijn **value-edges** vanuit SCC-leden naar de barrel — die kunnen niet naar
+**Hermeting na de fix:** nog steeds 1 SCC van 189 modules met dezelfde 7 fileAccess-modules —
+het weghalen van de cited `recoveryPaths -TYPE→ documentContract`-edge verandert de component niet;
+de barrel bereikt `documentContract` ook via `foreignSourceTarget`, de IFCX-barrel, `ifcxWriter` en
+`documentData`. `recoveryPaths` is dus één van de overlevende terugwegen, niet de enige. De
+overlevende paden zijn **value-edges** vanuit SCC-leden naar de barrel — die kunnen niet naar
 een type-leaf, omdat de runtime-functies zelf in de barrel wonen:
 
 - `state/ifcxGuard:1` (`saveTargetRef`), `state/knownTargetGuard:1` (`knownTargetContent`),
