@@ -64,11 +64,17 @@ export async function checkOpen(page, dataset, { marker, taskId, modelHash, expe
   return page.evaluate(({ ds, marker, taskId, modelHash, expectedModel }) => {
     const s = window.__OPS__.store.getState();
     if (s.fileHandle?.name !== ds.file || (s.fileFormat ?? 'ifc') !== ds.format) throw new Error('Verkeerd bestand of opslagformaat geopend');
-    if (s.tasks.length !== ds.tasks) throw new Error(`Verkeerd aantal taken: ${s.tasks.length} in plaats van ${ds.tasks}`);
-    if (marker && typeof marker === 'object' && 'position' in marker) {
+    const count = marker?.taskCount ?? ds.tasks;
+    if (s.tasks.length !== count) throw new Error(`Verkeerd aantal taken: ${s.tasks.length} in plaats van ${count}`);
+    if (marker && typeof marker === 'object' && marker.removed) {
+      if (s.tasks.some(t => t.id === taskId)
+        || s.sequences.some(r => r.predecessorId === taskId || r.successorId === taskId)
+        || s.assignments.some(a => a.taskId === taskId)) throw new Error('Verwijderde taak of verwijzing is teruggekomen');
+    } else if (marker && typeof marker === 'object' && 'position' in marker) {
       const task = s.tasks.find(t => t.id === taskId);
       const parent = s.tasks.find(t => t.id === marker.parentId);
-      if (task?.parentId !== marker.parentId || parent?.childIds[marker.position] !== taskId) {
+      const siblings = marker.parentId === null ? s.tasks.filter(t => t.parentId === null).map(t => t.id) : parent?.childIds;
+      if (task?.parentId !== marker.parentId || siblings?.[marker.position] !== taskId || (marker.name && task.name !== marker.name)) {
         throw new Error('Andere zusterpositie ontbreekt na heropenen');
       }
     } else if (marker && typeof marker === 'object') {
@@ -224,19 +230,22 @@ async function editTaskTime(page, dataset, timeout) {
   return { ...before, at, marker: { duration: days, affected: f5.affected }, f5 };
 }
 
-async function moveTaskForSave(page, dataset, timeout) {
+async function editTaskStructure(page, dataset, timeout) {
   if (dataset.requireTaskStructureProof) {
     const proof = await page.waitForFunction(() => window.__nm.sourceProof, null, { timeout });
     if (!(await proof.jsonValue()).ready) throw new Error('O0 gaf geen bronbewijs');
   }
-  const { taskId, parentId, ancestors, position } = await page.evaluate(() => {
+  const { taskId, parentId, ancestors, firstId, grandparentId, parentPosition, existingTasks } = await page.evaluate(() => {
     const { tasks } = window.__OPS__.store.getState();
     const byId = new Map(tasks.map(t => [t.id, t]));
     const parent = byId.get(byId.get('bm-leaf-0')?.parentId);
     if (!parent || parent.childIds[0] !== 'bm-leaf-0' || parent.childIds.length < 2) throw new Error('Geen zusterpositie naast de eerste meettaak');
     const ancestors = [];
     for (let task = parent; task; task = byId.get(task.parentId)) ancestors.unshift(task.id);
-    return { taskId: parent.childIds[1], parentId: parent.id, ancestors, position: 0 };
+    const grandparent = byId.get(parent.parentId);
+    const parentSiblings = grandparent?.childIds ?? tasks.filter(task => task.parentId === null).map(task => task.id);
+    return { taskId: parent.childIds[1], firstId: parent.childIds[0], parentId: parent.id, ancestors,
+      grandparentId: parent.parentId, parentPosition: parentSiblings.indexOf(parent.id), existingTasks: parent.childIds };
   });
   const nameCells = page.locator('[data-task-grid-surface-id="gantt-task-grid"] [data-grid-data-cell="true"][data-grid-column-id="task.name"]');
   const nameCell = id => nameCells.and(page.locator('[data-grid-row-key="' + id + '"]'));
@@ -247,11 +256,39 @@ async function moveTaskForSave(page, dataset, timeout) {
     if (await disclosure.getAttribute('aria-expanded') === 'false') await disclosure.click();
   }
   await nameCell(taskId).click();
-  await page.keyboard.press('Alt+ArrowUp');
-  await page.waitForFunction(({ taskId, parentId, position }) =>
-    window.__OPS__.store.getState().tasks.find(t => t.id === parentId)?.childIds[position] === taskId,
-    { taskId, parentId, position }, { timeout });
-  return { taskId, at: await page.evaluate(() => window.__nm.input.keydown), marker: { parentId, position } };
+  const scenario = dataset.taskStructureScenario;
+  if (scenario === 'delete') {
+    await nameCell(taskId).click({ button: 'right' });
+    const remove = page.getByRole('button', { name: /^(Delete|Verwijderen)$/ }).and(page.locator(':not([data-ops-ribbon-item])'));
+    const at = await page.evaluate(() => performance.now());
+    await remove.click();
+    await page.waitForFunction(id => !window.__OPS__.store.getState().tasks.some(task => task.id === id), taskId, { timeout });
+    return { taskId, at, marker: { removed: true, taskCount: dataset.tasks - 1 } };
+  }
+  if (scenario === 'add') {
+    await page.keyboard.press('Insert');
+    const editor = nameCells.locator('input');
+    const name = 'Meting ingevoegde taak';
+    await editor.fill(name);
+    await editor.press('Enter');
+    const added = await page.waitForFunction(({ parentId, existingTasks, name }) => {
+      const { tasks } = window.__OPS__.store.getState();
+      const parent = tasks.find(t => t.id === parentId);
+      const id = parent?.childIds[1];
+      return id && !existingTasks.includes(id) && tasks.some(task => task.id === id && task.name === name) ? id : false;
+    }, { parentId, existingTasks, name }, { timeout });
+    return { taskId: await added.jsonValue(), at: await page.evaluate(() => window.__nm.input.keydown),
+      marker: { parentId, position: 1, name, taskCount: dataset.tasks + 1 } };
+  }
+  const nextParent = scenario === 'indent' ? firstId : scenario === 'outdent' ? grandparentId : parentId;
+  const position = scenario === 'outdent' ? parentPosition + 1 : 0;
+  await page.keyboard.press({ indent: 'Alt+Shift+ArrowRight', outdent: 'Alt+Shift+ArrowLeft', move: 'Alt+ArrowUp' }[scenario]);
+  await page.waitForFunction(({ taskId, parentId, position }) => {
+    const { tasks } = window.__OPS__.store.getState();
+    const siblings = parentId === null ? tasks.filter(t => t.parentId === null).map(t => t.id) : tasks.find(t => t.id === parentId)?.childIds;
+    return siblings?.[position] === taskId;
+  }, { taskId, parentId: nextParent, position }, { timeout });
+  return { taskId, at: await page.evaluate(() => window.__nm.input.keydown), marker: { parentId: nextParent, position } };
 }
 
 async function completedWrite(page, timeout, fileName, allowDownload) {
@@ -293,7 +330,7 @@ export async function fileActions({ page, dataset, flags, phases, timeout, longe
         Object.assign(window.__nm, { lastWrite: null, downloadAt: null, permissionTimes: [], autoTarget: phase === 'fileAutoSave' ? target : null });
       }, { phase, target });
       const timeEdit = phase === 'save' && dataset.taskTimeScenario ? await editTaskTime(page, dataset, timeout) : null;
-      const structureEdit = phase === 'save' && dataset.taskStructureScenario ? await moveTaskForSave(page, dataset, timeout) : null;
+      const structureEdit = phase === 'save' && dataset.taskStructureScenario ? await editTaskStructure(page, dataset, timeout) : null;
       const editAction = timeEdit ?? structureEdit;
       const { taskId, at: edit } = editAction ?? await rename(page, marker, timeout);
       if (editAction) marker = editAction.marker;

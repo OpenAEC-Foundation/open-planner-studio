@@ -15,13 +15,16 @@ SCENARIOS = {
 }
 ORDERS = list(itertools.permutations(("base", "head", "ordinary")))
 ORDERS = [ORDERS[i] for i in (0, 5, 2, 3, 1, 4)]
+STRUCTURE = {"add", "delete", "indent", "outdent", "move"}
 
 
-def fixture_with_foreign_links(harness, fixture, size):
+def fixture_with_foreign_links(harness, fixture, size, requested):
     command = ["node", "scripts/run-ts.mjs", "scripts/measure-large-plans-data.ts", "--out", str(fixture),
                "--sizes", str(size), "--repeats", "1"]
     if size == 30000:
         command.append("--compact-taaktijden")
+    if requested == "indent":
+        command.append("--meet-inspringen")
     subprocess.run(command, cwd=harness, check=True)
     metadata = fixture / "datasets.json"
     datasets = json.loads(metadata.read_text())
@@ -78,9 +81,9 @@ def table(rows, scenarios, repeats, size):
 def main():
     harness, base, candidate, evidence, fixture = (Path(arg).resolve() for arg in sys.argv[1:6])
     size, requested = int(sys.argv[6]), sys.argv[7]
-    scenarios = {"move": 0} if requested == "move" else SCENARIOS[size] if requested == "alles" else {requested: SCENARIOS[size][requested]}
+    scenarios = {requested: 0} if requested in STRUCTURE or requested == "relation" else SCENARIOS[size] if requested == "alles" else {requested: SCENARIOS[size][requested]}
     evidence.mkdir(parents=True, exist_ok=True)
-    metadata, datasets, dataset = fixture_with_foreign_links(harness, fixture, size)
+    metadata, datasets, dataset = fixture_with_foreign_links(harness, fixture, size, requested)
     builds = {"base": base, "head": candidate, "ordinary": candidate}
     commits = {key: subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=build, text=True).strip()
                for key, build in builds.items()}
@@ -90,12 +93,15 @@ def main():
     for rep in range(1, repeats + 1):
         order = list(scenarios)
         for scenario in order if rep % 2 else reversed(order):
-            if scenario == "move":
+            if scenario in STRUCTURE:
                 dataset["taskStructureScenario"] = scenario
+            elif scenario == "relation":
+                dataset["relationScenario"] = scenario
             else:
                 dataset.update(taskTimeScenario=scenario, durationIncrease=scenarios[scenario])
             for variant in ORDERS[(rep - 1) % len(ORDERS)]:
-                dataset["requireTaskStructureProof" if scenario == "move" else "requireTaskTimeProof"] = variant == "head"
+                proof = "requireTaskStructureProof" if scenario in STRUCTURE else "requireRelationProof" if scenario == "relation" else "requireTaskTimeProof"
+                dataset[proof] = variant == "head"
                 metadata.write_text(json.dumps(datasets))
                 print(f"{size} taken, ronde {rep}, {scenario}, {variant} {commits[variant]}", flush=True)
                 out = evidence / f"{rep}-{scenario}-{variant}.json"

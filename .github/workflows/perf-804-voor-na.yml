@@ -15,7 +15,7 @@ on:
       handeling:
         description: Taakbewerking
         type: choice
-        options: [alles, duration, f5, all-f5, move]
+        options: [alles, duration, f5, all-f5, move, add, delete, indent, outdent, relation]
         default: alles
 
 permissions:
