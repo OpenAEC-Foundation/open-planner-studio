@@ -12,7 +12,7 @@ const dbPromises = new Map<string, Promise<IDBDatabase>>();
  *  `id`; de bibliotheek gebruikt `key`). Een versie-upgrade uit een andere tab of instantie sluit
  *  de verbinding; de volgende aanroep opent opnieuw. Gooit bij een openingsfout. */
 export function openDb(dbName: string, storeName: string, keyPath = 'id'): Promise<IDBDatabase> {
-  const cacheKey = `${dbName}::${storeName}`;
+  const cacheKey = `${dbName}::${storeName}::${keyPath}`;
   const existing = dbPromises.get(cacheKey);
   if (existing) return existing;
   const p: Promise<IDBDatabase> = new Promise((resolve, reject) => {
@@ -130,9 +130,9 @@ export function openDbStores(
 }
 
 /** Alle records uit de store. Bij een IDB-fout: lege lijst (stil). */
-export async function idbGetAll<T>(dbName: string, storeName: string): Promise<T[]> {
+export async function idbGetAll<T>(dbName: string, storeName: string, keyPath = 'id'): Promise<T[]> {
   try {
-    const db = await openDb(dbName, storeName);
+    const db = await openDb(dbName, storeName, keyPath);
     return await new Promise<T[]>((resolve, reject) => {
       const tx = db.transaction(storeName, 'readonly');
       const req = tx.objectStore(storeName).getAll();
@@ -144,13 +144,28 @@ export async function idbGetAll<T>(dbName: string, storeName: string): Promise<T
   }
 }
 
-/** Schrijf/vervang een record (moet een `id`-veld hebben). Faalt stil.
- *  Param bewust alleen `{ id: string }` (niet `& Record<string, unknown>`): interfaces krijgen
- *  geen impliciete index-signature en zouden anders niet toewijsbaar zijn — structural typing
- *  laat de overige velden gewoon toe. */
-export async function idbPut(dbName: string, storeName: string, value: { id: string }): Promise<void> {
+export async function idbGet<T>(dbName: string, storeName: string, key: string, keyPath = 'id'): Promise<T | null> {
   try {
-    const db = await openDb(dbName, storeName);
+    const db = await openDb(dbName, storeName, keyPath);
+    return await new Promise<T | null>((resolve, reject) => {
+      const tx = db.transaction(storeName, 'readonly');
+      const req = tx.objectStore(storeName).get(key);
+      req.onsuccess = () => resolve((req.result as T | undefined) ?? null);
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function idbPut<V extends Record<K, unknown>, K extends string = 'id'>(
+  dbName: string,
+  storeName: string,
+  value: V,
+  keyPath?: K,
+): Promise<void> {
+  try {
+    const db = await openDb(dbName, storeName, keyPath ?? 'id');
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(storeName, 'readwrite');
       tx.objectStore(storeName).put(value);
@@ -163,9 +178,9 @@ export async function idbPut(dbName: string, storeName: string, value: { id: str
 }
 
 /** Verwijder een record op id. Faalt stil. */
-export async function idbDelete(dbName: string, storeName: string, id: string): Promise<void> {
+export async function idbDelete(dbName: string, storeName: string, id: string, keyPath = 'id'): Promise<void> {
   try {
-    const db = await openDb(dbName, storeName);
+    const db = await openDb(dbName, storeName, keyPath);
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(storeName, 'readwrite');
       tx.objectStore(storeName).delete(id);
