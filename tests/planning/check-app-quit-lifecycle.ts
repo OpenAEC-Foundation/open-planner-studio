@@ -124,7 +124,6 @@ const modules: Record<string, unknown> = {
   'react/jsx-runtime': await import('react/jsx-runtime'),
   '@/state/appStore': await import('@/state/appStore'),
   '@/state/recoverySourceDocument': await import('@/state/recoverySourceDocument'),
-  '@/state/documentSource': await import('@/state/documentSource'),
   '@/utils/featureFlags': await import('@/utils/featureFlags'),
   '@/utils/platform': await import('@/utils/platform'),
   '@/utils/displayDate': await import('@/utils/displayDate'),

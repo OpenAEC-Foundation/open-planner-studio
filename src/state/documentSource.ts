@@ -2,7 +2,6 @@ import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
 import { foreignSourceMarkFor, type ForeignSourceMark } from '@/services/ifc/foreign/foreignSourceMark';
 import type { IfcSourceSettlement, PendingIfcSource } from '@/services/importTypes';
 import type { DocumentPayload } from './documentContract';
-import type { AppState } from './appStore';
 
 export interface SourceScanTarget {
   readonly filePath: string | null;
@@ -70,10 +69,4 @@ export function afterSourceSettled<T>(state: () => SettlingDocuments, documentId
 
 export function afterAllSourcesSettled<T>(state: () => SettlingDocuments, then: () => Promise<T>): Promise<T> {
   return state().documents.some(document => document.sourceScan) ? untilAllSourcesSettled(state).then(then) : then();
-}
-
-export async function settledOpenDocuments(state: () => AppState): Promise<{ state: AppState; docs: { id: string; payload: DocumentPayload }[] }> {
-  await untilAllSourcesSettled(state);
-  const settled = state();
-  return { state: settled, docs: settled.getOpenDocumentPayloads() };
 }

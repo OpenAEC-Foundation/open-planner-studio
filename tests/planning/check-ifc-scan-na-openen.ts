@@ -9,7 +9,7 @@ import type { FileRef } from '@/services/fileAccess';
 import { createFileAutoSaveController } from '@/services/actualAutosave/fileAutoSave';
 import { capturePayload } from '@/state/documentContract';
 import { createSnapshot } from '@/state/snapshot';
-import { settledOpenDocuments, sourceScanPending, untilAllSourcesSettled } from '@/state/documentSource';
+import { sourceScanPending, untilAllSourcesSettled } from '@/state/documentSource';
 import { ifcSaveBlocked } from '@/state/ifcForeignGuard';
 import { hasForeignContent } from '@/services/ifc/foreign/ifcSource';
 import { registerRecoveryFlush } from '@/services/recovery/recoveryFlush';
@@ -127,7 +127,7 @@ const rename = (store: Store, name: string) => store.getState().updateTask(first
   const { store, handle } = await opened(FOREIGN);
   const tracker = new RecoveryDeltaTracker();
   const unregister = registerRecoveryFlush(async () => {
-    const { state, docs } = await settledOpenDocuments(store.getState);
+    const { state, docs } = await store.getState().settledOpenDocuments();
     await runRecoveryTick(tracker, state.activeDocumentId, docs.map(({ id, payload }) => recoverySourceDocument(id, payload, true)));
   });
   rename(store, 'Bewerkt tijdens de scan');
@@ -161,7 +161,7 @@ const rename = (store: Store, name: string) => store.getState().updateTask(first
 {
   const { store } = await opened(FOREIGN);
   let settled = false;
-  const recovery = settledOpenDocuments(store.getState).then(result => { settled = true; return result; });
+  const recovery = store.getState().settledOpenDocuments().then(result => { settled = true; return result; });
   await new Promise(resolve => setTimeout(resolve, 20));
   check('de herstelronde wacht op de scan', !settled);
   await releaseScans();

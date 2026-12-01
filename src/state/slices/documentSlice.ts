@@ -4,7 +4,7 @@ import { minuteModelTransition, minuteModelNotice, recordMinuteModelTransition, 
 import { captureRecordedDates } from '@/engine/scheduler/recordedDates';
 import { castDraft } from 'immer';
 import type { AppState } from '../appStore';
-import { sourceScanOf, type SourceScan } from '../documentSource';
+import { sourceScanOf, untilAllSourcesSettled, type SourceScan } from '../documentSource';
 import type { AppSliceFactory } from './types';
 import { generateId } from '@/utils/id';
 import {
@@ -114,6 +114,7 @@ export interface DocumentSlice {
   closeDocumentAfterSaves: (id: string, options?: { onlyIfClean?: boolean }) => Promise<boolean>;
   getOpenDocuments: () => DocumentInfo[];
   getOpenDocumentPayloads: () => { id: string; payload: DocumentPayload }[];
+  settledOpenDocuments: () => Promise<{ state: AppState; docs: { id: string; payload: DocumentPayload }[] }>;
   restoreDocuments: (docs: RecoveryDocInput[], activeId: string | null) => { skippedIds: string[] };
   recalculateStaleSleepingDocuments: () => number;
   setAutoSaveToFile: (enabled: boolean) => void;
@@ -481,6 +482,11 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
       id: d.id,
       payload: d.id === s.activeDocumentId ? capturePayload(s) : d.payload!,
     }));
+  },
+
+  settledOpenDocuments: async () => {
+    await untilAllSourcesSettled(get);
+    return { state: get(), docs: get().getOpenDocumentPayloads() };
   },
 
   setAutoSaveToFile: (enabled) => {
