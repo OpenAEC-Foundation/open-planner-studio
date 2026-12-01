@@ -20,6 +20,7 @@
  * in `mergeWriter.ts`) gebruikt dezelfde indeling op de bronregels (`indexView`, `ownGroupMembers`), en laat een groep met
  * een slot van (b) helemaal buiten de toets.
  */
+import { escapedStepForm } from './textForm';
 import { decodeStepText } from '../stepText';
 import { PSET } from '../ifcPsets';
 import { isRootLine, refsOutsideText, type OutLine, type SlotEdit } from './lossCheck';
@@ -83,7 +84,7 @@ export function indexView(index: StepIndex, own: (chunk: number) => boolean): Ow
     }
     if (!own(i)) continue;
     const args = index.argTokens(i);
-    if (args) lines.push({ id: Number(index.id(i)), type: index.type(i), args });
+    if (args) lines.push({ id: Number(index.id(i)), type: index.type(i), args: index.literalText(i) ? args.map(escapedStepForm) : args });
   }
   const byId = new Map(lines.map(l => [l.id, l]));
   const typeOf = (id: number) => { const c = index.chunkOf(String(id)); return c >= 0 ? index.type(c) : undefined; };

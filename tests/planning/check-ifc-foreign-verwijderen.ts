@@ -501,12 +501,96 @@ await check('OPS 0.1 als owning én last-modifying (regel A en C): #9281 blijft 
   assert(reopened2.tasks.some(t => t.name === 'Nieuw \\ werk — 0.2'), 'de nieuwe taak is stabiel over twee opslagronden');
 });
 
-await check('OPS 0.1 (regel C): een herschreven tekst die de letterlijke vorm niet kan dragen, weigert met die reden', async () => {
+const legacyRoundTrip = async (label: string, source01: string, edit: (opened: Opened) => void,
+  expect: (reopened: Awaited<ReturnType<typeof openForeign>>) => void) => {
+  const opened = await openInStore(encode(source01));
+  const source = opened.store.getState().ifcSource!;
+  const tekst = opened.store.getState().resources.find(r => r.name === 'Masonry crew')!.description;
+  edit(opened);
+  const prepared = await saveLater(opened, PLUS_30_DAGEN);
+  writeIfcPair(label, 'bron', source.bytes, prepared.bytes);
+  for (const id of [9277, 9278, 9279, 9280, 9281, 9282]) {
+    assert.equal(lineOf(prepared.bytes, id), lineOf(source.bytes, id), `#${id} is byte-gelijk aan de bron`);
+  }
+  assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+  const reopened = await openForeign(prepared.bytes);
+  expect(reopened);
+  assert.equal(reopened.resources.find(r => r.name === 'Masonry crew')?.description, tekst, 'de ongewijzigde resource-tekst leest identiek terug');
+  reopenedAfter(opened, prepared);
+  opened.store.getState().setProject({ name: 'Tweede opslag' });
+  const again = await saveLater(opened, PLUS_30_DAGEN);
+  for (const id of [9281, 9282]) assert.equal(lineOf(again.bytes, id), lineOf(source.bytes, id), `#${id} is na de tweede opslag nog byte-gelijk`);
+  assert.deepEqual(mergeProblems(prepared.bytes, again.bytes), []);
+  const reopened2 = await openForeign(again.bytes);
+  assert.equal(reopened2.project.name, 'Tweede opslag', 'de tweede bewerking leest terug');
+  expect(reopened2);
+};
+
+await check('OPS 0.1 (regel C\'): een auteur met een accent slaat op en leest terug', async () => {
+  await legacyRoundTrip('oud-dubbel-0.1-auteur-accent', PLANNING_01, o => o.store.getState().setProject({ author: 'José Martin' }),
+    r => assert.equal(r.project.author, 'José Martin', 'de auteur met accent leest terug'));
+});
+
+await check('OPS 0.1 (regel C\'): een omschrijving met een accent en een omschrijving over twee regels slaan op en lezen terug', async () => {
+  for (const description of ['Café renovation', 'Regel een\nRegel twee']) {
+    await legacyRoundTrip('oud-dubbel-0.1-omschrijving', PLANNING_01, o => o.store.getState().setProject({ description }),
+      r => assert.equal(r.project.description, description, `de omschrijving ${JSON.stringify(description)} leest terug`));
+  }
+});
+
+await check('OPS 0.1 (regel C\'): een resource-omschrijving over twee regels slaat op en leest terug', async () => {
   const opened = await openInStore(encode(PLANNING_01));
+  const source = opened.store.getState().ifcSource!;
   const crew = opened.store.getState().resources.find(r => r.name === 'Masonry crew')!;
-  opened.store.getState().updateResource(crew.id, { description: 'regel een\nregel twee' });
-  await assert.rejects(saveLater(opened, PLUS_30_DAGEN), (error: unknown) => error instanceof MergeNeedsPhase2Error
-    && error.cases.some(c => c.kind === 'letterlijke-tekst' && c.sourceId === 109), 'de merge weigert met letterlijke-tekst voor #109');
+  opened.store.getState().updateResource(crew.id, { description: 'regel een\nregel twee — Café' });
+  const prepared = await saveLater(opened, PLUS_30_DAGEN);
+  for (const id of [9281, 9282]) assert.equal(lineOf(prepared.bytes, id), lineOf(source.bytes, id), `#${id} is byte-gelijk aan de bron`);
+  assert.equal(historyRefOf(prepared.bytes, 109), 9282, 'de herschreven resource houdt #9282');
+  assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+  const reopened = await openForeign(prepared.bytes);
+  assert.equal(reopened.resources.find(r => r.name === 'Masonry crew')?.description, 'regel een\nregel twee — Café', 'beide regels lezen terug');
+  reopenedAfter(opened, prepared);
+  opened.store.getState().setProject({ description: 'tweede opslag' });
+  const again = await saveLater(opened, PLUS_30_DAGEN);
+  assert.deepEqual(mergeProblems(prepared.bytes, again.bytes), []);
+  const reopened2 = await openForeign(again.bytes);
+  assert.equal(reopened2.resources.find(r => r.name === 'Masonry crew')?.description, 'regel een\nregel twee — Café', 'stabiel over twee opslagronden');
+});
+
+await check('OPS 0.1 (regel C\'): een tekst die op \\S\\ eindigt, heeft geen letterlijke vorm; het stuk blijft op de eigen history en leest terug', async () => {
+  const cases: [string, string, (opened: Opened, text: string) => void, (r: Awaited<ReturnType<typeof openForeign>>) => string | undefined, number][] = [
+    ['auteur', 'abc\\S\\', (o, author) => o.store.getState().setProject({ author }), r => r.project.author, 183],
+    ['resource', 'x\\S\\', (o, description) => {
+      const crew = o.store.getState().resources.find(r => r.name === 'Masonry crew')!;
+      o.store.getState().updateResource(crew.id, { description });
+    }, r => r.resources.find(x => x.name === 'Masonry crew')?.description, 109],
+  ];
+  for (const [label, want, edit, value, record] of cases) {
+    const opened = await openInStore(encode(PLANNING_01));
+    const source = opened.store.getState().ifcSource!;
+    edit(opened, want);
+    const prepared = await saveLater(opened, PLUS_30_DAGEN);
+    for (const id of [9281, 9282]) assert.equal(lineOf(prepared.bytes, id), lineOf(source.bytes, id), `${label}: #${id} is byte-gelijk aan de bron`);
+    assert.notEqual(historyRefOf(prepared.bytes, record), 9282, `${label}: #${record} blijft op de eigen history van de writer`);
+    assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+    assert.equal(value(await openForeign(prepared.bytes)), want, `${label}: de tekst leest terug`);
+    reopenedAfter(opened, prepared);
+    opened.store.getState().setProject({ name: 'Tweede opslag' });
+    const again = await saveLater(opened, PLUS_30_DAGEN);
+    assert.deepEqual(mergeProblems(prepared.bytes, again.bytes), []);
+    assert.equal(value(await openForeign(again.bytes)), want, `${label}: stabiel over twee opslagronden`);
+  }
+});
+
+const HISTORISCHE_NAAM_01 = PLANNING_01
+  .replace("#9277=IFCPERSON($,'Contractor',$,$,$,$,$,$);", "#9277=IFCPERSON($,'Historic \\X2\\2014\\X0\\ Contractor',$,$,$,$,$,$);")
+  .replace("#9285=IFCPROPERTYSINGLEVALUE('Author',$,IFCTEXT('Contractor'),$);", "#9285=IFCPROPERTYSINGLEVALUE('Author',$,IFCTEXT('Historic \\X2\\2014\\X0\\ Contractor'),$);");
+
+await check('OPS 0.1 (regel C\'): een historische naam met letterlijke backslashes blijft staan bij een auteurwijziging', async () => {
+  const opened = await openInStore(encode(HISTORISCHE_NAAM_01));
+  assert.equal(opened.store.getState().project.author, 'Historic \\X2\\2014\\X0\\ Contractor', 'de lezer leest de historische naam letterlijk');
+  await legacyRoundTrip('oud-dubbel-0.1-historische-naam', HISTORISCHE_NAAM_01, o => o.store.getState().setProject({ author: 'New contractor' }),
+    r => assert.equal(r.project.author, 'New contractor', 'de nieuwe auteur leest terug'));
 });
 
 const MODIFIED_ZONDER_LAATSTE_APP = OUD_DUBBEL.replace("#9282=IFCOWNERHISTORY(#9279,#9281,$,.NOCHANGE.,$,$,$,1794225600);",

@@ -41,10 +41,10 @@
 import { ifcGuid, ifcObjectSeed, writeIFCWithChoices, writeIfcMergeLines, type SourceTaskTime, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
 import { ACTIVITY_CODE_ID_SUFFIX, OPS_APP_VERSION, OPS_LEGACY_LITERAL_APP_VERSION, PSET, ifcStr } from '../ifcPsets';
 import { decodeStepText } from '../stepText';
-import { isStepControl, stepStringEnd, unescapeStepQuotes } from '../stepLexical';
 import { workCalendarSlots } from '../ifcWorkControlSlots';
 import { relationRoles, slotTableNamed, slotTableOf } from '../ifcSlotTables';
 import { classify, REGISTER_PSET_NAMES, type Classification } from './classify';
+import { escapedStepForm, literalStepForm } from './textForm';
 import { DURATION_SLOT_LABEL, durationForm } from './durationForms';
 import { assumedRowGuid, orphanRowsWithoutId, sourceFormProblems, sourceFormWhereUnchanged, withOrphanRowGuids } from './sourceForm';
 import {
@@ -144,7 +144,6 @@ export type MergePhase2Kind =
    *  (`sourceForm.ts`, #886). Na herlezen en dezelfde omzetting geeft het dan een andere waarde dan de planner
    *  zag: de omzetting hangt af van een veld dat de planner wel wijzigde. */
   | 'bronvorm-leest-anders'
-  | 'letterlijke-tekst'
   /** Vóór een eigen stuk (P) staat tekst buiten zijn tokens (commentaar) met een `#` en cijfers (#886). De scanner
    *  hangt commentaar aan het volgende stuk; volgens de norm (stuurtekens vallen overal weg, ook in `*⏎/`) kan daarin een
    *  stuk staan. De merge schrijft een P-stuk opnieuw, zonder dat commentaar: zo'n stuk ging dan verloren, en een
@@ -203,7 +202,7 @@ function dropReleased(lines: readonly OwnLine[], byId: ReadonlyMap<number, OwnLi
 }
 
 function carryHistory(index: StepIndex, ids: MergeIdPlan, lines: OwnLine[], byId: Map<number, OwnLine>, owner: number | undefined,
-  sourceOf: ReadonlyMap<number, number>): void {
+  sourceOf: ReadonlyMap<number, number>, stayOwn: Set<number>): void {
   const history = ids.carriedHistory;
   if (history === undefined) return;
   const historyRef = `#${index.id(history)}`;
@@ -211,7 +210,11 @@ function carryHistory(index: StepIndex, ids: MergeIdPlan, lines: OwnLine[], byId
     for (const line of lines) {
       if (line.drop || !isRootLine(line) || refOf(line.args[1]) !== owner) continue;
       const s = sourceOf.get(line.id);
-      if (s === undefined || index.refAt(s, 1) !== history) continue;
+      if (s === undefined || index.refAt(s, 1) !== history || stayOwn.has(s)) continue;
+      if (!literalSafe(line, byId)) {
+        stayOwn.add(s);
+        continue;
+      }
       const args = [...line.args];
       args[1] = historyRef;
       setArgs(line, args);
@@ -219,7 +222,7 @@ function carryHistory(index: StepIndex, ids: MergeIdPlan, lines: OwnLine[], byId
   }
   const duplicate = ids.appDuplicate;
   for (const c of ids.historyChain ?? []) {
-    const args = [...index.argTokens(c) ?? []];
+    const args = (index.argTokens(c) ?? []).map(token => (index.literalText(c) ? escapedStepForm(token) : token));
     if (c === history && duplicate && index.refAt(c, 1) === duplicate.duplicate) args[1] = `#${index.id(duplicate.retained)}`;
     const line: OwnLine = { id: Number(index.id(c)), type: index.type(c), args, text: '', drop: false };
     setArgs(line, args);
@@ -229,23 +232,20 @@ function carryHistory(index: StepIndex, ids: MergeIdPlan, lines: OwnLine[], byId
   if (owner !== undefined) dropReleased(lines, byId, [owner], ids.reserved);
 }
 
-function literalForm(text: string): string | undefined {
-  let out = '';
-  let i = 0;
-  while (i < text.length) {
-    const open = text.indexOf("'", i);
-    if (open < 0) return out + text.slice(i);
-    out += text.slice(i, open);
-    const close = stepStringEnd(text, open, false);
-    if (close < 0) return undefined;
-    const raw = decodeStepText(unescapeStepQuotes(text.slice(open + 1, close)));
-    for (let k = 0; k < raw.length; k++) if (isStepControl(raw.charCodeAt(k))) return undefined;
-    const segment = `'${raw.replace(/'/g, "''")}'`;
-    if (stepStringEnd(segment, 0, false) !== segment.length - 1 || stepStringEnd(segment, 0, true) !== segment.length - 1) return undefined;
-    out += segment;
-    i = close + 1;
-  }
-  return out;
+function literalSafe(root: OwnLine, byId: ReadonlyMap<number, OwnLine>): boolean {
+  const seen = new Set<number>();
+  const safe = (line: OwnLine, depth: number): boolean => {
+    if (seen.has(line.id)) return true;
+    seen.add(line.id);
+    if (literalStepForm(line.text) === undefined) return false;
+    if (depth === 3) return true;
+    return refsInText(line.text).every(id => {
+      const next = byId.get(id);
+      return !next || next.drop || next.type === 'IFCOWNERHISTORY' || byId.get(refOf(next.args[1]))?.type === 'IFCOWNERHISTORY'
+        || safe(next, depth + 1);
+    });
+  };
+  return safe(root, 0);
 }
 
 function withLiteralText(bytes: Uint8Array, lines: readonly OutLine[], textOf: (line: OutLine) => string,
@@ -257,10 +257,10 @@ function withLiteralText(bytes: Uint8Array, lines: readonly OutLine[], textOf: (
     const c = out.chunkOf(String(line.id));
     if (c < 0 || !out.literalText(c)) continue;
     const text = textOf(line);
-    const form = literalForm(text);
+    const form = literalStepForm(text);
     if (form === undefined) {
-      cases.push({ kind: 'letterlijke-tekst', sourceId: line.id, detail: `${line.type} #${line.id} hangt aan een OPS ${OPS_LEGACY_LITERAL_APP_VERSION}-history, `
-        + 'waaronder de lezer tekst letterlijk leest, en heeft tekst met een teken dat de letterlijke vorm niet kan dragen' });
+      cases.push({ kind: 'uitvoer-controle', sourceId: line.id, detail: `${line.type} #${line.id} hangt aan een OPS ${OPS_LEGACY_LITERAL_APP_VERSION}-history, `
+        + 'maar draagt een tekst die geen letterlijke vorm heeft; de merge had dit stuk op de eigen owner history moeten laten' });
     } else if (form !== text) literal.set(line.id, form);
   }
   if (cases.length > 0) throw new MergeNeedsPhase2Error(cases);
@@ -1124,9 +1124,11 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   };
   if (ids.carriedHistory !== undefined) {
     const sources = pairedSources(lossInput);
-    carryHistory(index, ids, built0.lines, built0.byId, built0.owner, sources.o0);
-    carryHistory(index, ids, lines, byId, owner, sources.o1);
-    lossInput = { ...lossInput, o0: built0.lines.filter(l => !l.drop), o1: lines.filter(l => !l.drop) };
+    const stayOwn = new Set<number>();
+    carryHistory(index, ids, lines, byId, owner, sources.o1, stayOwn);
+    carryHistory(index, ids, built0.lines, built0.byId, built0.owner, sources.o0, stayOwn);
+    lossInput = { ...lossInput, o0: built0.lines.filter(l => !l.drop), o1: lines.filter(l => !l.drop),
+      ...(stayOwn.size > 0 ? { ownHistoryKept: { history: ids.carriedHistory, chunks: stayOwn } } : {}) };
     emitted.clear();
     for (const line of lines) if (!line.drop) emitted.add(line.id);
   }
