@@ -23,6 +23,7 @@ import { clearRecovery } from '@/services/recovery/recoveryStore';
 import { registerRecoveryFlush } from '@/services/recovery/recoveryFlush';
 import { recoverySourceDocument } from '@/state/recoverySourceDocument';
 import { payloadFromInput, recoveryInputFromParsed } from '@/state/documentContract';
+import { resetDependentAnchorAsker, setDependentAnchorAsker } from '@/state/dependentAnchorQuestion';
 import { openInStore, loadStore } from './ifcAppRoute';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
 import { installNodeFileIpc } from './nodeFileIpc';
@@ -298,7 +299,7 @@ await check('rij 8, Ctrl+S die eindigt terwijl het tabblad slaapt: de hash komt 
   } finally { ipc.dispose(); }
 });
 
-for (const route of ['eigen pad', 'gewijzigd bestand', 'schemavraag', 'Opslaan als', 'vervangen inhoud'] as const) {
+for (const route of ['eigen pad', 'gewijzigd bestand', 'schemavraag', 'ankervraag', 'Opslaan als', 'vervangen inhoud'] as const) {
   await check(`1814, wachtende opslag na tabbladwissel: ${route}`, async () => {
     const ipc = desktop();
     const path = fileAt('wachtende-opslag.ifc', plainBytes());
@@ -309,7 +310,9 @@ for (const route of ['eigen pad', 'gewijzigd bestand', 'schemavraag', 'Opslaan a
     const gate = new Promise<void>(resolve => { release = resolve; });
     const preceding = runProjectFileWrite(() => gate, () => undefined);
     let schemaQuestions = 0;
+    let anchorQuestions = 0;
     setIfcSchemaAsker(async () => { schemaQuestions++; return 'IFC4'; });
+    setDependentAnchorAsker(async () => { anchorQuestions++; return true; });
     try {
       const { store } = await openAt({ kind: 'path', path }, plainBytes());
       const original = store.getState().activeDocumentId;
@@ -318,6 +321,13 @@ for (const route of ['eigen pad', 'gewijzigd bestand', 'schemavraag', 'Opslaan a
       edit(store);
       const task = store.getState().tasks.find(task => !taskIds.has(task.id));
       assert(task);
+      if (route === 'ankervraag') {
+        store.getState().setUI({ dependentProjects: [{
+          documentId: original, projectId: store.getState().project.id,
+          links: [{ projectId: 'afnemer', projectName: 'Afnemer', taskId: 'a1', taskName: 'Aansluiting',
+            ownTaskId: task.id, linkId: 'x', direction: 'predecessor', relType: 'FS', anchorDate: '2000-01-01T00:00' }],
+        }] });
+      }
       const waiting = route === 'Opslaan als' ? store.getState().saveFileAs() : ctrlS(store);
       assert.equal(store.getState().documents.find(d => d.id === original)?.saveState?.saving, 1);
       if (route === 'vervangen inhoud') {
@@ -339,6 +349,7 @@ for (const route of ['eigen pad', 'gewijzigd bestand', 'schemavraag', 'Opslaan a
       assert.deepEqual(onDisk(otherPath), otherBefore);
       assert.equal(ipc.picks(), 0);
       assert.equal(schemaQuestions, 0);
+      assert.equal(anchorQuestions, 0);
       assert.equal(existsSync(chosen), false);
       assert.equal(sleeping.saveState?.saving ?? 0, 0);
       if (route === 'eigen pad') {
@@ -359,6 +370,7 @@ for (const route of ['eigen pad', 'gewijzigd bestand', 'schemavraag', 'Opslaan a
       release();
       await preceding;
       resetIfcSchemaAsker();
+      resetDependentAnchorAsker();
       ipc.dispose();
     }
   });
