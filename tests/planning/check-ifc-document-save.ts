@@ -2885,25 +2885,26 @@ await check('review 1896: gebouwmodel, laadactie tussen de asynchrone broncontro
   await store.getState().openOpenedFile({ name, content: '', bytes, ref: { kind: 'handle', handle: new FakeHandle(name) as unknown as FileSystemFileHandle } });
   const unregister = recoveryRounds(store), original = FakeHandle.prototype.getFile;
   let late = false, ran = false;
+  const loadAfterRead = async (buffer: () => Promise<ArrayBuffer>, remaining: number) => {
+    const read = await buffer();
+    const load = () => {
+      if (--remaining > 0) { queueMicrotask(load); return; }
+      assert.equal(hash(fileOf(name)), hash(bytes), 'plaatsing was nog te voorkomen');
+      loadThroughExtension(context, false);
+      ran = true;
+    };
+    queueMicrotask(load);
+    return read;
+  };
   FakeHandle.prototype.getFile = async function() {
     const file = await original.call(this);
     if (this.name !== name || !late) return file;
     late = false;
-    const slice = file.slice.bind(file);
+    const slice = file.slice.bind(file), arrayBuffer = file.arrayBuffer.bind(file);
+    file.arrayBuffer = () => loadAfterRead(arrayBuffer, 3);
     file.slice = (...args) => {
       const blob = slice(...args), buffer = blob.arrayBuffer.bind(blob);
-      blob.arrayBuffer = async () => {
-        const read = await buffer();
-        let remaining = 6;
-        const load = () => {
-          if (--remaining > 0) { queueMicrotask(load); return; }
-          assert.equal(hash(fileOf(name)), hash(bytes), 'plaatsing was nog te voorkomen');
-          loadThroughExtension(context, false);
-          ran = true;
-        };
-        queueMicrotask(load);
-        return read;
-      };
+      blob.arrayBuffer = () => loadAfterRead(buffer, 6);
       return blob;
     };
     return file;
