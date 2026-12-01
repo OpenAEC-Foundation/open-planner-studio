@@ -1,4 +1,4 @@
-import type { FileRef } from '@/services/fileAccess';
+import type { FileRef } from '@/services/fileAccess/fileAccessTypes';
 import { sameEntry } from '@/services/fileAccess/foreignSourceTarget';
 import { readFormatForFile, type FormatReadOptions } from '@/services/formatRegistry';
 import { isMultiDocumentImport, type OpenedImport } from '@/services/importTypes';

@@ -1,4 +1,4 @@
-import type { FileRef } from '@/services/fileAccess';
+import type { FileRef } from '@/services/fileAccess/fileAccessTypes';
 import type { FileIdentityFs } from '@/services/fileAccess/fileIdentity';
 import { sameEntry, sameLocalFile } from '@/services/fileAccess/foreignSourceTarget';
 import type { IfcxModelReferences } from './ifcx/modelReferences';

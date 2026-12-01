@@ -12,6 +12,7 @@ import type { RecordedDatesState } from '@/engine/scheduler/recordedDates';
 import type { ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
 import { normalizeComparedBaselines, noComparedBaselines, type Baseline, type ComparedBaselineIds } from '@/types/baseline';
 import type { TargetFingerprint, DocumentFileFormat } from './documentContractTypes';
+import type { FileRef } from '@/services/fileAccess/fileAccessTypes';
 export type { TargetFingerprint, DocumentFileFormat } from './documentContractTypes';
 export { isFreshImportOrigin } from '@/services/documentData';
 import type { ImportResult, ReadImportResult } from '@/services/importTypes';
@@ -78,7 +79,7 @@ export interface RecoveryIfcxMark {
   readonly known: TargetFingerprint | null;
   readonly references?: string;
   readonly format?: 'ifc';
-  readonly modelLocation?: Exclude<import('@/services/fileAccess').FileRef, { kind: 'handle' }>;
+  readonly modelLocation?: Exclude<FileRef, { kind: 'handle' }>;
   readonly targetRecentId?: string;
 }
 

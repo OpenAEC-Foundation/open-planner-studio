@@ -22,7 +22,7 @@ import type { ExportFormat } from '@/services/formatRegistry';
 import type { PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import type { ForeignChangesQuestion } from '@/services/ifc/foreignChangesQuestion';
 import type { IFCSaveSource } from '../../ifcSaveInput';
-import type { FileData, OpenedFile, SaveTargetCheck } from '@/services/fileAccess';
+import type { FileData, OpenedFile, SaveTargetCheck } from '@/services/fileAccess/fileAccessTypes';
 import type { DocumentContentRef } from '../../documentSaveState';
 import type { TargetFingerprint } from '../../documentContractTypes';
 import type { ImportLabels, OpenedImport, ReadImportResult, ImportResult } from '@/services/importTypes';

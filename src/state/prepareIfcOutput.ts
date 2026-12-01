@@ -8,7 +8,7 @@ import type { DocumentFileFormat } from './documentContractTypes';
 import { versionGuarded } from './versionGuard';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { utf8BomLength } from '@/services/ifc/foreign/stepScanner';
-import type { FileData } from '@/services/fileAccess';
+import type { FileData } from '@/services/fileAccess/fileAccessTypes';
 import type { TargetFingerprint } from './documentContractTypes';
 import { ifcFullWriteBlocked, ifcSaveBlocked } from './ifcForeignGuard';
 import type { IFCSaveSource, IFCWriteInput } from './ifcSaveInput';

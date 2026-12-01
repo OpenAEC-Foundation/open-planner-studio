@@ -13,9 +13,17 @@ namen in het bestand alléén in type-positie gebruikt worden. Tarjan-SCC op de 
 (= wat `verify:cycles` bewaakt) en op de volledige graaf (value + type-only). Scope:
 `src/` + `headless/mcp-server/src/` + `integrations/`.
 
-Baseline (`origin/main` `a070898ce`, 1050 modules): 4627 value-edges, 1527 type-only edges.
-Value-graaf: **0 SCCs** (DAG — klopt met groene `verify:cycles`, 1148 modules). Volledige graaf:
-**9 SCCs > 1** (grootste **145** modules, plus een 3-SCC en zeven 2-SCCs) en **31 2-cycli**.
+**Round 1 (review #1494) — meetmethode gecorrigeerd naar TS-module-resolutie.** De scanner
+(`/tmp/t10b-scc3.mjs`) behandelt sindsdien (a) een `index`-bestand als één knooppunt mét zijn
+map-alias (zoals TS module resolution: `@/services/fileAccess` en `…/fileAccess/index` zijn
+eenzelfde module), en (b) inline import types `import('…').T` (`ts.isImportTypeNode`) als
+type-only edge. De eerste versie telde die twee niet mee en onderschatte daardoor de
+fileAccess-cycli (zie de round-1 sectie bij Resultaat).
+
+Baseline (`origin/main` `a070898ce`, 1050 modules, gecorrigeerde scanner): 4627 value-edges,
+1537 type-only edges. Value-graaf: **0 SCCs** (DAG — klopt met groene `verify:cycles`,
+1148 modules). Volledige graaf: **8 SCCs > 1** (grootste **200** modules, plus zeven 2-SCCs)
+en **32 2-cycli**.
 
 ## Methode van de fix
 
@@ -65,26 +73,63 @@ is gedurende de hele batch een DAG gebleven (`verify:cycles` groen, zie verifica
 | xer | `xerMultiProject ⇄ xerReader` (`XerReadResult` vs `assembleXerMultiProjectImport`) | `xerReadResultTypes.ts`; `xerMultiProject` herpoint |
 | fileAccess↔state | `fileAccess/{index, knownTargetContent, tauriBackend} → state/documentContract` (`TargetFingerprint`), `state/{versionGuard, ifcxGuard, knownTargetGuard, prepareIfcOutput, fileSlice/*}` → `documentContract` (`TargetFingerprint`/`DocumentFileFormat`) | `state/documentContractTypes.ts`; alle type-imports van die twee namen herpoint |
 
-## Resultaat (zelfde scanner, na de fix)
+## Resultaat (gecorrigeerde scanner, na de fix incl. round 1)
 
-| Meting | voor (`a070898ce`) | na (deze branch) |
+| Meting | voor (`a070898ce`) | na (deze branch, incl. round-1 fix) |
 |---|---|---|
 | modules (src+headless+integrations) | 1050 | 1067 (17 nieuwe leaves) |
-| value-edges / type-only edges | 4627 / 1527 | 4628 / 1557 |
+| value-edges / type-only edges | 4627 / 1537 | 4628 / 1568 |
 | **value-graaf SCCs** (`verify:cycles`) | **0** | **0** (1149 modules, OK) |
-| **volledige-graaf SCCs > 1** | **9** (145 + 3 + 7×2) | **2** (127 + 3) |
-| grootste SCC | 145 modules | 127 modules |
-| **type-only 2-cycli** | **31** | **6** |
-| fileAccess-modules in de mega-SCC | 10 | 1 (`foreignSourceTarget`, via ifc/foreign — niet via de barrel) |
+| **volledige-graaf SCCs > 1** | **8** (200 + 7×2) | **1** (189) |
+| grootste SCC | 200 modules | 189 modules |
+| **2-cycli in de volledige graaf** | **32** | **6** |
+| fileAccess-modules in de mega-SCC | 13 | 7 (via value-edges naar de barrel — zie round 1) |
 
 Alle zeven losse 2-SCCs (`CPMSolver⇄scheduleAnalysis`, `ResourceLeveler⇄taskDefaults`,
 `holidays⇄canadianHolidays`, `siteHost⇄superCloudHost`, `sequenceFields⇄sequenceSourceFields`,
 `ribbonConfig⇄useCommandBinding`, `extensionApi⇄helpApi`) zijn opgelost; de hele fileAccess-barrel
 en de ifcx-ster evenzo.
 
+### Round 1 (review #1494): de fileAccess-barrel zat wél in de mega-SCC
+
+De eerste scanner telde barrel-edges naar `src/services/fileAccess/index` en naar de alias
+`src/services/fileAccess` als twee losse knooppunten, en miste inline import types. Met
+TS-module-resolutie (één knooppunt per module) + inline import types mat de reviewer op HEAD
+(`d388531be`) één component van **189 modules met 7 fileAccess-modules** — gereproduceerd met
+`/tmp/t10b-scc3.mjs` (HEAD: 1 SCC van 189, 6 2-cycli; de 7 fileAccess-modules: `index` (barrel),
+`tauriBackend`, `tauriOpenPath`, `replaceRecords`, `ownFileReplace`, `knownTargetContent`,
+`foreignSourceTarget`). De oude tabelregel "1 fileAccess-module in de mega-SCC" was dus een
+onderschatting.
+
+**Fix (deze round):** de 11 resterende type-only edges naar de barrel in `src/` (10
+`import type`-regels + de inline `import()`) zijn geherpoint naar de leaf `fileAccessTypes.ts` —
+o.a. `state/documentContract.ts:81` (`RecoveryIfcxMark.modelLocation`
+gebruikte inline `import('@/services/fileAccess').FileRef`; nu top-level
+`import type { FileRef } from '@/services/fileAccess/fileAccessTypes'`), plus
+`utils/devOpenLink.ts`, `state/openDocumentFor.ts`, `state/prepareIfcOutput.ts`,
+`state/ifcForeignGuard.ts`, `state/savedLiteralCalendars.ts`, `state/browserSaveNotice.ts`,
+`state/slices/fileSlice/index.ts`, `services/actualAutosave/actualAutoSave.ts`,
+`services/formatRegistry.ts`, `services/ifc/ifcxModelSession.ts` (en 4 inline type-imports in
+`tests/planning/`).
+
+**Hermeting na de fix:** nog steeds 1 SCC van 189 modules met dezelfde 7 fileAccess-modules.
+De overlevende paden zijn **value-edges** vanuit SCC-leden naar de barrel — die kunnen niet naar
+een type-leaf, omdat de runtime-functies zelf in de barrel wonen:
+
+- `state/ifcxGuard:1` (`saveTargetRef`), `state/knownTargetGuard:1` (`knownTargetContent`),
+  `state/ownFileReplace:8` (`replaceHandleWithBytes`, `sourceTargetContent`),
+  `state/slices/fileSlice/shared:1`, `state/slices/fileSlice/exportImport:13`,
+  `state/slices/fileSlice/saveFlow:1` — alle `→ src/services/fileAccess` (VAL)
+- terugweg binnen de component: `fileAccess/index:7 → tauriOpenPath:3 → replaceRecords:12 →
+  recoveryPaths:3 -TYPE→ state/documentContract` (`RecoveryIfcxMark`), en vandaar binnen de
+  189-SCC terug naar de bovenstaande state-modules.
+
+De value-graaf is ondertussen wél een DAG (`verify:cycles`: 0 SCCs) — de cyclus bestaat alleen
+in de volledige (value + type) graaf, via de type-only edge `recoveryPaths → documentContract`.
+
 ## Resterend (gedocumenteerd, expres niet gebroken)
 
-De zes resterende 2-cycli en de 127-mega-SCC delen één inhibitiefactor: **recursieve type-clusters
+De zes resterende 2-cycli en de 189-mega-SCC delen één inhibitiefactor: **recursieve type-clusters
 waarin een type van module A een type van module B nodig heeft en omgekeerd**, zodat elke leaf-tussenlaag
 de cyclus in stand houdt:
 
@@ -100,9 +145,9 @@ de cyclus in stand houdt:
    store-kern is inherent cyclisch op type-niveau (zustand-slices ⇄ AppState). De mega-SCC blijft
   eries via `slices/types ⇄ appStore ⇄ appStoreFactory ⇄ slices` plus de bridges
    `slices/types → services/{mcp/contracts, ifcSchemaQuestion, …}`.
-4. `fileSlice/{index, saveFlow, exportImport}` (3-SCC, `FileSlice`) — `FileSlice` refereert
-   exportImport-types (`ExportResult`, `ExportOptions`, …) en exportImport/saveFlow refereren `FileSlice`;
-   intra-slice, lage urgentie.
+4. `fileSlice/{index, saveFlow, exportImport}` (`FileSlice`; met de gecorrigeerde scanner deel van
+   de 189-mega-SCC) — `FileSlice` refereert exportImport-types (`ExportResult`, `ExportOptions`, …)
+   en exportImport/saveFlow refereren `FileSlice`; intra-slice, lage urgentie.
 
 Aanbeveling voor een volgende batch: de state-hub (`slices/types` als UI-type-hub en `AppState`-compositie)
 is de grootste resterende bron van type-cycli; dat vraagt een aparte ontwerpstap (bv. UI-types naar
@@ -110,13 +155,22 @@ is de grootste resterende bron van type-cycli; dat vraagt een aparte ontwerpstap
 
 ## Verificatie (lokaal, deze worktree)
 
-- SCC-scanner: tabel hierboven (SCCs 9 → 2, 2-cycli 31 → 6, value-SCCs 0 → 0).
+- SCC-scanner (gecorrigeerd, `/tmp/t10b-scc3.mjs`): tabel hierboven (SCCs 8 → 1, 2-cycli 32 → 6,
+  value-SCCs 0 → 0). Round 1: op HEAD (`d388531be`) mat de gecorrigeerde scanner 1 SCC van 189
+  modules met 7 fileAccess-modules (reproductie van de review-meting); na de type-redirect is dat
+  nog 189/7 — de barrel blijft via 6 value-edges vanuit `state/` in de component (zie de round-1
+  sectie); de type-only edges naar de barrel in `src/` gingen van 11 naar 0.
 - `flock npm run verify:cycles` — OK, geen circulaire imports in **1149** modules (baseline: 1148; de 17 nieuwe leaf-modules tellen mee waar ze gebundeld worden).
 - `flock npm run typecheck` — groen (app + tests).
-- `npm run verify:comments` — OK, geen nieuw commentaar in 76 gewijzigde bestanden.
+- Round 1: targeted typecheck van de 15 geraakte bestanden onder flock (tijdelijke tsconfig met
+  `include` = de geraakte bestanden + de ambient `.d.ts` van `src/`, achtereenvolgens voor `src/`
+  en `tests/`) — groen (exit 0).
+- `npm run verify:comments` — OK, geen nieuw commentaar in 87 gewijzigde bestanden ten opzichte van `a070898ce`.
 - `npm run verify:conventions` / `verify:store-boundaries` / `verify:gantt-boundaries` — OK (exit 0).
 - Gerichte planning-checks (alle `EINDOORDEEL planningssuite: GROEN`): `check-document-contract`,
   `check-holidays`, `check-calendar-hours`, `check-ifc-foreign-open`, `check-ifc-own-file-replace`,
   `check-ifc-foreign-target`, `check-ifc-foreign-detached`, `check-ifc-foreign-classify`,
   `check-extension-lifecycle`, `check-cpm-writeback`, `check-ifcx-velden`,
   `check-xer-archive-readmodel`, `check-recorded-times-formats`.
+- Round 1: `check-document-contract`, `check-recovery-ifc-source`, `check-site-storage` opnieuw
+  gedraaid onder flock — alle `EINDOORDEEL planningssuite: GROEN`.
