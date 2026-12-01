@@ -183,6 +183,10 @@ interface WriteContext {
 export interface WriterMergeIds {
   readonly keep: ReadonlyMap<string, number>;
   readonly reuseAuxiliary?: ReadonlyMap<string, number | readonly number[]>;
+  readonly reuseTaskRows?: {
+    readonly properties: ReadonlyMap<string, IfcTaskProperties>;
+    readonly body: (key: string) => string | undefined;
+  };
   readonly firstId: number;
   readonly reserved: ReadonlySet<number>;
   readonly projectSourceId?: number;
@@ -264,6 +268,12 @@ function addLine(ctx: WriteContext, key: string, line: string, baselineGuid?: st
   return id;
 }
 
+function addKeptTaskRow(ctx: WriteContext, key: string): number {
+  const body = ctx.merge?.reuseTaskRows?.body(key);
+  if (!body) throw new Error(`Het bewezen taakrecord ${key} ontbreekt.`);
+  return addLine(ctx, key, body);
+}
+
 export type WriteIFCInput = ImportResult & {
   minuteModelPending?: boolean;
   withheldTaskTimeFields?: Readonly<Record<string, readonly WithheldTaskTimeField[]>>;
@@ -303,7 +313,14 @@ export function writeIfcProjection(input: WriteIFCInput, writtenAt: Date, merge?
   const taskProperties = new Map<string, Map<string, readonly IfcTaskPropertyRecord[]>>();
   const emitted = new Map<string, number | number[]>();
   const { header, lines, idMap, allocationHigh, literalCalendarIds, taskSpans } = writeIfcParts(input, merge, writtenAt, taskProperties, emitted);
-  return { header, lines, idMap, emitted, allocationHigh, footer: IFC_FOOTER, literalCalendarIds, taskSpans, taskProperties };
+  const projected: Map<string, IfcTaskProperties> = merge?.reuseTaskRows ? new Map(taskProperties) : taskProperties;
+  if (merge?.reuseTaskRows) {
+    for (const { id } of input.tasks) {
+      const kept = merge.reuseTaskRows.properties.get(id);
+      if (kept) projected.set(id, kept);
+    }
+  }
+  return { header, lines, idMap, emitted, allocationHigh, footer: IFC_FOOTER, literalCalendarIds, taskSpans, taskProperties: projected };
 }
 
 const IFC_FOOTER = '\nENDSEC;\nEND-ISO-10303-21;\n';
@@ -792,6 +809,16 @@ function emitPerTaskPsets(
 ): void {
   for (const desc of PER_TASK_PSETS) {
     for (const task of tasks) {
+      const kept = ctx.merge?.reuseTaskRows?.properties.get(task.id);
+      if (kept) {
+        const members = kept.get(desc.name);
+        if (members) {
+          for (let i = 0; i < members.length; i++) addKeptTaskRow(ctx, `_prop_${desc.name}_${task.id}_${i}`);
+          addKeptTaskRow(ctx, `_pset_${desc.name}_${task.id}`);
+          addKeptTaskRow(ctx, `_rel_${desc.name}_${task.id}`);
+        }
+        continue;
+      }
       const specs = desc.write(task, {
         atDayEnd: ctx.milestonesAtDayEnd?.has(task.id) === true,
         ...taskRecords.get(task.id),
@@ -1273,14 +1300,16 @@ function writeTask(
   workHoursPerDay: number, customTaskTypeLabel?: string,
   withheld?: readonly WithheldTaskTimeField[],
 ): PerTaskWriteOptions {
-  const projection = projectIfcTaskTime(task, statusDate, workHoursPerDay, ctx.merge?.sourceTaskTimes?.get(task.id), withheld);
-  const taskTimeId = addLine(ctx, `tasktime_${task.id}`, ifcTaskTimeRow(projection.slots));
+  const projection = ctx.merge?.reuseTaskRows?.properties.has(task.id) ? undefined
+    : projectIfcTaskTime(task, statusDate, workHoursPerDay, ctx.merge?.sourceTaskTimes?.get(task.id), withheld);
+  const timeKey = `tasktime_${task.id}`;
+  const taskTimeId = projection ? addLine(ctx, timeKey, ifcTaskTimeRow(projection.slots)) : addKeptTaskRow(ctx, timeKey);
   const taskCtx: TaskWriteCtx = {
     task, ownerHistId, guidArg: ifcStr(objectGuid(ctx, 'task', task.id)), taskTimeId, customTaskTypeLabel,
   };
   addLine(ctx, `task_${task.id}`,
     `IFCTASK(${writeSlots(IFC_TASK_SLOTS, taskCtx)})`);
-  return projection.properties;
+  return projection?.properties ?? {};
 }
 
 export function ifcTaskTimeRow(slots: TaskTimeWriteCtx): string {

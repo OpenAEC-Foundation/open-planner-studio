@@ -6,8 +6,8 @@ import { applyTaskStructure, type TaskStructureEdit } from './mergeEditIntent';
 import { sameNativeLine } from './mergeNativeRename';
 import { renameSourceIndex, type RenameIndex } from './mergeTaskNameVerification';
 import { mergeIdPlan, writerStepIds } from './mergeWriter';
+import { stepIndexForPlacement, type StepPlacement } from './mergeStepLayout';
 import { referenceTargetCheck } from './mergeValidation';
-import { scanForeignStep } from './oldOwnHeader';
 import { isKnownRootType, MAX_STEP_ID, StepIndex } from './stepScanner';
 
 const decode = new TextDecoder('utf-8', { fatal: true });
@@ -40,7 +40,7 @@ function pack(source: Uint8Array, pieces: readonly Piece[]): Uint8Array | undefi
 export async function writeVerifiedTaskStructure(source: IfcSource, cached: RenameIndex, edit: TaskStructureEdit,
   writtenAt = new Date()): Promise<{ prepared: PreparedIfcWrite; index: RenameIndex } | undefined> {
   const layout = cached.taskStructure, recovery = cached.recoveryPlan;
-  if (!layout || !recovery || !source.opened || source.detached || source.sourceSlots?.size || source.unusedKeys?.length
+  if (!layout || !recovery || !cached.taskProperties || !source.opened || source.detached || source.sourceSlots?.size || source.unusedKeys?.length
     || source.renameProof?.sha256 !== source.sha256 || await precomputeSha256(source.bytes) !== source.sha256) return undefined;
   const input = applyTaskStructure(source.opened, edit);
   if (!input) return undefined;
@@ -48,7 +48,15 @@ export async function writeVerifiedTaskStructure(source: IfcSource, cached: Rena
   const idPlan = mergeIdPlan(original, { classes: source.classes, selection: cached.selection }, source.stepIds, input.project.calendarId, source.bytes).plan;
   if (idPlan.projectSourceId !== undefined || idPlan.appSourceId !== undefined) return undefined;
   const originalLines = decode.decode(source.bytes).split('\n');
-  const writer = writeIfcProjection(input, writtenAt, { ...idPlan, reuseAuxiliary: layout.emitted });
+  const writer = writeIfcProjection(input, writtenAt, { ...idPlan, reuseAuxiliary: layout.emitted,
+    reuseTaskRows: { properties: cached.taskProperties, body: key => {
+      const id = layout.emitted.get(key);
+      if (typeof id !== 'number') return undefined;
+      const part = original.chunkOf(String(id));
+      const line = originalLines[part + layout.lineOffset];
+      return part < layout.first || part >= layout.foreignAt || !line?.endsWith(';') ? undefined : line.slice(line.indexOf('=') + 1, -1);
+    } },
+  });
   if (writer.literalCalendarIds.length !== cached.literalCalendarIds.length
     || writer.literalCalendarIds.some((id, i) => id !== cached.literalCalendarIds[i])) return undefined;
 
@@ -66,14 +74,18 @@ export async function writeVerifiedTaskStructure(source: IfcSource, cached: Rena
   if (high >= MAX_STEP_ID) return undefined;
   const remap = (id: number) => newIds.get(id) ?? id;
   const pieces: Piece[] = [];
+  const placements: StepPlacement[] = [];
   let copiedEnd = -1;
+  let length = 0;
   const copy = (start: number, end: number) => {
     if (start === copiedEnd) {
       const piece = pieces[pieces.length - 1];
       piece.bytes = source.bytes.subarray(piece.copiedFrom, end);
     } else pieces.push({ bytes: source.bytes.subarray(start, end), copiedFrom: start });
     copiedEnd = end;
+    length += end - start;
   };
+  for (let i = 0; i < layout.first; i++) placements.push({ original: i, shift: 0 });
   copy(0, original.entityStart(layout.first));
   const changed: number[] = [];
   for (const line of writer.lines) {
@@ -81,18 +93,27 @@ export async function writeVerifiedTaskStructure(source: IfcSource, cached: Rena
     if (part >= layout.first && sameNativeLine(original, part, layout.foreignAt, originalLines[part + layout.lineOffset], line)) {
       const end = original.end(part);
       if (source.bytes[end] !== 10) return undefined;
-      copy(original.entityStart(part), end + 1);
+      const start = original.entityStart(part);
+      placements.push({ original: part, shift: length - start });
+      copy(start, end + 1);
     } else {
       const rewrite = newIds.size ? replaceRefsOutsideText(line, id => newIds.has(id) ? `#${newIds.get(id)}` : undefined) : line;
-      changed.push(remap(Number(key)));
-      pieces.push({ bytes: encode.encode(rewrite + '\n') });
+      const id = remap(Number(key));
+      const bytes = encode.encode(rewrite + '\n');
+      placements.push({ id, start: length - 1, entityStart: length, end: length + bytes.length - 1 });
+      changed.push(id);
+      pieces.push({ bytes });
+      length += bytes.length;
       copiedEnd = -1;
     }
   }
+  const tailShift = length - recovery.ownedEnd;
+  for (let i = layout.foreignAt; i < original.count; i++) placements.push({ original: i, shift: tailShift });
   copy(recovery.ownedEnd, source.bytes.length);
   const bytes = pack(source.bytes, pieces);
   if (!bytes) return undefined;
-  const index = scanForeignStep(bytes);
+  const index = stepIndexForPlacement(bytes, cached.data, placements, cached.data.kind[layout.first]);
+  if (!index) return undefined;
   const foreignAt = layout.first + writer.lines.length;
   if (index.danglingRefCount || index.count - foreignAt !== original.count - layout.foreignAt) return undefined;
   const classes = new Uint8Array(index.count);

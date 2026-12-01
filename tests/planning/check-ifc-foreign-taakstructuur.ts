@@ -21,6 +21,8 @@ const { prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
 const { taskSaveIntent } = await import('@/services/ifc/foreign/mergeEditIntent');
 const { writeVerifiedTaskStructure } = await import('@/services/ifc/foreign/mergeTaskStructureVerification');
 const { readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
+const { scanForeignStep } = await import('@/services/ifc/foreign/oldOwnHeader');
+const { StepIndex, stepIndexData } = await import('@/services/ifc/foreign/stepScanner');
 const { createIfcSaveWorker } = await import('@/services/ifc/saveWorker/ifcSaveWorker');
 const { registerRecoveryFlush } = await import('@/services/recovery/recoveryFlush');
 const { RecoveryDeltaTracker } = await import('@/services/recovery/recoveryDelta');
@@ -82,6 +84,13 @@ for (const scenario of ['toevoegen', 'verwijderen', 'inspringen', 'uitspringen',
   assert.equal(reopened.tasks.length, input.tasks.length);
   assert.deepEqual(reopened.tasks, guardedReopened.tasks);
   assert.deepEqual(reopened.ifcSource?.stepIds, fast!.prepared.source.stepIds);
+  const publicIndex = scanForeignStep(actual), placed = fast!.index.data;
+  const scanned = stepIndexData(publicIndex);
+  for (const key of ['kind', 'start', 'end', 'entStart', 'idNum', 'outOff', 'outTarget', 'outArg', 'inOff', 'inSource', 'inArg'] as const) {
+    assert.deepEqual(placed[key], scanned[key], `${scenario} indexveld ${key}`);
+  }
+  const placedIndex = new StepIndex({ ...placed, bytes: actual });
+  for (let i = 0; i < publicIndex.count; i++) assert.equal(placedIndex.type(i), publicIndex.type(i));
   if (scenario === 'verwijderen') {
     const linked = Object.entries(source.stepIds).find(([id, step]) => id.startsWith('task:') && String(step) === stepTask)![0].slice(5);
     store.getState().deleteTask(linked);

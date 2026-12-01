@@ -229,15 +229,24 @@ async function moveTaskForSave(page, dataset, timeout) {
     const proof = await page.waitForFunction(() => window.__nm.sourceProof, null, { timeout });
     if (!(await proof.jsonValue()).ready) throw new Error('O0 gaf geen bronbewijs');
   }
-  const { taskId, parentId, position } = await page.evaluate(() => {
+  const { taskId, parentId, ancestors, position } = await page.evaluate(() => {
     const { tasks } = window.__OPS__.store.getState();
-    const parent = tasks.find(t => t.childIds.length >= 2);
-    if (!parent) throw new Error('Geen zusterpositie in het meetplan');
-    return { taskId: parent.childIds[1], parentId: parent.id, position: 0 };
+    const byId = new Map(tasks.map(t => [t.id, t]));
+    const parent = byId.get(byId.get('bm-leaf-0')?.parentId);
+    if (!parent || parent.childIds[0] !== 'bm-leaf-0' || parent.childIds.length < 2) throw new Error('Geen zusterpositie naast de eerste meettaak');
+    const ancestors = [];
+    for (let task = parent; task; task = byId.get(task.parentId)) ancestors.unshift(task.id);
+    return { taskId: parent.childIds[1], parentId: parent.id, ancestors, position: 0 };
   });
-  const row = page.locator('[data-task-grid-surface-id="gantt-task-grid"] [data-grid-data-cell="true"]' +
-    '[data-grid-column-id="task.name"][data-grid-row-key="' + taskId + '"]');
-  await row.click();
+  const nameCells = page.locator('[data-task-grid-surface-id="gantt-task-grid"] [data-grid-data-cell="true"][data-grid-column-id="task.name"]');
+  const nameCell = id => nameCells.and(page.locator('[data-grid-row-key="' + id + '"]'));
+  await nameCells.first().click();
+  await page.keyboard.press('Control+Home');
+  for (const id of ancestors) {
+    const disclosure = nameCell(id).locator('button.full-task-grid-disclosure');
+    if (await disclosure.getAttribute('aria-expanded') === 'false') await disclosure.click();
+  }
+  await nameCell(taskId).click();
   await page.keyboard.press('Alt+ArrowUp');
   await page.waitForFunction(({ taskId, parentId, position }) =>
     window.__OPS__.store.getState().tasks.find(t => t.id === parentId)?.childIds[position] === taskId,
