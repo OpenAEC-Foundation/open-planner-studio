@@ -2,7 +2,8 @@ import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { ifcStr } from '../ifcPsets';
 import { ifcSlotText, readIndexedIfcEntity } from '../ifcReader';
 import { IFC_TASK_SLOTS, TASK_SLOT, TASKTIME_SLOT } from '../ifcTaskSlots';
-import { ifcObjectSeed, type WriteIFCInput } from '../ifcWriter';
+import { ifcDateTime, ifcObjectSeed, type WriteIFCInput } from '../ifcWriter';
+import { WORK_CONTROL_ARITY, WORK_CONTROL_SLOT } from '../ifcWorkControlSlots';
 import type { StepEntity } from '../stepFileGrammar';
 import { hasOwnOrigin, type Classification } from './classify';
 import type { IfcSource, PreparedIfcWrite } from './ifcSource';
@@ -18,7 +19,7 @@ interface RenamedPiece extends StepSlotRewrite {
 }
 
 function renamePieces(source: IfcSource, index: StepIndex, classification: Classification, input: WriteIFCInput,
-  timestamp: number): RenamedPiece[] | undefined {
+  writtenAt: Date): RenamedPiece[] | undefined {
   if (!source.opened) return undefined;
   const edits = describeIfcEdits(source.opened, input);
   const [edit] = edits;
@@ -63,11 +64,21 @@ function renamePieces(source: IfcSource, index: StepIndex, classification: Class
   if (!own(owner, 'IFCOWNERHISTORY')) return undefined;
   const ownerArgs = index.argTokens(owner);
   if (ownerArgs?.length !== 8 || ownerArgs[3] !== '.NOCHANGE.' || !/^\d+$/.test(ownerArgs[7])) return undefined;
-  const clock = String(timestamp);
+  const clock = String(Math.floor(writtenAt.getTime() / 1000));
   if (ownerArgs[7] !== clock) {
     const rewrite = stepSlotRewrite(source.bytes, index, owner, 7, ownerArgs[7], clock);
     if (!rewrite) return undefined;
     pieces.push(rewrite);
+    const { workPlan, liveSchedules } = classification.selection;
+    if (liveSchedules.length !== 1 || !own(workPlan, 'IFCWORKPLAN') || !own(liveSchedules[0], 'IFCWORKSCHEDULE')) return undefined;
+    const previousDate = new Date(Number(ownerArgs[7]) * 1000).toISOString().split('.')[0];
+    const writeDate = writtenAt.toISOString().split('.')[0];
+    for (const control of [workPlan, liveSchedules[0]]) {
+      if (index.argCount(control) !== WORK_CONTROL_ARITY || index.refAt(control, WORK_CONTROL_SLOT.ownerHistory) !== owner) return undefined;
+      const rewrite = stepSlotRewrite(source.bytes, index, control, WORK_CONTROL_SLOT.creationDate, ifcDateTime(previousDate), ifcDateTime(writeDate));
+      if (!rewrite) return undefined;
+      pieces.push({ ...rewrite, value: writeDate });
+    }
   }
   return pieces.sort((a, b) => a.start - b.start);
 }
@@ -107,7 +118,7 @@ export async function verifyTaskRename(source: IfcSource, index: StepIndex, clas
   if (source.renameProof?.version !== 1 || source.renameProof.sha256 !== source.sha256 || source.detached
     || Object.keys(stepIds).length !== Object.keys(source.stepIds).length
     || Object.entries(stepIds).some(([seed, id]) => source.stepIds[seed] !== id)) return undefined;
-  const pieces = renamePieces(source, index, classification, input, Math.floor(writtenAt.getTime() / 1000));
+  const pieces = renamePieces(source, index, classification, input, writtenAt);
   if (!pieces || !preservesTaskNameRanges(source.bytes, bytes, pieces) || await precomputeSha256(source.bytes) !== source.sha256) return undefined;
   const offset = (at: number): number => {
     let translated = at;

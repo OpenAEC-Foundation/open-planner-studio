@@ -250,7 +250,7 @@ export function resultFits(job: IfcSaveJob, result: unknown): result is IfcSaveR
     && isRecord(source.stepIds) && Array.isArray(source.foreignMembers) && isElementLinkMap(source.elementLinks)
     && (source.foreign === true ? isSourceSlots(source.sourceSlots) : source.sourceSlots === undefined)
     && (source.detached === undefined || (source.foreign === true && isDetached(source.detached, isSourceSlots)))
-    && (source.renameProof === undefined || (job.checkRename && isRecord(source.renameProof) && source.renameProof.version === 1
+    && (source.renameProof === undefined || (job.checkRename === true && isRecord(source.renameProof) && source.renameProof.version === 1
       && source.renameProof.sha256 === sha256 && (source.renameProof.checked === 'full' || source.renameProof.checked === 'rename')))
     && typeof source.foreign === 'boolean'
     && typeof source.foreignObjectCount === 'number' && typeof source.buildingModel === 'boolean'
