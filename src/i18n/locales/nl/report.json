@@ -201,7 +201,8 @@
       "taskSourceAll": "Alle taken",
       "taskSourceView": "Zoals de weergave",
       "taskSourceViewText": "Met het filter van je huidige Gantt-diagram.",
-      "taskSourceLayout": "Layout: {{name}}"
+      "taskSourceLayout": "Layout: {{name}}",
+      "taskSourceLayoutUnresolved": "Layout (nog niet gelezen)"
     },
     "periodPresets": {
       "nextWeek": "Volgende week",
@@ -428,7 +429,9 @@
     },
     "taskSource": {
       "noteView": "{{shown}} van {{total}} activiteiten, gefilterd zoals de weergave.",
-      "noteLayout": "{{shown}} van {{total}} activiteiten, gefilterd met de layout ‘{{name}}’."
+      "noteLayout": "{{shown}} van {{total}} activiteiten, gefilterd met de layout ‘{{name}}’.",
+      "held_loading": "De layout van dit rapport wordt nog gelezen. Het rapport en de PDF volgen zodra het filter bekend is.",
+      "held_unreadable": "De layouts konden niet worden gelezen, dus het filter van dit rapport is onbekend. Kies bij Taken: Alle taken of een andere bron, of open het rapport later opnieuw."
     }
   },
   "reportFontFamily": {

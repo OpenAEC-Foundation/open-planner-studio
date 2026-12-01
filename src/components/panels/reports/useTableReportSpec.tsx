@@ -30,7 +30,8 @@ import {
   narrowReportContext, scopedActivityCounts,
 } from '@/engine/reports';
 import type { CurveChartSpec } from '@/services/pdf/pdfCurveChart';
-import { useTableReportTaskScope, type TableReportScopeLabel } from './useTableReportTaskScope';
+import type { TableReportTaskScope } from './useTableReportTaskScope';
+import { scopeNoteCountOptions, type TableReportScopeLabel } from './tableReportScope';
 import { REPORT_COLORS, section, type ReportColumn, type ReportSummaryItem, type TableReportSpec } from './tableReportSpec';
 
 type T = TFunction<'report'>;
@@ -142,9 +143,9 @@ function commonNotes(t: T, dd: DD, ctx: ReportContext, stale: boolean, statusDat
   return notes;
 }
 
-function scopeNote(t: T, reportType: ReportType, ctx: ReportContext, label: TableReportScopeLabel | null): string | null {
+function scopeNote(t: T, reportType: ReportType, options: TableReportOptions, ctx: ReportContext, label: TableReportScopeLabel | null): string | null {
   if (!label || !ctx.scope) return null;
-  const counts = scopedActivityCounts(ctx, { includeHammocks: reportType === 'resourceAssignments' });
+  const counts = scopedActivityCounts(ctx, scopeNoteCountOptions(reportType, options));
   return label.kind === 'view'
     ? t('tableReports.taskSource.noteView', counts)
     : t('tableReports.taskSource.noteLayout', { ...counts, name: label.name });
@@ -590,7 +591,7 @@ function buildWbsSummary(ctx: ReportContext, o: TableReportOptions, t: T, dd: DD
   };
 }
 
-export function useTableReportSpec(reportType: ReportType, options: TableReportOptions): TableReportSpec | null {
+export function useTableReportSpec(reportType: ReportType, options: TableReportOptions, scope: TableReportTaskScope): TableReportSpec | null {
   const { t, i18n } = useTranslation('report');
   const { t: tCommon } = useTranslation('common');
   const dates = useDisplayDate();
@@ -613,7 +614,6 @@ export function useTableReportSpec(reportType: ReportType, options: TableReportO
     };
   }, [dates, locale, hourSuffix, ctx, tCommon, durationDisplay]);
   const datesAsRecorded = useAppStore(s => s.datesAsRecorded);
-  const scope = useTableReportTaskScope(reportType, options);
   const scoped = useMemo(() => narrowReportContext(ctx, scope.filter, scope.viewCtx), [ctx, scope.filter, scope.viewCtx]);
   return useMemo(() => {
     if (!isTableReportType(reportType)) return null;
@@ -632,7 +632,7 @@ export function useTableReportSpec(reportType: ReportType, options: TableReportO
     };
     const spec = build();
     if (!spec) return spec;
-    const filterNote = scopeNote(t, reportType, scoped, scope.label);
+    const filterNote = scopeNote(t, reportType, options, scoped, scope.label);
     if (filterNote) spec.notes = [filterNote, ...spec.notes];
     if (datesAsRecorded) spec.notes = [t('tableReports.recordedDatesNote'), ...spec.notes];
     return spec;

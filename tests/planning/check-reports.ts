@@ -7,7 +7,8 @@ import {
   remainingDays, resourceBandLabels, taskDepths, taskFinish, taskStart, narrowReportContext, scopedActivityCounts,
 } from '@/engine/reports';
 import type { ViewContext } from '@/engine/view/filterEval';
-import type { FilterNode } from '@/types/view';
+import type { FilterNode, Layout } from '@/types/view';
+import { resolveTableReportScope, scopeNoteCountOptions } from '@/components/panels/reports/tableReportScope';
 import { assignmentCurveState, contouredAssignmentIds } from '@/engine/contour/curveState';
 import { formatReportNumber, formatSignedReportNumber, localizeDecimalPoint } from '@/utils/reportNumber';
 import { layoutRuns, stripBidiControls, type ShapeFontkitFont, type ShapingFonts } from '@/services/pdf/bidiShape';
@@ -604,6 +605,30 @@ eq('scenario: B rest = 6 wd (10 × 60%)', remainingDays(ctx, byId(B)), 6);
     computeCriticalReport(only(named('eq', 'Zijtak')), { nearCriticalDays: 0 }).pathCount, 0);
   eq('1471/review: kritiek pad door de gekozen activiteit telt wel',
     computeCriticalReport(only(named('eq', 'Kritiek')), { nearCriticalDays: 0 }).pathCount, 1);
+
+  for (const includeActivities of [true, false]) {
+    const opts = { ...DEFAULT_TABLE_REPORT_OPTIONS, wbsSummaryIncludeActivities: includeActivities };
+    const wbsH = computeWbsSummary(hamer, { maxLevel: 0, includeActivities });
+    const tableCount = includeActivities ? wbsH.counts.activities : wbsH.rows.find(row => row.taskId === 'P')!.counts.total;
+    eq(`1471/review2: WBS-melding telt de hamer zoals de tabel (activiteiten ${includeActivities ? 'aan' : 'uit'})`,
+      [scopedActivityCounts(hamer, scopeNoteCountOptions('wbsSummary', opts)).shown, tableCount], includeActivities ? [1, 1] : [0, 0]);
+  }
+  ok('1471/review2: hamer blijft buiten de gewogen WBS-voortgang', computeWbsSummary(hamer, { maxLevel: 0, includeActivities: true }).rows[0].counts.total === 0);
+}
+
+{
+  const filter: FilterNode = { kind: 'rule', field: { src: 'builtin', key: 'name' }, operator: 'contains', value: 'x' };
+  const lay = (id: string, withFilter: boolean) => ({ id, name: `L ${id}`, ...(withFilter ? { filter } : {}) }) as unknown as Layout;
+  const own = { kind: 'layout', id: 'eigen' } as const;
+  eq('1471/review2: alle taken', resolveTableReportScope({ kind: 'all' }, filter, [], 'loading'), { state: 'all' });
+  eq('1471/review2: weergave zonder filter = alle taken', resolveTableReportScope({ kind: 'view' }, null, [], 'loading'), { state: 'all' });
+  eq('1471/review2: weergave met filter', resolveTableReportScope({ kind: 'view' }, filter, [], 'loading').state, 'filtered');
+  eq('1471/review2: eigen layout tijdens het lezen ⇒ wachten, niet alle taken', resolveTableReportScope(own, null, [], 'loading'), { state: 'held', reason: 'loading' });
+  eq('1471/review2: onleesbare layouts ⇒ blijven wachten', resolveTableReportScope(own, null, [], 'unreadable'), { state: 'held', reason: 'unreadable' });
+  eq('1471/review2: pas na een geslaagde lezing is een ontbrekende layout weg', resolveTableReportScope(own, null, [], 'loaded'), { state: 'gone', layoutId: 'eigen' });
+  eq('1471/review2: gevonden layout met filter, ook tijdens het lezen',
+    resolveTableReportScope(own, null, [lay('eigen', true)], 'loading'), { state: 'filtered', filter, label: { kind: 'layout', name: 'L eigen' } });
+  eq('1471/review2: gevonden layout zonder filter ⇒ weg', resolveTableReportScope(own, null, [lay('eigen', false)], 'loaded').state, 'gone');
 }
 
 {

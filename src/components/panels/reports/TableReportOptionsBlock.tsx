@@ -8,7 +8,7 @@ import {
 import type { ResourceLoadingBucket } from '@/engine/reports';
 import type { ReportFontChoice } from '@/services/pdf/reportFont';
 import { ReportingPeriodField } from './ReportingPeriodField';
-import { useFilterLayouts } from './useTableReportTaskScope';
+import type { ReportLayouts } from '../reportStudio/useReportLayouts';
 import { taskSourceFromKey, taskSourceKey } from '../reportStudio/reportLayouts';
 import { OrientationSelect, PaperSizeSelect, ReportCheckRow, ReportFieldRow, ReportFontSelect, ReportOptionsCard } from './reportFormPrimitives';
 
@@ -22,6 +22,7 @@ interface Props {
   onOrientation: (o: ReportOrientation) => void;
   fontFamily: ReportFontChoice;
   onFontFamily: (font: ReportFontChoice) => void;
+  filterLayouts: ReportLayouts;
 }
 
 const range = (min: number, max: number): number[] => Array.from({ length: max - min + 1 }, (_, i) => min + i);
@@ -59,11 +60,14 @@ function NumberField({ id, value, min, max, onCommit, dataKey }: {
   );
 }
 
-export function TableReportOptionsBlock({ reportType, options, onChange, paperSize, orientation, onPaperSize, onOrientation, fontFamily, onFontFamily }: Props) {
+export function TableReportOptionsBlock({ reportType, options, onChange, paperSize, orientation, onPaperSize, onOrientation, fontFamily, onFontFamily, filterLayouts }: Props) {
   const { t } = useTranslation('report');
   const L = TABLE_REPORT_LIMITS;
-  const { layouts: filterLayouts } = useFilterLayouts();
   const sourceKey = tableReportTaskSourceKey(reportType);
+  const chosen = sourceKey ? options[sourceKey] : null;
+  const unresolvedLayout = chosen?.kind === 'layout' && !filterLayouts.layouts.some(layout => layout.id === chosen.id)
+    ? [{ value: taskSourceKey(chosen), label: t('tableReports.options.taskSourceLayoutUnresolved') }]
+    : [];
 
   const taskSourceRow = sourceKey ? (
     <div className="flex flex-col gap-1 min-w-0">
@@ -77,10 +81,11 @@ export function TableReportOptionsBlock({ reportType, options, onChange, paperSi
         options={[
           { value: 'all', label: t('tableReports.options.taskSourceAll') },
           { value: 'view', label: t('tableReports.options.taskSourceView'), description: t('tableReports.options.taskSourceViewText') },
-          ...filterLayouts.map(layout => ({
+          ...filterLayouts.layouts.map(layout => ({
             value: taskSourceKey({ kind: 'layout', id: layout.id }),
             label: t('tableReports.options.taskSourceLayout', { name: layout.name }),
           })),
+          ...unresolvedLayout,
         ]}
       />
     </div>
