@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import type { HolidayCountry } from '@/types/holiday';
 import { expect, test } from './fixtures/ops';
 import { blocksOf, mspdiWithBlocks, openMspdiAndCalendarDialog } from './fixtures/mspdiBlocks';
 
@@ -579,6 +580,24 @@ test('generatiehint noemt het doeljaar inclusief buffer, niet een verzonnen proj
     await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().calendar.generation?.generatedToYear)).toBe(targetYear);
     expect(await page.evaluate(() => window.__OPS__!.store.getState().project.endDate ?? '')).toBe(endDate);
   }
+
+  const importedHolidays = [{ name: 'Imported holiday', startDate: '2026-03-04', endDate: '2026-03-04' }];
+  await page.evaluate(holidays => {
+    const s = window.__OPS__!.store.getState();
+    s.setCalendar({ ...s.calendar, holidays, generation: {
+      ruleSetId: 'ZZ' as HolidayCountry, generatedFromYear: 2025, generatedToYear: 2026,
+    } });
+    s.setUI({ showCalendarDialog: true });
+  }, importedHolidays);
+  const unknownCalendar = page.locator('[data-ops-calendar-dialog]');
+  await expect(unknownCalendar).toBeVisible();
+  await expect(unknownCalendar.getByRole('button', { name: 'Regenerate', exact: true })).toHaveCount(0);
+  await unknownCalendar.getByRole('button', { name: 'Generate holidays…', exact: true }).click();
+  await expect(unknownCalendar.getByRole('button', { name: 'Generate', exact: true })).toBeDisabled();
+  await unknownCalendar.locator('[data-ops-cal-apply]').click();
+  await expect(unknownCalendar).toHaveCount(0);
+  expect(await page.evaluate(() => window.__OPS__!.store.getState().calendar.holidays)).toEqual(importedHolidays);
+  expect(await page.evaluate(() => window.__OPS__!.store.getState().calendar.generation?.ruleSetId)).toBe('ZZ');
 
   const fixture = await page.evaluate(async () => {
     const modulePath = '/src/engine/calendar/generateCalendarHolidays.ts';

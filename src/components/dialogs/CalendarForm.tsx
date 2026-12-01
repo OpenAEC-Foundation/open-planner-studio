@@ -24,6 +24,7 @@ import {
 import {
   materializeHolidays, computeGenerateSpan, DEFAULT_GEN_PARAMS, type HolidayGenParams,
 } from '@/engine/calendar/generateCalendarHolidays';
+import { isHolidayCountry } from '@/engine/calendar/holidays';
 import { orderedWeekDays } from '@/utils/weekDays';
 import {
   calendarScalarBreakIssue, inferredSimpleBreak, scalarBreakIssue, scalarTimesValid, simpleBreakPatch,
@@ -207,25 +208,29 @@ export function CalendarForm({
       ? { from: draft.generation.generatedFromYear, to: draft.generation.generatedToYear }
       : computeGenerateSpan(new Date().toISOString().slice(0, 10), undefined));
 
-  const needsRegen = !!draft.generation && !!projectYearSpan
-    && (projectYearSpan.from < draft.generation.generatedFromYear
-      || projectYearSpan.to > draft.generation.generatedToYear);
+  const canGenerate = genParams.country === 'none' || isHolidayCountry(genParams.country);
+  const supportedGeneration = draft.generation && isHolidayCountry(draft.generation.ruleSetId)
+    ? draft.generation : undefined;
+  const needsRegen = !!supportedGeneration && !!projectYearSpan
+    && (projectYearSpan.from < supportedGeneration.generatedFromYear
+      || projectYearSpan.to > supportedGeneration.generatedToYear);
 
   const applyGenerator = () => {
+    if (!canGenerate) return;
     const { holidays, generation } = materializeHolidays(genParams, defaultSpan.from, defaultSpan.to);
     onChange({ holidays, generation });
     setShowGenerator(false);
   };
 
   const regenerate = (replacementConfirmed = false) => {
-    if (!draft.generation || !projectYearSpan) return;
+    if (!supportedGeneration || !projectYearSpan) return;
     const params: HolidayGenParams = {
-      country: draft.generation.ruleSetId,
-      region: draft.generation.region,
-      bouwvak: draft.generation.breakChoice ?? 'geen',
+      country: supportedGeneration.ruleSetId,
+      region: supportedGeneration.region,
+      bouwvak: supportedGeneration.breakChoice ?? 'geen',
     };
     if (!replacementConfirmed) {
-      const { generatedFromYear: from, generatedToYear: to } = draft.generation;
+      const { generatedFromYear: from, generatedToYear: to } = supportedGeneration;
       const validYears = Number.isInteger(from) && Number.isInteger(to) && from >= 1000 && to <= 9999 && from <= to;
       if (!validYears || holidayListSignature(draft.holidays) !== holidayListSignature(materializeHolidays(params, from, to).holidays)) {
         setConfirmRegeneration(true);
@@ -688,8 +693,8 @@ export function CalendarForm({
             <div className="flex items-center gap-2 !text-body text-text-secondary">
               <span>
                 {tCommon('calendar.regen.hint', {
-                  from: draft.generation!.generatedFromYear,
-                  to: draft.generation!.generatedToYear,
+                  from: supportedGeneration.generatedFromYear,
+                  to: supportedGeneration.generatedToYear,
                   year: projectYearSpan!.to,
                 })}
               </span>
@@ -712,7 +717,7 @@ export function CalendarForm({
               <button onClick={() => setShowGenerator(false)} className="btn btn--sm btn--secondary">
                 {tCommon('calendar.generate.cancel')}
               </button>
-              <button onClick={applyGenerator} className="btn btn--sm btn--primary">
+              <button onClick={applyGenerator} disabled={!canGenerate} className="btn btn--sm btn--primary">
                 {tCommon('calendar.generate.apply')}
               </button>
             </div>

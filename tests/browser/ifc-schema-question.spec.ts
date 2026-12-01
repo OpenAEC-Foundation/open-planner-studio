@@ -20,7 +20,7 @@ const SHOTS = process.env.OPS_IFC_SCHEMA_SHOTS;
 const OLD_OPS_FILE = readFileSync(join(process.cwd(), 'tests/planning/fixtures/ifc-arity-oude-writer.ifc'), 'utf8');
 const IFC4_FILE = Buffer.from(OLD_OPS_FILE.replace("FILE_SCHEMA(('IFC4X3'));", "FILE_SCHEMA(('IFC4'));"));
 
-const question = (page: Page) => page.locator('[data-ops-ifc-schema-question]');
+const question = (page: Page) => page.getByRole('dialog', { name: /^(Which IFC schema to save in|In welk IFC-schema opslaan)\?$/ });
 const state = (page: Page) => page.evaluate(() => {
   const s = window.__OPS__!.store.getState();
   return {

@@ -1,4 +1,4 @@
-import { useCallback, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { useCallback, useId, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { Dialog, DialogHeader } from '@/components/common/Dialog';
 
 export interface PendingQuestionButton {
@@ -39,6 +39,7 @@ export function PendingQuestionDialog({
   footerClassName = 'flex justify-end gap-2 px-4 py-3 border-t border-border',
   footerAside, buttonsWrapperClassName, blockFileShortcuts = false,
 }: PendingQuestionDialogProps) {
+  const titleId = useId();
   const focusInitial = useCallback(() => initialFocusRef?.current ?? null, [initialFocusRef]);
   const stopFileShortcuts = (e: KeyboardEvent) => {
     if ((e.ctrlKey || e.metaKey) && ['s', 'o'].includes(e.key.toLowerCase())) {
@@ -69,9 +70,9 @@ export function PendingQuestionDialog({
       overlayClassName={overlayClassName}
       stopBackdropPropagation={stopBackdropPropagation}
       panelClassName={`bg-surface border border-border rounded-[14px] shadow-[var(--shadow-pop)] ${panelSizeClassName} flex flex-col overflow-hidden`}
-      panelProps={{ ...panelProps, ...(blockFileShortcuts ? { onKeyDown: stopFileShortcuts } : {}) }}
+      panelProps={{ 'aria-labelledby': titleId, ...panelProps, ...(blockFileShortcuts ? { onKeyDown: stopFileShortcuts } : {}) }}
     >
-      <DialogHeader title={title} onClose={onCancel} />
+      <DialogHeader titleId={titleId} title={title} onClose={onCancel} />
       <div className={bodyClassName}>{children}</div>
       <div className={footerClassName}>
         {footerAside}
