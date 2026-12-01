@@ -1,6 +1,7 @@
 import { encodeStepText } from '../ifcPsets';
 import { decodeStepText } from '../stepText';
 import { stepStringEnd, unescapeStepQuotes } from '../stepLexical';
+import { stepFileGrammar } from '../stepFileGrammar';
 
 function mapStrings(text: string, literalSource: boolean, segmentOf: (raw: string) => string | undefined): string | undefined {
   let out = '';
@@ -24,10 +25,15 @@ export function escapedStepForm(literalText: string): string {
   return mapStrings(literalText, true, raw => `'${encodeStepText(raw)}'`) ?? literalText;
 }
 
-export function literalStepForm(escapedText: string): string | undefined {
+export function literalStepForm(escapedText: string, fileLiteral: boolean): string | undefined {
   return mapStrings(escapedText, false, raw => {
     const segment = `'${raw.replace(/'/g, "''")}'`;
     const end = segment.length - 1;
-    return stepStringEnd(segment, 0, false) === end && stepStringEnd(segment, 0, true) === end ? segment : undefined;
+    return stepStringEnd(segment, 0, true) === end && (fileLiteral || stepStringEnd(segment, 0, false) === end) ? segment : undefined;
   });
+}
+
+export function fileReadsLiteral(bytes: Uint8Array): boolean {
+  const grammar = stepFileGrammar(new TextDecoder().decode(bytes));
+  return grammar.failed || grammar.literalStrings;
 }

@@ -44,7 +44,7 @@ import { decodeStepText } from '../stepText';
 import { workCalendarSlots } from '../ifcWorkControlSlots';
 import { relationRoles, slotTableNamed, slotTableOf } from '../ifcSlotTables';
 import { classify, REGISTER_PSET_NAMES, type Classification } from './classify';
-import { escapedStepForm, literalStepForm } from './textForm';
+import { escapedStepForm, fileReadsLiteral, literalStepForm } from './textForm';
 import { DURATION_SLOT_LABEL, durationForm } from './durationForms';
 import { assumedRowGuid, orphanRowsWithoutId, sourceFormProblems, sourceFormWhereUnchanged, withOrphanRowGuids } from './sourceForm';
 import {
@@ -202,7 +202,7 @@ function dropReleased(lines: readonly OwnLine[], byId: ReadonlyMap<number, OwnLi
 }
 
 function carryHistory(index: StepIndex, ids: MergeIdPlan, lines: OwnLine[], byId: Map<number, OwnLine>, owner: number | undefined,
-  sourceOf: ReadonlyMap<number, number>, stayOwn: Set<number>): void {
+  sourceOf: ReadonlyMap<number, number>, stayOwn: Set<number>, fileLiteral: boolean): void {
   const history = ids.carriedHistory;
   if (history === undefined) return;
   const historyRef = `#${index.id(history)}`;
@@ -211,7 +211,7 @@ function carryHistory(index: StepIndex, ids: MergeIdPlan, lines: OwnLine[], byId
       if (line.drop || !isRootLine(line) || refOf(line.args[1]) !== owner) continue;
       const s = sourceOf.get(line.id);
       if (s === undefined || index.refAt(s, 1) !== history || stayOwn.has(s)) continue;
-      if (!literalSafe(line, byId)) {
+      if (!literalSafe(line, byId, fileLiteral)) {
         stayOwn.add(s);
         continue;
       }
@@ -232,12 +232,12 @@ function carryHistory(index: StepIndex, ids: MergeIdPlan, lines: OwnLine[], byId
   if (owner !== undefined) dropReleased(lines, byId, [owner], ids.reserved);
 }
 
-function literalSafe(root: OwnLine, byId: ReadonlyMap<number, OwnLine>): boolean {
+function literalSafe(root: OwnLine, byId: ReadonlyMap<number, OwnLine>, fileLiteral: boolean): boolean {
   const seen = new Set<number>();
   const safe = (line: OwnLine, depth: number): boolean => {
     if (seen.has(line.id)) return true;
     seen.add(line.id);
-    if (literalStepForm(line.text) === undefined) return false;
+    if (literalStepForm(line.text, fileLiteral) === undefined) return false;
     if (depth === 3) return true;
     return refsInText(line.text).every(id => {
       const next = byId.get(id);
@@ -251,13 +251,14 @@ function literalSafe(root: OwnLine, byId: ReadonlyMap<number, OwnLine>): boolean
 function withLiteralText(bytes: Uint8Array, lines: readonly OutLine[], textOf: (line: OutLine) => string,
   reassemble: (text: (line: OutLine) => string) => Uint8Array): Uint8Array {
   const out = scanForeignStep(bytes);
+  const fileLiteral = fileReadsLiteral(bytes);
   const literal = new Map<number, string>();
   const cases: MergePhase2Case[] = [];
   for (const line of lines) {
     const c = out.chunkOf(String(line.id));
     if (c < 0 || !out.literalText(c)) continue;
     const text = textOf(line);
-    const form = literalStepForm(text);
+    const form = literalStepForm(text, fileLiteral);
     if (form === undefined) {
       cases.push({ kind: 'uitvoer-controle', sourceId: line.id, detail: `${line.type} #${line.id} hangt aan een OPS ${OPS_LEGACY_LITERAL_APP_VERSION}-history, `
         + 'maar draagt een tekst die geen letterlijke vorm heeft; de merge had dit stuk op de eigen owner history moeten laten' });
@@ -470,9 +471,17 @@ export function mergeIdPlan(index: StepIndex, cls: Classification, stepIds: Read
   let carriedHistory = -1;
   const historyChain: number[] = [];
   const workPlan = cls.selection.workPlan;
-  const planHistory = workPlan >= 0 ? index.refAt(workPlan, 1) : -1;
-  if (planHistory >= 0 && index.isEntity(planHistory) && index.type(planHistory) === 'IFCOWNERHISTORY' && isP(planHistory)
-    && recordsChange(index.argTokens(planHistory) ?? [])) {
+  const recordedHistory = (h: number): boolean => h >= 0 && index.isEntity(h) && index.type(h) === 'IFCOWNERHISTORY' && isP(h)
+    && recordsChange(index.argTokens(h) ?? []);
+  const workPlanHistory = workPlan >= 0 ? index.refAt(workPlan, 1) : -1;
+  const recordedElsewhere = new Set<number>();
+  if (workPlan >= 0 && !recordedHistory(workPlanHistory)) {
+    for (let i = 0; i < n; i++) {
+      if (index.isEntity(i) && isP(i) && recordedHistory(index.refAt(i, 1))) recordedElsewhere.add(index.refAt(i, 1));
+    }
+  }
+  const planHistory = recordedElsewhere.size === 1 ? [...recordedElsewhere][0] : workPlanHistory;
+  if (recordedHistory(planHistory)) {
     carriedHistory = planHistory;
     const replacedOwner = appDuplicate !== undefined && index.refAt(planHistory, 1) === appDuplicate.duplicate;
     const seen = new Set<number>();
@@ -1125,8 +1134,9 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   if (ids.carriedHistory !== undefined) {
     const sources = pairedSources(lossInput);
     const stayOwn = new Set<number>();
-    carryHistory(index, ids, lines, byId, owner, sources.o1, stayOwn);
-    carryHistory(index, ids, built0.lines, built0.byId, built0.owner, sources.o0, stayOwn);
+    const fileLiteral = fileReadsLiteral(source.bytes);
+    carryHistory(index, ids, lines, byId, owner, sources.o1, stayOwn, fileLiteral);
+    carryHistory(index, ids, built0.lines, built0.byId, built0.owner, sources.o0, stayOwn, fileLiteral);
     lossInput = { ...lossInput, o0: built0.lines.filter(l => !l.drop), o1: lines.filter(l => !l.drop),
       ...(stayOwn.size > 0 ? { ownHistoryKept: { history: ids.carriedHistory, chunks: stayOwn } } : {}) };
     emitted.clear();

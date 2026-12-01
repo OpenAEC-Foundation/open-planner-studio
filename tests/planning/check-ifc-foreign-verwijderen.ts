@@ -582,6 +582,34 @@ await check('OPS 0.1 (regel C\'): een tekst die op \\S\\ eindigt, heeft geen let
   }
 });
 
+await check('een omschrijving die op \\S\\ eindigt: opslaan, heropenen en twee keer opnieuw opslaan, met de vastgelegde history #9282 behouden', async () => {
+  const cases: [string, string, boolean][] = [
+    ['OWNING_BEWAARD_01, het bestand lext letterlijk', OWNING_BEWAARD_01, true],
+    ['PLANNING_01, het werkplan gaat naar de eigen history', PLANNING_01, false],
+  ];
+  for (const [label, bron, werkplanBlijft] of cases) {
+    const opened = await openInStore(encode(bron));
+    const source = opened.store.getState().ifcSource!;
+    const tekst = opened.store.getState().resources.find(r => r.name === 'Masonry crew')!.description;
+    opened.store.getState().setProject({ description: 'd\\S\\' });
+    let vorige = source.bytes;
+    for (const ronde of [1, 2, 3]) {
+      if (ronde > 1) opened.store.getState().setProject({ name: `Opslag ${ronde}` });
+      const prepared = await saveLater(opened, PLUS_30_DAGEN);
+      assert.equal(lineOf(prepared.bytes, 9282), lineOf(source.bytes, 9282), `${label}, opslag ${ronde}: #9282 is byte-gelijk aan de bron`);
+      assert.equal(historyRefOf(prepared.bytes, 109), 9282, `${label}, opslag ${ronde}: de resource houdt #9282`);
+      assert.equal(historyRefOf(prepared.bytes, 42) === 9282, werkplanBlijft, `${label}, opslag ${ronde}: het werkplan ${werkplanBlijft ? 'houdt' : 'verlaat'} #9282`);
+      assert.deepEqual(mergeProblems(vorige, prepared.bytes), []);
+      const reopened = await openForeign(prepared.bytes);
+      assert.equal(reopened.project.description, 'd\\S\\', `${label}, opslag ${ronde}: de omschrijving leest terug`);
+      assert.equal(reopened.resources.find(r => r.name === 'Masonry crew')?.description, tekst, `${label}, opslag ${ronde}: de resource-tekst leest identiek terug`);
+      if (ronde > 1) assert.equal(reopened.project.name, `Opslag ${ronde}`, `${label}, opslag ${ronde}: de bewerking leest terug`);
+      reopenedAfter(opened, prepared);
+      vorige = prepared.bytes;
+    }
+  }
+});
+
 const HISTORISCHE_NAAM_01 = PLANNING_01
   .replace("#9277=IFCPERSON($,'Contractor',$,$,$,$,$,$);", "#9277=IFCPERSON($,'Historic \\X2\\2014\\X0\\ Contractor',$,$,$,$,$,$);")
   .replace("#9285=IFCPROPERTYSINGLEVALUE('Author',$,IFCTEXT('Contractor'),$);", "#9285=IFCPROPERTYSINGLEVALUE('Author',$,IFCTEXT('Historic \\X2\\2014\\X0\\ Contractor'),$);");
