@@ -105,3 +105,11 @@ Voorbeeld van de vergelde regel (library, voor = na):
 
 `tests/mcp/realApp/run.sh:33-36` bevat nog een los define-blok met dezelfde waarden — die file
 hoort niet bij de drie run.sh's uit scan-item 9 en is bewust buiten scope gelaten.
+
+## Packaging meegenomen (CI-feedback)
+
+De headless-API-container kopieert `scripts/` selectief: `headless/server/Dockerfile` kopieert
+nu ook `scripts/lib/esbuild-node-defines.mjs` (build-core.mjs importeert het), `.dockerignore`
+heeft daarvoor een eigen `!`-regel, en de padfilters van `.github/workflows/headless-api.yml` en
+`.github/workflows/mcpb.yml` kennen het nieuwe lib-bestand nu ook (anders triggeren wijzigingen
+daaraan de headless/mcpb-workflows niet opnieuw).
