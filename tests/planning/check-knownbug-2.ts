@@ -1,5 +1,6 @@
 // Deelgevallen van knownbug 2: werkelijke minuten en speling op gesplitste werkdagen.
 // De oorspronkelijke fixture is onbekend; dit sluit de melding niet uit.
+import { checkVoltooid } from './checkKit';
 import { CPMSolver } from '@/engine/scheduler/CPMSolver';
 import { builtInProfile, effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
@@ -22,4 +23,6 @@ for(const profile of ['ops','p6','msproject'] as const) for(const mins of [240,4
  if(JSON.stringify(got)!==JSON.stringify(expected) || aResult.tf!==0 || bResult.tf!==0){errors++;console.error('XX',JSON.stringify({profile,mins,got,expected,A:aResult,B:bResult}));}
 }
 
-console.log(`Knownbug 2 deelgevallen: ${errors} fouten`); process.exitCode=errors?1:0;
+console.log(`Knownbug 2 deelgevallen: ${errors} fouten`);
+if (errors) process.exitCode = 1;
+else checkVoltooid();
