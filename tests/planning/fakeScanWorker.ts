@@ -4,6 +4,7 @@
 // van elk verzoek via `structuredClone`, elk antwoord als eigen taak met `transfer`, en na het stoppen geen luisteraar
 // meer. De modi zetten daar een storing omheen.
 import { createForeignScanHandler, type ForeignScanWorkerRequest, type ForeignScanWorkerResponse } from '@/services/ifc/foreign/foreignScanHandler';
+import { scanForeignToOpen } from '@/services/ifc/foreign/foreignScan';
 import type { ForeignScanWorker } from '@/services/ifc/foreign/foreignScanRunner';
 
 /**
@@ -35,9 +36,10 @@ export interface FakeScanWorkerStats {
 
 export const fakeScanWorkerStats = (): FakeScanWorkerStats => ({ workers: 0, classify: 0, pushes: 0, steps: 0, terminated: 0, ignored: 0 });
 
-export function fakeScanWorker(mode: FakeScanWorkerMode, stats: FakeScanWorkerStats = fakeScanWorkerStats()): ForeignScanWorker {
+export function fakeScanWorker(mode: FakeScanWorkerMode, stats: FakeScanWorkerStats = fakeScanWorkerStats(), compareOpen = false): ForeignScanWorker {
   stats.workers++;
   let requests = 0;
+  let withMergeIndex = false;
   const w: ForeignScanWorker = {
     onmessage: null, onerror: null, onmessageerror: null,
     terminate: () => { stats.terminated++; },
@@ -57,7 +59,7 @@ export function fakeScanWorker(mode: FakeScanWorkerMode, stats: FakeScanWorkerSt
     }
     // Elk antwoord een eigen taak, zoals tussen threads.
     setTimeout(() => deliver(data, transfer), 0);
-  });
+  }, compareOpen ? bytes => scanForeignToOpen(bytes, withMergeIndex) : undefined);
   (w as { postMessage: (msg: ForeignScanWorkerRequest) => void }).postMessage = (msg) => {
     requests++;
     if ('bytes' in msg) stats.classify++;
@@ -74,6 +76,7 @@ export function fakeScanWorker(mode: FakeScanWorkerMode, stats: FakeScanWorkerSt
         if (mode === 'indeling') setTimeout(() => deliver({ id: copy.id, error: 'indeling faalt' }), 0);
         return;
       }
+      withMergeIndex = compareOpen && 'bytes' in copy && copy.withMergeIndex === true;
       handle(copy);
     }, mode === 'laat' ? LATE_MS : 0);
   };
