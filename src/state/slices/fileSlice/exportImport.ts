@@ -38,6 +38,7 @@ import {
 import { askPlanOnly, type PlanOnlyConfirmation } from '@/services/ifc/planOnlyQuestion';
 import { foreignSourceMarkFor, foreignSourceMarkFromRecord } from '@/services/ifc/foreign/foreignSourceMark';
 import { hasBuildingModel, hasForeignContent, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
+import { warmScanWorkerWhileChoosing } from '@/services/ifc/foreign/foreignScanRunner';
 import { notifyForeignChangesWritten } from '../../foreignChangesWrittenNotice';
 import { minuteModelTransition, minuteModelNotice, recordMinuteModelTransition, type MinuteModelTransition } from '../../minuteModelTransition';
 import { captureRecordedDates } from '@/engine/scheduler/recordedDates';
@@ -530,6 +531,35 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
     offerFormatNotice(opened.name, opened.content);
   };
 
+  const chooseAndOpenFile = async (labels?: ImportLabels) => {
+    let opened: OpenedFile | null;
+    let readOptions: FormatReadOptions = {};
+    const found: { lookup: OpenLookup | null } = { lookup: null };
+    try {
+      if (siteStorageAvailable()) {
+        const extensions = [...new Set(openDialogFilters(formatReadOptions()).flatMap((filter) => filter.extensions))];
+        const choice = await askSiteOpen({ extensions });
+        if (!choice) return;
+        if (choice.kind === 'site') {
+          await openSiteChoice(choice, labels);
+          return;
+        }
+      }
+      readOptions = formatReadOptions();
+      opened = await openFileDialog(openDialogFilters(readOptions), {
+        binaryExtensions: binaryExtensions(readOptions),
+        ...(readOptions.ifcBytes || readOptions.ifcx ? { beforeRead: (ref: Extract<FileRef, { kind: 'handle' }>) => {
+          if (looksUpOpenTab(readOptions, ref.handle.name)) found.lookup = startOpenLookup(get(), ref);
+        } } : {}),
+      });
+    } catch (err) {
+      console.error('Failed to open file:', err);
+      for (const notice of openFailureNotices(err)) get().notify(notice);
+      return;
+    }
+    if (opened) await get().openOpenedFile(opened, labels, { lookup: found.lookup });
+  };
+
   const readLocalRef = async (
     ref: Exclude<FileRef, { kind: 'site' }>, name: string, readOptions: FormatReadOptions,
   ): Promise<OpenedFile | null> => {
@@ -851,32 +881,12 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
 
     openFile: async (labels) => {
       if (siteQuestionOpen()) return;
-      let opened: OpenedFile | null;
-      let readOptions: FormatReadOptions = {};
-      const found: { lookup: OpenLookup | null } = { lookup: null };
+      const releaseWarmScan = formatReadOptions().ifcBytes ? warmScanWorkerWhileChoosing() : () => {};
       try {
-        if (siteStorageAvailable()) {
-          const extensions = [...new Set(openDialogFilters(formatReadOptions()).flatMap((filter) => filter.extensions))];
-          const choice = await askSiteOpen({ extensions });
-          if (!choice) return;
-          if (choice.kind === 'site') {
-            await openSiteChoice(choice, labels);
-            return;
-          }
-        }
-        readOptions = formatReadOptions();
-        opened = await openFileDialog(openDialogFilters(readOptions), {
-          binaryExtensions: binaryExtensions(readOptions),
-          ...(readOptions.ifcBytes || readOptions.ifcx ? { beforeRead: (ref: Extract<FileRef, { kind: 'handle' }>) => {
-            if (looksUpOpenTab(readOptions, ref.handle.name)) found.lookup = startOpenLookup(get(), ref);
-          } } : {}),
-        });
-      } catch (err) {
-        console.error('Failed to open file:', err);
-        for (const notice of openFailureNotices(err)) get().notify(notice);
-        return;
+        await chooseAndOpenFile(labels);
+      } finally {
+        releaseWarmScan();
       }
-      if (opened) await get().openOpenedFile(opened, labels, { lookup: found.lookup });
     },
 
     openOpenedFile: async (opened, labels, options) => {

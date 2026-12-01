@@ -30,6 +30,7 @@ export interface ForeignScanRunOptions {
   /** Na de startbevestiging, zonder antwoord op een verzoek binnen deze tijd: synchrone terugval. Standaard 120 s (300 MB
    *  kost in de meting ongeveer 6 s). */
   timeoutMs?: number;
+  onStarted?: () => void;
 }
 
 /**
@@ -59,6 +60,38 @@ function defaultCreateWorker(): ForeignScanWorker | null {
   return new Worker(new URL('./foreignScan.worker.ts', import.meta.url), { type: 'module' });
 }
 
+let spare: ForeignScanWorker | null = null;
+
+export function warmScanWorkerWhileChoosing(create: () => ForeignScanWorker | null = defaultCreateWorker): () => void {
+  if (!spare) {
+    try {
+      spare = create();
+    } catch {
+      spare = null;
+    }
+    const warming = spare;
+    if (warming) warming.onerror = (event) => {
+      event.preventDefault();
+      if (spare === warming) spare = null;
+      warming.terminate();
+    };
+  }
+  const mine = spare;
+  return () => {
+    if (!mine || spare !== mine) return;
+    spare = null;
+    mine.terminate();
+  };
+}
+
+function takeScanWorker(): ForeignScanWorker | null {
+  const warm = spare;
+  spare = null;
+  if (!warm) return defaultCreateWorker();
+  warm.onerror = null;
+  return warm;
+}
+
 const hasForeignPart = (outcome: ForeignScanResult) => outcome.counts.C + outcome.counts.A + outcome.counts.V > 0;
 
 const isOpenedScan = (outcome: ForeignScanOutcome): outcome is OpenedForeignScanOutcome =>
@@ -77,7 +110,7 @@ export async function withScanWorker<T>(
 ): Promise<T> {
   let worker: ForeignScanWorker | null = null;
   try {
-    worker = (opts.createWorker ?? defaultCreateWorker)();
+    worker = (opts.createWorker ?? takeScanWorker)();
   } catch {
     worker = null;
   }
@@ -86,6 +119,7 @@ export async function withScanWorker<T>(
     port: worker,
     startTimeoutMs: opts.startTimeoutMs ?? FOREIGN_SCAN_START_TIMEOUT_MS,
     listenWhileIdle: true,
+    ...(opts.onStarted ? { onStarted: opts.onStarted } : {}),
     hooks: {
       startTimeout: () => new ScanWorkerUnavailable('De scanner-Worker startte niet op tijd.'),
       requestTimeout: () => new ScanWorkerUnavailable('De scanner-Worker antwoordde niet op tijd.'),

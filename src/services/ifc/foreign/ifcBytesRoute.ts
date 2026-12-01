@@ -152,14 +152,26 @@ function xerOptions(opts: IfcBytesRouteOptions): IfcReadWithXerOptions {
   return opts.resolveXerArchiveReference ? { resolveXerArchiveReference: opts.resolveXerArchiveReference } : {};
 }
 
+export const SCAN_WORKER_START_WAIT_MS = 100;
+
+async function untilWorkerRuns(running: Promise<void>, scanning: Promise<unknown>): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const waited = new Promise<void>(resolve => { timer = setTimeout(resolve, SCAN_WORKER_START_WAIT_MS); });
+  await Promise.race([running, scanning.then(() => {}, () => {}), waited]);
+  clearTimeout(timer);
+}
+
 export async function readIfcBytesDetailed(
   bytes: Uint8Array,
   labels: ImportLabels = {},
   opts: IfcBytesRouteOptions = {},
 ): Promise<IfcBytesRead> {
   if (bytes.length > Math.min(opts.maxBytes ?? IFC_BYTES_ROUTE_MAX_BYTES, IFC_BYTES_ROUTE_MAX_BYTES)) return currentRoute(bytes, labels, opts, { kind: 'te-groot', size: bytes.length });
-  const scanning = runForeignScan(bytes, opts);
+  let workerRuns: () => void = () => {};
+  const running = new Promise<void>(resolve => { workerRuns = resolve; });
+  const scanning = runForeignScan(bytes, { ...opts, onStarted: () => { workerRuns(); opts.onStarted?.(); } });
   const sha256 = precomputeSha256(bytes);
+  await untilWorkerRuns(running, scanning);
   const ahead = readAhead(bytes);
   const early = await readBeforeScan(ahead, labels, opts);
   const scan = await scanning;
