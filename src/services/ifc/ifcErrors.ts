@@ -4,6 +4,7 @@ export type IfcParseErrorReason =
   | 'building-model'
   | 'truncated'
   | 'no-data-section'
+  | 'working-time'
   | 'xer-source-archive';
 
 export class IfcParseError extends Error {

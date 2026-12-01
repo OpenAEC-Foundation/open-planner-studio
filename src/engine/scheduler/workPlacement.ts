@@ -69,6 +69,8 @@ export function workPlacement(engine: CalendarEngine, placement: WorkPlacement):
   let lastStepDay: Date | null = null;
   let lastStepDayMinutes = 0;
   const denominator = minutesPerWorkDay(engine.hoursPerDay);
+  const bounded = engine.hasBoundedWorkingTimes();
+  let exhausted = false;
   let day = addCalendarDays(utcDayStart(start), -2);
   for (let scanned = 0; scanned < 200_000 && day.getTime() < endMs && axisMs < axisEndMs; scanned++) {
     const bands = engine.effectiveBandsOn(day);
@@ -105,9 +107,14 @@ export function workPlacement(engine: CalendarEngine, placement: WorkPlacement):
       share: ranges.reduce((sum, r) => sum + r.share, 0),
       ...(dayResidue > 0 ? { residueMinutes: dayResidue } : {}),
     });
-    day = addCalendarDays(day, 1);
+    const next = bounded ? engine.nextWorkDayAfter(day) : addCalendarDays(day, 1);
+    if (next.getTime() === day.getTime()) {
+      exhausted = axisMs < axisEndMs;
+      break;
+    }
+    day = next;
   }
-  if (rest > 0 && Number.isFinite(rest) && lastStepDay) {
+  if (!exhausted && rest > 0 && Number.isFinite(rest) && lastStepDay) {
     const residue: PlacementRange = { afterMinutes: axisMs / MS_PER_MIN, axisMinutes: 0, minutes: rest, share: 0 };
     const iso = formatDate(lastStepDay);
     const tail = days[days.length - 1];
@@ -211,6 +218,7 @@ function measuredWorkdayWalk(
   let gapIndex = 0;
   let axis = 0;
   let finish = start;
+  const bounded = engine.hasBoundedWorkingTimes();
   let day = addCalendarDays(utcDayStart(start), -2);
   for (let scanned = 0; scanned < 200_000 && day.getTime() < endMs && remaining > AXIS_EPS; scanned++) {
     const dayMs = day.getTime();
@@ -246,7 +254,9 @@ function measuredWorkdayWalk(
       minutes: ranges.reduce((sum, r) => sum + r.minutes, 0),
       share: ranges.reduce((sum, r) => sum + r.share, 0),
     });
-    day = addCalendarDays(day, 1);
+    const next = bounded ? engine.nextWorkDayAfter(day) : addCalendarDays(day, 1);
+    if (next.getTime() === dayMs) break;
+    day = next;
   }
   if (spanEnd !== undefined && days.length > 0) finish = new Date(spanEnd);
   return { days, finish };

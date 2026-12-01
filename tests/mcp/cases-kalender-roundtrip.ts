@@ -66,6 +66,7 @@ const FIELD_ROLE: Record<keyof WorkCalendar, 'id' | 'content' | 'ignored'> = {
   holidays: 'content',
   generation: 'content',
   workTime: 'content',
+  boundedWorkingTimes: 'ignored',
   shift: 'content',
   libraryOrigin: 'ignored',
   workingExceptions: 'content',

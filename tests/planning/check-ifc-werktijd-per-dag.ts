@@ -3,6 +3,9 @@ import { readIFC } from '@/services/ifc/ifcReader';
 import { createDefaultProject } from '@/state/defaults';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
+import { workPlacement } from '@/engine/scheduler/workPlacement';
+import { IfcParseError } from '@/services/ifc/ifcErrors';
+import assert from 'node:assert/strict';
 import type { WorkCalendar, WorkTimeBands } from '@/types/calendar';
 import type { Task } from '@/types/task';
 import type { ImportResult } from '@/services/importTypes';
@@ -252,33 +255,110 @@ for (const layout of [9, 8] as const) {
 
   const BASIS: [number[], [string, string][]] = [[1, 2, 3, 4, 5], [['08:00', '12:00'], ['13:00', '17:00']]];
   const basis = shape(read([BASIS]));
+  const minutesOn = (c: WorkCalendar, date: string) => {
+    const start = new Date(date);
+    return new CalendarEngine(c).workMinutesBetween(start, new Date(start.getTime() + 86_400_000));
+  };
   const zomer = read([BASIS, [[1, 2, 3, 4, 5], [['07:00', '16:00']], ['2026-04-01', '2026-09-30']]]);
-  same(`§5e ${L} zomerweek met datum naast een basisweek: alleen de basisweek telt`, shape(zomer), basis);
+  same(`§5e ${L} overlappende zomerweek en basisweek tellen samen zonder dubbeltelling`,
+    [minutesOn(zomer, '2026-06-15'), minutesOn(zomer, '2026-10-05')], [600, 480]);
   const seizoen = read([
     [[1, 2, 3, 4, 5], [['07:00', '16:00']], ['2026-04-01', '2026-09-30']],
     [[1, 2, 3, 4, 5], [['08:00', '17:00']], ['2026-10-01', '2027-03-31']],
   ]);
-  same(`§5f ${L} alleen een zomer- en een winterweek met datum: het eerste patroon (07–16, 9 u)`, shape(seizoen),
-    { workDays: [1, 2, 3, 4, 5], workStartHour: 7, workEndHour: 16, hoursPerDay: 9, byWeekday: null });
+  same(`§5f ${L} zomer- en winterweek zonder permanente basis`,
+    [seizoen.workDays, minutesOn(seizoen, '2026-03-31'), minutesOn(seizoen, '2027-04-01')], [[], 0, 0]);
+  const seasonEngine = new CalendarEngine(seizoen);
+  same(`§5f ${L} zomer en winter houden hun eigen beginuur`,
+    ['2026-09-30', '2026-10-01'].map(day => seasonEngine.addWorkMinutes(new Date(day), 60).toISOString()),
+    ['2026-09-30T08:00:00.000Z', '2026-10-01T09:00:00.000Z']);
+  same(`§5f ${L} de laatste werkdag telt volledig door tot na de kalenderhorizon`,
+    seasonEngine.measuredWorkdaysBetween(new Date('2027-03-31'), new Date('2027-04-04')), 1);
   const eenWeek = read([[[1, 2, 3, 4, 5], [['08:00', '16:00']], ['2026-01-01', '2027-12-31']]]);
-  same(`§5f2 ${L} alleen één week met datum: die week (08–16)`, shape(eenWeek),
-    shape(read([[[1, 2, 3, 4, 5], [['08:00', '16:00']]]])));
+  same(`§5f2 ${L} één patroon met twee grenzen geldt alleen binnen die grenzen`,
+    ['2025-12-31', '2026-01-01', '2027-12-31', '2028-01-03'].map(day => minutesOn(eenWeek, day)), [0, 480, 480, 0]);
   same(`§5f2 ${L} testvoorwaarde: 08–16 is niet de standaardweek`, [eenWeek.workStartHour, eenWeek.workEndHour], [8, 16]);
   const zaterdag = read([BASIS, [[6], [['08:00', '12:00']], ['2026-06-13', '2026-06-13']]]);
-  same(`§5g ${L} losse werkzaterdag met datum: zaterdag blijft vrij`, [shape(zaterdag), zaterdag.workDays], [basis, [1, 2, 3, 4, 5]]);
+  same(`§5g ${L} werkzaterdag geldt één keer en wijzigt de basisweek niet`,
+    [shape(zaterdag), minutesOn(zaterdag, '2026-06-13'), minutesOn(zaterdag, '2026-06-20')], [basis, 240, 0]);
+  same(`§5g ${L} zes werkuren vanaf vrijdag 15:00 eindigen op zaterdag`,
+    new CalendarEngine(zaterdag).addWorkMinutes(new Date('2026-06-12T15:00Z'), 360).toISOString(),
+    '2026-06-13T12:00:00.000Z');
   same(`§5g ${L} losse werkzaterdag met datum: geen feestdag`, zaterdag.holidays, []);
   const alleenStart = read([BASIS, [[6], [['08:00', '12:00']], ['2026-06-13', null]]]);
-  same(`§5h ${L} werkzaterdag met alleen een StartDate: zaterdag blijft vrij`, [shape(alleenStart), alleenStart.workDays], [basis, [1, 2, 3, 4, 5]]);
+  same(`§5h ${L} werkzaterdag met alleen StartDate`,
+    ['2026-06-06', '2026-06-13', '2026-06-20'].map(day => minutesOn(alleenStart, day)), [0, 240, 240]);
   const alleenEind = read([BASIS, [[6], [['08:00', '12:00']], [null, '2026-06-13']]]);
-  same(`§5h ${L} werkzaterdag met alleen een FinishDate: zaterdag blijft vrij`, [shape(alleenEind), alleenEind.workDays], [basis, [1, 2, 3, 4, 5]]);
+  same(`§5h ${L} werkzaterdag met alleen FinishDate`,
+    ['2026-06-06', '2026-06-13', '2026-06-20'].map(day => minutesOn(alleenEind, day)), [240, 240, 0]);
+  same(`§5h ${L} open grenzen blijven open in IFC`,
+    [alleenStart, alleenEind].map(c => workingTimes(write(c)).slice(-1)[0]?.dates),
+    ["'2026-06-13',$", "$,'2026-06-13'"]);
+  const holidaySaturday = read([BASIS, [[6], [['08:00', '12:00']], ['2026-06-13', '2026-06-13']]],
+    { exceptions: [['Gesloten', '2026-06-13', '2026-06-13']] });
+  same(`§5i ${L} feestdag sluit de extra werkzaterdag`, minutesOn(holidaySaturday, '2026-06-13'), 0);
+  holidaySaturday.workingExceptions = [{
+    name: 'Toch open', startDate: '2026-06-13', endDate: '2026-06-13', bands: [{ start: 540, end: 600 }],
+  }];
+  same(`§5i ${L} de bestaande werkende uitzondering blijft voorgaan na IFC-rondgang`,
+    minutesOn(readIFC(write(holidaySaturday)).calendar, '2026-06-13'), 60);
   const KORT: [number[], [string, string][]] = [[1, 2, 3, 4], [['07:00', '15:00']]];
   const VR: [number[], [string, string][]] = [[5], [['07:00', '11:00']]];
-  same(`§5j ${L} terugvalweek van main (1900-01-01) doet niet mee`,
-    shape(read([[[1, 2, 3, 4, 5], [['07:00', '15:00']], ['1900-01-01', '1900-01-01']], KORT, VR])), shape(read([KORT, VR])));
+  const sentinel = foreignIfc(layout, [[[1, 2, 3, 4, 5], [['07:00', '15:00']], ['1900-01-01', '1900-01-01']], KORT, VR])
+    .replace("IFCWORKTIME('Werktijd'", "IFCWORKTIME('Standard work week (for older Open Planner Studio versions)'");
+  same(`§5j ${L} historische OPS-terugvalweek doet niet mee`,
+    readIFC(sentinel).calendar.boundedWorkingTimes, undefined);
   const metUitzondering = read([BASIS], { exceptions: [['Kerst', '2026-12-25', '2026-12-26']], predefinedType: '.SECONDSHIFT.' });
   same(`§5i ${L} feestdag uit ExceptionTimes en ploeg uit PredefinedType`,
     [metUitzondering.holidays, metUitzondering.shift, shape(metUitzondering)],
     [[{ name: 'Kerst', startDate: '2026-12-25', endDate: '2026-12-26' }], 'SECOND', basis]);
+}
+
+{
+  const day = (label: string) => new Date(label);
+  const separated = readIFC(foreignIfc(9, [
+    [[6], [['08:00', '12:00']], ['2026-06-13', '2026-06-13']],
+    [[6], [['09:00', '11:00']], ['2028-06-10', '2028-06-10']],
+  ])).calendar;
+  const engine = new CalendarEngine(separated);
+  same('Twee werkzaterdagen met twee jaar ertussen tellen als twee werkdagen',
+    engine.workDaysBetween(day('2026-01-01'), day('2029-01-01')), 2);
+  same('Vooruit tellen springt over een gat van meer dan een jaar',
+    engine.addWorkDaysChecked(day('2026-06-13'), 2).date.toISOString(), '2028-06-10T00:00:00.000Z');
+  same('Achteruit tellen springt over een gat van meer dan een jaar',
+    engine.subtractMeasuredWorkdays(day('2028-06-10T11:00Z'), 2).toISOString(), '2026-06-13T08:00:00.000Z');
+  same('Uren lopen door op de volgende beschikbare werkdag',
+    engine.addWorkMinutes(day('2026-06-13T11:00Z'), 120).toISOString(), '2028-06-10T10:00:00.000Z');
+  same('Na de laatste werkdag kapt de urenloop af',
+    engine.addWorkMinutesChecked(day('2028-06-10T10:00Z'), 120).capped, true);
+  same('Na de laatste werkdag kapt de dagenloop af',
+    engine.addMeasuredWorkdaysChecked(day('2028-06-10T10:00Z'), 1).capped, true);
+  const placed = workPlacement(engine, { start: day('2026-06-13T11:00Z'), measure: 'minutes', duration: 300 });
+  same('Werkplaatsing springt over het datumgat en boekt geen overblijvende minuten op de laatste dag',
+    placed.days.map(({ iso, minutes }) => [iso, minutes]), [['2026-06-13', 60], ['2028-06-10', 120]]);
+
+  const oneDay = foreignIfc(9, [[[6], [['08:00', '12:00']], ['2026-06-13', '2026-06-13']]]);
+  const daily = oneDay.replace('.WEEKLY.,$,(6)', '.DAILY.,$,$');
+  same('Dagelijks patroon houdt zijn klok en datum na IFC-rondgang',
+    readIFC(write(readIFC(daily).calendar)).calendar.boundedWorkingTimes,
+    [{ name: 'Werktijd', startDate: '2026-06-13', endDate: '2026-06-13', recurrence: 'DAILY', bands: [{ start: 480, end: 720 }] }]);
+  const nonRecurring = oneDay.replace(",.PREDICTED.,$,#102,'2026-06-13'", ",.PREDICTED.,$,$,'2026-06-13'");
+  const allDay = new CalendarEngine(readIFC(write(readIFC(nonRecurring).calendar)).calendar);
+  same('Niet-terugkerende werktijd zonder klok telt van middernacht tot middernacht',
+    allDay.workMinutesBetween(day('2026-06-12'), day('2026-06-15')), 1440);
+  for (const invalid of [
+    oneDay.replace('.WEEKLY.,$,(6),$,$,$', '.WEEKLY.,$,(6),$,$,2'),
+    oneDay.replace('.WEEKLY.', '.MONTHLY_BY_POSITION.'),
+    oneDay.replace(/2026-06-13/g, '2026-02-31'),
+    foreignIfc(9, [[[6], [['08:00', '12:00']], ['2026-06-13', '2026-06-13']]],
+      { exceptions: [['Zonder datum', '2026-06-13', '2026-06-13']] })
+      .replace("IFCWORKTIME('Zonder datum',.PREDICTED.,$,$,'2026-06-13','2026-06-13')",
+        "IFCWORKTIME('Zonder datum',.PREDICTED.,$,#102,$,$)"),
+  ]) {
+    assert.throws(() => readIFC(invalid), (error: unknown) =>
+      error instanceof IfcParseError && error.reason === 'working-time');
+    checks++;
+  }
 }
 
 {

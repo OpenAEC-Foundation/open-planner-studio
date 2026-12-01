@@ -31,5 +31,7 @@ export function ifcCalendarBandLayout(cal: WorkCalendar): string {
     cal.workDays,
     cal.workTime ? ([1, 2, 3, 4, 5, 6, 7] as const).map(day => bands(cal.workTime!.byWeekday[day])) : null,
     (cal.workingExceptions ?? []).map(e => [e.name, e.startDate, e.endDate, bands(e.bands)]),
+    ...(cal.boundedWorkingTimes ? [cal.boundedWorkingTimes.map(rule =>
+      [rule.name, rule.startDate, rule.endDate, rule.recurrence, rule.weekdays, bands(rule.bands)])] : []),
   ]);
 }

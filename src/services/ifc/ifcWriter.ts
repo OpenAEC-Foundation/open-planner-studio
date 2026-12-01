@@ -982,7 +982,8 @@ function writeCalendar(
   let multiplePeriods = false;
   let perDayWeek = false;
   let scalarPeriodReadsAsHour = false;
-  const workTime = cal.workTime ?? (includeEffectiveScalarBands ? effectiveWorkTimeBands(cal) : undefined);
+  const bounded = cal.boundedWorkingTimes ?? [];
+  const workTime = cal.workTime ?? (includeEffectiveScalarBands || bounded.length > 0 ? effectiveWorkTimeBands(cal) : undefined);
   const groups = workTime ? weekBandGroups(cal.workDays, workTime, cal) : [];
   const workTimeIds: number[] = [];
   const clocks = (band: { start: number; end: number }, day: number, i: number, count: number) => calendarPeriodClocks(cal, band, !cal.workTime && cal.ifcTimePeriods?.some(p => p.binding === 'scalar') ? 'scalar-derived' : `week:${day}:${i}`, !cal.workTime ? [
@@ -1010,7 +1011,7 @@ function writeCalendar(
       const label = `Standard work week (${group.days.map((d) => ISO_DAY_LABEL[d] ?? String(d)).join(', ')})`;
       workTimeIds.push(writeWeek(group.days, group.bands, label));
     }
-  } else {
+  } else if (cal.workDays.length > 0 || bounded.length === 0) {
     const dayNums = cal.workDays.join(',');
     let timePeriodRefs: string;
     if (workTime) {
@@ -1037,6 +1038,20 @@ function writeCalendar(
     const recurrenceId = addLine(ctx, '_recurrence',
       `IFCRECURRENCEPATTERN(.WEEKLY.,$,${dayNums ? `(${dayNums})` : '$'},$,$,$,$,${timePeriodRefs ? `(${timePeriodRefs})` : '$'})`);
     workTimeIds.push(addLine(ctx, '_worktime', `IFCWORKTIME('Standard work week',.PREDICTED.,$,#${recurrenceId},$,$)`));
+  }
+
+  for (const [ruleIndex, rule] of bounded.entries()) {
+    let pattern = '$';
+    if (rule.recurrence) {
+      const ids = (rule.bands ?? []).map((band, bandIndex) =>
+        writePeriod(calendarPeriodClocks(cal, band, `bounded:${ruleIndex}:${bandIndex}`), '_timeperiod'));
+      const weekdays = rule.weekdays?.length ? `(${rule.weekdays.join(',')})` : '$';
+      const periods = ids.length > 0 ? `(${ids.map(id => `#${id}`).join(',')})` : '$';
+      const id = addLine(ctx, '_recurrence', `IFCRECURRENCEPATTERN(.${rule.recurrence}.,$,${weekdays},$,$,$,$,${periods})`);
+      pattern = `#${id}`;
+    }
+    workTimeIds.push(addLine(ctx, '_worktime',
+      `IFCWORKTIME(${rule.name ? ifcStr(rule.name) : '$'},.PREDICTED.,$,${pattern},${rule.startDate ? ifcStr(rule.startDate) : '$'},${rule.endDate ? ifcStr(rule.endDate) : '$'})`));
   }
 
   const holidayRefs: string[] = [];

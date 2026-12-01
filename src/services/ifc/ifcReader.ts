@@ -17,14 +17,14 @@ import { effHoursPerDay, hourTaskScheduleDuration } from '@/utils/taskDuration';
 import { Sequence, SequenceType, SEQUENCE_TYPES } from '@/types/sequence';
 import { Resource, ResourceAssignment, AvailabilityStep, ResourceCurve, isResourceCurve, clearCostResourceFields, normalizeAssignmentForResource, type ResourceType } from '@/types/resource';
 import { Project, ProjectSchedulingOptions, SchedulingOptions, SchedulingProfile, isIfcSchemaId, type IfcSchemaId } from '@/types/project';
-import { WorkCalendar, Holiday, CalendarGeneration, WorkingException, type WorkTimeBands } from '@/types/calendar';
+import { WorkCalendar, Holiday, CalendarGeneration, WorkingException, type BoundedWorkingTime, type WorkTimeBands } from '@/types/calendar';
 import { DEFAULT_CALENDAR_ID, createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 import type { HolidayCountry } from '@/engine/calendar/holidays';
 import type { LibraryOrigin } from '@/types/library';
 import { ActivityCodeType, CustomFieldDef, CustomFieldValue } from '@/types/structure';
 import { Baseline, BaselineTask, normalizeComparedBaselines, type ComparedBaselineIds } from '@/types/baseline';
 import { generateId } from '@/utils/id';
-import { formatInstant, localTodayIso } from '@/utils/dateUtils';
+import { formatDate, formatInstant, localTodayIso } from '@/utils/dateUtils';
 import { ifcGuid, ifcGuid128, ifcObjectSeed } from './ifcWriter';
 import { IfcParseError } from './ifcErrors';
 import { decodeStepText } from './stepText';
@@ -2351,6 +2351,57 @@ function unionPeriods(list: ReadonlyArray<{ start: number; end: number }>): { st
   return out;
 }
 
+function regularWorkRecurrence(rec: StepEntity): { recurrence: 'DAILY' | 'WEEKLY'; weekdays?: number[] } | null {
+  const recurrence = rec.args[0]?.toUpperCase();
+  const isSet = (i: number) => !!rec.args[i] && rec.args[i] !== '$';
+  if ([1, 3, 4, 6].some(isSet) || (isSet(5) && Number(rec.args[5]) !== 1)) return null;
+  if (recurrence === '.DAILY.' && !isSet(2)) return { recurrence: 'DAILY' };
+  if (recurrence !== '.WEEKLY.') return null;
+  const weekdays = parseIntList(rec.args[2] ?? '');
+  if (weekdays.length === 0 || weekdays.some(day => day < 1 || day > 7)) return null;
+  return { recurrence: 'WEEKLY', weekdays: [...new Set(weekdays)].sort((a, b) => a - b) };
+}
+
+function readBoundedWorkingTime(
+  wt: StepEntity,
+  entityMap: Map<string, StepEntity>,
+  readPeriod: (period: StepEntity, index: number) => { start: number; end: number } | null,
+): BoundedWorkingTime {
+  const name = ifcSlotText(wt.args[0]);
+  function unsupported(): never {
+    throw new IfcParseError('working-time', `Cannot read date-bounded IFC working time #${wt.id} (${name}) exactly`);
+  }
+  const date = (token: string | undefined) => {
+    if (!token || token === '$') return undefined;
+    const text = stripQuotes(token);
+    if (!isDateOnly(text)) return unsupported();
+    const parsed = new Date(text);
+    if (!Number.isFinite(parsed.getTime()) || formatDate(parsed) !== text) return unsupported();
+    return text;
+  };
+  const startDate = date(wt.args[4]);
+  const endDate = date(wt.args[5]);
+  if ((!startDate && !endDate) || (startDate && endDate && startDate > endDate)) return unsupported();
+  const rule = { name, ...(startDate ? { startDate } : {}), ...(endDate ? { endDate } : {}) };
+  if (!wt.args[3] || wt.args[3] === '$') return startDate && endDate ? rule : unsupported();
+  const rec = entityMap.get(parseRef(wt.args[3]) ?? '');
+  if (rec?.type !== 'IFCRECURRENCEPATTERN') return unsupported();
+  const pattern = regularWorkRecurrence(rec);
+  if (!pattern) return unsupported();
+  const refs = parseRefs(rec.args[7] ?? '');
+  if (rec.args[7] && rec.args[7] !== '$' && refs.length === 0) return unsupported();
+  const bands = refs.map((ref, index) => {
+    const tp = entityMap.get(ref);
+    const band = tp?.type === 'IFCTIMEPERIOD' ? readPeriod(tp, index) : null;
+    if (!band || band.start < 0 || band.start >= 1440 || band.end < 0 || band.end > 1440) return unsupported();
+    return { start: band.start, end: band.end <= band.start ? band.end + 1440 : band.end };
+  });
+  return {
+    ...rule, ...pattern,
+    ...(bands.length > 0 ? { bands } : {}),
+  };
+}
+
 function buildCalendarFromEntity(
   cal: StepEntity,
   entityMap: Map<string, StepEntity>,
@@ -2365,18 +2416,33 @@ function buildCalendarFromEntity(
 
   const workTimeRefs = parseRefs(cal.args[calSlots.workingTimes] || '');
   const recurrences: StepEntity[] = [];
-  const datedRecurrences: StepEntity[] = [];
+  const datedWorkTimes: StepEntity[] = [];
+  let undatedWithoutRecurrence = false;
   for (const wtRef of workTimeRefs) {
     const wt = entityMap.get(wtRef);
     if (!wt || wt.type !== 'IFCWORKTIME') continue;
+    if (wt.args.slice(4, 6).some(arg => arg !== '$')) {
+      if (ifcSlotText(wt.args[0]) !== 'Standard work week (for older Open Planner Studio versions)'
+        || wt.args[4] !== "'1900-01-01'" || wt.args[5] !== "'1900-01-01'") datedWorkTimes.push(wt);
+      continue;
+    }
     const recurrenceRef = parseRef(wt.args[3] || '');
-    if (!recurrenceRef) continue;
-    const rec = entityMap.get(recurrenceRef);
-    if (!rec || rec.type !== 'IFCRECURRENCEPATTERN') continue;
-    (workTimeDateRange(wt) ? datedRecurrences : recurrences).push(rec);
+    const rec = recurrenceRef ? entityMap.get(recurrenceRef) : undefined;
+    if (rec?.type === 'IFCRECURRENCEPATTERN') recurrences.push(rec);
+    else undatedWithoutRecurrence = true;
   }
-  if (recurrences.length === 0 && datedRecurrences.length > 0) recurrences.push(datedRecurrences[0]);
-  const weekRecurrences = recurrences.filter(rec => parseIntList(rec.args[2] || '').length > 0);
+  const datedCalendar = datedWorkTimes.length > 0;
+  const weekdaysOf = (rec: StepEntity): number[] => {
+    if (!datedCalendar) return parseIntList(rec.args[2] || '');
+    const pattern = regularWorkRecurrence(rec);
+    if (!pattern) throw new IfcParseError('working-time', `Cannot read IFC recurrence #${rec.id} in a date-bounded calendar exactly`);
+    return pattern.weekdays ?? [1, 2, 3, 4, 5, 6, 7];
+  };
+  if (datedCalendar && undatedWithoutRecurrence) {
+    throw new IfcParseError('working-time', `Missing IFC recurrence in date-bounded calendar #${cal.id}`);
+  }
+  const recurrenceDays = recurrences.map(rec => ({ rec, weekdays: weekdaysOf(rec) }));
+  const weekRecurrences = recurrenceDays.filter(item => item.weekdays.length > 0);
   const sourcePeriods: (NonNullable<WorkCalendar['ifcTimePeriods']>[number] & { days: readonly number[] })[] = [];
   let secondPrecisionWeek = false;
   let legacyBandWeek = false;
@@ -2396,7 +2462,8 @@ function buildCalendarFromEntity(
     }
     return { start: s, end: e };
   };
-  const readPeriods = (timePeriodRefs: string[], days: readonly number[]): { start: number; end: number }[] => {
+  const readPeriods = (rec: StepEntity, days: readonly number[]): { start: number; end: number }[] => {
+    const timePeriodRefs = parseRefs(rec.args[7] || '');
     const out: { start: number; end: number }[] = [];
     for (const tpRef of timePeriodRefs) {
       const tp = entityMap.get(tpRef);
@@ -2404,16 +2471,37 @@ function buildCalendarFromEntity(
       const period = readPeriod(tp, days);
       if (period) out.push(period);
     }
+    if (datedCalendar) {
+      if (!rec.args[7] || rec.args[7] === '$') return [{ start: 0, end: 1440 }];
+      if (out.length === 0 || out.length !== timePeriodRefs.length) {
+        throw new IfcParseError('working-time', `Cannot read IFC time periods of recurrence #${rec.id} exactly`);
+      }
+    }
     return out;
   };
+  if (datedWorkTimes.length > 0) {
+    calendar.boundedWorkingTimes = datedWorkTimes.map((wt, ruleIndex) => readBoundedWorkingTime(
+      wt, entityMap, (tp, bandIndex) => readPeriod(tp, [], `bounded:${ruleIndex}:${bandIndex}`),
+    ));
+    if (recurrences.length === 0) {
+      calendar.workDays = [];
+      const bands = calendar.boundedWorkingTimes[0].bands ?? [{ start: 0, end: 1440 }];
+      const representative = workDayFromBlocks(unionPeriods(bands));
+      if (representative) {
+        calendar.workStartHour = representative.startHour;
+        calendar.workEndHour = representative.endHour;
+        calendar.hoursPerDay = representative.netHours;
+      }
+    }
+  }
   let periods: { start: number; end: number }[] = [];
   const rawByWeekday: Partial<Record<1 | 2 | 3 | 4 | 5 | 6 | 7, { start: number; end: number }[]>> = {};
   const perDayWeek = weekRecurrences.length > 1;
   if (perDayWeek) {
     const listsByDay = new Map<number, { start: number; end: number }[][]>();
-    for (const rec of weekRecurrences) {
-      const recPeriods = readPeriods(parseRefs(rec.args[7] || ''), parseIntList(rec.args[2] || ''));
-      for (const d of parseIntList(rec.args[2] || '')) {
+    for (const { rec, weekdays } of weekRecurrences) {
+      const recPeriods = readPeriods(rec, weekdays);
+      for (const d of weekdays) {
         if (d < 1 || d > 7) continue;
         const lists = listsByDay.get(d) ?? [];
         lists.push(recPeriods);
@@ -2437,13 +2525,12 @@ function buildCalendarFromEntity(
       if (endHour > startHour) calendar.hoursPerDay = endHour - startHour;
     }
   } else if (recurrences.length > 0) {
-    const rec = recurrences[0];
-    const workDays = parseIntList(rec.args[2] || '');
+    const { rec, weekdays: workDays } = recurrenceDays[0];
     if (workDays.length > 0) calendar.workDays = workDays;
 
     const timePeriodRefs = parseRefs(rec.args[7] || '');
-    periods = readPeriods(timePeriodRefs, workDays.length > 0 ? workDays : calendar.workDays);
-    if (timePeriodRefs.length === 1 && periods.length === 1) {
+    periods = readPeriods(rec, workDays.length > 0 ? workDays : calendar.workDays);
+    if ((timePeriodRefs.length === 1 || datedCalendar) && periods.length === 1) {
       const startHour = periods[0].start / 60;
       const endHour = periods[0].end / 60;
       calendar.workStartHour = startHour;
@@ -2488,6 +2575,10 @@ function buildCalendarFromEntity(
     const wt = entityMap.get(ref);
     if (!wt || wt.type !== 'IFCWORKTIME') continue;
     const range = workTimeDateRange(wt);
+    const refuseException = () => {
+      throw new IfcParseError('working-time', `Cannot read IFC exception time #${wt.id} in a date-bounded calendar exactly`);
+    };
+    if (calendar.boundedWorkingTimes && (!range || !optDate(wt.args[4]) || !optDate(wt.args[5]))) refuseException();
     if (!range) continue;
     const bands: { start: number; end: number }[] = [];
     const sourceClocks: [string, string][] = [];
@@ -2515,6 +2606,9 @@ function buildCalendarFromEntity(
           || stableKeys.has(calendarExceptionKeyFromClocks(identity, sourceClocks)))
       : workingExceptionIds?.has(ref);
     if (!isWorking) {
+      if (calendar.boundedWorkingTimes && excRecRef
+        && (recurrence?.type !== 'IFCRECURRENCEPATTERN' || recurrence.args[0] !== '.DAILY.'
+          || recurrence.args.slice(1).some((value, i) => value !== '$' && !(i === 4 && value === '1')))) refuseException();
       holidays.push({ name: ifcSlotText(wt.args[0]) || 'Feestdag', ...range });
       continue;
     }
@@ -2546,7 +2640,8 @@ function buildCalendarFromEntity(
   if (scalarSeconds) {
     if (hpdOverride == null && calendar.simpleBreakDurationMinutes === undefined) calendar.simpleBreakDurationMinutes = 0;
     declaredScalarCalendars.add(calendar);
-  } else if (hourMeta.hourMode === true || ((secondPrecisionWeek || legacyBandWeek) && hourMeta.hourMode !== false)) {
+  } else if ((calendar.boundedWorkingTimes && recurrences.length === 0)
+    || hourMeta.hourMode === true || ((secondPrecisionWeek || legacyBandWeek) && hourMeta.hourMode !== false)) {
     promoteHourCalendar(calendar, getCalendarBands(calendar), true, true);
     if (hpdOverride != null) calendar.hoursPerDay = hpdOverride;
   } else if (hourMeta.hourMode === false) {
@@ -2557,6 +2652,10 @@ function buildCalendarFromEntity(
       Object.assign(calendar, legacy);
       declaredScalarCalendars.add(calendar);
     }
+  }
+  if (datedCalendar && !declaredScalarCalendars.has(calendar) && !calendar.workTime) {
+    promoteHourCalendar(calendar, getCalendarBands(calendar), true, true);
+    if (hpdOverride != null) calendar.hoursPerDay = hpdOverride;
   }
 
   const bound: NonNullable<WorkCalendar['ifcTimePeriods']> = [];

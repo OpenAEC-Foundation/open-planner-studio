@@ -383,18 +383,20 @@ eerste werkdag, en zette de reader die op elke werkdag. Zo staat het nu in het b
   zijn vorige snapshot blijft staan, als die er is. Andere documenten worden wel bijgewerkt.
   De overgeslagen wijzigingen zijn daardoor nog niet beschermd tegen een crash.
   Regressies: `check-ifc-kalendertijd.ts` en `check-recovery-worker.ts`.
-- **De reader** (`buildCalendarFromEntity`). Een `IfcWorkTime` met een StartDate of FinishDate doet niet
-  mee in de week. Datumgebonden werktijden (een zomer- en een winterweek, een losse werkzaterdag) leest
-  OPS dus (nog) niet; als gewone week zouden ze in elke week gelden. De terugvalweek van main valt hier
-  ook onder.
-  OPS schreef vóór B7 nooit een datum in `WorkingTimes` (feestdagen en werkende uitzonderingen staan in
-  `ExceptionTimes`), dus oude OPS-bestanden lezen ongewijzigd. Hebben ALLE werktijden een datum (bijv.
-  één week 08–16 van 2026-01-01 t/m 2027-12-31), dan neemt de reader het eerste patroon met een datum,
-  zoals vóór B7; anders kreeg zo'n kalender de standaardweek. Twee of meer weekpatronen: elke dag
-  krijgt de tijdvakken van zijn eigen patroon; staat een dag in meer patronen, dan de vereniging;
-  `workDays` is de vereniging van alle patronen. De scalaire werkdag is de eerste werkdag met blokken
-  (zondag eerst, `firstBlockedDay`), afgeleid met `workDayFromBlocks` — dezelfde regel als de MSPDI- en
-  `.mpp`-lezer. Eén patroon: het oude pad, ongewijzigd.
+- **De reader** (`buildCalendarFromEntity`). `workDays` en `workTime` beschrijven de weekpatronen
+  zonder datums. Bij meerdere patronen krijgt elke weekdag de vereniging van de tijdvakken.
+  De scalaire werkdag komt uit de eerste werkdag met blokken (zondag eerst, `firstBlockedDay`).
+  De historische OPS-terugvalweek van 1900 wordt aan haar eigen naam en datum herkend.
+- **Datumgebonden werktijden.** `boundedWorkingTimes` bewaart de naam, grenzen en tijdvakken
+  van een `IfcWorkTime` met StartDate of FinishDate. De grenzen tellen mee en een ontbrekende
+  grens blijft open. De rekenmotor verenigt de actieve tijdvakken en de basisweek per datum.
+  Feestdagen en bestaande OPS-werkende uitzonderingen houden hun voorrang. Met alleen
+  begrensde regels is de basisweek leeg. De IFC-schrijver en het crashherstel schrijven
+  de regels onder `WorkingTimes`. De bestaande verliescontrole van IFCX weigert deze gegevens.
+  Ondersteund zijn dagelijkse en wekelijkse patronen met interval één zonder een beperkt
+  aantal herhalingen, en een aaneengesloten periode van hele dagen met beide grenzen.
+  Andere gedateerde patronen en bijbehorende uitzonderingen die de lezer niet exact kan
+  weergeven, laten het openen getypeerd mislukken.
 
 De bewaking staat in `tests/planning/check-ifc-werktijd-per-dag.ts` (round-trip per geval, de vorm van
 het bestand, byte-identiek aan main, de lezer in beide indelingen van `IfcWorkCalendar`, werktijden met

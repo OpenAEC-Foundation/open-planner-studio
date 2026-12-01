@@ -193,7 +193,9 @@ const CALENDAR_FIELDS_AFTER_V1: readonly (keyof WorkCalendar)[] = [
   'simpleBreakStartMinute', 'simpleBreakDurationMinutes', 'workingExceptions',
 ];
 
-export const CALENDAR_DIFF_FIELDS: (keyof WorkCalendar)[] = [...CALENDAR_HASH_V1_FIELDS, ...CALENDAR_FIELDS_AFTER_V1];
+const CALENDAR_HASH_V2_FIELDS = [...CALENDAR_HASH_V1_FIELDS, ...CALENDAR_FIELDS_AFTER_V1];
+const CALENDAR_ADDITIONAL_DIFF_FIELDS = [...CALENDAR_FIELDS_AFTER_V1, 'boundedWorkingTimes' as const];
+export const CALENDAR_DIFF_FIELDS: (keyof WorkCalendar)[] = [...CALENDAR_HASH_V1_FIELDS, ...CALENDAR_ADDITIONAL_DIFF_FIELDS];
 
 export const RESOURCE_DIFF_FIELDS: (keyof Resource)[] = [
   'name', 'type', 'description', 'costPerHour', 'unitOfMeasure',
@@ -226,15 +228,16 @@ function hashFields<T>(item: T, fields: readonly (keyof T)[]): string {
 }
 
 export function computeCalendarHash(cal: WorkCalendar): string {
+  if (cal.boundedWorkingTimes?.length) return hashFields(cal, CALENDAR_DIFF_FIELDS);
   const later = CALENDAR_FIELDS_AFTER_V1.some((f) => cal[f] !== undefined);
-  return hashFields(cal, later ? CALENDAR_DIFF_FIELDS : CALENDAR_HASH_V1_FIELDS);
+  return hashFields(cal, later ? CALENDAR_HASH_V2_FIELDS : CALENDAR_HASH_V1_FIELDS);
 }
 
 function calendarMatchesStamp(projectCal: WorkCalendar, source: WorkCalendar | undefined, syncedHash: string): boolean {
   const matches = (cal: WorkCalendar) => computeCalendarHash(cal) === syncedHash
     || (source !== undefined
       && hashFields(cal, CALENDAR_HASH_V1_FIELDS) === syncedHash
-      && CALENDAR_FIELDS_AFTER_V1.every((f) => diffKey(cal[f]) === diffKey(source[f])));
+      && CALENDAR_ADDITIONAL_DIFF_FIELDS.every((f) => diffKey(cal[f]) === diffKey(source[f])));
   if (matches(projectCal)) return true;
   const legacy = firstBlockScalarVariant(projectCal);
   return legacy !== undefined && matches(legacy);
