@@ -4,6 +4,7 @@ import { basename, dirname, join } from 'node:path';
 import { createCloseDocumentDialogActions } from '@/components/layout/DocumentChrome/closeDocumentActions';
 import { createFileAutoSaveController } from '@/services/actualAutosave/fileAutoSave';
 import type { FileRef } from '@/services/fileAccess';
+import { hasForeignContent, type IfcSource } from '@/services/ifc/foreign/ifcSource';
 import type { SiteStorage } from '@/services/fileAccess/siteHost';
 import { resetBrowserSaveNoticeForTests } from '@/state/browserSaveNotice';
 import type { AppNotification } from '@/state/slices/types';
@@ -44,6 +45,7 @@ export interface StepTrace {
   readonly dirty: boolean;
   readonly events: string;
   readonly extra?: Readonly<Record<string, unknown>>;
+  readonly openingProof?: true;
 }
 
 export interface Files {
@@ -310,6 +312,14 @@ function computeFor(mode: Compute, tracker: Tracker, control: { fail: boolean })
       tracker.inCompute = false;
     }
   };
+}
+
+function provedByOpening(s: ReturnType<Store['getState']>): boolean {
+  const known = s.knownTargetFingerprint;
+  const source = s.ifcSource as (IfcSource & { readonly singleValidStep?: true }) | null;
+  return !!s.ui.featureFlags.ifcForeignContent && s.fileFormat !== 'ifcx' && known?.origin === 'opened' && !!source
+    && !hasForeignContent(source) && source.singleValidStep === true
+    && known.sha256 === source.sha256 && known.byteLength === source.bytes.byteLength;
 }
 
 function fingerprintOf(known: TargetFingerprint | null, disk: Uint8Array | null): Fingerprint {
@@ -637,7 +647,7 @@ async function runScenario(
     };
     const stable = (text: string) => text.split(root).join('<root>').replace(/<root>\/pad-[^/"\\\s]+/g, '<map>')
       .replace(/save-[a-z0-9]+\.ops-save\.tmp/g, '<tijdelijk>');
-    const record = (step: string, outcome: boolean | null, extra?: Record<string, unknown>) => {
+    const record = (step: string, outcome: boolean | null, extra?: Record<string, unknown>, openingProof = false) => {
       const s = store.getState();
       const target = placeOf() ?? place;
       const disk = target.read();
@@ -654,6 +664,7 @@ async function runScenario(
         dirty: s.isDirty,
         events: tracker.take().join(' '),
         ...(extra ? { extra } : {}),
+        ...(openingProof ? { openingProof: true as const } : {}),
       });
       store.setState(st => { st.ui.notifications = []; });
     };
@@ -671,6 +682,7 @@ async function runScenario(
       record,
       save: async (step, how, after) => {
         let outcome: boolean;
+        const proof = provedByOpening(store.getState());
         if (how === 'Ctrl+S') outcome = await store.getState().saveFileForDocument(store.getState().activeDocumentId);
         else if (how === 'sluitvraag') outcome = await closeQuestionSave(store);
         else {
@@ -679,7 +691,7 @@ async function runScenario(
           outcome = !store.getState().isDirty;
         }
         const extra = { ...tracker.settle(), ...after?.() };
-        record(step, outcome, Object.keys(extra).length ? extra : undefined);
+        record(step, outcome, Object.keys(extra).length ? extra : undefined, proof);
       },
       picker: answer => {
         win.showOpenFilePicker = async () => [];
@@ -880,19 +892,69 @@ export const lastWaitIsBomHash = (events: string) => {
   return tokens.some((token, i) => token === 'hash-bomversie' && bomHashBeforeWrite(tokens, i));
 };
 
+const fired = (step: StepTrace | undefined) => (step?.extra as { ingreep?: boolean } | undefined)?.ingreep === true;
+
+export function unreachedAfterProof(m: StepTrace, p: StepTrace | undefined): boolean {
+  return !!p?.openingProof && fired(m) && !fired(p);
+}
+
+export const placedNothing = (step: StepTrace | undefined) => (step?.extra as { extern?: string } | undefined)?.extern === 'niet geplaatst';
+
+export function withoutOpeningScan(events: string): string {
+  const tokens = events ? events.split(' ') : [];
+  const start = tokens.findIndex(token => /^open:(?:doel|koppeling)$|^lezen$/.test(token));
+  if (start < 0) return events;
+  let end = start + 1;
+  if (tokens[start] !== 'lezen') {
+    while (end < tokens.length && /^(?:read|seek|hash-bomversie)$/.test(tokens[end])) end++;
+    if (tokens[end] !== 'close') return events;
+    end++;
+  } else if (tokens[end] === 'hash-bomversie') end++;
+  return [...tokens.slice(0, start), ...tokens.slice(end)].join(' ');
+}
+
+const SCAN_START = /^open:(?:doel|koppeling)$|^lezen$/;
+const KNOWN_READ = /^(?:stat|read_file):(?:doel|koppeling)$|^lezen$|^hash$/;
+
+function proofReadBeforeMainCheck(main: string, pr: string): boolean {
+  const m = main ? main.split(' ') : [], p = pr ? pr.split(' ') : [];
+  const at = m.findIndex(token => SCAN_START.test(token));
+  const extra = p.length - m.length;
+  return at >= 0 && extra > 0 && p.slice(0, at).join(' ') === m.slice(0, at).join(' ')
+    && p.slice(at, at + extra).every(token => KNOWN_READ.test(token)) && p.slice(at + extra).join(' ') === m.slice(at).join(' ');
+}
+
+export function proofWaitPoints(main: string, pr: string): boolean {
+  const m = waitPoints(main), p = waitPoints(pr);
+  return p === m || p === waitPoints(withoutOpeningScan(main)) || proofReadBeforeMainCheck(m, p);
+}
+
+function unreachedDifferences(p: StepTrace): string[] {
+  const extra = p.extra as { extern?: string } | undefined;
+  const found: string[] = [];
+  if (p.outcome !== true) found.push(`uitkomst ${p.outcome}`);
+  if (p.notices.length) found.push(`meldingen ${JSON.stringify(p.notices)}`);
+  if (p.fingerprint !== 'klopt') found.push(`kenmerk ${p.fingerprint}`);
+  if (extra?.extern !== undefined && extra.extern !== 'niet geplaatst') found.push(`extern ${extra.extern}`);
+  return found.map(f => `${p.step}: het moment van main komt na het bewijs van openen niet voor, dus gewoon schrijven, maar ${f}`);
+}
+
 export function differences(main: readonly StepTrace[], pr: readonly StepTrace[], switched: string | null = null): string[] {
   if (main.length !== pr.length) return [`aantal stappen ${main.length} ≠ ${pr.length}`];
   const out: string[] = [];
   const withoutIngreep = (extra: StepTrace['extra']) => (extra ? Object.fromEntries(Object.entries(extra).filter(([key]) => key !== 'ingreep')) : {});
   main.forEach((m, i) => {
     const p = pr[i];
+    if (unreachedAfterProof(m, p)) { out.push(...unreachedDifferences(p)); return; }
     const clearedBySetting = switched !== null && switched !== 'aan' && p.outcome !== true && p.fingerprint === 'geen';
     for (const field of ['step', 'outcome', 'notices', 'disk', 'fingerprint', 'dirty', 'extra'] as const) {
       if (field === 'fingerprint' && clearedBySetting) continue;
       const [a, b] = field === 'extra' && switched !== null ? [withoutIngreep(m.extra), withoutIngreep(p.extra)] : [m[field], p[field]];
       if (JSON.stringify(a) !== JSON.stringify(b)) out.push(`${m.step}: ${field} ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`);
     }
-    if (waitPoints(m.events) !== waitPoints(p.events)) out.push(`${m.step}: wachtpunten "${m.events}" ≠ "${p.events}"`);
+    if (p.openingProof ? !proofWaitPoints(m.events, p.events) : waitPoints(m.events) !== waitPoints(p.events)) {
+      out.push(`${m.step}: wachtpunten "${m.events}" ≠ "${p.events}"${p.openingProof ? ' (ook niet zonder de scan of met de bewijslezing ervoor)' : ''}`);
+    }
     if (lastWaitIsBomHash(p.events)) out.push(`${m.step}: de hash van de BOM-versie is het laatste wachtpunt vóór het schrijven`);
     if (m.bomOk === false || p.bomOk === false) out.push(`${m.step}: de BOM klopt niet (main ${m.bomOk}, PR ${p.bomOk})`);
   });
