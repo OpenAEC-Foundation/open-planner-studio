@@ -1662,8 +1662,10 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
     },
 
     openOpenedFile: async (opened, labels, options) => {
+      performance.mark('ops-m:o-begin');
       try {
         const parsed = await parseOpenedFile({ name: opened.name, text: opened.content, bytes: opened.bytes }, labels, formatReadOptions());
+        performance.mark('ops-m:o-parsed');
         // De laatste controle en het activeren gebeuren in één synchrone stap: niets (een klik, een
         // tweede neerzetting) kan ertussen een dialoog openen of een formaatuitleg zetten.
         if (options?.waitWhile) {
@@ -1672,7 +1674,9 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
 
         // Eén open-semantiek voor elk echt open-pad (tabblad, opslagdoel, gekoppeld laden),
         // ook voor de meervoudige XER-vorm.
+        performance.mark('ops-m:o-activating');
         get().openAsDocument(parsed, { name: opened.name, ref: opened.ref });
+        performance.mark('ops-m:o-activated');
         offerFormatNotice(opened.name, opened.content);
 
         // Recents: elke herbruikbare ref (Tauri-pad óf Chromium-handle) — óók bij een niet-IFC

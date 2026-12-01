@@ -132,9 +132,11 @@ export { readIFCWithXerReconstruction } from '@/services/ifc/ifcReadWithXer';
 const IFC_FORMAT: ReadFormat = {
   id: 'ifc', extensions: ['ifc'], kind: 'text', filterName: 'IFC Files', canBeSaveTarget: true,
   read: async (i, labels, opts) => {
-    if (!opts?.ifcBytes) return readIFCWithXerReconstruction(i.text ?? '', labels);
+    performance.mark('ops-m:r-classic');
     // Flag `ifcForeignContent` (#804 fase 1a): de bytes-route. Een route die toch tekst gaf, gaat via `TextEncoder`.
-    return i.bytes ? readIfcViaBytesRoute(i.bytes, labels) : readIfcFromText(i.text ?? '', labels, opts);
+    const r = await (!opts?.ifcBytes ? readIFCWithXerReconstruction(i.text ?? '', labels) : i.bytes ? readIfcViaBytesRoute(i.bytes, labels) : readIfcFromText(i.text ?? '', labels, opts));
+    performance.mark('ops-m:r-classic-end');
+    return r;
   },
 };
 
