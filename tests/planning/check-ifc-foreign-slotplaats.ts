@@ -10,6 +10,7 @@ import {
   BASELINE_HEADS, TASK_OBJECT_TYPES, linesView, restoredOwnGroupDifference, restoredOwnSlots, type RestoredOwnSlots,
 } from '@/services/ifc/foreign/ownGroups';
 import { PSET } from '@/services/ifc/ifcPsets';
+import { checkVoltooid } from './checkKit';
 
 let passed = 0, failed = 0;
 function ok(name: string, cond: boolean, detail = '') {
@@ -177,3 +178,4 @@ fallsBack('een lijst die de lezer deels draagt', BASE, BASELINE_HEADS, [30, 7, "
 
 console.log(`\n${passed} OK, ${failed} XX`);
 if (failed > 0) process.exit(1);
+checkVoltooid();

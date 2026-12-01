@@ -59,7 +59,7 @@ de `verify:i18n`-poort. De overige scripts draaien via hun npm-script in de kete
 Termbase, UI- en docsvertaling door kleine Haiku-agents per werkpakket; ontwerp
 `docs/superpowers/specs/2026-10-09-vertaalstraat-design.md`. Logica in pure modules (getoetst in
 `tests/planning/check-translate-*.ts`), I/O alleen in `cli.ts`. Werkmap `build/translate/` en cache
-`build/cache/` staan in `.gitignore`.
+`build/cache/` staan in `.gitignore`. Kleinere keuzes in de code: `docs/adr/0600-vertaalstraat-keuzes-in-de-code.md`.
 
 | script | aangeroepen door | doet |
 |---|---|---|
@@ -149,7 +149,7 @@ Taak-, fase-, resource-, kalender- en baselinenamen zijn vertaald; de data is ve
   app-checkout, omdat het de store en motor van de app nodig heeft. Ze staan bewust niet in
   `public/examples/` of het voorbeeldenmanifest.
 - `-- --report` drukt per stand de einddatum, de kritieke taken en per taak start, einde en speling
-  af: de getallen voor de tutorialtekst. Ze staan ook als commentaarblok bovenin `tutorial-project.ts`.
+  af: de getallen voor de tutorialtekst.
 - Het project ligt op een vast jaar (start ma 7 juni 2027, bouwvak regio Midden 2027), omdat de tekst
   letterlijke datums noemt. Feestdagen en bouwvak komen uit de feestdagengenerator van de app.
 - Elke stand asserteert tijdens het bouwen zijn beoogde effect (bijv. de bouwvak verschuift de
@@ -539,7 +539,7 @@ PNG's boven 150 KiB worden met ffmpeg verkleind; de demo gebruikt 8 beelden per 
 | `browser-shards.mjs` | `run-browser-tests.mjs` (`--duration-shard`); unit-test `tests/dev-server/browser-shards.test.mjs` | verdeelt de browserspecs op gemeten duur (`tests/browser/spec-durations.json`, langste eerst naar de lichtste shard) over de CI-shards; elke spec in precies één shard, ook zonder meting; `node scripts/browser-shards.mjs 4` toont de indeling, `--update "<bron>" <joblogs>` ververst de duren uit de CI-logs van een groene run |
 | `browser-test-server.mjs` | `webServer.command` in `playwright.config.ts`; `tests/dev-server/integration.sh` | leest `OPS_BROWSER_TEST_PORT` (moet in de browserbaan liggen), claimt het guard-slot voor die poort en start Vite op `127.0.0.1` (Playwright pollt bewust IPv4); geeft het slot bij afsluiten weer vrij |
 
-## Nulmeting grote planningen (niet in `verify`, niet in CI)
+## Nulmeting grote planningen
 
 `npm run measure:large-plans` → `measure-large-plans.mjs`, met `measure-large-plans-data.ts` (via
 `run-ts.mjs`) voor de datasets. Meet de prestaties bij 1.000, 5.000 en 10.000 activiteiten (#405 deel 2.4):
@@ -552,8 +552,27 @@ Node- en Chromiumversie vast en schrijft één JSON-bestand (standaard
 `--sizes 1000,5000,10000`, `--repeats 3`, `--out PAD`, `--dist BESTAANDE-BUILD`, `--headed`,
 `--skip fase,…` (`interaction`, `f5`, `level`, `autosave`, `recovery`, `save`; zonder `level` is er geen
 wijziging, dus dan mislukken autosave en herstel), `--step-timeout-s 900`. Exit 1 als een fase mislukt of een
-time-out geeft. Het script stelt
+time-out geeft. Bij scrollen en zoomen telt per wielstap de tijd van de wielgebeurtenis tot het einde van de
+eerste Gantt-tekening die begint nadat dát wiel de viewport (zoom, scrollX, scrollY) in de store veranderde; een
+eerdere, nog lopende tekening telt niet mee. Het wiel komt om beurten op acht fasen van het frame
+(een rAF plus 0/8 tot 7/8 frame). De JSON geeft daarnaast wiel → nieuwe viewport (`wheelToViewportMedianMs`),
+de mediaan per kwart frame (`frameMedianPhaseQ1Ms`…`Q4Ms`) en per stap de fase en de tijden (`wheelSteps`). Het script stelt
 geen doelen of drempels. De nulmeting staat in `docs/superpowers/evidence/nulmeting-grote-planningen.md`.
+
+Met `--format ifc|ifcx`, `--model none|MB` en `--flags ifcForeignContent,ifcx` gebruikt de proef
+schrijfbare Chromium-bestanden. Een lege lijst laat beide schakelaars uit. De proef wijzigt een taaknaam
+vóór Ctrl+S, een tick van Automatisch opslaan, Opslaan als en crashherstel. Na elke bestandsschrijf opent
+dezelfde productbuild de opgeslagen bytes of download in een verse browsercontext. Buiten de timer toetst
+de proef het aantal taken en de nieuwe naam op dezelfde taak-ID. Bij een ingebed IFC-model telt hij de wanden en vloeren.
+Bij IFCX opent hij eerst het bijbehorende modelbestand en controleert hij of de planning die bron op
+naam en SHA-256 terugvindt. Crashherstel telt zodra de laatste bewerking in de herstelde planning staat.
+
+De handmatige workflow `perf-804-voor-na.yml` bouwt de historische en de huidige productrevisie met hun
+eigen lockfile. Op dezelfde runner wisselt hij de scenario’s per herhaling af. Het artefact bevat de
+ruwe waarnemingen in `meting.json` en de medianen, spreiding, verhoudingen en fouten in `tabel.md`.
+Scenario F meet eerst het losse IFCX-model en daarna de IFCX-planning, beide vanaf de bestandskeuze
+tot de eerste voltooide Gantt-tekening na het laden. De tabel toont beide deeltijden. Voor F/E20
+deelt hij de mediaan van de som per herhaling door de mediaan voor het IFC-bestand met ingebed model.
 
 ## Handmatige hulpmiddelen (geen aanroeper)
 
@@ -616,6 +635,44 @@ Let op in Git Bash op Windows: die zet een argument als `/pad/` om naar een Wind
 | `release-check.ps1` | `.github/workflows/release-verify.yml` (Windows-job, dot-source) | `Record` (zelfde TSV-log als `release-check.sh`) en `Test-Alive`: start een programma en registreert alleen OK als er na de wachttijd echt een proces draait; een mislukte start is FOUT. Test: `tests/dev-server/release-check.test.mjs` (als `pwsh` er is) |
 | `release-check.sh` | `.github/workflows/release-verify.yml` | boekhouding per job: `run`/`alive`/`record` leggen een controle vast zonder de job te stoppen; `finish` schrijft de tabel naar de job-samenvatting en faalt alleen bij een FOUT in strenge modus (`RELEASE_VERIFY_STRICT=1`); `valid-tag` keurt een tag als hele waarde. Exit 3 = kapotte infrastructuur (commando weg, exit 126/127, syntaxfout), ook in rapportmodus hard. Test: `tests/dev-server/release-check.test.mjs` |
 | `publish-stats-branch.sh` | `.github/workflows/download-stats.yml`, direct na het genereren | schrijft `download-stats.json` als `downloads.json` naar de `stats`-databranch met git-plumbing (`hash-object` → `mktree` → `commit-tree` → gewone push, dus geen checkout en geen force). Vaste leeslocatie: `https://raw.githubusercontent.com/OpenAEC-Foundation/open-planner-studio/stats/downloads.json` — hetzelfde raw-patroon als de extensiecatalogus, CORS-vrij, en een push naar `stats` triggert geen CI of deploy. Regressietest tegen een tijdelijke bare repo: `tests/dev-server/publish-stats-branch.test.mjs` |
+
+## IFCX-controle van buiten (`scripts/ifcx/`, niet in `verify`)
+
+De workflow `ifcx.yml` gebruikt deze scripts; de opzet staat in `docs/ifcx-profiel.md`, *Controle van buiten*.
+
+- `maak-uitvoer.ts <uitmap>` — schrijft elk voorbeeldproject in `public/examples` als IFCX (`writeIfcx` na `readIFC`,
+  vaste klok). Uitgang 1 als de schrijver een voorbeeld weigert.
+- `kapot.mjs <goed.ifcx> <uitmap>` — maakt `kapot-schema.ifcx`, `kapot-pad.ifcx` en `kapot-waarde.ifcx`, elk met één
+  fout.
+- `ifc5-controle.mjs <validator|compositie> <map van IFC5-development> <bestand>...` — bundelt `LoadIfcxFile` uit die
+  map met esbuild en draait controle 1 of 2. Er hoeft niets in die map geïnstalleerd te zijn.
+- `ifcx-project-controle/` — een klein Rust-programma op `crates/ifcx-project` van ifcx-explorer, dat het verwacht in
+  `.ifcx-bron/ifcx-explorer` (controle 3). Het schrijft per bestand alleen de foutcodes en de paden uit het eigen
+  bestand, geen meldtekst van `ifcx-project`. De workflow kopieert de `Cargo.lock` van ifcx-explorer erin, zodat dezelfde
+  versies meedoen.
+- `bouw-ifcx-project-controle.mjs` — bouwt dat programma met `cargo build --message-format=json` en zet alleen het
+  niveau, de foutcode en de plaats in het eigen programma in de log; de tekst van cargo en de compiler niet.
+- `vreemd.ts <bestand of map>...` — eist dat `readIfcx` en `classifyIfcx` elk bestand als vreemd weigeren. Het schrijft
+  alleen de bestandsnaam, de uitslag en de foutcode, niets uit het bestand.
+- `eis-afgekeurd.sh <reden> <opdracht>...` — slaagt alleen als de opdracht met uitgang 1 eindigt en de reden noemt.
+
+Alle controles geven uitgang 0 als alles goed is, 1 als een bestand is afgekeurd en 2 bij een fout in de opzet.
+ifcx-explorer is privé: in de job van controle 3 komt niets uit die repository in de log, in een artefact of in een
+cache.
+
+## Proeven en metingen bij het gebouwmodel (`scripts/proef/`, niet in `verify`)
+
+Deze scripts maken de vaste verwachtingen in `tests/planning/fixtures/` voor de IFC-checks, of meten. Ze bundelen elk
+alleen de gerichte code met esbuild en draaien die in een eigen Node-proces.
+
+| script | draaien | doet |
+|---|---|---|
+| `maak-main-pariteit.mjs` | `node scripts/proef/maak-main-pariteit.mjs [--uitvoer <map>]` | draait `tests/planning/ifcPariteitKern.ts` met `src/` van de vaste `BASIS` (`git archive`) en schrijft `tests/planning/fixtures/main-pariteit.json`, waartegen `check-ifc-foreign-pariteit.ts` vergelijkt; `--uitvoer` schrijft ook de bestanden die main per invoer schrijft (de gewone writer en de proefacties *Opslaan* en *Opslaan als*). Opnieuw maken als een invoerbestand verandert of na een bewuste wijziging van lezer of writer op main, met een nieuwe `BASIS` |
+| `maak-main-toets-trias.mjs` | `node scripts/proef/maak-main-toets-trias.mjs` | draait `trias` uit `tests/planning/ifcAppRoute.ts` met `src/` van dezelfde `BASIS` en schrijft per bestand de sha256 naar `tests/planning/fixtures/main-toets-trias.json`, voor `check-ifc-foreign-oude-eigen.ts` |
+| `maak-oude-kop-main.mjs` | `node scripts/proef/maak-oude-kop-main.mjs [basis=origin/main] [uitvoer=tests/planning/fixtures/oude-kop-main.json]` | meet `oldHeaderTable` (`tests/planning/ifcOudeKopVergelijking.ts`) met de code van die commit, voor `check-ifc-foreign-open.ts` |
+| `maak-oude-uitvoer.mjs` | `node scripts/proef/maak-oude-uitvoer.mjs [label …]` | schrijft per regel van `JOBS` een voorbeeld met lezer en writer van die tag of commit (`git archive` van `src/` en `public/examples/`, vaste klok, eventueel eerst een kleine wijziging) naar `tests/planning/fixtures/oude-tags/<label>-<voorbeeld>.ifc`; zonder label alle regels. Waarom deze tags: `docs/superpowers/evidence/2026-11-ifc-fase0.md` |
+| `meet-merge-heropenen.mjs` | `node scripts/proef/meet-merge-heropenen.mjs [--groot]` | meet de merge en het opnieuw openen op gegenereerde modellen van 5 en 10 MiB (`--groot`: alleen 10 MiB, met een duurwijziging) rond het voorbeeld `showcase-appartementencomplex.ifc` |
+| `meet-scanner.mjs` | `node scripts/proef/meet-scanner.mjs [--mb=50] [--browser=chromium,webkit] [--out=meting.json]` | meet scanner, indeling, de doelcontrole, de merge-writer en de sha256 op synthetische bestanden van de gevraagde groottes, in Node en met `--browser` ook in Playwright; de merge-writer meet het alleen in Node. Boven 50 MB alleen met `CI=true`, via de handmatige job in `ifc-foreign.yml`; exit 1 als een gevraagde meting mislukte of een verkeerde uitkomst gaf |
 
 ## Overig
 

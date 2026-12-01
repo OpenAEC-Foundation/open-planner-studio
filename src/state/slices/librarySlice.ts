@@ -1,3 +1,4 @@
+import { errorText } from '@/utils/errors';
 import { castDraft, current } from 'immer';
 import i18next from 'i18next';
 import type { AppSlice, AppSliceFactory, NotifyInput } from './types';
@@ -13,6 +14,7 @@ import { markScheduleStale } from '../transaction';
 import { refreshProjectCalendarCache, syncProjectCalendar } from '../syncProjectCalendar';
 import { appLog } from '@/services/debug/appLog';
 import { runInScratchDocument } from '../runtime/scratchDocument';
+import { restoreTimephasedLossNoticeClaims, snapshotTimephasedLossNoticeClaims } from '../timephasedLossNotice';
 import {
   planDistributionWrites,
   type DistributionApplyRecord,
@@ -67,7 +69,7 @@ export interface RecognitionCandidate {
   suggestedPoolId: string | null;
   suggestedPoolName: string | null;
 }
-export interface RecognitionLink {
+interface RecognitionLink {
   kind: 'resource' | 'calendar';
   projectId: string;
   poolId: string;
@@ -173,7 +175,7 @@ export async function persistLibrary(
     s.notify({
       severity: 'error',
       messageKey: 'notifications.librarySaveFailed',
-      detail: err instanceof Error ? err.message : String(err),
+      detail: errorText(err),
       dedupeKey: 'library-save',
     });
   }
@@ -846,7 +848,9 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
       const pool = current(draftPool);
       const anyApplicable = links.some((link) => link.kind === 'resource'
         ? pool.resources.some((r) => r.id === link.poolId)
-        : pool.calendars.some((c) => c.id === link.poolId));
+          && s.resources.some((r) => r.id === link.projectId)
+        : pool.calendars.some((c) => c.id === link.poolId)
+          && s.calendars.some((c) => c.id === link.projectId));
       if (!anyApplicable) return;
       runtime.beginUndoable(s);
       let calendarLinked = false;
@@ -1003,6 +1007,7 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
 
     const sleepingResults: { docId: string; before: DocumentPayload; after: DocumentPayload }[] = [];
     const pendingNotifications: NotifyInput[] = [];
+    const claimSnapshot = snapshotTimephasedLossNoticeClaims();
     for (const w of sleepingWrites) {
       const entry = state.documents.find((d) => d.id === w.docId);
       if (!entry?.payload) continue;
@@ -1012,6 +1017,7 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
       pendingNotifications.push(...out.notifications);
       const cpmError = out.ok ? out.payload.cpmResult?.error : undefined;
       if (!out.ok || cpmError) {
+        restoreTimephasedLossNoticeClaims(claimSnapshot);
         return { ok: false, reason: 'scratch-failed', docId: w.docId, error: out.error ?? cpmError };
       }
       sleepingResults.push({ docId: w.docId, before: entry.payload, after: out.payload });
@@ -1109,7 +1115,7 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
           const entry = s.documents.find((x) => x.id === r.docId);
           const stored = s.historyEvents.find((e) => e.id === r.eventId);
           if (!entry || entry.payload === null || !stored || stored.state !== 'applied') continue;
-          entry.payload = { ...entry.payload, ...r.before, isDirty: true, resourceLoadResult: null };
+          entry.payload = { ...entry.payload, ...castDraft(r.before), isDirty: true, resourceLoadResult: null };
           stored.state = 'undone';
           restoredDocIds.push(r.docId);
         }

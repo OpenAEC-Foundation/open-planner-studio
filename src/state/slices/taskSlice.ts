@@ -43,9 +43,8 @@ import {
 import { assignInsertedWbsCodes, insertRemappedRelations, notifyRelationsSkipped } from '@/state/insertedBranch';
 import { notifyHierarchyCycle, watchAncestorRelations } from '@/state/hierarchyRelationNotice';
 import {
-  hierarchyChangeVerdict, NO_HIERARCHY_CHANGE, type HierarchyChangeVerdict, type HierarchyEdit,
+  hierarchyChangeVerdict, moveTaskEdit, NO_HIERARCHY_CHANGE, type HierarchyEdit,
 } from '@/state/hierarchyChange';
-import type { RelationTree } from '@/engine/scheduler/relationRules';
 import { notifyTimephasedLoss } from '../timephasedLossNotice';
 import {
   captureCalendarChange, captureTriangle, durationEditRefusal, settleCalendarChange, settleEditedDuration,
@@ -64,8 +63,9 @@ import { planTaskCellEdits } from '@/engine/taskGrid/taskEditPlan';
 import { buildProgressImportPlan } from '@/services/progressImport';
 import type { ProgressConflictChoices, ProgressImportPlan, ProgressOverrides, ProgressRow } from '@/services/progressImport';
 import type { ProgressPlanDeps } from '@/services/progressImport';
+import { notifyForeignLinksDropped } from '../foreignLinksNotice';
 
-export interface PhaseAssignmentOptions {
+interface PhaseAssignmentOptions {
   phaseAssignments?: PhaseAssignmentMode;
   answered?: boolean;
 }
@@ -124,7 +124,7 @@ export interface TaskSlice {
   ) => ProgressImportPlan;
 }
 
-export interface ProgressImportEntryOptions {
+interface ProgressImportEntryOptions {
   today?: string;
   conflictChoices?: ProgressConflictChoices;
 }
@@ -280,39 +280,6 @@ function dissolveSummaryHeader(s: AppState, id: string): string[] {
   return refused;
 }
 
-function moveTaskEdit(id: string, newParentId: string | null, position?: number): HierarchyEdit {
-  return (tasks) => {
-    const task = tasks.find(t => t.id === id);
-    if (!task) return NO_HIERARCHY_CHANGE;
-    if (newParentId != null && isSelfOrDescendant(tasks, newParentId, id)) return NO_HIERARCHY_CHANGE;
-    const oldParentId = task.parentId;
-
-    detachFromParent(tasks, id);
-
-    attachToParent(tasks, id, newParentId, position);
-    const fromIdx = tasks.findIndex(t => t.id === id);
-    const [moved] = tasks.splice(fromIdx, 1);
-    const sibIdx: number[] = [];
-    tasks.forEach((t, i) => { if (t.parentId === newParentId) sibIdx.push(i); });
-    const at = position === undefined
-      ? sibIdx.length
-      : Math.max(0, Math.min(position, sibIdx.length));
-    let insertAt: number;
-    if (at < sibIdx.length) {
-      insertAt = sibIdx[at];
-    } else if (sibIdx.length > 0) {
-      insertAt = sibIdx[sibIdx.length - 1] + 1;
-    } else if (newParentId) {
-      const p = tasks.findIndex(t => t.id === newParentId);
-      insertAt = p >= 0 ? p + 1 : tasks.length;
-    } else {
-      insertAt = tasks.length;
-    }
-    tasks.splice(insertAt, 0, moved);
-    return { changed: true, reparented: newParentId !== oldParentId };
-  };
-}
-
 function moveTaskToEdit(id: string, target: { parentId: string | null; childIndex: number }): HierarchyEdit {
   return (tasks) => {
     const task = tasks.find(t => t.id === id);
@@ -430,15 +397,6 @@ function outdentEdit(ids: string[]): HierarchyEdit {
     }
     return { changed, reparented: changed };
   };
-}
-
-export function moveTaskVerdict(
-  state: RelationTree,
-  id: string,
-  newParentId: string | null,
-  position?: number,
-): HierarchyChangeVerdict {
-  return hierarchyChangeVerdict(state, moveTaskEdit(id, newParentId, position));
 }
 
 export function phaseAssignmentQuestionForTaskDialog(
@@ -618,7 +576,7 @@ function finishStructural(get: () => AppState, outcome: StructuralOutcome): void
   if (outcome.assignmentsMoved) get().recomputeResourceLoad();
 }
 
-export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, get) => {
+export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, get, store) => {
   let pendingPhaseChoice: ((choice: PhaseAssignmentChoice) => void) | null = null;
   let recheckPhaseQuestion: (() => PhaseAssignmentQuestion | null) | null = null;
   const askPhaseAssignments: AskPhaseAssignments = (question, onChoice, recheck) => {
@@ -957,7 +915,8 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
   },
 
   deleteTask: (id) => {
-    const { viewRows: rowsBefore, selectedTaskIds: selectedBefore, ui: { gridActiveRowKey } } = get();
+    const before = get();
+    const { viewRows: rowsBefore, selectedTaskIds: selectedBefore, ui: { gridActiveRowKey } } = before;
     set((s) => {
       const task = s.tasks.find(t => t.id === id);
       if (!task) return;
@@ -968,6 +927,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
     });
     get().recomputeViewRows();
     set((s) => { selectNeighbourAfterRemoval(s, rowsBefore, selectedBefore, gridActiveRowKey); });
+    notifyForeignLinksDropped(store, before, before.nextHistorySequence);
   },
 
   deleteTasksBulk: (ids) => {
@@ -978,7 +938,8 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
       return;
     }
 
-    const { viewRows: rowsBefore, selectedTaskIds: selectedBefore, ui: { gridActiveRowKey } } = get();
+    const before = get();
+    const { viewRows: rowsBefore, selectedTaskIds: selectedBefore, ui: { gridActiveRowKey } } = before;
     set((s) => {
       const existing = new Set(s.tasks.map((task) => task.id));
       const roots = frozen.filter((id) => existing.has(id));
@@ -990,13 +951,15 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
     });
     get().recomputeViewRows();
     set((s) => { selectNeighbourAfterRemoval(s, rowsBefore, selectedBefore, gridActiveRowKey); });
+    notifyForeignLinksDropped(store, before, before.nextHistorySequence);
   },
 
   dissolveTasksBulk: (ids) => {
     const existing = new Set(get().tasks.map(task => task.id));
     const known = ids.filter(id => existing.has(id));
     if (known.length === 0) return;
-    const headerOnly = get().ui.dissolveSummaryMode === 'header';
+    const before = get();
+    const headerOnly = before.ui.dissolveSummaryMode === 'header';
     const refused: string[] = [];
     set((s) => {
       runtime.beginUndoable(s);
@@ -1025,6 +988,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
       runtime.finishMutation(s, { stale: true });
     });
     get().recomputeViewRows();
+    notifyForeignLinksDropped(store, before, before.nextHistorySequence);
     if (refused.length > 0) {
       get().notify(refusalNotice({
         messageKey: 'notifications.relationsSkippedOnDissolve',

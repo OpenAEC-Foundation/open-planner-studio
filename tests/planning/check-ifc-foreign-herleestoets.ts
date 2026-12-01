@@ -12,6 +12,7 @@ import { readFileSync } from 'node:fs';
 import { installDeterminism } from './ifcPariteitKern';
 import { canon, cloneDomain, applyEdit, EditNotAppliedError, ordinaryEdits, plannerEdits, mergeProblems, openForeign, shownAfterOpen, tryMerge } from './ifcMergeKern';
 import { writeIfcMerge, MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeWriter';
+import { checkVoltooid } from './checkKit';
 
 const reseed = installDeterminism();
 const bytes = new Uint8Array(readFileSync(new URL('../fixtures/ifc-foreign/eigen-plus-model.ifc', import.meta.url)));
@@ -567,7 +568,7 @@ console.log('OK herleestoets: verplichte naad, afwijkende herberekening van de u
     const edited = await applyEdit(edit, cloneDomain(opened));
     const outcome = await tryMerge(edited, source);
     if (outcome.ok) {
-      assert.deepEqual(mergeProblems(bytes, outcome.bytes), [], '1103: kop en alle vreemde bytes blijven gelijk');
+      assert.deepEqual(mergeProblems(bytes, outcome.bytes, edit.kind === 'taak-wissen' ? outcome.changes : []), [], '1103: kop en alle vreemde bytes blijven gelijk');
       assert.equal(readbackDifference(outcome.shown, await openForeign(outcome.bytes)), undefined,
         '1103: echte volledige heropening gelijk aan de naad');
     } else {
@@ -578,3 +579,4 @@ console.log('OK herleestoets: verplichte naad, afwijkende herberekening van de u
     console.log('1103 GEVAL ' + JSON.stringify({ bewerking: edit.label, uitkomst: outcome.ok ? 'schrijft' : outcome.kinds }));
   }
 }
+checkVoltooid();

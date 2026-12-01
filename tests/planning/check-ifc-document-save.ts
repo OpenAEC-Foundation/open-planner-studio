@@ -10,20 +10,28 @@ import { buildExportIFCInput, buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { prepareIfcWrite } from '@/services/ifc/foreign/mergeWriter';
 import { writeIFC, writeIFCWithChoices } from '@/services/ifc/ifcWriter';
 import { askPlanOnly, resetPlanOnlyAsker, setPlanOnlyAsker, type PlanOnlyReason } from '@/services/ifc/planOnlyQuestion';
-import { hasForeignContent } from '@/services/ifc/foreign/ifcSource';
+import { hasForeignContent, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
 import { classify } from '@/services/ifc/foreign/classify';
 import { computeIfcOutputHere, prepareIfcOutput, IfcWriteBlockedError, type IfcOutputCompute } from '@/state/prepareIfcOutput';
 import { createIfcSaveWorker, type IfcSaveWorkerOptions } from '@/services/ifc/saveWorker/ifcSaveWorker';
 import { documentContentOf, saveStatusOf } from '@/state/documentSaveState';
+import { registerDialog } from '@/state/dialogStack';
 import { refusedWriteTarget, ifcFullWriteBlocked, ifcSaveBlocked } from '@/state/ifcForeignGuard';
 import { createFileAutoSaveController } from '@/services/actualAutosave/fileAutoSave';
 import { scheduleFileAutoSave } from '@/services/actualAutosave/fileAutoSaveTimers';
 import { closeProjectFileWrites, isProjectFileWriteBusy } from '@/services/fileAccess/writeCoordinator';
+import { replaceRecordId } from '@/services/fileAccess/replaceRecords';
 import { setSiteSaveAsker, resetSiteAskers } from '@/services/fileAccess/siteDialogs';
+import {
+  CANCEL_FOREIGN_CHANGES, resetForeignChangesAsker, setForeignChangesAsker, type ForeignChangesAnswer, type ForeignChangesQuestion,
+} from '@/services/ifc/foreignChangesQuestion';
 import { createCloseDocumentDialogActions } from '@/components/layout/DocumentChrome/closeDocumentActions';
 import { openInStore, loadStore } from './ifcAppRoute';
+import { recordedExample } from './opgeslagenDatumsVoorbeeld';
+import { shownFinish, shownStart } from '@/utils/taskDates';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
+import { openSecondTabOn } from './sameFileTabFixture';
 import { RecoveryDeltaTracker } from '@/services/recovery/recoveryDelta';
 import { runRecoveryTick } from '@/services/recovery/recoverySnapshot';
 import { loadRecovery, clearRecovery } from '@/services/recovery/recoveryStore';
@@ -35,6 +43,14 @@ import { installDeterminism } from './ifcPariteitKern';
 import { canon, firstDiff, mergeProblems, openForeign, shownAfterOpen } from './ifcMergeKern';
 import { InProcessWorker } from './inProcessSaveWorker';
 import { createExtensionApi } from '@/extensions/extensionApi';
+import type { NotifyInput } from '@/state/slices/types';
+import { OTHER_WORK_NOTICE_MS } from '@/state/otherWorkNotice';
+import { selectUndoHistoryEvent } from '@/state/sessionHistory';
+import { createAppQuitController } from '@/services/appQuit/appQuitController';
+import { appQuitDependencies } from '@/services/appQuit/appQuitDependencies';
+import { loadExtensionProject } from '@/extensions/retainActiveDocument';
+import { toExtAssignment, toExtCalendar, toExtProject, toExtResource, toExtSequence, toExtTask } from '@/extensions/extMappers';
+import { checkVoltooid } from './checkKit';
 
 const reseed = installDeterminism();
 await loadStore();
@@ -290,16 +306,16 @@ await check('Opslaan als met een tabbladwissel tijdens de bestandskiezer: het sl
 function browserDownload() {
   const win = window as unknown as Record<string, unknown>;
   const previousDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
-  const create = URL.createObjectURL, revoke = URL.revokeObjectURL, downloads: Blob[] = [];
+  const create = URL.createObjectURL, revoke = URL.revokeObjectURL, downloads: Blob[] = [], names: string[] = [];
   URL.createObjectURL = blob => { assert(blob instanceof Blob); downloads.push(blob); return 'blob:document-test'; };
   URL.revokeObjectURL = () => {};
   Object.defineProperty(globalThis, 'document', { configurable: true, value: {
-    createElement: () => ({ href: '', download: '', click: () => {} }),
+    createElement: () => { const link = { href: '', download: '', click: () => { names.push(link.download); } }; return link; },
     // Het voortgangsblad laadt `@/i18n/config`, dat de taalrichting op het document zet.
     documentElement: {},
   } });
   win.showSaveFilePicker = () => { throw new Error('een vreemde browseropslag moet downloaden'); };
-  return { downloads, dispose: () => {
+  return { downloads, names, dispose: () => {
     URL.createObjectURL = create; URL.revokeObjectURL = revoke; delete win.showSaveFilePicker;
     if (previousDocument) Object.defineProperty(globalThis, 'document', previousDocument);
     else Reflect.deleteProperty(globalThis, 'document');
@@ -369,11 +385,11 @@ for (const kind of ['nieuw', 'versie', 'conflictkopie', 'zonder-basis'] as const
   });
 }
 
-for (const cause of ['flag-uit', 'sourceMissing'] as const) await check(`${cause}: alle documentroutes nul bytes`, async () => {
+for (const cause of ['flag-uit', 'sourceMissing', 'sourceMissing-flag-uit'] as const) await check(`${cause}: alle documentroutes nul bytes`, async () => {
   const { store } = await openInStore(bytes); longer(store);
   store.setState(s => {
-    if (cause === 'flag-uit') s.ui.featureFlags = {};
-    else s.foreignSourceMark = { ...s.foreignSourceMark!, sourceMissing: true };
+    if (cause === 'flag-uit' || cause === 'sourceMissing-flag-uit') s.ui.featureFlags = {};
+    if (cause === 'sourceMissing' || cause === 'sourceMissing-flag-uit') s.foreignSourceMark = { ...s.foreignSourceMark!, sourceMissing: true };
   });
   const before = preserved(store), browser = browserDownload();
   try {
@@ -382,7 +398,10 @@ for (const cause of ['flag-uit', 'sourceMissing'] as const) await check(`${cause
       let siteCalls = 0;
       if (site) win.openaecHost = { storage: { list: async () => [], open: async () => null, versions: async () => [], save: async () => { siteCalls++; throw new Error('geen writes'); } } };
       for (const save of [() => store.getState().saveFile(), () => store.getState().saveFileAs(), () => store.getState().saveFileForDocument(store.getState().activeDocumentId)]) {
-        clearNotices(store); await save(); unchanged(store, before); assertNotice(store, cause === 'sourceMissing' ? 'notifications.ifcForeignSourceMissing' : 'notifications.ifcForeignSaveBlocked');
+        clearNotices(store); await save(); unchanged(store, before);
+        assertNotice(store, cause === 'sourceMissing' ? 'notifications.ifcForeignSourceMissing'
+          : cause === 'sourceMissing-flag-uit' ? 'notifications.ifcForeignSourceMissingFlagOff'
+          : 'notifications.ifcForeignSaveBlocked');
       }
       assert.equal(siteCalls, 0); delete win.openaecHost;
     }
@@ -394,7 +413,7 @@ for (const cause of ['flag-uit', 'sourceMissing'] as const) await check(`${cause
 });
 
 await check('mergeweigering vóór bestandskiezer: nul bytes en ongewijzigd document', async () => {
-  const unsupported = new Uint8Array(readFileSync(join(root, 'tests/fixtures/ifc-foreign/bonsai-4d.ifc')));
+  const unsupported = new Uint8Array(readFileSync(join(root, 'tests/fixtures/ifc-foreign/council/proef-bonsai-achtig.ifc')));
   const { store } = await openInStore(unsupported);
   longer(store);
   const before = preserved(store), ipc = desktop(); ipc.choose(join(dir, 'weigering.ifc'));
@@ -518,11 +537,35 @@ await check('IFC-export desktop: volledig bestand, document intact, daarna Opsla
   } finally { ipc.dispose(); }
 });
 
-for (const kind of ['bestaand', 'eigen-bron', 'andere-bron'] as const) await check(`IFC-export ${kind}: nul bytes, één melding`, async () => {
-  const target = join(dir, `export-${kind}.ifc`);
+await check('IFC-export bestaand: de planning op die naam vervangen, het document intact', async () => {
+  const target = join(dir, 'export-bestaand.ifc');
   const plain = new Uint8Array(readFileSync(join(root, 'public/examples/03-kantoorgebouw-zuidas.ifc')));
-  writeFileSync(target, kind === 'bestaand' ? plain : bytes);
-  const store = kind === 'bestaand' ? (await openInStore(bytes)).store : await openAt({ kind: 'path', path: target });
+  writeFileSync(target, plain);
+  const appData = mkdtempSync(join(tmpdir(), 'ops-804-appdata-'));
+  const { store } = await openInStore(bytes);
+  longer(store); const before = preserved(store), literal = store.getState().ifcLiteralCalendarIds, ipc = desktop(appData);
+  ipc.choose(target);
+  try {
+    clearNotices(store);
+    const expected = await prepareIfcWrite(buildExportIFCInput(store.getState(), 'merge'), before.source!);
+    const result = await store.getState().exportAs('ifc');
+    assert(result.ok && !result.cancelled, 'de export slaagt');
+    const output = new Uint8Array(readFileSync(target));
+    assert.equal(hash(output), hash(expected.bytes), 'precies de uitvoer van de export');
+    assert.deepEqual(mergeProblems(bytes, output), []);
+    unchanged(store, before);
+    assert(store.getState().ifcLiteralCalendarIds === literal, 'export legt geen letterlijke kalenders vast');
+    assert.deepEqual(store.getState().ui.notifications.filter(n => n.severity === 'error').map(n => n.messageKey), []);
+    assert(store.getState().recentFiles.some(r => r.ref.kind === 'path' && r.ref.path === target), 'Recent kent het exportbestand');
+    assert.deepEqual(readdirSync(dir).filter(name => name.includes('.ops-')), [], 'geen hulpbestand');
+    assert.deepEqual(readdirSync(appData).filter(name => replaceRecordId(name) !== null), [], 'geen herstelrecord');
+  } finally { ipc.dispose(); }
+});
+
+for (const kind of ['eigen-bron', 'andere-bron'] as const) await check(`IFC-export ${kind}: nul bytes, één melding`, async () => {
+  const target = join(dir, `export-${kind}.ifc`);
+  writeFileSync(target, bytes);
+  const store = await openAt({ kind: 'path', path: target });
   if (kind === 'andere-bron') {
     store.getState().newDocument();
     await store.getState().openOpenedFile({ name: 'ander.ifc', content: '', bytes, ref: null });
@@ -533,12 +576,10 @@ for (const kind of ['bestaand', 'eigen-bron', 'andere-bron'] as const) await che
     clearNotices(store); const result = await store.getState().exportAs('ifc');
     assert(result.ok && result.cancelled); unchanged(store, before);
     assert.equal(hash(new Uint8Array(readFileSync(target))), oldHash);
-    // Een bestaand doel: alleen het eigen tijdelijke bestand werd geschreven, de plaatsing weigerde en het is weer weg.
-    assert.deepEqual(ipc.calls.filter(c => c.wrote).map(c => isTemp(c.path)), kind === 'bestaand' ? [true] : []);
+    assert.deepEqual(ipc.calls.filter(c => c.wrote).map(c => isTemp(c.path)), []);
     assert.deepEqual(tempLeft(), []);
     // Fixronde 1 van #1071, punt 3: de bron van een ander open document is het bestand van een open tabblad.
-    assertNotice(store, kind === 'bestaand' ? 'notifications.ifcForeignNewTargetOnly'
-      : kind === 'andere-bron' ? 'notifications.exportTargetOpenInTab' : 'notifications.ifcForeignTargetExport');
+    assertNotice(store, kind === 'andere-bron' ? 'notifications.exportTargetOpenInTab' : 'notifications.exportTargetOwnFile');
   } finally { ipc.dispose(); }
 });
 
@@ -629,7 +670,7 @@ await check('export mspdi met vijf meldingen: na afloop staat de zin er nog, pre
 });
 
 for (const cause of ['flag-uit', 'sourceMissing', 'mergeweigering'] as const) await check(`IFC-export ${cause}: nul bytes vóór kiezer`, async () => {
-  const data = cause === 'mergeweigering' ? new Uint8Array(readFileSync(join(root, 'tests/fixtures/ifc-foreign/bonsai-4d.ifc'))) : bytes;
+  const data = cause === 'mergeweigering' ? new Uint8Array(readFileSync(join(root, 'tests/fixtures/ifc-foreign/council/proef-bonsai-achtig.ifc'))) : bytes;
   const { store } = await openInStore(data); longer(store);
   store.setState(s => {
     if (cause === 'flag-uit') s.ui.featureFlags = {};
@@ -702,9 +743,13 @@ for (const flag of [true, false]) await check(`gewone IFC-export, flag ${flag}: 
   try {
     const { buildExportIFCInput } = await import('@/state/ifcSaveInput');
     const expected = new TextEncoder().encode(writeIFC(buildExportIFCInput(store.getState(), 'merge')));
+    const from = ipc.calls.length;
     const result = await store.getState().exportAs('ifc'); assert(result.ok && !result.cancelled);
     const output = new Uint8Array(readFileSync(target)); assert.equal(hash(output), hash(expected)); await openForeign(output);
     unchanged(store, before);
+    if (!flag) assert.deepEqual(ipc.calls.slice(from).map(c => [c.command, c.path === target ? 'doel' : isTemp(c.path) ? 'eigen hulpbestand' : c.path ?? null, c.wrote]),
+      [['plugin:fs|lstat', 'doel', false], ['plugin:fs|write_text_file', 'eigen hulpbestand', true], ['plugin:fs|rename', null, false],
+        ['plugin:fs|stat', 'doel', false], ['plugin:fs|stat', 'bron.ifc', false]], 'flag uit: precies de aanroepen aan de bestandsrand van main');
   } finally { ipc.dispose(); }
 });
 
@@ -828,7 +873,8 @@ for (const kind of ['eigen-bron', 'andere-bron', 'bestaand-model'] as const) for
       assert.equal(hash(new Uint8Array(readFileSync(target))), oldHash, 'het bestand met gebouwmodel blijft heel');
       assert.equal(writeCalls(ipc), 0); unchanged(store, before);
       // Fixronde 1 van #1071, punt 3: de bron van een ander open document is het bestand van een open tabblad.
-      assertNotice(store, kind === 'andere-bron' ? 'notifications.exportTargetOpenInTab' : 'notifications.ifcForeignTargetExport');
+      assertNotice(store, kind === 'andere-bron' ? 'notifications.exportTargetOpenInTab'
+        : kind === 'eigen-bron' ? 'notifications.exportTargetOwnFile' : 'notifications.ifcForeignTargetExport');
     } finally { ipc.dispose(); resetPlanOnlyAsker(); }
   });
 }
@@ -1079,6 +1125,34 @@ await check('handle Ctrl+S drie keer (taak, duur, relatie; de derde via de sluit
       assert.equal((await loadRecovery()).docs.find(d => d.id === now.activeDocumentId)?.ifcSource?.sha256, hash(output));
       previous = output;
     }
+    assert.equal(browser.downloads.length, 0, 'geen download');
+  } finally { unregister(); browser.dispose(); await clearRecovery(); }
+});
+
+await check('handle Ctrl+S in "datums zoals opgeslagen" (knownbug 2231): ongewijzigd de bron byte voor byte, na hernoemen geschreven, het tabblad schoon, dezelfde getoonde datums', async () => {
+  const source = await recordedExample();
+  const { store, name } = await openHandle(source), unregister = recoveryRounds(store), browser = browserDownload();
+  const errors = () => store.getState().ui.notifications.filter(n => n.severity === 'error').map(n => n.messageKey);
+  const dates = (s: Store) => s.getState().tasks.map(t => [t.id, t.name, shownStart(t), shownFinish(t)]);
+  try {
+    assert.equal(store.getState().datesAsRecorded, true, 'geopend in "datums zoals opgeslagen"');
+    clearNotices(store);
+    assert.equal(await ctrlS(store), true, 'Ctrl+S zonder bewerking');
+    assert.equal(hash(fileOf(name)), hash(source), 'de bron byte voor byte terug');
+    assert.deepEqual(errors(), []);
+    const task = leaf(store);
+    store.getState().updateTask(task.id, { name: `${task.name} (hernoemd)` });
+    assert.equal(store.getState().datesAsRecorded, true, 'een naam laat de modus staan');
+    const before = dates(store);
+    writableLog.length = 0;
+    assert.equal(await ctrlS(store), true, 'Ctrl+S na hernoemen');
+    assert.deepEqual(writableLog, [`create ${name}`, `close ${name} 1`], 'één vervanging, de hele buffer in één write');
+    assert.notEqual(hash(fileOf(name)), hash(source), 'de merge schreef de wijziging');
+    assert.equal(store.getState().isDirty, false, 'het tabblad is schoon');
+    assert.deepEqual(errors(), []);
+    const { store: reopened } = await openInStore(fileOf(name), name);
+    assert.equal(reopened.getState().datesAsRecorded, true, 'heropend in "datums zoals opgeslagen"');
+    assert.deepEqual(dates(reopened), before, 'dezelfde getoonde datums');
     assert.equal(browser.downloads.length, 0, 'geen download');
   } finally { unregister(); browser.dispose(); await clearRecovery(); }
 });
@@ -1454,7 +1528,8 @@ await check('handle: een ander open document met hetzelfde bestand als bron blij
   const { store, name } = await openHandle(), unregister = recoveryRounds(store);
   try {
     store.getState().newDocument();
-    await store.getState().openOpenedFile({ name, content: '', bytes, ref: { kind: 'handle', handle: new FakeHandle(name) as unknown as FileSystemFileHandle } });
+    await openSecondTabOn(store, { kind: 'handle', handle: new FakeHandle(name) as unknown as FileSystemFileHandle, name },
+      () => store.getState().openOpenedFile({ name, content: '', bytes, ref: { kind: 'handle', handle: new FakeHandle(`${name}.kopie`) as unknown as FileSystemFileHandle } }));
     longer(store); clearNotices(store); writableLog.length = 0;
     const before = preserved(store);
     assert.equal(await ctrlS(store), false);
@@ -1492,24 +1567,27 @@ await check('doelcontrole: de uitzondering "eigen doel" alleen voor de eigen han
     'een ander pad: geen uitzondering (zonder lezer is het doel onleesbaar)');
   // Een ander open document met hetzelfde bestand als bron.
   onPath.getState().newDocument();
-  await onPath.getState().openOpenedFile({ name: 'bron.ifc', content: '', bytes, ref: { kind: 'path', path } });
+  await openSecondTabOn(onPath, { kind: 'path', path },
+    () => onPath.getState().openOpenedFile({ name: 'bron.ifc', content: '', bytes, ref: { kind: 'path', path: `${path}.kopie` } }));
   const twice = onPath.getState();
   // Fixronde 1 van #1071, punt 3: de reden noemt het open tabblad (was 'open-source').
   assert.equal(await refusedWriteTarget(twice, { kind: 'path', path }, deps, { documentId: twice.activeDocumentId, source: twice.ifcSource! }),
     'open-document', 'een ander open document met dit bestand als bron blijft geweigerd');
 });
 
-for (const cause of ['flag-uit', 'sourceMissing'] as const) await check(`handle ${cause}: Ctrl+S weigert zoals nu, nul bytes`, async () => {
+for (const cause of ['flag-uit', 'sourceMissing', 'sourceMissing-flag-uit'] as const) await check(`handle ${cause}: Ctrl+S weigert zoals nu, nul bytes`, async () => {
   const { store, name } = await openHandle(), unregister = recoveryRounds(store), browser = browserDownload();
   try {
     longer(store);
     store.setState(s => {
-      if (cause === 'flag-uit') s.ui.featureFlags = {};
-      else s.foreignSourceMark = { ...s.foreignSourceMark!, sourceMissing: true };
+      if (cause === 'flag-uit' || cause === 'sourceMissing-flag-uit') s.ui.featureFlags = {};
+      if (cause === 'sourceMissing' || cause === 'sourceMissing-flag-uit') s.foreignSourceMark = { ...s.foreignSourceMark!, sourceMissing: true };
     });
     clearNotices(store); writableLog.length = 0; const before = preserved(store);
     assert.equal(await ctrlS(store), false); unchanged(store, before);
-    assertNotice(store, cause === 'flag-uit' ? 'notifications.ifcForeignSaveBlocked' : 'notifications.ifcForeignSourceMissing');
+    assertNotice(store, cause === 'flag-uit' ? 'notifications.ifcForeignSaveBlocked'
+      : cause === 'sourceMissing' ? 'notifications.ifcForeignSourceMissing'
+      : 'notifications.ifcForeignSourceMissingFlagOff');
     assert.deepEqual(writableLog, []); assert.equal(browser.downloads.length, 0); assert.equal(hash(fileOf(name)), hash(bytes));
   } finally { unregister(); browser.dispose(); await clearRecovery(); }
 });
@@ -1533,7 +1611,8 @@ function midSave() {
   return { set: (a: () => void) => { action = a; }, run: () => { const a = action; action = undefined; a?.(); } };
 }
 const turnUntil = async (done: () => boolean, what = 'de opslag bereikte het verwachte punt') => {
-  for (let i = 0; i < 2000 && !done(); i++) await new Promise(r => setImmediate(r));
+  const stuck = performance.now() + 10_000;
+  while (!done() && performance.now() < stuck) await new Promise(r => setImmediate(r));
   assert(done(), what);
 };
 
@@ -3910,8 +3989,8 @@ await check('stap 8, fixronde 2: de gewone ingang (10 s) start nooit een gebouwm
 });
 
 /** Een gebouwmodel en een gewoon document, allebei met Automatisch opslaan aan; het gewone document is actief. */
-async function modelAndPlain(compute: IfcOutputCompute) {
-  const { store, name } = await openHandle(bytes, compute), unregister = recoveryRounds(store);
+async function modelAndPlain(compute: IfcOutputCompute, modelBytes = bytes) {
+  const { store, name } = await openHandle(modelBytes, compute), unregister = recoveryRounds(store);
   const model = store.getState().activeDocumentId;
   store.getState().setAutoSaveToFile(true);
   const plainName = `gewoon-${++handleCount}.ifc`;
@@ -4208,6 +4287,1108 @@ await check('stap 8, fixronde 2: het ritme geldt bij de beurt; een al gekozen mo
   } finally { timed.dispose(); unregister(); sw.client.dispose(); await clearRecovery(); }
 });
 
+const COUNT_KEYS: readonly string[] = ['notifications.foreignChangesWritten', 'notifications.foreignChangesDownloaded'];
+const writtenNotices = (store: Store) => store.getState().ui.notifications.filter(n => COUNT_KEYS.includes(n.messageKey));
+function recordCounts(store: Store): string[] {
+  const calls: string[] = [], notify = store.getState().notify;
+  store.setState({ notify: (n: NotifyInput) => {
+    if (COUNT_KEYS.includes(n.messageKey)) calls.push(`${n.messageKey === COUNT_KEYS[1] ? 'download ' : ''}${n.params?.file}:${n.params?.count}`);
+    notify(n);
+  } });
+  return calls;
+}
+const DELETE_KEY = 'notifications.foreignLinksDropped';
+const deleteNotices = (store: Store) => store.getState().ui.notifications.filter(n => n.messageKey === DELETE_KEY);
+const taskNamed = (store: Store, name: string) => store.getState().tasks.find(t => t.name === name)!.id;
+const askNot = (store: Store) => { store.getState().setUI({ foreignChangesQuestion: false }); return store; };
+const writtenCount = async (store: Store) =>
+  (await prepareIfcWrite(buildWriteIFCInput(store.getState(), 'merge'), store.getState().ifcSource!)).foreignChanges?.length ?? 0;
+const LINKED = await (async () => {
+  const { store } = await openInStore(bytes);
+  const second = { ...structuredClone(store.getState().calendar), id: 'cal-tweede', name: 'Tweede kalender' };
+  store.getState().commitCalendarLibrary([...store.getState().calendars, second], store.getState().project.calendarId);
+  const written = await prepareIfcWrite(buildWriteIFCInput(store.getState(), 'merge'), store.getState().ifcSource!);
+  const calendar = written.source.stepIds['cal:cal-tweede'];
+  assert(calendar !== undefined, 'de tweede kalender staat in de geschreven bron');
+  const content = new TextDecoder().decode(written.bytes), end = content.lastIndexOf('ENDSEC;');
+  return new TextEncoder().encode(content.slice(0, end) + [
+    "#990001=IFCRELASSIGNSTOPRODUCT('1KoppelingRoute00000001',$,$,$,(#51),$,#393);",
+    "#990002=IFCRELASSIGNSTOPRODUCT('1KoppelingRoute00000002',$,$,$,(#53),$,#354);",
+    "#990003=IFCRELASSIGNSTOPRODUCT('1KoppelingRoute00000003',$,$,$,(#110),$,#393);",
+    "#990004=IFCRELASSIGNSTOPRODUCT('1KoppelingRoute00000004',$,$,$,(#92),$,#354);",
+    "#990005=IFCPROPERTYSINGLEVALUE('Opmerking',$,IFCLABEL('kalender'),$);",
+    "#990006=IFCPROPERTYSET('1KoppelingRoute00000006',$,'Pset_Kalender',$,(#990005));",
+    `#990007=IFCRELDEFINESBYPROPERTIES('1KoppelingRoute00000007',$,$,$,(#${calendar}),#990006);`,
+  ].join('\n') + '\n' + content.slice(end));
+})();
+
+type WriteRoute = {
+  readonly store: Store;
+  readonly write: () => Promise<boolean | void>;
+  readonly written: () => Promise<Uint8Array | undefined>;
+  readonly file: () => string;
+  readonly prepare?: () => Promise<PreparedIfcWrite>;
+  readonly dispose: () => Promise<void>;
+};
+let routeFiles = 0;
+const preparedWrite = (store: Store) => prepareIfcWrite(buildWriteIFCInput(store.getState(), 'merge'), store.getState().ifcSource!);
+const onDesktop = async (write: (store: Store, ipc: ReturnType<typeof desktop>, target: (path?: string) => string) => Promise<boolean | void>,
+  exported = false): Promise<WriteRoute> => {
+  const appData = mkdtempSync(join(tmpdir(), 'ops-route-appdata-')), ipc = desktop(appData);
+  const path = join(dir, `route-${++routeFiles}.ifc`); writeFileSync(path, LINKED);
+  const store = askNot(await openAt({ kind: 'path', path }, LINKED)), unregister = recoveryRounds(store);
+  let last = path;
+  const target = (chosen?: string) => { if (chosen) { last = chosen; ipc.choose(chosen); } return last; };
+  return {
+    store, write: () => write(store, ipc, target), written: async () => existsSync(last) ? new Uint8Array(readFileSync(last)) : undefined,
+    file: () => last,
+    ...(exported ? { prepare: async () => {
+      if (store.getState().scheduleStale) store.getState().runCPM();
+      return (await prepareIfcOutput(store.getState(), buildExportIFCInput(store.getState(), 'merge'))).prepared!;
+    } } : {}),
+    dispose: async () => { unregister(); await clearRecovery(); ipc.dispose(); rmSync(appData, { recursive: true, force: true }); },
+  };
+};
+const onHandle = async (write: (store: Store) => Promise<boolean | void>, fail = false): Promise<WriteRoute> => {
+  const { store, name } = await openHandle(LINKED), unregister = recoveryRounds(askNot(store));
+  if (fail) handleFaults.set(name, { writeErrorAt: 0 });
+  return { store, write: () => write(store), written: async () => fileOf(name), file: () => name,
+    dispose: async () => { handleFaults.delete(name); unregister(); await clearRecovery(); } };
+};
+const downloaded = async (browser: ReturnType<typeof browserDownload>) => {
+  const last = browser.downloads.at(-1);
+  return last ? new Uint8Array(await last.arrayBuffer()) : undefined;
+};
+const onDownload = async (write: (store: Store) => Promise<boolean | void>): Promise<WriteRoute> => {
+  const browser = browserDownload(), { store } = await openInStore(LINKED);
+  askNot(store);
+  return { store, write: () => write(store), written: () => downloaded(browser), file: () => browser.names.at(-1) ?? '',
+    dispose: async () => { browser.dispose(); } };
+};
+const onRefusedHandle = async (write: (store: Store) => Promise<boolean | void>): Promise<WriteRoute> => {
+  const browser = browserDownload(), { store, name } = await openHandle(LINKED), unregister = recoveryRounds(askNot(store));
+  handleFaults.set(name, { permission: 'denied' });
+  return { store, write: () => write(store), written: () => downloaded(browser), file: () => browser.names.at(-1) ?? '',
+    dispose: async () => { handleFaults.clear(); unregister(); browser.dispose(); await clearRecovery(); } };
+};
+const onSite = async (): Promise<WriteRoute> => {
+  const win = window as unknown as Record<string, unknown>, requests: { data: Blob }[] = [];
+  let version = 1;
+  win.openaecHost = { storage: {
+    list: async () => [], versions: async () => [], open: async () => ({ data: new Blob([LINKED.buffer]), name: 'site-bron.ifc', version: 'v1' }),
+    save: async (request: { id?: string; data: Blob }) => { requests.push(request); return { id: request.id ?? 'site', name: 'site-hernoemd.ifc', version: `v${++version}` }; },
+  } };
+  const store = askNot(await openAt({ kind: 'site', id: 'site' }, LINKED));
+  store.setState(s => { s.siteFileVersion = 'v1'; });
+  return { store, write: () => store.getState().saveFile(),
+    written: async () => { const last = requests.at(-1); return last ? new Uint8Array(await last.data.arrayBuffer()) : undefined; },
+    file: () => 'site-hernoemd.ifc', dispose: async () => { delete win.openaecHost; resetSiteAskers(); } };
+};
+const closePromptSave = (store: Store) => {
+  const id = store.getState().activeDocumentId;
+  return createCloseDocumentDialogActions({
+    pendingId: id, getActiveDocumentId: () => store.getState().activeDocumentId,
+    switchDocument: store.getState().switchDocument, closeDocument: () => {},
+    saveFile: () => ctrlS(store), clearPending: () => {}, restoreOpenerFocus: () => {}, onSavePendingChange: () => {},
+  }).save();
+};
+const WRITE_ROUTES: readonly [string, () => Promise<WriteRoute>, boolean?][] = [
+  ['Ctrl+S, bestand op de desktop', () => onDesktop(store => ctrlS(store))],
+  ['Automatisch opslaan, desktop', () => onDesktop(store => modelAutoSave(store).round().then(() => undefined))],
+  ['Opslaan als, desktop', () => onDesktop((store, _ipc, target) => { target(join(dir, `als-${++routeFiles}.ifc`)); return store.getState().saveFileAs(); })],
+  ['Exporteren als IFC, desktop, nieuw bestand', () => onDesktop((store, _ipc, target) => {
+    target(join(dir, `export-${++routeFiles}.ifc`)); return store.getState().exportAs('ifc').then(() => undefined);
+  }, true)],
+  ['Exporteren als IFC, desktop, over een bestaand bestand', () => onDesktop((store, _ipc, target) => {
+    writeFileSync(target(join(dir, `bestaand-${++routeFiles}.ifc`)), plainBytes()); return store.getState().exportAs('ifc').then(() => undefined);
+  }, true)],
+  ['Ctrl+S, browser met handle', () => onHandle(store => ctrlS(store))],
+  ['Automatisch opslaan, browser met handle', () => onHandle(store => modelAutoSave(store).round().then(() => undefined))],
+  ['de sluitvraag met Opslaan', () => onHandle(store => closePromptSave(store))],
+  ['Ctrl+S naar de site', () => onSite()],
+  ['Opslaan als, download', () => onDownload(store => store.getState().saveFileAs())],
+  ['Ctrl+S, download', () => onDownload(store => ctrlS(store))],
+  ['Ctrl+S, handle geweigerd: kopie als download', () => onRefusedHandle(store => ctrlS(store))],
+  ['Ctrl+S, de schrijfactie mislukt', () => onHandle(store => ctrlS(store), true), true],
+];
+
+await check('fixronde 3 van #1199: elke schrijfroute meldt per geslaagde schrijfactie één eigen telling met de naam uit de schrijfuitkomst; een lege of mislukte niets', async () => {
+  for (const [name, open, fails = false] of WRITE_ROUTES) {
+    const route = await open();
+    try {
+      clearNotices(route.store);
+      const lines: string[] = [], calls = recordCounts(route.store), download = name.includes('download');
+      for (const remove of [false, true]) {
+        if (remove) route.store.getState().deleteTask(taskNamed(route.store, 'Set up site')); else longer(route.store);
+        const expected = await (route.prepare ?? (() => preparedWrite(route.store)))();
+        const count = expected.foreignChanges?.length ?? 0;
+        assert.equal(count > 0, remove, `${name}: alleen het wissen laat iets vervallen`);
+        const outcome = await route.write();
+        const after = await route.written();
+        const wrote = after !== undefined && hash(after) === expected.sha256;
+        if (wrote === fails) {
+          const again = await (route.prepare ?? (() => preparedWrite(route.store)))();
+          assert.fail(`${name}, ${remove ? 'na het wissen' : 'na een langere duur'}: ${fails ? 'de schrijfactie mislukt niet' : 'niet de voorbereide uitvoer'}; `
+            + `daarna voorbereid ${after && hash(after) === again.sha256 ? 'wel' : 'ook niet'} gelijk; `
+            + (after ? firstDiff(new TextDecoder().decode(expected.bytes), new TextDecoder().decode(after)) : 'geen bestand'));
+        }
+        if (typeof outcome === 'boolean' && !name.includes('download')) assert.equal(outcome, !fails, `${name}: de uitkomst van de schrijfactie`);
+        if (wrote && count > 0) lines.push(`${download ? 'download ' : ''}${route.file()}:${count}`);
+        assert.deepEqual(calls, lines, `${name}: na ${remove ? 'het wissen' : 'een langere duur'}`);
+      }
+      if (fails) assert(route.store.getState().ui.notifications.some(n => n.severity === 'error'), `${name}: de fout zelf staat er`);
+    } finally { await route.dispose(); }
+  }
+});
+
+const DISAPPEARANCES: readonly [string, (store: Store) => void][] = [
+  ['taak wissen', store => store.getState().deleteTask(taskNamed(store, 'Set up site'))],
+  ['meer taken wissen', store => store.getState().deleteTasksBulk([taskNamed(store, 'Set up site'), taskNamed(store, 'Demolish existing extension')])],
+  ['taak opheffen', store => store.getState().dissolveTasksBulk([taskNamed(store, 'Set up site')])],
+  ['resource wissen', store => store.getState().removeResource(store.getState().resources.find(r => r.name === 'Bricklayers')!.id)],
+  ['Opnieuw na Ctrl+Z', store => { store.getState().deleteTask(taskNamed(store, 'Set up site')); store.getState().undo(); store.getState().redo(); }],
+  ['relatie wissen', store => store.getState().removeSequence(Object.entries(store.getState().ifcSource!.stepIds).find(([, id]) => id === 92)![0].slice('seq:'.length))],
+  ['kalenderdialoog', store => {
+    store.getState().commitCalendarLibrary(store.getState().calendars.filter(c => c.name !== 'Tweede kalender'), store.getState().project.calendarId);
+  }],
+];
+
+await check('fixronde 1 van #1199: elke manier van verdwijnen geeft na Ctrl+S de melding met het aantal van de lijst', async () => {
+  for (const [name, disappear] of DISAPPEARANCES) {
+    const route = await onHandle(store => ctrlS(store));
+    try {
+      disappear(route.store);
+      const expected = await writtenCount(route.store);
+      assert(expected > 0, `${name}: er vervalt iets`);
+      if (name === 'Opnieuw na Ctrl+Z') assert.equal(deleteNotices(route.store).at(-1)?.params?.count, expected, `${name}: ook de melding bij het wissen`);
+      clearNotices(route.store);
+      assert.equal(await route.write(), true, `${name}: Ctrl+S schrijft`);
+      assert.deepEqual(writtenNotices(route.store).map(n => n.params?.count), [expected], `${name}: de melding na het opslaan`);
+    } finally { await route.dispose(); }
+  }
+  const { store } = await openHandle(LINKED), unregister = recoveryRounds(store);
+  try {
+    const id = store.getState().activeDocumentId;
+    store.getState().deleteTask(taskNamed(store, 'Set up site'));
+    await flushRecoveryNow();
+    const restored = askNot(await restoreFrom(await loadRecovery()));
+    unregister();
+    restored.getState().switchDocument(id);
+    const restoredRounds = recoveryRounds(restored);
+    try {
+      const expected = await writtenCount(restored);
+      assert(expected > 0, 'herstelset: de onopgeslagen wisactie laat iets vervallen');
+      clearNotices(restored);
+      assert.equal(await ctrlS(restored), true, 'herstelset: Ctrl+S schrijft');
+      assert.deepEqual(writtenNotices(restored).map(n => n.params?.count), [expected], 'herstelset: de melding na het opslaan');
+    } finally { restoredRounds(); }
+  } finally { unregister(); await clearRecovery(); }
+});
+
+await check('fixronde 1 van #1199: Automatisch opslaan meldt één keer', async () => {
+  const auto = await onHandle(async () => undefined);
+  try {
+    const rounds = modelAutoSave(auto.store);
+    auto.store.getState().deleteTask(taskNamed(auto.store, 'Set up site'));
+    const expected = await writtenCount(auto.store);
+    assert(expected > 0);
+    clearNotices(auto.store); await rounds.round();
+    assert.deepEqual(writtenNotices(auto.store).map(n => n.params?.count), [expected], 'de ronde die laat vervallen meldt');
+    longer(auto.store); clearNotices(auto.store); await rounds.round();
+    assert.equal(auto.store.getState().isDirty, false, 'de volgende ronde schreef');
+    assert.deepEqual(writtenNotices(auto.store), [], 'de volgende ronde meldt niets: de bron is de uitvoer');
+  } finally { await auto.dispose(); }
+});
+
+function rng(seed: number) {
+  let a = seed >>> 0;
+  return (n: number) => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return Math.floor((((t ^ (t >>> 14)) >>> 0) / 4294967296) * n);
+  };
+}
+async function linkedDocuments(count: number, flag = true) {
+  const { createAppStoreContext } = await loadStore(), context = createAppStoreContext();
+  const { store } = context;
+  store.setState(s => { s.ui.featureFlags = { ifcForeignContent: flag }; });
+  askNot(store);
+  const docs: { id: string; name: string }[] = [];
+  for (let k = 0; k < count; k++) {
+    const name = `telling-${++handleCount}.ifc`;
+    handleFiles.set(name, LINKED);
+    await store.getState().openOpenedFile({ name, content: '', bytes: LINKED,
+      ref: { kind: 'handle', handle: new FakeHandle(name) as unknown as FileSystemFileHandle } });
+    store.getState().setAutoSaveToFile(true);
+    docs.push({ id: store.getState().activeDocumentId, name });
+  }
+  clearNotices(store);
+  return { context, store, docs, unregister: recoveryRounds(store) };
+}
+const deleteLinked = (store: Store) => {
+  const s = store.getState();
+  const task = ['Set up site', 'Demolish existing extension'].find(name => s.tasks.some(t => t.name === name));
+  if (task) { s.deleteTask(taskNamed(store, task)); return true; }
+  const resource = s.resources.find(r => r.name === 'Bricklayers');
+  if (resource) { s.removeResource(resource.id); return true; }
+  const sequence = Object.entries(s.ifcSource?.stepIds ?? {}).find(([key, id]) => id === 92 && key.startsWith('seq:'))?.[0].slice('seq:'.length);
+  if (sequence && s.sequences.some(q => q.id === sequence)) { s.removeSequence(sequence); return true; }
+  return false;
+};
+const expectedFor = async (store: Store, id: string) => {
+  const payload = store.getState().getOpenDocumentPayloads().find(d => d.id === id)!.payload;
+  return prepareIfcWrite(buildWriteIFCInput(payload, 'merge'), payload.ifcSource!);
+};
+
+for (const [seed, count] of [[11, 2], [12, 3], [13, 5]] as const) {
+  await check(`fixronde 2 van #1199, regel A: willekeurige schrijfacties over ${count} documenten (zaad ${seed}): per geslaagde niet-lege schrijfactie precies één melding met naam en aantal`, async () => {
+    const { store, docs, unregister } = await linkedDocuments(count), next = rng(seed), browser = browserDownload();
+    const auto = modelAutoSave(store);
+    const lines: string[] = [], calls = recordCounts(store);
+    const log: string[] = [];
+    const record = async (doc: { id: string; name: string }, expected: PreparedIfcWrite | null, written: Uint8Array | undefined, download = false) => {
+      const n = expected?.foreignChanges?.length ?? 0;
+      if (expected && written && hash(written) === expected.sha256 && n > 0) lines.push(`${download ? 'download ' : ''}${doc.name}:${n}`);
+    };
+    try {
+      for (let step = 0; step < 28; step++) {
+        const ops = ['wis', 'wis', 'langer', 'ctrlS', 'ctrlS', 'fout', 'auto', 'auto', 'als', 'zien'] as const;
+        const doc = docs[next(docs.length)]!, op = ops[next(ops.length)]!;
+        log.push(`${op}:${doc.name}`);
+        store.getState().switchDocument(doc.id);
+        if (op === 'wis') { if (!deleteLinked(store)) longer(store); }
+        else if (op === 'langer') longer(store);
+        else if (op === 'ctrlS' || op === 'fout') {
+          const expected = await expectedFor(store, doc.id);
+          if (op === 'fout') handleFaults.set(doc.name, { writeErrorAt: 0 });
+          try { await ctrlS(store); } finally { handleFaults.delete(doc.name); }
+          await record(doc, expected, fileOf(doc.name));
+        } else if (op === 'auto') {
+          const expected = new Map<string, PreparedIfcWrite>();
+          for (const d of docs) expected.set(d.id, await expectedFor(store, d.id));
+          await auto.round();
+          for (const d of docs) await record(d, expected.get(d.id)!, fileOf(d.name));
+        } else if (op === 'als') {
+          const expected = await expectedFor(store, doc.id), before = browser.downloads.length;
+          await store.getState().saveFileAs();
+          const blob = browser.downloads.length > before ? browser.downloads.at(-1)! : undefined;
+          await record(doc, expected, blob ? new Uint8Array(await blob.arrayBuffer()) : undefined, true);
+        } else {
+          const notice = writtenNotices(store)[next(Math.max(1, writtenNotices(store).length))];
+          if (notice) store.getState().dismissNotification(notice.id);
+        }
+        assert.deepEqual(calls, lines, `na ${log.join(' ')}`);
+      }
+      assert(lines.length >= 2, `de reeks had ${lines.length} geslaagde niet-lege schrijfactie(s): ${log.join(' ')}`);
+    } finally { browser.dispose(); unregister(); await clearRecovery(); }
+  });
+}
+
+await check('fixronde 3 van #1199: een telling sluiten sluit alleen die telling, ook als er net een tweede bij kwam', async () => {
+  const { store, docs, unregister } = await linkedDocuments(2);
+  try {
+    store.getState().switchDocument(docs[0]!.id); deleteLinked(store); await ctrlS(store);
+    const [first] = writtenNotices(store);
+    assert(first, 'de eerste telling');
+    store.getState().switchDocument(docs[1]!.id); deleteLinked(store); await ctrlS(store);
+    assert.equal(writtenNotices(store).length, 2, 'twee eigen meldingen');
+    store.getState().dismissNotification(first.id);
+    assert.deepEqual(writtenNotices(store).map(n => n.params?.file), [docs[1]!.name], 'de tweede staat er nog');
+  } finally { unregister(); await clearRecovery(); }
+});
+
+const MAIN_STACKS: readonly [string, NotifyInput[]][] = [
+  ['drie fouten', [1, 2, 3].map(k => ({ severity: 'error', messageKey: 'notifications.saveFailed', dedupeKey: `fout-${k}` }))],
+  ['drie blijvende meldingen', [1, 2, 3].map(k => ({ severity: 'info', sticky: true, messageKey: 'notifications.siteFileReadOnly', params: { name: `b${k}` }, dedupeKey: `blijvend-${k}` }))],
+  ['een weigering, een fout en een gewone melding', [
+    { severity: 'error', refusal: true, messageKey: 'notifications.saveFailed', dedupeKey: 'weigering' },
+    { severity: 'error', messageKey: 'notifications.saveFailed', dedupeKey: 'fout' },
+    { severity: 'info', messageKey: 'notifications.siteFileReadOnly', params: { name: 'g' }, dedupeKey: 'gewoon' },
+  ]],
+];
+for (const [label, existing] of MAIN_STACKS) {
+  await check(`fixronde 3 van #1199: de stapel met ${label} en een telling doet wat main doet met een vierde blijvende melding`, async () => {
+    const { store, unregister } = await linkedDocuments(1);
+    try {
+      deleteLinked(store);
+      clearNotices(store);
+      for (const n of existing) store.getState().notify(n);
+      await ctrlS(store);
+      const { createAppStoreContext } = await loadStore(), reference = createAppStoreContext().store;
+      for (const n of existing) reference.getState().notify(n);
+      reference.getState().notify({ severity: 'info', sticky: true, messageKey: 'notifications.siteSaveConflictCopy', params: { name: 'kopie.ifc', original: 'bron.ifc' } });
+      const shape = (list: readonly { dedupeKey?: string }[]) => list.map(n => n.dedupeKey ?? 'nieuw');
+      assert.deepEqual(shape(store.getState().ui.notifications), shape(reference.getState().ui.notifications));
+      assert.equal(writtenNotices(store).length, shape(reference.getState().ui.notifications).includes('nieuw') ? 1 : 0);
+    } finally { unregister(); await clearRecovery(); }
+  });
+}
+
+async function quitting(context: Awaited<ReturnType<typeof linkedDocuments>>['context']) {
+  let destroyed = false;
+  const controller = createAppQuitController({ ...appQuitDependencies(context, {
+    stopRecovery: () => () => {}, clearRecovery: async () => {}, destroyWindow: async () => { destroyed = true; },
+  }), claimShutdown: () => () => {} });
+  const stop = context.store.subscribe(() => { if (controller.active) controller.step(); });
+  const answerSave = async () => {
+    const store = context.store, id = store.getState().ui.pendingCloseDocId!;
+    assert(id, 'de sluitvraag staat open');
+    store.getState().switchDocument(id);
+    await createCloseDocumentDialogActions({
+      pendingId: id, getActiveDocumentId: () => store.getState().activeDocumentId, switchDocument: store.getState().switchDocument,
+      closeDocument: () => { store.getState().closeDocument(id); }, saveFile: () => ctrlS(store),
+      clearPending: () => store.getState().setUI({ pendingCloseDocId: null }), restoreOpenerFocus: () => {}, onSavePendingChange: () => {},
+    }).save();
+  };
+  return { controller, destroyed: () => destroyed, answerSave, dispose: stop };
+}
+
+await check('fixronde 3 van #1199, afsluiten: met een openstaande telling sluit het venster zoals op main', async () => {
+  const { context, store, docs, unregister } = await linkedDocuments(2);
+  const quit = await quitting(context), calls = recordCounts(store);
+  try {
+    for (const doc of docs) { store.getState().switchDocument(doc.id); store.getState().deleteTask(taskNamed(store, 'Set up site')); }
+    clearNotices(store);
+    quit.controller.requestQuit();
+    await quit.answerSave();
+    await someTurns();
+    await quit.answerSave();
+    await someTurns();
+    assert.equal(calls.length, 2, 'beide opslagen meldden hun telling');
+    assert.equal(quit.destroyed(), true, 'het venster gaat dicht zoals op main');
+  } finally { quit.dispose(); unregister(); await clearRecovery(); }
+});
+
+async function plainDocument(flag: boolean) {
+  const { createAppStoreContext } = await loadStore(), context = createAppStoreContext(), name = `gewoon-${++handleCount}.ifc`;
+  context.store.setState(s => { s.ui.featureFlags = { ifcForeignContent: flag }; });
+  handleFiles.set(name, plainBytes());
+  await context.store.getState().openOpenedFile({ name, content: plainText(plainBytes()),
+    ref: { kind: 'handle', handle: new FakeHandle(name) as unknown as FileSystemFileHandle } });
+  return { context, store: context.store, unregister: recoveryRounds(context.store) };
+}
+
+await check('fixronde 3 van #1199, afsluiten: een lege lijst, de flag uit of een document zonder vreemd deel sluit direct, zoals main', async () => {
+  for (const variant of ['lege lijst', 'flag uit', 'zonder vreemd deel'] as const) {
+    const { context, store, unregister } = variant === 'lege lijst' ? await linkedDocuments(1) : await plainDocument(variant === 'zonder vreemd deel');
+    const quit = await quitting(context);
+    try {
+      if (variant === 'lege lijst') longer(store); else store.getState().deleteTask(leaf(store).id);
+      assert.deepEqual(deleteNotices(store), [], `${variant}: geen wismelding`);
+      clearNotices(store);
+      quit.controller.requestQuit();
+      await quit.answerSave();
+      await someTurns();
+      assert.deepEqual(writtenNotices(store), [], `${variant}: geen telling`);
+      assert.equal(quit.destroyed(), true, `${variant}: het venster gaat direct dicht`);
+    } finally { quit.dispose(); unregister(); await clearRecovery(); }
+  }
+});
+
+await check('fixronde 2 van #1199: de extensieroute laadt dezelfde taak met een nieuw id terug; Ctrl+S weigert en het bestand blijft gelijk, zoals op main', async () => {
+  const { store, name } = await openHandle(LINKED), unregister = recoveryRounds(store);
+  try {
+    const state = store.getState(), oldId = taskNamed(store, 'Set up site');
+    const ext = { project: toExtProject(state.project), calendar: toExtCalendar(state.calendar), tasks: state.tasks.map(t => toExtTask(t)),
+      sequences: state.sequences.map(toExtSequence), resources: state.resources.map(toExtResource), assignments: state.assignments.map(toExtAssignment) };
+    loadExtensionProject(store, JSON.parse(JSON.stringify(ext).split(`"${oldId}"`).join('"taak-met-nieuw-id"')));
+    assert.equal(store.getState().ifcSource, state.ifcSource, 'de bron blijft gekoppeld');
+    clearNotices(store);
+    assert.equal(await ctrlS(store), false, 'Ctrl+S weigert');
+    assert.equal(hash(fileOf(name)), hash(LINKED), 'het bestand bytegelijk');
+    assert(store.getState().ui.notifications.some(n => n.severity === 'error'), 'met een weigering');
+    assert.deepEqual(writtenNotices(store), [], 'en zonder telling');
+  } finally { unregister(); await clearRecovery(); }
+});
+
+await check('fixronde 3 van #1199: zonder vreemd deel, of met de flag uit, meldt Ctrl+S en Opslaan als niets', async () => {
+  for (const [label, source, flag, written] of [['zonder vreemd deel', plainBytes(), true, 2], ['zonder vreemd deel, flag uit', plainBytes(), false, 2], ['met vreemd deel, flag uit', LINKED, false, 0]] as const) {
+    const browser = browserDownload(), { store } = await openInStore(source);
+    if (!flag) store.setState(s => { s.ui.featureFlags = { ...s.ui.featureFlags, ifcForeignContent: false }; });
+    const calls = recordCounts(store);
+    try {
+      store.getState().deleteTask(store.getState().tasks.find(t => !t.childIds.length)!.id);
+      await ctrlS(store);
+      longer(store);
+      await store.getState().saveFileAs();
+      assert.equal(browser.downloads.length, written, `${label}: geschreven zoals op main`);
+      assert.deepEqual(calls, [], `${label}: geen telling`);
+      assert.deepEqual(writtenNotices(store), [], `${label}: geen melding`);
+    } finally { browser.dispose(); }
+  }
+});
+
+await check('fixronde 4 van #1199: een extensie die na de plaatsing een ander project in het tabblad laadt; de telling noemt het geschreven bestand', async () => {
+  const { createAppStoreContext } = await loadStore(), context = createAppStoreContext(), { store } = context;
+  const name = `geschreven-${++handleCount}.ifc`;
+  handleFiles.set(name, LINKED);
+  store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
+  askNot(store);
+  await store.getState().openOpenedFile({ name, content: '', bytes: LINKED,
+    ref: { kind: 'handle', handle: new FakeHandle(name) as unknown as FileSystemFileHandle } });
+  const unregister = recoveryRounds(store);
+  try {
+    deleteLinked(store);
+    const expected = await preparedWrite(store);
+    assert(expected.foreignChanges?.length);
+    handleFaults.set(name, { afterClose: async () => { loadThroughExtension(context, false); } });
+    await ctrlS(store);
+    assert.equal(hash(fileOf(name)), expected.sha256, 'de merge staat op de handle');
+    assert.deepEqual(writtenNotices(store).map(n => [n.params?.file, n.params?.count]), [[name, expected.foreignChanges.length]]);
+  } finally { handleFaults.delete(name); unregister(); await clearRecovery(); }
+});
+
+function recordDeletes(store: Store): NotifyInput[] {
+  const calls: NotifyInput[] = [], notify = store.getState().notify;
+  store.setState({ notify: (n: NotifyInput) => { if (n.messageKey === DELETE_KEY) calls.push(n); notify(n); } });
+  return calls;
+}
+const undoStep = (store: Store) => selectUndoHistoryEvent(store.getState().historyEvents, store.getState().activeDocumentId)!.id;
+const deleteNotice = (count: number, eventId: string): NotifyInput => ({ severity: 'info', messageKey: DELETE_KEY, params: { count },
+  action: { kind: 'undoHistoryEvent', eventId, labelKey: 'notifications.actions.undo' }, durationMs: OTHER_WORK_NOTICE_MS });
+
+await check('PR 7: wissen meldt één melding met het aantal van die wisstap en de knop Ongedaan maken; Ctrl+Z haalt haar weg, Ctrl+Y meldt opnieuw', async () => {
+  const { store } = await openHandle(LINKED), unregister = recoveryRounds(store);
+  try {
+    const calls = recordDeletes(store);
+    store.getState().deleteTask(taskNamed(store, 'Set up site'));
+    const first = await writtenCount(store), firstStep = undoStep(store);
+    assert(first > 0);
+    const one = [deleteNotice(first, firstStep)];
+    assert.deepEqual(calls, one, 'één aanroep, het aantal van die wisstap, de knop voor die stap');
+    store.getState().deleteTask(taskNamed(store, 'Demolish existing extension'));
+    const second = await writtenCount(store) - first, secondStep = undoStep(store);
+    assert(second > 0);
+    const two = [...one, deleteNotice(second, secondStep)];
+    assert.deepEqual(calls, two, 'de tweede wisstap meldt haar eigen aantal');
+    assert.deepEqual(deleteNotices(store).map(n => n.action), [two[1].action], 'alleen de melding van de stap van Ctrl+Z staat er');
+    store.getState().undo();
+    assert.deepEqual(calls, two, 'Ctrl+Z meldt niets');
+    assert.deepEqual(deleteNotices(store), [], 'Ctrl+Z haalt de melding met haar knop weg');
+    store.getState().redo();
+    const three = [...two, deleteNotice(second, secondStep)];
+    assert.deepEqual(calls, three, 'Ctrl+Y meldt de wisstap opnieuw, met de knop voor dezelfde stap');
+    store.getState().removeResource(store.getState().resources.find(r => r.name === 'Bricklayers')!.id);
+    const third = await writtenCount(store) - first - second;
+    assert(third > 0);
+    const four = [...three, deleteNotice(third, undoStep(store))];
+    assert.deepEqual(calls, four, 'een resource wissen');
+    store.getState().deleteTask(taskNamed(store, 'Apply roofing'));
+    assert.deepEqual(calls, four, 'een taak zonder koppeling: geen melding');
+  } finally { unregister(); await clearRecovery(); }
+  for (const [label, source, flag] of [['flag uit', LINKED, false], ['zonder vreemd deel', plainBytes(), true]] as const) {
+    const { store } = await openInStore(source);
+    if (!flag) store.setState(s => { s.ui.featureFlags = { ...s.ui.featureFlags, ifcForeignContent: false }; });
+    const calls = recordDeletes(store);
+    const task = store.getState().tasks.find(t => t.name === 'Set up site') ?? store.getState().tasks.find(t => !t.childIds.length)!;
+    store.getState().deleteTask(task.id);
+    assert.deepEqual(calls, [], `${label}: geen melding`);
+  }
+  const flagged = await openHandle(LINKED), stopRounds = recoveryRounds(flagged.store);
+  try {
+    const { store } = flagged, flag = (on: boolean) => store.getState().setUI({ featureFlags: { ...store.getState().ui.featureFlags, ifcForeignContent: on } });
+    store.getState().deleteTask(taskNamed(store, 'Set up site'));
+    assert.equal(deleteNotices(store).length, 1);
+    flag(false);
+    assert.deepEqual(deleteNotices(store), [], 'de flag uit haalt de melding met haar knop weg');
+    flag(true);
+    assert.deepEqual(deleteNotices(store), [], 'de flag weer aan brengt haar niet terug');
+  } finally { stopRounds(); await clearRecovery(); }
+});
+
+for (const [label, existing] of MAIN_STACKS) {
+  await check(`fixronde 5 van #1199: de stapel met ${label} en een wisstap doet wat main doet met een vierde gewone melding`, async () => {
+    const { store } = await openHandle(LINKED), unregister = recoveryRounds(store);
+    try {
+      clearNotices(store);
+      for (const n of existing) store.getState().notify(n);
+      store.getState().deleteTask(taskNamed(store, 'Set up site'));
+      const { createAppStoreContext } = await loadStore(), reference = createAppStoreContext().store;
+      for (const n of existing) reference.getState().notify(n);
+      reference.getState().notify({ severity: 'info', messageKey: 'notifications.reportLayoutGone' });
+      const shape = (list: readonly { dedupeKey?: string }[]) => list.map(n => n.dedupeKey ?? 'nieuw');
+      assert.deepEqual(shape(store.getState().ui.notifications), shape(reference.getState().ui.notifications));
+      assert.equal(deleteNotices(store).length, shape(reference.getState().ui.notifications).includes('nieuw') ? 1 : 0);
+    } finally { unregister(); await clearRecovery(); }
+  });
+}
+
+await check('2212: handle Ctrl+S van een gebouwmodel met een UTF-8-BOM: de merge houdt de BOM, zonder wijziging byte voor byte, ook de tweede keer', async () => {
+  const source = new Uint8Array([0xef, 0xbb, 0xbf, ...bytes]);
+  const { store, name } = await openHandle(source), unregister = recoveryRounds(store);
+  try {
+    clearNotices(store);
+    assert.equal(await ctrlS(store), true, 'zonder wijziging');
+    assert.deepEqual(fileOf(name), source, 'zonder wijziging de bron byte voor byte');
+    for (const round of [1, 2]) {
+      store.getState().updateTask(leaf(store).id, { name: `Merge met BOM ${round}` });
+      assert.equal(await ctrlS(store), true, `ronde ${round}`);
+      const output = fileOf(name);
+      assert.deepEqual([...output.subarray(0, 3)], [0xef, 0xbb, 0xbf], `ronde ${round}: de BOM staat er nog`);
+      assert.deepEqual(mergeProblems(source, output), [], `ronde ${round}: het gebouwmodel bytegelijk behouden`);
+      assert.equal((await openForeign(output)).tasks.some(t => t.name === `Merge met BOM ${round}`), true);
+    }
+    assert.deepEqual(store.getState().ui.notifications.filter(n => n.severity === 'error').map(n => n.messageKey), []);
+  } finally { unregister(); await clearRecovery(); }
+});
+
+const askOn = (store: Store) => { store.getState().setUI({ foreignChangesQuestion: true }); return store; };
+const SAVE_ANSWER: ForeignChangesAnswer = { save: true, dontAskAgain: false };
+function askerOn(store: Store, answer: (question: ForeignChangesQuestion) => ForeignChangesAnswer | Promise<ForeignChangesAnswer>) {
+  const asked: ForeignChangesQuestion[] = [];
+  setForeignChangesAsker(async question => {
+    asked.push(question);
+    store.getState().setUI({ pendingForeignChangesQuestion: question });
+    try { return await answer(question); } finally { store.getState().setUI({ pendingForeignChangesQuestion: null }); }
+  });
+  return asked;
+}
+const leafName = (path: string) => path.split(/[\\/]/).pop()!;
+const QUESTION_ROUTES: readonly [string, () => Promise<WriteRoute>, (route: WriteRoute) => string | null][] = [
+  ['Automatisch opslaan, desktop', () => onDesktop(store => modelAutoSave(store).round()), route => leafName(route.file())],
+  ['Automatisch opslaan, browser met handle', () => onHandle(store => modelAutoSave(store).round()), route => route.file()],
+  ['Ctrl+S, bestand op de desktop', () => onDesktop(store => ctrlS(store)), route => leafName(route.file())],
+  ['Ctrl+S, browser met handle', () => onHandle(store => ctrlS(store)), route => route.file()],
+  ['Ctrl+S naar de site', () => onSite(), () => 'bron.ifc'],
+  ['de sluitvraag met Opslaan', () => onHandle(store => closePromptSave(store)), route => route.file()],
+  ['Opslaan als, desktop', () => onDesktop((store, _ipc, target) => { target(join(dir, `vraag-als-${++routeFiles}.ifc`)); return store.getState().saveFileAs(); }), () => null],
+  ['Opslaan als, download', () => onDownload(store => store.getState().saveFileAs()), () => null],
+  ['Ctrl+S zonder eigen bestand, download', () => onDownload(store => ctrlS(store)), () => null],
+  ['Ctrl+S, handle geweigerd: kopie als download', () => onRefusedHandle(store => ctrlS(store)), () => null],
+];
+
+await check('de vraag vóór opslaan staat standaard aan', async () => {
+  const { createAppStoreContext } = await loadStore();
+  assert.equal(createAppStoreContext().store.getState().ui.foreignChangesQuestion, true);
+});
+
+await check('Automatisch opslaan wacht op antwoord voor het juiste tabblad en op andere open vragen', async () => {
+  const { store, docs: [first, second], unregister } = await linkedDocuments(2);
+  const auto = modelAutoSave(askOn(store)), answer = gate();
+  const asked = askerOn(store, async () => { await answer.held; return SAVE_ANSWER; });
+  try {
+    for (const doc of [first, second]) {
+      store.getState().switchDocument(doc.id);
+      deleteLinked(store);
+    }
+    const expected = await Promise.all([first, second].map(doc => expectedFor(store, doc.id)));
+    const questions = [first, second].map((doc, i) => ({
+      count: expected[i].foreignChanges!.length, file: doc.name, autoSaveDocumentId: doc.id,
+    }));
+    const otherQuestion = { count: 7, file: 'ander.ifc' };
+    store.getState().setUI({ pendingForeignChangesQuestion: otherQuestion });
+    writableLog.length = 0;
+    const blocked = auto.round();
+    await turnUntil(() => asked.length > 0 || !auto.controller.isSaving());
+    assert.deepEqual(asked, [], 'een open vraag blijft de enige');
+    await blocked;
+    store.getState().setUI({ pendingForeignChangesQuestion: null, showSettingsDialog: true });
+    const settings = auto.round();
+    await turnUntil(() => asked.length > 0 || !auto.controller.isSaving());
+    assert.deepEqual(asked, [], 'Instellingen blijft de enige dialoog');
+    await settings;
+    assert.deepEqual(writableLog, []);
+    store.getState().setUI({ showSettingsDialog: false });
+    const saving = auto.round();
+    await turnUntil(() => asked.length > 0 || !auto.controller.isSaving());
+    const next = auto.controller.flushModels();
+    await someTurns();
+    assert.deepEqual(asked, questions.slice(0, 1), 'alleen de vraag van het niet-actieve tabblad');
+    assert.equal(store.getState().activeDocumentId, second.id);
+    assert.deepEqual(writableLog, [], 'ook bij de volgende ronde wacht de eerste schrijfactie op antwoord');
+    answer.release();
+    await Promise.all([saving, next]);
+    assert.deepEqual(asked, questions);
+    assert.deepEqual([first, second].map(doc => hash(fileOf(doc.name))), expected.map(write => write.sha256));
+    longer(store);
+    const later = await expectedFor(store, second.id);
+    await auto.round();
+    assert.equal(hash(fileOf(second.name)), later.sha256);
+    assert.deepEqual(asked, questions, 'de volgende gewone bewerking schrijft zonder vraag');
+    assert.deepEqual(writtenNotices(store), []);
+  } finally {
+    answer.release();
+    await turnUntil(() => !auto.controller.isSaving());
+    resetForeignChangesAsker(); unregister(); await clearRecovery();
+  }
+});
+
+for (const [label, choice] of [['Opslaan', SAVE_ANSWER], ['Annuleren', CANCEL_FOREIGN_CHANGES]] as const) {
+  await check(`Tijdens de automatische vraag voor tabblad A schrijft B op zijn gewone tik en via Ctrl+S; daarna ${label} voor A`, async () => {
+    const { store, model, name, plain, plainName, unregister } = await modelAndPlain(computeIfcOutputHere, LINKED);
+    const auto = modelAutoSave(askOn(store)), answer = gate();
+    const asked = askerOn(store, async () => { await answer.held; return choice; });
+    try {
+      store.getState().switchDocument(model);
+      deleteLinked(store);
+      const expected = await expectedFor(store, model);
+      store.getState().switchDocument(plain);
+      const taskId = longer(store);
+      store.getState().updateTask(taskId, { name: 'Gewone tik voor B' });
+      const saving = auto.round();
+      await turnUntil(() => asked.length === 1);
+      assert.equal(asked[0].autoSaveDocumentId, model);
+      const tick = auto.controller.flush();
+      await turnUntil(() => !payloadOf(store, plain).isDirty, 'B schrijft automatisch vóór het antwoord voor A');
+      await tick;
+      assert((await reopenOrdinary(fileOf(plainName), true)).tasks.some(t => t.name === 'Gewone tik voor B'));
+      store.getState().updateTask(taskId, { name: 'Ctrl+S voor B' });
+      const { handleFrozenShortcut } = await import('@/hooks/keyboard/useKeyboardShortcuts');
+      const key = Object.assign(new Event('keydown', { cancelable: true }), { key: 's', ctrlKey: true, shiftKey: false, altKey: false });
+      assert(handleFrozenShortcut(key as KeyboardEvent, store.getState()));
+      assert(key.defaultPrevented);
+      await turnUntil(() => !payloadOf(store, plain).isDirty, 'Ctrl+S schrijft B vóór het antwoord voor A');
+      assert((await reopenOrdinary(fileOf(plainName), true)).tasks.some(t => t.name === 'Ctrl+S voor B'));
+      assert.equal(store.getState().ui.pendingForeignChangesQuestion?.file, name);
+      assert.equal(hash(fileOf(name)), hash(LINKED));
+      answer.release();
+      await saving;
+      assert.equal(hash(fileOf(name)), choice.save ? expected.sha256 : hash(LINKED));
+      assert.equal(payloadOf(store, model).isDirty, !choice.save);
+      assert.equal(asked.length, 1);
+    } finally {
+      answer.release();
+      await turnUntil(() => !auto.controller.isSaving());
+      resetForeignChangesAsker(); unregister(); await clearRecovery();
+    }
+  });
+}
+
+for (const closing of ['app', 'tabblad'] as const) {
+  for (const [label, choice] of [['Opslaan', SAVE_ANSWER], ['Annuleren', CANCEL_FOREIGN_CHANGES]] as const) {
+    await check(`Sluitverzoek (${closing}) tijdens de automatische IFC-vraag, daarna ${label}`, async () => {
+      const { createAppStoreContext } = await loadStore(), context = createAppStoreContext(), { store } = context;
+      const ipc = desktop(), path = join(dir, `sluiten-${closing}-${label}.ifc`);
+      writeFileSync(path, LINKED);
+      store.getState().setUI({ featureFlags: { ifcForeignContent: true } });
+      await store.getState().openOpenedFile({ name: leafName(path), content: '', bytes: LINKED, ref: { kind: 'path', path } });
+      const id = store.getState().activeDocumentId, unregister = recoveryRounds(store);
+      const auto = modelAutoSave(askOn(store)), quit = await quitting(context);
+      const answer = gate(), placement = gate();
+      const asked = askerOn(store, async () => { await answer.held; return choice; });
+      let placing = false;
+      ipc.faults.place = async from => {
+        if (from === path) { placing = true; await placement.held; }
+        return undefined;
+      };
+      const closed = () => closing === 'app' ? quit.destroyed() : !store.getState().documents.some(doc => doc.id === id);
+      const pendingClose = () => store.getState().ui.pendingCloseDocId;
+      let closeQuestions = 0;
+      const stopCounting = store.subscribe((now, before) => {
+        if (now.ui.pendingCloseDocId !== null && now.ui.pendingCloseDocId !== before.ui.pendingCloseDocId) closeQuestions++;
+      });
+      try {
+        deleteLinked(store);
+        const expected = await expectedFor(store, id);
+        const saving = auto.round();
+        await turnUntil(() => asked.length === 1 && !isProjectFileWriteBusy());
+        if (closing === 'app') assert(quit.controller.requestQuit());
+        else store.getState().requestCloseDocument(id);
+        assert.equal(store.getState().ui.pendingForeignChangesQuestion?.autoSaveDocumentId, id);
+        assert.equal(pendingClose(), null, 'alleen de automatische opslagvraag is open');
+        assert.equal(closed(), false);
+        answer.release();
+        if (choice.save) {
+          await turnUntil(() => placing || !auto.controller.isSaving());
+          assert(placing, 'de goedgekeurde vervanging is begonnen');
+          assert.equal(store.getState().ui.pendingForeignChangesQuestion, null);
+          assert.equal(pendingClose(), null, 'ook na het antwoord wacht sluiten nog op de opslag');
+          assert.equal(closed(), false);
+          placement.release();
+        }
+        await saving;
+        await turnUntil(() => closed() || pendingClose() !== null);
+        assert.equal(asked.length, 1);
+        assert.equal(hash(readFileSync(path)), choice.save ? expected.sha256 : hash(LINKED));
+        assert.equal(pendingClose(), choice.save ? null : id);
+        assert.equal(closeQuestions, choice.save ? 0 : 1);
+        assert.equal(closed(), choice.save);
+        if (!choice.save) assert(payloadOf(store, id).isDirty);
+      } finally {
+        answer.release(); placement.release();
+        await turnUntil(() => !auto.controller.isSaving());
+        stopCounting(); resetForeignChangesAsker(); quit.dispose(); unregister(); await clearRecovery(); ipc.dispose();
+      }
+    });
+  }
+}
+
+await check('Automatisch opslaan onthoudt Opslaan voor dit bestand, Ctrl+S vraagt bij nieuw verlies en Opslaan als geeft het nieuwe bestand een eigen vraag', async () => {
+  const copy = join(dir, 'automatisch-opslaan-kopie.ifc');
+  const route = await onDesktop((store, _ipc, target) => { target(copy); return store.getState().saveFileAs(); });
+  const { store } = route, original = route.file(), auto = modelAutoSave(askOn(store));
+  const asked = askerOn(store, () => SAVE_ANSWER), counts = recordCounts(store);
+  const id = store.getState().activeDocumentId;
+  try {
+    store.getState().deleteTask(taskNamed(store, 'Set up site'));
+    const first = await preparedWrite(store);
+    assert(first.foreignChanges?.length);
+    await auto.round();
+    assert.deepEqual(asked, [{ count: first.foreignChanges.length, file: leafName(original), autoSaveDocumentId: id }]);
+    assert.equal(hash(readFileSync(original)), first.sha256);
+    assert.deepEqual(counts, []);
+
+    store.getState().deleteTask(taskNamed(store, 'Demolish existing extension'));
+    const second = await preparedWrite(store);
+    assert(second.foreignChanges?.length);
+    await auto.round();
+    assert.equal(asked.length, 1, 'de tweede verwijdering leidt niet tot een tweede automatische vraag');
+    assert.equal(hash(readFileSync(original)), second.sha256);
+    assert.deepEqual(counts, [`${original}:${second.foreignChanges.length}`]);
+
+    const resource = store.getState().resources.find(r => r.name === 'Bricklayers')!;
+    store.getState().removeResource(resource.id);
+    const manual = await preparedWrite(store);
+    assert(manual.foreignChanges?.length);
+    assert(await ctrlS(store));
+    assert.deepEqual(asked.slice(1), [{ count: manual.foreignChanges.length, file: leafName(original) }]);
+    assert.equal(hash(readFileSync(original)), manual.sha256);
+
+    store.getState().undo();
+    await route.write();
+    assert.equal(store.getState().filePath, copy);
+    assert.equal(asked.length, 2, 'het terugzetten van een koppeling vraagt niets');
+    store.getState().removeResource(resource.id);
+    const onCopy = await preparedWrite(store);
+    assert(onCopy.foreignChanges?.length);
+    await auto.round();
+    assert.deepEqual(asked.slice(2), [{ count: onCopy.foreignChanges.length, file: leafName(copy), autoSaveDocumentId: id }]);
+    assert.equal(hash(readFileSync(copy)), onCopy.sha256);
+    assert.deepEqual(counts, [`${original}:${second.foreignChanges.length}`]);
+  } finally { resetForeignChangesAsker(); await route.dispose(); }
+});
+
+await check('Verandert de planning tijdens de automatische vraag, dan schrijft de volgende ronde de actuele versie en meldt de telling', async () => {
+  const { store, docs: [doc], unregister } = await linkedDocuments(1);
+  const auto = modelAutoSave(askOn(store)), answer = gate();
+  const asked = askerOn(store, async () => { await answer.held; return SAVE_ANSWER; });
+  const counts = recordCounts(store);
+  try {
+    deleteLinked(store);
+    writableLog.length = 0;
+    const saving = auto.round();
+    await turnUntil(() => asked.length === 1);
+    deleteLinked(store);
+    const expected = await expectedFor(store, doc.id);
+    assert(expected.foreignChanges!.length > asked[0].count);
+    answer.release();
+    await saving;
+    assert.deepEqual(writableLog, [], 'de verouderde versie wordt niet geplaatst');
+    assert.equal(hash(fileOf(doc.name)), hash(LINKED));
+    assert.equal(store.getState().isDirty, true);
+    await auto.round();
+    assert.equal(asked.length, 1, 'het antwoord gold voor dit document en schrijfdoel');
+    assert.equal(hash(fileOf(doc.name)), expected.sha256);
+    assert.deepEqual(counts, [`${doc.name}:${expected.foreignChanges!.length}`]);
+  } finally {
+    answer.release(); await turnUntil(() => !auto.controller.isSaving());
+    resetForeignChangesAsker(); unregister(); await clearRecovery();
+  }
+});
+
+for (const change of ['ander schrijfdoel', 'vervangen document'] as const) {
+  await check(`Automatisch opslaan verwerpt de toestemming na een ${change}`, async () => {
+    const { context, store, docs: [doc], unregister } = await linkedDocuments(1);
+    const auto = modelAutoSave(askOn(store));
+    const otherName = `ander-doel-${++handleCount}.ifc`;
+    handleFiles.set(otherName, LINKED);
+    try {
+      deleteLinked(store);
+      const asked = askerOn(store, () => {
+        if (change === 'ander schrijfdoel') store.setState({ fileHandle: new FakeHandle(otherName) as unknown as FileSystemFileHandle });
+        else loadThroughExtension(context, false);
+        return SAVE_ANSWER;
+      });
+      writableLog.length = 0;
+      await auto.round();
+      assert.equal(asked.length, 1);
+      assert.deepEqual(writableLog, []);
+      assert.equal(hash(fileOf(doc.name)), hash(LINKED));
+      assert.equal(hash(fileOf(otherName)), hash(LINKED));
+    } finally { resetForeignChangesAsker(); unregister(); await clearRecovery(); }
+  });
+}
+
+await check('Automatisch opslaan wacht tot het venster Sneltoetsen van de dialoogstapel is', async () => {
+  const { store, docs: [doc], unregister } = await linkedDocuments(1);
+  const auto = modelAutoSave(askOn(store)), asked = askerOn(store, () => SAVE_ANSWER);
+  try {
+    deleteLinked(store);
+    const expected = await expectedFor(store, doc.id);
+    store.getState().setUI({ showShortcutsDialog: true });
+    const close = registerDialog(Symbol('Sneltoetsen'));
+    try {
+      await auto.round();
+      assert.deepEqual(asked, [], 'Sneltoetsen blijft de enige dialoog');
+      assert.equal(hash(fileOf(doc.name)), hash(LINKED));
+    } finally { close(); store.getState().setUI({ showShortcutsDialog: false }); }
+    await auto.round();
+    assert.equal(asked.length, 1);
+    assert.equal(hash(fileOf(doc.name)), expected.sha256);
+  } finally { resetForeignChangesAsker(); unregister(); await clearRecovery(); }
+});
+
+await check('Annuleren pauzeert automatische bestandsopslag tot Ctrl+S en laat crashherstel doorgaan', async () => {
+  const { store, docs: [doc], unregister } = await linkedDocuments(1);
+  const auto = modelAutoSave(askOn(store));
+  try {
+    deleteLinked(store);
+    const asked = askerOn(store, () => CANCEL_FOREIGN_CHANGES);
+    writableLog.length = 0;
+    await auto.round();
+    assert.equal(hash(fileOf(doc.name)), hash(LINKED), 'Annuleren laat het bestand bytegelijk');
+    longer(store);
+    await auto.round();
+    await auto.round();
+    assert.equal(asked.length, 1, 'na Annuleren komt geen tweede vraag voor het document');
+    assert.deepEqual(writableLog, [], 'geen enkele schrijfactie');
+    assert.equal(store.getState().isDirty, true);
+    await flushRecoveryNow();
+    const recovered = await restoreFrom(await loadRecovery());
+    assert.equal(recovered.getState().tasks.some(t => t.name === 'Set up site'), false);
+    assert.equal(recovered.getState().activeDocumentId, doc.id);
+    const expected = await expectedFor(store, doc.id);
+    const manual = askerOn(store, () => SAVE_ANSWER);
+    assert.equal(await ctrlS(store), true);
+    assert.deepEqual(manual, [{ count: expected.foreignChanges!.length, file: doc.name }]);
+    assert.equal(hash(fileOf(doc.name)), expected.sha256);
+    deleteLinked(store);
+    const later = await expectedFor(store, doc.id);
+    assert(later.foreignChanges?.length);
+    await auto.round();
+    assert.equal(hash(fileOf(doc.name)), later.sha256, 'na de handmatige opslag schrijft Automatisch opslaan weer');
+    assert.deepEqual(manual.slice(1), [{ count: later.foreignChanges.length, file: doc.name, autoSaveDocumentId: doc.id }]);
+  } finally { resetForeignChangesAsker(); unregister(); await clearRecovery(); }
+});
+
+await check('Niet meer vragen bij Automatisch opslaan bewaart de instelling en meldt de volgende telling na het schrijven', async () => {
+  const { store, docs: [doc], unregister } = await linkedDocuments(1);
+  const auto = modelAutoSave(askOn(store));
+  try {
+    const calls = recordCounts(store), asked = askerOn(store, () => ({ save: true, dontAskAgain: true }));
+    deleteLinked(store);
+    await auto.round();
+    assert.equal(asked.length, 1);
+    assert.equal(store.getState().ui.foreignChangesQuestion, false);
+    assert.equal(localStorage.getItem('ops-foreignChangesQuestion'), 'false');
+    assert.deepEqual(calls, []);
+    deleteLinked(store);
+    const later = await expectedFor(store, doc.id);
+    assert(later.foreignChanges?.length);
+    await auto.round();
+    assert.equal(hash(fileOf(doc.name)), later.sha256);
+    assert.equal(asked.length, 1);
+    assert.deepEqual(calls, [`${doc.name}:${later.foreignChanges.length}`]);
+    askOn(store);
+    deleteLinked(store);
+    const enabled = await expectedFor(store, doc.id);
+    assert(enabled.foreignChanges?.length);
+    await auto.round();
+    assert.deepEqual(asked.slice(1), [{ count: enabled.foreignChanges.length, file: doc.name, autoSaveDocumentId: doc.id }]);
+  } finally { localStorage.removeItem('ops-foreignChangesQuestion'); resetForeignChangesAsker(); unregister(); await clearRecovery(); }
+});
+
+await check('Automatisch opslaan volgt met de flag uit de bestaande route voor een gewoon bestand en een bestand met gebouwmodel', async () => {
+  for (const model of [false, true]) {
+    const { store, unregister } = model ? await linkedDocuments(1) : await plainDocument(false);
+    const name = store.getState().fileHandle!.name, original = fileOf(name);
+    try {
+      askOn(store);
+      store.setState(s => { s.ui.featureFlags = {}; });
+      if (model) deleteLinked(store); else longer(store);
+      const asked = askerOn(store, () => CANCEL_FOREIGN_CHANGES);
+      const auto = modelAutoSave(store);
+      await auto.round();
+      await auto.controller.flush();
+      assert.deepEqual(asked, []);
+      assert.equal(hash(fileOf(name)) === hash(original), model);
+      assert.equal(store.getState().isDirty, model);
+    } finally { resetForeignChangesAsker(); unregister(); await clearRecovery(); }
+  }
+});
+
+await check('vraag vóór opslaan, proef 1 en 3: elke opslag van het document vraagt één keer met het aantal van de merge en de naam; Opslaan schrijft de voorbereide bytes, zonder telling achteraf', async () => {
+  for (const [name, open, fileName] of QUESTION_ROUTES) {
+    const route = await open();
+    try {
+      askOn(route.store);
+      const calls = recordCounts(route.store);
+      route.store.getState().deleteTask(taskNamed(route.store, 'Set up site'));
+      const expected = await preparedWrite(route.store);
+      const count = expected.foreignChanges?.length ?? 0;
+      assert(count > 0, `${name}: er vervalt iets`);
+      const file = fileName(route);
+      const asked = askerOn(route.store, () => SAVE_ANSWER);
+      await route.write();
+      assert.deepEqual(asked.map(q => ({ count: q.count, file: q.file })), [{ count, file }], `${name}: één vraag met het aantal en de naam`);
+      const after = await route.written();
+      assert.equal(after && hash(after), expected.sha256, `${name}: de voorbereide bytes geschreven`);
+      assert.deepEqual(calls, [], `${name}: geen telling achteraf`);
+    } finally { resetForeignChangesAsker(); await route.dispose(); }
+  }
+});
+
+await check('vraag vóór opslaan, proef 2: Annuleren schrijft niets, het document blijft gewijzigd, geen telling en geen melding, de uitkomst is false', async () => {
+  for (const [name, open] of QUESTION_ROUTES) {
+    const route = await open();
+    try {
+      askOn(route.store);
+      route.store.getState().deleteTask(taskNamed(route.store, 'Set up site'));
+      clearNotices(route.store);
+      const asked = askerOn(route.store, () => CANCEL_FOREIGN_CHANGES);
+      const outcome = await route.write();
+      assert.equal(asked.length, 1, `${name}: gevraagd`);
+      const after = await route.written();
+      assert(after === undefined || hash(after) === hash(LINKED), `${name}: niets geschreven`);
+      assert.equal(route.store.getState().isDirty, true, `${name}: het document blijft gewijzigd`);
+      assert.equal(statusOf(route.store), 'unsaved', `${name}: de statusbalk zegt Niet opgeslagen`);
+      assert.deepEqual(route.store.getState().ui.notifications, [], `${name}: geen melding`);
+      if (typeof outcome === 'boolean') assert.equal(outcome, false, `${name}: de uitkomst`);
+    } finally { resetForeignChangesAsker(); await route.dispose(); }
+  }
+});
+
+await check('vraag vóór opslaan, proef 4: Niet meer vragen met Annuleren laat de vraag aan; met Opslaan zet het haar uit, en de volgende opslag vraagt niet en meldt de telling zoals main', async () => {
+  const route = await onHandle(store => ctrlS(store));
+  try {
+    askOn(route.store);
+    const calls = recordCounts(route.store);
+    route.store.getState().deleteTask(taskNamed(route.store, 'Set up site'));
+    askerOn(route.store, () => ({ save: false, dontAskAgain: true }));
+    assert.equal(await route.write(), false);
+    assert.equal(route.store.getState().ui.foreignChangesQuestion, true, 'met Annuleren blijft de vraag aan');
+    let asked = askerOn(route.store, () => ({ save: true, dontAskAgain: true }));
+    assert.equal(await route.write(), true);
+    assert.equal(asked.length, 1);
+    assert.equal(route.store.getState().ui.foreignChangesQuestion, false, 'met Opslaan staat de vraag uit');
+    await someTurns();
+    assert.equal(localStorage.getItem('ops-foreignChangesQuestion'), 'false', 'en de keuze is bewaard');
+    assert.deepEqual(calls, [], 'na de beantwoorde vraag geen telling');
+    route.store.getState().deleteTask(taskNamed(route.store, 'Demolish existing extension'));
+    const expected = await preparedWrite(route.store);
+    assert(expected.foreignChanges?.length, 'ook de tweede wissing laat iets vervallen');
+    asked = askerOn(route.store, () => SAVE_ANSWER);
+    assert.equal(await route.write(), true);
+    assert.deepEqual(asked, [], 'de volgende opslag vraagt niet');
+    assert.deepEqual(calls, [`${route.file()}:${expected.foreignChanges.length}`], 'en meldt de telling zoals main');
+  } finally { localStorage.removeItem('ops-foreignChangesQuestion'); resetForeignChangesAsker(); await route.dispose(); }
+});
+
+await check('vraag vóór opslaan, proef 5: geen vraag met de flag uit, zonder vreemd deel of met een lege lijst', async () => {
+  for (const [label, source, flag, change] of [
+    ['flag uit, met vreemd deel', LINKED, false, 'wis'], ['flag uit, zonder vreemd deel', plainBytes(), false, 'wis'],
+    ['zonder vreemd deel', plainBytes(), true, 'wis'], ['lege lijst', LINKED, true, 'langer'],
+  ] as const) {
+    const browser = browserDownload(), { store } = await openInStore(source);
+    if (!flag) store.setState(s => { s.ui.featureFlags = { ...s.ui.featureFlags, ifcForeignContent: false }; });
+    try {
+      askOn(store);
+      if (change === 'wis') store.getState().deleteTask((store.getState().tasks.find(t => t.name === 'Set up site') ?? leaf(store)).id);
+      else longer(store);
+      const asked = askerOn(store, () => CANCEL_FOREIGN_CHANGES);
+      await ctrlS(store);
+      await store.getState().saveFileAs();
+      assert.deepEqual(asked, [], `${label}: geen vraag`);
+      assert.equal(browser.downloads.length, label === 'flag uit, met vreemd deel' ? 0 : 2, `${label}: geschreven zoals op main`);
+    } finally { resetForeignChangesAsker(); browser.dispose(); }
+  }
+});
+
+await check('vraag vóór opslaan, proef 6: verandert het doel terwijl de vraag staat, dan weigert de opslag zoals nu en is er niets geschreven', async () => {
+  const other = new Uint8Array(LINKED); other[Buffer.from(other).indexOf("FILE_NAME('") + 11] ^= 1;
+  for (const [name, open, change] of [
+    ['desktop', () => onDesktop(store => ctrlS(store)), (route: WriteRoute) => writeFileSync(route.file(), other)],
+    ['handle', () => onHandle(store => ctrlS(store)), (route: WriteRoute) => { handleFiles.set(route.file(), other); }],
+  ] as const) {
+    const route = await open();
+    try {
+      askOn(route.store);
+      route.store.getState().deleteTask(taskNamed(route.store, 'Set up site'));
+      clearNotices(route.store);
+      askerOn(route.store, () => { change(route); return SAVE_ANSWER; });
+      assert.equal(await route.write(), false, `${name}: niet opgeslagen`);
+      assert.equal(hash((await route.written())!), hash(other), `${name}: het bestand van het andere programma staat er nog`);
+      assertNotice(route.store, 'notifications.ifcForeignTargetChanged');
+      assert.equal(route.store.getState().isDirty, true);
+    } finally { resetForeignChangesAsker(); await route.dispose(); }
+  }
+});
+
+await check('vraag vóór opslaan, proef 7 en 8: een tweede Ctrl+S terwijl de vraag staat doet niets; een vervangen inhoud weigert met ifcSaveChangedWhileWaiting', async () => {
+  const { context, store, docs, unregister } = await linkedDocuments(1);
+  try {
+    askOn(store);
+    deleteLinked(store);
+    let second: boolean | undefined;
+    const asked = askerOn(store, async () => {
+      second = await ctrlS(store);
+      loadThroughExtension(context, false);
+      return SAVE_ANSWER;
+    });
+    assert.equal(await ctrlS(store), false, 'niet opgeslagen');
+    assert.equal(second, false, 'de tweede Ctrl+S geeft meteen false');
+    assert.equal(asked.length, 1, 'geen tweede vraag');
+    assert.equal(hash(fileOf(docs[0]!.name)), hash(LINKED), 'niets geschreven');
+    assertNotice(store, 'notifications.ifcSaveChangedWhileWaiting');
+    assert.deepEqual(writtenNotices(store), [], 'geen telling');
+  } finally { resetForeignChangesAsker(); unregister(); await clearRecovery(); }
+});
+
+await check('vraag vóór opslaan: Annuleren in de vraag uit de sluitvraag bij afsluiten breekt het afsluiten af; het document blijft open en gewijzigd', async () => {
+  const { context, store, docs, unregister } = await linkedDocuments(1);
+  const quit = await quitting(context);
+  try {
+    askOn(store);
+    deleteLinked(store);
+    const asked = askerOn(store, () => CANCEL_FOREIGN_CHANGES);
+    quit.controller.requestQuit();
+    await quit.answerSave();
+    await someTurns();
+    assert.equal(asked.length, 1, 'de vraag kwam');
+    assert.equal(quit.destroyed(), false, 'het venster blijft open');
+    assert.equal(quit.controller.active, false, 'het afsluiten is afgebroken');
+    assert.deepEqual(store.getState().getOpenDocumentPayloads().map(d => d.id), [docs[0]!.id], 'het document is nog open');
+    assert.equal(store.getState().isDirty, true, 'en gewijzigd');
+    assert.equal(hash(fileOf(docs[0]!.name)), hash(LINKED), 'niets geschreven');
+  } finally { resetForeignChangesAsker(); quit.dispose(); unregister(); await clearRecovery(); }
+});
+
+const routeGuids = (data: Uint8Array | undefined) =>
+  [...new TextDecoder().decode(data).matchAll(/'(1KoppelingRoute\d{8})'/g)].map(m => m[1]).sort();
+
+await check('PR 7 en de vraag vóór opslaan: wissen, Ctrl+S, de vraag, Opslaan, dan Ctrl+Z en Ctrl+S zet de stukken terug zonder vraag; wissen, Ctrl+S, de vraag, Annuleren, Ongedaan maken via de knop: de volgende opslag vraagt niets', async () => {
+  for (const cancel of [false, true]) {
+    const route = await onHandle(store => ctrlS(store));
+    try {
+      const { store } = route;
+      askOn(store);
+      const asked = askerOn(store, () => cancel ? CANCEL_FOREIGN_CHANGES : SAVE_ANSWER);
+      store.getState().deleteTask(taskNamed(store, 'Set up site'));
+      const notice = deleteNotices(store)[0], action = notice?.action;
+      assert(action?.kind === 'undoHistoryEvent', 'de wismelding met de knop');
+      assert.equal(await route.write(), !cancel);
+      assert.equal(asked.length, 1, 'de vraag kwam');
+      assert(asked[0].count > 0);
+      const first = await route.written();
+      if (cancel) {
+        assert.equal(hash(first!), hash(LINKED), 'Annuleren schrijft niets');
+        assert.deepEqual(deleteNotices(store).map(n => n.id), [notice.id], 'de wismelding met de knop staat er nog');
+        store.getState().undoHistoryEvent(action.eventId);
+        store.getState().dismissNotification(notice.id);
+      } else {
+        assert.notDeepEqual(routeGuids(first), routeGuids(LINKED), 'Opslaan liet stukken van het andere programma vervallen');
+        store.getState().undo();
+      }
+      assert(store.getState().tasks.some(t => t.name === 'Set up site'), 'de taak is terug');
+      assert.notEqual(await route.write(), false);
+      assert.equal(asked.length, 1, 'geen tweede vraag: er vervalt niets');
+      assert.deepEqual(routeGuids(await route.written()), routeGuids(LINKED), 'de stukken van het andere programma staan er weer');
+    } finally { resetForeignChangesAsker(); await route.dispose(); }
+  }
+});
+
 rmSync(dir, { recursive: true, force: true });
 console.log(`Documentopslag: ${passed} geslaagd, ${failed} mislukt.`);
 if (failed) process.exitCode = 1;
+checkVoltooid();

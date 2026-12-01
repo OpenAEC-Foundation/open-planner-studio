@@ -1,15 +1,11 @@
 import type { Resource, ResourceAssignment } from '@/types/resource';
 
-export interface TaskResourceScope {
+interface TaskResourceScope {
   resources: Resource[];
   assignments: ResourceAssignment[];
   isFiltered: boolean;
 }
 
-/**
- * Leidt de projectresources en -toewijzingen af die bij de huidige taakselectie horen.
- * Zonder selectie blijft de bestaande projectscope intact.
- */
 export function scopeTaskResources(
   resources: Resource[],
   assignments: ResourceAssignment[],
