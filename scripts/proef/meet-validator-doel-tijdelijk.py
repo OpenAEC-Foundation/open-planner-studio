@@ -46,11 +46,11 @@ harness.write_text(original.replace(anchor, r"""    if (ds.requireForeign) {
 """ + anchor))
 
 revisions = ("base", "main", "head")
-repeats = 9
 commits = {r: subprocess.check_output(["git", "-C", "../" + r, "rev-parse", "HEAD"], text=True).strip() for r in revisions}
 measurements = []
 permutations = list(itertools.permutations(revisions))
-orders = [permutations[i] for i in [0, 3, 4, 1, 2, 5, 0, 3, 4]]
+orders = [permutations[i] for i in [0, 3, 4, 1, 2, 5]]
+repeats = len(orders)
 for repeat, order in enumerate(orders, 1):
     for revision in order:
         dataset["requireForeign"] = revision != "base"
@@ -60,7 +60,7 @@ for repeat, order in enumerate(orders, 1):
             "node", "scripts/measure-large-plans.mjs", "--sizes", str(size), "--repeats", "1",
             "--format", "ifc", "--model", "none", "--flags", "ifcForeignContent,ifcx",
             "--dataset-dir", str(fixture), "--dist", f"../{revision}/dist",
-            "--skip", "interaction,f5,level,autosave,recovery", "--step-timeout-s", "100", "--out", str(out),
+            "--skip", "interaction,f5,level,autosave,recovery", "--step-timeout-s", "300", "--out", str(out),
         ]
         print(f"{size} taken, ronde {repeat}/{repeats}, {revision} {commits[revision]}", flush=True)
         with out.with_suffix(".log").open("w") as log:
@@ -70,9 +70,11 @@ for repeat, order in enumerate(orders, 1):
         values = {k: phases.get(k, {}).get("ms") if phases.get(k, {}).get("ok") and exit_code == 0 else None for k in ("save", "saveAs")}
         measurements.append({"revision": revision, "repeat": repeat, "exit": exit_code, **values})
         print(values, flush=True)
-        if exit_code or None in values.values():
-            print("\n".join(out.with_suffix(".log").read_text().splitlines()[-18:]), flush=True)
         (evidence / "revisions-and-samples.json").write_text(json.dumps({"size": size, "commits": commits, "samples": measurements}, indent=2))
+        if exit_code or None in values.values():
+            lines = out.with_suffix(".log").read_text().splitlines()
+            print("\n".join(line for line in lines if "MISLUKT" in line or "Error:" in line), flush=True)
+            raise SystemExit(1)
 
 summary = [
     "| Handeling | Base mediaan (ms) | Main mediaan (ms) | Head mediaan (ms) | Head / main |",

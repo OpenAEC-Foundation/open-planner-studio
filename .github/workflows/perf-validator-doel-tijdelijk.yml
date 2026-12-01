@@ -10,11 +10,11 @@ permissions:
 jobs:
   opslaan:
     runs-on: ubuntu-22.04
-    timeout-minutes: 90
+    timeout-minutes: 145
     strategy:
       fail-fast: false
       matrix:
-        size: [1000, 10000, 30000]
+        size: [30000]
     env:
       TZ: Europe/Amsterdam
       VITE_OPS_BENCH_BRIDGE: '1'
