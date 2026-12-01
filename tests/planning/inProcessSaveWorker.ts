@@ -28,8 +28,8 @@ export class InProcessWorker implements IfcSaveWorkerPort {
     this.emit({ started: true });
   }
   async answer(index: number) {
-    const { handleIfcSaveRequest } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
-    const { response, transfer } = await handleIfcSaveRequest(this.requests[index]!);
+    const { handleIfcSaveComparisonRequest } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
+    const { response, transfer } = await handleIfcSaveComparisonRequest(this.requests[index]!);
     if (this.terminated) return;
     const views = 'result' in response && response.result.kind !== 'merge-unchanged'
       ? response.result.kind === 'writer' ? [response.result.bytes] : [response.result.prepared.bytes] : [];

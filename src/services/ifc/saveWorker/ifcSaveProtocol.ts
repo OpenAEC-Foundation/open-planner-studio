@@ -6,7 +6,6 @@ import { IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
 import type { IfcxClassification } from '@/services/ifc/ifcx';
 import type { IfcSource, PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import type { VerifiedOpenMergeIndex } from '@/services/ifc/foreign/ifcBytesRoute';
-import { IFC_MERGE_COMPARISON } from '@/services/ifc/foreign/mergeComparison';
 import { isDetached } from '@/services/ifc/foreign/detached';
 import { isSourceSlots } from '@/services/ifc/foreign/sourceSlots';
 import { precomputeSha256, XerSourceArchiveValidationError } from '@/services/xerSourceArchive';
@@ -22,7 +21,8 @@ export interface MergePreparationRequest {
   readonly verified: VerifiedOpenMergeIndex;
 }
 type MergePrepareRequest = { readonly id: number; readonly prepare: MergePreparationRequest };
-export type IfcSaveWorkerRequest = IfcSaveRequest | IfcxClassifyRequest | MergePrepareRequest;
+export type IfcProductionWorkerRequest = IfcSaveRequest | IfcxClassifyRequest;
+export type IfcSaveWorkerRequest = IfcProductionWorkerRequest | MergePrepareRequest;
 export type IfcSaveRequestBody = Omit<IfcSaveRequest, 'id'> | Omit<IfcxClassifyRequest, 'id'> | Omit<MergePrepareRequest, 'id'>;
 
 export interface MergePreparationResult extends MergeBaseline {
@@ -82,22 +82,29 @@ function resultTransfer(result: IfcSaveResult): ArrayBuffer[] {
   return [...new Set(views.map(view => view.buffer as ArrayBuffer))];
 }
 
-export async function handleIfcSaveRequest(request: IfcSaveWorkerRequest): Promise<{ response: IfcSaveResponse; transfer: ArrayBuffer[] }> {
+export async function handleIfcSaveRequest(request: IfcProductionWorkerRequest): Promise<{ response: IfcSaveResponse; transfer: ArrayBuffer[] }> {
   try {
     if ('classify' in request) {
       const { classifyIfcx } = await import('@/services/ifc/ifcx/ifcxReader');
       return { response: { id: request.id, classification: classifyIfcx(request.classify) }, transfer: [] };
     }
-    if (IFC_MERGE_COMPARISON && 'prepare' in request) {
-      const { version, generation, source, verified } = request.prepare;
-      if (version !== MERGE_PREPARATION_VERSION) throw new Error('Mergevoorbereiding: onbekende protocolversie.');
-      const summary = await prepareMergeBaseline(source, verified);
-      return { response: { id: request.id, preparation: {
-        ...summary, version, generation, sourceSha256: source.sha256, schemaName: source.schemaName,
-      } }, transfer: [] };
-    }
-    const result = await runIfcSaveJob((request as IfcSaveRequest).job);
+    const result = await runIfcSaveJob(request.job);
     return { response: { id: request.id, result }, transfer: resultTransfer(result) };
+  } catch (error) {
+    return { response: { id: request.id, error: wireError(error) }, transfer: [] };
+  }
+}
+
+export async function handleIfcSaveComparisonRequest(request: IfcSaveWorkerRequest):
+  Promise<{ response: IfcSaveResponse; transfer: ArrayBuffer[] }> {
+  if (!('prepare' in request)) return handleIfcSaveRequest(request);
+  try {
+    const { version, generation, source, verified } = request.prepare;
+    if (version !== MERGE_PREPARATION_VERSION) throw new Error('Mergevoorbereiding: onbekende protocolversie.');
+    const summary = await prepareMergeBaseline(source, verified);
+    return { response: { id: request.id, preparation: {
+      ...summary, version, generation, sourceSha256: source.sha256, schemaName: source.schemaName,
+    } }, transfer: [] };
   } catch (error) {
     return { response: { id: request.id, error: wireError(error) }, transfer: [] };
   }
