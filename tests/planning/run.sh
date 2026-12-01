@@ -59,17 +59,14 @@ console.log(path.join(path.dirname(createRequire(fontkit).resolve('unicode-prope
 " "$DIR")"
 
 # De ene definitie van de bundel: run.sh gebruikt hem hier, planning-pool.mjs krijgt hem via het plan.
+source "$ROOT/scripts/lib/esbuild-args.sh"
 ESBUILD_ARGS=(
   --alias:#binary-trie="$UNICODE_TRIE"
-  --log-level=error
-  --bundle --platform=node --format=esm --alias:@="$ROOT/src"
-  --external:react-dom/server
-  --define:import.meta.env.DEV=false
-  --define:import.meta.env.PROD=true
-  --define:import.meta.env.MODE='"production"'
-  --define:__OPS_DEV_INSTANCE__='"test"'
-  --inject:"$DIR/checkKit.ts"
 )
+ops_esbuild_base_args "$ROOT" ESBUILD_ARGS
+ESBUILD_ARGS+=(--external:react-dom/server)
+ops_esbuild_defines test ESBUILD_ARGS
+ESBUILD_ARGS+=(--inject:"$DIR/checkKit.ts")
 
 # ── Het plan ─────────────────────────────────────────────────────────────────────────────────
 # Tussen `node () { plan_node …` en `unset -f node` hieronder voert een checkregel niets uit: bundle_check
