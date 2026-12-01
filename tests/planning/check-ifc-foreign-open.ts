@@ -852,6 +852,8 @@ async function main(): Promise<void> {
     const full = readStepGrammar(model);
     eq('vooruit lezen: met een model stopt de grammatica bij het eerste modeltype',
       [stopped.state, stopped.model, full.state, full.model], ['stopped', true, 'valid', true]);
+    const perChar = readStepGrammar(model, 'step', true);
+    eq('vooruit lezen: ook teken voor teken stopt de grammatica bij het eerste modeltype', [perChar.state, perChar.model], ['stopped', true]);
     let refused = '';
     try { readIFC(model, {}, { stepGrammarForContent: stopped }); } catch (e) { refused = (e as { reason?: string }).reason ?? ''; }
     eq('vooruit lezen: een model blijft geweigerd', refused, 'building-model');
