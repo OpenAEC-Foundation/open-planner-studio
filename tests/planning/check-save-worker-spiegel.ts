@@ -12,15 +12,17 @@ import { InProcessWorker } from './inProcessSaveWorker';
 import { checkVoltooid } from './checkKit';
 import { readXER } from '@/services/xer/xerReader';
 import { isMultiDocumentImport } from '@/services/importTypes';
+import { readFileSync } from 'node:fs';
 
 const reseed = installDeterminism();
 await loadStore();
 const { computeIfcOutputHere } = await import('@/state/prepareIfcOutput');
-const { createIfcSaveWorker } = await import('@/services/ifc/saveWorker/ifcSaveWorker');
+const { createIfcSaveWorker, IFC_INPUT_SLICE } = await import('@/services/ifc/saveWorker/ifcSaveWorker');
 const { encodeInputDelta, applyInputDelta, ValueCursor, ValueBuilder, MirrorMismatchError } = await import('@/services/ifc/saveWorker/writerInputMirror');
 const { readIfcx } = await import('@/services/ifc/ifcx');
 const { createAppStoreContext } = await import('@/state/appStoreFactory');
-const { buildWriteIFCInput } = await import('@/state/ifcSaveInput');
+const { buildWriteIFCInput, buildExportIFCInput } = await import('@/state/ifcSaveInput');
+const { hasForeignContent } = await import('@/services/ifc/foreign/ifcSource');
 const { unrecordedExportFields } = await import('@/state/recordedDatesSelectors');
 const { generateBenchmarkProject } = await import('@/services/benchmark/generateProject');
 const { giveSaveWorkerDocumentBases } = await import('@/state/saveWorkerBase');
@@ -120,31 +122,26 @@ await check('een kleine wijziging kopieert geen groot genest deel: basislijnrije
   for (const [at, size] of sizes.entries()) assert.ok(size < 1_000, `stap ${at + 2}: ${size} bytes`);
 });
 
-type Payload = { nodes: number; chars: number };
-const payloadOf = (ops: SliceOps): Payload => {
-  const sum: Payload = { nodes: 0, chars: 0 };
+const nodesOf = (ops: SliceOps): number => {
+  let nodes = 0;
   const stack: unknown[] = [];
   for (let at = 0; at < ops.length; at += 2) {
-    sum.nodes++;
-    if (ops[at] === 8) sum.chars += String(ops[at + 1]).length;
-    else if (ops[at] === 0) stack.push(ops[at + 1]);
+    nodes++;
+    if (ops[at] === 0) stack.push(ops[at + 1]);
   }
   while (stack.length) {
     const next = stack.pop();
-    sum.nodes++;
-    if (typeof next === 'string') sum.chars += next.length;
-    else if (ArrayBuffer.isView(next)) sum.chars += next.buffer.byteLength;
-    else if (next instanceof ArrayBuffer) sum.chars += next.byteLength;
-    else if (Array.isArray(next)) stack.push(...(next as unknown[]));
+    nodes++;
+    if (Array.isArray(next)) stack.push(...(next as unknown[]));
     else if (next instanceof Map) stack.push(...[...next].flat());
     else if (next instanceof Set) stack.push(...next);
-    else if (typeof next === 'object' && next !== null) {
-      for (const [key, value] of Object.entries(next)) { sum.chars += key.length; stack.push(value); }
+    else if (typeof next === 'object' && next !== null && !ArrayBuffer.isView(next) && !(next instanceof ArrayBuffer)) {
+      stack.push(...Object.values(next));
     }
   }
-  return sum;
+  return nodes;
 };
-const nodesIn = (value: unknown) => payloadOf([0, value]).nodes - 1;
+const nodesIn = (value: unknown) => nodesOf([0, value]) - 1;
 
 function streamed(value: unknown, budget: SliceBudget) {
   const cursor = new ValueCursor(value);
@@ -160,9 +157,9 @@ function streamed(value: unknown, budget: SliceBudget) {
 
 function bounded(parts: readonly SliceOps[], budget: SliceBudget, label: string) {
   for (const [at, part] of parts.entries()) {
-    const payload = payloadOf(part);
-    assert.ok(payload.nodes <= budget.nodes, `${label}, brok ${at + 1}: ${payload.nodes} knopen`);
-    assert.ok(payload.chars <= budget.chars, `${label}, brok ${at + 1}: ${payload.chars} tekens`);
+    const nodes = nodesOf(part);
+    assert.ok(nodes <= budget.nodes, `${label}, brok ${at + 1}: ${nodes} knopen`);
+    assert.ok(bytesOf(part) <= budget.bytes, `${label}, brok ${at + 1}: ${bytesOf(part)} bytes van de V8-serializer, grens ${budget.bytes}`);
   }
 }
 
@@ -176,9 +173,11 @@ await check('een waarde in brokken: elk brok blijft binnen het budget, geen knoo
     bytes: new Uint8Array(120_000).map((_, i) => i % 251), runs: Int32Array.from({ length: 30_000 }, (_, i) => i - 7),
     chunks: Array.from({ length: 6 }, (_, i) => String(i).repeat(40_000)), long, links, tags: new Set(['a', 'b', 'c']),
     proto: Object.fromEntries([['__proto__', 'eigen'], ['constructor', 'ook']]), empty: { list: [], rec: {}, map: new Map(), text: '' },
+    wide: { 名称: '建筑/楼层-3/墙-'.repeat(9_000), [`键-${'键'.repeat(70_000)}`]: 7, 链接: Array.from({ length: 400 }, (_, i) => `目标/墙-${i}-${'墙'.repeat(90)}`) },
   };
+  assert.ok(Object.keys(full.wide).some(key => 2 * key.length > 100_000), 'een sleutel groter dan een heel brok');
   for (const nodes of [8, 9, 13, 50, 1_000, 20_000]) {
-    const budget = { nodes, chars: 50_000 };
+    const budget = { nodes, bytes: 100_000 };
     const { parts, cursor, rebuilt } = streamed(full, budget);
     assert.ok(parts.length > 6, `budget ${nodes}: ${parts.length} brokken`);
     bounded(parts, budget, `budget ${nodes}`);
@@ -187,7 +186,7 @@ await check('een waarde in brokken: elk brok blijft binnen het budget, geen knoo
     assert.equal(Object.prototype.hasOwnProperty.call(proto, '__proto__'), true, `budget ${nodes}: __proto__ blijft een eigen sleutel`);
     assert.ok(cursor.sentNodes <= nodesIn(full), `budget ${nodes}: ${cursor.sentNodes} van ${nodesIn(full)} knopen verstuurd`);
   }
-  assert.equal(streamed(full, { nodes: 200_000, chars: 4_194_304 }).parts.length, 1, 'past het geheel, dan één brok');
+  assert.equal(streamed(full, { nodes: 200_000, bytes: 16_777_216 }).parts.length, 1, 'past het geheel, dan één brok');
   const edited = { ...full, tasks: [{ id: 'nieuw' }, ...full.tasks], rec: { ...full.rec, x: { ...a, id: 'a2' } }, long: long + 'z' };
   const delta = encodeInputDelta({ version: 1, input: full }, edited, 2);
   assert.ok(bytesOf(delta) < 1_000, `de bewerking als verschil: ${bytesOf(delta)} bytes`);
@@ -196,6 +195,8 @@ await check('een waarde in brokken: elk brok blijft binnen het budget, geen knoo
   assert.throws(() => new ValueBuilder().add([1, undefined, 0, 1]), MirrorMismatchError);
   assert.throws(() => { const builder = new ValueBuilder(); builder.add([2, undefined]); builder.result(); }, MirrorMismatchError);
   assert.throws(() => new ValueBuilder().add([0, 1, 0, 2]), MirrorMismatchError);
+  assert.throws(() => new ValueBuilder().add([9, undefined]), MirrorMismatchError);
+  assert.throws(() => new ValueBuilder().add([1, undefined, 9, undefined, 0, 'a', 7, undefined, 9, undefined]), MirrorMismatchError);
 });
 
 const workers: InProcessWorker[] = [];
@@ -385,7 +386,7 @@ await check('een grote vervanging gaat in begrensde brokken met dezelfde uitkoms
   const otherRecord = Object.fromEntries(other.map(task => [task.id, task]));
   const before = { tasks, record, n: 1 };
   const replaced = { tasks: other, record: otherRecord, n: 1 };
-  const budget = { nodes: 100, chars: 1_048_576 };
+  const budget = { nodes: 100, bytes: 1_048_576 };
   const delta = encodeInputDelta({ version: 1, input: before }, replaced, 2);
   const { parts, rebuilt } = streamed(delta.change, budget);
   assert.ok(parts.length > 4, `${parts.length} brokken`);
@@ -400,7 +401,7 @@ await check('een grote vervanging gaat in begrensde brokken met dezelfde uitkoms
   roundTrip([{ tasks, record }, { tasks: other, record: otherRecord }, { tasks: few, record }]);
 });
 
-const SMALL_SLICE = { nodes: 2_000, chars: 1_048_576 };
+const SMALL_SLICE = { nodes: 2_000, bytes: 1_048_576 };
 const baseWorkers: InProcessWorker[] = [];
 const baseIdle: (() => void)[] = [];
 const flushBaseIdle = () => { while (baseIdle.length) baseIdle.shift()!(); };
@@ -562,7 +563,7 @@ await check('een behouden XER-archief: geen bericht van de basis of de opslag bo
   assert.ok(archive, 'het archief zit in de writerinvoer');
   const archiveChars = archive.byteChunks.reduce((sum, chunk) => sum + chunk.length, 0);
   assert.ok(archiveChars > 6_000_000, `een groot archief: ${archiveChars} tekens in ${archive.byteChunks.length} stukken`);
-  const bound = 1.5 * 2 ** 20;
+  const bound = IFC_INPUT_SLICE.bytes;
   const xerWorkers: InProcessWorker[] = [];
   const idleQueue: (() => void)[] = [];
   const xc = createIfcSaveWorker({ createWorker: () => { const w = new InProcessWorker('auto'); xerWorkers.push(w); return w; }, idle: run => { idleQueue.push(run); } });
@@ -571,7 +572,7 @@ await check('een behouden XER-archief: geen bericht van de basis of de opslag bo
   while (idleQueue.length) idleQueue.shift()!();
   const seeds = seedMessages(xerWorkers[0]!);
   const largest = Math.max(...seeds.map(bytesOf));
-  assert.ok(largest < bound, `het grootste brok van de basis: ${largest} bytes`);
+  assert.ok(largest <= bound, `het grootste brok van de basis: ${largest} bytes`);
   assert.ok(seeds.length >= Math.ceil(archiveChars / 1_048_576), `${seeds.length} brokken`);
   await settle();
   assert.deepEqual(xerWorkers[0]!.mirrors.get(X().activeDocumentId)?.input, structuredClone(input), 'de worker kent de volledige basis');
@@ -583,7 +584,7 @@ await check('een behouden XER-archief: geen bericht van de basis of de opslag bo
   const cold = createIfcSaveWorker({ createWorker: () => { const w = new InProcessWorker('auto'); coldWorkers.push(w); return w; } });
   await sameAsFullWrite('XER vóór het eerste brok', 'merge', {}, {}, X, cold);
   const coldLargest = Math.max(...seedMessages(coldWorkers[0]!).map(bytesOf), ...coldWorkers[0]!.requests.map(bytesOf));
-  assert.ok(coldLargest < bound, `het grootste bericht van een opslag vóór het eerste brok: ${coldLargest} bytes`);
+  assert.ok(coldLargest <= bound, `het grootste bericht van een opslag vóór het eerste brok: ${coldLargest} bytes`);
   cold.dispose();
 });
 
@@ -613,6 +614,7 @@ await check('de app geeft de basis bij openen en bij een nieuw tabblad, niet opn
   const stop = giveSaveWorkerDocumentBases(app, {
     seed: (document, input) => { calls.push(`seed:${document}:${input.tasks.length}`); },
     forget: document => { calls.push(`forget:${document}`); },
+    generation: 0,
   }, idle);
   assert.equal(queue.length, 1, 'bij de start één rustmoment');
   flush();
@@ -677,30 +679,155 @@ await check('een opslag vóór de basis, dan een ander tabblad, dan het opgeslag
   reg.dispose();
 });
 
-await check('IFCX met 12.000 koppelingen naar het model: elk bericht binnen de grens, en heropenen geeft alle koppelingen terug', async () => {
-  const linkStore = createAppStoreContext().store;
-  linkStore.getState().openAsDocument(generateBenchmarkProject(1_500), { name: 'koppelingen.ifcx', ref: null });
-  const L = () => linkStore.getState();
-  const ids = L().tasks.map(task => task.id);
-  const perTask = Math.ceil(8_000 / (ids.length - 1));
-  const links = new Map(ids.map((id, i) => [id, Array.from({ length: i === 0 ? 4_000 : perTask }, (_, k) => ({
-    direction: 'output' as const, target: `gebouw/verdieping-${k % 9}/wand-${i}-${k}-${'x'.repeat(160)}`, found: false,
-  }))]));
-  const total = [...links.values()].reduce((sum, list) => sum + list.length, 0);
-  assert.ok(total >= 12_000, `${total} koppelingen`);
-  const references = { modelSource: { fileName: 'gebouw.ifcx', sha256: 'b'.repeat(64) }, elementLinks: links };
-  assert.ok(bytesOf(links) > 2_000_000, `de koppelingen alleen al: ${bytesOf(links)} bytes`);
-  const linkWorkers: InProcessWorker[] = [];
-  const lc = createIfcSaveWorker({ createWorker: () => { const w = new InProcessWorker('auto'); linkWorkers.push(w); return w; } });
-  L().updateTask(ids.at(-1)!, { name: 'Hernoemd met koppelingen' });
-  const text = await sameAsFullWrite('IFCX met koppelingen', 'merge', { format: 'ifcx' }, references, L, lc);
-  const messages = [...linkWorkers[0]!.mirrorRequests, ...linkWorkers[0]!.requests];
-  const largest = Math.max(...messages.map(bytesOf));
-  assert.ok(largest < 1.5 * 2 ** 20, `het grootste bericht: ${largest} bytes in ${messages.length} berichten`);
-  const reread = readIfcx(new TextEncoder().encode(text));
-  const sorted = (map: ReadonlyMap<string, readonly object[]> | undefined) => [...map ?? []].sort(([x], [y]) => x.localeCompare(y));
-  assert.deepEqual(sorted(reread.elementLinks), sorted(links), 'alle koppelingen terug');
-  lc.dispose();
+for (const [alphabet, targetOf] of [
+  ['ASCII', (i: number, k: number) => `gebouw/verdieping-${k % 9}/wand-${i}-${k}-${'x'.repeat(160)}`],
+  ['CJK', (i: number, k: number) => `建筑/楼层-${k % 9}/墙-${i}-${k}-${'墙'.repeat(160)}`],
+] as const) {
+  await check(`IFCX met 12.000 koppelingen naar het model (${alphabet}): elk bericht, koud en na de basis, binnen de gemeten grens, en heropenen geeft alle koppelingen terug`, async () => {
+    const linkStore = createAppStoreContext().store;
+    linkStore.getState().openAsDocument(generateBenchmarkProject(1_500), { name: 'koppelingen.ifcx', ref: null });
+    const L = () => linkStore.getState();
+    const ids = L().tasks.map(task => task.id);
+    const perTask = Math.ceil(8_000 / (ids.length - 1));
+    const links = new Map(ids.map((id, i) => [id, Array.from({ length: i === 0 ? 4_000 : perTask }, (_, k) => ({
+      direction: 'output' as const, target: targetOf(i, k), found: false,
+    }))]));
+    const total = [...links.values()].reduce((sum, list) => sum + list.length, 0);
+    assert.ok(total >= 12_000, `${total} koppelingen`);
+    const references = { modelSource: { fileName: 'gebouw.ifcx', sha256: 'b'.repeat(64) }, elementLinks: links };
+    assert.ok(bytesOf(links) > 2_000_000, `de koppelingen alleen al: ${bytesOf(links)} bytes`);
+    const sorted = (map: ReadonlyMap<string, readonly object[]> | undefined) => [...map ?? []].sort(([x], [y]) => x.localeCompare(y));
+    for (const seeded of [false, true]) {
+      const label = `${alphabet}, ${seeded ? 'na de basis' : 'koud'}`;
+      const linkWorkers: InProcessWorker[] = [];
+      const lc = createIfcSaveWorker({ createWorker: () => { const w = new InProcessWorker('auto'); linkWorkers.push(w); return w; } });
+      if (seeded) {
+        lc.seed(L().activeDocumentId, { ...buildWriteIFCInput(L(), 'merge'), ...references } as IFCWriteInput);
+        await waitFor(() => seedParts(linkWorkers[0]!).at(-1)?.done === true, `${label}: de basis is af`);
+        await settle();
+      }
+      L().updateTask(ids.at(-1)!, { name: `Hernoemd met koppelingen ${label}` });
+      const text = await sameAsFullWrite(`IFCX met koppelingen, ${label}`, 'merge', { format: 'ifcx' }, references, L, lc);
+      const messages = [...linkWorkers[0]!.mirrorRequests, ...linkWorkers[0]!.requests];
+      const largest = Math.max(...messages.map(bytesOf));
+      assert.ok(largest <= IFC_INPUT_SLICE.bytes, `${label}: het grootste bericht ${largest} bytes in ${messages.length} berichten, grens ${IFC_INPUT_SLICE.bytes}`);
+      if (seeded) assert.ok(bytesOf(linkWorkers[0]!.requests.at(-1)) < 5_000, `${label}: de opslag na de basis is klein`);
+      const reread = readIfcx(new TextEncoder().encode(text));
+      assert.deepEqual(sorted(reread.elementLinks), sorted(links), `${label}: alle koppelingen terug`);
+      lc.dispose();
+    }
+  });
+}
+
+await check('een model opgeslagen in een ander tabblad vervangt de worker: het planningstabblad van 10.000 taken krijgt bij terugkomst in rust een nieuwe basis, en Ctrl+S stuurt daarna alleen het verschil', async () => {
+  const genWorkers: InProcessWorker[] = [];
+  const idleQueue: (() => void)[] = [];
+  const idle = (run: () => void) => { idleQueue.push(run); };
+  const drain = () => { while (idleQueue.length) idleQueue.shift()!(); };
+  const reg = createIfcSaveWorker({ createWorker: () => { const w = new InProcessWorker('auto'); genWorkers.push(w); return w; }, idle });
+  const app = createAppStoreContext().store;
+  app.setState(s => { s.ui.featureFlags = { ...s.ui.featureFlags, ifcForeignContent: true }; });
+  const A = () => app.getState();
+  const stop = giveSaveWorkerDocumentBases(app, reg, idle);
+  A().openAsDocument(generateBenchmarkProject(10_000), { name: 'plan-10000.ifc', ref: null });
+  const plan = A().activeDocumentId;
+  drain();
+  await waitFor(() => seedParts(genWorkers[0]!).at(-1)?.done === true && genWorkers[0]!.mirrors.has(plan), 'de basis van het plan is af');
+  await A().openOpenedFile({ name: 'eigen-plus-model.ifc', content: '', bytes: new Uint8Array(readFileSync('tests/fixtures/ifc-foreign/eigen-plus-model.ifc')), ref: null });
+  const model = A().activeDocumentId;
+  assert.notEqual(model, plan, 'het model staat in een eigen tabblad');
+  assert.equal(hasForeignContent(A().ifcSource), true, 'het tabblad heeft een gebouwmodel');
+  drain();
+  await reg.compute({ kind: 'merge', input: buildWriteIFCInput(A(), 'merge'), source: A().ifcSource! }, undefined, model);
+  assert.equal(genWorkers[0]!.terminated, true, 'het model opslaan vervangt de worker');
+  drain();
+  A().switchDocument(plan);
+  assert.equal(idleQueue.length, 1, 'terugschakelen vraagt één rustmoment');
+  drain();
+  await waitFor(() => genWorkers.length === 2 && seedParts(genWorkers[1]!).at(-1)?.done === true && genWorkers[1]!.mirrors.has(plan),
+    'het plan kreeg in rust een nieuwe basis bij de nieuwe worker');
+  A().updateTask(leafIn(A, 3), { name: 'Na het model' });
+  const parts = genWorkers[1]!.mirrorRequests.length;
+  await sameAsFullWrite('Ctrl+S na terugkomst', 'merge', {}, {}, A, reg);
+  assert.equal(genWorkers.length, 2, 'dezelfde nieuwe worker');
+  assert.equal(genWorkers[1]!.mirrorRequests.length, parts, 'de opslag post geen brokken');
+  assert.notEqual(deltaOf(genWorkers[1]!.requests.at(-1)).base, null, 'de opslag gaat als verschil');
+  assert.ok(bytesOf(genWorkers[1]!.requests.at(-1)) < 5_000, `de opslag: ${bytesOf(genWorkers[1]!.requests.at(-1))} bytes`);
+  stop();
+  reg.dispose();
+});
+
+await check('Exporteren → IFC gebruikt de spiegel van het document: geen brokken, de exportvelden als verschil, dezelfde bytes, en Ctrl+S daarna ook als verschil', async () => {
+  const exWorkers: InProcessWorker[] = [];
+  const idleQueue: (() => void)[] = [];
+  const ex = createIfcSaveWorker({
+    createWorker: () => { const w = new InProcessWorker('auto'); exWorkers.push(w); return w; }, idle: run => { idleQueue.push(run); },
+  });
+  const documents: (string | undefined)[] = [];
+  const app = createAppStoreContext({ ifcSaveCompute: (job, stop, document) => { documents.push(document); return ex.compute(job, stop, document); } }).store;
+  const A = () => app.getState();
+  A().openAsDocument(generateBenchmarkProject(2_000), { name: 'export.ifc', ref: null });
+  A().runCPM();
+  const doc = A().activeDocumentId;
+  ex.seed(doc, buildWriteIFCInput(A(), 'merge'));
+  while (idleQueue.length) idleQueue.shift()!();
+  await waitFor(() => exWorkers[0]!.mirrors.has(doc), 'de basis is af');
+  A().updateTask(leafIn(A, 2), { name: 'Voor de export' });
+  const w = exWorkers[0]!;
+  const fullSize = bytesOf(encodeInputDelta(null, buildExportIFCInput(A(), 'merge'), 1));
+  for (const round of [1, 2]) {
+    const parts = w.mirrorRequests.length;
+    const requests = w.requests.length;
+    await A().exportAs('ifc').catch(() => undefined);
+    assert.equal(documents.at(-1), doc, `export ${round}: de writer krijgt het document`);
+    assert.equal(w.requests.length, requests + 1, `export ${round}: één verzoek`);
+    assert.equal(w.mirrorRequests.length, parts, `export ${round}: geen brokken`);
+    assert.notEqual(deltaOf(w.requests.at(-1)).base, null, `export ${round}: een verschil tegen de spiegel`);
+    assert.ok(bytesOf(w.requests.at(-1)) * 50 < fullSize, `export ${round}: ${bytesOf(w.requests.at(-1))} tegen ${fullSize} bytes`);
+  }
+  const exportInput = buildExportIFCInput(A(), 'merge');
+  reseed(1);
+  const full = await computeIfcOutputHere({ kind: 'writer', input: exportInput });
+  reseed(1);
+  const via = await ex.compute({ kind: 'writer', input: exportInput }, undefined, doc);
+  assert.equal(new TextDecoder().decode(via.bytes!), full.content, 'de export via de spiegel: dezelfde bytes als een volledige write');
+  A().updateTask(leafIn(A, 3), { name: 'Na de export' });
+  await sameAsFullWrite('Ctrl+S na de export', 'merge', {}, {}, A, ex);
+  assert.ok(bytesOf(w.requests.at(-1)) < 5_000, `Ctrl+S na de export: ${bytesOf(w.requests.at(-1))} bytes`);
+  assert.equal(exWorkers.length, 1, 'steeds dezelfde worker');
+  ex.dispose();
+});
+
+await check('een eigen veld met een id van meer dan 1 MiB: de sleutel gaat in stukken, koud en na de basis, met dezelfde bytes, en heropenen geeft het veld terug', async () => {
+  const fieldId = `veld-${'x'.repeat(1_048_577)}`;
+  const keyStore = createAppStoreContext().store;
+  keyStore.getState().openAsDocument(generateBenchmarkProject(200), { name: 'veld.ifcx', ref: null });
+  const K = () => keyStore.getState();
+  const holder = leafIn(K, 1);
+  keyStore.setState(s => {
+    s.customFieldDefs = [...s.customFieldDefs ?? [], { id: fieldId, name: 'Lang veld', type: 'text' }];
+    const task = s.tasks.find(t => t.id === holder)!;
+    task.customFields = { ...task.customFields, [fieldId]: 'waarde' };
+  });
+  for (const seeded of [false, true]) {
+    const label = seeded ? 'na de basis' : 'koud';
+    const keyWorkers: InProcessWorker[] = [];
+    const kc = createIfcSaveWorker({ createWorker: () => { const w = new InProcessWorker('auto'); keyWorkers.push(w); return w; } });
+    if (seeded) {
+      kc.seed(K().activeDocumentId, buildWriteIFCInput(K(), 'merge'));
+      await waitFor(() => keyWorkers[0]!.mirrors.has(K().activeDocumentId), `${label}: de basis is af`);
+    }
+    K().updateTask(leafIn(K, 2), { name: `Hernoemd ${label}` });
+    const text = await sameAsFullWrite(`lang veld-id, ${label}`, 'merge', { format: 'ifcx' }, {}, K, kc);
+    const messages = [...keyWorkers[0]!.mirrorRequests, ...keyWorkers[0]!.requests];
+    const largest = Math.max(...messages.map(bytesOf));
+    assert.ok(largest <= IFC_INPUT_SLICE.bytes, `${label}: het grootste bericht ${largest} bytes`);
+    assert.ok(messages.length > 2, `${label}: de sleutel ging in ${messages.length} berichten`);
+    const reread = readIfcx(new TextEncoder().encode(text));
+    assert.ok(reread.customFieldDefs?.some(def => def.id === fieldId), `${label}: de definitie is terug`);
+    assert.equal(reread.tasks.find(task => task.id === holder)?.customFields?.[fieldId], 'waarde', `${label}: de waarde is terug`);
+    kc.dispose();
+  }
 });
 
 await check('de overdracht van een groot plan: elke knoop één keer verstuurd, het wegen nauwelijks meer dan één keer, en een opslag vóór de basis is één kopie', async () => {
@@ -714,7 +841,7 @@ await check('de overdracht van een groot plan: elke knoop één keer verstuurd, 
   started = performance.now();
   const cursor = new ValueCursor({ whole: input });
   let parts = 0;
-  while (!cursor.done) { structuredClone(cursor.next({ nodes: 20_000, chars: 1_048_576 })); parts++; }
+  while (!cursor.done) { structuredClone(cursor.next(IFC_INPUT_SLICE)); parts++; }
   const streamedClone = performance.now() - started;
   console.log(`  10k: ${parts} brokken, ${streamedClone.toFixed(1)} ms in brokken tegen ${oneClone.toFixed(1)} ms voor één kopie; gewogen ${cursor.weighed}, verstuurd ${cursor.sentNodes} van ${nodes} knopen`);
   assert.ok(parts > 3, `${parts} brokken`);

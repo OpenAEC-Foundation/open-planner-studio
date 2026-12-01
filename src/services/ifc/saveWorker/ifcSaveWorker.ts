@@ -8,7 +8,9 @@ import {
   type IfcSaveResponse, type IfcSaveResult, type IfcSaveWireJob, type IfcSaveWorkerRequest,
 } from './ifcSaveProtocol';
 import { IfcSaveWorkerError } from './ifcSaveWorkerError';
-import { encodeInputDelta, ValueCursor, weighValue, type InputDelta, type SliceBudget } from './writerInputMirror';
+import {
+  encodeInputDelta, NODE_BYTES, textBytes, ValueCursor, weighValue, type InputDelta, type SliceBudget,
+} from './writerInputMirror';
 
 export type IfcSaveWorkerPort = Pick<Worker, 'postMessage' | 'terminate' | 'onmessage' | 'onerror' | 'onmessageerror'>;
 
@@ -23,7 +25,8 @@ export function ifcSaveTimeoutMs(job: IfcSaveJob): number {
 
 class IfcSaveWorkerNotStarted extends Error {}
 
-export const IFC_INPUT_SLICE: SliceBudget = { nodes: 20_000, chars: 1_048_576 };
+export const IFC_INPUT_SLICE: SliceBudget = { nodes: 20_000, bytes: 1_048_576 };
+const MESSAGE_NODES = 64;
 const IDLE_TIMEOUT_MS = 1_000;
 
 export type Idle = (run: () => void) => void;
@@ -62,6 +65,7 @@ export interface IfcSaveWorker {
   readonly classifyIfcx: (bytes: Uint8Array) => Promise<IfcxClassification>;
   seed(document: string, input: IFCWriteInput): void;
   forget(document: string): void;
+  readonly generation: number;
   dispose(): void;
 }
 
@@ -97,6 +101,9 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   const idle = opts.idle ?? whenIdle;
   const nextTurn = opts.yieldTurn ?? yieldTurn;
   const slice = opts.slice ?? IFC_INPUT_SLICE;
+  const messageBudget = (document: string): SliceBudget => ({
+    nodes: slice.nodes - MESSAGE_NODES, bytes: slice.bytes - MESSAGE_NODES * NODE_BYTES - textBytes(document),
+  });
   let worker: IfcSaveWorkerPort | null = null;
   let started = false;
   let startedOnce = false;
@@ -105,6 +112,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   let nextId = 0;
   let mirrorVersion = 0;
   let onceId = 0;
+  let generation = 0;
   const sent = new Map<string, SentInput>();
   const streams = new Map<string, Stream>();
   const forgets = new Map<string, number>();
@@ -117,6 +125,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     worker?.terminate();
     worker = null;
     started = false;
+    generation++;
     sent.clear();
     streams.clear();
   };
@@ -142,6 +151,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   const create = (): IfcSaveWorkerPort | null => {
     try { worker = createWorker(); } catch { worker = null; }
     started = false;
+    generation++;
     sent.clear();
     streams.clear();
     if (worker) attach(worker);
@@ -166,7 +176,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   };
 
   const postPart = (port: IfcSaveWorkerPort, document: string, stream: Stream) => {
-    const ops = stream.cursor.next(slice);
+    const ops = stream.cursor.next(messageBudget(document));
     const done = stream.cursor.done;
     port.postMessage({
       seed: document, part: { base: stream.base, version: stream.version, index: stream.index++, ops, done },
@@ -182,7 +192,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
       if (!stream) {
         const from = sent.get(document) ?? null;
         const delta = encodeInputDelta(from, input, ++mirrorVersion);
-        if (delta.change === null || weighValue(delta.change, slice)) {
+        if (delta.change === null || weighValue(delta.change, messageBudget(document))) {
           sent.set(document, { version: delta.version, input });
           return delta;
         }
@@ -348,6 +358,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     classifyIfcx,
     seed,
     forget,
+    get generation() { return generation; },
     dispose: () => {
       disposed = true;
       const abort = abortActive;

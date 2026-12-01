@@ -7,20 +7,21 @@ import { buildWriteIFCInput } from './ifcSaveInput';
 const activeContent = (state: AppState) => documentContentOf(state, state.activeDocumentId)?.content;
 
 export function giveSaveWorkerDocumentBases(
-  store: Pick<AppStore, 'getState' | 'subscribe'>, worker: Pick<IfcSaveWorker, 'seed' | 'forget'>, idle: Idle = whenIdle,
+  store: Pick<AppStore, 'getState' | 'subscribe'>, worker: Pick<IfcSaveWorker, 'seed' | 'forget' | 'generation'>, idle: Idle = whenIdle,
 ): () => void {
-  const based = new Map<string, number>();
+  const based = new Map<string, { readonly content: number; readonly generation: number }>();
   let scheduled = false;
   const unbased = (state: AppState) => {
     const content = activeContent(state);
-    return content !== undefined && based.get(state.activeDocumentId) !== content;
+    const base = based.get(state.activeDocumentId);
+    return content !== undefined && (base?.content !== content || base.generation !== worker.generation);
   };
   const giveBase = () => {
     scheduled = false;
     const state = store.getState();
     if (!unbased(state)) return;
-    based.set(state.activeDocumentId, activeContent(state)!);
     if (!hasForeignContent(state.ifcSource)) worker.seed(state.activeDocumentId, buildWriteIFCInput(state, 'merge'));
+    based.set(state.activeDocumentId, { content: activeContent(state)!, generation: worker.generation });
   };
   const schedule = () => {
     if (scheduled) return;

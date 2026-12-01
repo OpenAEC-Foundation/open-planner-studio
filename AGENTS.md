@@ -457,20 +457,24 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   garbage of its source copy and indexes, about 2 GB on the desktop at 157 MB). The worker keeps one mirror of the
   writer input per document (`writerInputMirror.ts`). When a document without a building model is opened, replaced or
   becomes active for the first time, the mounted app gives the worker that document's base at the next idle moment
-  (`src/state/saveWorkerBase.ts`, idle timeout 1 s; this also starts the worker). Switching back to a tab that
-  already has a base posts nothing. Every document id that leaves the registry or gets new content (closing or
+  (`src/state/saveWorkerBase.ts`, idle timeout 1 s; this also starts the worker). A base holds only for the worker
+  instance that received it (`generation`): switching back to a tab whose base that worker still holds posts nothing,
+  and after the worker was replaced (a model save stops it) the tab gets a new base at the next idle moment. Every document id that leaves the registry or gets new content (closing or
   replacing a tab) is forgotten on both sides, whatever posted its mirror. **One transfer path** carries the writer
   input for the base and for every plain writer request: a cursor (`ValueCursor`) walks the input once and emits each
-  bounded part exactly once, at most 20,000 nodes and 1,048,576 characters per message (`IFC_INPUT_SLICE`; a string
-  counts by its length, a byte array by the bytes the copy carries, a record key by its length, every step as a node).
-  A subtree that fits goes whole; a larger one is opened, so long strings, byte arrays, lists, records, Maps and Sets
-  go in bounded pieces. The worker appends the parts to its partial input (`ValueBuilder`) and installs the mirror only
+  bounded part exactly once, at most 20,000 nodes and 1,048,576 bytes per message (`IFC_INPUT_SLICE`), counted as the
+  worst case of the V8 serializer: a string or record key 2 bytes per UTF-16 unit plus its header, a byte array the
+  bytes the copy carries, every node and step 24 bytes; room for the message envelope and the document id is reserved.
+  A subtree that fits goes whole; a larger one is opened, so long strings, record keys, byte arrays, lists, records,
+  Maps and Sets go in bounded pieces. The worker appends the parts to its partial input (`ValueBuilder`) and installs the mirror only
   when the last part arrives; a part out of order drops the document's mirror. The base posts one part per idle moment.
   A writer request continues the same cursor where the base stopped (it does not wait for an answer, the worker handles
   messages in order), posts the rest with a yield between parts (`scheduler.yield`, otherwise a `MessageChannel` turn),
   and then sends the job against the finished transfer; a request on a complete mirror sends the difference in the job,
-  and streams it the same way when it does not fit one message. A request without a document uses a one-off scope that
-  is forgotten afterwards. If the worker dies before `started` while parts go out, the request falls back like a start
+  and streams it the same way when it does not fit one message. Export → IFC (also with the resource library) passes the
+  active document, so it uses that document's mirror and its export-only project fields travel as a difference; file
+  and commit rules stay those of the export. A request without a document uses a one-off scope that is forgotten
+  afterwards. If the worker dies before `started` while parts go out, the request falls back like a start
   failure. On `mirrorMissing` the transfer starts again from nothing, once. The difference goes by reference
   (Immer keeps unchanged data), also inside a changed element (a renamed baseline does not resend its rows); lists go as
   runs of reused indexes plus the changed elements, paired with the old element at the same place (one inserted or
