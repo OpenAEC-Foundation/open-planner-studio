@@ -327,7 +327,7 @@ export class StepIndex {
     if (this.#kind[i] !== KIND_ENTITEIT) return undefined;
     const target = this.refAt(i, 1);
     if (target >= 0 && this.type(target) === 'IFCOWNERHISTORY') return target;
-    if (target < 0 && ROOT_TYPES_FOR_CODING.has(this.type(i))) return -1;
+    if (target < 0 && isKnownRootType(this.type(i))) return -1;
     return undefined;
   }
 
@@ -378,7 +378,7 @@ const NAME_POSITION: Readonly<Record<string, number>> = {
   IFCWORKPLAN: 2,
 };
 
-const ROOT_TYPES_FOR_CODING: ReadonlySet<string> = new Set([
+const KNOWN_ROOT_TYPES: ReadonlySet<string> = new Set([
   'IFCPROJECT', 'IFCWORKPLAN', 'IFCWORKSCHEDULE', 'IFCWORKCALENDAR', 'IFCTASK',
   'IFCPROPERTYSET', 'IFCPROPERTYSETTEMPLATE', 'IFCSIMPLEPROPERTYTEMPLATE',
   'IFCRELNESTS', 'IFCRELASSIGNSTOCONTROL', 'IFCRELASSIGNSTOPROCESS', 'IFCRELAGGREGATES', 'IFCRELDECLARES',
@@ -386,6 +386,8 @@ const ROOT_TYPES_FOR_CODING: ReadonlySet<string> = new Set([
   'IFCLABORRESOURCE', 'IFCCONSTRUCTIONEQUIPMENTRESOURCE', 'IFCCONSTRUCTIONMATERIALRESOURCE',
   'IFCCONSTRUCTIONPRODUCTRESOURCE', 'IFCSUBCONTRACTRESOURCE', 'IFCCREWRESOURCE',
 ]);
+
+export const isKnownRootType = (type: string): boolean => KNOWN_ROOT_TYPES.has(type);
 
 function openParenOf(b: Uint8Array, at: number): number {
   let i = at + 1;

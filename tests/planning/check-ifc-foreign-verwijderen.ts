@@ -111,7 +111,8 @@ await check('uitvoercontrole weigert de verwisselde taken #55 en #57 achter onge
 
 await check('uitvoercontrole volgt canonieke doelen zonder GlobalId bij hernummering en herkent een ander doel', async () => {
   const bron = encode(decode(eigenMetResourceRelatie('#55')).replace(
-    /^#(55|57)=IFCTASK\('[^']*',/gm, '#$1=IFCTASK($,'));
+    /^#(55|57)=IFCTASK\('[^']*',/gm, '#$1=IFCTASK($,').replace(
+    /^#54=IFCTASKTIME\('[^']*',\.PREDICTED\.,/m, "#54=IFCTASKTIME('1234567890123456789012',$,"));
   const index = scanForeignStep(bron), classification = classify(index);
   for (const id of ['55', '57']) {
     assert.equal(classification.classes[index.chunkOf(id)], 1);
@@ -119,6 +120,8 @@ await check('uitvoercontrole volgt canonieke doelen zonder GlobalId bij hernumme
   }
   const problems = (bytes: Uint8Array) => validateMergeOutput(index, classification, bron, bytes).problems;
   assert.deepEqual(problems(hernummerPlanning(bron, new Map([[54, 90050]]))), []);
+  const andereTaaktijd = encode(decode(bron).replace(/^#54=.*$/m, lineOf(bron, 54)!.replace('P0Y0M16D', 'P0Y0M17D')));
+  assert(problems(andereTaaktijd).some(detail => /#90008.*#55/.test(detail)));
   const wissel = hernummerPlanning(bron, new Map([[55, 57], [57, 55]]));
   assert.equal(lineOf(wissel, 90008), lineOf(bron, 90008));
   assert(problems(wissel).some(detail => /#90008.*#55/.test(detail)));
@@ -134,7 +137,7 @@ await check('uitvoercontrole accepteert een gewist lijstlid en controleert elk o
   const regel = lineOf(prepared.bytes, 90008);
   assert.match(regel!, /\(#53,#55\)/);
   await checkMergeOutput(prepared.bytes, input, source, undefined, prepared.foreignChanges);
-  const wissel = hernummerPlanning(prepared.bytes, new Map([[55, 90050], [59, 55], [90050, 59]]));
+  const wissel = hernummerPlanning(prepared.bytes, new Map([[55, 59], [59, 55]]));
   assert.equal(lineOf(wissel, 90008), regel);
   await assert.rejects(checkMergeOutput(wissel, input, source, undefined, prepared.foreignChanges), (error: unknown) =>
     error instanceof MergeNeedsPhase2Error && error.cases.some(c => c.kind === 'uitvoer-controle' && /#90008.*#55/.test(c.detail)));

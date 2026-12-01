@@ -3,7 +3,7 @@ import { isRootLine, refsOutsideText, replaceRefsOutsideText } from './lossCheck
 import { departuresOf, type PlanningChange } from './departures';
 import { ACTIVITY_CODE_ID_SUFFIX } from '../ifcPsets';
 import type { WriteIFCInput } from '../ifcWriter';
-import type { StepIndex } from './stepScanner';
+import { isKnownRootType, type StepIndex } from './stepScanner';
 import { scanForeignStep } from './oldOwnHeader';
 import type { ForeignChange, RestoredForeignPiece } from './changeList';
 import { entityValue, losesItsPlace, placeTriggers, serializeStepValue, withoutRemovedMembers } from './stepValue';
@@ -251,9 +251,10 @@ function referenceTargetCheck(source: StepIndex, sourceBytes: Uint8Array, index:
         continue;
       }
       matched.set(s, t);
-      const guid = countEntity(source, s);
-      if (guid !== undefined) {
-        if (guid !== countEntity(index, t)) return false;
+      const guid = rewritten[s] === 1 ? countEntity(source, s)?.slice(1, -1)
+        : isKnownRootType(source.type(s)) ? source.globalId(s) : '';
+      if (guid) {
+        if (guid !== index.globalId(t)) return false;
         continue;
       }
       if (rewritten[s] === 1) {
