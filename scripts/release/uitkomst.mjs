@@ -30,7 +30,7 @@ export const STOPCODES = new Set([
   'release-ontbreekt', 'release-rood', 'release-verify-rood', 'snap-mislukt', 'snap-ontbreekt',
   'uitlevering', 'wiki',
   'kandidaat', 'main-ci-rood', 'main-ci-ontbreekt', 'werkplek', 'inhoud-ontbreekt',
-  'tekst-agent', 'tekst-grens', 'tekst-checks', 'merge-conflict', 'pr-ci-rood', 'main-beweegt',
+  'tekst-agent', 'tekst-grens', 'tekst-checks', 'merge-conflict', 'pr-ci-rood', 'review-nee', 'main-beweegt',
   'cijfers', 'poort', 'onverwacht',
 ]);
 export const TAAKCODES = new Set(['vertalen', 'browserreparatie']);

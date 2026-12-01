@@ -7,6 +7,8 @@ export const BUILTIN_LAYOUT_PREFIX = 'builtin:';
 
 export const RESOURCE_DIAGRAM_LAYOUT_ID = `${BUILTIN_LAYOUT_PREFIX}resource-diagram`;
 
+export const HIDE_COMPLETED_LAYOUT_ID = `${BUILTIN_LAYOUT_PREFIX}hide-completed`;
+
 export function isBuiltinLayoutId(id: string): boolean {
   return id.startsWith(BUILTIN_LAYOUT_PREFIX);
 }

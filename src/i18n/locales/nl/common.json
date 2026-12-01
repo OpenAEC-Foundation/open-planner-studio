@@ -1373,6 +1373,7 @@
       "activeLayout": "Layout",
       "none": "(geen)",
       "builtinResourceDiagram": "Resourcediagram",
+      "builtinHideCompleted": "Voltooide verbergen",
       "newTitle": "Nieuwe layout",
       "editTitle": "Layout bewerken",
       "icon": "Icoon",
