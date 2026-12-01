@@ -887,6 +887,10 @@ export class StepFileGrammar {
     return this.recording === undefined ? undefined : records?.take(this.text, this.recording.read);
   }
 
+  releaseInstances(): void {
+    this.stopCollecting();
+  }
+
   private stopCollecting(): void {
     this.collecting = false;
     this.instStart = -1;
