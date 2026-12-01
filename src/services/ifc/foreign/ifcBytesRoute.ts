@@ -18,7 +18,7 @@
 import type { ImportLabels, ImportResult } from '@/services/importTypes';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { readIFCWithXerReconstruction, type IfcReadWithXerOptions } from '../ifcReadWithXer';
-import { readFileSchemaName } from '../ifcReader';
+import { parseIfcText, readFileSchemaName, type ParsedIfcText } from '../ifcReader';
 import { ifcObjectSeed } from '../ifcWriter';
 import { readerBytes, readerOptions, type ForeignScanResult, type ForeignScanOutcome } from './foreignScan';
 import { runForeignScan, type ForeignScanRunOptions } from './foreignScanRunner';
@@ -73,16 +73,42 @@ export async function readIfcBytes(bytes: Uint8Array, labels: ImportLabels = {},
  * geen eigen kopherkenning of reparatie toe. */
 async function currentRoute(
   bytes: Uint8Array, labels: ImportLabels, opts: IfcBytesRouteOptions, fallback: IfcBytesFallback,
-  knownScan?: ForeignScanOutcome,
+  knownScan?: ForeignScanOutcome, ahead?: TextAhead,
 ): Promise<IfcBytesRead> {
-  const text = new TextDecoder('utf-8').decode(bytes);
-  const result = await readIFCWithXerReconstruction(text, labels, xerOptions(opts));
+  const text = ahead?.text ?? new TextDecoder('utf-8').decode(bytes);
+  const result = await readIFCWithXerReconstruction(text, labels, { ...xerOptions(opts), ...parsedFor(ahead, text) });
   if (fallback.kind === 'schema' && fallback.schemaName === 'IFC2X3') {
     return { result: { ...result, ifcLegacySchemaLoss: true }, fallback };
   }
   const scan = knownScan ?? await runForeignScan(bytes, opts);
   if (!scan.ok || scan.counts.C + scan.counts.A + scan.counts.V > 0) throw new IfcForeignOpenError(fallback);
   return { result, fallback };
+}
+
+interface TextAhead {
+  readonly text: string;
+  readonly parsed?: ParsedIfcText;
+}
+
+function readAhead(bytes: Uint8Array, labels: ImportLabels): TextAhead {
+  const text = new TextDecoder('utf-8').decode(bytes);
+  try {
+    return { text, parsed: parseIfcText(text, labels) };
+  } catch {
+    return { text };
+  }
+}
+
+const parsedFor = (ahead: TextAhead | undefined, text: string): { parsedText?: ParsedIfcText } =>
+  ahead?.parsed && ahead.parsed.content === text ? { parsedText: ahead.parsed } : {};
+
+async function scanWhileReading(bytes: Uint8Array, labels: ImportLabels, opts: IfcBytesRouteOptions) {
+  let started = () => {};
+  const workerStarted = new Promise<void>(resolve => { started = resolve; });
+  const scanning = runForeignScan(bytes, { ...opts, onStarted: started });
+  await Promise.race([workerStarted, scanning.then(() => undefined, () => undefined)]);
+  const ahead = readAhead(bytes, labels);
+  return { scan: await scanning, ahead };
 }
 
 /** Alleen de herstelnaad gaat naar de lezer; de Worker-keuze niet. */
@@ -96,13 +122,13 @@ export async function readIfcBytesDetailed(
   opts: IfcBytesRouteOptions = {},
 ): Promise<IfcBytesRead> {
   if (bytes.length > Math.min(opts.maxBytes ?? IFC_BYTES_ROUTE_MAX_BYTES, IFC_BYTES_ROUTE_MAX_BYTES)) return currentRoute(bytes, labels, opts, { kind: 'te-groot', size: bytes.length });
-  const scan = await runForeignScan(bytes, opts);
-  if (!scan.ok) return currentRoute(bytes, labels, opts, { kind: 'scanner', reason: scan.reason, message: scan.message }, scan);
+  const { scan, ahead } = await scanWhileReading(bytes, labels, opts);
+  if (!scan.ok) return currentRoute(bytes, labels, opts, { kind: 'scanner', reason: scan.reason, message: scan.message }, scan, ahead);
 
-  const readerText = new TextDecoder('utf-8').decode(readerBytes(bytes, scan));
-  const schemaName = readFileSchemaName(readerText);
+  const readerText = scan.counts.V === 0 ? ahead.text : new TextDecoder('utf-8').decode(readerBytes(bytes, scan));
+  const schemaName = readFileSchemaName(readerText, parsedFor(ahead, readerText).parsedText?.literalStrings);
   if (schemaName === undefined || !FOREIGN_CONTENT_SCHEMAS.has(schemaName)) {
-    return currentRoute(bytes, labels, opts, { kind: 'schema', schemaName }, scan);
+    return currentRoute(bytes, labels, opts, { kind: 'schema', schemaName }, scan, ahead);
   }
 
   const { C, A, V } = scan.counts;
@@ -113,10 +139,10 @@ export async function readIfcBytesDetailed(
   // modeltype dat de scanner niet als V telde (bijv. een wand na `*⏎/`, voor de scanner commentaar), dan weigert
   // openen zoals zonder flag. Anders zou opslaan in een later fase dat stuk herschrijven en de wand wissen.
   const result = await readIFCWithXerReconstruction(readerText, labels, {
-    ...xerOptions(opts), ...readerOptions(scan), stepIdsOut, unusedAssignmentKeysOut,
+    ...xerOptions(opts), ...readerOptions(scan), ...parsedFor(ahead, readerText), stepIdsOut, unusedAssignmentKeysOut,
   });
   const mismatch = selectionMismatch(scan, stepIdsOut, result.project.id);
-  if (mismatch) return currentRoute(bytes, labels, opts, { kind: 'selectie', field: mismatch }, scan);
+  if (mismatch) return currentRoute(bytes, labels, opts, { kind: 'selectie', field: mismatch }, scan, { text: ahead.text });
 
   const stepIds: Record<string, number> = {};
   for (const [key, id] of Object.entries(stepIdsOut)) stepIds[key] = Number(id);

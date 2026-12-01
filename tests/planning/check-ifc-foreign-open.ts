@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { installBrowserStubs, installDeterminism } from './ifcPariteitKern';
 import { brokenNameFiles, dataKopBestanden, paramDataFile } from './ifcDoelBestanden';
 import { fakeScanWorker, fakeScanWorkerStats, type FakeScanWorkerMode } from './fakeScanWorker';
+import type { ForeignScanWorker } from '@/services/ifc/foreign/foreignScanRunner';
 import { oldHeaderTable, compareOldHeaderTable, type OldHeaderRow } from './ifcOudeKopVergelijking';
 import { oudeKop, oudeKopVelden, oudeWand } from './ifcOudeKop';
 import { indexOfStepDataSection } from '@/services/ifc/stepDataSection';
@@ -41,7 +42,8 @@ async function main(): Promise<void> {
   const { scanForeign, scanForeignToOpen } = await import('@/services/ifc/foreign/foreignScan');
   const { scanStep } = await import('@/services/ifc/foreign/stepScanner');
   const { classify, classOf } = await import('@/services/ifc/foreign/classify');
-  const { readIFC } = await import('@/services/ifc/ifcReader');
+  const { readIFC, parseIfcText } = await import('@/services/ifc/ifcReader');
+  const { stepFileGrammar } = await import('@/services/ifc/stepFileGrammar');
   const { writeIFC } = await import('@/services/ifc/ifcWriter');
   const { buildWriteIFCInput } = await import('@/state/ifcSaveInput');
   const { recoverySnapshotInput, serializeRecoverySnapshot } = await import('@/services/recovery/recoverySnapshotInput');
@@ -786,6 +788,77 @@ async function main(): Promise<void> {
     try { await readIfcBytesDetailed(bonsai, {}, { createWorker: () => fakeWorker('indeling') }); } catch (e) { failure = (e as Error).message; }
     eq('Worker: een fout in de indeling zelf valt niet terug', failure, 'indeling faalt');
     eq('Worker: elke Worker is gestopt', stats.terminated, 5);
+  }
+
+  {
+    const own = fileBytes('public/examples/showcase-verbouwing-eengezinswoning.ifc');
+    const RealDecoder = globalThis.TextDecoder;
+    const decodes: Array<{ size: number; answered: boolean }> = [];
+    let answered = false;
+    class CountingDecoder extends RealDecoder {
+      override decode(input?: AllowSharedBufferSource, options?: TextDecodeOptions): string {
+        decodes.push({ size: input && 'byteLength' in input ? input.byteLength : 0, answered });
+        return super.decode(input, options);
+      }
+    }
+    let release = () => {};
+    const held = new Promise<void>(resolve => { release = resolve; });
+    const gated = (): ForeignScanWorker => {
+      const inner = fakeScanWorker('ok');
+      const outer = {
+        onmessage: null, onerror: null, onmessageerror: null,
+        postMessage: (message: unknown) => inner.postMessage(message),
+        terminate: () => inner.terminate(),
+      } as unknown as ForeignScanWorker;
+      type Listener = (event: { data: Record<string, unknown> }) => void;
+      (inner as unknown as { onmessage: Listener }).onmessage = (event) => {
+        const forward = () => (outer.onmessage as unknown as Listener | null)?.(event);
+        if ('outcome' in event.data) void held.then(() => { answered = true; forward(); });
+        else forward();
+      };
+      inner.onerror = (event) => (outer.onerror as unknown as ((e: unknown) => void) | null)?.(event);
+      return outer;
+    };
+    const summary = (r: Awaited<ReturnType<typeof readIfcBytesDetailed>>) => {
+      const { bytes, ...rest } = r.result.ifcSource!;
+      return sha(JSON.stringify({ planning: planningOf(r.result), bytes: sha(bytes), fallback: r.fallback ?? null, rest: { ...rest,
+        chunkStarts: Array.from(rest.chunkStarts), chunkIds: Array.from(rest.chunkIds), classes: Array.from(rest.classes) } }));
+    };
+    reseed(0x804);
+    const without = summary(await readIfcBytesDetailed(own, {}, { createWorker: () => null }));
+    globalThis.TextDecoder = CountingDecoder;
+    try {
+      reseed(0x804);
+      const run = readIfcBytesDetailed(own, {}, { createWorker: gated });
+      for (let turn = 0; turn < 500 && !decodes.some(d => d.size === own.byteLength); turn++) await new Promise(r => setTimeout(r, 0));
+      ok('vooruit lezen: zonder model leest openen de tekst terwijl de scan nog loopt',
+        decodes.some(d => d.size === own.byteLength && !d.answered));
+      release();
+      const read = await run;
+      eq('vooruit lezen: de hele tekst één keer gedecodeerd', decodes.filter(d => d.size === own.byteLength).length, 1);
+      eq('vooruit lezen: dezelfde uitkomst als zonder Worker', summary(read), without);
+    } finally {
+      globalThis.TextDecoder = RealDecoder;
+    }
+
+    const text = dec(own);
+    const parsed = parseIfcText(text);
+    const first = parsed.entities.find(e => e.type === 'IFCTASK')!;
+    const name = first.args[2]!;
+    first.args[2] = `'Vooruit gelezen'`;
+    const reused = readIFC(text, {}, { parsedText: parsed });
+    ok('vooruit lezen: de lezer gebruikt de meegegeven parse', reused.tasks.some(t => t.name === 'Vooruit gelezen'));
+    first.args[2] = name;
+    ok('vooruit lezen: een parse van een andere tekst telt niet',
+      !readIFC(`${text}\n`, {}, { parsedText: parsed }).tasks.some(t => t.name === 'Vooruit gelezen'));
+
+    const model = dec(bonsai);
+    const stopped = stepFileGrammar(model, true);
+    const full = stepFileGrammar(model);
+    eq('vooruit lezen: met een model stopt de grammatica bij het eerste modeltype', [stopped.state, stopped.model, full.model], ['stopped', true, true]);
+    let refused = '';
+    try { parseIfcText(model); } catch (e) { refused = (e as { reason?: string }).reason ?? ''; }
+    eq('vooruit lezen: een model blijft geweigerd', refused, 'building-model');
   }
 
   // #885 / review Sol (#889): twee waarden met dezelfde codetekst in één type. De writer zet dan het waarde-id naast de

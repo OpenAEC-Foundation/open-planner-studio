@@ -29,6 +29,7 @@ export interface ForeignScanRunOptions {
   /** Na de startbevestiging, zonder antwoord op een verzoek binnen deze tijd: synchrone terugval. Standaard 120 s (300 MB
    *  kost in de meting ongeveer 6 s). */
   timeoutMs?: number;
+  onStarted?: () => void;
 }
 
 /**
@@ -107,6 +108,7 @@ export async function withScanWorker<T>(
       if (started) return;
       started = true;
       if (pending) arm();
+      opts.onStarted?.();
       return;
     }
     if (!pending || data.id !== pending.id) return;

@@ -94,6 +94,13 @@ export interface IfcReadOptions {
   unusedAssignmentKeysOut?: Map<string, string[]>;
   projectDataInSettings?: boolean;
   taskTimeReadingsOut?: Map<string, TaskTimeReading>;
+  parsedText?: ParsedIfcText;
+}
+
+export interface ParsedIfcText {
+  readonly content: string;
+  readonly literalStrings: boolean;
+  readonly entities: StepEntity[];
 }
 
 export const TASK_TIME_READING_FIELDS = [
@@ -144,21 +151,26 @@ export function assertIfcIntegrity(content: string): void {
 
 export const DEFAULT_IMPORTED_PROJECT_NAME = 'Imported project';
 
-export function readIFC(
-  content: string,
-  labels: ImportLabels = {},
-  options: IfcReadOptions = {},
-): ImportResult {
+export function parseIfcText(content: string, labels: ImportLabels = {}): ParsedIfcText {
   assertIfcIntegrity(content);
   const buildingModel = () => new IfcParseError('building-model', labels.ifcBuildingModelUnsupported ??
     'This IFC file contains building model objects. Opening is blocked because saving would discard them. Edit the separate planning file and merge it with the building model afterwards.');
-  const grammar = stepFileGrammar(content);
+  const grammar = stepFileGrammar(content, true);
   if (grammar.model) throw buildingModel();
   const literalStrings = grammar.failed || grammar.literalStrings;
   const entities = parseSTEP(content, literalStrings);
   if (entities.some(entity => IFC_BUILDING_MODEL_TYPES.has(entity.type))) {
     throw buildingModel();
   }
+  return { content, literalStrings, entities };
+}
+
+export function readIFC(
+  content: string,
+  labels: ImportLabels = {},
+  options: IfcReadOptions = {},
+): ImportResult {
+  const { literalStrings, entities } = options.parsedText?.content === content ? options.parsedText : parseIfcText(content, labels);
   if (options.literalStepIds) {
     const literal = options.literalStepIds;
     decodeEntityStrings(entities.filter(e => !literal.has(e.id)), literalStrings);

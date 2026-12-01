@@ -61,7 +61,7 @@ const enum X { ValueOrClose, Value, AfterKeyword, Sep }
 const enum Ctx { Record, List, Typed }
 const enum W { Keyword, Name, Enum, Number, Dollar, Star, Bad }
 
-type StepGrammarState = 'running' | 'valid' | 'failed';
+type StepGrammarState = 'running' | 'valid' | 'failed' | 'stopped';
 
 export class StepFileGrammar {
   dataSections = 0;
@@ -101,7 +101,7 @@ export class StepFileGrammar {
   private bom = 0;
   private sec = Sec.Start;
 
-  constructor(private readonly utf8: boolean) {}
+  constructor(private readonly utf8: boolean, private readonly stopAtModel = false) {}
 
   get state(): StepGrammarState { return this.result; }
   get failed(): boolean { return this.result === 'failed'; }
@@ -126,7 +126,7 @@ export class StepFileGrammar {
   run(content: string): void {
     const n = content.length;
     for (let i = 0; i < n; i++) {
-      if (this.result === 'failed') return;
+      if (this.result !== 'running') return;
       if (this.lex === Lex.Str && this.stringState === StepStringState.Text && !this.capture) {
         let c = content.charCodeAt(i);
         while (c !== QUOTE && c !== BACKSLASH && ++i < n) c = content.charCodeAt(i);
@@ -141,7 +141,7 @@ export class StepFileGrammar {
   }
 
   end(at: number): StepGrammarState {
-    if (this.result === 'failed') return this.result;
+    if (this.result !== 'running') return this.result;
     if (this.lex === Lex.Word) this.wordDone();
     if (this.failed) return 'failed';
     if (this.sec !== Sec.End || this.p !== P.Stmt || this.lex !== Lex.Code) return this.fail(at);
@@ -328,7 +328,10 @@ export class StepFileGrammar {
           : this.wordIs('IFCPROPERTYSET') ? 'pset' : undefined;
         this.appVersion = false;
         this.appIdentifier = false;
-        if (this.isModelWord()) this.model = true;
+        if (this.isModelWord()) {
+          this.model = true;
+          if (this.stopAtModel) { this.result = 'stopped'; return; }
+        }
         if (this.p === P.ComplexNext) this.complexParts++;
         else this.complexParts = -1;
         this.p = P.RecOpen;
@@ -577,8 +580,8 @@ export class StepFileGrammar {
   }
 }
 
-export function stepFileGrammar(content: string): StepFileGrammar {
-  const grammar = new StepFileGrammar(false);
+export function stepFileGrammar(content: string, stopAtModel = false): StepFileGrammar {
+  const grammar = new StepFileGrammar(false, stopAtModel);
   grammar.run(content);
   grammar.end(content.length);
   return grammar;
