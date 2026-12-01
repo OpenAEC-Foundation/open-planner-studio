@@ -15,7 +15,7 @@ import { RecoveryDeltaTracker, type RecoverySourceDocument } from '@/services/re
 import { runRecoveryTick } from '@/services/recovery/recoverySnapshot';
 import { clearRecovery, loadRecovery } from '@/services/recovery/recoveryStore';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
-import { createRecoveryTickQueue } from '@/services/recovery/recoveryTickQueue';
+import { createTickQueue } from '@/services/asyncUtil';
 import { registerRecoveryFlush, flushRecoveryNow } from '@/services/recovery/recoveryFlush';
 import { checkRecoveryUpdateFlush, checkUpdaterFinalPhase } from './recoveryUpdateChecks';
 import { checkVoltooid } from './checkKit';
@@ -199,7 +199,7 @@ async function main(): Promise<void> {
   let releaseRound!: () => void;
   let currentVersion = 'oud';
   const rounds: string[] = [];
-  const queue = createRecoveryTickQueue(async () => {
+  const queue = createTickQueue(async () => {
     rounds.push(currentVersion);
     await new Promise<void>(resolve => { releaseRound = resolve; });
   }, () => true);
@@ -221,7 +221,7 @@ async function main(): Promise<void> {
   unregister();
   let queueEnabled = true;
   let stoppedRounds = 0;
-  const stopQueue = createRecoveryTickQueue(async () => {
+  const stopQueue = createTickQueue(async () => {
     stoppedRounds++;
     await new Promise<void>(resolve => { releaseRound = resolve; });
   }, () => queueEnabled);
@@ -233,7 +233,7 @@ async function main(): Promise<void> {
   await Promise.all([activeRound, pendingRound]);
   assert.equal(stoppedRounds, 1, 'stop annuleert de nog niet begonnen vervolgronde');
   let attempts = 0;
-  const rejectingQueue = createRecoveryTickQueue(() => {
+  const rejectingQueue = createTickQueue(() => {
     if (++attempts === 1) throw new Error('synchrone fout');
     return Promise.resolve();
   }, () => true);
@@ -247,7 +247,7 @@ async function main(): Promise<void> {
     let current = old;
     let hold = true;
     let releaseFirst!: (ifc: string) => void;
-    const request = createRecoveryTickQueue(async () => {
+    const request = createTickQueue(async () => {
       const captured = current;
       await runRecoveryTick(gapTracker, 'a', [doc(captured)], async source => {
         if (hold) return new Promise<string>(resolve => { releaseFirst = resolve; });

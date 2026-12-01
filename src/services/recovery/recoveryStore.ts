@@ -1,4 +1,6 @@
 import { errorText } from '@/utils/errors';
+import { createSerialQueue } from '@/services/asyncUtil';
+import { withRetry } from '@/services/asyncRetry';
 import { cleanupRecoverySourceCopies, sourceCopyReferenceKey, writeRecoverySourceCopy, type RecoverySourceCopy } from './recoverySourceCopies';
 import { ifcSourceMetaFields, type RecoveryIfcSource } from './recoveryIfcSource';
 import { snapshotIdentityFields, type RecoverySnapshotIdentities } from './recoveryIdentity';
@@ -749,7 +751,13 @@ async function claimLock(name: string): Promise<boolean> {
   }
 }
 
-const delay = (ms: number) => new Promise<void>((r) => { setTimeout(r, ms); });
+async function claimWithRetry(name: string): Promise<boolean> {
+  return withRetry(() => claimLock(name), {
+    retries: 1,
+    delayMs: CLAIM_RETRY_MS,
+    retryOn: (ok) => !ok,
+  });
+}
 
 async function resolveSessionId(): Promise<string> {
   let id: string;
@@ -762,9 +770,7 @@ async function resolveSessionId(): Promise<string> {
   }
 
   const key = (v: string) => `${SESSION_KEY}:${v}`;
-  if (await claimLock(key(id))) return id;
-  await delay(CLAIM_RETRY_MS);
-  if (await claimLock(key(id))) return id;
+  if (await claimWithRetry(key(id))) return id;
 
   id = newRecoveryId();
   try { sessionStorage.setItem(SESSION_KEY, id); } catch { }
@@ -805,9 +811,7 @@ function heldSessionIds(): Promise<string[]> {
       const own: string[] = [];
       for (const id of readHeldSessionIds()) {
         const key = `${SESSION_KEY}:${id}`;
-        if (await claimLock(key)) { own.push(id); continue; }
-        await delay(CLAIM_RETRY_MS);
-        if (await claimLock(key)) own.push(id);
+        if (await claimWithRetry(key)) { own.push(id); continue; }
       }
       writeHeldSessionIds(own);
       return own;
@@ -1238,11 +1242,9 @@ async function clearWeb(): Promise<void> {
   });
 }
 
-let recoveryWriteTail: Promise<unknown> = Promise.resolve();
+const recoveryWriteQueue = createSerialQueue();
 function serializeRecoveryWrite(action: () => Promise<void>): Promise<void> {
-  const run = recoveryWriteTail.then(action, action);
-  recoveryWriteTail = run.catch(() => undefined);
-  return run;
+  return recoveryWriteQueue.run(action);
 }
 
 const emptyRecovery = (): LoadedRecovery => ({ activeDocumentId: null, docs: [], archives: new Map() });
