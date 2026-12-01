@@ -1911,12 +1911,12 @@ async function main(): Promise<void> {
           const viaBlob = await scanForeignTargetBlob(new Blob([c.bytes as BlobPart]), opts);
           eq(`9c ${c.name}, Worker ${mode}: bytes, stroom en bestand gelijk aan de synchrone weg`, [viaBytes, viaSource, viaBlob], [sync, sync, sync]);
           eq(`9c ${c.name}, Worker ${mode}: de stroom is gesloten`, stream.closed(), 1);
-          const made = mode === 'start gooit' || mode === 'geen Worker' ? 0 : 3;
+          const made = mode === 'start gooit' || mode === 'geen Worker' || c.bytes.length === 0 ? 0 : 3;
           eq(`9c ${c.name}, Worker ${mode}: één Worker per scan, daarna gestopt`,
             [stats.workers - workers, stats.terminated - terminated], [made, made]);
           if (mode === 'ok') {
             eq(`9c ${c.name}, Worker ok: de modelscan in de Worker, de indeling ${classifies ? 'ook' : 'niet nodig'}`,
-              [stats.steps - steps >= 3, stats.classify - classify], [true, classifies ? 3 : 0]);
+              [c.bytes.length === 0 ? stats.steps - steps === 0 : stats.steps - steps >= 3, stats.classify - classify], [true, classifies ? 3 : 0]);
           }
         }
       }
@@ -1935,6 +1935,15 @@ async function main(): Promise<void> {
         eq('9c te groot: bestand unreadable zonder te lezen', await scanForeignTargetBlob(hugeBlob, { createWorker: () => fakeScanWorker('ok', stats) }), 'unreadable');
         eq('9c te groot: geen indeling gevraagd', stats.classify - classify, 0);
       }
+      {
+        const workers = stats.workers;
+        const emptyBlob = { size: 0, stream: () => { throw new Error('niet lezen'); }, slice: () => { throw new Error('niet lezen'); } } as unknown as Blob;
+        const empty = await scanForeignTargetBlob(emptyBlob, { createWorker: () => fakeScanWorker('ok', stats) });
+        const opened = segmentSource([]);
+        const emptyStream = await scanForeignTargetSource(opened.source, { createWorker: () => fakeScanWorker('ok', stats) });
+        eq('9c leeg of net aangemaakt doel: niets gelezen, geen Worker, dezelfde uitkomst als de synchrone weg, de stroom gesloten',
+          [empty, emptyStream, stats.workers - workers, opened.closed()], [scanForeignTargetBytes(new Uint8Array(0)), scanForeignTargetBytes(new Uint8Array(0)), 0, 1]);
+      }
       // De app zelf (`targetRefusal`, site en handle) gebruikt de module-Worker als die er is: met een nep-`Worker` op
       // `globalThis` (zoals de webview) gaat de indeling erdoor, met dezelfde weigering als zonder Worker.
       const originalWorker = globalThis.Worker;
@@ -1949,7 +1958,7 @@ async function main(): Promise<void> {
           const site = await targetRefusal({ kind: 'site', id: 'doel' }, { readSite: async () => c.bytes });
           const handle = await targetRefusal({ kind: 'handle', handle: fakeHandle('doel.ifc', c.bytes).handle });
           eq(`9c ${c.name}: site en handle weigeren gelijk, modelscan en indeling via de Worker`,
-            [site, handle, stats.workers - workers, stats.classify - classify], [want, want, 2, classifies ? 2 : 0]);
+            [site, handle, stats.workers - workers, stats.classify - classify], [want, want, c.bytes.length === 0 ? 0 : 2, classifies ? 2 : 0]);
           globalThis.Worker = class { constructor() { return fakeScanWorker('indeling', stats); } } as unknown as typeof Worker;
           const failing = await targetRefusal({ kind: 'site', id: 'doel' }, { readSite: async () => c.bytes });
           eq(`9c ${c.name}: een fout uit de Worker geeft dezelfde weigering`, failing, want);
