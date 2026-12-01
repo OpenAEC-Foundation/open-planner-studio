@@ -1935,9 +1935,8 @@ function extractNesting(
 ): IfcPlanningRepair[] {
   const nestEntities = entities.filter(e => e.type === 'IFCRELNESTS');
   const taskById = new Map<string, Task>(tasks.map(t => [t.id, t]));
-  const childIdsByParent = new Map<Task, Set<string>>();
-  const lastNestByChild = repairPlanning ? new Map<string, string>() : undefined;
-  const competingNests = new Map<Task, { parent: string; relation: string }[]>();
+  const nestsByParent = new Map<string, Map<string, string>>();
+  const competingNests = new Map<Task, { childRef: string; nests: { parent: string; relation: string }[] }>();
 
   for (const ne of nestEntities) {
     const parentRef = parseRef(ne.args[4] || '');
@@ -1947,46 +1946,45 @@ function extractNesting(
     const parent = taskById.get(parentId);
     if (!parent) continue;
 
-    let childIds = childIdsByParent.get(parent);
-    if (!childIds) {
-      childIds = new Set(parent.childIds);
-      childIdsByParent.set(parent, childIds);
-    }
+    let firstNestOfChild = nestsByParent.get(parentId);
+    if (!firstNestOfChild) nestsByParent.set(parentId, firstNestOfChild = new Map());
     const childRefs = parseRefs(ne.args[5] || '');
     for (const childRef of childRefs) {
       const childId = taskStepIdMap.get(childRef);
       if (!childId) continue;
       const child = taskById.get(childId);
       if (!child) continue;
-      const previous = lastNestByChild?.get(childId);
-      if (previous !== undefined && previous !== ne.id) {
-        let nests = competingNests.get(child);
-        if (!nests) competingNests.set(child, nests = [{ parent: child.parentId!, relation: previous }]);
-        nests.push({ parent: parentId, relation: ne.id });
+      const firstNest = firstNestOfChild.get(childId);
+      const previousParent = child.parentId;
+      if (repairPlanning && previousParent !== null && firstNest !== ne.id) {
+        let conflict = competingNests.get(child);
+        if (!conflict) {
+          const previousNest = nestsByParent.get(previousParent)!.get(childId)!;
+          conflict = { childRef, nests: [{ parent: previousParent, relation: previousNest }] };
+          competingNests.set(child, conflict);
+        }
+        if (conflict.nests.at(-1)?.relation !== ne.id) conflict.nests.push({ parent: parentId, relation: ne.id });
       }
-      lastNestByChild?.set(childId, ne.id);
       child.parentId = parentId;
-      if (!childIds.has(childId)) {
-        childIds.add(childId);
+      if (firstNest === undefined) {
+        firstNestOfChild.set(childId, ne.id);
         parent.childIds.push(childId);
       }
     }
   }
   const repairs: IfcPlanningRepair[] = [];
   const losingParents = new Set<string>();
-  const stepByTask = stepRepairs && competingNests.size > 0
-    ? new Map(Array.from(taskStepIdMap, ([step, task]) => [task, step] as const)) : undefined;
-  for (const [child, nests] of competingNests) {
+  for (const [child, { childRef, nests }] of competingNests) {
     const parent = taskById.get(child.parentId!)!;
     repairs.push({ kind: 'parent', task: child.name || child.id, parent: parent.name || parent.id });
     const keep = nests.find(nest => nest.parent === parent.id)!;
     for (const nest of nests) {
       if (nest === keep) continue;
       if (nest.parent !== parent.id) losingParents.add(nest.parent);
-      if (stepRepairs && stepByTask) {
+      if (stepRepairs) {
         let members = stepRepairs.nestMembers.get(nest.relation);
         if (!members) stepRepairs.nestMembers.set(nest.relation, members = new Set());
-        members.add(stepByTask.get(child.id)!);
+        members.add(childRef);
       }
     }
   }
