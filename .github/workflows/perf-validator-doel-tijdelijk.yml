@@ -1,0 +1,63 @@
+name: Meting verwijzingsdoel
+
+on:
+  push:
+    branches: [fix/804-validator-verwijzingsdoel]
+
+permissions:
+  contents: read
+
+jobs:
+  opslaan:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        size: [1000, 10000, 30000]
+    env:
+      TZ: Europe/Amsterdam
+      VITE_OPS_BENCH_BRIDGE: '1'
+      NODE_OPTIONS: --max-old-space-size=6144
+      TASKS: ${{ matrix.size }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: base
+          ref: ed2f919c5020cba99cf2b0c0a349e85276fe656d
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          path: main
+          ref: 9fe4fc5d0c768171f3c0751dc825a8cd50dec743
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          path: head
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Bouw de drie revisies
+        run: |
+          set -eu
+          for revision in base main head; do
+            (cd "$revision" && npm ci && npx --no-install vite build)
+          done
+          cd head
+          npx playwright install --with-deps --only-shell chromium
+      - name: Meet de eerste opslag en Opslaan als
+        working-directory: head
+        run: |
+          set -eu
+          node scripts/run-ts.mjs scripts/measure-large-plans-data.ts --out "$RUNNER_TEMP/fixture" --sizes "$TASKS" --repeats 1
+          python3 scripts/proef/meet-validator-doel-tijdelijk.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: validator-doel-${{ matrix.size }}-${{ github.run_attempt }}
+          path: head/validator-meting/
+          if-no-files-found: error
+          retention-days: 30
