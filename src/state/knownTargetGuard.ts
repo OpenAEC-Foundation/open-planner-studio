@@ -19,7 +19,8 @@ export function guardedKnownTarget(state: KnownTargetState, ref: FileRef): Targe
 }
 
 const isOpenedPlainSource = (known: TargetFingerprint, source: IfcSource | null): boolean => known.origin === 'opened'
-  && !!source && !hasForeignContent(source) && known.sha256 === source.sha256 && known.byteLength === source.bytes.byteLength;
+  && !!source && !hasForeignContent(source) && source.targetModel === 'no-model'
+  && known.sha256 === source.sha256 && known.byteLength === source.bytes.byteLength;
 
 export function verifiedKnownTarget(state: KnownTargetState, ref: FileRef, source: IfcSource | null): TargetFingerprint | null {
   const known = guardedKnownTarget(state, ref);

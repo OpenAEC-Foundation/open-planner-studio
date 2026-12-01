@@ -762,14 +762,15 @@ await check('2203 A: staat op het eigen pad of de eigen handle de versie die het
   assert.deepEqual(errors(store), []);
 });
 
-await check('2203 B: de eerste Ctrl+S na openen loopt zoals main: eerst de doelscan als stroom, dan de toets van de bekende versie, en schrijft', async () => {
+await check('2203 B: de eerste Ctrl+S na openen vergelijkt het doel met de bron die openen controleerde: één lezing, geen doelscan, en schrijft', async () => {
   const ipc = desktop(), path = fileAt('geopend.ifc', plainBytes());
   try {
     const { store } = await openAt({ kind: 'path', path }, plainBytes());
     assert.equal(origin(store), 'opened');
+    assert.equal(store.getState().ifcSource?.targetModel, 'no-model', 'openen gaf het oordeel van de doelscan mee');
     const read = ipc.bytesRead(), saved = edit(store);
     assert.equal(await ctrlS(store), true);
-    assert.equal(ipc.bytesRead() - read, 3 * plainBytes().byteLength, 'de modelscan, de indeling en de toets, zoals main');
+    assert.equal(ipc.bytesRead() - read, plainBytes().byteLength, 'alleen de toets');
     assert(holds(path, saved));
     assert.equal(origin(store), 'written');
     assert.deepEqual(errors(store), []);
@@ -779,7 +780,7 @@ await check('2203 B: de eerste Ctrl+S na openen loopt zoals main: eerst de doels
   const reads = handleReads.get(handle.name) ?? 0;
   edit(store);
   assert.equal(await ctrlS(store), true);
-  assert.equal((handleReads.get(handle.name) ?? 0) - reads, 2, 'de doelscan en de toets, zoals main');
+  assert.equal((handleReads.get(handle.name) ?? 0) - reads, 1, 'alleen de toets');
 });
 
 await check('2203 A en B: of er gescand wordt, hangt alleen aan de herkomst en de laatste toets (een toestand die de app zelf niet maakt: een gebouwmodel met een passende vingerafdruk)', async () => {
@@ -980,7 +981,7 @@ const label = (text: string) => text.replace(/[ +]/g, '-');
 
 for (const kind of ['pad', 'handle'] as const) {
   for (const action of ACTIONS) {
-    await check(`fixronde 1 (Sol): een gebouwmodel dat tijdens de indeling van de eerste opslag na openen op het doel verschijnt, blijft staan, zoals op main (${kind}, ${action})`, async () => {
+    await check(`fixronde 1 (Sol): zonder oordeel van openen scant de eerste opslag zoals main, en een gebouwmodel dat tijdens de indeling op het doel verschijnt, blijft staan (${kind}, ${action})`, async () => {
       const ipc = kind === 'pad' ? desktop() : null, model = modelBytes();
       let hook: ReturnType<typeof duringClassification> | null = null;
       try {
@@ -997,6 +998,7 @@ for (const kind of ['pad', 'handle'] as const) {
           place = () => { handleFiles.set(handle.name, model); };
         }
         assert.equal(origin(store), 'opened');
+        store.setState({ ifcSource: { ...store.getState().ifcSource!, targetModel: undefined } });
         edit(store);
         hook = duringClassification(place);
         assert.equal(await save(store, action), false);

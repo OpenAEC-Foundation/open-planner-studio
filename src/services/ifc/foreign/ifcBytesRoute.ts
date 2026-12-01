@@ -164,6 +164,7 @@ export async function readIfcBytesDetailed(
     foreignObjectCount,
     buildingModel: scan.buildingModel,
     lineEnding: scan.lineEnding,
+    targetModel: scan.targetModel,
   };
   return { result: { ...result, ifcSource } };
 }

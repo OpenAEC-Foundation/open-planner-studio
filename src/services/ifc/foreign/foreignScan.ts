@@ -14,6 +14,7 @@ import { scanElementLinks, type StepElementLink } from './elementLinks';
 import { scanSourceSlots, type SourceSlots } from './sourceSlots';
 import type { ForeignReferences } from './changeList';
 import { foreignReferences } from './foreignReferences';
+import { scanTargetBytes, type TargetModelScan } from './targetModelScan';
 
 export const IFC_FOREIGN_SCAN_MAX_BYTES = 300 * 1024 * 1024;
 
@@ -63,6 +64,7 @@ export interface ForeignScanResult {
 
 export interface OpenedForeignScan extends ForeignScanResult {
   readonly stepElementLinks: readonly StepElementLink[];
+  readonly targetModel: TargetModelScan;
   readonly sourceSlots?: SourceSlots;
   readonly foreignReferences?: ForeignReferences;
 }
@@ -93,7 +95,7 @@ export function scanForeignToOpen(bytes: Uint8Array): OpenedForeignScanOutcome {
   const scan = foreignScanFrom(index, cls, bytes);
   const foreign = scan.counts.C + scan.counts.A + scan.counts.V > 0;
   return {
-    ...scan, stepElementLinks: scanElementLinks(index),
+    ...scan, stepElementLinks: scanElementLinks(index), targetModel: scanTargetBytes(bytes),
     ...(foreign ? { sourceSlots: scanSourceSlots(index, cls.foreignOrigin) } : {}),
     ...(foreign ? { foreignReferences: foreignReferences(index, cls.classes, bytes, cls.selection.inD) } : {}),
   };

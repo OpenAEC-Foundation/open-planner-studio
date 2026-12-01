@@ -65,6 +65,7 @@ const hasForeignPart = (outcome: ForeignScanResult) => outcome.counts.C + outcom
 
 const isOpenedScan = (outcome: ForeignScanOutcome): outcome is OpenedForeignScanOutcome =>
   !outcome.ok || ('stepElementLinks' in outcome && Array.isArray(outcome.stepElementLinks)
+    && typeof (outcome as OpenedForeignScan).targetModel === 'string'
     && (hasForeignPart(outcome) ? 'sourceSlots' in outcome && isSourceSlots(outcome.sourceSlots) : !('sourceSlots' in outcome))
     && ((outcome as OpenedForeignScan).foreignReferences === undefined || (outcome as OpenedForeignScan).foreignReferences!.targets instanceof Int32Array));
 

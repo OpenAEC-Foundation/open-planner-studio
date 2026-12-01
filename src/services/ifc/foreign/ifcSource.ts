@@ -19,6 +19,7 @@ import type { TaskElementLinks } from './elementLinks';
 import type { SourceSlots } from './sourceSlots';
 import type { StepIndex } from './stepScanner';
 import type { UnusedKeysOfTask } from './unusedKeysOfTask';
+import type { TargetModelScan } from './targetModelScan';
 
 export type { UnusedKeysOfTask } from './unusedKeysOfTask';
 
@@ -69,6 +70,7 @@ export interface IfcSource {
   readonly buildingModel: boolean;
   /** Regeleinde van de bron. */
   readonly lineEnding: '\r\n' | '\n';
+  readonly targetModel?: TargetModelScan;
   /**
    * Het domein zoals de app het na het openen liet zien, in de vorm van de writer (`buildWriteIFCInput`): na de lezer,
    * de omzetting naar het minutenmodel en de herberekening bij openen (#886). De store zet het bij het openen
