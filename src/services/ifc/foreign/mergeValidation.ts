@@ -1,5 +1,5 @@
-import { classify, type Classification } from './classify';
-import { isRootLine, refsOutsideText } from './lossCheck';
+import { classOf, classify, type Classification } from './classify';
+import { isRootLine, refsOutsideText, replaceRefsOutsideText } from './lossCheck';
 import { departuresOf, type PlanningChange } from './departures';
 import { ACTIVITY_CODE_ID_SUFFIX } from '../ifcPsets';
 import type { WriteIFCInput } from '../ifcWriter';
@@ -225,6 +225,69 @@ function countEntity(index: StepIndex, i: number, dangling?: Map<string, number>
   return args.length >= 5 && isRootLine({ args }) ? args[0].trim() : undefined;
 }
 
+function canonicalEntity(index: StepIndex, bytes: Uint8Array, chunk: number): string | undefined {
+  const value = entityValue(bytes, index.entityStart(chunk), index.end(chunk));
+  return value && replaceRefsOutsideText(serializeStepValue(value), () => '#');
+}
+
+function referenceTargetCheck(source: StepIndex, sourceBytes: Uint8Array, index: StepIndex, bytes: Uint8Array,
+  classes: ArrayLike<number>, rewritten: ArrayLike<number>) {
+  const matched = new Map<number, number>(), matchedCanonical = new Set<number>();
+  const needsCheck = (chunk: number) => classes[chunk] === 1 || rewritten[chunk] === 1;
+  const sameTarget = (before: number, after: number): boolean => {
+    if (matched.get(before) === after) return true;
+    const pending: [number, number][] = [[before, after]];
+    for (let pair = 0; pair < pending.length; pair++) {
+      const [s, t] = pending[pair];
+      if (s < 0 && t < 0) continue;
+      if (s < 0 || t < 0 || source.type(s) !== index.type(t)) return false;
+      if (!needsCheck(s)) {
+        if (source.id(s) !== index.id(t)) return false;
+        continue;
+      }
+      const previous = matched.get(s);
+      if (previous !== undefined) {
+        if (previous !== t) return false;
+        continue;
+      }
+      matched.set(s, t);
+      const guid = countEntity(source, s);
+      if (guid !== undefined) {
+        if (guid !== countEntity(index, t)) return false;
+        continue;
+      }
+      if (rewritten[s] === 1) {
+        if (source.id(s) !== index.id(t)) return false;
+        continue;
+      }
+      const shape = canonicalEntity(source, sourceBytes, s);
+      if (shape === undefined || shape !== canonicalEntity(index, bytes, t) || matchedCanonical.has(t)) return false;
+      matchedCanonical.add(t);
+      const from = source.outStart(s), at = index.outStart(t), length = source.outEnd(s) - from;
+      if (length !== index.outEnd(t) - at) return false;
+      for (let k = 0; k < length; k++) pending.push([source.outTarget(from + k), index.outTarget(at + k)]);
+    }
+    return true;
+  };
+  const problem = (row: number, target: number) =>
+    `vreemd stuk #${source.id(row)} verwijst via #${source.id(target)} niet meer naar hetzelfde ${source.type(target)}-object`;
+  return (before: number, after: number): string | undefined => {
+    if (rewritten[before] === 1) {
+      for (let k = index.outStart(after); k < index.outEnd(after); k++) {
+        const target = index.outTarget(k);
+        const original = target < 0 ? -1 : source.chunkOf(index.id(target));
+        if (original >= 0 && needsCheck(original) && !sameTarget(original, target)) return problem(before, original);
+      }
+    } else {
+      const from = source.outStart(before), at = index.outStart(after);
+      for (let k = 0; k < source.outEnd(before) - from; k++) {
+        const original = source.outTarget(from + k);
+        if (original >= 0 && needsCheck(original) && !sameTarget(original, index.outTarget(at + k))) return problem(before, original);
+      }
+    }
+  };
+}
+
 function memberCounts(index: StepIndex): Map<string, number> {
   const members = new Map<string, number>();
   for (let i = 0; i < index.count; i++) {
@@ -376,6 +439,16 @@ export function validateMergeOutput(source: StepIndex, sourceClasses: Classifica
     }
   }
   const counting = problems.length === 0 && !options.full ? 'verschil' : 'volledig';
+  if (problems.length === 0 && sourceBytes !== bytes) {
+    const changedTarget = referenceTargetCheck(source, sourceBytes, index, bytes, sourceClasses.classes, rewritten);
+    const hasForeignEdits = listed.size > 0 || restored.size > 0;
+    for (let j = 0; j < preserved.length; j++) {
+      const chunk = preserved[j], kind = classOf(sourceClasses, chunk);
+      if (kind === undefined || (kind === 'V' && !hasForeignEdits)) continue;
+      const problem = changedTarget(chunk, actual[j]);
+      if (problem) { problems.push(problem); break; }
+    }
+  }
   for (const problem of changeListProblems(source, sourceClasses, sourceBytes, index, classification, bytes, listed, gone, restored,
     checksFor(source, sourceClasses, options.planning))) problems.push(problem);
   for (const member of sourceClasses.foreignMembers) {
