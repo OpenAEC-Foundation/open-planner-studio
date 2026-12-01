@@ -52,6 +52,7 @@ import { checkVoltooid } from './checkKit';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
 
 async function main(): Promise<void> {
+  const sourceHandlesDb = installFakeRecoveryIndexedDb();
   let checks = 0;
   const failures: string[] = [];
   const eq = (label: string, actual: unknown, expected: unknown) => {
@@ -852,6 +853,22 @@ async function main(): Promise<void> {
     });
     eq('#1474 De tweede bron telt mee voor dubbelzinnigheid ook als haar resultaat is achterhaald',
       anchors, [['2027-03-08T16:00', PATH], ['2027-03-10T16:00', COPY], [old, undefined]]);
+
+    let releaseSingle = () => {};
+    const singleBlocked = new Promise<void>(resolve => { releaseSingle = resolve; });
+    store.setState({
+      parseExternalSource: async filePath => {
+        await singleBlocked;
+        return source(filePath, 'v1', '2027-03-08T16:00');
+      },
+    });
+    const single = S().refreshExternalAnchorsFrom(PATH);
+    S().acceptExternalSourceUpdate(source(COPY, 'v3', '2027-03-11T16:00'));
+    releaseSingle();
+    await single;
+    const copy = S().tasks.find(task => task.id === b)!.externalLinks![0];
+    eq('#1474 Een oudere losse refresh herleidt een nieuwere koppeling niet naar een ander pad',
+      [copy.anchorDate, copy.sourceVersion, copy.sourceRef.filePath], ['2027-03-11T16:00', 'v3', COPY]);
   }
 
   {
@@ -895,7 +912,6 @@ async function main(): Promise<void> {
     S().updateTask(a, { externalLinks: [{
       ...old, sourceRef: { projectId: 'picked-project', taskId: source.a },
     }] });
-    const db = installFakeRecoveryIndexedDb();
     const firstDate = '2027-02-01T09:00:00.000Z';
     const secondDate = '2027-02-02T09:00:00.000Z';
     let entered = () => {};
@@ -920,7 +936,7 @@ async function main(): Promise<void> {
     release();
     await older;
     const current = () => S().tasks.find(task => task.id === a)!.externalLinks![0];
-    const saved = db.store('handles', 'ops-external-sources').get('picked-project') as { handle: { name: string } } | undefined;
+    const saved = sourceHandlesDb.store('handles', 'ops-external-sources').get('picked-project') as { handle: { name: string } } | undefined;
     eq('#1474 De nieuwe browserkeuze wint voor zowel het anker als het onthouden bestand',
       [current().sourceVersion, saved?.handle.name], [secondDate, 'Nieuw.ifc']);
 
