@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { checkVoltooid } from './checkKit';
 import { REPAIR_SKILL, staleReleaseDocLine } from '../../scripts/lib/release-docs-check';
 
 const release = '.claude/skills/release/referentie.md';
@@ -26,3 +27,4 @@ for (const [path, text, expected] of cases) {
   if (actual !== expected) throw new Error(`release-eindtijd ${path}: ${actual}, verwacht ${expected}`);
 }
 console.log('OK release-eindtijd vangrail', cases.length);
+checkVoltooid();
