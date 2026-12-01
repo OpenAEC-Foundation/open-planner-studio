@@ -47,11 +47,11 @@ export function currentRecordedTimes(payload: Pick<DocumentPayload, 'tasks'>): R
 }
 
 export function minuteModelTransition(input: DocumentPayload, computed: DocumentPayload,
-  recorded?: RecordedDates) {
+  recorded?: RecordedDates | (() => RecordedDates)) {
   if (!input.minuteModelPending || computed.cpmResult?.error || computed.datesAsRecorded) {
     return { before: input, after: computed, shifted: [] as string[], maxWorkdays: 0 };
   }
-  const normalized = normalizeRecordedTimes(input, recorded ?? currentRecordedTimes(input));
+  const normalized = normalizeRecordedTimes(input, (typeof recorded === 'function' ? recorded() : recorded) ?? currentRecordedTimes(input));
   const shifted = shiftedTaskIds(computed.tasks, normalized.times);
   const after = { ...computed, minuteModelPending: false };
   if (shifted.length === 0) return { before: input, after, shifted, maxWorkdays: 0 };
