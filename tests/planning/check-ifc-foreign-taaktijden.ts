@@ -1,0 +1,185 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { loadStore } from './ifcAppRoute';
+import { installDeterminism } from './ifcPariteitKern';
+import { checkVoltooid } from './checkKit';
+import { taskColumnId } from '@/engine/taskGrid/fieldIds';
+import { InProcessWorker } from './inProcessSaveWorker';
+import { installNodeFileIpc } from './nodeFileIpc';
+
+const reseed = installDeterminism();
+const { createAppStoreContext, buildWriteIFCInput } = await loadStore();
+const { generateBenchmarkProject } = await import('@/services/benchmark/generateProject');
+const { CPMSolver } = await import('@/engine/scheduler/CPMSolver');
+const { solveOptionsFor } = await import('@/engine/scheduler/solveInput');
+const { expandSummaryRelations } = await import('@/engine/scheduler/expandSummaryRelations');
+const { applyCpmResult } = await import('@/engine/scheduler/applyCpmResult');
+const { writeIFCWithChoices } = await import('@/services/ifc/ifcWriter');
+const { nativeRenameIndex } = await import('@/services/ifc/foreign/mergeNativeRename');
+const { taskSaveIntent } = await import('@/services/ifc/foreign/mergeEditIntent');
+const { writeVerifiedTaskTimes } = await import('@/services/ifc/foreign/mergeTaskTimeVerification');
+const { prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
+const { readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
+const { createIfcSaveWorker } = await import('@/services/ifc/saveWorker/ifcSaveWorker');
+const { registerRecoveryFlush, flushRecoveryNow } = await import('@/services/recovery/recoveryFlush');
+const { RecoveryDeltaTracker } = await import('@/services/recovery/recoveryDelta');
+const { runRecoveryTick, serializeRecoverySnapshot } = await import('@/services/recovery/recoverySnapshot');
+const { loadRecovery } = await import('@/services/recovery/recoveryStore');
+const { readRecoveryDocument } = await import('@/state/readRecoveryDocument');
+const { recoverySourceDocument } = await import('@/state/recoverySourceDocument');
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+const data = generateBenchmarkProject(100, { seed: 0x5eed });
+const solved = new CPMSolver(data.tasks.filter(t => t.childIds.length === 0),
+  expandSummaryRelations(data.tasks, data.sequences).sequences, data.calendar, [data.calendar], solveOptionsFor(data.project)).solve();
+applyCpmResult(data.tasks, solved, { projectCalendar: data.calendar, calendars: [data.calendar] });
+const native = writeIFCWithChoices(data, new Date('2026-01-05T00:00:01Z')).content;
+const stepTask = /^#(\d+)=IFCTASK\(/m.exec(native)![1];
+const stepResource = /^#(\d+)=IFC[A-Z]+RESOURCE\(/m.exec(native)![1];
+const relation = `#190000=IFCRELASSIGNSTORESOURCE('0000000000000000190000',$,'Vreemde koppeling',$,(#${stepTask}),$,#${stepResource});\n`;
+const bytes = encoder.encode(native.replace(/ENDSEC;\nEND-ISO/, relation + 'ENDSEC;\nEND-ISO'));
+
+for (const scenario of ['duur', 'f5', 'datum', 'voortgang'] as const) {
+  reseed(804);
+  const { store } = createAppStoreContext();
+  store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
+  await store.getState().openOpenedFile({ name: 'taaktijden.ifc', content: '', bytes, ref: null });
+  const before = store.getState();
+  const source = before.ifcSource!;
+  const cached = nativeRenameIndex(source);
+  assert.ok(cached);
+  const target = before.tasks.find(t => !t.childIds.length && t.time.scheduleDuration >= 2)!;
+  const column = scenario === 'datum' ? 'task.time.scheduleStart'
+    : scenario === 'voortgang' ? 'task.time.completion' : 'task.time.scheduleDuration';
+  const value = scenario === 'datum' ? '2026-05-04' : scenario === 'voortgang' ? 0.5
+    : { unit: 'days', scheduleDuration: target.time.scheduleDuration + 2 };
+  const result = before.runGridMutation([{ kind: 'cell-edit', taskId: target.id, columnId: taskColumnId(column),
+    route: scenario === 'voortgang' ? 'task-progress' : 'task-schedule', value }]);
+  assert.ok(result.ok, JSON.stringify(result));
+  if (scenario === 'f5') store.getState().runCPM();
+  const input = buildWriteIFCInput(store.getState(), 'merge');
+  const intent = taskSaveIntent(source.opened!, input);
+  assert.ok(intent?.kind === 'task-time', scenario);
+  if (scenario === 'f5') assert.ok(intent.edits.length > 10, 'F5 wijzigt ook niet direct bewerkte taken.');
+  const fast = await writeVerifiedTaskTimes({ ...source, renameProof: { version: 1, sha256: source.sha256, checked: 'full' } },
+    cached, intent.edits);
+  assert.ok(fast?.prepared.recoveryPlan && fast.prepared.source.renameProof?.checked === 'task-time', scenario);
+  const guarded = await prepareIfcWrite(input, source);
+  const firstDifference = fast.prepared.bytes.findIndex((byte, i) => byte !== guarded.bytes[i]);
+  assert.ok(firstDifference === -1 && fast.prepared.bytes.length === guarded.bytes.length, `${scenario}: ${firstDifference} ${JSON.stringify([
+    decoder.decode(fast.prepared.bytes.subarray(firstDifference - 80, firstDifference + 90)),
+    decoder.decode(guarded.bytes.subarray(firstDifference - 80, firstDifference + 90)),
+  ])}`);
+  assert.ok(decoder.decode(fast.prepared.bytes).includes(relation.trim()));
+  const reopened = await readIfcBytes(fast.prepared.bytes);
+  const guardedReopened = await readIfcBytes(guarded.bytes);
+  assert.deepEqual(reopened.tasks, guardedReopened.tasks);
+  assert.deepEqual(reopened.ifcSource?.stepIds, source.stepIds);
+  assert.equal(reopened.tasks.length, data.tasks.length);
+  assert.equal(reopened.tasks.find(t => t.id === target.id)?.time.scheduleDuration,
+    input.tasks.find(t => t.id === target.id)?.time.scheduleDuration);
+  console.log(`OK ${scenario}: ${intent.edits.length} bewerkte taken, bewaakte bytes en herlezen duur gelijk`);
+}
+
+const directory = mkdtempSync(join(tmpdir(), 'ops-ifc-taaktijden-'));
+const filepath = join(directory, 'taaktijden.ifc');
+const ipc = installNodeFileIpc({ appDataDir: directory });
+const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: (...args: unknown[]) => Promise<unknown> } }).__TAURI_INTERNALS__;
+const invoke = internals.invoke;
+const port = new InProcessWorker();
+const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => port });
+const { store: app } = createAppStoreContext({ ifcSaveCompute: worker.compute, scanIfcForSave: worker.scanIfcForSave });
+const tracker = new RecoveryDeltaTracker();
+let serialized = 0;
+const unregister = registerRecoveryFlush(async () => {
+  const state = app.getState();
+  await runRecoveryTick(tracker, state.activeDocumentId,
+    state.getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload, true)),
+    async source => { serialized++; return serializeRecoverySnapshot(source); });
+});
+try {
+  writeFileSync(filepath, bytes);
+  app.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
+  await app.getState().openOpenedFile({ name: 'taaktijden.ifc', content: '', bytes, ref: { kind: 'path', path: filepath } });
+  const opened = app.getState();
+  const document = opened.activeDocumentId;
+  const initial = opened.ifcSource!;
+  await flushRecoveryNow();
+  const target = opened.tasks.find(t => !t.childIds.length && t.time.scheduleDuration >= 2)!;
+  const durationEdit = (scheduleDuration: number) => app.getState().runGridMutation([{
+    kind: 'cell-edit', taskId: target.id, columnId: taskColumnId('task.time.scheduleDuration'), route: 'task-schedule',
+    value: { unit: 'days', scheduleDuration },
+  }]);
+  assert.ok(durationEdit(target.time.scheduleDuration + 2).ok);
+  app.getState().runCPM();
+  const state = app.getState();
+  const input = buildWriteIFCInput(state, 'merge');
+  const guarded = await prepareIfcWrite(input, initial);
+  const oracleSnapshot = serializeRecoverySnapshot(state);
+  serialized = 0;
+  let placements = 0;
+  let failure: unknown;
+  const assertRecovery = async (version: 'previous' | 'torn' | 'candidate') => {
+    const saved = await loadRecovery();
+    const entry = saved.docs.find(d => d.id === document)!;
+    assert.equal(entry.ifcSource?.pendingSha256, guarded.sha256);
+    assert.ok(entry.ifc.includes('OPS_RecoveryForeignSource') && !entry.ifc.includes('Vreemde koppeling'));
+    const candidate = await readRecoveryDocument(entry, saved.archives, true);
+    const oracle = await readRecoveryDocument({ ...entry, ifc: oracleSnapshot }, saved.archives, true);
+    assert.deepEqual(candidate.tasks, oracle.tasks);
+    assert.deepEqual(candidate.ifcGlobalIds, oracle.ifcGlobalIds);
+    assert.equal(candidate.sourceRestored ?? false, version !== 'torn');
+    assert.equal(candidate.filePath, version === 'torn' ? null : filepath);
+  };
+  internals.invoke = async (...args) => {
+    if (args[0] !== 'place_file_exclusive') return invoke(...args);
+    try {
+      if (++placements === 1) {
+        await assertRecovery('previous');
+        writeFileSync(filepath, bytes.subarray(0, 511));
+        try { await assertRecovery('torn'); } finally { writeFileSync(filepath, bytes); }
+      }
+      const result = await invoke(...args);
+      if (placements === 2) await assertRecovery('candidate');
+      return result;
+    } catch (error) { failure = error; throw error; }
+  };
+  const preparation = worker.prepareRename!(document, initial);
+  await app.getState().saveFile();
+  assert.equal(await preparation, true, 'De opslag wacht op het lopende O0 van dezelfde bron.');
+  if (failure) throw failure;
+  assert.ok(port.requests.some(request => 'taskTimes' in request));
+  assert.equal(app.getState().ifcSource?.renameProof?.checked, 'task-time');
+  assert.equal(app.getState().isDirty, false);
+  assert.equal(placements, 2);
+  assert.equal(serialized, 0, 'De herstelronde gebruikt de kandidaatbytes.');
+  assert.deepEqual(new Uint8Array(readFileSync(filepath)), guarded.bytes);
+  assert.equal((await loadRecovery()).docs.find(d => d.id === document)?.ifcSource?.sha256, guarded.sha256);
+
+  internals.invoke = invoke;
+  const next = app.getState().ifcSource!;
+  assert.ok(durationEdit(target.time.scheduleDuration + 3).ok);
+  const secondGuarded = await prepareIfcWrite(buildWriteIFCInput(app.getState(), 'merge'), next);
+  await app.getState().saveFile();
+  const second = app.getState().ifcSource!;
+  assert.equal(second.renameProof?.checked, 'task-time');
+  assert.deepEqual(second.bytes, secondGuarded.bytes);
+
+  assert.ok(durationEdit(target.time.scheduleDuration + 3.25).ok);
+  const shapeChange = await prepareIfcWrite(buildWriteIFCInput(app.getState(), 'merge'), second);
+  await app.getState().saveFile();
+  assert.equal(app.getState().ifcSource?.renameProof?.checked, 'full');
+  assert.deepEqual(new Uint8Array(readFileSync(filepath)), shapeChange.bytes);
+  console.log('OK bewezen opslag wacht op O0, hergebruikt de kandidaat vóór, tijdens en na plaatsing en valt bij nieuwe records bewaakt terug');
+} finally {
+  internals.invoke = invoke;
+  unregister();
+  worker.dispose();
+  ipc.dispose();
+  rmSync(directory, { recursive: true, force: true });
+}
+
+checkVoltooid();

@@ -126,5 +126,5 @@ export function nativeRenameIndex(source: IfcSource, scanned?: StepIndex, known?
     inD[chunk] = 1;
   }
   return { ...scope.renameSource, selection: { inD, workPlan, liveSchedules: [schedule] },
-    literalCalendarIds: written.literalCalendarIds, recoveryPlan };
+    literalCalendarIds: written.literalCalendarIds, recoveryPlan, taskSpans: written.taskSpans };
 }

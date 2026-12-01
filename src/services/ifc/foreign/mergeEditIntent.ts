@@ -1,4 +1,5 @@
 import type { WriteIFCInput } from '../ifcWriter';
+import type { Task } from '@/types/task';
 
 type PathPart = string | number | { readonly id: string };
 type Path = readonly PathPart[];
@@ -14,11 +15,42 @@ export interface TaskRename {
 }
 
 export function taskRenameIntent(before: WriteIFCInput, after: WriteIFCInput): TaskRename | undefined {
-  const edits = describeIfcEdits(before, after);
+  return renameFromEdits(describeIfcEdits(before, after));
+}
+
+function renameFromEdits(edits: readonly IfcEdit[]): TaskRename | undefined {
   const [edit] = edits;
   if (edits.length !== 1 || edit.kind !== 'set' || edit.path.length !== 3 || typeof edit.value !== 'string' || !edit.value.trim()) return undefined;
   const [collection, target, field] = edit.path;
   return collection === 'tasks' && typeof target === 'object' && field === 'name' ? { id: target.id, name: edit.value } : undefined;
+}
+
+export interface TaskTimeEdit {
+  readonly position: number;
+  readonly id: Task['id'];
+  readonly time: Task['time'];
+  readonly status: Task['status'];
+}
+
+export type TaskSaveIntent = { readonly kind: 'rename'; readonly edit: TaskRename }
+  | { readonly kind: 'task-time'; readonly edits: readonly TaskTimeEdit[] };
+
+export function taskSaveIntent(before: WriteIFCInput, after: WriteIFCInput): TaskSaveIntent | undefined {
+  const edits = describeIfcEdits(before, after);
+  const rename = renameFromEdits(edits);
+  if (rename) return { kind: 'rename', edit: rename };
+  if (edits.length === 0) return undefined;
+  const ids = new Set<string>();
+  for (const { path } of edits) {
+    const [collection, target, field] = path;
+    if (collection !== 'tasks' || typeof target !== 'object' || (field !== 'time' && field !== 'status')) return undefined;
+    ids.add(target.id);
+  }
+  const touched: TaskTimeEdit[] = [];
+  after.tasks.forEach(({ id, time, status }, position) => {
+    if (ids.has(id)) touched.push({ position, id, time, status });
+  });
+  return touched.length === ids.size ? { kind: 'task-time', edits: touched } : undefined;
 }
 
 type Fields = Readonly<Record<string, unknown>>;

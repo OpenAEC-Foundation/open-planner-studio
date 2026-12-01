@@ -10,7 +10,7 @@ import type { VerifiedOpenMergeIndex } from '@/services/ifc/foreign/ifcBytesRout
 import type { OpenedForeignScanOutcome } from '@/services/ifc/foreign/foreignScan';
 import type { StepIndex } from '@/services/ifc/foreign/stepScanner';
 import type { Classification } from '@/services/ifc/foreign/classify';
-import { describeIfcEdits, type IfcEdit, type TaskRename } from '@/services/ifc/foreign/mergeEditIntent';
+import { describeIfcEdits, type IfcEdit, type TaskRename, type TaskSaveIntent, type TaskTimeEdit } from '@/services/ifc/foreign/mergeEditIntent';
 import { isDetached } from '@/services/ifc/foreign/detached';
 import { isSourceSlots } from '@/services/ifc/foreign/sourceSlots';
 import { precomputeSha256, XerSourceArchiveValidationError } from '@/services/xerSourceArchive';
@@ -30,9 +30,9 @@ type ScanOpenRequest = { readonly id: number; readonly scanOpen: Uint8Array };
 type RenamePrepareRequest = { readonly id: number; readonly prepareRename: { readonly document: string } & (
   { readonly source: IfcSource; readonly opening?: never } | { readonly source: Omit<IfcSource, 'bytes'>; readonly opening: number }
 ) };
-type RenameSaveRequest = { readonly id: number; readonly rename: {
-  readonly document: string; readonly sha256: string; readonly schemaName: string; readonly edit: TaskRename;
-} };
+type SourceIdentity = { readonly document: string; readonly sha256: string; readonly schemaName: string };
+type RenameSaveRequest = { readonly id: number; readonly rename: SourceIdentity & { readonly edit: TaskRename } };
+type TaskTimesSaveRequest = { readonly id: number; readonly taskTimes: SourceIdentity & { readonly edits: readonly TaskTimeEdit[] } };
 export const MERGE_PREPARATION_VERSION = 1;
 export interface MergePreparationRequest {
   readonly version: typeof MERGE_PREPARATION_VERSION;
@@ -71,20 +71,22 @@ export interface InputPart {
 export type IfcSeedRequest = { readonly seed: string; readonly part: InputPart };
 export type IfcForgetRequest = { readonly forget: string };
 type ForgetOpening = { readonly forgetOpening: number };
-export type IfcProductionWorkerRequest = IfcSaveRequest | IfcxClassifyRequest | ScanOpenRequest | RenamePrepareRequest | RenameSaveRequest
+export type IfcProductionWorkerRequest = IfcSaveRequest | IfcxClassifyRequest | ScanOpenRequest | RenamePrepareRequest | RenameSaveRequest | TaskTimesSaveRequest
   | IfcSeedRequest | IfcForgetRequest | ForgetOpening;
 export type IfcSaveWorkerRequest = IfcProductionWorkerRequest | MergePrepareRequest | MergeIntentRequest;
 export type IfcSaveRequestBody = { readonly job: IfcSaveWireJob } | { readonly classify: Uint8Array }
   | Omit<ScanOpenRequest, 'id'> | Omit<MergePrepareRequest, 'id'> | Omit<MergeIntentRequest, 'id'>
-  | Omit<RenamePrepareRequest, 'id'> | Omit<RenameSaveRequest, 'id'>;
+  | Omit<RenamePrepareRequest, 'id'> | Omit<RenameSaveRequest, 'id'> | Omit<TaskTimesSaveRequest, 'id'>;
 
 export { WorkerMirrors } from './writerInputMirror';
+
+type CompactMergeWrite = { readonly bytes: Uint8Array; readonly sha256: string; readonly chunkStarts: Uint32Array;
+  readonly literalCalendarIds: readonly string[]; readonly recoveryPlan?: PreparedIfcWrite['recoveryPlan'] };
 
 export type IfcSaveResult =
   | { readonly kind: 'writer'; readonly bytes: Uint8Array; readonly literalCalendarIds: readonly string[]; readonly sha256?: string }
   | { readonly kind: 'merge'; readonly prepared: PreparedIfcWrite }
-  | { readonly kind: 'merge-rename'; readonly bytes: Uint8Array; readonly sha256: string; readonly chunkStarts: Uint32Array;
-      readonly literalCalendarIds: readonly string[]; readonly recoveryPlan?: PreparedIfcWrite['recoveryPlan'] }
+  | (CompactMergeWrite & ({ readonly kind: 'merge-rename' } | { readonly kind: 'merge-task-time' }))
   | { readonly kind: 'merge-unchanged'; readonly literalCalendarIds: readonly string[] };
 
 export type IfcSaveResponse =
@@ -127,7 +129,7 @@ export async function runIfcSaveJob(job: IfcSaveJob): Promise<IfcSaveResult> {
 }
 
 function resultTransfer(result: IfcSaveResult): ArrayBuffer[] {
-  if (result.kind === 'merge-unchanged' || result.kind === 'merge-rename') return [];
+  if (result.kind === 'merge-unchanged' || result.kind === 'merge-rename' || result.kind === 'merge-task-time') return [];
   const references = result.kind === 'merge' ? result.prepared.source.foreignReferences : undefined;
   const changes = result.kind === 'merge' ? result.prepared.foreignChanges ?? [] : [];
   const views = result.kind === 'writer' ? [result.bytes] : [result.prepared.bytes, result.prepared.source.bytes,
@@ -230,17 +232,21 @@ async function prepareRenameSource(mirrors: WorkerMirrors, document: string, sou
   return !!ready && !!prepared.source.renameProof && !prepared.foreignChanges?.length && slot.retain(source, ready, prepared.source);
 }
 
-async function runRenamed({ document, sha256, schemaName, edit }: RenameSaveRequest['rename'], mirrors: WorkerMirrors):
+async function runTaskEdit({ document, sha256, schemaName }: SourceIdentity, intent: TaskSaveIntent, mirrors: WorkerMirrors):
   Promise<IfcSaveResult | undefined> {
   const slot = renameSlot(mirrors, document);
   const { cached } = slot;
   if (!cached || cached.sha256 !== sha256 || cached.schemaName !== schemaName) return undefined;
-  const { writeVerifiedTaskRename } = await import('@/services/ifc/foreign/mergeTaskNameVerification');
-  const written = await writeVerifiedTaskRename(cached.source, cached.index, edit).catch(() => undefined);
+  const written = await (intent.kind === 'rename'
+    ? import('@/services/ifc/foreign/mergeTaskNameVerification').then(({ writeVerifiedTaskRename }) =>
+      writeVerifiedTaskRename(cached.source, cached.index, intent.edit))
+    : import('@/services/ifc/foreign/mergeTaskTimeVerification').then(({ writeVerifiedTaskTimes }) =>
+      writeVerifiedTaskTimes(cached.source, cached.index, intent.edits))).catch(() => undefined);
   if (!written || !slot.retain(written.prepared.source, written.index)) return undefined;
   const { prepared } = written;
   return cached.fromOpen ? { kind: 'merge', prepared: { ...prepared, source: { ...prepared.source, opened: undefined } } }
-    : { kind: 'merge-rename', bytes: prepared.bytes, sha256: prepared.sha256, chunkStarts: prepared.source.chunkStarts,
+    : { kind: intent.kind === 'rename' ? 'merge-rename' : 'merge-task-time',
+      bytes: prepared.bytes, sha256: prepared.sha256, chunkStarts: prepared.source.chunkStarts,
       literalCalendarIds: prepared.literalCalendarIds, ...(prepared.recoveryPlan ? { recoveryPlan: prepared.recoveryPlan } : {}) };
 }
 
@@ -273,7 +279,7 @@ export function handleIfcMirrorRequest(request: IfcSeedRequest | IfcForgetReques
 }
 
 export async function handleIfcSaveRequest(
-  request: IfcSaveRequest | IfcxClassifyRequest | ScanOpenRequest | RenamePrepareRequest | RenameSaveRequest,
+  request: IfcSaveRequest | IfcxClassifyRequest | ScanOpenRequest | RenamePrepareRequest | RenameSaveRequest | TaskTimesSaveRequest,
   mirrors: WorkerMirrors = new WorkerMirrors(),
 ): Promise<{ response: IfcSaveResponse; transfer: ArrayBuffer[] }> {
   try {
@@ -290,7 +296,11 @@ export async function handleIfcSaveRequest(
       return { response: { id: request.id, renameReady }, transfer: [] };
     }
     if ('rename' in request) {
-      const result = await runRenamed(request.rename, mirrors);
+      const result = await runTaskEdit(request.rename, { kind: 'rename', edit: request.rename.edit }, mirrors);
+      return { response: result ? { id: request.id, result } : { id: request.id, renameMissing: true }, transfer: [] };
+    }
+    if ('taskTimes' in request) {
+      const result = await runTaskEdit(request.taskTimes, { kind: 'task-time', edits: request.taskTimes.edits }, mirrors);
       return { response: result ? { id: request.id, result } : { id: request.id, renameMissing: true }, transfer: [] };
     }
     if ('classify' in request) {
@@ -318,9 +328,10 @@ export async function handleIfcSaveRequest(
 }
 
 export async function handleIfcSaveComparisonRequest(
-  request: IfcSaveRequest | IfcxClassifyRequest | ScanOpenRequest | RenamePrepareRequest | RenameSaveRequest | MergePrepareRequest | MergeIntentRequest, mirrors: WorkerMirrors = new WorkerMirrors(),
+  request: IfcSaveRequest | IfcxClassifyRequest | ScanOpenRequest | RenamePrepareRequest | RenameSaveRequest | TaskTimesSaveRequest | MergePrepareRequest | MergeIntentRequest, mirrors: WorkerMirrors = new WorkerMirrors(),
 ): Promise<{ response: IfcSaveResponse; transfer: ArrayBuffer[] }> {
-  if ('classify' in request || 'job' in request || 'scanOpen' in request || 'prepareRename' in request || 'rename' in request) return handleIfcSaveRequest(request, mirrors);
+  if ('classify' in request || 'job' in request || 'scanOpen' in request || 'prepareRename' in request || 'rename' in request
+    || 'taskTimes' in request) return handleIfcSaveRequest(request, mirrors);
   try {
     if ('prepare' in request) {
       const { version, generation, source, verified } = request.prepare;
@@ -384,7 +395,7 @@ export function resultFits(job: IfcSaveJob, result: unknown): result is IfcSaveR
   if (result.kind === 'writer') return job.kind === 'writer' && result.bytes instanceof Uint8Array && isStringList(result.literalCalendarIds)
     && (job.hashBytes ? typeof result.sha256 === 'string' : result.sha256 === undefined);
   if (job.kind !== 'merge') return false;
-  if (result.kind === 'merge-rename') return job.checkRename === true && result.bytes instanceof Uint8Array
+  if (result.kind === 'merge-rename' || result.kind === 'merge-task-time') return job.checkRename === true && result.bytes instanceof Uint8Array
     && typeof result.sha256 === 'string' && /^[a-f0-9]{64}$/.test(result.sha256) && isStringList(result.literalCalendarIds)
     && result.chunkStarts instanceof Uint32Array && result.chunkStarts.length === job.source.chunkStarts.length
     && result.chunkStarts[result.chunkStarts.length - 1] === result.bytes.byteLength && recoveryPlanFits(result.recoveryPlan, result.bytes.byteLength);
@@ -398,7 +409,8 @@ export function resultFits(job: IfcSaveJob, result: unknown): result is IfcSaveR
     && (source.foreign === true ? isSourceSlots(source.sourceSlots) : source.sourceSlots === undefined)
     && (source.detached === undefined || (source.foreign === true && isDetached(source.detached, isSourceSlots)))
     && (source.renameProof === undefined || (job.checkRename === true && isRecord(source.renameProof) && source.renameProof.version === 1
-      && source.renameProof.sha256 === sha256 && (source.renameProof.checked === 'full' || source.renameProof.checked === 'rename')))
+      && source.renameProof.sha256 === sha256 && (source.renameProof.checked === 'full'
+        || source.renameProof.checked === 'rename' || source.renameProof.checked === 'task-time')))
     && typeof source.foreign === 'boolean'
     && typeof source.foreignObjectCount === 'number' && typeof source.buildingModel === 'boolean'
     && (source.lineEnding === '\n' || source.lineEnding === '\r\n') && (source.opened === undefined || isRecord(source.opened));
@@ -421,13 +433,14 @@ export function outputFromResult(job: IfcSaveJob, result: IfcSaveResult): IfcOut
     return { prepared: { bytes: source.bytes, sha256: source.sha256, source, literalCalendarIds: result.literalCalendarIds },
       literalCalendarIds: result.literalCalendarIds };
   }
-  if (result.kind === 'merge-rename') {
+  if (result.kind === 'merge-rename' || result.kind === 'merge-task-time') {
     const { bytes, sha256, chunkStarts, literalCalendarIds, recoveryPlan } = result;
     const source: IfcSource = { ...job.source, bytes, sha256, chunkStarts, opened: freeze(job.input, true),
-      renameProof: { version: 1, sha256, checked: 'rename' } };
+      renameProof: { version: 1, sha256, checked: result.kind === 'merge-rename' ? 'rename' : 'task-time' } };
     return { prepared: { bytes, sha256, source, literalCalendarIds, ...(recoveryPlan ? { recoveryPlan } : {}) }, literalCalendarIds };
   }
-  if (result.prepared.source.renameProof?.checked === 'rename' && result.prepared.source.opened === undefined) {
+  if ((result.prepared.source.renameProof?.checked === 'rename' || result.prepared.source.renameProof?.checked === 'task-time')
+    && result.prepared.source.opened === undefined) {
     const prepared = { ...result.prepared, source: { ...result.prepared.source, opened: freeze(job.input, true) } };
     return { prepared, literalCalendarIds: prepared.literalCalendarIds };
   }

@@ -97,7 +97,8 @@ export async function replaceWithRecoveryPending(
   if (!isProjectFileWriteBusy()) throw new Error('replaceWithRecoveryPending hoort binnen runProjectFileWrite.');
   if (pending.has(documentId)) throw new Error('Er loopt al een vervanging voor dit document.');
   const entry: PendingSource = { sha256: nextSha256, recorded: false, beforePlacement: true,
-    ...(recovery?.candidate.recoveryPlan && recovery.candidate.source.renameProof?.checked === 'rename'
+    ...(recovery?.candidate.recoveryPlan && (recovery.candidate.source.renameProof?.checked === 'rename'
+      || recovery.candidate.source.renameProof?.checked === 'task-time')
       && recovery.candidate.sha256 === nextSha256 ? { recovery } : {}) };
   pending.set(documentId, entry);
   try {

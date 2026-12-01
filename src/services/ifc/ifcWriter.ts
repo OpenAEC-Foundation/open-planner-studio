@@ -136,6 +136,17 @@ function taskDateTimeFormatter(task: Task): (iso: string) => string {
   return taskDurationUnit(task) === 'hours' ? ifcDateTimeHour : ifcDateTime;
 }
 
+export function ifcTaskSpan(task: Task): { start: string; finish: string } {
+  const dt = taskDateTimeFormatter(task);
+  const iso = (value: string | undefined): string => value ? dt(value).slice(1, -1) : '';
+  const normalized: Task = { ...task, time: { ...task.time,
+    scheduleStart: iso(task.time.scheduleStart), scheduleFinish: iso(task.time.scheduleFinish),
+    earlyStart: iso(task.time.earlyStart), earlyFinish: iso(task.time.earlyFinish),
+    actualStart: iso(task.time.actualStart), actualFinish: iso(task.time.actualFinish),
+  } };
+  return { start: dt(shownStart(normalized)), finish: dt(shownFinish(normalized)) };
+}
+
 function ifcDayNumber(days: number): string {
   if (!Number.isFinite(days) || Number.isInteger(days)) return `${days}`;
   return `${Math.round(days * 1e6) / 1e6}`;
@@ -260,9 +271,10 @@ export function writeIFCWithChoices(input: WriteIFCInput, writtenAt?: Date): {
 
 export function writeIfcProjection(input: WriteIFCInput, writtenAt: Date): {
   header: string; lines: readonly string[]; footer: string; literalCalendarIds: readonly string[];
+  taskSpans: readonly ReturnType<typeof ifcTaskSpan>[];
 } {
-  const { header, lines, literalCalendarIds } = writeIfcParts(input, undefined, writtenAt);
-  return { header, lines, footer: IFC_FOOTER, literalCalendarIds };
+  const { header, lines, literalCalendarIds, taskSpans } = writeIfcParts(input, undefined, writtenAt);
+  return { header, lines, footer: IFC_FOOTER, literalCalendarIds, taskSpans };
 }
 
 const IFC_FOOTER = '\nENDSEC;\nEND-ISO-10303-21;\n';
@@ -291,7 +303,7 @@ export function plainWriteLiteralCalendarIds(input: WriteIFCInput): string[] {
 
 function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonDate?: Date): {
   header: string; lines: string[]; idMap: ReadonlyMap<string, number>; literalCalendarIds: string[];
-  issuedGlobalIds: ReadonlyMap<string, string>;
+  issuedGlobalIds: ReadonlyMap<string, string>; taskSpans: readonly ReturnType<typeof ifcTaskSpan>[];
 } {
   const {
     project, calendar, tasks: sourceTasks, sequences, resources, assignments,
@@ -389,16 +401,7 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
   const projectCalWritten = writeCalendar(ctx, calendar, ownerHistId, '_calendar', hourTaskCalendarIds.has(calendar.id));
   writeCalendarGenerationMeta(ctx, calendar, ownerHistId, projectCalWritten);
 
-  const taskSpans = tasks.map(task => {
-    const dt = taskDateTimeFormatter(task);
-    const iso = (value: string | undefined): string => value ? dt(value).slice(1, -1) : '';
-    const normalized: Task = { ...task, time: { ...task.time,
-      scheduleStart: iso(task.time.scheduleStart), scheduleFinish: iso(task.time.scheduleFinish),
-      earlyStart: iso(task.time.earlyStart), earlyFinish: iso(task.time.earlyFinish),
-      actualStart: iso(task.time.actualStart), actualFinish: iso(task.time.actualFinish),
-    } };
-    return { start: dt(shownStart(normalized)), finish: dt(shownFinish(normalized)) };
-  });
+  const taskSpans = tasks.map(ifcTaskSpan);
   const startArgs = taskSpans.map(span => span.start).filter(arg => arg !== '$').sort();
   const endArgs = taskSpans.map(span => span.finish).filter(arg => arg !== '$').sort();
 
@@ -494,7 +497,7 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
   writeImportProvenanceMeta(ctx, workSchedId, importPristine === true, recordedSourceFormat, ownerHistId);
 
   const literalCalendarIds = writtenLiteralCalendarIds(calendar, resourceCalendars, writeView.literalCalendarIds);
-  return { header, lines: ctx.lines, idMap: ctx.idMap, literalCalendarIds, issuedGlobalIds: ctx.guids };
+  return { header, lines: ctx.lines, idMap: ctx.idMap, literalCalendarIds, issuedGlobalIds: ctx.guids, taskSpans };
 }
 
 function writeXerSourceArchive(
@@ -1230,9 +1233,23 @@ function writeTask(
   workHoursPerDay: number, customTaskTypeLabel?: string,
   withheld?: readonly WithheldTaskTimeField[],
 ): PerTaskWriteOptions {
+  const projection = projectIfcTaskTime(task, statusDate, workHoursPerDay, ctx.merge?.sourceTaskTimes?.get(task.id), withheld);
+  const taskTimeId = addLine(ctx, `tasktime_${task.id}`,
+    `IFCTASKTIME(${writeSlots(IFC_TASKTIME_SLOTS, projection.slots)})`);
+  const taskCtx: TaskWriteCtx = {
+    task, ownerHistId, guidArg: ifcStr(objectGuid(ctx, 'task', task.id)), taskTimeId, customTaskTypeLabel,
+  };
+  addLine(ctx, `task_${task.id}`,
+    `IFCTASK(${writeSlots(IFC_TASK_SLOTS, taskCtx)})`);
+  return projection.properties;
+}
+
+export function projectIfcTaskTime(task: Task, statusDate: string | undefined, workHoursPerDay: number,
+  source?: SourceTaskTime, withheld?: readonly WithheldTaskTimeField[]): {
+  slots: TaskTimeWriteCtx; properties: PerTaskWriteOptions;
+} {
   const t = task.time;
   const isHour = taskDurationUnit(task) === 'hours';
-  const source = ctx.merge?.sourceTaskTimes?.get(task.id);
   const exactDays = isHour ? undefined : source?.exactDays;
   const sourceFloat = source?.exactFloat;
   const sourceDays = exactDays?.has('ScheduleDuration') === true;
@@ -1283,19 +1300,11 @@ function writeTask(
     ...(sourceFloat?.size ? { exactFloat: sourceFloat } : {}),
     ...(withheld && withheld.length > 0 ? { withheld: new Set(withheld) } : {}),
   };
-  const taskTimeId = addLine(ctx, `tasktime_${task.id}`,
-    `IFCTASKTIME(${writeSlots(IFC_TASKTIME_SLOTS, ttCtx)})`);
-
-  const taskCtx: TaskWriteCtx = {
-    task, ownerHistId, guidArg: ifcStr(objectGuid(ctx, 'task', task.id)), taskTimeId, customTaskTypeLabel,
-  };
-  addLine(ctx, `task_${task.id}`,
-    `IFCTASK(${writeSlots(IFC_TASK_SLOTS, taskCtx)})`);
-  return {
+  return { slots: ttCtx, properties: {
     ...(Object.keys(dayMeasureDurations).length > 0 ? { dayMeasureDurations } : {}),
     ...(Object.keys(exactFloat).length > 0 ? { exactFloat } : {}),
     ...(Object.keys(exactMinutes).length > 0 ? { exactMinutes } : {}),
-  };
+  } };
 }
 
 function writeWBSNesting(ctx: WriteContext, tasks: Task[], ownerHistId: number): void {

@@ -1,9 +1,12 @@
 import { skipBlank, type StepIndex } from './stepScanner';
 
-export interface StepSlotRewrite {
+export interface StepByteRewrite {
   readonly start: number;
   readonly end: number;
   readonly bytes: Uint8Array;
+}
+
+export interface StepSlotRewrite extends StepByteRewrite {
   readonly chunk: number;
   readonly position: number;
   readonly token: string;
@@ -11,7 +14,7 @@ export interface StepSlotRewrite {
 
 const encode = new TextEncoder();
 
-export function writeTaskNameRanges(source: Uint8Array, rewrites: readonly StepSlotRewrite[]): Uint8Array {
+export function writeTaskNameRanges(source: Uint8Array, rewrites: readonly StepByteRewrite[]): Uint8Array {
   const bytes = new Uint8Array(source.length + rewrites.reduce((length, part) => length + part.bytes.length - (part.end - part.start), 0));
   let from = 0, to = 0;
   for (const part of rewrites) {
@@ -54,7 +57,7 @@ function equalRange(source: Uint8Array, start: number, end: number, candidate: U
   return true;
 }
 
-export function preservesTaskNameRanges(source: Uint8Array, candidate: Uint8Array, rewrites: readonly StepSlotRewrite[]): boolean {
+export function preservesTaskNameRanges(source: Uint8Array, candidate: Uint8Array, rewrites: readonly StepByteRewrite[]): boolean {
   let from = 0, to = 0;
   for (const { start, end, bytes } of rewrites) {
     if (start < from || end <= start || end > source.length || !equalRange(source, from, start, candidate, to)) return false;
