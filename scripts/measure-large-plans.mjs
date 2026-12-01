@@ -423,6 +423,7 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex, recordProg
             .find(time => time >= start && time <= store);
           const [readStart, readEnd, parseStart, parseEnd, activationStart, scheduleStart, scheduleEnd] =
             ['read-start', 'read-end', 'parse-start', 'parse-end', 'activation-start', 'schedule-start', 'schedule-end'].map(at);
+          const readerStart = at('reader-start'), readerEnd = at('reader-end');
           if (!(start <= readStart && readStart <= readEnd && readEnd <= parseStart && parseStart <= parseEnd
             && parseEnd <= activationStart && activationStart <= scheduleStart && scheduleStart <= scheduleEnd && scheduleEnd <= store)) {
             throw new Error(JSON.stringify({ start, readStart, readEnd, parseStart, parseEnd, activationStart, scheduleStart, scheduleEnd, store }));
@@ -430,8 +431,12 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex, recordProg
           return {
             beforeRead: readStart - start, fileRead: readEnd - readStart, afterRead: parseStart - readEnd,
             parse: parseEnd - parseStart, beforeActivation: activationStart - parseEnd,
+            ...(readerStart !== undefined && readerEnd !== undefined ? { reader: readerEnd - readerStart,
+              beforeReader: readerStart - parseStart, afterReader: parseEnd - readerEnd } : {}),
             activation: store - activationStart - (scheduleEnd - scheduleStart), schedule: scheduleEnd - scheduleStart,
             beforeDraw: drawStart - store, firstDraw: drawEnd - drawStart,
+            repairRequests: performance.getEntriesByType('resource').map(e => new URL(e.name).pathname)
+              .filter(path => /ifcPlanningRepairNotice|repairSource|taskPathRepairs/.test(path)),
             resources: performance.getEntriesByType('resource').filter(e => e.startTime >= start && e.startTime < store)
               .map(e => ({ name: new URL(e.name).pathname, type: e.initiatorType, start: e.startTime - start, ms: e.duration })),
           };
