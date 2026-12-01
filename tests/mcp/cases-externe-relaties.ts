@@ -480,7 +480,10 @@ test('#1504: een oudere MCP-lezing overschrijft een nieuwere handmatige verversi
   };
   const pending = ok('planner_refresh_external_links');
   try {
-    await enteredSecondSource;
+    await Promise.race([
+      enteredSecondSource,
+      pending.then(() => { throw new Error('MCP had op de tweede bron moeten wachten'); }),
+    ]);
     const newerVersion = '2027-03-01T09:00:00.000Z';
     useAppStore.setState({
       parseExternalSource: async () => ({

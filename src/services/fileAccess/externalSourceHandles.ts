@@ -21,6 +21,7 @@ export async function rememberExternalSourceHandle(projectId: string, handle: Fi
 }
 
 export async function loadExternalSourceHandles(): Promise<Map<string, FileSystemFileHandle>> {
+  if (pendingWrites.size > 0) await Promise.all(pendingWrites.values());
   const all = await idbGetAll<StoredSourceHandle>(DB, STORE);
   return new Map(all.filter(entry => entry && typeof entry.id === 'string' && entry.handle).map(entry => [entry.id, entry.handle]));
 }

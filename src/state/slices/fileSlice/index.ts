@@ -17,7 +17,7 @@ import {
 } from '@/engine/externalLinks';
 import { clearChangedOnDisk, markChangedOnDisk as markChangedOnDiskIn } from '../../documentSaveState';
 import type { AppSliceFactory, ExternalSourceUpdate } from '../types';
-import type { Task } from '@/types/task';
+import type { ExternalLink, Task } from '@/types/task';
 import type { ExportFormat } from '@/services/formatRegistry';
 import type { PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import type { ForeignChangesQuestion } from '@/services/ifc/foreignChangesQuestion';
@@ -100,6 +100,7 @@ export interface FileSlice {
 interface ExternalSourceRefresh {
   documentId: string;
   isCurrent: (source: ExternalSourceDoc) => boolean;
+  overlapsNewerRefresh: (link: ExternalLink) => boolean;
   prepareBatch: (tasks: Task[], sources: readonly ExternalSourceDoc[]) => {
     result: ReturnType<typeof refreshFromSources>;
     accepted: ExternalSourceDoc[];
@@ -182,14 +183,19 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
     const { activeDocumentId: documentId, ui } = get();
     const order = ++nextRefresh;
     const initialUpdates = new Set(ui.externalSourceUpdates);
+    const hasNewerPublication = (key: string) => (publishedRefreshes.get(sourceKey(documentId, key)) ?? 0) > order;
     const isCurrent = (source: ExternalSourceDoc) => {
       const key = externalSourceKeyOfDoc(source);
-      return key !== null && get().activeDocumentId === documentId
-        && (publishedRefreshes.get(sourceKey(documentId, key)) ?? 0) <= order;
+      return key !== null && get().activeDocumentId === documentId && !hasNewerPublication(key);
     };
     return {
       documentId,
       isCurrent,
+      overlapsNewerRefresh: (link) => {
+        const locator = externalSourceLocatorOf(link.sourceRef);
+        const key = locator && externalSourceKey(locator);
+        return key !== null && hasNewerPublication(key);
+      },
       prepareBatch: (tasks, sources) => {
         const accepted = new Set(sources.filter(isCurrent));
         const readPaths = new Set<string>();
@@ -403,7 +409,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
       const src = await readPreferringOpen({ kind: 'path', filePath }, labels, () => get().parseExternalSource(filePath, labels));
       if (!src) return null;
       if (!refresh.isCurrent(src)) return { refreshed: 0, missing: 0 };
-      const result = refreshExternalAnchors(get().tasks, src);
+      const result = refreshExternalAnchors(get().tasks, src, 'project-or-path', refresh.overlapsNewerRefresh);
       if (result.changed) applyRefreshedTasks(refresh.documentId, result.tasks);
       refresh.publish([src]);
       announceUnsavedOpenSources(refresh.documentId, [{ kind: 'path', filePath }]);

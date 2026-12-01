@@ -49,6 +49,7 @@ import { shownFinish, shownStart } from '@/utils/taskDates';
 import type { ExternalSourceRead } from '@/state/externalSource';
 import type { ExternalLink, Task } from '@/types/task';
 import { checkVoltooid } from './checkKit';
+import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
 
 async function main(): Promise<void> {
   let checks = 0;
@@ -817,6 +818,133 @@ async function main(): Promise<void> {
     eq('884 ook de volgende controle laat de eerste balk weg', notices(), [[COPY, 'v2', 1]]);
     eq('884 beide bestanden precies eenmaal gelezen', fileReads, [PATH, COPY]);
     eq('884 geen van de ankers of bronversies in het plan is aangepast', sourceState(), before);
+  }
+
+  {
+    const { store, S, a, b, z } = plan();
+    const old = '2027-03-05T16:00';
+    S().updateTask(b, { externalLinks: [link('copy', COPY, old)] });
+    S().updateTask(z, { externalLinks: [link('manual', undefined, old)] });
+    let entered = () => {};
+    let release = () => {};
+    const waiting = new Promise<void>(resolve => { entered = resolve; });
+    const blocked = new Promise<void>(resolve => { release = resolve; });
+    const source = (filePath: string, version: string, finish: string): ExternalSourceRead => ({
+      projectId: 'installateur', projectName: 'Installateur', filePath, tasks: [sourceTask(finish)], version,
+    });
+    store.setState({
+      parseExternalSource: async filePath => {
+        if (filePath === COPY) {
+          entered();
+          await blocked;
+        }
+        return source(filePath, 'v1', '2027-03-08T16:00');
+      },
+    });
+    const pending = S().refreshAllExternalAnchors();
+    await waiting;
+    S().acceptExternalSourceUpdate(source(COPY, 'v2', '2027-03-10T16:00'));
+    release();
+    await pending;
+    const anchors = [a, b, z].map(id => {
+      const current = S().tasks.find(task => task.id === id)!.externalLinks![0];
+      return [current.anchorDate, current.sourceRef.filePath];
+    });
+    eq('#1474 De tweede bron telt mee voor dubbelzinnigheid ook als haar resultaat is achterhaald',
+      anchors, [['2027-03-08T16:00', PATH], ['2027-03-10T16:00', COPY], [old, undefined]]);
+  }
+
+  {
+    const { store, S, a } = plan();
+    let entered = () => {};
+    let release = () => {};
+    const waiting = new Promise<void>(resolve => { entered = resolve; });
+    const blocked = new Promise<void>(resolve => { release = resolve; });
+    store.setState({
+      externalSourceVersion: async () => 'v2',
+      parseExternalSource: async filePath => ({
+        projectId: 'installateur', projectName: 'Installateur', filePath, tasks: [sourceTask('2027-03-08T16:00')], version: 'v2',
+      }),
+    });
+    await S().checkExternalSources();
+    eq('#1474 Uitgangspunt voor Later: één voorstel', S().ui.externalSourceUpdates.map(update => update.key), [PATH]);
+    const read = S().parseExternalSource;
+    store.setState({
+      parseExternalSource: async (filePath, labels) => {
+        entered();
+        await blocked;
+        return read(filePath, labels);
+      },
+    });
+    const pending = S().refreshExternalAnchorsFrom(PATH);
+    await waiting;
+    S().dismissExternalSourceUpdate(PATH);
+    release();
+    await pending;
+    const current = S().tasks.find(task => task.id === a)!.externalLinks![0];
+    eq('#1474 Later houdt de melding weg en laat de expliciete refresh doorgaan',
+      [current.anchorDate, current.sourceVersion, S().ui.externalSourceUpdates.length], ['2027-03-08T16:00', 'v2', 0]);
+  }
+
+  {
+    const source = plan();
+    source.S().setProject({ id: 'picked-project' });
+    const text = writeIFC(buildWriteIFCInput(source.S(), 'planOnly'));
+    const { store, S, a } = plan();
+    const old = link('picked', undefined, '2027-03-05T16:00');
+    S().updateTask(a, { externalLinks: [{
+      ...old, sourceRef: { projectId: 'picked-project', taskId: source.a },
+    }] });
+    const db = installFakeRecoveryIndexedDb();
+    const firstDate = '2027-02-01T09:00:00.000Z';
+    const secondDate = '2027-02-02T09:00:00.000Z';
+    let entered = () => {};
+    let release = () => {};
+    const waiting = new Promise<void>(resolve => { entered = resolve; });
+    const blocked = new Promise<void>(resolve => { release = resolve; });
+    const handle = (name: string, date: string, beforeRead: () => Promise<void>) =>
+      Object.defineProperty({ name, kind: 'file' }, 'getFile', {
+        value: async () => {
+          await beforeRead();
+          return new File([text], name, { lastModified: Date.parse(date) });
+        },
+      });
+    const oldHandle = handle('Oud.ifc', firstDate, async () => { entered(); await blocked; });
+    const newHandle = handle('Nieuw.ifc', secondDate, async () => {});
+    const g = globalThis as unknown as { window: Record<string, unknown> };
+    let choice = 0;
+    g.window.showOpenFilePicker = async () => [choice++ === 0 ? oldHandle : newHandle];
+    const older = S().refreshExternalAnchorsFromChosenFiles();
+    await waiting;
+    await S().refreshExternalAnchorsFromChosenFiles();
+    release();
+    await older;
+    const current = () => S().tasks.find(task => task.id === a)!.externalLinks![0];
+    const saved = db.store('handles', 'ops-external-sources').get('picked-project') as { handle: { name: string } } | undefined;
+    eq('#1474 De nieuwe browserkeuze wint voor zowel het anker als het onthouden bestand',
+      [current().sourceVersion, saved?.handle.name], [secondDate, 'Nieuw.ifc']);
+
+    let startedRefresh = () => {};
+    let releaseRefresh = () => {};
+    const refreshWaiting = new Promise<void>(resolve => { startedRefresh = resolve; });
+    const refreshBlocked = new Promise<void>(resolve => { releaseRefresh = resolve; });
+    store.setState({
+      readExternalProjectSources: async () => {
+        startedRefresh();
+        await refreshBlocked;
+        return new Map([['picked-project', await readExternalSourceFile(
+          new File([text], 'Van-schijf.ifc', { lastModified: Date.parse('2027-02-03T09:00:00.000Z') }),
+        )]]);
+      },
+    });
+    const refresh = S().refreshAllExternalAnchors();
+    await refreshWaiting;
+    g.window.showOpenFilePicker = async () => { throw new DOMException('Cancelled', 'AbortError'); };
+    eq('#1474 Een geannuleerde kiezer heeft geen resultaat', await S().refreshExternalAnchorsFromChosenFiles(), null);
+    releaseRefresh();
+    const result = await refresh;
+    eq('#1474 De geannuleerde kiezer blokkeert de lopende refresh niet',
+      [result.refreshed, current().sourceVersion], [1, '2027-02-03T09:00:00.000Z']);
   }
 
   if (failures.length) {
