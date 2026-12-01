@@ -1370,6 +1370,8 @@ function isValidPersistedIfcId(value: unknown): value is string {
   return true;
 }
 
+const OBJECT_PROTOTYPE_ACCESSOR = '__proto__';
+
 function stableIfcTaskId(
   stepId: string,
   globalId: string,
@@ -1442,7 +1444,7 @@ function extractTasks(
     const time = ttEntity ? parseTaskTime(ttEntity, hoursPerDay) : createDefaultTaskTime(localTodayIso(), 5);
     if (ttEntity) taskTimeEntities.set(id, ttEntity);
     const fields = ttEntity ? recordedSlotsOf(ttEntity) : [];
-    if (id === '__proto__') Object.defineProperty(recordedFields, id, { value: fields, writable: true, enumerable: true, configurable: true });
+    if (id === OBJECT_PROTOTYPE_ACCESSOR) Object.defineProperty(recordedFields, id, { value: fields, writable: true, enumerable: true, configurable: true });
     else recordedFields[id] = fields;
 
     if (ifcSlotText(te.args[slots.status]) === IFC_TASK_STATUS_RUNNING) runningStatusIds.add(id);
