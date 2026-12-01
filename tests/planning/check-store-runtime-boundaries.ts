@@ -97,7 +97,6 @@ try {
   rmSync(brokenRoot, { recursive: true, force: true });
 }
 
-// 4. Cross-slice veld-mutatie in een slicebestand wordt gemeld (directe write).
 const xmutRoot = fixture({
   'src/state/slices/alphaSlice.ts': [
     'export interface AlphaSlice { alpha: number; doIt: () => void; }',
@@ -119,7 +118,6 @@ try {
   rmSync(xmutRoot, { recursive: true, force: true });
 }
 
-// 5. Dezelfde poort catcht Object.assign op een veld van een andere slice.
 const assignRoot = fixture({
   'src/state/slices/alphaSlice.ts': [
     'export interface AlphaSlice { alpha: number; doIt: () => void; }',
@@ -139,7 +137,6 @@ try {
   rmSync(assignRoot, { recursive: true, force: true });
 }
 
-// 6. Een gedeelde helper buiten src/state/slices mag het veld wel muteren.
 const helperRoot = fixture({
   'src/state/alphaHelper.ts': [
     'export function bumpBeta(s: { beta: number }): void { s.beta = 1; }',

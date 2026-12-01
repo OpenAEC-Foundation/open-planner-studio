@@ -29,6 +29,6 @@ export function replaceBaselines(s: { baselines: Baseline[] }, baselines: Baseli
   s.baselines = baselines;
 }
 
-export function assignRecordedDates(s: { recordedDates: RecordedDatesState | null }, recorded: RecordedDatesState): void {
+export function assignRecordedDates(s: { recordedDates: RecordedDatesState | null }, recorded: RecordedDatesState | null): void {
   s.recordedDates = castDraft(recorded);
 }
