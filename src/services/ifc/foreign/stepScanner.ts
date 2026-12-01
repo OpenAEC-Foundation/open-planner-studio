@@ -367,7 +367,7 @@ export const STEP_INDEX_FIELDS: ReadonlySet<string> = new Set([
   'count', 'entityCount', 'lineEnding', 'danglingRefCount',
   'kind', 'isEntity', 'start', 'end', 'entityStart', 'type', 'id', 'idLabel', 'chunkOf',
   'outStart', 'outEnd', 'outTarget', 'outArg', 'inStart', 'inEnd', 'inSource', 'inArg', 'refsAt', 'refAt',
-  'argCount', 'globalId', 'name', 'templateType', 'workControl', 'propertyText', 'enumValues', 'application',
+  'argCount', 'globalId', 'firstQuotedArgumentStart', 'name', 'templateType', 'workControl', 'propertyText', 'enumValues', 'application',
   'literalText',
   'argTokens', 'tokenText',
 ]);

@@ -57,6 +57,17 @@ const changedIfcx: IfcxDocument = {
     } };
   }),
 };
+const foreignIfcx: IfcxDocument = {
+  ...changedIfcx,
+  header: { ...changedIfcx.header, id: 'urn:voorbeeld:planning:2257' },
+  data: changedIfcx.data.map(entry => entry.path === childEntry.path ? {
+    ...entry, attributes: {
+      ...entry.attributes,
+      [ATTRIBUTE.activity]: { ...entry.attributes[ATTRIBUTE.activity], parent: alternate },
+      [ATTRIBUTE.opsTask]: { ...entry.attributes[ATTRIBUTE.opsTask], parent: aPath },
+    },
+  } : entry),
+};
 
 type Store = Awaited<ReturnType<typeof openInStore>>['store'];
 const stateOf = (store: Store) => store.getState().tasks.map(task => ({
@@ -74,6 +85,7 @@ for (const [name, bytes, flags] of [
   ['hersteld-off.ifc', encode(stepWithBoth), { ifcx: true }],
   ['hersteld-on.ifc', encode(stepWithBoth), both],
   ['hersteld.ifcx', encode(serializeIfcx(changedIfcx)), both],
+  ['hersteld-extern.ifcx', encode(serializeIfcx(foreignIfcx)), both],
 ] as const) {
   await check(`${name}: één melding, dezelfde ouder en GlobalId na beide opslagvormen`, async () => {
     const { store } = await openInStore(bytes, name, flags);
@@ -160,6 +172,13 @@ await check('IFC-merge houdt het vreemde lid in een nest waaruit de taak verdwee
   const prepared = await prepareIfcWrite(buildWriteIFCInput(state, 'merge'), state.ifcSource!);
   const out = new TextDecoder().decode(prepared.bytes);
   assert.ok(out.includes(relation.replace('(#104,#30)', '(#30)')));
+  const index = scanForeignStep(prepared.bytes);
+  const child = index.chunkOf('104');
+  const parents: string[] = [];
+  for (let i = 0; i < index.count; i++) {
+    if (index.type(i) === 'IFCRELNESTS' && index.refsAt(i, 5).includes(child)) parents.push(index.id(index.refAt(i, 4)));
+  }
+  assert.deepEqual(parents, ['100']);
   const back = await openInStore(prepared.bytes, 'bewaarde-ouder.ifc', both);
   assert.deepEqual(stateOf(back.store), stateOf(store));
   assert.equal(notices(back.store).length, 0);

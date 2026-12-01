@@ -510,14 +510,16 @@ function compareSelection(label: string, s: Scanned, read: ImportResult): void {
   const idx = s.index;
   const g = read.ifcGlobalIds ?? {};
   const guids = (prefix: string) => Object.entries(g).filter(([k]) => k.startsWith(prefix)).map(([, v]) => v).sort();
-  const own = (xs: readonly number[]) => xs.map(i => idx.globalId(i) ?? '').filter(x => x !== '').sort();
+  const own = (xs: readonly number[], replacements?: ReadonlyMap<string, string>) =>
+    xs.map(i => replacements?.get(idx.id(i)) ?? idx.globalId(i) ?? '').filter(x => x !== '').sort();
   const got = {
     taken: read.tasks.length, taakGuids: guids('task:'), resources: read.resources.length, resourceGuids: guids('res:'),
     relaties: read.sequences.length, relatieGuids: guids('seq:'), kalenders: 1 + (read.resourceCalendars?.length ?? 0),
     werkplan: g[`wp:${read.project.id}`] ?? '', schema: g[`ws:${read.project.id}`] ?? '',
   };
   const want = {
-    taken: sel.tasks.length, taakGuids: own(sel.tasks), resources: sel.resources.length, resourceGuids: own(sel.resources),
+    taken: sel.tasks.length, taakGuids: own(sel.tasks, read.ifcSource?.stepRepairs?.globalIds),
+    resources: sel.resources.length, resourceGuids: own(sel.resources),
     relaties: sel.sequences.length, relatieGuids: own(sel.sequences), kalenders: Math.max(1, sel.calendars.length),
     werkplan: sel.workPlan >= 0 ? idx.globalId(sel.workPlan) ?? '' : '',
     schema: sel.liveSchedules.length > 0 ? idx.globalId(sel.liveSchedules[0]) ?? '' : '',
