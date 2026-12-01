@@ -1963,7 +1963,8 @@ function extractNesting(
           conflict = { childRef, nests: [{ parent: previousParent, relation: previousNest }] };
           competingNests.set(child, conflict);
         }
-        if (conflict.nests.at(-1)?.relation !== ne.id) conflict.nests.push({ parent: parentId, relation: ne.id });
+        const nests = conflict.nests;
+        if (nests[nests.length - 1].relation !== ne.id) nests.push({ parent: parentId, relation: ne.id });
       }
       child.parentId = parentId;
       if (firstNest === undefined) {
