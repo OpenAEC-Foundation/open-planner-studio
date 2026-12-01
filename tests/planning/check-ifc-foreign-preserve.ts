@@ -44,6 +44,7 @@ import { scanStep, type StepIndex } from '@/services/ifc/foreign/stepScanner';
 import type { Task } from '@/types/task';
 import { classify } from '@/services/ifc/foreign/classify';
 import { slotTableNamed } from '@/services/ifc/ifcSlotTables';
+import { taskSlots } from '@/services/ifc/ifcTaskSlots';
 import { sourceFormWhereUnchanged } from '@/services/ifc/foreign/sourceForm';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { writeIFC } from '@/services/ifc/ifcWriter';
@@ -177,7 +178,7 @@ const OWN_REFUSED: Readonly<Record<string, RegExp>> = {
 /** Wat de lezer naast de planning geeft (de vorm van het bestand) en de store na openen zet (de omzetting is gedaan, de
  *  herkomst van een import): geen planning, en de writer leidt het niet uit het domein af. */
 const READ_ONLY_KEYS: ReadonlySet<string> = new Set([
-  'timeModel', 'milestonesAtDayEnd', 'recordedFields', 'recordedTimesOrigin', 'minuteModelPending', 'importPristine',
+  'timeModel', 'milestonesAtDayEnd', 'recordedFields', 'recordedTimesOrigin', 'minuteModelPending', 'importPristine', 'ifcPlanningRepairs',
 ]);
 const corpus = [
   ...readdirSync(FOREIGN).filter(f => f.endsWith('.ifc')),
@@ -735,7 +736,11 @@ await expectRefusal('twee IfcProject', enc.encode(withLines(baseText, ["#907=IFC
 const LONG_57 = "#57=IFCTASK('urgPb5NfMvjfZ9SFNfwJQl',#6,'Externe bronactiviteit',$,$,'1','Lange omschrijving',$,$,.F.,$,#56,.CONSTRUCTION.);";
 const longWithRepair = await roundTrip('LongDescription op een taak met een dubbele GlobalId',
   enc.encode(replaceLine(withDuplicateGuid(baseText), '#57=', LONG_57)), rewrite);
-if (longWithRepair) eq('LongDescription van #57 blijft bytegelijk', lineOf(longWithRepair.out, '57'), LONG_57);
+if (longWithRepair) {
+  const index = scanStep(longWithRepair.out);
+  const args = index.argTokens(index.chunkOf('57')) ?? [];
+  eq('LongDescription van #57 blijft bytegelijk', args[taskSlots(args).longDescription], "'Lange omschrijving'");
+}
 // BLOKKEERT 4: een hulpentiteit via haar eigenaar (taak → IfcTaskTime, volgorde → IfcLagTime).
 const TASKTIME_56 = "#56=IFCTASKTIME('Externe bronactiviteit Time',.USERDEFINED.,'Extern berekend',.WORKTIME.,'P0Y0M2D','2026-09-01T07:00:00','2026-09-02T07:00:00','2026-09-01T07:00:00','2026-09-02T07:00:00','2026-09-01T07:00:00','2026-09-02T07:00:00','P0Y0M0D','P0Y0M0D',.F.,$,$,$,$,$,$);";
 // Sinds fixronde 3 blijven beide staan (b): de lezer draagt ze niet, de planner wijzigde ze niet.
