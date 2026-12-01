@@ -1817,6 +1817,11 @@ en noem het in je rapport of PR-tekst.
      horizontale positie door, ook als die gelijk bleef, en de opslagactie schrijft dan de getoonde standaardvoorkeuren
      over de afgewezen ruwe waarde. Gezien in de review van #1361 (Sol), in Node nagespeeld vanaf de store-aanroep, niet
      in de browser. — B
+2813. **De kolommen *Werkelijke duur* en *Nivelleringsvertraging* tonen een kaal getal, zonder eenheid.** In
+     `taskColumnRegistry.ts` hebben `task.time.actualDuration` en `task.levelingDelay` `valueKind: 'duration'` maar geen
+     eigen `format`, dus `readonlyColumn`/`editableColumn` vallen terug op `formatScalar`: een waarde van 2,5 dag staat
+     als `2.5`, zonder `d`, zonder het decimaalteken van de taal en zonder de instelling *Duurweergave*. Gezien bij de
+     audit voor #1288, alleen in de code gelezen. Voorstel: dezelfde duurformatter als de kolom *Duur*. — S
 
 ## Kalenders
 

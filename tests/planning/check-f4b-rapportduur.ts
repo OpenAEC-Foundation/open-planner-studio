@@ -28,8 +28,8 @@ const nl: DurationTextFormat = { suffixes: { day: 'd', hour: 'u', minute: 'm' },
 same('dagenmaat met een breuk: "2,5d"', formatMeasuredDurationText({ unit: 'days', days: 2.5 }, 8, nl), '2,5d');
 same('urenmaat: "40u"', formatMeasuredDurationText({ unit: 'hours', minutes: 2400 }, 8, nl), '40u');
 same('urenmaat met minuten: "12u 30m"', formatMeasuredDurationText({ unit: 'hours', minutes: 750 }, 8, nl), '12u 30m');
-same('Duurweergave Altijd dagen (P6/MSP): "5d(40u)"', formatMeasuredDurationText({ unit: 'hours', minutes: 2400 }, 8, { ...nl, display: 'days' }), '5d(40u)');
-same('Duurweergave Altijd uren (P6/MSP): "20u(2,5d)"', formatMeasuredDurationText({ unit: 'days', days: 2.5 }, 8, { ...nl, display: 'hours' }), '20u(2,5d)');
+same('Duurweergave Altijd dagen (P6/MSP): alleen "5d" (#1288)', formatMeasuredDurationText({ unit: 'hours', minutes: 2400 }, 8, { ...nl, display: 'days' }), '5d');
+same('Duurweergave Altijd uren (P6/MSP): alleen "20u" (#1288)', formatMeasuredDurationText({ unit: 'days', days: 2.5 }, 8, { ...nl, display: 'hours' }), '20u');
 same('Duurweergave in de eigen maat: geen haakjes', formatMeasuredDurationText({ unit: 'days', days: 3 }, 8, { ...nl, display: 'days' }), '3d');
 
 S().newProject();
@@ -63,11 +63,11 @@ const ctx: ReportContext = {
 same('rest dagenmaat 2,5 d op 40 %: 1,5 d', remainingMeasure(byId(dag)), { unit: 'days', days: 1.5 });
 same('rest urenmaat 40 u op 25 %: 30 u', remainingMeasure(byId(uur)), { unit: 'hours', minutes: 1800 });
 same('rest als tekst, zoals de tabel', [
-  formatMeasuredDurationText(remainingMeasure(byId(dag)), 1, nl),
-  formatMeasuredDurationText(remainingMeasure(byId(uur)), 1, nl),
-], [formatRemainingDurationText(byId(dag), nl), formatRemainingDurationText(byId(uur), nl)]);
+  formatMeasuredDurationText(remainingMeasure(byId(dag)), 8, nl),
+  formatMeasuredDurationText(remainingMeasure(byId(uur)), 8, nl),
+], [formatRemainingDurationText(byId(dag), 8, nl), formatRemainingDurationText(byId(uur), 8, nl)]);
 same('rest als tekst: "1,5d" en "30u"', [
-  formatRemainingDurationText(byId(dag), nl), formatRemainingDurationText(byId(uur), nl),
+  formatRemainingDurationText(byId(dag), 8, nl), formatRemainingDurationText(byId(uur), 8, nl),
 ], ['1,5d', '30u']);
 same('het getal remainingDays blijft voor tellingen', remainingDays(ctx, byId(dag)), 1.5);
 {

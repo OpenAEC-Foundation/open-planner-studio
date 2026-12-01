@@ -22,8 +22,10 @@ import {
   externalAnchorSideIsCompatible,
   formatExternalLagShort,
   parseExternalLagInput,
+  type ExternalLag,
   type ExternalRelationType,
 } from '@/engine/taskGrid/relationFormat';
+import { useLagShown } from '@/hooks/useDurationMeasure';
 import {
   normalizeRelationTokenSources,
   RELATION_WARNING_KEYS,
@@ -289,18 +291,26 @@ export function RelationCellEditor({
   const editorRef = useRef<HTMLDivElement>(null);
   const queryInputRef = useRef<HTMLInputElement>(null);
   const [position, setPosition] = useState<RelationEditorPosition | null>(null);
-  const [externalLagDrafts, setExternalLagDrafts] = useState<Record<string, string>>(() => {
-    const values: Record<string, string> = {};
+  const lagShown = useLagShown();
+  const [initialExternalLags] = useState<Readonly<Record<string, { text: string; lag: ExternalLag }>>>(() => {
+    const values: Record<string, { text: string; lag: ExternalLag }> = {};
     for (const token of tokens) {
       if (token.kind === 'external') {
-        values[token.relationId ?? token.external.origin.linkId] = formatExternalLagShort(
-          token.external.lag,
-          parseableHourSuffix(tCommon('duration.suffixHour')),
-        );
+        values[token.relationId ?? token.external.origin.linkId] = {
+          text: formatExternalLagShort(
+            token.external.lag,
+            parseableHourSuffix(tCommon('duration.suffixHour')),
+            lagShown.external(ownerTaskId),
+          ),
+          lag: token.external.lag,
+        };
       }
     }
     return values;
   });
+  const [externalLagDrafts, setExternalLagDrafts] = useState<Record<string, string>>(
+    () => Object.fromEntries(Object.entries(initialExternalLags).map(([key, value]) => [key, value.text])),
+  );
   const options = useMemo(
     () => relationTaskOptions(tasks, ownerTaskId, query),
     [ownerTaskId, query, tasks],
@@ -464,7 +474,8 @@ export function RelationCellEditor({
                   const value = event.currentTarget.value;
                   const nextDrafts = { ...externalLagDrafts, [key]: value };
                   setExternalLagDrafts(nextDrafts);
-                  const lag = parseExternalLagInput(value);
+                  const initial = initialExternalLags[key];
+                  const lag = initial && value === initial.text ? initial.lag : parseExternalLagInput(value);
                   onValidityChange(externalDraftsValid(tokens, nextDrafts));
                   if (lag) replaceToken(index, { ...token, external: { ...token.external, lag } });
                 }}

@@ -79,6 +79,7 @@ export interface SplitDragLabel {
   kind: 'gap' | 'work';
   units: number;
   hourMode: boolean;
+  hoursPerDay: number;
 }
 
 export function editableSplitPieces(task: Task, calendar: WorkCalendar, segmentCount: number): SplitPiece[] | null {
@@ -499,6 +500,7 @@ export function useBarDrag({
       if (top !== null) {
         setSplitLabel({
           x, top, kind: split.kind, hourMode: !split.dayZoom && split.axisKind === 'minutes' && split.hoursUnit,
+          hoursPerDay: split.eng.hoursPerDay,
           units: split.axisKind === 'dagslots' ? Math.round((edited / dagslotMinutes(split.eng)) * 100) / 100
             : split.dayZoom ? splitWorkdayUnits(split.pieceStart, edited, split.eng, split.cal)
               : split.unitMinutes > 0 ? Math.round(edited / split.unitMinutes) : 0,

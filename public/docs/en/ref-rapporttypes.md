@@ -16,7 +16,7 @@ Open the *Report* tab (or press Ctrl+P). For the Gantt chart, on the left is a s
 
 **Abbreviations.** *wd* is work days. *TF* is total float, *FF* free float.
 
-**Duration and remaining.** The columns *Rem.* and *Duration* show the duration in the measure of the task, like the table. In the OPS profile a day-measure task shows in d (*2.5d*) and an hour-measure task in h (*40h*). Under the P6 and MSP profiles *Duration* follows the setting *Duration display*. A summary task in the WBS summary shows work days.
+**Duration and remaining.** The columns *Rem.* and *Duration* show the duration in the measure of the task, like the table. In the OPS profile a day-measure task shows in d (*2.5d*) and an hour-measure task in h (*40h*). Under the P6 and MSP profiles *Duration* and *Rem.* follow the setting *Duration display*, as does the lag in the *Schedule health* report. A summary task in the WBS summary shows work days.
 
 ## Paper and orientation
 

@@ -1,6 +1,6 @@
 import type { Task, ConstraintType } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
-import { formatLagShort } from '@/utils/lagFormat';
+import { lagCalendarHoursPerDay } from '@/utils/lagFormat';
 import { originalSequenceId } from '@/engine/scheduler/expandSummaryRelations';
 import { resolveEffectiveLagDays } from '@/engine/scheduler/CPMSolver';
 import { effHoursPerDay, effectiveCalendarOf } from '@/utils/taskDuration';
@@ -41,6 +41,11 @@ export type ProgressExceptionReason =
   | 'forecastStartBeforeStatusDate'
   | 'forecastFinishBeforeStatusDate';
 
+export interface HealthLag {
+  fields: Pick<Sequence, 'lagDays' | 'lagUnit' | 'lagPercent' | 'lagMinutes'>;
+  hoursPerDay: number;
+}
+
 export interface HealthItem {
   taskId?: string;
   sequenceId?: string;
@@ -49,7 +54,7 @@ export interface HealthItem {
   detail: {
     float?: number;
     days?: number;
-    lag?: string;
+    lag?: HealthLag;
     constraintType?: ConstraintType;
     date?: string;
     reason?: ProgressExceptionReason;
@@ -173,6 +178,10 @@ export function computeScheduleHealth(ctx: ReportContext, opts: HealthOptions): 
     const q = byId.get(shown.successorId);
     return { sequenceId: shown.id, wbs: `${p?.wbsCode ?? '?'} → ${q?.wbsCode ?? '?'}`, name: `${p?.name ?? '?'} → ${q?.name ?? '?'}`, detail };
   };
+  const taskCalendarOf = (taskId: string): WorkCalendar | undefined => {
+    const task = byId.get(taskId);
+    return task ? effectiveCalendarOf(task, ctx.calendar, ctx.calendars as WorkCalendar[]) : undefined;
+  };
   const reportedLag = new Set<string>();
   const reportedType = new Set<string>();
   for (const s of relations) {
@@ -187,8 +196,12 @@ export function computeScheduleHealth(ctx: ReportContext, opts: HealthOptions): 
     if (!pred) continue;
     const hpd = effHoursPerDay(effectiveCalendarOf(pred, ctx.calendar, ctx.calendars as WorkCalendar[]));
     const lag = resolveEffectiveLagDays(s, pred, hpd);
-    if (lag < 0) { add('lead', seqItem(s, { lag: formatLagShort(s), days: lag })); reportedLag.add(orig); }
-    else if (lag > opts.lagDays) { add('longLag', seqItem(s, { lag: formatLagShort(s), days: lag })); reportedLag.add(orig); }
+    const healthLag = (): HealthLag => ({
+      fields: { lagDays: s.lagDays, lagUnit: s.lagUnit, lagPercent: s.lagPercent, lagMinutes: s.lagMinutes },
+      hoursPerDay: lagCalendarHoursPerDay(s, ctx.solveOptions?.schedulingOptions.lagCalendar, ctx.calendar, taskCalendarOf),
+    });
+    if (lag < 0) { add('lead', seqItem(s, { lag: healthLag(), days: lag })); reportedLag.add(orig); }
+    else if (lag > opts.lagDays) { add('longLag', seqItem(s, { lag: healthLag(), days: lag })); reportedLag.add(orig); }
   }
 
   if (cpm) {

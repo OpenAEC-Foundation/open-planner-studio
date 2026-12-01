@@ -86,18 +86,15 @@ export function taskMeasuredDuration(task: Task): MeasuredDuration {
 }
 
 export function formatMeasuredDurationText(duration: MeasuredDuration, hoursPerDay: number, fmt?: DurationTextFormat): string {
-  const suffixes = suffixesOf(fmt);
-  const minutes = duration.unit === 'hours' ? duration.minutes : duration.days * hoursPerDay * 60;
-  const native = duration.unit === 'days'
-    ? formatWorkDaysText(duration.days, fmt)
-    : hoursText(minutes, hoursPerDay, suffixes);
-
   const display = fmt?.display ?? 'auto';
-  if (display === 'auto' || display === duration.unit) return native;
-  const converted = display === 'days'
-    ? formatWorkDaysText(hoursPerDay > 0 ? minutes / (hoursPerDay * 60) : NaN, fmt)
-    : hoursText(minutes, hoursPerDay, suffixes);
-  return `${converted}(${native})`;
+  const shownUnit = display === 'auto' ? duration.unit : display;
+  if (shownUnit === 'days') {
+    return formatWorkDaysText(duration.unit === 'days'
+      ? duration.days
+      : hoursPerDay > 0 ? duration.minutes / (hoursPerDay * 60) : NaN, fmt);
+  }
+  const minutes = duration.unit === 'hours' ? duration.minutes : duration.days * hoursPerDay * 60;
+  return hoursText(minutes, hoursPerDay, suffixesOf(fmt));
 }
 
 export function remainingTaskMinutes(task: Task): number {
@@ -106,8 +103,8 @@ export function remainingTaskMinutes(task: Task): number {
     ?? Math.round((task.time.durationMinutes ?? 0) * (1 - task.time.completion)));
 }
 
-export function formatRemainingDurationText(task: Task, fmt?: DurationTextFormat): string {
-  return formatMeasuredDurationText(remainingTaskMeasure(task), 1, { ...fmt, display: 'auto' });
+export function formatRemainingDurationText(task: Task, hoursPerDay: number, fmt?: DurationTextFormat): string {
+  return formatMeasuredDurationText(remainingTaskMeasure(task), durationHoursPerDay(task, hoursPerDay), fmt);
 }
 
 export function remainingTaskMeasure(task: Task): MeasuredDuration {
@@ -125,3 +122,12 @@ export function formatTaskDurationDisplay(
   return formatTaskDurationText(task, effHoursPerDay(cal), { display, suffixes, locale });
 }
 
+export function shownSplitUnits(
+  units: number,
+  hourMode: boolean,
+  hoursPerDay: number,
+  display: DurationDisplay,
+): { hours: boolean; count: number } {
+  if (!hourMode || display !== 'days' || !(hoursPerDay > 0)) return { hours: hourMode, count: units };
+  return { hours: false, count: Math.round((units / hoursPerDay) * 100) / 100 };
+}

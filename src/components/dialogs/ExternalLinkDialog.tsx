@@ -6,7 +6,8 @@ import { Dialog, DialogHelpButton } from '@/components/common/Dialog';
 import type { ExternalLink } from '@/types/task';
 import { externalSourceSide, sourceAnchorDate } from '@/engine/externalLinks';
 import type { ExternalSourceRead } from '@/state/externalSource';
-import { formatExternalLagShort, parseExternalLagInput } from '@/engine/taskGrid/relationFormat';
+import { externalLagOf, formatExternalLagShort, parseExternalLagInput } from '@/engine/taskGrid/relationFormat';
+import { useLagShown } from '@/hooks/useDurationMeasure';
 import { effectiveCalendarOf } from '@/utils/taskDuration';
 import { isHourModeCalendar } from '@/types/calendar';
 import { parseableHourSuffix } from '@/utils/durationFormat';
@@ -149,9 +150,13 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
 
   const [direction, setDirection] = useState<Direction>(existing?.direction ?? 'predecessor');
   const [relType, setRelType] = useState<RelType>(existing?.relType ?? 'FS');
-  const [lag, setLag] = useState<string>(
-    existing ? formatExternalLagShort(existing, parseableHourSuffix(tCommon('duration.suffixHour'))) : '0d',
+  const lagShown = useLagShown();
+  const [initialLagText] = useState<string>(
+    () => (existing
+      ? formatExternalLagShort(existing, parseableHourSuffix(tCommon('duration.suffixHour')), lagShown.external(taskId))
+      : '0d'),
   );
+  const [lag, setLag] = useState<string>(initialLagText);
   const existingRecentPath = existing?.sourceRef.filePath
     && recent.some(file => file.path === existing.sourceRef.filePath);
   const [manual, setManual] = useState<boolean>(() => !existingRecentPath && !(siteMode && existing?.sourceRef.siteFileId));
@@ -281,7 +286,7 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
   // start; voor een externe opvolger de laatst toelaatbare datum van de brontaak.
   const anchorPreview = srcTask ? sourceAnchorDate({ direction, relType }, srcTask, source ?? undefined) : manualAnchor;
 
-  const parsedLag = parseExternalLagInput(lag);
+  const parsedLag = existing && lag === initialLagText ? externalLagOf(existing) : parseExternalLagInput(lag);
   const originalSide = existing ? externalSourceSide(existing.direction, existing.relType) : null;
   const sideChanged = originalSide !== null && originalSide !== externalSourceSide(direction, relType);
   const manualIdentityChanged = !!existing

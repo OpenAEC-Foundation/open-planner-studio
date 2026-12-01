@@ -1,5 +1,5 @@
 import type { MeasuredDuration } from '@/utils/taskDuration';
-import { type ReportContext, isNearCritical, activityTasks, progressState, remainingDays, remainingMeasure, taskFinish, taskStart } from './reportCommon';
+import { type ReportContext, isNearCritical, activityTasks, progressState, remainingDays, remainingMeasure, taskHoursPerDay, taskFinish, taskStart } from './reportCommon';
 
 export interface CriticalRow {
   taskId: string;
@@ -9,6 +9,7 @@ export interface CriticalRow {
   finish: string;
   remainingDays: number;
   remaining: MeasuredDuration;
+  hoursPerDay: number;
   totalFloat: number;
   freeFloat: number;
   floatPath?: number;
@@ -43,6 +44,7 @@ export function computeCriticalReport(ctx: ReportContext, opts: CriticalReportOp
       finish: taskFinish(t),
       remainingDays: remainingDays(ctx, t),
       remaining: remainingMeasure(t),
+      hoursPerDay: taskHoursPerDay(ctx, t),
       totalFloat: t.time.totalFloat,
       freeFloat: t.time.freeFloat,
       floatPath: t.time.floatPath,

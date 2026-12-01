@@ -32,6 +32,7 @@ export interface SplitGestureState {
   atIso: string;
   gapUnits: number;
   hourMode: boolean;
+  hoursPerDay: number;
   dragging: boolean;
 }
 
@@ -155,14 +156,14 @@ export function useSplitGesture({
     if (!hit || !bar) { setState(null); return false; }
     const position = splitPositionFor(hit.task, x);
     if (!position) { setState(null); return false; }
-    const { axisKind, hoursUnit, at } = position;
+    const { axisKind, hoursUnit, at, eng } = position;
     setState({
       taskId: hit.task.id,
       anchorX: axis.dateToX(at),
       currentX: axis.dateToX(at),
       top: bar.top, bottom: bar.bottom,
       atIso: atIsoOf(at, axisKind),
-      gapUnits: 0, hourMode: !dayZoom && axisKind === 'minutes' && hoursUnit, dragging: false,
+      gapUnits: 0, hourMode: !dayZoom && axisKind === 'minutes' && hoursUnit, hoursPerDay: eng.hoursPerDay, dragging: false,
     });
     return true;
   }, [canvasRef, rendererRef, axis, splitPositionFor, atIsoOf, dayZoom]);
@@ -188,7 +189,7 @@ export function useSplitGesture({
       anchorX: axis.dateToX(at), currentX: axis.dateToX(at),
       top: bar.top, bottom: bar.bottom,
       atIso: atIsoOf(at, axisKind),
-      gapUnits: 0, hourMode: !dayZoom && axisKind === 'minutes' && hoursUnit, dragging: true,
+      gapUnits: 0, hourMode: !dayZoom && axisKind === 'minutes' && hoursUnit, hoursPerDay: eng.hoursPerDay, dragging: true,
     });
     return true;
   }, [canvasRef, rendererRef, axis, getTask, splitPositionFor, atIsoOf, dayZoom]);

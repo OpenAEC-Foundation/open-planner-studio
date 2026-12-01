@@ -1,12 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Sequence } from '@/types/sequence';
 import { formatLagShort, parseLagInput } from '@/utils/lagFormat';
 import { parseableHourSuffix } from '@/utils/durationFormat';
-
-function lagSignature(seq: Sequence): string {
-  return [seq.lagDays, seq.lagUnit ?? '', seq.lagPercent ?? '', seq.lagMinutes ?? ''].join('|');
-}
+import { useLagShown } from '@/hooks/useDurationMeasure';
 
 export function SequenceLagInput({ seq, title, className, onCommit, onDraftChange }: {
   seq: Sequence;
@@ -17,21 +14,21 @@ export function SequenceLagInput({ seq, title, className, onCommit, onDraftChang
 }) {
   const { t } = useTranslation('common');
   const hourSuffix = parseableHourSuffix(t('duration.suffixHour'));
-  const [val, setVal] = useState(formatLagShort(seq, hourSuffix));
-  const signature = lagSignature(seq);
-  const formattedLagRef = useRef(formatLagShort(seq, hourSuffix));
-  formattedLagRef.current = formatLagShort(seq, hourSuffix);
+  const shown = useLagShown().internal(seq);
+  const shownText = formatLagShort(seq, hourSuffix, shown);
+  const [val, setVal] = useState(shownText);
   useEffect(() => {
-    setVal(formattedLagRef.current);
-  }, [signature, hourSuffix]);
+    setVal(shownText);
+  }, [shownText]);
   const invalid = val !== '' && parseLagInput(val) === null;
   const commit = () => {
+    if (val === shownText) return;
     const parsed = parseLagInput(val);
     if (parsed) {
       onCommit(parsed);
-      setVal(formatLagShort(parsed, hourSuffix));
+      setVal(formatLagShort(parsed, hourSuffix, shown));
     } else {
-      setVal(formatLagShort(seq, hourSuffix));
+      setVal(shownText);
     }
   };
   return (
@@ -43,7 +40,9 @@ export function SequenceLagInput({ seq, title, className, onCommit, onDraftChang
       onChange={e => {
         const next = e.target.value;
         setVal(next);
-        const parsed = parseLagInput(next);
+        const parsed = next === shownText
+          ? { lagDays: seq.lagDays, lagUnit: seq.lagUnit, lagPercent: seq.lagPercent, lagMinutes: seq.lagMinutes }
+          : parseLagInput(next);
         if (parsed) onDraftChange?.(parsed);
       }}
       onBlur={commit}
