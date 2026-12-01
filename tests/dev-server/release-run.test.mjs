@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DroogStop, ReleaseStop, ReleaseTaak, slotregel } from '../../scripts/release/uitkomst.mjs';
-import { BEGIN, EIND, inWeekendstop, volgRun, verslagTekst } from '../../scripts/release/github.mjs';
+import { BEGIN, EIND, inWeekendstop, volgRun, verslagTekst, wachtOpReview } from '../../scripts/release/github.mjs';
 import {
   ciCheck, controleerOrigin, gewijzigdePaden, isAfgeschreven, kiesKandidaat, lever, vervolgRun, originTags, release, teksten, vergelijk, vervangBlok, wachtOpReparatie, website, websiteBlokkenLive, zetCijfers,
 } from '../../scripts/release/stappen.mjs';
@@ -467,4 +467,21 @@ test('claude -p: Opus 5.5 high, zonder vragen, met alleen de genoemde tools', ()
   assert.equal(waarde('--permission-mode'), 'dontAsk');
   assert.equal(waarde('--tools'), 'Read,Bash');
   assert.deepEqual(args.slice(args.indexOf('--allowedTools') + 1, args.indexOf('--strict-mcp-config')), ['Read', 'Bash(git log:*)']);
+});
+
+test('release-PR: wacht op een groene review en stopt bij een nee', () => {
+  const status = staten => {
+    let i = 0;
+    return [[/commits\/h{40}\/status/, () => ({ statuses: [{ context: 'build', state: 'success' }, ...staten[Math.min(i++, staten.length - 1)]] })]];
+  };
+  const head = 'h'.repeat(40);
+  const groen = nep({ gh: status([[], [{ context: 'review', state: 'pending' }], [{ context: 'review', state: 'error' }], [{ context: 'review', state: 'success' }]]) });
+  assert.equal(wachtOpReview(groen.ctx, { sha: head, label: 'PR #1' }).state, 'success');
+  assert.equal(groen.spoor.gh.length, 4);
+  const nee = nep({ gh: status([[{ context: 'review', state: 'failure', description: 'Round 1: 2 to fix' }]]) });
+  assert.throws(() => wachtOpReview(nee.ctx, { sha: head, label: 'PR #1' }),
+    err => err instanceof ReleaseStop && err.code === 'review-nee' && /2 to fix/.test(err.message));
+  const vast = nep({ gh: status([[{ context: 'review', state: 'error', description: 'The review run failed; it will not retry' }]]) });
+  assert.throws(() => wachtOpReview(vast.ctx, { sha: head, label: 'PR #1' }),
+    err => err instanceof ReleaseStop && err.code === 'wacht-te-lang' && /will not retry/.test(err.message));
 });
