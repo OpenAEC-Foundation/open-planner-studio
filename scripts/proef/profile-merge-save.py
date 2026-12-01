@@ -52,7 +52,9 @@ metadata.write_text(json.dumps(datasets))
 
 merge = "src/services/ifc/foreign/mergeWriter.ts"
 stage(merge, "source_scan", "  const index = scanForeignStep(source.bytes);\n  const cls = classify(index);\n",
-      "  if (source.opened && planningCanon(input) === planningCanon(source.opened)) {\n")
+      "  if (source.opened && sameWrittenPlanning(input, source.opened)) {\n")
+stage(merge, "source_equivalence", "  if (source.opened && sameWrittenPlanning(input, source.opened)) {\n",
+      "  const writtenAt = new Date();\n")
 stage(merge, "source_read", "  const scan = foreignScanFrom(index, cls, source.bytes);\n",
       "  const pristine = await pristineFromScan(scan, source.bytes, (source.opened ?? input).project);\n", True)
 stage(merge, "writer_O0", "  const built0 = buildLines(pristine, ",
@@ -69,6 +71,7 @@ stage(merge, "merge_validation", "    actual = validateMergeOutput(index, cls, s
       "    if (actual.problems.length)")
 stage(merge, "output_read", "    outputScan = foreignScanFrom(actual.index, actual.classification, bytes);\n",
       "    wanted = openMergePlanning(input, 'domein');\n", True)
+stage(merge, "reopened_canon", "  if (planningCanon(wanted) !== planningCanon(shown)) {\n", "  const slotProblem =")
 stage(merge, "own_output", "  const problem = own ? ownOutputProblem(", "  if (problem) throw new MergeNeedsPhase2Error([{ kind: 'eigen-uitvoer'")
 stage(merge, "metadata", "    const writerLines = new Set(outLines.map(", "    return { bytes: actual.bytes, sha256: next.sha256,")
 

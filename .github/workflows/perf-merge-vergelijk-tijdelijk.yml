@@ -6,6 +6,7 @@ on:
     paths:
       - .github/workflows/perf-merge-vergelijk-tijdelijk.yml
       - scripts/proef/compare-merge-save.py
+      - src/services/ifc/foreign/planningCanon.ts
 
 permissions:
   contents: read
