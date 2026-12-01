@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
+const root = process.cwd();
+const work = join(process.env.RUNNER_TEMP, 'ops-2257');
+mkdirSync(work, { recursive: true });
+const out = resolve(process.argv[process.argv.indexOf('--out') + 1]);
+const base = '8af68ce490ce9899d2c69d82710757dc1412b64d';
+const machine = '2affa0bab601443f1a8d649c705c52224ee16183';
+const run = (bin, args, cwd = root) => execFileSync(bin, args, { cwd, stdio: 'inherit' });
+const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+const head = git('rev-parse', 'HEAD');
+assert.equal(process.env.PERF_BASE_REVISION, base);
+const evidence = { base, head, machine, replays: [], opening: [] };
+const journal = () => writeFileSync(out, JSON.stringify(evidence, null, 2));
+const machineFiles = ['artefacten.ts', 'kern.ts', 'run.ts'];
+const machineDir = join(root, 'scripts', 'testmachine-804');
+run('git', ['fetch', '--no-tags', 'origin', 'refs/pull/1445/head']);
+mkdirSync(machineDir, { recursive: true });
+for (const name of machineFiles) {
+  writeFileSync(join(machineDir, name), git('show', `${machine}:scripts/testmachine-804/${name}`) + '\n');
+}
+for (const [seed, round] of [[101, 49], [102, 73], [103, 42]]) {
+  const result = join(work, `machine-${seed}`);
+  const command = spawnSync(process.execPath, ['scripts/run-ts.mjs', 'scripts/testmachine-804/run.ts',
+    '--seed', String(seed), '--rounds', String(round + 1), '--flags', 'on', '--out', result], { cwd: root, stdio: 'inherit' });
+  const rows = readFileSync(join(result, 'runs.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
+  const replay = rows.find(row => row.round === round);
+  const duplicateFixture = rows.filter(row => row.start.label.endsWith('dubbele-globalids.ifc'));
+  evidence.replays.push({ seed, exit: command.status, replay, duplicateFixture });
+  journal();
+  console.log('2257 testmachine', JSON.stringify({ seed, round, status: replay?.status, fixture: replay?.start.label,
+    ifcxOk: replay?.ifcxOk, ifcxError: replay?.ifcxError, ifcOk: replay?.exportOk }));
+}
+
+const node = process.execPath;
+const baseDir = join(work, 'basis');
+run('git', ['worktree', 'add', '--detach', baseDir, base]);
+assert.deepEqual(readFileSync(join(baseDir, 'package-lock.json')), readFileSync(join(root, 'package-lock.json')));
+symlinkSync(join(root, 'node_modules'), join(baseDir, 'node_modules'), 'dir');
+run('npx', ['--no-install', 'playwright', 'install', '--with-deps', '--only-shell', 'chromium']);
+process.env.VITE_OPS_BENCH_BRIDGE = '1';
+process.env.NODE_OPTIONS = '--max-old-space-size=6144';
+const builds = { base: join(work, 'dist-base'), head: join(work, 'dist-head') };
+for (const [side, checkout] of [['base', baseDir], ['head', root]]) {
+  run('npx', ['--no-install', 'vite', 'build', '--outDir', builds[side], '--emptyOutDir', '--logLevel', 'warn'], checkout);
+}
+const sizes = '1000,5000,10000,20000,50000';
+const dataset = join(work, 'dataset');
+run(node, ['scripts/run-ts.mjs', 'scripts/measure-large-plans-data.ts', '--out', dataset, '--sizes', sizes, '--repeats', '1']);
+const hash = data => createHash('sha256').update(data).digest('hex');
+evidence.datasets = JSON.parse(readFileSync(join(dataset, 'datasets.json'), 'utf8')).datasets.map(({ size, file, fileBytes }) => ({
+  size, fileBytes, sha256: hash(readFileSync(join(dataset, file))),
+}));
+const skip = 'interaction,f5,level,save,saveAs,autosave,recovery';
+for (let sample = 0; sample < 5; sample++) {
+  for (const flags of sample % 2 === 0 ? ['off', 'on'] : ['on', 'off']) {
+    for (const side of sample % 2 === 0 ? ['base', 'head'] : ['head', 'base']) {
+      const output = join(work, `open-${sample}-${flags}-${side}.json`);
+      run(node, ['scripts/measure-large-plans.mjs', '--sizes', sizes, '--repeats', '1', '--out', output,
+        '--dist', builds[side], '--dataset-dir', dataset, '--flags', flags === 'on' ? 'ifcForeignContent,ifcx' : '',
+        '--skip', skip, '--step-timeout-s', '50']);
+      const result = JSON.parse(readFileSync(output, 'utf8'));
+      for (const row of result.results) {
+        const open = row.runs[0]?.phases.open;
+        assert.ok(open?.ok);
+        assert.ok(Number.isFinite(open.ms) && Number.isFinite(open.storeMs));
+        evidence.opening.push({ sample, flags, side, size: row.size, ms: open.ms, storeMs: open.storeMs });
+      }
+      journal();
+    }
+  }
+}
+for (const { replay } of evidence.replays) {
+  assert.ok(replay?.start.label.endsWith('dubbele-globalids.ifc'));
+  assert.equal(replay.status, 'ok');
+  assert.equal(replay.ifcxOk, true);
+  assert.equal(replay.heropenIfcxOk, true);
+}
