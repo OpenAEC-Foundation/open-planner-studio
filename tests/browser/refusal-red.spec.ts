@@ -172,4 +172,31 @@ test('plakken over een alleen-lezen cel en de relatiekolom: de taak staat bij "N
   await expect(refusal).toContainText('Not applied for: Afwerking.');
   await expect(refusal).not.toContainText('Not changed');
   expect(await page.evaluate((id) => window.__OPS__!.store.getState().sequences.filter(s => s.successorId === id).length, c)).toBe(1);
+
+  const before = await page.evaluate(id => {
+    const store = window.__OPS__!.store;
+    const s = store.getState();
+    const crew = s.addResource({ name: 'Ploeg', type: 'LABOR', description: '', maxUnits: 1 });
+    s.assignResource(id, crew, 1);
+    const task = store.getState().tasks.find(task => task.id === id)!;
+    s.updateTask(id, { time: { ...task.time, durationType: 'ELAPSEDTIME' } });
+    s.runCPM();
+    s.setUI({ showTaskTypes: true });
+    store.setState(state => { state.ui.notifications = []; });
+    const columns = s.taskGridSurfaces['full-task-grid'].columns.filter(col => col.id === 'task.name');
+    s.commitTaskGridColumns('full-task-grid', 'Restwerkkolom voor browsertest', [
+      ...columns, { id: 'assignment.remainingWork' as (typeof columns)[number]['id'], width: 240, pinned: false },
+    ]);
+    return store.getState().assignments.find(assignment => assignment.taskId === id)?.remainingWorkMinutes ?? null;
+  }, c);
+  await expect(cell(c, 'assignment.remainingWork')).toBeVisible();
+  await page.evaluate(() => navigator.clipboard.writeText('Afwerking gewijzigd\tPloeg: 10'));
+  await cell(c, 'task.name').click();
+  await page.keyboard.press('Control+V');
+  await expect(cell(c, 'task.name')).toContainText('Afwerking gewijzigd');
+  await expect(refusal).toHaveCount(1);
+  await expect(refusal).toHaveClass(/toast-error/);
+  await expect(refusal).toContainText('Not applied for: Afwerking gewijzigd.');
+  expect(await page.evaluate(id => window.__OPS__!.store.getState().assignments
+    .find(assignment => assignment.taskId === id)?.remainingWorkMinutes ?? null, c)).toBe(before);
 });

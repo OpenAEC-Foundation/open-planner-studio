@@ -189,6 +189,11 @@ export function planTaskGridPaste(
   if (!target.ok) return target;
   const sourceRows = parsed.value.length;
   const sourceColumns = parsed.value[0]?.length ?? 0;
+  const calendarOffset = target.value.columns.findIndex(id => id === 'task.calendarId');
+  const calendarDescriptor = calendarOffset >= 0
+    && target.value.columns.some(id => id === 'task.time.scheduleDuration')
+    ? environment.descriptors.get(target.value.columns[calendarOffset])
+    : undefined;
   const writes: GridWriteIntent[] = [];
   const byTarget = new Map<string, unknown>();
   let skippedReadOnlyCount = 0;
@@ -197,10 +202,19 @@ export function planTaskGridPaste(
   for (let rowOffset = 0; rowOffset < target.value.rows.length; rowOffset++) {
     const rowKey = target.value.rows[rowOffset];
     const task = environment.rowIndex.taskByRowKey.get(rowKey)!.task;
+    const sourceRow = parsed.value[rowOffset % sourceRows];
+    const calendar = calendarDescriptor?.available(environment.context)
+      ? calendarDescriptor.parse?.(sourceRow[calendarOffset % sourceColumns], task, environment.context)
+      : undefined;
+    const durationTask = calendar?.ok
+      && (typeof calendar.value === 'string' || calendar.value === undefined)
+      && calendar.value !== task.calendarId
+      ? { ...task, calendarId: calendar.value }
+      : task;
     for (let columnOffset = 0; columnOffset < target.value.columns.length; columnOffset++) {
       const columnId = target.value.columns[columnOffset];
       const cell = { rowKey, columnId };
-      const source = parsed.value[rowOffset % sourceRows][columnOffset % sourceColumns];
+      const source = sourceRow[columnOffset % sourceColumns];
       const descriptor = environment.descriptors.get(columnId);
       if (!descriptor || !descriptor.available(environment.context)) {
         return { ok: false, errors: [error('plannerNotAvailable', source, cell, task.id)] };
@@ -211,7 +225,8 @@ export function planTaskGridPaste(
         return { ok: false, errors: [error('readOnly', source, cell, task.id)] };
       }
       const parsedValue = parseGridEditorText(
-        descriptor, source, task, environment.context, environment.dateNotation, environment.booleanLabels,
+        descriptor, source, columnId === 'task.time.scheduleDuration' ? durationTask : task,
+        environment.context, environment.dateNotation, environment.booleanLabels,
       );
       if (!parsedValue.ok) {
         const first = parsedValue.errors[0] ?? error('invalid', source);

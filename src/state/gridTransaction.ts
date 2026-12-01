@@ -823,6 +823,7 @@ function prepareGridWrites(
       if (current) current.push(assignment);
       else draftAssignmentsByTaskId.set(assignment.taskId, [assignment]);
     }
+    const assignmentContext = { ...runtime.context, assignmentsByTaskId: draftAssignmentsByTaskId };
     const assignmentApplyIndexes: TaskAssignmentApplyIndexes = {
       assignmentsByTaskId: draftAssignmentsByTaskId,
       assignmentsById: new Map(draft.assignments.map(assignment => [assignment.id, assignment] as const)),
@@ -867,6 +868,18 @@ function prepareGridWrites(
           assignmentValidationTaskIds.add(write.taskId);
         }
       } else if (write.kind === 'assignment-set') {
+        const task = draftTasksById.get(write.taskId);
+        const descriptor = runtime.descriptors.get(write.columnId);
+        if (write.columnId === 'assignment.remainingWork' && task
+          && typeof descriptor?.readOnly === 'function' && descriptor.readOnly(task, assignmentContext)) {
+          if (skipReadOnlyCells) {
+            skippedReadOnlyFromTransaction++;
+            skippedReadOnlyTaskIds.add(write.taskId);
+          } else {
+            errors.push(validationError(readOnlyValidationCode(descriptor, task, assignmentContext), write, write.tokens));
+          }
+          continue;
+        }
         wroteTaskIds.add(write.taskId);
         assignmentValidationTaskIds.add(write.taskId);
         const applied = applyAssignmentSet(

@@ -24,11 +24,10 @@ eigenschappen van elke toewijzing komen uit de huidige toewijzing en niet uit de
   is, slaat ze over. Reden: een toewijzing die de planner niet aanraakte, krijgt anders haar afgeleide getal als
   vastgelegd werk. `check-work-rule-store.ts` (o2 en o3) toetst dat een toewijzing op haar getoonde waarde geen eigen
   restwerk krijgt. Een uitgevoerde werkbewerking zet `taskTypesVisible`.
-- Dat werkdeel draait alleen met een momentopname van de driehoek. Valt de taak buiten de werkregel
-  (`workRuleApplies`: samenvattingstaak, mijlpaal, hangmat of kalendertijd), dan geeft `captureTriangle` er geen en
-  slaat `applyAssignmentSet` de hele werkregelstap over (`settleAssignmentPlan` en de werkbewerking). Bij een taak in
-  kalendertijd komt een write in *Resterend werk* zo ver: de waarde valt weg zonder fout en zonder melding, terwijl de
-  andere writes van dezelfde plakactie gelden (knownbug 2485).
+- Voor *Resterend werk* toetst de transactie dezelfde schrijfbaarheid als de editor, met de taak en
+  toewijzingen na de eerdere writes op de transactiekopie. Buiten `workRuleApplies` (samenvatting, mijlpaal,
+  hangmat of kalendertijd) of zonder werktoewijzing slaat Ctrl+V de cel over en meldt dit (ADR 0443).
+  Een bewerking zonder overslaan wordt geweigerd.
 - Verandert de duur door de toewijzingen, dan volgt dezelfde nazorg als bij een duurbewerking
   (`settleDurationAftermath`, met het werk en de `finishBasis` van vóór het plan) en `markDateMutation`.
 - Na alle writes valideert de transactie de uiteindelijke toewijzingen nog eens met `planTaskAssignmentSet`, voor elke
