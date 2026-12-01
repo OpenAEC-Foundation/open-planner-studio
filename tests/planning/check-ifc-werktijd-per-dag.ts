@@ -274,6 +274,13 @@ for (const layout of [9, 8] as const) {
     ['2026-09-30T08:00:00.000Z', '2026-10-01T09:00:00.000Z']);
   same(`§5f ${L} de laatste werkdag telt volledig door tot na de kalenderhorizon`,
     seasonEngine.measuredWorkdaysBetween(new Date('2027-03-31'), new Date('2027-04-04')), 1);
+  const seasonOutput = dropOpsCalendarPset(write(seizoen));
+  same(`§5f ${L} na schrijven staan alleen de twee seizoenregels onder WorkingTimes`,
+    workingTimes(seasonOutput).map(rule => rule.dates),
+    ["'2026-04-01','2026-09-30'", "'2026-10-01','2027-03-31'"]);
+  const reopenedSeason = readIFC(seasonOutput).calendar;
+  same(`§5f ${L} IFC zonder OPS-pset blijft seizoensgebonden`,
+    ['2026-03-31', '2026-09-30', '2026-10-01', '2027-04-01'].map(day => minutesOn(reopenedSeason, day)), [0, 540, 540, 0]);
   const eenWeek = read([[[1, 2, 3, 4, 5], [['08:00', '16:00']], ['2026-01-01', '2027-12-31']]]);
   same(`§5f2 ${L} één patroon met twee grenzen geldt alleen binnen die grenzen`,
     ['2025-12-31', '2026-01-01', '2027-12-31', '2028-01-03'].map(day => minutesOn(eenWeek, day)), [0, 480, 480, 0]);
@@ -333,6 +340,12 @@ for (const layout of [9, 8] as const) {
     engine.addWorkMinutesChecked(day('2028-06-10T10:00Z'), 120).capped, true);
   same('Na de laatste werkdag kapt de dagenloop af',
     engine.addMeasuredWorkdaysChecked(day('2028-06-10T10:00Z'), 1).capped, true);
+  same('Voor de eerste werkdag kappen uren, dagenmaat en werkdagenverschuiving af',
+    [
+      engine.subtractWorkMinutesChecked(day('2026-06-13T10:00Z'), 180).capped,
+      engine.subtractMeasuredWorkdaysChecked(day('2026-06-13T10:00Z'), 1).capped,
+      engine.addWorkingDaysSignedChecked(day('2026-06-13'), -1).capped,
+    ], [true, true, true]);
   const placed = workPlacement(engine, { start: day('2026-06-13T11:00Z'), measure: 'minutes', duration: 300 });
   same('Werkplaatsing springt over het datumgat en boekt geen overblijvende minuten op de laatste dag',
     placed.days.map(({ iso, minutes }) => [iso, minutes]), [['2026-06-13', 60], ['2028-06-10', 120]]);

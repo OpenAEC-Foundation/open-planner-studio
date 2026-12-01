@@ -366,11 +366,11 @@ export class CalendarEngine {
   }
 
   addWorkingDaysSigned(date: Date, n: number): Date {
+    if (this.bounded.length > 0) return this.addWorkingDaysSignedChecked(date, n).date;
     let current = this.nextWorkDay(new Date(date.getTime()));
     if (n === 0) return current;
     const step = n > 0 ? 1 : -1;
     let remaining = Math.abs(n);
-    if (this.bounded.length > 0) return this.boundedWorkday(addCalendarDays(current, step), Math.ceil(remaining), step) ?? current;
     const fastOffset = this.offsetOfNthWorkday(current, remaining, step);
     if (fastOffset !== null) return addCalendarDays(current, step * fastOffset);
     let guard = 0;
@@ -380,6 +380,15 @@ export class CalendarEngine {
       if (++guard > CalendarEngine.MAX_DAYS) break;
     }
     return current;
+  }
+
+  addWorkingDaysSignedChecked(date: Date, n: number): { date: Date; capped: boolean } {
+    if (this.bounded.length === 0) return { date: this.addWorkingDaysSigned(date, n), capped: false };
+    const current = this.nextWorkDay(date);
+    if (n === 0) return { date: current, capped: false };
+    const step = n > 0 ? 1 : -1;
+    const shifted = this.boundedWorkday(addCalendarDays(current, step), Math.ceil(Math.abs(n)), step);
+    return shifted ? { date: shifted, capped: false } : { date: current, capped: true };
   }
 
   private offsetOfNthWorkday(from: Date, remaining: number, dir: 1 | -1): number | null {
@@ -674,7 +683,7 @@ export class CalendarEngine {
       }
       if (++steps > CalendarEngine.MAX_DAYS) break;
     }
-    if (status) status.capped = remaining > 0;
+    if (status) status.capped = remaining > 0 || minutes > CalendarEngine.MAX_MINUTES;
     return new Date(curMs);
   }
 
@@ -682,7 +691,13 @@ export class CalendarEngine {
     return this.subtractPhysicalWorkMinutes(endInstant, minutes);
   }
 
-  private subtractPhysicalWorkMinutes(endInstant: Date, minutes: number): Date {
+  subtractWorkMinutesChecked(endInstant: Date, minutes: number): { date: Date; capped: boolean } {
+    const result = { date: endInstant, capped: false };
+    result.date = this.subtractPhysicalWorkMinutes(endInstant, minutes, result);
+    return result;
+  }
+
+  private subtractPhysicalWorkMinutes(endInstant: Date, minutes: number, status?: { capped: boolean }): Date {
     let remaining = CalendarEngine.walkMs(minutes);
     if (minutes <= 0 || remaining === 0) return new Date(endInstant.getTime());
     let curMs = this.prevWorkInstant(endInstant).getTime();
@@ -700,6 +715,7 @@ export class CalendarEngine {
       }
       if (++steps > CalendarEngine.MAX_DAYS) break;
     }
+    if (status) status.capped = remaining > 0 || minutes > CalendarEngine.MAX_MINUTES;
     return new Date(curMs);
   }
 
@@ -919,22 +935,26 @@ export class CalendarEngine {
   }
 
   subtractMeasuredWorkdays(end: Date, days: number): Date {
-    if (!(days > 0) || !Number.isFinite(days)) return new Date(end.getTime());
+    return this.subtractMeasuredWorkdaysChecked(end, days).date;
+  }
+
+  subtractMeasuredWorkdaysChecked(end: Date, days: number): { date: Date; capped: boolean } {
+    if (!(days > 0) || !Number.isFinite(days)) return { date: new Date(end.getTime()), capped: false };
     const to = this.measureTo(end);
-    if (!to) return new Date(end.getTime());
+    if (!to) return { date: new Date(end.getTime()), capped: true };
     const lastDone = to.offset / to.day.minutes;
     if (days <= lastDone + MEASURE_EPS) {
       const offset = Math.max(0, to.offset - Math.round(days * to.day.minutes));
-      if (offset >= to.offset) return new Date(end.getTime());
-      return new Date(this.measureMoment(to.day, offset, 'start'));
+      if (offset >= to.offset) return { date: new Date(end.getTime()), capped: false };
+      return { date: new Date(this.measureMoment(to.day, offset, 'start')), capped: false };
     }
     const rest = days - lastDone;
     const n = Math.max(1, Math.ceil(rest - MEASURE_EPS));
     const dayMs = this.nthMeasureWorkday(to.dayMs, n, -1);
-    if (dayMs === null) return new Date(end.getTime());
+    if (dayMs === null) return { date: new Date(end.getTime()), capped: true };
     const day = this.measureDay(dayMs);
     const minutes = Math.round(Math.min(1, rest - (n - 1)) * day.minutes);
-    return new Date(this.measureMoment(day, day.minutes - minutes, 'start'));
+    return { date: new Date(this.measureMoment(day, day.minutes - minutes, 'start')), capped: false };
   }
 
   measuredWorkdayEnd(t: Date): Date {

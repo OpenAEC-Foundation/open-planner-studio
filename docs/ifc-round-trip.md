@@ -393,6 +393,8 @@ eerste werkdag, en zette de reader die op elke werkdag. Zo staat het nu in het b
   Feestdagen en bestaande OPS-werkende uitzonderingen houden hun voorrang. Met alleen
   begrensde regels is de basisweek leeg. De IFC-schrijver en het crashherstel schrijven
   de regels onder `WorkingTimes`. De bestaande verliescontrole van IFCX weigert deze gegevens.
+  Een rekenstap die door de begrenzing te weinig werktijd vindt, geeft een rekenfout
+  voordat taakdatums of speling worden bijgewerkt.
   Ondersteund zijn dagelijkse en wekelijkse patronen met interval één zonder een beperkt
   aantal herhalingen, en een aaneengesloten periode van hele dagen met beide grenzen.
   Andere gedateerde patronen en bijbehorende uitzonderingen die de lezer niet exact kan

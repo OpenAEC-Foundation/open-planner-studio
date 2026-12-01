@@ -473,9 +473,7 @@ export class CPMSolver {
       return new Date(anchor.getTime() + sign * elapsedMilliseconds(minutes));
     }
     const minutes = sign * this.resolveLagMinutes(seq, predTask, lagEng);
-    if (minutes > 0) return lagEng.addWorkMinutes(anchor, minutes);
-    if (minutes < 0) return lagEng.subtractWorkMinutes(anchor, -minutes);
-    return new Date(anchor.getTime());
+    return this.walkCalendar(lagEng, anchor, minutes, 'minutes', predTask);
   }
 
   private recordCompletedOutOfSequenceWindow(
@@ -782,10 +780,40 @@ export class CPMSolver {
   }
 
   private recordCappedTask(task: Task, engine: CalendarEngine): void {
-    this.cappedTaskIds.push(task.id);
     if (engine.hasBoundedWorkingTimes()) {
       this.boundedCalendarFailure ??= { code: 'taskWithoutWorkHours', taskName: task.name };
+    } else {
+      this.cappedTaskIds.push(task.id);
     }
+  }
+
+  private walkCalendar(
+    eng: CalendarEngine, anchor: Date, amount: number, measure: 'workdays' | 'minutes', task: Task,
+  ): Date {
+    if (amount === 0 || Number.isNaN(amount)) return new Date(anchor.getTime());
+    if (measure === 'minutes' && !eng.hasBoundedWorkingTimes()) {
+      return amount > 0 ? eng.addWorkMinutes(anchor, amount) : eng.subtractWorkMinutes(anchor, -amount);
+    }
+    const result = measure === 'workdays'
+      ? amount > 0 ? eng.addMeasuredWorkdaysChecked(anchor, amount) : eng.subtractMeasuredWorkdaysChecked(anchor, -amount)
+      : amount > 0 ? eng.addWorkMinutesChecked(anchor, amount) : eng.subtractWorkMinutesChecked(anchor, -amount);
+    if (eng.hasBoundedWorkingTimes() && result.capped) this.recordCappedTask(task, eng);
+    return result.date;
+  }
+
+  private shiftCalendarDays(eng: CalendarEngine, anchor: Date, days: number, task: Task): Date {
+    if (!eng.hasBoundedWorkingTimes()) return eng.addWorkingDaysSigned(anchor, days);
+    const result = eng.addWorkingDaysSignedChecked(anchor, days);
+    if (result.capped) this.recordCappedTask(task, eng);
+    return result.date;
+  }
+
+  private probeCalendarWalk<T>(probe: () => T): T | undefined {
+    const failure = this.boundedCalendarFailure;
+    const candidate = probe();
+    if (failure === this.boundedCalendarFailure) return candidate;
+    this.boundedCalendarFailure = failure;
+    return undefined;
   }
 
   private addMinutesChecked(eng: CalendarEngine, start: Date, minutes: number): { date: Date; capped: boolean } {
@@ -839,10 +867,10 @@ export class CPMSolver {
     if (this.countsInWorkdays(task)) {
       const totalDays = splitTotalSpanDays(task, eng);
       if (totalDays <= 0) return new Date(end.getTime());
-      return eng.subtractMeasuredWorkdays(end, totalDays);
+      return this.walkCalendar(eng, end, -totalDays, 'workdays', task);
     }
     const totalMinutes = splitTotalSpanMinutes(task.splitGaps, this.workMinutesOf(task, eng));
-    const natural = eng.subtractWorkMinutes(end, totalMinutes);
+    const natural = this.walkCalendar(eng, end, -totalMinutes, 'minutes', task);
     if (
       totalMinutes > 0
       && (this.predecessors.get(task.id) ?? []).length === 0
@@ -867,8 +895,7 @@ export class CPMSolver {
       return subtractElapsedMinutes(end, CPMSolver.elapsedWorkMinutes(work.remaining, task));
     }
     const remainingWithGaps = this.remainingWithSplitGaps(task, eng, work);
-    if (work.measure === 'workdays') return eng.subtractMeasuredWorkdays(end, remainingWithGaps);
-    return eng.subtractWorkMinutes(end, remainingWithGaps);
+    return this.walkCalendar(eng, end, -remainingWithGaps, work.measure, task);
   }
 
   private progressWork(task: Task, eng: CalendarEngine): ProgressWork {
@@ -914,12 +941,12 @@ export class CPMSolver {
       if (this.levelingDelayMinutesUseElapsedTime(task)) {
         return addElapsedMinutes(date, sign * task.levelingDelayMinutes);
       }
-      return eng.addWorkingMinutesSigned(date, sign * task.levelingDelayMinutes);
+      return this.walkCalendar(eng, eng.nextWorkInstant(date), sign * task.levelingDelayMinutes, 'minutes', task);
     }
     if (task.levelingDelay) {
       return isElapsedTask(task)
         ? addElapsedMinutes(date, sign * task.levelingDelay * 24 * 60)
-        : eng.addWorkingDaysSigned(date, sign * task.levelingDelay);
+        : this.shiftCalendarDays(eng, date, sign * task.levelingDelay, task);
     }
     return date;
   }
@@ -972,24 +999,26 @@ export class CPMSolver {
       return start <= late.ls && this.finishFromStart(succCal, start, succ) <= late.lf;
     };
     const relationCal = this.relationEngineFor(pred);
-    const fits = (dates: { es: Date; ef: Date }): boolean => {
+    const fits = (dates: { es: Date; ef: Date }): boolean => this.probeCalendarWalk(() => {
       if (!startFits(forwardConstraint(this.relDeps, dates, pred, seq, succ, relationCal, succCal))) return false;
       const finishFloor = forwardFinishFloor(this.relDeps, dates, pred, seq, succ, relationCal, succCal);
       return !finishFloor || finishFloor <= late.lf;
-    };
+    }) ?? false;
 
     const lagCal = this.relDeps.lagEngine(relationCal, succCal);
     const flags = relationBoundaryFlags(pred, succ);
     const requirement = (finish: Date) =>
       finishFinishRequirement(this.relDeps, finish, pred, seq, succ, lagCal, succCal, flags);
     const endOfWorkday = (finish: Date) => succCal.measuredWorkdayEnd(succCal.nextWorkInstant(finish));
-    const finishFits = (finish: Date) => startFits(this.startFromFinish(succCal, finish, succ));
+    const finishFits = (finish: Date) =>
+      this.probeCalendarWalk(() => startFits(this.startFromFinish(succCal, finish, succ))) ?? false;
     const originFits = fits(early);
     const direction = originFits ? 1 : -1;
     const staysOnSameSide = (from: { es: Date; ef: Date }, through: { es: Date; ef: Date }): boolean => {
       if (startFinish) return fits(originFits ? through : from) === originFits;
-      const first = requirement(from.ef);
-      const last = requirement(through.ef);
+      const interval = this.probeCalendarWalk(() => ({ first: requirement(from.ef), last: requirement(through.ef) }));
+      if (!interval) return false;
+      const { first, last } = interval;
       if (!originFits && !finishFits(first.finish) && !finishFits(endOfWorkday(first.finish))) return true;
       if (originFits && finishFits(last.finish) && finishFits(endOfWorkday(last.finish))) return true;
       if (succCal.prevWorkInstant(first.finish) >= last.raw
@@ -1046,12 +1075,10 @@ export class CPMSolver {
     const minutes = measured ? 0 : this.resolveLagMinutes(seq, predTask, predEng);
     const amount = measured ? lagDays : minutes;
     if (measured && sign * lagDays > 0) {
-      return predEng.addMeasuredWorkdays(predEng.nextWorkInstant(base), sign * lagDays);
+      return this.walkCalendar(predEng, predEng.nextWorkInstant(base), sign * lagDays, 'workdays', predTask);
     }
     if (sign < 0 && amount > 0) {
-      const projected = measured
-        ? predEng.subtractMeasuredWorkdays(base, lagDays)
-        : predEng.subtractWorkMinutes(base, minutes);
+      const projected = this.walkCalendar(predEng, base, -amount, measured ? 'workdays' : 'minutes', predTask);
       const projectedDayStart = this.dayFirstBandStart(predEng, projected);
       if (this.options.schedulingOptions?.p6BackwardLagFinishBoundary === true
         && this.isExactBandEnd(predEng, base)
@@ -1065,11 +1092,11 @@ export class CPMSolver {
       && this.isExactBandEnd(predEng, base)) {
       return new Date(base.getTime());
     }
-    if (measured) return predEng.subtractMeasuredWorkdays(predEng.nextWorkInstant(base), Math.abs(lagDays));
-    return predEng.addWorkingMinutesSigned(base, sign * minutes);
+    const start = predEng.nextWorkInstant(base);
+    return this.walkCalendar(predEng, start, sign * amount, measured ? 'workdays' : 'minutes', predTask);
   }
 
-  private startFromFinish(eng: CalendarEngine, finish: Date, task: Task): Date {
+  private startFromFinish(eng: CalendarEngine, finish: Date, task: Task, requireComplete = false): Date {
     if (isZeroDurationMilestone(task)) return new Date(finish.getTime());
     if (task.time.durationType === 'ELAPSEDTIME') {
       return subtractElapsedMinutes(finish, elapsedMinutesOf(task, eng));
@@ -1077,10 +1104,12 @@ export class CPMSolver {
     if (this.countsInWorkdays(task)) {
       const totalDays = splitTotalSpanDays(task, eng);
       if (totalDays <= 0) return new Date(finish.getTime());
-      return eng.subtractMeasuredWorkdays(finish, totalDays);
+      return requireComplete ? this.walkCalendar(eng, finish, -totalDays, 'workdays', task)
+        : eng.subtractMeasuredWorkdays(finish, totalDays);
     }
     const totalMinutes = splitTotalSpanMinutes(task.splitGaps, this.workMinutesOf(task, eng));
-    const natural = eng.subtractWorkMinutes(finish, totalMinutes);
+    const natural = requireComplete ? this.walkCalendar(eng, finish, -totalMinutes, 'minutes', task)
+      : eng.subtractWorkMinutes(finish, totalMinutes);
     if (totalMinutes > 0 && this.p6FinishBoundaryStartTaskIds.has(task.id)) {
       const naturalDayStart = this.dayFirstBandStart(eng, natural);
       if (naturalDayStart?.getTime() === natural.getTime()) {
@@ -1089,7 +1118,7 @@ export class CPMSolver {
     }
     return natural;
   }
-  private finishFromStart(eng: CalendarEngine, start: Date, task: Task): Date {
+  private finishFromStart(eng: CalendarEngine, start: Date, task: Task, requireComplete = false): Date {
     const workdays = this.countsInWorkdays(task);
     const walkStart = !workdays && !isZeroDurationMilestone(task) && !isElapsedTask(task)
       && this.p6FinishBoundaryStartTaskIds.has(task.id)
@@ -1097,7 +1126,10 @@ export class CPMSolver {
       && splitTotalSpanMinutes(task.splitGaps, this.workMinutesOf(task, eng)) > 0
       ? eng.nextWorkInstantAfter(start)
       : start;
-    return finishOfTaskDuration(task, eng, walkStart, workdays);
+    const walk = requireComplete && eng.hasBoundedWorkingTimes()
+      ? (amount: number, measure: 'workdays' | 'minutes') => this.walkCalendar(eng, walkStart, amount, measure, task)
+      : undefined;
+    return finishOfTaskDuration(task, eng, walkStart, workdays, walk);
   }
   private signedFloat(a: Date, b: Date, eng: CalendarEngine, task?: Task): number {
     if (task?.time.durationType === 'ELAPSEDTIME') return signedElapsedSpan(a, b, eng);
@@ -1211,6 +1243,7 @@ export class CPMSolver {
     const rankOf = new Map(order.map((id, rank) => [id, rank]));
     const projectStart = this.forwardProjectStart();
     const results = this.forwardPass(order, new Map(), projectStart);
+    if (this.boundedCalendarFailure) return null;
     const dirty = new Set<number>();
     const queue = new LevelingQueue();
     const markChanged = (taskId: string) => {
@@ -1233,7 +1266,7 @@ export class CPMSolver {
         this.forwardPass([id], results, projectStart);
         for (const seq of this.successors.get(id) ?? []) markChanged(seq.successorId);
       }
-      return results.get(taskId);
+      return this.boundedCalendarFailure ? undefined : results.get(taskId);
     };
     return {
       order,
@@ -1261,9 +1294,11 @@ export class CPMSolver {
     const earlyDates = this.forwardPass(order);
     if (this.boundedCalendarFailure) return emptyResult(this.boundedCalendarFailure);
     const lateDates = this.backwardPass(order, earlyDates);
+    if (this.boundedCalendarFailure) return emptyResult(this.boundedCalendarFailure);
     this.applyAlap(order, earlyDates, lateDates);
     const outOfSequenceSequenceIds = this.detectOutOfSequence(earlyDates);
     const externalSuccessorViolations = this.detectExternalSuccessorViolations(earlyDates);
+    if (this.boundedCalendarFailure) return emptyResult(this.boundedCalendarFailure);
     const result = computeScheduleResults({
       order,
       earlyDates,
@@ -1702,9 +1737,9 @@ export class CPMSolver {
             if (elapsed > 0) {
               const elapsedAnchor = isElapsedTask
                 ? addElapsedMinutes(actualES, CPMSolver.elapsedWorkMinutes(elapsed, task))
-                : work.measure === 'minutes'
-                  ? this.snapOnOrAfter(progressCal, progressCal.addWorkMinutes(actualES, elapsed))
-                  : this.snapOnOrAfter(progressCal, progressCal.addMeasuredWorkdays(actualES, elapsed));
+                : this.snapOnOrAfter(progressCal, this.walkCalendar(
+                    progressCal, actualES, elapsed, work.measure, task,
+                  ));
               if (elapsedAnchor > remStart) remStart = elapsedAnchor;
             }
             }
@@ -2035,7 +2070,7 @@ export class CPMSolver {
     if (c.type === 'SNLT' || c.type === 'MSO') {
       const start = !isElapsedTask(task) && !isZeroDurationMilestone(task)
         ? this.snapOnOrAfter(eng, dW) : dW;
-      return this.finishFromStart(eng, start, task);
+      return this.finishFromStart(eng, start, task, true);
     }
     return null;
   }
@@ -2246,8 +2281,8 @@ export class CPMSolver {
       }
       if (!Number.isFinite(ff) || ff <= 0) continue;
 
-      early.es = cal.addWorkingDaysSigned(early.es, ff);
-      early.ef = cal.addWorkingDaysSigned(early.ef, ff);
+      early.es = this.shiftCalendarDays(cal, early.es, ff, task);
+      early.ef = this.shiftCalendarDays(cal, early.ef, ff, task);
       if (this.dateDrivers) this.dateDrivers[taskId] = DRIVER.constraint;
       for (const seq of succs) {
         const succTask = this.tasks.get(seq.successorId);
@@ -2303,7 +2338,7 @@ export class CPMSolver {
     if (!elapsed && !isZeroDurationMilestone(task)) finish = this.snapOnOrBefore(cal, finish);
     const span = this.signedFloatMinutes(early.ef, finish, cal, task);
     if (!(span > 0)) return;
-    const at = (ef: Date) => ({ es: this.startFromFinish(cal, ef, task), ef });
+    const at = (ef: Date) => ({ es: this.startFromFinish(cal, ef, task, true), ef });
     let placed = at(finish);
     let updates = this.alapSuccessorBounds(taskId, task, cal, placed, earlyDates);
     if (!updates) {
@@ -2343,10 +2378,11 @@ export class CPMSolver {
       const before = this.seqConstraint.get(seq.id);
       if (!succTask || !before) continue;
       const succCal = this.calendarFor(succTask);
-      const bound = forwardConstraint(
+      const bound = this.probeCalendarWalk(() => forwardConstraint(
         this.relDeps, placed, task, seq, succTask, cal, succCal,
         this.p6ZeroDurationUsesFinishBoundary(succTask, succCal),
-      );
+      ));
+      if (!bound) return null;
       const succEarly = earlyDates.get(seq.successorId);
       if (succEarly && bound > before
         && this.signedFloatMinutes(succEarly.es, bound, succCal, succTask) > 0) return null;
@@ -2378,7 +2414,7 @@ export class CPMSolver {
       if (!finish) return;
       const upper = this.backwardBoundOf(task, task.constraint2, cal);
       if (upper && finish > upper) finish = upper;
-      let start = this.startFromFinish(cal, finish, task);
+      let start = this.startFromFinish(cal, finish, task, true);
       let floor: Date | null = this.dataDate;
       for (const seq of this.predecessors.get(taskId) || []) {
         const c = this.seqConstraint.get(seq.id);
@@ -2388,7 +2424,7 @@ export class CPMSolver {
       if (secondaryFloor && (!floor || secondaryFloor > floor)) floor = secondaryFloor;
       if (floor && start < floor) {
         start = this.snapOnOrAfter(cal, floor);
-        finish = this.finishFromStart(cal, start, task);
+        finish = this.finishFromStart(cal, start, task, true);
       }
       if (start.getTime() === early.es.getTime() && finish.getTime() === early.ef.getTime()) return;
       early.es = start;

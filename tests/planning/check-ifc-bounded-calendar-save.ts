@@ -3,6 +3,8 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
+import { solveInputFor } from '@/engine/scheduler/solveInput';
+import { cloneTasksForSolve, solveProject } from '@/engine/scheduler/solveProject';
 import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 import { createDefaultProject } from '@/state/defaults';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
@@ -93,6 +95,27 @@ try {
       reopened.getState().runCPM();
       assert.equal(reopened.getState().cpmResult?.errorInfo?.code, 'taskWithoutWorkHours');
       assert.equal(reopened.getState().tasks[0].time.earlyFinish, before, 'een mislukte berekening schrijft geen einddatum');
+
+      const currentTask = reopened.getState().tasks[0];
+      reopened.getState().updateTask(currentTask.id, { time: { ...currentTask.time, durationMinutes: 120 } });
+      reopened.getState().runCPM();
+      const fittingTask = reopened.getState().tasks[0];
+      assert.equal(reopened.getState().cpmResult?.error, undefined, 'de kortere taak past vooruit');
+      assert.equal(fittingTask.time.earlyFinish, '2026-06-13T10:00');
+      reopened.getState().updateTask(currentTask.id, { constraint: { type: 'FNLT', date: '2026-06-12T17:00' } });
+      const beforeBackward = reopened.getState().tasks[0].time;
+      reopened.getState().runCPM();
+      assert.equal(reopened.getState().cpmResult?.errorInfo?.code, 'taskWithoutWorkHours', 'terugrekenen voor de eerste werktijd weigert');
+      assert.deepEqual(reopened.getState().tasks[0].time, beforeBackward, 'late datums en speling uit de mislukte terugrekening blijven buiten de planning');
+
+      const { project: reopenedProject, calendar: finiteCalendar, calendars } = reopened.getState();
+      const successor = { ...fittingTask, id: 'opvolger', name: 'Opvolger', constraint: undefined };
+      const linked = solveProject(solveInputFor(reopenedProject, cloneTasksForSolve([fittingTask, successor]), [{
+        id: 'te-lange-voorloop', predecessorId: fittingTask.id, successorId: successor.id,
+        type: 'FINISH_START', lagDays: 0, lagMinutes: -180,
+      }], finiteCalendar, calendars));
+      assert.equal(linked.errorInfo?.code, 'taskWithoutWorkHours', 'een voorloop buiten de werkgrenzen wordt niet afgekapt tot een geldige relatie');
+      assert.equal(linked.tasks.size, 0, 'geen taakdatums of speling uit een onhaalbare relatie');
     } finally { ipc.dispose(); await clearRecovery(); }
   }
 } finally {
