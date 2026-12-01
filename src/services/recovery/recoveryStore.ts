@@ -816,16 +816,32 @@ function heldSessionIds(): Promise<string[]> {
   return heldSessionIdsPromise;
 }
 
+export class RecoveryHoldError extends Error {
+  constructor(readonly failure: unknown) {
+    super('De uitgestelde herstelset kon niet worden vastgelegd.');
+    this.name = 'RecoveryHoldError';
+  }
+}
+
+let webHoldError: RecoveryHoldError | null = null;
+
 async function holdWeb(): Promise<void> {
   const current = await sessionId();
   const held = await heldSessionIds();
   checkWebGenerations((await readWebRecovery(true)).records, [current, ...held]);
-  if (!held.includes(current)) held.push(current);
-  writeHeldSessionIds(held);
+  const nextHeld = held.includes(current) ? held : [...held, current];
   const fresh = newRecoveryId();
-  try { sessionStorage.setItem(SESSION_KEY, fresh); } catch { }
-  await claimLock(`${SESSION_KEY}:${fresh}`);
+  try {
+    if (!await claimLock(`${SESSION_KEY}:${fresh}`)) throw new Error('De nieuwe herstelsessie is niet beschikbaar.');
+    sessionStorage.setItem(HELD_KEY, JSON.stringify(nextHeld));
+    sessionStorage.setItem(SESSION_KEY, fresh);
+  } catch (error) {
+    webHoldError = new RecoveryHoldError(error);
+    throw webHoldError;
+  }
+  heldSessionIdsPromise = Promise.resolve(nextHeld);
   sessionIdPromise = Promise.resolve(fresh);
+  webHoldError = null;
 }
 
 interface WebDocRecord {
@@ -1160,7 +1176,7 @@ async function loadWeb(): Promise<LoadedRecovery> {
   const docs: LoadedRecoveryDoc[] = [];
   const seen = new Set<string>();
   let activeDocumentId: string | null = null;
-  for (const generation of [sid, ...held.filter((id) => id !== sid)]) {
+  for (const generation of [sid, ...held.filter((id) => id !== sid).reverse()]) {
     const manifest = candidates.find((r) => r.kind === 'manifest' && r.sessionId === generation) as WebManifestRecord | undefined;
     if (!manifest) continue;
     if (activeDocumentId === null) activeDocumentId = manifest.activeDocumentId;
@@ -1259,6 +1275,7 @@ export function saveRecovery(input: RecoverySaveInput): Promise<void> {
   return serializeRecoveryWrite(async () => {
     if (isTauri()) { await saveTauri(input); return; }
     if (webStorageUnavailable) throw new RecoveryStorageUnavailableError();
+    if (webHoldError) throw webHoldError;
     try {
       const prepared = await prepareWebSourceCopies(input);
       await saveWeb(prepared.input);
@@ -1287,6 +1304,7 @@ export function clearRecovery(): Promise<void> {
   return serializeRecoveryWrite(() => (isTauri() ? clearTauri() : quietWhenRefused(async () => {
     const generations = new Set([await sessionId(), ...await heldSessionIds()]);
     await clearWeb();
+    webHoldError = null;
     await cleanupWebSourceCopies(generations).catch(() => {});
   })));
 }

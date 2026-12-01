@@ -30,6 +30,7 @@ import type { Sequence } from '@/types/sequence';
 import type { ImportResult, MultiDocumentImport, XerImportMetadata, XerImportReport } from '@/services/importTypes';
 import { notificationDetailText } from '@/utils/notificationDetail';
 import { notifyRecoveryError } from '@/state/recoveryManifestNotice';
+import { RecoveryHoldError } from '@/services/recovery/recoveryStore';
 import { IndexedDbUpgradeBlockedError } from '@/utils/idb';
 import { RecoveryManifestError } from '@/services/recovery/recoveryManifest';
 import { isStickyOpenNotice, withOpenNoticeSticky } from '@/state/openNoticeSticky';
@@ -787,6 +788,14 @@ clearAll();
 S().newDocument();
 notifyRecoveryError(new IndexedDbUpgradeBlockedError('ops-recovery', 3), S().notify);
 eq('B5 ook na wegklikken en documentwissel geen opslagmeldingsspam', N().length, 0);
+
+eq('1997 uitstellen met een schrijffout geeft een eigen herstelmelding',
+  notifyRecoveryError(new RecoveryHoldError(new Error('sessionStorage')), S().notify), true);
+eq('1997 de melding vraagt om handmatige opslag en linkt naar de bestaande herstelhulp',
+  N().map(n => [n.messageKey, n.severity, n.helpArticleId, n.count]),
+  [['notifications.recoveryHoldBlocked', 'error', 'howto-herstellen-na-een-crash', 1]]);
+notifyRecoveryError(new RecoveryHoldError(new Error('sessionStorage')), S().notify);
+eq('1997 geblokkeerde herstelrondes leveren geen herhaalde melding op', N()[0]?.count, 1);
 
 // ── Uitkomst ────────────────────────────────────────────────────────────────
 if (diffs.length) {

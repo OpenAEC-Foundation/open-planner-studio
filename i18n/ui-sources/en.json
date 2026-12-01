@@ -81,6 +81,7 @@
     "notifications.autoSaveNotWritable": "750d5c04d9ff9294",
     "notifications.recoveryManifestBlocked": "0eea2fdc972ef498",
     "notifications.recoveryStorageBlocked": "e405ecc25943f5d0",
+    "notifications.recoveryHoldBlocked": "6599c8fe961e983f",
     "notifications.recoveryReadFailed": "f0c59bf2764629f7",
     "notifications.recoveryRestoreFailed": "e955d8d5e451d23d",
     "notifications.hostSettingsUnavailable": "efdca862087d36fa",

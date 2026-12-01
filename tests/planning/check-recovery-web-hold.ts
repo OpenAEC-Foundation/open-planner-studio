@@ -26,9 +26,13 @@ const idb = installFakeRecoveryIndexedDb({ onRead: (store, method) => {
   if (failRecordRead && store === 'records' && method === 'getAll') throw new Error('Gesimuleerde IDB-leesfout');
 } });
 const session = new Map<string, string>();
+let blockedSessionWrite: string | null = null;
 (globalThis as unknown as { sessionStorage: unknown }).sessionStorage = {
   getItem: (k: string) => session.get(k) ?? null,
-  setItem: (k: string, v: string) => { session.set(k, v); },
+  setItem: (k: string, v: string) => {
+    if (k === blockedSessionWrite) throw new DOMException('Gesimuleerde sessionStorage-schrijffout', 'QuotaExceededError');
+    session.set(k, v);
+  },
   removeItem: (k: string) => { session.delete(k); },
 };
 
@@ -108,6 +112,45 @@ eq('dubbele id wordt één keer aangeboden', await ids(), ['A', 'C', 'D']);
 await clearRecovery();
 eq('clearRecovery wist eigen + vastgehouden', await ids(), []);
 eq('geen records meer over', idb.store('records').size + idb.store('xer-archives').size, 0);
+
+for (const failingKey of ['ops-recovery-session:held', 'ops-recovery-session']) {
+  await saveRecovery(fullRecoverySave('A', [doc('A')]));
+  const sid = session.get('ops-recovery-session');
+  const before = [...idb.store('records')];
+  let holdRejected = false;
+  let saveRejected = false;
+  blockedSessionWrite = failingKey;
+  try {
+    try { await holdRecoveryForLater(); } catch { holdRejected = true; }
+    try { await saveRecovery(fullRecoverySave('B', [doc('B')])); } catch { saveRejected = true; }
+    eq(`1997 ${failingKey}: uitstellen meldt de schrijffout`, holdRejected, true);
+    eq(`1997 ${failingKey}: uitstellen bewaart de actieve sessie-id`, session.get('ops-recovery-session'), sid);
+    eq(`1997 ${failingKey}: een nieuwe herstelronde blijft geblokkeerd`, saveRejected, true);
+    eq(`1997 ${failingKey}: herstelrecords blijven intact`, [...idb.store('records')], before);
+    eq(`1997 ${failingKey}: het oude document blijft aangeboden`, await ids(), ['A']);
+  } finally { blockedSessionWrite = null; }
+  await holdRecoveryForLater();
+  await saveRecovery(fullRecoverySave('B', [doc('B')]));
+  eq(`1997 ${failingKey}: na geslaagd uitstellen komen beide documenten terug`, await ids(), ['A', 'B']);
+  await clearRecovery();
+}
+
+{
+  const a = doc('A');
+  const newer = { ...a, ifc: 'ISO-10303-21; /* nieuwe versie van A */' };
+  await saveRecovery(fullRecoverySave('A', [a, doc('Oud document')]));
+  await holdRecoveryForLater();
+  await saveRecovery(fullRecoverySave('Nieuw document', [newer, doc('Nieuw document')]));
+  await holdRecoveryForLater();
+  const recovered = await loadRecovery();
+  eq('1998: de nieuwere versie wint en unieke oudere documenten blijven beschikbaar',
+    recovered.docs.map(d => [d.id, d.ifc]).sort(),
+    [newer, doc('Nieuw document'), doc('Oud document')].map(d => [d.id, d.ifc]));
+  eq('1998: zonder eigen generatie komt het actieve document uit de nieuwste vastgehouden generatie',
+    recovered.activeDocumentId, 'Nieuw document');
+  await clearRecovery();
+}
+
 
 // ── Versiecontract (knownbug 96), echte opslaggrens met bestaande dubbels ────────────────────
 const rejectsManifest = async (label: string, action: () => Promise<unknown>) => {
