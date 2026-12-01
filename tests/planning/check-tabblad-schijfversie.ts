@@ -12,7 +12,8 @@ import { createIfcSaveWorker } from '@/services/ifc/saveWorker/ifcSaveWorker';
 import type { IfcSaveResponse, IfcSaveResult } from '@/services/ifc/saveWorker/ifcSaveProtocol';
 import { computeIfcOutputHere, type IfcOutputCompute, type IfcSaveJob } from '@/state/prepareIfcOutput';
 import { IfcSaveWorkerError } from '@/services/ifc/saveWorker/ifcSaveWorkerError';
-import { isProjectFileWriteBusy } from '@/services/fileAccess/writeCoordinator';
+import { isProjectFileWriteBusy, runProjectFileWrite } from '@/services/fileAccess/writeCoordinator';
+import { resetIfcSchemaAsker, setIfcSchemaAsker } from '@/services/ifc/ifcSchemaQuestion';
 import type { FileRef } from '@/services/fileAccess';
 import { createFileAutoSaveController } from '@/services/actualAutosave/fileAutoSave';
 import { resetSiteAskers, setSiteSaveAsker } from '@/services/fileAccess/siteDialogs';
@@ -296,6 +297,72 @@ await check('rij 8, Ctrl+S die eindigt terwijl het tabblad slaapt: de hash komt 
     assert.deepEqual(errors(store), []);
   } finally { ipc.dispose(); }
 });
+
+for (const route of ['eigen pad', 'gewijzigd bestand', 'schemavraag', 'Opslaan als', 'vervangen inhoud'] as const) {
+  await check(`1814, wachtende opslag na tabbladwissel: ${route}`, async () => {
+    const ipc = desktop();
+    const path = fileAt('wachtende-opslag.ifc', plainBytes());
+    const otherPath = fileAt('ander-tabblad.ifc', otherPlainBytes());
+    const chosen = join(dir, 'wachtende-opslag-als.ifc');
+    ipc.choose(chosen);
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const preceding = runProjectFileWrite(() => gate, () => undefined);
+    let schemaQuestions = 0;
+    setIfcSchemaAsker(async () => { schemaQuestions++; return 'IFC4'; });
+    try {
+      const { store } = await openAt({ kind: 'path', path }, plainBytes());
+      const original = store.getState().activeDocumentId;
+      if (route === 'schemavraag') store.setState(s => { s.project.ifcSchemaUnconfirmed = 'IFC4'; });
+      const taskIds = new Set(store.getState().tasks.map(task => task.id));
+      edit(store);
+      const task = store.getState().tasks.find(task => !taskIds.has(task.id));
+      assert(task);
+      const waiting = route === 'Opslaan als' ? store.getState().saveFileAs() : ctrlS(store);
+      assert.equal(store.getState().documents.find(d => d.id === original)?.saveState?.saving, 1);
+      if (route === 'vervangen inhoud') {
+        store.getState().newProject();
+        store.getState().setFilePath(path);
+        edit(store);
+      }
+      if (route === 'gewijzigd bestand') writeFileSync(path, otherPlainBytes());
+      const before = onDisk(path), otherBefore = onDisk(otherPath);
+      const other = store.getState().duplicateDocument();
+      store.getState().setFilePath(otherPath);
+      edit(store);
+      release();
+      const saved = await waiting;
+      const state = store.getState();
+      const sleeping = state.documents.find(d => d.id === original)!;
+      assert.equal(state.activeDocumentId, other);
+      assert.equal(state.isDirty, true);
+      assert.deepEqual(onDisk(otherPath), otherBefore);
+      assert.equal(ipc.picks(), 0);
+      assert.equal(schemaQuestions, 0);
+      assert.equal(existsSync(chosen), false);
+      assert.equal(sleeping.saveState?.saving ?? 0, 0);
+      if (route === 'eigen pad') {
+        assert.equal(saved, true, 'de wachtende Ctrl+S schrijft het eigen bestand');
+        assert.equal(sleeping.payload!.isDirty, false);
+        assert.deepEqual(known(store, original), onDisk(path));
+        const reopened = await readIfcFromText(readFileSync(path, 'utf8'));
+        assert(reopened.tasks.some(t => t.id === task.id && t.name === task.name));
+        assert.deepEqual(errors(store), []);
+      } else {
+        assert.equal(saved, route === 'Opslaan als' ? undefined : false);
+        assert.equal(sleeping.payload!.isDirty, true);
+        assert.deepEqual(onDisk(path), before);
+        assert.deepEqual(errors(store), [route === 'vervangen inhoud' ? 'notifications.ifcSaveChangedWhileWaiting'
+          : route === 'gewijzigd bestand' ? 'notifications.ifcForeignTargetChanged' : 'notifications.saveFailed']);
+      }
+    } finally {
+      release();
+      await preceding;
+      resetIfcSchemaAsker();
+      ipc.dispose();
+    }
+  });
+}
 
 await check('rij 8, Ctrl+S van een gewone planning via de eigen handle, met en zonder opslagworker', async () => {
   for (const sw of [saveWorker(), null]) {
