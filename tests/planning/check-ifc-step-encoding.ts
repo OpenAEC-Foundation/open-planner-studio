@@ -78,10 +78,16 @@ eq('ander pakket: projectnaam gedecodeerd', foreignBack.project.name, 'Café Zui
 
 {
   const args = `'a\\S\\',b',42`;
-  eq('verschoven apostrof: string eindigt bij de apostrof na b', args[stepStringEnd(args, 0)], "'");
-  const shifted = `'a\\S\\',b'`;
-  eq('stepText: verschoven apostrof gedecodeerd (encoded-string modus)', stepText(shifted), 'a§,b');
-  eq('stepText: legacy literal modus behoudt de \\S\\-reeks letterlijk', stepText(shifted, true), `a\\S\\',b`);
+  const endEncoded = stepStringEnd(args, 0);
+  const endLegacy = stepStringEnd(args, 0, true);
+  eq('verschoven apostrof: encoded boundary op offset 8', endEncoded, 8);
+  eq('verschoven apostrof: legacy boundary op offset 5', endLegacy, 5);
+  const shifted = args.slice(0, endEncoded + 1);
+  eq('encoded: token gesliced op de boundary decodeert', stepText(shifted), 'a§,b');
+  eq('encoded: resterend argument na de boundary is 42', args.slice(endEncoded + 1).split(',').pop(), '42');
+  const legacyToken = args.slice(0, endLegacy + 1);
+  eq('legacy: token gesliced op de boundary decodeert', stepText(legacyToken, true), 'a\\S\\');
+  eq('legacy: resterend argument na de boundary is 42', args.slice(endLegacy + 1).split(',').pop(), '42');
   const tokens = [shifted, `'it''s'`, `'C:\\\\temp\\\\né ''t'`, '$', '42', args, ''];
   for (const tok of tokens) {
     eq(`parity encoded: stepText === decode(unquote) voor ${JSON.stringify(tok)}`, stepText(tok), decodeStepText(unquoteStepToken(tok)));

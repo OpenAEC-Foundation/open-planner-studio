@@ -462,8 +462,8 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
       const arg = codes ? 6 : 2;
       const d = { chunk, arg, outArg: arg, source: index.argTokens(chunk)![arg], out: line.args[arg] };
       const projectChecks: readonly ProjectExplainer[] = codes
-        ? [PROJECT_EXPLAIN.codes]
-        : [PROJECT_EXPLAIN.mapGrowth, PROJECT_EXPLAIN.activeBaseline];
+        ? [explainCodeDefinitions]
+        : [explainOwnMapGrowth, explainActiveBaseline];
       if (projectChecks.some(explain => explain(ctx, d, scope.slice(8)) === false)) say(d, true);
     }
   }
@@ -1836,25 +1836,9 @@ function o1Context(input: LossCheckInput, p: Pairing, changed: ChangedScopes, ca
 /** De keten van de owner history: auteur en bedrijf (`explainField`), voor elk object. */
 const OWNER_CHAIN: ReadonlySet<string> = new Set(['IFCOWNERHISTORY', 'IFCPERSONANDORGANIZATION', 'IFCPERSON', 'IFCORGANIZATION', 'IFCAPPLICATION']);
 
-type O1Explainer = (ctx: O1Context, d: LossDiff, type: string, arg: number, via: string) => string | undefined;
-
-const O1_EXPLAIN: Readonly<Record<'provenance' | 'members' | 'field' | 'relation' | 'scope', O1Explainer>> = {
-  provenance: explainImportProvenance,
-  members: explainMembers,
-  field: explainField,
-  relation: explainRelation,
-  scope: explainScope,
-};
-
 type ProjectExplainer = (ctx: O1Context, d: LossDiff, way: string) => string | false | undefined;
 
-const PROJECT_EXPLAIN: Readonly<Record<'codes' | 'activeBaseline' | 'mapGrowth', ProjectExplainer>> = {
-  codes: explainCodeDefinitions,
-  activeBaseline: explainActiveBaseline,
-  mapGrowth: explainOwnMapGrowth,
-};
-
-const PROJECT_EXPLAIN_ORDER: readonly ProjectExplainer[] = [PROJECT_EXPLAIN.codes, PROJECT_EXPLAIN.activeBaseline, PROJECT_EXPLAIN.mapGrowth];
+const PROJECT_EXPLAIN_ORDER: readonly ProjectExplainer[] = [explainCodeDefinitions, explainActiveBaseline, explainOwnMapGrowth];
 
 /**
  * Verklaart een bewerking dit verschil tussen de bron (met (b)) en O1 aantoonbaar? Geeft de regel, of `undefined`: dan
@@ -1873,11 +1857,11 @@ function explainO1(ctx: O1Context, d: LossDiff): string | undefined {
   // Een slot dat de writer altijd als dezelfde constante schrijft, volgt uit geen enkel veld (fixronde 5, plek 6 en
   // BLOKKEERT 4): geen bewerking verklaart een verschil daar.
   if (!d.whole && CONSTANT_SLOTS[type]?.includes(arg)) return undefined;
-  const provenance = O1_EXPLAIN.provenance(ctx, d, type, arg, '');
+  const provenance = explainImportProvenance(ctx, d);
   if (provenance !== undefined) return provenance;
   const rel = memberRelation(type);
-  if (!d.whole && rel?.related === arg) return O1_EXPLAIN.members(ctx, d, type, arg, '');
-  if (OWNER_CHAIN.has(type)) return O1_EXPLAIN.field(ctx, d, type, arg, '');
+  if (!d.whole && rel?.related === arg) return explainMembers(ctx, d);
+  if (OWNER_CHAIN.has(type)) return explainField(ctx, d, type, arg);
   // Een relatie (buiten haar leden) hoort bij haar ouder: de relating, of bij een pset de eigenaren. Haar naam en of ze
   // er is, volgen uit dat object (`explainRelation`), niet uit haar leden.
   if (input.cls.inR[d.chunk] && !input.cls.selection.inD[d.chunk] && rel) {
@@ -1886,17 +1870,17 @@ function explainO1(ctx: O1Context, d: LossDiff): string | undefined {
       : [objectKey(input, input.index.refAt(d.chunk, rel.relating)) ?? 'project'];
     const whys = new Set<string>();
     for (const obj of owners.length > 0 ? owners : ['project']) {
-      const why = obj === 'project' ? (d.whole === 'ontbreekt' ? membersGone(ctx, d.chunk, type) : O1_EXPLAIN.field(ctx, d, type, arg, '')) : O1_EXPLAIN.relation(ctx, d, type, arg, obj);
+      const why = obj === 'project' ? (d.whole === 'ontbreekt' ? membersGone(ctx, d.chunk, type) : explainField(ctx, d, type, arg)) : explainRelation(ctx, d, type, arg, obj);
       if (why === undefined) return undefined;
       whys.add(why);
     }
     return [...whys].join('; ');
   }
   const scopes = ctx.scopes.get(d.chunk);
-  if (!scopes || scopes.size === 0) return O1_EXPLAIN.field(ctx, d, type, arg, '');
+  if (!scopes || scopes.size === 0) return explainField(ctx, d, type, arg);
   const whys = new Set<string>();
   for (const scope of scopes) {
-    const why = O1_EXPLAIN.scope(ctx, d, type, arg, scope);
+    const why = explainScope(ctx, d, type, arg, scope);
     if (why === undefined) return undefined;
     whys.add(why);
   }
