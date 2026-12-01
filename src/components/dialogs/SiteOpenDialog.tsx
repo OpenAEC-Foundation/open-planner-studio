@@ -74,11 +74,9 @@ function SiteOpenDialogBody({ extensions }: { extensions: string[] }) {
 
   const cancel = () => answerSiteOpen(null);
   const openLatest = (file: SiteFileInfo) => answerSiteOpen({ kind: 'site', id: file.id });
-  const isLatest = (file: SiteFileInfo, version: SiteVersionInfo, index: number) => (
-    file.version !== undefined ? version.version === file.version : index === 0
-  );
+  const isLatest = (index: number) => index === 0;
   const openVersion = (file: SiteFileInfo, version: SiteVersionInfo, index: number) => {
-    if (isLatest(file, version, index)) {
+    if (isLatest(index)) {
       openLatest(file);
       return;
     }
@@ -179,7 +177,7 @@ function SiteOpenDialogBody({ extensions }: { extensions: string[] }) {
                           <div className="text-text-secondary">{t('siteFiles.versionsEmpty')}</div>
                         )}
                         {fileVersions.status === 'ready' && fileVersions.items.map((version, index) => {
-                          const latest = isLatest(file, version, index);
+                          const latest = isLatest(index);
                           const versionWhen = when(version.modified);
                           return (
                             <div key={version.version} className="flex items-center gap-2" data-ops-site-version={version.version}>
