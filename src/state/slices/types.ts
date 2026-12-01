@@ -206,6 +206,7 @@ export type NotificationMessageKey =
   | 'notifications.ifcPlanningRepaired'
   | 'notifications.ifcRepairedTaskGlobalId'
   | 'notifications.ifcRepairedTaskParent'
+  | 'notifications.ifcRepairedNestSourceAction'
   | 'ifcx.open.foreign'
   | 'ifcx.open.noPlanning'
   | 'ifcx.import.opened'

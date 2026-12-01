@@ -187,6 +187,10 @@ export function foreignReferences(index: StepIndex, classes: ArrayLike<number>, 
   return builder.done();
 }
 
+export function hasRemainingNestMembers(index: StepIndex, chunk: number, removed: ReadonlySet<number>): boolean {
+  return index.refsAt(chunk, 5).some(member => !removed.has(Number(index.id(member))));
+}
+
 export function withoutReferences(bytes: Uint8Array, start: number, entityStart: number, end: number, lost: ReadonlySet<number>): Uint8Array {
   const { single, lists } = entityReferences(bytes, entityStart, end);
   if (single.some(id => lost.has(id))) throw new Error('wijzigingslijst: een enkele verwijzing kan niet uit een stuk weg');

@@ -194,6 +194,32 @@ await check('IFC-merge houdt het vreemde lid in een nest waaruit de taak verdwee
   assert.equal(notices(back.store).length, 0);
 });
 
+await check('een bronverwijzing naar een leeg nest vermeldt welke records eerst in de bron moeten worden hersteld', async () => {
+  const original = readFileSync('tests/fixtures/ifc-foreign/bonsai-4d.ifc', 'utf8');
+  const relation = `#90000=IFCRELNESTS('${ifcGuid128('leeg-nest-ouderconflict')}',#168,$,$,#131,(#104));`;
+  const foreign = "#90001=IFCPROPERTYSINGLEVALUE('VendorRecord',$,IFCLABEL('bronmetadata'),#90000);";
+  const correctedRecord = foreign.replace('#90000', '$');
+  const damaged = original.replace('DATA;\n', `DATA;\n${relation}\n${foreign}\n`);
+  const opened = await openInStore(encode(damaged), 'leeg-nest-met-bronverwijzing.ifc', both);
+  const state = opened.store.getState();
+  assert.ok(state.ifcSource);
+  assert.equal(notices(opened.store).length, 1);
+  assert.ok(notices(opened.store)[0].detailLines?.some(line =>
+    line.messageKey === 'notifications.ifcRepairedNestSourceAction'
+    && line.params?.nest === '#90000' && line.params.records === '#90001'));
+  await assert.rejects(prepareIfcWrite(buildWriteIFCInput(state, 'merge'), state.ifcSource), /#90000/);
+  assert.deepEqual(state.ifcSource.bytes, encode(damaged));
+
+  const corrected = await openInStore(encode(damaged.replace(foreign, correctedRecord)), 'bronverbeterd.ifc', both);
+  const fixed = corrected.store.getState();
+  assert.ok(fixed.ifcSource);
+  assert.ok(notices(corrected.store)[0].detailLines?.every(line => line.params?.nest === undefined));
+  const saved = await prepareIfcWrite(buildWriteIFCInput(fixed, 'merge'), fixed.ifcSource);
+  const index = scanForeignStep(saved.bytes);
+  assert.equal(index.chunkOf('90000'), -1);
+  assert.ok(new TextDecoder().decode(saved.bytes).includes(correctedRecord));
+});
+
 await check('een herstelde taak krijgt geen GlobalId dat al bij een bewaarde wand hoort', async () => {
   const source = readFileSync('tests/fixtures/ifc-foreign/dubbele-globalids.ifc', 'utf8');
   const taskGuid = '22icVZXFsEZ1Ius5rjnii6';

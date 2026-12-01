@@ -412,7 +412,8 @@
     },
     "ifcPlanningRepaired": "Conflicten in de IFC-planning hersteld",
     "ifcRepairedTaskGlobalId": "Taak ‘{{task}}’ kreeg een nieuwe GlobalId: {{from}} → {{to}}.",
-    "ifcRepairedTaskParent": "Taak ‘{{task}}’ staat alleen nog onder ‘{{parent}}’."
+    "ifcRepairedTaskParent": "Taak ‘{{task}}’ staat alleen nog onder ‘{{parent}}’.",
+    "ifcRepairedNestSourceAction": "Corrigeer eerst het oorspronkelijke IFC-bestand. Vervang in {{records}} de verwijzing naar het lege nest {{nest}} door het geldige doel, of verwijder die verwijzing als die optioneel is. Open het gecorrigeerde IFC-bestand hier opnieuw."
   },
   "scheduleErrors": {
     "cycle": "Kringverwijzing tussen taken: {{path}}",

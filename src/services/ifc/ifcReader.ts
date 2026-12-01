@@ -26,7 +26,7 @@ import { Baseline, BaselineTask, normalizeComparedBaselines, type ComparedBaseli
 import { generateId } from '@/utils/id';
 import { formatInstant, localTodayIso } from '@/utils/dateUtils';
 import { ifcGuid, ifcGuid128, ifcObjectSeed } from './ifcWriter';
-import { TaskGlobalIdRepairs, type IfcPlanningRepair, type IfcStepRepairs } from './planningRepairs';
+import { replacementTaskGlobalId, type IfcPlanningRepair, type IfcStepRepairs } from './planningRepairs';
 import { IfcParseError } from './ifcErrors';
 import { decodeStepText } from './stepText';
 import { IFC_BUILDING_MODEL_TYPES } from './ifcBuildingModelTypes';
@@ -98,8 +98,13 @@ export interface IfcReadOptions {
   taskTimeReadingsOut?: Map<string, TaskTimeReading>;
   stepGrammarForContent?: StepFileGrammar;
   repairPlanning?: boolean;
-  stepRepairsOut?: IfcStepRepairs;
-  reserveSourceGlobalIds?: () => Set<string>;
+  preserveTaskGlobalIds?: ReadonlySet<string>;
+  foreignSourceBytes?: Uint8Array;
+  reserveSourceGlobalIds?: (bytes: Uint8Array) => Set<string>;
+}
+
+export interface IfcStepReadResult extends ImportResult {
+  ifcStepRepairs?: IfcStepRepairs;
 }
 
 export const TASK_TIME_READING_FIELDS = [
@@ -148,7 +153,7 @@ export function readIFC(
   content: string,
   labels: ImportLabels = {},
   options: IfcReadOptions = {},
-): ImportResult {
+): IfcStepReadResult {
   assertIfcIntegrity(content);
   const buildingModel = () => new IfcParseError('building-model', labels.ifcBuildingModelUnsupported ??
     'This IFC file contains building model objects. Opening is blocked because saving would discard them. Edit the separate planning file and merge it with the building model afterwards.');
@@ -191,24 +196,18 @@ export function readIFC(
     ? tasksOutsideSelection(entities, options.planningTaskStepIds)
     : collectBaselineTaskStepIds(entities);
   const milestoneSlotDurations = options.taskTimeReadingsOut ? new Map<string, number>() : undefined;
-  const { tasks, taskStepIdMap, taskTimeEntities, recordedFields, runningStatusIds, taskGuidRepairs } = extractTasks(
-    entities, entityMap, baselineTaskStepIds, taskIdentityByStepId, calendar.hoursPerDay, milestoneSlotDurations, options,
+  const guidLog: Record<string, string> = {};
+  const { tasks, taskStepIdMap, taskTimeEntities, recordedFields, runningStatusIds, taskRepairNotices, stepGlobalIds } = extractTasks(
+    entities, entityMap, baselineTaskStepIds, taskIdentityByStepId, calendar.hoursPerDay, milestoneSlotDurations, guidLog, options,
   );
   const { boundaryGuids: p6BoundarySequenceGuids, dayMeasureLags, exactMinuteLags } = extractSequenceMeta(
     entities, entityMap, new Set(taskStepIdMap.keys()),
   );
-  const guidLog: Record<string, string> = {};
   const stepLog: Record<string, string> | undefined = options.stepIdsOut ? {} : undefined;
 
-  const repairs = extractNesting(entities, tasks, taskStepIdMap, options.repairPlanning, options.stepRepairsOut);
-  if (taskGuidRepairs?.size) {
-    const names = new Map(tasks.map(task => [task.id, task.name]));
-    for (const [stepId, { from, to }] of taskGuidRepairs) {
-      const id = taskStepIdMap.get(stepId)!;
-      repairs.push({ kind: 'globalId', task: names.get(id) || id, from, to });
-      options.stepRepairsOut?.globalIds.set(stepId, to);
-    }
-  }
+  const nesting = extractNesting(entities, tasks, taskStepIdMap, options.repairPlanning, !!options.foreignSourceBytes, taskRepairNotices);
+  const repairs = nesting?.repairs ?? taskRepairNotices;
+  const nestMembers = nesting?.nestMembers;
   const { resources, resourceStepIdMap, resourceGuidMap } = extractResources(entities, entityMap, guidLog);
   extractResourceMeta(entities, entityMap, resources, resourceStepIdMap, resourceGuidMap);
   extractCrewNesting(entities, resources, resourceStepIdMap);
@@ -310,7 +309,7 @@ export function readIFC(
       : t.actualStart || t.completion > 0 ? 'STARTED' : 'NOT_STARTED';
   }
 
-  const ifcGlobalIds = collectIfcGlobalIds(entities, entityMap, taskStepIdMap, project.id, guidLog, taskGuidRepairs);
+  const ifcGlobalIds = collectIfcGlobalIds(entities, project.id, guidLog);
   if (options.stepIdsOut && stepLog) {
     Object.assign(options.stepIdsOut, collectIfcStepIds(entities, taskStepIdMap, resourceStepIdMap, project.id, calendar.id, stepLog));
   }
@@ -322,7 +321,8 @@ export function readIFC(
   const ifcLiteralCalendarIds = [...new Set([calendar, ...resourceCalendars].filter(cal => literalTimeCalendars.has(cal)).map(cal => cal.id))];
   return {
     project, calendar, tasks, sequences, resources, assignments,
-    ...(repairs.length ? { ifcPlanningRepairs: repairs } : {}),
+    ...(repairs ? { ifcPlanningRepairs: repairs } : {}),
+    ...(stepGlobalIds || nestMembers ? { ifcStepRepairs: { globalIds: stepGlobalIds, nestMembers } } : {}),
     ...(timeModel ? { timeModel } : {}),
     milestonesAtDayEnd: new Set(tasks.filter(milestoneWasAtDayEnd).map(task => task.id)),
     activityCodeTypes, customFieldDefs, customTaskTypes, resourceCalendars,
@@ -346,17 +346,10 @@ export function readIFC(
 
 function collectIfcGlobalIds(
   entities: StepEntity[],
-  entityMap: Map<string, StepEntity>,
-  taskStepIdMap: Map<string, string>,
   projectId: string,
   guidLog: Record<string, string>,
-  taskGuidRepairs: ReadonlyMap<string, { to: string }> | undefined,
 ): Record<string, string> | undefined {
   const out = guidLog;
-  for (const [stepId, taskId] of taskStepIdMap) {
-    const guid = taskGuidRepairs?.get(stepId)?.to ?? ifcSlotText(entityMap.get(stepId)?.args[TASK_SLOT.globalId]);
-    if (guid) out[ifcObjectSeed('task', taskId)] = guid;
-  }
   const proj = entities.find(e => e.type === 'IFCPROJECT');
   const projectGuid = proj ? ifcSlotText(proj.args[0]) : '';
   if (projectGuid) out[ifcObjectSeed('proj', projectId)] = projectGuid;
@@ -1381,57 +1374,66 @@ function stableIfcTaskId(
   stepId: string,
   globalId: string,
   persistedIds: Map<string, string>,
-  usedIds: Set<string>,
+  recordedFields: Record<string, RecordedFieldKey[]>,
 ): string {
   const base = persistedIds.get(stepId)
     ?? (globalId ? `task-ifc-${globalId}` : `task-ifc-step-${stepId}`);
   let id = base;
-  for (let duplicate = 2; usedIds.has(id); duplicate++) id = `${base}-dup-${duplicate}`;
-  usedIds.add(id);
+  for (let duplicate = 2; Object.prototype.hasOwnProperty.call(recordedFields, id); duplicate++) id = `${base}-dup-${duplicate}`;
   return id;
 }
 
 function extractTasks(
   entities: StepEntity[],
   entityMap: Map<string, StepEntity>,
-  baselineTaskStepIds: Set<string> = new Set(),
-  persistedIds: Map<string, string> = new Map(),
-  hoursPerDay = 8,
-  milestoneSlotDurations?: Map<string, number>,
-  options: Pick<IfcReadOptions, 'repairPlanning' | 'reserveSourceGlobalIds'> = {},
+  baselineTaskStepIds: Set<string>,
+  persistedIds: Map<string, string>,
+  hoursPerDay: number,
+  milestoneSlotDurations: Map<string, number> | undefined,
+  guidLog: Record<string, string>,
+  options: Pick<IfcReadOptions, 'repairPlanning' | 'preserveTaskGlobalIds' | 'foreignSourceBytes' | 'reserveSourceGlobalIds'>,
 ): {
   tasks: Task[]; taskStepIdMap: Map<string, string>; taskTimeEntities: Map<string, StepEntity>;
   recordedFields: Record<string, RecordedFieldKey[]>; runningStatusIds: Set<string>;
-  taskGuidRepairs?: Map<string, { from: string; to: string }>;
+  taskRepairNotices?: IfcPlanningRepair[];
+  stepGlobalIds?: Map<string, string>;
 } {
-  const taskEntities = entities.filter(e => e.type === 'IFCTASK' && !baselineTaskStepIds.has(e.id));
-  const taskGuids = options.repairPlanning ? new TaskGlobalIdRepairs() : undefined;
-  if (taskGuids) {
-    for (const entity of taskEntities) {
-      const guid = ifcSlotText(entity.args[TASK_SLOT.globalId]);
-      if (guid) taskGuids.add(entity.id, guid);
-    }
-  }
-  let taskGuidRepairs: Map<string, { from: string; to: string }> | undefined;
-  if (taskGuids?.hasDuplicates) {
-    const reserved = options.reserveSourceGlobalIds?.() ?? new Set<string>();
-    for (const entity of entities) {
-      const guid = ifcSlotText(entity.args[0]);
-      if (guid) reserved.add(guid);
-    }
-    taskGuidRepairs = new Map(taskGuids.replacements(reserved).map(({ id, from, to }) => [id, { from, to }]));
-  }
   const tasks: Task[] = [];
   const taskStepIdMap = new Map<string, string>();
   const taskTimeEntities = new Map<string, StepEntity>();
   const recordedFields: Record<string, RecordedFieldKey[]> = {};
-  const usedIds = new Set<string>();
   const runningStatusIds = new Set<string>();
+  const taskGuids = options.repairPlanning ? new Set<string>() : undefined;
+  let reserved: Set<string> | undefined;
+  let repeats: Map<string, number> | undefined;
+  let taskRepairNotices: IfcPlanningRepair[] | undefined;
+  let stepGlobalIds: Map<string, string> | undefined;
 
-  for (const te of taskEntities) {
-    const guid = taskGuidRepairs?.get(te.id)?.to ?? ifcSlotText(te.args[TASK_SLOT.globalId]);
-    const id = stableIfcTaskId(te.id, guid, persistedIds, usedIds);
+  for (const te of entities) {
+    if (te.type !== 'IFCTASK' || baselineTaskStepIds.has(te.id)) continue;
+    const from = ifcSlotText(te.args[TASK_SLOT.globalId]);
+    let guid = from;
+    if (from && taskGuids) {
+      const size = taskGuids.size;
+      taskGuids.add(from);
+      if (size === taskGuids.size && !options.preserveTaskGlobalIds?.has(from)) {
+        if (!reserved) {
+          const bytes = options.foreignSourceBytes;
+          reserved = (bytes && options.reserveSourceGlobalIds?.(bytes)) || new Set<string>();
+          for (const entity of entities) {
+            const existing = ifcSlotText(entity.args[0]);
+            if (existing) reserved.add(existing);
+          }
+        }
+        repeats ??= new Map();
+        const occurrence = (repeats.get(from) ?? 1) + 1;
+        repeats.set(from, occurrence);
+        guid = replacementTaskGlobalId(from, occurrence, reserved);
+      }
+    }
+    const id = stableIfcTaskId(te.id, guid, persistedIds, recordedFields);
     taskStepIdMap.set(te.id, id);
+    if (guid) guidLog[ifcObjectSeed('task', id)] = guid;
 
     const slots = taskSlots(te.args);
 
@@ -1439,7 +1441,9 @@ function extractTasks(
     const ttEntity = taskTimeRef ? entityMap.get(taskTimeRef) : undefined;
     const time = ttEntity ? parseTaskTime(ttEntity, hoursPerDay) : createDefaultTaskTime(localTodayIso(), 5);
     if (ttEntity) taskTimeEntities.set(id, ttEntity);
-    recordedFields[id] = ttEntity ? recordedSlotsOf(ttEntity) : [];
+    const fields = ttEntity ? recordedSlotsOf(ttEntity) : [];
+    if (id === '__proto__') Object.defineProperty(recordedFields, id, { value: fields, writable: true, enumerable: true, configurable: true });
+    else recordedFields[id] = fields;
 
     if (ifcSlotText(te.args[slots.status]) === IFC_TASK_STATUS_RUNNING) runningStatusIds.add(id);
 
@@ -1456,9 +1460,14 @@ function extractTasks(
       priority = Number.isFinite(p) ? p : DEFAULT_PRIORITY;
     }
 
+    const name = ifcSlotText(te.args[slots.name]) || 'Naamloze taak';
+    if (guid !== from) {
+      (taskRepairNotices ??= []).push({ kind: 'globalId', task: name, from, to: guid });
+      if (options.foreignSourceBytes) (stepGlobalIds ??= new Map()).set(te.id, guid);
+    }
     tasks.push({
       id,
-      name: ifcSlotText(te.args[slots.name]) || 'Naamloze taak',
+      name,
       description: ifcSlotText(te.args[slots.description]),
       wbsCode: ifcSlotText(te.args[slots.identification]),
       taskType: te.args[slots.predefinedType] ? parseTaskType(te.args[slots.predefinedType]) : 'CONSTRUCTION',
@@ -1473,7 +1482,7 @@ function extractTasks(
     });
   }
 
-  return { tasks, taskStepIdMap, taskTimeEntities, recordedFields, runningStatusIds, taskGuidRepairs };
+  return { tasks, taskStepIdMap, taskTimeEntities, recordedFields, runningStatusIds, taskRepairNotices, stepGlobalIds };
 }
 
 /** Lees de OPS-catalogus defensief. Zonder metadata blijft een extern/oud USERDEFINED-bestand
@@ -1931,14 +1940,15 @@ function extractNesting(
   tasks: Task[],
   taskStepIdMap: Map<string, string>,
   repairPlanning = false,
-  stepRepairs?: IfcStepRepairs,
-): IfcPlanningRepair[] {
-  const nestEntities = entities.filter(e => e.type === 'IFCRELNESTS');
+  captureStepRepairs = false,
+  taskRepairNotices?: IfcPlanningRepair[],
+): { repairs: IfcPlanningRepair[]; nestMembers?: IfcStepRepairs['nestMembers'] } | undefined {
   const taskById = new Map<string, Task>(tasks.map(t => [t.id, t]));
   const nestsByParent = new Map<string, Map<string, string>>();
-  const competingNests = new Map<Task, { childRef: string; nests: { parent: string; relation: string }[] }>();
+  let competingNests: Map<Task, { childRef: string; nests: { parent: string; relation: string }[] }> | undefined;
 
-  for (const ne of nestEntities) {
+  for (const ne of entities) {
+    if (ne.type !== 'IFCRELNESTS') continue;
     const parentRef = parseRef(ne.args[4] || '');
     if (!parentRef) continue;
     const parentId = taskStepIdMap.get(parentRef);
@@ -1957,6 +1967,7 @@ function extractNesting(
       const firstNest = firstNestOfChild.get(childId);
       const previousParent = child.parentId;
       if (repairPlanning && previousParent !== null && firstNest !== ne.id) {
+        competingNests ??= new Map();
         let conflict = competingNests.get(child);
         if (!conflict) {
           const previousNest = nestsByParent.get(previousParent)!.get(childId)!;
@@ -1973,7 +1984,9 @@ function extractNesting(
       }
     }
   }
-  const repairs: IfcPlanningRepair[] = [];
+  if (!competingNests) return;
+  const repairs = taskRepairNotices ?? [];
+  let nestMembers: IfcStepRepairs['nestMembers'];
   const losingParents = new Set<string>();
   for (const [child, { childRef, nests }] of competingNests) {
     const parent = taskById.get(child.parentId!)!;
@@ -1982,9 +1995,10 @@ function extractNesting(
     for (const nest of nests) {
       if (nest === keep) continue;
       if (nest.parent !== parent.id) losingParents.add(nest.parent);
-      if (stepRepairs) {
-        let members = stepRepairs.nestMembers.get(nest.relation);
-        if (!members) stepRepairs.nestMembers.set(nest.relation, members = new Set());
+      if (captureStepRepairs) {
+        nestMembers ??= new Map();
+        let members = nestMembers.get(nest.relation);
+        if (!members) nestMembers.set(nest.relation, members = new Set());
         members.add(childRef);
       }
     }
@@ -1993,7 +2007,7 @@ function extractNesting(
     const parent = taskById.get(id)!;
     parent.childIds = parent.childIds.filter(child => taskById.get(child)?.parentId === id);
   }
-  return repairs;
+  return { repairs, nestMembers };
 }
 
 function extractResources(

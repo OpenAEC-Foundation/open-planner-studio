@@ -412,7 +412,8 @@
     },
     "ifcPlanningRepaired": "Conflicts in the IFC schedule repaired",
     "ifcRepairedTaskGlobalId": "Task ‘{{task}}’ received a new GlobalId: {{from}} → {{to}}.",
-    "ifcRepairedTaskParent": "Task ‘{{task}}’ now belongs only to ‘{{parent}}’."
+    "ifcRepairedTaskParent": "Task ‘{{task}}’ now belongs only to ‘{{parent}}’.",
+    "ifcRepairedNestSourceAction": "First correct the original IFC file. In {{records}}, replace the reference to the empty nest {{nest}} with the valid target, or remove the reference if it is optional. Reopen the corrected IFC file here."
   },
   "scheduleErrors": {
     "cycle": "Circular dependency between tasks: {{path}}",
