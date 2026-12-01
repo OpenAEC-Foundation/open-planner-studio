@@ -50,13 +50,13 @@ export async function openIfcx(bytes: Uint8Array, name: string, labels?: ImportL
       const { planning, elementLinks, planningContent, leftBehind, convertedToManual, origin } = imported;
       ifcxImport = { planningContent, leftBehind, convertedToManual, origin };
       if (planningContent === 'known') {
-        const sourcePaths = pathsAfterRepair(planning, importedPaths(imported));
+        const sourcePaths = importedPaths(imported);
         const baselineStarts = Object.fromEntries((planning.baselines ?? []).flatMap(baseline => {
           const start = imported.baselineStarts.get(baseline.id);
           return start && !baselineStart(baseline) ? [[baseline.id, start]] : [];
         }));
         return { ...planning, ifcxImport, ifcxModel: model.elements, ifcxReferences: {
-          modelSource, ...(elementLinks.size ? { elementLinks } : {}), ...(sourcePaths ? { sourcePaths } : {}),
+          modelSource, ...(elementLinks.size ? { elementLinks } : {}), ...(Object.keys(sourcePaths).length ? { sourcePaths } : {}),
           ...(Object.keys(baselineStarts).length ? { baselineStarts } : {}),
         } };
       }
@@ -67,11 +67,4 @@ export async function openIfcx(bytes: Uint8Array, name: string, labels?: ImportL
     return { project, calendar: createDefaultCalendar(), timeModel: MINUTE_MODEL_TIME_MODEL,
       tasks: [], sequences: [], resources: [], assignments: [], ifcxReferences: { modelSource }, ifcxModel: model.elements, ifcxImport };
   }
-}
-
-function pathsAfterRepair({ ifcPlanningRepairs }: ReadImportResult, paths?: Readonly<Record<string, string>>) {
-  if (!paths || !ifcPlanningRepairs) return paths;
-  const kept = { ...paths };
-  for (const repair of ifcPlanningRepairs) if (repair.kind === 'globalId') delete kept[repair.to];
-  return Object.keys(kept).length ? kept : undefined;
 }

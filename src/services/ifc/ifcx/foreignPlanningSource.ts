@@ -5,6 +5,7 @@ import { decodeIfcx, parseIfcx } from './ifcxInput';
 import { isModelPath } from './modelReferences';
 import { OWN_ATTRIBUTE_VALUES } from './nodes';
 import { ATTRIBUTE, OPS_NAMESPACE, PLANNING_NAMESPACE } from './profile';
+import { repairDuplicateTaskPaths } from './taskPathRepairs';
 
 export interface ForeignPlanningLoss {
   attributes: { attribute: string; count: number }[];
@@ -71,8 +72,9 @@ function taskLinks(raw: unknown, path: string, other: Map<string, number>): stri
 
 export function readPlanningSource(input: string | Uint8Array) {
   const { header, data } = parseIfcx(typeof input === 'string' ? input : decodeIfcx(input));
+  const repaired = repairDuplicateTaskPaths(data);
   const byPath = new Map<string, Map<string, unknown>>();
-  for (const entry of data) {
+  for (const entry of repaired.data) {
     if (!isRecord(entry) || typeof entry.path !== 'string' || !entry.path) invalidField({ field: 'path' }, 'Een entry heeft geen pad');
     const attrs = byPath.get(entry.path) ?? new Map<string, unknown>();
     byPath.set(entry.path, attrs);
@@ -126,5 +128,5 @@ export function readPlanningSource(input: string | Uint8Array) {
     workplans: [], linkRelations: [...otherLinks].map(([relation, count]) => ({ relation, count })),
   };
   const planningContent = hasKnown ? 'known' : unknownAttributes.size ? 'unknown-only' : 'none';
-  return { header, nodes, leftBehind, planningContent } as const;
+  return { header, nodes, leftBehind, planningContent, pathRepairs: repaired.repairs } as const;
 }

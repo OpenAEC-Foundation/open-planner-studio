@@ -21,10 +21,8 @@ const both = { ifcForeignContent: true, ifcx: true };
 const datumgevallen = Uint8Array.from(readFileSync('tests/fixtures/ifcx/eigen/datumgevallen.ifcx'));
 const input = readIfcx(datumgevallen);
 const [a, b, child, other] = input.tasks;
-a.childIds = [other.id];
-b.childIds = [child.id];
-child.parentId = b.id;
-other.parentId = a.id;
+a.childIds = [child.id];
+child.parentId = a.id;
 input.sequences = [];
 const firstGuid = input.ifcGlobalIds![ifcObjectSeed('task', a.id)];
 const secondGuid = input.ifcGlobalIds![ifcObjectSeed('task', b.id)];
@@ -36,24 +34,24 @@ const taskStepId = (id: string) => {
   }
   throw new Error(`Taak ${id} ontbreekt`);
 };
-const extraNest = `#90000=IFCRELNESTS('${ifcGuid128('extra-ouder')}',$,$,$,#${taskStepId(a.id)},(#${taskStepId(child.id)}));`;
+const extraNest = `#90000=IFCRELNESTS('${ifcGuid128('extra-ouder')}',$,$,$,#${taskStepId(other.id)},(#${taskStepId(child.id)}));`;
 const stepWithBoth = cleanStep.replace('DATA;\n', `DATA;\n${extraNest}\n`)
   .replace(`IFCTASK('${secondGuid}'`, `IFCTASK('${firstGuid}'`);
 const modelSource = { fileName: 'model.ifcx', sha256: 'a'.repeat(64) };
 const modelPlan = writeIfcx({ ...input, modelSource }, clock);
 const damagedIfcx: IfcxDocument = JSON.parse(modelPlan);
 const aPath = pathOfGlobalId(firstGuid), bPath = pathOfGlobalId(secondGuid);
-const alternate = `/${aPath.toUpperCase()}`;
+const otherPath = pathOfGlobalId(input.ifcGlobalIds![ifcObjectSeed('task', other.id)]);
 const childEntry = damagedIfcx.data.find(e => e.attributes[ATTRIBUTE.opsTask]?.id === child.id)!;
 const changedIfcx: IfcxDocument = {
   ...damagedIfcx,
   data: damagedIfcx.data.map(entry => {
-    if (entry.path === bPath) return { ...entry, path: alternate };
+    if (entry.path === bPath) return { ...entry, path: aPath };
     if (entry !== childEntry) return entry;
     return { ...entry, attributes: {
       ...entry.attributes,
-      [ATTRIBUTE.activity]: { ...entry.attributes[ATTRIBUTE.activity], parent: aPath },
-      [ATTRIBUTE.opsTask]: { ...entry.attributes[ATTRIBUTE.opsTask], parent: alternate },
+      [ATTRIBUTE.activity]: { ...entry.attributes[ATTRIBUTE.activity], parent: otherPath },
+      [ATTRIBUTE.opsTask]: { ...entry.attributes[ATTRIBUTE.opsTask], parent: aPath },
     } };
   }),
 };
@@ -63,8 +61,8 @@ const foreignIfcx: IfcxDocument = {
   data: changedIfcx.data.map(entry => entry.path === childEntry.path ? {
     ...entry, attributes: {
       ...entry.attributes,
-      [ATTRIBUTE.activity]: { ...entry.attributes[ATTRIBUTE.activity], parent: alternate },
-      [ATTRIBUTE.opsTask]: { ...entry.attributes[ATTRIBUTE.opsTask], parent: aPath },
+      [ATTRIBUTE.activity]: { ...entry.attributes[ATTRIBUTE.activity], parent: aPath },
+      [ATTRIBUTE.opsTask]: { ...entry.attributes[ATTRIBUTE.opsTask], parent: otherPath },
     },
   } : entry),
 };
@@ -98,12 +96,12 @@ for (const [name, bytes, flags] of [
     const parent = details.find(detail => detail.messageKey === 'notifications.ifcRepairedTaskParent');
     const repairedGuid = ifcGuid128(`task-globalid-repair:${firstGuid}:2:0`);
     assert.deepEqual(global?.params, { task: b.name, from: firstGuid, to: repairedGuid });
-    assert.deepEqual(parent?.params, { task: child.name, parent: b.name });
+    assert.deepEqual(parent?.params, { task: child.name, parent: a.name });
     assert.equal(rows.find(row => row.id === a.id)?.guid, firstGuid);
     assert.equal(rows.find(row => row.id === b.id)?.guid, repairedGuid);
-    assert.equal(rows.find(row => row.id === child.id)?.parent, b.id);
-    assert.deepEqual(rows.find(row => row.id === a.id)?.children, [other.id]);
-    assert.deepEqual(rows.find(row => row.id === b.id)?.children, [child.id]);
+    assert.equal(rows.find(row => row.id === child.id)?.parent, a.id);
+    assert.deepEqual(rows.find(row => row.id === a.id)?.children, [child.id]);
+    assert.deepEqual(rows.find(row => row.id === other.id)?.children, []);
     assert.deepEqual(stateOf((await openInStore(bytes, name, flags)).store), rows);
     const saved = buildWriteIFCInput(state, 'planOnly');
     for (const [ext, out] of [
@@ -128,8 +126,8 @@ await check('een externe bron en een afhankelijke kandidaat tonen dezelfde herst
     const dependentParent = tasks.find(task => task.id === a.id);
     assert.ok(dependentChild && 'parentId' in dependentChild);
     assert.ok(dependentParent && 'childIds' in dependentParent);
-    assert.equal(dependentChild.parentId, b.id);
-    assert.deepEqual(dependentParent.childIds, [other.id]);
+    assert.equal(dependentChild.parentId, a.id);
+    assert.deepEqual(dependentParent.childIds, [child.id]);
   }
 });
 

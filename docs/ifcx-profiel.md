@@ -213,9 +213,10 @@ met het ontbrekende doel, of het kind met beide ouders. STEP laat zo'n toewijzin
 (de uitzondering op de maat). Hij rekent nooit een vervangende
 GlobalId uit. De lezer toetst hetzelfde op het model dat hij las en weigert met `invalid` als een conflict overblijft.
 
-Bij het openen van een eigen planning met modelverwijzing kan een GlobalId achter meer dan één taakpad zitten.
-De eerste taak in bestandsvolgorde houdt die GlobalId. De volgende taak krijgt een vaste vervanging en gebruikt bij
-opslag het pad van die vervanging. Een taak met twee verschillende geldige ouderpaden houdt de ouder uit
+Bij het openen kunnen twee volledige taakrecords hetzelfde pad hebben en elk een ander intern taak-id dragen.
+De eerste taak in bestandsvolgorde houdt het pad en de bijbehorende GlobalId. De volgende taak krijgt een vaste
+GlobalId en gebruikt bij opslag het pad van die vervanging. Verwijzingen naar het gedeelde pad blijven bij de
+eerste taak. Verschillende bestaande bronpaden blijven eigen paden. Een taak met twee verschillende geldige ouderpaden houdt de ouder uit
 `openaec::ops::task`. De lezer meldt deze reparaties aan de laadroute. De schrijver weigert uitvoer die bij zijn
 eigen herleestoets nog herstel nodig heeft.
 

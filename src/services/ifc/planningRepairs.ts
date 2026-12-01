@@ -1,5 +1,4 @@
-import { ifcGuid128, ifcObjectSeed } from './ifcWriter';
-import type { Task } from '@/types/task';
+import { ifcGuid128 } from './ifcWriter';
 
 export type IfcPlanningRepair =
   | { kind: 'globalId'; task: string; from: string; to: string }
@@ -8,6 +7,14 @@ export type IfcPlanningRepair =
 export interface IfcStepRepairs {
   globalIds: Map<string, string>;
   nestMembers: Map<string, Set<string>>;
+}
+
+export function replacementTaskGlobalId(guid: string, occurrence: number, used: Set<string>): string {
+  let salt = 0;
+  let replacement = ifcGuid128(`task-globalid-repair:${guid}:${occurrence}:${salt}`);
+  while (used.has(replacement)) replacement = ifcGuid128(`task-globalid-repair:${guid}:${occurrence}:${++salt}`);
+  used.add(replacement);
+  return replacement;
 }
 
 export class TaskGlobalIdRepairs {
@@ -30,22 +37,7 @@ export class TaskGlobalIdRepairs {
 
   replacements(used: Set<string>) {
     for (const guid of this.seen) used.add(guid);
-    return this.duplicates.map(({ id, guid, occurrence }) => {
-      let salt = 0;
-      let replacement = ifcGuid128(`task-globalid-repair:${guid}:${occurrence}:${salt}`);
-      while (used.has(replacement)) replacement = ifcGuid128(`task-globalid-repair:${guid}:${occurrence}:${++salt}`);
-      used.add(replacement);
-      return { id, from: guid, to: replacement };
-    });
-  }
-
-  apply(globalIds: Record<string, string>, tasks: readonly Task[], changed?: (id: string, guid: string) => void): IfcPlanningRepair[] {
-    if (!this.hasDuplicates) return [];
-    const names = new Map(tasks.map(task => [task.id, task.name]));
-    return this.replacements(new Set(Object.values(globalIds))).map(({ id, from, to }) => {
-      globalIds[ifcObjectSeed('task', id)] = to;
-      changed?.(id, to);
-      return { kind: 'globalId', task: names.get(id) || id, from, to };
-    });
+    return this.duplicates.map(({ id, guid, occurrence }) =>
+      ({ id, from: guid, to: replacementTaskGlobalId(guid, occurrence, used) }));
   }
 }

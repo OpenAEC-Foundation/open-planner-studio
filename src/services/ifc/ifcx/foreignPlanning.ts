@@ -29,7 +29,7 @@ export interface ForeignIfcxPlanning {
 }
 
 export function readForeignIfcxPlanning(input: string | Uint8Array): ForeignIfcxPlanning {
-  const { header, nodes, leftBehind, planningContent } = readPlanningSource(input);
+  const { header, nodes, leftBehind, planningContent, pathRepairs } = readPlanningSource(input);
   const of = (attribute: string) => nodes.filter(node => node.attributes.has(attribute));
   const ids = new PlanningIdentities();
   const [workplan, ...otherPlans] = of(ATTRIBUTE.workplan);
@@ -97,7 +97,7 @@ export function readForeignIfcxPlanning(input: string | Uint8Array): ForeignIfcx
   reconstructResourceIds(tasks, assignments);
   const baselineStarts = new Map<string, string>();
   const baselines = of(ATTRIBUTE.baseline).map(node => readBaseline(node, ids, baselineStarts, document.removedTasks));
-  repairs.push(...ids.taskGuids.apply(ids.globalIds, tasks));
+  const planningRepairs = [...pathRepairs, ...repairs];
   const baselineId = (path: string | undefined, field: string) =>
     path === undefined ? null : ids.reference('baseline', path, workplan, ATTRIBUTE.document, field);
   const [first, second] = document.comparedBaselinePaths;
@@ -106,7 +106,7 @@ export function readForeignIfcxPlanning(input: string | Uint8Array): ForeignIfcx
       project, calendar, resourceCalendars, tasks, sequences, resources, assignments, baselines,
       ...document.structure, timeModel: MINUTE_MODEL_TIME_MODEL, recordedFields,
       recordedTimesOrigin: ops ? 'ifc-own' : 'ifc', ifcGlobalIds: ids.globalIds,
-      ...(repairs.length ? { ifcPlanningRepairs: repairs } : {}),
+      ...(planningRepairs.length ? { ifcPlanningRepairs: planningRepairs } : {}),
       ...(ops ? { importPristine: document.importPristine } : {}),
       ...(document.recordedSourceFormat !== undefined ? { recordedSourceFormat: document.recordedSourceFormat } : {}),
       activeBaselineId: baselineId(document.activeBaselinePath, 'activeBaseline'),

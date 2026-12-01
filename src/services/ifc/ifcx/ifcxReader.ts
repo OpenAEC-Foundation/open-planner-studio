@@ -10,8 +10,8 @@ import { hourTaskScheduleDuration } from '@/utils/taskDuration';
 import { reconstructResourceIds } from '@/services/importNormalize';
 import { checkValue, hasKey, readFields, VERSION_FORM } from './fieldTable';
 import { globalIdOfPath, isIdentityPath, pathOfGlobalId } from './identityPath';
-import { sourcePathGlobalId, uniquePathGlobalId } from './pathUuid';
-import { TaskGlobalIdRepairs, type IfcPlanningRepair } from '../planningRepairs';
+import { uniquePathGlobalId } from './pathUuid';
+import { repairDuplicateTaskPaths } from './taskPathRepairs';
 import { decodeIfcx, parseIfcx } from './ifcxInput';
 import { childrenInPlace } from './childOrder';
 import { hourDurationIsDerived, objectLabels, serializeIfcx, type IfcxAttributes, type IfcxDocument } from './projection';
@@ -289,7 +289,7 @@ function differenceFrom(text: string, document: Record<string, unknown>, own: Ow
 }
 
 function assertOwnProjection(text: string, document: Record<string, unknown>, read: IfcxImportResult, legacyDocument: boolean, question: unknown,
-  sharedParents: ReadonlyMap<string, string>): void {
+  sharedParents: ReadonlyMap<string, string>, originalPaths: ReadonlyMap<string, string>): void {
   const own = writerRefusal(() => ownFileFor(read, new Date(0), 'deferred'));
   const expected = legacyDocument ? { ...own, document: legacyDocumentProjection(own.document, question) } : own;
   if (sharedParents.size) {
@@ -298,7 +298,10 @@ function assertOwnProjection(text: string, document: Record<string, unknown>, re
       if (parent) entry.attributes[ATTRIBUTE.activity]!.parent = parent;
     }
   }
-  const difference = differenceFrom(text, document, expected);
+  const original = originalPaths.size ? { ...expected, document: { ...expected.document,
+    data: expected.document.data.map(entry => ({ ...entry, path: originalPaths.get(entry.path) ?? entry.path })),
+  } } : expected;
+  const difference = differenceFrom(text, document, original);
   if (!difference) return;
   const labels = objectLabels(read, (kind, id) => read.ifcGlobalIds![ifcObjectSeed(kind, id)]);
   throw invalid(difference.detail(path => labels.get(path) ?? path), difference.place);
@@ -310,7 +313,8 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
   const data = document.data as unknown[];
   const sourcePathsAllowed = profileVersion === MODEL_PROFILE_VERSION && data.some(entry =>
     isRecord(entry) && isRecord(entry.attributes) && hasKey(entry.attributes, ATTRIBUTE.modelSource));
-  const nodes = nodesOf(data, sourcePathsAllowed);
+  const pathRepairs = repairDuplicateTaskPaths(data, header.projectGlobalId);
+  const nodes = nodesOf(pathRepairs.data, sourcePathsAllowed);
   const legacyDocument = profileVersion !== MODEL_PROFILE_VERSION && usesLegacyDocumentSchema(document.schemas);
   if (checked) assertValues(nodes, legacyDocument);
   assertSchemas(document.schemas, nodes, legacyDocument);
@@ -372,7 +376,7 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
   });
   const taskIdAt = new Map(taskTargets.map(target => [target.path, target.task.id]));
   const sharedParents = new Map<string, string>();
-  const repairs: IfcPlanningRepair[] = [];
+  const repairs = pathRepairs.repairs;
   const childrenOf = new Map<string, TaskReadTarget[]>();
   for (let i = 0; i < taskTargets.length; i++) {
     const target = taskTargets[i];
@@ -465,14 +469,9 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
   const assignments = assignmentTargets.map(target => target.assignment);
   reconstructResourceIds(tasks, assignments);
   const usedGlobalIds = new Set([header.projectGlobalId]);
-  const taskGuids = modelSource ? new TaskGlobalIdRepairs() : undefined;
-  const globalIdAt = new Map(nodes.map(({ path }) => {
-    if (!modelSource) return [path, globalIdOfPath(path)!] as const;
-    const guid = sourcePathGlobalId(path);
-    const taskId = taskIdAt.get(path);
-    if (taskId !== undefined) taskGuids!.add(taskId, guid);
-    return [path, uniquePathGlobalId(path, kindAt.get(path)!, usedGlobalIds, guid)] as const;
-  }));
+  const globalIdAt = new Map(nodes.map(({ path }) => [path, modelSource
+    ? uniquePathGlobalId(path, kindAt.get(path)!, usedGlobalIds, globalIdOfPath(path))
+    : globalIdOfPath(path)!]));
   const ifcGlobalIds: Record<string, string> = {
     [ifcObjectSeed('proj', project.id)]: header.projectGlobalId,
     [ifcObjectSeed('wp', project.id)]: globalIdAt.get(workplan.path)!,
@@ -484,10 +483,6 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
   for (const target of resourceTargets) ifcGlobalIds[ifcObjectSeed('res', target.resource.id)] = globalIdAt.get(target.path)!;
   for (const target of assignmentTargets) ifcGlobalIds[ifcObjectSeed('asgn', target.assignment.id)] = globalIdAt.get(target.path)!;
   for (const target of baselineTargets) ifcGlobalIds[ifcObjectSeed('bl', target.baseline.id)] = globalIdAt.get(target.path)!;
-  if (taskGuids?.hasDuplicates) {
-    const pathByTask = new Map(taskTargets.map(({ task, path }) => [task.id, path]));
-    repairs.push(...taskGuids.apply(ifcGlobalIds, tasks, (id, guid) => globalIdAt.set(pathByTask.get(id)!, guid)));
-  }
   const sourcePaths = Object.fromEntries([...globalIdAt].filter(([path, guid]) => path !== pathOfGlobalId(guid)).map(([path, guid]) => [guid, path]));
 
   const recordedFields: ImportResult['recordedFields'] = {};
@@ -510,11 +505,7 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
     ...(Object.keys(documentTarget.removedTasks).length > 0 ? { baselineOrphanGuids: documentTarget.removedTasks } : {}),
     ...(ifcLiteralCalendarIds.length > 0 ? { ifcLiteralCalendarIds } : {}),
   };
-  if (checked) assertOwnProjection(text, document, read, legacyDocument, documentFields.ifcSchemaUnconfirmed, sharedParents);
-  if (taskGuids?.hasDuplicates) {
-    for (const repair of repairs) if (repair.kind === 'globalId') delete sourcePaths[repair.to];
-    return { ...read, sourcePaths: Object.keys(sourcePaths).length ? sourcePaths : undefined };
-  }
+  if (checked) assertOwnProjection(text, document, read, legacyDocument, documentFields.ifcSchemaUnconfirmed, sharedParents, pathRepairs.originalPaths);
   return read;
 }
 

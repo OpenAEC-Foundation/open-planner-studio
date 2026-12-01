@@ -11,7 +11,6 @@ import { ASSIGNMENT_FIELDS, emptyAssignment, type AssignmentReadTarget } from '.
 import { invalidField, type SourceNode } from './foreignPlanningSource';
 import { uuidToCompactGlobalId } from './identityPath';
 import { uniquePathGlobalId, uuidOfSourcePath } from './pathUuid';
-import { TaskGlobalIdRepairs } from '../planningRepairs';
 import { ATTRIBUTE } from './profile';
 import type { WorkCalendar } from '@/types/calendar';
 import type { NodeKind } from './nodes';
@@ -28,7 +27,6 @@ function byKind(): Record<NodeKind, Map<string, string>> {
 export class PlanningIdentities {
   readonly paths = byKind();
   readonly globalIds: Record<string, string> = {};
-  readonly taskGuids = new TaskGlobalIdRepairs();
   private readonly ids = byKind();
   private readonly usedGlobalIds = new Set<string>();
 
@@ -39,9 +37,7 @@ export class PlanningIdentities {
     const base = preferred ?? uuid;
     let id = base;
     for (let duplicate = 2; this.paths[kind].has(id); duplicate++) id = `${base}-dup-${duplicate}`;
-    const guid = uuidToCompactGlobalId(uuid);
-    if (kind === 'task') this.taskGuids.add(id, guid);
-    this.globalIds[ifcObjectSeed(objectKinds[kind], id)] = uniquePathGlobalId(path, kind, this.usedGlobalIds, guid);
+    this.globalIds[ifcObjectSeed(objectKinds[kind], id)] = uniquePathGlobalId(path, kind, this.usedGlobalIds, uuidToCompactGlobalId(uuid));
     this.ids[kind].set(path, id);
     this.paths[kind].set(id, path);
     return id;
