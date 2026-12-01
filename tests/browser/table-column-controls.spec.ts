@@ -272,11 +272,20 @@ test('kolomkop: verplaatsen, verbreden, passend maken, vastzetten en verwijderen
   const nameArrow = nameHeader.locator('.task-grid-column-sort');
   await expect(nameArrow).toHaveText(/1$/);
   await nameArrow.hover();
-  await expect(nameHeader.locator('.task-grid-remove-column')).toBeHidden();
+  const nameRemove = nameHeader.locator('.task-grid-remove-column');
+  await expect(nameRemove).toBeVisible();
+  const narrowArrowBox = (await nameArrow.boundingBox())!;
+  const narrowRemoveBox = (await nameRemove.boundingBox())!;
+  expect(narrowArrowBox.x + narrowArrowBox.width).toBeLessThanOrEqual(narrowRemoveBox.x);
   await nameArrow.click();
   await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().view.sort))
     .toEqual([{ field: { src: 'builtin', key: 'name' }, dir: 'asc' }]);
   expect((await storeColumns(page, surface)).some(column => column.id === 'task.name')).toBe(true);
+  await nameArrow.hover();
+  await nameRemove.click();
+  await expect.poll(async () => (await storeColumns(page, surface)).some(column => column.id === 'task.name')).toBe(false);
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => (await storeColumns(page, surface)).some(column => column.id === 'task.name')).toBe(true);
   await nameArrow.click();
   await nameArrow.click();
   await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().view.sort)).toEqual([]);

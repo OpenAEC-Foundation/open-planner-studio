@@ -107,8 +107,17 @@
 }
 
 @container task-grid-sorted-header (max-width: 2.2em) {
-  .task-grid-column-header .task-grid-remove-column {
+  .task-grid-column-header .task-grid-column-label {
     display: none;
+  }
+
+  .task-grid-column-header .task-grid-column-sort {
+    margin-inline-start: 0;
+  }
+
+  .task-grid-column-header .task-grid-remove-column {
+    right: 1px;
+    width: 12px;
   }
 }
 

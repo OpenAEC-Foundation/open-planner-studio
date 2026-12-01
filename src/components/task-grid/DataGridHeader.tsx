@@ -428,7 +428,7 @@ export function DataGridHeader({
             role="columnheader"
             dir={textDirection}
             aria-colindex={columnIndex + 1}
-            aria-sort={column.sort?.level === 1 ? (column.sort.dir === 'asc' ? 'ascending' : 'descending') : sortable(column) ? 'none' : undefined}
+            aria-sort={column.sort ? (column.sort.level === 1 ? (column.sort.dir === 'asc' ? 'ascending' : 'descending') : undefined) : sortable(column) ? 'none' : undefined}
             title={sortable(column) ? labels.sortColumn(column.label) : undefined}
             data-grid-sortable={sortable(column) ? 'true' : undefined}
             data-grid-sorted={column.sort ? 'true' : undefined}

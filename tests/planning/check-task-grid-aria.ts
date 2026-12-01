@@ -113,8 +113,8 @@ eq('Actieve foutcel is gekoppeld aan zijn fouttekst',
 eq('Grid heeft exact één bescheiden live region met de actieve fout',
   count(markup, /aria-live="polite"/g) === 1 && markup.includes('Naam is ongeldig'), true);
 eq('Alleen de eerste sorteerkolom meldt aria-sort', markup.includes('aria-sort="ascending"') && !markup.includes('aria-sort="descending"'), true);
-eq('Een volgend sorteerniveau meldt aria-sort none', count(markup, /aria-sort="none"/g), 1);
-eq('Kolom zonder sorteerveld krijgt geen aria-sort', count(markup, /aria-sort=/g), 2);
+eq('Een volgend sorteerniveau meldt geen aria-sort', count(markup, /aria-sort="none"/g), 0);
+eq('Alleen de eerste sorteerkolom draagt aria-sort', count(markup, /aria-sort=/g), 1);
 eq('Schermlezers horen niveau en richting van elke sorteerkolom',
   [...markup.matchAll(/class="sr-only">([^<]*)</g)].map(match => match[1]).filter(text => text.startsWith('Sorteerniveau')),
   ['Sorteerniveau 2, aflopend', 'Sorteerniveau 1, oplopend']);
