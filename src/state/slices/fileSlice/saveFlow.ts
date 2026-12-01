@@ -609,9 +609,8 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       const start = knownTargetOf(documentId, state);
       const ownVersion = ref && !hasForeignContent(state.ifcSource) ? guardedKnownTarget(start, ref) : null;
       const ownBomVersion = ownVersion?.utf8Bom ? ownVersion : null;
-      let ownHandle: Extract<FileRef, { kind: 'handle' }> | null = null;
       let ownPath: Extract<FileRef, { kind: 'path' }> | null = null;
-      let ownContentCheck: Promise<SourceTargetContent> | undefined;
+      let ownBrowserTarget: Promise<{ ref: Extract<FileRef, { kind: 'handle' }>; content: SourceTargetContent } | null> | undefined;
       let handleRefused = false;
       if (!hasForeignContent(state.ifcSource) && ref?.kind === 'handle') {
         try { handleRefused = !(await (existingOnly ? canWriteToRefWithoutPrompt(ref) : handleWritePermission(ref))); } catch (err) {
@@ -625,15 +624,20 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         else {
           const expected = state.ifcSource!.bytes;
           const firstRead = sourceTargetContent(ref, expected);
-          if (await handleWritePermission(ref)) {
-            ownContentCheck = firstRead.then(content => content === 'unreadable' ? sourceTargetContent(ref, expected) : content);
-            ownHandle = ref;
-          }
+          ownBrowserTarget = handleWritePermission(ref).then(async allowed => {
+            if (!allowed) return null;
+            const first = await firstRead;
+            return { ref, content: first === 'unreadable' ? await sourceTargetContent(ref, expected) : first };
+          });
         }
       }
       const preparing = prepareDocumentWrite(state, buildWriteIFCInput(state, 'merge'));
-      const [write, ownContent] = ownContentCheck ? await Promise.all([preparing, ownContentCheck]) : [await preparing, undefined];
-      if (ownContent && ownContent !== 'same') { get().notify(ownTargetContentNotice(ownContent)); return false; }
+      const [write, browserTarget] = ownBrowserTarget ? await Promise.all([preparing, ownBrowserTarget]) : [await preparing, null];
+      if (browserTarget && browserTarget.content !== 'same') {
+        get().notify(ownTargetContentNotice(browserTarget.content));
+        return false;
+      }
+      const ownHandle = browserTarget?.ref ?? null;
       if (!write || refuseChangedDocumentWrite(state, write)) return false;
       const questionFile = ownPath ? basename(ownPath.path) : ownHandle ? ownHandle.handle.name
         : ref?.kind === 'site' && siteStorageAvailable() ? documentFileName(state) : null;

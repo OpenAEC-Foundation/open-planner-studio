@@ -25,13 +25,19 @@ function pack(source: Uint8Array, pieces: readonly Piece[], length: number): Uin
     bytes.set(part, at);
     at += part.length;
   }
+  const saved = new DataView(bytes.buffer);
+  const original = new DataView(source.buffer, source.byteOffset, source.byteLength);
   at = 0;
   for (const piece of pieces) {
     if (piece instanceof Uint8Array) {
       at += piece.length;
       continue;
     }
-    for (let i = piece.start; i < piece.end; i++, at++) if (bytes[at] !== source[i]) return undefined;
+    let i = piece.start;
+    for (; i + 4 <= piece.end; i += 4, at += 4) {
+      if (saved.getUint32(at) !== original.getUint32(i)) return undefined;
+    }
+    for (; i < piece.end; i++, at++) if (bytes[at] !== source[i]) return undefined;
   }
   return at === length ? bytes : undefined;
 }
