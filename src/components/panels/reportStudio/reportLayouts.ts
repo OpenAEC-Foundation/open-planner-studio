@@ -2,10 +2,10 @@ import { RESOURCE_DIAGRAM_LAYOUT_ID } from '@/engine/view/layoutPresets';
 import { groupIsMultiBand } from '@/engine/reports/layoutReport';
 import type { Layout } from '@/types/view';
 import type { BarColorSelection } from '@/types/barColor';
-import type { ReportSettings } from '@/utils/reportSettings';
+import type { ReportSettings, ReportTaskSource } from '@/utils/reportSettings';
 import { reportColumnsFromGrid } from './reportColumns';
 
-export type ReportTaskSource = { kind: 'all' } | { kind: 'view' } | { kind: 'layout'; id: string };
+export type { ReportTaskSource };
 
 export function reportTaskSource(settings: Pick<ReportSettings, 'reportType' | 'layoutId' | 'followView'>): ReportTaskSource {
   if (settings.reportType === 'resourceGantt') return { kind: 'layout', id: RESOURCE_DIAGRAM_LAYOUT_ID };
