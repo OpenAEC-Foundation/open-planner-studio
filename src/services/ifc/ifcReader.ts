@@ -30,7 +30,8 @@ import { IfcParseError } from './ifcErrors';
 import { decodeStepText } from './stepText';
 import { IFC_BUILDING_MODEL_TYPES } from './ifcBuildingModelTypes';
 import { indexOfStepDataSection, startsWithStepHeader, STEP_HEADER } from './stepDataSection';
-import { stepFileGrammar } from './stepFileGrammar';
+import { stepFileGrammar, StepFileGrammar, type StepEntity } from './stepFileGrammar';
+import { stepInstanceBudget } from './stepInstanceBudget';
 import { CALENDAR_SLOT, WORK_CONTROL_SLOT, isBaselineWorkControl, workCalendarSlots, workControlSlots } from './ifcWorkControlSlots';
 import { LAG_SLOT, lagValueSlot } from './ifcLagTimeSlots';
 import { SEQUENCE_SLOT, lagTimeSlots } from './ifcSequenceSlots';
@@ -94,6 +95,7 @@ export interface IfcReadOptions {
   unusedAssignmentKeysOut?: Map<string, string[]>;
   projectDataInSettings?: boolean;
   taskTimeReadingsOut?: Map<string, TaskTimeReading>;
+  stepGrammarForContent?: StepFileGrammar;
 }
 
 export const TASK_TIME_READING_FIELDS = [
@@ -114,14 +116,8 @@ export interface TaskTimeReading {
   };
 }
 
-interface StepEntity {
-  id: string;
-  type: string;
-  args: string[];
-  raw: string;
-}
-
 const STEP_TERMINATOR = 'END-ISO-10303-21;';
+const CLASSIC_DATA_END = 'ENDSEC;';
 const TERMINATOR_PROBE = 4096;
 
 export function assertIfcIntegrity(content: string): void {
@@ -152,10 +148,11 @@ export function readIFC(
   assertIfcIntegrity(content);
   const buildingModel = () => new IfcParseError('building-model', labels.ifcBuildingModelUnsupported ??
     'This IFC file contains building model objects. Opening is blocked because saving would discard them. Edit the separate planning file and merge it with the building model afterwards.');
-  const grammar = stepFileGrammar(content);
+  const given = options.stepGrammarForContent;
+  const grammar = given?.readsInstances && given.source === content ? given : readStepGrammar(content);
   if (grammar.model) throw buildingModel();
   const literalStrings = grammar.failed || grammar.literalStrings;
-  const entities = parseSTEP(content, literalStrings);
+  const entities = parseSTEP(content, grammar);
   if (entities.some(entity => IFC_BUILDING_MODEL_TYPES.has(entity.type))) {
     throw buildingModel();
   }
@@ -865,15 +862,50 @@ function indexOfDataSection(content: string, literalStrings = false): number {
   return indexOfStepDataSection(content, literalStrings);
 }
 
-function parseSTEP(content: string, literalStrings: boolean): StepEntity[] {
+export function readStepGrammar(content: string): StepFileGrammar {
+  const budget = stepInstanceBudget(content.length);
+  return stepFileGrammar(content, {
+    dataAt: budget > 0 ? indexOfDataSection(content) : -1,
+    budget,
+    read: readInstanceLikeClassicLoop,
+    endsReading: (keywordAt, semicolonAt) => isClassicDataEnd(content, keywordAt, semicolonAt),
+  });
+}
+
+function readInstanceLikeClassicLoop(span: string): StepEntity | undefined {
+  const out: StepEntity[] = [];
+  readEntity(stripStepComments(span, false), 0, out, false);
+  return out[0];
+}
+
+function isClassicDataEnd(content: string, keywordAt: number, semicolonAt: number): boolean {
+  return stripStepComments(content.slice(keywordAt, semicolonAt + 1), false) === CLASSIC_DATA_END;
+}
+
+export function stepEntitiesFromGrammar(content: string, grammar: StepFileGrammar): StepEntity[] | undefined {
+  if (!grammar.readsInstances || grammar.source !== content) return undefined;
+  return grammar.takeInstances();
+}
+
+export function stepEntitiesFromClassicLoop(content: string, grammar: StepFileGrammar): StepEntity[] {
+  return parseSTEPClassic(content, grammar.failed || grammar.literalStrings);
+}
+
+function parseSTEP(content: string, grammar: StepFileGrammar): StepEntity[] {
+  return stepEntitiesFromGrammar(content, grammar) ?? stepEntitiesFromClassicLoop(content, grammar);
+}
+
+function noDataSection(): IfcParseError {
+  return new IfcParseError(
+    'no-data-section',
+    "Onleesbaar IFC-bestand: de verplichte 'DATA;'-sectiegrens ontbreekt.",
+  );
+}
+
+function parseSTEPClassic(content: string, literalStrings: boolean): StepEntity[] {
   const entities: StepEntity[] = [];
   const dataAt = indexOfDataSection(content, literalStrings);
-  if (dataAt < 0) {
-    throw new IfcParseError(
-      'no-data-section',
-      "Onleesbaar IFC-bestand: de verplichte 'DATA;'-sectiegrens ontbreekt.",
-    );
-  }
+  if (dataAt < 0) throw noDataSection();
 
   const clean = stripStepComments(content.slice(dataAt + 'DATA;'.length), literalStrings);
 
@@ -2986,8 +3018,7 @@ function extractTimephasedDurationWalksMeta(
 }
 
 export function readSchedulingProfile(content: string): SchedulingProfile | undefined {
-  const grammar = stepFileGrammar(content);
-  const entities = parseSTEP(content, grammar.failed || grammar.literalStrings);
+  const entities = parseSTEP(content, readStepGrammar(content));
   const entityMap = new Map<string, StepEntity>();
   for (const e of entities) entityMap.set(e.id, e);
   return extractSchedulingProfile(entities, entityMap);

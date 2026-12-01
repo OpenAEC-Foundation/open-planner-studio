@@ -35,7 +35,10 @@ const isWordChar = (u: number) => isUpper(u) || isDigit(u)
   || u === MINUS || u === PLUS || u === DOT || u === DOLLAR || u === STAR || u === HASH || u === AT || u === BANG;
 
 const WORD_MAX = 1 << 20;
+const WORD_TEXT_CHUNK = 1 << 13;
 const DEPTH_MAX = 4096;
+const INSTANCE_OVERHEAD = 128;
+const ARGUMENT_OVERHEAD = 40;
 const HEADER_ENTITIES: readonly (readonly [string, number])[] = [['FILE_DESCRIPTION', 2], ['FILE_NAME', 7], ['FILE_SCHEMA', 1]];
 
 const enum Lex { Code, Word, Str, BinFirst, Bin, Uri, Slash, Comment, CommentStar, Back, BackLetter }
@@ -62,11 +65,42 @@ const enum Ctx { Record, List, Typed }
 const enum W { Keyword, Name, Enum, Number, Dollar, Star, Bad }
 
 type StepGrammarState = 'running' | 'valid' | 'failed';
+type StepInstanceReader = (span: string) => StepEntity | undefined;
+type StepSectionEndTest = (keywordAt: number, semicolonAt: number) => boolean;
+
+interface StepInstanceRecording {
+  dataAt: number;
+  budget: number;
+  read: StepInstanceReader;
+  endsReading: StepSectionEndTest;
+}
+
+export interface StepEntity {
+  id: string;
+  type: string;
+  args: string[];
+  raw: string;
+}
 
 export class StepFileGrammar {
   dataSections = 0;
   model = false;
   failedAt = -1;
+  private entities: StepEntity[] | undefined;
+  private collecting = false;
+  private instanceBudget: number;
+  private sectionTokenAt = -1;
+  private text = '';
+  private instStart = -1;
+  private instIdEnd = -1;
+  private instType = '';
+  private readonly typeNames = new Map<number, string>();
+  private instArgStart = -1;
+  private instArgs: string[] | undefined;
+  private instComplex = false;
+  private instExotic = false;
+  private wordGap = false;
+  private uriInData = false;
 
   private meta: 'application' | 'pset' | undefined;
   private capture: 'version' | 'identifier' | 'pset' | undefined;
@@ -101,9 +135,13 @@ export class StepFileGrammar {
   private bom = 0;
   private sec = Sec.Start;
 
-  constructor(private readonly utf8: boolean) {}
+  constructor(private readonly utf8: boolean, private readonly recording?: StepInstanceRecording) {
+    this.instanceBudget = recording?.budget ?? 0;
+  }
 
   get state(): StepGrammarState { return this.result; }
+  get readsInstances(): boolean { return this.recording !== undefined; }
+  get source(): string { return this.text; }
   get failed(): boolean { return this.result === 'failed'; }
 
   step(c: number, at: number): void {
@@ -115,6 +153,8 @@ export class StepFileGrammar {
       this.bom = -1;
     }
     if (isStepControl(c)) {
+      if (this.lex === Lex.Word) this.wordGap = true;
+      else if (this.instStart >= 0 && this.lex !== Lex.Str) this.instExotic = true;
       if (this.capture && this.stringState !== StepStringState.Quote && this.captured.length < 6) {
         this.captured += String.fromCharCode(c);
       }
@@ -124,19 +164,126 @@ export class StepFileGrammar {
   }
 
   run(content: string): void {
+    this.text = content;
     const n = content.length;
     for (let i = 0; i < n; i++) {
       if (this.result === 'failed') return;
-      if (this.lex === Lex.Str && this.stringState === StepStringState.Text && !this.capture) {
-        let c = content.charCodeAt(i);
-        while (c !== QUOTE && c !== BACKSLASH && ++i < n) c = content.charCodeAt(i);
-        if (i === n) return;
-      } else if (this.lex === Lex.Comment) {
+      const lex = this.lex;
+      if (lex === Lex.Str) {
+        if (this.stringState === StepStringState.Text && !this.capture) {
+          let c = content.charCodeAt(i);
+          while (c !== QUOTE && c !== BACKSLASH && ++i < n) c = content.charCodeAt(i);
+          if (i === n) return;
+          if (c === QUOTE && i + 1 < n) {
+            const d = content.charCodeAt(i + 1);
+            if (d === QUOTE) { i++; continue; }
+            if (d >= 0x20 && d !== 0x7f) { this.lex = Lex.Code; this.stringState = StepStringState.End; continue; }
+          }
+        }
+        this.step(content.charCodeAt(i), i);
+      } else if (lex === Lex.Comment) {
         const j = content.indexOf('*', i);
         if (j < 0) return;
         i = j;
+        this.step(content.charCodeAt(i), i);
+      } else if (lex === Lex.Word) {
+        let word = this.word;
+        let length = this.wordLength;
+        let hash = this.wordHash;
+        let c = 0;
+        for (;;) {
+          c = content.charCodeAt(i);
+          if (c < 0x20 || c === 0x7f) {
+            this.wordGap = true;
+          } else {
+            const u = c >= 0x61 && c <= 0x7a ? c - 0x20 : c;
+            if (!isWordChar(u)) break;
+            if (length === word.length) {
+              this.wordLength = length;
+              this.wordHash = hash;
+              this.wordChar(u, i);
+              if (this.failed) return;
+              word = this.word;
+              length = this.wordLength;
+              hash = this.wordHash;
+            } else {
+              word[length++] = u;
+              hash = Math.imul(hash ^ u, MODEL_TYPE_FNV_PRIME);
+            }
+          }
+          if (++i >= n) {
+            this.wordLength = length;
+            this.wordHash = hash;
+            return;
+          }
+        }
+        this.wordLength = length;
+        this.wordHash = hash;
+        this.lex = Lex.Code;
+        this.wordDone();
+        if (this.failed) return;
+        this.step(c, i);
+      } else if (lex === Lex.Code) {
+        const c = content.charCodeAt(i);
+        if (this.bom >= 0 || c < 0x20 || c === 0x7f) { this.step(c, i); continue; }
+        if (c === 0x20) continue;
+        if (this.sec === Sec.End && this.p === P.Stmt && c !== SLASH && c !== BACKSLASH) { this.fail(i); return; }
+        if (this.p === P.Params && (c === HASH || c === DOLLAR)) {
+          let j = i + 1;
+          if (c === HASH) while (j < n && isDigit(content.charCodeAt(j))) j++;
+          if (j < n && j - i < WORD_MAX && (c === DOLLAR || j > i + 1)) {
+            const d = content.charCodeAt(j);
+            if (d >= 0x20 && d !== 0x7f && !isWordChar(upper(d))) {
+              if (this.x !== X.Value && this.x !== X.ValueOrClose) { this.fail(i); return; }
+              this.value();
+              this.x = X.Sep;
+              i = j - 1;
+              continue;
+            }
+          }
+        }
+        const u = c >= 0x61 && c <= 0x7a ? c - 0x20 : c;
+        if (isWordChar(u)) {
+          this.lex = Lex.Word;
+          this.wordLength = 0;
+          this.wordAt = i;
+          this.wordHash = MODEL_TYPE_FNV_OFFSET;
+          this.wordGap = false;
+          this.wordChar(u, i);
+          if (this.failed) return;
+          continue;
+        }
+        switch (c) {
+          case QUOTE: this.lex = Lex.Str; this.stringState = StepStringState.Text; this.atom(i); continue;
+          case DQUOTE: this.lex = Lex.BinFirst; this.atom(i); continue;
+          case LT:
+            this.noteUri();
+            this.lex = Lex.Uri;
+            this.atom(i);
+            continue;
+          case SLASH:
+            if (this.instStart >= 0) this.instExotic = true;
+            this.lexBack = Lex.Code;
+            this.lex = Lex.Slash;
+            continue;
+          case BACKSLASH:
+            if (this.instStart >= 0) this.instExotic = true;
+            this.lexBack = Lex.Code;
+            this.lex = Lex.Back;
+            continue;
+          case COMMA:
+            if (this.p === P.Params && this.x === X.Sep && this.stack[this.depth - 1] !== Ctx.Typed) {
+              this.paramComma(i);
+              continue;
+            }
+            this.punct(c, i);
+            continue;
+          case OPEN: case CLOSE: case SEMI: case EQUALS: this.punct(c, i); continue;
+          default: this.step(c, i); continue;
+        }
+      } else {
+        this.step(content.charCodeAt(i), i);
       }
-      this.step(content.charCodeAt(i), i);
     }
   }
 
@@ -146,12 +293,14 @@ export class StepFileGrammar {
     if (this.failed) return 'failed';
     if (this.sec !== Sec.End || this.p !== P.Stmt || this.lex !== Lex.Code) return this.fail(at);
     this.result = 'valid';
+    if (this.literalStrings) this.stopCollecting();
     return this.result;
   }
 
   private fail(at: number): 'failed' {
     if (this.failedAt < 0) this.failedAt = at;
     this.result = 'failed';
+    this.stopCollecting();
     return 'failed';
   }
 
@@ -220,16 +369,29 @@ export class StepFileGrammar {
       this.wordLength = 0;
       this.wordAt = at;
       this.wordHash = MODEL_TYPE_FNV_OFFSET;
+      this.wordGap = false;
       this.wordChar(u, at);
       return;
     }
     switch (c) {
       case SPACE: return;
-      case SLASH: this.lexBack = Lex.Code; this.lex = Lex.Slash; return;
-      case BACKSLASH: this.lexBack = Lex.Code; this.lex = Lex.Back; return;
+      case SLASH:
+        if (this.instStart >= 0) this.instExotic = true;
+        this.lexBack = Lex.Code;
+        this.lex = Lex.Slash;
+        return;
+      case BACKSLASH:
+        if (this.instStart >= 0) this.instExotic = true;
+        this.lexBack = Lex.Code;
+        this.lex = Lex.Back;
+        return;
       case QUOTE: this.lex = Lex.Str; this.stringState = StepStringState.Text; this.atom(at); return;
       case DQUOTE: this.lex = Lex.BinFirst; this.atom(at); return;
-      case LT: this.lex = Lex.Uri; this.atom(at); return;
+      case LT:
+        this.noteUri();
+        this.lex = Lex.Uri;
+        this.atom(at);
+        return;
       case OPEN: case CLOSE: case COMMA: case SEMI: case EQUALS: this.punct(c, at); return;
       case 0x7b: case 0x7d: case 0x3a:
         if (this.sec !== Sec.Anchor || this.p !== P.AnchorVal) { this.fail(at); return; }
@@ -251,7 +413,11 @@ export class StepFileGrammar {
   }
 
   private wordText(): string {
-    return String.fromCharCode.apply(null, this.word.subarray(0, this.wordLength) as unknown as number[]);
+    let text = '';
+    for (let k = 0; k < this.wordLength; k += WORD_TEXT_CHUNK) {
+      text += String.fromCharCode.apply(null, this.word.subarray(k, Math.min(k + WORD_TEXT_CHUNK, this.wordLength)) as unknown as number[]);
+    }
+    return text;
   }
 
   private wordKind(): W {
@@ -299,6 +465,14 @@ export class StepFileGrammar {
     return true;
   }
 
+  private typeName(): string {
+    const known = this.typeNames.get(this.wordHash);
+    if (known !== undefined && this.wordIs(known)) return known;
+    const name = this.wordText();
+    this.typeNames.set(this.wordHash, name);
+    return name;
+  }
+
   private isModelWord(): boolean {
     if (this.wordLength > MODEL_TYPE_MAX_LENGTH || !isModelTypeHash(this.wordHash)) return false;
     return IFC_BUILDING_MODEL_TYPES.has(this.wordText());
@@ -308,10 +482,20 @@ export class StepFileGrammar {
     const at = this.wordAt;
     const kind = this.wordKind();
     if (kind === W.Bad) { this.fail(at); return; }
+    if (this.wordGap && this.instStart >= 0) this.instExotic = true;
     switch (this.p) {
       case P.Stmt:
         if (kind === W.Keyword) { this.statementKeyword(at); return; }
         if (kind === W.Name && this.word[0] === HASH && this.sec === Sec.Data) {
+          if (this.collecting && this.reserveInstanceSpace(INSTANCE_OVERHEAD + 2 * this.wordLength)) {
+            this.instStart = at;
+            this.instIdEnd = at + this.wordLength;
+            this.instType = '';
+            this.instArgStart = -1;
+            this.instArgs = undefined;
+            this.instComplex = false;
+            this.instExotic = this.wordGap;
+          }
           this.p = P.InstEq;
           return;
         }
@@ -324,11 +508,21 @@ export class StepFileGrammar {
       case P.InstVal:
       case P.ComplexNext:
         if (kind !== W.Keyword) { this.fail(at); return; }
+        if (this.p === P.InstVal && this.instStart >= 0 && this.reserveInstanceSpace(2 * this.wordLength)) {
+          this.instType = this.typeName();
+          for (let k = 0; k < this.wordLength; k++) {
+            const w = this.word[k];
+            if (!(w >= 0x30 && w <= 0x39) && !(w >= 0x41 && w <= 0x5a) && w !== 0x5f) { this.instExotic = true; break; }
+          }
+        }
         this.meta = this.p !== P.InstVal || this.dataSections !== 1 ? undefined : this.wordIs('IFCAPPLICATION') ? 'application'
           : this.wordIs('IFCPROPERTYSET') ? 'pset' : undefined;
         this.appVersion = false;
         this.appIdentifier = false;
-        if (this.isModelWord()) this.model = true;
+        if (!this.model && this.isModelWord()) {
+          this.model = true;
+          this.stopCollecting();
+        }
         if (this.p === P.ComplexNext) this.complexParts++;
         else this.complexParts = -1;
         this.p = P.RecOpen;
@@ -369,7 +563,13 @@ export class StepFileGrammar {
         this.p = P.HeadOpen;
         return;
       case Sec.Between:
-        if (this.wordIs('DATA')) { this.stage = 3; this.p = P.DataHead; this.dataHeadK = -1; return; }
+        if (this.wordIs('DATA')) {
+          this.sectionTokenAt = at;
+          this.stage = 3;
+          this.p = P.DataHead;
+          this.dataHeadK = -1;
+          return;
+        }
         if (this.wordIs('ANCHOR') && this.stage === 0) { this.stage = 1; this.semi(Sec.Anchor); return; }
         if (this.wordIs('REFERENCE') && this.stage <= 1) { this.stage = 2; this.semi(Sec.Reference); return; }
         if (this.wordIs('END-ISO-10303-21')) { this.semi(Sec.End); return; }
@@ -377,7 +577,11 @@ export class StepFileGrammar {
       case Sec.Anchor:
       case Sec.Reference:
       case Sec.Data:
-        if (this.wordIs('ENDSEC')) { this.semi(Sec.Between); return; }
+        if (this.wordIs('ENDSEC')) {
+          if (this.sec === Sec.Data) this.sectionTokenAt = at;
+          this.semi(Sec.Between);
+          return;
+        }
         break;
       case Sec.End:
         break;
@@ -445,12 +649,19 @@ export class StepFileGrammar {
     switch (this.p) {
       case P.Semi:
         if (c !== SEMI) break;
+        if (this.sec === Sec.Data && this.collecting && this.recording?.endsReading(this.sectionTokenAt, at)) {
+          this.collecting = false;
+        }
         this.sec = this.nextSec;
         this.p = P.Stmt;
         return;
       case P.HeadOpen:
       case P.RecOpen:
         if (c !== OPEN) break;
+        if (this.p === P.RecOpen && this.instStart >= 0 && !this.instComplex) {
+          this.instArgStart = at + 1;
+          this.instArgs = [];
+        }
         this.p = P.Params;
         this.x = X.ValueOrClose;
         this.depth = 0;
@@ -473,12 +684,18 @@ export class StepFileGrammar {
         return;
       case P.InstVal:
         if (c !== OPEN) break;
+        if (this.instStart >= 0) this.instComplex = true;
         this.p = P.ComplexNext;
         this.complexParts = 0;
         return;
       case P.SimpleSemi:
       case P.ComplexSemi:
         if (c !== SEMI) break;
+        if (this.instStart >= 0) {
+          if (this.p === P.SimpleSemi) this.recordInstance(at);
+          this.instStart = -1;
+          this.instArgs = undefined;
+        }
         if (this.meta === 'application' && this.appIdentifier && this.opsApplicationLiteral === undefined) {
           this.opsApplicationLiteral = this.appVersion;
         }
@@ -520,15 +737,19 @@ export class StepFileGrammar {
         if (c === CLOSE && this.x === X.ValueOrClose && top !== Ctx.Typed) { this.close(at); return; }
         break;
       case X.Sep:
-        if (c === COMMA && top !== Ctx.Typed) {
-          if (this.depth === 1) this.params++;
-          this.x = X.Value;
-          return;
-        }
+        if (c === COMMA && top !== Ctx.Typed) { this.paramComma(at); return; }
         if (c === CLOSE) { this.close(at); return; }
         break;
     }
     this.fail(at);
+  }
+
+  private paramComma(at: number): void {
+    if (this.depth === 1) {
+      this.params++;
+      this.recordArgument(at, false);
+    }
+    this.x = X.Value;
   }
 
   private close(at: number): void {
@@ -539,7 +760,16 @@ export class StepFileGrammar {
       this.p = P.HeadSemi;
       return;
     }
+    this.recordArgument(at, true);
     this.p = this.complexParts < 0 ? P.SimpleSemi : P.ComplexNext;
+  }
+
+  private recordArgument(at: number, last: boolean): void {
+    const args = this.instArgs;
+    if (args === undefined || !this.reserveInstanceSpace(ARGUMENT_OVERHEAD + 2 * (at - this.instArgStart))) return;
+    const arg = this.text.slice(this.instArgStart, at).trim();
+    if (!last || arg.length > 0) args.push(arg);
+    this.instArgStart = at + 1;
   }
 
   private dataHeadPunct(c: number, at: number): void {
@@ -570,15 +800,70 @@ export class StepFileGrammar {
     this.fail(at);
   }
 
+  private recordInstance(at: number): void {
+    const text = this.text;
+    const entities = this.entities;
+    if (entities === undefined) return;
+    if (!this.instExotic) {
+      entities.push({
+        id: text.slice(this.instStart + 1, this.instIdEnd),
+        type: this.instType,
+        args: this.instArgs ?? [],
+        raw: text.slice(this.instStart, at + 1),
+      });
+      return;
+    }
+    if (!this.reserveInstanceSpace(2 * (at + 1 - this.instStart))) return;
+    const entity = this.recording?.read(text.slice(this.instStart, at + 1));
+    if (entity !== undefined) entities.push(entity);
+  }
+
+  takeInstances(): StepEntity[] | undefined {
+    if (this.result !== 'valid') return undefined;
+    const entities = this.entities;
+    this.stopCollecting();
+    return entities;
+  }
+
+  releaseInstances(): void {
+    this.stopCollecting();
+  }
+
+  private reserveInstanceSpace(cost: number): boolean {
+    this.instanceBudget -= cost;
+    if (this.instanceBudget >= 0) return true;
+    this.stopCollecting();
+    return false;
+  }
+
+  private stopCollecting(): void {
+    this.collecting = false;
+    this.instStart = -1;
+    this.instType = '';
+    this.instArgs = undefined;
+    this.entities = undefined;
+    this.typeNames.clear();
+  }
+
+  private noteUri(): void {
+    if (this.sec !== Sec.Data || this.uriInData) return;
+    this.uriInData = true;
+    this.stopCollecting();
+  }
+
   private dataHeadDone(): void {
     this.dataSections++;
     this.sec = Sec.Data;
     this.p = P.Stmt;
+    if (this.recording?.dataAt === this.sectionTokenAt && this.instanceBudget > 0 && !this.model && !this.uriInData) {
+      this.collecting = true;
+      this.entities = [];
+    }
   }
 }
 
-export function stepFileGrammar(content: string): StepFileGrammar {
-  const grammar = new StepFileGrammar(false);
+export function stepFileGrammar(content: string, recording?: StepInstanceRecording): StepFileGrammar {
+  const grammar = new StepFileGrammar(false, recording);
   grammar.run(content);
   grammar.end(content.length);
   return grammar;
