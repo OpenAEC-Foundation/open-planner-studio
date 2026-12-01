@@ -1,4 +1,5 @@
 import { stepText } from '../stepLexical';
+import { IFC_MERGE_COMPARISON } from './mergeComparison';
 
 export const MAX_STEP_ID = 0x7fffffff;
 
@@ -111,6 +112,8 @@ export interface StepIndexData {
   readonly danglingRefCount: number;
 }
 
+export let stepIndexDataForComparison: (index: StepIndex) => StepIndexData;
+
 export class StepIndex {
   readonly #bytes: Uint8Array;
   readonly #kind: Uint8Array;
@@ -162,14 +165,16 @@ export class StepIndex {
     this.danglingRefCount = parts.danglingRefCount;
   }
 
-  static dataOf(index: StepIndex): StepIndexData {
-    return {
-      kind: index.#kind, start: index.#start, end: index.#end, entStart: index.#entStart, typeCode: index.#typeCode,
-      typeNames: index.#typeNames, idNum: index.#idNum, byNum: index.#byNum,
-      outOff: index.#outOff, outTarget: index.#outTarget, outArg: index.#outArg,
-      inOff: index.#inOff, inSource: index.#inSource, inArg: index.#inArg,
-      lineEnding: index.lineEnding, danglingRefCount: index.danglingRefCount,
-    };
+  static {
+    if (IFC_MERGE_COMPARISON) {
+      stepIndexDataForComparison = index => ({
+        kind: index.#kind, start: index.#start, end: index.#end, entStart: index.#entStart, typeCode: index.#typeCode,
+        typeNames: index.#typeNames, idNum: index.#idNum, byNum: index.#byNum,
+        outOff: index.#outOff, outTarget: index.#outTarget, outArg: index.#outArg,
+        inOff: index.#inOff, inSource: index.#inSource, inArg: index.#inArg,
+        lineEnding: index.lineEnding, danglingRefCount: index.danglingRefCount,
+      });
+    }
   }
 
   kind(i: number): ChunkKind { return KIND_NAMES[this.#kind[i]]; }

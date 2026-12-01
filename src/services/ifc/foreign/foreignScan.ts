@@ -6,7 +6,8 @@
  * keuze van `selectPlanning` als stukindexen. Puur: geen store, DOM, bestandstoegang of Tauri. De Worker
  * (`foreignScan.worker.ts`) en de synchrone terugval (`foreignScanRunner.ts`) roepen dezelfde functie aan.
  */
-import { COMPLEX_TYPE, StepIndex, StepScanError, type StepIndexData, type StepScanReason } from './stepScanner';
+import { COMPLEX_TYPE, StepIndex, StepScanError, stepIndexDataForComparison, type StepIndexData, type StepScanReason } from './stepScanner';
+import { IFC_MERGE_COMPARISON } from './mergeComparison';
 import { IFC_BUILDING_MODEL_TYPES } from '../ifcBuildingModelTypes';
 import { scanForeignStep } from './oldOwnHeader';
 import { classify, REGISTER_PSET_NAMES, type Classification } from './classify';
@@ -92,18 +93,21 @@ function indexOrRefusal(bytes: Uint8Array): StepIndex | ForeignScanRefusal {
   }
 }
 
-export function scanForeignToOpen(bytes: Uint8Array, withMergeIndex = false): OpenedForeignScanOutcome {
+export function scanForeignToOpen(bytes: Uint8Array, withMergeIndex?: boolean): OpenedForeignScanOutcome {
   const index = indexOrRefusal(bytes);
   if (!(index instanceof StepIndex)) return index;
   const cls = classify(index);
   const scan = foreignScanFrom(index, cls, bytes);
   const foreign = scan.counts.C + scan.counts.A + scan.counts.V > 0;
-  return {
+  const opened = {
     ...scan, stepElementLinks: scanElementLinks(index),
     ...(foreign ? { sourceSlots: scanSourceSlots(index, cls.foreignOrigin) } : {}),
     ...(foreign ? { foreignReferences: foreignReferences(index, cls.classes, bytes, cls.selection.inD) } : {}),
-    ...(foreign && withMergeIndex ? { mergeIndex: { data: StepIndex.dataOf(index), classification: cls } } : {}),
   };
+  if (IFC_MERGE_COMPARISON && foreign && withMergeIndex) {
+    return { ...opened, mergeIndex: { data: stepIndexDataForComparison(index), classification: cls } };
+  }
+  return opened;
 }
 
 /** Scan en deel in. Een weigering van de scanner is een uitkomst, geen fout; elke andere fout gooit. */
@@ -250,16 +254,18 @@ export function foreignScanTransferables(outcome: ForeignScanOutcome): ArrayBuff
   if (!outcome.ok) return [];
   const s = outcome.selection;
   const r = 'foreignReferences' in outcome ? (outcome as OpenedForeignScan).foreignReferences : undefined;
-  const index = (outcome as OpenedForeignScan).mergeIndex;
   const arrays = [
     outcome.chunkStarts, outcome.chunkIds, outcome.classes, outcome.literal, outcome.foreignMembers, outcome.mixedPsetChunks,
     s.tasks, s.resources, s.calendars, s.sequences,
     ...(r ? [r.stepIds, r.groupStart, r.groupSize, r.targetStart, r.targets] : []),
-    ...(index ? [
+  ];
+  if (IFC_MERGE_COMPARISON) {
+    const index = (outcome as OpenedForeignScan).mergeIndex;
+    if (index) arrays.push(
       ...Object.values(index.data).filter((value): value is Uint8Array | Int32Array => value instanceof Uint8Array || value instanceof Int32Array),
       index.classification.inR, index.classification.inOwn, index.classification.inExt, index.classification.selection.inD,
-    ] : []),
-  ];
+    );
+  }
   const buffers = new Set<ArrayBuffer>();
   for (const a of arrays) if (a.buffer instanceof ArrayBuffer) buffers.add(a.buffer);
   return [...buffers];

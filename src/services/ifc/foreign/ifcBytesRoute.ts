@@ -20,6 +20,7 @@ import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { readIFCWithXerReconstruction, type IfcReadWithXerOptions } from '../ifcReadWithXer';
 import { readFileSchemaName, readStepGrammar } from '../ifcReader';
 import { ifcObjectSeed } from '../ifcWriter';
+import { IFC_MERGE_COMPARISON } from './mergeComparison';
 import { readerBytes, readerOptions, type ForeignScanResult, type ForeignScanOutcome, type OpenMergeIndex } from './foreignScan';
 import { runForeignScan, type ForeignScanRunOptions } from './foreignScanRunner';
 import { elementLinksByTask } from './elementLinks';
@@ -148,13 +149,14 @@ export async function readIfcBytesDetailed(
     buildingModel: scan.buildingModel,
     lineEnding: scan.lineEnding,
   };
-  const resultWithSource = { ...result, ifcSource };
-  if (!scan.mergeIndex) return { result: resultWithSource };
-  const { mergeIndex, sourceSlots: _slots, foreignReferences: _refs, stepElementLinks: _links, ...readerScan } = scan;
-  return {
-    result: resultWithSource,
-    mergePreparation: { ...mergeIndex, scan: readerScan, sha256: ifcSource.sha256, schemaName },
-  };
+  if (IFC_MERGE_COMPARISON && scan.mergeIndex) {
+    const { mergeIndex, sourceSlots: _slots, foreignReferences: _refs, stepElementLinks: _links, ...readerScan } = scan;
+    return {
+      result: { ...result, ifcSource },
+      mergePreparation: { ...mergeIndex, scan: readerScan, sha256: ifcSource.sha256, schemaName },
+    };
+  }
+  return { result: { ...result, ifcSource } };
 }
 
 /**

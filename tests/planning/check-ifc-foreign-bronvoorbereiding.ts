@@ -76,6 +76,7 @@ await check('openingsindex en O0 via de workers geven dezelfde regels, ids, slot
     return port;
   } });
   try {
+    assert.ok(worker.prepareMerge);
     const pending = worker.prepareMerge(doc.request);
     assert.equal(worker.prepareMerge(doc.request), pending);
     assert.equal(workers.length, 1);
@@ -119,6 +120,7 @@ await check('een nieuwe documentgeneratie rekent opnieuw en onjuiste bron of pro
   let starts = 0;
   const worker = createIfcSaveWorker({ createWorker: () => { starts++; return new InProcessWorker(); } });
   try {
+    assert.ok(worker.prepareMerge);
     const first = await worker.prepareMerge(doc.request);
     const replacement = await worker.prepareMerge({ ...doc.request, generation: 'vervangen-document' });
     assert.equal(starts, 2);
@@ -137,6 +139,7 @@ await check('1.000 taken: voorbereiding en volledige opslag leveren dezelfde O0'
   const doc = await open(new TextEncoder().encode(plan.slice(0, end) + wall + plan.slice(end)));
   const worker = createIfcSaveWorker({ createWorker: () => new InProcessWorker() });
   try {
+    assert.ok(worker.prepareMerge);
     const start = performance.now();
     const prepared = await worker.prepareMerge(doc.request);
     const prepareMs = performance.now() - start;

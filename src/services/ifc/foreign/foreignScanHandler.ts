@@ -1,4 +1,5 @@
 import { errorText } from '@/utils/errors';
+import { IFC_MERGE_COMPARISON } from './mergeComparison';
 import { foreignScanTransferables, scanForeign, scanForeignToOpen, type ForeignScanOutcome } from './foreignScan';
 import { targetScanPush, type TargetScanStep } from './targetModelScan';
 
@@ -21,7 +22,8 @@ export function createForeignScanHandler(
         push ??= targetScanPush();
         post({ id: request.id, step: push(request.push) }, []);
       } else {
-        const outcome = request.open ? scanForeignToOpen(request.bytes, request.withMergeIndex) : scanForeign(request.bytes);
+        const outcome = request.open
+          ? scanForeignToOpen(request.bytes, IFC_MERGE_COMPARISON ? request.withMergeIndex : undefined) : scanForeign(request.bytes);
         post({ id: request.id, outcome }, foreignScanTransferables(outcome));
       }
     } catch (error) {

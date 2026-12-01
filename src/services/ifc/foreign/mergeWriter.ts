@@ -64,6 +64,7 @@ import { readFileSchemaName } from '../ifcReader';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { scanForeignStep } from './oldOwnHeader';
 import { MAX_STEP_ID, StepIndex } from './stepScanner';
+import { IFC_MERGE_COMPARISON } from './mergeComparison';
 import type { VerifiedOpenMergeIndex } from './ifcBytesRoute';
 import type { DayMeasureDurationKey } from '../dayMeasureIo';
 import { planningCanon, planningDifference, sameWrittenPlanning } from './planningCanon';
@@ -433,7 +434,7 @@ export async function prepareMergeBaseline(source: IfcSource, verified: Verified
     || await precomputeSha256(source.bytes) !== verified.sha256) {
     throw new Error('Mergevoorbereiding: bron, openingsindex en geopende planning horen niet bij elkaar.');
   }
-  return runMergeWriter(source.opened, source, undefined, undefined, { kind: 'prepare', verified });
+  return prepareIfcWrite(source.opened, source, undefined, undefined, { verified });
 }
 
 export async function writeIfcMerge(input: WriteIFCInput, source: IfcSource, probe?: OpenMergePlanning): Promise<Uint8Array> {
@@ -444,19 +445,11 @@ export async function writeIfcMerge(input: WriteIFCInput, source: IfcSource, pro
  *  `observe`, alleen voor proeven: wat (c) bij deze opslag doet met de slots die (b) terugzette, precies zoals de opslag het
  *  aan (c) geeft. */
 export function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, probe?: OpenMergePlanning,
-  observe?: (restored: OwnOutputCheck) => void, baseline?: ObserveMergeBaseline): Promise<PreparedIfcWrite> {
-  return runMergeWriter(input, source, probe, observe, baseline && { ...baseline, kind: 'compare' });
-}
-
-type PrepareMergeBaseline = { readonly kind: 'prepare'; readonly verified: VerifiedOpenMergeIndex };
-type CompareMergeBaseline = ObserveMergeBaseline & { readonly kind: 'compare' };
-
-function runMergeWriter(input: WriteIFCInput, source: IfcSource, probe: OpenMergePlanning | undefined,
-  observe: ((restored: OwnOutputCheck) => void) | undefined, baseline: PrepareMergeBaseline): Promise<MergeBaseline>;
-function runMergeWriter(input: WriteIFCInput, source: IfcSource, probe: OpenMergePlanning | undefined,
-  observe: ((restored: OwnOutputCheck) => void) | undefined, baseline?: CompareMergeBaseline): Promise<PreparedIfcWrite>;
-async function runMergeWriter(input: WriteIFCInput, source: IfcSource, probe: OpenMergePlanning | undefined,
-  observe: ((restored: OwnOutputCheck) => void) | undefined, baseline?: PrepareMergeBaseline | CompareMergeBaseline):
+  observe?: (restored: OwnOutputCheck) => void, baseline?: ObserveMergeBaseline): Promise<PreparedIfcWrite>;
+export function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, probe: undefined,
+  observe: undefined, baseline: { readonly verified: VerifiedOpenMergeIndex }): Promise<MergeBaseline>;
+export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, probe?: OpenMergePlanning,
+  observe?: (restored: OwnOutputCheck) => void, baseline?: ObserveMergeBaseline | { readonly verified: VerifiedOpenMergeIndex }):
   Promise<PreparedIfcWrite | MergeBaseline> {
   input = freeze(structuredClone(input), true);
   if (!source.foreign) {
@@ -472,7 +465,7 @@ async function runMergeWriter(input: WriteIFCInput, source: IfcSource, probe: Op
     const next = await writtenSource(input, bytes, index, scan, writerStepIds(input, metadata.idMap), classes, []);
     return { bytes, sha256: next.sha256, source: next, literalCalendarIds: written.literalCalendarIds };
   }
-  const verified = baseline?.kind === 'prepare' ? baseline.verified : undefined;
+  const verified = IFC_MERGE_COMPARISON && baseline && 'verified' in baseline ? baseline.verified : undefined;
   const index = verified ? new StepIndex({ ...verified.data, bytes: source.bytes }) : scanForeignStep(source.bytes);
   const cls = verified?.classification ?? classify(index);
   index.cachePlanningArgs(cls.classes);
@@ -486,8 +479,8 @@ async function runMergeWriter(input: WriteIFCInput, source: IfcSource, probe: Op
   }
 
   // Eén schrijfklok voor O0, O1 en de uitvoercontrole (c): die herschrijft de herlezing met dezelfde klok.
-  const writtenAt = baseline
-    ? new Date(baseline.kind === 'prepare' ? MERGE_BASELINE_CLOCK : baseline.writtenAt) : new Date();
+  const writtenAt = IFC_MERGE_COMPARISON && baseline
+    ? new Date('verified' in baseline ? MERGE_BASELINE_CLOCK : baseline.writtenAt) : new Date();
   const cases: MergePhase2Case[] = [];
   const caseAt = (kind: MergePhase2Kind, chunk: number, detail: string, diff?: LossDiff) => {
     const field = diff ? (({ chunk: _, ...rest }) => rest)(diff) : undefined;
@@ -960,7 +953,7 @@ async function runMergeWriter(input: WriteIFCInput, source: IfcSource, probe: Op
   // (`sourceForm.ts`); de verliesbewaking blijft met de bron vergelijken.
   // O0: het domein zoals de lezer het uit de bron las (de verliesbewaking hieronder).
   const built0 = buildLines(pristine, () => {}, NOTHING_GONE, departuresOf(index, inD, undefined));
-  if (baseline) {
+  if (IFC_MERGE_COMPARISON && baseline) {
     const assignmentKeys = new Map(pristine.assignments.map(({ id, taskId, resourceId }, ordinal) => {
       const key: string = `_asgn_${taskId}_${id}`;
       return [key, { ordinal, taskId, resourceId }] as const;
@@ -972,7 +965,7 @@ async function runMergeWriter(input: WriteIFCInput, source: IfcSource, probe: Op
       built0.lines, built0.writerLines, [...built0.raw], built0.chosen,
     ]);
     const summary = { sha256: await precomputeSha256(new TextEncoder().encode(snapshot)), lines: built0.lines.length };
-    if (baseline.kind === 'prepare') return summary;
+    if ('verified' in baseline) return summary;
     baseline.observe(summary);
   }
   const departures = departuresOf(index, inD, { stepIds: source.stepIds, before: source.opened ?? pristine, after: input });
