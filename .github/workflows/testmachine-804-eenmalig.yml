@@ -48,9 +48,11 @@ jobs:
               mut('kern.ts', "  const uit = new Map<string, { lid: PropertyLidmaatschap; aantal: number }>();\n", "  const uit = new Map<string, { lid: PropertyLidmaatschap; aantal: number }>();\n  if (index) return uit;\n")
           elif n == '2':
               mut('kern.ts', "  return r.bewerkt === false && (r.heropenIfcOk", "  return r.bewerkt === false || (r.heropenIfcOk")
+          elif n == '3':
+              mut('kern.ts', ", r => !verdween.has(Number(si.id(r))))) {", ")) {")
           PY
           alle=0
-          for n in 1 2; do
+          for n in 1 2 3; do
             python3 "$RUNNER_TEMP/mut.py" $n || { echo "mutatie $n paste niet"; alle=1; continue; }
             bash tests/planning/run.sh check-testmachine-804.ts > "$RUNNER_TEMP/mut-$n.log" 2>&1
             rc=$?
