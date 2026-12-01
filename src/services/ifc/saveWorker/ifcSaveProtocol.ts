@@ -1,10 +1,11 @@
 import { freeze } from 'immer';
 import { IfcCalendarTimePrecisionError, IfcParseError } from '@/services/ifc/ifcErrors';
-import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeWriter';
+import { MergeNeedsPhase2Error, prepareMergeBaseline, type MergeBaseline } from '@/services/ifc/foreign/mergeWriter';
 import { StepScanError } from '@/services/ifc/foreign/stepScanner';
 import { IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
 import type { IfcxClassification } from '@/services/ifc/ifcx';
-import type { PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
+import type { IfcSource, PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
+import type { VerifiedOpenMergeIndex } from '@/services/ifc/foreign/ifcBytesRoute';
 import { isDetached } from '@/services/ifc/foreign/detached';
 import { isSourceSlots } from '@/services/ifc/foreign/sourceSlots';
 import { precomputeSha256, XerSourceArchiveValidationError } from '@/services/xerSourceArchive';
@@ -12,8 +13,23 @@ import { computeIfcOutputHere, type IfcOutput, type IfcSaveJob } from '@/state/p
 
 export type IfcSaveRequest = { readonly id: number; readonly job: IfcSaveJob };
 type IfcxClassifyRequest = { readonly id: number; readonly classify: Uint8Array };
-export type IfcSaveWorkerRequest = IfcSaveRequest | IfcxClassifyRequest;
-export type IfcSaveRequestBody = { readonly job: IfcSaveJob } | { readonly classify: Uint8Array };
+export const MERGE_PREPARATION_VERSION = 1;
+export interface MergePreparationRequest {
+  readonly version: typeof MERGE_PREPARATION_VERSION;
+  readonly generation: string;
+  readonly source: IfcSource;
+  readonly verified: VerifiedOpenMergeIndex;
+}
+type MergePrepareRequest = { readonly id: number; readonly prepare: MergePreparationRequest };
+export type IfcSaveWorkerRequest = IfcSaveRequest | IfcxClassifyRequest | MergePrepareRequest;
+export type IfcSaveRequestBody = Omit<IfcSaveRequest, 'id'> | Omit<IfcxClassifyRequest, 'id'> | Omit<MergePrepareRequest, 'id'>;
+
+export interface MergePreparationResult extends MergeBaseline {
+  readonly version: typeof MERGE_PREPARATION_VERSION;
+  readonly generation: string;
+  readonly sourceSha256: string;
+  readonly schemaName: string;
+}
 
 export type IfcSaveResult =
   | { readonly kind: 'writer'; readonly bytes: Uint8Array; readonly literalCalendarIds: readonly string[]; readonly sha256?: string }
@@ -24,6 +40,7 @@ export type IfcSaveResponse =
   | { readonly started: true }
   | { readonly id: number; readonly result: IfcSaveResult }
   | { readonly id: number; readonly classification: IfcxClassification }
+  | { readonly id: number; readonly preparation: MergePreparationResult }
   | { readonly id: number; readonly error: IfcSaveWireError };
 
 const CONTENT_ERRORS = {
@@ -69,6 +86,14 @@ export async function handleIfcSaveRequest(request: IfcSaveWorkerRequest): Promi
     if ('classify' in request) {
       const { classifyIfcx } = await import('@/services/ifc/ifcx/ifcxReader');
       return { response: { id: request.id, classification: classifyIfcx(request.classify) }, transfer: [] };
+    }
+    if ('prepare' in request) {
+      const { version, generation, source, verified } = request.prepare;
+      if (version !== MERGE_PREPARATION_VERSION) throw new Error('Mergevoorbereiding: onbekende protocolversie.');
+      const summary = await prepareMergeBaseline(source, verified);
+      return { response: { id: request.id, preparation: {
+        ...summary, version, generation, sourceSha256: source.sha256, schemaName: source.schemaName,
+      } }, transfer: [] };
     }
     const result = await runIfcSaveJob(request.job);
     return { response: { id: request.id, result }, transfer: resultTransfer(result) };

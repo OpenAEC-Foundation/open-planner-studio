@@ -20,7 +20,7 @@ import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { readIFCWithXerReconstruction, type IfcReadWithXerOptions } from '../ifcReadWithXer';
 import { readFileSchemaName, readStepGrammar } from '../ifcReader';
 import { ifcObjectSeed } from '../ifcWriter';
-import { readerBytes, readerOptions, type ForeignScanResult, type ForeignScanOutcome } from './foreignScan';
+import { readerBytes, readerOptions, type ForeignScanResult, type ForeignScanOutcome, type OpenMergeIndex } from './foreignScan';
 import { runForeignScan, type ForeignScanRunOptions } from './foreignScanRunner';
 import { elementLinksByTask } from './elementLinks';
 import type { IfcSource } from './ifcSource';
@@ -44,8 +44,15 @@ type IfcBytesFallback =
 
 interface IfcBytesRead {
   result: ImportResult;
+  mergePreparation?: VerifiedOpenMergeIndex;
   /** Gezet als de bytes-route terugviel; dan heeft `result` geen `ifcSource`. */
   fallback?: IfcBytesFallback;
+}
+
+export interface VerifiedOpenMergeIndex extends OpenMergeIndex {
+  readonly scan: ForeignScanResult;
+  readonly sha256: string;
+  readonly schemaName: string;
 }
 
 /** Een geweigerde terugval: geen document activeren dat zijn vreemde deel zou kunnen verliezen. */
@@ -141,7 +148,13 @@ export async function readIfcBytesDetailed(
     buildingModel: scan.buildingModel,
     lineEnding: scan.lineEnding,
   };
-  return { result: { ...result, ifcSource } };
+  const resultWithSource = { ...result, ifcSource };
+  if (!scan.mergeIndex) return { result: resultWithSource };
+  const { mergeIndex, sourceSlots: _slots, foreignReferences: _refs, stepElementLinks: _links, ...readerScan } = scan;
+  return {
+    result: resultWithSource,
+    mergePreparation: { ...mergeIndex, scan: readerScan, sha256: ifcSource.sha256, schemaName },
+  };
 }
 
 /**

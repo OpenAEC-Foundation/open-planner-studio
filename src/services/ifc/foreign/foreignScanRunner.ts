@@ -23,6 +23,7 @@ import { isSourceSlots } from './sourceSlots';
 export type ForeignScanWorker = WorkerPort;
 
 export interface ForeignScanRunOptions {
+  withMergeIndex?: true;
   /** Injecteerbaar voor tests. Standaard een module-Worker, of `null` als er geen `Worker` is. */
   createWorker?: () => ForeignScanWorker | null;
   /** Zonder startbevestiging binnen deze tijd: synchrone terugval. Standaard `FOREIGN_SCAN_START_TIMEOUT_MS`. */
@@ -99,7 +100,7 @@ export async function withScanWorker<T>(
   const limitMs = opts.timeoutMs ?? 120_000;
   const session: ForeignScanSession = {
     outcome: (bytes) => transport.ask({ bytes }, (r) => 'outcome' in r ? r.outcome : undefined, { limitMs }),
-    opened: (bytes) => transport.ask({ bytes, open: true },
+    opened: (bytes) => transport.ask(opts.withMergeIndex ? { bytes, open: true, withMergeIndex: true } : { bytes, open: true },
       (r) => 'outcome' in r && isOpenedScan(r.outcome) ? r.outcome : undefined, { limitMs }),
     step: (chunk) => transport.ask({ push: chunk }, (r) => 'step' in r ? r.step : undefined, { limitMs }),
   };
@@ -114,5 +115,5 @@ export async function withScanWorker<T>(
 }
 
 export function runForeignScan(bytes: Uint8Array, opts: ForeignScanRunOptions = {}): Promise<OpenedForeignScanOutcome> {
-  return withScanWorker(opts, session => session.opened(bytes), () => scanForeignToOpen(bytes));
+  return withScanWorker(opts, session => session.opened(bytes), () => scanForeignToOpen(bytes, opts.withMergeIndex));
 }

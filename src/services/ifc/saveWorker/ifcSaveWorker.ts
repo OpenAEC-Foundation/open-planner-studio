@@ -2,10 +2,11 @@ import { errorText } from '@/utils/errors';
 import { createSerialQueue } from '@/services/asyncUtil';
 import { computeIfcOutputHere, type IfcOutputCompute, type IfcSaveJob } from '@/state/prepareIfcOutput';
 import type { IfcxClassification } from '@/services/ifc/ifcx';
+import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
 import { createWorkerTransport, type WorkerPort, type WorkerTransport } from '@/services/workerTransport';
 import {
   classificationFits, errorFromWire, outputFromResult, resultFits, wireErrorFits,
-  type IfcSaveResponse, type IfcSaveWorkerRequest,
+  MERGE_PREPARATION_VERSION, type IfcSaveResponse, type IfcSaveWorkerRequest, type MergePreparationRequest, type MergePreparationResult,
 } from './ifcSaveProtocol';
 import { IfcSaveWorkerError } from './ifcSaveWorkerError';
 
@@ -30,6 +31,7 @@ export interface IfcSaveWorkerOptions {
 export interface IfcSaveWorker {
   readonly compute: IfcOutputCompute;
   readonly classifyIfcx: (bytes: Uint8Array) => Promise<IfcxClassification>;
+  prepareMerge(request: Omit<MergePreparationRequest, 'version'>): Promise<MergePreparationResult>;
   dispose(): void;
 }
 
@@ -39,6 +41,11 @@ export function defaultCreateIfcSaveWorker(): IfcSaveWorkerPort | null {
 }
 
 type SaveTransport = WorkerTransport<IfcSaveWorkerRequest, IfcSaveResponse>;
+interface CachedPreparation {
+  readonly generation: string;
+  readonly verified: MergePreparationRequest['verified'];
+  readonly result: Promise<MergePreparationResult>;
+}
 
 export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWorker {
   const createWorker = opts.createWorker ?? defaultCreateIfcSaveWorker;
@@ -50,6 +57,8 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   let unavailable = false;
   let disposed = false;
   const queue = createSerialQueue();
+  let preparations: WeakMap<IfcSource, CachedPreparation> | undefined;
+  let preparationTransports: Set<SaveTransport> | undefined;
 
   const stopTransport = (reason: Error) => {
     transport?.close(reason);
@@ -59,7 +68,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   const stoppedError = () => new IfcSaveWorkerError('transport', 'De opslagworker is gestopt.');
   const notStartedError = (message: string) => new IfcSaveWorkerError('not-started', message);
 
-  const openTransport = (): SaveTransport | null => {
+  const openTransport = (saving = true): SaveTransport | null => {
     let port: IfcSaveWorkerPort | null = null;
     try { port = createWorker(); } catch { port = null; }
     if (!port) return null;
@@ -78,7 +87,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
         mismatch: () => new IfcSaveWorkerError('transport', 'De opslagworker gaf een antwoord dat niet bij het verzoek past.'),
         contentError: (data) => 'error' in data && wireErrorFits(data.error) ? errorFromWire(data.error) : null,
       },
-      onStarted: () => { startedOnce = true; },
+      onStarted: () => { if (saving) startedOnce = true; },
       onAbort: (stop) => { if (transport === t) stopTransport(stop.reason); },
     });
     return t;
@@ -137,12 +146,47 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     });
   };
 
+  const prepareMerge: IfcSaveWorker['prepareMerge'] = (request) => {
+    if (disposed) return Promise.reject(disposedError());
+    const { source, generation, verified } = request;
+    const cache = preparations ??= new WeakMap();
+    const cached = cache.get(source);
+    if (cached?.generation === generation && cached.verified === verified) return cached.result;
+    const result = runPreparation({ ...request, version: MERGE_PREPARATION_VERSION }).catch((error: unknown) => {
+      if (cache.get(source)?.result === result) cache.delete(source);
+      throw error;
+    });
+    cache.set(source, { generation, verified, result });
+    return result;
+  };
+
+  async function runPreparation(prepare: MergePreparationRequest): Promise<MergePreparationResult> {
+    const t = openTransport(false);
+    if (!t) throw notStartedError('De mergevoorbereidingsworker kon niet worden aangemaakt.');
+    const active = preparationTransports ??= new Set();
+    active.add(t);
+    try {
+      return await t.ask({ prepare }, data => {
+        if (!('preparation' in data)) return undefined;
+        const answer = data.preparation;
+        return answer.version === prepare.version && answer.generation === prepare.generation
+          && answer.sourceSha256 === prepare.source.sha256 && answer.schemaName === prepare.source.schemaName
+          && /^[a-f0-9]{64}$/.test(answer.sha256) && Number.isSafeInteger(answer.lines) && answer.lines > 0 ? answer : undefined;
+      }, { limitMs: 60_000 + Math.ceil(prepare.source.bytes.byteLength / 2 ** 20) * 1_000 });
+    } finally {
+      active.delete(t);
+      t.close(stoppedError());
+    }
+  }
+
   return {
     compute,
     classifyIfcx,
+    prepareMerge,
     dispose: () => {
       disposed = true;
       stopTransport(disposedError());
+      for (const t of preparationTransports ?? []) t.close(disposedError());
     },
   };
 }
