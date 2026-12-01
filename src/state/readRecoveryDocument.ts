@@ -104,9 +104,11 @@ export async function readRecoveryDocument(
   delete snapshot.ifcSource;
   try {
     const reference = document.ifcSource;
+    const handle = reference.handle ?? reference.sourceHandle;
+    snapshot.foreignSourceHandle = reference.sourceHandle;
     const path = document.foreignSource?.filePath;
-    const ref = document.foreignSource?.siteFileId ? null : reference.handle
-      ? { kind: 'handle' as const, handle: reference.handle }
+    const ref = document.foreignSource?.siteFileId ? null : handle
+      ? { kind: 'handle' as const, handle }
       : isTauri() && path ? { kind: 'path' as const, path } : null;
     if (ref) {
       try {

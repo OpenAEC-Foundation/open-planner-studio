@@ -32,6 +32,9 @@ veldmapping en standaardwaarden hebben (ADR 0434), en zet daarna alleen wat bij 
   uit komt ze uit de herstel-IFC. In beide gevallen blijft de bron als ontbrekend gemarkeerd (`restoredMark`): alleen een expliciete
   `sourceMissing: false` blijft onwaar. Die waarde betekent alleen nog doelbescherming na een bewuste opslag van alleen
   de planning (#804 PR 9e, regel `settings-autosave`); oude metadata zonder de waarde blijft dicht.
-- `fileHandle` komt alleen terug met `sourceRestored`. `siteFileVersion` alleen met een `siteFileId`: zonder die basis
+- Bij herstel van een IFC-bron komt `fileHandle` alleen terug als de geverifieerde bronverwijzing een `handle` als
+  eigen opslagdoel heeft. De optionele `sourceHandle` is de leesbron van een browservariant en komt terug in
+  `foreignSourceMark`. Oude manifesten met alleen `handle` houden hun oorspronkelijke lezing (knownbug 2511).
+  `siteFileVersion` komt alleen terug met een `siteFileId`: zonder die basis
   stuurt Ctrl+S na herstel geen `baseVersion` mee en ziet de site geen conflict. Met het IFCX-kenmerk (`ifcx`) wordt
   `fileFormat` `'ifcx'` en komt `knownTargetFingerprint` uit dat kenmerk, behalve bij een site-doel.

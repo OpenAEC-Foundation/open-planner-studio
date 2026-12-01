@@ -1238,6 +1238,51 @@ await check('handle Ctrl+S, crash na close() en vóór het manifest: herstel vin
   } finally { handleFaults.clear(); unregister(); await clearRecovery(); }
 });
 
+await check('2511: Ctrl+S van een herstelde variant downloadt het model en schrijft niet naar de bronhandle', async () => {
+  const { store, name } = await openHandle(), unregister = recoveryRounds(store);
+  const browser = browserDownload();
+  try {
+    const originalId = store.getState().activeDocumentId;
+    const variantId = store.getState().duplicateDocument();
+    assert.equal(store.getState().fileHandle, null);
+    const task = leaf(store), variantTaskName = 'Gewijzigde taak in de variant';
+    store.getState().updateTask(task.id, { name: variantTaskName });
+    await flushRecoveryNow();
+    const crash = await loadRecovery();
+    unregister();
+    const restored = await restoreFrom(crash);
+    restored.getState().setUI({ foreignChangesQuestion: false });
+    const original = restored.getState().getOpenDocumentPayloads().find(d => d.id === originalId)!.payload;
+    assert.equal(original.fileHandle?.name, name, 'de originele planning houdt haar eigen opslagdoel');
+    assert.equal(original.isDirty, false);
+    restored.getState().switchDocument(variantId);
+    const variant = restored.getState();
+    assert.equal(variant.ifcSource?.sha256, hash(bytes), 'de variant houdt de volledige bron');
+    assert.equal(variant.foreignSourceMark?.handle?.name, name, 'de herkomst blijft bekend');
+    assert(variant.tasks.some(t => t.name === variantTaskName));
+    restored.getState().closeDocument(originalId);
+    assert(!restored.getState().documents.some(d => d.id === originalId));
+    const restoredRounds = recoveryRounds(restored);
+    try {
+      writableLog.length = 0;
+      assert.equal(await ctrlS(restored), true);
+      const onDisk = await openForeign(fileOf(name));
+      assert.deepEqual({
+        target: variant.fileHandle?.name ?? null,
+        writes: writableLog,
+        originalTask: onDisk.tasks.some(t => t.name === task.name),
+        variantTask: onDisk.tasks.some(t => t.name === variantTaskName),
+        downloads: browser.downloads.length,
+      }, { target: null, writes: [], originalTask: true, variantTask: false, downloads: 1 });
+      assert.equal(crash.docs.find(d => d.id === variantId)?.ifcSource?.handle, undefined);
+      assert.equal(hash(fileOf(name)), hash(bytes));
+      const download = new Uint8Array(await browser.downloads[0].arrayBuffer());
+      assert.deepEqual(mergeProblems(bytes, download), []);
+      assert((await openForeign(download)).tasks.some(t => t.name === variantTaskName));
+    } finally { restoredRounds(); }
+  } finally { unregister(); browser.dispose(); await clearRecovery(); }
+});
+
 for (const cause of ['geen herstelronde', 'IndexedDB weigert het manifest'] as const) {
   await check(`handle Ctrl+S, ${cause} (1764): niets vervangen, eigen melding`, async () => {
     const { store, name } = await openHandle(), unregister = cause === 'geen herstelronde' ? () => {} : recoveryRounds(store);
