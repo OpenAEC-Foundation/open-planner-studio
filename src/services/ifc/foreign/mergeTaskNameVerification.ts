@@ -10,7 +10,7 @@ import type { IfcSource, PreparedIfcWrite } from './ifcSource';
 import { describeIfcEdits } from './mergeEditIntent';
 import { preservesTaskNameRanges, stepSlotRewrite, writeTaskNameRanges, type StepSlotRewrite } from './mergeTaskNameSlots';
 import { referenceTargetCheck } from './mergeValidation';
-import { isKnownRootType, StepIndex, type StepIndexData } from './stepScanner';
+import { isKnownRootType, StepIndex, stepIndexData, type StepIndexData } from './stepScanner';
 
 const decode = new TextDecoder('utf-8', { fatal: true });
 
@@ -29,7 +29,7 @@ export interface RenameIndex {
 
 export function renameIndex(index: StepIndex, selection: RenameSelection, literalCalendarIds: readonly string[],
   offset?: (position: number) => number): RenameIndex {
-  return { data: index.data(offset), selection: { inD: selection.inD, workPlan: selection.workPlan, liveSchedules: selection.liveSchedules }, literalCalendarIds };
+  return { data: stepIndexData(index, offset), selection: { inD: selection.inD, workPlan: selection.workPlan, liveSchedules: selection.liveSchedules }, literalCalendarIds };
 }
 
 function renamePieces(source: IfcSource, index: StepIndex, classification: RenameClassification, input: WriteIFCInput,

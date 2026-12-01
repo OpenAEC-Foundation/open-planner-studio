@@ -113,6 +113,7 @@ export interface StepIndexData {
 }
 
 export let stepIndexDataForComparison: (index: StepIndex) => StepIndexData;
+export let stepIndexData: (index: StepIndex, offset?: (position: number) => number) => StepIndexData;
 
 export class StepIndex {
   readonly #bytes: Uint8Array;
@@ -166,18 +167,15 @@ export class StepIndex {
   }
 
   static {
-    if (IFC_MERGE_COMPARISON) stepIndexDataForComparison = index => index.data();
-  }
-
-  data(offset?: (position: number) => number): StepIndexData {
-    return {
-      kind: this.#kind, start: offset ? this.#start.map(offset) : this.#start,
-      end: offset ? this.#end.map(offset) : this.#end, entStart: offset ? this.#entStart.map(offset) : this.#entStart,
-      typeCode: this.#typeCode, typeNames: this.#typeNames, idNum: this.#idNum, byNum: this.#byNum,
-      outOff: this.#outOff, outTarget: this.#outTarget, outArg: this.#outArg,
-      inOff: this.#inOff, inSource: this.#inSource, inArg: this.#inArg,
-      lineEnding: this.lineEnding, danglingRefCount: this.danglingRefCount,
-    };
+    stepIndexData = (index, offset) => ({
+      kind: index.#kind, start: offset ? index.#start.map(offset) : index.#start,
+      end: offset ? index.#end.map(offset) : index.#end, entStart: offset ? index.#entStart.map(offset) : index.#entStart,
+      typeCode: index.#typeCode, typeNames: index.#typeNames, idNum: index.#idNum, byNum: index.#byNum,
+      outOff: index.#outOff, outTarget: index.#outTarget, outArg: index.#outArg,
+      inOff: index.#inOff, inSource: index.#inSource, inArg: index.#inArg,
+      lineEnding: index.lineEnding, danglingRefCount: index.danglingRefCount,
+    });
+    if (IFC_MERGE_COMPARISON) stepIndexDataForComparison = stepIndexData;
   }
 
   kind(i: number): ChunkKind { return KIND_NAMES[this.#kind[i]]; }
