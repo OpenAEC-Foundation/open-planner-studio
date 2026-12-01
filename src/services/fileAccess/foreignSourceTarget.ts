@@ -3,6 +3,7 @@ import type { ForeignSourceMark } from '@/services/ifc/foreign/foreignSourceMark
 import { scanForeignTargetBlob, scanForeignTargetBytesAsync, type OwnBomVersion, type TargetForeignScan } from '@/services/ifc/foreign/targetForeignScan';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { compareFilePaths, type FileIdentityFs } from './fileIdentity';
+import { unchangedOwnPlanWrite } from './fileStamps';
 import type { IfcxClassification } from '@/services/ifc/ifcx';
 import type { FileRef } from './index';
 
@@ -61,8 +62,10 @@ export async function targetRefusal(
   const refusal = (scan: TargetForeignScan | null) => (scan === 'model' || scan === 'foreign' || scan === 'unreadable' ? scan : null);
   try {
     switch (target.kind) {
-      case 'handle':
-        return refusal(await scanForeignTargetBlob(await target.handle.getFile(), { ownBomVersion }));
+      case 'handle': {
+        const file = await target.handle.getFile();
+        return await unchangedOwnPlanWrite(target.handle, file) ? null : refusal(await scanForeignTargetBlob(file, { ownBomVersion }));
+      }
       case 'path':
         return readers.scanPath ? refusal(await readers.scanPath(target.path, ownBomVersion)) : 'unreadable';
       case 'site': {

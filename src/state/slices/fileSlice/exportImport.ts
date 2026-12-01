@@ -15,6 +15,7 @@ import {
   type FileData, type FileFilter, type FileRef, type OpenedFile, type SaveOutcome, type SaveTargetCheck,
 } from '@/services/fileAccess';
 import { ReadAfterSettleError } from '@/services/fileAccess/tauriBackend';
+import { fingerprintOfRead, ownPlanWritten } from '@/services/fileAccess/fileStamps';
 import { isSiteNotFound, siteErrorMessage, siteStorageAvailable } from '@/services/fileAccess/siteHost';
 import { openSiteFile } from '@/services/fileAccess/siteBackend';
 import { askSiteOpen, type SiteOpenChoice } from '@/services/fileAccess/siteDialogs';
@@ -676,6 +677,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
         ? { sha256: readSource.sha256, byteLength: readSource.bytes.byteLength, ...bomMark(readSource.bytes) } : null);
       payload.knownTargetFingerprint = editing ? current.knownTargetFingerprint
         : inheritsTarget || !read ? null : onOwnFile(payload, { ...read, origin: 'opened' });
+      if (!editing && readSource && !parsed.ifcxRead) fingerprintOfRead(payload.knownTargetFingerprint, readSource.bytes);
       if (!opts.linkedOpen && !editing) {
         payload.project = { ...payload.project, companyId: undefined, companyName: undefined };
         stripLibraryOrigins(payload);
@@ -722,7 +724,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       }, { begin: editing, finish: editing, label: 'IFC toepassen' });
       if (sourceScan) {
         const documentId = get().activeDocumentId;
-        nextFrame(() => setTimeout(() => sourceScan.pending.start(), 0));
+        nextFrame(() => setTimeout(() => { void sourceScan.pending.settle(); }, 0));
         whenIdle(() => { void get().ifcSourceOf(documentId); });
       }
       if (parsed.ownIfcxPlanBytes && parsed.ifcxRead && !editing && opts.linkedOpen && !payload.minuteModelPending && !activation.signals.refreshed) {
@@ -1130,6 +1132,9 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
           return null;
         }
         if (written) await recordOwnFileExport(state, written, preparedExport || planOnly ? [] : exportedLiteral, payload);
+        if (written?.ref?.kind === 'handle' && ext === 'ifc' && !preparedExport && !hasForeignContent(state.ifcSource)) {
+          void ownPlanWritten(written.ref.handle).catch(() => {});
+        }
         if (written) notifyForeignChangesWritten(get().notify, preparedExport, () => written.ref?.kind === 'path' ? written.ref.path : written.name, written.viaDownload === true);
         if (written && ext === 'ifc' && exportContentReplaced(state)) return null;
         return written;

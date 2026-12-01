@@ -1,6 +1,7 @@
 import type { FileData, FileFilter, FileRef, OpenDialogOpts, OpenedFile, RefuseBeforePlace, SaveDialogOpts, SaveOutcome } from './index';
 import { extensionOf } from '@/utils/filePath';
 import { bytesBlob, ByteWriteError } from './byteWrite';
+import { bytesReadFrom } from './fileStamps';
 
 const hasFSA = (): boolean => typeof window !== 'undefined' && 'showOpenFilePicker' in window;
 
@@ -59,7 +60,7 @@ export function resetWebReadRefusalForTests(): void {
 
 export async function openedFromFile(file: File, ref: FileRef | null, opts?: OpenDialogOpts): Promise<OpenedFile> {
   if ((opts?.binaryExtensions ?? []).includes(extensionOf(file.name))) {
-    return { name: file.name, content: '', bytes: new Uint8Array(await file.arrayBuffer()), ref };
+    return { name: file.name, content: '', bytes: bytesReadFrom(file, new Uint8Array(await file.arrayBuffer())), ref };
   }
   return { name: file.name, content: await file.text(), ref };
 }
@@ -299,5 +300,5 @@ export function readFromRefWeb(ref: FileRef): Promise<string | null> {
 }
 
 export function readBytesFromRefWeb(ref: FileRef): Promise<Uint8Array | null> {
-  return readRefWeb(ref, async (file) => new Uint8Array(await file.arrayBuffer()));
+  return readRefWeb(ref, async (file) => bytesReadFrom(file, new Uint8Array(await file.arrayBuffer())));
 }

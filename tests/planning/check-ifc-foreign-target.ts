@@ -1944,6 +1944,47 @@ async function main(): Promise<void> {
         eq('9c leeg of net aangemaakt doel: niets gelezen, geen Worker, dezelfde uitkomst als de synchrone weg, de stroom gesloten',
           [empty, emptyStream, stats.workers - workers, opened.closed()], [scanForeignTargetBytes(new Uint8Array(0)), scanForeignTargetBytes(new Uint8Array(0)), 0, 1]);
       }
+      {
+        const { ownPlanWritten } = await import('@/services/fileAccess/fileStamps');
+        const { knownTargetContentOfHandle } = await import('@/services/fileAccess/knownTargetContent');
+        let content: Uint8Array = showcase;
+        let lastModified = 1_000;
+        let reads = 0;
+        const getFile = async () => {
+          const file = new File([content as BlobPart], 'eigen.ifc', { lastModified });
+          for (const read of ['stream', 'slice', 'arrayBuffer', 'text', 'bytes'] as const) {
+            const real = (file as unknown as Record<string, (...args: unknown[]) => unknown>)[read]?.bind(file);
+            if (real) Object.defineProperty(file, read, { value: (...args: unknown[]) => { reads++; return real(...args); } });
+          }
+          return file;
+        };
+        const written = { kind: 'file' as const, name: 'eigen.ifc', getFile, isSameEntry: async (other: unknown) => other === written || other === picked };
+        const picked = { kind: 'file' as const, name: 'eigen.ifc', getFile, isSameEntry: async (other: unknown) => other === written || other === picked };
+        const asHandle = (h: typeof written) => h as unknown as FileSystemFileHandle;
+        const change = (next: Uint8Array) => { content = next; lastModified++; };
+
+        await ownPlanWritten(asHandle(written));
+        const unchanged = await targetRefusal({ kind: 'handle', handle: asHandle(picked) });
+        eq('9c eigen planning net geschreven, doel ongewijzigd: geen weigering, niets gelezen', [unchanged, reads], [null, 0]);
+        change(modelIfc4);
+        const model = await targetRefusal({ kind: 'handle', handle: asHandle(picked) });
+        eq('9c daarna een gebouwmodel op dat doel: gelezen en geweigerd', [model, reads > 0], ['model', true]);
+
+        change(showcase);
+        reads = 0;
+        const fingerprint = { sha256: createHash('sha256').update(showcase).digest('hex'), byteLength: showcase.byteLength, origin: 'written' as const };
+        const unstamped = await knownTargetContentOfHandle(asHandle(written), fingerprint);
+        const unstampedReads = reads;
+        reads = 0;
+        const same = await knownTargetContentOfHandle(asHandle(written), fingerprint);
+        eq('9c bekende versie: de eerste keer gelezen, daarna zolang het bestand niet veranderde ongelezen gelijk',
+          [unstamped, unstampedReads > 0, same, reads], ['same', true, 'same', 0]);
+        const flipped = showcase.slice();
+        flipped[flipped.length - 20] ^= 1;
+        change(flipped);
+        eq('9c bekende versie: een andere versie met dezelfde grootte is weer gelezen en anders',
+          [await knownTargetContentOfHandle(asHandle(written), fingerprint), reads > 0], ['changed', true]);
+      }
       // De app zelf (`targetRefusal`, site en handle) gebruikt de module-Worker als die er is: met een nep-`Worker` op
       // `globalThis` (zoals de webview) gaat de indeling erdoor, met dezelfde weigering als zonder Worker.
       const originalWorker = globalThis.Worker;

@@ -16,6 +16,8 @@ import { registerRecoveryFlush } from '@/services/recovery/recoveryFlush';
 import { RecoveryDeltaTracker } from '@/services/recovery/recoveryDelta';
 import { runRecoveryTick } from '@/services/recovery/recoverySnapshot';
 import { recoverySourceDocument } from '@/state/recoverySourceDocument';
+import { bytesReadFrom } from '@/services/fileAccess/fileStamps';
+import { knownTargetContentOfHandle } from '@/services/fileAccess/knownTargetContent';
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '../..');
 let passed = 0, failed = 0;
@@ -36,6 +38,8 @@ interface Box { bytes: Uint8Array | null }
 class Handle {
   readonly kind = 'file';
   writes = 0;
+  reads = 0;
+  lastModified = 1;
   writeGate: Promise<void> | null = null;
   constructor(readonly name: string, readonly box: Box) {}
   async isSameEntry(other: unknown) { return other instanceof Handle && other.box === this.box; }
@@ -43,7 +47,10 @@ class Handle {
   async requestPermission() { return 'granted' as PermissionState; }
   async getFile() {
     if (!this.box.bytes) throw new DOMException('weg', 'NotFoundError');
-    return new File([new Uint8Array(this.box.bytes).buffer], this.name);
+    const file = new File([new Uint8Array(this.box.bytes).buffer], this.name, { lastModified: this.lastModified });
+    const read = file.arrayBuffer.bind(file);
+    Object.defineProperty(file, 'arrayBuffer', { value: () => { this.reads++; return read(); } });
+    return file;
   }
   async createWritable() {
     await this.writeGate;
@@ -54,7 +61,7 @@ class Handle {
           : typeof part === 'string' ? new TextEncoder().encode(part) : new Uint8Array(part));
       },
       abort: async () => {},
-      close: async () => { this.writes++; this.box.bytes = new Uint8Array(Buffer.concat(parts)); },
+      close: async () => { this.writes++; this.lastModified++; this.box.bytes = new Uint8Array(Buffer.concat(parts)); },
     };
   }
 }
@@ -367,6 +374,26 @@ for (const action of ['Opslaan als', 'Exporteren'] as const) {
   await autoSave.flush();
   check('na de scan houdt wat Automatisch opslaan schrijft het vreemde deel',
     foreign.writes === 0 || text(foreign.box.bytes).includes(FOREIGN_MARK), `${foreign.writes} keer geschreven`);
+}
+
+{
+  const { store } = createAppStoreContext();
+  store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
+  const handle = new Handle('gestempeld.ifc', { bytes: PLAIN });
+  const ref: FileRef = { kind: 'handle', handle: handle as unknown as FileSystemFileHandle };
+  const file = await handle.getFile();
+  const bytes = bytesReadFrom(file, new Uint8Array(await file.arrayBuffer()));
+  await store.getState().openOpenedFile({ name: handle.name, content: '', bytes, ref });
+  await releaseScans();
+  await store.getState().ifcSourceOf(store.getState().activeDocumentId);
+  const known = store.getState().knownTargetFingerprint!;
+  handle.reads = 0;
+  const unchanged = await knownTargetContentOfHandle(handle as unknown as FileSystemFileHandle, known);
+  const unchangedReads = handle.reads;
+  handle.lastModified++;
+  const touched = await knownTargetContentOfHandle(handle as unknown as FileSystemFileHandle, known);
+  check('een geopend doel dat sindsdien niet veranderde, is zonder teruglezen gelijk; na een wijziging wordt het weer gelezen',
+    unchanged === 'same' && unchangedReads === 0 && touched === 'same' && handle.reads > 0, `${unchanged} ${unchangedReads}, ${touched} ${handle.reads}`);
 }
 
 clearTimeout(watchdog);

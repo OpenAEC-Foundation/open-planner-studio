@@ -182,8 +182,7 @@ export async function readIfcBytesDetailed(
   const ahead = readAhead(bytes);
   const early = await readBeforeScan(ahead, labels, opts);
   if (opts.deferScan && early) {
-    const start = () => { scanning().catch(() => {}); };
-    const pendingIfcSource = pendingSource(bytes, await sha256, start, () => settleAfterOpen(bytes, sha256, ahead, early, scanning()));
+    const pendingIfcSource = pendingSource(bytes, await sha256, () => settleAfterOpen(bytes, sha256, ahead, early, scanning()));
     return { result: { ...early.result, pendingIfcSource } };
   }
   const scan = await scanning();
@@ -222,11 +221,9 @@ export async function readIfcBytesDetailed(
 
 const foreignCount = (scan: ForeignScanResult) => scan.counts.C + scan.counts.A + scan.counts.V;
 
-function pendingSource(
-  bytes: Uint8Array, sha256: string, start: () => void, settleOnce: () => Promise<IfcSourceSettlement>,
-): PendingIfcSource {
+function pendingSource(bytes: Uint8Array, sha256: string, settleOnce: () => Promise<IfcSourceSettlement>): PendingIfcSource {
   let settling: Promise<IfcSourceSettlement> | undefined;
-  return { bytes, sha256, start, settle: () => (settling ??= settleOnce()) };
+  return { bytes, sha256, settle: () => (settling ??= settleOnce()) };
 }
 
 async function settleAfterOpen(

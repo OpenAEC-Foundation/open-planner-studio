@@ -23,7 +23,6 @@ export type IfcSourceSettlement =
 export interface PendingIfcSource {
   readonly bytes: Uint8Array;
   readonly sha256: string;
-  start(): void;
   settle(): Promise<IfcSourceSettlement>;
 }
 
