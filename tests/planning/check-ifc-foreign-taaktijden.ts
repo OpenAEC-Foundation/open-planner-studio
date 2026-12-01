@@ -20,10 +20,16 @@ const { writeIFCWithChoices } = await import('@/services/ifc/ifcWriter');
 const { nativeRenameIndex } = await import('@/services/ifc/foreign/mergeNativeRename');
 const { taskSaveIntent } = await import('@/services/ifc/foreign/mergeEditIntent');
 const { writeVerifiedTaskTimes } = await import('@/services/ifc/foreign/mergeTaskTimeVerification');
+const { writeCheckedStepRewrites } = await import('@/services/ifc/foreign/mergeTaskNameVerification');
+const { StepIndex } = await import('@/services/ifc/foreign/stepScanner');
+const { TASK_SLOT } = await import('@/services/ifc/ifcTaskSlots');
 const { prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
 const { readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
 const { createIfcSaveWorker } = await import('@/services/ifc/saveWorker/ifcSaveWorker');
 const { registerRecoveryFlush, flushRecoveryNow } = await import('@/services/recovery/recoveryFlush');
+const { confirmRecordedPending } = await import('@/services/recovery/recoveryPendingSource');
+const { runProjectFileWrite } = await import('@/services/fileAccess/writeCoordinator');
+const { replaceOwnHandleWithRecovery } = await import('@/state/ownFileReplace');
 const { RecoveryDeltaTracker } = await import('@/services/recovery/recoveryDelta');
 const { runRecoveryTick, serializeRecoverySnapshot } = await import('@/services/recovery/recoverySnapshot');
 const { loadRecovery } = await import('@/services/recovery/recoveryStore');
@@ -73,6 +79,61 @@ for (const scenario of ['duur', 'f5', 'datum', 'voortgang'] as const) {
     decoder.decode(fast.prepared.bytes.subarray(firstDifference - 80, firstDifference + 90)),
     decoder.decode(guarded.bytes.subarray(firstDifference - 80, firstDifference + 90)),
   ])}`);
+  if (scenario === 'duur') {
+    const checkedSource = fast.prepared.source;
+    const index = new StepIndex({ ...fast.index.data, bytes: checkedSource.bytes });
+    const time = index.refAt(index.chunkOf(stepTask), TASK_SLOT.taskTime);
+    assert.equal(index.type(time), 'IFCTASKTIME');
+    const start = index.entityStart(time), end = index.end(time);
+    const row = decoder.decode(checkedSource.bytes.subarray(start, end));
+    const withReference = row.replace(",.PREDICTED.,$,", ",.PREDICTED.,#190000,");
+    const withText = row.replace(",.PREDICTED.,$,", ",.PREDICTED.,'#190000',");
+    assert.notEqual(withReference, row);
+    const check = (changed: string) => writeCheckedStepRewrites(checkedSource, index, fast.index, input,
+      [{ whole: true, chunk: time, start, end, bytes: encoder.encode(changed) }], 'task-time');
+    assert.ok(await check(withText), 'Een STEP-id tussen aanhalingstekens is geen verwijzing.');
+    assert.equal(index.type(index.chunkOf('190000')), 'IFCRELASSIGNSTORESOURCE');
+    assert.equal(await check(withReference), undefined, 'Controle weigert een uitgegeven verwijzing naar het behouden vreemde stuk.');
+    const externalVersion = Uint8Array.of(42);
+    for (const scenario of ['opgeslagen', 'herstel-mislukt', 'extern-gewijzigd'] as const) {
+      let disk = source.bytes;
+      let staged: Uint8Array | undefined;
+      let flushes = 0, closed = 0, aborted = 0, committed = 0;
+      let wasStagedAtReceipt = false;
+      let recorded = false;
+      const release = registerRecoveryFlush(async () => {
+        if (++flushes !== 1) return;
+        await new Promise(resolve => setImmediate(resolve));
+        wasStagedAtReceipt = staged !== undefined;
+        assert.deepEqual(disk, source.bytes, 'Voor het herstelbewijs zijn de oude bytes zichtbaar.');
+        if (scenario === 'extern-gewijzigd') disk = externalVersion;
+        if (scenario === 'herstel-mislukt') return;
+        recorded = true;
+        confirmRecordedPending(id => id === before.activeDocumentId ? fast.prepared.sha256 : undefined);
+      });
+      const handle = {
+        getFile: async () => new File([disk as BlobPart], 'taaktijden.ifc'),
+        createWritable: async () => ({
+          write: async (bytes: Uint8Array) => { staged = bytes; },
+          close: async () => { assert.ok(recorded && staged); disk = staged; closed++; },
+          abort: async () => { aborted++; },
+        }),
+      } as unknown as FileSystemFileHandle;
+      try {
+        const placement: Awaited<ReturnType<typeof replaceOwnHandleWithRecovery>> =
+          await runProjectFileWrite(() => replaceOwnHandleWithRecovery({
+          documentId: before.activeDocumentId, ref: { kind: 'handle', handle }, prepared: fast.prepared,
+          recovery: { input: store.getState(), candidate: fast.prepared }, source: source.bytes,
+          stopBeforeWrite: () => false, refuseBeforePlace: () => false, commit: () => { committed++; },
+        }), () => { throw new Error('De schrijfpoort moet beschikbaar zijn.'); });
+        assert.ok(wasStagedAtReceipt, 'De app schrijft de tijdelijke stream terwijl herstel duurzaam wordt.');
+        const saved = scenario === 'opgeslagen';
+        assert.deepEqual([closed, aborted, committed], saved ? [1, 0, 1] : [0, 1, 0]);
+        assert.equal(placement.code, saved ? 'replaced' : scenario === 'herstel-mislukt' ? 'not-recorded' : 'target-changed');
+        assert.deepEqual(disk, saved ? fast.prepared.bytes : scenario === 'extern-gewijzigd' ? externalVersion : source.bytes);
+      } finally { release(); }
+    }
+  }
   assert.ok(decoder.decode(fast.prepared.bytes).includes(relation.trim()));
   const reopened = await readIfcBytes(fast.prepared.bytes);
   const guardedReopened = await readIfcBytes(guarded.bytes);

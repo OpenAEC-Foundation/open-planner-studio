@@ -138,6 +138,9 @@ function taskDateTimeFormatter(task: Task): (iso: string) => string {
 
 export function ifcTaskSpan(task: Task): { start: string; finish: string } {
   const dt = taskDateTimeFormatter(task);
+  if (task.childIds.length === 0 || !task.time.actualStart && !task.time.actualFinish) {
+    return { start: dt(shownStart(task)), finish: dt(shownFinish(task)) };
+  }
   const iso = (value: string | undefined): string => value ? dt(value).slice(1, -1) : '';
   const normalized: Task = { ...task, time: { ...task.time,
     scheduleStart: iso(task.time.scheduleStart), scheduleFinish: iso(task.time.scheduleFinish),
@@ -779,8 +782,7 @@ function emitPerTaskPsets(
       if (!specs || specs.length === 0) continue;
       const records: IfcTaskPropertyRecord[] | undefined = taskProperties ? [] : undefined;
       const propRefs = specs.map((s, i) => {
-        const id = addLine(ctx, `_prop_${desc.name}_${task.id}_${i}`,
-          `IFCPROPERTYSINGLEVALUE(${ifcStr(s.name)},$,${s.value},$)`);
+        const id = addLine(ctx, `_prop_${desc.name}_${task.id}_${i}`, ifcTaskPropertyRow(s.name, s.value));
         records?.push({ id, name: s.name, value: s.value });
         return `#${id}`;
       });
@@ -1255,14 +1257,21 @@ function writeTask(
   withheld?: readonly WithheldTaskTimeField[],
 ): PerTaskWriteOptions {
   const projection = projectIfcTaskTime(task, statusDate, workHoursPerDay, ctx.merge?.sourceTaskTimes?.get(task.id), withheld);
-  const taskTimeId = addLine(ctx, `tasktime_${task.id}`,
-    `IFCTASKTIME(${writeSlots(IFC_TASKTIME_SLOTS, projection.slots)})`);
+  const taskTimeId = addLine(ctx, `tasktime_${task.id}`, ifcTaskTimeRow(projection.slots));
   const taskCtx: TaskWriteCtx = {
     task, ownerHistId, guidArg: ifcStr(objectGuid(ctx, 'task', task.id)), taskTimeId, customTaskTypeLabel,
   };
   addLine(ctx, `task_${task.id}`,
     `IFCTASK(${writeSlots(IFC_TASK_SLOTS, taskCtx)})`);
   return projection.properties;
+}
+
+export function ifcTaskTimeRow(slots: TaskTimeWriteCtx): string {
+  return `IFCTASKTIME(${writeSlots(IFC_TASKTIME_SLOTS, slots)})`;
+}
+
+export function ifcTaskPropertyRow(name: string, value: string): string {
+  return `IFCPROPERTYSINGLEVALUE(${ifcStr(name)},$,${value},$)`;
 }
 
 export function projectIfcTaskTime(task: Task, statusDate: string | undefined, workHoursPerDay: number,

@@ -7,6 +7,7 @@ import { WORK_CONTROL_ARITY, WORK_CONTROL_SLOT } from '../ifcWorkControlSlots';
 import type { StepEntity } from '../stepFileGrammar';
 import { hasOwnOrigin, type Classification } from './classify';
 import type { IfcSource, PreparedIfcWrite, RecoveryPlanRanges } from './ifcSource';
+import { refsOutsideText } from './lossCheck';
 import { taskRenameIntent, type TaskRename } from './mergeEditIntent';
 import { preservesTaskNameRanges, stepSlotRewrite, writeTaskNameRanges, type StepByteRewrite, type StepSlotRewrite } from './mergeTaskNameSlots';
 import { referenceTargetCheck } from './mergeValidation';
@@ -20,7 +21,7 @@ interface VerifiedSlot extends StepSlotRewrite {
 
 export interface StepRecordRewrite extends StepByteRewrite {
   readonly chunk: number;
-  readonly args: readonly string[];
+  readonly whole: true;
 }
 
 type VerifiedPiece = VerifiedSlot | StepRecordRewrite;
@@ -129,30 +130,50 @@ function readWrittenPieces(index: StepIndex, bytes: Uint8Array, pieces: readonly
   for (let i = 0; i < pieces.length;) {
     const piece = pieces[i++];
     const { chunk } = piece;
+    if ('whole' in piece) return undefined;
     const shown = readIndexedIfcEntity(decode.decode(bytes.subarray(offset(index.entityStart(chunk)), offset(index.end(chunk)))));
     if (!shown || shown.id !== index.id(chunk) || shown.type !== index.type(chunk)) return undefined;
-    let expected: readonly string[];
-    if ('args' in piece) expected = piece.args;
-    else {
-      const original = index.argTokens(chunk);
-      if (!original) return undefined;
-      const changed = [...original];
-      let slot = piece;
-      for (;;) {
-        changed[slot.position] = slot.token;
-        if (slot.value !== undefined && indexedIfcSlotText(shown.args[slot.position]) !== slot.value) return undefined;
-        const next = pieces[i];
-        if (!next || next.chunk !== chunk) break;
-        if ('args' in next) return undefined;
-        slot = next;
-        i++;
-      }
-      expected = changed;
+    const original = index.argTokens(chunk);
+    if (!original) return undefined;
+    const expected = [...original];
+    let slot = piece;
+    for (;;) {
+      expected[slot.position] = slot.token;
+      if (slot.value !== undefined && indexedIfcSlotText(shown.args[slot.position]) !== slot.value) return undefined;
+      const next = pieces[i];
+      if (!next || next.chunk !== chunk) break;
+      if ('whole' in next) return undefined;
+      slot = next;
+      i++;
     }
     if (shown.args.length !== expected.length || shown.args.some((arg, k) => arg !== expected[k])) return undefined;
     checked.set(chunk, shown);
   }
   return checked;
+}
+
+function taskTimeClosure(index: StepIndex, source: Uint8Array, candidate: Uint8Array, pieces: readonly VerifiedPiece[],
+  offset: (at: number) => number): Set<number> | undefined {
+  const changed = new Set<number>();
+  for (const piece of pieces) {
+    const { chunk } = piece;
+    let from = offset(piece.start);
+    const end = from + piece.bytes.length;
+    if ('whole' in piece) {
+      if (piece.start !== index.entityStart(chunk) || piece.end !== index.end(chunk)
+        || index.outStart(chunk) !== index.outEnd(chunk) || candidate[end - 2] !== 41 || candidate[end - 1] !== 59) return undefined;
+      let original = piece.start;
+      while (from < end && candidate[from] === source[original] && source[original] !== 40) {
+        from++;
+        original++;
+      }
+      if (from >= end || candidate[from++] !== 40 || source[original] !== 40) return undefined;
+    }
+    const written = candidate.subarray(from, end);
+    if (written.includes(35) && refsOutsideText(decode.decode(written)).length) return undefined;
+    changed.add(chunk);
+  }
+  return changed;
 }
 
 function affectedForeignReferences(index: StepIndex, classes: Uint8Array, edits: Iterable<number>): Set<number> {
@@ -231,12 +252,13 @@ async function checkedStepRewrites(source: IfcSource, index: StepIndex, classifi
     last = at;
     return at + shifts[cursor];
   };
-  const checked = readWrittenPieces(index, bytes, pieces, offset);
-  if (!checked) return undefined;
+  const checked = checkedAs === 'rename' ? readWrittenPieces(index, bytes, pieces, offset) : undefined;
+  const changed = checkedAs === 'task-time' ? taskTimeClosure(index, source.bytes, bytes, pieces, offset) : checked;
+  if (!changed) return undefined;
   const checkTarget = referenceTargetCheck(index, source.bytes, {
-    id: i => checked.get(i)?.id ?? index.id(i),
-    type: i => checked.get(i)?.type ?? index.type(i),
-    globalId: i => checked.has(i) ? indexedIfcSlotText(checked.get(i)?.args[0]) : index.globalId(i),
+    id: i => checked?.get(i)?.id ?? index.id(i),
+    type: i => checked?.get(i)?.type ?? index.type(i),
+    globalId: i => checked?.has(i) ? indexedIfcSlotText(checked.get(i)?.args[0]) : index.globalId(i),
     chunkOf: id => index.chunkOf(id),
     entityStart: i => offset(index.entityStart(i)),
     end: i => offset(index.end(i)),
@@ -244,9 +266,9 @@ async function checkedStepRewrites(source: IfcSource, index: StepIndex, classifi
     outEnd: i => index.outEnd(i),
     outTarget: k => index.outTarget(k),
   }, bytes, classification.classes);
-  const changedRoots = [...checked.keys()].filter(part => part !== cached?.clockOwner);
+  const changedRoots = [...changed.keys()].filter(part => part !== cached?.clockOwner);
   const retained = affectedForeignReferences(index, classification.classes, changedRoots);
-  if (cached && checked.has(cached.clockOwner)) for (const piece of cached.clockReferences) retained.add(piece);
+  if (cached && changed.has(cached.clockOwner)) for (const piece of cached.clockReferences) retained.add(piece);
   for (const piece of retained) {
     if (checkTarget(piece, piece)) return undefined;
   }

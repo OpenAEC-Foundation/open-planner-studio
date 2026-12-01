@@ -97,9 +97,11 @@ export async function replaceOwnHandleWithRecovery(input: {
 }): Promise<OwnHandleReplaceResult> {
   let changed: Exclude<SourceTargetContent, 'same'> | undefined;
   const outcome = await replaceWithRecoveryPending(input.documentId, input.prepared.sha256, {
-    replace: async () => {
+    stageBeforeRecovery: true,
+    replace: async ready => {
       if (input.stopBeforeWrite()) return false;
       return replaceHandleWithBytes(input.ref, input.prepared.bytes, async () => {
+        if (!await ready) return false;
         const content = await sourceTargetContent(input.ref, input.source);
         if (content !== 'same') changed = content;
         return content === 'same';

@@ -29,13 +29,25 @@ export function installPickers({ flags, file }) {
   const post = Worker.prototype.postMessage;
   Worker.prototype.postMessage = function (message, ...args) {
     if (state().recoveryMarker && message?.snapshot?.input?.tasks?.some(t => t.name === state().recoveryMarker)) state().snapshotStart = performance.now();
+    if (message?.prepareRename || message?.taskTimes) {
+      const { id } = message;
+      const start = performance.now();
+      const onAnswer = ({ data }) => {
+        if (data?.id !== id) return;
+        this.removeEventListener('message', onAnswer);
+        const row = { start, end: performance.now(), reusedOpen: Boolean(message.prepareRename?.opening) };
+        if (message.taskTimes) state().timeProof = { ...row, changed: message.taskTimes.edits.length, proved: Boolean(data.result) };
+        else state().sourceProof = { ...row, ready: data.renameReady === true };
+      };
+      this.addEventListener('message', onAnswer);
+    }
     return post.call(this, message, ...args);
   };
 }
 
 export async function prepareFiles(page, dataset, flags) {
   await page.evaluate(async ({ dataset, flags }) => {
-    const values = window.__OPS__.store.getState().ui.featureFlags;
+    const values = window.__OPS__.store.getState().ui.featureFlags ?? {};
     if (['ifcx', 'ifcForeignContent'].some(id => Boolean(values[id]) !== flags.includes(id))) throw new Error('Opgeslagen schakelaars zijn niet geladen');
     const root = await navigator.storage.getDirectory();
     for (const name of [dataset.file, dataset.format === 'ifcx' && dataset.modelFile].filter(Boolean)) {
@@ -52,7 +64,18 @@ export async function checkOpen(page, dataset, { marker, taskId, modelHash, expe
     const s = window.__OPS__.store.getState();
     if (s.fileHandle?.name !== ds.file || (s.fileFormat ?? 'ifc') !== ds.format) throw new Error('Verkeerd bestand of opslagformaat geopend');
     if (s.tasks.length !== ds.tasks) throw new Error(`Verkeerd aantal taken: ${s.tasks.length} in plaats van ${ds.tasks}`);
-    if (marker && s.tasks.find(t => t.id === taskId)?.name !== marker) throw new Error(`Bewerkte taak ontbreekt: ${taskId} (${marker})`);
+    if (marker && typeof marker === 'object') {
+      const duration = s.tasks.find(t => t.id === taskId)?.time.scheduleDuration;
+      if (duration !== marker.duration) throw new Error(`Heropende duur: ${duration} in plaats van ${marker.duration}`);
+      if (marker.affected && s.tasks.find(t => t.id === marker.affected.id)?.time.earlyFinish !== marker.affected.earlyFinish) {
+        throw new Error('Andere berekende einddatum ontbreekt na heropenen');
+      }
+    } else if (marker && s.tasks.find(t => t.id === taskId)?.name !== marker) throw new Error(`Bewerkte taak ontbreekt: ${taskId} (${marker})`);
+    if (ds.requireTaskTimeProof) {
+      const source = s.ifcSource;
+      const tail = source?.foreign && new TextDecoder().decode(source.bytes.subarray(-256 * (ds.foreignLinks + 1)));
+      if (!tail || (tail.match(/'Meting verwijzingsdoel'/g) ?? []).length !== ds.foreignLinks) throw new Error('Vreemde koppeling verloren');
+    }
     let model;
     if (ds.modelFile && ds.format === 'ifc') {
       if (!s.ifcSource?.buildingModel) throw new Error('STEP-gebouwmodel ontbreekt');
@@ -153,6 +176,47 @@ async function rename(page, name, timeout) {
   return { taskId: firstId, at: await page.evaluate(() => window.__nm.input.keydown) };
 }
 
+async function editTaskTime(page, dataset, timeout) {
+  if (dataset.requireTaskTimeProof) {
+    const proof = await page.waitForFunction(() => window.__nm.sourceProof, null, { timeout });
+    if (!(await proof.jsonValue()).ready) throw new Error('O0 gaf geen bronbewijs');
+  }
+  const before = await page.evaluate(() => {
+    const state = window.__OPS__.store.getState();
+    const task = state.tasks.find(t => t.id === 'bm-leaf-0');
+    if (!task || task.isMilestone || task.childIds.length || task.time.durationUnit === 'hours') throw new Error('Duurcel van dagtaak ontbreekt');
+    window.__nm.timeBefore = state.tasks;
+    return { taskId: task.id, duration: task.time.scheduleDuration };
+  });
+  const days = before.duration + dataset.durationIncrease;
+  const cell = page.locator('[data-task-grid-surface-id="gantt-task-grid"] [data-grid-data-cell="true"]' +
+    '[data-grid-column-id="task.time.scheduleDuration"][data-grid-row-key="' + before.taskId + '"]');
+  await cell.click();
+  await page.keyboard.press('Enter');
+  await cell.locator('input').fill(days + 'd');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(({ id, days }) => window.__OPS__.store.getState().tasks.find(t => t.id === id)?.time.scheduleDuration === days,
+    { id: before.taskId, days }, { timeout });
+  const at = await page.evaluate(() => window.__nm.input.keydown);
+  if (dataset.taskTimeScenario === 'duration') return { ...before, at, marker: { duration: days, affected: null }, f5: null };
+  await page.evaluate(() => { window.__nm.preF5 = window.__OPS__.store.getState().cpmResult; });
+  await page.keyboard.press('F5');
+  await page.waitForFunction(() => {
+    const s = window.__OPS__.store.getState();
+    return s.cpmResult !== window.__nm.preF5 && !s.scheduleStale && !s.cpmResult?.error;
+  }, null, { timeout });
+  const f5 = await page.evaluate(taskId => {
+    const now = performance.now();
+    const s = window.__OPS__.store.getState(), before = window.__nm.timeBefore;
+    const changed = s.tasks.filter((task, i) => task.id !== taskId && task.time.earlyFinish !== before[i].time.earlyFinish);
+    const witness = changed.find(t => !t.childIds.length) ?? changed[0];
+    if (!witness) throw new Error('F5 wijzigde geen tweede taak');
+    const start = window.__nm.input.keydown;
+    return { start, ms: now - start, count: changed.length, affected: { id: witness.id, earlyFinish: witness.time.earlyFinish } };
+  }, before.taskId);
+  return { ...before, at, marker: { duration: days, affected: f5.affected }, f5 };
+}
+
 async function completedWrite(page, timeout, fileName, allowDownload) {
   const start = Date.now();
   while (Date.now() - start < timeout) {
@@ -191,7 +255,9 @@ export async function fileActions({ page, dataset, flags, phases, timeout, longe
       await page.evaluate(({ phase, target }) => {
         Object.assign(window.__nm, { lastWrite: null, downloadAt: null, permissionTimes: [], autoTarget: phase === 'fileAutoSave' ? target : null });
       }, { phase, target });
-      const { taskId, at: edit } = await rename(page, marker, timeout);
+      const timeEdit = phase === 'save' && dataset.taskTimeScenario ? await editTaskTime(page, dataset, timeout) : null;
+      const { taskId, at: edit } = timeEdit ?? await rename(page, marker, timeout);
+      if (timeEdit) marker = timeEdit.marker;
       let start = edit;
       if (key) {
         await page.keyboard.press(key);
@@ -215,12 +281,26 @@ export async function fileActions({ page, dataset, flags, phases, timeout, longe
         path = await snapshotHandle(page, target, timeout);
       }
       const reopened = await reopenSaved(page, { dataset, flags, marker, taskId, target: name, path, timeout, original: phases.open });
+      let measuredTimeEdit = {};
+      if (timeEdit) {
+        await page.waitForFunction(() => !window.__OPS__.store.getState().isDirty, null, { timeout });
+        const proof = await page.evaluate(() => ({ verification: window.__OPS__.store.getState().ifcSource?.renameProof?.checked ?? null,
+          timeProof: window.__nm.timeProof ?? null, sourceProof: window.__nm.sourceProof ?? null }));
+        const expected = dataset.taskTimeScenario === 'all-f5' ? dataset.tasks : dataset.taskTimeScenario === 'duration' ? 1 : null;
+        if (dataset.requireTaskTimeProof && (proof.verification !== 'task-time' || !proof.timeProof?.proved ||
+          expected !== null && proof.timeProof.changed !== expected)) {
+          throw new Error('Taaktijden: verkeerd opslagbewijs of taakaantal ' + JSON.stringify(proof));
+        }
+        measuredTimeEdit = { ...proof, startingDuration: timeEdit.duration, affectedCount: timeEdit.f5?.count ?? 0,
+          f5Ms: timeEdit.f5?.ms ?? null, f5ToFileMs: timeEdit.f5 ? end - timeEdit.f5.start : null };
+      }
       phases[phase] = { ok: true, route, bytes: statSync(path).size, reopened, ms: end - start, editToFileMs: end - edit,
+        ...measuredTimeEdit,
         longestTaskMs: await longest(start, end), editLongestTaskMs: await longest(edit, end) };
     } finally { page.off('download', downloaded); }
   };
   if (!skip.has('save')) await attempt('save', async () => {
-    await setAutoSave(false);
+    if (!dataset.taskTimeScenario || await page.evaluate(() => window.__OPS__.store.getState().autoSaveToFile)) await setAutoSave(false);
     await measureWrite('save', 'Meting-Opslaan', 'Control+s', dataset.file);
   });
   if (!skip.has('autosave')) await attempt('fileAutoSave', async () => {
