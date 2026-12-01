@@ -192,147 +192,297 @@ export function applyInputDelta(mirror: MirroredInput | null, delta: InputDelta)
   return { version: delta.version, input: delta.change === null ? old : rebuild(old, delta.change) };
 }
 
-const isContainer = (value: unknown): value is readonly unknown[] | Fields => Array.isArray(value) || isPlainRecord(value);
-
 export interface SliceBudget {
   readonly nodes: number;
   readonly chars: number;
 }
 
-interface Room {
+export interface SliceWeight {
   nodes: number;
   chars: number;
-  taken: boolean;
 }
 
-const charsOf = (value: unknown) => typeof value === 'string' ? value.length
-  : ArrayBuffer.isView(value) || value instanceof ArrayBuffer ? value.byteLength : 0;
+const VALUE = 0;
+const RECORD = 1;
+const LIST = 2;
+const MAP = 3;
+const SET = 4;
+const TEXT = 5;
+const BYTES = 6;
+const END = 7;
+const KEY = 8;
 
-function weigh(value: unknown, room: Room): SliceBudget | null {
-  const stack = [value];
+export type SliceOps = readonly unknown[];
+
+const BYTE_TYPES = {
+  ArrayBuffer, DataView, Int8Array, Uint8Array, Uint8ClampedArray, Int16Array, Uint16Array, Int32Array, Uint32Array,
+  Float32Array, Float64Array, BigInt64Array, BigUint64Array,
+} as const;
+type ByteType = keyof typeof BYTE_TYPES;
+
+const byteTypeOf = (value: ArrayBuffer | ArrayBufferView): ByteType | null => {
+  const name = value.constructor?.name;
+  return typeof name === 'string' && Object.prototype.hasOwnProperty.call(BYTE_TYPES, name)
+    && value.constructor === BYTE_TYPES[name as ByteType] ? name as ByteType : null;
+};
+
+const bytesOf = (value: ArrayBuffer | ArrayBufferView): Uint8Array => value instanceof ArrayBuffer
+  ? new Uint8Array(value) : new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+
+const clonedBytes = (value: ArrayBuffer | ArrayBufferView) => value instanceof ArrayBuffer ? value.byteLength : value.buffer.byteLength;
+
+export function weighValue(value: unknown, limit: SliceBudget, visited?: { nodes: number }): SliceWeight | null {
+  const stack: unknown[] = [value];
   let nodes = 0;
   let chars = 0;
   while (stack.length > 0) {
     const next = stack.pop();
     nodes++;
-    chars += charsOf(next);
-    if (nodes > room.nodes || chars > room.chars) return null;
-    const children = Array.isArray(next) ? next
-      : isPlainRecord(next) ? Object.keys(next).map(key => next[key])
-      : next instanceof Map ? [...next].flat()
-      : next instanceof Set ? [...next] : [];
-    if (nodes + stack.length + children.length > room.nodes) return null;
-    stack.push(...children);
+    if (visited) visited.nodes++;
+    if (typeof next === 'string') chars += next.length;
+    else if (isObject(next)) {
+      if (Array.isArray(next)) {
+        if (nodes + stack.length + next.length > limit.nodes) return null;
+        for (let at = 0; at < next.length; at++) stack.push(next[at]);
+      } else if (next instanceof ArrayBuffer || ArrayBuffer.isView(next)) {
+        chars += clonedBytes(next);
+      } else if (next instanceof Map) {
+        if (nodes + stack.length + 2 * next.size > limit.nodes) return null;
+        for (const [key, item] of next) stack.push(key, item);
+      } else if (next instanceof Set) {
+        if (nodes + stack.length + next.size > limit.nodes) return null;
+        for (const item of next) stack.push(item);
+      } else if (isPlainRecord(next)) {
+        for (const key in next) {
+          if (!own(next, key)) continue;
+          chars += key.length;
+          stack.push(next[key]);
+          if (nodes + stack.length > limit.nodes || chars > limit.chars) return null;
+        }
+      }
+    }
+    if (nodes + stack.length > limit.nodes || chars > limit.chars) return null;
   }
   return { nodes, chars };
 }
 
-function fullWeight(value: unknown): SliceBudget {
-  return weigh(value, { nodes: Number.POSITIVE_INFINITY, chars: Number.POSITIVE_INFINITY, taken: false })!;
-}
+type Frame =
+  | { readonly kind: 'list'; readonly items: readonly unknown[]; at: number; readonly root: boolean }
+  | { readonly kind: 'record'; readonly record: Fields; readonly keys: readonly string[]; at: number }
+  | { readonly kind: 'text'; readonly text: string; at: number }
+  | { readonly kind: 'bytes'; readonly bytes: Uint8Array; at: number };
 
-function spend(room: Room, used: SliceBudget) {
-  room.nodes -= used.nodes;
-  room.chars -= used.chars;
-  room.taken = true;
-}
+const OP_NODES = 1;
 
-const CHANGED_ENTRY: SliceBudget = { nodes: 1, chars: 0 };
+export class ValueCursor {
+  private readonly stack: Frame[];
+  weighed = 0;
+  sentNodes = 0;
 
-const exhausted = (room: Room) => room.nodes <= 0 || room.chars <= 0;
-
-function growLeaf(shown: unknown, full: unknown, room: Room): unknown {
-  const whole = weigh(full, room);
-  if (whole) {
-    spend(room, whole);
-    return full;
+  constructor(value: unknown) {
+    this.stack = [{ kind: 'list', items: [value], at: 0, root: true }];
   }
-  if (typeof full === 'string') {
-    if (exhausted(room) || (room.taken && room.chars < LONG_STRING_CHARS)) return shown;
-    const from = typeof shown === 'string' && shown.length < full.length && full.startsWith(shown) ? shown.length : 0;
-    const end = Math.min(full.length, from + room.chars);
-    spend(room, { nodes: 1, chars: end - from });
-    return end === full.length ? full : full.slice(0, end);
+
+  get done(): boolean {
+    return this.stack.length === 0;
   }
-  if (room.taken) return shown;
-  spend(room, fullWeight(full));
-  return full;
+
+  next(budget: SliceBudget): SliceOps {
+    if (budget.nodes < 8 || budget.chars < 1) throw new RangeError('Een brok heeft minstens 8 knopen en 1 teken nodig.');
+    const ops: unknown[] = [];
+    const used: SliceWeight = { nodes: 0, chars: 0 };
+    const room = (nodes: number, chars: number) => used.nodes + nodes <= budget.nodes && used.chars + chars <= budget.chars;
+    const take = (nodes: number, chars: number, ...parts: unknown[]) => {
+      used.nodes += nodes;
+      used.chars += chars;
+      ops.push(...parts);
+    };
+    while (this.stack.length > 0) {
+      const frame = this.stack[this.stack.length - 1]!;
+      if (frame.kind === 'text' || frame.kind === 'bytes') {
+        const length = frame.kind === 'text' ? frame.text.length : frame.bytes.byteLength;
+        if (frame.at < length) {
+          const space = budget.chars - used.chars;
+          if (!room(3 * OP_NODES, 1) || (ops.length > 0 && space < LONG_STRING_CHARS && length - frame.at > space)) break;
+          const end = Math.min(length, frame.at + space);
+          const piece = frame.kind === 'text' ? frame.text.slice(frame.at, end) : frame.bytes.slice(frame.at, end);
+          take(2 * OP_NODES, end - frame.at, VALUE, piece);
+          frame.at = end;
+          continue;
+        }
+      } else {
+        const count = frame.kind === 'list' ? frame.items.length : frame.keys.length;
+        if (frame.at < count) {
+          const key = frame.kind === 'record' ? frame.keys[frame.at]! : null;
+          const value = frame.kind === 'record' ? frame.record[key!] : frame.items[frame.at];
+          const prefixNodes = key === null ? 0 : OP_NODES;
+          const prefixChars = key === null ? 0 : key.length;
+          const prefix = key === null ? [] : [KEY, key];
+          const weight = this.weigh(value, budget, prefixNodes + OP_NODES, prefixChars);
+          if (weight) {
+            if (!room(prefixNodes + OP_NODES + weight.nodes, prefixChars + weight.chars)) break;
+            take(prefixNodes + OP_NODES, prefixChars + weight.chars, ...prefix, VALUE, value);
+            this.sentNodes += weight.nodes;
+            used.nodes += weight.nodes;
+            frame.at++;
+            continue;
+          }
+          if (!room(prefixNodes + 2 * OP_NODES, prefixChars)) break;
+          frame.at++;
+          this.open(value, prefix, take, prefixNodes, prefixChars);
+          continue;
+        }
+      }
+      if (frame.kind === 'list' && frame.root) {
+        this.stack.pop();
+        continue;
+      }
+      if (!room(OP_NODES, 0)) break;
+      take(OP_NODES, 0, END, undefined);
+      this.stack.pop();
+    }
+    if (ops.length === 0 && this.stack.length > 0) throw new RangeError('Een brok bleef leeg.');
+    return ops;
+  }
+
+  private weigh(value: unknown, budget: SliceBudget, overheadNodes: number, overheadChars: number): SliceWeight | null {
+    const visited = { nodes: 0 };
+    const weight = weighValue(value, { nodes: budget.nodes - overheadNodes, chars: budget.chars - overheadChars }, visited);
+    this.weighed += visited.nodes;
+    return weight;
+  }
+
+  private open(value: unknown, prefix: readonly unknown[], take: (nodes: number, chars: number, ...parts: unknown[]) => void,
+    prefixNodes: number, prefixChars: number): void {
+    const opened = (tag: number, payload: unknown, frame: Frame) => {
+      take(prefixNodes + OP_NODES, prefixChars, ...prefix, tag, payload);
+      this.stack.push(frame);
+    };
+    if (typeof value === 'string') return opened(TEXT, undefined, { kind: 'text', text: value, at: 0 });
+    if (Array.isArray(value)) return opened(LIST, undefined, { kind: 'list', items: value, at: 0, root: false });
+    if (value instanceof Map) return opened(MAP, undefined, { kind: 'list', items: [...value].flat(), at: 0, root: false });
+    if (value instanceof Set) return opened(SET, undefined, { kind: 'list', items: [...value], at: 0, root: false });
+    if (value instanceof ArrayBuffer || ArrayBuffer.isView(value)) {
+      const type = byteTypeOf(value);
+      if (type === null) throw new TypeError('Een onbekende bytereeks past niet in een brok.');
+      const bytes = bytesOf(value);
+      return opened(BYTES, [type, bytes.byteLength], { kind: 'bytes', bytes, at: 0 });
+    }
+    if (isPlainRecord(value)) {
+      const keys = Object.keys(value);
+      return opened(RECORD, undefined, { kind: 'record', record: value, keys, at: 0 });
+    }
+    throw new TypeError('Een waarde past niet in een brok en is niet te splitsen.');
+  }
 }
 
-function growRecord(shown: Fields, full: Fields, room: Room): Fields {
-  const entries: [string, unknown][] = [];
-  let complete = true;
-  for (const key of Object.keys(full)) {
-    const target = full[key];
-    const known = own(shown, key);
-    const before = known ? shown[key] : undefined;
-    if (known && Object.is(before, target)) {
-      entries.push([key, target]);
-      continue;
+type Assembly =
+  | { readonly tag: typeof LIST | typeof MAP | typeof SET | typeof TEXT; readonly items: unknown[] }
+  | { readonly tag: typeof RECORD; readonly entries: [string, unknown][]; key: string | null }
+  | { readonly tag: typeof BYTES; readonly type: ByteType; readonly bytes: Uint8Array<ArrayBuffer>; at: number };
+
+export class ValueBuilder {
+  private readonly stack: Assembly[] = [{ tag: LIST, items: [] }];
+
+  add(ops: SliceOps): void {
+    if (!Array.isArray(ops) || ops.length % 2 !== 0) throw new MirrorMismatchError('een brok heeft geen paren');
+    for (let at = 0; at < ops.length; at += 2) {
+      const tag = ops[at];
+      const payload = ops[at + 1];
+      switch (tag) {
+        case VALUE: this.child(payload); break;
+        case KEY: {
+          const top = this.top();
+          if (top.tag !== RECORD || top.key !== null || typeof payload !== 'string') throw new MirrorMismatchError('sleutel zonder record');
+          top.key = payload;
+          break;
+        }
+        case RECORD: this.stack.push({ tag: RECORD, entries: [], key: null }); break;
+        case LIST: case MAP: case SET: case TEXT: this.stack.push({ tag: tag as typeof LIST, items: [] }); break;
+        case BYTES: {
+          const [type, length] = Array.isArray(payload) ? payload : [];
+          if (typeof type !== 'string' || !Object.prototype.hasOwnProperty.call(BYTE_TYPES, type)
+            || !Number.isSafeInteger(length) || length < 0) throw new MirrorMismatchError('onbekende bytereeks');
+          this.stack.push({ tag: BYTES, type: type as ByteType, bytes: new Uint8Array(length as number), at: 0 });
+          break;
+        }
+        case END: {
+          if (this.stack.length < 2) throw new MirrorMismatchError('einde zonder begin');
+          this.child(this.finish(this.stack.pop()!));
+          break;
+        }
+        default: throw new MirrorMismatchError('onbekende stap in een brok');
+      }
     }
-    if (!complete || exhausted(room)) {
-      complete = false;
-      if (known) entries.push([key, before]);
-      continue;
-    }
-    const grown = grow(before, target, room);
-    if (grown !== before) spend(room, CHANGED_ENTRY);
-    if (grown !== target) complete = false;
-    if (known || grown !== undefined || grown === target) entries.push([key, grown]);
   }
-  return complete ? full : Object.fromEntries(entries);
+
+  result(): unknown {
+    const root = this.stack[0]!;
+    if (this.stack.length !== 1 || root.tag !== LIST || root.items.length !== 1) throw new MirrorMismatchError('onvolledige overdracht');
+    return root.items[0];
+  }
+
+  private top(): Assembly {
+    return this.stack[this.stack.length - 1]!;
+  }
+
+  private child(value: unknown): void {
+    const top = this.top();
+    if (top.tag === RECORD) {
+      if (top.key === null) throw new MirrorMismatchError('waarde zonder sleutel');
+      top.entries.push([top.key, value]);
+      top.key = null;
+    } else if (top.tag === BYTES) {
+      if (!(value instanceof Uint8Array) || top.at + value.byteLength > top.bytes.byteLength) throw new MirrorMismatchError('bytes passen niet');
+      top.bytes.set(value, top.at);
+      top.at += value.byteLength;
+    } else if (top.tag === TEXT) {
+      if (typeof value !== 'string') throw new MirrorMismatchError('geen tekst');
+      top.items.push(value);
+    } else if (top.tag === LIST && this.stack.length === 1 && top.items.length > 0) {
+      throw new MirrorMismatchError('meer dan één waarde');
+    } else top.items.push(value);
+  }
+
+  private finish(done: Assembly): unknown {
+    switch (done.tag) {
+      case RECORD:
+        if (done.key !== null) throw new MirrorMismatchError('sleutel zonder waarde');
+        return Object.fromEntries(done.entries);
+      case LIST: return done.items;
+      case TEXT: return done.items.join('');
+      case SET: return new Set(done.items);
+      case MAP: {
+        if (done.items.length % 2 !== 0) throw new MirrorMismatchError('sleutel zonder waarde in een kaart');
+        const map = new Map<unknown, unknown>();
+        for (let at = 0; at < done.items.length; at += 2) map.set(done.items[at], done.items[at + 1]);
+        return map;
+      }
+      case BYTES: {
+        if (done.at !== done.bytes.byteLength) throw new MirrorMismatchError('bytes onvolledig');
+        if (done.type === 'ArrayBuffer') return done.bytes.buffer;
+        const View = BYTE_TYPES[done.type] as unknown as new (buffer: ArrayBuffer) => ArrayBufferView;
+        return new View(done.bytes.buffer);
+      }
+    }
+  }
 }
 
-function growList(shown: readonly unknown[], full: readonly unknown[], room: Room): readonly unknown[] {
-  const index = indexOf(shown);
-  const targets = objectsIn(full);
-  const values: unknown[] = [];
-  let pointer = 0;
-  for (const [at, target] of full.entries()) {
-    const same = sameAt(shown, pointer, target, index);
-    if (same !== undefined) {
-      values.push(target);
-      pointer = same + 1;
-      continue;
-    }
-    if (exhausted(room)) {
-      values.push(...shown.slice(pointer));
-      return values;
-    }
-    const candidate = shown[pointer];
-    const paired = pairs(shown, pointer, full[at + 1], targets);
-    const grown = grow(paired ? candidate : undefined, target, room);
-    if (grown !== (paired ? candidate : undefined)) spend(room, CHANGED_ENTRY);
-    if (paired) pointer++;
-    if (grown === target) {
-      values.push(target);
-      continue;
-    }
-    if (grown !== undefined) values.push(grown);
-    values.push(...shown.slice(pointer));
-    return values;
-  }
-  return full;
+export interface PartialInput {
+  readonly base: number | null;
+  readonly version: number;
+  readonly builder: ValueBuilder;
+  next: number;
 }
 
-function grow(shown: unknown, full: unknown, room: Room): unknown {
-  if (Object.is(shown, full)) return full;
-  if (!isContainer(full)) return growLeaf(shown, full, room);
-  const fresh = !isContainer(shown) || Array.isArray(shown) !== Array.isArray(full);
-  if (fresh) {
-    const whole = weigh(full, room);
-    if (whole) {
-      spend(room, whole);
-      return full;
-    }
-    if (exhausted(room)) return shown;
-    spend(room, { nodes: 1, chars: 0 });
+export class WorkerMirrors extends Map<string, MirroredInput> {
+  readonly partial = new Map<string, PartialInput>();
+  override delete(document: string): boolean {
+    this.partial.delete(document);
+    return super.delete(document);
   }
-  return Array.isArray(full)
-    ? growList(fresh ? [] : shown as readonly unknown[], full, room)
-    : growRecord(fresh ? {} : shown as Fields, full as Fields, room);
-}
-
-export function growInput(shown: unknown, full: unknown, budget: SliceBudget): unknown {
-  return grow(shown, full, { nodes: budget.nodes, chars: budget.chars, taken: false });
+  override clear(): void {
+    this.partial.clear();
+    super.clear();
+  }
 }

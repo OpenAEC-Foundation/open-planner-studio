@@ -455,16 +455,18 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   (`src/state/saveWorkerBase.ts`, idle timeout 1 s; this also starts the worker). Switching back to a tab that
   already has a base posts nothing. Every document id that leaves the registry or gets new content (closing or
   replacing a tab) is forgotten on both sides, whatever posted its mirror. **One transfer path** carries the writer
-  input for the base and for every plain writer request: the mirror grows in slices of at most 20,000 nodes and
-  1,048,576 characters (`IFC_INPUT_SLICE`; a string counts by its length, a byte array by its byte length, and every
-  changed key or element as a node), each slice the difference with the slices before it (`growInput`). A string
-  longer than the room left goes as a prefix plus `append` pieces. The base posts one slice per idle moment. A writer
-  request continues from what the client last posted **for the same document** (a slice or an earlier save; it does not
-  wait for an answer, the worker handles messages in order), posts the rest in the same slices with a yield between
-  them (`scheduler.yield`, otherwise a `MessageChannel` turn), and sends the job once the rest fits in one slice; a
-  small edit is just the job. A request without a document uses a one-off scope that is forgotten afterwards. A save
-  during a base stops the base. If the worker dies before `started` while slices go out, the request falls back like a
-  start failure. On `mirrorMissing` the transfer starts again from nothing, once. The difference goes by reference
+  input for the base and for every plain writer request: a cursor (`ValueCursor`) walks the input once and emits each
+  bounded part exactly once, at most 20,000 nodes and 1,048,576 characters per message (`IFC_INPUT_SLICE`; a string
+  counts by its length, a byte array by the bytes the copy carries, a record key by its length, every step as a node).
+  A subtree that fits goes whole; a larger one is opened, so long strings, byte arrays, lists, records, Maps and Sets
+  go in bounded pieces. The worker appends the parts to its partial input (`ValueBuilder`) and installs the mirror only
+  when the last part arrives; a part out of order drops the document's mirror. The base posts one part per idle moment.
+  A writer request continues the same cursor where the base stopped (it does not wait for an answer, the worker handles
+  messages in order), posts the rest with a yield between parts (`scheduler.yield`, otherwise a `MessageChannel` turn),
+  and then sends the job against the finished transfer; a request on a complete mirror sends the difference in the job,
+  and streams it the same way when it does not fit one message. A request without a document uses a one-off scope that
+  is forgotten afterwards. If the worker dies before `started` while parts go out, the request falls back like a start
+  failure. On `mirrorMissing` the transfer starts again from nothing, once. The difference goes by reference
   (Immer keeps unchanged data), also inside a changed element (a renamed baseline does not resend its rows); lists go as
   runs of reused indexes plus the changed elements, paired with the old element at the same place (one inserted or
   removed plain value does not shift the rest), records as key/value pairs (own keys such as `__proto__` stay own keys).
@@ -497,8 +499,9 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   `settings-tabs.spec.ts` (the app gives the worker a base before the first save and computes in it on a real Ctrl+S,
   for a model and a plain file), plus `check-save-worker-spiegel.ts` (the difference protocol: byte-identical to a full
   write after every edit, size of a small edit, own keys, restart and error, slices bounded in nodes and characters
-  with a long string, a large replacement, a save before the first slice and after one slice, a save without a
-  document, a retained XER archive with no message over 1.5 MiB, two tabs saved in turn, closing a tab, and a tab saved
+  with long strings, byte arrays, Maps and Sets, no node sent twice, a large replacement, a save before the first
+  slice and after one slice, a save without a document, a retained XER archive and an IFCX file with 12,000 element
+  links with no message over 1.5 MiB, the work on a 10,000-task plan, two tabs saved in turn, closing a tab, and a tab saved
   before its seed and then closed); `settings-tabs.spec.ts` records each outgoing slice and job with its base.
 - **Save status in the status bar** (#804 step 5, every document): "Saving…" from the request (Ctrl+S, Save As, *Save*
   in the close question) through the end of the whole save, then "Saved 14:32", and "Unsaved" once the document changes

@@ -516,11 +516,12 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
       }
       override postMessage(message: unknown, options?: StructuredSerializeOptions | Transferable[]) {
         type Delta = { base: number | null; version: number };
-        const request = message as { seed?: string; delta?: Delta; job?: { document?: string; delta?: Delta } };
+        type Part = Delta & { index: number };
+        const request = message as { seed?: string; part?: Part; job?: { document?: string; delta?: Delta } };
         const entry = entries.get(this);
-        if (entry && request.seed !== undefined && request.delta) {
-          entry.posts.push({ kind: 'seed', document: request.seed, base: request.delta.base, version: request.delta.version });
-          if (request.delta.base === null) entry.messages.push('seed');
+        if (entry && request.seed !== undefined && request.part) {
+          entry.posts.push({ kind: 'seed', document: request.seed, base: request.part.base, version: request.part.version });
+          if (request.part.index === 0 && request.part.base === null) entry.messages.push('seed');
         }
         if (entry && request.job?.delta) {
           entry.posts.push({ kind: 'job', document: request.job.document, base: request.job.delta.base, version: request.job.delta.version });

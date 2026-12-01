@@ -324,16 +324,19 @@ voor het eerst actief, dan geeft de gemounte app de worker op het volgende rustm
 (`src/state/saveWorkerBase.ts`, rusttijdgrens 1 s; dat start ook de worker). Terugschakelen naar een tabblad dat al een
 basis heeft, post niets. Elk document-id dat uit het register verdwijnt of nieuwe inhoud krijgt (sluiten of vervangen),
 wordt aan beide kanten vergeten, hoe zijn spiegel ook ontstond. **Eén overdrachtspad** brengt de writerinvoer over, voor
-de basis en voor elk gewoon writerverzoek: de spiegel groeit in brokken van hooguit 20.000 knopen en 1.048.576 tekens
-(`IFC_INPUT_SLICE`; een tekst telt met zijn lengte, een bytereeks met zijn bytelengte, elke gewijzigde sleutel of elk
-gewijzigd element als knoop), elk brok het verschil met de brokken ervoor (`growInput`). Een tekst die langer is dan de
-resterende ruimte, gaat als begin plus `append`-stukken. De basis post één brok per rustmoment. Een writerverzoek gaat
-verder op wat de client het laatst postte **voor hetzelfde document** (een brok of een eerdere opslag; hij wacht niet op
-een antwoord, de worker verwerkt berichten op volgorde), post de rest in dezelfde brokken met een pauze ertussen
-(`scheduler.yield`, anders een beurt via `MessageChannel`) en stuurt de job zodra de rest in één brok past; een kleine
-bewerking is alleen de job. Een verzoek zonder document gebruikt een eenmalige scope die daarna vergeten wordt. Een
-opslag midden in de basis stopt de basis. Sterft de worker vóór `started` terwijl brokken uitgaan, dan valt het verzoek
-terug zoals bij een startfout. Bij `mirrorMissing` begint de overdracht één keer opnieuw bij niets. Het verschil gaat op
+de basis en voor elk gewoon writerverzoek: een cursor (`ValueCursor`) loopt de invoer één keer door en verstuurt elk
+begrensd deel precies één keer, hooguit 20.000 knopen en 1.048.576 tekens per bericht (`IFC_INPUT_SLICE`; een tekst telt
+met zijn lengte, een bytereeks met de bytes die de kopie meeneemt, een recordsleutel met zijn lengte, elke stap als
+knoop). Een deel dat past, gaat in zijn geheel; een groter deel wordt geopend, zodat lange teksten, bytereeksen, lijsten,
+records, Maps en Sets in begrensde stukken gaan. De worker voegt de brokken samen tot zijn gedeeltelijke invoer
+(`ValueBuilder`) en neemt de spiegel pas over bij het laatste brok; een brok buiten de volgorde laat de spiegel van dat
+document vallen. De basis post één brok per rustmoment. Een writerverzoek gaat verder met dezelfde cursor, waar de basis
+bleef (hij wacht niet op een antwoord, de worker verwerkt berichten op volgorde), post de rest met een pauze tussen de
+brokken (`scheduler.yield`, anders een beurt via `MessageChannel`) en stuurt daarna de job tegen de voltooide
+overdracht. Een verzoek op een volledige spiegel stuurt het verschil in de job, en verstuurt het op dezelfde manier in
+brokken als het niet in één bericht past. Een verzoek zonder document gebruikt een eenmalige scope die daarna vergeten
+wordt. Sterft de worker vóór `started` terwijl brokken uitgaan, dan valt het verzoek terug zoals bij een startfout. Bij
+`mirrorMissing` begint de overdracht één keer opnieuw bij niets. Het verschil gaat op
 referentie (Immer houdt ongewijzigde data), ook binnen een gewijzigd element (een hernoemde basislijn stuurt zijn rijen
 niet opnieuw). Lijsten gaan als reeksen hergebruikte indexen plus de gewijzigde elementen, gekoppeld aan het oude element
 op dezelfde plek (één ingevoegde of weggehaalde gewone waarde schuift de rest niet mee), records als sleutel-waardeparen
@@ -369,8 +372,9 @@ zonder React, de modules uit `STUBBED` als stub). Bewijs: `check-save-worker.ts`
 `settings-tabs.spec.ts` (de app geeft de worker vóór de eerste opslag een basis en rekent daarin bij een echte Ctrl+S,
 met een model en met een gewoon bestand) en `check-save-worker-spiegel.ts` (het verschilprotocol: na elke bewerking
 bytegelijk aan een volledige write, de grootte van een kleine bewerking, eigen sleutels, herstart en fout, brokken
-begrensd in knopen en tekens met een lange tekst, een grote vervanging, een opslag vóór het eerste brok en na één brok,
-een opslag zonder document, een behouden XER-archief zonder bericht boven 1,5 MiB, twee tabbladen om en om, een gesloten
+begrensd in knopen en tekens met lange teksten, bytereeksen, Maps en Sets, geen knoop twee keer verstuurd, een grote
+vervanging, een opslag vóór het eerste brok en na één brok, een opslag zonder document, een behouden XER-archief zonder
+bericht boven 1,5 MiB, IFCX met 12.000 koppelingen zonder bericht boven 1,5 MiB, het werk bij een plan van 10.000 taken, twee tabbladen om en om, een gesloten
 tabblad, en een tabblad dat vóór zijn basis werd opgeslagen en daarna gesloten; `settings-tabs.spec.ts` legt elk
 uitgaand brok en elke job met zijn basis vast). De
 opslagstand in de statusbalk staat in `state.md`. Waarom een merge na een eerste start niet terugvalt:

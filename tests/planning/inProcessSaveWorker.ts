@@ -2,7 +2,8 @@
 // Hij draait de echte handler en verstuurt berichten zoals een browser: een kopie (`structuredClone`), en wat in de
 // overdrachtslijst staat, is daarna aan de kant van de afzender leeg. Zo is te zien wat gekopieerd en wat overgedragen
 // wordt. De handler laadt pas bij het eerste antwoord, na de kale browseromgeving van de proef.
-import type { IfcSaveRequest, IfcSaveResponse, IfcSaveWorkerRequest, WorkerMirrors } from '@/services/ifc/saveWorker/ifcSaveProtocol';
+import type { IfcSaveRequest, IfcSaveResponse, IfcSaveWorkerRequest } from '@/services/ifc/saveWorker/ifcSaveProtocol';
+import { WorkerMirrors } from '@/services/ifc/saveWorker/writerInputMirror';
 import type { IfcSaveWorkerPort } from '@/services/ifc/saveWorker/ifcSaveWorker';
 import type { IfcSaveJob } from '@/state/prepareIfcOutput';
 import type { IFCWriteInput } from '@/state/ifcSaveInput';
@@ -15,7 +16,7 @@ export class InProcessWorker implements IfcSaveWorkerPort {
   readonly requests: IfcSaveRequest[] = [];
   readonly mirrorRequests: Exclude<IfcSaveWorkerRequest, { readonly id: number }>[] = [];
   readonly jobs: IfcSaveJob[] = [];
-  readonly mirrors: WorkerMirrors = new Map();
+  readonly mirrors = new WorkerMirrors();
   /** De buffers die de worker teruggaf, zoals hij ze daarna nog ziet (overgedragen = leeg). */
   readonly sentBack: Uint8Array[] = [];
   terminated = false;
