@@ -113,8 +113,6 @@ for (const chained of [false, true]) {
   }
 }
 
-// Knownbug 271: de eindwerkdag van een nachttaak kan op de volgende kalenderdag
-// vallen, inclusief zaterdagochtend. Test de oorspronkelijke twee-dagenketen.
 for (const baseId of ['ops', 'p6', 'msproject'] as const) {
   const opts = { ...options, schedulingOptions: effectiveSchedulingOptions({ schedulingProfile: builtInProfile(baseId) }) };
   const a = task('A', 2, '2026-06-01T22:00');
