@@ -83,6 +83,9 @@ export function writeIfcx(given: WriteIFCInput & IfcxModelReferences, writtenAt:
   } catch (error) {
     throw new IfcxWriteRefusedError('self-check', `De eigen lezer opent de IFCX-uitvoer niet: ${errorText(error)}`);
   }
+  if (reread.ifcPlanningRepairs?.length) {
+    throw new IfcxWriteRefusedError('self-check', 'De eigen lezer moest de taakidentiteiten of ouders in de IFCX-uitvoer herstellen');
+  }
   const differences = selfCheckDifferences(planning, reread);
   if (differences.length > 0) {
     throw new IfcxWriteRefusedError('self-check', `De IFCX-uitvoer geeft een andere planning: ${differences.join('; ')}`,

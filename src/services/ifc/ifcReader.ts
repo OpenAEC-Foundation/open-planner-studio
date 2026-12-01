@@ -97,6 +97,7 @@ export interface IfcReadOptions {
   projectDataInSettings?: boolean;
   taskTimeReadingsOut?: Map<string, TaskTimeReading>;
   stepGrammarForContent?: StepFileGrammar;
+  repairPlanning?: boolean;
   stepRepairsOut?: IfcStepRepairs;
 }
 
@@ -190,7 +191,7 @@ export function readIFC(
     : collectBaselineTaskStepIds(entities);
   const milestoneSlotDurations = options.taskTimeReadingsOut ? new Map<string, number>() : undefined;
   const { tasks, taskStepIdMap, taskTimeEntities, recordedFields, runningStatusIds, taskGuidRepairs } = extractTasks(
-    entities, entityMap, baselineTaskStepIds, taskIdentityByStepId, calendar.hoursPerDay, milestoneSlotDurations,
+    entities, entityMap, baselineTaskStepIds, taskIdentityByStepId, calendar.hoursPerDay, milestoneSlotDurations, options.repairPlanning,
   );
   const { boundaryGuids: p6BoundarySequenceGuids, dayMeasureLags, exactMinuteLags } = extractSequenceMeta(
     entities, entityMap, new Set(taskStepIdMap.keys()),
@@ -198,7 +199,7 @@ export function readIFC(
   const guidLog: Record<string, string> = {};
   const stepLog: Record<string, string> | undefined = options.stepIdsOut ? {} : undefined;
 
-  const repairs = extractNesting(entities, tasks, taskStepIdMap, options.stepRepairsOut);
+  const repairs = extractNesting(entities, tasks, taskStepIdMap, options.repairPlanning, options.stepRepairsOut);
   if (taskGuidRepairs?.size) {
     const names = new Map(tasks.map(task => [task.id, task.name]));
     for (const [stepId, { from, to }] of taskGuidRepairs) {
@@ -1396,18 +1397,21 @@ function extractTasks(
   persistedIds: Map<string, string> = new Map(),
   hoursPerDay = 8,
   milestoneSlotDurations?: Map<string, number>,
+  repairPlanning = false,
 ): {
   tasks: Task[]; taskStepIdMap: Map<string, string>; taskTimeEntities: Map<string, StepEntity>;
   recordedFields: Record<string, RecordedFieldKey[]>; runningStatusIds: Set<string>;
   taskGuidRepairs?: Map<string, { from: string; to: string }>;
 } {
   const taskEntities = entities.filter(e => e.type === 'IFCTASK' && !baselineTaskStepIds.has(e.id));
-  const taskGuids = new TaskGlobalIdRepairs();
-  for (const entity of taskEntities) {
-    const guid = ifcSlotText(entity.args[TASK_SLOT.globalId]);
-    if (guid) taskGuids.add(entity.id, guid);
+  const taskGuids = repairPlanning ? new TaskGlobalIdRepairs() : undefined;
+  if (taskGuids) {
+    for (const entity of taskEntities) {
+      const guid = ifcSlotText(entity.args[TASK_SLOT.globalId]);
+      if (guid) taskGuids.add(entity.id, guid);
+    }
   }
-  const taskGuidRepairs = taskGuids.hasDuplicates ? new Map(
+  const taskGuidRepairs = taskGuids?.hasDuplicates ? new Map(
     taskGuids.replacements(new Set(entities.map(entity => ifcSlotText(entity.args[0]))))
       .map(({ id, from, to }) => [id, { from, to }]),
   ) : undefined;
@@ -1920,12 +1924,13 @@ function extractNesting(
   entities: StepEntity[],
   tasks: Task[],
   taskStepIdMap: Map<string, string>,
+  repairPlanning = false,
   stepRepairs?: IfcStepRepairs,
 ): IfcPlanningRepair[] {
   const nestEntities = entities.filter(e => e.type === 'IFCRELNESTS');
   const taskById = new Map<string, Task>(tasks.map(t => [t.id, t]));
   const childIdsByParent = new Map<Task, Set<string>>();
-  const lastNestByChild = new Map<string, string>();
+  const lastNestByChild = repairPlanning ? new Map<string, string>() : undefined;
   const competingNests = new Map<Task, { parent: string; relation: string }[]>();
 
   for (const ne of nestEntities) {
@@ -1947,13 +1952,13 @@ function extractNesting(
       if (!childId) continue;
       const child = taskById.get(childId);
       if (!child) continue;
-      const previous = lastNestByChild.get(childId);
+      const previous = lastNestByChild?.get(childId);
       if (previous !== undefined && previous !== ne.id) {
         let nests = competingNests.get(child);
         if (!nests) competingNests.set(child, nests = [{ parent: child.parentId!, relation: previous }]);
         nests.push({ parent: parentId, relation: ne.id });
       }
-      lastNestByChild.set(childId, ne.id);
+      lastNestByChild?.set(childId, ne.id);
       child.parentId = parentId;
       if (!childIds.has(childId)) {
         childIds.add(childId);

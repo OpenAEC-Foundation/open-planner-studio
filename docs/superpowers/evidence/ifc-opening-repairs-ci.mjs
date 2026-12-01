@@ -7,13 +7,12 @@ import { join, resolve } from 'node:path';
 const root = process.cwd();
 const work = join(process.env.RUNNER_TEMP, 'ops-2257');
 mkdirSync(work, { recursive: true });
-const out = resolve(process.argv[process.argv.indexOf('--out') + 1]);
+const out = resolve(process.argv.find(arg => arg.startsWith('--out='))?.slice(6));
 const base = '8af68ce490ce9899d2c69d82710757dc1412b64d';
 const machine = '2affa0bab601443f1a8d649c705c52224ee16183';
 const run = (bin, args, cwd = root) => execFileSync(bin, args, { cwd, stdio: 'inherit' });
 const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
 const head = git('rev-parse', 'HEAD');
-assert.equal(process.env.PERF_BASE_REVISION, base);
 const evidence = { base, head, machine, replays: [], opening: [] };
 const journal = () => writeFileSync(out, JSON.stringify(evidence, null, 2));
 const machineFiles = ['artefacten.ts', 'kern.ts', 'run.ts'];
@@ -38,10 +37,10 @@ for (const [seed, round] of [[101, 49], [102, 73], [103, 42]]) {
 
 const node = process.execPath;
 const baseDir = join(work, 'basis');
+run('git', ['fetch', '--no-tags', 'origin', base]);
 run('git', ['worktree', 'add', '--detach', baseDir, base]);
 assert.deepEqual(readFileSync(join(baseDir, 'package-lock.json')), readFileSync(join(root, 'package-lock.json')));
 symlinkSync(join(root, 'node_modules'), join(baseDir, 'node_modules'), 'dir');
-run('npx', ['--no-install', 'playwright', 'install', '--with-deps', '--only-shell', 'chromium']);
 process.env.VITE_OPS_BENCH_BRIDGE = '1';
 process.env.NODE_OPTIONS = '--max-old-space-size=6144';
 const builds = { base: join(work, 'dist-base'), head: join(work, 'dist-head') };

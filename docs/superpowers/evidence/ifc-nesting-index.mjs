@@ -17,10 +17,6 @@ const head = git('rev-parse', 'HEAD');
 git('merge-base', '--is-ancestor', base, head);
 const reader = 'src/services/ifc/ifcReader.ts';
 const changedProductFiles = git('diff', '--name-only', base, head, '--', 'src').split('\n');
-if (changedProductFiles.includes('src/services/ifc/planningRepairs.ts')) {
-  await import('./ifc-opening-repairs-ci.mjs');
-  process.exit();
-}
 deepStrictEqual(changedProductFiles, [reader], 'deze vergelijking is uitsluitend geldig voor de zelfstandige reader-PR');
 if (git('status', '--porcelain', '--untracked-files=no')) throw new Error('de meting vereist schone gecommitte bronnen');
 const hash = value => createHash('sha256').update(value).digest('hex');
