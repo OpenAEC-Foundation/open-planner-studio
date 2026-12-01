@@ -157,7 +157,7 @@ const column: PdfTableColumn<Row> = {
 const pdfMeasure = (text: string) => text.length * 5;
 const unmarked = fitColumnsToHeaders([column], pdfMeasure, 'Inter', [{ text: '12-03-2027' }])[0].width;
 const withMarker = fitColumnsToHeaders([column], pdfMeasure, 'Inter', [{ text: '12-03-2027', glyph: 'A' }])[0].width;
-eq('PDF: kolom zonder teken wordt niet breder dan de kop vraagt', unmarked, 40);
+eq('PDF: kolom zonder teken wordt niet breder dan de kop vraagt', unmarked, Math.ceil(5 * 5 + 16 + 1));
 eq('PDF: kolom met teken past datum plus teken', withMarker, Math.ceil(50 + 2 + 5 + 16 + 1));
 eq('PDF: celtekst bevat het teken niet', column.text({ text: '12-03-2027', glyph: 'A' }), '12-03-2027');
 const wide = { ...column, width: 200 };
