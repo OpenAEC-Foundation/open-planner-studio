@@ -14,6 +14,7 @@ import { installDeterminism } from './ifcPariteitKern';
 import { InProcessWorker } from './inProcessSaveWorker';
 import { fakeScanWorker } from './fakeScanWorker';
 import { checkVoltooid } from './checkKit';
+import { settledAfterOpen } from './scanNaOpenen';
 
 installDeterminism();
 await loadStore();
@@ -140,6 +141,7 @@ async function openAt(ref: FileRef | null, data: Uint8Array, compute?: IfcOutput
   const name = ref?.kind === 'path' ? basename(ref.path) : 'bron.ifc';
   await context.store.getState().openOpenedFile(flag
     ? { name, content: '', bytes: data, ref } : { name, content: new TextDecoder().decode(data), ref });
+  await settledAfterOpen(context.store);
   return context;
 }
 const fileAt = (name: string, data: Uint8Array) => {
@@ -358,6 +360,7 @@ await check('twee tabbladen op hetzelfde bestand (knownbug 1957, via een anders 
     const { store } = await openAt({ kind: 'path', path }, plainBytes());
     const first = store.getState().activeDocumentId;
     await store.getState().openOpenedFile({ name: basename(other), content: '', bytes: plainBytes(), ref: { kind: 'path', path: other } });
+    await settledAfterOpen(store);
     assert.notEqual(store.getState().activeDocumentId, first, 'een tweede tabblad, zoals main');
     edit(store);
     assert.equal(await ctrlS(store), true);
@@ -903,6 +906,7 @@ await check('2203 G: ook op een zelf geschreven versie weigert Ctrl+S de bron va
     const plain = store.getState().activeDocumentId;
     edit(store);
     await store.getState().openOpenedFile({ name: basename(path), content: '', bytes: modelBytes(), ref: { kind: 'path', path } });
+    await settledAfterOpen(store);
     assert.notEqual(store.getState().activeDocumentId, plain, 'het model staat in een eigen tabblad');
     store.getState().switchDocument(plain);
     store.setState(s => { s.filePath = path; s.knownTargetFingerprint = { ...onDisk(path), origin: 'written' }; });
@@ -940,6 +944,7 @@ await check('2203 en knownbug 2065: schreef een ander tabblad via de browserkiez
   assert.equal(await ctrlS(store), true);
   assert.equal(origin(store), 'written');
   await store.getState().openOpenedFile({ name: source.name, content: '', bytes: otherPlainBytes(), ref: handleRef(source) });
+  await settledAfterOpen(store);
   assert.notEqual(store.getState().activeDocumentId, plain);
   const picker = ownHandlePicker(own, 1);
   try {
@@ -1017,6 +1022,7 @@ for (const action of ACTIONS) {
     const { store } = await openAt(handleRef(own), plainBytes());
     const plain = store.getState().activeDocumentId;
     await store.getState().openOpenedFile({ name: source.name, content: '', bytes: modelBytes(), ref: handleRef(source) });
+    await settledAfterOpen(store);
     assert.notEqual(store.getState().activeDocumentId, plain, 'het model staat in een eigen tabblad');
     store.getState().switchDocument(plain);
     edit(store);

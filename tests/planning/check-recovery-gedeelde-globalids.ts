@@ -31,6 +31,7 @@ import { ifcGuid128, writeIFC } from '@/services/ifc/ifcWriter';
 import { createRecoverySnapshotSerializer, type RecoveryWorker } from '@/services/recovery/recoverySnapshotSerializer';
 import type { RecoveryWorkerRequest, RecoveryWorkerResponse } from '@/services/recovery/recoverySnapshot.worker';
 import { checkVoltooid } from './checkKit';
+import { settledAfterOpen } from './scanNaOpenen';
 
 async function main(): Promise<void> {
   installDeterminism();
@@ -183,6 +184,7 @@ async function main(): Promise<void> {
   const ipc = desktop(appData);
   const replacing = await freshStore();
   await replacing.getState().openOpenedFile({ name: 'vervang.ifc', content: '', bytes: source, ref: { kind: 'path', path: replacePath } });
+  await settledAfterOpen(replacing);
   const replacingId = replacing.getState().activeDocumentId!;
   renameFirstTask(replacing, renameFirstTask(replacing, 'Even anders'));
   assert.equal(replacing.getState().isDirty, true, 'het document is gewijzigd, de planning is die van de bron');

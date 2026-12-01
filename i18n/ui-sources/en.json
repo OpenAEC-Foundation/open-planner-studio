@@ -253,6 +253,7 @@
     "notifications.ifcForeignOpenSchema": "8a168838cb4a20b7",
     "notifications.ifcForeignOpenLarge": "9dcda3a8df11a875",
     "notifications.ifcForeignOpenUnsafe": "f9382d9df49fd628",
+    "notifications.ifcForeignScanAfterOpen": "ba99639194458512",
     "notifications.ifc2x3PlanningOnly": "d253d4894d260a33",
     "notifications.ifcForeignReplaceBlocked": "51a7a30b75f6ca9e",
     "notifications.ifcForeignTargetChanged": "5ee98d3d8e4176ab",

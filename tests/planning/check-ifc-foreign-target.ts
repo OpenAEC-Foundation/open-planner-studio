@@ -57,6 +57,7 @@ import { openSecondTabOn } from './sameFileTabFixture';
 import { fakeScanWorker, fakeScanWorkerStats, LATE_MS } from './fakeScanWorker';
 import { brokenNameFiles, commentFile, dataKopBestanden, paramDataFile, solFile, solFileAllSplit, stringFile, terraFile, verstopteWandBestanden } from './ifcDoelBestanden';
 import { checkVoltooid } from './checkKit';
+import { settledAfterOpen } from './scanNaOpenen';
 
 async function main(): Promise<void> {
   const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -196,6 +197,7 @@ async function main(): Promise<void> {
     store.setState(s => { s.ui.featureFlags = { ifcForeignContent: flag }; });
     const asBytes = readsAsBytes(name, { ifcBytes: flag });
     await store.getState().openOpenedFile({ name, content: asBytes ? '' : dec(bytes), ...(asBytes ? { bytes } : {}), ref });
+    await settledAfterOpen(store);
     return store;
   }
   const modelNotices = (store: Store) => store.getState().ui.notifications.filter(n => MODEL_KEYS.includes(n.messageKey));
@@ -453,6 +455,7 @@ async function main(): Promise<void> {
     const own = createAppStoreContext().store;
     if (flag) own.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
     await own.getState().openOpenedFile({ name: 'showcase.ifc', content: dec(showcase), ref: null });
+    await settledAfterOpen(own);
     own.getState().addTask({ name: 'Eigen werk van voor de crash' });
     const snapshot = serializeRecoverySnapshot(own.getState());
     ok(`eigen planning (${label}): geen kenmerk in de snapshot`, !snapshot.includes('OPS_RecoveryForeignSource'));
@@ -527,6 +530,7 @@ async function main(): Promise<void> {
       store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
       // Openen gaat in Tauri via het pad; de store-route is dezelfde als in de browser.
       await store.getState().openOpenedFile({ name: 'model.ifc', content: '', bytes: bonsai, ref: { kind: 'path', path: modelPath } });
+      await settledAfterOpen(store);
       const S = () => store.getState();
       eq('Tauri: het kenmerk kent het pad', [S().foreignSourceMark?.filePath, S().ifcSource?.foreign], [modelPath, true]);
       const unchanged = () => sha(readFileSync(modelPath));
@@ -678,6 +682,7 @@ async function main(): Promise<void> {
     reseed(0x804);
     const store = createAppStoreContext().store;
     await store.getState().openOpenedFile({ name: 'showcase.ifc', content: dec(showcase), ref: null });
+    await settledAfterOpen(store);
     const target = fakeHandle('ander-model.ifc', modelIfc4);
     pick = target;
     await store.getState().saveFileAs();
@@ -752,6 +757,7 @@ async function main(): Promise<void> {
     reseed(0x804);
     const plain = createAppStoreContext().store;
     await plain.getState().openOpenedFile({ name: 'eigen-2.ifc', content: dec(showcase), ref: { kind: 'handle', handle: plainTarget.handle } });
+    await settledAfterOpen(plain);
     plain.getState().setAutoSaveToFile(true);
     plainTarget.replace(modelIfc4);
     plain.getState().addTask({ name: 'Werk' });
@@ -790,6 +796,7 @@ async function main(): Promise<void> {
       const store = createAppStoreContext().store;
       store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
       await store.getState().openOpenedFile({ name: 'eigen.ifc', content: dec(showcase), ref: { kind: 'path', path: ownPath } });
+      await settledAfterOpen(store);
       const S = () => store.getState();
       eq('Tauri 2: een eigen bestand, zonder vreemd deel', [S().filePath, S().foreignSourceMark], [ownPath, null]);
       // #804 keuze 4: Opslaan als vervangt een bevestigd modelbestand (onderaan); Exporteren → IFC blijft weigeren.
@@ -986,6 +993,7 @@ async function main(): Promise<void> {
       const store = createAppStoreContext().store;
       store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
       await store.getState().openOpenedFile({ name: 'eigen.ifc', content: dec(showcase), ref: { kind: 'path', path: ownPath } });
+      await settledAfterOpen(store);
       const S = () => store.getState();
       S().addTask({ name: 'Eigen werk' });
       // #804 keuze 4: Opslaan als op de desktop vervangt een bevestigd doel met een model (`check-ifc-own-file-replace.ts`);
@@ -1669,6 +1677,7 @@ async function main(): Promise<void> {
           off.setState(s => { s.ui.featureFlags = {}; });
           await off.getState().openOpenedFile({ name: `${t.name}-uit.ifc`, content: dec(t.bytes),
             ref: { kind: 'handle', handle: offSource.handle } });
+          await settledAfterOpen(off);
           await off.getState().saveFile();
           eq(`E6 ${t.name}: flag uit opent en slaat op zoals main`,
             [off.getState().tasks.length, offSource.writes.length, noticeCount(off, 'notifications.ifcForeignOpenUnsafe')], [20, 1, 0]);
@@ -1763,6 +1772,7 @@ async function main(): Promise<void> {
         const store = createAppStoreContext().store;
         store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
         await store.getState().openOpenedFile({ name: 'eigen.ifc', content: ownText, ref: { kind: 'path', path: ownPath } });
+        await settledAfterOpen(store);
         const S = () => store.getState();
         S().addTask({ name: 'Eigen werk' });
         const seeks = ipc.seeks();
@@ -1794,6 +1804,7 @@ async function main(): Promise<void> {
         const autoStore = createAppStoreContext().store;
         autoStore.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
         await autoStore.getState().openOpenedFile({ name: 'auto.ifc', content: ownText, ref: { kind: 'path', path: autoPath } });
+        await settledAfterOpen(autoStore);
         const A = () => autoStore.getState();
         A().setAutoSaveToFile(true);
         writeFileSync(autoPath, t.bytes);

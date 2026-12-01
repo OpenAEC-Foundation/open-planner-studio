@@ -15,13 +15,13 @@
  * Een terugval zonder bron is alleen veilig als de volledige indeling geen vreemd deel vindt. Bij een onzekere
  * indeling weigert openen. IFC2X3 zonder model houdt de expliciete uitzondering uit §4.11, met verliesmelding.
  */
-import type { ImportLabels, ImportResult } from '@/services/importTypes';
+import type { ImportLabels, ImportResult, IfcSourceSettlement, PendingIfcSource } from '@/services/importTypes';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { readIFCWithXerReconstruction, type IfcReadWithXerOptions } from '../ifcReadWithXer';
 import { readFileSchemaName, readStepGrammar, type ReaderScanFacts } from '../ifcReader';
 import type { StepFileGrammar } from '../stepFileGrammar';
 import { ifcObjectSeed } from '../ifcWriter';
-import { readerBytes, readerOptions, type ForeignScanResult, type ForeignScanOutcome } from './foreignScan';
+import { readerBytes, readerOptions, type ForeignScanResult, type ForeignScanOutcome, type OpenedForeignScan, type OpenedForeignScanOutcome } from './foreignScan';
 import { runForeignScan, type ForeignScanRunOptions } from './foreignScanRunner';
 import { elementLinksByTask } from './elementLinks';
 import type { IfcSource } from './ifcSource';
@@ -62,6 +62,7 @@ export class IfcForeignOpenError extends Error {
 type IfcBytesRouteOptions = ForeignScanRunOptions & Pick<IfcReadWithXerOptions, 'resolveXerArchiveReference'> & {
   /** Proefnaad binnen de bestaande leesopties: alleen lager dan de productiegrens, nooit hoger. */
   maxBytes?: number;
+  deferScan?: boolean;
 };
 
 /** Open IFC-bytes via de bytes-route (`readIfcBytesDetailed`); de open-routes gebruiken deze vorm. */
@@ -141,7 +142,10 @@ export async function readBeforeScan(ahead: TextAhead, labels: ImportLabels, opt
 const sameIds = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && [...a].every(x => b.has(x));
 
 export function readFitsScan(early: ReadBeforeScan, scan: ForeignScanResult, text: string): boolean {
-  if (scan.counts.V !== 0) return false;
+  return scan.counts.V === 0 && factsFitScan(early, scan, text);
+}
+
+function factsFitScan(early: ReadBeforeScan, scan: ForeignScanResult, text: string): boolean {
   const fromScan = readerOptions(scan);
   return sameIds(early.facts.planningTaskStepIds, fromScan.planningTaskStepIds)
     && (!text.includes('\\') || sameIds(early.facts.literalStepIds, fromScan.literalStepIds));
@@ -171,9 +175,14 @@ export async function readIfcBytesDetailed(
   const running = new Promise<void>(resolve => { workerRuns = resolve; });
   const scanning = runForeignScan(bytes, { ...opts, onStarted: () => { workerRuns(); opts.onStarted?.(); } });
   const sha256 = precomputeSha256(bytes);
-  await untilWorkerRuns(running, scanning);
+  if (!opts.deferScan) await untilWorkerRuns(running, scanning);
   const ahead = readAhead(bytes);
   const early = await readBeforeScan(ahead, labels, opts);
+  if (opts.deferScan && early) {
+    scanning.catch(() => {});
+    const pendingIfcSource = pendingSource(bytes, await sha256, () => settleAfterOpen(bytes, sha256, ahead, early, scanning));
+    return { result: { ...early.result, pendingIfcSource } };
+  }
   const scan = await scanning;
   if (!scan.ok) return currentRoute(bytes, labels, opts, { kind: 'scanner', reason: scan.reason, message: scan.message }, scan, ahead);
 
@@ -188,8 +197,7 @@ export async function readIfcBytesDetailed(
     return currentRoute(bytes, labels, opts, { kind: 'schema', schemaName }, scan, ahead);
   }
 
-  const { C, A, V } = scan.counts;
-  const foreignObjectCount = C + A + V;
+  const foreignObjectCount = foreignCount(scan);
   const fits = early !== undefined && readFitsScan(early, scan, readerText);
   const stepIdsOut: Record<string, string> = fits ? early.stepIdsOut : {};
   const unusedAssignmentKeysOut = foreignObjectCount === 0 ? undefined : fits ? early.unusedAssignmentKeysOut : new Map<string, string[]>();
@@ -202,13 +210,57 @@ export async function readIfcBytesDetailed(
   const mismatch = selectionMismatch(scan, stepIdsOut, result.project.id);
   if (mismatch) return currentRoute(bytes, labels, opts, { kind: 'selectie', field: mismatch }, scan);
 
+  const ifcSource = sourceFromScan({
+    bytes, sha256: await sha256, schemaName, scan, stepIdsOut, unusedAssignmentKeysOut, singleValidStep,
+  });
+  return { result: { ...result, ifcSource } };
+}
+
+const foreignCount = (scan: ForeignScanResult) => scan.counts.C + scan.counts.A + scan.counts.V;
+
+function pendingSource(bytes: Uint8Array, sha256: string, settleOnce: () => Promise<IfcSourceSettlement>): PendingIfcSource {
+  let settling: Promise<IfcSourceSettlement> | undefined;
+  return { bytes, sha256, settle: () => (settling ??= settleOnce()) };
+}
+
+async function settleAfterOpen(
+  bytes: Uint8Array, sha256: Promise<string>, ahead: TextAhead, early: ReadBeforeScan, scanning: Promise<OpenedForeignScanOutcome>,
+): Promise<IfcSourceSettlement> {
+  const refused = (fallback: IfcBytesFallback): IfcSourceSettlement => ({ kind: 'refused', error: new IfcForeignOpenError(fallback) });
+  const withoutSource = (scan: ForeignScanResult, fallback: IfcBytesFallback): IfcSourceSettlement =>
+    foreignCount(scan) === 0 ? { kind: 'ready', source: null } : refused(fallback);
+  try {
+    const scan = await scanning;
+    if (!scan.ok) return refused({ kind: 'scanner', reason: scan.reason, message: scan.message });
+    if (!factsFitScan(early, scan, ahead.text)) return withoutSource(scan, { kind: 'selectie', field: 'lezing' });
+    const mismatch = selectionMismatch(scan, early.stepIdsOut, early.result.project.id);
+    if (mismatch) return withoutSource(scan, { kind: 'selectie', field: mismatch });
+    const grammar = ahead.grammar;
+    const source = sourceFromScan({
+      bytes, sha256: await sha256, schemaName: readFileSchemaName(ahead.text, grammar.literalStrings)!, scan,
+      stepIdsOut: early.stepIdsOut,
+      unusedAssignmentKeysOut: foreignCount(scan) === 0 ? undefined : early.unusedAssignmentKeysOut,
+      singleValidStep: scan.counts.V === 0 && ahead.utf8 && grammar.state === 'valid' && grammar.dataSections === 1,
+    });
+    return { kind: 'ready', source };
+  } catch (error) {
+    return { kind: 'refused', error };
+  }
+}
+
+function sourceFromScan(read: {
+  bytes: Uint8Array; sha256: string; schemaName: string; scan: OpenedForeignScan; stepIdsOut: Readonly<Record<string, string>>;
+  unusedAssignmentKeysOut: Map<string, string[]> | undefined; singleValidStep: boolean;
+}): IfcSource {
+  const { scan } = read;
   const stepIds: Record<string, number> = {};
-  for (const [key, id] of Object.entries(stepIdsOut)) stepIds[key] = Number(id);
-  const unusedKeys = unusedAssignmentKeysOut && unusedKeysFromRead(unusedAssignmentKeysOut);
-  const ifcSource: IfcSource = {
-    bytes,
-    sha256: await sha256,
-    schemaName,
+  for (const [key, id] of Object.entries(read.stepIdsOut)) stepIds[key] = Number(id);
+  const unusedKeys = read.unusedAssignmentKeysOut && unusedKeysFromRead(read.unusedAssignmentKeysOut);
+  const foreignObjectCount = foreignCount(scan);
+  return {
+    bytes: read.bytes,
+    sha256: read.sha256,
+    schemaName: read.schemaName,
     chunkStarts: scan.chunkStarts,
     chunkIds: scan.chunkIds,
     classes: scan.classes,
@@ -222,9 +274,8 @@ export async function readIfcBytesDetailed(
     foreignObjectCount,
     buildingModel: scan.buildingModel,
     lineEnding: scan.lineEnding,
-    ...(singleValidStep ? { singleValidStep: true as const } : {}),
+    ...(read.singleValidStep ? { singleValidStep: true as const } : {}),
   };
-  return { result: { ...result, ifcSource } };
 }
 
 /**

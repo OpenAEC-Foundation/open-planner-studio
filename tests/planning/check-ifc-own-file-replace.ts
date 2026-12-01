@@ -62,6 +62,7 @@ import { createExtensionApi } from '@/extensions/extensionApi';
 import { createFileAutoSaveController } from '@/services/actualAutosave/fileAutoSave';
 import { saveStatusOf } from '@/state/documentSaveState';
 import { checkVoltooid } from './checkKit';
+import { settledAfterOpen } from './scanNaOpenen';
 
 // Een vaste klok: de schrijver zet de tijd in de kop (`FILE_NAME`, `IFCOWNERHISTORY`), en veel proeven vergelijken wat
 // de opslag zelf rekende met `c.prepared` uit `opened()`. Met een echte klok valt daar onder CI-last soms een seconde
@@ -111,6 +112,7 @@ async function opened(content: Uint8Array = bytes, ifcSaveCompute?: IfcOutputCom
   const context = createAppStoreContext(ifcSaveCompute ? { ifcSaveCompute } : {}), { store } = context;
   store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   await store.getState().openOpenedFile({ name, content: '', bytes: content, ref: { kind: 'path', path } });
+  await settledAfterOpen(store);
   assert(store.getState().ifcSource?.foreign, 'geopend met een vreemd deel');
   assert.equal(store.getState().filePath, path);
   const task = store.getState().tasks.find(t => !t.childIds.length && !t.isMilestone)!;
@@ -947,6 +949,7 @@ await check('Recent: wat bij de start niet lukte, handelt Recent af vóór het o
       s.recentFiles = [{ id: 'recent-test', name: 'model.ifc', ref: { kind: 'path', path: c.path }, addedAt: 1 }];
     });
     await store.getState().openRecentFile('recent-test');
+    await settledAfterOpen(store);
     assert(existsSync(c.path), 'Recent stopt op het ontbrekende doel vóór een nieuwe poging');
     assert.equal(store.getState().filePath, c.path, 'en opent het teruggezette bestand');
     assert.equal(store.getState().ifcSource?.sha256, hash(bytes));
@@ -968,6 +971,7 @@ await check('Recent meldt de veilig gezette nieuwe planning ook als het doel daa
       s.recentFiles = [{ id: 'recent-test', name: 'model.ifc', ref: { kind: 'path', path: c.path }, addedAt: 1 }];
     });
     await store.getState().openRecentFile('recent-test');
+    await settledAfterOpen(store);
     assert.equal(existsSync(c.path), false);
     // Recent gebruikt de echte klok: de kopie heeft de tijd van nu in haar naam.
     const copy = files(c).find(name => name.startsWith('model (niet opgeslagen planning '));
@@ -1001,6 +1005,7 @@ await check('Recent houdt de bytekeuze van main: een IFC-bestand met een andere 
     });
     const from = ipc.calls.length;
     await store.getState().openRecentFile('recent-bak');
+    await settledAfterOpen(store);
     assert.equal(store.getState().filePath, path);
     assert.deepEqual(ipc.calls.slice(from).filter(call => call.path === path).map(call => call.command).slice(-1), ['plugin:fs|read_file']);
     assert.equal(store.getState().ifcSource?.sha256, hash(original));
@@ -1028,6 +1033,7 @@ await check('dialoog en neerzetten: dezelfde kern handelt af vóór het lezen en
     const { createAppStoreContext } = await loadStore(), { store } = createAppStoreContext();
     store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
     await store.getState().openOpenedFile(openedFile);
+    await settledAfterOpen(store);
     assert(store.getState().ui.notifications.some(n => n.messageKey === 'notifications.ifcForeignReplaceUnsavedCopy'));
     assert.deepEqual(recordsOnDisk(), []);
   } finally { await tidy(c); }
@@ -1475,6 +1481,7 @@ for (const flag of [true, false]) {
     const { createAppStoreContext } = await loadStore(), { store } = createAppStoreContext();
     store.setState(s => { s.ui.featureFlags = flag ? { ifcForeignContent: true } : {}; });
     await store.getState().openOpenedFile({ name: 'model.ifc', content: Buffer.from(plain).toString('utf8'), bytes: plain, ref: { kind: 'path', path } });
+    await settledAfterOpen(store);
     assert.equal(store.getState().filePath, path);
     assert.equal(!!store.getState().ifcSource?.foreign, false, 'geen vreemd deel');
     const task = store.getState().tasks.find(t => !t.childIds.length && !t.isMilestone)!;
@@ -1635,6 +1642,7 @@ await check('Opslaan als over de bron van een ander open document: geweigerd met
   try {
     const second = otherFile(c, bytes, 'tweede.ifc');
     await c.store.getState().openOpenedFile({ name: 'tweede.ifc', content: '', bytes, ref: { kind: 'path', path: second.path } });
+    await settledAfterOpen(c.store);
     assert.equal(c.store.getState().getOpenDocumentPayloads().length, 2, 'het tweede bestand staat in een eigen tabblad');
     c.store.getState().switchDocument(c.id);
     clearNotices(c);
@@ -1656,6 +1664,7 @@ await check('Opslaan als over een gewone planning die in een ander tabblad open 
     const target = otherFile(c);
     internal.invoke = (command, ...args) => command === 'plugin:dialog|open' ? Promise.resolve(target.path) : invoke(command, ...args);
     await c.store.getState().openFile();
+    await settledAfterOpen(c.store);
     internal.invoke = invoke;
     const secondId = c.store.getState().activeDocumentId;
     assert.notEqual(secondId, c.id, 'het bestand staat in een eigen tabblad');
@@ -1685,6 +1694,7 @@ await check('Opslaan als over een gewone planning die in een ander tabblad open 
     const target = otherFile(c);
     internal.invoke = (command, ...args) => command === 'plugin:dialog|open' ? Promise.resolve(target.path) : invoke(command, ...args);
     await c.store.getState().openFile();
+    await settledAfterOpen(c.store);
     internal.invoke = invoke;
     assert.notEqual(c.store.getState().activeDocumentId, c.id, 'het bestand staat in een eigen tabblad');
     c.store.getState().switchDocument(c.id);
@@ -1732,6 +1742,7 @@ await check('Opslaan als naar een vrije naam die een ander tabblad nog als pad o
     const target = otherFile(c);
     internal.invoke = (command, ...args) => command === 'plugin:dialog|open' ? Promise.resolve(target.path) : invoke(command, ...args);
     await c.store.getState().openFile();
+    await settledAfterOpen(c.store);
     internal.invoke = invoke;
     const secondId = c.store.getState().activeDocumentId;
     assert.notEqual(secondId, c.id, 'het bestand staat in een eigen tabblad');
@@ -1861,6 +1872,7 @@ async function plainWithTarget(flag: boolean, content: Uint8Array) {
   const { createAppStoreContext } = await loadStore(), { store } = createAppStoreContext();
   store.setState(s => { s.ui.featureFlags = flag ? { ifcForeignContent: true } : {}; });
   await store.getState().openOpenedFile({ name: 'model.ifc', content: Buffer.from(plain).toString('utf8'), bytes: plain, ref: { kind: 'path', path } });
+  await settledAfterOpen(store);
   assert.equal(!!store.getState().ifcSource?.foreign, false, 'geen vreemd deel');
   const task = store.getState().tasks.find(t => !t.childIds.length && !t.isMilestone)!;
   store.getState().updateTask(task.id, { name: 'Gewone planning over een modelbestand' });
@@ -2042,6 +2054,7 @@ async function plainWithTargetAndTab(content: Uint8Array) {
   const id = p.store.getState().activeDocumentId, third = join(p.dir, 'derde.ifc');
   writeFileSync(third, plain);
   await p.store.getState().openOpenedFile({ name: 'derde.ifc', content: Buffer.from(plain).toString('utf8'), bytes: plain, ref: { kind: 'path', path: third } });
+  await settledAfterOpen(p.store);
   p.store.getState().switchDocument(id);
   p.store.setState(s => { s.ui.notifications = []; s.recentFiles = []; });
   return p;
@@ -2358,6 +2371,7 @@ await check('fixronde 1, punt 2: Ctrl+S zonder opslagdoel, in de kiezer het best
   try {
     const second = otherFile(c, bytes, 'tweede.ifc');
     await c.store.getState().openOpenedFile({ name: 'tweede.ifc', content: '', bytes, ref: { kind: 'path', path: second.path } });
+    await settledAfterOpen(c.store);
     c.store.getState().switchDocument(c.id);
     c.store.setState(s => { s.filePath = null; });
     clearNotices(c);
@@ -2376,6 +2390,7 @@ await check('fixronde 1, punt 3: Exporteren → IFC over het modelbestand van ee
   try {
     const second = otherFile(c, bytes, 'kopie.ifc');
     await c.store.getState().openOpenedFile({ name: 'kopie.ifc', content: '', bytes, ref: { kind: 'path', path: second.path } });
+    await settledAfterOpen(c.store);
     c.store.getState().switchDocument(c.id);
     clearNotices(c);
     await exportTo(c.store, second.path);
@@ -2408,6 +2423,7 @@ await check('keuze 4: gewone planning over het modelbestand van een ander open t
   const modelTab = join(t.dir, 'tweede-model.ifc');
   writeFileSync(modelTab, bytes);
   await t.store.getState().openOpenedFile({ name: 'tweede-model.ifc', content: '', bytes, ref: { kind: 'path', path: modelTab } });
+  await settledAfterOpen(t.store);
   assert(t.store.getState().ifcSource?.foreign, 'het tweede tabblad heeft een gebouwmodel');
   t.store.getState().switchDocument(t.firstId);
   t.store.setState(s => { s.ui.notifications = []; });
@@ -2425,6 +2441,7 @@ await check('keuze 4: Opslaan als over het bronbestand van een ander open docume
   try {
     const second = otherFile(c, bytes, 'tweede.ifc');
     await c.store.getState().openOpenedFile({ name: 'tweede.ifc', content: '', bytes, ref: { kind: 'path', path: second.path } });
+    await settledAfterOpen(c.store);
     // Zoals na crashherstel: het document onthoudt zijn bron (het kenmerk), maar heeft geen opslagdoel meer.
     c.store.setState(s => { s.filePath = null; });
     assert.deepEqual([c.store.getState().filePath, c.store.getState().foreignSourceMark?.filePath], [null, second.path]);
@@ -2562,6 +2579,7 @@ for (const flag of [true, false]) {
     const { createAppStoreContext } = await loadStore(), { store } = createAppStoreContext();
     store.setState(s => { s.ui.featureFlags = flag ? { ifcForeignContent: true } : {}; });
     await store.getState().openOpenedFile({ name: 'model.ifc', content: Buffer.from(plain).toString('utf8'), bytes: plain, ref: { kind: 'path', path } });
+    await settledAfterOpen(store);
     assert.equal(!!store.getState().ifcSource?.foreign, false, 'geen vreemd deel');
     const task = store.getState().tasks.find(t => !t.childIds.length && !t.isMilestone)!;
     store.getState().updateTask(task.id, { name: 'Gewoon Opslaan als' });
@@ -3048,6 +3066,7 @@ async function openedPlain(flag: boolean, ifcSaveCompute: IfcOutputCompute) {
   const context = createAppStoreContext({ ifcSaveCompute }), { store } = context;
   store.setState(s => { s.ui.featureFlags = flag ? { ifcForeignContent: true } : {}; });
   await store.getState().openOpenedFile({ name: 'model.ifc', content: Buffer.from(plain).toString('utf8'), bytes: plain, ref: { kind: 'path', path } });
+  await settledAfterOpen(store);
   assert.equal(!!store.getState().ifcSource?.foreign, false, 'geen vreemd deel');
   const task = store.getState().tasks.find(t => !t.childIds.length && !t.isMilestone)!;
   store.getState().updateTask(task.id, { name: 'Gewone planning van project A' });

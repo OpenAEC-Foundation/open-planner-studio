@@ -352,6 +352,13 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
 - **Document contract.** New project data belongs in `DOCUMENT_FIELDS` (`src/state/documentContract.ts`),
   otherwise it does not survive a document switch, undo, crash recovery or save. A `DocumentPayload` field
   missing from that list is a compile error.
+- **IFC source after open.** With `ifcForeignContent`, Open (file, site) shows an IFC that the reader could read
+  before the foreign scan as soon as the reader is done; the scan finishes in the background. Until then the document
+  entry carries `sourceScan` (`src/state/documentSource.ts`: not in `DOCUMENT_FIELDS`, not in undo, never in recovery)
+  and `ifcSource` is still null. Every write route (Save, Save As, export, file AutoSave, the recovery round, MCP
+  export and backup) waits through `untilSourceSettled`/`settledOpenDocuments` (the store action `ifcSourceOf`) before
+  it reads the document; never treat a null `ifcSource` as "no foreign content" while `sourceScanPending`. A scan that
+  fails after open gives the refused-open notice and marks the source missing (`foreignSourceMark.sourceMissing`).
 - **One Zustand+Immer store built from slices** (`src/state/appStore.ts`; the factory `createAppStoreContext`
   lives in `src/state/appStoreFactory.ts`, `appStore.ts` adds the one mounted singleton); slices are typed against the full
   `AppState`. Core runtime factories and store-bound MCP tools never import `useAppStore`/`appStoreContext`.

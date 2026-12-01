@@ -28,6 +28,7 @@ import { installNodeFileIpc } from './nodeFileIpc';
 import { installDeterminism } from './ifcPariteitKern';
 import { InProcessWorker } from './inProcessSaveWorker';
 import { checkVoltooid } from './checkKit';
+import { settledAfterOpen } from './scanNaOpenen';
 
 installDeterminism();
 await loadStore();
@@ -181,6 +182,7 @@ async function openAt(ref: FileRef | null, data: Uint8Array, compute?: IfcOutput
   const name = ref?.kind === 'path' ? basename(ref.path) : 'bron.ifc';
   await context.store.getState().openOpenedFile(flag
     ? { name, content: '', bytes: data, ref } : { name, content: new TextDecoder().decode(data), ref });
+  await settledAfterOpen(context.store);
   return context;
 }
 const fileAt = (name: string, data: Uint8Array) => {
@@ -631,6 +633,7 @@ await check('openen: gaat de flag uit tussen het lezen van de bytes en het activ
         return true;
       },
     });
+    await settledAfterOpen(store);
     assert.equal(waited, true);
     assert.equal(store.getState().filePath, path);
     assert.deepEqual(known(store), null);
@@ -1219,6 +1222,7 @@ await check('de flag uitzetten via de instelling wist de vingerafdruk van elk ta
     const { store } = await openAt({ kind: 'path', path: first }, plainBytes());
     const firstId = store.getState().activeDocumentId;
     await store.getState().openOpenedFile({ name: basename(second), content: '', bytes: otherPlainBytes(), ref: { kind: 'path', path: second } });
+    await settledAfterOpen(store);
     assert.notEqual(store.getState().activeDocumentId, firstId);
     assert.deepEqual(known(store, firstId), onDisk(first), 'het slapende tabblad');
     assert.deepEqual(known(store), onDisk(second), 'het actieve tabblad');

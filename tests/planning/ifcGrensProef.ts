@@ -11,6 +11,7 @@ import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
 import { installNodeFileIpc } from './nodeFileIpc';
 import { mount } from './reactHookDouble';
 import type { RecoveryState } from '@/hooks/useRecoveryRestore';
+import { settledAfterOpen } from './scanNaOpenen';
 
 export const GRENS = 65536;
 const mode = process.argv[2] === 'desktop' ? 'desktop' : 'web';
@@ -108,6 +109,7 @@ if (mode === 'web') {
   const open = async (bytes: Uint8Array, name = 'bestand.ifc') => {
     const store = newStore();
     await store.getState().openOpenedFile({ name, content: '', bytes, ref: null }, {});
+    await settledAfterOpen(store);
     return store;
   };
   const below = pad(model, GRENS - 1);
@@ -163,6 +165,7 @@ if (mode === 'web') {
     const store = newStore();
     Reflect.set(window, 'showOpenFilePicker', async () => [handleOf('model.ifc')]);
     await store.getState().openFile({});
+    await settledAfterOpen(store);
     eq('route Bestand → Openen: opent met de waarschuwing', [store.getState().ifcSource?.sha256 ?? null, warnings(store)], [sha(over), LARGE]);
     Reflect.deleteProperty(window, 'showOpenFilePicker');
   }
@@ -170,6 +173,7 @@ if (mode === 'web') {
     const store = newStore();
     store.setState(s => { s.recentFiles = [{ id: 'r1', name: 'model.ifc', ref: { kind: 'handle', handle: handleOf('model.ifc') }, addedAt: 0 }]; });
     await store.getState().openRecentFile('r1', {});
+    await settledAfterOpen(store);
     eq('route Recent: opent met de waarschuwing', [store.getState().ifcSource?.sha256 ?? null, warnings(store)], [sha(over), LARGE]);
   }
   {
@@ -207,6 +211,7 @@ if (mode === 'web') {
   {
     const plainCall = newStore();
     await plainCall.getState().openOpenedFile({ name: 'model.ifc', content: '', bytes: over, ref: null }, {});
+    await settledAfterOpen(plainCall);
     eq('openOpenedFile: een nieuwe aanroeper krijgt de waarschuwing', [plainCall.getState().ifcSource?.sha256 ?? null, warnings(plainCall)], [sha(over), LARGE]);
   }
   {
@@ -214,6 +219,7 @@ if (mode === 'web') {
     const aboveTechnical = async (bytes: Uint8Array) => {
       const store = newStore();
       await store.getState().openOpenedFile({ name: 'model.ifc', content: '', bytes: new FakeLength(bytes), ref: null }, {});
+      await settledAfterOpen(store);
       const s = store.getState();
       return [s.ifcSource?.sha256 ?? null, s.tasks.length, s.ui.notifications.map(n => [n.messageKey, n.severity, n.sticky ?? false, /building model/.test(String(n.detail ?? '')), /te-groot/.test(String(n.detail ?? ''))])];
     };
@@ -227,12 +233,14 @@ if (mode === 'web') {
     };
     const refusedOff = flagOff();
     await refusedOff.getState().openOpenedFile({ name: 'model.ifc', content: dec.decode(over), ref: null }, {});
+    await settledAfterOpen(refusedOff);
     eq('flag uit, model: de modelweigering van main', [refusedOff.getState().ifcSource?.sha256 ?? null, refusedOff.getState().ui.notifications.map(n => n.messageKey),
       String(refusedOff.getState().ui.notifications[0]?.detail ?? '').includes('building model')], [null, ['notifications.openFailed'], true]);
     const { parseOpenedFile } = await import('@/services/formatRegistry');
     const planText = dec.decode(pad(plan, GRENS + 1));
     const viaOpen = flagOff();
     await viaOpen.getState().openOpenedFile({ name: 'planning.ifc', content: planText, ref: null }, {});
+    await settledAfterOpen(viaOpen);
     const direct = flagOff();
     direct.getState().openAsDocument(await parseOpenedFile({ name: 'planning.ifc', text: planText }), { name: 'planning.ifc', ref: null });
     const saved = async (store: ReturnType<typeof flagOff>) => {
@@ -340,6 +348,7 @@ if (mode === 'web') {
   const before = enc.encode(model);
   files.set('onderbroken.ifc', before);
   await app.getState().openOpenedFile({ name: 'onderbroken.ifc', content: '', bytes: before, ref: { kind: 'handle', handle: handleOf('onderbroken.ifc') } }, {});
+  await settledAfterOpen(app);
   const edit = `Planning uit herstel ${'a'.repeat(GRENS * 2)}`;
   app.getState().updateTask(app.getState().tasks[0].id, { name: edit });
   const output = await prepareIfcOutput(app.getState(), buildWriteIFCInput(app.getState(), 'merge'));

@@ -38,6 +38,7 @@ import {
   IFC_UNREADABLE_TARGET_AUTOSAVE_NOTICE, ifcSaveBlocked, refusedTargetIdentity, refusedWriteTarget, type WriteTargetDeps,
 } from '@/state/ifcForeignGuard';
 import { hasForeignContent } from '@/services/ifc/foreign/ifcSource';
+import { afterAllSourcesSettled, sourceScanPending } from '@/state/documentSource';
 import { ifcForeignContentEnabled } from '@/utils/featureFlags';
 import { basename } from '@/utils/filePath';
 import { isBlockedByDialog } from '@/state/dialogStack';
@@ -407,7 +408,7 @@ export function createFileAutoSaveController(deps: {
     const state = getState();
     const candidates: ActualAutoSaveCandidate[] = [];
     for (const { id, payload } of state.getOpenDocumentPayloads()) {
-      if (modelDocument(state, payload)) continue;
+      if (sourceScanPending(state, id) || modelDocument(state, payload)) continue;
       // #804 fase 1a: een document met een vreemd deel schrijft niet naar het bestand (de writer laat het model
       // nog weg). Crashherstel loopt door. Stap 8: behalve met de flag aan en de bron aanwezig (`listModels`).
       const foreignBlocked = ifcSaveBlocked(payload);
@@ -437,7 +438,7 @@ export function createFileAutoSaveController(deps: {
     const state = getState();
     const candidates: ActualAutoSaveCandidate[] = [];
     for (const { id, payload } of state.getOpenDocumentPayloads()) {
-      if (!modelDocument(state, payload)) continue;
+      if (sourceScanPending(state, id) || !modelDocument(state, payload)) continue;
       candidates.push({ id, content: documentContentOf(state, id)!.content, enabled: takesPart(id, payload) && rhythm.isDue(id),
         dirty: payload.isDirty, ref: autoSaveRef(payload), source: payload });
     }
@@ -454,6 +455,7 @@ export function createFileAutoSaveController(deps: {
       // dus OPNIEUW onder de exclusieve lock, vóór het voorbereiden.
       const current = getState().getOpenDocumentPayloads().find((d) => d.id === candidate.id)?.payload;
       if (!current) return false;
+      if (sourceScanPending(getState(), candidate.id)) return 'stale';
       // Fixronde 4 van de review van #1033: een tik die achter een modelronde wachtte, toetst bij zijn beurt of zijn document
       // nog meedoet (dezelfde toets als bij de keuze), nog gewijzigd is en nog hetzelfde doel heeft. Zette de planner
       // Automatisch opslaan intussen uit, dan schrijft hij niets en meldt hij niets. Fixronde 5: synchroon, zonder wachten
@@ -553,8 +555,8 @@ export function createFileAutoSaveController(deps: {
   const plain = createActualAutoSaveController({ ...roundDeps, listCandidates: listPlain });
   const models = createActualAutoSaveController({ ...roundDeps, listCandidates: listModels, write: writeModel });
   return {
-    flush: plain.flush,
-    flushModels: models.flush,
+    flush: () => afterAllSourcesSettled(getState, plain.flush),
+    flushModels: () => afterAllSourcesSettled(getState, models.flush),
     isSaving: () => plain.isSaving() || models.isSaving(),
     observe,
     noteTextEntry: () => {

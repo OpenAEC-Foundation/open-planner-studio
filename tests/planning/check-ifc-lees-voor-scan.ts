@@ -3,9 +3,10 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installBrowserStubs, installDeterminism } from './ifcPariteitKern';
 import { checkVoltooid } from './checkKit';
-import { readAhead, readBeforeScan, readFitsScan, readIfcBytesDetailed, SCAN_WORKER_START_WAIT_MS, type ReadBeforeScan } from '@/services/ifc/foreign/ifcBytesRoute';
+import { IfcForeignOpenError, readAhead, readBeforeScan, readFitsScan, readIfcBytesDetailed, SCAN_WORKER_START_WAIT_MS, type ReadBeforeScan } from '@/services/ifc/foreign/ifcBytesRoute';
+import { isDeepStrictEqual } from 'node:util';
 import { readerOptions, scanForeign, type ForeignScanResult } from '@/services/ifc/foreign/foreignScan';
-import { runForeignScan, warmScanWorkerWhileChoosing, withScanWorker, type ForeignScanWorker } from '@/services/ifc/foreign/foreignScanRunner';
+import { withScanWorker, type ForeignScanWorker } from '@/services/ifc/foreign/foreignScanRunner';
 import { createForeignScanHandler, type ForeignScanWorkerRequest, type ForeignScanWorkerResponse } from '@/services/ifc/foreign/foreignScanHandler';
 import { readIFCWithXerReconstruction } from '@/services/ifc/ifcReadWithXer';
 import { ReaderScanFactsUnknown } from '@/services/ifc/ifcReader';
@@ -39,11 +40,11 @@ const route = await withScanWorker({ createWorker: starvedStartWorker, startTime
 check('een start die binnenkomt na 400 ms bezette hoofdthread, bij een starttijd van 20 ms, houdt de Worker', route === 'worker', route);
 
 const events: string[] = [];
-interface ScriptedWorker extends ForeignScanWorker { requests: number; terminated: boolean }
+interface ScriptedWorker extends ForeignScanWorker { requests: number }
 function scriptedWorker(runsAfterMs: number | null): ScriptedWorker {
   const worker = {
-    onmessage: null, onerror: null, onmessageerror: null, requests: 0, terminated: false,
-    terminate: () => { worker.terminated = true; },
+    onmessage: null, onerror: null, onmessageerror: null, requests: 0,
+    terminate: () => {},
     postMessage: (request: ForeignScanWorkerRequest) => {
       worker.requests++;
       if (runsAfterMs === null) return;
@@ -62,22 +63,6 @@ globalThis.TextDecoder = class extends RealDecoder {
   override decode(...args: Parameters<TextDecoder['decode']>) { events.push('hoofdthread decodeert'); return super.decode(...args); }
 } as typeof TextDecoder;
 const smallIfc = new Uint8Array(readFileSync(join(repo, 'public/examples/03-kantoorgebouw-zuidas.ifc')));
-
-const warm = scriptedWorker(0);
-const releaseTaken = warmScanWorkerWhileChoosing(() => warm);
-const warmScan = await runForeignScan(smallIfc);
-releaseTaken();
-check('een scan neemt de alvast gestarte Worker over', warm.requests === 1 && warmScan.ok, `${warm.requests} verzoeken`);
-const unused = scriptedWorker(0);
-warmScanWorkerWhileChoosing(() => unused)();
-const afterUnused = await runForeignScan(smallIfc, { createWorker: () => null });
-check('een niet gebruikte alvast gestarte Worker stopt bij het vrijgeven en wordt niet meer genomen',
-  unused.terminated && unused.requests === 0 && afterUnused.ok);
-const broken = scriptedWorker(0);
-warmScanWorkerWhileChoosing(() => broken);
-broken.onerror?.call(broken as unknown as Worker, { preventDefault: () => {} } as ErrorEvent);
-const afterBroken = await runForeignScan(smallIfc);
-check('een alvast gestarte Worker die niet laadt, stopt en wordt niet genomen', broken.terminated && broken.requests === 0 && afterBroken.ok);
 
 events.length = 0;
 await readIfcBytesDetailed(smallIfc, {}, { createWorker: () => scriptedWorker(15) });
@@ -154,6 +139,25 @@ async function early(bytes: Uint8Array): Promise<{ text: string; early: ReadBefo
   return { text: ahead.text, early: await readBeforeScan(ahead, {}, {}) };
 }
 
+async function deferredAgainstWaiting(bytes: Uint8Array): Promise<string> {
+  reseed(0x804);
+  const waiting = await readIfcBytesDetailed(bytes, {}, { createWorker: () => null }).catch((error: unknown) => error);
+  reseed(0x804);
+  const deferred = await readIfcBytesDetailed(bytes, {}, { createWorker: () => null, deferScan: true });
+  const { pendingIfcSource, ...shown } = deferred.result;
+  if (!pendingIfcSource) return 'opent niet vóór de scan';
+  if (deferred.result.ifcSource) return 'heeft al een bron vóór de scan';
+  const settled = await pendingIfcSource.settle();
+  if (waiting instanceof IfcForeignOpenError) return settled.kind === 'refused' && settled.error instanceof IfcForeignOpenError ? '' : 'de wachtende route weigert, de uitgestelde niet';
+  if (!('result' in (waiting as object))) return `de wachtende route faalt: ${String(waiting)}`;
+  const { ifcSource, ...read } = (waiting as Awaited<ReturnType<typeof readIfcBytesDetailed>>).result;
+  if (comparable(shown) !== comparable(read)) return `andere lezing ${firstDifference(JSON.parse(comparable(shown)), JSON.parse(comparable(read)))}`;
+  if (settled.kind !== 'ready') return `uitgesteld geweigerd: ${String(settled.error)}`;
+  if (pendingIfcSource.sha256 !== (ifcSource?.sha256 ?? pendingIfcSource.sha256)) return 'andere vingerafdruk';
+  return isDeepStrictEqual(settled.source ?? undefined, ifcSource) ? '' : 'andere bron na de scan';
+}
+
+const deferralMismatches: string[] = [];
 const files = [join(repo, 'public/examples'), join(repo, 'tests')].flatMap(ifcFiles).sort();
 let proven = 0, unknown = 0, notScanned = 0;
 const mismatches: string[] = [];
@@ -176,11 +180,15 @@ for (const path of files) {
     }
     if (!readFitsScan(read, scan, text)) mismatches.push(`${name}: past niet bij de scan`);
   }
+  const deferral = await deferredAgainstWaiting(bytes);
+  if (deferral) deferralMismatches.push(`${name}: ${deferral}`);
   proven++;
 }
 console.log(`..  ${files.length} IFC-bestanden: ${proven} afgeleid, ${unknown} zonder vooruit lezen, ${notScanned} niet gescand`);
 check(`de afgeleide feiten en de lezing vóór de scan zijn gelijk aan die met de scan (${proven} bestanden)`,
   mismatches.length === 0 && proven >= 60, mismatches.join(' | ') || `${proven} bewezen`);
+check(`openen zonder op de scan te wachten geeft dezelfde lezing en na de scan dezelfde bron of weigering (${proven} bestanden)`,
+  deferralMismatches.length === 0 && proven >= 60, deferralMismatches.join(' | '));
 
 const example = new Uint8Array(readFileSync(join(repo, 'public/examples/03-kantoorgebouw-zuidas.ifc')));
 const exampleText = new TextDecoder().decode(example);
@@ -228,35 +236,6 @@ else {
     && comparable(routeResult) === comparable(reference.result));
 }
 
-const { createAppStoreContext } = await import('@/state/appStoreFactory');
-const g = globalThis as unknown as { window: { showOpenFilePicker?: () => Promise<unknown> }; Worker?: unknown };
-const created: ScriptedWorker[] = [];
-g.Worker = function ScriptedWorkerConstructor() {
-  const worker = scriptedWorker(0);
-  created.push(worker);
-  events.push('Worker gemaakt');
-  return worker;
-};
-const pickedFile = new File([example], '03-kantoorgebouw-zuidas.ifc');
-const handle = { kind: 'file', name: pickedFile.name, getFile: async () => pickedFile };
-events.length = 0;
-g.window.showOpenFilePicker = async () => { events.push('bestand gekozen'); return [handle]; };
-const app = createAppStoreContext();
-app.store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
-await app.store.getState().openFile({});
-check('Openen met de schakelaar start de Worker vóór de bestandskeuze en de scan gebruikt hem',
-  events.indexOf('Worker gemaakt') === 0 && events.indexOf('bestand gekozen') === 1 && created.length === 1 && created[0].requests === 1
-    && !!app.store.getState().ifcSource && app.store.getState().tasks.length > 0, `${events.slice(0, 3).join(', ')}; ${created.length} Workers`);
-created.length = 0;
-g.window.showOpenFilePicker = async () => { throw new DOMException('geannuleerd', 'AbortError'); };
-await app.store.getState().openFile({});
-check('een geannuleerde bestandskeuze stopt de alvast gestarte Worker', created.length === 1 && created[0].terminated && created[0].requests === 0);
-created.length = 0;
-const withoutFlag = createAppStoreContext();
-await withoutFlag.store.getState().openFile({});
-check('zonder de schakelaar start Openen geen Worker', created.length === 0);
-delete g.Worker;
-delete g.window.showOpenFilePicker;
 
 console.log(`Lezen vóór de scan: ${passed} geslaagd, ${failed} mislukt.`);
 if (failed) process.exitCode = 1;

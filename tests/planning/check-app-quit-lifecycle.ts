@@ -124,6 +124,7 @@ const modules: Record<string, unknown> = {
   'react/jsx-runtime': await import('react/jsx-runtime'),
   '@/state/appStore': await import('@/state/appStore'),
   '@/state/recoverySourceDocument': await import('@/state/recoverySourceDocument'),
+  '@/state/documentSource': await import('@/state/documentSource'),
   '@/utils/featureFlags': await import('@/utils/featureFlags'),
   '@/utils/platform': await import('@/utils/platform'),
   '@/utils/displayDate': await import('@/utils/displayDate'),
@@ -402,6 +403,7 @@ const foreignDocument = async () => {
   const target = join(dir, `model-${++fileNumber}.ifc`);
   writeFileSync(target, modelFile);
   await state().openOpenedFile({ name: 'model.ifc', content: '', bytes: modelFile, ref: { kind: 'path', path: target } });
+  await state().ifcSourceOf(state().activeDocumentId);
   assert.ok(state().ifcSource?.foreign, 'geopend met een gebouwmodel');
   assert.equal(state().filePath, target);
   renameTask('Een bewerking in het model');

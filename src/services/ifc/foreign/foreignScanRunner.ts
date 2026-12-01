@@ -60,38 +60,6 @@ function defaultCreateWorker(): ForeignScanWorker | null {
   return new Worker(new URL('./foreignScan.worker.ts', import.meta.url), { type: 'module' });
 }
 
-let spare: ForeignScanWorker | null = null;
-
-export function warmScanWorkerWhileChoosing(create: () => ForeignScanWorker | null = defaultCreateWorker): () => void {
-  if (!spare) {
-    try {
-      spare = create();
-    } catch {
-      spare = null;
-    }
-    const warming = spare;
-    if (warming) warming.onerror = (event) => {
-      event.preventDefault();
-      if (spare === warming) spare = null;
-      warming.terminate();
-    };
-  }
-  const mine = spare;
-  return () => {
-    if (!mine || spare !== mine) return;
-    spare = null;
-    mine.terminate();
-  };
-}
-
-function takeScanWorker(): ForeignScanWorker | null {
-  const warm = spare;
-  spare = null;
-  if (!warm) return defaultCreateWorker();
-  warm.onerror = null;
-  return warm;
-}
-
 const hasForeignPart = (outcome: ForeignScanResult) => outcome.counts.C + outcome.counts.A + outcome.counts.V > 0;
 
 const isOpenedScan = (outcome: ForeignScanOutcome): outcome is OpenedForeignScanOutcome =>
@@ -110,7 +78,7 @@ export async function withScanWorker<T>(
 ): Promise<T> {
   let worker: ForeignScanWorker | null = null;
   try {
-    worker = (opts.createWorker ?? takeScanWorker)();
+    worker = (opts.createWorker ?? defaultCreateWorker)();
   } catch {
     worker = null;
   }

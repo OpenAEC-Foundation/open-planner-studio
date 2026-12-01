@@ -24,6 +24,7 @@ import { cloneDomain, openForeign } from './ifcMergeKern';
 import { lengthen, lengthenedTask, loadStore, openInStore, recalculated } from './ifcAppRoute';
 import { installDeterminism } from './ifcPariteitKern';
 import { checkVoltooid } from './checkKit';
+import { settledAfterOpen } from './scanNaOpenen';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 installDeterminism();
@@ -168,6 +169,7 @@ await check('zonder vreemd deel geen sourceSlots; met alleen eigen stukken een l
   assert.equal(withFlag.store.getState().ifcSource?.buildingModel, false, 'een planning van een ander programma zonder gebouwmodel');
   assert((withFlag.store.getState().ifcSource?.sourceSlots?.size ?? 0) > 0, 'met de flag: sourceSlots');
   await store.getState().openOpenedFile({ name: 'vendor.ifc', content: noModel, bytes: bytesOf(noModel), ref: null });
+  await settledAfterOpen(store);
   assert(store.getState().tasks.length > 0, 'flag uit: de planning is geopend');
   assert.equal(store.getState().ifcSource ?? null, null, 'flag uit: geen bron, zoals op main');
 });

@@ -19,7 +19,7 @@ import { clearChangedOnDisk, markChangedOnDisk as markChangedOnDiskIn } from '..
 import type { AppSliceFactory, ExternalSourceUpdate } from '../types';
 import type { Task } from '@/types/task';
 import type { ExportFormat } from '@/services/formatRegistry';
-import type { PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
+import type { IfcSource, PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import type { ForeignChangesQuestion } from '@/services/ifc/foreignChangesQuestion';
 import type { IFCSaveSource } from '../../ifcSaveInput';
 import type { FileData, OpenedFile, SaveTargetCheck } from '@/services/fileAccess';
@@ -95,6 +95,7 @@ export interface FileSlice {
   applyProjectEdit: (parsed: ImportResult, opts?: { viewStartDate?: string }) => void;
   applyOpenedImport: (parsed: OpenedImport, opts: ApplyLoadedProjectOpts) => AppliedOpenedImport;
   openAsDocument: (parsed: OpenedImport, source: OpenedFileSource) => AppliedOpenedImport;
+  ifcSourceOf: (documentId: string) => Promise<IfcSource | null>;
 }
 
 export interface ExternalRefreshAllResult {

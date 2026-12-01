@@ -58,6 +58,7 @@ import type { FileSlice } from './index';
 import type { AppState } from '../../appStore';
 import type { NotifyInput } from '../types';
 import type { TargetFingerprint } from '../../documentContract';
+import { afterSourceSettled } from '../../documentSource';
 
 type IfcxDroppedKey = 'xerImportMetadata' | 'xerSourceArchive' | 'xerSourceProjectId';
 
@@ -731,10 +732,10 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     }
   }, () => false);
 
-  const saveActiveDocumentAs = (): Promise<void> => {
+  const saveActiveDocumentAs = (): Promise<void> => afterSourceSettled(get, () => get().activeDocumentId, () => {
     const requested = documentContentOf(get(), get().activeDocumentId)!;
     return trackSave(requested, runProjectFileWrite(() => saveDocumentAsOnTurn(requested), () => undefined));
-  };
+  });
   const saveDocumentAsOnTurn = async (requested: DocumentContentRef): Promise<void> => {
     const before = get();
     const startDocumentId = before.activeDocumentId;
@@ -822,7 +823,9 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
   };
 
   const waitingSaves = new Map<string, Promise<boolean>>();
-  const saveActiveDocument = (expectedDocumentId?: string): Promise<boolean> => {
+  const saveActiveDocument = (expectedDocumentId?: string): Promise<boolean> =>
+    afterSourceSettled(get, () => expectedDocumentId ?? get().activeDocumentId, () => saveSettledDocument(expectedDocumentId));
+  const saveSettledDocument = (expectedDocumentId?: string): Promise<boolean> => {
     if (saveQuestionOpen(get().ui, expectedDocumentId ?? get().activeDocumentId)) return Promise.resolve(false);
     const requested = documentContentOf(get(), expectedDocumentId ?? get().activeDocumentId);
     if (!requested) return Promise.resolve(false);

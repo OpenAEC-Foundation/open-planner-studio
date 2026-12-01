@@ -25,6 +25,7 @@ import { oldHeaderTable, compareOldHeaderTable, type OldHeaderRow } from './ifcO
 import { oudeKop, oudeKopVelden, oudeWand } from './ifcOudeKop';
 import { indexOfStepDataSection } from '@/services/ifc/stepDataSection';
 import { checkVoltooid } from './checkKit';
+import { settledAfterOpen } from './scanNaOpenen';
 
 async function main(): Promise<void> {
   const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -91,11 +92,14 @@ async function main(): Promise<void> {
     store.setState(s => { s.ui.featureFlags = flagOn ? { ifcForeignContent: true } : {}; });
     const asBytes = readsAsBytes(name, { ifcBytes: flagOn });
     await store.getState().openOpenedFile({ name, content: asBytes ? '' : dec(bytes), ...(asBytes ? { bytes } : {}), ref: null });
+    await settledAfterOpen(store);
     return store;
   }
   const saved = (store: Store) => writeIFC(buildWriteIFCInput(store.getState(), 'merge'));
   const notices = (store: Store) => store.getState().ui.notifications.map(({ id: _id, ...rest }) => rest);
   const opened = (store: Store, name: string) => store.getState().filePath === name;
+  const refusedAfterScan = (store: Store) => store.getState().foreignSourceMark?.sourceMissing === true
+    && store.getState().ui.notifications.some(n => n.detailLines?.some(line => line.messageKey === 'notifications.ifcForeignScanAfterOpen'));
 
   /** De planning van een leesresultaat of een store, zonder sessie-id's: alles wat de writer schrijft. */
   function planningOf(r: Parameters<typeof writeIFC>[0]): string {
@@ -157,6 +161,7 @@ async function main(): Promise<void> {
       const label = `oude kop ${JSON.stringify(fields)} wand=${wall} flag=${flagOn}`;
       await store.getState().openOpenedFile({ name: handle.name, content: flagOn ? '' : text,
         ...(flagOn ? { bytes: enc.encode(text) } : {}), ref: { kind: 'handle', handle: handle as unknown as FileSystemFileHandle } });
+      await settledAfterOpen(store);
       const state = store.getState();
       if (wall && !flagOn) {
         eq(`${label}: weigert als gebouwmodel`, [state.fileHandle, state.ui.notifications.map(n => n.messageKey)],
@@ -218,6 +223,7 @@ async function main(): Promise<void> {
       store.setState(s => { s.ui.featureFlags = flagOn ? { ifcForeignContent: true } : {}; });
       await store.getState().openOpenedFile({ name: handle.name, content: flagOn ? '' : text,
         ...(flagOn ? { bytes } : {}), ref: { kind: 'handle', handle: handle as unknown as FileSystemFileHandle } });
+      await settledAfterOpen(store);
       const state = store.getState();
       if (flagOn) {
         eq('1137 flag aan: geen document of taken', [state.fileHandle, state.filePath, state.tasks.length], [null, null, 0]);
@@ -687,9 +693,12 @@ async function main(): Promise<void> {
         const on = await open(true, 'selectie-aan.ifc', bytes);
         const off = await open(false, 'selectie-uit.ifc', bytes);
         ok(`selectie ${foreign}: main opent`, opened(off, 'selectie-uit.ifc'));
-        eq(`selectie ${foreign}: veilige uitkomst met flag`, opened(on, 'selectie-aan.ifc'), !foreign);
-        if (foreign) eq('selectie vreemd: getypeerde melding', on.getState().ui.notifications[0]?.messageKey, 'notifications.ifcForeignOpenUnsafe');
-        else eq('selectie eigen: bytegelijk', saved(on), saved(off));
+        ok(`selectie ${foreign}: met flag geopend, de scan komt na het openen`, opened(on, 'selectie-aan.ifc'));
+        eq(`selectie ${foreign}: veilige uitkomst met flag, na de scan geweigerd alleen met een vreemd deel`, refusedAfterScan(on), foreign);
+        if (foreign) {
+          eq('selectie vreemd: getypeerde melding', on.getState().ui.notifications[0]?.messageKey, 'notifications.ifcForeignOpenUnsafe');
+          ok('selectie vreemd: opslaan naar de bron geblokkeerd, geen bron', ifcSaveBlocked(on.getState()) && on.getState().ifcSource === null);
+        } else eq('selectie eigen: bytegelijk', saved(on), saved(off));
       }
     } finally { globalThis.Worker = originalWorker; }
     const { ifcSchemaQuestionFor, ifcSchemaBlocksSilentWrite } = await import('@/services/ifc/ifcSchemaQuestion');
@@ -745,7 +754,8 @@ async function main(): Promise<void> {
     const r2 = await readIfcBytesDetailed(overLimit).catch((e: Error) => e);
     ok('fase 1c: #2147483648 weigert de onzekere terugval', r2 instanceof Error);
     const store = await open(true, 'grens.ifc', overLimit);
-    ok('fase 1c: de store maakt geen onbeveiligd document', !opened(store, 'grens.ifc'));
+    ok('fase 1c: de store maakt geen onbeveiligd document: na de scan geweigerd, opslaan naar de bron geblokkeerd',
+      refusedAfterScan(store) && store.getState().ifcSource === null && ifcSaveBlocked(store.getState()));
     eq('fase 1c: getypeerde scannerweigering in het meldingenkanaal', store.getState().ui.notifications[0]?.messageKey,
       'notifications.ifcForeignOpenUnsafe');
     const dup = enc.encode(withPerson(withPerson(showcase, '999998'), '999998'));

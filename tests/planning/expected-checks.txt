@@ -229,6 +229,7 @@ check-ifc-pset-register.ts matrix
 check-ifc-real-values.ts matrix
 check-ifc-roundtrip.ts matrix
 check-ifc-saved-source.ts matrix
+check-ifc-scan-na-openen.ts matrix
 check-ifc-schema-question.ts matrix
 check-ifc-schema-reader.ts matrix
 check-ifc-schema.ts matrix
@@ -260,9 +261,9 @@ check-import-unique-ids.ts matrix
 check-just-updated.ts matrix
 check-kalender-ms-randen.ts matrix
 check-kalender-ms-wandeling.ts matrix
-check-knownbug-2.ts matrix
 check-keyboard-event-routing.ts matrix
 check-knownbug-114.ts matrix
+check-knownbug-2.ts matrix
 check-knownbug-4.ts matrix
 check-knownbug-7.ts matrix
 check-lag-format.ts matrix

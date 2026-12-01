@@ -16,6 +16,7 @@ import { computeIfcOutputHere, type IfcOutputCompute } from '@/state/prepareIfcO
 import { loadStore } from './ifcAppRoute';
 import { installDeterminism } from './ifcPariteitKern';
 import { installNodeFileIpc } from './nodeFileIpc';
+import { settledAfterOpen } from './scanNaOpenen';
 
 export const UTF8_BOM = [0xef, 0xbb, 0xbf] as const;
 export const addBom = (data: Uint8Array) => new Uint8Array(Buffer.concat([Buffer.from(UTF8_BOM), data]));
@@ -271,6 +272,7 @@ async function openStore(data: Uint8Array, ref: FileRef, compute?: IfcOutputComp
   store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   const name = ref.kind === 'path' ? basename(ref.path) : 'planning.ifc';
   await store.getState().openOpenedFile({ name, content: '', bytes: data, ref });
+  await settledAfterOpen(store);
   return store;
 }
 
@@ -474,6 +476,7 @@ export function scenarios(): Scenario[] {
         const before = r.store.getState().getOpenDocumentPayloads().length;
         const name = r.place.ref.kind === 'path' ? basename(r.place.ref.path) : 'planning.ifc';
         await r.store.getState().openOpenedFile({ name, content: '', bytes: r.place.read()!, ref: r.place.ref });
+        await settledAfterOpen(r.store);
         const s = r.store.getState();
         r.record('opnieuw geopend', null, {
           extraTabs: s.getOpenDocumentPayloads().length - before,
@@ -707,6 +710,7 @@ async function runScenario(
         const id = store.getState().activeDocumentId;
         const ref = place.twin();
         await store.getState().openOpenedFile({ name: 'ander.ifc', content: '', bytes: place.read()!, ref });
+        await settledAfterOpen(store);
         const s = store.getState();
         record('ander tabblad geopend', null, { tabs: s.getOpenDocumentPayloads().length, otherActive: s.activeDocumentId !== id });
         if (s.activeDocumentId !== id) await store.getState().switchDocument(id);
