@@ -60,10 +60,10 @@ stage(merge, "writer_O0", "  const built0 = buildLines(pristine, ",
 stage(merge, "writer_O1", "  let built = buildLines(form.input, ", "  for (const a of pending) caseAt")
 stage(merge, "writer_tokens", "    const written = writeIfcMergeLines(withOrphanRowGuids(input, rowGuid), formPlan, writtenAt);\n",
       "    const lines = written.lines.map(parseLine);\n", True)
-stage(merge, "loss_check", "  const { edits } = lossCheck(", "  const chosen = built.chosen.filter")
-stage(merge, "canonical_groups", "  const read = trees(pristine), shown = trees(", "  const unchanged = (g: string)")
-stage(merge, "renumber", "    preserved = preserveAuxiliaryIdentities(lossInput, block);\n",
-      "    preserved = preserveAuxiliaryIdentities(lossInput, block);\n", True)
+stage(merge, "loss_check", "  const { edits, output: checkedLines } = lossCheck(", "  const chosen = built.chosen.filter")
+stage(merge, "canonical_groups", "  const read = trees(pristineLines ?? linesFor(pristine));\n", "  const unchanged = (g: string)")
+stage(merge, "renumber", "    preserved = preserveAuxiliaryIdentities(lossInput, block, checkedLines?.pairing);\n",
+      "    preserved = preserveAuxiliaryIdentities(lossInput, block, checkedLines?.pairing);\n", True)
 stage(merge, "serialization", "    const assembled = concatParts(assemble(", "    await precomputeSha256(assembled);\n", True)
 stage(merge, "merge_validation", "    actual = validateMergeOutput(index, cls, source.bytes, bytes, ",
       "    if (actual.problems.length)")
