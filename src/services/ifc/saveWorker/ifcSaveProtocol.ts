@@ -6,6 +6,7 @@ import { IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
 import type { IfcxClassification } from '@/services/ifc/ifcx';
 import type { IfcSource, PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import type { VerifiedOpenMergeIndex } from '@/services/ifc/foreign/ifcBytesRoute';
+import { describeIfcEdits, type IfcEdit } from '@/services/ifc/foreign/mergeEditIntent';
 import { isDetached } from '@/services/ifc/foreign/detached';
 import { isSourceSlots } from '@/services/ifc/foreign/sourceSlots';
 import { precomputeSha256, XerSourceArchiveValidationError } from '@/services/xerSourceArchive';
@@ -29,6 +30,20 @@ export interface MergePreparationRequest {
   readonly verified: VerifiedOpenMergeIndex;
 }
 type MergePrepareRequest = { readonly id: number; readonly prepare: MergePreparationRequest };
+export type MergeSourcePreparation = Pick<MergePreparationRequest, 'source' | 'verified'>;
+export interface MergeIntentResult {
+  readonly source: string;
+  readonly edits: readonly IfcEdit[];
+  readonly proof?: MergeBaseline;
+}
+type MergeIntentRequest = { readonly id: number; readonly mergeIntent: {
+  readonly version: typeof MERGE_PREPARATION_VERSION;
+  readonly document: string;
+  readonly source: string;
+  readonly baseline?: InputDelta;
+  readonly prepare?: MergeSourcePreparation;
+  readonly delta: InputDelta;
+} };
 export interface MergePreparationResult extends MergeBaseline {
   readonly version: typeof MERGE_PREPARATION_VERSION;
   readonly generation: string;
@@ -44,8 +59,9 @@ export interface InputPart {
 }
 export type IfcSeedRequest = { readonly seed: string; readonly part: InputPart };
 export type IfcForgetRequest = { readonly forget: string };
-export type IfcSaveWorkerRequest = IfcSaveRequest | IfcxClassifyRequest | IfcSeedRequest | IfcForgetRequest | MergePrepareRequest;
-export type IfcSaveRequestBody = { readonly job: IfcSaveWireJob } | { readonly classify: Uint8Array } | Omit<MergePrepareRequest, 'id'>;
+export type IfcSaveWorkerRequest = IfcSaveRequest | IfcxClassifyRequest | IfcSeedRequest | IfcForgetRequest | MergePrepareRequest | MergeIntentRequest;
+export type IfcSaveRequestBody = { readonly job: IfcSaveWireJob } | { readonly classify: Uint8Array }
+  | Omit<MergePrepareRequest, 'id'> | Omit<MergeIntentRequest, 'id'>;
 
 export { WorkerMirrors } from './writerInputMirror';
 
@@ -59,6 +75,7 @@ export type IfcSaveResponse =
   | { readonly id: number; readonly result: IfcSaveResult }
   | { readonly id: number; readonly classification: IfcxClassification }
   | { readonly id: number; readonly preparation: MergePreparationResult }
+  | { readonly id: number; readonly intent: MergeIntentResult }
   | { readonly id: number; readonly mirrorMissing: true }
   | { readonly id: number; readonly error: IfcSaveWireError };
 
@@ -146,7 +163,7 @@ export function handleIfcMirrorRequest(request: IfcSeedRequest | IfcForgetReques
 }
 
 export async function handleIfcSaveRequest(
-  request: IfcSaveRequest | IfcxClassifyRequest | MergePrepareRequest, mirrors: WorkerMirrors = new WorkerMirrors(),
+  request: IfcSaveRequest | IfcxClassifyRequest | MergePrepareRequest | MergeIntentRequest, mirrors: WorkerMirrors = new WorkerMirrors(),
 ): Promise<{ response: IfcSaveResponse; transfer: ArrayBuffer[] }> {
   try {
     if ('classify' in request) {
@@ -160,6 +177,33 @@ export async function handleIfcSaveRequest(
       return { response: { id: request.id, preparation: {
         ...summary, version, generation, sourceSha256: source.sha256, schemaName: source.schemaName,
       } }, transfer: [] };
+    }
+    if ('mergeIntent' in request) {
+      const { version, document, source, baseline, delta, prepare } = request.mergeIntent;
+      try {
+        if (version !== MERGE_PREPARATION_VERSION) throw new MirrorMismatchError('onbekende versie van de merge-intentie');
+        if (baseline) {
+          const registered = { ...mirrorDelta(mirrors, document, baseline), mergeSource: { key: source } };
+          mirrors.set(document, registered);
+          if (prepare) {
+            if (!prepare.source.opened || describeIfcEdits(registered.input as IFCWriteInput, prepare.source.opened).length) {
+              throw new MirrorMismatchError('openingsinvoer past niet bij het bronbewijs');
+            }
+            const proof = await prepareMergeBaseline(prepare.source, prepare.verified);
+            if (mirrors.get(document) !== registered) throw new MirrorMismatchError('mergebron vrijgegeven tijdens voorbereiding');
+            mirrors.set(document, { ...registered, mergeSource: { key: source, proof } });
+          }
+        }
+        const base = mirrors.get(document);
+        if (!base || base.mergeSource?.key !== source || delta.base !== base.version) throw new MirrorMismatchError('andere mergebron');
+        const current = applyInputDelta(base, delta);
+        const edits = describeIfcEdits(base.input as IFCWriteInput, current.input as IFCWriteInput);
+        const proof = base.mergeSource.proof;
+        return { response: { id: request.id, intent: { source, edits, ...(proof ? { proof } : {}) } }, transfer: [] };
+      } catch (error) {
+        if (!(error instanceof MirrorMismatchError)) throw error;
+        return { response: { id: request.id, mirrorMissing: true }, transfer: [] };
+      }
     }
     let job: IfcSaveJob;
     try {
