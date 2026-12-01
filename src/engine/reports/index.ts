@@ -12,3 +12,4 @@ export * from './dcmaAssessment';
 export * from './progressCurve';
 export * from './layoutReport';
 export * from './reportPeriodRows';
+export * from './reportTaskScope';

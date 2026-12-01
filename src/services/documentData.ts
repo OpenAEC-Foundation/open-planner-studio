@@ -6,6 +6,7 @@ import { migrateToMinuteModel } from '@/state/migrations/minuteModel';
 import { unrecordedExportFields } from '@/state/recordedDatesSelectors';
 import { hasTaskTypeData } from '@/state/taskTypesVisibility';
 import { normalizeComparedBaselines } from '@/types/baseline';
+import { projectForWbsRoundTrip } from '@/utils/wbs';
 
 type ImportedDocumentData = Pick<DocumentPayload,
   | 'project' | 'calendar' | 'tasks' | 'sequences' | 'resources' | 'assignments' | 'calendars'
@@ -97,7 +98,7 @@ export function buildWriteIFCInput(src: IFCSaveSource, mode: IFCWriteMode): IFCW
   const withheld = withheldFieldsFor(src);
   return {
     writeMode: mode,
-    project: src.project,
+    project: projectForWbsRoundTrip(src.project, src.tasks),
     minuteModelPending: src.minuteModelPending,
     calendar: src.calendar,
     tasks: src.tasks,

@@ -1,6 +1,7 @@
 import { clamp } from '@/utils/collections';
 import type { MeasuredDuration } from '@/utils/taskDuration';
 import { dayOf, parseDate } from '@/utils/dateUtils';
+import { latestFinish } from '@/utils/taskDates';
 import { signedWorkDaysBetween } from '@/engine/variance';
 import {
   type ReportContext, type ProgressState, durationDays, elapsedWorkFraction, isNearCritical, activityTasks, makeEngineCache, onHourCalendar, progressState, scheduleSlip,
@@ -77,6 +78,7 @@ export function computeProgressReport(ctx: ReportContext, opts: ProgressReportOp
   let weightSum = 0;
   let plannedSum = 0;
   let actualSum = 0;
+  let baselineWeighted = false;
 
   const leafById = new Map(leaves.map(t => [t.id, t]));
   for (const t of leaves) {
@@ -113,6 +115,7 @@ export function computeProgressReport(ctx: ReportContext, opts: ProgressReportOp
     else if (refDate < parseDate(start)) plannedFrac = 0;
     else if (refDate >= parseDate(finish)) plannedFrac = 1;
     else plannedFrac = clamp(eng.workDaysBetween(parseDate(start), refDate) / weight, 0, 1);
+    if (bt) baselineWeighted = true;
     weightSum += weight;
     plannedSum += weight * plannedFrac;
     actualSum += weight * clamp(t.time.completion, 0, 1);
@@ -120,9 +123,11 @@ export function computeProgressReport(ctx: ReportContext, opts: ProgressReportOp
 
   const all = [...rows.values()];
   const cpm = ctx.cpmResult && !ctx.cpmResult.error ? ctx.cpmResult : null;
-  const forecastFinish = cpm?.projectEnd
-    ?? (all.length ? all.map(r => r.finish).sort()[all.length - 1] : undefined);
-  const baselineFinish = ctx.baseline?.projectEnd;
+  const latestRowFinish = latestFinish(all.map(r => r.finish)) || undefined;
+  const forecastFinish = ctx.scope ? latestRowFinish : cpm?.projectEnd ?? latestRowFinish;
+  const baselineFinish = ctx.scope
+    ? latestFinish(all.map(r => r.baselineFinish ?? '')) || undefined
+    : ctx.baseline?.projectEnd;
   const projectEngine = engines.project;
   const finishVarianceDays = baselineFinish && forecastFinish
     ? signedWorkDaysBetween(projectEngine, baselineFinish, forecastFinish)
@@ -157,7 +162,7 @@ export function computeProgressReport(ctx: ReportContext, opts: ProgressReportOp
       finishVarianceDays,
       plannedPct: weightSum > 0 ? round1((plannedSum / weightSum) * 100) : 0,
       actualPct: weightSum > 0 ? round1((actualSum / weightSum) * 100) : 0,
-      plannedBasis: ctx.baseline ? 'baseline' : 'current',
+      plannedBasis: baselineWeighted ? 'baseline' : 'current',
       counts: {
         total: all.length,
         complete: all.filter(r => r.state === 'complete').length,
