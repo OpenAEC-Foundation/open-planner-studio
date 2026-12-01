@@ -324,11 +324,27 @@ try {
   const lastScan: unknown = openedPort.requests.at(-1);
   assert.ok(lastScan && typeof lastScan === 'object' && 'scanOpen' in lastScan);
   assert.equal(nativeSource.sha256, await precomputeSha256(nativeSource.bytes));
-  assert.ok(await saveWorker.prepareRename!(nativeDocument, nativeSource));
+  assert.ok(saveWorker.hasOpeningScan!(nativeSource.bytes));
+  const { giveSaveWorkerDocumentBases } = await import('@/state/saveWorkerBase');
+  const idleTasks: (() => void)[] = [];
+  let renameReady: Promise<boolean> | undefined;
+  const stopPreparation = giveSaveWorkerDocumentBases(app, {
+    generation: saveWorker.generation,
+    seed: saveWorker.seed,
+    forget: () => { },
+    hasOpeningScan: saveWorker.hasOpeningScan,
+    prepareRename: (document, source) => (renameReady = saveWorker.prepareRename!(document, source)),
+  }, run => { idleTasks.push(run); });
+  try {
+    idleTasks.shift()!();
+    assert.ok(renameReady, 'Met een openingsscan start O0 al op het eerste rustmoment.');
+    assert.ok(await renameReady);
+  } finally { stopPreparation(); }
   const preparation: unknown = openedPort.requests.at(-1);
   assert.ok(preparation && typeof preparation === 'object' && 'prepareRename' in preparation);
   const input = preparation.prepareRename as { opening: number; source: { bytes?: Uint8Array } };
   assert.ok(input.opening > 0 && !input.source.bytes, 'O0 neemt de openingsscan over zonder de bronbytes opnieuw te versturen.');
+  assert.equal(saveWorker.hasOpeningScan!(nativeSource.bytes), false);
   assert.equal(openedPort.mirrors.opened, undefined, 'De openingsindex wordt door de documentspiegel overgenomen.');
   await flushRecoveryNow();
   for (const [taskId, label] of [[data.tasks[0].id, 'Naam met é en een langere WBS'], [data.tasks[1].id, 'Kort']] as const) {

@@ -77,6 +77,7 @@ export interface IfcSaveWorker {
   readonly classifyIfcx: (bytes: Uint8Array) => Promise<IfcxClassification>;
   prepareRename?(document: string, source: IfcSource): Promise<boolean>;
   scanIfcForSave?: ScanIfcForSave;
+  hasOpeningScan?(bytes: Uint8Array): boolean;
   prepareMerge?(request: Omit<MergePreparationRequest, 'version'>): Promise<MergePreparationResult>;
   compareMergeIntent?(document: string, source: string, opened: WriteIFCInput, current: IFCWriteInput,
     prepare?: () => MergeSourcePreparation | undefined): Promise<MergeIntentResult | null>;
@@ -144,7 +145,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   const startedTransports = new WeakSet<SaveTransport>();
   const queue = createSerialQueue();
   const readyRenames = new WeakMap<IfcSource, { readonly document: string; readonly generation: number }>();
-  const openedScans = new WeakMap<Uint8Array, { readonly id: number; readonly generation: number }>();
+  let openedScans = new WeakMap<Uint8Array, { readonly id: number; readonly generation: number }>();
   let preparingRename: { document: string; source: IfcSource; transport?: SaveTransport } | undefined;
   let preparations: WeakMap<IfcSource, CachedPreparation> | undefined;
   let preparationTransports: Set<SaveTransport> | undefined;
@@ -377,6 +378,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
       try {
         const current = ensureConnection(false);
         if (!current) return undefined;
+        openedScans = new WeakMap();
         const result = await current.transport.ask({ scanOpen: bytes },
           data => 'openScan' in data && /^[a-f0-9]{64}$/.test(data.sha256) && isOpenedScan(data.openScan) ? data : undefined,
           { limitMs: saveTimeoutForBytes(bytes.byteLength) });
@@ -389,6 +391,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     });
   };
   const scanIfcForSave: ScanIfcForSave = Object.assign(scanOpening, { release: releaseOpening });
+  const hasOpeningScan = (bytes: Uint8Array) => openedScans.get(bytes)?.generation === generation;
 
   const prepareRename: NonNullable<IfcSaveWorker['prepareRename']> = (document, source) => {
     if (disposed || queue.isBusy()) return Promise.resolve(false);
@@ -537,7 +540,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
       }
     },
   };
-  if (reuseMergeSource) Object.assign(worker, { prepareRename, scanIfcForSave });
+  if (reuseMergeSource) Object.assign(worker, { prepareRename, scanIfcForSave, hasOpeningScan });
   if (IFC_MERGE_COMPARISON) Object.assign(worker, { prepareMerge, compareMergeIntent });
   return worker;
 }

@@ -8,7 +8,8 @@ import { buildWriteIFCInput } from './ifcSaveInput';
 const activeContent = (state: AppState) => documentContentOf(state, state.activeDocumentId)?.content;
 
 export function giveSaveWorkerDocumentBases(
-  store: Pick<AppStore, 'getState' | 'subscribe'>, worker: Pick<IfcSaveWorker, 'seed' | 'forget' | 'generation' | 'prepareRename'>,
+  store: Pick<AppStore, 'getState' | 'subscribe'>,
+  worker: Pick<IfcSaveWorker, 'seed' | 'forget' | 'generation' | 'prepareRename' | 'hasOpeningScan'>,
   idle: Idle = whenIdle,
 ): () => void {
   const based = new Map<string, { readonly content: number; readonly generation: number; readonly source?: IfcSource }>();
@@ -45,7 +46,8 @@ export function giveSaveWorkerDocumentBases(
         if (based.get(document) === entry) based.set(document, { ...entry, generation: worker.generation });
       });
     };
-    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => idle(prepare));
+    if (worker.hasOpeningScan?.(source.bytes)) prepare();
+    else if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => idle(prepare));
     else idle(prepare);
   };
   const schedule = () => {
