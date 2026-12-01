@@ -261,11 +261,15 @@ async function saveDataDialogWeb(
         types: toAcceptTypes(filters),
         ...(opts?.preferDownloads ? { startIn: 'downloads' as const } : {}),
       });
+      performance.mark('ops-m:w-picked');
       // #804 fixronde 1: het gekozen bestand vóór `createWritable()` controleren (bijv. de bron van een gebouwmodel).
       if (await opts?.refuseTarget?.({ kind: 'handle', handle })) return null;
       const writable = await handle.createWritable();
+      performance.mark('ops-m:w-opened');
       await writable.write(data as FileSystemWriteChunkType);
+      performance.mark('ops-m:w-wrote');
       await writable.close();
+      performance.mark('ops-m:w-closed');
       const file = await handle.getFile();
       return { ref: { kind: 'handle', handle }, name: file.name };
     } catch (err) {
