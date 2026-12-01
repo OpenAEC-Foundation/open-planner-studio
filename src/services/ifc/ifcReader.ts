@@ -99,6 +99,7 @@ export interface IfcReadOptions {
   stepGrammarForContent?: StepFileGrammar;
   repairPlanning?: boolean;
   stepRepairsOut?: IfcStepRepairs;
+  reserveSourceGlobalIds?: () => Set<string>;
 }
 
 export const TASK_TIME_READING_FIELDS = [
@@ -191,7 +192,7 @@ export function readIFC(
     : collectBaselineTaskStepIds(entities);
   const milestoneSlotDurations = options.taskTimeReadingsOut ? new Map<string, number>() : undefined;
   const { tasks, taskStepIdMap, taskTimeEntities, recordedFields, runningStatusIds, taskGuidRepairs } = extractTasks(
-    entities, entityMap, baselineTaskStepIds, taskIdentityByStepId, calendar.hoursPerDay, milestoneSlotDurations, options.repairPlanning,
+    entities, entityMap, baselineTaskStepIds, taskIdentityByStepId, calendar.hoursPerDay, milestoneSlotDurations, options,
   );
   const { boundaryGuids: p6BoundarySequenceGuids, dayMeasureLags, exactMinuteLags } = extractSequenceMeta(
     entities, entityMap, new Set(taskStepIdMap.keys()),
@@ -1397,24 +1398,29 @@ function extractTasks(
   persistedIds: Map<string, string> = new Map(),
   hoursPerDay = 8,
   milestoneSlotDurations?: Map<string, number>,
-  repairPlanning = false,
+  options: Pick<IfcReadOptions, 'repairPlanning' | 'reserveSourceGlobalIds'> = {},
 ): {
   tasks: Task[]; taskStepIdMap: Map<string, string>; taskTimeEntities: Map<string, StepEntity>;
   recordedFields: Record<string, RecordedFieldKey[]>; runningStatusIds: Set<string>;
   taskGuidRepairs?: Map<string, { from: string; to: string }>;
 } {
   const taskEntities = entities.filter(e => e.type === 'IFCTASK' && !baselineTaskStepIds.has(e.id));
-  const taskGuids = repairPlanning ? new TaskGlobalIdRepairs() : undefined;
+  const taskGuids = options.repairPlanning ? new TaskGlobalIdRepairs() : undefined;
   if (taskGuids) {
     for (const entity of taskEntities) {
       const guid = ifcSlotText(entity.args[TASK_SLOT.globalId]);
       if (guid) taskGuids.add(entity.id, guid);
     }
   }
-  const taskGuidRepairs = taskGuids?.hasDuplicates ? new Map(
-    taskGuids.replacements(new Set(entities.map(entity => ifcSlotText(entity.args[0]))))
-      .map(({ id, from, to }) => [id, { from, to }]),
-  ) : undefined;
+  let taskGuidRepairs: Map<string, { from: string; to: string }> | undefined;
+  if (taskGuids?.hasDuplicates) {
+    const reserved = options.reserveSourceGlobalIds?.() ?? new Set<string>();
+    for (const entity of entities) {
+      const guid = ifcSlotText(entity.args[0]);
+      if (guid) reserved.add(guid);
+    }
+    taskGuidRepairs = new Map(taskGuids.replacements(reserved).map(({ id, from, to }) => [id, { from, to }]));
+  }
   const tasks: Task[] = [];
   const taskStepIdMap = new Map<string, string>();
   const taskTimeEntities = new Map<string, StepEntity>();

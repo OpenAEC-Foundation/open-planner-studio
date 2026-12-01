@@ -4,7 +4,7 @@ import {
 } from '@/services/xerSourceArchive';
 import type { ImportLabels, ImportResult } from '@/services/importTypes';
 
-export type IfcReadWithXerOptions = Omit<IfcReadOptions, 'reconstructXerArchive'>;
+export type IfcReadWithXerOptions = Omit<IfcReadOptions, 'reconstructXerArchive' | 'repairPlanning'>;
 
 export async function readIFCWithXerReconstruction(
   content: string,

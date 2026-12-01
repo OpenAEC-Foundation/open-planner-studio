@@ -15,12 +15,14 @@ const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8'
 const head = git('rev-parse', 'HEAD');
 const evidence = { base, head, machine, replays: [], opening: [] };
 const journal = () => writeFileSync(out, JSON.stringify(evidence, null, 2));
+journal();
+run('bash', ['tests/planning/run.sh', 'check-ifc-opening-repairs.ts']);
 const machineFiles = ['artefacten.ts', 'kern.ts', 'run.ts'];
 const machineDir = join(root, 'scripts', 'testmachine-804');
 run('git', ['fetch', '--no-tags', 'origin', 'refs/pull/1445/head']);
 mkdirSync(machineDir, { recursive: true });
 for (const name of machineFiles) {
-  writeFileSync(join(machineDir, name), git('show', `${machine}:scripts/testmachine-804/${name}`) + '\n');
+  writeFileSync(join(machineDir, name), execFileSync('git', ['show', `${machine}:scripts/testmachine-804/${name}`], { cwd: root }));
 }
 for (const [seed, round] of [[101, 49], [102, 73], [103, 42]]) {
   const result = join(work, `machine-${seed}`);

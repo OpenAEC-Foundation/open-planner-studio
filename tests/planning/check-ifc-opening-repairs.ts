@@ -158,7 +158,7 @@ await check('onbeschadigd eigen IFCX blijft bytegelijk bij dezelfde schrijfklok'
   const { store } = await openInStore(encode(modelPlan), 'gezond.ifcx', both);
   assert.equal(store.getState().isDirty, false);
   assert.equal(notices(store).length, 0);
-  assert.equal(writeIfcx({ ...input, modelSource }, clock), modelPlan);
+  assert.equal(writeIfcx(readIfcx(encode(modelPlan)), clock), modelPlan);
 });
 
 await check('IFC-merge houdt het vreemde lid in een nest waaruit de taak verdween', async () => {
@@ -182,6 +182,20 @@ await check('IFC-merge houdt het vreemde lid in een nest waaruit de taak verdwee
   const back = await openInStore(prepared.bytes, 'bewaarde-ouder.ifc', both);
   assert.deepEqual(stateOf(back.store), stateOf(store));
   assert.equal(notices(back.store).length, 0);
+});
+
+await check('een herstelde taak krijgt geen GlobalId dat al bij een bewaarde wand hoort', async () => {
+  const source = readFileSync('tests/fixtures/ifc-foreign/dubbele-globalids.ifc', 'utf8');
+  const taskGuid = '22icVZXFsEZ1Ius5rjnii6';
+  const wallGuid = ifcGuid128(`task-globalid-repair:${taskGuid}:2:0`);
+  const bytes = encode(source.replace("#30=IFCWALL('1aALy$zGOcIqnTsDxwVNtC'", `#30=IFCWALL('${wallGuid}'`));
+  const { store } = await openInStore(bytes, 'dubbele-taak-met-bewaarconflict.ifc', both);
+  const state = store.getState();
+  const repaired = state.tasks.find(task => task.name === 'Wand B bouwen')!;
+  assert.equal(state.ifcGlobalIds?.[ifcObjectSeed('task', repaired.id)], ifcGuid128(`task-globalid-repair:${taskGuid}:2:1`));
+  const prepared = await prepareIfcWrite(buildWriteIFCInput(state, 'merge'), state.ifcSource!);
+  const index = scanForeignStep(prepared.bytes);
+  assert.equal(index.globalId(index.chunkOf('30')), wallGuid);
 });
 
 checkVoltooid();

@@ -27,6 +27,7 @@ import type { IfcSource } from './ifcSource';
 import type { StepScanReason } from './stepScanner';
 import { unusedKeysFromRead } from './unusedKeys';
 import type { IfcStepRepairs } from '../planningRepairs';
+import { scanForeignStep } from './oldOwnHeader';
 
 /** Grootste bron voor de bytes-route: 300 MiB. De meting van fase 0 (vraag 4) liep tot 300 MB zonder harde grens;
  *  daarboven alleen de gewone route als bewezen is dat er geen vreemd deel is. Geen nieuwe grens zonder meting. */
@@ -119,6 +120,7 @@ export async function readIfcBytesDetailed(
   // openen zoals zonder flag. Anders zou opslaan in een later fase dat stuk herschrijven en de wand wissen.
   const result = await readIFCWithXerReconstruction(readerText, labels, {
     ...xerOptions(opts), ...readerOptions(scan), stepIdsOut, unusedAssignmentKeysOut, stepGrammarForContent: grammar, stepRepairsOut: stepRepairs,
+    ...(stepRepairs && { reserveSourceGlobalIds: () => sourceGlobalIds(bytes) }),
   });
   const mismatch = selectionMismatch(scan, stepIdsOut, result.project.id);
   if (mismatch) return currentRoute(bytes, labels, opts, { kind: 'selectie', field: mismatch }, scan);
@@ -146,6 +148,16 @@ export async function readIfcBytesDetailed(
     lineEnding: scan.lineEnding,
   };
   return { result: { ...result, ifcSource } };
+}
+
+function sourceGlobalIds(bytes: Uint8Array): Set<string> {
+  const index = scanForeignStep(bytes);
+  const used = new Set<string>();
+  for (let i = 0; i < index.count; i++) {
+    const guid = index.globalId(i);
+    if (guid) used.add(guid);
+  }
+  return used;
 }
 
 /**
