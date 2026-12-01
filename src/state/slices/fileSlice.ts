@@ -1112,6 +1112,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
 
   let saveAttemptSequence = 0;
   const writeActiveDocument = (expectedDocumentId?: string): Promise<boolean> => runProjectFileWrite(async () => {
+    performance.mark('ops-m:turn');
     // Fixronde 1 (BLOKKEERT 1): het document van de start. Wisselt het actieve document tijdens het wachten (de
     // schemavraag, de afhankelijke projecten met een luie import), dan stopt opslaan stil, zoals bij een verwacht id.
     const startDocumentId = get().activeDocumentId;
@@ -1124,7 +1125,9 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
     if (documentId !== startDocumentId) return false;
     // Opnieuw op de momentopname die de app echt schrijft: niets mag tijdens het wachten een vreemd deel binnenbrengen.
     if (refuseForeignIfcWrite(state)) return false;
+    performance.mark('ops-m:preparing');
     const content = serializeForSave(state);
+    performance.mark('ops-m:prepared');
     // Gezet zolang er naar de SITE geschreven wordt: dan meldt de catch een sitefout (met conflict-
     // melding) in plaats van de gewone opslaanfout. Zonder site blijft hij `null`.
     let siteName: string | null = null;
@@ -1224,6 +1227,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
 
   /** Opslaan als (Ctrl+Shift+S / Bestand → Opslaan als). */
   const saveActiveDocumentAs = (): Promise<void> => runProjectFileWrite(async () => {
+    performance.mark('ops-m:turn');
     // Fixronde 1 (BLOKKEERT 1): zie `writeActiveDocument`.
     const startDocumentId = get().activeDocumentId;
     if (refuseForeignIfcWrite()) return;
@@ -1235,7 +1239,9 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
     if (refuseForeignIfcWrite(state)) return;
     // Gedeelde helper: één plek voor het state→IFC-options-object, zodat dit
     // pad geen velden kan laten vallen.
+    performance.mark('ops-m:preparing');
     const content = serializeForSave(state);
+    performance.mark('ops-m:prepared');
     // `state` = momentopname vóór de eerste await; zelfde reden als bij saveFile: isDirty pas
     // wissen als er tijdens de opslaan-als-dialoog niets gewijzigd is.
     let siteName: string | null = null;
@@ -1252,15 +1258,19 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
           return;
         }
       }
+      performance.mark('ops-m:dialog');
       const outcome = await saveFileDialog(
         state.filePath ?? `${suggestedFileBase(state)}.ifc`,
         content,
         [{ name: 'IFC Files', extensions: ['ifc'] }],
         { refuseTarget: foreignTargetCheck('save') },
       );
+      performance.mark('ops-m:written');
       if (!outcome) return;
       commitSavedDocument(documentId, state, localDestination(outcome));
+      performance.mark('ops-m:committed');
       await pushRecent(outcome.ref, outcome.name);
+      performance.mark('ops-m:recent');
       noticeIfDownloaded(outcome);
     } catch (err) {
       if (siteName !== null) {
@@ -1684,6 +1694,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
     },
 
     exportAs: async (format: ExportFormat): Promise<ExportResult> => {
+      performance.mark('ops-m:begin');
       // Alle vier exporters schrijven de CPM-uitvoer
       // (task.time.earlyStart en afgeleiden) weg naar derden die die datums contractueel lezen.
       // Een verouderde of cyclische planning mag dus niet stil worden uitgevoerd. Daarom: bij een
@@ -1831,7 +1842,9 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
         default:
           // Een export vraagt niets; een open vraag die niet bij de kop past gaat niet mee (#336).
           {
+            performance.mark('ops-m:preparing');
             const written = writeIFCWithChoices(buildExportIFCInput(state));
+            performance.mark('ops-m:prepared');
             payload = written.content;
             exportedLiteral = written.literalCalendarIds;
           }
@@ -1858,9 +1871,11 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
         // doel en dus zonder `refuseTarget`. Daarom ook meteen na het wachten op de lock: is het document veranderd, dan
         // niets schrijven of downloaden.
         if (ext === 'ifc' && refuseChangedExport(state)) return null;
+        performance.mark('ops-m:turn');
         const written = typeof payload === 'string'
           ? await saveFileDialog(defaultName, payload, filters, dialogOpts)
           : await saveBytesDialog(defaultName, payload, filters, dialogOpts);
+        performance.mark('ops-m:written');
         if (written) await recordOwnFileExport(state, written, exportedLiteral);
         return written;
       };
@@ -1872,6 +1887,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
       // De centrale plaatsing hier maakt Backstage en ribbon automatisch één meldschrijver.
       if (!outcome) return { ok: true, warnings: [], cancelled: true };
       if (exportGoesToRecents(format)) await pushRecent(outcome.ref, outcome.name);
+      performance.mark('ops-m:recent');
       noticeIfDownloaded(outcome);
       // Eén verliesmelding per export. XER: de writer telt zelf per soort, plus de XER-broninformatie.
       // Anders: de XER-melding noemt XER-broninformatie en hoort alleen bij een XER-document; een
