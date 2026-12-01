@@ -18,6 +18,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installBrowserStubs, installDeterminism } from './ifcPariteitKern';
+import type { StepIdsOut } from '@/services/ifc/ifcReader';
 import { brokenNameFiles, dataKopBestanden, paramDataFile } from './ifcDoelBestanden';
 import { fakeScanWorker, fakeScanWorkerStats, type FakeScanWorkerMode } from './fakeScanWorker';
 import type { ForeignScanWorker } from '@/services/ifc/foreign/foreignScanRunner';
@@ -417,8 +418,9 @@ async function main(): Promise<void> {
     // kiezen. Op het corpus is een taak buiten de keuze altijd V, dus het weglaten van V geeft daar al dezelfde taken;
     // deze proef laat één taak buiten de keuze en eist dat de lezer hem niet leest.
     const text = readFileSync(join(ROOT, 'public/examples/showcase-verbouwing-eengezinswoning.ifc'), 'utf8');
-    const stepIds: Record<string, string> = {};
-    const all = readIFC(text, {}, { stepIdsOut: stepIds });
+    const stepIdsOut: StepIdsOut = {};
+    const all = readIFC(text, {}, { stepIdsOut });
+    const stepIds = stepIdsOut.read?.() ?? {};
     const leaf = all.tasks.find(t => !all.tasks.some(c => c.parentId === t.id))!;
     const taskSteps = Object.entries(stepIds).filter(([k]) => k.startsWith('task:'));
     const leafStep = stepIds[`task:${leaf.id}`];

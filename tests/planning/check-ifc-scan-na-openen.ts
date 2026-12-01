@@ -78,7 +78,10 @@ g.Worker = function GatedScanWorker() {
   return worker;
 };
 
+const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+
 async function releaseScans(answer: Answer = 'scan'): Promise<void> {
+  for (let turn = 0; turn < 5 && held.length === 0; turn++) await tick();
   for (const { request, answer: reply, handle } of held.splice(0)) {
     if (answer === 'weigering') reply({ id: request.id, outcome: { ok: false, reason: 'geen-einde', message: 'proef: de scan weigert' } });
     else handle(request);
@@ -115,6 +118,10 @@ const rename = (store: Store, name: string) => store.getState().updateTask(first
   check('de vingerafdruk van het geopende bestand staat er al tijdens de scan',
     s.knownTargetFingerprint?.byteLength === FOREIGN.byteLength && s.knownTargetFingerprint.origin === 'opened');
   check('het wachten zit niet in de undo-snapshot en niet in het document', !('sourceScan' in createSnapshot(s)) && !('sourceScan' in capturePayload(s)));
+  const postedAtOpen = held.length;
+  await tick();
+  await tick();
+  check('openen stuurt de bytes pas na de eerste paint naar de scan', postedAtOpen === 0 && held.length === 1, `${postedAtOpen} → ${held.length}`);
   await releaseScans();
   const source = await store.getState().ifcSourceOf(store.getState().activeDocumentId);
   const after = store.getState();

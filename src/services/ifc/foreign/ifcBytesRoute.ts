@@ -18,7 +18,7 @@
 import type { ImportLabels, ImportResult, IfcSourceSettlement, PendingIfcSource } from '@/services/importTypes';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { readIFCWithXerReconstruction, type IfcReadWithXerOptions } from '../ifcReadWithXer';
-import { readFileSchemaName, readStepGrammar, type ReaderScanFacts } from '../ifcReader';
+import { readFileSchemaName, readStepGrammar, type ReaderScanFacts, type StepIdsOut } from '../ifcReader';
 import type { StepFileGrammar } from '../stepFileGrammar';
 import { ifcObjectSeed } from '../ifcWriter';
 import { readerBytes, readerOptions, type ForeignScanResult, type ForeignScanOutcome, type OpenedForeignScan, type OpenedForeignScanOutcome } from './foreignScan';
@@ -116,7 +116,7 @@ const grammarFor = (ahead: TextAhead | undefined, text: string): { stepGrammarFo
 
 export interface ReadBeforeScan {
   readonly result: ImportResult;
-  readonly stepIdsOut: Record<string, string>;
+  readonly stepIds: () => Readonly<Record<string, string>>;
   readonly unusedAssignmentKeysOut: Map<string, string[]>;
   readonly facts: ReaderScanFacts;
 }
@@ -126,18 +126,20 @@ export async function readBeforeScan(ahead: TextAhead, labels: ImportLabels, opt
   if (grammar.state !== 'valid' || !grammar.holdsInstances) return undefined;
   const schemaName = readFileSchemaName(ahead.text, grammar.literalStrings);
   if (schemaName === undefined || !FOREIGN_CONTENT_SCHEMAS.has(schemaName)) return undefined;
-  const stepIdsOut: Record<string, string> = {};
+  const stepIdsOut: StepIdsOut = {};
   const unusedAssignmentKeysOut = new Map<string, string[]>();
   const scanFactsOut: { value?: ReaderScanFacts } = {};
   try {
     const result = await readIFCWithXerReconstruction(ahead.text, labels, {
       ...xerOptions(opts), stepIdsOut, unusedAssignmentKeysOut, stepGrammarForContent: grammar, scanFactsOut,
     });
-    return scanFactsOut.value ? { result, stepIdsOut, unusedAssignmentKeysOut, facts: scanFactsOut.value } : undefined;
+    return scanFactsOut.value ? { result, stepIds: () => stepIdsOf(stepIdsOut), unusedAssignmentKeysOut, facts: scanFactsOut.value } : undefined;
   } catch {
     return undefined;
   }
 }
+
+const stepIdsOf = (out: StepIdsOut): Readonly<Record<string, string>> => out.read?.() ?? {};
 
 const sameIds = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && [...a].every(x => b.has(x));
 
@@ -173,17 +175,18 @@ export async function readIfcBytesDetailed(
   if (bytes.length > Math.min(opts.maxBytes ?? IFC_BYTES_ROUTE_MAX_BYTES, IFC_BYTES_ROUTE_MAX_BYTES)) return currentRoute(bytes, labels, opts, { kind: 'te-groot', size: bytes.length });
   let workerRuns: () => void = () => {};
   const running = new Promise<void>(resolve => { workerRuns = resolve; });
-  const scanning = runForeignScan(bytes, { ...opts, onStarted: () => { workerRuns(); opts.onStarted?.(); } });
+  let started: Promise<OpenedForeignScanOutcome> | undefined;
+  const scanning = () => (started ??= runForeignScan(bytes, { ...opts, onStarted: () => { workerRuns(); opts.onStarted?.(); } }));
   const sha256 = precomputeSha256(bytes);
-  if (!opts.deferScan) await untilWorkerRuns(running, scanning);
+  if (!opts.deferScan) await untilWorkerRuns(running, scanning());
   const ahead = readAhead(bytes);
   const early = await readBeforeScan(ahead, labels, opts);
   if (opts.deferScan && early) {
-    scanning.catch(() => {});
-    const pendingIfcSource = pendingSource(bytes, await sha256, () => settleAfterOpen(bytes, sha256, ahead, early, scanning));
+    const start = () => { scanning().catch(() => {}); };
+    const pendingIfcSource = pendingSource(bytes, await sha256, start, () => settleAfterOpen(bytes, sha256, ahead, early, scanning()));
     return { result: { ...early.result, pendingIfcSource } };
   }
-  const scan = await scanning;
+  const scan = await scanning();
   if (!scan.ok) return currentRoute(bytes, labels, opts, { kind: 'scanner', reason: scan.reason, message: scan.message }, scan, ahead);
 
   const readerText = scan.counts.V === 0 ? ahead.text : new TextDecoder('utf-8').decode(readerBytes(bytes, scan));
@@ -199,7 +202,7 @@ export async function readIfcBytesDetailed(
 
   const foreignObjectCount = foreignCount(scan);
   const fits = early !== undefined && readFitsScan(early, scan, readerText);
-  const stepIdsOut: Record<string, string> = fits ? early.stepIdsOut : {};
+  const stepIdsOut: StepIdsOut = {};
   const unusedAssignmentKeysOut = foreignObjectCount === 0 ? undefined : fits ? early.unusedAssignmentKeysOut : new Map<string, string[]>();
   // Knownbug 1151: de modelweigering draait ook hier, op de tekst van de lezer (zonder V). Ziet de grammatica daar een
   // modeltype dat de scanner niet als V telde (bijv. een wand na `*⏎/`, voor de scanner commentaar), dan weigert
@@ -207,20 +210,23 @@ export async function readIfcBytesDetailed(
   const result = fits ? early.result : await readIFCWithXerReconstruction(readerText, labels, {
     ...xerOptions(opts), ...readerOptions(scan), stepIdsOut, unusedAssignmentKeysOut, stepGrammarForContent: grammar,
   });
-  const mismatch = selectionMismatch(scan, stepIdsOut, result.project.id);
+  const stepIds = fits ? early.stepIds() : stepIdsOf(stepIdsOut);
+  const mismatch = selectionMismatch(scan, stepIds, result.project.id);
   if (mismatch) return currentRoute(bytes, labels, opts, { kind: 'selectie', field: mismatch }, scan);
 
   const ifcSource = sourceFromScan({
-    bytes, sha256: await sha256, schemaName, scan, stepIdsOut, unusedAssignmentKeysOut, singleValidStep,
+    bytes, sha256: await sha256, schemaName, scan, stepIds, unusedAssignmentKeysOut, singleValidStep,
   });
   return { result: { ...result, ifcSource } };
 }
 
 const foreignCount = (scan: ForeignScanResult) => scan.counts.C + scan.counts.A + scan.counts.V;
 
-function pendingSource(bytes: Uint8Array, sha256: string, settleOnce: () => Promise<IfcSourceSettlement>): PendingIfcSource {
+function pendingSource(
+  bytes: Uint8Array, sha256: string, start: () => void, settleOnce: () => Promise<IfcSourceSettlement>,
+): PendingIfcSource {
   let settling: Promise<IfcSourceSettlement> | undefined;
-  return { bytes, sha256, settle: () => (settling ??= settleOnce()) };
+  return { bytes, sha256, start, settle: () => (settling ??= settleOnce()) };
 }
 
 async function settleAfterOpen(
@@ -233,12 +239,13 @@ async function settleAfterOpen(
     const scan = await scanning;
     if (!scan.ok) return refused({ kind: 'scanner', reason: scan.reason, message: scan.message });
     if (!factsFitScan(early, scan, ahead.text)) return withoutSource(scan, { kind: 'selectie', field: 'lezing' });
-    const mismatch = selectionMismatch(scan, early.stepIdsOut, early.result.project.id);
+    const stepIds = early.stepIds();
+    const mismatch = selectionMismatch(scan, stepIds, early.result.project.id);
     if (mismatch) return withoutSource(scan, { kind: 'selectie', field: mismatch });
     const grammar = ahead.grammar;
     const source = sourceFromScan({
       bytes, sha256: await sha256, schemaName: readFileSchemaName(ahead.text, grammar.literalStrings)!, scan,
-      stepIdsOut: early.stepIdsOut,
+      stepIds,
       unusedAssignmentKeysOut: foreignCount(scan) === 0 ? undefined : early.unusedAssignmentKeysOut,
       singleValidStep: scan.counts.V === 0 && ahead.utf8 && grammar.state === 'valid' && grammar.dataSections === 1,
     });
@@ -249,12 +256,12 @@ async function settleAfterOpen(
 }
 
 function sourceFromScan(read: {
-  bytes: Uint8Array; sha256: string; schemaName: string; scan: OpenedForeignScan; stepIdsOut: Readonly<Record<string, string>>;
+  bytes: Uint8Array; sha256: string; schemaName: string; scan: OpenedForeignScan; stepIds: Readonly<Record<string, string>>;
   unusedAssignmentKeysOut: Map<string, string[]> | undefined; singleValidStep: boolean;
 }): IfcSource {
   const { scan } = read;
   const stepIds: Record<string, number> = {};
-  for (const [key, id] of Object.entries(read.stepIdsOut)) stepIds[key] = Number(id);
+  for (const [key, id] of Object.entries(read.stepIds)) stepIds[key] = Number(id);
   const unusedKeys = read.unusedAssignmentKeysOut && unusedKeysFromRead(read.unusedAssignmentKeysOut);
   const foreignObjectCount = foreignCount(scan);
   return {

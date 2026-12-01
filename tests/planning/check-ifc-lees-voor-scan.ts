@@ -9,7 +9,7 @@ import { readerOptions, scanForeign, type ForeignScanResult } from '@/services/i
 import { withScanWorker, type ForeignScanWorker } from '@/services/ifc/foreign/foreignScanRunner';
 import { createForeignScanHandler, type ForeignScanWorkerRequest, type ForeignScanWorkerResponse } from '@/services/ifc/foreign/foreignScanHandler';
 import { readIFCWithXerReconstruction } from '@/services/ifc/ifcReadWithXer';
-import { ReaderScanFactsUnknown } from '@/services/ifc/ifcReader';
+import { ReaderScanFactsUnknown, type StepIdsOut } from '@/services/ifc/ifcReader';
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '../..');
 let passed = 0, failed = 0;
@@ -126,11 +126,11 @@ function firstDifference(a: unknown, b: unknown, path = ''): string {
 }
 
 async function referenceRead(text: string, scan: ForeignScanResult) {
-  const stepIdsOut: Record<string, string> = {};
+  const stepIdsOut: StepIdsOut = {};
   const unusedAssignmentKeysOut = new Map<string, string[]>();
   reseed(0x804);
   const result = await readIFCWithXerReconstruction(text, {}, { ...readerOptions(scan), stepIdsOut, unusedAssignmentKeysOut });
-  return { result, stepIdsOut, unusedAssignmentKeysOut };
+  return { result, stepIds: stepIdsOut.read?.(), unusedAssignmentKeysOut };
 }
 
 async function early(bytes: Uint8Array): Promise<{ text: string; early: ReadBeforeScan | undefined }> {
@@ -174,7 +174,7 @@ for (const path of files) {
   if (scan.counts.V === 0) {
     const reference = await referenceRead(text, scan);
     if (comparable(read.result) !== comparable(reference.result)) mismatches.push(`${name}: lezing ${firstDifference(JSON.parse(comparable(read.result)), JSON.parse(comparable(reference.result)))}`);
-    if (comparable([read.result, read.stepIdsOut]) !== comparable([reference.result, reference.stepIdsOut])) mismatches.push(`${name}: STEP-ids`);
+    if (comparable([read.result, read.stepIds()]) !== comparable([reference.result, reference.stepIds])) mismatches.push(`${name}: STEP-ids`);
     if (scan.counts.C + scan.counts.A > 0 && inOrder(read.unusedAssignmentKeysOut) !== inOrder(reference.unusedAssignmentKeysOut)) {
       mismatches.push(`${name}: ongebruikte sleutels`);
     }

@@ -80,6 +80,7 @@ import { largeForeignSourceNotice, withLargeForeignOpenNotice } from '@/state/la
 import { withSchedulingProfileNotice } from '../../schedulingProfileNotice';
 import { msProjectImportNotice } from '../../msProjectImportNotice';
 import { isTauri } from '@/utils/platform';
+import { nextFrame } from '@/utils/nextFrame';
 import type { Task } from '@/types/task';
 import type { Resource } from '@/types/resource';
 import type { Project } from '@/types/project';
@@ -721,6 +722,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       }, { begin: editing, finish: editing, label: 'IFC toepassen' });
       if (sourceScan) {
         const documentId = get().activeDocumentId;
+        nextFrame(() => setTimeout(() => sourceScan.pending.start(), 0));
         whenIdle(() => { void get().ifcSourceOf(documentId); });
       }
       if (parsed.ownIfcxPlanBytes && parsed.ifcxRead && !editing && opts.linkedOpen && !payload.minuteModelPending && !activation.signals.refreshed) {

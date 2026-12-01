@@ -25,7 +25,7 @@ import { ActivityCodeType, CustomFieldDef, CustomFieldValue } from '@/types/stru
 import { Baseline, BaselineTask, normalizeComparedBaselines, type ComparedBaselineIds } from '@/types/baseline';
 import { generateId } from '@/utils/id';
 import { formatInstant, localTodayIso } from '@/utils/dateUtils';
-import { ifcGuid, ifcGuid128, ifcObjectSeed } from './ifcWriter';
+import { ifcGuid, ifcGuid128, ifcObjectSeed, type IfcObjectKind } from './ifcWriter';
 import { IfcParseError } from './ifcErrors';
 import { decodeStepText } from './stepText';
 import { IFC_BUILDING_MODEL_TYPES } from './ifcBuildingModelTypes';
@@ -91,13 +91,19 @@ export interface IfcReadOptions {
   resolveXerArchiveReference?: (sha256: string) => Uint8Array | undefined;
   literalStepIds?: ReadonlySet<string>;
   planningTaskStepIds?: ReadonlySet<string>;
-  stepIdsOut?: Record<string, string>;
+  stepIdsOut?: StepIdsOut;
   unusedAssignmentKeysOut?: Map<string, string[]>;
   projectDataInSettings?: boolean;
   taskTimeReadingsOut?: Map<string, TaskTimeReading>;
   stepGrammarForContent?: StepFileGrammar;
   scanFactsOut?: { value?: ReaderScanFacts };
 }
+
+export interface StepIdsOut {
+  read?: () => Readonly<Record<string, string>>;
+}
+
+type StepLog = string[];
 
 export interface ReaderScanFacts {
   readonly literalStepIds: ReadonlySet<string>;
@@ -179,11 +185,13 @@ export function readIFC(
   for (const e of entities) {
     entityMap.set(e.id, e);
   }
+  let derivedOutside: Set<string> | undefined;
   if (options.scanFactsOut && derivedLiteral) {
-    const planningTaskStepIds = planningTaskStepIdsFromEntities(entities, entityMap);
-    if (!planningTaskStepIds) throw new ReaderScanFactsUnknown();
-    options.scanFactsOut.value = { literalStepIds: derivedLiteral, planningTaskStepIds };
-    options = { ...options, planningTaskStepIds, projectDataInSettings: false };
+    const planning = planningTaskStepIdsFromEntities(entities, entityMap);
+    if (!planning) throw new ReaderScanFactsUnknown();
+    options.scanFactsOut.value = { literalStepIds: derivedLiteral, planningTaskStepIds: planning.selected };
+    options = { ...options, planningTaskStepIds: planning.selected, projectDataInSettings: false };
+    derivedOutside = planning.outside;
   }
 
   const taskIdentityByStepId = extractTaskIdentityByStepId(entities, entityMap);
@@ -205,9 +213,9 @@ export function readIFC(
   const recordedSourceFormat = ownAuthored ? extractRecordedSourceFormat(entities, entityMap) : undefined;
   const recoveryForeignSource = ownAuthored ? extractRecoveryForeignSource(entities, entityMap) : undefined;
   const calendar = extractCalendar(entities, entityMap);
-  const baselineTaskStepIds = options.planningTaskStepIds
+  const baselineTaskStepIds = derivedOutside ?? (options.planningTaskStepIds
     ? tasksOutsideSelection(entities, options.planningTaskStepIds)
-    : collectBaselineTaskStepIds(entities);
+    : collectBaselineTaskStepIds(entities));
   const milestoneSlotDurations = options.taskTimeReadingsOut ? new Map<string, number>() : undefined;
   const { tasks, taskStepIdMap, taskTimeEntities, recordedFields, runningStatusIds } = extractTasks(
     entities, entityMap, baselineTaskStepIds, taskIdentityByStepId, calendar.hoursPerDay, milestoneSlotDurations,
@@ -216,7 +224,7 @@ export function readIFC(
     entities, entityMap, new Set(taskStepIdMap.keys()),
   );
   const guidLog: Record<string, string> = {};
-  const stepLog: Record<string, string> | undefined = options.stepIdsOut ? {} : undefined;
+  const stepLog: StepLog | undefined = options.stepIdsOut ? [] : undefined;
 
   extractNesting(entities, entityMap, tasks, taskStepIdMap);
   const { resources, resourceStepIdMap, resourceGuidMap } = extractResources(entities, entityMap, guidLog);
@@ -322,7 +330,7 @@ export function readIFC(
 
   const ifcGlobalIds = collectIfcGlobalIds(entities, entityMap, taskStepIdMap, project.id, guidLog);
   if (options.stepIdsOut && stepLog) {
-    Object.assign(options.stepIdsOut, collectIfcStepIds(entities, taskStepIdMap, resourceStepIdMap, project.id, calendar.id, stepLog));
+    options.stepIdsOut.read = stepIdsLater(entities, taskStepIdMap, resourceStepIdMap, project.id, calendar.id, stepLog);
   }
 
   const timeModel = propertySetsNamed(entities, PSET.Project)
@@ -383,7 +391,7 @@ function stableIdFromGuid(
   entity: StepEntity,
   usedIds: Set<string>,
   guidLog: Record<string, string>,
-  stepLog?: Record<string, string>,
+  stepLog?: StepLog,
 ): string {
   const guid = ifcSlotText(entity.args[0]);
   const base = guid ? `${prefix}-ifc-${guid}` : `${prefix}-ifc-step-${entity.id}`;
@@ -391,30 +399,35 @@ function stableIdFromGuid(
   for (let duplicate = 2; usedIds.has(id); duplicate++) id = `${base}-dup-${duplicate}`;
   usedIds.add(id);
   if (guid) guidLog[ifcObjectSeed(kind, id)] = guid;
-  if (stepLog) stepLog[ifcObjectSeed(kind, id)] = entity.id;
+  if (stepLog) stepLog.push(kind, id, entity.id);
   return id;
 }
 
-function collectIfcStepIds(
+function stepIdsLater(
   entities: StepEntity[],
   taskStepIdMap: ReadonlyMap<string, string>,
   resourceStepIdMap: ReadonlyMap<string, string>,
   projectId: string,
   projectCalendarId: string,
-  stepLog: Readonly<Record<string, string>>,
-): Record<string, string> {
-  const out: Record<string, string> = { ...stepLog };
-  for (const [stepId, taskId] of taskStepIdMap) out[ifcObjectSeed('task', taskId)] = stepId;
-  for (const [stepId, resourceId] of resourceStepIdMap) out[ifcObjectSeed('res', resourceId)] = stepId;
-  const calendar = entities.find(e => e.type === 'IFCWORKCALENDAR');
-  if (calendar) out[ifcObjectSeed('cal', projectCalendarId)] = calendar.id;
-  const proj = entities.find(e => e.type === 'IFCPROJECT');
-  if (proj) out[ifcObjectSeed('proj', projectId)] = proj.id;
-  const plan = entities.find(e => e.type === 'IFCWORKPLAN');
-  if (plan) out[ifcObjectSeed('wp', projectId)] = plan.id;
-  const schedule = entities.find(e => e.type === 'IFCWORKSCHEDULE' && !isBaselineWorkControl(e.args));
-  if (schedule) out[ifcObjectSeed('ws', projectId)] = schedule.id;
-  return out;
+  stepLog: Readonly<StepLog>,
+): () => Readonly<Record<string, string>> {
+  const calendar = entities.find(e => e.type === 'IFCWORKCALENDAR')?.id;
+  const proj = entities.find(e => e.type === 'IFCPROJECT')?.id;
+  const plan = entities.find(e => e.type === 'IFCWORKPLAN')?.id;
+  const schedule = entities.find(e => e.type === 'IFCWORKSCHEDULE' && !isBaselineWorkControl(e.args))?.id;
+  let made: Record<string, string> | undefined;
+  return () => {
+    if (made) return made;
+    const out: Record<string, string> = {};
+    for (let i = 0; i < stepLog.length; i += 3) out[ifcObjectSeed(stepLog[i] as IfcObjectKind, stepLog[i + 1])] = stepLog[i + 2];
+    for (const [stepId, taskId] of taskStepIdMap) out[ifcObjectSeed('task', taskId)] = stepId;
+    for (const [stepId, resourceId] of resourceStepIdMap) out[ifcObjectSeed('res', resourceId)] = stepId;
+    if (calendar) out[ifcObjectSeed('cal', projectCalendarId)] = calendar;
+    if (proj) out[ifcObjectSeed('proj', projectId)] = proj;
+    if (plan) out[ifcObjectSeed('wp', projectId)] = plan;
+    if (schedule) out[ifcObjectSeed('ws', projectId)] = schedule;
+    return (made = out);
+  };
 }
 
 function mappedResourceId(
@@ -1587,7 +1600,7 @@ function extractSequences(
   exactMinuteLags: ReadonlyMap<string, ExactMinutesRecord>,
   hoursPerDay: number,
   guidLog: Record<string, string>,
-  stepLog: Record<string, string> | undefined,
+  stepLog: StepLog | undefined,
   lagHoursPerDay: (predId: string, succId: string) => number,
 ): Sequence[] {
   const seqEntities = entities.filter(e => e.type === 'IFCRELSEQUENCE');
@@ -2619,7 +2632,7 @@ function extractCalendarLibrary(
   tasks: Task[],
   taskStepIdMap: Map<string, string>,
   guidLog: Record<string, string>,
-  stepLog?: Record<string, string>,
+  stepLog?: StepLog,
 ): { calendars: WorkCalendar[]; idByGuid: Map<string, string> } {
   const projectCalendarEntity = entities.find(e => e.type === 'IFCWORKCALENDAR');
   const usedIds = new Set<string>([DEFAULT_CALENDAR_ID]);
@@ -2891,12 +2904,14 @@ function literalStepIdsFromEntities(entities: readonly StepEntity[]): Set<string
     if (e.type === 'IFCAPPLICATION') {
       hasApplication = true;
       if (stripQuotes(e.args[3] || '') === 'OPS' && stripQuotes(e.args[1] || '') === OPS_LEGACY_LITERAL_APP_VERSION) return undefined;
-    } else if (e.type === 'IFCPROPERTYSET' && (e.args[2] ?? '').trim().startsWith("'OPS_")) opsPset = true;
+    } else if (!opsPset && e.type === 'IFCPROPERTYSET' && (e.args[2] ?? '').trim().startsWith("'OPS_")) opsPset = true;
   }
   return !hasApplication && opsPset ? new Set(entities.map(e => e.id)) : new Set();
 }
 
-function planningTaskStepIdsFromEntities(entities: readonly StepEntity[], entityMap: ReadonlyMap<string, StepEntity>): Set<string> | undefined {
+function planningTaskStepIdsFromEntities(
+  entities: readonly StepEntity[], entityMap: ReadonlyMap<string, StepEntity>,
+): { selected: Set<string>; outside: Set<string> } | undefined {
   const projectDataNames: ReadonlySet<string> = new Set([PROP.ProjectSettings.ProjectName, PROP.ProjectSettings.ProjectDescription]);
   const baseline = new Set<string>();
   const live: StepEntity[] = [];
@@ -2921,7 +2936,10 @@ function planningTaskStepIdsFromEntities(entities: readonly StepEntity[], entity
   const excluded = baseline.size > 0 && live.length > 0
     ? baselineTreeOutsideLive(entities, baseline, new Set(live.map(e => e.id)), live.some(ownOrigin))
     : new Set<string>();
-  return new Set(tasks.filter(id => !excluded.has(id)));
+  const selected = new Set<string>();
+  const outside = new Set<string>();
+  for (const id of tasks) (excluded.has(id) ? outside : selected).add(id);
+  return { selected, outside };
 }
 
 function tasksOutsideSelection(entities: StepEntity[], selected: ReadonlySet<string>): Set<string> {
