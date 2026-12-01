@@ -9,10 +9,10 @@ export interface StepEntity {
   id: string;
   type: string;
   args: string[];
-  raw: string;
+  raw?: string;
 }
 
-export type StepInstanceReader = (span: string) => StepEntity | undefined;
+export type StepInstanceReader = (span: string, includeRaw: boolean) => StepEntity | undefined;
 
 export class StepInstanceRecords {
   private readonly records: Uint32Array[] = [];
@@ -81,7 +81,7 @@ export class StepInstanceRecords {
     return args;
   }
 
-  take(text: string, read: StepInstanceReader): StepEntity[] {
+  take(text: string, read: StepInstanceReader, includeRaw: boolean): StepEntity[] {
     const entities = new Array<StepEntity>(this.count);
     const types = new Map<string, string>();
     let used = 0;
@@ -90,11 +90,9 @@ export class StepInstanceRecords {
       const block = this.records[blockIndex];
       const offset = (i & BLOCK_MASK) * RECORD_WIDTH;
       const start = block[offset];
-      const end = block[offset + 1];
-      const raw = text.slice(start, end);
       const firstArg = block[offset + 4];
       if (firstArg === 0) {
-        const entity = read(raw);
+        const entity = read(text.slice(start, block[offset + 1]), includeRaw);
         if (entity !== undefined) entities[used++] = entity;
         continue;
       }
@@ -104,12 +102,13 @@ export class StepInstanceRecords {
         type = rawType.toUpperCase();
         types.set(rawType, type);
       }
-      entities[used++] = {
+      const entity: StepEntity = {
         id: text.slice(start + 1, block[offset + 2]),
         type,
         args: this.argumentsFor(text, firstArg, block[offset + 5], block[offset + 6]),
-        raw,
       };
+      if (includeRaw) entity.raw = text.slice(start, block[offset + 1]);
+      entities[used++] = entity;
     }
     entities.length = used;
     return entities;

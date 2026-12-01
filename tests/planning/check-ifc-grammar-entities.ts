@@ -230,6 +230,12 @@ eq('de fuzz loopt meestal via de grammatica', viaGrammar > fuzzCount / 4, true);
 
 const shortFile = (records: string) => "ISO-10303-21;HEADER;FILE_DESCRIPTION(('x'),'2;1');"
   + "FILE_NAME('x','',$,$,$,$,$);FILE_SCHEMA(('IFC4'));ENDSEC;DATA;" + records + 'ENDSEC;END-ISO-10303-21;';
+const rawText = shortFile("#1=IFCTASK('tekst');#2=IFCTASK(/*commentaar*/'andere tekst');");
+const withoutRaw = stepEntitiesFromGrammar(rawText, readStepGrammar(rawText), false);
+eq('de leesroute bewaart geen ruwe instantie bij gewone en afwijkende records',
+  withoutRaw?.map(record => 'raw' in record), [false, false]);
+eq('de leesroute zonder ruwe instanties behoudt tekst, id en type', withoutRaw,
+  stepEntitiesFromClassicLoop(rawText, readStepGrammar(rawText), false));
 const compact = readStepGrammar(shortFile('#1=IFCREAL(1.0,$,*,#1);'.repeat(600_000)))['instanceRecords'];
 eq('600.000 gewone instanties behouden hun index', compact?.length, 600_000);
 eq('600.000 gewone instanties gebruiken hoogstens 26 MiB aan posities', (compact?.bytes ?? Infinity) <= 26 * 1024 * 1024, true);
@@ -244,7 +250,7 @@ const testRecords = [
   "#1=IFCTASK(ifcText('naam'),_T2(+3.0e-5),!A(#01),A-B(.T.));",
   "#1=IFCTASK(IFCTEXT('a,b)'),IFCTEXT('dubbel''citaat'),IFCTEXT(/*c*/'tekst'));",
   "#1=IFCTASK(IFCTEXT(''),IFCREAL(IFCNUMBER(1.)));",
-  "#1=IFCTASK(IFCREAL(1.)$);", "#1=IFCTASK(IFCREAL());",
+  "#1=IFCTASK(IFCREAL(1.)$);", "#1=IFCTASK(IFCREAL());", "#1=IFCTASK(IFCTEXT('a';,$);",
   "#1=IFCTASK('a''b','a\u0000b','a'\u007f'b','a\\\\b','a\\S\\'b','&é📅');",
   "#1=IFCTASK('a'\u0000,'b');", "#1=IFCTASK('onafgesloten", "#1=IFCTASK('\\S\\');",
   "#1=IFCTASK('a'/*opmerking*/,$);", "#1=IFCTASK(#1\u007f,$\u0001, * );",

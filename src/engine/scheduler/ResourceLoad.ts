@@ -231,7 +231,7 @@ export function computeResourceLoad(
   options: LoadOptions,
   onAssignmentLoad?: (assignment: ResourceAssignment, daily: { isos: readonly string[]; units: readonly number[] }) => void,
 ): ResourceLoadResult {
-  const load: Record<string, DailyLoad> = {};
+  const loadByResource = new Map<string, Map<string, number>>();
   const capacity: Record<string, DailyLoad> = {};
   const overallocatedDays: Record<string, string[]> = {};
   const overallocatedReasons: Record<string, Record<string, OverallocationReason>> = {};
@@ -260,12 +260,15 @@ export function computeResourceLoad(
     if (days.length === 0) continue;
     onAssignmentLoad?.(a, daily);
 
-    if (!load[a.resourceId]) load[a.resourceId] = {};
-    const bucket = load[a.resourceId];
+    let bucket = loadByResource.get(a.resourceId);
+    if (!bucket) {
+      bucket = new Map();
+      loadByResource.set(a.resourceId, bucket);
+    }
     let units = 0;
     for (let i = 0; i < days.length && i < workDayIsos.length; i++) {
       const iso = workDayIsos[i];
-      bucket[iso] = (bucket[iso] ?? 0) + days[i];
+      bucket.set(iso, (bucket.get(iso) ?? 0) + days[i]);
       units += days[i];
     }
     const work = placed ? assignmentPlacementWork(days, placed.days, contour, taskEngine.hoursPerDay * 60) : units;
@@ -274,7 +277,7 @@ export function computeResourceLoad(
 
   const workDaysByCalendar = new Map<WorkCalendar, { engine: CalendarEngine; days: Map<string, boolean> }>();
   for (const resource of resources) {
-    const bucket = load[resource.id];
+    const bucket = loadByResource.get(resource.id);
     if (!bucket) continue;
 
     const calendar = resolveCalendar(resource.calendarId, resourceCalendars, projectCalendar);
@@ -288,7 +291,7 @@ export function computeResourceLoad(
     capacity[resource.id] = dailyCapacity;
     const nonWorkingDays = new Set<string>();
     nonWorkingDaysByResource[resource.id] = nonWorkingDays;
-    for (const iso of Object.keys(bucket)) {
+    for (const iso of bucket.keys()) {
       let workDay = cached.days.get(iso);
       if (workDay === undefined) {
         workDay = cached.engine.isWorkDay(parseDate(iso));
@@ -299,14 +302,13 @@ export function computeResourceLoad(
     }
   }
 
-  for (const resId of Object.keys(load)) {
-    const bucket = load[resId];
+  for (const [resId, bucket] of loadByResource) {
     const cap = capacity[resId] ?? {};
     const nonWorkingDays = nonWorkingDaysByResource[resId];
     const flagged: string[] = [];
     const reasons: Record<string, OverallocationReason> = {};
-    for (const iso of Object.keys(bucket)) {
-      if (exceedsCapacity(bucket[iso], cap[iso] ?? 0)) {
+    for (const [iso, units] of bucket) {
+      if (exceedsCapacity(units, cap[iso] ?? 0)) {
         flagged.push(iso);
         reasons[iso] = nonWorkingDays?.has(iso) ? 'non-working-day' : 'over-capacity';
       }
@@ -317,6 +319,7 @@ export function computeResourceLoad(
     }
   }
 
+  const load = Object.fromEntries(Array.from(loadByResource, ([id, bucket]) => [id, Object.fromEntries(bucket)]));
   return { load, capacity, overallocatedDays, overallocatedReasons, hours };
 }
 

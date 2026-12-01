@@ -338,7 +338,7 @@ function collectIfcGlobalIds(
   projectId: string,
   guidLog: Record<string, string>,
 ): Record<string, string> | undefined {
-  const out: Record<string, string> = { ...guidLog };
+  const out = guidLog;
   for (const [stepId, taskId] of taskStepIdMap) {
     const guid = ifcSlotText(entityMap.get(stepId)?.args[TASK_SLOT.globalId]);
     if (guid) out[ifcObjectSeed('task', taskId)] = guid;
@@ -805,7 +805,7 @@ function stripStepComments(text: string, literalStrings: boolean): string {
   return out + text.slice(copiedFrom);
 }
 
-function readEntity(text: string, at: number, out: StepEntity[], literalStrings: boolean): number {
+function readEntity(text: string, at: number, out: StepEntity[], literalStrings: boolean, includeRaw: boolean): number {
   const n = text.length;
   let i = at + 1;
   const idStart = i;
@@ -848,12 +848,13 @@ function readEntity(text: string, at: number, out: StepEntity[], literalStrings:
   if (text.charCodeAt(i) !== CH_SEMI) return -1;
   i++;
 
-  out.push({
+  const entity: StepEntity = {
     id,
     type: type.toUpperCase(),
     args: splitArgs(text.slice(argsStart, argsEnd), literalStrings),
-    raw: text.slice(at, i),
-  });
+  };
+  if (includeRaw) entity.raw = text.slice(at, i);
+  out.push(entity);
   return i;
 }
 
@@ -871,9 +872,9 @@ export function readStepGrammar(content: string, mode?: StepGrammarRunMode): Ste
   }, mode);
 }
 
-function readInstanceLikeClassicLoop(span: string): StepEntity | undefined {
+function readInstanceLikeClassicLoop(span: string, includeRaw: boolean): StepEntity | undefined {
   const out: StepEntity[] = [];
-  readEntity(stripStepComments(span, false), 0, out, false);
+  readEntity(stripStepComments(span, false), 0, out, false, includeRaw);
   return out[0];
 }
 
@@ -881,17 +882,17 @@ function isClassicDataEnd(content: string, keywordAt: number, semicolonAt: numbe
   return stripStepComments(content.slice(keywordAt, semicolonAt + 1), false) === CLASSIC_DATA_END;
 }
 
-export function stepEntitiesFromGrammar(content: string, grammar: StepFileGrammar): StepEntity[] | undefined {
+export function stepEntitiesFromGrammar(content: string, grammar: StepFileGrammar, includeRaw = true): StepEntity[] | undefined {
   if (!grammar.readsInstances || grammar.source !== content) return undefined;
-  return grammar.takeInstances();
+  return grammar.takeInstances(includeRaw);
 }
 
-export function stepEntitiesFromClassicLoop(content: string, grammar: StepFileGrammar): StepEntity[] {
-  return parseSTEPClassic(content, grammar.failed || grammar.literalStrings);
+export function stepEntitiesFromClassicLoop(content: string, grammar: StepFileGrammar, includeRaw = true): StepEntity[] {
+  return parseSTEPClassic(content, grammar.failed || grammar.literalStrings, includeRaw);
 }
 
 function parseSTEP(content: string, grammar: StepFileGrammar): StepEntity[] {
-  return stepEntitiesFromGrammar(content, grammar) ?? stepEntitiesFromClassicLoop(content, grammar);
+  return stepEntitiesFromGrammar(content, grammar, false) ?? stepEntitiesFromClassicLoop(content, grammar, false);
 }
 
 function noDataSection(): IfcParseError {
@@ -901,7 +902,7 @@ function noDataSection(): IfcParseError {
   );
 }
 
-function parseSTEPClassic(content: string, literalStrings: boolean): StepEntity[] {
+function parseSTEPClassic(content: string, literalStrings: boolean, includeRaw: boolean): StepEntity[] {
   const entities: StepEntity[] = [];
   const dataAt = indexOfDataSection(content, literalStrings);
   if (dataAt < 0) throw noDataSection();
@@ -912,7 +913,7 @@ function parseSTEPClassic(content: string, literalStrings: boolean): StepEntity[
     const c = clean.charCodeAt(i);
     if (c === CH_QUOTE) { i = skipQuotedOrComment(clean, i, literalStrings); continue; }
     if (c === CH_HASH) {
-      const next = readEntity(clean, i, entities, literalStrings);
+      const next = readEntity(clean, i, entities, literalStrings, includeRaw);
       i = next > 0 ? next : i + 1;
       continue;
     }

@@ -889,11 +889,11 @@ export class StepFileGrammar {
     }
   }
 
-  takeInstances(): StepEntity[] | undefined {
+  takeInstances(includeRaw: boolean): StepEntity[] | undefined {
     if (this.result !== 'valid') return undefined;
     const records = this.instanceRecords;
     this.stopCollecting();
-    return this.recording === undefined ? undefined : records?.take(this.text, this.recording.read);
+    return this.recording === undefined ? undefined : records?.take(this.text, this.recording.read, includeRaw);
   }
 
   releaseInstances(): void {
