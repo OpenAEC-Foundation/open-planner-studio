@@ -94,7 +94,7 @@ same('durationMeasure = de maat van de tabel', durationMeasure(byId(uur)), taskM
 
 const root = resolvePath(fileURLToPath(new URL('.', import.meta.url)), '../../src');
 const spec = readFileSync(resolvePath(root, 'components', 'panels', 'reports', 'useTableReportSpec.tsx'), 'utf8');
-same('kolom Rest: de rest in de maat van de taak', /key: 'remaining',[^\n]*text: r => dd\.remaining\(r\.remaining\)/.test(spec), true);
+same('kolom Rest: de rest met de werktijd per dag van de rij, volgens de Duurweergave (#1288)', /key: 'remaining',[^\n]*text: r => dd\.remaining\(r\.remaining, r\.hoursPerDay\)/.test(spec), true);
 same('kolom Duur (WBS): de duur in haar maat, een verzamelrij in werkdagen',
   /key: 'duration',[^\n]*text: r => \(r\.duration \? dd\.duration\(r\.duration, r\.hoursPerDay\) : dd\.workDays\(r\.durationDays\)\)/.test(spec), true);
 same('Duurweergave volgt het profiel (B9: OPS altijd de eigen maat)', /useEffectiveDurationDisplay\(\)/.test(spec), true);

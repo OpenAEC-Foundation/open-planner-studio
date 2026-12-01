@@ -16,10 +16,10 @@ export function TaskDependentsSection({ taskId }: { taskId: string }) {
     const result = s.ui.dependentProjects.find(r => r.documentId === s.activeDocumentId);
     return result && result.projectId === s.project.id ? result.links : undefined;
   });
+  const lagShown = useLagShown();
   const own = links?.filter(l => l.ownTaskId === taskId) ?? [];
   if (own.length === 0) return null;
   const hourSuffix = parseableHourSuffix(tCommon('duration.suffixHour'));
-  const lagShown = useLagShown();
   return (
     <>
       <div className="h-px" style={{ background: 'var(--theme-border-light)' }} />
