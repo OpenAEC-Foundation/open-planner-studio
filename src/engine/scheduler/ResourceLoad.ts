@@ -234,7 +234,7 @@ export function computeResourceLoad(
   options: LoadOptions,
   onAssignmentLoad?: (assignment: ResourceAssignment, daily: { isos: readonly string[]; units: readonly number[] }) => void,
 ): ResourceLoadResult {
-  const loadByResource = new Map<string, Map<string, number>>();
+  const load: Record<string, DailyLoad> = {};
   const capacity: Record<string, DailyLoad> = {};
   const overallocatedDays: Record<string, string[]> = {};
   const overallocatedReasons: Record<string, Record<string, OverallocationReason>> = {};
@@ -263,20 +263,18 @@ export function computeResourceLoad(
     const taskEngine = engineForTask(task);
     const contour = contourOf(task, a);
     const placed = placedOf(task, taskEngine, lastAssignmentByTask.get(task.id) !== index);
-    const daily = assignmentDaily(task, a, taskEngine, contour, placed);
-    const { isos: workDayIsos, units: days } = daily;
+    const slots = placed === null ? dayslotLoad(task, a, taskEngine, contour) : undefined;
+    const days = placed === null ? slots!.units : assignmentLoadOnPlacement(task, a, placed.days, taskEngine, contour);
     if (days.length === 0) continue;
-    onAssignmentLoad?.(a, daily);
+    const workDayIsos = slots?.isos ?? (onAssignmentLoad && placed!.days.map(day => day.iso));
+    if (workDayIsos) onAssignmentLoad?.(a, { isos: workDayIsos, units: days });
 
-    let bucket = loadByResource.get(a.resourceId);
-    if (!bucket) {
-      bucket = new Map();
-      loadByResource.set(a.resourceId, bucket);
-    }
+    const bucket = load[a.resourceId] ??= {};
+    const dayCount = workDayIsos?.length ?? placed!.days.length;
     let units = 0;
-    for (let i = 0; i < days.length && i < workDayIsos.length; i++) {
-      const iso = workDayIsos[i];
-      bucket.set(iso, (bucket.get(iso) ?? 0) + days[i]);
+    for (let i = 0; i < days.length && i < dayCount; i++) {
+      const iso = workDayIsos ? workDayIsos[i] : placed!.days[i].iso;
+      bucket[iso] = (bucket[iso] ?? 0) + days[i];
       units += days[i];
     }
     const work = placed ? assignmentPlacementWork(days, placed.days, contour, taskEngine.hoursPerDay * 60) : units;
@@ -285,7 +283,7 @@ export function computeResourceLoad(
 
   const workDaysByCalendar = new Map<WorkCalendar, { engine: CalendarEngine; days: Map<string, boolean> }>();
   for (const resource of resources) {
-    const bucket = loadByResource.get(resource.id);
+    const bucket = load[resource.id];
     if (!bucket) continue;
 
     const calendar = resolveCalendar(resource.calendarId, resourceCalendars, projectCalendar);
@@ -299,7 +297,7 @@ export function computeResourceLoad(
     capacity[resource.id] = dailyCapacity;
     const nonWorkingDays = new Set<string>();
     nonWorkingDaysByResource[resource.id] = nonWorkingDays;
-    for (const iso of bucket.keys()) {
+    for (const iso of Object.keys(bucket)) {
       let workDay = cached.days.get(iso);
       if (workDay === undefined) {
         workDay = cached.engine.isWorkDay(parseDate(iso));
@@ -310,13 +308,14 @@ export function computeResourceLoad(
     }
   }
 
-  for (const [resId, bucket] of loadByResource) {
+  for (const resId of Object.keys(load)) {
+    const bucket = load[resId];
     const cap = capacity[resId] ?? {};
     const nonWorkingDays = nonWorkingDaysByResource[resId];
     const flagged: string[] = [];
     const reasons: Record<string, OverallocationReason> = {};
-    for (const [iso, units] of bucket) {
-      if (exceedsCapacity(units, cap[iso] ?? 0)) {
+    for (const iso of Object.keys(bucket)) {
+      if (exceedsCapacity(bucket[iso], cap[iso] ?? 0)) {
         flagged.push(iso);
         reasons[iso] = nonWorkingDays?.has(iso) ? 'non-working-day' : 'over-capacity';
       }
@@ -327,7 +326,6 @@ export function computeResourceLoad(
     }
   }
 
-  const load = Object.fromEntries(Array.from(loadByResource, ([id, bucket]) => [id, Object.fromEntries(bucket)]));
   return { load, capacity, overallocatedDays, overallocatedReasons, hours };
 }
 

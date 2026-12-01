@@ -24,9 +24,6 @@ jobs:
       TZ: Europe/Amsterdam
       NODE_OPTIONS: --max-old-space-size=6144
       PERF_BASE: ed2f919c5020cba99cf2b0c0a349e85276fe656d
-      PERF_MAIN: f9a12f8a282bbd3b51b5a0aba2ff5c98148ba41a
-      PERF_GRAMMAR: e328e6cc4e0c4f37a28391b95389fdec73ad316a
-      PERF_OTHER: 183359fa6dd1b5465d8c8190ddab1727f2b4d615
       PERF_DRIVER: 1cb805ed914427d53ea5aeaa112f1a6a5422fcdf
       BISECT_SIZES: ${{ matrix.omvang == 'groot' && '20000,50000' || '1000,5000,10000' }}
       PERF_GROOT: ${{ matrix.omvang == 'groot' && '1' || '0' }}
@@ -53,26 +50,14 @@ jobs:
         run: |
           set -eu
           mkdir -p builds evidence
-          for sha in "$PERF_OTHER" "$PERF_DRIVER"; do
-            git -C self cat-file -e "$sha^{commit}" || git -C self fetch origin "$sha"
-          done
+          git -C self cat-file -e "$PERF_DRIVER^{commit}" || git -C self fetch origin "$PERF_DRIVER"
           git -C self show "$PERF_DRIVER:scripts/measure-bisect-804.py" > "$RUNNER_TEMP/measure-bisect-804.py"
-          for label in base main pr1452 pr1452-plus1490 kandidaat; do
-            case "$label" in
-              base) sha="$PERF_BASE" ;;
-              main) sha="$PERF_MAIN" ;;
-              pr1452|pr1452-plus1490) sha="$PERF_GRAMMAR" ;;
-              kandidaat) sha="$GITHUB_SHA" ;;
-            esac
+          for label in base kandidaat; do
+            sha="$PERF_BASE"
+            if [ "$label" = kandidaat ]; then sha="$GITHUB_SHA"; fi
             git -C self worktree add --detach "$GITHUB_WORKSPACE/builds/$label" "$sha"
             tree=$(git -C self rev-parse "$sha^{tree}")
-            if [ "$label" = pr1452-plus1490 ]; then
-              tree=$(git -C self merge-tree --write-tree "$sha" "$PERF_OTHER")
-              git -C "builds/$label" read-tree -u --reset "$tree"
-              printf '%s %s + %s = %s\n' "$label" "$sha" "$PERF_OTHER" "$tree" >> evidence/revisies.txt
-            else
-              printf '%s %s = %s\n' "$label" "$sha" "$tree" >> evidence/revisies.txt
-            fi
+            printf '%s %s = %s\n' "$label" "$sha" "$tree" >> evidence/revisies.txt
             (cd "builds/$label" && npm ci && npx --no-install vite build --logLevel warn)
           done
           cat evidence/revisies.txt
@@ -94,8 +79,7 @@ jobs:
             sed -i 's/f5,level,autosave,saveAs,recovery/f5,level,interaction,save,autosave,saveAs,recovery/; s/"95"/"150"/; s/"275"/"360"/' "$RUNNER_TEMP/measure-bisect-804.py"
           fi
           python3 "$RUNNER_TEMP/measure-bisect-804.py" harness evidence "$RUNNER_TEMP/bisect-804" \
-            base=builds/base main=builds/main pr1452=builds/pr1452 \
-            pr1452-plus1490=builds/pr1452-plus1490 kandidaat=builds/kandidaat
+            base=builds/base kandidaat=builds/kandidaat
       - uses: actions/upload-artifact@v4
         if: always()
         with:
