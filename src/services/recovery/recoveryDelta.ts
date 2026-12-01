@@ -11,6 +11,7 @@ import {
 } from './recoveryStore';
 import { decodeXerSourceArchive } from '@/services/xerSourceArchive';
 import type { RecoverySnapshot } from './recoverySnapshotInput';
+import { recoveryPlanForReplacement } from './recoveryPendingSource';
 import { hasSharedGlobalIds, type RecoverySnapshotIdentities } from './recoveryIdentity';
 
 export interface RecoverySourceDocument extends RecoveryDocMetadata {
@@ -145,7 +146,8 @@ export class RecoveryDeltaTracker {
       if (!this.cachedSnapshot(document)) {
         const tracked = tracksIdentities(document);
         try {
-          const snapshot = snapshotOf(await serialize(document.source, tracked), tracked);
+          const prepared = recoveryPlanForReplacement(document.id, document.source);
+          const snapshot = snapshotOf(prepared ?? await serialize(document.source, tracked), tracked);
           this.serialized.set(document.id, { source: comparisonSource(document.source), ...snapshot });
         } catch (error) {
           if (!(error instanceof IfcCalendarTimePrecisionError)) throw error;

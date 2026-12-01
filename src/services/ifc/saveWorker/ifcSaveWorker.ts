@@ -141,7 +141,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   const startedTransports = new WeakSet<SaveTransport>();
   const queue = createSerialQueue();
   const readyRenames = new WeakMap<IfcSource, { readonly document: string; readonly generation: number }>();
-  let preparingRename: { document: string; transport?: SaveTransport } | undefined;
+  let preparingRename: { document: string; source: IfcSource; transport?: SaveTransport } | undefined;
   let preparations: WeakMap<IfcSource, CachedPreparation> | undefined;
   let preparationTransports: Set<SaveTransport> | undefined;
 
@@ -264,7 +264,8 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   };
 
   const compute: IfcOutputCompute = (job, stop, document) => {
-    if (!stop?.aborted) stopRenamePreparation();
+    if (!stop?.aborted && preparingRename && (job.kind !== 'merge' || !job.checkRename
+      || preparingRename.document !== document || preparingRename.source !== job.source)) stopRenamePreparation();
     return queue.run(async () => {
       if (disposed) throw disposedError();
       if (stop?.aborted) throw stop.reason;
@@ -357,7 +358,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
 
   const prepareRename: NonNullable<IfcSaveWorker['prepareRename']> = (document, source) => {
     if (disposed || queue.isBusy()) return Promise.resolve(false);
-    const pending: NonNullable<typeof preparingRename> = { document };
+    const pending: NonNullable<typeof preparingRename> = { document, source };
     preparingRename = pending;
     return queue.run(async () => {
       try {

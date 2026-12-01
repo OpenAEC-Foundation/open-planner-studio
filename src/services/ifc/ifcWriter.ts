@@ -23,6 +23,7 @@ import {
 import { effectiveWorkTimeBands } from '@/utils/effectiveWorkTime';
 import type { ImportResult, RecordedSourceFormat } from '@/services/importTypes';
 import type { ForeignSourceRecord } from './foreign/foreignSourceMark';
+import { writeRecoveryMarker } from './ifcRecoveryMarker';
 import { assignmentKeyName, unusedAssignmentKeyNames, type UnusedAssignmentKey } from './assignmentKeys';
 import {
   IFC_TIME_ANCHOR, FIELD_MEASURE, RESOURCE_TYPE_TO_IFC,
@@ -364,19 +365,8 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
   }
   writeXerSourceArchive(ctx, ownerHistId, xerSourceArchive, xer?.sourceProjectId ?? xerSourceProjectId, xerSourceArchiveStorage);
   if (recoveryForeignSource) {
-    const props = [
-      addLine(ctx, '_recovery_foreign_sha', `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.RecoveryForeignSource.Sha256)},$,IFCTEXT(${ifcStr(recoveryForeignSource.sha256)}),$)`),
-      addLine(ctx, '_recovery_foreign_len', `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.RecoveryForeignSource.ByteLength)},$,IFCINTEGER(${recoveryForeignSource.byteLength}),$)`),
-    ];
-    const target = recoveryForeignSource.target;
-    if (target?.filePath) {
-      props.push(addLine(ctx, '_recovery_foreign_path', `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.RecoveryForeignSource.SourcePath)},$,IFCTEXT(${ifcStr(target.filePath)}),$)`));
-    }
-    if (target?.siteFileId) {
-      props.push(addLine(ctx, '_recovery_foreign_site', `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.RecoveryForeignSource.SourceSiteFileId)},$,IFCTEXT(${ifcStr(target.siteFileId)}),$)`));
-    }
-    const pset = addLine(ctx, '_recovery_foreign_pset', `IFCPROPERTYSET(${ifcStr(guidOf(ctx, 'recovery_foreign'))},#${ownerHistId},${ifcStr(PSET.RecoveryForeignSource)},$,(${props.map(p => `#${p}`).join(',')}))`);
-    addLine(ctx, '_recovery_foreign_rel', `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, 'recovery_foreign_rel'))},#${ownerHistId},$,$,(${ref(ctx, '_project')}),#${pset})`);
+    writeRecoveryMarker((seed, body) => addLine(ctx, seed, body), seed => guidOf(ctx, seed),
+      ownerHistId, ref(ctx, '_project'), recoveryForeignSource);
   }
 
   const effCalByTask = effectiveCalendarByTask(tasks, calendar, resourceCalendars);

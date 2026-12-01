@@ -312,6 +312,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     try {
       const result = await replaceOwnHandleWithRecovery({
         documentId, ref, prepared, source: state.ifcSource!.bytes,
+        ...(prepared.recoveryPlan ? { recovery: { input: state, candidate: prepared } } : {}),
         stopBeforeWrite: () => refuseChangedDocumentWrite(state, write),
         refuseBeforePlace: () => refuseChangedDocumentWrite(state, write),
         commit: () => { committed = commitSavedDocument(snapshotContent(state), state, undefined, prepared, false, null, localTargetName(ref)); },
@@ -339,6 +340,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     try {
       const result = await replaceOwnPathWithRecovery({
         documentId, path: ref.path, prepared,
+        ...(prepared.recoveryPlan ? { recovery: { input: state, candidate: prepared } } : {}),
         source: { bytes: state.ifcSource!.bytes, sha256: state.ifcSource!.sha256 },
         stopBeforeWrite: () => documentTargetCheck(state, write, true)(ref),
         refuseBeforePlace: () => refuseChangedDocumentWrite(state, write),
