@@ -408,7 +408,7 @@ export function createFileAutoSaveController(deps: {
     const state = getState();
     const candidates: ActualAutoSaveCandidate[] = [];
     for (const { id, payload } of state.getOpenDocumentPayloads()) {
-      if (sourceScanPending(state, id) || modelDocument(state, payload)) continue;
+      if (modelDocument(state, payload)) continue;
       // #804 fase 1a: een document met een vreemd deel schrijft niet naar het bestand (de writer laat het model
       // nog weg). Crashherstel loopt door. Stap 8: behalve met de flag aan en de bron aanwezig (`listModels`).
       const foreignBlocked = ifcSaveBlocked(payload);
@@ -438,7 +438,7 @@ export function createFileAutoSaveController(deps: {
     const state = getState();
     const candidates: ActualAutoSaveCandidate[] = [];
     for (const { id, payload } of state.getOpenDocumentPayloads()) {
-      if (sourceScanPending(state, id) || !modelDocument(state, payload)) continue;
+      if (!modelDocument(state, payload)) continue;
       candidates.push({ id, content: documentContentOf(state, id)!.content, enabled: takesPart(id, payload) && rhythm.isDue(id),
         dirty: payload.isDirty, ref: autoSaveRef(payload), source: payload });
     }

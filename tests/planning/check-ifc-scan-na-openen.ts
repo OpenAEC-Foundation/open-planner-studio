@@ -22,6 +22,10 @@ let passed = 0, failed = 0;
 function check(name: string, ok: boolean, detail = '') {
   if (ok) { passed++; console.log(`OK  ${name}`); } else { failed++; console.error(`XX  ${name}${detail ? `: ${detail}` : ''}`); }
 }
+const watchdog = setTimeout(() => {
+  console.error('XX  de check hangt: na 60 s nog niet klaar, een afnemer wacht op een scan die nooit komt');
+  process.exit(1);
+}, 60_000);
 
 const FOREIGN = new Uint8Array(readFileSync(join(repo, 'tests/fixtures/ifc-project-owner/vreemde-eerste-eigenaar.ifc')));
 const FOREIGN_MARK = 'Auteur van ander programma';
@@ -32,6 +36,7 @@ interface Box { bytes: Uint8Array | null }
 class Handle {
   readonly kind = 'file';
   writes = 0;
+  writeGate: Promise<void> | null = null;
   constructor(readonly name: string, readonly box: Box) {}
   async isSameEntry(other: unknown) { return other instanceof Handle && other.box === this.box; }
   async queryPermission() { return 'granted' as PermissionState; }
@@ -41,6 +46,7 @@ class Handle {
     return new File([new Uint8Array(this.box.bytes).buffer], this.name);
   }
   async createWritable() {
+    await this.writeGate;
     const parts: Uint8Array[] = [];
     return {
       write: async (part: Uint8Array | string | Blob) => {
@@ -328,6 +334,35 @@ for (const action of ['Opslaan als', 'Exporteren'] as const) {
   } finally { fileToolDeps.getFs = oldFs; }
 }
 
+{
+  const { store, handle: plain } = await opened(PLAIN, 'eigen-tijdens-ronde.ifc');
+  await releaseScans();
+  await untilAllSourcesSettled(store.getState);
+  rename(store, 'Eigen bestand in de ronde');
+  store.getState().setAutoSaveToFile(true);
+  let openWrite: () => void = () => {};
+  plain.writeGate = new Promise(resolve => { openWrite = resolve; });
+  const autoSave = createFileAutoSaveController({ getState: store.getState, enabled: () => true });
+  const firstRound = autoSave.flush();
+  await pause();
+  const secondRound = autoSave.flush();
+  const foreign = new Handle('vreemd-tijdens-ronde.ifc', { bytes: FOREIGN });
+  await openIn(store, foreign, { kind: 'handle', handle: foreign as unknown as FileSystemFileHandle });
+  rename(store, 'Vreemd bestand in de ronde');
+  store.getState().setAutoSaveToFile(true);
+  openWrite();
+  await firstRound;
+  await secondRound;
+  check('een document dat tijdens een lopende ronde opent, schrijft die ronde niet zolang de scan loopt',
+    sourceScanPending(store.getState()) && foreign.writes === 0 && text(foreign.box.bytes) === text(FOREIGN) && plain.writes === 1,
+    `vreemd ${foreign.writes} keer, eigen ${plain.writes} keer geschreven`);
+  await releaseScans();
+  await autoSave.flush();
+  check('na de scan houdt wat Automatisch opslaan schrijft het vreemde deel',
+    foreign.writes === 0 || text(foreign.box.bytes).includes(FOREIGN_MARK), `${foreign.writes} keer geschreven`);
+}
+
+clearTimeout(watchdog);
 delete g.Worker;
 console.log(`Scan na openen: ${passed} geslaagd, ${failed} mislukt.`);
 if (failed) process.exitCode = 1;
