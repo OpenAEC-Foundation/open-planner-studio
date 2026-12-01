@@ -20,7 +20,7 @@ import { orphanRowsWithoutId } from '@/services/ifc/foreign/sourceForm';
 import { skipQuotedOrComment, splitStepArgs, type StepIndex } from '@/services/ifc/foreign/stepScanner';
 import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
 import { projectIfcSchema } from '@/types/project';
-import { classify, selectPlanning } from '@/services/ifc/foreign/classify';
+import { classify } from '@/services/ifc/foreign/classify';
 import { goneStepIds } from '@/services/ifc/foreign/changeList';
 import { PROP, ifcJson, ifcStr } from '@/services/ifc/ifcPsets';
 import { decodeStepText } from '@/services/ifc/stepText';
@@ -1040,7 +1040,6 @@ export interface BindingContext {
   readonly index: StepIndex;
   readonly ids: readonly string[];
   readonly klassen: Uint8Array;
-  readonly domein: Uint8Array;
   readonly memo: Map<number, Binding[]>;
 }
 
@@ -1055,13 +1054,12 @@ function inkomend(c: BindingContext, r: number): { readonly bron: number; readon
 }
 
 function deelnemers(c: BindingContext, q: number): Binding[] {
-  const plekken: number[] = [];
+  const uit: Binding[] = [];
   for (let m = c.index.outStart(q); m < c.index.outEnd(q); m++) {
     const t = c.index.outTarget(m);
-    if (t >= 0 && rootGlobalId(c.index, t) !== '') plekken.push(m);
+    if (t >= 0 && rootGlobalId(c.index, t) !== '') uit.push({ sleutel: `${c.index.outArg(m)}:${c.ids[t]}`, pad: [t] });
   }
-  if (plekken.every(m => c.domein[c.index.outTarget(m)] === 1)) return [];
-  return plekken.map(m => ({ sleutel: `${c.index.outArg(m)}:${c.ids[c.index.outTarget(m)]}`, pad: [c.index.outTarget(m)] }));
+  return uit;
 }
 
 function ankerBindingen(c: BindingContext, r: number, boven: readonly { readonly bron: number; readonly arg: number }[]): Binding[] {
@@ -1258,10 +1256,8 @@ export function oraakel2(bron: BronKern, uitvoer: Uint8Array, verdween: Readonly
   const aangehecht: string[] = [];
   const bronIds = stepIdentiteiten(bron.bytes, si);
   const uitIds = stepIdentiteiten(uitvoer, oi);
-  const bekendInBron = new Set(bronIds);
   const dood = gewisteSluiting(si, classes, verdween);
   const magWeg = (r: number) => dood[r] === 1 || regel.vervallen.has(Number(si.id(r)));
-  const isNieuw = (r: number) => !bekendInBron.has(uitIds[r]) && oc.classes[r] === 1;
   const bronRijen = new Map<string, number[]>();
   for (let r = 0; r < si.count; r++) if (si.isEntity(r)) bronRijen.set(bronIds[r], [...(bronRijen.get(bronIds[r]) ?? []), r]);
   const afgekapt = (r: number) => oi.inStart(r) === oi.inEnd(r) && (bronRijen.get(uitIds[r]) ?? []).some(s => {
@@ -1271,9 +1267,9 @@ export function oraakel2(bron: BronKern, uitvoer: Uint8Array, verdween: Readonly
   });
   const vertrokVan = (rel: number, lid: number) => vertrek.mag.get(Number(si.id(rel)))?.has(Number(si.id(lid))) === true;
   const verklaardVerlies = (pad: readonly number[]) => pad.some(magWeg) || pad.some((r, n) => n > 0 && (vertrokVan(r, pad[n - 1]) || vertrokVan(pad[n - 1], r)));
-  const verklaardErbij = (pad: readonly number[]) => pad.some(r => isNieuw(r) || afgekapt(r));
-  const bronContext: BindingContext = { index: si, ids: bronIds, klassen: classes, domein: selectPlanning(si).inD, memo: new Map() };
-  const uitContext: BindingContext = { index: oi, ids: uitIds, klassen: oc.classes, domein: oc.selection.inD, memo: new Map() };
+  const verklaardErbij = (pad: readonly number[]) => pad.some(afgekapt);
+  const bronContext: BindingContext = { index: si, ids: bronIds, klassen: classes, memo: new Map() };
+  const uitContext: BindingContext = { index: oi, ids: uitIds, klassen: oc.classes, memo: new Map() };
   for (let i = 0; i < si.count; i++) {
     if (!si.isEntity(i) || classes[i] < 2 || regel.vervallen.has(Number(si.id(i)))) continue;
     const j = outPerId.get(si.id(i));

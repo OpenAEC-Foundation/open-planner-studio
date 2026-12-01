@@ -49,28 +49,24 @@ jobs:
           elif n == '2':
               mut('kern.ts', "    if (rootGlobalId(c.index, r) !== '' || boven.length === 0) {", '    if (boven.length === 0) {')
           elif n == '3':
-              mut('kern.ts', '  if (plekken.every(m => c.domein[c.index.outTarget(m)] === 1)) return [];', '  if (plekken.length >= 0) return [];')
+              mut('kern.ts', "    if (t >= 0 && rootGlobalId(c.index, t) !== '') uit.push(", "    if (t < 0 && rootGlobalId(c.index, t) !== '') uit.push(")
           elif n == '4':
-              mut('kern.ts', '  if (plekken.every(m => c.domein[c.index.outTarget(m)] === 1)) return [];', '  if (plekken.length < 0) return [];')
-          elif n == '5':
               mut('kern.ts', "  return /^'[0-9A-Za-z_$]{22}'$/.test(gid) &&", "  return /^'.*'$/.test(gid) &&")
-          elif n == '6':
+          elif n == '5':
               mut('kern.ts', '  const vertrokVan = (rel: number, lid: number) => vertrek.mag.get(Number(si.id(rel)))?.has(Number(si.id(lid))) === true;', '  const vertrokVan = (rel: number, lid: number) => rel < 0 && lid < 0;')
+          elif n == '6':
+              mut('kern.ts', '  const verklaardErbij = (pad: readonly number[]) => pad.some(afgekapt);', '  const verklaardErbij = (pad: readonly number[]) => pad.length < 0;')
           elif n == '7':
-              mut('kern.ts', '  const verklaardErbij = (pad: readonly number[]) => pad.some(r => isNieuw(r) || afgekapt(r));', '  const verklaardErbij = (pad: readonly number[]) => pad.some(r => isNieuw(r));')
-          elif n == '8':
               mut('kern.ts', '  const verklaardVerlies = (pad: readonly number[]) => pad.some(magWeg) ||', '  const verklaardVerlies = (pad: readonly number[]) =>')
-          elif n == '9':
-              mut('kern.ts', '  const verklaardErbij = (pad: readonly number[]) => pad.some(r => isNieuw(r) || afgekapt(r));', '  const verklaardErbij = (pad: readonly number[]) => pad.some(r => afgekapt(r));')
-          elif n == '10':
+          elif n == '8':
               mut('kern.ts', '    if (opStapel.has(r)) {', '    if (opStapel.has(r) && r < 0) {')
-          elif n == '11':
+          elif n == '9':
               mut('kern.ts', '    if (kringen === kapVoor) memo.set(r, uit);', '    if (kringen >= kapVoor) memo.set(r, uit);')
-          elif n == '12':
+          elif n == '10':
               mut('kern.ts', '    if (c.klassen[r] === 2 && c.klassen[bron] === 1) continue;', '    if (c.klassen[r] === -2) continue;')
           PY
           alle=0
-          for n in 1 2 3 4 5 6 7 8 9 10 11 12; do
+          for n in 1 2 3 4 5 6 7 8 9 10; do
             python3 "$RUNNER_TEMP/mut.py" $n || { echo "mutatie $n paste niet"; alle=1; continue; }
             bash tests/planning/run.sh check-testmachine-804.ts > "$RUNNER_TEMP/mut-$n.log" 2>&1
             rc=$?
