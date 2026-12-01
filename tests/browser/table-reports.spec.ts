@@ -161,6 +161,7 @@ test('table reports: rapporttype kiezen rendert tabel, optie ververst live, PDF-
     { option: /^(Milestone overview|Mijlpalen-overzicht)$/, nl: 'mijlpalen', en: 'milestones', table: false },
     { option: /^Variance$/, nl: 'afwijkingen', en: 'variance', table: false },
   ];
+  let costWeightingChecked = false;
   for (const locale of [LOCALE_CASES[2], LOCALE_CASES[3]]) {
     await chooseLocale(page, locale);
     for (const reportExport of exports) {
@@ -170,6 +171,24 @@ test('table reports: rapporttype kiezen rendert tabel, optie ververst live, PDF-
       if (reportExport.chart) {
         await expect(page.locator('[data-ops-report-kpi]')).toHaveCount(4);
         await expect(page.locator('[data-ops-report-chart] svg[role="img"]')).toBeVisible();
+        if (!costWeightingChecked) {
+          costWeightingChecked = true;
+          await page.locator('#report-opt-progressCurveWeighting').click();
+          await page.getByRole('option', { name: /^(Cost|Kosten)$/ }).click();
+          await expect(page.locator('[data-ops-report-chart] svg[role="img"]')).toHaveCount(0);
+          await expect(report).toContainText(/(there is no cost curve to draw|er is geen kostencurve te tekenen)/);
+          await page.evaluate(() => {
+            const s = window.__OPS__!.store.getState();
+            const rate = s.addResource({ name: 'Uurloon', type: 'LABOR', description: '', maxUnits: 1, costPerHour: 40 });
+            for (const t of s.tasks) if (t.childIds.length === 0 && !t.isMilestone) s.assignResource(t.id, rate, 1);
+          });
+          await expect(page.locator('[data-ops-report-kpi]')).toHaveCount(5);
+          await expect(page.locator('[data-ops-report-chart] svg[role="img"]')).toBeVisible();
+          await expect(report).toContainText(/(Weighted by cost|Gewogen naar kosten)/);
+          await page.locator('#report-opt-progressCurveWeighting').click();
+          await page.getByRole('option', { name: /^(Work days|Werkdagen)$/ }).click();
+          await expect(page.locator('[data-ops-report-kpi]')).toHaveCount(4);
+        }
       }
       if (reportExport.table === false) {
         const opts = page.locator('[data-ops-report-options]');
