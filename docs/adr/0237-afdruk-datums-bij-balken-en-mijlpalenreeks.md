@@ -12,9 +12,15 @@ dat laatste vond ik geen toets.
 - Sinds #1259 (besluit Ethan 30-11-2026) is er per balk één label: *naam | begin tot einde* (`barDateText` en de
   plaatsing in `src/engine/renderer/barDateLabel.ts`, gedeeld met het scherm). Links van de balk staat niets, zodat
   binnenkomende relatielijnen vrij blijven. Alles of niets: past het hele label (naam, scheiding, datums en de marge)
-  in een taakbalk en loopt de voortgangsgrens er niet doorheen (`Draw2D` kent geen clip, dus één kleur per label), dan
-  staat het erin, de naam links en de datums rechts; anders staat het hele label rechts achter de balk. Een
-  samenvattingsbalk en een mijlpaal dragen het altijd erachter.
+  in een taakbalk, dan staat het erin, de naam links en de datums rechts; anders staat het hele label rechts achter de
+  balk. Scherm en afdruk kiezen dat met dezelfde functie (`placeInsideBar`, met de vlakken uit `labelRegions`): elk
+  stuk (naam, scheiding, datums) moet binnen beeld en op een getekend deel van de balk staan, nooit over een pauze
+  van een gesplitste balk. Het scherm knipt een stuk op de grens van voortgang of kleur en geeft elk deel de
+  leesbare kleur; `Draw2D` kent geen clip, dus op papier moet elk stuk op één kleur staan (niet over de
+  voortgangsgrens of een kleurwissel) en krijgt het de tekstkleur van die kleur. Een samenvattingsbalk, een hammock
+  en een mijlpaal dragen het label altijd erachter.
+- Een taak die op één dag begint en eindigt krijgt één datum (`barDateText` vergelijkt de dag apart van de tijd);
+  draagt begin of einde een tijd, dan volgen beide tijden, ook die op de werkdaggrens (`05-01-2026 10:00 tot 14:00`).
 - Met datums aan en zonder tijdvak reserveert de render alleen een strook achter de tijdas (`barDateReservePx`), voor
   de datums van de laatste balk: de breedte van de kolommen Start en Einde samen. De strook is in px, niet in dagen,
   zodat ze niet van de breedte per dag afhangt; dat houdt de wissel van *Passend maken* naar de overgenomen *Vaste

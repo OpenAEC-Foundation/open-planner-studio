@@ -7,8 +7,11 @@ import { GanttRenderer, type GanttRenderOptions } from '@/engine/renderer/GanttR
 import type { ViewRow } from '@/engine/view/visibleRows';
 import type { Task } from '@/types/task';
 import {
-  barDateText, barLabelWidth, fitsInsideBar, layoutAfterBar, layoutInsideBar, NEUTRAL_BAR_DATE_WORDS,
+  barDateText, barLabelWidth, fitsInsideBar, labelRegions, layoutAfterBar, layoutInsideBar, NEUTRAL_BAR_DATE_WORDS,
+  placeInsideBar, type BarMoment,
 } from '@/engine/renderer/barDateLabel';
+import { BAR_LABEL_DARK, BAR_LABEL_LIGHT } from '@/engine/renderer/themePalette';
+import type { Resource, ResourceAssignment } from '@/types/resource';
 import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
@@ -27,11 +30,11 @@ const INSET = 6;
 const SEP = '|';
 const RANGE = '05-01-2026 – 09-01-2026';
 
-interface TextCall { text: string; x: number; y: number }
+interface TextCall { text: string; x: number; y: number; color: string }
 function makeCtx(): { ctx: CanvasRenderingContext2D; texts: TextCall[] } {
   const texts: TextCall[] = [];
   const noop = () => {};
-  const ctx = {
+  const ctx: Record<string, unknown> = {
     fillStyle: '', strokeStyle: '', lineWidth: 1, font: '', textAlign: '', textBaseline: '',
     globalAlpha: 1, lineCap: '', lineJoin: '', shadowBlur: 0, shadowColor: '',
     fillRect: noop, strokeRect: noop, clearRect: noop, beginPath: noop, closePath: noop,
@@ -39,7 +42,7 @@ function makeCtx(): { ctx: CanvasRenderingContext2D; texts: TextCall[] } {
     fill: noop, stroke: noop, save: noop, restore: noop, clip: noop,
     translate: noop, scale: noop, rotate: noop,
     setLineDash: noop, getLineDash: () => [],
-    fillText: (text: string, x: number, y: number) => { texts.push({ text: String(text), x, y }); },
+    fillText: (text: string, x: number, y: number) => { texts.push({ text: String(text), x, y, color: String(ctx.fillStyle) }); },
     strokeText: noop,
     measureText: (t: string) => ({ width: String(t).length * CHAR_W }),
     createLinearGradient: () => ({ addColorStop: noop }),
@@ -137,12 +140,51 @@ const overlap = (ts: TextCall[]) => ts.some((a, i) => ts.some((b, j) => j > i &&
   const buitenRtl = layoutAfterBar(widths, 200, GAP, true);
   ok(`regel rtl: buiten eerst de datums, de naam aan het eind (${JSON.stringify(buitenRtl)})`,
     buitenRtl.datesX === 200 && buitenRtl.separatorX === 200 + 138 + GAP && buitenRtl.nameX === 200 + 138 + GAP + 6 + GAP);
-  ok('tekst: begin en einde', barDateText('a', 'b') === 'a – b');
-  ok('tekst: gelijke datums één keer', barDateText('a', 'a') === 'a');
-  ok('tekst: alleen begin', barDateText('a', '') === NEUTRAL_BAR_DATE_WORDS.from('a'));
-  ok('tekst: alleen einde', barDateText('', 'b') === NEUTRAL_BAR_DATE_WORDS.until('b'));
-  ok('tekst: niets', barDateText('', '') === '');
-  ok('tekst: de woorden van de taal', barDateText('a', 'b', { range: (x, y) => `${x} tot ${y}`, from: x => x, until: y => y }) === 'a tot b');
+  const dag = (day: string, time = '', clock = time): BarMoment => ({ day, time, clock });
+  const geen = dag('');
+  ok('tekst: begin en einde', barDateText(dag('a'), dag('b')) === 'a – b');
+  ok('tekst: gelijke datums één keer', barDateText(dag('a'), dag('a')) === 'a');
+  ok('tekst: alleen begin', barDateText(dag('a'), geen) === NEUTRAL_BAR_DATE_WORDS.from('a'));
+  ok('tekst: alleen einde', barDateText(geen, dag('b')) === NEUTRAL_BAR_DATE_WORDS.until('b'));
+  ok('tekst: niets', barDateText(geen, geen) === '');
+  ok('tekst: de woorden van de taal', barDateText(dag('a'), dag('b'), { range: (x, y) => `${x} tot ${y}`, from: x => x, until: y => y }) === 'a tot b');
+  ok(`tekst: andere dagen met tijden (${barDateText(dag('a', '10:00'), dag('b', '14:00'))})`,
+    barDateText(dag('a', '10:00'), dag('b', '14:00')) === 'a 10:00 – b 14:00');
+  ok(`tekst: zelfde dag met twee tijden één datum (${barDateText(dag('a', '10:00'), dag('a', '14:00'))})`,
+    barDateText(dag('a', '10:00'), dag('a', '14:00')) === 'a 10:00 – 14:00');
+  ok(`tekst: zelfde dag, einde op de werkdaggrens houdt zijn tijd (${barDateText(dag('a', '10:00'), dag('a', '', '17:00'))})`,
+    barDateText(dag('a', '10:00'), dag('a', '', '17:00')) === 'a 10:00 – 17:00');
+  ok(`tekst: zelfde dag, begin op de werkdaggrens houdt zijn tijd (${barDateText(dag('a', '', '08:00'), dag('a', '14:00'))})`,
+    barDateText(dag('a', '', '08:00'), dag('a', '14:00')) === 'a 08:00 – 14:00');
+  ok('tekst: zelfde dag zonder tijden één datum', barDateText(dag('a', '', '08:00'), dag('a', '', '17:00')) === 'a');
+  ok('tekst: zelfde moment één datum en tijd', barDateText(dag('a', '10:00'), dag('a', '10:00')) === 'a 10:00');
+
+  const vlak = (from: number, to: number) => labelRegions([{ from, to, base: '#111111' }], -Infinity, false);
+  const scherm = { left: 0, right: 1000 };
+  ok('plaatsing: in één vlak past het', placeInsideBar(widths, 100, 500, vlak(100, 500), spacing, { viewport: scherm, clip: true }) !== null);
+  ok('plaatsing: datums voorbij de rechterrand ⇒ niet binnen',
+    placeInsideBar(widths, 100, 500, vlak(100, 500), spacing, { viewport: { left: 0, right: 490 }, clip: true }) === null);
+  ok('plaatsing rtl: naam voorbij de rechterrand ⇒ niet binnen',
+    placeInsideBar(widths, 100, 500, vlak(100, 500), spacing, { rtl: true, viewport: { left: 0, right: 490 }, clip: true }) === null);
+  ok('plaatsing: naam voorbij de linkerrand ⇒ niet binnen',
+    placeInsideBar(widths, 100, 500, vlak(100, 500), spacing, { viewport: { left: 110, right: 1000 }, clip: true }) === null);
+  const gat = [...vlak(100, 200), ...vlak(220, 500)];
+  ok('plaatsing: naam en datums elk in een eigen stuk mag', placeInsideBar(widths, 100, 500, gat, spacing, { viewport: scherm, clip: true }) !== null);
+  ok('plaatsing: een stuk over een pauze ⇒ niet binnen',
+    placeInsideBar(widths, 100, 500, [...vlak(100, 130), ...vlak(150, 500)], spacing, { viewport: scherm, clip: true }) === null);
+  const tweeKleuren = [
+    ...labelRegions([{ from: 100, to: 130, base: '#111111' }], -Infinity, false),
+    ...labelRegions([{ from: 130, to: 500, base: '#FACC15' }], -Infinity, false),
+  ];
+  const geknipt = placeInsideBar(widths, 100, 500, tweeKleuren, spacing, { viewport: scherm, clip: true });
+  ok(`plaatsing: met knippen krijgt de naam twee kleuren (${JSON.stringify(geknipt)})`,
+    geknipt !== null && geknipt.find(p => p.piece === 'name')?.regions.length === 2);
+  ok('plaatsing: zonder knippen en met twee kleuren onder de naam ⇒ niet binnen',
+    placeInsideBar(widths, 100, 500, tweeKleuren, spacing, { viewport: scherm, clip: false }) === null);
+  const voortgang = labelRegions([{ from: 100, to: 500, base: '#111111' }], 300, false);
+  const papier = placeInsideBar(widths, 100, 500, voortgang, spacing, { viewport: scherm, clip: false });
+  ok(`plaatsing: de naam aan de voltooide kant, de datums ervoorbij (${JSON.stringify(papier)})`,
+    papier !== null && papier.find(p => p.piece === 'name')?.regions[0].color !== papier.find(p => p.piece === 'dates')?.regions[0].color);
 }
 
 {
@@ -322,6 +364,92 @@ const overlap = (ts: TextCall[]) => ts.some((a, i) => ts.some((b, j) => j > i &&
   }).render();
   const r0 = inRow(texts, 0);
   ok(`met tijd: '05-01-2026 10:00 AM – 09-01-2026 2:30 PM' (${fmt(r0)})`, r0.some(t => t.text === '05-01-2026 10:00 AM – 09-01-2026 2:30 PM'));
+}
+
+function renderTasks(tasks: Task[], extra: Partial<GanttRenderOptions>): { texts: TextCall[]; renderer: GanttRenderer } {
+  const { ctx, texts } = makeCtx();
+  const st = S();
+  const renderer = new GanttRenderer(ctx, {
+    rows: tasks.map(task => ({ kind: 'task', rowKey: task.id, task, depth: 0, dimmed: false })),
+    sequences: [], calendar: st.calendar,
+    view: { ...st.view, scrollX: 0, scrollY: 0, zoom: ZOOM, viewStartDate: VIEW_START },
+    selectedTaskIds: [], showStatusDateLine: false, showProgressLine: false,
+    canvasWidth: W, canvasHeight: H, rowHeight: ROWH, headerHeight: HDRH,
+    showBarDates: true, dateNotation: 'dmy',
+    ...extra,
+  });
+  renderer.render();
+  return { texts, renderer };
+}
+const RANGE_BREED = '05-01-2026 – 30-01-2026';
+
+{
+  for (const rtl of [false, true]) {
+    const { texts, renderer } = render({ showBarDates: true, dateNotation: 'dmy', canvasWidth: 720, rtl });
+    const bar = renderer.getTaskBarRect('breed');
+    const r4 = inRow(texts, 4);
+    ok(`rand${rtl ? ' rtl' : ''}: opzet, de brede balk loopt over de canvasrand (${JSON.stringify(bar)})`, bar !== null && bar.right > 720);
+    ok(`rand${rtl ? ' rtl' : ''}: geen datums die aan de rand worden afgekapt (${fmt(r4)})`, !r4.some(t => t.text === RANGE_BREED || t.text === SEP));
+    ok(`rand${rtl ? ' rtl' : ''}: alleen de naam, in de balk, binnen beeld (${fmt(r4)})`,
+      bar !== null && r4.some(t => t.text === KORT && near(t.x, bar.left + 6) && t.x + w(t.text) <= 720));
+  }
+}
+
+{
+  const gesplitst: Task = { ...breed, id: 'gesplitst', splitGaps: [{ afterMinutes: 480, gapMinutes: 480 * 18, source: 'user' }] } as Task;
+  const { texts, renderer } = renderTasks([gesplitst], {});
+  const bar = renderer.getTaskBarRect('gesplitst');
+  const r0 = inRow(texts, 0);
+  const stukken = r0.filter(t => t.text === KORT || t.text === SEP || t.text === RANGE_BREED);
+  ok(`gesplitst, korte stukken: drie stukken (${fmt(r0)})`, stukken.length === 3);
+  ok(`gesplitst, korte stukken: niets in het gat, het label staat achter de balk (${fmt(r0)}, balk ${JSON.stringify(bar)})`,
+    bar !== null && stukken.every(t => t.x >= bar.right));
+
+  const langeStukken: Task = { ...breed, id: 'lange-stukken', splitGaps: [{ afterMinutes: 480 * 8, gapMinutes: 480 * 2, source: 'user' }] } as Task;
+  const lang2 = renderTasks([langeStukken], {});
+  const bar2 = lang2.renderer.getTaskBarRect('lange-stukken');
+  const l0 = inRow(lang2.texts, 0);
+  ok(`gesplitst, lange stukken: naam en datums elk in hun eigen stuk, in de balk (${fmt(l0)})`,
+    bar2 !== null && l0.some(t => t.text === KORT && near(t.x, bar2.left + INSET))
+    && l0.some(t => t.text === RANGE_BREED && near(t.x + w(RANGE_BREED), bar2.right - INSET)));
+}
+
+{
+  const resources: Resource[] = [
+    { id: 'zwart', name: 'Zwart', type: 'LABOR', description: '', maxUnits: 1, color: '#111111' },
+    { id: 'geel', name: 'Geel', type: 'LABOR', description: '', maxUnits: 1, color: '#FACC15' },
+  ];
+  const assignments: ResourceAssignment[] = [
+    { id: 'a1', taskId: 'breed', resourceId: 'zwart', unitsPerDay: 1 },
+    { id: 'a2', taskId: 'breed', resourceId: 'geel', unitsPerDay: 1 },
+  ];
+  const { texts } = renderTasks([breed], { resources, assignments, barColorSelection: { mode: 'category', field: { src: 'resource' } } });
+  const r0 = inRow(texts, 0);
+  const naam = r0.filter(t => t.text === KORT);
+  const datums = r0.filter(t => t.text === RANGE_BREED);
+  ok(`twee kleuren: de naam op zwart in licht (${JSON.stringify(naam)})`, naam.length > 0 && naam.every(t => t.color === BAR_LABEL_LIGHT));
+  ok(`twee kleuren: de datums op geel in donker (${JSON.stringify(datums)})`, datums.length > 0 && datums.every(t => t.color === BAR_LABEL_DARK));
+}
+
+{
+  const vrij = inRow(render({ showBarDates: true, dateNotation: 'dmy' }).texts, 3).find(t => t.text === 'Oplevering');
+  ok('mijlpaal krap: opzet', vrij !== undefined);
+  if (vrij) {
+    const canvasWidth = vrij.x + 4 + 73;
+    const gate: Task = { ...mijlpaal, id: 'gate', name: 'Gate' } as Task;
+    const g0 = inRow(renderTasks([gate], { canvasWidth }).texts, 0);
+    ok(`mijlpaal krap: met naam valt hij terug op alleen de naam (${fmt(g0)})`,
+      g0.some(t => t.text === 'Gate') && !g0.some(t => t.text === '09-01-2026'));
+    const naamloos: Task = { ...mijlpaal, id: 'naamloos', name: '' } as Task;
+    const n0 = inRow(renderTasks([naamloos], { canvasWidth }).texts, 0);
+    ok(`mijlpaal krap: zonder naam alleen de datum (${fmt(n0)})`, n0.some(t => t.text === '09-01-2026'));
+  }
+}
+
+{
+  const eenDag: Task = { ...kort, id: 'een-dag', time: tijd('2026-01-05T10:00', '2026-01-05T14:00') } as Task;
+  const r0 = inRow(renderTasks([eenDag], {}).texts, 0);
+  ok(`zelfde dag met tijden: één datum, beide tijden (${fmt(r0)})`, r0.some(t => t.text === '05-01-2026 10:00 – 14:00'));
 }
 
 if (diffs.length) {

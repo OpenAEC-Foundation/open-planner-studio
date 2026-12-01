@@ -3,6 +3,8 @@ import { useAppStore } from '@/state/appStore';
 import { fixedScaleStartDayWidth, renderReport, type PrintOptions } from '@/services/print/printPreview';
 import type { Draw2D } from '@/services/pdf/draw2d';
 import type { TaskTime } from '@/types/task';
+import type { Resource, ResourceAssignment } from '@/types/resource';
+import { BAR_LABEL_DARK, BAR_LABEL_LIGHT, doneBarTones, PRINT_PALETTE } from '@/engine/renderer/themePalette';
 import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
@@ -21,7 +23,7 @@ const GAP = 6;
 const SEP = '|';
 const w = (t: string) => t.length * CHAR_W;
 
-interface TextCall { text: string; x: number; y: number; align: string }
+interface TextCall { text: string; x: number; y: number; align: string; color: string }
 interface Rect { x: number; y: number; w: number; h: number }
 function renderPrint(extra: Partial<PrintOptions>) {
   const texts: TextCall[] = [];
@@ -37,7 +39,7 @@ function renderPrint(extra: Partial<PrintOptions>) {
     get textBaseline() { return st.textBaseline; }, set textBaseline(v) { st.textBaseline = v; },
     setLineDash: noop, fillRect: noop, strokeRect: noop, closePath: noop, beginPath: noop, moveTo: noop,
     lineTo: noop, fill: noop, stroke: noop,
-    fillText(text: string, x: number, y: number) { texts.push({ text: String(text), x, y, align: String(st.textAlign) }); },
+    fillText(text: string, x: number, y: number) { texts.push({ text: String(text), x, y, align: String(st.textAlign), color: String(st.fillStyle) }); },
     roundRect(x: number, y: number, w: number, h: number) { rects.push({ x, y, w, h }); },
     measureText: (t: string) => ({ width: String(t).length * CHAR_W }),
   } as unknown as Draw2D;
@@ -52,9 +54,17 @@ function renderPrint(extra: Partial<PrintOptions>) {
   const chart = texts.filter(t => t.x >= result.tableWidth && t.y >= result.headerHeight);
   const rowOf = (y: number) => Math.floor((y - result.headerHeight) / 24);
   const inRow = (row: number) => chart.filter(t => rowOf(t.y) === row);
-  const bar = (row: number) => rects.find(r => r.x >= result.tableWidth && r.y >= result.headerHeight && r.h > 8 && rowOf(r.y) === row);
+  const bars = (row: number) => rects.filter(r => r.x >= result.tableWidth && r.y >= result.headerHeight && r.h > 8 && rowOf(r.y) === row);
+  const bar = (row: number) => bars(row)[0];
+  const span = (row: number): Rect | undefined => {
+    const all = bars(row);
+    if (all.length === 0) return undefined;
+    const left = Math.min(...all.map(r => r.x));
+    const right = Math.max(...all.map(r => r.x + r.w));
+    return { x: left, y: all[0].y, w: right - left, h: all[0].h };
+  };
   const table = texts.filter(t => t.x < result.tableWidth && t.y >= result.headerHeight);
-  return { chart, table, inRow, bar, tableWidth: result.tableWidth, width: result.width, dayWidth: result.dayWidth };
+  return { chart, table, inRow, bar, bars, span, tableWidth: result.tableWidth, width: result.width, dayWidth: result.dayWidth };
 }
 const fmt = (ts: TextCall[]) => JSON.stringify(ts.map(t => [t.text, Math.round(t.x * 10) / 10, t.align]));
 const near = (a: number, b: number) => Math.abs(a - b) < 0.01;
@@ -152,14 +162,26 @@ S().runCPM();
   ok(`jaar: datums rechts in de balk (${fmt(r)})`,
     bar !== undefined && jaarRange !== undefined && near(jaarRange.x + w(jaarRange.text), bar.x + bar.w - INSET));
   {
-    S().updateTask(J, { time: { ...S().tasks.find(t => t.id === J)!.time, completion: 0.5 } });
+    const zet = (completion: number) => S().updateTask(J, { time: { ...S().tasks.find(t => t.id === J)!.time, completion } });
+    zet(0.5);
     const half = renderPrint({ showBarDates: true, autoFit: true, showCompletion: true });
     const hr = half.inRow(rij);
-    const hbar = half.bar(rij);
+    const hbar = half.span(rij);
     const hnaam = hr.find(t => t.text === 'Jaarwerk');
-    ok(`jaar half klaar: de grens loopt door het label, dus alles achter de balk (${fmt(hr)})`,
-      hbar !== undefined && hnaam !== undefined && hr.every(t => t.x >= hbar.x + hbar.w));
-    S().updateTask(J, { time: { ...S().tasks.find(t => t.id === J)!.time, completion: 0 } });
+    const hdatums = hr.find(t => / – /.test(t.text));
+    const grijs = doneBarTones(PRINT_PALETTE.normal, false).text;
+    ok(`jaar half klaar: de grens loopt tussen naam en datums, dus in de balk (${fmt(hr)})`,
+      hbar !== undefined && hnaam !== undefined && near(hnaam.x, hbar.x + INSET));
+    ok(`jaar half klaar: de naam in de kleur van het voltooide deel, de datums in die van de rest (${JSON.stringify(hr)})`,
+      hnaam?.color === grijs && hdatums !== undefined && hdatums.color !== grijs);
+    if (hbar) {
+      zet((INSET + 2 * CHAR_W) / hbar.w);
+      const door = renderPrint({ showBarDates: true, autoFit: true, showCompletion: true });
+      const dr = door.inRow(rij);
+      ok(`jaar: de grens loopt door de naam, dus alles achter de balk (${fmt(dr)})`,
+        dr.some(t => t.text.startsWith('Jaar')) && dr.every(t => t.x >= hbar.x + hbar.w));
+    }
+    zet(0);
   }
   for (const compressNonWorkdays of [false, true]) {
     const fit = renderPrint({ showBarDates: true, autoFit: true, compressNonWorkdays });
@@ -177,6 +199,93 @@ S().runCPM();
       (aan.dayWidth ?? 0) >= (uit.dayWidth ?? 0) * 0.5);
   }
   S().deleteTask(J);
+  S().runCPM();
+}
+
+{
+  const V = S().addTask({ name: 'Voortgang', time: { durationUnit: 'days', scheduleDuration: 20 } as TaskTime });
+  S().runCPM();
+  S().updateTask(V, { time: { ...S().tasks.find(t => t.id === V)!.time, completion: 0.8 } });
+  const rij = S().tasks.findIndex(t => t.id === V);
+  const p = renderPrint({ showBarDates: true, showCompletion: true, timeWindow: { from: '2026-05-25', to: '2026-06-12' } });
+  const r = p.inRow(rij);
+  const bar = p.bar(rij);
+  const grijs = doneBarTones(PRINT_PALETTE.normal, false).text;
+  ok(`tijdvak, voortgang voorbij het eind: het label in de balk (${fmt(r)})`,
+    bar !== undefined && r.some(t => t.text === 'Voortgang' && near(t.x, bar.x + INSET)));
+  ok(`tijdvak, voortgang voorbij het eind: alles in de kleur van het voltooide deel (${JSON.stringify(r)})`,
+    r.length === 3 && r.every(t => t.color === grijs));
+  S().deleteTask(V);
+  S().runCPM();
+}
+
+{
+  const H = S().addTask({ name: 'Hamer', time: { durationUnit: 'days', scheduleDuration: 20 } as TaskTime });
+  S().runCPM();
+  const rij = S().tasks.findIndex(t => t.id === H);
+  const gewoon = renderPrint({ showBarDates: true });
+  const gbar = gewoon.bar(rij);
+  ok(`hamock-opzet: als gewone taak past het label in de balk (${fmt(gewoon.inRow(rij))})`,
+    gbar !== undefined && gewoon.inRow(rij).some(t => t.text === 'Hamer' && near(t.x, gbar.x + INSET)));
+  S().updateTask(H, { isHammock: true });
+  const p = renderPrint({ showBarDates: true });
+  const r = p.inRow(rij);
+  const bar = p.bar(rij);
+  ok(`hamock: naam en datums nooit in de balk, maar erachter (${fmt(r)})`,
+    bar !== undefined && r.some(t => t.text === 'Hamer') && r.every(t => t.x >= bar.x + bar.w));
+  S().deleteTask(H);
+  S().runCPM();
+}
+
+{
+  const G = S().addTask({ name: 'Gesplitst', time: { durationUnit: 'days', scheduleDuration: 20 } as TaskTime });
+  S().runCPM();
+  const rij = S().tasks.findIndex(t => t.id === G);
+  S().updateTask(G, { splitGaps: [{ afterMinutes: 480, gapMinutes: 480 * 18, source: 'user' }] });
+  const p = renderPrint({ showBarDates: true });
+  const r = p.inRow(rij);
+  const stukken = p.bars(rij);
+  const eerste = stukken[0];
+  const laatste = stukken[stukken.length - 1];
+  ok(`gesplitst: opzet, twee stukken met een smal eerste stuk (${JSON.stringify(stukken)})`,
+    stukken.length === 2 && eerste.w < 40 && laatste.x > eerste.x + eerste.w + 200);
+  ok(`gesplitst: niets in het gat, het label staat achter de balk (${fmt(r)})`,
+    laatste !== undefined && r.some(t => t.text === 'Gesplitst') && r.every(t => t.x >= laatste.x + laatste.w));
+  S().deleteTask(G);
+  S().runCPM();
+}
+
+{
+  const K = S().addTask({ name: 'Kleuren', time: { durationUnit: 'days', scheduleDuration: 20 } as TaskTime });
+  S().runCPM();
+  const rij = S().tasks.findIndex(t => t.id === K);
+  const resources: Resource[] = [
+    { id: 'zwart', name: 'Zwart', type: 'LABOR', description: '', maxUnits: 1, color: '#111111' },
+    { id: 'geel', name: 'Geel', type: 'LABOR', description: '', maxUnits: 1, color: '#FACC15' },
+  ];
+  const assignments: ResourceAssignment[] = [
+    { id: 'a1', taskId: K, resourceId: 'zwart', unitsPerDay: 1 },
+    { id: 'a2', taskId: K, resourceId: 'geel', unitsPerDay: 1 },
+  ];
+  const p = renderPrint({ showBarDates: true, resources, assignments, barColorSelection: { mode: 'category', field: { src: 'resource' } } });
+  const r = p.inRow(rij);
+  const naam = r.find(t => t.text === 'Kleuren');
+  const datums = r.find(t => / – /.test(t.text));
+  ok(`twee kleuren: de naam op zwart in licht (${JSON.stringify(r)})`, naam?.color === BAR_LABEL_LIGHT);
+  ok(`twee kleuren: de datums op geel in donker (${JSON.stringify(r)})`, datums?.color === BAR_LABEL_DARK);
+  S().deleteTask(K);
+  S().runCPM();
+}
+
+{
+  const T = S().addTask({ name: 'Uren', time: { durationUnit: 'days', scheduleDuration: 1 } as TaskTime });
+  S().runCPM();
+  const tijd = S().tasks.find(t => t.id === T)!.time;
+  S().updateTask(T, { time: { ...tijd, scheduleStart: '2026-06-01T10:00', scheduleFinish: '2026-06-01T14:00', earlyStart: '2026-06-01T10:00', earlyFinish: '2026-06-01T14:00' } });
+  const rij = S().tasks.findIndex(t => t.id === T);
+  const r = renderPrint({ showBarDates: true }).inRow(rij);
+  ok(`zelfde dag met tijden: één datum, beide tijden (${fmt(r)})`, r.some(t => t.text === '01-06-2026 10:00 – 14:00'));
+  S().deleteTask(T);
   S().runCPM();
 }
 

@@ -1,3 +1,13 @@
+import type { Task } from '@/types/task';
+import type { WorkCalendar } from '@/types/calendar';
+import type { DateNotation, TimeNotation } from '@/types/view';
+import { displayDate } from '@/utils/displayDate';
+import { displayIsoTime, formatClock } from '@/utils/displayTime';
+import { dayOf } from '@/utils/dateUtils';
+import { taskDateLabel } from '@/utils/taskDateLabel';
+import { shownFinish, shownStart } from '@/utils/taskDates';
+import { barLabelColor, doneBarTones } from './themePalette';
+
 export interface BarDateWords {
   range(start: string, finish: string): string;
   from(start: string): string;
@@ -12,11 +22,71 @@ export const NEUTRAL_BAR_DATE_WORDS: BarDateWords = {
 
 export const BAR_LABEL_SEPARATOR = '|';
 
-export function barDateText(start: string, finish: string, words: BarDateWords = NEUTRAL_BAR_DATE_WORDS): string {
-  if (start && finish) return start === finish ? start : words.range(start, finish);
-  if (start) return words.from(start);
-  if (finish) return words.until(finish);
+export interface BarMoment {
+  day: string;
+  time: string;
+  clock: string;
+}
+
+export const NO_BAR_MOMENT: BarMoment = { day: '', time: '', clock: '' };
+
+const YMD = /^(\d{4})-(\d{2})-(\d{2})/;
+const HOUR_MINUTE = /T(\d{2}):(\d{2})/;
+const MINUTES_PER_DAY = 1440;
+
+function minutesIntoDay(raw: string, day: string): number | null {
+  const at = YMD.exec(raw);
+  const on = YMD.exec(day);
+  const hm = HOUR_MINUTE.exec(raw);
+  if (!at || !on || !hm) return null;
+  const days = (Date.UTC(+at[1], +at[2] - 1, +at[3]) - Date.UTC(+on[1], +on[2] - 1, +on[3])) / 86_400_000;
+  const minutes = days * MINUTES_PER_DAY + Number(hm[1]) * 60 + Number(hm[2]);
+  return minutes >= 0 && minutes <= MINUTES_PER_DAY ? minutes : null;
+}
+
+export function barMoment(label: string, raw: string, notation: DateNotation, clock: TimeNotation): BarMoment {
+  if (!label) return NO_BAR_MOMENT;
+  const minutes = minutesIntoDay(raw, dayOf(label));
+  return {
+    day: displayDate(label, notation),
+    time: displayIsoTime(label, clock),
+    clock: minutes === null ? '' : formatClock(minutes, clock, { endOfDay: true }),
+  };
+}
+
+function shownMoment(moment: BarMoment): string {
+  return moment.time ? `${moment.day} ${moment.time}` : moment.day;
+}
+
+export function barDateText(start: BarMoment, finish: BarMoment, words: BarDateWords = NEUTRAL_BAR_DATE_WORDS): string {
+  if (start.day && finish.day) {
+    if (start.day !== finish.day) return words.range(shownMoment(start), shownMoment(finish));
+    if (!start.time && !finish.time) return start.day;
+    const from = start.time || start.clock;
+    const to = finish.time || finish.clock;
+    if (!from || !to || from === to) return shownMoment(start.time ? start : finish);
+    return words.range(`${start.day} ${from}`, to);
+  }
+  if (start.day) return words.from(shownMoment(start));
+  if (finish.day) return words.until(shownMoment(finish));
   return '';
+}
+
+export interface BarDateFormat {
+  calendar: WorkCalendar;
+  dateNotation: DateNotation;
+  timeNotation: TimeNotation;
+  words?: BarDateWords;
+}
+
+export function taskBarDateText(task: Task, format: BarDateFormat, milestone = false): string {
+  const moment = (raw: string, side: 'start' | 'end'): BarMoment => raw
+    ? barMoment(taskDateLabel(task, raw, side, format.calendar), raw, format.dateNotation, format.timeNotation)
+    : NO_BAR_MOMENT;
+  const start = moment(shownStart(task), 'start');
+  const finish = moment(shownFinish(task), 'end');
+  if (milestone) return shownMoment(finish.day ? finish : start);
+  return barDateText(start, finish, format.words);
 }
 
 export interface BarLabelWidths {
@@ -74,4 +144,81 @@ export function layoutAfterBar(widths: BarLabelWidths, x: number, gap: number, r
   const nameX = hasName ? (rtl && both ? secondX : x) : null;
   const datesX = hasDates ? (!rtl && both ? secondX : x) : null;
   return { left: x, right: x + barLabelWidth(widths, gap), nameX, separatorX, datesX };
+}
+
+export interface PaintedBarPiece {
+  from: number;
+  to: number;
+  base: string;
+}
+
+export interface LabelRegion {
+  from: number;
+  to: number;
+  color: string;
+}
+
+export function labelRegions(painted: readonly PaintedBarPiece[], progressX: number, dark: boolean): LabelRegion[] {
+  const regions: LabelRegion[] = [];
+  for (const piece of painted) {
+    const doneTo = Math.max(piece.from, Math.min(piece.to, progressX));
+    if (doneTo > piece.from) regions.push({ from: piece.from, to: doneTo, color: doneBarTones(piece.base, dark).text });
+    if (piece.to > doneTo) regions.push({ from: doneTo, to: piece.to, color: barLabelColor(piece.base) });
+  }
+  return regions;
+}
+
+export type BarLabelPiece = 'name' | 'separator' | 'dates';
+
+export interface PlacedLabelPiece {
+  piece: BarLabelPiece;
+  x: number;
+  regions: LabelRegion[];
+}
+
+export interface InsidePlacement {
+  rtl?: boolean;
+  indent?: number;
+  viewport: { left: number; right: number };
+  clip: boolean;
+}
+
+const REGION_SEAM = 0.5;
+
+function regionsUnder(from: number, to: number, regions: readonly LabelRegion[]): LabelRegion[] | null {
+  const hits = regions.filter(r => r.to > from && r.from < to).sort((a, b) => a.from - b.from);
+  const under: LabelRegion[] = [];
+  let reach = from;
+  for (const region of hits) {
+    if (region.from > reach + REGION_SEAM) return null;
+    if (region.to <= reach) continue;
+    under.push({ from: Math.max(region.from, from), to: Math.min(region.to, to), color: region.color });
+    reach = region.to;
+    if (reach >= to) break;
+  }
+  return reach >= to - REGION_SEAM ? under : null;
+}
+
+export function placeInsideBar(
+  widths: BarLabelWidths, barLeft: number, barRight: number, regions: readonly LabelRegion[],
+  spacing: BarLabelSpacing, placement: InsidePlacement,
+): PlacedLabelPiece[] | null {
+  const indent = placement.indent ?? 0;
+  if (!fitsInsideBar(widths, barRight - barLeft, spacing, indent)) return null;
+  const layout = layoutInsideBar(widths, barLeft, barRight, spacing, placement.rtl === true, indent);
+  const spans: [BarLabelPiece, number | null, number][] = [
+    ['name', layout.nameX, widths.name],
+    ['separator', layout.separatorX, widths.separator],
+    ['dates', layout.datesX, widths.dates],
+  ];
+  const placed: PlacedLabelPiece[] = [];
+  for (const [piece, x, width] of spans) {
+    if (x === null || width <= 0) continue;
+    if (x < placement.viewport.left || x + width > placement.viewport.right) return null;
+    const under = regionsUnder(x, x + width, regions);
+    if (!under || under.length === 0) return null;
+    if (!placement.clip && under.some(region => region.color !== under[0].color)) return null;
+    placed.push({ piece, x, regions: under });
+  }
+  return placed.length > 0 ? placed : null;
 }
