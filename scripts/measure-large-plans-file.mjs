@@ -29,7 +29,7 @@ export function installPickers({ flags, file }) {
   const post = Worker.prototype.postMessage;
   Worker.prototype.postMessage = function (message, ...args) {
     if (state().recoveryMarker && message?.snapshot?.input?.tasks?.some(t => t.name === state().recoveryMarker)) state().snapshotStart = performance.now();
-    if (message?.prepareRename || message?.taskTimes || message?.taskStructure) {
+    if (message?.prepareRename || message?.taskTimes || message?.taskStructure || message?.relations) {
       const { id } = message;
       const start = performance.now();
       const onAnswer = ({ data }) => {
@@ -38,6 +38,7 @@ export function installPickers({ flags, file }) {
         const row = { start, end: performance.now(), reusedOpen: Boolean(message.prepareRename?.opening) };
         if (message.taskTimes) state().timeProof = { ...row, changed: message.taskTimes.edits.length, proved: Boolean(data.result) };
         else if (message.taskStructure) state().structureProof = { ...row, changed: message.taskStructure.edit.changed.length, proved: Boolean(data.result) };
+        else if (message.relations) state().relationProof = { ...row, changed: message.relations.edit.changed.length, proved: Boolean(data.result) };
         else state().sourceProof = { ...row, ready: data.renameReady === true };
       };
       this.addEventListener('message', onAnswer);
@@ -77,6 +78,11 @@ export async function checkOpen(page, dataset, { marker, taskId, modelHash, expe
       if (task?.parentId !== marker.parentId || siblings?.[marker.position] !== taskId || (marker.name && task.name !== marker.name)) {
         throw new Error('Andere zusterpositie ontbreekt na heropenen');
       }
+    } else if (marker?.relation) {
+      const { id, predecessorId, successorId, lagDays } = marker.relation;
+      const relation = s.sequences.find(sequence => sequence.id === id);
+      if (s.sequences.length !== marker.relationCount || relation?.predecessorId !== predecessorId
+        || relation.successorId !== successorId || relation.lagDays !== lagDays) throw new Error('Andere relatievertraging ontbreekt na heropenen');
     } else if (marker && typeof marker === 'object') {
       const duration = s.tasks.find(t => t.id === taskId)?.time.scheduleDuration;
       if (duration !== marker.duration) throw new Error(`Heropende duur: ${duration} in plaats van ${marker.duration}`);
@@ -84,7 +90,7 @@ export async function checkOpen(page, dataset, { marker, taskId, modelHash, expe
         throw new Error('Andere berekende einddatum ontbreekt na heropenen');
       }
     } else if (marker && s.tasks.find(t => t.id === taskId)?.name !== marker) throw new Error(`Bewerkte taak ontbreekt: ${taskId} (${marker})`);
-    if (ds.requireTaskTimeProof || ds.requireTaskStructureProof) {
+    if (ds.requireTaskTimeProof || ds.requireTaskStructureProof || ds.requireRelationProof) {
       const source = s.ifcSource;
       const tail = source?.foreign && new TextDecoder().decode(source.bytes.subarray(-256 * (ds.foreignLinks + 1)));
       if (!tail || (tail.match(/'Meting verwijzingsdoel'/g) ?? []).length !== ds.foreignLinks) throw new Error('Vreemde koppeling verloren');
@@ -247,19 +253,11 @@ async function editTaskStructure(page, dataset, timeout) {
     return { taskId: parent.childIds[1], firstId: parent.childIds[0], parentId: parent.id, ancestors,
       grandparentId: parent.parentId, parentPosition: parentSiblings.indexOf(parent.id), existingTasks: parent.childIds };
   });
-  const nameCells = page.locator('[data-task-grid-surface-id="gantt-task-grid"] [data-grid-data-cell="true"][data-grid-column-id="task.name"]');
-  const nameCell = id => nameCells.and(page.locator('[data-grid-row-key="' + id + '"]'));
-  await nameCells.first().click();
-  await page.keyboard.press('Control+Home');
-  for (const id of ancestors) {
-    const disclosure = nameCell(id).locator('button.full-task-grid-disclosure');
-    if (await disclosure.getAttribute('aria-expanded') === 'false') await disclosure.click();
-  }
-  await nameCell(taskId).click();
+  const { nameCells, nameCell } = await selectBenchmarkTask(page, taskId, ancestors);
   const scenario = dataset.taskStructureScenario;
   if (scenario === 'delete') {
     await nameCell(taskId).click({ button: 'right' });
-    const remove = page.getByRole('button', { name: /^(Delete|Verwijderen)$/ }).and(page.locator(':not([data-ops-ribbon-item])'));
+    const remove = page.locator('[class~="z-[var(--z-contextmenu)]"]').getByRole('button', { name: /^(Delete|Verwijderen)$/ });
     const at = await page.evaluate(() => performance.now());
     await remove.click();
     await page.waitForFunction(id => !window.__OPS__.store.getState().tasks.some(task => task.id === id), taskId, { timeout });
@@ -289,6 +287,48 @@ async function editTaskStructure(page, dataset, timeout) {
     return siblings?.[position] === taskId;
   }, { taskId, parentId: nextParent, position }, { timeout });
   return { taskId, at: await page.evaluate(() => window.__nm.input.keydown), marker: { parentId: nextParent, position } };
+}
+
+async function selectBenchmarkTask(page, taskId, ancestors) {
+  const nameCells = page.locator('[data-task-grid-surface-id="gantt-task-grid"] [data-grid-data-cell="true"][data-grid-column-id="task.name"]');
+  const nameCell = id => nameCells.and(page.locator('[data-grid-row-key="' + id + '"]'));
+  await nameCells.first().click();
+  await page.keyboard.press('Control+Home');
+  for (const id of ancestors) {
+    const disclosure = nameCell(id).locator('button.full-task-grid-disclosure');
+    if (await disclosure.getAttribute('aria-expanded') === 'false') await disclosure.click();
+  }
+  await nameCell(taskId).click();
+  return { nameCells, nameCell };
+}
+
+async function editRelation(page, dataset, timeout) {
+  if (dataset.requireRelationProof) {
+    const proof = await page.waitForFunction(() => window.__nm.sourceProof, null, { timeout });
+    if (!(await proof.jsonValue()).ready) throw new Error('O0 gaf geen bronbewijs');
+  }
+  const taskId = 'bm-leaf-0';
+  const { relation, ancestors, relationCount } = await page.evaluate(id => {
+    const { tasks, sequences } = window.__OPS__.store.getState();
+    const byId = new Map(tasks.map(task => [task.id, task]));
+    const ancestors = [];
+    for (let task = byId.get(byId.get(id)?.parentId); task; task = byId.get(task.parentId)) ancestors.unshift(task.id);
+    return { relation: sequences.find(sequence => sequence.predecessorId === id), ancestors, relationCount: sequences.length };
+  }, taskId);
+  if (!relation) throw new Error('Geen vervolgrelatie voor de eerste meettaak');
+  await selectBenchmarkTask(page, taskId, ancestors);
+  if (!await page.evaluate(() => window.__OPS__.store.getState().ui.showPropertiesPanel)) {
+    await page.locator('[data-ops-ribbon-tab="beeld"]').click();
+    await page.locator('[data-ops-ribbon-item="properties"]').click();
+  }
+  const lag = page.locator('[data-ops-sequence-id="' + relation.id + '"] .dependency-lag-field');
+  relation.lagDays = relation.lagDays === 2.5 ? 3.5 : 2.5;
+  await lag.fill(`${relation.lagDays}d`);
+  await lag.press('Enter');
+  const at = await page.evaluate(() => window.__nm.input.keydown);
+  await page.waitForFunction(({ id, lagDays }) => window.__OPS__.store.getState().sequences
+    .some(sequence => sequence.id === id && sequence.lagDays === lagDays), relation, { timeout });
+  return { taskId, at, marker: { relation, relationCount } };
 }
 
 async function completedWrite(page, timeout, fileName, allowDownload) {
@@ -331,7 +371,8 @@ export async function fileActions({ page, dataset, flags, phases, timeout, longe
       }, { phase, target });
       const timeEdit = phase === 'save' && dataset.taskTimeScenario ? await editTaskTime(page, dataset, timeout) : null;
       const structureEdit = phase === 'save' && dataset.taskStructureScenario ? await editTaskStructure(page, dataset, timeout) : null;
-      const editAction = timeEdit ?? structureEdit;
+      const relationEdit = phase === 'save' && dataset.relationScenario ? await editRelation(page, dataset, timeout) : null;
+      const editAction = timeEdit ?? structureEdit ?? relationEdit;
       const { taskId, at: edit } = editAction ?? await rename(page, marker, timeout);
       if (editAction) marker = editAction.marker;
       let start = edit;
@@ -379,13 +420,22 @@ export async function fileActions({ page, dataset, flags, phases, timeout, longe
         }
         measuredTimeEdit = proof;
       }
+      if (relationEdit) {
+        await page.waitForFunction(() => !window.__OPS__.store.getState().isDirty, null, { timeout });
+        const proof = await page.evaluate(() => ({ verification: window.__OPS__.store.getState().ifcSource?.renameProof?.checked ?? null,
+          relationProof: window.__nm.relationProof ?? null, sourceProof: window.__nm.sourceProof ?? null }));
+        if (dataset.requireRelationProof && (proof.verification !== 'relations' || !proof.relationProof?.proved || proof.relationProof.changed !== 1)) {
+          throw new Error('Relatie: verkeerd opslagbewijs ' + JSON.stringify(proof));
+        }
+        measuredTimeEdit = proof;
+      }
       phases[phase] = { ok: true, route, bytes: statSync(path).size, reopened, ms: end - start, editToFileMs: end - edit,
         ...measuredTimeEdit,
         longestTaskMs: await longest(start, end), editLongestTaskMs: await longest(edit, end) };
     } finally { page.off('download', downloaded); }
   };
   if (!skip.has('save')) await attempt('save', async () => {
-    if ((!dataset.taskTimeScenario && !dataset.taskStructureScenario)
+    if ((!dataset.taskTimeScenario && !dataset.taskStructureScenario && !dataset.relationScenario)
       || await page.evaluate(() => window.__OPS__.store.getState().autoSaveToFile)) await setAutoSave(false);
     await measureWrite('save', 'Meting-Opslaan', 'Control+s', dataset.file);
   });
