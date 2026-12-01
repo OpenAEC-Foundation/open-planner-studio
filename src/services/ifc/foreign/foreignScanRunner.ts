@@ -29,7 +29,6 @@ export interface ForeignScanRunOptions {
   /** Na de startbevestiging, zonder antwoord op een verzoek binnen deze tijd: synchrone terugval. Standaard 120 s (300 MB
    *  kost in de meting ongeveer 6 s). */
   timeoutMs?: number;
-  onStarted?: () => void;
 }
 
 /**
@@ -37,6 +36,8 @@ export interface ForeignScanRunOptions {
  * bovengrens voor een gezonde start in de webview is het niet (knownbug 1759).
  */
 export const FOREIGN_SCAN_START_TIMEOUT_MS = 3_000;
+
+const MAIN_THREAD_BUSY_MS = 250;
 
 /** Een fout uit de scan in de Worker: inhoudelijk, dus geen terugval. De doelscan rekent hem wel opnieuw
  *  (`targetForeignScan.ts`), zodat zijn uitkomst altijd die van de synchrone weg is. */
@@ -98,17 +99,21 @@ export async function withScanWorker<T>(
   };
   const arm = () => {
     clearTimeout(timeout);
-    timeout = started
-      ? setTimeout(() => fail(new ScanWorkerUnavailable('De scanner-Worker antwoordde niet op tijd.')), opts.timeoutMs ?? 120_000)
-      : setTimeout(() => fail(new ScanWorkerUnavailable('De scanner-Worker startte niet op tijd.')),
-        opts.startTimeoutMs ?? FOREIGN_SCAN_START_TIMEOUT_MS);
+    const limit = started ? opts.timeoutMs ?? 120_000 : opts.startTimeoutMs ?? FOREIGN_SCAN_START_TIMEOUT_MS;
+    const armedAt = Date.now();
+    timeout = setTimeout(() => {
+      if (Date.now() - armedAt > limit + MAIN_THREAD_BUSY_MS) {
+        arm();
+        return;
+      }
+      fail(new ScanWorkerUnavailable(started ? 'De scanner-Worker antwoordde niet op tijd.' : 'De scanner-Worker startte niet op tijd.'));
+    }, limit);
   };
   active.onmessage = ({ data }: MessageEvent<ForeignScanWorkerResponse>) => {
     if ('started' in data) {
       if (started) return;
       started = true;
       if (pending) arm();
-      opts.onStarted?.();
       return;
     }
     if (!pending || data.id !== pending.id) return;

@@ -171,6 +171,7 @@ export class StepFileGrammar {
 
   get state(): StepGrammarState { return this.result; }
   get readsInstances(): boolean { return this.recording !== undefined; }
+  get holdsInstances(): boolean { return this.instanceRecords !== undefined; }
   get source(): string { return this.text; }
   get failed(): boolean { return this.result === 'failed'; }
 

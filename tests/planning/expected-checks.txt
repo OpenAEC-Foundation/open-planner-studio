@@ -214,6 +214,7 @@ check-ifc-foreign-werksoortkleur.ts matrix
 check-ifc-globalid.ts matrix
 check-ifc-grammar-entities.ts matrix
 check-ifc-kalendertijd.ts matrix
+check-ifc-lees-voor-scan.ts matrix
 check-ifc-legacy-arity.ts matrix
 check-ifc-lexical-boundaries.ts matrix
 check-ifc-literaltimes-behoud.ts matrix
