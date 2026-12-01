@@ -16,6 +16,7 @@ const { computeIfcOutputHere } = await import('@/state/prepareIfcOutput');
 const { describeIfcEdits } = await import('@/services/ifc/foreign/mergeEditIntent');
 const { MERGE_BASELINE_CLOCK, prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
 const { recoveryDocumentWithSource } = await import('@/state/readRecoveryDocument');
+const { recoveryInputFromParsed } = await import('@/state/documentContract');
 const { writeIFC } = await import('@/services/ifc/ifcWriter');
 const { installNodeFileIpc } = await import('./nodeFileIpc');
 const bytes = new Uint8Array(readFileSync(new URL('../fixtures/ifc-foreign/eigen-plus-model.ifc', import.meta.url)));
@@ -158,9 +159,10 @@ await check('bevestigde opslag wisselt de vergelijkbasis, herstel herbouwt haar 
     assert.equal(undone.source, after.source);
     assert(undone.mirrored.some(edit => edit.path[2] === 'name'), 'Undo vergelijkt met de bevestigde naam.');
     const parsed = await readIfcBytes(new TextEncoder().encode(writeIFC(doc.snapshot())));
-    const recovered = await recoveryDocumentWithSource(source.bytes, {
-      ...parsed, id: saved.activeDocumentId, filePath: null, isDirty: true,
-    }, { sha256: source.sha256, byteLength: source.bytes.length });
+    const snapshot = recoveryInputFromParsed(parsed, {
+      id: saved.activeDocumentId, filePath: null, isDirty: true, datesAsRecorded: doc.store.getState().datesAsRecorded,
+    });
+    const recovered = await recoveryDocumentWithSource(source.bytes, snapshot, { sha256: source.sha256, byteLength: source.bytes.length });
     assert.equal(doc.store.getState().restoreDocuments([recovered], recovered.id).skippedIds.length, 0);
     const recoveredIntent = await doc.readIntent();
     assert.notEqual(recoveredIntent.source, after.source);
