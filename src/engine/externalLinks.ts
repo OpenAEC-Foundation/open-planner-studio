@@ -203,6 +203,7 @@ export function refreshFromSources(
   tasks: Task[],
   sources: readonly ExternalSourceDoc[],
   readPaths?: ReadonlySet<string>,
+  canApply: (source: ExternalSourceDoc) => boolean = () => true,
 ): RefreshResult {
   const pathsByProjectId = new Map<string, Set<string>>();
   for (const source of sources) {
@@ -229,6 +230,7 @@ export function refreshFromSources(
   let missing = 0;
   let changed = false;
   for (const source of sources) {
+    if (!canApply(source)) continue;
     const result = refreshExternalAnchors(
       out,
       source,

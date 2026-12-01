@@ -703,6 +703,54 @@ async function main(): Promise<void> {
     eq('992 Bekijken van versie-loze bron blijft mogelijk', !!(versionless && await S().readExternalSourceUpdate(versionless)), true);
   }
 
+  {
+    const { store, S, a, b } = plan();
+    const siteLink = (id: string, siteFileId: string): ExternalLink => {
+      const base = link(id, undefined, '2027-03-05T16:00', '0');
+      return { ...base, sourceRef: { ...base.sourceRef, siteFileId } };
+    };
+    S().updateTask(a, { externalLinks: [siteLink('x', 's1')] });
+    S().updateTask(b, { externalLinks: [siteLink('y', 's2')] });
+    let oldBatchWaiting = () => {};
+    let releaseOldBatch = () => {};
+    const waiting = new Promise<void>(resolve => { oldBatchWaiting = resolve; });
+    const blocked = new Promise<void>(resolve => { releaseOldBatch = resolve; });
+    let firstReadOfS2 = true;
+    let version = '1';
+    let finish = '2027-03-08T16:00';
+    store.setState({
+      externalSiteSourceVersion: async () => ({ version }),
+      parseExternalSiteSource: async (id) => {
+        if (id === 's2' && !firstReadOfS2) return null;
+        if (id === 's2') {
+          firstReadOfS2 = false;
+          oldBatchWaiting();
+          await blocked;
+          return { projectId: 'other', projectName: 'Ander', siteFileId: id, tasks: [sourceTask('2027-03-09T16:00')], version: '1' };
+        }
+        return { projectId: 'installateur', projectName: 'Installateur', siteFileId: id, tasks: [sourceTask(finish)], version };
+      },
+    });
+    const older = S().refreshAllExternalAnchors();
+    await waiting;
+    version = '2';
+    finish = '2027-03-10T16:00';
+    await S().refreshAllExternalAnchors();
+    version = '3';
+    finish = '2027-03-11T16:00';
+    await S().checkExternalSources();
+    releaseOldBatch();
+    await older;
+    const anchors = [a, b].map(id => {
+      const current = S().tasks.find(task => task.id === id)!.externalLinks![0];
+      return [current.anchorDate, current.sourceVersion];
+    });
+    eq('#1474 De nieuwste lezing van s1 en de enige geslaagde lezing van s2 blijven staan',
+      anchors, [['2027-03-10T16:00', '2'], ['2027-03-09T16:00', '1']]);
+    eq('#1474 De nog nieuwere balk voor s1 blijft staan',
+      S().ui.externalSourceUpdates.map(update => [update.key, update.version]), [['site:s1', '3']]);
+  }
+
   // (12) Een bron van de site: geen pad, het site-id en de versie op de site.
   {
     const { S } = plan();

@@ -73,7 +73,7 @@ export interface FileSlice {
   externalSourceVersion: (filePath: string) => Promise<string | undefined>;
   checkExternalSources: (labels?: ImportLabels) => Promise<void>;
   dismissExternalSourceUpdate: (key: string) => void;
-  dropExternalSourceUpdates: (documentId: string, keys: ReadonlySet<string>) => void;
+  beginExternalSourceRefresh: () => ExternalSourceRefresh;
   acceptExternalSourceUpdate: (source: ExternalSourceDoc) => boolean;
   externalProjectSourceVersion: (projectId: string) => Promise<string | undefined>;
   parseExternalProjectSource: (projectId: string, opts: { prompt: boolean }, labels?: ImportLabels) => Promise<ExternalSourceRead | null>;
@@ -95,6 +95,16 @@ export interface FileSlice {
   applyProjectEdit: (parsed: ImportResult, opts?: { viewStartDate?: string }) => void;
   applyOpenedImport: (parsed: OpenedImport, opts: ApplyLoadedProjectOpts) => AppliedOpenedImport;
   openAsDocument: (parsed: OpenedImport, source: OpenedFileSource) => AppliedOpenedImport;
+}
+
+interface ExternalSourceRefresh {
+  documentId: string;
+  isCurrent: (source: ExternalSourceDoc) => boolean;
+  prepareBatch: (tasks: Task[], sources: readonly ExternalSourceDoc[]) => {
+    result: ReturnType<typeof refreshFromSources>;
+    accepted: ExternalSourceDoc[];
+  };
+  publish: (sources: readonly ExternalSourceDoc[]) => void;
 }
 
 export interface ExternalRefreshAllResult {
@@ -134,6 +144,8 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
   const sourceKey = (documentId: string, key: string) => `${documentId}\\u0000${key}`;
   const sourceGenerations = new Map<string, number>();
   const sourceGeneration = (documentId: string, key: string) => sourceGenerations.get(sourceKey(documentId, key)) ?? 0;
+  let nextRefresh = 0;
+  const publishedRefreshes = new Map<string, number>();
   let sourceCheckRunning = false;
   let sourceCheckAgain = false;
 
@@ -153,15 +165,54 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
     return applied;
   };
 
-  const dropSourceUpdates = (documentId: string, keys: ReadonlySet<string>) => {
+  const dropSourceUpdates = (
+    documentId: string, keys: ReadonlySet<string>, keep?: (update: ExternalSourceUpdate) => boolean,
+  ) => {
     for (const key of keys) sourceGenerations.set(sourceKey(documentId, key), sourceGeneration(documentId, key) + 1);
     const ui = get().ui;
-    const next = ui.externalSourceUpdates.filter(u => u.documentId !== documentId || !keys.has(u.key));
+    const next = ui.externalSourceUpdates.filter(u => u.documentId !== documentId || !keys.has(u.key) || keep?.(u));
     if (next.length === ui.externalSourceUpdates.length) return;
-    get().setUI({
-      externalSourceUpdates: next,
-      ...(ui.externalSourceReview !== null && keys.has(ui.externalSourceReview) ? { externalSourceReview: null } : {}),
-    });
+    const reviewKey = ui.externalSourceReview;
+    const reviewRemoved = get().activeDocumentId === documentId && reviewKey !== null && keys.has(reviewKey)
+      && !next.some(update => update.documentId === documentId && update.key === reviewKey);
+    get().setUI({ externalSourceUpdates: next, ...(reviewRemoved ? { externalSourceReview: null } : {}) });
+  };
+
+  const beginExternalSourceRefresh = (): ExternalSourceRefresh => {
+    const { activeDocumentId: documentId, ui } = get();
+    const order = ++nextRefresh;
+    const initialUpdates = new Set(ui.externalSourceUpdates);
+    const isCurrent = (source: ExternalSourceDoc) => {
+      const key = externalSourceKeyOfDoc(source);
+      return key !== null && get().activeDocumentId === documentId
+        && (publishedRefreshes.get(sourceKey(documentId, key)) ?? 0) <= order;
+    };
+    return {
+      documentId,
+      isCurrent,
+      prepareBatch: (tasks, sources) => {
+        const accepted = new Set(sources.filter(isCurrent));
+        const readPaths = new Set<string>();
+        for (const source of accepted) {
+          const path = normalizeExternalSourcePath(source.filePath ?? '');
+          if (!source.siteFileId && path !== null) readPaths.add(path);
+        }
+        const result = refreshFromSources(tasks, sources, readPaths, source => accepted.has(source));
+        return { result, accepted: [...accepted] };
+      },
+      publish: (sources) => {
+        const published = new Map<string, string | undefined>();
+        for (const source of sources) {
+          if (!isCurrent(source)) continue;
+          const key = externalSourceKeyOfDoc(source)!;
+          publishedRefreshes.set(sourceKey(documentId, key), order);
+          published.set(key, source.version);
+        }
+        dropSourceUpdates(documentId, new Set(published.keys()), update =>
+          !initialUpdates.has(update) && update.version !== published.get(update.key),
+        );
+      },
+    };
   };
 
   const sleepingDocuments = () => {
@@ -348,15 +399,14 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
     },
 
     refreshExternalAnchorsFrom: async (filePath: string, labels) => {
-      const targetDocumentId = get().activeDocumentId;
+      const refresh = beginExternalSourceRefresh();
       const src = await readPreferringOpen({ kind: 'path', filePath }, labels, () => get().parseExternalSource(filePath, labels));
       if (!src) return null;
-      if (get().activeDocumentId !== targetDocumentId) return { refreshed: 0, missing: 0 };
+      if (!refresh.isCurrent(src)) return { refreshed: 0, missing: 0 };
       const result = refreshExternalAnchors(get().tasks, src);
-      if (result.changed) applyRefreshedTasks(targetDocumentId, result.tasks);
-      const key = normalizeExternalSourcePath(filePath);
-      if (key !== null) dropSourceUpdates(targetDocumentId, new Set([key]));
-      announceUnsavedOpenSources(targetDocumentId, [{ kind: 'path', filePath }]);
+      if (result.changed) applyRefreshedTasks(refresh.documentId, result.tasks);
+      refresh.publish([src]);
+      announceUnsavedOpenSources(refresh.documentId, [{ kind: 'path', filePath }]);
       return { refreshed: result.refreshed, missing: result.missing };
     },
 
@@ -384,14 +434,13 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
       dropSourceUpdates(documentId, new Set([key]));
     },
 
-    dropExternalSourceUpdates: (documentId, keys) => dropSourceUpdates(documentId, keys),
+    beginExternalSourceRefresh,
 
     acceptExternalSourceUpdate: (source: ExternalSourceDoc) => {
-      const documentId = get().activeDocumentId;
+      const refresh = beginExternalSourceRefresh();
       const result = refreshExternalAnchors(get().tasks, source, externalSourceScope(source));
-      const applied = result.changed && applyRefreshedTasks(documentId, result.tasks);
-      const key = externalSourceKeyOfDoc(source);
-      if (key !== null) dropSourceUpdates(documentId, new Set([key]));
+      const applied = result.changed && applyRefreshedTasks(refresh.documentId, result.tasks);
+      refresh.publish([source]);
       return applied;
     },
 
@@ -490,7 +539,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
     },
 
     refreshExternalAnchorsFromChosenFiles: async (labels) => {
-      const targetDocumentId = get().activeDocumentId;
+      const refresh = beginExternalSourceRefresh();
       let picked;
       try {
         picked = await pickFilesWeb(SOURCE_FILE_FILTERS, true);
@@ -498,7 +547,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
         console.error('refreshExternalAnchorsFromChosenFiles:', err);
         return null;
       }
-      if (!picked) return null;
+      if (!picked || get().activeDocumentId !== refresh.documentId) return null;
       const projectIds = new Set<string>();
       for (const task of get().tasks) {
         for (const link of task.externalLinks ?? []) {
@@ -506,7 +555,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
           if (locator?.kind === 'project') projectIds.add(locator.projectId);
         }
       }
-      const sourceDocs: ExternalSourceRead[] = [];
+      const candidates = new Map<string, { source: ExternalSourceRead; handle: FileSystemFileHandle | null }>();
       let unmatched = 0;
       for (const { file, handle } of picked) {
         let source: ExternalSourceRead;
@@ -518,24 +567,27 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
           continue;
         }
         if (!projectIds.has(source.projectId)) { unmatched++; continue; }
-        sourceDocs.push(source);
-        if (handle) await rememberExternalSourceHandle(source.projectId, handle);
+        candidates.set(source.projectId, { source, handle });
       }
-      for (const [index, source] of sourceDocs.entries()) {
-        const locator: ExternalSourceLocator = { kind: 'project', projectId: source.projectId };
-        sourceDocs[index] = await readPreferringOpen(locator, labels, async () => source) ?? source;
+      for (const [projectId, candidate] of candidates) {
+        const locator: ExternalSourceLocator = { kind: 'project', projectId };
+        candidate.source = await readPreferringOpen(locator, labels, async () => candidate.source) ?? candidate.source;
       }
-      const readProjectIds = [...new Set(sourceDocs.map(source => source.projectId))];
-      if (get().activeDocumentId !== targetDocumentId) return { refreshed: 0, missing: 0, sources: 0, unmatched, readProjectIds: [] };
+      const accepted = [...candidates.values()].filter(({ source }) => refresh.isCurrent(source));
+      const sourceDocs = accepted.map(({ source }) => source);
+      const readProjectIds = sourceDocs.map(source => source.projectId);
       const { tasks, refreshed, missing, changed } = refreshFromSources(get().tasks, sourceDocs);
-      if (changed) applyRefreshedTasks(targetDocumentId, tasks);
-      dropSourceUpdates(targetDocumentId, new Set(readProjectIds.map(projectId => externalSourceKey({ kind: 'project', projectId })!)));
-      announceUnsavedOpenSources(targetDocumentId, sourceDocs.map(source => ({ kind: 'project', projectId: source.projectId })));
+      if (changed) applyRefreshedTasks(refresh.documentId, tasks);
+      refresh.publish(sourceDocs);
+      announceUnsavedOpenSources(refresh.documentId, readProjectIds.map(projectId => ({ kind: 'project', projectId })));
+      await Promise.all(accepted.map(({ source, handle }) =>
+        handle ? rememberExternalSourceHandle(source.projectId, handle) : undefined,
+      ));
       return { refreshed, missing, sources: sourceDocs.length, unmatched, readProjectIds };
     },
 
     refreshAllExternalAnchors: async (labels) => {
-      const targetDocumentId = get().activeDocumentId;
+      const refresh = beginExternalSourceRefresh();
       const paths = new Map<string, string>();
       let unusablePathCount = 0;
       const projectIds = new Set<string>();
@@ -556,55 +608,46 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
       }
 
       const sourceDocs: ExternalSourceDoc[] = [];
-      const readPaths = new Set<string>();
       let unread = 0;
-      const readKeys = new Set<string>();
       const unreadProjectIds: string[] = [];
       const savedProjectIds = [...projectIds].filter(projectId => !openDirtySource({ kind: 'project', projectId }));
       const projectSources = savedProjectIds.length > 0
         ? await get().readExternalProjectSources(savedProjectIds, labels)
         : new Map<string, ExternalSourceRead | null>();
       const projectDocs: ExternalSourceDoc[] = [];
-      const readSources: ExternalSourceLocator[] = [];
       for (const projectId of projectIds) {
         const locator: ExternalSourceLocator = { kind: 'project', projectId };
         const src = await readPreferringOpen(locator, labels, async () => projectSources.get(projectId) ?? null);
         if (!src) { unread++; unreadProjectIds.push(projectId); continue; }
         projectDocs.push(src);
-        readSources.push(locator);
-        readKeys.add(externalSourceKey(locator)!);
       }
-      for (const [normalized, p] of paths) {
+      for (const p of paths.values()) {
         const locator: ExternalSourceLocator = { kind: 'path', filePath: p };
         const src = await readPreferringOpen(locator, labels, () => get().parseExternalSource(p, labels));
         if (!src) { unread++; continue; }
         sourceDocs.push(src);
-        readPaths.add(normalized);
-        readSources.push(locator);
       }
-      for (const path of readPaths) readKeys.add(path);
       sourceDocs.push(...projectDocs);
       for (const siteFileId of siteFileIds) {
         const locator: ExternalSourceLocator = { kind: 'site', siteFileId };
         const src = await readPreferringOpen(locator, labels, () => get().parseExternalSiteSource(siteFileId, labels));
         if (!src) { unread++; continue; }
         sourceDocs.push(src);
-        readKeys.add(externalSourceKey(locator)!);
-        readSources.push(locator);
       }
 
-      if (get().activeDocumentId !== targetDocumentId) {
+      if (get().activeDocumentId !== refresh.documentId) {
         return { refreshed: 0, missing: 0, sources: sourceDocs.length, unread, unreadProjectIds };
       }
 
-      const result = refreshFromSources(get().tasks, sourceDocs, readPaths);
+      const { result, accepted } = refresh.prepareBatch(get().tasks, sourceDocs);
       const { tasks, refreshed, changed: anyChanged } = result;
       const missing = unusablePathCount + result.missing;
 
-      if (anyChanged) applyRefreshedTasks(targetDocumentId, tasks);
-      dropSourceUpdates(targetDocumentId, readKeys);
-      announceUnsavedOpenSources(targetDocumentId, readSources);
-      return { refreshed, missing, sources: sourceDocs.length, unread, unreadProjectIds };
+      if (anyChanged) applyRefreshedTasks(refresh.documentId, tasks);
+      refresh.publish(accepted);
+      const locators = accepted.flatMap(source => externalSourceLocatorOf(source) ?? []);
+      announceUnsavedOpenSources(refresh.documentId, locators);
+      return { refreshed, missing, sources: accepted.length, unread, unreadProjectIds };
     },
 
     readExternalSourceUpdate: async (update, labels) => {

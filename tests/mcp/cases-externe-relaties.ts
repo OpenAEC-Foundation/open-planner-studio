@@ -451,4 +451,59 @@ test('refresh: een geweigerde verversing (kringverwijzing) laat de balk staan', 
   }
 });
 
+test('#1504: een oudere MCP-lezing overschrijft een nieuwere handmatige verversing niet', async () => {
+  buildPlan();
+  const secondPath = `${HOME}/projecten/Tweede.ifc`;
+  files.set(secondPath, files.get(SOURCE)!);
+  const extra = S().addTask({ name: 'Extra', time: createDefaultTaskTime('2027-03-01', 2, 'days') });
+  const { id: _id, ...fields } = link('', installSrc.id, '2027-03-01T16:00', secondPath);
+  S().addExternalLink(extra, { ...fields, sourceRef: { ...fields.sourceRef, projectId: 'second-project' } });
+  const previousReadFile = fs.readFile;
+  const previousReadText = fs.readTextFile;
+  const previousParse = S().parseExternalSource;
+  let entered = () => {};
+  let release = () => {};
+  const enteredSecondSource = new Promise<void>(resolve => { entered = resolve; });
+  const blockedSecondSource = new Promise<void>(resolve => { release = resolve; });
+  const pauseSecondSource = async (path: string) => {
+    if (path !== secondPath) return;
+    entered();
+    await blockedSecondSource;
+  };
+  fs.readFile = async path => {
+    await pauseSecondSource(path);
+    return previousReadFile(path);
+  };
+  fs.readTextFile = async path => {
+    await pauseSecondSource(path);
+    return previousReadText(path);
+  };
+  const pending = ok('planner_refresh_external_links');
+  try {
+    await enteredSecondSource;
+    const newerVersion = '2027-03-01T09:00:00.000Z';
+    useAppStore.setState({
+      parseExternalSource: async () => ({
+        ...first, filePath: SOURCE, fileName: 'Installateur.ifc', version: newerVersion,
+        tasks: first.tasks.map(task => ({
+          ...task, time: { ...task.time, earlyFinish: '2027-03-12T16:00' },
+        })),
+      }),
+    });
+    await S().refreshExternalAnchorsFrom(SOURCE);
+    release();
+    const result = await pending;
+    const refreshed = S().tasks.find(task => task.id === ids.afbouw)!.externalLinks![0];
+    assertEq([refreshed.anchorDate, refreshed.sourceVersion], ['2027-03-12T16:00', newerVersion], 'de handmatige lezing wint');
+    assertEq(result.changes.map((change: { taskId: string }) => change.taskId), [extra], 'MCP past alleen de andere bron toe');
+  } finally {
+    release();
+    await pending.catch(() => {});
+    fs.readFile = previousReadFile;
+    fs.readTextFile = previousReadText;
+    useAppStore.setState({ parseExternalSource: previousParse });
+    files.delete(secondPath);
+  }
+});
+
 await run();

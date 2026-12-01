@@ -227,6 +227,7 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
     // Een andere keuze: de vorige bron geldt niet meer (review #859 ronde 1). Anders bleef *Koppeling toevoegen*
     // met de vorige bron, taak en het vorige anker beschikbaar zolang de nieuwe bron gelezen werd.
     setSource(null);
+    if (picked) { setLoading(false); return; }
     if (manual || !sourceFile) { setSourceTaskId(''); setLoading(false); return; }
     setLoading(true);
     void parseExternalSource(sourceFile, buildImportLabels(tCommon)).then((res) => {
@@ -241,7 +242,7 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
       setLoading(false);
     });
     return () => { cancelled = true; };
-  }, [existing, manual, openedDocumentId, parseExternalSource, sourceFile, tCommon]);
+  }, [existing, manual, openedDocumentId, parseExternalSource, picked, sourceFile, tCommon]);
 
   useEffect(() => {
     let cancelled = false;

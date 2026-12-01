@@ -2,6 +2,7 @@ import { idbGetAll, idbPut } from '@/utils/idb';
 
 const DB = 'ops-external-sources';
 const STORE = 'handles';
+const pendingWrites = new Map<string, Promise<void>>();
 
 interface StoredSourceHandle {
   id: string;
@@ -12,7 +13,11 @@ export async function rememberExternalSourceHandle(projectId: string, handle: Fi
   const id = projectId.trim();
   if (!id) return;
   const entry: StoredSourceHandle = { id, handle };
-  await idbPut(DB, STORE, entry);
+  const previous = pendingWrites.get(id) ?? Promise.resolve();
+  const write = previous.then(() => idbPut(DB, STORE, entry));
+  pendingWrites.set(id, write);
+  await write;
+  if (pendingWrites.get(id) === write) pendingWrites.delete(id);
 }
 
 export async function loadExternalSourceHandles(): Promise<Map<string, FileSystemFileHandle>> {

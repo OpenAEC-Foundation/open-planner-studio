@@ -311,6 +311,11 @@ export function relationActionAvailability(
 }
 
 export function RelationDropdown() {
+  const documentId = useAppStore(s => s.activeDocumentId);
+  return <DocumentRelationDropdown key={documentId} documentId={documentId} />;
+}
+
+function DocumentRelationDropdown({ documentId }: { documentId: string }) {
   const { t: tMenu } = useTranslation('menu');
   const { t: tTask } = useTranslation('task');
   const { t: tCommon } = useTranslation('common');
@@ -330,6 +335,12 @@ export function RelationDropdown() {
   const refreshAllExternalAnchors = useAppStore(s => s.refreshAllExternalAnchors);
   const refreshFromChosenFiles = useAppStore(s => s.refreshExternalAnchorsFromChosenFiles);
   const [unreadSources, setUnreadSources] = useState<{ projectIds: string[]; others: number }>({ projectIds: [], others: 0 });
+  const refreshOrder = useRef({ started: 0, reported: 0 });
+  const canReportRefresh = (order: number) => {
+    if (useAppStore.getState().activeDocumentId !== documentId || order < refreshOrder.current.reported) return false;
+    refreshOrder.current.reported = order;
+    return true;
+  };
   const canChooseSources = unreadSources.projectIds.length > 0 && !isTauri() && !siteStorageAvailable();
   const availability = relationActionAvailability(
     selectedTaskIds.length, externalRelationCount, taskListInView, linkSelection.inView, linkSelection.chainOrderFixed,
@@ -402,7 +413,9 @@ export function RelationDropdown() {
         : tMenu('ribbon.relationNoExternal'),
       onClick: () => {
         void (async () => {
+          const order = ++refreshOrder.current.started;
           const result = await refreshAllExternalAnchors(buildImportLabels(tCommon));
+          if (!canReportRefresh(order)) return;
           setRefreshStatus(result.sources === 0 && result.unread === 0
             ? tTask('externalLinks.noSourcesToast')
             : [
@@ -470,8 +483,9 @@ export function RelationDropdown() {
               data-ops-external-sources-choose
               onClick={() => {
                 void (async () => {
+                  const order = ++refreshOrder.current.started;
                   const result = await refreshFromChosenFiles(buildImportLabels(tCommon));
-                  if (!result) return;
+                  if (!result || !canReportRefresh(order)) return;
                   const remaining = remainingUnreadSources(unreadSources.projectIds, result.readProjectIds);
                   const stillUnread = remaining.length + unreadSources.others;
                   setRefreshStatus([
