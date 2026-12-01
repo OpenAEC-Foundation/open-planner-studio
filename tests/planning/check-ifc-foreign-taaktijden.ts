@@ -93,7 +93,7 @@ for (const scenario of ['duur', 'f5', 'datum', 'voortgang'] as const) {
       [{ whole: true, chunk: time, start, end, bytes: encoder.encode(changed) }], 'task-time');
     assert.ok(await check(withText), 'Een STEP-id tussen aanhalingstekens is geen verwijzing.');
     assert.equal(index.type(index.chunkOf('190000')), 'IFCRELASSIGNSTORESOURCE');
-    assert.equal(await check(withReference), undefined, 'Controle weigert een uitgegeven verwijzing naar het behouden vreemde stuk.');
+    assert.ok((await check(withReference)) === undefined, 'Controle weigert een uitgegeven verwijzing naar het behouden vreemde stuk.');
     const externalVersion = Uint8Array.of(42);
     for (const scenario of ['opgeslagen', 'herstel-mislukt', 'extern-gewijzigd'] as const) {
       let disk = source.bytes;
@@ -120,12 +120,12 @@ for (const scenario of ['duur', 'f5', 'datum', 'voortgang'] as const) {
         }),
       } as unknown as FileSystemFileHandle;
       try {
-        const placement: Awaited<ReturnType<typeof replaceOwnHandleWithRecovery>> =
-          await runProjectFileWrite(() => replaceOwnHandleWithRecovery({
+        const replaceHandle = (): Promise<{ code: string }> => replaceOwnHandleWithRecovery({
           documentId: before.activeDocumentId, ref: { kind: 'handle', handle }, prepared: fast.prepared,
           recovery: { input: store.getState(), candidate: fast.prepared }, source: source.bytes,
           stopBeforeWrite: () => false, refuseBeforePlace: () => false, commit: () => { committed++; },
-        }), () => { throw new Error('De schrijfpoort moet beschikbaar zijn.'); });
+        });
+        const placement = await runProjectFileWrite(replaceHandle, () => { throw new Error('De schrijfpoort moet beschikbaar zijn.'); });
         assert.ok(wasStagedAtReceipt, 'De app schrijft de tijdelijke stream terwijl herstel duurzaam wordt.');
         const saved = scenario === 'opgeslagen';
         assert.deepEqual([closed, aborted, committed], saved ? [1, 0, 1] : [0, 1, 0]);
