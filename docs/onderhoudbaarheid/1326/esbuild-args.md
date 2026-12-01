@@ -113,3 +113,8 @@ nu ook `scripts/lib/esbuild-node-defines.mjs` (build-core.mjs importeert het), `
 heeft daarvoor een eigen `!`-regel, en de padfilters van `.github/workflows/headless-api.yml` en
 `.github/workflows/mcpb.yml` kennen het nieuwe lib-bestand nu ook (anders triggeren wijzigingen
 daaraan de headless/mcpb-workflows niet opnieuw).
+
+`tests/dev-server/planning-runner.test.mjs` bouwt een skeleton-repo in een tempdir (symlinks naar
+`node_modules`, `src`, …) en draait daarop `tests/planning/run.sh`; sinds de run.sh
+`scripts/lib/esbuild-args.sh` source't, moet `scripts` daar ook als symlink bij — anders faalt de
+run met "No such file or directory" (CI-job `verify (suites)` ving dit op).
