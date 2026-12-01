@@ -208,9 +208,10 @@ async function main(): Promise<void> {
     const ingekort = new Map([
       [stuk(114), chunk(114).replace('(#104,#144)', '(#144)')],
       [stuk(122), chunk(122).replace('(#104,#108,#144,#160)', '(#108,#144,#160)')],
+      [stuk(106), chunk(106).replace('(#104,#108)', '(#108)')],
     ]);
     const vervallen = [120, 126, 176].map(stuk);
-    const planning = [104, 106, 109, 112].map(stuk);
+    const planning = [104, 109, 112].map(stuk);
     const uit = herbouw(index, b.bytes, ingekort, new Set([...planning, ...vervallen]));
     const res = oraakel2(b, uit, new Set([104]));
     assert.ok(res.ok, `verwacht ok: ${res.voorbeelden.join(' | ')}`);
@@ -1680,40 +1681,78 @@ async function main(): Promise<void> {
     assert.deepEqual(readdirSync(uit).sort(), [`fail-${nummer}.ifc`, `fail-${nummer}.json`]);
   }));
 
-  await check('R11.1 orakel 2 ziet een vreemde property die uit haar OPS-property-set is losgemaakt, los van STEP-ids', () => metMap(async map => {
+  const bronUit = (tekst: string): BronKern => {
+    const bytes = latin1Bytes(tekst);
+    return { bytes, classes: classify(scanStep(bytes)).classes };
+  };
+
+  await check('R12.1 orakel 2 vergelijkt alle aanhechtingen van elk vreemd stuk: losmaken, extra aanhechten en sjabloonleden, los van STEP-ids', () => metMap(async map => {
     const pad = join(root, 'tests/fixtures/ifc-foreign/council/r5sol-onbekende-property.ifc');
     const b = bronVan(pad);
     const tekst = latin1(b.bytes);
     const leden = '(#47,#48,#49,#50,#906));';
     assert.ok(tekst.includes(`'OPS_Calendar',$,${leden}`) && tekst.includes("#906=IFCPROPERTYSINGLEVALUE('VendorSecretNote'"));
     const gelijk = oraakel2(b, b.bytes);
-    assert.ok(gelijk.ok && gelijk.losgemaakt === 0, gelijk.voorbeelden.join(' | '));
+    assert.ok(gelijk.ok && gelijk.losgemaakt === 0 && gelijk.aangehecht === 0, gelijk.voorbeelden.join(' | '));
     const los = oraakel2(b, latin1Bytes(vervangEens(tekst, leden, '(#47,#48,#49,#50));')));
-    assert.ok(!los.ok && los.diffKind === 'losgemaakt' && los.losgemaakt === 1, `${los.diffKind} ${los.voorbeelden.join(' | ')}`);
-    assert.equal(los.ontbrekend + los.gewijzigd + los.nieuw + los.volgorde + los.nietEntiteit, 0, 'alleen het lidmaatschap is anders; #906 zelf is bytegelijk');
-    assert.ok(los.signatuur.some(r => r.includes("IFCWORKCALENDAR '_HlbW$VPl1Yxnv_nBDbFBd'") && r.includes('set=OPS_Calendar') && r.includes('VendorSecretNote')), los.signatuur.join(' | '));
-    const andereSet = oraakel2(b, latin1Bytes(vervangEens(tekst, "'OPS_Calendar',$,", "'OPS_Kalender',$,")));
-    assert.ok(!andereSet.ok && andereSet.losgemaakt === 1, 'een set met een andere naam is niet dezelfde set');
+    assert.ok(!los.ok && los.diffKind === 'losgemaakt' && los.losgemaakt === 1 && los.aangehecht === 0, `${los.diffKind} ${los.voorbeelden.join(' | ')}`);
+    assert.equal(los.ontbrekend + los.gewijzigd + los.nieuw + los.volgorde + los.nietEntiteit, 0, 'alleen de aanhechting is anders; #906 zelf is bytegelijk');
+    assert.ok(los.signatuur.some(r => r.startsWith('losgemaakt IFCPROPERTYSINGLEVALUE') && r.includes("IFCPROPERTYSET 'qL5XmPUFgdlJ6X9$WtAtOZ' attribuut 4")), los.signatuur.join(' | '));
+    const projectLeden = "'OPS_ProjectSettings',$,(#60,#61,#62,#63,#64));";
+    const erbij = oraakel2(b, latin1Bytes(vervangEens(tekst, projectLeden, "'OPS_ProjectSettings',$,(#60,#61,#62,#63,#64,#906));")));
+    assert.ok(!erbij.ok && erbij.diffKind === 'aangehecht' && erbij.aangehecht === 1 && erbij.losgemaakt === 0, `extra aanhechting aan OPS_ProjectSettings: ${erbij.diffKind} ${erbij.voorbeelden.join(' | ')}`);
+    assert.ok(erbij.signatuur.some(r => r.includes("IFCPROPERTYSET 'e5a3ArlP$tNZvpDF1ZK5n5'")), erbij.signatuur.join(' | '));
+    const andereSet = oraakel2(b, latin1Bytes(vervangEens(tekst, "#51=IFCPROPERTYSET('qL5XmPUFgdlJ6X9$WtAtOZ'", "#51=IFCPROPERTYSET('0anderePsetGlobalId000'")));
+    assert.equal(andereSet.losgemaakt, 1, 'een set met een andere GlobalId is niet dezelfde set');
     const hernummerd = vervangEens(vervangEens(tekst, '#51=IFCPROPERTYSET(', '#5100=IFCPROPERTYSET('), ',(#46),#51);', ',(#46),#5100);');
     const zonderIds = oraakel2(b, latin1Bytes(hernummerd));
-    assert.equal(zonderIds.losgemaakt, 0, `een nieuw STEP-id voor de set verandert het lidmaatschap niet: ${zonderIds.voorbeelden.join(' | ')}`);
-    const zonderIdsLos = oraakel2(b, latin1Bytes(vervangEens(hernummerd, leden, '(#47,#48,#49,#50));')));
-    assert.equal(zonderIdsLos.losgemaakt, 1);
-    assert.equal(oraakel2(b, latin1Bytes(vervangEens(tekst, leden, '(#47,#48,#49,#50));')), new Set([46])).losgemaakt, 0, 'een gewiste eigenaar houdt geen leden');
+    assert.equal(zonderIds.losgemaakt + zonderIds.aangehecht, 0, `een nieuw STEP-id voor de set verandert niets: ${zonderIds.voorbeelden.join(' | ')}`);
+    assert.equal(oraakel2(b, latin1Bytes(vervangEens(hernummerd, leden, '(#47,#48,#49,#50));'))).losgemaakt, 1);
+    assert.equal(oraakel2(b, latin1Bytes(vervangEens(tekst, leden, '(#47,#48,#49,#50));')), new Set([46])).losgemaakt, 0, 'een gewiste eigenaar houdt geen aanhechting');
+
+    const sjablonen = latin1(readFileSync(join(root, 'tests/fixtures/ifc-foreign/council/r8sol-lege-structuurmeta-met-templates.ifc')));
+    const metVreemd = vervangEens(vervangEens(sjablonen, "'OPS_CustomFields',$,.PSET_OCCURRENCEDRIVEN.,'IfcTask',(#578));", "'OPS_CustomFields',$,.PSET_OCCURRENCEDRIVEN.,'IfcTask',(#578,#9000));"),
+      '\nENDSEC;\nEND-ISO', "\n#9000=IFCSIMPLEPROPERTYTEMPLATE('3vreemdSjabloon0000000',#6,'VendorTemplateNote',$,.P_BOUNDEDVALUE.,'IfcText',$,$,$,$,$,$);\nENDSEC;\nEND-ISO");
+    const sb = bronUit(metVreemd);
+    const si = scanStep(sb.bytes);
+    assert.ok(sb.classes[si.chunkOf('9000')] >= 2, `het toegevoegde sjabloon is vreemd: rij ${si.chunkOf('9000')} klasse ${sb.classes[si.chunkOf('9000')]}`);
+    assert.ok(oraakel2(sb, sb.bytes).ok);
+    const zonderLid = oraakel2(sb, latin1Bytes(vervangEens(metVreemd, "'IfcTask',(#578,#9000));", "'IfcTask',(#578));")));
+    assert.ok(!zonderLid.ok && zonderLid.losgemaakt === 1 && zonderLid.ontbrekend + zonderLid.gewijzigd === 0, `sjabloonlid weg, sjabloon zelf intact: ${zonderLid.diffKind} ${zonderLid.voorbeelden.join(' | ')}`);
+
+    const taak: EditSpec = { tool: 'planner_update_tasks', args: { updates: [{ id: 'task-ifc-urgPb5NfMvjfZ9SFNfwJQl', fields: { name: 'Externe bronactiviteit hernoemd' } }] } };
+    const u = await speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map, vlaggen: true, pogingsLabel: 'r12',
+      start: { soort: 'vreemd', bestand: pad, label: 'onbekende-property', genSeed: 0, grootte: 0 }, edits: [taak] });
+    assert.ok(u.editResultaten[0]?.ok && u.exportStatus === 'geschreven' && u.heropenIfcOk && u.oraakel2?.vanToepassing,
+      `export, heropenen en orakel 2 liepen: ${JSON.stringify({ edit: u.editResultaten[0], export: u.exportStatus, fout: u.exportError, heropen: u.heropenIfcOk, o2: u.oraakel2?.vanToepassing })}`);
+    assert.ok(u.oraakel2.ok && u.oraakel2.losgemaakt + u.oraakel2.aangehecht === 0, `de echte rondgang houdt VendorSecretNote aan de kalender: ${u.oraakel2.voorbeelden.join(' | ')}`);
+
     const dubbel = join(root, 'tests/fixtures/ifc-foreign/dubbele-globalids.ifc');
-    const tweeling = await speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map, vlaggen: true, pogingsLabel: 'r11-dubbel',
+    const tweeling = await speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map, vlaggen: true, pogingsLabel: 'r12-dubbel',
       start: { soort: 'vreemd', bestand: dubbel, label: 'dubbele-globalids', genSeed: 0, grootte: 0 },
       edits: [{ tool: 'planner_delete_tasks', args: { ids: ['task-ifc-22icVZXFsEZ1Ius5rjnii6'] } }] });
-    assert.ok(tweeling.editResultaten[0]?.ok && tweeling.oraakel2?.vanToepassing, JSON.stringify(tweeling.editResultaten));
-    assert.equal(tweeling.oraakel2.losgemaakt, 0, `wissen van één van twee taken met dezelfde GlobalId (seed 102 ronde 49): ${tweeling.oraakel2.voorbeelden.join(' | ')}`);
-    const u = await speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map, vlaggen: true, pogingsLabel: 'r11',
-      start: { soort: 'vreemd', bestand: pad, label: 'onbekende-property', genSeed: 0, grootte: 0 }, edits: [] });
-    assert.ok(u.oraakel2 === null || u.oraakel2.losgemaakt === 0, `de echte rondgang houdt VendorSecretNote aan de kalender: ${JSON.stringify(u.oraakel2?.voorbeelden)}`);
-    assert.ok(K.isOnbewerkteRondgang(u) === (u.heropenIfcOk || u.heropenIfcError !== null || u.heropenIfcxOk || u.heropenIfcxError !== null));
+    assert.ok(tweeling.editResultaten[0]?.ok && tweeling.exportStatus === 'geschreven' && tweeling.oraakel2?.vanToepassing, JSON.stringify(tweeling.editResultaten));
+    assert.equal(tweeling.oraakel2.losgemaakt + tweeling.oraakel2.aangehecht, 0, `wissen van één van twee taken met dezelfde GlobalId (seed 102 ronde 49): ${tweeling.oraakel2.voorbeelden.join(' | ')}`);
+
+    assert.ok(K.isOnbewerkteRondgang(u) === false, 'een bewerkte ronde is geen onbewerkte rondgang');
     const nooitGeopend = leegUitkomst();
     assert.equal(K.isOnbewerkteRondgang(nooitGeopend), false, 'zonder heropen-controle geen onbewerkte rondgang');
     assert.equal(K.isOnbewerkteRondgang({ ...nooitGeopend, heropenIfcOk: true }), true);
     assert.equal(K.isOnbewerkteRondgang({ ...nooitGeopend, heropenIfcOk: true, bewerkt: true }), false);
+  }));
+
+  await check('R12.2 een echte rondgang zonder bewerking van elk ifc-foreign-fixture geeft orakel 2 nul aanhechtingsverschillen', () => metMap(async map => {
+    const bevindingen: string[] = [];
+    let gecontroleerd = 0, gespeeld = 0;
+    for (const bestand of K.lijstIfc(join(root, 'tests/fixtures/ifc-foreign'))) {
+      const u = await speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map, vlaggen: true, pogingsLabel: `r12-${gespeeld++}`,
+        start: { soort: 'vreemd', bestand, label: bestand, genSeed: 0, grootte: 0 }, edits: [] });
+      if (!u.oraakel2?.vanToepassing) continue;
+      gecontroleerd++;
+      if (u.oraakel2.losgemaakt + u.oraakel2.aangehecht > 0) bevindingen.push(`${bestand.slice(root.length + 1)}: ${u.oraakel2.voorbeelden.join(' | ')}`);
+    }
+    assert.deepEqual(bevindingen, []);
+    assert.ok(gecontroleerd >= 20, `orakel 2 liep op ${gecontroleerd} fixtures`);
   }));
 
   console.log(`testmachine-804 zelftests: ${passed} geslaagd, ${failedCount} fouten`);
