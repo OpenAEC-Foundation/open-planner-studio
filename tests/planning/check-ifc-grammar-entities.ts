@@ -162,8 +162,8 @@ try {
   eq('500.000 eigenschappen na de letterlijke ENDSEC met 192 MiB heap: opent 260 taken, zoals base',
     heapFixture('tweede-sectie.ifc', 500_000, property, before + 'ENDSEC;\nDATA;\n', after), 'taken: 260');
   const legacyBefore = before.replace(/FILE_SCHEMA\(.*?\);/, "FILE_SCHEMA(('IFC2X3'));");
-  eq('IFC2X3 via de bytesroute met 180.000 eigenschappen en 120 MiB heap: opent 260 taken, zoals base',
-    heapFixture('ifc2x3.ifc', 180_000, property, legacyBefore, after, 120, 'bytes'), 'taken: 260');
+  eq('IFC2X3 via de bytesroute met 180.000 eigenschappen en 90 MiB heap: opent 260 taken, zoals base',
+    heapFixture('ifc2x3.ifc', 180_000, property, legacyBefore, after, 90, 'bytes'), 'taken: 260');
 } finally { rmSync(heapDir, { recursive: true, force: true }); }
 
 const uri = task52("\n#999999=IFCPROPERTYSINGLEVALUE(<x);#7=IFCTASK(>,$,$,$);\n#52=IFCTASK(");
