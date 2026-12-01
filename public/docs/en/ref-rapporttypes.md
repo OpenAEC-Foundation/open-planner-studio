@@ -127,7 +127,7 @@ Where the project stands on the status date. Options under *Report options*.
 
 **Near-critical ≤ (wd):** — Default: 5. As with the Look-ahead.
 
-The block *Summary* shows *Status date*, *Period*, *Look ahead until*, *Baseline finish*, *Forecast finish*, *Δ finish (wd)*, *Planned* (with *(baseline)* or *(current schedule)*), *Actual*, and the counts *Complete*, *In progress*, *Not started*, *Overdue* and *Critical*. Planned and actual are weighted by the duration of the tasks. Planned measures against the baseline if there is an active baseline, otherwise against the current schedule. The sections are *Completed in the past period*, *In progress*, *Starting in the next period*, *Overdue* and *Open critical activities*; a task can be in more than one section. Every section has the same columns: *WBS*, *Name*, *Baseline finish*, *Forecast finish*, *Compl.*, *Rem.*, *TF (wd)*, *Critical* and *Status*. The status per row is *Complete*, *In progress*, *Not started*, *Should have started* or *Should have finished*.
+The block *Summary* shows *Status date*, *Period*, *Look ahead until*, *Baseline finish*, *Forecast finish*, *Δ finish (wd)*, *Planned* (with *(baseline)* or *(current schedule)*), *Actual*, and the counts *Complete*, *In progress*, *Not started*, *Overdue* and *Critical*. Planned and actual are weighted by the duration of the tasks. Planned measures a task against the active baseline if the task is in it, otherwise against the current schedule. It says *(baseline)* as soon as at least one weighted task comes from the baseline, otherwise *(current schedule)*. The sections are *Completed in the past period*, *In progress*, *Starting in the next period*, *Overdue* and *Open critical activities*; a task can be in more than one section. Every section has the same columns: *WBS*, *Name*, *Baseline finish*, *Forecast finish*, *Compl.*, *Rem.*, *TF (wd)*, *Critical* and *Status*. The status per row is *Complete*, *In progress*, *Not started*, *Should have started* or *Should have finished*.
 
 ## Progress curve
 
@@ -220,6 +220,20 @@ The schedule rolled up per WBS element: the management overview. Options under *
 **Show activities** — Default: off. Effect: on also shows the leaf tasks themselves under each element.
 
 The columns include *WBS*, *Name*, *Start*, *Finish*, *Baseline start*, *Baseline finish*, *Duration*, *Compl.*, *Δ finish (wd)*, *Min. TF*, *Act.* (number of activities), *Crit.*, *Active* and *Done*. Start and finish of a summary task come from the last calculation. Progress is duration-weighted over the leaf tasks. *Min. TF* and the counts concern the leaf tasks below. The block *Summary* counts *WBS elements* and *Activities*.
+
+## Tasks in the table reports
+
+Five table reports can show part of the tasks: *Look-ahead*, *Critical & near-critical*, *Progress report*, *Resource assignments* and *WBS summary*. Under *Report options* they have the drop-down *Tasks:*. Each report remembers its own choice.
+
+**All tasks** — Default. Effect: the report looks at the whole schedule, as before.
+
+**As the view** — Effect: the report uses the filter of your current Gantt chart. Without a filter on the screen nothing changes.
+
+**Layout: …** — a layout with a filter, from *Manage layouts* or a built-in one. Effect: the report uses the filter of that layout; your Gantt chart does not change. If you delete the layout or remove its filter, the report shows all tasks again, with a notice. While your own layouts are still being read, the report waits and you cannot make a PDF yet. If reading fails, it stays that way: choose *All tasks* or another source.
+
+The filter picks the activities the way the screen does: the leaf tasks that match the filter, with their summary tasks above them. At the top of the report, and in the PDF, it then says for example *12 of 40 activities, filtered as the view.* Empty WBS elements do not count there, hammocks only in *Resource assignments*, which shows their assignments. Counts and the *Overview* block only cover those activities. In the *Progress report*, *Baseline finish* and *Forecast finish* are then the latest finish of the chosen activities, not of the project. In *Critical & near-critical*, *Critical chains* only counts the chains through the chosen activities. In the *WBS summary*, the start, finish, duration and progress of an element that does not show all its activities run over the activities shown; a hammock shown counts for start, finish and duration, not for progress. The period *Project duration* stays the whole schedule.
+
+*Schedule health*, *Progress curve* and *Resource loading* always look at the whole schedule: the DCMA check, the curve and the load of a resource only mean something for the whole.
 
 ## Reporting period
 

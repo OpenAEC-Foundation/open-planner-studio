@@ -1,5 +1,6 @@
 import type { MeasuredDuration } from '@/utils/taskDuration';
 import { type ReportContext, isNearCritical, activityTasks, progressState, remainingDays, remainingMeasure, taskFinish, taskStart } from './reportCommon';
+import { selectedLeafIds } from './reportTaskScope';
 
 export interface CriticalRow {
   taskId: string;
@@ -55,6 +56,8 @@ export function computeCriticalReport(ctx: ReportContext, opts: CriticalReportOp
     || a.start.localeCompare(b.start)
     || a.wbs.localeCompare(b.wbs));
   const cpm = ctx.cpmResult && !ctx.cpmResult.error ? ctx.cpmResult : null;
+  const selected = ctx.scope ? selectedLeafIds(ctx) : null;
+  const paths = !cpm ? [] : selected ? cpm.criticalPaths.filter(path => path.some(id => selected.has(id))) : cpm.criticalPaths;
   return {
     rows,
     counts: {
@@ -62,7 +65,7 @@ export function computeCriticalReport(ctx: ReportContext, opts: CriticalReportOp
       nearCritical: rows.filter(r => r.status === 'nearCritical').length,
       leaves: leaves.length,
     },
-    pathCount: cpm ? cpm.criticalPaths.length : 0,
+    pathCount: paths.length,
     calculated: cpm !== null,
   };
 }

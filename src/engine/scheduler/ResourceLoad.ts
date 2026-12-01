@@ -127,12 +127,13 @@ function remainingDaysOf(task: Task, slotMinutes: number): number {
 export function contourLookup(
   assignments: readonly ResourceAssignment[],
 ): (task: Task, assignment: ResourceAssignment) => TaskTimephasedContour | null {
-  const byTask = groupBy(assignments, a => a.taskId);
+  let byTask: Map<string, ResourceAssignment[]> | undefined;
   const cache = new Map<string, Map<string, TaskTimephasedContour>>();
   return (task, assignment) => {
     if (!task.timephasedContours || task.timephasedContours.length === 0) return null;
     let m = cache.get(task.id);
     if (!m) {
+      byTask ??= groupBy(assignments, a => a.taskId);
       m = matchContoursToAssignments(task.timephasedContours, byTask.get(task.id) ?? [assignment]);
       cache.set(task.id, m);
     }
@@ -210,15 +211,16 @@ export interface ResourceLoadResult {
   hours: Record<string, number>;
 }
 
-function taskPlacementCache(
-  engineForTask: (task: Task) => CalendarEngine,
-  options: LoadOptions,
-): (task: Task) => PlacementResult | null {
+function taskPlacementCache(options: LoadOptions): (task: Task, engine: CalendarEngine, retain?: boolean) => PlacementResult | null {
   const cache = new Map<string, PlacementResult | null>();
-  return (task) => {
-    if (cache.has(task.id)) return cache.get(task.id)!;
-    const placed = taskLoadPlacement(task, engineForTask(task), options);
-    cache.set(task.id, placed);
+  return (task, engine, retain = true) => {
+    const cached = cache.get(task.id);
+    if (cached !== undefined) {
+      if (!retain) cache.delete(task.id);
+      return cached;
+    }
+    const placed = taskLoadPlacement(task, engine, options);
+    if (retain) cache.set(task.id, placed);
     return placed;
   };
 }
@@ -243,52 +245,66 @@ export function computeResourceLoad(
   const { forTask: engineForTask } = createTaskEngineCache(resourceCalendars, projectCalendar);
 
   const costIds = costResourceIds(resources);
-  const validAssignments = assignments.filter(a => {
-    if (costIds.has(a.resourceId)) return false;
+  const lastAssignmentByTask = new Map<string, number>();
+  const validAssignments: ResourceAssignment[] = [];
+  for (const a of assignments) {
+    if (costIds.has(a.resourceId)) continue;
     const task = taskById.get(a.taskId);
-    return !!task && isLeafTask(task) && !task.isMilestone;
-  });
+    if (!task || !isLeafTask(task) || task.isMilestone) continue;
+    lastAssignmentByTask.set(task.id, validAssignments.length);
+    validAssignments.push(a);
+  }
 
   const contourOf = contourLookup(validAssignments);
-  const placedOf = taskPlacementCache(engineForTask, options);
-  for (const a of validAssignments) {
+  const placedOf = taskPlacementCache(options);
+  for (let index = 0; index < validAssignments.length; index++) {
+    const a = validAssignments[index];
     const task = taskById.get(a.taskId)!;
     const taskEngine = engineForTask(task);
     const contour = contourOf(task, a);
-    const placed = placedOf(task);
-    const daily = assignmentDaily(task, a, taskEngine, contour, placed);
-    const { isos: workDayIsos, units: days } = daily;
+    const placed = placedOf(task, taskEngine, lastAssignmentByTask.get(task.id) !== index);
+    const slots = placed === null ? dayslotLoad(task, a, taskEngine, contour) : undefined;
+    const days = placed === null ? slots!.units : assignmentLoadOnPlacement(task, a, placed.days, taskEngine, contour);
     if (days.length === 0) continue;
+    const workDayIsos = slots?.isos ?? (onAssignmentLoad && placed!.days.map(day => day.iso));
 
-    if (!load[a.resourceId]) load[a.resourceId] = {};
-    const bucket = load[a.resourceId];
+    const bucket = load[a.resourceId] ??= {};
+    const dayCount = workDayIsos?.length ?? placed!.days.length;
     let units = 0;
-    for (let i = 0; i < days.length && i < workDayIsos.length; i++) {
-      const iso = workDayIsos[i];
+    for (let i = 0; i < days.length && i < dayCount; i++) {
+      const iso = workDayIsos ? workDayIsos[i] : placed!.days[i].iso;
       bucket[iso] = (bucket[iso] ?? 0) + days[i];
       units += days[i];
     }
     const work = placed ? assignmentPlacementWork(days, placed.days, contour, taskEngine.hoursPerDay * 60) : units;
     const assignmentHours = work * taskEngine.hoursPerDay;
     hours[a.resourceId] = (hours[a.resourceId] ?? 0) + assignmentHours;
-    onAssignmentLoad?.(a, daily, assignmentHours);
+    if (workDayIsos) onAssignmentLoad?.(a, { isos: workDayIsos, units: days }, assignmentHours);
   }
 
+  const workDaysByCalendar = new Map<WorkCalendar, { engine: CalendarEngine; days: Map<string, boolean> }>();
   for (const resource of resources) {
     const bucket = load[resource.id];
     if (!bucket) continue;
 
-    const engine = new CalendarEngine(calendarForEngine(
-      resolveCalendar(resource.calendarId, resourceCalendars, projectCalendar),
-    ));
+    const calendar = resolveCalendar(resource.calendarId, resourceCalendars, projectCalendar);
+    let cached = workDaysByCalendar.get(calendar);
+    if (!cached) {
+      cached = { engine: new CalendarEngine(calendarForEngine(calendar)), days: new Map() };
+      workDaysByCalendar.set(calendar, cached);
+    }
 
-    capacity[resource.id] = {};
+    const dailyCapacity: DailyLoad = {};
+    capacity[resource.id] = dailyCapacity;
     const nonWorkingDays = new Set<string>();
     nonWorkingDaysByResource[resource.id] = nonWorkingDays;
     for (const iso of Object.keys(bucket)) {
-      const date = parseDate(iso);
-      const workDay = engine.isWorkDay(date);
-      capacity[resource.id][iso] = workDay ? maxUnitsOn(resource, iso) : 0;
+      let workDay = cached.days.get(iso);
+      if (workDay === undefined) {
+        workDay = cached.engine.isWorkDay(parseDate(iso));
+        cached.days.set(iso, workDay);
+      }
+      dailyCapacity[iso] = workDay ? maxUnitsOn(resource, iso) : 0;
       if (!workDay) nonWorkingDays.add(iso);
     }
   }
@@ -389,7 +405,7 @@ export function computeHistogramReport(input: HistogramInput): HistogramReport {
   const perAssignment: AssignDaily[] = [];
   const costIds = costResourceIds(resources);
   const contourOf = contourLookup(contourSiblings(assignments, costIds));
-  const placedOf = taskPlacementCache(engineForTask, input.schedulingOptions);
+  const placedOf = taskPlacementCache(input.schedulingOptions);
   let firstLoadDay: string | undefined;
   let lastLoadDay: string | undefined;
   for (const a of assignments) {
@@ -397,7 +413,7 @@ export function computeHistogramReport(input: HistogramInput): HistogramReport {
     const task = taskById.get(a.taskId);
     if (!task || task.isMilestone || isSummaryTask(task)) continue;
     const taskEngine = engineForTask(task);
-    const { isos: workDayIsos, units: dist } = assignmentDaily(task, a, taskEngine, contourOf(task, a), placedOf(task));
+    const { isos: workDayIsos, units: dist } = assignmentDaily(task, a, taskEngine, contourOf(task, a), placedOf(task, taskEngine));
     if (dist.length === 0) continue;
     const daily = new Map<string, number>();
     for (let i = 0; i < dist.length && i < workDayIsos.length; i++) {

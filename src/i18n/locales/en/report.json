@@ -197,6 +197,12 @@
       "wbsLevel": "Level:",
       "wbsLevelAll": "Full WBS",
       "includeActivities": "Show activities",
+      "taskSource": "Tasks:",
+      "taskSourceAll": "All tasks",
+      "taskSourceView": "As the view",
+      "taskSourceViewText": "With the filter of your current Gantt chart.",
+      "taskSourceLayout": "Layout: {{name}}",
+      "taskSourceLayoutUnresolved": "Layout (not read yet)",
       "weighting": "Weighting:",
       "weighting_workDays": "Work days",
       "weighting_cost": "Cost"
@@ -431,6 +437,12 @@
       "noCostKpi": "no costs",
       "riskHeading": "Tasks at risk: late or negative float",
       "riskEmpty": "No late tasks and no negative float."
+    },
+    "taskSource": {
+      "noteView": "{{shown}} of {{total}} activities, filtered as the view.",
+      "noteLayout": "{{shown}} of {{total}} activities, filtered with the layout ‘{{name}}’.",
+      "held_loading": "The layout for this report is still being read. The report and the PDF follow once its filter is known.",
+      "held_unreadable": "The layouts could not be read, so the filter for this report is unknown. Choose All tasks or another source under Tasks:, or reopen the report later."
     }
   },
   "reportFontFamily": {

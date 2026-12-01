@@ -13,3 +13,4 @@ export * from './progressCurve';
 export * from './taskCost';
 export * from './layoutReport';
 export * from './reportPeriodRows';
+export * from './reportTaskScope';

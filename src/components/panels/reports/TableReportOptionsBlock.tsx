@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Select } from '@/components/common/Select';
 import {
-  TABLE_REPORT_LIMITS, type ReportOrientation, type ReportPaperSize, type ReportType, type TableReportOptions,
+  TABLE_REPORT_LIMITS, tableReportTaskSourceKey, type ReportOrientation, type ReportPaperSize, type ReportType, type TableReportOptions,
   type TableReportPeriodKey,
 } from '@/utils/reportSettings';
 import type { ProgressCurveWeighting, ResourceLoadingBucket } from '@/engine/reports';
 import type { ReportFontChoice } from '@/services/pdf/reportFont';
 import { ReportingPeriodField } from './ReportingPeriodField';
+import type { ReportLayouts } from '../reportStudio/useReportLayouts';
+import { taskSourceFromKey, taskSourceKey } from '../reportStudio/reportLayouts';
 import { OrientationSelect, PaperSizeSelect, ReportCheckRow, ReportFieldRow, ReportFontSelect, ReportOptionsCard } from './reportFormPrimitives';
 
 interface Props {
@@ -20,6 +22,7 @@ interface Props {
   onOrientation: (o: ReportOrientation) => void;
   fontFamily: ReportFontChoice;
   onFontFamily: (font: ReportFontChoice) => void;
+  filterLayouts: ReportLayouts;
 }
 
 const range = (min: number, max: number): number[] => Array.from({ length: max - min + 1 }, (_, i) => min + i);
@@ -57,9 +60,36 @@ function NumberField({ id, value, min, max, onCommit, dataKey }: {
   );
 }
 
-export function TableReportOptionsBlock({ reportType, options, onChange, paperSize, orientation, onPaperSize, onOrientation, fontFamily, onFontFamily }: Props) {
+export function TableReportOptionsBlock({ reportType, options, onChange, paperSize, orientation, onPaperSize, onOrientation, fontFamily, onFontFamily, filterLayouts }: Props) {
   const { t } = useTranslation('report');
   const L = TABLE_REPORT_LIMITS;
+  const sourceKey = tableReportTaskSourceKey(reportType);
+  const chosen = sourceKey ? options[sourceKey] : null;
+  const unresolvedLayout = chosen?.kind === 'layout' && !filterLayouts.layouts.some(layout => layout.id === chosen.id)
+    ? [{ value: taskSourceKey(chosen), label: t('tableReports.options.taskSourceLayoutUnresolved') }]
+    : [];
+
+  const taskSourceRow = sourceKey ? (
+    <div className="flex flex-col gap-1 min-w-0">
+      <label className="text-text-secondary" htmlFor="report-opt-taskSource">{t('tableReports.options.taskSource')}</label>
+      <Select
+        id="report-opt-taskSource"
+        className="w-full min-w-0"
+        aria-label={t('tableReports.options.taskSource')}
+        value={taskSourceKey(options[sourceKey])}
+        onChange={v => onChange({ [sourceKey]: taskSourceFromKey(v) })}
+        options={[
+          { value: 'all', label: t('tableReports.options.taskSourceAll') },
+          { value: 'view', label: t('tableReports.options.taskSourceView'), description: t('tableReports.options.taskSourceViewText') },
+          ...filterLayouts.layouts.map(layout => ({
+            value: taskSourceKey({ kind: 'layout', id: layout.id }),
+            label: t('tableReports.options.taskSourceLayout', { name: layout.name }),
+          })),
+          ...unresolvedLayout,
+        ]}
+      />
+    </div>
+  ) : null;
 
   const numberRow = (
     key: keyof TableReportOptions & ('nearCriticalDays' | 'healthHighFloatDays' | 'healthLongDurationDays' | 'healthLagDays'),
@@ -191,6 +221,7 @@ export function TableReportOptionsBlock({ reportType, options, onChange, paperSi
             <ReportFontSelect id="report-opt-font" className="w-full min-w-0" value={fontFamily} onChange={onFontFamily} />
           </div>
         </div>
+        {taskSourceRow}
         {body}
       </div>
     </ReportOptionsCard>
