@@ -1,20 +1,3 @@
-// F2: verwachtingen volgen D1/D2/D7 op laad- en invoergrenzen (§4.2, §7.2).
-// Import/export-audit, bevinding 6: de voortgangsinvariant "100 % zonder werkelijk einde" bestond
-// twee keer. De store (`applyProgressInvariants`, sinds H1/check-task-slice.ts) koos
-// AF = statusdatum ‖ eigen geplande finish; alle lezers (`normalizeImportedProgress`: CSV, IFC,
-// MSPDI, P6, MPP) kozen nog AF = statusdatum ‖ VANDAAG. Gevolg: een CSV/MSPDI/IFC met 100 % en geen
-// werkelijk einde opende met AF = vandaag, de voltooide taak "gebeurde vandaag" en alle opvolgers
-// schoven naar na vandaag — bij elke opening opnieuw, want `isDirty` bleef false.
-//
-// De fix: één gedeelde helper voor alleen de AF-default (`defaultActualFinish`,
-// engine/taskMutationRules.ts), die beide kopieën aanroepen. Bewust GEEN drop-in
-// `applyProgressInvariants` in de import: die zou de bewuste STARTED-status voor
-// "completion > 0 zonder actualStart" veranderen (solver-vangnet §4.2 tak 2b) — sectie 4 pint die
-// afwijking vast.
-//
-// Ankerdatum ver in het verleden (2015, zoals check-task-slice.ts): "vandaag" kan daar nooit
-// toevallig mee samenvallen. Draait via run.sh. Exit 0 = alles groen.
-
 import { installDOMParser } from './xmldom-shim';
 import { useAppStore } from '@/state/appStore';
 import { applyProgressInvariants } from '@/engine/taskMutationRules';
@@ -30,6 +13,7 @@ import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { ImportResult } from '@/services/importTypes';
 import type { Task } from '@/types/task';
+import { checkVoltooid } from './checkKit';
 
 installDOMParser();
 
@@ -51,28 +35,26 @@ const byName = (tasks: readonly Task[], name: string): Task => {
   if (!t) throw new Error(`taak ${name} ontbreekt`);
   return t;
 };
-/** Open een geparsed bestand zoals Bestand → Openen (zelfde store-actie). */
 function open(parsed: ImportResult, name: string): void {
   S().openAsDocument(parsed, { name, ref: null });
 }
 
-// ── 1. Eén regel: store-invariant en import-normalisatie geven dezelfde AF-default ─────────────
-// (De AS-default loopt in de store via de setters vóór `applyProgressInvariants` — die pariteit
-// toetsen sectie 2 en 3 via de echte store-actie `setTaskProgress`.)
 {
   const make = (earlyFinish: string): Task => ({
     id: 'x', name: 'X', description: '', wbsCode: '1', taskType: 'CONSTRUCTION', status: 'NOT_STARTED',
     isMilestone: false, priority: 500, parentId: null, childIds: [], resourceIds: [],
     time: { ...createDefaultTaskTime('2015-01-05', 5), scheduleFinish: '2015-01-09', earlyFinish, completion: 1 },
   });
-  for (const statusDate of [undefined, '2015-01-07']) {
+  for (const statusDate of [undefined, '2015-01-07', '2015-01-20']) {
     for (const earlyFinish of ['2015-01-12', '']) {
       const store = make(earlyFinish);
       const imported = make(earlyFinish);
       applyProgressInvariants(store, statusDate);
       normalizeImportedProgress([imported], statusDate);
       const tag = `1 [statusDate=${statusDate ?? '-'}, earlyFinish=${earlyFinish || '-'}]`;
-      eq(`${tag} import-AF === store-AF`, imported.time.actualFinish, store.time.actualFinish);
+      const finish = earlyFinish || '2015-01-09';
+      eq(`${tag} store-AF = gepland tot de statusdatum`, store.time.actualFinish,
+        statusDate && statusDate < finish ? statusDate : finish);
       eq(`${tag} import-status === store-status`, imported.status, store.status);
       eq(`${tag} import-remainingTime === store-remainingTime`, imported.time.remainingTime, store.time.remainingTime);
       eq(`${tag} AF = statusdatum ‖ earlyFinish ‖ scheduleFinish`,
@@ -81,7 +63,6 @@ function open(parsed: ImportResult, name: string): void {
   }
 }
 
-// ── 2. CSV (spreadsheet met alleen "100" in Completion (%), geen Actual Finish) ─────────────────
 {
   const csv = [
     'WBS;Name;Duration;Start;Finish;Predecessors;Completion (%);Actual Start;Actual Finish',
@@ -103,7 +84,6 @@ function open(parsed: ImportResult, name: string): void {
     byName(S().tasks, 'A').time.earlyStart, "2015-01-05T07:00");
 }
 
-// ── 3. Eigen IFC (100 % zonder AF, zoals updateTask/extensie-API hem achterlaat) en MSPDI ───────
 {
   S().newProject();
   S().setProject({ startDate: '2015-01-05' });
@@ -114,7 +94,6 @@ function open(parsed: ImportResult, name: string): void {
   S().runCPM();
   const plannedFinish = byName(S().tasks, 'A').time.earlyFinish;
   eq('3 setup: geplande finish van A', plannedFinish, "2015-01-09T16:00");
-  // updateTask draait bewust geen invarianten (extensie-API `data.updateTask`, TaskDialog).
   S().updateTask(idA, { time: { ...byName(S().tasks, 'A').time, completion: 1 } });
   S().runCPM();
   ok('3 setup: A staat op 100 % zonder AF', byName(S().tasks, 'A').time.completion === 1
@@ -124,7 +103,6 @@ function open(parsed: ImportResult, name: string): void {
   const ifc = writeIFC(buildWriteIFCInput(s, 'planOnly'));
   const mspdi = writeMSPDI(s.project, s.calendar, s.tasks, s.sequences, s.resources, s.assignments, s.calendars);
 
-  // Referentie: wat de store zelf zou kiezen voor dezelfde taak (setTaskProgress → applyProgressInvariants).
   S().setTaskProgress(idA, 1);
   const storeAF = byName(S().tasks, 'A').time.actualFinish;
   const storeAS = byName(S().tasks, 'A').time.actualStart;
@@ -137,7 +115,6 @@ function open(parsed: ImportResult, name: string): void {
   eq('3b2 IFC-lezer: AS === store-AS (geplande start)', fromIfc.time.actualStart, '2015-01-05');
 
   const fromMspdi = byName(readMSPDI(mspdi).tasks, 'A');
-  // Sinds F5b (I8) draagt de MSPDI-export de echte tijden en leest de lezer ze terug: precies de store-waarden.
   eq('3c MSPDI-lezer: AF === store-AF (geplande finish)', fromMspdi.time.actualFinish, storeAF);
   ok(`3d MSPDI-lezer: AF is niet "vandaag" (${fromMspdi.time.actualFinish})`, !fromMspdi.time.actualFinish?.startsWith(THIS_YEAR));
   eq('3d2 MSPDI-lezer: AS === store-AS (geplande start)', fromMspdi.time.actualStart, storeAS);
@@ -153,9 +130,6 @@ function open(parsed: ImportResult, name: string): void {
     S().recordedDates?.shifted ?? 0, 0);
 }
 
-// ── 4. Bewuste afwijking blijft: import zet STARTED bij completion > 0 zonder actualStart ────────
-// (solver-vangnet §4.2 tak 2b; de store kan die toestand niet maken — setTaskProgress zet dan zelf
-// een actualStart). De import verzint GEEN actualStart.
 {
   const half: Task = {
     id: 'h', name: 'H', description: '', wbsCode: '1', taskType: 'CONSTRUCTION', status: 'NOT_STARTED',
@@ -168,11 +142,6 @@ function open(parsed: ImportResult, name: string): void {
   eq('4c import: geen actualFinish', half.time.actualFinish, undefined);
 }
 
-// ── 5. 100 % zonder actuals, geplande start ná de statusdatum: AS nooit ná AF ─────────────────────
-// De impliciete start (`defaultActualStart`: geplande start 2015-01-12) en het afgeleide einde
-// (`defaultActualFinish`: statusdatum 2015-01-07) gaven samen AS ná AF, via elke lezer die de
-// statusdatum uit het bestand doorgeeft (IFC, MSPDI, P6, MPP; CSV kent geen statusdatum). Zelfde regel
-// als de store: `orderActualsAfterDerivedFinish` (engine/actualDatesOrder.ts).
 {
   S().newProject();
   S().setProject({ startDate: '2015-01-05', statusDate: '2015-01-07' });
@@ -199,8 +168,6 @@ function open(parsed: ImportResult, name: string): void {
   ok(`5 IFC → Openen: AS niet ná AF (${opened.actualStart} / ${opened.actualFinish})`,
     !!opened.actualStart && !!opened.actualFinish && opened.actualStart <= opened.actualFinish);
 
-  // Zonder statusdatum: een vastgelegde start ná de (verouderde) geplande finish blijft staan; het
-  // afgeleide einde schuift mee.
   const late: Task = {
     id: 'l', name: 'L', description: '', wbsCode: '1', taskType: 'CONSTRUCTION', status: 'NOT_STARTED',
     isMilestone: false, priority: 500, parentId: null, childIds: [], resourceIds: [],
@@ -214,6 +181,7 @@ function open(parsed: ImportResult, name: string): void {
 
 if (diffs.length === 0) {
   console.log(`OK  import-progress-default: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  import-progress-default: ${diffs.length} afwijking(en) van ${checks}`);

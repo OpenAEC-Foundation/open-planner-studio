@@ -8,6 +8,7 @@ import { loadBarColorSelection } from '@/utils/barColorSettings';
 import { loadLayouts, saveLayouts } from '@/utils/settingsStore';
 import { currentOverlays } from '@/state/layoutView';
 import { legacyOptionsToProfile } from '@/services/ifc/schedulingProfileMigration';
+import { checkVoltooid } from './checkKit';
 const S=()=>useAppStore.getState();
 interface Fill { x: number; y: number; w: number; h: number; style: string }
 function makeCtx(): { ctx: CanvasRenderingContext2D; fills: Fill[] } {
@@ -119,6 +120,20 @@ for (const color of ['#000000', '#333333', '#777777', '#aaaaaa', '#0000ff', '#ff
     for (const surface of ['#0a0a0a', bg]) check(contrastRatio(rgb(drawn), rgb(surface)) >= 7, `hoog contrast: ${color} als ${drawn} op ${surface} haalt 7:1`);
   }
 }
+{
+  const rgb = (hex: string): [number, number, number] => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
+  const byType = { mode: 'category', field: { src: 'builtin', key: 'taskType' } } as const;
+  for (const taskType of ['CONSTRUCTION', 'INSTALLATION', 'DEMOLITION', 'LOGISTIC', 'ATTENDANCE', 'MOVE', 'RENOVATION', 'MAINTENANCE', 'USERDEFINED'] as const) {
+    for (const id of ids) S().updateTask(id, { taskType });
+    state = S();
+    for (const [compressed, bg] of [[true, '#141414'], [false, '#1c1c1c']] as const) {
+      const drawn = screen(false, byType, true, compressed)[0]?.fills[0] ?? '#000000';
+      for (const surface of ['#0a0a0a', bg]) check(contrastRatio(rgb(drawn), rgb(surface)) >= 7, `hoog contrast: werksoort ${taskType} als ${drawn} op ${surface} haalt 7:1`);
+    }
+  }
+  for (const id of ids) S().updateTask(id, { taskType: 'CONSTRUCTION' });
+  state = S();
+}
 const floatOptions = legacyOptionsToProfile({ floatPaths: { enabled: true, method: 'FREE_FLOAT', maxPaths: 10 } });
 S().setProject({ schedulingOptions: floatOptions.options }); S().runCPM(); state = S();
 const floatScreen = screen(false, normalOnly);
@@ -126,3 +141,4 @@ check(floatScreen[1]?.fills.includes('#005500') === true, 'eigen kleur wint van 
 check(floatScreen[2]?.fills.includes('#005500') === true, 'eigen kleur wint van float-pad 3');
 if (failures.length) { console.error(failures); process.exit(1); }
 console.log('eigen balkkleuren: alle controles geslaagd');
+checkVoltooid();

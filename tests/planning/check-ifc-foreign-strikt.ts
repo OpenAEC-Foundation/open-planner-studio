@@ -21,6 +21,7 @@ import { scanStep } from '@/services/ifc/foreign/stepScanner';
 import { scanTargetBytes } from '@/services/ifc/foreign/targetModelScan';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { IfcParseError } from '@/services/ifc/ifcErrors';
+import { checkVoltooid } from './checkKit';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const reseed = installDeterminism();
@@ -85,7 +86,8 @@ async function merge(label: string, bytes: Uint8Array, edit?: (d: Domain, o: Ope
     return { label, outcome: 'fout', kinds: [], details: [`${(e as Error).name}: ${(e as Error).message.slice(0, 160)}`] };
   }
   if (r.ok) {
-    const problems = mergeProblems(bytes, r.bytes);
+    const removesObjects = d.tasks.length < opened.tasks.length || d.resources.length < opened.resources.length || d.sequences.length < opened.sequences.length;
+    const problems = mergeProblems(bytes, r.bytes, removesObjects ? r.changes : []);
     if (problems.length > 0) return { label, outcome: 'fout', kinds: [], details: problems.slice(0, 3).map(p => `invariant: ${p}`), out: r.bytes };
     return { label, outcome: 'schrijft', kinds: [], details: [], out: r.bytes, shown: r.shown };
   }
@@ -1119,4 +1121,5 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  ifc-foreign-strikt: alle checks groen (${checks}; ${results.length} proeven, ${combos} combinaties)`);
+checkVoltooid();
 process.exit(0);

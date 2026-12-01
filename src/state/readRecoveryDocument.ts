@@ -1,13 +1,25 @@
 import { readRecoverySourceCopy } from '@/services/recovery/recoverySourceCopies';
 import { readIfcFromText } from '@/services/formatRegistry';
-import { readBytesFromRef } from '@/services/fileAccess';
+import { fileIdentityFs, readBytesFromRef, saveTargetRef } from '@/services/fileAccess';
+import { loadRecents } from '@/services/fileAccess/recentFiles';
+import { findIfcxModel } from '@/services/ifc/ifcxModelSession';
+import { checkValue } from '@/services/ifc/ifcx/fieldTable';
+import { MODEL_SOURCE_VALUE } from '@/services/ifc/ifcx/modelReferences';
 import type { ImportLabels } from '@/services/importTypes';
 import type { LoadedRecoveryDoc } from '@/services/recovery/recoveryStore';
 import type { RecoveryIfcSource } from '@/services/recovery/recoveryIfcSource';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
+import {
+  recoveryIdentitiesForSnapshot, reproducesIdentities, snapshotWrittenAt, withRecoveryIdentities, type RecoveryIdentityRow,
+} from '@/services/recovery/recoveryIdentity';
+import { recoverySnapshotInput, writeRecoverySnapshotParts } from '@/services/recovery/recoverySnapshotInput';
+import { ifcxMetaFields, readIfcxReferences } from '@/services/recovery/recoveryIfcx';
+import { RecoveryManifestError } from '@/services/recovery/recoveryManifest';
 import { isTauri } from '@/utils/platform';
 import { createAppStoreContext } from './appStoreFactory';
-import { recoveryInputFromParsed, type RecoveryDocInput } from './documentContract';
+import { payloadFromInput, recoveryInputFromParsed, type RecoveryDocInput } from './documentContract';
+import { prepareLoadedPayload } from './documentActivation';
+import { recoverySourceDocument } from './recoverySourceDocument';
 
 /** Bronbytes + planningstekst: dezelfde bytes-openroute als Bestand → Openen, daarna de
  * snapshot als bewerkte stand, los van bron-I/O. De MCP-backup is een apart onderdeel 9c.
@@ -37,18 +49,46 @@ export async function recoveryDocumentWithSource(
   };
 }
 
+export function rewritesSnapshot(candidate: RecoveryDocInput, ifc: string, rows: readonly RecoveryIdentityRow[]): boolean {
+  const writtenAt = snapshotWrittenAt(ifc);
+  if (!writtenAt) return false;
+  try {
+    const payload = prepareLoadedPayload(payloadFromInput(candidate), { recompute: false });
+    const again = writeRecoverySnapshotParts(recoverySnapshotInput(recoverySourceDocument(candidate.id, payload, true).source, true), writtenAt);
+    return again.ifc === ifc && reproducesIdentities(rows, again.input, again.issuedGlobalIds);
+  } catch {
+    return false;
+  }
+}
+
 /** De hook gebruikt precies deze lezing; een ontbrekende/gewijzigde bron bewaart de planning. */
 export async function readRecoveryDocument(
   document: LoadedRecoveryDoc, archives: ReadonlyMap<string, Uint8Array>, enabled: boolean, labels?: ImportLabels,
 ): Promise<RecoveryDocInput> {
-  const parsed = await readIfcFromText(document.ifc, labels, {
+  const read = await readIfcFromText(document.ifc, labels, {
     ifcBytes: enabled, resolveXerArchiveReference: sha => archives.get(sha),
   });
-  const snapshot = recoveryInputFromParsed(parsed, {
+  const ifcxIdentities = !!document.ifcx?.references;
+  const rows = (enabled || ifcxIdentities) && document.snapshotIdentities !== undefined
+    ? await recoveryIdentitiesForSnapshot(document.ifc, document.snapshotIdentities, read.ifcSource?.sha256) : null;
+  const meta = {
     id: document.id, filePath: document.filePath, siteFileId: document.siteFileId ?? null,
     siteFileVersion: document.siteFileVersion ?? null, foreignSource: document.foreignSource ?? null,
-    isDirty: document.isDirty, datesAsRecorded: document.datesAsRecorded,
-  });
+    isDirty: document.isDirty, datesAsRecorded: document.datesAsRecorded, ...ifcxMetaFields(document),
+  };
+  const applied = rows ? recoveryInputFromParsed(withRecoveryIdentities(read, rows, ifcxIdentities), meta) : null;
+  let snapshot = applied && rows && (ifcxIdentities || rewritesSnapshot(applied, document.ifc, rows)) ? applied : recoveryInputFromParsed(read, meta);
+  if (document.ifcx?.references) {
+    const references = readIfcxReferences(document.ifcx.references);
+    if (references.modelSource && checkValue(MODEL_SOURCE_VALUE, references.modelSource)) throw new RecoveryManifestError('invalid-shape');
+    const recent = isTauri() ? [] : await loadRecents();
+    const target = recent.find(entry => entry.id === document.ifcx?.targetRecentId)?.ref;
+    const fileHandle = target?.kind === 'handle' ? target.handle : null;
+    const plan = saveTargetRef({ siteFileId: snapshot.siteFileId ?? null, filePath: snapshot.filePath, fileHandle });
+    await findIfcxModel(references, plan, recent.flatMap(entry => entry.ref.kind === 'handle' ? [entry.ref.handle] : []),
+      path => readBytesFromRef({ kind: 'path', path }), await fileIdentityFs(), document.ifcx.modelLocation);
+    snapshot = { ...snapshot, fileHandle, ifcxReferences: references };
+  }
   if (!enabled) return snapshot;
   if (!document.ifcSource) {
     // De planningstekst is geen bewezen actuele schijfbron (1555).

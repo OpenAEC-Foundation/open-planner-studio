@@ -20,8 +20,9 @@
 import type { StepIndex } from './stepScanner';
 import { ACTIVITY_CODE_ID_SUFFIX, OWN_PSET_PROPERTY_NAMES, OWN_TEMPLATE_NAMES, PER_TASK_PSETS, PSET, isXerArchiveChunkName } from '../ifcPsets';
 import { IFC_TO_RESOURCE_TYPE } from '../ifcConstants';
-import { workControlSlots } from '../ifcWorkControlSlots';
+import { isBaselineWorkControl } from '../ifcWorkControlSlots';
 import { ifcDateTime, WRITER_ENTITY_TYPES } from '../ifcWriter';
+import { isAssignmentKeyName } from '../assignmentKeys';
 
 export type ChunkClass = 'P' | 'C' | 'A' | 'V';
 const CLASS_NAMES: readonly (ChunkClass | undefined)[] = [undefined, 'P', 'C', 'A', 'V'];
@@ -31,7 +32,7 @@ const A = 3;
 const V = 4;
 
 /** Wat de lezer tot domeingegevens maakt (stap 1). Alle waarden zijn stukindexen in bronvolgorde. */
-export interface PlanningSelection {
+interface PlanningSelection {
   /** Het werkplan dat de lezer kiest: het eerste `IfcWorkPlan` in het bestand, of -1. */
   readonly workPlan: number;
   /** Alle werkschema's die geen baseline zijn. */
@@ -74,7 +75,7 @@ export function classOf(c: Classification, i: number): ChunkClass | undefined {
  * v2026.7.3", maar geen release-tag schreef ze (zie het evidence-document van fase 0).
  */
 export function isOwnAssignmentKey(name: string): boolean {
-  return /^[0-9A-Za-z_$]{22}(#\d+)?$/.test(name);
+  return isAssignmentKeyName(name);
 }
 
 /** De chunksleutels van het XER-bronarchief (`ByteChunk000000`, `DiagnosticsChunk000000`). */
@@ -118,7 +119,7 @@ export function hasOwnOrigin(index: StepIndex, i: number): boolean {
 function isBaselineSchedule(index: StepIndex, i: number): boolean {
   const wc = index.workControl(i);
   if (!wc) return false;
-  return (wc.slotTokens[workControlSlots(wc.slotTokens).predefinedType] ?? '').includes('BASELINE');
+  return isBaselineWorkControl(wc.slotTokens);
 }
 
 /**

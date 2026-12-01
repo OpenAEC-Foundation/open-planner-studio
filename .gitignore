@@ -19,8 +19,6 @@ headless/**/package-lock.json
 !.claude/skills/release/
 !.claude/skills/browsertests-repareren/
 !.claude/skills/wiki/
-!.claude/skills/docs-update/
-!.claude/skills/docs-audit/
 !.claude/skills/update-ui-lang/
 !.claude/skills/nachtvertalingen/
 !.claude/skills/update-docs-lang/
@@ -65,3 +63,9 @@ output/
 
 # Platformbouw (`npm run build:platform`, issue #307)
 dist-platform/
+
+/.ifcx-bron/
+/scripts/ifcx/ifcx-project-controle/target/
+/scripts/ifcx/ifcx-project-controle/Cargo.lock
+/ifcx-uitvoer/
+/ifcx-kapot/

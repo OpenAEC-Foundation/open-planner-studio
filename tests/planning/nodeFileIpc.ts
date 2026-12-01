@@ -147,9 +147,10 @@ function openFlags(o: OpenOptions): number {
   return flags;
 }
 
-/** `appDataDir`: beantwoord ook `plugin:path` (`appDataDir`, `join`), `read_dir`, `read_file` en `read_text_file`, zodat
- *  het crashherstel van de desktop (`recoveryStore`, Tauri-tak) op echte bestanden in die map draait. Zonder deze optie
- *  blijven die commando's onverwacht, zoals voorheen. */
+/** `appDataDir`: beantwoord ook `plugin:path` (`appDataDir`, `join`) en `read_dir`, zodat het crashherstel van de desktop
+ *  (`recoveryStore`, Tauri-tak) op echte bestanden in die map draait. Zonder deze optie blijven die commando's
+ *  onverwacht, zoals voorheen. `read_file` en `read_text_file` beantwoordt de adapter altijd, zoals plugin-fs: de
+ *  bestandskiezer van Opslaan als op de desktop leest het gekozen doel (`pickSaveTarget`, fixronde 1 van #1071). */
 export function installNodeFileIpc(options: { appDataDir?: string } = {}) {
   const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
   const handles = new Map<number, { fd: number; path: string; written: number; readAt: number }>();
@@ -163,6 +164,9 @@ export function installNodeFileIpc(options: { appDataDir?: string } = {}) {
     /** Ook `stat` en `lstat` toetsen `forbidden`, zoals plugin-fs elke aanroep aan dezelfde scope toetst (knownbug 1902).
      *  Standaard uit, zodat de oudere proeven hun nabootsing houden. */
     forbiddenMeta: false,
+    noIdentity: false,
+    mapPath: null as ((path: string) => string) | null,
+    onCall: null as ((command: string, path: string | undefined) => void) | null,
     writeErrorAfter: null as number | null,
     renameError: null as unknown,
     removeError: null as unknown,
@@ -181,11 +185,13 @@ export function installNodeFileIpc(options: { appDataDir?: string } = {}) {
     const rawBody = isBytes(args);
     const bytesInObject = !rawBody && containsBytes(args);
     const writeFile = command === 'plugin:fs|write_file' || command === 'plugin:fs|write_text_file';
-    const path = writeFile ? decodeURIComponent(ipcOptions?.headers?.path ?? '') : typeof a.path === 'string' ? a.path : undefined;
+    const named = writeFile ? decodeURIComponent(ipcOptions?.headers?.path ?? '') : typeof a.path === 'string' ? a.path : undefined;
+    const path = named !== undefined && faults.mapPath ? faults.mapPath(named) : named;
     const sent = writeFile ? sentWriteOptions(ipcOptions?.headers?.options) : {};
     const callOptions = writeFile ? sent.options : a.options as OpenOptions | undefined;
     const call: IpcCall = { command, path, options: callOptions, optionsError: sent.error, rawBody, bytesInObject, wrote: false };
     calls.push(call);
+    faults.onCall?.(command, path);
     switch (command) {
       case 'plugin:fs|stat':
       case 'plugin:fs|lstat': {
@@ -205,7 +211,7 @@ export function installNodeFileIpc(options: { appDataDir?: string } = {}) {
           isFile: st.isFile(), isDirectory: st.isDirectory(), isSymlink: st.isSymbolicLink(),
           size: st.size, mtime: st.mtimeMs, atime: st.atimeMs, birthtime: st.birthtimeMs,
           readonly: (st.mode & 0o222) === 0, fileAttributes: null,
-          dev: st.dev, ino: st.ino, mode: st.mode, nlink: st.nlink,
+          dev: faults.noIdentity ? null : st.dev, ino: faults.noIdentity ? null : st.ino, mode: st.mode, nlink: st.nlink,
           uid: st.uid, gid: st.gid, rdev: st.rdev, blksize: st.blksize, blocks: st.blocks,
         };
       }
@@ -346,7 +352,6 @@ export function installNodeFileIpc(options: { appDataDir?: string } = {}) {
         }));
       case 'plugin:fs|read_file':
       case 'plugin:fs|read_text_file': {
-        if (options.appDataDir === undefined) break;
         if (faults.readError !== null) throw faults.readError;
         const data = new Uint8Array(fs.readFileSync(String(path)));
         bytesRead += data.length;

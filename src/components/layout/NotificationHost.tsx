@@ -6,7 +6,7 @@ import type { AppNotification, NotificationAction } from '@/state/slices/types';
 import { formatReportNumber } from '@/utils/reportNumber';
 import { notificationDetailText } from '@/utils/notificationDetail';
 import { subscribeDialogStack } from '@/hooks/useDialogKeys';
-import { leaveBackstageGuarded } from '@/components/backstage/backstageLeaveGuard';
+import { leaveBackstageGuarded } from '@/state/backstageLeaveGuard';
 import { clearViewArrangement } from '@/state/viewArrangement';
 import { canUndoScheduleShift, openScheduleShiftPanel } from '@/state/scheduleShift';
 import {
@@ -154,6 +154,12 @@ export function NotificationHost() {
     }
     if (action.kind === 'undoScheduleShift') {
       useAppStore.getState().undoScheduleShift();
+      return;
+    }
+    if (action.kind === 'undoHistoryEvent') {
+      // De melding staat er alleen zolang haar stap de stap van Ctrl+Z is (`otherWorkNotice.ts`, #954).
+      useAppStore.getState().undoHistoryEvent(action.eventId);
+      dismissNotification(n.id);
       return;
     }
     if (action.kind === 'showScheduleShift') {

@@ -34,13 +34,14 @@ De planning als balkenplan, met een tabel links en een tijdlijn rechts, over mee
 
 **Welke taken** — welke rijen op papier komen. Keuze uit *Alle taken*, *Zoals de weergave* en een layout. Standaard: *Alle taken*. Effect: *Alle taken* geeft de hele takenboom. *Zoals de weergave* neemt het filter, de groepering, de sortering, de ingeklapte groepen, de kolommen en de balkkleuren van je Gantt-diagram over. Een layout bepaalt de rijen met zijn filter, groepering en sortering; je Gantt-diagram verandert niet.
 
-**Per resource** — alleen bij een layout die op resource groepeert, zoals het meegeleverde *Resourcediagram*. Elke resource krijgt een eigen band, daaronder zijn taken op start. Het blok telt *Resources:*, *Toewijzingen:* en *Zonder resource:* (bij een periode ook *Buiten de periode:*). De relatielijnen staan dan uit, want een taak kan onder meer banden staan, en *Kritiek pad* staat vast aan. Met deze vier schakelaars en de periode:
+**Eigen periode** — het tijdvak op papier, voor elke keuze bij *Welke taken*. Standaard: uit, dus de hele duur van het project. Effect: aan geeft *Van* en *Tot*, beginnend bij de eerste start en het laatste einde van de planning. Dan staan alleen de taken die de periode raken op papier, en de tijdas loopt exact over de periode; een balk of relatielijn die erbuiten doorloopt, wordt aan de rand afgekapt. Een fase blijft staan zolang een van haar taken erin valt. Eronder staat hoeveel taken buiten de periode vallen. Is er niets in de periode, dan staat er *Geen taken in de eigen periode — kies andere datums of zet Eigen periode uit.* Zie [De rapportageperiode kiezen](docs://howto-rapportageperiode-kiezen).
+
+**Per resource** — alleen bij een layout die op resource groepeert, zoals het meegeleverde *Resourcediagram*. Elke resource krijgt een eigen band, daaronder zijn taken op start. Het blok telt *Resources:*, *Toewijzingen:* en *Zonder resource:* (bij een periode ook *Buiten de periode:*). De relatielijnen staan dan uit, want een taak kan onder meer banden staan, en *Kritiek pad* staat vast aan. Met deze vier schakelaars:
 
 - **Elke resource op een nieuwe pagina** — Standaard: uit. Effect: elke resource begint op een nieuwe pagina, zodat je een blad per ploeg of medewerker kunt uitdelen.
 - **Taken zonder resource meenemen** — Standaard: uit. Effect: de taken zonder resource komen als laatste band, om te zien wat nog niemand heeft.
 - **Groeperen op resourcetype** — Standaard: uit. Effect: eerst een band per resourcetype (arbeid, ploeg, onderaannemer, materieel, materiaal), daarbinnen per resource.
 - **Eenheden/dag en curve tonen** — Standaard: aan. Effect: de kolommen *Eenh./d* en *Curve* achter de taaknaam. Is er te weinig ruimte voor de tijdlijn, dan laat het rapport de kolommen weg en meldt *De kolommen Eenh./d en Curve zijn weggelaten: …*.
-- **Rapportageperiode** — Standaard: *Hele project*. Effect: alleen de taken die de periode raken, en de tijdas loopt exact over de periode. Is er niets in de periode, dan staat er *Geen taken in de rapportageperiode — kies een andere periode of Hele project.*
 
 ### Kolommen
 
@@ -126,7 +127,7 @@ Waar het project staat op de statusdatum. Opties onder *Rapportopties*.
 
 **Near-critical ≤ (wd):** — Standaard: 5. Zoals bij de Look-ahead.
 
-Het blok *Overzicht* toont *Statusdatum*, *Periode*, *Vooruitblik t/m*, *Baseline-einde*, *Prognose-einde*, *Δ einde (wd)*, *Gepland* (met *(baseline)* of *(huidige planning)*), *Werkelijk*, de tellingen *Voltooid*, *In uitvoering*, *Niet gestart*, *Achterstallig* en *Kritiek*. Gepland en werkelijk zijn gewogen naar de duur van de taken. Gepland meet tegen de baseline als er een actieve baseline is, anders tegen de huidige planning. De secties zijn *Voltooid in de afgelopen periode*, *In uitvoering*, *Start in de komende periode*, *Achterstallig* en *Kritieke open activiteiten*; een taak kan in meer dan één sectie staan. Elke sectie heeft dezelfde kolommen: *WBS*, *Naam*, *Baseline-einde*, *Prognose-einde*, *Volt.*, *Rest*, *TF (wd)*, *Kritiek* en *Status*. De status per rij is *Voltooid*, *In uitvoering*, *Niet gestart*, *Had moeten starten* of *Had moeten eindigen*.
+Het blok *Overzicht* toont *Statusdatum*, *Periode*, *Vooruitblik t/m*, *Baseline-einde*, *Prognose-einde*, *Δ einde (wd)*, *Gepland* (met *(baseline)* of *(huidige planning)*), *Werkelijk*, de tellingen *Voltooid*, *In uitvoering*, *Niet gestart*, *Achterstallig* en *Kritiek*. Gepland en werkelijk zijn gewogen naar de duur van de taken. Gepland meet een taak tegen de actieve baseline als de taak daarin staat, anders tegen de huidige planning. Er staat *(baseline)* zodra minstens één meegewogen taak uit de baseline komt, anders *(huidige planning)*. De secties zijn *Voltooid in de afgelopen periode*, *In uitvoering*, *Start in de komende periode*, *Achterstallig* en *Kritieke open activiteiten*; een taak kan in meer dan één sectie staan. Elke sectie heeft dezelfde kolommen: *WBS*, *Naam*, *Baseline-einde*, *Prognose-einde*, *Volt.*, *Rest*, *TF (wd)*, *Kritiek* en *Status*. De status per rij is *Voltooid*, *In uitvoering*, *Niet gestart*, *Had moeten starten* of *Had moeten eindigen*.
 
 ## Voortgangscurve
 
@@ -215,9 +216,23 @@ De planning opgerold per WBS-element: het managementoverzicht. Opties onder *Rap
 
 De kolommen zijn onder meer *WBS*, *Naam*, *Start*, *Einde*, *Baseline start*, *Baseline einde*, *Duur*, *Volt.*, *Δ einde (wd)*, *Min. TF*, *Act.* (aantal activiteiten), *Krit.*, *Bezig* en *Klaar*. Start en einde van een verzameltaak komen uit de laatste berekening. De voortgang is duurgewogen over de bladtaken. *Min. TF* en de tellingen gaan over de bladtaken eronder. Het blok *Overzicht* telt *WBS-elementen* en *Activiteiten*.
 
+## Taken in de tabelrapporten
+
+Vijf tabelrapporten kunnen een deel van de taken tonen: *Look-ahead*, *Kritiek & near-critical*, *Voortgangsrapport*, *Resourcetoewijzingen* en *WBS-samenvatting*. Ze hebben onder *Rapportopties* de keuzelijst *Taken:*. Elk rapport onthoudt zijn eigen keuze.
+
+**Alle taken** — Standaard. Effect: het rapport kijkt naar de hele planning, zoals voorheen.
+
+**Zoals de weergave** — Effect: het rapport gebruikt het filter van je huidige Gantt-diagram. Zonder filter op het scherm verandert er niets.
+
+**Layout: …** — een layout met een filter, uit *Layouts beheren* of een meegeleverde. Effect: het rapport gebruikt het filter van die layout; je Gantt-diagram verandert niet. Verwijder je de layout of haal je het filter eruit, dan toont het rapport weer alle taken, met een melding. Zolang je eigen layouts nog gelezen worden, wacht het rapport en kun je nog geen PDF maken. Lukt het lezen niet, dan blijft dat zo: kies dan *Alle taken* of een andere bron.
+
+Het filter kiest de activiteiten zoals het scherm dat doet: de bladtaken die aan het filter voldoen, met hun verzameltaken erboven. Bovenaan het rapport, en in de PDF, staat dan bijvoorbeeld *12 van 40 activiteiten, gefilterd zoals de weergave.* Lege WBS-elementen tellen daarin niet mee, hammocks alleen in *Resourcetoewijzingen*, dat hun toewijzingen toont. Tellingen en het blok *Overzicht* gaan alleen over die activiteiten. In het *Voortgangsrapport* zijn *Baseline-einde* en *Prognose-einde* dan het laatste einde van de gekozen activiteiten, niet van het project. In *Kritiek & near-critical* telt *Kritieke ketens* alleen de ketens door de gekozen activiteiten. In de *WBS-samenvatting* lopen start, einde, duur en voortgang van een element dat niet al zijn activiteiten toont over de getoonde activiteiten; een getoonde hammock telt mee voor start, einde en duur, niet voor de voortgang. De periode *Hele project* blijft de hele planning.
+
+*Planningsgezondheid*, *Voortgangscurve* en *Resourcebelasting* kijken altijd naar de hele planning: de DCMA-controle, de curve en de belasting van een resource zeggen alleen iets over het geheel.
+
 ## Rapportageperiode
 
-Vier tabelrapporten en de layout Resourcediagram van de Gantt-afdruk werken met een *Rapportageperiode:*: *Look-ahead*, *Voortgangsrapport*, *Resourcebelasting*, *Resourcetoewijzingen* en het *Resourcediagram*. Elk rapport onthoudt zijn eigen periode. Onder de keuzelijst staan *Van* en *Tot*, met de datums die de keuze oplevert.
+Vier tabelrapporten werken met een *Rapportageperiode:*: *Look-ahead*, *Voortgangsrapport*, *Resourcebelasting* en *Resourcetoewijzingen*. Elk rapport onthoudt zijn eigen periode. Onder de keuzelijst staan *Van* en *Tot*, met de datums die de keuze oplevert. De Gantt-afdruk, ook met de layout Resourcediagram, heeft geen keuzelijst maar het vinkje *Eigen periode* (zie hierboven).
 
 **Referentiedag.** Een periode met *Volgende* of *Afgelopen* telt vanaf de statusdatum van het project, of vanaf vandaag als er geen statusdatum is. Dan staat er in de tabelrapporten *Geen statusdatum ingesteld — het rapport rekent met vandaag (…).* Schuif je de statusdatum op, dan schuift het venster mee. Beide dagen tellen mee.
 
