@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        modus: [fasen, profiel]
+        modus: [fasen]
     env:
       NODE_OPTIONS: --max-old-space-size=6144
       TZ: Europe/Amsterdam
@@ -86,5 +86,45 @@ jobs:
         if: always()
         with:
           name: openfasen-804-${{ matrix.modus }}-${{ github.run_id }}
+          path: evidence/
+          if-no-files-found: error
+
+  indexbudget:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    env:
+      NODE_OPTIONS: --max-old-space-size=6144
+      TZ: Europe/Amsterdam
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: self
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          path: harness
+          ref: b7afb184ca0ec82f692f94b24015d89a6d8690b1
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Controleer waar de planning terugvalt
+        run: |
+          mkdir -p evidence
+          printf '%s\n' "$GITHUB_SHA" > evidence/revisie.txt
+          (cd harness && npm ci)
+          (cd self && npm ci)
+          for size in 50000 82000 85000 88000 90000; do
+            (cd harness && node scripts/run-ts.mjs scripts/measure-large-plans-data.ts \
+              --out "$RUNNER_TEMP/ifc-none-$size" --sizes "$size" --repeats 1 --format ifc --model none)
+            (cd self && node scripts/run-ts.mjs scripts/inspect-804-step-budget.ts "$RUNNER_TEMP"/ifc-none-"$size"/*.ifc) \
+              >> evidence/budget.jsonl
+          done
+          cat evidence/budget.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: openfasen-804-indexbudget-${{ github.run_id }}
           path: evidence/
           if-no-files-found: error

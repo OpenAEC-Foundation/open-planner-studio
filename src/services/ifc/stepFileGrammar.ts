@@ -96,6 +96,15 @@ function plainValueEnd(text: string, at: number, c: number): number {
   return end - at <= WORD_MAX ? end : -1;
 }
 
+function plainTypedValueEnd(text: string, at: number): number {
+  let open = at + 1;
+  let c = upper(text.charCodeAt(open));
+  while (isUpper(c) || isDigit(c)) c = upper(text.charCodeAt(++open));
+  if (c !== OPEN || open - at > WORD_MAX) return -1;
+  const end = plainValueEnd(text, open + 1, text.charCodeAt(open + 1));
+  return end >= 0 && text.charCodeAt(end) === CLOSE ? end + 1 : -1;
+}
+
 export class StepFileGrammar {
   dataSections = 0;
   model = false;
@@ -497,7 +506,7 @@ export class StepFileGrammar {
     while (at < text.length) {
       const c = text.charCodeAt(at);
       if (c === QUOTE && metaAtTop) return at;
-      const end = plainValueEnd(text, at, c);
+      const end = depth < DEPTH_MAX && isUpper(upper(c)) ? plainTypedValueEnd(text, at) : plainValueEnd(text, at, c);
       if (end < 0) return at;
       const delimiter = text.charCodeAt(end);
       if (delimiter === COMMA && !typed) {

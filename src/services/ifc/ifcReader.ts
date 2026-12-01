@@ -156,10 +156,9 @@ export function readIFC(
   if (entities.some(entity => IFC_BUILDING_MODEL_TYPES.has(entity.type))) {
     throw buildingModel();
   }
-  if (options.literalStepIds) {
-    const literal = options.literalStepIds;
-    decodeEntityStrings(entities.filter(e => !literal.has(e.id)), literalStrings);
-  } else if (stringsAreStepEncoded(entities)) decodeEntityStrings(entities, literalStrings);
+  if (content.includes('\\') && (options.literalStepIds || stringsAreStepEncoded(entities))) {
+    decodeEntityStrings(entities, literalStrings, options.literalStepIds);
+  }
   const entityMap = new Map<string, StepEntity>();
   for (const e of entities) {
     entityMap.set(e.id, e);
@@ -978,8 +977,9 @@ function stringsAreStepEncoded(entities: StepEntity[]): boolean {
   return !isOpsAuthoredIfc(entities);
 }
 
-function decodeEntityStrings(entities: StepEntity[], literalStrings: boolean): void {
+function decodeEntityStrings(entities: StepEntity[], literalStrings: boolean, literalStepIds?: IfcReadOptions['literalStepIds']): void {
   for (const e of entities) {
+    if (literalStepIds?.has(e.id)) continue;
     const args = e.args;
     for (let k = 0; k < args.length; k++) {
       if (args[k].indexOf('\\') >= 0) args[k] = decodeQuotedSegments(args[k], literalStrings);
@@ -1018,8 +1018,8 @@ function ifcSlotText(s: string | undefined): string {
 }
 
 function parseRef(s: string): string | null {
-  const m = s.trim().match(/^#(\w+)$/);
-  return m ? m[1] : null;
+  const trimmed = s.trim();
+  return /^#\w+$/.test(trimmed) ? trimmed.slice(1) : null;
 }
 
 function parseRefs(s: string): string[] {
