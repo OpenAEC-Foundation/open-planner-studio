@@ -254,6 +254,26 @@ for (const file of [
 // Twee uitvoerrelaties/psets met dezelfde eigenaar en naam: de bestaande koppeling
 // markeert dit dubbelzinnig. Geen van beide mag willekeurig de bron-GlobalId krijgen.
 const idx = scanForeignStep(office), cls = classify(idx), source = officeDomain.ifcSource!;
+{
+  const cached = scanForeignStep(office), classes = classify(cached).classes;
+  const chunk = classes.findIndex((kind, i) => kind === 1 && cached.type(i) === 'IFCTASK');
+  assert(chunk >= 0);
+  const expected = cached.argTokens(chunk)!;
+  cached.cachePlanningArgs(classes);
+  const decode = TextDecoder.prototype.decode;
+  let reads = 0;
+  TextDecoder.prototype.decode = function (...args) { reads++; return decode.call(this, ...args); };
+  try {
+    const callerTokens = cached.argTokens(chunk)!;
+    callerTokens[0] = '$';
+    const args = cached.argTokens(chunk)!;
+    const count = cached.argCount(chunk);
+    check('E16 dezelfde bronargumenten eenmaal lezen, ook na een gewijzigde kopie', reads === 1
+      && count === expected.length && args.join('|') === expected.join('|'));
+  } finally {
+    TextDecoder.prototype.decode = decode;
+  }
+}
 const plan = mergeIdPlan(idx, cls, source.stepIds, officeDomain.calendar.id, office);
 const raw = writeIfcMergeLines(cloneDomain(officeDomain), plan.plan);
 const lines = raw.lines.map(text => parseOutLine(text)!);
