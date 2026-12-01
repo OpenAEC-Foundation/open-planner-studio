@@ -9,6 +9,8 @@ interface RecoveryRename {
   readonly candidate: PreparedIfcWrite;
 }
 
+type RecoverySerializer<T> = (signal?: AbortSignal) => Promise<T>;
+
 interface PendingSource {
   readonly sha256: string;
   readonly recovery?: RecoveryRename;
@@ -17,6 +19,7 @@ interface PendingSource {
 }
 
 const pending = new Map<string, PendingSource>();
+const awaitingPlan = new Map<string, Set<() => void>>();
 
 export function pendingIfcSourceSha256(documentId: string): string | undefined {
   const entry = pending.get(documentId);
@@ -34,7 +37,7 @@ export function confirmRecordedPending(recorded: (documentId: string) => string 
 
 const decode = new TextDecoder('utf-8', { fatal: true });
 
-export function recoveryPlanForReplacement(documentId: string, source: IFCSaveSource): string | undefined {
+function recoveryPlanForReplacement(documentId: string, source: IFCSaveSource): string | undefined {
   const replacement = pending.get(documentId)?.recovery;
   if (!replacement) return undefined;
   const { candidate, input } = replacement;
@@ -58,6 +61,31 @@ export function recoveryPlanForReplacement(documentId: string, source: IFCSaveSo
   return decode.decode(candidate.bytes.subarray(0, layout.ownedEnd)) + lines.join('') + 'ENDSEC;\nEND-ISO-10303-21;\n';
 }
 
+export async function serializeWithReplacementPlan<T>(documentId: string, source: IFCSaveSource,
+  serialize: RecoverySerializer<T>): Promise<string | T> {
+  const ready = recoveryPlanForReplacement(documentId, source);
+  if (ready !== undefined) return ready;
+  if (!source.ifcSource?.foreign) return serialize();
+  const stop = new AbortController();
+  let usePlan!: (ifc: string) => void;
+  const replacement = new Promise<string>(resolve => { usePlan = resolve; });
+  const offer = () => {
+    const ifc = recoveryPlanForReplacement(documentId, source);
+    if (ifc === undefined) return;
+    usePlan(ifc);
+    stop.abort();
+  };
+  const waiters = awaitingPlan.get(documentId) ?? new Set();
+  if (waiters.size === 0) awaitingPlan.set(documentId, waiters);
+  waiters.add(offer);
+  try {
+    return await Promise.race([replacement, serialize(stop.signal)]);
+  } finally {
+    waiters.delete(offer);
+    if (waiters.size === 0) awaitingPlan.delete(documentId);
+  }
+}
+
 type RecoveryPendingOutcome = 'replaced' | 'not-replaced' | 'not-recorded';
 
 export async function replaceWithRecoveryPending(
@@ -73,6 +101,7 @@ export async function replaceWithRecoveryPending(
       && recovery.candidate.sha256 === nextSha256 ? { recovery } : {}) };
   pending.set(documentId, entry);
   try {
+    if (entry.recovery) for (const offer of awaitingPlan.get(documentId) ?? []) offer();
     try { await flushRecoveryNow(); } catch { }
     if (!entry.recorded) return 'not-recorded';
     if (!(await steps.replace())) return 'not-replaced';

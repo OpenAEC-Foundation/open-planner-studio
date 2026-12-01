@@ -11,7 +11,7 @@ import {
 } from './recoveryStore';
 import { decodeXerSourceArchive } from '@/services/xerSourceArchive';
 import type { RecoverySnapshot } from './recoverySnapshotInput';
-import { recoveryPlanForReplacement } from './recoveryPendingSource';
+import { serializeWithReplacementPlan } from './recoveryPendingSource';
 import { hasSharedGlobalIds, type RecoverySnapshotIdentities } from './recoveryIdentity';
 
 export interface RecoverySourceDocument extends RecoveryDocMetadata {
@@ -137,7 +137,7 @@ export class RecoveryDeltaTracker {
   async prepareAsync(
     activeDocumentId: string | null,
     documents: readonly RecoverySourceDocument[],
-    serialize: (source: IFCSaveSource, identities: boolean) => Promise<string | RecoverySnapshot>,
+    serialize: (source: IFCSaveSource, identities: boolean, stop?: AbortSignal) => Promise<string | RecoverySnapshot>,
   ): Promise<RecoverySaveInput | null> {
     const delta = this.delta(activeDocumentId, documents);
     if (!delta.needsPersist) return null;
@@ -146,8 +146,8 @@ export class RecoveryDeltaTracker {
       if (!this.cachedSnapshot(document)) {
         const tracked = tracksIdentities(document);
         try {
-          const prepared = recoveryPlanForReplacement(document.id, document.source);
-          const snapshot = snapshotOf(prepared ?? await serialize(document.source, tracked), tracked);
+          const output = await serializeWithReplacementPlan(document.id, document.source, stop => serialize(document.source, tracked, stop));
+          const snapshot = snapshotOf(output, tracked);
           this.serialized.set(document.id, { source: comparisonSource(document.source), ...snapshot });
         } catch (error) {
           if (!(error instanceof IfcCalendarTimePrecisionError)) throw error;

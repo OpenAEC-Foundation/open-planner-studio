@@ -1,9 +1,8 @@
-import { ifcGuid128, writeIFCWithChoices } from '../ifcWriter';
+import { ifcGuid128, ifcObjectSeed, writeIFCWithChoices } from '../ifcWriter';
 import { PSET } from '../ifcPsets';
 import { WORK_CONTROL_SLOT } from '../ifcWorkControlSlots';
 import { hasSharedGlobalIds } from '@/services/recovery/recoveryIdentity';
 import type { IfcSource, RecoveryPlanRanges } from './ifcSource';
-import { classify } from './classify';
 import { scanForeignStep } from './oldOwnHeader';
 import { isKnownRootType, type StepIndex } from './stepScanner';
 import { renameIndex, type RenameIndex } from './mergeTaskNameVerification';
@@ -35,20 +34,9 @@ export function nativeRenameIndex(source: IfcSource): RenameIndex | undefined {
     || opened.withheldTaskTimeFields || source.lineEnding !== '\n' || source.sourceSlots?.size || source.unusedKeys?.length
     || source.foreignMembers.length || source.detached || source.buildingModel || hasSharedGlobalIds(opened.ifcGlobalIds)) return undefined;
   const index = scanForeignStep(source.bytes);
-  const classification = classify(index);
-  const { classes, selection } = classification;
-  if (classification.foreignOrigin.length || selection.liveSchedules.length !== 1 || selection.workPlan < 0
-    || classes.length !== source.classes.length || classes.some((value, part) => value !== source.classes[part])) return undefined;
-  const owner = index.refAt(selection.liveSchedules[0], WORK_CONTROL_SLOT.ownerHistory);
-  if (owner < 0 || index.type(owner) !== 'IFCOWNERHISTORY') return undefined;
-  const seconds = Number(index.argTokens(owner)?.[7]);
-  if (!Number.isSafeInteger(seconds) || seconds < 0 || seconds >= 253402300800) return undefined;
-  const written = writeIFCWithChoices(opened, new Date(seconds * 1000));
-  const own = written.content.split('\n'), actual = decode.decode(source.bytes).split('\n');
-  const data = own.indexOf('DATA;');
-  const end = own.indexOf('ENDSEC;', data + 1);
-  if (data < 0 || end < 0 || own.slice(0, data + 1).some((line, i) => line !== actual[i])) return undefined;
-  let project: number | undefined, first = -1, part = 0;
+  const { classes } = source;
+  if (classes.length !== index.count || source.chunkStarts.length !== index.count + 1) return undefined;
+  let project: number | undefined, first = -1, part = 0, workPlan = -1, schedule = -1, taskCount = 0;
   const roots = new Set<string>();
   for (let i = 0; i < index.count; i++) {
     if (!index.isEntity(i)) continue;
@@ -62,8 +50,27 @@ export function nativeRenameIndex(source: IfcSource): RenameIndex | undefined {
       if (project !== undefined) return undefined;
       project = id;
     }
+    if (index.type(i) === 'IFCWORKPLAN') {
+      if (workPlan >= 0 || classes[i] !== 1) return undefined;
+      workPlan = i;
+    }
+    if (index.type(i) === 'IFCWORKSCHEDULE') {
+      if (schedule >= 0 || classes[i] !== 1) return undefined;
+      schedule = i;
+    }
+    if (index.type(i) === 'IFCTASK') taskCount++;
     part++;
   }
+  if (workPlan < 0 || schedule < 0 || taskCount !== opened.tasks.length) return undefined;
+  const owner = index.refAt(schedule, WORK_CONTROL_SLOT.ownerHistory);
+  if (owner < 0 || index.type(owner) !== 'IFCOWNERHISTORY') return undefined;
+  const seconds = Number(index.argTokens(owner)?.[7]);
+  if (!Number.isSafeInteger(seconds) || seconds < 0 || seconds >= 253402300800) return undefined;
+  const written = writeIFCWithChoices(opened, new Date(seconds * 1000));
+  const own = written.content.split('\n'), actual = decode.decode(source.bytes).split('\n');
+  const data = own.indexOf('DATA;');
+  const end = own.indexOf('ENDSEC;', data + 1);
+  if (data < 0 || end < 0 || own.slice(0, data + 1).some((line, i) => line !== actual[i])) return undefined;
   const count = end - data - 1;
   const foreignAt = first + count;
   if (first < 0 || count < 1 || part <= count || actual.length !== own.length + part - count
@@ -80,6 +87,12 @@ export function nativeRenameIndex(source: IfcSource): RenameIndex | undefined {
       if (index.outTarget(ref) < first || index.outTarget(ref) >= foreignAt) return undefined;
     }
   }
+  const inD = new Uint8Array(index.count);
+  for (const { id } of opened.tasks) {
+    const chunk = index.chunkOf(String(source.stepIds[ifcObjectSeed('task', id)]));
+    if (chunk < first || chunk >= foreignAt || classes[chunk] !== 1 || index.type(chunk) !== 'IFCTASK' || inD[chunk]) return undefined;
+    inD[chunk] = 1;
+  }
   const ownedEnd = index.entityStart(foreignAt);
   if (project === undefined || source.bytes[ownedEnd - 1] !== 10) return undefined;
   const markerGuid = ifcGuid128(`recovery_foreign:${source.sha256}`);
@@ -87,5 +100,6 @@ export function nativeRenameIndex(source: IfcSource): RenameIndex | undefined {
   if (roots.has(markerGuid) || roots.has(relationGuid) || markerGuid === relationGuid) return undefined;
   const ranges: RecoveryPlanRanges = { ownedEnd, owner: Number(index.id(owner)), project,
     nextId: Number(index.id(foreignAt - 1)) + 1, markerGuid, relationGuid };
-  return { ...renameIndex(index, classification, written.literalCalendarIds), recoveryPlan: ranges };
+  return { ...renameIndex(index, { classes, selection: { inD, workPlan, liveSchedules: [schedule] } }, written.literalCalendarIds),
+    recoveryPlan: ranges };
 }

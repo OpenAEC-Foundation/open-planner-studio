@@ -264,8 +264,10 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   };
 
   const compute: IfcOutputCompute = (job, stop, document) => {
-    if (!stop?.aborted && preparingRename && (job.kind !== 'merge' || !job.checkRename
-      || preparingRename.document !== document || preparingRename.source !== job.source)) stopRenamePreparation();
+    const earlyRename = !stop?.aborted && job.kind === 'merge' && job.checkRename && job.source.opened
+      && preparingRename?.document === document && preparingRename?.source === job.source
+      ? taskRenameIntent(job.source.opened, job.input) : undefined;
+    if (!stop?.aborted && preparingRename && !earlyRename) stopRenamePreparation();
     return queue.run(async () => {
       if (disposed) throw disposedError();
       if (stop?.aborted) throw stop.reason;
@@ -294,7 +296,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
         if (reuseMergeSource && job.kind === 'merge' && job.checkRename && document !== undefined && job.source.opened) {
           const ready = readyRenames.get(job.source);
           if (ready?.document === document && ready.generation === generation) {
-            const edit = taskRenameIntent(job.source.opened, job.input);
+            const edit = earlyRename ?? taskRenameIntent(job.source.opened, job.input);
             if (edit) {
               const { sha256, schemaName } = job.source;
               answer = await t.ask({ rename: { document, sha256, schemaName, edit } },

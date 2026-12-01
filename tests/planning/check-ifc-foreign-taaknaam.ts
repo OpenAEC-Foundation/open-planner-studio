@@ -130,11 +130,25 @@ const { readRecoveryDocument } = await import('@/state/readRecoveryDocument');
 const { recoverySourceDocument } = await import('@/state/recoverySourceDocument');
 const tracker = new RecoveryDeltaTracker();
 let serialized: string[] = [];
+let heldSnapshot: { project: string; entered: () => void; aborted: boolean } | undefined;
 const unregisterRecovery = registerRecoveryFlush(async () => {
   const state = app.getState();
   await runRecoveryTick(tracker, state.activeDocumentId,
     state.getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload, true)),
-    async source => {
+    async (source, _identities, stop) => {
+      if (heldSnapshot?.project === source.project.name) {
+        const held = heldSnapshot;
+        heldSnapshot = undefined;
+        held.entered();
+        await new Promise<void>((resolve, reject) => {
+          const timeout = setTimeout(resolve, 5_000);
+          stop?.addEventListener('abort', () => {
+            held.aborted = true;
+            clearTimeout(timeout);
+            reject(stop.reason);
+          }, { once: true });
+        });
+      }
       serialized.push(source.project.name);
       return serializeRecoverySnapshot(source);
     });
@@ -267,6 +281,20 @@ try {
     assert.deepEqual(result.prepared?.bytes, firstOracle.bytes);
   } finally { early.dispose(); }
   console.log('OK een opslag tijdens O0 wacht op het bronbewijs en gebruikt daarna de deelcontrole');
+  const unrelated = new InProcessWorker('manual');
+  let unrelatedStarts = 0;
+  const fallbackWorker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () =>
+    unrelatedStarts++ === 0 ? unrelated : new InProcessWorker() });
+  try {
+    const pending = fallbackWorker.prepareRename!(coldDocument, coldSource);
+    await Promise.resolve();
+    const changed = { ...coldInput, tasks: coldInput.tasks.map(task => task.id === summary.id
+      ? { ...task, description: 'Geen enkele hernoeming' } : task) };
+    const result = await fallbackWorker.compute({ kind: 'merge', checkRename: true, source: coldSource, input: changed }, undefined, coldDocument);
+    assert.equal(await pending, false);
+    assert.equal(unrelated.terminated, true);
+    assert.equal(result.prepared?.source.renameProof?.checked, 'full');
+  } finally { fallbackWorker.dispose(); }
 
   const { generateBenchmarkProject } = await import('@/services/benchmark/generateProject');
   const { CPMSolver } = await import('@/engine/scheduler/CPMSolver');
@@ -302,6 +330,12 @@ try {
     const expected = await prepareIfcWrite(buildWriteIFCInput(savedInput, 'merge'), previous);
     const knownSnapshot = serializeRecoverySnapshot(savedInput);
     serialized = [];
+    let entered!: () => void;
+    const snapshotStarted = new Promise<void>(resolve => { entered = resolve; });
+    const background = label === 'Kort' ? { project: savedInput.project.name, entered, aborted: false } : undefined;
+    heldSnapshot = background;
+    const runningSnapshot = background ? flushRecoveryNow() : undefined;
+    if (background) await snapshotStarted;
     let placements = 0;
     let crashFailure: unknown;
     const checkCrash = async (version: Uint8Array | undefined) => {
@@ -343,7 +377,9 @@ try {
       }
     };
     await app.getState().saveFile();
+    await runningSnapshot;
     if (crashFailure) throw crashFailure;
+    if (background) assert.equal(background.aborted, true, 'De bewezen kandidaat haalt een lopende herstelschrijver in.');
     assert.equal(placements, 2);
     assert.equal(app.getState().isDirty, false);
     assert.equal(app.getState().ifcSource?.renameProof?.checked, 'rename');
