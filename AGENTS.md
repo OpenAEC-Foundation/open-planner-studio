@@ -629,8 +629,10 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   translations for all locales, wiki publication and the two website blocks (the highlights in
   `#whats-new` and the new entry under `#releases`); guide translations beyond nl/en run only on the
   owner's separate request. The job repairs a red CI itself (owner decision 8; route in the `ci-release` rule).
+  Main accepts a PR only with a green `review` status from the automatic reviewer, and `--admin` does not get
+  around it (2026-11-28); the release script waits for that status before it squashes the release PR.
   The schedule lives in `.claude/skills/release/scheduled-job.md`. The fixed steps run in `scripts/release/run.mjs`
-  (owner, 2026-11-16): the release thread starts it, passes every `RELEASE-STOP <code>` to the orchestrator and
+  (owner, 2026-11-16): the release thread starts it, puts every `RELEASE-STOP <code>` in its final report for Ethan and
   never tags itself; release texts come from one `claude -p` text agent inside the script.
   Release text in `docs/release-notes/v<version>.md`; `docs/CHANGELOG.md` only at release.
 - The user term is "resourcebibliotheek"; code/IFC still say `companyId`/`companyName`.

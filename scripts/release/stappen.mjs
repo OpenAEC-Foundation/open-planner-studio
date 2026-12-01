@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { parseVersion } from '../bump-version.js';
 import { DroogStop, ReleaseStop, ReleaseTaak } from './uitkomst.mjs';
-import { api, runs, volgRun, wacht, wachtOfNull, wachtOpChecks, schrijfVerslag } from './github.mjs';
+import { api, runs, volgRun, wacht, wachtOfNull, wachtOpChecks, wachtOpReview, schrijfVerslag } from './github.mjs';
 import { tekstOpdracht, herstelOpdracht, websiteOpdracht, TEKST_PADEN, WEBSITE_TEKST_PADEN, TEKST_TOOLS, WEBSITE_TOOLS } from './agent.mjs';
 
 const MINUUT = 60_000;
@@ -144,7 +144,7 @@ export function moet(ctx, code, cmd, args, opts) {
 
 export function releasePr(ctx, tag, state = 'merged') {
   const prs = ctx.ghJson(['pr', 'list', '--repo', ctx.repo, '--base', 'main', '--state', state, '--search', `"Release ${tag}" in:title`,
-    '--limit', '100', '--json', 'number,title,body,url,headRefName,headRefOid']);
+    '--limit', '100', '--json', 'number,title,body,url,headRefName,headRefOid,isDraft']);
   return prs.filter(pr => pr.title === `Release ${tag}`);
 }
 
@@ -651,7 +651,9 @@ function haal(ctx) {
 function groeneMain(ctx, sha) {
   const zoek = () => runs(ctx, 'ci.yml', { head_sha: sha, event: 'push', branch: 'main' })
     .find(r => r.head_sha === sha && r.event === 'push' && r.head_branch === 'main') ?? null;
-  const run = volgRun(ctx, { label: `main-CI op ${sha.slice(0, 12)}`, stopcode: 'main-ci-rood', zoek });
+  const label = `main-CI op ${sha.slice(0, 12)}`;
+  const eerste = wachtOfNull(ctx, `${label}: CI start`, () => zoek() ?? undefined, { intervalMs: MINUUT, maxMs: 15 * MINUUT });
+  const run = eerste && volgRun(ctx, { label, stopcode: 'main-ci-rood', zoek: () => zoek() ?? eerste });
   if (!run) throw new ReleaseStop('main-ci-ontbreekt', `geen ci.yml-pushrun op main voor ${sha}`);
 }
 
@@ -698,12 +700,7 @@ function releasePrKlaarmaken(ctx, { kandidaat, prev, base, afgeschreven }) {
   const info = { versie, prev, base, afgeschreven, pad };
   teksten(ctx, pad, info);
 
-  const vertaling = ctx.run('npm', ['run', 'verify:translations'], { cwd: pad });
   const prBranch = ctx.git(['branch', '--show-current'], { cwd: pad });
-  pushEnPr(ctx, { pad, branch: prBranch, versie, info });
-  if (vertaling.status !== 0) {
-    throw new ReleaseTaak('vertalen', `verify:translations is rood in ${pad} (branch ${prBranch}); volg update-ui-lang daar, commit en start het script opnieuw`);
-  }
 
   for (let ronde = 1; ; ronde++) {
     if (ronde > 4) throw new ReleaseStop('main-beweegt', 'origin/main schoof vier keer op tijdens de PR-CI');
@@ -715,15 +712,20 @@ function releasePrKlaarmaken(ctx, { kandidaat, prev, base, afgeschreven }) {
       });
     }
     if (vulCijfers(ctx, pad, { versie, prev, base: nuBase })) commitAlles(ctx, pad, `Release v${versie}: releasecijfers`);
-    const { nummer } = pushEnPr(ctx, { pad, branch: prBranch, versie, info });
+    const vertaald = ctx.run('npm', ['run', 'verify:translations'], { cwd: pad }).status === 0;
+    const { nummer } = pushEnPr(ctx, { pad, branch: prBranch, versie, info, klaar: vertaald });
+    if (!vertaald) {
+      throw new ReleaseTaak('vertalen', `verify:translations is rood in ${pad} (branch ${prBranch}); volg update-ui-lang daar, commit en start het script opnieuw`);
+    }
     const head = ctx.git(['rev-parse', 'HEAD'], { cwd: pad });
     wachtOpChecks(ctx, { sha: head, event: 'pull_request', label: `PR-CI op ${head.slice(0, 12)}`, stopcode: 'pr-ci-rood' });
+    wachtOpReview(ctx, { sha: head, label: `PR #${nummer}` });
     haal(ctx);
     if (ctx.git(['rev-parse', 'origin/main']) !== nuBase) continue;
     if (vergelijkCijfers(ctx, pad, { versie, prev, base: nuBase })) continue;
-    schrijfVerslag(ctx, { nummer, tag: `v${versie}`, kop: 'PR groen; squashmerge', regels: [`PR-head \`${head}\` groen.`, `Basis \`${nuBase}\`.`, ...(info.tekstAntwoord ? [`Tekstagent: ${info.tekstAntwoord}`] : [])] });
+    schrijfVerslag(ctx, { nummer, tag: `v${versie}`, kop: 'PR groen; squashmerge', regels: [`PR-head \`${head}\` groen en goedgekeurd door de reviewer.`, `Basis \`${nuBase}\`.`, ...(info.tekstAntwoord ? [`Tekstagent: ${info.tekstAntwoord}`] : [])] });
     ctx.act(`PR #${nummer} squashmergen op ${head}`, () =>
-      ctx.gh(['pr', 'merge', String(nummer), '--repo', ctx.repo, '--squash', '--admin', '--match-head-commit', head]));
+      ctx.gh(['pr', 'merge', String(nummer), '--repo', ctx.repo, '--squash', '--match-head-commit', head]));
     return { versie, nummer };
   }
 }
@@ -734,18 +736,20 @@ function vergelijkCijfers(ctx, pad, info) {
   return zetCijfers(tekst, info.versie, nu) !== tekst;
 }
 
-function pushEnPr(ctx, { pad, branch, versie }) {
+function pushEnPr(ctx, { pad, branch, versie, klaar }) {
   if (branch === 'main' || (!/^release\//.test(branch) && branch !== releaseBranchVanPr(ctx, versie))) throw new ReleaseStop('werkplek', `weiger te pushen naar ${branch || 'een losse HEAD'}`);
   const head = ctx.git(['rev-parse', 'HEAD'], { cwd: pad });
   const remote = ctx.gitOk(['rev-parse', '--verify', '--quiet', `origin/${branch}`], { cwd: pad }) ? ctx.git(['rev-parse', `origin/${branch}`], { cwd: pad }) : null;
-  if (remote !== head) ctx.act(`push ${branch}`, () => ctx.git(['push', '--quiet', 'origin', `HEAD:refs/heads/${branch}`], { cwd: pad }));
   let pr = releasePr(ctx, `v${versie}`, 'open')[0];
+  if (pr && !klaar && !pr.isDraft) ctx.act(`PR #${pr.number} terug naar concept`, () => ctx.gh(['pr', 'ready', String(pr.number), '--repo', ctx.repo, '--undo']));
+  if (remote !== head) ctx.act(`push ${branch}`, () => ctx.git(['push', '--quiet', 'origin', `HEAD:refs/heads/${branch}`], { cwd: pad }));
   if (!pr) {
     ctx.act(`PR "Release v${versie}" maken`, () => ctx.gh(['pr', 'create', '--repo', ctx.repo, '--base', 'main', '--head', branch,
-      '--title', `Release v${versie}`, '--body', `De wekelijkse release v${versie}.\n\nGemaakt door het releasescript (\`scripts/release/run.mjs\`), gestart door een AI-assistent. De voortgang staat in de reactie met \`<!-- ops-release:v${versie} -->\`.`]));
+      ...(klaar ? [] : ['--draft']), '--title', `Release v${versie}`, '--body', `De wekelijkse release v${versie}.\n\nGemaakt door het releasescript (\`scripts/release/run.mjs\`), gestart door een AI-assistent. De voortgang staat in de reactie met \`<!-- ops-release:v${versie} -->\`.`]));
     pr = releasePr(ctx, `v${versie}`, 'open')[0];
     if (!pr) throw new ReleaseStop('onverwacht', `de PR "Release v${versie}" is na het maken niet te vinden`);
   }
+  if (klaar && pr.isDraft) ctx.act(`PR #${pr.number} klaar voor review`, () => ctx.gh(['pr', 'ready', String(pr.number), '--repo', ctx.repo]));
   return { nummer: pr.number };
 }
 

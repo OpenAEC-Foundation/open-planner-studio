@@ -55,7 +55,7 @@ eq('B4 redo zet hem terug', codes(typeId), ['Design freeze', 'RFQ issued', 'Quot
 const labels = (xs: readonly { label?: string }[]) => xs.map(x => x.label);
 const fieldCtx = {
   activityCodeTypes: S().activityCodeTypes, customFieldDefs: [], resources: [], builtinLabels: {} as never,
-  taskTypeLabels: {}, resourceLabel: '', activityCodeSuffix: '', customFieldSuffix: '',
+  taskTypeLabels: {}, taskStatusLabels: { NOT_STARTED: '', STARTED: '', COMPLETED: '' }, resourceLabel: '', activityCodeSuffix: '', customFieldSuffix: '',
 };
 eq('C1 veldkiezer volgt de volgorde', labels(selectOptions({ src: 'activityCode', typeId }, fieldCtx)),
   ['Design freeze', 'RFQ issued', 'Quote received', 'Order placed']);
