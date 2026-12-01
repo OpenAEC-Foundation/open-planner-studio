@@ -45,8 +45,8 @@ rest niet tegen.
   berekenen of de eerste F5 ze stil weg. Zonder berekening is er geen teller `shifted` (zie die functie). Ook de
   payloadopbouw van een slapend document heeft een eigen `try/catch` en zet een mislukt document in `skippedIds`.
 - Met de flag `ifcForeignContent` aan komt het opslagdoel van een hersteld document met een vreemd deel uit
-  `readRecoveryDocument` (ADR 0435). Een browserhandle die de herstelronde als leesbron bewaart, komt terug in het
-  bronkenmerk van de kopie. De kopie krijgt die handle niet als opslagdoel.
+  `readRecoveryDocument` (ADR 0435). Bij een browservariant komt de gedeelde handle terug in het bronkenmerk
+  en blijft het eigen opslagdoel leeg.
 - Eén melding voor alle overgeslagen documenten samen (`notifications.recoveryDocumentsSkipped`), en één voor de
   herstelde documenten waarvan het XER-archief onbruikbaar was (`withXerArchiveIssueNotice`). Lukte geen enkele
   kandidaat, dan blijven de open documenten zoals ze waren en komt alleen `skippedIds` terug. `useRecoveryRestore` wist
