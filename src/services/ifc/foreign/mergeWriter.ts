@@ -65,7 +65,6 @@ import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { scanForeignStep } from './oldOwnHeader';
 import { MAX_STEP_ID, StepIndex } from './stepScanner';
 import { IFC_MERGE_COMPARISON } from './mergeComparison';
-import { verifyTaskRename } from './mergeTaskNameVerification';
 import type { VerifiedOpenMergeIndex } from './ifcBytesRoute';
 import type { DayMeasureDurationKey } from '../dayMeasureIo';
 import { planningCanon, planningDifference, sameWrittenPlanning } from './planningCanon';
@@ -1159,8 +1158,9 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       if (line?.args[e.arg]?.trim() === e.token.trim()) continue;
       throw new MergeNeedsPhase2Error([{ kind: 'uitvoer-controle', detail: `#${line?.id ?? e.id} argument ${e.arg} draagt na het hernummeren niet meer de bronwaarde ${e.token.trim()}` }]);
     }
-    if (allowRename && !probe && !observe && written.length === 0) {
-      const verifiedRename = await verifyTaskRename(source, index, cls, assembled, input, writtenAt, stepIds, built.literalCalendarIds)
+    if (allowRename && source.renameProof && !probe && !observe && written.length === 0) {
+      const verifiedRename = await import('./mergeTaskNameVerification')
+        .then(({ verifyTaskRename }) => verifyTaskRename(source, index, cls, assembled, input, writtenAt, stepIds, built.literalCalendarIds))
         .catch(() => undefined);
       if (verifiedRename) return verifiedRename;
     }

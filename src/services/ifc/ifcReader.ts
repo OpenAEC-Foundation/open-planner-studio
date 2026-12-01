@@ -1019,9 +1019,13 @@ function stripQuotes(s: string): string {
   return s.startsWith("'") && s.endsWith("'") ? unquoteStepToken(s) : s;
 }
 
-export function ifcSlotText(s: string | undefined): string {
+function ifcSlotText(s: string | undefined): string {
   if (!s || s === '$') return '';
   return stripQuotes(s);
+}
+
+export function indexedIfcSlotText(token: string | undefined): string {
+  return ifcSlotText(token?.includes('\\') ? decodeQuotedSegments(token, false) : token);
 }
 
 function parseRef(s: string): string | null {

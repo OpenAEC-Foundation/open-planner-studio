@@ -1,6 +1,6 @@
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { ifcStr } from '../ifcPsets';
-import { ifcSlotText, readIndexedIfcEntity } from '../ifcReader';
+import { indexedIfcSlotText, readIndexedIfcEntity } from '../ifcReader';
 import { IFC_TASK_SLOTS, TASK_SLOT, TASKTIME_SLOT } from '../ifcTaskSlots';
 import { ifcDateTime, ifcObjectSeed, type WriteIFCInput } from '../ifcWriter';
 import { WORK_CONTROL_ARITY, WORK_CONTROL_SLOT } from '../ifcWorkControlSlots';
@@ -91,7 +91,7 @@ function readRenamedPieces(index: StepIndex, bytes: Uint8Array, pieces: readonly
     const original = index.argTokens(chunk);
     if (!shown || shown.id !== index.id(chunk) || shown.type !== index.type(chunk) || !original
       || shown.args.length !== original.length || shown.args.some((arg, k) => arg !== (k === position ? token : original[k]))
-      || (value !== undefined && ifcSlotText(shown.args[position]) !== value)) return undefined;
+      || (value !== undefined && indexedIfcSlotText(shown.args[position]) !== value)) return undefined;
     checked.set(chunk, shown);
   }
   return checked;
@@ -133,7 +133,7 @@ export async function verifyTaskRename(source: IfcSource, index: StepIndex, clas
   const checkTarget = referenceTargetCheck(index, source.bytes, {
     id: i => checked.get(i)?.id ?? index.id(i),
     type: i => checked.get(i)?.type ?? index.type(i),
-    globalId: i => checked.has(i) ? ifcSlotText(checked.get(i)?.args[0]) : index.globalId(i),
+    globalId: i => checked.has(i) ? indexedIfcSlotText(checked.get(i)?.args[0]) : index.globalId(i),
     chunkOf: id => index.chunkOf(id),
     entityStart: i => offset(index.entityStart(i)),
     end: i => offset(index.end(i)),
