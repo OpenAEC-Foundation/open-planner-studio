@@ -9,7 +9,7 @@ import { renameSourceIndex, type RenameIndex } from './mergeTaskNameVerification
 import { mergeIdPlan, writerStepIds } from './mergeWriter';
 import { stepIndexForPlacement, type StepPlacement } from './mergeStepLayout';
 import { referenceTargetCheck } from './mergeValidation';
-import { isKnownRootType, MAX_STEP_ID, StepIndex } from './stepScanner';
+import { isKnownRootType, MAX_STEP_ID, StepIndex, stepIndexData } from './stepScanner';
 
 const decode = new TextDecoder('utf-8', { fatal: true });
 const encode = new TextEncoder();
@@ -145,8 +145,9 @@ export async function writeVerifiedTaskStructure(source: IfcSource, cached: Rena
   copy(recovery.ownedEnd, source.bytes.length);
   const bytes = pack(source.bytes, pieces, length);
   if (!bytes) return undefined;
-  const index = stepIndexForPlacement(bytes, cached.data, placements, cached.data.kind[layout.first], !!reorder);
-  if (!index) return undefined;
+  const placed = stepIndexForPlacement(bytes, cached.data, placements, cached.data.kind[layout.first], !!reorder);
+  if (!placed) return undefined;
+  const { index, oldToNew } = placed;
   const foreignAt = layout.first + rows.length;
   if (index.count - foreignAt !== original.count - layout.foreignAt) return undefined;
   const classes = new Uint8Array(index.count);
@@ -182,20 +183,30 @@ export async function writeVerifiedTaskStructure(source: IfcSource, cached: Rena
     }
   }
   const inD = new Uint8Array(index.count);
-  for (const { id } of input.tasks) {
-    const part = index.chunkOf(String(stepIds[`task:${id}`]));
-    if (part < 0 || classes[part] !== 1 || index.type(part) !== 'IFCTASK') return undefined;
-    inD[part] = 1;
+  if (reorder) {
+    for (let i = 0; i < oldToNew.length; i++) if (cached.selection.inD[i]) inD[oldToNew[i]] = 1;
+  } else {
+    for (const { id } of input.tasks) {
+      const part = index.chunkOf(String(stepIds[`task:${id}`]));
+      if (part < 0 || classes[part] !== 1 || index.type(part) !== 'IFCTASK') return undefined;
+      inD[part] = 1;
+    }
   }
   const workPlan = index.chunkOf(String(stepIds[`wp:${input.project.id}`]));
   const schedule = index.chunkOf(String(stepIds[`ws:${input.project.id}`]));
   if (workPlan < 0 || schedule < 0) return undefined;
-  const preparedIndex = renameSourceIndex(index, classes, schedule);
+  const preparedIndex = reorder
+    ? { data: stepIndexData(index), clockOwner: oldToNew[cached.clockOwner],
+      clockReferences: new Set(Array.from(cached.clockReferences, original => oldToNew[original])) }
+    : renameSourceIndex(index, classes, schedule);
   const recoveryPlan = { ...recovery, ownedEnd: index.entityStart(foreignAt), nextId: high + 1 };
+  const chunkStarts = new Uint32Array(index.count + 1);
+  chunkStarts.set(preparedIndex.data.start);
+  chunkStarts[index.count] = bytes.length;
   const sha256 = await precomputeSha256(bytes);
   const next: IfcSource = {
     ...source, bytes, sha256, classes, stepIds, opened: input, chunkIds: preparedIndex.data.idNum,
-    chunkStarts: Uint32Array.from({ length: index.count + 1 }, (_, i) => i === index.count ? bytes.length : index.start(i)),
+    chunkStarts,
     renameProof: { version: 1, sha256, checked: 'task-structure' },
   };
   return {

@@ -7,8 +7,25 @@ export type StepPlacement = { readonly original: number; readonly shift: number 
 
 const decode = new TextDecoder('utf-8', { fatal: true });
 
+function sameReferenceTargets(source: StepIndexData, previous: number, targets: readonly number[], args: readonly number[]): boolean {
+  const start = source.outOff[previous];
+  if (source.outOff[previous + 1] - start !== targets.length) return false;
+  const changed = new Map<number, Map<number, number>>();
+  for (let k = 0; k < targets.length; k++) {
+    const argument = args[k], previousId = source.idNum[source.outTarget[start + k]], id = targets[k];
+    if (source.outArg[start + k] !== argument) return false;
+    if (previousId === id) continue;
+    const counts = changed.get(argument) ?? new Map<number, number>();
+    counts.set(previousId, (counts.get(previousId) ?? 0) - 1);
+    counts.set(id, (counts.get(id) ?? 0) + 1);
+    changed.set(argument, counts);
+  }
+  for (const counts of changed.values()) for (const delta of counts.values()) if (delta !== 0) return false;
+  return true;
+}
+
 export function stepIndexForPlacement(bytes: Uint8Array, source: StepIndexData, placements: readonly StepPlacement[],
-  entityKind: number, sameIds: boolean): StepIndex | undefined {
+  entityKind: number, sameIds: boolean): { index: StepIndex; oldToNew: Int32Array } | undefined {
   const count = placements.length;
   const kind = new Uint8Array(count);
   const start = new Int32Array(count), end = new Int32Array(count), entStart = new Int32Array(count);
@@ -62,6 +79,7 @@ export function stepIndexForPlacement(bytes: Uint8Array, source: StepIndexData, 
           args.push(argument);
         }
       });
+      if (sameIds && (code !== source.typeCode[previous] || !sameReferenceTargets(source, previous, targets, args))) return undefined;
       emitted.set(i, { targets, args });
       total += targets.length;
     }
@@ -115,6 +133,6 @@ export function stepIndexForPlacement(bytes: Uint8Array, source: StepIndexData, 
       inArg[at] = outArg[r];
     }
   }
-  return new StepIndex({ bytes, kind, start, end, entStart, typeCode, typeNames: names, idNum, byNum: dense ?? sparse!,
-    outOff, outTarget, outArg, inOff, inSource, inArg, lineEnding: source.lineEnding, danglingRefCount: 0 });
+  return { index: new StepIndex({ bytes, kind, start, end, entStart, typeCode, typeNames: names, idNum, byNum: dense ?? sparse!,
+    outOff, outTarget, outArg, inOff, inSource, inArg, lineEnding: source.lineEnding, danglingRefCount: 0 }), oldToNew };
 }
