@@ -931,9 +931,9 @@ function observed(state: AppState): unknown {
       'task.workRule', 'task.manuallyScheduled',
     ].sort());
   const manuallyScheduledDescriptor = byId.get('task.manuallyScheduled');
-  ok('task.manuallyScheduled is via cell-edit schrijfbaar, langs de route task-schedule (#814)',
+  ok('task.manuallyScheduled is via cell-edit schrijfbaar (#814)',
     manuallyScheduledDescriptor !== undefined && typeof manuallyScheduledDescriptor.parse === 'function'
-      && manuallyScheduledDescriptor.route === 'task-schedule');
+      && typeof manuallyScheduledDescriptor.planWrite === 'function');
   for (const controllerId of controllerIdsInSource) {
     ok(`Controllerveld ${controllerId} bestaat als echte, via cell-edit schrijfbare kolom`,
       byId.has(controllerId) && typeof byId.get(controllerId)?.parse === 'function');

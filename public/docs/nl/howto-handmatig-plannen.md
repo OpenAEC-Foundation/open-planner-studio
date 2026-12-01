@@ -9,12 +9,15 @@ De leverancier van de kozijnen heeft een vaste leverweek toegezegd, of de opdrac
 ## Stappen
 
 1. Selecteer de taak, of meerdere taken tegelijk.
-2. Kies een van deze routes:
-   - Op het lint: *Planning › Planningswijze › Handmatig*.
-   - Rechtsklik op een taak in de takenlijst, de Gantt of de tabel en kies *Planningswijze › Handmatig plannen*. Dit geldt voor hetzelfde bereik als de andere items in dat menu.
-   - Vink *Handmatig gepland* aan in het paneel *Eigenschappen* (één taak).
-   - Zet in de tabel de kolom *Handmatig gepland* onder *Planning* aan.
+2. Zet ze op handmatig via een van de routes hieronder.
 3. De taak houdt de start en het einde die hij op dat moment had. Druk op **Bereken** (F5): de taak blijft staan, ook als een voorganger nu later eindigt.
+
+De routes naar *Handmatig*:
+
+- Op het lint: *Planning › Planningswijze › Handmatig*.
+- Rechtsklik op een taak in de takenlijst, de Gantt of de tabel en kies *Planningswijze › Handmatig plannen*. Dit geldt voor hetzelfde bereik als de andere items in dat menu.
+- Vink *Handmatig gepland* aan in het paneel *Eigenschappen* (één taak).
+- Zet in de tabel de kolom *Handmatig gepland* onder *Planning* aan.
 
 Weer automatisch: kies *Planning › Planningswijze › Automatisch*, of *Planningswijze › Automatisch plannen* in het contextmenu, of zet het vinkje uit. Na **Bereken** volgt de taak weer zijn relaties, constraints en kalender. Zijn start blijft het vertrekpunt, zijn duur bepaalt het einde.
 

@@ -9,12 +9,15 @@ The window frame supplier has promised a fixed delivery week, or the client want
 ## Steps
 
 1. Select the task, or several tasks at once.
-2. Choose one of these routes:
-   - On the ribbon: *Planning › Scheduling mode › Manual*.
-   - Right-click a task in the task list, the Gantt or the table and choose *Scheduling mode › Manually schedule*. This applies to the same scope as the other items in that menu.
-   - Tick *Manually scheduled* in the *Properties* panel (one task).
-   - Turn on the *Manually scheduled* column under *Planning* in the table.
+2. Set them to manual through one of the routes below.
 3. The task keeps the start and finish it had at that moment. Press **Calculate** (F5): the task stays where it is, even when a predecessor now finishes later.
+
+The routes to *Manual*:
+
+- On the ribbon: *Planning › Scheduling mode › Manual*.
+- Right-click a task in the task list, the Gantt or the table and choose *Scheduling mode › Manually schedule*. This applies to the same scope as the other items in that menu.
+- Tick *Manually scheduled* in the *Properties* panel (one task).
+- Turn on the *Manually scheduled* column under *Planning* in the table.
 
 Automatic again: choose *Planning › Scheduling mode › Auto*, or *Scheduling mode › Auto schedule* in the context menu, or clear the tick. After **Calculate** the task follows its relationships, constraints and calendar again. Its start remains the starting point, its duration sets the finish.
 
