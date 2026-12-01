@@ -68,6 +68,7 @@ ESBUILD_ARGS=(
   --define:import.meta.env.PROD=true
   --define:import.meta.env.MODE='"production"'
   --define:__OPS_DEV_INSTANCE__='"test"'
+  --define:__OPS_IFC_MERGE_COMPARISON__=true
   --inject:"$DIR/checkKit.ts"
 )
 

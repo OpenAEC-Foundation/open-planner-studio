@@ -71,7 +71,7 @@ export function observeMergeIntent(
         captured.set(id, entry);
       }
       const expected = describeIfcEdits(source.opened, input);
-      const result = await worker.compareMergeIntent(id, entry.key, source.opened, input, indexFor && (() => {
+      const result = await worker.compareMergeIntent?.(id, entry.key, source.opened, input, indexFor && (() => {
         const verified = indexFor(source);
         return verified ? { source, verified } : undefined;
       }));

@@ -5,6 +5,7 @@ import type { IFCWriteInput } from '@/state/ifcSaveInput';
 import type { IfcxClassification } from '@/services/ifc/ifcx';
 import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
 import type { WriteIFCInput } from '@/services/ifc/ifcWriter';
+import { IFC_MERGE_COMPARISON } from '@/services/ifc/foreign/mergeComparison';
 import { createWorkerTransport, type WorkerPort, type WorkerTransport } from '@/services/workerTransport';
 import {
   classificationFits, errorFromWire, outputFromResult, resultFits, wireErrorFits,
@@ -69,8 +70,8 @@ export interface IfcSaveWorkerOptions {
 export interface IfcSaveWorker {
   readonly compute: IfcOutputCompute;
   readonly classifyIfcx: (bytes: Uint8Array) => Promise<IfcxClassification>;
-  prepareMerge(request: Omit<MergePreparationRequest, 'version'>): Promise<MergePreparationResult>;
-  compareMergeIntent(document: string, source: string, opened: WriteIFCInput, current: IFCWriteInput,
+  prepareMerge?(request: Omit<MergePreparationRequest, 'version'>): Promise<MergePreparationResult>;
+  compareMergeIntent?(document: string, source: string, opened: WriteIFCInput, current: IFCWriteInput,
     prepare?: () => MergeSourcePreparation | undefined): Promise<MergeIntentResult | null>;
   seed(document: string, input: IFCWriteInput): void;
   forget(document: string): void;
@@ -152,10 +153,10 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   const stoppedError = () => new IfcSaveWorkerError('transport', 'De opslagworker is gestopt.');
   const notStartedError = (message: string) => new IfcSaveWorkerError('not-started', message);
 
-  const connect = (saving = true): Connection | null => {
+  const connect = (saving?: false): Connection | null => {
     let port: IfcSaveWorkerPort | null = null;
     try { port = createWorker(); } catch { port = null; }
-    if (saving) {
+    if (!IFC_MERGE_COMPARISON || saving !== false) {
       generation++;
       sent.clear();
       streams.clear();
@@ -178,7 +179,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
         contentError: (data) => 'error' in data && wireErrorFits(data.error) ? errorFromWire(data.error) : null,
       },
       onStarted: () => {
-        if (saving) {
+        if (!IFC_MERGE_COMPARISON || saving !== false) {
           startedOnce = true;
           startedTransports.add(t);
         }
@@ -187,7 +188,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
       onFail: (error) => stopIfCurrent(t, error),
     });
     const opened = { port, transport: t };
-    if (saving) connection = opened;
+    if (!IFC_MERGE_COMPARISON || saving !== false) connection = opened;
     return opened;
   };
   const ensureConnection = (workerOnly: boolean): Connection | null => {
@@ -220,7 +221,9 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   const transfer = async (current: Connection, document: string, input: object, stop?: AbortSignal,
     currentSource?: () => boolean): Promise<InputDelta> => {
     for (;;) {
-      if (currentSource && !currentSource()) throw new IfcSaveWorkerError('transport', 'De mergebron is vervangen.');
+      if (IFC_MERGE_COMPARISON && currentSource && !currentSource()) {
+        throw new IfcSaveWorkerError('transport', 'De mergebron is vervangen.');
+      }
       let stream = streams.get(document);
       if (!stream) {
         const from = sent.get(document) ?? null;
@@ -321,7 +324,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     });
   };
 
-  const prepareMerge: IfcSaveWorker['prepareMerge'] = (request) => {
+  const prepareMerge: NonNullable<IfcSaveWorker['prepareMerge']> = (request) => {
     if (disposed) return Promise.reject(disposedError());
     const { source, generation, verified } = request;
     const cache = preparations ??= new WeakMap();
@@ -381,7 +384,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     try { current.port.postMessage({ forget: document } satisfies IfcSaveWorkerRequest); } catch (error) { stopIfCurrent(current.transport, error as Error); }
   };
 
-  const compareMergeIntent: IfcSaveWorker['compareMergeIntent'] = (document, source, opened, currentInput, prepare) => {
+  const compareMergeIntent: NonNullable<IfcSaveWorker['compareMergeIntent']> = (document, source, opened, currentInput, prepare) => {
     const revision = forgets.get(document);
     const stillCurrent = () => !disposed && forgets.get(document) === revision;
     return queue.run(async () => {
@@ -421,18 +424,20 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     });
   };
 
-  return {
+  const worker: IfcSaveWorker = {
     compute,
     classifyIfcx,
-    prepareMerge,
-    compareMergeIntent,
     seed,
     forget,
     get generation() { return generation; },
     dispose: () => {
       disposed = true;
       stopTransport(disposedError());
-      for (const t of preparationTransports ?? []) t.close(disposedError());
+      if (IFC_MERGE_COMPARISON) {
+        for (const t of preparationTransports ?? []) t.close(disposedError());
+      }
     },
   };
+  if (IFC_MERGE_COMPARISON) Object.assign(worker, { prepareMerge, compareMergeIntent });
+  return worker;
 }
