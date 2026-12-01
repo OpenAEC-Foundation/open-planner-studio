@@ -18,7 +18,8 @@
 import type { ImportLabels, ImportResult } from '@/services/importTypes';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { readIFCWithXerReconstruction, type IfcReadWithXerOptions } from '../ifcReadWithXer';
-import { parseIfcText, readFileSchemaName, type ParsedIfcText } from '../ifcReader';
+import { readFileSchemaName, readStepGrammar } from '../ifcReader';
+import type { StepFileGrammar } from '../stepFileGrammar';
 import { ifcObjectSeed } from '../ifcWriter';
 import { readerBytes, readerOptions, type ForeignScanResult, type ForeignScanOutcome } from './foreignScan';
 import { runForeignScan, type ForeignScanRunOptions } from './foreignScanRunner';
@@ -76,7 +77,7 @@ async function currentRoute(
   knownScan?: ForeignScanOutcome, ahead?: TextAhead,
 ): Promise<IfcBytesRead> {
   const text = ahead?.text ?? new TextDecoder('utf-8').decode(bytes);
-  const result = await readIFCWithXerReconstruction(text, labels, { ...xerOptions(opts), ...parsedFor(ahead, text) });
+  const result = await readIFCWithXerReconstruction(text, labels, { ...xerOptions(opts), ...grammarFor(ahead, text) });
   if (fallback.kind === 'schema' && fallback.schemaName === 'IFC2X3') {
     return { result: { ...result, ifcLegacySchemaLoss: true }, fallback };
   }
@@ -88,7 +89,7 @@ async function currentRoute(
 interface TextAhead {
   readonly text: string;
   readonly utf8: boolean;
-  readonly parsed?: ParsedIfcText;
+  readonly grammar: StepFileGrammar;
 }
 
 function decodeAhead(bytes: Uint8Array): { text: string; utf8: boolean } {
@@ -99,24 +100,25 @@ function decodeAhead(bytes: Uint8Array): { text: string; utf8: boolean } {
   }
 }
 
-function readAhead(bytes: Uint8Array, labels: ImportLabels): TextAhead {
+function readAhead(bytes: Uint8Array): TextAhead {
   const decoded = decodeAhead(bytes);
-  try {
-    return { ...decoded, parsed: parseIfcText(decoded.text, labels) };
-  } catch {
-    return decoded;
-  }
+  return { ...decoded, grammar: readStepGrammar(decoded.text, undefined, true) };
 }
 
-const parsedFor = (ahead: TextAhead | undefined, text: string): { parsedText?: ParsedIfcText } =>
-  ahead?.parsed && ahead.parsed.content === text ? { parsedText: ahead.parsed } : {};
+const usableGrammar = (ahead: TextAhead | undefined, text: string): StepFileGrammar | undefined =>
+  ahead && ahead.grammar.state !== 'stopped' && ahead.grammar.source === text ? ahead.grammar : undefined;
 
-async function scanWhileReading(bytes: Uint8Array, labels: ImportLabels, opts: IfcBytesRouteOptions) {
+const grammarFor = (ahead: TextAhead | undefined, text: string): { stepGrammarForContent?: StepFileGrammar } => {
+  const grammar = usableGrammar(ahead, text);
+  return grammar ? { stepGrammarForContent: grammar } : {};
+};
+
+async function scanWhileReading(bytes: Uint8Array, opts: IfcBytesRouteOptions) {
   let started = () => {};
   const workerStarted = new Promise<void>(resolve => { started = resolve; });
   const scanning = runForeignScan(bytes, { ...opts, onStarted: started });
   await Promise.race([workerStarted, scanning.then(() => undefined, () => undefined)]);
-  const ahead = readAhead(bytes, labels);
+  const ahead = readAhead(bytes);
   return { scan: await scanning, ahead };
 }
 
@@ -131,12 +133,17 @@ export async function readIfcBytesDetailed(
   opts: IfcBytesRouteOptions = {},
 ): Promise<IfcBytesRead> {
   if (bytes.length > Math.min(opts.maxBytes ?? IFC_BYTES_ROUTE_MAX_BYTES, IFC_BYTES_ROUTE_MAX_BYTES)) return currentRoute(bytes, labels, opts, { kind: 'te-groot', size: bytes.length });
-  const { scan, ahead } = await scanWhileReading(bytes, labels, opts);
+  const { scan, ahead } = await scanWhileReading(bytes, opts);
   if (!scan.ok) return currentRoute(bytes, labels, opts, { kind: 'scanner', reason: scan.reason, message: scan.message }, scan, ahead);
 
   const readerText = scan.counts.V === 0 ? ahead.text : new TextDecoder('utf-8').decode(readerBytes(bytes, scan));
-  const schemaName = readFileSchemaName(readerText, parsedFor(ahead, readerText).parsedText?.literalStrings);
+  const reused = usableGrammar(ahead, readerText);
+  if (!reused) ahead.grammar.releaseInstances();
+  const grammar = reused ?? readStepGrammar(readerText);
+  const singleValidStep = ahead.utf8 && reused !== undefined && grammar.state === 'valid' && grammar.dataSections === 1;
+  const schemaName = readFileSchemaName(readerText, grammar.failed || grammar.literalStrings);
   if (schemaName === undefined || !FOREIGN_CONTENT_SCHEMAS.has(schemaName)) {
+    if (!reused) grammar.releaseInstances();
     return currentRoute(bytes, labels, opts, { kind: 'schema', schemaName }, scan, ahead);
   }
 
@@ -148,10 +155,10 @@ export async function readIfcBytesDetailed(
   // modeltype dat de scanner niet als V telde (bijv. een wand na `*⏎/`, voor de scanner commentaar), dan weigert
   // openen zoals zonder flag. Anders zou opslaan in een later fase dat stuk herschrijven en de wand wissen.
   const result = await readIFCWithXerReconstruction(readerText, labels, {
-    ...xerOptions(opts), ...readerOptions(scan), ...parsedFor(ahead, readerText), stepIdsOut, unusedAssignmentKeysOut,
+    ...xerOptions(opts), ...readerOptions(scan), stepIdsOut, unusedAssignmentKeysOut, stepGrammarForContent: grammar,
   });
   const mismatch = selectionMismatch(scan, stepIdsOut, result.project.id);
-  if (mismatch) return currentRoute(bytes, labels, opts, { kind: 'selectie', field: mismatch }, scan, { text: ahead.text, utf8: ahead.utf8 });
+  if (mismatch) return currentRoute(bytes, labels, opts, { kind: 'selectie', field: mismatch }, scan);
 
   const stepIds: Record<string, number> = {};
   for (const [key, id] of Object.entries(stepIdsOut)) stepIds[key] = Number(id);
@@ -173,7 +180,7 @@ export async function readIfcBytesDetailed(
     foreignObjectCount,
     buildingModel: scan.buildingModel,
     lineEnding: scan.lineEnding,
-    ...(ahead.utf8 && parsedFor(ahead, readerText).parsedText?.singleValidStep ? { singleValidStep: true as const } : {}),
+    ...(singleValidStep ? { singleValidStep: true as const } : {}),
   };
   return { result: { ...result, ifcSource } };
 }

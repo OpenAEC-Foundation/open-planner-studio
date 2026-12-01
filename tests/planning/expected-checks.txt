@@ -155,6 +155,7 @@ check-guide-placement.ts matrix
 check-header-compress.ts matrix
 check-headless-core.ts matrix
 check-help-manifest.ts matrix
+check-hide-completed-layout.ts matrix
 check-histogram-picker-geometry.ts matrix
 check-history-materialization.ts matrix
 check-holidays.ts matrix
@@ -211,6 +212,7 @@ check-ifc-foreign-verwijderen.ts matrix
 check-ifc-foreign-werk.ts los
 check-ifc-foreign-werksoortkleur.ts matrix
 check-ifc-globalid.ts matrix
+check-ifc-grammar-entities.ts matrix
 check-ifc-kalendertijd.ts matrix
 check-ifc-legacy-arity.ts matrix
 check-ifc-lexical-boundaries.ts matrix
@@ -257,6 +259,7 @@ check-import-unique-ids.ts matrix
 check-just-updated.ts matrix
 check-kalender-ms-randen.ts matrix
 check-kalender-ms-wandeling.ts matrix
+check-knownbug-2.ts matrix
 check-keyboard-event-routing.ts matrix
 check-knownbug-114.ts matrix
 check-knownbug-4.ts matrix
@@ -535,6 +538,7 @@ check-vandaag-lokaal.ts matrix
 check-view-index.ts matrix
 check-view-row-key.ts matrix
 check-wbs-auto-on-open.ts matrix
+check-wbs-heropen-nummering.ts matrix
 check-web-save-fallback.ts matrix
 check-week-banding.ts matrix
 check-werkdag-einde.ts matrix

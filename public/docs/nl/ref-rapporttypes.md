@@ -127,7 +127,7 @@ Waar het project staat op de statusdatum. Opties onder *Rapportopties*.
 
 **Near-critical ≤ (wd):** — Standaard: 5. Zoals bij de Look-ahead.
 
-Het blok *Overzicht* toont *Statusdatum*, *Periode*, *Vooruitblik t/m*, *Baseline-einde*, *Prognose-einde*, *Δ einde (wd)*, *Gepland* (met *(baseline)* of *(huidige planning)*), *Werkelijk*, de tellingen *Voltooid*, *In uitvoering*, *Niet gestart*, *Achterstallig* en *Kritiek*. Gepland en werkelijk zijn gewogen naar de duur van de taken. Gepland meet tegen de baseline als er een actieve baseline is, anders tegen de huidige planning. De secties zijn *Voltooid in de afgelopen periode*, *In uitvoering*, *Start in de komende periode*, *Achterstallig* en *Kritieke open activiteiten*; een taak kan in meer dan één sectie staan. Elke sectie heeft dezelfde kolommen: *WBS*, *Naam*, *Baseline-einde*, *Prognose-einde*, *Volt.*, *Rest*, *TF (wd)*, *Kritiek* en *Status*. De status per rij is *Voltooid*, *In uitvoering*, *Niet gestart*, *Had moeten starten* of *Had moeten eindigen*.
+Het blok *Overzicht* toont *Statusdatum*, *Periode*, *Vooruitblik t/m*, *Baseline-einde*, *Prognose-einde*, *Δ einde (wd)*, *Gepland* (met *(baseline)* of *(huidige planning)*), *Werkelijk*, de tellingen *Voltooid*, *In uitvoering*, *Niet gestart*, *Achterstallig* en *Kritiek*. Gepland en werkelijk zijn gewogen naar de duur van de taken. Gepland meet een taak tegen de actieve baseline als de taak daarin staat, anders tegen de huidige planning. Er staat *(baseline)* zodra minstens één meegewogen taak uit de baseline komt, anders *(huidige planning)*. De secties zijn *Voltooid in de afgelopen periode*, *In uitvoering*, *Start in de komende periode*, *Achterstallig* en *Kritieke open activiteiten*; een taak kan in meer dan één sectie staan. Elke sectie heeft dezelfde kolommen: *WBS*, *Naam*, *Baseline-einde*, *Prognose-einde*, *Volt.*, *Rest*, *TF (wd)*, *Kritiek* en *Status*. De status per rij is *Voltooid*, *In uitvoering*, *Niet gestart*, *Had moeten starten* of *Had moeten eindigen*.
 
 ## Voortgangscurve
 
@@ -215,6 +215,20 @@ De planning opgerold per WBS-element: het managementoverzicht. Opties onder *Rap
 **Activiteiten tonen** — Standaard: uit. Effect: aan toont onder elk element ook de bladtaken zelf.
 
 De kolommen zijn onder meer *WBS*, *Naam*, *Start*, *Einde*, *Baseline start*, *Baseline einde*, *Duur*, *Volt.*, *Δ einde (wd)*, *Min. TF*, *Act.* (aantal activiteiten), *Krit.*, *Bezig* en *Klaar*. Start en einde van een verzameltaak komen uit de laatste berekening. De voortgang is duurgewogen over de bladtaken. *Min. TF* en de tellingen gaan over de bladtaken eronder. Het blok *Overzicht* telt *WBS-elementen* en *Activiteiten*.
+
+## Taken in de tabelrapporten
+
+Vijf tabelrapporten kunnen een deel van de taken tonen: *Look-ahead*, *Kritiek & near-critical*, *Voortgangsrapport*, *Resourcetoewijzingen* en *WBS-samenvatting*. Ze hebben onder *Rapportopties* de keuzelijst *Taken:*. Elk rapport onthoudt zijn eigen keuze.
+
+**Alle taken** — Standaard. Effect: het rapport kijkt naar de hele planning, zoals voorheen.
+
+**Zoals de weergave** — Effect: het rapport gebruikt het filter van je huidige Gantt-diagram. Zonder filter op het scherm verandert er niets.
+
+**Layout: …** — een layout met een filter, uit *Layouts beheren* of een meegeleverde. Effect: het rapport gebruikt het filter van die layout; je Gantt-diagram verandert niet. Verwijder je de layout of haal je het filter eruit, dan toont het rapport weer alle taken, met een melding. Zolang je eigen layouts nog gelezen worden, wacht het rapport en kun je nog geen PDF maken. Lukt het lezen niet, dan blijft dat zo: kies dan *Alle taken* of een andere bron.
+
+Het filter kiest de activiteiten zoals het scherm dat doet: de bladtaken die aan het filter voldoen, met hun verzameltaken erboven. Bovenaan het rapport, en in de PDF, staat dan bijvoorbeeld *12 van 40 activiteiten, gefilterd zoals de weergave.* Lege WBS-elementen tellen daarin niet mee, hammocks alleen in *Resourcetoewijzingen*, dat hun toewijzingen toont. Tellingen en het blok *Overzicht* gaan alleen over die activiteiten. In het *Voortgangsrapport* zijn *Baseline-einde* en *Prognose-einde* dan het laatste einde van de gekozen activiteiten, niet van het project. In *Kritiek & near-critical* telt *Kritieke ketens* alleen de ketens door de gekozen activiteiten. In de *WBS-samenvatting* lopen start, einde, duur en voortgang van een element dat niet al zijn activiteiten toont over de getoonde activiteiten; een getoonde hammock telt mee voor start, einde en duur, niet voor de voortgang. De periode *Hele project* blijft de hele planning.
+
+*Planningsgezondheid*, *Voortgangscurve* en *Resourcebelasting* kijken altijd naar de hele planning: de DCMA-controle, de curve en de belasting van een resource zeggen alleen iets over het geheel.
 
 ## Rapportageperiode
 

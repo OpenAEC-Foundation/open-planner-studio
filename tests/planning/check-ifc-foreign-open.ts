@@ -42,8 +42,7 @@ async function main(): Promise<void> {
   const { scanForeign, scanForeignToOpen } = await import('@/services/ifc/foreign/foreignScan');
   const { scanStep } = await import('@/services/ifc/foreign/stepScanner');
   const { classify, classOf } = await import('@/services/ifc/foreign/classify');
-  const { readIFC, parseIfcText } = await import('@/services/ifc/ifcReader');
-  const { stepFileGrammar } = await import('@/services/ifc/stepFileGrammar');
+  const { readIFC, readStepGrammar } = await import('@/services/ifc/ifcReader');
   const { scanTargetBytes } = await import('@/services/ifc/foreign/targetModelScan');
   const { writeIFC } = await import('@/services/ifc/ifcWriter');
   const { buildWriteIFCInput } = await import('@/state/ifcSaveInput');
@@ -843,22 +842,18 @@ async function main(): Promise<void> {
     }
 
     const text = dec(own);
-    const parsed = parseIfcText(text);
-    const first = parsed.entities.find(e => e.type === 'IFCTASK')!;
-    const name = first.args[2]!;
-    first.args[2] = `'Vooruit gelezen'`;
-    const reused = readIFC(text, {}, { parsedText: parsed });
-    ok('vooruit lezen: de lezer gebruikt de meegegeven parse', reused.tasks.some(t => t.name === 'Vooruit gelezen'));
-    first.args[2] = name;
-    ok('vooruit lezen: een parse van een andere tekst telt niet',
-      !readIFC(`${text}\n`, {}, { parsedText: parsed }).tasks.some(t => t.name === 'Vooruit gelezen'));
+    const ahead = readStepGrammar(text, undefined, true);
+    eq('vooruit lezen: zonder model leest de grammatica tot het eind', [ahead.state, ahead.dataSections, ahead.model], ['valid', 1, false]);
+    eq('vooruit lezen: de lezer met de vooruit gelezen grammatica leest hetzelfde',
+      JSON.stringify(readIFC(text, {}, { stepGrammarForContent: ahead }).tasks), JSON.stringify(readIFC(text).tasks));
 
     const model = dec(bonsai);
-    const stopped = stepFileGrammar(model, true);
-    const full = stepFileGrammar(model);
-    eq('vooruit lezen: met een model stopt de grammatica bij het eerste modeltype', [stopped.state, stopped.model, full.model], ['stopped', true, true]);
+    const stopped = readStepGrammar(model, undefined, true);
+    const full = readStepGrammar(model);
+    eq('vooruit lezen: met een model stopt de grammatica bij het eerste modeltype',
+      [stopped.state, stopped.model, full.state, full.model], ['stopped', true, 'valid', true]);
     let refused = '';
-    try { parseIfcText(model); } catch (e) { refused = (e as { reason?: string }).reason ?? ''; }
+    try { readIFC(model, {}, { stepGrammarForContent: stopped }); } catch (e) { refused = (e as { reason?: string }).reason ?? ''; }
     eq('vooruit lezen: een model blijft geweigerd', refused, 'building-model');
   }
 
