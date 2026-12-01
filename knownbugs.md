@@ -3464,15 +3464,6 @@ en noem het in je rapport of PR-tekst.
      waar de duur verandert (het openen, de herberekening of de bronvorm). Gevonden door de bouwer van PR 12e, gemeten
      door de review van #968. — B (proef)
 
-1773. **VERVOLG (#804, opruimen): het type van `ImportResult.baselineOrphanGuids` belooft tekst, maar geeft door wat in het bestand stond.**
-     `src/services/importTypes.ts` typeert het veld als een kaart van tekst naar tekst. De lezer zet er de waarde in
-     waarmee hij de rij zocht (`taskGuids?.[id] ?? ifcGuid(id)`), en bij een `TaskGuids`-kaart met een getal als waarde
-     is dat dat getal (proef: blok 8 van `check-ifc-foreign-eigen-uitvoer.ts`, `12345`). De gebruikers geven de waarde
-     ongewijzigd door; er is geen opslagfout gevonden. Richting: het type rechttrekken, zonder de lezing te normaliseren
-     en zonder nieuwe terugval. Richting uit de review van #1428, ronde 1: de ruwe weeswaarden apart naar de
-     `TaskGuids`-writer en zijn outputchecks dragen, en `ifcGlobalIds` en de IFCX-velden tekstwaardig houden.
-     Gevonden door de review van #968, ronde 2. — B
-
 1774. **VERVOLG (#804, gemaakte bron): een `TaskGuids`-kaart die de sleutel van een weesrij mist, weigert bij een taak en een baseline erbij.**
      Alleen met een bewerkte bron: de gewone writer schrijft voor elke niet-lege baselinerij een sleutel. Haal je de
      sleutel van de rij van een gewiste taak uit de kaart, dan schrijft "alleen de projectbeschrijving wijzigen" wel,
@@ -4071,11 +4062,12 @@ en noem het in je rapport of PR-tekst.
      koppeling staat alleen in het record. De app kan bij een los hulpbestand het doel niet zelf kiezen. Gevonden door
      de review van #1071, ronde 4. — S
 
-1766. **VERVOLG (#804, tekst): de weigering bij een tweede open document met hetzelfde bestand noemt de verkeerde reden.**
-     Browser. Is hetzelfde bestand met een gebouwmodel in twee tabbladen geopend, dan weigert Ctrl+S in het tweede met
-     `ifcForeignReplaceBlocked`: "Opslaan over een bestaand bestand met een gebouwmodel kan nog niet veilig." In de
-     browser kan dat sinds 1131 stap 2 wel; de echte reden is het andere tabblad. Er gaat niets verloren (nul bytes,
-     `check-ifc-document-save.ts`). Richting: een eigen zin, of de zin algemener; met de teksten van stap 6. — B (proef)
+1766. **VERVOLG (#804, tekst): de tekst bij Opslaan als naar het eigen bronbestand wacht op beoordeling.**
+     In de browser weigert Ctrl+S als hetzelfde IFC-bestand met een gebouwmodel in een ander tabblad openstaat.
+     Sinds de fixronde van #1071 noemt de melding dat tabblad (`ifcForeignTargetOpenInTab`). De proef
+     `check-ifc-document-save.ts` controleert de melding en nul schrijfacties.
+     Bij Opslaan als naar het eigen bronbestand verschijnt `ifcForeignReplaceBlocked`. De eigenaar beoordeelt nog
+     in de app of die zin duidelijk genoeg is. — B (proef)
 
 1767. **VERVOLG (#804, niet gemeten): native metingen rond een handle uit de bestandskiezer.** De browserproeven dekken
      de OPFS-route partieel: schrijftoestemming via `requestPermission` geteld (alleen een `readwrite`-vraag voor het

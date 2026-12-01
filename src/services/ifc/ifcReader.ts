@@ -244,7 +244,7 @@ export function readIFC(
   extractTimephasedDurationWalksMeta(entities, entityMap, tasks, taskStepIdMap, calendarIdByGuid);
   remapContourResourceIds(tasks, resourceGuidMap, new Set(resources.map(r => r.id)));
 
-  const { baselines, activeBaselineId, comparedBaselineIds, orphanGuids } = extractBaselines(entities, entityMap, taskStepIdMap);
+  const { baselines, activeBaselineId, comparedBaselineIds, orphanGuids, rawOrphanGuids } = extractBaselines(entities, entityMap, taskStepIdMap);
 
   const schedulingOptions = extractSchedulingOptions(entities, entityMap);
   let tasksById: Map<string, Task> | undefined;
@@ -327,6 +327,7 @@ export function readIFC(
     ...(xerArchiveIssue ? { xerArchiveIssue } : {}),
     ...(ifcGlobalIds ? { ifcGlobalIds } : {}),
     ...(Object.keys(orphanGuids).length > 0 ? { baselineOrphanGuids: orphanGuids } : {}),
+    ...(Object.keys(rawOrphanGuids).length > 0 ? { baselineRawOrphanTaskGuids: { ...rawOrphanGuids } } : {}),
     ...(ifcLiteralCalendarIds.length > 0 ? { ifcLiteralCalendarIds } : {}),
   };
 }
@@ -2918,11 +2919,11 @@ function extractBaselines(
   entityMap: Map<string, StepEntity>,
   taskStepIdMap: Map<string, string>,
 ): { baselines: Baseline[]; activeBaselineId: string | null; comparedBaselineIds: ComparedBaselineIds;
-  orphanGuids: Record<string, string> } {
+  orphanGuids: Record<string, string>; rawOrphanGuids: Record<string, unknown> } {
   let baselines: Baseline[] = [];
   let activeBaselineId: string | null = null;
   let comparedRaw: unknown = null;
-  let taskGuids: Record<string, string> | null = null;
+  let taskGuids: Record<string, unknown> | null = null;
 
   for (const e of propertySetsNamed(entities, PSET.Baselines)) {
     for (const propRef of parseRefs(e.args[4] || '')) {
@@ -2944,14 +2945,15 @@ function extractBaselines(
         try {
           const parsed: unknown = JSON.parse(raw);
           if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-            taskGuids = parsed as Record<string, string>;
+            taskGuids = parsed as Record<string, unknown>;
           }
         } catch { }
       }
     }
   }
 
-  const orphanGuids: Record<string, string> = {};
+  const orphanGuids: Record<string, string> = Object.create(null);
+  const rawOrphanGuids: Record<string, unknown> = Object.create(null);
   const guidToTaskId = new Map<string, string>();
   if (baselines.length > 0) {
     for (const e of entities) {
@@ -2963,10 +2965,15 @@ function extractBaselines(
   for (const b of baselines) {
     if (!Array.isArray(b.tasks)) { b.tasks = []; continue; }
     for (const bt of b.tasks as BaselineTask[]) {
-      const guid = taskGuids?.[bt.taskId] ?? ifcGuid(bt.taskId);
-      const remapped = guidToTaskId.get(guid);
-      if (remapped) bt.taskId = remapped;
-      else orphanGuids[bt.taskId] = guid;
+      const raw = taskGuids && Object.prototype.hasOwnProperty.call(taskGuids, bt.taskId) ? taskGuids[bt.taskId] : undefined;
+      const guid = raw ?? ifcGuid(bt.taskId);
+      if (typeof guid === 'string') {
+        const remapped = guidToTaskId.get(guid);
+        if (remapped) bt.taskId = remapped;
+        else orphanGuids[bt.taskId] = guid;
+      } else {
+        rawOrphanGuids[bt.taskId] = guid;
+      }
     }
   }
 
@@ -2979,7 +2986,7 @@ function extractBaselines(
     baselines, activeBaselineId,
   );
 
-  return { baselines, activeBaselineId, comparedBaselineIds, orphanGuids };
+  return { baselines, activeBaselineId, comparedBaselineIds, orphanGuids: { ...orphanGuids }, rawOrphanGuids };
 }
 
 function extractTimephasedDurationWalksMeta(

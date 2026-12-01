@@ -6,6 +6,7 @@ import { writeIFC } from '@/services/ifc/ifcWriter';
 import { payloadFromImport } from '@/state/documentContract';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { IfcForeignOpenError, readIfcBytes } from '@/services/ifc/foreign/ifcBytesRoute';
+import { scanStep, splitStepArgs } from '@/services/ifc/foreign/stepScanner';
 import { oudeKop } from './ifcOudeKop';
 import { scanTargetBytes, scanTargetSource } from '@/services/ifc/foreign/targetModelScan';
 import { checkVoltooid } from './checkKit';
@@ -48,11 +49,11 @@ await check('doelcontrole zoekt lineair door veel korte strings zonder backslash
   // Meet doorzochte bytes, geen wandkloklimiet die van de runner afhangt.
   assert.ok(searched <= bytes.length * 50, `${searched} doorzochte bytes bij ${bytes.length} bronbytes`);
 });
-for (const [raw, expected, refusal] of [
-  ["a\\S\\'", 'a§', 'tekst-zonder-einde'],
-  ["a\\S\\', (x); #99999=IFCWALL($); /* tekst */", 'a§, (x); #99999=IFCWALL($); /* tekst */', 'tekst-zonder-einde'],
-  ["a\\S\\'''b", "a§'b", 'tekst-zonder-einde'],
-  ["a\\\\S\\\\''b", "a\\S\\'b", null],
+for (const [raw, expected] of [
+  ["a\\S\\'", 'a§'],
+  ["a\\S\\', (x); #99999=IFCWALL($); /* tekst */", 'a§, (x); #99999=IFCWALL($); /* tekst */'],
+  ["a\\S\\'''b", "a§'b"],
+  ["a\\\\S\\\\''b", "a\\S\\'b"],
 ] as const) {
   const input = source.replace(`'${original}'`, `'${raw}'`);
   const want = baseline.map(n => n === original ? expected : n);
@@ -63,11 +64,21 @@ for (const [raw, expected, refusal] of [
     assert.deepEqual(reopened.tasks.map(t => t.name), want);
   });
   await check(`shiftliteral ${raw}: bytes-route`, async () => {
-    if (refusal) await scannerRefuses(input, refusal);
-    else assert.deepEqual((await readIfcBytes(enc.encode(input), {}, { createWorker: () => null })).tasks.map(t => t.name), want);
+    const bytes = enc.encode(input);
+    const opened = await readIfcBytes(bytes, {}, { createWorker: () => null });
+    assert.ok(opened.ifcSource);
+    assert.deepEqual(opened.tasks.map(t => t.name), want);
+    const index = scanStep(bytes);
+    const task = opened.tasks.find(t => t.name === expected)!;
+    const chunk = index.chunkOf(String(opened.ifcSource.stepIds[task.id]));
+    assert.equal(index.argTokens(chunk)?.[2], `'${raw}'`);
+    assert.equal(index.tokenText(chunk, index.argTokens(chunk)?.[2]), expected);
   });
   await check(`shiftliteral ${raw}: doelcontrole`, () => assert.equal(scanTargetBytes(enc.encode(input)), 'no-model'));
 }
+await check('shiftapostrof en komma blijven in één argument', () => {
+  assert.deepEqual(splitStepArgs("'a\\S\\',b',42"), ["'a\\S\\',b'", '42']);
+});
 // De planningparser leest de eerste datasectie: een applicatie in een latere sectie mag haar tekst niet omduiden.
 await check('tekstversie uit latere DATA verandert de eerste planning niet', () => {
   const external = source.replace(",'OPS');", ",'THIRD');").replace(/'OPS_/g, "'EXT_");

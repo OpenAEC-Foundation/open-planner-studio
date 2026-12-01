@@ -1,5 +1,5 @@
 import { decodeStepText } from '../stepText';
-import { unquoteStepToken } from '../stepLexical';
+import { stepStringEnd, unescapeStepQuotes } from '../stepLexical';
 
 export const MAX_STEP_ID = 0x7fffffff;
 
@@ -47,16 +47,12 @@ export function skipBlank(b: Uint8Array, i: number): number {
   }
 }
 
-export function skipQuotedOrComment(b: Uint8Array, i: number): number {
+export function skipQuotedOrComment(b: Uint8Array, i: number, literalQuotes = false): number {
   const n = b.length;
   const c = b[i];
   if (c === CH_QUOTE) {
-    for (let j = i + 1; j < n; j++) {
-      if (b[j] !== CH_QUOTE) continue;
-      if (b[j + 1] === CH_QUOTE) { j++; continue; }
-      return j + 1;
-    }
-    return n;
+    const close = stepStringEnd(b, i, literalQuotes);
+    return close < 0 ? n : close + 1;
   }
   if (c === CH_SLASH && b[i + 1] === CH_STAR) {
     for (let j = i + 2; j + 1 < n; j++) {
@@ -117,6 +113,7 @@ export class StepIndex {
   readonly entityCount: number;
   readonly lineEnding: '\r\n' | '\n';
   readonly danglingRefCount: number;
+  readonly literalQuotes: boolean;
 
   /** @internal */
   constructor(parts: {
@@ -124,7 +121,7 @@ export class StepIndex {
     typeCode: Int32Array; typeNames: string[]; idNum: Int32Array; byNum: Int32Array | Map<number, number>;
     outOff: Int32Array; outTarget: Int32Array; outArg: Int32Array;
     inOff: Int32Array; inSource: Int32Array; inArg: Int32Array;
-    lineEnding: '\r\n' | '\n'; danglingRefCount: number;
+    lineEnding: '\r\n' | '\n'; danglingRefCount: number; literalQuotes: boolean;
   }) {
     this.#bytes = parts.bytes;
     this.#kind = parts.kind;
@@ -147,6 +144,7 @@ export class StepIndex {
     this.entityCount = entities;
     this.lineEnding = parts.lineEnding;
     this.danglingRefCount = parts.danglingRefCount;
+    this.literalQuotes = parts.literalQuotes;
   }
 
   kind(i: number): ChunkKind { return KIND_NAMES[this.#kind[i]]; }
@@ -252,7 +250,7 @@ export class StepIndex {
     const list = (this.#rawArgs(i)?.[pos] ?? '').trim();
     if (!list.startsWith('(')) return [];
     const out: string[] = [];
-    for (const item of splitArgs(list.slice(1, -1))) {
+    for (const item of splitStepArgs(list.slice(1, -1), this.literalQuotes)) {
       const m = /^IFC\w+\s*\(\s*('[\s\S]*')\s*\)$/i.exec(item);
       if (m) out.push(this.#text(i, m[1]));
     }
@@ -278,7 +276,7 @@ export class StepIndex {
     for (let k = p; k < this.#end[i];) {
       const c = b[k];
       if (c === CH_QUOTE || c === CH_SLASH) {
-        const skip = skipQuotedOrComment(b, k);
+        const skip = skipQuotedOrComment(b, k, this.literalQuotes);
         if (skip >= 0) { k = skip; continue; }
       }
       if (c === CH_LPAREN) depth++;
@@ -286,7 +284,7 @@ export class StepIndex {
       k++;
     }
     if (argsEnd < 0) return undefined;
-    return splitArgs(stripComments(this.#utf8.decode(b.subarray(argsStart, argsEnd))));
+    return splitStepArgs(stripComments(this.#utf8.decode(b.subarray(argsStart, argsEnd)), this.literalQuotes), this.literalQuotes);
   }
 
   #rawArg0(i: number): string {
@@ -294,7 +292,7 @@ export class StepIndex {
     const b = this.#bytes;
     const p = skipBlank(b, openParenOf(b, this.#entStart[i]) + 1);
     if (b[p] !== CH_QUOTE) return '';
-    const end = skipQuotedOrComment(b, p);
+    const end = skipQuotedOrComment(b, p, this.literalQuotes);
     let s = '';
     for (let k = p; k < end; k++) s += String.fromCharCode(b[k]);
     return s;
@@ -303,7 +301,8 @@ export class StepIndex {
   #text(i: number, token: string | undefined): string {
     const t = (token ?? '').trim();
     if (t.length < 2 || t.charCodeAt(0) !== 0x27 || t.charCodeAt(t.length - 1) !== 0x27) return '';
-    const body = unquoteStepToken(t);
+    const raw = t.slice(1, -1);
+    const body = raw.includes("''") ? unescapeStepQuotes(raw, this.literalQuotes) : raw;
     return this.#literal(i) ? body : decodeStepText(body);
   }
 
@@ -363,7 +362,7 @@ export const STEP_INDEX_FIELDS: ReadonlySet<string> = new Set([
   'kind', 'isEntity', 'start', 'end', 'entityStart', 'type', 'id', 'idLabel', 'chunkOf',
   'outStart', 'outEnd', 'outTarget', 'outArg', 'inStart', 'inEnd', 'inSource', 'inArg', 'refsAt', 'refAt',
   'argCount', 'globalId', 'name', 'templateType', 'workControl', 'propertyText', 'enumValues', 'application',
-  'literalText',
+  'literalText', 'literalQuotes',
   'argTokens', 'tokenText',
 ]);
 
@@ -400,22 +399,16 @@ function openParenOf(b: Uint8Array, at: number): number {
   return skipBlank(b, i);
 }
 
-export function splitStepArgs(argsStr: string): string[] {
-  return splitArgs(argsStr);
-}
-
-function splitArgs(argsStr: string): string[] {
+export function splitStepArgs(argsStr: string, literalQuotes = false): string[] {
   const args: string[] = [];
   let segStart = 0;
   let depth = 0;
-  let inString = false;
   for (let i = 0; i < argsStr.length; i++) {
     const ch = argsStr[i];
-    if (ch === "'" && !inString) inString = true;
-    else if (ch === "'" && inString) {
-      if (i + 1 < argsStr.length && argsStr[i + 1] === "'") i++;
-      else inString = false;
-    } else if (inString) {
+    if (ch === "'") {
+      const close = stepStringEnd(argsStr, i, literalQuotes);
+      if (close < 0) break;
+      i = close;
     } else if (ch === '(') depth++;
     else if (ch === ')') depth--;
     else if (ch === ',' && depth === 0) {
@@ -428,20 +421,15 @@ function splitArgs(argsStr: string): string[] {
   return args;
 }
 
-function stripComments(text: string): string {
+function stripComments(text: string, literalQuotes: boolean): string {
   if (text.indexOf('/*') < 0) return text;
   let out = '';
   let from = 0;
   for (let i = 0; i < text.length;) {
     const c = text.charCodeAt(i);
     if (c === CH_QUOTE) {
-      let j = i + 1;
-      for (; j < text.length; j++) {
-        if (text.charCodeAt(j) !== CH_QUOTE) continue;
-        if (text.charCodeAt(j + 1) === CH_QUOTE) { j++; continue; }
-        break;
-      }
-      i = j + 1;
+      const close = stepStringEnd(text, i, literalQuotes);
+      i = close < 0 ? text.length : close + 1;
       continue;
     }
     if (c === CH_SLASH && text.charCodeAt(i + 1) === CH_STAR) {
@@ -480,15 +468,12 @@ export class StepScanError extends Error {
   }
 }
 
-function skipQuotedOrCommentStrict(b: Uint8Array, i: number): number {
+function skipQuotedOrCommentStrict(b: Uint8Array, i: number, literalQuotes = false): number {
   const n = b.length;
   const c = b[i];
   if (c === CH_QUOTE) {
-    for (let j = i + 1; j < n; j++) {
-      if (b[j] !== CH_QUOTE) continue;
-      if (b[j + 1] === CH_QUOTE) { j++; continue; }
-      return j + 1;
-    }
+    const close = stepStringEnd(b, i, literalQuotes);
+    if (close >= 0) return close + 1;
     throw new StepScanError('tekst-zonder-einde', 'Tekst zonder einde.', i);
   }
   if (c === CH_SLASH && b[i + 1] === CH_STAR) {
@@ -519,7 +504,47 @@ const S_TUSSEN = 3;
 const S_DATA = 4;
 const S_EINDE = 5;
 
+function hasShiftApostrophe(bytes: Uint8Array): boolean {
+  for (let at = bytes.indexOf(0x5c); at >= 0; at = bytes.indexOf(0x5c, at + 1)) {
+    if (bytes[at + 1] === 0x53 && bytes[at + 2] === 0x5c && bytes[at + 3] === CH_QUOTE) return true;
+  }
+  return false;
+}
+
+function isLegacyFile(index: StepIndex): boolean {
+  let legacy = false;
+  let opsPset = -1;
+  for (let i = 0; i < index.count; i++) {
+    if (index.type(i) === 'IFCAPPLICATION') {
+      const app = index.application(i);
+      if (app?.identifier !== 'OPS' || app.version !== '0.1') return false;
+      legacy = true;
+    } else if (opsPset < 0 && index.type(i) === 'IFCPROPERTYSET' && index.name(i)?.startsWith('OPS_')) {
+      opsPset = i;
+    }
+  }
+  return legacy || opsPset >= 0;
+}
+
 export function scanStep(bytes: Uint8Array): StepIndex {
+  let encoded: StepIndex;
+  try {
+    encoded = scanStepWithQuotes(bytes, false);
+  } catch (error) {
+    if (!(error instanceof StepScanError) || !bytes.includes(0x5c)) throw error;
+    return scanStepWithQuotes(bytes, true);
+  }
+  if (hasShiftApostrophe(bytes) && isLegacyFile(encoded)) {
+    try {
+      return scanStepWithQuotes(bytes, true);
+    } catch (error) {
+      if (!(error instanceof StepScanError)) throw error;
+    }
+  }
+  return encoded;
+}
+
+function scanStepWithQuotes(bytes: Uint8Array, literalQuotes: boolean): StepIndex {
   const b = bytes;
   const n = b.length;
   const estimate = Math.max(64, Math.floor(n / 60));
@@ -597,7 +622,7 @@ export function scanStep(bytes: Uint8Array): StepIndex {
     while (i < n) {
       const c = b[i];
       if (c === CH_QUOTE || c === CH_SLASH) {
-        const skip = skipQuotedOrComment(b, i);
+        const skip = skipQuotedOrComment(b, i, literalQuotes);
         if (skip >= 0) { i = skip; continue; }
       }
       if (c === CH_LPAREN) depth++;
@@ -635,7 +660,7 @@ export function scanStep(bytes: Uint8Array): StepIndex {
     for (let i = from; i < n;) {
       const c = b[i];
       if (c === CH_QUOTE || c === CH_SLASH) {
-        const skip = skipQuotedOrCommentStrict(b, i);
+        const skip = skipQuotedOrCommentStrict(b, i, literalQuotes);
         if (skip >= 0) { if (c === CH_QUOTE) lastSig = skip - 1; i = skip; continue; }
       }
       if (c === CH_SEMI) return i;
@@ -834,6 +859,6 @@ export function scanStep(bytes: Uint8Array): StepIndex {
     bytes: b, kind: kindArr, start: start.done(), end: end.done(), entStart: entStartArr,
     typeCode: typeCode.done(), typeNames, idNum: idNumArr, byNum,
     outOff: outOffArr, outTarget, outArg: outArgArr, inOff, inSource, inArg,
-    lineEnding, danglingRefCount,
+    lineEnding, danglingRefCount, literalQuotes,
   });
 }

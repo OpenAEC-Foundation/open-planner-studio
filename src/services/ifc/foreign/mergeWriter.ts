@@ -238,7 +238,7 @@ function ruleChangesOnly(changes: readonly ForeignChange[], rule: ForeignRuleOut
     if (!dropped && !rule.trimmed.has(change.id)) return [];
     const chunk = index.chunkOf(String(change.id));
     let oldBytes: Uint8Array;
-    try { oldBytes = withoutReferences(bytes, index.start(chunk), index.entityStart(chunk), index.end(chunk), away); } catch { return []; }
+    try { oldBytes = withoutReferences(bytes, index.start(chunk), index.entityStart(chunk), index.end(chunk), away, index.literalQuotes); } catch { return []; }
     return [dropped || change.kind === 'vervallen' ? { kind: 'vervallen', id: change.id, oldBytes } : { ...change, oldBytes }];
   });
 }
@@ -549,7 +549,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     // ── 3. De writer ──
     // Wat de planner niet wijzigde, in de vorm van de bron (fixronde 7, `SourceTaskTime`).
     const formPlan = sourceFormPlan(plan, pristine, input, index, source.stepIds);
-    const written = writeIfcMergeLines(withOrphanRowGuids(input, rowGuid), formPlan, writtenAt);
+    const written = writeIfcMergeLines(withOrphanRowGuids(input, rowGuid), { ...formPlan, rawOrphanTaskGuids: pristine.baselineRawOrphanTaskGuids }, writtenAt);
     const lines = written.lines.map(parseLine);
     const byId = new Map<number, OwnLine>();
     for (const line of lines) {
@@ -1109,7 +1109,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       throw new MergeNeedsPhase2Error([{ kind: 'uitvoer-controle', detail: `#${line?.id ?? e.id} argument ${e.arg} draagt na het hernummeren niet meer de bronwaarde ${e.token.trim()}` }]);
     }
     const own: OwnOutputCheck = {
-      stepIds, writtenAt, sourceRowGuid: rowGuid, skip: new Set([...restored.skip, ...unmapped]),
+      stepIds, writtenAt, sourceRowGuid: rowGuid, rawOrphanTaskGuids: pristine.baselineRawOrphanTaskGuids, skip: new Set([...restored.skip, ...unmapped]),
       slots: restored.slots.filter(s => !unmapped.has(s.group)).map(s => ({ ...s, id: remap.get(s.id)! })),
       ...(input.recordedSourceFormat ? {
         sourceTokens: new Map(edits.filter(e => byId.get(e.id)?.type === 'IFCTASKTIME')
@@ -1133,7 +1133,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     const seedOfOutput = new Map(Object.entries(stepIds).map(([seed, id]) => [id, seed]));
     const lineByGuid = new Map(outLines.map(l => [`${l.type}|${l.args[0]?.trim()}`, l]));
     const detached = detachedAfterWrite({
-      previous: source.detached, restorable: returning, placed: back.placed,
+      previous: source.detached, restorable: returning, placed: back.placed, literalQuotes: index.literalQuotes,
       changes: ruleChangesOnly(changes, rule, built.leaving, built.readAsOwnMembers, index, source.bytes),
       objectOf: id => { const d = bySource.get(id); return d && isP(index.chunkOf(String(id))) ? `${d.kind}:${d.id}` : undefined; },
       gone: goneObjects(source, gone, bySource), present: seed => stepIds[seed] !== undefined,
@@ -1246,16 +1246,18 @@ export interface OwnOutputCheck extends RestoredOwnSlots, LiteralSourceSlots {
   readonly writtenAt: Date;
   /** De GlobalId die de lezer in de bron voor een weesrij aannam (`assumedRowGuid` op de lezing van de bron). */
   readonly sourceRowGuid: (taskId: string) => string | undefined;
+  readonly rawOrphanTaskGuids?: Readonly<Record<string, unknown>>;
 }
 
 /** Alleen voor proeven: de volledige uitvoercontrole van `prepareIfcWrite` op gegeven uitvoerbytes (ook een gemuteerde
  *  uitvoer). Gooit `MergeNeedsPhase2Error` zoals bij opslaan. */
 export async function checkMergeOutput(bytes: Uint8Array, input: WriteIFCInput, source: IfcSource,
-  own?: Omit<OwnOutputCheck, 'sourceRowGuid'>, changes: readonly ForeignChange[] = []): Promise<void> {
+  own?: Omit<OwnOutputCheck, 'sourceRowGuid' | 'rawOrphanTaskGuids'>, changes: readonly ForeignChange[] = []): Promise<void> {
   const index = scanForeignStep(source.bytes), cls = classify(index);
   assertSameSource(index, cls, source);
   // Zoals bij opslaan: de GlobalId van een weesrij uit de lezing van de bron.
-  const checked = own && { ...own, sourceRowGuid: assumedRowGuid(await pristineDomain(index, cls, source)) };
+  const pristine = own && await pristineDomain(index, cls, source);
+  const checked = own && pristine && { ...own, sourceRowGuid: assumedRowGuid(pristine), rawOrphanTaskGuids: pristine.baselineRawOrphanTaskGuids };
   await checkedBytes(bytes, freeze(structuredClone(input), true), source, index, cls, source.opened ?? input, undefined, checked, changes);
 }
 
@@ -1344,7 +1346,8 @@ function ownOutputProblem(bytes: Uint8Array, out: StepIndex, outCls: Classificat
   // uitvoer zelf: zo ziet (c) een verkeerde waarde in `TaskGuids`, net als een sleutel zonder rij.
   const domainGuids = withOrphanRowGuids(input, own.sourceRowGuid).ifcGlobalIds ?? {};
   const reread = withOrphanRowGuids(parsed, id => domainGuids[ifcObjectSeed('task', id)]);
-  const rewritten = writeIfcMergeLines(reread, sourceFormPlan(ids.plan, parsed, parsed, out, own.stepIds), own.writtenAt).lines
+  const formPlan = sourceFormPlan(ids.plan, parsed, parsed, out, own.stepIds);
+  const rewritten = writeIfcMergeLines(reread, { ...formPlan, rawOrphanTaskGuids: own.rawOrphanTaskGuids }, own.writtenAt).lines
     .map(text => parseOutLine(text)).filter((l): l is OutLine => l !== undefined);
   return restoredOwnGroupDifference(output, linesView(rewritten, output.typeOf), own)?.detail;
 }
@@ -1380,7 +1383,8 @@ export function openedOwnGroups(index: StepIndex, cls: Classification, plan: Wri
   if (members.size === 0) return { ownGroups: out, secondFormsUnchanged: forms };
   const rowGuid = assumedRowGuid(pristine);
   const trees = (d: WriteIFCInput) => {
-    const lines = writeIfcMergeLines(withOrphanRowGuids(d, rowGuid), sourceFormPlan(plan, pristine, d, index, stepIds), writtenAt).lines
+    const formPlan = sourceFormPlan(plan, pristine, d, index, stepIds);
+    const lines = writeIfcMergeLines(withOrphanRowGuids(d, rowGuid), { ...formPlan, rawOrphanTaskGuids: pristine.baselineRawOrphanTaskGuids }, writtenAt).lines
       .map(text => parseOutLine(text)).filter((l): l is OutLine => l !== undefined);
     return ownGroupTrees(linesView(lines, source.typeOf));
   };

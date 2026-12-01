@@ -24,11 +24,11 @@ export function stepString(state: StepStringState, c: number, literal = false): 
   }
 }
 
-export function stepStringEnd(text: string, at: number, literal = false): number {
+export function stepStringEnd(text: string | Uint8Array, at: number, literal = false): number {
   let state = StepStringState.Text;
   let quote = -1;
   for (let i = at + 1; i < text.length; i++) {
-    const next = stepString(state, text.charCodeAt(i), literal);
+    const next = stepString(state, typeof text === 'string' ? text.charCodeAt(i) : text[i], literal);
     if (next === StepStringState.End) return quote;
     if (state !== StepStringState.Quote && next === StepStringState.Quote) quote = i;
     state = next;

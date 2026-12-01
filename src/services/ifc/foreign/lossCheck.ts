@@ -104,7 +104,7 @@ import { LAG_TIME_SLOT } from '../ifcSequenceSlots';
 import { knownLayout, relationRoles, schemaArgsOf, slotTableNamed, slotTableOf, type IfcSlotTable } from '../ifcSlotTables';
 import { IFC_TO_RESOURCE_TYPE } from '../ifcConstants';
 import { decodeStepText, stepTextIsValid } from '../stepText';
-import { unquoteStepToken as unquote } from '../stepLexical';
+import { stepStringEnd, unquoteStepToken as unquote } from '../stepLexical';
 import { hasOwnOrigin, REGISTER_PSET_NAMES, type Classification } from './classify';
 import { durationForm, type DurationSlot } from './durationForms';
 import { parseIfcDuration } from '../isoDuration';
@@ -1054,7 +1054,7 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
     if (a.startsWith('#')) return b.startsWith('#') && allowed(index.chunkOf(a.slice(1))).includes(Number(b.slice(1)));
     if (a.startsWith('(')) {
       if (!b.startsWith('(') || !a.endsWith(')') || !b.endsWith(')')) return false;
-      const xs = splitStepArgs(a.slice(1, -1));
+      const xs = splitStepArgs(a.slice(1, -1), index.literalQuotes);
       const ys = splitStepArgs(b.slice(1, -1));
       return xs.length === ys.length && xs.every((x, i) => same(s, x, ys[i], duration));
     }
@@ -1089,7 +1089,7 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
    *  dezelfde volgorde. Alleen een pset met eigen herkomst mag er properties bij krijgen (nieuwe gegevens uit het domein),
    *  en alleen met een naam die de bron in die pset niet had (anders is het een andere waarde, geen toevoeging). */
   const sameMembers = (s: number, a: string, b: string): boolean => {
-    const xs = a.startsWith('(') ? splitStepArgs(a.slice(1, -1)) : [];
+    const xs = a.startsWith('(') ? splitStepArgs(a.slice(1, -1), index.literalQuotes) : [];
     const ys = b.startsWith('(') ? splitStepArgs(b.slice(1, -1)) : [];
     const hit = new Set<number>();
     let j = 0;
@@ -1332,7 +1332,7 @@ function planRestores(input: LossCheckInput, p0: Pairing, diffs: readonly LossDi
     // vervalt ze (fixronde 5, plek 6).
     const idList = isIdListSlot(index, d.chunk, line.type, d.outArg);
     const kind = idList ? 'tekst' : slotKind(line.type, d.outArg, token, line.args[d.outArg], text(d.chunk), composite);
-    const sourceRefs = new Set(refsOutsideText(token).map(id => index.chunkOf(String(id))));
+    const sourceRefs = new Set(refsOutsideText(token, index.literalQuotes).map(id => index.chunkOf(String(id))));
     const writerRefsKept = refsOutsideText(line.args[d.outArg]).every(r => {
       const c = sourceChunkOf(input, r, p0);
       return c !== undefined && sourceRefs.has(c);
@@ -1362,7 +1362,7 @@ function mapToken(input: LossCheckInput, token: string, p: Pairing): string | un
     const o = p.pairedOut.get(c)?.[0];
     if (o === undefined || p.ambiguous[c]) { ok = false; return `#${id}`; }
     return `#${o}`;
-  });
+  }, input.index.literalQuotes);
   return ok ? out.trim() : undefined;
 }
 
@@ -1393,26 +1393,22 @@ function applyEdits(lines: readonly OutLine[], edits: readonly SlotEdit[]): OutL
 }
 
 /** De `#id`'s in een token, buiten tekst. */
-export function refsOutsideText(token: string): number[] {
+export function refsOutsideText(token: string, literalQuotes = false): number[] {
   const out: number[] = [];
-  replaceRefsOutsideText(token, id => { out.push(id); return `#${id}`; });
+  replaceRefsOutsideText(token, id => { out.push(id); return `#${id}`; }, literalQuotes);
   return out;
 }
 /** Vervang elke `#id` buiten tekst (`'…'`, met `''` als aanhalingsteken erin). `f` krijgt het id en geeft de vervanging. */
-export function replaceRefsOutsideText(token: string, f: (id: number) => string | undefined): string {
+export function replaceRefsOutsideText(token: string, f: (id: number) => string | undefined, literalQuotes = false): string {
   let res = '';
   let i = 0;
   while (i < token.length) {
     const c = token[i];
     if (c === "'") {
-      let j = i + 1;
-      while (j < token.length) {
-        if (token[j] === "'" && token[j + 1] === "'") { j += 2; continue; }
-        if (token[j] === "'") break;
-        j++;
-      }
-      res += token.slice(i, j + 1);
-      i = j + 1;
+      const close = stepStringEnd(token, i, literalQuotes);
+      const end = close < 0 ? token.length : close + 1;
+      res += token.slice(i, end);
+      i = end;
       continue;
     }
     if (c === '#') {
@@ -1540,7 +1536,7 @@ export function changedScopes(originalDomain: WriteIFCInput, originalPristine: I
   for (const k of new Set([...Object.keys(pa), ...Object.keys(pb)])) if (json(pa[k]) !== json(pb[k])) keys.add(`project.${k}`);
   // `baselineOrphanGuids` is geen planning maar wat de lezer voor een weesrij aannam (PR 12e); de baselines zelf tellen hier wel.
   const skip = new Set(['tasks', 'sequences', 'resources', 'assignments', 'calendar', 'resourceCalendars', 'project', 'ifcSource', 'writeMode',
-    'baselineOrphanGuids']);
+    'baselineOrphanGuids', 'baselineRawOrphanTaskGuids']);
   const a = domain as unknown as Record<string, unknown>;
   const b = pristine as unknown as Record<string, unknown>;
   for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if (!skip.has(k) && json(a[k]) !== json(b[k])) keys.add(k);
