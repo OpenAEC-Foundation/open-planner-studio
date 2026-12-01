@@ -463,8 +463,9 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   replacing a tab) is forgotten on both sides, whatever posted its mirror. **One transfer path** carries the writer
   input for the base and for every plain writer request: a cursor (`ValueCursor`) walks the input once and emits each
   bounded part exactly once, at most 20,000 nodes and 1,048,576 bytes per message (`IFC_INPUT_SLICE`), counted as the
-  worst case of the V8 serializer: a string or record key 2 bytes per UTF-16 unit plus its header, a byte array the
-  bytes the copy carries, every node and step 24 bytes; room for the message envelope and the document id is reserved.
+  worst case of the V8 serializer per kind of value: a string or record key 2 bytes per UTF-16 unit plus its header, a
+  byte array the bytes the copy carries, a number 9 bytes, a record 7, a list 17 plus 6 per slot, a Map or Set 7; room
+  for the message envelope and the document id is reserved.
   A subtree that fits goes whole; a larger one is opened, so long strings, record keys, byte arrays, lists, records,
   Maps and Sets go in bounded pieces. The worker appends the parts to its partial input (`ValueBuilder`) and installs the mirror only
   when the last part arrives; a part out of order drops the document's mirror. The base posts one part per idle moment.

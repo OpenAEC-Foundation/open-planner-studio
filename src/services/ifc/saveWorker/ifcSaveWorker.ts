@@ -10,7 +10,7 @@ import {
 } from './ifcSaveProtocol';
 import { IfcSaveWorkerError } from './ifcSaveWorkerError';
 import {
-  encodeInputDelta, NODE_BYTES, textBytes, ValueCursor, weighValue, type InputDelta, type SliceBudget,
+  encodeInputDelta, textBytes, ValueCursor, weighValue, type InputDelta, type SliceBudget,
 } from './writerInputMirror';
 
 export type IfcSaveWorkerPort = WorkerPort;
@@ -28,6 +28,7 @@ class IfcSaveWorkerNotStarted extends Error {}
 
 export const IFC_INPUT_SLICE: SliceBudget = { nodes: 20_000, bytes: 1_048_576 };
 const MESSAGE_NODES = 64;
+const MESSAGE_BYTES = 1_024;
 const IDLE_TIMEOUT_MS = 1_000;
 
 export type Idle = (run: () => void) => void;
@@ -104,7 +105,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   const nextTurn = opts.yieldTurn ?? yieldTurn;
   const slice = opts.slice ?? IFC_INPUT_SLICE;
   const messageBudget = (document: string): SliceBudget => ({
-    nodes: slice.nodes - MESSAGE_NODES, bytes: slice.bytes - MESSAGE_NODES * NODE_BYTES - textBytes(document),
+    nodes: slice.nodes - MESSAGE_NODES, bytes: slice.bytes - MESSAGE_BYTES - textBytes(document),
   });
   let connection: Connection | null = null;
   let nextId = 0;

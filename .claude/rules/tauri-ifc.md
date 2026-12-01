@@ -344,9 +344,9 @@ intussen vervangen (een modelopslag stopt hem), dan krijgt het tabblad op het vo
 wordt aan beide kanten vergeten, hoe zijn spiegel ook ontstond. **Eén overdrachtspad** brengt de writerinvoer over, voor
 de basis en voor elk gewoon writerverzoek: een cursor (`ValueCursor`) loopt de invoer één keer door en verstuurt elk
 begrensd deel precies één keer, hooguit 20.000 knopen en 1.048.576 bytes per bericht (`IFC_INPUT_SLICE`), geteld als
-het slechtste geval van de V8-serializer: een tekst of recordsleutel 2 bytes per UTF-16-eenheid plus zijn kop, een
-bytereeks de bytes die de kopie meeneemt, elke knoop en stap 24 bytes; ruimte voor de envelop van het bericht en het
-document-id blijft vrij. Een deel dat past, gaat in zijn geheel; een groter deel wordt geopend, zodat lange teksten,
+het slechtste geval van de V8-serializer per soort waarde: een tekst of recordsleutel 2 bytes per UTF-16-eenheid plus
+zijn kop, een bytereeks de bytes die de kopie meeneemt, een getal 9 bytes, een record 7, een lijst 17 plus 6 per plek,
+een Map of Set 7; ruimte voor de envelop van het bericht en het document-id blijft vrij. Een deel dat past, gaat in zijn geheel; een groter deel wordt geopend, zodat lange teksten,
 recordsleutels, bytereeksen, lijsten, records, Maps en Sets in begrensde stukken gaan. De worker voegt de brokken samen tot zijn gedeeltelijke invoer
 (`ValueBuilder`) en neemt de spiegel pas over bij het laatste brok; een brok buiten de volgorde laat de spiegel van dat
 document vallen. De basis post één brok per rustmoment. Een writerverzoek gaat verder met dezelfde cursor, waar de basis

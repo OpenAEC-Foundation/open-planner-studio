@@ -215,13 +215,21 @@ const KEY_TEXT = 9;
 
 export type SliceOps = readonly unknown[];
 
-export const NODE_BYTES = 24;
 const TEXT_HEADER_BYTES = 7;
+const PLAIN_BYTES = 9;
+const RECORD_BYTES = 7;
+const LIST_BYTES = 17;
+const COLLECTION_BYTES = 7;
+const BUFFER_BYTES = 6;
+const VIEW_BYTES = 17 + BUFFER_BYTES;
+const SLOT_BYTES = 6;
+const TAG_BYTES = SLOT_BYTES + 2;
+const OP_BYTES = TAG_BYTES + SLOT_BYTES + 1;
+const OPS_HEADER_BYTES = LIST_BYTES + 3;
 export const MIN_SLICE_BYTES = 1_024;
 
 export const textBytes = (text: string): number => TEXT_HEADER_BYTES + 2 * text.length;
-const bigintBytes = (value: bigint): number => 8 * Math.ceil((value < 0n ? -value : value).toString(16).length / 16);
-const leafBytes = (value: unknown): number => typeof value === 'string' ? textBytes(value) : typeof value === 'bigint' ? bigintBytes(value) : 0;
+const bigintBytes = (value: bigint): number => BUFFER_BYTES + 8 * Math.ceil((value < 0n ? -value : value).toString(16).length / 16);
 
 const BYTE_TYPES = {
   ArrayBuffer, DataView, Int8Array, Uint8Array, Uint8ClampedArray, Int16Array, Uint16Array, Int32Array, Uint32Array,
@@ -242,6 +250,16 @@ const clonedBytes = (value: ArrayBuffer | ArrayBufferView) => value instanceof A
 
 const isBytes = (value: object): value is ArrayBuffer | ArrayBufferView => value instanceof ArrayBuffer || ArrayBuffer.isView(value);
 
+const valueBytes = (value: unknown): number => {
+  if (typeof value === 'string') return textBytes(value);
+  if (typeof value === 'bigint') return bigintBytes(value);
+  if (!isObject(value)) return PLAIN_BYTES;
+  if (Array.isArray(value)) return LIST_BYTES + SLOT_BYTES * value.length;
+  if (isBytes(value)) return (value instanceof ArrayBuffer ? BUFFER_BYTES : VIEW_BYTES) + clonedBytes(value);
+  if (value instanceof Map || value instanceof Set) return COLLECTION_BYTES;
+  return isPlainRecord(value) ? RECORD_BYTES : PLAIN_BYTES;
+};
+
 const openable = (value: unknown): boolean => typeof value === 'string'
   || (isObject(value) && (Array.isArray(value) || value instanceof Map || value instanceof Set || isBytes(value) || isPlainRecord(value)));
 
@@ -249,18 +267,16 @@ export function weighValue(value: unknown, limit: SliceBudget, visited?: { nodes
   const stack: unknown[] = [value];
   let nodes = 0;
   let bytes = 0;
-  const over = (pending: number) => nodes + pending > limit.nodes || bytes + pending * NODE_BYTES > limit.bytes;
+  const over = (pending: number) => nodes + pending > limit.nodes || bytes > limit.bytes;
   while (stack.length > 0) {
     const next = stack.pop();
     nodes++;
-    bytes += NODE_BYTES + leafBytes(next);
+    bytes += valueBytes(next);
     if (visited) visited.nodes++;
     if (isObject(next)) {
       if (Array.isArray(next)) {
         if (over(stack.length + next.length)) return null;
         for (let at = 0; at < next.length; at++) stack.push(next[at]);
-      } else if (isBytes(next)) {
-        bytes += clonedBytes(next);
       } else if (next instanceof Map) {
         if (over(stack.length + 2 * next.size)) return null;
         for (const [key, item] of next) stack.push(key, item);
@@ -308,7 +324,7 @@ export class ValueCursor {
       throw new RangeError(`Een brok heeft minstens 8 knopen en ${MIN_SLICE_BYTES} bytes nodig.`);
     }
     const ops: unknown[] = [];
-    const used: SliceWeight = { nodes: 0, bytes: 0 };
+    const used: SliceWeight = { nodes: 0, bytes: OPS_HEADER_BYTES };
     const room: Room = (nodes, bytes) => used.nodes + nodes <= budget.nodes && used.bytes + bytes <= budget.bytes;
     const take: Take = (nodes, bytes, ...parts) => {
       used.nodes += nodes;
@@ -316,7 +332,7 @@ export class ValueCursor {
       ops.push(...parts);
     };
     const sendWhole = (value: unknown, weight: SliceWeight) => {
-      take(1 + weight.nodes, NODE_BYTES + weight.bytes, VALUE, value);
+      take(1 + weight.nodes, TAG_BYTES + SLOT_BYTES + weight.bytes, VALUE, value);
       this.sentNodes += weight.nodes;
     };
     while (this.stack.length > 0) {
@@ -325,9 +341,9 @@ export class ValueCursor {
         const length = frame.kind === 'text' ? frame.text.length : frame.bytes.byteLength;
         if (frame.at < length) {
           const unit = frame.kind === 'text' ? 2 : 1;
-          const fixed = 2 * NODE_BYTES + (frame.kind === 'text' ? TEXT_HEADER_BYTES : 0);
-          if (!room(3, fixed + NODE_BYTES + unit)) break;
-          const space = Math.floor((budget.bytes - used.bytes - fixed - NODE_BYTES) / unit);
+          const fixed = TAG_BYTES + SLOT_BYTES + (frame.kind === 'text' ? TEXT_HEADER_BYTES : VIEW_BYTES);
+          if (!room(3, fixed + OP_BYTES + unit)) break;
+          const space = Math.floor((budget.bytes - used.bytes - fixed - OP_BYTES) / unit);
           if (ops.length > 0 && space < LONG_STRING_CHARS && length - frame.at > space) break;
           const end = Math.min(length, frame.at + space);
           const piece = frame.kind === 'text' ? frame.text.slice(frame.at, end) : frame.bytes.slice(frame.at, end);
@@ -339,11 +355,11 @@ export class ValueCursor {
         if (frame.at < frame.keys.length) {
           const key = frame.keys[frame.at]!;
           const value = frame.record[key];
-          const keyBytes = NODE_BYTES + textBytes(key);
+          const keyBytes = TAG_BYTES + SLOT_BYTES + textBytes(key);
           if (frame.phase === 'entry') {
-            const weight = this.weigh(value, budget, 2, keyBytes + NODE_BYTES);
+            const weight = this.weigh(value, budget, 2, keyBytes + TAG_BYTES + SLOT_BYTES);
             if (weight) {
-              if (!room(2 + weight.nodes, keyBytes + NODE_BYTES + weight.bytes)) break;
+              if (!room(2 + weight.nodes, keyBytes + TAG_BYTES + SLOT_BYTES + weight.bytes)) break;
               take(1, keyBytes, KEY, key);
               sendWhole(value, weight);
               frame.at++;
@@ -353,18 +369,18 @@ export class ValueCursor {
           }
           if (frame.phase === 'key') {
             if (room(1, keyBytes)) take(1, keyBytes, KEY, key);
-            else if (keyBytes <= budget.bytes || !room(4, 4 * NODE_BYTES)) break;
+            else if (OPS_HEADER_BYTES + keyBytes <= budget.bytes || !room(4, 4 * OP_BYTES)) break;
             else {
-              take(1, NODE_BYTES, KEY_TEXT, undefined);
+              take(1, OP_BYTES, KEY_TEXT, undefined);
               this.stack.push({ kind: 'text', text: key, at: 0 });
             }
             frame.phase = 'value';
             continue;
           }
           if (!openable(value)) {
-            const weight = this.weigh(value, budget, 1, NODE_BYTES);
+            const weight = this.weigh(value, budget, 1, TAG_BYTES + SLOT_BYTES);
             if (!weight) throw new TypeError('Een waarde past niet in een brok en is niet te splitsen.');
-            if (!room(1 + weight.nodes, NODE_BYTES + weight.bytes)) break;
+            if (!room(1 + weight.nodes, TAG_BYTES + SLOT_BYTES + weight.bytes)) break;
             sendWhole(value, weight);
           } else if (!this.open(value, room, take)) break;
           frame.at++;
@@ -373,9 +389,9 @@ export class ValueCursor {
         }
       } else if (frame.at < frame.items.length) {
         const value = frame.items[frame.at];
-        const weight = this.weigh(value, budget, 1, NODE_BYTES);
+        const weight = this.weigh(value, budget, 1, TAG_BYTES + SLOT_BYTES);
         if (weight) {
-          if (!room(1 + weight.nodes, NODE_BYTES + weight.bytes)) break;
+          if (!room(1 + weight.nodes, TAG_BYTES + SLOT_BYTES + weight.bytes)) break;
           sendWhole(value, weight);
           frame.at++;
           continue;
@@ -388,8 +404,8 @@ export class ValueCursor {
         this.stack.pop();
         continue;
       }
-      if (!room(1, NODE_BYTES)) break;
-      take(1, NODE_BYTES, END, undefined);
+      if (!room(1, OP_BYTES)) break;
+      take(1, OP_BYTES, END, undefined);
       this.stack.pop();
     }
     if (ops.length === 0 && this.stack.length > 0) throw new RangeError('Een brok bleef leeg.');
@@ -398,15 +414,15 @@ export class ValueCursor {
 
   private weigh(value: unknown, budget: SliceBudget, overheadNodes: number, overheadBytes: number): SliceWeight | null {
     const visited = { nodes: 0 };
-    const weight = weighValue(value, { nodes: budget.nodes - overheadNodes, bytes: budget.bytes - overheadBytes }, visited);
+    const weight = weighValue(value, { nodes: budget.nodes - overheadNodes, bytes: budget.bytes - OPS_HEADER_BYTES - overheadBytes }, visited);
     this.weighed += visited.nodes;
     return weight;
   }
 
   private open(value: unknown, room: Room, take: Take): boolean {
     const opened = (tag: number, payload: unknown, payloadNodes: number, payloadBytes: number, frame: () => Frame) => {
-      if (!room(2 + payloadNodes, 2 * NODE_BYTES + payloadBytes)) return false;
-      take(1 + payloadNodes, NODE_BYTES + payloadBytes, tag, payload);
+      if (!room(2 + payloadNodes, 2 * OP_BYTES + payloadBytes)) return false;
+      take(1 + payloadNodes, OP_BYTES + payloadBytes, tag, payload);
       this.stack.push(frame());
       return true;
     };
@@ -418,7 +434,8 @@ export class ValueCursor {
       const type = byteTypeOf(value);
       if (type === null) throw new TypeError('Een onbekende bytereeks past niet in een brok.');
       const bytes = bytesOf(value);
-      return opened(BYTES, [type, bytes.byteLength], 3, 3 * NODE_BYTES + textBytes(type), () => ({ kind: 'bytes', bytes, at: 0 }));
+      return opened(BYTES, [type, bytes.byteLength], 3, LIST_BYTES + 2 * SLOT_BYTES + textBytes(type) + PLAIN_BYTES,
+        () => ({ kind: 'bytes', bytes, at: 0 }));
     }
     if (isPlainRecord(value)) {
       return opened(RECORD, undefined, 0, 0, () => ({ kind: 'record', record: value, keys: Object.keys(value), at: 0, phase: 'entry' }));
