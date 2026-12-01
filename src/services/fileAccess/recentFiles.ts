@@ -1,5 +1,5 @@
 import type { FileRef } from './index';
-import { idbGetAll, idbPut, idbDelete } from '@/utils/idb';
+import { idbGetAll, openDb } from '@/utils/idb';
 import { generateId } from '@/utils/id';
 import { basename } from '@/utils/filePath';
 
@@ -32,32 +32,64 @@ export async function sameRef(a: FileRef, b: FileRef): Promise<boolean> {
   return false;
 }
 
-/** Eenmalige migratie van de oude localStorage-padlijst → IDB-entries. Idempotent: na migratie
- *  wordt de legacy-sleutel verwijderd zodat dit niet opnieuw draait. */
+let recentTail: Promise<unknown> = Promise.resolve();
+
+function inRecentOrder<T>(action: () => Promise<T>): Promise<T> {
+  const run = recentTail.then(action, action);
+  recentTail = run;
+  return run;
+}
+
+async function writeRecents(entries: readonly RecentEntry[], removedIds: readonly string[] = []): Promise<boolean> {
+  if (!entries.length && !removedIds.length) return true;
+  try {
+    const db = await openDb(DB, STORE);
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE, 'readwrite');
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+      try {
+        const store = tx.objectStore(STORE);
+        for (const entry of entries) store.put(entry);
+        for (const id of removedIds) store.delete(id);
+      } catch (error) {
+        tx.abort();
+        reject(error);
+      }
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function migrateLegacy(existing: RecentEntry[]): Promise<RecentEntry[]> {
-  if (existing.length > 0) return existing; // al IDB-data → niets te migreren
-  let paths: string[] = [];
+  let paths: unknown;
   try {
     const raw = localStorage.getItem(LEGACY_KEY);
     paths = raw ? JSON.parse(raw) : [];
   } catch {
-    paths = [];
+    return existing;
   }
   if (!Array.isArray(paths) || paths.length === 0) return existing;
-  const now = Date.now();
-  const migrated: RecentEntry[] = paths.slice(0, MAX).map((p, i) => ({
-    id: generateId('recent'),
-    name: basename(p),
-    ref: { kind: 'path', path: p },
-    addedAt: now - i, // bewaar MRU-volgorde
+  const knownPaths = new Set(existing.flatMap(entry => entry.ref.kind === 'path' ? [entry.ref.path] : []));
+  const distinct = new Set(paths.filter((path): path is string => typeof path === 'string' && !knownPaths.has(path)));
+  const start = existing.length ? Math.min(...existing.map(entry => entry.addedAt)) - 1 : Date.now();
+  const migrated: RecentEntry[] = [...distinct].slice(0, Math.max(0, MAX - existing.length)).map((path, i) => ({
+    id: generateId('recent'), name: basename(path), ref: { kind: 'path', path }, addedAt: start - i,
   }));
-  for (const e of migrated) await idbPut(DB, STORE, e);
+  if (!await writeRecents(migrated)) return existing;
   try { localStorage.removeItem(LEGACY_KEY); } catch { /* geen localStorage — negeren */ }
-  return migrated;
+  return [...existing, ...migrated];
 }
 
 /** Lees de recents (MRU-gesorteerd), migreert eenmalig de oude localStorage-lijst. */
-export async function loadRecents(): Promise<RecentEntry[]> {
+export function loadRecents(): Promise<RecentEntry[]> {
+  return inRecentOrder(readRecents);
+}
+
+async function readRecents(): Promise<RecentEntry[]> {
   const all = await idbGetAll<RecentEntry>(DB, STORE);
   const migrated = await migrateLegacy(all);
   const entries = [...migrated].sort((a, b) => b.addedAt - a.addedAt).slice(0, MAX);
@@ -66,29 +98,33 @@ export async function loadRecents(): Promise<RecentEntry[]> {
 }
 
 /** Voeg een bestand toe (MRU, dedupe op ref-identiteit, cap op MAX). Geeft de nieuwe lijst terug. */
-export async function addRecent(ref: FileRef, name: string, preserveHandleId = false): Promise<RecentEntry[]> {
-  const existing = await loadRecents();
+export function addRecent(ref: FileRef, name: string, preserveHandleId = false): Promise<RecentEntry[]> {
+  return inRecentOrder(() => prependRecent(ref, name, preserveHandleId));
+}
+
+async function prependRecent(ref: FileRef, name: string, preserveHandleId: boolean): Promise<RecentEntry[]> {
+  const existing = await readRecents();
   const kept: RecentEntry[] = [];
   let existingId: string | undefined;
   for (const e of existing) {
     if (!(await sameRef(e.ref, ref))) kept.push(e);
     else if (preserveHandleId && ref.kind === 'handle') existingId = e.id;
   }
-  const entry: RecentEntry = { id: existingId ?? generateId('recent'), name, ref, addedAt: Date.now() };
+  const addedAt = Math.max(Date.now(), (existing[0]?.addedAt ?? 0) + 1);
+  const entry: RecentEntry = { id: existingId ?? generateId('recent'), name, ref, addedAt };
   if (ref.kind === 'handle') handleIds.set(ref.handle, entry.id);
   const next = [entry, ...kept].slice(0, MAX);
 
   // Persisteer: nieuwe entry erin, verdrongen/gededupte entries eruit.
-  await idbPut(DB, STORE, entry);
   const nextIds = new Set(next.map((e) => e.id));
-  for (const e of existing) {
-    if (!nextIds.has(e.id)) await idbDelete(DB, STORE, e.id);
-  }
+  await writeRecents([entry], existing.filter(e => !nextIds.has(e.id)).map(e => e.id));
   return next;
 }
 
 /** Verwijder één entry (verdwenen/geweigerd bestand). Geeft de nieuwe lijst terug. */
-export async function removeRecent(id: string): Promise<RecentEntry[]> {
-  await idbDelete(DB, STORE, id);
-  return loadRecents();
+export function removeRecent(id: string): Promise<RecentEntry[]> {
+  return inRecentOrder(async () => {
+    await writeRecents([], [id]);
+    return readRecents();
+  });
 }
