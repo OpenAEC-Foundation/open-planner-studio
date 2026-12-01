@@ -91,15 +91,12 @@ Anders controleert het script, in deze volgorde, en stopt het bij elke onbekende
    draft zonder run: stop. Rood: eenmaal `gh run rerun <id> --failed`, nooit een hele rerun (na een geslaagde
    `create-release` zou die een tweede draft maken). Daarna moet de release gepubliceerd zijn
    (`draft=false`, `prerelease=false`, `published_at`). Alleen HTTP 404 telt als ontbrekend.
-2. **Vervolgworkflows.** `release-verify.yml`, `snap.yml` en `aur.yml` via `workflow_run`. Zo'n run staat op de
+2. **Vervolgworkflows.** `release-verify.yml` en `snap.yml` via `workflow_run`. Zo'n run staat op de
    SHA van main op dat moment, niet op de tag. Het script neemt de oudste niet-overgeslagen run sinds de start van
-   de release-run en volgt of herhaalt hem pas als een gedraaide job de tag logt (`HEAD_BRANCH: <tag>` of
-   `VERSION: <tag>`); anders is het een stop.
+   de release-run en volgt of herhaalt hem pas als een gedraaide job de tag logt (`HEAD_BRANCH: <tag>`); anders is het een stop.
    Snap telt met de stap `Publish to Snap Store` op `success`, of met de bewezen
    [verlopen Store-login](#verlopen-snap-store-login); een ontbrekende Snap-run is een stop
-   (een dispatch publiceert niet). Een ontbrekende AUR-run krijgt eenmaal
-   `gh workflow run aur.yml --ref "$TAG" -f "version=$TAG" -f publish=true`. AUR telt met `Push to AUR` op
-   `success` en de juiste versie in de AUR, of met het [ontbrekende secret](#ontbrekend-aur-secret).
+   (een dispatch publiceert niet).
 3. **Uitlevering.** Zie [Uitlevering controleren](#uitlevering-controleren).
 4. **Wiki.** Af als de wiki-pagina Changelog de sectie `## v<VERSION> ` heeft. Anders publiceert het script
    vanaf de getagde commit (proef zonder waarschuwingen, linkcheck, `-- --push`) en controleert het de pagina en Home.
@@ -113,49 +110,14 @@ de thread) laat het staan. Het script leest de
 stand niet uit het verslag maar uit GitHub, dus ook een verslag dat “klaar” zegt, wordt gecontroleerd. De thread
 zet fix-PR's, reruns, review-taak-ID's en BLOKKEERT/VERVOLG eronder, buiten het scriptblok, als hij een stop herstelt.
 
-### Ontbrekend AUR-secret
-
-Besluit eigenaar, 2026-10-31. Een ontbrekend `AUR_SSH_PRIVATE_KEY` houdt de release niet tegen.
-De AUR-uitlevering is dan geen onafgerond werk en geen stopreden, ook niet voor een oudere tag.
-Dit geldt alleen als de `aur.yml`-run van deze tag aan alle vier de punten voldoet:
-
-1. De run heeft conclusie `success`.
-2. De stap `Push to AUR` heeft conclusie `skipped`.
-3. De job heeft de notice `AUR-push overgeslagen: secret AUR_SSH_PRIVATE_KEY ontbreekt.`
-4. De joblog toont de `.deb` van `VERSION`, dus deze run hoort bij deze tag.
-
-Het releasescript controleert deze vier punten zelf. Met de hand (bijvoorbeeld na een stop `aur-mislukt`):
-lees de notice uit de annotaties, niet uit de joblog. De tekst staat daar altijd, want de log
-toont ook het script zelf. `AUR_RUN` is het run-ID van de `aur.yml`-run. De laatste opdracht heeft twee
-vormen: `gh` 2.102.0 weigert deze log zonder `--allow-escape-sequences`, en `gh` 2.45.0 op aia kent die vlag niet.
-
-```bash
-gh run view "$AUR_RUN" --repo "$REPO" --json conclusion,jobs \
-  --jq '.conclusion, (.jobs[].steps[] | select(.name == "Push to AUR") | .conclusion)'
-JOB=$(gh run view "$AUR_RUN" --repo "$REPO" --json jobs --jq '.jobs[] | select(.name == "aur") | .databaseId')
-gh api "repos/$REPO/check-runs/$JOB/annotations" --jq '.[] | select(.annotation_level == "notice") | .message'
-{ gh api "repos/$REPO/actions/jobs/$JOB/logs" --allow-escape-sequences 2>/dev/null ||
-  gh api "repos/$REPO/actions/jobs/$JOB/logs"; } | grep -F "Open.Planner.Studio_${VERSION}_amd64.deb:"
-```
-
-Is dit bewezen: ga door, zonder rerun, dispatch of secretwijziging. Schrijf in het hervatverslag en
-het eindrapport: “Arch kreeg nog geen pakket: secret `AUR_SSH_PRIVATE_KEY` ontbreekt.”
-
-De release stopt wel bij een rode `aur.yml`, een mislukte push terwijl het secret er is, of een pakket
-met de verkeerde versie. Een overgeslagen push zonder deze notice is geen bewijs; dat is bijvoorbeeld
-een handmatige test zonder `publish`. Er is geen schakelaar. Bestaat het secret, dan pusht de
-volgende `aur.yml`-run vanzelf, en gelden weer `success` en de `pkgver`-controle uit
-[Uitlevering controleren](#uitlevering-controleren).
-
 ### Verlopen Snap Store-login
 
-Besluit wrakko, 2026-11-17 (na de verlopen login bij v2026.47.0). Faalt de Snap-publicatie op de bekende fout van een
-verlopen Store-login, dan houdt dat de release niet tegen, voor de vorige en voor de nieuwe tag, net als bij het
-[ontbrekende AUR-secret](#ontbrekend-aur-secret). Het script controleert dat vast (`snapLoginVerlopen`): de run is
+Besluit van 2026-11-17 (na de verlopen login bij v2026.47.0). Faalt de Snap-publicatie op de bekende fout van een
+verlopen Store-login, dan houdt dat de release niet tegen, voor de vorige en voor de nieuwe tag. Het script controleert dat vast (`snapLoginVerlopen`): de run is
 `failure`, de enige rode stap is `Publish to Snap Store`, en de joblog bevat
 `credentials are no longer valid for the Snap Store`. Dan geen rerun; het script zet het in het verslag en schrijft
-`RELEASE-MELDING snap-login: …` met de link, die de thread aan wrakko doorgeeft. Ethan herstelt de login; daarna
-herstart alleen wrakko de Snap-publicatie. Elke andere Snap-fout blijft een stop (`snap-mislukt`).
+`RELEASE-MELDING snap-login: …` met de link, die de thread in zijn eindrapport zet. Ethan herstelt de login en
+herstart daarna de Snap-publicatie. Elke andere Snap-fout blijft een stop (`snap-mislukt`).
 
 ## Kandidaatselectie
 
@@ -207,17 +169,23 @@ maak geen dubbele PR. Een al verbruikte rerunpoging begint na een weekwissel nie
    Reproduceer de oorzaak in PR-CI en maak de kleinste fix die haar repareert. Geen test uitzetten of
    overslaan, geen check verzwakken. Gerichte tests en volledige `verify` lopen in PR-CI, nooit lokaal.
    Lees vóór iedere commit `git status -sb`. Geen directe push naar main of force-push.
-   Open de fix-PR vroeg, registreer hem bij T3 en leg fout, run en releasekandidaat vast.
-3. Laat een tweede Sol-agent de actuele fix-PR-head reviewen zoals hieronder. Alleen BLOKKEERT
-   vraagt een nieuwe fixronde. Iedere gewijzigde head krijgt opnieuw review en PR-CI.
-   Een mislukte/onvolledige review is geen akkoord. Een rode fix-PR-check volgt dezelfde
-   eenmalige rerun en herstelronde op deze fixbranch; maak daarvoor geen keten van fix-PR's.
-4. Review akkoord en alle PR-CI groen voor dezelfde head: merge een PR met uitsluitend cijfercorrecties met
-   `gh pr merge <nr> --squash --admin --match-head-commit <head-SHA>`.
-   Alle overige fixes: `gh pr merge <nr> --merge --admin --match-head-commit <head-SHA>`.
+   Open de fix-PR vroeg, registreer hem bij T3 en leg fout, run en releasekandidaat vast. Een PR met uitsluitend
+   cijfercorrecties krijgt bij het openen al de titel `Release v<versie>: cijfers` (zie punt 4); controleer die
+   titel ook bij een hervatte PR vóór je hem als klaar markeert.
+3. Markeer de fix-PR als klaar (geen concept). De automatische reviewer leest hem na zodra de PR-CI groen is, en
+   opnieuw na elke push. Zijn oordeel is de commitstatus `review`; zijn verslag staat als reactie op de PR.
+   Fix wat hij onder "To fix in this pull request" zet, in dezelfde PR. Na drie rondes zonder akkoord beslist Ethan.
+   Een rode fix-PR-check volgt dezelfde eenmalige rerun en herstelronde op deze fixbranch; maak daarvoor geen keten
+   van fix-PR's.
+4. Main neemt alleen een PR aan met een groene `review`; `--admin` werkt niet meer. Een gewone fix merget GitHub
+   zelf zodra `review` groen is. Een PR met uitsluitend cijfercorrecties moet squashen en vlak vóór de merge
+   tegen de actuele main kloppen. Geef hem daarom een titel die begint met `Release v<versie>: cijfers`; zo'n PR
+   merget de reviewer niet zelf. Wacht op groene PR-CI en groene `review`, haal main op en reken de cijfers opnieuw.
+   Kloppen ze, squash dan de gereviewde head: `gh pr merge <nr> --squash --match-head-commit <head-SHA>`.
+   Is main verder en kloppen ze niet meer, werk ze bij, push en wacht opnieuw op CI en review.
    De cijfercorrectie voegt zo precies één commit toe; bereken vanaf de actuele basis volgens
    [Releasecijfers](#releasecijfers). Na een inhoudelijke fix kan een aparte cijfercorrectie nodig zijn.
-   Haal main opnieuw op en wacht op groene `ci.yml` met event `push`, branch `main` en exact de
+   Haal main na de merge opnieuw op en wacht op groene `ci.yml` met event `push`, branch `main` en exact de
    merge-SHA; het script controleert daarna ook de browserrun. Is main verder gegaan, controleer de nieuwste main-SHA; een oudere groene run volstaat niet.
 5. Start daarna het script opnieuw. Bij een rode release-PR merget het main in de bestaande releasebranch,
    behoudt de kandidaatversie en vernieuwt de cijfers; bij een conflict stopt het (`merge-conflict`). Ook een fout die alleen in de kandidaat
@@ -225,33 +193,12 @@ maak geen dubbele PR. Een al verbruikte rerunpoging begint na een weekwissel nie
    Wacht opnieuw op groene release-PR-CI en main-CI. Geen tweede bump.
    Een lokale releasepoort krijgt dezelfde kleinste fix en review; zonder run valt alleen de rerun weg.
 
-### Tweede Sol-review via T3
-
-Lees op aia09-mp50 **`~/.claude/agents/reviewer.md`**. Neem de volledige body vanaf
-`# Hyperkritische review` **letterlijk** op in `task`. Daarmee staan de houding, bewijslast en
-rapportvorm in de brief zelf. Alleen naar het bestand verwijzen is onvoldoende.
-De YAML-keuze voor Opus neem je niet over. Lees `orchestrator_capabilities` en kies provider
-`codex`, model `gpt-6.2-sol`, met `target.options.reasoningEffort="xhigh"`.
-Ontbreekt het bestand, model of de optie: bewaar de fix-PR en meld de exacte blokkade.
-
-Gebruik een nieuwe T3 `delegate_task` per reviewronde:
-```json
-{
-  "target": {"providerInstanceId":"codex","model":"gpt-6.2-sol","options":{"reasoningEffort":"xhigh"}},
-  "isolation": "shared",
-  "mode": "wait",
-  "timeoutMs": 60000,
-  "clientRequestId": "<fix-PR>:<head-SHA>:review-<ronde>",
-  "task": "<letterlijke volledige reviewer-body>\n<oorspronkelijke fout, run/logbewijs, PR-URL, exacte head-SHA, scope en gerichte checks>\n<alle vorige bevindingen, antwoorden/fixes en open bezwaren; leeg bij ronde 1>\nWerk alleen lezend. Geen commits, pushes, publicatie of delegatie. Behoud de voorgeschreven vijfdelige rapportvorm en bewijslabels. Deel de bevindingen binnen punt 2 in BLOKKEERT en VERVOLG in. Alleen BLOKKEERT vraagt een nieuwe fixronde; vermeld VERVOLG in het eindrapport. Geef akkoord voor deze head als er geen BLOKKEERT overblijft."
-}
-```
-Vul de brief concreet in. BLOKKEERT omvat fouten die correct herstel verhinderen of regressies
-veroorzaken; VERVOLG omvat niet-blokkerende verbeteringen. Behoud [BEVESTIGD]/[VERMOED] en onderbouwing.
-Controleer geretourneerde provider, model en opties. Bewaar elk `taskId` en het rapport voor die head.
-Een timeout laat de child doorlopen: lees `task_status(taskId)`, start geen duplicaat.
-Gebruik `childThreadId` nooit als vervolgronde. Elke nieuwe ronde krijgt een nieuwe `delegate_task`
-met de oorspronkelijke brief én eerdere bevindingen/antwoorden; een retry van dezelfde aanvraag
-houdt dezelfde `clientRequestId`. Bij een blokkade of onderbreking: leg een nog actieve taak vast en hervat die eerst.
+Het script draait `verify:translations` op elke versie van de releasebranch die het pusht, ook nadat het main heeft
+ingemerged. Is die rood, dan staat de release-PR als concept (een klare PR zet het eerst terug); is hij groen, dan
+zet het hem op klaar. Zo komt er geen onvolledige release bij de reviewer. De release-PR zelf merget het script: het wacht na de groene
+PR-CI op een groene `review` en squasht dan, zonder
+`--admin`. De reviewer laat elke PR met een titel die begint met `Release v`, of met het label `zelf-mergen`, aan
+het script of de thread die hem maakte.
 
 ### Herstel na de tag
 
@@ -270,7 +217,7 @@ punt 2 hieronder en maak een opvolgversie. Verander de gate niet om een tag door
 
 **Besluit orkestrator, 2026-10-22:** heeft de tag gewijzigde broncode of workflow nodig, dan geldt:
 
-1. Repareer de oorzaak via de fix-PR-route op main: rerun → kleinste fix-PR → tweede Sol-review →
+1. Repareer de oorzaak via de fix-PR-route op main: rerun → kleinste fix-PR → automatische review →
    groene PR-CI → merge → groene CI op de exacte main-SHA. Behoud de fix-PR bij een blokkade.
 2. Schrijf de mislukte tag af. Zet in de body van zijn gemergde release-PR een eigen, vaste regel:
    ```text
@@ -384,7 +331,7 @@ app-release niet en staat in het verslag; de volgende maandag probeert het scrip
 
 Het script controleert dit na elke groene release-run (`controleerAssets` in `scripts/release/stappen.mjs`).
 
-- `release.yml`, `release-verify.yml`, `snap.yml` en `aur.yml` tot hun eindstatus, gekoppeld aan tag en SHA.
+- `release.yml`, `release-verify.yml` en `snap.yml` tot hun eindstatus, gekoppeld aan tag en SHA.
 - Assets tegenover de vorige gepubliceerde release (namen met de versie vervangen): alle installers,
   updaterarchieven, `.sig`-bestanden, `latest.json` en de Claude Desktop-bundel `open-planner-studio-<versie>.mcpb`.
 - `latest.json` van **deze tag** (`gh release download`): juiste versie, niet-lege notes, een entry voor linux,
@@ -394,6 +341,4 @@ Het script controleert dit na elke groene release-run (`controleerAssets` in `sc
 - Snap: stap **Publish to Snap Store** `success`; alleen een bijgevoegde `.snap` bewijst geen publicatie.
   Uitzondering: de bewezen [verlopen Store-login](#verlopen-snap-store-login), gemeld en niet gestopt. Vraag of wijzig
   geen secrets.
-- AUR: stap **Push to AUR** `success` en de AUR toont `<versie>-<pkgrel>`, of het bewezen
-  [ontbrekende AUR-secret](#ontbrekend-aur-secret).
 - Bij een afwijking: rapporteer het bewijs. Verplaats nooit de tag en wijzig assets niet op goed geluk.

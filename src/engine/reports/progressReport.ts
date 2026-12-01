@@ -1,40 +1,14 @@
+import { clamp } from '@/utils/collections';
 import type { MeasuredDuration } from '@/utils/taskDuration';
-import { parseDate } from '@/utils/dateUtils';
+import { dayOf, parseDate } from '@/utils/dateUtils';
+import { latestFinish } from '@/utils/taskDates';
 import { signedWorkDaysBetween } from '@/engine/variance';
 import {
-  type ReportContext, type ProgressState, dayOf, durationDays, elapsedWorkFraction, isNearCritical, activityTasks, makeEngineCache, onHourCalendar, progressState, scheduleSlip,
+  type ReportContext, type ProgressState, durationDays, elapsedWorkFraction, isNearCritical, activityTasks, makeEngineCache, onHourCalendar, progressState, scheduleSlip,
   remainingDays, remainingMeasure, resolvePeriodFor, round1, statusMoment, taskFinish, taskStart,
 } from './reportCommon';
 import { type ReportingPeriod, periodDays, windowEnd } from './reportingPeriod';
 
-/**
- * Voortgangs-/statusrapport: het periodieke "waar staan we"-overzicht
- * op de statusdatum.
- *
- * SAMENVATTING — statusdatum, baseline- en prognose-einde met het verschil in werkdagen, geplande
- * versus werkelijke voortgang en de tellingen per staat.
- *
- * Geplande en werkelijke voortgang zijn DUURGEWOGEN over de bladtaken (een kaal gemiddelde laat
- * een mijlpaal even zwaar wegen als een maand werk). Gepland = per taak het aandeel van de duur dat
- * op de referentiedag verstreken had
- * moeten zijn, gemeten op de BASELINE-datums als er een actieve baseline is (dat is de afspraak
- * waartegen je meet), anders op de huidige planning (`plannedBasis` vertelt welke). Werkelijk =
- * de ingevoerde completion, gewogen met dezelfde duur.
- *
- * SECTIES — voltooid in de rapportageperiode, in uitvoering, start in de komende periode,
- * achterstallig (had moeten starten/eindigen) en kritieke open activiteiten. Eén taak kan in
- * meerdere secties staan (in uitvoering én kritiek); dat is bewust — elke sectie beantwoordt
- * een eigen vraag.
- *
- * DE PERIODE is de rapportageperiode van het statusrapport — standaard de afgelopen
- * maand t/m de statusdatum. "Voltooid" telt binnen die periode. "Start in de komende periode" kijkt
- * vanaf de statusdatum VOORUIT: ligt de periode (deels) ná de statusdatum, dan tot het einde van de
- * periode. Bij een "afgelopen …"-preset (die per definitie op de statusdatum eindigt) wordt de
- * periode gespiegeld — even ver vooruit als hij terugkijkt ("afgelopen 2 weken" = 2 weken terug,
- * 2 weken vooruit). Een
- * aangepaste of project-periode die helemaal in het verleden ligt wordt NIET gespiegeld (een
- * venster in 2020 zegt niets over de toekomst): de sectie blijft dan leeg.
- */
 export type ProgressRowStatus = 'complete' | 'inProgress' | 'notStarted' | 'overdueStart' | 'overdueFinish';
 
 export interface ProgressRow {
@@ -46,22 +20,16 @@ export interface ProgressRow {
   actualFinish?: string;
   completion: number;
   remainingDays: number;
-  /** De restduur in de maat van de taak (B8), voor de weergave. */
   remaining: MeasuredDuration;
   totalFloat: number;
   isCritical: boolean;
   isNearCritical: boolean;
-  /** Voortgangsstaat — de drie tellingen `complete`/`inProgress`/`notStarted` sommeren tot `total`. */
   state: ProgressState;
-  /** Achterstallig, ORTHOGONAAL aan de staat: een lopende taak die te laat is blijft "in uitvoering"
-   *  én is achterstallig. */
   overdue?: 'start' | 'finish';
-  /** Weergavestatus: achterstallig wint van de staat. */
   status: ProgressRowStatus;
 }
 
 export interface ProgressReportOptions {
-  /** Rapportageperiode; standaard `lastMonth`. */
   period: ReportingPeriod;
   nearCriticalDays: number;
 }
@@ -71,11 +39,9 @@ export interface ProgressSummary {
   statusDateMissing: boolean;
   periodFrom: string;
   periodTo: string;
-  /** Einde van het vooruitkijkvenster van "start in de komende periode" (vanaf de statusdatum). */
   lookAheadTo: string;
   baselineFinish?: string;
   forecastFinish?: string;
-  /** Werkdagen, getekend (+ = later dan de baseline). */
   finishVarianceDays?: number;
   plannedPct: number;
   actualPct: number;
@@ -97,9 +63,6 @@ export interface ProgressReportResult {
 
 export function computeProgressReport(ctx: ReportContext, opts: ProgressReportOptions): ProgressReportResult {
   const { from: periodFrom, to: periodTo, refDay: ref, statusDateMissing } = resolvePeriodFor(ctx, opts.period);
-  // Vooruitkijken vanaf de statusdatum: tot het periode-einde als dat erná ligt; een "afgelopen …"-
-  // preset wordt gespiegeld (2 weken terug ⇒ ref + 14 dagen);
-  // een aangepaste/project-periode in het verleden niet (zie de kop).
   const mirrored = opts.period.preset.startsWith('last');
   const lookAheadTo = periodTo > ref ? periodTo
     : mirrored ? windowEnd(ref, periodDays({ from: periodFrom, to: periodTo }) + 1)
@@ -114,6 +77,7 @@ export function computeProgressReport(ctx: ReportContext, opts: ProgressReportOp
   let weightSum = 0;
   let plannedSum = 0;
   let actualSum = 0;
+  let baselineWeighted = false;
 
   const leafById = new Map(leaves.map(t => [t.id, t]));
   for (const t of leaves) {
@@ -139,32 +103,29 @@ export function computeProgressReport(ctx: ReportContext, opts: ProgressReportOp
       status,
     });
 
-    // Duurgewogen voortgang. Gewicht = de HUIDIGE duur van de taak in werkdagen (óók mét baseline:
-    // `BaselineTask.duration` is `scheduleDuration`, dat voor een uur-taak niet canoniek is en de
-    // taak 10× te zwaar zou wegen); mijlpalen wegen 0 en tellen dus niet mee.
-    // De GEPLANDE fractie wordt wél op de baseline-DATUMS gemeten wanneer die er zijn.
     const weight = durationDays(ctx, t);
     if (weight <= 0) continue;
     const start = bt ? bt.start : taskStart(t);
     const finish = bt ? bt.finish : taskFinish(t);
     const eng = engines.forTask(t);
     let plannedFrac: number;
-    // Een uur-kalender of een statusmoment meet in het taakvenster zelf, zoals de voortgangscurve; een
-    // dagkalender zonder moment deelt door de duur. Het gewicht blijft in alle gevallen de duur.
     if (onHourCalendar(ctx, t) || (moment && eng.isHourMode)) plannedFrac = elapsedWorkFraction(eng, start, finish, ref, moment);
     else if (refDate < parseDate(start)) plannedFrac = 0;
     else if (refDate >= parseDate(finish)) plannedFrac = 1;
-    else plannedFrac = Math.min(1, Math.max(0, eng.workDaysBetween(parseDate(start), refDate) / weight));
+    else plannedFrac = clamp(eng.workDaysBetween(parseDate(start), refDate) / weight, 0, 1);
+    if (bt) baselineWeighted = true;
     weightSum += weight;
     plannedSum += weight * plannedFrac;
-    actualSum += weight * Math.min(1, Math.max(0, t.time.completion));
+    actualSum += weight * clamp(t.time.completion, 0, 1);
   }
 
   const all = [...rows.values()];
   const cpm = ctx.cpmResult && !ctx.cpmResult.error ? ctx.cpmResult : null;
-  const forecastFinish = cpm?.projectEnd
-    ?? (all.length ? all.map(r => r.finish).sort()[all.length - 1] : undefined);
-  const baselineFinish = ctx.baseline?.projectEnd;
+  const latestRowFinish = latestFinish(all.map(r => r.finish)) || undefined;
+  const forecastFinish = ctx.scope ? latestRowFinish : cpm?.projectEnd ?? latestRowFinish;
+  const baselineFinish = ctx.scope
+    ? latestFinish(all.map(r => r.baselineFinish ?? '')) || undefined
+    : ctx.baseline?.projectEnd;
   const projectEngine = engines.project;
   const finishVarianceDays = baselineFinish && forecastFinish
     ? signedWorkDaysBetween(projectEngine, baselineFinish, forecastFinish)
@@ -199,7 +160,7 @@ export function computeProgressReport(ctx: ReportContext, opts: ProgressReportOp
       finishVarianceDays,
       plannedPct: weightSum > 0 ? round1((plannedSum / weightSum) * 100) : 0,
       actualPct: weightSum > 0 ? round1((actualSum / weightSum) * 100) : 0,
-      plannedBasis: ctx.baseline ? 'baseline' : 'current',
+      plannedBasis: baselineWeighted ? 'baseline' : 'current',
       counts: {
         total: all.length,
         complete: all.filter(r => r.state === 'complete').length,

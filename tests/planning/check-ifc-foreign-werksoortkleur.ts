@@ -12,6 +12,7 @@ import {
 } from './ifcMergeKern';
 import { asciiJson } from '@/services/ifc/ifcPsets';
 import { SOURCES, bytesOf, clock, finish, idsAt, latin1, ok, read, save, se, summary, withWall } from './ifcEigenKern';
+import { checkVoltooid } from './checkKit';
 
 const colorsOf = (d: Domain) => Object.fromEntries((d.customTaskTypes ?? []).map(t => [t.id, t.color]).sort(([a], [b]) => (a < b ? -1 : 1)));
 const withoutColorField = (b: Uint8Array) => bytesOf(latin1(b).replace(/,"color":"#[0-9A-Fa-f]{6}"/g, ''));
@@ -71,8 +72,8 @@ async function attempt(label: string, source: Uint8Array, edit: (d: Domain, o: O
 }
 
 const beschrijving = se(s => { s.setProject({ description: 'Alleen de projectbeschrijving is gewijzigd' }); });
-const nieuwType = (d: Domain) => applyEdit(fixedCatalogEdits(d)[1], d);
-const wisselen = (d: Domain) => applyEdit(fixedCatalogEdits(d)[2], d);
+const nieuwType = (d: Domain) => applyEdit(fixedCatalogEdits()[1], d);
+const wisselen = (d: Domain) => applyEdit(fixedCatalogEdits()[2], d);
 const hernoemd = (d: Domain) => { d.customTaskTypes![0].name = 'Hernoemde werksoort'; return d; };
 const ordinary = (kind: EditKind) => (d: Domain, o: Opened) => applyEdit([...plannerEdits(o, 1), ...ordinaryEdits(o)].find(e => e.kind === kind)!, d);
 
@@ -108,3 +109,4 @@ ok('bron met eigen kleuren: openen houdt precies de bewaarde kleur',
   JSON.stringify(Object.values(colorsOf(await openForeign(custom)))) === JSON.stringify(['#123456', '#654321']));
 
 finish();
+checkVoltooid();

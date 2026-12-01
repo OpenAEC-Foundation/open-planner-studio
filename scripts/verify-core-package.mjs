@@ -1,15 +1,4 @@
 #!/usr/bin/env node
-// Poort voor het gebouwde pakket `@openaec/open-planner-core` (docs/headless-kern.md).
-//
-// Bouwt het pakket in een tijdelijke map, maakt er met `npm pack` een tarball van, installeert die
-// in een kopie van `headless/consumer-example/` en draait het voorbeeld zoals een externe gebruiker
-// het zou doen. Daarna een typecheck van een kleine TypeScript-consument tegen de meegeleverde
-// declaraties. Geen netwerk nodig: het pakket heeft geen dependencies.
-//
-// De rekensemantiek (kern = app voor alle voorbeeldbestanden) toetst
-// tests/planning/check-headless-core.ts; hier gaat het om het pakket als geheel.
-//
-//   npm run verify:core-package      # exit 0 = groen
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -38,16 +27,15 @@ function must(label, r) {
   return r;
 }
 
-// Verwachte uitkomst voor één vast voorbeeld. Wijzigt het voorbeeld (`npm run gen:examples`), pas
-// deze waarden dan aan; de app-gelijkheid zelf bewaakt check-headless-core.ts.
 const EXAMPLE = join(root, 'examples', '01-grachtenpand-amsterdam.ifc');
 const EXPECTED = { name: 'New-Build Canal House, Amsterdam', start: '2027-03-01', finish: '2028-01-12T16:00', tasks: 51 };
+const MODEL = join(root, 'tests', 'fixtures', 'ifc-foreign', 'eigen-plus-model.ifc');
+const MODEL_FOREIGN = { format: 'ifc', schema: 'IFC4X3_ADD2', objectCount: 90 };
 
 try {
   const appPkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
   const pkgDir = join(work, 'pkg');
 
-  // 1. Bouwen (met de grenscontrole op de bundel) en inpakken.
   must('build:core', run(process.execPath, [join(root, 'scripts/build-core.mjs'), '--out', pkgDir], root));
   const built = JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8'));
   ok('1 naam', built.name === '@openaec/open-planner-core', built.name);
@@ -64,8 +52,6 @@ try {
     JSON.stringify(packedFiles) === JSON.stringify(['LICENSE', 'LICENSE.GPL', 'README.md', 'THIRD-PARTY-NOTICES.md', 'api.d.ts', 'index.d.ts', 'index.mjs', 'package.json']),
     packedFiles.join(', '));
 
-  // Licenties van de meegebundelde dependencies: elk pakket dat de bundel bevat, met zijn eigen
-  // licentietekst uit node_modules. De verwachte lijst komt uit de lockfile-versies, niet uit de bouw.
   const notices = readFileSync(join(pkgDir, 'THIRD-PARTY-NOTICES.md'), 'utf8');
   for (const dep of ['zustand', 'immer', 'i18next']) {
     const meta = JSON.parse(readFileSync(join(root, 'node_modules', dep, 'package.json'), 'utf8'));
@@ -76,7 +62,6 @@ try {
   const listed = /Bundled packages: ([^\n]+)\./.exec(notices)?.[1] ?? '';
   ok('2b de notices noemen precies de gebundelde pakketten', listed === 'i18next, immer, zustand', listed);
 
-  // 2. Het consumeervoorbeeld in een tijdelijke map, met het pakket uit de tarball.
   const consumer = join(work, 'consumer');
   cpSync(join(root, 'headless/consumer-example'), consumer, {
     recursive: true,
@@ -101,6 +86,7 @@ try {
     ok('4d aantal taken', s.counts.tasks === EXPECTED.tasks && s.tasks.length === EXPECTED.tasks, String(s.counts.tasks));
     ok('4e taakvelden', ['id', 'name', 'wbs', 'start', 'finish', 'totalFloat', 'critical'].every((k) => k in s.tasks[0]));
     ok('4f herberekend IFC geschreven', existsSync(outIfc) && readFileSync(outIfc, 'utf8').startsWith('ISO-10303-21;'));
+    ok('4g zonder vreemd deel geen foreignContent in de samenvatting, zoals main', !('foreignContent' in s));
   }
 
   const again = run(process.execPath, ['index.mjs', outIfc, '--json'], consumer);
@@ -117,15 +103,36 @@ try {
   const bad = run(process.execPath, ['index.mjs', badFile], consumer);
   ok('7 ongeldige invoer ⇒ exit 1 met code INVALID_INPUT', bad.status === 1 && bad.stderr.startsWith('INVALID_INPUT:'), bad.out);
 
-  // 3. De typedeclaraties werken voor een TypeScript-consument (NodeNext, strict).
+  const modelOut = join(work, 'met-model.ifc');
+  const model = run(process.execPath, ['index.mjs', MODEL, '--bytes', '--json', '--out', modelOut], consumer);
+  ok('7a een modelbestand opent met --bytes (exit 0)', model.status === 0, model.out.slice(0, 500));
+  if (model.status === 0) {
+    const s = JSON.parse(model.stdout);
+    ok('7b foreignContent noemt het bewaarde gebouwmodel', JSON.stringify(s.foreignContent) === JSON.stringify(MODEL_FOREIGN),
+      JSON.stringify(s.foreignContent));
+    ok('7c het modelbestand komt byte-gelijk terug uit toIfcBytes()',
+      existsSync(modelOut) && readFileSync(modelOut).equals(readFileSync(MODEL)));
+  }
+  const modelAsText = run(process.execPath, ['index.mjs', MODEL], consumer);
+  ok('7d hetzelfde modelbestand als tekst ⇒ exit 1 met code IFC_READ_FAILED, zoals op main',
+    modelAsText.status === 1 && modelAsText.stderr.startsWith('IFC_READ_FAILED:'), modelAsText.out.slice(0, 300));
+
   writeFileSync(join(consumer, 'types-check.ts'), `
-import { openIfc, PlannerCoreError, VERSION, type CoreErrorCode, type ScheduleSummary } from '@openaec/open-planner-core';
+import {
+  openIfc, openIfcBytes, PlannerCoreError, VERSION, type CoreErrorCode, type ForeignContentSummary, type ScheduleSummary,
+} from '@openaec/open-planner-core';
 export async function use(text: string): Promise<string> {
   const doc = await openIfc(text);
   const s: ScheduleSummary = doc.schedule();
   const finish: string = s.project.finish;
   const ifc: string = doc.toIfc();
   return \`\${VERSION} \${finish} \${ifc.length} \${s.tasks[0]?.totalFloat ?? 0}\`;
+}
+export async function useBytes(bytes: Uint8Array): Promise<number> {
+  const doc = await openIfcBytes(bytes);
+  const foreign: ForeignContentSummary | undefined = doc.schedule().foreignContent;
+  const written: Uint8Array = await doc.toIfcBytes();
+  return written.length + (foreign?.objectCount ?? 0);
 }
 export function codeOf(e: unknown): CoreErrorCode | null {
   return e instanceof PlannerCoreError ? e.code : null;

@@ -34,13 +34,14 @@ The schedule as a bar chart, with a table on the left and a timeline on the righ
 
 **Which tasks** — which rows go on paper. Choose from *All tasks*, *As in the view* and a layout. Default: *All tasks*. Effect: *All tasks* gives the whole task tree. *As in the view* takes the filter, grouping, sorting, collapsed groups, columns and bar colours of your Gantt chart. A layout sets the rows with its filter, grouping and sorting; your Gantt chart does not change.
 
-**Per resource** — only with a layout that groups by resource, like the built-in *Resource diagram*. Each resource gets its own band, with its tasks below it by start. The block counts *Resources:*, *Assignments:* and *Without resource:* (with a period also *Outside the period:*). The relation lines are then off, because a task can appear under more than one band, and *Critical path* stays on. With these four switches and the period:
+**Custom period** — the time span on paper, for every choice at *Which tasks*. Default: off, so the whole duration of the project. Effect: on gives *From* and *To*, starting at the first start and the last finish of the schedule. Then only the tasks that touch the period are on paper, and the time axis runs exactly over the period; a bar or relation line that runs beyond it is cut off at the edge. A phase stays as long as one of its tasks falls in it. Below it says how many tasks fall outside the period. If nothing is in the period, it says *No tasks in the custom period — choose other dates or turn off Custom period.* See [Choosing the reporting period](docs://howto-rapportageperiode-kiezen).
+
+**Per resource** — only with a layout that groups by resource, like the built-in *Resource diagram*. Each resource gets its own band, with its tasks below it by start. The block counts *Resources:*, *Assignments:* and *Without resource:* (with a period also *Outside the period:*). The relation lines are then off, because a task can appear under more than one band, and *Critical path* stays on. With these four switches:
 
 - **Each resource on a new page** — Default: off. Effect: each resource starts on a new page, so you can hand out one sheet per crew or employee.
 - **Include tasks without a resource** — Default: off. Effect: the tasks without a resource come as the last band, to see what nobody has yet.
 - **Group by resource type** — Default: off. Effect: first a band per resource type (labour, crew, subcontractor, equipment, material), within it per resource.
 - **Show units/day and curve** — Default: on. Effect: the *Units/d* and *Curve* columns after the task name. If there is too little room for the timeline, the report leaves the columns out and says *The Units/d and Curve columns were left out: …*.
-- **Reporting period** — Default: *Project duration*. Effect: only the tasks that touch the period, and the time axis runs exactly over the period. If nothing is in the period, it says *No tasks in the reporting period — choose another period or Project duration.*
 
 ### Columns
 
@@ -126,7 +127,7 @@ Where the project stands on the status date. Options under *Report options*.
 
 **Near-critical ≤ (wd):** — Default: 5. As with the Look-ahead.
 
-The block *Summary* shows *Status date*, *Period*, *Look ahead until*, *Baseline finish*, *Forecast finish*, *Δ finish (wd)*, *Planned* (with *(baseline)* or *(current schedule)*), *Actual*, and the counts *Complete*, *In progress*, *Not started*, *Overdue* and *Critical*. Planned and actual are weighted by the duration of the tasks. Planned measures against the baseline if there is an active baseline, otherwise against the current schedule. The sections are *Completed in the past period*, *In progress*, *Starting in the next period*, *Overdue* and *Open critical activities*; a task can be in more than one section. Every section has the same columns: *WBS*, *Name*, *Baseline finish*, *Forecast finish*, *Compl.*, *Rem.*, *TF (wd)*, *Critical* and *Status*. The status per row is *Complete*, *In progress*, *Not started*, *Should have started* or *Should have finished*.
+The block *Summary* shows *Status date*, *Period*, *Look ahead until*, *Baseline finish*, *Forecast finish*, *Δ finish (wd)*, *Planned* (with *(baseline)* or *(current schedule)*), *Actual*, and the counts *Complete*, *In progress*, *Not started*, *Overdue* and *Critical*. Planned and actual are weighted by the duration of the tasks. Planned measures a task against the active baseline if the task is in it, otherwise against the current schedule. It says *(baseline)* as soon as at least one weighted task comes from the baseline, otherwise *(current schedule)*. The sections are *Completed in the past period*, *In progress*, *Starting in the next period*, *Overdue* and *Open critical activities*; a task can be in more than one section. Every section has the same columns: *WBS*, *Name*, *Baseline finish*, *Forecast finish*, *Compl.*, *Rem.*, *TF (wd)*, *Critical* and *Status*. The status per row is *Complete*, *In progress*, *Not started*, *Should have started* or *Should have finished*.
 
 ## Progress curve
 
@@ -215,9 +216,23 @@ The schedule rolled up per WBS element: the management overview. Options under *
 
 The columns include *WBS*, *Name*, *Start*, *Finish*, *Baseline start*, *Baseline finish*, *Duration*, *Compl.*, *Δ finish (wd)*, *Min. TF*, *Act.* (number of activities), *Crit.*, *Active* and *Done*. Start and finish of a summary task come from the last calculation. Progress is duration-weighted over the leaf tasks. *Min. TF* and the counts concern the leaf tasks below. The block *Summary* counts *WBS elements* and *Activities*.
 
+## Tasks in the table reports
+
+Five table reports can show part of the tasks: *Look-ahead*, *Critical & near-critical*, *Progress report*, *Resource assignments* and *WBS summary*. Under *Report options* they have the drop-down *Tasks:*. Each report remembers its own choice.
+
+**All tasks** — Default. Effect: the report looks at the whole schedule, as before.
+
+**As the view** — Effect: the report uses the filter of your current Gantt chart. Without a filter on the screen nothing changes.
+
+**Layout: …** — a layout with a filter, from *Manage layouts* or a built-in one. Effect: the report uses the filter of that layout; your Gantt chart does not change. If you delete the layout or remove its filter, the report shows all tasks again, with a notice. While your own layouts are still being read, the report waits and you cannot make a PDF yet. If reading fails, it stays that way: choose *All tasks* or another source.
+
+The filter picks the activities the way the screen does: the leaf tasks that match the filter, with their summary tasks above them. At the top of the report, and in the PDF, it then says for example *12 of 40 activities, filtered as the view.* Empty WBS elements do not count there, hammocks only in *Resource assignments*, which shows their assignments. Counts and the *Overview* block only cover those activities. In the *Progress report*, *Baseline finish* and *Forecast finish* are then the latest finish of the chosen activities, not of the project. In *Critical & near-critical*, *Critical chains* only counts the chains through the chosen activities. In the *WBS summary*, the start, finish, duration and progress of an element that does not show all its activities run over the activities shown; a hammock shown counts for start, finish and duration, not for progress. The period *Project duration* stays the whole schedule.
+
+*Schedule health*, *Progress curve* and *Resource loading* always look at the whole schedule: the DCMA check, the curve and the load of a resource only mean something for the whole.
+
 ## Reporting period
 
-Four table reports and the Resource diagram layout of the Gantt chart work with a *Reporting period:*: *Look-ahead*, *Progress report*, *Resource loading*, *Resource assignments* and the *Resource diagram*. Each report remembers its own period. Below the drop-down are *From* and *To*, with the dates the choice produces.
+Four table reports work with a *Reporting period:*: *Look-ahead*, *Progress report*, *Resource loading* and *Resource assignments*. Each report remembers its own period. Below the drop-down are *From* and *To*, with the dates the choice produces. The Gantt chart, also with the Resource diagram layout, has no drop-down but the checkbox *Custom period* (see above).
 
 **Reference day.** A period with *Next* or *Last* counts from the status date of the project, or from today if there is no status date. Then the table reports say *No status date set — the report uses today (…).* If you move the status date, the window moves along. Both days count.
 

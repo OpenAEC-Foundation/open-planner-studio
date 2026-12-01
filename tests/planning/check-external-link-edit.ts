@@ -3,6 +3,7 @@ import { collectScheduleWarnings } from '@/engine/scheduler/scheduleWarnings';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { buildManualExternalLinkSubmission } from '@/components/dialogs/ExternalLinkDialog';
 import type { ExternalLink, Task } from '@/types/task';
+import { checkVoltooid } from './checkKit';
 
 /** Minimale bladtaak voor een gestubte `parseExternalSource`-bron; alleen de velden die
  *  `refreshExternalAnchors` leest. Zelfde patroon als `mk` in check-recorded-dates.ts. */
@@ -232,10 +233,7 @@ for (const ownCalendar of [false, true]) {
     [linkOf(viaB).anchorDate, linkOf(viaB).sourceRef.filePath], ['2026-05-15T16:00', '/projecten/B.ifc']);
 }
 
-
-// Knownbug 875: twee koppelingen op dezelfde taak. Alleen de voorganger met werkvertraging
-// moet melden dat de lagkalender van die (externe) voorganger niet lokaal beschikbaar is.
-{
+for (const laggedFirst of [false, true]) {
   S().newProject();
   S().setCalendar({ ...S().calendar, workDays: [1, 2, 3, 4, 5],
     workTime: undefined, workStartHour: 8, workEndHour: 16, hoursPerDay: 8, holidays: [] });
@@ -247,8 +245,10 @@ for (const ownCalendar of [false, true]) {
     direction: 'predecessor', relType: 'FS', anchorDate, lagDays, sourceMissing: false,
     sourceRef: { projectId: 'ander-project', taskId: key },
   });
-  const plain = S().addExternalLink(id, link('2026-06-08T16:00', 0, 'zonder-lag'));
-  const lagged = S().addExternalLink(id, link('2026-06-11T16:00', 1, 'met-lag'));
+  const addPlain = () => S().addExternalLink(id, link('2026-06-08T16:00', 0, 'zonder-lag'));
+  const addLagged = () => S().addExternalLink(id, link('2026-06-11T16:00', 1, 'met-lag'));
+  const [first, second] = laggedFirst ? [addLagged(), addPlain()] : [addPlain(), addLagged()];
+  const [plain, lagged] = laggedFirst ? [second, first] : [first, second];
   const currentLinks = () => S().tasks.find(t => t.id === id)?.externalLinks ?? [];
   const solveAndRead = () => {
     S().runCPM();
@@ -263,26 +263,30 @@ for (const ownCalendar of [false, true]) {
   };
 
   const linksBefore = currentLinks();
-  eq('875 twee aparte koppelingen blijven op dezelfde taak', linksBefore.map(l => l.id), [plain, lagged]);
+  eq('875 twee aparte koppelingen blijven op dezelfde taak', linksBefore.map(l => l.id), [first, second]);
+  const plainLink = linksBefore.filter(l => l.id === plain);
+  const laggedLink = linksBefore.filter(l => l.id === lagged);
   const before = solveAndRead();
+  eq('875 twee externe voorgangers starten op 15 juni om 08:00', before.start, '2026-06-15T08:00');
   eq('875 precies één waarschuwing voor de taak met twee koppelingen', [before.warnings, before.fallback], [[id], [id]]);
   const historyBefore = S().historyEvents.length;
   S().removeExternalLink(id, lagged);
   eq('875 verwijderen is één undo-stap', S().historyEvents.length, historyBefore + 1);
-  eq('875 alleen de lagkoppeling weg', currentLinks(), linksBefore.slice(0, 1));
+  eq('875 alleen de lagkoppeling weg', currentLinks(), plainLink);
   const withoutLag = solveAndRead();
   eq('875 na verwijderen verdwijnt de waarschuwing', [withoutLag.warnings, withoutLag.fallback], [[], []]);
-  ok('875 zonder de sturende lag schuift de start naar voren', !!withoutLag.start && !!before.start && withoutLag.start < before.start);
+  eq('875 zonder lagkoppeling start de taak op 9 juni om 08:00', withoutLag.start, '2026-06-09T08:00');
 
   S().undo();
   eq('875 één Undo herstelt beide links en hun opgeslagen datums', currentLinks(), linksBefore);
   eq('875 Undo + F5 herstelt de datum en waarschuwing', solveAndRead(), before);
   S().redo();
+  eq('875 Redo behoudt de volledige link zonder lag', currentLinks(), plainLink);
   eq('875 Redo + F5 verwijdert dezelfde link en waarschuwing', solveAndRead(), withoutLag);
 
   S().undo();
   S().removeExternalLink(id, plain);
-  eq('875 de lagkoppeling blijft staan als de andere verdwijnt', currentLinks(), linksBefore.slice(1));
+  eq('875 de lagkoppeling blijft staan als de andere verdwijnt', currentLinks(), laggedLink);
   eq('875 alleen de lagkoppeling is genoeg voor dezelfde datum en waarschuwing', solveAndRead(), before);
 }
 
@@ -292,4 +296,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK external-link-edit: ${checks}/${checks} checks groen`);
-console.log('::notice title=Knownbug 875::Twee externe links: verwijderen, Undo en Redo behouden de juiste datum en waarschuwing na F5');
+checkVoltooid();
