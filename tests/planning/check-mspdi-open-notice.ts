@@ -102,7 +102,7 @@ async function main(): Promise<void> {
     ['Fundering', 'Deelproject installaties', 'Oplevering (extern)', 'Reserve']);
   eq('1b verslag', result.msProjectReport, {
     format: 'mspdi', baselines: 2, baselineWorkCost: 0, assignmentBaselineDates: 0, customFields: 3, notes: 2, hyperlinks: 2, fixedCosts: 1, resourceRates: 2,
-    subprojects: 1, externalTasks: 1, levelingDelays: 1, inactiveTasks: 1, manualScheduleTexts: 1,
+    subprojects: 1, externalTasks: 1, levelingDelays: 1, inactiveTasks: 1, manualScheduleTexts: 1, manualDatesIgnored: 0,
   });
   // Wat de lezer wél overneemt, telt niet: de taakaantekening, baseline 0 en het standaardtarief.
   eq('1c taakaantekening overgenomen', result.tasks[0]?.description, 'Taakaantekening komt mee');
@@ -312,7 +312,8 @@ async function main(): Promise<void> {
   for (const loc of ['nl', 'en']) {
     const json = JSON.parse(readFileSync(new URL(`../../src/i18n/locales/${loc}/common.json`, import.meta.url), 'utf8')) as { notifications: Record<string, string> };
     for (const key of ['msProjectImportLoss', 'msProjectLostBaselineWorkCost_one', 'msProjectLostBaselineWorkCost_other', 'msProjectLostAssignmentBaselineDates_one', 'msProjectLostAssignmentBaselineDates_other', 'msProjectLostExtraBaselines_one', 'msProjectLostExtraBaselines_other',
-      'msProjectLostInactiveTasks_one', 'msProjectLostInactiveTasks_other', 'msProjectLostManualScheduleTexts_one', 'msProjectLostManualScheduleTexts_other']) {
+      'msProjectLostInactiveTasks_one', 'msProjectLostInactiveTasks_other', 'msProjectLostManualScheduleTexts_one', 'msProjectLostManualScheduleTexts_other',
+      'msProjectIgnoredManualDates_one', 'msProjectIgnoredManualDates_other']) {
       eq(`5 ${loc}: ${key}`, typeof json.notifications[key], 'string');
     }
   }

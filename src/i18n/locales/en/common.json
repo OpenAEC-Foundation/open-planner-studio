@@ -237,6 +237,8 @@
     "msProjectLostExternalTasks_other": "{{count}} external tasks from another project were read as normal tasks.",
     "msProjectLostInactiveTasks_one": "{{count}} inactive task was read as an active task and is included in the calculation.",
     "msProjectLostInactiveTasks_other": "{{count}} inactive tasks were read as active tasks and are included in the calculation.",
+    "msProjectIgnoredManualDates_one": "The manual dates of {{count}} manually scheduled task were not imported, because recorded work lies before them. The app reads the task as automatically scheduled, with the start, finish and work distribution from the file.",
+    "msProjectIgnoredManualDates_other": "The manual dates of {{count}} manually scheduled tasks were not imported, because recorded work lies before them. The app reads these tasks as automatically scheduled, with the start, finish and work distribution from the file.",
     "msProjectLostManualScheduleTexts_one": "The text typed as the start, finish or duration of {{count}} manually scheduled task was not imported. The app uses the dates and duration from the file.",
     "msProjectLostManualScheduleTexts_other": "The text typed as the start, finish or duration of {{count}} manually scheduled tasks was not imported. The app uses the dates and duration from the file.",
     "msProjectLostLevelingDelays_one": "The leveling delay of {{count}} task was not imported.",

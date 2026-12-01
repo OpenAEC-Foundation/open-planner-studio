@@ -23,14 +23,26 @@ const wrap = (inner: string, statusDate = '', tail = '') => `<?xml version="1.0"
 
 const MANUAL_ANCHORS = '<ManualStart>2026-03-09T07:00:00</ManualStart><ManualFinish>2026-03-10T16:00:00</ManualFinish>';
 
-const timephased = (type: 1 | 2, date: string) => `<TimephasedData><Type>${type}</Type><UID>1</UID>
-  <Start>${date}T07:00:00</Start><Finish>${date}T16:00:00</Finish><Unit>2</Unit><Value>PT8H0M0S</Value></TimephasedData>`;
+const timephased = (type: 1 | 2, date: string, from = '07:00', to = '16:00', value = 'PT8H0M0S') => `<TimephasedData><Type>${type}</Type><UID>1</UID>
+  <Start>${date}T${from}:00</Start><Finish>${date}T${to}:00</Finish><Unit>2</Unit><Value>${value}</Value></TimephasedData>`;
 
 const WORK_ON_SOURCE_DATES = `<Resources><Resource><UID>1</UID><ID>1</ID><Name>Timmerman</Name><Type>1</Type></Resource></Resources>
 <Assignments><Assignment><UID>1</UID><TaskUID>1</TaskUID><ResourceUID>1</ResourceUID><Units>1</Units>
   <Work>PT16H0M0S</Work><ActualWork>PT8H0M0S</ActualWork><RemainingWork>PT8H0M0S</RemainingWork><WorkContour>8</WorkContour>
   ${timephased(2, '2026-03-02')}${timephased(1, '2026-03-03')}</Assignment></Assignments>`;
 
+const workAssignment = (work: string, actual: string, remaining: string, periods: string) =>
+  `<Resources><Resource><UID>1</UID><ID>1</ID><Name>Timmerman</Name><Type>1</Type></Resource></Resources>
+<Assignments><Assignment><UID>1</UID><TaskUID>1</TaskUID><ResourceUID>1</ResourceUID><Units>1</Units>
+  <Work>${work}</Work><ActualWork>${actual}</ActualWork><RemainingWork>${remaining}</RemainingWork><WorkContour>8</WorkContour>
+  ${periods}</Assignment></Assignments>`;
+const MORNING_WORK = workAssignment('PT12H0M0S', 'PT4H0M0S', 'PT8H0M0S',
+  `${timephased(2, '2026-03-02', '07:00', '12:00', 'PT4H0M0S')}${timephased(1, '2026-03-03')}`);
+const withoutManual = (xml: string) => xml.replace(/<Manual>[^<]*<\/Manual>|<ManualStart>[^<]*<\/ManualStart>|<ManualFinish>[^<]*<\/ManualFinish>/g, '');
+const timephasedSlots = (xml: string): [string, string, string, string][] =>
+  [...xml.matchAll(/<TimephasedData>\s*<Type>(\d)<\/Type>[\s\S]*?<Start>([^<]*)<\/Start>\s*<Finish>([^<]*)<\/Finish>[\s\S]*?<Value>([^<]*)<\/Value>/g)]
+    .filter(m => m[4] !== 'PT0H0M0S').map(m => [m[2], m[3], m[1] === '2' ? 'actual' : 'remaining', m[4]] as [string, string, string, string])
+    .sort((a, b) => a[0].localeCompare(b[0]));
 const timephasedPeriods = (xml: string): [string, string, string][] =>
   [...xml.matchAll(/<TimephasedData>\s*<Type>(\d)<\/Type>[\s\S]*?<Start>(\d{4}-\d{2}-\d{2})T[\s\S]*?<Value>([^<]*)<\/Value>/g)]
     .filter(m => m[3] !== 'PT0H0M0S').map(m => [m[2], m[1] === '2' ? 'actual' : 'remaining', m[3]] as [string, string, string])
@@ -62,6 +74,44 @@ const loadOf = (resourceName: string) => {
   return Object.fromEntries(Object.entries(units).map(([iso, u]) => [iso, Math.round(u * S().calendar.hoursPerDay * 100) / 100]));
 };
 const resultsOf = (parsed: OpenedImport) => isMultiDocumentImport(parsed) ? parsed.results : [parsed];
+const clearNotices = () => { for (const n of [...S().ui.notifications]) S().dismissNotification(n.id); };
+const ignoredLines = () => S().ui.notifications.filter(n => n.messageKey === 'notifications.msProjectImportLoss')
+  .flatMap(n => n.detailLines ?? []).filter(l => l.messageKey === 'notifications.msProjectIgnoredManualDates')
+  .map(l => l.params?.count);
+
+interface RoundTrip {
+  read: [number, string, number][];
+  dates: (string | undefined)[];
+  manual: boolean | undefined;
+  loadAfterF5: Record<string, number>;
+  exported: [string, string, string, string][];
+  reopened: [number, string, number][];
+  loadReopened: Record<string, number>;
+  exportedAgain: [string, string, string, string][];
+}
+
+async function roundTrip(name: string, xml: string): Promise<{ notice: unknown[]; steps: RoundTrip }> {
+  const parsed = await parseOpenedFile({ name: 'werk.xml', text: xml });
+  const first = activeImportResult(parsed).tasks[0];
+  clearNotices();
+  openInApp(parsed);
+  const notice = ignoredLines();
+  const loadAfterF5 = loadOf('Timmerman');
+  const exported = exportApp(parsed);
+  const reopenedParsed = await parseOpenedFile({ name: 'werk-terug.xml', text: exported });
+  const reopenedTask = activeImportResult(reopenedParsed).tasks.find(t => t.name === name);
+  openInApp(reopenedParsed);
+  return { notice, steps: {
+    read: contourPeriods(first),
+    dates: [first?.time.scheduleStart, first?.time.scheduleFinish, first?.time.actualStart],
+    manual: first?.manuallyScheduled,
+    loadAfterF5,
+    exported: timephasedSlots(exported),
+    reopened: contourPeriods(reopenedTask),
+    loadReopened: loadOf('Timmerman'),
+    exportedAgain: timephasedSlots(exportApp(reopenedParsed)),
+  } };
+}
 
 async function main(): Promise<void> {
   const read = readMSPDI(wrap([
@@ -119,21 +169,36 @@ async function main(): Promise<void> {
     `<Manual>1</Manual>${MANUAL_ANCHORS}<ActualStart>2026-03-02T07:00:00</ActualStart><PercentComplete>50</PercentComplete>`), '', WORK_ON_SOURCE_DATES);
   const workRead = readMSPDI(workXml);
   const workTask = byName(workRead, 'Gestart met werk');
-  eq('4a urenverdeling vóór het handmatige anker blijft bewaard', contourPeriods(workTask), [[0, 'actual', 480], [540, 'remaining', 480]]);
-  eq('4b geen aparte oorsprong: de urenverdeling hangt aan de balk', workTask?.timephasedStartAnchor, undefined);
-  eq('4c het handmatige anker blijft het rekenanker',
-    [day(workTask?.time.scheduleStart), day(workTask?.time.scheduleFinish), day(workTask?.time.actualStart)],
-    ['2026-03-09', '2026-03-10', '2026-03-02']);
-  const workParsed = await parseOpenedFile({ name: 'werk.xml', text: workXml });
-  openInApp(workParsed);
-  eq('4d na F5 boekt de resourcebelasting het werk onder de balk', loadOf('Timmerman'), { '2026-03-09': 8, '2026-03-10': 8 });
-  const workExport = exportApp(workParsed);
-  eq('4e de export schrijft het werk op de dagen onder de balk',
-    timephasedPeriods(workExport), [['2026-03-09', 'actual', 'PT8H0M0S'], ['2026-03-10', 'remaining', 'PT8H0M0S']]);
-  const workBack = byName(readMSPDI(workExport), 'Gestart met werk');
-  eq('4f opnieuw gelezen: werk, anker en werkelijke start blijven',
-    [contourPeriods(workBack), day(workBack?.time.scheduleStart), day(workBack?.time.actualStart), workBack?.manuallyScheduled],
-    [[[0, 'actual', 480], [540, 'remaining', 480]], '2026-03-09', '2026-03-02', true]);
+  eq('4a werk vóór het anker: de taak opent als op main, automatisch met <Start>/<Finish>',
+    [workTask?.manuallyScheduled, day(workTask?.time.scheduleStart), day(workTask?.time.scheduleFinish), day(workTask?.time.actualStart)],
+    [undefined, '2026-03-02', '2026-03-03', '2026-03-02']);
+  eq('4b het importverslag telt de taak', workRead.msProjectReport?.manualDatesIgnored, 1);
+  const { notice: crossDayNotice, steps: crossDay } = await roundTrip('Gestart met werk', workXml);
+  eq('4c na openen één melding: de handmatige datums van 1 taak genegeerd', crossDayNotice, [1]);
+  const crossDayMain = await roundTrip('Gestart met werk', withoutManual(workXml));
+  eq('4d elke stap gelijk aan main', [crossDay, crossDayMain.notice], [crossDayMain.steps, []]);
+  eq('4e de urenverdeling blijft op 2 en 3 maart', crossDay.read, [[0, 'actual', 480], [540, 'remaining', 480]]);
+  eq('4f na F5 en na opnieuw openen: dezelfde belasting', crossDay.loadReopened, crossDay.loadAfterF5);
+  eq('4g de export schrijft elke periode op haar dag, met soort en werk', crossDay.exported.map(([start, , kind, value]) => [start.slice(0, 10), kind, value]),
+    [['2026-03-02', 'actual', 'PT8H0M0S'], ['2026-03-03', 'remaining', 'PT8H0M0S']]);
+  eq('4h opnieuw geopend en geëxporteerd: dezelfde perioden', [crossDay.reopened, crossDay.exportedAgain], [crossDay.read, crossDay.exported]);
+
+  const morningXml = wrap(task(1, 'Ochtendwerk', '2026-03-02T07:00:00', '2026-03-03T16:00:00',
+    `<Manual>1</Manual><ManualStart>2026-03-02T13:00:00</ManualStart><ManualFinish>2026-03-03T16:00:00</ManualFinish>
+    <ActualStart>2026-03-02T07:00:00</ActualStart><PercentComplete>33</PercentComplete>`), '', MORNING_WORK);
+  const morningParsed = await parseOpenedFile({ name: 'ochtend.xml', text: morningXml });
+  eq('4i werk om 07:00 vóór een anker om 13:00 op dezelfde dag telt ook', activeImportResult(morningParsed).msProjectReport?.manualDatesIgnored, 1);
+  eq('4j de openingsmelding noemt het', msProjectImportNotice(resultsOf(morningParsed))?.detailLines
+    ?.filter(l => l.messageKey === 'notifications.msProjectIgnoredManualDates').map(l => l.params?.count), [1]);
+  const { notice: morningNotice, steps: morning } = await roundTrip('Ochtendwerk', morningXml);
+  const morningMain = await roundTrip('Ochtendwerk', withoutManual(morningXml));
+  eq('4k na openen de melding, en elke stap gelijk aan main', [morningNotice, morning], [[1], morningMain.steps]);
+  eq('4l de ochtendperiode van vier uur blijft bewaard, ook na export en opnieuw openen',
+    [morning.exported.filter(([, , kind]) => kind === 'actual').map(([start, , , value]) => [start.slice(0, 10), value]),
+      morning.exportedAgain.filter(([, , kind]) => kind === 'actual').map(([start, , , value]) => [start.slice(0, 10), value])],
+    [[['2026-03-02', 'PT4H0M0S']], [['2026-03-02', 'PT4H0M0S']]]);
+  eq('4m het resterende werk blijft acht uur', morning.exported.filter(([, , kind]) => kind === 'remaining')
+    .reduce((sum, [, , , value]) => sum + Number(/PT(\d+)H/.exec(value)?.[1] ?? 0), 0), 8);
 
   const pairXml = wrap([
     task(1, 'Alleen ManualStart', '2026-03-02T07:00:00', '2026-03-03T16:00:00',
@@ -146,8 +211,10 @@ async function main(): Promise<void> {
       '<Manual>1</Manual><ManualStart>2026-02-30T07:00:00</ManualStart><ManualFinish>2026-03-04T16:00:00</ManualFinish>'),
     task(5, 'Uur 25', '2026-03-02T07:00:00', '2026-03-03T16:00:00',
       '<Manual>1</Manual><ManualStart>2026-03-02T07:00:00</ManualStart><ManualFinish>2026-03-04T25:00:00</ManualFinish>'),
+    task(6, 'Omgekeerd binnen de minuut', '2026-03-02T07:00:00', '2026-03-03T16:00:00',
+      '<Manual>1</Manual><ManualStart>2026-03-09T08:00:59</ManualStart><ManualFinish>2026-03-09T08:00:01</ManualFinish>'),
   ].join('\n'));
-  const PAIR_FALLBACKS = ['Alleen ManualStart', 'ManualFinish NA', 'Omgekeerd paar', '30 februari', 'Uur 25'];
+  const PAIR_FALLBACKS = ['Alleen ManualStart', 'ManualFinish NA', 'Omgekeerd paar', '30 februari', 'Uur 25', 'Omgekeerd binnen de minuut'];
   const pairRead = readMSPDI(pairXml);
   for (const name of PAIR_FALLBACKS) {
     eq(`5a ${name}: de gewone datums`, [day(byName(pairRead, name)?.time.scheduleStart), day(byName(pairRead, name)?.time.scheduleFinish)],
@@ -188,8 +255,10 @@ async function main(): Promise<void> {
     `<Manual>1</Manual><ManualStart>2026-03-02T07:00:00</ManualStart><ManualFinish>2026-03-03T16:00:00</ManualFinish>
     <ActualStart>2026-03-02T07:00:00</ActualStart><PercentComplete>50</PercentComplete>`), '', WORK_ON_SOURCE_DATES);
   const equalParsed = await parseOpenedFile({ name: 'gelijk.xml', text: equalXml });
+  clearNotices();
   openInApp(equalParsed);
   eq('8a na openen en F5: acht uur op elke werkdag', loadOf('Timmerman'), { '2026-03-02': 8, '2026-03-03': 8 });
+  eq('8a werk vanaf het anker: handmatig, geen melding', [live('Anker gelijk')?.manuallyScheduled, ignoredLines()], [true, []]);
   eq('8b werkelijke start verschuiven lukt', S().setActualStart(live('Anker gelijk')!.id, '2026-03-03T07:00:00'), true);
   S().runCPM();
   eq('8c na F5: de balk blijft op het anker, de werkelijke start is 3 maart',

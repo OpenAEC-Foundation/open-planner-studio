@@ -445,6 +445,7 @@ export type NotificationMessageKey =
   | 'notifications.msProjectLostExternalTasks'
   | 'notifications.msProjectLostLevelingDelays'
   | 'notifications.msProjectLostInactiveTasks'
+  | 'notifications.msProjectIgnoredManualDates'
   | 'notifications.msProjectLostManualScheduleTexts'
   | 'notifications.msProjectLostCriticalSlack'
   // Dezelfde regel, formaatneutraal,

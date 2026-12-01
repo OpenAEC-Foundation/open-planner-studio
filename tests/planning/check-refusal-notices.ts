@@ -209,6 +209,7 @@ const NOT_A_REFUSAL: Record<string, string> = {
   ...Object.fromEntries(['Baselines', 'ExtraBaselines', 'BaselineWorkCost', 'AssignmentBaselineDates', 'CustomFields', 'Notes', 'Hyperlinks', 'FixedCosts', 'ResourceRates',
     'Subprojects', 'ExternalTasks', 'LevelingDelays', 'InactiveTasks', 'ManualScheduleTexts', 'CriticalSlack']
     .map(c => [`msProjectLost${c}`, 'openingsmelding bij import (eigenaarsbesluit: niet rood)'])),
+  msProjectIgnoredManualDates: 'openingsmelding bij import (eigenaarsbesluit 2026-12-01: de taak opent zoals op main, niet rood)',
   notAppliedTaskNames: 'detailregel onder een weigering', notAppliedTaskNamesMore: 'detailregel onder een weigering',
   refusedRelationNames: 'detailregel onder een weigering', refusedRelationNamesMore: 'detailregel onder een weigering',
   refusedTaskNames: 'detailregel onder een weigering', refusedTaskNamesMore: 'detailregel onder een weigering',
