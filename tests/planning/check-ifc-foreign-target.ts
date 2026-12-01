@@ -732,6 +732,18 @@ async function main(): Promise<void> {
     // Het eigen bestand van een document wordt buiten de app een modelbestand (dat niet open is).
     const own = fakeHandle('eigen.ifc', showcase);
     const store = await open('eigen.ifc', showcase, { kind: 'handle', handle: own.handle });
+    const { refusedTargetIdentity } = await import('@/state/ifcForeignGuard');
+    const identityHandle = fakeHandle('eigen-identiteit.ifc', externalPset).handle;
+    const state = (await open('eigen-identiteit.ifc', externalPset, { kind: 'handle', handle: identityHandle })).getState();
+    const otherHandle = fakeHandle('eigen-identiteit.ifc', externalPset).handle;
+    let entryCalls = 0;
+    identityHandle.isSameEntry = async other => { entryCalls++; return other === identityHandle || other === otherHandle; };
+    const ownVersion = { documentId: state.activeDocumentId, source: state.ifcSource! };
+    const identityFs = async () => undefined;
+    eq('identiek handle-object heeft geen IPC voor doelidentiteit nodig',
+      [await refusedTargetIdentity(state, { kind: 'handle', handle: identityHandle }, { identityFs }, ownVersion), entryCalls], [null, 0]);
+    eq('een tweede handle naar hetzelfde bestand wordt precies eenmaal vergeleken',
+      [await refusedTargetIdentity(state, { kind: 'handle', handle: otherHandle }, { identityFs }, ownVersion), entryCalls], [null, 1]);
     store.getState().setAutoSaveToFile(true);
     own.replace(modelIfc4);
     store.getState().addTask({ name: 'Werk' });

@@ -312,8 +312,9 @@ async function isOwnLocalFile(
 ): Promise<boolean> {
   const mark = own.foreignSourceMark!;
   if (target.kind === 'handle') {
-    return !!own.fileHandle && !!mark.handle && await sameEntry(own.fileHandle, target.handle)
-      && await sameEntry(mark.handle, target.handle);
+    const handle = own.fileHandle;
+    return !!handle && !!mark.handle && (handle === target.handle || await sameEntry(handle, target.handle))
+      && (mark.handle === handle || mark.handle === target.handle || await sameEntry(mark.handle, target.handle));
   }
   return target.kind === 'path' && !own.fileHandle && own.filePath === target.path && mark.filePath === target.path;
 }
