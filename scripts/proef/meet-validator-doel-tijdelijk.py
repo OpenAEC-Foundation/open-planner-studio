@@ -12,6 +12,22 @@ size = int(os.environ["TASKS"])
 fixture = Path(os.environ["RUNNER_TEMP"]) / "fixture"
 evidence = Path("validator-meting")
 evidence.mkdir()
+generator = Path("scripts/measure-large-plans-data.ts")
+original = generator.read_text()
+anchor = "  const data = generateBenchmarkProject(size, { seed: SEED });"
+assert original.count(anchor) == 1
+generator.write_text(original.replace(anchor, """  const generated = generateBenchmarkProject(size, { seed: SEED });
+  const data = {
+    ...generated,
+    sequences: generated.sequences.filter((_, index) => index % 4 === 0),
+    assignments: [],
+    tasks: generated.tasks.map(task => ({ ...task, resourceIds: [] })),
+  };"""))
+subprocess.run(
+    ["node", "scripts/run-ts.mjs", str(generator), "--out", str(fixture), "--sizes", str(size), "--repeats", "1"],
+    check=True,
+)
+
 metadata = fixture / "datasets.json"
 datasets = json.loads(metadata.read_text())
 dataset, = datasets["datasets"]
@@ -36,14 +52,22 @@ harness = Path("scripts/measure-large-plans-file.mjs")
 original = harness.read_text()
 anchor = "    if (s.fileHandle?.name !== ds.file"
 assert original.count(anchor) == 1
-harness.write_text(original.replace(anchor, r"""    if (ds.requireForeign) {
+with_proof = original.replace(anchor, r"""    if (ds.requireForeign) {
       if (!s.ifcSource?.foreign) throw new Error('Bestand liep buiten de vreemde merge-route');
       const source = new TextDecoder().decode(s.ifcSource.bytes);
       if ((source.match(/^#\d+=IFCRELASSIGNSTORESOURCE\('[^']*',\$,'Meting verwijzingsdoel',/gm) ?? []).length !== ds.foreignLinks) {
         throw new Error('Vreemde verwijzingen ontbreken in de bronbytes');
       }
     }
-""" + anchor))
+""" + anchor)
+anchor = "      if (m.lastWrite?.file === fileName)"
+assert with_proof.count(anchor) == 1
+harness.write_text(with_proof.replace(anchor, """      const failure = window.__OPS__?.store.getState().ui.notifications.find(n => n.messageKey === 'notifications.ifcSaveWorkerFailed');
+      if (failure) return { error: failure.detail ?? failure.messageKey };
+""" + anchor).replace(
+    "    if (!result.button) return result;",
+    "    if (result.error) throw new Error(result.error);\n    if (!result.button) return result;",
+))
 
 revisions = ("base", "main", "head")
 commits = {r: subprocess.check_output(["git", "-C", "../" + r, "rev-parse", "HEAD"], text=True).strip() for r in revisions}
@@ -74,6 +98,8 @@ for repeat, order in enumerate(orders, 1):
         if exit_code or None in values.values():
             lines = out.with_suffix(".log").read_text().splitlines()
             print("\n".join(line for line in lines if "MISLUKT" in line or "Error:" in line), flush=True)
+            for error in data.get("results", [{}])[0].get("runs", [{}])[0].get("errors", []):
+                print(error, flush=True)
             raise SystemExit(1)
 
 summary = [
