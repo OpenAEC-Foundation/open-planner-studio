@@ -140,7 +140,7 @@ export async function readIFCWithXerReconstruction(
  *  dus herordenen wisselt 'm nooit stilzwijgend. */
 const IFC_FORMAT: ReadFormat = {
   id: 'ifc', extensions: ['ifc'], kind: 'text', filterName: 'IFC Files', canBeSaveTarget: true,
-  read: async (i, labels) => readIFCWithXerReconstruction(i.text ?? '', labels),
+  read: async (i, labels) => { performance.mark('ops-m:r-classic'); const r = await readIFCWithXerReconstruction(i.text ?? '', labels); performance.mark('ops-m:r-classic-end'); return r; },
 };
 
 // Volgorde = filtervolgorde in openFile ('All Supported' met ifc,csv,xml,mpp,xer).
