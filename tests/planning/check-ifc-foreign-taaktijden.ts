@@ -99,10 +99,12 @@ for (const scenario of ['duur', 'f5', 'datum', 'voortgang'] as const) {
       let disk = source.bytes;
       let staged: Uint8Array | undefined;
       let flushes = 0, closed = 0, aborted = 0, committed = 0;
+      let streamOpening = false;
       let wasStagedAtReceipt = false;
       let recorded = false;
       const release = registerRecoveryFlush(async () => {
         if (++flushes !== 1) return;
+        assert.ok(streamOpening, 'De tijdelijke stream wordt aangevraagd voordat de herstelronde begint.');
         await new Promise(resolve => setImmediate(resolve));
         wasStagedAtReceipt = staged !== undefined;
         assert.deepEqual(disk, source.bytes, 'Voor het herstelbewijs zijn de oude bytes zichtbaar.');
@@ -113,11 +115,14 @@ for (const scenario of ['duur', 'f5', 'datum', 'voortgang'] as const) {
       });
       const handle = {
         getFile: async () => new File([disk as BlobPart], 'taaktijden.ifc'),
-        createWritable: async () => ({
-          write: async (bytes: Uint8Array) => { staged = bytes; },
-          close: async () => { assert.ok(recorded && staged); disk = staged; closed++; },
-          abort: async () => { aborted++; },
-        }),
+        createWritable: async () => {
+          streamOpening = true;
+          return {
+            write: async (bytes: Uint8Array) => { staged = bytes; },
+            close: async () => { assert.ok(recorded && staged); disk = staged; closed++; },
+            abort: async () => { aborted++; },
+          };
+        },
       } as unknown as FileSystemFileHandle;
       try {
         const replaceHandle = (): Promise<{ code: string }> => replaceOwnHandleWithRecovery({

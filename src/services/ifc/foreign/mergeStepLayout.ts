@@ -25,13 +25,15 @@ function sameReferenceTargets(source: StepIndexData, previous: number, targets: 
 }
 
 export function stepIndexForPlacement(bytes: Uint8Array, source: StepIndexData, placements: readonly StepPlacement[],
-  entityKind: number, sameIds: boolean): { index: StepIndex; oldToNew: Int32Array } | undefined {
+  entityKind: number, sameIds: boolean, maxId?: number): { index: StepIndex; oldToNew: Int32Array } | undefined {
   const count = placements.length;
   const kind = new Uint8Array(count);
   const start = new Int32Array(count), end = new Int32Array(count), entStart = new Int32Array(count);
   const typeCode = new Int32Array(count), idNum = new Int32Array(count);
   const names = [...source.typeNames], typeIds = new Map(names.map((name, i) => [name, i]));
-  const dense = sameIds && source.byNum instanceof Int32Array ? new Int32Array(source.byNum.length).fill(-1) : undefined;
+  const capacity = maxId === undefined ? 0 : maxId + 1;
+  const denseLength = sameIds ? source.byNum instanceof Int32Array ? source.byNum.length : 0 : capacity;
+  const dense = denseLength > 0 && denseLength <= count * 8 + 1024 ? new Int32Array(denseLength).fill(-1) : undefined;
   const sparse = dense ? undefined : new Map<number, number>();
   const oldToNew = new Int32Array(source.kind.length).fill(-1);
   const oldByNum = source.byNum;
@@ -87,7 +89,7 @@ export function stepIndexForPlacement(bytes: Uint8Array, source: StepIndexData, 
     if (id >= 0) {
       if (id > MAX_STEP_ID) return undefined;
       if (dense) {
-        if (dense[id] !== -1) return undefined;
+        if (id >= dense.length || dense[id] !== -1) return undefined;
         dense[id] = i;
       } else {
         if (sparse!.has(id)) return undefined;

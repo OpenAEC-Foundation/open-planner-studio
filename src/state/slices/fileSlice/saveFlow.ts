@@ -306,13 +306,14 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
 
   const replaceOwnHandle = async (
     documentId: string, state: AppState, prepared: PreparedIfcWrite, write: IfcOutput,
-    ref: Extract<FileRef, { kind: 'handle' }>, failureNoticeKey: string,
+    ref: Extract<FileRef, { kind: 'handle' }>, failureNoticeKey: string, mayStage?: () => Promise<boolean>,
   ): Promise<boolean> => {
     let committed = false;
     try {
       const result = await replaceOwnHandleWithRecovery({
         documentId, ref, prepared, source: state.ifcSource!.bytes,
         ...(prepared.recoveryPlan ? { recovery: { input: state, candidate: prepared } } : {}),
+        mayStage,
         stopBeforeWrite: () => refuseChangedDocumentWrite(state, write),
         refuseBeforePlace: () => refuseChangedDocumentWrite(state, write),
         commit: () => { committed = commitSavedDocument(snapshotContent(state), state, undefined, prepared, false, null, localTargetName(ref)); },
@@ -632,7 +633,24 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         }
       }
       const preparing = prepareDocumentWrite(state, buildWriteIFCInput(state, 'merge'));
-      const [write, browserTarget] = ownBrowserTarget ? await Promise.all([preparing, ownBrowserTarget]) : [await preparing, null];
+      const [[write, placed], browserTarget] = ownBrowserTarget && ref?.kind === 'handle'
+        ? await Promise.all([preparing.then(async write => {
+          if (!write?.prepared?.recoveryPlan || write.prepared.foreignChanges?.length) return [write] as const;
+          if (refuseChangedDocumentWrite(state, write)) return [write, false] as const;
+          let denied = false;
+          const placed = await replaceOwnHandle(documentId, state, write.prepared, write, ref, failureNoticeKey, async () => {
+            const target = await ownBrowserTarget;
+            if (!target) { denied = true; return false; }
+            if (target.content !== 'same') {
+              get().notify(ownTargetContentNotice(target.content));
+              return false;
+            }
+            return !await documentTargetCheck(state, write, true)(ref);
+          });
+          return [write, denied ? undefined : placed] as const;
+        }), ownBrowserTarget])
+        : [[await preparing, undefined] as const, null];
+      if (placed !== undefined) return placed;
       if (browserTarget && browserTarget.content !== 'same') {
         get().notify(ownTargetContentNotice(browserTarget.content));
         return false;

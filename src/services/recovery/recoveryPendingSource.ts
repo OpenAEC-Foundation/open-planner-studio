@@ -98,14 +98,20 @@ export async function replaceWithRecoveryPending(
   if (pending.has(documentId)) throw new Error('Er loopt al een vervanging voor dit document.');
   const entry: PendingSource = { sha256: nextSha256, recorded: false, beforePlacement: true,
     ...(recovery?.candidate.recoveryPlan && (recovery.candidate.source.renameProof?.checked === 'rename'
-      || recovery.candidate.source.renameProof?.checked === 'task-time' || recovery.candidate.source.renameProof?.checked === 'task-structure')
+      || recovery.candidate.source.renameProof?.checked === 'task-time' || recovery.candidate.source.renameProof?.checked === 'task-structure'
+      || recovery.candidate.source.renameProof?.checked === 'relations')
       && recovery.candidate.sha256 === nextSha256 ? { recovery } : {}) };
   pending.set(documentId, entry);
   let ready: Promise<boolean> | undefined;
   try {
-    if (entry.recovery) for (const offer of awaitingPlan.get(documentId) ?? []) offer();
-    ready = flushRecoveryNow().catch(() => { }).then(() => entry.recorded);
-    if (!(entry.recovery && steps.stageBeforeRecovery) && !await ready) return 'not-recorded';
+    const staged = !!entry.recovery && steps.stageBeforeRecovery;
+    const record = async () => {
+      if (entry.recovery) for (const offer of awaitingPlan.get(documentId) ?? []) offer();
+      await flushRecoveryNow().catch(() => { });
+      return entry.recorded;
+    };
+    ready = staged ? Promise.resolve().then(record) : record();
+    if (!staged && !await ready) return 'not-recorded';
     const placed = await steps.replace(ready);
     if (!await ready) return 'not-recorded';
     if (!placed) return 'not-replaced';

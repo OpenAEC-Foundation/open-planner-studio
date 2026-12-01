@@ -1,5 +1,5 @@
 import { precomputeSha256 } from '@/services/xerSourceArchive';
-import { writeIfcProjection, type IfcTaskProperties, type WriteIFCInput } from '../ifcWriter';
+import { writeIfcProjection, type ifcTaskSpan, type IfcTaskProperties, type WriteIFCInput } from '../ifcWriter';
 import type { IfcSource, PreparedIfcWrite } from './ifcSource';
 import { replaceRefsOutsideText } from './lossCheck';
 import { applyTaskStructure, type TaskStructureEdit } from './mergeEditIntent';
@@ -42,20 +42,43 @@ function pack(source: Uint8Array, pieces: readonly Piece[], length: number): Uin
   return at === length ? bytes : undefined;
 }
 
-type OwnedRow = number | { readonly line: string; readonly id: number };
+export type OwnedRow = number | { readonly line: string; readonly id: number };
+
+export interface OwnedProjection {
+  readonly rows: readonly OwnedRow[];
+  readonly high: number;
+  readonly stepIds: IfcSource['stepIds'];
+  readonly emitted: NonNullable<RenameIndex['taskStructure']>['emitted'];
+  readonly taskProperties: ReadonlyMap<string, IfcTaskProperties>;
+  readonly taskSpans?: readonly ReturnType<typeof ifcTaskSpan>[];
+}
 
 function projectTaskStructure(source: IfcSource, cached: RenameIndex, layout: NonNullable<RenameIndex['taskStructure']>,
   original: StepIndex, input: WriteIFCInput, properties: ReadonlyMap<string, IfcTaskProperties>, writtenAt: Date) {
   const idPlan = mergeIdPlan(original, { classes: source.classes, selection: cached.selection }, source.stepIds, input.project.calendarId, source.bytes).plan;
   if (idPlan.projectSourceId !== undefined || idPlan.appSourceId !== undefined) return undefined;
+  const fixedCalendars = new Set([input.calendar, ...(input.resourceCalendars ?? [])].filter(calendar => calendar.workTime).map(calendar => calendar.id));
+  for (const id of input.ifcLiteralCalendarIds ?? []) fixedCalendars.add(id);
+  const before = source.opened!;
+  const spans = cached.taskSpans && cached.literalCalendarIds.every(id => fixedCalendars.has(id))
+    ? new Map(before.tasks.map((task, position) => [task.id, cached.taskSpans![position]] as const)) : undefined;
+  const oldTasks = new Map(before.tasks.map(task => [task.id, task]));
+  const taskIds = new Set<string>();
+  for (const task of input.tasks) {
+    const old = oldTasks.get(task.id);
+    if (old) {
+      if ((!task.childIds.length) !== (!old.childIds.length)) spans?.delete(task.id);
+      else if (old.wbsCode === task.wbsCode) taskIds.add(task.id);
+    }
+  }
   const originalLines = decode.decode(source.bytes).split('\n');
   const writer = writeIfcProjection(input, writtenAt, { ...idPlan, reuseAuxiliary: layout.emitted,
-    reuseTaskRows: { properties, body: key => {
+    reuseTaskRows: { properties, spans, taskIds, record: key => {
       const id = layout.emitted.get(key);
       if (typeof id !== 'number') return undefined;
       const part = original.chunkOf(String(id));
       const line = originalLines[part + layout.lineOffset];
-      return part < layout.first || part >= layout.foreignAt || !line?.endsWith(';') ? undefined : line.slice(line.indexOf('=') + 1, -1);
+      return part < layout.first || part >= layout.foreignAt || !line?.endsWith(';') ? undefined : { id, line };
     } },
   });
   if (writer.literalCalendarIds.length !== cached.literalCalendarIds.length
@@ -64,27 +87,36 @@ function projectTaskStructure(source: IfcSource, cached: RenameIndex, layout: No
   let high = writer.allocationHigh;
   for (const id of source.chunkIds) if (id > high) high = id;
   const newIds = new Map<number, number>();
-  const ids = new Set<number>();
-  for (const line of writer.lines) {
-    const key = lineId(line), id = Number(key);
+  const seen = new Uint8Array(original.count);
+  const priorRows = new Int32Array(writer.lines.length), rowIds = new Int32Array(writer.lines.length);
+  for (let i = 0; i < writer.lines.length; i++) {
+    const key = lineId(writer.lines[i]), id = Number(key);
     const old = original.chunkOf(key);
-    if (ids.has(id) || old >= layout.foreignAt) return undefined;
-    ids.add(id);
-    if (old < 0) newIds.set(id, ++high);
+    if (old >= layout.foreignAt) return undefined;
+    if (old >= 0) {
+      if (seen[old]) return undefined;
+      seen[old] = 1;
+    } else {
+      if (newIds.has(id)) return undefined;
+      newIds.set(id, ++high);
+    }
+    priorRows[i] = old;
+    rowIds[i] = id;
   }
   if (high >= MAX_STEP_ID) return undefined;
   const remap = (id: number) => newIds.get(id) ?? id;
-  const rows: OwnedRow[] = writer.lines.map(line => {
-    const key = lineId(line), part = original.chunkOf(key);
+  const rows: OwnedRow[] = writer.lines.map((line, i) => {
+    const part = priorRows[i];
     if (part >= layout.first && sameNativeLine(original, part, layout.foreignAt, originalLines[part + layout.lineOffset], line)) return part;
     const rewrite = newIds.size ? replaceRefsOutsideText(line, id => newIds.has(id) ? `#${newIds.get(id)}` : undefined) : line;
-    return { line: rewrite, id: remap(Number(key)) };
+    return { line: rewrite, id: remap(rowIds[i]) };
   });
   const stepIds = writerStepIds(input, writer.idMap, remap);
   const emitted = newIds.size ? new Map(Array.from(writer.emitted, ([key, id]) =>
     [key, typeof id === 'number' ? remap(id) : id.map(remap)] as const)) : writer.emitted;
-  const taskProperties = newIds.size ? new Map(Array.from(writer.taskProperties, ([key, properties]) => [key,
-    new Map(Array.from(properties, ([group, records]) => [group, records.map(record => ({ ...record, id: remap(record.id) }))] as const))] as const))
+  const taskProperties = newIds.size ? new Map(Array.from(writer.taskProperties, ([key, groups]) => [key,
+    groups === properties.get(key) ? groups : new Map(Array.from(groups, ([group, records]) =>
+      [group, records.map(record => ({ ...record, id: remap(record.id) }))] as const))] as const))
     : writer.taskProperties;
   return { rows, high, stepIds, emitted, taskProperties, taskSpans: writer.taskSpans };
 }
@@ -111,7 +143,14 @@ export async function writeVerifiedTaskStructure(source: IfcSource, cached: Rena
       taskProperties: cached.taskProperties, taskSpans: reorder.taskSpans,
     }
     : projectTaskStructure(source, cached, layout, original, input, cached.taskProperties, writtenAt);
-  if (!projection) return undefined;
+  return projection && placeVerifiedOwnedRows(source, cached, original, input, projection, 'task-structure', !!reorder);
+}
+
+export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIndex, original: StepIndex, input: WriteIFCInput,
+  projection: OwnedProjection, checked: 'task-structure' | 'relations', reordered: boolean):
+  Promise<{ prepared: PreparedIfcWrite; index: RenameIndex } | undefined> {
+  const layout = cached.taskStructure, recovery = cached.recoveryPlan;
+  if (!layout || !recovery) return undefined;
   const { rows, high, stepIds, emitted, taskProperties, taskSpans } = projection;
 
   const pieces: Piece[] = [];
@@ -151,7 +190,7 @@ export async function writeVerifiedTaskStructure(source: IfcSource, cached: Rena
   copy(recovery.ownedEnd, source.bytes.length);
   const bytes = pack(source.bytes, pieces, length);
   if (!bytes) return undefined;
-  const placed = stepIndexForPlacement(bytes, cached.data, placements, cached.data.kind[layout.first], !!reorder);
+  const placed = stepIndexForPlacement(bytes, cached.data, placements, cached.data.kind[layout.first], reordered, high);
   if (!placed) return undefined;
   const { index, oldToNew } = placed;
   const foreignAt = layout.first + rows.length;
@@ -159,23 +198,21 @@ export async function writeVerifiedTaskStructure(source: IfcSource, cached: Rena
   const classes = new Uint8Array(index.count);
   classes.fill(1, layout.first, foreignAt);
   classes.set(source.classes.subarray(layout.foreignAt), foreignAt);
-  if (!reorder) {
-    const roots = new Set<string>();
-    for (let i = layout.first; i < index.count; i++) {
-      if (!isKnownRootType(index.type(i))) continue;
-      const global = index.globalId(i);
-      if (!global || roots.has(global)) return undefined;
-      roots.add(global);
-    }
-    if (roots.has(recovery.markerGuid) || roots.has(recovery.relationGuid)) return undefined;
-  }
+  const newRoots = new Set<string>();
   for (const id of changed) {
     const part = index.chunkOf(String(id));
     if (classes[part] !== 1) return undefined;
-    if (reorder) {
-      const old = original.chunkOf(String(id));
-      if (index.type(part) !== original.type(old)
-        || isKnownRootType(index.type(part)) && index.globalId(part) !== original.globalId(old)) return undefined;
+    const old = original.chunkOf(String(id));
+    if (old >= 0 && index.type(part) !== original.type(old)) return undefined;
+    if (isKnownRootType(index.type(part))) {
+      const global = index.globalId(part);
+      if (!global || global === recovery.markerGuid || global === recovery.relationGuid) return undefined;
+      if (old >= 0) {
+        if (global !== original.globalId(old)) return undefined;
+      } else {
+        if (layout.rootGuids.has(global) || newRoots.has(global)) return undefined;
+        newRoots.add(global);
+      }
     }
     for (let r = index.outStart(part); r < index.outEnd(part); r++) {
       if (classes[index.outTarget(r)] !== 1) return undefined;
@@ -189,7 +226,7 @@ export async function writeVerifiedTaskStructure(source: IfcSource, cached: Rena
     }
   }
   const inD = new Uint8Array(index.count);
-  if (reorder) {
+  if (reordered) {
     for (let i = 0; i < oldToNew.length; i++) if (cached.selection.inD[i]) inD[oldToNew[i]] = 1;
   } else {
     for (const { id } of input.tasks) {
@@ -201,7 +238,7 @@ export async function writeVerifiedTaskStructure(source: IfcSource, cached: Rena
   const workPlan = index.chunkOf(String(stepIds[`wp:${input.project.id}`]));
   const schedule = index.chunkOf(String(stepIds[`ws:${input.project.id}`]));
   if (workPlan < 0 || schedule < 0) return undefined;
-  const preparedIndex = reorder
+  const preparedIndex = reordered
     ? { data: stepIndexData(index), clockOwner: oldToNew[cached.clockOwner],
       clockReferences: new Set(Array.from(cached.clockReferences, original => oldToNew[original])) }
     : renameSourceIndex(index, classes, schedule);
@@ -213,11 +250,12 @@ export async function writeVerifiedTaskStructure(source: IfcSource, cached: Rena
   const next: IfcSource = {
     ...source, bytes, sha256, classes, stepIds, opened: input, chunkIds: preparedIndex.data.idNum,
     chunkStarts,
-    renameProof: { version: 1, sha256, checked: 'task-structure' },
+    renameProof: { version: 1, sha256, checked },
   };
   return {
     prepared: { bytes, sha256, source: next, literalCalendarIds: cached.literalCalendarIds, recoveryPlan },
     index: { ...preparedIndex, selection: { inD, workPlan, liveSchedules: [schedule] }, recoveryPlan, literalCalendarIds: cached.literalCalendarIds,
-      taskSpans, taskProperties, taskStructure: { ...layout, foreignAt, emitted } },
+      taskSpans, taskProperties, taskStructure: { ...layout, foreignAt, emitted,
+        rootGuids: newRoots.size ? new Set([...layout.rootGuids, ...newRoots]) : layout.rootGuids } },
   };
 }

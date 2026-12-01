@@ -43,6 +43,7 @@ export interface RenameIndex {
     readonly foreignAt: number;
     readonly lineOffset: number;
     readonly emitted: ReadonlyMap<string, number | readonly number[]>;
+    readonly rootGuids: ReadonlySet<string>;
   };
 }
 
@@ -220,7 +221,7 @@ export async function writeVerifiedTaskRename(source: IfcSource, cached: RenameI
 }
 
 export async function writeCheckedStepRewrites(source: IfcSource, index: StepIndex, cached: RenameIndex,
-  input: WriteIFCInput, pieces: readonly VerifiedPiece[], checkedAs: 'rename' | 'task-time'):
+  input: WriteIFCInput, pieces: readonly VerifiedPiece[], checkedAs: 'rename' | 'task-time' | 'relations'):
   Promise<{ prepared: PreparedIfcWrite; index: RenameIndex } | undefined> {
   const bytes = writeTaskNameRanges(source.bytes, pieces);
   const classification = { classes: source.classes, selection: cached.selection };
@@ -234,7 +235,7 @@ export async function writeCheckedStepRewrites(source: IfcSource, index: StepInd
 }
 
 async function checkedStepRewrites(source: IfcSource, index: StepIndex, classification: RenameClassification, bytes: Uint8Array,
-  input: WriteIFCInput, literalCalendarIds: readonly string[], pieces: readonly VerifiedPiece[], checkedAs: 'rename' | 'task-time', cached?: RenameIndex):
+  input: WriteIFCInput, literalCalendarIds: readonly string[], pieces: readonly VerifiedPiece[], checkedAs: 'rename' | 'task-time' | 'relations', cached?: RenameIndex):
   Promise<{ prepared: PreparedIfcWrite; offset: (position: number) => number } | undefined> {
   if (source.renameProof?.version !== 1 || source.renameProof.sha256 !== source.sha256 || source.detached
     || !preservesTaskNameRanges(source.bytes, bytes, pieces) || await precomputeSha256(source.bytes) !== source.sha256) return undefined;
@@ -259,7 +260,7 @@ async function checkedStepRewrites(source: IfcSource, index: StepIndex, classifi
     return at + shifts[cursor];
   };
   const checked = checkedAs === 'rename' ? readWrittenPieces(index, bytes, pieces, offset) : undefined;
-  const changed = checkedAs === 'task-time' ? taskTimeClosure(index, source.bytes, bytes, pieces, offset) : checked;
+  const changed = checkedAs === 'rename' ? checked : taskTimeClosure(index, source.bytes, bytes, pieces, offset);
   if (!changed) return undefined;
   const checkTarget = referenceTargetCheck(index, source.bytes, {
     id: i => checked?.get(i)?.id ?? index.id(i),

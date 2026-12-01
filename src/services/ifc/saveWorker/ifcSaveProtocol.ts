@@ -10,7 +10,7 @@ import type { VerifiedOpenMergeIndex } from '@/services/ifc/foreign/ifcBytesRout
 import type { OpenedForeignScanOutcome } from '@/services/ifc/foreign/foreignScan';
 import type { StepIndex } from '@/services/ifc/foreign/stepScanner';
 import type { Classification } from '@/services/ifc/foreign/classify';
-import { describeIfcEdits, type IfcEdit, type TaskRename, type TaskSaveIntent, type TaskStructureEdit, type TaskTimeEdit } from '@/services/ifc/foreign/mergeEditIntent';
+import { describeIfcEdits, type IfcEdit, type RelationEdit, type TaskRename, type TaskSaveIntent, type TaskStructureEdit, type TaskTimeEdit } from '@/services/ifc/foreign/mergeEditIntent';
 import { isDetached } from '@/services/ifc/foreign/detached';
 import { isSourceSlots } from '@/services/ifc/foreign/sourceSlots';
 import { precomputeSha256, XerSourceArchiveValidationError } from '@/services/xerSourceArchive';
@@ -34,6 +34,7 @@ type SourceIdentity = { readonly document: string; readonly sha256: string; read
 type RenameSaveRequest = { readonly id: number; readonly rename: SourceIdentity & { readonly edit: TaskRename } };
 type TaskTimesSaveRequest = { readonly id: number; readonly taskTimes: SourceIdentity & { readonly edits: readonly TaskTimeEdit[] } };
 type TaskStructureSaveRequest = { readonly id: number; readonly taskStructure: SourceIdentity & { readonly edit: TaskStructureEdit } };
+type RelationsSaveRequest = { readonly id: number; readonly relations: SourceIdentity & { readonly edit: RelationEdit } };
 export const MERGE_PREPARATION_VERSION = 1;
 export interface MergePreparationRequest {
   readonly version: typeof MERGE_PREPARATION_VERSION;
@@ -73,11 +74,12 @@ export type IfcSeedRequest = { readonly seed: string; readonly part: InputPart }
 export type IfcForgetRequest = { readonly forget: string };
 type ForgetOpening = { readonly forgetOpening: number };
 export type IfcProductionWorkerRequest = IfcSaveRequest | IfcxClassifyRequest | ScanOpenRequest | RenamePrepareRequest | RenameSaveRequest | TaskTimesSaveRequest
-  | TaskStructureSaveRequest | IfcSeedRequest | IfcForgetRequest | ForgetOpening;
+  | TaskStructureSaveRequest | RelationsSaveRequest | IfcSeedRequest | IfcForgetRequest | ForgetOpening;
 export type IfcSaveWorkerRequest = IfcProductionWorkerRequest | MergePrepareRequest | MergeIntentRequest;
 export type IfcSaveRequestBody = { readonly job: IfcSaveWireJob } | { readonly classify: Uint8Array }
   | Omit<ScanOpenRequest, 'id'> | Omit<MergePrepareRequest, 'id'> | Omit<MergeIntentRequest, 'id'>
-  | Omit<RenamePrepareRequest, 'id'> | Omit<RenameSaveRequest, 'id'> | Omit<TaskTimesSaveRequest, 'id'> | Omit<TaskStructureSaveRequest, 'id'>;
+  | Omit<RenamePrepareRequest, 'id'> | Omit<RenameSaveRequest, 'id'> | Omit<TaskTimesSaveRequest, 'id'>
+  | Omit<TaskStructureSaveRequest, 'id'> | Omit<RelationsSaveRequest, 'id'>;
 
 export { WorkerMirrors } from './writerInputMirror';
 
@@ -238,9 +240,12 @@ async function runTaskEdit({ document, sha256, schemaName }: SourceIdentity, int
   const slot = renameSlot(mirrors, document);
   const { cached } = slot;
   if (!cached || cached.sha256 !== sha256 || cached.schemaName !== schemaName) return undefined;
-  if (intent.kind === 'task-structure') {
-    const { writeVerifiedTaskStructure } = await import('@/services/ifc/foreign/mergeTaskStructureVerification');
-    const written = await writeVerifiedTaskStructure(cached.source, cached.index, intent.edit).catch(() => undefined);
+  if (intent.kind === 'task-structure' || intent.kind === 'relations') {
+    const written = await (intent.kind === 'task-structure'
+      ? import('@/services/ifc/foreign/mergeTaskStructureVerification').then(({ writeVerifiedTaskStructure }) =>
+        writeVerifiedTaskStructure(cached.source, cached.index, intent.edit))
+      : import('@/services/ifc/foreign/mergeRelationVerification').then(({ writeVerifiedRelations }) =>
+        writeVerifiedRelations(cached.source, cached.index, intent.edit))).catch(() => undefined);
     if (!written || !slot.retain(written.prepared.source, written.index)) return undefined;
     return { kind: 'merge', prepared: { ...written.prepared, source: { ...written.prepared.source, opened: undefined } } };
   }
@@ -286,7 +291,8 @@ export function handleIfcMirrorRequest(request: IfcSeedRequest | IfcForgetReques
 }
 
 export async function handleIfcSaveRequest(
-  request: IfcSaveRequest | IfcxClassifyRequest | ScanOpenRequest | RenamePrepareRequest | RenameSaveRequest | TaskTimesSaveRequest | TaskStructureSaveRequest,
+  request: IfcSaveRequest | IfcxClassifyRequest | ScanOpenRequest | RenamePrepareRequest | RenameSaveRequest | TaskTimesSaveRequest
+    | TaskStructureSaveRequest | RelationsSaveRequest,
   mirrors: WorkerMirrors = new WorkerMirrors(),
 ): Promise<{ response: IfcSaveResponse; transfer: ArrayBuffer[] }> {
   try {
@@ -314,6 +320,10 @@ export async function handleIfcSaveRequest(
       const result = await runTaskEdit(request.taskStructure, { kind: 'task-structure', edit: request.taskStructure.edit }, mirrors);
       return { response: result ? { id: request.id, result } : { id: request.id, renameMissing: true }, transfer: [] };
     }
+    if ('relations' in request) {
+      const result = await runTaskEdit(request.relations, { kind: 'relations', edit: request.relations.edit }, mirrors);
+      return { response: result ? { id: request.id, result } : { id: request.id, renameMissing: true }, transfer: [] };
+    }
     if ('classify' in request) {
       const { classifyIfcx } = await import('@/services/ifc/ifcx/ifcxReader');
       return { response: { id: request.id, classification: classifyIfcx(request.classify) }, transfer: [] };
@@ -339,11 +349,12 @@ export async function handleIfcSaveRequest(
 }
 
 export async function handleIfcSaveComparisonRequest(
-  request: IfcSaveRequest | IfcxClassifyRequest | ScanOpenRequest | RenamePrepareRequest | RenameSaveRequest | TaskTimesSaveRequest | TaskStructureSaveRequest
+  request: IfcSaveRequest | IfcxClassifyRequest | ScanOpenRequest | RenamePrepareRequest | RenameSaveRequest | TaskTimesSaveRequest
+    | TaskStructureSaveRequest | RelationsSaveRequest
     | MergePrepareRequest | MergeIntentRequest, mirrors: WorkerMirrors = new WorkerMirrors(),
 ): Promise<{ response: IfcSaveResponse; transfer: ArrayBuffer[] }> {
   if ('classify' in request || 'job' in request || 'scanOpen' in request || 'prepareRename' in request || 'rename' in request
-    || 'taskTimes' in request || 'taskStructure' in request) return handleIfcSaveRequest(request, mirrors);
+    || 'taskTimes' in request || 'taskStructure' in request || 'relations' in request) return handleIfcSaveRequest(request, mirrors);
   try {
     if ('prepare' in request) {
       const { version, generation, source, verified } = request.prepare;
@@ -422,7 +433,8 @@ export function resultFits(job: IfcSaveJob, result: unknown): result is IfcSaveR
     && (source.detached === undefined || (source.foreign === true && isDetached(source.detached, isSourceSlots)))
     && (source.renameProof === undefined || (job.checkRename === true && isRecord(source.renameProof) && source.renameProof.version === 1
       && source.renameProof.sha256 === sha256 && (source.renameProof.checked === 'full'
-        || source.renameProof.checked === 'rename' || source.renameProof.checked === 'task-time' || source.renameProof.checked === 'task-structure')))
+        || source.renameProof.checked === 'rename' || source.renameProof.checked === 'task-time'
+        || source.renameProof.checked === 'task-structure' || source.renameProof.checked === 'relations')))
     && typeof source.foreign === 'boolean'
     && typeof source.foreignObjectCount === 'number' && typeof source.buildingModel === 'boolean'
     && (source.lineEnding === '\n' || source.lineEnding === '\r\n') && (source.opened === undefined || isRecord(source.opened));
@@ -452,7 +464,7 @@ export function outputFromResult(job: IfcSaveJob, result: IfcSaveResult): IfcOut
     return { prepared: { bytes, sha256, source, literalCalendarIds, ...(recoveryPlan ? { recoveryPlan } : {}) }, literalCalendarIds };
   }
   if ((result.prepared.source.renameProof?.checked === 'rename' || result.prepared.source.renameProof?.checked === 'task-time'
-    || result.prepared.source.renameProof?.checked === 'task-structure')
+    || result.prepared.source.renameProof?.checked === 'task-structure' || result.prepared.source.renameProof?.checked === 'relations')
     && result.prepared.source.opened === undefined) {
     const prepared = { ...result.prepared, source: { ...result.prepared.source, opened: freeze(job.input, true) } };
     return { prepared, literalCalendarIds: prepared.literalCalendarIds };

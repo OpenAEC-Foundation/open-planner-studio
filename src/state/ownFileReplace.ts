@@ -91,14 +91,20 @@ export async function replaceOwnHandleWithRecovery(input: {
   prepared: { bytes: Uint8Array; sha256: string };
   recovery?: { input: IFCSaveSource; candidate: PreparedIfcWrite };
   source: Uint8Array;
+  mayStage?: () => Promise<boolean>;
   stopBeforeWrite: () => boolean;
   refuseBeforePlace: RefuseBeforePlace;
   commit: () => void;
 }): Promise<OwnHandleReplaceResult> {
   let changed: Exclude<SourceTargetContent, 'same'> | undefined;
+  let stagingRefused = false;
   const outcome = await replaceWithRecoveryPending(input.documentId, input.prepared.sha256, {
     stageBeforeRecovery: true,
     replace: async ready => {
+      if (input.mayStage && !await input.mayStage()) {
+        stagingRefused = true;
+        return false;
+      }
       if (input.stopBeforeWrite()) return false;
       return replaceHandleWithBytes(input.ref, input.prepared.bytes, async () => {
         if (!await ready) return false;
@@ -110,6 +116,7 @@ export async function replaceOwnHandleWithRecovery(input: {
     commit: input.commit,
   }, input.recovery);
   if (outcome === 'replaced') return { code: 'replaced' };
+  if (stagingRefused) return { code: 'stopped' };
   if (outcome === 'not-recorded') return { code: 'not-recorded' };
   return changed ? { code: 'target-changed', content: changed } : { code: 'stopped' };
 }

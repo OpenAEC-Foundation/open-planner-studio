@@ -185,7 +185,9 @@ export interface WriterMergeIds {
   readonly reuseAuxiliary?: ReadonlyMap<string, number | readonly number[]>;
   readonly reuseTaskRows?: {
     readonly properties: ReadonlyMap<string, IfcTaskProperties>;
-    readonly body: (key: string) => string | undefined;
+    readonly record: (key: string) => { id: number; line: string } | undefined;
+    readonly spans?: ReadonlyMap<string, ReturnType<typeof ifcTaskSpan>>;
+    readonly taskIds: ReadonlySet<string>;
   };
   readonly firstId: number;
   readonly reserved: ReadonlySet<number>;
@@ -257,6 +259,10 @@ function allocId(ctx: WriteContext, key: string, baselineGuid?: string): number 
 
 function addLine(ctx: WriteContext, key: string, line: string, baselineGuid?: string): number {
   const id = allocId(ctx, key, baselineGuid);
+  return recordLine(ctx, key, id, `#${id}=${line};`);
+}
+
+function recordLine(ctx: WriteContext, key: string, id: number, line: string): number {
   ctx.idMap.set(key, id);
   if (ctx.emitted) {
     const previous = ctx.emitted.get(key);
@@ -264,14 +270,15 @@ function addLine(ctx: WriteContext, key: string, line: string, baselineGuid?: st
     else if (previous) previous.push(id);
     else ctx.emitted.set(key, id);
   }
-  ctx.lines.push(`#${id}=${line};`);
+  ctx.lines.push(line);
   return id;
 }
 
 function addKeptTaskRow(ctx: WriteContext, key: string): number {
-  const body = ctx.merge?.reuseTaskRows?.body(key);
-  if (!body) throw new Error(`Het bewezen taakrecord ${key} ontbreekt.`);
-  return addLine(ctx, key, body);
+  const record = ctx.merge?.reuseTaskRows?.record(key);
+  const id = allocId(ctx, key);
+  if (!record || record.id !== id) throw new Error(`Het bewezen taakrecord ${key} ontbreekt.`);
+  return recordLine(ctx, key, id, record.line);
 }
 
 export type WriteIFCInput = ImportResult & {
@@ -373,14 +380,18 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
     xerSourceArchiveStorage = 'embedded',
     recoveryForeignSource = undefined,
   } = input;
-  const writeView = minuteModelWriteView({ tasks: sourceTasks, calendar, resourceCalendars, baselines: sourceBaselines }, {
+  const keptSpans = merge?.reuseTaskRows?.spans;
+  const tasksToNormalize = keptSpans ? sourceTasks.filter(task => !keptSpans.has(task.id)) : sourceTasks;
+  const writeView = minuteModelWriteView({ tasks: tasksToNormalize, calendar, resourceCalendars, baselines: sourceBaselines }, {
     ...(ifcLiteralCalendarIds ? { keepLiteralCalendarIds: ifcLiteralCalendarIds } : {}),
     ...(merge?.sourceTaskTimes ? {
       sourceDurationTaskIds: new Set([...merge.sourceTaskTimes].filter(([, t]) => t.exactDays.has('ScheduleDuration')).map(([id]) => id)),
     } : {}),
     ...(merge?.sourceBandCalendarIds ? { sourceBandCalendarIds: merge.sourceBandCalendarIds } : {}),
   });
-  const { tasks, baselines } = writeView;
+  const { baselines } = writeView;
+  let taskAt = 0;
+  const tasks = keptSpans ? sourceTasks.map(task => keptSpans.has(task.id) ? task : writeView.tasks[taskAt++]) : writeView.tasks;
   const preservedGuids = new Map(Object.entries(ifcGlobalIds ?? {}));
   for (const [baselineId, guid] of merge?.sourceBaselineHeadGuids ?? []) preservedGuids.set('baseline_ws_' + baselineId, guid);
   const ctx: WriteContext = {
@@ -449,12 +460,14 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
   const projectCalWritten = writeCalendar(ctx, calendar, ownerHistId, '_calendar', hourTaskCalendarIds.has(calendar.id));
   writeCalendarGenerationMeta(ctx, calendar, ownerHistId, projectCalWritten);
 
-  const taskSpans = tasks.map(ifcTaskSpan);
-  const startArgs = taskSpans.map(span => span.start).filter(arg => arg !== '$').sort();
-  const endArgs = taskSpans.map(span => span.finish).filter(arg => arg !== '$').sort();
-
-  const workControlStartArg = startArgs[0] || ifcDateTime(project.startDate || now);
-  const workControlFinishArg = endArgs[endArgs.length - 1] || ifcDateTime(project.endDate);
+  const taskSpans = tasks.map(task => keptSpans?.get(task.id) ?? ifcTaskSpan(task));
+  let earliest: string | undefined, latest: string | undefined;
+  for (const { start, finish } of taskSpans) {
+    if (start !== '$' && (earliest === undefined || start < earliest)) earliest = start;
+    if (finish !== '$' && (latest === undefined || finish > latest)) latest = finish;
+  }
+  const workControlStartArg = earliest || ifcDateTime(project.startDate || now);
+  const workControlFinishArg = latest || ifcDateTime(project.endDate);
   const workPlanId = addLine(ctx, '_workplan', `IFCWORKPLAN(${writeSlots(IFC_WORK_PLAN_SLOTS, {
     guid: objectGuid(ctx, 'wp', project.id), ownerHistId, name: project.name, description: project.description,
     creationDateArg: ifcDateTime(now), startTimeArg: workControlStartArg, finishTimeArg: workControlFinishArg, predefinedType: 'PLANNED',
@@ -505,7 +518,7 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
   const exactMinuteLags: [string, ExactMinutesRecord][] = [];
   for (const seq of sequences) {
     const { record, exactMinutes } = writeSequence(ctx, seq, ownerHistId,
-      lagMinutesPerDay(seq, project.schedulingOptions?.lagCalendar, calendar, effCalByTask));
+      ifcLagMinutesPerDay(seq, project.schedulingOptions?.lagCalendar, calendar, effCalByTask));
     if (record) dayMeasureLags.push([objectGuid(ctx, 'seq', seq.id), record]);
     if (exactMinutes) exactMinuteLags.push([objectGuid(ctx, 'seq', seq.id), exactMinutes]);
   }
@@ -1304,6 +1317,10 @@ function writeTask(
     : projectIfcTaskTime(task, statusDate, workHoursPerDay, ctx.merge?.sourceTaskTimes?.get(task.id), withheld);
   const timeKey = `tasktime_${task.id}`;
   const taskTimeId = projection ? addLine(ctx, timeKey, ifcTaskTimeRow(projection.slots)) : addKeptTaskRow(ctx, timeKey);
+  if (ctx.merge?.reuseTaskRows?.taskIds.has(task.id) && !projection) {
+    addKeptTaskRow(ctx, `task_${task.id}`);
+    return {};
+  }
   const taskCtx: TaskWriteCtx = {
     task, ownerHistId, guidArg: ifcStr(objectGuid(ctx, 'task', task.id)), taskTimeId, customTaskTypeLabel,
   };
@@ -1414,7 +1431,7 @@ function ifcLagValue(seq: Sequence, minutesPerDay: number, sourceDays = false): 
   return { value: d < 0 ? `IFCDURATION('-P${ifcDayNumber(-d)}D')` : `IFCDURATION('P${ifcDayNumber(d)}D')` };
 }
 
-function lagMinutesPerDay(
+export function ifcLagMinutesPerDay(
   seq: Sequence,
   lagCalendar: NonNullable<Project['schedulingOptions']>['lagCalendar'],
   projectCalendar: WorkCalendar,
@@ -1427,29 +1444,31 @@ function lagMinutesPerDay(
   return effHoursPerDay(cal) * 60;
 }
 
-function writeSequence(ctx: WriteContext, seq: Sequence, ownerHistId: number, minutesPerDay: number):
-  { record?: DayMeasureRecord; exactMinutes?: ExactMinutesRecord } {
-  let lagRef = '$';
-  let record: DayMeasureRecord | undefined;
-  let exactMinutes: ExactMinutesRecord | undefined;
+export function projectIfcSequenceLag(seq: Sequence, minutesPerDay: number, sourceDays: boolean): {
+  body: string; record?: DayMeasureRecord; exactMinutes?: ExactMinutesRecord;
+} | undefined {
   const hasPercent = typeof seq.lagPercent === 'number' && Number.isFinite(seq.lagPercent);
   const hasMinutes = typeof seq.lagMinutes === 'number' && Number.isFinite(seq.lagMinutes) && seq.lagMinutes !== 0;
-  if (seq.lagDays !== 0 || hasPercent || hasMinutes) {
-    const durationType = seq.lagUnit === 'ELAPSEDTIME' ? 'ELAPSEDTIME' : 'WORKTIME';
-    const lag = ifcLagValue(seq, minutesPerDay, ctx.merge?.sourceDayLagIds?.has(seq.id) === true);
-    record = lag.record;
-    exactMinutes = lag.exactMinutes;
-    const lagId = addLine(ctx, `lag_${seq.id}`,
-      `IFCLAGTIME(${writeSlots(IFC_LAG_TIME_SLOTS, { lagValueArg: lag.value, durationType })})`);
-    lagRef = `#${lagId}`;
-  }
+  if (seq.lagDays === 0 && !hasPercent && !hasMinutes) return undefined;
+  const durationType = seq.lagUnit === 'ELAPSEDTIME' ? 'ELAPSEDTIME' : 'WORKTIME';
+  const { value, record, exactMinutes } = ifcLagValue(seq, minutesPerDay, sourceDays);
+  return { body: `IFCLAGTIME(${writeSlots(IFC_LAG_TIME_SLOTS, { lagValueArg: value, durationType })})`,
+    ...(record ? { record } : {}), ...(exactMinutes ? { exactMinutes } : {}) };
+}
 
-  addLine(ctx, `seq_${seq.id}`, `IFCRELSEQUENCE(${writeSlots(IFC_SEQUENCE_SLOTS, {
-    guidArg: ifcStr(objectGuid(ctx, 'seq', seq.id)), ownerHistId,
-    relatingProcessArg: ref(ctx, `task_${seq.predecessorId}`), relatedProcessArg: ref(ctx, `task_${seq.successorId}`),
-    timeLagArg: lagRef, sequenceType: seq.type,
-  })})`);
-  return { ...(record ? { record } : {}), ...(exactMinutes ? { exactMinutes } : {}) };
+export function ifcSequenceRow(seq: Sequence, guid: string, ownerHistId: number, predecessor: string, successor: string, lagRef: string): string {
+  return `IFCRELSEQUENCE(${writeSlots(IFC_SEQUENCE_SLOTS, { guidArg: ifcStr(guid), ownerHistId,
+    relatingProcessArg: predecessor, relatedProcessArg: successor, timeLagArg: lagRef, sequenceType: seq.type,
+  })})`;
+}
+
+function writeSequence(ctx: WriteContext, seq: Sequence, ownerHistId: number, minutesPerDay: number):
+  { record?: DayMeasureRecord; exactMinutes?: ExactMinutesRecord } {
+  const lag = projectIfcSequenceLag(seq, minutesPerDay, ctx.merge?.sourceDayLagIds?.has(seq.id) === true);
+  const lagRef = lag ? `#${addLine(ctx, `lag_${seq.id}`, lag.body)}` : '$';
+  addLine(ctx, `seq_${seq.id}`, ifcSequenceRow(seq, objectGuid(ctx, 'seq', seq.id), ownerHistId,
+    ref(ctx, `task_${seq.predecessorId}`), ref(ctx, `task_${seq.successorId}`), lagRef));
+  return lag ?? {};
 }
 
 function writeSequenceMeta(
@@ -1463,24 +1482,33 @@ function writeSequenceMeta(
   const boundarySequenceGuids = sequences
     .filter(sequence => sequence.p6StartAtPredecessorFinishBoundary === true)
     .map(sequence => objectGuid(ctx, 'seq', sequence.id));
+  emitIfcSequenceMetadata(boundarySequenceGuids, dayMeasureLags, exactMinuteLags, ownerHistId, workSchedId,
+    (key, body) => addLine(ctx, key, body), key => guidOf(ctx, key));
+}
+
+export function emitIfcSequenceMetadata(
+  boundarySequenceGuids: readonly string[], dayMeasureLags: readonly (readonly [string, DayMeasureRecord])[],
+  exactMinuteLags: readonly (readonly [string, ExactMinutesRecord])[], ownerHistId: number, workSchedId: number,
+  add: (key: string, body: string) => number, guid: (key: string) => string,
+): void {
   const propIds: number[] = [];
   if (boundarySequenceGuids.length > 0) {
-    propIds.push(addLine(ctx, '_ps_seq_boundary',
+    propIds.push(add('_ps_seq_boundary',
       `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.Sequences.P6StartAtPredecessorFinishBoundarySequenceGuids)},$,IFCTEXT(${ifcJson(boundarySequenceGuids)}),$)`));
   }
   if (dayMeasureLags.length > 0) {
-    propIds.push(addLine(ctx, '_ps_seq_daymeasure',
+    propIds.push(add('_ps_seq_daymeasure',
       `IFCPROPERTYSINGLEVALUE(${ifcStr(DAY_MEASURE_LAGS_PROP)},$,IFCTEXT(${ifcJson(Object.fromEntries(dayMeasureLags))}),$)`));
   }
   if (exactMinuteLags.length > 0) {
-    propIds.push(addLine(ctx, '_ps_seq_exactminutes',
+    propIds.push(add('_ps_seq_exactminutes',
       `IFCPROPERTYSINGLEVALUE(${ifcStr(EXACT_MINUTE_LAGS_PROP)},$,IFCTEXT(${ifcJson(Object.fromEntries(exactMinuteLags))}),$)`));
   }
   if (propIds.length === 0) return;
-  const setId = addLine(ctx, '_pset_sequences',
-    `IFCPROPERTYSET(${ifcStr(guidOf(ctx, 'pset_sequences'))},#${ownerHistId},${ifcStr(PSET.Sequences)},$,(${propIds.map(id => `#${id}`).join(',')}))`);
-  addLine(ctx, '_rel_sequences',
-    `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, 'rel_sequences'))},#${ownerHistId},$,$,(#${workSchedId}),#${setId})`);
+  const setId = add('_pset_sequences',
+    `IFCPROPERTYSET(${ifcStr(guid('pset_sequences'))},#${ownerHistId},${ifcStr(PSET.Sequences)},$,(${propIds.map(id => `#${id}`).join(',')}))`);
+  add('_rel_sequences',
+    `IFCRELDEFINESBYPROPERTIES(${ifcStr(guid('rel_sequences'))},#${ownerHistId},$,$,(#${workSchedId}),#${setId})`);
 }
 
 function writeResource(ctx: WriteContext, res: Resource, ownerHistId: number): void {

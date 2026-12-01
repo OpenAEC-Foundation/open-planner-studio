@@ -1005,43 +1005,47 @@ async function saveWeb(input: RecoverySaveInput): Promise<void> {
     tx.onerror = () => fail(tx.error ?? new Error('IndexedDB-recoverytransactie mislukt.'));
     tx.onabort = () => fail(tx.error ?? new Error('IndexedDB-recoverytransactie afgebroken.'));
 
+    let recordKeys: string[] | undefined;
+    let archiveKeys: Set<string> | undefined;
+    let manifestRecords: WebRecord[] | undefined;
     const keysRequest = store.getAllKeys();
+    const manifestRequest = store.index(WEB_KIND_INDEX).getAll('manifest');
+    const archiveKeysRequest = archiveStore.getAllKeys();
     keysRequest.onerror = () => fail(keysRequest.error ?? new Error('IndexedDB-recoverysleutels niet leesbaar.'));
+    manifestRequest.onerror = () => fail(manifestRequest.error ?? new Error('IndexedDB-recoverymanifesten niet leesbaar.'));
+    archiveKeysRequest.onerror = () => fail(archiveKeysRequest.error ?? new Error('IndexedDB-archiefsleutels niet leesbaar.'));
     keysRequest.onsuccess = () => {
-      const recordKeys = (keysRequest.result as IDBValidKey[]).filter((key): key is string => typeof key === 'string');
-      const canonicalKeys = recordKeys.filter(key => key.endsWith('::manifest'));
-      const manifestRecords: WebRecord[] = [];
-      let pending = 2;
-      const step = () => {
-        pending -= 1;
-        if (pending === 0) writeRound();
-      };
-      const manifestRequest = store.index(WEB_KIND_INDEX).getAll('manifest');
-      manifestRequest.onerror = () => fail(manifestRequest.error ?? new Error('IndexedDB-recoverymanifesten niet leesbaar.'));
-      manifestRequest.onsuccess = () => {
-        manifestRecords.push(...manifestRequest.result as WebRecord[]);
-        const indexedIds = new Set(manifestRecords.map(record => record.id));
-        const missingKeys = canonicalKeys.filter(key => !indexedIds.has(key));
-        pending += missingKeys.length;
-        for (const key of missingKeys) {
-          const request = store.get(key);
-          request.onerror = () => fail(request.error ?? new Error('IndexedDB-recoverymanifest niet leesbaar.'));
-          request.onsuccess = () => {
-            if (request.result !== undefined) manifestRecords.push(request.result as WebRecord);
-            step();
-          };
-        }
-        step();
-      };
-      let archiveKeys = new Set<string>();
-      const archiveKeysRequest = archiveStore.getAllKeys();
-      archiveKeysRequest.onerror = () => fail(archiveKeysRequest.error ?? new Error('IndexedDB-archiefsleutels niet leesbaar.'));
-      archiveKeysRequest.onsuccess = () => {
-        archiveKeys = new Set((archiveKeysRequest.result as IDBValidKey[]).filter((key): key is string => typeof key === 'string'));
-        step();
-      };
+      recordKeys = (keysRequest.result as IDBValidKey[]).filter((key): key is string => typeof key === 'string');
+      queryMissingManifests();
+    };
+    manifestRequest.onsuccess = () => {
+      manifestRecords = manifestRequest.result as WebRecord[];
+      queryMissingManifests();
+    };
+    archiveKeysRequest.onsuccess = () => {
+      archiveKeys = new Set((archiveKeysRequest.result as IDBValidKey[]).filter((key): key is string => typeof key === 'string'));
+      queryMissingManifests();
+    };
 
-      const writeRound = () => {
+    function queryMissingManifests() {
+      if (!recordKeys || !archiveKeys || !manifestRecords) return;
+      const read = manifestRecords;
+      const keys = recordKeys, archives = archiveKeys;
+      const indexedIds = new Set(read.map(record => record.id));
+      const missingKeys = keys.filter(key => key.endsWith('::manifest') && !indexedIds.has(key));
+      let pending = missingKeys.length;
+      if (pending === 0) writeRound(keys, archives, read);
+      for (const key of missingKeys) {
+        const request = store.get(key);
+        request.onerror = () => fail(request.error ?? new Error('IndexedDB-recoverymanifest niet leesbaar.'));
+        request.onsuccess = () => {
+          if (request.result !== undefined) read.push(request.result as WebRecord);
+          if (--pending === 0) writeRound(keys, archives, read);
+        };
+      }
+    }
+
+      function writeRound(recordKeys: readonly string[], archiveKeys: ReadonlySet<string>, manifestRecords: readonly WebRecord[]) {
         try {
           const candidates = webManifestCandidates(manifestRecords);
           checkWebGenerations(candidates, [sid, ...held]);
@@ -1115,8 +1119,7 @@ async function saveWeb(input: RecoverySaveInput): Promise<void> {
           fail(err);
           (tx as unknown as { abort?: () => void }).abort?.();
         }
-      };
-    };
+      }
   });
 }
 
