@@ -781,24 +781,24 @@ function readHeldSessionIds(raw: string | null): string[] {
 }
 
 function persistWebSession(
-  storage: Storage, id: string, previousId: string | null, previousHeld: string | null, held?: readonly string[],
+  sessionStorage: Storage, id: string, previousId: string | null, previousHeld: string | null, held?: readonly string[],
 ): void {
   let wroteHeld = false;
   let wroteId = false;
   const restore = (key: string, value: string | null) => {
-    if (value === null) storage.removeItem(key);
-    else storage.setItem(key, value);
+    if (value === null) sessionStorage.removeItem(key);
+    else sessionStorage.setItem(key, value);
   };
   try {
     if (held) {
       const nextHeld = JSON.stringify(held);
-      storage.setItem(HELD_KEY, nextHeld);
+      sessionStorage.setItem(HELD_KEY, nextHeld);
       wroteHeld = true;
-      if (storage.getItem(HELD_KEY) !== nextHeld) throw new Error('De uitgestelde herstelsessies zijn niet opgeslagen.');
+      if (sessionStorage.getItem(HELD_KEY) !== nextHeld) throw new Error('De uitgestelde herstelsessies zijn niet opgeslagen.');
     }
-    storage.setItem(SESSION_KEY, id);
+    sessionStorage.setItem(SESSION_KEY, id);
     wroteId = true;
-    if (storage.getItem(SESSION_KEY) !== id) throw new Error('De herstelsessie is niet opgeslagen.');
+    if (sessionStorage.getItem(SESSION_KEY) !== id) throw new Error('De herstelsessie is niet opgeslagen.');
   } catch (error) {
     try {
       if (wroteId && id !== previousId) restore(SESSION_KEY, previousId);
