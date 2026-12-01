@@ -902,11 +902,10 @@ overschrijven met het oude. Eerst de controle, dan per opslagroute de garantie (
     of een dubbel van de nieuwe uitvoer (wissen) is.
   - **Garantie.** Met het commando vervangt of verwijdert de app geen versie van het bestand die hij niet zelf
     gecontroleerd heeft: elke versie die op het doelpad stond, staat daarna nog als bestand (op het doel, als
-    `.ops-vorige` of als conflictkopie), of opslaan stopt. Bekende beperking (#1446, besluit eigenaar 1 december 2026):
-    op Unix kan een ander programma via een al geopend bestandshandvat in de opzijgezette versie blijven schrijven.
-    Schrijft het na de inhoudscontrole in stap 5, dan kan die wijziging verloren gaan wanneer de app de opzijgezette
-    versie verwijdert. Dit geldt ook voor Automatisch opslaan via deze vervangingsroute. De app houdt de bestaande
-    opruimregel voor voorgangers aan.
+    `.ops-vorige` of als conflictkopie), of opslaan stopt. Op Unix kan een ander programma via een al geopend
+    bestandshandvat in de opzijgezette versie blijven schrijven. Schrijft het na de inhoudscontrole in stap 5, dan kan
+    die wijziging verloren gaan wanneer de app de opzijgezette versie verwijdert. Dit geldt ook voor Automatisch
+    opslaan via deze vervangingsroute. De app houdt de opruimregel voor voorgangers aan (besluit #1446, 1 december 2026).
     Op een
     bestandssysteem zonder atomaire exclusieve hernoemstap overschrijft de app het bestand niet; daar is alleen
     *Opslaan als* mogelijk. Dat een bestand met een harde link niet vervangen wordt, geldt waar het bestandssysteem het
