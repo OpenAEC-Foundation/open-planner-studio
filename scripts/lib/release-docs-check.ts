@@ -7,6 +7,8 @@ const repairStopLines = new Set([
   "stoppen om 14:00 begint daar niet mee.",
   "- **Ochtendreparatie, 08:00.** Is er een open issue, dan repareert deze taak volgens deze skill, tot uiterlijk 14:00",
   "Wees klaar vóór maandag 07:00, de start van de release. Lukt dat niet, ga dan door tot uiterlijk 14:00 Europe/Amsterdam.",
+  "- Merge zelf, en alleen vóór 14:00: met groene PR-CI en een groene `review` op dezelfde head,",
+  "zelf vóór 14:00, met groene PR-CI en groene review op dezelfde head, met --merge --match-head-commit. Delegeer niets.",
 ]);
 
 const safeStandalone = /^(?:de release(?: zelf)? (?:heeft|kent) geen (?:vaste )?deadline|the release has no (?:fixed )?deadline|de browserreparatie stopt om 14:00|browser repair stops at 14:00)\.$/i;

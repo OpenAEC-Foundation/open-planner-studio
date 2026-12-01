@@ -18,6 +18,7 @@ import { openInStore, lengthenedTask } from './ifcAppRoute';
 import { mergeProblems, openForeign, sameBytes } from './ifcMergeKern';
 import { generatedModel } from './ifcGeneratedModel';
 import { installDeterminism } from './ifcPariteitKern';
+import { checkVoltooid } from './checkKit';
 
 installDeterminism();
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -75,7 +76,7 @@ for (const [name, bytes] of sources) for (const sleeping of [false, true]) {
         const current = payload(store, id);
         publications.push({ source: current.ifcSource, dirty: current.isDirty, path: current.filePath });
       });
-      const destination = { filePath: `${name}-${step}.ifc`, fileHandle: null, siteFileId: null, siteFileVersion: null };
+      const destination = { filePath: `${name}-${step}.ifc`, fileHandle: null, siteFileId: null, siteFileVersion: null, fileFormat: 'ifc' as const };
       const unchanged = store.getState().commitSavedDocument(documentContentOf(store.getState(), id)!, saved, destination, prepared);
       unsubscribe();
       assert.equal(unchanged, true);
@@ -242,3 +243,4 @@ await check('zonder vreemd deel: gewone Opslaan als laat de openingsbron ongewij
 
 console.log(`Bronvastlegging: ${passed} geslaagd, ${failed} mislukt.`);
 if (failed) process.exitCode = 1;
+checkVoltooid();

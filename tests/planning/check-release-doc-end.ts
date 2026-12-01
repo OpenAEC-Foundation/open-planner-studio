@@ -13,6 +13,8 @@ const cases: Array<[string, string, number | undefined]> = [
   [release, 'De release heeft geen deadline. Stop om 14:00.', 1],
   [release, 'De release draait op zaterdag.', 1],
   [REPAIR_SKILL, repair, undefined],
+  [release, "- Merge zelf, en alleen vóór 14:00: met groene PR-CI en een groene `review` op dezelfde head,", 1],
+  [release, "zelf vóór 14:00, met groene PR-CI en groene review op dezelfde head, met --merge --match-head-commit. Delegeer niets.", 1],
   [REPAIR_SKILL, '# Release\nOm 14:00 stopt ook de release.', 2],
   [REPAIR_SKILL, '# Release\nStop om 14:00.', 2],
   [REPAIR_SKILL, '## Stoppen om 14:00, ook voor de release', 1],

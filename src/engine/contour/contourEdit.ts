@@ -5,7 +5,7 @@ import {
   type ContourShape,
 } from './contourEngine';
 
-export interface ContourDaySlots {
+interface ContourDaySlots {
   actual: number[];
   remaining: number[];
 }

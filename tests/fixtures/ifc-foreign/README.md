@@ -39,10 +39,17 @@ python3 scripts/proef/maak-corpus.py --controleer tests/fixtures/ifc-foreign  # 
 | `latin1.ifc` | `bonsai-4d.ifc` met een rauw Latin-1-byte in een tekst | nee: geen geldige UTF-8 |
 | `complexe-instanties.ifc` | `model-ifc4.ifc` met complexe instanties `#n=(A()B());` | nee: tekstbewerking |
 | `dubbele-globalids.ifc` | `bonsai-4d.ifc` met een GlobalId die twee keer voorkomt | nee: bewust dubbel |
+| `eigen-plus-model-oud-dubbel.ifc` | uitvoer van de writer van `origin/main` (`98cddc9d6`): `eigen-plus-model.ifc` geopend, ‘Set up site’ gewist, opgeslagen; de dubbele `IfcApplication` OPS (`#5` bewaard, `#9281` geschreven) staat erin — zie provenance hieronder | nee: dubbele `IfcApplication` (UR1/UR2) |
 
 Voor `oud-eigen-0.1-plus-model.ifc` opent het script de bron via een tijdelijke kopie met
 `FILE_SCHEMA(('IFC4X3_ADD2'))`: IfcOpenShell 0.9 opent de oude kop `FILE_SCHEMA(('IFC4X3'))` van onze eigen oude
 bestanden niet ("Unsupported schema"). Zie `knownbugs.md`.
+
+Provenance van `eigen-plus-model-oud-dubbel.ifc`: één keer gemaakt van `origin/main` (`98cddc9d6`), niet met dit
+script. In een throwaway-uitcheck van die commit: `eigen-plus-model.ifc` (`twoTasksAndChain`) openen in de teststore
+met de flag aan, `deleteTask` van ‘Set up site’, dan `prepareIfcWrite` — de writer van main schreef `#9280`/`#9281`
+naast de bewaarde `#4`/`#5`. De proef `check-ifc-foreign-verwijderen.ts` heropent dit bestand, bewerkt en slaat het op
+met de writer van deze branch.
 
 ## Proefbestanden van de council (`council/`)
 
@@ -51,3 +58,17 @@ Handgemaakte proeven uit de council- en reviewrondes van het ontwerp (rondes 4 t
 De naam begint met de ronde (bijvoorbeeld `r6sol-` = ronde 6, Sol). Niet opgenomen: `r4/merged.ifc` (597 KB, model),
 de 17 bestanden die de scanner bewust weigert (de poort maakt die gevallen zelf, synthetisch), en twee bestanden met oude
 toewijzingssleutels (de echte uitvoer van de oude writers in `tests/planning/fixtures/oude-tags/` dekt die).
+
+## Bron en uitvoer van de verwijderproeven
+
+`OPS_IFC_UITVOER_MAP=/pad/naar/map bash tests/planning/run.sh check-ifc-foreign-verwijderen.ts` schrijft twee paren.
+De proef maakt de map zo nodig aan en overschrijft gelijknamige bestanden. Zonder de variabele slaat ze geen paar op.
+
+| Proef | Geopende bron | Eerste opslag na het wissen |
+|---|---|---|
+| `eigen` | `eigen.bron-ongeldig.ifc`, afgeleid van `eigen-plus-model.ifc` met de keten rond `#9004` | `eigen.uitvoer.ifc`, na het wissen van ‘Set up site’ |
+| `r4-k1` | `r4-k1.bron.ifc`, de voorbereide versie van `council/r4-k1.ifc` | `r4-k1.uitvoer.ifc`, na het wissen van ‘Externe bronactiviteit’ |
+
+Koppel `<proef>.bron.ifc` of `<proef>.bron-ongeldig.ifc` aan `<proef>.uitvoer.ifc`. Valideer de bron afzonderlijk.
+Alleen `.bron-ongeldig.ifc` bevat opzettelijk een schemafout. Valideer voor `eigen` ook de uitvoer, waarin de keten is
+vervallen. Beoordeel de uitvoer van `r4-k1` op schemageldigheid zodra zijn bron de validatie doorstaat.

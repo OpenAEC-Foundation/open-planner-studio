@@ -1,7 +1,6 @@
-// De gedeelde property-relatie-index bewaart de bestaande volgorde- en duplicaatsemantiek.
-// Bewust losse STEP-invoer: de writer maakt deze gedeelde, dubbele en ongeldige koppelingen niet.
 import { readIFC } from '@/services/ifc/ifcReader';
 import { ifcJson } from '@/services/ifc/ifcPsets';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const fails: string[] = [];
@@ -84,3 +83,4 @@ if (fails.length) {
   process.exit(1);
 }
 console.log(`check-ifc-property-relations: ${checks}/${checks} groen`);
+checkVoltooid();

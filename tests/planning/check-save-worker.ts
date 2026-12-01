@@ -15,6 +15,7 @@ import type { WriteIFCInput } from '@/services/ifc/ifcWriter';
 import { installDeterminism } from './ifcPariteitKern';
 import { lengthen, lengthenedTask, loadStore, openInStore } from './ifcAppRoute';
 import { InProcessWorker } from './inProcessSaveWorker';
+import { checkVoltooid } from './checkKit';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const reseed = installDeterminism();
@@ -67,8 +68,8 @@ function sameError(viaWorker: unknown, main: unknown, label: string) {
   assert.equal(viaWorker.name, main.name, `${label}: dezelfde naam`);
   assert.deepEqual(ownFields(viaWorker), ownFields(main), `${label}: dezelfde gegevens`);
 }
-const SOURCE_FIELDS = ['sha256', 'schemaName', 'chunkStarts', 'chunkIds', 'classes', 'stepIds', 'foreignMembers', 'foreign',
-  'foreignObjectCount', 'buildingModel', 'lineEnding', 'opened'] as const;
+const SOURCE_FIELDS = ['sha256', 'schemaName', 'chunkStarts', 'chunkIds', 'classes', 'stepIds', 'foreignMembers', 'elementLinks', 'foreign',
+  'foreignObjectCount', 'buildingModel', 'lineEnding', 'opened', 'unusedKeys', 'sourceSlots'] as const;
 /** Dezelfde uitkomst, of dezelfde fout. Geeft de soort terug voor de telling. */
 function sameOutcome(viaWorker: Outcome, main: Outcome, label: string): 'writer' | 'merge' | 'geweigerd' | 'fout' {
   if ('error' in main) {
@@ -134,7 +135,7 @@ await check('pariteit: de voorbeelden (gewone writer)', async () => {
 });
 
 await check('pariteit: de fixtures met een vreemd deel (merge), ongewijzigd en na een bewerking', async () => {
-  const files = readdirSync(join(root, 'tests/fixtures/ifc-foreign')).filter(f => f.endsWith('.ifc')).sort();
+  const files = [...readdirSync(join(root, 'tests/fixtures/ifc-foreign')).filter(f => f.endsWith('.ifc')).sort(), 'council/proef-bonsai-achtig.ifc'];
   let opened = 0;
   for (const file of files) {
     let route: Awaited<ReturnType<typeof openInStore>>;
@@ -325,30 +326,54 @@ await checkWithTimers('de worker sterft, overschrijdt de tijd of antwoordt verke
     ['een merge zonder bron', mergeJob, { result: { kind: 'merge', prepared: { ...prepared, source: undefined } } }],
     ['een merge waarvan de bron andere bytes heeft', mergeJob, { result: { kind: 'merge', prepared: { ...prepared, bytes: new Uint8Array(prepared.bytes) } } }],
     ['een merge zonder indexarrays', mergeJob, { result: { kind: 'merge', prepared: { ...prepared, source: { ...prepared.source, classes: [] } } } }],
+    ['koppelingen als gewoon object', mergeJob, { result: { kind: 'merge', prepared: { ...prepared, source: { ...prepared.source, elementLinks: { taak: [] } } } } }],
+    ['bronslots als gewoon object', mergeJob, { result: { kind: 'merge', prepared: { ...prepared, source: { ...prepared.source, sourceSlots: { 12: { entity: 'IFCTASK', table: 'IfcTask', slots: new Map() } } } } } }],
+    ['bronslots met slots als object', mergeJob, { result: { kind: 'merge', prepared: { ...prepared, source: { ...prepared.source, sourceSlots: new Map([[12, { entity: 'IFCTASK', table: 'IfcTask', slots: { name: "'x'" } }]]) } } } }],
+    ['een koppelingenlijst die geen lijst is', mergeJob, { result: { kind: 'merge', prepared: { ...prepared, source: { ...prepared.source, elementLinks: new Map([['taak', { length: 1 }]]) } } } }],
+    ['een koppeling met een onbekende richting', mergeJob, { result: { kind: 'merge', prepared: { ...prepared, source: { ...prepared.source, elementLinks: new Map([['taak', [{ direction: 'beide', target: 'X', found: true }]]]) } } } }],
     ['een onbekende antwoordsoort', writerJob, { result: { kind: 'iets', bytes: new Uint8Array([35]), literalCalendarIds: [] } }],
     ['letterlijke kalenders geen lijst', writerJob, { result: { kind: 'writer', bytes: new Uint8Array([35]), literalCalendarIds: 'cal' } }],
+    ['letterlijke kalenders met een numeriek every-veld', writerJob, { result: { kind: 'writer', bytes: new Uint8Array([35]), literalCalendarIds: Object.assign([], { every: 1 }) } }],
     ['een fout van een onbekende soort', writerJob, { error: { type: 'BestaatNiet', name: 'X', message: 'x', data: {} } }],
     ['een fout zonder tekst', writerJob, { error: { type: 'Error', name: 'Error', data: {} } }],
     ['geen uitkomst en geen fout', writerJob, {}],
   ];
   for (const [label, job, body] of wrong) {
-    const port = new InProcessWorker('manual');
+    const workers: InProcessWorker[] = [];
     let created = 0;
-    const client = createIfcSaveWorker({ createWorker: () => { created++; return port; } });
+    const client = createIfcSaveWorker({ createWorker: () => { created++; const w = new InProcessWorker('manual'); workers.push(w); return w; } });
     const run = client.compute(job);
     await turn();
-    port.start();
-    port.emit({ id: port.requests[0]!.id, ...(body as object) } as IfcSaveResponse);
+    workers[0]!.start();
+    workers[0]!.emit({ id: workers[0]!.requests[0]!.id, ...(body as object) } as IfcSaveResponse);
     await assert.rejects(run, (error: unknown) => error instanceof IfcSaveWorkerError && error.reason === 'transport', label);
-    assert.equal(port.terminated, true, `${label}: de worker is gestopt`);
+    assert.equal(workers[0]!.terminated, true, `${label}: de worker is gestopt`);
     // De volgende opslag krijgt een nieuwe worker.
     const next = client.compute(writerJob);
     await turn();
     assert.equal(created, 2, `${label}: een nieuwe worker`);
-    port.start();
+    const fresh = workers[1]!;
+    assert.equal(fresh.requests.length, 1, `${label}: het volgende verzoek ging naar de nieuwe worker`);
+    assert.equal(fresh.requests[0]!.id, workers[0]!.requests[0]!.id + 1, `${label}: het verzoeknummer loopt door over de workers heen`);
+    fresh.start();
+    await fresh.answer(0);
+    const nextOutput = await next;
+    assert.ok(nextOutput.bytes instanceof Uint8Array && nextOutput.bytes.length > 0, `${label}: de volgende save rekende in de worker`);
     client.dispose();
-    await assert.rejects(next);
+    assert.equal(fresh.terminated, true, `${label}: dispose stopt de nieuwe worker`);
   }
+  const linked = new Map([['taak', [
+    { direction: 'output', target: '0oHvMxggWNftrR39jeFeUQ', found: true }, { direction: 'input', target: '#9999', found: false },
+  ]]]);
+  const linkedPort = new InProcessWorker('manual');
+  const linkedClient = createIfcSaveWorker({ createWorker: () => linkedPort });
+  const accepted = linkedClient.compute(mergeJob);
+  await turn();
+  linkedPort.start();
+  linkedPort.emit({ id: linkedPort.requests[0]!.id,
+    result: { kind: 'merge', prepared: { ...prepared, source: { ...prepared.source, elementLinks: linked } } } } as IfcSaveResponse);
+  assert.deepEqual((await accepted).prepared?.source.elementLinks, linked, 'een geldige, niet-lege koppelingenkaart komt door');
+  linkedClient.dispose();
 });
 
 await check('dispose tijdens een verzoek: een fout, en een laat antwoord doet niets', async () => {
@@ -648,3 +673,4 @@ await check('de rekentijd groeit mee met de bron', () => {
 
 console.log(`\n${passed} OK, ${failed} XX`);
 if (failed) process.exit(1);
+checkVoltooid();

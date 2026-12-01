@@ -6,17 +6,19 @@
  * keuze van `selectPlanning` als stukindexen. Puur: geen store, DOM, bestandstoegang of Tauri. De Worker
  * (`foreignScan.worker.ts`) en de synchrone terugval (`foreignScanRunner.ts`) roepen dezelfde functie aan.
  */
-import { COMPLEX_TYPE, StepScanError, type StepIndex, type StepScanReason } from './stepScanner';
+import { COMPLEX_TYPE, StepIndex, StepScanError, type StepScanReason } from './stepScanner';
 import { IFC_BUILDING_MODEL_TYPES } from '../ifcBuildingModelTypes';
 import { scanForeignStep } from './oldOwnHeader';
 import { classify, REGISTER_PSET_NAMES, type Classification } from './classify';
+import { scanElementLinks, type StepElementLink } from './elementLinks';
+import { scanSourceSlots, type SourceSlots } from './sourceSlots';
+import type { ForeignReferences } from './changeList';
+import { foreignReferences } from './foreignReferences';
 
-/** De technische grens van de bytes-route en de doelindeling: 300 MiB (fase-0-meting). Niet de productgrens voor het
- *  openen van een model: die staat apart, in `../modelOpenLimit.ts` (`IFC_MODEL_OPEN_MAX_BYTES`, 150 MiB). */
 export const IFC_FOREIGN_SCAN_MAX_BYTES = 300 * 1024 * 1024;
 
 /** De keuze van de lezer (§4.2 stap 1) als stukindexen in bronvolgorde. */
-export interface ForeignScanSelection {
+interface ForeignScanSelection {
   /** Het eerste `IfcWorkPlan`, of -1. */
   readonly workPlan: number;
   /** Het eerste werkschema dat geen baseline is (het schema dat de lezer kiest), of -1. */
@@ -59,25 +61,48 @@ export interface ForeignScanResult {
   readonly buildingModel: boolean;
 }
 
+export interface OpenedForeignScan extends ForeignScanResult {
+  readonly stepElementLinks: readonly StepElementLink[];
+  readonly sourceSlots?: SourceSlots;
+  readonly foreignReferences?: ForeignReferences;
+}
+
 /** De scanner weigerde de invoer (ongeschikte of onvolledige STEP); de bytes-route valt dan terug (afwijking 7). */
-export interface ForeignScanRefusal {
+interface ForeignScanRefusal {
   readonly ok: false;
   readonly reason: StepScanReason;
   readonly message: string;
 }
 
 export type ForeignScanOutcome = ForeignScanResult | ForeignScanRefusal;
+export type OpenedForeignScanOutcome = OpenedForeignScan | ForeignScanRefusal;
 
-/** Scan en deel in. Een weigering van de scanner is een uitkomst, geen fout; elke andere fout gooit. */
-export function scanForeign(bytes: Uint8Array): ForeignScanOutcome {
-  let index;
+function indexOrRefusal(bytes: Uint8Array): StepIndex | ForeignScanRefusal {
   try {
-    index = scanForeignStep(bytes);
+    return scanForeignStep(bytes);
   } catch (err) {
     if (err instanceof StepScanError) return { ok: false, reason: err.reason, message: err.message };
     throw err;
   }
-  return foreignScanFrom(index, classify(index), bytes);
+}
+
+export function scanForeignToOpen(bytes: Uint8Array): OpenedForeignScanOutcome {
+  const index = indexOrRefusal(bytes);
+  if (!(index instanceof StepIndex)) return index;
+  const cls = classify(index);
+  const scan = foreignScanFrom(index, cls, bytes);
+  const foreign = scan.counts.C + scan.counts.A + scan.counts.V > 0;
+  return {
+    ...scan, stepElementLinks: scanElementLinks(index),
+    ...(foreign ? { sourceSlots: scanSourceSlots(index, cls.foreignOrigin) } : {}),
+    ...(foreign ? { foreignReferences: foreignReferences(index, cls.classes, bytes, cls.selection.inD) } : {}),
+  };
+}
+
+/** Scan en deel in. Een weigering van de scanner is een uitkomst, geen fout; elke andere fout gooit. */
+export function scanForeign(bytes: Uint8Array): ForeignScanOutcome {
+  const index = indexOrRefusal(bytes);
+  return index instanceof StepIndex ? foreignScanFrom(index, classify(index), bytes) : index;
 }
 
 /** De overdraagbare uitkomst uit een index en een indeling die er al zijn (ook voor `mergeWriter.ts`, fase 1b). */
@@ -217,9 +242,11 @@ export function readerOptions(scan: ForeignScanResult): {
 export function foreignScanTransferables(outcome: ForeignScanOutcome): ArrayBuffer[] {
   if (!outcome.ok) return [];
   const s = outcome.selection;
+  const r = 'foreignReferences' in outcome ? (outcome as OpenedForeignScan).foreignReferences : undefined;
   const arrays = [
     outcome.chunkStarts, outcome.chunkIds, outcome.classes, outcome.literal, outcome.foreignMembers, outcome.mixedPsetChunks,
     s.tasks, s.resources, s.calendars, s.sequences,
+    ...(r ? [r.stepIds, r.groupStart, r.groupSize, r.targetStart, r.targets] : []),
   ];
   const buffers = new Set<ArrayBuffer>();
   for (const a of arrays) if (a.buffer instanceof ArrayBuffer) buffers.add(a.buffer);

@@ -7,15 +7,17 @@
 // planning zonder model naar een ander doel: Opslaan als bij een ontbrekende bron (PR 9e), en Exporteren → IFC
 // zonder gebouwmodel en de export met bibliotheek (PR 13).
 // Crashherstel naar de herstelopslag gaat wel door, zonder bronbytes.
-import { hasForeignContent, type IfcSource } from '@/services/ifc/foreign/ifcSource';
+import { hasBuildingModel, hasForeignContent, type IfcSource } from '@/services/ifc/foreign/ifcSource';
 import type { ForeignSourceMark } from '@/services/ifc/foreign/foreignSourceMark';
-import { isForeignSourceTarget, sameEntry, sameLocalFile, samePath, targetRefusal, type TargetReaders } from '@/services/fileAccess/foreignSourceTarget';
+import type { OwnBomVersion } from '@/services/ifc/foreign/targetForeignScan';
+import { ifcxTargetRefusal, isForeignSourceTarget, sameEntry, sameLocalFile, samePath, targetRefusal, type IfcxClassify, type TargetReaders } from '@/services/fileAccess/foreignSourceTarget';
 import { ifcForeignContentEnabled, type FeatureFlagValues } from '@/utils/featureFlags';
 import { missingTarget, type FileIdentityFs } from '@/services/fileAccess/fileIdentity';
 import type { FileRef, PickedSaveTarget } from '@/services/fileAccess';
 import { ByteWriteError } from '@/services/fileAccess/byteWrite';
 import type { DocumentPayload } from './documentContract';
 import { refusalNotice } from './refusalNotice';
+import { ifcxModelSession } from '@/services/ifc/ifcxModelSession';
 import type { NotifyInput } from './slices/types';
 
 /** De melding bij een geweigerde opslag: een weigering (eigenaarsbesluit 2026-10-17: rood, blijft staan tot het
@@ -26,10 +28,13 @@ export const IFC_FOREIGN_SAVE_BLOCKED_NOTICE: NotifyInput = refusalNotice({
 });
 
 /** De bron ontbreekt na crashherstel; het kenmerk kan ook uit een planningsbackup komen. */
-export function ifcWriteBlockedNotice(s: Parameters<typeof ifcSaveBlocked>[0]): NotifyInput {
-  return s.foreignSourceMark?.sourceMissing
+export function ifcWriteBlockedNotice(s: Parameters<typeof ifcSaveBlocked>[0] & {
+  readonly ui: { readonly featureFlags: Readonly<FeatureFlagValues> };
+}): NotifyInput {
+  if (!s.foreignSourceMark?.sourceMissing) return IFC_FOREIGN_SAVE_BLOCKED_NOTICE;
+  return ifcForeignContentEnabled(s.ui.featureFlags)
     ? refusalNotice({ messageKey: 'notifications.ifcForeignSourceMissing', dedupeKey: 'ifc-foreign-source-missing' })
-    : IFC_FOREIGN_SAVE_BLOCKED_NOTICE;
+    : refusalNotice({ messageKey: 'notifications.ifcForeignSourceMissingFlagOff', dedupeKey: 'ifc-foreign-source-missing' });
 }
 
 /** Weigert de app IFC-uitvoer van dit document (fase 1a)? Met een `ifcSource` met een vreemd deel, en na crashherstel
@@ -159,6 +164,30 @@ export const EXPORT_TARGET_OPEN_DOCUMENT_NOTICE: NotifyInput = refusalNotice({
   dedupeKey: 'export-target-open-document',
 });
 
+export const IFC_EXPORT_CHANGED_WHILE_WAITING_NOTICE = {
+  severity: 'error', messageKey: 'notifications.ifcExportChangedWhileWaiting', dedupeKey: 'ifc-export-changed',
+} as const;
+
+export const EXPORT_TARGET_OWN_FILE_NOTICE: NotifyInput = refusalNotice({
+  messageKey: 'notifications.exportTargetOwnFile', dedupeKey: 'export-target-own-file',
+});
+export const EXPORT_REPLACE_NEW_TARGET_ONLY_NOTICE: NotifyInput = refusalNotice({
+  messageKey: 'notifications.exportReplaceNewTargetOnly', dedupeKey: 'export-replace-new-target-only',
+});
+export const EXPORT_REPLACE_TARGET_CHANGED_NOTICE: NotifyInput = refusalNotice({
+  messageKey: 'notifications.exportReplaceTargetChanged', dedupeKey: 'export-replace-target-changed',
+});
+export const EXPORT_REPLACE_TARGET_GONE_NOTICE: NotifyInput = refusalNotice({
+  messageKey: 'notifications.exportReplaceTargetGone', dedupeKey: 'export-replace-target-gone',
+});
+export const EXPORT_REPLACE_NOT_RECORDED_NOTICE: NotifyInput = refusalNotice({
+  messageKey: 'notifications.exportReplaceNotRecorded', dedupeKey: 'export-replace-not-recorded',
+});
+
+export function exportNewTargetWriteNotice(error: unknown): NotifyInput | null {
+  return error instanceof ByteWriteError && error.reason === 'create-new' ? EXPORT_REPLACE_NEW_TARGET_ONLY_NOTICE : newTargetWriteNotice(error);
+}
+
 /** De weigering bij een export: "Kies een ander bestand om naar te exporteren." */
 export const IFC_FOREIGN_TARGET_EXPORT_NOTICE: NotifyInput = refusalNotice({
   messageKey: 'notifications.ifcForeignTargetExport',
@@ -262,6 +291,16 @@ async function missingFile(fs: FileIdentityFs, path: string): Promise<boolean> {
   try { await fs.stat(path); return false; } catch (error) { return missingTarget(error); }
 }
 
+async function isOpenIfcxFile(
+  s: Pick<WriteTargetState, 'getOpenDocumentPayloads'>, target: Exclude<FileRef, { kind: 'handle' }>,
+  identityFs: () => Promise<FileIdentityFs | undefined>,
+): Promise<boolean> {
+  const ifcx = s.getOpenDocumentPayloads().filter(document => document.payload.fileFormat === 'ifcx');
+  if (ifcx.length === 0) return false;
+  if (target.kind === 'site') return ifcx.some(document => document.payload.siteFileId === target.id);
+  return await openDocumentIdForPath({ getOpenDocumentPayloads: () => ifcx }, target.path, identityFs) !== null;
+}
+
 /** De open documenten zonder het document met deze id (`null`: alle). */
 function allBut(s: Pick<WriteTargetState, 'getOpenDocumentPayloads'>, documentId: string | null): Pick<WriteTargetState, 'getOpenDocumentPayloads'> {
   return documentId === null ? s : { getOpenDocumentPayloads: () => s.getOpenDocumentPayloads().filter(d => d.id !== documentId) };
@@ -280,9 +319,10 @@ async function isOwnLocalFile(
 }
 
 /** Wat de doelcontrole nodig heeft: de open documenten en de flag. */
-export interface WriteTargetState {
+interface WriteTargetState {
   getOpenDocumentPayloads(): readonly { readonly id: string; readonly payload: Pick<DocumentPayload,
-    'foreignSourceMark' | 'ifcSource' | 'siteFileId' | 'siteFileVersion' | 'fileHandle' | 'filePath'> }[];
+    'foreignSourceMark' | 'ifcSource' | 'siteFileId' | 'siteFileVersion' | 'fileHandle' | 'filePath' | 'fileFormat'>
+    & Partial<Pick<DocumentPayload, 'ifcxReferences'>> }[];
   readonly ui: { readonly featureFlags: Readonly<FeatureFlagValues> };
 }
 
@@ -305,7 +345,12 @@ export interface WriteTargetDeps {
    *  gegevens van een ander programma. De schrijfroute vervangt daarna alleen die gelezen versie (`replaceOwnFileBytes`,
    *  fixronde 2 van #1071). Elke andere route (Ctrl+S met een opslagdoel, export, AutoSave, MCP, dev-bridge) geeft dit
    *  niet. Regel 1 en 3 en een onleesbaar doel blijven weigeren. */
-  chosenTarget?: PickedSaveTarget;
+  chosenTarget?: Pick<PickedSaveTarget, 'path' | 'current'>;
+  protectModelTargets?: boolean;
+  ownBomVersion?: OwnBomVersion | null;
+  writesIfcx?: boolean;
+  knownVersion?: boolean;
+  classifyIfcx?: IfcxClassify;
 }
 
 /**
@@ -340,8 +385,53 @@ export async function refusedWriteTarget(
   s: WriteTargetState,
   target: FileRef,
   deps: WriteTargetDeps,
-  ownVersion?: { readonly documentId: string; readonly baseVersion?: string | null; readonly source: IfcSource },
-): Promise<'open-source' | 'open-document' | 'building-model' | 'foreign-content' | 'unreadable-target' | null> {
+  ownVersion?: OwnTargetVersion,
+): Promise<WriteTargetRefusal | null> {
+  const identity = await refusedTargetIdentity(s, target, deps, ownVersion);
+  if (identity !== null && identity !== 'check-content') return identity;
+  if (deps.writesIfcx) {
+    const ifcx = deps.knownVersion ? null : await ifcxTargetRefusal(target, deps.readers(), deps.classifyIfcx);
+    return ifcx === null ? null : ifcx === 'unreadable' ? 'unreadable-target' : 'foreign-content';
+  }
+  return identity === 'check-content' ? refusedTargetContent(target, deps) : identity;
+}
+
+export type WriteTargetRefusal = 'open-source' | 'open-document' | 'building-model' | 'foreign-content' | 'unreadable-target';
+
+function modelRefs(s: WriteTargetState): FileRef[] {
+  return s.getOpenDocumentPayloads().flatMap(({ payload }) => ifcxModelSession(payload.ifcxReferences)?.ref ?? []);
+}
+
+export function isIfcxModelPath(s: WriteTargetState, path: string): boolean {
+  return modelRefs(s).some(ref => ref.kind === 'path' && samePath(ref.path, path));
+}
+
+async function isIfcxModelTarget(s: WriteTargetState, target: FileRef, identityFs: WriteTargetDeps['identityFs']): Promise<boolean> {
+  const refs = modelRefs(s);
+  if (target.kind === 'site') return refs.some(ref => ref.kind === 'site' && ref.id === target.id);
+  if (target.kind === 'handle') {
+    for (const ref of refs) {
+      if (ref.kind === 'handle' && (target.handle === ref.handle || await sameEntry(target.handle, ref.handle))) return true;
+    }
+    return false;
+  }
+  const paths = refs.flatMap(ref => ref.kind === 'path' ? [ref.path] : []);
+  if (!paths.length) return false;
+  if (paths.some(path => samePath(path, target.path))) return true;
+  const fs = await identityFs();
+  for (const path of paths) if (await sameLocalFile(target.path, path, { identityFs: fs })) return true;
+  return false;
+}
+type OwnTargetVersion = { readonly documentId: string; readonly baseVersion?: string | null; readonly source: IfcSource };
+
+export async function refusedTargetIdentity(
+  s: WriteTargetState,
+  target: FileRef,
+  deps: Omit<WriteTargetDeps, 'readers' | 'chosenTarget' | 'protectModelTargets' | 'ownBomVersion' | 'knownVersion' | 'classifyIfcx'>,
+  ownVersion?: OwnTargetVersion,
+): Promise<WriteTargetRefusal | null | 'check-content'> {
+  if (await isIfcxModelTarget(s, target, deps.identityFs)) return 'open-source';
+  if (!deps.writesIfcx && target.kind !== 'handle' && await isOpenIfcxFile(s, target, deps.identityFs)) return 'open-document';
   const own = ownVersion && s.getOpenDocumentPayloads().find(d => d.id === ownVersion.documentId)?.payload;
   const ownSource = !!own && own.ifcSource === ownVersion.source && hasForeignContent(own.ifcSource)
     && ifcForeignContentEnabled(s.ui.featureFlags)
@@ -372,10 +462,23 @@ export async function refusedWriteTarget(
     return 'open-document';
   }
   if (!deps.protectExistingTargets && !flagOn) return null;
-  const refusal = await targetRefusal(target, deps.readers());
+  return 'check-content';
+}
+
+export async function refusedTargetContent(
+  target: FileRef, deps: Pick<WriteTargetDeps, 'readers' | 'chosenTarget' | 'protectModelTargets' | 'ownBomVersion'>,
+): Promise<WriteTargetRefusal | null> {
+  const refusal = await targetRefusal(target, deps.readers(), deps.ownBomVersion ?? null);
   if (refusal === 'unreadable') return 'unreadable-target';
   if (refusal === null) return null;
   const chosen = deps.chosenTarget;
-  if (target.kind === 'path' && chosen?.path === target.path && chosen.current instanceof Uint8Array) return null;
+  if (target.kind === 'path' && chosen?.path === target.path && chosen.current instanceof Uint8Array
+    && !(refusal === 'model' && deps.protectModelTargets)) return null;
   return refusal === 'model' ? 'building-model' : 'foreign-content';
+}
+
+export function exportTargetPermission(
+  source: IfcSource | null | undefined, chosenTarget: Pick<PickedSaveTarget, 'path' | 'current'>,
+): Required<Pick<WriteTargetDeps, 'chosenTarget' | 'protectModelTargets'>> {
+  return { chosenTarget, protectModelTargets: !hasBuildingModel(source) };
 }

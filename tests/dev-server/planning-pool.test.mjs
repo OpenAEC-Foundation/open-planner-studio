@@ -26,7 +26,6 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const script = join(root, 'scripts', 'planning-pool.mjs');
 const SEP = '\x1f';
 
-/** Een plan met kleine scripts in plaats van bundels, zodat niets gebundeld hoeft te worden. */
 function fixture(checks, zones = ['UTC', 'Pacific/Auckland']) {
   const dir = mkdtempSync(join(tmpdir(), 'ops-pool-test-'));
   const lines = [`zones\t${zones.join('\t')}`];
@@ -75,6 +74,52 @@ test('een rode check maakt de run rood, de rest draait door en de uitvoer blijft
   }
 });
 
+test('een check met een top-level await die nooit settlet is rood met exit 13', async () => {
+  const { dir, planPath, expectedPath } = fixture([
+    { id: 'check-hangt.ts', matrix: false, body: 'await new Promise(() => {});\n' },
+  ], ['UTC']);
+  try {
+    const result = await exec(['run', planPath, expectedPath]);
+    assert.equal(result.code, 1);
+    assert.match(result.stdout, /XX {2}check-hangt\.ts: exit 13/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('een gebundelde check zonder voltooiingssignaal is rood, met signaal groen', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ops-pool-test-'));
+  try {
+    const checks = [
+      { id: 'check-met.ts', body: `import { checkVoltooid } from ${JSON.stringify(join(root, 'tests/planning/checkKit.ts'))};\nconsole.log('uitvoer-met');\ncheckVoltooid();\n` },
+      { id: 'check-zonder.ts', body: "console.log('uitvoer-zonder');\n" },
+    ];
+    const esbuild = ['--bundle', '--platform=node', '--format=esm', '--log-level=error',
+      `--inject:${join(root, 'tests/planning/checkKit.ts')}`];
+    const lines = [['esbuild', ...esbuild].join('\t'), 'zones\tUTC'];
+    for (const [i, c] of checks.entries()) {
+      const src = join(dir, `c${i}.ts`);
+      const out = join(dir, `.c${i}.mjs`);
+      writeFileSync(src, c.body);
+      lines.push(['check', c.id, src, out, '0', '', out].join('\t'));
+    }
+    const text = `${lines.join('\n')}\n`;
+    const planPath = join(dir, 'plan');
+    const expectedPath = join(dir, 'expected.txt');
+    writeFileSync(planPath, text);
+    writeFileSync(expectedPath, `${expectedLines(parsePlan(text)).join('\n')}\n`);
+    writeFileSync(join(dir, 'check-durations.json'), '{}');
+    const result = await exec(['run', planPath, expectedPath]);
+    assert.equal(result.code, 1, result.stdout);
+    assert.match(result.stdout, /uitvoer-zonder\nXX {2}check stopte zonder voltooiingssignaal/);
+    assert.match(result.stdout, /XX {2}check-zonder\.ts: exit 1/);
+    assert.doesNotMatch(result.stdout, /XX {2}check-met\.ts/);
+    assert.match(result.stdout, /uitvoer-met/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('elk proces krijgt zijn eigen TMPDIR, zijn zone en de omgeving van zijn regel', async () => {
   const body = `import { tmpdir } from 'node:os';
     import { writeFileSync } from 'node:fs';
@@ -93,7 +138,6 @@ test('elk proces krijgt zijn eigen TMPDIR, zijn zone en de omgeving van zijn reg
         { env: { ...withoutZone, OPS_PLANNING_JOBS: '4' } },
         (error, stdout) => resolve({ code: error?.code ?? 0, stdout }));
     });
-    // Rood alleen in de zone UTC: zo komt de uitvoer van die zone in de log.
     assert.equal(result.code, 1, result.stdout);
     assert.match(result.stdout, /ZONE=UTC EXTRA=geen/);
     assert.match(result.stdout, /ZONE=geen EXTRA=0/);

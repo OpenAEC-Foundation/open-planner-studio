@@ -1,32 +1,30 @@
+import { createRingLog } from './ringLog';
+
 export type LogLevel = 'log' | 'info' | 'warn' | 'error' | 'event';
 
 export interface LogEntry {
   id: number;
-  ts: number;            // Date.now()
+  ts: number;
   level: LogLevel;
-  channel?: string;      // for level='event' or arbitrary tagging
+  channel?: string;
   text: string;
 }
 
 const MAX_ENTRIES = 500;
 
-let buffer: LogEntry[] = [];
 let nextId = 1;
-const listeners = new Set<(entries: LogEntry[]) => void>();
 let initialized = false;
 
-function notify(): void {
-  // Use slice() so subscribers get a stable reference snapshot.
-  const snapshot = buffer.slice();
-  for (const fn of listeners) {
-    try { fn(snapshot); }
-    catch (err) {
-      // Swallow listener errors so one broken consumer can't kill the feed.
-      // Use original console (post-init we'd recurse if patched).
-      originalConsole.error?.('[appLog] listener threw:', err);
-    }
-  }
-}
+const originalConsole = {
+  log: console.log.bind(console),
+  info: console.info.bind(console),
+  warn: console.warn.bind(console),
+  error: console.error.bind(console),
+};
+
+const ring = createRingLog<LogEntry>(MAX_ENTRIES, (err) => {
+  originalConsole.error?.('[appLog] listener threw:', err);
+});
 
 function stringifyArg(arg: unknown): string {
   if (typeof arg === 'string') return arg;
@@ -44,19 +42,8 @@ function formatArgs(args: unknown[]): string {
   return args.map(stringifyArg).join(' ');
 }
 
-// Hold references before patching, so internal logging never recurses.
-const originalConsole = {
-  log: console.log.bind(console),
-  info: console.info.bind(console),
-  warn: console.warn.bind(console),
-  error: console.error.bind(console),
-};
-
 function push(level: LogLevel, channel: string | undefined, text: string): void {
-  const entry: LogEntry = { id: nextId++, ts: Date.now(), level, channel, text };
-  buffer.push(entry);
-  if (buffer.length > MAX_ENTRIES) buffer.splice(0, buffer.length - MAX_ENTRIES);
-  notify();
+  ring.push({ id: nextId++, ts: Date.now(), level, channel, text });
 }
 
 export const appLog = {
@@ -96,16 +83,14 @@ export const appLog = {
   },
 
   subscribe(fn: (entries: LogEntry[]) => void): () => void {
-    listeners.add(fn);
-    return () => { listeners.delete(fn); };
+    return ring.subscribe(fn);
   },
 
   snapshot(): LogEntry[] {
-    return buffer.slice();
+    return ring.snapshot();
   },
 
   clear(): void {
-    buffer = [];
-    notify();
+    ring.clear();
   },
 };

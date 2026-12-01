@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { readIFC } from '@/services/ifc/ifcReader';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -82,3 +83,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  tauri-refresh-evidence: ${checks}/${checks}`);
+checkVoltooid();

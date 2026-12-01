@@ -5,12 +5,12 @@ import type { WorkCalendar } from '@/types/calendar';
 import { dayEndInstant, dayStartInstant, blocksClock, workdayDateOfInstant } from '@/engine/calendar/workdayRules';
 import { calendarForEngine } from '@/utils/effectiveWorkTime';
 import { CalendarEngine } from './CalendarEngine';
+import { cachedCalendarEngine } from './engineCache';
 import { LevelingQueue } from './levelingQueue';
 import { resolveCalendar } from './resolveCalendar';
-import {
+import { 
   parseDate, formatDate, parseInstant, utcDayStart, MS_PER_DAY,
-  formatInstant,
-} from '@/utils/dateUtils';
+  formatInstant, MS_PER_MIN } from '@/utils/dateUtils';
 import {
   durationMinutesOf, elapsedMinutesOf, elapsedMilliseconds, addElapsedMinutes, subtractElapsedMinutes,
   signedElapsedSpan, isZeroDurationMilestone, splitTotalSpanMinutes, splitTotalSpanDays,
@@ -33,8 +33,8 @@ import {
 } from './p6CompletedRouteTrace';
 import { explainOpenXerLoeTargetSpanEligibilityResolved } from './p6OpenLoeTargetSpanTrace';
 import {
-  forwardConstraint, forwardFinishFloor, backwardConstraint, MS_PER_MIN, type RelationDeps,
-  dayTaskRequiredFinish, finishStartLaggedStart, previousBlockEndIfSame,
+  forwardConstraint, forwardFinishFloor, backwardConstraint, type RelationDeps,
+  dayTaskRequiredFinish, finishFinishRequirement, finishStartLaggedStart, previousBlockEndIfSame, relationBoundaryFlags,
 } from './relationMath';
 import { taskCountsInWorkdays, lagCountsInWorkdays } from './conventions/durationMeasure';
 import { isFiniteNumber } from '@/utils/guards';
@@ -76,12 +76,12 @@ export type CpmProjectEndSource =
   | 'completedDisplayWindow'
   | 'useProjectEndDateForFloat';
 
-export type CpmLateFinishSource =
+type CpmLateFinishSource =
   | 'projectEnd'
   | 'successorConstraint'
   | 'completedRemainingWindow';
 
-export type CpmLateStartSource =
+type CpmLateStartSource =
   | 'subDuration'
   | 'subRemainingDuration'
   | 'completedRemainingWindow';
@@ -118,7 +118,7 @@ export interface CPMPlannedFloorTrace {
   boundaryPredecessorTaskCode?: string;
 }
 
-export type TaskDateDriver =
+type TaskDateDriver =
   | { kind: 'relation'; predecessorIds: string[] }
   | { kind: 'constraint' | 'ownStart' | 'plannedStart' | 'projectStart' | 'statusDate' | 'leveling'
     | 'progress' | 'manual' | 'hammock' | 'other' };
@@ -160,12 +160,7 @@ export function engineForTaskCalendar(
   cache: Map<string, CalendarEngine>,
   cal: WorkCalendar,
 ): CalendarEngine {
-  let e = cache.get(cal.id);
-  if (!e) {
-    e = new CalendarEngine(calendarForEngine(cal));
-    cache.set(cal.id, e);
-  }
-  return e;
+  return cachedCalendarEngine(cache, cal.id, () => new CalendarEngine(calendarForEngine(cal)));
 }
 
 export function resolveEffectiveLagDays(seq: Sequence, predTask: Task, hoursPerDay?: number): number {
@@ -314,6 +309,7 @@ export class CPMSolver {
     projectCalendar: WorkCalendar,
     registry: WorkCalendar[] = [],
     options: CPMOptions,
+    private readonly statusFloorAnchors?: Map<string, Date>,
   ) {
     this.tasks = new Map(tasks.map(t => [t.id, t]));
 
@@ -695,7 +691,7 @@ export class CPMSolver {
   }
   private p6PreviousCalendarFinishBoundary(task: Task, start: Date): Date {
     const plannedFinish = parseInstant(task.time.scheduleFinish);
-    const clockMs = (plannedFinish.getUTCHours() * 60 + plannedFinish.getUTCMinutes()) * 60_000;
+    const clockMs = (plannedFinish.getUTCHours() * 60 + plannedFinish.getUTCMinutes()) * MS_PER_MIN;
     return new Date(utcDayStart(start).getTime() - MS_PER_DAY + clockMs);
   }
 
@@ -897,20 +893,119 @@ export class CPMSolver {
     return Math.max(0, totalAxisMinutes - completedAxisMinutes) / perUnit;
   }
 
+  private levelingDelayMinutesUseElapsedTime(task: Task): boolean {
+    return isElapsedTask(task) || task.levelingDelayElapsed === true;
+  }
+
   private shiftByLevelingDelay(eng: CalendarEngine, task: Task, date: Date, sign: 1 | -1): Date {
-    const taskElapsed = isElapsedTask(task);
     if (task.levelingDelayMinutes) {
-      if (taskElapsed || task.levelingDelayElapsed) {
+      if (this.levelingDelayMinutesUseElapsedTime(task)) {
         return addElapsedMinutes(date, sign * task.levelingDelayMinutes);
       }
       return eng.addWorkingMinutesSigned(date, sign * task.levelingDelayMinutes);
     }
     if (task.levelingDelay) {
-      return taskElapsed
+      return isElapsedTask(task)
         ? addElapsedMinutes(date, sign * task.levelingDelay * 24 * 60)
         : eng.addWorkingDaysSigned(date, sign * task.levelingDelay);
     }
     return date;
+  }
+
+  private leveledEarlyStart(eng: CalendarEngine, task: Task, start: Date, hasPredecessors: boolean): Date {
+    if (task.levelingDelay) {
+      const shifted = this.shiftByLevelingDelay(eng, task, start, 1);
+      return isElapsedTask(task) ? shifted : this.snapSuccessorEarlyStart(eng, shifted, task);
+    }
+    if (!hasPredecessors || !task.levelingDelayMinutes) return start;
+    const shifted = this.shiftByLevelingDelay(eng, task, start, 1);
+    if (isElapsedTask(task)) return shifted;
+    return this.levelingDelayMinutesUseElapsedTime(task)
+      ? this.snapOnOrAfter(eng, shifted)
+      : this.snapSuccessorEarlyStart(eng, shifted, task);
+  }
+
+  private leveledFinishConstraint(
+    seq: Sequence,
+    pred: Task, predCal: CalendarEngine, early: { es: Date; ef: Date } | undefined,
+    succ: Task, succCal: CalendarEngine, late: { ls: Date; lf: Date },
+  ): { ls: Date; lf: Date } | undefined {
+    const startFinish = seq.type === 'START_FINISH';
+    const dataDate = this.dataDate;
+    if ((!startFinish && seq.type !== 'FINISH_FINISH') || !early || !dataDate
+      || this.options.schedulingOptions.unstartedIgnoresStatusDate
+      || pred.time.completion !== 0 || pred.time.actualStart || pred.time.actualFinish
+      || (succ.levelingDelay ?? 0) <= 0 || (succ.levelingDelayMinutes ?? 0) <= 0
+      || this.levelingDelayMinutesUseElapsedTime(succ)
+      || !this.seqConstraint.has(seq.id) || succ.time.completion !== 0 || succ.time.actualStart
+      || isZeroDurationMilestone(succ) || (succ.isMilestone && succ.milestoneKind === 'START') || !this.countsInWorkdays(succ)
+      || this.hardPinFinish(pred, predCal)
+      || this.hardPinStart(succ, succCal) || this.hardPinFinish(succ, succCal)
+      || dataDate > late.ls || this.finishFromStart(succCal, dataDate, succ) > late.lf) return undefined;
+
+    const origin = early.es.getTime();
+    const ownStart = !this.predecessors.get(pred.id)?.length;
+    const datesAt = (minutes: number): { es: Date; ef: Date } => {
+      if (minutes === 0) return early;
+      const point = new Date(origin + minutes * MS_PER_MIN);
+      const milestoneAtOwnStart = isZeroDurationMilestone(pred)
+        && (predCal.hasOwnWorkBlocks || taskDurationUnit(pred) === 'hours' || predCal.isWorkDay(point));
+      const acceptsRaw = isElapsedTask(pred) || (ownStart && (milestoneAtOwnStart || this.isExactBandEnd(predCal, point)));
+      const es = acceptsRaw ? point : this.snapOnOrAfter(predCal, point);
+      return es.getTime() === origin ? early : { es, ef: this.finishFromStart(predCal, es, pred) };
+    };
+    const startFits = (bound: Date): boolean => {
+      const shiftedStart = this.leveledEarlyStart(succCal, succ, this.snapSuccessorEarlyStart(succCal, bound, succ), true);
+      const start = shiftedStart < dataDate ? dataDate : shiftedStart;
+      return start <= late.ls && this.finishFromStart(succCal, start, succ) <= late.lf;
+    };
+    const relationCal = this.relationEngineFor(pred);
+    const fits = (dates: { es: Date; ef: Date }): boolean => {
+      if (!startFits(forwardConstraint(this.relDeps, dates, pred, seq, succ, relationCal, succCal))) return false;
+      const finishFloor = forwardFinishFloor(this.relDeps, dates, pred, seq, succ, relationCal, succCal);
+      return !finishFloor || finishFloor <= late.lf;
+    };
+
+    const lagCal = this.relDeps.lagEngine(relationCal, succCal);
+    const flags = relationBoundaryFlags(pred, succ);
+    const requirement = (finish: Date) =>
+      finishFinishRequirement(this.relDeps, finish, pred, seq, succ, lagCal, succCal, flags);
+    const endOfWorkday = (finish: Date) => succCal.measuredWorkdayEnd(succCal.nextWorkInstant(finish));
+    const finishFits = (finish: Date) => startFits(this.startFromFinish(succCal, finish, succ));
+    const originFits = fits(early);
+    const direction = originFits ? 1 : -1;
+    const staysOnSameSide = (from: { es: Date; ef: Date }, through: { es: Date; ef: Date }): boolean => {
+      if (startFinish) return fits(originFits ? through : from) === originFits;
+      const first = requirement(from.ef);
+      const last = requirement(through.ef);
+      if (!originFits && !finishFits(first.finish) && !finishFits(endOfWorkday(first.finish))) return true;
+      if (originFits && finishFits(last.finish) && finishFits(endOfWorkday(last.finish))) return true;
+      if (succCal.prevWorkInstant(first.finish) >= last.raw
+        || succCal.isFinishRangeWithinWorkBand(first.raw, last.raw)) {
+        return finishFits(originFits ? last.finish : first.finish) === originFits;
+      }
+      if (succCal.prevWorkInstant(last.finish) < first.raw) {
+        return finishFits(endOfWorkday(originFits ? last.finish : first.finish)) === originFits;
+      }
+      return false;
+    };
+    const firstChange = (near: number, far: number): number | undefined => {
+      if (near > far) return undefined;
+      const nearDates = datesAt(direction * near);
+      if (fits(nearDates) !== originFits) return near;
+      if (near === far) return undefined;
+      const farDates = datesAt(direction * far);
+      if (staysOnSameSide(originFits ? nearDates : farDates, originFits ? farDates : nearDates)) return undefined;
+      const middle = Math.floor((near + far) / 2);
+      return firstChange(near + 1, middle) ?? firstChange(middle + 1, far);
+    };
+    for (let size = 1; !Number.isNaN(new Date(origin + direction * (size * 2 - 1) * MS_PER_MIN).getTime()); size *= 2) {
+      const change = firstChange(size, size * 2 - 1);
+      if (change === undefined) continue;
+      const { es, ef } = datesAt(originFits ? change - 1 : -change);
+      return { ls: es, lf: ef };
+    }
+    return undefined;
   }
 
   private resolveLagMinutes(seq: Sequence, predTask: Task, predEng: CalendarEngine): number {
@@ -1014,6 +1109,7 @@ export class CPMSolver {
     this.cappedTaskIds = [];
     this.externalLagCalendarFallbackIds.clear();
     this.plannedFloorTraceByTaskId = {};
+    this.statusFloorAnchors?.clear();
     this.backwardFloatTrace = this.options.schedulingOptions?.p6CompletedDataDateWindow === true
       ? { projectEndSource: 'maxEarlyFinish', byTaskId: {} }
       : undefined;
@@ -1116,15 +1212,11 @@ export class CPMSolver {
         queue.pop();
         dirty.delete(rank);
         const id = order[rank];
-        // Deze voorganger-vensters zijn forward-invoer voor opvolgers. Wis alleen de opnieuw
-        // berekende taak; de vensters van onaangeraakte voorgangers blijven geldig.
         this.completedOutOfSequenceEs.delete(id);
         this.completedOutOfSequenceRelation.delete(id);
         this.completedPhysicalPoints.delete(id);
         for (const seq of this.predecessors.get(id) ?? []) this.seqConstraint.delete(seq.id);
         this.forwardPass([id], results, projectStart);
-        // Ook bij gelijke ES/EF doorgeven: een voltooid P6-venster kan veranderen zonder dat de
-        // actuals veranderen. Dezelfde forward-logica bepaalt de relatiegrens voor de opvolger.
         for (const seq of this.successors.get(id) ?? []) markChanged(seq.successorId);
       }
       return results.get(taskId);
@@ -1320,6 +1412,7 @@ export class CPMSolver {
   ): Map<string, { es: Date; ef: Date }> {
     const drivers = this.dateDrivers;
     for (const taskId of order) {
+      this.statusFloorAnchors?.delete(taskId);
       const task = this.tasks.get(taskId)!;
       const cal = this.calendarFor(task);
       const preds = this.predecessors.get(taskId) || [];
@@ -1522,20 +1615,7 @@ export class CPMSolver {
       }
 
       const undelayedEarlyStart = earlyStart;
-      if (task.levelingDelay) {
-        earlyStart = this.shiftByLevelingDelay(cal, task, earlyStart, 1);
-        if (!isElapsedTask(task)) {
-          earlyStart = this.snapSuccessorEarlyStart(cal, earlyStart, task);
-        }
-      } else if (!noPreds && task.levelingDelayMinutes) {
-        earlyStart = this.shiftByLevelingDelay(cal, task, earlyStart, 1);
-        const taskElapsedForSnap = isElapsedTask(task);
-        if (!taskElapsedForSnap && task.levelingDelayElapsed) {
-          earlyStart = this.snapOnOrAfter(cal, earlyStart);
-        } else if (!taskElapsedForSnap) {
-          earlyStart = this.snapSuccessorEarlyStart(cal, earlyStart, task);
-        }
-      }
+      earlyStart = this.leveledEarlyStart(cal, task, earlyStart, !noPreds);
       if (earlyStart.getTime() !== undelayedEarlyStart.getTime()) driver = DRIVER.leveling;
 
       const dataDate = this.dataDate;
@@ -1662,6 +1742,7 @@ export class CPMSolver {
           dataDate && t.completion === 0 && earlyStart < dataDate
           && !this.options.schedulingOptions?.unstartedIgnoresStatusDate
         ) {
+          this.statusFloorAnchors?.set(taskId, undelayedEarlyStart);
           earlyStart = dataDate;
           driver = DRIVER.statusDate;
         }
@@ -2496,6 +2577,7 @@ export class CPMSolver {
       const predCal = this.calendarFor(task);
       let lateFinish = this.usesLastProjectDayStart(task, taskId, earlyDates.get(taskId)?.es)
         ? this.lastProjectDayStart(predCal, projectEnd, projectEndOpensDay) : projectEnd;
+      let leveledLateStart: Date | undefined;
       let lateFinishSource: CpmLateFinishSource = 'projectEnd';
       for (const seq of succs) {
         const succResult = results.get(seq.successorId);
@@ -2511,24 +2593,30 @@ export class CPMSolver {
         if (this.progressOverrideIgnoresRelation(task, succTask)) continue;
         if (succTask.isHammock) continue;
         const succCal = this.calendarFor(succTask);
-        const delayShiftedSuccResult = {
-          ls: this.shiftByLevelingDelay(succCal, succTask, succResult.ls, -1),
-          lf: this.shiftByLevelingDelay(succCal, succTask, succResult.lf, -1),
-        };
         const lateLagEng = this.relDeps.lagEngine(predCal, succCal);
         if (this.options.schedulingOptions?.startToStartLagFrom === 'actualStart'
           && this.dataDate !== null && this.inProgressStartLag(task, seq, lateLagEng)) continue;
         const lateSeq = this.inProgressStartLagSeq(task, seq, lateLagEng);
         const remainingTask = seq.type === 'START_START'
           ? this.remainingDurationTaskForStartRelation(task, predCal) : task;
-        const constraintDate = backwardConstraint(
-          this.relDeps, delayShiftedSuccResult, lateSeq, remainingTask, succTask, predCal, succCal,
+        const leveled = this.leveledFinishConstraint(
+          seq, task, predCal, earlyDates.get(taskId), succTask, succCal, succResult,
+        );
+        const constraintDate = leveled?.lf ?? backwardConstraint(
+          this.relDeps, {
+            ls: this.shiftByLevelingDelay(succCal, succTask, succResult.ls, -1),
+            lf: this.shiftByLevelingDelay(succCal, succTask, succResult.lf, -1),
+          }, lateSeq, remainingTask, succTask, predCal, succCal,
           this.p6ZeroDurationUsesFinishBoundary(succTask, succCal),
           this.finishFinishAtStartMilestoneLateFinish(seq, succTask, predCal, succCal),
         );
         if (constraintDate < lateFinish) {
           lateFinish = constraintDate;
+          leveledLateStart = leveled?.ls;
           lateFinishSource = 'successorConstraint';
+        } else if (constraintDate.getTime() === lateFinish.getTime() && leveled
+          && (!leveledLateStart || leveled.ls < leveledLateStart)) {
+          leveledLateStart = leveled.ls;
         }
       }
 
@@ -2546,7 +2634,9 @@ export class CPMSolver {
 
       const computedLateStart = useP6RemainingProgress
         ? this.subRemainingDuration(predCal, lateFinish, task)
-        : this.subDuration(predCal, lateFinish, task, earlyDates.get(taskId)?.es ?? null);
+        : leveledLateStart && lateFinish.getTime() === successorBound.getTime()
+          ? leveledLateStart
+          : this.subDuration(predCal, lateFinish, task, earlyDates.get(taskId)?.es ?? null);
       let lateStart = preserveActualDates && task.time.actualStart && task.time.completion < 1
           && this.options.schedulingOptions?.p6UseRemainingStartForProgress !== true
         ? new Date(earlyDates.get(taskId)!.es.getTime())

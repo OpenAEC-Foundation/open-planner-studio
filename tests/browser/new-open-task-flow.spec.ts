@@ -171,6 +171,59 @@ test('document-plus kiest eerst nieuw of bestaand; annuleren verandert geen docu
   expect(afterDrop.activeDocumentId).not.toBe(beforeDrop.activeDocumentId);
   expect(afterDrop.tasks.length).toBeGreaterThan(0);
   await expect(page.locator('[data-ops-tabstrip]')).toContainText('gesleept');
+
+  await page.evaluate(async (text) => {
+    window.__OPS__!.store.setState((s) => { s.ui.featureFlags = { ...s.ui.featureFlags, ifcForeignContent: true }; });
+    const root = await navigator.storage.getDirectory();
+    const handle = await root.getFileHandle('kantoor.ifc', { create: true });
+    const writable = await handle.createWritable();
+    await writable.write(text);
+    await writable.close();
+    Object.defineProperty(document, 'featurePolicy', { configurable: true, value: undefined });
+    Object.defineProperty(window, 'showOpenFilePicker', {
+      configurable: true, writable: true,
+      value: async () => [await (await navigator.storage.getDirectory()).getFileHandle('kantoor.ifc')],
+    });
+  }, planning);
+  const openButton = page.locator('button.ribbon-btn').filter({ hasText: /^(Open|Openen)$/ });
+  const tabs = page.locator('[data-ops-tabstrip] [role="tab"]');
+  const tabsBefore = await tabs.count();
+  await openButton.click();
+  await expect(tabs).toHaveCount(tabsBefore + 1);
+  const kantoor = page.locator('[data-ops-tabstrip] [role="tab"]', { hasText: 'kantoor' });
+  await expect(kantoor).toHaveAttribute('aria-selected', 'true');
+  await page.evaluate(() => window.__OPS__!.store.getState().addTask({ name: 'Onopgeslagen in kantoor', manuallyScheduled: true }));
+  const kantoorWork = await page.evaluate(() => window.__OPS__!.store.getState().tasks.map(t => t.name));
+  await page.locator('[data-ops-tabstrip] [role="tab"]', { hasText: 'gesleept' }).click();
+  await expect(kantoor).toHaveAttribute('aria-selected', 'false');
+  await openButton.click();
+  await expect(kantoor).toHaveAttribute('aria-selected', 'true');
+  await expect(tabs).toHaveCount(tabsBefore + 1);
+  const strip = page.locator('[data-ops-changed-on-disk]');
+  await expect(strip).toHaveCount(0);
+  expect(await page.evaluate(() => window.__OPS__!.store.getState().tasks.map(t => t.name))).toEqual(kantoorWork);
+  expect(await page.evaluate(() => window.__OPS__!.store.getState().isDirty)).toBe(true);
+
+  await page.evaluate(async (text) => {
+    const handle = await (await navigator.storage.getDirectory()).getFileHandle('kantoor.ifc');
+    const writable = await handle.createWritable();
+    await writable.write(`${text}\n`);
+    await writable.close();
+  }, planning);
+  await page.locator('[data-ops-tabstrip] [role="tab"]', { hasText: 'gesleept' }).click();
+  await openButton.click();
+  await expect(kantoor).toHaveAttribute('aria-selected', 'true');
+  await expect(tabs).toHaveCount(tabsBefore + 1);
+  await expect(strip).toBeVisible();
+  await expect(strip).toContainText('kantoor.ifc was changed outside this tab. This tab still shows the earlier version. Close this tab and open the file again to see the new version.');
+  await expect(strip.locator('button')).toHaveCount(0);
+  await expect(page.locator('.ops-toast', { hasText: 'was changed outside this tab' })).toHaveCount(0);
+  await page.locator('[data-ops-tabstrip] [role="tab"]', { hasText: 'gesleept' }).click();
+  await expect(strip).toHaveCount(0);
+  await kantoor.click();
+  await expect(strip).toBeVisible();
+  expect(await page.evaluate(() => window.__OPS__!.store.getState().tasks.map(t => t.name))).toEqual(kantoorWork);
+  await page.evaluate(() => window.__OPS__!.store.setState((s) => { s.ui.featureFlags = { ...s.ui.featureFlags, ifcForeignContent: false }; }));
 });
 
 test('Taak toevoegen selecteert, onthult en richt de nieuwe taak zonder zoomwijziging', async ({ page, ops: _ops }) => {
@@ -224,4 +277,65 @@ test('Taak toevoegen selecteert, onthult en richt de nieuwe taak zonder zoomwijz
     const t = window.__OPS__!.store.getState().tasks.find(t => t.mandatory);
     return t && [t.isMilestone, t.taskType, t.milestoneKind];
   })).toEqual([true, 'ATTENDANCE', 'FINISH']);
+});
+
+test('Ctrl+S via een handvat uit de bestandskiezer: schrijftoestemming gevraagd, duur gemeten, wijziging staat in het OPFS-bestand', async ({ page, ops: _ops }) => {
+  test.setTimeout(120_000);
+  const model = readFileSync(resolve('tests/fixtures/ifc-foreign/eigen-plus-model.ifc'), 'utf8');
+  await page.evaluate(async (text) => {
+    const store = window.__OPS__!.store;
+    store.getState().setUI({ featureFlags: { ifcForeignContent: true }, foreignChangesQuestion: false });
+    const root = await navigator.storage.getDirectory();
+    const handle = await root.getFileHandle('kiezer.ifc', { create: true });
+    const writable = await handle.createWritable();
+    await writable.write(text);
+    await writable.close();
+    Object.defineProperty(document, 'featurePolicy', { configurable: true, value: undefined });
+    Object.defineProperty(window, 'showOpenFilePicker', {
+      configurable: true, writable: true,
+      value: async () => {
+        const gekozen = await (await navigator.storage.getDirectory()).getFileHandle('kiezer.ifc');
+        (window as unknown as { __gekozenHandvat: FileSystemHandle }).__gekozenHandvat = gekozen;
+        return [gekozen];
+      },
+    });
+  }, model);
+  await page.locator('button.ribbon-btn').filter({ hasText: /^(Open|Openen)$/ }).click();
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().fileHandle?.name ?? null)).toBe('kiezer.ifc');
+
+  await page.evaluate(() => {
+    window.__OPS__!.store.getState().addTask({ name: 'Kiezerwijziging' });
+    const w = window as unknown as {
+      __permissionRequests: { name: string; mode?: string; gekozen: boolean }[];
+      __gekozenHandvat: FileSystemHandle;
+    };
+    w.__permissionRequests = [];
+    const proto = FileSystemHandle.prototype as unknown as {
+      queryPermission: (opts?: FileSystemHandlePermissionDescriptor) => Promise<PermissionState>;
+      requestPermission: (this: FileSystemHandle, opts?: FileSystemHandlePermissionDescriptor) => Promise<PermissionState>;
+    };
+    proto.queryPermission = async () => 'prompt';
+    proto.requestPermission = async function (this: FileSystemHandle, opts?: FileSystemHandlePermissionDescriptor) {
+      const gekozen = await this.isSameEntry(w.__gekozenHandvat);
+      w.__permissionRequests.push({ name: this.name, mode: opts?.mode, gekozen });
+      return gekozen && opts?.mode === 'readwrite' ? 'granted' : 'denied';
+    };
+  });
+  const t0 = Date.now();
+  await page.keyboard.press('Control+s');
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().isDirty)).toBe(false);
+  const duurMs = Date.now() - t0;
+  const requests = await page.evaluate(() => (window as unknown as { __permissionRequests: { name: string; mode?: string; gekozen: boolean }[] }).__permissionRequests);
+  expect(requests.length).toBeGreaterThan(0);
+  expect(requests).toEqual(requests.map(() => ({ name: 'kiezer.ifc', mode: 'readwrite', gekozen: true })));
+  const leesKiezer = () => page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const handle = await root.getFileHandle('kiezer.ifc');
+    const namen: string[] = [];
+    for await (const key of (root as unknown as { keys(): AsyncIterable<string> }).keys()) namen.push(key);
+    return { tekst: new TextDecoder().decode(await (await handle.getFile()).arrayBuffer()), namen };
+  });
+  const saved = await leesKiezer();
+  expect(saved.tekst).toContain('Kiezerwijziging');
+  console.log(`Ctrl+S via kiezer-handvat: ${duurMs} ms, ${requests.length} toestemmingsvraag(en) (${requests.map(r => `${r.name} ${r.mode}`).join(', ')}), OPFS: ${saved.namen.join(', ')}`);
 });

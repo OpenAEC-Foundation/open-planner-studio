@@ -194,9 +194,9 @@ try {
   const dataset = await page.evaluate(() => window.dataset);
   const hashes = new Set([cold, ...samples].map(x=>x.normalizedSha256));
   if (hashes.size !== 1) throw new Error('IFC-pariteit mislukt');
-  const sourceFiles = ['src/hooks/useAutoSave.ts', ...[
+  const sourceFiles = ['src/hooks/useAutoSave.ts', 'src/services/asyncUtil.ts', ...[
     'recoveryDelta.ts', 'recoverySnapshot.ts', 'recoverySnapshotInput.ts',
-    'recoverySnapshot.worker.ts', 'recoverySnapshotSerializer.ts', 'recoveryTickQueue.ts',
+    'recoverySnapshot.worker.ts', 'recoverySnapshotSerializer.ts',
   ].map(name => 'src/services/recovery/' + name)];
   const sourceSha256 = Object.fromEntries(sourceFiles.map(file => [file,
     createHash('sha256').update(readFileSync(join(root, file))).digest('hex')]));

@@ -37,7 +37,7 @@ export function externalLinkDialogDocumentIsCurrent(
   return openedDocumentId === currentDocumentId;
 }
 
-export interface ManualExternalLinkSubmission {
+interface ManualExternalLinkSubmission {
   existing?: ExternalLink;
   direction: Direction;
   relType: RelType;
