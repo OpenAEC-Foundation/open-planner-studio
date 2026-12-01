@@ -380,6 +380,80 @@ await check('een aparte historische bewerker via LastModifyingUser (#1463): een 
   assert.equal(reopened.project.description, 'alleen de omschrijving bewerkt', 'na heropenen staat de bewerking erin');
 });
 
+const OWNING_BEWAARD = LAST_MODIFYING.replace("#9282=IFCOWNERHISTORY(#9279,#9281,$,.MODIFIED.,1794225600,#9279,#9281,1794225600);",
+  "#9282=IFCOWNERHISTORY(#9279,#5,$,.MODIFIED.,1794225600,#9279,#9281,1794225600);");
+const OWNING_BEWAARD_01 = OWNING_BEWAARD.replace("#5=IFCAPPLICATION(#4,'0.2','Open Planner Studio','OPS');",
+  "#5=IFCAPPLICATION(#4,'0.1','Open Planner Studio','OPS');");
+
+await check('OwningApplication naar de bewaarde #5 (beide apps 0.2): een description-save houdt de eigenaar, stabiel over heropenen en opnieuw opslaan', async () => {
+  const opened = await openInStore(encode(OWNING_BEWAARD));
+  const source = opened.store.getState().ifcSource!;
+  const index = scanForeignStep(source.bytes);
+  assert.equal(index.refAt(index.chunkOf('9282'), 1), index.chunkOf('5'), '#9282 noemt #5 als OwningApplication');
+  assert.equal(index.refAt(index.chunkOf('9282'), 6), index.chunkOf('9281'), '#9282 noemt #9281 als LastModifyingApplication');
+  opened.store.getState().setProject({ description: 'eigenaar #5' });
+  const prepared = await save(opened);
+  writeIfcPair('oud-dubbel-owning-5', 'bron', source.bytes, prepared.bytes);
+  assert.equal(lineOf(prepared.bytes, 5), lineOf(source.bytes, 5), 'de bewaarde #5 staat er byte-gelijk, ongewijzigd');
+  assert.equal(lineOf(prepared.bytes, 9282), lineOf(source.bytes, 9282), '#9282 is byte-gelijk aan de bron, OwningApplication blijft #5');
+  assert.match(lineOf(prepared.bytes, 9282)!, /^#9282=IFCOWNERHISTORY\(#\d+,#5,/, 'OwningApplication van #9282 is #5');
+  assert.equal(opsAppLines(prepared.bytes).length, 2, 'alleen #5 en #9281 staan erin, geen gegenereerde applicatie');
+  assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+  const reopened = await openForeign(prepared.bytes);
+  assert.equal(reopened.project.description, 'eigenaar #5', 'na heropenen staat de bewerking erin');
+  opened.store.setState(s => { s.ifcSource = castDraft(prepared.source); });
+  opened.store.getState().setProject({ description: 'eigenaar #5 opnieuw' });
+  const again = await save(opened);
+  assert.equal(lineOf(again.bytes, 9282), lineOf(prepared.bytes, 9282), 'na heropenen en opnieuw opslaan wijst OwningApplication nog steeds naar #5');
+  assert.deepEqual(mergeProblems(prepared.bytes, again.bytes), []);
+  const reopened2 = await openForeign(again.bytes);
+  assert.equal(reopened2.project.description, 'eigenaar #5 opnieuw', 'de tweede bewerking leest terug');
+});
+
+await check('OwningApplication naar de bewaarde #5 op 0.1: de opslag wordt geweigerd in plaats van de eigenaar stil naar 0.2 te herschrijven', async () => {
+  const opened = await openInStore(encode(OWNING_BEWAARD_01));
+  const source = opened.store.getState().ifcSource!;
+  const index = scanForeignStep(source.bytes);
+  assert.equal(index.application(index.chunkOf('5'))?.version, '0.1', '#5 is de 0.1-applicatie');
+  assert.equal(index.refAt(index.chunkOf('9282'), 1), index.chunkOf('5'), '#9282 noemt #5 als OwningApplication');
+  assert(index.literalText(index.chunkOf('9282')), 'de lezer leest tekst onder #9282 letterlijk');
+  opened.store.getState().setProject({ description: 'eigenaar #5 op 0.1' });
+  await assert.rejects(save(opened), MergeNeedsPhase2Error, 'een history met een letterlijke 0.1-eigenaar kan niet meegevoerd worden zonder de tekstcodering te breken');
+  assert.equal(lineOf(source.bytes, 5), '#5=IFCAPPLICATION(#4,\'0.1\',\'Open Planner Studio\',\'OPS\');', 'de bron is ongemoeid');
+});
+
+const PLANNING_01 = LAST_MODIFYING.replace("#9281=IFCAPPLICATION(#9280,'0.2','Open Planner Studio','OPS');",
+  "#9281=IFCAPPLICATION(#9280,'0.1','Open Planner Studio','OPS');");
+
+await check('OPS 0.1 als owning én last-modifying: een description-save lukt en de letterlijke tekst leest identiek terug', async () => {
+  const opened = await openInStore(encode(PLANNING_01));
+  const source = opened.store.getState().ifcSource!;
+  const index = scanForeignStep(source.bytes);
+  assert.equal(index.application(index.chunkOf('9281'))?.version, '0.1', '#9281 is de 0.1-applicatie');
+  assert.equal(index.refAt(index.chunkOf('9282'), 1), index.chunkOf('9281'), '#9282 noemt #9281 als OwningApplication');
+  assert.equal(index.refAt(index.chunkOf('9282'), 6), index.chunkOf('9281'), '#9282 noemt #9281 als LastModifyingApplication');
+  assert(index.literalText(index.chunkOf('9282')), 'de lezer leest tekst onder #9282 letterlijk');
+  const crew = opened.store.getState().resources.find(r => r.name === 'Masonry crew')!;
+  assert(crew.description.includes('\\X2\\2014\\X0\\'), 'de resource-omschrijving bevat een letterlijke backslash-reeks');
+  const tekst = crew.description;
+  opened.store.getState().setProject({ description: 'legacy 0.1 opslag' });
+  const prepared = await save(opened);
+  writeIfcPair('oud-dubbel-planning-0.1', 'bron', source.bytes, prepared.bytes);
+  assert.equal(lineOf(prepared.bytes, 5), lineOf(source.bytes, 5), 'de bewaarde #5 staat er byte-gelijk');
+  assert(opsAppLines(prepared.bytes).every(l => !l.includes(`'0.1'`)), 'geen 0.1-applicatie in de uitvoer: de geschreven stukken hangen aan de huidige applicatie');
+  assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+  const reopened = await openForeign(prepared.bytes);
+  assert.equal(reopened.project.description, 'legacy 0.1 opslag', 'na heropenen staat de bewerking erin');
+  assert.equal(reopened.resources.find(r => r.name === 'Masonry crew')?.description, tekst, 'de resource-tekst leest identiek terug');
+  opened.store.setState(s => { s.ifcSource = castDraft(prepared.source); });
+  opened.store.getState().setProject({ description: 'legacy 0.1 opslag twee' });
+  const again = await save(opened);
+  assert.deepEqual(mergeProblems(prepared.bytes, again.bytes), []);
+  const reopened2 = await openForeign(again.bytes);
+  assert.equal(reopened2.project.description, 'legacy 0.1 opslag twee', 'de tweede bewerking leest terug');
+  assert.equal(reopened2.resources.find(r => r.name === 'Masonry crew')?.description, tekst, 'de tekst is stabiel over twee opslagronden');
+});
+
 await check('een verweesde OPS-applicatie in het model wordt niet hergebruikt', async () => {
   const opened = await openInStore(encode(withLines(text('tests/fixtures/ifc-foreign/model-ifc4.ifc'), [
     "#9300=IFCORGANIZATION($,'OpenAEC Foundation',$,$,$);",

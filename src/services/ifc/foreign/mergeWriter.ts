@@ -406,7 +406,8 @@ export function mergeIdPlan(index: StepIndex, cls: Classification, stepIds: Read
       || histArgs[4].trim() !== '$'
       || /^#\d+$/.test(histArgs[5].trim())
       || /^#\d+$/.test(histArgs[6].trim()));
-  if (planHistory >= 0 && index.isEntity(planHistory) && index.type(planHistory) === 'IFCOWNERHISTORY' && isP(planHistory) && recordsChange) {
+  if (planHistory >= 0 && index.isEntity(planHistory) && index.type(planHistory) === 'IFCOWNERHISTORY' && isP(planHistory) && recordsChange
+    && !index.literalText(planHistory)) {
     carriedHistory = planHistory;
     const chain: number[] = [];
     const seen = new Set<number>();
@@ -424,7 +425,8 @@ export function mergeIdPlan(index: StepIndex, cls: Classification, stepIds: Read
       for (let k = 0; k < index.argCount(c); k++) for (const t of index.refsAt(c, k)) walkCovered(t);
     };
     walkCovered(index.refAt(planHistory, 0));
-    walkCovered(index.refAt(planHistory, 1));
+    const owningApp = index.refAt(planHistory, 1);
+    if (appDuplicate && owningApp === appDuplicate.duplicate) walkCovered(owningApp);
     for (const c of chain) {
       reserved.add(sid(c));
       if (c !== planHistory && !covered.has(c)) historyExtras.push(c);
@@ -612,6 +614,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       const appId = plan.appSourceId ?? written.idMap.get('_app');
       const appLineId = plan.appSourceId !== undefined ? undefined : written.idMap.get('_app');
       const appOrgId = plan.appSourceId !== undefined ? undefined : written.idMap.get('_apporg');
+      const appDuplicate = ids.appDuplicate;
       const covered = new Map<number, number>();
       const seenCovered = new Set<number>();
       const mapCovered = (c: number, byType: ReadonlyMap<string, number | undefined>): void => {
@@ -621,10 +624,6 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
         if (id !== undefined) covered.set(c, id);
         for (let k = 0; k < index.argCount(c); k++) for (const t of index.refsAt(c, k)) mapCovered(t, byType);
       };
-      mapCovered(index.refAt(carriedHistoryChunk, 0),
-        new Map([['IFCPERSONANDORGANIZATION', personOrgId], ['IFCPERSON', personId], ['IFCORGANIZATION', orgId]]));
-      mapCovered(index.refAt(carriedHistoryChunk, 1),
-        new Map([['IFCAPPLICATION', appId], ['IFCORGANIZATION', appOrgId]]));
       const extraIds = new Map<number, number>();
       for (const c of ids.historyExtras ?? []) extraIds.set(c, sid(c));
       const outRef = (token: string): string => {
@@ -639,10 +638,17 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       const srcArgs = index.argTokens(carriedHistoryChunk) ?? [];
       const ownerLine = byId.get(written.idMap.get('_owner') ?? -1);
       const pao = index.refAt(carriedHistoryChunk, 0);
+      const owningApp = index.refAt(carriedHistoryChunk, 1);
+      const duplicateOwnership = appDuplicate !== undefined && owningApp === appDuplicate.duplicate;
+      mapCovered(pao,
+        new Map([['IFCPERSONANDORGANIZATION', personOrgId], ['IFCPERSON', personId], ['IFCORGANIZATION', orgId]]));
+      if (duplicateOwnership) {
+        mapCovered(owningApp, new Map([['IFCAPPLICATION', appId], ['IFCORGANIZATION', appOrgId]]));
+      }
       if (ownerLine && srcArgs.length > 0 && srcArgs.length === ownerLine.args.length) {
         const args = srcArgs.map(outRef);
         if (pao >= 0 && covered.has(pao)) args[0] = `#${covered.get(pao)}`;
-        if (appId !== undefined) args[1] = `#${appId}`;
+        if (duplicateOwnership) args[1] = `#${sid(appDuplicate.retained)}`;
         setArgs(ownerLine, args);
       }
       for (const [srcChunk, outId] of covered) {
