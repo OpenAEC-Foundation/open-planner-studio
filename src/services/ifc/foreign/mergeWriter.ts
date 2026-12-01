@@ -40,6 +40,7 @@
  */
 import { ifcGuid, ifcObjectSeed, writeIFCWithChoices, writeIfcMergeLines, type SourceTaskTime, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
 import { ACTIVITY_CODE_ID_SUFFIX, OPS_APP_VERSION, PSET, ifcStr } from '../ifcPsets';
+import { stepStringEnd } from '../stepLexical';
 import { decodeStepText } from '../stepText';
 import { workCalendarSlots } from '../ifcWorkControlSlots';
 import { relationRoles, slotTableNamed, slotTableOf } from '../ifcSlotTables';
@@ -549,7 +550,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     // ── 3. De writer ──
     // Wat de planner niet wijzigde, in de vorm van de bron (fixronde 7, `SourceTaskTime`).
     const formPlan = sourceFormPlan(plan, pristine, input, index, source.stepIds);
-    const written = writeIfcMergeLines(withOrphanRowGuids(input, rowGuid), { ...formPlan, rawOrphanTaskGuids: pristine.baselineRawOrphanTaskGuids }, writtenAt);
+    const written = writeIfcMergeLines(withOrphanRowGuids(input, rowGuid), formPlan, writtenAt);
     const lines = written.lines.map(parseLine);
     const byId = new Map<number, OwnLine>();
     for (const line of lines) {
@@ -1384,7 +1385,7 @@ export function openedOwnGroups(index: StepIndex, cls: Classification, plan: Wri
   const rowGuid = assumedRowGuid(pristine);
   const trees = (d: WriteIFCInput) => {
     const formPlan = sourceFormPlan(plan, pristine, d, index, stepIds);
-    const lines = writeIfcMergeLines(withOrphanRowGuids(d, rowGuid), { ...formPlan, rawOrphanTaskGuids: pristine.baselineRawOrphanTaskGuids }, writtenAt).lines
+    const lines = writeIfcMergeLines(withOrphanRowGuids(d, rowGuid), formPlan, writtenAt).lines
       .map(text => parseOutLine(text)).filter((l): l is OutLine => l !== undefined);
     return ownGroupTrees(linesView(lines, source.typeOf));
   };
@@ -1408,6 +1409,7 @@ function sourceFormPlan(plan: WriterMergeIds, pristine: WriteIFCInput, domain: W
     ...plan, sourceTaskTimes: sourceTaskTimes(pristine, domain, index, stepIds), sourceDayLagIds: sourceDayLagIds(pristine, domain, index, stepIds),
     sourceBandCalendarIds: sourceBandCalendarIds(pristine, domain, index, stepIds),
     sourceBaselineHeadGuids: legacyBaselineHeadGuids(domain, plan.baselineHeads),
+    rawOrphanTaskGuids: pristine.baselineRawOrphanTaskGuids,
   };
 }
 
@@ -1516,9 +1518,8 @@ function refsInText(text: string): number[] {
   while (i < text.length) {
     const c = text.charCodeAt(i);
     if (c === QUOTE) {
-      i++;
-      while (i < text.length && !(text.charCodeAt(i) === QUOTE && text.charCodeAt(i + 1) !== QUOTE)) i += text.charCodeAt(i) === QUOTE ? 2 : 1;
-      i++;
+      const close = stepStringEnd(text, i);
+      i = close < 0 ? text.length : close + 1;
       continue;
     }
     if (c === HASH) {

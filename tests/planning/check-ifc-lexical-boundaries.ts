@@ -7,6 +7,7 @@ import { payloadFromImport } from '@/state/documentContract';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { IfcForeignOpenError, readIfcBytes } from '@/services/ifc/foreign/ifcBytesRoute';
 import { scanStep, splitStepArgs } from '@/services/ifc/foreign/stepScanner';
+import { pieceRefs, renumberedPiece } from '@/services/ifc/foreign/foreignReferences';
 import { oudeKop } from './ifcOudeKop';
 import { scanTargetBytes, scanTargetSource } from '@/services/ifc/foreign/targetModelScan';
 import { checkVoltooid } from './checkKit';
@@ -70,14 +71,20 @@ for (const [raw, expected] of [
     assert.deepEqual(opened.tasks.map(t => t.name), want);
     const index = scanStep(bytes);
     const task = opened.tasks.find(t => t.name === expected)!;
-    const chunk = index.chunkOf(String(opened.ifcSource.stepIds[task.id]));
+    const chunk = index.chunkOf(String(opened.ifcSource.stepIds[`task:${task.id}`]));
     assert.equal(index.argTokens(chunk)?.[2], `'${raw}'`);
     assert.equal(index.tokenText(chunk, index.argTokens(chunk)?.[2]), expected);
+    assert.equal(index.chunkOf('99999'), -1);
   });
   await check(`shiftliteral ${raw}: doelcontrole`, () => assert.equal(scanTargetBytes(enc.encode(input)), 'no-model'));
 }
 await check('shiftapostrof en komma blijven in één argument', () => {
   assert.deepEqual(splitStepArgs("'a\\S\\',b',42"), ["'a\\S\\',b'", '42']);
+});
+await check('shiftapostrof houdt tekst buiten de echte verwijzingen', () => {
+  const piece = enc.encode("#1=IFCUNKNOWN('a\\S\\',#99,b',#42);");
+  assert.deepEqual(pieceRefs(piece), [42]);
+  assert.equal(new TextDecoder().decode(renumberedPiece(piece, 2, id => id + 1)), "#2=IFCUNKNOWN('a\\S\\',#99,b',#43);");
 });
 // De planningparser leest de eerste datasectie: een applicatie in een latere sectie mag haar tekst niet omduiden.
 await check('tekstversie uit latere DATA verandert de eerste planning niet', () => {
@@ -104,6 +111,13 @@ for (const [label, text, want] of [
     await check(`${label}, bytes=${bytesRoute}: openen en opslaan/heropenen`, async () => {
       const opened = bytesRoute ? await readIfcBytes(enc.encode(text), {}, { createWorker: () => null }) : readIFC(text);
       assert.deepEqual(opened.tasks.map(t => t.name), want);
+      if (bytesRoute && label === 'oud letterlijk pad') {
+        assert.ok(opened.ifcSource);
+        const index = scanStep(enc.encode(text));
+        const task = opened.tasks.find(t => t.name === 'Pad C:\\S\\')!;
+        const chunk = index.chunkOf(String(opened.ifcSource.stepIds[`task:${task.id}`]));
+        assert.equal(index.argTokens(chunk)?.[2], "'Pad C:\\S\\'");
+      }
       const saved = writeIFC(buildWriteIFCInput(payloadFromImport(opened, null), 'planOnly'));
       const reopened = bytesRoute ? await readIfcBytes(enc.encode(saved), {}, { createWorker: () => null }) : readIFC(saved);
       assert.deepEqual(reopened.tasks.map(t => t.name), want);

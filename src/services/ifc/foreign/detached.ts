@@ -301,7 +301,10 @@ export function detachedAfterWrite(input: DetachedAfterWrite): Detached | undefi
   for (const [key, piece] of input.previous?.pieces ?? []) {
     const at = input.placed.get(key);
     if (restorable.get(key)?.complete && at !== undefined) continue;
-    pieces.set(key, { ...piece, at });
+    pieces.set(key, {
+      bytes: piece.bytes, objects: piece.objects, ...(piece.literalQuotes ? { literalQuotes: true } : {}),
+      ...(at !== undefined ? { at } : {}),
+    });
   }
   const known = new Set<number>();
   for (const [key, piece] of input.previous?.pieces ?? []) {
@@ -316,7 +319,10 @@ export function detachedAfterWrite(input: DetachedAfterWrite): Detached | undefi
       const seed = input.objectOf(ref);
       if (seed !== undefined) objects.set(ref, seed);
     }
-    pieces.set(change.id, { bytes: change.oldBytes, objects, literalQuotes: input.literalQuotes, ...(change.kind === 'gewijzigd' ? { at: change.id } : {}) });
+    pieces.set(change.id, {
+      bytes: change.oldBytes, objects, ...(input.literalQuotes ? { literalQuotes: true } : {}),
+      ...(change.kind === 'gewijzigd' ? { at: change.id } : {}),
+    });
   }
   const objects = new Map<string, DetachedObject>();
   for (const [seed, object] of input.previous?.objects ?? []) if (!input.present(seed)) objects.set(seed, object);

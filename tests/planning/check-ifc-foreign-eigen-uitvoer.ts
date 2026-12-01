@@ -732,7 +732,7 @@ function hasKey(x: unknown, key: string, seen = new Set<object>()): boolean {
       // taak en een baseline erbij schrijft. Die geeft `TaskGuids` een nieuwe sleutel, dus daar schrijft de writer de kaart
       // zelf, en zet (b) haar niet terug: alleen daar ziet de proef een eigen afleiding van de merge (een baseline alleen
       // geeft dezelfde kaart, en dan zet (b) de bronwaarde terug). Zonder sleutel: de uitkomst wordt hier alleen gemeten.
-      const { o } = await edited(`één afleiding ${label}: ${what}`, source, change, raw);
+      const { o, d, opened } = await edited(`één afleiding ${label}: ${what}`, source, change, raw);
       if (!o.ok) { console.log(`ÉÉN AFLEIDING ${label}: ${what}: ${o.kinds.join(',')}: ${o.detail.slice(0, 200)}`); continue; }
       const guids = json(o.bytes, 'TaskGuids') as Record<string, unknown>;
       ok(`één afleiding ${label}: ${what}: de naam van het veld staat niet in het bestand`, !latin1(o.bytes).includes('baselineOrphanGuids'));
@@ -740,6 +740,12 @@ function hasKey(x: unknown, key: string, seen = new Set<object>()): boolean {
       if (raw || removed in guids) ok(`één afleiding ${label}: ${what}: de merge schrijft wat de lezer aannam`, guids[removed] === fromReader,
         `${JSON.stringify(fromReader)} → ${removed in guids ? JSON.stringify(guids[removed]) : '(geen sleutel)'}`);
       ok(`één afleiding ${label}: ${what}: de lezer van de uitvoer neemt hetzelfde aan`, (await assumed(o.bytes)) === fromReader);
+      if (expected === false && what === 'een taak en een baseline erbij') {
+        await counterProof({
+          bytes: o.bytes, input: d, source: opened.ifcSource!,
+          own: { stepIds: o.next.stepIds, writtenAt: new Date(BASE), skip: new Set(o.restored?.skip), slots: o.restored?.slots ?? [] },
+        }, 'ruwe weesrijwaarde gewijzigd', alterJson('TaskGuids', value => { value[removed] = true; }), true);
+      }
     }
   }
 }
