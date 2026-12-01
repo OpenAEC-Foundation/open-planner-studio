@@ -395,7 +395,7 @@ export function computeHistogramReport(input: HistogramInput): HistogramReport {
   const perAssignment: AssignDaily[] = [];
   const costIds = costResourceIds(resources);
   const contourOf = contourLookup(contourSiblings(assignments, costIds));
-  const placedOf = taskPlacementCache(engineForTask, input.schedulingOptions);
+  const placedOf = taskPlacementCache(input.schedulingOptions);
   let firstLoadDay: string | undefined;
   let lastLoadDay: string | undefined;
   for (const a of assignments) {
@@ -403,7 +403,7 @@ export function computeHistogramReport(input: HistogramInput): HistogramReport {
     const task = taskById.get(a.taskId);
     if (!task || task.isMilestone || isSummaryTask(task)) continue;
     const taskEngine = engineForTask(task);
-    const { isos: workDayIsos, units: dist } = assignmentDaily(task, a, taskEngine, contourOf(task, a), placedOf(task));
+    const { isos: workDayIsos, units: dist } = assignmentDaily(task, a, taskEngine, contourOf(task, a), placedOf(task, taskEngine));
     if (dist.length === 0) continue;
     const daily = new Map<string, number>();
     for (let i = 0; i < dist.length && i < workDayIsos.length; i++) {
