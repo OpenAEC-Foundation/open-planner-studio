@@ -373,12 +373,24 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
   expect(await saved()).toMatchObject({ paperSize: 'A1', columns: ['task.name'], tableReports: { nearCriticalDays: 13 } });
   await page.locator('[data-rs-segmented="orientation"] [data-rs-value="portrait"]').click();
   await expect.poll(async () => (await saved()).orientation).toBe('portrait');
-  await page.locator('#rs-paper-size').click();
+  const paperPicker = page.locator('#rs-paper-size');
+  await expect(paperPicker).toHaveAccessibleName(/^(Paper|Papier)$/);
+  await expect(paperPicker).toHaveAccessibleDescription('A1');
+  await paperPicker.click();
   await expect(page.locator('.ops-select__group')).toHaveText([/^ISO A$/i, /^ISO B$/i, /ANSI/i, /ARCH/i]);
   await expect(page.locator('[role="option"][data-value="Letter"]')).toContainText(/8[.,]5 × 11 in/);
+  await expect(page.getByRole('option', { name: 'Letter', exact: true })).toHaveAccessibleDescription(/^8[.,]5 × 11 in(ch)?$/);
   await page.locator('[role="option"][data-value="ARCH-D"]').click();
   await expect.poll(async () => (await saved()).paperSize).toBe('ARCH-D');
-  await expect(page.locator('#rs-paper-size')).toContainText('Arch D');
+  await expect(paperPicker).toContainText('Arch D');
+  await expect(paperPicker).toHaveAccessibleName(/^(Paper|Papier)$/);
+  await expect(paperPicker).toHaveAccessibleDescription('Arch D');
+  await expect.poll(async () => {
+    const box = (await page.locator('[data-preview-page="0"]').boundingBox())!;
+    return box.height / box.width;
+  }).toBeCloseTo(36 / 24, 2);
+  const archPdf = await PDFDocument.load(await exportStudioPdf(page, /^Rapportstudio-.+\.pdf$/));
+  expect(archPdf.getPages().map(p => [p.getWidth(), p.getHeight()])).toEqual(archPdf.getPages().map(() => [1728, 2592]));
   await refreshStored({ paperSize: 'A0' });
   await expect(page.locator('#rs-paper-size')).toHaveAttribute('data-value', 'A3');
   await pickPaper(page, 'A1');

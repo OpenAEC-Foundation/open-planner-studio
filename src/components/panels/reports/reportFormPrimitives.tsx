@@ -193,6 +193,7 @@ export function PaperSizeSelect({ id, className, value, onChange, ariaLabel }: {
       id={id}
       className={className}
       aria-label={ariaLabel ?? t('paper')}
+      describeValue
       value={value}
       onChange={v => { if (isPaperSize(v)) onChange(v); }}
       options={options}
