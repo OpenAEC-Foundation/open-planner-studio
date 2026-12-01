@@ -47,6 +47,7 @@ const BUILTIN_TO_COLUMN_ID = {
   interferingFloat: 'task.time.interferingFloat',
   isNearCritical: 'task.time.isNearCritical',
   floatPath: 'task.time.floatPath',
+  status: 'task.status',
 } as const;
 
 function column(id: string, width: number): TaskGridColumnPreference {

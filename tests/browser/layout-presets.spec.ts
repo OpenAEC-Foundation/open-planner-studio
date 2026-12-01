@@ -26,6 +26,7 @@ const viewState = (page: import('@playwright/test').Page) => page.evaluate(() =>
 });
 
 const RESOURCE_DIAGRAM = '[data-ops-layout-button="builtin:resource-diagram"] button';
+const HIDE_COMPLETED = '[data-ops-layout-button="builtin:hide-completed"] button';
 
 test('layoutknop: één klik zet het resourcediagram aan, nogmaals klikken brengt het beeld van vóór de klik terug', async ({ page, ops: _ops }) => {
   await seedWithResources(page);
@@ -72,6 +73,34 @@ test('layoutknop: één klik zet het resourcediagram aan, nogmaals klikken breng
 
   await page.evaluate(() => window.__OPS__!.store.getState().setGroup([]));
   await expect(button).not.toHaveClass(/active/);
+});
+
+test('layoutknop: Voltooide verbergen haalt afgeronde taken met één klik weg en zet ze terug', async ({ page, ops: _ops }) => {
+  await seedWithResources(page);
+  await page.evaluate(() => {
+    const s = window.__OPS__!.store.getState();
+    const first = s.tasks[0];
+    s.updateTask(first.id, { status: 'COMPLETED', time: { ...first.time, completion: 1 } });
+  });
+  const shownNames = () => page.evaluate(() => window.__OPS__!.store.getState().viewRows
+    .flatMap(row => (row.kind === 'task' ? [row.task.name] : [])));
+  await expect.poll(shownNames).toEqual(['Fundering', 'Casco', 'Gevel']);
+
+  await page.getByRole('button', { name: /^(View|Beeld)$/ }).click();
+  const button = page.locator(HIDE_COMPLETED);
+  await expect(button).toHaveText(/^(Hide completed|Voltooide verbergen)$/);
+  await button.click();
+  await expect(button).toHaveClass(/active/);
+  await expect.poll(shownNames).toEqual(['Casco', 'Gevel']);
+
+  await page.locator(RESOURCE_DIAGRAM).click();
+  await expect(button).toHaveClass(/active/);
+  await expect(page.locator('[data-grid-group-cell]')).toHaveCount(3);
+  await page.locator(RESOURCE_DIAGRAM).click();
+
+  await button.click();
+  await expect(button).not.toHaveClass(/active/);
+  await expect.poll(shownNames).toEqual(['Fundering', 'Casco', 'Gevel']);
 });
 
 test('layoutknop: een opgeslagen filter van vóór #144 staat onder de filterknop en raakt alleen het filter', async ({ page, ops: _ops }) => {
@@ -242,17 +271,17 @@ test('layoutdialoog: plus maakt een eigen knop; je stelt de delen IN de dialoog 
   await page.locator('[data-ops-layout-apply-only]').click();
   await expect(dialog).toHaveCount(0);
   expect((await viewState(page)).showRelations).toBe(false);
-  await expect(page.locator('[data-ops-layout-button]')).toHaveCount(2);
+  await expect(page.locator('[data-ops-layout-button]')).toHaveCount(3);
   await expect(page.locator('[data-ops-layout-button] button.active')).toHaveCount(0);
 
   await own.click({ button: 'right' });
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/04-rechtsklikmenu.png` });
   await page.getByRole('button', { name: /^(Duplicate|Dupliceren)$/ }).click();
-  await expect(page.locator('[data-ops-layout-button]')).toHaveCount(3);
+  await expect(page.locator('[data-ops-layout-button]')).toHaveCount(4);
   await own.first().click({ button: 'right' });
   await page.getByRole('button', { name: /^(Delete|Verwijderen)$/ }).click();
   await page.getByRole('button', { name: /^(Delete|Verwijderen|OK|Confirm|Bevestigen)$/ }).last().click();
-  await expect(page.locator('[data-ops-layout-button]')).toHaveCount(2);
+  await expect(page.locator('[data-ops-layout-button]')).toHaveCount(3);
 
   const storedBefore = await page.evaluate(() => localStorage.getItem('ops-taskGridLayouts'));
   await page.evaluate(() => {
@@ -272,7 +301,7 @@ test('layoutdialoog: plus maakt een eigen knop; je stelt de delen IN de dialoog 
     Storage.prototype.getItem = (window as unknown as { opsRealGetItem: Storage['getItem'] }).opsRealGetItem;
   });
   expect(await page.evaluate(() => localStorage.getItem('ops-taskGridLayouts'))).toBe(storedBefore);
-  await expect(page.locator('[data-ops-layout-button]')).toHaveCount(2);
+  await expect(page.locator('[data-ops-layout-button]')).toHaveCount(3);
   await plus.click();
   await expect(page.locator('[data-ops-layout-save]')).toBeEnabled();
   await page.keyboard.press('Escape');
