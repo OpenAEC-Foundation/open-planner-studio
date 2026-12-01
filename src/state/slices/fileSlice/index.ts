@@ -140,13 +140,11 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
 
   const applyRefreshedTasks = (targetDocumentId: string, tasks: Task[]): boolean => {
     let applied = false;
-    set((s) => {
-      if (s.activeDocumentId !== targetDocumentId) return;
-      runtime.beginUndoable(s);
+    runtime.mutate(set, (s) => {
+      if (s.activeDocumentId !== targetDocumentId) return false;
       replaceTasks(s, tasks.map(task => normalizeTaskDates(task, s)));
-      runtime.finishMutation(s, { stale: true });
       applied = true;
-    });
+    }, { stale: true });
     if (applied) {
       get().recomputeViewRows();
       get().runCPM({ withinEvent: true });

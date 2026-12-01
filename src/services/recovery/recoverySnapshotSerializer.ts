@@ -1,4 +1,5 @@
 import { IfcCalendarTimePrecisionError } from '@/services/ifc/ifcErrors';
+import { createSerialQueue } from '@/services/asyncUtil';
 import type { IFCSaveSource } from '@/state/ifcSaveInput';
 import { recoverySnapshotInput, writeRecoverySnapshot, type RecoverySnapshot } from './recoverySnapshotInput';
 import type { RecoveryWorkerRequest, RecoveryWorkerResponse } from './recoverySnapshot.worker';
@@ -15,12 +16,12 @@ export function createRecoverySnapshotSerializer(
   let unavailable = false;
   let disposed = false;
   let nextId = 0;
-  let tail: Promise<unknown> = Promise.resolve();
+  const queue = createSerialQueue();
   let rejectActive: ((error: Error) => void) | null = null;
 
   const serialize = (source: IFCSaveSource, identities = false): Promise<RecoverySnapshot> => {
     const snapshot = recoverySnapshotInput(source, identities);
-    const run = tail.then(async () => {
+    return queue.run(async () => {
       if (disposed) throw new Error('Crashherstel-serialisatie is gestopt.');
       if (!worker && !unavailable) {
         try { worker = createWorker(); } catch { unavailable = true; }
@@ -59,8 +60,6 @@ export function createRecoverySnapshotSerializer(
         activeWorker.onmessageerror = null;
       }
     });
-    tail = run.catch(() => undefined);
-    return run;
   };
 
   return {

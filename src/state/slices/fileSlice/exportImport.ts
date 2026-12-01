@@ -671,10 +671,9 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       if (ownSource && !editing && hasForeignContent(ownSource) && activation.payload.ifcSource === ownSource) {
         activation.payload = { ...activation.payload, ifcSource: { ...ownSource, opened: buildWriteIFCInput(activation.payload, 'merge') } };
       }
-      set((s) => {
+      runtime.mutate(set, (s) => {
         clearRefusals(s.ui);
-        if (editing) runtime.beginUndoable(s, { label: 'IFC toepassen' });
-        else {
+        if (!editing) {
           removeSessionHistoryForDocumentFromState(s, s.activeDocumentId);
           if (replacesContent) replaceDocumentContent(s, s.activeDocumentId);
         }
@@ -684,8 +683,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
         hydratePayload(s, activation.payload);
         if (conversion) recordMinuteModelTransition(s, conversion);
         applyActivationResults(s, activation);
-        if (editing) runtime.finishMutation(s);
-      });
+      }, { begin: editing, finish: editing, label: 'IFC toepassen' });
       if (parsed.ownIfcxPlanBytes && parsed.ifcxRead && !editing && opts.linkedOpen && !payload.minuteModelPending && !activation.signals.refreshed) {
         const opened = get();
         if (opened.ifcxReferences) ifcxCopies.set(opened.ifcxReferences, {

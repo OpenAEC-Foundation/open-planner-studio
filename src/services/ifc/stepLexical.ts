@@ -1,3 +1,5 @@
+import { decodeStepText } from './stepText';
+
 export const enum StepStringState { Text, Quote, Back, BackS, Shift, End }
 export const isStepControl = (c: number): boolean => c < 0x20 || c === 0x7f;
 
@@ -55,6 +57,11 @@ export function unquoteStepToken(token: string | undefined): string {
   if (t.length < 2 || t.charCodeAt(0) !== 0x27 || t.charCodeAt(t.length - 1) !== 0x27) return '';
   const body = t.slice(1, -1);
   return body.includes("''") ? body.replace(/''/g, "'") : body;
+}
+
+export function stepText(token: string | undefined, literal = false): string {
+  const body = unquoteStepToken(token);
+  return literal ? body : decodeStepText(body);
 }
 
 export function unescapeStepQuotes(body: string, literal = false): string {

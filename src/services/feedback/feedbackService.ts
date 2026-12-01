@@ -2,6 +2,7 @@ import { isTauri } from '@/utils/platform';
 import i18n from '@/i18n/config';
 import { dataUrlToBytes } from '@/utils/dataUrl';
 import { GITHUB_REPO } from '@/services/githubRepo';
+import { raceAbort } from '@/services/asyncRetry';
 
 const FEEDBACK_ENDPOINT = 'https://open-feedback-studio.pages.dev/api/feedback';
 const FEEDBACK_APP_ID = 'open-planner-studio';
@@ -166,17 +167,7 @@ function errorDetail(err: unknown): string {
   return err instanceof Error ? `${err.name}: ${err.message}` : String(err);
 }
 
-function raceAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
-  if (signal.aborted) return Promise.reject(new DOMException('Afgebroken', 'AbortError'));
-  return new Promise<T>((resolve, reject) => {
-    const onAbort = () => reject(new DOMException('Time-out', 'AbortError'));
-    signal.addEventListener('abort', onAbort, { once: true });
-    promise.then(
-      v => { signal.removeEventListener('abort', onAbort); resolve(v); },
-      e => { signal.removeEventListener('abort', onAbort); reject(e instanceof Error ? e : new Error(String(e))); },
-    );
-  });
-}
+const abortError = (alreadyAborted: boolean) => new DOMException(alreadyAborted ? 'Afgebroken' : 'Time-out', 'AbortError');
 
 function errorKindForStatus(status: number): FeedbackErrorKind {
   if (status === 400) return 'validation';
@@ -234,6 +225,7 @@ export async function submitFeedback(input: SubmitFeedbackInput): Promise<Submit
       response = await raceAbort(
         fetch(FEEDBACK_ENDPOINT, { method: 'POST', body, headers, signal: controller.signal }),
         controller.signal,
+        abortError,
       );
     } catch (err) {
       throw new FeedbackSubmitError('uncertain', errorDetail(err));
@@ -242,7 +234,7 @@ export async function submitFeedback(input: SubmitFeedbackInput): Promise<Submit
     if (!response.ok) {
       let detail = `HTTP ${response.status}`;
       try {
-        const json = await raceAbort(response.json() as Promise<unknown>, controller.signal);
+        const json = await raceAbort(response.json() as Promise<unknown>, controller.signal, abortError);
         if (json && typeof json === 'object' && typeof (json as { error?: unknown }).error === 'string') {
           detail = (json as { error: string }).error;
         }
@@ -251,7 +243,7 @@ export async function submitFeedback(input: SubmitFeedbackInput): Promise<Submit
     }
 
     try {
-      const json = await raceAbort(response.json() as Promise<unknown>, controller.signal);
+      const json = await raceAbort(response.json() as Promise<unknown>, controller.signal, abortError);
       if (json && typeof json === 'object') data = json as typeof data;
     } catch (err) {
       throw new FeedbackSubmitError('uncertain', errorDetail(err));

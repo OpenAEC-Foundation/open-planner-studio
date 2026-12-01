@@ -43,12 +43,10 @@ export const createSchedulingProfileSlice: AppSliceFactory<SchedulingProfileSlic
       }
     }
     let clampedAnchors = 0;
-    set((s) => {
-      runtime.beginUndoable(s, { label: hasMetadata ? 'Projectinfo' : 'Rekenprofiel' });
+    runtime.mutate(set, (s) => {
       if (hasMetadata) clampedAnchors = applyProjectPatch(s, metadata).clampedAnchors;
       applySchedulingProfileToProject(s, profile, options);
-      runtime.finishMutation(s, { stale: true });
-    });
+    }, { label: hasMetadata ? 'Projectinfo' : 'Rekenprofiel', stale: true });
     get().runCPM({ withinEvent: true });
     const after = get();
     if (clampedAnchors > 0) {

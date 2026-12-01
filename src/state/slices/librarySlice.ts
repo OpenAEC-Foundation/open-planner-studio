@@ -333,23 +333,20 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
 
   promoteCalendarToPool: (companyId, calendar) => {
     let newId: string | null = null;
-    set((s) => {
+    runtime.mutate(set, (s) => {
       const pool = s.pools[companyId];
-      if (!pool) return;
+      if (!pool) return false;
       const id = generateId('cal');
       const { libraryOrigin: _drop, ...rest } = calendar;
       pool.calendars.push({ ...structuredClone(rest), id });
       const bumped = bumpPool(pool);
       s.pools[companyId] = bumped;
       const src = s.calendars.find((c) => c.id === calendar.id);
-      if (src) {
-        runtime.beginUndoable(s);
-        const poolCal = bumped.calendars.find((c) => c.id === id)!;
-        src.libraryOrigin = makeOrigin(bumped, id, computeCalendarHash(poolCal));
-        syncProjectCalendar(s);
-        runtime.finishMutation(s);
-      }
       newId = id;
+      if (!src) return false;
+      const poolCal = bumped.calendars.find((c) => c.id === id)!;
+      src.libraryOrigin = makeOrigin(bumped, id, computeCalendarHash(poolCal));
+      syncProjectCalendar(s);
     });
     persist(get);
     get().refreshAllDocumentsFromPool(companyId);
@@ -362,34 +359,29 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
     const existingMatch = existingPool ? matchByName(resource.name, existingPool.resources) : null;
     if (existingMatch) {
       let linked = false;
-      set((s) => {
+      runtime.mutate(set, (s) => {
         const idx = s.resources.findIndex((r) => r.id === resource.id);
-        if (idx < 0 || s.resources[idx].libraryOrigin) return;
-        runtime.beginUndoable(s);
+        if (idx < 0 || s.resources[idx].libraryOrigin) return false;
         const pool = s.pools[companyId];
         s.resources[idx].libraryOrigin = makeOrigin(pool, existingMatch.id, computeResourceHash(existingMatch));
-        runtime.finishMutation(s);
         linked = true;
       });
       if (linked) get().recomputeViewRows();
       return linked ? existingMatch.id : null;
     }
-    set((s) => {
+    runtime.mutate(set, (s) => {
       const pool = s.pools[companyId];
-      if (!pool) return;
+      if (!pool) return false;
       const id = generateId('res');
       const { libraryOrigin: _drop, parentId: _p, ...rest } = resource;
       pool.resources.push({ ...structuredClone(rest), id, calendarId: undefined });
       const bumped = bumpPool(pool);
       s.pools[companyId] = bumped;
       const src = s.resources.find((r) => r.id === resource.id);
-      if (src) {
-        runtime.beginUndoable(s);
-        const poolRes = bumped.resources.find((r) => r.id === id)!;
-        src.libraryOrigin = makeOrigin(bumped, id, computeResourceHash(poolRes));
-        runtime.finishMutation(s);
-      }
       newId = id;
+      if (!src) return false;
+      const poolRes = bumped.resources.find((r) => r.id === id)!;
+      src.libraryOrigin = makeOrigin(bumped, id, computeResourceHash(poolRes));
     });
     persist(get);
     get().recomputeViewRows();
@@ -483,19 +475,17 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
   },
 
   bindProjectToCompany: (companyId) => {
-    set((s) => {
+    const previous = get().project.companyId;
+    const isRebind = !!previous && previous !== companyId;
+    runtime.mutate(set, (s) => {
       const company = s.companies.find(c => c.id === companyId);
-      if (!company) return;
-      const previous = s.project.companyId;
-      const isRebind = !!previous && previous !== companyId;
-      if (isRebind) runtime.beginUndoable(s);
+      if (!company) return false;
       bindProjectCompany(s, company);
       if (isRebind) {
         stripLibraryOrigins(s, previous);
         refreshProjectCalendarCache(s);
       }
-      runtime.finishMutation(s);
-    });
+    }, { begin: isRebind });
   },
 
   addLibraryCalendarToProject: (companyId, poolCalendarId) => {
@@ -504,21 +494,19 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
       return { added: false, calendarId: null };
     }
     let result: { added: boolean; calendarId: string | null } = { added: false, calendarId: null };
-    set((s) => {
+    runtime.mutate(set, (s) => {
       const draftPool = s.pools[companyId];
-      if (!draftPool) return;
+      if (!draftPool) return false;
       const pool = current(draftPool);
       const copy = copyCalendarToProject(pool, poolCalendarId, s.calendars, generateId);
-      if (!copy) return;
+      if (!copy) return false;
       if (copy.reused) {
         result = { added: false, calendarId: copy.calendar.id };
-        return;
+        return false;
       }
-      runtime.beginUndoable(s);
       appendCalendar(s, copy.calendar);
       markDocumentEdited(s);
       result = { added: true, calendarId: copy.calendar.id };
-      runtime.finishMutation(s);
     });
     get().recomputeResourceLoad();
     return result;
@@ -530,23 +518,21 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
       return { added: false, resourceId: null };
     }
     let result: { added: boolean; resourceId: string | null } = { added: false, resourceId: null };
-    set((s) => {
+    runtime.mutate(set, (s) => {
       const draftPool = s.pools[companyId];
-      if (!draftPool) return;
+      if (!draftPool) return false;
       const pool = current(draftPool);
       const copy = copyResourceToProject(pool, poolResourceId, s.resources, s.calendars, generateId);
-      if (!copy) return;
+      if (!copy) return false;
       if (copy.reused) {
         result = { added: false, resourceId: copy.resource.id };
-        return;
+        return false;
       }
-      runtime.beginUndoable(s);
       if (copy.travelingCalendar && !copy.travelingCalendar.reused) {
         appendCalendar(s, copy.travelingCalendar.calendar);
       }
       appendResource(s, copy.resource);
       result = { added: true, resourceId: copy.resource.id };
-      runtime.finishMutation(s);
     });
     get().recomputeResourceLoad();
     get().recomputeViewRows();
@@ -573,41 +559,37 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
 
   updateProjectCalendarFromLibrary: (calendarId) => {
     let settled = NO_CALENDAR_LIBRARY_SETTLE;
-    set((s) => {
+    runtime.mutate(set, (s) => {
       const idx = s.calendars.findIndex(c => c.id === calendarId);
       const cal = idx >= 0 ? s.calendars[idx] : undefined;
       const companyId = cal?.libraryOrigin?.companyId;
       const draftPool = companyId ? s.pools[companyId] : undefined;
-      if (!cal || !cal.libraryOrigin || !draftPool) return;
+      if (!cal || !cal.libraryOrigin || !draftPool) return false;
       const pool = current(draftPool);
       const snapCal = current(cal);
-      if (diffCalendarVsPool(snapCal, pool).status !== 'changed') return;
-      runtime.beginUndoable(s);
+      if (diffCalendarVsPool(snapCal, pool).status !== 'changed') return false;
       settled = applyCalendarLibraryChange(s, (d) => {
         d.calendars[idx] = applyCalendarUpdate(snapCal, pool);
         syncProjectCalendar(d);
       });
-      runtime.finishMutation(s, { stale: true });
-    });
+    }, { stale: true });
     notifyCalendarLibrarySettle(get().notify, get().activeDocumentId, settled);
     get().recomputeResourceLoad();
   },
 
   updateProjectResourceFromLibrary: (resourceId) => {
     let refusedCostTypeChange = false;
-    set((s) => {
+    runtime.mutate(set, (s) => {
       const idx = s.resources.findIndex(r => r.id === resourceId);
       const res = idx >= 0 ? s.resources[idx] : undefined;
       const companyId = res?.libraryOrigin?.companyId;
       const draftPool = companyId ? s.pools[companyId] : undefined;
-      if (!res || !res.libraryOrigin || !draftPool) return;
+      if (!res || !res.libraryOrigin || !draftPool) return false;
       const pool = current(draftPool);
       const snapRes = current(res);
-      if (diffResourceVsPool(snapRes, pool).status !== 'changed') return;
-      if (resourceUpdateBlocked(snapRes, pool, s.assignments)) { refusedCostTypeChange = true; return; }
-      runtime.beginUndoable(s);
+      if (diffResourceVsPool(snapRes, pool).status !== 'changed') return false;
+      if (resourceUpdateBlocked(snapRes, pool, s.assignments)) { refusedCostTypeChange = true; return false; }
       s.resources[idx] = applyResourceUpdate(snapRes, pool, s.assignments);
-      runtime.finishMutation(s);
     });
     if (refusedCostTypeChange) notifyCostTypeChangeRefused(get().notify);
     get().recomputeResourceLoad();
@@ -834,19 +816,18 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
 
   linkRecognizedItems: (links) => {
     let settled = NO_CALENDAR_LIBRARY_SETTLE;
-    set((s) => {
+    runtime.mutate(set, (s) => {
       const companyId = s.project.companyId;
-      if (!companyId) return;
+      if (!companyId) return false;
       const draftPool = s.pools[companyId];
-      if (!draftPool) return;
+      if (!draftPool) return false;
       const pool = current(draftPool);
       const anyApplicable = links.some((link) => link.kind === 'resource'
         ? pool.resources.some((r) => r.id === link.poolId)
           && s.resources.some((r) => r.id === link.projectId)
         : pool.calendars.some((c) => c.id === link.poolId)
           && s.calendars.some((c) => c.id === link.projectId));
-      if (!anyApplicable) return;
-      runtime.beginUndoable(s);
+      if (!anyApplicable) return false;
       let calendarLinked = false;
       for (const link of links) {
         if (link.kind !== 'resource') continue;
@@ -871,7 +852,7 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
         });
       }
       refreshProjectCalendarCache(s);
-      runtime.finishMutation(s, { stale: calendarLinked });
+      return { stale: calendarLinked };
     });
     notifyCalendarLibrarySettle(get().notify, get().activeDocumentId, settled);
     get().recomputeResourceLoad();
@@ -879,13 +860,11 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
   },
 
   unbindProject: () => {
-    set((s) => {
-      if (!s.project.companyId) return;
-      runtime.beginUndoable(s);
+    runtime.mutate(set, (s) => {
+      if (!s.project.companyId) return false;
       clearProjectCompany(s);
       stripLibraryOrigins(s);
       resetProjectCalendarCache(s);
-      runtime.finishMutation(s);
     });
     get().recomputeResourceLoad();
     get().recomputeViewRows();
@@ -963,10 +942,9 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
   },
 
   unlinkResourceFromLibrary: (resourceId) => {
-    set((s) => {
+    runtime.mutate(set, (s) => {
       const idx = s.resources.findIndex((r) => r.id === resourceId);
-      if (idx < 0 || !s.resources[idx].libraryOrigin) return;
-      runtime.beginUndoable(s);
+      if (idx < 0 || !s.resources[idx].libraryOrigin) return false;
       const calendarId = s.resources[idx].calendarId;
       const { libraryOrigin: _drop, ...rest } = s.resources[idx];
       s.resources[idx] = rest;
@@ -984,7 +962,6 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
           }
         }
       }
-      runtime.finishMutation(s);
     });
   },
 

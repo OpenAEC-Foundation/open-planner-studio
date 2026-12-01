@@ -70,10 +70,8 @@ export const createResourceSlice: AppSliceFactory<ResourceSlice> = (runtime) => 
 
   addResource: (res) => {
     const id = generateId('res');
-    set((s) => {
-      runtime.beginUndoable(s);
+    runtime.mutate(set, (s) => {
       insertResource(s, res, id);
-      runtime.finishMutation(s);
     });
     get().recomputeResourceLoad();
     get().recomputeViewRows();
@@ -81,20 +79,18 @@ export const createResourceSlice: AppSliceFactory<ResourceSlice> = (runtime) => 
   },
 
   updateResource: (id, updates) => {
-    set((s) => {
+    runtime.mutate(set, (s) => {
       const idx = s.resources.findIndex(r => r.id === id);
-      if (idx < 0) return;
+      if (idx < 0) return false;
       let patch = updates;
       if ('maxUnits' in patch && !isValidUnits(patch.maxUnits)) {
         patch = { ...patch };
         delete patch.maxUnits;
       }
       patch = acceptedCostResourcePatch(s, s.resources[idx], patch).patch;
-      if (Object.keys(patch).length === 0) return;
-      runtime.beginUndoable(s);
+      if (Object.keys(patch).length === 0) return false;
       Object.assign(s.resources[idx], patch);
       settleCostResourceFields(s.resources[idx]);
-      runtime.finishMutation(s);
     });
     get().recomputeResourceLoad();
     get().recomputeViewRows();
@@ -103,12 +99,11 @@ export const createResourceSlice: AppSliceFactory<ResourceSlice> = (runtime) => 
   removeResource: (id) => {
     let lostCount = 0;
     const before = get();
-    set((s) => {
-      if (!s.resources.some(r => r.id === id)) return;
-      runtime.beginUndoable(s);
+    runtime.mutate(set, (s) => {
+      if (!s.resources.some(r => r.id === id)) return false;
       const outcome = purgeResource(s, id, 'unset');
       lostCount = outcome.lostTaskIds.length;
-      runtime.finishMutation(s, { stale: outcome.durationChanged });
+      return { stale: outcome.durationChanged };
     });
     if (lostCount > 0) notifyTimephasedLoss(get().notify, get().activeDocumentId, lostCount);
     notifyForeignLinksDropped(store, before, before.nextHistorySequence);
@@ -119,27 +114,26 @@ export const createResourceSlice: AppSliceFactory<ResourceSlice> = (runtime) => 
   assignResource: (taskId, resourceId, unitsPerDay, curve, costAmount) => {
     let lostTimephasedGuidance = false;
     let edit: AssignmentEdit | null = null;
-    set((s) => {
+    runtime.mutate(set, (s) => {
       const task = s.tasks.find(t => t.id === taskId);
-      if (!task || isSummaryTask(task)) return;
+      if (!task || isSummaryTask(task)) return false;
       const resource = s.resources.find(r => r.id === resourceId);
-      if (!resource) return;
-      if (task.isMilestone && !isCostResource(resource)) return;
-      if (!isValidUnits(unitsPerDay)) return;
+      if (!resource) return false;
+      if (task.isMilestone && !isCostResource(resource)) return false;
+      if (!isValidUnits(unitsPerDay)) return false;
       const cost = isCostResource(resource);
       const amount = cost ? acceptedCostAmount(costAmount) : undefined;
-      if (amount === false) return;
-      if (s.assignments.some(a => a.taskId === taskId && a.resourceId === resourceId)) return;
+      if (amount === false) return false;
+      if (s.assignments.some(a => a.taskId === taskId && a.resourceId === resourceId)) return false;
 
       const sequence = s.nextHistorySequence;
-      runtime.beginUndoable(s);
       const id = generateId('asgn');
       const outcome = insertAssignment(s, task, cost
         ? { id, taskId, resourceId, unitsPerDay: 1, ...(amount !== undefined ? { costAmount: amount } : {}) }
         : { id, taskId, resourceId, unitsPerDay, curve });
       lostTimephasedGuidance = outcome.lostTaskIds.length > 0;
-      runtime.finishMutation(s, { stale: outcome.durationChanged });
       edit = { sequence, taskId, assignmentId: id };
+      return { stale: outcome.durationChanged };
     });
     if (lostTimephasedGuidance) notifyTimephasedLoss(get().notify, get().activeDocumentId, 1);
     notifyOtherWorkChanged(store, edit);
@@ -150,18 +144,17 @@ export const createResourceSlice: AppSliceFactory<ResourceSlice> = (runtime) => 
   updateAssignment: (assignmentId, updates) => {
     let lostTimephasedGuidance = false;
     let edit: AssignmentEdit | null = null;
-    set((s) => {
+    runtime.mutate(set, (s) => {
       const idx = s.assignments.findIndex(a => a.id === assignmentId);
-      if (idx < 0) return;
+      if (idx < 0) return false;
       const patch = acceptedAssignmentPatch(updates, isCostAssignment(s, s.assignments[idx]));
-      if (!patch) return;
+      if (!patch) return false;
       const sequence = s.nextHistorySequence;
-      runtime.beginUndoable(s);
       const taskId = s.assignments[idx].taskId;
       const outcome = applyAssignmentPatch(s, s.assignments[idx], patch);
       lostTimephasedGuidance = outcome.lostTaskIds.length > 0;
-      runtime.finishMutation(s, { stale: outcome.durationChanged });
       edit = { sequence, taskId, assignmentId };
+      return { stale: outcome.durationChanged };
     });
     if (lostTimephasedGuidance) notifyTimephasedLoss(get().notify, get().activeDocumentId, 1);
     notifyOtherWorkChanged(store, edit);
@@ -172,24 +165,23 @@ export const createResourceSlice: AppSliceFactory<ResourceSlice> = (runtime) => 
   setAssignmentWork: (assignmentId, remainingWorkMinutes) => {
     let lostTimephasedGuidance = false;
     let edit: AssignmentEdit | null = null;
-    set((s) => {
+    runtime.mutate(set, (s) => {
       const a = s.assignments.find(x => x.id === assignmentId);
-      if (!a) return;
-      if (isCostAssignment(s, a)) return;
+      if (!a) return false;
+      if (isCostAssignment(s, a)) return false;
       const task = s.tasks.find(t => t.id === a.taskId);
-      if (!task) return;
-      if (typeof remainingWorkMinutes !== 'number' || !Number.isFinite(remainingWorkMinutes) || remainingWorkMinutes <= 0) return;
+      if (!task) return false;
+      if (typeof remainingWorkMinutes !== 'number' || !Number.isFinite(remainingWorkMinutes) || remainingWorkMinutes <= 0) return false;
       const oldWorkMinutes = workMinutesBefore(s, task);
       const finishBasis = hourInputFinishBasis(task);
       const plan = planWorkEdit(task, s.assignments, s, assignmentId, remainingWorkMinutes);
-      if (!plan) return;
+      if (!plan) return false;
       const sequence = s.nextHistorySequence;
-      runtime.beginUndoable(s);
       const settled = commitTrianglePlan(task, s.assignments, plan);
       setTaskTypesVisible(s, true);
       if (settled.durationChanged) lostTimephasedGuidance = settleDurationAftermath(task, s, oldWorkMinutes, finishBasis);
-      runtime.finishMutation(s, { stale: settled.durationChanged });
       edit = { sequence, taskId: task.id, assignmentId };
+      return { stale: settled.durationChanged };
     });
     if (lostTimephasedGuidance) notifyTimephasedLoss(get().notify, get().activeDocumentId, 1);
     notifyOtherWorkChanged(store, edit);
@@ -198,47 +190,42 @@ export const createResourceSlice: AppSliceFactory<ResourceSlice> = (runtime) => 
   },
 
   setAssignmentContour: (assignmentId, periods) => {
-    set((s) => {
+    runtime.mutate(set, (s) => {
       const a = s.assignments.find(x => x.id === assignmentId);
-      if (!a) return;
+      if (!a) return false;
       const task = s.tasks.find(t => t.id === a.taskId);
-      if (!task) return;
+      if (!task) return false;
       const edit = contoursAfterEdit(s, task, a, periods);
-      if (!edit) return;
-      runtime.beginUndoable(s);
+      if (!edit) return false;
       task.timephasedContours = edit.contours;
       syncAssignmentWorkToContour(a, periods);
-      runtime.finishMutation(s);
     });
     get().recomputeResourceLoad();
   },
 
   setAssignmentCost: (assignmentId, amount) => {
-    set((s) => {
+    runtime.mutate(set, (s) => {
       const a = s.assignments.find(x => x.id === assignmentId);
-      if (!a || !isCostAssignment(s, a)) return;
+      if (!a || !isCostAssignment(s, a)) return false;
       const accepted = acceptedCostAmount(amount);
-      if (accepted === false || a.costAmount === accepted) return;
-      runtime.beginUndoable(s);
+      if (accepted === false || a.costAmount === accepted) return false;
       applyAssignmentCost(a, accepted);
-      runtime.finishMutation(s);
     });
   },
 
   unassignResource: (assignmentId) => {
     let lostTimephasedGuidance = false;
     let edit: AssignmentEdit | null = null;
-    set((s) => {
+    runtime.mutate(set, (s) => {
       const removed = s.assignments.find(a => a.id === assignmentId);
-      if (!removed) return;
+      if (!removed) return false;
 
       const sequence = s.nextHistorySequence;
-      runtime.beginUndoable(s);
       const taskId = removed.taskId;
       const outcome = removeAssignment(s, removed);
       lostTimephasedGuidance = outcome.lostTaskIds.length > 0;
-      runtime.finishMutation(s, { stale: outcome.durationChanged });
       edit = { sequence, taskId, assignmentId };
+      return { stale: outcome.durationChanged };
     });
     if (lostTimephasedGuidance) notifyTimephasedLoss(get().notify, get().activeDocumentId, 1);
     notifyOtherWorkChanged(store, edit);
@@ -249,22 +236,21 @@ export const createResourceSlice: AppSliceFactory<ResourceSlice> = (runtime) => 
   moveAssignment: (assignmentId, newTaskId) => {
     let moved = false;
     let lostCount = 0;
-    set((s) => {
+    runtime.mutate(set, (s) => {
       const assignment = s.assignments.find(a => a.id === assignmentId);
-      if (!assignment) return;
+      if (!assignment) return false;
       const newTask = s.tasks.find(t => t.id === newTaskId);
-      if (!newTask || isSummaryTask(newTask)) return;
-      if (newTask.isMilestone && !isCostAssignment(s, assignment)) return;
+      if (!newTask || isSummaryTask(newTask)) return false;
+      if (newTask.isMilestone && !isCostAssignment(s, assignment)) return false;
       const alreadyOnTarget = s.assignments.some(
         a => a.taskId === newTaskId && a.resourceId === assignment.resourceId
       );
-      if (alreadyOnTarget) return;
+      if (alreadyOnTarget) return false;
 
-      runtime.beginUndoable(s);
       const outcome = relocateAssignment(s, assignment, newTask);
       lostCount = outcome.lostTaskIds.length;
-      runtime.finishMutation(s, { stale: outcome.durationChanged });
       moved = true;
+      return { stale: outcome.durationChanged };
     });
     if (moved && lostCount > 0) notifyTimephasedLoss(get().notify, get().activeDocumentId, lostCount);
     if (moved) {
@@ -276,12 +262,10 @@ export const createResourceSlice: AppSliceFactory<ResourceSlice> = (runtime) => 
 
   addCalendar: (cal) => {
     const id = generateId('cal');
-    set((s) => {
-      runtime.beginUndoable(s);
+    runtime.mutate(set, (s) => {
       s.calendars.push({ ...cal, id });
       syncProjectCalendar(s);
-      runtime.finishMutation(s, { stale: true });
-    });
+    }, { stale: true });
     get().recomputeResourceLoad();
   return id;
   },
@@ -289,12 +273,11 @@ export const createResourceSlice: AppSliceFactory<ResourceSlice> = (runtime) => 
   updateCalendar: (id, updates) => {
     let changed = 0;
     let lost = 0;
-    set((s) => {
+    runtime.mutate(set, (s) => {
       const idx = s.calendars.findIndex(c => c.id === id);
-      if (idx < 0) return;
+      if (idx < 0) return false;
       const current = s.calendars[idx] as unknown as Record<string, unknown>;
-      if (Object.entries(updates).every(([k, v]) => sameValue(current[k], v))) return;
-      runtime.beginUndoable(s);
+      if (Object.entries(updates).every(([k, v]) => sameValue(current[k], v))) return false;
       const byTask = assignmentsByTask(s.assignments);
       const affected = tasksOnCalendar(s, id).map(task => ({ task, before: captureCalendarChange(task, byTask.get(task.id) ?? [], s) }));
       Object.assign(s.calendars[idx], updates);
@@ -305,7 +288,7 @@ export const createResourceSlice: AppSliceFactory<ResourceSlice> = (runtime) => 
         if (settled.timephasedLost) lost++;
       }
       const onlyName = Object.keys(updates).length === 1 && 'name' in updates;
-      runtime.finishMutation(s, { stale: !onlyName });
+      return { stale: !onlyName };
     });
     if (changed > 0) notifyWorkRuleDurationsChanged(get().notify, changed);
     if (lost > 0) notifyTimephasedLoss(get().notify, get().activeDocumentId, lost);
@@ -315,9 +298,8 @@ export const createResourceSlice: AppSliceFactory<ResourceSlice> = (runtime) => 
   removeCalendar: (id) => {
     let lostCount = 0;
     let changed = 0;
-    set((s) => {
-      if (!s.calendars.some(c => c.id === id)) return;
-      runtime.beginUndoable(s);
+    runtime.mutate(set, (s) => {
+      if (!s.calendars.some(c => c.id === id)) return false;
       const k2 = captureCalendarLibraryChange(s);
       s.calendars = s.calendars.filter(c => c.id !== id);
       for (const r of s.resources) {
@@ -338,8 +320,7 @@ export const createResourceSlice: AppSliceFactory<ResourceSlice> = (runtime) => 
       const settled = settleCalendarLibraryChange(s, k2);
       changed = settled.changed;
       lostCount += settled.lost;
-      runtime.finishMutation(s, { stale: true });
-    });
+    }, { stale: true });
     if (changed > 0) notifyWorkRuleDurationsChanged(get().notify, changed);
     if (lostCount > 0) notifyTimephasedLoss(get().notify, get().activeDocumentId, lostCount);
     get().recomputeResourceLoad();
@@ -349,10 +330,9 @@ export const createResourceSlice: AppSliceFactory<ResourceSlice> = (runtime) => 
     let lostCount = 0;
     let changed = 0;
     let committed = false;
-    set((s) => {
-      if (!libraryCommitChanges(s, calendars, projectCalendarId)) return;
+    runtime.mutate(set, (s) => {
+      if (!libraryCommitChanges(s, calendars, projectCalendarId)) return false;
       committed = true;
-      runtime.beginUndoable(s);
       const k2 = captureCalendarLibraryChange(s);
       s.calendars = calendars;
       const ids = new Set(calendars.map(c => c.id));
@@ -375,8 +355,7 @@ export const createResourceSlice: AppSliceFactory<ResourceSlice> = (runtime) => 
       const settled = settleCalendarLibraryChange(s, k2);
       changed = settled.changed;
       lostCount += settled.lost;
-      runtime.finishMutation(s, { stale: true });
-    });
+    }, { stale: true });
     if (!committed) return false;
     if (changed > 0) notifyWorkRuleDurationsChanged(get().notify, changed);
     if (lostCount > 0) notifyTimephasedLoss(get().notify, get().activeDocumentId, lostCount);
