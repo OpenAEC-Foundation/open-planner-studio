@@ -14,12 +14,13 @@
  * (`timeoutMs`). Na een terugval is de Worker gestopt en zijn de luisteraars weg: een laat bericht doet niets.
  */
 import { errorText } from '@/utils/errors';
+import { createWorkerTransport, type WorkerPort } from '@/services/workerTransport';
 import { scanForeignToOpen, type ForeignScanOutcome, type ForeignScanResult, type OpenedForeignScan, type OpenedForeignScanOutcome } from './foreignScan';
 import type { ForeignScanWorkerRequest, ForeignScanWorkerResponse } from './foreignScanHandler';
 import type { TargetScanStep } from './targetModelScan';
 import { isSourceSlots } from './sourceSlots';
 
-export type ForeignScanWorker = Pick<Worker, 'postMessage' | 'terminate' | 'onmessage' | 'onerror' | 'onmessageerror'>;
+export type ForeignScanWorker = WorkerPort;
 
 export interface ForeignScanRunOptions {
   /** Injecteerbaar voor tests. Standaard een module-Worker, of `null` als er geen `Worker` is. */
@@ -36,8 +37,6 @@ export interface ForeignScanRunOptions {
  * bovengrens voor een gezonde start in de webview is het niet (knownbug 1759).
  */
 export const FOREIGN_SCAN_START_TIMEOUT_MS = 3_000;
-
-const MAIN_THREAD_BUSY_MS = 250;
 
 /** Een fout uit de scan in de Worker: inhoudelijk, dus geen terugval. De doelscan rekent hem wel opnieuw
  *  (`targetForeignScan.ts`), zodat zijn uitkomst altijd die van de synchrone weg is. */
@@ -59,8 +58,6 @@ function defaultCreateWorker(): ForeignScanWorker | null {
   if (typeof Worker === 'undefined') return null;
   return new Worker(new URL('./foreignScan.worker.ts', import.meta.url), { type: 'module' });
 }
-
-type Body<T> = T extends unknown ? Omit<T, 'id'> : never;
 
 const hasForeignPart = (outcome: ForeignScanResult) => outcome.counts.C + outcome.counts.A + outcome.counts.V > 0;
 
@@ -85,86 +82,33 @@ export async function withScanWorker<T>(
     worker = null;
   }
   if (!worker) return fallback();
-  const active = worker;
-  let timeout: ReturnType<typeof setTimeout> | undefined;
-  let started = false;
-  let lastId = 0;
-  let pending: { id: number; resolve: (r: ForeignScanWorkerResponse) => void; reject: (e: Error) => void } | null = null;
-  let broken: Error | null = null;
-  const fail = (error: Error) => {
-    broken ??= error;
-    clearTimeout(timeout);
-    pending?.reject(broken);
-    pending = null;
-  };
-  const arm = () => {
-    clearTimeout(timeout);
-    const limit = started ? opts.timeoutMs ?? 120_000 : opts.startTimeoutMs ?? FOREIGN_SCAN_START_TIMEOUT_MS;
-    const armedAt = Date.now();
-    timeout = setTimeout(() => {
-      if (Date.now() - armedAt > limit + MAIN_THREAD_BUSY_MS) {
-        arm();
-        return;
-      }
-      fail(new ScanWorkerUnavailable(started ? 'De scanner-Worker antwoordde niet op tijd.' : 'De scanner-Worker startte niet op tijd.'));
-    }, limit);
-  };
-  active.onmessage = ({ data }: MessageEvent<ForeignScanWorkerResponse>) => {
-    if ('started' in data) {
-      if (started) return;
-      started = true;
-      if (pending) arm();
-      return;
-    }
-    if (!pending || data.id !== pending.id) return;
-    const { resolve, reject } = pending;
-    pending = null;
-    clearTimeout(timeout);
-    if ('error' in data) reject(new ForeignScanFailure(data.error));
-    else resolve(data);
-  };
-  active.onerror = (event) => { event.preventDefault(); fail(new ScanWorkerUnavailable(event.message)); };
-  active.onmessageerror = () => fail(new ScanWorkerUnavailable('De scanner-Worker kon het antwoord niet lezen.'));
-  const ask = (request: Body<ForeignScanWorkerRequest>): Promise<ForeignScanWorkerResponse> => {
-    if (broken) return Promise.reject(broken);
-    return new Promise((resolve, reject) => {
-      pending = { id: ++lastId, resolve, reject };
-      arm();
-      try {
-        active.postMessage({ id: lastId, ...request } as ForeignScanWorkerRequest);
-      } catch (error) {
-        fail(new ScanWorkerUnavailable(errorText(error)));
-      }
-    });
-  };
-  const unexpected = () => new ScanWorkerUnavailable('De scanner-Worker gaf een onverwacht antwoord.');
+  const transport = createWorkerTransport<ForeignScanWorkerRequest, ForeignScanWorkerResponse>({
+    port: worker,
+    startTimeoutMs: opts.startTimeoutMs ?? FOREIGN_SCAN_START_TIMEOUT_MS,
+    listenWhileIdle: true,
+    hooks: {
+      startTimeout: () => new ScanWorkerUnavailable('De scanner-Worker startte niet op tijd.'),
+      requestTimeout: () => new ScanWorkerUnavailable('De scanner-Worker antwoordde niet op tijd.'),
+      load: (message) => new ScanWorkerUnavailable(message),
+      messageError: () => new ScanWorkerUnavailable('De scanner-Worker kon het antwoord niet lezen.'),
+      postError: (error) => new ScanWorkerUnavailable(errorText(error)),
+      mismatch: () => new ScanWorkerUnavailable('De scanner-Worker gaf een onverwacht antwoord.'),
+      contentError: (data) => 'error' in data ? new ForeignScanFailure(data.error) : null,
+    },
+  });
+  const limitMs = opts.timeoutMs ?? 120_000;
   const session: ForeignScanSession = {
-    outcome: async (bytes) => {
-      const r = await ask({ bytes });
-      if (!('outcome' in r)) throw unexpected();
-      return r.outcome;
-    },
-    opened: async (bytes) => {
-      const r = await ask({ bytes, open: true });
-      if (!('outcome' in r) || !isOpenedScan(r.outcome)) throw unexpected();
-      return r.outcome;
-    },
-    step: async (chunk) => {
-      const r = await ask({ push: chunk });
-      if (!('step' in r)) throw unexpected();
-      return r.step;
-    },
+    outcome: (bytes) => transport.ask({ bytes }, (r) => 'outcome' in r ? r.outcome : undefined, { limitMs }),
+    opened: (bytes) => transport.ask({ bytes, open: true },
+      (r) => 'outcome' in r && isOpenedScan(r.outcome) ? r.outcome : undefined, { limitMs }),
+    step: (chunk) => transport.ask({ push: chunk }, (r) => 'step' in r ? r.step : undefined, { limitMs }),
   };
   try {
     return await work(session);
   } catch (error) {
     if (!(error instanceof ScanWorkerUnavailable)) throw error;
   } finally {
-    clearTimeout(timeout);
-    active.onmessage = null;
-    active.onerror = null;
-    active.onmessageerror = null;
-    active.terminate();
+    transport.close(new ScanWorkerUnavailable('De scanner-Worker is gestopt.'));
   }
   return fallback();
 }

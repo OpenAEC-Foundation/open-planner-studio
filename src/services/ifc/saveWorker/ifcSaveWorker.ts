@@ -227,8 +227,16 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
         started: arm,
         reply: (data) => {
           if (!('id' in data) || data.id !== id) return;
-          const value = 'error' in data ? undefined : fits(data);
-          if ('error' in data && wireErrorFits(data.error)) reject(errorFromWire(data.error));
+          let value: T | undefined;
+          let wireError: Error | undefined;
+          try {
+            if (!('error' in data)) value = fits(data);
+            else if (wireErrorFits(data.error)) wireError = errorFromWire(data.error);
+          } catch {
+            value = undefined;
+            wireError = undefined;
+          }
+          if (wireError) reject(wireError);
           else if (value !== undefined) resolve(value);
           else reject(new IfcSaveWorkerError('transport', 'De opslagworker gaf een antwoord dat niet bij het verzoek past.'));
         },
