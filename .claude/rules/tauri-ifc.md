@@ -4,7 +4,7 @@ paths:
   - "src/services/**"
   - "src/App.tsx"
   - "src/state/ifcSchemaChoice.ts"
-  - "src/state/ifcSchemaQuestionBridge.ts"
+  - "src/state/pendingQuestion.ts"
 ---
 
 <!-- Verplaatst uit CLAUDE.md (2026-09): laadt alleen wanneer Claude een bestand leest dat op `paths` past. Inhoud overgenomen; kruisverwijzingen wijzen naar het betreffende rules-bestand. -->
@@ -175,6 +175,23 @@ Besluiten van de lezer: `docs/adr/0040-ifc-lezen-integriteitspoort.md`, `0041-st
 `0050-ifc-lezen-oude-en-vreemde-vormen.md`. De bestandsgrammatica (`stepFileGrammar.ts`):
 `docs/adr/0770-step-grammatica-waar-ze-van-de-norm-afwijkt.md`.
 
+Eén pass bij openen (#804, PR #1452). `readIFC` draait de grammatica één keer over het hele bestand en bewaart
+posities voor id, type, argumenten en `raw` van de eenvoudige instanties die de oude lus las. De grammatica
+maakt hun strings en argumentlijsten bij de overdracht aan de lezer, na een geldig oordeel. De instanties staan na het eerste
+`DATA;` op codeniveau (`indexOfStepDataSection`) tot het eerste `ENDSEC` dat zonder commentaar letterlijk `ENDSEC;`
+is (`ENDSEC ;`, `endsec;` en `ENDSEC⏎;` lezen dus door, zoals altijd). Daarna controleert de grammatica de rest van
+het bestand en zoekt ze nog steeds naar modeltypen. Een instantie met commentaar, een stuurteken
+of een printcode buiten strings leest de oude `readEntity` op die instantie alleen, na `stripStepComments`; een
+complexe instantie leest niemand, zoals voorheen. De grammatica geeft de posities vrij bij een model,
+een validatiefout of wanneer het opnamebudget is bereikt. De bron telt voor twee bytes per UTF-16-code-eenheid.
+Van 256 MiB voor bron en index samen kan maximaal 80 MiB naar `Uint32Array`-blokken. Als de bron het budget vult,
+verzamelt de grammatica vanaf het begin geen instanties. Als het bestand kan worden geopend, neemt `parseSTEPClassic`
+het over bij een validatiefout, het bereiken van de grens, letterlijke strings (OPS 0.1), een URI in de data of als
+het eerste `DATA;` geen sectiekop van de grammatica is. De afwijkingen van de norm blijven die van knownbug 1061. De doelcontrole
+(`targetModelScan.ts`) voedt dezelfde grammatica byte voor byte met `step()`; `run()` heeft eigen snelle lussen
+die exact hetzelfde oordeel geven. Toets: `check-ifc-grammar-entities.ts` (entiteiten gelijk aan de oude lus over
+het corpus, de reviewgevallen en een fuzz; `run()` gelijk aan `step()`).
+
 ### De IFC-writer (`ifcWriter.ts`)
 
 Besluiten van de writer: `docs/adr/0140-ifc-schrijven-globalids-uniek-per-bestand.md`,
@@ -229,7 +246,7 @@ lag staan bij de lezer (regel `mpp`, ADR 0250 en 0251).
 
 ### Bestandsschema per project
 
-Het IFC-schema is een projectinstelling: `Project.ifcSchema` (standaard `IFC4X3_ADD2`; ook `IFC4X3` en `IFC4`, keuze in Projectinstellingen). Schrijf nooit stil in een ander schema dan het gekozen schema. Bij het eerste EXPLICIETE opslaan (Opslaan, Ctrl+S, Opslaan als, ook "Opslaan" in de sluitvraag) van een document met een openstaande schemavraag vraagt `src/services/ifc/ifcSchemaQuestion.ts` wat te doen (wanneer die vraag openstaat: ADR 0184 en 0142); de UI beantwoordt de vraag via `src/state/ifcSchemaQuestionBridge.ts` (keuzelogica: `src/state/ifcSchemaChoice.ts`). De openstaande vraag woont op het project (`Project.ifcSchemaUnconfirmed`) en round-tript via `OPS_ProjectSettings`. Autosave, crashherstel, de MCP-backup en MCP-opslaan vragen niets en veranderen niets. Bewaking: `tests/planning/check-ifc-schema.ts` (tabel via `scripts/ifc-schema-table.py`, met de hand opnieuw te draaien na een nieuwe writer-entiteit; CI draait geen Python). Detail: `docs/ifc-round-trip.md` (§ Schemageldigheid). Besluit over de standaard en de
+Het IFC-schema is een projectinstelling: `Project.ifcSchema` (standaard `IFC4X3_ADD2`; ook `IFC4X3` en `IFC4`, keuze in Projectinstellingen). Schrijf nooit stil in een ander schema dan het gekozen schema. Bij het eerste EXPLICIETE opslaan (Opslaan, Ctrl+S, Opslaan als, ook "Opslaan" in de sluitvraag) van een document met een openstaande schemavraag vraagt `src/services/ifc/ifcSchemaQuestion.ts` wat te doen (wanneer die vraag openstaat: ADR 0184 en 0142); de UI beantwoordt de vraag via `src/state/pendingQuestion.ts` (keuzelogica: `src/state/ifcSchemaChoice.ts`). De openstaande vraag woont op het project (`Project.ifcSchemaUnconfirmed`) en round-tript via `OPS_ProjectSettings`. Autosave, crashherstel, de MCP-backup en MCP-opslaan vragen niets en veranderen niets. Bewaking: `tests/planning/check-ifc-schema.ts` (tabel via `scripts/ifc-schema-table.py`, met de hand opnieuw te draaien na een nieuwe writer-entiteit; CI draait geen Python). Detail: `docs/ifc-round-trip.md` (§ Schemageldigheid). Besluit over de standaard en de
 terugval: `docs/adr/0184-ifc-schema-standaard-en-terugval.md`.
 
 Met `ifcForeignContent` en een vreemd deel ligt de letterlijke kopnaam vast in `ifcSource.schemaName`.
@@ -339,7 +356,7 @@ volgende gewone verzoek een verse worker starten, zolang de gewone route nog bes
 hergebruikte; start die niet, dan rekent de hoofdthread de rest van de sessie voor gewone verzoeken, en
 blijft hij stil, dan wacht dat verzoek eerst tot de starttijd van 10 s voorbij is. Een merge valt alleen terug zolang er in deze sessie nog nooit een worker startte; daarna is
 een startfout bij een merge een fout (`not-started`), nooit de hoofdthread. Sterft hij na de start, of verloopt de
-rekentijd (60 s plus 1 s per MiB bron), dan is het ook een fout en rekent de hoofdthread niet opnieuw. `prepareAppIfcWrite` (`fileSlice.ts`) maakt daar een
+rekentijd (60 s plus 1 s per MiB bron), dan is het ook een fout en rekent de hoofdthread niet opnieuw. `prepareAppIfcWrite` (`fileSlice/exportImport.ts`) maakt daar een
 mislukte opslag of export van vóór elke I/O, met één melding (`ifcSaveWorkerFailed`). De worker laadt
 `appStoreFactory.ts`, nooit `appStore.ts` (`verify:store-boundaries`). Een antwoord dat niet bij het verzoek past
 (`resultFits`), is een transportfout. Workerbundels krijgen de grens van de headless kern (`vite.config.ts`: `zustand`
@@ -769,7 +786,7 @@ Proeven: `check-ifc-document-save.ts` (nep-handle met echte herstelrondes) en `s
 ### Ctrl+S op het eigen bestand op de desktop: de vervanging (#804, knownbug 1131 stap 5a en 5b)
 
 **De route (5b, #1008).** Ctrl+S en *Opslaan* in de sluitvraag (`writeActiveDocument` → `replaceOwnPath` in
-`fileSlice.ts`), alleen met de flag aan en een vreemd deel, alleen op het eigen pad. Eén `runProjectFileWrite` houdt
+`fileSlice/saveFlow.ts`), alleen met de flag aan en een vreemd deel, alleen op het eigen pad. Eén `runProjectFileWrite` houdt
 alles vast: de doelcontrole met de uitzondering "eigen doel" (`refusedWriteTarget`, ook voor een pad: precies het pad
 van document en kenmerk, zonder handle; een ander open document met dat bestand als bron blijft
 `ifcForeignReplaceBlocked`), de merge, de vervanging, de broncommit, de laatste herstelronde en het wissen van het
@@ -790,7 +807,7 @@ over een andere bestaande naam ook (zie *Exporteren → IFC over een andere best
 
 **Opslaan als over een andere bestaande naam (stap 8, #1019, keuze 4).** Alleen desktop, flag aan: de merge, en met de
 flag ook een document zonder vreemd deel. *Opslaan als* en de bestandskiezer van Ctrl+S zonder opslagdoel dragen de keuze
-zelf (was knownbug 1891; fixronde 1 van #1071): `saveAsOnDesktop` (`fileSlice.ts`) vraagt het pad aan `pickSaveTarget`
+zelf (was knownbug 1891; fixronde 1 van #1071): `saveAsOnDesktop` (`fileSlice/saveFlow.ts`) vraagt het pad aan `pickSaveTarget`
 (`fileAccess/index.ts`), die direct na de terugkeer van de kiezer vastlegt wat er staat (`lstat`, geen link volgen; een
 gewoon bestand wordt helemaal gelezen, een onleesbaar gewoon bestand geeft `'unreadable'`, niets, een link of een map
 geeft `null`; een toen leeg pad houdt de exclusieve aanmaakroute, 1890). Dan de doelcontrole (`documentTargetCheck` met
@@ -821,7 +838,7 @@ als het doel in deze sessie nooit geopend was. Proeven: `check-ifc-own-file-repl
 
 **Exporteren → IFC over een andere bestaande naam (#804, besluit van de eigenaar, 21 november 2026).** Alleen desktop,
 flag aan, een document met een vreemd deel (`preparedExport`). Opslaan als en deze export delen één functie,
-`placeOnDesktop` (`fileSlice.ts`, geeft `SaveOutcome | null`): de kiezer met de doelwaarneming, de doelcontrole met die
+`placeOnDesktop` (`fileSlice/shared.ts`, geeft `SaveOutcome | null`): de kiezer met de doelwaarneming, de doelcontrole met die
 waarneming, pas daarna de bytes, en dan de vervanging, de exclusieve aanmaak of de weigering zoals hierboven. De route
 geeft de doelcontrole, de late controle, het document voor het manifest, de commit en de meldingen mee. De export:
 - **Bevestiging.** Dezelfde waarneming als Opslaan als: de versie die `pickSaveTarget` direct na de keuze leest, is de

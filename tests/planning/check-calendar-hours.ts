@@ -3,6 +3,7 @@ import { parseInstant, formatInstant, formatDate } from '@/utils/dateUtils';
 import { seedScalarWorkTime, seedScalarBands } from '@/utils/shiftPresets';
 import { deriveHoursPerDay } from '@/services/subdayIo';
 import type { WorkCalendar, WorkTimeBands, Holiday } from '@/types/calendar';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -44,6 +45,11 @@ eq('A7  H8 -720m van di 12:00=ma 08:00', F(engH8.subtractWorkMinutes(I('2026-07-
 eq('A8  H8 isWork(ma 12:00)=true', engH8.isWorkInstant(I('2026-07-06T12:00')), true);
 eq('A9  H8 isWork(ma 16:00)=false (band-eind excl.)', engH8.isWorkInstant(I('2026-07-06T16:00')), false);
 eq('A10 H8 isWork(ma 07:59)=false (vóór start)', engH8.isWorkInstant(I('2026-07-06T07:59')), false);
+const firstDayAtNine = new Date(-8_640_000_000_000_000 + 9 * 60 * 60 * 1000);
+let lookupError: unknown;
+try { engH8.isWorkInstant(firstDayAtNine); }
+catch (error) { lookupError = error; }
+eq('A11 H8 houdt de RangeError bij zoeken vóór de eerste JS-dag', lookupError instanceof RangeError, true);
 
 eq('B1  H8 nWI(ma 16:00)=di 08:00', F(engH8.nextWorkInstant(I('2026-07-06T16:00'))), '2026-07-07T08:00');
 eq('B2  H8 nWIAfter(ma 12:00)=di 08:00', F(engH8.nextWorkInstantAfter(I('2026-07-06T12:00'))), '2026-07-07T08:00');
@@ -264,6 +270,7 @@ eq('462 omgekeerd is de telling negatief', overlap.workMinutesBetween(sun, sat),
 
 if (diffs.length === 0) {
   console.log(`OK  calendar-hours-check: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  calendar-hours-check: ${diffs.length} afwijking(en) van ${checks}`);

@@ -12,6 +12,7 @@ import type { Task } from '@/types/task';
 import { computeCalendarHash } from '@/services/library/libraryOps';
 import { migrateToMinuteModel } from '@/state/migrations/minuteModel';
 import { createAppStoreContext } from '@/state/appStoreFactory';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const errors: string[] = [];
@@ -135,3 +136,4 @@ for (const variant of ['literal', 'blokken'] as const) {
 
 if (errors.length) { for (const e of errors) console.log(`XX ${e}`); process.exitCode = 1; }
 console.log(`minutenmodel IFC: ${checks - errors.length}/${checks} groen`);
+checkVoltooid();

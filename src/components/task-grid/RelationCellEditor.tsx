@@ -12,6 +12,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '@/components/icons';
+import { useWindowResizeScroll } from '@/hooks/useWindowResizeScroll';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { HoverTooltip } from '@/components/canvas/HoverTooltip';
@@ -327,13 +328,9 @@ export function RelationCellEditor({
   useLayoutEffect(() => {
     if (rawText !== undefined) return;
     updatePosition();
-    window.addEventListener('resize', updatePosition);
-    window.addEventListener('scroll', updatePosition, true);
-    return () => {
-      window.removeEventListener('resize', updatePosition);
-      window.removeEventListener('scroll', updatePosition, true);
-    };
   }, [rawText, updatePosition]);
+
+  useWindowResizeScroll(updatePosition, rawText === undefined);
 
   useLayoutEffect(() => {
     if (!position) return;

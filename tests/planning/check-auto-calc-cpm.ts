@@ -1,6 +1,7 @@
 import { createAppStoreContext } from '@/state/appStore';
 import { markScheduleStale } from '@/state/transaction';
 import { createFailedSolveGate } from '@/state/failedSolveGate';
+import { checkVoltooid } from './checkKit';
 
 const store = createAppStoreContext().store;
 const S = () => store.getState();
@@ -92,3 +93,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK  auto-calc-cpm: alle checks groen (${checks})`);
+checkVoltooid();

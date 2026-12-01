@@ -15,6 +15,7 @@ import type { WorkCalendar } from '@/types/calendar';
 import type { FieldRef, FilterNode, Layout } from '@/types/view';
 import { taskColumnId } from '@/engine/taskGrid/fieldIds';
 import { missingFilterFields, type FieldCatalogCtx } from '@/components/viewControls/fieldCatalog';
+import { checkVoltooid } from './checkKit';
 
 let failures = 0;
 const fail = (msg: string) => { console.log(`XX ${msg}`); failures++; };
@@ -274,4 +275,5 @@ ok(variants === 32, 'alle 32 varianten vergeleken');
 }
 
 console.log(failures === 0 ? 'check-report-layouts: alles groen' : `check-report-layouts: ${failures} fout(en)`);
+checkVoltooid();
 process.exit(failures === 0 ? 0 : 1);

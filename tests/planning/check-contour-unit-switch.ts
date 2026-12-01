@@ -8,6 +8,7 @@ import type { CellEditIntent } from '@/types/taskGrid';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Task, TaskTime, TimephasedContourPeriod } from '@/types/task';
 import type { Resource, ResourceAssignment } from '@/types/resource';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -192,7 +193,7 @@ console.log('-- contour-unit-switch: werktijd ongewijzigd --');
   }
 }
 
-if (diffs.length === 0) { console.log(`OK  contour-unit-switch: alle checks groen (${checks})`); process.exit(0); }
+if (diffs.length === 0) { console.log(`OK  contour-unit-switch: alle checks groen (${checks})`); checkVoltooid(); process.exit(0); }
 console.log(`XX  contour-unit-switch: ${diffs.length} afwijking(en) van ${checks}`);
 for (const d of diffs) console.log(`   - ${d}`);
 process.exit(1);

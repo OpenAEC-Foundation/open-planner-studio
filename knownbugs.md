@@ -61,14 +61,6 @@ en noem het in je rapport of PR-tekst.
     het sjabloon zonder lag terug, zonder melding. Gezien in de code (`Sequence.lagMinutes`,
     `types/sequence.ts:23`); niet in de app nagespeeld. Voorstel: `lagMinutes` meenemen in
     `WbsTemplateSequence`. — S
-121. **Nivelleervenster: de piekmelding blijft leeg bij een eigen urenverdeling of capaciteitsstappen.** De
-    nivelleerder kiest `INTRINSIC_OVERRUN` op de echte dagwaarden (`assignmentDayUnits`) en op
-    `maxCapacityOf` met stappen (`ResourceLeveler.ts`); het venster vult de details in met `distributeUnits` en
-    de vlakke `res.maxUnits` (`LevelingDialog.tsx:141-165`, `:293-304`). Dan ontbreken resource, piek en
-    capaciteit in de melding. Niet nagespeeld. Zie ook 9. — S
-122. **Nivelleervenster: onder *Resterende conflicten* staat altijd "Deze taken passen niet binnen hun
-    speling"**, ook zonder smoothing (`LevelingDialog.tsx:282`, `resource.leveling.remainingConflictsHint`).
-    De tekst noemt een oorzaak die niet voor elk conflict geldt. Zie ook 9. — B
 153. **Een SF-opvolger van een eindmijlpaal op een blokeinde schuift bij een urentaak één werkdag op.**
     Nagespeeld met de planningsharness (kalender ma-vr 07-12 + 13-16, FINISH-mijlpaal M met start
     `2026-06-01T16:00`, urentaak B 16 u, SF+0 van M naar B): B loopt van di 07:00 tot wo 16:00. De eis is
@@ -123,14 +115,6 @@ en noem het in je rapport of PR-tekst.
      wo 12:00 (`CPMSolver.ts:2564`; de inversiewacht geldt alleen bij een RESUME-override).
      Voorstel: het restwerk begint niet vóór de vastgelegde start. Bestond al vóór F1.
      Review F1 r3–r5. — B
-
-271. **Een nachttaak die op zaterdag 06:00 eindigt, krijgt −1 speling bij een gelijk vroeg en laat venster.**
-     Nachtkalender ma–vr 22:00–06:00. A 2 d vanaf ma 22:00, FS+1 naar B van 2 d. B loopt vroeg en laat
-     van do 4 jun 22:00 tot za 6 jun 06:00, maar krijgt totale speling −1 onder OPS, P6 en MSP (vrije
-     speling −1 onder OPS en MSP). `CPMSolver.ts:1541` telt de dagspeling met `utcDayStart`; dat legt
-     het eindmoment op zaterdag, en `signedWorkDaysBetween(za, za)` is −1. Ook op de integratiebasis
-     `be58ba356`. Voorstel: neem bij een eindmoment de bijbehorende werkdag (`workdayDateOfInstant`,
-     eindkant). Gevonden in review F2 ronde 2A. — B
 
 276. **Een FNET met een tijd buiten werktijd zet een START-mijlpaal op de volgende werkdag.** P 1 d op
      maandag, FS+0 naar START-mijlpaal M, FNET di 18:00 (kalender 7–16). M komt op wo 07:00, ook een
@@ -390,13 +374,6 @@ en noem het in je rapport of PR-tekst.
      verplaatsen kan die velden dus verliezen terwijl beide checks groen blijven. Voorstel: de drie waarden in de
      bestaande fixture zetten en ze controleren in het bestaande scenario met ongedaan maken. Uit de review van #809
      na de merge met #807 (GPT-6.1-Sol, xhigh, op `b570b2044`, VERVOLG). — S
-884. **VERVOLG: geen test voor *Later* terwijl een broncontrole nog loopt.**
-     `src/state/slices/fileSlice.ts:632` (`checkExternalSourcesOnce`) zet een bestaande balk niet meer vast in `found`;
-     de eindfilter leest de actuele balken. Zo komt een balk waarop de planner tijdens de controle *Later* koos, niet
-     terug. `tests/planning/check-external-source-update.ts:147` wacht de controle helemaal af vóór *Later* en raakt
-     dat pad dus niet. Voorstel: twee bronnen, de controle laten wachten op de tweede (vertraagde lezing), intussen
-     *Later* voor de eerste, de controle laten eindigen, en controleren dat de eerste balk wegblijft. Uit de review
-     van #811 ronde 3 (GPT-6.1-Sol, xhigh, op `6407277d5`, VERVOLG). — S
 970. **VERVOLG: *Bronbestand kiezen…* is niet getest in de echte desktop-app.**
      Stap 1.8 opent op de desktop de kiezer van `@tauri-apps/plugin-dialog` (`open`, filter IFC) in
      `chooseExternalSourceFile` (`src/state/slices/fileSlice.ts`); het pad gaat daarna door `parseExternalSource`.
@@ -1527,11 +1504,6 @@ en noem het in je rapport of PR-tekst.
       in `src/engine/taskGrid/selection.ts` doet dat al. Eén omzetting volstaat, plus het weglaten van de
       spookregel bij publiceren naar de store. Opruimen, geen fout. Uit de review van #1004 (GPT-6.2-Sol,
       xhigh, ronde 6, BEVESTIGD, VERVOLG). — B
-1877. **VERVOLG (#1004): het menu Relatie loopt de zichtbare rijen twee keer door bij elke wijziging.**
-      `RelationDropdown` in `ribbonWidgets.tsx` abonneert zich op `selectionInView` én `chainOrder`, ook
-      bij nul of één gekozen taak en met het menu dicht; `chainOrder` maakt per rij een tijdelijke array.
-      Eén doorloop, alleen bij twee of meer gekozen taken, volstaat. Het effect op scrollen is niet gemeten.
-      Uit de review van #1004 (GPT-6.2-Sol, xhigh, ronde 7, BEVESTIGD, VERVOLG). — B
 1878. **VERVOLG (#1004): in de 26 andere talen belooft de lintuitleg nog de klikvolgorde.** #1004 maakt de
       keten de volgorde op het scherm en past `menu:ribbon.relationLinkSelectedHint` en de Help aan in nl en
       en. De andere talen houden de oude tekst ("de eerst gekozen taak wordt voorganger") tot de
@@ -3453,23 +3425,6 @@ en noem het in je rapport of PR-tekst.
      plaats daarvan kan doen. Die zinnen staan op de lijst "Teksten voor de planner" in `handoff.md`, die de eigenaar
      beoordeelt. Gevonden door de review van #928. — B
 
-1593. **VERVOLG (#804, test): drie opslagscenario's staan nog niet blijvend in de klokproef.**
-     `tests/planning/check-ifc-foreign-klok.ts` toetst een gewijzigde `modifiedAt`, een lege planstart en een baseline
-     zonder eigen aanmaakdatum alleen op ongelijkheid van de canon, niet met daadwerkelijk schrijven en heropenen. De
-     review van #934 deed dat met een eigen proef (zorgcentrum met een toegevoegde wand, en `latin1.ifc`; vier
-     bewerkingen bij drie opslagmomenten): alles groen. Richting: die stappen in de bestaande check opnemen; geen nieuw
-     testbestand. Geen aangetoonde productfout. — B
-
-1594. **VERVOLG (#804, meting): de telling ziet geen fouten die van de klok afhangen en vergelijkt geen weigerredenen.**
-     `tests/planning/check-ifc-foreign-merge-telling.ts` zet de klok (`Date` en `Date.now`) vast vóór het openen. De
-     twee klokfouten die PR 7e repareerde (de schrijfklok in de canon, de leesklok bij ontbrekende projecttijdstempels)
-     waren daardoor in de telling nooit zichtbaar: onbewerkte `latin1.ifc` stond er al als "schrijft", terwijl de app
-     hem altijd weigerde. De vergelijkscripts van de bouwers vergelijken bovendien alleen de uitkomst per geval, niet de
-     reden van een weigering. De telling bewaakt dus regressie onder een vaste klok, niet het gedrag bij een lopende
-     klok; dat doet `check-ifc-foreign-klok.ts`. Richting: bij een volgende wijziging van de telling ten minste één
-     reeks met een lopende of verspringende klok opnemen, en de weigerreden per geval meevergelijken. Gevonden door de
-     review van #934. — B
-
 1595. **VERVOLG (#804, gemaakt geval): na Opslaan als zonder gebouwmodel kent alleen het open document het oorspronkelijke bestand.**
      PR 9e houdt het kenmerk na de bewuste opslag als doelbescherming (`sourceMissing: false`), ook na een crash en met
      de flag uit. Het nieuwe bestand zelf en een latere MCP-backup van dat document dragen geen kenmerk (anders zou een
@@ -4122,11 +4077,14 @@ en noem het in je rapport of PR-tekst.
      browser kan dat sinds 1131 stap 2 wel; de echte reden is het andere tabblad. Er gaat niets verloren (nul bytes,
      `check-ifc-document-save.ts`). Richting: een eigen zin, of de zin algemener; met de teksten van stap 6. — B (proef)
 
-1767. **VERVOLG (#804, niet gemeten): Ctrl+S via een handle uit de bestandskiezer in een echte browser.** De
-     browserproef gebruikt een handle uit OPFS (`navigator.storage.getDirectory()`): geen toestemmingsvraag, geen
-     wisselbestand naast een bestand van de planner. Niet gemeten: een handle uit `showOpenFilePicker` in Chrome of Edge
-     (de vraag om schrijftoestemming, wat de browser na een crash midden in `close()` achterlaat), en de duur bij grote
-     bestanden: twee volledige inhoudscontroles en de merge, alle op de hoofdthread. Richting: meenemen in de proef in
+1767. **VERVOLG (#804, niet gemeten): native metingen rond een handle uit de bestandskiezer.** De browserproeven dekken
+     de OPFS-route partieel: schrijftoestemming via `requestPermission` geteld (alleen een `readwrite`-vraag voor het
+     gekozen handle wordt granted), duur gemeten en na een geslaagde opslag staat de wijziging in het OPFS-bestand
+     (`new-open-task-flow.spec.ts`); een geïnjecteerde afwijzing van `close()` (onderbroken opslag in
+     `settings-tabs.spec.ts`) laat het bestand heel met de melding `notifications.ifcForeignReplaceFailed`. Nog niet
+     gemeten: een handle uit `showOpenFilePicker` in Chrome of Edge — de native toestemmingsvraag van de browser zelf,
+     en wat de browser na een native crash midden in `close()` naast een door de planner gekozen bestand achterlaat —
+     en de duur bij grote bestanden: twee volledige inhoudscontroles en de merge. Richting: meenemen in de proef in
      een echte browser van 1574 en de meting van PR 6. — S
 
 1830. **VERVOLG (#804, productkeuze): de andere downloads van een document met een gebouwmodel zetten het document nog op opgeslagen.**
@@ -5203,7 +5161,11 @@ en noem het in je rapport of PR-tekst.
       bestand en hernoemen het over het doel, zonder `fsync` (plugin-fs heeft er geen). Tegen een crash van de app helpt
       dat; bij stroomuitval of een kernel-panic kan de hernoeming op sommige bestandssystemen vóór de data op schijf
       staan. Voor de herstelopslag van een gebouwmodel staat hetzelfde in 1765. Overgenomen uit het weggehaalde
-      commentaar van `atomicWrite.ts`, niet nagespeeld. — S
+      commentaar van `atomicWrite.ts`, niet nagespeeld. Bij vervanging van het eigen desktoppad telt
+      `replaceOwnFileBytes` ook `dir-not-synced` bij beide hernoemingen als geslaagd. De bestaande proef
+      in `check-ifc-own-file-replace.ts` verwacht dan `replaced` en een opgeruimd herstelrecord. De uitkomst
+      na stroomuitval met een mislukte mapsynchronisatie is nog niet beproefd. Het [opslagontwerp, §5 en §6](docs/superpowers/specs/2026-11-28-804-snel-en-bewezen-design.md#5-controle-vóór-plaatsing)
+      verandert deze route niet en vertrouwt alleen op de bestaande doelcontrole vóór elke plaatsing. Nog open, uit de reviewrondes 10–14 van #1434: herstel na herstart mag niet bevestigen of opruimen als een ander programma het doel of het opzijgezette bestand tussen controle en handeling wijzigt; Windows heeft voor de map geen bewezen duurzaamheid; een leeg doel na de eerste hernoeming heeft nog geen opslagroute met exclusieve aanmaak; en herstel neemt een doel dat met de lopende kandidaat overeenkomt als bron over, ook als die hernoeming nog onzeker is. — S
 
 2447. **De export van alleen de planning, van de resourcebibliotheek of van een gewone planning naar IFC schrijft in de desktop-app door een hard link heen.**
       `saveDataDialog` (`src/services/fileAccess/index.ts` → `saveDataToPathTauri` → `writeUserFileTauri`/`replaceUserFile`
@@ -5491,15 +5453,6 @@ en noem het in je rapport of PR-tekst.
      herstellen* "260 taken" en de statusbalk "Taken: 240, Mijlpalen: 17". Het bestand heeft 260 `IFCTASK`-regels.
      Gezien op 21 november 2026 (desktop Linux, main `1830e5e67`, het voorbeeld De Vaart met een gebouwmodel erbij).
      Alleen tekst; niet uitgezocht welke telling waar bedoeld is. — B (waarneming)
-
-1129. **VERVOLG: de proef voor het vergrendelde schema in Projectinstellingen toetst broncodetekst.**
-     `tests/planning/check-ifc-foreign-open.ts` (het blok "Projectinstellingen: keuze gebonden aan vreemd deel")
-     zoekt vier stukjes tekst in `src/components/settings/ProjectInfoPanelContent.tsx`. Dat toetst de schrijfwijze,
-     niet de bediening. De bediening klopt: de review van #914 heeft in Chromium een bestaand IFC4-model geopend,
-     Projectinstellingen bekeken in licht en donker, de naam gewijzigd en Ctrl+S gebruikt; de keuze staat uit, de
-     bronkop en de uitleg zijn zichtbaar, het schema blijft IFC4 en opslaan weigert zonder download of schemavraag.
-     Richting: de tekstzoekactie vervangen door een stap in een bestaande browserroute voor de schemavraag
-     (`tests/browser/`), bij het onderhoud van de browserproeven. Gevonden door de review van #914 (Sol). — B
 
 1128. **VERVOLG: de scanner draagt 23 bestaande gemaakte oude-kopgevallen nog niet.** In de vaste 97-gevallenproef
      zijn dat naam-10/11/12/15/17/18/19/21, Sol-entiteit-6/9/10 voor elk van de drie vrije velden, de lange auteur
@@ -6269,13 +6222,6 @@ en noem het in je rapport of PR-tekst.
       daarbij `default-features = false`, in zip 4.6.1 en 9.5.1). Dat `miniz_oxide` actief is komt doordat
       `flate2/rust_backend` via andere dependencies binnenkomt. Pas de toelichting aan. Sol-review op
       2fe63a9e4 (PR #944): [BEVESTIGD] VERVOLG. — B
-1753. **VERVOLG (#804, proeven): een check die op een belofte blijft wachten, eindigt stil met exit 0.**
-     Gezien bij 1131 stap 4: in `check-file-ifc-bytes.ts` wachtte een proef op een belofte die nooit afliep; Node
-     stopte omdat er niets meer te doen was, zonder fout, en `run.sh` gaf "EINDOORDEEL planningssuite: GROEN (exit 0)"
-     terwijl de proeven erna niet draaiden en er al een `XX`-regel stond. Die check heeft nu een `exit`-bewaking (niet
-     afgerond is rood). Andere `check-*.ts` met `main().catch(...)` of top-level `await` hebben die bewaking niet; of er
-     nu een stil afbrekende check is, is niet nagegaan. Richting: één bewaking in de harness (`run.sh` of de bundel van
-     een check) die eist dat het script zijn einde haalde, in plaats van per check. — B (voor die ene check), S (rest)
 
 1710. **VERVOLG: de zoekroute over alle zichtbare teksten slaat het blok Experimenteel over.**
       `assertVisibleTextsFindTheirSetting` in `tests/browser/settings-tabs.spec.ts` draait vóór het

@@ -29,6 +29,7 @@ import da_ from '@/i18n/locales/da/common.json';
 import fi_ from '@/i18n/locales/fi/common.json';
 import lo_ from '@/i18n/locales/lo/common.json';
 import { LOCALES as UI_LOCALES } from '@/i18n/locales';
+import { checkVoltooid } from './checkKit';
 
 const LOCALES: Record<string, Record<string, unknown>> = {
   nl, en, fr, de, es, zh, it, pt, pl, tr, ar, ja, ko, fa,
@@ -160,6 +161,7 @@ for (const loc of Object.keys(LOCALES)) {
 
 if (diffs.length === 0) {
   console.log(`OK  i18n-plurals: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  i18n-plurals: ${diffs.length} afwijking(en) van ${checks}`);

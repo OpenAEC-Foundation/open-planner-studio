@@ -7,6 +7,7 @@ import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import { legacyCpmOptions } from './legacySolveOptions';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -111,6 +112,7 @@ console.log('-- capacity-tolerance: echte overbezetting van 1 minuut per dag --'
 
 if (diffs.length === 0) {
   console.log(`OK  capacity-tolerance: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  capacity-tolerance: ${diffs.length} afwijking(en) van ${checks}`);

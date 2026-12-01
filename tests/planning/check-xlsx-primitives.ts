@@ -1,5 +1,6 @@
 import { escapeXmlText, escapeXmlAttr, unescapeXml } from '@/services/xlsx/xmlText';
 import { isoHasClock, isoToSerial, serialToIso } from '@/services/xlsx/serialDate';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -41,3 +42,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK xlsx-primitieven (#27): ${checks} checks groen`);
+checkVoltooid();

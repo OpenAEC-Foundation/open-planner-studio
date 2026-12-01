@@ -18,6 +18,7 @@ import {
   buildNestedCfb, encodeCompObjFileFormat, encodePropsEntries, encodePropsSingleByteEntry,
   concatBytes, buildVarMetaBytes, type CfbTreeNode,
 } from './mppFixtures';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -1012,6 +1013,7 @@ if (diffs.length === 0) {
     `OK  mpp-relations: alle checks groen (${checks} hard + ${softChecksRelationsTotal} relatie-paar-tellingen `
     + `+ ${softChecksResourcesTotal} resource-paar-tellingen + ${softChecksAssignmentsTotal} assignment-paar-tellingen)`,
   );
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  mpp-relations: ${diffs.length} afwijking(en) van ${checks}`);

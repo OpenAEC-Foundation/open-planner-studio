@@ -5,6 +5,7 @@ import { computeResourceLoad, distributeUnits } from '@/engine/scheduler/Resourc
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import type { WorkRule } from '@/types/workRule';
 import { buildTutorialProject, ASSIGNMENTS, HOUR_TASKS, RESOURCES, TASKS, WORK_RULE, type ResourceKey, type TaskKey } from '../../scripts/tutorial-project';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 const diffs: string[] = [];
@@ -358,11 +359,13 @@ async function main(): Promise<void> {
   eq('Klokvorm, inzet 1 over 6 dagen: 0,1,2,2,1,0', distributeUnits(1, 6, 'BELL'), [0, 1, 2, 2, 1, 0]);
   eq('Schildpad over 10 dagen bij inzet 1', distributeUnits(1, 10, 'TURTLE'), [0, 1, 1, 2, 2, 1, 1, 1, 1, 0]);
   eq('Schildpad = Vroege piek over 10 dagen bij inzet 1', distributeUnits(1, 10, 'TURTLE'), distributeUnits(1, 10, 'EARLY_PEAK'));
+  checkVoltooid();
 }
 
-main().then(() => {
+await main().then(() => {
   if (diffs.length === 0) {
     console.log(`OK  docs-resources-voorbeelden: alle checks groen (${checks})`);
+    checkVoltooid();
     process.exit(0);
   } else {
     console.log(`XX  docs-resources-voorbeelden: ${diffs.length} afwijking(en) van ${checks}`);

@@ -29,6 +29,7 @@ import { REFUSED_NAMES_SHOWN } from '@/state/refusalNotice';
 import { notifyRelationsSkipped } from '@/state/insertedBranch';
 import { remainingWorkRecomputedNotice } from '@/state/remainingWorkNotice';
 import type { NotifyInput } from '@/state/slices/types';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 const N = () => S().ui.notifications;
@@ -284,3 +285,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  check-refusal-notices: ${checks} checks + bronscan van ${files.length} bestanden groen`);
+checkVoltooid();

@@ -6,6 +6,7 @@ import { taskColumnId } from '@/engine/taskGrid/fieldIds';
 import type { TaskAssignmentToken } from '@/types/taskGrid';
 import type { ResourceAssignment } from '@/types/resource';
 import type { Task } from '@/types/task';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -127,4 +128,5 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK  check-work-decimals: ${checks} checks groen`);
+checkVoltooid();
 process.exit(0);

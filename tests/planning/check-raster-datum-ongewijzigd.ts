@@ -11,6 +11,7 @@ import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readIFC } from '@/services/ifc/ifcReader';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Task } from '@/types/task';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 
@@ -157,4 +158,5 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK  raster-datum-ongewijzigd: ${checks}/${checks}`);
+checkVoltooid();
 process.exit(0);

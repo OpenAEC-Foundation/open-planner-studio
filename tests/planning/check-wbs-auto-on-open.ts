@@ -9,6 +9,7 @@ import { buildExportIFCInput } from '@/state/ifcSaveInput';
 import { flattenOrder, deriveWbsCodes } from '@/utils/wbs';
 import type { Task } from '@/types/task';
 import { installDOMParser } from './xmldom-shim';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exitCode?: number };
 installDOMParser();
@@ -102,9 +103,11 @@ async function main(): Promise<void> {
   eq('c1 IFC met vlag false ⇒ blijft false', S().project.wbsAutoNumber, false);
   useAppStore.setState(st => { st.project.wbsAutoNumber = undefined; });
   const ifcNone = writeIFC(buildExportIFCInput(S(), 'planOnly'));
-  eq('c2 IFC zonder vlag', readIFC(ifcNone).project.wbsAutoNumber, undefined);
+  eq('c2 vlag leeg in het domein ⇒ export schrijft false', readIFC(ifcNone).project.wbsAutoNumber, false);
   await openText('derden.ifc', ifcNone);
-  eq('c3 IFC zonder vlag + boomcodes ⇒ true', S().project.wbsAutoNumber, true);
+  eq('c3 heropenen van die export ⇒ vlag blijft false', S().project.wbsAutoNumber, false);
+  await openText('ouderwets.ifc', ifcNone.replace("'wbsAutoNumber'", "'OudeZonderVlag'"));
+  eq('c4 bestand zonder vlag + boomcodes ⇒ nog steeds true', S().project.wbsAutoNumber, true);
 
   const parsedD = await parseOpenedFile({ name: 'leeg.xml', text: mspdi(TREE_CODES) });
   const resD = activeImportResult(parsedD);
@@ -153,6 +156,7 @@ async function main(): Promise<void> {
   } else {
     console.log(`OK  check-wbs-auto-on-open: ${checks} checks`);
   }
+  checkVoltooid();
 }
 
 await main().catch((e) => { console.log(`XX  check-wbs-auto-on-open crasht: ${(e as Error).stack}`); process.exitCode = 1; });

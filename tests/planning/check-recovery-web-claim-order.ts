@@ -1,5 +1,6 @@
 import { loadRecovery, RECOVERY_MANIFEST_VERSION } from '@/services/recovery/recoveryStore';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -53,3 +54,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK  recovery-web-claim-order: ${checks} checks — herstelread pas na de sessieclaim`);
+checkVoltooid();

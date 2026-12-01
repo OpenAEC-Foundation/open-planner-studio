@@ -8,6 +8,7 @@ import { useAppStore } from '@/state/appStore';
 import { recoveryInputFromParsed } from '@/state/documentContract';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
+import { checkVoltooid } from './checkKit';
 
 declare const process: {
   exit(code: number): never;
@@ -182,6 +183,7 @@ console.log(`X9 12-project chain: peak-rss=${peakRssKiB}KiB; archives=${new Set(
 
 if (failures.length === 0) {
   console.log(`OK  xer-source-archive-chain: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  xer-source-archive-chain: ${failures.length} afwijking(en) van ${checks}`);

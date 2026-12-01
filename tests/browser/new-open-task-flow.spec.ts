@@ -278,3 +278,64 @@ test('Taak toevoegen selecteert, onthult en richt de nieuwe taak zonder zoomwijz
     return t && [t.isMilestone, t.taskType, t.milestoneKind];
   })).toEqual([true, 'ATTENDANCE', 'FINISH']);
 });
+
+test('Ctrl+S via een handvat uit de bestandskiezer: schrijftoestemming gevraagd, duur gemeten, wijziging staat in het OPFS-bestand', async ({ page, ops: _ops }) => {
+  test.setTimeout(120_000);
+  const model = readFileSync(resolve('tests/fixtures/ifc-foreign/eigen-plus-model.ifc'), 'utf8');
+  await page.evaluate(async (text) => {
+    const store = window.__OPS__!.store;
+    store.getState().setUI({ featureFlags: { ifcForeignContent: true }, foreignChangesQuestion: false });
+    const root = await navigator.storage.getDirectory();
+    const handle = await root.getFileHandle('kiezer.ifc', { create: true });
+    const writable = await handle.createWritable();
+    await writable.write(text);
+    await writable.close();
+    Object.defineProperty(document, 'featurePolicy', { configurable: true, value: undefined });
+    Object.defineProperty(window, 'showOpenFilePicker', {
+      configurable: true, writable: true,
+      value: async () => {
+        const gekozen = await (await navigator.storage.getDirectory()).getFileHandle('kiezer.ifc');
+        (window as unknown as { __gekozenHandvat: FileSystemHandle }).__gekozenHandvat = gekozen;
+        return [gekozen];
+      },
+    });
+  }, model);
+  await page.locator('button.ribbon-btn').filter({ hasText: /^(Open|Openen)$/ }).click();
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().fileHandle?.name ?? null)).toBe('kiezer.ifc');
+
+  await page.evaluate(() => {
+    window.__OPS__!.store.getState().addTask({ name: 'Kiezerwijziging' });
+    const w = window as unknown as {
+      __permissionRequests: { name: string; mode?: string; gekozen: boolean }[];
+      __gekozenHandvat: FileSystemHandle;
+    };
+    w.__permissionRequests = [];
+    const proto = FileSystemHandle.prototype as unknown as {
+      queryPermission: (opts?: FileSystemHandlePermissionDescriptor) => Promise<PermissionState>;
+      requestPermission: (this: FileSystemHandle, opts?: FileSystemHandlePermissionDescriptor) => Promise<PermissionState>;
+    };
+    proto.queryPermission = async () => 'prompt';
+    proto.requestPermission = async function (this: FileSystemHandle, opts?: FileSystemHandlePermissionDescriptor) {
+      const gekozen = await this.isSameEntry(w.__gekozenHandvat);
+      w.__permissionRequests.push({ name: this.name, mode: opts?.mode, gekozen });
+      return gekozen && opts?.mode === 'readwrite' ? 'granted' : 'denied';
+    };
+  });
+  const t0 = Date.now();
+  await page.keyboard.press('Control+s');
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().isDirty)).toBe(false);
+  const duurMs = Date.now() - t0;
+  const requests = await page.evaluate(() => (window as unknown as { __permissionRequests: { name: string; mode?: string; gekozen: boolean }[] }).__permissionRequests);
+  expect(requests.length).toBeGreaterThan(0);
+  expect(requests).toEqual(requests.map(() => ({ name: 'kiezer.ifc', mode: 'readwrite', gekozen: true })));
+  const leesKiezer = () => page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const handle = await root.getFileHandle('kiezer.ifc');
+    const namen: string[] = [];
+    for await (const key of (root as unknown as { keys(): AsyncIterable<string> }).keys()) namen.push(key);
+    return { tekst: new TextDecoder().decode(await (await handle.getFile()).arrayBuffer()), namen };
+  });
+  const saved = await leesKiezer();
+  expect(saved.tekst).toContain('Kiezerwijziging');
+  console.log(`Ctrl+S via kiezer-handvat: ${duurMs} ms, ${requests.length} toestemmingsvraag(en) (${requests.map(r => `${r.name} ${r.mode}`).join(', ')}), OPFS: ${saved.namen.join(', ')}`);
+});

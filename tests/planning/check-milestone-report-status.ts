@@ -4,6 +4,7 @@ import { computeMilestoneRows } from '@/components/panels/MilestoneReport';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Task, TaskTime } from '@/types/task';
 import type { SchedulingOptions } from '@/types/project';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 
@@ -105,6 +106,7 @@ for (const milestoneKind of ['START', 'FINISH', undefined] as const) {
 
 if (diffs.length === 0) {
   console.log(`OK  milestone-report-status: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  milestone-report-status: ${diffs.length} afwijking(en) van ${checks}`);

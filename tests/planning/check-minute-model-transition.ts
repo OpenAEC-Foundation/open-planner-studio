@@ -21,6 +21,7 @@ import { prepareLoadedPayload } from '@/state/documentActivation';
 import { minuteModelTransition, normalizeRecordedTimes } from '@/state/minuteModelTransition';
 import { migrateToMinuteModel } from '@/state/migrations/minuteModel';
 import { externIfc } from '../fixtures/recordedDatesIfc';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const errors: string[] = [];
@@ -46,6 +47,14 @@ eq('melding en strook tellen dezelfde taken', result.before.recordedDates?.shift
 eq('verschuiving maakt gewijzigd', result.after.isDirty, true);
 eq('zonder vlag geen overgang', minuteModelTransition({ ...raw, minuteModelPending: false }, computed).shifted, []);
 eq('mislukte solve houdt vlag', minuteModelTransition(raw, { ...computed, cpmResult: { ...computed.cpmResult!, error: 'invalidStartDate' } }).after.minuteModelPending, true);
+let reads = 0;
+const readSource = () => { reads++; return source; };
+minuteModelTransition({ ...raw, minuteModelPending: false }, computed, readSource);
+minuteModelTransition(raw, { ...computed, datesAsRecorded: true }, readSource);
+minuteModelTransition(raw, { ...computed, cpmResult: { ...computed.cpmResult!, error: 'invalidStartDate' } }, readSource);
+eq('al overgezette, vastgelegde en onberekenbare planningen lezen geen vastlegging voor omzetting', reads, 0);
+eq('omzetting leest dezelfde vastlegging op aanvraag', minuteModelTransition(raw, computed, readSource), result);
+eq('omzetting leest de vastlegging één keer', reads, 1);
 const normalized = normalizeRecordedTimes(raw, { times: { [raw.tasks[0].id]: { start: '2026-03-02', finish: '2026-03-06' } }, total: 1 });
 eq('vastlegging start wordt D1', normalized.times[raw.tasks[0].id].start, '2026-03-02T07:00');
 eq('vastlegging einde wordt D2', normalized.times[raw.tasks[0].id].finish, '2026-03-06T16:00');
@@ -318,5 +327,6 @@ async function finish() {
 
   if (errors.length) { for (const e of errors) console.log(`XX ${e}`); process.exitCode = 1; }
   console.log(`minutenovergang: ${checks - errors.length}/${checks} groen`);
+  checkVoltooid();
 }
-void finish().catch(error => { console.error(error); process.exitCode = 1; });
+await finish().catch(error => { console.error(error); process.exitCode = 1; });

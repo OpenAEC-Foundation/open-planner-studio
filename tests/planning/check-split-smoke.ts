@@ -10,6 +10,7 @@ import { computeWbsSummary, computeProgressReport, remainingDays, type ReportCon
 import { computeVariance } from '@/engine/variance';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { calendarForEngine } from '@/utils/effectiveWorkTime';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 let checks = 0;
@@ -116,6 +117,7 @@ ok('rollup: U verandert niet door de split van T', task(U).time.earlyFinish === 
 
 if (diffs.length === 0) {
   console.log(`OK  split-smoke: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  split-smoke: ${diffs.length} afwijking(en) van ${checks}`);

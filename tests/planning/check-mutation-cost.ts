@@ -4,6 +4,7 @@ import './domStub';
 import { useAppStore } from '@/state/appStore';
 import { createSnapshot, type Snapshot } from '@/state/snapshot';
 import { withTransaction } from '@/state/batchTransaction';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 const diffs: string[] = [];
@@ -258,3 +259,4 @@ if (diffs.length === 0) {
   for (const d of diffs) console.log(`   XX ${d}`);
   process.exit(1);
 }
+checkVoltooid();

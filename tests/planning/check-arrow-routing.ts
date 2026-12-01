@@ -5,6 +5,7 @@ g.getComputedStyle = () => ({ getPropertyValue: () => '' });
 import { useAppStore } from '@/state/appStore';
 import { GanttRenderer } from '@/engine/renderer/GanttRenderer';
 import { readGanttPalette } from '@/engine/renderer/themePalette';
+import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
 
@@ -181,6 +182,7 @@ ok('meting: segmenten bemonsterd', totalSegments > 50, `${totalSegments}`);
 
 if (diffs.length === 0) {
   console.log(`OK  arrow-routing: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  arrow-routing: ${diffs.length} afwijking(en) van ${checks}`);

@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import {
   sectionHash, splitSections, structureHash, structureOf, subsetErrors,
 } from '../../scripts/lib/docs-structure';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -103,3 +104,4 @@ checks += real;
 
 if (diffs.length === 0) console.log(`OK: docs-structuur (C1) — ${checks} checks groen`);
 else { console.log(`XX docs-structuur (C1) — ${diffs.length} van ${checks} checks rood:`); for (const d of diffs) console.log(`  - ${d}`); process.exit(1); }
+checkVoltooid();

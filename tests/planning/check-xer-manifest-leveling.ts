@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { buildXerTargetBaseline, type XerCorpusManifest } from './xerFidelity';
 import { scanXerGroundTruth } from './xerGroundTruth';
 import { leveledSummary, readManifestLeveledProjects, resolveLeveledProjects } from './xerManifestLeveling';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -105,3 +106,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  xer-manifest-leveling: alle checks groen (${checks})`);
+checkVoltooid();
