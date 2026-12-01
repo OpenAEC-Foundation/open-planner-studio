@@ -403,7 +403,7 @@
       "kpiPlanned_baseline": "gepland {{value}}",
       "kpiPlanned_current": "gepland {{value}} (huidige planning)",
       "kpiEarnedCost": "Verdiende kosten",
-      "kpiCostDetail": "gepland {{planned}} van {{total}}",
+      "kpiCostDetail": "gepland {{planned}}",
       "totalCost": "Totale kosten",
       "kpiLate": "Te laat",
       "kpiLateCritical": "waarvan kritiek: {{value}}",

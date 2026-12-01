@@ -287,7 +287,7 @@ function buildProgressCurve(ctx: SolvedReportContext, o: TableReportOptions, t: 
     ...(r.cost ? [{
       label: t(`${p}.kpiEarnedCost`),
       value: amount(r.cost.actual),
-      detail: t(`${p}.kpiCostDetail`, { planned: amount(r.cost.planned), total: amount(r.cost.total) }),
+      detail: t(`${p}.kpiCostDetail`, { planned: amount(r.cost.planned) }),
       color: behind ? REPORT_COLORS.error : REPORT_COLORS.ok,
     }] : []),
     {

@@ -403,7 +403,7 @@
       "kpiPlanned_baseline": "planned {{value}}",
       "kpiPlanned_current": "planned {{value}} (current schedule)",
       "kpiEarnedCost": "Earned cost",
-      "kpiCostDetail": "planned {{planned}} of {{total}}",
+      "kpiCostDetail": "planned {{planned}}",
       "totalCost": "Total cost",
       "kpiLate": "Late",
       "kpiLateCritical": "critical: {{value}}",
