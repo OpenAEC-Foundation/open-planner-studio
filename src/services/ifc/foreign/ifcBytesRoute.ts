@@ -106,7 +106,7 @@ function readAhead(bytes: Uint8Array): TextAhead {
 }
 
 const usableGrammar = (ahead: TextAhead | undefined, text: string): StepFileGrammar | undefined =>
-  ahead && ahead.grammar.state !== 'stopped' && ahead.grammar.source === text ? ahead.grammar : undefined;
+  ahead && ahead.grammar.source === text ? ahead.grammar : undefined;
 
 const grammarFor = (ahead: TextAhead | undefined, text: string): { stepGrammarForContent?: StepFileGrammar } => {
   const grammar = usableGrammar(ahead, text);
