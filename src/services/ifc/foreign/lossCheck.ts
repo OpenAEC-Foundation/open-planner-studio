@@ -251,7 +251,14 @@ export interface LossCheckInput {
 
 /** Het domein zoals de lezer het uit de bron leest: dezelfde bytes, dezelfde opties en dezelfde ingang als de bytes-route
  *  (`readIFCWithXerReconstruction`, ook voor een compact XER-bronarchief; fixronde 4, BLOKKEERT 3). */
-export function pristineDomain(index: StepIndex, cls: Classification, source: IfcSource): Promise<ImportResult> {
+export async function pristineDomain(index: StepIndex, cls: Classification, source: IfcSource): Promise<ImportResult> {
+  if (source.stepRepairs) {
+    const { readIfcBytes } = await import('./ifcBytesRoute');
+    const { ifcSource: _source, ...domain } = await readIfcBytes(source.bytes, {}, {
+      createWorker: () => null, preserveTaskGlobalIds: source.preservedTaskGlobalIds,
+    });
+    return domain;
+  }
   return pristineFromScan(foreignScanFrom(index, cls, source.bytes), source.bytes);
 }
 /** Idem, met een scan die er al is. */
