@@ -2890,7 +2890,7 @@ function literalStepIdsFromEntities(entities: readonly StepEntity[]): Set<string
   for (const e of entities) {
     if (e.type === 'IFCAPPLICATION') {
       hasApplication = true;
-      if ((e.args[3] ?? '').trim() === "'OPS'" && (e.args[1] ?? '').trim() === "'0.1'") return undefined;
+      if (stripQuotes(e.args[3] || '') === 'OPS' && stripQuotes(e.args[1] || '') === OPS_LEGACY_LITERAL_APP_VERSION) return undefined;
     } else if (e.type === 'IFCPROPERTYSET' && (e.args[2] ?? '').trim().startsWith("'OPS_")) opsPset = true;
   }
   return !hasApplication && opsPset ? new Set(entities.map(e => e.id)) : new Set();
