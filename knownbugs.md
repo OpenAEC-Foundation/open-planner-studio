@@ -873,6 +873,12 @@ en noem het in je rapport of PR-tekst.
      dagpad. De
      solver telt het gat wel als breuk (`splitTotalSpanDays` in `duration.ts`). Gezien in de code en het weggehaalde
      commentaar, niet nagespeeld. — S
+2900. **Een taak die vóór loopt, boekt minder uren dan haar werk.** `computeResourceLoad` (`ResourceLoad.ts`)
+    boekt de eenheden op de plaatsing van de taak; loopt een urentaak vóór op schema, dan wordt die spanne korter dan de
+    duur en zakken de uren mee. Gezien in `check-progress-curve-cost.ts` (#1295): taak van 10 werkdagen met 2 eenheden
+    (160 u), start 14-9, 25 % gereed op statusdatum 16-9; na F5 eindigt ze 25-9 11:00 en boekt ze 152 u. De kolom
+    *Totaal* van de resourcetabel en de kostenweging van de voortgangscurve volgen die uren. Voorstel: het gedane werk
+    boeken op de werkelijke dagen naar de voltooiing, niet naar de spanne. — B
 
 ## Tabel, invoer en bediening
 
