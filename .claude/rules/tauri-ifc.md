@@ -175,17 +175,17 @@ Besluiten van de lezer: `docs/adr/0040-ifc-lezen-integriteitspoort.md`, `0041-st
 `0050-ifc-lezen-oude-en-vreemde-vormen.md`. De bestandsgrammatica (`stepFileGrammar.ts`):
 `docs/adr/0770-step-grammatica-waar-ze-van-de-norm-afwijkt.md`.
 
-Eén pass bij openen (#804, PR #1452). `readIFC` draait de grammatica één keer over het hele bestand en bewaart id, type,
-argumenten en `raw` van de eenvoudige instanties die de oude lus las. Dat zijn de instanties na het eerste
+Eén pass bij openen (#804, PR #1452). `readIFC` draait de grammatica één keer over het hele bestand en bewaart
+posities voor id, type, argumenten en `raw` van de eenvoudige instanties die de oude lus las. De grammatica
+maakt hun strings en argumentlijsten bij de overdracht aan de lezer, na een geldig oordeel. De instanties staan na het eerste
 `DATA;` op codeniveau (`indexOfStepDataSection`) tot het eerste `ENDSEC` dat zonder commentaar letterlijk `ENDSEC;`
 is (`ENDSEC ;`, `endsec;` en `ENDSEC⏎;` lezen dus door, zoals altijd). Daarna controleert de grammatica de rest van
 het bestand en zoekt ze nog steeds naar modeltypen. Een instantie met commentaar, een stuurteken
 of een printcode buiten strings leest de oude `readEntity` op die instantie alleen, na `stripStepComments`; een
-complexe instantie leest niemand, zoals voorheen. De grammatica geeft de bewaarde instanties vrij bij een model,
+complexe instantie leest niemand, zoals voorheen. De grammatica geeft de posities vrij bij een model,
 een validatiefout of wanneer het opnamebudget is bereikt. De bron telt voor twee bytes per UTF-16-code-eenheid.
-Van 160 MiB voor bron en records samen kan maximaal 80 MiB naar records. Als de bron het budget vult, verzamelt
-de grammatica vanaf het begin geen instanties. Het bewaargewicht telt vaste kosten per record en argument plus
-de lengte van de tekst die daarvoor wordt uitgesneden. Als het bestand kan worden geopend, neemt `parseSTEPClassic`
+Van 256 MiB voor bron en index samen kan maximaal 80 MiB naar `Uint32Array`-blokken. Als de bron het budget vult,
+verzamelt de grammatica vanaf het begin geen instanties. Als het bestand kan worden geopend, neemt `parseSTEPClassic`
 het over bij een validatiefout, het bereiken van de grens, letterlijke strings (OPS 0.1), een URI in de data of als
 het eerste `DATA;` geen sectiekop van de grammatica is. De afwijkingen van de norm blijven die van knownbug 1061. De doelcontrole
 (`targetModelScan.ts`) voedt dezelfde grammatica byte voor byte met `step()`; `run()` heeft eigen snelle lussen

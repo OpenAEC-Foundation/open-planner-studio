@@ -7,9 +7,12 @@ import { join, resolve } from 'node:path';
 import { readIFC, readStepGrammar, stepEntitiesFromClassicLoop, stepEntitiesFromGrammar } from '@/services/ifc/ifcReader';
 import { readIfcBytesDetailed } from '@/services/ifc/foreign/ifcBytesRoute';
 import { IfcParseError } from '@/services/ifc/ifcErrors';
-import { writeIFC } from '@/services/ifc/ifcWriter';
+import { writeIFC, writeIFCForComparison } from '@/services/ifc/ifcWriter';
+import { generateBenchmarkProject } from '@/services/benchmark/generateProject';
+import { stepInstanceBudget } from '@/services/ifc/stepInstanceBudget';
 import { StepFileGrammar } from '@/services/ifc/stepFileGrammar';
 import type { ImportResult } from '@/services/importTypes';
+import { spaceWrittenStep } from '../fixtures/spacedIfc';
 
 const heapChildFile = process.env.OPS_GRAMMAR_HEAP_FILE;
 if (heapChildFile !== undefined) {
@@ -28,42 +31,44 @@ let checks = 0;
 const failures: string[] = [];
 function eq(label: string, actual: unknown, expected: unknown): void {
   checks++;
-  const a = JSON.stringify(actual);
-  const e = JSON.stringify(expected);
+  const a = JSON.stringify(actual) ?? String(actual);
+  const e = JSON.stringify(expected) ?? String(expected);
   if (a !== e) failures.push(`${label}: ${a.slice(0, 200)} ≠ ${e.slice(0, 200)}`);
 }
 
-function classicLoopOutcome(text: string): string {
-  try { return JSON.stringify(stepEntitiesFromClassicLoop(text, readStepGrammar(text))); }
+function classicLoopOutcome(text: string, grammar: StepFileGrammar): string {
+  try { return JSON.stringify(stepEntitiesFromClassicLoop(text, grammar)); }
   catch (error) { return error instanceof IfcParseError ? `weigering ${error.reason}` : 'andere fout'; }
 }
 
-function grammarOutcome(text: string): { outcome: string; viaGrammar: boolean } {
-  const grammar = readStepGrammar(text);
+function grammarOutcome(text: string, grammar: StepFileGrammar): { outcome: string; viaGrammar: boolean } {
   const fromGrammar = stepEntitiesFromGrammar(text, grammar);
   if (fromGrammar !== undefined) return { outcome: JSON.stringify(fromGrammar), viaGrammar: true };
   try { return { outcome: JSON.stringify(stepEntitiesFromClassicLoop(text, grammar)), viaGrammar: false }; }
   catch (error) { return { outcome: error instanceof IfcParseError ? `weigering ${error.reason}` : 'andere fout', viaGrammar: false }; }
 }
 
-const verdict = (grammar: StepFileGrammar) => [grammar.state, grammar.failedAt, grammar.model, grammar.dataSections, grammar.literalStrings];
-function runMatchesStep(label: string, text: string): void {
-  const stepped = new StepFileGrammar(false);
-  for (let i = 0; i < text.length; i++) stepped.step(text.charCodeAt(i), i);
-  stepped.end(text.length);
+const verdict = (grammar: StepFileGrammar) =>
+  [grammar.state, grammar.failedAt, grammar.model, grammar.dataSections, grammar.literalStrings, grammar['sectionTokenAt']];
+function fastMatchesStep(label: string, text: string) {
+  const fast = readStepGrammar(text);
+  const stepped = readStepGrammar(text, 'step');
+  eq(`${label}: oordeel, foutpositie, sectiegrens en feiten`, verdict(fast), verdict(stepped));
+  const read = grammarOutcome(text, fast);
+  const fullRead = grammarOutcome(text, stepped);
+  eq(`${label}: entiteiten uit dezelfde lezer`, read.viaGrammar, fullRead.viaGrammar);
   checks++;
-  const run = verdict(readStepGrammar(text));
-  if (JSON.stringify(run) !== JSON.stringify(verdict(stepped))) failures.push(`${label}: run geeft ${JSON.stringify(run)}, step ${JSON.stringify(verdict(stepped))}`);
+  if (read.outcome !== fullRead.outcome) failures.push(`${label}: de snelle grammatica geeft andere records dan step()`);
+  return { fast, read };
 }
 
 let viaGrammar = 0;
 function sameAsClassicLoop(label: string, text: string, mustUseGrammar = false): void {
-  runMatchesStep(label, text);
-  const read = grammarOutcome(text);
+  const { fast, read } = fastMatchesStep(label, text);
   if (read.viaGrammar) viaGrammar++;
   if (mustUseGrammar) eq(`${label}: de entiteiten komen uit de grammatica`, read.viaGrammar, true);
   checks++;
-  if (read.outcome !== classicLoopOutcome(text)) failures.push(`${label}: andere entiteiten dan de lus van main`);
+  if (read.outcome !== classicLoopOutcome(text, fast)) failures.push(`${label}: andere entiteiten dan de lus van main`);
 }
 
 const showcase = readFileSync(resolve('public/examples/showcase-appartementencomplex.ifc'), 'utf8');
@@ -170,8 +175,8 @@ const uri = task52("\n#999999=IFCPROPERTYSINGLEVALUE(<x);#7=IFCTASK(>,$,$,$);\n#
 sameAsClassicLoop('een URI in een parameter: de lus van main beslist', uri);
 eq('een URI in een parameter: de grammatica geeft geen entiteiten', stepEntitiesFromGrammar(uri, readStepGrammar(uri)), undefined);
 
-function reason(text: string): string {
-  try { readIFC(text); return 'geopend'; }
+function reason(text: string, stepGrammarForContent?: StepFileGrammar): string {
+  try { readIFC(text, {}, { stepGrammarForContent }); return 'geopend'; }
   catch (error) { return error instanceof IfcParseError ? error.reason : 'andere fout'; }
 }
 eq('complexe instantie met een wand weigert', reason(task52("\n#999999=(IFCWALL('x',$)IFCROOT());\n#52=IFCTASK(")), 'building-model');
@@ -180,13 +185,13 @@ eq('geen DATA-sectie', reason(showcase.slice(0, showcase.indexOf('\nDATA;') + 1)
 eq('alleen een sectiekop DATA(…): geen datasectie, zoals main', reason(showcase.replace('\nDATA;\n', "\nDATA('deel 1',('IFC4X3_ADD2'));\n")), 'no-data-section');
 const broken = task52('\n#999998=IFCREAL(1E5);\n#52=IFCTASK(');
 eq('een bestand buiten de grammatica: de grammatica keurt het af', readStepGrammar(broken).state, 'failed');
-eq('een bestand buiten de grammatica: de verzamelde instanties zijn vrijgegeven', readStepGrammar(broken)['entities']?.length ?? 0, 0);
+eq('een bestand buiten de grammatica: de verzamelde instanties zijn vrijgegeven', readStepGrammar(broken)['instanceRecords']?.length ?? 0, 0);
 sameAsClassicLoop('een bestand buiten de grammatica', broken);
 eq('een bestand buiten de grammatica opent zoals voorheen met de lus', readIFC(broken).tasks.length, 260);
 
 const afterClassicEnd = showcase.slice(0, closing) + 'ENDSEC;\nDATA;\n#3000000=IFCREAL(1.0);\n' + showcase.slice(closing);
 eq('het record na de letterlijke ENDSEC wordt niet bewaard',
-  readStepGrammar(afterClassicEnd)['entities']?.length, readStepGrammar(showcase)['entities']?.length);
+  readStepGrammar(afterClassicEnd)['instanceRecords']?.length, readStepGrammar(showcase)['instanceRecords']?.length);
 const beforeClassicStart = showcase.replace('\nDATA;\n', "\nDATA('eerste',('IFC4X3_ADD2'));\n#3000000=IFCREAL(1.0);\nENDSEC;\nDATA;\n");
 sameAsClassicLoop('na een eerste sectie zonder letterlijke DATA begint de inzameling bij DATA;', beforeClassicStart, true);
 
@@ -224,6 +229,91 @@ for (let k = 0; k < fuzzCount; k++) {
   sameAsClassicLoop(`fuzz ${k}`, text);
 }
 eq('de fuzz loopt meestal via de grammatica', viaGrammar > fuzzCount / 4, true);
+
+const shortFile = (records: string) => "ISO-10303-21;HEADER;FILE_DESCRIPTION(('x'),'2;1');"
+  + "FILE_NAME('x','',$,$,$,$,$);FILE_SCHEMA(('IFC4'));ENDSEC;DATA;" + records + 'ENDSEC;END-ISO-10303-21;';
+const spacedRecord = "#1 = _A01($ ,* ,#0001  ,+12.3E-2 ,.T. ,'a,)= ''b''' ,IFCTEXT ( 'tekst'  )  );";
+const spacedText = shortFile(spacedRecord);
+const spacedGrammar = new StepFileGrammar(false);
+const fallbackWords: string[] = [];
+const finishWord = spacedGrammar['wordDone'].bind(spacedGrammar);
+spacedGrammar['wordDone'] = () => {
+  const at = spacedGrammar['wordAt'];
+  const recordStart = spacedText.indexOf(spacedRecord);
+  if (at >= recordStart && at < recordStart + spacedRecord.length) fallbackWords.push(spacedText.slice(at, at + 8));
+  finishWord();
+};
+spacedGrammar.run(spacedText);
+eq('spaties rond = en vóór scheidingstekens houden de instantie in het snelle pad', fallbackWords, []);
+sameAsClassicLoop('spaties rond = en vóór gewone en getypeerde parameterscheiding', spacedText, true);
+sameAsClassicLoop('commentaar en stuurtekens na gewone spaties blijven op het volledige pad',
+  shortFile("#1 = _A01(#2 /* tussenruimte */ ,1. \u007f,'tekst' \n );"), true);
+sameAsClassicLoop('spaties maken een ongeldig scheidingsteken niet geldig', shortFile('#1 = _A01(1.  ;);'));
+
+const generated = generateBenchmarkProject(5000, { seed: 0x5eed });
+generated.tasks[0].name = "Tekst, ) = 'met citaat'";
+const generatedIfc = writeIFCForComparison(generated);
+const spacedIfc = spaceWrittenStep(generatedIfc);
+sameAsClassicLoop('5.000 geschreven taken met spaties buiten literals', spacedIfc, true);
+const spacedPlan = readIFC(spacedIfc);
+eq('de geschreven planning met spaties blijft volledig', spacedPlan.tasks.length, 5000);
+eq('de geschreven planning met spaties houdt de waarden van de compacte invoer', plan(spacedPlan), plan(readIFC(generatedIfc)));
+
+const rawText = shortFile("#1=IFCTASK('tekst');#2=IFCTASK(/*commentaar*/'andere tekst');");
+const withoutRaw = stepEntitiesFromGrammar(rawText, readStepGrammar(rawText), false);
+eq('de leesroute bewaart geen ruwe instantie bij gewone en afwijkende records',
+  withoutRaw?.map(record => 'raw' in record), [false, false]);
+eq('de leesroute zonder ruwe instanties behoudt tekst, id en type', withoutRaw,
+  stepEntitiesFromClassicLoop(rawText, readStepGrammar(rawText), false));
+const compact = readStepGrammar(shortFile('#1=IFCREAL(1.0,$,*,#1);'.repeat(600_000)))['instanceRecords'];
+eq('600.000 gewone instanties behouden hun index', compact?.length, 600_000);
+eq('600.000 gewone instanties gebruiken hoogstens 26 MiB aan posities', (compact?.bytes ?? Infinity) <= 26 * 1024 * 1024, true);
+eq('een gedecodeerde planning van 60 MiB krijgt het volledige indexbudget', stepInstanceBudget(60 * 1024 * 1024), 80 * 1024 * 1024);
+eq('de lange puntenrij vult het bronbudget vóór de modelweigering', stepInstanceBudget(138_081_815), 0);
+const testRecords = [
+  "#1=_A01($,*,#0001,+010,-002,13.,-2.0E-08,1.2e+3,.Enum_1.,'tekst','',('t',#1),IFCREAL(1.));",
+  "#0001=ifcreal(1.);#2=IFC-DING('x');#3=!IFC_EXT(*);",
+  "#1=IFCREAL(1E5);", "#1=IFCREAL(.5);", "#1=IFCREAL(1.E+);", "#1=IFCREAL(-);",
+  "#1=IFCREAL(1.2E-3E4);", "#1=IFCREAL(1.2\u0001E-3);", "#1=IFCREAL(.A-.);",
+  "#1=IFCTASK(*$,##1,.A.0);", "#1=IFCTASK(IFCTEXT('a','b'));",
+  "#1=IFCTASK(ifcText('naam'),_T2(+3.0e-5),!A(#01),A-B(.T.));",
+  "#1=IFCTASK(IFCTEXT('a,b)'),IFCTEXT('dubbel''citaat'),IFCTEXT(/*c*/'tekst'));",
+  "#1=IFCTASK(IFCTEXT(''),IFCREAL(IFCNUMBER(1.)));",
+  "#1=IFCTASK(IFCREAL(1.)$);", "#1=IFCTASK(IFCREAL());", "#1=IFCTASK(IFCTEXT('a';,$);",
+  "#1=IFCTASK('a''b','a\u0000b','a'\u007f'b','a\\\\b','a\\S\\'b','&é📅');",
+  "#1=IFCTASK('a'\u0000,'b');", "#1=IFCTASK('onafgesloten", "#1=IFCTASK('\\S\\');",
+  "#1=IFCTASK('a'/*opmerking*/,$);", "#1=IFCTASK(#1\u007f,$\u0001, * );",
+  "#1\u0001=IFC\u0001TASK('x');", "#1=IFCTASK(1\u00012,@32);", "#1=IFCTASK(#1#2);",
+  "#1=IFCAPPLICATION(#2,'0.1','x','OPS');", "#1=IFCPROPERTYSET('guid',$,'OPS_Taken',(),$);",
+  "#1=IFCAPPLICATION('OPS','0.2','OPS','ANDERS');#2=IFCPROPERTYSET('OPS_GUID',$,'Normaal','OPS_Omschrijving',$);",
+  "#1=IFCAPPLICATION('naam','0.1','0.2','OPS');#2=IFCPROPERTYSET('guid',$,'OPS_Taken','anders',$);",
+  "#1=IFCTASK('x');ENDSEC/* einde */;DATA;#2=IFCWALL($);",
+  "#1=IFCTASK('x');ENDSEC ;DATA;#2=IFCTASK('y');",
+  "#1=IFCTASK('x');ENDSEC;DATA;#2=IFCTASK(<u>);",
+  "#1=(IFCWALL()IFCTASK($));", "#1=IFCTASK(());", "#1=IFCTASK(,);",
+  `#${'1'.repeat((1 << 20) - 1)}=IFCREAL(1.);`,
+  `#${'1'.repeat(1 << 20)}=IFCREAL(1.);`,
+  `#1=${'A'.repeat(1 << 20)}(1.);`,
+  `#1=IFCREAL(${'1'.repeat(1 << 20)});`,
+  `#1=IFCREAL(${'1'.repeat((1 << 20) + 1)});`,
+];
+for (const [k, records] of testRecords.entries()) {
+  const text = shortFile(records);
+  fastMatchesStep(`grensgeval ${k + 1}`, text);
+  eq(`grensgeval ${k + 1}: weigering via readIFC`, reason(text), reason(text, readStepGrammar(text, 'step')));
+}
+
+const tokens = ['$', '*', '#023', '+55.0', '1.E+0', '1E1', '.UNKNOWN_1.', '()', '(#1,*)',
+  'IFCTEXT(\'tekst\')', "''", "'a''b'", "'a\\S\\'", "'a\u0000b'", "'einde'\u007f", '@4', '<u>'];
+const heads = ['IFCTASK', 'IFCCARTESIANPOINT', '_IFC42', 'ifcTask', 'IFC-TEST', 'IFCWALL',
+  "IFC\u0001TASK", 'IFCAPPLICATION', 'IFCPROPERTYSET', '!IFC_TEST'];
+for (let k = 0; k < 800; k++) {
+  const id = random(10_000);
+  const type = heads[random(heads.length)];
+  const args = Array.from({ length: random(10) }, () => tokens[random(tokens.length)]);
+  const text = shortFile(`#${id}=${type}(${args.join(',')});#${id + 1}=IFCREAL(1.4E+4);`);
+  fastMatchesStep(`gegenereerde instantie ${k + 1}`, text);
+}
 
 console.log(`${checks - failures.length}/${checks} checks: de entiteiten uit de grammatica zijn die van de lus van main (${viaGrammar} keer via de grammatica)`);
 for (const failure of failures) console.error(`XX ${failure}`);
