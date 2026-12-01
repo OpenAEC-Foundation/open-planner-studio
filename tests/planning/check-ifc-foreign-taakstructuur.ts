@@ -16,6 +16,7 @@ const { solveOptionsFor } = await import('@/engine/scheduler/solveInput');
 const { expandSummaryRelations } = await import('@/engine/scheduler/expandSummaryRelations');
 const { applyCpmResult } = await import('@/engine/scheduler/applyCpmResult');
 const { writeIFCWithChoices } = await import('@/services/ifc/ifcWriter');
+const { reorderNativeTaskRows } = await import('@/services/ifc/foreign/mergeTaskReorder');
 const { nativeRenameIndex } = await import('@/services/ifc/foreign/mergeNativeRename');
 const { prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
 const { taskSaveIntent } = await import('@/services/ifc/foreign/mergeEditIntent');
@@ -71,6 +72,11 @@ for (const scenario of ['toevoegen', 'verwijderen', 'inspringen', 'uitspringen',
   const intent = taskSaveIntent(opened, input);
   assert.ok(intent?.kind === 'task-structure', scenario);
   const proven = { ...source, renameProof: { version: 1, sha256: source.sha256, checked: 'full' } } as const;
+  if (scenario === 'verplaatsen') {
+    const reordered = reorderNativeTaskRows(proven, new StepIndex({ ...cached.data, bytes }), cached,
+      cached.taskStructure!, opened, input, intent.edit, new Date());
+    assert.ok(reordered && reordered.moved.size > 0 && reordered.rewritten.size > 0, 'Zusterposities hebben geen volledige writerprojectie nodig.');
+  }
   const fast = await writeVerifiedTaskStructure(proven, cached, intent.edit);
   assert.equal(fast?.prepared.source.renameProof?.checked, 'task-structure', scenario);
   const actual = fast!.prepared.bytes, expected = guarded.bytes;
