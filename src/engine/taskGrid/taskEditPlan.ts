@@ -56,8 +56,7 @@ import { isPinnedComplete, isZeroDurationMilestone } from '@/engine/scheduler/du
 import { taskCountsInWorkdays } from '@/engine/scheduler/conventions/durationMeasure';
 import { calendarForEngine } from '@/utils/effectiveWorkTime';
 import { isFiniteNumber } from '@/utils/guards';
-import { isManuallyScheduled } from '@/utils/manualScheduling';
-import { MANUAL_SCHEDULING_REFUSAL_CODES, manualSchedulingPatch, manualSchedulingRefusal } from '@/engine/manualSchedulingTransition';
+import { applyManualScheduling, isManuallyScheduled, MANUAL_SCHEDULING_REFUSAL_CODES, manualSchedulingRefusal } from '@/utils/manualScheduling';
 import {
   constraintBlockingStart,
   startConstraintAfterEdit,
@@ -455,10 +454,7 @@ function applyScheduleEdit(
     if (typeof edit.value !== 'boolean') return failure('boolean', edit);
     const refusal = manualSchedulingRefusal(task, edit.value);
     if (refusal) return failure(MANUAL_SCHEDULING_REFUSAL_CODES[refusal], edit);
-    const patch = manualSchedulingPatch(task, edit.value);
-    if (!('manuallyScheduled' in patch)) return { ok: true, value: false };
-    task.manuallyScheduled = patch.manuallyScheduled;
-    if (patch.time) task.time = patch.time;
+    if (!applyManualScheduling(task, edit.value)) return { ok: true, value: false };
   } else if (id === 'task.calendarId') {
     if (!optionalString(edit.value)) return failure('calendar', edit);
     if (edit.value !== undefined && !environment.calendarIds.has(edit.value)) {

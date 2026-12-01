@@ -1,7 +1,7 @@
 import type { AppStoreContext } from '../appStore';
+import { createSnapshot } from '../snapshot';
 
 type BatchContext = { store: Pick<AppStoreContext['store'], 'getState' | 'setState'>; runtime: AppStoreContext['runtime'] };
-import { createSnapshot } from '../snapshot';
 
 export interface BatchTransactions {
   withTransaction<T>(fn: () => T, label?: string): T;

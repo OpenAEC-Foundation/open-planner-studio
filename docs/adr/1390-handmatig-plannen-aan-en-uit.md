@@ -1,7 +1,7 @@
 # Handmatig plannen aan- en uitzetten
 
 De planner zet een taak of een selectie op handmatig of automatisch (#814, besluit eigenaar 30 november 2026). De
-overgang staat op één plek, `src/engine/manualSchedulingTransition.ts`, en elke route gebruikt haar: de store
+overgang staat op één plek, `src/utils/manualScheduling.ts`, en elke route gebruikt haar: de store
 (`updateTask` en `setTasksManuallyScheduled`), de rastercel `task.manuallyScheduled` en het paneel. Wat de solver met
 een handmatige taak doet, staat in ADR 0024.
 

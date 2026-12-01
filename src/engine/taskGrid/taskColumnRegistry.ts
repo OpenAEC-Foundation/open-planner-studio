@@ -58,8 +58,7 @@ import {
 } from '@/utils/taskDuration';
 import { isStrictIsoDateTime } from '@/utils/dateUtils';
 import { isFiniteNumber } from '@/utils/guards';
-import { isManuallyScheduled } from '@/utils/manualScheduling';
-import { MANUAL_SCHEDULING_REFUSAL_CODES, manualSchedulingRefusal } from '@/engine/manualSchedulingTransition';
+import { isManuallyScheduled, MANUAL_SCHEDULING_REFUSAL_CODES, manualSchedulingRefusal } from '@/utils/manualScheduling';
 import { formatReportNumber, localizeDecimalPoint } from '@/utils/reportNumber';
 
 export const TASK_COLUMN_CATEGORY_ORDER: readonly TaskColumnCategory[] = [

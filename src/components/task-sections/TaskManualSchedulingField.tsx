@@ -1,7 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import type { Task } from '@/types/task';
-import { isManuallyScheduled } from '@/utils/manualScheduling';
-import { manualSchedulingPatch, manualSchedulingRefusal } from '@/engine/manualSchedulingTransition';
+import { isManuallyScheduled, manualSchedulingPatch, manualSchedulingRefusal } from '@/utils/manualScheduling';
 
 export function TaskManualSchedulingField({ task, onChange }: {
   task: Task;

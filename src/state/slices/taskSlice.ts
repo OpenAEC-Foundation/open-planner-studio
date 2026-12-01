@@ -32,9 +32,8 @@ import {
 } from '@/state/taskTree';
 import { selectNeighbourAfterRemoval } from '@/state/selectionAfterRowChange';
 import { hasMilestoneBlockingAssignments, milestoneRefusal } from '@/engine/taskMilestoneTransition';
-import { manualSchedulingPatch, manualSchedulingRefusal, type ManualSchedulingRefusal } from '@/engine/manualSchedulingTransition';
+import { isManuallyScheduled, manualSchedulingPatch, manualSchedulingRefusal, type ManualSchedulingRefusal } from '@/utils/manualScheduling';
 import { createBatchTransactions } from '@/state/runtime/createBatchTransactions';
-import { isManuallyScheduled } from '@/utils/manualScheduling';
 import { refusalNotice, refusedNamesLine, refusedSetKey } from '@/state/refusalNotice';
 import { headerTransfers, planDissolve } from '@/state/dissolveTasks';
 import { relationAddVerdict } from '@/state/relationRules';
