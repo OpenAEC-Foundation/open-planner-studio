@@ -878,6 +878,12 @@ function readInstanceLikeClassicLoop(span: string, includeRaw: boolean): StepEnt
   return out[0];
 }
 
+export function readIndexedIfcEntity(span: string): StepEntity | undefined {
+  const clean = stripStepComments(span, false);
+  const out: StepEntity[] = [];
+  return readEntity(clean, 0, out, false, false) === clean.length ? out[0] : undefined;
+}
+
 function isClassicDataEnd(content: string, keywordAt: number, semicolonAt: number): boolean {
   return stripStepComments(content.slice(keywordAt, semicolonAt + 1), false) === CLASSIC_DATA_END;
 }
@@ -1013,7 +1019,7 @@ function stripQuotes(s: string): string {
   return s.startsWith("'") && s.endsWith("'") ? unquoteStepToken(s) : s;
 }
 
-function ifcSlotText(s: string | undefined): string {
+export function ifcSlotText(s: string | undefined): string {
   if (!s || s === '$') return '';
   return stripQuotes(s);
 }

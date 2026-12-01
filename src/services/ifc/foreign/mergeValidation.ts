@@ -225,15 +225,18 @@ function countEntity(index: StepIndex, i: number, dangling?: Map<string, number>
   return args.length >= 5 && isRootLine({ args }) ? args[0].trim() : undefined;
 }
 
-function canonicalEntity(index: StepIndex, bytes: Uint8Array, chunk: number): string | undefined {
+type ReferenceTargetIndex = Pick<StepIndex, 'id' | 'type' | 'chunkOf' | 'globalId' |
+  'entityStart' | 'end' | 'outStart' | 'outEnd' | 'outTarget'>;
+
+function canonicalEntity(index: ReferenceTargetIndex, bytes: Uint8Array, chunk: number): string | undefined {
   const value = entityValue(bytes, index.entityStart(chunk), index.end(chunk));
   return value && replaceRefsOutsideText(serializeStepValue(value), () => '#');
 }
 
-function referenceTargetCheck(source: StepIndex, sourceBytes: Uint8Array, index: StepIndex, bytes: Uint8Array,
-  classes: ArrayLike<number>, rewritten: ArrayLike<number>) {
+export function referenceTargetCheck(source: StepIndex, sourceBytes: Uint8Array, index: ReferenceTargetIndex, bytes: Uint8Array,
+  classes: ArrayLike<number>, rewritten?: ArrayLike<number>) {
   const matched = new Map<number, number>(), matchedCanonical = new Set<number>();
-  const needsCheck = (chunk: number) => classes[chunk] === 1 || rewritten[chunk] === 1;
+  const needsCheck = (chunk: number) => classes[chunk] === 1 || rewritten?.[chunk] === 1;
   const sameTarget = (before: number, after: number): boolean => {
     if (matched.get(before) === after) return true;
     const pending: [number, number][] = [[before, after]];
@@ -251,13 +254,13 @@ function referenceTargetCheck(source: StepIndex, sourceBytes: Uint8Array, index:
         continue;
       }
       matched.set(s, t);
-      const guid = rewritten[s] === 1 ? countEntity(source, s)?.slice(1, -1)
+      const guid = rewritten?.[s] === 1 ? countEntity(source, s)?.slice(1, -1)
         : isKnownRootType(source.type(s)) ? source.globalId(s) : '';
       if (guid) {
         if (guid !== index.globalId(t)) return false;
         continue;
       }
-      if (rewritten[s] === 1) {
+      if (rewritten?.[s] === 1) {
         if (source.id(s) !== index.id(t)) return false;
         continue;
       }
@@ -273,7 +276,7 @@ function referenceTargetCheck(source: StepIndex, sourceBytes: Uint8Array, index:
   const problem = (row: number, target: number) =>
     `vreemd stuk #${source.id(row)} verwijst via #${source.id(target)} niet meer naar hetzelfde ${source.type(target)}-object`;
   return (before: number, after: number): string | undefined => {
-    if (rewritten[before] === 1) {
+    if (rewritten?.[before] === 1) {
       for (let k = index.outStart(after); k < index.outEnd(after); k++) {
         const target = index.outTarget(k);
         const original = target < 0 ? -1 : source.chunkOf(index.id(target));

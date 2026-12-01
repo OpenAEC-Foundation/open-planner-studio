@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { loadStore } from './ifcAppRoute';
 import { installDeterminism } from './ifcPariteitKern';
 import { checkVoltooid } from './checkKit';
 import { InProcessWorker } from './inProcessSaveWorker';
+import { installNodeFileIpc } from './nodeFileIpc';
 
+const RealDate = Date;
 const reseed = installDeterminism();
 const { createAppStoreContext, buildWriteIFCInput } = await loadStore();
 const { readIfcBytesDetailed, readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
@@ -90,5 +94,117 @@ assert.deepEqual(writeTaskNameCandidate(base, edits, MERGE_BASELINE_CLOCK + 1_00
 assert.equal((await readIfcBytes((await prepareIfcWrite(otherInput, base.source)).bytes)).tasks
   .find(item => item.id === task.id)?.description, 'Nog een veld');
 console.log('OK andere velden en klok blijven op de bestaande bewaakte opslagroute');
+
+const fileDirectory = mkdtempSync(join(tmpdir(), 'ops-ifc-naamcontrole-'));
+const filepath = join(fileDirectory, 'naamcontrole.ifc');
+const ipc = installNodeFileIpc({ appDataDir: fileDirectory });
+const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: (...args: unknown[]) => Promise<unknown> } }).__TAURI_INTERNALS__;
+const invoke = internals.invoke;
+internals.invoke = async (...args) => args[0] === 'plugin:dialog|save' ? filepath : invoke(...args);
+const fullClock = Date;
+let now = RealDate.UTC(2026, 10, 14, 11, 11, 48);
+class RenameClock extends RealDate {
+  constructor(...args: unknown[]) {
+    if (args.length) super(...args as [number]); else super(now);
+  }
+  static now() { return now; }
+}
+globalThis.Date = RenameClock as DateConstructor;
+const saveWorker = createIfcSaveWorker({ createWorker: () => new InProcessWorker() });
+const { store: app } = createAppStoreContext({ ifcSaveCompute: saveWorker.compute });
+const { scanForeignStep } = await import('@/services/ifc/foreign/oldOwnHeader');
+const { classify } = await import('@/services/ifc/foreign/classify');
+const { verifyTaskRename } = await import('@/services/ifc/foreign/mergeTaskNameVerification');
+const { precomputeSha256 } = await import('@/services/xerSourceArchive');
+const { registerRecoveryFlush, flushRecoveryNow } = await import('@/services/recovery/recoveryFlush');
+const { RecoveryDeltaTracker } = await import('@/services/recovery/recoveryDelta');
+const { runRecoveryTick } = await import('@/services/recovery/recoverySnapshot');
+const { recoverySourceDocument } = await import('@/state/recoverySourceDocument');
+const tracker = new RecoveryDeltaTracker();
+const unregisterRecovery = registerRecoveryFlush(async () => {
+  const state = app.getState();
+  await runRecoveryTick(tracker, state.activeDocumentId,
+    state.getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload, true)));
+});
+try {
+  const text = decoder.decode(bytes);
+  const end = text.lastIndexOf('ENDSEC;');
+  const added = "#90008=IFCRELASSIGNSTORESOURCE('1VreemdeToewijzing____',$,$,$,(#55,#57),$,#109);\n";
+  const foreign = new TextEncoder().encode(text.slice(0, end) + added + text.slice(end));
+  app.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
+  await app.getState().openOpenedFile({ name: 'bron.ifc', content: '', bytes: foreign, ref: null });
+  const leaf = app.getState().tasks.find(t => t.name === 'Earthworks for extension')!;
+  const summary = app.getState().tasks.find(t => t.id === leaf.parentId && t.childIds.length > 0)!;
+  assert.ok(leaf && summary);
+  app.getState().updateTask(leaf.id, { name: 'Eerste gecontroleerde opslag' });
+  await app.getState().saveFileAs();
+  assert.equal(app.getState().isDirty, false, JSON.stringify(['eerste Opslaan als', app.getState().ui.notifications.slice(-5)]));
+  const committed = app.getState().ifcSource!;
+  assert.equal(committed.renameProof?.checked, 'full');
+  assert.equal(committed.bytes.length, readFileSync(filepath).length);
+  await flushRecoveryNow();
+
+  for (const [id, label] of [[leaf.id, "Langer #55 ' met é"], [summary.id, 'Nieuwe WBS'], [leaf.id, 'Kort']] as const) {
+    now += 1_000;
+    const saved = app.getState().ifcSource!;
+    app.getState().updateTask(id, { name: label });
+    const input = buildWriteIFCInput(app.getState(), 'merge');
+    const expected = await prepareIfcWrite(input, saved);
+    await app.getState().saveFile();
+    assert.equal(app.getState().isDirty, false, JSON.stringify([label, app.getState().ui.notifications.slice(-5)]));
+    const actual = app.getState().ifcSource!;
+    assert.equal(actual.renameProof?.checked, 'rename', `De echte opslag gebruikt de deelcontrole voor ${label}.`);
+    const disk = new Uint8Array(readFileSync(filepath));
+    assert.deepEqual(disk, expected.bytes);
+    assert.deepEqual(actual.bytes, disk);
+    assert.deepEqual(actual.chunkStarts, expected.source.chunkStarts);
+    assert.deepEqual(actual.chunkIds, expected.source.chunkIds);
+    assert.deepEqual(actual.classes, expected.source.classes);
+    assert.deepEqual(actual.foreignReferences, expected.source.foreignReferences);
+    assert.deepEqual(actual.elementLinks, expected.source.elementLinks);
+    assert.deepEqual(actual.sourceSlots, expected.source.sourceSlots);
+    assert.equal(actual.renameProof?.sha256, await precomputeSha256(disk));
+    const read = await readIfcBytes(disk);
+    assert.equal(read.tasks.find(item => item.id === id)?.name, label);
+    assert.equal(read.ifcSource?.stepIds[ifcObjectSeed('task', id)], saved.stepIds[ifcObjectSeed('task', id)]);
+    const sourceIndex = scanForeignStep(saved.bytes), outputIndex = scanForeignStep(disk);
+    const foreignId = '90008';
+    const line = outputIndex.chunkOf(foreignId), originalLine = sourceIndex.chunkOf(foreignId);
+    assert.deepEqual(outputIndex.argTokens(line), sourceIndex.argTokens(originalLine));
+    for (const target of [55, 57]) {
+      assert.equal(outputIndex.globalId(outputIndex.chunkOf(String(target))), sourceIndex.globalId(sourceIndex.chunkOf(String(target))));
+    }
+
+    const corrupt = disk.slice();
+    corrupt[outputIndex.entityStart(line)] ^= 1;
+    assert.equal(await verifyTaskRename(saved, sourceIndex, classify(sourceIndex), corrupt, input, new Date(),
+      expected.source.stepIds, expected.literalCalendarIds), undefined);
+  }
+  console.log('OK echte plaatsing, blad en WBS, veranderende klok en meermaals het bevestigde bronbewijs overnemen');
+
+  now += 1_000;
+  const previous = app.getState().ifcSource!;
+  app.getState().updateTask(leaf.id, { name: 'Andere bewerking', description: 'Ander veld' });
+  await app.getState().saveFile();
+  assert.equal(app.getState().isDirty, false);
+  const fallback = app.getState().ifcSource!;
+  assert.equal(fallback.renameProof?.checked, 'full');
+  assert.equal((await readIfcBytes(fallback.bytes)).tasks.find(t => t.id === leaf.id)?.description, 'Ander veld');
+
+  writeFileSync(filepath, previous.bytes);
+  app.getState().updateTask(leaf.id, { name: 'Naam bij veranderd doel' });
+  await app.getState().saveFile();
+  assert.equal(app.getState().ifcSource, fallback);
+  assert.deepEqual(new Uint8Array(readFileSync(filepath)), previous.bytes);
+  assert.equal(app.getState().isDirty, true);
+  console.log('OK andere bewerking loopt volledig en een veranderd doel vervangt bronbewijs of doelbestand niet');
+} finally {
+  globalThis.Date = fullClock;
+  unregisterRecovery();
+  internals.invoke = invoke;
+  ipc.dispose();
+  saveWorker.dispose();
+  rmSync(fileDirectory, { recursive: true, force: true });
+}
 
 checkVoltooid();

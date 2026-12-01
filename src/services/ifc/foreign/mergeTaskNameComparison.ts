@@ -7,10 +7,11 @@ import type { VerifiedOpenMergeIndex } from './ifcBytesRoute';
 import type { IfcSource, PreparedIfcWrite } from './ifcSource';
 import type { IfcEdit } from './mergeEditIntent';
 import { MERGE_BASELINE_CLOCK } from './mergeWriter';
-import { skipBlank, skipQuotedOrComment, StepIndex } from './stepScanner';
+import { StepIndex } from './stepScanner';
+import { stepSlotRewrite, type StepSlotRewrite } from './mergeTaskNameSlots';
+export { preservesTaskNameRanges } from './mergeTaskNameSlots';
 
 type Refusal = { readonly kind: 'existing-writer'; readonly reason: 'edit' | 'source' | 'projection' | 'clock' };
-type Rewrite = { readonly start: number; readonly end: number; readonly bytes: Uint8Array };
 
 export interface TaskNameComparisonSource {
   readonly source: IfcSource & { readonly opened: WriteIFCInput };
@@ -21,7 +22,7 @@ export interface TaskNameComparisonSource {
 export interface TaskNameCandidate {
   readonly kind: 'candidate';
   readonly bytes: Uint8Array;
-  readonly rewrites: readonly Rewrite[];
+  readonly rewrites: readonly StepSlotRewrite[];
 }
 
 export async function taskNameComparisonSource(
@@ -34,33 +35,6 @@ export async function taskNameComparisonSource(
     || await precomputeSha256(prior.bytes) !== verified.sha256) return undefined;
   const index = new StepIndex({ ...verified.data, bytes: source.bytes });
   return { source: { ...source, opened: source.opened }, index, verified };
-}
-
-const encode = new TextEncoder();
-
-function nameSlot(source: Uint8Array, index: StepIndex, chunk: number, position: number,
-  before: string, after: string): Rewrite | undefined {
-  const prefix = encode.encode(`#${index.id(chunk)}=${index.type(chunk)}(`);
-  const entity = index.entityStart(chunk);
-  if (!prefix.every((byte, i) => byte === source[entity + i])) return undefined;
-  const limit = index.end(chunk);
-  const args = index.argTokens(chunk);
-  if (!args || args.length <= position || args[position] !== ifcStr(before)) return undefined;
-  let start = skipBlank(source, entity + prefix.length);
-  for (const arg of args.slice(0, position)) {
-    const token = encode.encode(arg);
-    if (!token.every((byte, i) => byte === source[start + i])) return undefined;
-    const comma = skipBlank(source, start + token.length);
-    if (source[comma] !== 44 || comma >= limit) return undefined;
-    start = skipBlank(source, comma + 1);
-  }
-  if (source[start] !== 39) return undefined;
-  const end = skipQuotedOrComment(source, start);
-  const token = encode.encode(args[position]);
-  if (end - start !== token.length || end >= limit || !token.every((byte, i) => byte === source[start + i])) return undefined;
-  const delimiter = source[skipBlank(source, end)];
-  if (delimiter !== 44 && delimiter !== 41) return undefined;
-  return { start, end, bytes: encode.encode(ifcStr(after)) };
 }
 
 export function writeTaskNameCandidate(
@@ -91,8 +65,8 @@ export function writeTaskNameCandidate(
     || index.inSource(index.inStart(time)) !== chunk || index.inArg(index.inStart(time)) !== TASK_SLOT.taskTime) {
     return { kind: 'existing-writer', reason: 'projection' };
   }
-  const taskName = nameSlot(source.bytes, index, chunk, TASK_SLOT.name, task.name, edit.value);
-  const timeName = nameSlot(source.bytes, index, time, TASKTIME_SLOT.name, task.name + ' Time', edit.value + ' Time');
+  const taskName = stepSlotRewrite(source.bytes, index, chunk, TASK_SLOT.name, ifcStr(task.name), ifcStr(edit.value));
+  const timeName = stepSlotRewrite(source.bytes, index, time, TASKTIME_SLOT.name, ifcStr(task.name + ' Time'), ifcStr(edit.value + ' Time'));
   if (!taskName || !timeName) return { kind: 'existing-writer', reason: 'projection' };
   const rewrites = [taskName, timeName].sort((a, b) => a.start - b.start);
   const bytes = new Uint8Array(source.bytes.length
@@ -107,18 +81,4 @@ export function writeTaskNameCandidate(
   }
   bytes.set(source.bytes.subarray(from), to);
   return { kind: 'candidate', bytes, rewrites };
-}
-
-export function preservesTaskNameRanges(source: Uint8Array, candidate: Uint8Array, rewrites: readonly Rewrite[]): boolean {
-  let from = 0, to = 0;
-  for (const { start, end, bytes } of rewrites) {
-    if (start < from || end <= start || end > source.length
-      || !source.subarray(from, start).every((byte, i) => byte === candidate[to + i])) return false;
-    to += start - from;
-    if (!bytes.every((byte, i) => byte === candidate[to + i])) return false;
-    from = end;
-    to += bytes.length;
-  }
-  return candidate.length - to === source.length - from
-    && source.subarray(from).every((byte, i) => byte === candidate[to + i]);
 }
