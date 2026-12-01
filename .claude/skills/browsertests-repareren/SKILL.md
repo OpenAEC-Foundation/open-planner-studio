@@ -118,19 +118,21 @@ Volg [CI herstellen](../release/referentie.md#ci-herstellen), stap 2 tot en met 
 hierboven. Verder geldt dit:
 
 - Branch `fix/browsertests-<datum>-<onderwerp>` vanaf vers opgehaalde `origin/main`. De kleinste fix, één oorzaak per PR.
-- Zet meteen het label, zodat de PR de hele set draait. `gh pr edit --add-label` faalt in deze repo:
+- Zet meteen het label `browsertests`, zodat de PR de hele set draait, en het label `zelf-mergen`: dan merget de
+  reviewer de PR niet, maar deze job, binnen zijn tijd. `gh pr edit --add-label` faalt in deze repo:
 
   ```bash
-  gh api "repos/$REPO/issues/$PR/labels" -f 'labels[]=browsertests'
+  gh api "repos/$REPO/issues/$PR/labels" -f 'labels[]=browsertests' -f 'labels[]=zelf-mergen'
   ```
 
 - Registreer de PR bij T3 en noem hem in het issue.
-- Review door een tweede Sol xhigh: [Tweede Sol-review via T3](../release/referentie.md#tweede-sol-review-via-t3), met
-  de letterlijke reviewerbrief en BLOKKEERT/VERVOLG. Alleen BLOKKEERT vraagt een nieuwe fixronde.
-- Zet elke VERVOLG als genummerd punt in `knownbugs.md` op de fixbranch. Een commit met alleen die punten vraagt
-  groene PR-CI, geen nieuwe review.
-- Review akkoord en alle PR-CI groen op dezelfde head:
-  `gh pr merge "$PR" --repo "$REPO" --merge --admin --match-head-commit "$HEAD"`.
+- Zet elke VERVOLG als genummerd punt in `knownbugs.md` op de fixbranch, vóór je de PR als klaar markeert. Elke
+  nieuwe commit krijgt opnieuw CI en review. Wat de reviewer zelf al in een vervolg-issue zet, hoort niet nog eens
+  in `knownbugs.md`.
+- Markeer de PR als klaar. De automatische reviewer leest hem na zodra de PR-CI groen is; zijn oordeel is de status
+  `review`. Fix wat hij onder "To fix in this pull request" zet, in dezelfde PR.
+- Merge zelf, en alleen vóór 14:00: met groene PR-CI en een groene `review` op dezelfde head,
+  `gh pr merge "$PR" --repo "$REPO" --merge --match-head-commit "$HEAD"`. `--admin` werkt niet meer op main.
 - Hapert een andere test op de fix-PR: die telt ook als rood. Neem hem mee in deze job.
 - Wacht op de groene `ci.yml`-pushrun op de merge-SHA. Rood: herstel dit op dezelfde manier.
 
@@ -145,9 +147,10 @@ fix-PR's, reviews, VERVOLG en de bewijsrun.
 
 ## Stoppen om 14:00
 
-Doe geen nieuwe merge of dispatch meer. Open fix-PR's blijven staan. Schrijf de stand in het issue. Het issue blijft
+Doe geen nieuwe merge of dispatch meer. Open fix-PR's blijven staan; door het label `zelf-mergen` merget niemand
+ze na de stop. Schrijf de stand in het issue. Het issue blijft
 open. Zet bovenaan het eindrapport wat er nog rood is, voor Ethan. De volgende reparatie hervat dit werk: de
-ochtendtaak van Trias (zie *Taken die nu draaien*), de eerstvolgende dag van maandag tot en met zaterdag om 08:00.
+ochtendtaak (zie *Taken die nu draaien*), de eerstvolgende dag van maandag tot en met zaterdag om 08:00.
 Zaterdag na 23:50 en op zondag werkt niemand; een reparatie die dan nog openstaat, wacht tot maandag 08:00, en de
 release wacht zolang op het issue.
 
@@ -175,7 +178,7 @@ dezelfde run. Bewijs telt vanaf de laatste vrijdag 22:00 Nederlandse tijd (de ga
 
 ## Taken die nu draaien
 
-Sinds besluit Ethan, 2026-11-06 (vraag 12), staan er twee geplande taken van Trias op aia09-mp50, beide maandag tot en
+Sinds besluit Ethan, 2026-11-06 (vraag 12), staan er twee geplande taken op aia09-mp50, beide maandag tot en
 met zaterdag. Ze vervangen de vrijdagtaak hieronder, die uitstaat.
 
 - **Avondrun, 22:00.** Start `gh workflow run ci.yml --ref main`, volgt de run en leest de browsercontrole. Rood:
@@ -226,10 +229,10 @@ Repareer alles wat rood is. Kleinste fix-PR vanaf main, met het label browsertes
 Een haperende test telt ook als rood. gh run rerun --failed is alleen diagnose. Wordt de test bij opnieuw
 draaien groen, dan is hij nog niet gerepareerd: maak de test of de code stabiel, met een fix-PR.
 Geen test overslaan, geen check verzwakken, geen retries erbij om het rood te verbergen.
-Review door een tweede Sol: je mag daarvoor delegate_task gebruiken, met codex/gpt-6.2-sol en reasoningEffort xhigh.
-De reviewbrief bevat de letterlijke body van ~/.claude/agents/reviewer.md en BLOKKEERT/VERVOLG; elke ronde is een
-nieuwe taak. Alleen BLOKKEERT vraagt een nieuwe fixronde. Delegeer verder niets.
-Merge na reviewakkoord en groene PR-CI met --merge --admin. Schrijf bevindingen als VERVOLG in knownbugs.md.
+Zet VERVOLG-punten in knownbugs.md op de fixbranch vóór je de fix-PR als klaar markeert; wat de reviewer al in een
+vervolg-issue zet, niet nog eens. Markeer de fix-PR dan als klaar. De automatische reviewer leest hem na; fix wat hij
+onder "To fix in this pull request" zet, in dezelfde PR. De fix-PR krijgt ook het label zelf-mergen; merge hem
+zelf vóór 14:00, met groene PR-CI en groene review op dezelfde head, met --merge --match-head-commit. Delegeer niets.
 Start na de laatste merge de browserrun op main opnieuw en bewijs dat hij groen is. Dat is het einde van de job.
 Geen tag, geen release, geen andere releasestappen. Kom niet aan de gate in release.yml.
 Draai zo min mogelijk lokaal. De browsersuite draait in CI, niet op aia. Volg de Node-grenzen uit de skill.

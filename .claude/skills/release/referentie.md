@@ -112,12 +112,12 @@ zet fix-PR's, reruns, review-taak-ID's en BLOKKEERT/VERVOLG eronder, buiten het 
 
 ### Verlopen Snap Store-login
 
-Besluit wrakko, 2026-11-17 (na de verlopen login bij v2026.47.0). Faalt de Snap-publicatie op de bekende fout van een
+Besluit van 2026-11-17 (na de verlopen login bij v2026.47.0). Faalt de Snap-publicatie op de bekende fout van een
 verlopen Store-login, dan houdt dat de release niet tegen, voor de vorige en voor de nieuwe tag. Het script controleert dat vast (`snapLoginVerlopen`): de run is
 `failure`, de enige rode stap is `Publish to Snap Store`, en de joblog bevat
 `credentials are no longer valid for the Snap Store`. Dan geen rerun; het script zet het in het verslag en schrijft
-`RELEASE-MELDING snap-login: …` met de link, die de thread aan wrakko doorgeeft. Ethan herstelt de login; daarna
-herstart alleen wrakko de Snap-publicatie. Elke andere Snap-fout blijft een stop (`snap-mislukt`).
+`RELEASE-MELDING snap-login: …` met de link, die de thread in zijn eindrapport zet. Ethan herstelt de login en
+herstart daarna de Snap-publicatie. Elke andere Snap-fout blijft een stop (`snap-mislukt`).
 
 ## Kandidaatselectie
 
@@ -169,17 +169,23 @@ maak geen dubbele PR. Een al verbruikte rerunpoging begint na een weekwissel nie
    Reproduceer de oorzaak in PR-CI en maak de kleinste fix die haar repareert. Geen test uitzetten of
    overslaan, geen check verzwakken. Gerichte tests en volledige `verify` lopen in PR-CI, nooit lokaal.
    Lees vóór iedere commit `git status -sb`. Geen directe push naar main of force-push.
-   Open de fix-PR vroeg, registreer hem bij T3 en leg fout, run en releasekandidaat vast.
-3. Laat een tweede Sol-agent de actuele fix-PR-head reviewen zoals hieronder. Alleen BLOKKEERT
-   vraagt een nieuwe fixronde. Iedere gewijzigde head krijgt opnieuw review en PR-CI.
-   Een mislukte/onvolledige review is geen akkoord. Een rode fix-PR-check volgt dezelfde
-   eenmalige rerun en herstelronde op deze fixbranch; maak daarvoor geen keten van fix-PR's.
-4. Review akkoord en alle PR-CI groen voor dezelfde head: merge een PR met uitsluitend cijfercorrecties met
-   `gh pr merge <nr> --squash --admin --match-head-commit <head-SHA>`.
-   Alle overige fixes: `gh pr merge <nr> --merge --admin --match-head-commit <head-SHA>`.
+   Open de fix-PR vroeg, registreer hem bij T3 en leg fout, run en releasekandidaat vast. Een PR met uitsluitend
+   cijfercorrecties krijgt bij het openen al de titel `Release v<versie>: cijfers` (zie punt 4); controleer die
+   titel ook bij een hervatte PR vóór je hem als klaar markeert.
+3. Markeer de fix-PR als klaar (geen concept). De automatische reviewer leest hem na zodra de PR-CI groen is, en
+   opnieuw na elke push. Zijn oordeel is de commitstatus `review`; zijn verslag staat als reactie op de PR.
+   Fix wat hij onder "To fix in this pull request" zet, in dezelfde PR. Na drie rondes zonder akkoord beslist Ethan.
+   Een rode fix-PR-check volgt dezelfde eenmalige rerun en herstelronde op deze fixbranch; maak daarvoor geen keten
+   van fix-PR's.
+4. Main neemt alleen een PR aan met een groene `review`; `--admin` werkt niet meer. Een gewone fix merget GitHub
+   zelf zodra `review` groen is. Een PR met uitsluitend cijfercorrecties moet squashen en vlak vóór de merge
+   tegen de actuele main kloppen. Geef hem daarom een titel die begint met `Release v<versie>: cijfers`; zo'n PR
+   merget de reviewer niet zelf. Wacht op groene PR-CI en groene `review`, haal main op en reken de cijfers opnieuw.
+   Kloppen ze, squash dan de gereviewde head: `gh pr merge <nr> --squash --match-head-commit <head-SHA>`.
+   Is main verder en kloppen ze niet meer, werk ze bij, push en wacht opnieuw op CI en review.
    De cijfercorrectie voegt zo precies één commit toe; bereken vanaf de actuele basis volgens
    [Releasecijfers](#releasecijfers). Na een inhoudelijke fix kan een aparte cijfercorrectie nodig zijn.
-   Haal main opnieuw op en wacht op groene `ci.yml` met event `push`, branch `main` en exact de
+   Haal main na de merge opnieuw op en wacht op groene `ci.yml` met event `push`, branch `main` en exact de
    merge-SHA; het script controleert daarna ook de browserrun. Is main verder gegaan, controleer de nieuwste main-SHA; een oudere groene run volstaat niet.
 5. Start daarna het script opnieuw. Bij een rode release-PR merget het main in de bestaande releasebranch,
    behoudt de kandidaatversie en vernieuwt de cijfers; bij een conflict stopt het (`merge-conflict`). Ook een fout die alleen in de kandidaat
@@ -187,33 +193,12 @@ maak geen dubbele PR. Een al verbruikte rerunpoging begint na een weekwissel nie
    Wacht opnieuw op groene release-PR-CI en main-CI. Geen tweede bump.
    Een lokale releasepoort krijgt dezelfde kleinste fix en review; zonder run valt alleen de rerun weg.
 
-### Tweede Sol-review via T3
-
-Lees op aia09-mp50 **`~/.claude/agents/reviewer.md`**. Neem de volledige body vanaf
-`# Hyperkritische review` **letterlijk** op in `task`. Daarmee staan de houding, bewijslast en
-rapportvorm in de brief zelf. Alleen naar het bestand verwijzen is onvoldoende.
-De YAML-keuze voor Opus neem je niet over. Lees `orchestrator_capabilities` en kies provider
-`codex`, model `gpt-6.2-sol`, met `target.options.reasoningEffort="xhigh"`.
-Ontbreekt het bestand, model of de optie: bewaar de fix-PR en meld de exacte blokkade.
-
-Gebruik een nieuwe T3 `delegate_task` per reviewronde:
-```json
-{
-  "target": {"providerInstanceId":"codex","model":"gpt-6.2-sol","options":{"reasoningEffort":"xhigh"}},
-  "isolation": "shared",
-  "mode": "wait",
-  "timeoutMs": 60000,
-  "clientRequestId": "<fix-PR>:<head-SHA>:review-<ronde>",
-  "task": "<letterlijke volledige reviewer-body>\n<oorspronkelijke fout, run/logbewijs, PR-URL, exacte head-SHA, scope en gerichte checks>\n<alle vorige bevindingen, antwoorden/fixes en open bezwaren; leeg bij ronde 1>\nWerk alleen lezend. Geen commits, pushes, publicatie of delegatie. Behoud de voorgeschreven vijfdelige rapportvorm en bewijslabels. Deel de bevindingen binnen punt 2 in BLOKKEERT en VERVOLG in. Alleen BLOKKEERT vraagt een nieuwe fixronde; vermeld VERVOLG in het eindrapport. Geef akkoord voor deze head als er geen BLOKKEERT overblijft."
-}
-```
-Vul de brief concreet in. BLOKKEERT omvat fouten die correct herstel verhinderen of regressies
-veroorzaken; VERVOLG omvat niet-blokkerende verbeteringen. Behoud [BEVESTIGD]/[VERMOED] en onderbouwing.
-Controleer geretourneerde provider, model en opties. Bewaar elk `taskId` en het rapport voor die head.
-Een timeout laat de child doorlopen: lees `task_status(taskId)`, start geen duplicaat.
-Gebruik `childThreadId` nooit als vervolgronde. Elke nieuwe ronde krijgt een nieuwe `delegate_task`
-met de oorspronkelijke brief én eerdere bevindingen/antwoorden; een retry van dezelfde aanvraag
-houdt dezelfde `clientRequestId`. Bij een blokkade of onderbreking: leg een nog actieve taak vast en hervat die eerst.
+Het script draait `verify:translations` op elke versie van de releasebranch die het pusht, ook nadat het main heeft
+ingemerged. Is die rood, dan staat de release-PR als concept (een klare PR zet het eerst terug); is hij groen, dan
+zet het hem op klaar. Zo komt er geen onvolledige release bij de reviewer. De release-PR zelf merget het script: het wacht na de groene
+PR-CI op een groene `review` en squasht dan, zonder
+`--admin`. De reviewer laat elke PR met een titel die begint met `Release v`, of met het label `zelf-mergen`, aan
+het script of de thread die hem maakte.
 
 ### Herstel na de tag
 
@@ -232,7 +217,7 @@ punt 2 hieronder en maak een opvolgversie. Verander de gate niet om een tag door
 
 **Besluit orkestrator, 2026-10-22:** heeft de tag gewijzigde broncode of workflow nodig, dan geldt:
 
-1. Repareer de oorzaak via de fix-PR-route op main: rerun → kleinste fix-PR → tweede Sol-review →
+1. Repareer de oorzaak via de fix-PR-route op main: rerun → kleinste fix-PR → automatische review →
    groene PR-CI → merge → groene CI op de exacte main-SHA. Behoud de fix-PR bij een blokkade.
 2. Schrijf de mislukte tag af. Zet in de body van zijn gemergde release-PR een eigen, vaste regel:
    ```text
