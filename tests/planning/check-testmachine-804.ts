@@ -1415,7 +1415,9 @@ async function main(): Promise<void> {
     writeFileSync(geenIfc, 'dit is geen IFC-bestand\n');
     const r = draai(['--seed', '440', '--rounds', '1', '--flags', 'on', '--start', geenIfc, '--out', uit]);
     assert.equal(r.status, 1, `${r.stdout}\n${r.stderr}`);
-    const faal = JSON.parse(readFileSync(join(uit, 'fail-1.json'), 'utf8')) as { signature: FaalSignature };
+    const faal = JSON.parse(readFileSync(join(uit, 'fail-1.json'), 'utf8')) as { signature: FaalSignature; bijlagen: string[] } & Record<string, unknown>;
+    assert.deepEqual(faal.bijlagen, [], 'zonder export is er niets naast het rapport bewaard');
+    assert.ok(!('replayMap' in faal), 'het rapport wijst niet naar de rondemap die de CLI weggooit');
     assert.ok(faal.signature.stage === 'open' && faal.signature.diffKind === 'toolfout' && faal.signature.message?.includes('ISO-10303-21'), JSON.stringify(faal.signature));
     const samenvatting = JSON.parse(readFileSync(join(uit, 'summary.json'), 'utf8')) as { perFlags: { on: { fail: number } }; fails: string[] };
     assert.equal(samenvatting.perFlags.on.fail, 1);
@@ -1619,10 +1621,11 @@ async function main(): Promise<void> {
     assert.equal(r.edits, edits);
     assert.equal(r.reproductie, null);
     assert.equal(K.faalMap(a, r), '/ronde/hoofd');
-    const rapport = K.faalRapport({ nummer: 1, seed: 1, round: 0, vlaggen: true, start: a.start, uitkomst: a, gekrompen: r, pogingen: 0 });
+    const rapport = K.faalRapport({ nummer: 1, seed: 1, round: 0, vlaggen: true, start: a.start, uitkomst: a, gekrompen: r, pogingen: 0, bijlagen: ['fail-1.ifc'] });
     assert.deepEqual(rapport.krimpen, { overgeslagen: true, reden: r.overgeslagen });
     assert.deepEqual(rapport.editsMinimaal, edits);
-    assert.equal(rapport.replayMap, '/ronde/hoofd');
+    assert.deepEqual(rapport.bijlagen, ['fail-1.ifc']);
+    assert.ok(!('replayMap' in rapport), 'geen pad naar de rondemap die de CLI weggooit');
     assert.equal(rapport.exportError, a.exportError);
     const anders = metExportFout('', '/ronde/hoofd');
     anders.exportCode = 'INTERNAL';
@@ -1632,7 +1635,7 @@ async function main(): Promise<void> {
     const gewoon = await shrink({ round: 0, start: a.start, edits, werkRoot: '', vlaggen: true, signature: anders.signature!, uitkomst: anders },
       async sub => { const u = metExportFout('', '/x'); u.edits = sub; if (!sub.some(e => JSON.stringify(e.args).includes('"B"'))) { u.exportOk = true; u.exportStatus = 'geschreven'; u.exportCode = null; u.exportError = null; } else { u.exportCode = 'INTERNAL'; u.exportError = anders.exportError; } u.signature = signatureVan(u); return u; }, { teller: 0 });
     assert.ok(gewoon.edits.length === 1 && gewoon.edits[0] === edits[1] && gewoon.overgeslagen === null && gewoon.reproductie === true, JSON.stringify(gewoon.edits));
-    assert.deepEqual(K.faalRapport({ nummer: 2, seed: 1, round: 0, vlaggen: true, start: a.start, uitkomst: anders, gekrompen: gewoon, pogingen: 0 }).krimpen, { overgeslagen: false });
+    assert.deepEqual(K.faalRapport({ nummer: 2, seed: 1, round: 0, vlaggen: true, start: a.start, uitkomst: anders, gekrompen: gewoon, pogingen: 0, bijlagen: [] }).krimpen, { overgeslagen: false });
   });
 
   await check('R9.2 de signature van een IFC-exportfout staat vast vóór de IFCX-controle; een IFCX-fout blijft in de velden', () => metMap(async map => {
@@ -1647,6 +1650,33 @@ async function main(): Promise<void> {
     assert.ok(u.signature?.stage === 'export-ifc' && u.signature.code === 'VALIDATION' && u.signature.message?.includes('uitvoer-controle'), JSON.stringify(u.signature));
     assert.ok(u.ifcxError?.includes('IFCX gooit hier') && !u.ifcxOk, `IFCX-fout in de velden: ${u.ifcxError}`);
     assert.equal(K.krimpOvergeslagen(u.signature!) !== null, true);
+  }));
+
+  await check('R10.1 het faalrapport noemt de bestanden die er echt naast staan, niet de rondemap die de CLI weggooit', () => metMap(async map => {
+    const uit = join(map, 'uit'), ronde = join(map, 'ronde');
+    mkdirSync(uit);
+    mkdirSync(ronde);
+    writeFileSync(join(ronde, 'uit.ifc'), 'EXPORT');
+    const u = leegUitkomst();
+    u.rondeMap = ronde;
+    u.openOk = true;
+    u.exportOk = true;
+    u.exportStatus = 'geschreven';
+    u.heropenIfcOk = false;
+    u.heropenIfcError = 'heropenen faalde';
+    u.signature = signatureVan(u);
+    const gekrompen: K.KrimpUitkomst = { edits: [], uitkomst: u, map: ronde, reproductie: false, origineel: u, overgeslagen: null };
+    const nummer = A.bewaarFaal(uit, (n, bijlagen) => JSON.stringify(K.faalRapport({ nummer: n, seed: 1, round: 0, vlaggen: true, start: u.start, uitkomst: u, gekrompen, pogingen: 1, bijlagen })), [
+      { bron: join(K.faalMap(u, gekrompen), 'uit.ifc'), extensie: 'ifc' },
+      { bron: join(K.faalMap(u, gekrompen), 'uit.ifcx'), extensie: 'ifcx' },
+    ], []);
+    rmSync(ronde, { recursive: true, force: true });
+    const rapport = JSON.parse(readFileSync(join(uit, `fail-${nummer}.json`), 'utf8')) as { bijlagen: string[] } & Record<string, unknown>;
+    assert.deepEqual(rapport.bijlagen, [`fail-${nummer}.ifc`], 'alleen de kopie die er is; de IFCX bestond niet');
+    assert.ok(!('replayMap' in rapport), JSON.stringify(Object.keys(rapport)));
+    assert.ok(!JSON.stringify(rapport).includes(ronde), 'geen verwijzing naar de weggegooide rondemap');
+    for (const naam of rapport.bijlagen) assert.equal(readFileSync(join(uit, naam), 'utf8'), 'EXPORT');
+    assert.deepEqual(readdirSync(uit).sort(), [`fail-${nummer}.ifc`, `fail-${nummer}.json`]);
   }));
 
   console.log(`testmachine-804 zelftests: ${passed} geslaagd, ${failedCount} fouten`);

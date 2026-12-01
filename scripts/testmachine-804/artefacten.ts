@@ -91,7 +91,7 @@ export function reserveerUitvoer(pad: string, invoer: readonly string[]): number
   }
 }
 
-export function bewaarFaal(map: string, rapport: (nummer: number) => string, kopieën: readonly FaalKopie[], invoer: readonly string[], vanaf = hoogsteFaalNummer(map) + 1): number {
+export function bewaarFaal(map: string, rapport: (nummer: number, bijlagen: readonly string[]) => string, kopieën: readonly FaalKopie[], invoer: readonly string[], vanaf = hoogsteFaalNummer(map) + 1): number {
   const aanwezig = kopieën.filter(k => existsSync(k.bron));
   const extensies = ['json', ...aanwezig.map(k => k.extensie)];
   for (let nummer = vanaf; ; nummer++) {
@@ -111,7 +111,7 @@ export function bewaarFaal(map: string, rapport: (nummer: number) => string, kop
       throw err;
     }
     try {
-      writeFileSync(open[0].fd, rapport(nummer));
+      writeFileSync(open[0].fd, rapport(nummer, aanwezig.map(k => `fail-${nummer}.${k.extensie}`)));
       aanwezig.forEach((k, i) => writeFileSync(open[i + 1].fd, readFileSync(k.bron)));
     } finally {
       for (const { fd } of open) closeSync(fd);

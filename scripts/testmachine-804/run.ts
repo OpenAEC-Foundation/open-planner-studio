@@ -186,7 +186,7 @@ async function main(): Promise<void> {
           pogingen,
         );
         const rappMap = faalMap(uitkomst, gekrompen);
-        const nummer = bewaarFaal(out, n => JSON.stringify(faalRapport({ nummer: n, seed, round, vlaggen: vlaggenAan, start, uitkomst, gekrompen, pogingen: pogingen.teller }), null, 2), [
+        const nummer = bewaarFaal(out, (n, bijlagen) => JSON.stringify(faalRapport({ nummer: n, seed, round, vlaggen: vlaggenAan, start, uitkomst, gekrompen, pogingen: pogingen.teller, bijlagen }), null, 2), [
           { bron: join(rappMap, 'uit.ifc'), extensie: 'ifc' },
           { bron: join(rappMap, 'uit.ifcx'), extensie: 'ifcx' },
         ], invoer);

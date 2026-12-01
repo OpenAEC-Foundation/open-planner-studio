@@ -1754,6 +1754,7 @@ export interface FaalRapportInvoer {
   uitkomst: RondeUitkomst;
   gekrompen: KrimpUitkomst;
   pogingen: number;
+  bijlagen: readonly string[];
 }
 
 export function faalMap(uitkomst: RondeUitkomst, gekrompen: KrimpUitkomst): string {
@@ -1788,7 +1789,7 @@ export function faalRapport(v: FaalRapportInvoer): Record<string, unknown> {
     exportError: r.exportError,
     exportCode: r.exportCode,
     openError: r.openError,
-    replayMap: faalMap(v.uitkomst, v.gekrompen),
+    bijlagen: v.bijlagen,
     pogingen: v.pogingen,
     timestamp: new Date().toISOString(),
   };
