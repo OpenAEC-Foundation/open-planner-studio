@@ -6,6 +6,7 @@ import { IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
 import type { IfcxClassification } from '@/services/ifc/ifcx';
 import type { IfcSource, PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import type { VerifiedOpenMergeIndex } from '@/services/ifc/foreign/ifcBytesRoute';
+import { IFC_MERGE_COMPARISON } from '@/services/ifc/foreign/mergeComparison';
 import { isDetached } from '@/services/ifc/foreign/detached';
 import { isSourceSlots } from '@/services/ifc/foreign/sourceSlots';
 import { precomputeSha256, XerSourceArchiveValidationError } from '@/services/xerSourceArchive';
@@ -87,7 +88,7 @@ export async function handleIfcSaveRequest(request: IfcSaveWorkerRequest): Promi
       const { classifyIfcx } = await import('@/services/ifc/ifcx/ifcxReader');
       return { response: { id: request.id, classification: classifyIfcx(request.classify) }, transfer: [] };
     }
-    if ('prepare' in request) {
+    if (IFC_MERGE_COMPARISON && 'prepare' in request) {
       const { version, generation, source, verified } = request.prepare;
       if (version !== MERGE_PREPARATION_VERSION) throw new Error('Mergevoorbereiding: onbekende protocolversie.');
       const summary = await prepareMergeBaseline(source, verified);
@@ -95,7 +96,7 @@ export async function handleIfcSaveRequest(request: IfcSaveWorkerRequest): Promi
         ...summary, version, generation, sourceSha256: source.sha256, schemaName: source.schemaName,
       } }, transfer: [] };
     }
-    const result = await runIfcSaveJob(request.job);
+    const result = await runIfcSaveJob((request as IfcSaveRequest).job);
     return { response: { id: request.id, result }, transfer: resultTransfer(result) };
   } catch (error) {
     return { response: { id: request.id, error: wireError(error) }, transfer: [] };

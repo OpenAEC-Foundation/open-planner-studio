@@ -3,6 +3,7 @@ import { createSerialQueue } from '@/services/asyncUtil';
 import { computeIfcOutputHere, type IfcOutputCompute, type IfcSaveJob } from '@/state/prepareIfcOutput';
 import type { IfcxClassification } from '@/services/ifc/ifcx';
 import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
+import { IFC_MERGE_COMPARISON } from '@/services/ifc/foreign/mergeComparison';
 import { createWorkerTransport, type WorkerPort, type WorkerTransport } from '@/services/workerTransport';
 import {
   classificationFits, errorFromWire, outputFromResult, resultFits, wireErrorFits,
@@ -31,7 +32,7 @@ export interface IfcSaveWorkerOptions {
 export interface IfcSaveWorker {
   readonly compute: IfcOutputCompute;
   readonly classifyIfcx: (bytes: Uint8Array) => Promise<IfcxClassification>;
-  prepareMerge(request: Omit<MergePreparationRequest, 'version'>): Promise<MergePreparationResult>;
+  prepareMerge?(request: Omit<MergePreparationRequest, 'version'>): Promise<MergePreparationResult>;
   dispose(): void;
 }
 
@@ -68,7 +69,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   const stoppedError = () => new IfcSaveWorkerError('transport', 'De opslagworker is gestopt.');
   const notStartedError = (message: string) => new IfcSaveWorkerError('not-started', message);
 
-  const openTransport = (saving = true): SaveTransport | null => {
+  const openTransport = (saving?: false): SaveTransport | null => {
     let port: IfcSaveWorkerPort | null = null;
     try { port = createWorker(); } catch { port = null; }
     if (!port) return null;
@@ -87,7 +88,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
         mismatch: () => new IfcSaveWorkerError('transport', 'De opslagworker gaf een antwoord dat niet bij het verzoek past.'),
         contentError: (data) => 'error' in data && wireErrorFits(data.error) ? errorFromWire(data.error) : null,
       },
-      onStarted: () => { if (saving) startedOnce = true; },
+      onStarted: () => { if (!IFC_MERGE_COMPARISON || saving !== false) startedOnce = true; },
       onAbort: (stop) => { if (transport === t) stopTransport(stop.reason); },
     });
     return t;
@@ -146,7 +147,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     });
   };
 
-  const prepareMerge: IfcSaveWorker['prepareMerge'] = (request) => {
+  const prepareMerge: NonNullable<IfcSaveWorker['prepareMerge']> = (request) => {
     if (disposed) return Promise.reject(disposedError());
     const { source, generation, verified } = request;
     const cache = preparations ??= new WeakMap();
@@ -179,14 +180,17 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     }
   }
 
-  return {
+  const worker: IfcSaveWorker = {
     compute,
     classifyIfcx,
-    prepareMerge,
     dispose: () => {
       disposed = true;
       stopTransport(disposedError());
-      for (const t of preparationTransports ?? []) t.close(disposedError());
+      if (IFC_MERGE_COMPARISON) {
+        for (const t of preparationTransports ?? []) t.close(disposedError());
+      }
     },
   };
+  if (IFC_MERGE_COMPARISON) Object.assign(worker, { prepareMerge });
+  return worker;
 }
