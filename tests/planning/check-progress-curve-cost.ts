@@ -37,7 +37,6 @@ const C = task('C vergunning', 5);
 const D = task('D zonder kosten', 4);
 const E = task('E voorbelast', 4);
 S().addSequence({ predecessorId: A, successorId: B, type: 'FINISH_START', lagDays: 0 });
-S().addSequence({ predecessorId: B, successorId: E, type: 'FINISH_START', lagDays: 0 });
 
 const L = S().addResource({ name: 'Timmerman', type: 'LABOR', description: '', maxUnits: 4, costPerHour: 50 });
 const K = S().addResource({ name: 'Leges', type: 'COST', description: '', maxUnits: 1 });

@@ -32,6 +32,8 @@ taak. Per taak wordt dat een cumulatieve vorm over haar werkdagen, elke dag zo b
 taak (een halve dag telt half), die de curve leest op de verstreken fractie van het
 venster (baseline, vroegst, laatst, werkelijk). Zo komt een contour ook op de baselinedatums terecht.
 
+- De vorm heeft een punt per dag; binnen een dag loopt hij recht. Een contour die midden op een dag stopt, telt op die dag
+  dus naar rato van de tijd.
 - Een baseline bewaart geen kosten; de geplande lijn legt de huidige kosten op de baselinedatums.
 - *Werkelijk* verdient per taak het deel van de kosten bij haar voltooiing in die vorm, niet de voltooiing maal de
   kosten: een taak die precies volgens plan loopt, valt zo op de geplande lijn.
