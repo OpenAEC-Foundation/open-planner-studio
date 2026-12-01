@@ -12,6 +12,7 @@ export interface AppQuitDependencies {
   closeWrites: () => Promise<() => void>;
   stopRecovery: () => () => void;
   clearRecovery: () => Promise<void>;
+  prepareDestroy?: () => Promise<(() => void) | undefined>;
   destroyWindow: () => Promise<void>;
   waitForSaves: () => Promise<void> | null;
   watchFailures: () => () => boolean;
@@ -49,17 +50,20 @@ export function createAppQuitController(deps: AppQuitDependencies): AppQuitContr
     } catch (error) {
       console.warn('Herstelsnapshots opruimen bij afsluiten mislukt:', error);
     }
+    let resumeDiscovery: (() => void) | undefined;
     const reopen = () => {
+      resumeDiscovery?.();
       resumeRecovery();
       reopenWrites();
       finishing = false;
     };
-    if (deps.listDocuments().some((doc) => doc.isDirty)) {
-      reopen();
-      step();
-      return;
-    }
     try {
+      if (deps.prepareDestroy) resumeDiscovery = await deps.prepareDestroy();
+      if (deps.listDocuments().some((doc) => doc.isDirty)) {
+        reopen();
+        step();
+        return;
+      }
       await deps.destroyWindow();
     } catch (error) {
       console.error('Venster sluiten bij afsluiten mislukt:', error);
@@ -116,7 +120,7 @@ export function createAppQuitController(deps: AppQuitDependencies): AppQuitContr
 
   return {
     requestQuit: () => {
-      if (finishing) return false;
+      if (finishing) return true;
       if (!active) {
         releaseShutdown = deps.claimShutdown();
         if (!releaseShutdown) return true;

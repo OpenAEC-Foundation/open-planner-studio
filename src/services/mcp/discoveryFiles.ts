@@ -40,7 +40,20 @@ export interface DiscoveryWriter {
   setOpenFiles(paths: readonly string[]): Promise<void>;
   startup(): Promise<void>;
   shutdown(): Promise<void>;
+  resume(): Promise<void>;
   idle(): Promise<void>;
+}
+
+interface RuntimePublication {
+  port: number;
+  token: string;
+  startedAt: Date;
+}
+
+interface OpenFilesPublication {
+  files: string[];
+  key: string;
+  updatedAt: Date;
 }
 
 export function createDiscoveryWriter(deps: DiscoveryWriterDeps): DiscoveryWriter {
@@ -48,6 +61,8 @@ export function createDiscoveryWriter(deps: DiscoveryWriterDeps): DiscoveryWrite
   let chain: Promise<void> = Promise.resolve();
   let closed = false;
   let runtimeRequested = false;
+  let runtime: RuntimePublication | null = null;
+  let openFiles: OpenFilesPublication | null = null;
   let openFilesKey: string | null = null;
   let pidWarned = false;
 
@@ -103,44 +118,52 @@ export function createDiscoveryWriter(deps: DiscoveryWriterDeps): DiscoveryWrite
     try { await deps.fs.remove(name); } catch (error) { log(`MCP-ontdekking: ${name} verwijderen mislukt`, error); }
   }
 
+  function publishRuntime(publication: RuntimePublication): Promise<void> {
+    return enqueue('runtime-bestand schrijven', async () => {
+      if (closed) return;
+      const pid = await knownPid();
+      if (pid === null) return;
+      const appVersion = await deps.appVersion();
+      await writeAtomic(deps.names.runtime, serializeDiscoveryFile(buildRuntimeFile({ pid, appVersion, ...publication })));
+    });
+  }
+
+  function publishOpenFiles(publication: OpenFilesPublication): Promise<void> {
+    const { files, key, updatedAt } = publication;
+    openFilesKey = key;
+    return enqueue('register van open bestanden schrijven', async () => {
+      if (closed) return;
+      const pid = await knownPid();
+      if (pid === null) return;
+      const appVersion = await deps.appVersion();
+      try {
+        await writeAtomic(deps.names.openFiles, serializeDiscoveryFile(buildOpenFilesFile({ pid, appVersion, updatedAt, paths: files })));
+      } catch (error) {
+        if (openFiles === publication) openFilesKey = null;
+        throw error;
+      }
+    });
+  }
+
   return {
     bridgeStarted(port, token) {
-      if (closed) return Promise.resolve();
       runtimeRequested = true;
-      const startedAt = deps.now();
-      return enqueue('runtime-bestand schrijven', async () => {
-        if (closed) return;
-        const pid = await knownPid();
-        if (pid === null) return;
-        const appVersion = await deps.appVersion();
-        await writeAtomic(deps.names.runtime, serializeDiscoveryFile(buildRuntimeFile({ pid, port, token, appVersion, startedAt })));
-      });
+      runtime = { port, token, startedAt: deps.now() };
+      return closed ? Promise.resolve() : publishRuntime(runtime);
     },
 
     bridgeStopped() {
+      runtime = null;
       if (closed) return Promise.resolve();
       return enqueue('runtime-bestand verwijderen', () => removeQuietly(deps.names.runtime));
     },
 
     setOpenFiles(paths) {
-      if (closed) return Promise.resolve();
       const files = openFileList(paths);
       const key = JSON.stringify(files);
-      if (key === openFilesKey) return Promise.resolve();
-      openFilesKey = key;
-      const updatedAt = deps.now();
-      return enqueue('register van open bestanden schrijven', async () => {
-        if (closed) return;
-        const pid = await knownPid();
-        if (pid === null) return;
-        const appVersion = await deps.appVersion();
-        try {
-          await writeAtomic(deps.names.openFiles, serializeDiscoveryFile(buildOpenFilesFile({ pid, appVersion, updatedAt, paths: files })));
-        } catch (error) {
-          if (openFilesKey === key) openFilesKey = null;
-          throw error;
-        }
-      });
+      if (key === (closed ? openFiles?.key : openFilesKey)) return Promise.resolve();
+      openFiles = { files, key, updatedAt: deps.now() };
+      return closed ? Promise.resolve() : publishOpenFiles(openFiles);
     },
 
     startup() {
@@ -163,6 +186,14 @@ export function createDiscoveryWriter(deps: DiscoveryWriterDeps): DiscoveryWrite
         await removeQuietly(deps.names.runtime);
         await removeQuietly(deps.names.openFiles);
       });
+    },
+
+    resume() {
+      if (!closed) return chain;
+      closed = false;
+      if (runtime) void publishRuntime(runtime);
+      if (openFiles) void publishOpenFiles(openFiles);
+      return chain;
     },
 
     idle() {

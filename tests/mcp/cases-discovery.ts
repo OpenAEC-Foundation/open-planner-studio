@@ -306,6 +306,36 @@ test('shutdown verwijdert beide bestanden; latere aanroepen schrijven niets meer
   assertEq([...files.keys()], [], 'na afsluiten niets nieuws');
 });
 
+test('resume publiceert de actuele toestand pas na de lopende shutdown', async () => {
+  const { fs, files } = memFs();
+  let release!: () => void;
+  const wait = new Promise<void>(resolve => { release = resolve; });
+  const { writer } = makeWriter({
+    fs: {
+      ...fs,
+      async remove(name) {
+        if (name === 'open-files.json') await wait;
+        await fs.remove(name);
+      },
+    },
+  });
+  await writer.bridgeStarted(3877, 'oude-bridge');
+  await writer.setOpenFiles(['/a.ifc']);
+  const closing = writer.shutdown();
+  await writer.setOpenFiles(['/b.ifc']);
+  await writer.bridgeStopped();
+  const resumed = writer.resume();
+  release();
+  await closing;
+  await resumed;
+  assertEq([...files.keys()], ['open-files.json'], 'de gestopte bridge komt niet terug');
+  assertEq(readJson(files, 'open-files.json').files, ['/b.ifc'], 'het register draagt de laatste paden');
+  await writer.bridgeStarted(3888, 'nieuwe-bridge');
+  assertEq(readJson(files, 'runtime.json').port, 3888, 'een volgende start publiceert weer');
+  await writer.shutdown();
+  assertEq([...files.keys()], [], 'een nieuwe afsluitpoging ruimt beide bestanden op');
+});
+
 test('startup ruimt eigen halffabricaten en een runtime.json van een vorige sessie op, vreemde bestanden niet', async () => {
   const { writer, files } = makeWriter();
   files.set('runtime.json', { text: '{}', mode: 0o600 });
