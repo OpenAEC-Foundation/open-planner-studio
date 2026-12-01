@@ -6,6 +6,7 @@ import type { IfcxClassification } from '@/services/ifc/ifcx';
 import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
 import type { WriteIFCInput } from '@/services/ifc/ifcWriter';
 import { IFC_MERGE_COMPARISON } from '@/services/ifc/foreign/mergeComparison';
+import { taskRenameIntent } from '@/services/ifc/foreign/mergeEditIntent';
 import { createWorkerTransport, type WorkerPort, type WorkerTransport } from '@/services/workerTransport';
 import {
   classificationFits, errorFromWire, outputFromResult, resultFits, wireErrorFits,
@@ -139,6 +140,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   const forgets = new Map<string, number>();
   const startedTransports = new WeakSet<SaveTransport>();
   const queue = createSerialQueue();
+  const readyRenames = new WeakMap<IfcSource, { readonly document: string; readonly generation: number }>();
   let preparingRename: { document: string; transport?: SaveTransport } | undefined;
   let preparations: WeakMap<IfcSource, CachedPreparation> | undefined;
   let preparationTransports: Set<SaveTransport> | undefined;
@@ -287,14 +289,30 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
           if (scope === undefined) return ask(null, undefined);
           return ask(await transfer(current, scope, job.input, stop), scope);
         };
-        let answer = await send();
+        let answer: IfcSaveResult | typeof MIRROR_MISSING | undefined;
+        if (reuseMergeSource && job.kind === 'merge' && job.checkRename && document !== undefined && job.source.opened) {
+          const ready = readyRenames.get(job.source);
+          if (ready?.document === document && ready.generation === generation) {
+            const edit = taskRenameIntent(job.source.opened, job.input);
+            if (edit) {
+              const { sha256, schemaName } = job.source;
+              answer = await t.ask({ rename: { document, sha256, schemaName, edit } },
+                data => 'renameMissing' in data ? MIRROR_MISSING : fits(data), { limitMs: timeoutMs(job), stop });
+            }
+          }
+        }
+        if (answer === undefined || answer === MIRROR_MISSING) answer = await send();
         if (answer === MIRROR_MISSING && scope !== undefined) {
           sent.delete(scope);
           streams.delete(scope);
           answer = await send();
         }
         if (answer === MIRROR_MISSING) throw new IfcSaveWorkerError('transport', 'De opslagworker kende de volledige invoer niet.');
-        return outputFromResult(job, answer);
+        const output = outputFromResult(job, answer);
+        if (reuseMergeSource && job.kind === 'merge' && job.checkRename && document !== undefined && output.prepared?.source.renameProof) {
+          readyRenames.set(output.prepared.source, { document, generation });
+        }
+        return output;
       } catch (error) {
         if (stop?.aborted) throw error;
         if (error instanceof IfcSaveWorkerNotStarted) {
@@ -347,9 +365,11 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
         const current = ensureConnection(false);
         if (!current) return false;
         const t = pending.transport = current.transport;
-        return await t.ask({ prepareRename: { document, source } },
+        const ready = await t.ask({ prepareRename: { document, source } },
           data => 'renameReady' in data && typeof data.renameReady === 'boolean' ? data.renameReady : undefined,
           { limitMs: saveTimeoutForBytes(source.bytes.byteLength) });
+        if (ready) readyRenames.set(source, { document, generation });
+        return ready;
       } catch {
         return false;
       } finally {

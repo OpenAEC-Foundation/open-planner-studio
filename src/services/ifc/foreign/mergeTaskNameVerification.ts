@@ -7,7 +7,7 @@ import { WORK_CONTROL_ARITY, WORK_CONTROL_SLOT } from '../ifcWorkControlSlots';
 import type { StepEntity } from '../stepFileGrammar';
 import { hasOwnOrigin, type Classification } from './classify';
 import type { IfcSource, PreparedIfcWrite } from './ifcSource';
-import { describeIfcEdits } from './mergeEditIntent';
+import { taskRenameIntent, type TaskRename } from './mergeEditIntent';
 import { preservesTaskNameRanges, stepSlotRewrite, writeTaskNameRanges, type StepSlotRewrite } from './mergeTaskNameSlots';
 import { referenceTargetCheck } from './mergeValidation';
 import { isKnownRootType, StepIndex, stepIndexData, type StepIndexData } from './stepScanner';
@@ -25,22 +25,24 @@ export interface RenameIndex {
   readonly data: StepIndexData;
   readonly selection: RenameSelection;
   readonly literalCalendarIds: readonly string[];
+  readonly clockOwner: number;
+  readonly clockReferences: ReadonlySet<number>;
 }
 
-export function renameIndex(index: StepIndex, selection: RenameSelection, literalCalendarIds: readonly string[],
-  offset?: (position: number) => number): RenameIndex {
-  return { data: stepIndexData(index, offset), selection: { inD: selection.inD, workPlan: selection.workPlan, liveSchedules: selection.liveSchedules }, literalCalendarIds };
+export function renameIndex(index: StepIndex, { classes, selection }: RenameClassification, literalCalendarIds: readonly string[]): RenameIndex {
+  const { inD, workPlan, liveSchedules } = selection;
+  const clockOwner = liveSchedules.length === 1 ? index.refAt(liveSchedules[0], WORK_CONTROL_SLOT.ownerHistory) : -1;
+  const clockReferences = new Set<number>();
+  if (clockOwner >= 0) {
+    for (const piece of affectedForeignReferences(index, classes, [clockOwner])) clockReferences.add(piece);
+  }
+  return { data: stepIndexData(index), selection: { inD, workPlan, liveSchedules }, literalCalendarIds, clockOwner, clockReferences };
 }
 
-function renamePieces(source: IfcSource, index: StepIndex, classification: RenameClassification, input: WriteIFCInput,
+function renamePieces(source: IfcSource, index: StepIndex, classification: RenameClassification, rename: TaskRename,
   writtenAt: Date): RenamedPiece[] | undefined {
-  if (!source.opened || !input.project.startDate || input.baselines?.some(baseline => !baseline.createdAt)) return undefined;
-  const edits = describeIfcEdits(source.opened, input);
-  const [edit] = edits;
-  const [collection, target, field] = edit?.path ?? [];
-  if (edits.length !== 1 || edit?.kind !== 'set' || edit.path.length !== 3 || collection !== 'tasks'
-    || typeof target !== 'object' || field !== 'name' || typeof edit.value !== 'string' || !edit.value.trim()) return undefined;
-  const task = source.opened.tasks.find(t => t.id === target.id);
+  if (!source.opened?.project.startDate || source.opened.baselines?.some(baseline => !baseline.createdAt)) return undefined;
+  const task = source.opened.tasks.find(t => t.id === rename.id);
   if (!task?.name) return undefined;
   const numberOfTask = (id: string) => source.stepIds[ifcObjectSeed('task', id)];
   const number = numberOfTask(task.id);
@@ -56,8 +58,8 @@ function renamePieces(source: IfcSource, index: StepIndex, classification: Renam
     const rewrite = stepSlotRewrite(source.bytes, index, piece, position, ifcStr(before), ifcStr(value));
     return rewrite && { ...rewrite, value };
   };
-  const taskName = name(chunk, TASK_SLOT.name, task.name, edit.value);
-  const timeName = name(time, TASKTIME_SLOT.name, task.name + ' Time', edit.value + ' Time');
+  const taskName = name(chunk, TASK_SLOT.name, task.name, rename.name);
+  const timeName = name(time, TASKTIME_SLOT.name, task.name + ' Time', rename.name + ' Time');
   if (!taskName || !timeName) return undefined;
   const pieces: RenamedPiece[] = [taskName, timeName];
   if (task.childIds.length > 0) {
@@ -70,7 +72,7 @@ function renamePieces(source: IfcSource, index: StepIndex, classification: Renam
     const members = index.refsAt(nests[0], 5);
     if (members.length !== task.childIds.length
       || members.some((member, k) => Number(index.id(member)) !== numberOfTask(task.childIds[k]))) return undefined;
-    const nestName = name(nests[0], 2, 'WBS ' + task.name, 'WBS ' + edit.value);
+    const nestName = name(nests[0], 2, 'WBS ' + task.name, 'WBS ' + rename.name);
     if (!nestName) return undefined;
     pieces.push(nestName);
   }
@@ -131,23 +133,28 @@ export async function verifyTaskRename(source: IfcSource, index: StepIndex, clas
   Promise<PreparedIfcWrite | undefined> {
   if (stepIds !== source.stepIds && (Object.keys(stepIds).length !== Object.keys(source.stepIds).length
     || Object.entries(stepIds).some(([seed, id]) => source.stepIds[seed] !== id))) return undefined;
-  const pieces = renamePieces(source, index, classification, input, writtenAt);
+  const rename = source.opened && taskRenameIntent(source.opened, input);
+  const pieces = rename && renamePieces(source, index, classification, rename, writtenAt);
   return pieces && (await checkedRename(source, index, classification, bytes, input, literalCalendarIds, pieces))?.prepared;
 }
 
-export async function writeVerifiedTaskRename(source: IfcSource, cached: RenameIndex, input: WriteIFCInput):
+export async function writeVerifiedTaskRename(source: IfcSource, cached: RenameIndex, rename: TaskRename):
   Promise<{ prepared: PreparedIfcWrite; index: RenameIndex } | undefined> {
+  if (!source.opened || !rename.name.trim()) return undefined;
   const index = new StepIndex({ ...cached.data, bytes: source.bytes });
   const classification = { classes: source.classes, selection: cached.selection };
-  const pieces = renamePieces(source, index, classification, input, new Date());
+  const pieces = renamePieces(source, index, classification, rename, new Date());
   if (!pieces) return undefined;
+  const tasks = source.opened.tasks.map(task => task.id === rename.id ? { ...task, name: rename.name } : task);
+  const input = { ...source.opened, tasks };
   const bytes = writeTaskNameRanges(source.bytes, pieces);
-  return checkedRename(source, index, classification, bytes, input, cached.literalCalendarIds, pieces);
+  const checked = await checkedRename(source, index, classification, bytes, input, cached.literalCalendarIds, pieces, cached);
+  return checked && { prepared: checked.prepared, index: { ...cached, data: stepIndexData(index, checked.offset) } };
 }
 
 async function checkedRename(source: IfcSource, index: StepIndex, classification: RenameClassification, bytes: Uint8Array,
-  input: WriteIFCInput, literalCalendarIds: readonly string[], pieces: readonly RenamedPiece[]):
-  Promise<{ prepared: PreparedIfcWrite; index: RenameIndex } | undefined> {
+  input: WriteIFCInput, literalCalendarIds: readonly string[], pieces: readonly RenamedPiece[], cached?: RenameIndex):
+  Promise<{ prepared: PreparedIfcWrite; offset: (position: number) => number } | undefined> {
   if (source.renameProof?.version !== 1 || source.renameProof.sha256 !== source.sha256 || source.detached
     || !preservesTaskNameRanges(source.bytes, bytes, pieces) || await precomputeSha256(source.bytes) !== source.sha256) return undefined;
   const offset = (at: number): number => {
@@ -171,7 +178,10 @@ async function checkedRename(source: IfcSource, index: StepIndex, classification
     outEnd: i => index.outEnd(i),
     outTarget: k => index.outTarget(k),
   }, bytes, classification.classes);
-  for (const piece of affectedForeignReferences(index, classification.classes, checked.keys())) {
+  const changedRoots = [...checked.keys()].filter(part => part !== cached?.clockOwner);
+  const retained = affectedForeignReferences(index, classification.classes, changedRoots);
+  if (cached && checked.has(cached.clockOwner)) for (const piece of cached.clockReferences) retained.add(piece);
+  for (const piece of retained) {
     if (checkTarget(piece, piece)) return undefined;
   }
   const chunkStarts = Uint32Array.from({ length: index.count + 1 }, (_, i) =>
@@ -181,5 +191,5 @@ async function checkedRename(source: IfcSource, index: StepIndex, classification
     bytes, sha256, literalCalendarIds,
     source: { ...source, bytes, sha256, chunkStarts, opened: input, renameProof: { version: 1, sha256, checked: 'rename' } },
   };
-  return { prepared, index: renameIndex(index, classification.selection, literalCalendarIds, offset) };
+  return { prepared, offset };
 }

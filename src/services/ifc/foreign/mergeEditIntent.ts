@@ -8,6 +8,19 @@ export type IfcEdit =
   | { readonly path: Path; readonly kind: 'remove' }
   | { readonly path: Path; readonly kind: 'order'; readonly keys: readonly string[] };
 
+export interface TaskRename {
+  readonly id: string;
+  readonly name: string;
+}
+
+export function taskRenameIntent(before: WriteIFCInput, after: WriteIFCInput): TaskRename | undefined {
+  const edits = describeIfcEdits(before, after);
+  const [edit] = edits;
+  if (edits.length !== 1 || edit.kind !== 'set' || edit.path.length !== 3 || typeof edit.value !== 'string' || !edit.value.trim()) return undefined;
+  const [collection, target, field] = edit.path;
+  return collection === 'tasks' && typeof target === 'object' && field === 'name' ? { id: target.id, name: edit.value } : undefined;
+}
+
 type Fields = Readonly<Record<string, unknown>>;
 const has = (value: object, key: PropertyKey) => Object.prototype.hasOwnProperty.call(value, key);
 

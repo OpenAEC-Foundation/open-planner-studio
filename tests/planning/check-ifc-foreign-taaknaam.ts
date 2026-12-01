@@ -111,7 +111,12 @@ class RenameClock extends RealDate {
   static now() { return now; }
 }
 globalThis.Date = RenameClock as DateConstructor;
-const saveWorker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => new InProcessWorker() });
+const ports: InProcessWorker[] = [];
+const saveWorker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => {
+  const port = new InProcessWorker();
+  ports.push(port);
+  return port;
+} });
 const { store: app } = createAppStoreContext({ ifcSaveCompute: saveWorker.compute });
 const { scanForeignStep } = await import('@/services/ifc/foreign/oldOwnHeader');
 const { classify } = await import('@/services/ifc/foreign/classify');
@@ -223,6 +228,10 @@ try {
   assert.equal(app.getState().isDirty, false);
   const first = app.getState().ifcSource!;
   assert.equal(first.renameProof?.checked, 'rename');
+  const request: unknown = ports.at(-1)?.requests.at(-1);
+  assert.ok(request && typeof request === 'object' && 'rename' in request && !('job' in request));
+  assert.deepEqual(request.rename, { document: coldDocument, sha256: coldSource.sha256, schemaName: coldSource.schemaName,
+    edit: { id: summary.id, name: 'Eerste hernoeming na openen' } });
   assert.deepEqual(new Uint8Array(readFileSync(coldPath)), firstOracle.bytes);
   assert.deepEqual(first.bytes, firstOracle.bytes);
   assert.equal((await readIfcBytes(first.bytes)).tasks.find(task => task.id === summary.id)?.name, 'Eerste hernoeming na openen');

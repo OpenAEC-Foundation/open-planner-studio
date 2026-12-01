@@ -13,7 +13,8 @@ export interface MirroredInput {
     readonly sha256: string;
     readonly schemaName: string;
     readonly index: RenameIndex;
-    readonly baseline?: IfcSource;
+    readonly source: IfcSource;
+    readonly fromOpen: boolean;
   };
 }
 
