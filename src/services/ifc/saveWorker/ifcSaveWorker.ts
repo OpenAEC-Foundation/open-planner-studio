@@ -2,13 +2,14 @@ import { errorText } from '@/utils/errors';
 import { createSerialQueue } from '@/services/asyncUtil';
 import { computeIfcOutputHere, type IfcOutputCompute, type IfcSaveJob } from '@/state/prepareIfcOutput';
 import type { IfcxClassification } from '@/services/ifc/ifcx';
+import { createWorkerTransport, type WorkerPort, type WorkerTransport } from '@/services/workerTransport';
 import {
-  classificationFits, errorFromWire, outputFromResult, resultFits, wireErrorFits, type IfcSaveRequestBody,
+  classificationFits, errorFromWire, outputFromResult, resultFits, wireErrorFits,
   type IfcSaveResponse, type IfcSaveWorkerRequest,
 } from './ifcSaveProtocol';
 import { IfcSaveWorkerError } from './ifcSaveWorkerError';
 
-export type IfcSaveWorkerPort = Pick<Worker, 'postMessage' | 'terminate' | 'onmessage' | 'onerror' | 'onmessageerror'>;
+export type IfcSaveWorkerPort = WorkerPort;
 
 export const IFC_SAVE_START_TIMEOUT_MS = 10_000;
 const IFCX_CLASSIFY_TIMEOUT_MS = 60_000;
@@ -37,77 +38,50 @@ export function defaultCreateIfcSaveWorker(): IfcSaveWorkerPort | null {
   return new Worker(new URL('./ifcSave.worker.ts', import.meta.url), { type: 'module' });
 }
 
+type SaveTransport = WorkerTransport<IfcSaveWorkerRequest, IfcSaveResponse>;
+
 export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWorker {
   const createWorker = opts.createWorker ?? defaultCreateIfcSaveWorker;
   const startTimeoutMs = opts.startTimeoutMs ?? IFC_SAVE_START_TIMEOUT_MS;
   const timeoutMs = opts.timeoutMs ?? ifcSaveTimeoutMs;
-  let worker: IfcSaveWorkerPort | null = null;
-  let started = false;
+  let transport: SaveTransport | null = null;
+  let nextId = 0;
   let startedOnce = false;
   let unavailable = false;
   let disposed = false;
-  let nextId = 0;
   const queue = createSerialQueue();
-  let abortActive: ((error: Error) => void) | null = null;
 
-  const stopWorker = () => {
-    worker?.terminate();
-    worker = null;
-    started = false;
+  const stopTransport = (reason: Error) => {
+    transport?.close(reason);
+    transport = null;
   };
   const disposedError = () => new IfcSaveWorkerError('disposed', 'De opslagworker is gestopt.');
+  const stoppedError = () => new IfcSaveWorkerError('transport', 'De opslagworker is gestopt.');
   const notStartedError = (message: string) => new IfcSaveWorkerError('not-started', message);
 
-  const ask = <T,>(
-    port: IfcSaveWorkerPort, body: IfcSaveRequestBody, fits: (data: IfcSaveResponse) => T | undefined, limitMs: number, stop?: AbortSignal,
-  ): Promise<T> => {
-    const id = ++nextId;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let onStop: (() => void) | undefined;
-    return new Promise<T>((resolve, reject) => {
-      onStop = () => {
-        if (worker === port) stopWorker();
-        reject(stop!.reason);
-      };
-      stop?.addEventListener('abort', onStop, { once: true });
-      const arm = () => {
-        clearTimeout(timer);
-        timer = started
-          ? setTimeout(() => reject(new IfcSaveWorkerError('timeout', `De opslagworker antwoordde niet binnen ${limitMs} ms.`)), limitMs)
-          : setTimeout(() => reject(new IfcSaveWorkerNotStarted('De opslagworker startte niet op tijd.')), startTimeoutMs);
-      };
-      abortActive = reject;
-      port.onmessage = ({ data }: MessageEvent<IfcSaveResponse>) => {
-        if ('started' in data) {
-          if (!started) { started = true; startedOnce = true; arm(); }
-          return;
-        }
-        if (data.id !== id) return;
-        const value = 'error' in data ? undefined : fits(data);
-        if ('error' in data && wireErrorFits(data.error)) reject(errorFromWire(data.error));
-        else if (value !== undefined) resolve(value);
-        else reject(new IfcSaveWorkerError('transport', 'De opslagworker gaf een antwoord dat niet bij het verzoek past.'));
-      };
-      port.onerror = (event) => {
-        event.preventDefault();
-        reject(started ? new IfcSaveWorkerError('crashed', event.message || 'De opslagworker stierf tijdens het rekenen.')
-          : new IfcSaveWorkerNotStarted(event.message || 'De opslagworker startte niet.'));
-      };
-      port.onmessageerror = () => reject(new IfcSaveWorkerError('transport', 'De opslagworker gaf een onleesbaar antwoord.'));
-      arm();
-      try {
-        port.postMessage({ id, ...body } satisfies IfcSaveWorkerRequest);
-      } catch (error) {
-        reject(new IfcSaveWorkerError('transport', `Het opslagverzoek kon niet naar de worker: ${errorText(error)}`));
-      }
-    }).finally(() => {
-      clearTimeout(timer);
-      if (onStop) stop?.removeEventListener('abort', onStop);
-      abortActive = null;
-      port.onmessage = null;
-      port.onerror = null;
-      port.onmessageerror = null;
+  const openTransport = (): SaveTransport | null => {
+    let port: IfcSaveWorkerPort | null = null;
+    try { port = createWorker(); } catch { port = null; }
+    if (!port) return null;
+    const t = createWorkerTransport<IfcSaveWorkerRequest, IfcSaveResponse>({
+      port,
+      startTimeoutMs,
+      nextId: () => ++nextId,
+      hooks: {
+        startTimeout: () => new IfcSaveWorkerNotStarted('De opslagworker startte niet op tijd.'),
+        requestTimeout: (limitMs) => new IfcSaveWorkerError('timeout', `De opslagworker antwoordde niet binnen ${limitMs} ms.`),
+        load: (message, started) => started
+          ? new IfcSaveWorkerError('crashed', message || 'De opslagworker stierf tijdens het rekenen.')
+          : new IfcSaveWorkerNotStarted(message || 'De opslagworker startte niet.'),
+        messageError: () => new IfcSaveWorkerError('transport', 'De opslagworker gaf een onleesbaar antwoord.'),
+        postError: (error) => new IfcSaveWorkerError('transport', `Het opslagverzoek kon niet naar de worker: ${errorText(error)}`),
+        mismatch: () => new IfcSaveWorkerError('transport', 'De opslagworker gaf een antwoord dat niet bij het verzoek past.'),
+        contentError: (data) => 'error' in data && wireErrorFits(data.error) ? errorFromWire(data.error) : null,
+      },
+      onStarted: () => { startedOnce = true; },
+      onAbort: (stop) => { if (transport === t) stopTransport(stop.reason); },
     });
+    return t;
   };
 
   const compute: IfcOutputCompute = (job, stop) => {
@@ -115,32 +89,31 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
       if (disposed) throw disposedError();
       if (stop?.aborted) throw stop.reason;
       const workerOnly = (job.kind === 'merge' && startedOnce) || (job.kind === 'writer' && job.format === 'ifcx');
-      if (!worker && (!unavailable || workerOnly)) {
-        try { worker = createWorker(); } catch { worker = null; }
-        started = false;
-        if (!worker) {
+      if (!transport && (!unavailable || workerOnly)) {
+        transport = openTransport();
+        if (!transport) {
           if (workerOnly) throw notStartedError('De opslagworker kon niet worden aangemaakt.');
           unavailable = true;
         }
       }
-      if (!worker) return computeIfcOutputHere(job);
-      const port = worker;
+      if (!transport) return computeIfcOutputHere(job);
+      const t = transport;
       try {
         const fits = (data: IfcSaveResponse) => 'result' in data && resultFits(job, data.result) ? data.result : undefined;
-        return outputFromResult(job, await ask(port, { job }, fits, timeoutMs(job), stop));
+        return outputFromResult(job, await t.ask({ job }, fits, { limitMs: timeoutMs(job), stop }));
       } catch (error) {
         if (stop?.aborted) throw error;
         if (error instanceof IfcSaveWorkerNotStarted) {
-          if (worker === port) stopWorker();
+          if (transport === t) stopTransport(error);
           if (disposed) throw disposedError();
           if (workerOnly) throw notStartedError(error.message);
           unavailable = true;
           return computeIfcOutputHere(job);
         }
-        if (error instanceof IfcSaveWorkerError && worker === port) stopWorker();
+        if (error instanceof IfcSaveWorkerError && transport === t) stopTransport(error);
         throw error;
       } finally {
-        if (job.kind === 'merge' && worker === port) stopWorker();
+        if (job.kind === 'merge' && transport === t) stopTransport(stoppedError());
       }
     });
   };
@@ -148,17 +121,16 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   const classifyIfcx = (bytes: Uint8Array): Promise<IfcxClassification> => {
     return queue.run(async () => {
       if (disposed) throw disposedError();
-      if (!worker) {
-        try { worker = createWorker(); } catch { worker = null; }
-        started = false;
-        if (!worker) throw notStartedError('De opslagworker kon niet worden aangemaakt.');
+      if (!transport) {
+        transport = openTransport();
+        if (!transport) throw notStartedError('De opslagworker kon niet worden aangemaakt.');
       }
-      const port = worker;
+      const t = transport;
       const fits = (data: IfcSaveResponse) => 'classification' in data && classificationFits(data.classification) ? data.classification : undefined;
       try {
-        return await ask(port, { classify: bytes }, fits, IFCX_CLASSIFY_TIMEOUT_MS);
+        return await t.ask({ classify: bytes }, fits, { limitMs: IFCX_CLASSIFY_TIMEOUT_MS });
       } catch (error) {
-        if (worker === port && (error instanceof IfcSaveWorkerNotStarted || error instanceof IfcSaveWorkerError)) stopWorker();
+        if (transport === t && (error instanceof IfcSaveWorkerNotStarted || error instanceof IfcSaveWorkerError)) stopTransport(error);
         if (disposed) throw disposedError();
         throw error instanceof IfcSaveWorkerNotStarted ? notStartedError(error.message) : error;
       }
@@ -170,9 +142,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     classifyIfcx,
     dispose: () => {
       disposed = true;
-      const abort = abortActive;
-      stopWorker();
-      abort?.(disposedError());
+      stopTransport(disposedError());
     },
   };
 }
