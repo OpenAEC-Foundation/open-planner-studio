@@ -767,7 +767,7 @@ await check('2203 B: de eerste Ctrl+S na openen vergelijkt het doel met de bron 
   try {
     const { store } = await openAt({ kind: 'path', path }, plainBytes());
     assert.equal(origin(store), 'opened');
-    assert.equal(store.getState().ifcSource?.targetModel, 'no-model', 'openen gaf het oordeel van de doelscan mee');
+    assert.equal(store.getState().ifcSource?.singleValidStep, true, 'openen bewees één geldige datasectie zonder model');
     const read = ipc.bytesRead(), saved = edit(store);
     assert.equal(await ctrlS(store), true);
     assert.equal(ipc.bytesRead() - read, plainBytes().byteLength, 'alleen de toets');
@@ -998,7 +998,7 @@ for (const kind of ['pad', 'handle'] as const) {
           place = () => { handleFiles.set(handle.name, model); };
         }
         assert.equal(origin(store), 'opened');
-        store.setState({ ifcSource: { ...store.getState().ifcSource!, targetModel: undefined } });
+        store.setState({ ifcSource: { ...store.getState().ifcSource!, singleValidStep: undefined } });
         edit(store);
         hook = duringClassification(place);
         assert.equal(await save(store, action), false);

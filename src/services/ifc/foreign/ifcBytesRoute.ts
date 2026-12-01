@@ -87,15 +87,24 @@ async function currentRoute(
 
 interface TextAhead {
   readonly text: string;
+  readonly utf8: boolean;
   readonly parsed?: ParsedIfcText;
 }
 
-function readAhead(bytes: Uint8Array, labels: ImportLabels): TextAhead {
-  const text = new TextDecoder('utf-8').decode(bytes);
+function decodeAhead(bytes: Uint8Array): { text: string; utf8: boolean } {
   try {
-    return { text, parsed: parseIfcText(text, labels) };
+    return { text: new TextDecoder('utf-8', { fatal: true }).decode(bytes), utf8: true };
   } catch {
-    return { text };
+    return { text: new TextDecoder('utf-8').decode(bytes), utf8: false };
+  }
+}
+
+function readAhead(bytes: Uint8Array, labels: ImportLabels): TextAhead {
+  const decoded = decodeAhead(bytes);
+  try {
+    return { ...decoded, parsed: parseIfcText(decoded.text, labels) };
+  } catch {
+    return decoded;
   }
 }
 
@@ -142,7 +151,7 @@ export async function readIfcBytesDetailed(
     ...xerOptions(opts), ...readerOptions(scan), ...parsedFor(ahead, readerText), stepIdsOut, unusedAssignmentKeysOut,
   });
   const mismatch = selectionMismatch(scan, stepIdsOut, result.project.id);
-  if (mismatch) return currentRoute(bytes, labels, opts, { kind: 'selectie', field: mismatch }, scan, { text: ahead.text });
+  if (mismatch) return currentRoute(bytes, labels, opts, { kind: 'selectie', field: mismatch }, scan, { text: ahead.text, utf8: ahead.utf8 });
 
   const stepIds: Record<string, number> = {};
   for (const [key, id] of Object.entries(stepIdsOut)) stepIds[key] = Number(id);
@@ -164,7 +173,7 @@ export async function readIfcBytesDetailed(
     foreignObjectCount,
     buildingModel: scan.buildingModel,
     lineEnding: scan.lineEnding,
-    targetModel: scan.targetModel,
+    ...(ahead.utf8 && parsedFor(ahead, readerText).parsedText?.singleValidStep ? { singleValidStep: true as const } : {}),
   };
   return { result: { ...result, ifcSource } };
 }

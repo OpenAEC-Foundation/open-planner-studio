@@ -101,6 +101,7 @@ export interface ParsedIfcText {
   readonly content: string;
   readonly literalStrings: boolean;
   readonly entities: StepEntity[];
+  readonly singleValidStep: boolean;
 }
 
 export const TASK_TIME_READING_FIELDS = [
@@ -162,7 +163,7 @@ export function parseIfcText(content: string, labels: ImportLabels = {}): Parsed
   if (entities.some(entity => IFC_BUILDING_MODEL_TYPES.has(entity.type))) {
     throw buildingModel();
   }
-  return { content, literalStrings, entities };
+  return { content, literalStrings, entities, singleValidStep: grammar.state === 'valid' && grammar.dataSections === 1 };
 }
 
 export function readIFC(

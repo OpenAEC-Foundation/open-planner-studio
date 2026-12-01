@@ -152,11 +152,12 @@ document met een vreemd deel komt hier niet langs: zijn opslag vergelijkt de bro
 `sourceTargetContent`) en leest dit veld niet; geen route laat het zijn vreemde deel kwijtraken met dezelfde
 vingerafdruk (Opslaan als met ontbrekende bron zet een nieuwe, van de geschreven planning, op het nieuwe doel; IFC
 toepassen staat dicht). Bij openen gecontroleerd (`origin: 'opened'`): de vingerafdruk hoort bij de bytes van
-`ifcSource`, die bron heeft geen vreemd deel, en openen gaf het oordeel `no-model` van de doelscan over precies die bytes
-mee (`ifcSource.targetModel`, in dezelfde Workerbeurt als de scan van openen, `scanForeignToOpen`). De scanner van openen
-aanvaardt meer dan de doelscan (twee datasecties, `stepScanner.ts`); bij twijfel weigert de app (besluit Trias,
-10 november 2026), dus zonder dat oordeel, met een ander oordeel en bij een onbekende versie blijven de volgorde en de
-stroomscan van main. Uitzondering voor een geopende versie met een UTF-8-BOM: zie *Oude eigen kop, scan
+`ifcSource`, die bron heeft geen vreemd deel, en openen bewees wat de doelscan eist (`ifcSource.singleValidStep`):
+geldige UTF-8, de hele grammatica geldig met precies één datasectie, en geen modeltype voor grammatica of lezer
+(`parseIfcText`, het vooruit lezen in `ifcBytesRoute.ts`, zonder extra pas). De scanner van openen aanvaardt meer dan de
+doelscan (twee datasecties, `stepScanner.ts`); bij twijfel weigert de app (besluit Trias, 10 november 2026), dus zonder
+dat bewijs en bij een onbekende versie blijven de volgorde en de stroomscan van main. `check-ifc-foreign-open.ts` toetst
+over elk IFC-bestand in de repo dat het bewijs alleen staat waar de doelscan `no-model` zegt. Uitzondering voor een geopende versie met een UTF-8-BOM: zie *Oude eigen kop, scan
 en datasectie* in `tauri-ifc.md` (knownbug 2212); `utf8Bom` zegt of de bekende bytes met een BOM beginnen. Ctrl+S en
 Automatisch opslaan leggen die versie één keer per poging vast als waarde, vóór het rekenen (`ownBomVersion`); de
 doelscan vergelijkt zijn eigen bytes daarmee, en de uitvoer krijgt dan de BOM.

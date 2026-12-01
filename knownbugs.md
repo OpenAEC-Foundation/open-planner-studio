@@ -4600,12 +4600,12 @@ en noem het in je rapport of PR-tekst.
 
 2203. **VERVOLG (#804, de bewaking van Ctrl+S en Automatisch opslaan): een opslag zonder bekende versie leest het eigen
      bestand nog twee keer.** Een zelf geschreven versie (`origin: 'written'`) en sinds vlaggen-aan-snel ook de eerste
-     opslag na openen (`origin: 'opened'`, een bron zonder vreemd deel waarvoor openen het oordeel `no-model` van de
-     doelscan meegaf, `ifcSource.targetModel`) slaan de doelscan over (`verifiedKnownTarget` in
+     opslag na openen (`origin: 'opened'`, een bron zonder vreemd deel waarvoor openen bewees wat de doelscan eist,
+     `ifcSource.singleValidStep`) slaan de doelscan over (`verifiedKnownTarget` in
      `src/state/knownTargetGuard.ts`): dan blijven de broncontrole en één lezing met de vergelijking, als laatste stap
      vóór het schrijven. Een tabblad dat zijn versie niet kent (`null`: na crashherstel, een mislukte schrijfactie, laden
      in hetzelfde tabblad) en een bron zonder dat oordeel houden de volgorde van main: de doelscan als stroom (modelscan en
-     indeling), twee lezingen. Richting: de bron uit herstel bij het herladen hetzelfde oordeel laten meekrijgen. — B
+     indeling), twee lezingen. Richting: de bron uit herstel bij het herladen hetzelfde bewijs laten meekrijgen. — B
      (gemeten in Node, meetlogs `doelscan-logs/` van #1194)
 
 2206. **VERVOLG (#804, de bewaking van Ctrl+S en Automatisch opslaan in de browser): een aanraking tijdens het lezen van

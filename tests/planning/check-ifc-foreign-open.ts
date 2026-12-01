@@ -44,6 +44,7 @@ async function main(): Promise<void> {
   const { classify, classOf } = await import('@/services/ifc/foreign/classify');
   const { readIFC, parseIfcText } = await import('@/services/ifc/ifcReader');
   const { stepFileGrammar } = await import('@/services/ifc/stepFileGrammar');
+  const { scanTargetBytes } = await import('@/services/ifc/foreign/targetModelScan');
   const { writeIFC } = await import('@/services/ifc/ifcWriter');
   const { buildWriteIFCInput } = await import('@/state/ifcSaveInput');
   const { recoverySnapshotInput, serializeRecoverySnapshot } = await import('@/services/recovery/recoverySnapshotInput');
@@ -859,6 +860,39 @@ async function main(): Promise<void> {
     let refused = '';
     try { parseIfcText(model); } catch (e) { refused = (e as { reason?: string }).reason ?? ''; }
     eq('vooruit lezen: een model blijft geweigerd', refused, 'building-model');
+  }
+
+  {
+    const every = (dir: string): string[] => readdirSync(join(ROOT, dir)).sort().flatMap((n) => {
+      const pad = `${dir}/${n}`;
+      if (statSync(join(ROOT, pad)).isDirectory()) return n === 'node_modules' ? [] : every(pad);
+      return n.toLowerCase().endsWith('.ifc') ? [pad] : [];
+    });
+    let proven = 0;
+    let unproven = 0;
+    for (const pad of [...every('public'), ...every('examples'), ...every('tests')]) {
+      const bytes = fileBytes(pad);
+      const read = await readIfcBytesDetailed(bytes, {}, { createWorker: () => null }).catch(() => null);
+      const source = read?.result.ifcSource;
+      if (!source || source.foreign) continue;
+      if (source.singleValidStep) {
+        proven++;
+        eq(`bewijs van openen: ${pad} zegt wat de doelscan zegt`, scanTargetBytes(bytes), 'no-model');
+      } else unproven++;
+    }
+    ok(`bewijs van openen: ${proven} bestanden bewezen, ${unproven} niet`, proven > 50 && unproven > 0);
+    const showcase = dec(fileBytes('public/examples/showcase-verbouwing-eengezinswoning.ifc'));
+    const middle = showcase.indexOf('\n#', Math.floor(showcase.length / 2)) + 1;
+    const sections = enc.encode(`${showcase.slice(0, middle)}ENDSEC;\nDATA;\n${showcase.slice(middle)}`);
+    const split = await readIfcBytesDetailed(sections, {}, { createWorker: () => null }).catch(() => null);
+    eq('bewijs van openen: twee datasecties openen, zonder bewijs, en de doelscan weigert',
+      [!!split?.result.ifcSource && !split.result.ifcSource.foreign, split?.result.ifcSource?.singleValidStep, scanTargetBytes(sections)],
+      [true, undefined, 'unreadable']);
+    const broken = new Uint8Array(fileBytes('public/examples/showcase-verbouwing-eengezinswoning.ifc'));
+    const at = new TextDecoder().decode(broken).indexOf("IFCTASK('") + 9;
+    broken[at] = 0xff;
+    const invalid = await readIfcBytesDetailed(broken, {}, { createWorker: () => null }).catch(() => null);
+    eq('bewijs van openen: ongeldige UTF-8 krijgt geen bewijs', invalid?.result.ifcSource?.singleValidStep, undefined);
   }
 
   // #885 / review Sol (#889): twee waarden met dezelfde codetekst in één type. De writer zet dan het waarde-id naast de
