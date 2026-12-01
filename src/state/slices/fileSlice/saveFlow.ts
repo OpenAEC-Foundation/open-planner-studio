@@ -611,6 +611,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       const ownBomVersion = ownVersion?.utf8Bom ? ownVersion : null;
       let ownHandle: Extract<FileRef, { kind: 'handle' }> | null = null;
       let ownPath: Extract<FileRef, { kind: 'path' }> | null = null;
+      let ownContentCheck: Promise<SourceTargetContent> | undefined;
       let handleRefused = false;
       if (!hasForeignContent(state.ifcSource) && ref?.kind === 'handle') {
         try { handleRefused = !(await (existingOnly ? canWriteToRefWithoutPrompt(ref) : handleWritePermission(ref))); } catch (err) {
@@ -625,14 +626,14 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           const expected = state.ifcSource!.bytes;
           const firstRead = sourceTargetContent(ref, expected);
           if (await handleWritePermission(ref)) {
-            const checked = await firstRead;
-            const content = checked === 'unreadable' ? await sourceTargetContent(ref, expected) : checked;
-            if (content !== 'same') { get().notify(ownTargetContentNotice(content)); return false; }
+            ownContentCheck = firstRead.then(content => content === 'unreadable' ? sourceTargetContent(ref, expected) : content);
             ownHandle = ref;
           }
         }
       }
-      const write = await prepareDocumentWrite(state, buildWriteIFCInput(state, 'merge'));
+      const preparing = prepareDocumentWrite(state, buildWriteIFCInput(state, 'merge'));
+      const [write, ownContent] = ownContentCheck ? await Promise.all([preparing, ownContentCheck]) : [await preparing, undefined];
+      if (ownContent && ownContent !== 'same') { get().notify(ownTargetContentNotice(ownContent)); return false; }
       if (!write || refuseChangedDocumentWrite(state, write)) return false;
       const questionFile = ownPath ? basename(ownPath.path) : ownHandle ? ownHandle.handle.name
         : ref?.kind === 'site' && siteStorageAvailable() ? documentFileName(state) : null;
