@@ -78,7 +78,7 @@ def table(rows, scenarios, repeats, size):
 def main():
     harness, base, candidate, evidence, fixture = (Path(arg).resolve() for arg in sys.argv[1:6])
     size, requested = int(sys.argv[6]), sys.argv[7]
-    scenarios = SCENARIOS[size] if requested == "alles" else {requested: SCENARIOS[size][requested]}
+    scenarios = {"move": 0} if requested == "move" else SCENARIOS[size] if requested == "alles" else {requested: SCENARIOS[size][requested]}
     evidence.mkdir(parents=True, exist_ok=True)
     metadata, datasets, dataset = fixture_with_foreign_links(harness, fixture, size)
     builds = {"base": base, "head": candidate, "ordinary": candidate}
@@ -90,9 +90,12 @@ def main():
     for rep in range(1, repeats + 1):
         order = list(scenarios)
         for scenario in order if rep % 2 else reversed(order):
-            dataset.update(taskTimeScenario=scenario, durationIncrease=scenarios[scenario])
+            if scenario == "move":
+                dataset["taskStructureScenario"] = scenario
+            else:
+                dataset.update(taskTimeScenario=scenario, durationIncrease=scenarios[scenario])
             for variant in ORDERS[(rep - 1) % len(ORDERS)]:
-                dataset["requireTaskTimeProof"] = variant == "head"
+                dataset["requireTaskStructureProof" if scenario == "move" else "requireTaskTimeProof"] = variant == "head"
                 metadata.write_text(json.dumps(datasets))
                 print(f"{size} taken, ronde {rep}, {scenario}, {variant} {commits[variant]}", flush=True)
                 out = evidence / f"{rep}-{scenario}-{variant}.json"

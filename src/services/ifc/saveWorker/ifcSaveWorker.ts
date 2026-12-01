@@ -307,7 +307,8 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
               const identity = { document, sha256, schemaName };
               answer = await t.ask(intent.kind === 'rename'
                 ? { rename: { ...identity, edit: intent.edit } }
-                : { taskTimes: { ...identity, edits: intent.edits } },
+                : intent.kind === 'task-time' ? { taskTimes: { ...identity, edits: intent.edits } }
+                : { taskStructure: { ...identity, edit: intent.edit } },
                 data => 'renameMissing' in data ? MIRROR_MISSING : fits(data), { limitMs: timeoutMs(job), stop });
             }
           }

@@ -303,7 +303,8 @@ function sameArgsExceptRefs(a: readonly string[], b: readonly string[]): boolean
 }
 
 /** Het id-plan uit de bron en haar `stepIds` (domeinsleutel → bron-#id). */
-export function mergeIdPlan(index: StepIndex, cls: Classification, stepIds: Readonly<Record<string, number>>, projectCalendarId: string,
+export function mergeIdPlan(index: StepIndex, cls: { readonly classes: Uint8Array; readonly selection: Pick<Classification['selection'], 'inD'> },
+  stepIds: Readonly<Record<string, number>>, projectCalendarId: string,
   bytes: Uint8Array): MergeIdPlan {
   const n = index.count;
   const isP = (i: number) => cls.classes[i] === 1;
@@ -1259,7 +1260,7 @@ function goneObjects(source: IfcSource, gone: ReadonlySet<number>, bySource: Rea
 }
 
 /** De domeinsleutels van deze sessie, uit de daadwerkelijke writerkaart en haar hernummering. */
-function writerStepIds(input: WriteIFCInput, idMap: ReadonlyMap<string, number>, remap = (id: number) => id): Record<string, number> {
+export function writerStepIds(input: WriteIFCInput, idMap: ReadonlyMap<string, number>, remap = (id: number) => id): Record<string, number> {
   const ids: Record<string, number> = {};
   const put = (seed: string, key: string) => {
     const id = idMap.get(key);

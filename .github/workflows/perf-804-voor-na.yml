@@ -13,9 +13,9 @@ on:
         options: ['1000', '10000', '30000']
         default: '1000'
       handeling:
-        description: Taaktijdbewerking
+        description: Taakbewerking
         type: choice
-        options: [alles, duration, f5, all-f5]
+        options: [alles, duration, f5, all-f5, move]
         default: alles
 
 permissions:
