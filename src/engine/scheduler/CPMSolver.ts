@@ -1882,8 +1882,11 @@ export class CPMSolver {
           if (succAS && predAS && succAS < predAS) out.push(seq.id);
           break;
         }
-        case 'FINISH_FINISH':
         case 'START_FINISH': {
+          if (succAF && (!predAS || succAF < predAS)) out.push(seq.id);
+          break;
+        }
+        case 'FINISH_FINISH': {
           if (succAF) {
             const predFin = predAF ?? predEF;
             if (!predAF || (predFin && succAF < predFin)) out.push(seq.id);

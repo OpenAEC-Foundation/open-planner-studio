@@ -275,15 +275,27 @@
     },
     {
       "id": "prog-oos-sf",
-      "title": "Out-of-sequence SF: opvolger voltooid terwijl voorganger niet voltooid ⇒ relatie in outOfSequenceSet.",
+      "title": "Out-of-sequence SF: opvolger voltooid vóór werkelijke start van de voorganger.",
       "anchor": "2026-07-06",
       "statusDate": "2026-07-10",
       "tasks": [
-        { "name": "A", "dur": 5, "start": "2026-07-06", "completion": 0.5, "actualStart": "2026-07-06" },
-        { "name": "B", "dur": 3, "start": "2026-07-06", "completion": 1, "actualStart": "2026-07-06", "actualFinish": "2026-07-09" }
+        { "name": "A", "dur": 5, "start": "2026-07-06", "completion": 0.5, "actualStart": "2026-07-08T08:00" },
+        { "name": "B", "dur": 2, "start": "2026-07-06", "completion": 1, "actualStart": "2026-07-06T08:00", "actualFinish": "2026-07-07T17:00" }
       ],
       "links": [ { "pred": "A", "succ": "B", "type": "START_FINISH" } ],
       "expect": { "outOfSequenceSet": [ ["A", "B", "START_FINISH"] ], "error": false }
+    },
+    {
+      "id": "prog-oos-sf-voorganger-al-gestart",
+      "title": "SF is voldaan zodra de voorganger is gestart vóór het einde van de opvolger.",
+      "anchor": "2026-07-06",
+      "statusDate": "2026-07-10",
+      "tasks": [
+        { "name": "A", "dur": 3, "start": "2026-07-06", "completion": 1, "actualStart": "2026-07-06T08:00", "actualFinish": "2026-07-08T17:00" },
+        { "name": "B", "dur": 2, "start": "2026-07-06", "completion": 1, "actualStart": "2026-07-06T08:00", "actualFinish": "2026-07-07T17:00" }
+      ],
+      "links": [ { "pred": "A", "succ": "B", "type": "START_FINISH" } ],
+      "expect": { "outOfSequenceSet": [], "error": false }
     },
     {
       "id": "prog-raw-completion-safetynet",
