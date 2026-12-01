@@ -301,6 +301,23 @@ S().runCPM();
   ok(`lange naam: datums blijven heel (${fmt(r0)})`, r0.some(t => t.text === '01-06-2026 – 05-06-2026'));
 }
 
+{
+  S().updateTask(A, { name: 'Fundering' });
+  const range = '01-06-2026 – 05-06-2026';
+  const ruim = renderPrint({ showBarDates: true, timeWindow: { from: '2026-06-01', to: '2026-06-12' } });
+  const bar = ruim.bar(0);
+  const room = bar ? ruim.width - 10 - (bar.x + bar.w + BAR_LABEL_GAP) : 0;
+  const r0 = ruim.inRow(0);
+  ok(`krap papier: opzet, de datums passen wel, naam en scheiding niet (ruimte ${room})`,
+    room >= w(range) && room < w(range) + 2 * GAP + w(SEP) + w('…'));
+  ok(`krap papier: de datums blijven als ze alleen passen (${fmt(r0)})`,
+    bar !== undefined && r0.some(t => t.text === range && near(t.x, bar.x + bar.w + BAR_LABEL_GAP)));
+  ok(`krap papier: geen naam en geen scheiding naast de datums (${fmt(r0)})`, !r0.some(t => t.text.startsWith('Fund') || t.text === SEP));
+  const smal = renderPrint({ showBarDates: true, timeWindow: { from: '2026-06-01', to: '2026-06-09' } }).inRow(0);
+  ok(`te krap voor de datums: dan alleen de naam (${fmt(smal)})`,
+    smal.some(t => t.text === 'Fundering') && !smal.some(t => t.text === range || t.text === SEP));
+}
+
 if (diffs.length) {
   for (const d of diffs) console.log(`XX ${d}`);
   console.log(`check-print-bar-dates: ${diffs.length} van ${checks} checks ROOD`);

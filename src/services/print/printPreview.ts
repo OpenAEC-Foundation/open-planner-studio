@@ -708,6 +708,7 @@ function drawBarLabelWithDates(
   bold: boolean,
   inside: InsideBarLabel | undefined,
   rtl: boolean,
+  milestone: boolean,
 ) {
   const rightMargin = 10;
   d2d.textBaseline = 'alphabetic';
@@ -749,7 +750,7 @@ function drawBarLabelWithDates(
   d2d.font = m.font(9, bold);
   const shownName = name && nameRoom > 0 ? ellipsize(d2d, name, nameRoom) : '';
   const fitted: BarLabelWidths = { ...widths, name: shownName ? d2d.measureText(shownName).width : 0 };
-  if (barLabelWidth(fitted, BAR_DATE_GAP) <= room && dates && (shownName || !name)) {
+  if (barLabelWidth(fitted, BAR_DATE_GAP) <= room && dates && (shownName || !name || !milestone)) {
     fill(layoutAfterBar(fitted, x, BAR_DATE_GAP, rtl), shownName, PRINT_COLORS.text, PRINT_COLORS.textSecondary, PRINT_COLORS.borderDark);
     return;
   }
@@ -1082,11 +1083,13 @@ export function renderReport(
     dates?: string;
     barEndX?: number;
     inside?: InsideBarLabel;
+    milestone?: boolean;
   }
   const barLabelJobs: BarLabelJob[] = [];
   const wantBarLabel = options.showTaskNames || options.showBarDates === true;
-  const barLabel = (task: Task, job: Omit<BarLabelJob, 'name' | 'dates'>, milestone = false): BarLabelJob => ({
+  const barLabel = (task: Task, job: Omit<BarLabelJob, 'name' | 'dates' | 'milestone'>, milestone = false): BarLabelJob => ({
     ...job,
+    milestone,
     name: options.showTaskNames ? task.name : '',
     ...(options.showBarDates ? {
       dates: taskBarDateText(task, {
@@ -1255,7 +1258,7 @@ export function renderReport(
       const isDone = completion >= 1;
       const progressX = isDone ? Infinity : completion > 0 ? rawX1 + width * completion : -Infinity;
 
-      const painted: PaintedBarPiece[] = [];
+      const painted: PaintedBarPiece[] | null = wantBarLabel && options.showBarDates === true && !task.isHammock ? [] : null;
       for (const s of segs) {
         const minW = split ? 2 : 3;
         const rawSw = Math.max(s.rx2 - s.rx1, minW);
@@ -1274,13 +1277,13 @@ export function renderReport(
             const vx2 = windowed ? Math.min(sx + w, canvasWidth) : sx + w;
             if (!windowed || vx2 > vx1) {
               paintProgressBarPiece(d2d, vx1, vx2, y, barHeight, 3, seg.color, progressX, false, si === 0, isLast);
-              painted.push({ from: vx1, to: vx2, base: seg.color });
+              painted?.push({ from: vx1, to: vx2, base: seg.color });
             }
             sx += w;
           });
         } else {
           paintProgressBarPiece(d2d, sx1, sx1 + sw, y, barHeight, 3, advies.fill, progressX, false);
-          painted.push({ from: sx1, to: sx1 + sw, base: advies.fill });
+          painted?.push({ from: sx1, to: sx1 + sw, base: advies.fill });
         }
         if (advies.outline) {
           d2d.strokeStyle = advies.outline;
@@ -1302,7 +1305,7 @@ export function renderReport(
         const barRightX = bandEnd ? Math.max(x2, floatEndX) : x2;
         barLabelJobs.push(barLabel(task, {
           barRightX, barEndX: x2, barLeftX: x1, y: y + barHeight / 2 + m.s(3), bold: false,
-          ...(task.isHammock ? {} : { inside: { regions: labelRegions(painted, progressX, false) } }),
+          ...(painted ? { inside: { regions: labelRegions(painted, progressX, false) } } : {}),
         }));
       }
     }
@@ -1354,7 +1357,7 @@ export function renderReport(
   for (const job of barLabelJobs) {
     if (job.dates !== undefined) {
       drawBarLabelWithDates(d2d, m, job.name, job.dates, job.barEndX ?? job.barRightX, job.barLeftX, job.y, canvasWidth, job.bold,
-        job.inside, options.rtl === true);
+        job.inside, options.rtl === true, job.milestone === true);
     }
     else drawBarLabel(d2d, m, job.name, job.barRightX, job.barLeftX, job.y, canvasWidth, PRINT_COLORS.text, 9, job.bold);
   }

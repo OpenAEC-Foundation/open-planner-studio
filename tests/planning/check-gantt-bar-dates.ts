@@ -8,8 +8,9 @@ import type { ViewRow } from '@/engine/view/visibleRows';
 import type { Task } from '@/types/task';
 import {
   barDateText, barLabelWidth, fitsInsideBar, labelRegions, layoutAfterBar, layoutInsideBar, NEUTRAL_BAR_DATE_WORDS,
-  placeInsideBar, type BarMoment,
+  placeInsideBar, taskBarDateText, type BarMoment,
 } from '@/engine/renderer/barDateLabel';
+import type { WorkCalendar } from '@/types/calendar';
 import { BAR_LABEL_DARK, BAR_LABEL_LIGHT } from '@/engine/renderer/themePalette';
 import type { Resource, ResourceAssignment } from '@/types/resource';
 import { checkVoltooid } from './checkKit';
@@ -140,7 +141,7 @@ const overlap = (ts: TextCall[]) => ts.some((a, i) => ts.some((b, j) => j > i &&
   const buitenRtl = layoutAfterBar(widths, 200, GAP, true);
   ok(`regel rtl: buiten eerst de datums, de naam aan het eind (${JSON.stringify(buitenRtl)})`,
     buitenRtl.datesX === 200 && buitenRtl.separatorX === 200 + 138 + GAP && buitenRtl.nameX === 200 + 138 + GAP + 6 + GAP);
-  const dag = (day: string, time = '', clock = time): BarMoment => ({ day, time, clock });
+  const dag = (day: string, time = '', clock = time): BarMoment => ({ day, time, clock, movedFrom: null });
   const geen = dag('');
   ok('tekst: begin en einde', barDateText(dag('a'), dag('b')) === 'a – b');
   ok('tekst: gelijke datums één keer', barDateText(dag('a'), dag('a')) === 'a');
@@ -450,6 +451,67 @@ const RANGE_BREED = '05-01-2026 – 30-01-2026';
   const eenDag: Task = { ...kort, id: 'een-dag', time: tijd('2026-01-05T10:00', '2026-01-05T14:00') } as Task;
   const r0 = inRow(renderTasks([eenDag], {}).texts, 0);
   ok(`zelfde dag met tijden: één datum, beide tijden (${fmt(r0)})`, r0.some(t => t.text === '05-01-2026 10:00 – 14:00'));
+}
+
+{
+  const verschoven = (day: string, movedDay: string, movedTime: string): BarMoment =>
+    ({ day, time: '', clock: '', movedFrom: { day: movedDay, time: movedTime } });
+  const tijdstip = (day: string, time: string): BarMoment => ({ day, time, clock: time, movedFrom: null });
+  ok(`tekst: verschoven einde op dezelfde kalenderdag één datum (${barDateText(tijdstip('b', '01:00'), verschoven('a', 'b', '06:00'))})`,
+    barDateText(tijdstip('b', '01:00'), verschoven('a', 'b', '06:00')) === 'b 01:00 – 06:00');
+  ok(`tekst: verschoven einde op een andere kalenderdag twee datums (${barDateText(tijdstip('a', '23:00'), verschoven('a', 'b', '06:00'))})`,
+    barDateText(tijdstip('a', '23:00'), verschoven('a', 'b', '06:00')) === 'a 23:00 – b 06:00');
+
+  const nachtBanden = [{ start: 1320, end: 1800 }];
+  const nacht: WorkCalendar = {
+    ...S().calendar, id: 'nacht', name: 'nacht', workDays: [1, 2, 3, 4, 5],
+    workTime: { byWeekday: Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map(d => [d, d <= 5 ? nachtBanden : []])) as NonNullable<WorkCalendar['workTime']>['byWeekday'] },
+  };
+  const nachtTaak = (id: string, start: string, finish: string): Task => ({ ...kort, id, time: tijd(start, finish) } as Task);
+  const tekst = (task: Task, timeNotation: '24h' | '12h' = '24h') => taskBarDateText(task, { calendar: nacht, dateNotation: 'dmy', timeNotation });
+  const naMiddernacht = nachtTaak('na-middernacht', '2026-01-06T01:00', '2026-01-06T06:00');
+  const voorMiddernacht = nachtTaak('voor-middernacht', '2026-01-05T23:00', '2026-01-06T06:00');
+  const heleNacht = nachtTaak('hele-nacht', '2026-01-05T22:00', '2026-01-06T06:00');
+  ok(`nachtkalender: begin di 01:00 loopt niet terug (${tekst(naMiddernacht)})`, tekst(naMiddernacht) === '06-01-2026 01:00 – 06:00');
+  ok(`nachtkalender: begin ma 23:00 houdt de eindtijd (${tekst(voorMiddernacht)})`,
+    tekst(voorMiddernacht) === '05-01-2026 23:00 – 06-01-2026 06:00');
+  ok(`nachtkalender: 12-uursklok (${tekst(voorMiddernacht, '12h')})`,
+    tekst(voorMiddernacht, '12h') === '05-01-2026 11:00 PM – 06-01-2026 6:00 AM');
+  ok(`nachtkalender: een hele werknacht blijft één werkdag (${tekst(heleNacht)})`, tekst(heleNacht) === '05-01-2026');
+  const scherm = inRow(renderTasks([naMiddernacht], { calendar: nacht }).texts, 0);
+  ok(`nachtkalender: het scherm toont dezelfde tekst (${fmt(scherm)})`, scherm.some(t => t.text === '06-01-2026 01:00 – 06:00'));
+}
+
+{
+  const speling = (id: string, finish: string): Task => ({
+    ...kort, id,
+    time: { ...tijd(START, finish), lateFinish: '2026-01-30', totalFloat: 9600, isCritical: false },
+  } as Task);
+  const half = (t: TextCall) => t.x < 0 && t.x + w(t.text) > 0;
+  for (const rtl of [false, true]) {
+    const tag = rtl ? ' rtl' : '';
+    for (const [id, finish, naamBuiten] of [['speling', FINISH, false], ['speling-smal', START, true]] as const) {
+      const voor = renderTasks([speling(id, finish)], { rtl }).renderer.getTaskBarRect(id);
+      ok(`linkerrand${tag} ${id}: opzet`, voor !== null);
+      if (!voor) continue;
+      const scrollX = voor.right + 22;
+      const { texts, renderer } = renderTasks([speling(id, finish)], { rtl, view: { ...S().view, scrollX, scrollY: 0, zoom: ZOOM, viewStartDate: VIEW_START } });
+      const bar = renderer.getTaskBarRect(id);
+      const r0 = inRow(texts, 0);
+      ok(`linkerrand${tag} ${id}: opzet, de balk eindigt links buiten beeld (${JSON.stringify(bar)})`, bar !== null && near(bar.right, -22));
+      ok(`linkerrand${tag} ${id}: geen label half afgekapt (${fmt(r0)})`, !r0.some(half));
+      ok(`linkerrand${tag} ${id}: geen datums (${fmt(r0)})`, !r0.some(t => t.text.includes('2026') || t.text === SEP));
+      if (naamBuiten) ok(`linkerrand${tag} ${id}: de naam binnen beeld (${fmt(r0)})`, r0.some(t => t.text === KORT && t.x >= 0));
+    }
+
+    const vrij = inRow(renderTasks([mijlpaal], { rtl }).texts, 0);
+    const eerste = Math.min(...vrij.map(t => t.x));
+    ok(`mijlpaal linkerrand${tag}: opzet (${fmt(vrij)})`, vrij.length > 0);
+    const m0 = inRow(renderTasks([mijlpaal], { rtl, view: { ...S().view, scrollX: eerste + 10, scrollY: 0, zoom: ZOOM, viewStartDate: VIEW_START } }).texts, 0);
+    ok(`mijlpaal linkerrand${tag}: niets begint links buiten beeld (${fmt(m0)})`, m0.every(t => t.x >= 0));
+    ok(`mijlpaal linkerrand${tag}: alleen de naam, binnen beeld (${fmt(m0)})`,
+      m0.some(t => t.text === 'Oplevering') && !m0.some(t => t.text === '09-01-2026' || t.text === SEP));
+  }
 }
 
 if (diffs.length) {

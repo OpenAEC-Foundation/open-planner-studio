@@ -22,13 +22,19 @@ export const NEUTRAL_BAR_DATE_WORDS: BarDateWords = {
 
 export const BAR_LABEL_SEPARATOR = '|';
 
+export interface CalendarMoment {
+  day: string;
+  time: string;
+}
+
 export interface BarMoment {
   day: string;
   time: string;
   clock: string;
+  movedFrom: CalendarMoment | null;
 }
 
-export const NO_BAR_MOMENT: BarMoment = { day: '', time: '', clock: '' };
+export const NO_BAR_MOMENT: BarMoment = { day: '', time: '', clock: '', movedFrom: null };
 
 const YMD = /^(\d{4})-(\d{2})-(\d{2})/;
 const HOUR_MINUTE = /T(\d{2}):(\d{2})/;
@@ -47,10 +53,12 @@ function minutesIntoDay(raw: string, day: string): number | null {
 export function barMoment(label: string, raw: string, notation: DateNotation, clock: TimeNotation): BarMoment {
   if (!label) return NO_BAR_MOMENT;
   const minutes = minutesIntoDay(raw, dayOf(label));
+  const time = displayIsoTime(raw, clock);
   return {
     day: displayDate(label, notation),
     time: displayIsoTime(label, clock),
     clock: minutes === null ? '' : formatClock(minutes, clock, { endOfDay: true }),
+    movedFrom: minutes === null && time ? { day: displayDate(dayOf(raw), notation), time } : null,
   };
 }
 
@@ -58,14 +66,27 @@ function shownMoment(moment: BarMoment): string {
   return moment.time ? `${moment.day} ${moment.time}` : moment.day;
 }
 
+function calendarMoment(moment: BarMoment): CalendarMoment | null {
+  if (moment.movedFrom) return moment.movedFrom;
+  const time = moment.time || moment.clock;
+  return time ? { day: moment.day, time } : null;
+}
+
+function calendarRange(start: CalendarMoment, finish: CalendarMoment, words: BarDateWords): string {
+  const from = `${start.day} ${start.time}`;
+  if (start.day !== finish.day) return words.range(from, `${finish.day} ${finish.time}`);
+  return start.time === finish.time ? from : words.range(from, finish.time);
+}
+
 export function barDateText(start: BarMoment, finish: BarMoment, words: BarDateWords = NEUTRAL_BAR_DATE_WORDS): string {
   if (start.day && finish.day) {
+    if (!start.time && !finish.time) return start.day !== finish.day ? words.range(start.day, finish.day) : start.day;
+    const from = calendarMoment(start);
+    const to = calendarMoment(finish);
+    if ((start.movedFrom || finish.movedFrom) && from && to) return calendarRange(from, to, words);
     if (start.day !== finish.day) return words.range(shownMoment(start), shownMoment(finish));
-    if (!start.time && !finish.time) return start.day;
-    const from = start.time || start.clock;
-    const to = finish.time || finish.clock;
-    if (!from || !to || from === to) return shownMoment(start.time ? start : finish);
-    return words.range(`${start.day} ${from}`, to);
+    if (!from || !to) return shownMoment(start.time ? start : finish);
+    return calendarRange(from, to, words);
   }
   if (start.day) return words.from(shownMoment(start));
   if (finish.day) return words.until(shownMoment(finish));
