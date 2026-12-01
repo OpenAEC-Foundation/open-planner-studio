@@ -65,7 +65,7 @@ import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { scanForeignStep } from './oldOwnHeader';
 import { MAX_STEP_ID, type StepIndex } from './stepScanner';
 import type { DayMeasureDurationKey } from '../dayMeasureIo';
-import { planningCanon, planningDifference } from './planningCanon';
+import { planningCanon, planningDifference, sameWrittenPlanning } from './planningCanon';
 import { planningIdentities, planningIdentityInput } from './planningIdentity';
 import { sameValue } from '@/utils/sameValue';
 import { freeze } from 'immer';
@@ -444,7 +444,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   assertSameSource(index, cls, source);
   // Stuk 1: de canon is dezelfde maat als de verliesbewaking. Ook teruggedraaide bewerkingen
   // mogen de bron letterlijk teruggeven; dit staat vóór herkomst-/project-/verstopt-stukregels.
-  if (source.opened && planningCanon(input) === planningCanon(source.opened)) {
+  if (source.opened && sameWrittenPlanning(input, source.opened)) {
     await checkedBytes(source.bytes, input, source, index, cls, source.opened, probe);
     return { bytes: source.bytes, sha256: source.sha256, source,
       literalCalendarIds: input.ifcLiteralCalendarIds ?? [] };
