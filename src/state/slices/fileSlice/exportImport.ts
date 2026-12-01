@@ -663,7 +663,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       });
       const conversion = opts.recompute && !editing
         ? minuteModelTransition(payload, activation.payload,
-            captureRecordedDates(payload.tasks, parsed.recordedFields, parsed.recordedTimes))
+            () => captureRecordedDates(payload.tasks, parsed.recordedFields, parsed.recordedTimes))
         : null;
       if (conversion) activation.payload = conversion.after;
       if (ownSource && !editing && hasForeignContent(ownSource) && activation.payload.ifcSource === ownSource) {
