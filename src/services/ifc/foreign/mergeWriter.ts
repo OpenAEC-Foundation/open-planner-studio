@@ -39,8 +39,9 @@
  * Voorbereiding 1c: alleen tests gebruiken deze ingang. De opslagblokkade blijft dicht tot PR 11.
  */
 import { ifcGuid, ifcObjectSeed, writeIFCWithChoices, writeIfcMergeLines, type SourceTaskTime, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
-import { ACTIVITY_CODE_ID_SUFFIX, OPS_APP_VERSION, PSET, ifcStr } from '../ifcPsets';
+import { ACTIVITY_CODE_ID_SUFFIX, OPS_APP_VERSION, OPS_LEGACY_LITERAL_APP_VERSION, PSET, ifcStr } from '../ifcPsets';
 import { decodeStepText } from '../stepText';
+import { isStepControl, stepStringEnd, unescapeStepQuotes } from '../stepLexical';
 import { workCalendarSlots } from '../ifcWorkControlSlots';
 import { relationRoles, slotTableNamed, slotTableOf } from '../ifcSlotTables';
 import { classify, REGISTER_PSET_NAMES, type Classification } from './classify';
@@ -48,7 +49,7 @@ import { DURATION_SLOT_LABEL, durationForm } from './durationForms';
 import { assumedRowGuid, orphanRowsWithoutId, sourceFormProblems, sourceFormWhereUnchanged, withOrphanRowGuids } from './sourceForm';
 import {
   changedScopes, dateTimeTexts, decimalKey, slotFieldChanged, slotHasFields, durationTexts, LAG_VALUE_FIELDS, lossCheck, parseOutLine, partialDateTime, preserveAuxiliaryIdentities, pristineDomain, pristineFromScan, refsOutsideText, taskField,
-  taskTimeSlotFields, type LossCheckInput, type LossDiff, type OutLine, type SlotEdit,
+  taskTimeSlotFields, isRootLine, pairedSources, type LossCheckInput, type LossDiff, type OutLine, type SlotEdit,
 } from './lossCheck';
 import { elementLinksByTask, scanElementLinks } from './elementLinks';
 import { foreignOriginAmong, OWNED_BY_TABLE, scanSourceSlots, type SourcePieceSlots } from './sourceSlots';
@@ -143,6 +144,7 @@ export type MergePhase2Kind =
    *  (`sourceForm.ts`, #886). Na herlezen en dezelfde omzetting geeft het dan een andere waarde dan de planner
    *  zag: de omzetting hangt af van een veld dat de planner wel wijzigde. */
   | 'bronvorm-leest-anders'
+  | 'letterlijke-tekst'
   /** Vóór een eigen stuk (P) staat tekst buiten zijn tokens (commentaar) met een `#` en cijfers (#886). De scanner
    *  hangt commentaar aan het volgende stuk; volgens de norm (stuurtekens vallen overal weg, ook in `*⏎/`) kan daarin een
    *  stuk staan. De merge schrijft een P-stuk opnieuw, zonder dat commentaar: zo'n stuk ging dan verloren, en een
@@ -198,6 +200,71 @@ function dropReleased(lines: readonly OwnLine[], byId: ReadonlyMap<number, OwnLi
       stack.push(target);
     }
   }
+}
+
+function carryHistory(index: StepIndex, ids: MergeIdPlan, lines: OwnLine[], byId: Map<number, OwnLine>, owner: number | undefined,
+  sourceOf: ReadonlyMap<number, number>): void {
+  const history = ids.carriedHistory;
+  if (history === undefined) return;
+  const historyRef = `#${index.id(history)}`;
+  if (owner !== undefined) {
+    for (const line of lines) {
+      if (line.drop || !isRootLine(line) || refOf(line.args[1]) !== owner) continue;
+      const s = sourceOf.get(line.id);
+      if (s === undefined || index.refAt(s, 1) !== history) continue;
+      const args = [...line.args];
+      args[1] = historyRef;
+      setArgs(line, args);
+    }
+  }
+  const duplicate = ids.appDuplicate;
+  for (const c of ids.historyChain ?? []) {
+    const args = [...index.argTokens(c) ?? []];
+    if (c === history && duplicate && index.refAt(c, 1) === duplicate.duplicate) args[1] = `#${index.id(duplicate.retained)}`;
+    const line: OwnLine = { id: Number(index.id(c)), type: index.type(c), args, text: '', drop: false };
+    setArgs(line, args);
+    lines.push(line);
+    byId.set(line.id, line);
+  }
+  if (owner !== undefined) dropReleased(lines, byId, [owner], ids.reserved);
+}
+
+function literalForm(text: string): string | undefined {
+  let out = '';
+  let i = 0;
+  while (i < text.length) {
+    const open = text.indexOf("'", i);
+    if (open < 0) return out + text.slice(i);
+    out += text.slice(i, open);
+    const close = stepStringEnd(text, open, false);
+    if (close < 0) return undefined;
+    const raw = decodeStepText(unescapeStepQuotes(text.slice(open + 1, close)));
+    for (let k = 0; k < raw.length; k++) if (isStepControl(raw.charCodeAt(k))) return undefined;
+    const segment = `'${raw.replace(/'/g, "''")}'`;
+    if (stepStringEnd(segment, 0, false) !== segment.length - 1 || stepStringEnd(segment, 0, true) !== segment.length - 1) return undefined;
+    out += segment;
+    i = close + 1;
+  }
+  return out;
+}
+
+function withLiteralText(bytes: Uint8Array, lines: readonly OutLine[], textOf: (line: OutLine) => string,
+  reassemble: (text: (line: OutLine) => string) => Uint8Array): Uint8Array {
+  const out = scanForeignStep(bytes);
+  const literal = new Map<number, string>();
+  const cases: MergePhase2Case[] = [];
+  for (const line of lines) {
+    const c = out.chunkOf(String(line.id));
+    if (c < 0 || !out.literalText(c)) continue;
+    const text = textOf(line);
+    const form = literalForm(text);
+    if (form === undefined) {
+      cases.push({ kind: 'letterlijke-tekst', sourceId: line.id, detail: `${line.type} #${line.id} hangt aan een OPS ${OPS_LEGACY_LITERAL_APP_VERSION}-history, `
+        + 'waaronder de lezer tekst letterlijk leest, en heeft tekst met een teken dat de letterlijke vorm niet kan dragen' });
+    } else if (form !== text) literal.set(line.id, form);
+  }
+  if (cases.length > 0) throw new MergeNeedsPhase2Error(cases);
+  return literal.size === 0 ? bytes : reassemble(line => literal.get(line.id) ?? textOf(line));
 }
 
 function editedPieces(index: StepIndex, changes: readonly ForeignChange[]): ReadonlyMap<number, Uint8Array | null> {
@@ -269,10 +336,14 @@ interface MergeIdPlan {
   readonly projects: readonly number[];
   readonly appDuplicate?: { readonly retained: number; readonly duplicate: number; readonly org: number };
   readonly carriedHistory?: number;
-  readonly historyExtras?: readonly number[];
+  readonly historyChain?: readonly number[];
 }
 
-const HISTORY_WRITER_LINE_TYPES: ReadonlySet<string> = new Set(['IFCPERSONANDORGANIZATION', 'IFCPERSON', 'IFCORGANIZATION', 'IFCAPPLICATION']);
+function recordsChange(args: readonly string[]): boolean {
+  if (args.length < 8) return false;
+  const action = args[3].trim();
+  return (action !== '$' && action !== '.NOCHANGE.') || args[4].trim() !== '$' || /^#\d+$/.test(args[5].trim()) || /^#\d+$/.test(args[6].trim());
+}
 
 /**
  * Het hoogste getal na een `#` in `bytes[start, end)`, overal: ook in commentaar en in strings, en stuurtekens tellen niet
@@ -397,40 +468,25 @@ export function mergeIdPlan(index: StepIndex, cls: Classification, stepIds: Read
   for (const id of keep.values()) reserved.add(id);
   if (appSourceId !== undefined) reserved.add(appSourceId);
   let carriedHistory = -1;
-  const historyExtras: number[] = [];
+  const historyChain: number[] = [];
   const workPlan = cls.selection.workPlan;
   const planHistory = workPlan >= 0 ? index.refAt(workPlan, 1) : -1;
-  const histArgs = planHistory >= 0 ? index.argTokens(planHistory) ?? [] : [];
-  const recordsChange = histArgs.length >= 8
-    && ((histArgs[3].trim() !== '$' && histArgs[3].trim() !== '.NOCHANGE.')
-      || histArgs[4].trim() !== '$'
-      || /^#\d+$/.test(histArgs[5].trim())
-      || /^#\d+$/.test(histArgs[6].trim()));
-  if (planHistory >= 0 && index.isEntity(planHistory) && index.type(planHistory) === 'IFCOWNERHISTORY' && isP(planHistory) && recordsChange
-    && !index.literalText(planHistory)) {
+  if (planHistory >= 0 && index.isEntity(planHistory) && index.type(planHistory) === 'IFCOWNERHISTORY' && isP(planHistory)
+    && recordsChange(index.argTokens(planHistory) ?? [])) {
     carriedHistory = planHistory;
-    const chain: number[] = [];
+    const replacedOwner = appDuplicate !== undefined && index.refAt(planHistory, 1) === appDuplicate.duplicate;
     const seen = new Set<number>();
     const walk = (c: number): void => {
       if (c < 0 || seen.has(c) || !index.isEntity(c) || !isP(c)) return;
       seen.add(c);
-      chain.push(c);
-      for (let k = 0; k < index.argCount(c); k++) for (const t of index.refsAt(c, k)) walk(t);
+      historyChain.push(c);
+      for (let k = 0; k < index.argCount(c); k++) {
+        if (c === planHistory && k === 1 && replacedOwner) continue;
+        for (const t of index.refsAt(c, k)) walk(t);
+      }
     };
     walk(planHistory);
-    const covered = new Set<number>();
-    const walkCovered = (c: number): void => {
-      if (c < 0 || covered.has(c) || !index.isEntity(c) || !isP(c)) return;
-      if (HISTORY_WRITER_LINE_TYPES.has(index.type(c))) covered.add(c);
-      for (let k = 0; k < index.argCount(c); k++) for (const t of index.refsAt(c, k)) walkCovered(t);
-    };
-    walkCovered(index.refAt(planHistory, 0));
-    const owningApp = index.refAt(planHistory, 1);
-    if (appDuplicate && owningApp === appDuplicate.duplicate) walkCovered(owningApp);
-    for (const c of chain) {
-      reserved.add(sid(c));
-      if (c !== planHistory && !covered.has(c)) historyExtras.push(c);
-    }
+    for (const c of historyChain) reserved.add(sid(c));
   }
   // De koppen van de eigen baselines (D) staan niet in `stepIds`; ze houden hun id via hun GlobalId. Een GlobalId dat
   // twee koppen delen, telt niet: dan is niet te zeggen welke kop bij welke baseline hoort.
@@ -448,9 +504,10 @@ export function mergeIdPlan(index: StepIndex, cls: Classification, stepIds: Read
     keep, firstId: maxNonP + 1, reserved, baselineHeads,
     ...(projectIsP || projectChunk < 0 ? {} : { projectSourceId: sid(projectChunk) }),
     ...(appSourceId !== undefined ? { appSourceId } : {}),
+    ...(carriedHistory >= 0 ? { projectPartyInSettings: true } : {}),
   };
   return { plan, keep, bySource, reserved, baselineHeads, projects, ...(appDuplicate ? { appDuplicate } : {}),
-    ...(carriedHistory >= 0 ? { carriedHistory, historyExtras } : {}) };
+    ...(carriedHistory >= 0 ? { carriedHistory, historyChain } : {}) };
 }
 
 /**
@@ -605,66 +662,6 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       if (byId.has(line.id)) throw new Error(`mergeWriter: de writer gaf #${line.id} twee keer uit`);
       byId.set(line.id, line);
     }
-    const carriedHistoryChunk = ids.carriedHistory !== undefined && index.type(ids.carriedHistory) === 'IFCOWNERHISTORY' ? ids.carriedHistory : -1;
-    const displacedHelpers: number[] = [];
-    if (carriedHistoryChunk >= 0) {
-      const personOrgId = written.idMap.get('_personorg');
-      const personId = written.idMap.get('_person');
-      const orgId = written.idMap.get('_org');
-      const appId = plan.appSourceId ?? written.idMap.get('_app');
-      const appLineId = plan.appSourceId !== undefined ? undefined : written.idMap.get('_app');
-      const appOrgId = plan.appSourceId !== undefined ? undefined : written.idMap.get('_apporg');
-      const appDuplicate = ids.appDuplicate;
-      const covered = new Map<number, number>();
-      const seenCovered = new Set<number>();
-      const mapCovered = (c: number, byType: ReadonlyMap<string, number | undefined>): void => {
-        if (c < 0 || seenCovered.has(c) || !index.isEntity(c) || !isP(c)) return;
-        seenCovered.add(c);
-        const id = byType.get(index.type(c));
-        if (id !== undefined) covered.set(c, id);
-        for (let k = 0; k < index.argCount(c); k++) for (const t of index.refsAt(c, k)) mapCovered(t, byType);
-      };
-      const extraIds = new Map<number, number>();
-      for (const c of ids.historyExtras ?? []) extraIds.set(c, sid(c));
-      const outRef = (token: string): string => {
-        const m = /^#(\d+)$/.exec(token.trim());
-        if (!m) return token;
-        const t = index.chunkOf(m[1]);
-        if (t < 0) return token;
-        if (covered.has(t)) return `#${covered.get(t)}`;
-        if (extraIds.has(t)) return `#${extraIds.get(t)}`;
-        return `#${sid(t)}`;
-      };
-      const srcArgs = index.argTokens(carriedHistoryChunk) ?? [];
-      const ownerLine = byId.get(written.idMap.get('_owner') ?? -1);
-      const pao = index.refAt(carriedHistoryChunk, 0);
-      const owningApp = index.refAt(carriedHistoryChunk, 1);
-      const duplicateOwnership = appDuplicate !== undefined && owningApp === appDuplicate.duplicate;
-      mapCovered(pao,
-        new Map([['IFCPERSONANDORGANIZATION', personOrgId], ['IFCPERSON', personId], ['IFCORGANIZATION', orgId]]));
-      if (duplicateOwnership) {
-        mapCovered(owningApp, new Map([['IFCAPPLICATION', appId], ['IFCORGANIZATION', appOrgId]]));
-      }
-      if (ownerLine && srcArgs.length > 0 && srcArgs.length === ownerLine.args.length) {
-        const args = srcArgs.map(outRef);
-        if (pao >= 0 && covered.has(pao)) args[0] = `#${covered.get(pao)}`;
-        if (duplicateOwnership) args[1] = `#${sid(appDuplicate.retained)}`;
-        setArgs(ownerLine, args);
-      }
-      for (const [srcChunk, outId] of covered) {
-        const line = byId.get(outId);
-        const src = index.argTokens(srcChunk) ?? [];
-        if (line && !line.drop && src.length > 0 && src.length === line.args.length) setArgs(line, src.map(outRef));
-      }
-      for (const c of ids.historyExtras ?? []) {
-        const src = index.argTokens(c) ?? [];
-        const line: OwnLine = { id: sid(c), type: index.type(c), args: src.map(outRef), text: '', drop: false };
-        setArgs(line, line.args);
-        lines.push(line);
-        byId.set(line.id, line);
-      }
-      for (const id of [personOrgId, personId, orgId, appLineId, appOrgId]) if (id !== undefined) displacedHelpers.push(id);
-    }
     const outIdOf = (key: string) => written.idMap.get(key);
     const scheduleOut = outIdOf('_worksched');
 
@@ -674,7 +671,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
 
     const raw = new Map<number, WrittenPiece>();
     const chosen: Pick<SlotEdit, 'id' | 'arg' | 'token'>[] = [];
-    const released: number[] = [...displacedHelpers];
+    const released: number[] = [];
     const carried = (id: number) => isP(index.chunkOf(String(id)));
     const fromSource = (line: OwnLine, piece: SourcePieceSlots, prior: readonly string[] | undefined, object: string | undefined)
       : readonly string[] | undefined => {
@@ -1113,7 +1110,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   // ── 8. De verliesbewaking (`lossCheck.ts`): O0, het domein zoals de lezer het uit de bron las, moet elk P-stuk van de
   // bron veld voor veld teruggeven; O1 mag daar alleen van afwijken waar het domein veranderde. ──
   const o0 = built0.lines.filter(l => !l.drop);
-  const lossInput: LossCheckInput = {
+  let lossInput: LossCheckInput = {
     index, cls, fixed: fixedIds, bySource, o0, o1: lines.filter(l => !l.drop), pristine, domain, opened: source.opened,
     ...(ids.appDuplicate ? { appReplacement: ids.appDuplicate } : {}),
     ...(sourceSlots ? { sourceSlots } : {}),
@@ -1125,6 +1122,14 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     // De andere toets (PR 12b) alleen met wat de app na het openen liet zien: zonder kan (a′) niet getoetst worden.
     ...(source.opened ? openedOwnGroups(index, cls, plan, pristine, source.opened, source.stepIds, writtenAt) : {}),
   };
+  if (ids.carriedHistory !== undefined) {
+    const sources = pairedSources(lossInput);
+    carryHistory(index, ids, built0.lines, built0.byId, built0.owner, sources.o0);
+    carryHistory(index, ids, lines, byId, owner, sources.o1);
+    lossInput = { ...lossInput, o0: built0.lines.filter(l => !l.drop), o1: lines.filter(l => !l.drop) };
+    emitted.clear();
+    for (const line of lines) if (!line.drop) emitted.add(line.id);
+  }
   const { edits } = lossCheck(lossInput, f => caseAt(f.kind, f.chunk, f.detail, f.diff));
   // Waar (b) een bronwaarde terugzette, schrijft de writer het slot niet uit het domein. (c) toetst zo'n slot apart (de regel
   // en de bronwaarde), en de rest van de groep gewoon; is het slot niet eenduidig aan te wijzen, dan slaat (c) de hele groep
@@ -1198,8 +1203,11 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     const outputEdits = withInPlace(index, pieceEdits, back.inPlace);
     const written = [...changes, ...back.entries];
     const placed = assignmentPlacement(input, index, cls, bySource, stepIds, outLines, outputEdits);
-    const assembled = concatParts(assemble(source, index, cls, placed.block.map(textOf), undefined, outputEdits,
-      new Map([...placed.after].map(([chunk, moved]) => [chunk, moved.map(textOf)])), back.appended));
+    const assembleWith = (text: (line: OutLine) => string) => concatParts(assemble(source, index, cls, placed.block.map(text), undefined, outputEdits,
+      new Map([...placed.after].map(([chunk, moved]) => [chunk, moved.map(text)])), back.appended));
+    const assembled = literalHistory
+      ? withLiteralText(assembleWith(textOf), [...placed.block, ...[...placed.after.values()].flat()], textOf, assembleWith)
+      : assembleWith(textOf);
     // De vingerafdruk nu, vóór de uitvoerindex er is: `crypto.subtle.digest` neemt een kopie van de bytes, en als laatste
     // stap stond die kopie bovenop de hele uitvoercontrole (#804). `precomputeSha256` onthoudt hem per buffer; niets
     // verandert deze bytes nog, dus `writtenSource` krijgt dezelfde waarde zonder tweede berekening. Bij een weigering
@@ -1258,6 +1266,10 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       ...(written.length > 0 ? { foreignChanges: written } : {}) };
   }
   const block = lines.filter(l => !l.drop);
+  const owningOfHistory = ids.carriedHistory === undefined ? -1
+    : ids.appDuplicate && index.refAt(ids.carriedHistory, 1) === ids.appDuplicate.duplicate ? ids.appDuplicate.retained : index.refAt(ids.carriedHistory, 1);
+  const owningApp = owningOfHistory >= 0 ? index.application(owningOfHistory) : undefined;
+  const literalHistory = owningApp?.identifier === 'OPS' && owningApp.version === OPS_LEGACY_LITERAL_APP_VERSION;
   let preserved: readonly OutLine[] | undefined;
   try {
     preserved = preserveAuxiliaryIdentities(lossInput, block);

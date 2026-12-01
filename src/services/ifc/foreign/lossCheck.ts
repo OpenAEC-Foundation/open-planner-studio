@@ -787,6 +787,11 @@ function pairEditedOutput(input: LossCheckInput, lines: readonly OutLine[], p0: 
   return paired;
 }
 
+export function pairedSources(input: LossCheckInput): { readonly o0: ReadonlyMap<number, number>; readonly o1: ReadonlyMap<number, number> } {
+  const p0 = pairOutput(input, input.o0);
+  return { o0: p0.sourceOf, o1: pairEditedOutput(input, input.o1, p0).sourceOf };
+}
+
 /** Eén stap ná de writer: eenduidig gekoppelde P-hulpregels houden hun bronidentiteit.
  * D en de bestaande vaste ids blijven staan. De regelvolgorde blijft die van de writer;
  * er gaan geen bronregels letterlijk terug. De werkelijke uitvoercontrole beslist daarna.

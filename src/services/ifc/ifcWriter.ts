@@ -169,6 +169,7 @@ export interface WriterMergeIds {
   readonly reserved: ReadonlySet<number>;
   readonly projectSourceId?: number;
   readonly appSourceId?: number;
+  readonly projectPartyInSettings?: boolean;
   readonly baselineHeads: ReadonlyMap<string, number>;
   readonly sourceTaskTimes?: ReadonlyMap<string, SourceTaskTime>;
   readonly sourceDayLagIds?: ReadonlySet<string>;
@@ -640,10 +641,12 @@ function writeStructure(
     projSettingProps.push(addLine(ctx, '_ps_dependentfolder',
       `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.ProjectSettings.DependentProjectsFolder)},$,IFCTEXT(${ifcStr(project.dependentProjectsFolder)}),$)`));
   }
-  if (ctx.merge?.projectSourceId !== undefined) {
+  if (ctx.merge?.projectSourceId !== undefined || ctx.merge?.projectPartyInSettings) {
     const projectData: [string, string, string][] = [
-      ['_ps_projectname', PROP.ProjectSettings.ProjectName, project.name],
-      ['_ps_projectdescription', PROP.ProjectSettings.ProjectDescription, project.description],
+      ...(ctx.merge?.projectSourceId !== undefined ? [
+        ['_ps_projectname', PROP.ProjectSettings.ProjectName, project.name],
+        ['_ps_projectdescription', PROP.ProjectSettings.ProjectDescription, project.description],
+      ] as [string, string, string][] : []),
       ['_ps_author', PROP.ProjectSettings.Author, project.author],
       ['_ps_organization', PROP.ProjectSettings.Organization, project.company],
     ];
