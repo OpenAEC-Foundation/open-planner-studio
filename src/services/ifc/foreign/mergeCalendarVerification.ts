@@ -41,7 +41,8 @@ function projectUnusedLibraryCalendar(source: IfcSource, index: StepIndex, cache
     }
   }
   const ordered = [...parts].sort((a, b) => a - b);
-  if (ordered[0] < layout.first || ordered.at(-1)! >= layout.foreignAt || ordered.at(-1)! - ordered[0] + 1 !== ordered.length) return undefined;
+  const first = ordered[0], last = ordered[ordered.length - 1];
+  if (first < layout.first || last >= layout.foreignAt || last - first + 1 !== ordered.length) return undefined;
   const ids = new Set(ordered.map(part => cached.data.idNum[part]));
   const reuse = new Map<string, number | readonly number[]>();
   for (const [role, id] of layout.emitted) {
@@ -53,10 +54,10 @@ function projectUnusedLibraryCalendar(source: IfcSource, index: StepIndex, cache
     }
   }
   const projected = writeIfcLibraryCalendarRows(after, calendar, recovery.owner, recovery.nextId, reuse, cached.literalCalendarIds);
-  if (projected.lines.length !== ordered.length) return undefined;
+  if (projected.length !== ordered.length) return undefined;
   const rewrites = new Map<number, OwnedRow>();
   for (let i = 0; i < ordered.length; i++) {
-    const part = ordered[i], id = cached.data.idNum[part], line = projected.lines[i];
+    const part = ordered[i], id = cached.data.idNum[part], line = projected[i];
     if (!line.startsWith(`#${id}=`)) return undefined;
     if (!sameNativeLine(index, part, layout.foreignAt, decode.decode(source.bytes.subarray(index.entityStart(part), index.end(part))), line)) {
       rewrites.set(part, { id, line: withNativeAuxiliaryGuid(index, part, line) });
@@ -71,7 +72,9 @@ function projectUnusedLibraryCalendar(source: IfcSource, index: StepIndex, cache
     rewrites.set(chunk, { id: cached.data.idNum[chunk], line: `#${index.id(chunk)}=${index.type(chunk)}(${args.join(',')});` });
   }
   const rows = Array.from({ length: layout.foreignAt - layout.first }, (_, i) => rewrites.get(layout.first + i) ?? layout.first + i);
-  return { rows, high: recovery.nextId - 1, stepIds: source.stepIds, emitted: layout.emitted,
+  let high = recovery.nextId - 1;
+  for (const id of source.chunkIds) if (id > high) high = id;
+  return { rows, high, stepIds: source.stepIds, emitted: layout.emitted,
     taskProperties: cached.taskProperties!, taskSpans: cached.taskSpans };
 }
 
