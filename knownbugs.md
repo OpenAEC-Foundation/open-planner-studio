@@ -6504,6 +6504,13 @@ en noem het in je rapport of PR-tekst.
      alleen de projectnaam gewijzigd; het id bleef gelijk en beide bibliotheekvelden vielen weg. Verwant aan 127 (de
      IFC-tab). Voorstel: de binding bij hetzelfde project-id behouden, zoals de andere bronvelden. — B
 
+2813. **Geen test raakt de relatietoets van `selectionMismatch`.**
+     In `selectionMismatch` (`src/services/ifc/foreign/ifcBytesRoute.ts`) mag elke relatie die de lezer las alleen
+     een relatie uit de keuze van de scanner zijn; anders valt het openen terug (`'relaties'`). Een mutatie die die
+     toets weghaalt, blijft groen in `check-ifc-lees-voor-scan`, `check-ifc-foreign-open` en `check-ifc-globalid`
+     (mutatieproef bij #1540, addendum 9; de vorige vorm van de toets niet apart geprobeerd). Voorstel: een bestand
+     waarin de lezer een `IfcRelSequence` leest die de scanner niet kiest, in `check-ifc-lees-voor-scan`. — B
+
 ## Wensen en open taken (geen bug)
 
 45. **Extensie-API**: extensies kunnen geen relatie of kalender gericht wijzigen.

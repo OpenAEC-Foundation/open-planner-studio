@@ -141,16 +141,33 @@ export async function readBeforeScan(ahead: TextAhead, labels: ImportLabels, opt
 
 const stepIdsOf = (out: StepIdsOut): Readonly<Record<string, string>> => out.read?.() ?? {};
 
-const sameIds = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && [...a].every(x => b.has(x));
+const stepNumber = (id: string) => (/^(?:0|[1-9]\d*)$/.test(id) ? Number(id) : NaN);
+
+function chunkStepIds(scan: ForeignScanResult, chunks: ArrayLike<number>): Set<number> {
+  const ids = new Set<number>();
+  for (let i = 0; i < chunks.length; i++) ids.add(scan.chunkIds[chunks[i]]);
+  return ids;
+}
+
+function literalChunkStepIds(scan: ForeignScanResult): Set<number> {
+  const ids = new Set<number>();
+  for (let i = 0; i < scan.literal.length; i++) if (scan.literal[i] === 1) ids.add(scan.chunkIds[i]);
+  return ids;
+}
+
+function sameIds(read: ReadonlySet<string>, scanned: ReadonlySet<number>): boolean {
+  if (read.size !== scanned.size) return false;
+  for (const id of read) if (!scanned.has(stepNumber(id))) return false;
+  return true;
+}
 
 export function readFitsScan(early: ReadBeforeScan, scan: ForeignScanResult, text: string): boolean {
   return scan.counts.V === 0 && factsFitScan(early, scan, text);
 }
 
 function factsFitScan(early: ReadBeforeScan, scan: ForeignScanResult, text: string): boolean {
-  const fromScan = readerOptions(scan);
-  return sameIds(early.facts.planningTaskStepIds, fromScan.planningTaskStepIds)
-    && (!text.includes('\\') || sameIds(early.facts.literalStepIds, fromScan.literalStepIds));
+  return sameIds(early.facts.planningTaskStepIds, chunkStepIds(scan, scan.selection.tasks))
+    && (!text.includes('\\') || sameIds(early.facts.literalStepIds, literalChunkStepIds(scan)));
 }
 
 /** Alleen de herstelnaad gaat naar de lezer; de Worker-keuze niet. */
@@ -258,7 +275,7 @@ function sourceFromScan(read: {
 }): IfcSource {
   const { scan } = read;
   const stepIds: Record<string, number> = {};
-  for (const [key, id] of Object.entries(read.stepIds)) stepIds[key] = Number(id);
+  for (const key in read.stepIds) stepIds[key] = Number(read.stepIds[key]);
   const unusedKeys = read.unusedAssignmentKeysOut && unusedKeysFromRead(read.unusedAssignmentKeysOut);
   const foreignObjectCount = foreignCount(scan);
   return {
@@ -288,19 +305,18 @@ function sourceFromScan(read: {
  * Geeft het eerste veld dat verschilt, of `undefined`.
  */
 function selectionMismatch(scan: ForeignScanResult, stepIds: Readonly<Record<string, string>>, projectId: string): string | undefined {
-  const ids = (chunks: Int32Array) => new Set(Array.from(chunks, c => String(scan.chunkIds[c])));
-  const byPrefix = new Map<string, Set<string>>([['task:', new Set()], ['res:', new Set()], ['cal:', new Set()], ['seq:', new Set()]]);
+  const tasks = new Set<string>(), resources = new Set<string>(), calendars = new Set<string>(), sequenceIds = new Set<string>();
   for (const key in stepIds) {
-    const colon = key.indexOf(':');
-    byPrefix.get(key.slice(0, colon + 1))?.add(stepIds[key]);
+    const ids = key.startsWith('task:') ? tasks : key.startsWith('res:') ? resources : key.startsWith('cal:') ? calendars
+      : key.startsWith('seq:') ? sequenceIds : undefined;
+    ids?.add(stepIds[key]);
   }
-  const read = (prefix: string) => byPrefix.get(prefix)!;
   const sel = scan.selection;
-  if (!sameIds(read('task:'), ids(sel.tasks))) return 'taken';
-  if (!sameIds(read('res:'), ids(sel.resources))) return 'resources';
-  if (!sameIds(read('cal:'), ids(sel.calendars))) return 'kalenders';
-  const sequences = ids(sel.sequences);
-  if (![...read('seq:')].every(id => sequences.has(id))) return 'relaties';
+  if (!sameIds(tasks, chunkStepIds(scan, sel.tasks))) return 'taken';
+  if (!sameIds(resources, chunkStepIds(scan, sel.resources))) return 'resources';
+  if (!sameIds(calendars, chunkStepIds(scan, sel.calendars))) return 'kalenders';
+  const sequences = chunkStepIds(scan, sel.sequences);
+  for (const id of sequenceIds) if (!sequences.has(stepNumber(id))) return 'relaties';
   const one = (chunk: number) => (chunk >= 0 ? String(scan.chunkIds[chunk]) : undefined);
   if (stepIds[ifcObjectSeed('wp', projectId)] !== one(sel.workPlan)) return 'werkplan';
   if (stepIds[ifcObjectSeed('ws', projectId)] !== one(sel.liveSchedule)) return 'werkschema';
