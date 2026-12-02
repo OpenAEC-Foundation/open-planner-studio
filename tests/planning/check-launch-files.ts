@@ -60,9 +60,16 @@ async function main(): Promise<void> {
   const files = new Map<string, string>([['/home/a/plan.ifc', ifcText], ['C:\\Users\\a\\Plan.ifc', ifcText]]);
   const reads: string[] = [];
   const notFound = (p: string) => new Error(`failed to open file at path: ${p} with error: No such file or directory (os error 2)`);
+  const encoder = new TextEncoder();
+  const readTextFile = async (p: string) => {
+    reads.push(p);
+    const text = files.get(p);
+    if (text === undefined) throw notFound(p);
+    return text;
+  };
   const io = {
-    readTextFile: async (p: string) => { reads.push(p); const t = files.get(p); if (t === undefined) throw notFound(p); return t; },
-    readFile: async (p: string) => { reads.push(p); throw notFound(p); },
+    readTextFile,
+    readFile: async (p: string) => encoder.encode(await readTextFile(p)),
     settle: async () => [],
   };
 
@@ -204,7 +211,13 @@ async function main(): Promise<void> {
     freshTab('dubbelklik en slepen');
     files.set('/home/a/sleep.ifc', ifcText);
     let release: () => void = () => { throw new Error('nog niet gelezen'); };
-    const slowIo = { ...io, readTextFile: (p: string) => new Promise<string>((resolve) => { release = () => resolve(files.get(p)!); }) };
+    const slowIo = {
+      ...io,
+      readFile: async (p: string) => {
+        await new Promise<void>((resolve) => { release = resolve; });
+        return io.readFile(p);
+      },
+    };
     const launched = openLaunchFiles(useAppStore, ['/home/a/sleep.ifc'], slowIo, labels, () => false);
     await sleep(OPEN_WAIT_POLL_MS);
     await openDroppedFiles(useAppStore, droppedFilesFromPaths(['/home/a/sleep.ifc'], io), labels, () => false);
@@ -292,7 +305,11 @@ async function main(): Promise<void> {
         }
         return [];
       },
-      readTextFile: async (p: string) => { const text = await io.readTextFile(p); releaseWrite(); return text; },
+      readFile: async (p: string) => {
+        const bytes = await io.readFile(p);
+        releaseWrite();
+        return bytes;
+      },
     };
     reads.length = 0;
     await openLaunchFiles(useAppStore, [path], settleIo, labels, () => false);
