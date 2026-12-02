@@ -935,6 +935,22 @@ function planAndCommitPaste(
         [durationUnitOf(combined), durationOf(combined)], [durationUnitOf(original), durationOf(original)]);
     }
   }
+  const milestone = S().addTask({ name: 'Mijlpaal', isMilestone: true });
+  const copiedMilestone = copyTaskGridSelection(profileEnvironment(milestone, [duration]));
+  eq('Mijlpaalduur kan worden gekopieerd', copiedMilestone.ok, true);
+  if (copiedMilestone.ok) {
+    for (const skipReadOnlyCells of [false, true]) {
+      useAppStore.setState(state => { state.ui.notifications = []; });
+      const target = skipReadOnlyCells ? full : short;
+      const planned = planTaskGridPaste([target, copiedMilestone.value].join('\t'),
+        profileEnvironment(milestone, [calendar, duration]), { skipReadOnlyCells });
+      const result = planned.ok ? S().runGridMutation([planned.value]) : planned;
+      eq('Ongewijzigde mijlpaalduur belemmert de kalenderwissel niet',
+        [result.ok, durationOf(milestone)], [true, [target, 0, 0]]);
+      eq('Ongewijzigde mijlpaalduur geeft geen melding',
+        S().ui.notifications.filter(notice => notice.messageKey === 'notifications.pasteSkippedReadOnly').length, 0);
+    }
+  }
 }
 
 {
@@ -1031,11 +1047,11 @@ function planAndCommitPaste(
   const alpha = S().addResource({ name: 'Alpha', type: 'LABOR', description: '', maxUnits: 1 });
   const beta = S().addResource({ name: 'Beta', type: 'LABOR', description: '', maxUnits: 1 });
   const task = (id: string) => S().tasks.find(t => t.id === id)!;
-  const makeTask = () => {
-    const id = S().addTask({ name: 'Vijf dagen met twee resources', workRule: 'FIXED_DURATION_RATE' });
+  const makeTask = (workRule: 'FIXED_DURATION_RATE' | 'FIXED_RATE' = 'FIXED_DURATION_RATE') => {
+    const id = S().addTask({ name: 'Vijf dagen', workRule });
     S().updateTask(id, { time: { ...task(id).time, durationUnit: 'days', scheduleDuration: 5 } });
     S().assignResource(id, alpha, 1);
-    S().assignResource(id, beta, 1);
+    if (workRule === 'FIXED_DURATION_RATE') S().assignResource(id, beta, 1);
     return id;
   };
   const paste = (id: string, columns: readonly TaskColumnId[], text: string) => {
@@ -1065,6 +1081,22 @@ function planAndCommitPaste(
   eq('Inkorten zet voor niet genoemde Beta geen restwerk of nieuwe eenheden vast',
     [task(shorter).time.scheduleDuration, betaAfterShortening.unitsPerDay, betaAfterShortening.remainingWorkMinutes],
     [3, 1, undefined]);
+  for (const source of ['tekst', 'kopie', 'gemengd'] as const) {
+    const id = source === 'gemengd' ? makeTask() : makeTask('FIXED_RATE');
+    const copied = copyTaskGridSelection(liveMultiRowEnvironment([id], [remaining]));
+    const workText = source === 'tekst' ? 'Alpha: 40'
+      : source === 'gemengd' ? 'Alpha: 40; Beta: 12'
+      : copied.ok ? copied.value : '';
+    eq('Duur inkorten met restwerk slaagt: ' + source,
+      paste(id, [duration, remaining], ['3d', workText].join('\t')).ok, true);
+    const assignments = S().assignments.filter(assignment => assignment.taskId === id);
+    eq('Oude getoonde uren blijven afgeleid na inkorten: ' + source,
+      [task(id).time.scheduleDuration, assignments.find(assignment => assignment.resourceId === alpha)?.remainingWorkMinutes],
+      [3, undefined]);
+    eq('Alleen echt gewijzigde uren worden vastgelegd: ' + source,
+      assignments.find(assignment => assignment.resourceId === beta)?.remainingWorkMinutes,
+      source === 'gemengd' ? 720 : undefined);
+  }
 }
 
 if (diffs.length > 0) {

@@ -327,6 +327,7 @@ function planAssignmentWorkPaste(
   descriptor: TaskColumnDescriptor | undefined,
   task: Task | undefined,
   context: TaskColumnContext,
+  contextBeforePaste: TaskColumnContext,
 ): GridResult<AssignmentSetIntent | null, readonly CellValidationError[]> {
   const locateError = (error: CellValidationError, source = write.sources[0]) => ({
     ...error, taskId: write.taskId, columnId: write.columnId, rowKey: source?.rowKey, value: source?.text,
@@ -338,16 +339,23 @@ function planAssignmentWorkPaste(
     return fail('plannerNotAvailable');
   }
 
+  const taskBeforePaste = contextBeforePaste.tasksById.get(write.taskId);
+  const before = taskBeforePaste ? descriptor.read(taskBeforePaste, contextBeforePaste) as readonly TaskAssignmentToken[] : [];
+  const workBeforePaste = new Map(before.map(token => [token.resourceId, token.remainingWorkMinutes] as const));
   const current = descriptor.read(task, context) as readonly TaskAssignmentToken[];
   const currentWork = new Map(current.map(token => [token.resourceId, token.remainingWorkMinutes] as const));
-  let value: unknown;
+  let value: readonly TaskAssignmentToken[] | undefined;
   let previous: string | undefined;
   for (const source of write.sources) {
     const localized = { ...context, numberLocale: source.numberLocale };
-    const parsed = parsePastedAssignmentWork(source.text, task, localized);
+    const parsed = parsePastedAssignmentWork(source.text, task, localized, workBeforePaste);
     const validated = parsed.ok ? descriptor.validate(parsed.value, task, localized) : parsed;
     if (!validated.ok) return { ok: false, errors: [locateError(validated.errors[0] ?? validationError('invalid'), source)] };
-    const comparable = (validated.value as readonly TaskAssignmentToken[]).map(token =>
+    value = (validated.value as readonly TaskAssignmentToken[]).map(token =>
+      token.remainingWorkMinutes !== undefined && workBeforePaste.get(token.resourceId) === token.remainingWorkMinutes
+        ? { ...token, remainingWorkMinutes: undefined }
+        : token);
+    const comparable = value.map(token =>
       token.remainingWorkMinutes === undefined
         ? { ...token, remainingWorkMinutes: currentWork.get(token.resourceId) }
         : token);
@@ -355,7 +363,6 @@ function planAssignmentWorkPaste(
     if (previous !== undefined && canonical !== previous) {
       return { ok: false, errors: [locateError(validationError('conflictingDuplicate'), source)] };
     }
-    value = validated.value;
     previous = canonical;
   }
   if (previous === undefined || previous === canonicalGridJson(current)) {
@@ -941,7 +948,7 @@ function prepareGridWrites(
           continue;
         }
         const planned = write.kind === 'assignment-work-paste'
-          ? planAssignmentWorkPaste(write, descriptor, task, assignmentContext)
+          ? planAssignmentWorkPaste(write, descriptor, task, assignmentContext, runtime.context)
           : { ok: true as const, value: write };
         if (!planned.ok) { errors.push(...planned.errors); continue; }
         if (!planned.value) continue;

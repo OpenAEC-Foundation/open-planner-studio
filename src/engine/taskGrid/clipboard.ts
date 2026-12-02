@@ -261,7 +261,8 @@ export function planTaskGridPaste(
       }
       byTarget.set(key, validated.value);
 
-      const compareDurationAfterCalendar = columnId === 'task.time.scheduleDuration' && durationTask !== task;
+      const compareDurationAfterCalendar = columnId === 'task.time.scheduleDuration' && durationTask !== task
+        && !(task.isMilestone && task.time.scheduleDuration === 0);
       if (!compareDurationAfterCalendar) {
         const currentText = copyGridEditorValue(
           descriptor, task, environment.context, environment.dateNotation, environment.booleanLabels,
