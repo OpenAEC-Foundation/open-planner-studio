@@ -99,6 +99,7 @@ for (const scenario of ['resource-tarief', 'resource-nieuw', 'resource-wissen', 
     remap.set(id, '#' + target);
   }
   const normalized = remap.size ? replaceRefsOutsideText(decode.decode(actual), id => remap.get(id)) : decode.decode(actual);
+  if (scenario !== 'toewijzing-wissen' && scenario !== 'toewijzing-verplaatsen') assert.equal(remap.size, 0, scenario);
   const oracle = decode.decode(expected);
   const difference = [...normalized].findIndex((character, position) => character !== oracle[position]);
   assert.ok(normalized === oracle, `${scenario} afwijking ${difference} ${JSON.stringify([
@@ -114,7 +115,7 @@ for (const scenario of ['resource-tarief', 'resource-nieuw', 'resource-wissen', 
   for (const key of ['kind', 'start', 'end', 'entStart', 'idNum', 'outOff', 'outTarget', 'outArg', 'inOff', 'inSource', 'inArg'] as const) {
     assert.deepEqual(placed[key], scanned[key], `${scenario} indexveld ${key}`);
   }
-  console.log(`OK resources ${scenario}: bytes, inhoud, identiteiten en topologie gelijk`);
+  console.log(`OK resources ${scenario}: STEP-uitvoer, inhoud, identiteiten en topologie gelijk; ${remap.size} hernummerde hulprijen`);
 }
 
 const directory = mkdtempSync(join(tmpdir(), 'ops-ifc-resources-'));
