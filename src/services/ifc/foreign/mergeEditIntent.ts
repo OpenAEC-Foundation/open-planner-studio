@@ -1,6 +1,7 @@
 import type { WriteIFCInput } from '../ifcWriter';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
+import type { Project } from '@/types/project';
 import { SEQUENCE_TYPES, type Sequence } from '@/types/sequence';
 import { isValidUnits, RESOURCE_TYPES, type Resource, type ResourceAssignment } from '@/types/resource';
 
@@ -75,7 +76,8 @@ export type TaskSaveIntent = { readonly kind: 'rename'; readonly edit: TaskRenam
   | { readonly kind: 'task-structure'; readonly edit: TaskStructureEdit }
   | { readonly kind: 'relations'; readonly edit: RelationEdit }
   | { readonly kind: 'resources'; readonly edit: ResourceEdit }
-  | { readonly kind: 'calendars'; readonly edit: CalendarEdit };
+  | { readonly kind: 'calendars'; readonly edit: CalendarEdit }
+  | { readonly kind: 'project-settings'; readonly edit: Project };
 
 const planEditFields = new Set(['tasks', 'writeMode']);
 const taskTimeFields = new Set(['time', 'status']);
@@ -89,6 +91,14 @@ const projectCalendarField = new Set(['calendarId']);
 const resourceCalendarField = new Set(['calendarId']);
 const taskCalendarFields = new Set(['calendarId', 'time', 'splitGaps', 'timephasedStartAnchor', 'timephasedFinishFloor', 'timephasedDurationWalks']);
 const assignmentCalendarFields = new Set(['unitsPerDay', 'workMinutes', 'timephased', 'curve']);
+const planProjectFields = new Set(['project', 'writeMode']);
+
+export function applyProjectSettings(before: WriteIFCInput, project: Project): WriteIFCInput | undefined {
+  if (project.id !== before.project.id || project.calendarId !== before.project.calendarId
+    || project.ifcSchema !== before.project.ifcSchema || project.ifcSchemaUnconfirmed !== before.project.ifcSchemaUnconfirmed
+    || sameWriteValue(before.project, project)) return undefined;
+  return { ...before, project };
+}
 
 function collectionEdit<T extends { id: string }>(before: readonly T[], after: readonly T[]): CollectionEdit<T> | null | undefined {
   if (before === after) return;
@@ -335,6 +345,8 @@ export function taskSaveIntent(before: WriteIFCInput, after: WriteIFCInput): Tas
       ?? (before.calendar !== after.calendar || before.resourceCalendars !== after.resourceCalendars
         || before.resources !== after.resources ? calendarIntent(before, after) : undefined)
       ?? (before.resources !== after.resources || before.assignments !== after.assignments ? resourceIntent(before, after) : undefined)
+      ?? (before.project !== after.project && sameFields(before, after, planProjectFields)
+        && applyProjectSettings(before, after.project) ? { kind: 'project-settings', edit: after.project } : undefined)
       ?? taskStructureIntent(before, after);
   }
   const touched: TaskTimeEdit[] = [];

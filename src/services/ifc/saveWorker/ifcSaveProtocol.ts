@@ -10,6 +10,7 @@ import type { VerifiedOpenMergeIndex } from '@/services/ifc/foreign/ifcBytesRout
 import type { OpenedForeignScanOutcome } from '@/services/ifc/foreign/foreignScan';
 import type { Classification } from '@/services/ifc/foreign/classify';
 import { describeIfcEdits, type CalendarEdit, type IfcEdit, type RelationEdit, type ResourceEdit, type TaskRename, type TaskSaveIntent, type TaskStructureEdit, type TaskTimeEdit } from '@/services/ifc/foreign/mergeEditIntent';
+import type { Project } from '@/types/project';
 import { isDetached } from '@/services/ifc/foreign/detached';
 import { isSourceSlots } from '@/services/ifc/foreign/sourceSlots';
 import { precomputeSha256, XerSourceArchiveValidationError } from '@/services/xerSourceArchive';
@@ -36,6 +37,7 @@ type TaskStructureSaveRequest = { readonly id: number; readonly taskStructure: S
 type RelationsSaveRequest = { readonly id: number; readonly relations: SourceIdentity & { readonly edit: RelationEdit } };
 type ResourcesSaveRequest = { readonly id: number; readonly resources: SourceIdentity & { readonly edit: ResourceEdit } };
 type CalendarsSaveRequest = { readonly id: number; readonly calendars: SourceIdentity & { readonly edit: CalendarEdit } };
+type ProjectSettingsSaveRequest = { readonly id: number; readonly projectSettings: SourceIdentity & { readonly edit: Project } };
 export const MERGE_PREPARATION_VERSION = 1;
 export interface MergePreparationRequest {
   readonly version: typeof MERGE_PREPARATION_VERSION;
@@ -75,13 +77,14 @@ export type IfcSeedRequest = { readonly seed: string; readonly part: InputPart }
 export type IfcForgetRequest = { readonly forget: string };
 type ForgetOpening = { readonly forgetOpening: number };
 type IfcOperationRequest = IfcSaveRequest | IfcxClassifyRequest | ScanOpenRequest | RenamePrepareRequest | RenameSaveRequest | TaskTimesSaveRequest
-  | TaskStructureSaveRequest | RelationsSaveRequest | ResourcesSaveRequest | CalendarsSaveRequest;
+  | TaskStructureSaveRequest | RelationsSaveRequest | ResourcesSaveRequest | CalendarsSaveRequest | ProjectSettingsSaveRequest;
 export type IfcProductionWorkerRequest = IfcOperationRequest | IfcSeedRequest | IfcForgetRequest | ForgetOpening;
 export type IfcSaveWorkerRequest = IfcProductionWorkerRequest | MergePrepareRequest | MergeIntentRequest;
 export type IfcSaveRequestBody = { readonly job: IfcSaveWireJob } | { readonly classify: Uint8Array }
   | Omit<ScanOpenRequest, 'id'> | Omit<MergePrepareRequest, 'id'> | Omit<MergeIntentRequest, 'id'>
   | Omit<RenamePrepareRequest, 'id'> | Omit<RenameSaveRequest, 'id'> | Omit<TaskTimesSaveRequest, 'id'>
-  | Omit<TaskStructureSaveRequest, 'id'> | Omit<RelationsSaveRequest, 'id'> | Omit<ResourcesSaveRequest, 'id'> | Omit<CalendarsSaveRequest, 'id'>;
+  | Omit<TaskStructureSaveRequest, 'id'> | Omit<RelationsSaveRequest, 'id'> | Omit<ResourcesSaveRequest, 'id'> | Omit<CalendarsSaveRequest, 'id'>
+  | Omit<ProjectSettingsSaveRequest, 'id'>;
 
 export { WorkerMirrors } from './writerInputMirror';
 
@@ -276,6 +279,8 @@ async function writeOwnedEdit(source: IfcSource, index: RenameIndex, intent: Exc
       return (await import('@/services/ifc/foreign/mergeResourceVerification')).writeVerifiedResources(source, index, intent.edit);
     case 'calendars':
       return (await import('@/services/ifc/foreign/mergeCalendarVerification')).writeVerifiedCalendars(source, index, intent.edit);
+    case 'project-settings':
+      return (await import('@/services/ifc/foreign/mergeProjectSettingsVerification')).writeVerifiedProjectSettings(source, index, intent.edit);
   }
 }
 
@@ -348,6 +353,10 @@ export async function handleIfcSaveRequest(
       const result = await runTaskEdit(request.calendars, { kind: 'calendars', edit: request.calendars.edit }, mirrors);
       return { response: result ? { id: request.id, result } : { id: request.id, renameMissing: true }, transfer: [] };
     }
+    if ('projectSettings' in request) {
+      const result = await runTaskEdit(request.projectSettings, { kind: 'project-settings', edit: request.projectSettings.edit }, mirrors);
+      return { response: result ? { id: request.id, result } : { id: request.id, renameMissing: true }, transfer: [] };
+    }
     if ('classify' in request) {
       const { classifyIfcx } = await import('@/services/ifc/ifcx/ifcxReader');
       return { response: { id: request.id, classification: classifyIfcx(request.classify) }, transfer: [] };
@@ -376,7 +385,8 @@ export async function handleIfcSaveComparisonRequest(
   request: IfcOperationRequest | MergePrepareRequest | MergeIntentRequest, mirrors: WorkerMirrors = new WorkerMirrors(),
 ): Promise<{ response: IfcSaveResponse; transfer: ArrayBuffer[] }> {
   if ('classify' in request || 'job' in request || 'scanOpen' in request || 'prepareRename' in request || 'rename' in request
-    || 'taskTimes' in request || 'taskStructure' in request || 'relations' in request || 'resources' in request || 'calendars' in request) {
+    || 'taskTimes' in request || 'taskStructure' in request || 'relations' in request || 'resources' in request
+    || 'calendars' in request || 'projectSettings' in request) {
     return handleIfcSaveRequest(request, mirrors);
   }
   try {
@@ -459,7 +469,7 @@ export function resultFits(job: IfcSaveJob, result: unknown): result is IfcSaveR
       && source.renameProof.sha256 === sha256 && (source.renameProof.checked === 'full'
         || source.renameProof.checked === 'rename' || source.renameProof.checked === 'task-time'
         || source.renameProof.checked === 'task-structure' || source.renameProof.checked === 'relations'
-        || source.renameProof.checked === 'resources' || source.renameProof.checked === 'calendars')))
+        || source.renameProof.checked === 'resources' || source.renameProof.checked === 'calendars' || source.renameProof.checked === 'project-settings')))
     && typeof source.foreign === 'boolean'
     && typeof source.foreignObjectCount === 'number' && typeof source.buildingModel === 'boolean'
     && (source.lineEnding === '\n' || source.lineEnding === '\r\n') && (source.opened === undefined || isRecord(source.opened));

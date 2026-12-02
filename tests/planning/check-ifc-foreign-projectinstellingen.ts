@@ -1,0 +1,158 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { checkVoltooid } from './checkKit';
+import { loadStore } from './ifcAppRoute';
+import { installDeterminism } from './ifcPariteitKern';
+import { InProcessWorker } from './inProcessSaveWorker';
+import { installNodeFileIpc } from './nodeFileIpc';
+
+const reseed = installDeterminism();
+const { createAppStoreContext, buildWriteIFCInput } = await loadStore();
+const { generateBenchmarkProject } = await import('@/services/benchmark/generateProject');
+const { writeIFCWithChoices } = await import('@/services/ifc/ifcWriter');
+const { CPMSolver } = await import('@/engine/scheduler/CPMSolver');
+const { solveOptionsFor } = await import('@/engine/scheduler/solveInput');
+const { expandSummaryRelations } = await import('@/engine/scheduler/expandSummaryRelations');
+const { applyCpmResult } = await import('@/engine/scheduler/applyCpmResult');
+const { nativeRenameIndex } = await import('@/services/ifc/foreign/mergeNativeRename');
+const { prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
+const { taskSaveIntent } = await import('@/services/ifc/foreign/mergeEditIntent');
+const { writeVerifiedProjectSettings } = await import('@/services/ifc/foreign/mergeProjectSettingsVerification');
+const { readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
+const { scanForeignStep } = await import('@/services/ifc/foreign/oldOwnHeader');
+const { stepIndexData, StepIndex } = await import('@/services/ifc/foreign/stepScanner');
+const { replaceRefsOutsideText } = await import('@/services/ifc/foreign/lossCheck');
+const { placeVerifiedOwnedRows, projectOwnedInput } = await import('@/services/ifc/foreign/mergeTaskStructureVerification');
+const { createIfcSaveWorker } = await import('@/services/ifc/saveWorker/ifcSaveWorker');
+const { registerRecoveryFlush } = await import('@/services/recovery/recoveryFlush');
+const { RecoveryDeltaTracker } = await import('@/services/recovery/recoveryDelta');
+const { runRecoveryTick, serializeRecoverySnapshot } = await import('@/services/recovery/recoverySnapshot');
+const { loadRecovery } = await import('@/services/recovery/recoveryStore');
+const { recoverySourceDocument } = await import('@/state/recoverySourceDocument');
+const { readRecoveryDocument } = await import('@/state/readRecoveryDocument');
+
+const date = new Date();
+const data = generateBenchmarkProject(100, { seed: 0x5eed });
+const solved = new CPMSolver(data.tasks.filter(task => task.childIds.length === 0),
+  expandSummaryRelations(data.tasks, data.sequences).sequences, data.calendar, [data.calendar], solveOptionsFor(data.project)).solve();
+applyCpmResult(data.tasks, solved, { projectCalendar: data.calendar, calendars: [data.calendar] });
+const native = writeIFCWithChoices(data, new Date(date.getTime() - 3_600_000)).content;
+const stepTask = /^#(\d+)=IFCTASK\(/m.exec(native)![1], stepResource = /^#(\d+)=IFC[A-Z]+RESOURCE\(/m.exec(native)![1];
+const foreign = `#190000=IFCRELASSIGNSTORESOURCE('0000000000000000190000',$,'Vreemde koppeling',$,(#${stepTask}),$,#${stepResource});\n`;
+const encode = new TextEncoder(), decode = new TextDecoder();
+const bytes = encode.encode(native.replace(/ENDSEC;\nEND-ISO/, foreign + 'ENDSEC;\nEND-ISO'));
+const edits = [
+  { name: "Nieuwe naam 'é'", description: 'Een andere omschrijving' },
+  { author: 'Toetsplanner', company: 'Toetsbedrijf' },
+  { defaultTaskDurationUnit: 'hours' },
+] as const;
+
+for (const edit of edits) {
+  reseed(804);
+  const { store } = createAppStoreContext();
+  store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
+  await store.getState().openOpenedFile({ name: 'project.ifc', content: '', bytes, ref: null });
+  const start = store.getState(), source = start.ifcSource!;
+  const cached = nativeRenameIndex(source);
+  assert.ok(cached, 'bronindex');
+  start.setProject(edit);
+  const input = buildWriteIFCInput(store.getState(), 'merge'), intent = taskSaveIntent(source.opened!, input);
+  assert.ok(intent?.kind === 'project-settings', 'bewerkingsintentie');
+  const guarded = await prepareIfcWrite(input, source);
+  const proved = { ...source, renameProof: { version: 1, sha256: source.sha256, checked: 'full' } } as const;
+  const fast = await writeVerifiedProjectSettings(proved, cached, intent.edit, date);
+  assert.ok(fast, 'gecontroleerde plaatsing');
+  const actual = fast.prepared.bytes, expected = guarded.bytes;
+  const actualIndex = scanForeignStep(actual), expectedIndex = scanForeignStep(expected);
+  assert.equal(actualIndex.count, expectedIndex.count);
+  const remap = new Map<number, string>();
+  for (let part = 0; part < actualIndex.count; part++) {
+    if (!actualIndex.isEntity(part) || actualIndex.id(part) === expectedIndex.id(part)) continue;
+    assert.equal(fast.prepared.source.classes[part], 1);
+    remap.set(Number(actualIndex.id(part)), '#' + expectedIndex.id(part));
+  }
+  const normalized = replaceRefsOutsideText(decode.decode(actual), id => remap.get(id));
+  const oracle = decode.decode(expected);
+  const difference = [...normalized].findIndex((character, position) => character !== oracle[position]);
+  assert.ok(normalized === oracle, `afwijking op ${difference} ${JSON.stringify([
+    normalized.slice(difference - 25, difference + 110), oracle.slice(difference - 25, difference + 110),
+  ])}`);
+  assert.ok(decode.decode(actual).includes(foreign.trim()));
+  assert.deepEqual(fast.prepared.source.stepIds, guarded.source.stepIds);
+  const reopened = await readIfcBytes(actual), guardedReopened = await readIfcBytes(expected);
+  assert.deepEqual(reopened.project, guardedReopened.project);
+  for (const [field, value] of Object.entries(edit)) assert.equal(reopened.project[field as keyof typeof reopened.project], value);
+  const scanned = stepIndexData(actualIndex);
+  for (const key of ['kind', 'start', 'end', 'entStart', 'idNum', 'outOff', 'outTarget', 'outArg', 'inOff', 'inSource', 'inArg'] as const) {
+    assert.deepEqual(fast.index.data[key], scanned[key]);
+  }
+  if ('name' in edit) {
+    const index = new StepIndex({ ...cached.data, bytes: source.bytes });
+    const projection = projectOwnedInput(proved, cached, cached.taskStructure!, index, input,
+      { properties: new Map(), taskIds: new Set() }, date)!;
+    const row = projection.rows.find(value => typeof value !== 'number' && value.line.includes('=IFCPROJECT('));
+    assert.ok(row && typeof row !== 'number');
+    const rows = projection.rows.map(value => value === row ? { ...row, line: row.line.replace(/,#\d+\);$/, ',#190000);') } : value);
+    assert.equal(await placeVerifiedOwnedRows(proved, cached, index, input, { ...projection, rows }, 'project-settings', false), undefined);
+  }
+  console.log(`OK projectinstellingen ${Object.keys(edit).join(', ')}: bewaakte writer, herlezen en STEP-topologie`);
+}
+
+const directory = mkdtempSync(join(tmpdir(), 'ops-ifc-projectinstellingen-'));
+const filepath = join(directory, 'project.ifc');
+const ipc = installNodeFileIpc({ appDataDir: directory });
+const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: (...args: unknown[]) => Promise<unknown> } }).__TAURI_INTERNALS__;
+const invoke = internals.invoke;
+const port = new InProcessWorker();
+const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => port });
+const { store } = createAppStoreContext({ ifcSaveCompute: worker.compute, scanIfcForSave: worker.scanIfcForSave });
+const tracker = new RecoveryDeltaTracker();
+let serialized = 0;
+const unregister = registerRecoveryFlush(async () => {
+  const state = store.getState();
+  await runRecoveryTick(tracker, state.activeDocumentId, state.getOpenDocumentPayloads().map(({ id, payload }) =>
+    recoverySourceDocument(id, payload, true)), async value => { serialized++; return serializeRecoverySnapshot(value); });
+});
+try {
+  writeFileSync(filepath, bytes);
+  store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
+  await store.getState().openOpenedFile({ name: 'project.ifc', content: '', bytes, ref: { kind: 'path', path: filepath } });
+  const start = store.getState(), document = start.activeDocumentId, source = start.ifcSource!;
+  assert.ok(await worker.prepareRename!(document, source));
+  start.setProject({ name: 'Herstelbare projectnaam' });
+  let recovered = false, failure: unknown;
+  internals.invoke = async (...args) => {
+    if (args[0] !== 'place_file_exclusive' || recovered) return invoke(...args);
+    try {
+      const saved = await loadRecovery();
+      const doc = saved.docs.find(d => d.id === document)!;
+      assert.match(doc.ifcSource?.pendingSha256 ?? '', /^[a-f0-9]{64}$/);
+      writeFileSync(filepath, bytes.subarray(0, 511));
+      try {
+        const restored = await readRecoveryDocument(doc, saved.archives, true);
+        assert.equal(restored.project.name, 'Herstelbare projectnaam');
+        assert.equal(restored.filePath, null);
+      } finally { writeFileSync(filepath, bytes); }
+      recovered = true;
+      return await invoke(...args);
+    } catch (error) { failure = error; throw error; }
+  };
+  await store.getState().saveFile();
+  if (failure) throw failure;
+  assert.ok(recovered && port.requests.some(request => 'projectSettings' in request));
+  assert.equal(store.getState().ifcSource?.renameProof?.checked, 'project-settings');
+  assert.equal(store.getState().isDirty, false);
+  assert.equal(serialized, 0);
+  assert.equal((await readIfcBytes(new Uint8Array(readFileSync(filepath)))).project.name, 'Herstelbare projectnaam');
+  console.log('OK projectinstellingen: bewezen opslag en herstel met een afgeknot doel');
+} finally {
+  internals.invoke = invoke;
+  unregister();
+  worker.dispose();
+  ipc.dispose();
+  rmSync(directory, { force: true, recursive: true });
+}
+
+checkVoltooid();
