@@ -3,6 +3,8 @@ import type { TargetFingerprint } from '@/state/documentContract';
 export interface FileStamp {
   readonly size: number | null;
   readonly key: string;
+  readonly at: number | null;
+  readonly settled: boolean;
 }
 
 export interface PathInfo {
@@ -18,8 +20,12 @@ export type StampedTarget =
   | { readonly kind: 'site'; readonly id: string };
 
 export interface StampOut {
-  placed: FileStamp | null;
   later?: Promise<FileStamp | null>;
+}
+
+export interface WrittenTarget {
+  stamp(): Promise<FileStamp | null>;
+  bytes(): Promise<Uint8Array>;
 }
 
 interface StampedVersion {
@@ -35,7 +41,7 @@ interface PendingPathRead {
 }
 
 const PLAIN_TARGETS = 8;
-export const PATH_STAMP_TICK_MS = 2000;
+export const STAMP_TICK_MS = 2000;
 const readStamps = new WeakMap<Uint8Array, StampedVersion>();
 const pendingPathReads = new WeakMap<Uint8Array, PendingPathRead>();
 let opensStarted = 0;
@@ -51,19 +57,24 @@ export function unlessOpenedSince(run: () => void): () => void {
 const fingerprintStamps = new WeakMap<TargetFingerprint, FileStamp>();
 const plainTargets: { readonly target: StampedTarget; readonly stamp: FileStamp }[] = [];
 
-export const handleStamp = (file: File): FileStamp => ({ size: file.size, key: `handle:${file.size}:${file.lastModified}` });
+const settledAt = (at: number): boolean => at <= Date.now() - STAMP_TICK_MS;
+
+export const handleStamp = (file: File): FileStamp => ({
+  size: file.size, key: `handle:${file.size}:${file.lastModified}`, at: file.lastModified, settled: settledAt(file.lastModified),
+});
 
 export function pathStamp(info: PathInfo): FileStamp | null {
   if (!info.mtime) return null;
-  return { size: info.size, key: `path:${info.size}:${info.mtime.getTime()}:${info.dev ?? ''}:${info.ino ?? ''}` };
+  const at = info.mtime.getTime();
+  return { size: info.size, key: `path:${info.size}:${at}:${info.dev ?? ''}:${info.ino ?? ''}`, at, settled: settledAt(at) };
 }
 
-export const siteStamp = (id: string, version: string): FileStamp => ({ size: null, key: `site:${id}:${version}` });
+export const siteStamp = (id: string, version: string): FileStamp => ({ size: null, key: `site:${id}:${version}`, at: null, settled: true });
 
 const sameStamp = (a: FileStamp | null | undefined, b: FileStamp | null | undefined): boolean => !!a && !!b && a.key === b.key;
 
 export function stampedRead(bytes: Uint8Array, stamp: FileStamp | null, target: StampedTarget | null = null): Uint8Array {
-  if (stamp && (stamp.size === null || stamp.size === bytes.byteLength)) readStamps.set(bytes, { target, stamp });
+  if (stamp?.settled && (stamp.size === null || stamp.size === bytes.byteLength)) readStamps.set(bytes, { target, stamp });
   return bytes;
 }
 
@@ -82,7 +93,7 @@ export async function stampPathReadLater(bytes: Uint8Array, stat: (path: string)
   const info = await stat(pending.path).catch(() => null);
   if (pendingPathReads.get(bytes) !== pending) return;
   pendingPathReads.delete(bytes);
-  if (!info?.mtime || info.mtime.getTime() >= pending.startedAt - PATH_STAMP_TICK_MS) return;
+  if (!info?.mtime || info.mtime.getTime() >= pending.startedAt - STAMP_TICK_MS) return;
   stampedRead(bytes, pathStamp(info), { kind: 'path', path: pending.path });
   for (const fingerprint of pending.fingerprints) fingerprintOfRead(fingerprint, bytes);
   if (pending.plain) plainTargetRead(bytes);
@@ -95,13 +106,55 @@ export function fingerprintOfRead(fingerprint: TargetFingerprint | null, bytes: 
 }
 
 export function fingerprintSeenOn(fingerprint: TargetFingerprint, stamp: FileStamp | null): void {
-  if (stamp && stamp.size === fingerprint.byteLength) fingerprintStamps.set(fingerprint, stamp);
+  if (stamp?.settled && stamp.size === fingerprint.byteLength) fingerprintStamps.set(fingerprint, stamp);
 }
 
 export function fingerprintPlaced(fingerprint: TargetFingerprint | null, out: StampOut | null): void {
-  if (!fingerprint || !out) return;
-  if (out.placed) fingerprintSeenOn(fingerprint, out.placed);
-  else void out.later?.then(stamp => fingerprintSeenOn(fingerprint, stamp));
+  if (fingerprint) void out?.later?.then(stamp => fingerprintSeenOn(fingerprint, stamp));
+}
+
+const pendingWrittenStamps = new Set<Promise<unknown>>();
+let writtenStampGeneration = 0;
+
+const idle = () => new Promise<void>(resolve => {
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(() => resolve(), { timeout: 1000 });
+  else resolve();
+});
+
+const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => {
+  if (a.byteLength !== b.byteLength) return false;
+  for (let i = 0; i < a.byteLength; i++) if (a[i] !== b[i]) return false;
+  return true;
+};
+
+async function confirmWritten(
+  target: WrittenTarget, written: Uint8Array | string, writtenBy: number | null, generation: number,
+): Promise<FileStamp | null> {
+  const at = writtenBy ?? (await target.stamp())?.at;
+  if (at === null || at === undefined) return null;
+  const wait = Math.min(at + STAMP_TICK_MS + 1 - Date.now(), STAMP_TICK_MS + 1);
+  if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
+  await idle();
+  if (generation !== writtenStampGeneration) return null;
+  const stamp = await target.stamp();
+  const ours = typeof written === 'string' ? new TextEncoder().encode(written) : written;
+  if (!stamp?.settled || stamp.size !== ours.byteLength) return null;
+  return sameBytes(await target.bytes(), ours) ? stamp : null;
+}
+
+export function stampOfWritten(target: WrittenTarget, written: Uint8Array | string, writtenBy: number | null = null): Promise<FileStamp | null> {
+  const confirmed = confirmWritten(target, written, writtenBy, writtenStampGeneration).catch(() => null);
+  pendingWrittenStamps.add(confirmed);
+  void confirmed.then(() => pendingWrittenStamps.delete(confirmed));
+  return confirmed;
+}
+
+export async function writtenStampsSettled(): Promise<void> {
+  while (pendingWrittenStamps.size > 0) await Promise.all([...pendingWrittenStamps]);
+}
+
+export function forgetWrittenStampsForTests(): void {
+  writtenStampGeneration++;
 }
 
 export function fingerprintStillOn(fingerprint: TargetFingerprint, stamp: FileStamp | null): boolean {
@@ -109,7 +162,7 @@ export function fingerprintStillOn(fingerprint: TargetFingerprint, stamp: FileSt
 }
 
 export function plainTargetAt(target: StampedTarget, stamp: FileStamp | null): void {
-  if (!stamp) return;
+  if (!stamp?.settled) return;
   plainTargets.unshift({ target, stamp });
   plainTargets.length = Math.min(plainTargets.length, PLAIN_TARGETS);
 }

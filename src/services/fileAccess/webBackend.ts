@@ -1,8 +1,7 @@
 import type { FileData, FileFilter, FileRef, OpenDialogOpts, OpenedFile, RefuseBeforePlace, SaveDialogOpts, SaveOutcome } from './index';
 import { extensionOf } from '@/utils/filePath';
 import { bytesBlob, ByteWriteError } from './byteWrite';
-import { bytesReadFrom, handleStamp, type FileStamp, type StampOut } from './fileStamps';
-import { precomputeSha256 } from '@/services/xerSourceArchive';
+import { bytesReadFrom, handleStamp, stampOfWritten, type FileStamp, type StampOut } from './fileStamps';
 
 const hasFSA = (): boolean => typeof window !== 'undefined' && 'showOpenFilePicker' in window;
 
@@ -252,16 +251,12 @@ async function readwriteGranted(handle: FileSystemFileHandle): Promise<boolean> 
   return (await handle.requestPermission?.(opts)) === 'granted';
 }
 
-async function verifiedHandleStamp(handle: FileSystemFileHandle, data: FileData): Promise<FileStamp | null> {
-  try {
-    const file = await handle.getFile();
-    const ours = typeof data === 'string' ? new TextEncoder().encode(data) : data;
-    if (file.size !== ours.byteLength) return null;
-    const [onTarget, written] = await Promise.all([file.arrayBuffer().then(b => precomputeSha256(new Uint8Array(b))), precomputeSha256(ours)]);
-    return onTarget === written ? handleStamp(file) : null;
-  } catch {
-    return null;
-  }
+function verifiedHandleStamp(handle: FileSystemFileHandle, data: FileData): Promise<FileStamp | null> {
+  let file: File | undefined;
+  return stampOfWritten({
+    stamp: async () => handleStamp(file = await handle.getFile()),
+    bytes: async () => new Uint8Array(await (file ?? await handle.getFile()).arrayBuffer()),
+  }, data);
 }
 
 const stampAfterWrite = (handle: FileSystemFileHandle, data: FileData, written: boolean, stampOut?: StampOut | null): boolean => {

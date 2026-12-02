@@ -4,7 +4,7 @@ import { appLog } from '@/services/debug/appLog';
 import { ByteWriteError } from './byteWrite';
 import { placeFileExclusive, type PlaceFileOutcome } from './placeFileExclusive';
 import type { FileData, RefuseBeforePlace } from './index';
-import { pathStamp, type FileStamp, type StampOut } from './fileStamps';
+import { pathStamp, stampOfWritten, type FileStamp, type StampOut } from './fileStamps';
 
 export interface AtomicWriteFs {
   writeTextFile(path: string, text: string): Promise<void>;
@@ -68,6 +68,7 @@ export interface UserFileFs<D> {
   rename(from: string, to: string): Promise<void>;
   remove(path: string): Promise<void>;
   stamp?(path: string): Promise<FileStamp | null>;
+  read?(path: string): Promise<Uint8Array>;
 }
 
 export class OwnFileWriteError extends Error {
@@ -81,7 +82,7 @@ export function isForbiddenPathError(err: unknown): boolean {
   return String(err instanceof Error ? err.message : err).includes('forbidden path');
 }
 
-export async function replaceUserFile<D>(
+export async function replaceUserFile<D extends FileData>(
   fs: UserFileFs<D>, path: string, data: D, refuseBeforePlace?: RefuseBeforePlace | null, stampOut?: StampOut | null,
 ): Promise<boolean> {
   const refused = () => refuseBeforePlace?.() === true;
@@ -114,7 +115,6 @@ export async function replaceUserFile<D>(
     }
     throw err;
   }
-  const placed = stampOut && fs.stamp ? await fs.stamp(tmp).catch(() => null) : null;
   if (refused()) {
     await removeOwnTemp();
     return false;
@@ -127,7 +127,8 @@ export async function replaceUserFile<D>(
     await fs.write(path, data);
     return true;
   }
-  if (stampOut) stampOut.placed = placed;
+  const { stamp, read } = fs;
+  if (stampOut && stamp && read) stampOut.later = stampOfWritten({ stamp: () => stamp(path), bytes: () => read(path) }, data, Date.now());
   return true;
 }
 
@@ -150,6 +151,7 @@ export function tauriUserFileFs<D>(fs: TauriFs, write: (path: string, data: D, o
     rename: (a, b) => fs.rename(a, b),
     remove: p => fs.remove(p),
     stamp: async p => pathStamp(await fs.stat(p)),
+    read: p => fs.readFile(p),
   };
 }
 

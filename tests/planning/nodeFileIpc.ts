@@ -6,6 +6,7 @@
 // neemt of terugvalt op `postMessage`, bewijst dit niet.
 import * as fs from 'node:fs';
 import * as nodePath from 'node:path';
+import { forgetWrittenStampsForTests } from '@/services/fileAccess/fileStamps';
 
 interface OpenOptions {
   read?: boolean; write?: boolean; create?: boolean; createNew?: boolean; truncate?: boolean; append?: boolean; mode?: number;
@@ -152,6 +153,7 @@ function openFlags(o: OpenOptions): number {
  *  onverwacht, zoals voorheen. `read_file` en `read_text_file` beantwoordt de adapter altijd, zoals plugin-fs: de
  *  bestandskiezer van Opslaan als op de desktop leest het gekozen doel (`pickSaveTarget`, fixronde 1 van #1071). */
 export function installNodeFileIpc(options: { appDataDir?: string } = {}) {
+  forgetWrittenStampsForTests();
   const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
   const handles = new Map<number, { fd: number; path: string; written: number; readAt: number }>();
   let nextRid = 1;
@@ -371,6 +373,7 @@ export function installNodeFileIpc(options: { appDataDir?: string } = {}) {
     /** Zo vaak vroeg de lezer `plugin:fs|seek`. */
     seeks: () => seeks,
     dispose: () => {
+      forgetWrittenStampsForTests();
       for (const h of handles.values()) fs.closeSync(h.fd);
       handles.clear();
       if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);

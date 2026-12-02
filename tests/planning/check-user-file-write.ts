@@ -17,6 +17,8 @@ import {
   replaceUserFile, isForbiddenPathError, OwnFileWriteError, USER_FILE_TMP_SUFFIX, writeUserTextFileTauri, writeUserFileTauri,
   type UserFileFs,
 } from '@/services/fileAccess/atomicWrite';
+import { STAMP_TICK_MS, fingerprintSeenOn, fingerprintStillOn, handleStamp, pathStamp, type StampOut } from '@/services/fileAccess/fileStamps';
+import type { TargetFingerprint } from '@/state/documentContract';
 import { compareFilePaths, type FileIdentityInfo, type FileIdentityFs } from '@/services/fileAccess/fileIdentity';
 import { checkVoltooid } from './checkKit';
 
@@ -210,14 +212,73 @@ async function main(): Promise<void> {
     truthy('6b de schrijffout blijft een fout', err === opts.writeAfterCreateError);
     eq('6b doel ongewijzigd, eigen halffabricaat opgeruimd', [...files.entries()], [[P, { data: OUD, mode: 0o600 }]]);
   }
+  const stampedFs = (at: () => number, onTarget?: () => string) => {
+    const made = fakeFs({ [P]: { data: OUD, mode: 0o600 } });
+    const stamp = async (p: string) => {
+      made.calls.push(`stamp ${p}`);
+      const when = at(), size = new TextEncoder().encode(made.files.get(p)!.data).byteLength;
+      return { size, key: `stempel:${size}:${when}`, at: when, settled: when <= Date.now() - STAMP_TICK_MS };
+    };
+    const read = async (p: string) => new TextEncoder().encode(onTarget?.() ?? made.files.get(p)!.data);
+    return { ...made, fs: { ...made.fs, stamp, read } };
+  };
   {
-    const { fs, files, calls } = fakeFs({ [P]: { data: OUD, mode: 0o600 } });
-    let refuse = false;
-    const stamped = { ...fs, stamp: async (p: string) => { calls.push(`stamp ${p}`); refuse = true; return { size: NIEUW.length, key: 'stempel' }; } };
-    const out = { placed: null };
-    eq('6c de weigering tijdens de stempel geldt nog vóór de plaatsing', await replaceUserFile(stamped, P, NIEUW, () => refuse, out), false);
-    eq('6c doel ongewijzigd, eigen halffabricaat opgeruimd, geen stempel', [[...files.entries()], out.placed], [[[P, { data: OUD, mode: 0o600 }]], null]);
-    truthy('6c de stempel komt vóór de laatste weigering, geen rename', calls.some(c => c.startsWith('stamp ')) && !calls.some(c => c.startsWith('rename ')));
+    const { fs, calls } = stampedFs(() => Date.now() - 10 * STAMP_TICK_MS);
+    const out: StampOut = {};
+    eq('6c schrijven met stempelvraag lukt', await replaceUserFile(fs, P, NIEUW, null, out), true);
+    const stamp = await out.later;
+    eq('6c een oude wijzigtijd en dezelfde inhoud op het doel: de stempel telt', stamp?.settled, true);
+    truthy('6c de stempel komt pas na de plaatsing', calls.findIndex(c => c.startsWith('stamp ')) > calls.findIndex(c => c.startsWith('rename ')));
+  }
+  {
+    const { fs } = stampedFs(() => Date.now() - 10 * STAMP_TICK_MS, () => NIEUW.replace(/./, '#'));
+    const out: StampOut = {};
+    await replaceUserFile(fs, P, NIEUW, null, out);
+    eq('6d staat er na het schrijven andere inhoud van dezelfde grootte, dan geen stempel', await out.later, null);
+  }
+  {
+    const written = Date.now();
+    const { fs, calls } = stampedFs(() => written);
+    const out: StampOut = {};
+    await replaceUserFile(fs, P, NIEUW, null, out);
+    const stamp = await out.later;
+    truthy('6e een stempel van het eigen schrijven telt pas een tik na de wijzigtijd', Date.now() >= written + STAMP_TICK_MS && stamp?.settled === true);
+    eq('6e na het schrijven geen stat, na de tik één stempel en dan de inhoud', calls.filter(c => c.startsWith('stamp ')).length, 1);
+  }
+  {
+    const { fs } = stampedFs(() => Date.now());
+    const out: StampOut = {};
+    await replaceUserFile(fs, P, NIEUW, null, out);
+    eq('6f krijgt het doel binnen de tik steeds een nieuwe wijzigtijd, dan geen stempel', await out.later, null);
+  }
+  {
+    const now = Date.now(), old = now - STAMP_TICK_MS - 1;
+    eq('6g een stempel met een wijzigtijd binnen één tik is niet vast, een oudere wel (pad en handle)', [
+      pathStamp({ size: 1, mtime: new Date(now) })?.settled, pathStamp({ size: 1, mtime: new Date(old) })?.settled,
+      handleStamp(new File(['x'], 'x', { lastModified: now })).settled, handleStamp(new File(['x'], 'x', { lastModified: old })).settled,
+    ], [false, true, false, true]);
+    const young = pathStamp({ size: 1, mtime: new Date(now) }), settled = pathStamp({ size: 1, mtime: new Date(old) });
+    const print = (): TargetFingerprint => ({ sha256: 'a'.repeat(64), byteLength: 1, origin: 'written' });
+    const youngPrint = print(), settledPrint = print();
+    fingerprintSeenOn(youngPrint, young);
+    fingerprintSeenOn(settledPrint, settled);
+    eq('6g alleen een vaste stempel hoort daarna bij de vingerafdruk', [fingerprintStillOn(youngPrint, young), fingerprintStillOn(settledPrint, settled)], [false, true]);
+  }
+  {
+    const root = mkdtempSync(join(tmpdir(), 'ops-user-stamp-'));
+    const ipc = installNodeFileIpc();
+    try {
+      const path = join(root, 'plan.ifc'), text = 'EIGEN VERSIE';
+      writeFileSync(path, 'OUD');
+      const own: StampOut = {};
+      eq('6h het echte pad: schrijven lukt', await writeUserFileTauri(path, text, null, own), true);
+      const stamp = await own.later;
+      eq('6h het echte pad: een tik later bevestigt de inhoud de stempel', [stamp?.settled, stamp?.size], [true, text.length]);
+      const other: StampOut = {};
+      await writeUserFileTauri(path, text, null, other);
+      writeFileSync(path, text.toLowerCase());
+      eq('6h het echte pad: schrijft een ander direct daarna even groot, dan geen stempel', await other.later, null);
+    } finally { ipc.dispose(); rmSync(root, { recursive: true, force: true }); }
   }
 
   // 7. ECHTE filesystemgevallen voor CI, door de echte Tauri-JS-adapter voor zowel tekst als bytes.

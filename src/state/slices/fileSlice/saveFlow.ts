@@ -673,7 +673,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           if (refuseChangedDocumentWrite(state, write)) return false;
           const last = lastWriteCheck(state, write);
           const hashing = bomData ? bomHashing ?? writtenFingerprint(state.ui.featureFlags, format, write, bomData) : writtenFingerprint(state.ui.featureFlags, format, write);
-          const placed: StampOut | null = hashing ? { placed: null } : null;
+          const placed: StampOut | null = hashing ? {} : null;
           const saved = write.prepared
             ? await saveNewBytesToRef(ref, write.prepared.bytes, last.refuse)
             : await saveToRef(ref, bomData ?? writerData(write), last.refuse, ref.kind === 'handle', placed);

@@ -517,7 +517,7 @@ export function createFileAutoSaveController(deps: {
       if (contentReplaced()) return 'stale';
       const hashing = bomData ? bomHashing ?? writtenFingerprint(ui.featureFlags, format, output, bomData) : writtenFingerprint(ui.featureFlags, format, output);
       let written: Awaited<ReturnType<typeof saveToRefWithoutPrompt>>;
-      const placed: StampOut | null = hashing ? { placed: null } : null;
+      const placed: StampOut | null = hashing ? {} : null;
       try {
         written = await saveToRefWithoutPrompt(candidate.ref!, bomData ?? output.bytes ?? output.content, contentReplaced, placed);
       } catch (error) {

@@ -29,6 +29,7 @@ import { installDeterminism } from './ifcPariteitKern';
 import { InProcessWorker } from './inProcessSaveWorker';
 import { checkVoltooid } from './checkKit';
 import { settledAfterOpen } from './scanNaOpenen';
+import { STAMP_TICK_MS, writtenStampsSettled } from '@/services/fileAccess/fileStamps';
 
 installDeterminism();
 await loadStore();
@@ -1310,6 +1311,7 @@ async function plainOwnTarget(route: TargetRoute, name: string) {
         utimesSync(path, new Date(), new Date(before + 1000));
       },
       remove: () => rmSync(path),
+      aged: () => utimesSync(path, new Date(), new Date(Date.now() - 10 * STAMP_TICK_MS)),
       now: () => onDisk(path),
       fullScans: opens,
       contentReads: () => opens() + ipc.calls.slice(scansBefore).filter(call => call.command === 'plugin:fs|read_file' && call.path === path).length,
@@ -1329,6 +1331,7 @@ async function plainOwnTarget(route: TargetRoute, name: string) {
     store, dispose: () => { File.prototype.stream = stream; File.prototype.arrayBuffer = arrayBuffer; onHandleWrite = null; },
     put: (data: Uint8Array) => { handleFiles.set(handle.name, data); },
     remove: () => { handleFiles.delete(handle.name); },
+    aged: () => {},
     now: () => onHandle(handle),
     fullScans: () => streams,
     contentReads: () => streams + buffers,
@@ -1375,12 +1378,13 @@ for (const route of ['pad', 'handle'] as const) {
     });
   }
 
-  await check(`vlaggen aan, gewone planning via het eigen ${route}: na Ctrl+S kent de vingerafdruk de stempel van het geschreven bestand; de volgende Ctrl+S leest het doel niet, een wijziging van buitenaf weigert nog steeds`, async () => {
+  await check(`vlaggen aan, gewone planning via het eigen ${route}: na Ctrl+S kent de vingerafdruk een tik later de stempel van het geschreven bestand; de volgende Ctrl+S leest het doel dan niet, een wijziging van buitenaf weigert nog steeds`, async () => {
     const own = await plainOwnTarget(route, 'tweede-opslag-zonder-lezen');
     try {
       edit(own.store);
       assert.equal(await ctrlS(own.store), true);
-      await settled();
+      own.aged();
+      await writtenStampsSettled();
       const before = own.contentReads();
       own.beforeNextWrite();
       edit(own.store);
@@ -1424,14 +1428,15 @@ for (const route of ['pad', 'handle'] as const) {
     });
   }
 
-  await check(`vlaggen aan, gewone planning via het eigen ${route}: na Automatisch opslaan leest de volgende ronde het doel niet`, async () => {
+  await check(`vlaggen aan, gewone planning via het eigen ${route}: na Automatisch opslaan leest de volgende ronde een tik later het doel niet`, async () => {
     const own = await plainOwnTarget(route, 'auto-tweede-ronde');
     try {
       own.store.getState().setAutoSaveToFile(true);
       const controller = createFileAutoSaveController({ getState: own.store.getState, enabled: () => true });
       edit(own.store);
       await controller.flush();
-      await settled();
+      own.aged();
+      await writtenStampsSettled();
       const before = own.contentReads();
       own.beforeNextWrite();
       edit(own.store);

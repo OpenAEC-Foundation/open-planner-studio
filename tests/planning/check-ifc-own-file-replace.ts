@@ -35,6 +35,7 @@ import {
 import { readOpenedTauriPath } from '@/services/fileAccess/tauriBackend';
 import { tauriOpenIO } from '@/services/fileAccess/tauriOpenPath';
 import { userFileTempPath } from '@/services/fileAccess/atomicWrite';
+import { forgetWrittenStampsForTests } from '@/services/fileAccess/fileStamps';
 import { readsAsBytes, type ExportFormat } from '@/services/formatRegistry';
 import type { ExportResult } from '@/state/slices/fileSlice';
 import { readBytesFromRef } from '@/services/fileAccess';
@@ -1464,18 +1465,16 @@ await check('Ctrl+S met de flag uit (na het openen uitgezet): dezelfde weigering
 });
 
 const plain = new Uint8Array(readFileSync(join(root, 'public/examples/03-kantoorgebouw-zuidas.ifc')));
-const PLAIN_SAVE_CALLS: Record<'aan, onbekend' | 'aan, na openen' | 'aan, zelf geschreven' | 'uit', string[]> = {
+const PLAIN_SAVE_CALLS: Record<'aan, onbekend' | 'aan, zelf geschreven' | 'uit', string[]> = {
   'aan, onbekend': ['plugin:fs|open <map>/model.ifc', 'plugin:fs|read ', 'plugin:fs|read ', 'plugin:fs|seek ', 'plugin:fs|read ',
     'plugin:fs|read ', 'plugin:resources|close ',
-    'plugin:fs|lstat <map>/model.ifc', 'plugin:fs|write_text_file <map>/save-<id>.ops-save.tmp', 'plugin:fs|stat <map>/save-<id>.ops-save.tmp', 'plugin:fs|rename '],
-  'aan, na openen': ['plugin:fs|stat <map>/model.ifc', 'plugin:fs|read_file <map>/model.ifc',
-    'plugin:fs|lstat <map>/model.ifc', 'plugin:fs|write_text_file <map>/save-<id>.ops-save.tmp', 'plugin:fs|stat <map>/save-<id>.ops-save.tmp', 'plugin:fs|rename '],
-  'aan, zelf geschreven': ['plugin:fs|stat <map>/model.ifc',
-    'plugin:fs|lstat <map>/model.ifc', 'plugin:fs|write_text_file <map>/save-<id>.ops-save.tmp', 'plugin:fs|stat <map>/save-<id>.ops-save.tmp', 'plugin:fs|rename '],
+    'plugin:fs|lstat <map>/model.ifc', 'plugin:fs|write_text_file <map>/save-<id>.ops-save.tmp', 'plugin:fs|rename '],
+  'aan, zelf geschreven': ['plugin:fs|stat <map>/model.ifc', 'plugin:fs|read_file <map>/model.ifc',
+    'plugin:fs|lstat <map>/model.ifc', 'plugin:fs|write_text_file <map>/save-<id>.ops-save.tmp', 'plugin:fs|rename '],
   uit: ['plugin:fs|lstat <map>/model.ifc', 'plugin:fs|write_text_file <map>/save-<id>.ops-save.tmp', 'plugin:fs|rename '],
 };
 for (const flag of [true, false]) {
-  await check(`Ctrl+S zonder gebouwmodel, flag ${flag ? 'aan: na openen alleen de toets van de bekende versie, op een zelf geschreven versie alleen de stempel, vlak vóór het schrijven; zonder bekende versie de route van main (de doelscan)' : 'uit: dezelfde route en dezelfde aanroepen aan de bestandsrand als main'}`, async () => {
+  await check(`Ctrl+S zonder gebouwmodel, flag ${flag ? 'aan: na openen en op een zelf geschreven versie alleen de toets van de bekende versie, vlak vóór het schrijven; zonder bekende versie de route van main (de doelscan)' : 'uit: dezelfde route en dezelfde aanroepen aan de bestandsrand als main'}`, async () => {
     const dir = join(work, `geval-${++cases}`);
     mkdirSync(dir);
     const path = join(dir, 'model.ifc');
@@ -1492,7 +1491,8 @@ for (const flag of [true, false]) {
     const from = ipc.calls.length;
     await store.getState().saveFile();
     const seen = ipc.calls.slice(from).map(call => `${call.command} ${(call.path ?? '').replace(dir, '<map>').replace(/save-[0-9a-z]+\./, 'save-<id>.')}`);
-    assert.deepEqual(seen, PLAIN_SAVE_CALLS[flag ? 'aan, na openen' : 'uit'], JSON.stringify(seen));
+    assert.deepEqual(seen, PLAIN_SAVE_CALLS[flag ? 'aan, zelf geschreven' : 'uit'], JSON.stringify(seen));
+    forgetWrittenStampsForTests();
     assert.deepEqual(store.getState().ui.notifications.filter(n => n.severity === 'error').map(n => n.messageKey), []);
     assert.equal(store.getState().isDirty, false);
     assert(readFileSync(path).toString('latin1').includes('Gewone opslag'));
@@ -1506,6 +1506,7 @@ for (const flag of [true, false]) {
     assert(readFileSync(path).toString('latin1').includes('Gewone opslag zonder bekende versie'));
     assert.equal(store.getState().knownTargetFingerprint?.origin ?? null, flag ? 'written' : null);
     const id = store.getState().activeDocumentId;
+    forgetWrittenStampsForTests();
     store.getState().updateTask(task.id, { name: 'Gewone opslag in de sluitvraag' });
     let closed = false;
     const fromClose = ipc.calls.length;

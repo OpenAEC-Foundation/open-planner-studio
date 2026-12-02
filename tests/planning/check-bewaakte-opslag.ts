@@ -752,7 +752,7 @@ const wallOfSameSize = (data: Uint8Array): Uint8Array => {
   return changed;
 };
 
-await check('2203 A: staat op het eigen pad of de eigen handle de versie die het tabblad zelf schreef, dan lezen Ctrl+S en de ronde het doel niet: de stempel van het geschreven bestand volstaat', async () => {
+await check('2203 A: staat op het eigen pad of de eigen handle de versie die het tabblad zelf schreef, dan leest Ctrl+S en de ronde het pad één keer (een stempel van het eigen schrijven telt pas een tik later) en de handle met een oude wijzigtijd niet: de bevestigde stempel volstaat', async () => {
   const ipc = desktop(), path = fileAt('eigen-versie.ifc', plainBytes());
   try {
     const { store } = await openAt({ kind: 'path', path }, plainBytes());
@@ -764,7 +764,7 @@ await check('2203 A: staat op het eigen pad of de eigen handle de versie die het
       const saved = edit(store);
       if (route === 'Ctrl+S') assert.equal(await ctrlS(store), true);
       else await autoSave(store).flush();
-      assert.equal(ipc.bytesRead() - read, 0, `${route}: geen lezing van het doel (${size} bytes)`);
+      assert.equal(ipc.bytesRead() - read, size, `${route}: precies één lezing van het doel`);
       assert(holds(path, saved), route);
       assert.equal(origin(store), 'written', route);
     }

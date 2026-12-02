@@ -15,6 +15,7 @@
 //   5. fixronde 2 (review van #864, ronde 2): de app leest het gekozen bestaande doel zelf. Een IFC met een gebouwmodel
 //      krijgt geen planning eroverheen: na herstel ook een gewijzigde modelversie (Sol: één ander byte, een extra
 //      commentaarregel), een modelbestand dat niet open is, en bij AutoSave (twee documenten, één doel: model intact, A
+import { writtenStampsSettled } from '@/services/fileAccess/fileStamps';
 //      gewijzigd, precies één melding, geen nieuwe poging). Een bestaand CSV, een eigen IFC en een doel dat de app niet
 //      kan lezen, mogen. Per route (handle, Tauri-pad via plugin-fs `read`, site) en voor de dev-bridge; met de flag uit
 //      geen inhoudscontrole;
@@ -1075,10 +1076,14 @@ async function main(): Promise<void> {
       dialogAnswer = exportPath;
       const firstExportAt = ipc.calls.length;
       await S().exportAs('ifc');
-      const exportCalls = ipc.calls.slice(firstExportAt);
+      const placedAt = ipc.calls.length, exportCalls = ipc.calls.slice(firstExportAt);
       const renameAt = exportCalls.findIndex(c => c.command === 'plugin:fs|rename');
-      eq('stempel, Tauri: de stempel van de export komt van het eigen hulpbestand vlak vóór de plaatsing',
-        [exportCalls[renameAt - 1]?.command, exportCalls[renameAt - 1]?.path?.endsWith('.ops-save.tmp')], ['plugin:fs|stat', true]);
+      eq('stempel, Tauri: de export vraagt geen stempel van het eigen hulpbestand en direct na de plaatsing geen stempel van het doel',
+        [renameAt >= 0, exportCalls.filter((c, i) => c.command === 'plugin:fs|stat' && (c.path?.endsWith('.ops-save.tmp') || (i > renameAt && c.path === exportPath))).length], [true, 0]);
+      utimesSync(exportPath, new Date(Date.UTC(2026, 0, 4)), new Date(Date.UTC(2026, 0, 4)));
+      await writtenStampsSettled();
+      eq('stempel, Tauri: een tik na de export bevestigt een stat en een lezing van het doel de stempel',
+        ipc.calls.slice(placedAt).filter(c => c.path === exportPath).map(c => c.command), ['plugin:fs|stat', 'plugin:fs|read_file']);
       from = ipc.bytesRead();
       S().addTask({ name: 'Werk voor de tweede export' });
       const second = await S().exportAs('ifc');
