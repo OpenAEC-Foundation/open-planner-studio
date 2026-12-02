@@ -308,12 +308,14 @@ async function editRelation(page, dataset, timeout) {
     if (!(await proof.jsonValue()).ready) throw new Error('O0 gaf geen bronbewijs');
   }
   const taskId = 'bm-leaf-0';
-  const { relation, ancestors, relationCount } = await page.evaluate(id => {
+  const { relation, ancestors, relationCount, successorLabel } = await page.evaluate(id => {
     const { tasks, sequences } = window.__OPS__.store.getState();
     const byId = new Map(tasks.map(task => [task.id, task]));
     const ancestors = [];
     for (let task = byId.get(byId.get(id)?.parentId); task; task = byId.get(task.parentId)) ancestors.unshift(task.id);
-    return { relation: sequences.find(sequence => sequence.predecessorId === id), ancestors, relationCount: sequences.length };
+    const relation = sequences.find(sequence => sequence.predecessorId === id);
+    const successor = relation && byId.get(relation.successorId);
+    return { relation, ancestors, relationCount: sequences.length, successorLabel: successor?.wbsCode || successor?.name };
   }, taskId);
   if (!relation) throw new Error('Geen vervolgrelatie voor de eerste meettaak');
   await selectBenchmarkTask(page, taskId, ancestors);
@@ -321,7 +323,8 @@ async function editRelation(page, dataset, timeout) {
     await page.locator('[data-ops-ribbon-tab="beeld"]').click();
     await page.locator('[data-ops-ribbon-item="properties"]').click();
   }
-  const lag = page.locator('[data-ops-sequence-id="' + relation.id + '"] .dependency-lag-field');
+  const successor = page.locator('.dependency-wbs-link[data-dependency-role="successor"]').and(page.getByText(successorLabel, { exact: true }));
+  const lag = page.locator('.dependency-item').filter({ has: successor }).locator('.dependency-lag-field');
   relation.lagDays = relation.lagDays === 2.5 ? 3.5 : 2.5;
   await lag.fill(`${relation.lagDays}d`);
   await lag.press('Enter');
