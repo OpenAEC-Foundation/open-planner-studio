@@ -27,7 +27,9 @@ export type IfcSaveWireJob =
 export type IfcSaveRequest = { readonly id: number; readonly job: IfcSaveWireJob };
 type IfcxClassifyRequest = { readonly id: number; readonly classify: Uint8Array };
 type ScanOpenRequest = { readonly id: number; readonly scanOpen: Uint8Array };
-type RenamePrepareRequest = { readonly id: number; readonly prepareRename: { readonly document: string; readonly onlyWritten?: true } & (
+type RenamePreparationMode = { readonly onlyWritten?: true; readonly onlyGuarded?: never }
+  | { readonly onlyWritten?: never; readonly onlyGuarded: true };
+type RenamePrepareRequest = { readonly id: number; readonly prepareRename: { readonly document: string } & RenamePreparationMode & (
   { readonly source: IfcSource; readonly opening?: never } | { readonly source: Omit<IfcSource, 'bytes'>; readonly opening: number }
 ) };
 type SourceIdentity = { readonly document: string; readonly sha256: string; readonly schemaName: string };
@@ -226,26 +228,28 @@ async function scanOpening({ id, scanOpen: bytes }: ScanOpenRequest, mirrors: Wo
 }
 
 async function prepareRenameSource(mirrors: WorkerMirrors, document: string, source: IfcSource,
-  opening?: WorkerMirrors['opened'], onlyWritten?: true): Promise<boolean> {
+  opening?: WorkerMirrors['opened'], mode?: RenamePreparationMode): Promise<boolean> {
   if (!source.foreign || !source.opened || source.detached) return false;
   const slot = renameSlot(mirrors, document);
   if (!opening && await precomputeSha256(source.bytes) !== source.sha256) return false;
   const { nativeRenameIndex, verifyNormalizedOwnedProjection, verifyStampedOwnedProjection } = await import('@/services/ifc/foreign/mergeNativeRename');
-  if (opening) {
-    const { index, classification } = opening;
-    const stamped = await verifyStampedOwnedProjection(source, index, classification,
-      () => mergeIdPlan(index, classification, source.stepIds, source.opened!.project.calendarId, source.bytes).plan).catch(() => undefined);
-    if (stamped) return slot.retain({ ...source, renameProof: { version: 1, sha256: source.sha256, checked: 'full' } }, stamped);
-  }
-  const native = nativeRenameIndex(source, opening?.index, opening?.native);
-  if (native) {
+  if (!mode?.onlyGuarded) {
     const calendarId = source.opened.project.calendarId;
-    const index = opening?.index ?? new StepIndex({ ...native.data, bytes: source.bytes });
-    const { plan } = mergeIdPlan(index, { classes: source.classes, selection: native.selection }, source.stepIds, calendarId, source.bytes);
-    return slot.retain({ ...source, renameProof: { version: 1, sha256: source.sha256, checked: 'full' } },
-      { ...native, projectedIds: { stepIds: source.stepIds, calendarId, plan } });
+    if (opening) {
+      const { index, classification } = opening;
+      const stamped = await verifyStampedOwnedProjection(source, index, classification,
+        () => mergeIdPlan(index, classification, source.stepIds, calendarId, source.bytes).plan).catch(() => undefined);
+      if (stamped) return slot.retain({ ...source, renameProof: { version: 1, sha256: source.sha256, checked: 'full' } }, stamped);
+    }
+    const native = nativeRenameIndex(source, opening?.index, opening?.native);
+    if (native) {
+      const index = opening?.index ?? new StepIndex({ ...native.data, bytes: source.bytes });
+      const { plan } = mergeIdPlan(index, { classes: source.classes, selection: native.selection }, source.stepIds, calendarId, source.bytes);
+      return slot.retain({ ...source, renameProof: { version: 1, sha256: source.sha256, checked: 'full' } },
+        { ...native, projectedIds: { stepIds: source.stepIds, calendarId, plan } });
+    }
   }
-  if (onlyWritten) return false;
+  if (mode?.onlyWritten) return false;
   const { renameIndex } = await import('@/services/ifc/foreign/mergeTaskNameVerification');
   let ready: RenameIndex | undefined;
   const prepared = await prepareIfcWrite(source.opened, source, undefined, undefined, {
@@ -369,7 +373,7 @@ export async function handleIfcSaveRequest(
           mergeSourceScan: { bytes, sha256, index, classification } });
       }
       const input = kept ? { ...source, bytes: kept.bytes } : source as IfcSource;
-      const renameReady = await prepareRenameSource(mirrors, document, input, kept, onlyWritten).catch(() => false);
+      const renameReady = await prepareRenameSource(mirrors, document, input, kept, request.prepareRename).catch(() => false);
       if (kept && (!onlyWritten || renameReady) && mirrors.opened === kept) mirrors.opened = undefined;
       return { response: { id: request.id, renameReady }, transfer: [] };
     }

@@ -427,7 +427,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
             ready = await t.ask({ prepareRename: { ...prepare, onlyWritten: true } }, answer, sizes);
             if (ready === false && !pending.saveWaiting) {
               pending.full = true;
-              ready = await t.ask({ prepareRename: prepare }, answer, sizes);
+              ready = await t.ask({ prepareRename: { ...prepare, onlyGuarded: true } }, answer, sizes);
             }
           } else ready = await t.ask({ prepareRename: prepare }, answer, sizes);
         }

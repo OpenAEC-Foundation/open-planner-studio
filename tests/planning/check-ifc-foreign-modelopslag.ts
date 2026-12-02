@@ -96,12 +96,12 @@ async function checkOpeningProof(file: Uint8Array, viaStamp: boolean) {
   } finally { worker.dispose(); }
 }
 
-let enteringFull!: () => void;
-const askedForFull = new Promise<void>(resolve => { enteringFull = resolve; });
+let enteringFull!: (onlyGuarded: boolean) => void;
+const askedForFull = new Promise<boolean>(resolve => { enteringFull = resolve; });
 class WaitingForFullProof extends InProcessWorker {
   override postMessage(message: unknown, options?: StructuredSerializeOptions | Transferable[]) {
     const request = message as IfcSaveWorkerRequest;
-    if ('prepareRename' in request && !request.prepareRename.onlyWritten) { enteringFull(); return; }
+    if ('prepareRename' in request && !request.prepareRename.onlyWritten) { enteringFull(request.prepareRename.onlyGuarded === true); return; }
     super.postMessage(message, options);
   }
 }
@@ -118,7 +118,7 @@ try {
   await store.getState().openOpenedFile({ name: 'model-zonder-stempel.ifc', content: '', bytes, ref: null });
   const state = store.getState(), source = state.ifcSource!;
   const ready = earlyWorker.prepareRename!(state.activeDocumentId, source);
-  await askedForFull;
+  assert.equal(await askedForFull, true, 'De volledige voorbereiding herhaalt het eerdere stempelonderzoek niet');
   const task = state.tasks.find(value => value.id === 'bm-leaf-0')!;
   state.updateTask(task.id, { name: task.name + ' vroeg' });
   const input = buildWriteIFCInput(store.getState(), 'merge');
