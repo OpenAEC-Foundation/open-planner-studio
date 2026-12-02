@@ -18,7 +18,7 @@ export type IfcOutput =
   | { readonly content?: never; readonly bytes?: never; readonly sha256?: never; readonly literalCalendarIds: readonly string[]; readonly prepared: PreparedIfcWrite };
 
 export type IfcSaveJob =
-  | { readonly kind: 'writer'; readonly input: IFCWriteInput; readonly format?: 'ifcx' }
+  | { readonly kind: 'writer'; readonly input: IFCWriteInput; readonly hashBytes?: true; readonly format?: 'ifcx' }
   | { readonly kind: 'merge'; readonly input: IFCWriteInput; readonly source: IfcSource };
 
 export type IfcOutputCompute = (job: IfcSaveJob, stop?: AbortSignal, document?: string) => Promise<IfcOutput>;
@@ -41,12 +41,16 @@ export async function computeIfcOutputHere(job: IfcSaveJob): Promise<IfcOutput> 
 type WrittenFingerprint = TargetFingerprint | Promise<TargetFingerprint> | null;
 type FeatureFlags = Parameters<typeof ifcForeignContentEnabled>[0];
 
-export function documentSaveCompute(worker: IfcOutputCompute | undefined, format: DocumentFileFormat): IfcOutputCompute {
+export function documentSaveCompute(
+  worker: IfcOutputCompute | undefined, format: DocumentFileFormat, hashBytes = false,
+): IfcOutputCompute {
+  const hash = hashBytes ? { hashBytes: true } as const : {};
   if (format === 'ifcx') {
     if (!worker) return () => Promise.reject(new IfcSaveWorkerError('not-started', 'IFCX rekent alleen in de opslagworker.'));
-    return (job, stop) => worker(job.kind === 'writer' ? { ...job, format } : job, stop);
+    return (job, stop) => worker(job.kind === 'writer' ? { ...job, ...hash, format } : job, stop);
   }
-  return worker ?? computeIfcOutputHere;
+  if (!worker || !hashBytes) return worker ?? computeIfcOutputHere;
+  return (job, stop) => worker(job.kind === 'writer' ? { ...job, ...hash } : job, stop);
 }
 
 export function writtenFingerprint(
@@ -90,7 +94,7 @@ export function prepareDocumentWrite(
 ): Promise<IfcOutput> {
   const references = format === 'ifcx' ? state.ifcxReferences : null;
   return prepareIfcOutput(state, references ? { ...input, ...references } : input, planOnly,
-    documentSaveCompute(worker, format));
+    documentSaveCompute(worker, format, versionGuarded(state.ui.featureFlags, format)));
 }
 
 export function planOnlyQuestionApplies(

@@ -442,6 +442,17 @@ export function precomputeSha256(input: Uint8Array): Promise<string> {
   return digest;
 }
 
+export function adoptSha256(input: Uint8Array, digest: Promise<string | null>): void {
+  if (knownDigests.has(input) || pendingDigests.has(input)) return;
+  const adopted = digest.then(hex => {
+    if (hex === null) return computeSha256(input);
+    knownDigests.set(input, { hex, byteLength: input.byteLength });
+    pendingDigests.delete(input);
+    return hex;
+  });
+  pendingDigests.set(input, { digest: adopted, byteLength: input.byteLength });
+}
+
 async function computeSha256(input: Uint8Array): Promise<string> {
   let hex: string | undefined;
   const subtle = (globalThis as { crypto?: { subtle?: SubtleCrypto } }).crypto?.subtle;

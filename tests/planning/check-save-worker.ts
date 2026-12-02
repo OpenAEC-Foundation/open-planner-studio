@@ -666,6 +666,26 @@ await check('de bron gaat als kopie heen: de buffers op de hoofdthread blijven b
   client.dispose();
 });
 
+await check('met hashBytes hasht de worker de geschreven bytes na zijn antwoord; de hoofdthread neemt die hash over en hasht zelf niet', async () => {
+  const { precomputeSha256 } = await import('@/services/xerSourceArchive');
+  const port = new InProcessWorker('auto');
+  const client = createIfcSaveWorker({ createWorker: () => port });
+  const subtle = globalThis.crypto.subtle, digest = subtle.digest.bind(subtle);
+  const hashed: number[] = [];
+  const spy = mock.method(subtle, 'digest', (algorithm: AlgorithmIdentifier, data: BufferSource) => {
+    hashed.push(data.byteLength);
+    return digest(algorithm, data);
+  });
+  try {
+    const output = await client.compute({ ...writerJob, hashBytes: true });
+    const bytes = output.bytes!;
+    assert.equal(await precomputeSha256(bytes), sha(bytes), 'de overgenomen hash klopt');
+    assert.equal(hashed.filter(n => n === bytes.byteLength).length, 1, 'één hash van deze bytes, in de worker');
+    const plain = await client.compute(writerJob);
+    assert.equal(hashed.filter(n => n === plain.bytes!.byteLength).length, 1, 'zonder hashBytes hasht de worker niet');
+  } finally { spy.mock.restore(); client.dispose(); }
+});
+
 await check('de rekentijd groeit mee met de bron', () => {
   assert.equal(ifcSaveTimeoutMs(writerJob), 60_000);
   const big = { ...mergeJob, source: { ...mergeJob.source, bytes: new Uint8Array(0) } };
