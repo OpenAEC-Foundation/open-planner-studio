@@ -441,7 +441,9 @@ export function createTaskGridAdapter(
         ? value
         : descriptor.valueKind === 'technical' ? descriptor.copy(task, context) : text);
     const booleanLabels = domain.booleanLabels;
-    const copyText = domain.dateNotation
+    let copyText: string | undefined;
+    let editText: string | undefined;
+    const copy = () => copyText ??= domain.dateNotation
       ? copyGridEditorValue(descriptor, task, context, domain.dateNotation, booleanLabels)
       : typeof value === 'boolean' && booleanLabels
         ? booleanLabels[value ? 'true' : 'false']
@@ -449,13 +451,15 @@ export function createTaskGridAdapter(
     return {
       text,
       value,
-      copyText,
-      editText: descriptor.editText?.(task, context)
-        ?? (descriptor.editorKind === 'boolean'
-          ? value === true ? 'true' : value === false ? 'false' : ''
-          : domain.dateNotation
-            ? copyGridEditorValue(descriptor, task, context, domain.dateNotation, booleanLabels)
-            : descriptor.copy(task, context)),
+      get copyText() { return copy(); },
+      get editText() {
+        return editText ??= descriptor.editText?.(task, context)
+          ?? (descriptor.editorKind === 'boolean'
+            ? value === true ? 'true' : value === false ? 'false' : ''
+            : domain.dateNotation
+              ? copy()
+              : descriptor.copy(task, context));
+      },
       readOnly,
       readOnlyReason: readOnlyRefusal && !readOnlyRefusal.ok ? readOnlyRefusal.errors[0]?.messageKey : undefined,
       stale: stale || undefined,
