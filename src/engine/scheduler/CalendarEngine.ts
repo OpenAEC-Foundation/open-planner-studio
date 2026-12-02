@@ -185,6 +185,17 @@ export class CalendarEngine {
     return this.bounded.length > 0;
   }
 
+  hasRecurringWorkInBothDirections(): boolean {
+    if (!this.hasBoundedWorkingTimes()) return this.workDaysPerWeek > 0;
+    if (ALL_WEEKDAYS.some(day => this.calendar.workTime!.byWeekday[day]?.some(band => band.end > band.start))) {
+      return true;
+    }
+    const recurring = this.bounded.filter(rule => rule.weekdays.length > 0
+      && rule.bands.some(band => band.end > band.start));
+    return recurring.some(rule => rule.firstDay === -Infinity)
+      && recurring.some(rule => rule.lastDay === Infinity);
+  }
+
   isWorkDay(date: Date): boolean {
     if (this.bounded.length > 0) {
       const time = date.getTime();

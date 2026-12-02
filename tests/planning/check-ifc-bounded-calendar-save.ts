@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { solveInputFor } from '@/engine/scheduler/solveInput';
+import { builtInProfile } from '@/engine/scheduler/conventions/registry';
 import { cloneTasksForSolve, solveProject } from '@/engine/scheduler/solveProject';
 import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 import { createDefaultProject } from '@/state/defaults';
@@ -26,8 +27,8 @@ import { checkVoltooid } from './checkKit';
 
 function checkFiniteScheduleBounds(): void {
   const defaultCalendar = { ...createDefaultCalendar(), holidays: [] };
-  const shift = (date: string) => ({
-    name: 'Werkzaterdag', startDate: date, endDate: date, recurrence: 'DAILY' as const, bands: [{ start: 480, end: 720 }],
+  const shift = (date: string, end = 720) => ({
+    name: 'Werkzaterdag', startDate: date, endDate: date, recurrence: 'DAILY' as const, bands: [{ start: 480, end }],
   });
   const finite = {
     ...defaultCalendar, id: 'kalender-met-een-werkzaterdag', workDays: [], boundedWorkingTimes: [shift('2026-06-13')],
@@ -69,9 +70,16 @@ function checkFiniteScheduleBounds(): void {
     ...successor, id: 'onafhankelijke-taak', constraint: { type: 'SNET', date: '2026-06-22T08:00' },
     time: createDefaultTaskTime('2026-06-22T08:00', 2, 'hours', defaultCalendar),
   };
-  const constrained = (constraint: NonNullable<Task['constraint']>, calendar = finite, hours = 2) => solveProject(solveInputFor(
-    project, cloneTasksForSolve([{
-      ...predecessor, constraint, time: createDefaultTaskTime('2026-06-13T08:00', hours, 'hours', calendar),
+  const constrained = (
+    constraint: NonNullable<Task['constraint']>, calendar = finite, duration = 2, unit: 'hours' | 'days' = 'hours',
+    constraint2?: Task['constraint'], alapFromSuccessors = false,
+  ) => solveProject(solveInputFor(
+    unit === 'days' ? {
+      ...project, schedulingOptions: { totalFloatMode: 'start' },
+      schedulingProfile: { ...builtInProfile('ops'), overrides: { p6AlapPositionedFromSuccessors: alapFromSuccessors } },
+    } : project,
+    cloneTasksForSolve([{
+      ...predecessor, constraint, constraint2, time: createDefaultTaskTime('2026-06-13T08:00', duration, unit, calendar),
     }, independent]), [], defaultCalendar, [calendar],
   ));
   verify('Startgrens tussen twee diensten', () => {
@@ -111,6 +119,46 @@ function checkFiniteScheduleBounds(): void {
     assert.equal(result.tasks.get(predecessor.id)?.earlyStart, '2026-06-13T10:01');
     assert.equal(result.tasks.get(predecessor.id)?.earlyFinish, '2026-06-20T08:01');
   });
+  const shortThenLong = {
+    ...finite, boundedWorkingTimes: [shift('2026-06-13'), shift('2026-06-20', 960)],
+  };
+  const longThenShort = {
+    ...finite, boundedWorkingTimes: [shift('2026-06-13', 960), shift('2026-06-20')],
+    workTime: { byWeekday: { 1: [], 2: [], 3: [], 4: [], 5: [], 6: [], 7: [] } },
+  };
+  verify('Eindvloer rondt niet terug van de lange naar de korte dienst', () => {
+    const result = constrained({ type: 'FNET', date: '2026-06-15T12:00' }, shortThenLong, 1, 'days');
+    assert.equal(result.error, undefined);
+    assert.equal(result.tasks.get(predecessor.id)?.earlyStart, '2026-06-13T08:01');
+    assert.equal(result.tasks.get(predecessor.id)?.earlyFinish, '2026-06-20T08:02');
+  });
+  verify('Startgrens houdt de gekozen start vóór de werkonderbreking', () => {
+    const result = constrained({ type: 'SNLT', date: '2026-06-15T12:00' }, longThenShort, 1, 'days');
+    assert.equal(result.error, undefined);
+    assert.equal(result.tasks.get(predecessor.id)?.lateStart, '2026-06-13T15:59');
+    assert.equal(result.tasks.get(predecessor.id)?.lateFinish, '2026-06-20T12:00');
+    assert.equal(result.tasks.get(predecessor.id)?.totalFloatMinutes, 479);
+  });
+  verify('Bij de startgrens blijft een strengere eindgrens gelden', () => {
+    const result = constrained({ type: 'SNLT', date: '2026-06-15T12:00' }, longThenShort, 1, 'days',
+      { type: 'FNLT', date: '2026-06-20T11:00' });
+    assert.equal(result.error, undefined);
+    assert.equal(result.tasks.get(predecessor.id)?.lateStart, '2026-06-13T14:00');
+    assert.equal(result.tasks.get(predecessor.id)?.lateFinish, '2026-06-20T11:00');
+    assert.equal(result.tasks.get(predecessor.id)?.totalFloatMinutes, 360);
+  });
+  for (const alapFromSuccessors of [false, true]) {
+    verify(`ALAP behoudt de gekozen start aan de startgrens (C14=${alapFromSuccessors})`, () => {
+      const result = constrained({ type: 'ALAP' }, longThenShort, 1, 'days',
+        { type: 'SNLT', date: '2026-06-15T12:00' }, alapFromSuccessors);
+      const placement = result.tasks.get(predecessor.id);
+      assert.equal(result.error, undefined);
+      assert.equal(placement?.earlyStart, '2026-06-13T15:59');
+      assert.equal(placement?.lateStart, placement?.earlyStart);
+      assert.equal(placement?.earlyFinish, '2026-06-20T12:00');
+      assert.equal(placement?.lateFinish, placement?.earlyFinish);
+    });
+  }
   assert.deepEqual(failures, [], 'kalendergrenzen van de CPM-planning');
 }
 
