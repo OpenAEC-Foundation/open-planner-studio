@@ -979,6 +979,46 @@ async function main(): Promise<void> {
       [latest.sourceVersion, S().ui.externalSourceUpdates.map(update => update.version)], ['3', ['4']]);
   }
 
+  for (const missingInLaterVersion of [false, true]) {
+    const { store, S, a, b } = plan();
+    const oldAnchor = '2027-03-05T16:00';
+    const newAnchor = '2027-03-08T16:00';
+    S().updateTask(b, { externalLinks: [link('second-source', COPY, oldAnchor, 'v1')] });
+    let version = 'v2';
+    let entered = () => {};
+    let release = () => {};
+    const waiting = new Promise<void>(resolve => { entered = resolve; });
+    const blocked = new Promise<void>(resolve => { release = resolve; });
+    store.setState({
+      externalSourceVersion: async path => path === PATH ? version : 'v1',
+      parseExternalSource: async filePath => {
+        if (filePath === COPY) { entered(); await blocked; }
+        return {
+          projectId: 'installateur', projectName: 'Installateur', filePath,
+          version: filePath === PATH ? version : 'v1',
+          tasks: filePath === COPY ? [sourceTask(oldAnchor)]
+            : version === 'v3' && missingInLaterVersion ? [] : [sourceTask(newAnchor)],
+        };
+      },
+    });
+    const manual = S().refreshAllExternalAnchors();
+    await waiting;
+    version = 'v3';
+    await S().checkExternalSources();
+    const noticeVersions = () => S().ui.externalSourceUpdates.map(update => [update.key, update.version, update.changedLinks]);
+    eq('Ronde 3: de controle meldt v3 terwijl Alles verversen op de tweede bron wacht', noticeVersions(), [[PATH, 'v3', 1]]);
+    S().setUI({ externalSourceReview: PATH });
+    release();
+    await manual;
+    const current = S().tasks.find(task => task.id === a)!.externalLinks![0];
+    eq('Ronde 3: Alles verversen publiceert het gelezen anker van v2',
+      [current.anchorDate, current.sourceVersion, current.sourceMissing], [newAnchor, 'v2', false]);
+    eq(missingInLaterVersion
+      ? 'Ronde 3: v3 blijft staan wanneer de brontaak ontbreekt'
+      : 'Ronde 3: v3 met hetzelfde anker wordt samen met het lege beoordelingsvenster opgeruimd',
+    [noticeVersions(), S().ui.externalSourceReview], missingInLaterVersion ? [[[PATH, 'v3', 1]], PATH] : [[], null]);
+  }
+
   {
     const { store, S, a } = plan();
     let entered = () => {};
