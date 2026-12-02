@@ -733,8 +733,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       }, { begin: editing, finish: editing, label: 'IFC toepassen' });
       if (sourceScan) {
         const documentId = get().activeDocumentId;
-        nextFrame(() => setTimeout(() => { void sourceScan.pending.settle(); }, 0));
-        whenIdle(() => { void get().ifcSourceOf(documentId); });
+        nextFrame(() => setTimeout(() => { void get().ifcSourceOf(documentId); }, 0));
       }
       if (parsed.ownIfcxPlanBytes && parsed.ifcxRead && !editing && opts.linkedOpen && !payload.minuteModelPending && !activation.signals.refreshed) {
         const opened = get();

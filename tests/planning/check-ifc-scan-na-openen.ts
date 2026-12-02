@@ -138,6 +138,24 @@ const rename = (store: Store, name: string) => store.getState().updateTask(first
 }
 
 {
+  const g2 = globalThis as { requestIdleCallback?: unknown };
+  const idle = g2.requestIdleCallback;
+  g2.requestIdleCallback = () => 0;
+  try {
+    const { store } = await opened(FOREIGN);
+    await tick();
+    await tick();
+    await releaseScans();
+    for (let turn = 0; turn < 20 && sourceScanPending(store.getState()); turn++) await tick();
+    const s = store.getState();
+    check('de bron landt zodra de scan klaar is, ook als de browser geen rustmoment krijgt',
+      !sourceScanPending(s) && hasForeignContent(s.ifcSource), `wachtend ${sourceScanPending(s)}`);
+  } finally {
+    g2.requestIdleCallback = idle;
+  }
+}
+
+{
   const { store, handle } = await opened(FOREIGN);
   const tracker = new RecoveryDeltaTracker();
   const unregister = registerRecoveryFlush(async () => {
