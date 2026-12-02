@@ -5,6 +5,7 @@ import { replaceRefsOutsideText } from './lossCheck';
 import { applyTaskStructure, type TaskStructureEdit } from './mergeEditIntent';
 import { sameNativeLine } from './mergeNativeRename';
 import { reorderNativeTaskRows } from './mergeTaskReorder';
+import { projectSparseTaskStructure } from './mergeTaskSparseProjection';
 import { renameSourceIndex, type RenameIndex } from './mergeTaskNameVerification';
 import { mergeIdPlan, writerStepIds } from './mergeWriter';
 import { stepIndexForPlacement, type StepPlacement } from './mergeStepLayout';
@@ -142,7 +143,8 @@ export async function writeVerifiedTaskStructure(source: IfcSource, cached: Rena
       high: recovery.nextId - 1, stepIds: source.stepIds, emitted: layout.emitted,
       taskProperties: cached.taskProperties, taskSpans: reorder.taskSpans,
     }
-    : projectTaskStructure(source, cached, layout, original, input, cached.taskProperties, writtenAt);
+    : projectSparseTaskStructure(source, cached, original, before, input, edit, writtenAt)
+      ?? projectTaskStructure(source, cached, layout, original, input, cached.taskProperties, writtenAt);
   return projection && placeVerifiedOwnedRows(source, cached, original, input, projection, 'task-structure', !!reorder);
 }
 

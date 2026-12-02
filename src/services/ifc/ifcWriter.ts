@@ -311,6 +311,22 @@ export interface IfcTaskPropertyRecord {
 
 export type IfcTaskProperties = ReadonlyMap<string, readonly IfcTaskPropertyRecord[]>;
 
+export function writeNewIfcTaskRows(input: WriteIFCInput, tasks: Task[], literalCalendarIds: readonly string[], owner: number, firstId: number) {
+  const view = minuteModelWriteView({ ...input, tasks, baselines: [] }, { keepLiteralCalendarIds: literalCalendarIds });
+  if (view.literalCalendarIds.size !== literalCalendarIds.length) return undefined;
+  const emitted = new Map<string, number | number[]>();
+  const ctx: WriteContext = {
+    literalCalendarIds: view.literalCalendarIds, milestonesAtDayEnd: view.atDayEnd, lines: [], nextId: firstId, idMap: new Map(),
+    emitted, guids: new Map(), usedGuids: new Set(), preservedGuids: new Map(), reservedGuids: new Set(), auxSalt: input.project.id,
+  };
+  const calendar = effectiveCalendarByTask(view.tasks, input.calendar, input.resourceCalendars ?? []);
+  const records = new Map(view.tasks.map(task => [task.id,
+    writeTask(ctx, task, owner, input.project.statusDate, effHoursPerDay(calendar.get(task.id) ?? input.calendar))]));
+  const properties = new Map<string, Map<string, readonly IfcTaskPropertyRecord[]>>();
+  emitPerTaskPsets(ctx, view.tasks, owner, records, properties);
+  return { emitted, lines: ctx.lines, properties, spans: view.tasks.map(ifcTaskSpan), high: ctx.nextId - 1 };
+}
+
 export function writeIfcProjection(input: WriteIFCInput, writtenAt: Date, merge?: WriterMergeIds): {
   header: string; lines: readonly string[]; footer: string; literalCalendarIds: readonly string[];
   idMap: ReadonlyMap<string, number>; emitted: ReadonlyMap<string, number | readonly number[]>; allocationHigh: number;
@@ -1408,10 +1424,13 @@ function writeWBSNesting(ctx: WriteContext, tasks: Task[], ownerHistId: number):
       .filter(r => r !== '#0')
       .join(',');
     if (childRefs) {
-      addLine(ctx, `nest_${task.id}`,
-        `IFCRELNESTS(${ifcStr(guidOf(ctx, 'nest_' + task.id))},#${ownerHistId},${ifcStr('WBS ' + task.name)},$,${ref(ctx, `task_${task.id}`)},( ${childRefs}))`);
+      addLine(ctx, `nest_${task.id}`, ifcTaskNestRow(guidOf(ctx, 'nest_' + task.id), ownerHistId, task.name, ref(ctx, `task_${task.id}`), childRefs));
     }
   }
+}
+
+export function ifcTaskNestRow(guid: string, owner: number, name: string, taskRef: string, childRefs: string): string {
+  return `IFCRELNESTS(${ifcStr(guid)},#${owner},${ifcStr('WBS ' + name)},$,${taskRef},( ${childRefs}))`;
 }
 
 function ifcLagValue(seq: Sequence, minutesPerDay: number, sourceDays = false): { value: string; record?: DayMeasureRecord; exactMinutes?: ExactMinutesRecord } {

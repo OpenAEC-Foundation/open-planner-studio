@@ -21,6 +21,7 @@ const { nativeRenameIndex } = await import('@/services/ifc/foreign/mergeNativeRe
 const { prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
 const { taskSaveIntent } = await import('@/services/ifc/foreign/mergeEditIntent');
 const { writeVerifiedTaskStructure } = await import('@/services/ifc/foreign/mergeTaskStructureVerification');
+const { projectSparseTaskStructure } = await import('@/services/ifc/foreign/mergeTaskSparseProjection');
 const { readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
 const { scanForeignStep } = await import('@/services/ifc/foreign/oldOwnHeader');
 const { StepIndex, stepIndexData } = await import('@/services/ifc/foreign/stepScanner');
@@ -76,6 +77,9 @@ for (const scenario of ['toevoegen', 'verwijderen', 'inspringen', 'uitspringen',
     const reordered = reorderNativeTaskRows(proven, new StepIndex({ ...cached.data, bytes }), cached,
       cached.taskStructure!, opened, input, intent.edit, new Date());
     assert.ok(reordered && reordered.moved.size > 0 && reordered.rewritten.size > 0, 'Zusterposities hebben geen volledige writerprojectie nodig.');
+  } else {
+    const sparse = projectSparseTaskStructure(proven, cached, new StepIndex({ ...cached.data, bytes }), opened, input, intent.edit, new Date());
+    assert.ok(sparse && sparse.rows.some(row => typeof row === 'number'), `Alleen de gewijzigde records uitgeven: ${scenario}`);
   }
   const fast = await writeVerifiedTaskStructure(proven, cached, intent.edit);
   assert.equal(fast?.prepared.source.renameProof?.checked, 'task-structure', scenario);
