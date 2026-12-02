@@ -306,6 +306,97 @@ test('shutdown verwijdert beide bestanden; latere aanroepen schrijven niets meer
   assertEq([...files.keys()], [], 'na afsluiten niets nieuws');
 });
 
+test('resume publiceert alleen de actuele toestand na de lopende shutdown', async () => {
+  const { fs, files } = memFs();
+  const published: { name: string; paths?: string[] }[] = [];
+  let release!: () => void;
+  let removing!: () => void;
+  const wait = new Promise<void>(resolve => { release = resolve; });
+  const removingFiles = new Promise<void>(resolve => { removing = resolve; });
+  const { writer } = makeWriter({
+    fs: {
+      ...fs,
+      async remove(name) {
+        if (name === 'open-files.json') { removing(); await wait; }
+        await fs.remove(name);
+      },
+      async rename(from, to) {
+        await fs.rename(from, to);
+        published.push(to === 'open-files.json' ? { name: to, paths: readJson(files, to).files } : { name: to });
+      },
+    },
+  });
+  await writer.bridgeStarted(3877, 'oude-bridge');
+  await writer.setOpenFiles(['/a.ifc']);
+  published.length = 0;
+  const closing = writer.shutdown();
+  await removingFiles;
+  await writer.setOpenFiles(['/b.ifc']);
+  const resumed = writer.resume();
+  const stopped = writer.bridgeStopped();
+  const updated = writer.setOpenFiles(['/c.ifc']);
+  release();
+  await closing;
+  await resumed;
+  assert(published.every(p => p.name === 'open-files.json' && p.paths?.length === 1 && p.paths[0] === '/c.ifc'),
+    'ook tijdens hervatten is geen gestopte bridge of oude lijst gepubliceerd');
+  await Promise.all([stopped, updated]);
+  assertEq(published, [{ name: 'open-files.json', paths: ['/c.ifc'] }], 'alleen de actuele lijst gepubliceerd');
+  assertEq([...files.keys()], ['open-files.json'], 'de gestopte bridge komt niet terug');
+  assertEq(readJson(files, 'open-files.json').files, ['/c.ifc'], 'het register draagt de laatste paden');
+  await writer.bridgeStarted(3888, 'nieuwe-bridge');
+  assertEq(readJson(files, 'runtime.json').port, 3888, 'een volgende start publiceert weer');
+  await writer.shutdown();
+  assertEq([...files.keys()], [], 'een nieuwe afsluitpoging ruimt beide bestanden op');
+});
+
+test('een publicatie uit de vorige afsluitronde wacht op de nieuwe toestand', async () => {
+  const { writer, ops, files } = makeWriter();
+  const started = writer.bridgeStarted(3877, 'bridge');
+  const closing = writer.shutdown();
+  const resumed = writer.resume();
+  await Promise.all([started, closing, resumed]);
+  assertEq(ops.filter(op => op.startsWith('rename ')), ['rename runtime.json.t1.tmp -> runtime.json'],
+    'alleen de publicatie na de opruimronde');
+  assertEq(readJson(files, 'runtime.json').port, 3877, 'doorlopende bridge is opnieuw vindbaar');
+});
+
+test('resume ruimt een halffabricaat op dat tijdens het schrijven achterhaald raakt', async () => {
+  for (const name of ['runtime.json', 'open-files.json']) {
+    const { fs, files, ops } = memFs();
+    let release!: () => void;
+    let closingTemp!: () => void;
+    const wait = new Promise<void>(resolve => { release = resolve; });
+    const closing = new Promise<void>(resolve => { closingTemp = resolve; });
+    let pause = false;
+    const { writer } = makeWriter({
+      fs: {
+        ...fs,
+        async createNew(path, mode) {
+          const file = await fs.createNew(path, mode);
+          if (!pause || !path.startsWith(`${name}.`)) return file;
+          pause = false;
+          return { ...file, async close() { closingTemp(); await wait; await file.close(); } };
+        },
+      },
+    });
+    if (name === 'runtime.json') await writer.bridgeStarted(3877, 'oude-bridge');
+    else await writer.setOpenFiles(['/a.ifc']);
+    await writer.shutdown();
+    ops.length = 0;
+    pause = true;
+    const resumed = writer.resume();
+    await closing;
+    const updated = name === 'runtime.json' ? writer.bridgeStopped() : writer.setOpenFiles(['/b.ifc']);
+    release();
+    await resumed;
+    assert(!ops.includes(`rename ${name}.t2.tmp -> ${name}`), `${name}: achterhaalde inhoud is nooit gepubliceerd`);
+    await updated;
+    assertEq([...files.keys()], name === 'runtime.json' ? [] : ['open-files.json'], 'geen halffabricaat of gestopte bridge');
+    if (name === 'open-files.json') assertEq(readJson(files, name).files, ['/b.ifc'], 'actuele lijst');
+  }
+});
+
 test('startup ruimt eigen halffabricaten en een runtime.json van een vorige sessie op, vreemde bestanden niet', async () => {
   const { writer, files } = makeWriter();
   files.set('runtime.json', { text: '{}', mode: 0o600 });

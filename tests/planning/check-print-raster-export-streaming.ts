@@ -58,7 +58,7 @@ class FakeCanvas {
 }
 
 const opts = {
-  paperSize: 'a4' as const,
+  paperSize: 'A4' as const,
   orientation: 'portrait' as const,
   mode: 'actual' as const,
   logicalWidth: 2_000,
