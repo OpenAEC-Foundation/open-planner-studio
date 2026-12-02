@@ -55,6 +55,7 @@ export interface RenameIndex {
     readonly foreignAt: number;
     readonly lineOffset?: number;
     readonly independentPrefix?: true;
+    readonly interrupted?: true;
     readonly emitted: ReadonlyMap<string, number | readonly number[]>;
     readonly rootGuids: ReadonlySet<string>;
   };

@@ -61,6 +61,7 @@ import { elementLinksByTask, scanElementLinks } from './elementLinks';
 import { foreignOriginAmong, OWNED_BY_TABLE, scanSourceSlots, type SourcePieceSlots } from './sourceSlots';
 import { keepsTarget, sourceEntity, sourceSlotArgs, writerReferences } from './sourceSlotWrite';
 import { assignmentOrigin } from './assignmentOrigin';
+import { assignmentPlacementIds, placeAssignmentRows } from './retainedScheduleMembership';
 import { foreignScanFrom, type ForeignScanResult } from './foreignScan';
 import { readIFCWithXerReconstruction } from '../ifcReadWithXer';
 import type { IfcSource, PreparedIfcWrite, UnusedKeysOfTask } from './ifcSource';
@@ -1949,40 +1950,10 @@ function readPlanning(source: IfcSource, index: StepIndex, cls: Classification, 
 function assignmentPlacement(input: WriteIFCInput, index: StepIndex, cls: Classification, bySource: ReadonlyMap<number, { kind: string; id: string }>,
   stepIds: Readonly<Record<string, number>>, candidate: readonly OutLine[], edits: ReadonlyMap<number, Uint8Array | null>):
   { block: readonly OutLine[]; after: Map<number, OutLine[]> } {
-  const after = new Map<number, OutLine[]>();
-  const insertAt = cls.classes.indexOf(1);
-  if (insertAt < 0 || !input.assignments?.length) return { block: candidate, after };
-  const rank = new Map<string, number>();
-  for (const a of input.assignments) if (!rank.has(a.taskId)) rank.set(a.taskId, rank.size);
-  const latestKeptByRank = new Int32Array(rank.size).fill(-1);
+  let ids: ReturnType<typeof assignmentPlacementIds> | undefined;
   const roles = relationRoles(PROCESS)!;
-  for (let c = 0; c < index.count; c++) {
-    if (!index.isEntity(c) || cls.classes[c] === 1 || index.type(c) !== PROCESS || edits.get(c) === null) continue;
-    const relating = index.refAt(c, roles.relating);
-    const task = relating >= 0 ? bySource.get(Number(index.id(relating))) : undefined;
-    const g = task?.kind === 'task' ? rank.get(task.id) : undefined;
-    if (g === undefined) continue;
-    if (index.refsAt(c, roles.related).some(m => m >= 0 && bySource.get(Number(index.id(m)))?.kind === 'res')) latestKeptByRank[g] = c;
-  }
-  let latestKept = -1;
-  for (let g = 0; g < latestKeptByRank.length; g++) {
-    const current = latestKeptByRank[g];
-    latestKeptByRank[g] = latestKept;
-    latestKept = Math.max(latestKept, current);
-  }
-  if (latestKept <= insertAt) return { block: candidate, after };
-  const taskOf = new Map<number, string>();
-  for (const [key, id] of Object.entries(stepIds)) if (key.startsWith('task:')) taskOf.set(id, key.slice(5));
-  const block: OutLine[] = [];
-  for (const line of candidate) {
-    const task = line.type === PROCESS ? taskOf.get(refOf(line.args[roles.relating])) : undefined;
-    const g = task === undefined ? undefined : rank.get(task);
-    const target = g === undefined ? -1 : latestKeptByRank[g];
-    if (target <= insertAt) { block.push(line); continue; }
-    const list = after.get(target);
-    if (list) list.push(line); else after.set(target, [line]);
-  }
-  return { block, after };
+  return placeAssignmentRows(input, index, cls.classes, id => bySource.get(id), candidate, line => line.type === PROCESS
+    ? (ids ??= assignmentPlacementIds(stepIds)).get(refOf(line.args[roles.relating]))?.id : undefined, part => edits.get(part) === null);
 }
 
 function assemble(source: IfcSource, index: StepIndex, cls: Classification, block: readonly string[],

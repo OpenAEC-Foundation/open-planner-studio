@@ -50,11 +50,23 @@ async function blockDigests(bytes: Uint8Array, block: OwnedBlock, mark: NonNulla
   ]);
 }
 
-export function stampedOwnedBlock(index: StepIndex, classes: Uint8Array): OwnedBlock | undefined {
+export function ownedPlanningLayout(index: StepIndex, classes: Uint8Array) {
   const first = classes.indexOf(1), last = classes.lastIndexOf(1);
   if (first < 0 || last >= index.count - 1) return undefined;
-  for (let part = first; part <= last; part++) if (classes[part] !== 1 || !index.isEntity(part)) return undefined;
-  return { start: index.entityStart(first), end: index.end(last), tail: index.start(index.count - 1) };
+  let interrupted = false;
+  for (let part = first; part <= last; part++) {
+    if (!index.isEntity(part)) return undefined;
+    if (classes[part] !== 1) interrupted = true;
+    else if (interrupted && index.type(part) !== 'IFCRELASSIGNSTOPROCESS') return undefined;
+  }
+  return { first, foreignAt: last + 1, ...(interrupted ? { interrupted: true as const } : {}) };
+}
+
+export function stampedOwnedBlock(index: StepIndex, classes: Uint8Array): OwnedBlock | undefined {
+  const layout = ownedPlanningLayout(index, classes);
+  if (!layout) return undefined;
+  const { first, foreignAt } = layout;
+  return { start: index.entityStart(first), end: index.end(foreignAt - 1), tail: index.start(index.count - 1) };
 }
 
 export async function matchesOwnedPlanningStamp(bytes: Uint8Array, block: OwnedBlock): Promise<boolean> {

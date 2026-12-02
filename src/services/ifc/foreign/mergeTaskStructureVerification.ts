@@ -4,6 +4,7 @@ import { hasCheckedPlanningStamp, restampCopiedPlanning } from './ownedPlanningS
 import { writeIfcProjection, type ifcTaskSpan, type IfcTaskProperties, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
 import { WORK_CONTROL_SLOT } from '../ifcWorkControlSlots';
 import { taskStatusArg } from '../ifcTaskSlots';
+import { relationRoles } from '../ifcSlotTables';
 import { classify } from './classify';
 import { foreignReferences } from './foreignReferences';
 import type { IfcSource, PreparedIfcWrite } from './ifcSource';
@@ -19,7 +20,7 @@ import { mergeProjectedIdPlan, sourceFormPlan, withStoredBaselineRowGuids, write
 import { stepIndexForPlacement, type StepPlacements } from './mergeStepLayout';
 import { referenceTargetCheck } from './mergeValidation';
 import { omitRetainedCalendarProjection } from './retainedCalendarMetadata';
-import { withRetainedPlanningMembership } from './retainedScheduleMembership';
+import { assignmentPlacementIds, placeAssignmentRows, projectedAssignmentTask, withRetainedPlanningMembership } from './retainedScheduleMembership';
 import { scanSourceSlots } from './sourceSlots';
 import { sourceFormWhereUnchanged } from './sourceForm';
 import { isKnownRootType, MAX_STEP_ID, StepIndex, stepIndexData } from './stepScanner';
@@ -65,6 +66,7 @@ export interface OwnedProjection {
   readonly taskProperties: ReadonlyMap<string, IfcTaskProperties>;
   readonly taskSpans?: readonly ReturnType<typeof ifcTaskSpan>[];
   readonly storedProjectionInput?: WriteIFCInput;
+  readonly literalCalendarIds?: readonly string[];
 }
 
 function projectTaskStructure(source: IfcSource, cached: RenameIndex, layout: NonNullable<RenameIndex['taskStructure']>,
@@ -121,8 +123,14 @@ export function projectOwnedInput(source: IfcSource, cached: RenameIndex, layout
       controls, source, input)
     : withCalendars;
   if (!writer) return undefined;
-  if (writer.literalCalendarIds.length !== cached.literalCalendarIds.length
-    || writer.literalCalendarIds.some((id, i) => id !== cached.literalCalendarIds[i])) return undefined;
+  const literalCalendarIds = writer.literalCalendarIds;
+  if (literalCalendarIds.length !== cached.literalCalendarIds.length
+    || literalCalendarIds.some((id, i) => id !== cached.literalCalendarIds[i])) {
+    const old = new Set(cached.literalCalendarIds);
+    const next = new Set(literalCalendarIds);
+    const before = source.opened;
+    if (!before || [before.calendar, ...before.resourceCalendars ?? []].some(({ id }) => old.has(id) !== next.has(id))) return undefined;
+  }
 
   let high = writer.allocationHigh;
   for (const id of source.chunkIds) if (id > high) high = id;
@@ -132,7 +140,7 @@ export function projectOwnedInput(source: IfcSource, cached: RenameIndex, layout
   for (let i = 0; i < writer.lines.length; i++) {
     const key = lineId(writer.lines[i]), id = Number(key);
     const old = original.chunkOf(key);
-    if (old >= 0 && (old < layout.first || old >= layout.foreignAt)) return undefined;
+    if (old >= 0 && (old < layout.first || old >= layout.foreignAt || source.classes[old] !== 1)) return undefined;
     if (old >= 0) {
       if (seen[old]) return undefined;
       seen[old] = 1;
@@ -182,8 +190,32 @@ export function projectOwnedInput(source: IfcSource, cached: RenameIndex, layout
     groups === keep.properties.get(key) ? groups : new Map(Array.from(groups, ([group, records]) =>
       [group, records.map(record => ({ ...record, id: remap(record.id) }))] as const))] as const))
     : writer.taskProperties;
-  return { rows, high, stepIds, emitted, taskProperties, taskSpans: writer.taskSpans,
+  const placed = layout.interrupted ? placeInterruptedPlanningRows(source, original, layout, input, stepIds, rows) : rows;
+  if (!placed) return undefined;
+  return { rows: placed, high, stepIds, emitted, taskProperties, taskSpans: writer.taskSpans, literalCalendarIds,
     ...(stored ? { storedProjectionInput: writerInput } : {}) };
+}
+
+function placeInterruptedPlanningRows(source: IfcSource, index: StepIndex, layout: NonNullable<RenameIndex['taskStructure']>,
+  input: WriteIFCInput, stepIds: IfcSource['stepIds'], rows: readonly OwnedRow[]): readonly OwnedRow[] | undefined {
+  const sourceRoles = assignmentPlacementIds(source.stepIds);
+  const writerRoles = assignmentPlacementIds(stepIds);
+  const process = 'IFCRELASSIGNSTOPROCESS';
+  const roles = relationRoles(process)!;
+  const split = placeAssignmentRows(input, index, source.classes, id => sourceRoles.get(id), rows, row => {
+    if (typeof row !== 'number') return projectedAssignmentTask(row.line, writerRoles);
+    if (index.type(row) !== process) return undefined;
+    return sourceRoles.get(Number(index.id(index.refAt(row, roles.relating))))?.id;
+  });
+  if ([...split.after.keys()].some(anchor => anchor >= layout.foreignAt)) return undefined;
+  const placed = [...split.block];
+  for (let part = layout.first; part < layout.foreignAt; part++) {
+    if (source.classes[part] === 1) continue;
+    placed.push(part);
+    for (const row of split.after.get(part) ?? []) placed.push(row);
+  }
+  const last = placed.at(-1);
+  return last === undefined || typeof last === 'number' && source.classes[last] !== 1 ? undefined : placed;
 }
 
 export async function writeVerifiedTaskStructure(source: IfcSource, cached: RenameIndex, edit: TaskStructureEdit,
@@ -220,7 +252,7 @@ export async function writeVerifiedPlanning(source: IfcSource, cached: RenameInd
     || source.detached || source.unusedKeys?.length || (cached.mixedPlanning ? !cached.storedProjectionInput : source.sourceSlots?.size || source.foreignMembers.length)
     || source.renameProof?.version !== 1 || source.renameProof.sha256 !== source.sha256
     || input.project.id !== before.project.id || input.project.ifcSchema !== before.project.ifcSchema
-    || input.project.ifcSchemaUnconfirmed !== before.project.ifcSchemaUnconfirmed || !input.tasks.length
+    || input.project.ifcSchemaUnconfirmed !== before.project.ifcSchemaUnconfirmed || (before.tasks.length > 0 && !input.tasks.length)
     || input.xerSourceArchive || input.recordedSourceFormat || input.withheldTaskTimeFields
     || !input.project.startDate || input.baselines?.some(baseline => !baseline.createdAt)
     || sameWriteValue(before, input)) return undefined;
@@ -256,6 +288,7 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
   const layout = cached.taskStructure, recovery = cached.recoveryPlan;
   if (!layout || !recovery) return undefined;
   const { rows, high, stepIds, emitted, taskProperties, taskSpans } = projection;
+  const literalCalendarIds = projection.literalCalendarIds ?? cached.literalCalendarIds;
 
   const pieces: Piece[] = [];
   const separator = encode.encode(source.lineEnding);
@@ -276,12 +309,16 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
   };
   for (let i = 0; i < layout.first; i++) placements.original[i] = i;
   copy(0, original.entityStart(layout.first));
+  const interiorClasses = layout.interrupted ? new Uint8Array(rows.length) : undefined;
   let at = layout.first;
   for (const row of rows) {
+    const kind = interiorClasses && typeof row === 'number' ? source.classes[row] : 1;
+    if (interiorClasses) interiorClasses[at - layout.first] = kind;
     if (typeof row === 'number') {
       const end = original.end(row);
       if (separator.some((byte, position) => source.bytes[end + position] !== byte)) return undefined;
-      const start = original.entityStart(row);
+      const start = kind === 1 ? original.entityStart(row) : original.start(row) + separator.length;
+      if (kind !== 1 && separator.some((byte, position) => source.bytes[original.start(row) + position] !== byte)) return undefined;
       placements.original[at] = row;
       placements.shifts[at] = length - start;
       copy(start, end + separator.length);
@@ -310,7 +347,8 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
   if (index.count - foreignAt !== original.count - layout.foreignAt) return undefined;
   const classes = new Uint8Array(index.count);
   classes.set(source.classes.subarray(0, layout.first));
-  classes.fill(1, layout.first, foreignAt);
+  if (interiorClasses) classes.set(interiorClasses, layout.first);
+  else classes.fill(1, layout.first, foreignAt);
   classes.set(source.classes.subarray(layout.foreignAt), foreignAt);
   const newRoots = new Set<string>();
   for (const { id } of written.values()) {
@@ -344,14 +382,16 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
   }
   const preservedForeign = referenceTargetCheck(original, source.bytes, index, bytes, source.classes);
   let retainedTargetsAreRoots = !reordered && cached.clockReferences.size === 0;
-  for (let i = layout.independentPrefix ? layout.foreignAt : 0; i < original.count; i++) {
-    if (i === layout.first) i = layout.foreignAt;
+  for (let i = layout.independentPrefix && !layout.interrupted ? layout.foreignAt : 0; i < original.count; i++) {
+    if (i === layout.first && !layout.interrupted) i = layout.foreignAt;
+    if (source.classes[i] === 1) continue;
     if (original.isEntity(i)) {
-      const after = i < layout.first ? i : foreignAt + i - layout.foreignAt;
+      const after = oldToNew[i];
+      if (after < 0 || classes[after] !== source.classes[i]) return undefined;
       let touchesPlanning = false;
       for (let r = original.outStart(i); r < original.outEnd(i); r++) {
         const target = original.outTarget(r);
-        if (target < layout.first || target >= layout.foreignAt) continue;
+        if (source.classes[target] !== 1) continue;
         touchesPlanning = true;
         if (retainedTargetsAreRoots && (!isKnownRootType(original.type(target)) || !original.globalId(target))) retainedTargetsAreRoots = false;
       }
@@ -377,8 +417,8 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
   const clockOwner = oldToNew[cached.clockOwner];
   const mixed = cached.mixedPlanning;
   if (clockOwner < 0 || (!mixed && clockOwner !== index.refAt(schedule, WORK_CONTROL_SLOT.ownerHistory))) return undefined;
-  const actualClassification = mixed && classify(index);
-  if (mixed && (!actualClassification || !preservesMixedPlanning(mixed, index, actualClassification)
+  const actualClassification = (mixed || layout.interrupted) && classify(index);
+  if (actualClassification && (mixed && !preservesMixedPlanning(mixed, index, actualClassification)
     || actualClassification.classes.some((kind, position) => kind !== classes[position])
     || actualClassification.selection.tasks.length !== input.tasks.length
     || actualClassification.selection.tasks.some(part => inD[part] !== 1)
@@ -414,10 +454,10 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
     renameProof: { version: 1, sha256, checked },
   };
   return {
-    prepared: { bytes, sha256, source: next, literalCalendarIds: cached.literalCalendarIds,
+    prepared: { bytes, sha256, source: next, literalCalendarIds,
       ...(snapshot || layout.lineOffset !== undefined ? { recoveryPlan } : {}) },
     index: { ...preparedIndex, selection: actualClassification ? actualClassification.selection : { inD, workPlan, liveSchedules: [schedule] },
-      recoveryPlan, literalCalendarIds: cached.literalCalendarIds,
+      recoveryPlan, literalCalendarIds,
       ...(stepIds === source.stepIds ? { projectedIds: cached.projectedIds } : {}),
       ...(cached.requiresWholePlanningProjection ? { requiresWholePlanningProjection: true } : {}),
       ...(cached.legacySourceForms ? { legacySourceForms: cached.legacySourceForms } : {}),

@@ -12,6 +12,63 @@ export type RetainedAssignmentMembers = ReadonlyMap<number, ReadonlySet<number>>
 const isScheduleRelation = (type: string) => type === 'IFCRELNESTS' || type === 'IFCRELASSIGNSTOCONTROL';
 const PROCESS = 'IFCRELASSIGNSTOPROCESS';
 
+export function placeAssignmentRows<Row>(input: WriteIFCInput, index: StepIndex, classes: Uint8Array,
+  sourceObject: (stepId: number) => { kind: string; id: string } | undefined, rows: readonly Row[],
+  rowTask: (row: Row) => string | undefined, removed: (part: number) => boolean = () => false):
+  { block: readonly Row[]; after: Map<number, Row[]> } {
+  const after = new Map<number, Row[]>();
+  const first = classes.indexOf(1);
+  if (first < 0 || !input.assignments?.length) return { block: rows, after };
+  const rank = new Map<string, number>();
+  for (const assignment of input.assignments) if (!rank.has(assignment.taskId)) rank.set(assignment.taskId, rank.size);
+  const predecessors = new Int32Array(rank.size).fill(-1);
+  const roles = relationRoles(PROCESS)!;
+  for (let part = 0; part < index.count; part++) {
+    if (classes[part] === 1 || index.type(part) !== PROCESS || removed(part)) continue;
+    const task = sourceObject(Number(index.id(index.refAt(part, roles.relating))));
+    const position = task?.kind === 'task' ? rank.get(task.id) : undefined;
+    if (position === undefined) continue;
+    if (index.refsAt(part, roles.related).some(member => member >= 0 && sourceObject(Number(index.id(member)))?.kind === 'res')) {
+      predecessors[position] = part;
+    }
+  }
+  let latest = -1;
+  for (let position = 0; position < predecessors.length; position++) {
+    const current = predecessors[position];
+    predecessors[position] = latest;
+    latest = Math.max(latest, current);
+  }
+  if (latest <= first) return { block: rows, after };
+  const block: Row[] = [];
+  for (const row of rows) {
+    const task = rowTask(row);
+    const position = task === undefined ? undefined : rank.get(task);
+    const target = position === undefined ? -1 : predecessors[position];
+    if (target <= first) { block.push(row); continue; }
+    const list = after.get(target);
+    if (list) list.push(row);
+    else after.set(target, [row]);
+  }
+  return { block, after };
+}
+
+export function assignmentPlacementIds(stepIds: IfcSource['stepIds']) {
+  const roles = new Map<number, { kind: string; id: string }>();
+  for (const [seed, stepId] of Object.entries(stepIds)) {
+    const split = seed.indexOf(':');
+    const kind = seed.slice(0, split);
+    if (kind === 'task' || kind === 'res') roles.set(stepId, { kind, id: seed.slice(split + 1) });
+  }
+  return roles;
+}
+
+export function projectedAssignmentTask(line: string, ids: ReturnType<typeof assignmentPlacementIds>): string | undefined {
+  if (line.slice(line.indexOf('=') + 1, line.indexOf('(')) !== PROCESS) return undefined;
+  const row = readIndexedIfcEntity(line);
+  const relating = row?.args[relationRoles(PROCESS)!.relating];
+  return relating?.startsWith('#') ? ids.get(Number(relating.slice(1)))?.id : undefined;
+}
+
 export function retainedScheduleMembers(index: StepIndex, { selection, classes }: Classification): ReadonlySet<number> {
   const members = new Set<number>();
   for (const schedule of selection.liveSchedules.slice(1)) {

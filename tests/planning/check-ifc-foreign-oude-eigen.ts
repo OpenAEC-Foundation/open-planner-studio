@@ -29,9 +29,10 @@ import {
   shownAfterOpen, tryMerge, type Domain, type EditKind, type Opened,
 } from './ifcMergeKern';
 import { partialDateTime, sameMeaning } from '@/services/ifc/foreign/lossCheck';
+import { planningDifference, sameWrittenPlanning } from '@/services/ifc/foreign/planningCanon';
 import { scanStep } from '@/services/ifc/foreign/stepScanner';
 import { ifcObjectSeed, writeIFC } from '@/services/ifc/ifcWriter';
-import { clockToMinutes, getCalendarBands, minutesToClock } from '@/services/subdayIo';
+import { clockToMinutes, getCalendarBands, minutesToClock, synthBandsFromScalar } from '@/services/subdayIo';
 import { checkVoltooid } from './checkKit';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -429,6 +430,54 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
 
   const { handleIfcSaveRequest, WorkerMirrors } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
   const { carriesPlanningStamp } = await import('@/services/ifc/foreign/ownedPlanningStamp');
+  for (const [label, fixture, kind] of [
+    ['letterlijke kalender toevoegen', walled(`${OLD}/v2026.7.7-urentaak-10-villa-wassenaar.ifc`), 'kalender-erbij'],
+    ['resource aan plan zonder taken toevoegen', readText('tests/fixtures/ifc-foreign/model-ifc4.ifc'), 'resource-erbij'],
+    ['toewijzing na een behouden relatie', readText('tests/fixtures/ifc-foreign/bonsai-4d.ifc'), 'toewijzing-erbij'],
+  ] as const) {
+    const opened = await openForeign(latin1(fixture));
+    const first = await applyEdit(ordinaryEdits(opened).find(edit => edit.kind === kind)!, cloneDomain(opened));
+    const { response } = await handleIfcSaveRequest({ id: 21, job: { kind: 'merge', document: label,
+      source: opened.ifcSource!, input: { ...first, writeMode: 'merge' }, checkRename: true } }, new WorkerMirrors());
+    const saved = 'result' in response && response.result.kind === 'merge' ? response.result.prepared : undefined;
+    ok(`${label}: eerste bewaakte resultaat draagt stempel`, !!saved && carriesPlanningStamp(saved.bytes));
+    if (!saved) continue;
+    const reopened = await openForeign(saved.bytes);
+    const source = reopened.ifcSource!;
+    if (kind === 'toewijzing-erbij') {
+      const gap = source.classes.indexOf(1) + 1;
+      const firstForeign = source.classes.findIndex((value, part) => part >= gap && value !== 1);
+      ok(`${label}: de latere eigen relaties staan achter behouden regels`, firstForeign > gap
+        && source.classes.indexOf(1, firstForeign) > firstForeign);
+    }
+    const mirrors = new WorkerMirrors();
+    await handleIfcSaveRequest({ id: 22, scanOpen: source.bytes }, mirrors);
+    const { response: ready } = await handleIfcSaveRequest({ id: 23, prepareRename: { document: label,
+      source, opening: 22, onlyWritten: true } }, mirrors);
+    ok(`${label}: stempel herstelt het controleerbare plan`, 'renameReady' in ready && ready.renameReady);
+    const second = await applyEdit(ordinaryEdits(reopened).find(edit => edit.kind === kind)!, cloneDomain(reopened));
+    const newCalendar = kind === 'kalender-erbij' ? second.resourceCalendars?.find(calendar =>
+      !reopened.resourceCalendars?.some(old => old.id === calendar.id)) : undefined;
+    if (newCalendar) newCalendar.workTime = synthBandsFromScalar(newCalendar);
+    const { response: proven } = await handleIfcSaveRequest({ id: 24, planning: {
+      document: label, sha256: source.sha256, schemaName: source.schemaName, input: { ...second, writeMode: 'merge' },
+    } }, mirrors);
+    const candidate = 'result' in proven && proven.result.kind === 'merge' ? proven.result.prepared : undefined;
+    const unstamped = (bytes: Uint8Array) => latin1(text(bytes).replace(/\/\*OPS-PLANNING-PROOF [^\r\n]*\*\/\r?\n/, ''));
+    ok(`${label}: tweede opslag is bewezen`, !!candidate);
+    if (candidate) {
+      const expected = await shownAfterOpen(second);
+      const back = await openForeign(candidate.bytes);
+      const differences = mergeProblems(unstamped(source.bytes), unstamped(candidate.bytes));
+      const equal = sameWrittenPlanning(expected, back);
+      ok(`${label}: tweede opslag heropent gelijk${equal ? '' : ' ' + planningDifference(expected, back)}`, equal);
+      ok(`${label}: vreemde bytes blijven gelijk ${JSON.stringify(differences)}`, differences.length === 0);
+      if (kind === 'kalender-erbij') {
+        ok(`${label}: de nieuwe kalender krijgt de letterlijke tijdvorm`,
+          !!newCalendar && candidate.literalCalendarIds.includes(newCalendar.id));
+      }
+    }
+  }
   for (const [label, fixture, token, firstEdit] of [
     ['halve dag', own, "'P0Y0M0.5D'"],
     ['nulvoortgang van oude writer', walled(`${OLD}/v2026.7.2-woongebouw-nieuwbouw.ifc`), /IFCTASKTIME\('(?:Eerste|Tweede) wijziging Time'[^\r\n]*,\$,0\.0\);/],
