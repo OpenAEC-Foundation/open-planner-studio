@@ -55,6 +55,24 @@ uit `src/engine/reports/reportingPeriod.ts`, per rapport opgeslagen in `TableRep
 UI het gedeelde `ReportingPeriodField`, en in de engine opgelost via `resolvePeriodFor(ctx, period)`
 — nooit een eigen weken-getal erbij bouwen.
 
+**Takenbron van de tabelrapporten** (issue #1471). Look-ahead, kritiek, voortgang, resourcetoewijzingen en
+WBS-samenvatting hebben per rapport een `ReportTaskSource` (`*TaskSource` in `TableReportOptions`, sleutel via
+`tableReportTaskSourceKey`; standaard `all`): *Alle taken*, *Zoals de weergave* (`view.filter`) of een layout mét filter.
+`resolveTableReportScope` (`tableReportScope.ts`, puur) kiest het filter uit de gedeelde laadstatus van
+`useReportLayouts` (`loading`/`loaded`/`unreadable`): een eigen layout die nog niet gelezen is houdt voorbeeld en
+PDF-export vast (`held`), ook na een mislukte lezing; pas na een geslaagde lezing valt een verdwenen layout terug op
+`all`, met `reportLayoutGone`. `ReportPanel` leest de layouts één keer voor keuzelijst en rapport;
+`narrowReportContext` (`reportTaskScope.ts`) smalt de `ReportContext` tot de bladtaken die het filter halen plus hun
+ouders (`leavesWithAncestors`, de schermregel) en zet `scope.projectTasks`. Met `scope`: `resolvePeriodFor` houdt de
+projectspanne, het voortgangsrapport neemt baseline- en prognose-einde uit de selectie (laatste einde via `latestFinish`,
+nooit een stringvergelijking), het kritiek-rapport telt alleen paden door een gekozen bladtaak (`selectedLeafIds`), en
+een WBS-element dat niet al zijn bladtaken heeft neemt start, einde en duur uit de getoonde bladtaken mét hammocks
+(één verzameling voor de vergelijking en de spanne), de voortgang zonder hammocks. Het rapport meldt het filter in
+`notes` (`tableReports.taskSource.*`); `scopedActivityCounts` telt met `isLeafTask` (geen lege WBS-elementen), hammocks
+alleen waar het rapport ze als rij toont (`scopeNoteCountOptions`: resourcetoewijzingen, en WBS met *Activiteiten tonen*). *Gepland (baseline)* in het voortgangsrapport staat er alleen als een meegewogen
+activiteit baselinedatums gaf. Gezondheid, curve en belasting blijven op het hele project. Bewaking: `check-reports.ts`
+(blokken 1471).
+
 **Tijdvak van de Gantt-afdruk** (issue #997). Eén `ReportingPeriod` voor elke rijenbron van de stap Taken
 (`ReportSettings.period`). Standaard `project`: de hele duur, zonder keuze. In de UI staat onder de keuze van de rijen
 één vinkje *Eigen periode* (`data-rs-option="ownPeriod"`, besluit eigenaar 2026-11-23: geen keuzelijst en geen vaste
@@ -135,6 +153,14 @@ een lange Latijnse, een Chinese en gemengde Latijns-Arabische namen in Inter en 
 WebKit (de desktopapp op Linux en macOS) kent canvas-`textRendering` en -`fontKerning` niet; daar kernt het canvas
 Latijnse tekst, dus tekent het smaller dan de meting. Het canvas kapt nog af met zijn eigen meting
 (GSUB-verschillen zoals Carlito "ti", knownbug 968); een CJK-extensie tekent alleen in de PDF (knownbug 967).
+
+**Papierformaten** (issue #1290, besluit Ethan 2026-11-30). Eén tabel: `PAPER_SIZE_SPECS` in
+`src/services/print/paperSizes.ts` (id, standaardnaam, groep ISO A/ISO B/ANSI/ARCH, maat in mm of inch); daaruit komen
+het type `PaperSize`, `PAPER_PT` (pt, op twee decimalen) en `pagePt(formaat, stand)`. Opslag, render, bladindeling en
+beide PDF-routes gebruiken dezelfde id (`A4`, `Letter`, `ANSI-C`, `ARCH-D`, …); geen tweede lijst en geen
+`toLowerCase`-cast. Een onbekende id in `ops-reportSettings` laadt als de standaard A3. De keuzelijst is
+`PaperSizeSelect` (`reports/reportFormPrimitives.tsx`, ook in de stap *Pagina*): groepskoppen via `SelectOption.group`,
+de maat als hint; alleen de groepen en Letter/Legal/Tabloid zijn vertaalbaar. Bewaking: `check-paper-sizes.ts`.
 
 **Rijvenster voor het papier** (issue #817). `renderReport` neemt een optioneel laatste argument
 `rowWindow` (`ReportRowWindowRequest`): het krijgt het renderresultaat (maten liggen vast vóór het tekenen)

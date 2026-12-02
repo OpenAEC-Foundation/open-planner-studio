@@ -296,7 +296,13 @@ const fullGrid = fs.readFileSync(path.join(root, 'src/components/task-grid/FullT
 const cellEditor = fs.readFileSync(path.join(root, 'src/components/task-grid/TaskCellEditor.tsx'), 'utf8');
 const ganttWorkspace = fs.readFileSync(path.join(root, 'src/components/canvas/GanttWorkspace.tsx'), 'utf8');
 const taskTooltip = fs.readFileSync(path.join(root, 'src/components/canvas/TaskTooltipContent.tsx'), 'utf8');
-const externalLinkDialog = fs.readFileSync(path.join(root, 'src/components/dialogs/ExternalLinkDialog.tsx'), 'utf8');
+const externalLinkDir = path.join(root, 'src/components/dialogs/externalLink');
+const externalLinkDialog = [
+  'src/components/dialogs/ExternalLinkDialog.tsx',
+  ...fs.readdirSync(externalLinkDir)
+    .filter((name) => /\.(?:ts|tsx)$/.test(name))
+    .map((name) => `src/components/dialogs/externalLink/${name}`),
+].map((file) => fs.readFileSync(path.join(root, file), 'utf8')).join('\n');
 const relationCell = fs.readFileSync(path.join(root, 'src/engine/taskGrid/relationCell.ts'), 'utf8');
 const registry = registrySource;
 const navigation = fs.readFileSync(path.join(root, 'src/engine/taskGrid/navigation.ts'), 'utf8');
