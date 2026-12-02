@@ -39,7 +39,7 @@ import {
 import { scanForeign, foreignScanFrom } from '@/services/ifc/foreign/foreignScan';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { readIfcBytesDetailed } from '@/services/ifc/foreign/ifcBytesRoute';
-import { WRITER_ENTITY_TYPES, writeIFC } from '@/services/ifc/ifcWriter';
+import { WRITER_ENTITY_TYPES, writeIFC, writeTaskIdentityRepairLines } from '@/services/ifc/ifcWriter';
 import { PER_TASK_PSETS, PSET } from '@/services/ifc/ifcPsets';
 import { recognizeOldOwnHeader } from '@/services/ifc/oldOwnHeader';
 import { indexOfStepDataSection, StepDataSectionFinder } from '@/services/ifc/stepDataSection';
@@ -275,6 +275,19 @@ function scanSynthetic(label: string, text: string | Uint8Array): StepIndex | St
   const idx = scanSynthetic('dubbele-globalid', text);
   if (idx instanceof StepScanError) ok(`dubbele-globalid: onverwacht geweigerd (${idx.reason})`, false);
   else eq('dubbele-globalid: beide taken, zelfde GlobalId', [idx.globalId(2), idx.globalId(3)], ['2Q0rqWTxL0Hv$KnJ1R9n0Q', '2Q0rqWTxL0Hv$KnJ1R9n0Q']);
+}
+{
+  const task = "#1=IFCTASK('2Q0rqWTxL0Hv$KnJ1R9n0Q',$,'A',$,$,$,$,$,$,$,$,$,$);";
+  const records = writeTaskIdentityRepairLines(new Map([['1', 'taak-a']]), 2, new Set());
+  const idx = scanSynthetic('losse-taakidentiteit', stepFile([task, ...records].join('\n')));
+  if (idx instanceof StepScanError) ok(`losse-taakidentiteit: onverwacht geweigerd (${idx.reason})`, false);
+  else {
+    const cls = classify(idx);
+    eq('losse-taakidentiteit: de drie metadatastukken horen bij de planning', cls.counts, { P: 4, C: 0, A: 0, V: 0 });
+    eq('losse-taakidentiteit: de bronherkomst blijft alleen op de oorspronkelijke taak staan',
+      cls.foreignOrigin.map(i => idx.id(i)), ['1']);
+    eq('losse-taakidentiteit: metadata maakt de STEP-tekst niet letterlijk', idx.literalText(idx.chunkOf('1')), false);
+  }
 }
 {
   // Twee DATA-secties: de `ENDSEC;` en de tweede `DATA;` vormen samen een data-stuk.

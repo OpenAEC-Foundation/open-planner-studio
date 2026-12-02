@@ -280,7 +280,7 @@ await check('IFC-merge laat commentaar en witruimte vóór een weggehaald nest b
   const relation = `#90000=IFCRELNESTS('${ifcGuid128('leeg-nest-voorafgegaan-door-commentaar')}',#168,$,$,#131,(#104));`;
   const { store } = await openInStore(encode(original.replace('DATA;\n', `${prefix}${relation}\n`)), 'nest-met-commentaar.ifc', both);
   const state = store.getState();
-  assert.ok(state.ifcSource?.stepRepairs?.nestMembers?.has('90000'));
+  assert.ok(state.ifcSource && state.ifcSource.stepRepairs?.nestMembers?.has('90000'));
   const saved = await prepareIfcWrite(buildWriteIFCInput(state, 'merge'), state.ifcSource);
   assert.equal(scanForeignStep(saved.bytes).chunkOf('90000'), -1);
   assert.deepEqual(saved.bytes, encode(original.replace('DATA;\n', `${prefix}\n`)));

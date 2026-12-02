@@ -6,7 +6,6 @@ import { WORK_RULES } from '@/types/workRule';
 import { hasValidP6SuspendResume } from '@/utils/p6SuspendResume';
 import { importStatusDate } from '@/services/importDates';
 import { storedExternalLinks } from '@/engine/externalLinks';
-import { TASK_IDENTITY_PSET_NAME } from './ifcConstants';
 import {
   DAY_MEASURE_DURATIONS_PROP, DAY_MEASURE_DURATION_KEYS, DAY_MEASURE_LAGS_PROP, EXACT_FLOAT_KEYS, EXACT_FLOAT_PROP,
   EXACT_MINUTE_LAGS_PROP, EXACT_MINUTES_KEYS, EXACT_MINUTES_PROP, parseDayMeasureDurations, parseExactFloat, parseExactMinutes,
@@ -14,7 +13,7 @@ import {
 } from './dayMeasureIo';
 
 export const PSET = {
-  TaskIdentity: TASK_IDENTITY_PSET_NAME,
+  TaskIdentity: 'OPS_TaskIdentity',
   Constraints: 'OPS_Constraints',
   ExternalLink: 'OPS_ExternalLink',
   Hammock: 'OPS_Hammock',

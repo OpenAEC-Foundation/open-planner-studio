@@ -242,7 +242,11 @@ while todo:
 # --- Stap 4: Ext ---
 # v7: herkomst. Een D/R-stuk waarvan de owner history niet naar de OPS-applicatie wijst, houdt die owner history
 # (constant #-slot); die is dus een startpunt van Ext en wordt C.
-vreemde_herkomst = {i for i in D | R if len(args[i]) > 1 and app_of(r1(i, 1)) != 'OPS'}
+losse_taakidentiteiten = {
+    i for i in R if ty[i] == 'IFCRELDEFINESBYPROPERTIES'
+    and args[i][1].strip() == '$' and name(r1(i, 5)) == 'OPS_TaskIdentity'
+}
+vreemde_herkomst = {i for i in (D | R) - losse_taakidentiteiten if len(args[i]) > 1 and app_of(r1(i, 1)) != 'OPS'}
 oh_starts = [r1(i, 1) for i in vreemde_herkomst if r1(i, 1) is not None]
 # v20: Creators (argument 7) van werkplan en werkschema is een constant #-slot; zijn doelen zijn startpunten van Ext.
 oh_starts += [x for i in D if ty[i] in ('IFCWORKPLAN', 'IFCWORKSCHEDULE') for x in rl(i, 7)]
