@@ -34,7 +34,7 @@ async function check(name: string, run: () => Promise<void>) {
 /** Een bron van ruim drie stukken, met afwijkingen aan het begin, op en vlak na een stukgrens, in het midden en aan
  * het eind, en een kortere en een langere variant. */
 function contentFixture() {
-  const source = new Uint8Array(3 * TARGET_CHUNK_BYTES + 12_345);
+  const source = new Uint8Array(3 * TARGET_CHUNK_BYTES + 12_346).subarray(1);
   for (let i = 0, x = 7; i < source.length; i++) { x = (x * 1103515245 + 12345) >>> 0; source[i] = x >>> 24; }
   const flipped = (at: number) => { const copy = new Uint8Array(source); copy[at] ^= 0x20; return copy; };
   const variants = new Map<string, Uint8Array>([

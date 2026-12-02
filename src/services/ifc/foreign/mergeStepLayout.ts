@@ -160,10 +160,20 @@ export function stepIndexForPlacement(bytes: Uint8Array, source: StepIndexData, 
   outOff[count] = total;
   const outTarget = new Int32Array(total), outArg = new Int32Array(total);
   const inOff = new Int32Array(count + 1);
+  const inheritedInEnd = new Int32Array(prefixReferences ? prefix : 0);
   if (prefixReferences) {
     outTarget.set(source.outTarget.subarray(0, prefixReferences));
     outArg.set(source.outArg.subarray(0, prefixReferences));
-    for (let k = 0; k < prefixReferences; k++) inOff[outTarget[k] + 1]++;
+    let inheritedCount = 0;
+    for (let target = 0; target < prefix; target++) {
+      const start = source.inOff[target];
+      let end = source.inOff[target + 1];
+      while (end > start && source.inSource[end - 1] >= prefix) end--;
+      inheritedInEnd[target] = end;
+      inOff[target + 1] = end - start;
+      inheritedCount += end - start;
+    }
+    if (inheritedCount !== prefixReferences) return undefined;
   }
   for (let i = prefix; i < count; i++) {
     const sourceChunk = original[i];
@@ -191,7 +201,28 @@ export function stepIndexForPlacement(bytes: Uint8Array, source: StepIndexData, 
   for (let k = 0; k < count; k++) inOff[k + 1] += inOff[k];
   const fill = inOff.slice(0, count);
   const inSource = new Int32Array(inOff[count]), inArg = new Int32Array(inOff[count]);
-  for (let k = 0; k < count; k++) {
+  let inheritedStart = 0, inheritedAt = 0, inheritedLength = 0;
+  const copyInherited = () => {
+    if (!inheritedLength) return;
+    const end = inheritedStart + inheritedLength;
+    inSource.set(source.inSource.subarray(inheritedStart, end), inheritedAt);
+    inArg.set(source.inArg.subarray(inheritedStart, end), inheritedAt);
+  };
+  for (let target = 0; target < inheritedInEnd.length; target++) {
+    const start = source.inOff[target], length = inheritedInEnd[target] - start;
+    if (!length) continue;
+    const at = inOff[target];
+    if (start !== inheritedStart + inheritedLength || at !== inheritedAt + inheritedLength) {
+      copyInherited();
+      inheritedStart = start;
+      inheritedAt = at;
+      inheritedLength = 0;
+    }
+    inheritedLength += length;
+    fill[target] += length;
+  }
+  copyInherited();
+  for (let k = prefix; k < count; k++) {
     for (let r = outOff[k]; r < outOff[k + 1]; r++) {
       const at = fill[outTarget[r]]++;
       inSource[at] = k;

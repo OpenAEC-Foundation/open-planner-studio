@@ -98,6 +98,12 @@ const bytes = new TextEncoder().encode(prefix + rows.join('\r\n') + '\r\n' + mod
       assert.equal(placed.outArg(ref), index.outArg(ref));
       assert.equal(placed.outTarget(ref), index.outTarget(ref));
     }
+    assert.equal(placed.inStart(part), index.inStart(part));
+    assert.equal(placed.inEnd(part), index.inEnd(part));
+    for (let ref = placed.inStart(part); ref < placed.inEnd(part); ref++) {
+      assert.equal(placed.inArg(ref), index.inArg(ref));
+      assert.equal(placed.inSource(ref), index.inSource(ref));
+    }
   }
   const emitted = owned.find(({ part }) => index.type(part) === 'IFCRELDEFINESBYPROPERTIES'
     && index.type(index.refAt(part, 4)) === 'IFCPROJECT')!;
