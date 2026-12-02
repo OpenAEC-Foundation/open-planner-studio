@@ -891,6 +891,175 @@ async function main(): Promise<void> {
     delete win.openaecHost;
   }
 
+  {
+    let content: Uint8Array = new Uint8Array(0);
+    let lastModified = 5_000;
+    let reads = 0;
+    const handle = {
+      kind: 'file' as const,
+      name: 'export.ifc',
+      isSameEntry: async (other: unknown) => other === handle,
+      getFile: async () => {
+        const file = new File([content as BlobPart], 'export.ifc', { lastModified });
+        for (const read of ['stream', 'slice', 'arrayBuffer', 'text', 'bytes'] as const) {
+          const real = (file as unknown as Record<string, (...args: unknown[]) => unknown>)[read]?.bind(file);
+          if (real) Object.defineProperty(file, read, { value: (...args: unknown[]) => { reads++; return real(...args); } });
+        }
+        return file;
+      },
+      createWritable: async () => {
+        let buffer = '';
+        return {
+          write: async (chunk: unknown) => { buffer += typeof chunk === 'string' ? chunk : dec(chunk as Uint8Array); },
+          close: async () => { content = enc.encode(buffer); lastModified++; },
+          abort: async () => {},
+        };
+      },
+      queryPermission: async () => 'granted' as const,
+      requestPermission: async () => 'granted' as const,
+    };
+    Object.setPrototypeOf(handle, FileHandleLike.prototype);
+    const store = await open('eigen.ifc', showcase, null);
+    const S = () => store.getState();
+    pick = { handle: handle as unknown as FileSystemFileHandle } as FakeHandle;
+    await S().exportAs('ifc');
+    S().addTask({ name: 'Werk voor de tweede export' });
+    reads = 0;
+    const second = await S().exportAs('ifc');
+    eq('stempel, browser: de tweede export naar de eigen export leest het doel niet',
+      [second.ok && !('cancelled' in second && second.cancelled), reads, dec(content).includes('Werk voor de tweede export')], [true, 0, true]);
+    content = modelIfc4;
+    lastModified++;
+    reads = 0;
+    const refused = await S().exportAs('ifc');
+    eq('stempel, browser: een gebouwmodel op dat doel wordt gelezen en geweigerd',
+      [refused, reads > 0, sha(content)], [{ ok: true, warnings: [], cancelled: true }, true, sha(modelIfc4)]);
+    pick = null;
+  }
+
+  {
+    const versions: Record<string, { version: number; data: Uint8Array }> = { S1: { version: 1, data: showcase } };
+    let downloads = 0;
+    const saves: string[] = [];
+    win.openaecHost = { storage: {
+      list: async () => [],
+      open: async (id: string) => {
+        downloads++;
+        const file = versions[id];
+        return { file: { id, name: `${id}.ifc`, version: `v${file.version}` }, data: file.data };
+      },
+      save: async (request: { id?: string; name: string; data: Blob; baseVersion?: string }) => {
+        const id = request.id ?? 'S2';
+        const file = versions[id];
+        if (file && request.baseVersion !== `v${file.version}`) throw { code: 'conflict', message: 'andere versie' };
+        versions[id] = { version: (file?.version ?? 0) + 1, data: new Uint8Array(await request.data.arrayBuffer()) };
+        saves.push(id);
+        return { id, name: request.name, version: `v${versions[id].version}` };
+      },
+      versions: async (id: string) => [{ version: `v${versions[id].version}` }],
+    } };
+    reseed(0x804);
+    const store = createAppStoreContext().store;
+    store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
+    const S = () => store.getState();
+    await S().openFromSite('S1');
+    await settledAfterOpen(store);
+    let before = downloads;
+    S().addTask({ name: 'Site werk' });
+    await S().saveFile();
+    eq('stempel, site: de eerste Ctrl+S na openen haalt het site-bestand niet opnieuw op',
+      [downloads - before, saves, S().isDirty, dec(versions.S1.data).includes('Site werk')], [0, ['S1'], false, true]);
+    before = downloads;
+    S().addTask({ name: 'Meer site werk' });
+    await S().saveFile();
+    eq('stempel, site: Ctrl+S na de eigen versie haalt niets op', [downloads - before, saves, S().isDirty], [0, ['S1', 'S1'], false]);
+    versions.S1 = { version: versions.S1.version + 1, data: modelIfc4 };
+    before = downloads;
+    S().addTask({ name: 'Werk na een andere versie' });
+    await S().saveFile();
+    eq('stempel, site: een nieuwe versie van een ander met een model wordt opgehaald en geweigerd',
+      [downloads - before > 0, saves.length, noticeCount(store, TARGET_SAVE) > 0, S().isDirty, sha(versions.S1.data)],
+      [true, 2, true, true, sha(modelIfc4)]);
+    delete win.openaecHost;
+  }
+
+  {
+    const { readOpenedPath } = await import('@/services/fileAccess');
+    const { knownTargetContentOfPathTauri } = await import('@/services/fileAccess/tauriBackend');
+    const { utimesSync } = await import('node:fs');
+    const dir = mkdtempSync(join(tmpdir(), 'ops-804-stempel-'));
+    const ownPath = join(dir, 'eigen.ifc');
+    const exportPath = join(dir, 'export.ifc');
+    const otherPath = join(dir, 'ander.ifc');
+    writeFileSync(ownPath, showcase);
+    const savedWindow = (globalThis as { window?: unknown }).window;
+    const ipc = installNodeFileIpc({ appDataDir: tempAppData() });
+    const tauriWin = (globalThis as unknown as { window: Record<string, unknown> }).window;
+    tauriWin.parent = tauriWin;
+    let dialogAnswer: string | null = null;
+    const internals = tauriWin.__TAURI_INTERNALS__ as { invoke: (c: string, a: unknown, o?: unknown) => Promise<unknown> };
+    const innerInvoke = internals.invoke;
+    internals.invoke = async (command, args, options) => {
+      if (command === 'plugin:dialog|save') return dialogAnswer;
+      return innerInvoke(command, args, options);
+    };
+    try {
+      reseed(0x804);
+      const store = createAppStoreContext().store;
+      store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
+      const S = () => store.getState();
+      await S().openOpenedFile(await readOpenedPath(ownPath, true));
+      await settledAfterOpen(store);
+      let from = ipc.bytesRead();
+      S().addTask({ name: 'Eerste werk' });
+      await S().saveFile();
+      eq('stempel, Tauri: openen neemt geen stempel, dus de eerste Ctrl+S leest het eigen bestand nog één keer',
+        [ipc.bytesRead() - from, S().isDirty, readFileSync(ownPath, 'utf8').includes('Eerste werk')], [showcase.byteLength, false, true]);
+      writeFileSync(otherPath, showcase);
+      utimesSync(otherPath, new Date(Date.UTC(2026, 0, 2)), new Date(Date.UTC(2026, 0, 2)));
+      const other = createAppStoreContext().store;
+      other.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
+      await other.getState().openOpenedFile(await readOpenedPath(otherPath, true));
+      await settledAfterOpen(other);
+      const opened = other.getState().knownTargetFingerprint!;
+      from = ipc.bytesRead();
+      eq('stempel, Tauri: de eerste vergelijking na openen leest het doel en is gelijk',
+        [await knownTargetContentOfPathTauri(otherPath, opened), ipc.bytesRead() - from], ['same', showcase.byteLength]);
+      from = ipc.bytesRead();
+      eq('stempel, Tauri: een bevestigde versie is zonder teruglezen gelijk', [await knownTargetContentOfPathTauri(otherPath, opened), ipc.bytesRead() - from], ['same', 0]);
+      const flipped = showcase.slice();
+      flipped[flipped.length - 20] ^= 1;
+      writeFileSync(otherPath, flipped);
+      utimesSync(otherPath, new Date(Date.UTC(2026, 0, 3)), new Date(Date.UTC(2026, 0, 3)));
+      from = ipc.bytesRead();
+      eq('stempel, Tauri: een andere versie met dezelfde grootte en een andere wijzigingstijd is weer gelezen en anders',
+        [await knownTargetContentOfPathTauri(otherPath, opened), ipc.bytesRead() - from > 0], ['changed', true]);
+
+      dialogAnswer = exportPath;
+      const firstExportAt = ipc.calls.length;
+      await S().exportAs('ifc');
+      const exportCalls = ipc.calls.slice(firstExportAt);
+      const renameAt = exportCalls.findIndex(c => c.command === 'plugin:fs|rename');
+      eq('stempel, Tauri: de stempel van de export komt van het eigen hulpbestand vlak vóór de plaatsing',
+        [exportCalls[renameAt - 1]?.command, exportCalls[renameAt - 1]?.path?.endsWith('.ops-save.tmp')], ['plugin:fs|stat', true]);
+      from = ipc.bytesRead();
+      S().addTask({ name: 'Werk voor de tweede export' });
+      const second = await S().exportAs('ifc');
+      eq('stempel, Tauri: de tweede export naar de eigen export leest het doel niet',
+        [second.ok && !('cancelled' in second && second.cancelled), ipc.bytesRead() - from, readFileSync(exportPath, 'utf8').includes('Werk voor de tweede export')],
+        [true, 0, true]);
+      writeFileSync(exportPath, modelIfc4);
+      from = ipc.bytesRead();
+      const refused = await S().exportAs('ifc');
+      eq('stempel, Tauri: een gebouwmodel op dat doel wordt gelezen en geweigerd',
+        [refused, ipc.bytesRead() - from > 0, sha(readFileSync(exportPath))], [{ ok: true, warnings: [], cancelled: true }, true, sha(modelIfc4)]);
+    } finally {
+      ipc.dispose();
+      (globalThis as { window?: unknown }).window = savedWindow;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
   // ── 5f. Dev-bridge `saveToPath`: dezelfde doelcontrole vóór de write ─────────────────────────────────────────────────
   {
     // De dev-bridge laadt de i18n-config (taalrichting op `document`): een kleine stub, alleen voor dit deel.
@@ -1945,7 +2114,7 @@ async function main(): Promise<void> {
           [empty, emptyStream, stats.workers - workers, opened.closed()], [scanForeignTargetBytes(new Uint8Array(0)), scanForeignTargetBytes(new Uint8Array(0)), 0, 1]);
       }
       {
-        const { ownPlanWritten } = await import('@/services/fileAccess/fileStamps');
+        const { handleStamp, plainTargetAt } = await import('@/services/fileAccess/fileStamps');
         const { knownTargetContentOfHandle } = await import('@/services/fileAccess/knownTargetContent');
         let content: Uint8Array = showcase;
         let lastModified = 1_000;
@@ -1963,7 +2132,7 @@ async function main(): Promise<void> {
         const asHandle = (h: typeof written) => h as unknown as FileSystemFileHandle;
         const change = (next: Uint8Array) => { content = next; lastModified++; };
 
-        await ownPlanWritten(asHandle(written));
+        plainTargetAt({ kind: 'handle', handle: asHandle(written) }, handleStamp(await getFile()));
         const unchanged = await targetRefusal({ kind: 'handle', handle: asHandle(picked) });
         eq('9c eigen planning net geschreven, doel ongewijzigd: geen weigering, niets gelezen', [unchanged, reads], [null, 0]);
         change(modelIfc4);

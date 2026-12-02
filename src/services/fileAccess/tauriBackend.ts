@@ -12,6 +12,7 @@ import { compareKnownTarget } from './knownTargetContent';
 import type { TargetFingerprint } from '@/state/documentContract';
 import type { RemnantEvent } from './ownFileReplace';
 import { whenProjectFileWritesIdle } from './writeCoordinator';
+import { fingerprintSeenOn, fingerprintStillOn, pathStamp, type FileStamp } from './fileStamps';
 
 export async function fileIdentityFsTauri(): Promise<FileIdentityFs> {
   const { stat } = await import('@tauri-apps/plugin-fs');
@@ -95,9 +96,25 @@ export async function sourceTargetContentOfPathTauri(path: string, expected: Uin
   }
 }
 
+export async function pathStampTauri(path: string): Promise<FileStamp | null> {
+  const { stat } = await import('@tauri-apps/plugin-fs');
+  try { return pathStamp(await stat(path)); } catch { return null; }
+}
+
 export async function knownTargetContentOfPathTauri(path: string, known: TargetFingerprint): Promise<SourceTargetContent> {
   const { stat, readFile } = await import('@tauri-apps/plugin-fs');
-  return compareKnownTarget({ size: async () => (await stat(path)).size, bytes: () => readFile(path), missing: missingTarget }, known);
+  let before: FileStamp | null = null;
+  return compareKnownTarget({
+    size: async () => {
+      const info = await stat(path);
+      before = pathStamp(info);
+      return info.size;
+    },
+    bytes: () => readFile(path),
+    missing: missingTarget,
+    unchanged: async () => fingerprintStillOn(known, before),
+    confirmed: async () => fingerprintSeenOn(known, before),
+  }, known);
 }
 
 export interface TauriOpenIO {
@@ -180,7 +197,7 @@ export async function saveDataDialogTauri(
 
 export async function saveDataToPathTauri(savedPath: string, data: FileData, opts?: SaveDialogOpts): Promise<SaveOutcome | null> {
   if (await opts?.refuseTarget?.({ kind: 'path', path: savedPath })) return null;
-  if (!(await writeUserFileTauri(savedPath, data, opts?.refuseBeforePlace))) return null;
+  if (!(await writeUserFileTauri(savedPath, data, opts?.refuseBeforePlace, opts?.stampOut))) return null;
   return { ref: { kind: 'path', path: savedPath }, name: basename(savedPath) };
 }
 

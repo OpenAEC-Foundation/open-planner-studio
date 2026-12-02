@@ -11,6 +11,7 @@ import { askSiteSave } from '@/services/fileAccess/siteDialogs';
 import { refusalNotice } from '@/state/refusalNotice';
 import { ifcForeignContentEnabled, ifcxEnabled } from '@/utils/featureFlags';
 import { versionGuarded } from '../../versionGuard';
+import { plainTargetAt, siteStamp } from '@/services/fileAccess/fileStamps';
 import {
   IFC_FOREIGN_NEW_TARGET_ONLY_NOTICE, IFC_FOREIGN_REPLACE_BLOCKED_NOTICE, IFC_FOREIGN_REPLACE_NOT_RECORDED_NOTICE, IFC_FOREIGN_TARGET_CHANGED_NOTICE,
   IFC_FOREIGN_TARGET_GONE_NOTICE, IFC_FOREIGN_TARGET_OPEN_IN_TAB_NOTICE, IFC_FOREIGN_TARGET_SAVE_NOTICE, IFC_UNREADABLE_TARGET_SAVE_NOTICE,
@@ -117,6 +118,9 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     }
     return write;
   };
+
+  const plainPlanWrite = (state: AppState, format: DocumentFileFormat): boolean => format === 'ifc'
+    && !hasForeignContent(state.ifcSource) && ifcForeignContentEnabled(state.ui.featureFlags);
 
   /** Na voorbereiding én na iedere wachtende doelcontrole opnieuw toetsen, vlak vóór I/O. #804 stap 3: dit kijkt naar
    *  het document van de momentopname (`snapshot.activeDocumentId` is het document dat opgeslagen wordt), nooit naar het
@@ -262,6 +266,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     if (refuseChangedDocumentWrite(state, write, missingSourceSaveAs)) return false;
     const siteName = namesFollowFormat(state, state.ui.featureFlags) ? ensureExtension(newTargetName(state, name), attemptFormat(state)) : name;
     const info = write.prepared ? await saveNewSiteFileBytes(siteName, write.prepared.bytes) : await saveNewSiteFile(siteName, writerData(write));
+    if (!write.prepared && plainPlanWrite(state, attemptFormat(state))) plainTargetAt({ kind: 'site', id: info.id }, siteStamp(info.id, info.version));
     const saved = commitSavedDocument(snapshotContent(state), state, {
       filePath: info.name, fileHandle: null, siteFileId: info.id, siteFileVersion: info.version, fileFormat: attemptFormat(state),
     }, write.prepared, missingSourceSaveAs);
@@ -654,6 +659,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           });
           return committed;
         }
+        if (!write.prepared && !saved.conflictCopy && plainPlanWrite(state, format)) plainTargetAt(ref, siteStamp(ref.id, saved.version));
         return commitSavedDocument(snapshotContent(state), state, {
           filePath: state.filePath ?? saved.name, fileHandle: null, siteFileId: ref.id, siteFileVersion: saved.version, fileFormat: format,
         }, write.prepared, false, null, saved.name);

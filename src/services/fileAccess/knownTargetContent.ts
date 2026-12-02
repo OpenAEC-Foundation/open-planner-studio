@@ -1,7 +1,7 @@
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import type { TargetFingerprint } from '@/state/documentContract';
 import type { SourceTargetContent } from './sourceTargetContent';
-import { fingerprintSeenOn, fingerprintStillOn } from './fileStamps';
+import { fingerprintSeenOn, fingerprintStillOn, handleStamp } from './fileStamps';
 
 interface KnownTargetReader {
   size(): Promise<number>;
@@ -32,7 +32,7 @@ export function knownTargetContentOfHandle(handle: FileSystemFileHandle, known: 
     size: async () => (await opened()).size,
     bytes: async () => new Uint8Array(await (await opened()).arrayBuffer()),
     missing: error => (error as { name?: unknown } | null)?.name === 'NotFoundError',
-    unchanged: async () => fingerprintStillOn(known, await opened()),
-    confirmed: async () => fingerprintSeenOn(known, await opened()),
+    unchanged: async () => fingerprintStillOn(known, handleStamp(await opened())),
+    confirmed: async () => fingerprintSeenOn(known, handleStamp(await opened())),
   }, known);
 }

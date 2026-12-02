@@ -3,7 +3,7 @@ import type { ForeignSourceMark } from '@/services/ifc/foreign/foreignSourceMark
 import { scanForeignTargetBlob, scanForeignTargetBytesAsync, type OwnBomVersion, type TargetForeignScan } from '@/services/ifc/foreign/targetForeignScan';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { compareFilePaths, type FileIdentityFs } from './fileIdentity';
-import { unchangedOwnPlanWrite } from './fileStamps';
+import { handleStamp, mayBePlainTarget, stillPlainTarget, type FileStamp } from './fileStamps';
 import type { IfcxClassification } from '@/services/ifc/ifcx';
 import type { FileRef } from './index';
 
@@ -41,6 +41,8 @@ export interface TargetReaders {
   scanPath?: (path: string, ownBomVersion: OwnBomVersion | null) => Promise<TargetForeignScan | null>;
   readSite?: (id: string) => Promise<Uint8Array | null>;
   readPath?: (path: string) => Promise<Uint8Array | null>;
+  stampPath?: (path: string) => Promise<FileStamp | null>;
+  stampSite?: (id: string) => Promise<FileStamp | null>;
 }
 
 export function capturedTargetReaders(current: Uint8Array | 'unreadable' | null, base: () => TargetReaders): () => TargetReaders {
@@ -64,11 +66,13 @@ export async function targetRefusal(
     switch (target.kind) {
       case 'handle': {
         const file = await target.handle.getFile();
-        return await unchangedOwnPlanWrite(target.handle, file) ? null : refusal(await scanForeignTargetBlob(file, { ownBomVersion }));
+        return await stillPlainTarget(target, handleStamp(file)) ? null : refusal(await scanForeignTargetBlob(file, { ownBomVersion }));
       }
       case 'path':
+        if (readers.stampPath && mayBePlainTarget(target) && await stillPlainTarget(target, await readers.stampPath(target.path))) return null;
         return readers.scanPath ? refusal(await readers.scanPath(target.path, ownBomVersion)) : 'unreadable';
       case 'site': {
+        if (readers.stampSite && mayBePlainTarget(target) && await stillPlainTarget(target, await readers.stampSite(target.id))) return null;
         const bytes = readers.readSite ? await readers.readSite(target.id) : null;
         return bytes ? refusal(await scanForeignTargetBytesAsync(bytes)) : 'unreadable';
       }

@@ -15,7 +15,7 @@ import {
   type FileData, type FileFilter, type FileRef, type OpenedFile, type SaveOutcome, type SaveTargetCheck,
 } from '@/services/fileAccess';
 import { ReadAfterSettleError } from '@/services/fileAccess/tauriBackend';
-import { fingerprintOfRead, ownPlanWritten } from '@/services/fileAccess/fileStamps';
+import { fingerprintOfRead, plainTargetAt, plainTargetRead, type StampOut } from '@/services/fileAccess/fileStamps';
 import { isSiteNotFound, siteErrorMessage, siteStorageAvailable } from '@/services/fileAccess/siteHost';
 import { openSiteFile } from '@/services/fileAccess/siteBackend';
 import { askSiteOpen, type SiteOpenChoice } from '@/services/fileAccess/siteDialogs';
@@ -38,7 +38,7 @@ import {
 } from '../../ifcForeignGuard';
 import { askPlanOnly, type PlanOnlyConfirmation } from '@/services/ifc/planOnlyQuestion';
 import { foreignSourceMarkFor, foreignSourceMarkFromRecord } from '@/services/ifc/foreign/foreignSourceMark';
-import { hasBuildingModel, hasForeignContent, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
+import { hasBuildingModel, hasForeignContent, type IfcSource, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import { SourceScan, settledSourceFields, sourceScanOf, untilSourceSettled } from '../../documentSource';
 import { whenIdle } from '@/services/ifc/saveWorker/ifcSaveWorker';
 import { castDraft } from 'immer';
@@ -536,6 +536,12 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
     offerFormatNotice(opened.name, opened.content);
   };
 
+  const notePlainRead = (source: IfcSource | null | undefined) => {
+    if (source && !hasForeignContent(source) && source.singleValidStep === true && ifcForeignContentEnabled(get().ui.featureFlags)) {
+      plainTargetRead(source.bytes);
+    }
+  };
+
   const applySourceSettlement = (scan: SourceScan, settlement: IfcSourceSettlement) => {
     if (!get().documents.some(document => document.sourceScan === scan)) return;
     const fields = settledSourceFields(scan, settlement,
@@ -550,6 +556,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
         target.foreignSourceMark = fields.foreignSourceMark ?? target.foreignSourceMark;
       }
     });
+    notePlainRead(fields.ifcSource);
     if (settlement.kind === 'refused') {
       const refused = importFailureNotice(settlement.error, saveErrorDetail(settlement.error));
       get().notify({ ...refused, detailLines: [...(refused.detailLines ?? []), { messageKey: 'notifications.ifcForeignScanAfterOpen' }] });
@@ -678,6 +685,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       payload.knownTargetFingerprint = editing ? current.knownTargetFingerprint
         : inheritsTarget || !read ? null : onOwnFile(payload, { ...read, origin: 'opened' });
       if (!editing && readSource && !parsed.ifcxRead) fingerprintOfRead(payload.knownTargetFingerprint, readSource.bytes);
+      if (!editing && !parsed.ifcxRead) notePlainRead(ownSource);
       if (!opts.linkedOpen && !editing) {
         payload.project = { ...payload.project, companyId: undefined, companyName: undefined };
         stripLibraryOrigins(payload);
@@ -1111,12 +1119,14 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       // IFC-export wacht op de schrijflock (hieronder): na de kiezer ook kijken of het document nog gelijk is, en
       // (knownbug 1896) vlak vóór de plaatsing (`exportTargetChecks`).
       const refuseDownload = ext === 'ifc' ? () => refuseExportBeforePicker(state) : null;
+      const plainPlan: StampOut | null = ext === 'ifc' && !preparedExport && !hasForeignContent(state.ifcSource)
+        && ifcForeignContentEnabled(state.ui.featureFlags) ? { placed: null } : null;
       const dialogOpts = () => {
         const { refuseTarget, refuseBeforePlace } = ext === 'ifc'
           ? exportTargetChecks(state) : { refuseTarget: foreignTargetCheck(state.activeDocumentId), refuseBeforePlace: null };
         return format === 'progress-xlsx'
           ? { preferDownloads: true, mime, refuseTarget, refuseDownload }
-          : { refuseTarget, refuseDownload, refuseBeforePlace };
+          : { refuseTarget, refuseDownload, refuseBeforePlace, stampOut: plainPlan };
       };
       const writeAndRecord = async () => {
         if (ext === 'ifc' && refuseExportBeforePicker(state)) return null;
@@ -1132,9 +1142,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
           return null;
         }
         if (written) await recordOwnFileExport(state, written, preparedExport || planOnly ? [] : exportedLiteral, payload);
-        if (written?.ref?.kind === 'handle' && ext === 'ifc' && !preparedExport && !hasForeignContent(state.ifcSource)) {
-          void ownPlanWritten(written.ref.handle).catch(() => {});
-        }
+        if (written?.ref && written.ref.kind !== 'site' && plainPlan?.placed) plainTargetAt(written.ref, plainPlan.placed);
         if (written) notifyForeignChangesWritten(get().notify, preparedExport, () => written.ref?.kind === 'path' ? written.ref.path : written.name, written.viaDownload === true);
         if (written && ext === 'ifc' && exportContentReplaced(state)) return null;
         return written;

@@ -2,13 +2,14 @@ import { isTauri } from '@/utils/platform';
 import {
   saveDataDialogTauri, saveToRefTauri, readFromRefTauri, readBytesFromRefTauri,
   fileIdentityFsTauri, scanTargetPathTauri, readTargetPathTauri, sourceTargetContentOfPathTauri, knownTargetContentOfPathTauri,
-  saveNewBytesDialogTauri, saveNewBytesToRefTauri, pickSaveTargetTauri, pickSavePathTauri, saveDataToPathTauri,
+  saveNewBytesDialogTauri, saveNewBytesToRefTauri, pickSaveTargetTauri, pickSavePathTauri, saveDataToPathTauri, pathStampTauri,
 } from './tauriBackend';
 import { openFileDialogTauri, readOpenedPathTauri } from './tauriOpenPath';
 import type { FileIdentityFs } from './fileIdentity';
 import type { RemnantEvent } from './ownFileReplace';
 import type { TargetReaders } from './foreignSourceTarget';
-import { readSiteSourceFile } from './siteBackend';
+import { latestSiteVersion, readSiteSourceFile } from './siteBackend';
+import { siteStamp, type StampOut } from './fileStamps';
 import {
   openFileDialogWeb, saveDataDialogWeb, saveToRefWeb, saveToRefWithoutPromptWeb, canWriteToRefWithoutPromptWeb, readFromRefWeb, readBytesFromRefWeb,
   saveNewBytesDialogWeb, saveNewBytesToRefWeb, handleWritePermissionWeb, replaceHandleWithBytesWeb,
@@ -66,6 +67,7 @@ export interface SaveDialogOpts {
   refuseTarget?: SaveTargetCheck | null;
   refuseDownload?: (() => boolean) | null;
   refuseBeforePlace?: RefuseBeforePlace | null;
+  stampOut?: StampOut | null;
 }
 
 export type SaveTargetCheck = (target: FileRef) => Promise<boolean>;
@@ -100,8 +102,14 @@ export function fileIdentityFs(): Promise<FileIdentityFs | undefined> {
 
 export function writeTargetReaders(): TargetReaders {
   return {
-    ...(isTauri() ? { scanPath: scanTargetPathTauri, readPath: readTargetPathTauri } : {}),
-    ...(siteStorageAvailable() ? { readSite: async (id: string) => (await readSiteSourceFile(id)).bytes() } : {}),
+    ...(isTauri() ? { scanPath: scanTargetPathTauri, readPath: readTargetPathTauri, stampPath: pathStampTauri } : {}),
+    ...(siteStorageAvailable() ? {
+      readSite: async (id: string) => (await readSiteSourceFile(id)).bytes(),
+      stampSite: async (id: string) => {
+        const latest = await latestSiteVersion(id);
+        return latest ? siteStamp(id, latest.version) : null;
+      },
+    } : {}),
   };
 }
 
