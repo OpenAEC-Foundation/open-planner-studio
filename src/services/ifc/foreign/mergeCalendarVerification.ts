@@ -7,14 +7,80 @@ import { refsOutsideText } from './lossCheck';
 import { applyCalendars, type CalendarEdit } from './mergeEditIntent';
 import { clockRewrites, writeCheckedStepRewrites, type RenameIndex, type VerifiedPiece } from './mergeTaskNameVerification';
 import { stepSlotRewrite } from './mergeTaskNameSlots';
-import { placeVerifiedOwnedRows, projectOwnedInput } from './mergeTaskStructureVerification';
+import { placeVerifiedOwnedRows, projectOwnedInput, type OwnedProjection, type OwnedRow } from './mergeTaskStructureVerification';
 import { sameNativeLine, withNativeAuxiliaryGuid } from './mergeNativeRename';
 import { isKnownRootType, StepIndex } from './stepScanner';
 
 const decode = new TextDecoder('utf-8', { fatal: true });
 
+function ownsSameLine(source: IfcSource, index: StepIndex, part: number, foreignAt: number, line: string): boolean {
+  return sameNativeLine(index, part, foreignAt, decode.decode(source.bytes.subarray(index.entityStart(part), index.end(part))), line);
+}
+
+function projectCalendarGroup(source: IfcSource, index: StepIndex, cached: RenameIndex,
+  first: number, last: number, projected: ReturnType<typeof writeIfcLibraryCalendarRows>,
+  roles: Iterable<string>, clock: NonNullable<ReturnType<typeof clockRewrites>>): OwnedProjection | undefined {
+  const layout = cached.taskStructure!;
+  const clockRows = new Map<number, OwnedRow>();
+  const shifted: OwnedRow[] = [];
+  for (const { chunk, position, token } of clock) {
+    const args = index.argTokens(chunk)?.slice();
+    if (!args || clockRows.has(chunk) || chunk >= first && chunk <= last) return undefined;
+    args[position] = token;
+    clockRows.set(chunk, { id: cached.data.idNum[chunk], line: `#${index.id(chunk)}=${index.type(chunk)}(${args.join(',')});` });
+  }
+  for (let part = layout.first; part < first; part++) shifted.push(clockRows.get(part) ?? part);
+  for (const line of projected.lines) {
+    const id = Number(line.slice(1, line.indexOf('='))), part = index.chunkOf(id);
+    if (part >= 0 && (part < first || part > last)) return undefined;
+    shifted.push(part < 0 ? { id, line } : ownsSameLine(source, index, part, layout.foreignAt, line) ? part
+      : { id, line: withNativeAuxiliaryGuid(index, part, line) });
+  }
+  for (let part = last + 1; part < layout.foreignAt; part++) shifted.push(clockRows.get(part) ?? part);
+  const emitted = new Map(layout.emitted);
+  const values = (value: number | readonly number[] | undefined) => typeof value === 'number' ? [value] : value ?? [];
+  for (const role of new Set([...roles, ...projected.emitted.keys()])) {
+    const prefix: number[] = [], suffix: number[] = [];
+    for (const id of values(layout.emitted.get(role))) {
+      const part = index.chunkOf(id);
+      if (part < first) prefix.push(id);
+      else if (part > last) suffix.push(id);
+    }
+    const next = [...prefix, ...values(projected.emitted.get(role)), ...suffix];
+    if (next.length) emitted.set(role, next.length === 1 ? next[0] : next);
+    else emitted.delete(role);
+  }
+  return { rows: shifted, high: projected.high, stepIds: source.stepIds, emitted,
+    taskProperties: cached.taskProperties!, taskSpans: cached.taskSpans };
+}
+
+function calendarSlots(source: IfcSource, index: StepIndex, cached: RenameIndex, ordered: readonly number[],
+  lines: readonly string[], clock: NonNullable<ReturnType<typeof clockRewrites>>): VerifiedPiece[] | undefined {
+  if (lines.length !== ordered.length) return undefined;
+  const rewrites: VerifiedPiece[] = [...clock];
+  for (let i = 0; i < ordered.length; i++) {
+    const part = ordered[i], id = cached.data.idNum[part], line = lines[i];
+    if (!line.startsWith(`#${id}=`)) return undefined;
+    if (ownsSameLine(source, index, part, cached.taskStructure!.foreignAt, line)) continue;
+    const entity = readIndexedIfcEntity(withNativeAuxiliaryGuid(index, part, line)), original = index.argTokens(part);
+    if (!entity || !original || entity.id !== String(id) || entity.type !== index.type(part)
+      || entity.args.length !== original.length || source.classes[part] !== 1) return undefined;
+    if (isKnownRootType(entity.type) && entity.args[0] !== original[0]) return undefined;
+    if (entity.type === 'IFCPROPERTYSINGLEVALUE' && index.name(part) === PROP.Calendar.WorkingExceptionIds) return undefined;
+    for (let position = 0; position < original.length; position++) {
+      const before = original[position], after = entity.args[position];
+      if (before === after) continue;
+      if (refsOutsideText(before).length || refsOutsideText(after).length) return undefined;
+      const rewrite = stepSlotRewrite(source.bytes, index, part, position, before, after);
+      if (!rewrite) return undefined;
+      rewrites.push(rewrite);
+    }
+  }
+  return rewrites.sort((a, b) => a.start - b.start);
+}
+
 function projectUnusedLibraryCalendar(source: IfcSource, index: StepIndex, cached: RenameIndex,
-  after: WriteIFCInput, edit: CalendarEdit, writtenAt: Date): VerifiedPiece[] | undefined {
+  after: WriteIFCInput, edit: CalendarEdit, writtenAt: Date): VerifiedPiece[] | OwnedProjection | undefined {
   const layout = cached.taskStructure!, recovery = cached.recoveryPlan!;
   const library = edit.library, calendar = library?.changed[0];
   if (!library || !calendar || edit.calendar || library.changed.length !== 1 || library.added.length || library.removed.length
@@ -57,30 +123,13 @@ function projectUnusedLibraryCalendar(source: IfcSource, index: StepIndex, cache
       if (retained.length) reuse.set(role, retained);
     }
   }
-  const projected = writeIfcLibraryCalendarRows(after, calendar, recovery.owner, recovery.nextId, reuse, cached.literalCalendarIds);
-  if (projected.length !== ordered.length) return undefined;
+  let high = recovery.nextId - 1;
+  for (const id of source.chunkIds) if (id > high) high = id;
+  const projected = writeIfcLibraryCalendarRows(after, calendar, recovery.owner, high + 1, reuse, cached.literalCalendarIds);
   const clock = clockRewrites(source, index, { classes: source.classes, selection: cached.selection }, cached.clockOwner, writtenAt);
   if (!clock) return undefined;
-  const rewrites: VerifiedPiece[] = [...clock];
-  for (let i = 0; i < ordered.length; i++) {
-    const part = ordered[i], id = cached.data.idNum[part], line = projected[i];
-    if (!line.startsWith(`#${id}=`)) return undefined;
-    if (sameNativeLine(index, part, layout.foreignAt, decode.decode(source.bytes.subarray(index.entityStart(part), index.end(part))), line)) continue;
-    const entity = readIndexedIfcEntity(withNativeAuxiliaryGuid(index, part, line)), original = index.argTokens(part);
-    if (!entity || !original || entity.id !== String(id) || entity.type !== index.type(part)
-      || entity.args.length !== original.length || source.classes[part] !== 1) return undefined;
-    if (isKnownRootType(entity.type) && entity.args[0] !== original[0]) return undefined;
-    if (entity.type === 'IFCPROPERTYSINGLEVALUE' && index.name(part) === PROP.Calendar.WorkingExceptionIds) return undefined;
-    for (let position = 0; position < original.length; position++) {
-      const before = original[position], after = entity.args[position];
-      if (before === after) continue;
-      if (refsOutsideText(before).length || refsOutsideText(after).length) return undefined;
-      const rewrite = stepSlotRewrite(source.bytes, index, part, position, before, after);
-      if (!rewrite) return undefined;
-      rewrites.push(rewrite);
-    }
-  }
-  return rewrites.sort((a, b) => a.start - b.start);
+  return calendarSlots(source, index, cached, ordered, projected.lines, clock)
+    ?? projectCalendarGroup(source, index, cached, first, last, projected, reuse.keys(), clock);
 }
 
 export async function writeVerifiedCalendars(source: IfcSource, cached: RenameIndex, edit: CalendarEdit, writtenAt = new Date()):
@@ -92,8 +141,9 @@ export async function writeVerifiedCalendars(source: IfcSource, cached: RenameIn
   if (!after) return undefined;
   const index = new StepIndex({ ...cached.data, bytes: source.bytes });
   const sparse = projectUnusedLibraryCalendar(source, index, cached, after, edit, writtenAt);
-  if (sparse) return writeCheckedStepRewrites(source, index, cached, after, sparse, 'calendars');
+  if (Array.isArray(sparse)) return writeCheckedStepRewrites(source, index, cached, after, sparse, 'calendars');
   if (await precomputeSha256(source.bytes) !== source.sha256) return undefined;
+  if (sparse) return placeVerifiedOwnedRows(source, cached, index, after, sparse, 'calendars', false);
   const changedCalendars = new Set([
     ...(edit.calendar ? [before.calendar.id, after.calendar.id] : []),
     ...edit.library?.changed.map(calendar => calendar.id) ?? [],

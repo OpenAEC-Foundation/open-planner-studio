@@ -33,6 +33,7 @@ const { loadRecovery } = await import('@/services/recovery/recoveryStore');
 const { recoverySourceDocument } = await import('@/state/recoverySourceDocument');
 const { readRecoveryDocument } = await import('@/state/readRecoveryDocument');
 const { withCanonicalHolidayEnds } = await import('@/utils/holidayRange');
+const { simpleBreakPatch } = await import('@/utils/effectiveWorkTime');
 
 const date = new Date();
 const data = generateBenchmarkProject(100, { seed: 0x5eed });
@@ -54,7 +55,7 @@ const literalTask = /^#(\d+)=IFCTASK\(/m.exec(literalNative)![1], literalResourc
 const literalRelation = relation.replace(`#${stepTask})`, `#${literalTask})`).replace(`#${stepResource});`, `#${literalResource});`);
 const literalBytes = encode.encode(literalNative.replace(/ENDSEC;\nEND-ISO/, literalRelation + 'ENDSEC;\nEND-ISO'));
 
-for (const scenario of ['werktijd', 'uitzondering', 'taakkalender', 'resourcekalender', 'taakkalender-bewaakte-weigering'] as const) {
+for (const scenario of ['werktijd', 'werktijd-met-pauze', 'uitzondering', 'taakkalender', 'resourcekalender', 'taakkalender-bewaakte-weigering'] as const) {
   reseed(804);
   const port = new InProcessWorker();
   const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => port });
@@ -66,9 +67,11 @@ for (const scenario of ['werktijd', 'uitzondering', 'taakkalender', 'resourcekal
     const calendar = before.calendars.find(candidate => candidate.name === extra.name)!;
     const cached = nativeRenameIndex(source);
     assert.ok(cached, `${scenario}: bronindex`);
-    if (scenario === 'werktijd') {
+    if (scenario === 'werktijd' || scenario === 'werktijd-met-pauze') {
+      const shift = { workStartHour: calendar.workStartHour + 1, workEndHour: calendar.workEndHour + 1 };
+      const patch = scenario === 'werktijd' ? shift : simpleBreakPatch(calendar, shift);
       const modified = before.calendars.map(value => withCanonicalHolidayEnds(value === calendar
-        ? { ...value, workStartHour: value.workStartHour + 1, workEndHour: value.workEndHour + 1 } : value));
+        ? { ...value, ...patch } : value));
       assert.equal(before.commitCalendarLibrary(modified, before.project.calendarId), true);
       store.getState().runCPM({ withinEvent: true });
     }
@@ -95,6 +98,7 @@ for (const scenario of ['werktijd', 'uitzondering', 'taakkalender', 'resourcekal
         project: intent.edit.calendar?.id, bibliotheek: intent.edit.library?.changed.map(value => value.id), taken: intent.edit.tasks.length,
       })}`);
     }
+    if (scenario === 'werktijd-met-pauze') assert.equal(fast.prepared.source.stepIds, source.stepIds, 'Alleen de kalendersectie wordt geprojecteerd');
     const expected = guarded.bytes, actual = fast.prepared.bytes;
     const actualIndex = scanForeignStep(actual), expectedIndex = scanForeignStep(expected);
     assert.equal(actualIndex.count, expectedIndex.count, scenario);
