@@ -1,6 +1,6 @@
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import type { Project } from '@/types/project';
-import { ifcStr } from '../ifcPsets';
+import { ifcStr, PROP } from '../ifcPsets';
 import { ifcRequiredStr, type ifcTaskSpan, type WriteIFCInput } from '../ifcWriter';
 import { WORK_CONTROL_SLOT } from '../ifcWorkControlSlots';
 import type { IfcSource } from './ifcSource';
@@ -47,6 +47,12 @@ function projectTextRows(source: IfcSource, index: StepIndex, cached: RenameInde
     return true;
   };
   const old = before.project, next = after.project;
+  if (old.modifiedAt !== next.modifiedAt) {
+    const modified = index.chunkOf(layout.emitted.get('_ps_modifiedat') as number | undefined);
+    if (!old.modifiedAt || !next.modifiedAt || index.type(modified) !== 'IFCPROPERTYSINGLEVALUE'
+      || index.name(modified) !== PROP.ProjectSettings.ModifiedAt
+      || !write(modified, 2, `IFCTEXT(${ifcStr(old.modifiedAt)})`, `IFCTEXT(${ifcStr(next.modifiedAt)})`)) return undefined;
+  }
   if (!write(project, 2, ifcRequiredStr(old.name), ifcRequiredStr(next.name))
     || !write(project, 3, ifcStr(old.description), ifcStr(next.description))
     || !write(plan, WORK_CONTROL_SLOT.name, ifcStr(old.name), ifcStr(next.name))
