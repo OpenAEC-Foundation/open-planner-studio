@@ -980,7 +980,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
 
         await pushRecent(opened.ref, opened.name);
         const readBytes = opened.bytes;
-        if (readBytes && ifcForeignContentEnabled(get().ui.featureFlags)) whenIdle(unlessOpenedSince(() => stampOpenedReadLater(readBytes)));
+        if (readBytes && opened.ref?.kind === 'path' && ifcForeignContentEnabled(get().ui.featureFlags)) whenIdle(unlessOpenedSince(() => stampOpenedReadLater(readBytes)));
       } catch (err) {
         console.error('Failed to open file:', err);
         get().notify(importFailureNotice(err, saveErrorDetail(err)));
