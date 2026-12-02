@@ -15,7 +15,6 @@ const { CPMSolver } = await import('@/engine/scheduler/CPMSolver');
 const { solveOptionsFor } = await import('@/engine/scheduler/solveInput');
 const { expandSummaryRelations } = await import('@/engine/scheduler/expandSummaryRelations');
 const { applyCpmResult } = await import('@/engine/scheduler/applyCpmResult');
-const { effectiveWorkTimeBands } = await import('@/utils/effectiveWorkTime');
 const { writeIFCWithChoices } = await import('@/services/ifc/ifcWriter');
 const { nativeRenameIndex } = await import('@/services/ifc/foreign/mergeNativeRename');
 const { prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
@@ -46,37 +45,46 @@ const stepResource = /^#(\d+)=IFC[A-Z]+RESOURCE\(/m.exec(native)![1];
 const relation = `#190000=IFCRELASSIGNSTORESOURCE('0000000000000000190000',$,'Vreemde koppeling',$,(#${stepTask}),$,#${stepResource});\n`;
 const encode = new TextEncoder(), decode = new TextDecoder();
 const bytes = encode.encode(native.replace(/ENDSEC;\nEND-ISO/, relation + 'ENDSEC;\nEND-ISO'));
-const hourCalendar = { ...data.calendar, workTime: effectiveWorkTimeBands(data.calendar) };
-const hourPlan = writeIFCWithChoices({ ...data, calendar: hourCalendar,
-  resourceCalendars: [{ ...extra, workTime: hourCalendar.workTime }] }, new Date(date.getTime() - 3_600_000)).content;
-const hourTask = /^#(\d+)=IFCTASK\(/m.exec(hourPlan)![1], hourResource = /^#(\d+)=IFC[A-Z]+RESOURCE\(/m.exec(hourPlan)![1];
-const hourRelation = relation.replace(`#${stepTask})`, `#${hourTask})`).replace(`#${stepResource});`, `#${hourResource});`);
-const hourBytes = encode.encode(hourPlan.replace(/ENDSEC;\nEND-ISO/, hourRelation + 'ENDSEC;\nEND-ISO'));
+const writtenAt = new Date(date.getTime() - 3_600_000);
+const literal = writeIFCWithChoices({ ...data, resourceCalendars: [extra],
+  ifcLiteralCalendarIds: [data.calendar.id, extra.id] }, writtenAt).content;
+const literalNative = writeIFCWithChoices(await readIfcBytes(encode.encode(literal)), writtenAt).content;
+const literalTask = /^#(\d+)=IFCTASK\(/m.exec(literalNative)![1], literalResource = /^#(\d+)=IFC[A-Z]+RESOURCE\(/m.exec(literalNative)![1];
+const literalRelation = relation.replace(`#${stepTask})`, `#${literalTask})`).replace(`#${stepResource});`, `#${literalResource});`);
+const literalBytes = encode.encode(literalNative.replace(/ENDSEC;\nEND-ISO/, literalRelation + 'ENDSEC;\nEND-ISO'));
 
-for (const scenario of ['werktijd', 'uitzondering', 'taakkalender', 'resourcekalender'] as const) {
+for (const scenario of ['werktijd', 'uitzondering', 'taakkalender', 'resourcekalender', 'taakkalender-bewaakte-weigering'] as const) {
   reseed(804);
   const port = new InProcessWorker();
   const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => port });
   try {
     const { store } = createAppStoreContext({ ifcSaveCompute: worker.compute, scanIfcForSave: worker.scanIfcForSave });
     store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
-    await store.getState().openOpenedFile({ name: 'kalender.ifc', content: '', bytes: scenario === 'taakkalender' ? hourBytes : bytes, ref: null });
+    await store.getState().openOpenedFile({ name: 'kalender.ifc', content: '', bytes: scenario === 'taakkalender' ? literalBytes : bytes, ref: null });
     const before = store.getState(), source = before.ifcSource!;
     const calendar = before.calendars.find(candidate => candidate.name === extra.name)!;
     const cached = nativeRenameIndex(source);
     assert.ok(cached, `${scenario}: bronindex`);
-    if (scenario === 'werktijd') before.updateCalendar(calendar.id, { workStartHour: 9, hoursPerDay: 7 });
+    if (scenario === 'werktijd') before.updateCalendar(calendar.id, {
+      workStartHour: calendar.workStartHour + 1, workEndHour: calendar.workEndHour + 1,
+    });
     else if (scenario === 'uitzondering') before.updateCalendar(calendar.id, {
       workingExceptions: [{ name: 'Extra werk', startDate: '2026-03-07', endDate: '2026-03-07', bands: [{ start: 540, end: 660 }] }],
     });
-    else if (scenario === 'taakkalender') before.setTaskCalendar('bm-leaf-1', calendar.id);
+    else if (scenario === 'taakkalender') before.setTaskCalendar('bm-leaf-0', calendar.id);
+    else if (scenario === 'taakkalender-bewaakte-weigering') before.setTaskCalendar('bm-leaf-1', calendar.id);
     else before.updateResource(before.resources[0].id, { calendarId: calendar.id });
     const input = buildWriteIFCInput(store.getState(), 'merge');
     const intent = taskSaveIntent(source.opened!, input);
     assert.ok(intent?.kind === 'calendars', `${scenario}: bewerkingsintentie`);
-    const guarded = await prepareIfcWrite(input, source);
     const provedSource = { ...source, renameProof: { version: 1, sha256: source.sha256, checked: 'full' } } as const;
     const fast = await writeVerifiedCalendars(provedSource, cached, intent.edit, date);
+    if (scenario === 'taakkalender-bewaakte-weigering') {
+      assert.equal(fast, undefined);
+      await assert.rejects(prepareIfcWrite(input, source), { code: 'merge-needs-phase2' });
+      continue;
+    }
+    const guarded = await prepareIfcWrite(input, source);
     assert.ok(fast, `${scenario}: gecontroleerde plaatsing`);
     const expected = guarded.bytes, actual = fast.prepared.bytes;
     const actualIndex = scanForeignStep(actual), expectedIndex = scanForeignStep(expected);
@@ -95,7 +103,7 @@ for (const scenario of ['werktijd', 'uitzondering', 'taakkalender', 'resourcekal
     assert.ok(normalized === oracle, `${scenario}: afwijking op ${difference} ${JSON.stringify([
       normalized.slice(difference - 25, difference + 110), oracle.slice(difference - 25, difference + 110),
     ])}`);
-    assert.ok(decode.decode(actual).includes((scenario === 'taakkalender' ? hourRelation : relation).trim()));
+    assert.ok(decode.decode(actual).includes((scenario === 'taakkalender' ? literalRelation : relation).trim()));
     assert.deepEqual(fast.prepared.source.stepIds, guarded.source.stepIds, scenario);
     const reopened = await readIfcBytes(actual), guardedReopened = await readIfcBytes(expected);
     assert.deepEqual(reopened.calendar, guardedReopened.calendar, scenario);
