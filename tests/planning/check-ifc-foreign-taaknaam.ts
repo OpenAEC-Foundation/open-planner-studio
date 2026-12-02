@@ -321,6 +321,8 @@ try {
   const nativeDocument = app.getState().activeDocumentId;
   assert.ok(nativeRenameIndex(nativeSource)?.recoveryPlan, 'De native planning met een vreemde relatie heeft direct bronbewijs.');
   const openedPort = ports.at(-1)!;
+  const firstOpeningRequest = openedPort.requests.length - 1;
+  const firstMirrorRequest = openedPort.mirrorRequests.length;
   const lastScan: unknown = openedPort.requests.at(-1);
   assert.ok(lastScan && typeof lastScan === 'object' && 'scanOpen' in lastScan);
   assert.equal(nativeSource.sha256, await precomputeSha256(nativeSource.bytes));
@@ -414,6 +416,13 @@ try {
     assert.equal(committed.ifcSource?.sha256, expected.sha256);
     assert.equal(committed.ifcSource?.pendingSha256, undefined);
   }
+  const sourcePorts = ports.slice(ports.indexOf(openedPort));
+  const saveRequests = sourcePorts.flatMap((port, index) => port.requests.slice(index === 0 ? firstOpeningRequest : 0));
+  assert.deepEqual(saveRequests.map(({ id: _id, ...request }) => Object.keys(request)),
+    [['scanOpen'], ['prepareRename'], ['rename'], ['rename']], 'Eén scan en één O0 voor beide opslagen, zonder volledige save-job.');
+  const mirrorRequests = sourcePorts.flatMap((port, index) => port.mirrorRequests.slice(index === 0 ? firstMirrorRequest : 0));
+  assert.ok(!mirrorRequests.some(request => 'seed' in request && request.seed === nativeDocument),
+    'De mergebron krijgt geen gewone writerinvoer naast O0.');
   console.log('OK de herstelsnapshot uit hergebruik bewaart de bewerking vóór plaatsing, bij een kapot doel en na plaatsing');
 
   const otherRow = [...native.matchAll(/^#\d+=IFCTASK\(.*;$/gm)][1][0];
