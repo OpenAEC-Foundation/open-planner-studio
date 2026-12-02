@@ -6,6 +6,8 @@ export const DEFAULT_PRIORITY = 500;
 
 export const IFC_TIME_ANCHOR = '07:00:00';
 
+export const TASK_IDENTITY_PSET_NAME = 'OPS_TaskIdentity';
+
 export const MINUTE_MODEL_TIME_MODEL = 'MINUTES-1';
 
 export const FIELD_MEASURE: Record<CustomFieldType, string> = {

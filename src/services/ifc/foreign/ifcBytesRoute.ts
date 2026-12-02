@@ -61,7 +61,7 @@ export class IfcForeignOpenError extends Error {
 }
 
 /** De Worker-keuze voor tests, en de herstelnaad voor een XER-archiefverwijzing (crashherstel, zoals de huidige route). */
-type IfcBytesRouteOptions = ForeignScanRunOptions & Pick<IfcReadWithXerOptions, 'resolveXerArchiveReference' | 'preserveTaskGlobalIds'> & {
+type IfcBytesRouteOptions = ForeignScanRunOptions & Pick<IfcReadWithXerOptions, 'resolveXerArchiveReference' | 'repairPlanning' | 'preserveTaskGlobalIds'> & {
   /** Proefnaad binnen de bestaande leesopties: alleen lager dan de productiegrens, nooit hoger. */
   maxBytes?: number;
 };
@@ -90,8 +90,9 @@ async function currentRoute(
 
 /** Alleen de herstelnaad gaat naar de lezer; de Worker-keuze niet. */
 function xerOptions(opts: IfcBytesRouteOptions): IfcReadWithXerOptions {
-  if (opts.preserveTaskGlobalIds) {
-    return { resolveXerArchiveReference: opts.resolveXerArchiveReference, preserveTaskGlobalIds: opts.preserveTaskGlobalIds };
+  if (opts.preserveTaskGlobalIds || opts.repairPlanning === false) {
+    return { resolveXerArchiveReference: opts.resolveXerArchiveReference, preserveTaskGlobalIds: opts.preserveTaskGlobalIds,
+      repairPlanning: opts.repairPlanning };
   }
   return opts.resolveXerArchiveReference ? { resolveXerArchiveReference: opts.resolveXerArchiveReference } : {};
 }

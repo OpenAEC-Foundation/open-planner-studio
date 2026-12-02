@@ -5,7 +5,7 @@ import { decodeIfcx, parseIfcx } from './ifcxInput';
 import { isModelPath } from './modelReferences';
 import { OWN_ATTRIBUTE_VALUES } from './nodes';
 import { ATTRIBUTE, OPS_NAMESPACE, PLANNING_NAMESPACE } from './profile';
-import { hasCompetingTaskPath, repairDuplicateTaskPaths } from './pathUuid';
+import { isCompleteTaskContribution, repairDuplicateTaskPaths } from './pathUuid';
 
 export interface ForeignPlanningLoss {
   attributes: { attribute: string; count: number }[];
@@ -79,7 +79,7 @@ function planningAttributesByPath(data: readonly unknown[], detectRepair = true)
     byPath.set(entry.path, attrs);
     if (entry.attributes === undefined) continue;
     if (!isRecord(entry.attributes)) invalidField({ path: entry.path, field: 'attributes' }, 'Verwacht attributen op dit pad');
-    if (previous && detectRepair && hasCompetingTaskPath(entry.path, previous, entry.attributes)) return;
+    if (previous && detectRepair && isCompleteTaskContribution(entry.path, entry.attributes)) return;
     for (const [name, value] of Object.entries(entry.attributes)) {
       if (name.startsWith(PLANNING_NAMESPACE) || specs.has(name) || name === LINKS || name === LABEL) attrs.set(name, value);
     }

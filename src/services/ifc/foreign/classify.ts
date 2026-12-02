@@ -431,8 +431,11 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
   for (let i = 0; i < n; i++) {
     if (!inD[i] && !inR[i]) continue;
     if (!hasOwnOrigin(index, i)) {
-      foreignOrigin.push(i);
       const oh = index.refAt(i, 1);
+      const independentTaskIdentity = oh < 0 && inR[i] && index.type(i) === 'IFCRELDEFINESBYPROPERTIES'
+        && index.name(index.refAt(i, 5)) === PSET.TaskIdentity && index.argTokens(i)?.[1]?.trim() === '$';
+      if (independentTaskIdentity) continue;
+      foreignOrigin.push(i);
       if (oh >= 0) extStarts.push(oh);
     }
     // Constante slots met een `#`-token (§4.5): het brontoken blijft staan, dus zijn doel is context.

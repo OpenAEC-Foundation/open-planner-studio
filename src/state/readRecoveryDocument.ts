@@ -83,21 +83,24 @@ function sharedTaskGlobalIds(rows: readonly RecoveryIdentityRow[]): ReadonlySet<
 export async function readRecoveryDocument(
   document: LoadedRecoveryDoc, archives: ReadonlyMap<string, Uint8Array>, enabled: boolean, labels?: ImportLabels,
 ): Promise<RecoveryDocInput> {
-  const read = await readIfcFromText(document.ifc, labels, {
-    ifcBytes: enabled, resolveXerArchiveReference: sha => archives.get(sha),
-  });
   const ifcxIdentities = !!document.ifcx?.references;
   const rows = (enabled || ifcxIdentities) && document.snapshotIdentities !== undefined
-    ? await recoveryIdentitiesForSnapshot(document.ifc, document.snapshotIdentities, read.ifcSource?.sha256) : null;
+    ? await recoveryIdentitiesForSnapshot(document.ifc, document.snapshotIdentities) : null;
+  const options = { ifcBytes: enabled, resolveXerArchiveReference: (sha: string) => archives.get(sha) };
   const meta = {
     id: document.id, filePath: document.filePath, siteFileId: document.siteFileId ?? null,
     siteFileVersion: document.siteFileVersion ?? null, foreignSource: document.foreignSource ?? null,
     isDirty: document.isDirty, datesAsRecorded: document.datesAsRecorded, ...ifcxMetaFields(document),
   };
-  const applied = rows ? recoveryInputFromParsed(withRecoveryIdentities(read, rows, ifcxIdentities), meta) : null;
-  const accepted = applied && rows && (ifcxIdentities || rewritesSnapshot(applied, document.ifc, rows)) ? applied : null;
-  const preserveTaskGlobalIds = accepted && rows && !ifcxIdentities ? sharedTaskGlobalIds(rows) : undefined;
-  let snapshot = accepted ?? recoveryInputFromParsed(read, meta);
+  const stepRows = ifcxIdentities ? null : rows;
+  const historical = stepRows && await readIfcFromText(document.ifc, labels, { ...options, repairPlanning: false });
+  const proved = historical && stepRows && rewritesSnapshot(
+    recoveryInputFromParsed(withRecoveryIdentities(historical, stepRows), meta), document.ifc, stepRows,
+  );
+  const preserveTaskGlobalIds = proved ? sharedTaskGlobalIds(stepRows) : undefined;
+  const read = await readIfcFromText(document.ifc, labels, options);
+  const accepted = ifcxIdentities || proved ? rows : null;
+  let snapshot = recoveryInputFromParsed(accepted ? withRecoveryIdentities(read, accepted, ifcxIdentities) : read, meta);
   if (document.ifcx?.references) {
     const references = readIfcxReferences(document.ifcx.references);
     if (references.modelSource && checkValue(MODEL_SOURCE_VALUE, references.modelSource)) throw new RecoveryManifestError('invalid-shape');

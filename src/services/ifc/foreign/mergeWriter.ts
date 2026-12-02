@@ -289,6 +289,12 @@ function highestHashNumber(bytes: Uint8Array, start: number, end: number): numbe
   return max;
 }
 
+async function repairSourceForMerge(source: IfcSource): Promise<IfcSource> {
+  const firstId = source.stepRepairs?.internalTaskIds
+    ? highestHashNumber(source.bytes, 0, source.bytes.length) + 1 : 1;
+  return (await import('./repairSource')).repairIfcSource(source, firstId);
+}
+
 function sameArgsExceptRefs(a: readonly string[], b: readonly string[]): boolean {
   if (a.length !== b.length) return false;
   for (let k = 0; k < a.length; k++) {
@@ -438,7 +444,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     const next = await writtenSource(input, bytes, index, scan, writerStepIds(input, metadata.idMap), classes, []);
     return { bytes, sha256: next.sha256, source: next, literalCalendarIds: written.literalCalendarIds };
   }
-  if (source.stepRepairs) source = await (await import('./repairSource')).repairIfcSource(source);
+  if (source.stepRepairs) source = await repairSourceForMerge(source);
   const index = scanForeignStep(source.bytes);
   const cls = classify(index);
   assertSameSource(index, cls, source);
@@ -1253,7 +1259,7 @@ export interface OwnOutputCheck extends RestoredOwnSlots, LiteralSourceSlots {
  *  uitvoer). Gooit `MergeNeedsPhase2Error` zoals bij opslaan. */
 export async function checkMergeOutput(bytes: Uint8Array, input: WriteIFCInput, source: IfcSource,
   own?: Omit<OwnOutputCheck, 'sourceRowGuid'>, changes: readonly ForeignChange[] = []): Promise<void> {
-  if (source.stepRepairs) source = await (await import('./repairSource')).repairIfcSource(source);
+  if (source.stepRepairs) source = await repairSourceForMerge(source);
   const index = scanForeignStep(source.bytes), cls = classify(index);
   assertSameSource(index, cls, source);
   // Zoals bij opslaan: de GlobalId van een weesrij uit de lezing van de bron.

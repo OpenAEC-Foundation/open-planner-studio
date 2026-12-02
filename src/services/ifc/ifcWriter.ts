@@ -27,7 +27,7 @@ import { assignmentKeyName, unusedAssignmentKeyNames, type UnusedAssignmentKey }
 import {
   IFC_TIME_ANCHOR, FIELD_MEASURE, RESOURCE_TYPE_TO_IFC,
 } from './ifcConstants';
-import { ACTIVITY_CODE_ID_SUFFIX, PSET, PROP, PER_TASK_PSETS, XER_ARCHIVE_CHUNK, xerArchiveChunkName, OPS_APP_VERSION, ifcStr, ifcJson, asciiJson, ifcTypedReal, stepReal, ifcDateValue } from './ifcPsets';
+import { ACTIVITY_CODE_ID_SUFFIX, PSET, PROP, PER_TASK_PSETS, TASK_IDENTITY_PSET, taskIdentityProps, type PropSpec, XER_ARCHIVE_CHUNK, xerArchiveChunkName, OPS_APP_VERSION, ifcStr, ifcJson, asciiJson, ifcTypedReal, stepReal, ifcDateValue } from './ifcPsets';
 import { ifcSchemaQuestionFor } from './ifcSchemaQuestion';
 import { isSummaryTask } from '@/utils/taskHierarchy';
 import { shownFinish, shownStart } from '@/utils/taskDates';
@@ -241,6 +241,19 @@ function addLine(ctx: WriteContext, key: string, line: string, baselineGuid?: st
   ctx.idMap.set(key, id);
   ctx.lines.push(`#${id}=${line};`);
   return id;
+}
+
+export function writeTaskIdentityRepairLines(
+  identities: ReadonlyMap<string, string>, firstId: number, reservedGuids: ReadonlySet<string>,
+): string[] {
+  const ctx: WriteContext = {
+    lines: [], nextId: firstId, idMap: new Map(), guids: new Map(), usedGuids: new Set(),
+    preservedGuids: new Map(), reservedGuids, auxSalt: 'task-identity-repair',
+  };
+  for (const [stepId, taskId] of identities) {
+    emitTaskPset(ctx, TASK_IDENTITY_PSET, taskId, `#${stepId}`, '$', taskIdentityProps(taskId));
+  }
+  return ctx.lines;
 }
 
 export type WriteIFCInput = ImportResult & {
@@ -773,15 +786,22 @@ function emitPerTaskPsets(
         ...taskRecords.get(task.id),
       });
       if (!specs || specs.length === 0) continue;
-      const propRefs = specs.map((s, i) =>
-        `#${addLine(ctx, `_prop_${desc.name}_${task.id}_${i}`,
-          `IFCPROPERTYSINGLEVALUE(${ifcStr(s.name)},$,${s.value},$)`)}`);
-      const setId = addLine(ctx, `_pset_${desc.name}_${task.id}`,
-        `IFCPROPERTYSET(${ifcStr(guidOf(ctx, desc.psetSeed + task.id))},#${ownerHistId},${ifcStr(desc.name)},$,(${propRefs.join(',')}))`);
-      addLine(ctx, `_rel_${desc.name}_${task.id}`,
-        `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, desc.relSeed + task.id))},#${ownerHistId},$,$,(${ref(ctx, `task_${task.id}`)}),#${setId})`);
+      emitTaskPset(ctx, desc, task.id, ref(ctx, `task_${task.id}`), `#${ownerHistId}`, specs);
     }
   }
+}
+
+function emitTaskPset(
+  ctx: WriteContext, desc: (typeof PER_TASK_PSETS)[number], taskId: string, taskRef: string,
+  ownerHistory: string, specs: PropSpec[],
+): void {
+  const propRefs = specs.map((s, i) =>
+    `#${addLine(ctx, `_prop_${desc.name}_${taskId}_${i}`,
+      `IFCPROPERTYSINGLEVALUE(${ifcStr(s.name)},$,${s.value},$)`)}`);
+  const setId = addLine(ctx, `_pset_${desc.name}_${taskId}`,
+    `IFCPROPERTYSET(${ifcStr(guidOf(ctx, desc.psetSeed + taskId))},${ownerHistory},${ifcStr(desc.name)},$,(${propRefs.join(',')}))`);
+  addLine(ctx, `_rel_${desc.name}_${taskId}`,
+    `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, desc.relSeed + taskId))},${ownerHistory},$,$,(${taskRef}),#${setId})`);
 }
 
 function writeBaselineMeta(

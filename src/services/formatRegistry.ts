@@ -94,6 +94,8 @@ async function parseProjectXml(content: string): Promise<OpenedImport> {
 
 export { readIFCWithXerReconstruction } from '@/services/ifc/ifcReadWithXer';
 
+type IfcTextReadOptions = Pick<IfcReadWithXerOptions, 'resolveXerArchiveReference' | 'repairPlanning'>;
+
 const IFC_FORMAT: ReadFormat = {
   id: 'ifc', extensions: ['ifc'], kind: 'text', filterName: 'IFC Files', canBeSaveTarget: true,
   read: async (i, labels, opts) => {
@@ -103,18 +105,17 @@ const IFC_FORMAT: ReadFormat = {
 };
 
 async function readIfcViaBytesRoute(
-  bytes: Uint8Array, labels?: ImportLabels, options: Pick<IfcReadWithXerOptions, 'resolveXerArchiveReference'> = {},
+  bytes: Uint8Array, labels?: ImportLabels, options?: IfcTextReadOptions,
 ): Promise<ImportResult> {
   const { readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
-  return readIfcBytes(bytes, labels, options.resolveXerArchiveReference ? { resolveXerArchiveReference: options.resolveXerArchiveReference } : {});
+  return readIfcBytes(bytes, labels, options);
 }
 
 export function readIfcFromText(
-  text: string, labels?: ImportLabels, opts?: FormatReadOptions & Pick<IfcReadWithXerOptions, 'resolveXerArchiveReference'>,
+  text: string, labels?: ImportLabels, opts?: FormatReadOptions & IfcTextReadOptions,
 ): Promise<ImportResult> {
-  const xer = opts?.resolveXerArchiveReference ? { resolveXerArchiveReference: opts.resolveXerArchiveReference } : {};
-  if (!opts?.ifcBytes) return readIFCWithXerReconstruction(text, labels, xer);
-  return readIfcViaBytesRoute(new TextEncoder().encode(text), labels, xer);
+  if (!opts?.ifcBytes) return readIFCWithXerReconstruction(text, labels, opts);
+  return readIfcViaBytesRoute(new TextEncoder().encode(text), labels, opts);
 }
 
 const READ_FORMATS: ReadFormat[] = [

@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { refreshExternalAnchors, sourceAnchorDate } from '@/engine/externalLinks';
+import { readIFC } from '@/services/ifc/ifcReader';
 import { ifcGuid128, ifcObjectSeed, writeIFCWithChoices } from '@/services/ifc/ifcWriter';
+import { recoverySnapshotInput, writeRecoverySnapshot } from '@/services/recovery/recoverySnapshotInput';
+import { withRecoveryIdentities } from '@/services/recovery/recoveryIdentity';
 import { readIfcx, writeIfcx } from '@/services/ifc/ifcx';
 import { ATTRIBUTE } from '@/services/ifc/ifcx/profile';
 import { pathOfGlobalId } from '@/services/ifc/ifcx/identityPath';
@@ -10,6 +14,10 @@ import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
 import { buildWriteIFCInput } from '@/services/documentData';
 import { candidateFromIfcText } from '@/state/dependentCandidates';
 import { readExternalSource } from '@/state/externalSource';
+import { payloadFromInput, recoveryInputFromParsed } from '@/state/documentContract';
+import { prepareLoadedPayload } from '@/state/documentActivation';
+import { readRecoveryDocument, rewritesSnapshot } from '@/state/readRecoveryDocument';
+import { recoverySourceDocument } from '@/state/recoverySourceDocument';
 import { openInStore } from './ifcAppRoute';
 import { installDeterminism } from './ifcPariteitKern';
 import { checkVoltooid } from './checkKit';
@@ -171,6 +179,78 @@ await check('de IFCX-lezer geeft ook rechtstreeks schrijfbare identiteiten en pa
   assert.deepEqual(roundTrip.ifcGlobalIds, parsed.ifcGlobalIds);
 });
 
+await check('een gedeeltelijke vreemde IFCX-bijdrage werkt dezelfde taak bij', async () => {
+  const updatedName = 'Gewijzigde activiteit uit bijdrage';
+  const original = damagedIfcx.data.find(entry => entry.path === aPath)!;
+  for (const privateFields of [{}, { id: 'id-uit-bijdrage', name: updatedName }]) {
+    const contribution: IfcxDocument = {
+      ...damagedIfcx, header: foreignIfcx.header,
+      data: [...damagedIfcx.data, { path: aPath, attributes: {
+        [ATTRIBUTE.activity]: { ...original.attributes[ATTRIBUTE.activity], name: updatedName },
+        [ATTRIBUTE.opsTask]: privateFields,
+      } }],
+    };
+    const { store } = await openInStore(encode(serializeIfcx(contribution)), 'bijdrage.ifcx', both);
+    assert.equal(store.getState().tasks.length, input.tasks.length);
+    const task = store.getState().tasks.find(t => t.name === updatedName)!;
+    assert.ok(task);
+    assert.equal(store.getState().ifcGlobalIds?.[ifcObjectSeed('task', task.id)], firstGuid);
+    assert.equal(notices(store).length, 0);
+  }
+});
+
+await check('een opgeslagen externe koppeling ververst onder de oude taak-ID vóór en na IFC-merge', async () => {
+  const bytes = Uint8Array.from(readFileSync('tests/fixtures/ifc-foreign/dubbele-globalids.ifc'));
+  const { store } = await openInStore(bytes, 'bron.ifc', both);
+  const state = store.getState();
+  const sourcePath = '/planningen/bron.ifc';
+  const id = 'task-ifc-22icVZXFsEZ1Ius5rjnii6-dup-2';
+  const link = { id: 'bestaande-koppeling', direction: 'predecessor', relType: 'FS', lagDays: 0,
+    anchorDate: '2000-01-03T08:00', sourceMissing: false, sourceRef: { projectId: state.project.id, taskId: id, filePath: sourcePath } } as const;
+  const consumer = writeIFCWithChoices({ ...input, tasks: input.tasks.map((task, i) =>
+    i === 0 ? { ...task, externalLinks: [link] } : task) }, clock).content;
+  const linkedTasks = readIFC(consumer).tasks;
+  assert.equal(linkedTasks[0].externalLinks?.[0]?.sourceRef.taskId, id);
+  const refresh = async (version: Uint8Array) => {
+    const source = await readExternalSource(sourcePath, {
+      readTextFile: async () => new TextDecoder().decode(version), readFile: async () => version,
+    }, {}, { ifcBytes: true });
+    const result = refreshExternalAnchors(linkedTasks, source, 'file-path');
+    assert.equal(result.refreshed, 1);
+    assert.equal(result.missing, 0);
+    const task = source.tasks.find(t => t.id === id)!;
+    assert.equal(task.name, 'Wand B bouwen');
+    const refreshed = result.tasks[0].externalLinks![0];
+    assert.equal(refreshed.anchorDate, sourceAnchorDate(link, task, source));
+    assert.notEqual(refreshed.anchorDate, link.anchorDate);
+  };
+  await refresh(bytes);
+  const saved = await prepareIfcWrite(buildWriteIFCInput(state, 'merge'), state.ifcSource!);
+  await refresh(saved.bytes);
+  assert.deepEqual(stateOf((await openInStore(saved.bytes, sourcePath, both)).store), stateOf(store));
+});
+
+await check('een oude crashsnapshot bewijst gedeelde GlobalIds vóór het herstellen van dubbele ouders', async () => {
+  const legacy = readIFC(stepWithBoth);
+  const meta = { id: 'oude-crashsnapshot', filePath: null, isDirty: true, datesAsRecorded: false };
+  const original = recoveryInputFromParsed(legacy, meta);
+  const payload = prepareLoadedPayload(payloadFromInput(original), { recompute: false });
+  const written = writeRecoverySnapshot(recoverySnapshotInput(recoverySourceDocument(meta.id, payload, true).source, true));
+  assert.ok(written.identities);
+  assert.deepEqual(written.identities.rows.map(row => row.slice(0, 2)), [[`task:${a.id}`, firstGuid], [`task:${b.id}`, firstGuid]]);
+  const writtenRead = readIFC(written.ifc);
+  assert.equal(writtenRead.tasks.filter(task => task.childIds.includes(child.id)).length, 2);
+  assert.ok(rewritesSnapshot(
+    recoveryInputFromParsed(withRecoveryIdentities(writtenRead, written.identities.rows), meta), written.ifc, written.identities.rows,
+  ));
+  const recovered = await readRecoveryDocument({ ...meta, ifc: written.ifc, mtime: null, snapshotIdentities: written.identities }, new Map(), true);
+  assert.equal(recovered.ifcGlobalIds?.[ifcObjectSeed('task', a.id)], firstGuid);
+  assert.equal(recovered.ifcGlobalIds?.[ifcObjectSeed('task', b.id)], firstGuid);
+  const parents = recovered.tasks.filter(task => task.childIds.includes(child.id)).map(task => task.id);
+  assert.deepEqual(parents, [recovered.tasks.find(task => task.id === child.id)?.parentId]);
+  assert.equal(parents.length, 1);
+});
+
 await check('IFC-merge houdt het vreemde lid in een nest waaruit de taak verdween', async () => {
   const original = readFileSync('tests/fixtures/ifc-foreign/bonsai-4d.ifc', 'utf8');
   const relation = `#90000=IFCRELNESTS('${ifcGuid128('gemengd-ouderconflict')}',#168,$,$,#131,(#104,#30));`;
@@ -192,6 +272,18 @@ await check('IFC-merge houdt het vreemde lid in een nest waaruit de taak verdwee
   const back = await openInStore(prepared.bytes, 'bewaarde-ouder.ifc', both);
   assert.deepEqual(stateOf(back.store), stateOf(store));
   assert.equal(notices(back.store).length, 0);
+});
+
+await check('IFC-merge laat commentaar en witruimte vóór een weggehaald nest bytegelijk staan', async () => {
+  const original = readFileSync('tests/fixtures/ifc-foreign/bonsai-4d.ifc', 'utf8');
+  const prefix = 'DATA;\n \t/* Vendor: maatreferentie voor de volgende relatie. */\r\n\t';
+  const relation = `#90000=IFCRELNESTS('${ifcGuid128('leeg-nest-voorafgegaan-door-commentaar')}',#168,$,$,#131,(#104));`;
+  const { store } = await openInStore(encode(original.replace('DATA;\n', `${prefix}${relation}\n`)), 'nest-met-commentaar.ifc', both);
+  const state = store.getState();
+  assert.ok(state.ifcSource?.stepRepairs?.nestMembers?.has('90000'));
+  const saved = await prepareIfcWrite(buildWriteIFCInput(state, 'merge'), state.ifcSource);
+  assert.equal(scanForeignStep(saved.bytes).chunkOf('90000'), -1);
+  assert.deepEqual(saved.bytes, encode(original.replace('DATA;\n', `${prefix}\n`)));
 });
 
 await check('een bronverwijzing houdt het anders lege nest in stand en de IFC schrijft beide bronrecords bytegelijk', async () => {

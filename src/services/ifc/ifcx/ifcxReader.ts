@@ -10,7 +10,7 @@ import { hourTaskScheduleDuration } from '@/utils/taskDuration';
 import { reconstructResourceIds } from '@/services/importNormalize';
 import { checkValue, hasKey, readFields, VERSION_FORM } from './fieldTable';
 import { globalIdOfPath, isIdentityPath, pathOfGlobalId } from './identityPath';
-import { hasCompetingTaskPath, repairDuplicateTaskPaths, uniquePathGlobalId } from './pathUuid';
+import { isCompleteTaskContribution, repairDuplicateTaskPaths, uniquePathGlobalId } from './pathUuid';
 import type { IfcPlanningRepair } from '../planningRepairs';
 import { decodeIfcx, parseIfcx } from './ifcxInput';
 import { childrenInPlace } from './childOrder';
@@ -102,7 +102,7 @@ function nodesOf(data: readonly unknown[], sourcePathsAllowed: boolean, detectRe
     if ('inherits' in entry) throw foreign('Het bestand gebruikt inherits', { path });
     if (!isRecord(entry.attributes)) throw foreign('Een entry zonder attributen', { path });
     const previous = nodes.get(path);
-    if (previous && detectRepair && hasCompetingTaskPath(path, previous, entry.attributes)) return;
+    if (previous && detectRepair && isCompleteTaskContribution(path, entry.attributes)) return;
     const attributes = previous ?? new Map<IfcxAttributeName, unknown>();
     if (!path || (!sourcePathsAllowed && !isIdentityPath(path))) throw foreign('Een pad dat geen identiteitspad van Open Planner Studio is', { path });
     for (const [name, value] of Object.entries(entry.attributes)) {

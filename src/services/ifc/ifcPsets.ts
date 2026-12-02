@@ -6,6 +6,7 @@ import { WORK_RULES } from '@/types/workRule';
 import { hasValidP6SuspendResume } from '@/utils/p6SuspendResume';
 import { importStatusDate } from '@/services/importDates';
 import { storedExternalLinks } from '@/engine/externalLinks';
+import { TASK_IDENTITY_PSET_NAME } from './ifcConstants';
 import {
   DAY_MEASURE_DURATIONS_PROP, DAY_MEASURE_DURATION_KEYS, DAY_MEASURE_LAGS_PROP, EXACT_FLOAT_KEYS, EXACT_FLOAT_PROP,
   EXACT_MINUTE_LAGS_PROP, EXACT_MINUTES_KEYS, EXACT_MINUTES_PROP, parseDayMeasureDurations, parseExactFloat, parseExactMinutes,
@@ -13,7 +14,7 @@ import {
 } from './dayMeasureIo';
 
 export const PSET = {
-  TaskIdentity: 'OPS_TaskIdentity',
+  TaskIdentity: TASK_IDENTITY_PSET_NAME,
   Constraints: 'OPS_Constraints',
   ExternalLink: 'OPS_ExternalLink',
   Hammock: 'OPS_Hammock',
@@ -276,16 +277,22 @@ function recordsJson<K extends string>(keys: readonly K[], records: Partial<Reco
   return Object.keys(out).length > 0 ? out : null;
 }
 
-export const PER_TASK_PSETS: PerTaskPset[] = [
-  {
-    name: PSET.TaskIdentity, psetSeed: 'pset_tid_', relSeed: 'rel_tid_',
-    readProps: propList(PROP.TaskIdentity),
-    write(task) {
-      return [{ name: PROP.TaskIdentity.InternalTaskId, value: `IFCTEXT(${ifcStr(task.id)})` }];
-    },
-    apply() {
-    },
+export function taskIdentityProps(id: string): PropSpec[] {
+  return [{ name: PROP.TaskIdentity.InternalTaskId, value: `IFCTEXT(${ifcStr(id)})` }];
+}
+
+export const TASK_IDENTITY_PSET: PerTaskPset = {
+  name: PSET.TaskIdentity, psetSeed: 'pset_tid_', relSeed: 'rel_tid_',
+  readProps: propList(PROP.TaskIdentity),
+  write(task) {
+    return taskIdentityProps(task.id);
   },
+  apply() {
+  },
+};
+
+export const PER_TASK_PSETS: PerTaskPset[] = [
+  TASK_IDENTITY_PSET,
   {
     name: PSET.Constraints, psetSeed: 'pset_cst_', relSeed: 'rel_cst_',
     readProps: propList(PROP.Constraints),

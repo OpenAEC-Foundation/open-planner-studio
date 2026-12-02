@@ -1,6 +1,8 @@
 import { isRecord } from '@/utils/guards';
 import { replacementTaskGlobalId } from '../ifcWriter';
 import type { IfcPlanningRepair } from '../planningRepairs';
+import { checkValue } from './fieldTable';
+import { TASK_FIELDS, TASK_SHARED_FIELDS } from './fields/taskFields';
 import { globalIdOfPath, isUuidPath, pathOfGlobalId, uuidOfHex, uuidToCompactGlobalId } from './identityPath';
 import { ATTRIBUTE } from './profile';
 
@@ -68,49 +70,46 @@ export function sourcePathGlobalId(path: string): string {
   return globalIdOfPath(path) ?? uuidToCompactGlobalId(uuidOfSourcePath(path));
 }
 
-function taskAt(entry: Record<string, unknown>, path: string): { id: string; name: string } | undefined {
-  const attributes = entry.attributes;
-  if (!isRecord(attributes) || !isRecord(attributes[ATTRIBUTE.activity])) return;
-  const own = attributes[ATTRIBUTE.opsTask];
-  if (!isRecord(own)) return;
-  const id = own.id ?? path;
+function completeTaskId(activity: unknown, own: unknown, path: string): string | undefined {
+  if (!isRecord(activity) || !isRecord(own)) return;
+  const id = own.id === undefined ? path : own.id;
   if (typeof id !== 'string' || !id) return;
-  return { id, name: typeof own.name === 'string' && own.name ? own.name : id };
+  if (TASK_SHARED_FIELDS.some(field => !field.optional && checkValue(field.value, activity[field.key]))
+    || TASK_FIELDS.some(field => !field.optional && checkValue(field.value, own[field.key]))) return;
+  return id;
 }
 
-export function hasCompetingTaskPath(path: string, previous: ReadonlyMap<string, unknown>, attributes: Record<string, unknown>): boolean {
-  const first = previous.get(ATTRIBUTE.opsTask);
-  const later = attributes[ATTRIBUTE.opsTask];
-  return previous.has(ATTRIBUTE.activity) && isRecord(first) && isRecord(later) && isRecord(attributes[ATTRIBUTE.activity])
-    && (first.id ?? path) !== (later.id ?? path);
+export function isCompleteTaskContribution(path: string, attributes: Record<string, unknown>): boolean {
+  return completeTaskId(attributes[ATTRIBUTE.activity], attributes[ATTRIBUTE.opsTask], path) !== undefined;
 }
 
 export function repairDuplicateTaskPaths(data: readonly unknown[], projectGlobalId?: string) {
-  const firstAt = new Map<string, number>();
-  const repeatedIds = new Map<string, Set<string>>();
+  const paths = new Set<string>();
+  const taskIdsByPath = new Map<string, Set<string>>();
   const duplicates: { index: number; entry: Record<string, unknown>; path: string; name: string; occurrence: number }[] = [];
   for (let index = 0; index < data.length; index++) {
     const entry = data[index];
     if (!isRecord(entry) || typeof entry.path !== 'string' || !entry.path) continue;
     const path = entry.path;
-    const first = firstAt.get(path);
-    if (first === undefined) {
-      firstAt.set(path, index);
+    paths.add(path);
+    if (!isRecord(entry.attributes)) continue;
+    const own = entry.attributes[ATTRIBUTE.opsTask];
+    const id = completeTaskId(entry.attributes[ATTRIBUTE.activity], own, path);
+    if (id === undefined) continue;
+    const taskIds = taskIdsByPath.get(path);
+    if (!taskIds) {
+      taskIdsByPath.set(path, new Set([id]));
       continue;
     }
-    const firstTask = taskAt(data[first] as Record<string, unknown>, path);
-    const laterTask = taskAt(entry, path);
-    if (!firstTask || !laterTask || laterTask.id === firstTask.id) continue;
-    let taskIds = repeatedIds.get(path);
-    if (!taskIds) repeatedIds.set(path, taskIds = new Set([firstTask.id]));
-    if (taskIds.has(laterTask.id)) continue;
-    taskIds.add(laterTask.id);
-    duplicates.push({ index, entry, path, name: laterTask.name, occurrence: taskIds.size });
+    if (taskIds.has(id)) continue;
+    taskIds.add(id);
+    const name = isRecord(own) && typeof own.name === 'string' && own.name ? own.name : id;
+    duplicates.push({ index, entry, path, name, occurrence: taskIds.size });
   }
   if (!duplicates.length) return;
   const originalPaths = new Map<string, string>();
   const repairs: IfcPlanningRepair[] = [];
-  const used = new Set(Array.from(firstAt.keys(), sourcePathGlobalId));
+  const used = new Set(Array.from(paths, sourcePathGlobalId));
   if (projectGlobalId) used.add(projectGlobalId);
   const restored = [...data];
   for (const duplicate of duplicates) {

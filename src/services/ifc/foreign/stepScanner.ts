@@ -1,4 +1,5 @@
 import { stepText } from '../stepLexical';
+import { TASK_IDENTITY_PSET_NAME } from '../ifcConstants';
 
 export const MAX_STEP_ID = 0x7fffffff;
 
@@ -352,7 +353,10 @@ export class StepIndex {
     for (let i = 0; i < this.count && !hasApplication; i++) hasApplication = this.type(i) === 'IFCAPPLICATION';
     let opsPset = false;
     for (let i = 0; i < this.count && !hasApplication && !opsPset; i++) {
-      if (this.type(i) === 'IFCPROPERTYSET') opsPset = (this.#rawArgs(i)?.[2] ?? '').trim().startsWith("'OPS_");
+      if (this.type(i) === 'IFCPROPERTYSET') {
+        const name = (this.#rawArgs(i)?.[2] ?? '').trim();
+        opsPset = name.startsWith("'OPS_") && name !== `'${TASK_IDENTITY_PSET_NAME}'`;
+      }
     }
     this.#fileCoding = { hasApplication, legacyLiteral: opsPset };
     return this.#fileCoding;

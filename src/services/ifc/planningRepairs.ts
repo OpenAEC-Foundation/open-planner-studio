@@ -5,6 +5,7 @@ export type IfcPlanningRepair =
 
 export interface IfcStepRepairs {
   globalIds?: Map<string, string>;
+  internalTaskIds?: Map<string, string>;
   nestMembers?: Map<string, Set<string>>;
 }
 
