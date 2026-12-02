@@ -1088,10 +1088,17 @@ await check('tegenstrijdige STEP-quotegrenzen: open weigert en Ctrl+S kan de bas
   const valid = readFileSync(join(root, 'public/examples/showcase-appartementencomplex.ifc'), 'utf8');
   const property = "#4253=IFCPROPERTYSINGLEVALUE('ExactFloat',";
   const encoded = valid.replace(property + '$,', property + "'Section \\S\\' note',");
-  const hybrid = encoded.replace("'0.2','Open Planner Studio','OPS'", "'0.1','Open Planner Studio','OPS'");
+  const currentApp = "#5=IFCAPPLICATION(#4,'0.2','Open Planner Studio','OPS');";
+  const mixedAuthors = encoded.replace(currentApp, currentApp + "\n#99999=IFCAPPLICATION(#4,'0.1','Open Planner Studio','OPS');");
+  const competing = "'Path C:\\S\\''/* title suffix' /* trailing comment */";
+  const hybrid = mixedAuthors.replace(
+    /(=IFCTASK\('[^']+',)#6,'CPT soundings & soil investigation'/,
+    (_, prefix: string) => prefix + '$,' + competing,
+  );
   assert.notEqual(encoded, valid);
-  assert.notEqual(hybrid, encoded);
-  assert.equal((await openForeign(new TextEncoder().encode(encoded))).baselines?.length, 2);
+  assert.notEqual(mixedAuthors, encoded);
+  assert.notEqual(hybrid, mixedAuthors);
+  assert.equal((await openForeign(new TextEncoder().encode(mixedAuthors))).baselines?.length, 2);
 
   const data = new TextEncoder().encode(hybrid);
   const name = 'tegenstrijdige-quotegrenzen.ifc';
