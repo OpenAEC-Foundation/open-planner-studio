@@ -1,5 +1,5 @@
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
-import { openMergePlanning } from '@/state/ifcMergePlanning';
+import { openMergePlanningForVerification } from '@/state/ifcMergePlanning';
 import { effHoursPerDay } from '@/utils/taskDuration';
 import { firstById } from '@/utils/firstById';
 import { sameValue } from '@/utils/sameValue';
@@ -32,7 +32,7 @@ export function openedTaskTimes(domain: WriteIFCInput, pristine: ImportResult) {
     const summary = summaryDuration.has(leaf.sub) && isAutomaticSummary(current) && isAutomaticSummary(storedTasks.get(leaf.id));
     if (!derivedFields.has(leaf.sub) && !summary) return false;
     const field = leaf.sub as keyof Task['time'];
-    atOpen ??= firstById(openMergePlanning(pristine, 'uitvoer').tasks);
+    atOpen ??= firstById(openMergePlanningForVerification(pristine).tasks);
     const original = atOpen.get(leaf.id);
     if (!original || !current || (summary && (!isAutomaticSummary(original) || !sameValue(original.childIds, current.childIds)))
       || !sameValue(original.time[field], current.time[field])) return false;

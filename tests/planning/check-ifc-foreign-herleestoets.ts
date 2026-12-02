@@ -16,6 +16,8 @@ import { planningCanon } from '@/services/ifc/foreign/planningCanon';
 import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
 import { workCalendarSlots } from '@/services/ifc/ifcWorkControlSlots';
 import { carriesPlanningStamp } from '@/services/ifc/foreign/ownedPlanningStamp';
+import { openedTaskTimes } from '@/services/ifc/foreign/openDerivedTaskTimes';
+import { generateId } from '@/utils/id';
 import { handleIfcSaveRequest, WorkerMirrors } from '@/services/ifc/saveWorker/ifcSaveProtocol';
 import { checkVoltooid } from './checkKit';
 import { SOURCES, withWall } from './ifcEigenKern';
@@ -29,9 +31,20 @@ const source = opened.ifcSource!;
   const root = fileURLToPath(new URL('../..', import.meta.url));
   const raw = readFileSync(new URL('./fixtures/h7-tijden-oude-writer.ifc', import.meta.url), 'utf8');
   const model = generatedModel(root, raw, 0), opened = await openForeign(model);
+  const task = opened.tasks.find(task => task.name === 'Taak Halfuur netto')!;
+  const pristine = await openForeignRaw(model);
+  const openTimes = openedTaskTimes(opened, pristine);
+  reseed(804);
+  const beforeVerification = generateId('proef');
+  reseed(804);
+  assert(openTimes.fromOpen({ kind: 'task', id: task.id, field: 'time', sub: 'earlyStart' }));
+  const afterVerification = generateId('proef');
+  const counterStart = 'proef-'.length + Date.now().toString(36).length + 4;
+  assert.equal(afterVerification, beforeVerification.slice(0, counterStart) + (Number(beforeVerification.slice(counterStart)) + 1),
+    'de herberekening voor de bewijsstap gebruikt de sessie-ID-bron niet');
+
   const edited = await applyEdit(ordinaryEdits(opened).find(edit => edit.kind === 'hernoemen')!, cloneDomain(opened));
   const stored = await prepareIfcWrite(edited, opened.ifcSource!, undefined, undefined, { checkRename: true });
-  const task = opened.tasks.find(task => task.name === 'Taak Halfuur netto')!;
   const taskTime = (bytes: Uint8Array, id: number) => {
     const index = scanForeignStep(bytes);
     const chunk = index.refAt(index.chunkOf(String(id)), 11);

@@ -585,7 +585,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       const editing = opts.intent === 'edit';
       const filePath = opts.filePath !== undefined ? opts.filePath : current.filePath;
       const { result: uniqueParsed, renamed: duplicateIds } = ensureUniqueImportIds(parsed);
-      const payload = payloadFromImport(uniqueParsed, filePath);
+      const payload = payloadFromImport(uniqueParsed, filePath, runtime.documentIds);
       const replacesContent = !editing && payload.project.id !== current.project.id;
       const inheritsTarget = opts.filePath === undefined && opts.fileHandle === undefined && opts.siteFileId === undefined;
       if (editing || inheritsTarget) payload.ifcxReferences = current.ifcxReferences;

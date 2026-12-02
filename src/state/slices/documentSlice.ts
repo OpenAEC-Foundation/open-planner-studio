@@ -5,7 +5,6 @@ import { captureRecordedDates } from '@/engine/scheduler/recordedDates';
 import { castDraft } from 'immer';
 import type { AppState } from '../appStore';
 import type { AppSliceFactory } from './types';
-import { generateId } from '@/utils/id';
 import {
   capturePayload,
   hydratePayload,
@@ -242,21 +241,20 @@ function saveWaitWithNotice(setShown: (shown: boolean) => void): () => Promise<v
   };
 }
 
-function initialDocumentRegistry(): Pick<DocumentSlice, 'documents' | 'activeDocumentId'> {
-  const id = generateId('doc');
+function initialDocumentRegistry(id: string): Pick<DocumentSlice, 'documents' | 'activeDocumentId'> {
   return { documents: [{ id, payload: null }], activeDocumentId: id };
 }
 
 export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => (set, get) => ({
-  ...initialDocumentRegistry(),
+  ...initialDocumentRegistry(runtime.documentIds('doc')),
 
   newDocument: () => {
     runtime.finishPendingTextEdits();
     const state = get();
     const outgoing = capturePayload(state);
-    const newId = generateId('doc');
+    const newId = runtime.documentIds('doc');
     const activation = materializeLibraryBoundary({
-      payload: freshPayload(), companies: state.companies, pools: state.pools, mode: 'silent-switch',
+      payload: freshPayload(runtime.documentIds), companies: state.companies, pools: state.pools, mode: 'silent-switch',
     });
     set((s) => {
       const cur = s.documents.find((d) => d.id === s.activeDocumentId);
@@ -276,7 +274,7 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     const source = get();
     const src = capturePayload(source);
     const copyName = name ?? (src.project.name ? nextVariantName(src.project.name, openProjectNames(source)) : '');
-    const newId = generateId('doc');
+    const newId = runtime.documentIds('doc');
 
     const copy: DocumentPayload = {
       project: { ...deepClone(src.project), name: copyName },
@@ -386,9 +384,9 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     if (options?.onlyIfClean && state.getOpenDocuments().some((doc) => doc.id === id && doc.isDirty)) return false;
 
     if (state.documents.length === 1) {
-      const newId = generateId('doc');
+      const newId = runtime.documentIds('doc');
       const activation = materializeLibraryBoundary({
-        payload: freshPayload(), companies: state.companies, pools: state.pools, mode: 'silent-switch',
+        payload: freshPayload(runtime.documentIds), companies: state.companies, pools: state.pools, mode: 'silent-switch',
       });
       set((s) => {
         removeSessionHistoryForDocumentFromState(s, id);

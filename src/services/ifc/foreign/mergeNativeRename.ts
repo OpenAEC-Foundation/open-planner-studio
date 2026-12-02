@@ -3,7 +3,7 @@ import { PSET } from '../ifcPsets';
 import { readIndexedIfcEntity } from '../ifcReader';
 import { WORK_CONTROL_SLOT } from '../ifcWorkControlSlots';
 import { hasSharedGlobalIds } from '@/services/recovery/recoveryIdentity';
-import { openMergePlanning } from '@/state/ifcMergePlanning';
+import { openMergePlanningForVerification } from '@/state/ifcMergePlanning';
 import type { IfcSource, RecoveryPlanRanges } from './ifcSource';
 import { scanForeignStep } from './oldOwnHeader';
 import { COMPLEX_TYPE, isKnownRootType, type StepIndex } from './stepScanner';
@@ -183,7 +183,7 @@ export async function verifyStampedOwnedProjection(source: IfcSource, index: Ste
   const verified = projectMatchingOwnedRows({ ...source, opened: stored }, index, classification, idPlan);
   if (!verified?.taskStructure?.independentPrefix) return undefined;
   const withAssignmentOrdinals = (input: WriteIFCInput) => ({ ...input, assignments: input.assignments.map((a, i) => ({ ...a, id: String(i) })) });
-  if (!sameWriteValue(withAssignmentOrdinals(openMergePlanning(stored, 'uitvoer')), withAssignmentOrdinals(source.opened))) return undefined;
+  if (!sameWriteValue(withAssignmentOrdinals(openMergePlanningForVerification(stored)), withAssignmentOrdinals(source.opened))) return undefined;
   return { ...verified, requiresWholePlanningProjection: true };
 }
 
