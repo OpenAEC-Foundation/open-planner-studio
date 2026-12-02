@@ -327,6 +327,44 @@ export function writeNewIfcTaskRows(input: WriteIFCInput, tasks: Task[], literal
   return { emitted, lines: ctx.lines, properties, spans: view.tasks.map(ifcTaskSpan), high: ctx.nextId - 1 };
 }
 
+export function writeIfcResourceRows(input: WriteIFCInput, writeResources: boolean,
+  assignmentGroups: ReadonlyMap<string, ResourceAssignment[]>, owner: number, firstId: number,
+  keep: ReadonlyMap<string, number>, references: Map<string, number>) {
+  const preservedGuids = new Map<string, string>();
+  for (const resource of input.resources) {
+    const key = ifcObjectSeed('res', resource.id), guid = input.ifcGlobalIds?.[key];
+    if (guid) preservedGuids.set(key, guid);
+  }
+  const emitted = new Map<string, number | number[]>();
+  const ctx: WriteContext = {
+    lines: [], nextId: firstId, idMap: references, emitted,
+    guids: new Map(), usedGuids: new Set(), preservedGuids, reservedGuids: new Set(preservedGuids.values()), auxSalt: input.project.id,
+    merge: { keep, firstId, reserved: new Set(), baselineHeads: new Map() },
+  };
+  if (writeResources) {
+    for (const resource of input.resources) writeResource(ctx, resource, owner);
+    writeResourceMeta(ctx, input.resources, owner);
+    writeCrewNesting(ctx, input.resources, owner);
+  }
+  const resourceRows = ctx.lines;
+  const assignmentRows = new Map<string, { links: string[]; metadata: string[]; timephased: string[] }>();
+  const tasks = assignmentGroups.size ? new Map(input.tasks.filter(task => assignmentGroups.has(task.id)).map(task => [task.id, task])) : undefined;
+  for (const [taskId, assignments] of assignmentGroups) {
+    const task = tasks?.get(taskId);
+    if (!task || !references.has('task_' + taskId)) return undefined;
+    ctx.lines = [];
+    writeAssignments(ctx, assignments, owner);
+    const links = ctx.lines;
+    ctx.lines = [];
+    writeAssignmentMeta(ctx, [task], assignments, owner);
+    const metadata = ctx.lines;
+    ctx.lines = [];
+    writeTimephasedMeta(ctx, [task], assignments, owner);
+    assignmentRows.set(taskId, { links, metadata, timephased: ctx.lines });
+  }
+  return { resourceRows, assignmentRows, emitted, high: ctx.nextId - 1 };
+}
+
 export function writeIfcProjection(input: WriteIFCInput, writtenAt: Date, merge?: WriterMergeIds): {
   header: string; lines: readonly string[]; footer: string; literalCalendarIds: readonly string[];
   idMap: ReadonlyMap<string, number>; emitted: ReadonlyMap<string, number | readonly number[]>; allocationHigh: number;

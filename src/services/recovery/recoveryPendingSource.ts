@@ -110,7 +110,7 @@ export async function replaceWithRecoveryPending(
   const entry: PendingSource = { sha256: nextSha256, recorded: false, beforePlacement: true,
     ...(recovery?.candidate.recoveryPlan && (recovery.candidate.source.renameProof?.checked === 'rename'
       || recovery.candidate.source.renameProof?.checked === 'task-time' || recovery.candidate.source.renameProof?.checked === 'task-structure'
-      || recovery.candidate.source.renameProof?.checked === 'relations')
+      || recovery.candidate.source.renameProof?.checked === 'relations' || recovery.candidate.source.renameProof?.checked === 'resources')
       && recovery.candidate.sha256 === nextSha256 ? { recovery } : {}) };
   pending.set(documentId, entry);
   let ready: Promise<boolean> | undefined;
