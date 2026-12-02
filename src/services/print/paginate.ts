@@ -1,5 +1,6 @@
 import { buildImagePdf, type PdfImagePage } from '@/utils/miniPdf';
-import { computeTileLayout, type PaperSize, type Orientation, type PaginateMode } from './tileLayout';
+import { computeTileLayout, type PaginateMode } from './tileLayout';
+import type { Orientation, PaperSize } from './paperSizes';
 import { dataUrlToBytes } from '@/utils/dataUrl';
 
 export interface PaginateOptions {

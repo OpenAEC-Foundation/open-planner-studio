@@ -154,6 +154,14 @@ WebKit (de desktopapp op Linux en macOS) kent canvas-`textRendering` en -`fontKe
 Latijnse tekst, dus tekent het smaller dan de meting. Het canvas kapt nog af met zijn eigen meting
 (GSUB-verschillen zoals Carlito "ti", knownbug 968); een CJK-extensie tekent alleen in de PDF (knownbug 967).
 
+**Papierformaten** (issue #1290, besluit Ethan 2026-11-30). Eén tabel: `PAPER_SIZE_SPECS` in
+`src/services/print/paperSizes.ts` (id, standaardnaam, groep ISO A/ISO B/ANSI/ARCH, maat in mm of inch); daaruit komen
+het type `PaperSize`, `PAPER_PT` (pt, op twee decimalen) en `pagePt(formaat, stand)`. Opslag, render, bladindeling en
+beide PDF-routes gebruiken dezelfde id (`A4`, `Letter`, `ANSI-C`, `ARCH-D`, …); geen tweede lijst en geen
+`toLowerCase`-cast. Een onbekende id in `ops-reportSettings` laadt als de standaard A3. De keuzelijst is
+`PaperSizeSelect` (`reports/reportFormPrimitives.tsx`, ook in de stap *Pagina*): groepskoppen via `SelectOption.group`,
+de maat als hint; alleen de groepen en Letter/Legal/Tabloid zijn vertaalbaar. Bewaking: `check-paper-sizes.ts`.
+
 **Rijvenster voor het papier** (issue #817). `renderReport` neemt een optioneel laatste argument
 `rowWindow` (`ReportRowWindowRequest`): het krijgt het renderresultaat (maten liggen vast vóór het tekenen)
 en geeft een y-bereik terug. Dan tekent de render alleen de rijen daarin (plus een rij marge, en altijd de
