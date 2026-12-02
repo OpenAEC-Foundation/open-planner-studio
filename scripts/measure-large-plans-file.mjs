@@ -422,8 +422,13 @@ async function editCalendar(page, dataset, timeout) {
   for (const [selector, value] of [['data-ops-work-start', workStartHour], ['data-ops-work-end', workEndHour]]) {
     const field = dialog.locator(`[${selector}]`);
     await field.fill(`${String(value).padStart(2, '0')}:00`);
-    await field.press('Enter');
+    await field.press('Tab');
   }
+  const pending = await page.evaluate(({ id, workStartHour, workEndHour }) => {
+    const saved = window.__OPS__.store.getState().calendars.find(value => value.id === id);
+    return saved?.workStartHour === workStartHour && saved?.workEndHour === workEndHour;
+  }, calendar);
+  if (!pending) throw new Error('De wijziging is vóór Toepassen al vastgelegd');
   await dialog.locator('[data-ops-cal-apply]').click();
   const at = await page.evaluate(() => window.__nm.input.pointerdown);
   const marker = { calendar: { name: calendar.name, workStartHour, workEndHour } };
