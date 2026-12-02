@@ -687,7 +687,7 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
       await expect(question).toBeVisible();
       await expect(question).toHaveAttribute('data-ops-foreign-changes-question', 'own');
       await expect(question).toHaveAttribute('data-ops-foreign-changes-count', String(expectedCount));
-      await expect(question.locator('#foreign-changes-question-title')).toHaveText(/^(Save to|Opslaan in) bonsai-4d\.ifc$/);
+      await expect(question).toHaveAccessibleName(/^(Save to|Opslaan in) bonsai-4d\.ifc$/);
       await expect(question.locator('[data-ops-foreign-changes-cancel]')).toBeFocused();
       await page.keyboard.press('Delete');
       await page.keyboard.press('Control+s');

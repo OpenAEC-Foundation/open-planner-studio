@@ -582,22 +582,35 @@ test('generatiehint noemt het doeljaar inclusief buffer, niet een verzonnen proj
   }
 
   const importedHolidays = [{ name: 'Imported holiday', startDate: '2026-03-04', endDate: '2026-03-04' }];
-  await page.evaluate(holidays => {
-    const s = window.__OPS__!.store.getState();
-    s.setCalendar({ ...s.calendar, holidays, generation: {
-      ruleSetId: 'ZZ' as HolidayCountry, generatedFromYear: 2025, generatedToYear: 2026,
-    } });
-    s.setUI({ showCalendarDialog: true });
-  }, importedHolidays);
   const unknownCalendar = page.locator('[data-ops-calendar-dialog]');
-  await expect(unknownCalendar).toBeVisible();
-  await expect(unknownCalendar.getByRole('button', { name: 'Regenerate', exact: true })).toHaveCount(0);
+  for (const ruleSetId of ['ZZ', 'none']) {
+    await page.evaluate(({ holidays, ruleSetId }) => {
+      const s = window.__OPS__!.store.getState();
+      s.setCalendar({ ...s.calendar, holidays, generation: {
+        ruleSetId: ruleSetId as HolidayCountry, generatedFromYear: 2025, generatedToYear: 2026,
+      } });
+      s.setUI({ showCalendarDialog: true });
+    }, { holidays: importedHolidays, ruleSetId });
+    await expect(unknownCalendar).toBeVisible();
+    await expect(unknownCalendar.getByRole('button', { name: 'Regenerate', exact: true })).toHaveCount(0);
+    await unknownCalendar.getByRole('button', { name: 'Generate holidays…', exact: true }).click();
+    await expect(unknownCalendar.getByRole('button', { name: 'Generate', exact: true })).toBeDisabled();
+    await unknownCalendar.locator('[data-ops-cal-apply]').click();
+    await expect(unknownCalendar).toHaveCount(0);
+    const calendar = await page.evaluate(() => window.__OPS__!.store.getState().calendar);
+    expect(calendar.holidays).toEqual(importedHolidays);
+    expect(calendar.generation?.ruleSetId).toBe(ruleSetId);
+  }
+  await page.locator('[data-ops-ribbon-item="calendar"]').first().click();
   await unknownCalendar.getByRole('button', { name: 'Generate holidays…', exact: true }).click();
-  await expect(unknownCalendar.getByRole('button', { name: 'Generate', exact: true })).toBeDisabled();
+  await unknownCalendar.getByLabel('Country', { exact: true }).click();
+  await page.getByRole('option', { name: 'No holidays', exact: true }).click();
+  await unknownCalendar.getByRole('button', { name: 'Generate', exact: true }).click();
   await unknownCalendar.locator('[data-ops-cal-apply]').click();
   await expect(unknownCalendar).toHaveCount(0);
-  expect(await page.evaluate(() => window.__OPS__!.store.getState().calendar.holidays)).toEqual(importedHolidays);
-  expect(await page.evaluate(() => window.__OPS__!.store.getState().calendar.generation?.ruleSetId)).toBe('ZZ');
+  const cleared = await page.evaluate(() => window.__OPS__!.store.getState().calendar);
+  expect(cleared.holidays).toEqual([]);
+  expect(cleared.generation).toBeUndefined();
 
   const fixture = await page.evaluate(async () => {
     const modulePath = '/src/engine/calendar/generateCalendarHolidays.ts';

@@ -200,6 +200,7 @@ test('Ontbrekend gebouwmodel: Opslaan als vraagt bewust doorgaan, Annuleren heef
       for (const cancel of ['Enter', 'Escape', 'klik'] as const) {
         await page.keyboard.press('Control+Shift+s');
         await expect(dialog).toBeVisible();
+        await expect(dialog).toHaveAccessibleName(/^(Save only the schedule|Alleen de planning opslaan)\?$/);
         await expect(dialog.getByRole('button', { name: /^(Cancel|Annuleren)$/ })).toBeFocused();
         // Terwijl de vraag wacht blijven globale opslag- en documentacties stil.
         await page.keyboard.press('Control+s');

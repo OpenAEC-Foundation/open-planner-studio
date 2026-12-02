@@ -70,7 +70,7 @@ export function PendingQuestionDialog({
       overlayClassName={overlayClassName}
       stopBackdropPropagation={stopBackdropPropagation}
       panelClassName={`bg-surface border border-border rounded-[14px] shadow-[var(--shadow-pop)] ${panelSizeClassName} flex flex-col overflow-hidden`}
-      panelProps={{ 'aria-labelledby': titleId, ...panelProps, ...(blockFileShortcuts ? { onKeyDown: stopFileShortcuts } : {}) }}
+      panelProps={{ ...panelProps, 'aria-labelledby': titleId, ...(blockFileShortcuts ? { onKeyDown: stopFileShortcuts } : {}) }}
     >
       <DialogHeader titleId={titleId} title={title} onClose={onCancel} />
       <div className={bodyClassName}>{children}</div>
