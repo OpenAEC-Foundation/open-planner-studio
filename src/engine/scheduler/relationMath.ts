@@ -79,7 +79,7 @@ export function forwardConstraint(
 
 export function forwardFinishFloor(
   deps: RelationDeps,
-  predResult: { es: Date; ef: Date },
+  predStart: Date,
   predTask: Task,
   seq: Sequence,
   successor: Task,
@@ -89,7 +89,7 @@ export function forwardFinishFloor(
 ): Date | null {
   if (seq.type !== 'START_FINISH') return null;
   const flags = relationBoundaryFlags(predTask, successor, p6ZeroDurationSuccessorAtFinish);
-  return sfReqFinishHour(deps, predResult, predTask, seq, successor, predEng, succEng, flags);
+  return sfReqFinishHour(deps, predStart, predTask, seq, successor, predEng, succEng, flags);
 }
 
 export function backwardConstraint(
@@ -209,7 +209,7 @@ function forwardHour(
       return deps.startFromFinish(se, reqFinish, successor);
     }
     case 'START_FINISH': {
-      const reqFinish = sfReqFinishHour(deps, predResult, predTask, seq, successor, pe, se, flags);
+      const reqFinish = sfReqFinishHour(deps, predResult.es, predTask, seq, successor, pe, se, flags);
       const durationFinish = isDayTaskOnBands(deps, successor) ? se.prevWorkInstant(reqFinish) : reqFinish;
       return deps.startFromFinish(se, durationFinish, successor);
     }
@@ -253,7 +253,7 @@ export function finishStartLaggedStart(
 
 function sfReqFinishHour(
   deps: RelationDeps,
-  predResult: { es: Date; ef: Date },
+  predStart: Date,
   predTask: Task,
   seq: Sequence,
   successor: Task,
@@ -268,7 +268,7 @@ function sfReqFinishHour(
   const succElapsed = isElapsedTask(successor);
 
   const daySuccessor = isDayTaskOnBands(deps, successor);
-  const startMoment = predStartsNextDay && !daySuccessor ? deps.snapStrictAfter(pe, predResult.es) : predResult.es;
+  const startMoment = predStartsNextDay && !daySuccessor ? deps.snapStrictAfter(pe, predStart) : predStart;
   if (elapsed) {
     return succElapsed
       ? new Date(startMoment.getTime() + elapsedMin())
