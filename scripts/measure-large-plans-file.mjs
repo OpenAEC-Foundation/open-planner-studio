@@ -450,7 +450,7 @@ async function editProjectSettings(page, dataset, timeout) {
   const taskId = await page.evaluate(() => window.__OPS__.store.getState().tasks[0].id);
   const marker = { projectSettings: { name: 'Gewijzigde meetprojectnaam' } };
   await page.getByRole('button', { name: /^(File|Bestand)$/ }).first().click();
-  await page.locator('.backstage-sidebar').getByRole('button', { name: /^(Project settings|Projectinstellingen)$/ }).click();
+  await page.locator('.backstage-sidebar').getByRole('button', { name: /^(Project settings|Project\u00ad?instellingen)$/ }).click();
   await page.locator('[data-ops-project-name]').fill(marker.projectSettings.name);
   await page.locator('[data-ops-project-info-actions]').getByRole('button', { name: /^(Apply|Toepassen)$/ }).click();
   const at = await page.evaluate(() => window.__nm.input.pointerdown);
