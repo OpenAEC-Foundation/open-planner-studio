@@ -15,7 +15,14 @@ const storage = {
 };
 g.localStorage = storage;
 g.sessionStorage = storage;
-installFakeRecoveryIndexedDb();
+let failRecentWrite = false;
+let recentWriteTransactions = 0;
+const fakeDb = installFakeRecoveryIndexedDb({
+  onTransaction: (mode) => { if (mode === 'readwrite') recentWriteTransactions++; },
+  onPut: (store) => {
+    if (store === 'recents' && failRecentWrite) throw new Error('Geen ruimte voor Recent');
+  },
+});
 
 const { createAppStoreContext } = await import('@/state/appStoreFactory');
 const { addRecent, loadRecents } = await import('@/services/fileAccess/recentFiles');
@@ -38,6 +45,39 @@ function documentState() {
     history: S().historyEvents,
     nextHistorySequence: S().nextHistorySequence,
   });
+}
+
+{
+  const key = 'open-planner-studio-recent-files';
+  const paths = ['C:\\Legacy\\Bouw.ifc', 'C:\\Legacy\\Grond.ifc'];
+  storage.setItem(key, JSON.stringify(paths));
+  failRecentWrite = true;
+  await loadRecents();
+  eq('#1435 de oude lijst blijft na een schrijffout', storage.getItem(key), JSON.stringify(paths));
+  eq('#1435 de mislukte batch heeft niets opgeslagen', fakeDb.store('recents', 'ops-recent-files').size, 0);
+  failRecentWrite = false;
+  const before = recentWriteTransactions;
+  eq('#1435 de herhaling bewaart beide namen in volgorde', (await loadRecents()).map(entry => entry.name), ['Bouw.ifc', 'Grond.ifc']);
+  eq('#1435 de oude lijst verdwijnt na de geslaagde migratie', storage.getItem(key), null);
+  eq('#1435 één transactie voor alle migratieregels', recentWriteTransactions - before, 1);
+  fakeDb.store('recents', 'ops-recent-files').clear();
+}
+
+{
+  mock.timers.enable({ apis: ['Date'], now: new Date('2026-01-05T09:00:00Z') });
+  const a = { kind: 'path', path: '/test/A.ifc' } as const;
+  const b = { kind: 'path', path: '/test/B.ifc' } as const;
+  await addRecent(a, 'A.ifc');
+  const next = await addRecent(b, 'B.ifc');
+  eq('#1446 tweede toevoeging in dezelfde milliseconde staat bovenaan', next.map(entry => entry.name), ['B.ifc', 'A.ifc']);
+  eq('#1446 volgorde blijft na herladen gelijk', (await loadRecents()).map(entry => entry.name), ['B.ifc', 'A.ifc']);
+  const c = { kind: 'path', path: '/test/C.ifc' } as const;
+  const d = { kind: 'path', path: '/test/D.ifc' } as const;
+  await Promise.all([addRecent(c, 'C.ifc'), addRecent(d, 'D.ifc')]);
+  eq('#1446 twee tegelijk aangevraagde toevoegingen blijven in volgorde', (await loadRecents()).map(entry => entry.name),
+    ['D.ifc', 'C.ifc', 'B.ifc', 'A.ifc']);
+  mock.timers.reset();
+  fakeDb.store('recents', 'ops-recent-files').clear();
 }
 
 S().newProject();
