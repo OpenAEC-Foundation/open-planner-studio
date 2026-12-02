@@ -512,7 +512,11 @@ const hasP6BoundarySequence = (input: ImportResult) =>
   const firstKey = /(IFCPROPERTYSINGLEVALUE\('[^']+)#0('.*,IFCTEXT\('0\.75\|BELL'\),\$\))/;
   const firstWindow = /"([^"]+)#0":(\{[^}]+\})/;
   const secondInterleavedKey = /(IFCPROPERTYSINGLEVALUE\('[^']+)#2('.*,IFCTEXT\('0\.5\|LATE_PEAK'\),\$\))/;
+  const costSparseKey = /IFCPROPERTYSINGLEVALUE\('[^']+#([01])('.*,IFCTEXT\('1\|UNIFORM'\),\$\))/g;
+  const firstSparseKey = /IFCPROPERTYSINGLEVALUE\('[^']+#2('.*,IFCTEXT\('0\.75\|BELL'\),\$\))/;
+  const lastSparseKey = /IFCPROPERTYSINGLEVALUE\('[^']+#4('.*,IFCTEXT\('1\|UNIFORM'\),\$\))/;
   const reorderRepeated = /^(#\d+=IFCRELASSIGNSTOPROCESS\([^\n]*?,\()(#\d+),(#\d+),\2(\),[^\n]+)$/m;
+  const reorderSparseWindows = /^(#\d+=IFCRELASSIGNSTOPROCESS\([^\n]*?,\()(#\d+),\2,(#\d+),\3,\3(\),[^\n]+)$/m;
   const emptyFirst = { ...first, workWindowStart: undefined, workWindowFinish: undefined, plannedWorkMinutes: undefined };
   const withoutMeta = (a: ResourceAssignment) => ({ ...a, unitsPerDay: 1, curve: undefined });
   const sparseReordered = (ifc: string) => ifc.replace(reorderRepeated, '$1$2,$2,$3$4')
@@ -540,8 +544,23 @@ const hasP6BoundarySequence = (input: ImportResult) =>
     const oneWindow = write([emptyFirst, second]).replace(/"([^"]+)#1":(\{[^}]+\})/,
       (_, guid: string, value: string) => '"' + guid + '#1":' + value + ',"' + guid + '#01":' + value.replace('240', '360'));
     const explicitWithoutMatchingWindow = write([emptyFirst, second]).replace(/"([^"]+)#1":/, '"$1#2":');
+    const reduced = write([first, cost, second]).replace(reorderRepeated, '$1$2,$2$4')
+      .replace(secondInterleavedKey, '$1#1$2');
+    const costWithoutWindow = { ...cost, costAmount: undefined };
+    const third = { ...withoutMeta(emptyFirst), id: 'legacy-third' };
+    const indexedSparse = write([costWithoutWindow, { ...costWithoutWindow, id: 'legacy-cost-second' }, first, second, third])
+      .replace(reorderSparseWindows, '$1$3,$3,$3,$2,$2$4');
+    const orderedSparse = indexedSparse.replace("'OPS_Assignments'", "'Extern_Assignments'");
+    const anchoredSparse = indexedSparse.replace(firstSparseKey, "IFCPROPERTYSINGLEVALUE('ExternR2$1")
+      .replace(lastSparseKey, "IFCPROPERTYSINGLEVALUE('ExternR4$1")
+      .replace(costSparseKey, "IFCPROPERTYSINGLEVALUE('ExternCost$1$2");
     assert(sparse !== interleaved && !firstKey.test(sparse) && !secondInterleavedKey.test(sparse),
       'de herordende IFC heeft geen genummerde toewijzingsrecords voor de herhaalde resource');
+    assert(!reorderRepeated.test(reduced) && /#1'.*,IFCTEXT\('0\.5\|LATE_PEAK'\)/.test(reduced)
+      && !reorderSparseWindows.test(indexedSparse) && firstSparseKey.test(indexedSparse) && lastSparseKey.test(indexedSparse)
+      && !firstSparseKey.test(anchoredSparse) && !lastSparseKey.test(anchoredSparse)
+      && anchoredSparse.includes("'ExternCost0'") && anchoredSparse.includes("'ExternCost1'"),
+    `1961 ${schema}: de aangepaste relaties en ontbrekende sleutels zijn daadwerkelijk in de IFC aangebracht`);
     const cases = [
       ['herhaalde resource herordend zonder eigen meta', sparse, [withoutMeta(emptyFirst), withoutMeta(second)]],
       ['taakindex uit een andere resource zonder venster', sparseWithoutCostWindow, [withoutMeta(emptyFirst), withoutMeta(second)]],
@@ -549,8 +568,14 @@ const hasP6BoundarySequence = (input: ImportResult) =>
         sparseWithoutCostWindow.replace("'OPS_Assignments'", "'Extern_Assignments'"), [withoutMeta(emptyFirst), withoutMeta(second)]],
       ['alternatieve spelling van één venster zonder meta mag niet op de andere toewijzing komen',
         oneWindow.replace("'OPS_Assignments'", "'Extern_Assignments'"), [withoutMeta(emptyFirst), withoutMeta(second)]],
-      ['volledig genummerde toewijzingen zonder passende venstersleutel',
+      ['volledig genummerde toewijzingen waarvan geen enkel venster past',
         explicitWithoutMatchingWindow, [emptyFirst, { ...second, workWindowStart: undefined, workWindowFinish: undefined, plannedWorkMinutes: undefined }]],
+      ['na het verwijderen van de kostentoewijzing hoort het resterende venster bij de enige overgebleven rij',
+        reduced, [first, second]],
+      ['herordende herhaalde resource houdt de volgorde van de twee resterende vensters',
+        orderedSparse, [withoutMeta(first), withoutMeta(second), third]],
+      ['herordende herhaalde resource behoudt het venster vóór een genummerd anker',
+        anchoredSparse, [withoutMeta(first), second, third]],
       ['andere volgorde met kale meta', reordered.replace(firstKey, '$1$2'), [first]],
       ['andere volgorde zonder meta', reordered.replace("'OPS_Assignments'", "'Extern_Assignments'"),
         [{ ...first, unitsPerDay: 1, curve: undefined }]],

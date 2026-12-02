@@ -13,20 +13,21 @@ resources in een andere volgorde bevat.
 Bij ontbrekende nummers gebruikt de lezer samen de indices uit `OPS_Assignments` en `OPS_Timephased.Windows`.
 Dekt die reeks alle toewijzingen van een resource, dan geldt de volgorde van die indices. Dat omvat een losse
 toewijzing met één venster. Als alleen één resource nog posities mist en de posities voor de hele taak eenduidig zijn,
-krijgt die resource ook de onbezette posities. Anders vallen ontbrekende posities terug op de gelezen relatievolgorde.
+krijgt die resource ook de onbezette posities. In andere gevallen plaatst de lezer de bekende indices in numerieke
+volgorde op de rijen van die resource. Een overeenkomst met de gelezen relatiepositie krijgt voorrang als alle
+volgende indices daarna nog passen.
 
-Voor vensters gaat een exacte sleutel voor op een numerieke overeenkomst zonder voorloopnullen. Overgebleven
-vensters kunnen alleen naar toewijzingen van dezelfde resource die geen genummerd toewijzingsrecord en nog geen
-venster hebben. Bij meer beschikbare toewijzingen schuift de lezer op in de richting van de oorspronkelijke index
-en houdt hij ruimte voor de volgende vensters. Twee spellingsvormen van een al gebruikt nummer leveren daarbij geen
-extra venster op.
+Voor vensters gaat een exacte sleutel voor op een numerieke overeenkomst zonder voorloopnullen. Twee spellingen van
+een al gebruikt nummer leveren geen extra venster op. Blijven precies één rij en één venster voor dezelfde resource
+over, dan krijgt die rij het venster als het in de volgorde van de al gekoppelde indices past. Bij meerdere
+overgebleven rijen worden alleen rijen zonder genummerde toewijzing aangevuld, in volgorde tussen de vaste koppelingen.
 
 ## Gevolgen
 
 - `OPS_Assignments` schrijft voor elke toewijzing een record, dus daar loopt de wachtrij per resource gelijk met de
   relatie.
 - `OPS_Timephased` slaat een toewijzing zonder venster, curvewaarden, werk, begroot tempo of bedrag over. Bij het
-  lezen blijft een genummerde toewijzing zonder overeenkomstige venstersleutel zonder die velden.
+  lezen geeft een ontbrekende venstersleutel alleen bij een eenduidig overgebleven paar alsnog een werkvenster.
 - Een propertynaam die op `#<getal>` eindigt, is de nieuwe vorm: `#` komt niet voor in een IFC-GlobalId. Een kale
   GlobalId als propertynaam is de vorm van oudere `OPS_Assignments`: hooguit één meta per resource op een taak (de
   laatste wint). `OPS_Timephased` kent geen oude vorm.

@@ -2705,13 +2705,30 @@ function inferTaskAssignmentSlots(groups: readonly TaskResourceAssignments[], co
 }
 
 
+function orderedAssignmentSlots(preferredSlots: readonly string[], indices: readonly string[]): (string | undefined)[] {
+  const slots = new Array<string | undefined>(preferredSlots.length).fill(undefined);
+  const preferences = new Map(preferredSlots.map((slot, i) => [slot, i] as const));
+  let next = 0;
+  for (const [offset, index] of indices.entries()) {
+    if (next === slots.length) break;
+    const preferred = preferences.get(index);
+    if (preferred !== undefined && preferred >= next && slots.length - preferred >= indices.length - offset) {
+      next = preferred;
+    } else if (indices.length === 1) {
+      while (next + 1 < slots.length && compareAssignmentIndices(preferredSlots[next + 1], index) <= 0) next++;
+    }
+    slots[next++] = index;
+  }
+  return slots;
+}
+
 function partialAssignmentSlots(
   rows: readonly AssignmentPlacement[],
   numbered: readonly NumberedAssignmentMeta[],
   legacy: AssignmentMeta | undefined,
   windows: AssignmentWindows,
   inferredSlots?: readonly string[],
-): string[] {
+): { slots: (string | undefined)[]; knownOrder: boolean } {
   const byIndex = new Map<string, NumberedAssignmentMeta>();
   for (const meta of [...numbered].reverse()) {
     const index = canonicalAssignmentIndex(meta.index);
@@ -2720,17 +2737,33 @@ function partialAssignmentSlots(
   }
   const windowSlots = new Set([...windows.keys()].map(canonicalAssignmentIndex));
   const knownSlots = new Set([...byIndex.keys(), ...windowSlots]);
+  const knownOrder = knownSlots.size <= rows.length || inferredSlots !== undefined;
+  const readSlots = rows.map(row => String(row.place));
   const slots = knownSlots.size === rows.length
     ? [...knownSlots].sort(compareAssignmentIndices)
-    : inferredSlots ?? rows.map(row => String(row.place));
-  const matched = slots.map(slot => byIndex.get(slot));
+    : inferredSlots ?? (knownOrder ? orderedAssignmentSlots(readSlots, [...knownSlots].sort(compareAssignmentIndices)) : readSlots);
+  const matched = slots.map(slot => slot === undefined ? undefined : byIndex.get(slot));
   const used = new Set(matched);
   const remaining = numbered.filter(meta => !used.has(meta));
-  return rows.map((row, i) => {
+  const placed = rows.map((row, i) => {
     const slot = slots[i];
-    const meta = matched[i] ?? (windowSlots.has(slot) ? undefined : remaining.pop());
+    const meta = matched[i] ?? (slot !== undefined && windowSlots.has(slot) ? undefined : remaining.pop());
     row.meta = meta ?? legacy;
     return meta?.index ?? slot;
+  });
+  return { slots: placed, knownOrder };
+}
+
+function placeSparseAssignmentWindows(
+  rows: readonly { row: AssignmentPlacement; slot: string }[],
+  windows: readonly [string, WindowMeta][],
+): void {
+  if (rows.length === 0 || windows.length === 0) return;
+  const slots = orderedAssignmentSlots(rows.map(({ slot }) => slot), windows.map(([index]) => index));
+  const byIndex = new Map(windows);
+  rows.forEach(({ row }, i) => {
+    const slot = slots[i];
+    if (slot !== undefined) row.window = byIndex.get(slot);
   });
 }
 
@@ -2742,21 +2775,24 @@ function resolveAssignmentWindows(
   inferredSlots?: readonly string[],
 ): void {
   const complete = numbered.length >= rows.length;
-  const slots = complete
-    ? rows.map(row => {
+  const { slots, knownOrder } = complete
+    ? { knownOrder: true, slots: rows.map(row => {
       const meta = numbered.pop()!;
       row.meta = meta;
       return meta.index;
-    })
+    }) }
     : partialAssignmentSlots(rows, numbered, legacy, windows, inferredSlots);
+  const isAnchor = (row: AssignmentPlacement) => knownOrder || (row.meta !== undefined && 'index' in row.meta);
 
   const exactIndices = new Set<string>();
   rows.forEach((row, i) => {
-    const window = windows.get(slots[i]);
+    const slot = slots[i];
+    if (slot === undefined || !isAnchor(row)) return;
+    const window = windows.get(slot);
     if (window) {
       row.window = window;
-      windows.delete(slots[i]);
-      exactIndices.add(canonicalAssignmentIndex(slots[i]));
+      windows.delete(slot);
+      exactIndices.add(canonicalAssignmentIndex(slot));
     }
   });
   if (windows.size === 0) return;
@@ -2767,22 +2803,46 @@ function resolveAssignmentWindows(
     if (!exactIndices.has(index) && (raw === index || !aliases.has(index))) aliases.set(index, window);
   }
   rows.forEach((row, i) => {
-    if (row.window) return;
-    const index = canonicalAssignmentIndex(slots[i]);
+    const slot = slots[i];
+    if (slot === undefined || row.window || !isAnchor(row)) return;
+    const index = canonicalAssignmentIndex(slot);
     row.window = aliases.get(index);
     aliases.delete(index);
   });
-  if (complete || aliases.size === 0) return;
+  if (aliases.size === 0) return;
 
-  const unmatched = rows.flatMap((row, i) => row.window || (row.meta && 'index' in row.meta) ? [] : [{ row, slot: slots[i] }]);
-  const remaining = [...aliases].sort(([a], [b]) => compareAssignmentIndices(a, b));
-  let rowIndex = 0;
-  for (const [offset, [index, window]] of remaining.entries()) {
-    if (rowIndex === unmatched.length) break;
-    const last = Math.max(rowIndex, unmatched.length - (remaining.length - offset));
-    while (rowIndex < last && compareAssignmentIndices(unmatched[rowIndex + 1].slot, index) <= 0) rowIndex++;
-    unmatched[rowIndex++].row.window = window;
+  const unfilled = rows.filter(row => !row.window);
+  if (aliases.size === 1 && unfilled.length === 1) {
+    const [index, window] = aliases.entries().next().value!;
+    const rowIndex = rows.indexOf(unfilled[0]);
+    const fits = rows.every((row, i) => {
+      if (!row.window) return true;
+      const comparison = compareAssignmentIndices(canonicalAssignmentIndex(slots[i]!), index);
+      return i < rowIndex ? comparison < 0 : comparison > 0;
+    });
+    if (fits) {
+      unfilled[0].window = window;
+      return;
+    }
   }
+  if (complete) return;
+
+  const remaining = [...aliases].sort(([a], [b]) => compareAssignmentIndices(a, b));
+  let first = 0;
+  let available: { row: AssignmentPlacement; slot: string }[] = [];
+  for (const [i, row] of rows.entries()) {
+    const slot = canonicalAssignmentIndex(slots[i] ?? String(row.place));
+    if (row.window) {
+      let end = first;
+      while (end < remaining.length && compareAssignmentIndices(remaining[end][0], slot) < 0) end++;
+      placeSparseAssignmentWindows(available, remaining.slice(first, end));
+      first = end;
+      available = [];
+    } else if (row.meta === undefined || !('index' in row.meta)) {
+      available.push({ row, slot });
+    }
+  }
+  placeSparseAssignmentWindows(available, remaining.slice(first));
 }
 
 function extractAssignments(
