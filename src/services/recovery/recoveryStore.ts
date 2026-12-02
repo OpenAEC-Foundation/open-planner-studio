@@ -122,6 +122,7 @@ function suppliedArchiveBytes(input: RecoverySaveInput, sha256: string): Uint8Ar
 
 export interface LoadedRecoveryDoc extends RecoveryDocContent {
   mtime: Date | null;
+  desktopSnapshotName?: string;
   sourceCopyDocumentKey?: string;
 }
 
@@ -170,7 +171,7 @@ const instanceId = newRecoveryId();
 const ownWritten = new Set<string>();
 const adoptedIfc = new Set<string>();
 const restoredIfc = new Set<string>();
-const ownWrittenArchives = new Set<string>();
+const trackedArchives = new Set<string>();
 const pendingTauriRemovals = new Set<string>();
 
 type ManifestOwnership = 'none' | 'own' | 'legacy' | 'foreign';
@@ -198,14 +199,18 @@ interface RecoveryCleanupPlan {
   ownership: ManifestOwnership;
   remove: string[];
   carryOver: RecoveryManifestDoc[];
+  deferredArchives: string[];
+}
+
+function obsoleteArchiveHashes(candidates: Iterable<string>, referenced: ReadonlySet<string>): string[] {
+  return [...new Set(candidates)].filter(sha => !referenced.has(sha) && /^[0-9a-f]{64}$/.test(sha));
 }
 
 function archiveRemovals(
   candidates: Iterable<string>, referenced: ReadonlySet<string>, present: ReadonlySet<string>, n: RecoveryNames,
 ): string[] {
   const remove: string[] = [];
-  for (const sha of new Set(candidates)) {
-    if (referenced.has(sha) || !/^[0-9a-f]{64}$/.test(sha)) continue;
+  for (const sha of obsoleteArchiveHashes(candidates, referenced)) {
     const name = n.archiveName(sha);
     if (present.has(name)) remove.push(name);
     if (present.has(name + recoveryTmpSuffix)) remove.push(name + recoveryTmpSuffix);
@@ -233,8 +238,8 @@ export function planRecoveryCleanup(input: RecoveryCleanupInput): RecoveryCleanu
   const remove: string[] = [];
   for (const name of candidates) {
     if (keepSet.has(name) || adopted.has(name)) continue;
-    if (n.snapshotDocId(name) === null) continue;
-    if (present.has(name)) remove.push(name);
+    if (n.snapshotDocId(name) === null && name !== n.legacy) continue;
+    if (present.has(name) || (listing === null && replaced.has(name))) remove.push(name);
     if (present.has(name + recoveryTmpSuffix)) remove.push(name + recoveryTmpSuffix);
   }
 
@@ -280,7 +285,8 @@ export function planRecoveryCleanup(input: RecoveryCleanupInput): RecoveryCleanu
     if (!remove.includes(name)) remove.push(name);
   }
 
-  return { ownership, remove, carryOver };
+  const deferredArchives = listing === null ? obsoleteArchiveHashes(archiveCandidates, referencedArchives) : [];
+  return { ownership, remove, carryOver, deferredArchives };
 }
 
 export function planRecoveryClear(
@@ -305,30 +311,30 @@ export function planRecoveryExitClear(input: {
   self: string;
   ownWritten: string[];
   adopted: string[];
+  restored?: string[];
   names: RecoveryNames;
   ownWrittenArchives?: string[];
 }): { remove: string[]; manifest: 'keep' | 'remove' | RecoveryManifestDoc[] } {
   const present = new Set(input.listing);
   const adopted = new Set(input.adopted);
+  const restored = new Set(input.restored);
   const remove: string[] = [];
-  for (const name of input.ownWritten) {
-    if (adopted.has(name) || input.names.snapshotDocId(name) === null) continue;
-    if (present.has(name)) remove.push(name);
+  for (const name of new Set([...input.ownWritten, ...restored])) {
+    if (adopted.has(name) && !restored.has(name)) continue;
+    if (input.names.snapshotDocId(name) === null && name !== input.names.legacy) continue;
+    if (present.has(name) || (input.listing === null && restored.has(name))) remove.push(name);
     if (present.has(name + recoveryTmpSuffix)) remove.push(name + recoveryTmpSuffix);
   }
   const ownManifest = manifestOwnership(input.manifest, input.self) === 'own';
-  const removed = new Set(remove);
-  const kept = ownManifest
-    ? (input.manifest?.documents ?? []).filter((d) =>
-      d && typeof d.ifc === 'string' && adopted.has(d.ifc) && !removed.has(d.ifc)
-      && (input.listing === null || present.has(d.ifc)))
-    : [];
+  const documents = input.manifest?.documents ?? [];
+  const kept = documents.filter(d => !restored.has(d.ifc)
+    && (!ownManifest || (adopted.has(d.ifc) && (input.listing === null || present.has(d.ifc)))));
   const stillReferenced = new Set(
-    (ownManifest ? kept : (input.manifest?.documents ?? []))
-      .flatMap((d) => (d && typeof d.xerArchive === 'string' ? [d.xerArchive] : [])),
+    kept.flatMap(d => (typeof d.xerArchive === 'string' ? [d.xerArchive] : [])),
   );
-  remove.push(...archiveRemovals(input.ownWrittenArchives ?? [], stillReferenced, present, input.names));
-  if (!ownManifest) return { remove, manifest: 'keep' };
+  const restoredArchives = documents.flatMap(d => restored.has(d.ifc) && d.xerArchive ? [d.xerArchive] : []);
+  remove.push(...archiveRemovals([...(input.ownWrittenArchives ?? []), ...restoredArchives], stillReferenced, present, input.names));
+  if (!ownManifest && kept.length === documents.length) return { remove, manifest: 'keep' };
   return { remove, manifest: kept.length > 0 ? kept : 'remove' };
 }
 
@@ -340,10 +346,14 @@ async function readSnapshotTauri(path: string): Promise<{ ifc: string; mtime: Da
   return { ifc, mtime };
 }
 
-async function listAppDataTauri(dir: string): Promise<string[] | null> {
+async function readAppDataTauri(dir: string): Promise<string[]> {
   const { readDir } = await import('@tauri-apps/plugin-fs');
+  return (await readDir(dir)).map(e => e.name).filter((name): name is string => !!name);
+}
+
+async function listAppDataTauri(dir: string): Promise<string[] | null> {
   try {
-    return (await readDir(dir)).map((e) => e.name).filter((n): n is string => !!n);
+    return await readAppDataTauri(dir);
   } catch (err) {
     console.error('Recovery: kon de appDataDir niet doorlopen bij het opruimen:', err);
     return null;
@@ -362,7 +372,7 @@ async function removeTauriFile(dir: string, name: string): Promise<void> {
   adoptedIfc.delete(name);
   restoredIfc.delete(name);
   const sha = names.archiveSha(name);
-  if (sha) ownWrittenArchives.delete(sha);
+  if (sha) trackedArchives.delete(sha);
 }
 
 function tauriRemovalsWithRetries(
@@ -515,7 +525,7 @@ async function saveTauri(input: RecoverySaveInput): Promise<void> {
     const name = names.archiveName(sha);
     if (await exists(await join(dir, name))) continue;
     await writeBytesFileAtomic(dir, name, suppliedArchiveBytes(input, sha), TMP_SUFFIX);
-    ownWrittenArchives.add(sha);
+    trackedArchives.add(sha);
   }
   for (const write of snapshotPlan.writes) {
     await writeAtomic(write.name, write.ifc);
@@ -523,15 +533,13 @@ async function saveTauri(input: RecoverySaveInput): Promise<void> {
   }
   const keep = snapshotPlan.documents.map((document) => document.ifc);
 
-  const currentById = new Map(snapshotPlan.documents.map(document => [document.id, document.ifc]));
-  const replaced = (prev?.documents ?? []).filter(document =>
-    restoredIfc.has(document.ifc) && currentById.has(document.id)
-    && currentById.get(document.id) !== document.ifc).map(document => document.ifc);
+  const kept = new Set(keep);
+  const replaced = [...restoredIfc].filter(name => !kept.has(name));
   const listing = await listAppDataTauri(dir);
   const plan = planRecoveryCleanup({
     listing, prev, self: instanceId, keep,
     ownWritten: [...ownWritten], adopted: [...adoptedIfc], replaced, names,
-    keepArchives, ownWrittenArchives: [...ownWrittenArchives],
+    keepArchives, ownWrittenArchives: [...trackedArchives],
   });
   if (plan.ownership === 'foreign') {
     console.warn(
@@ -552,6 +560,7 @@ async function saveTauri(input: RecoverySaveInput): Promise<void> {
   };
   await writeAtomic(manifestName, JSON.stringify(manifest));
 
+  for (const sha of plan.deferredArchives) trackedArchives.add(sha);
   for (const name of replaced) {
     adoptedIfc.delete(name);
     restoredIfc.delete(name);
@@ -600,7 +609,7 @@ async function scanTauriSnapshots(): Promise<LoadedRecoveryDoc[]> {
     if (!name || !id) continue;
     try {
       const { ifc, mtime } = await readSnapshotTauri(await join(dir, name));
-      docs.push({ id, ifc, filePath: null, isDirty: true, datesAsRecorded: false, mtime });
+      docs.push({ id, ifc, filePath: null, isDirty: true, datesAsRecorded: false, mtime, desktopSnapshotName: name });
     } catch (err) {
       console.error('Recovery: kon gescande snapshot niet lezen:', name, err);
     }
@@ -629,7 +638,7 @@ async function loadTauri(): Promise<LoadedRecovery> {
           const { ifc, mtime } = await readSnapshotTauri(await join(dir, d.ifc));
           docs.push({
             id: d.id, ifc, filePath: d.filePath ?? null, isDirty: d.isDirty ?? true,
-            datesAsRecorded: d.datesAsRecorded ?? false, mtime,
+            datesAsRecorded: d.datesAsRecorded ?? false, mtime, desktopSnapshotName: d.ifc,
             ...(typeof d.xerArchive === 'string' ? { xerArchive: d.xerArchive } : {}),
             ...siteMetaFields(d),
             ...foreignSourceMetaFields(d),
@@ -661,7 +670,7 @@ async function loadTauri(): Promise<LoadedRecovery> {
     const { ifc, mtime } = await readSnapshotTauri(legacyPath);
     return {
       activeDocumentId: 'legacy',
-      docs: [{ id: 'legacy', ifc, filePath: null, isDirty: true, datesAsRecorded: false, mtime }],
+      docs: [{ id: 'legacy', ifc, filePath: null, isDirty: true, datesAsRecorded: false, mtime, desktopSnapshotName: legacyFile }],
       archives: new Map(),
     };
   }
@@ -675,7 +684,7 @@ async function clearTauri(): Promise<void> {
   const dir = await appDataDir();
 
   const manifest = await existingTauriManifest(dir);
-  const candidates = new Set(planRecoveryClear(await listAppDataTauri(dir) ?? [], manifest, names));
+  const candidates = new Set(planRecoveryClear(await readAppDataTauri(dir), manifest, names));
   const removeManifest = candidates.delete(manifestName) || manifest !== null;
   if (!candidates.has(legacyFile) && await exists(await join(dir, legacyFile))) candidates.add(legacyFile);
   if (removeManifest) await removeTauriFile(dir, manifestName);
@@ -690,8 +699,8 @@ async function clearOwnTauri(): Promise<void> {
   const listing = await listAppDataTauri(dir);
   const plan = planRecoveryExitClear({
     listing, manifest, self: instanceId,
-    ownWritten: [...ownWritten], adopted: [...adoptedIfc], names,
-    ownWrittenArchives: [...ownWrittenArchives],
+    ownWritten: [...ownWritten], adopted: [...adoptedIfc], restored: [...restoredIfc], names,
+    ownWrittenArchives: [...trackedArchives],
   });
   let remainingDocuments = manifest?.documents ?? [];
   if (plan.manifest === 'remove') {
@@ -704,6 +713,8 @@ async function clearOwnTauri(): Promise<void> {
     await writeTextFileAtomic(dir, manifestName, JSON.stringify(next), TMP_SUFFIX);
     remainingDocuments = next.documents;
   }
+  for (const name of restoredIfc) adoptedIfc.delete(name);
+  restoredIfc.clear();
   const failure = await removeTauriFiles(dir, tauriRemovalsWithRetries(plan.remove, listing, remainingDocuments));
   if (failure) throw failure.error;
 }
@@ -1022,9 +1033,12 @@ async function prepareWebSourceCopies(input: RecoverySaveInput): Promise<{ input
   return { input: { ...input, documents: input.documents.map(withoutMissing), upserts: input.upserts.map(withoutMissing) }, failed };
 }
 
+let replacingRestoredWeb = false;
+
 async function saveWeb(input: RecoverySaveInput): Promise<void> {
   const sid = await sessionId();
   const held = await heldSessionIds();
+  const consumed = new Set(replacingRestoredWeb ? held.filter(id => id !== sid) : []);
   const now = Date.now();
   const db = await openRecoveryDb();
   await new Promise<void>((resolve, reject) => {
@@ -1137,6 +1151,10 @@ async function saveWeb(input: RecoverySaveInput): Promise<void> {
           const survivingManifests: WebManifestRecord[] = [manifest];
           for (const key of recordKeys) {
             const keySession = webKeySession(key);
+            if (keySession !== null && consumed.has(keySession)) {
+              store.delete(key);
+              continue;
+            }
             if (keySession === sid) {
               if (key.startsWith(ownDocPrefix) && !keep.has(key)) store.delete(key);
               continue;
@@ -1146,7 +1164,7 @@ async function saveWeb(input: RecoverySaveInput): Promise<void> {
             if (!other || now - other.addedAt > MAX_AGE_MS) store.delete(key);
           }
           for (const [session, other] of manifests) {
-            if (session !== sid && now - other.addedAt <= MAX_AGE_MS) survivingManifests.push(other);
+            if (session !== sid && !consumed.has(session) && now - other.addedAt <= MAX_AGE_MS) survivingManifests.push(other);
           }
           const stillReferenced = webArchiveReferences(survivingManifests);
           if (!unknownManifest) {
@@ -1159,6 +1177,11 @@ async function saveWeb(input: RecoverySaveInput): Promise<void> {
       };
     };
   });
+  if (replacingRestoredWeb) {
+    replacingRestoredWeb = false;
+    writeHeldSessionIds([]);
+    heldSessionIdsPromise = Promise.resolve([]);
+  }
 }
 
 async function readWebRecovery(strict = false): Promise<{ records: WebRecord[]; archives: Map<string, Uint8Array> }> {
@@ -1255,6 +1278,7 @@ async function clearWeb(): Promise<void> {
     const archiveStore = tx.objectStore(WEB_ARCHIVE_STORE);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error ?? new Error('IndexedDB-recoverytransactie afgebroken.'));
     const allRequest = store.getAll();
     allRequest.onerror = () => reject(allRequest.error);
     allRequest.onsuccess = () => {
@@ -1275,12 +1299,13 @@ async function clearWeb(): Promise<void> {
         const orphanArchives = (unknownManifest ? [] : keysRequest.result as IDBValidKey[])
           .filter((key): key is string => typeof key === 'string' && !stillReferenced.has(key));
         for (const key of orphanArchives) archiveStore.delete(key);
-        writeHeldSessionIds([]);
-        heldSessionIdsPromise = Promise.resolve([]);
         if (ours.length === 0 && orphanArchives.length === 0) queueMicrotask(resolve);
       };
     };
   });
+  replacingRestoredWeb = false;
+  writeHeldSessionIds([]);
+  heldSessionIdsPromise = Promise.resolve([]);
 }
 
 const recoveryWriteQueue = createSerialQueue();
@@ -1340,4 +1365,22 @@ export function clearOwnRecovery(): Promise<void> {
 
 export function holdRecoveryForLater(restoredDocumentIds: readonly string[] = []): Promise<void> {
   return serializeRecoveryWrite(() => (isTauri() ? holdTauri(restoredDocumentIds) : quietWhenRefused(holdWeb)));
+}
+
+export function retainRestoredRecovery(docs: readonly LoadedRecoveryDoc[]): Promise<void> {
+  return serializeRecoveryWrite(async () => {
+    if (isTauri()) {
+      for (const { desktopSnapshotName: name } of docs) {
+        if (!name) continue;
+        adoptedIfc.add(name);
+        restoredIfc.add(name);
+      }
+    } else {
+      replacingRestoredWeb = true;
+    }
+  });
+}
+
+export function recoveryHandoffPending(): boolean {
+  return restoredIfc.size > 0 || replacingRestoredWeb;
 }

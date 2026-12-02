@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import type { Locator, Page } from '@playwright/test';
 import { expect, test, waitForOps } from './fixtures/ops';
 
@@ -89,8 +90,17 @@ async function acceptRecovery(page: Page): Promise<void> {
   await expect(dialog).toHaveCount(0);
 }
 
-test('crashherstel: een XER met twee projecten komt terug mét archief, uit één gedeelde blob', async ({ page, ops: _ops }) => {
+function flushRecovery(page: Page): Promise<string | null> {
+  return page.evaluate(async () => {
+    const path = '/src/services/recovery/recoveryFlush.ts';
+    const { flushRecoveryNow } = await import(/* @vite-ignore */ path) as typeof import('@/services/recovery/recoveryFlush');
+    return flushRecoveryNow().then(() => null, (err: Error) => err.message);
+  });
+}
+
+test('crashherstel: een XER met twee projecten komt terug mét archief, uit één gedeelde blob', async ({ page, ops }) => {
   test.setTimeout(90_000);
+  ops.acceptError(/Auto-save failed:.*Test manifest commit refused/);
   const workers: string[] = [];
   page.on('worker', worker => workers.push(worker.url()));
   await page.evaluate(() => {
@@ -151,6 +161,31 @@ test('crashherstel: een XER met twee projecten komt terug mét archief, uit éé
 
   await page.evaluate(() => localStorage.setItem('ops-welcomeSeen', 'true'));
   page.on('dialog', d => { void d.accept(); });
+  const dialog = page.locator('[data-ops-recovery-dialog]');
+  await page.reload();
+  await waitForOps(page);
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('ops-recovery-session:held'))).not.toBeNull();
+
+  await page.addInitScript(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value: { kind?: string }, key?: IDBValidKey) {
+      if (this.transaction.db.name === 'ops-recovery' && value.kind === 'manifest'
+        && sessionStorage.getItem('test-deny-recovery-commit') === 'yes') {
+        throw new Error('Test manifest commit refused');
+      }
+      return put.call(this, value, key);
+    };
+  });
+  await page.evaluate(() => sessionStorage.setItem('test-deny-recovery-commit', 'yes'));
+  await page.reload();
+  await waitForOps(page);
+  await acceptRecovery(page);
+  expect(await flushRecovery(page)).toBe('Test manifest commit refused');
+  expect.soft(await readRecoveryDb(page, RENAMED)).toEqual(db);
+
   await page.reload();
   await waitForOps(page);
   await acceptRecovery(page);
@@ -161,6 +196,116 @@ test('crashherstel: een XER met twee projecten komt terug mét archief, uit éé
   expect(restored.map(doc => doc.archiveIssue)).toEqual([null, null]);
   expect(restored.map(doc => doc.sourceProjectId).sort()).toEqual(['P1', 'P2']);
   expect(restored.flatMap(doc => doc.tasks)).toContain(RENAMED);
+  await page.evaluate(() => sessionStorage.removeItem('test-deny-recovery-commit'));
+  expect(await flushRecovery(page)).toBeNull();
+  expect(await readRecoveryDb(page, RENAMED)).toEqual(db);
+  expect(await page.evaluate(() => sessionStorage.getItem('ops-recovery-session:held'))).toBeNull();
+});
+
+test('desktopherstel: tweede herstart bij commitfout en opnieuw verwerpen bij wisfout', async ({ page, ops }) => {
+  test.setTimeout(90_000);
+  ops.acceptError(/Auto-save failed:.*Test manifest commit refused/);
+  ops.acceptError(/Recovery: verwerpen mislukt:.*Test manifest deletion refused/);
+  await page.route('**/src/utils/platform.ts*', route => route.fulfill({
+    contentType: 'application/javascript', body: 'export const isTauri = () => false;',
+  }));
+  await page.route('**/src/services/recovery/recoveryStore.ts*', async route => {
+    const response = await route.fetch();
+    const body = await response.text();
+    const desktopStore = body.replace(/import\s*\{\s*isTauri\s*\}\s*from\s*["'][^"']+["'];?/, 'const isTauri = () => true;');
+    expect(desktopStore).not.toBe(body);
+    await route.fulfill({ response, body: desktopStore });
+  });
+
+  await page.addInitScript(() => {
+    const prefix = 'test-desktop-file:';
+    const get = (path: string) => sessionStorage.getItem(prefix + path);
+    Object.defineProperty(window, '__TAURI_INTERNALS__', { value: {
+      invoke: async (cmd: string, args: { path: string; paths: string[]; oldPath: string; newPath: string } & Uint8Array,
+        options?: { headers?: { path?: string } }) => {
+        switch (cmd) {
+          case 'plugin:path|resolve_directory': return '/appdata';
+          case 'plugin:path|join': return args.paths.join('/');
+          case 'plugin:fs|mkdir': return null;
+          case 'plugin:fs|exists': return get(args.path) !== null;
+          case 'plugin:fs|read_dir': return Object.keys(sessionStorage).filter(key => key.startsWith(prefix + '/appdata/'))
+            .map(key => ({ name: key.slice((prefix + '/appdata/').length) }));
+          case 'plugin:fs|read_text_file': return new TextEncoder().encode(get(args.path) ?? '');
+          case 'plugin:fs|stat': return { mtime: 0, atime: null, birthtime: null };
+          case 'plugin:fs|write_text_file':
+            sessionStorage.setItem(prefix + decodeURIComponent(options!.headers!.path!), new TextDecoder().decode(args));
+            return null;
+          case 'plugin:fs|rename': {
+            if (args.newPath.endsWith('.documents.json') && sessionStorage.getItem('test-deny-desktop-commit') === 'yes') {
+              throw new Error('Test manifest commit refused');
+            }
+            const text = get(args.oldPath);
+            if (text === null) throw new Error('Expected temporary file');
+            sessionStorage.setItem(prefix + args.newPath, text);
+            sessionStorage.removeItem(prefix + args.oldPath);
+            return null;
+          }
+          case 'plugin:fs|remove':
+            if (args.path.endsWith('.documents.json') && sessionStorage.getItem('test-deny-desktop-discard') === 'yes') {
+              throw new Error('Test manifest deletion refused');
+            }
+            sessionStorage.removeItem(prefix + args.path);
+            return null;
+          default: throw new Error(`Unexpected desktop recovery command: ${cmd}`);
+        }
+      },
+    } });
+  });
+  await page.goto('/icon.png');
+  const keys = await page.evaluate(async (ifc) => {
+    const path = '/src/services/recovery/recoveryPaths.ts';
+    const { ownRecoveryNames: names } = await import(/* @vite-ignore */ path) as typeof import('@/services/recovery/recoveryPaths');
+    const id = 'unsaved-plan';
+    const filename = names.generationIfcName(id, 'previous-start');
+    const manifest = 'test-desktop-file:/appdata/' + names.manifest;
+    const snapshot = 'test-desktop-file:/appdata/' + filename;
+    sessionStorage.setItem(manifest, JSON.stringify({ version: 5, activeDocumentId: id, ownerId: 'previous-start',
+      documents: [{ id, ifc: filename, filePath: null, isDirty: true }] }));
+    sessionStorage.setItem(snapshot, ifc);
+    sessionStorage.setItem('test-deny-desktop-commit', 'yes');
+    return { manifest, snapshot };
+  }, readFileSync('public/examples/10-villa-wassenaar.ifc', 'utf8'));
+  const durable = () => page.evaluate(({ manifest, snapshot }) =>
+    [sessionStorage.getItem(manifest), sessionStorage.getItem(snapshot)], keys);
+  const before = await durable();
+  page.on('dialog', d => { void d.accept(); });
+  await page.goto('/');
+  await waitForOps(page);
+  await acceptRecovery(page);
+  expect(await flushRecovery(page)).toBe('Test manifest commit refused');
+  expect.soft(await durable()).toEqual(before);
+  const recovered = await openDocuments(page);
+  expect(recovered[0]!.tasks.length).toBeGreaterThan(0);
+
+  await page.reload();
+  await waitForOps(page);
+  await acceptRecovery(page);
+  expect(await openDocuments(page)).toEqual(recovered);
+  await page.evaluate(() => sessionStorage.removeItem('test-deny-desktop-commit'));
+  expect(await flushRecovery(page)).toBeNull();
+  const [replacement, oldSnapshot] = await durable();
+  expect(replacement).not.toBeNull();
+  expect(replacement).not.toBe(before[0]);
+  expect(oldSnapshot).toBeNull();
+
+  await page.reload();
+  await waitForOps(page);
+  const dialog = page.locator('[data-ops-recovery-dialog]');
+  await expect(dialog).toBeVisible();
+  await page.evaluate(() => sessionStorage.setItem('test-deny-desktop-discard', 'yes'));
+  const discard = dialog.getByRole('button', { name: /^(Don't restore|Niet herstellen)$/ });
+  await discard.click();
+  await expect(dialog.getByRole('alert')).toContainText('Test manifest deletion refused');
+  expect((await durable())[0]).toBe(replacement);
+  await page.evaluate(() => sessionStorage.removeItem('test-deny-desktop-discard'));
+  await discard.click();
+  await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(() => Object.keys(sessionStorage).filter(key => key.startsWith('test-desktop-file:')))).toEqual([]);
 });
 
 test('crashherstel: oude v1-snapshot herstelt en I/O- of parsefoutkopie blijft bewaard na nieuwe auto-save', async ({ page, ops }) => {
@@ -309,7 +454,24 @@ test('crashherstel: oude v1-snapshot herstelt en I/O- of parsefoutkopie blijft b
       await waitForOps(page);
       await expect(dialog).toBeVisible({ timeout: 15_000 });
     }
-    await dialog.getByRole('button', { name: discardName, exact: true }).click();
+    const discard = dialog.getByRole('button', { name: discardName, exact: true });
+    await page.evaluate(() => {
+      const transaction = IDBDatabase.prototype.transaction;
+      IDBDatabase.prototype.transaction = function (stores, mode, options) {
+        if (this.name === 'ops-recovery' && mode === 'readwrite'
+          && sessionStorage.getItem('test-deny-recovery-discard') === 'yes') {
+          throw new Error('Test cleanup denied');
+        }
+        return transaction.call(this, stores, mode, options);
+      };
+      sessionStorage.setItem('test-deny-recovery-discard', 'yes');
+    });
+    ops.acceptError(/Recovery: verwerpen mislukt:.*Test cleanup denied/);
+    await discard.click();
+    await expect(dialog.getByRole('alert')).toContainText('Test cleanup denied');
+    expect((await readRecoveryDb(page, 'BROKEN_RECOVERY_FIXTURE')).snapshotHasName).toBe(true);
+    await page.evaluate(() => sessionStorage.removeItem('test-deny-recovery-discard'));
+    await discard.click();
     await expect(dialog).toHaveCount(0);
     await expect.poll(() => readRecoveryDb(page, 'BROKEN_RECOVERY_FIXTURE'))
       .toMatchObject({ snapshotHasName: false });

@@ -10,6 +10,7 @@ import { ownRecoveryNames, type RecoveryManifest } from '@/services/recovery/rec
 import {
   clearOwnRecovery, clearRecovery, fullRecoverySave, holdRecoveryForLater, loadRecovery, saveRecovery,
   RECOVERY_MANIFEST_VERSION, RecoveryManifestError,
+  retainRestoredRecovery,
 } from '@/services/recovery/recoveryStore';
 import { IndexedDbUpgradeBlockedError, openDb, openDbStores } from '@/utils/idb';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
@@ -613,6 +614,43 @@ const diskBytes = () => [...disk].sort(([a], [b]) => a.localeCompare(b)).map(([n
 const saveDesktopDoc = () => saveRecovery(fullRecoverySave('doc-a', [restored('ISO-10303-21; /* Nieuw werk */')]));
 const deferredIfc = writeIFC({ project: { ...createDefaultProject(), name: 'Uitgestelde planning' },
   calendar: createDefaultCalendar(), tasks: [], sequences: [], resources: [], assignments: [] });
+for (const legacy of [false, true]) {
+  const id = legacy ? 'legacy' : 'doc-a';
+  const filename = legacy ? N.legacy : N.generationIfcName(id, 'vorige-start');
+  put(filename, deferredIfc);
+  if (!legacy) put(N.manifest, JSON.stringify({ version: 5, activeDocumentId: id, ownerId: 'vorige-start',
+    documents: [{ id, ifc: filename, filePath: null, isDirty: true }],
+  }));
+  const loaded = await loadRecovery();
+  await retainRestoredRecovery(loaded.docs);
+  const before = diskBytes();
+  const nextIfc = deferredIfc.replace('Uitgestelde planning', 'Opnieuw bewaard');
+  const save = () => saveRecovery(fullRecoverySave(id, [{ ...doc(id), ifc: nextIfc }]));
+  failManifestCommit = true;
+  try {
+    eq(`1575 herstel legacy=${legacy}: eerste vervangende commit wordt geweigerd`, await save().then(() => false, () => true), true);
+    eq(`1575 herstel legacy=${legacy}: dezelfde planning na vroegtijdige herstart`, await offered(), [`${id}:${deferredIfc}`]);
+    eq(`1575 herstel legacy=${legacy}: oorspronkelijke bytes staan ongewijzigd op schijf`,
+      diskBytes().filter(([path]) => before.some(([oldPath]) => oldPath === path)), before);
+  } finally { failManifestCommit = false; }
+  await save();
+  eq(`1575 herstel legacy=${legacy}: na retry biedt de lezer de vervangende planning aan`, await offered(), [`${id}:${nextIfc}`]);
+  eq(`1575 herstel legacy=${legacy}: verouderde herstelkopie is verwijderd`, bytesOf(filename), null);
+  await clearOwnRecovery();
+  eq(`1575 herstel legacy=${legacy}: na schone afsluiting is er geen herstel meer`, await offered(), []);
+}
+
+{
+  const filename = N.generationIfcName('before-quit', 'vorige-start');
+  put(filename, deferredIfc);
+  put(N.manifest, JSON.stringify({ version: 5, activeDocumentId: 'before-quit', ownerId: 'vorige-start',
+    documents: [{ id: 'before-quit', ifc: filename, filePath: null, isDirty: true }],
+  }));
+  await retainRestoredRecovery((await loadRecovery()).docs);
+  await clearOwnRecovery();
+  eq('1575 herstel: schone afsluiting kan bevestigde kopie vóór eerste ronde opruimen', diskBytes(), []);
+}
+
 for (const stage of ['vreemd manifest', 'overgenomen manifest', 'schone afsluiting'] as const) {
   const deferred = N.generationIfcName('deferred', 'oud');
   put(deferred, deferredIfc);
@@ -723,6 +761,26 @@ for (const [label, retry] of [['herstelronde', saveDesktopDoc], ['schone afsluit
   }
   await retry();
   eq(`1995 archief ${label}: eerdere geweigerde blob alsnog gewist`, bytesOf(archive), null);
+  await clearRecovery();
+}
+
+for (const label of ['herstelronde', 'schone afsluiting', 'opnieuw verwezen'] as const) {
+  const sha = 'd'.repeat(64);
+  const archive = N.archiveName(sha);
+  put(archive, 'Hergebruikt bronarchief');
+  const saveWithArchive = () => saveRecovery(fullRecoverySave('doc-a',
+    [{ ...restored('Planning met XER-bron'), xerArchive: sha }],
+    new Map([[sha, () => { throw new Error('Bestaand archief moet worden hergebruikt'); }]])));
+  await saveWithArchive();
+  failDirectoryScan = true;
+  try { await saveDesktopDoc(); } finally { failDirectoryScan = false; }
+  eq(`1575 archief ${label}: scan mislukt na vervallen verwijzing`, bytesOf(archive), 'Hergebruikt bronarchief');
+  if (label === 'opnieuw verwezen') {
+    await saveWithArchive();
+    eq('1575 archief: een nieuwe verwijzing beschermt de hergebruikte blob', bytesOf(archive), 'Hergebruikt bronarchief');
+  }
+  await (label === 'schone afsluiting' ? clearOwnRecovery() : saveDesktopDoc());
+  eq(`1575 archief ${label}: volgende scan ruimt de blob op zodra die vrij is`, bytesOf(archive), null);
   await clearRecovery();
 }
 
