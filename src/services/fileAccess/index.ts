@@ -9,7 +9,7 @@ import type { FileIdentityFs } from './fileIdentity';
 import type { RemnantEvent } from './ownFileReplace';
 import type { TargetReaders } from './foreignSourceTarget';
 import { latestSiteVersion, readSiteSourceFile } from './siteBackend';
-import { siteStamp, type StampOut } from './fileStamps';
+import { siteStamp, stampPathReadLater, type StampOut } from './fileStamps';
 import {
   openFileDialogWeb, saveDataDialogWeb, saveToRefWeb, saveToRefWithoutPromptWeb, canWriteToRefWithoutPromptWeb, readFromRefWeb, readBytesFromRefWeb,
   saveNewBytesDialogWeb, saveNewBytesToRefWeb, handleWritePermissionWeb, replaceHandleWithBytesWeb,
@@ -216,6 +216,11 @@ export function readFromRef(ref: FileRef): Promise<string | null> {
 
 export function readOpenedPath(path: string, asBytes: boolean): Promise<OpenedFile> {
   return readOpenedPathTauri(path, asBytes);
+}
+
+export function stampOpenedReadLater(bytes: Uint8Array): void {
+  if (!isTauri()) return;
+  void stampPathReadLater(bytes, async path => (await import('@tauri-apps/plugin-fs')).stat(path)).catch(() => {});
 }
 
 export function readBytesFromRef(ref: FileRef): Promise<Uint8Array | null> {

@@ -12,7 +12,7 @@ import { compareKnownTarget } from './knownTargetContent';
 import type { TargetFingerprint } from '@/state/documentContract';
 import type { RemnantEvent } from './ownFileReplace';
 import { whenProjectFileWritesIdle } from './writeCoordinator';
-import { fingerprintSeenOn, fingerprintStillOn, pathStamp, type FileStamp } from './fileStamps';
+import { fingerprintSeenOn, fingerprintStillOn, openStarted, pathReadStarted, pathStamp, type FileStamp } from './fileStamps';
 
 export async function fileIdentityFsTauri(): Promise<FileIdentityFs> {
   const { stat } = await import('@tauri-apps/plugin-fs');
@@ -135,12 +135,14 @@ export class ReadAfterSettleError extends Error {
 }
 
 export async function readOpenedTauriPath(path: string, asBytes: boolean, io: TauriOpenIO): Promise<OpenedFile> {
+  openStarted();
   await whenProjectFileWritesIdle();
   const remnants = await io.settle(path);
   const replaceRemnants = remnants.length > 0 ? { replaceRemnants: remnants } : {};
   try {
     if (asBytes) {
-      const bytes = await io.readFile(path);
+      const startedAt = Date.now();
+      const bytes = pathReadStarted(await io.readFile(path), path, startedAt);
       return { name: basename(path), content: '', bytes, ref: { kind: 'path', path }, ...replaceRemnants };
     }
     const content = await io.readTextFile(path);

@@ -26,8 +26,27 @@ interface StampedVersion {
   readonly stamp: FileStamp;
 }
 
+interface PendingPathRead {
+  readonly path: string;
+  readonly startedAt: number;
+  readonly fingerprints: TargetFingerprint[];
+  plain: boolean;
+}
+
 const PLAIN_TARGETS = 8;
+export const PATH_STAMP_TICK_MS = 2000;
 const readStamps = new WeakMap<Uint8Array, StampedVersion>();
+const pendingPathReads = new WeakMap<Uint8Array, PendingPathRead>();
+let opensStarted = 0;
+
+export function openStarted(): void {
+  opensStarted++;
+}
+
+export function unlessOpenedSince(run: () => void): () => void {
+  const at = opensStarted;
+  return () => { if (opensStarted === at) run(); };
+}
 const fingerprintStamps = new WeakMap<TargetFingerprint, FileStamp>();
 const plainTargets: { readonly target: StampedTarget; readonly stamp: FileStamp }[] = [];
 
@@ -51,9 +70,27 @@ export function bytesReadFrom(file: File, bytes: Uint8Array, handle: FileSystemF
   return stampedRead(bytes, handleStamp(file), handle && { kind: 'handle', handle });
 }
 
+export function pathReadStarted(bytes: Uint8Array, path: string, startedAt: number): Uint8Array {
+  pendingPathReads.set(bytes, { path, startedAt, fingerprints: [], plain: false });
+  return bytes;
+}
+
+export async function stampPathReadLater(bytes: Uint8Array, stat: (path: string) => Promise<PathInfo>): Promise<void> {
+  const pending = pendingPathReads.get(bytes);
+  if (!pending) return;
+  const info = await stat(pending.path).catch(() => null);
+  if (pendingPathReads.get(bytes) !== pending) return;
+  pendingPathReads.delete(bytes);
+  if (!info?.mtime || info.mtime.getTime() >= pending.startedAt - PATH_STAMP_TICK_MS) return;
+  stampedRead(bytes, pathStamp(info), { kind: 'path', path: pending.path });
+  for (const fingerprint of pending.fingerprints) fingerprintOfRead(fingerprint, bytes);
+  if (pending.plain) plainTargetRead(bytes);
+}
+
 export function fingerprintOfRead(fingerprint: TargetFingerprint | null, bytes: Uint8Array): void {
   const stamp = readStamps.get(bytes)?.stamp;
   if (fingerprint && stamp && stamp.size === fingerprint.byteLength) fingerprintStamps.set(fingerprint, stamp);
+  else if (fingerprint && !stamp) pendingPathReads.get(bytes)?.fingerprints.push(fingerprint);
 }
 
 export function fingerprintSeenOn(fingerprint: TargetFingerprint, stamp: FileStamp | null): void {
@@ -73,6 +110,10 @@ export function plainTargetAt(target: StampedTarget, stamp: FileStamp | null): v
 export function plainTargetRead(bytes: Uint8Array): void {
   const read = readStamps.get(bytes);
   if (read?.target) plainTargetAt(read.target, read.stamp);
+  else if (!read) {
+    const pending = pendingPathReads.get(bytes);
+    if (pending) pending.plain = true;
+  }
 }
 
 const sameTarget = async (a: StampedTarget, b: StampedTarget): Promise<boolean> => {

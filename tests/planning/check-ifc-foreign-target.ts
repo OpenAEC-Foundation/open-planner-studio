@@ -1019,23 +1019,47 @@ async function main(): Promise<void> {
       const store = createAppStoreContext().store;
       store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
       const S = () => store.getState();
+      const backgroundTurns = async () => { for (let i = 0; i < 10; i++) await new Promise(resolve => setTimeout(resolve, 0)); };
+      const statsOf = (path: string, after: number) => ipc.calls.slice(after).filter(c => c.command === 'plugin:fs|stat' && c.path === path).length;
+      utimesSync(ownPath, new Date(Date.now() - 1_000), new Date(Date.now() - 1_000));
       await S().openOpenedFile(await readOpenedPath(ownPath, true));
       await settledAfterOpen(store);
+      await backgroundTurns();
       let from = ipc.bytesRead();
       S().addTask({ name: 'Eerste werk' });
       await S().saveFile();
-      eq('stempel, Tauri: openen neemt geen stempel, dus de eerste Ctrl+S leest het eigen bestand nog één keer',
+      eq('stempel, Tauri: een bestand dat binnen één tik vóór het lezen veranderde, krijgt bij openen geen stempel; de eerste Ctrl+S leest het nog één keer',
         [ipc.bytesRead() - from, S().isDirty, readFileSync(ownPath, 'utf8').includes('Eerste werk')], [showcase.byteLength, false, true]);
+      const stillPath = join(dir, 'stil.ifc');
+      writeFileSync(stillPath, showcase);
+      utimesSync(stillPath, new Date(Date.UTC(2026, 0, 2)), new Date(Date.UTC(2026, 0, 2)));
+      const still = createAppStoreContext().store;
+      still.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
+      const beforeOpen = ipc.calls.length;
+      const openedStill = await readOpenedPath(stillPath, true);
+      const readAt = ipc.calls.length;
+      await still.getState().openOpenedFile(openedStill);
+      eq('stempel, Tauri: openen zelf vraagt geen stat; die volgt pas na het openen, op een rustmoment',
+        [statsOf(stillPath, beforeOpen), still.getState().filePath], [0, stillPath]);
+      await settledAfterOpen(still);
+      await backgroundTurns();
+      eq('stempel, Tauri: na het openen één stat van het geopende bestand', statsOf(stillPath, readAt), 1);
+      from = ipc.bytesRead();
+      still.getState().addTask({ name: 'Werk op een stil bestand' });
+      await still.getState().saveFile();
+      eq('stempel, Tauri: een bestand dat ruim vóór het lezen veranderde, krijgt de stempel; de eerste Ctrl+S leest het niet terug',
+        [ipc.bytesRead() - from, still.getState().isDirty, readFileSync(stillPath, 'utf8').includes('Werk op een stil bestand')], [0, false, true]);
       writeFileSync(otherPath, showcase);
       utimesSync(otherPath, new Date(Date.UTC(2026, 0, 2)), new Date(Date.UTC(2026, 0, 2)));
       const other = createAppStoreContext().store;
       other.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
       await other.getState().openOpenedFile(await readOpenedPath(otherPath, true));
       await settledAfterOpen(other);
+      await backgroundTurns();
       const opened = other.getState().knownTargetFingerprint!;
       from = ipc.bytesRead();
-      eq('stempel, Tauri: de eerste vergelijking na openen leest het doel en is gelijk',
-        [await knownTargetContentOfPathTauri(otherPath, opened), ipc.bytesRead() - from], ['same', showcase.byteLength]);
+      eq('stempel, Tauri: de eerste vergelijking na openen leest het doel niet en is gelijk',
+        [await knownTargetContentOfPathTauri(otherPath, opened), ipc.bytesRead() - from], ['same', 0]);
       from = ipc.bytesRead();
       eq('stempel, Tauri: een bevestigde versie is zonder teruglezen gelijk', [await knownTargetContentOfPathTauri(otherPath, opened), ipc.bytesRead() - from], ['same', 0]);
       const flipped = showcase.slice();

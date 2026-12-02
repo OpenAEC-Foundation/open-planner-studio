@@ -12,10 +12,11 @@ import { exportP6XmlLossNotice } from '@/state/p6XmlExportNotice';
 import { countSplitTasksWithoutContour } from '@/services/contourIo';
 import {
   fileIdentityFs, openFileDialog, readBytesFromRef, readFromRef, readOpenedPath, saveDataDialog, saveFileDialog, saveNewBytesDialog, saveTargetRef,
+  stampOpenedReadLater,
   type FileData, type FileFilter, type FileRef, type OpenedFile, type SaveOutcome, type SaveTargetCheck,
 } from '@/services/fileAccess';
 import { ReadAfterSettleError } from '@/services/fileAccess/tauriBackend';
-import { fingerprintOfRead, plainTargetAt, plainTargetRead, type StampOut } from '@/services/fileAccess/fileStamps';
+import { fingerprintOfRead, plainTargetAt, plainTargetRead, unlessOpenedSince, type StampOut } from '@/services/fileAccess/fileStamps';
 import { isSiteNotFound, siteErrorMessage, siteStorageAvailable } from '@/services/fileAccess/siteHost';
 import { openSiteFile } from '@/services/fileAccess/siteBackend';
 import { askSiteOpen, type SiteOpenChoice } from '@/services/fileAccess/siteDialogs';
@@ -978,6 +979,8 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
         offerFormatNotice(opened.name, opened.content);
 
         await pushRecent(opened.ref, opened.name);
+        const readBytes = opened.bytes;
+        if (readBytes && ifcForeignContentEnabled(get().ui.featureFlags)) whenIdle(unlessOpenedSince(() => stampOpenedReadLater(readBytes)));
       } catch (err) {
         console.error('Failed to open file:', err);
         get().notify(importFailureNotice(err, saveErrorDetail(err)));

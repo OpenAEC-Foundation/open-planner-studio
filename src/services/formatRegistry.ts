@@ -7,6 +7,7 @@ import { readMSPDI } from '@/services/msproject/mspdiReader';
 import type { ImportLabels, ImportResult, OpenedImport } from '@/services/importTypes';
 import type { FileFilter, FileRef } from '@/services/fileAccess';
 import { basename, extensionOf, isIfcxName } from '@/utils/filePath';
+import { openStarted } from '@/services/fileAccess/fileStamps';
 import { ifcForeignContentEnabled, ifcxEnabled, type FeatureFlagValues } from '@/utils/featureFlags';
 
 export interface FormatInput { name: string; text?: string; bytes?: Uint8Array }
@@ -197,6 +198,7 @@ export function allReadFormats(): readonly ReadFormat[] {
 }
 
 export function parseOpenedFile(input: FormatInput, labels?: ImportLabels, opts?: FormatReadOptions): Promise<OpenedImport> {
+  openStarted();
   return readFormatForFile(input.name, opts).read(input, labels, opts);
 }
 
@@ -206,6 +208,7 @@ export interface FormatIO {
 }
 
 export async function readFormatInput(name: string, io: FormatIO, opts?: FormatReadOptions): Promise<FormatInput> {
+  openStarted();
   return readsAsBytes(name, opts) ? { name, bytes: await io.readFile(name) } : { name, text: await io.readTextFile(name) };
 }
 
