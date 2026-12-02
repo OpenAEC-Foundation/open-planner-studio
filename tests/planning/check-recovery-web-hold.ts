@@ -440,6 +440,8 @@ else Reflect.deleteProperty(globalThis, 'navigator');
 const DIR = '/appdata';
 const disk = new Map<string, Uint8Array>();
 let failManifestCommit = false;
+let failDirectoryScan = false;
+const deniedRemovals = new Set<string>();
 const unreadableSnapshots = new Set<string>();
 let failSnapshotStat = false;
 const enc = new TextEncoder();
@@ -453,7 +455,9 @@ type TauriArgs = { path: string; paths: string[]; oldPath: string; newPath: stri
       case 'plugin:path|join': return args.paths.join('/');
       case 'plugin:fs|mkdir': return null;
       case 'plugin:fs|exists': return disk.has(args.path);
-      case 'plugin:fs|read_dir': return [...disk.keys()].map((p) => ({ name: p.slice(DIR.length + 1) }));
+      case 'plugin:fs|read_dir':
+        if (failDirectoryScan) throw new Error('Gesimuleerde mislukte mapscan');
+        return [...disk.keys()].map((p) => ({ name: p.slice(DIR.length + 1) }));
       case 'plugin:fs|read_text_file': case 'plugin:fs|read_file':
         if (unreadableSnapshots.has(args.path)) throw new Error('Snapshot tijdelijk onleesbaar');
         return need(args.path);
@@ -468,7 +472,10 @@ type TauriArgs = { path: string; paths: string[]; oldPath: string; newPath: stri
           throw new Error('Gesimuleerde mislukte manifestcommit');
         }
         disk.set(args.newPath, need(args.oldPath)); disk.delete(args.oldPath); return null;
-      case 'plugin:fs|remove': need(args.path); disk.delete(args.path); return null;
+      case 'plugin:fs|remove':
+        if (deniedRemovals.has(args.path)) throw new Error('Gesimuleerde geweigerde verwijdering');
+        if (!disk.delete(args.path)) throw new Error(`failed to get metadata of path: ${args.path} with error: No such file (os error 2)`);
+        return null;
       default: throw new Error(`nep-Tauri kent ${cmd} niet`);
     }
   },
@@ -645,6 +652,123 @@ for (const version of [1, 2, 3, 4, 5]) {
 }
 
 const diskBytes = () => [...disk].sort(([a], [b]) => a.localeCompare(b)).map(([name, bytes]) => [name, [...bytes]]);
+
+const saveDesktopDoc = () => saveRecovery(fullRecoverySave('doc-a', [restored('ISO-10303-21; /* Nieuw werk */')]));
+const deferredIfc = writeIFC({ project: { ...createDefaultProject(), name: 'Uitgestelde planning' },
+  calendar: createDefaultCalendar(), tasks: [], sequences: [], resources: [], assignments: [] });
+for (const stage of ['vreemd manifest', 'overgenomen manifest', 'schone afsluiting'] as const) {
+  const deferred = N.generationIfcName('deferred', 'oud');
+  put(deferred, deferredIfc);
+  put(N.manifest, JSON.stringify({ version: 5, activeDocumentId: 'deferred', ownerId: 'vorige-start',
+    documents: [{ id: 'deferred', ifc: deferred, filePath: null, isDirty: true }],
+  }));
+  if (stage !== 'vreemd manifest') await saveDesktopDoc();
+  eq(`1994 ${stage}: voorwaarde, uitgestelde generatie aangeboden`, (await ids()).includes('deferred'), true);
+  failDirectoryScan = true;
+  try {
+    if (stage === 'schone afsluiting') await clearOwnRecovery();
+    else await saveDesktopDoc();
+  } finally { failDirectoryScan = false; }
+  eq(`1994 ${stage}: de bestaande snapshotbytes blijven staan`, bytesOf(deferred) === deferredIfc, true);
+  eq(`1994 ${stage}: manifest houdt de verwijzing`, manifestRefs().includes(`deferred=${deferred}`), true);
+  const loaded = await loadRecovery();
+  eq(`1994 ${stage}: het aanbod klopt na de scanfout`, loaded.docs.map(d => d.id).sort(),
+    stage === 'schone afsluiting' ? ['deferred'] : ['deferred', 'doc-a']);
+  eq(`1994 ${stage}: de lezer biedt exact de uitgestelde planning aan`,
+    loaded.docs.find(d => d.id === 'deferred')?.ifc === deferredIfc, true);
+  await clearRecovery();
+}
+
+{
+  await saveDesktopDoc();
+  const oldSnapshot = manifestRefs()[0].split('=')[1];
+  deniedRemovals.add(`${DIR}/${oldSnapshot}`);
+  await saveDesktopDoc();
+  eq('1995 herstelronde: geweigerde verwijdering laat oude snapshot staan', bytesOf(oldSnapshot) !== null, true);
+  eq('1995 herstelronde: nieuwe snapshot is ondanks de opruimfout vastgelegd',
+    manifestRefs()[0] !== `doc-a=${oldSnapshot}`, true);
+  deniedRemovals.clear();
+  await saveDesktopDoc();
+  eq('1995 herstelronde: volgende ronde verwijdert de achtergebleven snapshot', bytesOf(oldSnapshot), null);
+  await clearRecovery();
+}
+
+for (const [label, clear] of [['schone afsluiting', clearOwnRecovery], ['verwerpen', clearRecovery]] as const) {
+  await saveDesktopDoc();
+  const before = diskBytes();
+  const offeredBefore = await offered();
+  deniedRemovals.add(`${DIR}/${N.manifest}`);
+  try {
+    eq(`1995 ${label}: weigering van manifestverwijdering bereikt de aanroeper`,
+      await clear().then(() => false, () => true), true);
+  } finally { deniedRemovals.clear(); }
+  eq(`1995 ${label}: manifest en snapshot blijven identiek bij geweigerde manifestverwijdering`, diskBytes(), before);
+  const loaded = await loadRecovery();
+  eq(`1995 ${label}: geen kapotte manifestverwijzing`, loaded.readFailures ?? [], []);
+  eq(`1995 ${label}: het oorspronkelijke document blijft leesbaar`, await offered(), offeredBefore);
+  await clear();
+  eq(`1995 ${label}: volgende poging ruimt alles op`, diskBytes(), []);
+}
+
+{
+  await saveDesktopDoc();
+  const snapshot = manifestRefs()[0].split('=')[1];
+  deniedRemovals.add(`${DIR}/${snapshot}`);
+  try {
+    eq('1995 verwerpen: weigering van snapshotverwijdering bereikt de aanroeper',
+      await clearRecovery().then(() => false, () => true), true);
+  } finally { deniedRemovals.clear(); }
+  eq('1995 verwerpen: geweigerde snapshot blijft staan', bytesOf(snapshot) !== null, true);
+  await clearOwnRecovery();
+  eq('1995 verwerpen: afsluiten ruimt de achtergebleven eigen snapshot alsnog op', bytesOf(snapshot), null);
+}
+
+for (const [label, clear] of [['schone afsluiting', clearOwnRecovery], ['verwerpen', clearRecovery]] as const) {
+  await saveRecovery(fullRecoverySave('doc-a', [restored('Eerste snapshot'), { ...doc('doc-b'), ifc: 'Tweede snapshot' }]));
+  const [first, second] = manifestRefs().map(ref => ref.split('=')[1]);
+  if (label === 'verwerpen') put(N.legacy, 'Oude herstelkopie');
+  deniedRemovals.add(`${DIR}/${first}`);
+  try {
+    eq(`1995 ${label}: weigering van eerste snapshot bereikt de aanroeper`,
+      await clear().then(() => false, () => true), true);
+    eq(`1995 ${label}: eerste snapshot bleef bewaard`, bytesOf(first), 'Eerste snapshot');
+    eq(`1995 ${label}: tweede snapshot is ondanks de fout gewist`, bytesOf(second), null);
+    eq(`1995 ${label}: de oude herstelkopie wordt niet meer aangeboden`, await offered(), []);
+  } finally { deniedRemovals.clear(); }
+  await clear();
+  eq(`1995 ${label}: herpoging ruimt de eerste snapshot op`, diskBytes(), []);
+}
+
+for (const [label, retry] of [['herstelronde', saveDesktopDoc], ['schone afsluiting', clearOwnRecovery]] as const) {
+  const sha = (label === 'herstelronde' ? 'b' : 'c').repeat(64);
+  const archive = N.archiveName(sha);
+  put(archive, 'Bestaand bronarchief uit een vorige sessie');
+  let archiveSupplied = false;
+  const saveWithArchive = () => saveRecovery(fullRecoverySave('doc-a',
+    [{ ...restored('Planning met bewaarde XER-bron'), xerArchive: sha }],
+    new Map([[sha, () => { archiveSupplied = true; return enc.encode('XER-bron'); }]])));
+  await saveWithArchive();
+  eq(`1995 archief ${label}: bestaande blob hergebruikt`, archiveSupplied, false);
+  deniedRemovals.add(`${DIR}/${archive}`);
+  try {
+    await saveDesktopDoc();
+    eq(`1995 archief ${label}: opgeruimde verwijzing verdween uit vastgelegd manifest`,
+      (await loadRecovery()).docs[0]?.xerArchive, undefined);
+    eq(`1995 archief ${label}: geweigerde blob blijft staan`, bytesOf(archive), 'Bestaand bronarchief uit een vorige sessie');
+  } finally { deniedRemovals.clear(); }
+  if (label === 'herstelronde') {
+    await saveWithArchive();
+    const loaded = await loadRecovery();
+    eq('1995 archief: een nieuwe manifestverwijzing beschermt de blob bij herpoging',
+      dec.decode(loaded.archives.get(sha)), 'Bestaand bronarchief uit een vorige sessie');
+    deniedRemovals.add(`${DIR}/${archive}`);
+    try { await saveDesktopDoc(); } finally { deniedRemovals.clear(); }
+  }
+  await retry();
+  eq(`1995 archief ${label}: eerdere geweigerde blob alsnog gewist`, bytesOf(archive), null);
+  await clearRecovery();
+}
+
 const invalidTauriManifests = [
   ...[6, 999, 0, -1, 1.5, '5', null, true, undefined].map(version => JSON.stringify({ version,
     documents: [{ id: 'contract', ifc: N.ifcName('contract') }] })),

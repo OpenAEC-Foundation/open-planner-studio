@@ -57,7 +57,7 @@ export function minuteModelWriteView(input: Pick<ImportResult, 'tasks' | 'calend
       literalCalendarIds.add(cal.id);
     }
     mapTaskDates(task, (value, field) => {
-      if (anchor(value, field, ctx) === null) literalCalendarIds.add(cal.id);
+      if (!literalCalendarIds.has(cal.id) && anchor(value, field, ctx) === null) literalCalendarIds.add(cal.id);
       return value;
     });
   }
@@ -71,12 +71,13 @@ export function minuteModelWriteView(input: Pick<ImportResult, 'tasks' | 'calend
   for (const b of input.baselines ?? []) {
     for (const bt of b.tasks) {
       const { task, ctx, finishField } = baselineContext(bt);
-      if (anchor(bt.start, 'baselineStart', ctx) === null || anchor(bt.finish, finishField, ctx) === null) {
-        literalCalendarIds.add(effective(task).id);
+      const id = effective(task).id;
+      if (!literalCalendarIds.has(id) && (anchor(bt.start, 'baselineStart', ctx) === null || anchor(bt.finish, finishField, ctx) === null)) {
+        literalCalendarIds.add(id);
       }
     }
     const ctx = { clock: clocks.calendarClock(undefined), milestoneKind: null };
-    if (anchor(b.projectEnd, 'deadline', ctx) === null) literalCalendarIds.add(input.calendar.id);
+    if (!literalCalendarIds.has(input.calendar.id) && anchor(b.projectEnd, 'deadline', ctx) === null) literalCalendarIds.add(input.calendar.id);
   }
   if (options.realTimes) {
     const real = (value: string, field: TaskDateField, ctx: TaskDateContext) => normalizeTaskDate(value, field, ctx) ?? value;
