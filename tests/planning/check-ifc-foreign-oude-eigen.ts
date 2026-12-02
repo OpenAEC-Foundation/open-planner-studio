@@ -341,7 +341,7 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
 
   const { handleIfcSaveRequest, WorkerMirrors } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
   const { carriesPlanningStamp } = await import('@/services/ifc/foreign/ownedPlanningStamp');
-  for (const [label, fixture, token, removeBaselineTask] of [
+  for (const [label, fixture, token, firstEdit] of [
     ['halve dag', own, "'P0Y0M0.5D'"],
     ['nulvoortgang van oude writer', walled(`${OLD}/v2026.7.2-woongebouw-nieuwbouw.ifc`), /IFCTASKTIME\('(?:Eerste|Tweede) wijziging Time'[^\r\n]*,\$,0\.0\);/],
     ['nulvoortgang en kale toewijzingssleutel', walled(`${OLD}/main-df9eafc7d-woongebouw-nieuwbouw.ifc`), "IFCPROPERTYSINGLEVALUE('cx4rl51PBZyhwVFVhdm9aN',"],
@@ -350,18 +350,19 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
     ['kalender zonder type', readText('tests/fixtures/ifc-foreign/oud-eigen-0.1-plus-model.ifc'), /IFCWORKCALENDAR\([^\r\n]*,\$\);/],
     ['dagmaatgroepen', walled(`${OLD}/v2026.9.0-17-cijfers-10-villa-wassenaar.ifc`), "'P0Y0M2.3333333333333335D'"],
     ['oude baseline-identiteit', walled(`${OLD}/v2026.7.12-data-showcase-verbouwing-eengezinswoning.ifc`), "=IFCWORKSCHEDULE('fZpd3PzHHVE7QnlVVp6Jo9',"],
-    ['oude baseline-identiteit na taak wissen', walled(`${OLD}/v2026.7.12-data-showcase-verbouwing-eengezinswoning.ifc`), "=IFCWORKSCHEDULE('fZpd3PzHHVE7QnlVVp6Jo9',", true],
+    ['oude baseline-identiteit na taak wissen', walled(`${OLD}/v2026.7.12-data-showcase-verbouwing-eengezinswoning.ifc`), "=IFCWORKSCHEDULE('fZpd3PzHHVE7QnlVVp6Jo9',", 'taak-wissen'],
     ['werkende uitzondering', walled('tests/planning/fixtures/ifc-arity-oude-writer.ifc'), "'WorkingExceptionIds',$,IFCTEXT("],
+    ['restduur van de lege samenvatting', walled('tests/planning/fixtures/ifc-arity-oude-writer.ifc'), "'WorkingExceptionIds',$,IFCTEXT(", 'niveau-hoger'],
     ['oud werkplan en aggregaat', walled(`${OLD}/v2026.9.0-10-villa-wassenaar.ifc`), "IFCRELAGGREGATES('X$Ph9TPtbVDd8te$ftI1sz',"],
     ['gemengde baseline-aggregatie', readText('tests/fixtures/ifc-foreign/council/r5-eigen-plus-bonsai-baseline.ifc'), "#900=IFCWORKSCHEDULE('0bonsaibase00000000000',"],
   ] as const) {
     const keepsStoredForm = (bytes: Uint8Array) => typeof token === 'string' ? text(bytes).includes(token) : token.test(text(bytes));
     const opened = await openForeign(latin1(fixture));
     const source = opened.ifcSource!;
-    const first = removeBaselineTask
-      ? await applyEdit(plannerEdits(opened, 1).find(edit => edit.kind === 'taak-wissen')!, cloneDomain(opened))
+    const first = firstEdit
+      ? await applyEdit(plannerEdits(opened, 5).find(edit => edit.kind === firstEdit)!, cloneDomain(opened))
       : cloneDomain(opened);
-    if (!removeBaselineTask) leaves(first)[0].name = 'Eerste wijziging';
+    if (!firstEdit) leaves(first)[0].name = 'Eerste wijziging';
     const { response } = await handleIfcSaveRequest({ id: 1, job: { kind: 'merge', document: label,
       source, input: { ...first, writeMode: 'merge' }, checkRename: true } }, new WorkerMirrors());
     const written = 'result' in response && response.result.kind === 'merge' ? response.result.prepared : undefined;
@@ -376,10 +377,21 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
       opening: 2, onlyWritten: true } }, mirrors)).response;
     ok(`${label}: stempel herstelt de schrijversprojectie uit de opgeslagen bytes`, 'renameReady' in ready && ready.renameReady);
     if (!('renameReady' in ready) || !ready.renameReady) continue;
-    const second = cloneDomain(reopened);
-    leaves(second)[0].name = 'Tweede wijziging';
+    const second = firstEdit === 'niveau-hoger'
+      ? await applyEdit(plannerEdits(reopened, 3).find(edit => edit.kind === 'niveau-hoger')!, cloneDomain(reopened))
+      : cloneDomain(reopened);
+    if (firstEdit !== 'niveau-hoger') leaves(second)[0].name = 'Tweede wijziging';
     const next = (await handleIfcSaveRequest({ id: 4, planning: { document: label, sha256: reloaded.sha256,
       schemaName: reloaded.schemaName, input: { ...second, writeMode: 'merge' } } }, mirrors)).response;
+    if (firstEdit === 'niveau-hoger') {
+      ok(`${label}: het bewijs draagt geen gewijzigde restduur zonder invoer`, !('result' in next));
+      const { response: guarded } = await handleIfcSaveRequest({ id: 5, job: { kind: 'merge', document: label,
+        source: reloaded, input: { ...second, writeMode: 'merge' }, checkRename: true } }, mirrors);
+      const data = 'error' in guarded ? guarded.error.data as { cases?: { kind: string; detail: string }[] } : undefined;
+      ok(`${label}: bewaakte opslag weigert met het verschil in restduur`,
+        data?.cases?.some(item => item.kind === 'planning-na-openen' && item.detail.includes('.time.remainingTime: undefined → 0')) === true);
+      continue;
+    }
     const candidate = 'result' in next && next.result.kind === 'merge' ? next.result.prepared : undefined;
     ok(`${label}: bewezen tweede opslag bewaart bronvorm en stempel`,
       !!candidate && keepsStoredForm(candidate.bytes) && carriesPlanningStamp(candidate.bytes));
@@ -387,7 +399,7 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
       const readback = await openForeign(candidate.bytes);
       ok(`${label}: teruggelezen tweede bewerking`, readback.tasks.some(task => task.name === 'Tweede wijziging')
         && sameAs(await shownAfterOpen(second), readback) === undefined);
-      if (removeBaselineTask) {
+      if (firstEdit === 'taak-wissen') {
         const kept = new Set(first.tasks.map(task => task.id));
         const removed = opened.tasks.find(task => !kept.has(task.id));
         const originalGuid = removed && opened.ifcGlobalIds?.[ifcObjectSeed('task', removed.id)];

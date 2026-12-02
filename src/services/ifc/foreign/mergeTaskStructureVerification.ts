@@ -1,7 +1,9 @@
 import { precomputeSha256 } from '@/services/xerSourceArchive';
+import { normalizeImportedProgress } from '@/services/importNormalize';
 import { hasCheckedPlanningStamp, restampCopiedPlanning } from './ownedPlanningStamp';
 import { writeIfcProjection, type ifcTaskSpan, type IfcTaskProperties, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
 import { WORK_CONTROL_SLOT } from '../ifcWorkControlSlots';
+import { taskStatusArg } from '../ifcTaskSlots';
 import type { IfcSource, PreparedIfcWrite } from './ifcSource';
 import { remapWriterTextIdLine, replaceRefsOutsideText, stepIdsInWriterText } from './lossCheck';
 import { OWN_TEMPLATE_NAMES, PROP, PSET } from '../ifcPsets';
@@ -181,9 +183,22 @@ export async function writeVerifiedPlanning(source: IfcSource, cached: RenameInd
     || input.xerSourceArchive || input.recordedSourceFormat || input.withheldTaskTimeFields
     || !input.project.startDate || input.baselines?.some(baseline => !baseline.createdAt)
     || sameWriteValue(before, input)) return undefined;
+  if (cached.legacySourceForms && !preservesRemainingOfNewLeaves(before, input)) return undefined;
   const index = new StepIndex({ ...cached.data, bytes: source.bytes });
   const projection = projectOwnedInput(source, cached, layout, index, input, { properties: new Map(), taskIds: new Set() }, writtenAt);
   return projection && placeVerifiedOwnedRows(source, cached, index, input, projection, 'planning', false);
+}
+
+function preservesRemainingOfNewLeaves(before: WriteIFCInput, after: WriteIFCInput): boolean {
+  const summaries = new Set(before.tasks.filter(task => task.childIds.length > 0).map(task => task.id));
+  for (const task of after.tasks) {
+    if (task.childIds.length > 0 || !summaries.has(task.id)) continue;
+    const leaf = { ...task, isSummary: false, time: { ...task.time } };
+    const runningAtFull = taskStatusArg(leaf) === '$' ? undefined : new Set([leaf.id]);
+    normalizeImportedProgress([leaf], after.project.statusDate, runningAtFull);
+    if (leaf.time.remainingTime !== task.time.remainingTime || leaf.time.remainingMinutes !== task.time.remainingMinutes) return false;
+  }
+  return true;
 }
 
 export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIndex, original: StepIndex, input: WriteIFCInput,
