@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -25,6 +26,8 @@ const { StepIndex } = await import('@/services/ifc/foreign/stepScanner');
 const { TASK_SLOT } = await import('@/services/ifc/ifcTaskSlots');
 const { prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
 const { readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
+const { scanForeignToOpen } = await import('@/services/ifc/foreign/foreignScan');
+const { OPS_APP_VERSION } = await import('@/services/ifc/ifcPsets');
 const { createIfcSaveWorker } = await import('@/services/ifc/saveWorker/ifcSaveWorker');
 const { registerRecoveryFlush, flushRecoveryNow } = await import('@/services/recovery/recoveryFlush');
 const { confirmRecordedPending } = await import('@/services/recovery/recoveryPendingSource');
@@ -257,9 +260,27 @@ try {
 
   assert.ok(durationEdit(target.time.scheduleDuration + 3.25).ok);
   const shapeChange = await prepareIfcWrite(buildWriteIFCInput(app.getState(), 'merge'), second);
+  const guardedBytes = Buffer.from(shapeChange.bytes);
+  const endMarker = guardedBytes.lastIndexOf('END-ISO-10303-21;');
+  const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
+  let expected: Buffer | undefined;
+  scanForeignToOpen(guardedBytes, false, (index, { classes }) => {
+    const first = classes.indexOf(1), last = classes.lastIndexOf(1);
+    assert.ok(first >= 0 && last >= first);
+    const ownStart = index.entityStart(first), ownEnd = index.end(last), footerStart = index.start(index.count - 1);
+    assert.ok(ownEnd <= footerStart && footerStart < endMarker);
+    const beforeMarker = guardedBytes.subarray(0, endMarker), afterMarker = guardedBytes.subarray(endMarker);
+    const footer = Buffer.concat([guardedBytes.subarray(footerStart, endMarker), afterMarker]);
+    const digests = [guardedBytes.subarray(ownStart, ownEnd), guardedBytes.subarray(0, ownStart),
+      guardedBytes.subarray(ownEnd, footerStart), footer].map(sha256);
+    const proof = Buffer.from(`/*OPS-PLANNING-PROOF test-${OPS_APP_VERSION}-1 ${digests.join(' ')}*/${second.lineEnding}`);
+    expected = Buffer.concat([beforeMarker, proof, afterMarker]);
+  });
+  assert.ok(expected);
   await app.getState().saveFile();
   assert.equal(app.getState().ifcSource?.renameProof?.checked, 'full');
-  assert.deepEqual(new Uint8Array(readFileSync(filepath)), shapeChange.bytes);
+  assert.deepEqual(readFileSync(filepath), expected, 'De bewaakte vormwijziging schrijft exact de referentiebytes met de gecontroleerde stempel.');
+  assert.equal(app.getState().ifcSource?.sha256, sha256(expected));
   console.log('OK bewezen opslag wacht op O0, hergebruikt de kandidaat vóór, tijdens en na plaatsing en valt bij nieuwe records bewaakt terug');
 } finally {
   internals.invoke = invoke;
