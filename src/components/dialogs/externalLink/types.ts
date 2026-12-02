@@ -13,7 +13,7 @@ export interface RecentSourceOption {
 
 export interface PickedSourceFile {
   source: ExternalSourceRead;
-  handle: FileSystemFileHandle | null;
+  rememberHandle: () => Promise<void>;
 }
 
 export type SiteSourceOption = Pick<SiteFileInfo, 'id' | 'name'>;
