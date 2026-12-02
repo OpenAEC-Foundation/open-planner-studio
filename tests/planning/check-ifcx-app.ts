@@ -114,7 +114,7 @@ function saveWorker(mode: 'auto' | 'none' = 'auto') {
   const requests = () => workers.flatMap(w => w.requests);
   return {
     client,
-    jobs: () => requests().flatMap(r => 'job' in r ? [r.job] : []),
+    jobs: () => workers.flatMap(w => w.jobs),
     classified: () => requests().filter(r => 'classify' in r).length,
   };
 }

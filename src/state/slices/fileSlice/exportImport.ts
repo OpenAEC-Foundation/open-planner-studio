@@ -45,7 +45,7 @@ import { claimTaskTypesNotice, notifyTaskTypesUnlocked, notifyTaskTypesUnlockedC
 import { taskTypesNeedNotice } from '../../taskTypesVisibility';
 import { ifcObjectSeed } from '@/services/ifc/ifcWriter';
 import { exportHitsOwnFile, mergeLiteralCalendarIds } from '../../savedLiteralCalendars';
-import { bomMark, planOnlyQuestionApplies } from '../../prepareIfcOutput';
+import { bomMark, computeForDocument, planOnlyQuestionApplies } from '../../prepareIfcOutput';
 import { refreshProjectCalendarCache } from '../../syncProjectCalendar';
 import { stripLibraryOrigins } from '@/services/library/libraryOps';
 import { isMultiDocumentImport, type ImportLabels, type ImportResult, type ReadImportResult } from '@/services/importTypes';
@@ -1041,7 +1041,8 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
         case 'ifc':
         default:
           {
-            const written = await prepareAppIfcWrite(state, buildExportIFCInput(state, withoutModel ? 'planOnly' : 'merge'), planOnly);
+            const written = await prepareAppIfcWrite(state, buildExportIFCInput(state, withoutModel ? 'planOnly' : 'merge'), planOnly, undefined,
+              computeForDocument(runtime.ifcSaveCompute, state.activeDocumentId));
             if (!written) return { ok: true, warnings: [], cancelled: true };
             preparedExport = written.prepared;
             payload = written.prepared ? written.prepared.bytes : writerData(written);
@@ -1147,7 +1148,8 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       const state = get();
       const planOnly = await askPlanOnlyExport(state, 'exportWithPool');
       if (planOnly === null) return { ok: true, warnings: [], cancelled: true };
-      const project = await prepareAppIfcWrite(state, buildExportIFCInput(state, 'planOnly'), planOnly);
+      const project = await prepareAppIfcWrite(state, buildExportIFCInput(state, 'planOnly'), planOnly, undefined,
+        computeForDocument(runtime.ifcSaveCompute, state.activeDocumentId));
       if (!project || project.prepared) return { ok: true, warnings: [], cancelled: true };
       const projectData = writerData(project);
       const base = suggestedFileBase(state);
