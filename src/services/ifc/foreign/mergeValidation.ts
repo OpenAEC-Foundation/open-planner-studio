@@ -1,7 +1,7 @@
 import { classOf, classify, type Classification } from './classify';
 import { isRootLine, refsOutsideText, replaceRefsOutsideText } from './lossCheck';
 import { departuresOf, type PlanningChange } from './departures';
-import { ACTIVITY_CODE_ID_SUFFIX } from '../ifcPsets';
+import { ACTIVITY_CODE_ID_SUFFIX, PSET, PROP } from '../ifcPsets';
 import type { WriteIFCInput } from '../ifcWriter';
 import { isKnownRootType, type StepIndex } from './stepScanner';
 import { scanForeignStep } from './oldOwnHeader';
@@ -230,11 +230,65 @@ function canonicalEntity(index: StepIndex, bytes: Uint8Array, chunk: number): st
   return value && replaceRefsOutsideText(serializeStepValue(value), () => '#');
 }
 
+function rootWithGuid(index: StepIndex, chunk: number, guid: string, classes: ArrayLike<number>): boolean {
+  if (isKnownRootType(index.type(chunk))) return true;
+  if (classes[chunk] === 1) return false;
+  const args = index.argTokens(chunk);
+  return args !== undefined && args.length >= 5 && isRootLine({ args: [`'${guid}'`, args[1]] });
+}
+
+interface TargetPair {
+  readonly row: number;
+  readonly before: number;
+  readonly after: number;
+}
+
+function guidOccurrences(index: StepIndex, classes: ArrayLike<number>, wanted: ReadonlyMap<string, readonly TargetPair[]>): Map<string, number[]> {
+  const occurrences = new Map<string, number[]>();
+  for (let chunk = 0; chunk < index.count; chunk++) {
+    const guid = index.decodedGlobalId(chunk);
+    if (!wanted.has(guid) || !rootWithGuid(index, chunk, guid, classes)) continue;
+    const group = occurrences.get(guid);
+    if (group) group.push(chunk);
+    else occurrences.set(guid, [chunk]);
+  }
+  return occurrences;
+}
+
+function persistedTaskIds(index: StepIndex): Map<number, string | undefined> {
+  const ids = new Map<number, string | undefined>();
+  for (let pset = 0; pset < index.count; pset++) {
+    if (index.type(pset) !== 'IFCPROPERTYSET' || index.name(pset) !== PSET.TaskIdentity) continue;
+    let identity: string | undefined;
+    for (const prop of index.refsAt(pset, 4)) {
+      if (index.type(prop) !== 'IFCPROPERTYSINGLEVALUE' || index.name(prop) !== PROP.TaskIdentity.InternalTaskId) continue;
+      const id = index.propertyText(prop);
+      if (!id) continue;
+      if (identity !== undefined) { identity = undefined; break; }
+      identity = id;
+    }
+    for (const owner of psetOwners(index, pset)) if (index.type(owner) === 'IFCTASK') {
+      ids.set(owner, ids.has(owner) ? undefined : identity);
+    }
+  }
+  return ids;
+}
+
+function chunksByTaskId(chunks: readonly number[], identity: (chunk: number) => string | undefined): Map<string, number> {
+  const found = new Map<string, number>();
+  for (const chunk of chunks) {
+    const id = identity(chunk);
+    if (id !== undefined) found.set(id, found.has(id) ? -1 : chunk);
+  }
+  return found;
+}
+
 function referenceTargetCheck(source: StepIndex, sourceBytes: Uint8Array, index: StepIndex, bytes: Uint8Array,
-  classes: ArrayLike<number>, rewritten: ArrayLike<number>) {
+  classes: ArrayLike<number>, outputClasses: ArrayLike<number>, rewritten: ArrayLike<number>) {
   const matched = new Map<number, number>(), matchedCanonical = new Set<number>();
+  const guidTargets = new Map<string, TargetPair[]>();
   const needsCheck = (chunk: number) => classes[chunk] === 1 || rewritten[chunk] === 1;
-  const sameTarget = (before: number, after: number): boolean => {
+  const sameTarget = (row: number, before: number, after: number): boolean => {
     if (matched.get(before) === after) return true;
     const pending: [number, number][] = [[before, after]];
     for (let pair = 0; pair < pending.length; pair++) {
@@ -251,10 +305,12 @@ function referenceTargetCheck(source: StepIndex, sourceBytes: Uint8Array, index:
         continue;
       }
       matched.set(s, t);
-      const guid = rewritten[s] === 1 ? countEntity(source, s)?.slice(1, -1)
-        : isKnownRootType(source.type(s)) ? source.globalId(s) : '';
-      if (guid) {
-        if (guid !== index.globalId(t)) return false;
+      const guid = source.decodedGlobalId(s);
+      if (guid && rootWithGuid(source, s, guid, classes)) {
+        if (guid !== index.decodedGlobalId(t)) return false;
+        const group = guidTargets.get(guid), target = { row, before: s, after: t };
+        if (group) group.push(target);
+        else guidTargets.set(guid, [target]);
         continue;
       }
       if (rewritten[s] === 1) {
@@ -272,21 +328,45 @@ function referenceTargetCheck(source: StepIndex, sourceBytes: Uint8Array, index:
   };
   const problem = (row: number, target: number) =>
     `vreemd stuk #${source.id(row)} verwijst via #${source.id(target)} niet meer naar hetzelfde ${source.type(target)}-object`;
-  return (before: number, after: number): string | undefined => {
+  const checkRow = (before: number, after: number): string | undefined => {
     if (rewritten[before] === 1) {
       for (let k = index.outStart(after); k < index.outEnd(after); k++) {
         const target = index.outTarget(k);
         const original = target < 0 ? -1 : source.chunkOf(index.id(target));
-        if (original >= 0 && needsCheck(original) && !sameTarget(original, target)) return problem(before, original);
+        if (original >= 0 && needsCheck(original) && !sameTarget(before, original, target)) return problem(before, original);
       }
     } else {
       const from = source.outStart(before), at = index.outStart(after);
       for (let k = 0; k < source.outEnd(before) - from; k++) {
         const original = source.outTarget(from + k);
-        if (original >= 0 && needsCheck(original) && !sameTarget(original, index.outTarget(at + k))) return problem(before, original);
+        if (original >= 0 && needsCheck(original) && !sameTarget(before, original, index.outTarget(at + k))) return problem(before, original);
       }
     }
   };
+  const checkSharedGuids = (planning: PlanningChange | undefined): string | undefined => {
+    if (guidTargets.size === 0) return undefined;
+    const before = guidOccurrences(source, classes, guidTargets), after = guidOccurrences(index, outputClasses, guidTargets);
+    let sessionIds: Map<string, string> | undefined;
+    let sourceIds: Map<number, string | undefined> | undefined, outputIds: Map<number, string | undefined> | undefined;
+    const sourceTaskId = (chunk: number) => source.type(chunk) === 'IFCTASK'
+      ? sessionIds?.get(source.id(chunk)) ?? (sourceIds ??= persistedTaskIds(source)).get(chunk) : undefined;
+    for (const [guid, pairs] of guidTargets) {
+      const old = before.get(guid) ?? [], next = after.get(guid) ?? [];
+      if (old.length === 1 && old[0] === pairs[0].before && next.length === 1 && next[0] === pairs[0].after) continue;
+      sessionIds ??= new Map(Object.entries(planning?.stepIds ?? {}).flatMap(([seed, id]) =>
+        seed.startsWith('task:') ? [[String(id), seed.slice(5)] as const] : []));
+      const savedIds = outputIds ??= persistedTaskIds(index);
+      const oldIds = chunksByTaskId(old, sourceTaskId);
+      const nextIds = chunksByTaskId(next, chunk => savedIds.get(chunk));
+      for (const pair of pairs) {
+        const id = sourceTaskId(pair.before);
+        if (id === undefined || oldIds.get(id) !== pair.before || nextIds.get(id) !== pair.after) {
+          return `${problem(pair.row, pair.before)} (GlobalId ${guid} biedt geen eenduidige identiteit)`;
+        }
+      }
+    }
+  };
+  return { checkRow, checkSharedGuids };
 }
 
 function memberCounts(index: StepIndex): Map<string, number> {
@@ -441,13 +521,17 @@ export function validateMergeOutput(source: StepIndex, sourceClasses: Classifica
   }
   const counting = problems.length === 0 && !options.full ? 'verschil' : 'volledig';
   if (problems.length === 0 && sourceBytes !== bytes) {
-    const changedTarget = referenceTargetCheck(source, sourceBytes, index, bytes, sourceClasses.classes, rewritten);
+    const targets = referenceTargetCheck(source, sourceBytes, index, bytes, sourceClasses.classes, classification.classes, rewritten);
     const hasForeignEdits = listed.size > 0 || restored.size > 0;
     for (let j = 0; j < preserved.length; j++) {
       const chunk = preserved[j], kind = classOf(sourceClasses, chunk);
       if (kind === undefined || (kind === 'V' && !hasForeignEdits)) continue;
-      const problem = changedTarget(chunk, actual[j]);
+      const problem = targets.checkRow(chunk, actual[j]);
       if (problem) { problems.push(problem); break; }
+    }
+    if (problems.length === 0) {
+      const problem = targets.checkSharedGuids(options.planning);
+      if (problem) problems.push(problem);
     }
   }
   for (const problem of changeListProblems(source, sourceClasses, sourceBytes, index, classification, bytes, listed, gone, restored,

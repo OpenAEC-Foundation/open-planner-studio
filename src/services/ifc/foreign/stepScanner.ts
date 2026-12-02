@@ -1,4 +1,4 @@
-import { stepText } from '../stepLexical';
+import { stepText, unquoteStepToken } from '../stepLexical';
 
 export const MAX_STEP_ID = 0x7fffffff;
 
@@ -206,10 +206,12 @@ export class StepIndex {
   tokenText(i: number, token: string | undefined): string { return this.#text(i, token); }
 
   globalId(i: number): string {
-    const a0 = this.#rawArg0(i);
-    return a0.length >= 2 && a0.charCodeAt(0) === CH_QUOTE && a0.charCodeAt(a0.length - 1) === CH_QUOTE
-      ? a0.slice(1, -1).replace(/''/g, "'")
-      : '';
+    return unquoteStepToken(this.#rawArg0(i, false));
+  }
+
+  decodedGlobalId(i: number): string {
+    const token = this.#rawArg0(i, true);
+    return token.includes('\\') ? this.#text(i, token) : unquoteStepToken(token);
   }
 
   name(i: number): string | undefined {
@@ -288,12 +290,13 @@ export class StepIndex {
     return splitArgs(stripComments(this.#utf8.decode(b.subarray(argsStart, argsEnd))));
   }
 
-  #rawArg0(i: number): string {
+  #rawArg0(i: number, utf8: boolean): string {
     if (this.#kind[i] !== KIND_ENTITEIT || this.type(i) === COMPLEX_TYPE) return '';
     const b = this.#bytes;
     const p = skipBlank(b, openParenOf(b, this.#entStart[i]) + 1);
     if (b[p] !== CH_QUOTE) return '';
     const end = skipQuotedOrComment(b, p);
+    if (utf8) return this.#utf8.decode(b.subarray(p, end));
     let s = '';
     for (let k = p; k < end; k++) s += String.fromCharCode(b[k]);
     return s;
@@ -358,7 +361,7 @@ export const STEP_INDEX_FIELDS: ReadonlySet<string> = new Set([
   'count', 'entityCount', 'lineEnding', 'danglingRefCount',
   'kind', 'isEntity', 'start', 'end', 'entityStart', 'type', 'id', 'idLabel', 'chunkOf',
   'outStart', 'outEnd', 'outTarget', 'outArg', 'inStart', 'inEnd', 'inSource', 'inArg', 'refsAt', 'refAt',
-  'argCount', 'globalId', 'name', 'templateType', 'workControl', 'propertyText', 'enumValues', 'application',
+  'argCount', 'globalId', 'decodedGlobalId', 'name', 'templateType', 'workControl', 'propertyText', 'enumValues', 'application',
   'literalText',
   'argTokens', 'tokenText',
 ]);
