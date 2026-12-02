@@ -338,15 +338,20 @@ function alignment(type: string, src: readonly string[], outLength: number): num
  * aan de bron, op de benoemde soorten na (`planRestores` zegt welke slots (b) kan terugzetten). Geeft `edits` terug: de
  * slots die de merge in O1 terugzet.
  */
-export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => void): { edits: SlotEdit[] } {
+export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => void): {
+  edits: SlotEdit[];
+  output?: { lines: readonly OutLine[]; pairing: Pairing };
+} {
   const { index } = input;
   const say = (d: LossDiff, after: boolean) => report({
     kind: d.whole === 'nieuw' ? 'nieuwe-pset' : d.ambiguous ? 'niet-eenduidig' : 'niet-gedragen', chunk: d.chunk,
     detail: describe(index, d, after), diff: d,
   });
   const edits: SlotEdit[] = [];
+  let output: { lines: readonly OutLine[]; pairing: Pairing } | undefined;
   const p0 = pairOutput(input, input.o0);
-  const restores = planRestores(input, p0, compareOutput(input, p0, input.owner0));
+  const rawDifferences = compareOutput(input, p0, input.owner0);
+  const restores = planRestores(input, p0, rawDifferences);
   for (const r of restores) input.restored?.(r);
   // Gedragen (fixronde 1 van #886): een slot is volledig gedragen als de writer op de lezing van de bron (O0) dezelfde
   // waarde teruggeeft als de bron. Zonder (b) is dat zo (O0 is dan gelijk aan de bron); met (b) alleen bij een datum, tijd of duur
@@ -374,8 +379,13 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
   const following = SECOND_FORMS.filter(f => input.secondFormsUnchanged?.has(f.pset) === true && psets.has(f.pset)
     && !uncarried.has(f.pset) && !restores.some(r => f.restored(index, r)));
   // De kale schrijfronde met (b): moet gelijk zijn aan de bron, op de benoemde soorten na.
-  const o0b = applyEdits(input.o0, restores.map(r => ({ id: p0.pairedOut.get(r.chunk)![0], arg: r.outArg, token: mapToken(input, r.token, p0)!, chunk: r.chunk })));
-  const first = compareOutput(input, pairOutput(input, o0b), input.owner0);
+  let first = rawDifferences;
+  if (restores.length > 0) {
+    const o0b = applyEdits(input.o0, restores.map(r => ({
+      id: p0.pairedOut.get(r.chunk)![0], arg: r.outArg, token: mapToken(input, r.token, p0)!, chunk: r.chunk,
+    })));
+    first = compareOutput(input, pairOutput(input, o0b), input.owner0);
+  }
   for (const d of first) { input.collect?.(d); say(d, false); }
   if (first.length === 0) {
     const changed = changedScopes(input.domain, input.pristine, input.opened);
@@ -443,8 +453,10 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
     // bewerking aantoonbaar verklaren, per veld (`explainO1`); anders weigert de merge. De toets draait altijd, ook als
     // `changedScopes` niets ziet (een veld dat JSON niet ziet: plek 4). Een stuk dat niet eenduidig paarde, gaat ook door
     // `explainO1`: een bronwaarde van zo'n stuk weigert al hierboven, en de rest moet een bewerking verklaren.
-    const p1b = pairEditedOutput(input, applyEdits(input.o1, edits), p0, changed);
-    const ctx = o1Context(input, p1b, changed, carried);
+    const editedLines = applyEdits(input.o1, edits);
+    const p1b = editedLines === input.o1 ? p1 : pairEditedOutput(input, editedLines, p0, changed);
+    const ctx = p1b === p1 ? ctx1 : o1Context(input, p1b, changed, carried);
+    output = { lines: editedLines, pairing: p1b };
     const differences = compareOutput(input, p1b, input.owner1, true);
     for (const d of differences) {
       if (ownGroupCarries(d.chunk) || (!lost.has(d.chunk) && following.some(f => f.follows(ctx, d)))) continue;
@@ -473,7 +485,7 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
 
   // E8 / 1022: de bytes-lezer kiest de project-/werkplaneigenaar na OPS_ProjectSettings. De oude onvoorwaardelijke
   // weigering 'projectgegevens' vervalt; de onafhankelijke heropening controleert de werkelijk geschreven velden.
-  return { edits };
+  return { edits, output };
 }
 
 /** De tekst van een melding: stuk, propertynaam, argument, bronwaarde en uitvoer. */
@@ -602,6 +614,7 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
     if (same) same.push(id); else guids.set(guid, [id]);
   }
   const relDone = new Uint8Array(n);
+  const firstFreeByKey = new Map<string, number>();
   /** Relaties die op hun GlobalId paarden (één kandidaat met hetzelfde GlobalId): dat is een identiteit. */
   const byGuidPair = new Uint8Array(n);
   /** Sleutel → de bronrelaties met die sleutel (voor de eenduidigheid, na het paren). */
@@ -633,8 +646,10 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
       const byGuid = outRelGuids.get(key)?.get(guid) ?? [];
       if (byGuid.length === 1) { byGuidPair[r] = 1; pair(r, byGuid[0]); continue; }
       if (guidIsIdentity(r, guid)) continue;
-      const free = candidates.find(o => !usedOut.has(o));
-      pair(r, free ?? candidates[0]);
+      let candidate = firstFreeByKey.get(key) ?? 0;
+      while (candidate < candidates.length && usedOut.has(candidates[candidate])) candidate++;
+      firstFreeByKey.set(key, candidate);
+      pair(r, candidates[candidate] ?? candidates[0]);
     }
   };
 
@@ -677,7 +692,8 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
        *  (BLOKKEERT 5): dan nog wel in volgorde paren (de vergelijking ziet een verschil), maar met het merk `ambiguous`. */
       const take = (srcKey: (t: number) => string, outKey: (line: OutLine) => string) => {
         const srcCount = new Map<string, number>();
-        for (const t of todo) { const k = srcKey(t); srcCount.set(k, (srcCount.get(k) ?? 0) + 1); }
+        const keys = todo.map(srcKey);
+        for (const k of keys) srcCount.set(k, (srcCount.get(k) ?? 0) + 1);
         const outCount = new Map<string, number>();
         const outOfKey = new Map<string, number[]>();
         const listed = new Set<number>();
@@ -690,8 +706,8 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
           if (ids) ids.push(id); else outOfKey.set(k, [id]);
         }
         const nextOfKey = new Map<string, number>();
-        todo = todo.filter(t => {
-          const k = srcKey(t);
+        todo = todo.filter((t, i) => {
+          const k = keys[i];
           const next = nextOfKey.get(k) ?? 0;
           const o = outOfKey.get(k)?.[next];
           if (o === undefined) return true;
@@ -775,7 +791,7 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
   for (const [s, o] of pairs) {
     if (!sourceOf.has(o)) sourceOf.set(o, s);
     const list = holders.get(o);
-    if (list) { if (!list.includes(s)) list.push(s); } else holders.set(o, [s]);
+    if (list) list.push(s); else holders.set(o, [s]);
   }
   // Eén regel als tegenhanger van twee P-stukken (twee gelijke psets, twee relaties met dezelfde sleutel): niet
   // eenduidig, en de uitvoer heeft één stuk waar de bron er twee had (fixronde 4, plek 26). `compareOutput` meldt dat.
@@ -806,9 +822,9 @@ export function pairedSources(input: LossCheckInput): { readonly o0: ReadonlyMap
  * D en de bestaande vaste ids blijven staan. De regelvolgorde blijft die van de writer;
  * er gaan geen bronregels letterlijk terug. De werkelijke uitvoercontrole beslist daarna.
  */
-export function preserveAuxiliaryIdentities(input: LossCheckInput, lines: readonly OutLine[]): readonly OutLine[] {
+export function preserveAuxiliaryIdentities(input: LossCheckInput, lines: readonly OutLine[],
+  paired = pairEditedOutput(input, lines, pairOutput(input, input.o0))): readonly OutLine[] {
   const { index, cls, fixed } = input;
-  const paired = pairEditedOutput(input, lines, pairOutput(input, input.o0));
   const ids = new Map<number, number>();
   const guids = new Map<number, string>();
   const carriedIds = new Set([...(input.carriedChain?.all ?? [])].map(c => Number(index.id(c))));
@@ -1336,6 +1352,7 @@ function slotKind(type: string, outArg: number, token: string, outToken: string,
  * Wat (b) niet terugzet, blijft een verschil in O0: dan weigert de merge.
  */
 function planRestores(input: LossCheckInput, p0: Pairing, diffs: readonly LossDiff[]): SlotRestore[] {
+  if (diffs.length === 0) return [];
   const { index } = input;
   const restores: SlotRestore[] = [];
   const text = (s: number) => (tok: string) => index.tokenText(s, tok);
@@ -1409,8 +1426,8 @@ function normRefs(input: LossCheckInput, token: string, p: Pairing): string {
 }
 
 /** Regels met de wijzigingen van (b) erin (kopieën; `lines` blijft zoals het was). */
-function applyEdits(lines: readonly OutLine[], edits: readonly SlotEdit[]): OutLine[] {
-  if (edits.length === 0) return [...lines];
+function applyEdits(lines: readonly OutLine[], edits: readonly SlotEdit[]): readonly OutLine[] {
+  if (edits.length === 0) return lines;
   const byId = new Map<number, SlotEdit[]>();
   for (const e of edits) {
     const list = byId.get(e.id);
@@ -1421,7 +1438,7 @@ function applyEdits(lines: readonly OutLine[], edits: readonly SlotEdit[]): OutL
     if (!mine) return line;
     const args = [...line.args];
     for (const e of mine) args[e.arg] = e.token;
-    return { ...line, args };
+    return { id: line.id, type: line.type, args };
   });
 }
 

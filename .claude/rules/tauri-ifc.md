@@ -335,7 +335,34 @@ de stukken terug zonder vraag: er vervalt niets. Proeven: de blokken "vraag vó�
 **De opslagworker** (#804 stap 4 tot en met 6, `src/services/ifc/saveWorker/`) rekent wat `prepareIfcOutput` rekent (de
 gewone writer of `prepareIfcWrite`) in een Web Worker. De gewone writer hergebruikt hem; na elk antwoord op een merge (een
 uitkomst of een weigering) stopt hij en start het volgende verzoek een nieuwe (knownbug 1936: een worker houdt het afval
-van zijn kopie van de bron en de indexen vast, op de desktop bij 157 MB ongeveer 2 GB). De gemounte app bezit één client (`appStore.ts`) en
+van zijn kopie van de bron en de indexen vast, op de desktop bij 157 MB ongeveer 2 GB). De worker houdt per document
+één spiegel van de writerinvoer (`writerInputMirror.ts`). Wordt een document zonder gebouwmodel geopend, vervangen of
+voor het eerst actief, dan geeft de gemounte app de worker op het volgende rustmoment de basis van dat document
+(`src/state/saveWorkerBase.ts`, rusttijdgrens 1 s; dat start ook de worker). Een basis geldt alleen voor de worker die
+hem kreeg (`generation`): terugschakelen naar een tabblad waarvan die worker de basis nog heeft, post niets; is de worker
+intussen vervangen (een modelopslag stopt hem), dan krijgt het tabblad op het volgende rustmoment een nieuwe basis. Elk document-id dat uit het register verdwijnt of nieuwe inhoud krijgt (sluiten of vervangen),
+wordt aan beide kanten vergeten, hoe zijn spiegel ook ontstond. **Eén overdrachtspad** brengt de writerinvoer over, voor
+de basis en voor elk gewoon writerverzoek: een cursor (`ValueCursor`) loopt de invoer één keer door en verstuurt elk
+begrensd deel precies één keer, hooguit 20.000 knopen en 1.048.576 bytes per bericht (`IFC_INPUT_SLICE`), geteld als
+het slechtste geval van de V8-serializer per soort waarde: een tekst of recordsleutel 2 bytes per UTF-16-eenheid plus
+zijn kop, een bytereeks de bytes die de kopie meeneemt, een getal 9 bytes, een record 7, een lijst 17 plus 6 per plek,
+een Map of Set 7; ruimte voor de envelop van het bericht en het document-id blijft vrij. Een deel dat past, gaat in zijn geheel; een groter deel wordt geopend, zodat lange teksten,
+recordsleutels, bytereeksen, lijsten, records, Maps en Sets in begrensde stukken gaan. De worker voegt de brokken samen tot zijn gedeeltelijke invoer
+(`ValueBuilder`) en neemt de spiegel pas over bij het laatste brok; een brok buiten de volgorde laat de spiegel van dat
+document vallen. De basis post één brok per rustmoment. Een writerverzoek gaat verder met dezelfde cursor, waar de basis
+bleef (hij wacht niet op een antwoord, de worker verwerkt berichten op volgorde), post de rest met een pauze tussen de
+brokken (`scheduler.yield`, anders een beurt via `MessageChannel`) en stuurt daarna de job tegen de voltooide
+overdracht. Een verzoek op een volledige spiegel stuurt het verschil in de job, en verstuurt het op dezelfde manier in
+brokken als het niet in één bericht past. Exporteren → IFC (ook met de resourcebibliotheek) geeft het actieve document
+mee, dus gebruikt de spiegel van dat document en stuurt de velden die alleen de export heeft als verschil; de regels voor
+bestand en vastleggen blijven die van de export. Een verzoek zonder document gebruikt een eenmalige scope die daarna
+vergeten wordt. Sterft de worker vóór `started` terwijl brokken uitgaan, dan valt het verzoek terug zoals bij een startfout. Bij
+`mirrorMissing` begint de overdracht één keer opnieuw bij niets. Het verschil gaat op
+referentie (Immer houdt ongewijzigde data), ook binnen een gewijzigd element (een hernoemde basislijn stuurt zijn rijen
+niet opnieuw). Lijsten gaan als reeksen hergebruikte indexen plus de gewijzigde elementen, gekoppeld aan het oude element
+op dezelfde plek (één ingevoegde of weggehaalde gewone waarde schuift de rest niet mee), records als sleutel-waardeparen
+(eigen sleutels als `__proto__` blijven eigen sleutels). De worker bouwt de volledige invoer terug, diep bevroren, en
+draait de writer ongewijzigd. De gemounte app bezit één client (`appStore.ts`) en
 geeft de berekenfunctie onvoorwaardelijk door, via `StoreRuntimeOptions.ifcSaveCompute`: de gewone writer en de merge
 rekenen in de worker voor Ctrl+S (ook *Opslaan* in de sluitvraag), Opslaan als, Exporteren → IFC, de export met de
 resourcebibliotheek en Automatisch opslaan naar het bestand. Headless-, scratch- en testcontexten, het crashherstel en
@@ -363,7 +390,16 @@ mislukte opslag of export van vóór elke I/O, met één melding (`ifcSaveWorker
 zonder React, de modules uit `STUBBED` als stub). Bewijs: `check-save-worker.ts` (bytes, fouten, levensduur),
 `check-ifc-document-save.ts` (de routes met een geïnjecteerde worker: typen, tweede Ctrl+S, tabbladwissel, fouten),
 `save-worker-production.spec.ts` (de worker uit de echte productieconfiguratie, met zijn modules, ook dynamisch) en
-`settings-tabs.spec.ts` (de app start de worker zelf bij een echte Ctrl+S, met een model en met een gewoon bestand). De
+`settings-tabs.spec.ts` (de app geeft de worker vóór de eerste opslag een basis en rekent daarin bij een echte Ctrl+S,
+met een model en met een gewoon bestand) en `check-save-worker-spiegel.ts` (het verschilprotocol: na elke bewerking
+bytegelijk aan een volledige write, de grootte van een kleine bewerking, eigen sleutels, herstart en fout, brokken
+begrensd in knopen en in gemeten bytes met lange teksten, CJK-teksten en -sleutels, een sleutel groter dan een brok,
+bytereeksen, Maps en Sets, geen knoop twee keer verstuurd, een grote vervanging, een opslag vóór het eerste brok en na
+één brok, een opslag zonder document, een behouden XER-archief zonder bericht boven 1 MiB, IFCX met 12.000 koppelingen
+(ASCII en CJK, koud en na de basis) zonder bericht boven 1 MiB, een eigen veld met een id van meer dan 1 MiB, het werk bij
+een plan van 10.000 taken, twee tabbladen om en om, een worker die een modelopslag verving, Exporteren → IFC via de
+spiegel, een gesloten tabblad, en een tabblad dat vóór zijn basis werd opgeslagen en daarna gesloten; `settings-tabs.spec.ts` legt elk
+uitgaand brok en elke job met zijn basis vast). De
 opslagstand in de statusbalk staat in `state.md`. Waarom een merge na een eerste start niet terugvalt:
 `docs/adr/1070-opslagworker-merge-valt-na-een-start-niet-terug.md`.
 
