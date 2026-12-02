@@ -65,6 +65,7 @@ import { readFileSchemaName } from '../ifcReader';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { scanForeignStep } from './oldOwnHeader';
 import { MAX_STEP_ID, StepIndex } from './stepScanner';
+import { appendedStepIndex } from './mergeStepLayout';
 import { IFC_MERGE_COMPARISON } from './mergeComparison';
 import type { VerifiedOpenMergeIndex } from './ifcBytesRoute';
 import type { DayMeasureDurationKey } from '../dayMeasureIo';
@@ -1155,6 +1156,17 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   const preview = renderedRestorations(returning, seed => writerIds[seed], firstFreeId(lines.map(l => l.id)), sourceView);
   const readEdits = withInPlace(index, pieceEdits, preview.inPlace);
   const read = (block: readonly string[]) => readPlanning(source, index, cls, scan, block, taskIds, readEdits, preview.appended);
+  const firstModelPlan = !!rename && !probe && source.buildingModel && cls.counts.P === 0;
+  const checkAtOutput = firstModelPlan && !edits.length && !readEdits.size && !preview.appended.length;
+  const checkSourceForm = form.checked.length === 0 ? undefined : (parsed: ImportResult) => {
+    const problems = sourceFormProblems(form.checked, input, parsed);
+    if (problems.length === 0) return;
+    throw new MergeNeedsPhase2Error([{ kind: 'bronvorm-leest-anders',
+      detail: `${problems.length} veld(en) in de vorm van de bron lezen na openen anders: ${problems.slice(0, 3).join('; ')}` }]);
+  };
+  const checkPreparedForm = async () => {
+    if (checkSourceForm) checkSourceForm(await read(lines.filter(l => !l.drop).map(l => l.text)));
+  };
   if (cases.length === 0 && edits.length > 0) {
     const plain = lines.filter(l => !l.drop).map(l => l.text);
     for (const e of edits) {
@@ -1177,12 +1189,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
 
   // De herleestoets van de vorm van de bron (#886): wat de omzetting bij openen maakte, moet na herlezen en
   // dezelfde omzetting weer geven wat de planner zag.
-  if (cases.length === 0 && form.checked.length > 0) {
-    const problems = sourceFormProblems(form.checked, input, await read(lines.filter(l => !l.drop).map(l => l.text)));
-    if (problems.length > 0) {
-      caseAt('bronvorm-leest-anders', -1, `${problems.length} veld(en) in de vorm van de bron lezen na openen anders: ${problems.slice(0, 3).join('; ')}`);
-    }
-  }
+  if (cases.length === 0 && !checkAtOutput && checkSourceForm) await checkPreparedForm();
 
   if (cases.length > 0) throw new MergeNeedsPhase2Error(cases);
 
@@ -1247,7 +1254,13 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       } : {}),
     };
     observe?.(own);
-    const actual = await checkedBytes(assembled, input, source, index, cls, source.opened ?? pristine, probe, own, written);
+    const appended = firstModelPlan && !written.length && !outputEdits.size && !placed.after.size && !back.appended.length;
+    const placedIndex = appended
+      ? appendedStepIndex(assembled, index, source.bytes.length, placed.block) : undefined;
+    if (checkAtOutput && !appended) await checkPreparedForm();
+    const actual = await checkedBytes(assembled, input, source, index, cls, source.opened ?? pristine, probe, own, written, {
+      placedIndex, checkSourceForm: checkAtOutput && appended ? checkSourceForm : undefined,
+    });
     const writerLines = new Set(outLines.map(line => line.id));
     const ids = actual.scan.chunkIds, classes = actual.scan.classes;
     for (let k = 0; k < ids.length; k++) {
@@ -1404,7 +1417,7 @@ function concatParts(parts: readonly Uint8Array[]): Uint8Array {
 /** De vaste uitvoercontrole van #918, ook voor ongewijzigd teruggegeven bronbytes. */
 async function checkedBytes(bytes: Uint8Array, input: WriteIFCInput, source: IfcSource,
   index: StepIndex, cls: Classification, opened: WriteIFCInput, probe?: OpenMergePlanning, own?: OwnOutputCheck,
-  changes: readonly ForeignChange[] = []) {
+  changes: readonly ForeignChange[] = [], placement?: { placedIndex?: StepIndex; checkSourceForm?: (parsed: ImportResult) => void }) {
   let actual: ReturnType<typeof validateMergeOutput>;
   let shown: WriteIFCInput, wanted: WriteIFCInput;
   let parsed: ImportResult;
@@ -1413,13 +1426,16 @@ async function checkedBytes(bytes: Uint8Array, input: WriteIFCInput, source: Ifc
   const slotInput = own && input.recordedSourceFormat ? input : undefined;
   const readings = new Map<string, TaskTimeReading>();
   try {
-    actual = validateMergeOutput(index, cls, source.bytes, bytes, { changes, planning: { stepIds: source.stepIds, before: opened, after: input } });
+    actual = validateMergeOutput(index, cls, source.bytes, bytes, {
+      changes, planning: { stepIds: source.stepIds, before: opened, after: input }, placedIndex: placement?.placedIndex,
+    });
     if (actual.problems.length) throw new MergeNeedsPhase2Error(actual.problems.map(detail => ({ kind: 'uitvoer-controle', detail })));
     actual.index.cachePlanningArgs(actual.classification.classes);
     outputScan = foreignScanFrom(actual.index, actual.classification, bytes);
     parsed = await pristineFromScan(outputScan, bytes, opened.project, writtenUnusedKeys, slotInput && readings);
+    placement?.checkSourceForm?.(parsed);
     // ImportResult draagt ook TimeModel en opgeslagen datums: de echte openactie beslist daarover.
-    shown = openMergePlanning(freeze(structuredClone(parsed), true), 'uitvoer');
+    shown = openMergePlanning(parsed, 'uitvoer');
     wanted = openMergePlanning(own?.literalBeforeOpen ? { ...input, ifcLiteralCalendarIds: own.literalBeforeOpen } : input, 'domein');
   } catch (e) {
     if (e instanceof MergeNeedsPhase2Error) throw e;

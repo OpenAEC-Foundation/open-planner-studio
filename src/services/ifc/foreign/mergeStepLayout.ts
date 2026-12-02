@@ -1,6 +1,6 @@
 import { readIndexedIfcEntity } from '../ifcReader';
 import { refsOutsideText } from './lossCheck';
-import { MAX_STEP_ID, StepIndex, type StepIndexData } from './stepScanner';
+import { MAX_STEP_ID, StepIndex, stepIndexData, type StepIndexData } from './stepScanner';
 
 export interface StepPlacements {
   readonly original: Int32Array;
@@ -10,6 +10,38 @@ export interface StepPlacements {
 }
 
 const decode = new TextDecoder('utf-8', { fatal: true });
+
+export function appendedStepIndex(bytes: Uint8Array, source: StepIndex, sourceLength: number,
+  rows: readonly { readonly id: number }[]): StepIndex | undefined {
+  const tail = source.count - 1;
+  const growth = bytes.length - sourceLength;
+  if (!rows.length || growth <= 0 || !source.isEntity(tail - 1) || source.isEntity(tail) || source.danglingRefCount) return undefined;
+  const data = stepIndexData(source);
+  const last = tail + rows.length;
+  const original = new Int32Array(last + 1).fill(-1), shifts = new Int32Array(last + 1);
+  const written = new Map<number, { id: number; start: number; end: number }>();
+  const separator = new TextEncoder().encode(source.lineEnding);
+  const startOfTail = source.start(tail) + growth;
+  let start = source.start(tail), high = 0;
+  for (let part = 0; part < tail; part++) {
+    original[part] = part;
+    high = Math.max(high, data.idNum[part]);
+  }
+  for (let i = 0; i < rows.length; i++) {
+    if (separator.some((byte, position) => bytes[start + position] !== byte)) return undefined;
+    const lineFeed = i === rows.length - 1 ? -1 : bytes.indexOf(10, start + separator.length);
+    const end = i === rows.length - 1 ? startOfTail : lineFeed + 1 - separator.length;
+    if (end <= start + separator.length || end > startOfTail) return undefined;
+    const { id } = rows[i];
+    written.set(tail + i, { id, start, end });
+    high = Math.max(high, id);
+    start = end;
+  }
+  original[last] = tail;
+  shifts[last] = growth;
+  return stepIndexForPlacement(bytes, data, { original, shifts, written, independentPrefix: tail },
+    data.kind[tail - 1], false, high)?.index;
+}
 
 function sameReferenceTargets(source: StepIndexData, previous: number, targets: readonly number[], args: readonly number[]): boolean {
   const start = source.outOff[previous];

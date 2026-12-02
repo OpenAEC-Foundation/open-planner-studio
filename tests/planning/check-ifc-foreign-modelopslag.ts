@@ -34,6 +34,10 @@ const { placeVerifiedOwnedRows, projectOwnedInput } = await import('@/services/i
 const { registerRecoveryFlush } = await import('@/services/recovery/recoveryFlush');
 const { confirmRecordedPending, replaceWithRecoveryPending, serializeWithReplacementPlan } = await import('@/services/recovery/recoveryPendingSource');
 const { runProjectFileWrite } = await import('@/services/fileAccess/writeCoordinator');
+const { MINUTE_MODEL_TIME_MODEL } = await import('@/services/ifc/ifcConstants');
+const { appendedStepIndex } = await import('@/services/ifc/foreign/mergeStepLayout');
+const { scanForeignStep } = await import('@/services/ifc/foreign/oldOwnHeader');
+const { validateMergeOutput } = await import('@/services/ifc/foreign/mergeValidation');
 
 const fixture = new URL('../fixtures/ifc-foreign/model-ifc4.ifc', import.meta.url);
 const model = readFileSync(fixture, 'utf8').replace(/\r?\n/g, '\r\n');
@@ -51,6 +55,71 @@ const rows = planning.slice(planning.indexOf('DATA;\n') + 6, planning.lastIndexO
   .filter(row => !row.startsWith('#' + planningProject + '='))
   .map(row => replaceRefsOutsideText(row, id => '#' + (id === planningProject ? modelProject : offset + id)));
 const bytes = new TextEncoder().encode(prefix + rows.join('\r\n') + '\r\n' + model.slice(model.lastIndexOf('ENDSEC;')));
+
+{
+  const rawModel = new TextEncoder().encode(model);
+  const { store } = createAppStoreContext();
+  store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
+  await store.getState().openOpenedFile({ name: 'ongepland.ifc', content: '', bytes: rawModel, ref: null });
+  const before = store.getState();
+  assert.equal(before.tasks.length, 0);
+  assert.ok(before.ifcSource?.buildingModel && !before.ifcSource.classes.includes(1));
+  before.applyProjectEdit({
+    ...input, project: { ...input.project, id: before.project.id, calendarId: before.calendar.id }, ifcGlobalIds: before.ifcGlobalIds ?? undefined,
+    calendar: { ...input.calendar, id: before.calendar.id }, timeModel: MINUTE_MODEL_TIME_MODEL,
+  });
+  const state = store.getState();
+  assert.equal(state.ifcSource, before.ifcSource);
+  assert.equal(state.tasks.length, input.tasks.length);
+  const plan = buildWriteIFCInput(state, 'merge');
+  const { scan } = tellendeOpeningsscan(before.ifcSource);
+  const result = await prepareIfcWrite(plan, before.ifcSource, undefined, undefined, { checkRename: true, sourceScan: scan });
+  const full = await prepareIfcWrite(plan, before.ifcSource, async view => structuredClone(view), undefined, { checkRename: true });
+  assert.deepEqual(result.bytes, full.bytes);
+  assert.deepEqual(result.source.chunkStarts, full.source.chunkStarts);
+  assert.deepEqual(result.source.chunkIds, full.source.chunkIds);
+  assert.deepEqual(result.source.classes, full.source.classes);
+  assert.deepEqual(mergeProblems(rawModel, result.bytes, result.foreignChanges ?? []), []);
+
+  const index = scanForeignStep(full.bytes);
+  const owned = Array.from(full.source.chunkIds, (id, part) => ({ id, part }))
+    .filter(({ part }) => full.source.classes[part] === 1);
+  const placed = appendedStepIndex(result.bytes, scan.index, rawModel.length, owned);
+  assert.ok(placed);
+  for (let part = 0; part < placed.count; part++) {
+    assert.equal(placed.id(part), index.id(part));
+    assert.equal(placed.type(part), index.type(part));
+    assert.equal(placed.start(part), index.start(part));
+    assert.equal(placed.end(part), index.end(part));
+    assert.equal(placed.outStart(part), index.outStart(part));
+    assert.equal(placed.outEnd(part), index.outEnd(part));
+    for (let ref = placed.outStart(part); ref < placed.outEnd(part); ref++) {
+      assert.equal(placed.outArg(ref), index.outArg(ref));
+      assert.equal(placed.outTarget(ref), index.outTarget(ref));
+    }
+  }
+  const emitted = owned.find(({ part }) => index.type(part) === 'IFCRELDEFINESBYPROPERTIES'
+    && index.type(index.refAt(part, 4)) === 'IFCPROJECT')!;
+  const wall = Array.from(before.ifcSource.chunkIds).find(id => scan.index.type(scan.index.chunkOf(id)) === 'IFCWALL')!;
+  const { part } = emitted;
+  const text = new TextDecoder().decode(result.bytes);
+  const row = new TextDecoder().decode(result.bytes.subarray(index.entityStart(part), index.end(part)));
+  const projectReference = '#' + index.id(index.refAt(part, 4));
+  const altered = (id: number) => new TextEncoder().encode(text.replace(row, row.replace(`(${projectReference})`, `(#${id})`)));
+  const missing = altered(9999999);
+  assert.equal(appendedStepIndex(missing, scan.index, rawModel.length, owned), undefined, 'een nieuwe loze verwijzing breekt de plaatsingscontrole');
+  const other = altered(wall);
+  const otherIndex = appendedStepIndex(other, scan.index, rawModel.length, owned);
+  assert.ok(otherIndex);
+  assert(validateMergeOutput(scan.index, scan.classification, rawModel, other, { placedIndex: otherIndex }).problems
+    .some(problem => problem.includes('extra niet-P-stuk')), 'een verwijzing naar het verkeerde behouden object breekt de uitvoercontrole');
+
+  const differentCalendar = { ...plan, project: { ...plan.project, calendarId: input.calendar.id },
+    calendar: { ...plan.calendar, id: input.calendar.id } };
+  await assert.rejects(prepareIfcWrite(differentCalendar, before.ifcSource, undefined, undefined, { checkRename: true, sourceScan: scan }),
+    (error: unknown) => !!error && typeof error === 'object' && 'cases' in error && Array.isArray(error.cases)
+      && error.cases[0]?.kind === 'bronvorm-leest-anders');
+}
 
 function tellendeOpeningsscan(source: IfcSource) {
   const { bytes } = source;
