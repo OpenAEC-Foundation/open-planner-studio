@@ -962,7 +962,7 @@ export class CPMSolver {
     const relationCal = this.relationEngineFor(pred);
     const fits = (dates: { es: Date; ef: Date }): boolean => {
       if (!startFits(forwardConstraint(this.relDeps, dates, pred, seq, succ, relationCal, succCal))) return false;
-      const finishFloor = forwardFinishFloor(this.relDeps, dates, pred, seq, succ, relationCal, succCal);
+      const finishFloor = forwardFinishFloor(this.relDeps, dates.es, pred, seq, succ, relationCal, succCal);
       return !finishFloor || finishFloor <= late.lf;
     };
 
@@ -1524,7 +1524,7 @@ export class CPMSolver {
             earlyStart = constraintDate;
           }
           const finishFloor = forwardFinishFloor(
-            this.relDeps, predResult, predTask, relSeq, task, this.relationEngineFor(predTask), cal,
+            this.relDeps, predResult.es, predTask, relSeq, task, this.relationEngineFor(predTask), cal,
             this.p6ZeroDurationUsesFinishBoundary(task, cal),
           );
           if (finishFloor && (!sfFinishFloor || finishFloor > sfFinishFloor)) {
@@ -1882,8 +1882,23 @@ export class CPMSolver {
           if (succAS && predAS && succAS < predAS) out.push(seq.id);
           break;
         }
-        case 'FINISH_FINISH':
         case 'START_FINISH': {
+          if (!succAF) break;
+          if (!predAS) {
+            out.push(seq.id);
+            break;
+          }
+          const succCal = this.calendarFor(succ);
+          const requiredFinish = seq.lagDays || seq.lagMinutes || seq.lagPercent
+            ? forwardFinishFloor(
+                this.relDeps, predAS, pred, seq, succ, this.relationEngineFor(pred), succCal,
+                this.p6ZeroDurationUsesFinishBoundary(succ, succCal),
+              )
+            : predAS;
+          if (requiredFinish && succAF < requiredFinish) out.push(seq.id);
+          break;
+        }
+        case 'FINISH_FINISH': {
           if (succAF) {
             const predFin = predAF ?? predEF;
             if (!predAF || (predFin && succAF < predFin)) out.push(seq.id);
