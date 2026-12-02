@@ -130,16 +130,18 @@ const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => {
 async function confirmWritten(
   target: WrittenTarget, written: Uint8Array | string, writtenBy: number | null, generation: number,
 ): Promise<FileStamp | null> {
+  const opens = opensStarted;
+  const quiet = () => generation === writtenStampGeneration && opens === opensStarted;
   const at = writtenBy ?? (await target.stamp())?.at;
   if (at === null || at === undefined) return null;
   const wait = Math.min(at + STAMP_TICK_MS + 1 - Date.now(), STAMP_TICK_MS + 1);
   if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
   await idle();
-  if (generation !== writtenStampGeneration) return null;
+  if (!quiet()) return null;
   const stamp = await target.stamp();
   const ours = typeof written === 'string' ? new TextEncoder().encode(written) : written;
-  if (!stamp?.settled || stamp.size !== ours.byteLength) return null;
-  return sameBytes(await target.bytes(), ours) ? stamp : null;
+  if (!stamp?.settled || stamp.size !== ours.byteLength || !quiet()) return null;
+  return sameBytes(await target.bytes(), ours) && quiet() ? stamp : null;
 }
 
 export function stampOfWritten(target: WrittenTarget, written: Uint8Array | string, writtenBy: number | null = null): Promise<FileStamp | null> {

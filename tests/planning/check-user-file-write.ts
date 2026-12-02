@@ -17,7 +17,7 @@ import {
   replaceUserFile, isForbiddenPathError, OwnFileWriteError, USER_FILE_TMP_SUFFIX, writeUserTextFileTauri, writeUserFileTauri,
   type UserFileFs,
 } from '@/services/fileAccess/atomicWrite';
-import { STAMP_TICK_MS, fingerprintSeenOn, fingerprintStillOn, handleStamp, pathStamp, type StampOut } from '@/services/fileAccess/fileStamps';
+import { STAMP_TICK_MS, fingerprintSeenOn, fingerprintStillOn, handleStamp, openStarted, pathStamp, type StampOut } from '@/services/fileAccess/fileStamps';
 import type { TargetFingerprint } from '@/state/documentContract';
 import { compareFilePaths, type FileIdentityInfo, type FileIdentityFs } from '@/services/fileAccess/fileIdentity';
 import { checkVoltooid } from './checkKit';
@@ -263,6 +263,18 @@ async function main(): Promise<void> {
     fingerprintSeenOn(youngPrint, young);
     fingerprintSeenOn(settledPrint, settled);
     eq('6g alleen een vaste stempel hoort daarna bij de vingerafdruk', [fingerprintStillOn(youngPrint, young), fingerprintStillOn(settledPrint, settled)], [false, true]);
+  }
+  for (const [when, expected] of [['na het schrijven', [null, 0, 0]], ['tijdens de stat', [null, 1, 0]], ['tijdens de lezing', [null, 1, 1]]] as const) {
+    let reads = 0;
+    const { fs, calls } = stampedFs(
+      () => { if (when === 'tijdens de stat') openStarted(); return Date.now() - 10 * STAMP_TICK_MS; },
+      () => { reads++; if (when === 'tijdens de lezing') openStarted(); return NIEUW; },
+    );
+    const out: StampOut = {};
+    await replaceUserFile(fs, P, NIEUW, null, out);
+    if (when === 'na het schrijven') openStarted();
+    const stamp = await out.later;
+    eq(`6i begint ${when} een open-actie, dan geen stempel en daarna geen stat of lezing van het doel meer`, [stamp, calls.filter(c => c.startsWith('stamp ')).length, reads], expected);
   }
   {
     const root = mkdtempSync(join(tmpdir(), 'ops-user-stamp-'));
