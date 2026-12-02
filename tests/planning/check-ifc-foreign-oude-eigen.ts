@@ -343,9 +343,18 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
   const { carriesPlanningStamp } = await import('@/services/ifc/foreign/ownedPlanningStamp');
   for (const [label, fixture, token] of [
     ['halve dag', own, "'P0Y0M0.5D'"],
+    ['nulvoortgang van oude writer', walled(`${OLD}/v2026.7.2-woongebouw-nieuwbouw.ifc`), /IFCTASKTIME\('(?:Eerste|Tweede) wijziging Time'[^\r\n]*,\$,0\.0\);/],
+    ['nulvoortgang en kale toewijzingssleutel', walled(`${OLD}/main-df9eafc7d-woongebouw-nieuwbouw.ifc`), "IFCPROPERTYSINGLEVALUE('cx4rl51PBZyhwVFVhdm9aN',"],
+    ['restduur van halve dag bij urentaak op 8 uur', walled(`${OLD}/v2026.43.0-urentaak-10-villa-wassenaar.ifc`), /IFCTASKTIME\('(?:Eerste|Tweede) wijziging Time'[^\r\n]*,'P0Y0M0\.5D',\$\);/],
+    ['restduur van halve dag bij urentaak op 9 uur', walled(`${OLD}/v2026.9.0-urentaak-10-villa-wassenaar.ifc`), /IFCTASKTIME\('(?:Eerste|Tweede) wijziging Time'[^\r\n]*,'P0Y0M0\.5D',(?:\$|0\.00)\);/],
+    ['kalender zonder type', readText('tests/fixtures/ifc-foreign/oud-eigen-0.1-plus-model.ifc'), /IFCWORKCALENDAR\([^\r\n]*,\$\);/],
+    ['dagmaatgroepen', walled(`${OLD}/v2026.9.0-17-cijfers-10-villa-wassenaar.ifc`), "'P0Y0M2.3333333333333335D'"],
+    ['oude baseline-identiteit', walled(`${OLD}/v2026.7.12-data-showcase-verbouwing-eengezinswoning.ifc`), "=IFCWORKSCHEDULE('fZpd3PzHHVE7QnlVVp6Jo9',"],
+    ['werkende uitzondering', walled('tests/planning/fixtures/ifc-arity-oude-writer.ifc'), "'WorkingExceptionIds',$,IFCTEXT("],
     ['oud werkplan en aggregaat', walled(`${OLD}/v2026.9.0-10-villa-wassenaar.ifc`), "IFCRELAGGREGATES('X$Ph9TPtbVDd8te$ftI1sz',"],
     ['gemengde baseline-aggregatie', readText('tests/fixtures/ifc-foreign/council/r5-eigen-plus-bonsai-baseline.ifc'), "#900=IFCWORKSCHEDULE('0bonsaibase00000000000',"],
   ] as const) {
+    const keepsStoredForm = (bytes: Uint8Array) => typeof token === 'string' ? text(bytes).includes(token) : token.test(text(bytes));
     const opened = await openForeign(latin1(fixture));
     const source = opened.ifcSource!;
     const first = cloneDomain(opened);
@@ -354,7 +363,7 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
       source, input: { ...first, writeMode: 'merge' }, checkRename: true } }, new WorkerMirrors());
     const written = 'result' in response && response.result.kind === 'merge' ? response.result.prepared : undefined;
     ok(`${label}: bewaakte uitvoer behoudt bronvorm en draagt stempel`,
-      !!written && text(written.bytes).includes(token) && carriesPlanningStamp(written.bytes));
+      !!written && keepsStoredForm(written.bytes) && carriesPlanningStamp(written.bytes));
     if (!written || !carriesPlanningStamp(written.bytes)) continue;
     const reopened = await openForeign(written.bytes);
     const reloaded = reopened.ifcSource!;
@@ -370,7 +379,7 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
       schemaName: reloaded.schemaName, input: { ...second, writeMode: 'merge' } } }, mirrors)).response;
     const candidate = 'result' in next && next.result.kind === 'merge' ? next.result.prepared : undefined;
     ok(`${label}: bewezen tweede opslag bewaart bronvorm en stempel`,
-      !!candidate && text(candidate.bytes).includes(token) && carriesPlanningStamp(candidate.bytes));
+      !!candidate && keepsStoredForm(candidate.bytes) && carriesPlanningStamp(candidate.bytes));
     if (candidate) {
       const readback = await openForeign(candidate.bytes);
       ok(`${label}: teruggelezen tweede bewerking`, readback.tasks.some(task => task.name === 'Tweede wijziging')

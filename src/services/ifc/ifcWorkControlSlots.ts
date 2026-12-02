@@ -64,6 +64,7 @@ interface CalendarWriteCtx {
   guidArg: string;
   workingTimesArg: string;
   exceptionTimesArg: string;
+  predefinedTypeArg?: string;
 }
 
 function shiftToPredefinedType(shift: WorkCalendar['shift']): string {
@@ -87,7 +88,7 @@ const CALENDAR_TABLE = [
   { key: 'identification', soort: 'constant', write: () => '$' },
   { key: 'workingTimes', soort: 'verwijzing', write: (w) => w.workingTimesArg },
   { key: 'exceptionTimes', soort: 'verwijzing', write: (w) => w.exceptionTimesArg },
-  { key: 'predefinedType', soort: 'domein', write: (w) => shiftToPredefinedType(w.calendar.shift) },
+  { key: 'predefinedType', soort: 'domein', write: (w) => w.predefinedTypeArg ?? shiftToPredefinedType(w.calendar.shift) },
 ] as const satisfies readonly WriteSlot<CalendarWriteCtx>[];
 
 type CalendarSlotKey = (typeof CALENDAR_TABLE)[number]['key'];

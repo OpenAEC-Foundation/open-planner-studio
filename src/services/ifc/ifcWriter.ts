@@ -197,15 +197,25 @@ export interface WriterMergeIds {
   readonly sourceTaskTimes?: ReadonlyMap<string, SourceTaskTime>;
   readonly sourceDayLagIds?: ReadonlySet<string>;
   readonly sourceBandCalendarIds?: ReadonlySet<string>;
+  readonly sourceCalendarsWithoutShift?: ReadonlySet<string>;
   readonly writeLiteralTimesForSourceBands?: true;
   readonly sourceBaselineHeadGuids?: ReadonlyMap<string, string>;
+  readonly sourceBaselineTaskAliases?: {
+    readonly rows: ReadonlyMap<string, string>;
+    readonly taskGuids: ReadonlyMap<string, string>;
+  };
   readonly retainedAggregateSchedules?: ReadonlySet<number>;
   readonly unusedAssignmentKeys?: ReadonlyMap<string, readonly UnusedAssignmentKey[]>;
   readonly foreignAssignmentKeyNames?: ReadonlyMap<string, readonly string[]>;
+  readonly sourceBareAssignmentKeys?: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly sourceSchedulingProfileJson?: string;
 }
 
 export interface SourceTaskTime {
   readonly exactDays: ReadonlySet<DayMeasureDurationKey>;
+  readonly recordedDayTokens?: ReadonlyMap<DayMeasureDurationKey, { readonly text: string; readonly days: number }>;
+  readonly completionArg?: string;
+  readonly recordedEmptyRemaining?: boolean;
   readonly recordedDayMinutes?: ReadonlyMap<DayMeasureDurationKey, DayMeasureRecord>;
   readonly exactFloat: ReadonlySet<'freeFloat' | 'totalFloat'>;
 }
@@ -942,14 +952,18 @@ function writeBaselineMeta(
   ownerHistId: number,
 ): void {
   if (baselines.length === 0) return;
-  const json = JSON.stringify(baselines);
+  const taskAliases = retainedBaselineTaskNames(ctx, baselines);
+  const named = taskAliases ? baselines.map(baseline => ({
+    ...baseline, tasks: baseline.tasks.map(task => ({ ...task, taskId: taskAliases.rows.get(task.taskId) ?? task.taskId })),
+  })) : baselines;
+  const json = JSON.stringify(named);
   const props: number[] = [];
   props.push(addLine(ctx, '_ps_baselines_json',
     `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.Baselines.Baselines)},$,IFCTEXT(${ifcStr(asciiJson(json))}),$)`));
   const baselineTaskGuids: Record<string, string> = {};
   for (const b of baselines) {
     for (const bt of b.tasks ?? []) {
-      if (bt.taskId) baselineTaskGuids[bt.taskId] = objectGuid(ctx, 'task', bt.taskId);
+      if (bt.taskId) baselineTaskGuids[taskAliases?.taskGuids.get(bt.taskId) ?? bt.taskId] = objectGuid(ctx, 'task', bt.taskId);
     }
   }
   if (Object.keys(baselineTaskGuids).length > 0) {
@@ -968,6 +982,25 @@ function writeBaselineMeta(
     `IFCPROPERTYSET(${ifcStr(guidOf(ctx, 'pset_baselines'))},#${ownerHistId},${ifcStr(PSET.Baselines)},$,(${props.map(i => `#${i}`).join(',')}))`);
   addLine(ctx, '_rel_baselines',
     `IFCRELDEFINESBYPROPERTIES(${ifcStr(guidOf(ctx, 'rel_baselines'))},#${ownerHistId},$,$,(#${workSchedId}),#${setId})`);
+}
+
+function retainedBaselineTaskNames(ctx: WriteContext, baselines: readonly Baseline[]): WriterMergeIds['sourceBaselineTaskAliases'] {
+  const from = ctx.merge?.sourceBaselineTaskAliases;
+  if (!from?.rows.size) return undefined;
+  const rows = new Map<string, string>(), taskGuids = new Map<string, string>();
+  const rowNames = new Set<string>(), guidNames = new Set<string>();
+  for (const baseline of baselines) for (const { taskId } of baseline.tasks) {
+    if (!taskId || rows.has(taskId)) continue;
+    const guid = objectGuid(ctx, 'task', taskId);
+    const alias = from.rows.get(guid) ?? taskId;
+    const guidKey = from.taskGuids.get(guid) ?? alias;
+    if (rowNames.has(alias) || guidNames.has(guidKey) || (alias !== guidKey && ifcGuid(alias) !== guid)) return undefined;
+    rows.set(taskId, alias);
+    taskGuids.set(taskId, guidKey);
+    rowNames.add(alias);
+    guidNames.add(guidKey);
+  }
+  return { rows, taskGuids };
 }
 
 function writeSchedulingOptionsMeta(
@@ -993,7 +1026,7 @@ export function writeSchedulingProfileMeta(
   ownerHistId: number,
 ): void {
   if (!carriesProfile(profile)) return;
-  const json = JSON.stringify(schedulingProfileToJson(profile));
+  const json = ctx.merge?.sourceSchedulingProfileJson ?? JSON.stringify(schedulingProfileToJson(profile));
   const propId = addLine(ctx, '_ps_schedprofile',
     `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.SchedulingProfile.SchedulingProfile)},$,IFCTEXT(${ifcStr(asciiJson(json))}),$)`);
   const setId = addLine(ctx, '_pset_schedprofile',
@@ -1220,6 +1253,7 @@ function writeCalendar(
   const calStepId = addLine(ctx, key, `IFCWORKCALENDAR(${writeSlots(IFC_CALENDAR_SLOTS, {
     calendar: cal, ownerHistId, guidArg: ifcStr(objectGuid(ctx, 'cal', cal.id)),
     workingTimesArg: `(${workTimeIds.map((i) => `#${i}`).join(',')})`, exceptionTimesArg: exceptStr,
+    predefinedTypeArg: ctx.merge?.sourceCalendarsWithoutShift?.has(cal.id) ? '$' : undefined,
   })})`);
   return {
     calStepId,
@@ -1432,6 +1466,16 @@ export function projectIfcTaskTime(task: Task, statusDate: string | undefined, w
     return ifcDurationHour(record[1]);
   };
   const recordedDayMinutes = source?.recordedDayMinutes;
+  const recordedDayToken = (key: DayMeasureDurationKey, days: number, minutes?: number): string | undefined => {
+    const stored = source?.recordedDayTokens?.get(key);
+    if (!stored || !(minutes === undefined ? stored.days === days : minutesPerDay > 0 && stored.days * minutesPerDay === minutes)) return undefined;
+    const record = recordedDayMinutes?.get(key);
+    if (record) {
+      const derived = dayMeasureRecord(stored.days, minutesPerDay);
+      if (record[0] === derived[0] && record[1] === derived[1]) dayMeasureDurations[key] = record;
+    }
+    return ifcStr(stored.text);
+  };
   const daysField = (key: DayMeasureDurationKey, days: number): string =>
     exactDays?.has(key) ? ifcDurationExact(days) : (isHour || !recordedDayMinutes?.has(key)) && isWholeDays(days)
       ? ifcDuration(days) : daysAsMinutes(key, days);
@@ -1446,20 +1490,24 @@ export function projectIfcTaskTime(task: Task, statusDate: string | undefined, w
   const recordedSchedule = isHour && task.childIds.length ? recordedDayMinutes?.get('ScheduleDuration') : undefined;
   const equivalentSchedule = recordedSchedule && recordedSchedule[1] === scheduleMinutes
     && dayMeasureMinutes(recordedSchedule[0], minutesPerDay) === scheduleMinutes;
-  if (equivalentSchedule) dayMeasureDurations.ScheduleDuration = recordedSchedule;
-  const schedDurArg = isHour
+  const storedSchedule = recordedDayToken('ScheduleDuration', t.scheduleDuration, isHour ? scheduleMinutes : undefined);
+  if (!storedSchedule && equivalentSchedule) dayMeasureDurations.ScheduleDuration = recordedSchedule;
+  const schedDurArg = storedSchedule ?? (isHour
     ? equivalentSchedule ? ifcDurationHour(scheduleMinutes) : hourMinutes('ScheduleDuration', scheduleMinutes)
     : sourceDays ? ifcDurationExact(t.scheduleDuration)
-    : dayAsMinutes ? daysAsMinutes('ScheduleDuration', t.scheduleDuration) : ifcDuration(t.scheduleDuration);
+    : dayAsMinutes ? daysAsMinutes('ScheduleDuration', t.scheduleDuration) : ifcDuration(t.scheduleDuration));
   const hasActuals = !!(t.actualStart || t.actualFinish);
   const statusTimeArg = hasActuals && statusDate ? dt(statusDate) : '$';
-  const actualDurationArg = t.actualDuration != null ? daysField('ActualDuration', t.actualDuration) : '$';
+  const actualDurationArg = t.actualDuration == null ? '$'
+    : recordedDayToken('ActualDuration', t.actualDuration) ?? daysField('ActualDuration', t.actualDuration);
   const actualStartArg = t.actualStart ? dt(t.actualStart) : '$';
   const actualFinishArg = t.actualFinish ? dt(t.actualFinish) : '$';
-  const remainingArg = isHour && t.remainingMinutes != null
+  const storedRemaining = source?.recordedEmptyRemaining ? '$' : t.remainingTime == null ? undefined
+    : recordedDayToken('RemainingTime', t.remainingTime, isHour ? t.remainingMinutes : undefined);
+  const remainingArg = storedRemaining ?? (isHour && t.remainingMinutes != null
     ? hourMinutes('RemainingTime', t.remainingMinutes)
     : t.remainingTime == null ? '$'
-    : dayAsMinutes ? daysAsMinutes('RemainingTime', t.remainingTime) : daysField('RemainingTime', t.remainingTime);
+    : dayAsMinutes ? daysAsMinutes('RemainingTime', t.remainingTime) : daysField('RemainingTime', t.remainingTime));
   const exactFloat: { [K in ExactFloatKey]?: ExactFloatRecord } = {};
   const withheldSet = new Set(withheld ?? []);
   if (!sourceFloat?.has('totalFloat') && !withheldSet.has('totalFloat')) {
@@ -1474,6 +1522,7 @@ export function projectIfcTaskTime(task: Task, statusDate: string | undefined, w
   const ttCtx: TaskTimeWriteCtx = {
     task, dt, ifcDuration, schedDurArg, statusTimeArg,
     actualDurationArg, actualStartArg, actualFinishArg, remainingArg,
+    completionArg: source?.completionArg,
     ...(sourceFloat?.size ? { exactFloat: sourceFloat } : {}),
     ...(withheld && withheld.length > 0 ? { withheld: new Set(withheld) } : {}),
   };
@@ -1695,9 +1744,14 @@ function writeAssignmentMeta(
     const list = byTask.get(task.id) ?? [];
     const unused = ctx.merge?.unusedAssignmentKeys?.get(task.id) ?? [];
     if (list.length === 0 && unused.length === 0) continue;
+    const bare = ctx.merge?.sourceBareAssignmentKeys?.get(task.id);
+    const occurrences = bare && new Map<string, number>();
+    if (occurrences) for (const assignment of list) {
+      occurrences.set(assignment.resourceId, (occurrences.get(assignment.resourceId) ?? 0) + 1);
+    }
     const props = list.map((a, index) => {
       const resGuid = objectGuid(ctx, 'res', a.resourceId);
-      const propName = assignmentKeyName(resGuid, index);
+      const propName = bare?.has(resGuid) && occurrences?.get(a.resourceId) === 1 ? resGuid : assignmentKeyName(resGuid, index);
       const val = `${a.unitsPerDay}|${a.curve ?? 'UNIFORM'}`;
       const propId = addLine(ctx, `_asgn_${task.id}_${a.id}`,
         `IFCPROPERTYSINGLEVALUE(${ifcStr(propName)},$,IFCTEXT(${ifcStr(val)}),$)`);

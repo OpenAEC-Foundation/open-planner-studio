@@ -3,10 +3,10 @@ import { hasCheckedPlanningStamp, restampCopiedPlanning } from './ownedPlanningS
 import { writeIfcProjection, type ifcTaskSpan, type IfcTaskProperties, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
 import { WORK_CONTROL_SLOT } from '../ifcWorkControlSlots';
 import type { IfcSource, PreparedIfcWrite } from './ifcSource';
-import { parseOutLine, remapWriterTextIds, replaceRefsOutsideText, stepIdsInWriterText } from './lossCheck';
+import { remapWriterTextIdLine, replaceRefsOutsideText, stepIdsInWriterText } from './lossCheck';
 import { OWN_TEMPLATE_NAMES, PROP, PSET } from '../ifcPsets';
 import { applyTaskStructure, sameWriteValue, type TaskStructureEdit } from './mergeEditIntent';
-import { sameNativeLine, withNativeAuxiliaryGuid, withRetainedWorkPlanText } from './mergeNativeRename';
+import { sameNativeLine, withNativeAuxiliaryGuid, withNativeStoredDefaults, withRetainedWorkPlanText } from './mergeNativeRename';
 import { reorderNativeTaskRows } from './mergeTaskReorder';
 import { projectSparseTaskStructure } from './mergeTaskSparseProjection';
 import { renameSourceIndex, type RenameIndex } from './mergeTaskNameVerification';
@@ -127,15 +127,11 @@ export function projectOwnedInput(source: IfcSource, cached: RenameIndex, layout
   const rows: OwnedRow[] = writer.lines.map((line, i) => {
     const part = priorRows[i];
     if (keepPlanText && part === cached.selection.workPlan) line = withRetainedWorkPlanText(original, part, line);
-    if (part >= layout.first && sameNativeLine(original, part, layout.foreignAt, originalLine(part), line, layout.first)) return part;
-    const identity = part >= layout.first ? withNativeAuxiliaryGuid(original, part, line) : line;
+    const actual = part >= layout.first ? originalLine(part) : undefined;
+    if (actual !== undefined && sameNativeLine(original, part, layout.foreignAt, actual, line, layout.first)) return part;
+    const identity = actual === undefined ? line : withNativeAuxiliaryGuid(original, part, withNativeStoredDefaults(original, part, actual, line));
     const rewrite = newIds.size ? replaceRefsOutsideText(identity, id => newIds.has(id) ? `#${newIds.get(id)}` : undefined) : identity;
-    const property = newIds.size && line.includes(`('${PROP.Calendar.WorkingExceptionIds}',`) ? parseOutLine(rewrite) : undefined;
-    const ids = property && stepIdsInWriterText(property);
-    if (!ids) return { line: rewrite, id: remap(rowIds[i]) };
-    const args = property!.args.slice();
-    args[2] = remapWriterTextIds(ids, remap);
-    return { line: `#${property!.id}=${property!.type}(${args.join(',')});`, id: remap(rowIds[i]) };
+    return { line: newIds.size ? remapWriterTextIdLine(rewrite, remap) : rewrite, id: remap(rowIds[i]) };
   });
   const stepIds = writerStepIds(input, writer.idMap, remap);
   const emitted = newIds.size ? new Map(Array.from(writer.emitted, ([key, id]) =>

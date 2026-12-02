@@ -133,6 +133,17 @@ export function remapWriterTextIds(ids: readonly number[], remap: (id: number) =
   return `IFCTEXT(${ifcJson(ids.map(id => String(remap(id))))})`;
 }
 
+export function remapWriterTextIdLine(text: string, remap: (id: number) => number): string {
+  if (!text.includes(`('${PROP.Calendar.WorkingExceptionIds}',`)) return text;
+  const line = parseOutLine(text);
+  if (!line) return text;
+  const ids = stepIdsInWriterText(line);
+  if (!ids) return text;
+  const args = line.args.slice();
+  args[2] = remapWriterTextIds(ids, remap);
+  return `#${line.id}=${line.type}(${args.join(',')});`;
+}
+
 /** Wat de bewaking meldt. Bij `niet-gedragen` staat het verschil erbij (`diff`). */
 interface LossFinding { kind: MergePhase2Kind; chunk: number; detail: string; diff?: LossDiff }
 

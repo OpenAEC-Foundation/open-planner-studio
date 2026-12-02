@@ -1,17 +1,18 @@
 import { ifcGuid128, ifcObjectSeed, writeIfcProjection, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
 import { ifcStr, PSET } from '../ifcPsets';
-import { TASK_SLOT } from '../ifcTaskSlots';
+import { TASK_SLOT, TASKTIME_SLOT } from '../ifcTaskSlots';
 import { RESOURCE_SLOT } from '../ifcResourceSlots';
 import { readIndexedIfcEntity } from '../ifcReader';
 import { WORK_CONTROL_SLOT, workCalendarSlots } from '../ifcWorkControlSlots';
 import { hasSharedGlobalIds } from '@/services/recovery/recoveryIdentity';
+import { RESOURCE_TYPE_TO_IFC } from '../ifcConstants';
 import { openMergePlanningForVerification } from '@/state/ifcMergePlanning';
 import type { IfcSource, RecoveryPlanRanges } from './ifcSource';
 import { scanForeignStep } from './oldOwnHeader';
 import { COMPLEX_TYPE, isKnownRootType, type StepIndex } from './stepScanner';
 import { renameIndex, renameSourceIndex, type RenameIndex } from './mergeTaskNameVerification';
 import { hasOwnOrigin, REGISTER_PSET_NAMES, type Classification } from './classify';
-import { pristineDomain, replaceRefsOutsideText } from './lossCheck';
+import { pristineDomain, remapWriterTextIdLine, replaceRefsOutsideText } from './lossCheck';
 import { sameWriteValue } from './mergeEditIntent';
 import { IFC_BUILDING_MODEL_TYPES } from '../ifcBuildingModelTypes';
 import { matchesOwnedPlanningStamp, stampedOwnedBlock } from './ownedPlanningStamp';
@@ -22,6 +23,13 @@ const auxiliaryGuid = /^(#\d+=IFC(?:PROPERTYSET|RELDEFINESBYPROPERTIES|RELNESTS|
 const ifcGlobalId = /^[0-3][0-9A-Za-z_$]{21}$/;
 const preservedGlobalId = /^[0-9A-Za-z_$]{22}$/;
 const legacyWeekLine = /^#\d+=IFCWORKTIME\('Standaard werkweek',\.PREDICTED\.,\$,#\d+,\$,\$\);$/;
+const resourceTypes = new Set<string>(Object.values(RESOURCE_TYPE_TO_IFC));
+const shortTaskDateInLine = /'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}'/;
+const shortTaskDate = /^'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}'$/;
+const taskDateSlots = [
+  TASKTIME_SLOT.scheduleStart, TASKTIME_SLOT.scheduleFinish, TASKTIME_SLOT.earlyStart, TASKTIME_SLOT.earlyFinish,
+  TASKTIME_SLOT.lateStart, TASKTIME_SLOT.lateFinish, TASKTIME_SLOT.statusTime, TASKTIME_SLOT.actualStart, TASKTIME_SLOT.actualFinish,
+];
 
 export interface NativeRenameScope {
   readonly index: StepIndex;
@@ -72,13 +80,12 @@ function keepsAuxiliaryGuid(index: StepIndex, part: number): boolean {
 export function sameNativeLine(index: StepIndex, part: number, foreignAt: number, actual: string, written: string, first = 0): boolean {
   if (actual === written) return true;
   if (index.type(part) === 'IFCTASKTIME' && actual.endsWith(',0.00);') && actual.replace(/,0\.00\);$/, ',$);') === written) return true;
-  if (index.type(part) === 'IFCLABORRESOURCE' && actual.endsWith(',.USERDEFINED.);')
-    && actual.replace(/,\.USERDEFINED\.\);$/, ',.NOTDEFINED.);') === written
-    && index.argTokens(part)?.[RESOURCE_SLOT.objectType] === '$' && hasOwnOrigin(index, part)) return true;
+  const withDefaults = withNativeStoredDefaults(index, part, actual, written);
+  if (actual === withDefaults) return true;
   const legacyWeek = legacyWeekLine.test(actual) && actual.replace("'Standaard werkweek'", "'Standard work week'") === written
     && isGeneratedWeek(index, part);
   const legacySchedule = index.type(part) === 'IFCWORKSCHEDULE' && index.argTokens(part)?.[WORK_CONTROL_SLOT.name] === "'Bouwplanning v1.0'"
-    && actual.replace("'Bouwplanning v1.0'", "'Construction schedule v1.0'") === written && hasOwnOrigin(index, part);
+    && actual.replace("'Bouwplanning v1.0'", "'Construction schedule v1.0'") === withDefaults && hasOwnOrigin(index, part);
   const retainedIdentity = auxiliaryGuid.test(actual) && auxiliaryGuid.test(written) && keepsAuxiliaryGuid(index, part)
     && actual.replace(auxiliaryGuid, '$1$2') === written.replace(auxiliaryGuid, '$1$2');
   if (!legacyWeek && !legacySchedule && !retainedIdentity) return false;
@@ -87,6 +94,40 @@ export function sameNativeLine(index: StepIndex, part: number, foreignAt: number
     if (from < first || from >= foreignAt) return false;
   }
   return true;
+}
+
+export function withNativeStoredDefaults(index: StepIndex, part: number, actual: string, line: string): string {
+  const type = index.type(part);
+  if (type === 'IFCTASKTIME') {
+    if (!shortTaskDateInLine.test(actual)) return line;
+    const stored = index.argTokens(part);
+    if (!stored || !taskDateSlots.some(slot => shortTaskDate.test(stored[slot] ?? ''))) return line;
+    const emitted = readIndexedIfcEntity(line);
+    if (emitted?.type !== type || emitted.args.length !== stored.length) return line;
+    const args = emitted.args.slice();
+    for (const slot of taskDateSlots) {
+      if (shortTaskDate.test(stored[slot]) && args[slot] === stored[slot].slice(0, -1) + ":00'") args[slot] = stored[slot];
+    }
+    return '#' + emitted.id + '=IFCTASKTIME(' + args.join(',') + ');';
+  }
+  if (resourceTypes.has(type) && line.endsWith(',.NOTDEFINED.);')) {
+    const args = index.argTokens(part);
+    const stored = args?.[RESOURCE_SLOT.predefinedType];
+    if (args?.[RESOURCE_SLOT.objectType] === '$' && (stored === '$' || stored === '.USERDEFINED.')
+      && hasOwnOrigin(index, part)) return line.slice(0, -'.NOTDEFINED.);'.length) + stored + ');';
+  }
+  if (type !== 'IFCWORKPLAN' && type !== 'IFCWORKSCHEDULE') return line;
+  const args = index.argTokens(part);
+  if (!args || !hasOwnOrigin(index, part)) return line;
+  if (line.endsWith(',.PLANNED.);') && args.length === WORK_CONTROL_SLOT.predefinedType + 1
+    && args[WORK_CONTROL_SLOT.predefinedType] === '$') return line.replace(/,\.PLANNED\.\);$/, ',$);');
+  if (type !== 'IFCWORKSCHEDULE' || !line.endsWith(',.BASELINE.);')
+    || args[WORK_CONTROL_SLOT.predefinedType] !== '.BASELINE.' || args[WORK_CONTROL_SLOT.startTime] !== '$') return line;
+  const emitted = readIndexedIfcEntity(line);
+  if (!emitted || emitted.args[WORK_CONTROL_SLOT.globalId] !== args[WORK_CONTROL_SLOT.globalId]) return line;
+  const emittedArgs = emitted.args.slice();
+  emittedArgs[WORK_CONTROL_SLOT.startTime] = '$';
+  return '#' + emitted.id + '=IFCWORKSCHEDULE(' + emittedArgs.join(',') + ');';
 }
 
 function isGeneratedWeek(index: StepIndex, part: number): boolean {
@@ -200,21 +241,45 @@ export function nativeRenameIndex(source: IfcSource, scanned?: StepIndex, known?
 }
 
 export function verifyNormalizedOwnedProjection(source: IfcSource, index: StepIndex, classification: Classification,
-  idPlan: () => WriterMergeIds, projection?: FirstPlanningProjection, writtenInput?: WriteIFCInput): RenameIndex | undefined {
+  idPlan: () => WriterMergeIds, projection?: FirstPlanningProjection, writtenInput?: WriteIFCInput,
+  storedOutput?: WriteIFCInput): RenameIndex | undefined {
   if (source.renameProof?.checked !== 'full') return undefined;
   const current = projectMatchingOwnedRows(source, index, classification, idPlan, projection)
     ?? matchLegacyOwnedRows(source, index, classification, idPlan);
-  if (current || !writtenInput) return current;
-  const writtenSource = { ...source, opened: writtenInput };
-  const stored = matchLegacyOwnedRows(writtenSource, index, classification, idPlan)
-    ?? projectMatchingOwnedRows(writtenSource, index, classification, idPlan);
-  return stored && { ...stored, requiresWholePlanningProjection: true };
+  if (current) return current;
+  const written = writtenInput && matchStoredOwnedRows(source, writtenInput, index, classification, idPlan);
+  if (written || !storedOutput || !source.opened) return written;
+  const stored = storedProjectionIdentities(source.opened, storedOutput);
+  return stored && matchStoredOwnedRows(source, stored, index, classification, idPlan);
+}
+
+function storedProjectionIdentities(opened: WriteIFCInput, stored: WriteIFCInput): WriteIFCInput | undefined {
+  const sameIds = (left: readonly { id: string }[], right: readonly { id: string }[]) =>
+    left.length === right.length && left.every((item, i) => item.id === right[i].id);
+  const otherCalendars = (input: WriteIFCInput) => (input.resourceCalendars ?? []).filter(calendar => calendar.id !== input.project.calendarId);
+  if (stored.project.id !== opened.project.id || stored.calendar.id !== opened.calendar.id
+    || !sameIds(stored.tasks, opened.tasks) || !sameIds(stored.resources, opened.resources)
+    || !sameIds(stored.sequences, opened.sequences) || !sameIds(otherCalendars(stored), otherCalendars(opened))
+    || stored.assignments.length !== opened.assignments.length) return undefined;
+  for (let i = 0; i < stored.assignments.length; i++) {
+    const storedAssignment = stored.assignments[i], openAssignment = opened.assignments[i];
+    if (storedAssignment.taskId !== openAssignment.taskId || storedAssignment.resourceId !== openAssignment.resourceId) return undefined;
+  }
+  return { ...stored, assignments: stored.assignments.map((assignment, i) => ({ ...assignment, id: opened.assignments[i].id })) };
+}
+
+function matchStoredOwnedRows(source: IfcSource, stored: WriteIFCInput, index: StepIndex, classification: Classification,
+  idPlan: () => WriterMergeIds): RenameIndex | undefined {
+  const storedSource = { ...source, opened: stored };
+  const projected = matchLegacyOwnedRows(storedSource, index, classification, idPlan)
+    ?? projectMatchingOwnedRows(storedSource, index, classification, idPlan);
+  return projected && { ...projected, requiresWholePlanningProjection: true, legacySourceForms: projected.legacySourceForms ?? {} };
 }
 
 function hasDefaultSourceProjection(plan: WriterMergeIds): boolean {
   return !plan.baselineHeads.size && !plan.sourceTaskTimes?.size && !plan.sourceDayLagIds?.size && !plan.sourceBandCalendarIds?.size
-    && !plan.sourceBaselineHeadGuids?.size && !plan.retainedAggregateSchedules?.size
-    && !plan.unusedAssignmentKeys?.size && !plan.foreignAssignmentKeyNames?.size
+    && !plan.sourceCalendarsWithoutShift?.size && !plan.sourceBaselineHeadGuids?.size && !plan.sourceBaselineTaskAliases?.rows.size && !plan.retainedAggregateSchedules?.size
+    && !plan.unusedAssignmentKeys?.size && !plan.foreignAssignmentKeyNames?.size && !plan.sourceBareAssignmentKeys?.size && !plan.sourceSchedulingProfileJson
     && !plan.reuseAuxiliary && !plan.reuseTaskRows;
 }
 
@@ -283,13 +348,11 @@ export async function verifyStampedOwnedProjection(source: IfcSource, index: Ste
   if (projected?.taskStructure?.independentPrefix) return projected;
   if (!source.opened) return undefined;
   const stored = await pristineDomain(index, classification, source);
-  const storedSource = { ...source, opened: stored };
-  const verified = projectMatchingOwnedRows(storedSource, index, classification, idPlan)
-    ?? matchLegacyOwnedRows(storedSource, index, classification, idPlan);
+  const verified = matchStoredOwnedRows(source, stored, index, classification, idPlan);
   if (!verified?.taskStructure?.independentPrefix) return undefined;
   const withAssignmentOrdinals = (input: WriteIFCInput) => ({ ...input, assignments: input.assignments.map((a, i) => ({ ...a, id: String(i) })) });
   if (!sameWriteValue(withAssignmentOrdinals(openMergePlanningForVerification(stored)), withAssignmentOrdinals(source.opened))) return undefined;
-  return { ...verified, requiresWholePlanningProjection: true };
+  return verified;
 }
 
 function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classification: Classification,
@@ -337,7 +400,8 @@ function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classific
   for (let part = first; part < foreignAt; part++) {
     const current = decode.decode(source.bytes.subarray(index.entityStart(part), index.end(part)));
     const line = writer.lines[part - first];
-    const raw = sameIds ? line : replaceRefsOutsideText(line, id => ids?.has(id) ? '#' + remap(id) : undefined);
+    const raw = sameIds ? line : remapWriterTextIdLine(
+      replaceRefsOutsideText(line, id => ids?.has(id) ? '#' + remap(id) : undefined), remap);
     const projected = plan.projectSourceId === undefined ? raw : withRetainedWorkPlanText(index, part, raw);
     if (!sameNativeLine(index, part, foreignAt, current, projected, first)) return undefined;
   }

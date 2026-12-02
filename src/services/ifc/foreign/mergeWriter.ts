@@ -39,11 +39,17 @@
  * Voorbereiding 1c: alleen tests gebruiken deze ingang. De opslagblokkade blijft dicht tot PR 11.
  */
 import { ifcGuid, ifcObjectSeed, plainWriteLiteralCalendarIds, writeIFCWithChoices, writeIfcMergeLines, writeIfcProjection, type SourceTaskTime, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
-import { ACTIVITY_CODE_ID_SUFFIX, OPS_APP_VERSION, PSET, ifcStr } from '../ifcPsets';
+import { ACTIVITY_CODE_ID_SUFFIX, OPS_APP_VERSION, PROP, PSET, ifcStr } from '../ifcPsets';
 import { decodeStepText } from '../stepText';
+import { ifcCompletionReal, IFC_TASK_STATUS_RUNNING, LEGACY_TASK_ARITY, TASK_SLOT, TASKTIME_SLOT, taskStatusArg } from '../ifcTaskSlots';
+import { normalizeImportedProgress } from '@/services/importNormalize';
+import { hasOwn, isRecord } from '@/utils/guards';
+import { isLeafTask } from '@/utils/taskHierarchy';
+import { parseIfcDuration } from '../isoDuration';
+import { MAX_PROFILE_JSON_LENGTH, sanitizeSchedulingProfile, schedulingProfileToJson } from '../schedulingOptionsRead';
 import { workCalendarSlots } from '../ifcWorkControlSlots';
 import { relationRoles, slotTableNamed, slotTableOf } from '../ifcSlotTables';
-import { classify, REGISTER_PSET_NAMES, type Classification } from './classify';
+import { classify, hasOwnOrigin, REGISTER_PSET_NAMES, type Classification } from './classify';
 import { DURATION_SLOT_LABEL, durationForm } from './durationForms';
 import { assumedRowGuid, orphanRowsWithoutId, sourceFormProblems, sourceFormWhereUnchanged, withOrphanRowGuids } from './sourceForm';
 import { openedTaskTimes } from './openDerivedTaskTimes';
@@ -444,7 +450,7 @@ export interface MergeWriteOptions {
   readonly prepareRenameBaseline?: true;
   readonly sourceScan?: { readonly bytes: Uint8Array; readonly index: StepIndex; readonly classification: Classification };
   readonly verifiedRename?: (prepared: PreparedIfcWrite, index: StepIndex, classification: Classification, projection?: FirstPlanningProjection,
-    writtenInput?: WriteIFCInput) => void;
+    writtenInput?: WriteIFCInput, storedOutput?: WriteIFCInput) => void;
 }
 
 export interface FirstPlanningProjection {
@@ -1317,7 +1323,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       ...(written.length > 0 ? { foreignChanges: written } : {}) };
     if (next.renameProof) rename?.verifiedRename?.(prepared, actual.index, actual.classification, actual.appendedAt !== undefined && built.projected
       ? { input: built.writerInput, plan: built.formPlan, seconds: Math.floor(writtenAt.getTime() / 1000), written: built.projected, placedIds: remap }
-      : undefined, normalizeOwnedPlanning && built.writerInput !== input ? built.writerInput : undefined);
+      : undefined, normalizeOwnedPlanning && built.writerInput !== input ? built.writerInput : undefined, actual.parsed);
     return prepared;
   }
   const block = checkedLines?.lines ?? lossInput.o1;
@@ -1502,7 +1508,7 @@ async function checkedBytes(bytes: Uint8Array, input: WriteIFCInput, source: Ifc
   // (c), als laatste: wat hiervoor al weigerde, houdt zijn soort.
   const problem = own ? ownOutputProblem(bytes, actual.index, actual.classification, index, cls, parsed, input, own) : undefined;
   if (problem) throw new MergeNeedsPhase2Error([{ kind: 'eigen-uitvoer', detail: problem }]);
-  return { bytes, index: actual.index, classification: actual.classification, scan: outputScan, unusedKeys, appendedAt: actual.appendedAt };
+  return { bytes, index: actual.index, classification: actual.classification, scan: outputScan, unusedKeys, appendedAt: actual.appendedAt, parsed };
 }
 
 /**
@@ -1584,8 +1590,128 @@ export function sourceFormPlan(plan: WriterMergeIds, pristine: WriteIFCInput, do
   return {
     ...plan, sourceTaskTimes: sourceTaskTimes(pristine, domain, index, stepIds, exactWrittenForm), sourceDayLagIds: sourceDayLagIds(pristine, domain, index, stepIds),
     sourceBandCalendarIds: sourceBandCalendarIds(pristine, domain, index, stepIds),
+    sourceCalendarsWithoutShift: exactWrittenForm ? sourceCalendarsWithoutShift(pristine, domain, index, stepIds) : undefined,
+    sourceBareAssignmentKeys: exactWrittenForm ? sourceBareAssignmentKeys(pristine, index, stepIds) : undefined,
     sourceBaselineHeadGuids: legacyBaselineHeadGuids(domain, plan.baselineHeads),
+    sourceBaselineTaskAliases: exactWrittenForm && plan.baselineHeads.size > 0 ? sourceBaselineTaskAliases(pristine, index, stepIds) : undefined,
+    sourceSchedulingProfileJson: exactWrittenForm ? sourceSchedulingProfileJson(domain, index, stepIds) : undefined,
   };
+}
+
+function* ownProperties(index: StepIndex, owner: number, name: string): Iterable<number> {
+  for (let ref = index.inStart(owner); ref < index.inEnd(owner); ref++) {
+    const relation = index.inSource(ref);
+    if (index.inArg(ref) !== 4 || index.type(relation) !== DEFINES || index.refsAt(relation, 4).length !== 1) continue;
+    const pset = index.refAt(relation, 5);
+    if (index.type(pset) !== 'IFCPROPERTYSET' || index.name(pset) !== name || !hasOwnOrigin(index, pset)) continue;
+    for (const property of index.refsAt(pset, 4)) if (index.type(property) === 'IFCPROPERTYSINGLEVALUE') yield property;
+  }
+}
+
+function sourceSchedulingProfileJson(domain: WriteIFCInput, index: StepIndex, stepIds: Readonly<Record<string, number>>): string | undefined {
+  const profile = domain.project.schedulingProfile;
+  const step = stepIds[`ws:${domain.project.id}`];
+  if (!profile || step === undefined) return undefined;
+  const schedule = index.chunkOf(step);
+  if (schedule < 0 || index.type(schedule) !== 'IFCWORKSCHEDULE') return undefined;
+  const properties = [...ownProperties(index, schedule, PSET.SchedulingProfile)]
+    .filter(part => index.name(part) === PROP.SchedulingProfile.SchedulingProfile);
+  if (properties.length !== 1) return undefined;
+  const json = index.propertyText(properties[0]);
+  if (!json || json.length > MAX_PROFILE_JSON_LENGTH) return undefined;
+  let raw: unknown;
+  try { raw = JSON.parse(json); } catch { return undefined; }
+  if (!isRecord(raw) || !isRecord(raw.conventions)) return undefined;
+  const current = schedulingProfileToJson(profile);
+  const read = sanitizeSchedulingProfile(raw);
+  if (!read || !sameWriteValue(schedulingProfileToJson(read), current)) return undefined;
+  const values = current as Record<string, unknown>;
+  for (const [key, value] of Object.entries(raw)) {
+    if (key === 'conventions' || key === 'overrides') {
+      const expected = values[key];
+      if (!isRecord(value) || !isRecord(expected)
+        || !Object.entries(value).every(([name, flag]) => typeof flag === 'boolean' && hasOwn(expected, name) && flag === expected[name])) return undefined;
+    } else if (!hasOwn(values, key) || value !== values[key]) return undefined;
+  }
+  return json;
+}
+
+function sourceBaselineTaskAliases(pristine: WriteIFCInput, index: StepIndex,
+  stepIds: Readonly<Record<string, number>>): WriterMergeIds['sourceBaselineTaskAliases'] {
+  const step = stepIds[`ws:${pristine.project.id}`];
+  if (step === undefined) return undefined;
+  const schedule = index.chunkOf(step);
+  if (schedule < 0 || index.type(schedule) !== 'IFCWORKSCHEDULE') return undefined;
+  const props = new Map<string, string>();
+  for (const property of ownProperties(index, schedule, PSET.Baselines)) {
+    const name = index.name(property);
+    if (name !== PROP.Baselines.Baselines && name !== PROP.Baselines.TaskGuids) continue;
+    const value = index.propertyText(property);
+    if (value === undefined || props.has(name)) return undefined;
+    props.set(name, value);
+  }
+  const rawRows = props.get(PROP.Baselines.Baselines);
+  if (!rawRows) return undefined;
+  let baselines: unknown, guids: unknown;
+  try {
+    baselines = JSON.parse(rawRows);
+    guids = JSON.parse(props.get(PROP.Baselines.TaskGuids) ?? '{}');
+  } catch { return undefined; }
+  if (!Array.isArray(baselines) || !isRecord(guids)) return undefined;
+  const rows = new Map<string, string>(), taskGuids = new Map<string, string>();
+  for (const [name, guid] of Object.entries(guids)) {
+    if (!name || name in Object.prototype || typeof guid !== 'string' || !/^[0-9A-Za-z_$]{22}$/.test(guid)
+      || taskGuids.has(guid)) return undefined;
+    taskGuids.set(guid, name);
+  }
+  for (const baseline of baselines) {
+    if (!isRecord(baseline) || !Array.isArray(baseline.tasks)) return undefined;
+    for (const task of baseline.tasks) {
+      const name = isRecord(task) ? task.taskId : undefined;
+      if (typeof name !== 'string' || name === '' || name in Object.prototype) return undefined;
+      const guid = hasOwn(guids, name) ? guids[name] : ifcGuid(name);
+      if (typeof guid !== 'string' || !/^[0-9A-Za-z_$]{22}$/.test(guid)) return undefined;
+      if (rows.has(guid) && rows.get(guid) !== name) return undefined;
+      rows.set(guid, name);
+    }
+  }
+  return { rows, taskGuids };
+}
+
+function sourceBareAssignmentKeys(pristine: WriteIFCInput, index: StepIndex,
+  stepIds: Readonly<Record<string, number>>): ReadonlyMap<string, ReadonlySet<string>> {
+  const out = new Map<string, ReadonlySet<string>>();
+  for (const taskId of new Set(pristine.assignments.map(assignment => assignment.taskId))) {
+    const taskStep = stepIds[`task:${taskId}`];
+    if (taskStep === undefined) continue;
+    const task = index.chunkOf(taskStep);
+    if (task < 0) continue;
+    const keys = new Set<string>(), ambiguous = new Set<string>();
+    for (const property of ownProperties(index, task, PSET.Assignments)) {
+      const key = /^([0-9A-Za-z_$]{22})(#\d+)?$/.exec(index.name(property) ?? '');
+      if (!key) continue;
+      if (key[2] || keys.has(key[1])) ambiguous.add(key[1]);
+      keys.add(key[1]);
+    }
+    for (const guid of ambiguous) keys.delete(guid);
+    if (keys.size > 0) out.set(taskId, keys);
+  }
+  return out;
+}
+
+function sourceCalendarsWithoutShift(pristine: WriteIFCInput, domain: WriteIFCInput, index: StepIndex,
+  stepIds: Readonly<Record<string, number>>): ReadonlySet<string> {
+  const before = new Map([pristine.calendar, ...(pristine.resourceCalendars ?? [])].map(calendar => [calendar.id, calendar]));
+  const out = new Set<string>();
+  for (const calendar of [domain.calendar, ...(domain.resourceCalendars ?? [])]) {
+    if (calendar.shift !== undefined || !before.has(calendar.id) || before.get(calendar.id)?.shift !== undefined) continue;
+    const step = stepIds[`cal:${calendar.id}`];
+    const part = step === undefined ? -1 : index.chunkOf(step);
+    if (part < 0 || index.type(part) !== 'IFCWORKCALENDAR') continue;
+    const args = index.argTokens(part) ?? [];
+    if (args[workCalendarSlots(args).predefinedType] === '$') out.add(calendar.id);
+  }
+  return out;
 }
 
 /** Trias 1107: gelijk aan opened is ongewijzigd; zonder opened geldt pristine, zoals in de verliesbewaking.
@@ -1908,6 +2034,7 @@ const REMAINING_FIELDS = taskTimeSlotFields(18);
 const ACTUAL_FIELDS = taskTimeSlotFields(15);
 const FREE_FLOAT_FIELDS = taskTimeSlotFields(11);
 const TOTAL_FLOAT_FIELDS = taskTimeSlotFields(12);
+const COMPLETION_FIELDS = taskTimeSlotFields(TASKTIME_SLOT.completion);
 
 /**
  * Per taak van `domain`: de slots die de writer in de dagvorm van de bron schrijft (`SourceTaskTime` in `ifcWriter.ts`;
@@ -1928,12 +2055,20 @@ function sourceTaskTimes(pristine: WriteIFCInput, domain: WriteIFCInput, index: 
     const daySlots = new Set<number>();
     const step = stepIds[`task:${task.id}`];
     const chunk = step === undefined ? -1 : index.chunkOf(String(step));
+    const taskTime = !exactWrittenForm || chunk < 0 ? -1
+      : index.refAt(chunk, TASK_SLOT.taskTime - Number(index.argCount(chunk) === LEGACY_TASK_ARITY));
+    const recordedDayTokens = exactWrittenForm ? new Map<DayMeasureDurationKey, { text: string; days: number }>() : undefined;
     for (let k = 0; chunk >= 0 && k < index.argCount(chunk); k++) {
       for (const tt of index.refsAt(chunk, k)) {
         if (index.type(tt) !== 'IFCTASKTIME') continue;
         for (const { text, arg } of durationTexts(index, tt)) {
           const m = DAY_FORM.exec(text);
-          if (m && arg !== undefined && (arg === 4 || arg === 18 || !Number.isInteger(Number(m[1])))) daySlots.add(arg);
+          if (!m || arg === undefined) continue;
+          if (arg === 4 || arg === 18 || !Number.isInteger(Number(m[1]))) daySlots.add(arg);
+          if (tt !== taskTime || !recordedDayTokens) continue;
+          if (arg === 4 && same(DURATION_FIELDS)) recordedDayTokens.set('ScheduleDuration', { text, days: parseIfcDuration(text).days });
+          if (arg === 18 && same(REMAINING_FIELDS)) recordedDayTokens.set('RemainingTime', { text, days: parseIfcDuration(text).days });
+          if (arg === 15 && same(ACTUAL_FIELDS)) recordedDayTokens.set('ActualDuration', { text, days: parseIfcDuration(text).days });
         }
       }
     }
@@ -1941,6 +2076,16 @@ function sourceTaskTimes(pristine: WriteIFCInput, domain: WriteIFCInput, index: 
     if (same(DURATION_FIELDS) && daySlots.has(4)) exactDays.add('ScheduleDuration');
     if (same(REMAINING_FIELDS) && daySlots.has(18)) exactDays.add('RemainingTime');
     if (same(ACTUAL_FIELDS) && daySlots.has(15)) exactDays.add('ActualDuration');
+    const timeArgs = taskTime >= 0 && index.type(taskTime) === 'IFCTASKTIME' ? index.argTokens(taskTime) : undefined;
+    const rawCompletion = same(COMPLETION_FIELDS) ? timeArgs?.[TASKTIME_SLOT.completion] : undefined;
+    const writtenCompletion = rawCompletion === undefined ? undefined : ifcCompletionReal(task.time.completion ?? 0);
+    const rawValue = rawCompletion === undefined ? undefined : decimalKey(rawCompletion);
+    const writtenValue = writtenCompletion === '$' && (task.time.completion ?? 0) === 0 ? '0' : decimalKey(writtenCompletion ?? '');
+    const completionArg = rawValue !== undefined && rawValue === writtenValue && rawCompletion !== writtenCompletion
+      ? rawCompletion : undefined;
+    const recordedEmptyRemaining = timeArgs?.[TASKTIME_SLOT.remainingTime] === '$' && same(REMAINING_FIELDS) && isLeafTask(task)
+      && (task.time.remainingTime !== undefined || task.time.remainingMinutes !== undefined)
+      && derivesRemainingOnImport(task, domain.project.statusDate);
     const exactFloat = new Set<'freeFloat' | 'totalFloat'>();
     if (same(FREE_FLOAT_FIELDS) && daySlots.has(11)) exactFloat.add('freeFloat');
     if (same(TOTAL_FLOAT_FIELDS) && daySlots.has(12)) exactFloat.add('totalFloat');
@@ -1948,14 +2093,24 @@ function sourceTaskTimes(pristine: WriteIFCInput, domain: WriteIFCInput, index: 
     const recordedDayMinutes = recorded && new Map<DayMeasureDurationKey, DayMeasureRecord>();
     if (recorded && recordedDayMinutes) for (const key of DAY_MEASURE_DURATION_KEYS) {
       const measure = recorded[key];
-      if (measure && !exactDays.has(key)
+      if (measure
         && same(key === 'ScheduleDuration' ? DURATION_FIELDS : key === 'RemainingTime' ? REMAINING_FIELDS : ACTUAL_FIELDS)) {
         recordedDayMinutes.set(key, measure);
       }
     }
-    if (exactDays.size > 0 || exactFloat.size > 0 || recordedDayMinutes?.size) out.set(task.id, { exactDays, exactFloat, recordedDayMinutes });
+    if (exactDays.size > 0 || exactFloat.size > 0 || recordedDayMinutes?.size || recordedDayTokens?.size || completionArg !== undefined || recordedEmptyRemaining) {
+      out.set(task.id, { exactDays, exactFloat, recordedDayMinutes, recordedDayTokens, completionArg, recordedEmptyRemaining });
+    }
   }
   return out;
+}
+
+function derivesRemainingOnImport(task: WriteIFCInput['tasks'][number], statusDate: string | undefined): boolean {
+  const withoutRemaining = { ...task, time: { ...task.time, remainingTime: undefined, remainingMinutes: undefined } };
+  const runningAtFull = taskStatusArg(task) === ifcStr(IFC_TASK_STATUS_RUNNING) ? new Set([task.id]) : undefined;
+  normalizeImportedProgress([withoutRemaining], statusDate, runningAtFull);
+  return withoutRemaining.time.remainingTime === task.time.remainingTime
+    && withoutRemaining.time.remainingMinutes === task.time.remainingMinutes;
 }
 
 function dayMeasuresOfTask(index: StepIndex, task: number): ReturnType<typeof parseDayMeasureDurations> {
