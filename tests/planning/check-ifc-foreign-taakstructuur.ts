@@ -199,7 +199,7 @@ try {
 {
   let file = fixture.bytes;
   let staged: Uint8Array | undefined;
-  let warmed = false, torn = false;
+  let serialized = 0, torn = false;
   let atClose: (() => Promise<void>) | undefined;
   class BrowserHandle {
     readonly kind = 'file';
@@ -225,16 +225,22 @@ try {
   const browserWorker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => new InProcessWorker() });
   const { store } = createAppStoreContext({ ifcSaveCompute: browserWorker.compute, scanIfcForSave: browserWorker.scanIfcForSave });
   const tracker = new RecoveryDeltaTracker();
+  const documents = () => store.getState().getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload, true));
+  const serialize = async (source: ReturnType<typeof documents>[number]['source']) => {
+    serialized++;
+    return serializeRecoverySnapshot(source);
+  };
+  let ahead = false;
   const unregister = registerRecoveryFlush(async () => {
-    const state = store.getState();
-    await runRecoveryTick(tracker, state.activeDocumentId, state.getOpenDocumentPayloads().map(({ id, payload }) =>
-      recoverySourceDocument(id, payload, true)), async source => {
-      assert.equal(warmed, true, 'De andere tab hoeft niet te wachten tot de herstelworker start.');
-      return serializeRecoverySnapshot(source);
-    });
-  }, () => { warmed = true; });
+    assert.equal(ahead && serialized === 1, true, 'De momentopname van het andere tabblad begon vóór de herstelronde.');
+    await runRecoveryTick(tracker, store.getState().activeDocumentId, documents(), serialize);
+  }, documentId => {
+    tracker.prefetchOrdinary(documentId, documents(), serialize);
+    ahead = true;
+  });
   try {
     store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
+    store.getState().newDocument();
     await store.getState().openOpenedFile({ name: handle.name, content: '', bytes: file,
       ref: { kind: 'handle', handle: handle as unknown as FileSystemFileHandle } });
     const start = store.getState();
@@ -251,6 +257,7 @@ try {
       try {
         const crash = await loadRecovery();
         assert.equal(crash.docs.length, 2);
+        assert.equal(serialized, 1, 'Geen herhaalde serialisatie van het andere tabblad.');
         const doc = crash.docs.find(document => document.id === id)!;
         assert.equal(doc.ifcSource?.pendingSha256, expected.sha256);
         const recovered = await readRecoveryDocument(doc, crash.archives, true);

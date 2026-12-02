@@ -49,6 +49,19 @@ async function main(): Promise<void> {
     writeIFC({ ...buildWriteIFCInput(source, 'planOnly'), xerSourceArchiveStorage: 'recovery-reference' }),
   ));
 
+  for (const latest of [old, newer]) {
+    const tracker = new RecoveryDeltaTracker(), inputs: IFCSaveSource[] = [];
+    const serialize = async (source: IFCSaveSource) => {
+      inputs.push(source);
+      return serializeRecoverySnapshot(source);
+    };
+    tracker.prefetchOrdinary('vervanging', [doc(old)], serialize);
+    const recovery = await tracker.prepareAsync('a', [doc(latest)], serialize);
+    assert.ok(recovery?.upserts[0]);
+    parity(latest, recovery.upserts[0].ifc);
+    assert.equal(inputs.length, latest === old ? 1 : 2, 'Hergebruik alleen een ongewijzigde momentopname.');
+  }
+
   class Transport implements RecoveryWorker {
     onmessage: Worker['onmessage'] = null;
     onerror: Worker['onerror'] = null;
@@ -71,10 +84,6 @@ async function main(): Promise<void> {
   const transport = new Transport();
   let starts = 0;
   const client = createRecoverySnapshotSerializer(() => { starts++; return transport; });
-  client.warm();
-  client.warm();
-  assert.equal(starts, 1, 'De herstelworker start vóór de te bewaren momentopname.');
-  assert.equal(transport.requests.length, 0, 'Opwarmen verstuurt nog geen planning.');
   const first = client.serialize(withHandle);
   const second = client.serialize(newer);
   await turn();
@@ -98,15 +107,6 @@ async function main(): Promise<void> {
   assert.equal(starts, 1, 'dezelfde worker wordt hergebruikt');
   client.dispose();
   assert.equal(transport.terminated, true);
-
-  const failedWarm = new Transport();
-  const failingClient = createRecoverySnapshotSerializer(() => failedWarm);
-  failingClient.warm();
-  failedWarm.onerror?.call(failedWarm as unknown as Worker, { preventDefault() {} } as ErrorEvent);
-  assert.equal(failedWarm.terminated, true);
-  parity(old, await failingClient.serialize(old));
-  assert.equal(failedWarm.requests.length, 0, 'Een mislukte start wacht niet op een antwoord uit een gestopte worker.');
-  failingClient.dispose();
 
   const restarted: Transport[] = [];
   const cancellable = createRecoverySnapshotSerializer(() => {

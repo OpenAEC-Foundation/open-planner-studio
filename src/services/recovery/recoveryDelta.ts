@@ -109,6 +109,7 @@ interface SnapshotIdentities {
 }
 
 type CachedSnapshot = { ifc: string; pendingSha256?: string } & SnapshotIdentities;
+type SerializeRecovery = (source: IFCSaveSource, identities: boolean, stop?: AbortSignal) => Promise<string | RecoverySnapshot>;
 
 function snapshotOf(output: string | RecoverySnapshot | RecoveryReplacementSnapshot, tracked: boolean): CachedSnapshot {
   if (typeof output === 'string') return { ifc: output, tracked };
@@ -128,6 +129,7 @@ function comparisonSource(source: IFCSaveSource): IFCSaveSource {
 export class RecoveryDeltaTracker {
   private persisted: PersistedRecoveryState | null = null;
   private readonly serialized = new Map<string, { source: IFCSaveSource } & CachedSnapshot>();
+  private readonly prefetched = new Map<string, { source: IFCSaveSource; snapshot: Promise<string | RecoverySnapshot | undefined> }>();
   private committed = new Map<string, SnapshotIdentities>();
   private upserted = new Map<string, SnapshotIdentities>();
   private readonly skipped = new Set<string>();
@@ -137,10 +139,25 @@ export class RecoveryDeltaTracker {
     return this.queue.run(action);
   }
 
+  prefetchOrdinary(documentId: string, documents: readonly RecoverySourceDocument[], serialize: SerializeRecovery): void {
+    if (this.queue.isBusy()) return;
+    const open = new Set(documents.map(doc => doc.id));
+    for (const id of this.prefetched.keys()) if (!open.has(id)) this.prefetched.delete(id);
+    for (const document of documents) {
+      if (document.id === documentId || tracksIdentities(document) || document.source.ifcSource?.foreign
+        || document.source.foreignSourceMark || this.cachedSnapshot(document)) continue;
+      const { source, id } = document;
+      const persisted = this.persisted?.sources.get(id), existing = this.prefetched.get(id);
+      if ((persisted && sameIFCSource(persisted, source)) || (existing && sameIFCSource(existing.source, source))) continue;
+      const snapshot = Promise.resolve().then(() => serialize(source, false)).catch(() => undefined);
+      this.prefetched.set(id, { source: comparisonSource(source), snapshot });
+    }
+  }
+
   async prepareAsync(
     activeDocumentId: string | null,
     documents: readonly RecoverySourceDocument[],
-    serialize: (source: IFCSaveSource, identities: boolean, stop?: AbortSignal) => Promise<string | RecoverySnapshot>,
+    serialize: SerializeRecovery,
   ): Promise<RecoverySaveInput | null> {
     const delta = this.delta(activeDocumentId, documents);
     if (!delta.needsPersist) return null;
@@ -149,7 +166,10 @@ export class RecoveryDeltaTracker {
       if (!this.cachedSnapshot(document)) {
         const tracked = tracksIdentities(document);
         try {
-          const output = await serializeWithReplacementPlan(document.id, document.source, stop => serialize(document.source, tracked, stop));
+          const prefetched = this.prefetched.get(document.id);
+          this.prefetched.delete(document.id);
+          const prepared = !tracked && prefetched && sameIFCSource(prefetched.source, document.source) ? await prefetched.snapshot : undefined;
+          const output = prepared ?? await serializeWithReplacementPlan(document.id, document.source, stop => serialize(document.source, tracked, stop));
           const snapshot = snapshotOf(output, tracked);
           this.serialized.set(document.id, { source: comparisonSource(document.source), ...snapshot });
         } catch (error) {
@@ -254,5 +274,6 @@ export class RecoveryDeltaTracker {
     this.upserted = new Map();
     const openIds = new Set(documents.map((document) => document.id));
     for (const id of this.serialized.keys()) if (!openIds.has(id)) this.serialized.delete(id);
+    for (const id of this.prefetched.keys()) if (!openIds.has(id)) this.prefetched.delete(id);
   }
 }

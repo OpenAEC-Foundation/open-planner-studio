@@ -1,8 +1,8 @@
 type RecoveryFlush = () => Promise<void>;
-let registered: { flush: RecoveryFlush; warm?: () => void } | null = null;
+let registered: { flush: RecoveryFlush; prepare?: (documentId: string) => void } | null = null;
 
-export function registerRecoveryFlush(flush: RecoveryFlush, warm?: () => void): () => void {
-  const entry = { flush, warm };
+export function registerRecoveryFlush(flush: RecoveryFlush, prepare?: (documentId: string) => void): () => void {
+  const entry = { flush, prepare };
   registered = entry;
   return () => { if (registered === entry) registered = null; };
 }
@@ -11,8 +11,8 @@ export async function flushRecoveryNow(): Promise<void> {
   if (registered) await registered.flush();
 }
 
-export function warmRecoverySerializer(): void {
-  registered?.warm?.();
+export function prepareRecoveryForReplacement(documentId: string): void {
+  registered?.prepare?.(documentId);
 }
 
 type RecoveryClear = () => Promise<void>;

@@ -46,7 +46,7 @@ import {
   changedKnownTarget, contentLeftToKnownTarget, guardedKnownTarget, stillWrittenKnownTarget, writtenKnownTarget, type KnownTargetState,
 } from '../../knownTargetGuard';
 import { buildWriteIFCInput, sameIFCSource, unchangedSaveFields, type IFCSaveSource, type IFCWriteInput } from '../../ifcSaveInput';
-import { flushRecoveryNow, warmRecoverySerializer } from '@/services/recovery/recoveryFlush';
+import { flushRecoveryNow, prepareRecoveryForReplacement } from '@/services/recovery/recoveryFlush';
 import { runProjectFileWrite } from '@/services/fileAccess/writeCoordinator';
 import { isTauri } from '@/utils/platform';
 import { ifcxModelSession } from '@/services/ifc/ifcxModelSession';
@@ -633,7 +633,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         }
       }
       const preparing = prepareDocumentWrite(state, buildWriteIFCInput(state, 'merge'));
-      if (ownBrowserTarget && state.documents.length > 1) warmRecoverySerializer();
+      if (ownBrowserTarget && state.documents.length > 1) prepareRecoveryForReplacement(documentId);
       const [[write, placed], browserTarget] = ownBrowserTarget && ref?.kind === 'handle'
         ? await Promise.all([preparing.then(async write => {
           if (!write?.prepared?.recoveryPlan || write.prepared.foreignChanges?.length) return [write] as const;
