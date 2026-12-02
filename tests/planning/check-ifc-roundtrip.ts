@@ -504,6 +504,54 @@ const hasP6BoundarySequence = (input: ImportResult) =>
 }
 
 {
+  const first: ResourceAssignment = { id: 'legacy-first', taskId: TX.id, resourceId: 'r-mem', unitsPerDay: 0.75,
+    curve: 'BELL', workWindowStart: '2026-03-02', workWindowFinish: '2026-03-03', plannedWorkMinutes: 120 };
+  const second: ResourceAssignment = { id: 'legacy-second', taskId: TX.id, resourceId: 'r-mem', unitsPerDay: 0.5,
+    curve: 'LATE_PEAK', workWindowStart: '2026-03-04', workWindowFinish: '2026-03-05', plannedWorkMinutes: 240 };
+  const cost: ResourceAssignment = { id: 'legacy-cost', taskId: TX.id, resourceId: 'r-cost', unitsPerDay: 1, costAmount: 125.5 };
+  const firstKey = /(IFCPROPERTYSINGLEVALUE\('[^']+)#0('.*,IFCTEXT\('0\.75\|BELL'\),\$\))/;
+  const firstWindow = /"([^"]+)#0":(\{[^}]+\})/;
+  const workOf = (read: ImportResult) => {
+    const resource = read.resources.find(r => r.name === RMember.name);
+    return read.assignments.filter(a => a.resourceId === resource?.id)
+      .map(a => [a.unitsPerDay, a.curve, a.workWindowStart, a.workWindowFinish, a.plannedWorkMinutes]);
+  };
+  const expected = (a: ResourceAssignment) =>
+    [a.unitsPerDay, a.curve, a.workWindowStart, a.workWindowFinish, a.plannedWorkMinutes];
+  for (const schema of IFC_SCHEMAS) {
+    const write = (assignments: ResourceAssignment[]) =>
+      writeIFC({ ...fixture, project: { ...fixture.project, ifcSchema: schema }, assignments });
+    const single = write([first, cost]);
+    const reordered = single.replace(/^(#\d+=IFCRELASSIGNSTOPROCESS\([^\n]*?,\()(#\d+),(#\d+)(\),[^\n]+)$/m, '$1$3,$2$4');
+    const pair = write([first, second]);
+    const paddedAssignment = single.replace(firstKey, '$1#00$2');
+    const bothSpellings = single.replace(firstWindow,
+      (_, guid: string, value: string) => `"${guid}#0":${value},"${guid}#00":${value.replace('120', '360')}`);
+    const cases = [
+      ['andere volgorde met kale meta', reordered.replace(firstKey, '$1$2'), [first]],
+      ['andere volgorde zonder meta', reordered.replace("'OPS_Assignments'", "'Extern_Assignments'"),
+        [{ ...first, unitsPerDay: 1, curve: undefined }]],
+      ['eerste van twee kale meta', pair.replace(firstKey, '$1$2'), [first, second]],
+      ['genummerde meta met voorloopnul', paddedAssignment, [first]],
+      ['venster met voorloopnul', single.replace(firstWindow, '"$1#00":$2'), [first]],
+      ['exacte sleutel tussen twee schrijfwijzen', bothSpellings.replace(firstKey, '$1#00$2'),
+        [{ ...first, plannedWorkMinutes: 360 }]],
+      ['canonieke sleutel tussen twee schrijfwijzen', bothSpellings, [first]],
+    ] as const;
+    assert(reordered !== single && paddedAssignment !== single && bothSpellings !== single,
+      `1961 ${schema}: relatie en beide sleutelvelden zijn aanpasbaar in de IFC-fixture`);
+    for (const [label, input, want] of cases) {
+      const loaded = readIFC(input);
+      const target = JSON.stringify(want.map(expected));
+      assert(JSON.stringify(workOf(loaded)) === target,
+        `1961 ${schema}, ${label}: lezen houdt de vensters en werkminuten bij hun eigen toewijzing`);
+      assert(JSON.stringify(workOf(readIFC(writeIFC(loaded)))) === target,
+        `1961 ${schema}, ${label}: opslaan en heropenen houdt de toewijzingsgegevens`);
+    }
+  }
+}
+
+{
   const orphanPenaltyIfc = writeIFC(fixture).split('\n')
     .filter(line => !line.includes("IFCPROPERTYSINGLEVALUE('P6Source'"))
     .join('\n');

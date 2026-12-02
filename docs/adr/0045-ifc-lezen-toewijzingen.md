@@ -6,10 +6,15 @@ opslag. De lezer bouwt elke toewijzing uit die relaties en projecteert ze daarna
 twee keer in `RelatedObjects` is twee toewijzingen (zie "Bekende afwijking" in `docs/ifc-round-trip.md`). De
 metadata per toewijzing (`OPS_Assignments` met tempo en curve, `OPS_Timephased` met venster, curvewaarden, werk en
 bedrag) is per taak gesleuteld als `<resource-GlobalId>#<index>`, met de index over alle toewijzingen van de taak in
-de volgorde van de writer. De lezer zet de genummerde records van `OPS_Assignments` per resource op index in een
-wachtrij. Elke herhaling van die resource krijgt het volgende record uit die rij. De sleutel van dat record wijst
-het venster in `OPS_Timephased.Windows` aan, ook als de relatie verschillende resources in een andere volgorde bevat.
-Zonder genummerd record zoekt de lezer het venster op resource en positie tussen de gelezen toewijzingen van de taak.
+de volgorde van de writer. Bij een volledige reeks genummerde records volgt de lezer per resource de wachtrij uit
+`OPS_Assignments`. De sleutel van elk record wijst het bijbehorende venster aan, ook als een relatie verschillende
+resources in een andere volgorde bevat.
+
+Bij ontbrekende nummers gebruikt de lezer samen de indices uit `OPS_Assignments` en `OPS_Timephased.Windows`.
+Dekt die reeks alle toewijzingen van een resource, dan geldt de volgorde van die indices. Dat omvat een losse
+toewijzing met één venster. Anders reserveert de lezer eerst de records die overeenkomen met een gelezen taakpositie.
+Posities zonder zo'n match en zonder eigen venster krijgen eventueel het volgende overgebleven record. Voor het
+venster telt eerst een exacte sleutel. Pas daarna vergelijkt de lezer de numerieke suffixen zonder voorloopnullen.
 
 ## Gevolgen
 
@@ -27,5 +32,6 @@ Zonder genummerd record zoekt de lezer het venster op resource en positie tussen
 - Na het lezen worden kostenresources (#815) en hun toewijzingen schoongemaakt met `clearCostResourceFields` en
   `normalizeAssignmentForResource` uit `src/types/resource.ts`, want een bestand van een andere schrijver kan ze toch
   werkvelden geven.
-- Toets: `check-ifc-roundtrip.ts` (een resource die twee keer op dezelfde taak staat, met een werkvenster op de
-  tweede en een kostenresource ertussen, in alle schrijfbare IFC-schema's).
+- Toets: `check-ifc-roundtrip.ts` doorloopt alle schrijfbare IFC-schema's met herhaalde resources, herordende
+  relaties, ontbrekende metadata en verschillende schrijfwijzen voor dezelfde index. De invoer gaat ook opnieuw
+  door opslaan en heropenen.

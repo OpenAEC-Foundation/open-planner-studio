@@ -3,7 +3,7 @@ import { stepStringEnd, skipStepComment, unescapeStepQuotes, unquoteStepToken } 
 import { parseIfcDuration } from './isoDuration';
 import { ifcCalendarBandLayout, parseIfcClock } from './ifcClock';
 import { ACTIVITY_CODE_ID_SUFFIX, milestoneWasAtDayEnd } from './ifcPsets';
-import { assignmentKeyName, isAssignmentKeyName } from './assignmentKeys';
+import { isAssignmentKeyName } from './assignmentKeys';
 import { calendarExceptionKey, calendarExceptionKeyFromClocks } from './calendarExceptionKey';
 import { Task, TaskTime, TaskType, TASK_TYPES } from '@/types/task';
 import { WORK_RULES, type WorkRule } from '@/types/workRule';
@@ -2657,7 +2657,6 @@ function extractCalendarLibrary(
 interface AssignmentMeta {
   unitsPerDay: number;
   curve?: ResourceCurve;
-  numberedKey?: string;
 }
 
 interface WindowMeta {
@@ -2675,9 +2674,89 @@ function workMinutesOf(v: unknown): number | undefined {
   return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined;
 }
 
+interface NumberedAssignmentMeta extends AssignmentMeta {
+  index: string;
+}
+
 interface TaskAssignmentMeta {
-  queues: Map<string, AssignmentMeta[]>;
+  queues: Map<string, NumberedAssignmentMeta[]>;
   legacy: Map<string, AssignmentMeta>;
+}
+
+interface AssignmentPlacement {
+  taskId: string;
+  resourceId: string;
+  place: number;
+  meta?: AssignmentMeta;
+  window?: WindowMeta;
+}
+
+type AssignmentWindows = Map<string, WindowMeta>;
+const NUMBERED_ASSIGNMENT_KEY = /^(.+)#(\d+)$/;
+const canonicalAssignmentIndex = (index: string): string => index.replace(/^0+(?=\d)/, '');
+
+function partialAssignmentSlots(
+  rows: readonly AssignmentPlacement[],
+  numbered: readonly NumberedAssignmentMeta[],
+  legacy: AssignmentMeta | undefined,
+  windows: AssignmentWindows,
+): string[] {
+  const byIndex = new Map<string, NumberedAssignmentMeta>();
+  for (const meta of [...numbered].reverse()) {
+    const index = canonicalAssignmentIndex(meta.index);
+    const previous = byIndex.get(index);
+    if (!previous || (previous.index !== index && meta.index === index)) byIndex.set(index, meta);
+  }
+  const windowSlots = new Set([...windows.keys()].map(canonicalAssignmentIndex));
+  const knownSlots = new Set([...byIndex.keys(), ...windowSlots]);
+  const slots = knownSlots.size === rows.length
+    ? [...knownSlots].sort((a, b) => a.length - b.length || a.localeCompare(b))
+    : rows.map(row => String(row.place));
+  const matched = slots.map(slot => byIndex.get(slot));
+  const used = new Set(matched);
+  const remaining = numbered.filter(meta => !used.has(meta));
+  return rows.map((row, i) => {
+    const slot = slots[i];
+    const meta = matched[i] ?? (windowSlots.has(slot) ? undefined : remaining.pop());
+    row.meta = meta ?? legacy;
+    return meta?.index ?? slot;
+  });
+}
+
+function resolveAssignmentWindows(
+  rows: AssignmentPlacement[],
+  numbered: NumberedAssignmentMeta[],
+  legacy: AssignmentMeta | undefined,
+  windows: AssignmentWindows,
+): void {
+  const slots = numbered.length >= rows.length
+    ? rows.map(row => {
+      const meta = numbered.pop()!;
+      row.meta = meta;
+      return meta.index;
+    })
+    : partialAssignmentSlots(rows, numbered, legacy, windows);
+
+  rows.forEach((row, i) => {
+    const window = windows.get(slots[i]);
+    if (window) {
+      row.window = window;
+      windows.delete(slots[i]);
+    }
+  });
+  if (windows.size === 0) return;
+
+  const aliases = new Map<string, WindowMeta>();
+  for (const [raw, window] of windows) {
+    const index = canonicalAssignmentIndex(raw);
+    if (raw === index || !aliases.has(index)) aliases.set(index, window);
+  }
+  rows.forEach((row, i) => {
+    if (row.window) return;
+    const index = canonicalAssignmentIndex(slots[i]);
+    row.window = aliases.get(index);
+    aliases.delete(index);
+  });
 }
 
 function extractAssignments(
@@ -2688,7 +2767,7 @@ function extractAssignments(
   unusedKeysOut?: Map<string, string[]>,
 ): ResourceAssignment[] {
   const metaByTask = new Map<string, TaskAssignmentMeta>();
-  const windowsByTask = new Map<string, Map<string, WindowMeta>>();
+  const windowsByTask = new Map<string, Map<string, AssignmentWindows>>();
   const keysByTask = unusedKeysOut ? new Map<string, { prop: StepEntity; meta?: AssignmentMeta }[]>() : undefined;
   const usedMeta = new Set<AssignmentMeta>();
   for (const { pset, name: psetName, objectRefs } of propertySetRelations(entities, entityMap)) {
@@ -2703,9 +2782,10 @@ function extractAssignments(
       let parsed: unknown;
       try { parsed = JSON.parse(raw); } catch { continue; }
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) continue;
-      const windows = new Map<string, WindowMeta>();
+      const windows: { guid: string; index: string; meta: WindowMeta }[] = [];
       for (const [key, val] of Object.entries(parsed as Record<string, unknown>)) {
-        if (!/^(.+)#(\d+)$/.test(key) || !val || typeof val !== 'object') continue;
+        const match = NUMBERED_ASSIGNMENT_KEY.exec(key);
+        if (!match || !val || typeof val !== 'object') continue;
         const vv = val as Record<string, unknown>;
         const curveValues = normalizeCurveValues(vv.curveValues);
         const planned = workMinutesOf(vv.plannedWorkMinutes);
@@ -2724,13 +2804,17 @@ function extractAssignments(
           ...(costAmount !== undefined ? { costAmount } : {}),
         };
         if (Object.keys(meta).length === 0) continue;
-        windows.set(key, meta);
+        windows.push({ guid: match[1], index: match[2], meta });
       }
-      if (windows.size === 0) continue;
+      if (windows.length === 0) continue;
       for (const objRef of objectRefs) {
         let taskWindows = windowsByTask.get(objRef);
         if (!taskWindows) { taskWindows = new Map(); windowsByTask.set(objRef, taskWindows); }
-        for (const [key, meta] of windows) if (!taskWindows.has(key)) taskWindows.set(key, meta);
+        for (const { guid, index, meta } of windows) {
+          let resourceWindows = taskWindows.get(guid);
+          if (!resourceWindows) { resourceWindows = new Map(); taskWindows.set(guid, resourceWindows); }
+          if (!resourceWindows.has(index)) resourceWindows.set(index, meta);
+        }
       }
       continue;
     }
@@ -2747,7 +2831,7 @@ function extractAssignments(
         taskMeta = { queues: new Map(), legacy: new Map() };
         metaByTask.set(objRef, taskMeta);
       }
-      const indexed: { guid: string; index: number; meta: AssignmentMeta }[] = [];
+      const indexed: { guid: string; index: number; meta: NumberedAssignmentMeta }[] = [];
       let taskKeys = keysByTask?.get(objRef);
       if (keysByTask && !taskKeys) keysByTask.set(objRef, taskKeys = []);
       for (const prop of props) {
@@ -2761,13 +2845,14 @@ function extractAssignments(
         const unitsPerDay = parseFloat(unitsRaw);
         const curve = isResourceCurve(curveRaw) ? curveRaw : undefined;
         const meta: AssignmentMeta = { unitsPerDay: Number.isFinite(unitsPerDay) ? unitsPerDay : 1, curve };
-        taskKeys?.push({ prop, meta });
-        const m = propName.match(/^(.+)#(\d+)$/);
-        if (m) {
-          meta.numberedKey = propName;
-          indexed.push({ guid: m[1], index: parseInt(m[2], 10), meta });
+        const match = NUMBERED_ASSIGNMENT_KEY.exec(propName);
+        if (match) {
+          const numbered = { ...meta, index: match[2] };
+          indexed.push({ guid: match[1], index: parseInt(match[2], 10), meta: numbered });
+          taskKeys?.push({ prop, meta: numbered });
         } else {
           taskMeta.legacy.set(propName, meta);
+          taskKeys?.push({ prop, meta });
         }
       }
       indexed.sort((a, b) => a.index - b.index);
@@ -2781,7 +2866,10 @@ function extractAssignments(
 
   for (const { queues } of metaByTask.values()) for (const queue of queues.values()) queue.reverse();
   const assignEntities = entities.filter(e => e.type === 'IFCRELASSIGNSTOPROCESS');
-  const assignments: ResourceAssignment[] = [];
+  const placements: AssignmentPlacement[] = [];
+  const windowGroups = new Map<AssignmentWindows, {
+    rows: AssignmentPlacement[]; numbered: NumberedAssignmentMeta[]; legacy?: AssignmentMeta;
+  }>();
   const nextPlaceByTask = new Map<string, number>();
 
   for (const ae of assignEntities) {
@@ -2800,34 +2888,47 @@ function extractAssignments(
 
       const resEntity = entityMap.get(resRef);
       const resGuid = resEntity ? stripQuotes(resEntity.args[RESOURCE_SLOT.globalId] || '') : '';
-      const meta = taskMeta?.queues.get(resGuid)?.pop() ?? taskMeta?.legacy.get(resGuid);
-      if (meta && keysByTask) usedMeta.add(meta);
-      let window: WindowMeta | undefined;
-      if (taskWindows) {
-        const key = meta?.numberedKey ?? assignmentKeyName(resGuid, place);
-        window = taskWindows.get(key);
-        if (window) taskWindows.delete(key);
-        place++;
+      const numbered = taskMeta?.queues.get(resGuid);
+      const legacy = taskMeta?.legacy.get(resGuid);
+      const windows = taskWindows?.get(resGuid);
+      const placement: AssignmentPlacement = { taskId, resourceId: resId, place: place++ };
+      placements.push(placement);
+      if (windows) {
+        let group = windowGroups.get(windows);
+        if (!group) {
+          group = { rows: [], numbered: numbered ?? [], legacy };
+          windowGroups.set(windows, group);
+        }
+        group.rows.push(placement);
+      } else {
+        placement.meta = numbered?.pop() ?? legacy;
       }
-
-      assignments.push({
-        id: generateId('asgn'),
-        taskId,
-        resourceId: resId,
-        unitsPerDay: meta?.unitsPerDay ?? 1,
-        ...(window?.plannedUnitsPerDay !== undefined ? { plannedUnitsPerDay: window.plannedUnitsPerDay } : {}),
-        ...(meta?.curve && meta.curve !== 'UNIFORM' ? { curve: meta.curve } : {}),
-        ...(window?.workWindowStart !== undefined ? { workWindowStart: window.workWindowStart } : {}),
-        ...(window?.workWindowFinish !== undefined ? { workWindowFinish: window.workWindowFinish } : {}),
-        ...(window?.curveValues !== undefined ? { curveValues: window.curveValues } : {}),
-        ...(window?.plannedWorkMinutes !== undefined ? { plannedWorkMinutes: window.plannedWorkMinutes } : {}),
-        ...(window?.actualWorkMinutes !== undefined ? { actualWorkMinutes: window.actualWorkMinutes } : {}),
-        ...(window?.remainingWorkMinutes !== undefined ? { remainingWorkMinutes: window.remainingWorkMinutes } : {}),
-        ...(window?.costAmount !== undefined ? { costAmount: window.costAmount } : {}),
-      });
     }
     if (taskWindows) nextPlaceByTask.set(taskRef, place);
   }
+
+  for (const [windows, { rows, numbered, legacy }] of windowGroups) {
+    resolveAssignmentWindows(rows, numbered, legacy, windows);
+  }
+
+  const assignments = placements.map(({ taskId, resourceId, meta, window }): ResourceAssignment => {
+    if (meta && keysByTask) usedMeta.add(meta);
+    return {
+      id: generateId('asgn'),
+      taskId,
+      resourceId,
+      unitsPerDay: meta?.unitsPerDay ?? 1,
+      ...(window?.plannedUnitsPerDay !== undefined ? { plannedUnitsPerDay: window.plannedUnitsPerDay } : {}),
+      ...(meta?.curve && meta.curve !== 'UNIFORM' ? { curve: meta.curve } : {}),
+      ...(window?.workWindowStart !== undefined ? { workWindowStart: window.workWindowStart } : {}),
+      ...(window?.workWindowFinish !== undefined ? { workWindowFinish: window.workWindowFinish } : {}),
+      ...(window?.curveValues !== undefined ? { curveValues: window.curveValues } : {}),
+      ...(window?.plannedWorkMinutes !== undefined ? { plannedWorkMinutes: window.plannedWorkMinutes } : {}),
+      ...(window?.actualWorkMinutes !== undefined ? { actualWorkMinutes: window.actualWorkMinutes } : {}),
+      ...(window?.remainingWorkMinutes !== undefined ? { remainingWorkMinutes: window.remainingWorkMinutes } : {}),
+      ...(window?.costAmount !== undefined ? { costAmount: window.costAmount } : {}),
+    };
+  });
 
   for (const [taskRef, keys] of keysByTask ?? []) {
     if (!taskStepIdMap.has(taskRef)) continue;
