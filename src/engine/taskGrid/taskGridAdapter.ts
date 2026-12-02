@@ -304,13 +304,16 @@ export function createTaskGridAdapterDomain(
       : descriptor
   ));
   const descriptorsById = new Map(descriptors.map(descriptor => [descriptor.id, descriptor] as const));
-  const availableColumns = descriptors.map<TaskGridAdapterColumn>(descriptor => ({
-    id: descriptor.id,
-    label: taskColumnLabel(descriptor, input.labelForColumn),
-    category: descriptor.category,
-    defaultWidth: descriptor.defaultWidth,
-    align: alignForDescriptor(descriptor),
-  }));
+  const availableColumns = descriptors.map<TaskGridAdapterColumn>(descriptor => {
+    let label: string | undefined;
+    return {
+      id: descriptor.id,
+      get label() { return label ??= taskColumnLabel(descriptor, input.labelForColumn); },
+      category: descriptor.category,
+      defaultWidth: descriptor.defaultWidth,
+      align: alignForDescriptor(descriptor),
+    };
+  });
   return {
     context,
     descriptors,

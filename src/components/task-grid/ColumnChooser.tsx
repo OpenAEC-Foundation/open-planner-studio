@@ -148,8 +148,8 @@ export function ColumnChooser({
   const panelRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const model = useMemo(
-    () => buildColumnChooserModel(options, recentIds, visibleIds, query),
-    [options, recentIds, visibleIds, query],
+    () => (open ? buildColumnChooserModel(options, recentIds, visibleIds, query) : null),
+    [open, options, recentIds, visibleIds, query],
   );
 
   const close = (restoreFocus: boolean) => {
@@ -254,7 +254,7 @@ export function ColumnChooser({
     </div>
   );
 
-  const panel = open && panelPosition && typeof document !== 'undefined'
+  const panel = model && panelPosition && typeof document !== 'undefined'
     ? createPortal(
       <div
         ref={panelRef}
