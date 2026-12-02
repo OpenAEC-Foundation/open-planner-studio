@@ -11,6 +11,7 @@ import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { IfcxWriteRefusedError } from '@/services/ifc/ifcx';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readIFC } from '@/services/ifc/ifcReader';
+import { workDayTogglePatch } from '@/services/subdayIo';
 import { computeIfcOutputHere } from '@/state/prepareIfcOutput';
 import { RecoveryDeltaTracker } from '@/services/recovery/recoveryDelta';
 import { runRecoveryTick } from '@/services/recovery/recoverySnapshot';
@@ -23,6 +24,97 @@ import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
 import { installNodeFileIpc } from './nodeFileIpc';
 import { checkVoltooid } from './checkKit';
 
+function checkFiniteScheduleBounds(): void {
+  const defaultCalendar = { ...createDefaultCalendar(), holidays: [] };
+  const shift = (date: string) => ({
+    name: 'Werkzaterdag', startDate: date, endDate: date, recurrence: 'DAILY' as const, bands: [{ start: 480, end: 720 }],
+  });
+  const finite = {
+    ...defaultCalendar, id: 'kalender-met-een-werkzaterdag', workDays: [], boundedWorkingTimes: [shift('2026-06-13')],
+  };
+  const twoShifts = { ...finite, boundedWorkingTimes: [...finite.boundedWorkingTimes, shift('2026-06-20')] };
+  const project = { ...createDefaultProject(), calendarId: defaultCalendar.id, startDate: '2026-06-12' };
+  const predecessor: Task = {
+    id: 'voorloper', name: 'Voorloper', description: '', wbsCode: '1', taskType: 'CONSTRUCTION', status: 'NOT_STARTED',
+    isMilestone: false, priority: 500, parentId: null, childIds: [], resourceIds: [], calendarId: finite.id,
+    time: createDefaultTaskTime('2026-06-13T09:00', 2, 'hours', finite),
+  };
+  const successor: Task = {
+    ...predecessor, id: 'opvolger-op-maandag', name: 'Opvolger op maandag', calendarId: defaultCalendar.id,
+    time: createDefaultTaskTime('2026-06-15T08:00', 2, 'hours', defaultCalendar),
+    constraint: { type: 'SNET', date: '2026-06-15T08:00' },
+  };
+  const failures: string[] = [];
+  function verify(label: string, attempt: () => void): void {
+    try { attempt(); }
+    catch (error) { failures.push(`${label}: ${error instanceof Error ? error.message : String(error)}`); }
+  }
+  for (const type of ['FINISH_START', 'START_START', 'FINISH_FINISH', 'START_FINISH'] as const) {
+    verify(`Haalbare voorloop bij ${type}`, () => {
+      const result = solveProject(solveInputFor(project, cloneTasksForSolve([predecessor, successor]), [{
+        id: 'voorloop-naar-maandag', predecessorId: predecessor.id, successorId: successor.id,
+        type, lagDays: 0, lagMinutes: -60,
+      }], defaultCalendar, [finite]));
+      assert.equal(result.error, undefined);
+      assert.equal(result.tasks.get(predecessor.id)?.earlyStart, '2026-06-13T09:00');
+      assert.equal(result.tasks.get(predecessor.id)?.earlyFinish, '2026-06-13T11:00');
+      assert.equal(result.tasks.get(predecessor.id)?.lateStart, '2026-06-13T10:00');
+      assert.equal(result.tasks.get(predecessor.id)?.lateFinish, '2026-06-13T12:00');
+      assert.equal(result.tasks.get(successor.id)?.earlyStart, '2026-06-15T08:00');
+      assert.equal(result.tasks.get(successor.id)?.earlyFinish, '2026-06-15T10:00');
+    });
+  }
+
+  const independent: Task = {
+    ...successor, id: 'onafhankelijke-taak', constraint: { type: 'SNET', date: '2026-06-22T08:00' },
+    time: createDefaultTaskTime('2026-06-22T08:00', 2, 'hours', defaultCalendar),
+  };
+  const constrained = (constraint: NonNullable<Task['constraint']>, calendar = finite, hours = 2) => solveProject(solveInputFor(
+    project, cloneTasksForSolve([{
+      ...predecessor, constraint, time: createDefaultTaskTime('2026-06-13T08:00', hours, 'hours', calendar),
+    }, independent]), [], defaultCalendar, [calendar],
+  ));
+  verify('Startgrens tussen twee diensten', () => {
+    const result = constrained({ type: 'SNLT', date: '2026-06-15T12:00' }, twoShifts);
+    assert.equal(result.error, undefined);
+    assert.equal(result.tasks.get(predecessor.id)?.lateStart, '2026-06-13T11:59');
+    assert.equal(result.tasks.get(predecessor.id)?.lateFinish, '2026-06-20T09:59');
+    assert.equal(result.tasks.get(predecessor.id)?.totalFloatMinutes, 239);
+  });
+  verify('Startgrens vóór de eerste dienst', () => {
+    const result = constrained({ type: 'SNLT', date: '2026-06-12T17:00' }, twoShifts);
+    assert.equal(result.errorInfo?.code, 'taskWithoutWorkHours');
+    assert.equal(result.tasks.size, 0);
+  });
+  verify('Een taak langer dan de dienst vóór haar startgrens kan doorlopen in de volgende dienst', () => {
+    const result = constrained({ type: 'SNLT', date: '2026-06-15T12:00' }, twoShifts, 6);
+    assert.equal(result.error, undefined);
+    assert.equal(result.tasks.get(predecessor.id)?.lateStart, '2026-06-13T10:00');
+    assert.equal(result.tasks.get(predecessor.id)?.lateFinish, '2026-06-20T12:00');
+  });
+  verify('Eindvloer na de laatste dienst', () => {
+    for (const date of ['2026-06-15T08:00', '2026-06-15']) {
+      const result = constrained({ type: 'FNET', date });
+      assert.equal(result.errorInfo?.code, 'taskWithoutWorkHours');
+      assert.equal(result.tasks.size, 0);
+    }
+  });
+  verify('Eindvloer op het einde van de laatste dienst', () => {
+    const result = constrained({ type: 'FNET', date: '2026-06-13T12:00' });
+    assert.equal(result.error, undefined);
+    assert.equal(result.tasks.get(predecessor.id)?.earlyStart, '2026-06-13T10:00');
+    assert.equal(result.tasks.get(predecessor.id)?.earlyFinish, '2026-06-13T12:00');
+  });
+  verify('Eindvloer tussen twee diensten', () => {
+    const result = constrained({ type: 'FNET', date: '2026-06-15T08:00' }, twoShifts);
+    assert.equal(result.error, undefined);
+    assert.equal(result.tasks.get(predecessor.id)?.earlyStart, '2026-06-13T10:01');
+    assert.equal(result.tasks.get(predecessor.id)?.earlyFinish, '2026-06-20T08:01');
+  });
+  assert.deepEqual(failures, [], 'kalendergrenzen van de CPM-planning');
+}
+
+checkFiniteScheduleBounds();
 await loadStore();
 installFakeRecoveryIndexedDb();
 const dir = mkdtempSync(join(tmpdir(), 'ops-bounded-working-times-'));
@@ -150,6 +242,54 @@ try {
         assert.equal(impossible.errorInfo?.code, 'taskWithoutWorkHours', 'een onhaalbare voorwaartse verschuiving blijft een fout');
         assert.equal(impossible.tasks.size, 0, 'een onhaalbare verschuiving levert geen planning op');
       }
+    } finally { ipc.dispose(); await clearRecovery(); }
+  }
+  const offsetSource = source.replace(
+    "#99001=IFCTIMEPERIOD('08:00:00','12:00:00');",
+    "#99001=IFCTIMEPERIOD('08:00:00+02:00','12:00:00+02:00');",
+  );
+  const offsetClocks = (savedCalendar: ReturnType<typeof createDefaultCalendar>) => {
+    const binding = savedCalendar.ifcTimePeriods?.find(period => period.binding === 'bounded:0:0');
+    return [binding?.startText, binding?.endText];
+  };
+  const expectedClocks = ['08:00:00+02:00', '12:00:00+02:00'];
+  assert.deepEqual(offsetClocks(readIFC(offsetSource).calendar), expectedClocks, 'de aparte zaterdag heeft IFC-bronklokken');
+  for (const flag of [false, true]) {
+    await clearRecovery();
+    const flags = { ifcForeignContent: flag };
+    const { store } = await openInStore(new TextEncoder().encode(offsetSource), 'werkzaterdag-offset.ifc', flags);
+    const tracker = new RecoveryDeltaTracker();
+    const tick = async () => {
+      const state = store.getState();
+      await runRecoveryTick(tracker, state.activeDocumentId,
+        state.getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload, true)));
+      const saved = await loadRecovery();
+      assert.equal(saved.docs.length, 1);
+      return readRecoveryDocument(saved.docs[0], saved.archives, flag);
+    };
+    const original = store.getState().calendar;
+    store.getState().updateCalendar(original.id, { name: 'Kalender voor weekwijziging' });
+    assert.deepEqual((await tick()).calendar.workDays, [1, 2, 3, 4, 5], 'eerste herstelronde heeft de oude basisweek');
+    store.getState().updateCalendar(original.id, workDayTogglePatch(original, 5));
+    const taskId = store.getState().tasks[0].id;
+    store.getState().updateTask(taskId, { name: 'Bewerking na het uitschakelen van vrijdag' });
+    const latest = await tick();
+    assert.deepEqual(latest.calendar.workDays, [1, 2, 3, 4], 'nieuwe herstelronde bewaart de gewijzigde basisweek');
+    assert.deepEqual(offsetClocks(latest.calendar), expectedClocks, 'nieuwe herstelronde bewaart de zaterdagklokken');
+    assert.equal(latest.tasks[0].name, 'Bewerking na het uitschakelen van vrijdag', 'herstel bevat het latere werk');
+
+    const ipc = installNodeFileIpc({ appDataDir: dir });
+    try {
+      const target = join(dir, `werkzaterdag-offset-${flag}.ifc`);
+      const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: (...args: unknown[]) => Promise<unknown> } }).__TAURI_INTERNALS__;
+      const invoke = internals.invoke;
+      internals.invoke = async (...args) => args[0] === 'plugin:dialog|save' ? target : invoke(...args);
+      await store.getState().saveFileAs();
+      const output = readFileSync(target);
+      const { store: reopened } = await openInStore(output, 'herstelde-basisweek.ifc', flags);
+      assert.deepEqual(reopened.getState().calendar.workDays, [1, 2, 3, 4], 'Opslaan als bewaart de gewijzigde basisweek');
+      assert.deepEqual(offsetClocks(reopened.getState().calendar), expectedClocks, 'Opslaan als bewaart de zaterdagklokken');
+      assert.equal(reopened.getState().tasks[0].name, 'Bewerking na het uitschakelen van vrijdag', 'Opslaan als bewaart het latere werk');
     } finally { ipc.dispose(); await clearRecovery(); }
   }
 } finally {

@@ -5,7 +5,7 @@ import type { Company, CompanyPool, LibraryOrigin } from '@/types/library';
 import { DEFAULT_COMPANY_ID } from '@/types/library';
 import { DEMO_COMPANY_ID } from './demoLibrary';
 import { firstBlockScalarVariant, withRepairedFirstBlockScalar } from '@/services/subdayIo';
-import { ifcCalendarBandLayout, parseIfcClock } from '@/services/ifc/ifcClock';
+import { ifcCalendarBandLayout, invalidBoundedIfcClock, parseIfcClock } from '@/services/ifc/ifcClock';
 
 export const RESERVED_COMPANY_IDS: ReadonlySet<string> = new Set([DEFAULT_COMPANY_ID, DEMO_COMPANY_ID]);
 
@@ -250,8 +250,11 @@ export function calendarClockLayoutAllowsSync(cal: WorkCalendar): boolean {
   if (!hasBoundedClockLayout(cal) || cal.ifcTimePeriods === undefined) return true;
   if (!Array.isArray(cal.ifcTimePeriods) || cal.ifcTimePeriods.some(period => typeof period?.binding !== 'string'
     || typeof period.startText !== 'string' || typeof period.endText !== 'string')) return false;
-  if (preservedCalendarClocks(cal).length === 0) return true;
-  try { return cal.ifcTimePeriods[0]?.layout === ifcCalendarBandLayout(cal); } catch { return false; }
+  try {
+    if (invalidBoundedIfcClock(cal)) return false;
+    const hasOtherPreservedClocks = preservedCalendarClocks(cal).some(([binding]) => !binding.startsWith('bounded:'));
+    return !hasOtherPreservedClocks || cal.ifcTimePeriods[0]?.layout === ifcCalendarBandLayout(cal);
+  } catch { return false; }
 }
 
 export function computeCalendarHash(cal: WorkCalendar): string {

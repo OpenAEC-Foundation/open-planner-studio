@@ -2453,9 +2453,11 @@ function buildCalendarFromEntity(
   const readPeriod = (tp: StepEntity, days: readonly number[] = [], binding = ''): { start: number; end: number } | null => {
     const startText = stripQuotes(tp.args[0] || '');
     const endText = stripQuotes(tp.args[1] || '');
-    const start = parseIfcClock(startText);
-    const end = parseIfcClock(endText);
-    if (datedCalendar && (!start || !end)) return null;
+    const start = parseIfcClock(startText, datedCalendar);
+    const end = parseIfcClock(endText, datedCalendar);
+    if (datedCalendar && (!start || !end)) {
+      throw new IfcParseError('working-time', `Cannot read IFC time period #${tp.id} in a date-bounded calendar exactly`);
+    }
     const s = start?.minutes ?? clockToMinutes(startText);
     const e = end?.minutes ?? clockToMinutes(endText);
     if (s == null || e == null) return null;

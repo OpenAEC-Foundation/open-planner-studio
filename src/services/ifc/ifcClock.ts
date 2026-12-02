@@ -1,12 +1,17 @@
-import type { WorkCalendar } from '@/types/calendar';
+import type { BoundedWorkingTime, WorkCalendar } from '@/types/calendar';
 
-export function parseIfcClock(text: string): { minutes: number; preserve: boolean; hasSeconds: boolean; legacyBand: boolean } | null {
+export function parseIfcClock(text: string, strictOffset = false): { minutes: number; preserve: boolean; hasSeconds: boolean; legacyBand: boolean } | null {
   const match = /^(\d+(?:\.\d+)?(?:e[+-]?\d+)?):(\d+(?:\.\d+)?(?:e[+-]?\d+)?)(?::(\d{2}(?:\.\d+)?))?(Z|[+-]\d{2}:\d{2})?$/i.exec(text);
   if (!match) return null;
   const hour = Number(match[1]);
   const minute = Number(match[2]);
   const second = Number(match[3] ?? 0);
   if (!Number.isFinite(hour * 60) || minute >= 60 || second >= 60) return null;
+  const offset = match[4];
+  if (strictOffset && offset && /^[+-]/.test(offset)) {
+    const [offsetHours, offsetMinutes] = offset.slice(1).split(':').map(Number);
+    if (offsetMinutes >= 60 || offsetHours * 60 + offsetMinutes > 14 * 60) return null;
+  }
   let legacyPrecision = hour > 24;
   if (/[.e]/i.test(match[1])) {
     const [decimal, exponent = '0'] = match[1].toLowerCase().split('e');
@@ -25,13 +30,60 @@ export function parseIfcClock(text: string): { minutes: number; preserve: boolea
   };
 }
 
+const bands = (list: readonly { start: number; end: number }[] | undefined) => list?.map(b => [b.start, b.end]) ?? null;
+
+function boundedRuleScope(rule: BoundedWorkingTime) {
+  return [rule.name, rule.startDate, rule.endDate, rule.recurrence, rule.weekdays];
+}
+
 export function ifcCalendarBandLayout(cal: WorkCalendar): string {
-  const bands = (list: readonly { start: number; end: number }[] | undefined) => list?.map(b => [b.start, b.end]) ?? null;
   return JSON.stringify([
     cal.workDays,
     cal.workTime ? ([1, 2, 3, 4, 5, 6, 7] as const).map(day => bands(cal.workTime!.byWeekday[day])) : null,
     (cal.workingExceptions ?? []).map(e => [e.name, e.startDate, e.endDate, bands(e.bands)]),
     ...(cal.boundedWorkingTimes ? [cal.boundedWorkingTimes.map(rule =>
-      [rule.name, rule.startDate, rule.endDate, rule.recurrence, rule.weekdays, bands(rule.bands)])] : []),
+      [...boundedRuleScope(rule), bands(rule.bands)])] : []),
   ]);
+}
+
+type BoundClock = NonNullable<WorkCalendar['ifcTimePeriods']>[number];
+
+function originalBoundedRules(layout: string | undefined): readonly unknown[] {
+  if (!layout) return [];
+  try {
+    const saved: unknown = JSON.parse(layout);
+    return Array.isArray(saved) && Array.isArray(saved[3]) ? saved[3] : [];
+  } catch { return []; }
+}
+
+function matchesBoundedClock(cal: WorkCalendar, period: BoundClock, originalRules: readonly unknown[]): boolean {
+  const index = /^bounded:(0|[1-9]\d*):(0|[1-9]\d*)$/.exec(period.binding);
+  if (!index) return false;
+  const ruleIndex = Number(index[1]), bandIndex = Number(index[2]);
+  const rule = cal.boundedWorkingTimes?.[ruleIndex];
+  const band = rule?.bands?.[bandIndex];
+  const original = originalRules[ruleIndex];
+  if (!rule?.recurrence || !band || !Array.isArray(original) || !Array.isArray(original[5])) return false;
+  if (JSON.stringify(original.slice(0, 5)) !== JSON.stringify(boundedRuleScope(rule))) return false;
+  const previous = original[5][bandIndex];
+  if (!Array.isArray(previous) || previous[0] !== band.start || previous[1] !== band.end) return false;
+  if (period.start !== band.start || period.end !== band.end) return false;
+  const start = parseIfcClock(period.startText, true)?.minutes;
+  const end = parseIfcClock(period.endText, true)?.minutes;
+  return start !== undefined && end !== undefined && start === band.start
+    && (end <= start ? end + 1440 : end) === band.end;
+}
+
+export function invalidBoundedIfcClock(cal: WorkCalendar): BoundClock | undefined {
+  if (!Array.isArray(cal.ifcTimePeriods)) return undefined;
+  const periods = cal.ifcTimePeriods.filter(period => typeof period?.binding === 'string' && period.binding.startsWith('bounded:')
+    && [period.startText, period.endText].some(text => typeof text === 'string' && text && (parseIfcClock(text, true)?.preserve ?? true)));
+  if (periods.length === 0) return undefined;
+  const originalRules = originalBoundedRules(cal.ifcTimePeriods[0]?.layout);
+  const seen = new Set<string>();
+  for (const period of periods) {
+    if (seen.has(period.binding) || !matchesBoundedClock(cal, period, originalRules)) return period;
+    seen.add(period.binding);
+  }
+  return undefined;
 }

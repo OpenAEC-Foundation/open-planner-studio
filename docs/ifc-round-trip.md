@@ -392,13 +392,17 @@ eerste werkdag, en zette de reader die op elke werkdag. Zo staat het nu in het b
   grens blijft open. De rekenmotor verenigt de actieve tijdvakken en de basisweek per datum.
   Feestdagen en bestaande OPS-werkende uitzonderingen houden hun voorrang. Met alleen
   begrensde regels is de basisweek leeg. De IFC-schrijver en het crashherstel schrijven
-  de regels onder `WorkingTimes`. De bestaande verliescontrole van IFCX weigert deze gegevens.
+  de regels onder `WorkingTimes`. Geldige IFC-bronklokken blijven aan hun datumregel gekoppeld
+  bij een wijziging in de basisweek. De bestaande verliescontrole van IFCX weigert deze gegevens.
   Een rekenstap die door de begrenzing te weinig werktijd vindt, geeft een rekenfout
   voordat taakdatums of speling worden bijgewerkt.
   Ondersteund zijn dagelijkse en wekelijkse patronen met interval één zonder een beperkt
   aantal herhalingen, en een aaneengesloten periode van hele dagen met beide grenzen.
   Andere gedateerde patronen en bijbehorende uitzonderingen die de lezer niet exact kan
   weergeven, laten het openen getypeerd mislukken.
+  De lezer weigert ongeldige UTC-offsets in deze kalenders volgens de grenzen uit
+  [XML Schema Part 2](https://www.w3.org/TR/xmlschema11-2/#nt-timezoneFrag), waarnaar
+  [IfcTime](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcTime.htm) verwijst.
 
 De bewaking staat in `tests/planning/check-ifc-werktijd-per-dag.ts` (round-trip per geval, de vorm van
 het bestand, byte-identiek aan main, de lezer in beide indelingen van `IfcWorkCalendar`, werktijden met

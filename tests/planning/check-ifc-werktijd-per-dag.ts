@@ -351,6 +351,9 @@ for (const layout of [9, 8] as const) {
     placed.days.map(({ iso, minutes }) => [iso, minutes]), [['2026-06-13', 60], ['2028-06-10', 120]]);
 
   const oneDay = foreignIfc(9, [[[6], [['08:00', '12:00']], ['2026-06-13', '2026-06-13']]]);
+  const utcOffset = oneDay.replace("'08:00:00'", "'08:00:00+14:00'").replace("'12:00:00'", "'12:00:00+14:00'");
+  same('Een geldige maximale UTC-offset blijft bij de IFC-rondgang behouden',
+    workingTimes(write(readIFC(utcOffset).calendar))[0].periods, ['08:00:00+14:00-12:00:00+14:00']);
   const daily = oneDay.replace('.WEEKLY.,$,(6)', '.DAILY.,$,$');
   same('Dagelijks patroon houdt zijn klok en datum na IFC-rondgang',
     readIFC(write(readIFC(daily).calendar)).calendar.boundedWorkingTimes,
@@ -365,6 +368,9 @@ for (const layout of [9, 8] as const) {
     oneDay.replace(/2026-06-13/g, '2026-02-31'),
     oneDay.replace("'08:00:00'", "'08:65:00'"),
     oneDay.replace("'12:00:00'", "'12:00:65'"),
+    oneDay.replace("'08:00:00'", "'08:00:00+29:99'"),
+    oneDay.replace("'12:00:00'", "'12:00:00-02:60'"),
+    oneDay.replace("'08:00:00'", "'08:00:00+14:01'"),
     foreignIfc(9, [[[6], [['08:00', '12:00']], ['2026-06-13', '2026-06-13']]],
       { exceptions: [['Zonder datum', '2026-06-13', '2026-06-13']] })
       .replace("IFCWORKTIME('Zonder datum',.PREDICTED.,$,$,'2026-06-13','2026-06-13')",

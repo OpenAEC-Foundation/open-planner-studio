@@ -653,6 +653,14 @@ export class CalendarEngine {
     return new Date(this.nextBandStartStrictAfter(t.getTime()));
   }
 
+  nextWorkFinishOnOrAfter(t: Date): Date | null {
+    const tMs = t.getTime();
+    if (this.findContaining(tMs, true)) return new Date(tMs);
+    const opening = this.nextWorkInstant(t).getTime();
+    const band = this.findContaining(opening, false);
+    return band ? new Date(Math.min(opening + MS_PER_MIN, band.end)) : null;
+  }
+
   prevWorkInstant(t: Date): Date {
     const tMs = t.getTime();
     if (this.findContaining(tMs, true)) return new Date(tMs);
@@ -664,6 +672,16 @@ export class CalendarEngine {
     if (this.findContaining(tMs, true)) return new Date(tMs);
     const found = this.prevBandEndBound(tMs, false);
     return found === null ? null : new Date(found);
+  }
+
+  prevWorkStartOnOrBefore(t: Date): Date | null {
+    const tMs = t.getTime();
+    if (this.findContaining(tMs, false)) return new Date(tMs);
+    const end = this.prevBandEndBound(tMs, false);
+    const band = end === null ? null : this.findContaining(end, true);
+    if (!band) return null;
+    const lastWholeMinute = (Math.ceil(band.end / MS_PER_MIN) - 1) * MS_PER_MIN;
+    return new Date(Math.max(band.start, lastWholeMinute));
   }
 
   prevWorkInstantBefore(t: Date): Date {

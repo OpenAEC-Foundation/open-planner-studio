@@ -1107,11 +1107,12 @@ export class CPMSolver {
     predCal: CalendarEngine, succCal: CalendarEngine, latestFinish: Date,
   ): Date {
     const finishMilestone = this.p6ZeroDurationUsesFinishBoundary(succTask, succCal);
+    const finishFinishAtStartMilestone = this.finishFinishAtStartMilestoneLateFinish(seq, succTask, predCal, succCal);
     const solveBound = () => backwardConstraint(
       this.relDeps, successor, seq, predTask, succTask, predCal, succCal, finishMilestone,
-      this.finishFinishAtStartMilestoneLateFinish(seq, succTask, predCal, succCal),
+      finishFinishAtStartMilestone,
     );
-    if (seq.type !== 'FINISH_START' || seq.lagUnit === 'ELAPSEDTIME') return solveBound();
+    if (seq.lagUnit === 'ELAPSEDTIME') return solveBound();
     const lagCal = this.relDeps.lagEngine(predCal, succCal);
     if (!lagCal.hasBoundedWorkingTimes() || this.workingLag(seq, predTask, lagCal).amount >= 0) return solveBound();
 
@@ -1121,11 +1122,17 @@ export class CPMSolver {
     const finish = isElapsedTask(predTask) || isZeroDurationMilestone(predTask) ? latestFinish
       : predCal.prevWorkInstantOrNull(latestFinish);
     if (finish) {
-      const requiredStart = this.probeCalendarWalk(() => {
+      const fits = this.probeCalendarWalk(() => {
         const start = this.startFromFinish(predCal, finish, predTask, true);
-        return forwardConstraint(this.relDeps, { es: start, ef: finish }, predTask, seq, succTask, predCal, succCal, finishMilestone);
+        const dates = { es: start, ef: finish };
+        const requiredStart = forwardConstraint(
+          this.relDeps, dates, predTask, seq, succTask, predCal, succCal, finishMilestone, finishFinishAtStartMilestone,
+        );
+        if (!(requiredStart <= successor.ls)) return false;
+        const finishFloor = forwardFinishFloor(this.relDeps, dates, predTask, seq, succTask, predCal, succCal, finishMilestone);
+        return !finishFloor || finishFloor <= successor.lf;
       });
-      if (requiredStart && requiredStart <= successor.ls) return finish;
+      if (fits) return finish;
     }
     return solveBound();
   }
@@ -1991,6 +1998,10 @@ export class CPMSolver {
     const raw = c?.date;
     if (!raw) return null;
     if (c && ['FNET', 'FNLT', 'MFO'].includes(c.type) && !raw.includes('T')) {
+      if (c.type === 'FNET' && eng.hasBoundedWorkingTimes()) {
+        const day = parseInstant(raw);
+        return Number.isNaN(day.getTime()) ? null : this.dayLastBandEnd(eng, day) ?? day;
+      }
       return deadlineBound(raw, eng);
     }
     const d = parseInstant(raw);
@@ -2072,6 +2083,13 @@ export class CPMSolver {
     const noSnap = isZeroDurationMilestone(task) && c.date?.includes('T');
     if (c.type === 'SNET' || c.type === 'MSO') return noSnap ? d : this.snapOnOrAfter(eng, d);
     if (c.type === 'FNET' || c.type === 'MFO') {
+      if (c.type === 'FNET' && eng.hasBoundedWorkingTimes() && !isElapsedTask(task) && !isZeroDurationMilestone(task)
+        && !isPinnedComplete(task.time)) {
+        const finish = eng.nextWorkFinishOnOrAfter(d);
+        if (finish) return this.startFromFinish(eng, finish, task);
+        this.recordCappedTask(task, eng);
+        return null;
+      }
       const finish = this.snapOnOrBefore(eng, d).getTime() === d.getTime()
         ? d : noSnap ? d : this.snapOnOrAfter(eng, d);
       return this.startFromFinish(eng, finish, task);
@@ -2091,6 +2109,24 @@ export class CPMSolver {
     return this.milestoneConstraintMoment(task, c, eng);
   }
 
+  private boundedStartDeadline(
+    task: Task, eng: CalendarEngine, deadline: Date, latestFinish: Date, dateOnly: boolean,
+  ): Date | null {
+    if (dateOnly) {
+      const firstWork = eng.nextWorkInstant(deadline);
+      if (utcDayStart(firstWork).getTime() === utcDayStart(deadline).getTime()) deadline = firstWork;
+    }
+    const availableFinish = eng.prevWorkInstantOrNull(latestFinish);
+    if (availableFinish) {
+      const latestStart = this.probeCalendarWalk(() => this.startFromFinish(eng, availableFinish, task, true));
+      if (latestStart && latestStart <= deadline) return availableFinish;
+    }
+    const lastStart = eng.prevWorkStartOnOrBefore(deadline);
+    if (lastStart) return this.finishFromStart(eng, lastStart, task, true);
+    this.recordCappedTask(task, eng);
+    return null;
+  }
+
   private backwardBoundOf(task: Task, c: TaskConstraint | undefined, eng: CalendarEngine, latestFinish: Date): Date | null {
     const d = this.constraintInstant(c, eng);
     if (!c || !d) return null;
@@ -2103,8 +2139,7 @@ export class CPMSolver {
     if (c.type === 'FNLT' || c.type === 'MFO') return dW;
     if (c.type === 'SNLT' || c.type === 'MSO') {
       if (c.type === 'SNLT' && eng.hasBoundedWorkingTimes() && !isElapsedTask(task) && !isZeroDurationMilestone(task)) {
-        const latestStart = this.probeCalendarWalk(() => this.startFromFinish(eng, latestFinish, task, true));
-        if (latestStart && latestStart <= d) return null;
+        return this.boundedStartDeadline(task, eng, d, latestFinish, !c.date?.includes('T'));
       }
       const start = !isElapsedTask(task) && !isZeroDurationMilestone(task)
         ? this.snapOnOrAfter(eng, dW) : dW;

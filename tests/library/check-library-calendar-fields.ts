@@ -1,9 +1,11 @@
 import { createAppStore } from '@/state/appStore';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readIFC } from '@/services/ifc/ifcReader';
+import { IfcCalendarTimePrecisionError } from '@/services/ifc/ifcErrors';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { computeCalendarHash, diffKey } from '@/services/library/libraryOps';
 import { writePoolIFC } from '@/services/library/libraryIfc';
+import { workDayTogglePatch } from '@/services/subdayIo';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { calendarForEngine } from '@/utils/effectiveWorkTime';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
@@ -192,6 +194,17 @@ function importedBoundedCalendar(endDate: string, offset: string): WorkCalendar 
   assert(writePoolIFC(S().pools[cid]).includes("'08:00:00+03:00','12:00:00+03:00'"), 'De bibliotheek-IFC bewaart de teruggekopieerde offset');
   assert(S().onOpenStatusForCalendar(calId) === 'in-sync', 'De offsetwijziging is pas na kopiëren gesynchroniseerd');
 
+  S().updatePoolCalendar(cid, poolCalId, workDayTogglePatch(poolCal(), 5));
+  assert(JSON.stringify(projectCal().workDays) === '[1,2,3,4]' && clocks(projectCal())?.startText === '08:00:00+03:00',
+    'Vrijdag uitschakelen in de bibliotheek ververst de basisweek en houdt de zaterdagklok');
+  S().updateCalendar(calId, workDayTogglePatch(projectCal(), 4));
+  assert(S().onOpenStatusForCalendar(calId) === 'deviated', 'Een lokaal andere basisweek is een afwijking');
+  S().resolveDeviation({ kind: 'calendar', projectId: calId }, 'file');
+  assert(JSON.stringify(poolCal().workDays) === '[1,2,3]' && S().onOpenStatusForCalendar(calId) === 'in-sync',
+    'De aangepaste basisweek kan ook terug naar de bibliotheek');
+  assert(writePoolIFC(S().pools[cid]).includes("'08:00:00+03:00','12:00:00+03:00'"),
+    'De bronklokken worden ook na beide basisweekwijzigingen letterlijk geschreven');
+
   const poolVersion = S().pools[cid].poolVersion;
   const stamp = projectCal().libraryOrigin?.syncedHash;
   store.setState(state => {
@@ -202,6 +215,9 @@ function importedBoundedCalendar(endDate: string, offset: string): WorkCalendar 
     'Een verouderde kloklayout wordt niet naar de bibliotheek geschreven');
   assert(projectCal().libraryOrigin?.syncedHash === stamp && S().onOpenStatusForCalendar(calId) === 'deviated',
     'Een geweigerde kloklayout krijgt geen nieuwe synchronisatiestempel');
+  let writeRefused = false;
+  try { projectIfc(); } catch (error) { writeRefused = error instanceof IfcCalendarTimePrecisionError; }
+  assert(writeRefused, 'Ook IFC-opslag weigert de bij het gewijzigde bereik verouderde zaterdagbinding');
 }
 
 console.log(`library-calendar-fields: ${checks - fails}/${checks} groen`);

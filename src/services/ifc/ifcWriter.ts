@@ -2,7 +2,7 @@ import { minuteModelWriteView } from './minuteModelWrite';
 import { MINUTE_MODEL_TIME_MODEL } from '@/state/migrations/minuteModel';
 import { calendarExceptionKey } from './calendarExceptionKey';
 import { IfcCalendarTimePrecisionError } from './ifcErrors';
-import { ifcCalendarBandLayout, parseIfcClock } from './ifcClock';
+import { ifcCalendarBandLayout, invalidBoundedIfcClock, parseIfcClock } from './ifcClock';
 import { Task } from '@/types/task';
 import { Sequence } from '@/types/sequence';
 import { Resource } from '@/types/resource';
@@ -967,9 +967,11 @@ function writeCalendar(
   key: string = '_calendar',
   includeEffectiveScalarBands = false,
 ): WriteCalendarResult {
+  const invalidBoundedClock = invalidBoundedIfcClock(cal);
+  if (invalidBoundedClock) throw new IfcCalendarTimePrecisionError(invalidBoundedClock.start);
   const originalLayout = cal.ifcTimePeriods?.[0]?.layout;
   if (originalLayout !== undefined && originalLayout !== ifcCalendarBandLayout(cal)) {
-    const protectedSource = cal.ifcTimePeriods?.find(p => [p.startText, p.endText].some((text, side) => {
+    const protectedSource = cal.ifcTimePeriods?.find(p => !p.binding.startsWith('bounded:') && [p.startText, p.endText].some((text, side) => {
       if (!text) return false;
       const clock = parseIfcClock(text);
       if (!clock || /(?:Z|[+-]\d{2}:\d{2})$/i.test(text)) return true;
