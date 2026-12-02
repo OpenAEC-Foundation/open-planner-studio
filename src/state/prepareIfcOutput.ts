@@ -21,7 +21,11 @@ export type IfcSaveJob =
   | { readonly kind: 'writer'; readonly input: IFCWriteInput; readonly hashBytes?: true; readonly format?: 'ifcx' }
   | { readonly kind: 'merge'; readonly input: IFCWriteInput; readonly source: IfcSource };
 
-export type IfcOutputCompute = (job: IfcSaveJob, stop?: AbortSignal) => Promise<IfcOutput>;
+export type IfcOutputCompute = (job: IfcSaveJob, stop?: AbortSignal, document?: string) => Promise<IfcOutput>;
+
+export function computeForDocument(compute: IfcOutputCompute | undefined, document: string): IfcOutputCompute | undefined {
+  return compute && ((job, stop) => compute(job, stop, document));
+}
 
 async function writeIfcxOutput(input: WriteIFCInput): Promise<IfcOutput> {
   const { writeIfcx } = await import('@/services/ifc/ifcx');

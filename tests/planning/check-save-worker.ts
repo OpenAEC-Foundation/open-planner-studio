@@ -48,7 +48,12 @@ function checkWithTimers(name: string, action: () => Promise<void>) {
 const startTimeoutMs = 50;
 const requestTimeoutMs = 3_000;
 const sha = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
-const turn = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+const turn = async () => {
+  for (let i = 0; i < 40; i++) {
+    await Promise.resolve();
+    await new Promise(resolve => setImmediate(resolve));
+  }
+};
 const read = (rel: string) => new Uint8Array(readFileSync(join(root, rel)));
 
 type Outcome = { readonly output: IfcOutput } | { readonly error: unknown };
