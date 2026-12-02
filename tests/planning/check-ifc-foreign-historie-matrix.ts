@@ -21,7 +21,8 @@ const mainById = new Map(main.gevallen.map(m => [m.id, m]));
 const lineOf = (bytes: Uint8Array, id: number) => new RegExp(`^#${id}=.*$`, 'm').exec(decode(bytes))?.[0];
 const historyOf = (bytes: Uint8Array, id: number) => Number(new RegExp(`^#${id}=IFC\\w+\\('[^']*',#(\\d+),`, 'm').exec(decode(bytes))?.[1] ?? -1);
 const refAt = (bytes: Uint8Array, id: number, arg: number) => Number((lineOf(bytes, id) ?? '').replace(/^#\d+=\w+\(/, '').split(',')[arg]?.replace('#', '') ?? -1);
-const appVersionOf = (bytes: Uint8Array, history: number) => /^#\d+=IFCAPPLICATION\(#\d+,'([^']*)'/.exec(lineOf(bytes, refAt(bytes, history, 1)) ?? '')?.[1];
+const appVersionOf = (bytes: Uint8Array, history: number, arg = 1) => /^#\d+=IFCAPPLICATION\(#\d+,'([^']*)'/.exec(lineOf(bytes, refAt(bytes, history, arg)) ?? '')?.[1];
+const historyArgs = (bytes: Uint8Array, id: number) => (lineOf(bytes, id) ?? '').replace(/^#\d+=IFCOWNERHISTORY\(/, '').replace(/\);$/, '').split(',');
 
 function rawControlOutsideSource(source: Uint8Array, out: Uint8Array): string[] {
   const s = scanForeignStep(source), o = scanForeignStep(out);
@@ -50,6 +51,7 @@ for (const c of cases) {
     const want = expectedReading(c, outcome.opened);
     const mainOutcome = mainById.get(c.id)!;
     let previous: Uint8Array = source;
+    let twin: number | undefined;
     for (const [label, round, expected, mainRound] of [
       ['opslag 1', outcome.first, want, mainOutcome.first],
       ['opslag 2', outcome.second, { ...want, project: MATRIX_SECOND_EDIT }, mainOutcome.second],
@@ -65,10 +67,19 @@ for (const c of cases) {
         const target = refAt(source, recorded, arg);
         assert.equal(lineOf(round.bytes, target), lineOf(source, target), `${label}: #${target} van de vastgelegde history is byte-gelijk`);
       }
+      const mirror = (args: string[]) => args.filter((_, k) => k !== 1 && k !== 6).join(',');
+      const twins = (decode(round.bytes).match(/^#\d+(?==IFCOWNERHISTORY\()/gm) ?? []).map(id => Number(id.slice(1)))
+        .filter(id => id !== recorded && mirror(historyArgs(round.bytes, id)) === mirror(historyArgs(source, recorded)));
+      assert(twins.length <= 1, `${label}: hooguit één verse history per vastgelegde history (${twins.map(id => `#${id}`).join(', ')})`);
       const history = historyOf(round.bytes, MATRIX_TASK);
       if (moves) {
         assert.notEqual(history, recorded, `${label}: de bewerkte taak verlaat de 0.1-history`);
         assert.equal(appVersionOf(round.bytes, history), '0.2', `${label}: haar verse history noemt de 0.2-applicatie`);
+        assert.equal(appVersionOf(round.bytes, history, 6), '0.2', `${label}: ook als laatste wijziger`);
+        assert.deepEqual(historyArgs(round.bytes, history).filter((_, k) => k !== 1 && k !== 6), historyArgs(source, recorded).filter((_, k) => k !== 1 && k !== 6),
+          `${label}: de verse history draagt gebruiker, status, actie en datums van #${recorded}`);
+        if (twin !== undefined) assert.equal(history, twin, `${label}: de taak houdt na heropenen dezelfde verse history`);
+        twin = history;
       } else assert.equal(history, recorded, `${label}: de taak houdt haar vastgelegde history`);
       assert.deepEqual(mergeProblems(previous, round.bytes), [], `${label}: de uitvoercontrole keurt goed`);
       assert.deepEqual(rawControlOutsideSource(source, round.bytes), [], `${label}: een rauw stuurteken staat alleen in een byte-gelijk bronrecord`);

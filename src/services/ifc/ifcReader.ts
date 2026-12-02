@@ -170,7 +170,8 @@ export function readIFC(
 
   const taskIdentityByStepId = extractTaskIdentityByStepId(entities, entityMap);
 
-  const project = extractProject(entities, entityMap, labels, options);
+  const settings = projectSettingsChoice(content, entities, entityMap, options);
+  const project = extractProject(entities, entityMap, labels, options, settings.party);
   const fileSchemaName = readFileSchemaName(content, literalStrings);
   if (isIfcSchemaId(fileSchemaName)) project.ifcSchema = fileSchemaName;
   const archiveRead = readXerArchiveOrIssue(entities, entityMap, options);
@@ -226,7 +227,7 @@ export function readIFC(
   const ifcSchemaMarkers: IfcSchemaMarkers = { confirmed: false };
   const { activityCodeTypes, customFieldDefs } = extractStructure(
     entities, entityMap, project, tasks, taskStepIdMap, libraryPoolOut, projectStartRecorded, ifcSchemaMarkers,
-    options.projectDataInSettings ?? (options.planningTaskStepIds === undefined && projectDataFromSettings(content, entities, entityMap)),
+    settings.data,
   );
   const ifcSchemaUnconfirmed = ifcSchemaUnconfirmedOnRead(fileSchemaName, ifcSchemaMarkers);
   if (ifcSchemaUnconfirmed) project.ifcSchemaUnconfirmed = ifcSchemaUnconfirmed;
@@ -1006,18 +1007,34 @@ function projectSettingsSets(entities: StepEntity[]): StepEntity[] {
   return sets.filter(set => onProject.has(set.id));
 }
 
-function projectDataFromSettings(content: string, entities: StepEntity[], entityMap: Map<string, StepEntity>): boolean {
-  const block = [PROP.ProjectSettings.ProjectName, PROP.ProjectSettings.ProjectDescription, PROP.ProjectSettings.Author, PROP.ProjectSettings.Organization];
-  const present = new Set<string>();
-  for (const set of projectSettingsSets(entities)) {
-    for (const ref of parseRefs(set.args[4] || '')) {
-      const prop = entityMap.get(ref);
-      if (prop?.type === 'IFCPROPERTYSINGLEVALUE') present.add(stripQuotes(prop.args[0] || ''));
-    }
+interface ProjectSettingsChoice { readonly party: readonly StepEntity[]; readonly data: ReadonlySet<string> }
+
+function projectSettingsChoice(content: string, entities: StepEntity[], entityMap: Map<string, StepEntity>,
+  options: IfcReadOptions): ProjectSettingsChoice {
+  const sets = projectSettingsSets(entities);
+  if (options.planningTaskStepIds !== undefined || options.projectDataInSettings !== undefined) {
+    const party = options.planningTaskStepIds !== undefined || options.projectDataInSettings === true ? sets : [];
+    return { party, data: new Set(options.projectDataInSettings === true ? sets.map(set => set.id) : []) };
   }
-  if (!block.every(name => present.has(name))) return false;
+  const names = (set: StepEntity) => new Set(parseRefs(set.args[4] || '').flatMap(ref => {
+    const prop = entityMap.get(ref);
+    return prop?.type === 'IFCPROPERTYSINGLEVALUE' ? [stripQuotes(prop.args[0] || '')] : [];
+  }));
+  const party = sets.filter(set => names(set).has(PROP.ProjectSettings.Author) && names(set).has(PROP.ProjectSettings.Organization));
+  if (party.length === 0) return { party: [], data: new Set() };
   const scan = scanForeign(new TextEncoder().encode(content));
-  return 'projectNotP' in scan && scan.projectNotP;
+  if (!('counts' in scan) || scan.counts.C + scan.counts.A + scan.counts.V === 0) return { party: [], data: new Set() };
+  const recordedOwnHistory = entities.some(e => {
+    if (e.type !== 'IFCOWNERHISTORY' || e.args.length < 8) return false;
+    const app = entityMap.get(parseRef(e.args[1] || '') || '');
+    if (app?.type !== 'IFCAPPLICATION' || ifcSlotText(app.args[3]) !== 'OPS') return false;
+    const action = e.args[3].trim();
+    return (action !== '$' && action !== '.NOCHANGE.') || e.args[4].trim() !== '$' || !!parseRef(e.args[5]) || !!parseRef(e.args[6]);
+  });
+  if (!scan.projectNotP && !recordedOwnHistory) return { party: [], data: new Set() };
+  const block = [PROP.ProjectSettings.ProjectName, PROP.ProjectSettings.ProjectDescription];
+  const data = scan.projectNotP ? party.filter(set => block.every(name => names(set).has(name))) : [];
+  return { party, data: new Set(data.map(set => set.id)) };
 }
 
 function stringsAreStepEncoded(entities: StepEntity[]): boolean {
@@ -1117,6 +1134,7 @@ function extractProject(
   entityMap: Map<string, StepEntity>,
   labels: ImportLabels,
   options: IfcReadOptions,
+  settingsParty: readonly StepEntity[],
 ): Project {
   const proj = entities.find(e => e.type === 'IFCPROJECT');
   const wp = entities.find(e => e.type === 'IFCWORKPLAN');
@@ -1149,7 +1167,7 @@ function extractProject(
       if (org && org.type === 'IFCORGANIZATION') company = ifcSlotText(org.args[1]);
     }
   }
-  for (const set of projectSettingsSets(entities)) {
+  for (const set of settingsParty) {
     for (const ref of parseRefs(set.args[4] || '')) {
       const prop = entityMap.get(ref);
       if (prop?.type !== 'IFCPROPERTYSINGLEVALUE') continue;
@@ -1771,7 +1789,7 @@ function extractStructure(
   libraryPoolOut: { value: import('@/types/library').CompanyPool | undefined },
   projectStartRecorded: { value: boolean },
   ifcSchemaMarkers: IfcSchemaMarkers,
-  projectDataInSettings: boolean,
+  projectDataSets: ReadonlySet<string>,
 ): { activityCodeTypes: ActivityCodeType[]; customFieldDefs: CustomFieldDef[] } {
   let activityCodeTypes: ActivityCodeType[] = [];
   let customFieldDefs: CustomFieldDef[] = [];
@@ -1891,9 +1909,9 @@ function extractStructure(
           if (typeof v === 'string' && v) project.dependentProjectsFolder = v;
         } else if (name === PROP.ProjectSettings.AnchorsFromOpenDocuments) {
           if (v === true) project.anchorsFromOpenDocuments = true;
-        } else if (projectDataInSettings && name === PROP.ProjectSettings.ProjectName) {
+        } else if (projectDataSets.has(pset.id) && name === PROP.ProjectSettings.ProjectName) {
           project.name = typeof v === 'string' ? v : '';
-        } else if (projectDataInSettings && name === PROP.ProjectSettings.ProjectDescription) {
+        } else if (projectDataSets.has(pset.id) && name === PROP.ProjectSettings.ProjectDescription) {
           project.description = typeof v === 'string' ? v : '';
         }
       }

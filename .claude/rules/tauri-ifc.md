@@ -705,11 +705,15 @@ al open model boven de drempel), `tests/mcp/cases-doc-file.ts` (de app) en `test
 
 De bytes-route geeft `selectPlanning` mee via de bestaande leesopties. Alleen daar kiest `extractProject` voor auteur en
 bedrijf de eigen (`IFCAPPLICATION` identifier `OPS`) owner history van `IfcProject`, daarna die van het werkplan, daarna
-de eerste owner history. Aanwezige `Author`/`Organization` in een `OPS_ProjectSettings` die via
-`IfcRelDefinesByProperties` aan het (eerste) `IfcProject` hangt winnen, ook bewust leeg, met de flag aan en uit
-(`projectSettingsSets`); zo'n set aan een taak of ander object telt niet mee. Die twee velden worden op één plek gelezen;
-naam/beschrijving blijven hun bestaande pset-regel houden. Zonder zo'n set blijft met de flag uit de eerste owner history
-leidend, ook als die van een ander programma is (Trias 13 november 2026, knownbug 1022).
+de eerste owner history. Alleen een `OPS_ProjectSettings` die via `IfcRelDefinesByProperties` aan het (eerste)
+`IfcProject` hangt telt (`projectSettingsSets`); een set aan een taak of ander object nooit. Op de bytes-route winnen
+`Author`/`Organization` uit die set, ook bewust leeg. Met de flag uit alleen bij uitvoer van de merge
+(`projectSettingsChoice`): de set draagt beide, het bestand heeft een vreemd deel, en het project is niet P of er is een
+vastgelegde OPS-history (precies wanneer de merge ze schrijft). Anders blijft de eerste owner history leidend, ook als
+die van een ander programma is (Trias 13 november 2026, knownbug 1022). `ProjectName`/`ProjectDescription` komen met de
+flag uit alleen uit de set die ook die twee draagt, en alleen als het project niet P is. Een bewerkt record op een
+OPS-0.1-history krijgt per bron-history één verse 0.2-history met dezelfde gebruiker, status, actie en datums (alleen de
+applicatie wordt de 0.2-applicatie); bij een volgende opslag hergebruikt de merge die.
 `check-ifc-foreign-preserve.ts` bewaakt twee echte Projectgegevens-bewerkingen in acht bronnen met bytegelijke C-keten;
 `check-ifc-foreign-pariteit.ts` bewaakt naast de 47-referentie ook een vreemde eerste eigenaar met main-verwachting.
 

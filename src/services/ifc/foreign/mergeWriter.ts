@@ -202,16 +202,23 @@ function dropReleased(lines: readonly OwnLine[], byId: ReadonlyMap<number, OwnLi
 }
 
 function carryHistory(index: StepIndex, ids: MergeIdPlan, lines: OwnLine[], byId: Map<number, OwnLine>, owner: number | undefined,
-  sourceOf: ReadonlyMap<number, number>, moved: ReadonlySet<number>, emit: ReadonlySet<number>): void {
+  sourceOf: ReadonlyMap<number, number>, moved: ReadonlySet<number>, emit: ReadonlySet<number>, fresh?: () => number): Map<number, number> {
   const carried = new Set(ids.carriedHistories ?? []);
-  if (carried.size === 0) return;
+  const movedTo = new Map<number, number>();
+  if (carried.size === 0) return movedTo;
+  const twins = new Map<number, number>();
   if (owner !== undefined) {
     for (const line of lines) {
       if (line.drop || !isRootLine(line) || refOf(line.args[1]) !== owner) continue;
       const s = sourceOf.get(line.id);
-      if (s === undefined || !carried.has(index.refAt(s, 1)) || moved.has(s)) continue;
+      if (s === undefined || !carried.has(index.refAt(s, 1))) continue;
+      const history = index.refAt(s, 1);
+      if (moved.has(s) && !fresh) continue;
+      if (moved.has(s) && !twins.has(history)) twins.set(history, existingTwin(index, ids, carried, emit, history) ?? fresh!());
+      const target = moved.has(s) ? twins.get(history)! : Number(index.id(history));
+      if (moved.has(s)) movedTo.set(s, target);
       const args = [...line.args];
-      args[1] = `#${index.id(index.refAt(s, 1))}`;
+      args[1] = `#${target}`;
       setArgs(line, args);
     }
   }
@@ -225,22 +232,46 @@ function carryHistory(index: StepIndex, ids: MergeIdPlan, lines: OwnLine[], byId
     lines.push(line);
     byId.set(line.id, line);
   }
+  const ownApp = owner === undefined ? undefined : refOf(byId.get(owner)?.args[1]);
+  for (const [history, id] of twins) {
+    if (index.chunkOf(String(id)) >= 0) continue;
+    const args = (index.argTokens(history) ?? []).map(token => (index.literalText(history) ? escapedStepForm(token) : token));
+    const legacyApp = (k: number) => {
+      const app = index.refAt(history, k);
+      const owning = duplicate && app === duplicate.duplicate ? duplicate.retained : app;
+      const found = owning >= 0 ? index.application(owning) : undefined;
+      return found?.identifier === 'OPS' && found.version === OPS_LEGACY_LITERAL_APP_VERSION;
+    };
+    for (const k of [1, 6]) if (k === 1 || legacyApp(k)) args[k] = `#${ownApp}`;
+    const line: OwnLine = { id, type: 'IFCOWNERHISTORY', args, text: '', drop: false };
+    setArgs(line, args);
+    lines.push(line);
+    byId.set(id, line);
+  }
   if (owner !== undefined) {
     shareChainRecords(index, lines, byId, owner, (ids.historyChain ?? []).filter(c => emit.has(c)));
     dropReleased(lines, byId, [owner], ids.reserved);
   }
+  return movedTo;
+}
+
+function existingTwin(index: StepIndex, ids: MergeIdPlan, carried: ReadonlySet<number>, emit: ReadonlySet<number>, history: number): number | undefined {
+  const source = index.argTokens(history) ?? [];
+  for (const c of carried) {
+    if (c === history || !emit.has(c)) continue;
+    const owning = ids.appDuplicate && index.refAt(c, 1) === ids.appDuplicate.duplicate ? ids.appDuplicate.retained : index.refAt(c, 1);
+    const app = owning >= 0 ? index.application(owning) : undefined;
+    if (app?.identifier !== 'OPS' || app.version === OPS_LEGACY_LITERAL_APP_VERSION) continue;
+    const args = index.argTokens(c) ?? [];
+    if (args.length === source.length && args.every((arg, k) => k === 1 || k === 6 || arg.trim() === source[k].trim())) return Number(index.id(c));
+  }
+  return undefined;
 }
 
 function shareChainRecords(index: StepIndex, lines: readonly OwnLine[], byId: ReadonlyMap<number, OwnLine>, owner: number,
   chain: readonly number[]): void {
   const kept = new Map<number, { readonly type: string; readonly args: readonly string[] }>();
-  const keep = (c: number): void => {
-    const id = Number(index.id(c));
-    if (kept.has(id)) return;
-    kept.set(id, byId.get(id) ?? { type: index.type(c), args: index.argTokens(c) ?? [] });
-    for (let k = 0; k < index.argCount(c); k++) for (const t of index.refsAt(c, k)) if (index.isEntity(t)) keep(t);
-  };
-  for (const c of chain) keep(c);
+  for (const c of chain) kept.set(Number(index.id(c)), byId.get(Number(index.id(c))) ?? { type: index.type(c), args: index.argTokens(c) ?? [] });
   const own: OwnLine[] = [];
   const seen = new Set<number>([owner]);
   const stack = refsInText(byId.get(owner)?.text ?? '');
@@ -1257,11 +1288,13 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     const sources = pairedSources(lossInput);
     const moved = movedOffLiteralHistory(index, literalHistories(index, ids), lines, built0.lines, owner, sources);
     const emit = emittedChain(index, ids, lines, sources.o1, isP);
-    carryHistory(index, ids, lines, byId, owner, sources.o1, moved, emit);
+    let next = Math.max(0, ...lines.map(l => l.id)) + 1;
+    const fresh = () => { while (ids.reserved.has(next) || index.chunkOf(String(next)) >= 0) next++; return next++; };
+    const movedTo = carryHistory(index, ids, lines, byId, owner, sources.o1, moved, emit, fresh);
     carryHistory(index, ids, built0.lines, built0.byId, built0.owner, sources.o0, moved, emit);
     lossInput = { ...lossInput, o0: built0.lines.filter(l => !l.drop), o1: lines.filter(l => !l.drop),
       carriedChain: { all: emit, shared: ids.sharedChain ?? new Set(), released: new Set((ids.historyChain ?? []).filter(c => !emit.has(c))) },
-      ...(moved.size > 0 ? { movedOffLiteralHistory: moved } : {}) };
+      ...(movedTo.size > 0 ? { movedOffLiteralHistory: movedTo } : {}) };
     emitted.clear();
     for (const line of lines) if (!line.drop) emitted.add(line.id);
   }

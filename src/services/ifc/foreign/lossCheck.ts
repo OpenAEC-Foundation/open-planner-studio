@@ -216,7 +216,7 @@ export interface LossCheckInput {
   readonly owner0?: number;
   readonly owner1?: number;
   readonly appReplacement?: { readonly retained: number; readonly duplicate: number; readonly org: number };
-  readonly movedOffLiteralHistory?: ReadonlySet<number>;
+  readonly movedOffLiteralHistory?: ReadonlyMap<number, number>;
   readonly carriedChain?: { readonly all: ReadonlySet<number>; readonly shared: ReadonlySet<number>; readonly released: ReadonlySet<number> };
   /** Meetstand: elk verschil dat na (b) in O0 overblijft (alleen voor proeven en de telling). */
   readonly collect?: (diff: LossDiff) => void;
@@ -444,7 +444,7 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
     // `explainO1`: een bronwaarde van zo'n stuk weigert al hierboven, en de rest moet een bewerking verklaren.
     const p1b = pairEditedOutput(input, applyEdits(input.o1, edits), p0, changed);
     const ctx = o1Context(input, p1b, changed, carried);
-    const differences = compareOutput(input, p1b, input.owner1);
+    const differences = compareOutput(input, p1b, input.owner1, true);
     for (const d of differences) {
       if (ownGroupCarries(d.chunk) || (!lost.has(d.chunk) && following.some(f => f.follows(ctx, d)))) continue;
       const why = lost.has(d.chunk) ? undefined : explainO1(ctx, d);
@@ -1016,7 +1016,7 @@ function releasesKeptTarget(input: LossCheckInput, d: LossDiff): boolean {
 
 /** Vergelijk elk paar veld voor veld, en meld de P-stukken zonder tegenhanger. `ownerOut`: de eigen owner history van de
  *  writer in deze uitvoer (de schrijfvelden). */
-function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | undefined): LossDiff[] {
+function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | undefined, written = false): LossDiff[] {
   const { index, cls, fixed } = input;
   const n = index.count;
   const isP = (i: number) => cls.classes[i] === 1;
@@ -1026,7 +1026,17 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
   const outDecode = stepText;
   /** Schrijfvelden (smal): alleen de eigen owner history van de writer, zijn applicatie, en het eigen werkplan en live-schema
    *  (een vast id, geen baseline). */
-  const ownApp = ownerOut === undefined ? -1 : refOf(out.get(ownerOut)?.args[1]);
+  const moved = input.movedOffLiteralHistory;
+  const twinOf = (h: number, twin: number): boolean => {
+    const args = out.get(twin)?.args, source = index.argTokens(h) ?? [];
+    return args !== undefined && out.get(twin)?.type === 'IFCOWNERHISTORY' && args.length === source.length
+      && args.every((arg, k) => k === 1 || k === 6 || arg.trim() === source[k].trim());
+  };
+  const leftHistory = new Map<number, number>();
+  for (const [root, twin] of moved ?? []) leftHistory.set(index.refAt(root, 1), twin);
+  const ownerLine = ownerOut === undefined ? undefined : out.get(ownerOut);
+  const firstTwin = written ? [...(input.movedOffLiteralHistory?.values() ?? [])][0] : undefined;
+  const ownApp = ownerLine ? refOf(ownerLine.args[1]) : firstTwin === undefined ? -1 : refOf(out.get(firstTwin)?.args[1]);
   const saveField = (s: number, o: number, type: string, k2: number): boolean => {
     if (!SAVE_FIELDS[type]?.includes(k2)) return false;
     if (type === 'IFCOWNERHISTORY') return o === ownerOut;
@@ -1155,6 +1165,7 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
     const line = out.get(o);
     const type = index.type(s);
     if (!line) continue;
+    if (leftHistory.has(s) && (written ? o === leftHistory.get(s) && twinOf(s, o) : o === ownerOut)) continue;
     if (line.type !== type) { push({ chunk: s, arg: -1, source: type, out: line.type, whole: 'type' }); continue; }
     const a = index.argTokens(s) ?? [];
     const b = line.args;
@@ -1238,11 +1249,12 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
     const first = (index.argTokens(u) ?? []).map(t => t.trim()).find(t => !isEmpty(t) && !t.startsWith('#') && !t.startsWith('(#')) ?? '';
     diffs.push({ chunk: u, arg: -1, source: first, out: '', whole: 'ontbreekt' });
   }
-  const moved = input.movedOffLiteralHistory;
   const emitted = input.carriedChain?.all;
   const keptInOutput = (h: number) => emitted?.has(h) === true || (h >= 0 && cls.classes[h] !== 1);
-  const left = diffs.filter(d => !(moved && ownerOut !== undefined && d.whole === undefined && d.outArg === 1 && moved.has(d.chunk)
-    && keptInOutput(index.refAt(d.chunk, 1)) && d.source.trim() === `#${index.id(index.refAt(d.chunk, 1))}` && d.out.trim() === `#${ownerOut}`));
+  const left = diffs.filter(d => !(moved && d.whole === undefined && d.outArg === 1 && moved.has(d.chunk)
+    && keptInOutput(index.refAt(d.chunk, 1)) && d.source.trim() === `#${index.id(index.refAt(d.chunk, 1))}`
+    && (written ? d.out.trim() === `#${moved.get(d.chunk)}` && twinOf(index.refAt(d.chunk, 1), moved.get(d.chunk)!)
+      : ownerOut !== undefined && d.out.trim() === `#${ownerOut}`)));
   const repl = input.appReplacement;
   if (repl) {
     const retainedId = `#${index.id(repl.retained)}`;

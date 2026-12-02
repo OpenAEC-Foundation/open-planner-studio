@@ -962,6 +962,128 @@ await check('ronde 7, punt 4: OPS_ProjectSettings aan een taak is geen auteur of
   }
 });
 
+const DRIE_01 = repoint(repoint(withLines(PLANNING_01, TWEE_EXTRA), 63, 9303), 65, 9304);
+const twinArgs = (bytes: Uint8Array, id: number) => /^#\d+=IFCOWNERHISTORY\((.*)\);$/.exec(lineOf(bytes, id) ?? '')?.[1].split(',');
+
+const DRIE_PSET = withLines(text(RENAME_FIXTURE).replace("#5=IFCAPPLICATION(#4,'0.2','Open Planner Studio','OPS');", "#5=IFCAPPLICATION(#4,'0.1','Open Planner Studio','OPS');")
+  .replace(/^(#65=IFCTASK\('[^']*',)#90010,/m, '$1#90053,').replace(/^(#109=IFCCREWRESOURCE\('[^']*',)#90010,/m, '$1#90054,'), [
+  "#90050=IFCPERSON($,'Tweede planner',$,$,$,$,$,$);", "#90051=IFCORGANIZATION($,'Ander bureau',$,$,$);", '#90052=IFCPERSONANDORGANIZATION(#90050,#90051,$);',
+  '#90053=IFCOWNERHISTORY(#90052,#5,$,.MODIFIED.,1793200000,#90052,#5,1793200000);',
+  '#90054=IFCOWNERHISTORY(#3,#5,$,.MODIFIED.,1793300000,#3,#5,1793300000);']);
+
+for (const [label, bron, recorded, kept, flagOff] of [
+  ['modelbestand', DRIE_01, new Map([[63, 9303], [65, 9304], [109, 9282]]), [9281, 9282, 9300, 9301, 9302, 9303, 9304], false],
+  ['planningsbestand, ook met de flag uit', DRIE_PSET, new Map([[63, 6], [65, 90053], [109, 90054]]), [1, 2, 3, 5, 6, 90050, 90051, 90052, 90053, 90054], true],
+] as const) {
+  await check(`ronde 8, punt 1 (${label}): drie stukken op drie verschillende 0.1-histories krijgen elk een eigen verse 0.2-history met de velden van hun eigen history`, async () => {
+    for (const [record, history] of recorded) assert.equal(historyRefOf(encode(bron), record), history, `in de bron hangt #${record} aan #${history}`);
+    const opened = await openInStore(encode(bron));
+    const source = opened.store.getState().ifcSource!;
+    const s = opened.store.getState();
+    s.updateTask(taskId(opened, 'Build masonry walls'), { name: 'Build masonry walls B' });
+    s.updateTask(taskId(opened, 'Install roof structure'), { name: 'Install roof structure B' });
+    s.updateResource(s.resources.find(r => r.name === 'Masonry crew')!.id, { description: 'Crew #123451\nsecond line' });
+    const prepared = await saveLater(opened, PLUS_30_DAGEN);
+    writeIfcPair(`ronde8-drie-histories-${flagOff ? 'pset' : 'model'}`, 'bron', source.bytes, prepared.bytes);
+    const twins = new Map<number, number>();
+    for (const [record, history] of recorded) {
+      const twin = historyRefOf(prepared.bytes, record);
+      assert(![...recorded.values()].includes(twin), `#${record} verlaat de 0.1-history #${history}`);
+      const mine = twinArgs(prepared.bytes, twin)!, theirs = twinArgs(source.bytes, history)!;
+      assert.deepEqual(mine.filter((_, k) => k !== 1 && k !== 6), theirs.filter((_, k) => k !== 1 && k !== 6),
+        `de verse history #${twin} van #${record} draagt gebruiker, status, actie en datums van #${history}`);
+      for (const k of [1, 6]) assert.equal(appVersionOf(prepared.bytes, Number(mine[k].slice(1))), '0.2', `#${twin} noemt in argument ${k} de 0.2-applicatie`);
+      twins.set(record, twin);
+    }
+    assert.equal(new Set(twins.values()).size, 3, 'drie verschillende bron-histories geven drie verschillende verse histories');
+    assert.equal(personNameOf(prepared.bytes, historyFields(prepared.bytes, twins.get(flagOff ? 65 : 63)!).user), 'Tweede planner',
+      'de verse history van het stuk van de tweede planner noemt nog de tweede planner');
+    for (const k of kept) assert.equal(lineOf(prepared.bytes, k), lineOf(source.bytes, k), `#${k} is byte-gelijk aan de bron`);
+    assert(lineBreakFree(prepared.bytes), 'geen rauwe regelovergang binnen een record');
+    assert.deepEqual(mergeProblems(source.bytes, prepared.bytes), []);
+    const read = async (bytes: Uint8Array, foreign: boolean) => {
+      const r = (await openInStore(bytes, 'bron.ifc', { ifcForeignContent: foreign })).store.getState();
+      return [r.tasks.some(x => x.name === 'Build masonry walls B'), r.tasks.some(x => x.name === 'Install roof structure B'),
+        r.resources.find(x => x.name === 'Masonry crew')?.description];
+    };
+    const want = [true, true, 'Crew #123451\nsecond line'];
+    for (const foreign of flagOff ? [true, false] : [true]) assert.deepEqual(await read(prepared.bytes, foreign), want, `na heropenen met de flag ${foreign ? 'aan' : 'uit'} leest alles terug`);
+    const reopened = await openInStore(prepared.bytes);
+    reopened.store.getState().setProject({ description: 'tweede opslag' });
+    const again = await saveLater(reopened, 2 * PLUS_30_DAGEN);
+    assert.deepEqual(mergeProblems(prepared.bytes, again.bytes), []);
+    for (const [record, twin] of twins) {
+      assert.equal(historyRefOf(again.bytes, record), twin, `#${record} houdt na heropenen en opnieuw opslaan zijn eigen history #${twin}`);
+      assert.equal(lineOf(again.bytes, twin), lineOf(prepared.bytes, twin), `#${twin} is na de tweede opslag byte-gelijk`);
+    }
+    for (const k of kept) assert.equal(lineOf(again.bytes, k), lineOf(source.bytes, k), `#${k} staat na de tweede opslag nog byte-gelijk`);
+    for (const foreign of flagOff ? [true, false] : [true]) assert.deepEqual(await read(again.bytes, foreign), want, `na de tweede opslag met de flag ${foreign ? 'aan' : 'uit'} stabiel`);
+    assert.equal((await openInStore(again.bytes)).store.getState().project.description, 'tweede opslag', 'de tweede bewerking leest terug');
+  });
+}
+
+const ANDERE_PARTIJ = ["#90030=IFCPROPERTYSINGLEVALUE('Author',$,IFCTEXT('Andere auteur'),$);",
+  "#90031=IFCPROPERTYSINGLEVALUE('Organization',$,IFCTEXT('Ander bedrijf'),$);",
+  "#90032=IFCPROPERTYSINGLEVALUE('ProjectName',$,IFCTEXT('Andere naam'),$);",
+  "#90033=IFCPROPERTYSINGLEVALUE('ProjectDescription',$,IFCTEXT('Andere omschrijving'),$);"];
+const metInstellingen = (content: string, members: string) => withLines(content.replace(
+  "#183=IFCPROPERTYSET('1rq$5WVd55KZSy8k2ZiFBY',#6,'OPS_ProjectSettings',$,(#175,#176,#177,#178,#179,#180,#181,#182));",
+  `#183=IFCPROPERTYSET('1rq$5WVd55KZSy8k2ZiFBY',#6,'OPS_ProjectSettings',$,(#175,#176,#177,#178,#179,#180,#181,#182,${members}));`),
+  ANDERE_PARTIJ.filter(line => members.split(',').includes(line.slice(0, line.indexOf('=')))));
+
+await check('ronde 8, punt 2: met de flag uit wint Author/Organization in de projectinstellingen alleen bij uitvoer van de merge', async () => {
+  const party = (o: Opened) => [o.store.getState().project.author, o.store.getState().project.company];
+  const huis = text('public/examples/showcase-verbouwing-eengezinswoning.ifc');
+  for (const [label, members, history] of [['auteur en bedrijf', '#90030,#90031', 'NOCHANGE'], ['het blok van vier', '#90030,#90031,#90032,#90033', 'NOCHANGE'],
+    ['het blok van vier met een vastgelegde history', '#90030,#90031,#90032,#90033', 'MODIFIED'],
+    ['het blok van vier met een vreemde pset aan een taak', '#90030,#90031,#90032,#90033', 'VREEMD']] as const) {
+    const basis = history === 'NOCHANGE' ? huis : history === 'MODIFIED'
+      ? SHOWCASE_VASTGELEGD.replace(/^#90006=IFCWALL\(.*\n/m, '').replace(/^#9000[1-5]=.*\n/gm, '')
+      : withLines(huis, SHOWCASE_EXTERNE_PSET.split('\n').filter(line => /^#9000[1-9]=/.test(line)).map(line => line.replace(',(#13),#90008);', ',(#63),#90008);')));
+    const bron = metInstellingen(basis, members);
+    assert.notEqual(bron, withLines(huis, ANDERE_PARTIJ), `${label}: de instellingen zijn aangevuld`);
+    const off = await openInStore(encode(bron), 'bron.ifc', { ifcForeignContent: false });
+    assert.deepEqual(party(off), ['Contractor', 'Van Dijk Construction BV'], `${label}: een gewoon eigen bestand houdt de owner history`);
+    assert.equal(off.store.getState().project.name, 'Refurbishment & Extension of a Family Home', `${label}: en de naam van het IfcProject`);
+    off.store.getState().setProject({ description: 'alleen de omschrijving' });
+    const saved = encode(writeIFC(cloneDomain(off.snapshot(off.store))));
+    assert.equal(personNameOf(saved, historyFields(saved, historyRefOf(saved, 13)).user), 'Contractor', `${label}: Opslaan als schrijft de auteur van de owner history`);
+    const back = await openInStore(saved, 'bron.ifc', { ifcForeignContent: false });
+    assert.deepEqual([...party(back), back.store.getState().project.description], ['Contractor', 'Van Dijk Construction BV', 'alleen de omschrijving'],
+      `${label}: en heropenen met de flag uit leest dat terug`);
+  }
+  const opened = await openInStore(encode(SHOWCASE_EXTERNE_PSET));
+  opened.store.getState().setProject({ author: 'Nieuwe auteur', company: 'Nieuw bedrijf' });
+  const merged = await saveLater(opened, PLUS_30_DAGEN);
+  const off = await openInStore(merged.bytes, 'bron.ifc', { ifcForeignContent: false });
+  assert.deepEqual(party(off), ['Nieuwe auteur', 'Nieuw bedrijf'], 'uitvoer van de merge met een vreemd deel: de instellingen dragen auteur en bedrijf');
+  off.store.getState().setProject({ description: 'na de merge' });
+  const saved = encode(writeIFC(cloneDomain(off.snapshot(off.store))));
+  assert.deepEqual(party(await openInStore(saved, 'bron.ifc', { ifcForeignContent: false })), ['Nieuwe auteur', 'Nieuw bedrijf'], 'en blijven na Opslaan als met de flag uit');
+});
+
+const TAAK_TITEL = ["#90040=IFCPROPERTYSINGLEVALUE('ProjectName',$,IFCTEXT('Alternate task title'),$);",
+  "#90041=IFCPROPERTYSINGLEVALUE('ProjectDescription',$,IFCTEXT('Alternate task description'),$);",
+  "#90042=IFCPROPERTYSET('5kq9VpZ8f4XxE3v$wQ2Lm4',#6,'OPS_ProjectSettings',$,(#90040,#90041));",
+  "#90043=IFCRELDEFINESBYPROPERTIES('6kq9VpZ8f4XxE3v$wQ2Lm5',#6,$,$,(#63),#90042);"];
+
+await check('ronde 8, punt 3: naam en omschrijving uit de instellingen komen alleen uit de set van het project, niet uit een set aan een taak', async () => {
+  const opened = await openInStore(encode(SHOWCASE_EXTERNE_PSET));
+  opened.store.getState().setProject({ name: 'Projectnaam uit de merge', description: 'Omschrijving uit de merge' });
+  const merged = await saveLater(opened, PLUS_30_DAGEN);
+  const bron = encode(withLines(decode(merged.bytes), TAAK_TITEL));
+  const meta = (o: Opened) => [o.store.getState().project.name, o.store.getState().project.description];
+  for (const foreign of [false, true]) {
+    const o = await openInStore(bron, 'bron.ifc', { ifcForeignContent: foreign });
+    assert.deepEqual(meta(o), ['Projectnaam uit de merge', 'Omschrijving uit de merge'], `met de flag ${foreign ? 'aan' : 'uit'}: de set aan taak #63 telt niet`);
+  }
+  const off = await openInStore(bron, 'bron.ifc', { ifcForeignContent: false });
+  off.store.getState().setProject({ description: 'alleen de omschrijving' });
+  const saved = encode(writeIFC(cloneDomain(off.snapshot(off.store))));
+  assert.deepEqual(meta(await openInStore(saved, 'bron.ifc', { ifcForeignContent: false })), ['Projectnaam uit de merge', 'alleen de omschrijving'],
+    'Opslaan als met de flag uit en heropenen houdt de projectnaam');
+});
+
 await check('een verweesde OPS-applicatie in het model wordt niet hergebruikt', async () => {
   const opened = await openInStore(encode(withLines(text('tests/fixtures/ifc-foreign/model-ifc4.ifc'), [
     "#9300=IFCORGANIZATION($,'OpenAEC Foundation',$,$,$);",
