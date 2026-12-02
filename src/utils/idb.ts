@@ -1,11 +1,3 @@
-/**
- * Piepklein rauw-IndexedDB-helpertje. Elke database heeft één object-store met
- * `keyPath: 'id'`. ALLE toegang via de `idb*`-functies zit in try/catch: een IDB-fout (private-mode,
- * quota) geeft daar een stille terugval. Wie fouten wél moet zien (extensieopslag, crashherstel),
- * gebruikt alleen de verbinding: `openDb` / `openDbStores`. Die laatste weigert een geblokkeerde
- * upgrade expliciet; recovery geeft die fout door aan zijn centrale meldingsroute.
- */
-
 const dbPromises = new Map<string, Promise<IDBDatabase>>();
 
 /** De (gecachete) verbinding met `dbName`, met één object-store `storeName` (standaard keyPath
@@ -130,9 +122,9 @@ export function openDbStores(
 }
 
 /** Alle records uit de store. Bij een IDB-fout: lege lijst (stil). */
-export async function idbGetAll<T>(dbName: string, storeName: string, keyPath = 'id'): Promise<T[]> {
+export async function idbGetAll<T>(dbName: string, storeName: string): Promise<T[]> {
   try {
-    const db = await openDb(dbName, storeName, keyPath);
+    const db = await openDb(dbName, storeName);
     return await new Promise<T[]>((resolve, reject) => {
       const tx = db.transaction(storeName, 'readonly');
       const req = tx.objectStore(storeName).getAll();
@@ -165,22 +157,31 @@ export async function idbPut<V extends Record<K, unknown>, K extends string = 'i
   keyPath?: K,
 ): Promise<void> {
   try {
-    const db = await openDb(dbName, storeName, keyPath ?? 'id');
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(storeName, 'readwrite');
-      tx.objectStore(storeName).put(value);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
+    await idbPutOrThrow(dbName, storeName, value, keyPath);
   } catch {
     /* stil falen */
   }
 }
 
+export async function idbPutOrThrow<V extends Record<K, unknown>, K extends string = 'id'>(
+  dbName: string,
+  storeName: string,
+  value: V,
+  keyPath?: K,
+): Promise<void> {
+  const db = await openDb(dbName, storeName, keyPath ?? 'id');
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readwrite');
+    tx.objectStore(storeName).put(value);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
 /** Verwijder een record op id. Faalt stil. */
-export async function idbDelete(dbName: string, storeName: string, id: string, keyPath = 'id'): Promise<void> {
+export async function idbDelete(dbName: string, storeName: string, id: string): Promise<void> {
   try {
-    const db = await openDb(dbName, storeName, keyPath);
+    const db = await openDb(dbName, storeName);
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(storeName, 'readwrite');
       tx.objectStore(storeName).delete(id);

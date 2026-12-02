@@ -3,7 +3,7 @@ import type { CompanyLibrary } from '@/types/library';
 import { createDefaultLibrary } from '@/types/library';
 import { writeTextFileAtomic } from '@/services/fileAccess/atomicWrite';
 import { createSerialQueue } from '@/services/asyncUtil';
-import { idbGet, idbPut } from '@/utils/idb';
+import { idbGet, idbPutOrThrow } from '@/utils/idb';
 
 const LIBRARY_FILE = 'ops-library.json';
 
@@ -23,7 +23,7 @@ async function loadWeb(): Promise<CompanyLibrary | null> {
 }
 
 async function saveWeb(lib: CompanyLibrary): Promise<void> {
-  await idbPut(DB, STORE, { key: RECORD_KEY, value: lib }, KEY_PATH);
+  await idbPutOrThrow(DB, STORE, { key: RECORD_KEY, value: lib }, KEY_PATH);
 }
 
 async function loadTauri(): Promise<CompanyLibrary | null> {
