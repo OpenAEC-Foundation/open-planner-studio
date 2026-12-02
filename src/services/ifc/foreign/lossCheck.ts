@@ -258,6 +258,8 @@ export interface LossCheckInput {
   readonly sourceSlots?: SourceSlots;
 }
 
+type SourceComparisonInput = Pick<LossCheckInput, 'index' | 'cls' | 'fixed' | 'bySource' | 'appReplacement' | 'pristine' | 'sourceSlots'>;
+
 /** Het domein zoals de lezer het uit de bron leest: dezelfde bytes, dezelfde opties en dezelfde ingang als de bytes-route
  *  (`readIFCWithXerReconstruction`, ook voor een compact XER-bronarchief; fixronde 4, BLOKKEERT 3). */
 export function pristineDomain(index: StepIndex, cls: Classification, source: IfcSource): Promise<ImportResult> {
@@ -344,7 +346,7 @@ function alignment(type: string, src: readonly string[], outLength: number): num
  * aan de bron, op de benoemde soorten na (`planRestores` zegt welke slots (b) kan terugzetten). Geeft `edits` terug: de
  * slots die de merge in O1 terugzet.
  */
-export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => void): {
+export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => void, source = prepareLossSource(input)): {
   edits: SlotEdit[];
   output?: { lines: readonly OutLine[]; pairing: Pairing };
 } {
@@ -355,16 +357,11 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
   });
   const edits: SlotEdit[] = [];
   let output: { lines: readonly OutLine[]; pairing: Pairing } | undefined;
-  const p0 = pairOutput(input, input.o0);
-  const rawDifferences = compareOutput(input, p0, input.owner0);
-  const restores = planRestores(input, p0, rawDifferences);
+  const { p0, restores, notCarried, first } = source;
   for (const r of restores) input.restored?.(r);
   // Gedragen (fixronde 1 van #886): een slot is volledig gedragen als de writer op de lezing van de bron (O0) dezelfde
   // waarde teruggeeft als de bron. Zonder (b) is dat zo (O0 is dan gelijk aan de bron); met (b) alleen bij een datum, tijd of duur
   // met dezelfde betekenis in een andere vorm (`sameMeaning`). Wat niet gedragen is, krijgt nooit de waarde van de writer.
-  const pristineTasks = firstById(input.pristine.tasks);
-  const notCarried = new Set(restores.filter(r => !sameMeaning(index, r, p0.out.get(p0.pairedOut.get(r.chunk)![0])!.args[r.outArg], taskTimeMinutesPerDay(input, r.chunk, pristineTasks)))
-    .map(r => `${r.chunk}:${r.outArg}`));
   const carried = (chunk: number, outArg: number) => !notCarried.has(`${chunk}:${outArg}`);
   // De andere toets (PR 12b; onderzoek van 14 november 2026, vraag 2): een eigen groep op projectniveau die het openen niet
   // veranderde (a′, `input.ownGroups`) en die in de bron gedragen is (a: geen stuk ervan had (b) nodig), schrijft de writer
@@ -385,13 +382,6 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
   const following = SECOND_FORMS.filter(f => input.secondFormsUnchanged?.has(f.pset) === true && psets.has(f.pset)
     && !uncarried.has(f.pset) && !restores.some(r => f.restored(index, r)));
   // De kale schrijfronde met (b): moet gelijk zijn aan de bron, op de benoemde soorten na.
-  let first = rawDifferences;
-  if (restores.length > 0) {
-    const o0b = applyEdits(input.o0, restores.map(r => ({
-      id: p0.pairedOut.get(r.chunk)![0], arg: r.outArg, token: mapToken(input, r.token, p0)!, chunk: r.chunk,
-    })));
-    first = compareOutput(input, pairOutput(input, o0b), input.owner0);
-  }
   for (const d of first) { input.collect?.(d); say(d, false); }
   if (first.length === 0) {
     const changed = changedScopes(input.domain, input.pristine, input.opened);
@@ -494,6 +484,24 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
   return { edits, output };
 }
 
+export function prepareLossSource(input: SourceComparisonInput & Pick<LossCheckInput, 'o0' | 'owner0'>) {
+  const { index } = input;
+  const p0 = pairOutput(input, input.o0);
+  const rawDifferences = compareOutput(input, p0, input.owner0);
+  const restores = planRestores(input, p0, rawDifferences);
+  const pristineTasks = firstById(input.pristine.tasks);
+  const notCarried = new Set(restores.filter(r => !sameMeaning(index, r, p0.out.get(p0.pairedOut.get(r.chunk)![0])!.args[r.outArg],
+    taskTimeMinutesPerDay(input, r.chunk, pristineTasks))).map(r => `${r.chunk}:${r.outArg}`));
+  let first = rawDifferences;
+  if (restores.length > 0) {
+    const restored = applyEdits(input.o0, restores.map(r => ({
+      id: p0.pairedOut.get(r.chunk)![0], arg: r.outArg, token: mapToken(input, r.token, p0)!, chunk: r.chunk,
+    })));
+    first = compareOutput(input, pairOutput(input, restored), input.owner0);
+  }
+  return { p0, restores, notCarried, first };
+}
+
 /** De tekst van een melding: stuk, propertynaam, argument, bronwaarde en uitvoer. */
 function describe(index: StepIndex, d: LossDiff, after: boolean): string {
   const when = after ? ' na de bewerking' : '';
@@ -541,7 +549,7 @@ const COPY_TYPES: ReadonlySet<string> = new Set(['IFCOWNERHISTORY', 'IFCPERSONAN
  * schrijft de writer dezelfde properties in dezelfde volgorde. Anders paren ze op de resource (`GUID`), en is een resource
  * die twee keer aan de taak hangt niet eenduidig (fixronde 4, plek 29: `#N` is een volgnummer, geen identiteit).
  */
-function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssignments: (pset: number) => boolean = () => true): Pairing {
+function pairOutput(input: SourceComparisonInput, lines: readonly OutLine[], exactAssignments: (pset: number) => boolean = () => true): Pairing {
   const { index, cls, fixed } = input;
   const n = index.count;
   const isP = (i: number) => cls.classes[i] === 1;
@@ -871,7 +879,7 @@ function onlyParent(index: StepIndex, t: number): number {
  * werktijden en tijdblokken van een feestdag, de properties van een pset), paarde via dat stuk. Dan is het zelf ook niet
  * eenduidig: anders gaat zijn bronwaarde mee naar een andere regel.
  */
-function inheritAmbiguity(input: LossCheckInput, ambiguous: Uint8Array, matched: Uint8Array): void {
+function inheritAmbiguity(input: SourceComparisonInput, ambiguous: Uint8Array, matched: Uint8Array): void {
   const { index, cls } = input;
   const stack: number[] = [];
   for (let s = 0; s < index.count; s++) if (ambiguous[s]) stack.push(s);
@@ -987,9 +995,9 @@ function deletedExceptionItems(input: LossCheckInput, p1: Pairing, changed: Chan
   return out;
 }
 
-const MAPPED_TABLES = new WeakMap<LossCheckInput, ReadonlyMap<number, IfcSlotTable>>();
+const MAPPED_TABLES = new WeakMap<SourceComparisonInput, ReadonlyMap<number, IfcSlotTable>>();
 
-function mappedTables(input: LossCheckInput): ReadonlyMap<number, IfcSlotTable> {
+function mappedTables(input: SourceComparisonInput): ReadonlyMap<number, IfcSlotTable> {
   const known = MAPPED_TABLES.get(input);
   if (known) return known;
   const tables = new Map<number, IfcSlotTable>();
@@ -1017,7 +1025,7 @@ function expectedProcessMembers(input: LossCheckInput, r: number): number[] | un
   return kept;
 }
 
-const carriedTarget = (input: LossCheckInput) => (id: number) => input.cls.classes[input.index.chunkOf(String(id))] === 1;
+const carriedTarget = (input: SourceComparisonInput) => (id: number) => input.cls.classes[input.index.chunkOf(String(id))] === 1;
 
 function releasesKeptTarget(input: LossCheckInput, d: LossDiff): boolean {
   const table = d.whole || d.outArg === undefined ? undefined : mappedTables(input).get(d.chunk);
@@ -1026,7 +1034,7 @@ function releasesKeptTarget(input: LossCheckInput, d: LossDiff): boolean {
 
 /** Vergelijk elk paar veld voor veld, en meld de P-stukken zonder tegenhanger. `ownerOut`: de eigen owner history van de
  *  writer in deze uitvoer (de schrijfvelden). */
-function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | undefined): LossDiff[] {
+function compareOutput(input: SourceComparisonInput, p: Pairing, ownerOut: number | undefined): LossDiff[] {
   const { index, cls, fixed } = input;
   const n = index.count;
   const isP = (i: number) => cls.classes[i] === 1;
@@ -1327,7 +1335,7 @@ function slotKind(type: string, outArg: number, token: string, outToken: string,
  * de bron (de structuur van de writer blijft: de bron voegt alleen toe, zoals een gedeelde eenheid in de projecteenheden).
  * Wat (b) niet terugzet, blijft een verschil in O0: dan weigert de merge.
  */
-function planRestores(input: LossCheckInput, p0: Pairing, diffs: readonly LossDiff[]): SlotRestore[] {
+function planRestores(input: SourceComparisonInput, p0: Pairing, diffs: readonly LossDiff[]): SlotRestore[] {
   if (diffs.length === 0) return [];
   const { index } = input;
   const restores: SlotRestore[] = [];
@@ -1370,7 +1378,7 @@ function planRestores(input: LossCheckInput, p0: Pairing, diffs: readonly LossDi
 }
 
 /** Het bronstuk achter uitvoer-id `r`: een tegenhanger, of een stuk dat niet P is (dat heeft in de uitvoer zijn eigen id). */
-function sourceChunkOf(input: LossCheckInput, r: number, p: Pairing): number | undefined {
+function sourceChunkOf(input: SourceComparisonInput, r: number, p: Pairing): number | undefined {
   const c = p.sourceOf.get(r);
   if (c !== undefined) return c;
   const own = input.index.chunkOf(String(r));
@@ -1379,7 +1387,7 @@ function sourceChunkOf(input: LossCheckInput, r: number, p: Pairing): number | u
 
 /** Het brontoken met elke verwijzing naar een P-stuk vervangen door zijn tegenhanger in `p` (een stuk dat niet P is, houdt
  *  zijn id). `undefined` als een P-stuk geen tegenhanger heeft, of geen eenduidige (BLOKKEERT 5). */
-function mapToken(input: LossCheckInput, token: string, p: Pairing): string | undefined {
+function mapToken(input: SourceComparisonInput, token: string, p: Pairing): string | undefined {
   let ok = true;
   const out = replaceRefsOutsideText(token, id => {
     const c = input.index.chunkOf(String(id));
@@ -1989,7 +1997,7 @@ function jsonText(token: string, decode: (quoted: string) => string): string | u
  *  `withOpenedColors`), maar alleen als het lezen niets weggooide: de brontekst moet precies de vorm hebben die de
  *  writer van haar lezing maakt (`asciiJson(JSON.stringify(…))`: geen dubbele sleutel, geen andere opmaak of volgorde).
  *  Anders `undefined`. */
-function taskTypesWithOpenedColors(input: LossCheckInput, token: string, decode: (quoted: string) => string): unknown {
+function taskTypesWithOpenedColors(input: SourceComparisonInput, token: string, decode: (quoted: string) => string): unknown {
   const text = jsonText(token, decode);
   if (text === undefined) return undefined;
   let value: unknown;
@@ -2327,7 +2335,7 @@ function plannerReplacedDate(ctx: O1Context, r: SlotRestore): boolean {
 }
 
 /** Minuten per dag van de bron-taak van dit slot; gedeelde slots moeten dezelfde maat hebben. */
-function taskTimeMinutesPerDay(input: LossCheckInput, chunk: number, pristineTasks: ReadonlyMap<string, Task>): number | undefined {
+function taskTimeMinutesPerDay(input: SourceComparisonInput, chunk: number, pristineTasks: ReadonlyMap<string, Task>): number | undefined {
   const { index, pristine } = input;
   if (index.type(chunk) !== 'IFCTASKTIME') return undefined;
   const values = new Set<number>();

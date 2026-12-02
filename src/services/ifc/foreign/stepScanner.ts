@@ -241,7 +241,9 @@ export class StepIndex {
 
   argCount(i: number): number { return this.#rawArgs(i)?.length ?? 0; }
 
-  cachePlanningArgs(classes: Uint8Array): void { this.#planningArgs = { classes, tokens: [] }; }
+  cachePlanningArgs(classes: Uint8Array): void {
+    if (this.#planningArgs?.classes !== classes) this.#planningArgs = { classes, tokens: [] };
+  }
 
   argTokens(i: number): string[] | undefined {
     const args = this.#rawArgs(i);

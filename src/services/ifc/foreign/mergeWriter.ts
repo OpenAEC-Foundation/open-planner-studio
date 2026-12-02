@@ -47,7 +47,7 @@ import { classify, REGISTER_PSET_NAMES, type Classification } from './classify';
 import { DURATION_SLOT_LABEL, durationForm } from './durationForms';
 import { assumedRowGuid, orphanRowsWithoutId, sourceFormProblems, sourceFormWhereUnchanged, withOrphanRowGuids } from './sourceForm';
 import {
-  changedScopes, dateTimeTexts, decimalKey, slotFieldChanged, slotHasFields, durationTexts, LAG_VALUE_FIELDS, lossCheck, parseOutLine, partialDateTime, preserveAuxiliaryIdentities, pristineDomain, pristineFromScan, refsOutsideText, taskField,
+  changedScopes, dateTimeTexts, decimalKey, slotFieldChanged, slotHasFields, durationTexts, LAG_VALUE_FIELDS, lossCheck, parseOutLine, partialDateTime, prepareLossSource, preserveAuxiliaryIdentities, pristineDomain, pristineFromScan, refsOutsideText, taskField,
   taskTimeSlotFields, type LossCheckInput, type LossDiff, type OutLine, type SlotEdit,
 } from './lossCheck';
 import { elementLinksByTask, scanElementLinks } from './elementLinks';
@@ -69,6 +69,7 @@ import type { VerifiedOpenMergeIndex } from './ifcBytesRoute';
 import type { DayMeasureDurationKey } from '../dayMeasureIo';
 import { planningCanon, planningDifference, sameWrittenPlanning } from './planningCanon';
 import { planningIdentities, planningIdentityInput } from './planningIdentity';
+import { sameWriteValue } from './mergeEditIntent';
 import { sameValue } from '@/utils/sameValue';
 import { freeze } from 'immer';
 import { openMergePlanning } from '@/state/ifcMergePlanning';
@@ -443,6 +444,35 @@ export interface MergeWriteOptions {
   readonly verifiedRename?: (prepared: PreparedIfcWrite, index: StepIndex, classification: Classification) => void;
 }
 
+interface PreparedGuardedSource {
+  readonly sha256: string;
+  readonly opened: WriteIFCInput;
+  readonly stepIds: IfcSource['stepIds'];
+  readonly calendarId: string;
+  readonly ids: MergeIdPlan;
+  readonly plan: WriterMergeIds;
+  readonly scan: ForeignScanResult;
+  readonly pristine: ImportResult;
+  readonly projection: {
+    readonly lines: readonly OwnLine[];
+    readonly writerLines?: readonly OutLine[];
+    readonly raw: ReadonlyMap<number, WrittenPiece>;
+    readonly owner?: number;
+    readonly idMap: ReadonlyMap<string, number>;
+    readonly literalCalendarIds: readonly string[];
+    readonly sourceDayLagIds?: ReadonlySet<string>;
+    readonly chosen: readonly Pick<SlotEdit, 'id' | 'arg' | 'token'>[];
+  };
+  readonly groups: ReturnType<typeof openedOwnGroups>;
+  readonly loss: ReturnType<typeof prepareLossSource>;
+}
+
+const preparedGuardedSources = new WeakMap<StepIndex, PreparedGuardedSource>();
+
+function stableSourceClock(input: WriteIFCInput): boolean {
+  return !!input.project.startDate && (input.baselines ?? []).every(baseline => !!baseline.createdAt);
+}
+
 export async function prepareMergeBaseline(source: IfcSource, verified: VerifiedOpenMergeIndex): Promise<MergeBaseline> {
   if (!source.foreign || !source.opened || source.sha256 !== verified.sha256 || source.schemaName !== verified.schemaName
     || await precomputeSha256(source.bytes) !== verified.sha256) {
@@ -511,6 +541,12 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   const inD = cls.selection.inD;
   const sid = (chunk: number) => Number(index.id(chunk));
   const label = (chunk: number) => `${index.type(chunk)} #${index.id(chunk)}`;
+  const opened = source.opened;
+  const cacheable = sourceScan && !probe && opened && stableSourceClock(opened) && !opened.xerSourceArchive
+    && !source.detached && !source.sourceSlots?.size && !source.unusedKeys?.length;
+  const previous = cacheable ? preparedGuardedSources.get(index) : undefined;
+  const preparedSource = previous?.sha256 === source.sha256 && previous.calendarId === input.calendar.id
+    && sameWriteValue(previous.stepIds, source.stepIds) && sameWriteValue(previous.opened, opened) ? previous : undefined;
 
   // ── 1. Wat de bron zelf al uitsluit ──
   const sourceSlots = source.sourceSlots;
@@ -534,9 +570,9 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       }
     });
   }
-  const ids = mergeIdPlan(index, cls, source.stepIds, input.calendar.id, source.bytes);
+  const ids = preparedSource?.ids ?? mergeIdPlan(index, cls, source.stepIds, input.calendar.id, source.bytes);
   const { keep, bySource, reserved, baselineHeads, projects } = ids;
-  const plan: WriterMergeIds = {
+  const plan: WriterMergeIds = preparedSource?.plan ?? {
     ...ids.plan, unusedAssignmentKeys: unusedKeysForWriter(source, index),
     foreignAssignmentKeyNames: foreignAssignmentKeyNamesForWriter(source, index),
   };
@@ -963,8 +999,8 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   }
   // Het domein zoals de lezer het uit de bron las (O0 hieronder), al vóór O1: de writer vergelijkt de taken ermee
   // (`sourceTaskTimes`, `sourceDayLagIds`, `sourceBandCalendarIds`).
-  const scan = verified?.scan ?? foreignScanFrom(index, cls, source.bytes);
-  const pristine = await pristineFromScan(scan, source.bytes, (source.opened ?? input).project);
+  const scan = preparedSource?.scan ?? verified?.scan ?? foreignScanFrom(index, cls, source.bytes);
+  const pristine = preparedSource?.pristine ?? await pristineFromScan(scan, source.bytes, (opened ?? input).project);
   // De GlobalId van een weesrij zoals de lezer hem in de bron aannam (PR 12e, was knownbug 1702): de writer houdt hem, in O0
   // en O1 (`buildLines`), in de andere toets (`openedOwnGroups`) en in de verwachting van (c) (`OwnOutputCheck.sourceRowGuid`).
   const rowGuid = assumedRowGuid(pristine);
@@ -972,7 +1008,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   // de lezing van de bron (#886). Wat alleen het openen veranderde, schrijft de merge in de vorm van de bron
   // (`sourceForm.ts`); de verliesbewaking blijft met de bron vergelijken.
   // O0: het domein zoals de lezer het uit de bron las (de verliesbewaking hieronder).
-  const built0 = buildLines(pristine, () => {}, NOTHING_GONE, departuresOf(index, inD, undefined));
+  const built0 = preparedSource?.projection ?? buildLines(pristine, () => {}, NOTHING_GONE, departuresOf(index, inD, undefined));
   if (IFC_MERGE_COMPARISON && baseline) {
     const assignmentKeys = new Map(pristine.assignments.map(({ id, taskId, resourceId }, ordinal) => {
       const key: string = `_asgn_${taskId}_${id}`;
@@ -1071,6 +1107,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   // ── 8. De verliesbewaking (`lossCheck.ts`): O0, het domein zoals de lezer het uit de bron las, moet elk P-stuk van de
   // bron veld voor veld teruggeven; O1 mag daar alleen van afwijken waar het domein veranderde. ──
   const o0 = built0.lines.filter(l => !l.drop);
+  const groups = preparedSource?.groups ?? (opened ? openedOwnGroups(index, cls, plan, pristine, opened, source.stepIds, writtenAt, built0.writerLines) : undefined);
   const lossInput: LossCheckInput = {
     index, cls, fixed: fixedIds, bySource, o0, o1: lines.filter(l => !l.drop), pristine, domain, opened: source.opened,
     ...(ids.appDuplicate ? { appReplacement: ids.appDuplicate } : {}),
@@ -1081,9 +1118,18 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     // planner (niet `domain`, waarin de bronvorm al staat).
     ...(source.opened ? { plannerChanged } : {}),
     // De andere toets (PR 12b) alleen met wat de app na het openen liet zien: zonder kan (a′) niet getoetst worden.
-    ...(source.opened ? openedOwnGroups(index, cls, plan, pristine, source.opened, source.stepIds, writtenAt, built0.writerLines) : {}),
+    ...groups,
   };
-  const { edits, output: checkedLines } = lossCheck(lossInput, f => caseAt(f.kind, f.chunk, f.detail, f.diff));
+  const lossSource = preparedSource?.loss ?? prepareLossSource(lossInput);
+  if (!preparedSource && cacheable && groups && stableSourceClock(pristine)) {
+    const projection = {
+      lines: built0.lines, writerLines: built0.writerLines, raw: built0.raw, owner: built0.owner, idMap: built0.idMap,
+      literalCalendarIds: built0.literalCalendarIds, sourceDayLagIds: built0.sourceDayLagIds, chosen: built0.chosen,
+    };
+    preparedGuardedSources.set(index, { sha256: source.sha256, opened, stepIds: source.stepIds, calendarId: input.calendar.id,
+      ids, plan, scan, pristine, projection, groups, loss: lossSource });
+  }
+  const { edits, output: checkedLines } = lossCheck(lossInput, f => caseAt(f.kind, f.chunk, f.detail, f.diff), lossSource);
   // Waar (b) een bronwaarde terugzette, schrijft de writer het slot niet uit het domein. (c) toetst zo'n slot apart (de regel
   // en de bronwaarde), en de rest van de groep gewoon; is het slot niet eenduidig aan te wijzen, dan slaat (c) de hele groep
   // over (`restoredOwnSlots`, op O1 vóór de bewerkingen). Een verwijzing naar een stuk dat de writer niet schrijft (het

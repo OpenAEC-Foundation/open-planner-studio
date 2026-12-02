@@ -8,6 +8,7 @@ import { InProcessWorker } from './inProcessSaveWorker';
 import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
 import type { RenameIndex } from '@/services/ifc/foreign/mergeTaskNameVerification';
 import type { StepIndex } from '@/services/ifc/foreign/stepScanner';
+import type { Classification } from '@/services/ifc/foreign/classify';
 
 const reseed = installDeterminism();
 const { createAppStoreContext, buildWriteIFCInput } = await loadStore();
@@ -19,6 +20,7 @@ const { expandSummaryRelations } = await import('@/engine/scheduler/expandSummar
 const { applyCpmResult } = await import('@/engine/scheduler/applyCpmResult');
 const { createIfcSaveWorker } = await import('@/services/ifc/saveWorker/ifcSaveWorker');
 const { readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
+const { scanForeignToOpen } = await import('@/services/ifc/foreign/foreignScan');
 const { mergeIdPlan, prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
 const { replaceRefsOutsideText } = await import('@/services/ifc/foreign/lossCheck');
 const { taskSaveIntent, describeIfcEdits } = await import('@/services/ifc/foreign/mergeEditIntent');
@@ -46,6 +48,19 @@ const rows = planning.slice(planning.indexOf('DATA;\n') + 6, planning.lastIndexO
   .filter(row => !row.startsWith('#' + planningProject + '='))
   .map(row => replaceRefsOutsideText(row, id => '#' + (id === planningProject ? modelProject : offset + id)));
 const bytes = new TextEncoder().encode(prefix + rows.join('\r\n') + '\r\n' + model.slice(model.lastIndexOf('ENDSEC;')));
+
+function tellendeOpeningsscan(source: IfcSource) {
+  const { bytes } = source;
+  let scanned: { bytes: Uint8Array; index: StepIndex; classification: Classification } | undefined;
+  let hits = 0;
+  scanForeignToOpen(bytes, false, (index, classification) => {
+    const application = index.application.bind(index);
+    index.application = chunk => { hits++; return application(chunk); };
+    scanned = { bytes, index, classification };
+  });
+  assert.ok(scanned);
+  return { scan: scanned, hits: () => hits };
+}
 
 for (const action of ['duur en F5', 'verplaatsen', 'toevoegen', 'relatievertraging'] as const) {
   reseed(804);
@@ -75,6 +90,28 @@ for (const action of ['duur en F5', 'verplaatsen', 'toevoegen', 'relatievertragi
     const edited = buildWriteIFCInput(store.getState(), 'merge');
     assert.equal(taskSaveIntent(source.opened!, edited)?.kind, expected, JSON.stringify(describeIfcEdits(source.opened!, edited).map(edit => edit.path).slice(0, 15)));
     const guarded = await prepareIfcWrite(edited, source);
+    if (action === 'duur en F5') {
+      const { scan, hits } = tellendeOpeningsscan(source);
+      await prepareIfcWrite(source.opened!, source, undefined, undefined, { sourceScan: scan, checkRename: true, prepareRenameBaseline: true });
+      const again = structuredClone({ ...source, bytes: undefined });
+      const inputAfterOpening = { ...again, bytes: source.bytes };
+      const cold = tellendeOpeningsscan(inputAfterOpening);
+      const BeforeDate = Date, writtenAt = Date.now() + 2000;
+      class LaterDate extends BeforeDate {
+        constructor(...args: unknown[]) {
+          if (args.length) super(...args as [number]); else super(writtenAt);
+        }
+        static now() { return writtenAt; }
+      }
+      globalThis.Date = LaterDate as DateConstructor;
+      try {
+        const before = hits();
+        const warmed = await prepareIfcWrite(edited, inputAfterOpening, undefined, undefined, { sourceScan: scan, checkRename: true });
+        const coldWrite = await prepareIfcWrite(edited, inputAfterOpening, undefined, undefined, { sourceScan: cold.scan, checkRename: true });
+        assert.deepEqual(warmed.bytes, coldWrite.bytes, 'Hergebruik van O0 verandert de latere schrijfklok of bytes niet');
+        assert.ok(hits() - before < cold.hits(), `De bewaarde O0 slaat het bron-idplan over (${hits() - before} tegenover ${cold.hits()})`);
+      } finally { globalThis.Date = BeforeDate; }
+    }
     const fast = await worker.compute({ kind: 'merge', input: edited, source, checkRename: true }, undefined, before.activeDocumentId);
     assert.equal(fast.prepared?.source.renameProof?.checked, expected, action);
     const saved = fast.prepared!.bytes;

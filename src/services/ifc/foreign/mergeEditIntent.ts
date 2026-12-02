@@ -443,7 +443,7 @@ function sameFields(before: object, after: object, omit?: ReadonlySet<string>): 
   return left.length === right.length && left.every((key, index) => key === right[index] && sameWriteValue(a[key], b[key]));
 }
 
-function sameWriteValue(a: unknown, b: unknown): boolean {
+export function sameWriteValue(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
   if (Array.isArray(a) && Array.isArray(b)) {
     return a.length === b.length && a.every((value, i) => has(b, i) && sameWriteValue(value, b[i]))
