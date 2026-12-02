@@ -102,16 +102,22 @@
 }
 
 .task-grid-column-header[data-grid-sorted="true"] {
-  padding-right: 26px;
+  padding-right: 16px;
   container: task-grid-sorted-header / inline-size;
 }
 
-@container task-grid-sorted-header (max-width: 2.2em) {
-  .task-grid-column-header .task-grid-column-label {
-    display: none;
-  }
+.task-grid-column-header[data-grid-sorted="true"] .task-grid-remove-column {
+  right: 1px;
+  width: 14px;
+}
 
+@container task-grid-sorted-header (max-width: 2.2em) {
   .task-grid-column-header .task-grid-column-sort {
+    margin-inline-start: 0;
+  }
+}
+
+.task-grid-column-sort {
     margin-inline-start: 0;
   }
 

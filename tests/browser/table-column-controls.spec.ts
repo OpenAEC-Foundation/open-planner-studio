@@ -259,6 +259,21 @@ test('kolomkop: verplaatsen, verbreden, passend maken, vastzetten en verwijderen
   await durationHeader.locator('.task-grid-column-label').click();
   await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().view.sort)).toEqual([]);
 
+  const floatHeader = header(page, surface, 'task.time.totalFloat');
+  expect(await widthOf(page, surface, 'task.time.totalFloat')).toBe(50);
+  await floatHeader.click({ position: { x: 6, y: 10 } });
+  await expect(floatHeader).toHaveAttribute('aria-sort', 'ascending');
+  const floatLabel = floatHeader.locator('.task-grid-column-label');
+  await expect(floatLabel).toBeVisible();
+  expect((await floatLabel.boundingBox())!.width).toBeGreaterThan(8);
+  await floatHeader.locator('.task-grid-column-sort').hover();
+  const floatArrowBox = (await floatHeader.locator('.task-grid-column-sort').boundingBox())!;
+  const floatRemoveBox = (await floatHeader.locator('.task-grid-remove-column').boundingBox())!;
+  expect(floatArrowBox.x + floatArrowBox.width).toBeLessThanOrEqual(floatRemoveBox.x);
+  await floatLabel.click();
+  await floatLabel.click();
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().view.sort)).toEqual([]);
+
   const nameHandle = nameHeader.locator('.task-grid-resize-handle');
   const nameHandleBox = (await nameHandle.boundingBox())!;
   await page.mouse.move(nameHandleBox.x + nameHandleBox.width / 2, nameHandleBox.y + nameHandleBox.height / 2);
@@ -271,6 +286,7 @@ test('kolomkop: verplaatsen, verbreden, passend maken, vastzetten en verwijderen
   await header(page, surface, 'task.time.start').click({ modifiers: ['Shift'] });
   const nameArrow = nameHeader.locator('.task-grid-column-sort');
   await expect(nameArrow).toHaveText(/1$/);
+  await expect(nameHeader.locator('.task-grid-column-label')).toBeAttached();
   await nameArrow.hover();
   const nameRemove = nameHeader.locator('.task-grid-remove-column');
   await expect(nameRemove).toBeVisible();
