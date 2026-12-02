@@ -10,6 +10,7 @@ import { renameIndex, renameSourceIndex, type RenameIndex } from './mergeTaskNam
 import type { Classification } from './classify';
 import { replaceRefsOutsideText } from './lossCheck';
 import { IFC_BUILDING_MODEL_TYPES } from '../ifcBuildingModelTypes';
+import { matchesOwnedPlanningStamp, stampedOwnedBlock } from './ownedPlanningStamp';
 
 const decode = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const auxiliaryGuid = /^(#\d+=IFC(?:PROPERTYSET|RELDEFINESBYPROPERTIES)\(')[0-3][0-9A-Za-z_$]{21}(',)/;
@@ -156,11 +157,30 @@ export function nativeRenameIndex(source: IfcSource, scanned?: StepIndex, known?
 
 export function verifyNormalizedOwnedProjection(source: IfcSource, index: StepIndex, classification: Classification,
   idPlan: () => WriterMergeIds): RenameIndex | undefined {
+  return source.renameProof?.checked === 'full' ? projectMatchingOwnedRows(source, index, classification, idPlan) : undefined;
+}
+
+export async function verifyStampedOwnedProjection(source: IfcSource, index: StepIndex, classification: Classification,
+  idPlan: () => WriterMergeIds): Promise<RenameIndex | undefined> {
+  const block = stampedOwnedBlock(index, classification.classes);
+  if (!block || index.danglingRefCount || classification.foreignOrigin.length || !await matchesOwnedPlanningStamp(source.bytes, block)) return undefined;
+  const first = classification.classes.indexOf(1), last = classification.classes.lastIndexOf(1);
+  const separator = new TextEncoder().encode(source.lineEnding);
+  for (let part = first; part <= last; part++) {
+    const start = index.start(part);
+    if (index.entityStart(part) !== start + separator.length || separator.some((byte, at) => byte !== source.bytes[start + at])) return undefined;
+  }
+  const projected = projectMatchingOwnedRows(source, index, classification, idPlan);
+  return projected?.taskStructure?.independentPrefix ? projected : undefined;
+}
+
+function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classification: Classification,
+  idPlan: () => WriterMergeIds): RenameIndex | undefined {
   const { opened, classes, lineEnding } = source;
   const { selection } = classification;
   if (!opened?.project.startDate || opened.xerSourceArchive || opened.recordedSourceFormat || opened.withheldTaskTimeFields
     || source.detached || source.sourceSlots?.size || source.unusedKeys?.length || source.foreignMembers.length
-    || source.renameProof?.checked !== 'full' || selection.liveSchedules.length !== 1 || hasSharedGlobalIds(opened.ifcGlobalIds)) return undefined;
+    || selection.liveSchedules.length !== 1 || hasSharedGlobalIds(opened.ifcGlobalIds)) return undefined;
   const first = classes.indexOf(1);
   if (first < 0) return undefined;
   let foreignAt = first;

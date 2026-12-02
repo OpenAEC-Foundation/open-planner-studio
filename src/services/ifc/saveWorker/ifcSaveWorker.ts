@@ -146,7 +146,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   const queue = createSerialQueue();
   const readyRenames = new WeakMap<IfcSource, { readonly document: string; readonly generation: number }>();
   let openedScans = new WeakMap<Uint8Array, { readonly id: number; readonly generation: number }>();
-  let preparingRename: { document: string; source: IfcSource; transport?: SaveTransport } | undefined;
+  let preparingRename: { document: string; source: IfcSource; transport?: SaveTransport; full?: true; saveWaiting?: true } | undefined;
   let preparations: WeakMap<IfcSource, CachedPreparation> | undefined;
   let preparationTransports: Set<SaveTransport> | undefined;
 
@@ -272,7 +272,10 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     const earlyEdit = !stop?.aborted && job.kind === 'merge' && job.checkRename && job.source.opened
       && preparingRename?.document === document && preparingRename?.source === job.source
       ? taskSaveIntent(job.source.opened, job.input) : undefined;
-    if (!stop?.aborted && preparingRename && !earlyEdit) stopRenamePreparation();
+    if (!stop?.aborted && preparingRename) {
+      if (!earlyEdit || preparingRename.full) stopRenamePreparation();
+      else preparingRename.saveWaiting = true;
+    }
     return queue.run(async () => {
       if (disposed) throw disposedError();
       if (stop?.aborted) throw stop.reason;
@@ -419,9 +422,19 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
         let ready: boolean | typeof MIRROR_MISSING = MIRROR_MISSING;
         if (opening?.generation === generation) {
           const { bytes: _bytes, ...metadata } = source;
-          ready = await t.ask({ prepareRename: { document, source: metadata, opening: opening.id } }, answer, sizes);
+          const prepare = { document, source: metadata, opening: opening.id };
+          if (source.buildingModel) {
+            ready = await t.ask({ prepareRename: { ...prepare, onlyWritten: true } }, answer, sizes);
+            if (ready === false && !pending.saveWaiting) {
+              pending.full = true;
+              ready = await t.ask({ prepareRename: prepare }, answer, sizes);
+            }
+          } else ready = await t.ask({ prepareRename: prepare }, answer, sizes);
         }
-        if (ready === MIRROR_MISSING) ready = await t.ask({ prepareRename: { document, source } }, answer, sizes);
+        if (ready === MIRROR_MISSING && !pending.saveWaiting) {
+          if (source.buildingModel) pending.full = true;
+          ready = await t.ask({ prepareRename: { document, source } }, answer, sizes);
+        }
         if (ready === MIRROR_MISSING) return false;
         if (ready) readyRenames.set(source, { document, generation });
         return ready;

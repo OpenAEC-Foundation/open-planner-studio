@@ -9,6 +9,7 @@ import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
 import type { RenameIndex } from '@/services/ifc/foreign/mergeTaskNameVerification';
 import type { StepIndex } from '@/services/ifc/foreign/stepScanner';
 import type { Classification } from '@/services/ifc/foreign/classify';
+import type { IfcSaveWorkerRequest } from '@/services/ifc/saveWorker/ifcSaveProtocol';
 
 const reseed = installDeterminism();
 const { createAppStoreContext, buildWriteIFCInput } = await loadStore();
@@ -19,6 +20,7 @@ const { solveOptionsFor } = await import('@/engine/scheduler/solveInput');
 const { expandSummaryRelations } = await import('@/engine/scheduler/expandSummaryRelations');
 const { applyCpmResult } = await import('@/engine/scheduler/applyCpmResult');
 const { createIfcSaveWorker } = await import('@/services/ifc/saveWorker/ifcSaveWorker');
+const { handleIfcSaveRequest, WorkerMirrors } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
 const { readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
 const { scanForeignToOpen } = await import('@/services/ifc/foreign/foreignScan');
 const { mergeIdPlan, prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
@@ -61,6 +63,71 @@ function tellendeOpeningsscan(source: IfcSource) {
   assert.ok(scanned);
   return { scan: scanned, hits: () => hits };
 }
+
+const proofLine = /\/\*OPS-PLANNING-PROOF ([A-Za-z0-9._-]+) ([0-9a-f]{64})( [0-9a-f ]+)\*\/\r\n(?=END-ISO-10303-21;)/;
+const changeProof = (file: Uint8Array, replace: (whole: string, version: string, digest: string, other: string) => string) => {
+  const text = new TextDecoder().decode(file);
+  assert.match(text, proofLine);
+  return new TextEncoder().encode(text.replace(proofLine, replace));
+};
+
+async function checkOpeningProof(file: Uint8Array, viaStamp: boolean) {
+  const port = new InProcessWorker();
+  const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => port });
+  try {
+    const { store } = createAppStoreContext({ ifcSaveCompute: worker.compute, scanIfcForSave: worker.scanIfcForSave });
+    store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
+    await store.getState().openOpenedFile({ name: 'model-na-opslag.ifc', content: '', bytes: file, ref: null });
+    const state = store.getState(), source = state.ifcSource!;
+    assert.ok(await worker.prepareRename!(state.activeDocumentId, source));
+    const cached = port.mirrors.get(state.activeDocumentId)?.rename;
+    assert.equal(cached?.fromOpen, !viaStamp, viaStamp ? 'Geldige stempel bewijst de gelezen bytes' : 'Oude of gewijzigde stempel vereist de volledige heropening');
+    if (!viaStamp) return;
+    const task = state.tasks.find(value => value.id === 'bm-leaf-0')!;
+    state.updateTask(task.id, { name: task.name + ' aangepast' });
+    const input = buildWriteIFCInput(store.getState(), 'merge');
+    const result = await worker.compute({ kind: 'merge', input, source, checkRename: true }, undefined, state.activeDocumentId);
+    assert.equal(result.prepared?.source.renameProof?.checked, 'rename', 'De eerste bewerking na heropenen gebruikt het bronbewijs');
+    const saved = result.prepared!.bytes;
+    assert.equal(new TextDecoder().decode(saved.subarray(0, Buffer.byteLength(prefix))), prefix);
+    assert.match(new TextDecoder().decode(saved), proofLine);
+    const back = await readIfcBytes(saved);
+    assert.equal(back.tasks.find(value => value.id === task.id)?.name, task.name + ' aangepast');
+  } finally { worker.dispose(); }
+}
+
+let enteringFull!: () => void;
+const askedForFull = new Promise<void>(resolve => { enteringFull = resolve; });
+class WaitingForFullProof extends InProcessWorker {
+  override postMessage(message: unknown, options?: StructuredSerializeOptions | Transferable[]) {
+    const request = message as IfcSaveWorkerRequest;
+    if ('prepareRename' in request && !request.prepareRename.onlyWritten) { enteringFull(); return; }
+    super.postMessage(message, options);
+  }
+}
+const pendingPort = new WaitingForFullProof();
+let initialPort = true;
+const earlyWorker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => {
+  if (!initialPort) return new InProcessWorker();
+  initialPort = false;
+  return pendingPort;
+} });
+try {
+  const { store } = createAppStoreContext({ ifcSaveCompute: earlyWorker.compute, scanIfcForSave: earlyWorker.scanIfcForSave });
+  store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
+  await store.getState().openOpenedFile({ name: 'model-zonder-stempel.ifc', content: '', bytes, ref: null });
+  const state = store.getState(), source = state.ifcSource!;
+  const ready = earlyWorker.prepareRename!(state.activeDocumentId, source);
+  await askedForFull;
+  const task = state.tasks.find(value => value.id === 'bm-leaf-0')!;
+  state.updateTask(task.id, { name: task.name + ' vroeg' });
+  const input = buildWriteIFCInput(store.getState(), 'merge');
+  const result = await earlyWorker.compute({ kind: 'merge', input, source, checkRename: true }, undefined, state.activeDocumentId);
+  assert.ok(pendingPort.terminated, 'Opslag wacht niet op de volledige openingsvoorbereiding');
+  assert.equal(await ready, false);
+  assert.equal(result.prepared?.source.renameProof?.checked, 'full');
+  assert.equal((await readIfcBytes(result.prepared!.bytes)).tasks.find(value => value.id === task.id)?.name, task.name + ' vroeg');
+} finally { earlyWorker.dispose(); }
 
 for (const action of ['duur en F5', 'verplaatsen', 'toevoegen', 'relatievertraging'] as const) {
   reseed(804);
@@ -115,7 +182,7 @@ for (const action of ['duur en F5', 'verplaatsen', 'toevoegen', 'relatievertragi
     const fast = await worker.compute({ kind: 'merge', input: edited, source, checkRename: true }, undefined, before.activeDocumentId);
     assert.equal(fast.prepared?.source.renameProof?.checked, expected, action);
     const saved = fast.prepared!.bytes;
-    assert.deepEqual(mergeProblems(bytes, saved), [], action);
+    assert.deepEqual(mergeProblems(bytes, changeProof(saved, () => '')), [], action);
     assert.equal(new TextDecoder().decode(saved.subarray(0, Buffer.byteLength(prefix))), prefix, action);
     const reopened = await readIfcBytes(saved), oracle = await readIfcBytes(guarded.bytes);
     assert.deepEqual(reopened.tasks, oracle.tasks, action);
@@ -147,6 +214,18 @@ for (const action of ['duur en F5', 'verplaatsen', 'toevoegen', 'relatievertragi
         if (failed) throw failed;
         assert.equal(result, 'replaced');
       } finally { unregister(); }
+    }
+    if (action === 'duur en F5') {
+      const { response } = await handleIfcSaveRequest({ id: 1, job: { kind: 'merge', input: edited, source, checkRename: true,
+        document: 'volledig-model' } }, new WorkerMirrors());
+      assert.ok('result' in response && response.result.kind === 'merge');
+      const written = response.result.prepared;
+      assert.equal(written.source.renameProof?.checked, 'full');
+      assert.deepEqual(mergeProblems(bytes, changeProof(written.bytes, () => '')), []);
+      await checkOpeningProof(written.bytes, true);
+      await checkOpeningProof(changeProof(written.bytes, (whole, _version, digest) => whole.replace(digest,
+        (digest[0] === '0' ? '1' : '0') + digest.slice(1))), false);
+      await checkOpeningProof(changeProof(written.bytes, (whole, version) => whole.replace(version, 'andere-writer')), false);
     }
     if (action === 'toevoegen') {
       const verified: { candidate?: { source: IfcSource; index: StepIndex; certified: RenameIndex } } = {};
