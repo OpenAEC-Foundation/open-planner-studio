@@ -193,10 +193,10 @@ export function saveNewBytesToRef(ref: FileRef, bytes: Uint8Array, refuseBeforeP
 }
 
 export function saveToRef(
-  ref: FileRef, data: FileData, refuseBeforePlace?: RefuseBeforePlace | null, writeGranted = false,
+  ref: FileRef, data: FileData, refuseBeforePlace?: RefuseBeforePlace | null, writeGranted = false, stampOut?: StampOut | null,
 ): Promise<boolean> {
   if (ref.kind === 'site') return Promise.resolve(false);
-  return isTauri() ? saveToRefTauri(ref, data, refuseBeforePlace) : saveToRefWeb(ref, data, refuseBeforePlace, writeGranted);
+  return isTauri() ? saveToRefTauri(ref, data, refuseBeforePlace, stampOut) : saveToRefWeb(ref, data, refuseBeforePlace, writeGranted, stampOut);
 }
 
 export function canWriteToRefWithoutPrompt(ref: FileRef): Promise<boolean> {
@@ -204,9 +204,11 @@ export function canWriteToRefWithoutPrompt(ref: FileRef): Promise<boolean> {
   return isTauri() ? Promise.resolve(ref.kind === 'path') : canWriteToRefWithoutPromptWeb(ref);
 }
 
-export function saveToRefWithoutPrompt(ref: FileRef, data: FileData, refuseBeforePlace?: RefuseBeforePlace | null): Promise<boolean> {
+export function saveToRefWithoutPrompt(
+  ref: FileRef, data: FileData, refuseBeforePlace?: RefuseBeforePlace | null, stampOut?: StampOut | null,
+): Promise<boolean> {
   if (ref.kind === 'site') return Promise.resolve(false);
-  return isTauri() ? saveToRefTauri(ref, data, refuseBeforePlace) : saveToRefWithoutPromptWeb(ref, data, refuseBeforePlace);
+  return isTauri() ? saveToRefTauri(ref, data, refuseBeforePlace, stampOut) : saveToRefWithoutPromptWeb(ref, data, refuseBeforePlace, stampOut);
 }
 
 export function readFromRef(ref: FileRef): Promise<string | null> {

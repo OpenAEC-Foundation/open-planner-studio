@@ -77,6 +77,19 @@ const sameSizeOtherContent = (data: Uint8Array): Uint8Array => {
 
 const handleFiles = new Map<string, Uint8Array>();
 const handleReads = new Map<string, number>();
+const writtenAt = new WeakMap<Uint8Array, number>();
+let handleClock = 0;
+const lastModifiedOf = (data: Uint8Array): number => {
+  let at = writtenAt.get(data);
+  if (at === undefined) writtenAt.set(data, at = ++handleClock);
+  return at;
+};
+const countRead = (name: string) => { handleReads.set(name, (handleReads.get(name) ?? 0) + 1); };
+class CountedFile extends File {
+  override arrayBuffer() { countRead(this.name); return super.arrayBuffer(); }
+  override text() { countRead(this.name); return super.text(); }
+  override stream() { countRead(this.name); return super.stream(); }
+}
 let onSameEntry: (() => void) | null = null;
 class FakeHandle {
   readonly kind = 'file';
@@ -90,10 +103,9 @@ class FakeHandle {
   async queryPermission() { return 'granted'; }
   async requestPermission() { return 'granted'; }
   async getFile() {
-    handleReads.set(this.name, (handleReads.get(this.name) ?? 0) + 1);
     const data = handleFiles.get(this.name);
     if (!data) throw new DOMException('weg', 'NotFoundError');
-    return new File([new Uint8Array(data).buffer], this.name);
+    return new CountedFile([new Uint8Array(data).buffer], this.name, { lastModified: lastModifiedOf(data) });
   }
   async createWritable() {
     const name = this.name, parts: Uint8Array[] = [];
@@ -732,7 +744,7 @@ const wallOfSameSize = (data: Uint8Array): Uint8Array => {
   return changed;
 };
 
-await check('2203 A: staat op het eigen pad of de eigen handle de versie die het tabblad zelf schreef, dan lezen Ctrl+S en de ronde het doel één keer', async () => {
+await check('2203 A: staat op het eigen pad of de eigen handle de versie die het tabblad zelf schreef, dan lezen Ctrl+S en de ronde het doel niet: de stempel van het geschreven bestand volstaat', async () => {
   const ipc = desktop(), path = fileAt('eigen-versie.ifc', plainBytes());
   try {
     const { store } = await openAt({ kind: 'path', path }, plainBytes());
@@ -744,7 +756,7 @@ await check('2203 A: staat op het eigen pad of de eigen handle de versie die het
       const saved = edit(store);
       if (route === 'Ctrl+S') assert.equal(await ctrlS(store), true);
       else await autoSave(store).flush();
-      assert.equal(ipc.bytesRead() - read, size, `${route}: precies één lezing van het doel`);
+      assert.equal(ipc.bytesRead() - read, 0, `${route}: geen lezing van het doel (${size} bytes)`);
       assert(holds(path, saved), route);
       assert.equal(origin(store), 'written', route);
     }
@@ -755,11 +767,12 @@ await check('2203 A: staat op het eigen pad of de eigen handle de versie die het
   edit(store);
   assert.equal(await ctrlS(store), true);
   for (const route of ['Ctrl+S', 'Automatisch opslaan'] as const) {
+    await new Promise(resolve => setTimeout(resolve, 0));
     const reads = handleReads.get(handle.name) ?? 0;
     const saved = edit(store);
     if (route === 'Ctrl+S') assert.equal(await ctrlS(store), true);
     else await autoSave(store).flush();
-    assert.equal((handleReads.get(handle.name) ?? 0) - reads, 1, `${route}: één getFile op de eigen handle`);
+    assert.equal((handleReads.get(handle.name) ?? 0) - reads, 0, `${route}: geen lezing van de eigen handle`);
     assert(new TextDecoder().decode(handleFiles.get(handle.name)!).includes(`'${saved}'`), route);
   }
   assert.deepEqual(errors(store), []);
@@ -863,6 +876,7 @@ await check('2203 D: is de zelf geschreven versie vervangen door een even groot 
   edit(store);
   assert.equal(await ctrlS(store), true);
   assert.equal(origin(store), 'written');
+  await new Promise(resolve => setTimeout(resolve, 0));
   const wall = wallOfSameSize(handleFiles.get(handle.name)!);
   handleFiles.set(handle.name, wall);
   for (const action of ['Ctrl+S', 'Automatisch opslaan'] as const) {

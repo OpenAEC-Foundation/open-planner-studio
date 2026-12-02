@@ -11,7 +11,7 @@ import { askSiteSave } from '@/services/fileAccess/siteDialogs';
 import { refusalNotice } from '@/state/refusalNotice';
 import { ifcForeignContentEnabled, ifcxEnabled } from '@/utils/featureFlags';
 import { versionGuarded } from '../../versionGuard';
-import { plainTargetAt, siteStamp } from '@/services/fileAccess/fileStamps';
+import { fingerprintPlaced, plainTargetAt, siteStamp, type StampOut } from '@/services/fileAccess/fileStamps';
 import {
   IFC_FOREIGN_NEW_TARGET_ONLY_NOTICE, IFC_FOREIGN_REPLACE_BLOCKED_NOTICE, IFC_FOREIGN_REPLACE_NOT_RECORDED_NOTICE, IFC_FOREIGN_TARGET_CHANGED_NOTICE,
   IFC_FOREIGN_TARGET_GONE_NOTICE, IFC_FOREIGN_TARGET_OPEN_IN_TAB_NOTICE, IFC_FOREIGN_TARGET_SAVE_NOTICE, IFC_UNREADABLE_TARGET_SAVE_NOTICE,
@@ -673,12 +673,14 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           if (refuseChangedDocumentWrite(state, write)) return false;
           const last = lastWriteCheck(state, write);
           const hashing = bomData ? bomHashing ?? writtenFingerprint(state.ui.featureFlags, format, write, bomData) : writtenFingerprint(state.ui.featureFlags, format, write);
+          const placed: StampOut | null = hashing ? { placed: null } : null;
           const saved = write.prepared
             ? await saveNewBytesToRef(ref, write.prepared.bytes, last.refuse)
-            : await saveToRef(ref, bomData ?? writerData(write), last.refuse, ref.kind === 'handle');
+            : await saveToRef(ref, bomData ?? writerData(write), last.refuse, ref.kind === 'handle', placed);
           if (last.refused()) return false;
           if (saved) {
             const fingerprint = hashing instanceof Promise ? await hashing : hashing;
+            fingerprintPlaced(fingerprint, placed);
             return commitSavedDocument(snapshotContent(state), state, undefined, write.prepared, false, fingerprint,
               ref.kind === 'site' ? undefined : localTargetName(ref));
           }

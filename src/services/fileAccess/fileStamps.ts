@@ -19,6 +19,7 @@ export type StampedTarget =
 
 export interface StampOut {
   placed: FileStamp | null;
+  later?: Promise<FileStamp | null>;
 }
 
 interface StampedVersion {
@@ -95,6 +96,12 @@ export function fingerprintOfRead(fingerprint: TargetFingerprint | null, bytes: 
 
 export function fingerprintSeenOn(fingerprint: TargetFingerprint, stamp: FileStamp | null): void {
   if (stamp && stamp.size === fingerprint.byteLength) fingerprintStamps.set(fingerprint, stamp);
+}
+
+export function fingerprintPlaced(fingerprint: TargetFingerprint | null, out: StampOut | null): void {
+  if (!fingerprint || !out) return;
+  if (out.placed) fingerprintSeenOn(fingerprint, out.placed);
+  else void out.later?.then(stamp => fingerprintSeenOn(fingerprint, stamp));
 }
 
 export function fingerprintStillOn(fingerprint: TargetFingerprint, stamp: FileStamp | null): boolean {

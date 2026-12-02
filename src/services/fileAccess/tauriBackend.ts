@@ -12,7 +12,7 @@ import { compareKnownTarget } from './knownTargetContent';
 import type { TargetFingerprint } from '@/state/documentContract';
 import type { RemnantEvent } from './ownFileReplace';
 import { whenProjectFileWritesIdle } from './writeCoordinator';
-import { fingerprintSeenOn, fingerprintStillOn, openStarted, pathReadStarted, pathStamp, type FileStamp } from './fileStamps';
+import { fingerprintSeenOn, fingerprintStillOn, openStarted, pathReadStarted, pathStamp, type FileStamp, type StampOut } from './fileStamps';
 
 export async function fileIdentityFsTauri(): Promise<FileIdentityFs> {
   const { stat } = await import('@tauri-apps/plugin-fs');
@@ -203,9 +203,11 @@ export async function saveDataToPathTauri(savedPath: string, data: FileData, opt
   return { ref: { kind: 'path', path: savedPath }, name: basename(savedPath) };
 }
 
-export async function saveToRefTauri(ref: FileRef, data: FileData, refuseBeforePlace?: RefuseBeforePlace | null): Promise<boolean> {
+export async function saveToRefTauri(
+  ref: FileRef, data: FileData, refuseBeforePlace?: RefuseBeforePlace | null, stampOut?: StampOut | null,
+): Promise<boolean> {
   if (ref.kind !== 'path') return false;
-  return writeUserFileTauri(ref.path, data, refuseBeforePlace);
+  return writeUserFileTauri(ref.path, data, refuseBeforePlace, stampOut);
 }
 
 export async function saveNewBytesDialogTauri(

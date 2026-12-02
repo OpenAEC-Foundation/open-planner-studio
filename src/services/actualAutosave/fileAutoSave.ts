@@ -31,6 +31,7 @@ import {
   isManualProjectFileWriteQueued, runAutoSaveTickWrite, runYieldingProjectFileWrite, trackAutoSaveWithQuestion, type YieldingTurn,
 } from '@/services/fileAccess/writeCoordinator';
 import { pendingReplaceFor, tauriReplaceRecords } from '@/services/fileAccess/replaceRecords';
+import { fingerprintPlaced, type StampOut } from '@/services/fileAccess/fileStamps';
 import { tightAnchorsIfSaved } from '@/state/dependentCandidates';
 import { changedKnownTarget, contentLeftToKnownTarget, guardedKnownTarget, stillWrittenKnownTarget, verifiedKnownTarget, type KnownTargetState } from '@/state/knownTargetGuard';
 import {
@@ -516,8 +517,9 @@ export function createFileAutoSaveController(deps: {
       if (contentReplaced()) return 'stale';
       const hashing = bomData ? bomHashing ?? writtenFingerprint(ui.featureFlags, format, output, bomData) : writtenFingerprint(ui.featureFlags, format, output);
       let written: Awaited<ReturnType<typeof saveToRefWithoutPrompt>>;
+      const placed: StampOut | null = hashing ? { placed: null } : null;
       try {
-        written = await saveToRefWithoutPrompt(candidate.ref!, bomData ?? output.bytes ?? output.content, contentReplaced);
+        written = await saveToRefWithoutPrompt(candidate.ref!, bomData ?? output.bytes ?? output.content, contentReplaced, placed);
       } catch (error) {
         if (candidate.ref?.kind === 'path') getState().forgetKnownTargetFingerprint(candidate.id);
         throw error;
@@ -525,6 +527,7 @@ export function createFileAutoSaveController(deps: {
       if (replaced) return 'stale';
       if (!written) return false;
       const fingerprint = hashing instanceof Promise ? await hashing : hashing;
+      fingerprintPlaced(fingerprint, placed);
       // Binnen dezelfde schrijfbeurt vastleggen, zoals Ctrl+S: dirty alleen weg als precies deze versie nog actueel is.
       getState().markAutoSaveVersionSaved(document, current, undefined, fingerprint);
       return true;
