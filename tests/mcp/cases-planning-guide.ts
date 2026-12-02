@@ -283,7 +283,7 @@ test('de echte bestanden in public/ bestaan, en de tool levert precies die', asy
   assert(!/(docs|examples):\/\//.test(data.guide), 'agentgids bevat een helpviewer-link');
   for (const s of data.skills as { name: string; text: string }[]) {
     const file = readFileSync(join(PUBLIC, 'skills', s.name, 'SKILL.md'), 'utf8');
-    assert(file.startsWith(`---\nname: "${s.name}"\n`), `skill ${s.name}: het bestand heeft de frontmatter (om te installeren)`);
+    assertEq(checkSkillFrontmatter(file, s.name, `bestand van ${s.name}`), [], `skill ${s.name}: geldige frontmatter`);
     assertEq(file, readFileSync(join(ROOT, '.claude', 'skills', s.name, 'SKILL.md'), 'utf8'), `skill ${s.name}: public = .claude-kopie`);
     assertEq(s.text, file, `skill ${s.name} = public-bestand, het volle bestand (installatiepart)`);
     const installUrl = SKILL_INSTALL_HINT.split(' ')[1].replace('<name>', s.name);
@@ -350,8 +350,10 @@ test('poort 9: ook de naam is expliciet YAML-tekst', () => {
   for (const scalar of ['null', 'true', '123', '2026-11-12']) {
     assert(checkSkillFrontmatter(`---\nname: ${scalar}\ndescription: "d"\n---\n`, scalar, 'x')
       .some(d => d.includes('name moet tekst tussen aanhalingstekens')), `ongequote name geweigerd: ${scalar}`);
-    assertEq(checkSkillFrontmatter(`---\nname: "${scalar}"\ndescription: "d"\n---\n`, scalar, 'x'), [],
-      `gequote name blijft tekst: ${scalar}`);
+    for (const quote of ["'", '"']) {
+      assertEq(checkSkillFrontmatter(`---\nname: ${quote}${scalar}${quote}\ndescription: "d"\n---\n`, scalar, 'x'), [],
+        `gequote name blijft tekst: ${quote}${scalar}${quote}`);
+    }
   }
 });
 
