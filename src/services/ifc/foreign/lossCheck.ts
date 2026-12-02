@@ -105,7 +105,7 @@ import { knownLayout, relationRoles, schemaArgsOf, slotTableNamed, slotTableOf, 
 import { IFC_TO_RESOURCE_TYPE } from '../ifcConstants';
 import { stepTextIsValid } from '../stepText';
 import { stepText, unquoteStepToken } from '../stepLexical';
-import { hasOwnOrigin, REGISTER_PSET_NAMES, type Classification } from './classify';
+import { hasOwnOrigin, isStandaloneTaskIdentity, REGISTER_PSET_NAMES, type Classification } from './classify';
 import { durationForm, type DurationSlot } from './durationForms';
 import { parseIfcDuration } from '../isoDuration';
 import { taskMinutesPerDay } from '../dayMeasureIo';
@@ -813,7 +813,8 @@ export function preserveAuxiliaryIdentities(input: LossCheckInput, lines: readon
     ids.set(oldId, Number(index.id(s)));
     const line = paired.out.get(oldId)!;
     const args = index.argTokens(s);
-    if (hasOwnOrigin(index, s) && args && args.length >= 5 && isRootLine(line) && isRootLine({ args })) {
+    if (args && args.length >= 5 && isRootLine(line) && isRootLine({ args })
+      && (hasOwnOrigin(index, s) || isStandaloneTaskIdentity(index, s))) {
       guids.set(oldId, args[0]);
     }
   }
@@ -1035,7 +1036,7 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
   // uitzondering blijft ook nodig voor ongepaarde/dubbelzinnige hulpregels en de veilige
   // terugval naar de kale uitvoer; de behoudstap en de uitvoercontrole volgen hierna.
   const ownAuxGuid = (s: number): boolean => {
-    if (!isP(s) || fixed.has(sid(s)) || !hasOwnOrigin(index, s)) return false;
+    if (!isP(s) || fixed.has(sid(s)) || !(hasOwnOrigin(index, s) || isStandaloneTaskIdentity(index, s))) return false;
     for (let k = index.inStart(s); k < index.inEnd(s); k++) {
       const from = index.inSource(k);
       if (from >= 0 && !isP(from)) return false;
@@ -1169,6 +1170,8 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
       if (saveField(s, o, type, k2) || writersSlot(s, k2, b.length, at)) continue;
       const bt = b[k2].trim();
       if (k2 === 0 && isGuidToken(at) && isGuidToken(bt) && isRootLine(line) && ownAuxGuid(s)) continue;
+      if (k2 === 1 && at === '$' && ownerOut !== undefined && refOf(bt) === ownerOut
+        && isStandaloneTaskIdentity(index, s)) continue;
       const ok = type === 'IFCPROPERTYSET' && k2 === 4 ? sameMembers(s, at, bt)
         : isIdListSlot(index, s, type, k2) ? sameIdList(s, at, bt)
         : isTaskTypesSlot(s, type, k2) ? sameTaskTypes(s, at, bt)

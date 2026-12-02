@@ -1,5 +1,5 @@
 import { readRecoverySourceCopy } from '@/services/recovery/recoverySourceCopies';
-import { readIfcFromText } from '@/services/formatRegistry';
+import { readIFCWithXerReconstruction } from '@/services/ifc/ifcReadWithXer';
 import { fileIdentityFs, readBytesFromRef, saveTargetRef } from '@/services/fileAccess';
 import { loadRecents } from '@/services/fileAccess/recentFiles';
 import { findIfcxModel } from '@/services/ifc/ifcxModelSession';
@@ -84,21 +84,27 @@ export async function readRecoveryDocument(
   document: LoadedRecoveryDoc, archives: ReadonlyMap<string, Uint8Array>, enabled: boolean, labels?: ImportLabels,
 ): Promise<RecoveryDocInput> {
   const ifcxIdentities = !!document.ifcx?.references;
+  const bytes = enabled ? new TextEncoder().encode(document.ifc) : null;
+  const readBytes = bytes && (await import('@/services/ifc/foreign/ifcBytesRoute')).readIfcBytes;
+  const resolveXerArchiveReference = (sha: string) => archives.get(sha);
+  const readSnapshot = (repairPlanning: boolean) => readBytes && bytes
+    ? readBytes(bytes, labels, { resolveXerArchiveReference, repairPlanning })
+    : readIFCWithXerReconstruction(document.ifc, labels, { resolveXerArchiveReference, repairPlanning });
   const rows = (enabled || ifcxIdentities) && document.snapshotIdentities !== undefined
-    ? await recoveryIdentitiesForSnapshot(document.ifc, document.snapshotIdentities) : null;
-  const options = { ifcBytes: enabled, resolveXerArchiveReference: (sha: string) => archives.get(sha) };
+    ? await recoveryIdentitiesForSnapshot(document.ifc, document.snapshotIdentities, bytes ? await precomputeSha256(bytes) : undefined)
+    : null;
   const meta = {
     id: document.id, filePath: document.filePath, siteFileId: document.siteFileId ?? null,
     siteFileVersion: document.siteFileVersion ?? null, foreignSource: document.foreignSource ?? null,
     isDirty: document.isDirty, datesAsRecorded: document.datesAsRecorded, ...ifcxMetaFields(document),
   };
   const stepRows = ifcxIdentities ? null : rows;
-  const historical = stepRows && await readIfcFromText(document.ifc, labels, { ...options, repairPlanning: false });
+  const historical = stepRows && await readSnapshot(false);
   const proved = historical && stepRows && rewritesSnapshot(
     recoveryInputFromParsed(withRecoveryIdentities(historical, stepRows), meta), document.ifc, stepRows,
   );
   const preserveTaskGlobalIds = proved ? sharedTaskGlobalIds(stepRows) : undefined;
-  const read = await readIfcFromText(document.ifc, labels, options);
+  const read = await readSnapshot(true);
   const accepted = ifcxIdentities || proved ? rows : null;
   let snapshot = recoveryInputFromParsed(accepted ? withRecoveryIdentities(read, accepted, ifcxIdentities) : read, meta);
   if (document.ifcx?.references) {

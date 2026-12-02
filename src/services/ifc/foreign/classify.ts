@@ -18,7 +18,7 @@
  * P-stuk, V = de rest.
  */
 import type { StepIndex } from './stepScanner';
-import { ACTIVITY_CODE_ID_SUFFIX, OWN_PSET_PROPERTY_NAMES, OWN_TEMPLATE_NAMES, PER_TASK_PSETS, PSET, isXerArchiveChunkName } from '../ifcPsets';
+import { ACTIVITY_CODE_ID_SUFFIX, OWN_PSET_PROPERTY_NAMES, OWN_TEMPLATE_NAMES, PER_TASK_PSETS, PROP, PSET, isXerArchiveChunkName } from '../ifcPsets';
 import { IFC_TO_RESOURCE_TYPE } from '../ifcConstants';
 import { isBaselineWorkControl } from '../ifcWorkControlSlots';
 import { ifcDateTime, WRITER_ENTITY_TYPES } from '../ifcWriter';
@@ -113,6 +113,20 @@ export function hasOwnOrigin(index: StepIndex, i: number): boolean {
   if (oh < 0 || index.type(oh) !== 'IFCOWNERHISTORY') return false;
   const app = index.refAt(oh, 1);
   return app >= 0 && index.application(app)?.identifier === 'OPS';
+}
+
+export function isStandaloneTaskIdentity(index: StepIndex, i: number): boolean {
+  const type = index.type(i);
+  if (type !== 'IFCPROPERTYSET' && type !== 'IFCRELDEFINESBYPROPERTIES') return false;
+  const pset = type === 'IFCPROPERTYSET' ? i : index.refAt(i, 5);
+  if (pset < 0 || index.type(pset) !== 'IFCPROPERTYSET' || index.name(pset) !== PSET.TaskIdentity
+    || index.argTokens(pset)?.[1]?.trim() !== '$') return false;
+  const members = targetsAt(index, pset, 4);
+  if (members.length !== 1 || index.type(members[0]) !== 'IFCPROPERTYSINGLEVALUE'
+    || index.name(members[0]) !== PROP.TaskIdentity.InternalTaskId) return false;
+  if (i === pset) return true;
+  const tasks = targetsAt(index, i, 4);
+  return index.argTokens(i)?.[1]?.trim() === '$' && tasks.length === 1 && index.type(tasks[0]) === 'IFCTASK';
 }
 
 /** Is dit werkschema een baseline? Op het slot `PredefinedType` (`workControlSlots`), zoals de lezer. */
@@ -430,11 +444,8 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
   const extStarts: number[] = [];
   for (let i = 0; i < n; i++) {
     if (!inD[i] && !inR[i]) continue;
-    if (!hasOwnOrigin(index, i)) {
+    if (!hasOwnOrigin(index, i) && !(inR[i] && isStandaloneTaskIdentity(index, i))) {
       const oh = index.refAt(i, 1);
-      const independentTaskIdentity = oh < 0 && inR[i] && index.type(i) === 'IFCRELDEFINESBYPROPERTIES'
-        && index.name(index.refAt(i, 5)) === PSET.TaskIdentity && index.argTokens(i)?.[1]?.trim() === '$';
-      if (independentTaskIdentity) continue;
       foreignOrigin.push(i);
       if (oh >= 0) extStarts.push(oh);
     }
