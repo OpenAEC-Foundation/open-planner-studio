@@ -13,6 +13,7 @@ import { preservesTaskNameRanges, stepSlotRewrite, writeTaskNameRanges, type Ste
 import { referenceTargetCheck } from './mergeValidation';
 import { isKnownRootType, StepIndex, stepIndexData, type StepIndexData } from './stepScanner';
 import { restampCopiedPlanning } from './ownedPlanningStamp';
+import type { MixedPlanningProof } from './mixedPlanningProof';
 
 const decode = new TextDecoder('utf-8', { fatal: true });
 
@@ -38,6 +39,8 @@ export interface RenameIndex {
   readonly clockReferences: ReadonlySet<number>;
   readonly recoveryPlan?: RecoveryPlanRanges;
   readonly requiresWholePlanningProjection?: true;
+  readonly mixedPlanning?: MixedPlanningProof;
+  readonly mixedStoredInput?: WriteIFCInput;
   readonly legacySourceForms?: { readonly retainedSchedules?: ReadonlySet<number> };
   readonly taskSpans?: readonly ReturnType<typeof ifcTaskSpan>[];
   readonly taskProperties?: ReadonlyMap<string, IfcTaskProperties>;

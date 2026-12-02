@@ -80,6 +80,66 @@ function patchArg(src: string, match: RegExp, k: number, value: string): string 
   return src.replace(line, `${parts[1]}(${args.join(',')});`);
 }
 
+{
+  const { handleIfcSaveRequest, WorkerMirrors } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
+  const { carriesPlanningStamp } = await import('@/services/ifc/foreign/ownedPlanningStamp');
+  const vendor = patchArg(patchArg(walled(`${OLD}/v2026.43.0-halve-dag-10-villa-wassenaar.ifc`),
+    /^#\d+=IFCTASK\(/, 1, '#90005'), /^#\d+=IFCTASK\(/, 8, "'Vreemde werkmethode'");
+  const fixture = 'tests/fixtures/ifc-foreign/council/r5-prop.ifc';
+  for (const [label, raw, protectedRecord, token] of [
+    ['vreemd slot', vendor, REVIT_WALL[4], "'Vreemde werkmethode'"],
+    ['vreemd pset-lid', readText(fixture), "#67=IFCPROPERTYSINGLEVALUE('AndereToolVeld',$,IFCLABEL('x'),$);", "'AndereToolVeld'"],
+  ] as const) {
+    const opened = await openForeign(latin1(raw));
+    const source = opened.ifcSource!;
+    const first = cloneDomain(opened);
+    first.tasks[first.tasks.length - 1].name += ' eerste opslag';
+    const { response } = await handleIfcSaveRequest({ id: 1, job: { kind: 'merge', document: label,
+      source, input: { ...first, writeMode: 'merge' }, checkRename: true } }, new WorkerMirrors());
+    const written = 'result' in response && response.result.kind === 'merge' ? response.result.prepared : undefined;
+    ok(`${label}: bewaakte uitvoer houdt de bronbijdrage en draagt een stempel`,
+      !!written && carriesPlanningStamp(written.bytes) && text(written.bytes).includes(protectedRecord) && text(written.bytes).includes(token));
+    if (!written) continue;
+    const reopened = await openForeign(written.bytes);
+    const reloaded = reopened.ifcSource!;
+    const prepare = async (input: typeof reloaded) => {
+      const mirrors = new WorkerMirrors();
+      await handleIfcSaveRequest({ id: 2, scanOpen: input.bytes }, mirrors);
+      const { response } = await handleIfcSaveRequest({ id: 3, prepareRename: { document: label, source: input,
+        opening: 2, onlyWritten: true } }, mirrors);
+      return { mirrors, ready: 'renameReady' in response && response.renameReady };
+    };
+    const { mirrors, ready } = await prepare(reloaded);
+    ok(`${label}: stempel herstelt het bewijs van gemengd eigendom`, ready);
+    const second = cloneDomain(reopened);
+    const target = label === 'vreemd slot'
+      ? second.tasks.find(task => {
+        const id = reloaded.stepIds[ifcObjectSeed('task', task.id)];
+        return reloaded.sourceSlots?.get(id)?.slots.get('workMethod') === token;
+      })
+      : second.tasks.at(-1);
+    if (!target) throw new Error(`${label}: geen taak voor de tweede opslag`);
+    target.name += ' tweede opslag';
+    const { response: next } = await handleIfcSaveRequest({ id: 4, planning: {
+      document: label, sha256: reloaded.sha256, schemaName: reloaded.schemaName, input: { ...second, writeMode: 'merge' },
+    } }, mirrors);
+    const candidate = 'result' in next && next.result.kind === 'merge' ? next.result.prepared : undefined;
+    ok(`${label}: bewezen tweede opslag houdt het vreemde stuk en token bytegelijk`,
+      !!candidate && text(candidate.bytes).includes(protectedRecord) && text(candidate.bytes).includes(token));
+    if (candidate) {
+      const result = await openForeign(candidate.bytes);
+      ok(`${label}: de bewezen bewerking komt terug`,
+        result.tasks.some(task => task.id === target.id && task.name === target.name) && (await prepare(result.ifcSource!)).ready);
+    }
+    const editedStamp = text(written.bytes).replace(/(\/\*OPS-PLANNING-PROOF [^\r\n]* )([0-9a-f]{64})(\*\/)/,
+      (_all, head: string, hash: string, tail: string) => head + (hash[0] === '0' ? '1' : '0') + hash.slice(1) + tail);
+    if (editedStamp !== text(written.bytes)) {
+      const tampered = await openForeign(latin1(editedStamp));
+      ok(`${label}: gestempelde eigendomskaart moet overeenkomen`, !(await prepare(tampered.ifcSource!)).ready);
+    }
+  }
+}
+
 /** Heropenen geeft de planning die de planner zag (`shownAfterOpen`): per taak `time`, per relatie de lag, per resource
  *  de naam, per toewijzing de eenheden. */
 function sameAs(d: Opened, back: Opened): string | undefined {

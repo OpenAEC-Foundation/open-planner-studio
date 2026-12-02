@@ -120,7 +120,7 @@ function ownNameInOutput(source: StepIndex, sourceClasses: Classification, index
     const parent = source.inSource(k);
     if (source.type(parent) === 'IFCPROPERTYSET' && source.inArg(k) === 4 && psetOwners(source, parent).length !== 1) return false;
   }
-  const expected = bindings(source, source.id(chunk));
+  const expected = foreignMemberBindings(source, source.id(chunk));
   if (expected.size === 0) return false;
   const shown = replacements(index, classes, name);
   return [...expected].every(([key, count]) => (shown.get(key) ?? 0) >= count);
@@ -195,7 +195,7 @@ function changeListProblems(source: StepIndex, sourceClasses: Classification, so
   return problems;
 }
 
-function bindings(index: StepIndex, memberId: string): Map<string, number> {
+export function foreignMemberBindings(index: StepIndex, memberId: string): Map<string, number> {
   const result = new Map<string, number>(), member = index.chunkOf(memberId);
   if (member < 0) return result;
   for (let k = index.inStart(member); k < index.inEnd(member); k++) {
@@ -503,7 +503,7 @@ export function validateMergeOutput(source: StepIndex, sourceClasses: Classifica
     checksFor(source, sourceClasses, options.planning))) problems.push(problem);
   for (const member of sourceClasses.foreignMembers) {
     if (listed.get(member)?.kind === 'vervallen') continue;
-    const id = source.id(member), expected = bindings(source, id), shown = bindings(index, id);
+    const id = source.id(member), expected = foreignMemberBindings(source, id), shown = foreignMemberBindings(index, id);
     for (const key of [...expected.keys()]) if (gone.has(Number(JSON.parse(key)[0]))) expected.delete(key);
     if (expected.size !== shown.size || [...expected].some(([key, count]) => shown.get(key) !== count)) {
       problems.push(`vreemd lid #${id} hangt niet meer aan hetzelfde object en dezelfde psetnaam`);

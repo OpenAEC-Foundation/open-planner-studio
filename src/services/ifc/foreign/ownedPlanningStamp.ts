@@ -1,13 +1,14 @@
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { OPS_APP_VERSION } from '../ifcPsets';
 import type { PreparedIfcWrite } from './ifcSource';
+import type { MixedPlanningProof } from './mixedPlanningProof';
 import type { RenameIndex } from './mergeTaskNameVerification';
 import type { StepIndex } from './stepScanner';
 
 const VERSION = `${typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'test'}-${OPS_APP_VERSION}-1`;
 const TAG = 'OPS-PLANNING-PROOF';
 const terminal = /END-ISO-10303-21;[\t\r\n ]*$/i;
-const stamp = /\/\*OPS-PLANNING-PROOF ([A-Za-z0-9._-]+) ([0-9a-f]{64}) ([0-9a-f]{64}) ([0-9a-f]{64}) ([0-9a-f]{64})\*\/\r?\n$/;
+const stamp = /\/\*OPS-PLANNING-PROOF ([A-Za-z0-9._-]+) ([0-9a-f]{64}) ([0-9a-f]{64}) ([0-9a-f]{64}) ([0-9a-f]{64})(?: ([0-9a-f]{64}))?\*\/\r?\n$/;
 const decode = new TextDecoder();
 const encode = new TextEncoder();
 
@@ -18,7 +19,8 @@ interface OwnedBlock {
 }
 
 type StampDigests = readonly [owned: string, prefix: string, suffix: string, footer: string];
-const checkedStamps = new WeakMap<Uint8Array, { readonly block: OwnedBlock; readonly digests: StampDigests; readonly text: string }>();
+const checkedStamps = new WeakMap<Uint8Array, { readonly block: OwnedBlock; readonly digests: StampDigests; readonly text: string;
+  readonly mixed?: string }>();
 
 export const hasCheckedPlanningStamp = (bytes: Uint8Array): boolean => checkedStamps.has(bytes);
 export const carriesPlanningStamp = (bytes: Uint8Array): boolean => decode.decode(bytes.subarray(-1024)).includes(`/*${TAG} `);
@@ -60,8 +62,23 @@ export async function matchesOwnedPlanningStamp(bytes: Uint8Array, block: OwnedB
   if (!mark?.claim || mark.claim[1] !== VERSION) return false;
   const digests = await blockDigests(bytes, block, mark);
   if (!digests.every((digest, ordinal) => mark.claim![ordinal + 2] === digest)) return false;
-  checkedStamps.set(bytes, { block, digests, text: mark.claim[0] });
+  checkedStamps.set(bytes, { block, digests, text: mark.claim[0], mixed: mark.claim[6] });
   return true;
+}
+
+async function ownershipDigest(proof: MixedPlanningProof | undefined): Promise<string | undefined> {
+  if (!proof) return undefined;
+  const slots = [...proof.slots].sort(([a], [b]) => a - b).map(([id, row]) =>
+    [id, row.entity, [...row.slots].map(([arg, token]) => [arg, token.stored])]);
+  const lists = [...proof.lists].sort(([a], [b]) => a - b).map(([id, list]) => [id, list.arg, list.tokens]);
+  const members = [...proof.members].sort(([a], [b]) => Number(a) - Number(b)).map(([id, bindings]) =>
+    [id, [...bindings].sort()]);
+  return precomputeSha256(encode.encode(JSON.stringify([slots, lists, members])));
+}
+
+export async function matchesStampedMixedOwnership(bytes: Uint8Array, proof: MixedPlanningProof | undefined): Promise<boolean> {
+  const checked = checkedStamps.get(bytes);
+  return checked !== undefined && checked.mixed === await ownershipDigest(proof);
 }
 
 export async function restampCopiedPlanning(source: Uint8Array, candidate: Uint8Array, block: OwnedBlock): Promise<void> {
@@ -74,23 +91,24 @@ export async function restampCopiedPlanning(source: Uint8Array, candidate: Uint8
   const owned = await precomputeSha256(candidate.subarray(block.start, block.end));
   const text = cached.text.replace(cached.digests[0], owned);
   candidate.set(encode.encode(text), mark.offset);
-  checkedStamps.set(candidate, { block, digests: [owned, cached.digests[1], cached.digests[2], cached.digests[3]], text });
+  checkedStamps.set(candidate, { block, digests: [owned, cached.digests[1], cached.digests[2], cached.digests[3]], text, mixed: cached.mixed });
 }
 
 export async function stampVerifiedPlanning(written: { prepared: PreparedIfcWrite; index: RenameIndex }): Promise<typeof written> {
   const { prepared, index } = written;
   const { source } = prepared;
   const layout = index.taskStructure;
-  if (!layout?.independentPrefix || layout.lineOffset !== undefined || index.data.danglingRefCount) return written;
+  if (!layout || (!layout.independentPrefix && !index.mixedPlanning) || layout.lineOffset !== undefined || index.data.danglingRefCount) return written;
   const block = { start: index.data.entStart[layout.first], end: index.data.end[layout.foreignAt - 1], tail: index.data.start[index.data.start.length - 1] };
   const cached = checkedStamps.get(prepared.bytes);
   if (cached?.block.start === block.start && cached.block.end === block.end && cached.block.tail === block.tail) return written;
   const mark = footer(prepared.bytes, block.tail);
   if (!mark) return written;
   const digests = await blockDigests(prepared.bytes, block, mark);
-  const text = `/*${TAG} ${VERSION} ${digests.join(' ')}*/${source.lineEnding}`;
+  const mixed = await ownershipDigest(index.mixedPlanning);
+  const text = `/*${TAG} ${VERSION} ${digests.join(' ')}${mixed === undefined ? '' : ' ' + mixed}*/${source.lineEnding}`;
   if (text === mark.claim?.[0]) {
-    checkedStamps.set(prepared.bytes, { block, digests, text });
+    checkedStamps.set(prepared.bytes, { block, digests, text, mixed });
     return written;
   }
   const token = encode.encode(text);
@@ -99,7 +117,7 @@ export async function stampVerifiedPlanning(written: { prepared: PreparedIfcWrit
   bytes.set(old.subarray(0, mark.offset));
   bytes.set(token, mark.offset);
   bytes.set(old.subarray(mark.terminal), mark.offset + token.length);
-  checkedStamps.set(bytes, { block, digests, text });
+  checkedStamps.set(bytes, { block, digests, text, mixed });
   const sha256 = await precomputeSha256(bytes);
   const chunkStarts = source.chunkStarts.slice();
   chunkStarts[chunkStarts.length - 1] = bytes.length;
