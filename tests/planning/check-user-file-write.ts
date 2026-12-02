@@ -264,6 +264,20 @@ async function main(): Promise<void> {
     fingerprintSeenOn(settledPrint, settled);
     eq('6g alleen een vaste stempel hoort daarna bij de vingerafdruk', [fingerprintStillOn(youngPrint, young), fingerprintStillOn(settledPrint, settled)], [false, true]);
   }
+  for (const refuse of [false, true]) {
+    const { fs, files, calls } = fakeFs({ [P]: { data: OUD, mode: 0o600 } });
+    let release!: () => void;
+    const ready = new Promise<void>(resolve => { release = resolve; });
+    const writing = replaceUserFile(fs, P, NIEUW, Object.assign(() => refuse, { ready }));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const before = [...calls];
+    release();
+    const done = await writing;
+    eq(`6j de lstat van het doel loopt terwijl de laatste toets nog loopt; schrijven pas daarna, en ${refuse ? 'een weigering schrijft niets' : 'zonder weigering komt de nieuwe inhoud'}`, [
+      before.some(c => c.startsWith('lstat ')), before.some(c => /^(createNew|write|rename) /.test(c)), calls.some(c => /^(createNew|write|rename) /.test(c)),
+      done, files.get(P)?.data, [...files.keys()].length,
+    ], [true, false, !refuse, !refuse, refuse ? OUD : NIEUW, 1]);
+  }
   for (const [when, expected] of [['na het schrijven', [null, 0, 0]], ['tijdens de stat', [null, 1, 0]], ['tijdens de lezing', [null, 1, 1]]] as const) {
     let reads = 0;
     const { fs, calls } = stampedFs(

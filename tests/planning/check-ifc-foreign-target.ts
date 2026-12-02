@@ -132,9 +132,10 @@ async function main(): Promise<void> {
     let data = initial;
     let streamed = 0;
     const writes: string[] = [];
-    let writables = 0;
+    let writables = 0, aborted = 0, chunks = 0;
     let permissionQueries = 0;
     let unreadable = false;
+    let failWritable = false;
     const handle = {
       kind: 'file' as const,
       name,
@@ -159,10 +160,16 @@ async function main(): Promise<void> {
       },
       createWritable: async () => {
         writables++;
+        if (failWritable) {
+          failWritable = false;
+          unreadable = false;
+          throw new DOMException('geen schrijfstroom', 'NoModificationAllowedError');
+        }
         let buffer = '';
         return {
-          write: async (chunk: unknown) => { buffer += typeof chunk === 'string' ? chunk : dec(chunk as Uint8Array); },
+          write: async (chunk: unknown) => { chunks++; buffer += typeof chunk === 'string' ? chunk : dec(chunk as Uint8Array); },
           close: async () => { data = enc.encode(buffer); writes.push(buffer); unreadable = false; },
+          abort: async () => { aborted++; },
         };
       },
       queryPermission: async () => { permissionQueries++; return 'granted' as const; },
@@ -170,7 +177,7 @@ async function main(): Promise<void> {
     };
     Object.setPrototypeOf(handle, FileHandleLike.prototype);
     return {
-      handle: handle as unknown as FileSystemFileHandle, writes, writables: () => writables, text: () => dec(data),
+      handle: handle as unknown as FileSystemFileHandle, writes, writables: () => writables, unwritten: () => writables - aborted + chunks, text: () => dec(data),
       /** Een ander programma vervangt het bestand. */
       replace: (bytes: Uint8Array) => { data = bytes; },
       permissionQueries: () => permissionQueries,
@@ -178,6 +185,7 @@ async function main(): Promise<void> {
       streamedChunks: () => streamed,
       /** `getFile()` faalt tot de eerste write (fixronde 2: een doel dat de app vóór het schrijven niet kan lezen). */
       unreadableUntilWrite: () => { unreadable = true; },
+      unreadableUntilFailedWritable: () => { unreadable = true; failWritable = true; },
     };
   }
   type FakeHandle = ReturnType<typeof fakeHandle>;
@@ -742,8 +750,8 @@ async function main(): Promise<void> {
     own.replace(modelIfc4);
     store.getState().addTask({ name: 'Werk' });
     await createFileAutoSaveController({ getState: () => store.getState(), enabled: () => true }).flush();
-    eq('AutoSave: een eigen doel dat nu een model bevat: niets geschreven, gewijzigd, één melding',
-      [own.writables(), own.text() === dec(modelIfc4), store.getState().isDirty, noticeCount(store, TARGET_AUTOSAVE)], [0, true, true, 1]);
+    eq('AutoSave: een eigen doel dat nu een model bevat: niets geschreven (een schrijfstroom die gelijk met de toets openging, is zonder bytes afgebroken), gewijzigd, één melding',
+      [own.unwritten(), own.writes.length, own.text() === dec(modelIfc4), store.getState().isDirty, noticeCount(store, TARGET_AUTOSAVE)], [0, 0, true, true, 1]);
     // PR 4: ook AutoSave weigert een onleesbaar bestaand doel.
     const locked = fakeHandle('eigen-3.ifc', showcase);
     const store3 = await open('eigen-3.ifc', showcase, { kind: 'handle', handle: locked.handle });
@@ -764,7 +772,28 @@ async function main(): Promise<void> {
     plain.getState().addTask({ name: 'Werk' });
     await createFileAutoSaveController({ getState: () => plain.getState(), enabled: () => true }).flush();
     eq('AutoSave met de flag uit: schrijft zoals op main', [plainTarget.writes.length, plain.getState().isDirty, noticeKeys(plain)], [1, false, []]);
+  }  {
+    const { createFileAutoSaveController } = await import('@/services/actualAutosave/fileAutoSave');
+    const own = fakeHandle('eigen-schrijfstroom.ifc', showcase);
+    const store = await open('eigen-schrijfstroom.ifc', showcase, { kind: 'handle', handle: own.handle });
+    store.getState().setAutoSaveToFile(true);
+    store.getState().addTask({ name: 'Werk' });
+    own.unreadableUntilFailedWritable();
+    await createFileAutoSaveController({ getState: () => store.getState(), enabled: () => true }).flush();
+    eq('AutoSave: de toets van het eigen doel faalt en de schrijfstroom ook: één poging, niets geschreven, de inhoud gelijk, gewijzigd',
+      [own.writables(), own.writes.length, own.text() === dec(showcase), store.getState().isDirty], [1, 0, true, true]);
   }
+  {
+    const own = fakeHandle('eigen-ctrl-s.ifc', showcase);
+    const store = await open('eigen-ctrl-s.ifc', showcase, { kind: 'handle', handle: own.handle });
+    store.getState().addTask({ name: 'Werk' });
+    own.unreadableUntilFailedWritable();
+    pick = null;
+    await store.getState().saveFile();
+    eq('Ctrl+S: de toets van het eigen doel faalt en de schrijfstroom ook: één poging naar het doel, niets geschreven, de inhoud gelijk, gewijzigd',
+      [own.writables(), own.writes.length, own.text() === dec(showcase), store.getState().isDirty], [1, 0, true, true]);
+  }
+
 
   // ── 5d. Tauri: het doel als stroom via plugin-fs `read` (echte plugin-JS, nep-IPC naar Node-fs) ─────────────────────
   {

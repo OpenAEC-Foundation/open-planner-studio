@@ -1473,8 +1473,14 @@ const PLAIN_SAVE_CALLS: Record<'aan, onbekend' | 'aan, zelf geschreven' | 'uit',
     'plugin:fs|lstat <map>/model.ifc', 'plugin:fs|write_text_file <map>/save-<id>.ops-save.tmp', 'plugin:fs|rename '],
   uit: ['plugin:fs|lstat <map>/model.ifc', 'plugin:fs|write_text_file <map>/save-<id>.ops-save.tmp', 'plugin:fs|rename '],
 };
+const sameSaveCalls = (seen: string[], expected: string[], overlapping: boolean) => {
+  if (!overlapping) return assert.deepEqual(seen, expected, JSON.stringify(seen));
+  assert.deepEqual([...seen].sort(), [...expected].sort(), JSON.stringify(seen));
+  assert.equal(seen.at(-1), expected.at(-1), JSON.stringify(seen));
+  assert(seen.indexOf('plugin:fs|lstat <map>/model.ifc') < seen.indexOf('plugin:fs|write_text_file <map>/save-<id>.ops-save.tmp'), JSON.stringify(seen));
+};
 for (const flag of [true, false]) {
-  await check(`Ctrl+S zonder gebouwmodel, flag ${flag ? 'aan: na openen en op een zelf geschreven versie alleen de toets van de bekende versie, vlak vóór het schrijven; zonder bekende versie de route van main (de doelscan)' : 'uit: dezelfde route en dezelfde aanroepen aan de bestandsrand als main'}`, async () => {
+  await check(`Ctrl+S zonder gebouwmodel, flag ${flag ? 'aan: na openen en op een zelf geschreven versie alleen de toets van de bekende versie, gelijk met de lstat en vóór het schrijven; zonder bekende versie de route van main (de doelscan)' : 'uit: dezelfde route en dezelfde aanroepen aan de bestandsrand als main'}`, async () => {
     const dir = join(work, `geval-${++cases}`);
     mkdirSync(dir);
     const path = join(dir, 'model.ifc');
@@ -1489,9 +1495,25 @@ for (const flag of [true, false]) {
     store.getState().updateTask(task.id, { name: 'Gewone opslag' });
     store.setState(s => { s.ui.notifications = []; });
     const from = ipc.calls.length;
-    await store.getState().saveFile();
+    const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: (command: string, ...args: unknown[]) => Promise<unknown> } }).__TAURI_INTERNALS__;
+    const invoke = internals.invoke;
+    let releaseStat: (() => void) | null = null, overlapped = false;
+    internals.invoke = async (command, ...args) => {
+      const at = (args[0] as { path?: string } | undefined)?.path;
+      if (command === 'plugin:fs|stat' && at === path) {
+        await new Promise<void>(resolve => { releaseStat = resolve; setTimeout(resolve, 1500); });
+        releaseStat = null;
+      }
+      if (command === 'plugin:fs|lstat' && at === path && releaseStat) {
+        overlapped = true;
+        (releaseStat as () => void)();
+      }
+      return invoke(command, ...args);
+    };
+    try { await store.getState().saveFile(); } finally { internals.invoke = invoke; }
     const seen = ipc.calls.slice(from).map(call => `${call.command} ${(call.path ?? '').replace(dir, '<map>').replace(/save-[0-9a-z]+\./, 'save-<id>.')}`);
-    assert.deepEqual(seen, PLAIN_SAVE_CALLS[flag ? 'aan, zelf geschreven' : 'uit'], JSON.stringify(seen));
+    sameSaveCalls(seen, PLAIN_SAVE_CALLS[flag ? 'aan, zelf geschreven' : 'uit'], flag);
+    assert.equal(overlapped, flag, 'met de flag aan loopt de toets van het doel gelijk op met de lstat van het doel, vóór het schrijven');
     forgetWrittenStampsForTests();
     assert.deepEqual(store.getState().ui.notifications.filter(n => n.severity === 'error').map(n => n.messageKey), []);
     assert.equal(store.getState().isDirty, false);
@@ -1523,7 +1545,7 @@ for (const flag of [true, false]) {
       onSavePendingChange: pending => store.getState().setUI({ closeQuestionSaving: pending }),
     }).save();
     const seenClose = ipc.calls.slice(fromClose).map(call => `${call.command} ${(call.path ?? '').replace(dir, '<map>').replace(/save-[0-9a-z]+\./, 'save-<id>.')}`);
-    assert.deepEqual(seenClose, PLAIN_SAVE_CALLS[flag ? 'aan, zelf geschreven' : 'uit'], JSON.stringify(seenClose));
+    sameSaveCalls(seenClose, PLAIN_SAVE_CALLS[flag ? 'aan, zelf geschreven' : 'uit'], flag);
     assert.equal(closed, true, 'het tabblad gaat dicht');
     assert.equal(store.getState().getOpenDocumentPayloads().some(d => d.id === id), false);
     assert(readFileSync(path).toString('latin1').includes('Gewone opslag in de sluitvraag'));

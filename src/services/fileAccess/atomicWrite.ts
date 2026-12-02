@@ -91,6 +91,10 @@ export async function replaceUserFile<D extends FileData>(
     info = await fs.lstat(path);
   } catch {
   }
+  if (refuseBeforePlace?.ready) {
+    await refuseBeforePlace.ready;
+    if (refused()) return false;
+  }
   if (info && (info.isSymlink || (info.nlink ?? 1) > 1)) {
     if (refused()) return false;
     await fs.write(path, data);

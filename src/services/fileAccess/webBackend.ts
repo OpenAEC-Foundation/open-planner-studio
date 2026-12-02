@@ -236,6 +236,13 @@ async function writeThroughHandle(
   handle: FileSystemFileHandle, data: FileData, refuseBeforePlace?: RefuseBeforePlace | null,
 ): Promise<boolean> {
   const writable = await handle.createWritable();
+  if (refuseBeforePlace?.ready) {
+    await refuseBeforePlace.ready;
+    if (refuseBeforePlace()) {
+      await writable.abort().catch(() => { });
+      return false;
+    }
+  }
   await writable.write(data as FileSystemWriteChunkType);
   if (refuseBeforePlace?.()) {
     await writable.abort().catch(() => { });

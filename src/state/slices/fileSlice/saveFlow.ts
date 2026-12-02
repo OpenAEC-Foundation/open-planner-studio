@@ -666,18 +666,39 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       }
       if (ref && !handleRefused && !(write.prepared && ref.kind === 'handle')) {
         try {
-          const stable = !!ownVerified && await stillWrittenKnownTarget(ownVerified, ref);
-          if (!stable && ownVerified && await documentTargetCheck(state, write, true, { ownKnown: ownVersion })(ref)) return false;
-          const known = stable || write.prepared ? null : guardedKnownTarget(start, ref);
-          if (known && await refuseChangedKnownTarget(ref, known, start)) return false;
+          let stable = false;
+          const settling = ownVerified && ref.kind !== 'site'
+            ? stillWrittenKnownTarget(ownVerified, ref).then(same => { stable = same; }, () => undefined) : null;
+          const refusedTarget = async (): Promise<boolean> => {
+            if (ownVerified && await documentTargetCheck(state, write, true, { ownKnown: ownVersion })(ref)) return true;
+            const known = write.prepared ? null : guardedKnownTarget(start, ref);
+            return !!known && await refuseChangedKnownTarget(ref, known, start);
+          };
+          if (!settling && (ownVerified || (!write.prepared && guardedKnownTarget(start, ref))) && await refusedTarget()) return false;
           if (refuseChangedDocumentWrite(state, write)) return false;
-          const last = lastWriteCheck(state, write);
           const hashing = bomData ? bomHashing ?? writtenFingerprint(state.ui.featureFlags, format, write, bomData) : writtenFingerprint(state.ui.featureFlags, format, write);
-          const placed: StampOut | null = hashing ? {} : null;
-          const saved = write.prepared
-            ? await saveNewBytesToRef(ref, write.prepared.bytes, last.refuse)
-            : await saveToRef(ref, bomData ?? writerData(write), last.refuse, ref.kind === 'handle', placed);
-          if (last.refused()) return false;
+          const place = async (pending: Promise<void> | null) => {
+            const last = lastWriteCheck(state, write);
+            let unsettled = false;
+            const refuse = Object.assign(() => (unsettled = pending !== null && !stable) || last.refuse(), pending ? { ready: pending } : {});
+            const placed: StampOut | null = hashing ? {} : null;
+            try {
+              const saved = write.prepared
+                ? await saveNewBytesToRef(ref, write.prepared.bytes, refuse)
+                : await saveToRef(ref, bomData ?? writerData(write), refuse, ref.kind === 'handle', placed);
+              return { saved, placed, refused: last.refused, unsettled };
+            } finally {
+              if (pending) await pending;
+            }
+          };
+          let round = await place(settling);
+          if (round.unsettled) {
+            if (await refusedTarget()) return false;
+            if (refuseChangedDocumentWrite(state, write)) return false;
+            round = await place(null);
+          }
+          const { saved, placed } = round;
+          if (round.refused()) return false;
           if (saved) {
             const fingerprint = hashing instanceof Promise ? await hashing : hashing;
             fingerprintPlaced(fingerprint, placed);

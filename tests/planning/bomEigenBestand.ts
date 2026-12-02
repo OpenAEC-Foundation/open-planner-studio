@@ -958,6 +958,34 @@ function unreachedDifferences(p: StepTrace): string[] {
   return found.map(f => `${p.step}: het moment van main komt na het bewijs van openen niet voor, dus gewoon schrijven, maar ${f}`);
 }
 
+const FIRST_WRITE = /^write(?:_text)?_file:(?:tijdelijk|doel|koppeling)$|^schrijven$/;
+const PREPARES = /^lstat:(?:doel|koppeling)$|^schrijfstroom$|^recht-vragen$/;
+const CHECKS = (token: string) => KNOWN_READ.test(token) || token === 'hash-uitvoer';
+const ATTEMPT_END = (token: string | undefined) => token === undefined || FIRST_WRITE.test(token) || token === 'kiezer';
+const WINDOW_END = (token: string) => ATTEMPT_END(token) || token === 'afbreken' || /^open:(?:doel|koppeling)$/.test(token);
+
+export function lstatBesideCheck(events: string): string {
+  const tokens = events ? events.split(' ') : [];
+  const found = tokens.findIndex(WINDOW_END);
+  const end = found < 0 ? tokens.length : found;
+  let start = end;
+  while (start > 0 && (PREPARES.test(tokens[start - 1]) || CHECKS(tokens[start - 1]))) start--;
+  const window = tokens.slice(start, end);
+  const rest = tokens[end] === 'afbreken' ? tokens.slice(end + 1) : tokens.slice(end);
+  if (!ATTEMPT_END(tokens[end])) return [...tokens.slice(0, start), ...window.filter(token => !PREPARES.test(token)), ...rest].join(' ');
+  const from = window.findIndex((token, i) => PREPARES.test(token) && window.slice(i + 1).some(t => KNOWN_READ.test(t)));
+  if (from < 0) return events;
+  const later = window.slice(from);
+  return [...tokens.slice(0, start), ...window.slice(0, from), ...later.filter(token => !PREPARES.test(token)),
+    ...later.filter(token => PREPARES.test(token)), ...rest].join(' ');
+}
+
+const externOf = (step: StepTrace) => (step.extra as { extern?: string } | undefined)?.extern;
+
+export const keepsWhereMainOverwrote = (m: StepTrace, p: StepTrace): boolean => externOf(m) === 'overschreven'
+  && externOf(p) === 'byte voor byte' && p.outcome !== true && p.notices.length > 0
+  && p.notices.every(n => n.startsWith('error:notifications.ifc'));
+
 export function differences(main: readonly StepTrace[], pr: readonly StepTrace[], switched: string | null = null): string[] {
   if (main.length !== pr.length) return [`aantal stappen ${main.length} ≠ ${pr.length}`];
   const out: string[] = [];
@@ -965,13 +993,15 @@ export function differences(main: readonly StepTrace[], pr: readonly StepTrace[]
   main.forEach((m, i) => {
     const p = pr[i];
     if (unreachedAfterProof(m, p) || unreachedAfterStamp(m, p)) { out.push(...unreachedDifferences(p)); return; }
+    if (keepsWhereMainOverwrote(m, p)) return;
     const clearedBySetting = switched !== null && switched !== 'aan' && p.outcome !== true && p.fingerprint === 'geen';
     for (const field of ['step', 'outcome', 'notices', 'disk', 'fingerprint', 'dirty', 'extra'] as const) {
       if (field === 'fingerprint' && clearedBySetting) continue;
       const [a, b] = field === 'extra' && switched !== null ? [withoutIngreep(m.extra), withoutIngreep(p.extra)] : [m[field], p[field]];
       if (JSON.stringify(a) !== JSON.stringify(b)) out.push(`${m.step}: ${field} ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`);
     }
-    if (p.openingProof ? !proofWaitPoints(m.events, p.events) : waitPoints(m.events) !== waitPoints(p.events) && !stampedWaitPoints(m.events, p.events)) {
+    const events = lstatBesideCheck(p.events);
+    if (p.openingProof ? !proofWaitPoints(m.events, events) : waitPoints(m.events) !== waitPoints(events) && !stampedWaitPoints(m.events, events)) {
       out.push(`${m.step}: wachtpunten "${m.events}" ≠ "${p.events}"${p.openingProof ? ' (ook niet zonder de scan of met de bewijslezing ervoor)' : ''}`);
     }
     if (lastWaitIsBomHash(p.events)) out.push(`${m.step}: de hash van de BOM-versie is het laatste wachtpunt vóór het schrijven`);

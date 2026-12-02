@@ -72,7 +72,7 @@ export interface SaveDialogOpts {
 
 export type SaveTargetCheck = (target: FileRef) => Promise<boolean>;
 
-export type RefuseBeforePlace = () => boolean;
+export type RefuseBeforePlace = (() => boolean) & { readonly ready?: Promise<unknown> };
 
 export type FileData = string | Uint8Array;
 

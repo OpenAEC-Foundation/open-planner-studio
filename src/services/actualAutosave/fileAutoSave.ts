@@ -494,36 +494,55 @@ export function createFileAutoSaveController(deps: {
       };
       let reason = ownVerified ? contentLeftToKnownTarget(await refusedTargetIdentity(at, candidate.ref!, writeDeps))
         : await refusedWriteTarget(at, candidate.ref!, writeDeps);
-      const stable = !reason && !!ownVerified && await stillWrittenKnownTarget(ownVerified, candidate.ref!);
-      if (!reason && ownVerified && !stable) reason = await refusedWriteTarget(at, candidate.ref!, writeDeps);
-      if (reason) {
-        refuseTarget(candidate.id, candidate.ref!, current.ifcSource, null);
-        if (!targetNotified.has(candidate.id)) {
-          targetNotified.add(candidate.id);
-          getState().notify(reason === 'unreadable-target'
-            ? IFC_UNREADABLE_TARGET_AUTOSAVE_NOTICE : IFC_FOREIGN_TARGET_AUTOSAVE_NOTICE);
+      let stable = false;
+      const settling = !reason && ownVerified && candidate.ref!.kind !== 'site'
+        ? stillWrittenKnownTarget(ownVerified, candidate.ref!).then(same => { stable = same; }, () => undefined) : null;
+      const refusedTarget = async (): Promise<boolean> => {
+        if (!reason && ownVerified) reason = await refusedWriteTarget(at, candidate.ref!, writeDeps);
+        if (reason) {
+          refuseTarget(candidate.id, candidate.ref!, current.ifcSource, null);
+          if (!targetNotified.has(candidate.id)) {
+            targetNotified.add(candidate.id);
+            getState().notify(reason === 'unreadable-target'
+              ? IFC_UNREADABLE_TARGET_AUTOSAVE_NOTICE : IFC_FOREIGN_TARGET_AUTOSAVE_NOTICE);
+          }
+          return true;
         }
-        return 'refused';
-      }
-      const known = stable ? null : guardedKnownTarget(start, candidate.ref!);
-      if (known && await changedKnownTarget(() => start, known, candidate.ref!)) {
-        stopFor(candidate.id, candidate.ref!, MODEL_AUTOSAVE_TARGET_CHANGED_NOTICE, known);
-        return 'refused';
-      }
+        const known = guardedKnownTarget(start, candidate.ref!);
+        if (known && await changedKnownTarget(() => start, known, candidate.ref!)) {
+          stopFor(candidate.id, candidate.ref!, MODEL_AUTOSAVE_TARGET_CHANGED_NOTICE, known);
+          return true;
+        }
+        return false;
+      };
+      if (!settling && (reason || guardedKnownTarget(start, candidate.ref!)) && await refusedTarget()) return 'refused';
       rememberLiteralCalendarsWritten(current, output.literalCalendarIds);
       // Knownbug 1896: de laatste controle, vlak vóór de hernoeming of `close()`: hoort de ronde nog bij deze inhoud?
       let replaced = false;
       const contentReplaced = () => (replaced = !sameDocumentContent(getState(), document));
       if (contentReplaced()) return 'stale';
       const hashing = bomData ? bomHashing ?? writtenFingerprint(ui.featureFlags, format, output, bomData) : writtenFingerprint(ui.featureFlags, format, output);
-      let written: Awaited<ReturnType<typeof saveToRefWithoutPrompt>>;
-      const placed: StampOut | null = hashing ? {} : null;
-      try {
-        written = await saveToRefWithoutPrompt(candidate.ref!, bomData ?? output.bytes ?? output.content, contentReplaced, placed);
-      } catch (error) {
-        if (candidate.ref?.kind === 'path') getState().forgetKnownTargetFingerprint(candidate.id);
-        throw error;
+      const place = async (pending: Promise<void> | null) => {
+        const placed: StampOut | null = hashing ? {} : null;
+        let unsettled = false;
+        const refuse = Object.assign(() => (unsettled = pending !== null && !stable) || contentReplaced(), pending ? { ready: pending } : {});
+        try {
+          const written = await saveToRefWithoutPrompt(candidate.ref!, bomData ?? output.bytes ?? output.content, refuse, placed);
+          return { written, placed, unsettled };
+        } catch (error) {
+          if (candidate.ref?.kind === 'path') getState().forgetKnownTargetFingerprint(candidate.id);
+          throw error;
+        } finally {
+          if (pending) await pending;
+        }
+      };
+      let round = await place(settling);
+      if (round.unsettled) {
+        if (await refusedTarget()) return 'refused';
+        if (contentReplaced()) return 'stale';
+        round = await place(null);
       }
+      const { written, placed } = round;
       if (replaced) return 'stale';
       if (!written) return false;
       const fingerprint = hashing instanceof Promise ? await hashing : hashing;
