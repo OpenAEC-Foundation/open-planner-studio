@@ -935,6 +935,21 @@ function planAndCommitPaste(
         [durationUnitOf(combined), durationOf(combined)], [durationUnitOf(original), durationOf(original)]);
     }
   }
+  for (const skipReadOnlyCells of [false, true]) {
+    const summary = makeTask();
+    S().addTask({ name: 'Onderdeel', parentId: summary });
+    const copiedSummary = copyTaskGridSelection(profileEnvironment(summary, [duration]));
+    if (!copiedSummary.ok) throw new Error('Samenvattingsduur kopiëren mislukt');
+    useAppStore.setState(state => { state.ui.notifications = []; });
+    const planned = planTaskGridPaste([short, copiedSummary.value].join('	'),
+      profileEnvironment(summary, [calendar, duration]), { skipReadOnlyCells });
+    const result = planned.ok ? S().runGridMutation([planned.value]) : planned;
+    eq('Ongewijzigde samenvattingsduur laat de kalenderwissel toe',
+      [result.ok, durationOf(summary)[0]], [true, short]);
+    eq('Ongewijzigde samenvattingsduur geeft geen weigering',
+      S().ui.notifications.filter(notice => notice.messageKey === 'notifications.pasteSkippedReadOnly').length, 0);
+  }
+
   const milestone = S().addTask({ name: 'Mijlpaal', isMilestone: true });
   const copiedMilestone = copyTaskGridSelection(profileEnvironment(milestone, [duration]));
   eq('Mijlpaalduur kan worden gekopieerd', copiedMilestone.ok, true);
@@ -1096,6 +1111,70 @@ function planAndCommitPaste(
     eq('Alleen echt gewijzigde uren worden vastgelegd: ' + source,
       assignments.find(assignment => assignment.resourceId === beta)?.remainingWorkMinutes,
       source === 'gemengd' ? 720 : undefined);
+  }
+
+  const resources = taskColumnId('assignment.resources');
+  const units = taskColumnId('assignment.unitsPerDay');
+  const gamma = S().addResource({ name: 'Gamma', type: 'LABOR', description: '', maxUnits: 1 });
+  const assignmentsOf = (id: string) => S().assignments.filter(a => a.taskId === id);
+  const ownWorkCopy = (id: string) => {
+    const copied = copyTaskGridSelection(liveMultiRowEnvironment([id], [remaining]));
+    if (!copied.ok) throw new Error('Restwerk kopiëren mislukt');
+    return copied.value;
+  };
+
+  for (const structured of [false, true]) {
+    const id = makeTask();
+    const copied = structured ? ownWorkCopy(id) : 'Alpha: 40; Beta: 40.0';
+    eq('Ongewijzigd restwerk staat verwijderen van Beta toe: ' + structured,
+      paste(id, [resources, remaining], ['Alpha', copied].join('	')).ok, true);
+    eq('Na verwijderen blijft alleen Alpha met afgeleid restwerk staan: ' + structured,
+      assignmentsOf(id).map(a => [a.resourceId, a.remainingWorkMinutes]), [[alpha, undefined]]);
+  }
+
+  const replaced = makeTask();
+  eq('Dezelfde rij kan Beta verwijderen en nieuw restwerk aan Gamma geven',
+    paste(replaced, [remaining, resources], 'Alpha: 40; Beta: 40; Gamma: 12	Alpha; Gamma').ok, true);
+  eq('Alleen Gamma krijgt eigen restwerk',
+    assignmentsOf(replaced).map(a => [a.resourceId, a.remainingWorkMinutes]), [[alpha, undefined], [gamma, 720]]);
+
+  const changedSource = makeTask();
+  eq('De bronkopie bevat een wijziging in Beta', paste(changedSource, [remaining], 'Beta: 12').ok, true);
+  for (const source of ['Alpha: 40; Beta: 12', ownWorkCopy(changedSource)]) {
+    const id = makeTask();
+    const history = S().historyEvents.length;
+    eq('Gewijzigd restwerk voor verwijderde Beta weigert de plak',
+      paste(id, [resources, remaining], ['Alpha', source].join('	')).ok, false);
+    eq('Een weigering behoudt beide resources en maakt geen historiestap',
+      [assignmentsOf(id).map(a => a.resourceId), S().historyEvents.length - history], [[alpha, beta], 0]);
+  }
+
+  const workText = 'Alpha: 24; Beta: 36';
+  const unitsText = 'Alpha: 2; Beta: 3';
+  const fixedWork = () => {
+    const id = makeTask();
+    S().setTaskWorkRule(id, 'FIXED_WORK');
+    return id;
+  };
+  const outcome = (id: string) => [
+    task(id).time.durationMinutes,
+    assignmentsOf(id).map(a => [a.unitsPerDay, a.remainingWorkMinutes]),
+  ];
+  for (const workFirst of [true, false]) {
+    const control = fixedWork();
+    const combined = fixedWork();
+    const [first, second] = workFirst ? [remaining, units] : [units, remaining];
+    const [firstText, secondText] = workFirst ? [workText, unitsText] : [unitsText, workText];
+    eq('Los plakken van restwerk en inzet slaagt: ' + workFirst,
+      [paste(control, [first], firstText).ok, paste(control, [second], secondText).ok], [true, true]);
+    eq('Samen plakken van restwerk en inzet slaagt: ' + workFirst,
+      paste(combined, [first, second], [firstText, secondText].join('	')).ok, true);
+    eq('Samen plakken bewaart de celvolgorde van restwerk en inzet: ' + workFirst,
+      outcome(combined), outcome(control));
+    if (workFirst) {
+      eq('Restwerk gevolgd door inzet geeft 12 uur met de gevraagde inzet en uren',
+        outcome(combined), [720, [[2, 1440], [3, 2160]]]);
+    }
   }
 }
 

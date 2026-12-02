@@ -756,8 +756,14 @@ function unitsText(unitsPerDay: number, locale: string | undefined): string {
   return formatReportNumber(unitsPerDay, locale);
 }
 
-function parseAssignmentWork(
-  text: string, task: Task, ctx: TaskColumnContext, workBeforePaste?: ReadonlyMap<string, number | undefined>,
+type AssignmentWorkBeforePaste = {
+  task: Task;
+  context: TaskColumnContext;
+  workByResource: ReadonlyMap<string, number | undefined>;
+};
+
+export function parseAssignmentWork(
+  text: string, task: Task, ctx: TaskColumnContext, beforePaste?: AssignmentWorkBeforePaste,
 ): ReturnType<Parser> {
   const structured = structuredClipboardPayload(text, ASSIGNMENT_CLIPBOARD_MARKER);
   if (!structured.ok || structured.value !== undefined) return structured;
@@ -769,38 +775,43 @@ function parseAssignmentWork(
   for (const pair of pairs) {
     const separator = pair.lastIndexOf(':');
     if (separator <= 0) return failure('assignmentWork', pair);
-    const resolved = resolveAssignment(pair.slice(0, separator).trim(), task, ctx);
+    const reference = pair.slice(0, separator).trim();
     const typed = pair.slice(separator + 1).trim();
     const hours = Number(typed.replace(',', '.'));
+    const validHours = Number.isFinite(hours) && hours > 0;
+    const priorResolution = beforePaste && resolveAssignment(reference, beforePaste.task, beforePaste.context);
+    const prior = priorResolution?.ok ? priorResolution.value : undefined;
+    if (prior) {
+      const shown = beforePaste?.workByResource.get(prior.resourceId);
+      if (shown !== undefined && validHours
+        && (typed === workHoursText(shown, ctx.numberLocale) || Math.round(hours * 60) === shown)) {
+        if (seen.has(prior.id)) return failure('assignmentDuplicateId', prior.id);
+        seen.add(prior.id);
+        const token = tokenByAssignmentId.get(prior.id);
+        if (token) delete token.remainingWorkMinutes;
+        continue;
+      }
+      if (isCostAssignment(prior, ctx) && (typed === '—' || typed === '-')) continue;
+    }
+    const resolved = resolveAssignment(prior?.id ?? reference, task, ctx);
     if (!resolved.ok) return resolved;
     if (isCostAssignment(resolved.value, ctx)) {
       if (typed === '—' || typed === '-') continue;
       return failure('assignmentCostResource', pair);
     }
-    if (!Number.isFinite(hours) || hours <= 0) return failure('assignmentWork', pair);
+    if (!validHours) return failure('assignmentWork', pair);
     if (seen.has(resolved.value.id)) return failure('assignmentDuplicateId', resolved.value.id);
     seen.add(resolved.value.id);
     const token = tokenByAssignmentId.get(resolved.value.id)!;
-    const before = workBeforePaste?.get(token.resourceId);
-    if (before !== undefined && typed === workHoursText(before, ctx.numberLocale)) {
-      delete token.remainingWorkMinutes;
-      continue;
-    }
     if (typed === workHoursText(token.remainingWorkMinutes, ctx.numberLocale)) continue;
     token.remainingWorkMinutes = Math.round(hours * 60);
   }
-  if (workBeforePaste) {
+  if (beforePaste) {
     for (const token of result) {
       if (token.assignmentId === undefined || !seen.has(token.assignmentId)) delete token.remainingWorkMinutes;
     }
   }
   return success(result);
-}
-
-export function parsePastedAssignmentWork(
-  text: string, task: Task, ctx: TaskColumnContext, workBeforePaste: ReadonlyMap<string, number | undefined>,
-): ReturnType<Parser> {
-  return parseAssignmentWork(text, task, ctx, workBeforePaste);
 }
 
 function validateAssignmentWorkTokens(value: unknown, task: Task, ctx: TaskColumnContext): GridResult<unknown, readonly CellValidationError[]> {

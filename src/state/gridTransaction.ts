@@ -10,7 +10,7 @@ import { resourceLoadInputsUnchanged } from './resourceLoadReuse';
 import { deriveViewRows } from './slices/viewSlice';
 import { buildTaskRelationIndex, type TaskRelationIndex } from '@/engine/taskGrid/relationIndex';
 import {
-  buildTaskColumnRegistry, canonicalGridJson, matchesScheduledDurationDisplay, parsePastedAssignmentWork, readOnlyValidationCode,
+  buildTaskColumnRegistry, canonicalGridJson, matchesScheduledDurationDisplay, parseAssignmentWork, readOnlyValidationCode,
 } from '@/engine/taskGrid/taskColumnRegistry';
 import {
   planTaskCellEdits,
@@ -270,21 +270,21 @@ function orderWritesForDependentTransitions(
     const positions = positionsByTaskId.get(taskId) ?? [];
     const taskWrites = positions.map(position => ordered[position]);
     const rank = (write: GridWriteIntent): number => {
-      if (write.kind === 'assignment-work-paste') return 40;
+      const isAssignment = write.kind === 'assignment-set' || write.kind === 'assignment-work-paste';
+      const clearsAssignments = write.kind === 'assignment-set' && write.tokens.length === 0;
       let value = 0;
       if (targetMilestone === true) {
-        if (write.kind === 'assignment-set') value += write.tokens.length === 0 ? -100 : 10;
+        if (isAssignment) value += clearsAssignments ? -100 : 10;
         if (write.kind === 'cell-edit' && String(write.columnId) === 'task.isHammock') {
           value += write.value === false || write.value === undefined ? -30 : 10;
         }
       }
-      if (targetMilestone === undefined && targetHammock === true
-        && write.kind === 'assignment-set') {
-        value += write.tokens.length === 0 ? -30 : 10;
+      if (targetMilestone === undefined && targetHammock === true && isAssignment) {
+        value += clearsAssignments ? -30 : 10;
       }
       if ((targetMilestone === false || (targetMilestone === undefined && targetHammock === false))
-        && write.kind === 'assignment-set') value += 10;
-      if (write.kind === 'assignment-set') {
+        && isAssignment) value += 10;
+      if (isAssignment) {
         if (String(write.columnId) === 'assignment.resources') value -= 20;
         else value += 20;
       }
@@ -342,19 +342,28 @@ function planAssignmentWorkPaste(
   const taskBeforePaste = contextBeforePaste.tasksById.get(write.taskId);
   const before = taskBeforePaste ? descriptor.read(taskBeforePaste, contextBeforePaste) as readonly TaskAssignmentToken[] : [];
   const workBeforePaste = new Map(before.map(token => [token.resourceId, token.remainingWorkMinutes] as const));
+  const beforePaste = taskBeforePaste
+    ? { task: taskBeforePaste, context: contextBeforePaste, workByResource: workBeforePaste }
+    : undefined;
   const current = descriptor.read(task, context) as readonly TaskAssignmentToken[];
   const currentWork = new Map(current.map(token => [token.resourceId, token.remainingWorkMinutes] as const));
   let value: readonly TaskAssignmentToken[] | undefined;
   let previous: string | undefined;
   for (const source of write.sources) {
     const localized = { ...context, numberLocale: source.numberLocale };
-    const parsed = parsePastedAssignmentWork(source.text, task, localized, workBeforePaste);
+    const parsed = parseAssignmentWork(source.text, task, localized, beforePaste);
     const validated = parsed.ok ? descriptor.validate(parsed.value, task, localized) : parsed;
     if (!validated.ok) return { ok: false, errors: [locateError(validated.errors[0] ?? validationError('invalid'), source)] };
-    value = (validated.value as readonly TaskAssignmentToken[]).map(token =>
-      token.remainingWorkMinutes !== undefined && workBeforePaste.get(token.resourceId) === token.remainingWorkMinutes
-        ? { ...token, remainingWorkMinutes: undefined }
-        : token);
+    const changedWork = new Map<string, number>();
+    for (const { resourceId, remainingWorkMinutes } of validated.value as readonly TaskAssignmentToken[]) {
+      if (workBeforePaste.has(resourceId) &&
+        (remainingWorkMinutes === undefined || remainingWorkMinutes === workBeforePaste.get(resourceId))) continue;
+      if (!currentWork.has(resourceId)) {
+        return { ok: false, errors: [locateError(validationError('readOnly'), source)] };
+      }
+      if (remainingWorkMinutes !== undefined) changedWork.set(resourceId, remainingWorkMinutes);
+    }
+    value = current.map(token => ({ ...token, remainingWorkMinutes: changedWork.get(token.resourceId) }));
     const comparable = value.map(token =>
       token.remainingWorkMinutes === undefined
         ? { ...token, remainingWorkMinutes: currentWork.get(token.resourceId) }

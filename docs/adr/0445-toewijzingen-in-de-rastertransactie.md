@@ -27,10 +27,10 @@ eigenschappen van elke toewijzing komen uit de huidige toewijzing en niet uit de
 - Voor *Resterend werk* toetst de transactie eerst dezelfde schrijfbaarheid als de editor, met de taak en
   toewijzingen na de eerdere writes op de transactiekopie. Buiten `workRuleApplies` (samenvatting, mijlpaal,
   hangmat of kalendertijd) of zonder werktoewijzing slaat Ctrl+V de cel over en meldt dit (ADR 0443).
-  Een bewerking zonder overslaan wordt geweigerd. Voor een schrijfbare cel ontleedt en valideert de transactie
-  de klembordtekst tegen diezelfde stand. Een geplakt bedrag dat overeenkomt met de vóór het plakken getoonde
-  waarde levert geen afzonderlijke werkbewerking op. Gewijzigde bedragen gaan als `assignment-set`
-  naar de gewone route.
+  Een bewerking zonder overslaan wordt geweigerd. Restwerk volgt op de taakvelden en de keuze van de resources.
+  Ten opzichte van inzet en curve blijft de plakvolgorde gelden. Een bedrag dat overeenkomt met de vóór het plakken
+  getoonde waarde wordt overgeslagen, ook voor een inmiddels verwijderde resource. Gewijzigde bedragen moeten bij
+  de actuele toewijzingen passen en gaan als `assignment-set` naar de gewone route.
 - Verandert de duur door de toewijzingen, dan volgt dezelfde nazorg als bij een duurbewerking
   (`settleDurationAftermath`, met het werk en de `finishBasis` van vóór het plan) en `markDateMutation`.
 - Na alle writes valideert de transactie de uiteindelijke toewijzingen nog eens met `planTaskAssignmentSet`, voor elke
