@@ -63,6 +63,10 @@ function digestOfFile(file: Blob): Promise<string | null> {
   });
 }
 
+export function prepareFileDigest(): void {
+  started();
+}
+
 export function digestFromFile(bytes: Uint8Array, file: Blob): Uint8Array {
   if (file.size === bytes.byteLength) sources.set(bytes, file);
   return bytes;

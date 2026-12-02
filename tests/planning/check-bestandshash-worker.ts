@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { bytesReadFrom } from '@/services/fileAccess/fileStamps';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
-import { setFileDigestWorkerForTests, type FileDigestWorker } from '@/services/fileDigest/fileDigest';
+import { prepareFileDigest, setFileDigestWorkerForTests, type FileDigestWorker } from '@/services/fileDigest/fileDigest';
 import type { FileDigestRequest, FileDigestResponse } from '@/services/fileDigest/fileDigest.worker';
 import { checkVoltooid } from './checkKit';
 
@@ -63,6 +63,21 @@ async function main() {
     assert.deepEqual(both, [nodeHex(other), nodeHex(other)], 'twee gelijktijdige vragen');
     assert.equal(workers[0]!.requests.length, 2, 'samen één verzoek, en dezelfde worker');
     assert.equal(mainDigests, 0, 'nog steeds geen digest op het hoofdspoor');
+  });
+
+  await check('vooraf gestart (in rust na het opstarten): het openen gebruikt die worker, er komt er geen bij', async () => {
+    const workers: FakeWorker[] = [];
+    setFileDigestWorkerForTests(() => { const w = new FakeWorker('answer'); workers.push(w); return w; });
+    prepareFileDigest();
+    prepareFileDigest();
+    assert.equal(workers.length, 1, 'één worker vooraf');
+    const content = contentOf(40_000, 13);
+    const bytes = bytesReadFrom(new File([content], 'plan.ifc'), new Uint8Array(content));
+    mainDigests = 0;
+    assert.equal(await precomputeSha256(bytes), nodeHex(content), 'dezelfde hash');
+    assert.equal(workers.length, 1, 'dezelfde worker');
+    assert.equal(workers[0]!.requests.length, 1, 'één verzoek');
+    assert.equal(mainDigests, 0, 'geen digest op het hoofdspoor');
   });
 
   await check('bytes zonder bestand of met een andere grootte: de hash op het hoofdspoor, zoals altijd', async () => {
