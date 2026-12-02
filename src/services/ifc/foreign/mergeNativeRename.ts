@@ -16,7 +16,7 @@ import { pristineDomain, remapWriterTextIdLine, replaceRefsOutsideText } from '.
 import { sameWriteValue } from './mergeEditIntent';
 import { IFC_BUILDING_MODEL_TYPES } from '../ifcBuildingModelTypes';
 import { matchesOwnedPlanningStamp, stampedOwnedBlock } from './ownedPlanningStamp';
-import { sourceFormPlan, type FirstPlanningProjection } from './mergeWriter';
+import { sourceFormPlan, withStoredBaselineRowGuids, type FirstPlanningProjection } from './mergeWriter';
 
 const decode = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const auxiliaryGuid = /^(#\d+=IFC(?:PROPERTYSET|RELDEFINESBYPROPERTIES|RELNESTS|RELAGGREGATES|RELASSIGNSTO(?:PROCESS|CONTROL))\(')[0-9A-Za-z_$]{22}(',)/;
@@ -374,7 +374,7 @@ function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classific
     || !Number.isSafeInteger(seconds) || seconds < 0 || seconds >= 253402300800) return undefined;
   const plan = idPlan();
   const reused = projection && reuseFirstPlanningProjection(projection, opened, plan, seconds);
-  const writer = reused ?? writeIfcProjection(opened, new Date(seconds * 1000), plan);
+  const writer = reused ?? writeIfcProjection(withStoredBaselineRowGuids(opened, plan), new Date(seconds * 1000), plan);
   if (writer.lines.length !== foreignAt - first) return undefined;
   const separator = new TextEncoder().encode(lineEnding);
   const boundary = (end: number) => separator.every((byte, at) => byte === source.bytes[end + at]);

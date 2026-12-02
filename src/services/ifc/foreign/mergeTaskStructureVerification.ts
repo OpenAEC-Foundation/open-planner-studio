@@ -10,7 +10,7 @@ import { sameNativeLine, withNativeAuxiliaryGuid, withNativeStoredDefaults, with
 import { reorderNativeTaskRows } from './mergeTaskReorder';
 import { projectSparseTaskStructure } from './mergeTaskSparseProjection';
 import { renameSourceIndex, type RenameIndex } from './mergeTaskNameVerification';
-import { mergeProjectedIdPlan, sourceFormPlan, writerStepIds } from './mergeWriter';
+import { mergeProjectedIdPlan, sourceFormPlan, withStoredBaselineRowGuids, writerStepIds } from './mergeWriter';
 import { stepIndexForPlacement, type StepPlacements } from './mergeStepLayout';
 import { referenceTargetCheck } from './mergeValidation';
 import { isKnownRootType, MAX_STEP_ID, StepIndex, stepIndexData } from './stepScanner';
@@ -88,7 +88,7 @@ export function projectOwnedInput(source: IfcSource, cached: RenameIndex, layout
   const originalLine = (part: number) => originalLines?.[part + layout.lineOffset!]
     ?? decode.decode(source.bytes.subarray(original.entityStart(part), original.end(part)));
   const firstId = layout.lineOffset === undefined ? Math.max(idPlan.firstId, cached.recoveryPlan!.nextId) : idPlan.firstId;
-  const writer = writeIfcProjection(input, writtenAt, { ...idPlan, firstId, reuseAuxiliary: layout.emitted,
+  const writer = writeIfcProjection(withStoredBaselineRowGuids(input, idPlan), writtenAt, { ...idPlan, firstId, reuseAuxiliary: layout.emitted,
     reuseTaskRows: { ...keep, record: key => {
       const id = layout.emitted.get(key);
       if (typeof id !== 'number') return undefined;

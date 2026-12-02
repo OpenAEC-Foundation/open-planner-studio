@@ -1598,6 +1598,13 @@ export function sourceFormPlan(plan: WriterMergeIds, pristine: WriteIFCInput, do
   };
 }
 
+export function withStoredBaselineRowGuids(input: WriteIFCInput, plan: WriterMergeIds): WriteIFCInput {
+  const rows = plan.sourceBaselineTaskAliases?.rows;
+  if (!rows?.size) return input;
+  const guidByRow = new Map([...rows].map(([guid, row]) => [row, guid]));
+  return withOrphanRowGuids(input, row => guidByRow.get(row));
+}
+
 function* ownProperties(index: StepIndex, owner: number, name: string): Iterable<number> {
   for (let ref = index.inStart(owner); ref < index.inEnd(owner); ref++) {
     const relation = index.inSource(ref);
