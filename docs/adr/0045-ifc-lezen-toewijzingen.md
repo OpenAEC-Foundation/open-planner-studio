@@ -8,9 +8,9 @@ metadata per toewijzing (`OPS_Assignments` met tempo en curve, `OPS_Timephased` 
 bedrag) is per taak gesleuteld als `<resource-GlobalId>#<index>`, met de index over alle toewijzingen van de taak in
 de volgorde van de writer. Bij een volledige reeks genummerde records volgt de lezer per resource de wachtrij uit
 `OPS_Assignments`. De sleutel van elk record wijst het bijbehorende venster aan, ook als een relatie verschillende
-resources in een andere volgorde bevat. Als iedere toewijzing van een resource een venster heeft en de nummerreeksen
-verschillen, koppelt de lezer beide reeksen in hun volgorde binnen die resource. Zo kan een oude venstersleutel na
-hernummering niet het venster van een andere rij verdringen.
+resources in een andere volgorde bevat. De lezer reserveert de exacte koppelingen, ook als de records uit verschillende
+eigenschappensets komen. Als iedere toewijzing van een resource een venster heeft en de oplopende nummerreeksen
+verschillen, kan de lezer beide reeksen in hun volgorde binnen die resource koppelen.
 
 Bij ontbrekende nummers gebruikt de lezer samen de indices uit `OPS_Assignments` en `OPS_Timephased.Windows`.
 Dekt die reeks alle toewijzingen van een resource, dan geldt de volgorde van die indices. Dat omvat een losse
@@ -19,20 +19,26 @@ krijgt die resource ook de onbezette posities. In andere gevallen plaatst de lez
 volgorde op de rijen van die resource. Een overeenkomst met de gelezen relatiepositie krijgt voorrang als alle
 volgende indices daarna nog passen.
 
+Na hernummering kunnen ongebruikte genummerde kostenrecords van dezelfde taak de oude posities bewijzen. De huidige
+nummers moeten alle rijen van de taak precies één keer dekken. Alle vensters moeten op de herleide oude posities van hun
+eigen resource passen, en minstens één venster moet buiten de passende huidige posities vallen. Alleen dan geldt de
+herleide indeling voor alle resources van de taak. Een losse kostenresource in de projectbibliotheek is geen bewijs.
+
 Voor vensters gaat een exacte sleutel voor op een numerieke overeenkomst zonder voorloopnullen. Twee spellingen van
 een al gebruikt nummer leveren geen extra venster op. Blijven precies één rij en één venster voor dezelfde resource
 over, dan krijgt die rij het venster als het in de volgorde van de al gekoppelde indices past. Bij meerdere
 overgebleven rijen worden alleen rijen zonder genummerde toewijzing aangevuld, in volgorde tussen de vaste koppelingen.
-Afzonderlijke eigenschappensets met dezelfde venstersleutel tellen als afzonderlijke records. Bij gelijke indices
-volgen die records de volgorde van de eigenschapsrelaties. De lezer weigert deze herhaalde sleutels als de records
-de toewijzingen van de resource niet eenduidig vullen.
+Elke eigenschappenset telt per taak één keer, ook als twee relaties ernaar verwijzen. Afzonderlijke sets blijven
+afzonderlijke bronnen, ook als ze naar dezelfde Windows-property verwijzen. Na de exacte koppelingen krijgen
+overgebleven rijen en herhaalde vensters in gelijke aantallen de volgorde van de eigenschapsrelaties. Kan de lezer
+bewaard werk niet eenduidig plaatsen, dan weigert hij de invoer met `assignment-windows`.
 
 ## Gevolgen
 
 - `OPS_Assignments` schrijft voor elke toewijzing een record, dus daar loopt de wachtrij per resource gelijk met de
   relatie.
 - `OPS_Timephased` slaat een toewijzing zonder venster, curvewaarden, werk, begroot tempo of bedrag over. Bij het
-  lezen geeft een ontbrekende venstersleutel alleen bij een eenduidig overgebleven paar alsnog een werkvenster.
+  lezen blijven rijen zonder venster leeg. Overgebleven vensters worden alleen bij voldoende aanwijzingen gekoppeld.
 - Een propertynaam die op `#<getal>` eindigt, is de nieuwe vorm: `#` komt niet voor in een IFC-GlobalId. Een kale
   GlobalId als propertynaam is de vorm van oudere `OPS_Assignments`: hooguit één meta per resource op een taak (de
   laatste wint). `OPS_Timephased` kent geen oude vorm.

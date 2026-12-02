@@ -520,37 +520,71 @@ const hasP6BoundarySequence = (input: ImportResult) =>
   const reorderSparseWindows = /^(#\d+=IFCRELASSIGNSTOPROCESS\([^\n]*?,\()(#\d+),\2,(#\d+),\3,\3(\),[^\n]+)$/m;
   const removeLeadingCosts = /^(#\d+=IFCRELASSIGNSTOPROCESS\([^\n]*?,\()(#\d+),(#\d+),\2,\3(\),[^\n]+)$/m;
   const repeatedWorkRefs = /^(#\d+=IFCRELASSIGNSTOPROCESS\([^\n]*?,\()(#\d+),\2(\),[^\n]+)$/m;
+  const removeCostsWithBlank = /^(#\d+=IFCRELASSIGNSTOPROCESS\([^\n]*?,\()(#\d+),(#\d+),\2,\3,\3(\),[^\n]+)$/m;
+  const compactFirst = /(IFCPROPERTYSINGLEVALUE\('[^']+)#1('.*,IFCTEXT\('0\.75\|BELL'\),\$\))/;
+  const compactSecond = /(IFCPROPERTYSINGLEVALUE\('[^']+)#3('.*,IFCTEXT\('0\.5\|LATE_PEAK'\),\$\))/;
+  const compactBlank = /(IFCPROPERTYSINGLEVALUE\('[^']+)#4('.*,IFCTEXT\('1\|UNIFORM'\),\$\))/;
+  const removeCostBeforeTwoGroups = /^(#\d+=IFCRELASSIGNSTOPROCESS\([^\n]*?,\()(#\d+),(#\d+),(#\d+),\4,\3(\),[^\n]+)$/m;
+  const compactAfterFirst = /(IFCPROPERTYSINGLEVALUE\('[^']+)#([1-4])(',\$,IFCTEXT\('[\d.]+\|[A-Z_]+'\),\$\);)/g;
   const emptyFirst = { ...first, workWindowStart: undefined, workWindowFinish: undefined, plannedWorkMinutes: undefined };
   const withoutMeta = (a: ResourceAssignment) => ({ ...a, unitsPerDay: 1, curve: undefined });
   const sparseReordered = (ifc: string) => ifc.replace(reorderRepeated, '$1$2,$2,$3$4')
     .replace(firstKey, "IFCPROPERTYSINGLEVALUE('ExternR0$2")
     .replace(secondInterleavedKey, "IFCPROPERTYSINGLEVALUE('ExternR2$2");
-  const workOf = (read: ImportResult) => {
-    const resource = read.resources.find(r => r.name === RMember.name);
+  const workOf = (read: ImportResult, name = RMember.name) => {
+    const resource = read.resources.find(r => r.name === name);
     return read.assignments.filter(a => a.resourceId === resource?.id)
       .map(a => [a.unitsPerDay, a.curve, a.workWindowStart, a.workWindowFinish, a.plannedWorkMinutes]);
   };
   const expected = (a: ResourceAssignment) =>
     [a.unitsPerDay, a.curve, a.workWindowStart, a.workWindowFinish, a.plannedWorkMinutes];
-  const repeatWindowAcrossSets = (ifc: string) => {
+  const nextId = (lines: string[]) => Math.max(...lines.map(text => Number(/^#(\d+)=/.exec(text)?.[1] ?? 0))) + 1;
+  const attachPropertySet = (lines: string[], set: string, relation: string, psetId: number, propRef: string) => {
+    const [, setId, props] = /^#(\d+)=IFCPROPERTYSET\(.*,(\(#\d+(?:,#\d+)*\))\);$/.exec(set)!;
+    lines.splice(lines.lastIndexOf('ENDSEC;'), 0,
+      set.replace(/^#\d+=IFCPROPERTYSET\('[^']+'/, "#" + psetId + "=IFCPROPERTYSET('2OpsWindowsSet" + psetId + "'")
+        .replace(props, propRef),
+      relation.replace(/^#\d+=IFCRELDEFINESBYPROPERTIES\('[^']+'/, "#" + (psetId + 1) + "=IFCRELDEFINESBYPROPERTIES('2OpsWindowsRel" + psetId + "'")
+        .replace(',#' + setId + ');', ',#' + psetId + ');'),
+    );
+  };
+  const splitAssignmentSets = (ifc: string) => {
+    const lines = ifc.split('\n');
+    const line = lines.findIndex(text => text.includes("'OPS_Assignments'"));
+    const set = lines[line];
+    const [, id, firstRef, secondRef] = /^#(\d+)=IFCPROPERTYSET\(.*,\((#\d+),(#\d+)\)\);$/.exec(set)!;
+    const relation = lines.find(text => text.includes('IFCRELDEFINESBYPROPERTIES') && text.endsWith(',#' + id + ');'))!;
+    lines[line] = set.replace(firstRef + ',', '');
+    attachPropertySet(lines, set, relation, nextId(lines), '(' + firstRef + ')');
+    assert(lines[line].endsWith('(' + secondRef + '));'), 'de eerste eigenschappenset bevat de tweede toewijzingssleutel');
+    return lines.join('\n');
+  };
+  const splitWindowSets = (ifc: string, groups: readonly (readonly [number, number][] | 'same-property')[]) => {
     const lines = ifc.split('\n');
     const line = lines.findIndex(text => /IFCPROPERTYSINGLEVALUE\('Windows',/.test(text));
     const property = lines[line];
     const [, propertyId, json] = /^#(\d+)=IFCPROPERTYSINGLEVALUE\('Windows',\$,IFCTEXT\('(.*)'\),\$\);$/.exec(property)!;
-    const [, guid, firstValue] = firstWindow.exec(json)!;
-    const [, secondValue] = /"[^"]+#1":(\{[^}]+\})/.exec(json)!;
-    const set = lines.find(text => text.includes("'OPS_Timephased'") && text.endsWith(`(#${propertyId}));`))!;
+    const indexed = new Map(Object.entries(JSON.parse(json) as Record<string, unknown>)
+      .map(([key, value]) => [Number(key.slice(key.lastIndexOf('#') + 1)), [key, value] as const]));
+    const groupJson = (entries: readonly [number, number][]) => JSON.stringify(Object.fromEntries(entries.map(([source, destination]) => {
+      const [key, value] = indexed.get(source)!;
+      return [key.replace(/#\d+$/, '#' + destination), value];
+    })));
+    const set = lines.find(text => text.includes("'OPS_Timephased'") && text.endsWith('(#' + propertyId + '));'))!;
     const setId = /^#(\d+)=/.exec(set)![1];
-    const relation = lines.find(text => text.includes('IFCRELDEFINESBYPROPERTIES') && text.endsWith(`,#${setId});`))!;
-    const newProp = Math.max(...lines.map(text => Number(/^#(\d+)=/.exec(text)?.[1] ?? 0))) + 1;
-    lines[line] = property.replace(json, `{"${guid}#0":${firstValue}}`);
-    lines.splice(lines.lastIndexOf('ENDSEC;'), 0,
-      property.replace(/^#\d+=/, `#${newProp}=`).replace(json, `{"${guid}#0":${secondValue}}`),
-      set.replace(/^#\d+=IFCPROPERTYSET\('[^']+'/, `#${newProp + 1}=IFCPROPERTYSET('2OpsDuplicateWindow001'`)
-        .replace(`(#${propertyId}));`, `(#${newProp}));`),
-      relation.replace(/^#\d+=IFCRELDEFINESBYPROPERTIES\('[^']+'/, `#${newProp + 2}=IFCRELDEFINESBYPROPERTIES('2OpsDuplicateWindow002'`)
-        .replace(`,#${setId});`, `,#${newProp + 1});`),
-    );
+    const relation = lines.find(text => text.includes('IFCRELDEFINESBYPROPERTIES') && text.endsWith(',#' + setId + ');'))!;
+    const first = groups[0];
+    if (first === 'same-property') throw new Error('de eerste groep maakt de gedeelde eigenschap');
+    lines[line] = property.replace(json, groupJson(first));
+    for (const group of groups.slice(1)) {
+      let id = nextId(lines);
+      let ref = propertyId;
+      if (group !== 'same-property') {
+        ref = String(id++);
+        lines.splice(lines.lastIndexOf('ENDSEC;'), 0, property.replace(/^#\d+=/, '#' + ref + '=').replace(json, groupJson(group)));
+      }
+      attachPropertySet(lines, set, relation, id, '(#' + ref + ')');
+    }
     return lines.join('\n');
   };
   for (const schema of IFC_SCHEMAS) {
@@ -575,9 +609,35 @@ const hasP6BoundarySequence = (input: ImportResult) =>
     const withoutLeadingCosts = withLeadingCosts.replace(removeLeadingCosts, '$1$3,$3$4')
       .replace(/(IFCPROPERTYSINGLEVALUE\('[^']+)#1('.*,IFCTEXT\('0\.75\|BELL'\),\$\))/, '$1#0$2')
       .replace(/(IFCPROPERTYSINGLEVALUE\('[^']+)#3('.*,IFCTEXT\('0\.5\|LATE_PEAK'\),\$\))/, '$1#1$2');
-    const repeatedWindow = repeatWindowAcrossSets(pair);
+    const repeatedWindow = splitWindowSets(pair, [[[0, 0]], [[1, 0]]]);
     const ambiguousWindow = repeatedWindow.replace(repeatedWorkRefs, '$1$2$3');
     const third = { ...withoutMeta(emptyFirst), id: 'legacy-third' };
+    const thirdWithWindow = { ...third, workWindowStart: '2026-03-06', workWindowFinish: '2026-03-07', plannedWorkMinutes: 360 };
+    const threeWindows = write([first, second, thirdWithWindow]);
+    const repeatedWithAnchor = splitWindowSets(threeWindows, [[[0, 0]], [[1, 1]], [[2, 0]]]);
+    const repeatedBeforeAnchor = splitWindowSets(threeWindows, [[[0, 0]], [[2, 0]], [[1, 1]]]);
+    const completeAcrossSets = splitWindowSets(splitAssignmentSets(pair), [[[1, 1]], [[0, 0]]]);
+    const sharedProperty = splitWindowSets(pair, [[[0, 0]], 'same-property']);
+    const sparseWithCosts = write([costWithoutWindow, first, { ...costWithoutWindow, id: 'legacy-cost-second' }, second, third]);
+    const removedCostGuid = /IFCPROPERTYSINGLEVALUE\('([^']+)#0',\$,IFCTEXT\('1\|UNIFORM'\),\$\)/.exec(sparseWithCosts)![1];
+    const sparseWithoutCosts = sparseWithCosts.replace(removeCostsWithBlank, '$1$3,$3,$3$4')
+      .replace(compactFirst, '$1#0$2').replace(compactSecond, '$1#1$2').replace(compactBlank, '$1#2$2');
+    const noStoredRemovedCostSlots = sparseWithoutCosts.replace("'" + removedCostGuid + "#0'", "'ExternCost0'")
+      .replace("'" + removedCostGuid + "#2'", "'ExternCost2'");
+    const siblingFirst: ResourceAssignment = { ...first, id: 'legacy-sibling-first', resourceId: 'r-eq', plannedWorkMinutes: 480 };
+    const siblingSecond: ResourceAssignment = { ...emptyFirst, id: 'legacy-sibling-second', resourceId: 'r-eq', unitsPerDay: 2 };
+    const siblingWithCost = write([costWithoutWindow, first, siblingFirst, siblingSecond, second]);
+    const siblingWithoutCost = siblingWithCost.replace(removeCostBeforeTwoGroups, '$1$3,$4,$4,$3$5')
+      .replace(compactAfterFirst, (_, prefix: string, index: string, suffix: string) => prefix + '#' + (Number(index) - 1) + suffix);
+    assert(removeCostBeforeTwoGroups.test(siblingWithCost) && !removeCostBeforeTwoGroups.test(siblingWithoutCost)
+      && /#1'.*,IFCTEXT\('0\.75\|BELL'\)/.test(siblingWithoutCost) && /#2'.*,IFCTEXT\('2\|BELL'\)/.test(siblingWithoutCost),
+      '1961 ' + schema + ': hernummering maakt de eerste venstersleutel gelijk aan de tweede sleutel van de kraan');
+    assert(removeCostsWithBlank.test(sparseWithCosts) && !removeCostsWithBlank.test(sparseWithoutCosts)
+      && firstKey.test(sparseWithoutCosts) && /#1'.*,IFCTEXT\('0\.5\|LATE_PEAK'\)/.test(sparseWithoutCosts)
+      && /#2'.*,IFCTEXT\('1\|UNIFORM'\)/.test(sparseWithoutCosts)
+      && noStoredRemovedCostSlots.includes("'" + removedCostGuid + "',")
+      && !noStoredRemovedCostSlots.includes("'" + removedCostGuid + "#0'") && !noStoredRemovedCostSlots.includes("'" + removedCostGuid + "#2'"),
+      '1961 ' + schema + ': alleen de taakgebonden kostenindices onderscheiden herleidbare hernummering van losse kostenresources');
     const indexedSparse = write([costWithoutWindow, { ...costWithoutWindow, id: 'legacy-cost-second' }, first, second, third])
       .replace(reorderSparseWindows, '$1$3,$3,$3,$2,$2$4');
     const orderedSparse = indexedSparse.replace("'OPS_Assignments'", "'Extern_Assignments'");
@@ -594,10 +654,21 @@ const hasP6BoundarySequence = (input: ImportResult) =>
     assert(removeLeadingCosts.test(withLeadingCosts) && !removeLeadingCosts.test(withoutLeadingCosts)
       && firstKey.test(withoutLeadingCosts) && repeatedWindow !== pair && ambiguousWindow !== repeatedWindow,
     `1961 ${schema}: de tweede eigenschappenset en beide gewijzigde relaties zitten in de proef`);
-    let ambiguousError: unknown;
-    try { readIFC(ambiguousWindow); } catch (error) { ambiguousError = error; }
-    assert(ambiguousError instanceof IfcParseError && ambiguousError.reason === 'assignment-windows',
-      `1961 ${schema}: een dubbele venstersleutel zonder tweede toewijzing geeft een leesfout`);
+    for (const [label, original] of [
+      ['dubbele venstersleutel zonder tweede toewijzing', ambiguousWindow],
+      ['genummerde toewijzingen waarvan geen enkel venster past', explicitWithoutMatchingWindow],
+      ['sparse hernummering met een ongekoppelde kostenresource zonder oude taakindices', noStoredRemovedCostSlots],
+    ] as const) {
+      let ambiguousError: unknown;
+      try { readIFC(original); } catch (error) { ambiguousError = error; }
+      assert(ambiguousError instanceof IfcParseError && ambiguousError.reason === 'assignment-windows',
+        '1961 ' + schema + ', ' + label + ': weigert een onzekere koppeling van bewaard werk');
+    }
+    const sibling = readIFC(siblingWithoutCost);
+    const siblingExpected = JSON.stringify([siblingFirst, siblingSecond].map(expected));
+    assert(JSON.stringify(workOf(sibling, 'Torenkraan')) === siblingExpected
+      && JSON.stringify(workOf(readIFC(writeIFC(sibling)), 'Torenkraan')) === siblingExpected,
+      '1961 ' + schema + ': de bewezen oude taakposities behouden ook het venster met een toevallig passende sleutel');
     const cases = [
       ['herhaalde resource herordend zonder eigen meta', sparse, [withoutMeta(emptyFirst), withoutMeta(second)]],
       ['taakindex uit een andere resource zonder venster', sparseWithoutCostWindow, [withoutMeta(emptyFirst), withoutMeta(second)]],
@@ -605,8 +676,14 @@ const hasP6BoundarySequence = (input: ImportResult) =>
         sparseWithoutCostWindow.replace("'OPS_Assignments'", "'Extern_Assignments'"), [withoutMeta(emptyFirst), withoutMeta(second)]],
       ['alternatieve spelling van één venster zonder meta mag niet op de andere toewijzing komen',
         oneWindow.replace("'OPS_Assignments'", "'Extern_Assignments'"), [withoutMeta(emptyFirst), withoutMeta(second)]],
-      ['volledig genummerde toewijzingen waarvan geen enkel venster past',
-        explicitWithoutMatchingWindow, [emptyFirst, { ...second, workWindowStart: undefined, workWindowFinish: undefined, plannedWorkMinutes: undefined }]],
+      ['sparse hernummering met de oorspronkelijke kostenindices', sparseWithoutCosts, [first, second, third]],
+      ['volledige exacte koppeling over eigenschappensets in bronvolgorde', completeAcrossSets, [second, first]],
+      ['herhaalde venstersleutels behouden de unieke exacte match', repeatedWithAnchor, [first, second, thirdWithWindow]],
+      ['een herhaalde venstersleutel kan vóór de unieke exacte match in de bron staan', repeatedBeforeAnchor, [first, second, thirdWithWindow]],
+      ['twee eigenschappensets met dezelfde eigenschap behouden beide vensters', sharedProperty, [first, {
+        ...second, workWindowStart: first.workWindowStart, workWindowFinish: first.workWindowFinish,
+        plannedWorkMinutes: first.plannedWorkMinutes,
+      }]],
       ['na het verwijderen van de kostentoewijzing hoort het resterende venster bij de enige overgebleven rij',
         reduced, [first, second]],
       ['na het verwijderen van beide kostenrijen wint de oorspronkelijke venstervolgorde van de toevallige sleutelovereenkomst',

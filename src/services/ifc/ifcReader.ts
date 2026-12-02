@@ -214,7 +214,10 @@ export function readIFC(
     if (cal.ifcTimePeriods?.[0]) cal.ifcTimePeriods[0].layout = ifcCalendarBandLayout(cal);
   }
   fillEmptyComputedDateSlots(tasks, taskTimeEntities, recordedFields);
-  const assignments = extractAssignments(entities, entityMap, taskStepIdMap, resourceStepIdMap, options.unusedAssignmentKeysOut);
+  const costResourceGuids = new Set(resources.filter(resource => resource.type === 'COST')
+    .map(resource => guidLog[ifcObjectSeed('res', resource.id)]).filter(Boolean));
+  const assignments = extractAssignments(entities, entityMap, taskStepIdMap, resourceStepIdMap,
+    costResourceGuids, options.unusedAssignmentKeysOut);
   normalizeCostResources(resources, assignments);
   reconstructResourceIds(tasks, assignments);
   const libraryPoolOut: { value: import('@/types/library').CompanyPool | undefined } = { value: undefined };
@@ -2664,17 +2667,14 @@ interface AssignmentPlacement {
   window?: WindowMeta;
 }
 
-type AssignmentWindows = Map<string, WindowMeta>;
-interface AssignmentWindowRecords {
-  indexed: AssignmentWindows;
-  repeated: [string, WindowMeta][];
-}
+type AssignmentWindowRecord = readonly [index: string, window: WindowMeta];
+type AssignmentWindowMatches = (AssignmentWindowRecord | undefined)[];
 
 interface TaskResourceAssignments {
   rows: AssignmentPlacement[];
   numbered: NumberedAssignmentMeta[];
   legacy?: AssignmentMeta;
-  windows?: AssignmentWindowRecords;
+  windows?: AssignmentWindowRecord[];
 }
 
 const NUMBERED_ASSIGNMENT_KEY = /^(.+)#(\d+)$/;
@@ -2686,7 +2686,7 @@ function inferTaskAssignmentSlots(groups: readonly TaskResourceAssignments[], co
   let incomplete: TaskResourceAssignments | undefined;
   for (const group of groups) {
     const before = claimed.size;
-    const hints = [...group.numbered.map(meta => meta.index), ...(group.windows?.indexed.keys() ?? [])];
+    const hints = [...group.numbered.map(meta => meta.index), ...(group.windows?.map(([index]) => index) ?? [])];
     for (const raw of hints) {
       const index = Number(raw);
       if (!Number.isSafeInteger(index) || index >= count) continue;
@@ -2710,6 +2710,47 @@ function inferTaskAssignmentSlots(groups: readonly TaskResourceAssignments[], co
 }
 
 
+function preCompactionTaskSlots(
+  resources: ReadonlyMap<string, TaskResourceAssignments>, count: number, taskMeta: TaskAssignmentMeta | undefined,
+  costResourceGuids: ReadonlySet<string>,
+): string[] | undefined {
+  const removed = new Set<number>();
+  for (const [guid, numbered] of taskMeta?.queues ?? []) {
+    if (resources.has(guid) || !costResourceGuids.has(guid)) continue;
+    for (const meta of numbered) {
+      const index = Number(meta.index);
+      if (!Number.isSafeInteger(index) || removed.has(index)) return undefined;
+      removed.add(index);
+    }
+  }
+  if (removed.size === 0) return undefined;
+  const previousCount = count + removed.size;
+  if ([...removed].some(index => index >= previousCount)) return undefined;
+  const previousSlots = Array.from({ length: previousCount }, (_, index) => index)
+    .filter(index => !removed.has(index)).map(String);
+
+  const assigned = new Set<number>();
+  let staleIndex = false;
+  for (const { numbered, rows, windows } of resources.values()) {
+    if (numbered.length !== rows.length) return undefined;
+    const current = new Set<string>();
+    const original = new Set<string>();
+    for (const meta of numbered) {
+      const index = Number(meta.index);
+      if (!Number.isSafeInteger(index) || index >= count || assigned.has(index)) return undefined;
+      assigned.add(index);
+      current.add(String(index));
+      original.add(previousSlots[index]);
+    }
+    for (const [raw] of windows ?? []) {
+      const index = canonicalAssignmentIndex(raw);
+      if (!original.has(index)) return undefined;
+      if (!current.has(index)) staleIndex = true;
+    }
+  }
+  return staleIndex ? previousSlots : undefined;
+}
+
 function orderedAssignmentSlots(preferredSlots: readonly string[], indices: readonly string[]): (string | undefined)[] {
   const slots = new Array<string | undefined>(preferredSlots.length).fill(undefined);
   const preferences = new Map(preferredSlots.map((slot, i) => [slot, i] as const));
@@ -2731,7 +2772,7 @@ function partialAssignmentSlots(
   rows: readonly AssignmentPlacement[],
   numbered: readonly NumberedAssignmentMeta[],
   legacy: AssignmentMeta | undefined,
-  windows: AssignmentWindows,
+  windows: readonly AssignmentWindowRecord[],
   inferredSlots?: readonly string[],
 ): { slots: (string | undefined)[]; knownOrder: boolean } {
   const byIndex = new Map<string, NumberedAssignmentMeta>();
@@ -2740,7 +2781,7 @@ function partialAssignmentSlots(
     const previous = byIndex.get(index);
     if (!previous || (previous.index !== index && meta.index === index)) byIndex.set(index, meta);
   }
-  const windowSlots = new Set([...windows.keys()].map(canonicalAssignmentIndex));
+  const windowSlots = new Set(windows.map(([index]) => canonicalAssignmentIndex(index)));
   const knownSlots = new Set([...byIndex.keys(), ...windowSlots]);
   const knownOrder = knownSlots.size <= rows.length || inferredSlots !== undefined;
   const readSlots = rows.map(row => String(row.place));
@@ -2759,25 +2800,103 @@ function partialAssignmentSlots(
   return { slots: placed, knownOrder };
 }
 
-function placeSparseAssignmentWindows(
-  rows: readonly { row: AssignmentPlacement; slot: string }[],
-  windows: readonly [string, WindowMeta][],
-): void {
-  if (rows.length === 0 || windows.length === 0) return;
-  const slots = orderedAssignmentSlots(rows.map(({ slot }) => slot), windows.map(([index]) => index));
-  const byIndex = new Map(windows);
-  rows.forEach(({ row }, i) => {
-    const slot = slots[i];
-    if (slot !== undefined) row.window = byIndex.get(slot);
+function matchAssignmentWindowSlots(
+  slots: readonly (string | undefined)[], windows: readonly AssignmentWindowRecord[],
+): { matches: AssignmentWindowMatches; selected: AssignmentWindowRecord[]; unused: AssignmentWindowRecord[] } {
+  const byRaw = new Map<string, AssignmentWindowRecord[]>();
+  const preferred = new Map<string, string>();
+  for (let i = windows.length - 1; i >= 0; i--) {
+    const record = windows[i];
+    const raw = record[0];
+    const queue = byRaw.get(raw) ?? [];
+    queue.push(record);
+    byRaw.set(raw, queue);
+    const index = canonicalAssignmentIndex(raw);
+    if (raw === index || preferred.get(index) !== index) preferred.set(index, raw);
+  }
+  const matches = slots.map(slot => slot === undefined ? undefined : byRaw.get(slot)?.pop());
+  const used = new Set(matches.filter(record => record !== undefined));
+  const exact = new Map<string, Set<string>>();
+  for (const [raw] of used) {
+    const index = canonicalAssignmentIndex(raw);
+    const spellings = exact.get(index) ?? new Set<string>();
+    spellings.add(raw);
+    exact.set(index, spellings);
+  }
+  const selected = windows.filter(([raw]) => {
+    const index = canonicalAssignmentIndex(raw);
+    const spellings = exact.get(index);
+    return spellings?.has(raw) ?? preferred.get(index) === raw;
   });
+  slots.forEach((slot, i) => {
+    if (slot === undefined || matches[i]) return;
+    const index = canonicalAssignmentIndex(slot);
+    if (exact.has(index)) return;
+    const alias = preferred.get(index);
+    const record = alias === undefined ? undefined : byRaw.get(alias)?.pop();
+    if (!record) return;
+    matches[i] = record;
+    used.add(record);
+    exact.set(index, new Set([record[0]]));
+  });
+
+  return { matches, selected, unused: selected.filter(record => !used.has(record)) };
+}
+
+function placeRepeatedAssignmentWindows(matches: AssignmentWindowMatches, windows: readonly AssignmentWindowRecord[]): boolean {
+  const available = matches.flatMap((record, row) => record === undefined ? [row] : []);
+  if (available.length !== windows.length) return false;
+  available.forEach((row, i) => { matches[row] = windows[i]; });
+  return true;
+}
+
+function placeSparseAssignmentWindows(
+  rows: readonly AssignmentPlacement[],
+  slots: readonly (string | undefined)[],
+  matches: AssignmentWindowMatches,
+  windows: readonly AssignmentWindowRecord[],
+): boolean {
+  const remaining = [...windows].sort(([a], [b]) =>
+    compareAssignmentIndices(canonicalAssignmentIndex(a), canonicalAssignmentIndex(b)));
+  let first = 0;
+  let available: number[] = [];
+  for (let i = 0; i <= rows.length; i++) {
+    const anchor = matches[i];
+    if (!anchor && i < rows.length) {
+      const meta = rows[i].meta;
+      if (!meta || !('index' in meta)) available.push(i);
+      continue;
+    }
+    let end = first;
+    while (end < remaining.length && (!anchor
+      || compareAssignmentIndices(canonicalAssignmentIndex(remaining[end][0]), canonicalAssignmentIndex(anchor[0])) < 0)) end++;
+    if (end - first > available.length) return false;
+    const candidates = remaining.slice(first, end);
+    const byIndex = new Map(candidates.map(record => [canonicalAssignmentIndex(record[0]), record]));
+    const recovered = orderedAssignmentSlots(available.map(index => canonicalAssignmentIndex(slots[index] ?? String(rows[index].place))),
+      [...byIndex.keys()]);
+    available.forEach((rowIndex, offset) => {
+      const index = recovered[offset];
+      if (index !== undefined) matches[rowIndex] = byIndex.get(index);
+    });
+    first = end;
+    available = [];
+  }
+  return first === remaining.length;
+}
+
+function assignmentIndicesInOrder(indices: readonly string[]): boolean {
+  return indices.every((index, i) => i === 0
+    || compareAssignmentIndices(canonicalAssignmentIndex(indices[i - 1]), canonicalAssignmentIndex(index)) < 0);
 }
 
 function resolveAssignmentWindows(
   rows: AssignmentPlacement[],
   numbered: NumberedAssignmentMeta[],
   legacy: AssignmentMeta | undefined,
-  { indexed: windows, repeated }: AssignmentWindowRecords,
+  windows: readonly AssignmentWindowRecord[],
   inferredSlots?: readonly string[],
+  previousTaskSlots?: readonly string[],
 ): void {
   const complete = numbered.length >= rows.length;
   const { slots, knownOrder } = complete
@@ -2788,90 +2907,36 @@ function resolveAssignmentWindows(
     }) }
     : partialAssignmentSlots(rows, numbered, legacy, windows, inferredSlots);
 
-  if (repeated.length > 0 || (complete && windows.size >= rows.length)) {
-    const selected = new Map<string, WindowMeta>();
-    for (const [raw, window] of windows) {
-      const index = canonicalAssignmentIndex(raw);
-      if (raw === index || !selected.has(index)) selected.set(index, window);
-    }
-    const ordered = [...selected, ...repeated.map(([raw, window]): [string, WindowMeta] =>
-      [canonicalAssignmentIndex(raw), window])].sort(([a], [b]) => compareAssignmentIndices(a, b));
-    if (repeated.length > 0 && (selected.size !== windows.size || ordered.length !== rows.length)) {
-      throw new IfcParseError('assignment-windows', `Cannot match repeated IFC work windows to the assignments for resource ${rows[0].resourceId}`);
-    }
-    if (ordered.length === rows.length && (repeated.length > 0
-      || ordered.some(([index], i) => index !== canonicalAssignmentIndex(slots[i]!)))) {
-      rows.forEach((row, i) => {
-        const [index, window] = ordered[i];
-        const slot = slots[i];
-        row.window = repeated.length === 0 && slot !== undefined && canonicalAssignmentIndex(slot) === index
-          ? windows.get(slot) ?? window : window;
-      });
-      return;
-    }
-  }
-
-  const isAnchor = (row: AssignmentPlacement) => knownOrder || (row.meta !== undefined && 'index' in row.meta);
-
-  const exactIndices = new Set<string>();
-  rows.forEach((row, i) => {
-    const slot = slots[i];
-    if (slot === undefined || !isAnchor(row)) return;
-    const window = windows.get(slot);
-    if (window) {
-      row.window = window;
-      windows.delete(slot);
-      exactIndices.add(canonicalAssignmentIndex(slot));
-    }
+  const anchoredSlots = slots.map((slot, i) => {
+    const meta = rows[i].meta;
+    if (slot === undefined || (!knownOrder && (!meta || !('index' in meta)))) return undefined;
+    return previousTaskSlots ? previousTaskSlots[Number(slot)] : slot;
   });
-  if (windows.size === 0) return;
-
-  const aliases = new Map<string, WindowMeta>();
-  for (const [raw, window] of windows) {
-    const index = canonicalAssignmentIndex(raw);
-    if (!exactIndices.has(index) && (raw === index || !aliases.has(index))) aliases.set(index, window);
-  }
-  rows.forEach((row, i) => {
-    const slot = slots[i];
-    if (slot === undefined || row.window || !isAnchor(row)) return;
-    const index = canonicalAssignmentIndex(slot);
-    row.window = aliases.get(index);
-    aliases.delete(index);
-  });
-  if (aliases.size === 0) return;
-
-  const unfilled = rows.filter(row => !row.window);
-  if (aliases.size === 1 && unfilled.length === 1) {
-    const [index, window] = aliases.entries().next().value!;
-    const rowIndex = rows.indexOf(unfilled[0]);
-    const fits = rows.every((row, i) => {
-      if (!row.window) return true;
-      const comparison = compareAssignmentIndices(canonicalAssignmentIndex(slots[i]!), index);
-      return i < rowIndex ? comparison < 0 : comparison > 0;
-    });
-    if (fits) {
-      unfilled[0].window = window;
-      return;
+  const match = matchAssignmentWindowSlots(anchoredSlots, windows);
+  let matches = match.matches;
+  if (match.unused.length > 0) {
+    const fail = (): never => {
+      throw new IfcParseError('assignment-windows', `Cannot match IFC work windows to the assignments for resource ${rows[0].resourceId}`);
+    };
+    const repeated = new Set(match.selected.map(([index]) => canonicalAssignmentIndex(index))).size !== match.selected.length;
+    if (repeated) {
+      if (!placeRepeatedAssignmentWindows(matches, match.unused)) fail();
+    } else if (complete && match.selected.length === rows.length && assignmentIndicesInOrder(slots as string[])
+      && assignmentIndicesInOrder(match.selected.map(([index]) => index))) {
+      matches = match.selected;
+    } else {
+      const blank = matches.indexOf(undefined);
+      const onlyBlank = blank >= 0 && matches.lastIndexOf(undefined) === blank;
+      if (onlyBlank && match.unused.length === 1 && matches.every((record, i) => !record
+        || compareAssignmentIndices(canonicalAssignmentIndex(record[0]), canonicalAssignmentIndex(match.unused[0][0]))
+          * (i < blank ? 1 : -1) < 0)) {
+        matches[blank] = match.unused[0];
+      } else if (complete || !placeSparseAssignmentWindows(rows, slots, matches, match.unused)) {
+        fail();
+      }
     }
   }
-  if (complete) return;
-
-  const remaining = [...aliases].sort(([a], [b]) => compareAssignmentIndices(a, b));
-  let first = 0;
-  let available: { row: AssignmentPlacement; slot: string }[] = [];
-  for (const [i, row] of rows.entries()) {
-    const slot = canonicalAssignmentIndex(slots[i] ?? String(row.place));
-    if (row.window) {
-      let end = first;
-      while (end < remaining.length && compareAssignmentIndices(remaining[end][0], slot) < 0) end++;
-      placeSparseAssignmentWindows(available, remaining.slice(first, end));
-      first = end;
-      available = [];
-    } else if (row.meta === undefined || !('index' in row.meta)) {
-      available.push({ row, slot });
-    }
-  }
-  placeSparseAssignmentWindows(available, remaining.slice(first));
+  rows.forEach((row, i) => { row.window = matches[i]?.[1]; });
 }
 
 function extractAssignments(
@@ -2879,11 +2944,12 @@ function extractAssignments(
   entityMap: Map<string, StepEntity>,
   taskStepIdMap: Map<string, string>,
   resourceStepIdMap: Map<string, string>,
+  costResourceGuids: ReadonlySet<string>,
   unusedKeysOut?: Map<string, string[]>,
 ): ResourceAssignment[] {
   const metaByTask = new Map<string, TaskAssignmentMeta>();
-  const windowsByTask = new Map<string, Map<string, AssignmentWindowRecords>>();
-  const windowPropsByTask = new Map<string, Set<string>>();
+  const windowsByTask = new Map<string, Map<string, AssignmentWindowRecord[]>>();
+  const windowSetsByTask = new Map<string, Set<string>>();
   const keysByTask = unusedKeysOut ? new Map<string, { prop: StepEntity; meta?: AssignmentMeta }[]>() : undefined;
   const usedMeta = new Set<AssignmentMeta>();
   for (const { pset, name: psetName, objectRefs } of propertySetRelations(entities, entityMap)) {
@@ -2924,21 +2990,18 @@ function extractAssignments(
         windows.push({ guid: match[1], index: match[2], meta });
       }
       if (windows.length === 0) continue;
+      windows.sort((a, b) => compareAssignmentIndices(canonicalAssignmentIndex(a.index), canonicalAssignmentIndex(b.index)));
       for (const objRef of objectRefs) {
-        let seenProps = windowPropsByTask.get(objRef);
-        if (!seenProps) { seenProps = new Set(); windowPropsByTask.set(objRef, seenProps); }
-        if (seenProps.has(windowProp.id)) continue;
-        seenProps.add(windowProp.id);
+        let seenSets = windowSetsByTask.get(objRef);
+        if (!seenSets) { seenSets = new Set(); windowSetsByTask.set(objRef, seenSets); }
+        if (seenSets.has(pset.id)) continue;
+        seenSets.add(pset.id);
         let taskWindows = windowsByTask.get(objRef);
         if (!taskWindows) { taskWindows = new Map(); windowsByTask.set(objRef, taskWindows); }
         for (const { guid, index, meta } of windows) {
           let resourceWindows = taskWindows.get(guid);
-          if (!resourceWindows) {
-            resourceWindows = { indexed: new Map(), repeated: [] };
-            taskWindows.set(guid, resourceWindows);
-          }
-          if (resourceWindows.indexed.has(index)) resourceWindows.repeated.push([index, meta]);
-          else resourceWindows.indexed.set(index, meta);
+          if (!resourceWindows) { resourceWindows = []; taskWindows.set(guid, resourceWindows); }
+          resourceWindows.push([index, meta]);
         }
       }
       continue;
@@ -3031,13 +3094,14 @@ function extractAssignments(
     }
   }
 
-  for (const { count, resources } of groupsByTask.values()) {
+  for (const [taskRef, { count, resources }] of groupsByTask) {
     const groups = [...resources.values()];
     const inferred = groups.some(group => group.windows && group.numbered.length < group.rows.length)
       ? inferTaskAssignmentSlots(groups, count) : null;
+    const previousSlots = preCompactionTaskSlots(resources, count, metaByTask.get(taskRef), costResourceGuids);
     for (const group of groups) {
       const { rows, numbered, legacy, windows } = group;
-      if (windows) resolveAssignmentWindows(rows, numbered, legacy, windows, inferred?.group === group ? inferred.slots : undefined);
+      if (windows) resolveAssignmentWindows(rows, numbered, legacy, windows, inferred?.group === group ? inferred.slots : undefined, previousSlots);
       else for (const row of rows) row.meta = numbered.pop() ?? legacy;
     }
   }
