@@ -1211,8 +1211,11 @@ await check('ronde 10, punt 3a: twee gelijke kandidaat-histories zijn geen uniek
   }
 });
 
+const REVIT_ZONDER_X2 = REVIT_HISTORY.replace(/\\X2\\[0-9A-F]+\\X0\\/g, '-');
+
 await check('ronde 10, punt 3a: de verliestoets gebruikt hetzelfde predicaat; een verse history die in een veld van #6 afwijkt, weigert', async () => {
-  const opened = await openInStore(encode(REVIT_HISTORY));
+  assert(!REVIT_ZONDER_X2.includes('\\'), 'de proefbron heeft geen tekst waarvan de vorm van de codering afhangt');
+  const opened = await openInStore(encode(REVIT_ZONDER_X2));
   const source = opened.store.getState().ifcSource!;
   opened.store.getState().updateTask(taskId(opened, 'Build masonry walls'), { name: 'Build masonry walls V' });
   const domain = cloneDomain(opened.snapshot(opened.store));
@@ -1220,8 +1223,10 @@ await check('ronde 10, punt 3a: de verliestoets gebruikt hetzelfde predicaat; ee
   const twin = historyRefOf(prepared.bytes, 63);
   assert(![6, 90072].includes(twin), `#63 krijgt een verse history (kreeg #${twin})`);
   const index = scanForeignStep(source.bytes);
-  const p = await lossProbe(source.bytes, domain, prepared.bytes, true, new Map([[index.chunkOf('63'), twin]]));
-  assert.deepEqual(p.run(p.o1).map(c => `${p.index.type(c)} #${p.index.id(c)}`), [], 'de echte uitvoer slaagt');
+  const owner1 = historyRefOf(prepared.bytes, 47);
+  assert(owner1 !== twin && lineOf(source.bytes, owner1) === undefined, `#47 hangt aan de eigen history van de writer (#${owner1})`);
+  const p = await lossProbe(source.bytes, domain, prepared.bytes, true, { moved: new Map([[index.chunkOf('63'), twin]]), owner1 });
+  assert.deepEqual(p.run(p.o1).map(c => `${p.index.type(c)} #${p.index.id(c)}`), [], `de echte uitvoer slaagt: ${p.details.join(' | ')}`);
   for (const [veld, waarde] of [[3, '.ADDED.'], [6, '#90073'], [7, '1793014267']] as const) {
     const lines = p.o1.map(l => l.id === twin ? { ...l, args: l.args.map((a, k) => k === veld ? waarde : a) } : l);
     assert(p.run(lines).length > 0, `een verse history met veld ${veld} = ${waarde} in plaats van ${twinArgs(source.bytes, 6)![veld]} weigert`);

@@ -542,7 +542,8 @@ function ownOwnerHistory(lines: readonly OutLine[], kept: ReadonlySet<number> = 
   const chosen = own.find(l => !kept.has(l.id)) ?? own[0];
   return chosen ? chosen.id : Number(lines.find(l => l.type === 'IFCTASK')!.args[1].slice(1));
 }
-export async function lossProbe(bytes: Uint8Array, input: Domain, output: Uint8Array, toets = false, moved?: ReadonlyMap<number, number>) {
+export async function lossProbe(bytes: Uint8Array, input: Domain, output: Uint8Array, toets = false,
+  history?: { readonly moved: ReadonlyMap<number, number>; readonly owner1: number }) {
   const lines = (b: Uint8Array) => latin1Text(b).split('\n').map(parseOutLine).filter((l): l is OutLine => !!l);
   const opened = await openForeign(bytes), source = opened.ifcSource!;
   const index = scanStep(bytes), cls = classify(index);
@@ -555,9 +556,10 @@ export async function lossProbe(bytes: Uint8Array, input: Domain, output: Uint8A
   const chainIds = plan.historyChain ?? [];
   const inOut = new Map(o1.map(l => [l.id, l.type]));
   const emitted = new Set(chainIds.filter(c => inOut.get(Number(index.id(c))) === index.type(c)));
-  const carried = moved ? { movedOffLiteralHistory: moved, carriedChain: { all: emitted, shared: plan.sharedChain ?? new Set<number>(),
+  const carried = history ? { movedOffLiteralHistory: history.moved, carriedChain: { all: emitted, shared: plan.sharedChain ?? new Set<number>(),
     released: new Set(chainIds.filter(c => !emitted.has(c))) } } : {};
   const own: Partial<ReturnType<typeof openedOwnGroups>> = toets && source.opened ? openedOwnGroups(index, cls, plan.plan, pristine, source.opened, source.stepIds, new Date()) : {};
+  const details: string[] = [];
   const run = (o1Lines: OutLine[], edited = input, lines0 = o0, explained?: (chunk: number, why: string) => void) => {
     const found: number[] = [];
     const domain = sourceFormWhereUnchanged(edited, source.opened, pristine).input;
@@ -565,12 +567,12 @@ export async function lossProbe(bytes: Uint8Array, input: Domain, output: Uint8A
       o0: lines0, o1: o1Lines, pristine, domain, opened: source.opened, objects1, assignmentOrigin: assignmentOrigin(index, plan.bySource, domain, source.opened),
       plannerChanged: changedScopes(edited, source.opened ?? pristine).keys,
       ...(source.sourceSlots ? { sourceSlots: source.sourceSlots } : {}),
-      owner0: ownOwnerHistory(o0), owner1: ownOwnerHistory(o1, new Set([...o0.map(l => l.id), ...(moved?.values() ?? [])])),
+      owner0: ownOwnerHistory(o0), owner1: history?.owner1 ?? ownOwnerHistory(o1, new Set(o0.map(l => l.id))),
       ...own,
       ...carried,
       ...(explained ? { explainedO1: (d: { chunk: number }, why: string) => explained(d.chunk, why) } : {}),
-    }, f => found.push(f.chunk));
+    }, f => { found.push(f.chunk); details.push(f.detail); });
     return found;
   };
-  return { index, o0, o1, run, opened, ownGroups: own.ownGroups };
+  return { index, o0, o1, run, details, opened, ownGroups: own.ownGroups };
 }
