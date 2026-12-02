@@ -11,7 +11,7 @@ import {
 } from './recoveryStore';
 import { decodeXerSourceArchive } from '@/services/xerSourceArchive';
 import type { RecoverySnapshot } from './recoverySnapshotInput';
-import { serializeWithReplacementPlan } from './recoveryPendingSource';
+import { pendingIfcSourceSha256, serializeWithReplacementPlan, type RecoveryReplacementSnapshot } from './recoveryPendingSource';
 import { hasSharedGlobalIds, type RecoverySnapshotIdentities } from './recoveryIdentity';
 
 export interface RecoverySourceDocument extends RecoveryDocMetadata {
@@ -108,8 +108,11 @@ interface SnapshotIdentities {
   readonly identities?: RecoverySnapshotIdentities;
 }
 
-function snapshotOf(output: string | RecoverySnapshot, tracked: boolean): { ifc: string } & SnapshotIdentities {
+type CachedSnapshot = { ifc: string; pendingSha256?: string } & SnapshotIdentities;
+
+function snapshotOf(output: string | RecoverySnapshot | RecoveryReplacementSnapshot, tracked: boolean): CachedSnapshot {
   if (typeof output === 'string') return { ifc: output, tracked };
+  if ('pendingSha256' in output) return { ...output, tracked };
   return { ifc: output.ifc, tracked, ...(output.identities ? { identities: output.identities } : {}) };
 }
 
@@ -124,7 +127,7 @@ function comparisonSource(source: IFCSaveSource): IFCSaveSource {
 
 export class RecoveryDeltaTracker {
   private persisted: PersistedRecoveryState | null = null;
-  private readonly serialized = new Map<string, { source: IFCSaveSource; ifc: string } & SnapshotIdentities>();
+  private readonly serialized = new Map<string, { source: IFCSaveSource } & CachedSnapshot>();
   private committed = new Map<string, SnapshotIdentities>();
   private upserted = new Map<string, SnapshotIdentities>();
   private readonly skipped = new Set<string>();
@@ -162,7 +165,14 @@ export class RecoveryDeltaTracker {
 
   private recoverableDocuments(documents: readonly RecoverySourceDocument[]): RecoverySourceDocument[] {
     return documents.flatMap(document => {
-      if (!this.skipped.has(document.id)) return [document];
+      if (!this.skipped.has(document.id)) {
+        const snapshot = document.ifcSource && this.cachedSnapshot(document);
+        const sha256 = snapshot?.pendingSha256;
+        if (document.ifcSource && sha256 && sha256 === pendingIfcSourceSha256(document.id)) {
+          return [{ ...document, ifcSource: { ...document.ifcSource, pendingSha256: sha256 } }];
+        }
+        return [document];
+      }
       const previous = this.persisted?.documents.find(d => d.id === document.id);
       const source = this.persisted?.sources.get(document.id);
       return previous && source ? [{ ...previous, source }] : [];
@@ -179,10 +189,10 @@ export class RecoveryDeltaTracker {
     return { changedDocuments: documents.filter(d => changed.has(d)), manifestChanged: delta.manifestChanged, needsPersist: true };
   }
 
-  private cachedSnapshot(document: RecoverySourceDocument): ({ ifc: string } & SnapshotIdentities) | undefined {
+  private cachedSnapshot(document: RecoverySourceDocument): CachedSnapshot | undefined {
     const cached = this.serialized.get(document.id);
     if (!cached || !sameIFCSource(cached.source, document.source) || (tracksIdentities(document) && !cached.tracked)) return undefined;
-    return { ifc: cached.ifc, ...identitiesOf(cached) };
+    return { ifc: cached.ifc, ...identitiesOf(cached), ...(cached.pendingSha256 ? { pendingSha256: cached.pendingSha256 } : {}) };
   }
 
   private manifestDocument(document: RecoverySourceDocument): RecoveryDocMetadata {

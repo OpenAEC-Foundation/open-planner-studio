@@ -11,11 +11,17 @@ interface RecoveryRename {
 
 type RecoverySerializer<T> = (signal?: AbortSignal) => Promise<T>;
 
+export interface RecoveryReplacementSnapshot {
+  readonly ifc: string;
+  readonly pendingSha256: string;
+}
+
 interface PendingSource {
   readonly sha256: string;
   readonly recovery?: RecoveryRename;
   beforePlacement: boolean;
   recorded: boolean;
+  onRecorded?: () => void;
 }
 
 const pending = new Map<string, PendingSource>();
@@ -32,12 +38,16 @@ export function hasPendingIfcSource(): boolean {
 }
 
 export function confirmRecordedPending(recorded: (documentId: string) => string | undefined): void {
-  for (const [id, entry] of pending) if (entry.beforePlacement) entry.recorded = recorded(id) === entry.sha256;
+  for (const [id, entry] of pending) {
+    if (!entry.beforePlacement) continue;
+    entry.recorded = recorded(id) === entry.sha256;
+    if (entry.recorded) entry.onRecorded?.();
+  }
 }
 
 const decode = new TextDecoder('utf-8', { fatal: true });
 
-function recoveryPlanForReplacement(documentId: string, source: IFCSaveSource): string | undefined {
+function recoveryPlanForReplacement(documentId: string, source: IFCSaveSource): RecoveryReplacementSnapshot | undefined {
   const replacement = pending.get(documentId)?.recovery;
   if (!replacement) return undefined;
   const { candidate, input } = replacement;
@@ -58,17 +68,18 @@ function recoveryPlanForReplacement(documentId: string, source: IFCSaveSource): 
     return id;
   }, seed => seed === 'recovery_foreign' ? layout.markerGuid : layout.relationGuid, layout.owner, `#${layout.project}`,
   { sha256: mark.sha256, byteLength: mark.byteLength });
-  return decode.decode(candidate.bytes.subarray(0, layout.ownedEnd)) + lines.join('') + 'ENDSEC;\nEND-ISO-10303-21;\n';
+  return { ifc: decode.decode(candidate.bytes.subarray(0, layout.ownedEnd)) + lines.join('') + 'ENDSEC;\nEND-ISO-10303-21;\n',
+    pendingSha256: candidate.sha256 };
 }
 
 export async function serializeWithReplacementPlan<T>(documentId: string, source: IFCSaveSource,
-  serialize: RecoverySerializer<T>): Promise<string | T> {
+  serialize: RecoverySerializer<T>): Promise<RecoveryReplacementSnapshot | T> {
   const ready = recoveryPlanForReplacement(documentId, source);
   if (ready !== undefined) return ready;
   if (!source.ifcSource?.foreign) return serialize();
   const stop = new AbortController();
-  let resolveReplacement!: (ifc: string) => void;
-  const replacement = new Promise<string>(resolve => { resolveReplacement = resolve; });
+  let resolveReplacement!: (snapshot: RecoveryReplacementSnapshot) => void;
+  const replacement = new Promise<RecoveryReplacementSnapshot>(resolve => { resolveReplacement = resolve; });
   const offer = () => {
     const ifc = recoveryPlanForReplacement(documentId, source);
     if (ifc === undefined) return;
@@ -105,10 +116,11 @@ export async function replaceWithRecoveryPending(
   let ready: Promise<boolean> | undefined;
   try {
     const staged = !!entry.recovery && steps.stageBeforeRecovery;
+    const receipt = staged ? new Promise<boolean>(resolve => { entry.onRecorded = () => resolve(true); }) : undefined;
     const record = async () => {
       if (entry.recovery) for (const offer of awaitingPlan.get(documentId) ?? []) offer();
-      await flushRecoveryNow().catch(() => { });
-      return entry.recorded;
+      const round = flushRecoveryNow().catch(() => { }).then(() => entry.recorded);
+      return receipt ? Promise.race([receipt, round]) : round;
     };
     ready = staged ? Promise.resolve().then(record) : record();
     if (!staged && !await ready) return 'not-recorded';

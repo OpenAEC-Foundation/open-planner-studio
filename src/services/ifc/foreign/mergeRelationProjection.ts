@@ -1,5 +1,5 @@
 import { effectiveCalendarByTask } from '@/services/subdayIo';
-import type { DayMeasureRecord, ExactMinutesRecord } from '../dayMeasureIo';
+import { isWholeDays, type DayMeasureRecord, type ExactMinutesRecord } from '../dayMeasureIo';
 import { emitIfcSequenceMetadata, ifcGuid128, ifcLagMinutesPerDay, ifcSequenceRow, projectIfcSequenceLag, type WriteIFCInput } from '../ifcWriter';
 import type { IfcSource } from './ifcSource';
 import { replaceRefsOutsideText } from './lossCheck';
@@ -25,16 +25,17 @@ export function projectRelationRange(source: IfcSource, cached: RenameIndex, ind
   if (start <= layout.first) return undefined;
   let end = start;
   const removedRoles: string[] = [];
+  const removed = new Set(edit.removed);
   for (const sequence of before.sequences) {
     const lag = `lag_${sequence.id}`, role = `seq_${sequence.id}`;
     const lagPart = oldPart(lag);
     if (lagPart >= 0) {
       if (lagPart !== end++ || index.type(lagPart) !== 'IFCLAGTIME') return undefined;
-      removedRoles.push(lag);
+      if (removed.has(sequence.id)) removedRoles.push(lag);
     }
     const part = oldPart(role);
     if (part !== end++ || index.type(part) !== 'IFCRELSEQUENCE' || oldId(role) !== source.stepIds[`seq:${sequence.id}`]) return undefined;
-    removedRoles.push(role);
+    if (removed.has(sequence.id)) removedRoles.push(role);
   }
   for (const role of sequenceMetadata) {
     const part = oldPart(role);
@@ -48,23 +49,18 @@ export function projectRelationRange(source: IfcSource, cached: RenameIndex, ind
   for (const id of source.chunkIds) if (id > highest) highest = id;
   let placeholder = highest;
   const group: OwnedRow[] = [], changedRoles = new Map<string, number>();
-  const append = (role: string, body?: string): number => {
+  const append = (role: string, body: string): number => {
     const old = oldPart(role), id = oldId(role) ?? ++placeholder;
     changedRoles.set(role, id);
-    if (body === undefined) {
-      if (old < start || old >= end) throw new Error('Bewezen relatierecord ontbreekt.');
-      group.push(old);
-    } else {
-      const line = `#${id}=${body};`;
-      const same = old >= start && old < end && decode.decode(source.bytes.subarray(index.entityStart(old), index.end(old))) === line;
-      group.push(same ? old : { id, line });
-    }
+    const line = `#${id}=${body};`;
+    const same = old >= start && old < end && decode.decode(source.bytes.subarray(index.entityStart(old), index.end(old))) === line;
+    group.push(same ? old : { id, line });
     return id;
   };
   const baseStepIds = source.stepIds;
   const ref = (id: string) => baseStepIds[`task:${id}`];
   const calendar = after.calendar;
-  const calendars = effectiveCalendarByTask(after.tasks, calendar, after.resourceCalendars ?? []);
+  let calendars: ReturnType<typeof effectiveCalendarByTask> | undefined;
   const boundary: string[] = [];
   const dayMeasure: [string, DayMeasureRecord][] = [];
   const exact: [string, ExactMinutesRecord][] = [];
@@ -74,21 +70,29 @@ export function projectRelationRange(source: IfcSource, cached: RenameIndex, ind
   for (const seq of after.sequences) {
     const role = `seq_${seq.id}`;
     const part = oldPart(role);
-    const guid = part >= 0 ? index.globalId(part) : after.ifcGlobalIds?.[`seq:${seq.id}`] ?? ifcGuid128(`seq:${seq.id}`);
-    if (!guid) return undefined;
-    const lag = projectIfcSequenceLag(seq, ifcLagMinutesPerDay(seq, after.project.schedulingOptions?.lagCalendar, calendar, calendars), false);
+    const change = updated.has(seq.id);
+    const hasMetadata = seq.p6StartAtPredecessorFinishBoundary || (seq.lagPercent === undefined
+      && (seq.lagMinutes !== undefined ? !Number.isInteger(seq.lagMinutes) : !isWholeDays(seq.lagDays)));
+    const guid = change || hasMetadata ? part >= 0 ? index.globalId(part)
+      : after.ifcGlobalIds?.[`seq:${seq.id}`] ?? ifcGuid128(`seq:${seq.id}`) : '';
+    if ((change || hasMetadata) && !guid) return undefined;
+    const lag = change || hasMetadata ? projectIfcSequenceLag(seq, ifcLagMinutesPerDay(seq, after.project.schedulingOptions?.lagCalendar, calendar,
+      calendars ??= effectiveCalendarByTask(after.tasks, calendar, after.resourceCalendars ?? [])), false) : undefined;
     if (seq.p6StartAtPredecessorFinishBoundary) boundary.push(guid);
     if (lag?.record) dayMeasure.push([guid, lag.record]);
     if (lag?.exactMinutes) exact.push([guid, lag.exactMinutes]);
     const lagRole = `lag_${seq.id}`;
-    if (!updated.has(seq.id)) {
-      if (oldId(lagRole) !== undefined) append(lagRole);
-      append(role);
+    if (!change) {
+      if (part < start || part >= end) return undefined;
+      const lagPart = oldPart(lagRole);
+      if (lagPart >= 0) group.push(lagPart);
+      group.push(part);
       continue;
     }
     const a = ref(seq.predecessorId), b = ref(seq.successorId);
     if (!a || !b) return undefined;
     const lagId = lag ? append(lagRole, lag.body) : undefined;
+    if (!lag && oldId(lagRole) !== undefined) removedRoles.push(lagRole);
     append(role, ifcSequenceRow(seq, guid, owner, `#${a}`, `#${b}`, lagId === undefined ? '$' : `#${lagId}`));
   }
   emitIfcSequenceMetadata(boundary, dayMeasure, exact, owner, workSchedule, append, role => ifcGuid128(`${after.project.id}/${role}`));

@@ -68,7 +68,7 @@ for (const scenario of ['toevoegen', 'verwijderen', 'type', 'dagvertraging', 'mi
   const proven = { ...source, renameProof: { version: 1, sha256: source.sha256, checked: 'full' } } as const;
   if (scenario === 'toevoegen') {
     const invalidOwner = { ...cached, recoveryPlan: { ...cached.recoveryPlan!, owner: 190000 } };
-    assert.equal(await writeVerifiedRelations(proven, invalidOwner, intent.edit, date), undefined,
+    assert.ok((await writeVerifiedRelations(proven, invalidOwner, intent.edit, date)) === undefined,
       'Een uitgegeven verwijzing naar het behouden vreemde record wordt geweigerd.');
   }
   const fast = await writeVerifiedRelations(proven, cached, intent.edit, date);

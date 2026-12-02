@@ -102,6 +102,8 @@ for (const scenario of ['duur', 'f5', 'datum', 'voortgang'] as const) {
       let streamOpening = false;
       let wasStagedAtReceipt = false;
       let recorded = false;
+      let releaseFlush: (() => void) | undefined;
+      let closedDuringFlush = false;
       const release = registerRecoveryFlush(async () => {
         if (++flushes !== 1) return;
         assert.ok(streamOpening, 'De tijdelijke stream wordt aangevraagd voordat de herstelronde begint.');
@@ -112,6 +114,10 @@ for (const scenario of ['duur', 'f5', 'datum', 'voortgang'] as const) {
         if (scenario === 'herstel-mislukt') return;
         recorded = true;
         confirmRecordedPending(id => id === before.activeDocumentId ? fast.prepared.sha256 : undefined);
+        if (scenario === 'opgeslagen') await new Promise<void>(resolve => {
+          const limit = setTimeout(() => { releaseFlush = undefined; resolve(); }, 500);
+          releaseFlush = () => { closedDuringFlush = true; clearTimeout(limit); resolve(); };
+        });
       });
       const handle = {
         getFile: async () => new File([disk as BlobPart], 'taaktijden.ifc'),
@@ -119,7 +125,7 @@ for (const scenario of ['duur', 'f5', 'datum', 'voortgang'] as const) {
           streamOpening = true;
           return {
             write: async (bytes: Uint8Array) => { staged = bytes; },
-            close: async () => { assert.ok(recorded && staged); disk = staged; closed++; },
+            close: async () => { assert.ok(recorded && staged); disk = staged; closed++; releaseFlush?.(); },
             abort: async () => { aborted++; },
           };
         },
@@ -133,6 +139,7 @@ for (const scenario of ['duur', 'f5', 'datum', 'voortgang'] as const) {
         const placement = await runProjectFileWrite(replaceHandle, () => { throw new Error('De schrijfpoort moet beschikbaar zijn.'); });
         assert.ok(wasStagedAtReceipt, 'De app schrijft de tijdelijke stream terwijl herstel duurzaam wordt.');
         const saved = scenario === 'opgeslagen';
+        if (saved) assert.ok(closedDuringFlush, 'Het duurzame ontvangstbewijs is genoeg om de tijdelijke stream te sluiten.');
         assert.deepEqual([closed, aborted, committed], saved ? [1, 0, 1] : [0, 1, 0]);
         assert.equal(placement.code, saved ? 'replaced' : scenario === 'herstel-mislukt' ? 'not-recorded' : 'target-changed');
         assert.deepEqual(disk, saved ? fast.prepared.bytes : scenario === 'extern-gewijzigd' ? externalVersion : source.bytes);
@@ -185,6 +192,18 @@ try {
   const input = buildWriteIFCInput(state, 'merge');
   const guarded = await prepareIfcWrite(input, initial);
   const oracleSnapshot = serializeRecoverySnapshot(state);
+  let serializerEntered!: () => void;
+  const serializerStarted = new Promise<void>(resolve => { serializerEntered = resolve; });
+  const initialRecoveryDocs = state.getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload, true));
+  assert.equal(initialRecoveryDocs.find(d => d.id === document)?.ifcSource?.pendingSha256, undefined);
+  const startedRecovery = runRecoveryTick(tracker, document, initialRecoveryDocs, async (_source, _identities, stop) => {
+    serializerEntered();
+    return new Promise<string>(resolve => {
+      const deadline = setTimeout(() => resolve(oracleSnapshot), 2_000);
+      stop?.addEventListener('abort', () => { clearTimeout(deadline); resolve(oracleSnapshot); }, { once: true });
+    });
+  }).then(() => tracker.persistedIfcSource(document)?.pendingSha256);
+  await serializerStarted;
   serialized = 0;
   let placements = 0;
   let failure: unknown;
@@ -216,6 +235,7 @@ try {
   const preparation = worker.prepareRename!(document, initial);
   await app.getState().saveFile();
   assert.equal(await preparation, true, 'De opslag wacht op het lopende O0 van dezelfde bron.');
+  assert.equal(await startedRecovery, guarded.sha256, 'De al lopende herstelronde maakt de kandidaat duurzaam.');
   if (failure) throw failure;
   assert.ok(port.requests.some(request => 'taskTimes' in request));
   assert.equal(app.getState().ifcSource?.renameProof?.checked, 'task-time');
