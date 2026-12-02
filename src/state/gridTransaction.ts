@@ -9,7 +9,9 @@ import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/regis
 import { resourceLoadInputsUnchanged } from './resourceLoadReuse';
 import { deriveViewRows } from './slices/viewSlice';
 import { buildTaskRelationIndex, type TaskRelationIndex } from '@/engine/taskGrid/relationIndex';
-import { buildTaskColumnRegistry, canonicalGridJson, matchesScheduledDurationDisplay, readOnlyValidationCode } from '@/engine/taskGrid/taskColumnRegistry';
+import {
+  buildTaskColumnRegistry, canonicalGridJson, matchesScheduledDurationDisplay, parsePastedAssignmentWork, readOnlyValidationCode,
+} from '@/engine/taskGrid/taskColumnRegistry';
 import {
   planTaskCellEdits,
   type TaskEditPlanEnvironment,
@@ -331,8 +333,8 @@ function planAssignmentWorkPaste(
   });
   const fail = (code: string) => ({ ok: false as const, errors: [locateError(validationError(code, write))] });
   if (!task) return fail('taskNotFound');
-  if (write.columnId !== 'assignment.remainingWork' || !descriptor?.parse
-    || !descriptor.validate || !descriptor.planWrite || !descriptor.available(context)) {
+  if (write.columnId !== 'assignment.remainingWork' || !descriptor?.validate
+    || !descriptor.planWrite || !descriptor.available(context)) {
     return fail('plannerNotAvailable');
   }
 
@@ -342,7 +344,7 @@ function planAssignmentWorkPaste(
   let previous: string | undefined;
   for (const source of write.sources) {
     const localized = { ...context, numberLocale: source.numberLocale };
-    const parsed = descriptor.parse(source.text, task, localized);
+    const parsed = parsePastedAssignmentWork(source.text, task, localized);
     const validated = parsed.ok ? descriptor.validate(parsed.value, task, localized) : parsed;
     if (!validated.ok) return { ok: false, errors: [locateError(validated.errors[0] ?? validationError('invalid'), source)] };
     const comparable = (validated.value as readonly TaskAssignmentToken[]).map(token =>

@@ -756,7 +756,9 @@ function unitsText(unitsPerDay: number, locale: string | undefined): string {
   return formatReportNumber(unitsPerDay, locale);
 }
 
-const parseAssignmentWork: Parser = (text, task, ctx) => {
+function parseAssignmentWork(
+  text: string, task: Task, ctx: TaskColumnContext, source: 'edit' | 'paste' = 'edit',
+): ReturnType<Parser> {
   const structured = structuredClipboardPayload(text, ASSIGNMENT_CLIPBOARD_MARKER);
   if (!structured.ok || structured.value !== undefined) return structured;
   const pairs = assignmentPairs(text);
@@ -782,11 +784,15 @@ const parseAssignmentWork: Parser = (text, task, ctx) => {
     if (typed === workHoursText(token.remainingWorkMinutes, ctx.numberLocale)) continue;
     token.remainingWorkMinutes = Math.round(hours * 60);
   }
-  for (const token of result) {
-    if (token.assignmentId === undefined || !seen.has(token.assignmentId)) delete token.remainingWorkMinutes;
+  if (source === 'paste') {
+    for (const token of result) {
+      if (token.assignmentId === undefined || !seen.has(token.assignmentId)) delete token.remainingWorkMinutes;
+    }
   }
   return success(result);
-};
+}
+
+export const parsePastedAssignmentWork: Parser = (text, task, ctx) => parseAssignmentWork(text, task, ctx, 'paste');
 
 function validateAssignmentWorkTokens(value: unknown, task: Task, ctx: TaskColumnContext): GridResult<unknown, readonly CellValidationError[]> {
   const base = validateAssignmentTokens(value, task, ctx, 'assignmentWork');
