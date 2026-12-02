@@ -117,7 +117,7 @@ const pendingWrittenStamps = new Set<Promise<unknown>>();
 let writtenStampGeneration = 0;
 
 const idle = () => new Promise<void>(resolve => {
-  if (typeof requestIdleCallback === 'function') requestIdleCallback(() => resolve(), { timeout: 1000 });
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(() => resolve(), { timeout: STAMP_TICK_MS });
   else resolve();
 });
 
