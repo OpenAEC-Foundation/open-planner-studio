@@ -13,6 +13,7 @@ import { pristineDomain, replaceRefsOutsideText } from './lossCheck';
 import { sameWriteValue } from './mergeEditIntent';
 import { IFC_BUILDING_MODEL_TYPES } from '../ifcBuildingModelTypes';
 import { matchesOwnedPlanningStamp, stampedOwnedBlock } from './ownedPlanningStamp';
+import type { FirstPlanningProjection } from './mergeWriter';
 
 const decode = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const auxiliaryGuid = /^(#\d+=IFC(?:PROPERTYSET|RELDEFINESBYPROPERTIES|RELNESTS)\(')[0-3][0-9A-Za-z_$]{21}(',)/;
@@ -162,8 +163,31 @@ export function nativeRenameIndex(source: IfcSource, scanned?: StepIndex, known?
 }
 
 export function verifyNormalizedOwnedProjection(source: IfcSource, index: StepIndex, classification: Classification,
-  idPlan: () => WriterMergeIds): RenameIndex | undefined {
-  return source.renameProof?.checked === 'full' ? projectMatchingOwnedRows(source, index, classification, idPlan) : undefined;
+  idPlan: () => WriterMergeIds, projection?: FirstPlanningProjection): RenameIndex | undefined {
+  return source.renameProof?.checked === 'full' ? projectMatchingOwnedRows(source, index, classification, idPlan, projection) : undefined;
+}
+
+function hasDefaultSourceProjection(plan: WriterMergeIds): boolean {
+  return !plan.baselineHeads.size && !plan.sourceTaskTimes?.size && !plan.sourceDayLagIds?.size && !plan.sourceBandCalendarIds?.size
+    && !plan.sourceBaselineHeadGuids?.size && !plan.unusedAssignmentKeys?.size && !plan.foreignAssignmentKeyNames?.size
+    && !plan.reuseAuxiliary && !plan.reuseTaskRows;
+}
+
+function reuseFirstPlanningProjection(projection: FirstPlanningProjection, opened: WriteIFCInput, plan: WriterMergeIds, seconds: number) {
+  const { plan: before, written } = projection;
+  if (projection.input !== opened || projection.seconds !== seconds || before.keep.size
+    || !hasDefaultSourceProjection(before) || !hasDefaultSourceProjection(plan)
+    || before.firstId !== plan.firstId || before.projectSourceId !== plan.projectSourceId || before.appSourceId !== plan.appSourceId
+    || [opened.calendar, ...(opened.resourceCalendars ?? [])].some(calendar => calendar.workingExceptions?.length)) return undefined;
+  const kept = new Set<number>();
+  for (const [role, id] of plan.keep) {
+    const first = written.emitted.get(role);
+    if (typeof first !== 'number' || projection.placedIds.get(first) !== id || !plan.reserved.has(id)) return undefined;
+    kept.add(id);
+  }
+  for (const id of before.reserved) if (!plan.reserved.has(id)) return undefined;
+  for (const id of plan.reserved) if (!before.reserved.has(id) && !kept.has(id)) return undefined;
+  return written;
 }
 
 export async function verifyStampedOwnedProjection(source: IfcSource, index: StepIndex, classification: Classification,
@@ -188,7 +212,7 @@ export async function verifyStampedOwnedProjection(source: IfcSource, index: Ste
 }
 
 function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classification: Classification,
-  idPlan: () => WriterMergeIds): RenameIndex | undefined {
+  idPlan: () => WriterMergeIds, projection?: FirstPlanningProjection): RenameIndex | undefined {
   const { opened, classes, lineEnding } = source;
   const { selection } = classification;
   if (!opened?.project.startDate || opened.xerSourceArchive || opened.recordedSourceFormat || opened.withheldTaskTimeFields
@@ -205,20 +229,25 @@ function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classific
   if (owner < first || owner >= foreignAt || index.type(owner) !== 'IFCOWNERHISTORY'
     || !Number.isSafeInteger(seconds) || seconds < 0 || seconds >= 253402300800) return undefined;
   const plan = idPlan();
-  const writer = writeIfcProjection(opened, new Date(seconds * 1000), plan);
+  const reused = projection && reuseFirstPlanningProjection(projection, opened, plan, seconds);
+  const writer = reused ?? writeIfcProjection(opened, new Date(seconds * 1000), plan);
   if (writer.lines.length !== foreignAt - first) return undefined;
   const ids = new Map<number, number>();
-  const boundary = (end: number) => decode.decode(source.bytes.subarray(end, end + lineEnding.length)) === lineEnding;
+  const separator = new TextEncoder().encode(lineEnding);
+  const boundary = (end: number) => separator.every((byte, at) => byte === source.bytes[end + at]);
+  let sameIds = true;
   for (let part = first; part < foreignAt; part++) {
     const line = writer.lines[part - first];
     const id = Number(line.slice(1, line.indexOf('='))), before = source.chunkIds[part];
     if (!index.isEntity(part) || !boundary(index.end(part)) || ids.has(id)) return undefined;
     ids.set(id, before);
+    if (id !== before) sameIds = false;
   }
   const remap = (id: number) => ids.get(id) ?? id;
   for (let part = first; part < foreignAt; part++) {
     const current = decode.decode(source.bytes.subarray(index.entityStart(part), index.end(part)));
-    const raw = replaceRefsOutsideText(writer.lines[part - first], id => ids.has(id) ? '#' + remap(id) : undefined);
+    const line = writer.lines[part - first];
+    const raw = sameIds ? line : replaceRefsOutsideText(line, id => ids.has(id) ? '#' + remap(id) : undefined);
     const projected = plan.projectSourceId === undefined ? raw : withRetainedWorkPlanText(index, part, raw);
     if (!sameNativeLine(index, part, foreignAt, current, projected, first)) return undefined;
   }
@@ -239,8 +268,8 @@ function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classific
   const snapshot = planningRecoveryRanges(source.bytes, index, first, foreignAt, index.chunkOf(project));
   const recoveryPlan = { ownedEnd: index.end(foreignAt - 1) + lineEnding.length, owner: source.chunkIds[owner], project,
     nextId: high + 1, markerGuid, relationGuid, ...(snapshot ? { snapshot } : {}) };
-  const emitted = new Map(Array.from(writer.emitted, ([key, id]) => [key, typeof id === 'number' ? remap(id) : id.map(remap)] as const));
-  const taskProperties = new Map(Array.from(writer.taskProperties, ([key, groups]) => [key, new Map(Array.from(groups,
+  const emitted = sameIds ? writer.emitted : new Map(Array.from(writer.emitted, ([key, id]) => [key, typeof id === 'number' ? remap(id) : id.map(remap)] as const));
+  const taskProperties = sameIds ? writer.taskProperties : new Map(Array.from(writer.taskProperties, ([key, groups]) => [key, new Map(Array.from(groups,
     ([name, rows]) => [name, rows.map(row => ({ ...row, id: remap(row.id) }))] as const))] as const));
   const ready = renameIndex(index, classification, writer.literalCalendarIds);
   const independentPrefix = ready.data.outTarget.subarray(0, ready.data.outOff[first]).every(target => target >= 0 && target < first);

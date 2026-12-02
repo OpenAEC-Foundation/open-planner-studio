@@ -7,6 +7,7 @@ import { isKnownRootType, type StepIndex } from './stepScanner';
 import { scanForeignStep } from './oldOwnHeader';
 import type { ForeignChange, RestoredForeignPiece } from './changeList';
 import { entityValue, losesItsPlace, placeTriggers, serializeStepValue, withoutRemovedMembers } from './stepValue';
+import { hasAppendPlacement } from './mergeStepLayout';
 
 export function psetOwners(index: StepIndex, pset: number): number[] {
   const owners: number[] = [];
@@ -297,11 +298,49 @@ function memberCounts(index: StepIndex): Map<string, number> {
   for (let i = 0; i < index.count; i++) {
     if (!index.isEntity(i)) continue;
     const type = index.type(i);
-    if (type === 'IFCRELAGGREGATES' || type === 'IFCRELNESTS' || type === 'IFCRELDECLARES') {
+    if (hasUniqueMembership(type)) {
       for (const member of index.refsAt(i, 5)) add(members, `${type}|${index.id(member)}`);
     }
   }
   return members;
+}
+
+function hasUniqueMembership(type: string): boolean {
+  return type === 'IFCRELAGGREGATES' || type === 'IFCRELNESTS' || type === 'IFCRELDECLARES';
+}
+
+function appendedClaimsAreDistinct(sourceBytes: Uint8Array, index: StepIndex, first: number, classes: Classification): boolean {
+  const tail = index.count - 1;
+  if (classes.counts.P !== tail - first) return false;
+  const guids = new Set<string>(), memberships = new Set<string>(), dangling = new Map<string, number>();
+  for (let part = first; part < tail; part++) {
+    if (classes.classes[part] !== 1) return false;
+    const guid = countEntity(index, part, dangling);
+    if (dangling.size) return false;
+    if (guid !== undefined) {
+      if (guids.has(guid)) return false;
+      guids.add(detached(guid));
+    }
+    const type = index.type(part);
+    if (!hasUniqueMembership(type)) continue;
+    for (const member of index.refsAt(part, 5)) {
+      const key = `${type}|${member}`;
+      if (memberships.has(key)) return false;
+      memberships.add(key);
+      if (member >= first) continue;
+      for (let k = index.inStart(member); k < index.inEnd(member); k++) {
+        const from = index.inSource(k);
+        if (from >= first) break;
+        if (index.inArg(k) === 5 && index.type(from) === type) return false;
+      }
+    }
+  }
+  if (guids.size === 0) return true;
+  const decoder = new TextDecoder();
+  for (let at = sourceBytes.indexOf(QUOTE); at >= 0; at = sourceBytes.indexOf(QUOTE, at + 1)) {
+    if (sourceBytes[at + 23] === QUOTE && guids.has(decoder.decode(sourceBytes.subarray(at, at + 24)))) return false;
+  }
+  return true;
 }
 
 export function structuralCounts(index: StepIndex): StructuralCounts {
@@ -400,8 +439,13 @@ export function differenceCounts(source: StepIndex, sourceClasses: Classificatio
 
 export function validateMergeOutput(source: StepIndex, sourceClasses: Classification, sourceBytes: Uint8Array,
   bytes: Uint8Array, options: { full?: boolean; changes?: readonly ForeignChange[]; planning?: PlanningChange; placedIndex?: StepIndex } = {}): { index: StepIndex; classification: Classification; problems: string[];
-  counting: 'verschil' | 'volledig' } {
+  counting: 'verschil' | 'volledig'; appendedAt?: number } {
   const index = options.placedIndex ?? scanForeignStep(bytes), classification = classify(index), problems: string[] = [];
+  if (!options.full && !options.changes?.length && !sourceClasses.counts.P && !sourceClasses.counts.C && !sourceClasses.counts.A
+    && !sourceClasses.foreignMembers.length && hasAppendPlacement(index, source, sourceBytes, bytes)
+    && appendedClaimsAreDistinct(sourceBytes, index, source.count - 1, classification)) {
+    return { index, classification, problems, counting: 'verschil', appendedAt: source.count - 1 };
+  }
   const { listed, restored, added, rewritten } = listedPieces(source, sourceClasses, sourceBytes, options.changes ?? [], problems);
   const gone = goneFromOutput(source, sourceClasses, index);
   const preservedAll = new Int32Array(source.count);

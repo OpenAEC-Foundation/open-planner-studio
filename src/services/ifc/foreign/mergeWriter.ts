@@ -38,7 +38,7 @@
  *
  * Voorbereiding 1c: alleen tests gebruiken deze ingang. De opslagblokkade blijft dicht tot PR 11.
  */
-import { ifcGuid, ifcObjectSeed, plainWriteLiteralCalendarIds, writeIFCWithChoices, writeIfcMergeLines, type SourceTaskTime, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
+import { ifcGuid, ifcObjectSeed, plainWriteLiteralCalendarIds, writeIFCWithChoices, writeIfcMergeLines, writeIfcProjection, type SourceTaskTime, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
 import { ACTIVITY_CODE_ID_SUFFIX, OPS_APP_VERSION, PSET, ifcStr } from '../ifcPsets';
 import { decodeStepText } from '../stepText';
 import { workCalendarSlots } from '../ifcWorkControlSlots';
@@ -308,7 +308,7 @@ function sameArgsExceptRefs(a: readonly string[], b: readonly string[]): boolean
 /** Het id-plan uit de bron en haar `stepIds` (domeinsleutel → bron-#id). */
 export function mergeIdPlan(index: StepIndex, cls: { readonly classes: Uint8Array; readonly selection: Pick<Classification['selection'], 'inD'> },
   stepIds: Readonly<Record<string, number>>, projectCalendarId: string,
-  bytes: Uint8Array): MergeIdPlan {
+  bytes: Uint8Array, retainedFirstId?: number): MergeIdPlan {
   const n = index.count;
   const isP = (i: number) => cls.classes[i] === 1;
   const inD = cls.selection.inD;
@@ -378,12 +378,12 @@ export function mergeIdPlan(index: StepIndex, cls: { readonly classes: Uint8Arra
     }
   }
   const reserved = new Set<number>();
-  let maxNonP = 0;
+  let maxNonP = retainedFirstId === undefined ? 0 : retainedFirstId - 1;
   for (let i = 0; i < n; i++) {
     // Elk byte dat de merge letterlijk overneemt (elk stuk dat niet P is, ook kop en staart) telt mee voor het eerste
     // nieuwe id, ook een `#` in commentaar of een string (knownbug 1100). De P-stukken vervangt de writer helemaal
     // (`assemble`); wat (b) daaruit terugzet, is een token zonder commentaar. Telden zij mee, dan schoof elke opslag de ids op.
-    if (!isP(i)) maxNonP = Math.max(maxNonP, highestHashNumber(bytes, index.start(i), index.end(i)));
+    if (retainedFirstId === undefined && !isP(i)) maxNonP = Math.max(maxNonP, highestHashNumber(bytes, index.start(i), index.end(i)));
     if (!index.isEntity(i)) continue;
     if (inD[i]) reserved.add(sid(i));
   }
@@ -443,7 +443,15 @@ export interface MergeWriteOptions {
   readonly checkRename: true;
   readonly prepareRenameBaseline?: true;
   readonly sourceScan?: { readonly bytes: Uint8Array; readonly index: StepIndex; readonly classification: Classification };
-  readonly verifiedRename?: (prepared: PreparedIfcWrite, index: StepIndex, classification: Classification) => void;
+  readonly verifiedRename?: (prepared: PreparedIfcWrite, index: StepIndex, classification: Classification, projection?: FirstPlanningProjection) => void;
+}
+
+export interface FirstPlanningProjection {
+  readonly input: WriteIFCInput;
+  readonly plan: WriterMergeIds;
+  readonly seconds: number;
+  readonly written: ReturnType<typeof writeIfcProjection>;
+  readonly placedIds: ReadonlyMap<number, number>;
 }
 
 interface PreparedGuardedSource {
@@ -627,10 +635,11 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   // ── 2–6. De regels van de writer voor een domein, met de bewaarde en gemengde relaties en de vreemde leden. De merge
   // doet dit voor het bewerkte domein (O1) en voor het domein zoals de lezer het las (O0, de verliesbewaking). ──
   const keptD = new Set(keep.values());
+  const sourcePlanningLimit = cls.counts.P ? n : 0;
   function buildLines(input: WriteIFCInput, caseAt: (kind: MergePhase2Kind, chunk: number, detail: string) => void, rule: ForeignRuleOutcome,
     departures: (relation: number) => Departure, before?: ReadonlyMap<number, WrittenPiece>, changed: ReadonlySet<string> = new Set()) {
     // ── 2. Het domein ──
-    const comparison = planningIdentityInput(input);
+    const comparison = sourcePlanningLimit ? planningIdentityInput(input) : input;
     const sourceIds = planningIdentities(source.opened ?? pristine);
     const resourceId = (id: string) => sourceIds.resource.get(id) ?? id;
     const calendarId = (id: string) => sourceIds.calendar.get(id) ?? id;
@@ -641,7 +650,9 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     // Wat de planner niet wijzigde, in de vorm van de bron (fixronde 7, `SourceTaskTime`).
     const sourceForm = sourceFormPlan(plan, pristine, input, index, source.stepIds);
     const formPlan: WriterMergeIds = before && normalizeOwnedPlanning ? { ...sourceForm, writeLiteralTimesForSourceBands: true } : sourceForm;
-    const written = writeIfcMergeLines(withOrphanRowGuids(input, rowGuid), formPlan, writtenAt);
+    const writerInput = withOrphanRowGuids(input, rowGuid);
+    const projected = firstModelPlan && before && rename?.verifiedRename ? writeIfcProjection(writerInput, writtenAt, formPlan) : undefined;
+    const written = projected ?? writeIfcMergeLines(writerInput, formPlan, writtenAt);
     const lines = written.lines.map(parseLine);
     const writerLines = !before && source.opened ? lines.map(({ id, type, args }) => ({ id, type, args })) : undefined;
     const byId = new Map<number, OwnLine>();
@@ -714,7 +725,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       for (const m of away) set.add(sid(m));
     };
 
-    for (let r = 0; r < n; r++) {
+    for (let r = 0; r < sourcePlanningLimit; r++) {
       if (!index.isEntity(r) || isP(r) || rule.dropped.has(sid(r))) continue;
       const type = index.type(r);
       const pos = relArgs(type);
@@ -771,7 +782,8 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       }
     }
 
-    for (const line of lines) {
+    const existingMembership = mixedMembers.size || notInSchedule.size || [...noOwnRel.values()].some(set => set.size > 0);
+    for (const line of existingMembership ? lines : []) {
       const pos = relArgs(line.type);
       if (!pos) continue;
       const relating = refOf(line.args[pos.relating]);
@@ -893,7 +905,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     // ── 5. Gemengde psets (§4.6 b): ongewijzigd ⇒ geen eigen pset voor dat D-object ──
     let ownPsetsOf: ReturnType<typeof indexOwnPsets> | undefined;
     const ownPset = (owner: number, name: string) => (ownPsetsOf ??= indexOwnPsets(lines, byId)).get(`${owner}|${name}`);
-    for (let r = 0; r < n; r++) {
+    for (let r = 0; r < sourcePlanningLimit; r++) {
       if (!index.isEntity(r) || isP(r) || index.type(r) !== DEFINES || rule.dropped.has(sid(r))) continue;
       const pset = index.refAt(r, 5);
       if (pset < 0 || index.type(pset) !== 'IFCPROPERTYSET') continue;
@@ -1008,7 +1020,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       if (m) objects.set(id, m[1] === 'calendar' ? `cal:${m[2]}` : m[1] === '_baseline_ws' ? 'baselines' : `${m[1]}:${m[2]}`);
       else if (key === '_calendar') objects.set(id, `cal:${input.calendar.id}`);
     }
-    return { lines, writerLines, byId, keptHeads, owner: written.idMap.get('_owner'), taskIds, objects, idMap: written.idMap, literalCalendarIds: written.literalCalendarIds, raw, chosen,
+    return { lines, writerLines, byId, keptHeads, owner: written.idMap.get('_owner'), taskIds, objects, idMap: written.idMap, literalCalendarIds: written.literalCalendarIds, raw, chosen, projected, writerInput,
       sourceDayLagIds: formPlan.sourceDayLagIds, formPlan, origin, leaving, readAsOwnMembers };
   }
   // Het domein zoals de lezer het uit de bron las (O0 hieronder), al vóór O1: de writer vergelijkt de taken ermee
@@ -1046,7 +1058,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   // bronvorm hangt daarvan af, dus de merge bouwt O1 opnieuw tot de kalenders die letterlijk worden niet meer veranderen.
   // De gevallen van een ronde die niet blijft, tellen niet.
   let newlyLiteral = new Set<string>();
-  const derivedTimes = normalizeOwnedPlanning ? openedTaskTimes(input, pristine) : undefined;
+  const derivedTimes = normalizeOwnedPlanning && pristine.tasks.length > 0 ? openedTaskTimes(input, pristine) : undefined;
   const sourceFormOptions = { normalizedTime: derivedTimes?.fromOpen, newProjectPlanning: firstModelPlan };
   let form = sourceFormWhereUnchanged(input, source.opened, pristine, newlyLiteral, sourceFormOptions);
   let pending: Parameters<typeof caseAt>[] = [];
@@ -1057,16 +1069,21 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     if (next.size === newlyLiteral.size) break;
     if (round === 3) throw new Error('mergeWriter: de kalenders die letterlijk worden, blijven veranderen');
     newlyLiteral = next;
-    form = sourceFormWhereUnchanged(input, source.opened, pristine, newlyLiteral, sourceFormOptions);
-    pending = [];
-    built = buildLines(form.input, (...a) => { pending.push(a); }, rule, departures, built0.raw, plannerChanged);
+    const nextForm = sourceFormWhereUnchanged(input, source.opened, pristine, newlyLiteral, sourceFormOptions);
+    if (nextForm.input !== form.input) {
+      pending = [];
+      built = buildLines(nextForm.input, (...a) => { pending.push(a); }, rule, departures, built0.raw, plannerChanged);
+    }
+    form = nextForm;
   }
   for (const a of pending) caseAt(...a);
   const changes = foreignChangeList(withLeaving(rule, built.leaving, built.readAsOwnMembers, index), index, source.bytes);
   const pieceEdits = editedPieces(index, changes);
   const domain = form.input;
   const { lines, byId, keptHeads, owner, taskIds, objects } = built;
-  const literalBeforeOpen = normalizeOwnedPlanning && (derivedTimes?.changes || newlyLiteral.size > 0) ? plainWriteLiteralCalendarIds(domain) : undefined;
+  const literalBeforeOpen = normalizeOwnedPlanning && (derivedTimes?.changes || newlyLiteral.size > 0)
+    ? built.formPlan.sourceTaskTimes?.size ? plainWriteLiteralCalendarIds(domain) : [...built.literalCalendarIds]
+    : undefined;
   const writerIds = writerStepIds(input, built.idMap);
   const sourceView = sourceViewOf(source, index, cls, rule.dropped);
   const returning = restorablePieces(source.detached, seed => writerIds[seed] !== undefined, sourceView);
@@ -1257,42 +1274,49 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     observe?.(own);
     const appended = firstModelPlan && !probe && !written.length && !outputEdits.size && !placed.after.size && !back.appended.length;
     const placedIndex = appended
-      ? appendedStepIndex(assembled, index, source.bytes.length, placed.block) : undefined;
+      ? appendedStepIndex(assembled, index, source.bytes, placed.block) : undefined;
     if (checkAtOutput && !appended) await checkPreparedForm();
     const actual = await checkedBytes(assembled, input, source, index, cls, source.opened ?? pristine, probe, own, written, {
       placedIndex, checkSourceForm: checkAtOutput && appended ? checkSourceForm : undefined,
     });
-    const writerLines = new Set(outLines.map(line => line.id));
     const ids = actual.scan.chunkIds, classes = actual.scan.classes;
-    for (let k = 0; k < ids.length; k++) {
-      if (ids[k] < 0 || (classes[k] === 1) === writerLines.has(ids[k])) continue;
-      throw new MergeNeedsPhase2Error([{ kind: 'uitvoer-controle', detail: classes[k] === 1
-        ? `#${ids[k]} is in de uitvoer een eigen stuk, maar de writer schreef het niet`
-        : `#${ids[k]} schreef de writer, maar in de uitvoer is het geen eigen stuk` }]);
+    if (actual.appendedAt === undefined) {
+      const writerLines = new Set(outLines.map(line => line.id));
+      for (let k = 0; k < ids.length; k++) {
+        if (ids[k] < 0 || (classes[k] === 1) === writerLines.has(ids[k])) continue;
+        throw new MergeNeedsPhase2Error([{ kind: 'uitvoer-controle', detail: classes[k] === 1
+          ? `#${ids[k]} is in de uitvoer een eigen stuk, maar de writer schreef het niet`
+          : `#${ids[k]} schreef de writer, maar in de uitvoer is het geen eigen stuk` }]);
+      }
     }
     const stillMembers = new Set(actual.classification.foreignMembers);
     const members = cls.foreignMembers.map(c => actual.index.chunkOf(index.id(c))).filter(c => stillMembers.has(c));
-    const nextReferences = foreignReferences(actual.index, classes, actual.bytes, actual.classification.selection.inD);
-    const seedOfOutput = new Map(Object.entries(stepIds).map(([seed, id]) => [id, seed]));
-    const lineByGuid = new Map(outLines.map(l => [`${l.type}|${l.args[0]?.trim()}`, l]));
+    const nextReferences = actual.appendedAt === undefined ? foreignReferences(actual.index, classes, actual.bytes, actual.classification.selection.inD) : undefined;
+    let seedOfOutput: Map<number, string> | undefined;
+    let lineByGuid: Map<string, OutLine> | undefined;
     const detached = detachedAfterWrite({
       previous: source.detached, restorable: returning, placed: back.placed,
       changes: ruleChangesOnly(changes, rule, built.leaving, built.readAsOwnMembers, index, source.bytes),
       objectOf: id => { const d = bySource.get(id); return d && isP(index.chunkOf(String(id))) ? `${d.kind}:${d.id}` : undefined; },
       gone: goneObjects(source, gone, bySource), present: seed => stepIds[seed] !== undefined,
       carried: carriedRelations, membersOf: (key, type) => {
+        lineByGuid ??= new Map(outLines.map(l => [`${l.type}|${l.args[0]?.trim()}`, l]));
         const line = lineByGuid.get(`${type}|${key}`), roles = relationRoles(type);
-        return line && roles ? refList(line.args[roles.related]).flatMap(id => seedOfOutput.get(id) ?? []) : undefined;
+        if (!line || !roles) return undefined;
+        const seeds = seedOfOutput ??= new Map(Object.entries(stepIds).map(([seed, id]) => [id, seed]));
+        return refList(line.args[roles.related]).flatMap(id => seeds.get(id) ?? []);
       },
     });
     const writtenVersion = await writtenSource(input, actual.bytes, actual.index, actual.scan, stepIds, classes, members, actual.unusedKeys,
-      outLines.map(line => actual.index.chunkOf(String(line.id))), nextReferences, detached);
+      outLines.map(line => actual.index.chunkOf(line.id)), nextReferences, detached, actual.appendedAt);
     const next: IfcSource = rename && writtenVersion.foreign && !writtenVersion.detached
       ? { ...writtenVersion, renameProof: { version: 1, sha256: writtenVersion.sha256, checked: 'full' } } : writtenVersion;
     // Alleen de nieuwe buffer blijft via het resultaat vastgehouden; de oude bron kan na commit weg.
     const prepared: PreparedIfcWrite = { bytes: actual.bytes, sha256: next.sha256, source: next, literalCalendarIds: built.literalCalendarIds,
       ...(written.length > 0 ? { foreignChanges: written } : {}) };
-    if (next.renameProof) rename?.verifiedRename?.(prepared, actual.index, actual.classification);
+    if (next.renameProof) rename?.verifiedRename?.(prepared, actual.index, actual.classification, actual.appendedAt !== undefined && built.projected
+      ? { input: built.writerInput, plan: built.formPlan, seconds: Math.floor(writtenAt.getTime() / 1000), written: built.projected, placedIds: remap }
+      : undefined);
     return prepared;
   }
   const block = checkedLines?.lines ?? lossInput.o1;
@@ -1369,14 +1393,15 @@ export function writerStepIds(input: WriteIFCInput, idMap: ReadonlyMap<string, n
 async function writtenSource(input: WriteIFCInput, bytes: Uint8Array, index: StepIndex, scan: ForeignScanResult,
   stepIds: Readonly<Record<string, number>>, classes: Uint8Array, foreignMembers: readonly number[],
   unusedKeys?: readonly UnusedKeysOfTask[], writtenChunks: readonly number[] = [], references?: ForeignReferences,
-  detached?: Detached): Promise<IfcSource> {
+  detached?: Detached, appendedAt?: number): Promise<IfcSource> {
   const schemaName = readFileSchemaName(new TextDecoder().decode(bytes.subarray(0, scan.chunkStarts[1])));
   if (!schemaName) throw new Error('mergeWriter: de geschreven kop mist het schema');
-  const foreignObjectCount = classes.reduce((count, c) => count + (c > 1 ? 1 : 0), 0);
+  const foreignObjectCount = classes === scan.classes
+    ? scan.counts.C + scan.counts.A + scan.counts.V : classes.reduce((count, c) => count + (c > 1 ? 1 : 0), 0);
   return {
     bytes, sha256: await precomputeSha256(bytes), schemaName,
     chunkStarts: scan.chunkStarts, chunkIds: scan.chunkIds, classes, stepIds, foreignMembers,
-    elementLinks: elementLinksByTask(scanElementLinks(index), stepIds),
+    elementLinks: elementLinksByTask(scanElementLinks(index, appendedAt), stepIds),
     ...(unusedKeys && foreignObjectCount > 0 ? { unusedKeys } : {}),
     ...(foreignObjectCount > 0 ? { sourceSlots: scanSourceSlots(index, foreignOriginAmong(index, writtenChunks)) } : {}),
     ...(references && references.stepIds.length > 0 && foreignObjectCount > 0 ? { foreignReferences: references } : {}),
@@ -1475,7 +1500,7 @@ async function checkedBytes(bytes: Uint8Array, input: WriteIFCInput, source: Ifc
   // (c), als laatste: wat hiervoor al weigerde, houdt zijn soort.
   const problem = own ? ownOutputProblem(bytes, actual.index, actual.classification, index, cls, parsed, input, own) : undefined;
   if (problem) throw new MergeNeedsPhase2Error([{ kind: 'eigen-uitvoer', detail: problem }]);
-  return { bytes, index: actual.index, classification: actual.classification, scan: outputScan, unusedKeys };
+  return { bytes, index: actual.index, classification: actual.classification, scan: outputScan, unusedKeys, appendedAt: actual.appendedAt };
 }
 
 /**
@@ -1955,11 +1980,13 @@ function legacyBaselineHeadGuids(domain: WriteIFCInput, baselineHeads: ReadonlyM
 }
 
 function sourceBandCalendarIds(pristine: WriteIFCInput, domain: WriteIFCInput, index: StepIndex, stepIds: Readonly<Record<string, number>>): ReadonlySet<string> {
+  const calendars = [domain.calendar, ...(domain.resourceCalendars ?? [])].filter(cal => stepIds[`cal:${cal.id}`] !== undefined);
+  const out = new Set<string>();
+  if (!calendars.length) return out;
   const a = planningIdentityInput(pristine), b = planningIdentityInput(domain), ids = planningIdentities(domain).calendar;
   const before = new Map([a.calendar, ...(a.resourceCalendars ?? [])].map(c => [c.id, c]));
   const after = new Map([b.calendar, ...(b.resourceCalendars ?? [])].map(c => [c.id, c]));
-  const out = new Set<string>();
-  for (const cal of [domain.calendar, ...(domain.resourceCalendars ?? [])]) {
+  for (const cal of calendars) {
     const id = ids.get(cal.id) ?? cal.id, was = before.get(id);
     if (!was || cal.workTime || JSON.stringify(was) !== JSON.stringify(after.get(id))) continue;
     const step = stepIds[`cal:${cal.id}`];

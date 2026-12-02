@@ -263,12 +263,14 @@ async function prepareRenameSource(mirrors: WorkerMirrors, document: string, sou
 }
 
 function normalizedMergeIndex(out: PreparedIfcWrite, index: StepIndex, classification: Classification,
-  verify: typeof import('@/services/ifc/foreign/mergeNativeRename').verifyNormalizedOwnedProjection): RenameIndex | undefined {
+  verify: typeof import('@/services/ifc/foreign/mergeNativeRename').verifyNormalizedOwnedProjection,
+  projection?: import('@/services/ifc/foreign/mergeWriter').FirstPlanningProjection): RenameIndex | undefined {
   const { source } = out;
   const calendarId = source.opened?.project.calendarId;
   if (!calendarId) return undefined;
   try {
-    return verify(source, index, classification, () => mergeIdPlan(index, classification, source.stepIds, calendarId, source.bytes).plan);
+    return verify(source, index, classification,
+      () => mergeIdPlan(index, classification, source.stepIds, calendarId, source.bytes, projection?.plan.firstId).plan, projection);
   } catch {
     return undefined;
   }
@@ -327,8 +329,8 @@ async function runCheckedMerge(job: Extract<IfcSaveJob, { kind: 'merge' }>, docu
   let prepared = await prepareIfcWrite(job.input, job.source, undefined, undefined, {
     checkRename: true,
     sourceScan,
-    verifiedRename: (out, index, classification) =>
-      { ready = normalizedMergeIndex(out, index, classification, verifyNormalizedOwnedProjection)
+    verifiedRename: (out, index, classification, projection) =>
+      { ready = normalizedMergeIndex(out, index, classification, verifyNormalizedOwnedProjection, projection)
         ?? renameIndex(index, classification, out.literalCalendarIds); },
   });
   if (ready) {

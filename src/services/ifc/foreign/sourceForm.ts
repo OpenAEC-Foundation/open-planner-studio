@@ -250,7 +250,7 @@ export function sourceFormWhereUnchanged(domain: WriteIFCInput, opened: WriteIFC
     && !(r.leaf.kind === 'baseline' && literal.baselineIds.has(r.leaf.id)) && !keptEmpty(r.leaf));
   // De voortoets (zie de kop): een veld van de omzetting dat met de taak en de kalender van nu niet weer d wordt, blijft d.
   // Elke ronde valt er minstens één af, of de toets is klaar.
-  for (;;) {
+  while (restores.some(restore => restore.converted)) {
     const again = orphanRowsWithoutId(reopened(withRestores(domain, restores)));
     const shown = orphanRowsWithoutId(domain);
     const againValue = leafValues(again), shownValue = leafValues(shown);

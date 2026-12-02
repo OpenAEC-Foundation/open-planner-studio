@@ -132,6 +132,7 @@ export class StepIndex {
   readonly #inSource: Int32Array;
   readonly #inArg: Int32Array;
   readonly #utf8 = new TextDecoder('utf-8');
+  readonly #appendedArgs?: { from: number; end: number; tokens: (string[] | null | undefined)[] };
   #planningArgs?: { classes: Uint8Array; tokens: (string[] | null | undefined)[] };
   #literalCache: Int8Array | undefined;
   #fileCoding: { hasApplication: boolean; legacyLiteral: boolean } | undefined;
@@ -142,7 +143,7 @@ export class StepIndex {
   readonly danglingRefCount: number;
 
   /** @internal */
-  constructor(parts: StepIndexData & { bytes: Uint8Array }) {
+  constructor(parts: StepIndexData & { bytes: Uint8Array }, appendedAt?: number) {
     this.#bytes = parts.bytes;
     this.#kind = parts.kind;
     this.#start = parts.start;
@@ -159,6 +160,7 @@ export class StepIndex {
     this.#inSource = parts.inSource;
     this.#inArg = parts.inArg;
     this.count = parts.kind.length;
+    if (appendedAt !== undefined) this.#appendedArgs = { from: appendedAt, end: this.count - 1, tokens: [] };
     let entities = 0;
     for (let i = 0; i < this.count; i++) if (parts.kind[i] === KIND_ENTITEIT) entities++;
     this.entityCount = entities;
@@ -247,7 +249,7 @@ export class StepIndex {
 
   argTokens(i: number): string[] | undefined {
     const args = this.#rawArgs(i);
-    return this.#planningArgs?.classes[i] === 1 ? args?.slice() : args;
+    return this.#planningArgs?.classes[i] === 1 || this.#isAppended(i) ? args?.slice() : args;
   }
 
   tokenText(i: number, token: string | undefined): string { return this.#text(i, token); }
@@ -314,13 +316,22 @@ export class StepIndex {
 
   literalText(i: number): boolean { return this.#literal(i); }
 
+  #isAppended(i: number): boolean {
+    const range = this.#appendedArgs;
+    return range !== undefined && i >= range.from && i < range.end;
+  }
+
   #rawArgs(i: number): string[] | undefined {
-    const cache = this.#planningArgs;
-    if (cache?.classes[i] !== 1) return this.#parseArgs(i);
-    const cached = cache.tokens[i];
+    const appended = this.#appendedArgs;
+    const written = appended && i >= appended.from && i < appended.end;
+    const planning = this.#planningArgs;
+    const tokens = written ? appended.tokens : planning?.classes[i] === 1 ? planning.tokens : undefined;
+    if (!tokens) return this.#parseArgs(i);
+    const at = written ? i - appended.from : i;
+    const cached = tokens[at];
     if (cached !== undefined) return cached ?? undefined;
     const parsed = this.#parseArgs(i);
-    cache.tokens[i] = parsed ?? null;
+    tokens[at] = parsed ?? null;
     return parsed;
   }
 

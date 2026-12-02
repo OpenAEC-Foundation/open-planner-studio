@@ -402,6 +402,7 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
     return templateName === PSET.CustomFields ? structure.fields.has(name) : structure.codes.has(name);
   };
   const inOwn = new Uint8Array(n);
+  const owned: number[] = [];
   const memberFlag = new Uint8Array(n);
   const stack: number[] = [];
   for (let i = 0; i < n; i++) if (inD[i] || inR[i]) stack.push(i);
@@ -410,6 +411,7 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
     if (x < 0 || inOwn[x]) continue;
     if (!inD[x] && !inR[x] && !WRITER_ENTITY_TYPES.has(index.type(x))) continue;
     inOwn[x] = 1;
+    owned.push(x);
     const t = index.type(x);
     const setName = t === 'IFCPROPERTYSET' || t === 'IFCPROPERTYSETTEMPLATE' ? index.name(x) ?? '' : '';
     const memberArg = t === 'IFCPROPERTYSET' && REGISTER_PSET_NAMES.has(setName) ? 4
@@ -461,20 +463,26 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
     }
   }
   const inExt = new Uint8Array(n);
-  const seen = new Uint8Array(n);
   const walk = (start: number) => {
     stack.length = 0;
     stack.push(start);
     while (stack.length > 0) {
       const x = stack.pop()!;
-      if (x < 0 || seen[x]) continue;
-      seen[x] = 1;
-      if (inOwn[x]) inExt[x] = 1;
+      if (x < 0 || !inOwn[x] || inExt[x]) continue;
+      inExt[x] = 1;
       if (inD[x] || inR[x]) continue; // Ext loopt niet door D ∪ R heen: die houden hun #id.
       for (let k = index.outStart(x); k < index.outEnd(x); k++) stack.push(index.outTarget(k));
     }
   };
-  for (let i = 0; i < n; i++) if (index.isEntity(i) && !inOwn[i]) walk(i);
+  for (const x of owned) {
+    if (inExt[x]) continue;
+    for (let k = index.inStart(x); k < index.inEnd(x); k++) {
+      const from = index.inSource(k);
+      if (from < 0 || !index.isEntity(from) || inOwn[from]) continue;
+      walk(x);
+      break;
+    }
+  }
   for (const s of extStarts) walk(s);
 
   // ── Uitkomst ──

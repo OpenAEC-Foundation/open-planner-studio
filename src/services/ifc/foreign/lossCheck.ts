@@ -1444,12 +1444,24 @@ function applyEdits(lines: readonly OutLine[], edits: readonly SlotEdit[]): read
 /** De `#id`'s in een token, buiten tekst. */
 export function refsOutsideText(token: string): number[] {
   const out: number[] = [];
-  replaceRefsOutsideText(token, id => { out.push(id); return `#${id}`; });
+  forEachStepReference(token, id => { out.push(id); });
   return out;
 }
 /** Vervang elke `#id` buiten tekst (`'…'`, met `''` als aanhalingsteken erin). `f` krijgt het id en geeft de vervanging. */
 export function replaceRefsOutsideText(token: string, f: (id: number) => string | undefined): string {
   let res = '';
+  let from = 0;
+  forEachStepReference(token, (id, start, end) => {
+    const replacement = f(id);
+    if (replacement === undefined) return;
+    res += token.slice(from, start) + replacement;
+    from = end;
+  });
+  return from === 0 ? token : res + token.slice(from);
+}
+
+function forEachStepReference(token: string, visit: (id: number, start: number, end: number) => void): void {
+  if (!token.includes('#')) return;
   let i = 0;
   while (i < token.length) {
     const c = token[i];
@@ -1460,18 +1472,20 @@ export function replaceRefsOutsideText(token: string, f: (id: number) => string 
         if (token[j] === "'") break;
         j++;
       }
-      res += token.slice(i, j + 1);
       i = j + 1;
       continue;
     }
     if (c === '#') {
-      const m = /^#(\d+)/.exec(token.slice(i));
-      if (m) { res += f(Number(m[1])) ?? m[0]; i += m[0].length; continue; }
+      let end = i + 1;
+      while (token.charCodeAt(end) >= 48 && token.charCodeAt(end) <= 57) end++;
+      if (end > i + 1) {
+        visit(Number(token.slice(i + 1, end)), i, end);
+        i = end;
+        continue;
+      }
     }
-    res += c;
     i++;
   }
-  return res;
 }
 
 /** Een regel van een `IfcRoot`: een GlobalId op 0 en een owner history (of `$`) op 1. */

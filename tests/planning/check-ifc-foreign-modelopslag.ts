@@ -74,24 +74,40 @@ const bytes = new TextEncoder().encode(prefix + rows.join('\r\n') + '\r\n' + mod
   assert.equal(state.tasks.length, input.tasks.length);
   const plan = buildWriteIFCInput(state, 'merge');
   const { scan } = tellendeOpeningsscan(before.ifcSource);
-  const result = await prepareIfcWrite(plan, before.ifcSource, undefined, undefined, { checkRename: true, sourceScan: scan });
+  let retainedProjection = false;
+  const result = await prepareIfcWrite(plan, before.ifcSource, undefined, undefined, { checkRename: true, sourceScan: scan,
+    verifiedRename: (out, index, classification, projection) => {
+      assert.ok(projection);
+      const idPlan = () => mergeIdPlan(index, classification, out.source.stepIds, plan.calendar.id, out.bytes).plan;
+      const reused = verifyNormalizedOwnedProjection(out.source, index, classification, idPlan, projection);
+      const ordinary = verifyNormalizedOwnedProjection(out.source, index, classification, idPlan);
+      assert.ok(reused?.taskStructure && ordinary?.taskStructure);
+      assert.deepEqual(reused, ordinary, 'de eerste schrijversprojectie levert hetzelfde stempelbewijs');
+      retainedProjection = reused.taskSpans === projection.written.taskSpans;
+    },
+  });
+  assert.ok(retainedProjection, 'de gecontroleerde uitvoer hergebruikt de eerste schrijversprojectie');
   const full = await prepareIfcWrite(plan, before.ifcSource, async view => structuredClone(view), undefined, { checkRename: true });
   assert.deepEqual(result.bytes, full.bytes);
   assert.deepEqual(result.source.chunkStarts, full.source.chunkStarts);
   assert.deepEqual(result.source.chunkIds, full.source.chunkIds);
   assert.deepEqual(result.source.classes, full.source.classes);
+  assert.deepEqual(result.source.elementLinks, full.source.elementLinks);
+  assert.deepEqual(result.source.foreignReferences, full.source.foreignReferences);
+  assert.deepEqual(result.source.sourceSlots, full.source.sourceSlots);
   assert.deepEqual(mergeProblems(rawModel, result.bytes, result.foreignChanges ?? []), []);
 
   const index = scanForeignStep(full.bytes);
   const owned = Array.from(full.source.chunkIds, (id, part) => ({ id, part }))
     .filter(({ part }) => full.source.classes[part] === 1);
-  const placed = appendedStepIndex(result.bytes, scan.index, rawModel.length, owned);
+  const placed = appendedStepIndex(result.bytes, scan.index, rawModel, owned);
   assert.ok(placed);
   for (let part = 0; part < placed.count; part++) {
     assert.equal(placed.id(part), index.id(part));
     assert.equal(placed.type(part), index.type(part));
     assert.equal(placed.start(part), index.start(part));
     assert.equal(placed.end(part), index.end(part));
+    assert.deepEqual(placed.argTokens(part), index.argTokens(part));
     assert.equal(placed.outStart(part), index.outStart(part));
     assert.equal(placed.outEnd(part), index.outEnd(part));
     for (let ref = placed.outStart(part); ref < placed.outEnd(part); ref++) {
@@ -114,12 +130,31 @@ const bytes = new TextEncoder().encode(prefix + rows.join('\r\n') + '\r\n' + mod
   const projectReference = '#' + index.id(index.refAt(part, 4));
   const altered = (id: number) => new TextEncoder().encode(text.replace(row, row.replace(`(${projectReference})`, `(#${id})`)));
   const missing = altered(9999999);
-  assert.equal(appendedStepIndex(missing, scan.index, rawModel.length, owned), undefined, 'een nieuwe loze verwijzing breekt de plaatsingscontrole');
+  assert.equal(appendedStepIndex(missing, scan.index, rawModel, owned), undefined, 'een nieuwe loze verwijzing breekt de plaatsingscontrole');
   const other = altered(wall);
-  const otherIndex = appendedStepIndex(other, scan.index, rawModel.length, owned);
+  const otherIndex = appendedStepIndex(other, scan.index, rawModel, owned);
   assert.ok(otherIndex);
   assert(validateMergeOutput(scan.index, scan.classification, rawModel, other, { placedIndex: otherIndex }).problems
     .some(problem => problem.includes('extra niet-P-stuk')), 'een verwijzing naar het verkeerde behouden object breekt de uitvoercontrole');
+
+  const cleanResult = validateMergeOutput(scan.index, scan.classification, rawModel, result.bytes, { placedIndex: placed });
+  assert.deepEqual(cleanResult.problems, []);
+  assert.equal(cleanResult.appendedAt, scan.index.count - 1);
+  const damagedPrefix = result.bytes.slice();
+  damagedPrefix[Buffer.from(damagedPrefix).indexOf('Wand A')] = 66;
+  const damagedIndex = appendedStepIndex(damagedPrefix, scan.index, rawModel, owned);
+  assert.ok(damagedIndex);
+  assert(validateMergeOutput(scan.index, scan.classification, rawModel, damagedPrefix, { placedIndex: damagedIndex }).problems
+    .some(problem => problem.includes('niet-P-stuk')), 'veranderde behouden bytes breken het plaatsingsbewijs');
+  const taskPart = owned.find(chunk => index.type(chunk.part) === 'IFCTASK')!.part;
+  const taskGuid = index.globalId(taskPart);
+  const wallGuid = scan.index.globalId(scan.index.chunkOf(wall));
+  assert.equal(wallGuid.length, 22);
+  const duplicate = new TextEncoder().encode(text.replace(`'${taskGuid}'`, `'${wallGuid}'`));
+  const duplicateIndex = appendedStepIndex(duplicate, scan.index, rawModel, owned);
+  assert.ok(duplicateIndex);
+  assert(validateMergeOutput(scan.index, scan.classification, rawModel, duplicate, { placedIndex: duplicateIndex }).problems
+    .some(problem => problem.includes('nieuwe dubbele GlobalId')), 'een nieuwe GlobalId kan niet met een behouden modelobject botsen');
 
   const differentCalendar = { ...plan, project: { ...plan.project, calendarId: input.calendar.id },
     calendar: { ...plan.calendar, id: input.calendar.id } };
