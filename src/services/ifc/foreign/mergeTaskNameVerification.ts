@@ -14,6 +14,8 @@ import { referenceTargetCheck } from './mergeValidation';
 import { isKnownRootType, StepIndex, stepIndexData, type StepIndexData } from './stepScanner';
 import { restampCopiedPlanning } from './ownedPlanningStamp';
 import type { MixedPlanningProof } from './mixedPlanningProof';
+import type { RetainedCalendarMetadata } from './retainedCalendarMetadata';
+import type { RetainedAssignmentMembers } from './retainedScheduleMembership';
 
 const decode = new TextDecoder('utf-8', { fatal: true });
 
@@ -41,6 +43,9 @@ export interface RenameIndex {
   readonly requiresWholePlanningProjection?: true;
   readonly mixedPlanning?: MixedPlanningProof;
   readonly storedProjectionInput?: WriteIFCInput;
+  readonly retainedCalendarMetadata?: readonly RetainedCalendarMetadata[];
+  readonly retainedScheduleMembers?: ReadonlySet<number>;
+  readonly retainedAssignmentMembers?: RetainedAssignmentMembers;
   readonly legacySourceForms?: { readonly retainedSchedules?: ReadonlySet<number> };
   readonly taskSpans?: readonly ReturnType<typeof ifcTaskSpan>[];
   readonly taskProperties?: ReadonlyMap<string, IfcTaskProperties>;

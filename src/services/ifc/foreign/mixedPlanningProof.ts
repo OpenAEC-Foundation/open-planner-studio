@@ -1,5 +1,5 @@
 import { readIndexedIfcEntity } from '../ifcReader';
-import { inSchemaLayout, slotTableNamed } from '../ifcSlotTables';
+import { inSchemaLayout, relationRoles, slotTableNamed } from '../ifcSlotTables';
 import type { WriteIFCInput, WriterMergeIds } from '../ifcWriter';
 import { hasOwnOrigin, type Classification } from './classify';
 import type { IfcSource } from './ifcSource';
@@ -37,10 +37,11 @@ export interface MixedPlanningProof {
   readonly lists: ReadonlyMap<number, MixedMemberRow>;
   readonly members: ReadonlyMap<string, ReadonlyMap<string, number>>;
   readonly foreignOnlySets: ReadonlyMap<number, ForeignOnlySet>;
+  readonly copiedScheduleControls: ReadonlyMap<number, readonly number[]>;
 }
 
-export function foreignOnlySetRows(proof: MixedPlanningProof): Set<number> {
-  return new Set([...proof.foreignOnlySets].flatMap(([set, { relation }]) => [set, relation]));
+export function copiedMixedRowIds(proof: MixedPlanningProof): Set<number> {
+  return new Set([...proof.foreignOnlySets].flatMap(([set, { relation }]) => [set, relation]).concat([...proof.copiedScheduleControls.keys()]));
 }
 
 function retainedMemberLists(index: StepIndex, classification: Classification, members: readonly number[]) {
@@ -92,6 +93,26 @@ export function matchMixedPlanning(source: IfcSource, index: StepIndex, classifi
   if (!memberProof) return undefined;
   const pieces = new Map(mappedChunks(index, scanSourceSlots(index, classification.foreignOrigin)));
   if (classification.foreignOrigin.some(part => !pieces.has(part))) return undefined;
+  const copiedScheduleControls = new Map<number, readonly number[]>();
+  const controlled = new Set<number>();
+  const control = 'IFCRELASSIGNSTOCONTROL';
+  const roles = relationRoles(control)!;
+  const schedule = classification.selection.liveSchedules[0];
+  for (const part of classification.foreignOrigin) {
+    if (index.type(part) !== control || !classification.inR[part] || index.refAt(part, roles.relating) !== schedule) continue;
+    if (index.refsAt(part, roles.relating).length !== 1) return undefined;
+    const members = index.refsAt(part, roles.related);
+    if (!members.length || members.some(member => !classification.selection.inD[member] || index.type(member) !== 'IFCTASK')) return undefined;
+    const ids = members.map(member => Number(index.id(member)));
+    if (new Set(ids).size !== ids.length || ids.some(id => controlled.has(id))) return undefined;
+    for (let ref = index.outStart(part); ref < index.outEnd(part); ref++) {
+      const arg = index.outArg(ref);
+      if (arg !== roles.related && arg !== roles.relating && classification.classes[index.outTarget(ref)] === 1) return undefined;
+    }
+    for (const id of ids) controlled.add(id);
+    copiedScheduleControls.set(Number(index.id(part)), ids);
+    pieces.delete(part);
+  }
   const origin = new Set(classification.foreignOrigin);
   const objects = new Map(Object.entries(source.stepIds).map(([key, id]) => [id, key]));
   for (const [part] of pieces) {
@@ -105,7 +126,7 @@ export function matchMixedPlanning(source: IfcSource, index: StepIndex, classifi
     }
   }
   const slots = new Map<number, MixedSlotRow>();
-  const proof: MixedPlanningProof = { slots, ...memberProof };
+  const proof: MixedPlanningProof = { slots, ...memberProof, copiedScheduleControls };
   const comparedLists = new Set<number>();
   return {
     proof,
@@ -183,7 +204,10 @@ export function retainMixedPlanningRows(proof: MixedPlanningProof, before: Write
 
 export function preservesMixedPlanning(proof: MixedPlanningProof, index: StepIndex, classification: Classification): boolean {
   if (classification.foreignMembers.length !== proof.members.size
-    || classification.foreignOrigin.some(part => !proof.slots.has(Number(index.id(part))))) return false;
+    || classification.foreignOrigin.some(part => {
+      const id = Number(index.id(part));
+      return !proof.slots.has(id) && !proof.copiedScheduleControls.has(id);
+    })) return false;
   for (const member of classification.foreignMembers) {
     const id = index.id(member), expected = proof.members.get(id);
     if (!expected) return false;

@@ -18,8 +18,10 @@ import { partialDateTime, pristineDomain, remapWriterTextIdLine, replaceRefsOuts
 import { sameWriteValue } from './mergeEditIntent';
 import { IFC_BUILDING_MODEL_TYPES } from '../ifcBuildingModelTypes';
 import { matchesOwnedPlanningStamp, matchesStampedMixedOwnership, stampedOwnedBlock } from './ownedPlanningStamp';
-import { foreignOnlySetRows, matchMixedPlanning } from './mixedPlanningProof';
+import { copiedMixedRowIds, matchMixedPlanning } from './mixedPlanningProof';
 import { withRenamedPlanningIds } from './planningIdentity';
+import { omitRetainedCalendarProjection, retainedCalendarMetadata } from './retainedCalendarMetadata';
+import { retainedAssignmentMembers, retainedScheduleMembers, withRetainedPlanningMembership } from './retainedScheduleMembership';
 import { sourceFormPlan, withStoredBaselineRowGuids, type FirstPlanningProjection } from './mergeWriter';
 
 const decode = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
@@ -89,8 +91,8 @@ export function sameNativeLine(index: StepIndex, part: number, foreignAt: number
     && isGeneratedWeek(index, part);
   const legacySchedule = index.type(part) === 'IFCWORKSCHEDULE' && index.argTokens(part)?.[WORK_CONTROL_SLOT.name] === "'Bouwplanning v1.0'"
     && actual.replace("'Bouwplanning v1.0'", "'Construction schedule v1.0'") === withDefaults && hasOwnOrigin(index, part);
-  const retainedIdentity = auxiliaryGuid.test(actual) && auxiliaryGuid.test(written) && keepsAuxiliaryGuid(index, part)
-    && actual.replace(auxiliaryGuid, '$1$2') === written.replace(auxiliaryGuid, '$1$2');
+  const retainedIdentity = auxiliaryGuid.test(actual) && auxiliaryGuid.test(withDefaults) && keepsAuxiliaryGuid(index, part)
+    && actual.replace(auxiliaryGuid, '$1$2') === withDefaults.replace(auxiliaryGuid, '$1$2');
   if (!legacyWeek && !legacySchedule && !retainedIdentity) return false;
   for (let ref = index.inStart(part); ref < index.inEnd(part); ref++) {
     const from = index.inSource(ref);
@@ -387,19 +389,16 @@ function matchLegacyOwnedRows(source: IfcSource, index: StepIndex, classificatio
 }
 
 function retainedAggregateSchedules(index: StepIndex, { selection, classes }: Classification): ReadonlySet<number> | undefined {
-  const workPlan = selection.workPlan;
-  if (workPlan < 0 || !selection.liveSchedules.length) return undefined;
-  const schedules = new Set([selection.liveSchedules[0], ...selection.ownBaselines]);
+  if (selection.workPlan < 0 || !selection.liveSchedules.length) return undefined;
+  const schedules = [selection.liveSchedules[0], ...selection.ownBaselines];
   const covered = new Set<number>();
-  for (let ref = index.inStart(workPlan); ref < index.inEnd(workPlan); ref++) {
-    const relation = index.inSource(ref);
-    if (classes[relation] === 1 || index.inArg(ref) !== 4 || index.type(relation) !== 'IFCRELAGGREGATES'
-      || index.refAt(relation, 4) !== workPlan) continue;
-    const members = index.refsAt(relation, 5);
-    if (!members.length || members.some(part => index.type(part) !== 'IFCWORKSCHEDULE')) return undefined;
-    for (const part of members) {
-      if (!schedules.has(part)) continue;
-      const id = Number(index.id(part));
+  for (const schedule of schedules) {
+    const id = Number(index.id(schedule));
+    for (let ref = index.inStart(schedule); ref < index.inEnd(schedule); ref++) {
+      const relation = index.inSource(ref);
+      if (classes[relation] === 1 || index.inArg(ref) !== 5 || index.type(relation) !== 'IFCRELAGGREGATES') continue;
+      if (index.type(index.refAt(relation, 4)) !== 'IFCWORKPLAN'
+        || index.refsAt(relation, 5).some(part => index.type(part) !== 'IFCWORKSCHEDULE')) return undefined;
       if (covered.has(id)) return undefined;
       covered.add(id);
     }
@@ -487,8 +486,18 @@ function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classific
     || !Number.isSafeInteger(seconds) || seconds < 0 || seconds >= 253402300800) return undefined;
   const plan = idPlan();
   const reused = projection && reuseFirstPlanningProjection(projection, opened, plan, seconds);
-  const writer = reused ?? writeIfcProjection(withStoredBaselineRowGuids(opened, plan), new Date(seconds * 1000), plan);
-  const retainedRows = foreign && foreignOnlySetRows(foreign.proof);
+  const retainedMetadata = retainedCalendarMetadata(index, classes, opened, source.stepIds);
+  if (!retainedMetadata) return undefined;
+  const projected = omitRetainedCalendarProjection(
+    reused ?? writeIfcProjection(withStoredBaselineRowGuids(opened, plan), new Date(seconds * 1000), plan),
+    index, retainedMetadata, opened, source.stepIds);
+  if (!projected) return undefined;
+  const retainedMembers = retainedScheduleMembers(index, classification);
+  const retainedAssignments = mixed ? retainedAssignmentMembers(index, classification) : new Map();
+  if (!retainedAssignments) return undefined;
+  const writer = withRetainedPlanningMembership(projected, retainedMembers, retainedAssignments, foreign?.proof.copiedScheduleControls, source, opened);
+  if (!writer) return undefined;
+  const retainedRows = foreign && copiedMixedRowIds(foreign.proof);
   const compared = retainedRows?.size
     ? Array.from({ length: foreignAt - first }, (_, i) => first + i).filter(part => !retainedRows.has(Number(index.id(part))))
     : undefined;
@@ -552,7 +561,11 @@ function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classific
   return {
     ...ready, clockOwner: owner, recoveryPlan, taskProperties, taskSpans: writer.taskSpans,
     ...(foreign ? { mixedPlanning: foreign.proof } : {}),
-    ...(!independentPrefix || foreign ? { requiresWholePlanningProjection: true } : {}),
+    ...(retainedMetadata.length ? { retainedCalendarMetadata: retainedMetadata } : {}),
+    ...(retainedMembers.size ? { retainedScheduleMembers: retainedMembers } : {}),
+    ...(retainedAssignments.size ? { retainedAssignmentMembers: retainedAssignments } : {}),
+    ...(!independentPrefix || foreign || retainedMetadata.length || retainedMembers.size || retainedAssignments.size
+      ? { requiresWholePlanningProjection: true } : {}),
     projectedIds: { stepIds: source.stepIds, calendarId: opened.project.calendarId, plan },
     taskStructure: { first, foreignAt, emitted, rootGuids, ...(independentPrefix ? { independentPrefix: true } : {}) },
   };

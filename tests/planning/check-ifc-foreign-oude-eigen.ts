@@ -103,6 +103,8 @@ function patchArg(src: string, match: RegExp, k: number, value: string): string 
   for (const [label, raw, protectedRecord, token] of [
     ['vreemd slot', vendor, REVIT_WALL[4], "'Vreemde werkmethode'"],
     ['vreemd pset-lid', readText(fixture), "#67=IFCPROPERTYSINGLEVALUE('AndereToolVeld',$,IFCLABEL('x'),$);", "'AndereToolVeld'"],
+    ['Bonsai-taak in tweede werkschema', readText('tests/fixtures/ifc-foreign/bonsai-4d.ifc'),
+      "#133=IFCRELASSIGNSTOCONTROL('2cbaWOfu$vzAZC2uoxJJ4t',#132,$,$,(#131),$,#129);", "'Afbouw'"],
     ...['OPS_Assignments', 'OPS_ActivityCodes'].map(set => [`vreemd lid in ${set} zonder eigen leden`,
       readText(`tests/fixtures/ifc-foreign/council/r6sol-dynamisch-${set}.ifc`),
       "#9100=IFCPROPERTYSINGLEVALUE('VendorSecretNote',$,IFCTEXT('bewaren'),$);", "'VendorSecretNote'"] as const),
@@ -147,6 +149,13 @@ function patchArg(src: string, match: RegExp, k: number, value: string): string 
       const result = await openForeign(candidate.bytes);
       ok(`${label}: de bewezen bewerking komt terug`,
         result.tasks.some(task => task.id === target.id && task.name === target.name) && (await prepare(result.ifcSource!)).ready);
+      if (label === 'Bonsai-taak in tweede werkschema') {
+        for (const id of [102, 120]) {
+          const record = (bytes: Uint8Array) => text(bytes).split(/\r?\n/).find(line => line.startsWith(`#${id}=`));
+          const stored = record(written.bytes);
+          ok(`${label}: de gedragen relatie #${id} blijft bytegelijk`, stored !== undefined && record(candidate.bytes) === stored);
+        }
+      }
     }
     const editedStamp = text(written.bytes).replace(/(\/\*OPS-PLANNING-PROOF [^\r\n]* )([0-9a-f]{64})(\*\/)/,
       (_all, head: string, hash: string, tail: string) => head + (hash[0] === '0' ? '1' : '0') + hash.slice(1) + tail);
@@ -432,6 +441,10 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
     ['restduur van de lege samenvatting', walled('tests/planning/fixtures/ifc-arity-oude-writer.ifc'), "'WorkingExceptionIds',$,IFCTEXT(", 'niveau-hoger'],
     ['oud werkplan en aggregaat', walled(`${OLD}/v2026.9.0-10-villa-wassenaar.ifc`), "IFCRELAGGREGATES('X$Ph9TPtbVDd8te$ftI1sz',"],
     ['gemengde baseline-aggregatie', readText('tests/fixtures/ifc-foreign/council/r5-eigen-plus-bonsai-baseline.ifc'), "#900=IFCWORKSCHEDULE('0bonsaibase00000000000',"],
+    ['bewaaraggregaat onder het andere werkplan', readText('tests/fixtures/ifc-foreign/council/r6sol-twee-werkplannen-na-volgorderegel.ifc'),
+      "#55=IFCRELAGGREGATES('X$Ph9TPtbVDd8te$ftI1sz',#6,$,$,#53,(#54));"],
+    ['kalendermetadata gedeeld met wand', readText('tests/fixtures/ifc-foreign/council/r5sol-gedeelde-calendar-pset.ifc'),
+      "#52=IFCRELDEFINESBYPROPERTIES('bXh12hy$qvOdOP_VbbYntl',#6,$,$,(#46,#904),#51);"],
   ] as const) {
     const keepsStoredForm = (bytes: Uint8Array) => typeof token === 'string' ? text(bytes).includes(token) : token.test(text(bytes));
     const opened = await openForeign(latin1(fixture));
@@ -454,6 +467,13 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
       opening: 2, onlyWritten: true } }, mirrors)).response;
     ok(`${label}: stempel herstelt de schrijversprojectie uit de opgeslagen bytes`, 'renameReady' in ready && ready.renameReady);
     if (!('renameReady' in ready) || !ready.renameReady) continue;
+    if (label === 'kalendermetadata gedeeld met wand') {
+      const { response: changed } = await handleIfcSaveRequest({ id: 8, planning: {
+        document: label, sha256: reloaded.sha256, schemaName: reloaded.schemaName,
+        input: { ...reopened, calendar: { ...reopened.calendar, hoursPerDay: reopened.calendar.hoursPerDay + 1 }, writeMode: 'merge' },
+      } }, mirrors);
+      ok(`${label}: een wijziging in de gedeelde uren gaat naar de bewaakte writer`, !('result' in changed));
+    }
     const second = firstEdit === 'niveau-hoger'
       ? await applyEdit(plannerEdits(reopened, 3).find(edit => edit.kind === 'niveau-hoger')!, cloneDomain(reopened))
       : cloneDomain(reopened);

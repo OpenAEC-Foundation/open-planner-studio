@@ -12,12 +12,14 @@ import { OWN_TEMPLATE_NAMES, PROP, PSET } from '../ifcPsets';
 import { applyTaskStructure, sameWriteValue, type TaskStructureEdit } from './mergeEditIntent';
 import { sameNativeLine, sameOpenedPlanning, storedProjectionIdentities, withNativeAuxiliaryGuid, withNativeStoredDefaults, withRetainedWorkPlanText } from './mergeNativeRename';
 import { reorderNativeTaskRows } from './mergeTaskReorder';
-import { foreignOnlySetRows, preservesMixedPlanning, retainMixedPlanningRows } from './mixedPlanningProof';
+import { copiedMixedRowIds, preservesMixedPlanning, retainMixedPlanningRows } from './mixedPlanningProof';
 import { projectSparseTaskStructure } from './mergeTaskSparseProjection';
 import { renameSourceIndex, type RenameIndex } from './mergeTaskNameVerification';
 import { mergeProjectedIdPlan, sourceFormPlan, withStoredBaselineRowGuids, writerStepIds } from './mergeWriter';
 import { stepIndexForPlacement, type StepPlacements } from './mergeStepLayout';
 import { referenceTargetCheck } from './mergeValidation';
+import { omitRetainedCalendarProjection } from './retainedCalendarMetadata';
+import { withRetainedPlanningMembership } from './retainedScheduleMembership';
 import { scanSourceSlots } from './sourceSlots';
 import { sourceFormWhereUnchanged } from './sourceForm';
 import { isKnownRootType, MAX_STEP_ID, StepIndex, stepIndexData } from './stepScanner';
@@ -98,7 +100,7 @@ export function projectOwnedInput(source: IfcSource, cached: RenameIndex, layout
   const originalLine = (part: number) => originalLines?.[part + layout.lineOffset!]
     ?? decode.decode(source.bytes.subarray(original.entityStart(part), original.end(part)));
   const firstId = layout.lineOffset === undefined ? Math.max(idPlan.firstId, cached.recoveryPlan!.nextId) : idPlan.firstId;
-  const writer = writeIfcProjection(withStoredBaselineRowGuids(writerInput, idPlan), writtenAt, { ...idPlan, firstId, reuseAuxiliary: layout.emitted,
+  const emittedProjection = writeIfcProjection(withStoredBaselineRowGuids(writerInput, idPlan), writtenAt, { ...idPlan, firstId, reuseAuxiliary: layout.emitted,
     reuseTaskRows: { ...keep, record: key => {
       const id = layout.emitted.get(key);
       if (typeof id !== 'number') return undefined;
@@ -108,6 +110,16 @@ export function projectOwnedInput(source: IfcSource, cached: RenameIndex, layout
       return line.endsWith(';') ? { id, line } : undefined;
     } },
   });
+  const withCalendars = cached.retainedCalendarMetadata
+    ? omitRetainedCalendarProjection(emittedProjection, original, cached.retainedCalendarMetadata, writerInput, source.stepIds)
+    : emittedProjection;
+  if (!withCalendars) return undefined;
+  const controls = cached.mixedPlanning?.copiedScheduleControls;
+  const writer = cached.retainedScheduleMembers || cached.retainedAssignmentMembers || controls?.size
+    ? withRetainedPlanningMembership(withCalendars, cached.retainedScheduleMembers ?? new Set(), cached.retainedAssignmentMembers ?? new Map(),
+      controls, source, input)
+    : withCalendars;
+  if (!writer) return undefined;
   if (writer.literalCalendarIds.length !== cached.literalCalendarIds.length
     || writer.literalCalendarIds.some((id, i) => id !== cached.literalCalendarIds[i])) return undefined;
 
@@ -157,8 +169,8 @@ export function projectOwnedInput(source: IfcSource, cached: RenameIndex, layout
     rows.push({ line: newIds.size ? remapWriterTextIdLine(rewrite, remap) : rewrite, id: remap(rowIds[i]) });
   }
   if (mixed && !mixed.complete()) return undefined;
-  if (cached.mixedPlanning?.foreignOnlySets.size) {
-    const retained = [...foreignOnlySetRows(cached.mixedPlanning)].map(id => original.chunkOf(id)).sort((a, b) => a - b);
+  if (cached.mixedPlanning) {
+    const retained = [...copiedMixedRowIds(cached.mixedPlanning)].map(id => original.chunkOf(id)).sort((a, b) => a - b);
     if (retained.some(part => part < layout.first || part >= layout.foreignAt || seen[part])) return undefined;
     rows.push(...retained);
   }
@@ -410,6 +422,9 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
       ...(cached.legacySourceForms ? { legacySourceForms: cached.legacySourceForms } : {}),
       ...(mixed ? { mixedPlanning: mixed } : {}),
       ...(projection.storedProjectionInput ? { storedProjectionInput: projection.storedProjectionInput } : {}),
+      ...(cached.retainedCalendarMetadata ? { retainedCalendarMetadata: cached.retainedCalendarMetadata } : {}),
+      ...(cached.retainedScheduleMembers ? { retainedScheduleMembers: cached.retainedScheduleMembers } : {}),
+      ...(cached.retainedAssignmentMembers ? { retainedAssignmentMembers: cached.retainedAssignmentMembers } : {}),
       taskSpans, taskProperties, taskStructure: { ...layout, foreignAt, emitted,
         rootGuids: newRoots.size ? new Set([...layout.rootGuids, ...newRoots]) : layout.rootGuids } },
   };

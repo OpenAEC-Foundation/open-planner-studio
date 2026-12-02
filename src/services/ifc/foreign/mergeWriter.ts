@@ -1889,7 +1889,7 @@ function sourceProps(index: StepIndex, pset: number): Map<string, string> {
  * `Description` en `Unit`. Zo is `IFCREAL(8)` gelijk aan `IFCREAL(8.)` (de writer schrijft sinds 2026-10-13 altijd een
  * punt) en `'caf\X2\00E9\X0\'` gelijk aan dezelfde tekst in een bestand met letterlijke codering.
  */
-function propValue(args: readonly string[], text: (token: string) => string): string {
+export function propValue(args: readonly string[], text: (token: string) => string): string {
   const typed = (token: string | undefined): unknown => {
     const t = (token ?? '').trim();
     const m = /^([A-Z0-9_]+)\s*\(([\s\S]*)\)$/.exec(t);
