@@ -1,5 +1,4 @@
-import { decodeStepText } from '../stepText';
-import { unquoteStepToken } from '../stepLexical';
+import { stepText } from '../stepLexical';
 
 export const MAX_STEP_ID = 0x7fffffff;
 
@@ -306,10 +305,7 @@ export class StepIndex {
   }
 
   #text(i: number, token: string | undefined): string {
-    const t = (token ?? '').trim();
-    if (t.length < 2 || t.charCodeAt(0) !== 0x27 || t.charCodeAt(t.length - 1) !== 0x27) return '';
-    const body = unquoteStepToken(t);
-    return this.#literal(i) ? body : decodeStepText(body);
+    return stepText(token, this.#literal(i));
   }
 
   #literal(i: number): boolean {
@@ -433,7 +429,7 @@ function splitArgs(argsStr: string): string[] {
   return args;
 }
 
-function stripComments(text: string): string {
+export function stripComments(text: string): string {
   if (text.indexOf('/*') < 0) return text;
   let out = '';
   let from = 0;

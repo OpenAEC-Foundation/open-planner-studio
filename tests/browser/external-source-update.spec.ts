@@ -466,7 +466,7 @@ test('bronproject: afhankelijke projecten zoeken, het resultaat bij de taak en d
   await expect(section).toContainText('uses 2027-03-19 16:00');
 
   // Ctrl+S ⇒ eerst de vraag: beide ankers worden later (onze taken zijn hun voorgangers).
-  const warning = page.locator('[data-ops-dependent-anchor-warning]');
+  const warning = page.getByRole('dialog', { name: 'Anchors of other projects get tighter', exact: true });
   await page.keyboard.press('ControlOrMeta+s');
   await expect(warning.locator('[data-ops-dependent-anchor-row]')).toHaveCount(2);
   await expect(warning).toContainText('2027-03-19 16:00 → 2027-03-23 16:00');
