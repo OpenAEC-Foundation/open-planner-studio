@@ -55,7 +55,7 @@ export function selectionInView(state: Pick<AppState, 'selectedTaskIds' | 'viewR
   let visible = visibleIdsByRows.get(rows);
   if (!visible) {
     visible = new Set(uniqueTaskIds(rows));
-    visibleIdsByRows.set(rows, visible);
+    if (Object.isFrozen(rows)) visibleIdsByRows.set(rows, visible);
   }
   return state.selectedTaskIds.every(taskId => visible.has(taskId));
 }
