@@ -83,6 +83,20 @@ function patchArg(src: string, match: RegExp, k: number, value: string): string 
 {
   const { handleIfcSaveRequest, WorkerMirrors } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
   const { carriesPlanningStamp } = await import('@/services/ifc/foreign/ownedPlanningStamp');
+  const { sameNativeLine } = await import('@/services/ifc/foreign/mergeNativeRename');
+  const oldClocks = readText('tests/planning/fixtures/h7-tijden-oude-writer.ifc');
+  const clockIndex = scanStep(latin1(oldClocks));
+  const clockRows = oldClocks.split(/\r?\n/).filter(line => /=IFCTIMEPERIOD\('7\.5:00:00'|=IFCTIMEPERIOD\('16:00:00','00:00:00'/.test(line));
+  ok('oude klokvormen: beide geregistreerde vormen staan in de bron', clockRows.length >= 2);
+  for (const original of clockRows) {
+    const id = original.slice(1, original.indexOf('='));
+    const part = clockIndex.chunkOf(id);
+    const same = original.replace("'7.5:00:00'", "'07:30:00'").replace("'00:00:00'", "'24:00:00'");
+    const changed = same.replace("'07:30:00'", "'07:31:00'").replace("'24:00:00'", "'23:59:00'");
+    ok(`oude klokvorm #${id}: alleen dezelfde werkperiode mag haar token houden`,
+      same !== original && changed !== same && sameNativeLine(clockIndex, part, clockIndex.count, original, same)
+      && !sameNativeLine(clockIndex, part, clockIndex.count, original, changed));
+  }
   const vendor = patchArg(patchArg(walled(`${OLD}/v2026.43.0-halve-dag-10-villa-wassenaar.ifc`),
     /^#\d+=IFCTASK\(/, 1, '#90005'), /^#\d+=IFCTASK\(/, 8, "'Vreemde werkmethode'");
   const fixture = 'tests/fixtures/ifc-foreign/council/r5-prop.ifc';

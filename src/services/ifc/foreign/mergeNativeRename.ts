@@ -3,6 +3,8 @@ import { ifcStr, PSET } from '../ifcPsets';
 import { TASK_SLOT, TASKTIME_SLOT } from '../ifcTaskSlots';
 import { RESOURCE_SLOT } from '../ifcResourceSlots';
 import { readIndexedIfcEntity } from '../ifcReader';
+import { parseIfcClock } from '../ifcClock';
+import { relationRoles } from '../ifcSlotTables';
 import { WORK_CONTROL_SLOT, workCalendarSlots } from '../ifcWorkControlSlots';
 import { hasSharedGlobalIds } from '@/services/recovery/recoveryIdentity';
 import { RESOURCE_TYPE_TO_IFC } from '../ifcConstants';
@@ -12,11 +14,12 @@ import { scanForeignStep } from './oldOwnHeader';
 import { COMPLEX_TYPE, isKnownRootType, type StepIndex } from './stepScanner';
 import { renameIndex, renameSourceIndex, type RenameIndex } from './mergeTaskNameVerification';
 import { hasOwnOrigin, REGISTER_PSET_NAMES, type Classification } from './classify';
-import { pristineDomain, remapWriterTextIdLine, replaceRefsOutsideText } from './lossCheck';
+import { partialDateTime, pristineDomain, remapWriterTextIdLine, replaceRefsOutsideText } from './lossCheck';
 import { sameWriteValue } from './mergeEditIntent';
 import { IFC_BUILDING_MODEL_TYPES } from '../ifcBuildingModelTypes';
 import { matchesOwnedPlanningStamp, matchesStampedMixedOwnership, stampedOwnedBlock } from './ownedPlanningStamp';
 import { foreignOnlySetRows, matchMixedPlanning } from './mixedPlanningProof';
+import { withRenamedPlanningIds } from './planningIdentity';
 import { sourceFormPlan, withStoredBaselineRowGuids, type FirstPlanningProjection } from './mergeWriter';
 
 const decode = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
@@ -80,7 +83,6 @@ function keepsAuxiliaryGuid(index: StepIndex, part: number): boolean {
 
 export function sameNativeLine(index: StepIndex, part: number, foreignAt: number, actual: string, written: string, first = 0): boolean {
   if (actual === written) return true;
-  if (index.type(part) === 'IFCTASKTIME' && actual.endsWith(',0.00);') && actual.replace(/,0\.00\);$/, ',$);') === written) return true;
   const withDefaults = withNativeStoredDefaults(index, part, actual, written);
   if (actual === withDefaults) return true;
   const legacyWeek = legacyWeekLine.test(actual) && actual.replace("'Standaard werkweek'", "'Standard work week'") === written
@@ -99,16 +101,48 @@ export function sameNativeLine(index: StepIndex, part: number, foreignAt: number
 
 export function withNativeStoredDefaults(index: StepIndex, part: number, actual: string, line: string): string {
   const type = index.type(part);
-  if (type === 'IFCTASKTIME') {
-    if (!shortTaskDateInLine.test(actual)) return line;
+  const memberSlot = relationRoles(type);
+  if (memberSlot?.members) {
+    const stored = index.argTokens(part)?.[memberSlot.related];
+    const written = readIndexedIfcEntity(line);
+    const offered = written?.args[memberSlot.related];
+    const list = /^\([\t ]*#\d+(?:[\t ]*,[\t ]*#\d+)*[\t ]*\)$/;
+    if (!stored || !offered || !written || written.type !== type || stored === offered || !list.test(stored) || !list.test(offered)
+      || stored.replace(/[\t ]/g, '') !== offered.replace(/[\t ]/g, '')) return line;
+    const args = written.args.slice();
+    args[memberSlot.related] = stored;
+    return '#' + written.id + '=' + type + '(' + args.join(',') + ');';
+  }
+  if (type === 'IFCTIMEPERIOD') {
     const stored = index.argTokens(part);
-    if (!stored || !taskDateSlots.some(slot => shortTaskDate.test(stored[slot] ?? ''))) return line;
+    const written = readIndexedIfcEntity(line);
+    if (stored?.length !== 2 || written?.type !== type || written.args.length !== 2) return line;
+    const clock = (token: string) => {
+      if (!/^'[^']+'$/.test(token)) return undefined;
+      const text = token.slice(1, -1);
+      const parsed = parseIfcClock(text);
+      return parsed && !parsed.preserve && !partialDateTime(text, 'tijd', true) ? parsed.minutes : undefined;
+    };
+    const [oldStart, oldEnd] = stored.map(clock);
+    const [start, end] = written.args.map(clock);
+    if (start === undefined || start >= 1440 || end === undefined) return line;
+    const periodEnd = (value: number) => value <= start ? value + 1440 : value;
+    const keptStart = oldStart === start ? stored[0] : written.args[0];
+    const keptEnd = oldEnd !== undefined && periodEnd(oldEnd) === periodEnd(end) ? stored[1] : written.args[1];
+    return '#' + written.id + '=IFCTIMEPERIOD(' + keptStart + ',' + keptEnd + ');';
+  }
+  if (type === 'IFCTASKTIME') {
+    const preserveZero = actual.endsWith(',0.00);') && line.endsWith(',$);');
+    if (!preserveZero && !shortTaskDateInLine.test(actual)) return line;
+    const stored = index.argTokens(part);
+    if (!stored || (!preserveZero && !taskDateSlots.some(slot => shortTaskDate.test(stored[slot] ?? '')))) return line;
     const emitted = readIndexedIfcEntity(line);
     if (emitted?.type !== type || emitted.args.length !== stored.length) return line;
     const args = emitted.args.slice();
     for (const slot of taskDateSlots) {
       if (shortTaskDate.test(stored[slot]) && args[slot] === stored[slot].slice(0, -1) + ":00'") args[slot] = stored[slot];
     }
+    if (preserveZero) args[TASKTIME_SLOT.completion] = '0.00';
     return '#' + emitted.id + '=IFCTASKTIME(' + args.join(',') + ');';
   }
   if (resourceTypes.has(type) && line.endsWith(',.NOTDEFINED.);')) {
@@ -144,14 +178,14 @@ export function withNativeAuxiliaryGuid(index: StepIndex, part: number, line: st
   return preservedGlobalId.test(guid) ? line.replace(auxiliaryGuid, (_match, before: string, after: string) => before + guid + after) : line;
 }
 
-export function withRetainedWorkPlanText(index: StepIndex, part: number, line: string): string {
+export function withRetainedWorkPlanText(index: StepIndex, part: number, line: string, retainDescription: boolean): string {
   if (index.type(part) !== 'IFCWORKPLAN' || !line.includes('=IFCWORKPLAN(')) return line;
   const before = index.argTokens(part);
   const next = readIndexedIfcEntity(line);
   if (!before || !next || before.length !== next.args.length) return line;
   const args = next.args.slice();
   args[WORK_CONTROL_SLOT.name] = before[WORK_CONTROL_SLOT.name];
-  args[WORK_CONTROL_SLOT.description] = before[WORK_CONTROL_SLOT.description];
+  if (retainDescription) args[WORK_CONTROL_SLOT.description] = before[WORK_CONTROL_SLOT.description];
   return '#' + next.id + '=IFCWORKPLAN(' + args.join(',') + ');';
 }
 
@@ -246,36 +280,82 @@ export function verifyNormalizedOwnedProjection(source: IfcSource, index: StepIn
   storedOutput?: WriteIFCInput): RenameIndex | undefined {
   if (source.renameProof?.checked !== 'full') return undefined;
   if (classification.foreignOrigin.length || classification.foreignMembers.length) {
-    const stored = source.opened && storedOutput && storedProjectionIdentities(source.opened, storedOutput);
+    const stored = storedOutput && storedProjectionIdentities(source, index, storedOutput);
     if (!stored) return undefined;
     return matchStoredOwnedRows(source, stored, index, classification, idPlan);
   }
   const current = projectMatchingOwnedRows(source, index, classification, idPlan, projection)
     ?? matchLegacyOwnedRows(source, index, classification, idPlan);
   if (current) {
-    const stored = !current.taskStructure?.independentPrefix && source.opened && storedOutput
-      ? storedProjectionIdentities(source.opened, storedOutput) : undefined;
+    const stored = !current.taskStructure?.independentPrefix && storedOutput
+      ? storedProjectionIdentities(source, index, storedOutput) : undefined;
     return stored ? { ...current, storedProjectionInput: stored } : current;
   }
   const written = writtenInput && matchStoredOwnedRows(source, writtenInput, index, classification, idPlan);
   if (written || !storedOutput || !source.opened) return written;
-  const stored = storedProjectionIdentities(source.opened, storedOutput);
+  const stored = storedProjectionIdentities(source, index, storedOutput);
   return stored && matchStoredOwnedRows(source, stored, index, classification, idPlan);
 }
 
-export function storedProjectionIdentities(opened: WriteIFCInput, stored: WriteIFCInput): WriteIFCInput | undefined {
-  const sameIds = (left: readonly { id: string }[], right: readonly { id: string }[]) =>
-    left.length === right.length && left.every((item, i) => item.id === right[i].id);
+export function storedProjectionIdentities(source: IfcSource, index: StepIndex, stored: WriteIFCInput): WriteIFCInput | undefined {
+  const opened = source.opened;
   const otherCalendars = (input: WriteIFCInput) => (input.resourceCalendars ?? []).filter(calendar => calendar.id !== input.project.calendarId);
-  if (stored.project.id !== opened.project.id || stored.calendar.id !== opened.calendar.id
-    || !sameIds(stored.tasks, opened.tasks) || !sameIds(stored.resources, opened.resources)
-    || !sameIds(stored.sequences, opened.sequences) || !sameIds(otherCalendars(stored), otherCalendars(opened))
+  if (!opened || stored.project.id !== opened.project.id || stored.calendar.id !== opened.calendar.id
+    || stored.tasks.length !== opened.tasks.length || stored.tasks.some((task, i) => task.id !== opened.tasks[i].id)
     || stored.assignments.length !== opened.assignments.length) return undefined;
-  for (let i = 0; i < stored.assignments.length; i++) {
-    const storedAssignment = stored.assignments[i], openAssignment = opened.assignments[i];
-    if (storedAssignment.taskId !== openAssignment.taskId || storedAssignment.resourceId !== openAssignment.resourceId) return undefined;
+
+  const guids = { ...stored.ifcGlobalIds };
+  const align = (kind: 'res' | 'cal' | 'seq', read: readonly { id: string }[], active: readonly { id: string }[]) => {
+    if (read.length !== active.length) return undefined;
+    const same = new Set(active.map(item => item.id));
+    const ids = new Map<string, string>();
+    if (same.size !== active.length) return undefined;
+    if (read.every(item => same.delete(item.id))) return ids;
+    const byGuid = new Map<string, string>();
+    for (const { id } of active) {
+      const step = source.stepIds[ifcObjectSeed(kind, id)];
+      const guid = step === undefined ? '' : index.globalId(index.chunkOf(step));
+      if (!guid || byGuid.has(guid)) return undefined;
+      byGuid.set(guid, id);
+    }
+    for (const { id } of read) {
+      const seed = ifcObjectSeed(kind, id), guid = stored.ifcGlobalIds?.[seed];
+      if (!guid) return undefined;
+      const session = byGuid.get(guid);
+      if (!session) return undefined;
+      byGuid.delete(guid);
+      if (session === id) continue;
+      ids.set(id, session);
+      delete guids[seed];
+    }
+    for (const [id, session] of ids) guids[ifcObjectSeed(kind, session)] = stored.ifcGlobalIds![ifcObjectSeed(kind, id)];
+    return ids;
+  };
+  const resources = align('res', stored.resources, opened.resources);
+  const calendars = align('cal', otherCalendars(stored), otherCalendars(opened));
+  const sequences = align('seq', stored.sequences, opened.sequences);
+  if (!resources || !calendars || !sequences) return undefined;
+  const resource = (id: string) => resources.get(id) ?? id;
+  const domain = resources.size || calendars.size || sequences.size
+    ? withRenamedPlanningIds(stored, { resource, calendar: id => calendars.get(id) ?? id, ifcGlobalIds: guids })
+    : stored;
+  const pair = (assignment: WriteIFCInput['assignments'][number]) => JSON.stringify([assignment.taskId, assignment.resourceId]);
+  const byPair = new Map<string, { ids: string[]; read: number }>();
+  for (const assignment of opened.assignments) {
+    const key = pair(assignment);
+    const bucket = byPair.get(key) ?? { ids: [], read: 0 };
+    bucket.ids.push(assignment.id);
+    byPair.set(key, bucket);
   }
-  return { ...stored, assignments: stored.assignments.map((assignment, i) => ({ ...assignment, id: opened.assignments[i].id })) };
+  const assignments: WriteIFCInput['assignments'] = [];
+  for (const assignment of domain.assignments) {
+    const bucket = byPair.get(pair(assignment));
+    const id = bucket?.ids[bucket.read++];
+    if (id === undefined) return undefined;
+    assignments.push({ ...assignment, id });
+  }
+  return { ...domain, assignments,
+    sequences: sequences.size ? domain.sequences.map(sequence => ({ ...sequence, id: sequences.get(sequence.id) ?? sequence.id })) : domain.sequences };
 }
 
 function matchStoredOwnedRows(source: IfcSource, stored: WriteIFCInput, index: StepIndex, classification: Classification,
@@ -360,7 +440,7 @@ export async function verifyStampedOwnedProjection(source: IfcSource, index: Ste
   if (projected?.taskStructure?.independentPrefix && await matchesStampedMixedOwnership(source.bytes, undefined)) return projected;
   if (!source.opened) return undefined;
   const stored = await pristineDomain(index, classification, source);
-  const aligned = mixed || projected ? storedProjectionIdentities(source.opened, stored) : stored;
+  const aligned = mixed || projected ? storedProjectionIdentities(source, index, stored) : stored;
   if (!aligned) return undefined;
   const verified = projected ? { ...projected, storedProjectionInput: aligned }
     : matchStoredOwnedRows(source, aligned, index, classification, idPlan);
@@ -441,8 +521,8 @@ function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classific
     const line = writer.lines[i];
     const raw = sameIds ? line : remapWriterTextIdLine(
       replaceRefsOutsideText(line, id => ids?.has(id) ? '#' + remap(id) : undefined), remap);
-    const pure = plan.projectSourceId === undefined || source.sourceSlots?.has(Number(index.id(part)))
-      ? raw : withRetainedWorkPlanText(index, part, raw);
+    const pure = part !== selection.workPlan || source.sourceSlots?.has(Number(index.id(part)))
+      ? raw : withRetainedWorkPlanText(index, part, raw, plan.projectSourceId !== undefined);
     const projected = foreign ? foreign.project(part, pure) : pure;
     if (projected === undefined || !sameNativeLine(index, part, foreignAt, current, projected, first)) return undefined;
   }

@@ -132,15 +132,15 @@ export function projectOwnedInput(source: IfcSource, cached: RenameIndex, layout
   }
   if (high >= MAX_STEP_ID) return undefined;
   const remap = (id: number) => newIds.get(id) ?? id;
-  const keepPlanText = idPlan.projectSourceId !== undefined && source.opened?.project.name === input.project.name
-    && source.opened.project.description === input.project.description;
+  const keepPlanName = source.opened?.project.name === input.project.name;
+  const keepPlanDescription = idPlan.projectSourceId !== undefined && source.opened?.project.description === input.project.description;
   const mixed = cached.mixedPlanning && source.opened && retainMixedPlanningRows(cached.mixedPlanning, source.opened, input, idPlan);
   const rows: OwnedRow[] = [];
   for (let i = 0; i < writer.lines.length; i++) {
     let line = writer.lines[i];
     const part = priorRows[i];
-    if (keepPlanText && part === cached.selection.workPlan && !cached.mixedPlanning?.slots.has(rowIds[i])) {
-      line = withRetainedWorkPlanText(original, part, line);
+    if (keepPlanName && part === cached.selection.workPlan && !cached.mixedPlanning?.slots.has(rowIds[i])) {
+      line = withRetainedWorkPlanText(original, part, line, keepPlanDescription);
     }
     if (mixed) {
       const kept = mixed.project(rowIds[i], line);
@@ -217,7 +217,7 @@ export async function writeVerifiedPlanning(source: IfcSource, cached: RenameInd
   let projection = projectOwnedInput(source, cached, layout, index, input, keep, writtenAt);
   if (!projection && cached.legacySourceForms && !cached.storedProjectionInput) {
     const stored = await pristineDomain(index, classify(index), source);
-    const aligned = storedProjectionIdentities(before, stored);
+    const aligned = storedProjectionIdentities(source, index, stored);
     if (aligned && sameOpenedPlanning(stored, before)) {
       projection = projectOwnedInput(source, { ...cached, storedProjectionInput: aligned }, layout, index, input, keep, writtenAt);
     }
