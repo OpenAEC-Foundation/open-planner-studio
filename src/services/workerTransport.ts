@@ -25,6 +25,7 @@ export interface WorkerTransportOptions<TResponse extends WorkerWireResponse> {
   nextId?: () => number;
   onStarted?: () => void;
   onAbort?: (stop: AbortSignal) => void;
+  onFail?: (error: Error) => void;
 }
 
 export interface WorkerAskOptions {
@@ -55,11 +56,13 @@ export function createWorkerTransport<TRequest extends { readonly id: number }, 
     settle: (data: TResponse) => void;
   } | null = null;
   const fail = (error: Error) => {
+    const first = broken === null;
     broken ??= error;
     clearTimeout(timer);
     const current = pending;
     pending = null;
     current?.reject(broken);
+    if (first) options.onFail?.(broken);
   };
   const arm = (limitMs: number) => {
     clearTimeout(timer);
