@@ -4628,29 +4628,6 @@ en noem het in je rapport of PR-tekst.
      commentaar in `src/state/slices/taskSlice.ts`, dat dit geval noemde. Richting: de lezer weigert of breekt een
      kring bij het inlezen. — S (code gelezen, niet nagespeeld)
 
-1994. **Een mislukte mapscan in het herstel op de desktop haalt uitgestelde of vreemde herstelregels uit het aanbod.**
-     `listAppDataTauri` in `src/services/recovery/recoveryStore.ts` geeft bij een fout van `readDir` een lege lijst.
-     Twee routes lezen die lijst als "dit bestand staat er niet". In een auto-saveronde draagt `planRecoveryCleanup` een
-     regel van een vreemd of overgenomen manifest alleen mee als zijn snapshot in de lijst staat, dus `saveTauri`
-     schrijft een manifest zonder die regels. Bij de schone afsluiting houdt `planRecoveryExitClear` alleen overgenomen
-     regels die in de lijst staan, dus `clearOwnTauri` verwijdert het eigen manifest, ook als het nog een uitgestelde
-     regel had. In beide gevallen blijft de snapshot op schijf, maar `loadTauri` biedt haar bij de volgende start niet aan: met
-     eigen regels in het manifest of zonder manifest valt het niet terug op de mapscan, en een generatiesnapshot (versie
-     3 en later) valt ook buiten die scan. Gezien met een script op `planRecoveryCleanup` (dezelfde vreemde regel komt
-     met zijn snapshot in de lijst mee in `carryOver`, met een lege lijst niet) en in een proef van de reviewer
-     (GPT-6.2-Sol, review van #1170) via `saveRecovery`, `clearOwnRecovery` en `loadRecovery`. Of `readDir` op de
-     appDataDir in de praktijk faalt, is niet nagegaan. — B
-
-1995. **Een mislukte verwijdering in het herstel op de desktop telt als "al weg".** In `saveTauri`, `clearTauri` en
-     `clearOwnTauri` (`src/services/recovery/recoveryStore.ts`) vangt een lege `catch` elke fout van `remove` op, en
-     daarna haalt de code de naam uit `ownWritten` en de andere boekhoudingssets. Een bestand dat om een andere reden
-     bleef staan (rechten, een vergrendeld bestand), valt zo uit de eigen boekhouding en blijft op schijf tot een
-     volgende `planRecoveryClear` het op naamvorm vindt. In `clearOwnTauri` gaat het manifest eerst: mislukt het
-     weghalen daarvan, dan worden de eigen snapshots daarna toch verwijderd en noemt het manifest bij de volgende start
-     snapshots die er niet meer zijn. `loadTauri` geeft die als `readFailures`, dus een herstelkeuze met leesfouten na
-     een schone afsluiting. Nagespeeld in een proef van de reviewer (GPT-6.2-Sol, review van #1170): na een geweigerde
-     verwijdering van het manifest gaf de volgende lezing die leesfouten. — B
-
 1996. **Zonder Web Locks of `sessionStorage` scheidt het webherstel een gedupliceerd tabblad niet.** `claimLock` in
      `src/services/recovery/recoveryStore.ts` geeft `true` als `navigator.locks` ontbreekt, en `resolveSessionId` geeft
      de vaste id `default` zonder claim als `sessionStorage` gooit. Dan delen twee tabbladen dezelfde sessie-id: een
