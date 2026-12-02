@@ -370,22 +370,22 @@ async function editResources(page, dataset, timeout) {
       .some(value => value.id === id && value.costPerHour === costPerHour), resource, { timeout });
     return { taskId, at, marker: { resource, resourceCount } };
   }
-  const { assignment, ancestors, assignmentCount } = await page.evaluate(() => {
-    const state = window.__OPS__.store.getState(), tasks = new Map(state.tasks.map(task => [task.id, task]));
+  const { assignment, assignmentCount } = await page.evaluate(() => {
+    const state = window.__OPS__.store.getState();
     const assignment = state.assignments.find(value => value.curve !== 'FRONT_LOADED' && !value.curveValues?.length);
-    const ancestors = [];
-    for (let task = tasks.get(tasks.get(assignment?.taskId)?.parentId); task; task = tasks.get(task.parentId)) ancestors.unshift(task.id);
-    return { assignment, ancestors, assignmentCount: state.assignments.length };
+    if (assignment) {
+      state.selectTask(assignment.taskId);
+      state.setUI({ showPropertiesPanel: true, rightPanelCollapsed: false });
+    }
+    return { assignment, assignmentCount: state.assignments.length };
   });
   if (!assignment) throw new Error('Geen toewijzing voor de verdelingsmeting');
   const { taskId, resourceId, id } = assignment;
-  await selectBenchmarkTask(page, taskId, ancestors);
-  if (!await page.evaluate(() => window.__OPS__.store.getState().ui.showPropertiesPanel)) {
-    await page.locator('[data-ops-ribbon-tab="beeld"]').click();
-    await page.locator('[data-ops-ribbon-item="properties"]').click();
-  }
   const row = page.locator(`[data-ops-assignment-row="${id}"]`);
   const expand = row.locator('[data-ops-assignment-expand]');
+  await expand.waitFor({ state: 'visible', timeout }).catch(error => {
+    throw new Error(`Het eigenschappenpaneel toont toewijzing ${id} van taak ${taskId} niet.`, { cause: error });
+  });
   if (await expand.getAttribute('aria-expanded') === 'false') await expand.click();
   const button = row.locator('[data-ops-assignment-curve] button');
   await button.click();
