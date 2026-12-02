@@ -24,7 +24,7 @@ import {
   type MoveProjectOptions, type MoveImpact, type HolidayGapCalendar,
 } from '@/engine/moveProject';
 import { syncProjectCalendar, promoteProjectCalendarToLibrary } from '../syncProjectCalendar';
-import { freshPayload, hydratePayload, type DocumentFileFormat, type TargetFingerprint } from '../documentContract';
+import { freshPayload, hydratePayload, type DocumentFileFormat, type QueuedSaveTarget, type TargetFingerprint } from '../documentContract';
 import { normalizeTaskDates } from '../migrations/minuteModel';
 import { HOST_EVENTS } from '@/services/extensionEvents';
 import { clearTimephasedLossNoticeForDoc } from '../timephasedLossNotice';
@@ -89,6 +89,7 @@ export interface ProjectSlice {
   siteFileId: string | null;
   siteFileVersion: string | null;
   knownTargetFingerprint: TargetFingerprint | null;
+  queuedSaveTarget: QueuedSaveTarget | null;
   fileFormat: DocumentFileFormat;
   autoSaveToFile: boolean;
   xerImportMetadata: XerImportMetadata | null;
@@ -146,6 +147,7 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
   siteFileId: null,
   siteFileVersion: null,
   knownTargetFingerprint: null,
+  queuedSaveTarget: null,
   fileFormat: 'ifc',
   autoSaveToFile: false,
   xerImportMetadata: null,
@@ -422,6 +424,7 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
     set((s) => {
       s.filePath = path;
       s.knownTargetFingerprint = null;
+      s.queuedSaveTarget = null;
     }),
 
   loadState: (loaded, opts) => {

@@ -56,6 +56,7 @@ export interface DocumentPayload {
   siteFileId: string | null;
   siteFileVersion: string | null;
   knownTargetFingerprint: TargetFingerprint | null;
+  queuedSaveTarget: QueuedSaveTarget | null;
   fileFormat: DocumentFileFormat;
   autoSaveToFile: boolean;
   isDirty: boolean;
@@ -78,6 +79,13 @@ export interface TargetFingerprint {
   readonly origin: 'opened' | 'written';
   readonly utf8Bom?: true;
 }
+
+export interface QueuedSaveTarget {
+  readonly path: string;
+  readonly fingerprint: TargetFingerprint;
+}
+
+export type WrittenTargetFingerprint = TargetFingerprint & { readonly queuedOnlyPath?: string };
 
 export type DocumentFileFormat = 'ifc' | 'ifcx';
 
@@ -193,6 +201,7 @@ export const DOCUMENT_FIELDS = [
   field({ key: 'siteFileId', get: (s) => s.siteFileId, set: (s, v) => { s.siteFileId = v; }, fresh: () => null, snapshot: 'none', fromPayload: (p) => p.siteFileId ?? null }),
   field({ key: 'siteFileVersion', get: (s) => s.siteFileVersion, set: (s, v) => { s.siteFileVersion = v; }, fresh: () => null, snapshot: 'none', fromPayload: (p) => p.siteFileVersion ?? null }),
   field({ key: 'knownTargetFingerprint', get: (s) => s.knownTargetFingerprint, set: (s, v) => { s.knownTargetFingerprint = v; }, fresh: () => null, snapshot: 'none', fromPayload: (p) => p.knownTargetFingerprint ?? null }),
+  field({ key: 'queuedSaveTarget', get: (s) => s.queuedSaveTarget, set: (s, v) => { s.queuedSaveTarget = v; }, fresh: () => null, snapshot: 'none', fromPayload: (p) => p.queuedSaveTarget ?? null }),
   field({ key: 'fileFormat', get: (s) => s.fileFormat, set: (s, v) => { s.fileFormat = v; }, fresh: (): DocumentFileFormat => 'ifc', snapshot: 'none', fromPayload: (p) => p.fileFormat ?? 'ifc' }),
   field({ key: 'autoSaveToFile', get: (s) => s.autoSaveToFile, set: (s, v) => { s.autoSaveToFile = v; }, fresh: () => false, snapshot: 'none', fromPayload: (p) => p.autoSaveToFile ?? false }),
   field({ key: 'isDirty', get: (s) => s.isDirty, set: (s, v) => { s.isDirty = v; }, fresh: () => false, snapshot: 'none' }),

@@ -45,12 +45,12 @@ import { claimTaskTypesNotice, notifyTaskTypesUnlocked, notifyTaskTypesUnlockedC
 import { taskTypesNeedNotice } from '../../taskTypesVisibility';
 import { ifcObjectSeed } from '@/services/ifc/ifcWriter';
 import { exportHitsOwnFile, mergeLiteralCalendarIds } from '../../savedLiteralCalendars';
-import { bomMark, computeForDocument, planOnlyQuestionApplies } from '../../prepareIfcOutput';
+import { bomMark, computeForDocument, openedFingerprint, planOnlyQuestionApplies } from '../../prepareIfcOutput';
 import { refreshProjectCalendarCache } from '../../syncProjectCalendar';
 import { stripLibraryOrigins } from '@/services/library/libraryOps';
 import { isMultiDocumentImport, type ImportLabels, type ImportResult, type ReadImportResult } from '@/services/importTypes';
 import { ensureUniqueImportIds } from '@/services/importNormalize';
-import { hydratePayload, isFreshImportOrigin, payloadFromImport } from '../../documentContract';
+import { hydratePayload, isFreshImportOrigin, payloadFromImport, type QueuedSaveTarget } from '../../documentContract';
 import { applyRecordedDatesOnLoad, materializeLibraryBoundary, prepareLoadedPayload } from '../../documentActivation';
 import { notifyCalendarLibrarySettle } from '../../calendarTasks';
 import { unrecordedExportGate } from '../../recordedDatesSelectors';
@@ -322,6 +322,7 @@ export interface ApplyLoadedProjectOpts {
   linkedOpen?: boolean;
   viewStartDate?: string;
   deferTaskTypesNotice?: boolean;
+  queuedSaveTarget?: QueuedSaveTarget;
 }
 
 export interface OpenedFileSource {
@@ -329,6 +330,7 @@ export interface OpenedFileSource {
   ref: FileRef | null;
   siteFileVersion?: string | null;
   saveTarget?: false;
+  queuedSaveTarget?: QueuedSaveTarget;
 }
 
 export interface AppliedOpenedImport {
@@ -646,6 +648,9 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
         ? { sha256: ownSource.sha256, byteLength: ownSource.bytes.byteLength, ...bomMark(ownSource.bytes) } : null);
       payload.knownTargetFingerprint = editing ? current.knownTargetFingerprint
         : inheritsTarget || !read ? null : onOwnFile(payload, { ...read, origin: 'opened' });
+      const queuedTarget = opts.queuedSaveTarget;
+      payload.queuedSaveTarget = editing ? current.queuedSaveTarget
+        : queuedTarget && queuedTarget.path === payload.filePath && !payload.fileHandle && !payload.siteFileId ? queuedTarget : null;
       if (!opts.linkedOpen && !editing) {
         payload.project = { ...payload.project, companyId: undefined, companyName: undefined };
         stripLibraryOrigins(payload);
@@ -843,6 +848,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
         fileHandle: target.fileHandle,
         siteFileId: target.siteFileId,
         siteFileVersion: target.siteFileId ? source.siteFileVersion ?? null : null,
+        queuedSaveTarget: source.queuedSaveTarget,
         recompute: true,
         fit: true,
         linkedOpen: true,
@@ -883,6 +889,9 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       try {
         for (const notice of remnantNotices(opened.replaceRemnants ?? [])) get().notify(notice);
         const parsed = await parseOpenedFile({ name: opened.name, text: opened.content, bytes: opened.bytes }, labels, formatReadOptions());
+        const queuedSaveTarget = opened.ref?.kind === 'path' && opened.bytes && readFormatForFile(opened.name).id === 'ifc'
+          ? { path: opened.ref.path, fingerprint: await openedFingerprint(opened.bytes) }
+          : undefined;
         if (!isMultiDocumentImport(parsed) && parsed.ifcxRead && parsed.ifcxReferences?.modelSource) {
           const handles = get().getOpenDocumentPayloads().flatMap(({ payload }) => {
             const ref = ifcxModelSession(payload.ifcxReferences)?.ref;
@@ -914,7 +923,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
         }
         if (options?.stale?.()) return;
 
-        get().openAsDocument(parsed, { name: opened.name, ref: opened.ref });
+        get().openAsDocument(parsed, { name: opened.name, ref: opened.ref, queuedSaveTarget });
         offerFormatNotice(opened.name, opened.content);
 
         await pushRecent(opened.ref, opened.name);

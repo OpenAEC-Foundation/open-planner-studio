@@ -89,9 +89,10 @@ async function main(): Promise<void> {
   // ── C. Desktop: paden uit Tauri ─────────────────────────────────────────────────────────────────
   {
     const calls: string[] = [];
+    const ifcBytes = new TextEncoder().encode('\uFEFFtekst');
     const io = {
       readTextFile: async (p: string) => { calls.push(`text:${p}`); return 'tekst'; },
-      readFile: async (p: string) => { calls.push(`bytes:${p}`); return new Uint8Array([1, 2]); },
+      readFile: async (p: string) => { calls.push(`bytes:${p}`); return p.endsWith('.ifc') ? ifcBytes : new Uint8Array([1, 2]); },
       settle: async (p: string) => { calls.push(`settle:${p}`); return []; },
     };
     const dropped = droppedFilesFromPaths(['C:\\werk\\Plan.MPP', '/home/a/plan.ifc', 'D:\\x\\tekening.pdf'], io);
@@ -99,10 +100,11 @@ async function main(): Promise<void> {
     check(calls.length === 0, 'nog niets gelezen vóór read()');
     const mpp = await dropped[0].read();
     const ifc = await dropped[1].read();
-    check(same(calls, ['settle:C:\\werk\\Plan.MPP', 'bytes:C:\\werk\\Plan.MPP', 'settle:/home/a/plan.ifc', 'text:/home/a/plan.ifc']),
-      `eerst een onafgeronde vervanging afhandelen, dan binair als bytes en IFC als tekst (${calls.join(', ')})`);
+    check(same(calls, ['settle:C:\\werk\\Plan.MPP', 'bytes:C:\\werk\\Plan.MPP', 'settle:/home/a/plan.ifc', 'bytes:/home/a/plan.ifc']),
+      `eerst een onafgeronde vervanging afhandelen, dan beide bestanden één keer als bytes (${calls.join(', ')})`);
     check(mpp.ref?.kind === 'path' && mpp.ref.path === 'C:\\werk\\Plan.MPP' && mpp.bytes?.length === 2, '.mpp: het pad als ref');
-    check(ifc.ref?.kind === 'path' && ifc.content === 'tekst', '.ifc: het pad als ref');
+    check(ifc.ref?.kind === 'path' && ifc.content === 'tekst' && same(Array.from(ifc.bytes ?? []), Array.from(ifcBytes)),
+      '.ifc: het pad als ref, gedecodeerde tekst en de oorspronkelijke bytes met BOM');
     const split = splitDroppedFiles(dropped);
     check(same(split.openable.map((f) => f.name), ['Plan.MPP', 'plan.ifc']) && same(split.refused, ['tekening.pdf']), 'splitsen in openen en weigeren');
   }

@@ -57,7 +57,7 @@ import { suggestedFileBase, type FileSliceShared, type SaveAsAttempt, type SaveD
 import type { FileSlice } from './index';
 import type { AppState } from '../../appStore';
 import type { NotifyInput } from '../types';
-import type { TargetFingerprint } from '../../documentContract';
+import type { TargetFingerprint, WrittenTargetFingerprint } from '../../documentContract';
 
 type IfcxDroppedKey = 'xerImportMetadata' | 'xerSourceArchive' | 'xerSourceProjectId';
 
@@ -467,7 +467,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     destination?: SaveDestination,
     prepared?: PreparedIfcWrite,
     missingSourceSaveAs = false,
-    written: TargetFingerprint | null = null,
+    written: WrittenTargetFingerprint | null = null,
     writtenName?: string,
   ): boolean => {
     notifyWritten(prepared, () => writtenName ?? destination?.filePath ?? '');
@@ -509,8 +509,11 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     const fingerprint: TargetFingerprint | null = !prepared ? written
       : !versionGuarded(get().ui.featureFlags, destination?.fileFormat ?? currentSource.fileFormat) ? null
       : { sha256: prepared.sha256, byteLength: prepared.bytes.byteLength, origin: 'written', ...bomMark(prepared.bytes) };
-    const applyKnownTarget = (target: Pick<AppState, keyof SaveDestination | 'knownTargetFingerprint'>) => {
-      target.knownTargetFingerprint = onOwnFile(target, fingerprint);
+    const applyKnownTarget = (target: Pick<AppState, keyof SaveDestination | 'knownTargetFingerprint' | 'queuedSaveTarget'>) => {
+      target.knownTargetFingerprint = onOwnFile(target, written?.queuedOnlyPath ? null : fingerprint);
+      const ref = saveTargetRef(target);
+      target.queuedSaveTarget = written && ref?.kind === 'path' && written.queuedOnlyPath === ref.path
+        ? { path: ref.path, fingerprint: written } : null;
     };
     const savedAt = Date.now();
     set((state) => {
@@ -695,8 +698,10 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           if (!stable && ownWritten && await documentTargetCheck(state, write, true, { ownKnown: ownVersion })(ref)) return false;
           const known = stable || write.prepared ? null : guardedKnownTarget(start, ref);
           if (queuedTarget === 'unknown' && !stable) {
-            if (!known || ref.kind === 'site') return notifyUnperformedSave(state);
-            const content = await knownTargetContent(ref, known);
+            const queued = state.queuedSaveTarget;
+            const verified = known ?? (!write.prepared && ref.kind === 'path' && queued?.path === ref.path ? queued.fingerprint : null);
+            if (!verified || ref.kind === 'site') return notifyUnperformedSave(state);
+            const content = await knownTargetContent(ref, verified);
             if (content !== 'same') {
               get().notify(ownTargetContentNotice(content));
               return false;
@@ -704,7 +709,9 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           } else if (known && await refuseChangedKnownTarget(ref, known, start)) return false;
           if (refuseChangedDocumentWrite(state, write)) return false;
           const last = lastWriteCheck(state, write);
-          const hashing = bomData ? bomHashing ?? writtenFingerprint(state.ui.featureFlags, format, write, bomData) : writtenFingerprint(state.ui.featureFlags, format, write);
+          const hashing = bomHashing ?? writtenFingerprint(
+            state.ui.featureFlags, format, write, bomData ?? undefined, ref.kind === 'path' ? ref.path : undefined,
+          );
           const saved = write.prepared
             ? await saveNewBytesToRef(ref, write.prepared.bytes, last.refuse)
             : await saveToRef(ref, bomData ?? writerData(write), last.refuse, ref.kind === 'handle');
@@ -749,7 +756,9 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         notifyWritten(write.prepared, () => outcome.name, true);
         return false;
       }
-      const fingerprint = hashing instanceof Promise ? await hashing : hashing;
+      const proof = hashing ?? writtenFingerprint(state.ui.featureFlags, format, write, undefined,
+        outcome.ref?.kind === 'path' ? outcome.ref.path : undefined);
+      const fingerprint = proof instanceof Promise ? await proof : proof;
       if (write.prepared && outcome.viaDownload) notifyWritten(write.prepared, () => outcome.name, true);
       const saved = write.prepared && outcome.viaDownload
         ? commitSavedDocument(snapshotContent(state), state)
@@ -846,7 +855,9 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       const outcome = await documentSaveDialog(state, attempt.write, defaultName, attempt.missingSourceSaveAs,
         path ? { path, format: attempt.format } : undefined);
       if (!outcome) return;
-      const fingerprint = hashing instanceof Promise ? await hashing : hashing;
+      const proof = hashing ?? writtenFingerprint(state.ui.featureFlags, attempt.format, attempt.write, undefined,
+        outcome.ref?.kind === 'path' ? outcome.ref.path : undefined);
+      const fingerprint = proof instanceof Promise ? await proof : proof;
       const { prepared } = attempt.write;
       if (prepared && outcome.viaDownload) {
         notifyWritten(prepared, () => outcome.name, true);
@@ -919,10 +930,14 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       set((state) => {
         if (state.activeDocumentId === documentId) {
           state.knownTargetFingerprint = null;
+          state.queuedSaveTarget = null;
           return;
         }
         const entry = state.documents.find(document => document.id === documentId);
-        if (entry?.payload) entry.payload.knownTargetFingerprint = null;
+        if (entry?.payload) {
+          entry.payload.knownTargetFingerprint = null;
+          entry.payload.queuedSaveTarget = null;
+        }
       });
     },
     recordLiteralCalendarsWritten: (documentId, ids) => {

@@ -24,7 +24,7 @@ import type { ForeignChangesQuestion } from '@/services/ifc/foreignChangesQuesti
 import type { IFCSaveSource } from '../../ifcSaveInput';
 import type { FileData, OpenedFile, SaveTargetCheck } from '@/services/fileAccess';
 import type { DocumentContentRef } from '../../documentSaveState';
-import type { TargetFingerprint } from '../../documentContract';
+import type { WrittenTargetFingerprint } from '../../documentContract';
 import type { ImportLabels, OpenedImport, ReadImportResult, ImportResult } from '@/services/importTypes';
 import type { MinuteModelTransition } from '../../minuteModelTransition';
 import { createFileSliceShared, type SaveDestination } from './shared';
@@ -54,7 +54,7 @@ export interface FileSlice {
   saveFileForDocument: (documentId: string) => Promise<boolean>;
   saveFileAs: () => Promise<void>;
   confirmForeignChangesWrite: (prepared: PreparedIfcWrite, question: ForeignChangesQuestion) => Promise<boolean>;
-  commitSavedDocument: (document: DocumentContentRef, savedSource: IFCSaveSource, destination?: SaveDestination, prepared?: PreparedIfcWrite, missingSourceSaveAs?: boolean, written?: TargetFingerprint | null, writtenName?: string) => boolean;
+  commitSavedDocument: (document: DocumentContentRef, savedSource: IFCSaveSource, destination?: SaveDestination, prepared?: PreparedIfcWrite, missingSourceSaveAs?: boolean, written?: WrittenTargetFingerprint | null, writtenName?: string) => boolean;
   exportAs: (format: ExportFormat, options?: ExportOptions) => Promise<ExportResult>;
   exportProjectWithPool: () => Promise<ExportResult>;
   recordLiteralCalendarsWritten: (documentId: string, ids: readonly string[]) => void;

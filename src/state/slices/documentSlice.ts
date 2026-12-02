@@ -12,7 +12,7 @@ import {
   freshPayload,
   payloadFromInput,
   type DocumentPayload,
-  type TargetFingerprint,
+  type WrittenTargetFingerprint,
   type RecoveryDocInput,
 } from '../documentContract';
 import { HOST_EVENTS } from '@/services/extensionEvents';
@@ -115,7 +115,7 @@ export interface DocumentSlice {
   restoreDocuments: (docs: RecoveryDocInput[], activeId: string | null) => { skippedIds: string[] };
   recalculateStaleSleepingDocuments: () => number;
   setAutoSaveToFile: (enabled: boolean) => void;
-  markAutoSaveVersionSaved: (document: DocumentContentRef, source: IFCSaveSource, prepared?: PreparedIfcWrite, written?: TargetFingerprint | null, writtenName?: string) => void;
+  markAutoSaveVersionSaved: (document: DocumentContentRef, source: IFCSaveSource, prepared?: PreparedIfcWrite, written?: WrittenTargetFingerprint | null, writtenName?: string) => void;
 }
 
 function deepClone<T>(v: T): T {
@@ -307,6 +307,7 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
       siteFileId: null,
       siteFileVersion: null,
       knownTargetFingerprint: null,
+      queuedSaveTarget: null,
       fileFormat: src.fileFormat,
       autoSaveToFile: false,
       isDirty: true,

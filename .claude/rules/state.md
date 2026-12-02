@@ -118,6 +118,12 @@ Een geweigerde opslag laat het veld staan.
 Een mislukte schrijfactie naar het eigen pad (Ctrl+S, Automatisch opslaan) en een onzekere vervanging met herstel
 (`unknown`, `previous-stranded`, `target-taken`) maken het `null`; een rekenfout vóór het schrijven niet.
 Proef: `check-tabblad-schijfversie.ts` (de A2-tabel); grenzen: knownbug 2065, 2066 en 2200.
+**Wachtende Ctrl+S op de desktop.** Als het bestandssysteem bij een inactief tabblad geen uitsluitsel geeft over
+gedeelde bestanden, kan Ctrl+S alleen schrijven als de versie op schijf nog overeenkomt. Met de flag uit houdt
+`queuedSaveTarget` daarvoor het eigen pad en de SHA-256 met bytegrootte bij. De desktoplezer bewaart de ruwe IFC-bytes
+naast de gewone tekst. Een geslaagde Ctrl+S, Opslaan als of AutoSave werkt de versie bij. Een andere padbinding,
+mislukte schrijfbeurt of nieuw document maakt haar onbekend. Deze versie staat buiten undo en crashherstel.
+Gewoon actief opslaan en het herkennen van open tabbladen gebruiken dit veld niet.
 **Een IFCX-document (regel F, #804 F3-4).** `fileFormat` (`DOCUMENT_FIELDS`, `snapshot: 'none'`, vers `'ifc'`) zet de lezer
 bij openen (`applyLoadedProject`: `ReadImportResult.ifcxRead` → `'ifcx'`; IFC toepassen en laden zonder nieuw doel houden het
 oude formaat); een kopie houdt het, `commitSavedDocument` met een nieuw doel zet het geschreven formaat

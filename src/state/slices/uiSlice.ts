@@ -1,4 +1,4 @@
-import type { UIState, AppSlice, AppNotification, NotifyInput } from './types';
+import type { UIState, AppSlice, AppState, AppNotification, NotifyInput } from './types';
 import type { FeedbackDraft } from '@/services/feedback/feedbackDraft';
 import type { McpServerStatus } from '@/services/mcp/contracts';
 import { loadFeatureFlags, MCP_DEFAULT_PORT, peekTheme } from '@/utils/settingsStore';
@@ -350,11 +350,17 @@ export const createUiSlice: AppSlice<UiSlice> = (set, get) => ({
       }
       if (updates.featureFlags && ifcForeignContentEnabled(s.ui.featureFlags) && !ifcForeignContentEnabled(updates.featureFlags)) {
         const flags = updates.featureFlags;
-        if (!versionGuarded(flags, s.fileFormat)) s.knownTargetFingerprint = null;
+        const clearGuard = (document: Pick<AppState, 'filePath' | 'fileHandle' | 'siteFileId' | 'knownTargetFingerprint' | 'queuedSaveTarget'>) => {
+          if (document.filePath && !document.fileHandle && !document.siteFileId && document.knownTargetFingerprint) {
+            document.queuedSaveTarget = { path: document.filePath, fingerprint: document.knownTargetFingerprint };
+          }
+          document.knownTargetFingerprint = null;
+        };
+        if (!versionGuarded(flags, s.fileFormat)) clearGuard(s);
         for (const document of s.documents) {
           const format = document.id === s.activeDocumentId ? s.fileFormat : document.payload?.fileFormat ?? 'ifc';
           if (versionGuarded(flags, format)) continue;
-          if (document.payload) document.payload.knownTargetFingerprint = null;
+          if (document.payload) clearGuard(document.payload);
           delete document.changedOnDisk;
         }
       }

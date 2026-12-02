@@ -124,7 +124,7 @@ for (const pristine of [true, false]) {
       eq(`${label}: recente lijst behouden`, S().recentFiles, recentsBefore);
       eq(`${label}: ook na herladen behouden`, await loadRecents(), recentsBefore);
       eq(`${label}: ongewijzigd Windows-pad en juiste leesroute`, reads.at(-1),
-        [extension === 'mpp' ? 'plugin:fs|read_file' : 'plugin:fs|read_text_file', path]);
+        ['plugin:fs|read_file', path]);
     }
   }
 }

@@ -122,9 +122,10 @@ export async function readOpenedTauriPath(path: string, asBytes: boolean, io: Ta
   const remnants = await io.settle(path);
   const replaceRemnants = remnants.length > 0 ? { replaceRemnants: remnants } : {};
   try {
-    if (asBytes) {
+    if (asBytes || extensionOf(path) === 'ifc') {
       const bytes = await io.readFile(path);
-      return { name: basename(path), content: '', bytes, ref: { kind: 'path', path }, ...replaceRemnants };
+      const content = asBytes ? '' : new TextDecoder().decode(bytes);
+      return { name: basename(path), content, bytes, ref: { kind: 'path', path }, ...replaceRemnants };
     }
     const content = await io.readTextFile(path);
     return { name: basename(path), content, ref: { kind: 'path', path }, ...replaceRemnants };

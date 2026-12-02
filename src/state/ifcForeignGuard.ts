@@ -300,7 +300,7 @@ export async function compareOtherDocumentLocalTargets(
   if (target.kind === 'path') {
     const docs = openFileDocuments(s, exceptDocumentId);
     if (docs.length === 0) return 'different';
-    if (docs.some(doc => samePath(doc.path, target.path))) return 'same';
+    if (docs.some(doc => doc.path === target.path)) return 'same';
     let fs: FileIdentityFs | undefined;
     try { fs = await identityFs(); } catch { fs = undefined; }
     if (!fs) return 'unknown';

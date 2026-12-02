@@ -10,11 +10,12 @@ import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readIfcFromText } from '@/services/formatRegistry';
 import { createIfcSaveWorker } from '@/services/ifc/saveWorker/ifcSaveWorker';
 import type { IfcSaveResponse, IfcSaveResult } from '@/services/ifc/saveWorker/ifcSaveProtocol';
-import { computeIfcOutputHere, type IfcOutputCompute, type IfcSaveJob } from '@/state/prepareIfcOutput';
+import { computeIfcOutputHere, withUtf8Bom, type IfcOutputCompute, type IfcSaveJob } from '@/state/prepareIfcOutput';
 import { IfcSaveWorkerError } from '@/services/ifc/saveWorker/ifcSaveWorkerError';
 import { isProjectFileWriteBusy, runProjectFileWrite } from '@/services/fileAccess/writeCoordinator';
 import { resetIfcSchemaAsker, setIfcSchemaAsker } from '@/services/ifc/ifcSchemaQuestion';
 import type { FileRef } from '@/services/fileAccess';
+import { readOpenedPathTauri } from '@/services/fileAccess/tauriOpenPath';
 import { createFileAutoSaveController } from '@/services/actualAutosave/fileAutoSave';
 import { resetSiteAskers, setSiteSaveAsker } from '@/services/fileAccess/siteDialogs';
 import { RecoveryDeltaTracker } from '@/services/recovery/recoveryDelta';
@@ -181,8 +182,9 @@ async function openAt(ref: FileRef | null, data: Uint8Array, compute?: IfcOutput
   const { createAppStoreContext } = await loadStore(), context = createAppStoreContext({ ifcSaveCompute: compute });
   context.store.setState(s => { s.ui.featureFlags = flag ? { ifcForeignContent: true } : {}; });
   const name = ref?.kind === 'path' ? basename(ref.path) : 'bron.ifc';
-  await context.store.getState().openOpenedFile(flag
-    ? { name, content: '', bytes: data, ref } : { name, content: new TextDecoder().decode(data), ref });
+  const opened = !flag && ref?.kind === 'path' ? await readOpenedPathTauri(ref.path, false)
+    : flag ? { name, content: '', bytes: data, ref } : { name, content: new TextDecoder().decode(data), ref };
+  await context.store.getState().openOpenedFile(opened);
   return context;
 }
 const fileAt = (name: string, data: Uint8Array) => {
@@ -380,14 +382,17 @@ for (const route of [
   'gedeelde browserhandle', 'onbekende browserhandle-identiteit', 'gedeeld bureaubladbestand via symlink',
   'gedeeld Windows-bestand via mapalias zonder bestands-ID',
   'gedeeld Windows-bestand met gecontroleerde versie', 'verschillende Windows-bestanden met gecontroleerde versie',
+  'verschillende Windows-bestanden met standaardinstellingen', 'verschillende POSIX-bestanden met dezelfde padnormalisatie',
   'eigen browserhandle',
 ] as const) {
   await check('1814, wachtende Ctrl+S: ' + route, async () => {
-    const data = plainBytes();
+    const data = route === 'verschillende Windows-bestanden met standaardinstellingen'
+      ? withUtf8Bom(plainBytes()) as Uint8Array : plainBytes();
     const windows = route.includes('Windows');
     const knownVersion = route.endsWith('met gecontroleerde versie');
     const unknownHandle = route === 'onbekende browserhandle-identiteit';
-    const native = windows || route === 'gedeeld bureaubladbestand via symlink';
+    const posixAlias = route === 'verschillende POSIX-bestanden met dezelfde padnormalisatie';
+    const native = windows || posixAlias || route === 'gedeeld bureaubladbestand via symlink';
     const shared = route.startsWith('gedeeld') || unknownHandle;
     const windowsDir = join(dir, knownVersion ? 'windows-versie' : 'windows-gedeeld');
     const dataB = native && !shared ? otherPlainBytes() : data;
@@ -402,9 +407,18 @@ for (const route of [
       path = fileAt('gedeeld-tussen-tabbladen.ifc', dataB);
       pathA = join(dir, 'alias-gedeeld-tussen-tabbladen.ifc');
       symlinkSync(path, pathA, 'file');
+    } else if (posixAlias) {
+      const firstDir = join(dir, 'posix-a'), secondDir = join(dir, 'posix-b');
+      mkdirSync(firstDir);
+      mkdirSync(join(secondDir, 'sub'), { recursive: true });
+      const alias = join(firstDir, 'alias');
+      symlinkSync(join(secondDir, 'sub'), alias, 'dir');
+      path = fileAt(join(basename(firstDir), 'P.ifc'), dataB);
+      fileAt(join(basename(secondDir), 'P.ifc'), data);
+      pathA = alias + '/../P.ifc';
     } else if (native) {
-      path = fileAt('windows-eigen-b.ifc', dataB);
-      pathA = fileAt('windows-eigen-a.ifc', data);
+      path = fileAt(knownVersion ? 'windows-versie-b.ifc' : 'windows-standaard-b.ifc', dataB);
+      pathA = fileAt(knownVersion ? 'windows-versie-a.ifc' : 'windows-standaard-a.ifc', data);
     }
     const handle = newHandle(data);
     const firstHandle = shared ? new FakeHandle(handle.name) : newHandle(data);
@@ -433,7 +447,8 @@ for (const route of [
       const name = native ? basename(path) : 'Tweede planning.ifc';
       await store.getState().openOpenedFile(knownVersion
         ? { name, content: '', bytes: dataB, ref: targetB }
-        : { name, content: new TextDecoder().decode(dataB), ref: targetB });
+        : native ? await readOpenedPathTauri(path, false)
+          : { name, content: new TextDecoder().decode(dataB), ref: targetB });
       const b = store.getState().activeDocumentId;
       assert.notEqual(a, b, 'de gewone IFC is in twee tabbladen geopend');
       store.getState().addTask({ name: 'Wijziging van B' });
@@ -456,8 +471,8 @@ for (const route of [
       assert.equal(store.getState().activeDocumentId, b);
       assert.equal(store.getState().isDirty, false);
       assert.equal(store.getState().documents.find(doc => doc.id === a)?.payload?.isDirty, shared);
-      const expectedError = windows && knownVersion ? 'notifications.ifcForeignTargetChanged'
-        : windows || unknownHandle ? 'notifications.saveFailed' : 'notifications.ifcForeignTargetOpenInTab';
+      const expectedError = windows ? 'notifications.ifcForeignTargetChanged'
+        : unknownHandle ? 'notifications.saveFailed' : 'notifications.ifcForeignTargetOpenInTab';
       assert.deepEqual(errors(store), shared ? [expectedError] : []);
       if (!shared) {
         const reopenedA = await readIfcFromText(textOf(pathA, firstHandle));
@@ -816,11 +831,15 @@ await check('met de flag uit: geen hash in verzoek of antwoord van de worker, he
   try {
     const { store } = await openAt({ kind: 'path', path: own }, plainBytes(), sw.compute, false);
     assert.deepEqual(known(store), null, 'openen');
+    assert.equal(store.getState().queuedSaveTarget?.path, own, 'openen: bewijs hoort bij het eigen pad');
+    assert.equal(store.getState().queuedSaveTarget?.fingerprint.sha256, onDisk(own).sha256, 'openen: bewijs volgt de echte bytes');
     edit(store);
     const viaCtrlS = writeIFC(buildWriteIFCInput(store.getState(), 'merge'));
     assert.equal(await ctrlS(store), true);
     assert.equal(readFileSync(own, 'utf8'), viaCtrlS, 'Ctrl+S');
     assert.deepEqual(known(store), null, 'Ctrl+S');
+    assert.equal(store.getState().queuedSaveTarget?.path, own, 'Ctrl+S: bewijs hoort bij het eigen pad');
+    assert.equal(store.getState().queuedSaveTarget?.fingerprint.sha256, onDisk(own).sha256, 'Ctrl+S: bewijs volgt de echte bytes');
     edit(store);
     const viaSaveAs = writeIFC(buildWriteIFCInput(store.getState(), 'merge')), target = join(dir, 'flag-uit-als.ifc');
     ipc.choose(target);
@@ -828,12 +847,16 @@ await check('met de flag uit: geen hash in verzoek of antwoord van de worker, he
     assert.equal(store.getState().filePath, target);
     assert.equal(readFileSync(target, 'utf8'), viaSaveAs, 'Opslaan als');
     assert.deepEqual(known(store), null, 'Opslaan als');
+    assert.equal(store.getState().queuedSaveTarget?.path, target, 'Opslaan als: bewijs hoort bij het eigen pad');
+    assert.equal(store.getState().queuedSaveTarget?.fingerprint.sha256, onDisk(target).sha256, 'Opslaan als: bewijs volgt de echte bytes');
     store.getState().setAutoSaveToFile(true);
     edit(store);
     const viaAutoSave = writeIFC(buildWriteIFCInput(store.getState(), 'merge'));
     await createFileAutoSaveController({ getState: store.getState, enabled: () => true, compute: sw.compute }).flush();
     assert.equal(readFileSync(target, 'utf8'), viaAutoSave, 'Automatisch opslaan');
     assert.deepEqual(known(store), null, 'Automatisch opslaan');
+    assert.equal(store.getState().queuedSaveTarget?.path, target, 'Automatisch opslaan: bewijs hoort bij het eigen pad');
+    assert.equal(store.getState().queuedSaveTarget?.fingerprint.sha256, onDisk(target).sha256, 'Automatisch opslaan: bewijs volgt de echte bytes');
     assert.deepEqual(sw.jobs().map(job => Object.keys(job)), [['kind', 'input'], ['kind', 'input'], ['kind', 'input']]);
     assert.deepEqual(sw.results().map(result => Object.keys(result)),
       [['kind', 'bytes', 'literalCalendarIds'], ['kind', 'bytes', 'literalCalendarIds'], ['kind', 'bytes', 'literalCalendarIds']]);
