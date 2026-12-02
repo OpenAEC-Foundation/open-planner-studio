@@ -9,8 +9,7 @@ import type { IfcSource, PreparedIfcWrite } from '@/services/ifc/foreign/ifcSour
 import type { VerifiedOpenMergeIndex } from '@/services/ifc/foreign/ifcBytesRoute';
 import type { OpenedForeignScanOutcome } from '@/services/ifc/foreign/foreignScan';
 import type { Classification } from '@/services/ifc/foreign/classify';
-import { describeIfcEdits, type CalendarEdit, type IfcEdit, type RelationEdit, type ResourceEdit, type TaskRename, type TaskSaveIntent, type TaskStructureEdit, type TaskTimeEdit } from '@/services/ifc/foreign/mergeEditIntent';
-import type { Project } from '@/types/project';
+import { describeIfcEdits, type CalendarEdit, type IfcEdit, type ProjectSettingsEdit, type RelationEdit, type ResourceEdit, type TaskRename, type TaskSaveIntent, type TaskStructureEdit, type TaskTimeEdit } from '@/services/ifc/foreign/mergeEditIntent';
 import { isDetached } from '@/services/ifc/foreign/detached';
 import { isSourceSlots } from '@/services/ifc/foreign/sourceSlots';
 import { precomputeSha256, XerSourceArchiveValidationError } from '@/services/xerSourceArchive';
@@ -37,7 +36,7 @@ type TaskStructureSaveRequest = { readonly id: number; readonly taskStructure: S
 type RelationsSaveRequest = { readonly id: number; readonly relations: SourceIdentity & { readonly edit: RelationEdit } };
 type ResourcesSaveRequest = { readonly id: number; readonly resources: SourceIdentity & { readonly edit: ResourceEdit } };
 type CalendarsSaveRequest = { readonly id: number; readonly calendars: SourceIdentity & { readonly edit: CalendarEdit } };
-type ProjectSettingsSaveRequest = { readonly id: number; readonly projectSettings: SourceIdentity & { readonly edit: Project } };
+type ProjectSettingsSaveRequest = { readonly id: number; readonly projectSettings: SourceIdentity & { readonly edit: ProjectSettingsEdit } };
 export const MERGE_PREPARATION_VERSION = 1;
 export interface MergePreparationRequest {
   readonly version: typeof MERGE_PREPARATION_VERSION;

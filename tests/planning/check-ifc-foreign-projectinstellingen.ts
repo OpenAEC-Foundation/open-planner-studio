@@ -47,6 +47,9 @@ const edits = [
   { name: "Nieuwe naam 'é'", description: 'Een andere omschrijving' },
   { author: 'Toetsplanner', company: 'Toetsbedrijf' },
   { defaultTaskDurationUnit: 'hours' },
+  'baseline',
+  'structuurcatalogus',
+  'taakdetails',
 ] as const;
 
 for (const edit of edits) {
@@ -57,14 +60,27 @@ for (const edit of edits) {
   const start = store.getState(), source = start.ifcSource!;
   const cached = nativeRenameIndex(source);
   assert.ok(cached, 'bronindex');
-  start.setProject(edit);
+  const task = start.tasks.find(value => !value.childIds.length)!;
+  if (edit === 'baseline') start.saveBaseline('Contractplan');
+  else if (edit === 'structuurcatalogus') {
+    const code = start.addActivityCodeType('Fase');
+    start.setTaskActivityCode(task.id, code, start.addActivityCodeValue(code, { code: 'A' }));
+    const field = start.addCustomField('Uitvoerder', 'text');
+    start.setTaskCustomField(task.id, field, 'Bouwploeg');
+    start.ensureProjectTaskType({ id: 'toetstaaktype', name: 'Werkvoorbereiding', color: '#334455' });
+    start.updateTask(task.id, { taskType: 'USERDEFINED', customTaskTypeId: 'toetstaaktype' });
+  } else if (edit === 'taakdetails') {
+    start.updateTask(task.id, { description: 'Nieuwe taakomschrijving', color: '#334455', notes: [{ id: 'toets', text: 'Notitie', done: false }] });
+  } else start.setProject(edit);
   const input = buildWriteIFCInput(store.getState(), 'merge'), intent = taskSaveIntent(source.opened!, input);
-  assert.ok(intent?.kind === 'project-settings', 'bewerkingsintentie');
+  assert.ok(intent?.kind === 'project-settings', `${JSON.stringify(edit)}: bewerkingsintentie`);
   const guarded = await prepareIfcWrite(input, source);
   const proved = { ...source, renameProof: { version: 1, sha256: source.sha256, checked: 'full' } } as const;
   const fast = await writeVerifiedProjectSettings(proved, cached, intent.edit, date);
   assert.ok(fast, 'gecontroleerde plaatsing');
-  if ('name' in edit || 'author' in edit) assert.equal(fast.prepared.source.chunkIds, source.chunkIds, 'De projecttekst behoudt de oorspronkelijke STEP-index');
+  if (typeof edit !== 'string' && ('name' in edit || 'author' in edit)) {
+    assert.equal(fast.prepared.source.chunkIds, source.chunkIds, 'De projecttekst behoudt de oorspronkelijke STEP-index');
+  }
   const actual = fast.prepared.bytes, expected = guarded.bytes;
   const actualIndex = scanForeignStep(actual), expectedIndex = scanForeignStep(expected);
   assert.equal(actualIndex.count, expectedIndex.count);
@@ -84,12 +100,30 @@ for (const edit of edits) {
   assert.deepEqual(fast.prepared.source.stepIds, guarded.source.stepIds);
   const reopened = await readIfcBytes(actual), guardedReopened = await readIfcBytes(expected);
   assert.deepEqual(reopened.project, guardedReopened.project);
-  for (const [field, value] of Object.entries(edit)) assert.equal(reopened.project[field as keyof typeof reopened.project], value);
+  if (edit === 'baseline') {
+    assert.deepEqual(reopened.baselines, guardedReopened.baselines);
+    assert.equal(reopened.baselines?.[0].name, 'Contractplan');
+  } else if (edit === 'structuurcatalogus') {
+    assert.deepEqual(reopened.activityCodeTypes, guardedReopened.activityCodeTypes);
+    assert.deepEqual(reopened.customFieldDefs, guardedReopened.customFieldDefs);
+    assert.deepEqual(reopened.customTaskTypes, guardedReopened.customTaskTypes);
+    assert.deepEqual(reopened.tasks, guardedReopened.tasks);
+    assert.equal(reopened.activityCodeTypes?.[0].values[0].code, 'A');
+    assert.equal(reopened.customTaskTypes?.[0].name, 'Werkvoorbereiding');
+    assert.equal(reopened.tasks.find(value => value.id === task.id)?.customFields?.[reopened.customFieldDefs![0].id], 'Bouwploeg');
+  } else if (edit === 'taakdetails') {
+    assert.deepEqual(reopened.tasks, guardedReopened.tasks);
+    const details = reopened.tasks.find(value => value.id === task.id);
+    assert.equal(details?.description, 'Nieuwe taakomschrijving');
+    assert.equal(details?.notes?.[0]?.text, 'Notitie');
+  } else {
+    for (const [field, value] of Object.entries(edit)) assert.equal(reopened.project[field as keyof typeof reopened.project], value);
+  }
   const scanned = stepIndexData(actualIndex);
   for (const key of ['kind', 'start', 'end', 'entStart', 'idNum', 'outOff', 'outTarget', 'outArg', 'inOff', 'inSource', 'inArg'] as const) {
     assert.deepEqual(fast.index.data[key], scanned[key]);
   }
-  if ('name' in edit) {
+  if (typeof edit !== 'string' && 'name' in edit) {
     const index = new StepIndex({ ...cached.data, bytes: source.bytes });
     const projection = projectOwnedInput(proved, cached, cached.taskStructure!, index, input,
       { properties: new Map(), taskIds: new Set() }, date)!;
@@ -98,7 +132,7 @@ for (const edit of edits) {
     const rows = projection.rows.map(value => value === row ? { ...row, line: row.line.replace(/,#\d+\);$/, ',#190000);') } : value);
     assert.equal(await placeVerifiedOwnedRows(proved, cached, index, input, { ...projection, rows }, 'project-settings', false), undefined);
   }
-  console.log(`OK projectinstellingen ${Object.keys(edit).join(', ')}: bewaakte writer, herlezen en STEP-topologie`);
+  console.log(`OK projectinstellingen ${typeof edit === 'string' ? edit : Object.keys(edit).join(', ')}: bewaakte writer, herlezen en STEP-topologie`);
 }
 
 const directory = mkdtempSync(join(tmpdir(), 'ops-ifc-projectinstellingen-'));
@@ -147,7 +181,13 @@ try {
   assert.equal(store.getState().isDirty, false);
   assert.equal(serialized, 0);
   assert.equal((await readIfcBytes(new Uint8Array(readFileSync(filepath)))).project.name, 'Herstelbare projectnaam');
-  console.log('OK projectinstellingen: bewezen opslag en herstel met een afgeknot doel');
+  store.getState().saveBaseline('Vervolgmeting');
+  await store.getState().saveFile();
+  assert.equal(store.getState().ifcSource?.renameProof?.checked, 'project-settings');
+  assert.equal(store.getState().isDirty, false);
+  assert.equal(serialized, 0);
+  assert.equal((await readIfcBytes(new Uint8Array(readFileSync(filepath)))).baselines?.[0].name, 'Vervolgmeting');
+  console.log('OK projectinstellingen: bewezen opslag, herstel met een afgeknot doel en herhaalde opslag van een baseline');
 } finally {
   internals.invoke = invoke;
   unregister();
