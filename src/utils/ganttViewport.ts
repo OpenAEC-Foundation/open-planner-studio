@@ -1,4 +1,4 @@
-import { parseDate, diffCalendarDays, addCalendarDays, formatDate, localTodayIso } from '@/utils/dateUtils';
+import { parseDate, parsedDayTime, diffCalendarDays, addCalendarDays, formatDate, localTodayIso } from '@/utils/dateUtils';
 import { clamp } from '@/utils/collections';
 import type { Task } from '@/types/task';
 import { shownBaselineReach, type Baseline } from '@/types/baseline';
@@ -91,20 +91,20 @@ export function computeEffectiveViewStart(
   viewStartDate: string,
   baselineEarliest: string | null = null,
 ): string {
-  let earliest = parseDate(viewStartDate);
+  let earliest = parsedDayTime(viewStartDate);
   if (baselineEarliest) {
-    const b = parseDate(baselineEarliest);
-    if (b.getTime() < earliest.getTime()) earliest = b;
+    const b = parsedDayTime(baselineEarliest);
+    if (b < earliest) earliest = b;
   }
   for (const task of tasks) {
     const start = resolveTaskStart(task);
     if (start) {
-      const d = parseDate(start);
-      if (d.getTime() < earliest.getTime()) earliest = d;
+      const d = parsedDayTime(start);
+      if (d < earliest) earliest = d;
     }
   }
-  if (Number.isNaN(earliest.getTime())) return viewStartDate;
-  return formatDate(addCalendarDays(earliest, -ORIGIN_PADDING_DAYS));
+  if (Number.isNaN(earliest)) return viewStartDate;
+  return formatDate(addCalendarDays(new Date(earliest), -ORIGIN_PADDING_DAYS));
 }
 
 interface FitToProject {

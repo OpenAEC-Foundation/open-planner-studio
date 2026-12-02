@@ -6,6 +6,19 @@ export function parseDate(iso: string): Date {
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 }
 
+const DAY_TIME_CACHE_LIMIT = 65_536;
+const dayTimes = new Map<string, number>();
+
+export function parsedDayTime(iso: string): number {
+  let time = dayTimes.get(iso);
+  if (time === undefined) {
+    time = parseDate(iso).getTime();
+    if (dayTimes.size >= DAY_TIME_CACHE_LIMIT) dayTimes.clear();
+    dayTimes.set(iso, time);
+  }
+  return time;
+}
+
 export const MS_PER_DAY = 86_400_000;
 export const MS_PER_MIN = 60_000;
 export const MIN_PER_HOUR = 60;
@@ -63,7 +76,11 @@ export function isoDayOfWeek(d: Date): number {
 }
 
 export function diffCalendarDays(a: Date, b: Date): number {
-  return Math.round((b.getTime() - a.getTime()) / MS_PER_DAY);
+  return diffDayTimes(a.getTime(), b.getTime());
+}
+
+export function diffDayTimes(a: number, b: number): number {
+  return Math.round((b - a) / MS_PER_DAY);
 }
 
 export function addCalendarDays(d: Date, days: number): Date {

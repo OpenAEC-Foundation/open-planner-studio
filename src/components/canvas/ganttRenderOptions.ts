@@ -9,7 +9,7 @@ import type { GanttRenderOptions } from '@/engine/renderer/GanttRenderer';
 import type { HistogramSeries, HistogramPickerItem } from '@/engine/renderer/HistogramRenderer';
 import { resolveGanttAxis } from '@/engine/renderer/workdayAxis';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
-import { diffDays, parseDate } from '@/utils/dateUtils';
+import { diffDayTimes, diffDays, parseDate, parsedDayTime } from '@/utils/dateUtils';
 import { resolveTaskFinish } from '@/utils/ganttViewport';
 import { knownDrivingSequenceIds } from '@/engine/scheduler/drivingInfo';
 import { exceedsCapacity } from '@/engine/scheduler/capacityTolerance';
@@ -47,12 +47,15 @@ export function computeContentSpanDays(
 ): number | null {
   if (tasks.length === 0 && navigationEndDates.length === 0) return null;
   let maxDays = 365;
+  const start = parsedDayTime(effectiveViewStart);
+  const startDate = new Date(start);
   for (const task of tasks) {
     const end = resolveTaskFinish(task);
     if (end) {
+      const endTime = parsedDayTime(end);
       const days = compressNonWorkdays
-        ? axis.daySpan(parseDate(effectiveViewStart), parseDate(end))
-        : diffDays(effectiveViewStart, end);
+        ? axis.daySpan(startDate, new Date(endTime))
+        : diffDayTimes(start, endTime);
       if (days > maxDays) maxDays = days;
     }
   }

@@ -8,8 +8,9 @@ import { buildTrace } from '@/engine/taskGrid/trace';
 import { traceFrom } from '@/engine/scheduler/graphWalk';
 import { resolveGanttAxis } from '@/engine/renderer/workdayAxis';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
-import { diffDays, formatDate, parseDate, addCalendarDays } from '@/utils/dateUtils';
-import { ORIGIN_PADDING_DAYS, computeEffectiveViewStart, computeFitToProject } from '@/utils/ganttViewport';
+import { diffDays, formatDate, parseDate, parsedDayTime, addCalendarDays } from '@/utils/dateUtils';
+import { shownStart } from '@/utils/taskDates';
+import { ORIGIN_PADDING_DAYS, computeEffectiveViewStart, computeFitToProject, resolveTaskFinish } from '@/utils/ganttViewport';
 import type { Task } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
 import type { Resource } from '@/types/resource';
@@ -604,4 +605,88 @@ eq('35 secundair: eigen scrollX', optsSecondary.view.scrollX, 400);
       && /new HistogramRenderer[\s\S]{0,200}\.\.\.input\.histogram/.test(hostSrc), true);
   }
 }
+{
+  const FORMS = [
+    '2027-03-01', '2027-03-01T08:00', '2027-03-01T17:30:00', '2027-03-01T00:00:00Z', '2027-03-01T23:30:00+02:00',
+    '2027-02-28T23:30:00-05:00', '1969-12-31T23:59', '0001-01-01', '+010000-01-01', '2027-13-45', 'March 1, 2027',
+    'onzin', '',
+  ];
+  const sameNumber = (a: number, b: number) => Object.is(a, b);
+  const startOf = (task: Task) => shownStart(task) || task.time.lateStart || undefined;
+  const parsedBefore = (tasks: Task[], viewStartDate: string, baselineEarliest: string | null): string => {
+    let earliest = parseDate(viewStartDate);
+    if (baselineEarliest) {
+      const b = parseDate(baselineEarliest);
+      if (b.getTime() < earliest.getTime()) earliest = b;
+    }
+    for (const task of tasks) {
+      const start = startOf(task);
+      if (start) {
+        const d = parseDate(start);
+        if (d.getTime() < earliest.getTime()) earliest = d;
+      }
+    }
+    if (Number.isNaN(earliest.getTime())) return viewStartDate;
+    return formatDate(addCalendarDays(earliest, -ORIGIN_PADDING_DAYS));
+  };
+  const spanBefore = (tasks: Task[], viewStart: string, compress: boolean, axis: GanttAxis, ends: string[]): number | null => {
+    if (tasks.length === 0 && ends.length === 0) return null;
+    let maxDays = 365;
+    for (const task of tasks) {
+      const end = resolveTaskFinish(task);
+      if (end) {
+        const days = compress ? axis.daySpan(parseDate(viewStart), parseDate(end)) : diffDays(viewStart, end);
+        if (days > maxDays) maxDays = days;
+      }
+    }
+    for (const end of ends) {
+      const parsed = parseDate(end);
+      if (Number.isNaN(parsed.getTime())) continue;
+      const days = compress ? axis.daySpan(parseDate(viewStart), parsed) : diffDays(viewStart, end);
+      if (days > maxDays) maxDays = days;
+    }
+    return maxDays;
+  };
+  for (const round of ['eerste keer', 'uit de cache']) {
+    for (const form of FORMS) {
+      addCheck();
+      if (!sameNumber(parsedDayTime(form), parseDate(form).getTime())) diffs.push(`07a ${round}: parsedDayTime(${JSON.stringify(form)}) wijkt af van parseDate`);
+    }
+  }
+  for (let i = 0; i < 70_000; i++) parsedDayTime(`2027-01-01T00:00:${i}`);
+  for (const form of FORMS) {
+    addCheck();
+    if (!sameNumber(parsedDayTime(form), parseDate(form).getTime())) diffs.push(`07b na een volle cache: parsedDayTime(${JSON.stringify(form)}) wijkt af van parseDate`);
+  }
+  const single = FORMS.flatMap(s => FORMS.map(f => chained({ earlyStart: s, earlyFinish: f })));
+  const lists: [string, Task[]][] = [
+    ['alle vormen samen', single],
+    ...FORMS.map((form): [string, Task[]] => [`alleen ${JSON.stringify(form)}`, [chained({ earlyStart: form, earlyFinish: form })]]),
+    ['geen taken', []],
+  ];
+  for (const [name, list] of lists) {
+    for (const vsd of FORMS) {
+      for (const baseline of [null, ...FORMS]) {
+        eq(`07c effectiveViewStart gelijk aan de vorige vorm (${name}, viewStart ${JSON.stringify(vsd)}, basislijn ${JSON.stringify(baseline)})`,
+          computeEffectiveViewStart(list, vsd, baseline), parsedBefore(list, vsd, baseline));
+      }
+    }
+  }
+  for (const compress of [false, true]) {
+    for (const vsd of FORMS.filter(form => !Number.isNaN(parseDate(form).getTime()))) {
+      const axis = buildSharedAxis({ calendar, compressNonWorkdays: compress, viewStartDate: vsd, chartOriginX: 0, zoom: 30, scrollX: 0 });
+      for (const [name, list] of lists) {
+        for (const ends of [[], FORMS]) {
+          addCheck();
+          const got = computeContentSpanDays(list, vsd, compress, axis, ends);
+          const want = spanBefore(list, vsd, compress, axis, ends);
+          if (!(got === null ? want === null : want !== null && sameNumber(got, want))) {
+            diffs.push(`07d contentSpanDays (${name}, viewStart ${JSON.stringify(vsd)}, compress ${compress}, ${ends.length} eindes): ${got} ≠ ${want}`);
+          }
+        }
+      }
+    }
+  }
+}
+
 finish('gantt-render-options');
