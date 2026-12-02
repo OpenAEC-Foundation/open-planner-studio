@@ -214,7 +214,7 @@ function placeInterruptedPlanningRows(source: IfcSource, index: StepIndex, layou
     placed.push(part);
     for (const row of split.after.get(part) ?? []) placed.push(row);
   }
-  const last = placed.at(-1);
+  const last = placed[placed.length - 1];
   return last === undefined || typeof last === 'number' && source.classes[last] !== 1 ? undefined : placed;
 }
 
