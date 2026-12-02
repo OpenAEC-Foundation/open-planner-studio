@@ -190,7 +190,7 @@ test('plakken over een alleen-lezen cel en de relatiekolom: de taak staat bij "N
     return store.getState().assignments.find(assignment => assignment.taskId === id)?.remainingWorkMinutes ?? null;
   }, c);
   await expect(cell(c, 'assignment.remainingWork')).toBeVisible();
-  await page.evaluate(() => navigator.clipboard.writeText('Afwerking gewijzigd\tPloeg: 10'));
+  await page.evaluate(() => navigator.clipboard.writeText('Afwerking gewijzigd\t'));
   await cell(c, 'task.name').click();
   await page.keyboard.press('Control+V');
   await expect(cell(c, 'task.name')).toContainText('Afwerking gewijzigd');

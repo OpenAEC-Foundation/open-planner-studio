@@ -28,8 +28,10 @@ daar nu van afwijkt, staat hieronder met het nummer in `knownbugs.md`.
   driehoek in de nieuwe slot; de omgeving is al met de geplakte kalender gebouwd (`taskForCalendar`). Beide stappen
   lopen, er is geen `else`: anders viel een duur in dezelfde plakactie weg.
 - De klembordparser leest de geplakte taakduur met de kalender die in dezelfde rij staat, ook als de duurkolom
-  links van de kalender staat. Bij een lege kalendercel gebruikt ze de projectkalender. Zo krijgt `2d 4u` na
-  overschakelen naar vier uur per dag dezelfde 720 minuten als bij twee losse plakacties.
+  links van de kalender staat. Bij een lege kalendercel gebruikt ze de projectkalender. Als de kalender verandert,
+  beoordeelt de transactie de duur pas na die wijziging. Zo krijgt `2d 4u` op een vieruurskalender dezelfde 720 minuten
+  als bij twee losse plakacties. Ook `10d` op die kalender blijft een duurbewerking als de vroegere vijf dagen op een
+  achtuurskalender hetzelfde aantal minuten hadden.
 - `captureTriangle` en `captureProgressWork` komen vóór het plan van de overige cellen; bij een wijziging volgen
   `settleDurationEdit` en `settleProgressWork`. Het afwijkende restwerk dat `settleDurationEdit` over alle taken van
   de transactie herschreef, geeft samen één melding (`remainingWorkRecomputedNotice`).

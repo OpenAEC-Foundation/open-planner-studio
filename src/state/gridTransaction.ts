@@ -61,6 +61,7 @@ import type {
   GridResult,
   GridWriteIntent,
   AssignmentSetIntent,
+  AssignmentWorkPasteIntent,
   RelationSetIntent,
   TaskColumnContext,
   TaskColumnDescriptor,
@@ -183,24 +184,24 @@ function buildGridColumnRuntime(state: Readonly<AppState>): GridColumnRuntime {
 }
 
 function normalizeWrites(writes: readonly GridWriteIntent[]): GridResult<readonly GridWriteIntent[], readonly CellValidationError[]> {
-  const unique: GridWriteIntent[] = [];
   const byTarget = new Map<string, GridWriteIntent>();
   const errors: CellValidationError[] = [];
   for (const write of writes) {
     const key = write.kind === 'cell-edit'
       ? `cell\u0000${write.taskId}\u0000${write.columnId}`
-      : write.kind === 'assignment-set'
+      : write.kind === 'assignment-set' || write.kind === 'assignment-work-paste'
         ? `assignment\u0000${write.taskId}\u0000${write.columnId}`
         : `relation\u0000${write.taskId}\u0000${write.direction}`;
     const previous = byTarget.get(key);
     if (!previous) {
       byTarget.set(key, write);
-      unique.push(write);
+    } else if (previous.kind === 'assignment-work-paste' && write.kind === 'assignment-work-paste') {
+      byTarget.set(key, { ...previous, sources: [...previous.sources, ...write.sources] });
     } else if (canonicalGridJson(previous) !== canonicalGridJson(write)) {
       errors.push(validationError('conflictingDuplicate', { taskId: write.taskId }, write));
     }
   }
-  return errors.length > 0 ? { ok: false, errors } : { ok: true, value: unique };
+  return errors.length > 0 ? { ok: false, errors } : { ok: true, value: [...byTarget.values()] };
 }
 
 function orderWritesForDependentTransitions(
@@ -225,7 +226,7 @@ function orderWritesForDependentTransitions(
     }
   }
   const assignmentTaskIds = new Set(writes.flatMap(write => (
-    write.kind === 'assignment-set' ? [write.taskId] : []
+    write.kind === 'assignment-set' || write.kind === 'assignment-work-paste' ? [write.taskId] : []
   )));
   if (targets.size === 0 && hammockTargets.size === 0 && primaryConstraintTargets.size === 0
     && secondaryConstraintTargets.size === 0 && assignmentTaskIds.size === 0) return writes;
@@ -266,6 +267,7 @@ function orderWritesForDependentTransitions(
     const positions = positionsByTaskId.get(taskId) ?? [];
     const taskWrites = positions.map(position => ordered[position]);
     const rank = (write: GridWriteIntent): number => {
+      if (write.kind === 'assignment-work-paste') return 40;
       let value = 0;
       if (targetMilestone === true) {
         if (write.kind === 'assignment-set') value += write.tokens.length === 0 ? -100 : 10;
@@ -315,6 +317,44 @@ function orderWritesForDependentTransitions(
     positions.forEach((position, index) => { ordered[position] = ranked[index]; });
   }
   return ordered;
+}
+
+function planAssignmentWorkPaste(
+  write: AssignmentWorkPasteIntent,
+  descriptor: TaskColumnDescriptor | undefined,
+  task: Task | undefined,
+  context: TaskColumnContext,
+): GridResult<AssignmentSetIntent | null, readonly CellValidationError[]> {
+  const locateError = (error: CellValidationError, source = write.sources[0]) => ({
+    ...error, taskId: write.taskId, columnId: write.columnId, rowKey: source?.rowKey, value: source?.text,
+  });
+  const fail = (code: string) => ({ ok: false as const, errors: [locateError(validationError(code, write))] });
+  if (!task) return fail('taskNotFound');
+  if (!descriptor?.parse || !descriptor.validate || !descriptor.planWrite || !descriptor.available(context)) {
+    return fail('plannerNotAvailable');
+  }
+
+  let value: unknown;
+  let previous: string | undefined;
+  for (const source of write.sources) {
+    const localized = { ...context, numberLocale: source.numberLocale };
+    const parsed = descriptor.parse(source.text, task, localized);
+    const validated = parsed.ok ? descriptor.validate(parsed.value, task, localized) : parsed;
+    if (!validated.ok) return { ok: false, errors: [locateError(validated.errors[0] ?? validationError('invalid'), source)] };
+    const canonical = canonicalGridJson(validated.value);
+    if (previous !== undefined && canonical !== previous) {
+      return { ok: false, errors: [locateError(validationError('conflictingDuplicate'), source)] };
+    }
+    value = validated.value;
+    previous = canonical;
+  }
+  if (previous === undefined || previous === canonicalGridJson(descriptor.read(task, context))) {
+    return { ok: true, value: null };
+  }
+  const planned = descriptor.planWrite(value, task, context);
+  if (!planned.ok) return { ok: false, errors: planned.errors.map(error => locateError(error)) };
+  const [assignment] = planned.value;
+  return assignment?.kind === 'assignment-set' ? { ok: true, value: assignment } : fail('plannerNotAvailable');
 }
 
 function applyAssignmentSet(
@@ -823,7 +863,9 @@ function prepareGridWrites(
       if (current) current.push(assignment);
       else draftAssignmentsByTaskId.set(assignment.taskId, [assignment]);
     }
-    const assignmentContext = { ...runtime.context, assignmentsByTaskId: draftAssignmentsByTaskId };
+    const assignmentContext = {
+      ...runtime.context, tasksById: draftTasksById, assignmentsByTaskId: draftAssignmentsByTaskId,
+    };
     const assignmentApplyIndexes: TaskAssignmentApplyIndexes = {
       assignmentsByTaskId: draftAssignmentsByTaskId,
       assignmentsById: new Map(draft.assignments.map(assignment => [assignment.id, assignment] as const)),
@@ -867,7 +909,7 @@ function prepareGridWrites(
         if (taskWrites.some(item => String(item.columnId) === 'task.isMilestone')) {
           assignmentValidationTaskIds.add(write.taskId);
         }
-      } else if (write.kind === 'assignment-set') {
+      } else if (write.kind === 'assignment-set' || write.kind === 'assignment-work-paste') {
         const task = draftTasksById.get(write.taskId);
         const descriptor = runtime.descriptors.get(write.columnId);
         if (write.columnId === 'assignment.remainingWork' && task
@@ -876,15 +918,25 @@ function prepareGridWrites(
             skippedReadOnlyFromTransaction++;
             skippedReadOnlyTaskIds.add(write.taskId);
           } else {
-            errors.push(validationError(readOnlyValidationCode(descriptor, task, assignmentContext), write, write.tokens));
+            const source = write.kind === 'assignment-work-paste' ? write.sources[0] : undefined;
+            errors.push({
+              ...validationError(readOnlyValidationCode(descriptor, task, assignmentContext), write,
+                write.kind === 'assignment-set' ? write.tokens : source?.text),
+              ...(source ? { rowKey: source.rowKey } : {}),
+            });
           }
           continue;
         }
+        const planned = write.kind === 'assignment-work-paste'
+          ? planAssignmentWorkPaste(write, descriptor, task, assignmentContext)
+          : { ok: true as const, value: write };
+        if (!planned.ok) { errors.push(...planned.errors); continue; }
+        if (!planned.value) continue;
         wroteTaskIds.add(write.taskId);
         assignmentValidationTaskIds.add(write.taskId);
         const applied = applyAssignmentSet(
           draft,
-          write,
+          planned.value,
           draftAssignmentsByTaskId.get(write.taskId) ?? [],
           draftTasksById,
           runtime.context.resourcesById,

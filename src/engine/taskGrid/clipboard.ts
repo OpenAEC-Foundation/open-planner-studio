@@ -4,6 +4,7 @@ import { gridSelectionCells, type GridCellAddress, type GridSelectionState } fro
 import type { TaskGridRowIndex } from './rowIndex';
 import type { DateNotation } from '@/types/view';
 import type {
+  AssignmentWorkPasteIntent,
   CellValidationError,
   GridResult,
   GridWriteIntent,
@@ -196,6 +197,7 @@ export function planTaskGridPaste(
     : undefined;
   const writes: GridWriteIntent[] = [];
   const byTarget = new Map<string, unknown>();
+  const workSourcesByTask = new Map<string, AssignmentWorkPasteIntent['sources'][number][]>();
   let skippedReadOnlyCount = 0;
   const skippedReadOnlyTaskIds = new Set<string>();
 
@@ -224,6 +226,16 @@ export function planTaskGridPaste(
         if (options.skipReadOnlyCells) { skippedReadOnlyCount++; skippedReadOnlyTaskIds.add(task.id); continue; }
         return { ok: false, errors: [error('readOnly', source, cell, task.id)] };
       }
+      if (columnId === 'assignment.remainingWork') {
+        let sources = workSourcesByTask.get(task.id);
+        if (!sources) {
+          sources = [];
+          workSourcesByTask.set(task.id, sources);
+          writes.push({ kind: 'assignment-work-paste', taskId: task.id, columnId, sources });
+        }
+        sources.push({ text: source, rowKey, numberLocale: environment.context.numberLocale });
+        continue;
+      }
       const parsedValue = parseGridEditorText(
         descriptor, source, columnId === 'task.time.scheduleDuration' ? durationTask : task,
         environment.context, environment.dateNotation, environment.booleanLabels,
@@ -249,18 +261,20 @@ export function planTaskGridPaste(
       }
       byTarget.set(key, validated.value);
 
-      const currentText = copyGridEditorValue(
-        descriptor, task, environment.context, environment.dateNotation, environment.booleanLabels,
-      );
-      const parsedCurrent = parseGridEditorText(
-        descriptor, currentText, task, environment.context, environment.dateNotation, environment.booleanLabels,
-      );
-      const validatedCurrent = parsedCurrent.ok && descriptor.validate
-        ? descriptor.validate(parsedCurrent.value, task, environment.context)
-        : parsedCurrent;
-      if (validatedCurrent.ok
-        && canonicalGridJson(validatedCurrent.value) === canonicalGridJson(validated.value)) {
-        continue;
+      if (columnId !== 'task.time.scheduleDuration' || durationTask === task) {
+        const currentText = copyGridEditorValue(
+          descriptor, task, environment.context, environment.dateNotation, environment.booleanLabels,
+        );
+        const parsedCurrent = parseGridEditorText(
+          descriptor, currentText, task, environment.context, environment.dateNotation, environment.booleanLabels,
+        );
+        const validatedCurrent = parsedCurrent.ok && descriptor.validate
+          ? descriptor.validate(parsedCurrent.value, task, environment.context)
+          : parsedCurrent;
+        if (validatedCurrent.ok
+          && canonicalGridJson(validatedCurrent.value) === canonicalGridJson(validated.value)) {
+          continue;
+        }
       }
       const planned = planWrite(validated.value, task, environment.context);
       if (!planned.ok) {
