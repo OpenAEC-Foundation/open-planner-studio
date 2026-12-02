@@ -1,6 +1,7 @@
 export type IfcParseErrorReason =
   | 'not-step'
   | 'duration'
+  | 'assignment-windows'
   | 'building-model'
   | 'truncated'
   | 'no-data-section'

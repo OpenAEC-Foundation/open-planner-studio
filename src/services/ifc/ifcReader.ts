@@ -2665,11 +2665,16 @@ interface AssignmentPlacement {
 }
 
 type AssignmentWindows = Map<string, WindowMeta>;
+interface AssignmentWindowRecords {
+  indexed: AssignmentWindows;
+  repeated: [string, WindowMeta][];
+}
+
 interface TaskResourceAssignments {
   rows: AssignmentPlacement[];
   numbered: NumberedAssignmentMeta[];
   legacy?: AssignmentMeta;
-  windows?: AssignmentWindows;
+  windows?: AssignmentWindowRecords;
 }
 
 const NUMBERED_ASSIGNMENT_KEY = /^(.+)#(\d+)$/;
@@ -2681,7 +2686,7 @@ function inferTaskAssignmentSlots(groups: readonly TaskResourceAssignments[], co
   let incomplete: TaskResourceAssignments | undefined;
   for (const group of groups) {
     const before = claimed.size;
-    const hints = [...group.numbered.map(meta => meta.index), ...(group.windows?.keys() ?? [])];
+    const hints = [...group.numbered.map(meta => meta.index), ...(group.windows?.indexed.keys() ?? [])];
     for (const raw of hints) {
       const index = Number(raw);
       if (!Number.isSafeInteger(index) || index >= count) continue;
@@ -2771,7 +2776,7 @@ function resolveAssignmentWindows(
   rows: AssignmentPlacement[],
   numbered: NumberedAssignmentMeta[],
   legacy: AssignmentMeta | undefined,
-  windows: AssignmentWindows,
+  { indexed: windows, repeated }: AssignmentWindowRecords,
   inferredSlots?: readonly string[],
 ): void {
   const complete = numbered.length >= rows.length;
@@ -2782,6 +2787,30 @@ function resolveAssignmentWindows(
       return meta.index;
     }) }
     : partialAssignmentSlots(rows, numbered, legacy, windows, inferredSlots);
+
+  if (repeated.length > 0 || (complete && windows.size >= rows.length)) {
+    const selected = new Map<string, WindowMeta>();
+    for (const [raw, window] of windows) {
+      const index = canonicalAssignmentIndex(raw);
+      if (raw === index || !selected.has(index)) selected.set(index, window);
+    }
+    const ordered = [...selected, ...repeated.map(([raw, window]): [string, WindowMeta] =>
+      [canonicalAssignmentIndex(raw), window])].sort(([a], [b]) => compareAssignmentIndices(a, b));
+    if (repeated.length > 0 && (selected.size !== windows.size || ordered.length !== rows.length)) {
+      throw new IfcParseError('assignment-windows', `Cannot match repeated IFC work windows to the assignments for resource ${rows[0].resourceId}`);
+    }
+    if (ordered.length === rows.length && (repeated.length > 0
+      || ordered.some(([index], i) => index !== canonicalAssignmentIndex(slots[i]!)))) {
+      rows.forEach((row, i) => {
+        const [index, window] = ordered[i];
+        const slot = slots[i];
+        row.window = repeated.length === 0 && slot !== undefined && canonicalAssignmentIndex(slot) === index
+          ? windows.get(slot) ?? window : window;
+      });
+      return;
+    }
+  }
+
   const isAnchor = (row: AssignmentPlacement) => knownOrder || (row.meta !== undefined && 'index' in row.meta);
 
   const exactIndices = new Set<string>();
@@ -2853,7 +2882,8 @@ function extractAssignments(
   unusedKeysOut?: Map<string, string[]>,
 ): ResourceAssignment[] {
   const metaByTask = new Map<string, TaskAssignmentMeta>();
-  const windowsByTask = new Map<string, Map<string, AssignmentWindows>>();
+  const windowsByTask = new Map<string, Map<string, AssignmentWindowRecords>>();
+  const windowPropsByTask = new Map<string, Set<string>>();
   const keysByTask = unusedKeysOut ? new Map<string, { prop: StepEntity; meta?: AssignmentMeta }[]>() : undefined;
   const usedMeta = new Set<AssignmentMeta>();
   for (const { pset, name: psetName, objectRefs } of propertySetRelations(entities, entityMap)) {
@@ -2863,7 +2893,8 @@ function extractAssignments(
         .map(r => entityMap.get(r))
         .find((p): p is StepEntity =>
           !!p && p.type === 'IFCPROPERTYSINGLEVALUE' && stripQuotes(p.args[0] || '') === PROP.Timephased.Windows);
-      const raw = windowProp ? parseTypedValue(windowProp.args[2] || '') : undefined;
+      if (!windowProp) continue;
+      const raw = parseTypedValue(windowProp.args[2] || '');
       if (typeof raw !== 'string' || !raw) continue;
       let parsed: unknown;
       try { parsed = JSON.parse(raw); } catch { continue; }
@@ -2894,12 +2925,20 @@ function extractAssignments(
       }
       if (windows.length === 0) continue;
       for (const objRef of objectRefs) {
+        let seenProps = windowPropsByTask.get(objRef);
+        if (!seenProps) { seenProps = new Set(); windowPropsByTask.set(objRef, seenProps); }
+        if (seenProps.has(windowProp.id)) continue;
+        seenProps.add(windowProp.id);
         let taskWindows = windowsByTask.get(objRef);
         if (!taskWindows) { taskWindows = new Map(); windowsByTask.set(objRef, taskWindows); }
         for (const { guid, index, meta } of windows) {
           let resourceWindows = taskWindows.get(guid);
-          if (!resourceWindows) { resourceWindows = new Map(); taskWindows.set(guid, resourceWindows); }
-          if (!resourceWindows.has(index)) resourceWindows.set(index, meta);
+          if (!resourceWindows) {
+            resourceWindows = { indexed: new Map(), repeated: [] };
+            taskWindows.set(guid, resourceWindows);
+          }
+          if (resourceWindows.indexed.has(index)) resourceWindows.repeated.push([index, meta]);
+          else resourceWindows.indexed.set(index, meta);
         }
       }
       continue;

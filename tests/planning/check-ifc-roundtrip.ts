@@ -1,6 +1,7 @@
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { checkIfcSchema, parseStep } from './ifcSchemaCheck';
 import { readIFC } from '@/services/ifc/ifcReader';
+import { IfcParseError } from '@/services/ifc/ifcErrors';
 import { readIfcBytesDetailed } from '@/services/ifc/foreign/ifcBytesRoute';
 import { solveProject } from '@/engine/scheduler/solveProject';
 import { ALL_RECORDED_SLOT_KEYS, IFC_TASKTIME_SLOTS, TASKTIME_SLOT, IFC_TASK_SLOTS, TASK_SLOT } from '@/services/ifc/ifcTaskSlots';
@@ -517,6 +518,8 @@ const hasP6BoundarySequence = (input: ImportResult) =>
   const lastSparseKey = /IFCPROPERTYSINGLEVALUE\('[^']+#4('.*,IFCTEXT\('1\|UNIFORM'\),\$\))/;
   const reorderRepeated = /^(#\d+=IFCRELASSIGNSTOPROCESS\([^\n]*?,\()(#\d+),(#\d+),\2(\),[^\n]+)$/m;
   const reorderSparseWindows = /^(#\d+=IFCRELASSIGNSTOPROCESS\([^\n]*?,\()(#\d+),\2,(#\d+),\3,\3(\),[^\n]+)$/m;
+  const removeLeadingCosts = /^(#\d+=IFCRELASSIGNSTOPROCESS\([^\n]*?,\()(#\d+),(#\d+),\2,\3(\),[^\n]+)$/m;
+  const repeatedWorkRefs = /^(#\d+=IFCRELASSIGNSTOPROCESS\([^\n]*?,\()(#\d+),\2(\),[^\n]+)$/m;
   const emptyFirst = { ...first, workWindowStart: undefined, workWindowFinish: undefined, plannedWorkMinutes: undefined };
   const withoutMeta = (a: ResourceAssignment) => ({ ...a, unitsPerDay: 1, curve: undefined });
   const sparseReordered = (ifc: string) => ifc.replace(reorderRepeated, '$1$2,$2,$3$4')
@@ -529,6 +532,27 @@ const hasP6BoundarySequence = (input: ImportResult) =>
   };
   const expected = (a: ResourceAssignment) =>
     [a.unitsPerDay, a.curve, a.workWindowStart, a.workWindowFinish, a.plannedWorkMinutes];
+  const repeatWindowAcrossSets = (ifc: string) => {
+    const lines = ifc.split('\n');
+    const line = lines.findIndex(text => /IFCPROPERTYSINGLEVALUE\('Windows',/.test(text));
+    const property = lines[line];
+    const [, propertyId, json] = /^#(\d+)=IFCPROPERTYSINGLEVALUE\('Windows',\$,IFCTEXT\('(.*)'\),\$\);$/.exec(property)!;
+    const [, guid, firstValue] = firstWindow.exec(json)!;
+    const [, secondValue] = /"[^"]+#1":(\{[^}]+\})/.exec(json)!;
+    const set = lines.find(text => text.includes("'OPS_Timephased'") && text.endsWith(`(#${propertyId}));`))!;
+    const setId = /^#(\d+)=/.exec(set)![1];
+    const relation = lines.find(text => text.includes('IFCRELDEFINESBYPROPERTIES') && text.endsWith(`,#${setId});`))!;
+    const newProp = Math.max(...lines.map(text => Number(/^#(\d+)=/.exec(text)?.[1] ?? 0))) + 1;
+    lines[line] = property.replace(json, `{"${guid}#0":${firstValue}}`);
+    lines.splice(lines.lastIndexOf('ENDSEC;'), 0,
+      property.replace(/^#\d+=/, `#${newProp}=`).replace(json, `{"${guid}#0":${secondValue}}`),
+      set.replace(/^#\d+=IFCPROPERTYSET\('[^']+'/, `#${newProp + 1}=IFCPROPERTYSET('2OpsDuplicateWindow001'`)
+        .replace(`(#${propertyId}));`, `(#${newProp}));`),
+      relation.replace(/^#\d+=IFCRELDEFINESBYPROPERTIES\('[^']+'/, `#${newProp + 2}=IFCRELDEFINESBYPROPERTIES('2OpsDuplicateWindow002'`)
+        .replace(`,#${setId});`, `,#${newProp + 1});`),
+    );
+    return lines.join('\n');
+  };
   for (const schema of IFC_SCHEMAS) {
     const write = (assignments: ResourceAssignment[]) =>
       writeIFC({ ...fixture, project: { ...fixture.project, ifcSchema: schema }, assignments });
@@ -547,6 +571,12 @@ const hasP6BoundarySequence = (input: ImportResult) =>
     const reduced = write([first, cost, second]).replace(reorderRepeated, '$1$2,$2$4')
       .replace(secondInterleavedKey, '$1#1$2');
     const costWithoutWindow = { ...cost, costAmount: undefined };
+    const withLeadingCosts = write([costWithoutWindow, first, { ...costWithoutWindow, id: 'legacy-cost-second' }, second]);
+    const withoutLeadingCosts = withLeadingCosts.replace(removeLeadingCosts, '$1$3,$3$4')
+      .replace(/(IFCPROPERTYSINGLEVALUE\('[^']+)#1('.*,IFCTEXT\('0\.75\|BELL'\),\$\))/, '$1#0$2')
+      .replace(/(IFCPROPERTYSINGLEVALUE\('[^']+)#3('.*,IFCTEXT\('0\.5\|LATE_PEAK'\),\$\))/, '$1#1$2');
+    const repeatedWindow = repeatWindowAcrossSets(pair);
+    const ambiguousWindow = repeatedWindow.replace(repeatedWorkRefs, '$1$2$3');
     const third = { ...withoutMeta(emptyFirst), id: 'legacy-third' };
     const indexedSparse = write([costWithoutWindow, { ...costWithoutWindow, id: 'legacy-cost-second' }, first, second, third])
       .replace(reorderSparseWindows, '$1$3,$3,$3,$2,$2$4');
@@ -561,6 +591,13 @@ const hasP6BoundarySequence = (input: ImportResult) =>
       && !firstSparseKey.test(anchoredSparse) && !lastSparseKey.test(anchoredSparse)
       && anchoredSparse.includes("'ExternCost0'") && anchoredSparse.includes("'ExternCost1'"),
     `1961 ${schema}: de aangepaste relaties en ontbrekende sleutels zijn daadwerkelijk in de IFC aangebracht`);
+    assert(removeLeadingCosts.test(withLeadingCosts) && !removeLeadingCosts.test(withoutLeadingCosts)
+      && firstKey.test(withoutLeadingCosts) && repeatedWindow !== pair && ambiguousWindow !== repeatedWindow,
+    `1961 ${schema}: de tweede eigenschappenset en beide gewijzigde relaties zitten in de proef`);
+    let ambiguousError: unknown;
+    try { readIFC(ambiguousWindow); } catch (error) { ambiguousError = error; }
+    assert(ambiguousError instanceof IfcParseError && ambiguousError.reason === 'assignment-windows',
+      `1961 ${schema}: een dubbele venstersleutel zonder tweede toewijzing geeft een leesfout`);
     const cases = [
       ['herhaalde resource herordend zonder eigen meta', sparse, [withoutMeta(emptyFirst), withoutMeta(second)]],
       ['taakindex uit een andere resource zonder venster', sparseWithoutCostWindow, [withoutMeta(emptyFirst), withoutMeta(second)]],
@@ -572,6 +609,10 @@ const hasP6BoundarySequence = (input: ImportResult) =>
         explicitWithoutMatchingWindow, [emptyFirst, { ...second, workWindowStart: undefined, workWindowFinish: undefined, plannedWorkMinutes: undefined }]],
       ['na het verwijderen van de kostentoewijzing hoort het resterende venster bij de enige overgebleven rij',
         reduced, [first, second]],
+      ['na het verwijderen van beide kostenrijen wint de oorspronkelijke venstervolgorde van de toevallige sleutelovereenkomst',
+        withoutLeadingCosts, [first, second]],
+      ['een tweede eigenschappenset met dezelfde sleutel behoudt haar eigen venster',
+        repeatedWindow, [first, second]],
       ['herordende herhaalde resource houdt de volgorde van de twee resterende vensters',
         orderedSparse, [withoutMeta(first), withoutMeta(second), third]],
       ['herordende herhaalde resource behoudt het venster vóór een genummerd anker',

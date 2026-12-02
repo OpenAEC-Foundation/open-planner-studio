@@ -8,7 +8,9 @@ metadata per toewijzing (`OPS_Assignments` met tempo en curve, `OPS_Timephased` 
 bedrag) is per taak gesleuteld als `<resource-GlobalId>#<index>`, met de index over alle toewijzingen van de taak in
 de volgorde van de writer. Bij een volledige reeks genummerde records volgt de lezer per resource de wachtrij uit
 `OPS_Assignments`. De sleutel van elk record wijst het bijbehorende venster aan, ook als een relatie verschillende
-resources in een andere volgorde bevat.
+resources in een andere volgorde bevat. Als iedere toewijzing van een resource een venster heeft en de nummerreeksen
+verschillen, koppelt de lezer beide reeksen in hun volgorde binnen die resource. Zo kan een oude venstersleutel na
+hernummering niet het venster van een andere rij verdringen.
 
 Bij ontbrekende nummers gebruikt de lezer samen de indices uit `OPS_Assignments` en `OPS_Timephased.Windows`.
 Dekt die reeks alle toewijzingen van een resource, dan geldt de volgorde van die indices. Dat omvat een losse
@@ -21,6 +23,9 @@ Voor vensters gaat een exacte sleutel voor op een numerieke overeenkomst zonder 
 een al gebruikt nummer leveren geen extra venster op. Blijven precies één rij en één venster voor dezelfde resource
 over, dan krijgt die rij het venster als het in de volgorde van de al gekoppelde indices past. Bij meerdere
 overgebleven rijen worden alleen rijen zonder genummerde toewijzing aangevuld, in volgorde tussen de vaste koppelingen.
+Afzonderlijke eigenschappensets met dezelfde venstersleutel tellen als afzonderlijke records. Bij gelijke indices
+volgen die records de volgorde van de eigenschapsrelaties. De lezer weigert deze herhaalde sleutels als de records
+de toewijzingen van de resource niet eenduidig vullen.
 
 ## Gevolgen
 
