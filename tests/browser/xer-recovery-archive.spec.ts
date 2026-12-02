@@ -258,6 +258,8 @@ test('desktopherstel: tweede herstart bij commitfout en opnieuw verwerpen bij wi
   });
   await page.goto('/icon.png');
   const keys = await page.evaluate(async (ifc) => {
+    const viteEnv = '/@vite/env';
+    await import(/* @vite-ignore */ viteEnv);
     const path = '/src/services/recovery/recoveryPaths.ts';
     const { ownRecoveryNames: names } = await import(/* @vite-ignore */ path) as typeof import('@/services/recovery/recoveryPaths');
     const id = 'unsaved-plan';

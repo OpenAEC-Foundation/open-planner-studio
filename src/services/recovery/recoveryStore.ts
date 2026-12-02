@@ -1288,8 +1288,8 @@ async function clearWeb(): Promise<void> {
         const all = allRequest.result as WebRecord[];
         const candidates = webManifestCandidates(all);
         try { checkWebGenerations(candidates, [...generations]); } catch (err) {
-          tx.abort();
           reject(err);
+          tx.abort();
           return;
         }
         const unknownManifest = candidates.some(record => !readableWebManifest(record));
