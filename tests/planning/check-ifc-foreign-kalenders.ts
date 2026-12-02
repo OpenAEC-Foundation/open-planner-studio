@@ -32,6 +32,7 @@ const { runRecoveryTick, serializeRecoverySnapshot } = await import('@/services/
 const { loadRecovery } = await import('@/services/recovery/recoveryStore');
 const { recoverySourceDocument } = await import('@/state/recoverySourceDocument');
 const { readRecoveryDocument } = await import('@/state/readRecoveryDocument');
+const { withCanonicalHolidayEnds } = await import('@/utils/holidayRange');
 
 const date = new Date();
 const data = generateBenchmarkProject(100, { seed: 0x5eed });
@@ -65,9 +66,12 @@ for (const scenario of ['werktijd', 'uitzondering', 'taakkalender', 'resourcekal
     const calendar = before.calendars.find(candidate => candidate.name === extra.name)!;
     const cached = nativeRenameIndex(source);
     assert.ok(cached, `${scenario}: bronindex`);
-    if (scenario === 'werktijd') before.updateCalendar(calendar.id, {
-      workStartHour: calendar.workStartHour + 1, workEndHour: calendar.workEndHour + 1,
-    });
+    if (scenario === 'werktijd') {
+      const modified = before.calendars.map(value => withCanonicalHolidayEnds(value === calendar
+        ? { ...value, workStartHour: value.workStartHour + 1, workEndHour: value.workEndHour + 1 } : value));
+      assert.equal(before.commitCalendarLibrary(modified, before.project.calendarId), true);
+      store.getState().runCPM({ withinEvent: true });
+    }
     else if (scenario === 'uitzondering') before.updateCalendar(calendar.id, {
       workingExceptions: [{ name: 'Extra werk', startDate: '2026-03-07', endDate: '2026-03-07', bands: [{ start: 540, end: 660 }] }],
     });
@@ -86,6 +90,11 @@ for (const scenario of ['werktijd', 'uitzondering', 'taakkalender', 'resourcekal
     }
     const guarded = await prepareIfcWrite(input, source);
     assert.ok(fast, `${scenario}: gecontroleerde plaatsing`);
+    if (scenario === 'werktijd') {
+      assert.equal(fast.prepared.source.chunkIds, source.chunkIds, `De kalenderwijziging behoudt de oorspronkelijke STEP-index: ${JSON.stringify({
+        project: intent.edit.calendar?.id, bibliotheek: intent.edit.library?.changed.map(value => value.id), taken: intent.edit.tasks.length,
+      })}`);
+    }
     const expected = guarded.bytes, actual = fast.prepared.bytes;
     const actualIndex = scanForeignStep(actual), expectedIndex = scanForeignStep(expected);
     assert.equal(actualIndex.count, expectedIndex.count, scenario);
