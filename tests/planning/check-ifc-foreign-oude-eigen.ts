@@ -434,11 +434,20 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
     ['letterlijke kalender toevoegen', walled(`${OLD}/v2026.7.7-urentaak-10-villa-wassenaar.ifc`), 'kalender-erbij'],
     ['resource aan plan zonder taken toevoegen', readText('tests/fixtures/ifc-foreign/model-ifc4.ifc'), 'resource-erbij'],
     ['toewijzing na een behouden relatie', readText('tests/fixtures/ifc-foreign/bonsai-4d.ifc'), 'toewijzing-erbij'],
+    ['bewaarvolgorde van oude kalenders', walled('tests/planning/fixtures/h7-kalender-oude-writer.ifc'), 'taak-wissen'],
   ] as const) {
+    const edit = (domain: Domain) => [...plannerEdits(domain, 3), ...ordinaryEdits(domain)].find(candidate => candidate.kind === kind)!;
     const opened = await openForeign(latin1(fixture));
-    const first = await applyEdit(ordinaryEdits(opened).find(edit => edit.kind === kind)!, cloneDomain(opened));
+    const firstEdit = kind === 'taak-wissen'
+      ? plannerEdits(opened, 5).find(candidate => candidate.label === 'task-muic9xl8t5ie11 wissen')! : edit(opened);
+    const first = await applyEdit(firstEdit, cloneDomain(opened));
+    const mirrorsBeforeSave = new WorkerMirrors();
+    if (kind === 'taak-wissen') {
+      await handleIfcSaveRequest({ id: 19, scanOpen: opened.ifcSource!.bytes }, mirrorsBeforeSave);
+      await handleIfcSaveRequest({ id: 20, prepareRename: { document: label, source: opened.ifcSource!, opening: 19 } }, mirrorsBeforeSave);
+    }
     const { response } = await handleIfcSaveRequest({ id: 21, job: { kind: 'merge', document: label,
-      source: opened.ifcSource!, input: { ...first, writeMode: 'merge' }, checkRename: true } }, new WorkerMirrors());
+      source: opened.ifcSource!, input: { ...first, writeMode: 'merge' }, checkRename: true } }, mirrorsBeforeSave);
     const saved = 'result' in response && response.result.kind === 'merge' ? response.result.prepared : undefined;
     ok(`${label}: eerste bewaakte resultaat draagt stempel`, !!saved && carriesPlanningStamp(saved.bytes));
     if (!saved) continue;
@@ -455,7 +464,7 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
     const { response: ready } = await handleIfcSaveRequest({ id: 23, prepareRename: { document: label,
       source, opening: 22, onlyWritten: true } }, mirrors);
     ok(`${label}: stempel herstelt het controleerbare plan`, 'renameReady' in ready && ready.renameReady);
-    const second = await applyEdit(ordinaryEdits(reopened).find(edit => edit.kind === kind)!, cloneDomain(reopened));
+    const second = await applyEdit(edit(reopened), cloneDomain(reopened));
     const newCalendar = kind === 'kalender-erbij' ? second.resourceCalendars?.find(calendar =>
       !reopened.resourceCalendars?.some(old => old.id === calendar.id)) : undefined;
     if (newCalendar) newCalendar.workTime = synthBandsFromScalar(newCalendar);

@@ -456,6 +456,15 @@ export function sameOpenedPlanning(stored: WriteIFCInput, opened: WriteIFCInput)
   return sameWriteValue(withAssignmentOrdinals(openMergePlanningForVerification(stored)), withAssignmentOrdinals(opened));
 }
 
+function inStoredCalendarOrder(opened: WriteIFCInput, index: StepIndex, stepIds: IfcSource['stepIds']): WriteIFCInput {
+  const calendars = opened.resourceCalendars;
+  if (!calendars || calendars.length < 2) return opened;
+  const parts = calendars.map(calendar => ({ calendar, part: index.chunkOf(stepIds[`cal:${calendar.id}`]) }));
+  if (parts.some(({ part }) => part < 0 || index.type(part) !== 'IFCWORKCALENDAR')
+    || parts.every(({ part }, i) => i === 0 || parts[i - 1].part <= part)) return opened;
+  return { ...opened, resourceCalendars: parts.sort((a, b) => a.part - b.part).map(({ calendar }) => calendar) };
+}
+
 function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classification: Classification,
   idPlan: () => WriterMergeIds, projection?: FirstPlanningProjection): RenameIndex | undefined {
   const { opened, classes, lineEnding } = source;
@@ -490,8 +499,9 @@ function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classific
   const reused = projection && reuseFirstPlanningProjection(projection, opened, plan, seconds);
   const retainedMetadata = retainedCalendarMetadata(index, classes, opened, source.stepIds);
   if (!retainedMetadata) return undefined;
+  const writerInput = inStoredCalendarOrder(opened, index, source.stepIds);
   const projected = omitRetainedCalendarProjection(
-    reused ?? writeIfcProjection(withStoredBaselineRowGuids(opened, plan), new Date(seconds * 1000), plan),
+    reused ?? writeIfcProjection(withStoredBaselineRowGuids(writerInput, plan), new Date(seconds * 1000), plan),
     index, retainedMetadata, opened, source.stepIds);
   if (!projected) return undefined;
   const retainedMembers = retainedScheduleMembers(index, classification);
