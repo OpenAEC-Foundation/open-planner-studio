@@ -10,7 +10,7 @@ export interface FileIdentityFs {
   stat(path: string): Promise<FileIdentityInfo>;
 }
 
-type FileIdentityComparison = 'same' | 'different' | 'unknown';
+export type FileIdentityComparison = 'same' | 'different' | 'unknown';
 
 function usableIdentity(info: FileIdentityInfo): boolean {
   return info.isFile && info.dev !== null && info.ino !== null

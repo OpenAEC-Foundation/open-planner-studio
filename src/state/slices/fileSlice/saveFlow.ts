@@ -14,7 +14,7 @@ import { versionGuarded } from '../../versionGuard';
 import {
   IFC_FOREIGN_NEW_TARGET_ONLY_NOTICE, IFC_FOREIGN_REPLACE_BLOCKED_NOTICE, IFC_FOREIGN_REPLACE_NOT_RECORDED_NOTICE, IFC_FOREIGN_TARGET_CHANGED_NOTICE,
   IFC_FOREIGN_TARGET_GONE_NOTICE, IFC_FOREIGN_TARGET_OPEN_IN_TAB_NOTICE, IFC_FOREIGN_TARGET_SAVE_NOTICE, IFC_UNREADABLE_TARGET_SAVE_NOTICE,
-  downloadCopyNotice, ifcFullWriteBlocked, ifcWriteBlockedNotice, isIfcxModelPath, newTargetWriteNotice, otherDocumentHasLocalTarget, refusedTargetIdentity, refusedWriteTarget,
+  compareOtherDocumentLocalTargets, downloadCopyNotice, ifcFullWriteBlocked, ifcWriteBlockedNotice, isIfcxModelPath, newTargetWriteNotice, refusedTargetIdentity, refusedWriteTarget,
 } from '../../ifcForeignGuard';
 import { askPlanOnly, type PlanOnlyConfirmation } from '@/services/ifc/planOnlyQuestion';
 import { foreignSourceMarkFor } from '@/services/ifc/foreign/foreignSourceMark';
@@ -576,9 +576,11 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     return await confirmForeignChangesWrite(write.prepared, question) && !refuseChangedDocumentWrite(state, write);
   };
 
-  const refuseSharedQueuedTarget = async (target: FileRef, documentId: string): Promise<boolean> => {
-    if (!(await otherDocumentHasLocalTarget(get(), target, fileIdentityFs, documentId))) return false;
-    get().notify(IFC_FOREIGN_TARGET_OPEN_IN_TAB_NOTICE);
+  const refuseUnsafeQueuedTarget = async (target: FileRef, state: AppState): Promise<boolean> => {
+    const comparison = await compareOtherDocumentLocalTargets(get(), target, fileIdentityFs, state.activeDocumentId);
+    if (comparison === 'different') return false;
+    if (comparison === 'same') get().notify(IFC_FOREIGN_TARGET_OPEN_IN_TAB_NOTICE);
+    else notifyUnperformedSave(state);
     return true;
   };
 
@@ -663,7 +665,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       const bomHashing = bomData && write.sha256 !== undefined ? writtenFingerprint(state.ui.featureFlags, format, write, bomData) : null;
       if (ref && await documentTargetCheck(state, write, true, { leaveContentToKnownTarget: !!ownWritten, ownKnown: ownVersion })(ref)) return false;
       const ownMergeTarget = ownHandle ?? ownPath;
-      if (sleeping && ownMergeTarget && await refuseSharedQueuedTarget(ownMergeTarget, documentId)) return false;
+      if (sleeping && ownMergeTarget && await refuseUnsafeQueuedTarget(ownMergeTarget, state)) return false;
       if (ownHandle && write.prepared) return await replaceOwnHandle(documentId, state, write.prepared, write, ownHandle, failureNoticeKey);
       if (ownPath) return write.prepared ? await replaceOwnPath(documentId, state, write.prepared, write, ownPath, failureNoticeKey) : false;
       if (ref?.kind === 'site' && siteStorageAvailable()) {
@@ -693,7 +695,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           if (!stable && ownWritten && await documentTargetCheck(state, write, true, { ownKnown: ownVersion })(ref)) return false;
           const known = stable || write.prepared ? null : guardedKnownTarget(start, ref);
           if (known && await refuseChangedKnownTarget(ref, known, start)) return false;
-          if (sleeping && await refuseSharedQueuedTarget(ref, documentId)) return false;
+          if (sleeping && await refuseUnsafeQueuedTarget(ref, state)) return false;
           if (refuseChangedDocumentWrite(state, write)) return false;
           const last = lastWriteCheck(state, write);
           const hashing = bomData ? bomHashing ?? writtenFingerprint(state.ui.featureFlags, format, write, bomData) : writtenFingerprint(state.ui.featureFlags, format, write);

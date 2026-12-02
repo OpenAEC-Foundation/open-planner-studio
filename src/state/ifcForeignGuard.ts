@@ -10,9 +10,9 @@
 import { hasBuildingModel, hasForeignContent, type IfcSource } from '@/services/ifc/foreign/ifcSource';
 import type { ForeignSourceMark } from '@/services/ifc/foreign/foreignSourceMark';
 import type { OwnBomVersion } from '@/services/ifc/foreign/targetForeignScan';
-import { ifcxTargetRefusal, isForeignSourceTarget, sameEntry, sameLocalFile, samePath, targetRefusal, type IfcxClassify, type TargetReaders } from '@/services/fileAccess/foreignSourceTarget';
+import { compareFileHandleEntries, ifcxTargetRefusal, isForeignSourceTarget, sameEntry, sameLocalFile, samePath, targetRefusal, type IfcxClassify, type TargetReaders } from '@/services/fileAccess/foreignSourceTarget';
 import { ifcForeignContentEnabled, type FeatureFlagValues } from '@/utils/featureFlags';
-import { missingTarget, type FileIdentityFs } from '@/services/fileAccess/fileIdentity';
+import { compareFilePaths, missingTarget, type FileIdentityComparison, type FileIdentityFs } from '@/services/fileAccess/fileIdentity';
 import type { FileRef, PickedSaveTarget } from '@/services/fileAccess';
 import { ByteWriteError } from '@/services/fileAccess/byteWrite';
 import type { DocumentPayload } from './documentContract';
@@ -291,21 +291,31 @@ async function missingFile(fs: FileIdentityFs, path: string): Promise<boolean> {
   try { await fs.stat(path); return false; } catch (error) { return missingTarget(error); }
 }
 
-export async function otherDocumentHasLocalTarget(
+export async function compareOtherDocumentLocalTargets(
   s: Pick<WriteTargetState, 'getOpenDocumentPayloads'>, target: FileRef,
   identityFs: WriteTargetDeps['identityFs'], exceptDocumentId: string,
-): Promise<boolean> {
-  if (target.kind === 'site') return false;
+): Promise<FileIdentityComparison> {
+  if (target.kind === 'site') return 'different';
   if (target.kind === 'path') {
-    const otherDocuments = allBut(s, exceptDocumentId);
-    return openDocumentIdForPathText(otherDocuments, target.path) !== null
-      || await isOpenDocumentPath(s, target.path, identityFs, exceptDocumentId);
+    const docs = openFileDocuments(s, exceptDocumentId);
+    if (docs.length === 0) return 'different';
+    if (docs.some(doc => samePath(doc.path, target.path))) return 'same';
+    let fs: FileIdentityFs | undefined;
+    try { fs = await identityFs(); } catch { fs = undefined; }
+    if (!fs) return 'unknown';
+    for (const doc of docs) {
+      const comparison = await compareFilePaths(fs, target.path, doc.path);
+      if (comparison !== 'different') return comparison;
+    }
+    return 'different';
   }
   for (const { id, payload } of s.getOpenDocumentPayloads()) {
     if (id === exceptDocumentId || payload.siteFileId || !payload.fileHandle) continue;
-    if (payload.fileHandle === target.handle || await sameEntry(payload.fileHandle, target.handle)) return true;
+    if (payload.fileHandle === target.handle) return 'same';
+    const comparison = await compareFileHandleEntries(payload.fileHandle, target.handle);
+    if (comparison !== 'different') return comparison;
   }
-  return false;
+  return 'different';
 }
 
 async function isOpenIfcxFile(
