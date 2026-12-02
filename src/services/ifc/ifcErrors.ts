@@ -18,6 +18,13 @@ export class IfcParseError extends Error {
   }
 }
 
+export class IfcAssignmentWindowsError extends IfcParseError {
+  constructor(readonly resourceGlobalId: string) {
+    super('assignment-windows', `Cannot match IFC assignment settings and work windows for resource ${resourceGlobalId}`);
+    Object.setPrototypeOf(this, IfcAssignmentWindowsError.prototype);
+  }
+}
+
 export class IfcCalendarTimePrecisionError extends Error {
   readonly code = 'IFC_CALENDAR_TIME_PRECISION';
   constructor(readonly minutes: number) {

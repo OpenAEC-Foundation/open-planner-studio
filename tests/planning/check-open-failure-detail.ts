@@ -1,3 +1,4 @@
+import { IfcAssignmentWindowsError } from '@/services/ifc/ifcErrors';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
 import { checkVoltooid } from './checkKit';
 const g = globalThis as unknown as Record<string, unknown>;
@@ -66,6 +67,11 @@ for (const reason of ['Permission denied (os error 13)', new Error('Onleesbaar b
   await checkFailure(`Voorbeeld ${typeof reason}`, () => S().openExampleFromString(ifc, 'fixture.ifc'), 'notifications.openFailed', detail);
   useAppStore.setState({ applyLoadedProject: originalApply });
 }
+failAt = 'read';
+const ifcResourceGlobalId = '20DFJx7N90a8GYKqZjnTQ5';
+failure = new IfcAssignmentWindowsError(ifcResourceGlobalId);
+await checkFailure('Weigering IFC-toewijzingen', () => S().openFile(),
+  'notifications.ifcParseFailed', ifcResourceGlobalId);
 failAt = 'cancel';
 clear();
 await S().openFile();
