@@ -48,6 +48,8 @@ Drie routes ruimen op, elk met een eigen reden:
   uit `ownWritten` op en beschermt namen in `adoptedIfc`. Bij een mislukte mapscan bewaart het manifest de uitgestelde
   regels en slaat afsluiten het opruimen van snapshot- en archiefbestanden over.
 
-De boekhouding vergeet een bestandsnaam zodra het verwijderen slaagt of Tauri meldt dat de naam ontbreekt.
-Een opruimfout na een geslaagde auto-saveronde wordt gelogd, zodat de vastgelegde ronde doorgaat en een volgende
-ronde de geboekte naam opnieuw kan proberen. Bij afsluiten en verwerpen bereikt een verwijderfout de aanroeper.
+Na een geslaagde manifeststap probeert de opschoning alle geplande namen. Een mislukte verwijdering blijft
+op exacte naam geboekt, ook voor een bronarchief dat van een eerdere sessie kwam. Een volgende herstelronde of
+afsluiting controleert opnieuw de mapscan en de manifestverwijzingen voordat ze die naam probeert te verwijderen.
+Alle fouten worden gelogd. Bij afsluiten en verwerpen bereikt de eerste fout de aanroeper zodra de hele lijst is
+doorlopen.

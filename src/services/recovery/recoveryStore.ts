@@ -169,6 +169,7 @@ const ownWritten = new Set<string>();
 const adoptedIfc = new Set<string>();
 const restoredIfc = new Set<string>();
 const ownWrittenArchives = new Set<string>();
+const pendingTauriRemovals = new Set<string>();
 
 type ManifestOwnership = 'none' | 'own' | 'legacy' | 'foreign';
 
@@ -354,11 +355,53 @@ async function removeTauriFile(dir: string, name: string): Promise<void> {
   try { await remove(path); } catch (error) {
     if (!missingTarget(error)) throw error;
   }
+  pendingTauriRemovals.delete(name);
   ownWritten.delete(name);
   adoptedIfc.delete(name);
   restoredIfc.delete(name);
   const sha = names.archiveSha(name);
   if (sha) ownWrittenArchives.delete(sha);
+}
+
+function tauriRemovalsWithRetries(
+  planned: string[], listing: string[] | null, documents: readonly RecoveryManifestDoc[],
+): string[] {
+  if (listing === null || pendingTauriRemovals.size === 0) return planned;
+  const present = new Set(listing);
+  const protectedNames = new Set(adoptedIfc);
+  for (const document of documents) {
+    protectedNames.add(document.ifc);
+    if (document.xerArchive) protectedNames.add(names.archiveName(document.xerArchive));
+  }
+
+  const removals = new Set(planned);
+  for (const name of pendingTauriRemovals) {
+    if (!present.has(name)) {
+      pendingTauriRemovals.delete(name);
+      continue;
+    }
+    const finalName = name.endsWith(TMP_SUFFIX) ? name.slice(0, -TMP_SUFFIX.length) : name;
+    if (finalName === manifestName) continue;
+    if (protectedNames.has(finalName)) removals.delete(name);
+    else removals.add(name);
+  }
+  return [...removals];
+}
+
+async function removeTauriFiles(
+  dir: string, candidates: Iterable<string>,
+): Promise<{ name: string; error: unknown } | undefined> {
+  const failures: { name: string; error: unknown }[] = [];
+  for (const name of candidates) {
+    try { await removeTauriFile(dir, name); } catch (error) {
+      pendingTauriRemovals.add(name);
+      failures.push({ name, error });
+    }
+  }
+  for (const { name, error } of failures) {
+    console.warn('Recovery: kon herstelbestand niet verwijderen:', name, error);
+  }
+  return failures[0];
 }
 
 function checkedUpserts(input: RecoverySaveInput): Map<string, RecoveryDocContent> {
@@ -512,11 +555,7 @@ async function saveTauri(input: RecoverySaveInput): Promise<void> {
     restoredIfc.delete(name);
     ownWritten.add(name);
   }
-  for (const name of plan.remove) {
-    try { await removeTauriFile(dir, name); } catch (error) {
-      console.warn('Recovery: kon verouderd herstelbestand niet verwijderen:', name, error);
-    }
-  }
+  await removeTauriFiles(dir, tauriRemovalsWithRetries(plan.remove, listing, documents));
 }
 
 async function readArchivesTauri(dir: string, documents: readonly RecoveryManifestDoc[]): Promise<Map<string, Uint8Array>> {
@@ -635,29 +674,36 @@ async function clearTauri(): Promise<void> {
 
   const manifest = await existingTauriManifest(dir);
   const candidates = new Set(planRecoveryClear(await listAppDataTauri(dir) ?? [], manifest, names));
-  if (candidates.delete(manifestName) || manifest) await removeTauriFile(dir, manifestName);
+  const removeManifest = candidates.delete(manifestName) || manifest !== null;
   if (!candidates.has(legacyFile) && await exists(await join(dir, legacyFile))) candidates.add(legacyFile);
-  for (const name of candidates) await removeTauriFile(dir, name);
+  if (removeManifest) await removeTauriFile(dir, manifestName);
+  const failure = await removeTauriFiles(dir, candidates);
+  if (failure) throw failure.error;
 }
 
 async function clearOwnTauri(): Promise<void> {
   const { appDataDir } = await import('@tauri-apps/api/path');
   const dir = await appDataDir();
   const manifest = await existingTauriManifest(dir);
+  const listing = await listAppDataTauri(dir);
   const plan = planRecoveryExitClear({
-    listing: await listAppDataTauri(dir), manifest, self: instanceId,
+    listing, manifest, self: instanceId,
     ownWritten: [...ownWritten], adopted: [...adoptedIfc], names,
     ownWrittenArchives: [...ownWrittenArchives],
   });
+  let remainingDocuments = manifest?.documents ?? [];
   if (plan.manifest === 'remove') {
     await removeTauriFile(dir, manifestName);
+    remainingDocuments = [];
   } else if (plan.manifest !== 'keep' && manifest) {
     const next: RecoveryManifest = { ...manifest, documents: plan.manifest, heartbeatAt: Date.now() };
     if (next.version > 5) next.version = recoveryManifestVersion(next.documents);
     if (!plan.manifest.some((d) => d.id === next.activeDocumentId)) next.activeDocumentId = plan.manifest[0].id;
     await writeTextFileAtomic(dir, manifestName, JSON.stringify(next), TMP_SUFFIX);
+    remainingDocuments = next.documents;
   }
-  for (const name of plan.remove) await removeTauriFile(dir, name);
+  const failure = await removeTauriFiles(dir, tauriRemovalsWithRetries(plan.remove, listing, remainingDocuments));
+  if (failure) throw failure.error;
 }
 
 async function holdTauri(restoredDocumentIds: readonly string[]): Promise<void> {

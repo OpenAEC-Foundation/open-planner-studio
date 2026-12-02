@@ -680,6 +680,52 @@ for (const [label, clear] of [['schone afsluiting', clearOwnRecovery], ['verwerp
   eq('1995 verwerpen: afsluiten ruimt de achtergebleven eigen snapshot alsnog op', bytesOf(snapshot), null);
 }
 
+for (const [label, clear] of [['schone afsluiting', clearOwnRecovery], ['verwerpen', clearRecovery]] as const) {
+  await saveRecovery(fullRecoverySave('doc-a', [restored('Eerste snapshot'), { ...doc('doc-b'), ifc: 'Tweede snapshot' }]));
+  const [first, second] = manifestRefs().map(ref => ref.split('=')[1]);
+  if (label === 'verwerpen') put(N.legacy, 'Oude herstelkopie');
+  deniedRemovals.add(`${DIR}/${first}`);
+  try {
+    eq(`1995 ${label}: weigering van eerste snapshot bereikt de aanroeper`,
+      await clear().then(() => false, () => true), true);
+    eq(`1995 ${label}: eerste snapshot bleef bewaard`, bytesOf(first), 'Eerste snapshot');
+    eq(`1995 ${label}: tweede snapshot is ondanks de fout gewist`, bytesOf(second), null);
+    eq(`1995 ${label}: de oude herstelkopie wordt niet meer aangeboden`, await offered(), []);
+  } finally { deniedRemovals.clear(); }
+  await clear();
+  eq(`1995 ${label}: herpoging ruimt de eerste snapshot op`, diskBytes(), []);
+}
+
+for (const [label, retry] of [['herstelronde', saveDesktopDoc], ['schone afsluiting', clearOwnRecovery]] as const) {
+  const sha = (label === 'herstelronde' ? 'b' : 'c').repeat(64);
+  const archive = N.archiveName(sha);
+  put(archive, 'Bestaand bronarchief uit een vorige sessie');
+  let archiveSupplied = false;
+  const saveWithArchive = () => saveRecovery(fullRecoverySave('doc-a',
+    [{ ...restored('Planning met bewaarde XER-bron'), xerArchive: sha }],
+    new Map([[sha, () => { archiveSupplied = true; return enc.encode('XER-bron'); }]])));
+  await saveWithArchive();
+  eq(`1995 archief ${label}: bestaande blob hergebruikt`, archiveSupplied, false);
+  deniedRemovals.add(`${DIR}/${archive}`);
+  try {
+    await saveDesktopDoc();
+    eq(`1995 archief ${label}: opgeruimde verwijzing verdween uit vastgelegd manifest`,
+      (await loadRecovery()).docs[0]?.xerArchive, undefined);
+    eq(`1995 archief ${label}: geweigerde blob blijft staan`, bytesOf(archive), 'Bestaand bronarchief uit een vorige sessie');
+  } finally { deniedRemovals.clear(); }
+  if (label === 'herstelronde') {
+    await saveWithArchive();
+    const loaded = await loadRecovery();
+    eq('1995 archief: een nieuwe manifestverwijzing beschermt de blob bij herpoging',
+      dec.decode(loaded.archives.get(sha)), 'Bestaand bronarchief uit een vorige sessie');
+    deniedRemovals.add(`${DIR}/${archive}`);
+    try { await saveDesktopDoc(); } finally { deniedRemovals.clear(); }
+  }
+  await retry();
+  eq(`1995 archief ${label}: eerdere geweigerde blob alsnog gewist`, bytesOf(archive), null);
+  await clearRecovery();
+}
+
 const invalidTauriManifests = [
   ...[6, 999, 0, -1, 1.5, '5', null, true, undefined].map(version => JSON.stringify({ version,
     documents: [{ id: 'contract', ifc: N.ifcName('contract') }] })),
