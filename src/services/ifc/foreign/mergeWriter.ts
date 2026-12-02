@@ -38,7 +38,7 @@
  *
  * Voorbereiding 1c: alleen tests gebruiken deze ingang. De opslagblokkade blijft dicht tot PR 11.
  */
-import { ifcGuid, ifcObjectSeed, writeIFCWithChoices, writeIfcMergeLines, type SourceTaskTime, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
+import { ifcGuid, ifcObjectSeed, plainWriteLiteralCalendarIds, writeIFCWithChoices, writeIfcMergeLines, type SourceTaskTime, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
 import { ACTIVITY_CODE_ID_SUFFIX, OPS_APP_VERSION, PSET, ifcStr } from '../ifcPsets';
 import { decodeStepText } from '../stepText';
 import { workCalendarSlots } from '../ifcWorkControlSlots';
@@ -46,6 +46,7 @@ import { relationRoles, slotTableNamed, slotTableOf } from '../ifcSlotTables';
 import { classify, REGISTER_PSET_NAMES, type Classification } from './classify';
 import { DURATION_SLOT_LABEL, durationForm } from './durationForms';
 import { assumedRowGuid, orphanRowsWithoutId, sourceFormProblems, sourceFormWhereUnchanged, withOrphanRowGuids } from './sourceForm';
+import { openedTaskTimes } from './openDerivedTaskTimes';
 import {
   changedScopes, dateTimeTexts, decimalKey, slotFieldChanged, slotHasFields, durationTexts, LAG_VALUE_FIELDS, lossCheck, parseOutLine, partialDateTime, prepareLossSource, preserveAuxiliaryIdentities, pristineDomain, pristineFromScan, refsOutsideText, taskField,
   taskTimeSlotFields, type LossCheckInput, type LossDiff, type OutLine, type SlotEdit,
@@ -542,6 +543,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   const sid = (chunk: number) => Number(index.id(chunk));
   const label = (chunk: number) => `${index.type(chunk)} #${index.id(chunk)}`;
   const opened = source.opened;
+  const normalizeOwnedPlanning = !!(rename && !rename.prepareRenameBaseline && !source.sourceSlots?.size && !input.recordedSourceFormat);
   const cacheable = sourceScan && !probe && opened && stableSourceClock(opened) && !opened.xerSourceArchive
     && !source.detached && !source.sourceSlots?.size && !source.unusedKeys?.length;
   const previous = cacheable ? preparedGuardedSources.get(index) : undefined;
@@ -635,7 +637,8 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
 
     // ── 3. De writer ──
     // Wat de planner niet wijzigde, in de vorm van de bron (fixronde 7, `SourceTaskTime`).
-    const formPlan = sourceFormPlan(plan, pristine, input, index, source.stepIds);
+    const sourceForm = sourceFormPlan(plan, pristine, input, index, source.stepIds);
+    const formPlan: WriterMergeIds = before && normalizeOwnedPlanning ? { ...sourceForm, writeLiteralTimesForSourceBands: true } : sourceForm;
     const written = writeIfcMergeLines(withOrphanRowGuids(input, rowGuid), formPlan, writtenAt);
     const lines = written.lines.map(parseLine);
     const writerLines = !before && source.opened ? lines.map(({ id, type, args }) => ({ id, type, args })) : undefined;
@@ -1004,7 +1007,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       else if (key === '_calendar') objects.set(id, `cal:${input.calendar.id}`);
     }
     return { lines, writerLines, byId, keptHeads, owner: written.idMap.get('_owner'), taskIds, objects, idMap: written.idMap, literalCalendarIds: written.literalCalendarIds, raw, chosen,
-      sourceDayLagIds: formPlan.sourceDayLagIds, origin, leaving, readAsOwnMembers };
+      sourceDayLagIds: formPlan.sourceDayLagIds, formPlan, origin, leaving, readAsOwnMembers };
   }
   // Het domein zoals de lezer het uit de bron las (O0 hieronder), al vóór O1: de writer vergelijkt de taken ermee
   // (`sourceTaskTimes`, `sourceDayLagIds`, `sourceBandCalendarIds`).
@@ -1041,7 +1044,8 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   // bronvorm hangt daarvan af, dus de merge bouwt O1 opnieuw tot de kalenders die letterlijk worden niet meer veranderen.
   // De gevallen van een ronde die niet blijft, tellen niet.
   let newlyLiteral = new Set<string>();
-  let form = sourceFormWhereUnchanged(input, source.opened, pristine);
+  const derivedTimes = normalizeOwnedPlanning ? openedTaskTimes(input, pristine) : undefined;
+  let form = sourceFormWhereUnchanged(input, source.opened, pristine, newlyLiteral, derivedTimes?.fromOpen);
   let pending: Parameters<typeof caseAt>[] = [];
   const plannerChanged = changedScopes(input, (source.opened ?? pristine) as unknown as ImportResult).keys;
   let built = buildLines(form.input, (...a) => { pending.push(a); }, rule, departures, built0.raw, plannerChanged);
@@ -1050,7 +1054,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     if (next.size === newlyLiteral.size) break;
     if (round === 3) throw new Error('mergeWriter: de kalenders die letterlijk worden, blijven veranderen');
     newlyLiteral = next;
-    form = sourceFormWhereUnchanged(input, source.opened, pristine, newlyLiteral);
+    form = sourceFormWhereUnchanged(input, source.opened, pristine, newlyLiteral, derivedTimes?.fromOpen);
     pending = [];
     built = buildLines(form.input, (...a) => { pending.push(a); }, rule, departures, built0.raw, plannerChanged);
   }
@@ -1059,6 +1063,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   const pieceEdits = editedPieces(index, changes);
   const domain = form.input;
   const { lines, byId, keptHeads, owner, taskIds, objects } = built;
+  const literalBeforeOpen = normalizeOwnedPlanning && (derivedTimes?.changes || newlyLiteral.size > 0) ? plainWriteLiteralCalendarIds(domain) : undefined;
   const writerIds = writerStepIds(input, built.idMap);
   const sourceView = sourceViewOf(source, index, cls, rule.dropped);
   const returning = restorablePieces(source.detached, seed => writerIds[seed] !== undefined, sourceView);
@@ -1119,6 +1124,8 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   const groups = preparedSource?.groups ?? (opened ? openedOwnGroups(index, cls, plan, pristine, opened, source.stepIds, writtenAt, built0.writerLines) : undefined);
   const lossInput: LossCheckInput = {
     index, cls, fixed: fixedIds, bySource, o0, o1: lines.filter(l => !l.drop), pristine, domain, opened: source.opened,
+    recalculatedTaskTime: derivedTimes?.expectedTokens(domain, built.literalCalendarIds, built.formPlan),
+    normalizeOwnedPlanning,
     ...(ids.appDuplicate ? { appReplacement: ids.appDuplicate } : {}),
     ...(sourceSlots ? { sourceSlots } : {}),
     owner0: built0.owner, owner1: owner, objects1: objects, literalCalendarIds: newlyLiteral, sourceDayLagIds: built.sourceDayLagIds,
@@ -1231,7 +1238,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       throw new MergeNeedsPhase2Error([{ kind: 'uitvoer-controle', detail: `#${line?.id ?? e.id} argument ${e.arg} draagt na het hernummeren niet meer de bronwaarde ${e.token.trim()}` }]);
     }
     const own: OwnOutputCheck = {
-      stepIds, writtenAt, sourceRowGuid: rowGuid, skip: new Set([...restored.skip, ...unmapped]),
+      stepIds, writtenAt, sourceRowGuid: rowGuid, skip: new Set([...restored.skip, ...unmapped]), literalBeforeOpen,
       slots: restored.slots.filter(s => !unmapped.has(s.group)).map(s => ({ ...s, id: remap.get(s.id)! })),
       ...(input.recordedSourceFormat ? {
         sourceTokens: new Map(edits.filter(e => byId.get(e.id)?.type === 'IFCTASKTIME')
@@ -1368,6 +1375,7 @@ async function writtenSource(input: WriteIFCInput, bytes: Uint8Array, index: Ste
  *  die (b) herstelde (`RestoredOwnSlots`, met de ids van de uitvoer). Zonder (de bronbytes zelf terug, stuk 1) loopt (c)
  *  niet: die bytes schreef deze writer niet. */
 export interface OwnOutputCheck extends RestoredOwnSlots, LiteralSourceSlots {
+  readonly literalBeforeOpen?: string[];
   readonly stepIds: Readonly<Record<string, number>>;
   readonly writtenAt: Date;
   /** De GlobalId die de lezer in de bron voor een weesrij aannam (`assumedRowGuid` op de lezing van de bron). */
@@ -1412,7 +1420,7 @@ async function checkedBytes(bytes: Uint8Array, input: WriteIFCInput, source: Ifc
     parsed = await pristineFromScan(outputScan, bytes, opened.project, writtenUnusedKeys, slotInput && readings);
     // ImportResult draagt ook TimeModel en opgeslagen datums: de echte openactie beslist daarover.
     shown = openMergePlanning(freeze(structuredClone(parsed), true), 'uitvoer');
-    wanted = openMergePlanning(input, 'domein');
+    wanted = openMergePlanning(own?.literalBeforeOpen ? { ...input, ifcLiteralCalendarIds: own.literalBeforeOpen } : input, 'domein');
   } catch (e) {
     if (e instanceof MergeNeedsPhase2Error) throw e;
     throw new MergeNeedsPhase2Error([{ kind: 'uitvoer-controle', detail: `uitvoer scannen of heropenen: ${String(e)}` }]);

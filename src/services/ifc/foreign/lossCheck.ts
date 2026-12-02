@@ -95,7 +95,7 @@ import { savedCustomTaskTypes } from '@/services/taskTypes/customTaskTypeRules';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { scalarHourFromClock } from '@/services/subdayIo';
 import { readIFCWithXerReconstruction } from '../ifcReadWithXer';
-import type { WriteIFCInput } from '../ifcWriter';
+import { ifcGuid, type WriteIFCInput } from '../ifcWriter';
 import type { TaskTimeReading } from '../ifcReader';
 import { PER_TASK_PSET_BY_NAME, PROP, PSET, asciiJson, ifcJson } from '../ifcPsets';
 import { WORK_CALENDAR_ARITY, workCalendarSlots, workControlSlots } from '../ifcWorkControlSlots';
@@ -111,6 +111,7 @@ import { parseIfcDuration } from '../isoDuration';
 import { taskMinutesPerDay } from '../dayMeasureIo';
 import { effHoursPerDay } from '@/utils/taskDuration';
 import { firstById } from '@/utils/firstById';
+import { hasOwn } from '@/utils/guards';
 import { foreignScanFrom, readerBytes, readerOptions, type ForeignScanResult } from './foreignScan';
 import type { IfcSource } from './ifcSource';
 import { planningIdentities, planningIdentityInput } from './planningIdentity';
@@ -256,6 +257,8 @@ export interface LossCheckInput {
    */
   readonly secondFormsUnchanged?: ReadonlySet<string>;
   readonly sourceSlots?: SourceSlots;
+  readonly recalculatedTaskTime?: (taskId: string, slot: number | 'ExactFloat') => string | undefined;
+  readonly normalizeOwnedPlanning?: boolean;
 }
 
 type SourceComparisonInput = Pick<LossCheckInput, 'index' | 'cls' | 'fixed' | 'bySource' | 'appReplacement' | 'pristine' | 'sourceSlots'>;
@@ -428,6 +431,8 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
         say({ ...after, ambiguous: true }, true);
         continue;
       }
+      if (explainedOpenRecalculation(ctx1, after) === true
+        || input.normalizeOwnedPlanning && literalBaselineForm(ctx1, after, index.type(r.chunk), r.outArg) !== undefined) continue;
       // Plek 6 (fixronde 5, besluit van Trias): wijzigde de planner het domeinveld waar de writer dit slot uit schrijft
       // (dezelfde tabellen per veld als de uitleg van O1), dan vervalt de bronwaarde en geldt de waarde van de writer, ook
       // als die gelijk bleef. Bij een soort die de lezer deels draagt, gaat dan een deel verloren: weigeren.
@@ -1899,6 +1904,8 @@ function explainO1(ctx: O1Context, d: LossDiff): string | undefined {
   // Een slot dat de writer altijd als dezelfde constante schrijft, volgt uit geen enkel veld (fixronde 5, plek 6 en
   // BLOKKEERT 4): geen bewerking verklaart een verschil daar.
   if (!d.whole && CONSTANT_SLOTS[type]?.includes(arg)) return undefined;
+  const recalculated = explainedOpenRecalculation(ctx, d);
+  if (recalculated !== undefined) return recalculated ? 'rekenslot uit de herberekening bij openen' : undefined;
   const provenance = explainImportProvenance(ctx, d);
   if (provenance !== undefined) return provenance;
   const rel = memberRelation(type);
@@ -1927,6 +1934,25 @@ function explainO1(ctx: O1Context, d: LossDiff): string | undefined {
     whys.add(why);
   }
   return [...whys].join('; ');
+}
+
+function explainedOpenRecalculation(ctx: O1Context, diff: LossDiff): boolean | undefined {
+  const { input, scopes } = ctx;
+  if (!input.recalculatedTaskTime || diff.whole || diff.slotless || input.cls.classes[diff.chunk] !== 1) return undefined;
+  const { index } = input;
+  const type = index.type(diff.chunk), arg = diff.outArg ?? diff.arg;
+  const slot = type === 'IFCTASKTIME' ? arg
+    : type === 'IFCPROPERTYSINGLEVALUE' && arg === 2 && index.name(diff.chunk) === PROP.Analysis.ExactFloat && ctx.carried(diff.chunk, arg) ? 'ExactFloat' : undefined;
+  const scope = scopes.get(diff.chunk);
+  if (slot === undefined || !scope) return undefined;
+  const path = slot === 'ExactFloat' ? `pset:${PSET.Analysis}` : 'slot:11';
+  for (const owner of scope) {
+    const end = owner.lastIndexOf('|');
+    if (!owner.startsWith('task:') || owner.slice(end + 1) !== path) continue;
+    const expected = input.recalculatedTaskTime(owner.slice(5, end), slot);
+    if (expected !== undefined) return scope.size === 1 && !diff.ambiguous && diff.out.trim() === expected;
+  }
+  return undefined;
 }
 
 /**
@@ -2280,17 +2306,32 @@ function literalBaselineForm(ctx: O1Context, d: LossDiff, type: string, arg: num
   const literal = input.literalCalendarIds;
   if (!literal?.size || d.whole || type !== 'IFCPROPERTYSINGLEVALUE' || arg !== 2 || input.index.name(d.chunk) !== PROP.Baselines.Baselines
     || psetNameOf(input.index, d.chunk) !== PSET.Baselines) return undefined;
-  if (!ctx.carried(d.chunk, arg) || ctx.plannerChanged.has('baselines')) return undefined;
-  const src = mapJson(d.source, q => input.index.tokenText(d.chunk, q));
+  if (ctx.plannerChanged.has('baselines')) return undefined;
+  const carried = ctx.carried(d.chunk, arg);
+  const aliases = !carried && !d.ambiguous && input.normalizeOwnedPlanning ? literalBaselineTaskGuids(ctx, d.chunk) : undefined;
+  if (!carried && !aliases) return undefined;
+  const decodeSource = (quoted: string) => input.index.tokenText(d.chunk, quoted);
+  const src = mapJson(d.source, decodeSource);
   const out = mapJson(d.out, stepText);
+  if (!Array.isArray(src) || !Array.isArray(out) || src.length !== out.length) return undefined;
+  if (aliases && (asciiJson(JSON.stringify(src)) !== jsonText(d.source, decodeSource)
+    || asciiJson(JSON.stringify(out)) !== jsonText(d.out, stepText))) return undefined;
   type Obj = Record<string, unknown>;
   /** Gelijk, op `free` na: daar mag een datum een andere vorm krijgen. `tasks` vergelijkt de aanroeper. */
-  const sameBut = (a: Obj, b: Obj, free: readonly string[]) => [...new Set([...Object.keys(a), ...Object.keys(b)])].every(k =>
-    k === 'tasks' || JSON.stringify(a[k]) === JSON.stringify(b[k]) || (free.includes(k) && typeof a[k] === 'string' && typeof b[k] === 'string'));
+  const sameBut = (a: Obj, b: Obj, free: readonly string[], taskRow = false) => [...new Set([...Object.keys(a), ...Object.keys(b)])].every(k => {
+    if ((!taskRow && k === 'tasks') || JSON.stringify(a[k]) === JSON.stringify(b[k])) return true;
+    if (taskRow && k === 'taskId' && aliases && typeof a[k] === 'string' && typeof b[k] === 'string') {
+      const sourceGuid = hasOwn(aliases.source, a[k]) ? aliases.source[a[k]] : ifcGuid(a[k]);
+      return typeof sourceGuid === 'string' && hasOwn(aliases.output, b[k]) && sourceGuid === aliases.output[b[k]];
+    }
+    const before = a[k], after = b[k];
+    return free.includes(k) && typeof before === 'string' && typeof after === 'string'
+      && (carried || /^\d{4}-\d{2}-\d{2}$/.test(before) && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::00)?$/.test(after)
+        && isStrictIsoDateTime(before, { maxFractionDigits: 0 }) && isStrictIsoDateTime(after, { maxFractionDigits: 0 }));
+  });
   const { domain } = input;
   const calendarOf = (taskId: unknown) =>
     resolveCalendar(ctx.tasks1.get(String(taskId))?.calendarId, domain.resourceCalendars ?? [], domain.calendar).id;
-  if (!Array.isArray(src) || !Array.isArray(out) || src.length !== out.length) return undefined;
   const ends = literal.has(domain.calendar.id) ? ['projectEnd'] : [];
   for (let i = 0; i < src.length; i++) {
     const a: unknown = src[i], b: unknown = out[i];
@@ -2299,11 +2340,26 @@ function literalBaselineForm(ctx: O1Context, d: LossDiff, type: string, arg: num
     if (rowsA.length !== rowsB.length) return undefined;
     for (let k = 0; k < rowsA.length; k++) {
       const ra = rowsA[k], rb = rowsB[k];
-      if (!jsonObject(ra) || !jsonObject(rb) || ra.taskId !== rb.taskId) return undefined;
-      if (!sameBut(ra, rb, literal.has(calendarOf(rb.taskId)) ? ['start', 'finish'] : [])) return undefined;
+      if (!jsonObject(ra) || !jsonObject(rb) || (!aliases && ra.taskId !== rb.taskId)) return undefined;
+      if (!sameBut(ra, rb, literal.has(calendarOf(rb.taskId)) ? ['start', 'finish'] : [], true)) return undefined;
     }
   }
   return 'baselines op een kalender die letterlijk wordt';
+}
+
+function literalBaselineTaskGuids(ctx: O1Context, baseline: number) {
+  const { index } = ctx.input;
+  const group = onlyParent(index, baseline);
+  if (group < 0 || index.type(group) !== 'IFCPROPERTYSET' || index.name(group) !== PSET.Baselines) return undefined;
+  const properties = index.refsAt(group, 4).filter(c => index.type(c) === 'IFCPROPERTYSINGLEVALUE' && index.name(c) === PROP.Baselines.TaskGuids);
+  if (properties.length !== 1) return undefined;
+  const [property] = properties;
+  const paired = ctx.p.pairedOut.get(property);
+  if (paired?.length !== 1 || ctx.p.ambiguous[property]) return undefined;
+  const token = index.argTokens(property)?.[2], projected = ctx.p.out.get(paired[0])?.args[2];
+  if (token === undefined || projected === undefined) return undefined;
+  const source = mapJson(token, quoted => index.tokenText(property, quoted)), output = mapJson(projected, stepText);
+  return jsonObject(source) && jsonObject(output) ? { source, output } : undefined;
 }
 
 /** De kalender van een scope met datums: de kalender van de taak bij haar taaktijd, of de kalender zelf bij haar werkweek. */
@@ -2646,8 +2702,10 @@ function explainField(ctx: O1Context, d: LossDiff, type: string, arg: number): s
   if ((type === 'IFCWORKPLAN' || type === 'IFCWORKSCHEDULE') && live && (arg === 11 || arg === 12)
     && ([...changed.keys].some(k => /^task:.*#(time|@|\*)$/.test(k)) || field(arg === 11 ? 'startDate' : 'endDate'))) return 'planperiode';
   const o = p.pairedOut.get(s)?.[0];
-  if (type === 'IFCPERSON' && o === ctx.ownPerson && arg === 1 && field('author')) return 'auteur';
-  if (type === 'IFCORGANIZATION' && o === ctx.ownOrg && arg === 1 && field('company')) return 'bedrijf';
+  const normalizesAbsentName = (key: 'author' | 'company') => input.normalizeOwnedPlanning && !d.ambiguous
+    && !input.pristine.project[key] && !input.domain.project[key] && d.source.trim() === '$' && d.out.trim() === "''";
+  if (type === 'IFCPERSON' && o === ctx.ownPerson && arg === 1 && (field('author') || normalizesAbsentName('author'))) return 'auteur';
+  if (type === 'IFCORGANIZATION' && o === ctx.ownOrg && arg === 1 && (field('company') || normalizesAbsentName('company'))) return 'bedrijf';
   return undefined;
 }
 

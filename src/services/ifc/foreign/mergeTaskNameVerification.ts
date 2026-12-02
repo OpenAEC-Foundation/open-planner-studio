@@ -37,6 +37,7 @@ export interface RenameIndex {
   readonly clockOwner: number;
   readonly clockReferences: ReadonlySet<number>;
   readonly recoveryPlan?: RecoveryPlanRanges;
+  readonly requiresWholePlanningProjection?: true;
   readonly taskSpans?: readonly ReturnType<typeof ifcTaskSpan>[];
   readonly taskProperties?: ReadonlyMap<string, IfcTaskProperties>;
   readonly projectedIds?: { readonly stepIds: IfcSource['stepIds']; readonly calendarId: string; readonly plan: WriterMergeIds };

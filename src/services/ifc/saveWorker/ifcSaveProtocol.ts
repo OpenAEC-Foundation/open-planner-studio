@@ -278,7 +278,7 @@ async function runTaskEdit({ document, sha256, schemaName }: SourceIdentity, int
   Promise<IfcSaveResult | undefined> {
   const slot = renameSlot(mirrors, document);
   const { cached } = slot;
-  if (!cached || cached.sha256 !== sha256 || cached.schemaName !== schemaName) return undefined;
+  if (!cached || cached.sha256 !== sha256 || cached.schemaName !== schemaName || cached.index.requiresWholePlanningProjection) return undefined;
   if (intent.kind !== 'rename' && intent.kind !== 'task-time') {
     const written = await writeOwnedEdit(cached.source, cached.index, intent).catch(() => undefined);
     if (!written) return undefined;

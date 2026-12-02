@@ -9,6 +9,8 @@ import { InProcessWorker } from './inProcessSaveWorker';
 import { installNodeFileIpc } from './nodeFileIpc';
 import { taskColumnId } from '@/engine/taskGrid/fieldIds';
 import type { IfcSaveWorkerRequest } from '@/services/ifc/saveWorker/ifcSaveProtocol';
+import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
+import type { IFCWriteInput } from '@/state/ifcSaveInput';
 
 const RealDate = Date;
 const reseed = installDeterminism();
@@ -20,6 +22,14 @@ const { taskNameComparisonSource, writeTaskNameCandidate, preservesTaskNameRange
   await import('@/services/ifc/foreign/mergeTaskNameComparison');
 const { ifcObjectSeed } = await import('@/services/ifc/ifcWriter');
 const { createIfcSaveWorker } = await import('@/services/ifc/saveWorker/ifcSaveWorker');
+const { handleIfcSaveRequest, WorkerMirrors } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
+
+async function guardedOracle(input: IFCWriteInput, source: IfcSource) {
+  const { response } = await handleIfcSaveRequest({ id: 1, job: { kind: 'merge', document: 'volledige referentie',
+    source, input, checkRename: true } }, new WorkerMirrors());
+  assert('result' in response && response.result.kind === 'merge');
+  return response.result.prepared;
+}
 
 const fixedClock = { writtenAt: MERGE_BASELINE_CLOCK, observe: () => {} };
 const bytes = new Uint8Array(readFileSync(new URL('../fixtures/ifc-foreign/eigen-plus-model.ifc', import.meta.url)));
@@ -113,8 +123,21 @@ class RenameClock extends RealDate {
 }
 globalThis.Date = RenameClock as DateConstructor;
 const ports: InProcessWorker[] = [];
+let refuseProjection = false;
+let refusedProjections = 0;
+class RenameProbeWorker extends InProcessWorker {
+  override async answer(index: number) {
+    const request = this.requests[index]!;
+    if (refuseProjection && 'planning' in request) {
+      refusedProjections++;
+      this.emit({ id: request.id, renameMissing: true });
+      return;
+    }
+    await super.answer(index);
+  }
+}
 const saveWorker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => {
-  const port = new InProcessWorker();
+  const port = new RenameProbeWorker();
   ports.push(port);
   return port;
 } });
@@ -177,7 +200,7 @@ try {
     const saved = app.getState().ifcSource!;
     app.getState().updateTask(id, { name: label });
     const input = buildWriteIFCInput(app.getState(), 'merge');
-    const expected = await prepareIfcWrite(input, saved);
+    const expected = await guardedOracle(input, saved);
     await app.getState().saveFile();
     assert.equal(app.getState().isDirty, false, JSON.stringify([label, app.getState().ui.notifications.slice(-5)]));
     const actual = app.getState().ifcSource!;
@@ -213,7 +236,9 @@ try {
   now += 1_000;
   const previous = app.getState().ifcSource!;
   app.getState().updateTask(leaf.id, { name: 'Andere bewerking', description: 'Ander veld' });
-  await app.getState().saveFile();
+  refuseProjection = true;
+  try { await app.getState().saveFile(); } finally { refuseProjection = false; }
+  assert.equal(refusedProjections, 1, 'De proef haalt de bewezen algemene projectie in om de bewaakte terugval te toetsen.');
   assert.equal(app.getState().isDirty, false);
   const fallback = app.getState().ifcSource!;
   assert.equal(fallback.renameProof?.checked, 'full');
@@ -245,7 +270,7 @@ try {
   const coldInput = buildWriteIFCInput(app.getState(), 'merge');
   assert.deepEqual(describeIfcEdits(coldSource.opened!, coldInput),
     [{ kind: 'set', path: ['tasks', { id: summary.id }, 'name'], value: 'Eerste hernoeming na openen' }]);
-  const firstOracle = await prepareIfcWrite(coldInput, coldSource, undefined, undefined, { writtenAt: now, observe: () => {} });
+  const firstOracle = await guardedOracle(coldInput, coldSource);
   await app.getState().saveFile();
   assert.equal(app.getState().isDirty, false);
   const first = app.getState().ifcSource!;

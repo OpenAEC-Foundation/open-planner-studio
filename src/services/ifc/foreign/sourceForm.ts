@@ -239,13 +239,13 @@ function reopened(input: WriteIFCInput) {
  * wat de app liet zien, en verandert er niets.
  */
 export function sourceFormWhereUnchanged(domain: WriteIFCInput, opened: WriteIFCInput | undefined, pristine: ImportResult,
-  literalCalendarIds: ReadonlySet<string> = new Set()): SourceForm {
+  literalCalendarIds: ReadonlySet<string> = new Set(), normalizedTime?: (restore: SourceFormLeaf) => boolean): SourceForm {
   if (!opened) return { input: domain, checked: [], emptySlots: {} };
   const literal = literalLeaves(domain, literalCalendarIds);
   const empty = emptySourceSlots(domain, opened, pristine);
   const keptEmpty = (leaf: SourceFormLeaf) => leaf.kind === 'task' && leaf.sub !== undefined
     && (empty[leaf.id] as readonly string[] | undefined)?.includes(leaf.sub) === true;
-  let restores = candidates(domain, opened, pristine).filter(r => !(isDateLeaf(r.leaf) && literal.taskIds.has(r.leaf.id))
+  let restores = candidates(domain, opened, pristine).filter(r => !normalizedTime?.(r.leaf) && !(isDateLeaf(r.leaf) && literal.taskIds.has(r.leaf.id))
     && !(r.leaf.kind === 'baseline' && literal.baselineIds.has(r.leaf.id)) && !keptEmpty(r.leaf));
   // De voortoets (zie de kop): een veld van de omzetting dat met de taak en de kalender van nu niet weer d wordt, blijft d.
   // Elke ronde valt er minstens één af, of de toets is klaar.

@@ -197,6 +197,7 @@ export interface WriterMergeIds {
   readonly sourceTaskTimes?: ReadonlyMap<string, SourceTaskTime>;
   readonly sourceDayLagIds?: ReadonlySet<string>;
   readonly sourceBandCalendarIds?: ReadonlySet<string>;
+  readonly writeLiteralTimesForSourceBands?: true;
   readonly sourceBaselineHeadGuids?: ReadonlyMap<string, string>;
   readonly unusedAssignmentKeys?: ReadonlyMap<string, readonly UnusedAssignmentKey[]>;
   readonly foreignAssignmentKeyNames?: ReadonlyMap<string, readonly string[]>;
@@ -459,7 +460,7 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
     ...(merge?.sourceTaskTimes ? {
       sourceDurationTaskIds: new Set([...merge.sourceTaskTimes].filter(([, t]) => t.exactDays.has('ScheduleDuration')).map(([id]) => id)),
     } : {}),
-    ...(merge?.sourceBandCalendarIds ? { sourceBandCalendarIds: merge.sourceBandCalendarIds } : {}),
+    ...(merge?.sourceBandCalendarIds && !merge.writeLiteralTimesForSourceBands ? { sourceBandCalendarIds: merge.sourceBandCalendarIds } : {}),
   });
   const { baselines } = writeView;
   let taskAt = 0;
