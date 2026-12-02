@@ -880,9 +880,11 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
     },
 
     openOpenedFile: async (opened, labels, options) => {
+      performance.mark('ops-m:o-begin');
       try {
         for (const notice of remnantNotices(opened.replaceRemnants ?? [])) get().notify(notice);
         const parsed = await parseOpenedFile({ name: opened.name, text: opened.content, bytes: opened.bytes }, labels, formatReadOptions());
+        performance.mark('ops-m:o-parsed');
         if (!isMultiDocumentImport(parsed) && parsed.ifcxRead && parsed.ifcxReferences?.modelSource) {
           const handles = get().getOpenDocumentPayloads().flatMap(({ payload }) => {
             const ref = ifcxModelSession(payload.ifcxReferences)?.ref;
@@ -914,10 +916,13 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
         }
         if (options?.stale?.()) return;
 
+        performance.mark('ops-m:o-activating');
         get().openAsDocument(parsed, { name: opened.name, ref: opened.ref });
+        performance.mark('ops-m:o-activated');
         offerFormatNotice(opened.name, opened.content);
 
         await pushRecent(opened.ref, opened.name);
+        performance.mark('ops-m:o-recent');
       } catch (err) {
         console.error('Failed to open file:', err);
         get().notify(importFailureNotice(err, saveErrorDetail(err)));
@@ -1067,6 +1072,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
           : { refuseTarget, refuseDownload, refuseBeforePlace };
       };
       const writeAndRecord = async () => {
+        performance.mark('ops-m:turn');
         if (ext === 'ifc' && refuseExportBeforePicker(state)) return null;
         let written: SaveOutcome | null;
         try {
@@ -1079,6 +1085,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
             ?? refusalNotice({ messageKey: 'notifications.saveFailed', dedupeKey: 'ifc-export-write-failed' }));
           return null;
         }
+        performance.mark('ops-m:written');
         if (written) await recordOwnFileExport(state, written, preparedExport || planOnly ? [] : exportedLiteral, payload);
         if (written) notifyForeignChangesWritten(get().notify, preparedExport, () => written.ref?.kind === 'path' ? written.ref.path : written.name, written.viaDownload === true);
         if (written && ext === 'ifc' && exportContentReplaced(state)) return null;
@@ -1091,8 +1098,10 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       // nieuwere versie alleen aan een beurt in die rij; afsluiten en de updater wachten ook alleen op die rij.
       // In de laatste fase van afsluiten of van de updater (fixronde 1) schrijft een export niets, net als na annuleren.
       const outcome = await runProjectFileWrite(writeAndRecord, () => null);
+      performance.mark('ops-m:outcome');
       if (!outcome) return { ok: true, warnings: [], cancelled: true };
       if (exportGoesToRecents(format)) await pushRecent(outcome.ref, outcome.name);
+      performance.mark('ops-m:recent');
       const buildingModel = format !== 'ifc' && ifcForeignContentEnabled(state.ui.featureFlags) && hasBuildingModel(state.ifcSource);
       const notices: (NotifyInput | null)[] = [downloadNotice(outcome)];
       try {

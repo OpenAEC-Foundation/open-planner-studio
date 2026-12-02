@@ -97,7 +97,7 @@ export { readIFCWithXerReconstruction } from '@/services/ifc/ifcReadWithXer';
 const IFC_FORMAT: ReadFormat = {
   id: 'ifc', extensions: ['ifc'], kind: 'text', filterName: 'IFC Files', canBeSaveTarget: true,
   read: async (i, labels, opts) => {
-    if (!opts?.ifcBytes) return readIFCWithXerReconstruction(i.text ?? '', labels);
+    if (!opts?.ifcBytes) { performance.mark('ops-m:r-classic'); const r = await readIFCWithXerReconstruction(i.text ?? '', labels); performance.mark('ops-m:r-classic-end'); return r; }
     return i.bytes ? readIfcViaBytesRoute(i.bytes, labels) : readIfcFromText(i.text ?? '', labels, opts);
   },
 };
@@ -105,6 +105,7 @@ const IFC_FORMAT: ReadFormat = {
 async function readIfcViaBytesRoute(
   bytes: Uint8Array, labels?: ImportLabels, options: Pick<IfcReadWithXerOptions, 'resolveXerArchiveReference'> = {},
 ): Promise<ImportResult> {
+  performance.mark('ops-m:r-import');
   const { readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
   return readIfcBytes(bytes, labels, options.resolveXerArchiveReference ? { resolveXerArchiveReference: options.resolveXerArchiveReference } : {});
 }
