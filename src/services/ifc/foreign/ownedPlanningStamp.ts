@@ -20,6 +20,9 @@ interface OwnedBlock {
 type StampDigests = readonly [owned: string, prefix: string, suffix: string, footer: string];
 const checkedStamps = new WeakMap<Uint8Array, { readonly block: OwnedBlock; readonly digests: StampDigests; readonly text: string }>();
 
+export const hasCheckedPlanningStamp = (bytes: Uint8Array): boolean => checkedStamps.has(bytes);
+export const carriesPlanningStamp = (bytes: Uint8Array): boolean => decode.decode(bytes.subarray(-1024)).includes(`/*${TAG} `);
+
 function footer(bytes: Uint8Array, from: number) {
   if (bytes.length - from > 1024) return undefined;
   const text = decode.decode(bytes.subarray(from));

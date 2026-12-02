@@ -142,6 +142,21 @@ async function checkOpeningProof(file: Uint8Array, viaStamp: boolean) {
     const start = scan.index.entityStart(scan.classification.classes.indexOf(1));
     const end = scan.index.end(scan.classification.classes.lastIndexOf(1));
     assert.equal(afterStamp[2], createHash('sha256').update(next.bytes.subarray(start, end)).digest('hex'));
+
+    const requestCount = port.requests.length;
+    state.updateTask(task.id, { name: 'Naam met projectwijziging' });
+    state.setProject({ name: 'Gewijzigde projectnaam' });
+    const combined = buildWriteIFCInput(store.getState(), 'merge');
+    assert.equal(taskSaveIntent(next.source.opened!, combined), undefined);
+    const afterCombined = (await worker.compute({ kind: 'merge', input: combined, source: next.source, checkRename: true },
+      undefined, state.activeDocumentId)).prepared;
+    assert.equal(afterCombined?.source.renameProof?.checked, 'planning');
+    assert.ok(port.requests.slice(requestCount).some(request => 'planning' in request));
+    assert.ok(port.requests.slice(requestCount).every(request => !('job' in request)));
+    assert.equal(Buffer.compare(afterCombined!.bytes.subarray(0, Buffer.byteLength(prefix)), new TextEncoder().encode(prefix)), 0);
+    const reopened = await readIfcBytes(afterCombined!.bytes);
+    assert.equal(reopened.tasks.find(value => value.id === task.id)?.name, 'Naam met projectwijziging');
+    assert.equal(reopened.project.name, 'Gewijzigde projectnaam');
   } finally { worker.dispose(); }
 }
 

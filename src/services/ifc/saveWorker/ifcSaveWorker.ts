@@ -9,6 +9,7 @@ import { isOpenedScan } from '@/services/ifc/foreign/foreignScanRunner';
 import type { WriteIFCInput } from '@/services/ifc/ifcWriter';
 import { IFC_MERGE_COMPARISON } from '@/services/ifc/foreign/mergeComparison';
 import { taskSaveIntent } from '@/services/ifc/foreign/mergeEditIntent';
+import { carriesPlanningStamp } from '@/services/ifc/foreign/ownedPlanningStamp';
 import { createWorkerTransport, type WorkerPort, type WorkerTransport } from '@/services/workerTransport';
 import {
   classificationFits, errorFromWire, outputFromResult, resultFits, wireErrorFits,
@@ -269,11 +270,12 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   };
 
   const compute: IfcOutputCompute = (job, stop, document) => {
-    const earlyEdit = !stop?.aborted && job.kind === 'merge' && job.checkRename && job.source.opened
+    const waitingMerge = !stop?.aborted && job.kind === 'merge' && job.checkRename
       && preparingRename?.document === document && preparingRename?.source === job.source
-      ? taskSaveIntent(job.source.opened, job.input) : undefined;
+      ? job : undefined;
+    const earlyEdit = waitingMerge?.source.opened && taskSaveIntent(waitingMerge.source.opened, waitingMerge.input);
     if (!stop?.aborted && preparingRename) {
-      if (!earlyEdit || preparingRename.full) stopRenamePreparation();
+      if (preparingRename.full || !earlyEdit && !(waitingMerge && carriesPlanningStamp(waitingMerge.source.bytes))) stopRenamePreparation();
       else preparingRename.saveWaiting = true;
     }
     return queue.run(async () => {
@@ -305,9 +307,10 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
           const ready = readyRenames.get(job.source);
           if (ready?.document === document && ready.generation === generation) {
             const intent = earlyEdit ?? taskSaveIntent(job.source.opened, job.input);
+            const { sha256, schemaName } = job.source;
+            const identity = { document, sha256, schemaName };
+            const provenResult = (data: IfcSaveResponse) => 'renameMissing' in data ? MIRROR_MISSING : fits(data);
             if (intent) {
-              const { sha256, schemaName } = job.source;
-              const identity = { document, sha256, schemaName };
               answer = await t.ask(intent.kind === 'rename'
                 ? { rename: { ...identity, edit: intent.edit } }
                 : intent.kind === 'task-time' ? { taskTimes: { ...identity, edits: intent.edits } }
@@ -316,7 +319,10 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
                 : intent.kind === 'resources' ? { resources: { ...identity, edit: intent.edit } }
                 : intent.kind === 'calendars' ? { calendars: { ...identity, edit: intent.edit } }
                 : { projectSettings: { ...identity, edit: intent.edit } },
-                data => 'renameMissing' in data ? MIRROR_MISSING : fits(data), { limitMs: timeoutMs(job), stop });
+                provenResult, { limitMs: timeoutMs(job), stop });
+            }
+            if ((answer === undefined || answer === MIRROR_MISSING) && carriesPlanningStamp(job.source.bytes)) {
+              answer = await t.ask({ planning: { ...identity, input: job.input } }, provenResult, { limitMs: timeoutMs(job), stop });
             }
           }
         }

@@ -1,11 +1,11 @@
 import { precomputeSha256 } from '@/services/xerSourceArchive';
-import { restampCopiedPlanning } from './ownedPlanningStamp';
+import { hasCheckedPlanningStamp, restampCopiedPlanning } from './ownedPlanningStamp';
 import { writeIfcProjection, type ifcTaskSpan, type IfcTaskProperties, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
 import { WORK_CONTROL_SLOT } from '../ifcWorkControlSlots';
 import type { IfcSource, PreparedIfcWrite } from './ifcSource';
 import { parseOutLine, remapWriterTextIds, replaceRefsOutsideText, stepIdsInWriterText } from './lossCheck';
 import { PROP } from '../ifcPsets';
-import { applyTaskStructure, type TaskStructureEdit } from './mergeEditIntent';
+import { applyTaskStructure, sameWriteValue, type TaskStructureEdit } from './mergeEditIntent';
 import { sameNativeLine, withNativeAuxiliaryGuid, withRetainedWorkPlanText } from './mergeNativeRename';
 import { reorderNativeTaskRows } from './mergeTaskReorder';
 import { projectSparseTaskStructure } from './mergeTaskSparseProjection';
@@ -170,8 +170,25 @@ export async function writeVerifiedTaskStructure(source: IfcSource, cached: Rena
   return projection && placeVerifiedOwnedRows(source, cached, original, input, projection, 'task-structure', !!reorder);
 }
 
+export async function writeVerifiedPlanning(source: IfcSource, cached: RenameIndex, input: WriteIFCInput,
+  writtenAt = new Date()): ReturnType<typeof placeVerifiedOwnedRows> {
+  const { taskStructure: layout, recoveryPlan } = cached;
+  const before = source.opened;
+  if (!before || !layout?.independentPrefix || !recoveryPlan || !hasCheckedPlanningStamp(source.bytes)
+    || source.detached || source.sourceSlots?.size || source.unusedKeys?.length || source.foreignMembers.length
+    || source.renameProof?.version !== 1 || source.renameProof.sha256 !== source.sha256
+    || input.project.id !== before.project.id || input.project.ifcSchema !== before.project.ifcSchema
+    || input.project.ifcSchemaUnconfirmed !== before.project.ifcSchemaUnconfirmed || !input.tasks.length
+    || input.xerSourceArchive || input.recordedSourceFormat || input.withheldTaskTimeFields
+    || !input.project.startDate || input.baselines?.some(baseline => !baseline.createdAt)
+    || sameWriteValue(before, input)) return undefined;
+  const index = new StepIndex({ ...cached.data, bytes: source.bytes });
+  const projection = projectOwnedInput(source, cached, layout, index, input, { properties: new Map(), taskIds: new Set() }, writtenAt);
+  return projection && placeVerifiedOwnedRows(source, cached, index, input, projection, 'planning', false);
+}
+
 export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIndex, original: StepIndex, input: WriteIFCInput,
-  projection: OwnedProjection, checked: 'task-structure' | 'relations' | 'resources' | 'calendars' | 'project-settings', reordered: boolean):
+  projection: OwnedProjection, checked: 'task-structure' | 'relations' | 'resources' | 'calendars' | 'project-settings' | 'planning', reordered: boolean):
   Promise<{ prepared: PreparedIfcWrite; index: RenameIndex } | undefined> {
   const layout = cached.taskStructure, recovery = cached.recoveryPlan;
   if (!layout || !recovery) return undefined;
@@ -279,7 +296,7 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
     }
   }
   const inD = new Uint8Array(index.count);
-  if (reordered || checked !== 'task-structure') {
+  if (reordered || checked !== 'task-structure' && checked !== 'planning') {
     for (let i = 0; i < oldToNew.length; i++) if (cached.selection.inD[i]) {
       if (oldToNew[i] < 0) return undefined;
       inD[oldToNew[i]] = 1;
