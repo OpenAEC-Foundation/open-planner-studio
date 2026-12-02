@@ -75,8 +75,9 @@ async function ownershipDigest(proof: MixedPlanningProof | undefined): Promise<s
     [id, [...bindings].sort()]);
   const foreignOnlySets = [...proof.foreignOnlySets].sort(([a], [b]) => a - b);
   const controls = [...proof.copiedScheduleControls].sort(([a], [b]) => a - b);
+  const calendarControls = [...proof.copiedCalendarControls].sort(([a], [b]) => a - b);
   return precomputeSha256(encode.encode(JSON.stringify([slots, lists, members, ...(foreignOnlySets.length ? [foreignOnlySets] : []),
-    ...(controls.length ? [{ controls }] : [])])));
+    ...(controls.length ? [{ controls }] : []), ...(calendarControls.length ? [{ calendarControls }] : [])])));
 }
 
 export async function matchesStampedMixedOwnership(bytes: Uint8Array, proof: MixedPlanningProof | undefined): Promise<boolean> {

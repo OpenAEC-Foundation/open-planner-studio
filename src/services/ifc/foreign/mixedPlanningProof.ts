@@ -38,10 +38,12 @@ export interface MixedPlanningProof {
   readonly members: ReadonlyMap<string, ReadonlyMap<string, number>>;
   readonly foreignOnlySets: ReadonlyMap<number, ForeignOnlySet>;
   readonly copiedScheduleControls: ReadonlyMap<number, readonly number[]>;
+  readonly copiedCalendarControls: ReadonlyMap<number, readonly number[]>;
 }
 
 export function copiedMixedRowIds(proof: MixedPlanningProof): Set<number> {
-  return new Set([...proof.foreignOnlySets].flatMap(([set, { relation }]) => [set, relation]).concat([...proof.copiedScheduleControls.keys()]));
+  return new Set([...proof.foreignOnlySets].flatMap(([set, { relation }]) => [set, relation])
+    .concat([...proof.copiedScheduleControls.keys()], [...proof.copiedCalendarControls.keys()]));
 }
 
 function retainedMemberLists(index: StepIndex, classification: Classification, members: readonly number[]) {
@@ -94,23 +96,34 @@ export function matchMixedPlanning(source: IfcSource, index: StepIndex, classifi
   const pieces = new Map(mappedChunks(index, scanSourceSlots(index, classification.foreignOrigin)));
   if (classification.foreignOrigin.some(part => !pieces.has(part))) return undefined;
   const copiedScheduleControls = new Map<number, readonly number[]>();
+  const copiedCalendarControls = new Map<number, readonly number[]>();
   const controlled = new Set<number>();
+  const defaultCalendarMembers = new Set<number>();
   const control = 'IFCRELASSIGNSTOCONTROL';
   const roles = relationRoles(control)!;
   const schedule = classification.selection.liveSchedules[0];
+  const projectCalendar = source.opened && source.stepIds[`cal:${source.opened.calendar.id}`];
+  const calendar = projectCalendar === undefined ? -1 : index.chunkOf(projectCalendar);
+  const resources = new Set(classification.selection.resources);
   for (const part of classification.foreignOrigin) {
-    if (index.type(part) !== control || !classification.inR[part] || index.refAt(part, roles.relating) !== schedule) continue;
+    if (index.type(part) !== control || !classification.inR[part]) continue;
+    const relating = index.refAt(part, roles.relating);
+    if (relating !== schedule && (calendar < 0 || relating !== calendar)) continue;
+    const isSchedule = relating === schedule;
     if (index.refsAt(part, roles.relating).length !== 1) return undefined;
     const members = index.refsAt(part, roles.related);
-    if (!members.length || members.some(member => !classification.selection.inD[member] || index.type(member) !== 'IFCTASK')) return undefined;
+    if (!members.length || members.some(member => !classification.selection.inD[member]
+      || (index.type(member) !== 'IFCTASK' && (isSchedule || !resources.has(member))))) return undefined;
     const ids = members.map(member => Number(index.id(member)));
-    if (new Set(ids).size !== ids.length || ids.some(id => controlled.has(id))) return undefined;
+    const used = isSchedule ? controlled : defaultCalendarMembers;
+    if (new Set(ids).size !== ids.length || ids.some(id => used.has(id))) return undefined;
     for (let ref = index.outStart(part); ref < index.outEnd(part); ref++) {
       const arg = index.outArg(ref);
       if (arg !== roles.related && arg !== roles.relating && classification.classes[index.outTarget(ref)] === 1) return undefined;
     }
-    for (const id of ids) controlled.add(id);
-    copiedScheduleControls.set(Number(index.id(part)), ids);
+    for (const id of ids) used.add(id);
+    const copied = isSchedule ? copiedScheduleControls : copiedCalendarControls;
+    copied.set(Number(index.id(part)), ids);
     pieces.delete(part);
   }
   const origin = new Set(classification.foreignOrigin);
@@ -126,7 +139,8 @@ export function matchMixedPlanning(source: IfcSource, index: StepIndex, classifi
     }
   }
   const slots = new Map<number, MixedSlotRow>();
-  const proof: MixedPlanningProof = { slots, ...memberProof, copiedScheduleControls };
+  const proof: MixedPlanningProof = { slots, ...memberProof, copiedScheduleControls, copiedCalendarControls };
+  if (!source.opened || !retainsDefaultCalendarBindings(proof, source, source.opened)) return undefined;
   const comparedLists = new Set<number>();
   return {
     proof,
@@ -174,6 +188,20 @@ function addRetainedMembers(output: NonNullable<ReturnType<typeof readIndexedIfc
   return renderLine(output.id, output.type, args);
 }
 
+export function retainsDefaultCalendarBindings(proof: MixedPlanningProof, source: IfcSource, input: WriteIFCInput): boolean {
+  if (proof.copiedCalendarControls.size === 0) return true;
+  const calendarId = input.calendar.id;
+  if (!source.opened || calendarId !== source.opened.calendar.id || input.project.calendarId !== source.opened.project.calendarId) return false;
+  const remaining = new Set([...proof.copiedCalendarControls.values()].flat());
+  for (const task of input.tasks) {
+    if (task.calendarId === undefined || task.calendarId === calendarId) remaining.delete(source.stepIds[`task:${task.id}`]);
+  }
+  for (const resource of input.resources) {
+    if (resource.calendarId === undefined || resource.calendarId === calendarId) remaining.delete(source.stepIds[`res:${resource.id}`]);
+  }
+  return remaining.size === 0;
+}
+
 export function retainMixedPlanningRows(proof: MixedPlanningProof, before: WriteIFCInput, after: WriteIFCInput, plan: WriterMergeIds) {
   const changed = proof.slots.size ? changedScopes(after, before).keys : new Set<string>();
   const compared = new Set<number>();
@@ -206,7 +234,7 @@ export function preservesMixedPlanning(proof: MixedPlanningProof, index: StepInd
   if (classification.foreignMembers.length !== proof.members.size
     || classification.foreignOrigin.some(part => {
       const id = Number(index.id(part));
-      return !proof.slots.has(id) && !proof.copiedScheduleControls.has(id);
+      return !proof.slots.has(id) && !proof.copiedScheduleControls.has(id) && !proof.copiedCalendarControls.has(id);
     })) return false;
   for (const member of classification.foreignMembers) {
     const id = index.id(member), expected = proof.members.get(id);

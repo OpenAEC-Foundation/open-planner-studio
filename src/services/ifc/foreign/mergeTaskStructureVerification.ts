@@ -12,7 +12,7 @@ import { OWN_TEMPLATE_NAMES, PROP, PSET } from '../ifcPsets';
 import { applyTaskStructure, sameWriteValue, type TaskStructureEdit } from './mergeEditIntent';
 import { sameNativeLine, sameOpenedPlanning, storedProjectionIdentities, withNativeAuxiliaryGuid, withNativeStoredDefaults, withRetainedWorkPlanText } from './mergeNativeRename';
 import { reorderNativeTaskRows } from './mergeTaskReorder';
-import { copiedMixedRowIds, preservesMixedPlanning, retainMixedPlanningRows } from './mixedPlanningProof';
+import { copiedMixedRowIds, preservesMixedPlanning, retainMixedPlanningRows, retainsDefaultCalendarBindings } from './mixedPlanningProof';
 import { projectSparseTaskStructure } from './mergeTaskSparseProjection';
 import { renameSourceIndex, type RenameIndex } from './mergeTaskNameVerification';
 import { mergeProjectedIdPlan, sourceFormPlan, withStoredBaselineRowGuids, writerStepIds } from './mergeWriter';
@@ -89,6 +89,7 @@ function projectTaskStructure(source: IfcSource, cached: RenameIndex, layout: No
 export function projectOwnedInput(source: IfcSource, cached: RenameIndex, layout: NonNullable<RenameIndex['taskStructure']>,
   original: StepIndex, input: WriteIFCInput, keep: Omit<NonNullable<WriterMergeIds['reuseTaskRows']>, 'record'>,
   writtenAt: Date): OwnedProjection | undefined {
+  if (cached.mixedPlanning && !retainsDefaultCalendarBindings(cached.mixedPlanning, source, input)) return undefined;
   const basePlan = mergeProjectedIdPlan(source, original, cached, input.project.calendarId);
   const legacy = cached.legacySourceForms;
   const stored = cached.storedProjectionInput;

@@ -1504,6 +1504,11 @@ export function projectIfcTaskTime(task: Task, statusDate: string | undefined, w
   const actualFinishArg = t.actualFinish ? dt(t.actualFinish) : '$';
   const storedRemaining = source?.recordedEmptyRemaining ? '$' : t.remainingTime == null ? undefined
     : recordedDayToken('RemainingTime', t.remainingTime, isHour ? t.remainingMinutes : undefined);
+  const redundantRemaining = source?.recordedEmptyRemaining ? recordedDayMinutes?.get('RemainingTime') : undefined;
+  if (redundantRemaining && t.remainingTime != null) {
+    const derived = dayMeasureRecord(t.remainingTime, minutesPerDay);
+    if (redundantRemaining[0] === derived[0] && redundantRemaining[1] === derived[1]) dayMeasureDurations.RemainingTime = redundantRemaining;
+  }
   const remainingArg = storedRemaining ?? (isHour && t.remainingMinutes != null
     ? hourMinutes('RemainingTime', t.remainingMinutes)
     : t.remainingTime == null ? '$'

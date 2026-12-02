@@ -105,6 +105,8 @@ function patchArg(src: string, match: RegExp, k: number, value: string): string 
     ['vreemd pset-lid', readText(fixture), "#67=IFCPROPERTYSINGLEVALUE('AndereToolVeld',$,IFCLABEL('x'),$);", "'AndereToolVeld'"],
     ['Bonsai-taak in tweede werkschema', readText('tests/fixtures/ifc-foreign/bonsai-4d.ifc'),
       "#133=IFCRELASSIGNSTOCONTROL('2cbaWOfu$vzAZC2uoxJJ4t',#132,$,$,(#131),$,#129);", "'Afbouw'"],
+    ['vreemde koppeling aan de projectkalender', readText('tests/fixtures/ifc-foreign/twee-werkplannen.ifc'),
+      "#122=IFCRELASSIGNSTOCONTROL('01W06FcH7K8yj9HDhLXKRa',#103,$,$,(#104,#108),$,#98);", "'Werkweek'"],
     ...['OPS_Assignments', 'OPS_ActivityCodes'].map(set => [`vreemd lid in ${set} zonder eigen leden`,
       readText(`tests/fixtures/ifc-foreign/council/r6sol-dynamisch-${set}.ifc`),
       "#9100=IFCPROPERTYSINGLEVALUE('VendorSecretNote',$,IFCTEXT('bewaren'),$);", "'VendorSecretNote'"] as const),
@@ -435,6 +437,8 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
     ['restduur van halve dag bij urentaak op 9 uur', walled(`${OLD}/v2026.9.0-urentaak-10-villa-wassenaar.ifc`), /IFCTASKTIME\('(?:Eerste|Tweede) wijziging Time'[^\r\n]*,'P0Y0M0\.5D',(?:\$|0\.00)\);/],
     ['kalender zonder type', readText('tests/fixtures/ifc-foreign/oud-eigen-0.1-plus-model.ifc'), /IFCWORKCALENDAR\([^\r\n]*,\$\);/],
     ['dagmaatgroepen', walled(`${OLD}/v2026.9.0-17-cijfers-10-villa-wassenaar.ifc`), "'P0Y0M2.3333333333333335D'"],
+    ['dagmaatgroep bij afgeleide restduur', walled('tests/planning/fixtures/b5-lopend-oude-writer.ifc'),
+      '{"RemainingTime":[3.4,1632]}', 'resource-erbij'],
     ['oude baseline-identiteit', walled(`${OLD}/v2026.7.12-data-showcase-verbouwing-eengezinswoning.ifc`), "=IFCWORKSCHEDULE('fZpd3PzHHVE7QnlVVp6Jo9',"],
     ['oude baseline-identiteit na taak wissen', walled(`${OLD}/v2026.7.12-data-showcase-verbouwing-eengezinswoning.ifc`), "=IFCWORKSCHEDULE('fZpd3PzHHVE7QnlVVp6Jo9',", 'taak-wissen'],
     ['werkende uitzondering', walled('tests/planning/fixtures/ifc-arity-oude-writer.ifc'), "'WorkingExceptionIds',$,IFCTEXT("],
@@ -450,7 +454,7 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
     const opened = await openForeign(latin1(fixture));
     const source = opened.ifcSource!;
     const first = firstEdit
-      ? await applyEdit(plannerEdits(opened, 5).find(edit => edit.kind === firstEdit)!, cloneDomain(opened))
+      ? await applyEdit([...plannerEdits(opened, 5), ...ordinaryEdits(opened)].find(edit => edit.kind === firstEdit)!, cloneDomain(opened))
       : cloneDomain(opened);
     if (!firstEdit) leaves(first)[0].name = 'Eerste wijziging';
     const { response } = await handleIfcSaveRequest({ id: 1, job: { kind: 'merge', document: label,
