@@ -1,4 +1,5 @@
-import type { UIState, AppSlice, AppState, AppNotification, NotifyInput } from './types';
+import type { UIState, AppSlice, AppNotification, NotifyInput } from './types';
+import type { AppState } from '../appStore';
 import type { FeedbackDraft } from '@/services/feedback/feedbackDraft';
 import type { McpServerStatus } from '@/services/mcp/contracts';
 import { loadFeatureFlags, MCP_DEFAULT_PORT, peekTheme } from '@/utils/settingsStore';
