@@ -226,7 +226,7 @@ export function readIFC(
   const ifcSchemaMarkers: IfcSchemaMarkers = { confirmed: false };
   const { activityCodeTypes, customFieldDefs } = extractStructure(
     entities, entityMap, project, tasks, taskStepIdMap, libraryPoolOut, projectStartRecorded, ifcSchemaMarkers,
-    options.projectDataInSettings ?? (options.planningTaskStepIds === undefined && projectDataFromSettings(content, entities)),
+    options.projectDataInSettings ?? (options.planningTaskStepIds === undefined && projectDataFromSettings(content, entities, entityMap)),
   );
   const ifcSchemaUnconfirmed = ifcSchemaUnconfirmedOnRead(fileSchemaName, ifcSchemaMarkers);
   if (ifcSchemaUnconfirmed) project.ifcSchemaUnconfirmed = ifcSchemaUnconfirmed;
@@ -993,12 +993,25 @@ function mixedFileLiteralIds(content: string, entities: StepEntity[]): Set<strin
   return ids;
 }
 
-function projectDataFromSettings(content: string, entities: StepEntity[]): boolean {
+function projectSettingsSets(entities: StepEntity[]): StepEntity[] {
+  const project = entities.find(e => e.type === 'IFCPROJECT');
+  const sets = propertySetsNamed(entities, PSET.ProjectSettings);
+  if (!project || sets.length === 0) return [];
+  const onProject = new Set<string>();
+  for (const rel of entities) {
+    if (rel.type !== 'IFCRELDEFINESBYPROPERTIES' || !parseRefs(rel.args[4] || '').includes(project.id)) continue;
+    const set = parseRef(rel.args[5] || '');
+    if (set) onProject.add(set);
+  }
+  return sets.filter(set => onProject.has(set.id));
+}
+
+function projectDataFromSettings(content: string, entities: StepEntity[], entityMap: Map<string, StepEntity>): boolean {
   const block = [PROP.ProjectSettings.ProjectName, PROP.ProjectSettings.ProjectDescription, PROP.ProjectSettings.Author, PROP.ProjectSettings.Organization];
   const present = new Set<string>();
-  for (const set of propertySetsNamed(entities, PSET.ProjectSettings)) {
+  for (const set of projectSettingsSets(entities)) {
     for (const ref of parseRefs(set.args[4] || '')) {
-      const prop = entities.find(e => e.id === ref);
+      const prop = entityMap.get(ref);
       if (prop?.type === 'IFCPROPERTYSINGLEVALUE') present.add(stripQuotes(prop.args[0] || ''));
     }
   }
@@ -1136,7 +1149,7 @@ function extractProject(
       if (org && org.type === 'IFCORGANIZATION') company = ifcSlotText(org.args[1]);
     }
   }
-  for (const set of propertySetsNamed(entities, PSET.ProjectSettings)) {
+  for (const set of projectSettingsSets(entities)) {
     for (const ref of parseRefs(set.args[4] || '')) {
       const prop = entityMap.get(ref);
       if (prop?.type !== 'IFCPROPERTYSINGLEVALUE') continue;

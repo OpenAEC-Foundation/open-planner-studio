@@ -216,7 +216,7 @@ export interface LossCheckInput {
   readonly owner0?: number;
   readonly owner1?: number;
   readonly appReplacement?: { readonly retained: number; readonly duplicate: number; readonly org: number };
-  readonly ownHistoryKept?: ReadonlySet<number>;
+  readonly movedOffLiteralHistory?: ReadonlySet<number>;
   readonly carriedChain?: { readonly all: ReadonlySet<number>; readonly shared: ReadonlySet<number>; readonly released: ReadonlySet<number> };
   /** Meetstand: elk verschil dat na (b) in O0 overblijft (alleen voor proeven en de telling). */
   readonly collect?: (diff: LossDiff) => void;
@@ -559,6 +559,7 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
     const s = index.chunkOf(String(id));
     if (s >= 0 && isP(s) && out.get(id)?.type === index.type(s)) pair(s, id);
   }
+  for (const s of input.carriedChain?.all ?? []) if (out.get(sid(s))?.type === index.type(s)) pair(s, sid(s));
 
   // Relaties zonder vast id: per sleutel (type en relating, of pset-naam en eigenaren).
   const relKeySource = (r: number): string | undefined => {
@@ -1237,11 +1238,11 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
     const first = (index.argTokens(u) ?? []).map(t => t.trim()).find(t => !isEmpty(t) && !t.startsWith('#') && !t.startsWith('(#')) ?? '';
     diffs.push({ chunk: u, arg: -1, source: first, out: '', whole: 'ontbreekt' });
   }
-  const kept = input.ownHistoryKept;
-  const released = input.carriedChain?.released;
-  const left = diffs.filter(d => !(released?.has(d.chunk) && d.whole === 'ontbreekt')
-    && !(kept && ownerOut !== undefined && d.whole === undefined && d.outArg === 1 && kept.has(d.chunk)
-      && d.source.trim() === `#${index.id(index.refAt(d.chunk, 1))}` && d.out.trim() === `#${ownerOut}`));
+  const moved = input.movedOffLiteralHistory;
+  const emitted = input.carriedChain?.all;
+  const keptInOutput = (h: number) => emitted?.has(h) === true || (h >= 0 && cls.classes[h] !== 1);
+  const left = diffs.filter(d => !(moved && ownerOut !== undefined && d.whole === undefined && d.outArg === 1 && moved.has(d.chunk)
+    && keptInOutput(index.refAt(d.chunk, 1)) && d.source.trim() === `#${index.id(index.refAt(d.chunk, 1))}` && d.out.trim() === `#${ownerOut}`));
   const repl = input.appReplacement;
   if (repl) {
     const retainedId = `#${index.id(repl.retained)}`;

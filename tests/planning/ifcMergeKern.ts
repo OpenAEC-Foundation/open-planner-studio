@@ -21,6 +21,7 @@ import { sourceFormWhereUnchanged } from '@/services/ifc/foreign/sourceForm';
 import { StepScanError, scanStep, type StepIndex } from '@/services/ifc/foreign/stepScanner';
 import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
 import { classify } from '@/services/ifc/foreign/classify';
+import { keptRecordedHistory } from '@/services/ifc/foreign/mergeValidation';
 import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
 import type { ForeignChange } from '@/services/ifc/foreign/changeList';
 import { planningCanon } from '@/services/ifc/foreign/planningCanon';
@@ -213,8 +214,9 @@ export function mergeProblems(source: Uint8Array, out: Uint8Array, changes: read
     if (j < last) problems.push(`#${id} (${si.type(i)}) staat op een andere plek in de volgorde`);
     last = Math.max(last, j);
   }
+  const keptHistory = keptRecordedHistory(si, sc, source, oi, oc, out);
   for (let j = 0; j < oi.count; j++) {
-    if (!oi.isEntity(j) || sourceNonP.has(oi.id(j)) || oc.classes[j] === 1) continue;
+    if (!oi.isEntity(j) || sourceNonP.has(oi.id(j)) || oc.classes[j] === 1 || keptHistory.has(j)) continue;
     const back = restored.get(oi.id(j));
     if (back) {
       if (!sameBytes(back, out.subarray(oi.entityStart(j), oi.end(j)))) problems.push(`#${oi.id(j)} (${oi.type(j)}) is teruggezet, maar niet met de bytes van de wijzigingslijst`);

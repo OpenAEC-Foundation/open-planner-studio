@@ -331,6 +331,32 @@ export function differenceCounts(source: StepIndex, sourceClasses: Classificatio
   };
 }
 
+const HISTORY_CHAIN_TYPES = new Set(['IFCOWNERHISTORY', 'IFCPERSONANDORGANIZATION', 'IFCPERSON', 'IFCORGANIZATION', 'IFCAPPLICATION',
+  'IFCACTORROLE', 'IFCPOSTALADDRESS', 'IFCTELECOMADDRESS']);
+
+export function keptRecordedHistory(source: StepIndex, sourceClasses: Classification, sourceBytes: Uint8Array, index: StepIndex,
+  classification: Classification, bytes: Uint8Array): Set<number> {
+  const carried = (i: number): boolean => {
+    if (!index.isEntity(i) || classification.classes[i] === 1 || !HISTORY_CHAIN_TYPES.has(index.type(i))) return false;
+    const s = source.chunkOf(index.id(i));
+    if (s < 0 || sourceClasses.classes[s] !== 1 || source.type(s) !== index.type(i)) return false;
+    const from = source.entityStart(s);
+    return equalBytes(sourceBytes.subarray(from, source.end(s)), bytes, index.entityStart(i), index.end(i));
+  };
+  const kept = new Set<number>();
+  const stack: number[] = [];
+  for (let i = 0; i < index.count; i++) {
+    if (index.isEntity(i) && index.type(i) === 'IFCOWNERHISTORY' && index.inStart(i) === index.inEnd(i) && carried(i)) stack.push(i);
+  }
+  while (stack.length > 0) {
+    const i = stack.pop()!;
+    if (kept.has(i)) continue;
+    kept.add(i);
+    for (let k = index.outStart(i); k < index.outEnd(i); k++) if (carried(index.outTarget(k))) stack.push(index.outTarget(k));
+  }
+  return kept;
+}
+
 export function validateMergeOutput(source: StepIndex, sourceClasses: Classification, sourceBytes: Uint8Array,
   bytes: Uint8Array, options: { full?: boolean; changes?: readonly ForeignChange[]; planning?: PlanningChange } = {}): { index: StepIndex; classification: Classification; problems: string[];
   counting: 'verschil' | 'volledig' } {
@@ -344,8 +370,10 @@ export function validateMergeOutput(source: StepIndex, sourceClasses: Classifica
   }
   const preserved = preservedAll.subarray(0, preservedCount);
   const actualAll = new Int32Array(index.count), seen = new Set<string>();
+  const keptHistory = keptRecordedHistory(source, sourceClasses, sourceBytes, index, classification, bytes);
   let actualCount = 0;
   for (let i = 0; i < index.count; i++) {
+    if (keptHistory.has(i)) continue;
     const entity = index.isEntity(i), original = entity ? source.chunkOf(index.id(i)) : -1;
     if (!entity || (original >= 0 && sourceClasses.classes[original] !== 1)) actualAll[actualCount++] = i;
     else if (added.has(index.id(i))) {

@@ -705,9 +705,11 @@ al open model boven de drempel), `tests/mcp/cases-doc-file.ts` (de app) en `test
 
 De bytes-route geeft `selectPlanning` mee via de bestaande leesopties. Alleen daar kiest `extractProject` voor auteur en
 bedrijf de eigen (`IFCAPPLICATION` identifier `OPS`) owner history van `IfcProject`, daarna die van het werkplan, daarna
-de eerste owner history. Aanwezige `Author`/`Organization` in `OPS_ProjectSettings` winnen, ook bewust leeg. Die twee
-velden worden op één plek gelezen; naam/beschrijving blijven hun bestaande pset-regel houden. Met de flag uit blijft
-de eerste owner history leidend, ook als die van een ander programma is (Trias 13 november 2026, knownbug 1022).
+de eerste owner history. Aanwezige `Author`/`Organization` in een `OPS_ProjectSettings` die via
+`IfcRelDefinesByProperties` aan het (eerste) `IfcProject` hangt winnen, ook bewust leeg, met de flag aan en uit
+(`projectSettingsSets`); zo'n set aan een taak of ander object telt niet mee. Die twee velden worden op één plek gelezen;
+naam/beschrijving blijven hun bestaande pset-regel houden. Zonder zo'n set blijft met de flag uit de eerste owner history
+leidend, ook als die van een ander programma is (Trias 13 november 2026, knownbug 1022).
 `check-ifc-foreign-preserve.ts` bewaakt twee echte Projectgegevens-bewerkingen in acht bronnen met bytegelijke C-keten;
 `check-ifc-foreign-pariteit.ts` bewaakt naast de 47-referentie ook een vreemde eerste eigenaar met main-verwachting.
 

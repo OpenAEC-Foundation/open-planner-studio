@@ -444,17 +444,17 @@ async function main(): Promise<void> {
       const error = (JSON.parse(answer.body ?? '{}') as { error?: { code?: string; details?: Record<string, unknown> } }).error;
       return `${error?.code}:${JSON.stringify(error?.details ?? {})}`;
     };
-    const attempt = async (run: () => unknown): Promise<{ text: string } | { error: string }> => {
+    const attempt = async <T>(run: () => T | Promise<T>): Promise<{ value: T } | { error: string }> => {
       try {
-        return { text: String(await run()) };
+        return { value: await run() };
       } catch (e) {
         if (!(e instanceof PlannerCoreError)) throw e;
         return { error: `${e.code}:${JSON.stringify({ ...e.details })}` };
       }
     };
-    const sameAs = (main: Answer | undefined, got: { text: string } | { error: string }, kind: 'summary' | 'ifc', body: Buffer) =>
+    const sameAs = (main: Answer | undefined, got: { value: string } | { error: string }, kind: 'summary' | 'ifc', body: Buffer) =>
       main !== undefined && (main.status === 200
-        ? 'text' in got && answerDigest(got.text, kind, 200, body) === main.sha256
+        ? 'value' in got && answerDigest(got.value, kind, 200, body) === main.sha256
         : 'error' in got && got.error === errorOf(main));
     let cases = 0;
     for (const { label, body } of corpusCases()) {
@@ -462,12 +462,12 @@ async function main(): Promise<void> {
       ok(`21 ${label}: staat in main-reference.json`, main !== undefined);
       if (!main) continue;
       cases++;
-      const opened = await attempt(async () => openIfc(body.toString('utf8')));
-      const doc = 'text' in opened ? await openIfc(body.toString('utf8')) : undefined;
-      const summary = doc ? await attempt(() => JSON.stringify(doc.schedule())) : opened;
+      const opened = await attempt(() => openIfc(body.toString('utf8')));
+      const doc = 'value' in opened ? opened.value : undefined;
+      const summary = 'value' in opened ? await attempt(() => JSON.stringify(opened.value.schedule())) : opened;
       ok(`21 ${label}: de samenvatting is die van main ${reference.main.slice(0, 9)}`, sameAs(main.summary, summary, 'summary', body),
-        'error' in summary ? summary.error : summary.text.slice(0, 300));
-      const written = doc && 'text' in summary ? await attempt(() => doc.toIfc()) : summary;
+        'error' in summary ? summary.error : summary.value.slice(0, 300));
+      const written = doc && 'value' in summary ? await attempt(async () => String(await doc.toIfc())) : summary;
       ok(`21 ${label}: toIfc() geeft wat main ${reference.main.slice(0, 9)} geeft`, sameAs(main.ifc, written, 'ifc', body),
         'error' in written ? written.error : 'geschreven');
     }
