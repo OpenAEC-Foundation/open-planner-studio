@@ -27,7 +27,7 @@ import { generateId } from '@/utils/id';
 import { formatInstant, localTodayIso } from '@/utils/dateUtils';
 import { ifcGuid, ifcGuid128, ifcObjectSeed } from './ifcWriter';
 import { IfcParseError } from './ifcErrors';
-import { scanStep, StepScanError } from './foreign/stepScanner';
+import { scanStep, STEP_AMBIGUOUS_TEXT_BOUNDARIES, StepScanError } from './foreign/stepScanner';
 import { decodeStepText } from './stepText';
 import { IFC_BUILDING_MODEL_TYPES } from './ifcBuildingModelTypes';
 import { indexOfStepDataSection, startsWithStepHeader, STEP_HEADER } from './stepDataSection';
@@ -906,7 +906,7 @@ function scanEntityQuoteOverrides(content: string): Pick<IfcReadOptions,
     return { literalStepIds, literalStepQuotes: index.literalQuotes, literalStepQuoteOverrides: overrides };
   } catch (error) {
     if (!(error instanceof StepScanError)) throw error;
-    if (error.reason === 'onduidelijke-tekstgrenzen') throw new IfcParseError(error.reason, error.message);
+    if (error.reason === STEP_AMBIGUOUS_TEXT_BOUNDARIES) throw new IfcParseError(error.reason, error.message);
     return undefined;
   }
 }

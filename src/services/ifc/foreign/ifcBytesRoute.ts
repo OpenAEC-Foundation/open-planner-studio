@@ -24,7 +24,7 @@ import { readerBytes, readerOptions, type ForeignScanResult, type ForeignScanOut
 import { runForeignScan, type ForeignScanRunOptions } from './foreignScanRunner';
 import { elementLinksByTask } from './elementLinks';
 import type { IfcSource } from './ifcSource';
-import type { StepScanReason } from './stepScanner';
+import { STEP_AMBIGUOUS_TEXT_BOUNDARIES, type StepScanReason } from './stepScanner';
 import { unusedKeysFromRead } from './unusedKeys';
 
 /** Grootste bron voor de bytes-route: 300 MiB. De meting van fase 0 (vraag 4) liep tot 300 MB zonder harde grens;
@@ -75,7 +75,7 @@ async function currentRoute(
   bytes: Uint8Array, labels: ImportLabels, opts: IfcBytesRouteOptions, fallback: IfcBytesFallback,
   knownScan?: ForeignScanOutcome,
 ): Promise<IfcBytesRead> {
-  if (fallback.kind === 'scanner' && fallback.reason === 'onduidelijke-tekstgrenzen') throw new IfcForeignOpenError(fallback);
+  if (fallback.kind === 'scanner' && fallback.reason === STEP_AMBIGUOUS_TEXT_BOUNDARIES) throw new IfcForeignOpenError(fallback);
   const text = new TextDecoder('utf-8').decode(bytes);
   const quoteOptions = knownScan?.ok ? readerOptions(knownScan) : undefined;
   const result = await readIFCWithXerReconstruction(text, labels, {

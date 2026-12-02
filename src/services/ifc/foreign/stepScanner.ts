@@ -509,12 +509,14 @@ export function stripComments(text: string, literalQuotes = false): string {
   return out + text.slice(from);
 }
 
+export const STEP_AMBIGUOUS_TEXT_BOUNDARIES = 'onduidelijke-tekstgrenzen';
+
 export type StepScanReason =
   | 'geen-kop'
   | 'geen-einde'
   | 'tekst-zonder-einde'
   | 'commentaar-zonder-einde'
-  | 'onduidelijke-tekstgrenzen'
+  | typeof STEP_AMBIGUOUS_TEXT_BOUNDARIES
   | 'statement-zonder-puntkomma'
   | 'sectievolgorde'
   | 'onbekend-statement'
@@ -602,7 +604,7 @@ function resolveEntityQuotes(index: StepIndex, candidates: QuoteCandidates, file
     if (!candidates.ambiguous.has(at)) continue;
     const dialect = index.authoringDialect(chunk, fileDialect);
     if (dialect === undefined) {
-      throw new StepScanError('onduidelijke-tekstgrenzen', 'De tekstgrenzen van een IFC-entiteit zijn niet eenduidig.', at);
+      throw new StepScanError(STEP_AMBIGUOUS_TEXT_BOUNDARIES, 'De tekstgrenzen van een IFC-entiteit zijn niet eenduidig.', at);
     }
     resolved.set(at, dialect);
   }
@@ -635,14 +637,14 @@ export function scanStep(bytes: Uint8Array): StepIndex {
       result = scanStepWithQuotes(bytes, index.literalQuotes, finalCandidates);
     } catch (error) {
       if (!(error instanceof StepScanError)) throw error;
-      throw new StepScanError('onduidelijke-tekstgrenzen', 'De tekstgrenzen van een IFC-entiteit zijn niet eenduidig.', error.at);
+      throw new StepScanError(STEP_AMBIGUOUS_TEXT_BOUNDARIES, 'De tekstgrenzen van een IFC-entiteit zijn niet eenduidig.', error.at);
     }
     const checked = resolveEntityQuotes(result, finalCandidates, result.fileDialect());
     for (let chunk = 0; chunk < result.count; chunk++) {
       const at = result.entityStart(chunk);
       const chosen = checked.get(at);
       if (chosen !== undefined && chosen !== result.entityLiteralQuotes(chunk)) {
-        throw new StepScanError('onduidelijke-tekstgrenzen', 'De tekstgrenzen van een IFC-entiteit zijn niet eenduidig.', at);
+        throw new StepScanError(STEP_AMBIGUOUS_TEXT_BOUNDARIES, 'De tekstgrenzen van een IFC-entiteit zijn niet eenduidig.', at);
       }
     }
     return result;
