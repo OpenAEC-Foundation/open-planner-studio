@@ -38,7 +38,7 @@
  *
  * Voorbereiding 1c: alleen tests gebruiken deze ingang. De opslagblokkade blijft dicht tot PR 11.
  */
-import { ifcGuid, ifcGuid128, ifcObjectSeed, writeIFCWithChoices, writeIfcMergeLines, type SourceTaskTime, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
+import { ifcGuid, ifcObjectSeed, writeIFCWithChoices, writeIfcMergeLines, type SourceTaskTime, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
 import { ACTIVITY_CODE_ID_SUFFIX, OPS_APP_VERSION, PSET, ifcStr } from '../ifcPsets';
 import { decodeStepText } from '../stepText';
 import { workCalendarSlots } from '../ifcWorkControlSlots';
@@ -1481,18 +1481,8 @@ function unchangedPlanningNumberProblem(input: WriteIFCInput, opened: WriteIFCIn
   wanted: WriteIFCInput, shown: WriteIFCInput): string | undefined {
   // Alleen de objectidentiteit en haar verwijzingen; geen getal wordt genormaliseerd.
   const view = (value: WriteIFCInput) => {
-    const normalized = planningIdentityInput(value);
-    const guids = normalized.sequences.map(sequence => {
-      const key = ifcObjectSeed('seq', sequence.id);
-      return normalized.ifcGlobalIds?.[key] ?? ifcGuid128(key);
-    });
-    const seen = new Set<string>(), shared = new Set<string>();
-    for (const guid of guids) {
-      if (seen.has(guid)) shared.add(guid);
-      seen.add(guid);
-    }
-    return { ...normalized, resourceCalendars: (normalized.resourceCalendars ?? []).filter(c => c.id !== normalized.project.calendarId),
-      sequences: normalized.sequences.map((sequence, i) => shared.has(guids[i]) ? sequence : { ...sequence, id: `seq-ifc-${guids[i]}` }) };
+    const normalized = planningIdentityInput(value, 'number-check');
+    return { ...normalized, resourceCalendars: (normalized.resourceCalendars ?? []).filter(c => c.id !== normalized.project.calendarId) };
   };
   [input, opened, wanted, shown] = [input, opened, wanted, shown].map(view);
   const field = (value: unknown, key: string): unknown => value !== null && typeof value === 'object'
