@@ -5086,7 +5086,11 @@ en noem het in je rapport of PR-tekst.
       `src/types/` en `src/services/importTypes.ts` bevatten geen `Map`, `Set`, `Date` of bytes; of zulke waarden in een
       echt document kunnen voorkomen, is niet nagegaan. De aanname stond als commentaar bij `deepClone`. — S
 
-2511. **Een herstelde kopie van een document met een gebouwmodel kan het bestand van het origineel overschrijven.**
+2511. **Een oud herstelmanifest kan een variant van een gebouwmodel het opslagdoel van het origineel geven.**
+      Sinds de reparatie van #1302 bewaart een nieuwe herstelronde de gedeelde handle van een variant als
+      `sourceHandle`. Die staat alleen in het bronkenmerk van de variant en Ctrl+S downloadt een kopie. Hieronder staat
+      de route voor manifesten die vóór die reparatie zijn geschreven. Daarin heeft `handle` bij een origineel en
+      zijn variant dezelfde vorm. De oude leesregel herstelt daarmee ook de opslagdoelen van originele documenten.
       Met de flag `ifcForeignContent` aan krijgt de kopie van `duplicateDocument` (`src/state/slices/documentSlice.ts`)
       geen opslagdoel, maar wel hetzelfde bronkenmerk `foreignSourceMark` als het origineel, met de browserhandle van
       het bronbestand erin. `recoveryIfcSourceFields` (`src/services/recovery/recoveryIfcSource.ts`) neemt in de
