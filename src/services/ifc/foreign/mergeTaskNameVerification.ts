@@ -12,6 +12,7 @@ import { taskRenameIntent, type TaskRename } from './mergeEditIntent';
 import { preservesTaskNameRanges, stepSlotRewrite, writeTaskNameRanges, type StepByteRewrite, type StepSlotRewrite } from './mergeTaskNameSlots';
 import { referenceTargetCheck } from './mergeValidation';
 import { isKnownRootType, StepIndex, stepIndexData, type StepIndexData } from './stepScanner';
+import { restampCopiedPlanning } from './ownedPlanningStamp';
 
 const decode = new TextDecoder('utf-8', { fatal: true });
 
@@ -292,6 +293,13 @@ async function checkedStepRewrites(source: IfcSource, index: StepIndex, classifi
   const unchangedBefore = Math.min(cached?.taskStructure?.first ?? 0, pieces[0]?.chunk ?? index.count);
   for (let i = unchangedBefore; i < index.count; i++) chunkStarts[i] = offset(index.start(i));
   chunkStarts[index.count] = bytes.length;
+  const layout = cached?.taskStructure;
+  if (layout?.independentPrefix && layout.lineOffset === undefined) {
+    const start = index.entityStart(layout.first), end = index.end(layout.foreignAt - 1);
+    if (pieces.every(piece => piece.start >= start && piece.end <= end)) {
+      await restampCopiedPlanning(source.bytes, bytes, { start, end: offset(end), tail: chunkStarts[index.count - 1] });
+    }
+  }
   const sha256 = await precomputeSha256(bytes);
   const prepared: PreparedIfcWrite = {
     bytes, sha256, literalCalendarIds,

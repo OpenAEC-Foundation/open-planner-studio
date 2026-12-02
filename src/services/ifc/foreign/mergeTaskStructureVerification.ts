@@ -1,4 +1,5 @@
 import { precomputeSha256 } from '@/services/xerSourceArchive';
+import { restampCopiedPlanning } from './ownedPlanningStamp';
 import { writeIfcProjection, type ifcTaskSpan, type IfcTaskProperties, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
 import { WORK_CONTROL_SLOT } from '../ifcWorkControlSlots';
 import type { IfcSource, PreparedIfcWrite } from './ifcSource';
@@ -307,6 +308,11 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
   const chunkStarts = new Uint32Array(index.count + 1);
   chunkStarts.set(preparedIndex.data.start);
   chunkStarts[index.count] = bytes.length;
+  if (layout.independentPrefix && layout.lineOffset === undefined && foreignAt > layout.first) {
+    await restampCopiedPlanning(source.bytes, bytes, {
+      start: index.entityStart(layout.first), end: index.end(foreignAt - 1), tail: index.start(index.count - 1),
+    });
+  }
   const sha256 = await precomputeSha256(bytes);
   const next: IfcSource = {
     ...source, bytes, sha256, classes, stepIds, opened: input, chunkIds: preparedIndex.data.idNum,

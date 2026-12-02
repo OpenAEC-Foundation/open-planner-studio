@@ -17,9 +17,13 @@ interface OwnedBlock {
   readonly tail: number;
 }
 
+type StampDigests = readonly [owned: string, prefix: string, suffix: string, footer: string];
+const checkedStamps = new WeakMap<Uint8Array, { readonly block: OwnedBlock; readonly digests: StampDigests; readonly text: string }>();
+
 function footer(bytes: Uint8Array, from: number) {
   if (bytes.length - from > 1024) return undefined;
   const text = decode.decode(bytes.subarray(from));
+  if (text.length !== bytes.length - from) return undefined;
   const last = terminal.exec(text);
   if (!last || !/^[\t\r\n ]*ENDSEC;[\t\r\n ]/i.test(text)) return undefined;
   const before = text.slice(0, last.index);
@@ -29,7 +33,7 @@ function footer(bytes: Uint8Array, from: number) {
   return { offset, terminal: from + last.index, claim };
 }
 
-async function blockDigests(bytes: Uint8Array, block: OwnedBlock, mark: NonNullable<ReturnType<typeof footer>>) {
+async function blockDigests(bytes: Uint8Array, block: OwnedBlock, mark: NonNullable<ReturnType<typeof footer>>): Promise<StampDigests> {
   const tail = new Uint8Array(mark.offset - block.tail + bytes.length - mark.terminal);
   tail.set(bytes.subarray(block.tail, mark.offset));
   tail.set(bytes.subarray(mark.terminal), mark.offset - block.tail);
@@ -52,7 +56,22 @@ export async function matchesOwnedPlanningStamp(bytes: Uint8Array, block: OwnedB
   const mark = footer(bytes, block.tail);
   if (!mark?.claim || mark.claim[1] !== VERSION) return false;
   const digests = await blockDigests(bytes, block, mark);
-  return digests.every((digest, ordinal) => mark.claim![ordinal + 2] === digest);
+  if (!digests.every((digest, ordinal) => mark.claim![ordinal + 2] === digest)) return false;
+  checkedStamps.set(bytes, { block, digests, text: mark.claim[0] });
+  return true;
+}
+
+export async function restampCopiedPlanning(source: Uint8Array, candidate: Uint8Array, block: OwnedBlock): Promise<void> {
+  const cached = checkedStamps.get(source);
+  if (!cached || block.start !== cached.block.start || block.end <= block.start || block.end > block.tail
+    || candidate.length - block.end !== source.length - cached.block.end
+    || candidate.length - block.tail !== source.length - cached.block.tail) return;
+  const mark = footer(candidate, block.tail);
+  if (mark?.claim?.[0] !== cached.text) return;
+  const owned = await precomputeSha256(candidate.subarray(block.start, block.end));
+  const text = cached.text.replace(cached.digests[0], owned);
+  candidate.set(encode.encode(text), mark.offset);
+  checkedStamps.set(candidate, { block, digests: [owned, cached.digests[1], cached.digests[2], cached.digests[3]], text });
 }
 
 export async function stampVerifiedPlanning(written: { prepared: PreparedIfcWrite; index: RenameIndex }): Promise<typeof written> {
@@ -61,17 +80,23 @@ export async function stampVerifiedPlanning(written: { prepared: PreparedIfcWrit
   const layout = index.taskStructure;
   if (!layout?.independentPrefix || layout.lineOffset !== undefined || index.data.danglingRefCount) return written;
   const block = { start: index.data.entStart[layout.first], end: index.data.end[layout.foreignAt - 1], tail: index.data.start[index.data.start.length - 1] };
+  const cached = checkedStamps.get(prepared.bytes);
+  if (cached?.block.start === block.start && cached.block.end === block.end && cached.block.tail === block.tail) return written;
   const mark = footer(prepared.bytes, block.tail);
   if (!mark) return written;
   const digests = await blockDigests(prepared.bytes, block, mark);
   const text = `/*${TAG} ${VERSION} ${digests.join(' ')}*/${source.lineEnding}`;
-  if (text === mark.claim?.[0]) return written;
+  if (text === mark.claim?.[0]) {
+    checkedStamps.set(prepared.bytes, { block, digests, text });
+    return written;
+  }
   const token = encode.encode(text);
   const old = prepared.bytes;
   const bytes = new Uint8Array(mark.offset + token.length + old.length - mark.terminal);
   bytes.set(old.subarray(0, mark.offset));
   bytes.set(token, mark.offset);
   bytes.set(old.subarray(mark.terminal), mark.offset + token.length);
+  checkedStamps.set(bytes, { block, digests, text });
   const sha256 = await precomputeSha256(bytes);
   const chunkStarts = source.chunkStarts.slice();
   chunkStarts[chunkStarts.length - 1] = bytes.length;

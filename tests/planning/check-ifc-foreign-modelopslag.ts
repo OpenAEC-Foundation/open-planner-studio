@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { checkVoltooid } from './checkKit';
 import { installDeterminism } from './ifcPariteitKern';
@@ -112,6 +113,35 @@ async function checkOpeningProof(file: Uint8Array, viaStamp: boolean) {
     assert.match(new TextDecoder().decode(saved), proofLine);
     const back = await readIfcBytes(saved);
     assert.equal(back.tasks.find(value => value.id === task.id)?.name, task.name + ' aangepast');
+
+    const lastSource = result.prepared!.source;
+    state.moveTask(task.id, task.parentId, 3);
+    const moved = buildWriteIFCInput(store.getState(), 'merge');
+    const subtle = globalThis.crypto.subtle;
+    const digest = subtle.digest;
+    const hashedLengths: number[] = [];
+    subtle.digest = function (algorithm, bytes) {
+      hashedLengths.push(bytes.byteLength);
+      return digest.call(this, algorithm, bytes);
+    };
+    const next = await (async () => {
+      try {
+        return (await worker.compute({ kind: 'merge', input: moved, source: lastSource, checkRename: true }, undefined, state.activeDocumentId)).prepared;
+      } finally { subtle.digest = digest; }
+    })();
+    assert.ok(next && next.source.renameProof?.checked === 'task-structure');
+    assert.equal(hashedLengths.filter(length => length === next.bytes.length).length, 1, 'De uiteindelijke plaatsingsbytes worden één keer gehasht.');
+    assert.ok(!hashedLengths.includes(Buffer.byteLength(prefix)), 'De bewezen modelprefix hoeft niet opnieuw te worden gehasht.');
+    assert.equal(next.sha256, createHash('sha256').update(next.bytes).digest('hex'));
+    const beforeStamp = proofLine.exec(new TextDecoder().decode(saved));
+    const afterStamp = proofLine.exec(new TextDecoder().decode(next.bytes));
+    assert.ok(beforeStamp && afterStamp);
+    assert.notEqual(afterStamp[2], beforeStamp[2]);
+    assert.equal(afterStamp[3], beforeStamp[3]);
+    const { scan } = tellendeOpeningsscan(next.source);
+    const start = scan.index.entityStart(scan.classification.classes.indexOf(1));
+    const end = scan.index.end(scan.classification.classes.lastIndexOf(1));
+    assert.equal(afterStamp[2], createHash('sha256').update(next.bytes.subarray(start, end)).digest('hex'));
   } finally { worker.dispose(); }
 }
 
