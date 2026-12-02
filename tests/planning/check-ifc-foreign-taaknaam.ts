@@ -8,6 +8,7 @@ import { checkVoltooid } from './checkKit';
 import { InProcessWorker } from './inProcessSaveWorker';
 import { installNodeFileIpc } from './nodeFileIpc';
 import { taskColumnId } from '@/engine/taskGrid/fieldIds';
+import type { IfcSaveWorkerRequest } from '@/services/ifc/saveWorker/ifcSaveProtocol';
 
 const RealDate = Date;
 const reseed = installDeterminism();
@@ -259,28 +260,25 @@ try {
   console.log('OK de eerste Ctrl+S na openen schrijft met de O0-deelcontrole en levert exact de volledig bewaakte bytes');
 
   const waiting = new InProcessWorker('manual');
+  const guardedWorker = new InProcessWorker();
   let created = 0;
-  const early = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => created++ === 0 ? waiting : new InProcessWorker() });
+  const early = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => created++ === 0 ? waiting : guardedWorker });
   try {
+    assert.ok(coldSource.buildingModel);
     const pending = early.prepareRename!(coldDocument, coldSource);
     await Promise.resolve();
     assert.equal(waiting.requests.length, 1);
+    const opening = waiting.requests[0] as IfcSaveWorkerRequest;
+    assert.ok('prepareRename' in opening && !opening.prepareRename.onlyWritten);
     const saving = early.compute({ kind: 'merge', checkRename: true, source: coldSource, input: coldInput }, undefined, coldDocument);
-    await Promise.resolve();
-    assert.equal(waiting.terminated, false, 'Ctrl+S behoudt de lopende voorbereiding van deze bron.');
-    assert.equal(waiting.requests.length, 1);
-    waiting.start();
-    await waiting.answer(0);
-    assert.equal(await pending, true);
-    await new Promise(resolve => setTimeout(resolve, 0));
-    assert.equal(waiting.requests.length, 2);
-    assert.ok('rename' in waiting.requests[1]);
-    await waiting.answer(1);
+    assert.equal(waiting.terminated, true, 'Ctrl+S onderbreekt de volledige voorbereiding van het gebouwmodel.');
+    assert.equal(await pending, false);
     const result = await saving;
-    assert.equal(result.prepared?.source.renameProof?.checked, 'rename');
+    assert.ok(guardedWorker.requests.some(request => 'job' in request && request.job.kind === 'merge'));
+    assert.equal(result.prepared?.source.renameProof?.checked, 'full');
     assert.deepEqual(result.prepared?.bytes, firstOracle.bytes);
   } finally { early.dispose(); }
-  console.log('OK een opslag tijdens O0 wacht op het bronbewijs en gebruikt daarna de deelcontrole');
+  console.log('OK een hernoeming tijdens volledige O0 wacht niet en schrijft exact de bewaakte uitvoer');
   const unrelated = new InProcessWorker('manual');
   let unrelatedStarts = 0;
   const fallbackWorker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () =>

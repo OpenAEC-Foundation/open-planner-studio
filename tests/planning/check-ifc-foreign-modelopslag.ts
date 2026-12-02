@@ -72,21 +72,40 @@ const changeProof = (file: Uint8Array, replace: (whole: string, version: string,
 };
 
 async function checkOpeningProof(file: Uint8Array, viaStamp: boolean) {
-  const port = new InProcessWorker();
+  let submitStampCheck: (() => void) | undefined;
+  class PausedStampCheck extends InProcessWorker {
+    override postMessage(message: unknown, options?: StructuredSerializeOptions | Transferable[]) {
+      const request = message as IfcSaveWorkerRequest;
+      if (viaStamp && 'prepareRename' in request && request.prepareRename.onlyWritten) {
+        submitStampCheck = () => super.postMessage(message, options);
+      } else super.postMessage(message, options);
+    }
+  }
+  const port = new PausedStampCheck();
   const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => port });
   try {
     const { store } = createAppStoreContext({ ifcSaveCompute: worker.compute, scanIfcForSave: worker.scanIfcForSave });
     store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
     await store.getState().openOpenedFile({ name: 'model-na-opslag.ifc', content: '', bytes: file, ref: null });
     const state = store.getState(), source = state.ifcSource!;
-    assert.ok(await worker.prepareRename!(state.activeDocumentId, source));
-    const cached = port.mirrors.get(state.activeDocumentId)?.rename;
-    assert.equal(cached?.fromOpen, !viaStamp, viaStamp ? 'Geldige stempel bewijst de gelezen bytes' : 'Oude of gewijzigde stempel vereist de volledige heropening');
-    if (!viaStamp) return;
+    const ready = worker.prepareRename!(state.activeDocumentId, source);
+    if (!viaStamp) {
+      assert.ok(await ready);
+      assert.equal(port.mirrors.get(state.activeDocumentId)?.rename?.fromOpen, true, 'Oude of gewijzigde stempel vereist de volledige heropening');
+      return;
+    }
+    await Promise.resolve();
+    assert.ok(submitStampCheck);
     const task = state.tasks.find(value => value.id === 'bm-leaf-0')!;
     state.updateTask(task.id, { name: task.name + ' aangepast' });
     const input = buildWriteIFCInput(store.getState(), 'merge');
-    const result = await worker.compute({ kind: 'merge', input, source, checkRename: true }, undefined, state.activeDocumentId);
+    const saving = worker.compute({ kind: 'merge', input, source, checkRename: true }, undefined, state.activeDocumentId);
+    assert.equal(port.terminated, false, 'Opslag houdt het korte stempelonderzoek in stand');
+    assert.ok(port.requests.every(request => !('job' in request) && !('rename' in request)));
+    submitStampCheck();
+    assert.ok(await ready);
+    assert.equal(port.mirrors.get(state.activeDocumentId)?.rename?.fromOpen, false, 'Geldige stempel bewijst de gelezen bytes');
+    const result = await saving;
     assert.equal(result.prepared?.source.renameProof?.checked, 'rename', 'De eerste bewerking na heropenen gebruikt het bronbewijs');
     const saved = result.prepared!.bytes;
     assert.equal(new TextDecoder().decode(saved.subarray(0, Buffer.byteLength(prefix))), prefix);
