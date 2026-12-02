@@ -1070,6 +1070,27 @@ async function main(): Promise<void> {
     eq('#1474 De geannuleerde kiezer blokkeert de lopende refresh niet',
       [result.refreshed, current().sourceVersion], [1, '2027-02-03T09:00:00.000Z']);
 
+    let readStarted!: () => void;
+    let releaseRead!: () => void;
+    const readWaiting = new Promise<void>(resolve => { readStarted = resolve; });
+    const readBlocked = new Promise<void>(resolve => { releaseRead = resolve; });
+    const readSaved = S().readExternalProjectSources;
+    store.setState({ readExternalProjectSources: async (...args) => {
+      const sources = await readSaved(...args);
+      readStarted();
+      await readBlocked;
+      return sources;
+    } });
+    const superseded = S().refreshAllExternalAnchors();
+    await readWaiting;
+    g.window.showOpenFilePicker = async () => [newHandle];
+    await S().refreshExternalAnchorsFromChosenFiles();
+    releaseRead();
+    const supersededResult = await superseded;
+    eq('Ronde 2: de batch heeft een bron gelezen, maar publiceert na een nieuwere lezing niets',
+      [supersededResult.sources, supersededResult.unread, supersededResult.readProjectIds, current().sourceVersion],
+      [1, 0, [], secondDate]);
+
     const firstDocument = S().activeDocumentId;
     let anotherEntered = () => {};
     let releaseAnother = () => {};

@@ -354,7 +354,7 @@ test('bronbestand kiezen in de browser: koppelen zonder pad, balk bij een nieuwe
   await holdPickerRead();
   await chooseSources.click();
   await expect.poll(pickerReading).toBe(true);
-  await page.evaluate(() => {
+  const holdBatchRead = () => page.evaluate(() => {
     const getAll = IDBObjectStore.prototype.getAll;
     IDBObjectStore.prototype.getAll = function (this: IDBObjectStore, ...args: Parameters<typeof getAll>) {
       const request = getAll.apply(this, args);
@@ -369,20 +369,48 @@ test('bronbestand kiezen in de browser: koppelen zonder pad, balk bij een nieuwe
       return request;
     };
   });
+  await holdBatchRead();
   await refreshAll.click();
   await expect.poll(() => page.evaluate(() => 'resumeExternalBatchRead' in window)).toBe(true);
   await resumePickerRead();
   await expect.poll(remembered).toBe(true);
   await expect(status).toContainText('1 anchor(s) refreshed');
   await expect(chooseSources).toHaveCount(0);
-  await page.evaluate(() => {
+  const resumeBatchRead = () => page.evaluate(() => {
     const resume = (window as Window & { resumeExternalBatchRead?: () => void }).resumeExternalBatchRead;
     if (!resume) throw new Error('De lopende bronlezing kan niet worden hervat.');
+    delete (window as Window & { resumeExternalBatchRead?: () => void }).resumeExternalBatchRead;
     resume();
   });
+  await resumeBatchRead();
   await expect(status).toContainText('0 anchor(s) refreshed');
   await expect.soft(status).toContainText('1 source not read.', { timeout: 1_000 });
   await expect.soft(chooseSources).toHaveCount(0, { timeout: 1_000 });
+  await forgetSources();
+  await makeOld();
+  await refreshAll.click();
+  await expect(status).toContainText('2 sources not read.');
+  await page.evaluate((id) => {
+    const s = window.__OPS__!.store.getState();
+    const task = s.tasks.find(candidate => candidate.id === id)!;
+    const link = task.externalLinks![0];
+    s.updateTask(id, { externalLinks: [link, {
+      ...link, id: 'another-project-link', sourceRef: { ...link.sourceRef, projectId: 'another-project' },
+    }] });
+  }, ownTaskId);
+  await holdBatchRead();
+  await refreshAll.click();
+  await expect.poll(() => page.evaluate(() => 'resumeExternalBatchRead' in window)).toBe(true);
+  await holdPickerRead();
+  await chooseSources.click();
+  await expect.poll(pickerReading).toBe(true);
+  await resumePickerRead();
+  await expect.poll(remembered).toBe(true);
+  await expect(status).toContainText('1 anchor(s) refreshed');
+  await expect(chooseSources).toHaveCount(0);
+  await resumeBatchRead();
+  await expect.soft(status).toContainText('2 sources not read.', { timeout: 1_000 });
+  await expect.soft(chooseSources).toHaveCount(1, { timeout: 1_000 });
 });
 
 // Stap 1.9 (§6.1–6.3 in `docs/relaties-tussen-projecten.md`): een bron in dezelfde map op de site. Een eigen blok:

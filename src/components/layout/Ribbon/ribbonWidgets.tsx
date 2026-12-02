@@ -340,16 +340,17 @@ function DocumentRelationDropdown({ documentId }: { documentId: string }) {
     unreadProjectIds: string[];
     otherUnread: number;
   }>({ result: null, unreadProjectIds: [], otherUnread: 0 });
-  const refreshOrder = useRef({ sequence: 0, reported: 0, lastProjectRead: new Map<string, number>() });
+  const refreshOrder = useRef({ sequence: 0, reported: 0, reportedBatch: 0, lastProjectRead: new Map<string, number>() });
   const reportRefresh = (order: number, result: RelationRefreshResult) => {
     if (!result || useAppStore.getState().activeDocumentId !== documentId) return;
     const refresh = refreshOrder.current;
     const replacesReport = order >= refresh.reported;
-    if (!replacesReport && result.readProjectIds.length === 0) return;
+    const batch = 'unread' in result && order >= refresh.reportedBatch ? result : null;
+    if (!replacesReport && !batch && result.readProjectIds.length === 0) return;
     if (replacesReport) refresh.reported = order;
+    if (batch) refresh.reportedBatch = order;
     const completed = ++refresh.sequence;
     for (const id of result.readProjectIds) refresh.lastProjectRead.set(id, completed);
-    const batch = replacesReport && 'unread' in result ? result : null;
     const batchUnread = batch?.unreadProjectIds.filter(id => (refresh.lastProjectRead.get(id) ?? 0) < order);
     setRefreshReport(current => ({
       result: replacesReport ? result : current.result,

@@ -150,7 +150,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
   let nextEvent = 0;
   const publishedRefreshes = new Map<string, number>();
   const publishedLinks = new Map<string, number>();
-  const updateObservations = new WeakMap<ExternalSourceUpdate, number>();
+  const updateObservations = new WeakMap<ExternalSourceUpdate, { order: number; openSource?: ExternalSourceDoc }>();
   let sourceCheckRunning = false;
   let sourceCheckAgain = false;
 
@@ -232,7 +232,12 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
         }
         dropSourceUpdates(documentId, new Set(published.keys()), update => {
           const current = published.get(update.key)!;
-          return update.version !== current.version && (updateObservations.get(update) ?? 0) > current.observed;
+          const observation = updateObservations.get(update);
+          if (!observation || observation.order <= current.observed) return false;
+          if (!observation.openSource) return update.version !== current.version;
+          const tasks = get().tasks;
+          const proposed = refreshExternalAnchors(tasks, observation.openSource, externalSourceScopeOf(update.locator));
+          return externalAnchorChanges(tasks, proposed.tasks).length > 0;
         });
       },
     };
@@ -320,9 +325,9 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
     const stale = (key: string) => sourceGeneration(documentId, key) !== generations.get(key);
     let discarded = false;
     const found = new Map<string, ExternalSourceUpdate>();
-    const record = (update: ExternalSourceUpdate, observation: number) => {
+    const record = (update: ExternalSourceUpdate, order: number, openSource?: ExternalSourceDoc) => {
       found.set(update.key, update);
-      updateObservations.set(update, observation);
+      updateObservations.set(update, { order, openSource });
     };
     const settled = new Set<string>();
     for (const [key, { locator, versions }] of sources) {
@@ -343,7 +348,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
         record({
           documentId, key, locator, fileName: openSourceName(locator, open.payload), version: fingerprint,
           proposal: fingerprint, openDocumentId: open.id, changedLinks: changes.length,
-        }, observed);
+        }, observed, src);
         continue;
       }
       const siteVersion = locator.kind === 'site' ? await get().externalSiteSourceVersion(locator.siteFileId) : undefined;
@@ -701,7 +706,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
       const locators = accepted.flatMap(source => externalSourceLocatorOf(source) ?? []);
       announceUnsavedOpenSources(refresh.documentId, locators);
       const readProjectIds = locators.flatMap(locator => locator.kind === 'project' ? [locator.projectId] : []);
-      return { refreshed, missing, sources: accepted.length, unread, unreadProjectIds, readProjectIds };
+      return { refreshed, missing, sources: sourceDocs.length, unread, unreadProjectIds, readProjectIds };
     },
 
     readExternalSourceUpdate: async (update, labels) => {
