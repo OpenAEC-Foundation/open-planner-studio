@@ -693,7 +693,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           if (queuedTarget === 'same') return false;
           const stable = !!ownWritten && await stillWrittenKnownTarget(ownWritten, ref);
           if (!stable && ownWritten && await documentTargetCheck(state, write, true, { ownKnown: ownVersion })(ref)) return false;
-          const known = stable || write.prepared ? null : ownVersion;
+          const known = stable || write.prepared ? null : guardedKnownTarget(start, ref);
           if (queuedTarget === 'unknown' && !stable) {
             if (!known || ref.kind === 'site') return notifyUnperformedSave(state);
             const content = await knownTargetContent(ref, known);
