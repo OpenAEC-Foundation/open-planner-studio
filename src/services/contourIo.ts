@@ -156,7 +156,7 @@ export function contourPeriodsToDayItems(
     while (k <= last && guard++ < 200_000) {
       if (engine.isWorkDay(day)) {
         if (k >= first) {
-          const { start, finish } = dayInstants(engine, calendar, day);
+          const { start, finish } = dayInstantsFrom(engine, calendar, day, taskStart);
           out.push({ iso: formatDate(day), start, finish, workMinutes: slots[k], kind });
         }
         k++;
@@ -165,6 +165,12 @@ export function contourPeriodsToDayItems(
     }
   }
   return out;
+}
+
+function dayInstantsFrom(engine: CalendarEngine, calendar: WorkCalendar, day: Date, origin: Date): { start: Date; finish: Date } {
+  const span = dayInstants(engine, calendar, day);
+  if (origin.getTime() <= span.start.getTime()) return span;
+  return { start: origin, finish: new Date(Math.max(span.finish.getTime(), origin.getTime())) };
 }
 
 function dayInstants(engine: CalendarEngine, calendar: WorkCalendar, day: Date): { start: Date; finish: Date } {

@@ -283,6 +283,43 @@ async function main(): Promise<void> {
   const order = ['<Start>', '<Finish>', '<ManualStart>', '<ManualFinish>'].map(tag => equalElement.indexOf(tag));
   eq('9a de export volgt MSPDI: <Start>, <Finish>, dan <ManualStart>, <ManualFinish>',
     order.every((at, i) => at >= 0 && (i === 0 || at > order[i - 1])), true);
+
+  const afternoonXml = wrap(task(1, 'Middaganker', '2026-03-02T13:00:00', '2026-03-03T16:00:00',
+    `<Manual>1</Manual><ManualStart>2026-03-02T13:00:00</ManualStart><ManualFinish>2026-03-03T16:00:00</ManualFinish>
+    <ActualStart>2026-03-02T13:00:00</ActualStart><PercentComplete>27</PercentComplete>`), '',
+  workAssignment('PT11H0M0S', 'PT3H0M0S', 'PT8H0M0S',
+    `${timephased(2, '2026-03-02', '13:00', '16:00', 'PT3H0M0S')}${timephased(1, '2026-03-03')}`));
+  const afternoonParsed = await parseOpenedFile({ name: 'middag.xml', text: afternoonXml });
+  clearNotices();
+  openInApp(afternoonParsed);
+  eq('10a anker om 13:00 met werk vanaf 13:00: handmatig, geen melding',
+    [live('Middaganker')?.manuallyScheduled, ignoredLines()], [true, []]);
+  eq('10b werkelijke start naar 3 maart', S().setActualStart(live('Middaganker')!.id, '2026-03-03T07:00:00'), true);
+  S().runCPM();
+  const afternoonExport = exportApp(afternoonParsed);
+  const afternoonActual = (xml: string) => timephasedSlots(xml).filter(([, , kind]) => kind === 'actual')
+    .map(([start, , , value]) => [start.slice(0, 16), value]);
+  eq('10c de export begint de middagperiode op het anker', afternoonActual(afternoonExport),
+    [['2026-03-02T13:00', 'PT3H0M0S']]);
+  const afternoonReopened = await parseOpenedFile({ name: 'middag-terug.xml', text: afternoonExport });
+  clearNotices();
+  openInApp(afternoonReopened);
+  eq('10d opnieuw geopend: nog handmatig, geen melding, de middagperiode blijft',
+    [live('Middaganker')?.manuallyScheduled, ignoredLines(), contourPeriods(live('Middaganker')).filter(([, kind]) => kind === 'actual')],
+    [true, [], [[0, 'actual', 180]]]);
+  const afternoonAgain = exportApp(afternoonReopened);
+  eq('10e een tweede export schrijft dezelfde middagperiode', afternoonActual(afternoonAgain), afternoonActual(afternoonExport));
+  const thirdOpen = readMSPDI(afternoonAgain);
+  eq('10f na de tweede export: handmatig, geen genegeerde datums',
+    [byName(thirdOpen, 'Middaganker')?.manuallyScheduled, thirdOpen.msProjectReport?.manualDatesIgnored ?? 0], [true, 0]);
+
+  const earlierXml = wrap(task(1, 'Werk vóór middaganker', '2026-03-02T07:00:00', '2026-03-03T16:00:00',
+    `<Manual>1</Manual><ManualStart>2026-03-02T13:00:00</ManualStart><ManualFinish>2026-03-03T16:00:00</ManualFinish>
+    <ActualStart>2026-03-02T07:00:00</ActualStart><PercentComplete>27</PercentComplete>`), '',
+  workAssignment('PT11H0M0S', 'PT3H0M0S', 'PT8H0M0S',
+    `${timephased(2, '2026-03-02', '07:00', '10:00', 'PT3H0M0S')}${timephased(1, '2026-03-03')}`));
+  eq('10g werk om 07:00 vóór een anker om 13:00 opent nog steeds als op main',
+    readMSPDI(earlierXml).msProjectReport?.manualDatesIgnored, 1);
 }
 
 main().then(() => finish('mspdi-handmatig'), (error: unknown) => {

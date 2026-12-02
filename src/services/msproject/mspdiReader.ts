@@ -198,15 +198,23 @@ function directAssignments(assignmentsRoot: Element | undefined): Element[] {
   return Array.from(assignmentsRoot.getElementsByTagName('Assignment')).filter(el => el.parentElement === assignmentsRoot);
 }
 
-function earliestRecordedWorkByTaskUid(assignmentEls: readonly Element[], resourceUids: ReadonlySet<number>): Map<number, number> {
-  const earliest = new Map<number, number>();
+function assignmentsByTaskUid(assignmentEls: readonly Element[], resourceUids: ReadonlySet<number>): Map<number, Element[]> {
+  const byTask = new Map<number, Element[]>();
   for (const asgnEl of assignmentEls) {
     const taskUid = getElementInt(asgnEl, 'TaskUID', -1);
-    const resourceUid = getElementInt(asgnEl, 'ResourceUID', -1);
-    if (taskUid < 0 || !resourceUids.has(resourceUid)) continue;
+    if (taskUid < 0 || !resourceUids.has(getElementInt(asgnEl, 'ResourceUID', -1))) continue;
+    const list = byTask.get(taskUid);
+    if (list) list.push(asgnEl);
+    else byTask.set(taskUid, [asgnEl]);
+  }
+  return byTask;
+}
+
+function earliestRecordedWork(assignmentEls: readonly Element[]): number {
+  let earliest = Infinity;
+  for (const asgnEl of assignmentEls) {
     for (const item of timephasedWorkItems(asgnEl)) {
-      const at = item.start.getTime();
-      if (item.workMinutes > 0 && at < (earliest.get(taskUid) ?? Infinity)) earliest.set(taskUid, at);
+      if (item.workMinutes > 0) earliest = Math.min(earliest, item.start.getTime());
     }
   }
   return earliest;
@@ -376,7 +384,7 @@ export function readMSPDI(content: string): ImportResult {
 
   const assignmentsRoot = root.getElementsByTagName('Assignments')[0];
   const assignmentEls = directAssignments(assignmentsRoot);
-  const earliestWorkByTaskUid = earliestRecordedWorkByTaskUid(assignmentEls, new Set(resUidToId.keys()));
+  const recognizedAssignmentsByTaskUid = assignmentsByTaskUid(assignmentEls, new Set(resUidToId.keys()));
   let manualDatesIgnored = 0;
 
   const taskElements = root.getElementsByTagName('Task');
@@ -490,7 +498,7 @@ export function readMSPDI(content: string): ImportResult {
       ? manualAnchorPair(getElementText(te, 'ManualStart'), getElementText(te, 'ManualFinish'), parseTaskDate)
       : undefined;
     const workBeforeAnchor = fileAnchors !== undefined
-      && (earliestWorkByTaskUid.get(uid) ?? Infinity) < fileAnchors.sourceStart.getTime();
+      && earliestRecordedWork(recognizedAssignmentsByTaskUid.get(uid) ?? []) < fileAnchors.sourceStart.getTime();
     if (workBeforeAnchor) manualDatesIgnored++;
     const isManual = manualInFile && !workBeforeAnchor;
     const manualAnchors = workBeforeAnchor ? undefined : fileAnchors;
