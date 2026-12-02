@@ -89,8 +89,8 @@ Alle zeven losse 2-SCCs (`CPMSolver⇄scheduleAnalysis`, `ResourceLeveler⇄task
 `holidays⇄canadianHolidays`, `siteHost⇄superCloudHost`, `sequenceFields⇄sequenceSourceFields`,
 `ribbonConfig⇄useCommandBinding`, `extensionApi⇄helpApi`) zijn opgelost. De directe type-only
 barrel-cycli van fileAccess zijn wél doorbroken (round 1), maar de barrel zelf zit nog in de
-mega-SCC: `siteHost` en `superCloudHost` vormen daarnaast een eigen 2-component (vandaar 11 en niet
-13 in de baseline-kolom).
+mega-SCC. Op de baseline vormden `siteHost` en `superCloudHost` dáárnaast een eigen 2-component
+(vandaar 11 en niet 13 in de baseline-kolom); op deze branch zijn alle zeven 2-cycli opgelost.
 
 ### Round 1 (review #1494): de fileAccess-barrel zat wél in de mega-SCC
 
@@ -130,7 +130,9 @@ een type-leaf, omdat de runtime-functies zelf in de barrel wonen:
   189-SCC terug naar de bovenstaande state-modules.
 
 De value-graaf is ondertussen wél een DAG (`verify:cycles`: 0 SCCs) — de cyclus bestaat alleen
-in de volledige (value + type) graaf, via de type-only edge `recoveryPaths → documentContract`.
+in de volledige (value + type) graaf, via meerdere type-only terugwegen naar `documentContract`;
+`recoveryPaths:3 → documentContract` is er één van (de barrel bereikt `documentContract` ook via
+`foreignSourceTarget`, de IFCX-barrel, `ifcxWriter` en `documentData`).
 
 ## Resterend (gedocumenteerd, expres niet gebroken)
 
