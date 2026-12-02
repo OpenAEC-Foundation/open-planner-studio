@@ -595,6 +595,13 @@ eq('scenario: B rest = 6 wd (10 × 60%)', remainingDays(ctx, byId(B)), 6);
 
   eq('1471/review: lege WBS-elementen tellen niet als activiteit',
     scopedActivityCounts(losse, { includeHammocks: false }), { shown: 2, total: 7 });
+  for (const includeActivities of [false, true]) {
+    const wbs = computeWbsSummary(synth, { maxLevel: 0, includeActivities });
+    const empty = wbs.rows.find(r => r.taskId === 'E0');
+    eq(`#1492 leeg WBS-element met activiteiten ${includeActivities ? 'aan' : 'uit'}`,
+      [empty?.isSummary, empty?.counts.total, wbs.counts.elements, wbs.counts.activities],
+      [true, 0, 4, includeActivities ? 8 : 0]);
+  }
   const hamer = only(named('eq', 'Hamer'));
   eq('1471/review: toewijzingen drukken de hamer af en tellen hem mee',
     [computeResourceAssignments(hamer, { period: { preset: 'project' }, includeCompleted: true }).rows.length,
