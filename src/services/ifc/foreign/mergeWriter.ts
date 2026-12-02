@@ -490,9 +490,10 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   // Stuk 1: de canon is dezelfde maat als de verliesbewaking. Ook teruggedraaide bewerkingen
   // mogen de bron letterlijk teruggeven; dit staat vóór herkomst-/project-/verstopt-stukregels.
   if (!verified && !rename?.prepareRenameBaseline && source.opened && sameWrittenPlanning(input, source.opened)) {
-    if (rename && !probe) {
-      if (await precomputeSha256(source.bytes) !== source.sha256) throw new Error('mergeWriter: de ongewijzigde bron heeft een andere vingerafdruk');
-    } else await checkedBytes(source.bytes, input, source, index, cls, source.opened, probe);
+    if (rename && !probe && await precomputeSha256(source.bytes) !== source.sha256) {
+      throw new Error('mergeWriter: de ongewijzigde bron heeft een andere vingerafdruk');
+    }
+    if (!sourceScan || probe) await checkedBytes(source.bytes, input, source, index, cls, source.opened, probe);
     return { bytes: source.bytes, sha256: source.sha256, source,
       literalCalendarIds: input.ifcLiteralCalendarIds ?? [] };
   }

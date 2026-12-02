@@ -9,6 +9,7 @@ import { readIFC } from '@/services/ifc/ifcReader';
 import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
 import { planningCanon } from '@/services/ifc/foreign/planningCanon';
 import { prepareIfcWrite, MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeWriter';
+import { handleIfcSaveRequest, WorkerMirrors } from '@/services/ifc/saveWorker/ifcSaveProtocol';
 import { prepareIfcOutput } from '@/state/prepareIfcOutput';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { openInStore, lengthen, lengthenedTask, storeEdit } from './ifcAppRoute';
@@ -99,6 +100,17 @@ try {
       assert(output.prepared);
       identical(output.prepared.bytes, bytes);
       assert.equal(canons, 4);
+    });
+    await check(`${name}: onbewerkt met geverifieerde openingsscan`, async () => {
+      clock();
+      const document = 'klokproef', mirrors = new WorkerMirrors();
+      await handleIfcSaveRequest({ id: 1, scanOpen: bytes }, mirrors);
+      await handleIfcSaveRequest({ id: 2, prepareRename: { document, source, opening: 1 } }, mirrors);
+      assert.equal(mirrors.get(document)?.mergeSourceScan?.sha256, source.sha256);
+      clock('eerste-grens');
+      const { response } = await handleIfcSaveRequest({ id: 3, job: { kind: 'merge', document, input, source, checkRename: true } }, mirrors);
+      assert.ok('result' in response && response.result.kind === 'merge-unchanged');
+      assert.equal(canons, 2, 'de reeds geverifieerde openingsscan voorkomt een tweede herlezing');
     });
     clock('milliseconde');
     const edits: [string, WriteIFCInput][] = [
