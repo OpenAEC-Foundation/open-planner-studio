@@ -91,7 +91,7 @@ await check('gecodeerde omschrijving blijft staan bij het verwijderen van een mo
   const reopened = await openForeign(prepared.bytes);
   const task = reopened.tasks.find(t => t.name === 'Demolish existing extension');
   assert.ok(task);
-  assert.equal(reopened.ifcSource?.elementLinks.get(task.id)?.some(link => link.target === '354'), true);
+  assert.equal(reopened.ifcSource?.elementLinks.get(task.id)?.some(link => link.target === '242F3AJ$ylGv3IUzUFH5GZ' && link.found), true);
 });
 
 await check('regels 1 tot en met 4 in één opslag, en wat niet op de lijst staat is byte-gelijk', async () => {

@@ -1,4 +1,4 @@
-# De bytes-route stuurt de IFC-lezer met vier opties; zonder die opties leest hij als vóór #804
+# De bytes-route geeft de keuzes van de scanner aan de IFC-lezer door; zonder die opties leest hij als vóór #804
 
 Met de flag `ifcForeignContent` leest elke IFC-openroute bytes via `foreign/ifcBytesRoute.ts`: de scanner deelt het
 bestand in en kiest de planning (`selectPlanning`). De lezer mag daarna niet zelf iets anders als planning zien dan
@@ -9,6 +9,9 @@ aanroeper) leest `readIFC` precies zoals vóór #804. Ontwerp: `docs/superpowers
 
 ## Gevolgen
 
+- `literalStepQuotes` legt de quotegrenzen van de scanner vast. Openen en de herlezingen bij opslaan gebruiken die
+  grenzen, ook als de tekstgrammatica anders zou kiezen. Een oude letterlijke OPS-bron die alleen met gecodeerde
+  quotegrenzen door de scanner komt, wordt geweigerd. De tekstcodering wordt per entiteit bepaald.
 - `literalStepIds`: de codering per entiteit. De lezer decodeert de STEP-strings van elke entiteit die hier niet in
   staat. De keuze voor het hele bestand vervalt dan: zonder deze optie leest de lezer een eigen bestand met versie
   `'0.1'`, en een oud bestand met `OPS_`-psets zonder `IFCAPPLICATION` van OPS, letterlijk en de rest gecodeerd (ADR

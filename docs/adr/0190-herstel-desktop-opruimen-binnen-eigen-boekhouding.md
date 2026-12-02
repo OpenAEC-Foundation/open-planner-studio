@@ -29,7 +29,8 @@ heartbeat voor; die is daarom niet als wisregel gebruikt.
   meegeeft (`replaced`): hij is aantoonbaar hersteld (`restoredIfc`, gezet door `holdTauri` voor de ids die
   `holdRecoveryForLater` meekrijgt) en zijn document krijgt in deze ronde een andere snapshotnaam. Een toevallig gelijk
   document-id van een vreemde of uitgestelde snapshot geeft dat recht niet. Wanneer die bescherming vervalt, staat in
-  ADR 0191. Of een overgenomen regel mee gaat, hangt af van de mapscan (4i, 4i2 en 4j; een mislukte scan: knownbug 1994).
+  ADR 0191. Een geslaagde mapscan kan aantonen dat een snapshot ontbreekt (4i, 4i2 en 4j). Mislukt de scan, dan
+  blijven vreemde en overgenomen regels behouden. De ronde slaat het opruimen op basis van de mapscan over.
 - Heeft een meegedragen regel hetzelfde document-id als een eigen document, dan laat `saveTauri` de meegedragen regel
   weg: twee regels met hetzelfde id zouden één document twee keer herstellen.
 - Een halffabricaat (`.tmp`) wijst `planRecoveryCleanup` op exacte naam aan en niet met een sweep, omdat een andere
@@ -44,6 +45,11 @@ Drie routes ruimen op, elk met een eigen reden:
   noemde. Welke bestanden weggaan, bepaalt `planRecoveryClear`; dat kunnen ook bestanden zijn die de planner niet
   aangeboden kreeg.
 - De schone afsluiting (`clearOwnTauri`; 8a tot en met 8f, 9p en 9q): `planRecoveryExitClear` ruimt snapshotnamen
-  uit `ownWritten` op en beschermt namen in `adoptedIfc`. Wat er bij een mislukte
-  mapscan met het manifest gebeurt, staat in knownbug 1994. Bij afsluiten kunnen er uitgestelde of nog niet aangeboden
-  snapshots staan, en daarover koos de planner niet.
+  uit `ownWritten` op en beschermt namen in `adoptedIfc`. Bij een mislukte mapscan bewaart het manifest de uitgestelde
+  regels en slaat afsluiten het opruimen van snapshot- en archiefbestanden over.
+
+Na een geslaagde manifeststap probeert de opschoning alle geplande namen. Een mislukte verwijdering blijft
+op exacte naam geboekt, ook voor een bronarchief dat van een eerdere sessie kwam. Een volgende herstelronde of
+afsluiting controleert opnieuw de mapscan en de manifestverwijzingen voordat ze die naam probeert te verwijderen.
+Alle fouten worden gelogd. Bij afsluiten en verwerpen bereikt de eerste fout de aanroeper zodra de hele lijst is
+doorlopen.

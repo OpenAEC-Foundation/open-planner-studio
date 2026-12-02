@@ -416,7 +416,7 @@ export function splitStepArgs(argsStr: string, literalQuotes = false): string[] 
   return args;
 }
 
-function stripComments(text: string, literalQuotes: boolean): string {
+export function stripComments(text: string, literalQuotes = false): string {
   if (text.indexOf('/*') < 0) return text;
   let out = '';
   let from = 0;

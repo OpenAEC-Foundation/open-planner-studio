@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
 import { useAppStore } from '@/state/appStore';
 import { Select } from '@/components/common/Select';
-import { HOLIDAY_COUNTRIES, HOLIDAY_SETS, type HolidayCountry } from '@/engine/calendar/holidays';
+import { HOLIDAY_COUNTRIES, HOLIDAY_SETS, isHolidayCountry } from '@/engine/calendar/holidays';
 import {
   materializeHolidays, type HolidayGenParams, type BouwvakChoice, type GeneratorCountry,
 } from '@/engine/calendar/generateCalendarHolidays';
@@ -45,8 +45,8 @@ export function CalendarGeneratorFields({
     }
   }, [constructionMode, value.bouwvak, onChange]);
 
-  const isKnownCountry = value.country === 'none' || (HOLIDAY_COUNTRIES as readonly string[]).includes(value.country);
-  const set = isKnownCountry && value.country !== 'none' ? HOLIDAY_SETS[value.country as HolidayCountry] : undefined;
+  const isKnownCountry = value.country === 'none' || isHolidayCountry(value.country);
+  const set = isHolidayCountry(value.country) ? HOLIDAY_SETS[value.country] : undefined;
   const hasRegions = !!set?.regions && set.regions.length > 0;
 
   const countryOptions = [

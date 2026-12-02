@@ -6,8 +6,11 @@ import { writeIFC } from '@/services/ifc/ifcWriter';
 import { payloadFromImport } from '@/state/documentContract';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { IfcForeignOpenError, readIfcBytes } from '@/services/ifc/foreign/ifcBytesRoute';
-import { scanStep, splitStepArgs } from '@/services/ifc/foreign/stepScanner';
+import {
+  scanStep, splitStepArgs, skipQuotedOrComment as skipBytesQuotedOrComment, stripComments as stripScannerComments,
+} from '@/services/ifc/foreign/stepScanner';
 import { pieceRefs, renumberedPiece } from '@/services/ifc/foreign/foreignReferences';
+import { skipStepComment, skipStepQuotedOrComment, stripStepComments } from '@/services/ifc/stepLexical';
 import { oudeKop } from './ifcOudeKop';
 import { scanTargetBytes, scanTargetSource } from '@/services/ifc/foreign/targetModelScan';
 import { checkVoltooid } from './checkKit';
@@ -183,6 +186,40 @@ for (const control of ['\n', '\r', '\t', '\0', '\x1f', '\x7f']) {
     });
   }
 }
+const delimiterControls = ['\n', '\r', '\t', '\0', '\x1f', '\x7f'];
+for (const control of delimiterControls) {
+  const spacedOpen = `/${control}*x*/`;
+  const spacedClose = `/*x*${control}/`;
+  await check(`gedeelde fixture ${JSON.stringify(control)}: canonieke string-regel (stepLexical) staat controle-tekens in beide commentaar-delimiters toe`, () => {
+    assert.equal(skipStepComment(spacedOpen, 0), spacedOpen.length);
+    assert.equal(skipStepComment(spacedClose, 0), spacedClose.length);
+    assert.equal(stripStepComments(`a${spacedOpen}b`), 'ab');
+    assert.equal(stripStepComments(`a${spacedClose}b`), 'ab');
+    assert.equal(stripStepComments(`a/*x*${control}/y*/b`), 'ay*/b');
+    assert.equal(skipStepQuotedOrComment(`a${spacedOpen}b`, 1), 1 + spacedOpen.length);
+    assert.equal(skipStepComment('/x', 0), -1);
+    assert.equal(skipStepComment(`/${control}x`, 0), -1);
+  });
+  await check(`gedeelde fixture ${JSON.stringify(control)}: scanner-string-regel (stepScanner.stripComments) vereist direct aangrenzende delimiters`, () => {
+    assert.equal(stripScannerComments(`a${spacedOpen}b`), `a${spacedOpen}b`);
+    assert.equal(stripScannerComments(`a${spacedClose}b`), 'a');
+    assert.equal(stripScannerComments(`a/*x*${control}/y*/b`), 'ab');
+  });
+  await check(`gedeelde fixture ${JSON.stringify(control)}: aangrenzende delimiters strippen in beide regels gelijk`, () => {
+    assert.equal(stripStepComments('a/*x*/b'), 'ab');
+    assert.equal(stripScannerComments('a/*x*/b'), 'ab');
+    assert.equal(stripStepComments("a'/*x*/'b"), "a'/*x*/'b");
+    assert.equal(stripScannerComments("a'/*x*/'b"), "a'/*x*/'b");
+  });
+}
+await check('gedeelde fixture: string- en bytescan gebruiken dezelfde STEP-quotegrenzen', () => {
+  const quoted = "'a\\S\\',b'";
+  assert.equal(skipStepQuotedOrComment(quoted, 0, false), quoted.length);
+  assert.equal(skipStepQuotedOrComment(quoted, 0, true), 6);
+  assert.equal(skipBytesQuotedOrComment(enc.encode(quoted), 0, false), quoted.length);
+  assert.equal(skipBytesQuotedOrComment(enc.encode(quoted), 0, true), 6);
+  assert.equal(stripScannerComments("'a\\S\\',/* tekst */b'/* commentaar */"), "'a\\S\\',/* tekst */b'");
+});
 console.log(`${checks} controles, ${failures} fouten`);
 process.exitCode = failures ? 1 : 0;
 checkVoltooid();
