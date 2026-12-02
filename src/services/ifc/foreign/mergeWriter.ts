@@ -1148,7 +1148,6 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   const preview = renderedRestorations(returning, seed => writerIds[seed], firstFreeId(lines.map(l => l.id)), sourceView);
   const readEdits = withInPlace(index, pieceEdits, preview.inPlace);
   const read = (block: readonly string[]) => readPlanning(source, index, cls, scan, block, taskIds, readEdits, preview.appended);
-  let restoredPlanning: ImportResult | undefined;
   if (cases.length === 0 && edits.length > 0) {
     const plain = lines.filter(l => !l.drop).map(l => l.text);
     for (const e of edits) {
@@ -1160,8 +1159,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     // Herlezen (§4.5: "het token geeft in de codering van de uitvoer dezelfde waarde"): een bronwaarde mag de planning niet
     // veranderen. Leest de lezer de uitvoer met (b) anders dan zonder (b), dan weigert de merge: de waarde hangt dan af van
     // een ander veld dat wel veranderde (bijvoorbeeld een status die bij een andere voortgang iets anders betekent).
-    restoredPlanning = await read(lines.filter(l => !l.drop).map(l => l.text));
-    const changed = changedScopes(orphanRowsWithoutId(restoredPlanning) as unknown as WriteIFCInput,
+    const changed = changedScopes(orphanRowsWithoutId(await read(lines.filter(l => !l.drop).map(l => l.text))) as unknown as WriteIFCInput,
       orphanRowsWithoutId(await read(plain)));
     if (changed.any) {
       const shown = edits.slice(0, 3).map(e => `${label(e.chunk)} argument ${e.arg}`).join(', ');
@@ -1173,7 +1171,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   // De herleestoets van de vorm van de bron (#886): wat de omzetting bij openen maakte, moet na herlezen en
   // dezelfde omzetting weer geven wat de planner zag.
   if (cases.length === 0 && form.checked.length > 0) {
-    const problems = sourceFormProblems(form.checked, input, restoredPlanning ?? await read(lines.filter(l => !l.drop).map(l => l.text)));
+    const problems = sourceFormProblems(form.checked, input, await read(lines.filter(l => !l.drop).map(l => l.text)));
     if (problems.length > 0) {
       caseAt('bronvorm-leest-anders', -1, `${problems.length} veld(en) in de vorm van de bron lezen na openen anders: ${problems.slice(0, 3).join('; ')}`);
     }
