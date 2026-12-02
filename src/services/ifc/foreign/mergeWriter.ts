@@ -742,20 +742,26 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
         caseAt('gemengde-relatie', r, `${label(r)} met relating ${label(relating)}: ${departure.unknown}`);
         return;
       }
-      const away = members.filter(m => departure.leave.has(sid(m)));
-      for (const m of members) if (!away.includes(m)) bag.add(sid(m));
+      const away: number[] = [];
+      for (const m of members) {
+        const id = sid(m);
+        if (departure.leave.has(id)) away.push(m);
+        else bag.add(id);
+      }
       leave(r, away);
     }
 
     // De taken die niet aan het D-schema mogen: zelf of via een voorouder in een relatie van een ander werkschema.
     const notInSchedule = new Set<number>();
-    for (const t of input.tasks) {
-      for (let cur: typeof t | undefined = t, guard = 0; cur && guard < 10000; cur = cur.parentId ? tasks.get(cur.parentId) : undefined, guard++) {
-        const kept = keep.get(`task_${cur.id}`);
-        if (kept !== undefined && otherScheduleTasks.has(kept)) {
-          const out = outIdOf(`task_${t.id}`);
-          if (out !== undefined) notInSchedule.add(out);
-          break;
+    if (otherScheduleTasks.size) {
+      for (const t of input.tasks) {
+        for (let cur: typeof t | undefined = t, guard = 0; cur && guard < 10000; cur = cur.parentId ? tasks.get(cur.parentId) : undefined, guard++) {
+          const kept = keep.get(`task_${cur.id}`);
+          if (kept !== undefined && otherScheduleTasks.has(kept)) {
+            const out = outIdOf(`task_${t.id}`);
+            if (out !== undefined) notInSchedule.add(out);
+            break;
+          }
         }
       }
     }
@@ -1139,6 +1145,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   const preview = renderedRestorations(returning, seed => writerIds[seed], firstFreeId(lines.map(l => l.id)), sourceView);
   const readEdits = withInPlace(index, pieceEdits, preview.inPlace);
   const read = (block: readonly string[]) => readPlanning(source, index, cls, scan, block, taskIds, readEdits, preview.appended);
+  let restoredPlanning: ImportResult | undefined;
   if (cases.length === 0 && edits.length > 0) {
     const plain = lines.filter(l => !l.drop).map(l => l.text);
     for (const e of edits) {
@@ -1150,7 +1157,8 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     // Herlezen (§4.5: "het token geeft in de codering van de uitvoer dezelfde waarde"): een bronwaarde mag de planning niet
     // veranderen. Leest de lezer de uitvoer met (b) anders dan zonder (b), dan weigert de merge: de waarde hangt dan af van
     // een ander veld dat wel veranderde (bijvoorbeeld een status die bij een andere voortgang iets anders betekent).
-    const changed = changedScopes(orphanRowsWithoutId(await read(lines.filter(l => !l.drop).map(l => l.text))) as unknown as WriteIFCInput,
+    restoredPlanning = await read(lines.filter(l => !l.drop).map(l => l.text));
+    const changed = changedScopes(orphanRowsWithoutId(restoredPlanning) as unknown as WriteIFCInput,
       orphanRowsWithoutId(await read(plain)));
     if (changed.any) {
       const shown = edits.slice(0, 3).map(e => `${label(e.chunk)} argument ${e.arg}`).join(', ');
@@ -1162,7 +1170,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   // De herleestoets van de vorm van de bron (#886): wat de omzetting bij openen maakte, moet na herlezen en
   // dezelfde omzetting weer geven wat de planner zag.
   if (cases.length === 0 && form.checked.length > 0) {
-    const problems = sourceFormProblems(form.checked, input, await read(lines.filter(l => !l.drop).map(l => l.text)));
+    const problems = sourceFormProblems(form.checked, input, restoredPlanning ?? await read(lines.filter(l => !l.drop).map(l => l.text)));
     if (problems.length > 0) {
       caseAt('bronvorm-leest-anders', -1, `${problems.length} veld(en) in de vorm van de bron lezen na openen anders: ${problems.slice(0, 3).join('; ')}`);
     }
@@ -1398,6 +1406,7 @@ async function checkedBytes(bytes: Uint8Array, input: WriteIFCInput, source: Ifc
   try {
     actual = validateMergeOutput(index, cls, source.bytes, bytes, { changes, planning: { stepIds: source.stepIds, before: opened, after: input } });
     if (actual.problems.length) throw new MergeNeedsPhase2Error(actual.problems.map(detail => ({ kind: 'uitvoer-controle', detail })));
+    actual.index.cachePlanningArgs(actual.classification.classes);
     outputScan = foreignScanFrom(actual.index, actual.classification, bytes);
     parsed = await pristineFromScan(outputScan, bytes, opened.project, writtenUnusedKeys, slotInput && readings);
     // ImportResult draagt ook TimeModel en opgeslagen datums: de echte openactie beslist daarover.

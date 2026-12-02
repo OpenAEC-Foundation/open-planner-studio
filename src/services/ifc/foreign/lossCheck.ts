@@ -386,7 +386,8 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
   if (first.length === 0) {
     const changed = changedScopes(input.domain, input.pristine, input.opened);
     const p1 = pairEditedOutput(input, input.o1, p0, changed);
-    const ctx1 = o1Context(input, p1, changed, carried);
+    const scopes = source.scopes();
+    const ctx1 = o1Context(input, p1, scopes, changed, carried);
     const deleted = deletedExceptionItems(input, p1, changed);
     /** Stukken met een bronwaarde zonder regel in O1, terwijl hun object blijft (fixronde 4, plek 5; fixronde 5, BLOKKEERT
      *  4): het wissen van een bekende waarde verklaart niet het wissen van een slot ernaast dat de lezer niet draagt, van
@@ -451,7 +452,7 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
     // `explainO1`: een bronwaarde van zo'n stuk weigert al hierboven, en de rest moet een bewerking verklaren.
     const editedLines = applyEdits(input.o1, edits);
     const p1b = editedLines === input.o1 ? p1 : pairEditedOutput(input, editedLines, p0, changed);
-    const ctx = p1b === p1 ? ctx1 : o1Context(input, p1b, changed, carried);
+    const ctx = p1b === p1 ? ctx1 : o1Context(input, p1b, scopes, changed, carried);
     output = { lines: editedLines, pairing: p1b };
     const differences = compareOutput(input, p1b, input.owner1);
     for (const d of differences) {
@@ -485,7 +486,7 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
 }
 
 export function prepareLossSource(input: SourceComparisonInput & Pick<LossCheckInput, 'o0' | 'owner0'>) {
-  const { index } = input;
+  const { index, cls, fixed, bySource, pristine } = input;
   const p0 = pairOutput(input, input.o0);
   const rawDifferences = compareOutput(input, p0, input.owner0);
   const restores = planRestores(input, p0, rawDifferences);
@@ -499,7 +500,8 @@ export function prepareLossSource(input: SourceComparisonInput & Pick<LossCheckI
     })));
     first = compareOutput(input, pairOutput(input, restored), input.owner0);
   }
-  return { p0, restores, notCarried, first };
+  let scopes: ReturnType<typeof sourceScopes> | undefined;
+  return { p0, restores, notCarried, first, scopes: () => scopes ??= sourceScopes({ index, cls, fixed, bySource, pristine }) };
 }
 
 /** De tekst van een melding: stuk, propertynaam, argument, bronwaarde en uitvoer. */
@@ -567,6 +569,7 @@ function pairOutput(input: SourceComparisonInput, lines: readonly OutLine[], exa
   const seenPair = new Set<string>();
   const pairs: [number, number][] = [];
   const pair = (s: number, o: number) => {
+    if (pairedOut.get(s)?.[0] === o) return;
     const key = `${s}|${o}`;
     if (seenPair.has(key)) return;
     seenPair.add(key);
@@ -669,6 +672,13 @@ function pairOutput(input: SourceComparisonInput, lines: readonly OutLine[], exa
   /** Paar de P-stukken in `targets` met de stukken in `outIds`, per type: wat al een paar heeft blijft, dan op naam
    *  (`NAME_SLOT`), dan op inhoud (`CONTENT_PAIR`), dan op positie (niet voor properties en templates). */
   const pairGroup = (targets: readonly number[], outIds: readonly number[], keyOf: (name: string) => string = x => x, exceptions = false): void => {
+    if (targets.length === 1 && outIds.length === 1) {
+      const [s] = targets, [o] = outIds;
+      if (s >= 0 && outIdOf(s) === o && out.get(o)?.type === index.type(s)) {
+        if (!inD[s] && isP(s)) pair(s, o);
+        return;
+      }
+    }
     const outByType = new Map<string, number[]>();
     for (const id of outIds) {
       const line = out.get(id);
@@ -1083,7 +1093,7 @@ function compareOutput(input: SourceComparisonInput, p: Pairing, ownerOut: numbe
   const same = (s: number, a: string, b: string, duration: boolean): boolean => {
     a = a.trim();
     b = b.trim();
-    if (a === b && !a.includes('#') && !a.includes("'")) return true;
+    if (a === b && (a.startsWith("'") ? !a.includes('\\') : !a.includes('#') && !a.includes("'"))) return true;
     if (a.startsWith('#')) return b.startsWith('#') && allowed(index.chunkOf(a.slice(1))).includes(Number(b.slice(1)));
     if (a.startsWith('(')) {
       if (!b.startsWith('(') || !a.endsWith(')') || !b.endsWith(')')) return false;
@@ -1583,7 +1593,7 @@ export function changedScopes(originalDomain: WriteIFCInput, originalPristine: I
 
 /** Het domeinobject van een bronstuk (`task:<id>`, `res:<id>`, `seq:<id>`, `cal:<id>`; een eigen baselinekop: `baselines`),
  *  of `undefined` voor het werkplan, het live-schema, het project en elk stuk zonder eigen object. */
-function objectKey(input: LossCheckInput, c: number): string | undefined {
+function objectKey(input: SourceComparisonInput, c: number): string | undefined {
   const o = input.bySource.get(Number(input.index.id(c)));
   if (o && OBJECT_KINDS.has(o.kind)) return `${o.kind}:${o.id}`;
   if (!o && input.fixed.has(Number(input.index.id(c))) && isBaselineHead(input.index, c)) return 'baselines';
@@ -1600,7 +1610,7 @@ function objectKey(input: LossCheckInput, c: number): string | undefined {
  *  - `rel`: een relatie die naar het D-stuk wijst;
  *  - `pset:<naam>`: een pset van het D-stuk (via `IfcRelDefinesByProperties`), met haar properties.
  */
-function sourceScopes(input: LossCheckInput): Map<number, Set<string>> {
+function sourceScopes(input: SourceComparisonInput): Map<number, Set<string>> {
   const { index, cls } = input;
   const n = index.count;
   const isP = (i: number) => cls.classes[i] === 1;
@@ -1855,10 +1865,10 @@ interface O1Context {
   readonly plannerChanged: ReadonlySet<string>;
 }
 
-function o1Context(input: LossCheckInput, p: Pairing, changed: ChangedScopes, carried: O1Context['carried']): O1Context {
+function o1Context(input: LossCheckInput, p: Pairing, scopes: O1Context['scopes'], changed: ChangedScopes, carried: O1Context['carried']): O1Context {
   const pao = p.out.get(refOf(p.out.get(input.owner1 ?? -1)?.args[0]));
   return {
-    input, p, scopes: sourceScopes(input), changed, ownPerson: refOf(pao?.args[0]), ownOrg: refOf(pao?.args[1]),
+    input, p, scopes, changed, ownPerson: refOf(pao?.args[0]), ownOrg: refOf(pao?.args[1]),
     tasks0: new Map(input.pristine.tasks.map(t => [t.id, t])), tasks1: new Map(input.domain.tasks.map(t => [t.id, t])),
     tasksAtOpen: firstById((input.opened ?? input.pristine).tasks),
     carried, plannerChanged: input.plannerChanged ?? changed.keys,
