@@ -41,7 +41,8 @@ export function useAppCloseGuard(autoSaveEnabled: MutableRefObject<boolean>): vo
       }));
       unsubscribe = useAppStore.subscribe(() => { if (controller.active) controller.step(); });
       const stop = await appWindow.onCloseRequested((event) => {
-        if (controller.requestQuit()) event.preventDefault();
+        event.preventDefault();
+        controller.requestQuit();
       });
       if (disposed) stop();
       else unlisten = stop;

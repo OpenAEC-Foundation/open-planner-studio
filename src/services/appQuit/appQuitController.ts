@@ -20,7 +20,7 @@ export interface AppQuitDependencies {
 }
 
 interface AppQuitController {
-  requestQuit: () => boolean;
+  requestQuit: () => void;
   step: () => void;
   readonly active: boolean;
 }
@@ -120,10 +120,10 @@ export function createAppQuitController(deps: AppQuitDependencies): AppQuitContr
 
   return {
     requestQuit: () => {
-      if (finishing) return true;
+      if (finishing) return;
       if (!active) {
         releaseShutdown = deps.claimShutdown();
-        if (!releaseShutdown) return true;
+        if (!releaseShutdown) return;
       }
       deps.finishPendingInput();
       if (!active) {
@@ -132,7 +132,6 @@ export function createAppQuitController(deps: AppQuitDependencies): AppQuitContr
         deps.setQuitPending(true);
       }
       step();
-      return true;
     },
     step,
     get active() { return active; },
