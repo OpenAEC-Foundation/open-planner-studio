@@ -4,9 +4,9 @@ import { computeIfcOutputHere, type IfcOutputCompute, type IfcSaveJob } from '@/
 import type { IFCWriteInput } from '@/state/ifcSaveInput';
 import type { IfcxClassification } from '@/services/ifc/ifcx';
 import { createWorkerTransport, type WorkerPort, type WorkerTransport } from '@/services/workerTransport';
-import { adoptSha256 } from '@/services/xerSourceArchive';
+import { knowSha256 } from '@/services/xerSourceArchive';
 import {
-  classificationFits, digestFits, errorFromWire, outputFromResult, resultFits, wireErrorFits,
+  classificationFits, errorFromWire, outputFromResult, resultFits, wireErrorFits,
   type IfcSaveResponse, type IfcSaveResult, type IfcSaveWireJob, type IfcSaveWorkerRequest,
 } from './ifcSaveProtocol';
 import { IfcSaveWorkerError } from './ifcSaveWorkerError';
@@ -121,11 +121,6 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   const forgets = new Map<string, number>();
   const startedTransports = new WeakSet<SaveTransport>();
   const queue = createSerialQueue();
-  const digests = new Map<number, (sha256: string | null) => void>();
-  const dropDigests = () => {
-    for (const settle of digests.values()) settle(null);
-    digests.clear();
-  };
 
   const stopTransport = (reason: Error) => {
     const current = connection;
@@ -133,7 +128,6 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     generation++;
     sent.clear();
     streams.clear();
-    dropDigests();
     current?.transport.close(reason);
   };
   const stopIfCurrent = (t: SaveTransport, reason: Error) => {
@@ -172,12 +166,6 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
       },
       onAbort: (stop) => stopIfCurrent(t, stop.reason),
       onFail: (error) => stopIfCurrent(t, error),
-      onOther: (data) => {
-        if (!digestFits(data)) return;
-        const settle = digests.get(data.id);
-        digests.delete(data.id);
-        settle?.(data.sha256);
-      },
     });
     connection = { port, transport: t };
     return connection;
@@ -253,13 +241,9 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
       const scope = job.kind !== 'writer' ? undefined : once ? `\u0000eenmalig-${++onceId}` : document;
       const forgetsAtStart = scope === undefined ? undefined : forgets.get(scope);
       try {
-        let answeredId = 0;
-        const fits = (data: IfcSaveResponse): IfcSaveResult | typeof MIRROR_MISSING | undefined => {
-          if ('mirrorMissing' in data && job.kind === 'writer') return MIRROR_MISSING;
-          if (!('result' in data) || !resultFits(job, data.result)) return undefined;
-          answeredId = data.id;
-          return data.result;
-        };
+        const fits = (data: IfcSaveResponse): IfcSaveResult | typeof MIRROR_MISSING | undefined =>
+          'mirrorMissing' in data && job.kind === 'writer' ? MIRROR_MISSING
+            : 'result' in data && resultFits(job, data.result) ? data.result : undefined;
         const ask = (delta: InputDelta | null, wireScope: string | undefined) =>
           t.ask({ job: wireJob(job, delta, wireScope) }, fits, { limitMs: timeoutMs(job), stop });
         const send = async () => {
@@ -273,10 +257,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
           answer = await send();
         }
         if (answer === MIRROR_MISSING) throw new IfcSaveWorkerError('transport', 'De opslagworker kende de volledige invoer niet.');
-        if (answer.kind === 'writer' && answer.digest) {
-          const id = answeredId;
-          adoptSha256(answer.bytes, new Promise(settle => digests.set(id, settle)));
-        }
+        if (answer.kind === 'writer' && answer.sha256 !== undefined) knowSha256(answer.bytes, answer.sha256);
         return outputFromResult(job, answer);
       } catch (error) {
         if (stop?.aborted) throw error;

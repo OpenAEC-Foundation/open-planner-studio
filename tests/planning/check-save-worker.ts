@@ -21,7 +21,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const reseed = installDeterminism();
 await loadStore();
 const { prepareIfcOutput, computeIfcOutputHere } = await import('@/state/prepareIfcOutput');
-const { handleIfcSaveRequest, wireError, errorFromWire } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
+const { handleIfcSaveRequest, wireError, errorFromWire, resultFits } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
 const { createIfcSaveWorker, ifcSaveTimeoutMs } = await import('@/services/ifc/saveWorker/ifcSaveWorker');
 const { IfcSaveWorkerError } = await import('@/services/ifc/saveWorker/ifcSaveWorkerError');
 const { MergeNeedsPhase2Error } = await import('@/services/ifc/foreign/mergeWriter');
@@ -666,7 +666,7 @@ await check('de bron gaat als kopie heen: de buffers op de hoofdthread blijven b
   client.dispose();
 });
 
-await check('met hashBytes hasht de worker de geschreven bytes na zijn antwoord; de hoofdthread neemt die hash over en hasht zelf niet', async () => {
+await check('met hashBytes hasht de worker de geschreven bytes vóór zijn antwoord; het antwoord draagt de hash en de hoofdthread hasht niet', async () => {
   const { precomputeSha256 } = await import('@/services/xerSourceArchive');
   const port = new InProcessWorker('auto');
   const client = createIfcSaveWorker({ createWorker: () => port });
@@ -679,10 +679,14 @@ await check('met hashBytes hasht de worker de geschreven bytes na zijn antwoord;
   try {
     const output = await client.compute({ ...writerJob, hashBytes: true });
     const bytes = output.bytes!;
+    assert.equal(output.sha256, sha(bytes), 'het antwoord draagt de hash van deze bytes');
     assert.equal(await precomputeSha256(bytes), sha(bytes), 'de overgenomen hash klopt');
     assert.equal(hashed.filter(n => n === bytes.byteLength).length, 1, 'één hash van deze bytes, in de worker');
     const plain = await client.compute(writerJob);
     assert.equal(hashed.filter(n => n === plain.bytes!.byteLength).length, 1, 'zonder hashBytes hasht de worker niet');
+    assert.equal(plain.sha256, undefined, 'zonder hashBytes geen hash in het antwoord');
+    assert.equal(resultFits(writerJob, { kind: 'writer', bytes, literalCalendarIds: [], sha256: sha(bytes) }), false, 'een hash zonder hashBytes past niet');
+    assert.equal(resultFits({ ...writerJob, hashBytes: true }, { kind: 'writer', bytes, literalCalendarIds: [], sha256: 'geen-hash' }), false, 'een ongeldige hash past niet');
   } finally { spy.mock.restore(); client.dispose(); }
 });
 

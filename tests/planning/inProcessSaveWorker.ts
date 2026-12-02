@@ -52,7 +52,7 @@ export class InProcessWorker implements IfcSaveWorkerPort {
     await this.applyMirrors(this.mirrorsBefore[index]!);
     const { handleIfcSaveRequest } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
     const request = this.requests[index]!;
-    const { response, transfer, digest } = await handleIfcSaveRequest(request, this.mirrors);
+    const { response, transfer } = await handleIfcSaveRequest(request, this.mirrors);
     if ('job' in request && !('mirrorMissing' in response)) this.jobs.push(await this.jobOf(request.job));
     if (this.terminated) return;
     const views = 'result' in response && response.result.kind !== 'merge-unchanged'
@@ -60,9 +60,6 @@ export class InProcessWorker implements IfcSaveWorkerPort {
     const delivered = structuredClone(response, { transfer });
     this.sentBack.push(...views);
     this.emit(delivered);
-    if (!digest) return;
-    const late = await digest();
-    if (!this.terminated) this.emit(structuredClone(late));
   }
   private async jobOf(wire: IfcSaveRequest['job']): Promise<IfcSaveJob> {
     if (wire.kind === 'merge') return wire;

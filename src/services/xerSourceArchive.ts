@@ -442,15 +442,8 @@ export function precomputeSha256(input: Uint8Array): Promise<string> {
   return digest;
 }
 
-export function adoptSha256(input: Uint8Array, digest: Promise<string | null>): void {
-  if (knownDigests.has(input) || pendingDigests.has(input)) return;
-  const adopted = digest.then(hex => {
-    if (hex === null) return computeSha256(input);
-    knownDigests.set(input, { hex, byteLength: input.byteLength });
-    pendingDigests.delete(input);
-    return hex;
-  });
-  pendingDigests.set(input, { digest: adopted, byteLength: input.byteLength });
+export function knowSha256(input: Uint8Array, hex: string): void {
+  if (!knownDigests.has(input)) knownDigests.set(input, { hex, byteLength: input.byteLength });
 }
 
 async function computeSha256(input: Uint8Array): Promise<string> {

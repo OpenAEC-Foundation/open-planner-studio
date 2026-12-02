@@ -35,7 +35,7 @@ export type IfcSaveRequestBody = { readonly job: IfcSaveWireJob } | { readonly c
 export { WorkerMirrors } from './writerInputMirror';
 
 export type IfcSaveResult =
-  | { readonly kind: 'writer'; readonly bytes: Uint8Array; readonly literalCalendarIds: readonly string[]; readonly digest?: true }
+  | { readonly kind: 'writer'; readonly bytes: Uint8Array; readonly literalCalendarIds: readonly string[]; readonly sha256?: string }
   | { readonly kind: 'merge'; readonly prepared: PreparedIfcWrite }
   | { readonly kind: 'merge-unchanged'; readonly literalCalendarIds: readonly string[] };
 
@@ -44,7 +44,6 @@ export type IfcSaveResponse =
   | { readonly id: number; readonly result: IfcSaveResult }
   | { readonly id: number; readonly classification: IfcxClassification }
   | { readonly id: number; readonly mirrorMissing: true }
-  | { readonly id: number; readonly sha256: string | null }
   | { readonly id: number; readonly error: IfcSaveWireError };
 
 const CONTENT_ERRORS = {
@@ -131,7 +130,7 @@ export function handleIfcMirrorRequest(request: IfcSeedRequest | IfcForgetReques
 
 export async function handleIfcSaveRequest(
   request: IfcSaveRequest | IfcxClassifyRequest, mirrors: WorkerMirrors = new WorkerMirrors(),
-): Promise<{ response: IfcSaveResponse; transfer: ArrayBuffer[]; digest?: () => Promise<IfcSaveResponse> }> {
+): Promise<{ response: IfcSaveResponse; transfer: ArrayBuffer[] }> {
   try {
     if ('classify' in request) {
       const { classifyIfcx } = await import('@/services/ifc/ifcx/ifcxReader');
@@ -145,16 +144,10 @@ export async function handleIfcSaveRequest(
       throw error;
     }
     const result = await runIfcSaveJob(job);
-    if (job.kind !== 'writer' || !job.hashBytes || result.kind !== 'writer') {
-      return { response: { id: request.id, result }, transfer: resultTransfer(result) };
-    }
-    const kept = result.bytes.slice();
-    const { id } = request;
-    return {
-      response: { id, result: { ...result, digest: true } },
-      transfer: resultTransfer(result),
-      digest: () => precomputeSha256(kept).then(sha256 => ({ id, sha256 }), () => ({ id, sha256: null })),
-    };
+    const sha256 = job.kind === 'writer' && job.hashBytes && result.kind === 'writer'
+      ? await precomputeSha256(result.bytes).catch(() => undefined) : undefined;
+    const answered = sha256 === undefined || result.kind !== 'writer' ? result : { ...result, sha256 };
+    return { response: { id: request.id, result: answered }, transfer: resultTransfer(answered) };
   } catch (error) {
     return { response: { id: request.id, error: wireError(error) }, transfer: [] };
   }
@@ -171,7 +164,7 @@ const isElementLinkMap = (value: unknown): boolean => value instanceof Map
 export function resultFits(job: IfcSaveJob, result: unknown): result is IfcSaveResult {
   if (!isRecord(result)) return false;
   if (result.kind === 'writer') return job.kind === 'writer' && result.bytes instanceof Uint8Array && isStringList(result.literalCalendarIds)
-    && result.sha256 === undefined && (result.digest === undefined || (result.digest === true && job.hashBytes === true));
+    && (result.sha256 === undefined || (job.hashBytes === true && typeof result.sha256 === 'string' && /^[0-9a-f]{64}$/.test(result.sha256)));
   if (job.kind !== 'merge') return false;
   if (result.kind === 'merge-unchanged') return isStringList(result.literalCalendarIds);
   if (result.kind !== 'merge' || !isRecord(result.prepared)) return false;
@@ -187,9 +180,6 @@ export function resultFits(job: IfcSaveJob, result: unknown): result is IfcSaveR
     && (source.lineEnding === '\n' || source.lineEnding === '\r\n') && (source.opened === undefined || isRecord(source.opened));
 }
 
-export const digestFits = (data: unknown): data is { readonly id: number; readonly sha256: string | null } => isRecord(data)
-  && typeof data.id === 'number' && 'sha256' in data && (data.sha256 === null || (typeof data.sha256 === 'string' && /^[0-9a-f]{64}$/.test(data.sha256)));
-
 const IFCX_CLASSIFICATIONS: readonly unknown[] = ['own', 'foreign', 'not-ifcx', 'unreadable'] satisfies readonly IfcxClassification[];
 export const classificationFits = (value: unknown): value is IfcxClassification => IFCX_CLASSIFICATIONS.includes(value);
 
@@ -200,7 +190,7 @@ export function wireErrorFits(error: unknown): error is IfcSaveWireError {
 }
 
 export function outputFromResult(job: IfcSaveJob, result: IfcSaveResult): IfcOutput {
-  if (result.kind === 'writer') return writerOutput(result.bytes, result.literalCalendarIds);
+  if (result.kind === 'writer') return writerOutput(result.bytes, result.literalCalendarIds, result.sha256);
   if (job.kind !== 'merge') throw new Error('Opslagworker: een merge-antwoord op een writer-verzoek.');
   if (result.kind === 'merge-unchanged') {
     const { source } = job;

@@ -26,7 +26,6 @@ export interface WorkerTransportOptions<TResponse extends WorkerWireResponse> {
   onStarted?: () => void;
   onAbort?: (stop: AbortSignal) => void;
   onFail?: (error: Error) => void;
-  onOther?: (data: TResponse) => void;
 }
 
 export interface WorkerAskOptions {
@@ -87,10 +86,7 @@ export function createWorkerTransport<TRequest extends { readonly id: number }, 
       return;
     }
     const current = pending;
-    if (!current || data.id !== current.id) {
-      options.onOther?.(data);
-      return;
-    }
+    if (!current || data.id !== current.id) return;
     current.settle(data);
   };
   const onError = (event: ErrorEvent) => { event.preventDefault(); fail(hooks.load(event.message, started)); };
