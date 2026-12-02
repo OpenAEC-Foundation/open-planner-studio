@@ -1,4 +1,3 @@
-import { digestElsewhere } from '@/services/fileDigest/fileDigest';
 import type {
   XerImportMetadata,
   XerImportReport,
@@ -435,10 +434,9 @@ const knownDigests = new WeakMap<Uint8Array, { hex: string; byteLength: number }
 export async function precomputeSha256(input: Uint8Array): Promise<string> {
   const known = knownDigests.get(input);
   if (known && known.byteLength === input.byteLength) return known.hex;
-  const elsewhere = digestElsewhere(input);
-  let hex = (elsewhere && await elsewhere) ?? undefined;
+  let hex: string | undefined;
   const subtle = (globalThis as { crypto?: { subtle?: SubtleCrypto } }).crypto?.subtle;
-  if (hex === undefined && subtle) {
+  if (subtle) {
     try {
       const digest = new Uint8Array(await subtle.digest('SHA-256', input as Uint8Array<ArrayBuffer>));
       hex = Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('');

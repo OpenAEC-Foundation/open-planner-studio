@@ -1,4 +1,3 @@
-import { digestFromFile } from '@/services/fileDigest/fileDigest';
 import type { TargetFingerprint } from '@/state/documentContract';
 
 export interface FileStamp {
@@ -68,7 +67,7 @@ export function stampedRead(bytes: Uint8Array, stamp: FileStamp | null, target: 
 }
 
 export function bytesReadFrom(file: File, bytes: Uint8Array, handle: FileSystemFileHandle | null = null): Uint8Array {
-  return stampedRead(digestFromFile(bytes, file), handleStamp(file), handle && { kind: 'handle', handle });
+  return stampedRead(bytes, handleStamp(file), handle && { kind: 'handle', handle });
 }
 
 export function pathReadStarted(bytes: Uint8Array, path: string, startedAt: number): Uint8Array {
