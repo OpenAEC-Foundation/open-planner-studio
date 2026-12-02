@@ -40,6 +40,7 @@ export interface ForeignScanResult {
   /** Codering per stuk (§4.9 punt 5): 1 = letterlijk. Alleen ingevuld voor wat de lezer krijgt: P, C, A en
    *  `projectContext`. */
   readonly literal: Uint8Array;
+  readonly literalQuotes: boolean;
   /** Het stuk van het `IfcProject` als dat V is en er precies één is (een model zonder planning, of een eigen bestand
    *  van vóór `87ebd4d46`), anders -1. De lezer leest het als context (§4.2, Gevolgen): naam, omschrijving en GlobalId. */
   readonly projectContext: number;
@@ -141,6 +142,7 @@ export function foreignScanFrom(index: StepIndex, cls: Classification, bytes: Ui
     chunkIds,
     classes: cls.classes,
     literal,
+    literalQuotes: index.literalQuotes,
     projectContext,
     projectNotP: firstProject >= 0 && cls.classes[firstProject] !== 1,
     mixedPsetChunks,
@@ -226,13 +228,14 @@ export function readerBytes(bytes: Uint8Array, scan: ForeignScanResult): Uint8Ar
 /** De leesopties van de bytes-route uit een scan (§4.9 punt 5, §4.2 stap 1): codering per stuk en de taken van
  *  `selectPlanning`, als STEP-ids. */
 export function readerOptions(scan: ForeignScanResult): {
-  literalStepIds: Set<string>; planningTaskStepIds: Set<string>; projectDataInSettings: boolean;
+  literalStepIds: Set<string>; literalStepQuotes: boolean; planningTaskStepIds: Set<string>; projectDataInSettings: boolean;
 } {
   const idOf = (chunk: number) => String(scan.chunkIds[chunk]);
   const literalStepIds = new Set<string>();
   for (let i = 0; i < scan.literal.length; i++) if (scan.literal[i] === 1) literalStepIds.add(idOf(i));
   return {
     literalStepIds,
+    literalStepQuotes: scan.literalQuotes,
     planningTaskStepIds: new Set(Array.from(scan.selection.tasks, idOf)),
     projectDataInSettings: scan.projectNotP,
   };

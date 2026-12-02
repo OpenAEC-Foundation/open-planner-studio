@@ -90,6 +90,7 @@ export interface IfcReadOptions {
   reconstructXerArchive?: XerArchiveReconstructor;
   resolveXerArchiveReference?: (sha256: string) => Uint8Array | undefined;
   literalStepIds?: ReadonlySet<string>;
+  literalStepQuotes?: boolean;
   planningTaskStepIds?: ReadonlySet<string>;
   stepIdsOut?: Record<string, string>;
   unusedAssignmentKeysOut?: Map<string, string[]>;
@@ -151,8 +152,11 @@ export function readIFC(
   const given = options.stepGrammarForContent;
   const grammar = given?.readsInstances && given.source === content ? given : readStepGrammar(content);
   if (grammar.model) throw buildingModel();
-  const literalStrings = grammar.failed || grammar.literalStrings;
-  const entities = parseSTEP(content, grammar);
+  const lexerUsesLiteralQuotes = grammar.failed || grammar.literalStrings;
+  const literalStrings = options.literalStepQuotes ?? lexerUsesLiteralQuotes;
+  const entities = literalStrings === lexerUsesLiteralQuotes
+    ? parseSTEP(content, grammar)
+    : parseSTEPClassic(content, literalStrings, false);
   if (entities.some(entity => IFC_BUILDING_MODEL_TYPES.has(entity.type))) {
     throw buildingModel();
   }
@@ -2970,6 +2974,7 @@ function extractBaselines(
       if (typeof guid === 'string') {
         const remapped = guidToTaskId.get(guid);
         if (remapped) bt.taskId = remapped;
+        else if (raw === null) rawOrphanGuids[bt.taskId] = raw;
         else orphanGuids[bt.taskId] = guid;
       } else {
         rawOrphanGuids[bt.taskId] = guid;

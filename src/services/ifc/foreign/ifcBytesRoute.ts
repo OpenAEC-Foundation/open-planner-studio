@@ -76,7 +76,9 @@ async function currentRoute(
   knownScan?: ForeignScanOutcome,
 ): Promise<IfcBytesRead> {
   const text = new TextDecoder('utf-8').decode(bytes);
-  const result = await readIFCWithXerReconstruction(text, labels, xerOptions(opts));
+  const result = await readIFCWithXerReconstruction(text, labels, {
+    ...xerOptions(opts), literalStepQuotes: knownScan?.ok ? knownScan.literalQuotes : undefined,
+  });
   if (fallback.kind === 'schema' && fallback.schemaName === 'IFC2X3') {
     return { result: { ...result, ifcLegacySchemaLoss: true }, fallback };
   }
@@ -101,7 +103,7 @@ export async function readIfcBytesDetailed(
 
   const readerText = new TextDecoder('utf-8').decode(readerBytes(bytes, scan));
   const grammar = readStepGrammar(readerText);
-  const schemaName = readFileSchemaName(readerText, grammar.failed || grammar.literalStrings);
+  const schemaName = readFileSchemaName(readerText, scan.literalQuotes);
   if (schemaName === undefined || !FOREIGN_CONTENT_SCHEMAS.has(schemaName)) {
     grammar.releaseInstances();
     return currentRoute(bytes, labels, opts, { kind: 'schema', schemaName }, scan);

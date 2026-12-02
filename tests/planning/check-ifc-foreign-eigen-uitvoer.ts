@@ -700,9 +700,10 @@ function hasKey(x: unknown, key: string, seen = new Set<object>()): boolean {
     (await readIfcBytesDetailed(bytes, {}, { createWorker: () => null })).result;
   const assumed = async (bytes: Uint8Array): Promise<unknown> => {
     const result = await read(bytes);
-    return result.baselineRawOrphanTaskGuids?.[removed] ?? result.baselineOrphanGuids?.[removed];
+    const raw = result.baselineRawOrphanTaskGuids?.[removed];
+    return raw === undefined ? result.baselineOrphanGuids?.[removed] : raw;
   };
-  for (const [label, expected] of [['een getal als waarde', 12345], ['een boolean als waarde', false], ['geen sleutel', undefined]] as const) {
+  for (const [label, expected] of [['een getal als waarde', 12345], ['een boolean als waarde', false], ['expliciete null als waarde', null], ['geen sleutel', undefined]] as const) {
     const source = mutated(b.bytes, alterJson('TaskGuids', value => {
       if (expected !== undefined) value[removed] = expected;
       else delete value[removed];

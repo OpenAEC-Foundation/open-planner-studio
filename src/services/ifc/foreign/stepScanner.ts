@@ -529,13 +529,7 @@ export function scanStep(bytes: Uint8Array): StepIndex {
     if (!(error instanceof StepScanError) || !bytes.includes(0x5c)) throw error;
     return scanStepWithQuotes(bytes, true);
   }
-  if (hasShiftApostrophe(bytes) && isLegacyFile(encoded)) {
-    try {
-      return scanStepWithQuotes(bytes, true);
-    } catch (error) {
-      if (!(error instanceof StepScanError)) throw error;
-    }
-  }
+  if (hasShiftApostrophe(bytes) && isLegacyFile(encoded)) return scanStepWithQuotes(bytes, true);
   return encoded;
 }
 

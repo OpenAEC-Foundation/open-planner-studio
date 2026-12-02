@@ -1084,6 +1084,38 @@ const leaf = (store: Store, skip: readonly string[] = []) =>
 const ctrlS = (store: Store) => store.getState().saveFileForDocument(store.getState().activeDocumentId);
 const pendingIn = async (id: string) => (await loadRecovery()).docs.find(d => d.id === id)?.ifcSource?.pendingSha256;
 
+await check('tegenstrijdige STEP-quotegrenzen: open weigert en Ctrl+S kan de baselines niet wissen', async () => {
+  const valid = readFileSync(join(root, 'public/examples/showcase-appartementencomplex.ifc'), 'utf8');
+  assert.equal((await openForeign(new TextEncoder().encode(valid))).baselines?.length, 2);
+  const legacy = valid.replace("'0.2','Open Planner Studio','OPS'", "'0.1','Open Planner Studio','OPS'");
+  const property = "#4253=IFCPROPERTYSINGLEVALUE('ExactFloat',";
+  const hybrid = legacy.replace(property + '$,', property + "'Section \\S\\' note',");
+  assert.notEqual(legacy, valid);
+  assert.notEqual(hybrid, legacy);
+
+  const data = new TextEncoder().encode(hybrid);
+  const name = 'tegenstrijdige-quotegrenzen.ifc';
+  const handle = new FakeHandle(name) as unknown as FileSystemFileHandle;
+  handleFiles.set(name, data);
+  const { createAppStoreContext } = await loadStore(), { store } = createAppStoreContext();
+  store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
+  const doc = store.getState().activeDocumentId;
+  const browser = browserDownload(), unregister = recoveryRounds(store);
+  try {
+    await store.getState().openOpenedFile({ name, content: '', bytes: data, ref: { kind: 'handle', handle } });
+    if (store.getState().ifcSource) {
+      store.getState().setProject({ description: 'Gewijzigde projectomschrijving' });
+      assert.equal(await ctrlS(store), true, 'Ctrl+S schrijft het geopende bestand');
+      const saved = await openForeign(fileOf(name));
+      assert.equal(saved.baselines?.length ?? 0, 2, 'Ctrl+S behoudt beide baselines');
+    }
+    assertNotice(store, 'notifications.ifcForeignOpenUnsafe');
+    assert.equal(store.getState().activeDocumentId, doc);
+    assert.equal(store.getState().fileHandle, null);
+    assert.deepEqual(fileOf(name), data);
+  } finally { unregister(); browser.dispose(); handleFiles.delete(name); }
+});
+
 await check('handle Ctrl+S drie keer (taak, duur, relatie; de derde via de sluitvraag): volledig bestand, bron volgt', async () => {
   const { store, name } = await openHandle(), unregister = recoveryRounds(store), browser = browserDownload();
   try {

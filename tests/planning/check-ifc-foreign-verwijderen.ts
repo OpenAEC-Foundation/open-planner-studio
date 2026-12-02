@@ -76,6 +76,24 @@ await check('plan: 4D-bestand, taak met IfcRelAssignsToProduct wissen, opslaan: 
 const EIGEN = twoTasksAndChain(text('tests/fixtures/ifc-foreign/eigen-plus-model.ifc'));
 const ALL_DROPPED_FOR_SET_UP_SITE = ['vervallen #9001', 'vervallen #9002', 'gewijzigd #9003', 'vervallen #9004', 'vervallen #9005', 'vervallen #9006', 'vervallen #9009'];
 
+await check('gecodeerde omschrijving blijft staan bij het verwijderen van een modelkoppeling', async () => {
+  const source = EIGEN.replace(/^#9003=.*$/m, line => line.replace(
+    ",$,$,$,(#51,#53),$,#354);", ",$,$,'Section \\S\\' note',(#51,#53),$,#354);",
+  ));
+  assert.notEqual(source, EIGEN);
+  const opened = await openInStore(encode(source));
+  opened.store.getState().deleteTask(taskId(opened, 'Set up site'));
+  const prepared = await save(opened);
+  assert.deepEqual(listed(prepared.foreignChanges), ALL_DROPPED_FOR_SET_UP_SITE);
+  const before = lineOf(encode(source), 9003)!;
+  assert.equal(lineOf(prepared.bytes, 9003), before.replace('(#51,#53)', '(#53)'));
+  assert.equal(lineOf(prepared.bytes, 354), lineOf(encode(source), 354));
+  const reopened = await openForeign(prepared.bytes);
+  const task = reopened.tasks.find(t => t.name === 'Demolish existing extension');
+  assert.ok(task);
+  assert.equal(reopened.ifcSource?.elementLinks.get(task.id)?.some(link => link.target === '354'), true);
+});
+
 await check('regels 1 tot en met 4 in één opslag, en wat niet op de lijst staat is byte-gelijk', async () => {
   const opened = await openInStore(encode(EIGEN));
   const source = opened.store.getState().ifcSource!;
