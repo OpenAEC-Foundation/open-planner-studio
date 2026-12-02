@@ -78,8 +78,17 @@ for (const scenario of ['toevoegen', 'verwijderen', 'inspringen', 'uitspringen',
       cached.taskStructure!, opened, input, intent.edit, new Date());
     assert.ok(reordered && reordered.moved.size > 0 && reordered.rewritten.size > 0, 'Zusterposities hebben geen volledige writerprojectie nodig.');
   } else {
-    const sparse = projectSparseTaskStructure(proven, cached, new StepIndex({ ...cached.data, bytes }), opened, input, intent.edit, new Date());
+    const index = new StepIndex({ ...cached.data, bytes });
+    const sparse = projectSparseTaskStructure(proven, cached, index, opened, input, intent.edit, new Date());
     assert.ok(sparse && sparse.rows.some(row => typeof row === 'number'), `Alleen de gewijzigde records uitgeven: ${scenario}`);
+    if (scenario === 'toevoegen') {
+      const added = intent.edit.added.map(task => ({ ...task, timephasedDurationWalks: [
+        { anchor: task.time.scheduleStart, resourceCalendarId: opened.calendar.id, workMinutes: 45 },
+      ] }));
+      const withWalks = { ...input, tasks: input.tasks.map(task => added.find(candidate => candidate.id === task.id) ?? task) };
+      assert.ok(projectSparseTaskStructure(proven, cached, index, opened, withWalks, { ...intent.edit, added }, new Date()) === undefined,
+        'Een nieuwe taak met duurloop gebruikt de volledige writerprojectie.');
+    }
   }
   const fast = await writeVerifiedTaskStructure(proven, cached, intent.edit);
   assert.equal(fast?.prepared.source.renameProof?.checked, 'task-structure', scenario);

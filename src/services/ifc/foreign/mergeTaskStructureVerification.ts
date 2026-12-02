@@ -1,5 +1,6 @@
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { writeIfcProjection, type ifcTaskSpan, type IfcTaskProperties, type WriteIFCInput } from '../ifcWriter';
+import { WORK_CONTROL_SLOT } from '../ifcWorkControlSlots';
 import type { IfcSource, PreparedIfcWrite } from './ifcSource';
 import { replaceRefsOutsideText } from './lossCheck';
 import { applyTaskStructure, type TaskStructureEdit } from './mergeEditIntent';
@@ -221,15 +222,26 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
     }
   }
   const preservedForeign = referenceTargetCheck(original, source.bytes, index, bytes, source.classes);
+  let retainedTargetsAreRoots = !reordered && cached.clockReferences.size === 0;
   for (let i = layout.foreignAt; i < original.count; i++) {
     if (original.isEntity(i)) {
       const after = foreignAt + i - layout.foreignAt;
       if (original.id(i) !== index.id(after) || preservedForeign(i, after)) return undefined;
+      if (retainedTargetsAreRoots) for (let r = original.outStart(i); r < original.outEnd(i); r++) {
+        const target = original.outTarget(r);
+        if (target < 0 || !isKnownRootType(original.type(target)) || !original.globalId(target)) {
+          retainedTargetsAreRoots = false;
+          break;
+        }
+      }
     }
   }
   const inD = new Uint8Array(index.count);
-  if (reordered) {
-    for (let i = 0; i < oldToNew.length; i++) if (cached.selection.inD[i]) inD[oldToNew[i]] = 1;
+  if (reordered || checked === 'relations') {
+    for (let i = 0; i < oldToNew.length; i++) if (cached.selection.inD[i]) {
+      if (oldToNew[i] < 0) return undefined;
+      inD[oldToNew[i]] = 1;
+    }
   } else {
     for (const { id } of input.tasks) {
       const part = index.chunkOf(String(stepIds[`task:${id}`]));
@@ -240,8 +252,10 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
   const workPlan = index.chunkOf(String(stepIds[`wp:${input.project.id}`]));
   const schedule = index.chunkOf(String(stepIds[`ws:${input.project.id}`]));
   if (workPlan < 0 || schedule < 0) return undefined;
-  const preparedIndex = reordered
-    ? { data: stepIndexData(index), clockOwner: oldToNew[cached.clockOwner],
+  const clockOwner = oldToNew[cached.clockOwner];
+  if (clockOwner < 0 || clockOwner !== index.refAt(schedule, WORK_CONTROL_SLOT.ownerHistory)) return undefined;
+  const preparedIndex = reordered || retainedTargetsAreRoots
+    ? { data: stepIndexData(index), clockOwner,
       clockReferences: new Set(Array.from(cached.clockReferences, original => oldToNew[original])) }
     : renameSourceIndex(index, classes, schedule);
   const recoveryPlan = { ...recovery, ownedEnd: index.entityStart(foreignAt), nextId: high + 1 };

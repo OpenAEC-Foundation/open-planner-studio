@@ -21,7 +21,8 @@ export function projectSparseTaskStructure(source: IfcSource, cached: RenameInde
   const layout = cached.taskStructure, recovery = cached.recoveryPlan;
   const previousProperties = cached.taskProperties, previousSpans = cached.taskSpans;
   if (!layout || !recovery || !previousProperties || !previousSpans || before.customFieldDefs?.length || before.activityCodeTypes?.length
-    || before.customTaskTypes?.length || before.tasks.some(task => task.customTaskTypeId) || edit.added.some(task => task.customTaskTypeId)
+    || before.customTaskTypes?.length || before.tasks.some(task => task.customTaskTypeId)
+    || edit.added.some(task => task.customTaskTypeId || task.timephasedDurationWalks?.length)
     || before.resourceCalendars?.some(calendar => calendar.id !== before.project.calendarId)
     || edit.added.length && before.sequences.length !== after.sequences.length) return undefined;
   const fixedCalendars = new Set(after.ifcLiteralCalendarIds ?? []);
@@ -173,9 +174,11 @@ export function projectSparseTaskStructure(source: IfcSource, cached: RenameInde
       removed: before.sequences.filter(sequence => removed.has(sequence.predecessorId) || removed.has(sequence.successorId)).map(sequence => sequence.id) });
   if (before.sequences.length !== after.sequences.length && !relations) return undefined;
   if (relations) groups.push(relations);
-  const assignmentRoles = [...assigned.keys()].map(id => `assign_${id}`);
-  if (!reorder(assignmentRoles, [...assigned.keys()].filter(id => !removed.has(id)).map(id => `assign_${id}`))
-    || !taskGroup(({ id }) => assigned.has(id) ? [...assigned.get(id)!, `_pset_asgn_${id}`, `_rel_asgn_${id}`] : [])
+  if (removed.size) {
+    const assignmentRoles = [...assigned.keys()].map(id => `assign_${id}`);
+    if (!reorder(assignmentRoles, [...assigned.keys()].filter(id => !removed.has(id)).map(id => `assign_${id}`))) return undefined;
+  }
+  if (!taskGroup(({ id }) => assigned.has(id) ? [...assigned.get(id)!, `_pset_asgn_${id}`, `_rel_asgn_${id}`] : [])
     || !taskGroup(({ id }) => [`_ps_tp_${id}`, `_pset_tp_${id}`, `_rel_tp_${id}`])
     || !taskGroup(({ id }) => [`_ps_tpdw_${id}`, `_pset_tpdw_${id}`, `_rel_tpdw_${id}`])) return undefined;
   for (const { name } of PER_TASK_PSETS) {
@@ -185,7 +188,10 @@ export function projectSparseTaskStructure(source: IfcSource, cached: RenameInde
     })) return undefined;
   }
   const roots = after.tasks.filter(task => !task.parentId).map(task => task.id);
-  if (!roots.length || !setSlot(oldPart('_nest_sched'), 5, `(${refs(roots)})`) || !setSlot(oldPart('_ctrl'), 4, `(${refs(edit.order)})`)) return undefined;
+  const priorRoots = before.tasks.filter(task => !task.parentId);
+  if (!roots.length || (roots.length !== priorRoots.length || roots.some((id, i) => id !== priorRoots[i].id))
+    && !setSlot(oldPart('_nest_sched'), 5, `(${refs(roots)})`)) return undefined;
+  if ((priorRange.length || nextRange.length) && !setSlot(oldPart('_ctrl'), 4, `(${refs(edit.order)})`)) return undefined;
   const spans = after.tasks.map(task => prior.get(task.id)?.span ?? candidateSpans.get(task.id)!);
   let start: string | undefined, finish: string | undefined;
   for (const span of spans) {

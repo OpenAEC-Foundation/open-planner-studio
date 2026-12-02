@@ -107,7 +107,9 @@ def main():
                 out = evidence / f"{rep}-{scenario}-{variant}.json"
                 sample = run(harness, builds[variant], fixture, out, variant, size)
                 rows[rep, scenario, variant] = sample
-                entries.append({"repeat": rep, "scenario": scenario, "variant": variant, "exit": 0, **sample})
+                entry = {"repeat": rep, "scenario": scenario, "variant": variant, "exit": 0, **sample}
+                entries.append(entry)
+                print("MEETRUWE " + json.dumps(entry, separators=(",", ":")), flush=True)
                 (evidence / "samples.json").write_text(json.dumps({"size": size, "commits": commits,
                     "scenarios": list(scenarios), "samples": entries}, indent=2))
     (evidence / "tabel.md").write_text(table(rows, scenarios, repeats, size))
