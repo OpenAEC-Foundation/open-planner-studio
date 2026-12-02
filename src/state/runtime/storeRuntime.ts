@@ -29,6 +29,18 @@ export interface StoreRuntimeOptions {
   ifcxClassify?: IfcxClassify;
 }
 
+export interface MutateOptions {
+  stale?: boolean;
+  coalesceKey?: string;
+  label?: string;
+  begin?: boolean;
+  finish?: boolean;
+}
+
+export type StoreMutator = (state: AppState) => void | false | { stale?: boolean };
+
+export type MutateSet = (fn: (state: AppState) => void) => void;
+
 interface ActiveMcpLease extends McpTransactionLease {
   timephasedLossTaskIds: Set<string>;
   recomputedWork: RecomputedRemainingWork[];
@@ -55,6 +67,7 @@ export interface StoreRuntime {
   beginUndoable(state: AppState, opts?: { coalesceKey?: string; label?: string }): void;
   finishUndoable(state: AppState, opts?: { nonEdit?: true }): SessionHistoryEvent | null;
   finishMutation(state: AppState, opts?: { stale?: boolean }): void;
+  mutate(set: MutateSet, mutator: StoreMutator, opts?: MutateOptions): void;
   refreshLatestDocumentDataHistoryAfter(state: AppState): boolean;
   recordDocumentDataHistory(
     state: AppState,
@@ -198,6 +211,29 @@ export function createStoreRuntime(opts?: StoreRuntimeOptions): StoreRuntime {
       markDocumentEdited(state);
       if (opts?.stale) markDateMutation(state);
       runtime.finishUndoable(state);
+    },
+
+    mutate(set, mutator, opts) {
+      set((s) => {
+        const began = opts?.begin !== false;
+        if (began) runtime.beginUndoable(s, { coalesceKey: opts?.coalesceKey, label: opts?.label });
+        const result = mutator(s);
+        if (result === false) {
+          if (began) {
+            const pending = pendingByDraft.get(s as object);
+            if (pending) {
+              if (pending.depth > 1) pending.depth--;
+              else pendingByDraft.delete(s as object);
+            }
+            mutationSeq--;
+          }
+          return;
+        }
+        if (opts?.finish === false) return;
+        runtime.finishMutation(s, {
+          stale: opts?.stale ?? (typeof result === 'object' ? result.stale : undefined),
+        });
+      });
     },
 
     refreshLatestDocumentDataHistoryAfter(state) {
