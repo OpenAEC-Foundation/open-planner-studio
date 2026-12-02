@@ -63,9 +63,9 @@ source "$ROOT/scripts/lib/esbuild-args.sh"
 ESBUILD_ARGS=(
   --alias:#binary-trie="$UNICODE_TRIE"
 )
-ops_esbuild_base_args "$ROOT" ESBUILD_ARGS
+ops_esbuild_base_args "$ROOT"
 ESBUILD_ARGS+=(--external:react-dom/server)
-ops_esbuild_defines test ESBUILD_ARGS
+ops_esbuild_defines test
 ESBUILD_ARGS+=(--inject:"$DIR/checkKit.ts")
 
 # ── Het plan ─────────────────────────────────────────────────────────────────────────────────

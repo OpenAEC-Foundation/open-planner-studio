@@ -96,7 +96,7 @@ Voorbeeld van de vergelde regel (library, voor = na):
 - `node scripts/build-core.mjs` → exit 0 (`@openaec/open-planner-core@2026.48.0`, 463 modules);
 - `node scripts/build-mcp-server.mjs` → exit 0 (`@openaec/open-planner-mcp-server@2026.48.0`);
 - `node scripts/verify-cycles.mjs` → exit 0 (geen cycli in 1157 modules);
-- `flock npm run typecheck` → exit 0;
+- `flock /tmp/ops-zwaar.lock npm run typecheck` → exit 0;
 - `node scripts/verify-comments.mjs` → exit 0 (geen nieuw commentaar in de 5 gewijzigde
   bestanden + 2 nieuwe lib-bestanden);
 - `node scripts/verify-conventions.mjs` → exit 0.

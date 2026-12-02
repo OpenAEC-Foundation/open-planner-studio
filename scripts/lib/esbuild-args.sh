@@ -5,8 +5,7 @@ fi
 
 ops_esbuild_base_args () {
   local root="$1"
-  local -n __ops_esargs_out="$2"
-  __ops_esargs_out+=(
+  ESBUILD_ARGS+=(
     --log-level=error
     --bundle --platform=node --format=esm
     "--alias:@=$root/src"
@@ -15,8 +14,7 @@ ops_esbuild_base_args () {
 
 ops_esbuild_defines () {
   local instance="$1"
-  local -n __ops_esargs_out="$2"
-  __ops_esargs_out+=(
+  ESBUILD_ARGS+=(
     --define:import.meta.env.DEV=false
     --define:import.meta.env.PROD=true
     --define:import.meta.env.MODE='"production"'

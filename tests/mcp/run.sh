@@ -15,8 +15,8 @@ ROOT="$(cd "$DIR/../.." && pwd)"
 
 source "$ROOT/scripts/lib/esbuild-args.sh"
 ESBUILD_ARGS=()
-ops_esbuild_base_args "$ROOT" ESBUILD_ARGS
-ops_esbuild_defines test ESBUILD_ARGS
+ops_esbuild_base_args "$ROOT"
+ops_esbuild_defines test
 
 if [ "$#" -gt 0 ]; then
   FILES=()

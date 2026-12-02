@@ -18,8 +18,8 @@ STATUS=0
 
 source "$ROOT/scripts/lib/esbuild-args.sh"
 ESBUILD_ARGS=()
-ops_esbuild_base_args "$ROOT" ESBUILD_ARGS
-ops_esbuild_defines test ESBUILD_ARGS
+ops_esbuild_base_args "$ROOT"
+ops_esbuild_defines test
 
 # Compile-afdwinging (fixture-/type-volledigheid) — dedicated tsconfig, want de hoofd-tsconfig
 # sluit tests/ uit. Draait altijd mee, ook bij een gerichte run: hij typecheckt alle check-*.ts in
