@@ -111,6 +111,7 @@ export default defineConfig(({ mode }) => ({
     },
   },
   build: {
+    sourcemap: 'hidden',
     target: 'es2020',
     outDir: mode === PLATFORM_MODE ? PLATFORM_OUT_DIR : 'dist',
     // Alleen in de platformbouw: de site leest hieruit welke entry (JS + CSS) hij invoegt.
