@@ -393,7 +393,10 @@ try {
   assert.equal(result.prepared?.bytes[headerByte], 233);
 } finally { latinWorker.dispose(); }
 
-const olderBytes = readFileSync(new URL('../fixtures/ifc-foreign/eigen-plus-model.ifc', import.meta.url));
+const newerPlanning = readFileSync(new URL('../fixtures/ifc-foreign/eigen-plus-model.ifc', import.meta.url), 'utf8');
+const olderPlanning = newerPlanning.replace("IFCWORKTIME('Standard work week',", "IFCWORKTIME('Standaard werkweek',");
+assert.notEqual(olderPlanning, newerPlanning);
+const olderBytes = new TextEncoder().encode(olderPlanning);
 await store.getState().openOpenedFile({ name: 'ouder-gebouwmodel.ifc', content: '', bytes: olderBytes, ref: null });
 const older = store.getState().ifcSource!;
 assert.ok(older.buildingModel && older.opened);
@@ -413,6 +416,7 @@ await prepareIfcWrite(older.opened, older, undefined, undefined, {
     checkLegacyRelation = async () => {
       const fast = await writeVerifiedRelations(source, ready, intent.edit);
       assert.equal(fast?.prepared.source.renameProof?.checked, 'relations', 'Een relatietype heeft geen volledige writerprojectie nodig');
+      assert.match(new TextDecoder().decode(fast!.prepared.bytes), /IFCWORKTIME\('Standaard werkweek',/);
       const reopened = await readIfcBytes(fast!.prepared.bytes);
       const oracle = await readIfcBytes((await prepareIfcWrite(after, source)).bytes);
       assert.deepEqual(reopened.sequences, oracle.sequences);
@@ -423,5 +427,6 @@ await prepareIfcWrite(older.opened, older, undefined, undefined, {
 });
 assert.ok(checkLegacyRelation);
 await checkLegacyRelation();
+console.log('OK een oud weeklabel blokkeert de volledige projectie; de bewezen relatiewijziging behoudt het label');
 
 checkVoltooid();

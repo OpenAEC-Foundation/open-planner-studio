@@ -10,7 +10,7 @@ import { readbackDifference } from './ifcReadbackEquality';
 import { ifcGuid, ifcGuid128, writeIFC } from '@/services/ifc/ifcWriter';
 import { readFileSync } from 'node:fs';
 import { installDeterminism } from './ifcPariteitKern';
-import { canon, cloneDomain, applyEdit, EditNotAppliedError, ordinaryEdits, plannerEdits, lossProbe, mergeProblems, openForeign, reopenPlain, shownAfterOpen, tryMerge } from './ifcMergeKern';
+import { canon, cloneDomain, applyEdit, EditNotAppliedError, ordinaryEdits, plannerEdits, lossProbe, mergeProblems, openForeign, openForeignRaw, reopenPlain, shownAfterOpen, tryMerge } from './ifcMergeKern';
 import { prepareIfcWrite, writeIfcMerge, MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeWriter';
 import { planningCanon } from '@/services/ifc/foreign/planningCanon';
 import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
@@ -156,6 +156,17 @@ const source = opened.ifcSource!;
     assert.equal((await openForeign(output.bytes)).tasks.some(task => task.id === id), false);
   }
   console.log('OK wissen van de laatste urentaak behoudt de oude twee kalenderperioden');
+}
+
+{
+  const file = new URL('./fixtures/oude-tags/v2026.43.0-urentaak-10-villa-wassenaar.ifc', import.meta.url);
+  const raw = await openForeignRaw(withWall(new Uint8Array(readFileSync(file))));
+  const source = raw.ifcSource!;
+  assert.equal(source.opened, undefined);
+  const expected = await prepareIfcWrite(raw, source);
+  const stored = await prepareIfcWrite(raw, source, undefined, undefined, { checkRename: true });
+  assert.deepEqual(stored.bytes, expected.bytes);
+  console.log('OK de kale IFC-lezing behoudt de bewaakte bronvorm zolang de app niet heeft herberekend');
 }
 
 // E4: elke getelde handeling gebruikt een verse apppayload, inclusief WBS en bewerkingsherkomst.

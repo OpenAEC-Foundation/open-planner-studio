@@ -543,7 +543,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   const sid = (chunk: number) => Number(index.id(chunk));
   const label = (chunk: number) => `${index.type(chunk)} #${index.id(chunk)}`;
   const opened = source.opened;
-  const normalizeOwnedPlanning = !!(rename && !rename.prepareRenameBaseline && !source.sourceSlots?.size && !input.recordedSourceFormat);
+  const normalizeOwnedPlanning = !!(opened && rename && !rename.prepareRenameBaseline && !source.sourceSlots?.size && !input.recordedSourceFormat);
   const cacheable = sourceScan && !probe && opened && stableSourceClock(opened) && !opened.xerSourceArchive
     && !source.detached && !source.sourceSlots?.size && !source.unusedKeys?.length;
   const previous = cacheable ? preparedGuardedSources.get(index) : undefined;
