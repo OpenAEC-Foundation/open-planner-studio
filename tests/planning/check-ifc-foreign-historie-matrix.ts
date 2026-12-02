@@ -67,7 +67,7 @@ for (const c of cases) {
         const target = refAt(source, recorded, arg);
         assert.equal(lineOf(round.bytes, target), lineOf(source, target), `${label}: #${target} van de vastgelegde history is byte-gelijk`);
       }
-      const mirror = (args: string[]) => args.filter((_, k) => k !== 1 && k !== 6).join(',');
+      const mirror = (args: string[]) => args.filter((_, k) => k !== 1).join(',');
       const twins = (decode(round.bytes).match(/^#\d+(?==IFCOWNERHISTORY\()/gm) ?? []).map(id => Number(id.slice(1)))
         .filter(id => id !== recorded && mirror(historyArgs(round.bytes, id)) === mirror(historyArgs(source, recorded)));
       assert(twins.length <= 1, `${label}: hooguit één verse history per vastgelegde history (${twins.map(id => `#${id}`).join(', ')})`);
@@ -75,9 +75,8 @@ for (const c of cases) {
       if (moves) {
         assert.notEqual(history, recorded, `${label}: de bewerkte taak verlaat de 0.1-history`);
         assert.equal(appVersionOf(round.bytes, history), '0.2', `${label}: haar verse history noemt de 0.2-applicatie`);
-        assert.equal(appVersionOf(round.bytes, history, 6), '0.2', `${label}: ook als laatste wijziger`);
-        assert.deepEqual(historyArgs(round.bytes, history).filter((_, k) => k !== 1 && k !== 6), historyArgs(source, recorded).filter((_, k) => k !== 1 && k !== 6),
-          `${label}: de verse history draagt gebruiker, status, actie en datums van #${recorded}`);
+        assert.deepEqual(historyArgs(round.bytes, history).filter((_, k) => k !== 1), historyArgs(source, recorded).filter((_, k) => k !== 1),
+          `${label}: de verse history draagt alle velden van #${recorded} behalve de eigenaar-applicatie`);
         if (twin !== undefined) assert.equal(history, twin, `${label}: de taak houdt na heropenen dezelfde verse history`);
         twin = history;
       } else assert.equal(history, recorded, `${label}: de taak houdt haar vastgelegde history`);

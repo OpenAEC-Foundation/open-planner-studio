@@ -86,7 +86,7 @@ export const PROP = {
     'InternalProjectId', 'wbsAutoNumber', 'DefaultTaskDurationUnit', 'DefaultWorkRule', 'StatusDate', 'ProgressMode',
     'ProjectStartDate', 'ProjectEndDate', 'CreatedAt', 'ModifiedAt', 'CompanyId', 'CompanyName', 'IfcSchemaConfirmed',
     'IfcSchemaUnconfirmed', 'P6ProjectCode', 'DependentProjectsFolder', 'AnchorsFromOpenDocuments',
-    'ProjectName', 'ProjectDescription', 'Author', 'Organization',
+    'ProjectName', 'ProjectDescription', 'Author', 'Organization', 'ProjectDataInSettings',
   ),
   StructureMeta: propNames('structure'),
   TaskTypes: propNames('TaskTypes'),

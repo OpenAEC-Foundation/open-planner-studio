@@ -838,7 +838,8 @@ export function preserveAuxiliaryIdentities(input: LossCheckInput, lines: readon
       if (list) args[2] = `IFCTEXT(${ifcJson(list.map(id => String(remap(id))))})`;
     }
     const id = remap(line.id);
-    changed ||= id !== line.id || args.some((arg, k) => arg !== line.args[k]);
+    if (id === line.id && args.every((arg, k) => arg === line.args[k])) return line;
+    changed = true;
     return { id, type: line.type, args };
   });
   return changed ? kept : lines;
@@ -1030,7 +1031,7 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
   const twinOf = (h: number, twin: number): boolean => {
     const args = out.get(twin)?.args, source = index.argTokens(h) ?? [];
     return args !== undefined && out.get(twin)?.type === 'IFCOWNERHISTORY' && args.length === source.length
-      && args.every((arg, k) => k === 1 || k === 6 || arg.trim() === source[k].trim());
+      && refOf(args[1]) === ownApp && args.every((arg, k) => k === 1 || arg.trim() === source[k].trim());
   };
   const leftHistory = new Map<number, number>();
   for (const [root, twin] of moved ?? []) leftHistory.set(index.refAt(root, 1), twin);
@@ -1682,6 +1683,7 @@ const PROJECT_SETTINGS_FIELDS: Readonly<Record<string, readonly string[]>> = {
   [PROP.ProjectSettings.ProjectDescription]: ['description'],
   [PROP.ProjectSettings.Author]: ['author'],
   [PROP.ProjectSettings.Organization]: ['company'],
+  [PROP.ProjectSettings.ProjectDataInSettings]: ['author', 'company'],
 };
 
 /**

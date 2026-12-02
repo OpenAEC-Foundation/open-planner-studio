@@ -214,7 +214,7 @@ export function mergeProblems(source: Uint8Array, out: Uint8Array, changes: read
     if (j < last) problems.push(`#${id} (${si.type(i)}) staat op een andere plek in de volgorde`);
     last = Math.max(last, j);
   }
-  const keptHistory = keptRecordedHistory(si, sc, source, oi, oc, out);
+  const keptHistory = keptRecordedHistory(si, sc, oi, oc);
   for (let j = 0; j < oi.count; j++) {
     if (!oi.isEntity(j) || sourceNonP.has(oi.id(j)) || oc.classes[j] === 1 || keptHistory.has(j)) continue;
     const back = restored.get(oi.id(j));

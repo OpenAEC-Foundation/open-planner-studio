@@ -4,7 +4,11 @@ import { readIFC, decodeStepText } from '@/services/ifc/ifcReader';
 import { encodeStepText, asciiJson } from '@/services/ifc/ifcPsets';
 import { stepStringEnd, stepText, unquoteStepToken } from '@/services/ifc/stepLexical';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
+import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
 import { checkVoltooid } from './checkKit';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const S = () => useAppStore.getState();
 let checks = 0;
@@ -96,6 +100,31 @@ eq('ander pakket: projectnaam gedecodeerd', foreignBack.project.name, 'Café Zui
   }
   eq('unquoteStepToken: non-quote token geeft lege string', unquoteStepToken('b\',42'), '');
   eq('unquoteStepToken: undefined geeft lege string', unquoteStepToken(undefined), '');
+}
+
+{
+  const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+  const villa = readFileSync(join(ROOT, 'tests/planning/fixtures/oude-tags/v2026.7.7-urentaak-10-villa-wassenaar.ifc'), 'latin1');
+  const zonderHistory = villa.replace("#42=IFCTASK('I5nDRRZHxbD9DTFVHdijYD',#6,'Bouwplaats inrichten','$'",
+    "#42=IFCTASK('I5nDRRZHxbD9DTFVHdijYD',$,'Bouwplaats inrichten','Hekken \\X2\\2014\\X0\\ poort'");
+  const losseApp = zonderHistory.replace('ENDSEC;\nEND-ISO', "#9001=IFCAPPLICATION(#4,'0.2','Open Planner Studio','OPS');\nENDSEC;\nEND-ISO");
+  const omschrijving = (text: string, name: string) => readIFC(text).tasks.find(t => t.name === name)?.description;
+  const letterlijk = (text: string, step: string) => {
+    const index = scanForeignStep(new TextEncoder().encode(text));
+    for (let i = 0; i < index.count; i++) if (index.isEntity(i) && index.id(i) === step) return index.literalText(i);
+    return undefined;
+  };
+  eq('v2026.7.7 zonder history: omschrijving letterlijk', omschrijving(zonderHistory, 'Bouwplaats inrichten'), 'Hekken \\X2\\2014\\X0\\ poort');
+  eq('v2026.7.7 met losse 0.2-applicatie: omschrijving blijft letterlijk', omschrijving(losseApp, 'Bouwplaats inrichten'), 'Hekken \\X2\\2014\\X0\\ poort');
+  eq('v2026.7.7 met losse 0.2-applicatie: scanner leest #42 letterlijk', letterlijk(losseApp, '42'), true);
+  const gemengd = losseApp
+    .replace("#9001=IFCAPPLICATION", "#9002=IFCOWNERHISTORY(#3,#9001,$,.ADDED.,$,$,$,1768478400);\n#9001=IFCAPPLICATION")
+    .replace("#44=IFCTASK('$F5XyziXjNzN3PA$1zGNM9',#6,'Bomen beschermen','$'", "#44=IFCTASK('$F5XyziXjNzN3PA$1zGNM9',#9002,'Bomen beschermen','Stam \\X2\\2014\\X0\\ kroon'")
+    .replace("#46=IFCTASK('ujR1g$1P1htzNPkXgryZrv',#6,'Start bouw','$'", "#46=IFCTASK('ujR1g$1P1htzNPkXgryZrv',#6,'Start bouw','Kraan \\X2\\2014\\X0\\ mast'");
+  eq('gemengd: taak onder de 0.2-history gedecodeerd', omschrijving(gemengd, 'Bomen beschermen'), 'Stam \u2014 kroon');
+  eq('gemengd: taak onder de 0.1-history letterlijk', omschrijving(gemengd, 'Start bouw'), 'Kraan \\X2\\2014\\X0\\ mast');
+  eq('gemengd: taak zonder history houdt de decodering van het bestand', omschrijving(gemengd, 'Bouwplaats inrichten'), 'Hekken \\X2\\2014\\X0\\ poort');
+  eq('gemengd: scanner volgt dezelfde regel', [letterlijk(gemengd, '42'), letterlijk(gemengd, '44'), letterlijk(gemengd, '46')], [true, false, true]);
 }
 
 if (fails.length) {

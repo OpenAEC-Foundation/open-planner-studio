@@ -39,7 +39,6 @@ import { RESOURCE_SLOT } from './ifcResourceSlots';
 import { cleanIfcSchemaName, ifcSchemaUnconfirmedOnRead } from './ifcSchemaQuestion';
 import { parseForeignSourceFingerprint, parseForeignSourceTarget, type ForeignSourceRecord } from './foreign/foreignSourceMark';
 import { scanForeignStep } from './foreign/oldOwnHeader';
-import { scanForeign } from './foreign/foreignScan';
 import type { StepIndex } from './foreign/stepScanner';
 import type { ImportLabels, ImportResult, RecordedSourceFormat, XerArchiveIssue, XerArchiveIssueCode } from '@/services/importTypes';
 import {
@@ -160,8 +159,9 @@ export function readIFC(
     throw buildingModel();
   }
   if (content.includes('\\')) {
-    const literal = options.literalStepIds ?? mixedFileLiteralIds(content, entities);
-    if (literal || stringsAreStepEncoded(entities)) decodeEntityStrings(entities, literalStrings, literal);
+    const coding = options.literalStepIds ? undefined : fileTextCoding(entities);
+    const literal = options.literalStepIds ?? (coding?.mixed ? mixedFileLiteralIds(content) : undefined);
+    if (literal || !coding?.literal) decodeEntityStrings(entities, literalStrings, literal);
   }
   const entityMap = new Map<string, StepEntity>();
   for (const e of entities) {
@@ -170,7 +170,7 @@ export function readIFC(
 
   const taskIdentityByStepId = extractTaskIdentityByStepId(entities, entityMap);
 
-  const settings = projectSettingsChoice(content, entities, entityMap, options);
+  const settings = projectSettingsChoice(entities, entityMap, options);
   const project = extractProject(entities, entityMap, labels, options, settings.party);
   const fileSchemaName = readFileSchemaName(content, literalStrings);
   if (isIfcSchemaId(fileSchemaName)) project.ifcSchema = fileSchemaName;
@@ -974,15 +974,22 @@ function splitArgs(argsStr: string, literalStrings = true): string[] {
   return args;
 }
 
-function mixedFileLiteralIds(content: string, entities: StepEntity[]): Set<string> | undefined {
-  let legacy = false;
-  let current = false;
+interface FileTextCoding { readonly mixed: boolean; readonly literal: boolean }
+
+function fileTextCoding(entities: StepEntity[]): FileTextCoding {
+  const owning = new Set<string>();
   for (const e of entities) {
-    if (e.type !== 'IFCAPPLICATION' || stripQuotes(e.args[3] || '') !== 'OPS') continue;
-    if (stripQuotes(e.args[1] || '') === OPS_LEGACY_LITERAL_APP_VERSION) legacy = true;
-    else current = true;
+    if (e.type !== 'IFCOWNERHISTORY') continue;
+    const app = parseRef(e.args[1] || '');
+    if (app) owning.add(app);
   }
-  if (!legacy || !current) return undefined;
+  const literalApp = (app: StepEntity) => stripQuotes(app.args[3] || '') === 'OPS'
+    && stripQuotes(app.args[1] || '') === OPS_LEGACY_LITERAL_APP_VERSION;
+  const literal = !stringsAreStepEncoded(entities);
+  return { mixed: entities.some(e => e.type === 'IFCAPPLICATION' && owning.has(e.id) && literalApp(e) !== literal), literal };
+}
+
+function mixedFileLiteralIds(content: string): Set<string> | undefined {
   let index: StepIndex;
   try {
     index = scanForeignStep(new TextEncoder().encode(content));
@@ -1009,31 +1016,23 @@ function projectSettingsSets(entities: StepEntity[]): StepEntity[] {
 
 interface ProjectSettingsChoice { readonly party: readonly StepEntity[]; readonly data: ReadonlySet<string> }
 
-function projectSettingsChoice(content: string, entities: StepEntity[], entityMap: Map<string, StepEntity>,
-  options: IfcReadOptions): ProjectSettingsChoice {
+function projectSettingsChoice(entities: StepEntity[], entityMap: Map<string, StepEntity>, options: IfcReadOptions): ProjectSettingsChoice {
   const sets = projectSettingsSets(entities);
   if (options.planningTaskStepIds !== undefined || options.projectDataInSettings !== undefined) {
     const party = options.planningTaskStepIds !== undefined || options.projectDataInSettings === true ? sets : [];
     return { party, data: new Set(options.projectDataInSettings === true ? sets.map(set => set.id) : []) };
   }
-  const names = (set: StepEntity) => new Set(parseRefs(set.args[4] || '').flatMap(ref => {
+  const values = (set: StepEntity) => new Map(parseRefs(set.args[4] || '').flatMap(ref => {
     const prop = entityMap.get(ref);
-    return prop?.type === 'IFCPROPERTYSINGLEVALUE' ? [stripQuotes(prop.args[0] || '')] : [];
+    return prop?.type === 'IFCPROPERTYSINGLEVALUE' ? [[stripQuotes(prop.args[0] || ''), prop.args[2] || ''] as const] : [];
   }));
-  const party = sets.filter(set => names(set).has(PROP.ProjectSettings.Author) && names(set).has(PROP.ProjectSettings.Organization));
-  if (party.length === 0) return { party: [], data: new Set() };
-  const scan = scanForeign(new TextEncoder().encode(content));
-  if (!('counts' in scan) || scan.counts.C + scan.counts.A + scan.counts.V === 0) return { party: [], data: new Set() };
-  const recordedOwnHistory = entities.some(e => {
-    if (e.type !== 'IFCOWNERHISTORY' || e.args.length < 8) return false;
-    const app = entityMap.get(parseRef(e.args[1] || '') || '');
-    if (app?.type !== 'IFCAPPLICATION' || ifcSlotText(app.args[3]) !== 'OPS') return false;
-    const action = e.args[3].trim();
-    return (action !== '$' && action !== '.NOCHANGE.') || e.args[4].trim() !== '$' || !!parseRef(e.args[5]) || !!parseRef(e.args[6]);
+  const party = sets.filter(set => {
+    const props = values(set);
+    return parseTypedValue(props.get(PROP.ProjectSettings.ProjectDataInSettings) ?? '') === true
+      && props.has(PROP.ProjectSettings.Author) && props.has(PROP.ProjectSettings.Organization);
   });
-  if (!scan.projectNotP && !recordedOwnHistory) return { party: [], data: new Set() };
   const block = [PROP.ProjectSettings.ProjectName, PROP.ProjectSettings.ProjectDescription];
-  const data = scan.projectNotP ? party.filter(set => block.every(name => names(set).has(name))) : [];
+  const data = party.filter(set => block.every(name => values(set).has(name)));
   return { party, data: new Set(data.map(set => set.id)) };
 }
 

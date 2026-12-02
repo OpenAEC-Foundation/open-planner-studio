@@ -334,14 +334,14 @@ export function differenceCounts(source: StepIndex, sourceClasses: Classificatio
 const HISTORY_CHAIN_TYPES = new Set(['IFCOWNERHISTORY', 'IFCPERSONANDORGANIZATION', 'IFCPERSON', 'IFCORGANIZATION', 'IFCAPPLICATION',
   'IFCACTORROLE', 'IFCPOSTALADDRESS', 'IFCTELECOMADDRESS']);
 
-export function keptRecordedHistory(source: StepIndex, sourceClasses: Classification, sourceBytes: Uint8Array, index: StepIndex,
-  classification: Classification, bytes: Uint8Array): Set<number> {
+export function keptRecordedHistory(source: StepIndex, sourceClasses: Classification, index: StepIndex,
+  classification: Classification): Set<number> {
   const carried = (i: number): boolean => {
     if (!index.isEntity(i) || classification.classes[i] === 1 || !HISTORY_CHAIN_TYPES.has(index.type(i))) return false;
     const s = source.chunkOf(index.id(i));
     if (s < 0 || sourceClasses.classes[s] !== 1 || source.type(s) !== index.type(i)) return false;
-    const from = source.entityStart(s);
-    return equalBytes(sourceBytes.subarray(from, source.end(s)), bytes, index.entityStart(i), index.end(i));
+    const before = source.argTokens(s) ?? [], after = index.argTokens(i) ?? [];
+    return before.length === after.length && before.every((token, k) => token.trim() === after[k].trim());
   };
   const kept = new Set<number>();
   const stack: number[] = [];
@@ -370,7 +370,7 @@ export function validateMergeOutput(source: StepIndex, sourceClasses: Classifica
   }
   const preserved = preservedAll.subarray(0, preservedCount);
   const actualAll = new Int32Array(index.count), seen = new Set<string>();
-  const keptHistory = keptRecordedHistory(source, sourceClasses, sourceBytes, index, classification, bytes);
+  const keptHistory = keptRecordedHistory(source, sourceClasses, index, classification);
   let actualCount = 0;
   for (let i = 0; i < index.count; i++) {
     if (keptHistory.has(i)) continue;

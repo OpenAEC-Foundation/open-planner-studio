@@ -654,6 +654,8 @@ function writeStructure(
       projSettingProps.push(addLine(ctx, key,
         `IFCPROPERTYSINGLEVALUE(${ifcStr(name)},$,${value ? `IFCTEXT(${ifcStr(value)})` : '$'},$)`));
     }
+    projSettingProps.push(addLine(ctx, '_ps_projectdatainsettings',
+      `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.ProjectSettings.ProjectDataInSettings)},$,IFCBOOLEAN(.T.),$)`));
   }
   if (project.anchorsFromOpenDocuments) {
     projSettingProps.push(addLine(ctx, '_ps_anchorsfromopen',

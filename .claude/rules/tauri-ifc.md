@@ -707,13 +707,23 @@ De bytes-route geeft `selectPlanning` mee via de bestaande leesopties. Alleen da
 bedrijf de eigen (`IFCAPPLICATION` identifier `OPS`) owner history van `IfcProject`, daarna die van het werkplan, daarna
 de eerste owner history. Alleen een `OPS_ProjectSettings` die via `IfcRelDefinesByProperties` aan het (eerste)
 `IfcProject` hangt telt (`projectSettingsSets`); een set aan een taak of ander object nooit. Op de bytes-route winnen
-`Author`/`Organization` uit die set, ook bewust leeg. Met de flag uit alleen bij uitvoer van de merge
-(`projectSettingsChoice`): de set draagt beide, het bestand heeft een vreemd deel, en het project is niet P of er is een
-vastgelegde OPS-history (precies wanneer de merge ze schrijft). Anders blijft de eerste owner history leidend, ook als
-die van een ander programma is (Trias 13 november 2026, knownbug 1022). `ProjectName`/`ProjectDescription` komen met de
-flag uit alleen uit de set die ook die twee draagt, en alleen als het project niet P is. Een bewerkt record op een
-OPS-0.1-history krijgt per bron-history één verse 0.2-history met dezelfde gebruiker, status, actie en datums (alleen de
-applicatie wordt de 0.2-applicatie); bij een volgende opslag hergebruikt de merge die.
+`Author`/`Organization` uit die set, ook bewust leeg. Met de flag uit alleen met het merkteken van de merge
+(`projectSettingsChoice`): de merge-writer schrijft naast `Author`/`Organization` altijd `ProjectDataInSettings` =
+`IFCBOOLEAN(.T.)` in dezelfde set; geen ander kenmerk van het bestand (vreemd deel, vastgelegde history) telt. Zonder
+dat merkteken blijft de eerste owner history leidend, zoals op main, ook als die van een ander programma is (Trias 13
+november 2026, knownbug 1022). `ProjectName`/`ProjectDescription` komen met de flag uit alleen uit een set met het
+merkteken die ook die twee draagt. Een bewerkt record op een OPS-0.1-history krijgt per bron-history één verse
+0.2-history: een kopie van die history met alleen een andere `OwningApplication` (de 0.2-applicatie); ook
+`LastModifyingApplication` blijft staan. Bij een volgende opslag hergebruikt de merge een history alleen als die op de
+eigenaar-applicatie na in elk veld gelijk is aan de bron-history (verwijzingen op id); de verliescontrole toetst
+hetzelfde. Een meegevoerde history die geen veld verandert, staat met de bytes van de bron in de uitvoer; de
+uitvoercontrole vergelijkt haar op tokens.
+
+Tekstcodering per record: het formaatteken van het bestand is dat van main (de eerste OPS-applicatie; zonder die
+betekent een `OPS_`-pset letterlijk). Alleen als een owner history naar een applicatie met een andere codering wijst,
+kiest elk record de codering van de applicatie van zijn eigen owner history (`StepIndex.literalText`, `readIFC` via
+`fileTextCoding`); een record zonder owner history met een applicatie houdt de codering van het bestand. Een
+`IFCAPPLICATION` waar geen owner history naar wijst, zet die keuze per record nooit aan.
 `check-ifc-foreign-preserve.ts` bewaakt twee echte Projectgegevens-bewerkingen in acht bronnen met bytegelijke C-keten;
 `check-ifc-foreign-pariteit.ts` bewaakt naast de 47-referentie ook een vreemde eerste eigenaar met main-verwachting.
 

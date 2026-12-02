@@ -534,8 +534,8 @@ async function main(): Promise<void> {
     "reeks 804d, stap 3": [
       "niet-eenduidig #8622: IFCRELASSIGNSTOCONTROL #8622, argument 1 na de bewerking: #8608 → #101",
       "niet-eenduidig #8622: IFCRELASSIGNSTOCONTROL #8622, argument 4 na de bewerking: (#104) → (#100)",
-      "niet-eenduidig #102: IFCRELASSIGNSTOCONTROL #102: heeft in de uitvoer na de bewerking dezelfde tegenhanger (#8558) als een ander stuk van de bron",
-      "niet-eenduidig #8622: IFCRELASSIGNSTOCONTROL #8622: heeft in de uitvoer na de bewerking dezelfde tegenhanger (#8558) als een ander stuk van de bron",
+      "niet-eenduidig #102: IFCRELASSIGNSTOCONTROL #102: heeft in de uitvoer na de bewerking dezelfde tegenhanger (#8559) als een ander stuk van de bron",
+      "niet-eenduidig #8622: IFCRELASSIGNSTOCONTROL #8622: heeft in de uitvoer na de bewerking dezelfde tegenhanger (#8559) als een ander stuk van de bron",
     ],
     "reeks 804d, stap 5": [
       "planning-na-openen #undefined: taak task-ifc-2lNOVVAc3x$DPP3aHgo958.time.durationUnit: \"hours\" → \"days\"",

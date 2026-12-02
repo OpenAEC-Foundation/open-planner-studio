@@ -201,7 +201,7 @@ function dropReleased(lines: readonly OwnLine[], byId: ReadonlyMap<number, OwnLi
   }
 }
 
-function carryHistory(index: StepIndex, ids: MergeIdPlan, lines: OwnLine[], byId: Map<number, OwnLine>, owner: number | undefined,
+function carryHistory(index: StepIndex, bytes: Uint8Array, ids: MergeIdPlan, lines: OwnLine[], byId: Map<number, OwnLine>, owner: number | undefined,
   sourceOf: ReadonlyMap<number, number>, moved: ReadonlySet<number>, emit: ReadonlySet<number>, fresh?: () => number): Map<number, number> {
   const carried = new Set(ids.carriedHistories ?? []);
   const movedTo = new Map<number, number>();
@@ -225,24 +225,20 @@ function carryHistory(index: StepIndex, ids: MergeIdPlan, lines: OwnLine[], byId
   const duplicate = ids.appDuplicate;
   for (const c of ids.historyChain ?? []) {
     if (!emit.has(c)) continue;
-    const args = (index.argTokens(c) ?? []).map(token => (index.literalText(c) ? escapedStepForm(token) : token));
+    const tokens = index.argTokens(c) ?? [];
+    const args = tokens.map(token => (index.literalText(c) ? escapedStepForm(token) : token));
     if (carried.has(c) && duplicate && index.refAt(c, 1) === duplicate.duplicate) args[1] = `#${index.id(duplicate.retained)}`;
     const line: OwnLine = { id: Number(index.id(c)), type: index.type(c), args, text: '', drop: false };
     setArgs(line, args);
+    if (args.every((arg, k) => arg === tokens[k])) line.text = new TextDecoder().decode(bytes.subarray(index.entityStart(c), index.end(c)));
     lines.push(line);
     byId.set(line.id, line);
   }
   const ownApp = owner === undefined ? undefined : refOf(byId.get(owner)?.args[1]);
   for (const [history, id] of twins) {
     if (index.chunkOf(String(id)) >= 0) continue;
-    const args = (index.argTokens(history) ?? []).map(token => (index.literalText(history) ? escapedStepForm(token) : token));
-    const legacyApp = (k: number) => {
-      const app = index.refAt(history, k);
-      const owning = duplicate && app === duplicate.duplicate ? duplicate.retained : app;
-      const found = owning >= 0 ? index.application(owning) : undefined;
-      return found?.identifier === 'OPS' && found.version === OPS_LEGACY_LITERAL_APP_VERSION;
-    };
-    for (const k of [1, 6]) if (k === 1 || legacyApp(k)) args[k] = `#${ownApp}`;
+    const args = (index.argTokens(history) ?? []).map(token => token.trim());
+    args[1] = `#${ownApp}`;
     const line: OwnLine = { id, type: 'IFCOWNERHISTORY', args, text: '', drop: false };
     setArgs(line, args);
     lines.push(line);
@@ -263,7 +259,7 @@ function existingTwin(index: StepIndex, ids: MergeIdPlan, carried: ReadonlySet<n
     const app = owning >= 0 ? index.application(owning) : undefined;
     if (app?.identifier !== 'OPS' || app.version === OPS_LEGACY_LITERAL_APP_VERSION) continue;
     const args = index.argTokens(c) ?? [];
-    if (args.length === source.length && args.every((arg, k) => k === 1 || k === 6 || arg.trim() === source[k].trim())) return Number(index.id(c));
+    if (args.length === source.length && args.every((arg, k) => k === 1 || arg.trim() === source[k].trim())) return Number(index.id(c));
   }
   return undefined;
 }
@@ -307,7 +303,7 @@ function shareChainRecords(index: StepIndex, lines: readonly OwnLine[], byId: Re
 }
 
 function emittedChain(index: StepIndex, ids: MergeIdPlan, o1: readonly OwnLine[], sourceOf: ReadonlyMap<number, number>,
-  isP: (c: number) => boolean): Set<number> {
+  isP: (c: number) => boolean, moved: ReadonlySet<number>): Set<number> {
   const carried = new Set(ids.carriedHistories ?? []);
   const chain = new Set(ids.historyChain ?? []);
   const kept = new Set<number>();
@@ -326,6 +322,10 @@ function emittedChain(index: StepIndex, ids: MergeIdPlan, o1: readonly OwnLine[]
     for (let k = 0; k < index.argCount(c); k++) for (const t of index.refsAt(c, k)) walk(t);
   };
   for (const history of kept) walk(history);
+  for (const s of moved) {
+    const history = index.refAt(s, 1);
+    for (let k = 0; k < index.argCount(history); k++) if (k !== 1) for (const t of index.refsAt(history, k)) walk(t);
+  }
   return emit;
 }
 
@@ -1287,11 +1287,18 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   if (ids.carriedHistories !== undefined) {
     const sources = pairedSources(lossInput);
     const moved = movedOffLiteralHistory(index, literalHistories(index, ids), lines, built0.lines, owner, sources);
-    const emit = emittedChain(index, ids, lines, sources.o1, isP);
-    let next = Math.max(0, ...lines.map(l => l.id)) + 1;
-    const fresh = () => { while (ids.reserved.has(next) || index.chunkOf(String(next)) >= 0) next++; return next++; };
-    const movedTo = carryHistory(index, ids, lines, byId, owner, sources.o1, moved, emit, fresh);
-    carryHistory(index, ids, built0.lines, built0.byId, built0.owner, sources.o0, moved, emit);
+    const emit = emittedChain(index, ids, lines, sources.o1, isP, moved);
+    let next = 0;
+    const fresh = () => {
+      if (next === 0) {
+        next = 1;
+        for (const line of lines) if (line.id >= next) next = line.id + 1;
+      }
+      while (ids.reserved.has(next) || index.chunkOf(String(next)) >= 0) next++;
+      return next++;
+    };
+    const movedTo = carryHistory(index, source.bytes, ids, lines, byId, owner, sources.o1, moved, emit, fresh);
+    carryHistory(index, source.bytes, ids, built0.lines, built0.byId, built0.owner, sources.o0, moved, emit);
     lossInput = { ...lossInput, o0: built0.lines.filter(l => !l.drop), o1: lines.filter(l => !l.drop),
       carriedChain: { all: emit, shared: ids.sharedChain ?? new Set(), released: new Set((ids.historyChain ?? []).filter(c => !emit.has(c))) },
       ...(movedTo.size > 0 ? { movedOffLiteralHistory: movedTo } : {}) };
@@ -1405,7 +1412,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     observe?.(own);
     const actual = await checkedBytes(assembled, input, source, index, cls, source.opened ?? pristine, probe, own, written);
     const writerLines = new Set(outLines.map(line => line.id));
-    const keptHistory = new Set([...keptRecordedHistory(index, cls, source.bytes, actual.index, actual.classification, actual.bytes)]
+    const keptHistory = new Set([...keptRecordedHistory(index, cls, actual.index, actual.classification)]
       .map(c => Number(actual.index.id(c))));
     const ids = actual.scan.chunkIds, classes = actual.scan.classes;
     for (let k = 0; k < ids.length; k++) {
