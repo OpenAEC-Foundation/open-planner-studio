@@ -1,5 +1,5 @@
 import type { FileRef } from './index';
-import { idbGetAll, openDb } from '@/utils/idb';
+import { idbDelete, idbGetAll, openDb } from '@/utils/idb';
 import { generateId } from '@/utils/id';
 import { basename } from '@/utils/filePath';
 
@@ -40,59 +40,69 @@ function inRecentOrder<T>(action: () => Promise<T>): Promise<T> {
   return run;
 }
 
-async function writeRecents(entries: readonly RecentEntry[], removedIds: readonly string[] = []): Promise<boolean> {
-  if (!entries.length && !removedIds.length) return true;
-  try {
-    const db = await openDb(DB, STORE);
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE, 'readwrite');
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error);
+async function updateStoredRecents<T>(update: (rows: RecentEntry[], store: IDBObjectStore) => T): Promise<T> {
+  const db = await openDb(DB, STORE);
+  return new Promise<T>((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readwrite');
+    let result: T;
+    tx.oncomplete = () => resolve(result);
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+    const store = tx.objectStore(STORE);
+    const read = store.getAll();
+    read.onerror = () => reject(read.error);
+    read.onsuccess = () => {
       try {
-        const store = tx.objectStore(STORE);
-        for (const entry of entries) store.put(entry);
-        for (const id of removedIds) store.delete(id);
+        result = update(read.result as RecentEntry[], store);
       } catch (error) {
         tx.abort();
         reject(error);
       }
-    });
-    return true;
-  } catch {
-    return false;
-  }
+    };
+  });
 }
 
-async function migrateLegacy(existing: RecentEntry[]): Promise<RecentEntry[]> {
-  let paths: unknown;
+async function migrateLegacy(): Promise<RecentEntry[] | null> {
   try {
     const raw = localStorage.getItem(LEGACY_KEY);
-    paths = raw ? JSON.parse(raw) : [];
+    if (!raw) return null;
+    const paths: unknown = JSON.parse(raw);
+    if (!Array.isArray(paths) || paths.length === 0) return null;
+    const entries = await updateStoredRecents((existing, store) => {
+      const knownPaths = new Set(existing.flatMap(entry => entry.ref.kind === 'path' ? [entry.ref.path] : []));
+      const distinct = new Set(paths.filter((path): path is string => typeof path === 'string' && !knownPaths.has(path)));
+      const start = existing.length
+        ? existing.reduce((oldest, entry) => Math.min(oldest, entry.addedAt), Infinity) - 1
+        : Date.now();
+      const migrated: RecentEntry[] = [...distinct].slice(0, Math.max(0, MAX - existing.length)).map((path, i) => ({
+        id: generateId('recent'), name: basename(path), ref: { kind: 'path', path },
+        addedAt: start - i,
+      }));
+      for (const entry of migrated) store.put(entry);
+      return [...existing, ...migrated];
+    });
+    try { if (localStorage.getItem(LEGACY_KEY) === raw) localStorage.removeItem(LEGACY_KEY); } catch {}
+    return entries;
   } catch {
-    return existing;
+    return null;
   }
-  if (!Array.isArray(paths) || paths.length === 0) return existing;
-  const knownPaths = new Set(existing.flatMap(entry => entry.ref.kind === 'path' ? [entry.ref.path] : []));
-  const distinct = new Set(paths.filter((path): path is string => typeof path === 'string' && !knownPaths.has(path)));
-  const start = existing.length ? Math.min(...existing.map(entry => entry.addedAt)) - 1 : Date.now();
-  const migrated: RecentEntry[] = [...distinct].slice(0, Math.max(0, MAX - existing.length)).map((path, i) => ({
-    id: generateId('recent'), name: basename(path), ref: { kind: 'path', path }, addedAt: start - i,
-  }));
-  if (!await writeRecents(migrated)) return existing;
-  try { localStorage.removeItem(LEGACY_KEY); } catch { /* geen localStorage — negeren */ }
-  return [...existing, ...migrated];
 }
 
 /** Lees de recents (MRU-gesorteerd), migreert eenmalig de oude localStorage-lijst. */
 export function loadRecents(): Promise<RecentEntry[]> {
-  return inRecentOrder(readRecents);
+  return inRecentOrder(async () => visibleRecents(await readRecents()));
 }
 
 async function readRecents(): Promise<RecentEntry[]> {
-  const all = await idbGetAll<RecentEntry>(DB, STORE);
-  const migrated = await migrateLegacy(all);
-  const entries = [...migrated].sort((a, b) => b.addedAt - a.addedAt).slice(0, MAX);
+  return (await migrateLegacy()) ?? idbGetAll<RecentEntry>(DB, STORE);
+}
+
+function recentFirst(a: RecentEntry, b: RecentEntry): number {
+  return b.addedAt - a.addedAt;
+}
+
+function visibleRecents(rows: RecentEntry[]): RecentEntry[] {
+  const entries = [...rows].sort(recentFirst).slice(0, MAX);
   for (const entry of entries) if (entry.ref.kind === 'handle') handleIds.set(entry.ref.handle, entry.id);
   return entries;
 }
@@ -103,28 +113,47 @@ export function addRecent(ref: FileRef, name: string, preserveHandleId = false):
 }
 
 async function prependRecent(ref: FileRef, name: string, preserveHandleId: boolean): Promise<RecentEntry[]> {
-  const existing = await readRecents();
+  let existing = await readRecents();
+  for (;;) {
+    const next = await withRecent(existing, ref, name, preserveHandleId);
+    const [entry] = next;
+    const priorStamps = new Map(existing.map(row => [row.id, row.addedAt]));
+    let conflict: RecentEntry[] | null;
+    try {
+      conflict = await updateStoredRecents((current, store) => {
+        if (current.length !== priorStamps.size || current.some(row => !Object.is(priorStamps.get(row.id), row.addedAt))) {
+          return current;
+        }
+        const keptIds = new Set(next.map(row => row.id));
+        store.put(entry);
+        for (const row of current) if (!keptIds.has(row.id)) store.delete(row.id);
+        return null;
+      });
+    } catch {
+      return visibleRecents(next);
+    }
+    if (conflict === null) return visibleRecents(next);
+    existing = conflict;
+  }
+}
+
+async function withRecent(rows: RecentEntry[], ref: FileRef, name: string, preserveHandleId: boolean): Promise<RecentEntry[]> {
+  const existing = [...rows].sort(recentFirst);
   const kept: RecentEntry[] = [];
   let existingId: string | undefined;
   for (const e of existing) {
     if (!(await sameRef(e.ref, ref))) kept.push(e);
-    else if (preserveHandleId && ref.kind === 'handle') existingId = e.id;
+    else if (preserveHandleId && ref.kind === 'handle') existingId ??= e.id;
   }
   const addedAt = Math.max(Date.now(), (existing[0]?.addedAt ?? 0) + 1);
   const entry: RecentEntry = { id: existingId ?? generateId('recent'), name, ref, addedAt };
-  if (ref.kind === 'handle') handleIds.set(ref.handle, entry.id);
-  const next = [entry, ...kept].slice(0, MAX);
-
-  // Persisteer: nieuwe entry erin, verdrongen/gededupte entries eruit.
-  const nextIds = new Set(next.map((e) => e.id));
-  await writeRecents([entry], existing.filter(e => !nextIds.has(e.id)).map(e => e.id));
-  return next;
+  return [entry, ...kept].slice(0, MAX);
 }
 
 /** Verwijder één entry (verdwenen/geweigerd bestand). Geeft de nieuwe lijst terug. */
 export function removeRecent(id: string): Promise<RecentEntry[]> {
   return inRecentOrder(async () => {
-    await writeRecents([], [id]);
-    return readRecents();
+    await idbDelete(DB, STORE, id);
+    return visibleRecents(await readRecents());
   });
 }
