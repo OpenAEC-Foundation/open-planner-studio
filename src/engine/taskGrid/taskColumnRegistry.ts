@@ -406,9 +406,13 @@ function scheduledTaskDurationEditText(task: Task, ctx: TaskColumnContext): stri
   return localizeDecimalPoint(formatTaskDurationInput(task, { shownUnit: input.shownUnit, hoursPerDay: input.hoursPerDay }), ctx.numberLocale);
 }
 
+const gridDurationFormats = new WeakMap<TaskColumnContext, DurationTextFormat>();
+
 function gridDurationFormat(ctx: TaskColumnContext): DurationTextFormat {
+  const known = gridDurationFormats.get(ctx);
+  if (known) return known;
   const label = (key: string, fallback: string) => ctx.labelForText?.(key) ?? fallback;
-  return {
+  const format: DurationTextFormat = {
     display: ctx.durationDisplay,
     suffixes: {
       day: label('duration.suffixDay', 'd'),
@@ -417,6 +421,8 @@ function gridDurationFormat(ctx: TaskColumnContext): DurationTextFormat {
     },
     locale: ctx.numberLocale,
   };
+  gridDurationFormats.set(ctx, format);
+  return format;
 }
 
 function durationCellText(task: Task, ctx: TaskColumnContext): string {
