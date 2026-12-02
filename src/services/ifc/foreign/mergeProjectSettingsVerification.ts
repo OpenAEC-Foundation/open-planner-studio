@@ -5,34 +5,22 @@ import { ifcRequiredStr, type ifcTaskSpan, type WriteIFCInput } from '../ifcWrit
 import { WORK_CONTROL_SLOT } from '../ifcWorkControlSlots';
 import type { IfcSource } from './ifcSource';
 import { applyProjectSettings, describeIfcEdits } from './mergeEditIntent';
-import { clockRewrites, type RenameIndex } from './mergeTaskNameVerification';
-import { placeVerifiedOwnedRows, projectOwnedInput, type OwnedProjection } from './mergeTaskStructureVerification';
+import { clockRewrites, writeCheckedStepRewrites, type RenameIndex, type VerifiedPiece } from './mergeTaskNameVerification';
+import { stepSlotRewrite } from './mergeTaskNameSlots';
+import { placeVerifiedOwnedRows, projectOwnedInput } from './mergeTaskStructureVerification';
 import { StepIndex } from './stepScanner';
 
 const projectTextFields = new Set(['name', 'description', 'author', 'company', 'modifiedAt']);
 
 function projectTextRows(source: IfcSource, index: StepIndex, cached: RenameIndex, before: WriteIFCInput, after: WriteIFCInput,
-  writtenAt: Date): OwnedProjection | undefined {
+  writtenAt: Date): VerifiedPiece[] | undefined {
   const { taskStructure: layout, recoveryPlan } = cached;
   if (!layout || !recoveryPlan || !cached.taskProperties
     || describeIfcEdits(before, after).some(edit => edit.path[0] !== 'project' || typeof edit.path[1] !== 'string'
       || !projectTextFields.has(edit.path[1]))) return undefined;
-  const parts = new Map<number, string[]>();
-  const argsFor = (chunk: number) => {
-    if (chunk < layout.first || chunk >= layout.foreignAt || source.classes[chunk] !== 1) return undefined;
-    const known = parts.get(chunk);
-    if (known) return known;
-    const args = index.argTokens(chunk)?.slice();
-    if (args) parts.set(chunk, args);
-    return args;
-  };
   const clock = clockRewrites(source, index, { classes: source.classes, selection: cached.selection }, cached.clockOwner, writtenAt);
   if (!clock) return undefined;
-  for (const piece of clock) {
-    const args = argsFor(piece.chunk);
-    if (!args) return undefined;
-    args[piece.position] = piece.token;
-  }
+  const pieces: VerifiedPiece[] = [...clock];
   const project = index.chunkOf(recoveryPlan.project);
   const plan = cached.selection.workPlan;
   const person = index.chunkOf(layout.emitted.get('_person') as number | undefined);
@@ -41,9 +29,10 @@ function projectTextRows(source: IfcSource, index: StepIndex, cached: RenameInde
     || index.type(person) !== 'IFCPERSON' || index.type(organisation) !== 'IFCORGANIZATION') return undefined;
   const write = (chunk: number, position: number, previous: string, next: string) => {
     if (previous === next) return true;
-    const args = argsFor(chunk);
-    if (!args || args[position] !== previous) return false;
-    args[position] = next;
+    if (chunk < layout.first || chunk >= layout.foreignAt || source.classes[chunk] !== 1) return false;
+    const piece = stepSlotRewrite(source.bytes, index, chunk, position, previous, next);
+    if (!piece) return false;
+    pieces.push(piece);
     return true;
   };
   const old = before.project, next = after.project;
@@ -59,27 +48,20 @@ function projectTextRows(source: IfcSource, index: StepIndex, cached: RenameInde
     || !write(plan, WORK_CONTROL_SLOT.description, ifcStr(old.description), ifcStr(next.description))
     || !write(person, 1, ifcRequiredStr(old.author), ifcRequiredStr(next.author))
     || !write(organisation, 1, ifcRequiredStr(old.company), ifcRequiredStr(next.company))) return undefined;
-  const rows = Array.from({ length: layout.foreignAt - layout.first }, (_, i) => {
-    const part = layout.first + i, args = parts.get(part);
-    return args ? { id: cached.data.idNum[part], line: `#${index.id(part)}=${index.type(part)}(${args.join(',')});` } : part;
-  });
-  let high = recoveryPlan.nextId - 1;
-  for (const id of source.chunkIds) if (id > high) high = id;
-  return { rows, high, stepIds: source.stepIds, emitted: layout.emitted,
-    taskProperties: cached.taskProperties, taskSpans: cached.taskSpans };
+  return pieces.sort((a, b) => a.start - b.start);
 }
 
 export async function writeVerifiedProjectSettings(source: IfcSource, cached: RenameIndex, edit: Project, writtenAt = new Date()):
   Promise<Awaited<ReturnType<typeof placeVerifiedOwnedRows>>> {
   const before = source.opened, layout = cached.taskStructure;
   if (!before || !layout || !cached.recoveryPlan || !cached.taskProperties || source.detached || source.sourceSlots?.size || source.unusedKeys?.length
-    || source.renameProof?.version !== 1 || source.renameProof.sha256 !== source.sha256
-    || await precomputeSha256(source.bytes) !== source.sha256) return undefined;
+    || source.renameProof?.version !== 1 || source.renameProof.sha256 !== source.sha256) return undefined;
   const after = applyProjectSettings(before, edit);
   if (!after) return undefined;
   const index = new StepIndex({ ...cached.data, bytes: source.bytes });
   const text = projectTextRows(source, index, cached, before, after, writtenAt);
-  if (text) return placeVerifiedOwnedRows(source, cached, index, after, text, 'project-settings', false);
+  if (text) return writeCheckedStepRewrites(source, index, cached, after, text, 'project-settings');
+  if (await precomputeSha256(source.bytes) !== source.sha256) return undefined;
   const taskIds = new Set(after.tasks.map(task => task.id));
   const keepTimes = before.project.statusDate === after.project.statusDate;
   const fixedCalendars = new Set([after.calendar, ...(after.resourceCalendars ?? [])].filter(calendar => calendar.workTime).map(calendar => calendar.id));

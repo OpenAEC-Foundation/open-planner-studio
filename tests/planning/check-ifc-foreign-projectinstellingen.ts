@@ -64,6 +64,7 @@ for (const edit of edits) {
   const proved = { ...source, renameProof: { version: 1, sha256: source.sha256, checked: 'full' } } as const;
   const fast = await writeVerifiedProjectSettings(proved, cached, intent.edit, date);
   assert.ok(fast, 'gecontroleerde plaatsing');
+  if ('name' in edit || 'author' in edit) assert.equal(fast.prepared.source.chunkIds, source.chunkIds, 'De projecttekst behoudt de oorspronkelijke STEP-index');
   const actual = fast.prepared.bytes, expected = guarded.bytes;
   const actualIndex = scanForeignStep(actual), expectedIndex = scanForeignStep(expected);
   assert.equal(actualIndex.count, expectedIndex.count);
