@@ -227,7 +227,7 @@ async function prepareRenameSource(mirrors: WorkerMirrors, document: string, sou
   if (!source.foreign || !source.opened || source.detached) return false;
   const slot = renameSlot(mirrors, document);
   if (!opening && await precomputeSha256(source.bytes) !== source.sha256) return false;
-  const { nativeRenameIndex } = await import('@/services/ifc/foreign/mergeNativeRename');
+  const { nativeRenameIndex, verifyNormalizedOwnedProjection } = await import('@/services/ifc/foreign/mergeNativeRename');
   const native = nativeRenameIndex(source, opening?.index, opening?.native);
   if (native) {
     const calendarId = source.opened.project.calendarId;
@@ -240,9 +240,23 @@ async function prepareRenameSource(mirrors: WorkerMirrors, document: string, sou
   let ready: RenameIndex | undefined;
   const prepared = await prepareIfcWrite(source.opened, source, undefined, undefined, {
     checkRename: true, prepareRenameBaseline: true, sourceScan: opening,
-    verifiedRename: (out, index, classification) => { ready = renameIndex(index, classification, out.literalCalendarIds); },
+    verifiedRename: (out, index, classification) => {
+      ready = normalizedMergeIndex(out, index, classification, verifyNormalizedOwnedProjection) ?? renameIndex(index, classification, out.literalCalendarIds);
+    },
   });
   return !!ready && !!prepared.source.renameProof && !prepared.foreignChanges?.length && slot.retain(source, ready, prepared.source);
+}
+
+function normalizedMergeIndex(out: PreparedIfcWrite, index: StepIndex, classification: Classification,
+  verify: typeof import('@/services/ifc/foreign/mergeNativeRename').verifyNormalizedOwnedProjection): RenameIndex | undefined {
+  const { source } = out;
+  const calendarId = source.opened?.project.calendarId;
+  if (!calendarId) return undefined;
+  try {
+    return verify(source, index, classification, () => mergeIdPlan(index, classification, source.stepIds, calendarId, source.bytes).plan);
+  } catch {
+    return undefined;
+  }
 }
 
 async function runTaskEdit({ document, sha256, schemaName }: SourceIdentity, intent: TaskSaveIntent, mirrors: WorkerMirrors):
@@ -285,11 +299,14 @@ async function writeOwnedEdit(source: IfcSource, index: RenameIndex, intent: Exc
 
 async function runCheckedMerge(job: Extract<IfcSaveJob, { kind: 'merge' }>, document: string, mirrors: WorkerMirrors): Promise<IfcSaveResult> {
   const slot = renameSlot(mirrors, document);
-  const { renameIndex } = await import('@/services/ifc/foreign/mergeTaskNameVerification');
+  const [{ renameIndex }, { verifyNormalizedOwnedProjection }] = await Promise.all([
+    import('@/services/ifc/foreign/mergeTaskNameVerification'), import('@/services/ifc/foreign/mergeNativeRename'),
+  ]);
   const prepared = await prepareIfcWrite(job.input, job.source, undefined, undefined, {
     checkRename: true,
     verifiedRename: (out, index, classification) =>
-      { slot.retain(out.source, renameIndex(index, classification, out.literalCalendarIds)); },
+      { slot.retain(out.source, normalizedMergeIndex(out, index, classification, verifyNormalizedOwnedProjection)
+        ?? renameIndex(index, classification, out.literalCalendarIds)); },
   });
   return prepared.source === job.source ? { kind: 'merge-unchanged', literalCalendarIds: prepared.literalCalendarIds }
     : { kind: 'merge', prepared };

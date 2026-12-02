@@ -42,7 +42,7 @@ export interface RenameIndex {
   readonly taskStructure?: {
     readonly first: number;
     readonly foreignAt: number;
-    readonly lineOffset: number;
+    readonly lineOffset?: number;
     readonly emitted: ReadonlyMap<string, number | readonly number[]>;
     readonly rootGuids: ReadonlySet<string>;
   };
@@ -230,7 +230,7 @@ export async function writeCheckedStepRewrites(source: IfcSource, index: StepInd
   if (!checked) return undefined;
   const recoveryPlan = cached.recoveryPlan && { ...cached.recoveryPlan, ownedEnd: checked.offset(cached.recoveryPlan.ownedEnd) };
   return {
-    prepared: recoveryPlan ? { ...checked.prepared, recoveryPlan } : checked.prepared,
+    prepared: recoveryPlan && cached.taskStructure?.lineOffset !== undefined ? { ...checked.prepared, recoveryPlan } : checked.prepared,
     index: { ...cached, data: stepIndexData(index, checked.offset), recoveryPlan },
   };
 }

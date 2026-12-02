@@ -5,7 +5,7 @@ import type { IfcSource, PreparedIfcWrite } from './ifcSource';
 import { parseOutLine, remapWriterTextIds, replaceRefsOutsideText, stepIdsInWriterText } from './lossCheck';
 import { PROP } from '../ifcPsets';
 import { applyTaskStructure, type TaskStructureEdit } from './mergeEditIntent';
-import { sameNativeLine, withNativeAuxiliaryGuid } from './mergeNativeRename';
+import { sameNativeLine, withNativeAuxiliaryGuid, withRetainedWorkPlanText } from './mergeNativeRename';
 import { reorderNativeTaskRows } from './mergeTaskReorder';
 import { projectSparseTaskStructure } from './mergeTaskSparseProjection';
 import { renameSourceIndex, type RenameIndex } from './mergeTaskNameVerification';
@@ -79,15 +79,19 @@ export function projectOwnedInput(source: IfcSource, cached: RenameIndex, layout
   original: StepIndex, input: WriteIFCInput, keep: Omit<NonNullable<WriterMergeIds['reuseTaskRows']>, 'record'>,
   writtenAt: Date): OwnedProjection | undefined {
   const idPlan = mergeProjectedIdPlan(source, original, cached, input.project.calendarId);
-  if (idPlan.projectSourceId !== undefined || idPlan.appSourceId !== undefined) return undefined;
-  const originalLines = decode.decode(source.bytes).split('\n');
-  const writer = writeIfcProjection(input, writtenAt, { ...idPlan, reuseAuxiliary: layout.emitted,
+  if (layout.lineOffset !== undefined && (idPlan.projectSourceId !== undefined || idPlan.appSourceId !== undefined)) return undefined;
+  const originalLines = layout.lineOffset === undefined ? undefined : decode.decode(source.bytes).split('\n');
+  const originalLine = (part: number) => originalLines?.[part + layout.lineOffset!]
+    ?? decode.decode(source.bytes.subarray(original.entityStart(part), original.end(part)));
+  const firstId = layout.lineOffset === undefined ? Math.max(idPlan.firstId, cached.recoveryPlan!.nextId) : idPlan.firstId;
+  const writer = writeIfcProjection(input, writtenAt, { ...idPlan, firstId, reuseAuxiliary: layout.emitted,
     reuseTaskRows: { ...keep, record: key => {
       const id = layout.emitted.get(key);
       if (typeof id !== 'number') return undefined;
       const part = original.chunkOf(id);
-      const line = originalLines[part + layout.lineOffset];
-      return part < layout.first || part >= layout.foreignAt || !line?.endsWith(';') ? undefined : { id, line };
+      if (part < layout.first || part >= layout.foreignAt) return undefined;
+      const line = originalLine(part);
+      return line.endsWith(';') ? { id, line } : undefined;
     } },
   });
   if (writer.literalCalendarIds.length !== cached.literalCalendarIds.length
@@ -101,7 +105,7 @@ export function projectOwnedInput(source: IfcSource, cached: RenameIndex, layout
   for (let i = 0; i < writer.lines.length; i++) {
     const key = lineId(writer.lines[i]), id = Number(key);
     const old = original.chunkOf(key);
-    if (old >= layout.foreignAt) return undefined;
+    if (old >= 0 && (old < layout.first || old >= layout.foreignAt)) return undefined;
     if (old >= 0) {
       if (seen[old]) return undefined;
       seen[old] = 1;
@@ -114,9 +118,12 @@ export function projectOwnedInput(source: IfcSource, cached: RenameIndex, layout
   }
   if (high >= MAX_STEP_ID) return undefined;
   const remap = (id: number) => newIds.get(id) ?? id;
+  const keepPlanText = idPlan.projectSourceId !== undefined && source.opened?.project.name === input.project.name
+    && source.opened.project.description === input.project.description;
   const rows: OwnedRow[] = writer.lines.map((line, i) => {
     const part = priorRows[i];
-    if (part >= layout.first && sameNativeLine(original, part, layout.foreignAt, originalLines[part + layout.lineOffset], line)) return part;
+    if (keepPlanText && part === cached.selection.workPlan) line = withRetainedWorkPlanText(original, part, line);
+    if (part >= layout.first && sameNativeLine(original, part, layout.foreignAt, originalLine(part), line, layout.first)) return part;
     const identity = part >= layout.first ? withNativeAuxiliaryGuid(original, part, line) : line;
     const rewrite = newIds.size ? replaceRefsOutsideText(identity, id => newIds.has(id) ? `#${newIds.get(id)}` : undefined) : identity;
     const property = newIds.size && line.includes(`('${PROP.Calendar.WorkingExceptionIds}',`) ? parseOutLine(rewrite) : undefined;
@@ -170,6 +177,7 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
   const { rows, high, stepIds, emitted, taskProperties, taskSpans } = projection;
 
   const pieces: Piece[] = [];
+  const separator = encode.encode(source.lineEnding);
   const foreignAt = layout.first + rows.length;
   const count = foreignAt + original.count - layout.foreignAt;
   const written = new Map<number, { id: number; start: number; end: number }>();
@@ -190,16 +198,16 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
   for (const row of rows) {
     if (typeof row === 'number') {
       const end = original.end(row);
-      if (source.bytes[end] !== 10) return undefined;
+      if (separator.some((byte, position) => source.bytes[end + position] !== byte)) return undefined;
       const start = original.entityStart(row);
       placements.original[at] = row;
       placements.shifts[at] = length - start;
-      copy(start, end + 1);
+      copy(start, end + separator.length);
     } else {
       const { id, line } = row;
-      const bytes = encode.encode(line + '\n');
+      const bytes = encode.encode(line + source.lineEnding);
       placements.original[at] = -1;
-      written.set(at, { id, start: length - 1, end: length + bytes.length - 1 });
+      written.set(at, { id, start: length - separator.length, end: length + bytes.length - separator.length });
       pieces.push(bytes);
       length += bytes.length;
       lastCopy = undefined;
@@ -219,6 +227,7 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
   const { index, oldToNew } = placed;
   if (index.count - foreignAt !== original.count - layout.foreignAt) return undefined;
   const classes = new Uint8Array(index.count);
+  classes.set(source.classes.subarray(0, layout.first));
   classes.fill(1, layout.first, foreignAt);
   classes.set(source.classes.subarray(layout.foreignAt), foreignAt);
   const newRoots = new Set<string>();
@@ -237,7 +246,9 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
         newRoots.add(global);
       }
     }
-    for (let r = index.outStart(part); r < index.outEnd(part); r++) {
+    if (layout.lineOffset === undefined) {
+      if (!sameOwnedAndForeignBoundary(original, source.classes, old, index, classes, part)) return undefined;
+    } else for (let r = index.outStart(part); r < index.outEnd(part); r++) {
       if (classes[index.outTarget(r)] !== 1) return undefined;
     }
     if (index.type(part) === 'IFCPROPERTYSINGLEVALUE' && index.name(part) === PROP.Calendar.WorkingExceptionIds) {
@@ -251,17 +262,18 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
   }
   const preservedForeign = referenceTargetCheck(original, source.bytes, index, bytes, source.classes);
   let retainedTargetsAreRoots = !reordered && cached.clockReferences.size === 0;
-  for (let i = layout.foreignAt; i < original.count; i++) {
+  for (let i = 0; i < original.count; i++) {
+    if (i === layout.first) i = layout.foreignAt;
     if (original.isEntity(i)) {
-      const after = foreignAt + i - layout.foreignAt;
-      if (original.id(i) !== index.id(after) || preservedForeign(i, after)) return undefined;
-      if (retainedTargetsAreRoots) for (let r = original.outStart(i); r < original.outEnd(i); r++) {
+      const after = i < layout.first ? i : foreignAt + i - layout.foreignAt;
+      let touchesPlanning = false;
+      for (let r = original.outStart(i); r < original.outEnd(i); r++) {
         const target = original.outTarget(r);
-        if (target < 0 || !isKnownRootType(original.type(target)) || !original.globalId(target)) {
-          retainedTargetsAreRoots = false;
-          break;
-        }
+        if (target < layout.first || target >= layout.foreignAt) continue;
+        touchesPlanning = true;
+        if (retainedTargetsAreRoots && (!isKnownRootType(original.type(target)) || !original.globalId(target))) retainedTargetsAreRoots = false;
       }
+      if (original.id(i) !== index.id(after) || touchesPlanning && preservedForeign(i, after)) return undefined;
     }
   }
   const inD = new Uint8Array(index.count);
@@ -286,7 +298,7 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
     ? { data: stepIndexData(index), clockOwner,
       clockReferences: new Set(Array.from(cached.clockReferences, original => oldToNew[original])) }
     : renameSourceIndex(index, classes, schedule);
-  const recoveryPlan = { ...recovery, ownedEnd: index.entityStart(foreignAt), nextId: high + 1 };
+  const recoveryPlan = { ...recovery, ownedEnd: index.end(foreignAt - 1) + separator.length, nextId: high + 1 };
   const chunkStarts = new Uint32Array(index.count + 1);
   chunkStarts.set(preparedIndex.data.start);
   chunkStarts[index.count] = bytes.length;
@@ -297,10 +309,30 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
     renameProof: { version: 1, sha256, checked },
   };
   return {
-    prepared: { bytes, sha256, source: next, literalCalendarIds: cached.literalCalendarIds, recoveryPlan },
+    prepared: { bytes, sha256, source: next, literalCalendarIds: cached.literalCalendarIds,
+      ...(layout.lineOffset !== undefined ? { recoveryPlan } : {}) },
     index: { ...preparedIndex, selection: { inD, workPlan, liveSchedules: [schedule] }, recoveryPlan, literalCalendarIds: cached.literalCalendarIds,
       ...(stepIds === source.stepIds ? { projectedIds: cached.projectedIds } : {}),
       taskSpans, taskProperties, taskStructure: { ...layout, foreignAt, emitted,
         rootGuids: newRoots.size ? new Set([...layout.rootGuids, ...newRoots]) : layout.rootGuids } },
   };
+}
+
+function sameOwnedAndForeignBoundary(before: StepIndex, beforeClasses: Uint8Array, old: number,
+  after: StepIndex, afterClasses: Uint8Array, current: number): boolean {
+  const retained = new Map<string, number>();
+  const key = (index: StepIndex, ref: number) => index.outArg(ref) + ':' + index.id(index.outTarget(ref));
+  if (old >= 0) for (let r = before.outStart(old); r < before.outEnd(old); r++) {
+    if (beforeClasses[before.outTarget(r)] === 1) continue;
+    const ref = key(before, r);
+    retained.set(ref, (retained.get(ref) ?? 0) + 1);
+  }
+  for (let r = after.outStart(current); r < after.outEnd(current); r++) {
+    if (afterClasses[after.outTarget(r)] === 1) continue;
+    const ref = key(after, r), remaining = retained.get(ref);
+    if (!remaining) return false;
+    if (remaining === 1) retained.delete(ref);
+    else retained.set(ref, remaining - 1);
+  }
+  return retained.size === 0;
 }

@@ -62,7 +62,7 @@ export function stepIndexForPlacement(bytes: Uint8Array, source: StepIndexData, 
     } else {
       const piece = written.get(i);
       if (!piece) return undefined;
-      const entityStart = piece.start + 1;
+      const entityStart = piece.start + source.lineEnding.length;
       const entity = readIndexedIfcEntity(decode.decode(bytes.subarray(entityStart, piece.end)));
       if (!entity || entity.id !== String(piece.id)) return undefined;
       const previous = originalForId(piece.id);

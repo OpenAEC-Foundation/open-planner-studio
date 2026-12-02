@@ -1,11 +1,14 @@
-import { ifcGuid128, ifcObjectSeed, writeIfcProjection } from '../ifcWriter';
+import { ifcGuid128, ifcObjectSeed, writeIfcProjection, type WriterMergeIds } from '../ifcWriter';
 import { PSET } from '../ifcPsets';
+import { readIndexedIfcEntity } from '../ifcReader';
 import { WORK_CONTROL_SLOT } from '../ifcWorkControlSlots';
 import { hasSharedGlobalIds } from '@/services/recovery/recoveryIdentity';
 import type { IfcSource, RecoveryPlanRanges } from './ifcSource';
 import { scanForeignStep } from './oldOwnHeader';
 import { isKnownRootType, type StepIndex } from './stepScanner';
-import { renameSourceIndex, type RenameIndex } from './mergeTaskNameVerification';
+import { renameIndex, renameSourceIndex, type RenameIndex } from './mergeTaskNameVerification';
+import type { Classification } from './classify';
+import { replaceRefsOutsideText } from './lossCheck';
 
 const decode = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const auxiliaryGuid = /^(#\d+=IFC(?:PROPERTYSET|RELDEFINESBYPROPERTIES)\(')[0-3][0-9A-Za-z_$]{21}(',)/;
@@ -36,12 +39,13 @@ function calendarOrResourcePset(index: StepIndex, part: number): boolean {
   return name === PSET.Calendar || name === PSET.Resource;
 }
 
-export function sameNativeLine(index: StepIndex, part: number, foreignAt: number, actual: string, written: string): boolean {
+export function sameNativeLine(index: StepIndex, part: number, foreignAt: number, actual: string, written: string, first = 0): boolean {
   if (actual === written) return true;
   if (!auxiliaryGuid.test(actual) || !auxiliaryGuid.test(written) || !calendarOrResourcePset(index, part)
     || actual.replace(auxiliaryGuid, '$1$2') !== written.replace(auxiliaryGuid, '$1$2')) return false;
   for (let ref = index.inStart(part); ref < index.inEnd(part); ref++) {
-    if (index.inSource(ref) >= foreignAt) return false;
+    const from = index.inSource(ref);
+    if (from < first || from >= foreignAt) return false;
   }
   return true;
 }
@@ -50,6 +54,17 @@ export function withNativeAuxiliaryGuid(index: StepIndex, part: number, line: st
   if (!auxiliaryGuid.test(line) || !calendarOrResourcePset(index, part)) return line;
   const guid = index.globalId(part);
   return ifcGlobalId.test(guid) ? line.replace(auxiliaryGuid, (_match, before: string, after: string) => before + guid + after) : line;
+}
+
+export function withRetainedWorkPlanText(index: StepIndex, part: number, line: string): string {
+  if (index.type(part) !== 'IFCWORKPLAN' || !line.includes('=IFCWORKPLAN(')) return line;
+  const before = index.argTokens(part);
+  const next = readIndexedIfcEntity(line);
+  if (!before || !next || before.length !== next.args.length) return line;
+  const args = next.args.slice();
+  args[WORK_CONTROL_SLOT.name] = before[WORK_CONTROL_SLOT.name];
+  args[WORK_CONTROL_SLOT.description] = before[WORK_CONTROL_SLOT.description];
+  return '#' + next.id + '=IFCWORKPLAN(' + args.join(',') + ');';
 }
 
 export function inspectNativeRenameSource(source: NativeSource, scanned?: StepIndex): NativeRenameScope | undefined {
@@ -136,4 +151,65 @@ export function nativeRenameIndex(source: IfcSource, scanned?: StepIndex, known?
     literalCalendarIds: written.literalCalendarIds, recoveryPlan,
     taskSpans: written.taskSpans, taskProperties: written.taskProperties,
     taskStructure: { first, foreignAt, lineOffset: header.length - first, emitted: written.emitted, rootGuids: scope.rootGuids } };
+}
+
+export function verifyNormalizedOwnedProjection(source: IfcSource, index: StepIndex, classification: Classification,
+  idPlan: () => WriterMergeIds): RenameIndex | undefined {
+  const { opened, classes, lineEnding } = source;
+  const { selection } = classification;
+  if (!opened?.project.startDate || opened.xerSourceArchive || opened.recordedSourceFormat || opened.withheldTaskTimeFields
+    || source.detached || source.sourceSlots?.size || source.unusedKeys?.length || source.foreignMembers.length
+    || source.renameProof?.checked !== 'full' || selection.liveSchedules.length !== 1 || hasSharedGlobalIds(opened.ifcGlobalIds)) return undefined;
+  const first = classes.indexOf(1);
+  if (first < 0) return undefined;
+  let foreignAt = first;
+  while (classes[foreignAt] === 1) foreignAt++;
+  if (foreignAt === index.count || classes.indexOf(1, foreignAt) >= 0) return undefined;
+  const schedule = selection.liveSchedules[0];
+  const owner = index.refAt(schedule, WORK_CONTROL_SLOT.ownerHistory);
+  const seconds = Number(index.argTokens(owner)?.[7]);
+  if (owner < first || owner >= foreignAt || index.type(owner) !== 'IFCOWNERHISTORY'
+    || !Number.isSafeInteger(seconds) || seconds < 0 || seconds >= 253402300800) return undefined;
+  const plan = idPlan();
+  const writer = writeIfcProjection(opened, new Date(seconds * 1000), plan);
+  if (writer.lines.length !== foreignAt - first) return undefined;
+  const ids = new Map<number, number>();
+  const boundary = (end: number) => decode.decode(source.bytes.subarray(end, end + lineEnding.length)) === lineEnding;
+  for (let part = first; part < foreignAt; part++) {
+    const line = writer.lines[part - first];
+    const id = Number(line.slice(1, line.indexOf('='))), before = source.chunkIds[part];
+    if (!index.isEntity(part) || !boundary(index.end(part)) || ids.has(id)) return undefined;
+    ids.set(id, before);
+  }
+  const remap = (id: number) => ids.get(id) ?? id;
+  for (let part = first; part < foreignAt; part++) {
+    const current = decode.decode(source.bytes.subarray(index.entityStart(part), index.end(part)));
+    const raw = replaceRefsOutsideText(writer.lines[part - first], id => ids.has(id) ? '#' + remap(id) : undefined);
+    const projected = plan.projectSourceId === undefined ? raw : withRetainedWorkPlanText(index, part, raw);
+    if (!sameNativeLine(index, part, foreignAt, current, projected, first)) return undefined;
+  }
+  const project = plan.projectSourceId ?? remap(writer.idMap.get('_project') ?? -1);
+  if (index.type(index.chunkOf(project)) !== 'IFCPROJECT') return undefined;
+  let high = 0;
+  const rootGuids = new Set<string>();
+  for (let part = 0; part < index.count; part++) {
+    high = Math.max(high, source.chunkIds[part]);
+    if (!isKnownRootType(index.type(part))) continue;
+    const root = index.globalId(part);
+    if (!root || rootGuids.has(root)) return undefined;
+    rootGuids.add(root);
+  }
+  const markerGuid = ifcGuid128('recovery_foreign:' + source.sha256);
+  const relationGuid = ifcGuid128('recovery_foreign_rel:' + source.sha256);
+  if (markerGuid === relationGuid || rootGuids.has(markerGuid) || rootGuids.has(relationGuid)) return undefined;
+  const recoveryPlan = { ownedEnd: index.end(foreignAt - 1) + lineEnding.length, owner: source.chunkIds[owner], project,
+    nextId: high + 1, markerGuid, relationGuid };
+  const emitted = new Map(Array.from(writer.emitted, ([key, id]) => [key, typeof id === 'number' ? remap(id) : id.map(remap)] as const));
+  const taskProperties = new Map(Array.from(writer.taskProperties, ([key, groups]) => [key, new Map(Array.from(groups,
+    ([name, rows]) => [name, rows.map(row => ({ ...row, id: remap(row.id) }))] as const))] as const));
+  return {
+    ...renameIndex(index, classification, writer.literalCalendarIds), recoveryPlan, taskProperties, taskSpans: writer.taskSpans,
+    projectedIds: { stepIds: source.stepIds, calendarId: opened.project.calendarId, plan },
+    taskStructure: { first, foreignAt, emitted, rootGuids },
+  };
 }
