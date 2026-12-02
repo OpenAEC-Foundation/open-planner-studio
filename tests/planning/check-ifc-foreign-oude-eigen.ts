@@ -89,6 +89,9 @@ function patchArg(src: string, match: RegExp, k: number, value: string): string 
   for (const [label, raw, protectedRecord, token] of [
     ['vreemd slot', vendor, REVIT_WALL[4], "'Vreemde werkmethode'"],
     ['vreemd pset-lid', readText(fixture), "#67=IFCPROPERTYSINGLEVALUE('AndereToolVeld',$,IFCLABEL('x'),$);", "'AndereToolVeld'"],
+    ...['OPS_Assignments', 'OPS_ActivityCodes'].map(set => [`vreemd lid in ${set} zonder eigen leden`,
+      readText(`tests/fixtures/ifc-foreign/council/r6sol-dynamisch-${set}.ifc`),
+      "#9100=IFCPROPERTYSINGLEVALUE('VendorSecretNote',$,IFCTEXT('bewaren'),$);", "'VendorSecretNote'"] as const),
   ] as const) {
     const opened = await openForeign(latin1(raw));
     const source = opened.ifcSource!;

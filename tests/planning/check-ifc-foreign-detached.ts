@@ -9,7 +9,9 @@ import { classify } from '@/services/ifc/foreign/classify';
 import { validateMergeOutput } from '@/services/ifc/foreign/mergeValidation';
 import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeWriter';
 import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
+import { carriesPlanningStamp } from '@/services/ifc/foreign/ownedPlanningStamp';
 import { resetPlanOnlyAsker, setPlanOnlyAsker } from '@/services/ifc/planOnlyQuestion';
+import { handleIfcSaveRequest, WorkerMirrors } from '@/services/ifc/saveWorker/ifcSaveProtocol';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { elementLinkCounts, taskElementLinks } from '@/state/taskElementLinks';
 import { prepareIfcOutput } from '@/state/prepareIfcOutput';
@@ -220,6 +222,45 @@ const stepOf = (doc: { store: Store }, seed: string) => doc.store.getState().ifc
 const countNotices = (store: Store) => store.getState().ui.notifications.filter(n => n.messageKey === 'notifications.foreignChangesWritten').map(n => n.params?.count);
 const WAND_A = 'task:task-ifc-22icVZXFsEZ1Ius5rjnii6';
 const METSELPLOEG = 'res:res-ifc-1RAmjWsPoBqSfsFswNCJJX';
+
+await check('losgemaakte stukken blijven beschikbaar voor Ctrl+Z terwijl de geschreven IFC een eigen bewijs krijgt', async () => {
+  const document = 'losgemaakt-en-heropend';
+  const { store } = await openInStore(FIXTURES[2][1]);
+  const source = store.getState().ifcSource!;
+  const seed = Object.entries(source.stepIds).find(([key, id]) => key.startsWith('task:') && id === 51)?.[0];
+  assert(seed, 'de gekoppelde taak is geladen');
+  store.getState().deleteTask(seed.slice('task:'.length));
+  const input = buildWriteIFCInput(store.getState(), 'merge');
+  const mirrors = new WorkerMirrors();
+  const { response: first } = await handleIfcSaveRequest({ id: 1, job: { kind: 'merge', document, source, input, checkRename: true } }, mirrors);
+  assert('result' in first && first.result.kind === 'merge', 'de bewaakte writer schrijft');
+  const written = first.result.prepared;
+  assert(written.source.detached?.pieces.size, 'dezelfde sessie krijgt de herstelstukken');
+  assert.equal(written.source.renameProof, undefined, 'dezelfde sessie blijft achter de bewaakte writer');
+  assert.equal(mirrors.get(document)?.rename, undefined, 'de werkermirror neemt geen sessiebewijs aan');
+  assert(carriesPlanningStamp(written.bytes), 'de bestandsbytes krijgen een apart bewijs');
+
+  const { store: fresh } = await openInStore(written.bytes);
+  const reopened = fresh.getState().ifcSource!;
+  assert.equal(reopened.detached, undefined, 'heropenen begint zonder geschiedenis van de eerdere sessie');
+  assert(reopened.foreignReferences?.targets.includes(53), 'een bewaarde relatie wijst nog naar de andere taak');
+  await handleIfcSaveRequest({ id: 2, scanOpen: reopened.bytes }, mirrors);
+  const { response: ready } = await handleIfcSaveRequest({ id: 3, prepareRename: { document, source: reopened, opening: 2, onlyWritten: true } }, mirrors);
+  assert('renameReady' in ready && ready.renameReady, 'de bewaarde externe verwijzing staat een nieuw bewijs toe');
+  const stillLinked = Object.entries(reopened.stepIds).find(([key, id]) => key.startsWith('task:') && id === 53)?.[0];
+  assert(stillLinked, 'de andere taak is geladen');
+  const current = buildWriteIFCInput(fresh.getState(), 'merge');
+  const input2 = { ...current, tasks: current.tasks.map(task => task.id === stillLinked.slice('task:'.length)
+    ? { ...task, name: 'Nieuwe naam na heropenen' } : task) };
+  const { response: second } = await handleIfcSaveRequest({ id: 4, planning: {
+    document, sha256: reopened.sha256, schemaName: reopened.schemaName, input: input2,
+  } }, mirrors);
+  assert('result' in second && second.result.kind === 'merge', 'een hernoeming blijft bewezen');
+  const candidate = second.result.prepared;
+  const line = (bytes: Uint8Array) => decode(bytes).split(/\r?\n/).find(row => row.startsWith('#9003='));
+  assert(line(written.bytes));
+  assert.equal(line(candidate.bytes), line(written.bytes), 'de regel met de bewaarde taak blijft bytegelijk');
+});
 
 async function atTheEnd(bytes: Uint8Array, edit: (store: Store) => void): Promise<Uint8Array> {
   const { store } = await openInStore(bytes);

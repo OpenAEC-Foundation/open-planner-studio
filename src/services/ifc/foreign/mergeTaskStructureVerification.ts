@@ -7,12 +7,12 @@ import { taskStatusArg } from '../ifcTaskSlots';
 import { classify } from './classify';
 import { foreignReferences } from './foreignReferences';
 import type { IfcSource, PreparedIfcWrite } from './ifcSource';
-import { remapWriterTextIdLine, replaceRefsOutsideText, stepIdsInWriterText } from './lossCheck';
+import { pristineDomain, remapWriterTextIdLine, replaceRefsOutsideText, stepIdsInWriterText } from './lossCheck';
 import { OWN_TEMPLATE_NAMES, PROP, PSET } from '../ifcPsets';
 import { applyTaskStructure, sameWriteValue, type TaskStructureEdit } from './mergeEditIntent';
-import { sameNativeLine, withNativeAuxiliaryGuid, withNativeStoredDefaults, withRetainedWorkPlanText } from './mergeNativeRename';
+import { sameNativeLine, sameOpenedPlanning, storedProjectionIdentities, withNativeAuxiliaryGuid, withNativeStoredDefaults, withRetainedWorkPlanText } from './mergeNativeRename';
 import { reorderNativeTaskRows } from './mergeTaskReorder';
-import { preservesMixedPlanning, retainMixedPlanningRows } from './mixedPlanningProof';
+import { foreignOnlySetRows, preservesMixedPlanning, retainMixedPlanningRows } from './mixedPlanningProof';
 import { projectSparseTaskStructure } from './mergeTaskSparseProjection';
 import { renameSourceIndex, type RenameIndex } from './mergeTaskNameVerification';
 import { mergeProjectedIdPlan, sourceFormPlan, withStoredBaselineRowGuids, writerStepIds } from './mergeWriter';
@@ -62,7 +62,7 @@ export interface OwnedProjection {
   readonly emitted: NonNullable<RenameIndex['taskStructure']>['emitted'];
   readonly taskProperties: ReadonlyMap<string, IfcTaskProperties>;
   readonly taskSpans?: readonly ReturnType<typeof ifcTaskSpan>[];
-  readonly mixedStoredInput?: WriteIFCInput;
+  readonly storedProjectionInput?: WriteIFCInput;
 }
 
 function projectTaskStructure(source: IfcSource, cached: RenameIndex, layout: NonNullable<RenameIndex['taskStructure']>,
@@ -89,10 +89,10 @@ export function projectOwnedInput(source: IfcSource, cached: RenameIndex, layout
   writtenAt: Date): OwnedProjection | undefined {
   const basePlan = mergeProjectedIdPlan(source, original, cached, input.project.calendarId);
   const legacy = cached.legacySourceForms;
-  const mixedStored = cached.mixedStoredInput;
-  const writerInput = mixedStored ? sourceFormWhereUnchanged(input, source.opened, mixedStored).input : input;
-  const idPlan = legacy && source.opened ? { ...sourceFormPlan(basePlan, mixedStored ?? source.opened, writerInput, original, source.stepIds, true),
-    retainedAggregateSchedules: legacy.retainedSchedules } : basePlan;
+  const stored = cached.storedProjectionInput;
+  const writerInput = stored ? sourceFormWhereUnchanged(input, source.opened, stored).input : input;
+  const idPlan = (legacy || stored) && source.opened ? { ...sourceFormPlan(basePlan, stored ?? source.opened, writerInput, original, source.stepIds, true),
+    retainedAggregateSchedules: legacy?.retainedSchedules } : basePlan;
   if (layout.lineOffset !== undefined && (idPlan.projectSourceId !== undefined || idPlan.appSourceId !== undefined)) return undefined;
   const originalLines = layout.lineOffset === undefined ? undefined : decode.decode(source.bytes).split('\n');
   const originalLine = (part: number) => originalLines?.[part + layout.lineOffset!]
@@ -157,6 +157,11 @@ export function projectOwnedInput(source: IfcSource, cached: RenameIndex, layout
     rows.push({ line: newIds.size ? remapWriterTextIdLine(rewrite, remap) : rewrite, id: remap(rowIds[i]) });
   }
   if (mixed && !mixed.complete()) return undefined;
+  if (cached.mixedPlanning?.foreignOnlySets.size) {
+    const retained = [...foreignOnlySetRows(cached.mixedPlanning)].map(id => original.chunkOf(id)).sort((a, b) => a - b);
+    if (retained.some(part => part < layout.first || part >= layout.foreignAt || seen[part])) return undefined;
+    rows.push(...retained);
+  }
   const stepIds = writerStepIds(input, writer.idMap, remap);
   const emitted = newIds.size ? new Map(Array.from(writer.emitted, ([key, id]) =>
     [key, typeof id === 'number' ? remap(id) : id.map(remap)] as const)) : writer.emitted;
@@ -165,7 +170,7 @@ export function projectOwnedInput(source: IfcSource, cached: RenameIndex, layout
       [group, records.map(record => ({ ...record, id: remap(record.id) }))] as const))] as const))
     : writer.taskProperties;
   return { rows, high, stepIds, emitted, taskProperties, taskSpans: writer.taskSpans,
-    ...(mixedStored ? { mixedStoredInput: writerInput } : {}) };
+    ...(stored ? { storedProjectionInput: writerInput } : {}) };
 }
 
 export async function writeVerifiedTaskStructure(source: IfcSource, cached: RenameIndex, edit: TaskStructureEdit,
@@ -198,8 +203,8 @@ export async function writeVerifiedPlanning(source: IfcSource, cached: RenameInd
   writtenAt = new Date()): ReturnType<typeof placeVerifiedOwnedRows> {
   const { taskStructure: layout, recoveryPlan } = cached;
   const before = source.opened;
-  if (!before || !layout || (!layout.independentPrefix && !cached.mixedPlanning) || !recoveryPlan || !hasCheckedPlanningStamp(source.bytes)
-    || source.detached || source.unusedKeys?.length || (cached.mixedPlanning ? !cached.mixedStoredInput : source.sourceSlots?.size || source.foreignMembers.length)
+  if (!before || !layout || layout.lineOffset !== undefined || !recoveryPlan || !hasCheckedPlanningStamp(source.bytes)
+    || source.detached || source.unusedKeys?.length || (cached.mixedPlanning ? !cached.storedProjectionInput : source.sourceSlots?.size || source.foreignMembers.length)
     || source.renameProof?.version !== 1 || source.renameProof.sha256 !== source.sha256
     || input.project.id !== before.project.id || input.project.ifcSchema !== before.project.ifcSchema
     || input.project.ifcSchemaUnconfirmed !== before.project.ifcSchemaUnconfirmed || !input.tasks.length
@@ -208,7 +213,15 @@ export async function writeVerifiedPlanning(source: IfcSource, cached: RenameInd
     || sameWriteValue(before, input)) return undefined;
   if (cached.legacySourceForms && !preservesRemainingOfNewLeaves(before, input)) return undefined;
   const index = new StepIndex({ ...cached.data, bytes: source.bytes });
-  const projection = projectOwnedInput(source, cached, layout, index, input, { properties: new Map(), taskIds: new Set() }, writtenAt);
+  const keep = { properties: new Map(), taskIds: new Set<string>() };
+  let projection = projectOwnedInput(source, cached, layout, index, input, keep, writtenAt);
+  if (!projection && cached.legacySourceForms && !cached.storedProjectionInput) {
+    const stored = await pristineDomain(index, classify(index), source);
+    const aligned = storedProjectionIdentities(before, stored);
+    if (aligned && sameOpenedPlanning(stored, before)) {
+      projection = projectOwnedInput(source, { ...cached, storedProjectionInput: aligned }, layout, index, input, keep, writtenAt);
+    }
+  }
   return projection && placeVerifiedOwnedRows(source, cached, index, input, projection, 'planning', false);
 }
 
@@ -357,7 +370,8 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
     || actualClassification.selection.tasks.length !== input.tasks.length
     || actualClassification.selection.tasks.some(part => inD[part] !== 1)
     || actualClassification.selection.workPlan !== workPlan
-    || actualClassification.selection.liveSchedules.length !== 1 || actualClassification.selection.liveSchedules[0] !== schedule)) return undefined;
+    || actualClassification.selection.liveSchedules[0] !== schedule
+    || actualClassification.selection.liveSchedules.slice(1).some(part => classes[part] === 1))) return undefined;
   const preparedIndex = reordered || retainedTargetsAreRoots
     ? { data: stepIndexData(index), clockOwner,
       clockReferences: new Set(Array.from(cached.clockReferences, original => oldToNew[original])) }
@@ -370,7 +384,7 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
   const chunkStarts = new Uint32Array(index.count + 1);
   chunkStarts.set(preparedIndex.data.start);
   chunkStarts[index.count] = bytes.length;
-  if ((layout.independentPrefix || mixed) && layout.lineOffset === undefined && foreignAt > layout.first) {
+  if (layout.lineOffset === undefined && foreignAt > layout.first) {
     await restampCopiedPlanning(source.bytes, bytes, {
       start: index.entityStart(layout.first), end: index.end(foreignAt - 1), tail: index.start(index.count - 1),
     });
@@ -392,8 +406,10 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
     index: { ...preparedIndex, selection: actualClassification ? actualClassification.selection : { inD, workPlan, liveSchedules: [schedule] },
       recoveryPlan, literalCalendarIds: cached.literalCalendarIds,
       ...(stepIds === source.stepIds ? { projectedIds: cached.projectedIds } : {}),
-      ...(cached.legacySourceForms ? { legacySourceForms: cached.legacySourceForms, requiresWholePlanningProjection: true } : {}),
-      ...(mixed ? { mixedPlanning: mixed, mixedStoredInput: projection.mixedStoredInput, requiresWholePlanningProjection: true } : {}),
+      ...(cached.requiresWholePlanningProjection ? { requiresWholePlanningProjection: true } : {}),
+      ...(cached.legacySourceForms ? { legacySourceForms: cached.legacySourceForms } : {}),
+      ...(mixed ? { mixedPlanning: mixed } : {}),
+      ...(projection.storedProjectionInput ? { storedProjectionInput: projection.storedProjectionInput } : {}),
       taskSpans, taskProperties, taskStructure: { ...layout, foreignAt, emitted,
         rootGuids: newRoots.size ? new Set([...layout.rootGuids, ...newRoots]) : layout.rootGuids } },
   };

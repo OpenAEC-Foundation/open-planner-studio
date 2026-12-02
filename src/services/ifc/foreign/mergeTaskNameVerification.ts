@@ -40,7 +40,7 @@ export interface RenameIndex {
   readonly recoveryPlan?: RecoveryPlanRanges;
   readonly requiresWholePlanningProjection?: true;
   readonly mixedPlanning?: MixedPlanningProof;
-  readonly mixedStoredInput?: WriteIFCInput;
+  readonly storedProjectionInput?: WriteIFCInput;
   readonly legacySourceForms?: { readonly retainedSchedules?: ReadonlySet<number> };
   readonly taskSpans?: readonly ReturnType<typeof ifcTaskSpan>[];
   readonly taskProperties?: ReadonlyMap<string, IfcTaskProperties>;

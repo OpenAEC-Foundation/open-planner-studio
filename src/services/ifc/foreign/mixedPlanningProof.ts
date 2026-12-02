@@ -1,7 +1,7 @@
 import { readIndexedIfcEntity } from '../ifcReader';
 import { inSchemaLayout, slotTableNamed } from '../ifcSlotTables';
 import type { WriteIFCInput, WriterMergeIds } from '../ifcWriter';
-import type { Classification } from './classify';
+import { hasOwnOrigin, type Classification } from './classify';
 import type { IfcSource } from './ifcSource';
 import { changedScopes, slotFieldChanged, slotHasFields } from './lossCheck';
 import { stepSlotRewrite } from './mergeTaskNameSlots';
@@ -26,15 +26,27 @@ interface MixedMemberRow {
   readonly tokens: readonly string[];
 }
 
+interface ForeignOnlySet {
+  readonly relation: number;
+  readonly owner: number;
+  readonly name: string;
+}
+
 export interface MixedPlanningProof {
   readonly slots: ReadonlyMap<number, MixedSlotRow>;
   readonly lists: ReadonlyMap<number, MixedMemberRow>;
   readonly members: ReadonlyMap<string, ReadonlyMap<string, number>>;
+  readonly foreignOnlySets: ReadonlyMap<number, ForeignOnlySet>;
+}
+
+export function foreignOnlySetRows(proof: MixedPlanningProof): Set<number> {
+  return new Set([...proof.foreignOnlySets].flatMap(([set, { relation }]) => [set, relation]));
 }
 
 function retainedMemberLists(index: StepIndex, classification: Classification, members: readonly number[]) {
   const lists = new Map<number, MixedMemberRow>();
   const bindings = new Map<string, ReadonlyMap<string, number>>();
+  const foreignOnlySets = new Map<number, ForeignOnlySet>();
   const byParent = new Map<number, Set<number>>();
   for (const member of members) {
     if (!index.isEntity(member) || classification.classes[member] === 1) return undefined;
@@ -63,8 +75,16 @@ function retainedMemberLists(index: StepIndex, classification: Classification, m
     const tokens = items.filter(token => selected.has(index.chunkOf(String(Number(token.slice(1))))));
     if (tokens.length !== selected.size) return undefined;
     lists.set(id, { arg, type, tokens });
+    if (type !== 'IFCPROPERTYSET' || items.length !== tokens.length) continue;
+    const ref = index.inStart(part);
+    const relation = index.inSource(ref);
+    const owner = index.refAt(relation, 4), name = index.name(part);
+    if (index.inEnd(part) !== ref + 1 || index.inArg(ref) !== 5 || classification.classes[relation] !== 1
+      || index.type(relation) !== 'IFCRELDEFINESBYPROPERTIES' || index.refsAt(relation, 4).length !== 1
+      || !hasOwnOrigin(index, part) || !hasOwnOrigin(index, relation) || !name) return undefined;
+    foreignOnlySets.set(id, { relation: Number(index.id(relation)), owner: Number(index.id(owner)), name });
   }
-  return { lists, members: bindings };
+  return { lists, members: bindings, foreignOnlySets };
 }
 
 export function matchMixedPlanning(source: IfcSource, index: StepIndex, classification: Classification) {
@@ -89,7 +109,7 @@ export function matchMixedPlanning(source: IfcSource, index: StepIndex, classifi
   const comparedLists = new Set<number>();
   return {
     proof,
-    complete: () => slots.size === pieces.size && comparedLists.size === memberProof.lists.size,
+    complete: () => slots.size === pieces.size && comparedLists.size === memberProof.lists.size - memberProof.foreignOnlySets.size,
     project(part: number, line: string): string | undefined {
       const id = Number(index.id(part));
       const piece = pieces.get(part), list = memberProof.lists.get(id);
@@ -137,7 +157,7 @@ export function retainMixedPlanningRows(proof: MixedPlanningProof, before: Write
   const changed = proof.slots.size ? changedScopes(after, before).keys : new Set<string>();
   const compared = new Set<number>();
   return {
-    complete: () => compared.size === proof.slots.size + proof.lists.size,
+    complete: () => compared.size === proof.slots.size + proof.lists.size - proof.foreignOnlySets.size,
     project(id: number, line: string): string | undefined {
       const row = proof.slots.get(id), list = proof.lists.get(id);
       if (!row && !list) return line;
@@ -182,6 +202,20 @@ export function preservesMixedPlanning(proof: MixedPlanningProof, index: StepInd
     const tail = list.tokens.join(',') + ')';
     if (classification.classes[part] !== 1 || index.type(part) !== list.type || !value
       || !(value.endsWith(',' + tail) || value === '(' + tail)) return false;
+  }
+  for (const [id, { relation, owner, name }] of proof.foreignOnlySets) {
+    const part = index.chunkOf(owner);
+    if (part < 0) return false;
+    let matches = 0;
+    for (let ref = index.inStart(part); ref < index.inEnd(part); ref++) {
+      const link = index.inSource(ref);
+      if (index.inArg(ref) !== 4 || index.type(link) !== 'IFCRELDEFINESBYPROPERTIES') continue;
+      const set = index.refAt(link, 5);
+      if (index.type(set) !== 'IFCPROPERTYSET' || index.name(set) !== name) continue;
+      if (Number(index.id(set)) !== id || Number(index.id(link)) !== relation) return false;
+      matches++;
+    }
+    if (matches !== 1) return false;
   }
   return true;
 }

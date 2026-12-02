@@ -338,7 +338,7 @@ async function runCheckedMerge(job: Extract<IfcSaveJob, { kind: 'merge' }>, docu
   if (ready) {
     const sealed = await stampVerifiedPlanning({ prepared, index: ready });
     prepared = sealed.prepared;
-    slot.retain(prepared.source, sealed.index);
+    if (!prepared.source.detached) slot.retain(prepared.source, sealed.index);
   }
   return prepared.source === job.source ? { kind: 'merge-unchanged', literalCalendarIds: prepared.literalCalendarIds }
     : { kind: 'merge', prepared };

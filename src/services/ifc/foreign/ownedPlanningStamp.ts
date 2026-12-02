@@ -73,7 +73,8 @@ async function ownershipDigest(proof: MixedPlanningProof | undefined): Promise<s
   const lists = [...proof.lists].sort(([a], [b]) => a - b).map(([id, list]) => [id, list.arg, list.tokens]);
   const members = [...proof.members].sort(([a], [b]) => Number(a) - Number(b)).map(([id, bindings]) =>
     [id, [...bindings].sort()]);
-  return precomputeSha256(encode.encode(JSON.stringify([slots, lists, members])));
+  const foreignOnlySets = [...proof.foreignOnlySets].sort(([a], [b]) => a - b);
+  return precomputeSha256(encode.encode(JSON.stringify([slots, lists, members, ...(foreignOnlySets.length ? [foreignOnlySets] : [])])));
 }
 
 export async function matchesStampedMixedOwnership(bytes: Uint8Array, proof: MixedPlanningProof | undefined): Promise<boolean> {
@@ -98,7 +99,7 @@ export async function stampVerifiedPlanning(written: { prepared: PreparedIfcWrit
   const { prepared, index } = written;
   const { source } = prepared;
   const layout = index.taskStructure;
-  if (!layout || (!layout.independentPrefix && !index.mixedPlanning) || layout.lineOffset !== undefined || index.data.danglingRefCount) return written;
+  if (!layout || layout.lineOffset !== undefined || index.data.danglingRefCount) return written;
   const block = { start: index.data.entStart[layout.first], end: index.data.end[layout.foreignAt - 1], tail: index.data.start[index.data.start.length - 1] };
   const cached = checkedStamps.get(prepared.bytes);
   if (cached?.block.start === block.start && cached.block.end === block.end && cached.block.tail === block.tail) return written;

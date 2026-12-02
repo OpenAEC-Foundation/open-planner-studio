@@ -16,7 +16,7 @@ import { pristineDomain, remapWriterTextIdLine, replaceRefsOutsideText } from '.
 import { sameWriteValue } from './mergeEditIntent';
 import { IFC_BUILDING_MODEL_TYPES } from '../ifcBuildingModelTypes';
 import { matchesOwnedPlanningStamp, matchesStampedMixedOwnership, stampedOwnedBlock } from './ownedPlanningStamp';
-import { matchMixedPlanning } from './mixedPlanningProof';
+import { foreignOnlySetRows, matchMixedPlanning } from './mixedPlanningProof';
 import { sourceFormPlan, withStoredBaselineRowGuids, type FirstPlanningProjection } from './mergeWriter';
 
 const decode = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
@@ -252,14 +252,18 @@ export function verifyNormalizedOwnedProjection(source: IfcSource, index: StepIn
   }
   const current = projectMatchingOwnedRows(source, index, classification, idPlan, projection)
     ?? matchLegacyOwnedRows(source, index, classification, idPlan);
-  if (current) return current;
+  if (current) {
+    const stored = !current.taskStructure?.independentPrefix && source.opened && storedOutput
+      ? storedProjectionIdentities(source.opened, storedOutput) : undefined;
+    return stored ? { ...current, storedProjectionInput: stored } : current;
+  }
   const written = writtenInput && matchStoredOwnedRows(source, writtenInput, index, classification, idPlan);
   if (written || !storedOutput || !source.opened) return written;
   const stored = storedProjectionIdentities(source.opened, storedOutput);
   return stored && matchStoredOwnedRows(source, stored, index, classification, idPlan);
 }
 
-function storedProjectionIdentities(opened: WriteIFCInput, stored: WriteIFCInput): WriteIFCInput | undefined {
+export function storedProjectionIdentities(opened: WriteIFCInput, stored: WriteIFCInput): WriteIFCInput | undefined {
   const sameIds = (left: readonly { id: string }[], right: readonly { id: string }[]) =>
     left.length === right.length && left.every((item, i) => item.id === right[i].id);
   const otherCalendars = (input: WriteIFCInput) => (input.resourceCalendars ?? []).filter(calendar => calendar.id !== input.project.calendarId);
@@ -280,7 +284,7 @@ function matchStoredOwnedRows(source: IfcSource, stored: WriteIFCInput, index: S
   const projected = matchLegacyOwnedRows(storedSource, index, classification, idPlan)
     ?? projectMatchingOwnedRows(storedSource, index, classification, idPlan);
   return projected && { ...projected, requiresWholePlanningProjection: true, legacySourceForms: projected.legacySourceForms ?? {},
-    ...(projected.mixedPlanning ? { mixedStoredInput: stored } : {}) };
+    storedProjectionInput: stored };
 }
 
 function hasDefaultSourceProjection(plan: WriterMergeIds): boolean {
@@ -351,21 +355,23 @@ export async function verifyStampedOwnedProjection(source: IfcSource, index: Ste
     if (index.entityStart(part) !== start + separator.length || separator.some((byte, at) => byte !== source.bytes[start + at])) return undefined;
   }
   const mixed = classification.foreignOrigin.length > 0 || classification.foreignMembers.length > 0;
-  if (!mixed) {
-    const projected = projectMatchingOwnedRows(source, index, classification, idPlan)
-      ?? matchLegacyOwnedRows(source, index, classification, idPlan);
-    if (projected?.taskStructure?.independentPrefix && await matchesStampedMixedOwnership(source.bytes, undefined)) return projected;
-  }
+  const projected = mixed ? undefined : projectMatchingOwnedRows(source, index, classification, idPlan)
+    ?? matchLegacyOwnedRows(source, index, classification, idPlan);
+  if (projected?.taskStructure?.independentPrefix && await matchesStampedMixedOwnership(source.bytes, undefined)) return projected;
   if (!source.opened) return undefined;
   const stored = await pristineDomain(index, classification, source);
-  const aligned = mixed ? storedProjectionIdentities(source.opened, stored) : stored;
+  const aligned = mixed || projected ? storedProjectionIdentities(source.opened, stored) : stored;
   if (!aligned) return undefined;
-  const verified = matchStoredOwnedRows(source, aligned, index, classification, idPlan);
-  if (!(verified?.taskStructure?.independentPrefix || verified?.mixedPlanning)
-    || !await matchesStampedMixedOwnership(source.bytes, verified.mixedPlanning)) return undefined;
-  const withAssignmentOrdinals = (input: WriteIFCInput) => ({ ...input, assignments: input.assignments.map((a, i) => ({ ...a, id: String(i) })) });
-  if (!sameWriteValue(withAssignmentOrdinals(openMergePlanningForVerification(stored)), withAssignmentOrdinals(source.opened))) return undefined;
+  const verified = projected ? { ...projected, storedProjectionInput: aligned }
+    : matchStoredOwnedRows(source, aligned, index, classification, idPlan);
+  if (!verified?.taskStructure || !await matchesStampedMixedOwnership(source.bytes, verified.mixedPlanning)) return undefined;
+  if (!sameOpenedPlanning(stored, source.opened)) return undefined;
   return verified;
+}
+
+export function sameOpenedPlanning(stored: WriteIFCInput, opened: WriteIFCInput): boolean {
+  const withAssignmentOrdinals = (input: WriteIFCInput) => ({ ...input, assignments: input.assignments.map((a, i) => ({ ...a, id: String(i) })) });
+  return sameWriteValue(withAssignmentOrdinals(openMergePlanningForVerification(stored)), withAssignmentOrdinals(opened));
 }
 
 function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classification: Classification,
@@ -374,13 +380,15 @@ function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classific
   const { selection } = classification;
   if (!opened?.project.startDate || opened.xerSourceArchive || opened.recordedSourceFormat || opened.withheldTaskTimeFields
     || source.detached || source.unusedKeys?.length
-    || selection.liveSchedules.length !== 1 || hasSharedGlobalIds(opened.ifcGlobalIds)) return undefined;
+    || !selection.liveSchedules.length || hasSharedGlobalIds(opened.ifcGlobalIds)) return undefined;
   const first = classes.indexOf(1);
   if (first < 0) return undefined;
   let foreignAt = first;
   while (classes[foreignAt] === 1) foreignAt++;
   if (foreignAt === index.count || classes.indexOf(1, foreignAt) >= 0) return undefined;
   const schedule = selection.liveSchedules[0];
+  if (source.stepIds[`ws:${opened.project.id}`] !== Number(index.id(schedule))
+    || selection.liveSchedules.slice(1).some(part => classes[part] === 1)) return undefined;
   const mixed = !!(classification.foreignOrigin.length || classification.foreignMembers.length || source.sourceSlots?.size || source.foreignMembers.length);
   const foreign = mixed ? matchMixedPlanning(source, index, classification) : undefined;
   if (mixed && !foreign) return undefined;
@@ -400,18 +408,23 @@ function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classific
   const plan = idPlan();
   const reused = projection && reuseFirstPlanningProjection(projection, opened, plan, seconds);
   const writer = reused ?? writeIfcProjection(withStoredBaselineRowGuids(opened, plan), new Date(seconds * 1000), plan);
-  if (writer.lines.length !== foreignAt - first) return undefined;
+  const retainedRows = foreign && foreignOnlySetRows(foreign.proof);
+  const compared = retainedRows?.size
+    ? Array.from({ length: foreignAt - first }, (_, i) => first + i).filter(part => !retainedRows.has(Number(index.id(part))))
+    : undefined;
+  if (writer.lines.length !== (compared?.length ?? foreignAt - first)) return undefined;
   const separator = new TextEncoder().encode(lineEnding);
   const boundary = (end: number) => separator.every((byte, at) => byte === source.bytes[end + at]);
   let ids: Map<number, number> | undefined;
-  for (let part = first; part < foreignAt; part++) {
-    const line = writer.lines[part - first];
+  for (let i = 0; i < writer.lines.length; i++) {
+    const part = compared?.[i] ?? first + i;
+    const line = writer.lines[i];
     const id = Number(line.slice(1, line.indexOf('='))), before = source.chunkIds[part];
     if (!index.isEntity(part) || !boundary(index.end(part))) return undefined;
     if (id !== before && !ids) {
       ids = new Map();
-      for (let earlier = first; earlier < part; earlier++) {
-        const kept = source.chunkIds[earlier];
+      for (let earlier = 0; earlier < i; earlier++) {
+        const kept = source.chunkIds[compared?.[earlier] ?? first + earlier];
         ids.set(kept, kept);
       }
     }
@@ -422,9 +435,10 @@ function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classific
   }
   const sameIds = ids === undefined;
   const remap = (id: number) => ids?.get(id) ?? id;
-  for (let part = first; part < foreignAt; part++) {
+  for (let i = 0; i < writer.lines.length; i++) {
+    const part = compared?.[i] ?? first + i;
     const current = decode.decode(source.bytes.subarray(index.entityStart(part), index.end(part)));
-    const line = writer.lines[part - first];
+    const line = writer.lines[i];
     const raw = sameIds ? line : remapWriterTextIdLine(
       replaceRefsOutsideText(line, id => ids?.has(id) ? '#' + remap(id) : undefined), remap);
     const pure = plan.projectSourceId === undefined || source.sourceSlots?.has(Number(index.id(part)))
@@ -453,11 +467,12 @@ function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classific
   const emitted = sameIds ? writer.emitted : new Map(Array.from(writer.emitted, ([key, id]) => [key, typeof id === 'number' ? remap(id) : id.map(remap)] as const));
   const taskProperties = sameIds ? writer.taskProperties : new Map(Array.from(writer.taskProperties, ([key, groups]) => [key, new Map(Array.from(groups,
     ([name, rows]) => [name, rows.map(row => ({ ...row, id: remap(row.id) }))] as const))] as const));
-  const ready = renameIndex(index, classification, writer.literalCalendarIds);
+  const ready = renameIndex(index, { ...classification, selection: { ...selection, liveSchedules: [schedule] } }, writer.literalCalendarIds);
   const independentPrefix = ready.data.outTarget.subarray(0, ready.data.outOff[first]).every(target => target >= 0 && target < first);
   return {
     ...ready, clockOwner: owner, recoveryPlan, taskProperties, taskSpans: writer.taskSpans,
-    ...(foreign ? { mixedPlanning: foreign.proof, requiresWholePlanningProjection: true } : {}),
+    ...(foreign ? { mixedPlanning: foreign.proof } : {}),
+    ...(!independentPrefix || foreign ? { requiresWholePlanningProjection: true } : {}),
     projectedIds: { stepIds: source.stepIds, calendarId: opened.project.calendarId, plan },
     taskStructure: { first, foreignAt, emitted, rootGuids, ...(independentPrefix ? { independentPrefix: true } : {}) },
   };

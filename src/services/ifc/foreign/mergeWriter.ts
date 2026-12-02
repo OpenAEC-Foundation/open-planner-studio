@@ -1316,12 +1316,14 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     });
     const writtenVersion = await writtenSource(input, actual.bytes, actual.index, actual.scan, stepIds, classes, members, actual.unusedKeys,
       outLines.map(line => actual.index.chunkOf(line.id)), nextReferences, detached, actual.appendedAt);
-    const next: IfcSource = rename && writtenVersion.foreign && !writtenVersion.detached
-      ? { ...writtenVersion, renameProof: { version: 1, sha256: writtenVersion.sha256, checked: 'full' } } : writtenVersion;
+    const checkedSource: IfcSource | undefined = rename && writtenVersion.foreign
+      ? { ...writtenVersion, detached: undefined, renameProof: { version: 1, sha256: writtenVersion.sha256, checked: 'full' } } : undefined;
+    const next = writtenVersion.detached ? writtenVersion : checkedSource ?? writtenVersion;
     // Alleen de nieuwe buffer blijft via het resultaat vastgehouden; de oude bron kan na commit weg.
     const prepared: PreparedIfcWrite = { bytes: actual.bytes, sha256: next.sha256, source: next, literalCalendarIds: built.literalCalendarIds,
       ...(written.length > 0 ? { foreignChanges: written } : {}) };
-    if (next.renameProof) rename?.verifiedRename?.(prepared, actual.index, actual.classification, actual.appendedAt !== undefined && built.projected
+    if (checkedSource) rename?.verifiedRename?.(next === checkedSource ? prepared : { ...prepared, source: checkedSource },
+      actual.index, actual.classification, actual.appendedAt !== undefined && built.projected
       ? { input: built.writerInput, plan: built.formPlan, seconds: Math.floor(writtenAt.getTime() / 1000), written: built.projected, placedIds: remap }
       : undefined, normalizeOwnedPlanning && built.writerInput !== input ? built.writerInput : undefined, actual.parsed);
     return prepared;
