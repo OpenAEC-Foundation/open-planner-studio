@@ -16,8 +16,8 @@ import type {
 import type { TaskColumnDescriptor, TaskColumnId } from '@/types/taskGrid';
 import { taskColumnId } from '@/engine/taskGrid/fieldIds';
 
-export type FieldCoverageKind = 'direct' | 'composite' | 'derived' | 'technical';
-export type DynamicColumnFamily = 'activity-code' | 'custom-field' | 'baseline';
+type FieldCoverageKind = 'direct' | 'composite' | 'derived' | 'technical';
+type DynamicColumnFamily = 'activity-code' | 'custom-field' | 'baseline';
 
 export interface FieldCoverage {
   kind: FieldCoverageKind;
@@ -70,7 +70,6 @@ export const TASK_FIELD_COVERAGE = {
   mspTaskType: field('technical', 'task.mspTaskType'),
   effortDriven: field('technical', 'task.effortDriven'),
   workRule: field('direct', 'task.workRule'),
-  // XER/Primavera-herkomst: acht bronvelden, één gebundelde technische kolom (zie registry).
   p6DurationType: field('technical', 'task.p6Provenance'),
   p6ActivityType: field('technical', 'task.p6Provenance'),
   p6ProjectId: field('technical', 'task.p6Provenance'),
@@ -96,7 +95,7 @@ export const TASK_FIELD_COVERAGE = {
   notes: field('composite', 'task.notes', 'task.notes.technical'),
 } satisfies Record<keyof Task, FieldCoverage>;
 
-export const TASK_TIME_FIELD_COVERAGE = {
+const TASK_TIME_FIELD_COVERAGE = {
   durationType: field('direct', 'task.time.durationType'),
   durationUnit: field('direct', 'task.time.durationUnit'),
   scheduleDuration: field('direct', 'task.time.scheduleDuration'),
@@ -111,7 +110,6 @@ export const TASK_TIME_FIELD_COVERAGE = {
   lateFinish: field('derived', 'task.time.lateFinish'),
   freeFloat: field('derived', 'task.time.freeFloat'),
   totalFloat: field('derived', 'task.time.totalFloat'),
-  // Alleen uren §3.4: de minuten zijn de bron van de spelingkolommen; die kolommen tonen ze.
   totalFloatMinutes: field('derived', 'task.time.totalFloat'),
   freeFloatMinutes: field('derived', 'task.time.freeFloat'),
   isCritical: field('derived', 'task.time.isCritical'),
@@ -124,17 +122,16 @@ export const TASK_TIME_FIELD_COVERAGE = {
   remainingTime: field('direct', 'task.time.remainingTime'),
   remainingMinutes: field('technical', 'task.time.remainingMinutes'),
   completion: field('direct', 'task.time.completion'),
-  // Tijdelijke invoer voor de datumafleiding uit het percentage. Geen eigen kolom.
   progressBeforeRecalculation: field('technical', 'task.time.completion'),
 } satisfies Record<keyof TaskTime, FieldCoverage>;
 
-export const CONSTRAINT_FIELD_COVERAGE = {
+const CONSTRAINT_FIELD_COVERAGE = {
   type: field('direct', 'task.constraint.type', 'task.constraint2.type'),
   date: field('direct', 'task.constraint.date', 'task.constraint2.date'),
   hard: field('direct', 'task.constraint.hard'),
 } satisfies Record<keyof TaskConstraint, FieldCoverage>;
 
-export const SEQUENCE_FIELD_COVERAGE = {
+const SEQUENCE_FIELD_COVERAGE = {
   id: field('technical', 'relation.internalTechnical'),
   predecessorId: field('composite', 'relation.predecessors', 'relation.successors'),
   successorId: field('composite', 'relation.predecessors', 'relation.successors'),
@@ -143,11 +140,10 @@ export const SEQUENCE_FIELD_COVERAGE = {
   lagMinutes: field('composite', 'relation.predecessors', 'relation.successors'),
   lagUnit: field('composite', 'relation.predecessors', 'relation.successors'),
   lagPercent: field('composite', 'relation.predecessors', 'relation.successors'),
-  // P6-grensregel op de relatie zelf: rijdt mee in dezelfde relatiekolommen.
   p6StartAtPredecessorFinishBoundary: field('composite', 'relation.predecessors', 'relation.successors'),
 } satisfies Record<keyof Sequence, FieldCoverage>;
 
-export const EXTERNAL_LINK_FIELD_COVERAGE = {
+const EXTERNAL_LINK_FIELD_COVERAGE = {
   id: field('technical', 'relation.externalTechnical'),
   direction: field('composite', 'relation.predecessors', 'relation.successors'),
   relType: field('composite', 'relation.predecessors', 'relation.successors'),
@@ -160,70 +156,65 @@ export const EXTERNAL_LINK_FIELD_COVERAGE = {
   anchorReadAt: field('technical', 'relation.externalTechnical'),
 } satisfies Record<keyof ExternalLink, FieldCoverage>;
 
-export const ASSIGNMENT_FIELD_COVERAGE = {
+const ASSIGNMENT_FIELD_COVERAGE = {
   id: field('technical', 'assignment.id'),
   taskId: field('technical', 'assignment.taskId'),
   resourceId: field('composite', 'assignment.resources', 'assignment.resourceId'),
   unitsPerDay: field('direct', 'assignment.unitsPerDay'),
-  // Begroot tempo naast een P6-resttempo: alleen-lezen technische kolom.
   plannedUnitsPerDay: field('technical', 'assignment.plannedUnits'),
   curve: field('direct', 'assignment.curve'),
   workWindowStart: field('technical', 'assignment.workWindowStart'),
   workWindowFinish: field('technical', 'assignment.workWindowFinish'),
   curveValues: field('technical', 'assignment.curve'),
-  // Werkvelden van de werkregels: technische kolommen
   plannedWorkMinutes: field('technical', 'assignment.plannedWork'),
   actualWorkMinutes: field('technical', 'assignment.actualWork'),
   remainingWorkMinutes: field('technical', 'assignment.remainingWork'),
-  // Bedrag van een kostenresource (#815): reist mee in de toewijzingstokens van de resourcekolom;
-  // een eigen bedragkolom komt later.
   costAmount: field('composite', 'assignment.resources'),
 } satisfies Record<keyof ResourceAssignment, FieldCoverage>;
 
-export const BASELINE_TASK_FIELD_COVERAGE = {
+const BASELINE_TASK_FIELD_COVERAGE = {
   taskId: field('technical', 'task.id'),
   start: dynamic('direct', 'baseline'),
   finish: dynamic('direct', 'baseline'),
   duration: dynamic('direct', 'baseline'),
   isMilestone: dynamic('technical', 'baseline'),
   milestoneKind: dynamic('technical', 'baseline'),
-  // XER-baselineherkomst: geen eigen vaste kolom, maar per baseline dynamisch net als de rest.
   sourceTaskId: dynamic('technical', 'baseline'),
   sourceTaskCode: dynamic('technical', 'baseline'),
 } satisfies Record<keyof BaselineTask, FieldCoverage>;
 
-export const SPLIT_GAP_FIELD_COVERAGE = {
+const SPLIT_GAP_FIELD_COVERAGE = {
   afterMinutes: field('composite', 'task.splitGaps'),
   gapMinutes: field('composite', 'task.splitGaps'),
   source: field('technical', 'task.splitGaps'),
 } satisfies Record<keyof TaskSplitGap, FieldCoverage>;
 
-export const CONTOUR_FIELD_COVERAGE = {
+const CONTOUR_FIELD_COVERAGE = {
   resourceUid: field('technical', 'task.timephasedContours'),
   resourceId: field('technical', 'task.timephasedContours'),
   periods: field('technical', 'task.timephasedContours'),
 } satisfies Record<keyof TaskTimephasedContour, FieldCoverage>;
 
-export const CONTOUR_PERIOD_FIELD_COVERAGE = {
+const CONTOUR_PERIOD_FIELD_COVERAGE = {
   afterMinutes: field('technical', 'task.timephasedContours'),
   minutes: field('technical', 'task.timephasedContours'),
   workMinutes: field('technical', 'task.timephasedContours'),
   kind: field('technical', 'task.timephasedContours'),
 } satisfies Record<keyof TimephasedContourPeriod, FieldCoverage>;
 
-export const NOTE_FIELD_COVERAGE = {
+const NOTE_FIELD_COVERAGE = {
   id: field('technical', 'task.notes.technical'),
   text: field('composite', 'task.notes', 'task.notes.technical'),
   done: field('composite', 'task.notes', 'task.notes.technical'),
 } satisfies Record<keyof TaskNote, FieldCoverage>;
 
-export const DURATION_WALK_FIELD_COVERAGE = {
+const DURATION_WALK_FIELD_COVERAGE = {
   anchor: field('technical', 'task.timephasedDurationWalks'),
   resourceCalendarId: field('technical', 'task.timephasedDurationWalks'),
   workMinutes: field('technical', 'task.timephasedDurationWalks'),
 } satisfies Record<keyof TimephasedDurationWalk, FieldCoverage>;
 
-export const EXTERNAL_SOURCE_FIELD_COVERAGE = {
+const EXTERNAL_SOURCE_FIELD_COVERAGE = {
   projectId: field('technical', 'relation.externalTechnical'),
   projectName: field('technical', 'relation.externalTechnical'),
   taskId: field('technical', 'relation.externalTechnical'),
@@ -232,7 +223,7 @@ export const EXTERNAL_SOURCE_FIELD_COVERAGE = {
   siteFileId: field('technical', 'relation.externalTechnical'),
 } satisfies Record<keyof ExternalSourceRef, FieldCoverage>;
 
-export interface NamedFieldCoverage {
+interface NamedFieldCoverage {
   typeName: string;
   fields: Record<string, FieldCoverage>;
 }

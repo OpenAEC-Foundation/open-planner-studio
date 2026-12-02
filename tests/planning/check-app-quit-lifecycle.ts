@@ -15,6 +15,7 @@ import { runInNewContext } from 'node:vm';
 import type * as Ts from 'typescript';
 import { installBrowserStubs } from './ifcPariteitKern';
 import { installNodeFileIpc } from './nodeFileIpc';
+import { checkVoltooid } from './checkKit';
 
 const ts = createRequire(import.meta.url)('typescript') as typeof Ts;
 const turn = () => new Promise<void>((r) => { setImmediate(r); });
@@ -130,7 +131,7 @@ const modules: Record<string, unknown> = {
   '@/services/recovery/recoverySnapshot': await import('@/services/recovery/recoverySnapshot'),
   '@/services/recovery/recoveryStore': await import('@/services/recovery/recoveryStore'),
   '@/services/recovery/recoverySnapshotSerializer': await import('@/services/recovery/recoverySnapshotSerializer'),
-  '@/services/recovery/recoveryTickQueue': await import('@/services/recovery/recoveryTickQueue'),
+  '@/services/asyncUtil': await import('@/services/asyncUtil'),
   '@/services/recovery/recoveryFlush': await import('@/services/recovery/recoveryFlush'),
   '@/services/recovery/recoveryPendingSource': await import('@/services/recovery/recoveryPendingSource'),
   '@/services/actualAutosave/actualAutoSave': await import('@/services/actualAutosave/actualAutoSave'),
@@ -673,4 +674,5 @@ for (const route of ['tabblad', 'app'] as const) {
 ipc.dispose();
 rmSync(dir, { recursive: true, force: true });
 console.log(`Afsluiten vanaf de productie-ingang: ${passed} geslaagd, ${failed} mislukt.`);
+checkVoltooid();
 process.exit(failed ? 1 : 0);

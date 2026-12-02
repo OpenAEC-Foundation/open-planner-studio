@@ -8,6 +8,7 @@ paths:
   - "src/state/xerExportNotice.ts"
   - "src/utils/xerDocumentName.ts"
   - "src/services/formatRegistry.ts"
+  - "src/services/p6/p6xmlReader.ts"
   - "src/services/mcp/tools/xerProvenanceTools.ts"
   - "src/engine/scheduler/p6*"
   - "src/engine/scheduler/CPMSolver.ts"
@@ -50,7 +51,7 @@ ontwerp in `docs/superpowers/plans/2026-10-07-xer-archief-eenmalig.md`). De MCP-
 de permissie `importSource`, default-deny) lezen eruit. De MCP-tool toont resourcenamen alleen met
 `includeResourceNames: true` (ook vereist voor `rawSource`; RSRC-bronrijcellen vragen dat naast `includeRawRows`);
 de toolbeschrijving laat de AI-client eerst de gebruiker om toestemming vragen. Codes (`code` = `rsrc_short_name`)
-blijven altijd zichtbaar (eigenaarsbesluit 22-09, bevestigd 2026-10-07). De extensie-API filtert géén namen: daar is
+blijven altijd zichtbaar (eigenaarsbesluit 22-09, bevestigd 2026-10-07). De poort van die tool: `docs/adr/0661-mcp-xer-herkomst-alles-dicht-tenzij-toegestaan.md`. De extensie-API filtert géén namen: daar is
 de door de gebruiker verleende `importSource`-permissie de toestemming. Een onbruikbaar archief (corrupt, afgeknot of door
 een ander IFC-programma herschreven) wordt bij openen WEGGELATEN met één in-app melding — nooit stil
 (eigenaarsbesluit 2026-09-24, "openen met melding"): `readIFC` zet `ImportResult.xerArchiveIssue` (zes
@@ -106,7 +107,7 @@ Gebruikersgidsen: `public/docs/{nl,en}/howto-xer-openen.md` en `uitleg-datums-zo
 ### De XER-schrijver (#391)
 
 `src/services/xer/xerWriter.ts` (`writeXER`) schrijft een `.xer` uit de documentstate; `exportAs('xer')`
-in `fileSlice.ts` laadt hem lazy via `writeXerExport` (`formatRegistry.ts`, dezelfde chunkgrens als de
+in `fileSlice/exportImport.ts` laadt hem lazy via `writeXerExport` (`formatRegistry.ts`, dezelfde chunkgrens als de
 lezer) en slaat de bytes op via `saveBytesDialog`. Het contract (invoer, uitvoer, verliescodes,
 `LOSS_ORDER`) staat buiten de lazy map in `src/services/xerWriteTypes.ts`. Vier regels:
 (1) **Verlies wordt geteld, nooit stil.** Elke soort die XER niet draagt, telt de writer als
@@ -145,3 +146,29 @@ projectnaam (geen `OPS:`-code; `xerProjectCode` filtert niets; botsing: knownbug
 eerst normaliseren, dan lengte (40) en uniciteit (`uniqueCode`). Bewijs: `tests/planning/check-xer-writer.ts` (rondgang, zelfde datums en
 speling na `solveProject`, XER → OPS → XER → OPS op `tests/browser/fixtures/xer`, byte-gelijke tweede en
 derde export). Een import in P6 zelf is niet getest.
+
+### De P6 XML-lezer (`p6xmlReader.ts`)
+
+Besluiten van de lezer van P6 XML: `docs/adr/0260-p6xml-lezen-export-van-ops-en-oude-vormen.md`,
+`0261-p6xml-lezen-projecten-baselines-en-wbs.md`, `0262-p6xml-lezen-kalenders-werkweek-en-eindtijd.md`,
+`0263-p6xml-lezen-uitzonderingen-en-feestdagen.md`, `0264-p6xml-lezen-uurkalender-en-tijd-van-een-datum.md`,
+`0265-p6xml-lezen-duur-rest-en-lag.md`, `0266-p6xml-lezen-voortgang-en-status.md`,
+`0267-p6xml-lezen-p6-herkomst-duursoort-en-constraints.md`, `0268-p6xml-lezen-rekenuitvoer-van-p6.md` en
+`0269-p6xml-lezen-resources-en-toewijzingen.md`.
+
+### Besluiten van de XER-lezer (`xerReader.ts`)
+
+`docs/adr/0390-xer-lezen-projecten-ids-en-de-vorm-van-het-resultaat.md`,
+`0391-xer-lezen-wbs-boom-volgorde-en-projectnaam.md`, `0392-xer-lezen-kalenders-zonder-bron-en-lege-kalenderdata.md`,
+`0393-xer-lezen-statusdatum-geplande-datums-en-de-vorm-van-een-datum.md`, `0394-xer-lezen-duur-rest-en-lag-in-werkuren.md`,
+`0395-xer-lezen-status-en-voortgang.md`, `0396-xer-lezen-duursoort-werkregel-en-rekenuitvoer.md` en
+`0397-xer-lezen-resources-per-project.md`.
+
+### Besluiten in de rest van `src/services/xer/`
+
+`docs/adr/0590-xer-kalenders-basiskalender-en-weekendherstel.md`,
+`0591-xer-vastgelegde-rekenuitvoer-zonder-correctie.md` en `0592-xer-schrijven-projectknoop-materiaal-en-restwerk.md`.
+
+De Windows-1252-decodering van de XER-lezer (`src/utils/windows1252.ts`): `docs/adr/0622-windows-1252-met-een-eigen-tabel.md`.
+
+De tests van de P6-adapters en de rekenprofielen: eigen orakels, lijsten met de hand en grenzen die niet van de machine afhangen: `docs/adr/1240-p6-tests-eigen-orakels-handlijsten-en-machinevrije-grenzen.md`.

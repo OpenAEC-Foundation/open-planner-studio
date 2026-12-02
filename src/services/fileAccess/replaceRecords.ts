@@ -127,7 +127,7 @@ export async function pendingReplaceFor(records: ReplaceRecordStore, path: strin
   return (await records.list()).some(record => record.path === path && !running.has(record.id));
 }
 
-export interface SettleOptions {
+interface SettleOptions {
   /** Alleen de records voor dit doel (vóór het lezen van een lokaal pad); zonder: alle (bij de start). */
   path?: string;
   fs?: ReplaceRemnantsFs;

@@ -3,6 +3,7 @@ import { readIFC } from '@/services/ifc/ifcReader';
 import { IFC_SCHEMAS } from '@/types/project';
 import { ifcCalendarIndexFixture } from './ifcCalendarIndexFixture';
 import { parseStep } from './ifcSchemaCheck';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const failures: string[] = [];
@@ -14,13 +15,11 @@ function same(label: string, actual: unknown, expected: unknown): void {
 for (const schema of IFC_SCHEMAS) {
   const data = ifcCalendarIndexFixture(40, 7);
   data.project.ifcSchema = schema;
-  // Een kalender zonder gebruikers schrijft geen lege control-relatie.
   data.resourceCalendars!.push({ ...data.calendar, id: 'ongebruikt', name: 'Ongebruikte kalender' });
   const before = JSON.stringify(data);
   const ifc = writeIFC(data);
   same(`${schema}: schrijven muteert de invoer niet`, JSON.stringify(data), before);
 
-  // Onafhankelijke STEP-parser: toets de relatievolgorde én de doelvolgorde aan de invoer.
   const entities = parseStep(ifc);
   const calendars = entities.filter(e => e.type === 'IFCWORKCALENDAR');
   const tasks = entities.filter(e => e.type === 'IFCTASK');
@@ -51,8 +50,6 @@ for (const schema of IFC_SCHEMAS) {
   }
 }
 
-// 393: Map gebruikt SameValueZero (NaN is een eigen sleutel), terwijl de oude ===-filter
-// beschadigde numerieke NaN-id's nooit koppelde. De tekst "NaN" blijft een gewone geldige id.
 for (const schema of IFC_SCHEMAS) {
   for (const invalid of [true, false]) {
     const data = ifcCalendarIndexFixture(2, 1);
@@ -83,8 +80,6 @@ for (const schema of IFC_SCHEMAS) {
   }
 }
 
-// Tel de echte kalenderlezingen in de volledige schrijver; geen tijdsgrens die van de runner afhangt.
-// De oude lus deed bij 64 kalenders meer dan 64 lezingen per taak/resource.
 for (const calendarCount of [0, 1, 64]) {
   const data = ifcCalendarIndexFixture(512, calendarCount);
   let reads = 0;
@@ -101,7 +96,6 @@ for (const calendarCount of [0, 1, 64]) {
   same(`${calendarCount} kalenders: kalenderlezingen ${reads} blijven binnen lineair budget ${limit}`, reads <= limit, true);
 }
 
-// Een nieuwe schrijfronde moet nieuwe toewijzingen zien; er blijft geen index tussen saves hangen.
 {
   const data = ifcCalendarIndexFixture(20, 2);
   writeIFC(data);
@@ -116,3 +110,4 @@ for (const calendarCount of [0, 1, 64]) {
 for (const failure of failures) console.log(`XX ${failure}`);
 console.log(`IFC-kalenderindex: ${checks - failures.length}/${checks} controles geslaagd`);
 if (failures.length > 0) process.exit(1);
+checkVoltooid();
