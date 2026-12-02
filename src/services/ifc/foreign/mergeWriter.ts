@@ -886,7 +886,8 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     }
 
     // ── 5. Gemengde psets (§4.6 b): ongewijzigd ⇒ geen eigen pset voor dat D-object ──
-    const ownPsetsOf = indexOwnPsets(lines, byId);
+    let ownPsetsOf: ReturnType<typeof indexOwnPsets> | undefined;
+    const ownPset = (owner: number, name: string) => (ownPsetsOf ??= indexOwnPsets(lines, byId)).get(`${owner}|${name}`);
     for (let r = 0; r < n; r++) {
       if (!index.isEntity(r) || isP(r) || index.type(r) !== DEFINES || rule.dropped.has(sid(r))) continue;
       const pset = index.refAt(r, 5);
@@ -894,10 +895,12 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       const name = index.name(pset) ?? '';
       // Alleen bij een pset van het register is een gemengde pset mogelijk.
       if (!REGISTER_PSET_NAMES.has(name)) continue;
-      for (const owner of index.refsAt(r, 4).filter(x => x >= 0 && inD[x] && !rule.gone.has(sid(x)))) {
-        const own = ownPsetsOf.get(`${sid(owner)}|${name}`);
-        const want = sourceProps(index, pset);
-        if (!own || own.rels.some(rel => refList(rel.args[4]).length !== 1) || !sameProps(own.props, want)) {
+      const owners = index.refsAt(r, 4).filter(x => x >= 0 && inD[x] && !rule.gone.has(sid(x)));
+      if (owners.length === 0) continue;
+      const want = sourceProps(index, pset);
+      for (const owner of owners) {
+        const own = ownPset(sid(owner), name);
+        if (!own || own.rels.some(rel => refList(rel.args[4]).length !== 1) || !sameProps(own.props(), want)) {
           caseAt('gemengde-relatie', r, `${label(r)}: de pset ${name} van ${label(owner)} veranderde (of de writer deelt haar)`);
           continue;
         }
@@ -945,7 +948,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
           continue;
         }
         if (owners) {
-          const own = ownPsetsOf.get(`${sid(owners[0])}|${name}`);
+          const own = ownPset(sid(owners[0]), name);
           if (!own || own.pset.drop) {
             const owner = owners[0];
             const exists = !isP(owner) || (byId.has(sid(owner)) && !byId.get(sid(owner))!.drop);
@@ -1664,7 +1667,7 @@ function unquote(token: string | undefined): string {
 }
 
 /** De eigen psets van de writer per `eigenaar-id|psetnaam`, met hun property-regels en relaties. */
-interface OwnPset { pset: OwnLine; propLines: OwnLine[]; rels: OwnLine[]; props: Map<string, string> }
+interface OwnPset { pset: OwnLine; propLines: OwnLine[]; rels: OwnLine[]; props: () => ReadonlyMap<string, string> }
 function indexOwnPsets(lines: readonly OwnLine[], byId: ReadonlyMap<number, OwnLine>): Map<string, OwnPset> {
   const out = new Map<string, OwnPset>();
   for (const rel of lines) {
@@ -1673,8 +1676,8 @@ function indexOwnPsets(lines: readonly OwnLine[], byId: ReadonlyMap<number, OwnL
     if (!pset || pset.type !== 'IFCPROPERTYSET') continue;
     const name = unquote(pset.args[2]);
     const propLines = refList(pset.args[4]).map(id => byId.get(id)).filter((l): l is OwnLine => !!l);
-    const props = new Map<string, string>();
-    for (const p of propLines) props.set(unquote(p.args[0]), propValue(p.args, t => decodeStepText(unquote(t))));
+    let properties: ReadonlyMap<string, string> | undefined;
+    const props = () => properties ??= new Map(propLines.map(p => [unquote(p.args[0]), propValue(p.args, t => decodeStepText(unquote(t)))]));
     for (const owner of refList(rel.args[4])) {
       const key = `${owner}|${name}`;
       const have = out.get(key);
@@ -1760,30 +1763,36 @@ function readPlanning(source: IfcSource, index: StepIndex, cls: Classification, 
 
 function assignmentPlacement(input: WriteIFCInput, index: StepIndex, cls: Classification, bySource: ReadonlyMap<number, { kind: string; id: string }>,
   stepIds: Readonly<Record<string, number>>, candidate: readonly OutLine[], edits: ReadonlyMap<number, Uint8Array | null>):
-  { block: OutLine[]; after: Map<number, OutLine[]> } {
-  const roles = relationRoles(PROCESS)!;
+  { block: readonly OutLine[]; after: Map<number, OutLine[]> } {
+  const after = new Map<number, OutLine[]>();
+  const insertAt = cls.classes.indexOf(1);
+  if (insertAt < 0 || !input.assignments?.length) return { block: candidate, after };
   const rank = new Map<string, number>();
-  for (const a of input.assignments ?? []) if (!rank.has(a.taskId)) rank.set(a.taskId, rank.size);
-  let insertAt = -1;
-  for (let i = 0; i < index.count && insertAt < 0; i++) if (cls.classes[i] === 1) insertAt = i;
-  const kept: [number, number][] = [];
+  for (const a of input.assignments) if (!rank.has(a.taskId)) rank.set(a.taskId, rank.size);
+  const latestKeptByRank = new Int32Array(rank.size).fill(-1);
+  const roles = relationRoles(PROCESS)!;
   for (let c = 0; c < index.count; c++) {
     if (!index.isEntity(c) || cls.classes[c] === 1 || index.type(c) !== PROCESS || edits.get(c) === null) continue;
     const relating = index.refAt(c, roles.relating);
     const task = relating >= 0 ? bySource.get(Number(index.id(relating))) : undefined;
     const g = task?.kind === 'task' ? rank.get(task.id) : undefined;
     if (g === undefined) continue;
-    if (index.refsAt(c, roles.related).some(m => m >= 0 && bySource.get(Number(index.id(m)))?.kind === 'res')) kept.push([c, g]);
+    if (index.refsAt(c, roles.related).some(m => m >= 0 && bySource.get(Number(index.id(m)))?.kind === 'res')) latestKeptByRank[g] = c;
   }
-  const block: OutLine[] = [], after = new Map<number, OutLine[]>();
-  if (kept.length === 0 || insertAt < 0) return { block: [...candidate], after };
+  let latestKept = -1;
+  for (let g = 0; g < latestKeptByRank.length; g++) {
+    const current = latestKeptByRank[g];
+    latestKeptByRank[g] = latestKept;
+    latestKept = Math.max(latestKept, current);
+  }
+  if (latestKept <= insertAt) return { block: candidate, after };
   const taskOf = new Map<number, string>();
   for (const [key, id] of Object.entries(stepIds)) if (key.startsWith('task:')) taskOf.set(id, key.slice(5));
+  const block: OutLine[] = [];
   for (const line of candidate) {
     const task = line.type === PROCESS ? taskOf.get(refOf(line.args[roles.relating])) : undefined;
     const g = task === undefined ? undefined : rank.get(task);
-    let target = -1;
-    if (g !== undefined) for (const [c, other] of kept) if (other < g && c > target) target = c;
+    const target = g === undefined ? -1 : latestKeptByRank[g];
     if (target <= insertAt) { block.push(line); continue; }
     const list = after.get(target);
     if (list) list.push(line); else after.set(target, [line]);
