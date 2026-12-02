@@ -291,6 +291,23 @@ async function missingFile(fs: FileIdentityFs, path: string): Promise<boolean> {
   try { await fs.stat(path); return false; } catch (error) { return missingTarget(error); }
 }
 
+export async function otherDocumentHasLocalTarget(
+  s: Pick<WriteTargetState, 'getOpenDocumentPayloads'>, target: FileRef,
+  identityFs: WriteTargetDeps['identityFs'], exceptDocumentId: string,
+): Promise<boolean> {
+  if (target.kind === 'site') return false;
+  if (target.kind === 'path') {
+    const otherDocuments = allBut(s, exceptDocumentId);
+    return openDocumentIdForPathText(otherDocuments, target.path) !== null
+      || await isOpenDocumentPath(s, target.path, identityFs, exceptDocumentId);
+  }
+  for (const { id, payload } of s.getOpenDocumentPayloads()) {
+    if (id === exceptDocumentId || payload.siteFileId || !payload.fileHandle) continue;
+    if (payload.fileHandle === target.handle || await sameEntry(payload.fileHandle, target.handle)) return true;
+  }
+  return false;
+}
+
 async function isOpenIfcxFile(
   s: Pick<WriteTargetState, 'getOpenDocumentPayloads'>, target: Exclude<FileRef, { kind: 'handle' }>,
   identityFs: () => Promise<FileIdentityFs | undefined>,

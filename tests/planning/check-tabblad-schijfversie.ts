@@ -376,6 +376,71 @@ for (const route of ['eigen pad', 'gewijzigd bestand', 'schemavraag', 'ankervraa
   });
 }
 
+for (const route of ['gedeelde browserhandle', 'gedeeld bureaubladbestand via symlink', 'eigen browserhandle'] as const) {
+  await check('1814, wachtende Ctrl+S: ' + route, async () => {
+    const data = plainBytes();
+    const native = route === 'gedeeld bureaubladbestand via symlink';
+    const shared = route !== 'eigen browserhandle';
+    const path = native ? fileAt('gedeeld-tussen-tabbladen.ifc', data) : '';
+    const alias = native ? join(dir, 'alias-gedeeld-tussen-tabbladen.ifc') : '';
+    if (native) symlinkSync(path, alias, 'file');
+    const handle = newHandle(data);
+    const firstHandle = shared ? new FakeHandle(handle.name) : newHandle(data);
+    const targetA: FileRef = native ? { kind: 'path', path: alias } : handleRef(firstHandle);
+    const targetB: FileRef = native ? { kind: 'path', path } : handleRef(handle);
+    const textOf = (savePath: string, file: FakeHandle) => native ? readFileSync(savePath, 'utf8')
+      : new TextDecoder().decode(handleFiles.get(file.name)!);
+    let reached!: () => void;
+    let release!: () => void;
+    let armed = false;
+    const atGate = new Promise<void>(resolve => { reached = resolve; });
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const held: IfcOutputCompute = async job => {
+      if (armed) { armed = false; reached(); await gate; }
+      return computeIfcOutputHere(job);
+    };
+    const ipc = native ? desktop() : null;
+    let firstSave: Promise<boolean> | undefined;
+    let waiting: Promise<boolean> | undefined;
+    try {
+      const { store } = await openAt(targetA, data, held, false);
+      const a = store.getState().activeDocumentId;
+      store.getState().addTask({ name: 'Wijziging van A' });
+      await store.getState().openOpenedFile({ name: 'Gedeelde planning.ifc', content: new TextDecoder().decode(data), ref: targetB });
+      const b = store.getState().activeDocumentId;
+      assert.notEqual(a, b, 'de gewone IFC is in twee tabbladen geopend');
+      store.getState().addTask({ name: 'Wijziging van B' });
+
+      armed = true;
+      firstSave = ctrlS(store);
+      await atGate;
+      store.getState().switchDocument(a);
+      waiting = ctrlS(store);
+      assert.equal(store.getState().documents.find(doc => doc.id === a)?.saveState?.saving, 1);
+      store.getState().switchDocument(b);
+      release();
+      assert.equal(await firstSave, true);
+      const saved = await waiting;
+      const reopenedB = await readIfcFromText(textOf(path, handle));
+      assert(reopenedB.tasks.some(task => task.name === 'Wijziging van B'), 'de opslag van B staat nog in het bestand');
+      assert(!reopenedB.tasks.some(task => task.name === 'Wijziging van A'));
+      assert.equal(saved, !shared);
+      assert.equal(store.getState().activeDocumentId, b);
+      assert.equal(store.getState().isDirty, false);
+      assert.equal(store.getState().documents.find(doc => doc.id === a)?.payload?.isDirty, shared);
+      assert.deepEqual(errors(store), shared ? ['notifications.ifcForeignTargetOpenInTab'] : []);
+      if (!shared) {
+        const reopenedA = await readIfcFromText(textOf(alias, firstHandle));
+        assert(reopenedA.tasks.some(task => task.name === 'Wijziging van A'));
+      }
+    } finally {
+      release();
+      await Promise.allSettled([firstSave, waiting]);
+      ipc?.dispose();
+    }
+  });
+}
+
 await check('rij 8, Ctrl+S van een gewone planning via de eigen handle, met en zonder opslagworker', async () => {
   for (const sw of [saveWorker(), null]) {
     const handle = newHandle(plainBytes());
