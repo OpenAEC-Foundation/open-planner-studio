@@ -94,7 +94,9 @@ de geschreven momentopname. `markAutoSaveVersionSaved` verwijst naar dezelfde co
 **De versie op het eigen doel** (#804, knownbug 1957 en 2064; gelezen door `openTabFor` bij het openen):
 `knownTargetFingerprint` (`DOCUMENT_FIELDS`, `snapshot: 'none'`, buiten `IFC_SAVE_KEYS`/`IFC_DIRTY_KEYS` en het
 herstelmanifest) is `{ sha256, byteLength, origin, utf8Bom }` van de bytes waarvan de app weet dat ze op het eigen pad of de eigen
-handle staan, of `null` (onbekend). Hash en grootte komen van dezelfde bytes en worden altijd samen gezet; de grootte laat
+handle staan, of `null` (onbekend). Hash en grootte komen van dezelfde bytes en worden altijd samen gezet. Leest de browser de bytes uit een `File` van
+dezelfde grootte, dan rekent een eigen worker de hash uit dat `File` (`src/services/fileDigest/`), naast het lezen en zonder
+kopie op het hoofdspoor; zonder echte `Worker` of bij een fout rekent `precomputeSha256` zoals altijd. De grootte laat
 een latere bewaking een ander bestand zonder lezen herkennen. `origin` zegt waar de bytes vandaan komen: `'opened'` als
 openen ze van het doel las, `'written'` als de app ze zelf schreef (elke `commitSavedDocument`, ook de merge, en
 `settleFingerprintAfterExport`); de bewaking hieronder beslist er de doelscan op (knownbug 2203). Alleen met de flag
