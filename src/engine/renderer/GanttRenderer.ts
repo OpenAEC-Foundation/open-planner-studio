@@ -38,8 +38,8 @@ import {
 } from './baselineStrip';
 import { canvasFont, TEXT_ROLE_PX, type TextRole } from './textRoles';
 import {
-  BAR_LABEL_SEPARATOR, barLabelWidth, labelRegions, layoutAfterBar, placeInsideBar, taskBarDateText,
-  type BarDateWords, type BarLabelLayout, type BarLabelPiece, type BarLabelWidths, type PaintedBarPiece,
+  BAR_LABEL_SEPARATOR, barLabelWidth, fitAfterBar, labelRegions, layoutAfterBar, placeInsideBar, taskBarDateText,
+  type BarDateWords, type BarLabelLayout, type BarLabelPiece, type BarLabelWidths, type FittedBarLabel, type PaintedBarPiece,
   type PlacedLabelPiece,
 } from './barDateLabel';
 import { shownStart, shownFinish, floatBandEnd } from '@/utils/taskDates';
@@ -1050,19 +1050,26 @@ export class GanttRenderer {
     };
   }
 
-  private fitOutsideLabel(name: string, dates: string, room: number, nameMax: number): { name: string; widths: BarLabelWidths } {
-    const full = this.measureBarLabel('', dates);
-    const nameRoom = Math.min(nameMax, dates ? room - full.dates - full.separator - 2 * BAR_DATE_GAP : room);
-    this.ctx.font = this.font('body');
-    const shown = name && nameRoom >= 16 ? this.ellipsize(name, nameRoom) : '';
-    return { name: shown, widths: { ...full, name: shown ? this.ctx.measureText(shown).width : 0 } };
+  private fitOutsideLabel(name: string, dates: string, room: number, nameMax: number, keepName = false): FittedBarLabel | null {
+    const { separator, dates: datesWidth } = this.measureBarLabel('', dates);
+    const font = this.font('body');
+    return fitAfterBar(name, { separator, dates: datesWidth }, room, { gap: BAR_DATE_GAP, keepName, nameMax, minNameRoom: 16 }, {
+      measure: text => {
+        this.ctx.font = font;
+        return this.ctx.measureText(text).width;
+      },
+      shorten: (text, maxWidth) => {
+        this.ctx.font = font;
+        return this.ellipsize(text, maxWidth);
+      },
+    });
   }
 
   private drawOutsideBarLabel(name: string, color: string, dates: string, barRight: number, textY: number): boolean {
     const edge = this.opts.canvasWidth - 4;
     const x = barRight + GanttRenderer.ARROW_STUB + OUTSIDE_LABEL_GAP;
     const fitted = this.fitOutsideLabel(name, dates, Infinity, OUTSIDE_LABEL_MAX);
-    if (!dates || x < 0 || x + barLabelWidth(fitted.widths, BAR_DATE_GAP) > edge) return false;
+    if (!fitted || x < 0 || x + barLabelWidth(fitted.widths, BAR_DATE_GAP) > edge) return false;
     const layout = layoutAfterBar(fitted.widths, x, BAR_DATE_GAP, this.opts.rtl === true);
     this.registerOutsideLabel(layout.left, layout.right, textY);
     this.drawLabelPieces(layout, fitted.name, color, dates, textY);
@@ -1298,8 +1305,11 @@ export class GanttRenderer {
       const checkSize = Math.max(3, Math.round(height * 0.18));
       const checkW = checkSize * 2.2 + 5;
       const indent = isDone && greyTones ? checkW : 0;
+      const dates = this.barDateText(task);
+      const shownLeft = dates !== null ? Math.max(x1, 0) : x1;
+      const shownWidth = (dates !== null ? Math.min(x1 + width, this.opts.canvasWidth) : x1 + width) - shownLeft;
       ctx.font = this.font('body');
-      const fitsInside = width > 40 && ctx.measureText(task.name).width <= width - 10 - indent;
+      const fitsInside = shownWidth > 40 && ctx.measureText(task.name).width <= shownWidth - 10 - indent;
       const drawCheck = (cx: number): void => {
         if (!greyTones) return;
         ctx.save();
@@ -1318,7 +1328,6 @@ export class GanttRenderer {
       const drawCheckOutside = (): void => {
         if (isDone && greyTones && width >= checkSize * 2.2 + 10) drawCheck(x1 + (width - checkSize * 2.2) / 2);
       };
-      const dates = this.barDateText(task);
       const inside = dates !== null && width > 40
         ? placeInsideBar(this.measureBarLabel(task.name, dates), x1, x1 + width, labelRegions(painted, progressX, dark), BAR_LABEL_INSIDE, {
             rtl: this.opts.rtl === true, indent, viewport: { left: 0, right: this.opts.canvasWidth }, clip: true,
@@ -1331,11 +1340,11 @@ export class GanttRenderer {
         drawCheckOutside();
       } else if (fitsInside) {
         if (isDone && greyTones) {
-          drawCheck(x1 + 7);
-          this.drawBarName(task.name, greyTones.text, x1, y, width, height, textY, indent);
+          drawCheck(shownLeft + 7);
+          this.drawBarName(task.name, greyTones.text, shownLeft, y, shownWidth, height, textY, indent);
         } else {
           const split = greyTones ? { x: progressX, color: greyTones.text } : undefined;
-          this.drawBarName(task.name, barLabelColor(labelBase), x1, y, width, height, textY, 0, split);
+          this.drawBarName(task.name, barLabelColor(labelBase), shownLeft, y, shownWidth, height, textY, 0, split);
         }
       } else {
         drawCheckOutside();
@@ -1541,8 +1550,8 @@ export class GanttRenderer {
     const dates = this.barDateText(task, true);
     if (dates) {
       const room = Math.min(this.opts.canvasWidth - labelX - 4, labelRoom - (labelX - labelStart));
-      const fitted = this.fitOutsideLabel(name, dates, room, MILESTONE_LABEL_MAX);
-      if (labelX >= 0 && barLabelWidth(fitted.widths, BAR_DATE_GAP) <= room && (fitted.name || !name)) {
+      const fitted = this.fitOutsideLabel(name, dates, room, MILESTONE_LABEL_MAX, true);
+      if (labelX >= 0 && fitted) {
         const layout = layoutAfterBar(fitted.widths, labelX, BAR_DATE_GAP, this.opts.rtl === true);
         this.drawLabelPieces(layout, fitted.name, this.colors.text, dates, cy);
         return;

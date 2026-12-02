@@ -11,7 +11,7 @@ import { DEFAULT_REPORT_FONT_STACK } from '@/services/pdf/reportFont';
 import { printableWidthLogicalPx } from '@/services/print/tileLayout';
 import { PRINT_PALETTE as PRINT_COLORS, doneBarTones } from '@/engine/renderer/themePalette';
 import {
-  BAR_LABEL_SEPARATOR, barLabelWidth, labelRegions, layoutAfterBar, placeInsideBar, taskBarDateText,
+  BAR_LABEL_SEPARATOR, fitAfterBar, labelRegions, layoutAfterBar, placeInsideBar, taskBarDateText,
   type BarDateWords, type BarLabelLayout, type BarLabelWidths, type LabelRegion, type PaintedBarPiece,
 } from '@/engine/renderer/barDateLabel';
 import { isCompressedEffective, resolveGanttAxis } from '@/engine/renderer/workdayAxis';
@@ -746,14 +746,22 @@ function drawBarLabelWithDates(
   }
   const x = barEndX + BAR_LABEL_GAP;
   const room = canvasWidth - rightMargin - x;
-  const nameRoom = dates ? room - datesWidth - separator - 2 * BAR_DATE_GAP : room;
-  d2d.font = m.font(9, bold);
-  const shownName = name && nameRoom > 0 ? ellipsize(d2d, name, nameRoom) : '';
-  const fitted: BarLabelWidths = { ...widths, name: shownName ? d2d.measureText(shownName).width : 0 };
-  if (barLabelWidth(fitted, BAR_DATE_GAP) <= room && dates && (shownName || !name || !milestone)) {
-    fill(layoutAfterBar(fitted, x, BAR_DATE_GAP, rtl), shownName, PRINT_COLORS.text, PRINT_COLORS.textSecondary, PRINT_COLORS.borderDark);
+  const nameFont = m.font(9, bold);
+  const fitted = fitAfterBar(name, { separator, dates: datesWidth }, room, { gap: BAR_DATE_GAP, keepName: milestone, nameMax: Infinity, minNameRoom: 0 }, {
+    measure: text => {
+      d2d.font = nameFont;
+      return d2d.measureText(text).width;
+    },
+    shorten: (text, maxWidth) => {
+      d2d.font = nameFont;
+      return ellipsize(d2d, text, maxWidth);
+    },
+  });
+  if (fitted) {
+    fill(layoutAfterBar(fitted.widths, x, BAR_DATE_GAP, rtl), fitted.name, PRINT_COLORS.text, PRINT_COLORS.textSecondary, PRINT_COLORS.borderDark);
     return;
   }
+  d2d.font = nameFont;
   const onlyName = name && room > 0 ? ellipsize(d2d, name, room) : '';
   if (onlyName) fillLabelText(d2d, onlyName, x, y, 'left', PRINT_COLORS.text);
 }

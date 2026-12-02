@@ -514,6 +514,34 @@ const RANGE_BREED = '05-01-2026 – 30-01-2026';
   }
 }
 
+{
+  const voor = renderTasks([breed], { canvasWidth: 350 }).renderer.getTaskBarRect('breed');
+  ok('verschoven brede balk: opzet', voor !== null);
+  if (voor) {
+    const { texts, renderer } = renderTasks([breed], { canvasWidth: 350, view: { ...S().view, scrollX: voor.left + 20, scrollY: 0, zoom: ZOOM, viewStartDate: VIEW_START } });
+    const bar = renderer.getTaskBarRect('breed');
+    const r0 = inRow(texts, 0);
+    ok(`verschoven brede balk: opzet, de balk loopt over beide randen (${JSON.stringify(bar)})`, bar !== null && near(bar.left, -20) && bar.right > 350);
+    ok(`verschoven brede balk: niets begint links buiten beeld (${fmt(r0)})`, r0.every(t => t.x >= 0));
+    ok(`verschoven brede balk: de hele naam binnen beeld (${fmt(r0)})`, r0.some(t => t.text === KORT && t.x >= 0 && t.x + w(KORT) <= 350));
+  }
+}
+
+{
+  const vrij = inRow(render({ showBarDates: true, dateNotation: 'dmy' }).texts, 3).find(t => t.text === 'Oplevering');
+  ok('mijlpaal, naam eerst: opzet', vrij !== undefined);
+  if (vrij) {
+    const heel = w('Oplevering') + GAP + w(SEP) + GAP + w('09-01-2026');
+    for (const [room, beide] of [[100, false], [heel - 1, false], [heel, true]] as const) {
+      const r0 = inRow(renderTasks([mijlpaal], { canvasWidth: vrij.x + 4 + room }).texts, 0);
+      ok(`mijlpaal, naam eerst, ruimte ${room}: de hele naam, nooit ingekort (${fmt(r0)})`,
+        r0.some(t => t.text === 'Oplevering') && !r0.some(t => t.text.endsWith('…')));
+      ok(`mijlpaal, naam eerst, ruimte ${room}: ${beide ? 'met' : 'zonder'} datum (${fmt(r0)})`,
+        r0.some(t => t.text === '09-01-2026') === beide && r0.some(t => t.text === SEP) === beide);
+    }
+  }
+}
+
 if (diffs.length) {
   for (const d of diffs) console.log(`XX ${d}`);
   console.log(`check-gantt-bar-dates: ${diffs.length} van ${checks} checks ROOD`);

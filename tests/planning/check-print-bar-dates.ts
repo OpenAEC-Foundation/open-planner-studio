@@ -318,6 +318,26 @@ S().runCPM();
     smal.some(t => t.text === 'Fundering') && !smal.some(t => t.text === range || t.text === SEP));
 }
 
+{
+  const vrij = renderPrint({ showBarDates: true }).inRow(1).find(t => t.text === 'Oplevering');
+  ok('mijlpaal op papier, naam eerst: opzet', vrij !== undefined);
+  const heel = w('Oplevering') + GAP + w(SEP) + GAP + w('08-06-2026');
+  const staart = GAP + w(SEP) + GAP + w('08-06-2026');
+  let gevonden = false;
+  for (const to of ['2026-06-09', '2026-06-10', '2026-06-11', '2026-06-12', '2026-06-13', '2026-06-14', '2026-06-15']) {
+    if (!vrij) break;
+    const p = renderPrint({ showBarDates: true, timeWindow: { from: '2026-05-25', to } });
+    const room = p.width - 10 - vrij.x;
+    if (room < staart + w('…') || room >= heel) continue;
+    gevonden = true;
+    const r1 = p.inRow(1);
+    ok(`mijlpaal op papier, ruimte ${room}: de hele naam, nooit ingekort (${fmt(r1)})`,
+      r1.some(t => t.text === 'Oplevering') && !r1.some(t => t.text.endsWith('…')));
+    ok(`mijlpaal op papier, ruimte ${room}: zonder datum (${fmt(r1)})`, !r1.some(t => DATE.test(t.text) || t.text === SEP));
+  }
+  ok('mijlpaal op papier, naam eerst: opzet, een krappe ruimte gevonden', gevonden);
+}
+
 if (diffs.length) {
   for (const d of diffs) console.log(`XX ${d}`);
   console.log(`check-print-bar-dates: ${diffs.length} van ${checks} checks ROOD`);

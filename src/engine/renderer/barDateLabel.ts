@@ -130,6 +130,36 @@ export function fitsInsideBar(widths: BarLabelWidths, barWidth: number, spacing:
   return barLabelWidth(widths, spacing.gap) + 2 * spacing.inset + indent <= barWidth;
 }
 
+export interface LabelNameFit {
+  measure(text: string): number;
+  shorten(text: string, maxWidth: number): string;
+}
+
+export interface AfterBarRule {
+  gap: number;
+  keepName: boolean;
+  nameMax: number;
+  minNameRoom: number;
+}
+
+export interface FittedBarLabel {
+  name: string;
+  widths: BarLabelWidths;
+}
+
+export function fitAfterBar(
+  name: string, pieces: Omit<BarLabelWidths, 'name'>, room: number, rule: AfterBarRule, fit: LabelNameFit,
+): FittedBarLabel | null {
+  if (pieces.dates <= 0) return null;
+  const keepName = rule.keepName && name !== '';
+  const tail = pieces.separator + 2 * rule.gap + pieces.dates;
+  const nameRoom = keepName ? rule.nameMax : Math.min(rule.nameMax, room - tail);
+  const shown = name && nameRoom >= rule.minNameRoom ? fit.shorten(name, nameRoom) : '';
+  if (keepName && !shown) return null;
+  const widths = { ...pieces, name: shown ? fit.measure(shown) : 0 };
+  return barLabelWidth(widths, rule.gap) <= room ? { name: shown, widths } : null;
+}
+
 export interface BarLabelLayout {
   left: number;
   right: number;
