@@ -218,7 +218,9 @@ export async function saveDataDialogWeb(
         types: toAcceptTypes(filters),
         ...(opts?.preferDownloads ? { startIn: 'downloads' as const } : {}),
       });
+      performance.mark('ops-m:w-picked');
       if (await opts?.refuseTarget?.({ kind: 'handle', handle })) return null;
+      performance.mark('ops-m:w-checked');
       if (!(await writeThroughHandle(handle, data, opts?.refuseBeforePlace))) return null;
       if (opts?.stampOut) opts.stampOut.later = verifiedHandleStamp(handle, data);
       return { ref: { kind: 'handle', handle }, name: handle.name };
@@ -237,7 +239,9 @@ async function writeThroughHandle(
   handle: FileSystemFileHandle, data: FileData, refuseBeforePlace?: RefuseBeforePlace | null,
 ): Promise<boolean> {
   const writable = await handle.createWritable();
+  performance.mark('ops-m:w-opened');
   await writable.write(data as FileSystemWriteChunkType);
+  performance.mark('ops-m:w-wrote');
   if (refuseBeforePlace?.()) {
     await writable.abort().catch(() => { });
     return false;

@@ -103,6 +103,7 @@ function decodeAhead(bytes: Uint8Array): { text: string; utf8: boolean } {
 
 export function readAhead(bytes: Uint8Array): TextAhead {
   const decoded = decodeAhead(bytes);
+  performance.mark('ops-m:r-decoded');
   return { ...decoded, grammar: readStepGrammar(decoded.text, undefined, true) };
 }
 
@@ -130,9 +131,11 @@ export async function readBeforeScan(ahead: TextAhead, labels: ImportLabels, opt
   const unusedAssignmentKeysOut = new Map<string, string[]>();
   const scanFactsOut: { value?: ReaderScanFacts } = {};
   try {
+    performance.mark('ops-m:r-read');
     const result = await readIFCWithXerReconstruction(ahead.text, labels, {
       ...xerOptions(opts), stepIdsOut, unusedAssignmentKeysOut, stepGrammarForContent: grammar, scanFactsOut,
     });
+    performance.mark('ops-m:r-read-end');
     return scanFactsOut.value ? { result, stepIds: () => stepIdsOf(stepIdsOut), unusedAssignmentKeysOut, facts: scanFactsOut.value } : undefined;
   } catch {
     return undefined;
@@ -173,16 +176,22 @@ export async function readIfcBytesDetailed(
   opts: IfcBytesRouteOptions = {},
 ): Promise<IfcBytesRead> {
   if (bytes.length > Math.min(opts.maxBytes ?? IFC_BYTES_ROUTE_MAX_BYTES, IFC_BYTES_ROUTE_MAX_BYTES)) return currentRoute(bytes, labels, opts, { kind: 'te-groot', size: bytes.length });
+  performance.mark('ops-m:r-begin');
   let workerRuns: () => void = () => {};
   const running = new Promise<void>(resolve => { workerRuns = resolve; });
   let started: Promise<OpenedForeignScanOutcome> | undefined;
-  const scanning = () => (started ??= runForeignScan(bytes, { ...opts, onStarted: () => { workerRuns(); opts.onStarted?.(); } }));
+  const scanning = () => (started ??= (performance.mark('ops-m:r-scan-start'), runForeignScan(bytes, { ...opts, onStarted: () => { performance.mark('ops-m:r-worker-started'); workerRuns(); opts.onStarted?.(); } })));
   const sha256 = precomputeSha256(bytes);
+  performance.mark('ops-m:r-sha-started');
   if (!opts.deferScan) await untilWorkerRuns(running, scanning());
   const ahead = readAhead(bytes);
+  performance.mark('ops-m:r-ahead');
   const early = await readBeforeScan(ahead, labels, opts);
+  performance.mark('ops-m:r-early');
   if (opts.deferScan && early) {
-    const pendingIfcSource = pendingSource(bytes, await sha256, () => settleAfterOpen(bytes, sha256, ahead, early, scanning()));
+    const digest = await sha256;
+    performance.mark('ops-m:r-sha');
+    const pendingIfcSource = pendingSource(bytes, digest, () => settleAfterOpen(bytes, sha256, ahead, early, scanning()));
     return { result: { ...early.result, pendingIfcSource } };
   }
   const scan = await scanning();
