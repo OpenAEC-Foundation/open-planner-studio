@@ -1,5 +1,5 @@
 import { errorText } from '@/utils/errors';
-import { stepStringEnd, skipStepComment, unescapeStepQuotes, unquoteStepToken } from './stepLexical';
+import { stepStringEnd, skipStepQuotedOrComment, stripStepComments, unescapeStepQuotes, unquoteStepToken } from './stepLexical';
 import { isStepNameChar, isStepSpaceChar, toUpperAscii } from './stepCharClasses';
 import { parseIfcDuration } from './isoDuration';
 import { ifcCalendarBandLayout, parseIfcClock } from './ifcClock';
@@ -748,13 +748,6 @@ const CH_SEMI = 59;
 const CH_EQ = 61;
 const CH_E = 69;
 
-function skipQuotedOrComment(text: string, i: number, literalStrings = false): number {
-  if (text.charCodeAt(i) === CH_QUOTE) {
-    const end = stepStringEnd(text, i, literalStrings);
-    return end < 0 ? text.length : end + 1;
-  }
-  return skipStepComment(text, i);
-}
 
 function startsWithTokenCI(text: string, i: number, token: string): boolean {
   for (let k = 0; k < token.length; k++) {
@@ -770,7 +763,7 @@ function indexOfCode(text: string, token: string, from: number, literalStrings =
   for (let i = from; i < text.length;) {
     let c = text.charCodeAt(i);
     if (c === CH_QUOTE || c === CH_SLASH) {
-      const skip = skipQuotedOrComment(text, i, literalStrings);
+      const skip = skipStepQuotedOrComment(text, i, literalStrings);
       if (skip >= 0) { i = skip; continue; }
     }
     c = toUpperAscii(c);
@@ -778,25 +771,6 @@ function indexOfCode(text: string, token: string, from: number, literalStrings =
     i++;
   }
   return -1;
-}
-
-function stripStepComments(text: string, literalStrings: boolean): string {
-  if (text.indexOf('/') < 0) return text;
-  let out = '';
-  let copiedFrom = 0;
-  for (let i = 0; i < text.length;) {
-    const c = text.charCodeAt(i);
-    if (c === CH_QUOTE) { i = skipQuotedOrComment(text, i, literalStrings); continue; }
-    const commentEnd = c === CH_SLASH ? skipStepComment(text, i) : -1;
-    if (commentEnd >= 0) {
-      out += text.slice(copiedFrom, i);
-      i = commentEnd;
-      copiedFrom = i;
-      continue;
-    }
-    i++;
-  }
-  return out + text.slice(copiedFrom);
 }
 
 function readEntity(text: string, at: number, out: StepEntity[], literalStrings: boolean, includeRaw: boolean): number {
@@ -826,7 +800,7 @@ function readEntity(text: string, at: number, out: StepEntity[], literalStrings:
   while (i < n) {
     const c = text.charCodeAt(i);
     if (c === CH_QUOTE || c === CH_SLASH) {
-      const skip = skipQuotedOrComment(text, i, literalStrings);
+      const skip = skipStepQuotedOrComment(text, i, literalStrings);
       if (skip >= 0) { i = skip; continue; }
     }
     if (c === CH_LPAREN) depth++;
@@ -905,7 +879,7 @@ function parseSTEPClassic(content: string, literalStrings: boolean, includeRaw: 
 
   for (let i = 0; i < clean.length;) {
     const c = clean.charCodeAt(i);
-    if (c === CH_QUOTE) { i = skipQuotedOrComment(clean, i, literalStrings); continue; }
+    if (c === CH_QUOTE) { i = skipStepQuotedOrComment(clean, i, literalStrings); continue; }
     if (c === CH_HASH) {
       const next = readEntity(clean, i, entities, literalStrings, includeRaw);
       i = next > 0 ? next : i + 1;
@@ -948,7 +922,7 @@ function splitArgs(argsStr: string, literalStrings = true): string[] {
   for (let i = 0; i < argsStr.length; i++) {
     const ch = argsStr[i];
     if (ch === "'") {
-      i = skipQuotedOrComment(argsStr, i, literalStrings) - 1;
+      i = skipStepQuotedOrComment(argsStr, i, literalStrings) - 1;
     } else if (ch === '(') {
       depth++;
     } else if (ch === ')') {

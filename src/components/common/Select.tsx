@@ -17,6 +17,7 @@ export type SelectOption = {
   disabled?: boolean;
   description?: string;
   hint?: string;
+  group?: string;
 };
 
 interface SelectProps {
@@ -35,6 +36,8 @@ interface SelectProps {
   fitWidestOption?: boolean;
   initialTypeahead?: string;
   onReselect?: (value: string) => void;
+  describeValue?: boolean;
+  hintAsDescription?: boolean;
 }
 
 interface MenuRect {
@@ -85,6 +88,8 @@ export function Select({
   fitWidestOption = false,
   onReselect,
   initialTypeahead,
+  describeValue = false,
+  hintAsDescription = false,
 }: SelectProps) {
   const reactId = useId();
   const listboxId = `${id ?? reactId}-listbox`;
@@ -106,6 +111,9 @@ export function Select({
 
   const selectedIndex = options.findIndex(o => o.value === value);
   const descriptionId = (i: number) => `${listboxId}-desc-${i}`;
+  const optionLabelId = (i: number) => `${listboxId}-opt-${i}-label`;
+  const optionHintId = (i: number) => `${listboxId}-opt-${i}-hint`;
+  const valueId = `${listboxId}-value`;
   const selectedLabel = selectedIndex >= 0 ? options[selectedIndex].label : valueLabel;
 
   const firstEnabled = options.findIndex(o => !o.disabled);
@@ -372,6 +380,8 @@ export function Select({
         role="option"
         data-value={opt.value}
         aria-selected={isSelected}
+        aria-labelledby={hintAsDescription && opt.hint ? optionLabelId(i) : undefined}
+        aria-describedby={hintAsDescription && opt.hint ? optionHintId(i) : undefined}
         aria-disabled={opt.disabled || undefined}
         aria-setsize={virtual ? options.length : undefined}
         aria-posinset={virtual ? i + 1 : undefined}
@@ -390,8 +400,8 @@ export function Select({
       >
         {opt.hint ? (
           <span className="ops-select__option-text">
-            <span className="ops-select__option-label">{opt.label}</span>
-            <span className="ops-select__option-hint">{opt.hint}</span>
+            <span id={optionLabelId(i)} className="ops-select__option-label">{opt.label}</span>
+            <span id={optionHintId(i)} className="ops-select__option-hint">{opt.hint}</span>
           </span>
         ) : (
           <span className="ops-select__option-label">{opt.label}</span>
@@ -446,7 +456,14 @@ export function Select({
                   ? <span id={descriptionId(highlight)} hidden>{options[highlight].description}</span>
                   : null}
               </>
-            ) : options.map(renderOption)}
+            ) : options.map((opt, i) => (
+              opt.group !== undefined && opt.group !== options[i - 1]?.group
+                ? [
+                    <div key={`group-${i}`} role="presentation" className="ops-select__group" data-ops-select-group={opt.group}>{opt.group}</div>,
+                    renderOption(opt, i),
+                  ]
+                : renderOption(opt, i)
+            ))}
             {!virtual && options.map((opt, i) => opt.description
               ? <span key={`desc-${opt.value}`} id={descriptionId(i)} hidden>{opt.description}</span>
               : null)}
@@ -470,8 +487,11 @@ export function Select({
         aria-label={ariaLabel}
         aria-invalid={ariaInvalid}
         aria-describedby={
-          [ariaDescribedBy, open && highlight >= 0 && options[highlight]?.description ? descriptionId(highlight) : undefined]
-            .filter(Boolean).join(' ') || undefined
+          [
+            ariaDescribedBy,
+            describeValue && selectedLabel !== undefined ? valueId : undefined,
+            open && highlight >= 0 && options[highlight]?.description ? descriptionId(highlight) : undefined,
+          ].filter(Boolean).join(' ') || undefined
         }
         onClick={() => !disabled && setOpen(o => !o)}
         onKeyDown={onTriggerKeyDown}
@@ -484,6 +504,7 @@ export function Select({
         }}
       >
         <span
+          id={valueId}
           className={
             'ops-select__value' +
             (selectedLabel === undefined ? ' is-placeholder' : '') +
