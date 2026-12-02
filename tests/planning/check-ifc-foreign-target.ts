@@ -940,6 +940,7 @@ async function main(): Promise<void> {
   {
     const versions: Record<string, { version: number; data: Uint8Array }> = { S1: { version: 1, data: showcase } };
     let downloads = 0;
+    let versionsFail = false;
     const saves: string[] = [];
     win.openaecHost = { storage: {
       list: async () => [],
@@ -956,7 +957,10 @@ async function main(): Promise<void> {
         saves.push(id);
         return { id, name: request.name, version: `v${versions[id].version}` };
       },
-      versions: async (id: string) => [{ version: `v${versions[id].version}` }],
+      versions: async (id: string) => {
+        if (versionsFail) throw new Error('geen verbinding');
+        return [{ version: `v${versions[id].version}` }];
+      },
     } };
     reseed(0x804);
     const store = createAppStoreContext().store;
@@ -973,13 +977,20 @@ async function main(): Promise<void> {
     S().addTask({ name: 'Meer site werk' });
     await S().saveFile();
     eq('stempel, site: Ctrl+S na de eigen versie haalt niets op', [downloads - before, saves, S().isDirty], [0, ['S1', 'S1'], false]);
+    versionsFail = true;
+    before = downloads;
+    S().addTask({ name: 'Werk zonder versielijst' });
+    await S().saveFile();
+    versionsFail = false;
+    eq('stempel, site: zonder versielijst van de host wordt het doel opgehaald en gewoon opgeslagen',
+      [downloads - before, saves.length, S().isDirty, noticeCount(store, UNREADABLE_SAVE)], [1, 3, false, 0]);
     versions.S1 = { version: versions.S1.version + 1, data: modelIfc4 };
     before = downloads;
     S().addTask({ name: 'Werk na een andere versie' });
     await S().saveFile();
     eq('stempel, site: een nieuwe versie van een ander met een model wordt opgehaald en geweigerd',
       [downloads - before > 0, saves.length, noticeCount(store, TARGET_SAVE) > 0, S().isDirty, sha(versions.S1.data)],
-      [true, 2, true, true, sha(modelIfc4)]);
+      [true, 3, true, true, sha(modelIfc4)]);
     delete win.openaecHost;
   }
 

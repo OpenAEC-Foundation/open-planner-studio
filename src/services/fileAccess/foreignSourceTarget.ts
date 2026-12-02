@@ -72,7 +72,7 @@ export async function targetRefusal(
         if (readers.stampPath && mayBePlainTarget(target) && await stillPlainTarget(target, await readers.stampPath(target.path))) return null;
         return readers.scanPath ? refusal(await readers.scanPath(target.path, ownBomVersion)) : 'unreadable';
       case 'site': {
-        if (readers.stampSite && mayBePlainTarget(target) && await stillPlainTarget(target, await readers.stampSite(target.id))) return null;
+        if (readers.stampSite && mayBePlainTarget(target) && await stillPlainTarget(target, await readers.stampSite(target.id).catch(() => null))) return null;
         const bytes = readers.readSite ? await readers.readSite(target.id) : null;
         return bytes ? refusal(await scanForeignTargetBytesAsync(bytes)) : 'unreadable';
       }
