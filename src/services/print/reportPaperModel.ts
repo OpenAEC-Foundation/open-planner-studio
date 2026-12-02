@@ -9,7 +9,7 @@ import { indexRecording, SvgRecordingDraw2D, type RecordedReport, type SvgTextMe
 
 export function ganttTileOptions(options: PrintOptions, repeatHeader: boolean, repeatFooter: boolean): ReportTileOptions {
   return {
-    paperSize: options.paperSize.toLowerCase() as 'a4' | 'a3' | 'a2' | 'a1',
+    paperSize: options.paperSize,
     orientation: options.orientation,
     mode: options.autoFit ? 'fit-width' : 'actual',
     repeatHeader,
