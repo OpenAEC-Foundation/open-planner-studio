@@ -23,6 +23,8 @@ const { mergeIdPlan, prepareIfcWrite } = await import('@/services/ifc/foreign/me
 const { replaceRefsOutsideText } = await import('@/services/ifc/foreign/lossCheck');
 const { taskSaveIntent, describeIfcEdits } = await import('@/services/ifc/foreign/mergeEditIntent');
 const { verifyNormalizedOwnedProjection } = await import('@/services/ifc/foreign/mergeNativeRename');
+const { writeVerifiedRelations } = await import('@/services/ifc/foreign/mergeRelationVerification');
+const { renameIndex } = await import('@/services/ifc/foreign/mergeTaskNameVerification');
 const { placeVerifiedOwnedRows, projectOwnedInput } = await import('@/services/ifc/foreign/mergeTaskStructureVerification');
 const { registerRecoveryFlush } = await import('@/services/recovery/recoveryFlush');
 const { confirmRecordedPending, replaceWithRecoveryPending, serializeWithReplacementPlan } = await import('@/services/recovery/recoveryPendingSource');
@@ -153,5 +155,57 @@ assert.ok(found >= 0);
 damaged[found] = 66;
 await assert.rejects(prepareIfcWrite(current, { ...unchanged, bytes: damaged }, undefined, undefined, { checkRename: true }),
   /andere vingerafdruk/);
+
+const latinHeader = bytes.slice();
+const headerByte = Buffer.from(latinHeader).indexOf('CoordinationView');
+assert.ok(headerByte >= 0);
+latinHeader[headerByte] = 233;
+const latinPort = new InProcessWorker();
+const latinWorker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => latinPort });
+try {
+  const { store: latinStore } = createAppStoreContext({ ifcSaveCompute: latinWorker.compute, scanIfcForSave: latinWorker.scanIfcForSave });
+  latinStore.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
+  await latinStore.getState().openOpenedFile({ name: 'gebouwmodel-latin1.ifc', content: '', bytes: latinHeader, ref: null });
+  const state = latinStore.getState(), source = state.ifcSource!;
+  assert.ok(await latinWorker.prepareRename!(state.activeDocumentId, source));
+  const task = state.tasks.find(value => value.id === 'bm-leaf-0')!;
+  state.addTask({ name: 'Taak met vreemde kop', parentId: task.parentId, position: { anchorId: task.id, where: 'below' } });
+  const edited = buildWriteIFCInput(latinStore.getState(), 'merge');
+  const result = await latinWorker.compute({ kind: 'merge', input: edited, source, checkRename: true }, undefined, state.activeDocumentId);
+  assert.equal(result.prepared?.source.renameProof?.checked, 'task-structure');
+  assert.ok(!result.prepared?.recoveryPlan, 'Een vreemde bestandskop mag de gewone herstelwriter niet vervangen');
+  assert.equal(result.prepared?.bytes[headerByte], 233);
+} finally { latinWorker.dispose(); }
+
+const olderBytes = readFileSync(new URL('../fixtures/ifc-foreign/eigen-plus-model.ifc', import.meta.url));
+await store.getState().openOpenedFile({ name: 'ouder-gebouwmodel.ifc', content: '', bytes: olderBytes, ref: null });
+const older = store.getState().ifcSource!;
+assert.ok(older.buildingModel && older.opened);
+let checkLegacyRelation: (() => Promise<void>) | undefined;
+await prepareIfcWrite(older.opened, older, undefined, undefined, {
+  checkRename: true, prepareRenameBaseline: true,
+  verifiedRename: (out, index, classification) => {
+    const source = out.source;
+    const input = source.opened!;
+    const sequence = input.sequences.find(value => value.type === 'FINISH_START')!;
+    const after = { ...input, sequences: input.sequences.map(value => value === sequence ? { ...value, type: 'START_START' as const } : value) };
+    const intent = taskSaveIntent(input, after);
+    assert.ok(intent?.kind === 'relations');
+    assert.equal(verifyNormalizedOwnedProjection(source, index, classification,
+      () => mergeIdPlan(index, classification, source.stepIds, input.project.calendarId, source.bytes).plan), undefined);
+    const ready = renameIndex(index, classification, out.literalCalendarIds);
+    checkLegacyRelation = async () => {
+      const fast = await writeVerifiedRelations(source, ready, intent.edit);
+      assert.equal(fast?.prepared.source.renameProof?.checked, 'relations', 'Een relatietype heeft geen volledige writerprojectie nodig');
+      const reopened = await readIfcBytes(fast!.prepared.bytes);
+      const oracle = await readIfcBytes((await prepareIfcWrite(after, source)).bytes);
+      assert.deepEqual(reopened.sequences, oracle.sequences);
+      assert.deepEqual(reopened.tasks, oracle.tasks);
+      assert.deepEqual(mergeProblems(source.bytes, fast!.prepared.bytes), []);
+    };
+  },
+});
+assert.ok(checkLegacyRelation);
+await checkLegacyRelation();
 
 checkVoltooid();

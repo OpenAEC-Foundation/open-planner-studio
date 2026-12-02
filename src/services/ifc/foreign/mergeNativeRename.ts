@@ -203,7 +203,7 @@ export function verifyNormalizedOwnedProjection(source: IfcSource, index: StepIn
   const markerGuid = ifcGuid128('recovery_foreign:' + source.sha256);
   const relationGuid = ifcGuid128('recovery_foreign_rel:' + source.sha256);
   if (markerGuid === relationGuid || rootGuids.has(markerGuid) || rootGuids.has(relationGuid)) return undefined;
-  const snapshot = planningRecoveryRanges(index, first, foreignAt, index.chunkOf(project));
+  const snapshot = planningRecoveryRanges(source.bytes, index, first, foreignAt, index.chunkOf(project));
   const recoveryPlan = { ownedEnd: index.end(foreignAt - 1) + lineEnding.length, owner: source.chunkIds[owner], project,
     nextId: high + 1, markerGuid, relationGuid, ...(snapshot ? { snapshot } : {}) };
   const emitted = new Map(Array.from(writer.emitted, ([key, id]) => [key, typeof id === 'number' ? remap(id) : id.map(remap)] as const));
@@ -218,7 +218,7 @@ export function verifyNormalizedOwnedProjection(source: IfcSource, index: StepIn
   };
 }
 
-function planningRecoveryRanges(index: StepIndex, first: number, end: number, project: number): RecoveryPlanRanges['snapshot'] {
+function planningRecoveryRanges(bytes: Uint8Array, index: StepIndex, first: number, end: number, project: number): RecoveryPlanRanges['snapshot'] {
   const retained = new Set<number>();
   const queue: number[] = [];
   const include = (part: number) => {
@@ -239,8 +239,15 @@ function planningRecoveryRanges(index: StepIndex, first: number, end: number, pr
   }
   let firstEntity = 0;
   while (firstEntity < first && !index.isEntity(firstEntity)) firstEntity++;
+  const headerEnd = index.entityStart(firstEntity);
+  const ranges = [...retained].sort((a, b) => a - b).map(part => [index.entityStart(part), index.end(part)] as const);
+  try {
+    decode.decode(bytes.subarray(0, headerEnd));
+    for (const [start, end] of ranges) decode.decode(bytes.subarray(start, end));
+  } catch {
+    return undefined;
+  }
   return {
-    headerEnd: index.entityStart(firstEntity), ownedStart: index.entityStart(first),
-    retained: [...retained].sort((a, b) => a - b).map(part => [index.entityStart(part), index.end(part)] as const),
+    headerEnd, ownedStart: index.entityStart(first), retained: ranges,
   };
 }
