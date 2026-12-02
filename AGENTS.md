@@ -464,7 +464,8 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   garbage of its source copy and indexes, about 2 GB on the desktop at 157 MB). The worker keeps one mirror of the
   writer input per document (`writerInputMirror.ts`). When a document without a building model is opened, replaced or
   becomes active for the first time, the mounted app gives the worker that document's base at the next idle moment
-  (`src/state/saveWorkerBase.ts`, idle timeout 1 s; this also starts the worker). A base holds only for the worker
+  (`src/state/saveWorkerBase.ts`, idle timeout 1 s; this also starts the worker); if the scan after opening is still
+  running then, the base follows as soon as the scan is done, without waiting for another idle moment. A base holds only for the worker
   instance that received it (`generation`): switching back to a tab whose base that worker still holds posts nothing,
   and after the worker was replaced (a model save stops it) the tab gets a new base at the next idle moment. Every document id that leaves the registry or gets new content (closing or
   replacing a tab) is forgotten on both sides, whatever posted its mirror. **One transfer path** carries the writer
@@ -519,7 +520,7 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   with long strings, byte arrays, Maps and Sets, no node sent twice, a large replacement, a save before the first
   slice and after one slice, a save without a document, a retained XER archive and an IFCX file with 12,000 element
   links with no message over 1.5 MiB, the work on a 10,000-task plan, two tabs saved in turn, closing a tab, and a tab saved
-  before its seed and then closed); `settings-tabs.spec.ts` records each outgoing slice and job with its base.
+  before its seed and then closed, a base that follows the scan after opening); `settings-tabs.spec.ts` records each outgoing slice and job with its base.
 - **Save status in the status bar** (#804 step 5, every document): "Saving…" from the request (Ctrl+S, Save As, *Save*
   in the close question) through the end of the whole save, then "Saved 14:32", and "Unsaved" once the document changes
   again. It lives on the document registry (`DocumentEntry.saveState`, `src/state/documentSaveState.ts`), not in

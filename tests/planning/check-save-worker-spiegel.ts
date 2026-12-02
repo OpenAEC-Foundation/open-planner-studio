@@ -26,6 +26,7 @@ const { hasForeignContent } = await import('@/services/ifc/foreign/ifcSource');
 const { unrecordedExportFields } = await import('@/state/recordedDatesSelectors');
 const { generateBenchmarkProject } = await import('@/services/benchmark/generateProject');
 const { giveSaveWorkerDocumentBases } = await import('@/state/saveWorkerBase');
+const { sourceScanPending } = await import('@/state/documentSource');
 
 let passed = 0, failed = 0;
 async function check(name: string, action: () => void | Promise<void>) {
@@ -643,6 +644,39 @@ await check('de app geeft de basis bij openen en bij een nieuw tabblad, niet opn
   assert.equal(A().closeDocument(p), true);
   flush();
   assert.deepEqual(seen(), [`forget:${p}`], 'sluiten vergeet de basis');
+  stop();
+});
+
+await check('met de flag aan: een IFC dat nog gescand wordt, krijgt zijn basis zodra de scan klaar is, zonder tweede rustmoment', async () => {
+  const maker = createAppStoreContext().store;
+  maker.getState().openAsDocument(generateBenchmarkProject(120), { name: 'bron.ifc', ref: null });
+  const written = await computeIfcOutputHere({ kind: 'writer', input: buildWriteIFCInput(maker.getState(), 'merge') });
+  const bytes = new TextEncoder().encode(written.content!);
+  const seeds: { document: string; pending: boolean }[] = [];
+  const queue: (() => void)[] = [];
+  const app = createAppStoreContext().store;
+  app.setState(s => { s.ui.featureFlags = { ...s.ui.featureFlags, ifcForeignContent: true }; });
+  const A = () => app.getState();
+  const stop = giveSaveWorkerDocumentBases(app, {
+    seed: document => { seeds.push({ document, pending: sourceScanPending(A(), document) }); },
+    forget: () => {},
+    generation: 0,
+  }, run => { queue.push(run); });
+  while (queue.length) queue.shift()!();
+  seeds.length = 0;
+  await A().openOpenedFile({ name: 'gescand.ifc', content: '', bytes, ref: null });
+  const doc = A().activeDocumentId;
+  assert.equal(sourceScanPending(A()), true, 'na openen loopt de scan nog');
+  const first = queue.splice(0);
+  assert.equal(first.length, 1, 'openen vraagt één rustmoment');
+  first[0]!();
+  assert.deepEqual(seeds, [], 'tijdens de scan nog geen basis');
+  await A().ifcSourceOf(doc);
+  await settle();
+  assert.equal(sourceScanPending(A()), false, 'de scan is klaar');
+  assert.deepEqual(seeds, [{ document: doc, pending: false }], 'de basis volgt op de scan, binnen het eerste rustmoment');
+  queue.splice(0).forEach(run => run());
+  assert.equal(seeds.length, 1, 'een later rustmoment geeft geen tweede basis');
   stop();
 });
 

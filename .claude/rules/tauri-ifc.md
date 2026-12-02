@@ -338,7 +338,8 @@ uitkomst of een weigering) stopt hij en start het volgende verzoek een nieuwe (k
 van zijn kopie van de bron en de indexen vast, op de desktop bij 157 MB ongeveer 2 GB). De worker houdt per document
 één spiegel van de writerinvoer (`writerInputMirror.ts`). Wordt een document zonder gebouwmodel geopend, vervangen of
 voor het eerst actief, dan geeft de gemounte app de worker op het volgende rustmoment de basis van dat document
-(`src/state/saveWorkerBase.ts`, rusttijdgrens 1 s; dat start ook de worker). Een basis geldt alleen voor de worker die
+(`src/state/saveWorkerBase.ts`, rusttijdgrens 1 s; dat start ook de worker); loopt de scan na het openen dan nog, dan
+volgt de basis zodra de scan klaar is, zonder op een volgend rustmoment te wachten. Een basis geldt alleen voor de worker die
 hem kreeg (`generation`): terugschakelen naar een tabblad waarvan die worker de basis nog heeft, post niets; is de worker
 intussen vervangen (een modelopslag stopt hem), dan krijgt het tabblad op het volgende rustmoment een nieuwe basis. Elk document-id dat uit het register verdwijnt of nieuwe inhoud krijgt (sluiten of vervangen),
 wordt aan beide kanten vergeten, hoe zijn spiegel ook ontstond. **Eén overdrachtspad** brengt de writerinvoer over, voor
@@ -398,7 +399,7 @@ bytereeksen, Maps en Sets, geen knoop twee keer verstuurd, een grote vervanging,
 één brok, een opslag zonder document, een behouden XER-archief zonder bericht boven 1 MiB, IFCX met 12.000 koppelingen
 (ASCII en CJK, koud en na de basis) zonder bericht boven 1 MiB, een eigen veld met een id van meer dan 1 MiB, het werk bij
 een plan van 10.000 taken, twee tabbladen om en om, een worker die een modelopslag verving, Exporteren → IFC via de
-spiegel, een gesloten tabblad, en een tabblad dat vóór zijn basis werd opgeslagen en daarna gesloten; `settings-tabs.spec.ts` legt elk
+spiegel, een gesloten tabblad, een tabblad dat vóór zijn basis werd opgeslagen en daarna gesloten, en een basis die op de scan na het openen volgt; `settings-tabs.spec.ts` legt elk
 uitgaand brok en elke job met zijn basis vast). De
 opslagstand in de statusbalk staat in `state.md`. Waarom een merge na een eerste start niet terugvalt:
 `docs/adr/1070-opslagworker-merge-valt-na-een-start-niet-terug.md`.
