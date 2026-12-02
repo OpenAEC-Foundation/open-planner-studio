@@ -28,7 +28,6 @@ async function check(name: string, action: () => Promise<void>) {
 
 async function open(bytes: Uint8Array) {
   const stats = fakeScanWorkerStats();
-  const start = performance.now();
   const { result, mergePreparation: verified } = await readIfcBytesDetailed(bytes, {}, {
     withMergeIndex: true, createWorker: () => fakeScanWorker('ok', stats, true), startTimeoutMs: 5_000,
   });
@@ -42,7 +41,7 @@ async function open(bytes: Uint8Array) {
   const { ifcSource: source, activeDocumentId: generation } = store.getState();
   assert.ok(source?.opened);
   assert.equal(source.bytes, bytes);
-  return { store, request: { source, generation, verified }, openMs: performance.now() - start };
+  return { store, request: { source, generation, verified } };
 }
 
 async function reference(doc: Awaited<ReturnType<typeof open>>) {
@@ -52,16 +51,14 @@ async function reference(doc: Awaited<ReturnType<typeof open>>) {
   state.updateTask(task.id, { name: `${task.name} (bewerkt)` });
   const input = buildWriteIFCInput(doc.store.getState(), 'merge');
   let baseline: MergeBaseline | undefined;
-  const start = performance.now();
   const candidate = await prepareIfcWrite(input, doc.request.source, undefined, undefined, {
     writtenAt: MERGE_BASELINE_CLOCK,
     observe: value => { baseline = value; },
   });
-  const saveMs = performance.now() - start;
   assert.ok(baseline, 'De volledige opslag berekende O0.');
   assert.ok(candidate.bytes.byteLength > 0);
   assert.notEqual(candidate.sha256, doc.request.source.sha256);
-  return { baseline, input, candidate, saveMs };
+  return { baseline, input, candidate };
 }
 
 const fixture = read('tests/fixtures/ifc-foreign/eigen-plus-model.ifc');
@@ -140,14 +137,10 @@ await check('1.000 taken: voorbereiding en volledige opslag leveren dezelfde O0'
   const worker = createIfcSaveWorker({ createWorker: () => new InProcessWorker() });
   try {
     assert.ok(worker.prepareMerge);
-    const start = performance.now();
     const prepared = await worker.prepareMerge(doc.request);
-    const prepareMs = performance.now() - start;
-    const { baseline, saveMs, input } = await reference(doc);
+    const { baseline, input } = await reference(doc);
     assert.equal(input.tasks.length, 1_000);
     assert.deepEqual({ sha256: prepared.sha256, lines: prepared.lines }, baseline);
-    console.log(`   BRONVOORBEREIDING ${JSON.stringify({ tasks: input.tasks.length, bytes: doc.request.source.bytes.length,
-      openMs: doc.openMs, prepareMs, comparisonSaveMs: saveMs, o0Rows: baseline.lines })}`);
   } finally { worker.dispose(); }
 });
 

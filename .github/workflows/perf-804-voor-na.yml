@@ -2,27 +2,12 @@ name: Voor- en nameting IFC en IFCX
 
 on:
   workflow_dispatch:
-    inputs:
-      taaktijden:
-        description: Meet taaktijdbewerkingen en Ctrl+S
-        type: boolean
-        default: false
-      taken:
-        description: Aantal taken voor de taaktijdmeting
-        type: choice
-        options: ['1000', '10000', '30000']
-        default: '1000'
-      handeling:
-        description: Taakbewerking
-        type: choice
-        options: [alles, duration, f5, all-f5, move, add, delete, indent, outdent, relation]
-        default: alles
 
 permissions:
   contents: read
 
 concurrency:
-  group: perf-804-${{ github.ref_name }}-${{ inputs.taaktijden }}-${{ inputs.taken }}-${{ inputs.handeling }}
+  group: perf-804-${{ github.ref_name }}
   cancel-in-progress: true
 
 jobs:
@@ -46,7 +31,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v5
         with:
-          ref: ${{ inputs.taaktijden && github.sha || 'main' }}
+          ref: main
           path: candidate
           persist-credentials: false
       - uses: actions/setup-node@v5
@@ -80,40 +65,31 @@ jobs:
       - name: Controleer volledige en afgeknotte opslag met de productlezer
         working-directory: harness
         run: node scripts/probe-large-plans-reopen.mjs ../candidate/dist
-      - name: Meet taaktijdbewerkingen en Ctrl+S
-        if: inputs.taaktijden
-        env:
-          TAKEN: ${{ inputs.taken }}
-          HANDELING: ${{ inputs.handeling }}
-        run: python3 harness/scripts/proef/meet-taaktijden-804.py harness base candidate evidence "$RUNNER_TEMP/taaktijden-804" "$TAKEN" "$HANDELING"
       - name: Meet de eerste basisroute
-        if: '!inputs.taaktijden'
         run: python3 harness/scripts/measure-large-plans-804.py harness base candidate evidence "$RUNNER_TEMP/meting-804" basis
       - uses: actions/upload-artifact@v4
-        if: '!inputs.taaktijden'
         with:
-          name: meting-804-${{ github.run_id }}-${{ github.run_attempt }}-basis
+          name: meting-804-${{ github.run_id }}-${{ github.run_attempt }}
           path: evidence/
           retention-days: 30
       - name: Meet B tot en met F in de eerste ronde van 1000 taken
-        if: '!inputs.taaktijden'
         run: python3 harness/scripts/measure-large-plans-804.py harness base candidate evidence "$RUNNER_TEMP/meting-804" varianten
       - uses: actions/upload-artifact@v4
-        if: '!inputs.taaktijden'
         with:
-          name: meting-804-${{ github.run_id }}-${{ github.run_attempt }}-varianten
+          name: meting-804-${{ github.run_id }}-${{ github.run_attempt }}
           path: evidence/
           retention-days: 30
+          overwrite: true
       - name: Meet de overige routes op dezelfde runner
-        if: '!inputs.taaktijden'
         run: python3 harness/scripts/measure-large-plans-804.py harness base candidate evidence "$RUNNER_TEMP/meting-804" overig
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: meting-804-${{ github.run_id }}-${{ github.run_attempt }}-volledig
+          name: meting-804-${{ github.run_id }}-${{ github.run_attempt }}
           path: evidence/
           if-no-files-found: error
           retention-days: 30
+          overwrite: true
       - name: Toon de meettabel
         if: always() && hashFiles('evidence/tabel.md') != ''
         run: cat evidence/tabel.md >> "$GITHUB_STEP_SUMMARY"
