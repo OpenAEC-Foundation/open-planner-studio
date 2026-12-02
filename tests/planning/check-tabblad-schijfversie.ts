@@ -378,25 +378,37 @@ for (const route of ['eigen pad', 'gewijzigd bestand', 'schemavraag', 'ankervraa
 
 for (const route of [
   'gedeelde browserhandle', 'onbekende browserhandle-identiteit', 'gedeeld bureaubladbestand via symlink',
-  'gedeeld Windows-bestand via mapalias zonder bestands-ID', 'eigen browserhandle',
+  'gedeeld Windows-bestand via mapalias zonder bestands-ID',
+  'gedeeld Windows-bestand met gecontroleerde versie', 'verschillende Windows-bestanden met gecontroleerde versie',
+  'eigen browserhandle',
 ] as const) {
   await check('1814, wachtende Ctrl+S: ' + route, async () => {
     const data = plainBytes();
-    const windowsIdentity = route === 'gedeeld Windows-bestand via mapalias zonder bestands-ID';
+    const windows = route.includes('Windows');
+    const knownVersion = route.endsWith('met gecontroleerde versie');
     const unknownHandle = route === 'onbekende browserhandle-identiteit';
-    const native = windowsIdentity || route === 'gedeeld bureaubladbestand via symlink';
-    const shared = route !== 'eigen browserhandle';
-    const windowsDir = 'windows-gedeeld';
-    if (windowsIdentity) mkdirSync(join(dir, windowsDir));
-    const path = windowsIdentity ? fileAt(join(windowsDir, 'gedeeld.ifc'), data)
-      : native ? fileAt('gedeeld-tussen-tabbladen.ifc', data) : '';
-    const aliasDir = join(dir, 'mapalias-gedeeld-tussen-tabbladen');
-    const alias = windowsIdentity ? join(aliasDir, basename(path)) : join(dir, 'alias-gedeeld-tussen-tabbladen.ifc');
-    if (windowsIdentity) symlinkSync(join(dir, windowsDir), aliasDir, 'dir');
-    else if (native) symlinkSync(path, alias, 'file');
+    const native = windows || route === 'gedeeld bureaubladbestand via symlink';
+    const shared = route.startsWith('gedeeld') || unknownHandle;
+    const windowsDir = join(dir, knownVersion ? 'windows-versie' : 'windows-gedeeld');
+    const dataB = native && !shared ? otherPlainBytes() : data;
+    let path = '', pathA = '';
+    if (windows && shared) {
+      mkdirSync(windowsDir);
+      path = fileAt(join(basename(windowsDir), 'gedeeld.ifc'), dataB);
+      const aliasDir = windowsDir + '-alias';
+      symlinkSync(windowsDir, aliasDir, 'junction');
+      pathA = join(aliasDir, basename(path));
+    } else if (native && shared) {
+      path = fileAt('gedeeld-tussen-tabbladen.ifc', dataB);
+      pathA = join(dir, 'alias-gedeeld-tussen-tabbladen.ifc');
+      symlinkSync(path, pathA, 'file');
+    } else if (native) {
+      path = fileAt('windows-eigen-b.ifc', dataB);
+      pathA = fileAt('windows-eigen-a.ifc', data);
+    }
     const handle = newHandle(data);
     const firstHandle = shared ? new FakeHandle(handle.name) : newHandle(data);
-    const targetA: FileRef = native ? { kind: 'path', path: alias } : handleRef(firstHandle);
+    const targetA: FileRef = native ? { kind: 'path', path: pathA } : handleRef(firstHandle);
     const targetB: FileRef = native ? { kind: 'path', path } : handleRef(handle);
     const textOf = (savePath: string, file: FakeHandle) => native ? readFileSync(savePath, 'utf8')
       : new TextDecoder().decode(handleFiles.get(file.name)!);
@@ -410,14 +422,18 @@ for (const route of [
       return computeIfcOutputHere(job);
     };
     const ipc = native ? desktop() : null;
-    if (windowsIdentity && ipc) ipc.faults.noIdentity = true;
+    if (windows && ipc) ipc.faults.noIdentity = true;
     let firstSave: Promise<boolean> | undefined;
     let waiting: Promise<boolean> | undefined;
     try {
-      const { store } = await openAt(targetA, data, held, false);
+      const { store } = await openAt(targetA, data, held, knownVersion);
       const a = store.getState().activeDocumentId;
+      if (knownVersion) assert.deepEqual(known(store, a), onDisk(pathA));
       store.getState().addTask({ name: 'Wijziging van A' });
-      await store.getState().openOpenedFile({ name: 'Gedeelde planning.ifc', content: new TextDecoder().decode(data), ref: targetB });
+      const name = native ? basename(path) : 'Tweede planning.ifc';
+      await store.getState().openOpenedFile(knownVersion
+        ? { name, content: '', bytes: dataB, ref: targetB }
+        : { name, content: new TextDecoder().decode(dataB), ref: targetB });
       const b = store.getState().activeDocumentId;
       assert.notEqual(a, b, 'de gewone IFC is in twee tabbladen geopend');
       store.getState().addTask({ name: 'Wijziging van B' });
@@ -440,10 +456,11 @@ for (const route of [
       assert.equal(store.getState().activeDocumentId, b);
       assert.equal(store.getState().isDirty, false);
       assert.equal(store.getState().documents.find(doc => doc.id === a)?.payload?.isDirty, shared);
-      assert.deepEqual(errors(store), windowsIdentity || unknownHandle ? ['notifications.saveFailed']
-        : shared ? ['notifications.ifcForeignTargetOpenInTab'] : []);
+      const expectedError = windows && knownVersion ? 'notifications.ifcForeignTargetChanged'
+        : windows || unknownHandle ? 'notifications.saveFailed' : 'notifications.ifcForeignTargetOpenInTab';
+      assert.deepEqual(errors(store), shared ? [expectedError] : []);
       if (!shared) {
-        const reopenedA = await readIfcFromText(textOf(alias, firstHandle));
+        const reopenedA = await readIfcFromText(textOf(pathA, firstHandle));
         assert(reopenedA.tasks.some(task => task.name === 'Wijziging van A'));
       }
     } finally {

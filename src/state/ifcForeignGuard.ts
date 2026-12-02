@@ -296,6 +296,7 @@ export async function compareOtherDocumentLocalTargets(
   identityFs: WriteTargetDeps['identityFs'], exceptDocumentId: string,
 ): Promise<FileIdentityComparison> {
   if (target.kind === 'site') return 'different';
+  let result: FileIdentityComparison = 'different';
   if (target.kind === 'path') {
     const docs = openFileDocuments(s, exceptDocumentId);
     if (docs.length === 0) return 'different';
@@ -305,17 +306,19 @@ export async function compareOtherDocumentLocalTargets(
     if (!fs) return 'unknown';
     for (const doc of docs) {
       const comparison = await compareFilePaths(fs, target.path, doc.path);
-      if (comparison !== 'different') return comparison;
+      if (comparison === 'same') return 'same';
+      if (comparison === 'unknown') result = 'unknown';
     }
-    return 'different';
+    return result;
   }
   for (const { id, payload } of s.getOpenDocumentPayloads()) {
     if (id === exceptDocumentId || payload.siteFileId || !payload.fileHandle) continue;
     if (payload.fileHandle === target.handle) return 'same';
     const comparison = await compareFileHandleEntries(payload.fileHandle, target.handle);
-    if (comparison !== 'different') return comparison;
+    if (comparison === 'same') return 'same';
+    if (comparison === 'unknown') result = 'unknown';
   }
-  return 'different';
+  return result;
 }
 
 async function isOpenIfcxFile(
