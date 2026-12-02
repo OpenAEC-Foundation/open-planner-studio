@@ -33,7 +33,6 @@ interface GanttReportPdfInput {
 
 export async function buildGanttReportPdf(input: GanttReportPdfInput): Promise<Uint8Array> {
   const { tasks, sequences, calendar, projectName, options, repeatHeader, repeatFooter, fontId = 'inter' } = input;
-  const lowerPaper = options.paperSize.toLowerCase() as 'a4' | 'a3' | 'a2' | 'a1';
   const orientation = options.orientation;
   const timelineColumns = options.timelineColumns ?? 1;
   const exportBaseDir: 'ltr' | 'rtl' =
@@ -48,7 +47,7 @@ export async function buildGanttReportPdf(input: GanttReportPdfInput): Promise<U
       width: logicalWidth, height: logicalHeight, tableWidth, headerHeight, footerHeight, breakOffsets, forcedBreakOffsets,
     } = renderPrintCanvas(exportCanvas, tasks, sequences, calendar, projectName, options, 1);
     const rasterTile: PaginateOptions = {
-      paperSize: lowerPaper, orientation, mode,
+      paperSize: options.paperSize, orientation, mode,
       logicalWidth, logicalHeight, frozenColumnWidthPx: tableWidth,
       repeatHeaderHeightPx: repeatHeader ? headerHeight : 0,
       repeatFooterHeightPx: repeatFooter ? footerHeight : 0,

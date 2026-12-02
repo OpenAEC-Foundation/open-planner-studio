@@ -265,9 +265,9 @@ check-import-unique-ids.ts matrix
 check-just-updated.ts matrix
 check-kalender-ms-randen.ts matrix
 check-kalender-ms-wandeling.ts matrix
-check-knownbug-2.ts matrix
 check-keyboard-event-routing.ts matrix
 check-knownbug-114.ts matrix
+check-knownbug-2.ts matrix
 check-knownbug-4.ts matrix
 check-knownbug-7.ts matrix
 check-lag-format.ts matrix
@@ -353,6 +353,7 @@ check-p6xml-project-code.ts matrix
 check-p6xml-writer-labels.ts matrix
 check-p6xml-writer-p6.ts matrix
 check-p6xml-xer-parity.ts matrix
+check-paper-sizes.ts matrix
 check-paste-references.ts matrix
 check-place-file-exclusive.ts matrix
 check-placement-load.ts matrix
