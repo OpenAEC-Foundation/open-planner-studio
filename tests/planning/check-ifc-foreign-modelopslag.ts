@@ -557,7 +557,8 @@ try {
 } finally { latinWorker.dispose(); }
 
 const newerPlanning = readFileSync(new URL('../fixtures/ifc-foreign/eigen-plus-model.ifc', import.meta.url), 'utf8');
-const olderPlanning = newerPlanning.replace("IFCWORKTIME('Standard work week',", "IFCWORKTIME('Standaard werkweek',");
+const olderPlanning = newerPlanning.replace("IFCWORKTIME('Standard work week',", "IFCWORKTIME('Standaard werkweek',")
+  .replace("'Construction schedule v1.0'", "'Bouwplanning v1.0'");
 assert.notEqual(olderPlanning, newerPlanning);
 const olderBytes = new TextEncoder().encode(olderPlanning);
 await store.getState().openOpenedFile({ name: 'ouder-gebouwmodel.ifc', content: '', bytes: olderBytes, ref: null });
@@ -581,6 +582,7 @@ await prepareIfcWrite(older.opened, older, undefined, undefined, {
       const fast = await writeVerifiedRelations(source, ready, intent.edit);
       assert.equal(fast?.prepared.source.renameProof?.checked, 'relations', 'Een relatietype heeft geen volledige writerprojectie nodig');
       assert.match(new TextDecoder().decode(fast!.prepared.bytes), /IFCWORKTIME\('Standaard werkweek',/);
+      assert.match(new TextDecoder().decode(fast!.prepared.bytes), /IFCWORKSCHEDULE\([^;]+,'Bouwplanning v1\.0',/);
       const reopened = await readIfcBytes(fast!.prepared.bytes);
       const oracle = await readIfcBytes((await prepareIfcWrite(after, source)).bytes);
       assert.deepEqual(reopened.sequences, oracle.sequences);

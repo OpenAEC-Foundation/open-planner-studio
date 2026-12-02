@@ -443,7 +443,8 @@ export interface MergeWriteOptions {
   readonly checkRename: true;
   readonly prepareRenameBaseline?: true;
   readonly sourceScan?: { readonly bytes: Uint8Array; readonly index: StepIndex; readonly classification: Classification };
-  readonly verifiedRename?: (prepared: PreparedIfcWrite, index: StepIndex, classification: Classification, projection?: FirstPlanningProjection) => void;
+  readonly verifiedRename?: (prepared: PreparedIfcWrite, index: StepIndex, classification: Classification, projection?: FirstPlanningProjection,
+    writtenInput?: WriteIFCInput) => void;
 }
 
 export interface FirstPlanningProjection {
@@ -1316,7 +1317,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       ...(written.length > 0 ? { foreignChanges: written } : {}) };
     if (next.renameProof) rename?.verifiedRename?.(prepared, actual.index, actual.classification, actual.appendedAt !== undefined && built.projected
       ? { input: built.writerInput, plan: built.formPlan, seconds: Math.floor(writtenAt.getTime() / 1000), written: built.projected, placedIds: remap }
-      : undefined);
+      : undefined, normalizeOwnedPlanning && built.writerInput !== input ? built.writerInput : undefined);
     return prepared;
   }
   const block = checkedLines?.lines ?? lossInput.o1;

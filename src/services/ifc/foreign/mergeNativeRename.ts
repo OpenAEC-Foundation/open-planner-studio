@@ -77,9 +77,11 @@ export function sameNativeLine(index: StepIndex, part: number, foreignAt: number
     && index.argTokens(part)?.[RESOURCE_SLOT.objectType] === '$' && hasOwnOrigin(index, part)) return true;
   const legacyWeek = legacyWeekLine.test(actual) && actual.replace("'Standaard werkweek'", "'Standard work week'") === written
     && isGeneratedWeek(index, part);
+  const legacySchedule = index.type(part) === 'IFCWORKSCHEDULE' && index.argTokens(part)?.[WORK_CONTROL_SLOT.name] === "'Bouwplanning v1.0'"
+    && actual.replace("'Bouwplanning v1.0'", "'Construction schedule v1.0'") === written && hasOwnOrigin(index, part);
   const retainedIdentity = auxiliaryGuid.test(actual) && auxiliaryGuid.test(written) && keepsAuxiliaryGuid(index, part)
     && actual.replace(auxiliaryGuid, '$1$2') === written.replace(auxiliaryGuid, '$1$2');
-  if (!legacyWeek && !retainedIdentity) return false;
+  if (!legacyWeek && !legacySchedule && !retainedIdentity) return false;
   for (let ref = index.inStart(part); ref < index.inEnd(part); ref++) {
     const from = index.inSource(ref);
     if (from < first || from >= foreignAt) return false;
@@ -198,10 +200,15 @@ export function nativeRenameIndex(source: IfcSource, scanned?: StepIndex, known?
 }
 
 export function verifyNormalizedOwnedProjection(source: IfcSource, index: StepIndex, classification: Classification,
-  idPlan: () => WriterMergeIds, projection?: FirstPlanningProjection): RenameIndex | undefined {
+  idPlan: () => WriterMergeIds, projection?: FirstPlanningProjection, writtenInput?: WriteIFCInput): RenameIndex | undefined {
   if (source.renameProof?.checked !== 'full') return undefined;
-  return projectMatchingOwnedRows(source, index, classification, idPlan, projection)
+  const current = projectMatchingOwnedRows(source, index, classification, idPlan, projection)
     ?? matchLegacyOwnedRows(source, index, classification, idPlan);
+  if (current || !writtenInput) return current;
+  const writtenSource = { ...source, opened: writtenInput };
+  const stored = matchLegacyOwnedRows(writtenSource, index, classification, idPlan)
+    ?? projectMatchingOwnedRows(writtenSource, index, classification, idPlan);
+  return stored && { ...stored, requiresWholePlanningProjection: true };
 }
 
 function hasDefaultSourceProjection(plan: WriterMergeIds): boolean {

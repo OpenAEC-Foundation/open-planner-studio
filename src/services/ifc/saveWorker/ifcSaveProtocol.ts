@@ -1,5 +1,6 @@
 import { freeze } from 'immer';
 import { IfcCalendarTimePrecisionError, IfcParseError } from '@/services/ifc/ifcErrors';
+import type { WriteIFCInput } from '@/services/ifc/ifcWriter';
 import { MergeNeedsPhase2Error, mergeIdPlan, prepareIfcWrite, prepareMergeBaseline, type MergeBaseline } from '@/services/ifc/foreign/mergeWriter';
 import type { RenameIndex } from '@/services/ifc/foreign/mergeTaskNameVerification';
 import { StepIndex, StepScanError } from '@/services/ifc/foreign/stepScanner';
@@ -264,13 +265,13 @@ async function prepareRenameSource(mirrors: WorkerMirrors, document: string, sou
 
 function normalizedMergeIndex(out: PreparedIfcWrite, index: StepIndex, classification: Classification,
   verify: typeof import('@/services/ifc/foreign/mergeNativeRename').verifyNormalizedOwnedProjection,
-  projection?: import('@/services/ifc/foreign/mergeWriter').FirstPlanningProjection): RenameIndex | undefined {
+  projection?: import('@/services/ifc/foreign/mergeWriter').FirstPlanningProjection, writtenInput?: WriteIFCInput): RenameIndex | undefined {
   const { source } = out;
   const calendarId = source.opened?.project.calendarId;
   if (!calendarId) return undefined;
   try {
     return verify(source, index, classification,
-      () => mergeIdPlan(index, classification, source.stepIds, calendarId, source.bytes, projection?.plan.firstId).plan, projection);
+      () => mergeIdPlan(index, classification, source.stepIds, calendarId, source.bytes, projection?.plan.firstId).plan, projection, writtenInput);
   } catch {
     return undefined;
   }
@@ -329,8 +330,8 @@ async function runCheckedMerge(job: Extract<IfcSaveJob, { kind: 'merge' }>, docu
   let prepared = await prepareIfcWrite(job.input, job.source, undefined, undefined, {
     checkRename: true,
     sourceScan,
-    verifiedRename: (out, index, classification, projection) =>
-      { ready = normalizedMergeIndex(out, index, classification, verifyNormalizedOwnedProjection, projection)
+    verifiedRename: (out, index, classification, projection, writtenInput) =>
+      { ready = normalizedMergeIndex(out, index, classification, verifyNormalizedOwnedProjection, projection, writtenInput)
         ?? renameIndex(index, classification, out.literalCalendarIds); },
   });
   if (ready) {
