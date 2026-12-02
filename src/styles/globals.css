@@ -118,16 +118,6 @@
 }
 
 .task-grid-column-sort {
-    margin-inline-start: 0;
-  }
-
-  .task-grid-column-header .task-grid-remove-column {
-    right: 1px;
-    width: 12px;
-  }
-}
-
-.task-grid-column-sort {
   flex: none;
   margin-inline-start: 4px;
   color: var(--theme-accent);
