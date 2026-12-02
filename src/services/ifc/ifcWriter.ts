@@ -51,7 +51,7 @@ import { taskDurationUnit } from '@/engine/scheduler/duration';
 import { groupBy } from '@/utils/collections';
 import { effHoursPerDay } from '@/utils/taskDuration';
 import {
-  DAY_MEASURE_LAGS_PROP, ELAPSED_MINUTES_PER_DAY, EXACT_MINUTE_LAGS_PROP, dayMeasureRecord, dayTaskWritesMinutes, exactFloatRecord,
+  DAY_MEASURE_LAGS_PROP, ELAPSED_MINUTES_PER_DAY, EXACT_MINUTE_LAGS_PROP, dayMeasureMinutes, dayMeasureRecord, dayTaskWritesMinutes, exactFloatRecord,
   exactMinutesRecord, isWholeDays, taskMinutesPerDay,
   type DayMeasureDurationKey, type DayMeasureRecord, type ExactFloatKey, type ExactFloatRecord,
   type ExactMinutesKey, type ExactMinutesRecord,
@@ -199,12 +199,14 @@ export interface WriterMergeIds {
   readonly sourceBandCalendarIds?: ReadonlySet<string>;
   readonly writeLiteralTimesForSourceBands?: true;
   readonly sourceBaselineHeadGuids?: ReadonlyMap<string, string>;
+  readonly retainedAggregateSchedules?: ReadonlySet<number>;
   readonly unusedAssignmentKeys?: ReadonlyMap<string, readonly UnusedAssignmentKey[]>;
   readonly foreignAssignmentKeyNames?: ReadonlyMap<string, readonly string[]>;
 }
 
 export interface SourceTaskTime {
   readonly exactDays: ReadonlySet<DayMeasureDurationKey>;
+  readonly recordedDayMinutes?: ReadonlyMap<DayMeasureDurationKey, DayMeasureRecord>;
   readonly exactFloat: ReadonlySet<'freeFloat' | 'totalFloat'>;
 }
 
@@ -551,7 +553,7 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
     creationDateArg: ifcDateTime(now), startTimeArg: workControlStartArg, finishTimeArg: workControlFinishArg, predefinedType: 'PLANNED',
   })})`);
 
-  const baselineSchedRefs: string[] = [];
+  const baselineSchedIds: number[] = [];
   for (const b of baselines) {
     const start = baselineStart(b);
     const guid = guidOf(ctx, 'baseline_ws_' + b.id);
@@ -561,11 +563,13 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
       finishTimeArg: ifcDateTime(b.projectEnd),
       predefinedType: 'BASELINE',
     })})`, guid);
-    baselineSchedRefs.push(`#${bId}`);
+    baselineSchedIds.push(bId);
   }
 
-  const schedRefs = [`#${workSchedId}`, ...baselineSchedRefs].join(',');
-  addLine(ctx, '_agg_plan_sched',
+  const schedules = [workSchedId, ...baselineSchedIds];
+  const retainedSchedules = merge?.retainedAggregateSchedules;
+  const schedRefs = (retainedSchedules ? schedules.filter(id => !retainedSchedules.has(id)) : schedules).map(id => `#${id}`).join(',');
+  if (schedRefs) addLine(ctx, '_agg_plan_sched',
     `IFCRELAGGREGATES(${ifcStr(guidOf(ctx, 'agg_ps'))},#${ownerHistId},$,$,#${workPlanId},(${schedRefs}))`);
 
   const taskRecords = new Map<string, PerTaskWriteOptions>();
@@ -1427,17 +1431,24 @@ export function projectIfcTaskTime(task: Task, statusDate: string | undefined, w
     dayMeasureDurations[key] = record;
     return ifcDurationHour(record[1]);
   };
+  const recordedDayMinutes = source?.recordedDayMinutes;
   const daysField = (key: DayMeasureDurationKey, days: number): string =>
-    exactDays?.has(key) ? ifcDurationExact(days) : isWholeDays(days) ? ifcDuration(days) : daysAsMinutes(key, days);
+    exactDays?.has(key) ? ifcDurationExact(days) : (isHour || !recordedDayMinutes?.has(key)) && isWholeDays(days)
+      ? ifcDuration(days) : daysAsMinutes(key, days);
   const exactMinutes: { [K in ExactMinutesKey]?: ExactMinutesRecord } = {};
   const hourMinutes = (key: ExactMinutesKey, minutes: number): string => {
     const record = exactMinutesRecord(minutes);
     if (record) exactMinutes[key] = record;
     return ifcDurationHour(minutes);
   };
-  const dayAsMinutes = !isHour && !sourceDays && dayTaskWritesMinutes(task);
+  const dayAsMinutes = !isHour && !sourceDays && (dayTaskWritesMinutes(task) || recordedDayMinutes?.has('ScheduleDuration'));
+  const scheduleMinutes = isHour ? taskMinutesForWrite(task, workHoursPerDay) : 0;
+  const recordedSchedule = isHour && task.childIds.length ? recordedDayMinutes?.get('ScheduleDuration') : undefined;
+  const equivalentSchedule = recordedSchedule && recordedSchedule[1] === scheduleMinutes
+    && dayMeasureMinutes(recordedSchedule[0], minutesPerDay) === scheduleMinutes;
+  if (equivalentSchedule) dayMeasureDurations.ScheduleDuration = recordedSchedule;
   const schedDurArg = isHour
-    ? hourMinutes('ScheduleDuration', taskMinutesForWrite(task, workHoursPerDay))
+    ? equivalentSchedule ? ifcDurationHour(scheduleMinutes) : hourMinutes('ScheduleDuration', scheduleMinutes)
     : sourceDays ? ifcDurationExact(t.scheduleDuration)
     : dayAsMinutes ? daysAsMinutes('ScheduleDuration', t.scheduleDuration) : ifcDuration(t.scheduleDuration);
   const hasActuals = !!(t.actualStart || t.actualFinish);

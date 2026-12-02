@@ -68,7 +68,7 @@ import { MAX_STEP_ID, StepIndex } from './stepScanner';
 import { appendedStepIndex } from './mergeStepLayout';
 import { IFC_MERGE_COMPARISON } from './mergeComparison';
 import type { VerifiedOpenMergeIndex } from './ifcBytesRoute';
-import type { DayMeasureDurationKey } from '../dayMeasureIo';
+import { DAY_MEASURE_DURATIONS_PROP, DAY_MEASURE_DURATION_KEYS, parseDayMeasureDurations, type DayMeasureDurationKey, type DayMeasureRecord } from '../dayMeasureIo';
 import { planningCanon, planningDifference, sameWrittenPlanning } from './planningCanon';
 import { planningIdentities, planningIdentityInput } from './planningIdentity';
 import { sameWriteValue } from './mergeEditIntent';
@@ -1320,6 +1320,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     return prepared;
   }
   const block = checkedLines?.lines ?? lossInput.o1;
+  if (firstModelPlan && !source.detached && !changes.length && !returning.length) return checkedOutput(block);
   let preserved: readonly OutLine[] | undefined;
   try {
     preserved = preserveAuxiliaryIdentities(lossInput, block, checkedLines?.pairing);
@@ -1577,10 +1578,10 @@ export function openedOwnGroups(index: StepIndex, cls: Classification, plan: Wri
 }
 
 /** Het merge-plan met de keuzes voor de bronvorm (fixronde 7 van #867): wat de planner niet wijzigde, in de vorm van de bron. */
-function sourceFormPlan(plan: WriterMergeIds, pristine: WriteIFCInput, domain: WriteIFCInput, index: StepIndex,
-  stepIds: Readonly<Record<string, number>>): WriterMergeIds {
+export function sourceFormPlan(plan: WriterMergeIds, pristine: WriteIFCInput, domain: WriteIFCInput, index: StepIndex,
+  stepIds: Readonly<Record<string, number>>, exactWrittenForm = false): WriterMergeIds {
   return {
-    ...plan, sourceTaskTimes: sourceTaskTimes(pristine, domain, index, stepIds), sourceDayLagIds: sourceDayLagIds(pristine, domain, index, stepIds),
+    ...plan, sourceTaskTimes: sourceTaskTimes(pristine, domain, index, stepIds, exactWrittenForm), sourceDayLagIds: sourceDayLagIds(pristine, domain, index, stepIds),
     sourceBandCalendarIds: sourceBandCalendarIds(pristine, domain, index, stepIds),
     sourceBaselineHeadGuids: legacyBaselineHeadGuids(domain, plan.baselineHeads),
   };
@@ -1849,7 +1850,7 @@ function assignmentPlacement(input: WriteIFCInput, index: StepIndex, cls: Classi
 }
 
 function assemble(source: IfcSource, index: StepIndex, cls: Classification, block: readonly string[],
-  skip: (i: number) => boolean = () => false, edits: ReadonlyMap<number, Uint8Array | null> = new Map(),
+  skip?: (i: number) => boolean, edits: ReadonlyMap<number, Uint8Array | null> = new Map(),
   after: ReadonlyMap<number, readonly string[]> = new Map(), appended: readonly Uint8Array[] = []): Uint8Array[] {
   const n = index.count;
   const bytes = source.bytes;
@@ -1866,6 +1867,13 @@ function assemble(source: IfcSource, index: StepIndex, cls: Classification, bloc
   const enc = new TextEncoder();
   const le = source.lineEnding;
   const BATCH = 2000;
+  if (!cls.counts.P && !skip && !edits.size && !after.size && !appended.length) {
+    const tail = starts[n - 1];
+    parts.push(bytes.subarray(0, tail));
+    for (let b = 0; b < block.length; b += BATCH) parts.push(enc.encode(le + block.slice(b, b + BATCH).join(le)));
+    parts.push(bytes.subarray(tail));
+    return parts;
+  }
   for (let i = 0; i < n; i++) {
     const moved = i > 0 ? after.get(i - 1) : undefined;
     if (moved) {
@@ -1877,7 +1885,7 @@ function assemble(source: IfcSource, index: StepIndex, cls: Classification, bloc
       for (let b = 0; b < block.length; b += BATCH) parts.push(enc.encode(le + block.slice(b, b + BATCH).join(le)));
       for (const piece of appended) parts.push(enc.encode(le), piece);
     }
-    if (cls.classes[i] === 1 || skip(i)) { flush(i); continue; }
+    if (cls.classes[i] === 1 || skip?.(i)) { flush(i); continue; }
     const edited = edits.get(i);
     if (edited !== undefined) {
       flush(i);
@@ -1906,7 +1914,8 @@ const TOTAL_FLOAT_FIELDS = taskTimeSlotFields(12);
  * planner het veld niet wijzigde (tegenover `pristine`, het domein zoals de lezer het las). Regel van Trias: wat OPS zelf
  * schreef en de planner niet wijzigde, blijft staan zoals in de bron; wijzigde hij het, dan geldt de writer.
  */
-function sourceTaskTimes(pristine: WriteIFCInput, domain: WriteIFCInput, index: StepIndex, stepIds: Readonly<Record<string, number>>): ReadonlyMap<string, SourceTaskTime> {
+function sourceTaskTimes(pristine: WriteIFCInput, domain: WriteIFCInput, index: StepIndex, stepIds: Readonly<Record<string, number>>,
+  exactWrittenForm: boolean): ReadonlyMap<string, SourceTaskTime> {
   const before = new Map(pristine.tasks.map(t => [t.id, t]));
   const out = new Map<string, SourceTaskTime>();
   for (const task of domain.tasks) {
@@ -1934,9 +1943,34 @@ function sourceTaskTimes(pristine: WriteIFCInput, domain: WriteIFCInput, index: 
     const exactFloat = new Set<'freeFloat' | 'totalFloat'>();
     if (same(FREE_FLOAT_FIELDS) && daySlots.has(11)) exactFloat.add('freeFloat');
     if (same(TOTAL_FLOAT_FIELDS) && daySlots.has(12)) exactFloat.add('totalFloat');
-    if (exactDays.size > 0 || exactFloat.size > 0) out.set(task.id, { exactDays, exactFloat });
+    const recorded = exactWrittenForm && chunk >= 0 ? dayMeasuresOfTask(index, chunk) : undefined;
+    const recordedDayMinutes = recorded && new Map<DayMeasureDurationKey, DayMeasureRecord>();
+    if (recorded && recordedDayMinutes) for (const key of DAY_MEASURE_DURATION_KEYS) {
+      const measure = recorded[key];
+      if (measure && !exactDays.has(key)
+        && same(key === 'ScheduleDuration' ? DURATION_FIELDS : key === 'RemainingTime' ? REMAINING_FIELDS : ACTUAL_FIELDS)) {
+        recordedDayMinutes.set(key, measure);
+      }
+    }
+    if (exactDays.size > 0 || exactFloat.size > 0 || recordedDayMinutes?.size) out.set(task.id, { exactDays, exactFloat, recordedDayMinutes });
   }
   return out;
+}
+
+function dayMeasuresOfTask(index: StepIndex, task: number): ReturnType<typeof parseDayMeasureDurations> {
+  let token: string | undefined;
+  for (let ref = index.inStart(task); ref < index.inEnd(task); ref++) {
+    const relation = index.inSource(ref);
+    if (index.inArg(ref) !== 4 || index.type(relation) !== DEFINES || index.refsAt(relation, 4).length !== 1) continue;
+    const pset = index.refAt(relation, 5);
+    if (index.type(pset) !== 'IFCPROPERTYSET' || index.name(pset) !== PSET.WorkRule) continue;
+    for (const property of index.refsAt(pset, 4)) {
+      if (index.type(property) !== 'IFCPROPERTYSINGLEVALUE' || index.name(property) !== DAY_MEASURE_DURATIONS_PROP) continue;
+      if (token !== undefined) return undefined;
+      token = index.propertyText(property);
+    }
+  }
+  return parseDayMeasureDurations(token);
 }
 
 /** De relaties van `domain` met een lag die de planner niet wijzigde, en die de bron als gebroken dag in de oude vorm had

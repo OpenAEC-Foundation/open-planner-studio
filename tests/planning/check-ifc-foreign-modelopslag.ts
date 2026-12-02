@@ -573,8 +573,9 @@ await prepareIfcWrite(older.opened, older, undefined, undefined, {
     const after = { ...input, sequences: input.sequences.map(value => value === sequence ? { ...value, type: 'START_START' as const } : value) };
     const intent = taskSaveIntent(input, after);
     assert.ok(intent?.kind === 'relations');
-    assert.equal(verifyNormalizedOwnedProjection(source, index, classification,
-      () => mergeIdPlan(index, classification, source.stepIds, input.project.calendarId, source.bytes).plan), undefined);
+    const projection = verifyNormalizedOwnedProjection(source, index, classification,
+      () => mergeIdPlan(index, classification, source.stepIds, input.project.calendarId, source.bytes).plan);
+    assert.ok(projection?.taskStructure, 'Een oud gegenereerd werkweeklabel behoudt de volledige schrijversprojectie');
     const ready = renameIndex(index, classification, out.literalCalendarIds);
     checkLegacyRelation = async () => {
       const fast = await writeVerifiedRelations(source, ready, intent.edit);
@@ -590,6 +591,6 @@ await prepareIfcWrite(older.opened, older, undefined, undefined, {
 });
 assert.ok(checkLegacyRelation);
 await checkLegacyRelation();
-console.log('OK een oud weeklabel blokkeert de volledige projectie; de bewezen relatiewijziging behoudt het label');
+console.log('OK een oud gegenereerd werkweeklabel blijft behouden in de volledige projectie en bij een relatiewijziging');
 
 checkVoltooid();

@@ -10,7 +10,7 @@ import { sameNativeLine, withNativeAuxiliaryGuid, withRetainedWorkPlanText } fro
 import { reorderNativeTaskRows } from './mergeTaskReorder';
 import { projectSparseTaskStructure } from './mergeTaskSparseProjection';
 import { renameSourceIndex, type RenameIndex } from './mergeTaskNameVerification';
-import { mergeProjectedIdPlan, writerStepIds } from './mergeWriter';
+import { mergeProjectedIdPlan, sourceFormPlan, writerStepIds } from './mergeWriter';
 import { stepIndexForPlacement, type StepPlacements } from './mergeStepLayout';
 import { referenceTargetCheck } from './mergeValidation';
 import { isKnownRootType, MAX_STEP_ID, StepIndex, stepIndexData } from './stepScanner';
@@ -79,7 +79,10 @@ function projectTaskStructure(source: IfcSource, cached: RenameIndex, layout: No
 export function projectOwnedInput(source: IfcSource, cached: RenameIndex, layout: NonNullable<RenameIndex['taskStructure']>,
   original: StepIndex, input: WriteIFCInput, keep: Omit<NonNullable<WriterMergeIds['reuseTaskRows']>, 'record'>,
   writtenAt: Date): OwnedProjection | undefined {
-  const idPlan = mergeProjectedIdPlan(source, original, cached, input.project.calendarId);
+  const basePlan = mergeProjectedIdPlan(source, original, cached, input.project.calendarId);
+  const legacy = cached.legacySourceForms;
+  const idPlan = legacy && source.opened ? { ...sourceFormPlan(basePlan, source.opened, input, original, source.stepIds, true),
+    retainedAggregateSchedules: legacy.retainedSchedules } : basePlan;
   if (layout.lineOffset !== undefined && (idPlan.projectSourceId !== undefined || idPlan.appSourceId !== undefined)) return undefined;
   const originalLines = layout.lineOffset === undefined ? undefined : decode.decode(source.bytes).split('\n');
   const originalLine = (part: number) => originalLines?.[part + layout.lineOffset!]
@@ -341,6 +344,7 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
       ...(snapshot || layout.lineOffset !== undefined ? { recoveryPlan } : {}) },
     index: { ...preparedIndex, selection: { inD, workPlan, liveSchedules: [schedule] }, recoveryPlan, literalCalendarIds: cached.literalCalendarIds,
       ...(stepIds === source.stepIds ? { projectedIds: cached.projectedIds } : {}),
+      ...(cached.legacySourceForms ? { legacySourceForms: cached.legacySourceForms, requiresWholePlanningProjection: true } : {}),
       taskSpans, taskProperties, taskStructure: { ...layout, foreignAt, emitted,
         rootGuids: newRoots.size ? new Set([...layout.rootGuids, ...newRoots]) : layout.rootGuids } },
   };

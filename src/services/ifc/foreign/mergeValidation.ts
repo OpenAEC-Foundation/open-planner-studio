@@ -1,4 +1,4 @@
-import { classOf, classify, type Classification } from './classify';
+import { classOf, classify, classifyAppendedPlanning, type Classification } from './classify';
 import { isRootLine, refsOutsideText, replaceRefsOutsideText } from './lossCheck';
 import { departuresOf, type PlanningChange } from './departures';
 import { ACTIVITY_CODE_ID_SUFFIX } from '../ifcPsets';
@@ -440,10 +440,12 @@ export function differenceCounts(source: StepIndex, sourceClasses: Classificatio
 export function validateMergeOutput(source: StepIndex, sourceClasses: Classification, sourceBytes: Uint8Array,
   bytes: Uint8Array, options: { full?: boolean; changes?: readonly ForeignChange[]; planning?: PlanningChange; placedIndex?: StepIndex } = {}): { index: StepIndex; classification: Classification; problems: string[];
   counting: 'verschil' | 'volledig'; appendedAt?: number } {
-  const index = options.placedIndex ?? scanForeignStep(bytes), classification = classify(index), problems: string[] = [];
-  if (!options.full && !options.changes?.length && !sourceClasses.counts.P && !sourceClasses.counts.C && !sourceClasses.counts.A
-    && !sourceClasses.foreignMembers.length && hasAppendPlacement(index, source, sourceBytes, bytes)
-    && appendedClaimsAreDistinct(sourceBytes, index, source.count - 1, classification)) {
+  const index = options.placedIndex ?? scanForeignStep(bytes);
+  const append = !options.full && !options.changes?.length && !sourceClasses.counts.P && !sourceClasses.counts.C && !sourceClasses.counts.A
+    && !sourceClasses.foreignMembers.length && hasAppendPlacement(index, source, sourceBytes, bytes);
+  const classification = append ? classifyAppendedPlanning(index, source, sourceClasses) : classify(index);
+  const problems: string[] = [];
+  if (append && appendedClaimsAreDistinct(sourceBytes, index, source.count - 1, classification)) {
     return { index, classification, problems, counting: 'verschil', appendedAt: source.count - 1 };
   }
   const { listed, restored, added, rewritten } = listedPieces(source, sourceClasses, sourceBytes, options.changes ?? [], problems);

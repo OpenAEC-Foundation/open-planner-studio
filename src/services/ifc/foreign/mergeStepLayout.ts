@@ -1,6 +1,6 @@
 import { equalByteSpan } from '@/utils/equalByteSpan';
 import { readIndexedIfcEntity } from '../ifcReader';
-import { refsOutsideText } from './lossCheck';
+import { forEachStepReference } from './lossCheck';
 import { MAX_STEP_ID, StepIndex, stepIndexData, type StepIndexData } from './stepScanner';
 
 export interface StepPlacements {
@@ -92,6 +92,7 @@ export function stepIndexForPlacement(bytes: Uint8Array, source: StepIndexData, 
   const originalForId = (id: number) => oldByNum instanceof Int32Array ? (oldByNum[id] ?? -1) : (oldByNum.get(id) ?? -1);
   const outOff = new Int32Array(count + 1);
   const emitted = new Map<number, { targets: number[]; args: number[] }>();
+  const appended = placements.appendedAt === undefined ? undefined : { from: placements.appendedAt, tokens: [] as string[][] };
   const prefix = dense && oldByNum instanceof Int32Array && dense.length >= oldByNum.length ? placements.independentPrefix ?? 0 : 0;
   const prefixReferences = source.outOff[prefix];
   if (prefix && dense && oldByNum instanceof Int32Array) {
@@ -149,11 +150,12 @@ export function stepIndexForPlacement(bytes: Uint8Array, source: StepIndexData, 
       const targets: number[] = [], args: number[] = [];
       entity.args.forEach((value, argument) => {
         if (!value.includes('#')) return;
-        for (const id of refsOutsideText(value)) {
+        forEachStepReference(value, id => {
           targets.push(id);
           args.push(argument);
-        }
+        });
       });
+      if (appended && i >= appended.from) appended.tokens[i - appended.from] = entity.args;
       if (sameIds && (code !== source.typeCode[previous] || !sameReferenceTargets(source, previous, targets, args))) return undefined;
       emitted.set(i, { targets, args });
       total += targets.length;
@@ -245,5 +247,5 @@ export function stepIndexForPlacement(bytes: Uint8Array, source: StepIndexData, 
     }
   }
   return { index: new StepIndex({ bytes, kind, start, end, entStart, typeCode, typeNames: names, idNum, byNum: dense ?? sparse!,
-    outOff, outTarget, outArg, inOff, inSource, inArg, lineEnding: source.lineEnding, danglingRefCount: 0 }, placements.appendedAt), oldToNew };
+    outOff, outTarget, outArg, inOff, inSource, inArg, lineEnding: source.lineEnding, danglingRefCount: 0 }, appended), oldToNew };
 }

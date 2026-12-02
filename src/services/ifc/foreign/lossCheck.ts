@@ -1460,7 +1460,7 @@ export function replaceRefsOutsideText(token: string, f: (id: number) => string 
   return from === 0 ? token : res + token.slice(from);
 }
 
-function forEachStepReference(token: string, visit: (id: number, start: number, end: number) => void): void {
+export function forEachStepReference(token: string, visit: (id: number, start: number, end: number) => void): void {
   if (!token.includes('#')) return;
   let i = 0;
   while (i < token.length) {

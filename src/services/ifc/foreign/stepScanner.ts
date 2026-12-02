@@ -143,7 +143,7 @@ export class StepIndex {
   readonly danglingRefCount: number;
 
   /** @internal */
-  constructor(parts: StepIndexData & { bytes: Uint8Array }, appendedAt?: number) {
+  constructor(parts: StepIndexData & { bytes: Uint8Array }, appended?: { from: number; tokens: string[][] }) {
     this.#bytes = parts.bytes;
     this.#kind = parts.kind;
     this.#start = parts.start;
@@ -160,7 +160,7 @@ export class StepIndex {
     this.#inSource = parts.inSource;
     this.#inArg = parts.inArg;
     this.count = parts.kind.length;
-    if (appendedAt !== undefined) this.#appendedArgs = { from: appendedAt, end: this.count - 1, tokens: [] };
+    if (appended) this.#appendedArgs = { ...appended, end: this.count - 1 };
     let entities = 0;
     for (let i = 0; i < this.count; i++) if (parts.kind[i] === KIND_ENTITEIT) entities++;
     this.entityCount = entities;
@@ -358,6 +358,7 @@ export class StepIndex {
 
   #rawArg0(i: number): string {
     if (this.#kind[i] !== KIND_ENTITEIT || this.type(i) === COMPLEX_TYPE) return '';
+    if (this.#isAppended(i)) return this.#rawArgs(i)?.[0] ?? '';
     const b = this.#bytes;
     const p = skipBlank(b, openParenOf(b, this.#entStart[i]) + 1);
     if (b[p] !== CH_QUOTE) return '';

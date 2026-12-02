@@ -338,6 +338,45 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
   ok('BLOKKEERT 1: v2026.43.0-halve-dag heeft een halve dag', own.includes("'P0Y0M0.5D'"));
   await proof('BLOKKEERT 1', 'v2026.43.0-halve-dag, zonder bewerking', own, 'schrijft', undefined, both(has("'P0Y0M0.5D'"), hasNot('LiteralTimes')));
   await proof('BLOKKEERT 1', 'v2026.43.0-halve-dag, een taak hernoemd', own, 'schrijft', (d) => { leaves(d)[0].name = 'Hernoemd'; }, has("'P0Y0M0.5D'"));
+
+  const { handleIfcSaveRequest, WorkerMirrors } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
+  const { carriesPlanningStamp } = await import('@/services/ifc/foreign/ownedPlanningStamp');
+  for (const [label, fixture, token] of [
+    ['halve dag', own, "'P0Y0M0.5D'"],
+    ['oud werkplan en aggregaat', walled(`${OLD}/v2026.9.0-10-villa-wassenaar.ifc`), "IFCRELAGGREGATES('X$Ph9TPtbVDd8te$ftI1sz',"],
+    ['gemengde baseline-aggregatie', readText('tests/fixtures/ifc-foreign/council/r5-eigen-plus-bonsai-baseline.ifc'), "#900=IFCWORKSCHEDULE('0bonsaibase00000000000',"],
+  ] as const) {
+    const opened = await openForeign(latin1(fixture));
+    const source = opened.ifcSource!;
+    const first = cloneDomain(opened);
+    leaves(first)[0].name = 'Eerste wijziging';
+    const { response } = await handleIfcSaveRequest({ id: 1, job: { kind: 'merge', document: label,
+      source, input: { ...first, writeMode: 'merge' }, checkRename: true } }, new WorkerMirrors());
+    const written = 'result' in response && response.result.kind === 'merge' ? response.result.prepared : undefined;
+    ok(`${label}: bewaakte uitvoer behoudt bronvorm en draagt stempel`,
+      !!written && text(written.bytes).includes(token) && carriesPlanningStamp(written.bytes));
+    if (!written || !carriesPlanningStamp(written.bytes)) continue;
+    const reopened = await openForeign(written.bytes);
+    const reloaded = reopened.ifcSource!;
+    const mirrors = new WorkerMirrors();
+    await handleIfcSaveRequest({ id: 2, scanOpen: reloaded.bytes }, mirrors);
+    const ready = (await handleIfcSaveRequest({ id: 3, prepareRename: { document: label, source: reloaded,
+      opening: 2, onlyWritten: true } }, mirrors)).response;
+    ok(`${label}: stempel herstelt de schrijversprojectie uit de opgeslagen bytes`, 'renameReady' in ready && ready.renameReady);
+    if (!('renameReady' in ready) || !ready.renameReady) continue;
+    const second = cloneDomain(reopened);
+    leaves(second)[0].name = 'Tweede wijziging';
+    const next = (await handleIfcSaveRequest({ id: 4, planning: { document: label, sha256: reloaded.sha256,
+      schemaName: reloaded.schemaName, input: { ...second, writeMode: 'merge' } } }, mirrors)).response;
+    const candidate = 'result' in next && next.result.kind === 'merge' ? next.result.prepared : undefined;
+    ok(`${label}: bewezen tweede opslag bewaart bronvorm en stempel`,
+      !!candidate && text(candidate.bytes).includes(token) && carriesPlanningStamp(candidate.bytes));
+    if (candidate) {
+      const readback = await openForeign(candidate.bytes);
+      ok(`${label}: teruggelezen tweede bewerking`, readback.tasks.some(task => task.name === 'Tweede wijziging')
+        && sameAs(await shownAfterOpen(second), readback) === undefined);
+    }
+  }
 }
 
 // ── BLOKKEERT 2: resources met 9 argumenten (was knownbug 1024) ──

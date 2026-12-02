@@ -1,23 +1,27 @@
 import { ifcGuid128, ifcObjectSeed, writeIfcProjection, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
-import { PSET } from '../ifcPsets';
+import { ifcStr, PSET } from '../ifcPsets';
+import { TASK_SLOT } from '../ifcTaskSlots';
+import { RESOURCE_SLOT } from '../ifcResourceSlots';
 import { readIndexedIfcEntity } from '../ifcReader';
-import { WORK_CONTROL_SLOT } from '../ifcWorkControlSlots';
+import { WORK_CONTROL_SLOT, workCalendarSlots } from '../ifcWorkControlSlots';
 import { hasSharedGlobalIds } from '@/services/recovery/recoveryIdentity';
 import { openMergePlanningForVerification } from '@/state/ifcMergePlanning';
 import type { IfcSource, RecoveryPlanRanges } from './ifcSource';
 import { scanForeignStep } from './oldOwnHeader';
 import { COMPLEX_TYPE, isKnownRootType, type StepIndex } from './stepScanner';
 import { renameIndex, renameSourceIndex, type RenameIndex } from './mergeTaskNameVerification';
-import type { Classification } from './classify';
+import { hasOwnOrigin, REGISTER_PSET_NAMES, type Classification } from './classify';
 import { pristineDomain, replaceRefsOutsideText } from './lossCheck';
 import { sameWriteValue } from './mergeEditIntent';
 import { IFC_BUILDING_MODEL_TYPES } from '../ifcBuildingModelTypes';
 import { matchesOwnedPlanningStamp, stampedOwnedBlock } from './ownedPlanningStamp';
-import type { FirstPlanningProjection } from './mergeWriter';
+import { sourceFormPlan, type FirstPlanningProjection } from './mergeWriter';
 
 const decode = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
-const auxiliaryGuid = /^(#\d+=IFC(?:PROPERTYSET|RELDEFINESBYPROPERTIES|RELNESTS)\(')[0-3][0-9A-Za-z_$]{21}(',)/;
+const auxiliaryGuid = /^(#\d+=IFC(?:PROPERTYSET|RELDEFINESBYPROPERTIES|RELNESTS|RELAGGREGATES|RELASSIGNSTO(?:PROCESS|CONTROL))\(')[0-9A-Za-z_$]{22}(',)/;
 const ifcGlobalId = /^[0-3][0-9A-Za-z_$]{21}$/;
+const preservedGlobalId = /^[0-9A-Za-z_$]{22}$/;
+const legacyWeekLine = /^#\d+=IFCWORKTIME\('Standaard werkweek',\.PREDICTED\.,\$,#\d+,\$,\$\);$/;
 
 export interface NativeRenameScope {
   readonly index: StepIndex;
@@ -38,20 +42,44 @@ type NativeSource = Pick<IfcSource, 'bytes' | 'sha256' | 'lineEnding' | 'sourceS
   & Partial<Pick<IfcSource, 'chunkIds' | 'chunkStarts'>> & { readonly foreignMembers: { readonly length: number } };
 
 function keepsAuxiliaryGuid(index: StepIndex, part: number): boolean {
-  if (index.type(part) === 'IFCRELNESTS') {
+  const type = index.type(part);
+  if (type === 'IFCRELAGGREGATES') {
+    return index.type(index.refAt(part, 4)) === 'IFCWORKPLAN'
+      && index.refsAt(part, 5).every(schedule => index.type(schedule) === 'IFCWORKSCHEDULE');
+  }
+  if (type === 'IFCRELASSIGNSTOPROCESS' || type === 'IFCRELASSIGNSTOCONTROL') {
+    const relatedType = index.type(index.refAt(part, 6));
+    return hasOwnOrigin(index, part) && (type === 'IFCRELASSIGNSTOPROCESS' ? relatedType === 'IFCTASK'
+      : relatedType === 'IFCWORKSCHEDULE' || relatedType === 'IFCWORKCALENDAR');
+  }
+  if (type === 'IFCRELNESTS') {
     const parent = index.refAt(part, 4);
-    return parent >= 0 && index.type(parent) === 'IFCCREWRESOURCE';
+    const parentType = index.type(parent);
+    if (parentType === 'IFCCREWRESOURCE') return true;
+    if (!hasOwnOrigin(index, part)) return false;
+    if (parentType === 'IFCWORKSCHEDULE') return index.argTokens(part)?.[2] === "'WBS Hoofd'";
+    if (parentType !== 'IFCTASK') return false;
+    const name = index.tokenText(parent, index.argTokens(parent)?.[TASK_SLOT.name]);
+    return !!name && index.argTokens(part)?.[2] === ifcStr('WBS ' + name);
   }
   const pset = index.type(part) === 'IFCPROPERTYSET' ? part : index.refAt(part, 5);
   if (pset < 0 || index.type(pset) !== 'IFCPROPERTYSET') return false;
   const name = index.name(pset);
-  return name === PSET.Calendar || name === PSET.Resource;
+  return name === PSET.Calendar || name === PSET.Resource
+    || name !== undefined && REGISTER_PSET_NAMES.has(name) && hasOwnOrigin(index, part);
 }
 
 export function sameNativeLine(index: StepIndex, part: number, foreignAt: number, actual: string, written: string, first = 0): boolean {
   if (actual === written) return true;
-  if (!auxiliaryGuid.test(actual) || !auxiliaryGuid.test(written) || !keepsAuxiliaryGuid(index, part)
-    || actual.replace(auxiliaryGuid, '$1$2') !== written.replace(auxiliaryGuid, '$1$2')) return false;
+  if (index.type(part) === 'IFCTASKTIME' && actual.endsWith(',0.00);') && actual.replace(/,0\.00\);$/, ',$);') === written) return true;
+  if (index.type(part) === 'IFCLABORRESOURCE' && actual.endsWith(',.USERDEFINED.);')
+    && actual.replace(/,\.USERDEFINED\.\);$/, ',.NOTDEFINED.);') === written
+    && index.argTokens(part)?.[RESOURCE_SLOT.objectType] === '$' && hasOwnOrigin(index, part)) return true;
+  const legacyWeek = legacyWeekLine.test(actual) && actual.replace("'Standaard werkweek'", "'Standard work week'") === written
+    && isGeneratedWeek(index, part);
+  const retainedIdentity = auxiliaryGuid.test(actual) && auxiliaryGuid.test(written) && keepsAuxiliaryGuid(index, part)
+    && actual.replace(auxiliaryGuid, '$1$2') === written.replace(auxiliaryGuid, '$1$2');
+  if (!legacyWeek && !retainedIdentity) return false;
   for (let ref = index.inStart(part); ref < index.inEnd(part); ref++) {
     const from = index.inSource(ref);
     if (from < first || from >= foreignAt) return false;
@@ -59,10 +87,17 @@ export function sameNativeLine(index: StepIndex, part: number, foreignAt: number
   return true;
 }
 
+function isGeneratedWeek(index: StepIndex, part: number): boolean {
+  const start = index.inStart(part), owner = index.inSource(start), recurrence = index.refAt(part, 3);
+  return start + 1 === index.inEnd(part) && index.type(owner) === 'IFCWORKCALENDAR'
+    && index.inArg(start) === workCalendarSlots(index.argTokens(owner) ?? []).workingTimes
+    && index.type(recurrence) === 'IFCRECURRENCEPATTERN' && index.argTokens(recurrence)?.[0] === '.WEEKLY.';
+}
+
 export function withNativeAuxiliaryGuid(index: StepIndex, part: number, line: string): string {
   if (!auxiliaryGuid.test(line) || !keepsAuxiliaryGuid(index, part)) return line;
   const guid = index.globalId(part);
-  return ifcGlobalId.test(guid) ? line.replace(auxiliaryGuid, (_match, before: string, after: string) => before + guid + after) : line;
+  return preservedGlobalId.test(guid) ? line.replace(auxiliaryGuid, (_match, before: string, after: string) => before + guid + after) : line;
 }
 
 export function withRetainedWorkPlanText(index: StepIndex, part: number, line: string): string {
@@ -164,13 +199,49 @@ export function nativeRenameIndex(source: IfcSource, scanned?: StepIndex, known?
 
 export function verifyNormalizedOwnedProjection(source: IfcSource, index: StepIndex, classification: Classification,
   idPlan: () => WriterMergeIds, projection?: FirstPlanningProjection): RenameIndex | undefined {
-  return source.renameProof?.checked === 'full' ? projectMatchingOwnedRows(source, index, classification, idPlan, projection) : undefined;
+  if (source.renameProof?.checked !== 'full') return undefined;
+  return projectMatchingOwnedRows(source, index, classification, idPlan, projection)
+    ?? matchLegacyOwnedRows(source, index, classification, idPlan);
 }
 
 function hasDefaultSourceProjection(plan: WriterMergeIds): boolean {
   return !plan.baselineHeads.size && !plan.sourceTaskTimes?.size && !plan.sourceDayLagIds?.size && !plan.sourceBandCalendarIds?.size
-    && !plan.sourceBaselineHeadGuids?.size && !plan.unusedAssignmentKeys?.size && !plan.foreignAssignmentKeyNames?.size
+    && !plan.sourceBaselineHeadGuids?.size && !plan.retainedAggregateSchedules?.size
+    && !plan.unusedAssignmentKeys?.size && !plan.foreignAssignmentKeyNames?.size
     && !plan.reuseAuxiliary && !plan.reuseTaskRows;
+}
+
+function matchLegacyOwnedRows(source: IfcSource, index: StepIndex, classification: Classification,
+  idPlan: () => WriterMergeIds): RenameIndex | undefined {
+  const { opened } = source;
+  if (!opened?.tasks.length || source.detached || source.sourceSlots?.size || source.unusedKeys?.length || source.foreignMembers.length) return undefined;
+  const retainedSchedules = retainedAggregateSchedules(index, classification);
+  const plan = { ...sourceFormPlan(idPlan(), opened, opened, index, source.stepIds, true),
+    ...(retainedSchedules?.size ? { retainedAggregateSchedules: retainedSchedules } : {}) };
+  if (hasDefaultSourceProjection(plan)) return undefined;
+  const verified = projectMatchingOwnedRows(source, index, classification, () => plan);
+  return verified && { ...verified, requiresWholePlanningProjection: true, legacySourceForms: { retainedSchedules } };
+}
+
+function retainedAggregateSchedules(index: StepIndex, { selection, classes }: Classification): ReadonlySet<number> | undefined {
+  const workPlan = selection.workPlan;
+  if (workPlan < 0 || !selection.liveSchedules.length) return undefined;
+  const schedules = new Set([selection.liveSchedules[0], ...selection.ownBaselines]);
+  const covered = new Set<number>();
+  for (let ref = index.inStart(workPlan); ref < index.inEnd(workPlan); ref++) {
+    const relation = index.inSource(ref);
+    if (classes[relation] === 1 || index.inArg(ref) !== 4 || index.type(relation) !== 'IFCRELAGGREGATES'
+      || index.refAt(relation, 4) !== workPlan) continue;
+    const members = index.refsAt(relation, 5);
+    if (!members.length || members.some(part => index.type(part) !== 'IFCWORKSCHEDULE')) return undefined;
+    for (const part of members) {
+      if (!schedules.has(part)) continue;
+      const id = Number(index.id(part));
+      if (covered.has(id)) return undefined;
+      covered.add(id);
+    }
+  }
+  return covered;
 }
 
 function reuseFirstPlanningProjection(projection: FirstPlanningProjection, opened: WriteIFCInput, plan: WriterMergeIds, seconds: number) {
@@ -200,11 +271,14 @@ export async function verifyStampedOwnedProjection(source: IfcSource, index: Ste
     const start = index.start(part);
     if (index.entityStart(part) !== start + separator.length || separator.some((byte, at) => byte !== source.bytes[start + at])) return undefined;
   }
-  const projected = projectMatchingOwnedRows(source, index, classification, idPlan);
+  const projected = projectMatchingOwnedRows(source, index, classification, idPlan)
+    ?? matchLegacyOwnedRows(source, index, classification, idPlan);
   if (projected?.taskStructure?.independentPrefix) return projected;
   if (!source.opened) return undefined;
   const stored = await pristineDomain(index, classification, source);
-  const verified = projectMatchingOwnedRows({ ...source, opened: stored }, index, classification, idPlan);
+  const storedSource = { ...source, opened: stored };
+  const verified = projectMatchingOwnedRows(storedSource, index, classification, idPlan)
+    ?? matchLegacyOwnedRows(storedSource, index, classification, idPlan);
   if (!verified?.taskStructure?.independentPrefix) return undefined;
   const withAssignmentOrdinals = (input: WriteIFCInput) => ({ ...input, assignments: input.assignments.map((a, i) => ({ ...a, id: String(i) })) });
   if (!sameWriteValue(withAssignmentOrdinals(openMergePlanningForVerification(stored)), withAssignmentOrdinals(source.opened))) return undefined;
@@ -232,22 +306,31 @@ function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classific
   const reused = projection && reuseFirstPlanningProjection(projection, opened, plan, seconds);
   const writer = reused ?? writeIfcProjection(opened, new Date(seconds * 1000), plan);
   if (writer.lines.length !== foreignAt - first) return undefined;
-  const ids = new Map<number, number>();
   const separator = new TextEncoder().encode(lineEnding);
   const boundary = (end: number) => separator.every((byte, at) => byte === source.bytes[end + at]);
-  let sameIds = true;
+  let ids: Map<number, number> | undefined;
   for (let part = first; part < foreignAt; part++) {
     const line = writer.lines[part - first];
     const id = Number(line.slice(1, line.indexOf('='))), before = source.chunkIds[part];
-    if (!index.isEntity(part) || !boundary(index.end(part)) || ids.has(id)) return undefined;
-    ids.set(id, before);
-    if (id !== before) sameIds = false;
+    if (!index.isEntity(part) || !boundary(index.end(part))) return undefined;
+    if (id !== before && !ids) {
+      ids = new Map();
+      for (let earlier = first; earlier < part; earlier++) {
+        const kept = source.chunkIds[earlier];
+        ids.set(kept, kept);
+      }
+    }
+    if (ids) {
+      if (ids.has(id)) return undefined;
+      ids.set(id, before);
+    }
   }
-  const remap = (id: number) => ids.get(id) ?? id;
+  const sameIds = ids === undefined;
+  const remap = (id: number) => ids?.get(id) ?? id;
   for (let part = first; part < foreignAt; part++) {
     const current = decode.decode(source.bytes.subarray(index.entityStart(part), index.end(part)));
     const line = writer.lines[part - first];
-    const raw = sameIds ? line : replaceRefsOutsideText(line, id => ids.has(id) ? '#' + remap(id) : undefined);
+    const raw = sameIds ? line : replaceRefsOutsideText(line, id => ids?.has(id) ? '#' + remap(id) : undefined);
     const projected = plan.projectSourceId === undefined ? raw : withRetainedWorkPlanText(index, part, raw);
     if (!sameNativeLine(index, part, foreignAt, current, projected, first)) return undefined;
   }
