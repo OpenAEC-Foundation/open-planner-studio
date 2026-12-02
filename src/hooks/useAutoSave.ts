@@ -101,7 +101,9 @@ export function useAutoSave(autoSaveEnabled: MutableRefObject<boolean>): void {
     let lastSaveAt = 0;
     // Directe ronde op verzoek (updater vóór `relaunch`): wacht een lopende save af en schrijft
     // daarna de actuele staat, buiten de throttle om.
-    const unregisterFlush = registerRecoveryFlush(runAutoSave);
+    const unregisterFlush = registerRecoveryFlush(runAutoSave, () => {
+      if (enabled() && !recoveryStorageUnavailable()) serializer.warm();
+    });
     // Schone exit (`useAppCloseGuard`): wissen in dezelfde volgorde als de rondes, en daarna geldt er geen opgeslagen basis
     // meer. Gaat het venster toch niet dicht, dan schrijft de hervatte ronde alles opnieuw (knownbug 1819).
     const unregisterClear = registerRecoveryClear(() => recoveryDelta.runExclusive(async () => {

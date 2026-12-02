@@ -2,8 +2,11 @@ import { readIndexedIfcEntity } from '../ifcReader';
 import { refsOutsideText } from './lossCheck';
 import { MAX_STEP_ID, StepIndex, type StepIndexData } from './stepScanner';
 
-export type StepPlacement = { readonly original: number; readonly shift: number }
-  | { readonly id: number; readonly start: number; readonly entityStart: number; readonly end: number };
+export interface StepPlacements {
+  readonly original: Int32Array;
+  readonly shifts: Int32Array;
+  readonly written: ReadonlyMap<number, { readonly id: number; readonly start: number; readonly end: number }>;
+}
 
 const decode = new TextDecoder('utf-8', { fatal: true });
 
@@ -24,9 +27,10 @@ function sameReferenceTargets(source: StepIndexData, previous: number, targets: 
   return true;
 }
 
-export function stepIndexForPlacement(bytes: Uint8Array, source: StepIndexData, placements: readonly StepPlacement[],
+export function stepIndexForPlacement(bytes: Uint8Array, source: StepIndexData, placements: StepPlacements,
   entityKind: number, sameIds: boolean, maxId?: number): { index: StepIndex; oldToNew: Int32Array } | undefined {
-  const count = placements.length;
+  const { original, shifts, written } = placements;
+  const count = original.length;
   const kind = new Uint8Array(count);
   const start = new Int32Array(count), end = new Int32Array(count), entStart = new Int32Array(count);
   const typeCode = new Int32Array(count), idNum = new Int32Array(count);
@@ -42,21 +46,24 @@ export function stepIndexForPlacement(bytes: Uint8Array, source: StepIndexData, 
   const emitted = new Map<number, { targets: number[]; args: number[] }>();
   let total = 0;
   for (let i = 0; i < count; i++) {
-    const piece = placements[i];
+    const sourceChunk = original[i];
     outOff[i] = total;
-    if ('original' in piece) {
-      const { original, shift } = piece;
-      if (oldToNew[original] !== -1) return undefined;
-      oldToNew[original] = i;
-      kind[i] = source.kind[original];
-      start[i] = source.start[original] + shift;
-      end[i] = source.end[original] + shift;
-      entStart[i] = source.entStart[original] < 0 ? -1 : source.entStart[original] + shift;
-      typeCode[i] = source.typeCode[original];
-      idNum[i] = source.idNum[original];
-      total += source.outOff[original + 1] - source.outOff[original];
+    if (sourceChunk >= 0) {
+      const shift = shifts[i];
+      if (oldToNew[sourceChunk] !== -1) return undefined;
+      oldToNew[sourceChunk] = i;
+      kind[i] = source.kind[sourceChunk];
+      start[i] = source.start[sourceChunk] + shift;
+      end[i] = source.end[sourceChunk] + shift;
+      entStart[i] = source.entStart[sourceChunk] < 0 ? -1 : source.entStart[sourceChunk] + shift;
+      typeCode[i] = source.typeCode[sourceChunk];
+      idNum[i] = source.idNum[sourceChunk];
+      total += source.outOff[sourceChunk + 1] - source.outOff[sourceChunk];
     } else {
-      const entity = readIndexedIfcEntity(decode.decode(bytes.subarray(piece.entityStart, piece.end)));
+      const piece = written.get(i);
+      if (!piece) return undefined;
+      const entityStart = piece.start + 1;
+      const entity = readIndexedIfcEntity(decode.decode(bytes.subarray(entityStart, piece.end)));
       if (!entity || entity.id !== String(piece.id)) return undefined;
       const previous = originalForId(piece.id);
       if (sameIds && previous < 0 || previous >= 0 && oldToNew[previous] !== -1) return undefined;
@@ -69,7 +76,7 @@ export function stepIndexForPlacement(bytes: Uint8Array, source: StepIndexData, 
       }
       kind[i] = entityKind;
       start[i] = piece.start;
-      entStart[i] = piece.entityStart;
+      entStart[i] = entityStart;
       end[i] = piece.end;
       typeCode[i] = code;
       idNum[i] = piece.id;
@@ -103,10 +110,10 @@ export function stepIndexForPlacement(bytes: Uint8Array, source: StepIndexData, 
   const outTarget = new Int32Array(total), outArg = new Int32Array(total);
   const inOff = new Int32Array(count + 1);
   for (let i = 0; i < count; i++) {
-    const piece = placements[i];
+    const sourceChunk = original[i];
     let at = outOff[i];
-    if ('original' in piece) {
-      for (let k = source.outOff[piece.original]; k < source.outOff[piece.original + 1]; k++) {
+    if (sourceChunk >= 0) {
+      for (let k = source.outOff[sourceChunk]; k < source.outOff[sourceChunk + 1]; k++) {
         const target = oldToNew[source.outTarget[k]];
         if (target === undefined || target < 0) return undefined;
         outTarget[at] = target;

@@ -29,7 +29,7 @@ export async function writeVerifiedRelations(source: IfcSource, cached: RenameIn
     if (edit.changed.every(sequence => onlyTypeChanged(prior.get(sequence.id)!, sequence))) {
       const pieces = [...clock];
       for (const sequence of edit.changed) {
-        const part = index.chunkOf(String(source.stepIds[`seq:${sequence.id}`]));
+        const part = index.chunkOf(source.stepIds[`seq:${sequence.id}`]);
         if (part < 0 || source.classes[part] !== 1 || index.type(part) !== 'IFCRELSEQUENCE') return undefined;
         const old = prior.get(sequence.id)!;
         const piece = stepSlotRewrite(source.bytes, index, part, SEQUENCE_SLOT.sequenceType, `.${old.type}.`, `.${sequence.type}.`);

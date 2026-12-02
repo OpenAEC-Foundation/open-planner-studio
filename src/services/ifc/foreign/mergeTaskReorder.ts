@@ -20,7 +20,7 @@ export function reorderNativeTaskRows(source: IfcSource, index: StepIndex, cache
   const moved = new Map<number, number>();
   const row = (key: string) => {
     const id = layout.emitted.get(key);
-    return id === undefined ? -1 : typeof id === 'number' ? index.chunkOf(String(id)) : -2;
+    return id === undefined ? -1 : typeof id === 'number' ? index.chunkOf(id) : -2;
   };
   const reorder = (keys: (task: Task) => readonly string[]): boolean => {
     const old: number[] = [], next: number[] = [];

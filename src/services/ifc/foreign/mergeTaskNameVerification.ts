@@ -2,7 +2,7 @@ import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { ifcStr } from '../ifcPsets';
 import { indexedIfcSlotText, readIndexedIfcEntity } from '../ifcReader';
 import { IFC_TASK_SLOTS, TASK_SLOT, TASKTIME_SLOT } from '../ifcTaskSlots';
-import { ifcDateTime, ifcObjectSeed, type IfcTaskProperties, type ifcTaskSpan, type WriteIFCInput } from '../ifcWriter';
+import { ifcDateTime, ifcObjectSeed, type IfcTaskProperties, type ifcTaskSpan, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
 import { WORK_CONTROL_ARITY, WORK_CONTROL_SLOT } from '../ifcWorkControlSlots';
 import type { StepEntity } from '../stepFileGrammar';
 import { hasOwnOrigin, type Classification } from './classify';
@@ -38,6 +38,7 @@ export interface RenameIndex {
   readonly recoveryPlan?: RecoveryPlanRanges;
   readonly taskSpans?: readonly ReturnType<typeof ifcTaskSpan>[];
   readonly taskProperties?: ReadonlyMap<string, IfcTaskProperties>;
+  readonly projectedIds?: { readonly stepIds: IfcSource['stepIds']; readonly calendarId: string; readonly plan: WriterMergeIds };
   readonly taskStructure?: {
     readonly first: number;
     readonly foreignAt: number;

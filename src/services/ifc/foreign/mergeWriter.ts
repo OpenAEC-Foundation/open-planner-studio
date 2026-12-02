@@ -407,6 +407,13 @@ export function mergeIdPlan(index: StepIndex, cls: { readonly classes: Uint8Arra
   return { plan, keep, bySource, reserved, baselineHeads, projects, ...(appDuplicate ? { appDuplicate } : {}) };
 }
 
+export function mergeProjectedIdPlan(source: IfcSource, index: StepIndex, cached: import('./mergeTaskNameVerification').RenameIndex,
+  calendarId: string): WriterMergeIds {
+  const known = cached.projectedIds;
+  return known?.stepIds === source.stepIds && known.calendarId === calendarId ? known.plan
+    : mergeIdPlan(index, { classes: source.classes, selection: cached.selection }, source.stepIds, calendarId, source.bytes).plan;
+}
+
 /**
  * Schrijf het document met het vreemde deel van `source`. Zonder vreemd deel: de gewone writer (`writeIFC`), zoals nu.
  * Gooit `MergeNeedsPhase2Error` als het niet veilig kan zonder fase 2; dan is er niets geschreven. Async (fixronde 4,

@@ -10,7 +10,7 @@ import type { TaskStructureEdit } from './mergeEditIntent';
 import { projectRelationRange } from './mergeRelationProjection';
 import { clockRewrites, type RenameIndex } from './mergeTaskNameVerification';
 import type { OwnedProjection, OwnedRow } from './mergeTaskStructureVerification';
-import { mergeIdPlan } from './mergeWriter';
+import { mergeProjectedIdPlan } from './mergeWriter';
 import { MAX_STEP_ID, type StepIndex } from './stepScanner';
 
 type EmittedRow = Exclude<OwnedRow, number>;
@@ -51,7 +51,7 @@ export function projectSparseTaskStructure(source: IfcSource, cached: RenameInde
   const invalid = -2;
   const oldPart = (role: string) => {
     const id = layout.emitted.get(role);
-    return id === undefined ? -1 : typeof id === 'number' ? index.chunkOf(String(id)) : invalid;
+    return id === undefined ? -1 : typeof id === 'number' ? index.chunkOf(id) : invalid;
   };
   const step = (id: string) => source.stepIds[`task:${id}`] ?? newRoles.get(`task_${id}`);
   const refs = (ids: readonly string[]) => ids.map(id => `#${step(id)}`).join(',');
@@ -220,7 +220,7 @@ export function projectSparseTaskStructure(source: IfcSource, cached: RenameInde
   while (cursor < layout.foreignAt) push(cursor++);
   const reassigned = new Map<number, number>();
   if (newRows.size) {
-    const { plan } = mergeIdPlan(index, { classes: source.classes, selection: cached.selection }, source.stepIds, after.project.calendarId, source.bytes);
+    const plan = mergeProjectedIdPlan(source, index, cached, after.project.calendarId);
     if (plan.projectSourceId !== undefined || plan.appSourceId !== undefined) return undefined;
     let kept = 0;
     for (const role of plan.keep.keys()) if (layout.emitted.has(role) && !removedRoles.has(role)) kept++;

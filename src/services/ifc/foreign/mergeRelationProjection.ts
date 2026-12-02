@@ -6,7 +6,7 @@ import { replaceRefsOutsideText } from './lossCheck';
 import type { RelationEdit } from './mergeEditIntent';
 import type { RenameIndex } from './mergeTaskNameVerification';
 import type { OwnedRow } from './mergeTaskStructureVerification';
-import { mergeIdPlan } from './mergeWriter';
+import { mergeProjectedIdPlan } from './mergeWriter';
 import { MAX_STEP_ID, type StepIndex } from './stepScanner';
 
 const decode = new TextDecoder('utf-8', { fatal: true });
@@ -20,7 +20,7 @@ export function projectRelationRange(source: IfcSource, cached: RenameIndex, ind
     const id = layout.emitted.get(role);
     return typeof id === 'number' ? id : undefined;
   };
-  const oldPart = (role: string) => index.chunkOf(String(oldId(role)));
+  const oldPart = (role: string) => index.chunkOf(oldId(role));
   const start = oldPart('_nest_sched') + 1;
   if (start <= layout.first) return undefined;
   let end = start;
@@ -96,15 +96,13 @@ export function projectRelationRange(source: IfcSource, cached: RenameIndex, ind
     append(role, ifcSequenceRow(seq, guid, owner, `#${a}`, `#${b}`, lagId === undefined ? '$' : `#${lagId}`));
   }
   emitIfcSequenceMetadata(boundary, dayMeasure, exact, owner, workSchedule, append, role => ifcGuid128(`${after.project.id}/${role}`));
-  const stepIds = { ...baseStepIds };
   const emitted = new Map(layout.emitted);
   for (const role of removedRoles) emitted.delete(role);
-  for (const id of edit.removed) delete stepIds[`seq:${id}`];
   if (placeholder > MAX_STEP_ID) return undefined;
   let high = highest;
   const reassign = new Map<number, number>();
   if (placeholder > highest) {
-    const { plan } = mergeIdPlan(index, { classes: source.classes, selection: cached.selection }, source.stepIds, after.project.calendarId, source.bytes);
+    const plan = mergeProjectedIdPlan(source, index, cached, after.project.calendarId);
     if (plan.projectSourceId !== undefined || plan.appSourceId !== undefined) return undefined;
     let kept = 0;
     for (const role of plan.keep.keys()) if (emitted.has(role) || changedRoles.has(role)) kept++;
@@ -116,10 +114,16 @@ export function projectRelationRange(source: IfcSource, cached: RenameIndex, ind
     if (high >= MAX_STEP_ID) return undefined;
   }
   for (const [role, id] of changedRoles) emitted.set(role, reassign.get(id) ?? id);
-  for (const { id } of edit.added) {
-    const step = emitted.get(`seq_${id}`);
-    if (typeof step !== 'number') return undefined;
-    stepIds[`seq:${id}`] = step;
+  let stepIds = baseStepIds;
+  if (edit.removed.length || edit.added.length) {
+    const updatedStepIds = { ...baseStepIds };
+    for (const id of edit.removed) delete updatedStepIds[`seq:${id}`];
+    for (const { id } of edit.added) {
+      const step = emitted.get(`seq_${id}`);
+      if (typeof step !== 'number') return undefined;
+      updatedStepIds[`seq:${id}`] = step;
+    }
+    stepIds = updatedStepIds;
   }
   const rows: OwnedRow[] = [];
   for (const row of group) {

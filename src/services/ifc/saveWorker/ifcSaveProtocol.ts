@@ -1,14 +1,13 @@
 import { freeze } from 'immer';
 import { IfcCalendarTimePrecisionError, IfcParseError } from '@/services/ifc/ifcErrors';
-import { MergeNeedsPhase2Error, prepareIfcWrite, prepareMergeBaseline, type MergeBaseline } from '@/services/ifc/foreign/mergeWriter';
+import { MergeNeedsPhase2Error, mergeIdPlan, prepareIfcWrite, prepareMergeBaseline, type MergeBaseline } from '@/services/ifc/foreign/mergeWriter';
 import type { RenameIndex } from '@/services/ifc/foreign/mergeTaskNameVerification';
-import { StepScanError } from '@/services/ifc/foreign/stepScanner';
+import { StepIndex, StepScanError } from '@/services/ifc/foreign/stepScanner';
 import { IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
 import type { IfcxClassification } from '@/services/ifc/ifcx';
 import type { IfcSource, PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import type { VerifiedOpenMergeIndex } from '@/services/ifc/foreign/ifcBytesRoute';
 import type { OpenedForeignScanOutcome } from '@/services/ifc/foreign/foreignScan';
-import type { StepIndex } from '@/services/ifc/foreign/stepScanner';
 import type { Classification } from '@/services/ifc/foreign/classify';
 import { describeIfcEdits, type IfcEdit, type RelationEdit, type TaskRename, type TaskSaveIntent, type TaskStructureEdit, type TaskTimeEdit } from '@/services/ifc/foreign/mergeEditIntent';
 import { isDetached } from '@/services/ifc/foreign/detached';
@@ -225,7 +224,13 @@ async function prepareRenameSource(mirrors: WorkerMirrors, document: string, sou
   if (!opening && await precomputeSha256(source.bytes) !== source.sha256) return false;
   const { nativeRenameIndex } = await import('@/services/ifc/foreign/mergeNativeRename');
   const native = nativeRenameIndex(source, opening?.index, opening?.native);
-  if (native) return slot.retain({ ...source, renameProof: { version: 1, sha256: source.sha256, checked: 'full' } }, native);
+  if (native) {
+    const calendarId = source.opened.project.calendarId;
+    const index = opening?.index ?? new StepIndex({ ...native.data, bytes: source.bytes });
+    const { plan } = mergeIdPlan(index, { classes: source.classes, selection: native.selection }, source.stepIds, calendarId, source.bytes);
+    return slot.retain({ ...source, renameProof: { version: 1, sha256: source.sha256, checked: 'full' } },
+      { ...native, projectedIds: { stepIds: source.stepIds, calendarId, plan } });
+  }
   const { renameIndex } = await import('@/services/ifc/foreign/mergeTaskNameVerification');
   let ready: RenameIndex | undefined;
   const prepared = await prepareIfcWrite(source.opened, source, undefined, undefined, {

@@ -19,15 +19,24 @@ export function createRecoverySnapshotSerializer(
   const queue = createSerialQueue();
   let rejectActive: ((error: Error) => void) | null = null;
 
+  const warm = () => {
+    if (worker || unavailable || disposed) return;
+    try { worker = createWorker(); } catch { unavailable = true; }
+    if (!worker) { unavailable = true; return; }
+    worker.onerror = event => {
+      event.preventDefault();
+      worker?.terminate();
+      worker = null;
+      unavailable = true;
+    };
+  };
+
   const serialize = (source: IFCSaveSource, identities = false, stop?: AbortSignal): Promise<RecoverySnapshot> => {
     const snapshot = recoverySnapshotInput(source, identities);
     return queue.run(async () => {
       if (disposed) throw new Error('Crashherstel-serialisatie is gestopt.');
       stop?.throwIfAborted();
-      if (!worker && !unavailable) {
-        try { worker = createWorker(); } catch { unavailable = true; }
-        if (!worker) unavailable = true;
-      }
+      warm();
       if (!worker) return writeRecoverySnapshot(snapshot);
       const activeWorker = worker;
       const id = ++nextId;
@@ -73,6 +82,7 @@ export function createRecoverySnapshotSerializer(
 
   return {
     serialize,
+    warm,
     dispose: () => {
       disposed = true;
       worker?.terminate();

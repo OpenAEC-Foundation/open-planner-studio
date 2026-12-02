@@ -7,6 +7,7 @@ import { installDeterminism } from './ifcPariteitKern';
 import { checkVoltooid } from './checkKit';
 import { InProcessWorker } from './inProcessSaveWorker';
 import { installNodeFileIpc } from './nodeFileIpc';
+import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
 
 const reseed = installDeterminism();
 const { createAppStoreContext, buildWriteIFCInput } = await loadStore();
@@ -29,7 +30,7 @@ const { createIfcSaveWorker } = await import('@/services/ifc/saveWorker/ifcSaveW
 const { registerRecoveryFlush } = await import('@/services/recovery/recoveryFlush');
 const { RecoveryDeltaTracker } = await import('@/services/recovery/recoveryDelta');
 const { runRecoveryTick, serializeRecoverySnapshot } = await import('@/services/recovery/recoverySnapshot');
-const { loadRecovery } = await import('@/services/recovery/recoveryStore');
+const { clearRecovery, loadRecovery } = await import('@/services/recovery/recoveryStore');
 const { recoverySourceDocument } = await import('@/state/recoverySourceDocument');
 const { readRecoveryDocument } = await import('@/state/readRecoveryDocument');
 
@@ -193,6 +194,78 @@ try {
   worker.dispose();
   ipc.dispose();
   rmSync(directory, { force: true, recursive: true });
+}
+
+{
+  let file = fixture.bytes;
+  let staged: Uint8Array | undefined;
+  let warmed = false, torn = false;
+  let atClose: (() => Promise<void>) | undefined;
+  class BrowserHandle {
+    readonly kind = 'file';
+    readonly name = 'taakstructuur-browser.ifc';
+    async queryPermission() { return 'granted'; }
+    async isSameEntry(other: BrowserHandle) { return this.name === other.name; }
+    async getFile() { return new File([new Uint8Array(torn ? file.subarray(0, 511) : file)], this.name); }
+    async createWritable() {
+      return {
+        write: async (bytes: Uint8Array) => { staged = bytes; },
+        abort: async () => { staged = undefined; },
+        close: async () => { await atClose?.(); file = staged!; },
+      };
+    }
+  }
+  const handle = new BrowserHandle();
+  const hydrate = (value: unknown) => {
+    if (!value || typeof value !== 'object') return;
+    if (Reflect.get(value, 'name') === handle.name && Reflect.get(value, 'kind') === 'file') Object.setPrototypeOf(value, BrowserHandle.prototype);
+    else for (const child of Object.values(value)) hydrate(child);
+  };
+  installFakeRecoveryIndexedDb({ onRead: (_store, _method, value) => hydrate(value) });
+  const browserWorker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => new InProcessWorker() });
+  const { store } = createAppStoreContext({ ifcSaveCompute: browserWorker.compute, scanIfcForSave: browserWorker.scanIfcForSave });
+  const tracker = new RecoveryDeltaTracker();
+  const unregister = registerRecoveryFlush(async () => {
+    const state = store.getState();
+    await runRecoveryTick(tracker, state.activeDocumentId, state.getOpenDocumentPayloads().map(({ id, payload }) =>
+      recoverySourceDocument(id, payload, true)), async source => {
+      assert.equal(warmed, true, 'De andere tab hoeft niet te wachten tot de herstelworker start.');
+      return serializeRecoverySnapshot(source);
+    });
+  }, () => { warmed = true; });
+  try {
+    store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
+    await store.getState().openOpenedFile({ name: handle.name, content: '', bytes: file,
+      ref: { kind: 'handle', handle: handle as unknown as FileSystemFileHandle } });
+    const start = store.getState();
+    const { activeDocumentId: id } = start;
+    assert.equal(start.documents.length, 2);
+    assert.equal(await browserWorker.prepareRename!(id, start.ifcSource!), true);
+    const task = start.tasks.find(t => t.id === fixture.taskId)!;
+    start.moveTask(task.id, task.parentId, 0);
+    const expected = await prepareIfcWrite(buildWriteIFCInput(store.getState(), 'merge'), start.ifcSource!);
+    let restored = false;
+    atClose = async () => {
+      assert.ok(staged);
+      torn = true;
+      try {
+        const crash = await loadRecovery();
+        assert.equal(crash.docs.length, 2);
+        const doc = crash.docs.find(document => document.id === id)!;
+        assert.equal(doc.ifcSource?.pendingSha256, expected.sha256);
+        const recovered = await readRecoveryDocument(doc, crash.archives, true);
+        assert.equal(recovered.sourceRestored ?? false, false);
+        assert.equal(recovered.tasks.find(t => t.id === task.parentId)?.childIds[0], task.id);
+        restored = true;
+      } finally { torn = false; }
+    };
+    assert.equal(await store.getState().saveFileForDocument(id), true);
+    assert.equal(restored, true);
+    assert.equal(store.getState().ifcSource?.renameProof?.checked, 'task-structure');
+    assert.equal(file.byteLength, expected.bytes.byteLength);
+    assert.equal(file.some((byte, position) => byte !== expected.bytes[position]), false);
+    console.log('OK browservervanging: twee snapshots duurzaam vóór close, met herstel bij een afgeknot doel');
+  } finally { unregister(); browserWorker.dispose(); await clearRecovery(); }
 }
 
 checkVoltooid();

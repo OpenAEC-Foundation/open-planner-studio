@@ -8,8 +8,8 @@ import { sameNativeLine } from './mergeNativeRename';
 import { reorderNativeTaskRows } from './mergeTaskReorder';
 import { projectSparseTaskStructure } from './mergeTaskSparseProjection';
 import { renameSourceIndex, type RenameIndex } from './mergeTaskNameVerification';
-import { mergeIdPlan, writerStepIds } from './mergeWriter';
-import { stepIndexForPlacement, type StepPlacement } from './mergeStepLayout';
+import { mergeProjectedIdPlan, writerStepIds } from './mergeWriter';
+import { stepIndexForPlacement, type StepPlacements } from './mergeStepLayout';
 import { referenceTargetCheck } from './mergeValidation';
 import { isKnownRootType, MAX_STEP_ID, StepIndex, stepIndexData } from './stepScanner';
 
@@ -57,7 +57,7 @@ export interface OwnedProjection {
 
 function projectTaskStructure(source: IfcSource, cached: RenameIndex, layout: NonNullable<RenameIndex['taskStructure']>,
   original: StepIndex, input: WriteIFCInput, properties: ReadonlyMap<string, IfcTaskProperties>, writtenAt: Date) {
-  const idPlan = mergeIdPlan(original, { classes: source.classes, selection: cached.selection }, source.stepIds, input.project.calendarId, source.bytes).plan;
+  const idPlan = mergeProjectedIdPlan(source, original, cached, input.project.calendarId);
   if (idPlan.projectSourceId !== undefined || idPlan.appSourceId !== undefined) return undefined;
   const fixedCalendars = new Set([input.calendar, ...(input.resourceCalendars ?? [])].filter(calendar => calendar.workTime).map(calendar => calendar.id));
   for (const id of input.ifcLiteralCalendarIds ?? []) fixedCalendars.add(id);
@@ -78,7 +78,7 @@ function projectTaskStructure(source: IfcSource, cached: RenameIndex, layout: No
     reuseTaskRows: { properties, spans, taskIds, record: key => {
       const id = layout.emitted.get(key);
       if (typeof id !== 'number') return undefined;
-      const part = original.chunkOf(String(id));
+      const part = original.chunkOf(id);
       const line = originalLines[part + layout.lineOffset];
       return part < layout.first || part >= layout.foreignAt || !line?.endsWith(';') ? undefined : { id, line };
     } },
@@ -157,7 +157,10 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
   const { rows, high, stepIds, emitted, taskProperties, taskSpans } = projection;
 
   const pieces: Piece[] = [];
-  const placements: StepPlacement[] = [];
+  const foreignAt = layout.first + rows.length;
+  const count = foreignAt + original.count - layout.foreignAt;
+  const written = new Map<number, { id: number; start: number; end: number }>();
+  const placements: StepPlacements = { original: new Int32Array(count), shifts: new Int32Array(count), written };
   let lastCopy: { start: number; end: number } | undefined;
   let length = 0;
   const copy = (start: number, end: number) => {
@@ -168,44 +171,48 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
     }
     length += end - start;
   };
-  for (let i = 0; i < layout.first; i++) placements.push({ original: i, shift: 0 });
+  for (let i = 0; i < layout.first; i++) placements.original[i] = i;
   copy(0, original.entityStart(layout.first));
-  const changed: number[] = [];
+  let at = layout.first;
   for (const row of rows) {
     if (typeof row === 'number') {
       const end = original.end(row);
       if (source.bytes[end] !== 10) return undefined;
       const start = original.entityStart(row);
-      placements.push({ original: row, shift: length - start });
+      placements.original[at] = row;
+      placements.shifts[at] = length - start;
       copy(start, end + 1);
     } else {
       const { id, line } = row;
       const bytes = encode.encode(line + '\n');
-      placements.push({ id, start: length - 1, entityStart: length, end: length + bytes.length - 1 });
-      changed.push(id);
+      placements.original[at] = -1;
+      written.set(at, { id, start: length - 1, end: length + bytes.length - 1 });
       pieces.push(bytes);
       length += bytes.length;
       lastCopy = undefined;
     }
+    at++;
   }
   const tailShift = length - recovery.ownedEnd;
-  for (let i = layout.foreignAt; i < original.count; i++) placements.push({ original: i, shift: tailShift });
+  for (let i = layout.foreignAt; i < original.count; i++, at++) {
+    placements.original[at] = i;
+    placements.shifts[at] = tailShift;
+  }
   copy(recovery.ownedEnd, source.bytes.length);
   const bytes = pack(source.bytes, pieces, length);
   if (!bytes) return undefined;
   const placed = stepIndexForPlacement(bytes, cached.data, placements, cached.data.kind[layout.first], reordered, high);
   if (!placed) return undefined;
   const { index, oldToNew } = placed;
-  const foreignAt = layout.first + rows.length;
   if (index.count - foreignAt !== original.count - layout.foreignAt) return undefined;
   const classes = new Uint8Array(index.count);
   classes.fill(1, layout.first, foreignAt);
   classes.set(source.classes.subarray(layout.foreignAt), foreignAt);
   const newRoots = new Set<string>();
-  for (const id of changed) {
-    const part = index.chunkOf(String(id));
+  for (const { id } of written.values()) {
+    const part = index.chunkOf(id);
     if (classes[part] !== 1) return undefined;
-    const old = original.chunkOf(String(id));
+    const old = original.chunkOf(id);
     if (old >= 0 && index.type(part) !== original.type(old)) return undefined;
     if (isKnownRootType(index.type(part))) {
       const global = index.globalId(part);
@@ -244,13 +251,13 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
     }
   } else {
     for (const { id } of input.tasks) {
-      const part = index.chunkOf(String(stepIds[`task:${id}`]));
+      const part = index.chunkOf(stepIds[`task:${id}`]);
       if (part < 0 || classes[part] !== 1 || index.type(part) !== 'IFCTASK') return undefined;
       inD[part] = 1;
     }
   }
-  const workPlan = index.chunkOf(String(stepIds[`wp:${input.project.id}`]));
-  const schedule = index.chunkOf(String(stepIds[`ws:${input.project.id}`]));
+  const workPlan = index.chunkOf(stepIds[`wp:${input.project.id}`]);
+  const schedule = index.chunkOf(stepIds[`ws:${input.project.id}`]);
   if (workPlan < 0 || schedule < 0) return undefined;
   const clockOwner = oldToNew[cached.clockOwner];
   if (clockOwner < 0 || clockOwner !== index.refAt(schedule, WORK_CONTROL_SLOT.ownerHistory)) return undefined;
@@ -271,6 +278,7 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
   return {
     prepared: { bytes, sha256, source: next, literalCalendarIds: cached.literalCalendarIds, recoveryPlan },
     index: { ...preparedIndex, selection: { inD, workPlan, liveSchedules: [schedule] }, recoveryPlan, literalCalendarIds: cached.literalCalendarIds,
+      ...(stepIds === source.stepIds ? { projectedIds: cached.projectedIds } : {}),
       taskSpans, taskProperties, taskStructure: { ...layout, foreignAt, emitted,
         rootGuids: newRoots.size ? new Set([...layout.rootGuids, ...newRoots]) : layout.rootGuids } },
   };
