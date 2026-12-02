@@ -226,11 +226,9 @@ export const createScheduleSlice: AppSliceFactory<ScheduleSlice> = (runtime) => 
 
   applyLeveling: (write, opts) => {
     let roundedCount = 0;
-    set((s) => {
-      runtime.beginUndoable(s);
+    runtime.mutate(set, (s) => {
       roundedCount = writeLevelingResult(s.tasks, write, opts?.scopeTaskIds);
-      runtime.finishMutation(s, { stale: true });
-    });
+    }, { stale: true });
     if (roundedCount > 0) {
       notifyLevelingDelayRounded(get().notify, get().activeDocumentId, roundedCount);
     }
@@ -240,15 +238,13 @@ export const createScheduleSlice: AppSliceFactory<ScheduleSlice> = (runtime) => 
   clearLeveling: () => {
     let changed = false;
     let roundedCount = 0;
-    set((s) => {
-      if (!s.tasks.some(hasLevelingOutput)) return;
-      runtime.beginUndoable(s);
+    runtime.mutate(set, (s) => {
+      if (!s.tasks.some(hasLevelingOutput)) return false;
       for (const task of s.tasks) {
         if (clearLevelingOutput(task)) roundedCount++;
       }
-      runtime.finishMutation(s, { stale: true });
       changed = true;
-    });
+    }, { stale: true });
     if (roundedCount > 0) {
       notifyLevelingDelayRounded(get().notify, get().activeDocumentId, roundedCount);
     }
