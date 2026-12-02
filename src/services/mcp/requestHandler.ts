@@ -1,4 +1,5 @@
 import { errorText } from '@/utils/errors';
+import { createSerialQueue } from '@/services/asyncUtil';
 import { record as recordActivity, capField } from './activityLog';
 import type { ActivityEntry, McpContext } from './contracts';
 
@@ -166,7 +167,7 @@ export function createRequestHandler(
   deps: RequestHandlerDeps,
 ): (payload: McpRequestEvent) => Promise<void> {
   const sessions = deps.sessions ?? createMcpSessionTable(deps.newSessionId ?? randomSessionId);
-  let tail: Promise<void> = Promise.resolve();
+  const queue = createSerialQueue();
   const now = deps.now ?? Date.now;
   const handleOne = async (payload: McpRequestEvent, arrivedAt: number): Promise<void> => {
     const isInitialize = requestMethod(payload.body) === 'initialize';
@@ -217,9 +218,10 @@ export function createRequestHandler(
   };
   return (payload) => {
     const arrivedAt = now();
-    const run = tail.then(() => handleOne(payload, arrivedAt));
-    tail = run.catch((error) => { console.error('MCP: antwoord versturen mislukt:', error); });
-    return run;
+    return queue.run(() => handleOne(payload, arrivedAt).catch((error) => {
+      console.error('MCP: antwoord versturen mislukt:', error);
+      throw error;
+    }));
   };
 }
 

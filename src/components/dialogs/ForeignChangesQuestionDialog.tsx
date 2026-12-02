@@ -25,9 +25,7 @@ function ForeignChangesQuestionBody({ question }: { question: ForeignChangesQues
   const newFile = question.file === null;
   return (
     <PendingQuestionDialog
-      title={<span id="foreign-changes-question-title">
-        {newFile ? t('foreignChangesQuestion.titleNew') : t('foreignChangesQuestion.title', { file: question.file })}
-      </span>}
+      title={newFile ? t('foreignChangesQuestion.titleNew') : t('foreignChangesQuestion.title', { file: question.file })}
       onCancel={cancel}
       onConfirm={SAVE_IS_DEFAULT ? save : cancel}
       initialFocusRef={SAVE_IS_DEFAULT ? saveRef : cancelRef}
@@ -35,7 +33,6 @@ function ForeignChangesQuestionBody({ question }: { question: ForeignChangesQues
       panelProps={{
         'data-ops-foreign-changes-question': newFile ? 'new' : 'own',
         'data-ops-foreign-changes-count': question.count,
-        'aria-labelledby': 'foreign-changes-question-title',
       }}
       bodyClassName="p-4 text-body leading-5"
       footerClassName="flex items-end justify-between gap-3 px-4 py-3 border-t border-border"

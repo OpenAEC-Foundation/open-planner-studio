@@ -103,8 +103,8 @@ import { lagValueSlot } from '../ifcLagTimeSlots';
 import { LAG_TIME_SLOT } from '../ifcSequenceSlots';
 import { knownLayout, relationRoles, schemaArgsOf, slotTableNamed, slotTableOf, type IfcSlotTable } from '../ifcSlotTables';
 import { IFC_TO_RESOURCE_TYPE } from '../ifcConstants';
-import { decodeStepText, stepTextIsValid } from '../stepText';
-import { unquoteStepToken as unquote } from '../stepLexical';
+import { stepTextIsValid } from '../stepText';
+import { stepText, unquoteStepToken } from '../stepLexical';
 import { hasOwnOrigin, REGISTER_PSET_NAMES, type Classification } from './classify';
 import { durationForm, type DurationSlot } from './durationForms';
 import { parseIfcDuration } from '../isoDuration';
@@ -461,8 +461,10 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
       if (!line) continue;
       const arg = codes ? 6 : 2;
       const d = { chunk, arg, outArg: arg, source: index.argTokens(chunk)![arg], out: line.args[arg] };
-      if ((codes ? explainCodeDefinitions(ctx, d) : explainOwnMapGrowth(ctx, d, scope.slice(8))) === false
-        || (!codes && explainActiveBaseline(ctx, d, scope.slice(8)) === false)) say(d, true);
+      const projectChecks: readonly ProjectExplainer[] = codes
+        ? [explainCodeDefinitions]
+        : [explainOwnMapGrowth, explainActiveBaseline];
+      if (projectChecks.some(explain => explain(ctx, d, scope.slice(8)) === false)) say(d, true);
     }
   }
 
@@ -526,7 +528,7 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
   const sid = (i: number) => Number(index.id(i));
   const out = new Map<number, OutLine>();
   for (const line of lines) out.set(line.id, line);
-  const outDecode = (tok: string) => decodeStepText(unquote(tok));
+  const outDecode = stepText;
 
   // ── Paren ──
   const matched = new Uint8Array(n);
@@ -589,7 +591,7 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
     if (key === undefined) continue;
     const list = outRels.get(key);
     if (list) list.push(id); else outRels.set(key, [id]);
-    const guid = unquote(line.args[0]);
+    const guid = unquoteStepToken(line.args[0]);
     let guids = outRelGuids.get(key);
     if (!guids) outRelGuids.set(key, guids = new Map());
     const same = guids.get(guid);
@@ -818,8 +820,8 @@ export function preserveAuxiliaryIdentities(input: LossCheckInput, lines: readon
     const args = line.args.map(token => replaceRefsOutsideText(token, id => (ids.has(id) ? `#${ids.get(id)}` : undefined)));
     if (guids.has(line.id)) args[0] = guids.get(line.id)!;
     // Deze bestaande native property bewaart STEP-ids als JSON-tekst, niet als #verwijzingen.
-    if (line.type === 'IFCPROPERTYSINGLEVALUE' && ID_LIST_PROPS.has(decodeStepText(unquote(line.args[0])))) {
-      const list = textIdList(line.args[2], token => decodeStepText(unquote(token)));
+    if (line.type === 'IFCPROPERTYSINGLEVALUE' && ID_LIST_PROPS.has(stepText(line.args[0]))) {
+      const list = textIdList(line.args[2], stepText);
       if (list) args[2] = `IFCTEXT(${ifcJson(list.map(id => String(remap(id))))})`;
     }
     const id = remap(line.id);
@@ -1008,7 +1010,7 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
   const inD = cls.selection.inD;
   const sid = (i: number) => Number(index.id(i));
   const { out, pairs, pairedOut, matched } = p;
-  const outDecode = (tok: string) => decodeStepText(unquote(tok));
+  const outDecode = stepText;
   /** Schrijfvelden (smal): alleen de eigen owner history van de writer, zijn applicatie, en het eigen werkplan en live-schema
    *  (een vast id, geen baseline). */
   const ownApp = ownerOut === undefined ? -1 : refOf(out.get(ownerOut)?.args[1]);
@@ -1062,7 +1064,7 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
       if (!b.startsWith("'")) return false;
       // Een reeks die de lezer letterlijk laat staan (`\X2\00E\X0\`), leest een strikte lezer anders: dan alleen
       // byte-gelijk (fixronde 4, plek 19). De oude letterlijke codering (§4.9) leest `tokenText` zelf.
-      if (!index.literalText(s) && !stepTextIsValid(unquote(a))) return a === b;
+      if (!index.literalText(s) && !stepTextIsValid(unquoteStepToken(a))) return a === b;
       const x = index.tokenText(s, a);
       const y = outDecode(b);
       return x === y || (duration && sameDuration(x, y));
@@ -1280,7 +1282,7 @@ function slotKind(type: string, outArg: number, token: string, outToken: string,
     const m = /^[A-Za-z0-9_]+\s*\(\s*('[\s\S]*')\s*\)$/.exec(x);
     return m ? decode(m[1]) : undefined;
   };
-  const read = innerText(outToken, x => decodeStepText(unquote(x)));
+  const read = innerText(outToken, stepText);
   const source = innerText(t, text);
   const part = composite || (read !== undefined && read !== '' && source !== undefined && source !== read && source.includes(read));
   if (t.startsWith("'")) return DURATION_SLOTS[type]?.includes(outArg) ? 'duur' : isJson(t) ? 'json' : part ? 'samengesteld' : 'tekst';
@@ -1834,6 +1836,10 @@ function o1Context(input: LossCheckInput, p: Pairing, changed: ChangedScopes, ca
 /** De keten van de owner history: auteur en bedrijf (`explainField`), voor elk object. */
 const OWNER_CHAIN: ReadonlySet<string> = new Set(['IFCOWNERHISTORY', 'IFCPERSONANDORGANIZATION', 'IFCPERSON', 'IFCORGANIZATION', 'IFCAPPLICATION']);
 
+type ProjectExplainer = (ctx: O1Context, d: LossDiff, way: string) => string | false | undefined;
+
+const PROJECT_EXPLAIN_ORDER: readonly ProjectExplainer[] = [explainCodeDefinitions, explainActiveBaseline, explainOwnMapGrowth];
+
 /**
  * Verklaart een bewerking dit verschil tussen de bron (met (b)) en O1 aantoonbaar? Geeft de regel, of `undefined`: dan
  * weigert de merge. Geen algemene vrijstelling (fixronde 4, BLOKKEERT 1) en niets per object (plek 3); alleen:
@@ -2000,18 +2006,18 @@ function explainCodeDefinitions(ctx: O1Context, d: LossDiff): string | false | u
     const code = domain[i], line = p.out.get(refs[i]);
     if (i < oldRefs.length && p.pairedOut.get(oldRefs[i])?.[0] !== refs[i]) return false;
     if (!line || line.type !== 'IFCSIMPLEPROPERTYTEMPLATE' || line.args.length !== 12
-      || decodeStepText(unquote(line.args[2])) !== code.name || line.args[3] !== '$' || line.args[4] !== '.P_ENUMERATEDVALUE.'
+      || stepText(line.args[2]) !== code.name || line.args[3] !== '$' || line.args[4] !== '.P_ENUMERATEDVALUE.'
       || [5, 6, 8, 9, 10, 11].some(k => line.args[k] !== '$')) return false;
     if (!code.values.length) { if (line.args[7] !== '$') return false; }
     else {
       const enumeration = p.out.get(refOf(line.args[7]));
       if (!enumeration || enumeration.type !== 'IFCPROPERTYENUMERATION' || enumeration.args.length !== 3
-        || decodeStepText(unquote(enumeration.args[0])) !== code.name || enumeration.args[2] !== '$') return false;
+        || stepText(enumeration.args[0]) !== code.name || enumeration.args[2] !== '$') return false;
       // Vergelijk getypeerde labels na STEP-decodering, ook voor oude letterlijk geschreven bronnen.
       const labels = splitStepArgs(enumeration.args[1].slice(1, -1));
       if (labels.length !== code.values.length || labels.some((token, k) => {
         const m = /^IFCLABEL\(('[\s\S]*')\)$/.exec(token);
-        return !m || decodeStepText(unquote(m[1])) !== code.values[k].code;
+        return !m || stepText(m[1]) !== code.values[k].code;
       })) return false;
     }
   }
@@ -2023,7 +2029,7 @@ function writtenTaskGuids(ctx: O1Context): ReadonlyMap<string, string> | undefin
   for (const [id, key] of ctx.input.objects1 ?? []) if (key.startsWith('task:')) {
     const line = ctx.p.out.get(id), taskId = key.slice(5);
     if (line?.type !== 'IFCTASK' || guids.has(taskId)) return undefined;
-    guids.set(taskId, unquote(line.args[0]));
+    guids.set(taskId, unquoteStepToken(line.args[0]));
   }
   return guids;
 }
@@ -2047,9 +2053,9 @@ function explainOwnMapGrowth(ctx: O1Context, d: LossDiff, way: string): string |
   const ids = p.pairedOut.get(d.chunk);
   const line = ids?.length === 1 ? p.out.get(ids[0]) : undefined;
   if (parents.size !== 1 || index.name([...parents][0]) !== (baseline ? PSET.Baselines : PSET.TaskTypes)
-    || !line || line.type !== 'IFCPROPERTYSINGLEVALUE' || line.args.length !== 4 || unquote(line.args[0]) !== name) return undefined;
+    || !line || line.type !== 'IFCPROPERTYSINGLEVALUE' || line.args.length !== 4 || unquoteStepToken(line.args[0]) !== name) return undefined;
   const before = mapJson(d.source, q => index.tokenText(d.chunk, q));
-  const after = mapJson(d.out, q => decodeStepText(unquote(q)));
+  const after = mapJson(d.out, stepText);
   const expected = new Map<string, string>(), taskGuids = writtenTaskGuids(ctx);
   if (!taskGuids) return undefined;
   if (baseline) {
@@ -2125,7 +2131,7 @@ function explainActiveBaseline(ctx: O1Context, d: LossDiff, way: string): string
   if (!id) return input.domain.baselines?.length && d.whole === 'ontbreekt' ? 'actieve baseline uitgezet' : false;
   if (d.whole || d.arg !== 2 || (d.outArg ?? d.arg) !== 2 || !input.domain.baselines?.some(b => b.id === id)) return false;
   const m = /^IFCTEXT\(('[\s\S]*')\)$/.exec(d.out);
-  return m && decodeStepText(unquote(m[1])) === id ? 'actieve baseline volgens de keuze' : false;
+  return m && stepText(m[1]) === id ? 'actieve baseline volgens de keuze' : false;
 }
 /** Eén scope `<object>|<weg>` (zie `sourceScopes`). */
 function explainScope(ctx: O1Context, d: LossDiff, type: string, arg: number, scope: string): string | undefined {
@@ -2135,12 +2141,10 @@ function explainScope(ctx: O1Context, d: LossDiff, type: string, arg: number, sc
   const obj = scope.slice(0, bar);
   const way = scope.slice(bar + 1);
   if (obj === 'project') {
-    const codes = explainCodeDefinitions(ctx, d);
-    if (codes) return codes;
-    const active = explainActiveBaseline(ctx, d, way);
-    if (active) return active;
-    const mapGrowth = explainOwnMapGrowth(ctx, d, way);
-    if (mapGrowth) return mapGrowth;
+    for (const explain of PROJECT_EXPLAIN_ORDER) {
+      const why = explain(ctx, d, way);
+      if (why) return why;
+    }
     // De live-schema-pset hoort bij project; de baselinerijen volgen uit de baselineactie.
     // Alleen hun waardeslot; andere properties, namen en beschrijvingen krijgen geen vrijstelling.
     if (!d.whole && type === 'IFCPROPERTYSINGLEVALUE' && arg === 2 && way === `pset:${PSET.Baselines}`
@@ -2236,7 +2240,7 @@ function literalBaselineForm(ctx: O1Context, d: LossDiff, type: string, arg: num
     || psetNameOf(input.index, d.chunk) !== PSET.Baselines) return undefined;
   if (!ctx.carried(d.chunk, arg) || ctx.plannerChanged.has('baselines')) return undefined;
   const src = mapJson(d.source, q => input.index.tokenText(d.chunk, q));
-  const out = mapJson(d.out, q => decodeStepText(unquote(q)));
+  const out = mapJson(d.out, stepText);
   type Obj = Record<string, unknown>;
   /** Gelijk, op `free` na: daar mag een datum een andere vorm krijgen. `tasks` vergelijkt de aanroeper. */
   const sameBut = (a: Obj, b: Obj, free: readonly string[]) => [...new Set([...Object.keys(a), ...Object.keys(b)])].every(k =>
@@ -2328,7 +2332,7 @@ export function sameMeaning(index: StepIndex, r: SlotRestore, o0Token: string | 
     const slot = index.type(r.chunk) === 'IFCTASKTIME' ? TASK_TIME_DURATION_SLOTS.get(r.arg) : undefined;
     if (!slot || !minutesPerDay || !Number.isFinite(minutesPerDay) || minutesPerDay <= 0) return false;
     const src = index.tokenText(r.chunk, r.token);
-    const out = decodeStepText(unquote(o0Token));
+    const out = stepText(o0Token);
     if (!durationForm(src, slot) || !durationForm(out, slot)) return false;
     // Dezelfde parser en kalendermaat als de lezer. Geen tolerantie en geen afronding; de vormenlijst bepaalt of
     // deze parser dit slot volledig leest. Een gewijzigde rest mag zo van P…D naar PT… gaan.
@@ -2347,7 +2351,7 @@ export function sameMeaning(index: StepIndex, r: SlotRestore, o0Token: string | 
     if (Number.isFinite(ms)) return ms;
     return oldClock && OLD_FRACTIONAL_CLOCK.test(text) ? scalarHourFromClock(text) * 3_600_000 : undefined;
   };
-  const a = meaning(index.tokenText(r.chunk, src)), b = meaning(decodeStepText(unquote(out)));
+  const a = meaning(index.tokenText(r.chunk, src)), b = meaning(stepText(out));
   return a !== undefined && a === b;
 }
 
@@ -2637,7 +2641,7 @@ function explainSettingsMembers(ctx: O1Context, d: LossDiff): string | undefined
     if (c === undefined) {
       // Een property erbij: van een veld dat veranderde, of een toevoeging zoals in O0 (`sameMembers`: een nieuwe naam in
       // een pset met eigen herkomst).
-      const added = unquote(p.out.get(id)?.args[0]);
+      const added = unquoteStepToken(p.out.get(id)?.args[0]);
       if (fieldChanged(added) || (hasOwnOrigin(index, d.chunk) && !names.has(added))) continue;
       return undefined;
     }
@@ -2873,7 +2877,7 @@ function sourceText(index: StepIndex, s: number, token: string): string {
 }
 function outText(token: string): string {
   const t = token.trim();
-  return t.startsWith("'") ? `S${decodeStepText(unquote(t))}` : t;
+  return t.startsWith("'") ? `S${stepText(t)}` : t;
 }
 
 /** De resource van een sleutel in `OPS_Assignments`: `GUID#N` of de kale `GUID` (alleen voor het paren). */
@@ -2898,7 +2902,7 @@ function bareKeyInWriterForm(input: LossCheckInput, p1: Pairing, r: SlotRestore,
   const { index } = input;
   if (r.arg !== 0 || index.type(r.chunk) !== 'IFCPROPERTYSINGLEVALUE') return false;
   const source = index.name(r.chunk) ?? '';
-  if (/#\d+$/.test(source) || assignmentKey(decodeStepText(unquote(now))) !== source) return false;
+  if (/#\d+$/.test(source) || assignmentKey(stepText(now)) !== source) return false;
   const pset = onlyParent(index, r.chunk);
   if (pset < 0 || index.type(pset) !== 'IFCPROPERTYSET' || index.name(pset) !== PSET.Assignments) return false;
   if (index.refsAt(pset, 4).filter(m => m >= 0 && assignmentKey(index.name(m) ?? '') === source).length !== 1) return false;
@@ -2907,7 +2911,7 @@ function bareKeyInWriterForm(input: LossCheckInput, p1: Pairing, r: SlotRestore,
     : [...p1.out.values()].find(l => l.type === 'IFCPROPERTYSET' && refList(l.args[4]).includes(o1));
   if (!holder) return false;
   const keys = refList(holder.args[4]).map(id => p1.out.get(id)).filter(l => l?.type === 'IFCPROPERTYSINGLEVALUE')
-    .map(l => assignmentKey(decodeStepText(unquote(l!.args[0]))));
+    .map(l => assignmentKey(stepText(l!.args[0])));
   return keys.filter(k => k === source).length === 1;
 }
 
