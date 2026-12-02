@@ -46,6 +46,12 @@ export function sameNativeLine(index: StepIndex, part: number, foreignAt: number
   return true;
 }
 
+export function withNativeAuxiliaryGuid(index: StepIndex, part: number, line: string): string {
+  if (!auxiliaryGuid.test(line) || !calendarOrResourcePset(index, part)) return line;
+  const guid = index.globalId(part);
+  return ifcGlobalId.test(guid) ? line.replace(auxiliaryGuid, (_match, before: string, after: string) => before + guid + after) : line;
+}
+
 export function inspectNativeRenameSource(source: NativeSource, scanned?: StepIndex): NativeRenameScope | undefined {
   if (source.lineEnding !== '\n' || source.sourceSlots?.size || source.foreignMembers.length || source.buildingModel) return undefined;
   const index = scanned ?? scanForeignStep(source.bytes);

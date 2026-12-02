@@ -365,6 +365,24 @@ export function writeIfcResourceRows(input: WriteIFCInput, writeResources: boole
   return { resourceRows, assignmentRows, emitted, high: ctx.nextId - 1 };
 }
 
+export function writeIfcLibraryCalendarRows(input: WriteIFCInput, calendar: WorkCalendar, owner: number, firstId: number,
+  reuseAuxiliary: ReadonlyMap<string, number | readonly number[]>, literalCalendarIds: readonly string[]) {
+  const preservedGuids = new Map<string, string>();
+  const key = ifcObjectSeed('cal', calendar.id), guid = input.ifcGlobalIds?.[key];
+  if (guid) preservedGuids.set(key, guid);
+  const references = new Map<string, number>();
+  for (const [role, id] of reuseAuxiliary) if (typeof id === 'number') references.set(role, id);
+  const emitted = new Map<string, number | number[]>();
+  const literal = new Set(literalCalendarIds);
+  const ctx: WriteContext = {
+    lines: [], nextId: firstId, idMap: references, emitted, reused: new Map(), literalCalendarIds: literal,
+    guids: new Map(), usedGuids: new Set(), preservedGuids, reservedGuids: new Set(preservedGuids.values()), auxSalt: input.project.id,
+    merge: { keep: new Map(), firstId, reserved: new Set(), baselineHeads: new Map(), reuseAuxiliary },
+  };
+  writeCalendarLibrary(ctx, [], [], [calendar], owner, literal);
+  return { lines: ctx.lines, emitted };
+}
+
 export function writeIfcProjection(input: WriteIFCInput, writtenAt: Date, merge?: WriterMergeIds): {
   header: string; lines: readonly string[]; footer: string; literalCalendarIds: readonly string[];
   idMap: ReadonlyMap<string, number>; emitted: ReadonlyMap<string, number | readonly number[]>; allocationHigh: number;
