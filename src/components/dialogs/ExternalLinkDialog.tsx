@@ -12,7 +12,6 @@ import { parseableHourSuffix } from '@/utils/durationFormat';
 import { buildImportLabels } from '@/i18n/importLabels';
 import { isTauri } from '@/utils/platform';
 import { siteStorageAvailable, type SiteFileInfo } from '@/services/fileAccess/siteHost';
-import { rememberExternalSourceHandle } from '@/services/fileAccess/externalSourceHandles';
 import {
   ExternalLinkDialogFooter,
   ExternalLinkDialogHeader,
@@ -135,7 +134,7 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
         return;
       }
       if (chosen.kind === 'file') {
-        setPicked({ source: chosen.source, handle: chosen.handle });
+        setPicked(chosen);
         setSourceTaskId(chosen.source.tasks.some(task => task.id === existing?.sourceRef.taskId)
           ? existing!.sourceRef.taskId
           : chosen.source.tasks[0]?.id ?? '');
@@ -169,6 +168,7 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
     // Een andere keuze: de vorige bron geldt niet meer (review #859 ronde 1). Anders bleef *Koppeling toevoegen*
     // met de vorige bron, taak en het vorige anker beschikbaar zolang de nieuwe bron gelezen werd.
     setSource(null);
+    if (picked) { setLoading(false); return; }
     if (manual || !sourceFile) { setSourceTaskId(''); setLoading(false); return; }
     setLoading(true);
     void parseExternalSource(sourceFile, buildImportLabels(tCommon)).then((res) => {
@@ -183,7 +183,7 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
       setLoading(false);
     });
     return () => { cancelled = true; };
-  }, [existing, manual, openedDocumentId, parseExternalSource, sourceFile, tCommon]);
+  }, [existing, manual, openedDocumentId, parseExternalSource, picked, sourceFile, tCommon]);
 
   useEffect(() => {
     let cancelled = false;
@@ -273,7 +273,7 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
       if (!existing || !updateExternalLink(taskId, linkId, link)) return false;
     } else addExternalLink(taskId, link);
     // Chromium: het handvat onder het project-id van de bron, voor later verversen en het vangnet.
-    if (!manual && picked?.handle) void rememberExternalSourceHandle(picked.source.projectId, picked.handle);
+    if (!manual && picked) void picked.rememberHandle();
     onClose();
     return true;
   };
