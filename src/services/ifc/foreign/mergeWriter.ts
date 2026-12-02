@@ -545,6 +545,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   const label = (chunk: number) => `${index.type(chunk)} #${index.id(chunk)}`;
   const opened = source.opened;
   const normalizeOwnedPlanning = !!(opened && rename && !rename.prepareRenameBaseline && !source.sourceSlots?.size && !input.recordedSourceFormat);
+  const firstModelPlan = !!(rename && !rename.prepareRenameBaseline && source.buildingModel && opened?.tasks.length === 0 && cls.counts.P === 0);
   const cacheable = sourceScan && !probe && opened && stableSourceClock(opened) && !opened.xerSourceArchive
     && !source.detached && !source.sourceSlots?.size && !source.unusedKeys?.length;
   const previous = cacheable ? preparedGuardedSources.get(index) : undefined;
@@ -1046,7 +1047,8 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   // De gevallen van een ronde die niet blijft, tellen niet.
   let newlyLiteral = new Set<string>();
   const derivedTimes = normalizeOwnedPlanning ? openedTaskTimes(input, pristine) : undefined;
-  let form = sourceFormWhereUnchanged(input, source.opened, pristine, newlyLiteral, derivedTimes?.fromOpen);
+  const sourceFormOptions = { normalizedTime: derivedTimes?.fromOpen, newProjectPlanning: firstModelPlan };
+  let form = sourceFormWhereUnchanged(input, source.opened, pristine, newlyLiteral, sourceFormOptions);
   let pending: Parameters<typeof caseAt>[] = [];
   const plannerChanged = changedScopes(input, (source.opened ?? pristine) as unknown as ImportResult).keys;
   let built = buildLines(form.input, (...a) => { pending.push(a); }, rule, departures, built0.raw, plannerChanged);
@@ -1055,7 +1057,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     if (next.size === newlyLiteral.size) break;
     if (round === 3) throw new Error('mergeWriter: de kalenders die letterlijk worden, blijven veranderen');
     newlyLiteral = next;
-    form = sourceFormWhereUnchanged(input, source.opened, pristine, newlyLiteral, derivedTimes?.fromOpen);
+    form = sourceFormWhereUnchanged(input, source.opened, pristine, newlyLiteral, sourceFormOptions);
     pending = [];
     built = buildLines(form.input, (...a) => { pending.push(a); }, rule, departures, built0.raw, plannerChanged);
   }
@@ -1156,8 +1158,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   const preview = renderedRestorations(returning, seed => writerIds[seed], firstFreeId(lines.map(l => l.id)), sourceView);
   const readEdits = withInPlace(index, pieceEdits, preview.inPlace);
   const read = (block: readonly string[]) => readPlanning(source, index, cls, scan, block, taskIds, readEdits, preview.appended);
-  const firstModelPlan = !!rename && !probe && source.buildingModel && cls.counts.P === 0;
-  const checkAtOutput = firstModelPlan && !edits.length && !readEdits.size && !preview.appended.length;
+  const checkAtOutput = firstModelPlan && !probe && !edits.length && !readEdits.size && !preview.appended.length;
   const checkSourceForm = form.checked.length === 0 ? undefined : (parsed: ImportResult) => {
     const problems = sourceFormProblems(form.checked, input, parsed);
     if (problems.length === 0) return;
@@ -1254,7 +1255,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       } : {}),
     };
     observe?.(own);
-    const appended = firstModelPlan && !written.length && !outputEdits.size && !placed.after.size && !back.appended.length;
+    const appended = firstModelPlan && !probe && !written.length && !outputEdits.size && !placed.after.size && !back.appended.length;
     const placedIndex = appended
       ? appendedStepIndex(assembled, index, source.bytes.length, placed.block) : undefined;
     if (checkAtOutput && !appended) await checkPreparedForm();

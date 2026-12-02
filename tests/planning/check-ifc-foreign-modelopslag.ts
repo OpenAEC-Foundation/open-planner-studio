@@ -38,6 +38,7 @@ const { MINUTE_MODEL_TIME_MODEL } = await import('@/services/ifc/ifcConstants');
 const { appendedStepIndex } = await import('@/services/ifc/foreign/mergeStepLayout');
 const { scanForeignStep } = await import('@/services/ifc/foreign/oldOwnHeader');
 const { validateMergeOutput } = await import('@/services/ifc/foreign/mergeValidation');
+const { carriesPlanningStamp } = await import('@/services/ifc/foreign/ownedPlanningStamp');
 
 const fixture = new URL('../fixtures/ifc-foreign/model-ifc4.ifc', import.meta.url);
 const model = readFileSync(fixture, 'utf8').replace(/\r?\n/g, '\r\n');
@@ -132,6 +133,58 @@ function tellendeOpeningsscan(source: IfcSource) {
   });
   assert.ok(scanned);
   return { scan: scanned, hits: () => hits };
+}
+
+{
+  const rawModel = new TextEncoder().encode(model);
+  const port = new InProcessWorker();
+  const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => port });
+  try {
+    const { store } = createAppStoreContext({ ifcSaveCompute: worker.compute, scanIfcForSave: worker.scanIfcForSave });
+    store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
+    await store.getState().openOpenedFile({ name: 'ongepland-worker.ifc', content: '', bytes: rawModel, ref: null });
+    const { activeDocumentId, ifcSource } = store.getState();
+    assert.ok(ifcSource && worker.hasOpeningScan!(ifcSource.bytes));
+    assert.equal(await worker.prepareRename!(activeDocumentId, ifcSource), false);
+    const preparations = () => (port.requests as IfcSaveWorkerRequest[])
+      .flatMap(request => 'prepareRename' in request ? [request.prepareRename] : []);
+    assert.equal(preparations().length, 1, 'een ongepland model maakt geen bewaakte openingsplanning');
+    const [opening] = preparations();
+    assert.ok(opening.onlyWritten && opening.opening !== undefined);
+    const kept = port.mirrors.get(activeDocumentId)?.mergeSourceScan;
+    assert.ok(kept && kept.sha256 === ifcSource.sha256);
+    assert.equal(port.mirrors.opened, undefined);
+    const state = store.getState();
+    state.applyProjectEdit({
+      ...input, project: { ...input.project, id: state.project.id, calendarId: state.calendar.id },
+      ifcGlobalIds: state.ifcGlobalIds ?? undefined, calendar: { ...input.calendar, id: state.calendar.id },
+      timeModel: MINUTE_MODEL_TIME_MODEL,
+    });
+    const { response } = await handleIfcSaveRequest({ id: 804, job: { kind: 'merge', document: activeDocumentId,
+      source: ifcSource, input: buildWriteIFCInput(store.getState(), 'merge'), checkRename: true } }, port.mirrors);
+    assert.ok('result' in response && response.result.kind === 'merge');
+    const written = response.result.prepared.bytes;
+    assert(carriesPlanningStamp(written), 'de eerste eigen planning bewaart de WBS-keuze en krijgt een stempel');
+    await store.getState().openOpenedFile({ name: 'ongepland-heropend.ifc', content: '', bytes: written, ref: null });
+    const reopened = store.getState();
+    assert.equal(reopened.tasks.length, input.tasks.length);
+    assert.ok(await worker.prepareRename!(reopened.activeDocumentId, reopened.ifcSource!));
+    assert.ok(port.mirrors.get(reopened.activeDocumentId)?.rename?.index.taskStructure);
+    assert.deepEqual(preparations().map(preparation => preparation.onlyWritten), [true, true]);
+    const task = reopened.tasks[0];
+    reopened.updateTask(task.id, { name: 'Volgende bewerking' });
+    const next = buildWriteIFCInput(store.getState(), 'merge');
+    const source = reopened.ifcSource!;
+    const key = { document: reopened.activeDocumentId, sha256: source.sha256, schemaName: source.schemaName };
+    const intent = taskSaveIntent(source.opened!, next);
+    assert.ok(intent?.kind === 'rename');
+    const rename = (await handleIfcSaveRequest({ id: 805, rename: { ...key, edit: intent.edit } }, port.mirrors)).response;
+    const proven = 'result' in rename ? rename
+      : (await handleIfcSaveRequest({ id: 806, planning: { ...key, input: next } }, port.mirrors)).response;
+    assert.ok('result' in proven, 'de volgende bewerking verlaat de bewaakte writer');
+  } finally {
+    worker.dispose();
+  }
 }
 
 const proofLine = /\/\*OPS-PLANNING-PROOF ([A-Za-z0-9._-]+) ([0-9a-f]{64})( [0-9a-f ]+)\*\/\r\n(?=END-ISO-10303-21;)/;

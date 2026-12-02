@@ -412,6 +412,8 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
 
   const prepareRename: NonNullable<IfcSaveWorker['prepareRename']> = (document, source) => {
     if (disposed || queue.isBusy()) return Promise.resolve(false);
+    const modelWithoutPlanning = source.buildingModel && source.opened?.tasks.length === 0 && !source.classes.includes(1);
+    if (modelWithoutPlanning && !hasOpeningScan(source.bytes)) return Promise.resolve(false);
     const pending: NonNullable<typeof preparingRename> = { document, source };
     preparingRename = pending;
     return queue.run(async () => {
@@ -431,13 +433,13 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
           const prepare = { document, source: metadata, opening: opening.id };
           if (source.buildingModel) {
             ready = await t.ask({ prepareRename: { ...prepare, onlyWritten: true } }, answer, sizes);
-            if (ready === false && !pending.saveWaiting) {
+            if (ready === false && !modelWithoutPlanning && !pending.saveWaiting) {
               pending.full = true;
               ready = await t.ask({ prepareRename: { ...prepare, onlyGuarded: true } }, answer, sizes);
             }
           } else ready = await t.ask({ prepareRename: prepare }, answer, sizes);
         }
-        if (ready === MIRROR_MISSING && !pending.saveWaiting) {
+        if (ready === MIRROR_MISSING && !modelWithoutPlanning && !pending.saveWaiting) {
           if (source.buildingModel) pending.full = true;
           ready = await t.ask({ prepareRename: { document, source } }, answer, sizes);
         }

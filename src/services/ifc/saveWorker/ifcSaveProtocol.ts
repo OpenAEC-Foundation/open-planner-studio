@@ -374,8 +374,10 @@ export async function handleIfcSaveRequest(
           mergeSourceScan: { bytes, sha256, index, classification } });
       }
       const input = kept ? { ...source, bytes: kept.bytes } : source as IfcSource;
-      const renameReady = await prepareRenameSource(mirrors, document, input, kept, request.prepareRename).catch(() => false);
-      if (kept && (!onlyWritten || renameReady) && mirrors.opened === kept) mirrors.opened = undefined;
+      const modelWithoutPlanning = input.buildingModel && input.opened?.tasks.length === 0
+        && (kept ? kept.classification.counts.P === 0 : !input.classes.includes(1));
+      const renameReady = !modelWithoutPlanning && await prepareRenameSource(mirrors, document, input, kept, request.prepareRename).catch(() => false);
+      if (kept && (!onlyWritten || renameReady || modelWithoutPlanning) && mirrors.opened === kept) mirrors.opened = undefined;
       return { response: { id: request.id, renameReady }, transfer: [] };
     }
     if ('rename' in request) {
