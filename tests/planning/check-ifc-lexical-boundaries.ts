@@ -13,6 +13,7 @@ import { pieceRefs, renumberedPiece } from '@/services/ifc/foreign/foreignRefere
 import { skipStepComment, skipStepQuotedOrComment, stripStepComments } from '@/services/ifc/stepLexical';
 import { oudeKop } from './ifcOudeKop';
 import { scanTargetBytes, scanTargetSource } from '@/services/ifc/foreign/targetModelScan';
+import { scanForeignTargetBytes } from '@/services/ifc/foreign/targetForeignScan';
 import { checkVoltooid } from './checkKit';
 
 // Het vaste voorbeeld is een volledig IFC-bestand. Alleen de onderzochte naam/commentaar verandert.
@@ -81,6 +82,37 @@ for (const [raw, expected] of [
   });
   await check(`shiftliteral ${raw}: doelcontrole`, () => assert.equal(scanTargetBytes(enc.encode(input)), 'no-model'));
 }
+const mixedLegacy = readFileSync('tests/fixtures/ifc-foreign/oud-eigen-0.1-plus-model.ifc', 'utf8');
+const competing = "'Path C:\\S\\''/* title suffix' /* trailing comment */";
+const withMixedQuotes = mixedLegacy.replace("'Set up site',$,$,'1.1'", competing + ",$,$,'1.1'")
+  .replace("'Wand B',$,$,#472", competing + ',$,$,#472');
+await check('gemengde STEP-bron kiest per entiteit de quotegrenzen van haar maker', async () => {
+  const bytes = enc.encode(withMixedQuotes);
+  const index = scanStep(bytes);
+  const task = index.chunkOf('42');
+  const wall = index.chunkOf('490');
+  const legacyTitle = "Path C:\\S\\'/* title suffix";
+  assert.equal(index.entityLiteralQuotes(task), true);
+  assert.equal(index.tokenText(task, index.argTokens(task)?.[2]), legacyTitle);
+  assert.equal(index.entityLiteralQuotes(wall), false);
+  assert.equal(index.tokenText(wall, index.argTokens(wall)?.[2]), 'Path C:§');
+  const opened = await readIfcBytes(bytes, {}, { createWorker: () => null });
+  assert.equal(opened.tasks.find(t => opened.ifcSource?.stepIds['task:' + t.id] === 42)?.name, legacyTitle);
+});
+await check('onbekende maker kiest geen van twee geldige quotegrenzen', async () => {
+  const text = insert("#99999=IFCAPPLICATION($,'0.1','Open Planner Studio','OPS');")
+    .replace(/(=IFCTASK\('[^']+',)#\d+(,'CPT soundings & soil investigation')/, '$1$$$2')
+    .replace("'" + original + "'", competing);
+  const bytes = enc.encode(text);
+  assert.throws(() => scanStep(bytes), (error: unknown) =>
+    (error as { reason?: unknown }).reason === 'onduidelijke-tekstgrenzen');
+  assert.throws(() => readIFC(text), (error: unknown) =>
+    (error as { reason?: unknown }).reason === 'onduidelijke-tekstgrenzen');
+  await assert.rejects(() => readIfcBytes(bytes, {}, { createWorker: () => null }),
+    (error: unknown) => error instanceof IfcForeignOpenError
+      && error.fallback.kind === 'scanner' && error.fallback.reason === 'onduidelijke-tekstgrenzen');
+  assert.equal(scanForeignTargetBytes(bytes), 'unreadable');
+});
 await check('shiftapostrof en komma blijven in één argument', () => {
   assert.deepEqual(splitStepArgs("'a\\S\\',b',42"), ["'a\\S\\',b'", '42']);
 });

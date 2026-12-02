@@ -14,7 +14,7 @@ export function scanForeignStep(bytes: Uint8Array): StepIndex {
   try {
     return scanStep(bytes);
   } catch (error) {
-    if (!(error instanceof StepScanError)) throw error;
+    if (!(error instanceof StepScanError) || error.reason === 'onduidelijke-tekstgrenzen') throw error;
     const safe = oldHeaderForScan(bytes);
     if (!safe) throw error;
     return scanStep(safe);

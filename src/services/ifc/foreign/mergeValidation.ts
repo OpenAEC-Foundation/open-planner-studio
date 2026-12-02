@@ -131,7 +131,7 @@ function changeListProblems(source: StepIndex, sourceClasses: Classification, so
   const problems: string[] = [];
   const removed = new Set(gone);
   const valueOf = (ix: StepIndex, b: Uint8Array, chunk: number) =>
-    chunk < 0 ? undefined : entityValue(b, ix.entityStart(chunk), ix.end(chunk), ix.literalQuotes);
+    chunk < 0 ? undefined : entityValue(b, ix.entityStart(chunk), ix.end(chunk), ix.entityLiteralQuotes(chunk));
   const pending = [...listed].filter(([, change]) => change.kind === 'vervallen')
     .map(([chunk, change]) => ({ id: change.id, value: valueOf(source, sourceBytes, chunk) }));
   const watchers = new Map<number, { readonly id: number; readonly list?: { left: number } }[]>();

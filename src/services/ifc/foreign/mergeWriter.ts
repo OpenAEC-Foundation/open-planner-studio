@@ -40,7 +40,6 @@
  */
 import { ifcGuid, ifcObjectSeed, writeIFCWithChoices, writeIfcMergeLines, type SourceTaskTime, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
 import { ACTIVITY_CODE_ID_SUFFIX, OPS_APP_VERSION, PSET, ifcStr } from '../ifcPsets';
-import { stepStringEnd } from '../stepLexical';
 import { decodeStepText } from '../stepText';
 import { workCalendarSlots } from '../ifcWorkControlSlots';
 import { relationRoles, slotTableNamed, slotTableOf } from '../ifcSlotTables';
@@ -187,14 +186,14 @@ function dropReleased(lines: readonly OwnLine[], byId: ReadonlyMap<number, OwnLi
   reserved: ReadonlySet<number>): void {
   if (released.length === 0) return;
   const referrers = new Map<number, number>();
-  for (const line of lines) if (!line.drop) for (const id of refsInText(line.text)) referrers.set(id, (referrers.get(id) ?? 0) + 1);
+  for (const line of lines) if (!line.drop) for (const id of refsInLine(line)) referrers.set(id, (referrers.get(id) ?? 0) + 1);
   const stack = [...released];
   while (stack.length > 0) {
     const id = stack.pop()!;
     const line = byId.get(id);
     if (!line || line.drop || reserved.has(id) || (referrers.get(id) ?? 0) > 0) continue;
     line.drop = true;
-    for (const target of refsInText(line.text)) {
+    for (const target of refsInLine(line)) {
       referrers.set(target, (referrers.get(target) ?? 1) - 1);
       stack.push(target);
     }
@@ -239,7 +238,7 @@ function ruleChangesOnly(changes: readonly ForeignChange[], rule: ForeignRuleOut
     if (!dropped && !rule.trimmed.has(change.id)) return [];
     const chunk = index.chunkOf(String(change.id));
     let oldBytes: Uint8Array;
-    try { oldBytes = withoutReferences(bytes, index.start(chunk), index.entityStart(chunk), index.end(chunk), away, index.literalQuotes); } catch { return []; }
+    try { oldBytes = withoutReferences(bytes, index.start(chunk), index.entityStart(chunk), index.end(chunk), away, index.entityLiteralQuotes(chunk)); } catch { return []; }
     return [dropped || change.kind === 'vervallen' ? { kind: 'vervallen', id: change.id, oldBytes } : { ...change, oldBytes }];
   });
 }
@@ -568,21 +567,23 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     for (const [key, id] of written.idMap) if (key.startsWith('_baseline_ws_') && reserved.has(id)) keptHeads.add(id);
 
     const raw = new Map<number, WrittenPiece>();
-    const chosen: Pick<SlotEdit, 'id' | 'arg' | 'token'>[] = [];
+    const chosen: (Pick<SlotEdit, 'id' | 'arg' | 'token'> & { readonly literalQuotes: boolean })[] = [];
     const released: number[] = [];
     const carried = (id: number) => isP(index.chunkOf(String(id)));
-    const fromSource = (line: OwnLine, piece: SourcePieceSlots, prior: readonly string[] | undefined, object: string | undefined)
+    const fromSource = (line: OwnLine, sourceChunk: number, piece: SourcePieceSlots, prior: readonly string[] | undefined,
+      object: string | undefined)
       : readonly string[] | undefined => {
       const table = slotTableOf(line.type, line.args);
       if (!table || table.naam !== piece.table || line.args.length !== table.slots.length) return undefined;
       if (before && prior?.length !== line.args.length) return undefined;
       const writtenArgs = line.args, type = line.type;
       line.type = sourceEntity(table, piece, line.type);
+      const literalQuotes = index.entityLiteralQuotes(sourceChunk);
       setArgs(line, sourceSlotArgs(table, piece, writtenArgs, prior,
-        k => (object === undefined ? false : slotFieldChanged(type, k, object, changed, input, formPlan.sourceDayLagIds) || (slotHasFields(type, k) ? false : undefined)), carried));
+        k => (object === undefined ? false : slotFieldChanged(type, k, object, changed, input, formPlan.sourceDayLagIds) || (slotHasFields(type, k) ? false : undefined)), carried), literalQuotes);
       line.args.forEach((token, arg) => {
         if (token === writtenArgs[arg]) return;
-        chosen.push({ id: line.id, arg, token });
+        chosen.push({ id: line.id, arg, token, literalQuotes });
         if (keepsTarget(table, arg, token, carried)) released.push(...refsOutsideText(writtenArgs[arg]));
       });
       return writtenArgs;
@@ -595,10 +596,12 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       const ownedRef = owner && piece.owned ? refOf(line.args[slotTableNamed(piece.table)!.slots.findIndex(slot => slot.key === owner.slot)]) : -1;
       const d = bySource.get(line.id);
       const object = !before ? undefined : d ? `${d.kind}:${d.id}` : '';
-      const args = fromSource(line, piece, prior?.args, object);
+      const args = fromSource(line, index.chunkOf(String(line.id)), piece, prior?.args, object);
       if (!args) continue;
       const ownedLine = byId.get(ownedRef);
-      const owned = ownedLine && !ownedLine.drop ? fromSource(ownedLine, piece.owned!, prior?.owned, object) : undefined;
+      const ownedChunk = owner ? index.chunkOf(String(refOf(piece.slots.get(owner.slot)))) : -1;
+      const owned = ownedLine && !ownedLine.drop
+        ? fromSource(ownedLine, ownedChunk, piece.owned!, prior?.owned, object) : undefined;
       if (!before) raw.set(line.id, { args, ...(owned ? { owned } : {}) });
     }
     dropReleased(lines, byId, released, reserved);
@@ -773,11 +776,14 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
           const piece = slots.get(sid(r))!;
           const table = slotTableNamed(piece.table);
           if (!table || taken[i].length === 0) return;
-          const writtenArgs = own[0]?.args.length === table.slots.length ? [...own[0].args] : table.slots.map(slot => piece.slots.get(slot.key) ?? '$');
+          const hasWrittenArgs = own[0]?.args.length === table.slots.length;
+          const writtenArgs = hasWrittenArgs ? [...own[0].args] : table.slots.map(slot => piece.slots.get(slot.key) ?? '$');
           writtenArgs[roles.relating] = `#${relatingOut}`;
           writtenArgs[roles.related] = formatRefs(taken[i]);
-          const line: OwnLine = { id: nextId(), type: sourceEntity(table, piece, type), args: [], text: '', drop: false };
-          setArgs(line, sourceSlotArgs(table, piece, writtenArgs));
+          const literalQuoteArgs = hasWrittenArgs && own[0].literalQuoteArgs ? new Set(own[0].literalQuoteArgs) : undefined;
+          const line: OwnLine = { id: nextId(), type: sourceEntity(table, piece, type), args: hasWrittenArgs ? writtenArgs : [], text: '', drop: false, literalQuoteArgs };
+          for (const arg of [roles.relating, roles.related]) literalQuoteArgs?.delete(arg);
+          setArgs(line, sourceSlotArgs(table, piece, writtenArgs), index.entityLiteralQuotes(r));
           byId.set(line.id, line);
           const anchor = own[0];
           const list = inserted.get(anchor);
@@ -1029,19 +1035,22 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   const restored = restoredOwnSlots(linesView(lines.filter(l => !l.drop), id => { const c = index.chunkOf(String(id)); return c >= 0 ? index.type(c) : undefined; }), edits, chosen);
   const preview = renderedRestorations(returning, seed => writerIds[seed], firstFreeId(lines.map(l => l.id)), sourceView);
   const readEdits = withInPlace(index, pieceEdits, preview.inPlace);
-  const read = (block: readonly string[]) => readPlanning(source, index, cls, scan, block, taskIds, readEdits, preview.appended);
+  const readBlock = () => lines.filter(line => !line.drop).map(line => ({
+    id: line.id, text: line.text, literalQuotes: (line.literalQuoteArgs?.size ?? 0) > 0,
+  }));
+  const read = (block: ReturnType<typeof readBlock>) => readPlanning(source, index, cls, scan, block, taskIds, readEdits, preview.appended);
   if (cases.length === 0 && edits.length > 0) {
-    const plain = lines.filter(l => !l.drop).map(l => l.text);
+    const plain = readBlock();
     for (const e of edits) {
       const line = byId.get(e.id)!;
       const args = [...line.args];
       args[e.arg] = e.token;
-      setArgs(line, args);
+      setArgs(line, args, index.entityLiteralQuotes(e.chunk));
     }
     // Herlezen (§4.5: "het token geeft in de codering van de uitvoer dezelfde waarde"): een bronwaarde mag de planning niet
     // veranderen. Leest de lezer de uitvoer met (b) anders dan zonder (b), dan weigert de merge: de waarde hangt dan af van
     // een ander veld dat wel veranderde (bijvoorbeeld een status die bij een andere voortgang iets anders betekent).
-    const changed = changedScopes(orphanRowsWithoutId(await read(lines.filter(l => !l.drop).map(l => l.text))) as unknown as WriteIFCInput,
+    const changed = changedScopes(orphanRowsWithoutId(await read(readBlock())) as unknown as WriteIFCInput,
       orphanRowsWithoutId(await read(plain)));
     if (changed.any) {
       const shown = edits.slice(0, 3).map(e => `${label(e.chunk)} argument ${e.arg}`).join(', ');
@@ -1053,7 +1062,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   // De herleestoets van de vorm van de bron (#886): wat de omzetting bij openen maakte, moet na herlezen en
   // dezelfde omzetting weer geven wat de planner zag.
   if (cases.length === 0 && form.checked.length > 0) {
-    const problems = sourceFormProblems(form.checked, input, await read(lines.filter(l => !l.drop).map(l => l.text)));
+    const problems = sourceFormProblems(form.checked, input, await read(readBlock()));
     if (problems.length > 0) {
       caseAt('bronvorm-leest-anders', -1, `${problems.length} veld(en) in de vorm van de bron lezen na openen anders: ${problems.slice(0, 3).join('; ')}`);
     }
@@ -1078,7 +1087,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   };
   for (const line of lines) {
     if (line.drop) continue;
-    for (const target of refsInText(line.text)) {
+    for (const target of refsInLine(line)) {
       if (!present(target)) throw new MergeNeedsPhase2Error([{ kind: 'uitvoer-controle', detail: `#${line.id} wijst naar #${target}, dat niet in de uitvoer staat` }]);
     }
   }
@@ -1107,7 +1116,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     const unmapped = new Set(restored.slots.filter(s => !remap.has(s.id)).map(s => s.group));
     const renumbered = new Map(candidate.map(line => [line.id, line]));
     for (const e of chosen) {
-      if (refsOutsideText(e.token).length === 0) continue;
+      if (refsOutsideText(e.token, e.literalQuotes).length === 0) continue;
       const line = renumbered.get(remap.get(e.id) ?? -1);
       if (line?.args[e.arg]?.trim() === e.token.trim()) continue;
       throw new MergeNeedsPhase2Error([{ kind: 'uitvoer-controle', detail: `#${line?.id ?? e.id} argument ${e.arg} draagt na het hernummeren niet meer de bronwaarde ${e.token.trim()}` }]);
@@ -1137,7 +1146,8 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     const seedOfOutput = new Map(Object.entries(stepIds).map(([seed, id]) => [id, seed]));
     const lineByGuid = new Map(outLines.map(l => [`${l.type}|${l.args[0]?.trim()}`, l]));
     const detached = detachedAfterWrite({
-      previous: source.detached, restorable: returning, placed: back.placed, literalQuotes: index.literalQuotes,
+      previous: source.detached, restorable: returning, placed: back.placed,
+      literalQuotesOf: id => index.entityLiteralQuotes(index.chunkOf(String(id))),
       changes: ruleChangesOnly(changes, rule, built.leaving, built.readAsOwnMembers, index, source.bytes),
       objectOf: id => { const d = bySource.get(id); return d && isP(index.chunkOf(String(id))) ? `${d.kind}:${d.id}` : undefined; },
       gone: goneObjects(source, gone, bySource), present: seed => stepIds[seed] !== undefined,
@@ -1514,28 +1524,8 @@ function unchangedPlanningNumberProblem(input: WriteIFCInput, opened: WriteIFCIn
   return first(opened, input, wanted, shown, 'planning');
 }
 
-/** De `#id`-verwijzingen in een regel van de writer, buiten strings (een sleutel als `'3LKE…#0'` telt niet). */
-function refsInText(text: string): number[] {
-  const out: number[] = [];
-  const QUOTE = 39, HASH = 35;
-  let i = text.indexOf('=') + 1;
-  while (i < text.length) {
-    const c = text.charCodeAt(i);
-    if (c === QUOTE) {
-      const close = stepStringEnd(text, i);
-      i = close < 0 ? text.length : close + 1;
-      continue;
-    }
-    if (c === HASH) {
-      let j = i + 1;
-      while (j < text.length && text.charCodeAt(j) >= 48 && text.charCodeAt(j) <= 57) j++;
-      if (j > i + 1) out.push(Number(text.slice(i + 1, j)));
-      i = j;
-      continue;
-    }
-    i++;
-  }
-  return out;
+function* refsInLine(line: OwnLine): Generator<number> {
+  for (const [i, arg] of line.args.entries()) yield* refsOutsideText(arg, line.literalQuoteArgs?.has(i));
 }
 
 
@@ -1628,14 +1618,23 @@ function assertSameSource(index: StepIndex, cls: Classification, source: IfcSour
  * en dezelfde leesopties als de bytes-route. De regels van de writer zijn nooit letterlijk gecodeerd.
  */
 function readPlanning(source: IfcSource, index: StepIndex, cls: Classification, scan: ForeignScanResult,
-  block: readonly string[], taskIds: readonly number[], edits: ReadonlyMap<number, Uint8Array | null>, appended: readonly Uint8Array[] = []) {
+  block: readonly { id: number; text: string; literalQuotes: boolean }[], taskIds: readonly number[], edits: ReadonlyMap<number, Uint8Array | null>, appended: readonly Uint8Array[] = []) {
   const alsoRead = new Set(scan.mixedPsetChunks);
   const skip = (i: number) => cls.classes[i] === 4 && i !== scan.projectContext && !alsoRead.has(i);
-  const bytes = concatParts(assemble(source, index, cls, block, skip, edits, new Map(), appended));
+  const bytes = concatParts(assemble(source, index, cls, block.map(line => line.text), skip, edits, new Map(), appended));
   const literalStepIds = new Set<string>();
-  for (let i = 0; i < scan.literal.length; i++) if (scan.literal[i] === 1 && cls.classes[i] !== 1) literalStepIds.add(String(scan.chunkIds[i]));
+  const literalStepQuoteOverrides = new Set<string>();
+  for (let i = 0; i < scan.literal.length; i++) {
+    if (cls.classes[i] === 1 || !index.isEntity(i)) continue;
+    const id = String(scan.chunkIds[i]);
+    if (scan.literal[i] === 1) literalStepIds.add(id);
+    if (index.entityLiteralQuotes(i) !== scan.literalQuotes) literalStepQuoteOverrides.add(id);
+  }
+  for (const line of block) {
+    if (line.literalQuotes !== scan.literalQuotes) literalStepQuoteOverrides.add(String(line.id));
+  }
   return readIFCWithXerReconstruction(new TextDecoder('utf-8').decode(bytes), {}, {
-    literalStepIds, literalStepQuotes: scan.literalQuotes,
+    literalStepIds, literalStepQuotes: scan.literalQuotes, literalStepQuoteOverrides,
     planningTaskStepIds: new Set(taskIds.map(String)), projectDataInSettings: scan.projectNotP,
   });
 }

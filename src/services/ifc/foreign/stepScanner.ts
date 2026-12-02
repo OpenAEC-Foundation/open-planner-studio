@@ -105,6 +105,8 @@ export class StepIndex {
   readonly #inSource: Int32Array;
   readonly #inArg: Int32Array;
   readonly #utf8 = new TextDecoder('utf-8');
+  readonly #entityQuoteModes: ReadonlyMap<number, boolean>;
+  readonly #confirmedDialects?: ReadonlyMap<number, boolean>;
   #planningArgs?: { classes: Uint8Array; tokens: (string[] | null | undefined)[] };
   #literalCache: Int8Array | undefined;
   #fileCoding: { hasApplication: boolean; legacyLiteral: boolean } | undefined;
@@ -122,6 +124,8 @@ export class StepIndex {
     outOff: Int32Array; outTarget: Int32Array; outArg: Int32Array;
     inOff: Int32Array; inSource: Int32Array; inArg: Int32Array;
     lineEnding: '\r\n' | '\n'; danglingRefCount: number; literalQuotes: boolean;
+    entityQuoteModes?: ReadonlyMap<number, boolean>;
+    confirmedDialects?: ReadonlyMap<number, boolean>;
   }) {
     this.#bytes = parts.bytes;
     this.#kind = parts.kind;
@@ -145,6 +149,8 @@ export class StepIndex {
     this.lineEnding = parts.lineEnding;
     this.danglingRefCount = parts.danglingRefCount;
     this.literalQuotes = parts.literalQuotes;
+    this.#entityQuoteModes = parts.entityQuoteModes ?? new Map();
+    this.#confirmedDialects = parts.confirmedDialects;
   }
 
   kind(i: number): ChunkKind { return KIND_NAMES[this.#kind[i]]; }
@@ -152,6 +158,7 @@ export class StepIndex {
   start(i: number): number { return this.#start[i]; }
   end(i: number): number { return this.#end[i]; }
   entityStart(i: number): number { return this.#entStart[i]; }
+  entityLiteralQuotes(i: number): boolean { return this.#entityQuoteModes.get(this.#entStart[i]) ?? this.literalQuotes; }
   type(i: number): string { return this.#typeNames[this.#typeCode[i]]; }
   id(i: number): string {
     const n = this.#idNum[i];
@@ -255,7 +262,7 @@ export class StepIndex {
     const list = (this.#rawArgs(i)?.[pos] ?? '').trim();
     if (!list.startsWith('(')) return [];
     const out: string[] = [];
-    for (const item of splitStepArgs(list.slice(1, -1), this.literalQuotes)) {
+    for (const item of splitStepArgs(list.slice(1, -1), this.entityLiteralQuotes(i))) {
       const m = /^IFC\w+\s*\(\s*('[\s\S]*')\s*\)$/i.exec(item);
       if (m) out.push(this.#text(i, m[1]));
     }
@@ -286,12 +293,13 @@ export class StepIndex {
     const b = this.#bytes;
     const p = openParenOf(b, this.#entStart[i]);
     const argsStart = p + 1;
+    const literalQuotes = this.entityLiteralQuotes(i);
     let depth = 0;
     let argsEnd = -1;
     for (let k = p; k < this.#end[i];) {
       const c = b[k];
       if (c === CH_QUOTE || c === CH_SLASH) {
-        const skip = skipQuotedOrComment(b, k, this.literalQuotes);
+        const skip = skipQuotedOrComment(b, k, literalQuotes);
         if (skip >= 0) { k = skip; continue; }
       }
       if (c === CH_LPAREN) depth++;
@@ -299,7 +307,7 @@ export class StepIndex {
       k++;
     }
     if (argsEnd < 0) return undefined;
-    return splitStepArgs(stripComments(this.#utf8.decode(b.subarray(argsStart, argsEnd)), this.literalQuotes), this.literalQuotes);
+    return splitStepArgs(stripComments(this.#utf8.decode(b.subarray(argsStart, argsEnd)), literalQuotes), literalQuotes);
   }
 
   #rawArg0(i: number): string {
@@ -307,17 +315,19 @@ export class StepIndex {
     const b = this.#bytes;
     const p = skipBlank(b, openParenOf(b, this.#entStart[i]) + 1);
     if (b[p] !== CH_QUOTE) return '';
-    const end = skipQuotedOrComment(b, p, this.literalQuotes);
+    const end = skipQuotedOrComment(b, p, this.entityLiteralQuotes(i));
     let s = '';
     for (let k = p; k < end; k++) s += String.fromCharCode(b[k]);
     return s;
   }
 
   #text(i: number, token: string | undefined): string {
-    return stepText(token, this.#literal(i), this.literalQuotes);
+    return stepText(token, this.#literal(i), this.entityLiteralQuotes(i));
   }
 
   #literal(i: number): boolean {
+    const confirmed = this.#confirmedDialects?.get(this.entityStart(i));
+    if (confirmed !== undefined) return confirmed;
     const file = this.#fileCodingInfo();
     if (!file.hasApplication) return file.legacyLiteral;
     if (!this.#literalCache) this.#literalCache = new Int8Array(this.count).fill(-1);
@@ -345,14 +355,58 @@ export class StepIndex {
     return undefined;
   }
 
-  #isLiteralOwnerHistory(oh: number): boolean {
-    const app = this.refAt(oh, 1);
-    if (app < 0 || this.type(app) !== 'IFCAPPLICATION') return false;
+  #applicationDialect(app: number): boolean | undefined {
+    if (app < 0 || this.type(app) !== 'IFCAPPLICATION') return undefined;
     const args = this.#rawArgs(app);
-    if (!args) return false;
-    const id = (args[3] ?? '').trim();
-    const version = (args[1] ?? '').trim();
-    return id === "'OPS'" && version === "'0.1'";
+    if (!args?.[3]?.startsWith("'") || !args[1]?.startsWith("'")) return undefined;
+    return args[3] === "'OPS'" && args[1] === "'0.1'";
+  }
+
+  #isLiteralOwnerHistory(oh: number): boolean {
+    return this.#applicationDialect(this.refAt(oh, 1)) === true;
+  }
+
+  authoringDialect(i: number, fileDialect: boolean | undefined): boolean | undefined {
+    let owned: boolean | undefined;
+    const seen = new Set<number>();
+    const visit = (chunk: number, depth: number): boolean => {
+      if (seen.has(chunk)) return true;
+      seen.add(chunk);
+      const type = this.type(chunk);
+      const oh = this.#ownerHistoryOf(chunk);
+      if (type === 'IFCAPPLICATION' || type === 'IFCOWNERHISTORY' || oh !== undefined
+        || /^'[A-Za-z0-9_$]{22}'$/.test(this.#rawArg0(chunk))) {
+        const ownerToken = oh !== undefined && oh >= 0 ? this.#rawArgs(chunk)?.[1] : undefined;
+        const owner = type === 'IFCOWNERHISTORY' ? chunk
+          : ownerToken?.startsWith('#') && this.chunkOf(ownerToken.slice(1)) === oh ? oh : undefined;
+        const appToken = owner === undefined ? undefined : this.#rawArgs(owner)?.[1];
+        const dialect = type === 'IFCAPPLICATION' ? this.#applicationDialect(chunk)
+          : appToken?.startsWith('#') ? this.#applicationDialect(this.chunkOf(appToken.slice(1))) : undefined;
+        if (dialect === undefined) return true;
+        if (owned !== undefined && owned !== dialect) return false;
+        owned = dialect;
+        return true;
+      }
+      if (depth === 3) return true;
+      for (let k = this.#inOff[chunk]; k < this.#inOff[chunk + 1]; k++) {
+        if (!visit(this.#inSource[k], depth + 1)) return false;
+      }
+      return true;
+    };
+    return visit(i, 0) ? owned ?? fileDialect : undefined;
+  }
+
+  fileDialect(): boolean | undefined {
+    let dialect: boolean | undefined;
+    let hasApplication = false;
+    for (let i = 0; i < this.count; i++) {
+      if (this.type(i) !== 'IFCAPPLICATION') continue;
+      hasApplication = true;
+      const next = this.#applicationDialect(i);
+      if (next === undefined || (dialect !== undefined && dialect !== next)) return undefined;
+      dialect = next;
+    }
+    return hasApplication ? dialect : this.#fileCodingInfo().legacyLiteral || undefined;
   }
 
   #fileCodingInfo(): { hasApplication: boolean; legacyLiteral: boolean } {
@@ -373,7 +427,7 @@ export const STEP_INDEX_FIELDS: ReadonlySet<string> = new Set([
   'kind', 'isEntity', 'start', 'end', 'entityStart', 'type', 'id', 'idLabel', 'chunkOf',
   'outStart', 'outEnd', 'outTarget', 'outArg', 'inStart', 'inEnd', 'inSource', 'inArg', 'refsAt', 'refAt',
   'argCount', 'globalId', 'name', 'templateType', 'workControl', 'propertyText', 'enumValues', 'application', 'cachePlanningArgs',
-  'literalText', 'literalQuotes',
+  'literalText', 'literalQuotes', 'entityLiteralQuotes', 'authoringDialect', 'fileDialect',
   'argTokens', 'tokenText',
 ]);
 
@@ -460,6 +514,7 @@ export type StepScanReason =
   | 'geen-einde'
   | 'tekst-zonder-einde'
   | 'commentaar-zonder-einde'
+  | 'onduidelijke-tekstgrenzen'
   | 'statement-zonder-puntkomma'
   | 'sectievolgorde'
   | 'onbekend-statement'
@@ -515,41 +570,87 @@ const S_TUSSEN = 3;
 const S_DATA = 4;
 const S_EINDE = 5;
 
-function hasShiftApostrophe(bytes: Uint8Array): boolean {
+function shiftApostrophes(bytes: Uint8Array): number[] {
+  const positions: number[] = [];
   for (let at = bytes.indexOf(0x5c); at >= 0; at = bytes.indexOf(0x5c, at + 1)) {
-    if (bytes[at + 1] === 0x53 && bytes[at + 2] === 0x5c && bytes[at + 3] === CH_QUOTE) return true;
+    if (bytes[at + 1] === 0x53 && bytes[at + 2] === 0x5c && bytes[at + 3] === CH_QUOTE) positions.push(at);
   }
-  return false;
+  return positions;
 }
 
-function isLegacyFile(index: StepIndex): boolean {
-  let legacy = false;
-  let opsPset = -1;
-  for (let i = 0; i < index.count; i++) {
-    if (index.type(i) === 'IFCAPPLICATION') {
-      const app = index.application(i);
-      if (app?.identifier !== 'OPS' || app.version !== '0.1') return false;
-      legacy = true;
-    } else if (opsPset < 0 && index.type(i) === 'IFCPROPERTYSET' && index.name(i)?.startsWith('OPS_')) {
-      opsPset = i;
-    }
+function firstShiftAtOrAfter(positions: readonly number[], at: number): number {
+  let low = 0;
+  let high = positions.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (positions[mid] < at) low = mid + 1;
+    else high = mid;
   }
-  return legacy || opsPset >= 0;
+  return low;
+}
+
+interface QuoteCandidates {
+  readonly shifts: readonly number[];
+  readonly resolved?: ReadonlyMap<number, boolean>;
+  readonly ambiguous: Set<number>;
+}
+
+function resolveEntityQuotes(index: StepIndex, candidates: QuoteCandidates, fileDialect: boolean | undefined): Map<number, boolean> {
+  const resolved = new Map<number, boolean>();
+  for (let chunk = 0; chunk < index.count; chunk++) {
+    const at = index.entityStart(chunk);
+    if (!candidates.ambiguous.has(at)) continue;
+    const dialect = index.authoringDialect(chunk, fileDialect);
+    if (dialect === undefined) {
+      throw new StepScanError('onduidelijke-tekstgrenzen', 'De tekstgrenzen van een IFC-entiteit zijn niet eenduidig.', at);
+    }
+    resolved.set(at, dialect);
+  }
+  return resolved;
 }
 
 export function scanStep(bytes: Uint8Array): StepIndex {
-  let encoded: StepIndex;
+  const shifts = shiftApostrophes(bytes);
+  const candidates = shifts.length > 0 ? { shifts, ambiguous: new Set<number>() } : undefined;
+  let index: StepIndex;
   try {
-    encoded = scanStepWithQuotes(bytes, false);
+    index = scanStepWithQuotes(bytes, false, candidates);
   } catch (error) {
     if (!(error instanceof StepScanError) || !bytes.includes(0x5c)) throw error;
-    return scanStepWithQuotes(bytes, true);
+    candidates?.ambiguous.clear();
+    index = scanStepWithQuotes(bytes, true, candidates);
   }
-  if (hasShiftApostrophe(bytes) && isLegacyFile(encoded)) return scanStepWithQuotes(bytes, true);
-  return encoded;
+  if (!candidates) return index;
+  const fileDialect = index.fileDialect();
+  const resolved = resolveEntityQuotes(index, candidates, fileDialect);
+  let rescan = false;
+  for (let chunk = 0; !rescan && chunk < index.count; chunk++) {
+    const chosen = resolved.get(index.entityStart(chunk));
+    rescan = chosen !== undefined && (chosen !== index.entityLiteralQuotes(chunk) || chosen !== index.literalText(chunk));
+  }
+  if (rescan) {
+    const finalCandidates = { shifts, ambiguous: new Set<number>(), resolved };
+    let result: StepIndex;
+    try {
+      result = scanStepWithQuotes(bytes, index.literalQuotes, finalCandidates);
+    } catch (error) {
+      if (!(error instanceof StepScanError)) throw error;
+      throw new StepScanError('onduidelijke-tekstgrenzen', 'De tekstgrenzen van een IFC-entiteit zijn niet eenduidig.', error.at);
+    }
+    const checked = resolveEntityQuotes(result, finalCandidates, result.fileDialect());
+    for (let chunk = 0; chunk < result.count; chunk++) {
+      const at = result.entityStart(chunk);
+      const chosen = checked.get(at);
+      if (chosen !== undefined && chosen !== result.entityLiteralQuotes(chunk)) {
+        throw new StepScanError('onduidelijke-tekstgrenzen', 'De tekstgrenzen van een IFC-entiteit zijn niet eenduidig.', at);
+      }
+    }
+    return result;
+  }
+  return index;
 }
 
-function scanStepWithQuotes(bytes: Uint8Array, literalQuotes: boolean): StepIndex {
+function scanStepWithQuotes(bytes: Uint8Array, literalQuotes: boolean, candidates?: QuoteCandidates): StepIndex {
   const b = bytes;
   const n = b.length;
   const estimate = Math.max(64, Math.floor(n / 60));
@@ -593,7 +694,14 @@ function scanStepWithQuotes(bytes: Uint8Array, literalQuotes: boolean): StepInde
   let lastId = -1;
   let lastType = 0;
   let lastIdTooLarge = false;
-  const readEntity = (at: number): number => {
+  let competingQuote = false;
+  let cleanQuoteSeparators = true;
+  const entityQuoteModes = new Map<number, boolean>();
+  const readEntity = (at: number, quoteMode: boolean): number => {
+    competingQuote = false;
+    cleanQuoteSeparators = true;
+    const shifts = candidates?.shifts;
+    let shift = shifts ? firstShiftAtOrAfter(shifts, at) : 0;
     pendingRefs.length = 0; pendingArgs.length = 0;
     let i = at + 1;
     let idValue = 0;
@@ -627,8 +735,19 @@ function scanStepWithQuotes(bytes: Uint8Array, literalQuotes: boolean): StepInde
     while (i < n) {
       const c = b[i];
       if (c === CH_QUOTE || c === CH_SLASH) {
-        const skip = skipQuotedOrComment(b, i, literalQuotes);
-        if (skip >= 0) { i = skip; continue; }
+        const skip = skipQuotedOrComment(b, i, quoteMode);
+        if (skip >= 0) {
+          if (c === CH_QUOTE && shifts) {
+            while (shift < shifts.length && shifts[shift] < i) shift++;
+            if (!competingQuote && shifts[shift] < skip) {
+              competingQuote = skip !== skipQuotedOrComment(b, i, !quoteMode);
+            }
+            const following = b[skipBlank(b, skip)];
+            if (following !== CH_COMMA && following !== CH_RPAREN) cleanQuoteSeparators = false;
+          }
+          i = skip;
+          continue;
+        }
       }
       if (c === CH_LPAREN) depth++;
       else if (c === CH_RPAREN) {
@@ -657,6 +776,32 @@ function scanStepWithQuotes(bytes: Uint8Array, literalQuotes: boolean): StepInde
     i = skipBlank(b, i);
     if (b[i] !== CH_SEMI) return -1;
     return i + 1;
+  };
+
+  const readEntityWithQuotes = (at: number): number => {
+    const preferred = candidates?.resolved?.get(at) ?? literalQuotes;
+    const first = readEntity(at, preferred);
+    if (!competingQuote) {
+      if (preferred !== literalQuotes) entityQuoteModes.set(at, preferred);
+      return first;
+    }
+    const firstWellFormed = first > 0 && cleanQuoteSeparators;
+    const refs = pendingRefs.slice();
+    const args = pendingArgs.slice();
+    const second = readEntity(at, !preferred);
+    const secondWellFormed = second > 0 && cleanQuoteSeparators;
+    if (firstWellFormed && secondWellFormed) candidates?.ambiguous.add(at);
+    if (second > 0 && (!firstWellFormed && (first < 0 || secondWellFormed))) {
+      const alternative = !preferred;
+      if (alternative !== literalQuotes) entityQuoteModes.set(at, alternative);
+      return second;
+    }
+    pendingRefs.length = 0;
+    pendingArgs.length = 0;
+    for (const ref of refs) pendingRefs.push(ref);
+    for (const arg of args) pendingArgs.push(arg);
+    if (preferred !== literalQuotes) entityQuoteModes.set(at, preferred);
+    return first;
   };
 
   let lastSig = -1;
@@ -702,7 +847,7 @@ function scanStepWithQuotes(bytes: Uint8Array, literalQuotes: boolean): StepInde
     statements++;
     const skimming = headIssue !== undefined || headerIssue !== undefined || sectionIssue !== undefined;
     if (!skimming && state === S_DATA && b[i] === CH_HASH) {
-      const next = readEntity(i);
+      const next = readEntityWithQuotes(i);
       if (next > 0 && lastIdTooLarge) {
         sectionIssue = new StepScanError('id-te-groot', 'Een #id is groter dan 2147483647.', st);
         i = next;
@@ -864,6 +1009,6 @@ function scanStepWithQuotes(bytes: Uint8Array, literalQuotes: boolean): StepInde
     bytes: b, kind: kindArr, start: start.done(), end: end.done(), entStart: entStartArr,
     typeCode: typeCode.done(), typeNames, idNum: idNumArr, byNum,
     outOff: outOffArr, outTarget, outArg: outArgArr, inOff, inSource, inArg,
-    lineEnding, danglingRefCount, literalQuotes,
+    lineEnding, danglingRefCount, literalQuotes, entityQuoteModes, confirmedDialects: candidates?.resolved,
   });
 }

@@ -75,9 +75,12 @@ async function currentRoute(
   bytes: Uint8Array, labels: ImportLabels, opts: IfcBytesRouteOptions, fallback: IfcBytesFallback,
   knownScan?: ForeignScanOutcome,
 ): Promise<IfcBytesRead> {
+  if (fallback.kind === 'scanner' && fallback.reason === 'onduidelijke-tekstgrenzen') throw new IfcForeignOpenError(fallback);
   const text = new TextDecoder('utf-8').decode(bytes);
+  const quoteOptions = knownScan?.ok ? readerOptions(knownScan) : undefined;
   const result = await readIFCWithXerReconstruction(text, labels, {
-    ...xerOptions(opts), literalStepQuotes: knownScan?.ok ? knownScan.literalQuotes : undefined,
+    ...xerOptions(opts), literalStepQuotes: quoteOptions?.literalStepQuotes,
+    literalStepQuoteOverrides: quoteOptions?.literalStepQuoteOverrides,
   });
   if (fallback.kind === 'schema' && fallback.schemaName === 'IFC2X3') {
     return { result: { ...result, ifcLegacySchemaLoss: true }, fallback };

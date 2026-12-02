@@ -182,7 +182,7 @@ export function foreignReferences(index: StepIndex, classes: ArrayLike<number>, 
   };
   const builder = referenceBuilder();
   for (const piece of pieces) {
-    builder.add(Number(index.id(piece)), entityReferences(bytes, index.entityStart(piece), index.end(piece), index.literalQuotes), ref => (matters(ref) ? ref : undefined));
+    builder.add(Number(index.id(piece)), entityReferences(bytes, index.entityStart(piece), index.end(piece), index.entityLiteralQuotes(piece)), ref => (matters(ref) ? ref : undefined));
   }
   return builder.done();
 }
@@ -224,7 +224,7 @@ export function foreignChangeList(outcome: ForeignRuleOutcome, index: StepIndex,
   const changes: ForeignChange[] = pieces.map(({ id, chunk }) => {
     const lost = outcome.trimmed.get(id);
     return lost
-      ? { kind: 'gewijzigd', id, oldBytes: oldBytes(chunk), newBytes: withoutReferences(bytes, index.start(chunk), index.entityStart(chunk), index.end(chunk), lost, index.literalQuotes) }
+      ? { kind: 'gewijzigd', id, oldBytes: oldBytes(chunk), newBytes: withoutReferences(bytes, index.start(chunk), index.entityStart(chunk), index.end(chunk), lost, index.entityLiteralQuotes(chunk)) }
       : { kind: 'vervallen', id, oldBytes: oldBytes(chunk) };
   });
   for (const key of outcome.droppedUnusedKeys) {

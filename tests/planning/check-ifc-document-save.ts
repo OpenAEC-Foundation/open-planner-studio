@@ -1116,6 +1116,42 @@ await check('tegenstrijdige STEP-quotegrenzen: open weigert en Ctrl+S kan de bas
   } finally { unregister(); browser.dispose(); handleFiles.delete(name); }
 });
 
+for (const [label, fixture, stepId, before, after, taskName, taskDescription] of [
+  ["oude taak in gemengd IFC", "oud-eigen-0.1-plus-model.ifc", 42, "#42=IFCTASK('zpklV9ylzzkdG54HLvKjof',#6,'Set up site',$,",
+    "#42=IFCTASK('zpklV9ylzzkdG54HLvKjof',#6,'Path C:\\S\\''/* original task title' /* trailing comment */,$,", "Path C:\\S\\'/* original task title", ""],
+  ["letterlijk pad gevolgd door een hekje in de omschrijving", "eigen-plus-model.ifc", 51, "#51=IFCTASK('2bl5huCqaJNQoiPDoJLdX4',#6,'Set up site',$,",
+    "#51=IFCTASK('2bl5huCqaJNQoiPDoJLdX4',#6,'Pad C:\\S\\','detail #987654',", "Pad C:\\S\\", "detail #987654"],
+] as const) {
+  await check(`handle Ctrl+S behoudt STEP-taakvelden bij ${label}`, async () => {
+    const source = readFileSync(join(root, 'tests/fixtures/ifc-foreign', fixture), 'utf8');
+    const updated = source.replace(before, after);
+    assert.notEqual(updated, source, 'het taakargument is gewijzigd in de fixture');
+    const input = new TextEncoder().encode(updated);
+    const { store, name, handle } = await openHandle(input), unregister = recoveryRounds(store), browser = browserDownload();
+    try {
+      const opened = store.getState(), stepIds = opened.ifcSource!.stepIds;
+      const task = opened.tasks.find(task => stepIds[`task:${task.id}`] === stepId);
+      assert(task, `taak #${stepId} is geopend`);
+      assert.equal(opened.ifcSource!.buildingModel, true);
+      const projectDescription = 'Alleen de projectomschrijving is gewijzigd';
+      opened.setProject({ description: projectDescription });
+      clearNotices(store); writableLog.length = 0;
+      assert.equal(await ctrlS(store), true, 'Ctrl+S vervangt het geopende bestand');
+      assert.deepEqual(writableLog, [`create ${name}`, `close ${name} 1`]);
+      assert.equal(browser.downloads.length, 0);
+      assert.equal(store.getState().isDirty, false);
+      const output = new Uint8Array(await (await handle.getFile()).arrayBuffer());
+      const reopened = (await openAt({ kind: 'handle', handle: handle as unknown as FileSystemFileHandle }, output)).getState();
+      const savedTask = reopened.tasks.find(candidate => candidate.id === task.id);
+      assert.deepEqual([savedTask?.name, savedTask?.description], [taskName, taskDescription], 'na heropenen zijn naam en omschrijving compleet');
+      assert.deepEqual([task.name, task.description], [taskName, taskDescription], 'bij openen zijn naam en omschrijving compleet');
+      assert.equal(reopened.project.description, projectDescription);
+      assert.equal(reopened.ifcSource!.buildingModel, true);
+      assert.deepEqual(mergeProblems(input, output), [], 'het vreemde deel blijft bytegelijk');
+    } finally { unregister(); browser.dispose(); handleFiles.delete(name); await clearRecovery(); }
+  });
+}
+
 await check('handle Ctrl+S drie keer (taak, duur, relatie; de derde via de sluitvraag): volledig bestand, bron volgt', async () => {
   const { store, name } = await openHandle(), unregister = recoveryRounds(store), browser = browserDownload();
   try {

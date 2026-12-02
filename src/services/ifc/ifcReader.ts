@@ -1,5 +1,5 @@
 import { errorText } from '@/utils/errors';
-import { stepStringEnd, skipStepQuotedOrComment, stripStepComments, unescapeStepQuotes, unquoteStepToken } from './stepLexical';
+import { stepStringEnd, skipStepComment, skipStepQuotedOrComment, stripStepComments, unescapeStepQuotes, unquoteStepToken } from './stepLexical';
 import { parseIfcDuration } from './isoDuration';
 import { ifcCalendarBandLayout, parseIfcClock } from './ifcClock';
 import { ACTIVITY_CODE_ID_SUFFIX, milestoneWasAtDayEnd } from './ifcPsets';
@@ -27,6 +27,7 @@ import { generateId } from '@/utils/id';
 import { formatInstant, localTodayIso } from '@/utils/dateUtils';
 import { ifcGuid, ifcGuid128, ifcObjectSeed } from './ifcWriter';
 import { IfcParseError } from './ifcErrors';
+import { scanStep, StepScanError } from './foreign/stepScanner';
 import { decodeStepText } from './stepText';
 import { IFC_BUILDING_MODEL_TYPES } from './ifcBuildingModelTypes';
 import { indexOfStepDataSection, startsWithStepHeader, STEP_HEADER } from './stepDataSection';
@@ -91,6 +92,7 @@ export interface IfcReadOptions {
   resolveXerArchiveReference?: (sha256: string) => Uint8Array | undefined;
   literalStepIds?: ReadonlySet<string>;
   literalStepQuotes?: boolean;
+  literalStepQuoteOverrides?: ReadonlySet<string>;
   planningTaskStepIds?: ReadonlySet<string>;
   stepIdsOut?: Record<string, string>;
   unusedAssignmentKeysOut?: Map<string, string[]>;
@@ -152,13 +154,17 @@ export function readIFC(
   const given = options.stepGrammarForContent;
   const grammar = given?.readsInstances && given.source === content ? given : readStepGrammar(content);
   if (grammar.model) throw buildingModel();
-  const literalStrings = options.literalStepQuotes ?? (grammar.failed || grammar.literalStrings);
-  const entities = parseSTEP(content, grammar, literalStrings);
+  const stepQuotes = options.literalStepQuotes === undefined && content.includes("\\S\\'")
+    ? scanEntityQuoteOverrides(content) : undefined;
+  const literalStrings = options.literalStepQuotes ?? stepQuotes?.literalStepQuotes ?? (grammar.failed || grammar.literalStrings);
+  const quoteOverrides = options.literalStepQuoteOverrides ?? stepQuotes?.literalStepQuoteOverrides;
+  const entities = parseSTEP(content, grammar, literalStrings, quoteOverrides);
   if (entities.some(entity => IFC_BUILDING_MODEL_TYPES.has(entity.type))) {
     throw buildingModel();
   }
-  if (content.includes('\\') && (options.literalStepIds || stringsAreStepEncoded(entities))) {
-    decodeEntityStrings(entities, literalStrings, options.literalStepIds);
+  const literalStepIds = options.literalStepIds ?? stepQuotes?.literalStepIds;
+  if (content.includes('\\') && (literalStepIds || stringsAreStepEncoded(entities))) {
+    decodeEntityStrings(entities, literalStrings, literalStepIds, quoteOverrides);
   }
   const entityMap = new Map<string, StepEntity>();
   for (const e of entities) {
@@ -780,7 +786,21 @@ function indexOfCode(text: string, token: string, from: number, literalStrings =
   return -1;
 }
 
-function readEntity(text: string, at: number, out: StepEntity[], literalStrings: boolean, includeRaw: boolean): number {
+function stepTriviaEnd(text: string, at: number, withComments: boolean): number {
+  let i = at;
+  for (;;) {
+    while (i < text.length && isSpaceCode(text.charCodeAt(i))) i++;
+    if (!withComments) return i;
+    const commentEnd = skipStepComment(text, i);
+    if (commentEnd < 0) return i;
+    i = commentEnd;
+  }
+}
+
+function readEntity(
+  text: string, at: number, out: StepEntity[], literalStrings: boolean, includeRaw: boolean,
+  quoteOverrides?: ReadonlySet<string>,
+): number {
   const n = text.length;
   let i = at + 1;
   const idStart = i;
@@ -788,17 +808,18 @@ function readEntity(text: string, at: number, out: StepEntity[], literalStrings:
   if (i === idStart) return -1;
   const id = text.slice(idStart, i);
 
-  while (i < n && isSpaceCode(text.charCodeAt(i))) i++;
+  const mixed = quoteOverrides !== undefined;
+  if (quoteOverrides?.has(id) || quoteOverrides?.has(stepQuoteKey(id))) literalStrings = !literalStrings;
+  i = stepTriviaEnd(text, i, mixed);
   if (text.charCodeAt(i) !== CH_EQ) return -1;
-  i++;
-  while (i < n && isSpaceCode(text.charCodeAt(i))) i++;
+  i = stepTriviaEnd(text, i + 1, mixed);
 
   const typeStart = i;
   while (i < n && isWordCode(text.charCodeAt(i))) i++;
   if (i === typeStart) return -1;
   const type = text.slice(typeStart, i);
 
-  while (i < n && isSpaceCode(text.charCodeAt(i))) i++;
+  i = stepTriviaEnd(text, i, mixed);
   if (text.charCodeAt(i) !== CH_LPAREN) return -1;
   const argsStart = i + 1;
 
@@ -819,14 +840,15 @@ function readEntity(text: string, at: number, out: StepEntity[], literalStrings:
   }
   if (argsEnd < 0) return -1;
 
-  while (i < n && isSpaceCode(text.charCodeAt(i))) i++;
+  i = stepTriviaEnd(text, i, mixed);
   if (text.charCodeAt(i) !== CH_SEMI) return -1;
   i++;
 
+  const args = text.slice(argsStart, argsEnd);
   const entity: StepEntity = {
     id,
     type: type.toUpperCase(),
-    args: splitArgs(text.slice(argsStart, argsEnd), literalStrings),
+    args: splitArgs(mixed ? stripStepComments(args, literalStrings) : args, literalStrings),
   };
   if (includeRaw) entity.raw = text.slice(at, i);
   out.push(entity);
@@ -866,11 +888,38 @@ export function stepEntitiesFromClassicLoop(content: string, grammar: StepFileGr
   return parseSTEPClassic(content, grammar.failed || grammar.literalStrings, includeRaw);
 }
 
-function parseSTEP(content: string, grammar: StepFileGrammar, literalStrings = grammar.failed || grammar.literalStrings): StepEntity[] {
-  const entities = literalStrings ? undefined : stepEntitiesFromGrammar(content, grammar, false);
+const stepQuoteKey = (id: string) => id.replace(/^0+(?=[0-9])/, '');
+
+function scanEntityQuoteOverrides(content: string): Pick<IfcReadOptions,
+  'literalStepIds' | 'literalStepQuotes' | 'literalStepQuoteOverrides'> | undefined {
+  try {
+    const index = scanStep(new TextEncoder().encode(content));
+    const overrides = new Set<string>();
+    for (let i = 0; i < index.count; i++) {
+      if (index.isEntity(i) && index.entityLiteralQuotes(i) !== index.literalQuotes) overrides.add(index.id(i));
+    }
+    if (overrides.size === 0) return undefined;
+    const literalStepIds = new Set<string>();
+    for (let i = 0; i < index.count; i++) {
+      if (index.isEntity(i) && index.literalText(i)) literalStepIds.add(index.id(i));
+    }
+    return { literalStepIds, literalStepQuotes: index.literalQuotes, literalStepQuoteOverrides: overrides };
+  } catch (error) {
+    if (!(error instanceof StepScanError)) throw error;
+    if (error.reason === 'onduidelijke-tekstgrenzen') throw new IfcParseError(error.reason, error.message);
+    return undefined;
+  }
+}
+
+function parseSTEP(
+  content: string, grammar: StepFileGrammar, literalStrings = grammar.failed || grammar.literalStrings,
+  quoteOverrides?: ReadonlySet<string>,
+): StepEntity[] {
+  const mixed = quoteOverrides && quoteOverrides.size > 0 ? quoteOverrides : undefined;
+  const entities = literalStrings || mixed ? undefined : stepEntitiesFromGrammar(content, grammar, false);
   if (entities) return entities;
   grammar.releaseInstances();
-  return parseSTEPClassic(content, literalStrings, false);
+  return parseSTEPClassic(content, literalStrings, false, mixed);
 }
 
 function noDataSection(): IfcParseError {
@@ -880,22 +929,27 @@ function noDataSection(): IfcParseError {
   );
 }
 
-function parseSTEPClassic(content: string, literalStrings: boolean, includeRaw: boolean): StepEntity[] {
+function parseSTEPClassic(
+  content: string, literalStrings: boolean, includeRaw: boolean, quoteOverrides?: ReadonlySet<string>,
+): StepEntity[] {
   const entities: StepEntity[] = [];
   const dataAt = indexOfDataSection(content, literalStrings);
   if (dataAt < 0) throw noDataSection();
 
-  const clean = stripStepComments(content.slice(dataAt + 'DATA;'.length), literalStrings);
-
-  for (let i = 0; i < clean.length;) {
-    const c = clean.charCodeAt(i);
-    if (c === CH_QUOTE) { i = skipStepQuotedOrComment(clean, i, literalStrings); continue; }
+  const body = content.slice(dataAt + 'DATA;'.length);
+  const data = quoteOverrides ? body : stripStepComments(body, literalStrings);
+  for (let i = 0; i < data.length;) {
+    const c = data.charCodeAt(i);
+    if (c === CH_QUOTE || (quoteOverrides && c === CH_SLASH)) {
+      const skip = skipStepQuotedOrComment(data, i, literalStrings);
+      if (skip >= 0) { i = skip; continue; }
+    }
     if (c === CH_HASH) {
-      const next = readEntity(clean, i, entities, literalStrings, includeRaw);
+      const next = readEntity(data, i, entities, literalStrings, includeRaw, quoteOverrides);
       i = next > 0 ? next : i + 1;
       continue;
     }
-    if (c === CH_E && clean.startsWith('ENDSEC;', i)) break;
+    if (c === CH_E && data.startsWith('ENDSEC;', i)) break;
     i++;
   }
 
@@ -956,12 +1010,17 @@ function stringsAreStepEncoded(entities: StepEntity[]): boolean {
   return !isOpsAuthoredIfc(entities);
 }
 
-function decodeEntityStrings(entities: StepEntity[], literalStrings: boolean, literalStepIds?: IfcReadOptions['literalStepIds']): void {
+function decodeEntityStrings(
+  entities: StepEntity[], literalStrings: boolean, literalStepIds?: IfcReadOptions['literalStepIds'],
+  quoteOverrides?: ReadonlySet<string>,
+): void {
   for (const e of entities) {
-    if (literalStepIds?.has(e.id)) continue;
+    const id = stepQuoteKey(e.id);
+    if (literalStepIds?.has(e.id) || literalStepIds?.has(id)) continue;
     const args = e.args;
+    const literalQuotes = quoteOverrides?.has(e.id) || quoteOverrides?.has(id) ? !literalStrings : literalStrings;
     for (let k = 0; k < args.length; k++) {
-      if (args[k].indexOf('\\') >= 0) args[k] = decodeQuotedSegments(args[k], literalStrings);
+      if (args[k].indexOf('\\') >= 0) args[k] = decodeQuotedSegments(args[k], literalQuotes);
     }
   }
 }

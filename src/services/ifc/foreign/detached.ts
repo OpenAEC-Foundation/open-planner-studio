@@ -287,7 +287,7 @@ interface DetachedAfterWrite {
   readonly restorable: readonly RestorablePiece[];
   readonly placed: ReadonlyMap<number, number>;
   readonly changes: readonly ForeignChange[];
-  readonly literalQuotes?: boolean;
+  readonly literalQuotesOf: (stepId: number) => boolean;
   readonly objectOf: (stepId: number) => string | undefined;
   readonly gone: readonly (readonly [string, DetachedObject])[];
   readonly present: (seed: string) => boolean;
@@ -315,12 +315,13 @@ export function detachedAfterWrite(input: DetachedAfterWrite): Detached | undefi
   for (const change of input.changes) {
     if (change.kind === 'teruggezet' || (change.kind === 'vervallen' && change.unusedKeyOfTask !== undefined) || known.has(change.id)) continue;
     const objects = new Map<number, string>();
-    for (const ref of pieceRefs(change.oldBytes, input.literalQuotes)) {
+    const literalQuotes = input.literalQuotesOf(change.id);
+    for (const ref of pieceRefs(change.oldBytes, literalQuotes)) {
       const seed = input.objectOf(ref);
       if (seed !== undefined) objects.set(ref, seed);
     }
     pieces.set(change.id, {
-      bytes: change.oldBytes, objects, ...(input.literalQuotes ? { literalQuotes: true } : {}),
+      bytes: change.oldBytes, objects, ...(literalQuotes ? { literalQuotes: true } : {}),
       ...(change.kind === 'gewijzigd' ? { at: change.id } : {}),
     });
   }
