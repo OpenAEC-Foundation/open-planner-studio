@@ -876,16 +876,20 @@ function planAndCommitPaste(
   S().setProject({ schedulingProfile: builtInProfile('msproject') });
   const short = S().addCalendar({ ...createDefaultCalendar(), name: 'Vier uur vast dagprofiel', hoursPerDay: 4,
     workStartHour: 8, workEndHour: 12 });
+  const full = S().addCalendar({ ...createDefaultCalendar(), name: 'Andere achtuurskalender' });
   const makeTask = () => {
     const id = S().addTask({ name: 'Vijf dagen' });
     const task = S().tasks.find(t => t.id === id)!;
     S().updateTask(id, { time: { ...task.time, durationUnit: 'days', durationMinutes: undefined, scheduleDuration: 5 } });
     return id;
   };
-  const paste = (id: string, columns: readonly TaskColumnId[], text: string) => {
+  const profileEnvironment = (id: string, columns: readonly TaskColumnId[]) => {
     const env = liveMultiRowEnvironment([id], columns);
     env.context.workdayDurationMeasure = effectiveSchedulingOptions(S().project).workdayDurationMeasure;
-    const planned = planTaskGridPaste(text, env, { skipReadOnlyCells: true });
+    return env;
+  };
+  const paste = (id: string, columns: readonly TaskColumnId[], text: string) => {
+    const planned = planTaskGridPaste(text, profileEnvironment(id, columns), { skipReadOnlyCells: true });
     return planned.ok ? S().runGridMutation([planned.value]).ok : false;
   };
   const durationOf = (id: string) => {
@@ -910,6 +914,26 @@ function planAndCommitPaste(
     eq('Vast dagprofiel: kalender en duur krijgen één historiestap', S().historyEvents.length - history, 1);
     S().undo();
     eq('Vast dagprofiel: ongedaan maken herstelt kalender en duur', durationOf(combined), before);
+  }
+
+  const durationUnitOf = (id: string) => S().tasks.find(t => t.id === id)!.time.durationUnit;
+  const original = makeTask();
+  const copied = copyTaskGridSelection(profileEnvironment(original, [duration]));
+  eq('Vast dagprofiel: vijf dagen kopieert als 40 uur', copied.ok && copied.value, '40h');
+  if (copied.ok) {
+    eq('Vast dagprofiel: losse kalender en gekopieerde duur plakken lukt',
+      [paste(original, [calendar], full), paste(original, [duration], copied.value)], [true, true]);
+    eq('Vast dagprofiel: losse plak behoudt de dagen', [durationUnitOf(original), durationOf(original)],
+      ['days', [full, 5, 2400]]);
+    for (const durationFirst of [true, false]) {
+      const combined = makeTask();
+      const columns = durationFirst ? [duration, calendar] : [calendar, duration];
+      const text = durationFirst ? [copied.value, full] : [full, copied.value];
+      eq('Vast dagprofiel: kalender en ongewijzigde gekopieerde duur plakken lukt',
+        paste(combined, columns, text.join('\t')), true);
+      eq('Vast dagprofiel: gezamenlijke plak houdt dezelfde duur en eenheid als losse plak',
+        [durationUnitOf(combined), durationOf(combined)], [durationUnitOf(original), durationOf(original)]);
+    }
   }
 }
 
@@ -981,6 +1005,66 @@ function planAndCommitPaste(
     [['assignmentWork', invalid, work, '']]);
   eq('Een parsefout in schrijfbaar restwerk draait de hele plak terug',
     [task(invalid).name, task(invalid).time.durationType, S().historyEvents.length], ['Kalendertijd', 'ELAPSEDTIME', history]);
+
+  clearNotices();
+  const groupedRows = [taskRow(task(invalid), 'groep-a'), taskRow(task(invalid), 'groep-b')];
+  const rowIndex = createTaskGridRowIndex(groupedRows);
+  const selection = updateGridSelection(
+    updateGridSelection(createEmptyGridSelection(), { rowKey: 'groep-a', columnId: work }, rowIndex, [work], 'replace'),
+    { rowKey: 'groep-b', columnId: work }, rowIndex, [work], 'extend',
+  );
+  const groupedPaste = planTaskGridPaste('Ploeg: 10\nPloeg: 20', {
+    ...liveMultiRowEnvironment([invalid], [work]), rowIndex, selection,
+  }, { skipReadOnlyCells: true });
+  eq('Herhaalde alleen-lezen restwerkcellen worden allebei overgeslagen',
+    groupedPaste.ok && S().runGridMutation([groupedPaste.value]).ok, true);
+  eq('De melding telt beide broncellen', skips().map(m => m.params?.count), [2]);
+}
+
+{
+  const completion = taskColumnId('task.time.completion');
+  const duration = taskColumnId('task.time.scheduleDuration');
+  const remaining = taskColumnId('assignment.remainingWork');
+  S().newProject();
+  S().setProject({ startDate: '2026-03-02', statusDate: '2026-03-13' });
+  S().setUI({ showTaskTypes: true });
+  const alpha = S().addResource({ name: 'Alpha', type: 'LABOR', description: '', maxUnits: 1 });
+  const beta = S().addResource({ name: 'Beta', type: 'LABOR', description: '', maxUnits: 1 });
+  const task = (id: string) => S().tasks.find(t => t.id === id)!;
+  const makeTask = () => {
+    const id = S().addTask({ name: 'Vijf dagen met twee resources', workRule: 'FIXED_DURATION_RATE' });
+    S().updateTask(id, { time: { ...task(id).time, durationUnit: 'days', scheduleDuration: 5 } });
+    S().assignResource(id, alpha, 1);
+    S().assignResource(id, beta, 1);
+    return id;
+  };
+  const paste = (id: string, columns: readonly TaskColumnId[], text: string) => {
+    const planned = planTaskGridPaste(text, liveMultiRowEnvironment([id], columns), { skipReadOnlyCells: true });
+    return planned.ok ? S().runGridMutation([planned.value]) : planned;
+  };
+
+  const control = makeTask();
+  const complete = makeTask();
+  const invalid = makeTask();
+  eq('Voortgang alleen kan de taak afronden', paste(control, [completion], '100%').ok, true);
+  eq('Afronden en alleen Alpha noemen lukt als Beta inmiddels nul restwerk heeft',
+    paste(complete, [completion, remaining], '100%\tAlpha: 40').ok, true);
+  eq('Afronden laat beide toewijzingen bestaan', [
+    task(complete).time.completion, S().assignments.filter(a => a.taskId === complete).map(a => a.resourceId),
+  ], [1, [alpha, beta]]);
+  const betaWork = (id: string) => S().assignments.find(a => a.taskId === id && a.resourceId === beta)?.remainingWorkMinutes;
+  eq('Niet genoemde Beta volgt alleen de gevolgen van voortgang', betaWork(complete), betaWork(control));
+  const rejected = paste(invalid, [remaining, completion], 'Alpha: 0\t100%');
+  eq('Expliciet nul restwerk blijft ongeldig',
+    rejected.ok ? null : rejected.errors.map(error => error.code), ['assignmentWork']);
+  eq('Expliciet ongeldige invoer draait ook de voortgang terug', task(invalid).time.completion, 0);
+
+  const shorter = makeTask();
+  eq('Duur inkorten en alleen Alpha noemen lukt', paste(shorter, [duration, remaining], '3d\tAlpha: 10').ok, true);
+  const betaAfterShortening = S().assignments.find(a => a.taskId === shorter && a.resourceId === beta)!;
+  eq('Inkorten zet voor niet genoemde Beta geen restwerk of nieuwe eenheden vast',
+    [task(shorter).time.scheduleDuration, betaAfterShortening.unitsPerDay, betaAfterShortening.remainingWorkMinutes],
+    [3, 1, undefined]);
 }
 
 if (diffs.length > 0) {

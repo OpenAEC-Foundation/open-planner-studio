@@ -9,7 +9,7 @@ import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/regis
 import { resourceLoadInputsUnchanged } from './resourceLoadReuse';
 import { deriveViewRows } from './slices/viewSlice';
 import { buildTaskRelationIndex, type TaskRelationIndex } from '@/engine/taskGrid/relationIndex';
-import { buildTaskColumnRegistry, canonicalGridJson, readOnlyValidationCode } from '@/engine/taskGrid/taskColumnRegistry';
+import { buildTaskColumnRegistry, canonicalGridJson, matchesScheduledDurationDisplay, readOnlyValidationCode } from '@/engine/taskGrid/taskColumnRegistry';
 import {
   planTaskCellEdits,
   type TaskEditPlanEnvironment,
@@ -63,6 +63,7 @@ import type {
   AssignmentSetIntent,
   AssignmentWorkPasteIntent,
   RelationSetIntent,
+  TaskAssignmentToken,
   TaskColumnContext,
   TaskColumnDescriptor,
 } from '@/types/taskGrid';
@@ -330,10 +331,13 @@ function planAssignmentWorkPaste(
   });
   const fail = (code: string) => ({ ok: false as const, errors: [locateError(validationError(code, write))] });
   if (!task) return fail('taskNotFound');
-  if (!descriptor?.parse || !descriptor.validate || !descriptor.planWrite || !descriptor.available(context)) {
+  if (write.columnId !== 'assignment.remainingWork' || !descriptor?.parse
+    || !descriptor.validate || !descriptor.planWrite || !descriptor.available(context)) {
     return fail('plannerNotAvailable');
   }
 
+  const current = descriptor.read(task, context) as readonly TaskAssignmentToken[];
+  const currentWork = new Map(current.map(token => [token.resourceId, token.remainingWorkMinutes] as const));
   let value: unknown;
   let previous: string | undefined;
   for (const source of write.sources) {
@@ -341,14 +345,18 @@ function planAssignmentWorkPaste(
     const parsed = descriptor.parse(source.text, task, localized);
     const validated = parsed.ok ? descriptor.validate(parsed.value, task, localized) : parsed;
     if (!validated.ok) return { ok: false, errors: [locateError(validated.errors[0] ?? validationError('invalid'), source)] };
-    const canonical = canonicalGridJson(validated.value);
+    const comparable = (validated.value as readonly TaskAssignmentToken[]).map(token =>
+      token.remainingWorkMinutes === undefined
+        ? { ...token, remainingWorkMinutes: currentWork.get(token.resourceId) }
+        : token);
+    const canonical = canonicalGridJson(comparable);
     if (previous !== undefined && canonical !== previous) {
       return { ok: false, errors: [locateError(validationError('conflictingDuplicate'), source)] };
     }
     value = validated.value;
     previous = canonical;
   }
-  if (previous === undefined || previous === canonicalGridJson(descriptor.read(task, context))) {
+  if (previous === undefined || previous === canonicalGridJson(current)) {
     return { ok: true, value: null };
   }
   const planned = descriptor.planWrite(value, task, context);
@@ -685,8 +693,11 @@ function applyCellEdits(
       timephasedGuidanceLost ||= settleCalendarChange(state.tasks[taskIndex], state.assignments, before, state).timephasedLost;
     }
   }
-  const remainingEdits = calendarEdits.length > 0 ? finalEdits.filter(edit => !calendarEdits.includes(edit)) : finalEdits;
   const current = state.tasks[taskIndex];
+  const remainingEdits = calendarEdits.length === 0 ? finalEdits : finalEdits.filter(edit =>
+    !calendarEdits.includes(edit)
+    && (edit.columnId !== 'task.time.scheduleDuration' || !edit.durationPasteDisplay
+      || !matchesScheduledDurationDisplay(edit.value, current, { ...runtime.context, ...edit.durationPasteDisplay })));
   const triangle = captureTriangle(current, assignmentsForTask, state);
   const progressWork = captureProgressWork(current, state);
   const workRuleBefore = current.workRule;
@@ -915,7 +926,7 @@ function prepareGridWrites(
         if (write.columnId === 'assignment.remainingWork' && task
           && typeof descriptor?.readOnly === 'function' && descriptor.readOnly(task, assignmentContext)) {
           if (skipReadOnlyCells) {
-            skippedReadOnlyFromTransaction++;
+            skippedReadOnlyFromTransaction += write.kind === 'assignment-work-paste' ? write.sources.length : 1;
             skippedReadOnlyTaskIds.add(write.taskId);
           } else {
             const source = write.kind === 'assignment-work-paste' ? write.sources[0] : undefined;

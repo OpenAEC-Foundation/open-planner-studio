@@ -65,6 +65,7 @@ export interface CellEditIntent {
   columnId: TaskColumnId;
   route: CellEditRoute;
   value: unknown;
+  durationPasteDisplay?: Pick<TaskColumnContext, 'durationDisplay' | 'workdayDurationMeasure'>;
 }
 
 export type CellEditRoute =

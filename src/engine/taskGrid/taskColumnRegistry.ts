@@ -401,6 +401,11 @@ function scheduledTaskDurationText(task: Task, ctx: TaskColumnContext): string {
   return `${formatTaskDurationInput(task)}d`;
 }
 
+export function matchesScheduledDurationDisplay(value: unknown, task: Task, ctx: TaskColumnContext): boolean {
+  const parsed = parseScheduledTaskDuration(scheduledTaskDurationText(task, ctx), task, ctx);
+  return parsed.ok && canonicalGridJson(parsed.value) === canonicalGridJson(value);
+}
+
 function scheduledTaskDurationEditText(task: Task, ctx: TaskColumnContext): string {
   const input = durationInputContext(task, ctx);
   return localizeDecimalPoint(formatTaskDurationInput(task, { shownUnit: input.shownUnit, hoursPerDay: input.hoursPerDay }), ctx.numberLocale);
@@ -776,6 +781,9 @@ const parseAssignmentWork: Parser = (text, task, ctx) => {
     const token = tokenByAssignmentId.get(resolved.value.id)!;
     if (typed === workHoursText(token.remainingWorkMinutes, ctx.numberLocale)) continue;
     token.remainingWorkMinutes = Math.round(hours * 60);
+  }
+  for (const token of result) {
+    if (token.assignmentId === undefined || !seen.has(token.assignmentId)) delete token.remainingWorkMinutes;
   }
   return success(result);
 };

@@ -261,7 +261,8 @@ export function planTaskGridPaste(
       }
       byTarget.set(key, validated.value);
 
-      if (columnId !== 'task.time.scheduleDuration' || durationTask === task) {
+      const compareDurationAfterCalendar = columnId === 'task.time.scheduleDuration' && durationTask !== task;
+      if (!compareDurationAfterCalendar) {
         const currentText = copyGridEditorValue(
           descriptor, task, environment.context, environment.dateNotation, environment.booleanLabels,
         );
@@ -281,7 +282,15 @@ export function planTaskGridPaste(
         const first = planned.errors[0] ?? error('invalid', source);
         return { ok: false, errors: [{ ...first, taskId: task.id, rowKey, columnId, value: source }] };
       }
-      writes.push(...planned.value);
+      for (const write of planned.value) {
+        writes.push(compareDurationAfterCalendar && write.kind === 'cell-edit' ? {
+          ...write,
+          durationPasteDisplay: {
+            durationDisplay: environment.context.durationDisplay,
+            workdayDurationMeasure: environment.context.workdayDurationMeasure,
+          },
+        } : write);
+      }
     }
   }
   return {
