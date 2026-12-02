@@ -105,7 +105,6 @@ export async function readRecoveryDocument(
   try {
     const reference = document.ifcSource;
     const handle = reference.handle ?? reference.sourceHandle;
-    snapshot.foreignSourceHandle = reference.sourceHandle;
     const path = document.foreignSource?.filePath;
     const ref = document.foreignSource?.siteFileId ? null : handle
       ? { kind: 'handle' as const, handle }
@@ -113,7 +112,11 @@ export async function readRecoveryDocument(
     if (ref) {
       try {
         const bytes = await readBytesFromRef(ref);
-        if (bytes) return await recoveryDocumentWithSource(bytes, snapshot, reference, labels);
+        if (bytes) {
+          const restored = await recoveryDocumentWithSource(bytes, snapshot, reference, labels);
+          if (ref.kind === 'handle' && !reference.handle) restored.foreignSourceHandle = ref.handle;
+          return restored;
+        }
       }
       catch { /* Geen leesrecht of andere bron: probeer de bewaarde kopie, als die bestaat. */ }
     }

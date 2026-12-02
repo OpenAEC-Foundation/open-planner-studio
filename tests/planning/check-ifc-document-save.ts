@@ -1283,6 +1283,70 @@ await check('2511: Ctrl+S van een herstelde variant downloadt het model en schri
   } finally { unregister(); browser.dispose(); await clearRecovery(); }
 });
 
+for (const target of ['gelijke kopie', 'gewijzigd origineel'] as const) {
+  await check(`2511 onzekere bronhandle: Ctrl+S naar ${target}`, async () => {
+    const { store, name, handle } = await openHandle(), unregister = recoveryRounds(store);
+    try {
+      const originalId = store.getState().activeDocumentId;
+      const variantId = store.getState().duplicateDocument();
+      longer(store);
+      assert(store.getState().closeDocument(originalId));
+      await flushRecoveryNow();
+      const crash = await loadRecovery();
+      unregister();
+      const recoveredVariant = crash.docs.find(doc => doc.id === variantId);
+      assert.equal(recoveredVariant?.ifcSource?.sourceHandle?.name, name);
+      assert.equal(recoveredVariant?.ifcSource?.handle, undefined);
+      const changed = new TextEncoder().encode(new TextDecoder().decode(bytes)
+        .replace("'Set up site'", "'Extern gewijzigde taak na crash'"));
+      assert.notEqual(hash(changed), hash(bytes));
+      if (target === 'gelijke kopie') handleFaults.set(name, { unreadable: true });
+      else handleFiles.set(name, changed);
+
+      const restored = await restoreFrom(crash);
+      const variant = restored.getState();
+      assert.equal(variant.activeDocumentId, variantId);
+      assert.equal(variant.fileHandle, null);
+      assert.equal(variant.foreignSourceMark?.sourceMissing, true);
+      assert.equal(variant.foreignSourceMark?.sha256, hash(bytes));
+      restored.getState().setUI({ foreignChangesQuestion: false });
+      if (target === 'gelijke kopie') {
+        const copyName = `${name}.kopie.ifc`;
+        const plain = readFileSync(join(root, 'public/examples/03-kantoorgebouw-zuidas.ifc'), 'utf8');
+        handleFiles.set(copyName, new TextEncoder().encode(plain));
+        restored.setState(s => { s.ui.featureFlags = {}; });
+        await restored.getState().openOpenedFile({ name: copyName, content: plain,
+          ref: { kind: 'handle', handle: new FakeHandle(copyName) as unknown as FileSystemFileHandle } });
+        assert.equal(restored.getState().fileHandle?.name, copyName);
+        assert.equal(restored.getState().ifcSource, null);
+        handleFiles.set(copyName, bytes);
+        longer(restored); clearNotices(restored); writableLog.length = 0;
+        const saved = await ctrlS(restored);
+        assert.deepEqual({ saved, writes: writableLog, intact: hash(fileOf(copyName)) === hash(bytes) },
+          { saved: false, writes: [], intact: true });
+        assertNotice(restored, 'notifications.ifcForeignTargetSave');
+      } else {
+        await restored.getState().openOpenedFile({ name, content: '', bytes: changed,
+          ref: { kind: 'handle', handle: handle as unknown as FileSystemFileHandle } });
+        assert.equal(restored.getState().ifcSource?.sha256, hash(changed));
+        assert(restored.getState().documents.some(doc => doc.id === variantId));
+        const edit = 'Toegestane bewerking op heropend origineel';
+        restored.getState().updateTask(leaf(restored).id, { name: edit });
+        clearNotices(restored); writableLog.length = 0;
+        const restoredRounds = recoveryRounds(restored);
+        try {
+          assert.equal(await ctrlS(restored), true, 'het andere tabblad blokkeert de gewijzigde bron niet');
+          assert.deepEqual(writableLog, [`create ${name}`, `close ${name} 1`]);
+          const output = fileOf(name);
+          assert.deepEqual(mergeProblems(changed, output), []);
+          assert((await openForeign(output)).tasks.some(task => task.name === edit));
+        } finally { restoredRounds(); }
+      }
+      assert.equal(variant.foreignSourceMark?.handle, null);
+    } finally { handleFaults.clear(); unregister(); await clearRecovery(); }
+  });
+}
+
 for (const cause of ['geen herstelronde', 'IndexedDB weigert het manifest'] as const) {
   await check(`handle Ctrl+S, ${cause} (1764): niets vervangen, eigen melding`, async () => {
     const { store, name } = await openHandle(), unregister = cause === 'geen herstelronde' ? () => {} : recoveryRounds(store);

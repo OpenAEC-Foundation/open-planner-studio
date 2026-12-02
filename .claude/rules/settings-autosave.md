@@ -60,7 +60,8 @@ melding `ifcx.writeRefused`; dezelfde geweigerde inhoud rekent Automatisch opsla
 `commitSavedDocument` als handmatige opslag: bron en kalenderkeuzes volgen de geschreven versie, ook als een latere
 bewerking dirty blijft. De Worker-invoer en MCP-backup blijven planning zonder bronbytes. Bronherstel (PR 9a) gebruikt met de flag aan een optioneel documentveld `ifcSource` binnen manifest v5:
 sha256, byteLength, foreign en eventueel een browserhandle, nooit bytes. `handle` betekent bron én eigen opslagdoel.
-Een variant die de bron deelt bewaart de browserhandle als `sourceHandle` voor de lezing en het bronkenmerk.
+Een variant die de bron deelt bewaart de browserhandle als `sourceHandle`. Het bronkenmerk krijgt die handle pas na
+een geslaagde broncontrole via die handle. Bij mislukte broncontrole blijft de vingerafdruk het doel beschermen.
 Pad/site-id blijven alleen in `foreignSource`.
 De hash komt uit de actuele documentmomentopname, niet uit de recoverycache; de cache bewaart geen `ifcSource`.
 Knownbug 1131 stap 5: een vervanging van het eigen bestand op de desktop staat níet in het manifest (dat blijft v5),
