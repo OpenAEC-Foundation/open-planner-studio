@@ -3,15 +3,22 @@ import { idbGetAll, idbPut } from '@/utils/idb';
 const DB = 'ops-external-sources';
 const STORE = 'handles';
 const pendingWrites = new Map<string, Promise<void>>();
+const latestChoice = new Map<string, number>();
+let nextChoice = 0;
 
 interface StoredSourceHandle {
   id: string;
   handle: FileSystemFileHandle;
 }
 
-export async function rememberExternalSourceHandle(projectId: string, handle: FileSystemFileHandle): Promise<void> {
+export function beginExternalSourceHandleChoice(): number {
+  return ++nextChoice;
+}
+
+export async function rememberExternalSourceHandle(projectId: string, handle: FileSystemFileHandle, choice: number): Promise<void> {
   const id = projectId.trim();
-  if (!id) return;
+  if (!id || choice < (latestChoice.get(id) ?? 0)) return;
+  latestChoice.set(id, choice);
   const entry: StoredSourceHandle = { id, handle };
   const previous = pendingWrites.get(id) ?? Promise.resolve();
   const write = previous.then(() => idbPut(DB, STORE, entry));

@@ -68,12 +68,14 @@ export const externalLinkTools: McpToolDef[] = [
             report.push({ path: filePath, status: 'outOfScope', reason: escaped });
             continue;
           }
+          const observe = refresh.observe();
           const version = await fs.stat(scope.path).then(info => info.mtime?.toISOString(), () => undefined);
           const read = await readExternalSource(filePath, {
             readTextFile: () => fs.readTextFile(scope.path),
             readFile: () => fs.readFile(scope.path),
           }, undefined, { ...readOptionsFor(ctx.app.store.getState().ui.featureFlags), ifcBytes: appForeignContentRoute(ctx) });
           const source = { ...read, ...(version ? { version } : {}), readAt: new Date().toISOString() };
+          observe(source);
           sources.push(source);
           report.push({ path: filePath, status: 'read', projectName: source.projectName });
         } catch (e) {
@@ -85,12 +87,11 @@ export const externalLinkTools: McpToolDef[] = [
         }
       }
 
-      let accepted: readonly ExternalSourceDoc[] = [];
+      let publication: ReturnType<typeof refresh.prepareBatch> | undefined;
       return runMutateTool(ctx, 'mutate', () => {
         const s = ctx.app.store.getState();
-        const batch = refresh.prepareBatch(s.tasks, sources);
-        const { result } = batch;
-        accepted = batch.accepted;
+        publication = refresh.prepareBatch(s.tasks, sources);
+        const { result } = publication;
         const changes: Array<{ taskId: string; taskName: string; linkId: string; anchorBefore: string; anchorAfter: string; sourceMissing: boolean }> = [];
         if (result.changed) {
           const beforeById = new Map(s.tasks.map(task => [task.id, task] as const));
@@ -121,7 +122,9 @@ export const externalLinkTools: McpToolDef[] = [
             changes,
           },
         };
-      }, { afterTransaction: () => refresh.publish(accepted) });
+      }, { afterTransaction: () => {
+        if (publication) refresh.publish(publication.accepted, publication.result.matchedLinks);
+      } });
     },
   },
 ];

@@ -1,6 +1,6 @@
 import { normalizeTaskDates } from '../../migrations/minuteModel';
 import { fileFromHandleWeb, pickFilesWeb } from '@/services/fileAccess/webBackend';
-import { loadExternalSourceHandles, rememberExternalSourceHandle } from '@/services/fileAccess/externalSourceHandles';
+import { beginExternalSourceHandleChoice, loadExternalSourceHandles, rememberExternalSourceHandle } from '@/services/fileAccess/externalSourceHandles';
 import { normalizeExternalSourcePath } from '@/engine/taskGrid/relationFormat';
 import {
   externalSourceFromOpenDocument, proposalFingerprint, openSourceDocument, openSourceName, unsavedOpenSources,
@@ -13,7 +13,7 @@ import { isTauri } from '@/utils/platform';
 import type { RecentEntry } from '@/services/fileAccess/recentFiles';
 import {
   externalSourceKey, externalSourceKeyOfDoc, externalSourceLocatorOf, externalSourceScope, externalSourceScopeOf,
-  refreshExternalAnchors, refreshFromSources, type ExternalSourceDoc, type ExternalSourceLocator,
+  refreshExternalAnchors, refreshFromSources, type ExternalSourceDoc, type ExternalSourceLocator, type MatchedExternalLink,
 } from '@/engine/externalLinks';
 import { clearChangedOnDisk, markChangedOnDisk as markChangedOnDiskIn } from '../../documentSaveState';
 import type { AppSliceFactory, ExternalSourceUpdate } from '../types';
@@ -100,12 +100,13 @@ export interface FileSlice {
 interface ExternalSourceRefresh {
   documentId: string;
   isCurrent: (source: ExternalSourceDoc) => boolean;
-  overlapsNewerRefresh: (link: ExternalLink) => boolean;
+  observe: () => (source: ExternalSourceDoc) => void;
+  overlapsNewerRefresh: (link: ExternalLink, taskId: string) => boolean;
   prepareBatch: (tasks: Task[], sources: readonly ExternalSourceDoc[]) => {
     result: ReturnType<typeof refreshFromSources>;
     accepted: ExternalSourceDoc[];
   };
-  publish: (sources: readonly ExternalSourceDoc[]) => void;
+  publish: (sources: readonly ExternalSourceDoc[], matchedLinks: readonly MatchedExternalLink[]) => void;
 }
 
 export interface ExternalRefreshAllResult {
@@ -114,6 +115,7 @@ export interface ExternalRefreshAllResult {
   sources: number;
   unread: number;
   unreadProjectIds: string[];
+  readProjectIds: string[];
 }
 
 export interface ChosenFilesRefresh {
@@ -128,7 +130,7 @@ export type ChosenExternalSource =
   | { kind: 'cancelled' }
   | { kind: 'failed' }
   | { kind: 'path'; filePath: string }
-  | { kind: 'file'; source: ExternalSourceRead; handle: FileSystemFileHandle | null };
+  | { kind: 'file'; source: ExternalSourceRead; rememberHandle: () => Promise<void> };
 
 const SOURCE_FILE_FILTERS = [{ name: 'IFC', extensions: ['ifc'] }];
 /** De bestandskiezer van een IFC-projectbestand (Opslaan, Opslaan als, de bibliotheek). */
@@ -145,8 +147,10 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
   const sourceKey = (documentId: string, key: string) => `${documentId}\\u0000${key}`;
   const sourceGenerations = new Map<string, number>();
   const sourceGeneration = (documentId: string, key: string) => sourceGenerations.get(sourceKey(documentId, key)) ?? 0;
-  let nextRefresh = 0;
+  let nextEvent = 0;
   const publishedRefreshes = new Map<string, number>();
+  const publishedLinks = new Map<string, number>();
+  const updateObservations = new WeakMap<ExternalSourceUpdate, number>();
   let sourceCheckRunning = false;
   let sourceCheckAgain = false;
 
@@ -180,22 +184,29 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
   };
 
   const beginExternalSourceRefresh = (): ExternalSourceRefresh => {
-    const { activeDocumentId: documentId, ui } = get();
-    const order = ++nextRefresh;
-    const initialUpdates = new Set(ui.externalSourceUpdates);
+    const { activeDocumentId: documentId } = get();
+    const order = ++nextEvent;
+    const observations = new Map<ExternalSourceDoc, number>();
+    const linkKey = (taskId: string, linkId: string) => JSON.stringify([documentId, taskId, linkId]);
     const hasNewerPublication = (key: string) => (publishedRefreshes.get(sourceKey(documentId, key)) ?? 0) > order;
     const isCurrent = (source: ExternalSourceDoc) => {
       const key = externalSourceKeyOfDoc(source);
       return key !== null && get().activeDocumentId === documentId && !hasNewerPublication(key);
     };
+    const overlapsNewerRefresh = (link: ExternalLink, taskId: string) => {
+      if ((publishedLinks.get(linkKey(taskId, link.id)) ?? 0) > order) return true;
+      const locator = externalSourceLocatorOf(link.sourceRef);
+      const key = locator && externalSourceKey(locator);
+      return key !== null && hasNewerPublication(key);
+    };
     return {
       documentId,
       isCurrent,
-      overlapsNewerRefresh: (link) => {
-        const locator = externalSourceLocatorOf(link.sourceRef);
-        const key = locator && externalSourceKey(locator);
-        return key !== null && hasNewerPublication(key);
+      observe: () => {
+        const observed = ++nextEvent;
+        return source => { observations.set(source, observed); };
       },
+      overlapsNewerRefresh,
       prepareBatch: (tasks, sources) => {
         const accepted = new Set(sources.filter(isCurrent));
         const readPaths = new Set<string>();
@@ -203,20 +214,26 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
           const path = normalizeExternalSourcePath(source.filePath ?? '');
           if (!source.siteFileId && path !== null) readPaths.add(path);
         }
-        const result = refreshFromSources(tasks, sources, readPaths, source => accepted.has(source));
+        const result = refreshFromSources(tasks, sources, readPaths, source => accepted.has(source), overlapsNewerRefresh);
         return { result, accepted: [...accepted] };
       },
-      publish: (sources) => {
-        const published = new Map<string, string | undefined>();
+      publish: (sources, matchedLinks) => {
+        if (get().activeDocumentId !== documentId) return;
+        for (const [taskId, linkId] of matchedLinks) {
+          const key = linkKey(taskId, linkId);
+          if ((publishedLinks.get(key) ?? 0) < order) publishedLinks.set(key, order);
+        }
+        const published = new Map<string, { version: string | undefined; observed: number }>();
         for (const source of sources) {
           if (!isCurrent(source)) continue;
           const key = externalSourceKeyOfDoc(source)!;
           publishedRefreshes.set(sourceKey(documentId, key), order);
-          published.set(key, source.version);
+          published.set(key, { version: source.version, observed: observations.get(source) ?? order });
         }
-        dropSourceUpdates(documentId, new Set(published.keys()), update =>
-          !initialUpdates.has(update) && update.version !== published.get(update.key),
-        );
+        dropSourceUpdates(documentId, new Set(published.keys()), update => {
+          const current = published.get(update.key)!;
+          return update.version !== current.version && (updateObservations.get(update) ?? 0) > current.observed;
+        });
       },
     };
   };
@@ -303,8 +320,13 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
     const stale = (key: string) => sourceGeneration(documentId, key) !== generations.get(key);
     let discarded = false;
     const found = new Map<string, ExternalSourceUpdate>();
+    const record = (update: ExternalSourceUpdate, observation: number) => {
+      found.set(update.key, update);
+      updateObservations.set(update, observation);
+    };
     const settled = new Set<string>();
     for (const [key, { locator, versions }] of sources) {
+      const observed = ++nextEvent;
       const existing = () => get().ui.externalSourceUpdates.find(u => u.documentId === documentId && u.key === key);
       const open = openDirtySource(locator);
       if (open) {
@@ -318,10 +340,10 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
         const fingerprint = proposalFingerprint(changes);
         if (existing()?.version === fingerprint) continue;
         if (settledProposals.get(sourceKey(documentId, key)) === fingerprint) { settled.add(key); continue; }
-        found.set(key, {
+        record({
           documentId, key, locator, fileName: openSourceName(locator, open.payload), version: fingerprint,
           proposal: fingerprint, openDocumentId: open.id, changedLinks: changes.length,
-        });
+        }, observed);
         continue;
       }
       const siteVersion = locator.kind === 'site' ? await get().externalSiteSourceVersion(locator.siteFileId) : undefined;
@@ -346,7 +368,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
         settled.add(key);
         continue;
       }
-      found.set(key, {
+      record({
         documentId, key, locator,
         fileName: locator.kind === 'path' ? fileNameOf(locator.filePath) : src.fileName ?? src.projectName,
         version: readVersion,
@@ -355,7 +377,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
         ...(siteVersion?.author?.trim() ? { author: siteVersion.author.trim() }
           : src.author ? { author: src.author } : {}),
         changedLinks,
-      });
+      }, observed);
     }
     for (const key of sources.keys()) {
       if (!stale(key)) continue;
@@ -406,12 +428,14 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
 
     refreshExternalAnchorsFrom: async (filePath: string, labels) => {
       const refresh = beginExternalSourceRefresh();
+      const observe = refresh.observe();
       const src = await readPreferringOpen({ kind: 'path', filePath }, labels, () => get().parseExternalSource(filePath, labels));
       if (!src) return null;
+      observe(src);
       if (!refresh.isCurrent(src)) return { refreshed: 0, missing: 0 };
       const result = refreshExternalAnchors(get().tasks, src, 'project-or-path', refresh.overlapsNewerRefresh);
       if (result.changed) applyRefreshedTasks(refresh.documentId, result.tasks);
-      refresh.publish([src]);
+      refresh.publish([src], result.matchedLinks);
       announceUnsavedOpenSources(refresh.documentId, [{ kind: 'path', filePath }]);
       return { refreshed: result.refreshed, missing: result.missing };
     },
@@ -446,7 +470,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
       const refresh = beginExternalSourceRefresh();
       const result = refreshExternalAnchors(get().tasks, source, externalSourceScope(source));
       const applied = result.changed && applyRefreshedTasks(refresh.documentId, result.tasks);
-      refresh.publish([source]);
+      refresh.publish([source], result.matchedLinks);
       return applied;
     },
 
@@ -533,11 +557,16 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
           return { kind: 'failed' };
         }
       }
+      const choice = beginExternalSourceHandleChoice();
       try {
         const picked = await pickFilesWeb(SOURCE_FILE_FILTERS, false);
         if (!picked) return { kind: 'cancelled' };
         const [{ file, handle }] = picked;
-        return { kind: 'file', source: await readExternalSourceFile(file, labels, formatReadOptions()), handle };
+        const source = await readExternalSourceFile(file, labels, formatReadOptions());
+        return {
+          kind: 'file', source,
+          rememberHandle: () => handle ? rememberExternalSourceHandle(source.projectId, handle, choice) : Promise.resolve(),
+        };
       } catch (err) {
         console.error('chooseExternalSourceFile:', err);
         return { kind: 'failed' };
@@ -546,6 +575,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
 
     refreshExternalAnchorsFromChosenFiles: async (labels) => {
       const refresh = beginExternalSourceRefresh();
+      const choice = beginExternalSourceHandleChoice();
       let picked;
       try {
         picked = await pickFilesWeb(SOURCE_FILE_FILTERS, true);
@@ -564,6 +594,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
       const candidates = new Map<string, { source: ExternalSourceRead; handle: FileSystemFileHandle | null }>();
       let unmatched = 0;
       for (const { file, handle } of picked) {
+        const observe = refresh.observe();
         let source: ExternalSourceRead;
         try {
           source = await readExternalSourceFile(file, labels, formatReadOptions());
@@ -573,21 +604,29 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
           continue;
         }
         if (!projectIds.has(source.projectId)) { unmatched++; continue; }
+        observe(source);
         candidates.set(source.projectId, { source, handle });
       }
       for (const [projectId, candidate] of candidates) {
+        const observe = refresh.observe();
         const locator: ExternalSourceLocator = { kind: 'project', projectId };
-        candidate.source = await readPreferringOpen(locator, labels, async () => candidate.source) ?? candidate.source;
+        const source = await readPreferringOpen(locator, labels, async () => candidate.source);
+        if (source && source !== candidate.source) {
+          observe(source);
+          candidate.source = source;
+        }
       }
       const accepted = [...candidates.values()].filter(({ source }) => refresh.isCurrent(source));
       const sourceDocs = accepted.map(({ source }) => source);
       const readProjectIds = sourceDocs.map(source => source.projectId);
-      const { tasks, refreshed, missing, changed } = refreshFromSources(get().tasks, sourceDocs);
+      const { tasks, refreshed, missing, changed, matchedLinks } = refreshFromSources(
+        get().tasks, sourceDocs, undefined, undefined, refresh.overlapsNewerRefresh,
+      );
       if (changed) applyRefreshedTasks(refresh.documentId, tasks);
-      refresh.publish(sourceDocs);
+      refresh.publish(sourceDocs, matchedLinks);
       announceUnsavedOpenSources(refresh.documentId, readProjectIds.map(projectId => ({ kind: 'project', projectId })));
       await Promise.all(accepted.map(({ source, handle }) =>
-        handle ? rememberExternalSourceHandle(source.projectId, handle) : undefined,
+        handle ? rememberExternalSourceHandle(source.projectId, handle, choice) : undefined,
       ));
       return { refreshed, missing, sources: sourceDocs.length, unmatched, readProjectIds };
     },
@@ -617,32 +656,40 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
       let unread = 0;
       const unreadProjectIds: string[] = [];
       const savedProjectIds = [...projectIds].filter(projectId => !openDirtySource({ kind: 'project', projectId }));
+      const observeSavedProjects = refresh.observe();
       const projectSources = savedProjectIds.length > 0
         ? await get().readExternalProjectSources(savedProjectIds, labels)
         : new Map<string, ExternalSourceRead | null>();
       const projectDocs: ExternalSourceDoc[] = [];
       for (const projectId of projectIds) {
+        const observeOpenProject = refresh.observe();
         const locator: ExternalSourceLocator = { kind: 'project', projectId };
         const src = await readPreferringOpen(locator, labels, async () => projectSources.get(projectId) ?? null);
         if (!src) { unread++; unreadProjectIds.push(projectId); continue; }
+        if (src === projectSources.get(projectId)) observeSavedProjects(src);
+        else observeOpenProject(src);
         projectDocs.push(src);
       }
       for (const p of paths.values()) {
+        const observe = refresh.observe();
         const locator: ExternalSourceLocator = { kind: 'path', filePath: p };
         const src = await readPreferringOpen(locator, labels, () => get().parseExternalSource(p, labels));
         if (!src) { unread++; continue; }
+        observe(src);
         sourceDocs.push(src);
       }
       sourceDocs.push(...projectDocs);
       for (const siteFileId of siteFileIds) {
+        const observe = refresh.observe();
         const locator: ExternalSourceLocator = { kind: 'site', siteFileId };
         const src = await readPreferringOpen(locator, labels, () => get().parseExternalSiteSource(siteFileId, labels));
         if (!src) { unread++; continue; }
+        observe(src);
         sourceDocs.push(src);
       }
 
       if (get().activeDocumentId !== refresh.documentId) {
-        return { refreshed: 0, missing: 0, sources: sourceDocs.length, unread, unreadProjectIds };
+        return { refreshed: 0, missing: 0, sources: sourceDocs.length, unread, unreadProjectIds, readProjectIds: [] };
       }
 
       const { result, accepted } = refresh.prepareBatch(get().tasks, sourceDocs);
@@ -650,10 +697,11 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
       const missing = unusablePathCount + result.missing;
 
       if (anyChanged) applyRefreshedTasks(refresh.documentId, tasks);
-      refresh.publish(accepted);
+      refresh.publish(accepted, result.matchedLinks);
       const locators = accepted.flatMap(source => externalSourceLocatorOf(source) ?? []);
       announceUnsavedOpenSources(refresh.documentId, locators);
-      return { refreshed, missing, sources: accepted.length, unread, unreadProjectIds };
+      const readProjectIds = locators.flatMap(locator => locator.kind === 'project' ? [locator.projectId] : []);
+      return { refreshed, missing, sources: accepted.length, unread, unreadProjectIds, readProjectIds };
     },
 
     readExternalSourceUpdate: async (update, labels) => {

@@ -14,7 +14,6 @@ import { buildImportLabels } from '@/i18n/importLabels';
 import { EXTERNAL_LINKS_HELP_ARTICLE_ID } from '@/state/helpArticles';
 import { isTauri } from '@/utils/platform';
 import { siteStorageAvailable, type SiteFileInfo } from '@/services/fileAccess/siteHost';
-import { rememberExternalSourceHandle } from '@/services/fileAccess/externalSourceHandles';
 
 type Direction = ExternalLink['direction'];
 type RelType = ExternalLink['relType'];
@@ -169,7 +168,7 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
   const [readSource, setSource] = useState<ExternalSourceRead | null>(null);
   const [sourceTaskId, setSourceTaskId] = useState<string>('');
   // Een bestand dat de planner in de browser koos: al gelezen, zonder pad, met het handvat (Chromium).
-  const [picked, setPicked] = useState<{ source: ExternalSourceRead; handle: FileSystemFileHandle | null } | null>(null);
+  const [picked, setPicked] = useState<{ source: ExternalSourceRead; rememberHandle: () => Promise<void> } | null>(null);
   const [choosing, setChoosing] = useState(false);
   const [chooseFailed, setChooseFailed] = useState(false);
   // Een project op de site (stap 1.9): het site-id en de gelezen bron.
@@ -193,7 +192,7 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
         return;
       }
       if (chosen.kind === 'file') {
-        setPicked({ source: chosen.source, handle: chosen.handle });
+        setPicked(chosen);
         setSourceTaskId(chosen.source.tasks.some(task => task.id === existing?.sourceRef.taskId)
           ? existing!.sourceRef.taskId
           : chosen.source.tasks[0]?.id ?? '');
@@ -332,7 +331,7 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
       if (!existing || !updateExternalLink(taskId, linkId, link)) return false;
     } else addExternalLink(taskId, link);
     // Chromium: het handvat onder het project-id van de bron, voor later verversen en het vangnet.
-    if (!manual && picked?.handle) void rememberExternalSourceHandle(picked.source.projectId, picked.handle);
+    if (!manual && picked) void picked.rememberHandle();
     onClose();
     return true;
   };
