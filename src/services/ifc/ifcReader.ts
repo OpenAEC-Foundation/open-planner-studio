@@ -2455,6 +2455,7 @@ function buildCalendarFromEntity(
     const endText = stripQuotes(tp.args[1] || '');
     const start = parseIfcClock(startText);
     const end = parseIfcClock(endText);
+    if (datedCalendar && (!start || !end)) return null;
     const s = start?.minutes ?? clockToMinutes(startText);
     const e = end?.minutes ?? clockToMinutes(endText);
     if (s == null || e == null) return null;

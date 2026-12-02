@@ -3,6 +3,7 @@ import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { computeCalendarHash, diffKey } from '@/services/library/libraryOps';
+import { writePoolIFC } from '@/services/library/libraryIfc';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { calendarForEngine } from '@/utils/effectiveWorkTime';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
@@ -133,6 +134,74 @@ for (const variant of ['zonder pauze', 'met pauze'] as const) {
   assert(opened.simpleBreakStartMinute === 780 && opened.simpleBreakDurationMinutes === 30,
     `(2) ${variant}: daarna volgt ook een pauzewijziging uit de bibliotheek`);
   assert(S().onOpenStatusForCalendar(opened.id) === 'in-sync', `(2) ${variant}: en blijft de kopie in-sync`);
+}
+
+function importedBoundedCalendar(endDate: string, offset: string): WorkCalendar {
+  const store = createAppStore();
+  const name = 'Zomerploeg';
+  store.getState().addCalendar(poolCalendar({ name, boundedWorkingTimes: [{
+    name: 'Zaterdag', startDate: '2026-06-06', endDate, recurrence: 'WEEKLY', weekdays: [6],
+    bands: [{ start: 480, end: 720 }],
+  }] }));
+  const original = "IFCTIMEPERIOD('08:00:00','12:00:00')";
+  const bytes = writeIFC(buildWriteIFCInput(store.getState(), 'planOnly'));
+  if (bytes.split(original).length !== 2) throw new Error('IFC-proefbron mist één unieke begrensde klokperiode');
+  const imported = readIFC(bytes.replace(original, `IFCTIMEPERIOD('08:00:00${offset}','12:00:00${offset}')`))
+    .resourceCalendars?.find(calendar => calendar.name === name);
+  if (!imported?.ifcTimePeriods?.some(period => period.binding === 'bounded:0:0'
+    && period.startText === `08:00:00${offset}` && period.endText === `12:00:00${offset}`)) {
+    throw new Error('IFC-proefbron heeft geen bewaarde begrensde klokbinding');
+  }
+  return imported;
+}
+
+{
+  const initial = importedBoundedCalendar('2026-06-13', '+02:00');
+  const changedRange = importedBoundedCalendar('2026-06-20', '+02:00');
+  const changedOffset = importedBoundedCalendar('2026-06-20', '+03:00');
+  const store = createAppStore();
+  const S = () => store.getState();
+  const cid = S().addCompany('Bouwbedrijf');
+  const { id: _sourceId, ...source } = initial;
+  const poolCalId = S().addPoolCalendar(cid, { ...source, ifcTimePeriods: undefined })!;
+  S().bindProjectToCompany(cid);
+  const calId = S().addLibraryCalendarToProject(cid, poolCalId).calendarId!;
+  const projectCal = () => S().calendars.find(cal => cal.id === calId)!;
+  const poolCal = () => S().pools[cid].calendars.find(cal => cal.id === poolCalId)!;
+  const projectIfc = () => writeIFC(buildWriteIFCInput(S(), 'planOnly'));
+  const clocks = (calendar: WorkCalendar) => calendar.ifcTimePeriods?.find(period => period.binding === 'bounded:0:0');
+
+  S().updatePoolCalendar(cid, poolCalId, { ifcTimePeriods: initial.ifcTimePeriods });
+  assert(clocks(projectCal())?.startText === '08:00:00+02:00', 'Klokwijziging alleen ververst de projectkopie');
+  assert(projectIfc().includes("'08:00:00+02:00','12:00:00+02:00'"), 'De project-IFC bewaart de gekopieerde offset');
+
+  S().updatePoolCalendar(cid, poolCalId, {
+    boundedWorkingTimes: changedRange.boundedWorkingTimes, ifcTimePeriods: changedRange.ifcTimePeriods,
+  });
+  assert(projectCal().boundedWorkingTimes?.[0]?.endDate === '2026-06-20', 'Het nieuwe bereik komt mee bij verversen');
+  assert(projectCal().ifcTimePeriods?.[0]?.layout === changedRange.ifcTimePeriods?.[0]?.layout,
+    'De bijbehorende IFC-layout vervangt de oude layout');
+  assert(projectIfc().includes("'08:00:00+02:00','12:00:00+02:00'"), 'Opslaan met het verversde bereik bewaart de offset');
+
+  store.setState(state => {
+    state.calendars.find(cal => cal.id === calId)!.ifcTimePeriods = changedOffset.ifcTimePeriods;
+  });
+  assert(S().onOpenStatusForCalendar(calId) === 'deviated', 'Een lokaal andere offset is een afwijking');
+  S().resolveDeviation({ kind: 'calendar', projectId: calId }, 'file');
+  assert(clocks(poolCal())?.startText === '08:00:00+03:00', 'De bibliotheek krijgt de lokaal gewijzigde offset');
+  assert(writePoolIFC(S().pools[cid]).includes("'08:00:00+03:00','12:00:00+03:00'"), 'De bibliotheek-IFC bewaart de teruggekopieerde offset');
+  assert(S().onOpenStatusForCalendar(calId) === 'in-sync', 'De offsetwijziging is pas na kopiëren gesynchroniseerd');
+
+  const poolVersion = S().pools[cid].poolVersion;
+  const stamp = projectCal().libraryOrigin?.syncedHash;
+  store.setState(state => {
+    state.calendars.find(cal => cal.id === calId)!.boundedWorkingTimes![0].endDate = '2026-06-27';
+  });
+  S().resolveDeviation({ kind: 'calendar', projectId: calId }, 'file');
+  assert(S().pools[cid].poolVersion === poolVersion && poolCal().boundedWorkingTimes?.[0]?.endDate === '2026-06-20',
+    'Een verouderde kloklayout wordt niet naar de bibliotheek geschreven');
+  assert(projectCal().libraryOrigin?.syncedHash === stamp && S().onOpenStatusForCalendar(calId) === 'deviated',
+    'Een geweigerde kloklayout krijgt geen nieuwe synchronisatiestempel');
 }
 
 console.log(`library-calendar-fields: ${checks - fails}/${checks} groen`);

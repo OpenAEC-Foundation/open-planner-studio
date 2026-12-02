@@ -363,6 +363,8 @@ for (const layout of [9, 8] as const) {
     oneDay.replace('.WEEKLY.,$,(6),$,$,$', '.WEEKLY.,$,(6),$,$,2'),
     oneDay.replace('.WEEKLY.', '.MONTHLY_BY_POSITION.'),
     oneDay.replace(/2026-06-13/g, '2026-02-31'),
+    oneDay.replace("'08:00:00'", "'08:65:00'"),
+    oneDay.replace("'12:00:00'", "'12:00:65'"),
     foreignIfc(9, [[[6], [['08:00', '12:00']], ['2026-06-13', '2026-06-13']]],
       { exceptions: [['Zonder datum', '2026-06-13', '2026-06-13']] })
       .replace("IFCWORKTIME('Zonder datum',.PREDICTED.,$,$,'2026-06-13','2026-06-13')",

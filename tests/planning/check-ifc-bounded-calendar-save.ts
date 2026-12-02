@@ -102,6 +102,12 @@ try {
       const fittingTask = reopened.getState().tasks[0];
       assert.equal(reopened.getState().cpmResult?.error, undefined, 'de kortere taak past vooruit');
       assert.equal(fittingTask.time.earlyFinish, '2026-06-13T10:00');
+      reopened.getState().updateTask(currentTask.id, { constraint: { type: 'SNLT', date: '2026-06-15' } });
+      reopened.getState().runCPM();
+      assert.equal(reopened.getState().cpmResult?.error, undefined, 'de startgrens op maandag laat de haalbare zaterdag ongemoeid');
+      assert.equal(reopened.getState().tasks[0].time.lateStart, '2026-06-13T08:00');
+      assert.equal(reopened.getState().tasks[0].time.lateFinish, '2026-06-13T10:00');
+
       reopened.getState().updateTask(currentTask.id, { constraint: { type: 'FNLT', date: '2026-06-12T17:00' } });
       const beforeBackward = reopened.getState().tasks[0].time;
       reopened.getState().runCPM();
@@ -116,6 +122,34 @@ try {
       }], finiteCalendar, calendars));
       assert.equal(linked.errorInfo?.code, 'taskWithoutWorkHours', 'een voorloop buiten de werkgrenzen wordt niet afgekapt tot een geldige relatie');
       assert.equal(linked.tasks.size, 0, 'geen taakdatums of speling uit een onhaalbare relatie');
+
+      const regularCalendar = calendars.find(candidate => candidate.id === originalOther.id);
+      assert(regularCalendar);
+      const mondayTask: Task = {
+        ...successor, calendarId: regularCalendar.id,
+        time: createDefaultTaskTime('2026-06-15T08:00', 2, 'hours', regularCalendar),
+      };
+      const lead = (lagMinutes: number, predecessor = fittingTask) => solveProject(solveInputFor(
+        reopenedProject, cloneTasksForSolve([predecessor, mondayTask]), [{
+          id: 'zaterdag-naar-maandag', predecessorId: predecessor.id, successorId: mondayTask.id,
+          type: 'FINISH_START', lagDays: 0, lagMinutes,
+        }], finiteCalendar, calendars,
+      ));
+      const feasible = lead(-60);
+      assert.equal(feasible.error, undefined, 'de opvolger op maandag begrenst de voorloop op zaterdag niet');
+      assert.equal(feasible.tasks.get(fittingTask.id)?.earlyFinish, '2026-06-13T10:00');
+      assert.equal(feasible.tasks.get(fittingTask.id)?.lateFinish, '2026-06-13T12:00');
+      assert.equal(feasible.tasks.get(fittingTask.id)?.lateStart, '2026-06-13T10:00');
+      assert.match(feasible.tasks.get(mondayTask.id)?.earlyStart ?? '', /^2026-06-15T/);
+      const bindingStart = lead(-60, { ...fittingTask, constraint: { type: 'SNLT', date: '2026-06-13T09:00' } });
+      assert.equal(bindingStart.error, undefined, 'een geldige vroegere startgrens blijft bindend');
+      assert.equal(bindingStart.tasks.get(fittingTask.id)?.lateStart, '2026-06-13T09:00');
+      assert.equal(bindingStart.tasks.get(fittingTask.id)?.lateFinish, '2026-06-13T11:00');
+      for (const lagMinutes of [-180, 180]) {
+        const impossible = lead(lagMinutes);
+        assert.equal(impossible.errorInfo?.code, 'taskWithoutWorkHours', 'een onhaalbare voorwaartse verschuiving blijft een fout');
+        assert.equal(impossible.tasks.size, 0, 'een onhaalbare verschuiving levert geen planning op');
+      }
     } finally { ipc.dispose(); await clearRecovery(); }
   }
 } finally {

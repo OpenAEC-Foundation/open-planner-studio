@@ -14,7 +14,7 @@ interface BoundedWorkPattern {
   bands: BandInterval[];
 }
 
-const ALL_WEEKDAYS = [1, 2, 3, 4, 5, 6, 7];
+const ALL_WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;
 
 function unionBands(bands: BandInterval[]): BandInterval[] {
   const result: BandInterval[] = [];
@@ -129,7 +129,13 @@ export class CalendarEngine {
       .filter((idx) => !this.workDayMask[isoDayOfWeek(new Date(idx * MS_PER_DAY))])
       .sort((a, b) => a - b);
     this.isHourMode = isHourModeCalendar(calendar);
-    if (!this.calendar.workTime) this.calendar = { ...this.calendar, workTime: EMPTY_WEEK };
+    if (this.bounded.length > 0) {
+      const byWeekday = { ...(calendar.workTime ?? EMPTY_WEEK).byWeekday };
+      for (const wd of ALL_WEEKDAYS) byWeekday[wd] = unionBands([...(byWeekday[wd] ?? [])]);
+      this.calendar = { ...calendar, workTime: { byWeekday } };
+    } else if (!calendar.workTime) {
+      this.calendar = { ...calendar, workTime: EMPTY_WEEK };
+    }
     this.derivedHpd = this.computeDerivedHoursPerDay();
     this.standardWorkdayBands = this.computeStandardWorkdayBands();
     let cache = bandCacheRegistry.get(calendar);
@@ -504,13 +510,14 @@ export class CalendarEngine {
     const override = this.workingExceptionBandsByDay.get(dayIdx);
     if (override) return override;
     if (Number.isNaN(wd)) throw new RangeError('Invalid time value');
-    let bands = this.calendar.workTime!.byWeekday[wd] ?? [];
+    const bands = this.calendar.workTime!.byWeekday[wd] ?? [];
+    if (workingException) return bands.length > 0 ? bands : this.standardWorkdayBands;
     if (this.bounded.length > 0) {
       const additional = this.bounded.flatMap(rule =>
         dayIdx >= rule.firstDay && dayIdx <= rule.lastDay && rule.weekdays.includes(wd) ? rule.bands : []);
-      if (additional.length > 0) bands = unionBands([...bands, ...additional]);
+      if (additional.length > 0) return unionBands([...bands, ...additional]);
     }
-    return workingException && bands.length === 0 ? this.standardWorkdayBands : bands;
+    return bands;
   }
 
   private candidateDay(from: number, dir: 1 | -1): number | null {
@@ -547,13 +554,24 @@ export class CalendarEngine {
     return Number.isFinite(best) ? best : null;
   }
 
+  private candidateDayOutsideClosure(from: number, dir: 1 | -1): number | null {
+    let day = this.candidateDay(from, dir);
+    while (day !== null) {
+      let next = day;
+      while (this.holidayDaySet.has(next) && !this.workingExceptionDaySet.has(next)) next += dir;
+      if (next === day) return day;
+      day = this.candidateDay(next, dir);
+    }
+    return null;
+  }
+
   private boundedWorkday(from: Date, count: number, dir: 1 | -1): Date | null {
     const first = utcDayIndex(from.getTime());
-    let idx = this.candidateDay(first, dir);
+    let idx = this.candidateDayOutsideClosure(first, dir);
     for (let steps = 0; idx !== null && steps <= CalendarEngine.MAX_DAYS; steps++) {
       const date = addCalendarDays(from, idx - first);
       if (this.isWorkDay(date) && --count <= 0) return date;
-      idx = this.candidateDay(idx + dir, dir);
+      idx = this.candidateDayOutsideClosure(idx + dir, dir);
     }
     return null;
   }
@@ -575,12 +593,13 @@ export class CalendarEngine {
   private nextBandStartStrictAfter(tMs: number): number {
     let dayMs = this.dayStartMsOf(tMs);
     let scan = 0;
-    while (scan <= CalendarEngine.MAX_SCAN) {
+    const maxScan = this.hasBoundedWorkingTimes() ? CalendarEngine.MAX_DAYS : CalendarEngine.MAX_SCAN;
+    while (scan <= maxScan) {
       for (const band of this.bandsStartingOn(dayMs)) {
         if (band.start > tMs) return band.start;
       }
       if (this.bounded.length > 0) {
-        const candidate = this.candidateDay(utcDayIndex(dayMs) + 1, 1);
+        const candidate = this.candidateDayOutsideClosure(utcDayIndex(dayMs) + 1, 1);
         if (candidate === null) break;
         dayMs = candidate * MS_PER_DAY;
       } else {
@@ -596,14 +615,15 @@ export class CalendarEngine {
     let dayMs = this.dayStartMsOf(tMs);
     let scan = 0;
     const span = 2880 * MS_PER_MIN;
-    while (scan <= CalendarEngine.MAX_SCAN) {
+    const maxScan = this.hasBoundedWorkingTimes() ? CalendarEngine.MAX_DAYS : CalendarEngine.MAX_SCAN;
+    while (scan <= maxScan) {
       if (best !== Number.NEGATIVE_INFINITY && dayMs + span <= best) break;
       for (const band of this.bandsStartingOn(dayMs)) {
         const ok = strict ? band.end < tMs : band.end <= tMs;
         if (ok && band.end > best) best = band.end;
       }
       if (this.bounded.length > 0) {
-        const candidate = this.candidateDay(utcDayIndex(dayMs) - 1, -1);
+        const candidate = this.candidateDayOutsideClosure(utcDayIndex(dayMs) - 1, -1);
         if (candidate === null) break;
         dayMs = candidate * MS_PER_DAY;
       } else {
