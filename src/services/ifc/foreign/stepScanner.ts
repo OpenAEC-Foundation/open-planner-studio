@@ -495,7 +495,7 @@ function splitArgs(argsStr: string): string[] {
   return args;
 }
 
-function stripComments(text: string): string {
+export function stripComments(text: string): string {
   if (text.indexOf('/*') < 0) return text;
   let out = '';
   let from = 0;
