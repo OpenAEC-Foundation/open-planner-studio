@@ -29,7 +29,7 @@ import type { TaskColumnCategory } from '@/types/taskGrid';
 import {
   latestReportSettings, legacyPeriodPatch, periodChoicePatch, reportFontKey, REPORT_STUDIO_STEPS, TABLE_REPORT_TYPES, type ReportSettings, type ReportStudioStep, type ReportType,
 } from '@/utils/reportSettings';
-import { ReportFontSelect } from '@/components/panels/reports/reportFormPrimitives';
+import { PaperSizeSelect, ReportFontSelect, usePaperSizeLabel } from '@/components/panels/reports/reportFormPrimitives';
 import { PaperBanner, StudioChoiceGroup, StudioGroup, StudioNotice, StudioSegmented, StudioStepScroll, StudioSwitch } from './studioPrimitives';
 import { StepHead, StepPopover, StepReset, UndoToast } from './studioChrome';
 import { fieldsAreDefault, useStudioSettings, type StudioSettingKey } from './useStudioSettings';
@@ -115,6 +115,7 @@ export function GanttReportStudio() {
   const { t } = useTranslation('report');
   const { t: tCommon, i18n } = useTranslation('common');
   const { t: tTask } = useTranslation('task');
+  const paperSizeLabel = usePaperSizeLabel();
   const api = useStudioSettings();
   const { settings, patch, remember, applyWithUndo } = api;
 
@@ -322,7 +323,7 @@ export function GanttReportStudio() {
     setPaperInfo(prev => (samePaperInfo(prev, next) ? prev : next));
   }, []);
   const totalPages = paperInfo?.totalPages ?? 0;
-  const printable = printableWidthLogicalPx(settings.paperSize.toLowerCase() as 'a4', settings.orientation);
+  const printable = printableWidthLogicalPx(settings.paperSize, settings.orientation);
   const tableShare = paperInfo && paperInfo.headerHeight > 0 ? paperInfo.tableWidth / printable : null;
 
   const openStep: StudioStepId | null = settings.studioStep === 'none' ? null : settings.studioStep;
@@ -510,7 +511,7 @@ export function GanttReportStudio() {
   ) : null;
 
   const paperLabel = t('studio.page.paperLabel', {
-    paper: settings.paperSize,
+    paper: paperSizeLabel(settings.paperSize),
     orientation: t(settings.orientation === 'landscape' ? 'studio.page.landscape' : 'studio.page.portrait').toLocaleLowerCase(i18n.language),
   });
   const shownRows = rowSource.rows ? rowSource.rows.length : tasks.length;
@@ -904,13 +905,15 @@ export function GanttReportStudio() {
         return (
           <>
             <StudioGroup label={t('studio.page.paper')}>
-              <StudioSegmented
-                ariaLabel={t('studio.page.paper')}
-                value={settings.paperSize}
-                onChange={v => patch({ paperSize: v }, 'paperSize')}
-                options={(['A4', 'A3', 'A2', 'A1'] as const).map(v => ({ value: v, label: v }))}
-                dataKey="paperSize"
-              />
+              <div data-rs-field="paperSize">
+                <PaperSizeSelect
+                  id="rs-paper-size"
+                  className="w-full min-w-0 !py-1.5 !px-2.5"
+                  ariaLabel={t('studio.page.paper')}
+                  value={settings.paperSize}
+                  onChange={v => patch({ paperSize: v }, 'paperSize')}
+                />
+              </div>
               <StudioSegmented
                 ariaLabel={t('studio.page.orientation')}
                 value={settings.orientation}
