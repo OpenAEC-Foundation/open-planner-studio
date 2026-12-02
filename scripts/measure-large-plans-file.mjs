@@ -40,7 +40,11 @@ export function installPickers({ flags, file }) {
         else if (message.taskStructure) state().structureProof = { ...row, changed: message.taskStructure.edit.changed.length, proved: Boolean(data.result) };
         else if (message.relations) state().relationProof = { ...row, changed: message.relations.edit.changed.length, proved: Boolean(data.result) };
         else if (message.resources) state().resourcesProof = { ...row, proved: Boolean(data.result) };
-        else if (message.calendars) state().calendarsProof = { ...row, proved: Boolean(data.result) };
+        else if (message.calendars) {
+          const edit = message.calendars.edit;
+          state().calendarsProof = { ...row, proved: Boolean(data.result), project: edit.calendar?.id ?? null,
+            library: edit.library?.changed.map(value => value.id) ?? [], tasks: edit.tasks.length, resources: edit.resources.length };
+        }
         else state().sourceProof = { ...row, ready: data.renameReady === true };
       };
       this.addEventListener('message', onAnswer);

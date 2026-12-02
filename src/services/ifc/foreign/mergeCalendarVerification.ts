@@ -1,16 +1,20 @@
 import { precomputeSha256 } from '@/services/xerSourceArchive';
+import { readIndexedIfcEntity } from '../ifcReader';
+import { PROP } from '../ifcPsets';
 import { writeIfcLibraryCalendarRows, type IfcTaskProperties, type ifcTaskSpan, type WriteIFCInput } from '../ifcWriter';
 import type { IfcSource } from './ifcSource';
+import { refsOutsideText } from './lossCheck';
 import { applyCalendars, type CalendarEdit } from './mergeEditIntent';
-import { clockRewrites, type RenameIndex } from './mergeTaskNameVerification';
-import { placeVerifiedOwnedRows, projectOwnedInput, type OwnedProjection, type OwnedRow } from './mergeTaskStructureVerification';
+import { clockRewrites, writeCheckedStepRewrites, type RenameIndex, type VerifiedPiece } from './mergeTaskNameVerification';
+import { stepSlotRewrite } from './mergeTaskNameSlots';
+import { placeVerifiedOwnedRows, projectOwnedInput } from './mergeTaskStructureVerification';
 import { sameNativeLine, withNativeAuxiliaryGuid } from './mergeNativeRename';
-import { StepIndex } from './stepScanner';
+import { isKnownRootType, StepIndex } from './stepScanner';
 
 const decode = new TextDecoder('utf-8', { fatal: true });
 
 function projectUnusedLibraryCalendar(source: IfcSource, index: StepIndex, cached: RenameIndex,
-  after: WriteIFCInput, edit: CalendarEdit, writtenAt: Date): OwnedProjection | undefined {
+  after: WriteIFCInput, edit: CalendarEdit, writtenAt: Date): VerifiedPiece[] | undefined {
   const layout = cached.taskStructure!, recovery = cached.recoveryPlan!;
   const library = edit.library, calendar = library?.changed[0];
   if (!library || !calendar || edit.calendar || library.changed.length !== 1 || library.added.length || library.removed.length
@@ -55,40 +59,41 @@ function projectUnusedLibraryCalendar(source: IfcSource, index: StepIndex, cache
   }
   const projected = writeIfcLibraryCalendarRows(after, calendar, recovery.owner, recovery.nextId, reuse, cached.literalCalendarIds);
   if (projected.length !== ordered.length) return undefined;
-  const rewrites = new Map<number, OwnedRow>();
+  const clock = clockRewrites(source, index, { classes: source.classes, selection: cached.selection }, cached.clockOwner, writtenAt);
+  if (!clock) return undefined;
+  const rewrites: VerifiedPiece[] = [...clock];
   for (let i = 0; i < ordered.length; i++) {
     const part = ordered[i], id = cached.data.idNum[part], line = projected[i];
     if (!line.startsWith(`#${id}=`)) return undefined;
-    if (!sameNativeLine(index, part, layout.foreignAt, decode.decode(source.bytes.subarray(index.entityStart(part), index.end(part))), line)) {
-      rewrites.set(part, { id, line: withNativeAuxiliaryGuid(index, part, line) });
+    if (sameNativeLine(index, part, layout.foreignAt, decode.decode(source.bytes.subarray(index.entityStart(part), index.end(part))), line)) continue;
+    const entity = readIndexedIfcEntity(withNativeAuxiliaryGuid(index, part, line)), original = index.argTokens(part);
+    if (!entity || !original || entity.id !== String(id) || entity.type !== index.type(part)
+      || entity.args.length !== original.length || source.classes[part] !== 1) return undefined;
+    if (isKnownRootType(entity.type) && entity.args[0] !== original[0]) return undefined;
+    if (entity.type === 'IFCPROPERTYSINGLEVALUE' && index.name(part) === PROP.Calendar.WorkingExceptionIds) return undefined;
+    for (let position = 0; position < original.length; position++) {
+      const before = original[position], after = entity.args[position];
+      if (before === after) continue;
+      if (refsOutsideText(before).length || refsOutsideText(after).length) return undefined;
+      const rewrite = stepSlotRewrite(source.bytes, index, part, position, before, after);
+      if (!rewrite) return undefined;
+      rewrites.push(rewrite);
     }
   }
-  const clock = clockRewrites(source, index, { classes: source.classes, selection: cached.selection }, cached.clockOwner, writtenAt);
-  if (!clock) return undefined;
-  for (const { chunk, position, token } of clock) {
-    const args = index.argTokens(chunk)?.slice();
-    if (!args || rewrites.has(chunk)) return undefined;
-    args[position] = token;
-    rewrites.set(chunk, { id: cached.data.idNum[chunk], line: `#${index.id(chunk)}=${index.type(chunk)}(${args.join(',')});` });
-  }
-  const rows = Array.from({ length: layout.foreignAt - layout.first }, (_, i) => rewrites.get(layout.first + i) ?? layout.first + i);
-  let high = recovery.nextId - 1;
-  for (const id of source.chunkIds) if (id > high) high = id;
-  return { rows, high, stepIds: source.stepIds, emitted: layout.emitted,
-    taskProperties: cached.taskProperties!, taskSpans: cached.taskSpans };
+  return rewrites.sort((a, b) => a.start - b.start);
 }
 
 export async function writeVerifiedCalendars(source: IfcSource, cached: RenameIndex, edit: CalendarEdit, writtenAt = new Date()):
   Promise<Awaited<ReturnType<typeof placeVerifiedOwnedRows>>> {
   const before = source.opened, layout = cached.taskStructure;
   if (!before || !layout || !cached.recoveryPlan || !cached.taskProperties || source.detached || source.sourceSlots?.size || source.unusedKeys?.length
-    || source.renameProof?.version !== 1 || source.renameProof.sha256 !== source.sha256
-    || await precomputeSha256(source.bytes) !== source.sha256) return undefined;
+    || source.renameProof?.version !== 1 || source.renameProof.sha256 !== source.sha256) return undefined;
   const after = applyCalendars(before, edit);
   if (!after) return undefined;
   const index = new StepIndex({ ...cached.data, bytes: source.bytes });
   const sparse = projectUnusedLibraryCalendar(source, index, cached, after, edit, writtenAt);
-  if (sparse) return placeVerifiedOwnedRows(source, cached, index, after, sparse, 'calendars', false);
+  if (sparse) return writeCheckedStepRewrites(source, index, cached, after, sparse, 'calendars');
+  if (await precomputeSha256(source.bytes) !== source.sha256) return undefined;
   const changedCalendars = new Set([
     ...(edit.calendar ? [before.calendar.id, after.calendar.id] : []),
     ...edit.library?.changed.map(calendar => calendar.id) ?? [],

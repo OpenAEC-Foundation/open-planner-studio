@@ -24,7 +24,7 @@ export interface StepRecordRewrite extends StepByteRewrite {
   readonly whole: true;
 }
 
-type VerifiedPiece = VerifiedSlot | StepRecordRewrite;
+export type VerifiedPiece = VerifiedSlot | StepRecordRewrite;
 
 type RenameSelection = Pick<Classification['selection'], 'inD' | 'workPlan' | 'liveSchedules'>;
 type RenameClassification = { readonly classes: Uint8Array; readonly selection: RenameSelection };
@@ -222,7 +222,7 @@ export async function writeVerifiedTaskRename(source: IfcSource, cached: RenameI
 }
 
 export async function writeCheckedStepRewrites(source: IfcSource, index: StepIndex, cached: RenameIndex,
-  input: WriteIFCInput, pieces: readonly VerifiedPiece[], checkedAs: 'rename' | 'task-time' | 'relations'):
+  input: WriteIFCInput, pieces: readonly VerifiedPiece[], checkedAs: 'rename' | 'task-time' | 'relations' | 'calendars'):
   Promise<{ prepared: PreparedIfcWrite; index: RenameIndex } | undefined> {
   const bytes = writeTaskNameRanges(source.bytes, pieces);
   const classification = { classes: source.classes, selection: cached.selection };
@@ -236,7 +236,8 @@ export async function writeCheckedStepRewrites(source: IfcSource, index: StepInd
 }
 
 async function checkedStepRewrites(source: IfcSource, index: StepIndex, classification: RenameClassification, bytes: Uint8Array,
-  input: WriteIFCInput, literalCalendarIds: readonly string[], pieces: readonly VerifiedPiece[], checkedAs: 'rename' | 'task-time' | 'relations', cached?: RenameIndex):
+  input: WriteIFCInput, literalCalendarIds: readonly string[], pieces: readonly VerifiedPiece[],
+  checkedAs: 'rename' | 'task-time' | 'relations' | 'calendars', cached?: RenameIndex):
   Promise<{ prepared: PreparedIfcWrite; offset: (position: number) => number } | undefined> {
   if (source.renameProof?.version !== 1 || source.renameProof.sha256 !== source.sha256 || source.detached
     || !preservesTaskNameRanges(source.bytes, bytes, pieces) || await precomputeSha256(source.bytes) !== source.sha256) return undefined;
@@ -260,8 +261,9 @@ async function checkedStepRewrites(source: IfcSource, index: StepIndex, classifi
     last = at;
     return at + shifts[cursor];
   };
-  const checked = checkedAs === 'rename' ? readWrittenPieces(index, bytes, pieces, offset) : undefined;
-  const changed = checkedAs === 'rename' ? checked : taskTimeClosure(index, source.bytes, bytes, pieces, offset);
+  const slotsOnly = checkedAs === 'rename' || checkedAs === 'calendars';
+  const checked = slotsOnly ? readWrittenPieces(index, bytes, pieces, offset) : undefined;
+  const changed = slotsOnly ? checked : taskTimeClosure(index, source.bytes, bytes, pieces, offset);
   if (!changed) return undefined;
   const checkTarget = referenceTargetCheck(index, source.bytes, {
     id: i => checked?.get(i)?.id ?? index.id(i),
