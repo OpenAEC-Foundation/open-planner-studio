@@ -452,13 +452,15 @@ async function editProjectSettings(page, dataset, timeout) {
   }
   const taskId = await page.evaluate(() => window.__OPS__.store.getState().tasks[0].id);
   const marker = { projectSettings: { name: 'Gewijzigde meetprojectnaam' } };
-  await page.getByRole('button', { name: /^(File|Bestand)$/ }).first().click();
-  await page.locator('.backstage-sidebar').getByRole('button', { name: /^(Project settings|Project\u00ad?instellingen)$/ }).click();
-  await page.locator('[data-ops-project-name]').fill(marker.projectSettings.name);
-  await page.locator('[data-ops-project-info-actions]').getByRole('button', { name: /^(Apply|Toepassen)$/ }).click();
+  const sidebar = page.locator('.backstage-sidebar');
+  const clickTimeout = Math.min(timeout, 15000);
+  await page.getByRole('button', { name: /^(File|Bestand)$/ }).first().click({ timeout: clickTimeout });
+  await sidebar.getByRole('button', { name: /^(Project settings|Project\u00ad?instellingen)$/ }).click({ timeout: clickTimeout });
+  await page.locator('[data-ops-project-name]').fill(marker.projectSettings.name, { timeout: clickTimeout });
+  await page.locator('[data-ops-project-info-actions]').getByRole('button', { name: /^(Apply|Toepassen)$/ }).click({ timeout: clickTimeout });
   const at = await page.evaluate(() => window.__nm.input.pointerdown);
   await page.waitForFunction(name => window.__OPS__.store.getState().project.name === name, marker.projectSettings.name, { timeout });
-  await page.locator('[data-ops-backstage-back]').click();
+  await sidebar.waitFor({ state: 'hidden', timeout: clickTimeout });
   return { taskId, at, marker };
 }
 
@@ -489,7 +491,8 @@ export async function fileActions({ page, dataset, flags, phases, timeout, longe
   const attempt = async (phase, fn) => {
     try { await fn(); } catch (err) {
       const notices = await page.evaluate(() => window.__OPS__.store.getState().ui.notifications.slice(-3).map(n => n.messageKey)).catch(() => []);
-      fail(phase, String(err.message).split('\n')[0] + ' ' + notices.join(', '));
+      const message = String(err.message).split('\n').filter(Boolean);
+      fail(phase, [message[0], message.find(line => line.includes('waiting for ')), ...notices].filter(Boolean).join(' '));
     }
   };
   const measureWrite = async (phase, marker, key, target) => {
