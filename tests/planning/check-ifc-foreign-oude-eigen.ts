@@ -468,7 +468,7 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
     if (kind === 'baseline-vastleggen' && 'renameReady' in ready && ready.renameReady) {
       const { response: removed } = await handleIfcSaveRequest({ id: 27, planning: {
         document: label, sha256: source.sha256, schemaName: source.schemaName,
-        input: { ...reopened, baselines: [], activeBaselineId: null, comparedBaselineIds: [], writeMode: 'merge' },
+        input: { ...reopened, baselines: [], activeBaselineId: null, comparedBaselineIds: [null, null], writeMode: 'merge' },
       } }, mirrors);
       ok(`${label}: een bewaard lid verwijderen vraagt de bewaakte writer`, 'renameMissing' in removed);
     }
