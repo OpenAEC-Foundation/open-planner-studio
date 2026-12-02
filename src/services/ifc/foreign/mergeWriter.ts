@@ -1400,6 +1400,10 @@ export function writerStepIds(input: WriteIFCInput, idMap: ReadonlyMap<string, n
   return ids;
 }
 
+export function sourceSlotsForWrittenSource(index: StepIndex, foreignOrigin: Iterable<number>) {
+  return scanSourceSlots(index, foreignOrigin);
+}
+
 /** De scanner levert grenzen; eigendom, leden en sessie-identiteit komen van het schrijfplan. */
 async function writtenSource(input: WriteIFCInput, bytes: Uint8Array, index: StepIndex, scan: ForeignScanResult,
   stepIds: Readonly<Record<string, number>>, classes: Uint8Array, foreignMembers: readonly number[],
@@ -1414,7 +1418,7 @@ async function writtenSource(input: WriteIFCInput, bytes: Uint8Array, index: Ste
     chunkStarts: scan.chunkStarts, chunkIds: scan.chunkIds, classes, stepIds, foreignMembers,
     elementLinks: elementLinksByTask(scanElementLinks(index, appendedAt), stepIds),
     ...(unusedKeys && foreignObjectCount > 0 ? { unusedKeys } : {}),
-    ...(foreignObjectCount > 0 ? { sourceSlots: scanSourceSlots(index, foreignOriginAmong(index, writtenChunks)) } : {}),
+    ...(foreignObjectCount > 0 ? { sourceSlots: sourceSlotsForWrittenSource(index, foreignOriginAmong(index, writtenChunks)) } : {}),
     ...(references && references.stepIds.length > 0 && foreignObjectCount > 0 ? { foreignReferences: references } : {}),
     ...(detached && foreignObjectCount > 0 ? { detached } : {}),
     foreign: foreignObjectCount > 0, foreignObjectCount, buildingModel: scan.buildingModel, lineEnding: scan.lineEnding, opened: input,

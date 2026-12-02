@@ -15,7 +15,7 @@ import { isKnownRootType, StepIndex, stepIndexData, type StepIndexData } from '.
 import { restampCopiedPlanning } from './ownedPlanningStamp';
 import type { MixedPlanningProof } from './mixedPlanningProof';
 import type { RetainedCalendarMetadata } from './retainedCalendarMetadata';
-import type { RetainedAssignmentMembers } from './retainedScheduleMembership';
+import type { RetainedAssignmentMembers, SplitScheduleAggregates } from './retainedScheduleMembership';
 
 const decode = new TextDecoder('utf-8', { fatal: true });
 
@@ -56,6 +56,7 @@ export interface RenameIndex {
     readonly lineOffset?: number;
     readonly independentPrefix?: true;
     readonly interrupted?: true;
+    readonly splitAggregates?: SplitScheduleAggregates;
     readonly emitted: ReadonlyMap<string, number | readonly number[]>;
     readonly rootGuids: ReadonlySet<string>;
   };

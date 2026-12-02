@@ -1,6 +1,6 @@
 import { readIndexedIfcEntity } from '../ifcReader';
 import { relationRoles } from '../ifcSlotTables';
-import type { WriteIFCInput, writeIfcProjection } from '../ifcWriter';
+import { ifcGuid128, type WriteIFCInput, type writeIfcProjection } from '../ifcWriter';
 import type { Classification } from './classify';
 import type { IfcSource } from './ifcSource';
 import { refsOutsideText } from './lossCheck';
@@ -11,6 +11,70 @@ export type RetainedAssignmentMembers = ReadonlyMap<number, ReadonlySet<number>>
 
 const isScheduleRelation = (type: string) => type === 'IFCRELNESTS' || type === 'IFCRELASSIGNSTOCONTROL';
 const PROCESS = 'IFCRELASSIGNSTOPROCESS';
+const AGGREGATE = 'IFCRELAGGREGATES';
+const SCHEDULE_AGGREGATE_ROLE = '_agg_plan_sched';
+
+export interface SplitScheduleAggregates {
+  readonly workPlan: number;
+  readonly rows: ReadonlyMap<number, readonly number[]>;
+}
+
+export function splitScheduleAggregates(index: StepIndex, { selection, classes }: Classification,
+  first: number, end: number): SplitScheduleAggregates | undefined {
+  const { workPlan, liveSchedules, ownBaselines } = selection;
+  if (workPlan < first || workPlan >= end || classes[workPlan] !== 1 || liveSchedules[0] === undefined || !ownBaselines.length) return undefined;
+  const parts: number[] = [];
+  for (let ref = index.inStart(workPlan); ref < index.inEnd(workPlan); ref++) {
+    const part = index.inSource(ref);
+    if (index.inArg(ref) === 4 && classes[part] === 1 && index.type(part) === AGGREGATE) parts.push(part);
+  }
+  if (parts.length < 2) return undefined;
+  const rows = new Map<number, readonly number[]>();
+  const uncovered = new Set([liveSchedules[0], ...ownBaselines]);
+  const workPlanId = Number(index.id(workPlan));
+  for (const part of parts.sort((a, b) => a - b)) {
+    const args = index.argTokens(part);
+    const owner = index.refAt(part, 1);
+    const members = index.refsAt(part, 5);
+    const ids = members.map(member => Number(index.id(member)));
+    if (part <= workPlan || part >= end || index.inStart(part) !== index.inEnd(part) || !index.globalId(part)
+      || args?.length !== 6 || (args[1] !== '$' && (index.type(owner) !== 'IFCOWNERHISTORY' || args[1] !== '#' + index.id(owner)))
+      || args[2] !== '$' || args[3] !== '$' || args[4] !== '#' + workPlanId || !ids.length
+      || args[5] !== '(' + ids.map(id => '#' + id).join(',') + ')'
+      || members.some(member => member >= part || classes[member] !== 1 || !uncovered.delete(member))
+      || rows.size === 0 && members[0] !== liveSchedules[0]) return undefined;
+    for (const member of members) {
+      for (let ref = index.inStart(member); ref < index.inEnd(member); ref++) {
+        const relation = index.inSource(ref);
+        if (relation !== part && index.inArg(ref) === 5 && index.type(relation) === AGGREGATE) return undefined;
+      }
+    }
+    rows.set(Number(index.id(part)), ids);
+  }
+  return uncovered.size === 0 ? { workPlan: workPlanId, rows } : undefined;
+}
+
+export function partitionScheduleAggregate(writer: Projection, proof: SplitScheduleAggregates) {
+  const id = writer.emitted.get(SCHEDULE_AGGREGATE_ROLE);
+  if (typeof id !== 'number' || writer.idMap.get('_workplan') !== proof.workPlan) return undefined;
+  const at = writer.lines.findIndex(line => line.startsWith('#' + id + '='));
+  const row = at >= 0 ? readIndexedIfcEntity(writer.lines[at]) : undefined;
+  if (row?.type !== AGGREGATE || row.args.length !== 6 || row.args[4] !== '#' + proof.workPlan) return undefined;
+  const projected = refsOutsideText(row.args[5]);
+  const retained = [...proof.rows.values()].flat();
+  if (row.args[5] !== '(' + projected.map(member => '#' + member).join(',') + ')'
+    || retained.some((member, i) => projected[i] !== member) || new Set(projected).size !== projected.length) return undefined;
+  const added = projected.slice(retained.length);
+  const emitted = new Map(writer.emitted);
+  emitted.delete(SCHEDULE_AGGREGATE_ROLE);
+  const lines = writer.lines.slice();
+  if (added.length) {
+    row.args[0] = "'" + ifcGuid128('werkschema-aggregaat:' + row.args[0] + ':' + added.join(',')) + "'";
+    row.args[5] = '(' + added.map(member => '#' + member).join(',') + ')';
+    lines[at] = '#' + id + '=' + row.type + '(' + row.args.join(',') + ');';
+  } else lines.splice(at, 1);
+  return { writer: { ...writer, lines, emitted }, at, added: added.length > 0 };
+}
 
 export function placeAssignmentRows<Row>(input: WriteIFCInput, index: StepIndex, classes: Uint8Array,
   sourceObject: (stepId: number) => { kind: string; id: string } | undefined, rows: readonly Row[],

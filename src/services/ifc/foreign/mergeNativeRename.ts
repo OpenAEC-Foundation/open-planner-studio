@@ -21,7 +21,7 @@ import { matchesOwnedPlanningStamp, matchesStampedMixedOwnership, ownedPlanningL
 import { copiedMixedRowIds, matchMixedPlanning } from './mixedPlanningProof';
 import { withRenamedPlanningIds } from './planningIdentity';
 import { omitRetainedCalendarProjection, retainedCalendarMetadata } from './retainedCalendarMetadata';
-import { assignmentPlacementIds, placeAssignmentRows, projectedAssignmentTask, retainedAssignmentMembers, retainedScheduleMembers,
+import { assignmentPlacementIds, partitionScheduleAggregate, placeAssignmentRows, projectedAssignmentTask, retainedAssignmentMembers, retainedScheduleMembers, splitScheduleAggregates,
   withRetainedPlanningMembership } from './retainedScheduleMembership';
 import { sourceFormPlan, withStoredBaselineRowGuids, writerStepIds, type FirstPlanningProjection } from './mergeWriter';
 
@@ -438,7 +438,7 @@ export async function verifyStampedOwnedProjection(source: IfcSource, index: Ste
   const mixed = classification.foreignOrigin.length > 0 || classification.foreignMembers.length > 0;
   const projected = mixed ? undefined : projectMatchingOwnedRows(source, index, classification, idPlan)
     ?? matchLegacyOwnedRows(source, index, classification, idPlan);
-  if (projected?.taskStructure?.independentPrefix && !projected.taskStructure.interrupted
+  if (projected?.taskStructure?.independentPrefix && !projected.taskStructure.interrupted && !projected.taskStructure.splitAggregates
     && await matchesStampedMixedOwnership(source.bytes, undefined)) return projected;
   if (!source.opened) return undefined;
   const stored = await pristineDomain(index, classification, source);
@@ -479,7 +479,8 @@ function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classific
   if (source.stepIds[`ws:${opened.project.id}`] !== Number(index.id(schedule))
     || selection.liveSchedules.slice(1).some(part => classes[part] === 1)) return undefined;
   const mixed = !!(classification.foreignOrigin.length || classification.foreignMembers.length || source.sourceSlots?.size || source.foreignMembers.length);
-  const foreign = mixed ? matchMixedPlanning(source, index, classification) : undefined;
+  const splitAggregates = splitScheduleAggregates(index, classification, first, foreignAt);
+  const foreign = mixed ? matchMixedPlanning(source, index, classification, splitAggregates?.rows) : undefined;
   if (mixed && !foreign) return undefined;
   const scheduleOwner = index.refAt(schedule, WORK_CONTROL_SLOT.ownerHistory);
   let owner = scheduleOwner;
@@ -507,12 +508,15 @@ function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classific
   const retainedMembers = retainedScheduleMembers(index, classification);
   const retainedAssignments = mixed ? retainedAssignmentMembers(index, classification) : new Map();
   if (!retainedAssignments) return undefined;
-  const writer = withRetainedPlanningMembership(projected, retainedMembers, retainedAssignments, foreign?.proof.copiedScheduleControls, source, opened);
-  if (!writer) return undefined;
+  const complete = withRetainedPlanningMembership(projected, retainedMembers, retainedAssignments, foreign?.proof.copiedScheduleControls, source, opened);
+  if (!complete) return undefined;
+  const partition = splitAggregates && partitionScheduleAggregate(complete, splitAggregates);
+  if (splitAggregates && (!partition || partition.added)) return undefined;
+  const writer = partition?.writer ?? complete;
   const retainedRows = foreign && copiedMixedRowIds(foreign.proof);
-  const compared = retainedRows?.size || interrupted
+  const compared = retainedRows?.size || interrupted || splitAggregates
     ? Array.from({ length: foreignAt - first }, (_, i) => first + i)
-      .filter(part => classes[part] === 1 && !retainedRows?.has(Number(index.id(part))))
+      .filter(part => classes[part] === 1 && !retainedRows?.has(source.chunkIds[part]) && !splitAggregates?.rows.has(source.chunkIds[part]))
     : undefined;
   let lines = writer.lines;
   if (interrupted) {
@@ -593,10 +597,10 @@ function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classific
     ...(retainedMetadata.length ? { retainedCalendarMetadata: retainedMetadata } : {}),
     ...(retainedMembers.size ? { retainedScheduleMembers: retainedMembers } : {}),
     ...(retainedAssignments.size ? { retainedAssignmentMembers: retainedAssignments } : {}),
-    ...(!independentPrefix || interrupted || foreign || retainedMetadata.length || retainedMembers.size || retainedAssignments.size
+    ...(!independentPrefix || interrupted || foreign || splitAggregates || retainedMetadata.length || retainedMembers.size || retainedAssignments.size
       ? { requiresWholePlanningProjection: true } : {}),
     projectedIds: { stepIds: source.stepIds, calendarId: opened.project.calendarId, plan },
-    taskStructure: { ...layout, emitted, rootGuids, ...(independentPrefix ? { independentPrefix: true } : {}) },
+    taskStructure: { ...layout, emitted, rootGuids, ...(splitAggregates ? { splitAggregates } : {}), ...(independentPrefix ? { independentPrefix: true } : {}) },
   };
 }
 

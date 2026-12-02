@@ -435,6 +435,7 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
     ['resource aan plan zonder taken toevoegen', readText('tests/fixtures/ifc-foreign/model-ifc4.ifc'), 'resource-erbij'],
     ['toewijzing na een behouden relatie', readText('tests/fixtures/ifc-foreign/bonsai-4d.ifc'), 'toewijzing-erbij'],
     ['bewaarvolgorde van oude kalenders', walled('tests/planning/fixtures/h7-kalender-oude-writer.ifc'), 'taak-wissen'],
+    ['gesplitste werkschema-aggregatie', readText('tests/fixtures/ifc-foreign/twee-werkplannen.ifc'), 'baseline-vastleggen'],
   ] as const) {
     const edit = (domain: Domain) => [...plannerEdits(domain, 3), ...ordinaryEdits(domain)].find(candidate => candidate.kind === kind)!;
     const opened = await openForeign(latin1(fixture));
@@ -464,6 +465,13 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
     const { response: ready } = await handleIfcSaveRequest({ id: 23, prepareRename: { document: label,
       source, opening: 22, onlyWritten: true } }, mirrors);
     ok(`${label}: stempel herstelt het controleerbare plan`, 'renameReady' in ready && ready.renameReady);
+    if (kind === 'baseline-vastleggen' && 'renameReady' in ready && ready.renameReady) {
+      const { response: removed } = await handleIfcSaveRequest({ id: 27, planning: {
+        document: label, sha256: source.sha256, schemaName: source.schemaName,
+        input: { ...reopened, baselines: [], activeBaselineId: null, comparedBaselineIds: [], writeMode: 'merge' },
+      } }, mirrors);
+      ok(`${label}: een bewaard lid verwijderen vraagt de bewaakte writer`, 'renameMissing' in removed);
+    }
     const second = await applyEdit(edit(reopened), cloneDomain(reopened));
     const newCalendar = kind === 'kalender-erbij' ? second.resourceCalendars?.find(calendar =>
       !reopened.resourceCalendars?.some(old => old.id === calendar.id)) : undefined;
@@ -484,6 +492,31 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
       if (kind === 'kalender-erbij') {
         ok(`${label}: de nieuwe kalender krijgt de letterlijke tijdvorm`,
           !!newCalendar && candidate.literalCalendarIds.includes(newCalendar.id));
+      }
+      if (kind === 'baseline-vastleggen') {
+        const aggregates = (bytes: Uint8Array) => {
+          const index = scanStep(bytes);
+          const workPlan = index.chunkOf(90);
+          return Array.from({ length: index.count }, (_, part) => part).filter(part =>
+            index.type(part) === 'IFCRELAGGREGATES' && index.refAt(part, 4) === workPlan).map(part => ({
+            id: index.id(part), guid: index.globalId(part), owner: index.id(index.refAt(part, 1)),
+            members: index.refsAt(part, 5).map(member => index.id(member)),
+            bytes: text(bytes.subarray(index.start(part), index.end(part))),
+          }));
+        };
+        const before = aggregates(saved.bytes), after = aggregates(candidate.bytes);
+        ok(`${label}: de twee bronaggregaten behouden bytes, identiteit en onderlinge volgorde`,
+          before.length === 2 && before[0].id === '96' && before.every((row, i) => row.bytes === after[i]?.bytes));
+        ok(`${label}: het nieuwe aggregaat bevat alleen de nieuwe baselinekop`, after.length === 3
+          && new Set(after.map(row => row.guid)).size === 3 && after[2].members.length === 1
+          && !before.some(row => row.members.includes(after[2].members[0]))
+          && back.baselines?.length === second.baselines?.length);
+        const again = new WorkerMirrors();
+        await handleIfcSaveRequest({ id: 25, scanOpen: candidate.bytes }, again);
+        const { response: preparedAgain } = await handleIfcSaveRequest({ id: 26, prepareRename: { document: label,
+          source: back.ifcSource!, opening: 25, onlyWritten: true } }, again);
+        ok(`${label}: ook het resultaat met drie aggregaten herstelt zijn bewijs uit de stempel`,
+          'renameReady' in preparedAgain && preparedAgain.renameReady);
       }
     }
   }

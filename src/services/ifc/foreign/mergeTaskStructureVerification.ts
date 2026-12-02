@@ -16,12 +16,12 @@ import { reorderNativeTaskRows } from './mergeTaskReorder';
 import { copiedMixedRowIds, preservesMixedPlanning, retainMixedPlanningRows, retainsDefaultCalendarBindings } from './mixedPlanningProof';
 import { projectSparseTaskStructure } from './mergeTaskSparseProjection';
 import { renameSourceIndex, type RenameIndex } from './mergeTaskNameVerification';
-import { mergeProjectedIdPlan, sourceFormPlan, withStoredBaselineRowGuids, writerStepIds } from './mergeWriter';
+import { mergeProjectedIdPlan, sourceFormPlan, sourceSlotsForWrittenSource, withStoredBaselineRowGuids, writerStepIds } from './mergeWriter';
 import { stepIndexForPlacement, type StepPlacements } from './mergeStepLayout';
 import { referenceTargetCheck } from './mergeValidation';
 import { omitRetainedCalendarProjection } from './retainedCalendarMetadata';
-import { assignmentPlacementIds, placeAssignmentRows, projectedAssignmentTask, withRetainedPlanningMembership } from './retainedScheduleMembership';
-import { scanSourceSlots } from './sourceSlots';
+import { assignmentPlacementIds, partitionScheduleAggregate, placeAssignmentRows, projectedAssignmentTask, splitScheduleAggregates,
+  withRetainedPlanningMembership } from './retainedScheduleMembership';
 import { sourceFormWhereUnchanged } from './sourceForm';
 import { isKnownRootType, MAX_STEP_ID, StepIndex, stepIndexData } from './stepScanner';
 
@@ -118,11 +118,15 @@ export function projectOwnedInput(source: IfcSource, cached: RenameIndex, layout
     : emittedProjection;
   if (!withCalendars) return undefined;
   const controls = cached.mixedPlanning?.copiedScheduleControls;
-  const writer = cached.retainedScheduleMembers || cached.retainedAssignmentMembers || controls?.size
+  const complete = cached.retainedScheduleMembers || cached.retainedAssignmentMembers || controls?.size
     ? withRetainedPlanningMembership(withCalendars, cached.retainedScheduleMembers ?? new Set(), cached.retainedAssignmentMembers ?? new Map(),
       controls, source, input)
     : withCalendars;
-  if (!writer) return undefined;
+  if (!complete) return undefined;
+  const split = layout.splitAggregates;
+  const partition = split && partitionScheduleAggregate(complete, split);
+  if (split && !partition) return undefined;
+  const writer = partition?.writer ?? complete;
   const literalCalendarIds = writer.literalCalendarIds;
   if (literalCalendarIds.length !== cached.literalCalendarIds.length
     || literalCalendarIds.some((id, i) => id !== cached.literalCalendarIds[i])) {
@@ -190,7 +194,10 @@ export function projectOwnedInput(source: IfcSource, cached: RenameIndex, layout
     groups === keep.properties.get(key) ? groups : new Map(Array.from(groups, ([group, records]) =>
       [group, records.map(record => ({ ...record, id: remap(record.id) }))] as const))] as const))
     : writer.taskProperties;
-  const placed = layout.interrupted ? placeInterruptedPlanningRows(source, original, layout, input, stepIds, rows) : rows;
+  const copies = split && [...split.rows.keys()].map(id => original.chunkOf(id));
+  if (copies?.some(part => part < layout.first || part >= layout.foreignAt || seen[part])) return undefined;
+  const ordered = copies && partition ? [...rows.slice(0, partition.at), ...copies, ...rows.slice(partition.at)] : rows;
+  const placed = layout.interrupted ? placeInterruptedPlanningRows(source, original, layout, input, stepIds, ordered) : ordered;
   if (!placed) return undefined;
   return { rows: placed, high, stepIds, emitted, taskProperties, taskSpans: writer.taskSpans, literalCalendarIds,
     ...(stored ? { storedProjectionInput: writerInput } : {}) };
@@ -417,14 +424,25 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
   const clockOwner = oldToNew[cached.clockOwner];
   const mixed = cached.mixedPlanning;
   if (clockOwner < 0 || (!mixed && clockOwner !== index.refAt(schedule, WORK_CONTROL_SLOT.ownerHistory))) return undefined;
-  const actualClassification = (mixed || layout.interrupted) && classify(index);
-  if (actualClassification && (mixed && !preservesMixedPlanning(mixed, index, actualClassification)
+  const split = layout.splitAggregates;
+  const actualClassification = (mixed || layout.interrupted || split) && classify(index);
+  if (actualClassification && (mixed && !preservesMixedPlanning(mixed, index, actualClassification, split?.rows)
     || actualClassification.classes.some((kind, position) => kind !== classes[position])
     || actualClassification.selection.tasks.length !== input.tasks.length
     || actualClassification.selection.tasks.some(part => inD[part] !== 1)
     || actualClassification.selection.workPlan !== workPlan
     || actualClassification.selection.liveSchedules[0] !== schedule
     || actualClassification.selection.liveSchedules.slice(1).some(part => classes[part] === 1))) return undefined;
+  const nextSplit = split && actualClassification && splitScheduleAggregates(index, actualClassification, layout.first, foreignAt);
+  if (split) {
+    if (!nextSplit || nextSplit.workPlan !== split.workPlan || nextSplit.rows.size > split.rows.size + 1) return undefined;
+    const nextRows = nextSplit.rows.entries();
+    for (const [id, members] of split.rows) {
+      const current = nextRows.next().value;
+      if (!current || current[0] !== id || current[1].length !== members.length
+        || current[1].some((member, position) => member !== members[position])) return undefined;
+    }
+  }
   const preparedIndex = reordered || retainedTargetsAreRoots
     ? { data: stepIndexData(index), clockOwner,
       clockReferences: new Set(Array.from(cached.clockReferences, original => oldToNew[original])) }
@@ -448,7 +466,7 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
     chunkStarts,
     ...(actualClassification ? {
       foreignMembers: actualClassification.foreignMembers,
-      sourceSlots: scanSourceSlots(index, actualClassification.foreignOrigin),
+      sourceSlots: sourceSlotsForWrittenSource(index, actualClassification.foreignOrigin),
       foreignReferences: foreignReferences(index, classes, bytes, actualClassification.selection.inD),
     } : {}),
     renameProof: { version: 1, sha256, checked },
@@ -466,7 +484,7 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
       ...(cached.retainedCalendarMetadata ? { retainedCalendarMetadata: cached.retainedCalendarMetadata } : {}),
       ...(cached.retainedScheduleMembers ? { retainedScheduleMembers: cached.retainedScheduleMembers } : {}),
       ...(cached.retainedAssignmentMembers ? { retainedAssignmentMembers: cached.retainedAssignmentMembers } : {}),
-      taskSpans, taskProperties, taskStructure: { ...layout, foreignAt, emitted,
+      taskSpans, taskProperties, taskStructure: { ...layout, foreignAt, emitted, ...(nextSplit ? { splitAggregates: nextSplit } : {}),
         rootGuids: newRoots.size ? new Set([...layout.rootGuids, ...newRoots]) : layout.rootGuids } },
   };
 }

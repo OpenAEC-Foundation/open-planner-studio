@@ -6,7 +6,7 @@ import type { IfcSource } from './ifcSource';
 import { changedScopes, slotFieldChanged, slotHasFields } from './lossCheck';
 import { stepSlotRewrite } from './mergeTaskNameSlots';
 import { foreignMemberBindings, psetOwners } from './mergeValidation';
-import { mappedChunks, scanSourceSlots } from './sourceSlots';
+import { mappedChunks } from './sourceSlots';
 import { sourceEntity, sourceSlotArgs } from './sourceSlotWrite';
 import type { StepIndex } from './stepScanner';
 
@@ -90,11 +90,13 @@ function retainedMemberLists(index: StepIndex, classification: Classification, m
   return { lists, members: bindings, foreignOnlySets };
 }
 
-export function matchMixedPlanning(source: IfcSource, index: StepIndex, classification: Classification) {
+export function matchMixedPlanning(source: IfcSource, index: StepIndex, classification: Classification,
+  copiedAggregates?: ReadonlyMap<number, readonly number[]>) {
   const memberProof = retainedMemberLists(index, classification, classification.foreignMembers);
   if (!memberProof) return undefined;
-  const pieces = new Map(mappedChunks(index, scanSourceSlots(index, classification.foreignOrigin)));
+  const pieces = new Map(mappedChunks(index, source.sourceSlots ?? new Map()));
   if (classification.foreignOrigin.some(part => !pieces.has(part))) return undefined;
+  for (const id of copiedAggregates?.keys() ?? []) pieces.delete(index.chunkOf(id));
   const copiedScheduleControls = new Map<number, readonly number[]>();
   const copiedCalendarControls = new Map<number, readonly number[]>();
   const controlled = new Set<number>();
@@ -230,11 +232,13 @@ export function retainMixedPlanningRows(proof: MixedPlanningProof, before: Write
   };
 }
 
-export function preservesMixedPlanning(proof: MixedPlanningProof, index: StepIndex, classification: Classification): boolean {
+export function preservesMixedPlanning(proof: MixedPlanningProof, index: StepIndex, classification: Classification,
+  copiedAggregates?: ReadonlyMap<number, readonly number[]>): boolean {
   if (classification.foreignMembers.length !== proof.members.size
     || classification.foreignOrigin.some(part => {
       const id = Number(index.id(part));
-      return !proof.slots.has(id) && !proof.copiedScheduleControls.has(id) && !proof.copiedCalendarControls.has(id);
+      return !proof.slots.has(id) && !proof.copiedScheduleControls.has(id) && !proof.copiedCalendarControls.has(id)
+        && !copiedAggregates?.has(id);
     })) return false;
   for (const member of classification.foreignMembers) {
     const id = index.id(member), expected = proof.members.get(id);
