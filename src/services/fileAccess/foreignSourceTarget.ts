@@ -66,7 +66,11 @@ export async function targetRefusal(
     switch (target.kind) {
       case 'handle': {
         const file = await target.handle.getFile();
-        return await stillPlainTarget(target, handleStamp(file)) ? null : refusal(await scanForeignTargetBlob(file, { ownBomVersion }));
+        performance.mark('ops-m:tc-file');
+        if (await stillPlainTarget(target, handleStamp(file))) { performance.mark('ops-m:tc-own'); return null; }
+        const scanned = await scanForeignTargetBlob(file, { ownBomVersion });
+        performance.mark('ops-m:tc-scanned');
+        return refusal(scanned);
       }
       case 'path':
         if (readers.stampPath && mayBePlainTarget(target) && await stillPlainTarget(target, await readers.stampPath(target.path))) return null;

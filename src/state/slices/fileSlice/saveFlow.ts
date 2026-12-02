@@ -577,6 +577,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
 
   let saveAttemptSequence = 0;
   const writeActiveDocument = (requested: DocumentContentRef, onTurn: () => void): Promise<boolean> => runProjectFileWrite(async () => {
+    performance.mark('ops-m:turn');
     onTurn();
     const documentId = requested.id;
     if (get().activeDocumentId !== documentId || !sameDocumentContent(get(), requested)) return false;
@@ -588,8 +589,11 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     }
     if (refuseForeignDocumentWrite()) return false;
     if (refuseIfcxWithoutFlag()) return false;
+    performance.mark('ops-m:p-refused');
     if (!(await settleIfcSchemaQuestion())) return false;
+    performance.mark('ops-m:p-schema');
     if (!(await settleDependentAnchors())) return false;
+    performance.mark('ops-m:p-anchors');
     const state = get();
     if (state.activeDocumentId !== documentId || !sameDocumentContent(state, requested)) return false;
     if (refuseForeignDocumentWrite(state)) return false;
@@ -617,7 +621,8 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       let ownPath: Extract<FileRef, { kind: 'path' }> | null = null;
       let handleRefused = false;
       if (!hasForeignContent(state.ifcSource) && ref?.kind === 'handle') {
-        try { handleRefused = !(await (existingOnly ? canWriteToRefWithoutPrompt(ref) : handleWritePermission(ref))); } catch (err) {
+        performance.mark('ops-m:p-permission');
+        try { handleRefused = !(await (existingOnly ? canWriteToRefWithoutPrompt(ref) : handleWritePermission(ref))); performance.mark('ops-m:p-permitted'); } catch (err) {
           handleRefused = handleWriteFailed = true;
           notifyWriteError(err);
         }
@@ -631,7 +636,9 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           ownHandle = ref;
         }
       }
+      performance.mark('ops-m:preparing');
       const write = await prepareDocumentWrite(state, buildWriteIFCInput(state, 'merge'));
+      performance.mark('ops-m:prepared');
       if (!write || refuseChangedDocumentWrite(state, write)) return false;
       const questionFile = ownPath ? basename(ownPath.path) : ownHandle ? ownHandle.handle.name
         : ref?.kind === 'site' && siteStorageAvailable() ? documentFileName(state) : null;
@@ -639,7 +646,9 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       const ownVerified = ref && !handleRefused && !write.prepared ? verifiedKnownTarget(start, ref, state.ifcSource) : null;
       const bomData = ownBomVersion && !handleRefused && !write.prepared ? withUtf8Bom(writerData(write)) : null;
       const bomHashing = bomData && write.sha256 !== undefined ? writtenFingerprint(state.ui.featureFlags, format, write, bomData) : null;
+      performance.mark('ops-m:checking');
       if (ref && await documentTargetCheck(state, write, true, { leaveContentToKnownTarget: !!ownVerified, ownKnown: ownVersion })(ref)) return false;
+      performance.mark('ops-m:checked');
       if (ownHandle && write.prepared) return await replaceOwnHandle(documentId, state, write.prepared, write, ownHandle, failureNoticeKey);
       if (ownPath) return write.prepared ? await replaceOwnPath(documentId, state, write.prepared, write, ownPath, failureNoticeKey) : false;
       if (ref?.kind === 'site' && siteStorageAvailable()) {
@@ -666,16 +675,20 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       }
       if (ref && !handleRefused && !(write.prepared && ref.kind === 'handle')) {
         try {
+          performance.mark('ops-m:k-begin');
           const stable = !!ownVerified && await stillWrittenKnownTarget(ownVerified, ref);
+          performance.mark('ops-m:k-stable');
           if (!stable && ownVerified && await documentTargetCheck(state, write, true, { ownKnown: ownVersion })(ref)) return false;
           const known = stable || write.prepared ? null : guardedKnownTarget(start, ref);
           if (known && await refuseChangedKnownTarget(ref, known, start)) return false;
           if (refuseChangedDocumentWrite(state, write)) return false;
           const last = lastWriteCheck(state, write);
           const hashing = bomData ? bomHashing ?? writtenFingerprint(state.ui.featureFlags, format, write, bomData) : writtenFingerprint(state.ui.featureFlags, format, write);
+          performance.mark('ops-m:k-write');
           const saved = write.prepared
             ? await saveNewBytesToRef(ref, write.prepared.bytes, last.refuse)
             : await saveToRef(ref, bomData ?? writerData(write), last.refuse, ref.kind === 'handle');
+          performance.mark('ops-m:k-written');
           if (last.refused()) return false;
           if (saved) {
             const fingerprint = hashing instanceof Promise ? await hashing : hashing;
@@ -738,11 +751,12 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     }
   }, () => false);
 
-  const saveActiveDocumentAs = (): Promise<void> => afterSourceSettled(get, () => get().activeDocumentId, () => {
+  const saveActiveDocumentAs = (): Promise<void> => (performance.mark('ops-m:begin'), afterSourceSettled(get, () => get().activeDocumentId, () => {
     const requested = documentContentOf(get(), get().activeDocumentId)!;
     return trackSave(requested, runProjectFileWrite(() => saveDocumentAsOnTurn(requested), () => undefined));
-  });
+  }));
   const saveDocumentAsOnTurn = async (requested: DocumentContentRef): Promise<void> => {
+    performance.mark('ops-m:turn');
     const before = get();
     const startDocumentId = before.activeDocumentId;
     if (startDocumentId !== requested.id || !sameDocumentContent(before, requested)) return;
@@ -776,7 +790,9 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         await saveDesktop(null);
         return;
       }
+      performance.mark('ops-m:preparing');
       const write = await prepareDocumentWrite(state, buildWriteIFCInput(state, missingSourceSaveAs ? 'planOnly' : 'merge'), planOnly);
+      performance.mark('ops-m:prepared');
       if (!write || refuseChangedDocumentWrite(state, write, missingSourceSaveAs)) return;
       if (!(await confirmForeignChanges(state, write, null))) return;
       if (siteStorageAvailable()) {
@@ -802,10 +818,13 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       const attempt = path ? await saveAsInFormat(state, own, path) : own;
       if (!attempt) return;
       const hashing = attempt === own ? ownHashing : writtenFingerprint(state.ui.featureFlags, attempt.format, attempt.write);
+      performance.mark('ops-m:dialog');
       const outcome = await documentSaveDialog(state, attempt.write, defaultName, attempt.missingSourceSaveAs,
         path ? { path, format: attempt.format } : undefined);
+      performance.mark('ops-m:written');
       if (!outcome) return;
       const fingerprint = hashing instanceof Promise ? await hashing : hashing;
+      performance.mark('ops-m:fingerprinted');
       const { prepared } = attempt.write;
       if (prepared && outcome.viaDownload) {
         notifyWritten(prepared, () => outcome.name, true);
@@ -814,8 +833,10 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         commitSavedDocument(snapshotContent(state), state, localDestination(outcome, attempt.format), prepared,
           attempt.missingSourceSaveAs, fingerprint);
       }
+      performance.mark('ops-m:committed');
       if (!sameDocumentContent(get(), snapshotContent(state))) return;
       await pushRecent(outcome.ref, outcome.name);
+      performance.mark('ops-m:recent');
       noticeIfDownloaded(outcome);
     } catch (err) {
       if (siteName !== null) {
@@ -830,7 +851,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
 
   const waitingSaves = new Map<string, Promise<boolean>>();
   const saveActiveDocument = (expectedDocumentId?: string): Promise<boolean> =>
-    afterSourceSettled(get, () => expectedDocumentId ?? get().activeDocumentId, () => saveSettledDocument(expectedDocumentId));
+    (performance.mark('ops-m:begin'), afterSourceSettled(get, () => expectedDocumentId ?? get().activeDocumentId, () => (performance.mark('ops-m:settled'), saveSettledDocument(expectedDocumentId))));
   const saveSettledDocument = (expectedDocumentId?: string): Promise<boolean> => {
     if (saveQuestionOpen(get().ui, expectedDocumentId ?? get().activeDocumentId)) return Promise.resolve(false);
     const requested = documentContentOf(get(), expectedDocumentId ?? get().activeDocumentId);

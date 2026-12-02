@@ -387,7 +387,9 @@ export async function refusedWriteTarget(
   deps: WriteTargetDeps,
   ownVersion?: OwnTargetVersion,
 ): Promise<WriteTargetRefusal | null> {
+  performance.mark('ops-m:tc-begin');
   const identity = await refusedTargetIdentity(s, target, deps, ownVersion);
+  performance.mark('ops-m:tc-identity');
   if (identity !== null && identity !== 'check-content') return identity;
   if (deps.writesIfcx) {
     const ifcx = deps.knownVersion ? null : await ifcxTargetRefusal(target, deps.readers(), deps.classifyIfcx);
