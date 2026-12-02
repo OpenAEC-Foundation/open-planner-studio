@@ -115,6 +115,7 @@ import { foreignScanFrom, readerBytes, readerOptions, type ForeignScanResult } f
 import type { IfcSource } from './ifcSource';
 import { planningIdentities, planningIdentityInput } from './planningIdentity';
 import { splitStepArgs, type StepIndex } from './stepScanner';
+import { isHistoryTwin } from './ownLine';
 import type { MergePhase2Kind } from './mergeWriter';
 import { mappedChunks, type SourceSlots } from './sourceSlots';
 import { keepsTarget, writerAlwaysWrites } from './sourceSlotWrite';
@@ -1029,9 +1030,8 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
    *  (een vast id, geen baseline). */
   const moved = input.movedOffLiteralHistory;
   const twinOf = (h: number, twin: number): boolean => {
-    const args = out.get(twin)?.args, source = index.argTokens(h) ?? [];
-    return args !== undefined && out.get(twin)?.type === 'IFCOWNERHISTORY' && args.length === source.length
-      && refOf(args[1]) === ownApp && args.every((arg, k) => k === 1 || arg.trim() === source[k].trim());
+    const line = out.get(twin);
+    return line?.type === 'IFCOWNERHISTORY' && isHistoryTwin(index.argTokens(h) ?? [], line.args, ownApp);
   };
   const leftHistory = new Map<number, number>();
   for (const [root, twin] of moved ?? []) leftHistory.set(index.refAt(root, 1), twin);

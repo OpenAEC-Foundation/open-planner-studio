@@ -39,6 +39,11 @@ export function refOf(token: string | undefined): number {
   return m ? Number(m[1]) : -1;
 }
 
+export function isHistoryTwin(source: readonly string[], candidate: readonly string[], ownApp: number): boolean {
+  return candidate.length === source.length && refOf(candidate[1]) === ownApp
+    && candidate.every((arg, k) => k === 1 || arg.trim() === source[k].trim());
+}
+
 export function refList(token: string | undefined): number[] {
   const t = (token ?? '').trim();
   if (!t.startsWith('(') || !t.endsWith(')')) return [];

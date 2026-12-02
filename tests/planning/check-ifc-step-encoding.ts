@@ -5,6 +5,7 @@ import { encodeStepText, asciiJson } from '@/services/ifc/ifcPsets';
 import { stepStringEnd, stepText, unquoteStepToken } from '@/services/ifc/stepLexical';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
+import { escapedStepForm, literalStepForm } from '@/services/ifc/foreign/textForm';
 import { checkVoltooid } from './checkKit';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -125,6 +126,15 @@ eq('ander pakket: projectnaam gedecodeerd', foreignBack.project.name, 'Café Zui
   eq('gemengd: taak onder de 0.1-history letterlijk', omschrijving(gemengd, 'Start bouw'), 'Kraan \\X2\\2014\\X0\\ mast');
   eq('gemengd: taak zonder history houdt de decodering van het bestand', omschrijving(gemengd, 'Bouwplaats inrichten'), 'Hekken \\X2\\2014\\X0\\ poort');
   eq('gemengd: scanner volgt dezelfde regel', [letterlijk(gemengd, '42'), letterlijk(gemengd, '44'), letterlijk(gemengd, '46')], [true, false, true]);
+}
+
+{
+  const regel = "#6=IFCPERSON($,/* O'Brien */'Café \\X2\\2014\\X0\\',$);";
+  eq('commentaar met apostrof: escapedStepForm laat het commentaar staan en ontsnapt de tekst', escapedStepForm(regel),
+    "#6=IFCPERSON($,/* O'Brien */'Caf\\X2\\00E9\\X0\\ \\\\X2\\\\2014\\\\X0\\\\',$);");
+  eq('commentaar met apostrof: literalStepForm vindt de tekst na het commentaar', literalStepForm("#7=IFCPERSON(/* O'Brien */'a\\\\b',$);", false),
+    "#7=IFCPERSON(/* O'Brien */'a\\b',$);");
+  eq('apostrof binnen een string blijft tekst, ook met /* erin', escapedStepForm("#8=X('it''s /* geen commentaar');"), "#8=X('it''s /* geen commentaar');");
 }
 
 if (fails.length) {

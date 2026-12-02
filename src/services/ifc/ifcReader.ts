@@ -979,14 +979,20 @@ interface FileTextCoding { readonly mixed: boolean; readonly literal: boolean }
 function fileTextCoding(entities: StepEntity[]): FileTextCoding {
   const owning = new Set<string>();
   for (const e of entities) {
-    if (e.type !== 'IFCOWNERHISTORY') continue;
-    const app = parseRef(e.args[1] || '');
-    if (app) owning.add(app);
+    const history = parseRef(e.args[1] || '');
+    if (history) owning.add(history);
   }
-  const literalApp = (app: StepEntity) => stripQuotes(app.args[3] || '') === 'OPS'
-    && stripQuotes(app.args[1] || '') === OPS_LEGACY_LITERAL_APP_VERSION;
-  const literal = !stringsAreStepEncoded(entities);
-  return { mixed: entities.some(e => e.type === 'IFCAPPLICATION' && owning.has(e.id) && literalApp(e) !== literal), literal };
+  const apps = new Map(entities.filter(e => e.type === 'IFCAPPLICATION' && stripQuotes(e.args[3] || '') === 'OPS').map(e => [e.id, e] as const));
+  let literalOwner = false;
+  let escapedOwner = false;
+  for (const e of entities) {
+    if (e.type !== 'IFCOWNERHISTORY' || !owning.has(e.id)) continue;
+    const app = apps.get(parseRef(e.args[1] || '') || '');
+    if (!app) continue;
+    if (stripQuotes(app.args[1] || '') === OPS_LEGACY_LITERAL_APP_VERSION) literalOwner = true;
+    else escapedOwner = true;
+  }
+  return { mixed: literalOwner && escapedOwner, literal: !stringsAreStepEncoded(entities) };
 }
 
 function mixedFileLiteralIds(content: string): Set<string> | undefined {

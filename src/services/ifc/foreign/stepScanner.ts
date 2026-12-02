@@ -110,7 +110,8 @@ export class StepIndex {
   readonly #inArg: Int32Array;
   readonly #utf8 = new TextDecoder('utf-8');
   #literalCache: Int8Array | undefined;
-  #fileCoding: { mixed: boolean; literal: boolean } | undefined;
+  #fileCoding: { hasApplication: boolean; opsPset: boolean; mixed: boolean; literal: boolean } | undefined;
+  #ownedCache: Int8Array | undefined;
 
   readonly count: number;
   readonly entityCount: number;
@@ -266,6 +267,7 @@ export class StepIndex {
   }
 
   literalText(i: number): boolean { return this.#literal(i); }
+  ownedByLiteralHistory(i: number): boolean { return this.#ownedLiteral(i); }
 
   #rawArgs(i: number): string[] | undefined {
     if (this.#kind[i] !== KIND_ENTITEIT || this.type(i) === COMPLEX_TYPE) return undefined;
@@ -309,19 +311,35 @@ export class StepIndex {
     if (!this.#literalCache) this.#literalCache = new Int8Array(this.count).fill(-1);
     const cached = this.#literalCache[i];
     if (cached >= 0) return cached === 1;
-    let value = file.literal;
+    const app = this.#owningApplication(i);
+    const value = app >= 0 ? this.#isLiteralApplication(app) : file.literal;
+    this.#literalCache[i] = value ? 1 : 0;
+    return value;
+  }
+
+  #ownedLiteral(i: number): boolean {
+    const file = this.#fileCodingInfo();
+    if (!file.hasApplication) return file.opsPset;
+    if (!this.#ownedCache) this.#ownedCache = new Int8Array(this.count).fill(-1);
+    const cached = this.#ownedCache[i];
+    if (cached >= 0) return cached === 1;
+    const app = this.#owningApplication(i);
+    const value = app >= 0 && this.#isLiteralApplication(app);
+    this.#ownedCache[i] = value ? 1 : 0;
+    return value;
+  }
+
+  #owningApplication(i: number): number {
     let cur = i;
     for (let depth = 0; depth < 4 && cur >= 0; depth++) {
       const oh = this.#ownerHistoryOf(cur);
       if (oh !== undefined) {
         const app = oh >= 0 ? this.refAt(oh, 1) : -1;
-        if (app >= 0 && this.type(app) === 'IFCAPPLICATION') value = this.#isLiteralApplication(app);
-        break;
+        return app >= 0 && this.type(app) === 'IFCAPPLICATION' ? app : -1;
       }
       cur = this.#inOff[cur] < this.#inOff[cur + 1] ? this.#inSource[this.#inOff[cur]] : -1;
     }
-    this.#literalCache[i] = value ? 1 : 0;
-    return value;
+    return -1;
   }
 
   #ownerHistoryOf(i: number): number | undefined {
@@ -342,21 +360,32 @@ export class StepIndex {
     return this.#opsApplicationVersion(app) === "'0.1'";
   }
 
-  #fileCodingInfo(): { mixed: boolean; literal: boolean } {
+  #fileCodingInfo(): { hasApplication: boolean; opsPset: boolean; mixed: boolean; literal: boolean } {
     if (this.#fileCoding) return this.#fileCoding;
-    const owning = new Set<number>();
-    for (let i = 0; i < this.count; i++) {
-      if (this.type(i) !== 'IFCOWNERHISTORY') continue;
-      const app = this.refAt(i, 1);
-      if (app >= 0 && this.type(app) === 'IFCAPPLICATION') owning.add(app);
-    }
+    let hasApplication = false;
     let ops = -1;
-    for (let i = 0; i < this.count && ops < 0; i++) if (this.type(i) === 'IFCAPPLICATION' && this.#opsApplicationVersion(i) !== undefined) ops = i;
-    let fileLiteral = ops >= 0 && this.#isLiteralApplication(ops);
-    for (let i = 0; i < this.count && ops < 0 && !fileLiteral; i++) {
-      if (this.type(i) === 'IFCPROPERTYSET') fileLiteral = (this.#rawArgs(i)?.[2] ?? '').trim().startsWith("'OPS_");
+    let opsPset = false;
+    let literalOwner = false;
+    let escapedOwner = false;
+    for (let i = 0; i < this.count; i++) {
+      const type = this.type(i);
+      if (type === 'IFCAPPLICATION') {
+        hasApplication = true;
+        if (ops < 0 && this.#opsApplicationVersion(i) !== undefined) ops = i;
+      } else if (type === 'IFCPROPERTYSET' && !opsPset) {
+        opsPset = (this.#rawArgs(i)?.[2] ?? '').trim().startsWith("'OPS_");
+      } else if (type === 'IFCOWNERHISTORY') {
+        const app = this.refAt(i, 1);
+        if (app < 0 || this.type(app) !== 'IFCAPPLICATION' || this.#opsApplicationVersion(app) === undefined) continue;
+        let owns = false;
+        for (let k = this.inStart(i); k < this.inEnd(i) && !owns; k++) owns = this.inArg(k) === 1;
+        if (!owns) continue;
+        if (this.#isLiteralApplication(app)) literalOwner = true;
+        else escapedOwner = true;
+      }
     }
-    this.#fileCoding = { mixed: [...owning].some(app => this.#isLiteralApplication(app) !== fileLiteral), literal: fileLiteral };
+    const literal = ops >= 0 ? this.#isLiteralApplication(ops) : opsPset;
+    this.#fileCoding = { hasApplication, opsPset, mixed: literalOwner && escapedOwner, literal };
     return this.#fileCoding;
   }
 }
@@ -366,7 +395,7 @@ export const STEP_INDEX_FIELDS: ReadonlySet<string> = new Set([
   'kind', 'isEntity', 'start', 'end', 'entityStart', 'type', 'id', 'idLabel', 'chunkOf',
   'outStart', 'outEnd', 'outTarget', 'outArg', 'inStart', 'inEnd', 'inSource', 'inArg', 'refsAt', 'refAt',
   'argCount', 'globalId', 'name', 'templateType', 'workControl', 'propertyText', 'enumValues', 'application',
-  'literalText',
+  'literalText', 'ownedByLiteralHistory',
   'argTokens', 'tokenText',
 ]);
 

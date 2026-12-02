@@ -720,10 +720,16 @@ hetzelfde. Een meegevoerde history die geen veld verandert, staat met de bytes v
 uitvoercontrole vergelijkt haar op tokens.
 
 Tekstcodering per record: het formaatteken van het bestand is dat van main (de eerste OPS-applicatie; zonder die
-betekent een `OPS_`-pset letterlijk). Alleen als een owner history naar een applicatie met een andere codering wijst,
-kiest elk record de codering van de applicatie van zijn eigen owner history (`StepIndex.literalText`, `readIFC` via
-`fileTextCoding`); een record zonder owner history met een applicatie houdt de codering van het bestand. Een
-`IFCAPPLICATION` waar geen owner history naar wijst, zet die keuze per record nooit aan.
+betekent een `OPS_`-pset letterlijk). Alleen als OPS-applicaties met beide coderingen (0.1 en later) via een owner
+history records bezitten, kiest elk record de codering van de applicatie van zijn eigen owner history
+(`StepIndex.literalText`, `readIFC` via `fileTextCoding`); een record zonder owner history houdt de codering van het
+bestand. Een owner history van een ander programma (Revit) of een `IFCAPPLICATION` zonder owner history is geen bewijs
+en zet die keuze nooit aan. Decodering en bronslots zijn twee vragen: `sourceSlots.ts` slaat alleen stukken over die
+aan een OPS-0.1-history hangen (`StepIndex.ownedByLiteralHistory`, de regel van main), en zet de tokens van een stuk
+dat letterlijk decodeert in de ontsnapte vorm van de uitvoer (`escapedStepForm`). Het hergebruik van een verse history
+en de verliescontrole gebruiken één predicaat (`isHistoryTwin` in `ownLine.ts`): de eigen applicatie na het delen van de
+keten (`shareChainRecords`) in argument 1, elk ander veld gelijk; zonder precies één treffer schrijft de merge een nieuwe. Het tekstformaat (`textForm.ts`) en
+`refsInText` slaan STEP-commentaar over.
 `check-ifc-foreign-preserve.ts` bewaakt twee echte Projectgegevens-bewerkingen in acht bronnen met bytegelijke C-keten;
 `check-ifc-foreign-pariteit.ts` bewaakt naast de 47-referentie ook een vreemde eerste eigenaar met main-verwachting.
 

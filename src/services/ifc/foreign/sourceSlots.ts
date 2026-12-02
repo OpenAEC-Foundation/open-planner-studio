@@ -1,5 +1,6 @@
 import { inSchemaLayout, slotTableOf, slotTablesHaveOwnerHistory } from '../ifcSlotTables';
 import { hasOwnOrigin } from './classify';
+import { escapedStepForm } from './textForm';
 import type { StepIndex } from './stepScanner';
 
 export interface SourcePieceSlots {
@@ -17,9 +18,10 @@ export const OWNED_BY_TABLE: ReadonlyMap<string, { readonly slot: string; readon
 ]);
 
 function pieceAt(index: StepIndex, chunk: number): SourcePieceSlots | undefined {
-  if (chunk < 0 || !index.isEntity(chunk) || index.literalText(chunk)) return undefined;
-  const args = index.argTokens(chunk);
-  if (!args || args.some(token => token.includes('\uFFFD'))) return undefined;
+  if (chunk < 0 || !index.isEntity(chunk) || index.ownedByLiteralHistory(chunk)) return undefined;
+  const tokens = index.argTokens(chunk);
+  if (!tokens || tokens.some(token => token.includes('\uFFFD'))) return undefined;
+  const args = index.literalText(chunk) ? tokens.map(escapedStepForm) : tokens;
   const entity = index.type(chunk);
   const table = slotTableOf(entity, args);
   if (!table || !inSchemaLayout(table, args)) return undefined;

@@ -41,6 +41,7 @@
 import { ifcGuid, ifcObjectSeed, writeIFCWithChoices, writeIfcMergeLines, type SourceTaskTime, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
 import { ACTIVITY_CODE_ID_SUFFIX, OPS_APP_VERSION, OPS_LEGACY_LITERAL_APP_VERSION, PSET, ifcStr } from '../ifcPsets';
 import { decodeStepText } from '../stepText';
+import { skipStepComment } from '../stepLexical';
 import { workCalendarSlots } from '../ifcWorkControlSlots';
 import { relationRoles, slotTableNamed, slotTableOf } from '../ifcSlotTables';
 import { classify, REGISTER_PSET_NAMES, type Classification } from './classify';
@@ -80,7 +81,7 @@ import {
   type DetachedObject, type SourceView,
 } from './detached';
 import {
-  AGGREGATES, CARRIED_RELATIONS, CONTROL, DECLARES, DEFINES, formatRefs, NESTS, parseLine, PROCESS, refList, refOf, relArgs, setArgs, SINGLE_MEMBERSHIP,
+  AGGREGATES, CARRIED_RELATIONS, CONTROL, DECLARES, DEFINES, formatRefs, isHistoryTwin, NESTS, parseLine, PROCESS, refList, refOf, relArgs, setArgs, SINGLE_MEMBERSHIP,
   type OwnLine,
 } from './ownLine';
 import { applyForeignRule, emptyForeignReferences, goneStepIds, NOTHING_GONE, type ForeignChange, type ForeignReferences, type ForeignRuleOutcome } from './changeList';
@@ -206,22 +207,6 @@ function carryHistory(index: StepIndex, bytes: Uint8Array, ids: MergeIdPlan, lin
   const carried = new Set(ids.carriedHistories ?? []);
   const movedTo = new Map<number, number>();
   if (carried.size === 0) return movedTo;
-  const twins = new Map<number, number>();
-  if (owner !== undefined) {
-    for (const line of lines) {
-      if (line.drop || !isRootLine(line) || refOf(line.args[1]) !== owner) continue;
-      const s = sourceOf.get(line.id);
-      if (s === undefined || !carried.has(index.refAt(s, 1))) continue;
-      const history = index.refAt(s, 1);
-      if (moved.has(s) && !fresh) continue;
-      if (moved.has(s) && !twins.has(history)) twins.set(history, existingTwin(index, ids, carried, emit, history) ?? fresh!());
-      const target = moved.has(s) ? twins.get(history)! : Number(index.id(history));
-      if (moved.has(s)) movedTo.set(s, target);
-      const args = [...line.args];
-      args[1] = `#${target}`;
-      setArgs(line, args);
-    }
-  }
   const duplicate = ids.appDuplicate;
   for (const c of ids.historyChain ?? []) {
     if (!emit.has(c)) continue;
@@ -234,7 +219,23 @@ function carryHistory(index: StepIndex, bytes: Uint8Array, ids: MergeIdPlan, lin
     lines.push(line);
     byId.set(line.id, line);
   }
-  const ownApp = owner === undefined ? undefined : refOf(byId.get(owner)?.args[1]);
+  if (owner === undefined) return movedTo;
+  shareChainRecords(index, lines, byId, owner, (ids.historyChain ?? []).filter(c => emit.has(c)));
+  const ownApp = refOf(byId.get(owner)?.args[1]);
+  const twins = new Map<number, number>();
+  for (const line of lines) {
+    if (line.drop || !isRootLine(line) || refOf(line.args[1]) !== owner) continue;
+    const s = sourceOf.get(line.id);
+    if (s === undefined || !carried.has(index.refAt(s, 1))) continue;
+    const history = index.refAt(s, 1);
+    if (moved.has(s) && !fresh) continue;
+    if (moved.has(s) && !twins.has(history)) twins.set(history, existingTwin(index, ids, carried, emit, history, ownApp) ?? fresh!());
+    const target = moved.has(s) ? twins.get(history)! : Number(index.id(history));
+    if (moved.has(s)) movedTo.set(s, target);
+    const args = [...line.args];
+    args[1] = `#${target}`;
+    setArgs(line, args);
+  }
   for (const [history, id] of twins) {
     if (index.chunkOf(String(id)) >= 0) continue;
     const args = (index.argTokens(history) ?? []).map(token => token.trim());
@@ -244,24 +245,21 @@ function carryHistory(index: StepIndex, bytes: Uint8Array, ids: MergeIdPlan, lin
     lines.push(line);
     byId.set(id, line);
   }
-  if (owner !== undefined) {
-    shareChainRecords(index, lines, byId, owner, (ids.historyChain ?? []).filter(c => emit.has(c)));
-    dropReleased(lines, byId, [owner], ids.reserved);
-  }
+  dropReleased(lines, byId, [owner], ids.reserved);
   return movedTo;
 }
 
-function existingTwin(index: StepIndex, ids: MergeIdPlan, carried: ReadonlySet<number>, emit: ReadonlySet<number>, history: number): number | undefined {
+function existingTwin(index: StepIndex, ids: MergeIdPlan, carried: ReadonlySet<number>, emit: ReadonlySet<number>, history: number,
+  ownApp: number): number | undefined {
   const source = index.argTokens(history) ?? [];
-  for (const c of carried) {
-    if (c === history || !emit.has(c)) continue;
-    const owning = ids.appDuplicate && index.refAt(c, 1) === ids.appDuplicate.duplicate ? ids.appDuplicate.retained : index.refAt(c, 1);
-    const app = owning >= 0 ? index.application(owning) : undefined;
-    if (app?.identifier !== 'OPS' || app.version === OPS_LEGACY_LITERAL_APP_VERSION) continue;
-    const args = index.argTokens(c) ?? [];
-    if (args.length === source.length && args.every((arg, k) => k === 1 || arg.trim() === source[k].trim())) return Number(index.id(c));
-  }
-  return undefined;
+  const duplicate = ids.appDuplicate;
+  const matches = [...carried].filter(c => {
+    if (c === history || !emit.has(c)) return false;
+    const args = [...(index.argTokens(c) ?? [])];
+    if (duplicate && index.refAt(c, 1) === duplicate.duplicate) args[1] = `#${index.id(duplicate.retained)}`;
+    return isHistoryTwin(source, args, ownApp);
+  });
+  return matches.length === 1 ? Number(index.id(matches[0])) : undefined;
 }
 
 function shareChainRecords(index: StepIndex, lines: readonly OwnLine[], byId: ReadonlyMap<number, OwnLine>, owner: number,
@@ -1810,6 +1808,11 @@ function refsInText(text: string): number[] {
       i++;
       while (i < text.length && !(text.charCodeAt(i) === QUOTE && text.charCodeAt(i + 1) !== QUOTE)) i += text.charCodeAt(i) === QUOTE ? 2 : 1;
       i++;
+      continue;
+    }
+    const comment = c === 0x2f ? skipStepComment(text, i) : -1;
+    if (comment > i) {
+      i = comment;
       continue;
     }
     if (c === HASH) {

@@ -1,13 +1,23 @@
 import { encodeStepText } from '../ifcPsets';
 import { decodeStepText } from '../stepText';
-import { stepStringEnd, unescapeStepQuotes } from '../stepLexical';
+import { skipStepComment, stepStringEnd, unescapeStepQuotes } from '../stepLexical';
 import { stepFileGrammar } from '../stepFileGrammar';
+
+function nextQuote(text: string, from: number): number {
+  for (let k = from; k < text.length; k++) {
+    const c = text.charCodeAt(k);
+    if (c === 0x27) return k;
+    const end = c === 0x2f ? skipStepComment(text, k) : -1;
+    if (end > k) k = end - 1;
+  }
+  return -1;
+}
 
 function mapStrings(text: string, literalSource: boolean, segmentOf: (raw: string) => string | undefined): string | undefined {
   let out = '';
   let i = 0;
   while (i < text.length) {
-    const open = text.indexOf("'", i);
+    const open = nextQuote(text, i);
     if (open < 0) return out + text.slice(i);
     out += text.slice(i, open);
     const close = stepStringEnd(text, open, literalSource);
