@@ -68,7 +68,11 @@ function recoveryPlanForReplacement(documentId: string, source: IFCSaveSource): 
     return id;
   }, seed => seed === 'recovery_foreign' ? layout.markerGuid : layout.relationGuid, layout.owner, `#${layout.project}`,
   { sha256: mark.sha256, byteLength: mark.byteLength });
-  return { ifc: decode.decode(candidate.bytes.subarray(0, layout.ownedEnd)) + lines.join('') + 'ENDSEC;\nEND-ISO-10303-21;\n',
+  const part = (start: number, end: number) => decode.decode(candidate.bytes.subarray(start, end));
+  const snapshot = layout.snapshot;
+  const planning = snapshot ? part(0, snapshot.headerEnd) + snapshot.retained.map(([start, end]) => part(start, end) + candidate.source.lineEnding).join('')
+    + part(snapshot.ownedStart, layout.ownedEnd) : part(0, layout.ownedEnd);
+  return { ifc: planning + lines.join('') + 'ENDSEC;\nEND-ISO-10303-21;\n',
     pendingSha256: candidate.sha256 };
 }
 

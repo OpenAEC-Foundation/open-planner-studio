@@ -5,10 +5,11 @@ import { WORK_CONTROL_SLOT } from '../ifcWorkControlSlots';
 import { hasSharedGlobalIds } from '@/services/recovery/recoveryIdentity';
 import type { IfcSource, RecoveryPlanRanges } from './ifcSource';
 import { scanForeignStep } from './oldOwnHeader';
-import { isKnownRootType, type StepIndex } from './stepScanner';
+import { COMPLEX_TYPE, isKnownRootType, type StepIndex } from './stepScanner';
 import { renameIndex, renameSourceIndex, type RenameIndex } from './mergeTaskNameVerification';
 import type { Classification } from './classify';
 import { replaceRefsOutsideText } from './lossCheck';
+import { IFC_BUILDING_MODEL_TYPES } from '../ifcBuildingModelTypes';
 
 const decode = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const auxiliaryGuid = /^(#\d+=IFC(?:PROPERTYSET|RELDEFINESBYPROPERTIES)\(')[0-3][0-9A-Za-z_$]{21}(',)/;
@@ -202,14 +203,44 @@ export function verifyNormalizedOwnedProjection(source: IfcSource, index: StepIn
   const markerGuid = ifcGuid128('recovery_foreign:' + source.sha256);
   const relationGuid = ifcGuid128('recovery_foreign_rel:' + source.sha256);
   if (markerGuid === relationGuid || rootGuids.has(markerGuid) || rootGuids.has(relationGuid)) return undefined;
+  const snapshot = planningRecoveryRanges(index, first, foreignAt, index.chunkOf(project));
   const recoveryPlan = { ownedEnd: index.end(foreignAt - 1) + lineEnding.length, owner: source.chunkIds[owner], project,
-    nextId: high + 1, markerGuid, relationGuid };
+    nextId: high + 1, markerGuid, relationGuid, ...(snapshot ? { snapshot } : {}) };
   const emitted = new Map(Array.from(writer.emitted, ([key, id]) => [key, typeof id === 'number' ? remap(id) : id.map(remap)] as const));
   const taskProperties = new Map(Array.from(writer.taskProperties, ([key, groups]) => [key, new Map(Array.from(groups,
     ([name, rows]) => [name, rows.map(row => ({ ...row, id: remap(row.id) }))] as const))] as const));
+  const ready = renameIndex(index, classification, writer.literalCalendarIds);
+  const independentPrefix = ready.data.outTarget.subarray(0, ready.data.outOff[first]).every(target => target >= 0 && target < first);
   return {
-    ...renameIndex(index, classification, writer.literalCalendarIds), recoveryPlan, taskProperties, taskSpans: writer.taskSpans,
+    ...ready, recoveryPlan, taskProperties, taskSpans: writer.taskSpans,
     projectedIds: { stepIds: source.stepIds, calendarId: opened.project.calendarId, plan },
-    taskStructure: { first, foreignAt, emitted, rootGuids },
+    taskStructure: { first, foreignAt, emitted, rootGuids, ...(independentPrefix ? { independentPrefix: true } : {}) },
+  };
+}
+
+function planningRecoveryRanges(index: StepIndex, first: number, end: number, project: number): RecoveryPlanRanges['snapshot'] {
+  const retained = new Set<number>();
+  const queue: number[] = [];
+  const include = (part: number) => {
+    if (part >= first && part < end || retained.has(part)) return;
+    retained.add(part);
+    queue.push(part);
+  };
+  include(project);
+  for (let part = first; part < end; part++) {
+    for (let ref = index.outStart(part); ref < index.outEnd(part); ref++) include(index.outTarget(ref));
+  }
+  for (let at = 0; at < queue.length; at++) {
+    const part = queue[at];
+    if (part < 0 || !index.isEntity(part)) return undefined;
+    const type = index.type(part);
+    if (type === COMPLEX_TYPE || IFC_BUILDING_MODEL_TYPES.has(type)) return undefined;
+    for (let ref = index.outStart(part); ref < index.outEnd(part); ref++) include(index.outTarget(ref));
+  }
+  let firstEntity = 0;
+  while (firstEntity < first && !index.isEntity(firstEntity)) firstEntity++;
+  return {
+    headerEnd: index.entityStart(firstEntity), ownedStart: index.entityStart(first),
+    retained: [...retained].sort((a, b) => a - b).map(part => [index.entityStart(part), index.end(part)] as const),
   };
 }

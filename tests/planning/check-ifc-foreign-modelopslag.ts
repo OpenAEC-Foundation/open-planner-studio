@@ -5,6 +5,9 @@ import { installDeterminism } from './ifcPariteitKern';
 import { loadStore } from './ifcAppRoute';
 import { mergeProblems } from './ifcMergeKern';
 import { InProcessWorker } from './inProcessSaveWorker';
+import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
+import type { RenameIndex } from '@/services/ifc/foreign/mergeTaskNameVerification';
+import type { StepIndex } from '@/services/ifc/foreign/stepScanner';
 
 const reseed = installDeterminism();
 const { createAppStoreContext, buildWriteIFCInput } = await loadStore();
@@ -16,9 +19,14 @@ const { expandSummaryRelations } = await import('@/engine/scheduler/expandSummar
 const { applyCpmResult } = await import('@/engine/scheduler/applyCpmResult');
 const { createIfcSaveWorker } = await import('@/services/ifc/saveWorker/ifcSaveWorker');
 const { readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
-const { prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
+const { mergeIdPlan, prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
 const { replaceRefsOutsideText } = await import('@/services/ifc/foreign/lossCheck');
 const { taskSaveIntent, describeIfcEdits } = await import('@/services/ifc/foreign/mergeEditIntent');
+const { verifyNormalizedOwnedProjection } = await import('@/services/ifc/foreign/mergeNativeRename');
+const { placeVerifiedOwnedRows, projectOwnedInput } = await import('@/services/ifc/foreign/mergeTaskStructureVerification');
+const { registerRecoveryFlush } = await import('@/services/recovery/recoveryFlush');
+const { confirmRecordedPending, replaceWithRecoveryPending, serializeWithReplacementPlan } = await import('@/services/recovery/recoveryPendingSource');
+const { runProjectFileWrite } = await import('@/services/fileAccess/writeCoordinator');
 
 const fixture = new URL('../fixtures/ifc-foreign/model-ifc4.ifc', import.meta.url);
 const model = readFileSync(fixture, 'utf8').replace(/\r?\n/g, '\r\n');
@@ -74,8 +82,76 @@ for (const action of ['duur en F5', 'verplaatsen', 'toevoegen', 'relatievertragi
     assert.deepEqual(reopened.tasks, oracle.tasks, action);
     assert.deepEqual(reopened.sequences, oracle.sequences, action);
     assert.equal(reopened.project.ifcSchema, 'IFC4', action);
+    assert.deepEqual(fast.prepared?.source.chunkStarts, reopened.ifcSource?.chunkStarts, action);
+    if (action === 'duur en F5' || action === 'toevoegen') {
+      const state = store.getState(), document = state.activeDocumentId, candidate = fast.prepared!;
+      assert.ok(candidate.recoveryPlan?.snapshot);
+      let verified = false;
+      let failed: unknown;
+      const unregister = registerRecoveryFlush(async () => {
+        try {
+          const snapshot = await serializeWithReplacementPlan(document, state, async () => {
+            throw new Error('De herstelplanning komt uit de voorbereide kandidaat');
+          });
+          const readback = await readIfcBytes(new TextEncoder().encode(snapshot.ifc));
+          assert.ok(!readback.ifcSource?.buildingModel);
+          assert.deepEqual(readback.tasks, reopened.tasks);
+          assert.deepEqual(readback.sequences, reopened.sequences);
+          confirmRecordedPending(id => id === document ? snapshot.pendingSha256 : undefined);
+          verified = true;
+        } catch (error) { failed = error; throw error; }
+      });
+      try {
+        const result = await runProjectFileWrite(() => replaceWithRecoveryPending(document, candidate.sha256, {
+          stageBeforeRecovery: true, replace: async ready => ready, commit: () => { assert.ok(verified); },
+        }, { candidate, input: state }), () => assert.fail('Schrijfpoort bezet'));
+        if (failed) throw failed;
+        assert.equal(result, 'replaced');
+      } finally { unregister(); }
+    }
+    if (action === 'toevoegen') {
+      const verified: { candidate?: { source: IfcSource; index: StepIndex; certified: RenameIndex } } = {};
+      await prepareIfcWrite(edited, source, undefined, undefined, {
+        checkRename: true,
+        verifiedRename: (out, index, classification) => {
+          const next = out.source;
+          const certified = verifyNormalizedOwnedProjection(next, index, classification,
+            () => mergeIdPlan(index, classification, next.stepIds, edited.project.calendarId, next.bytes).plan);
+          assert.ok(certified?.taskStructure);
+          verified.candidate = { source: next, index, certified };
+        },
+      });
+      assert.ok(verified.candidate);
+      const { source: next, index, certified } = verified.candidate;
+      const original = index.chunkOf(next.stepIds['task:' + task.id]);
+      const args = index.argTokens(original)!.slice();
+      args[1] = '#5';
+      assert.equal(index.type(index.chunkOf(5)), 'IFCOWNERHISTORY');
+      assert.notEqual(next.classes[index.chunkOf(5)], 1);
+      const projection = projectOwnedInput(next, certified, certified.taskStructure!, index, edited,
+        { properties: new Map(), taskIds: new Set() }, new Date())!;
+      const id = Number(index.id(original));
+      const rows = projection.rows.map(row => row === original || typeof row !== 'number' && row.id === id
+        ? { id, line: '#' + id + '=IFCTASK(' + args.join(',') + ');' } : row);
+      assert.ok(!await placeVerifiedOwnedRows(next, certified, index, edited, { ...projection, rows }, 'task-structure', false),
+        'Een nieuw grensdoel mag niet worden ingevoegd');
+    }
     console.log('OK modelopslag ' + action);
   } finally { worker.dispose(); }
 }
+
+const { store } = createAppStoreContext();
+store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
+await store.getState().openOpenedFile({ name: 'gebouwmodel.ifc', content: '', bytes, ref: null });
+const unchanged = store.getState().ifcSource!, current = buildWriteIFCInput(store.getState(), 'merge');
+const saved = await prepareIfcWrite(current, unchanged, undefined, undefined, { checkRename: true });
+assert.equal(saved.source, unchanged);
+const damaged = bytes.slice();
+const wallName = new TextEncoder().encode('Wand A');
+const found = Buffer.from(damaged).indexOf(wallName);
+assert.ok(found >= 0);
+damaged[found] = 66;
+await assert.rejects(prepareIfcWrite(current, { ...unchanged, bytes: damaged }, undefined, undefined, { checkRename: true }),
+  /andere vingerafdruk/);
 
 checkVoltooid();

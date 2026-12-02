@@ -181,7 +181,8 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
   const foreignAt = layout.first + rows.length;
   const count = foreignAt + original.count - layout.foreignAt;
   const written = new Map<number, { id: number; start: number; end: number }>();
-  const placements: StepPlacements = { original: new Int32Array(count), shifts: new Int32Array(count), written };
+  const placements: StepPlacements = { original: new Int32Array(count), shifts: new Int32Array(count), written,
+    ...(layout.independentPrefix ? { independentPrefix: layout.first } : {}) };
   let lastCopy: { start: number; end: number } | undefined;
   let length = 0;
   const copy = (start: number, end: number) => {
@@ -262,7 +263,7 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
   }
   const preservedForeign = referenceTargetCheck(original, source.bytes, index, bytes, source.classes);
   let retainedTargetsAreRoots = !reordered && cached.clockReferences.size === 0;
-  for (let i = 0; i < original.count; i++) {
+  for (let i = layout.independentPrefix ? layout.foreignAt : 0; i < original.count; i++) {
     if (i === layout.first) i = layout.foreignAt;
     if (original.isEntity(i)) {
       const after = i < layout.first ? i : foreignAt + i - layout.foreignAt;
@@ -298,7 +299,11 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
     ? { data: stepIndexData(index), clockOwner,
       clockReferences: new Set(Array.from(cached.clockReferences, original => oldToNew[original])) }
     : renameSourceIndex(index, classes, schedule);
-  const recoveryPlan = { ...recovery, ownedEnd: index.end(foreignAt - 1) + separator.length, nextId: high + 1 };
+  const snapshot = recovery.snapshot;
+  const recoveryPlan = { ...recovery, ownedEnd: index.end(foreignAt - 1) + separator.length, nextId: high + 1, ...(snapshot ? {
+    snapshot: { ...snapshot, retained: snapshot.retained.map(([start, end]) => start >= recovery.ownedEnd
+      ? [start + tailShift, end + tailShift] as const : [start, end] as const) },
+  } : {}) };
   const chunkStarts = new Uint32Array(index.count + 1);
   chunkStarts.set(preparedIndex.data.start);
   chunkStarts[index.count] = bytes.length;
@@ -310,7 +315,7 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
   };
   return {
     prepared: { bytes, sha256, source: next, literalCalendarIds: cached.literalCalendarIds,
-      ...(layout.lineOffset !== undefined ? { recoveryPlan } : {}) },
+      ...(snapshot || layout.lineOffset !== undefined ? { recoveryPlan } : {}) },
     index: { ...preparedIndex, selection: { inD, workPlan, liveSchedules: [schedule] }, recoveryPlan, literalCalendarIds: cached.literalCalendarIds,
       ...(stepIds === source.stepIds ? { projectedIds: cached.projectedIds } : {}),
       taskSpans, taskProperties, taskStructure: { ...layout, foreignAt, emitted,

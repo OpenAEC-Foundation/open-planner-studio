@@ -8,10 +8,18 @@ import type { Classification } from '@/services/ifc/foreign/classify';
 
 type Fields = Readonly<Record<string, unknown>>;
 
+interface MergeSourceScan {
+  readonly bytes: Uint8Array;
+  readonly sha256: string;
+  readonly index: StepIndex;
+  readonly classification: Classification;
+}
+
 export interface MirroredInput {
   readonly version: number;
   readonly input: unknown;
   readonly mergeSource?: { readonly key: string; readonly proof?: MergeBaseline };
+  readonly mergeSourceScan?: MergeSourceScan;
   readonly rename?: {
     readonly sha256: string;
     readonly schemaName: string;
@@ -573,8 +581,7 @@ export interface PartialInput {
 
 export class WorkerMirrors extends Map<string, MirroredInput> {
   readonly partial = new Map<string, PartialInput>();
-  opened?: { readonly id: number; readonly bytes: Uint8Array; readonly sha256: string;
-    readonly index: StepIndex; readonly classification: Classification; native?: NativeRenameScope | null };
+  opened?: MergeSourceScan & { readonly id: number; native?: NativeRenameScope | null };
   override delete(document: string): boolean {
     this.partial.delete(document);
     return super.delete(document);

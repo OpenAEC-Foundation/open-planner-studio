@@ -43,6 +43,7 @@ export interface RenameIndex {
     readonly first: number;
     readonly foreignAt: number;
     readonly lineOffset?: number;
+    readonly independentPrefix?: true;
     readonly emitted: ReadonlyMap<string, number | readonly number[]>;
     readonly rootGuids: ReadonlySet<string>;
   };
@@ -228,10 +229,15 @@ export async function writeCheckedStepRewrites(source: IfcSource, index: StepInd
   const classification = { classes: source.classes, selection: cached.selection };
   const checked = await checkedStepRewrites(source, index, classification, bytes, input, cached.literalCalendarIds, pieces, checkedAs, cached);
   if (!checked) return undefined;
-  const recoveryPlan = cached.recoveryPlan && { ...cached.recoveryPlan, ownedEnd: checked.offset(cached.recoveryPlan.ownedEnd) };
+  const oldRecovery = cached.recoveryPlan;
+  const snapshot = oldRecovery?.snapshot;
+  const recoveryPlan = oldRecovery && { ...oldRecovery, ownedEnd: checked.offset(oldRecovery.ownedEnd), ...(snapshot ? {
+    snapshot: { headerEnd: checked.offset(snapshot.headerEnd), ownedStart: checked.offset(snapshot.ownedStart),
+      retained: snapshot.retained.map(([start, end]) => [checked.offset(start), checked.offset(end)] as const) },
+  } : {}) };
   return {
-    prepared: recoveryPlan && cached.taskStructure?.lineOffset !== undefined ? { ...checked.prepared, recoveryPlan } : checked.prepared,
-    index: { ...cached, data: stepIndexData(index, checked.offset), recoveryPlan },
+    prepared: recoveryPlan && (snapshot || cached.taskStructure?.lineOffset !== undefined) ? { ...checked.prepared, recoveryPlan } : checked.prepared,
+    index: { ...cached, data: stepIndexData(index, checked.offset, Math.min(cached.taskStructure?.first ?? 0, pieces[0]?.chunk ?? index.count)), recoveryPlan },
   };
 }
 
@@ -282,8 +288,10 @@ async function checkedStepRewrites(source: IfcSource, index: StepIndex, classifi
   for (const piece of retained) {
     if (checkTarget(piece, piece)) return undefined;
   }
-  const chunkStarts = Uint32Array.from({ length: index.count + 1 }, (_, i) =>
-    i === index.count ? bytes.length : offset(index.start(i)));
+  const chunkStarts = source.chunkStarts.slice();
+  const unchangedBefore = Math.min(cached?.taskStructure?.first ?? 0, pieces[0]?.chunk ?? index.count);
+  for (let i = unchangedBefore; i < index.count; i++) chunkStarts[i] = offset(index.start(i));
+  chunkStarts[index.count] = bytes.length;
   const sha256 = await precomputeSha256(bytes);
   const prepared: PreparedIfcWrite = {
     bytes, sha256, literalCalendarIds,

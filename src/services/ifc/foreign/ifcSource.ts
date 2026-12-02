@@ -44,6 +44,11 @@ export interface RecoveryPlanRanges {
   readonly nextId: number;
   readonly markerGuid: string;
   readonly relationGuid: string;
+  readonly snapshot?: {
+    readonly headerEnd: number;
+    readonly ownedStart: number;
+    readonly retained: readonly (readonly [start: number, end: number])[];
+  };
 }
 
 export interface IfcSource {

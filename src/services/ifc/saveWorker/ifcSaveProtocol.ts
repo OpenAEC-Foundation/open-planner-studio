@@ -185,9 +185,11 @@ function renameSlot(mirrors: WorkerMirrors, document: string) {
   mirrors.set(document, entry);
   return {
     cached: entry.rename,
+    sourceScan: entry.mergeSourceScan,
     retain(source: IfcSource, index: RenameIndex, opened?: IfcSource): boolean {
       if (mirrors.get(document) !== entry) return false;
-      mirrors.set(document, { ...entry, rename: {
+      const mergeSourceScan = entry.mergeSourceScan?.sha256 === source.sha256 ? entry.mergeSourceScan : undefined;
+      mirrors.set(document, { ...entry, mergeSourceScan, rename: {
         sha256: source.sha256, schemaName: source.schemaName, index, source: opened ?? source, fromOpen: opened !== undefined,
       } });
       return true;
@@ -302,8 +304,12 @@ async function runCheckedMerge(job: Extract<IfcSaveJob, { kind: 'merge' }>, docu
   const [{ renameIndex }, { verifyNormalizedOwnedProjection }] = await Promise.all([
     import('@/services/ifc/foreign/mergeTaskNameVerification'), import('@/services/ifc/foreign/mergeNativeRename'),
   ]);
+  const kept = slot.sourceScan;
+  const sourceScan = kept?.sha256 === job.source.sha256 && kept.bytes.byteLength === job.source.bytes.byteLength
+    && await precomputeSha256(job.source.bytes) === kept.sha256 ? { ...kept, bytes: job.source.bytes } : undefined;
   const prepared = await prepareIfcWrite(job.input, job.source, undefined, undefined, {
     checkRename: true,
+    sourceScan,
     verifiedRename: (out, index, classification) =>
       { slot.retain(out.source, normalizedMergeIndex(out, index, classification, verifyNormalizedOwnedProjection)
         ?? renameIndex(index, classification, out.literalCalendarIds)); },
@@ -340,7 +346,12 @@ export async function handleIfcSaveRequest(
       if (opening !== undefined && (!kept || kept.id !== opening || kept.sha256 !== source.sha256)) {
         return { response: { id: request.id, openingMissing: true }, transfer: [] };
       }
-      if (kept) mirrors.opened = undefined;
+      if (kept) {
+        mirrors.opened = undefined;
+        const { bytes, sha256, index, classification } = kept;
+        mirrors.set(document, { ...(mirrors.get(document) ?? { version: 0, input: null }),
+          mergeSourceScan: { bytes, sha256, index, classification } });
+      }
       const input = kept ? { ...source, bytes: kept.bytes } : source as IfcSource;
       const renameReady = await prepareRenameSource(mirrors, document, input, kept).catch(() => false);
       return { response: { id: request.id, renameReady }, transfer: [] };
@@ -455,12 +466,31 @@ const isElementLinkMap = (value: unknown): boolean => value instanceof Map
 function recoveryPlanFits(value: unknown, length: number): boolean {
   if (value === undefined) return true;
   if (!isRecord(value)) return false;
-  const { ownedEnd, owner, project, nextId, markerGuid, relationGuid } = value;
+  const { ownedEnd, owner, project, nextId, markerGuid, relationGuid, snapshot } = value;
   return typeof ownedEnd === 'number' && Number.isSafeInteger(ownedEnd) && ownedEnd > 0 && ownedEnd < length
     && typeof owner === 'number' && Number.isSafeInteger(owner) && owner > 0
     && typeof project === 'number' && Number.isSafeInteger(project) && project > 0
     && typeof nextId === 'number' && Number.isSafeInteger(nextId) && nextId > Math.max(owner, project)
-    && typeof markerGuid === 'string' && typeof relationGuid === 'string' && markerGuid !== relationGuid;
+    && typeof markerGuid === 'string' && typeof relationGuid === 'string' && markerGuid !== relationGuid
+    && recoverySnapshotRangesFit(snapshot, ownedEnd, length);
+}
+
+function recoverySnapshotRangesFit(value: unknown, ownedEnd: number, length: number): boolean {
+  if (value === undefined) return true;
+  if (!isRecord(value)) return false;
+  const { headerEnd, ownedStart, retained } = value;
+  if (typeof headerEnd !== 'number' || !Number.isSafeInteger(headerEnd) || headerEnd <= 0
+    || typeof ownedStart !== 'number' || !Number.isSafeInteger(ownedStart) || ownedStart < headerEnd || ownedStart >= ownedEnd
+    || !Array.isArray(retained)) return false;
+  let after = headerEnd;
+  for (const range of retained) {
+    if (!Array.isArray(range) || range.length !== 2) return false;
+    const [start, end] = range;
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < after || end <= start || end > length
+      || (end > ownedStart && start < ownedEnd)) return false;
+    after = end;
+  }
+  return true;
 }
 
 export function resultFits(job: IfcSaveJob, result: unknown): result is IfcSaveResult {
@@ -476,6 +506,7 @@ export function resultFits(job: IfcSaveJob, result: unknown): result is IfcSaveR
   if (result.kind !== 'merge' || !isRecord(result.prepared)) return false;
   const { bytes, sha256, source, literalCalendarIds } = result.prepared;
   return bytes instanceof Uint8Array && typeof sha256 === 'string' && isStringList(literalCalendarIds) && isRecord(source)
+    && recoveryPlanFits(result.prepared.recoveryPlan, bytes.byteLength)
     && source.bytes === bytes && source.sha256 === sha256 && typeof source.schemaName === 'string'
     && source.chunkStarts instanceof Uint32Array && source.chunkIds instanceof Int32Array && source.classes instanceof Uint8Array
     && isRecord(source.stepIds) && Array.isArray(source.foreignMembers) && isElementLinkMap(source.elementLinks)

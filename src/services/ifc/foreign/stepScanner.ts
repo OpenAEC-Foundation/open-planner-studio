@@ -113,7 +113,7 @@ export interface StepIndexData {
 }
 
 export let stepIndexDataForComparison: (index: StepIndex) => StepIndexData;
-export let stepIndexData: (index: StepIndex, offset?: (position: number) => number) => StepIndexData;
+export let stepIndexData: (index: StepIndex, offset?: (position: number) => number, unchangedBefore?: number) => StepIndexData;
 
 export class StepIndex {
   readonly #bytes: Uint8Array;
@@ -167,14 +167,22 @@ export class StepIndex {
   }
 
   static {
-    stepIndexData = (index, offset) => ({
-      kind: index.#kind, start: offset ? index.#start.map(offset) : index.#start,
-      end: offset ? index.#end.map(offset) : index.#end, entStart: offset ? index.#entStart.map(offset) : index.#entStart,
-      typeCode: index.#typeCode, typeNames: index.#typeNames, idNum: index.#idNum, byNum: index.#byNum,
-      outOff: index.#outOff, outTarget: index.#outTarget, outArg: index.#outArg,
-      inOff: index.#inOff, inSource: index.#inSource, inArg: index.#inArg,
-      lineEnding: index.lineEnding, danglingRefCount: index.danglingRefCount,
-    });
+    stepIndexData = (index, offset, unchangedBefore = 0) => {
+      const positions = (values: Int32Array) => {
+        if (!offset) return values;
+        const shifted = values.slice();
+        for (let i = unchangedBefore; i < values.length; i++) shifted[i] = offset(values[i]);
+        return shifted;
+      };
+      return {
+        kind: index.#kind, start: positions(index.#start),
+        end: positions(index.#end), entStart: positions(index.#entStart),
+        typeCode: index.#typeCode, typeNames: index.#typeNames, idNum: index.#idNum, byNum: index.#byNum,
+        outOff: index.#outOff, outTarget: index.#outTarget, outArg: index.#outArg,
+        inOff: index.#inOff, inSource: index.#inSource, inArg: index.#inArg,
+        lineEnding: index.lineEnding, danglingRefCount: index.danglingRefCount,
+      };
+    };
     if (IFC_MERGE_COMPARISON) stepIndexDataForComparison = stepIndexData;
   }
 

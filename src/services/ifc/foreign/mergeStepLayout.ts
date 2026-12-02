@@ -6,6 +6,7 @@ export interface StepPlacements {
   readonly original: Int32Array;
   readonly shifts: Int32Array;
   readonly written: ReadonlyMap<number, { readonly id: number; readonly start: number; readonly end: number }>;
+  readonly independentPrefix?: number;
 }
 
 const decode = new TextDecoder('utf-8', { fatal: true });
@@ -44,8 +45,26 @@ export function stepIndexForPlacement(bytes: Uint8Array, source: StepIndexData, 
   const originalForId = (id: number) => oldByNum instanceof Int32Array ? (oldByNum[id] ?? -1) : (oldByNum.get(id) ?? -1);
   const outOff = new Int32Array(count + 1);
   const emitted = new Map<number, { targets: number[]; args: number[] }>();
-  let total = 0;
-  for (let i = 0; i < count; i++) {
+  const prefix = dense && oldByNum instanceof Int32Array && dense.length >= oldByNum.length ? placements.independentPrefix ?? 0 : 0;
+  const prefixReferences = source.outOff[prefix];
+  if (prefix && dense && oldByNum instanceof Int32Array) {
+    if (prefix >= count || prefix >= source.kind.length || source.end[prefix - 1] > bytes.length) return undefined;
+    for (let i = 0; i < prefix; i++) {
+      if (original[i] !== i || shifts[i] !== 0) return undefined;
+      oldToNew[i] = i;
+    }
+    kind.set(source.kind.subarray(0, prefix));
+    start.set(source.start.subarray(0, prefix));
+    end.set(source.end.subarray(0, prefix));
+    entStart.set(source.entStart.subarray(0, prefix));
+    typeCode.set(source.typeCode.subarray(0, prefix));
+    idNum.set(source.idNum.subarray(0, prefix));
+    outOff.set(source.outOff.subarray(0, prefix));
+    dense.set(oldByNum);
+    for (let i = prefix; i < source.idNum.length; i++) if (source.idNum[i] >= 0) dense[source.idNum[i]] = -1;
+  }
+  let total = prefixReferences;
+  for (let i = prefix; i < count; i++) {
     const sourceChunk = original[i];
     outOff[i] = total;
     if (sourceChunk >= 0) {
@@ -109,7 +128,12 @@ export function stepIndexForPlacement(bytes: Uint8Array, source: StepIndexData, 
   outOff[count] = total;
   const outTarget = new Int32Array(total), outArg = new Int32Array(total);
   const inOff = new Int32Array(count + 1);
-  for (let i = 0; i < count; i++) {
+  if (prefixReferences) {
+    outTarget.set(source.outTarget.subarray(0, prefixReferences));
+    outArg.set(source.outArg.subarray(0, prefixReferences));
+    for (let k = 0; k < prefixReferences; k++) inOff[outTarget[k] + 1]++;
+  }
+  for (let i = prefix; i < count; i++) {
     const sourceChunk = original[i];
     let at = outOff[i];
     if (sourceChunk >= 0) {
