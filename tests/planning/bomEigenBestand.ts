@@ -10,7 +10,6 @@ import { resetBrowserSaveNoticeForTests } from '@/state/browserSaveNotice';
 import type { AppNotification } from '@/state/slices/types';
 import { outputFromResult, runIfcSaveJob } from '@/services/ifc/saveWorker/ifcSaveProtocol';
 import { IfcSaveWorkerError } from '@/services/ifc/saveWorker/ifcSaveWorkerError';
-import { precomputeSha256 } from '@/services/xerSourceArchive';
 import type { TargetFingerprint } from '@/state/documentContract';
 import { computeIfcOutputHere, type IfcOutputCompute } from '@/state/prepareIfcOutput';
 import { loadStore } from './ifcAppRoute';
@@ -126,7 +125,9 @@ class Tracker {
     this.withBomOutput = addBom(bytes);
   }
   digest(data: Uint8Array) {
-    if (new Error().stack?.includes('isOwnBomVersion')) { this.note('hash-bomversie', 'bomversie'); return; }
+    const stack = new Error().stack ?? '';
+    if (stack.includes('verifiedHandleStamp')) { this.note('hash-na-schrijven'); return; }
+    if (stack.includes('isOwnBomVersion')) { this.note('hash-bomversie', 'bomversie'); return; }
     const plain = !!this.output && sameBytes(data, this.output);
     const bom = !!this.withBomOutput && sameBytes(data, this.withBomOutput);
     if (plain || bom) this.note('hash-uitvoer', (this.withBom ? bom : plain) ? 'hash' : undefined);
@@ -171,7 +172,8 @@ class Handle {
     return this.request;
   }
   async getFile() {
-    this.tracker.read('lezen');
+    if (new Error().stack?.includes('verifiedHandleStamp')) this.tracker.note('lezen-na-schrijven');
+    else this.tracker.read('lezen');
     if (this.readError) throw this.readError;
     if (!this.box.bytes) throw new DOMException('weg', 'NotFoundError');
     return new File([new Uint8Array(this.box.bytes).buffer], this.name);
@@ -309,7 +311,7 @@ function computeFor(mode: Compute, tracker: Tracker, control: { fail: boolean })
       const result = await runIfcSaveJob({ kind: 'writer', input: job.input });
       if (result.kind !== 'writer') return outputFromResult(job, result);
       tracker.setOutput(result.bytes);
-      return outputFromResult(job, job.hashBytes ? { ...result, sha256: await precomputeSha256(result.bytes) } : result);
+      return outputFromResult(job, result);
     } finally {
       tracker.inCompute = false;
     }
@@ -887,8 +889,8 @@ function bomHashBeforeWrite(tokens: readonly string[], at: number): boolean {
 
 export function waitPoints(events: string): string {
   const tokens = events ? events.split(' ') : [];
-  return tokens.filter((token, i) => token !== 'hash-bomversie' || bomHashBeforeWrite(tokens, i)).join(' ')
-    .replace(/hash-uitvoer(?: hash-uitvoer)+/g, 'hash-uitvoer');
+  const stampOfOwnWrite = (token: string) => token === 'stat:tijdelijk' || token.endsWith('-na-schrijven');
+  return tokens.filter((token, i) => !stampOfOwnWrite(token) && token !== 'hash-uitvoer' && (token !== 'hash-bomversie' || bomHashBeforeWrite(tokens, i))).join(' ');
 }
 
 export const lastWaitIsBomHash = (events: string) => {
@@ -900,6 +902,16 @@ const fired = (step: StepTrace | undefined) => (step?.extra as { ingreep?: boole
 
 export function unreachedAfterProof(m: StepTrace, p: StepTrace | undefined): boolean {
   return !!p?.openingProof && fired(m) && !fired(p);
+}
+
+const TARGET_CONTENT = /(?:^| )(?:read_file|open):doel(?= |$)/;
+export const stampSkipped = (m: StepTrace, p: StepTrace | undefined): boolean =>
+  !!p && TARGET_CONTENT.test(m.events) && / stat:doel(?= |$)/.test(` ${p.events}`) && !TARGET_CONTENT.test(p.events);
+
+const UNREADABLE_TARGET = 'error:notifications.ifcUnreadableTarget';
+export function unreachedAfterStamp(m: StepTrace, p: StepTrace | undefined): boolean {
+  if (!stampSkipped(m, p)) return false;
+  return fired(m) ? !fired(p) : m.outcome !== true && m.notices.length > 0 && m.notices.every(n => n.startsWith(UNREADABLE_TARGET));
 }
 
 export const placedNothing = (step: StepTrace | undefined) => (step?.extra as { extern?: string } | undefined)?.extern === 'niet geplaatst';
@@ -928,6 +940,9 @@ function proofReadBeforeMainCheck(main: string, pr: string): boolean {
     && p.slice(at, at + extra).every(token => KNOWN_READ.test(token)) && p.slice(at + extra).join(' ') === m.slice(at).join(' ');
 }
 
+const stampedWaitPoints = (main: string, pr: string): boolean =>
+  waitPoints(pr) === waitPoints(main).replace(/stat:doel read_file:doel hash(?= |$)/, 'stat:doel');
+
 export function proofWaitPoints(main: string, pr: string): boolean {
   const m = waitPoints(main), p = waitPoints(pr);
   return p === m || p === waitPoints(withoutOpeningScan(main)) || proofReadBeforeMainCheck(m, p);
@@ -949,14 +964,14 @@ export function differences(main: readonly StepTrace[], pr: readonly StepTrace[]
   const withoutIngreep = (extra: StepTrace['extra']) => (extra ? Object.fromEntries(Object.entries(extra).filter(([key]) => key !== 'ingreep')) : {});
   main.forEach((m, i) => {
     const p = pr[i];
-    if (unreachedAfterProof(m, p)) { out.push(...unreachedDifferences(p)); return; }
+    if (unreachedAfterProof(m, p) || unreachedAfterStamp(m, p)) { out.push(...unreachedDifferences(p)); return; }
     const clearedBySetting = switched !== null && switched !== 'aan' && p.outcome !== true && p.fingerprint === 'geen';
     for (const field of ['step', 'outcome', 'notices', 'disk', 'fingerprint', 'dirty', 'extra'] as const) {
       if (field === 'fingerprint' && clearedBySetting) continue;
       const [a, b] = field === 'extra' && switched !== null ? [withoutIngreep(m.extra), withoutIngreep(p.extra)] : [m[field], p[field]];
       if (JSON.stringify(a) !== JSON.stringify(b)) out.push(`${m.step}: ${field} ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`);
     }
-    if (p.openingProof ? !proofWaitPoints(m.events, p.events) : waitPoints(m.events) !== waitPoints(p.events)) {
+    if (p.openingProof ? !proofWaitPoints(m.events, p.events) : waitPoints(m.events) !== waitPoints(p.events) && !stampedWaitPoints(m.events, p.events)) {
       out.push(`${m.step}: wachtpunten "${m.events}" ≠ "${p.events}"${p.openingProof ? ' (ook niet zonder de scan of met de bewijslezing ervoor)' : ''}`);
     }
     if (lastWaitIsBomHash(p.events)) out.push(`${m.step}: de hash van de BOM-versie is het laatste wachtpunt vóór het schrijven`);

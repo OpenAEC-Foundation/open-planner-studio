@@ -210,6 +210,15 @@ async function main(): Promise<void> {
     truthy('6b de schrijffout blijft een fout', err === opts.writeAfterCreateError);
     eq('6b doel ongewijzigd, eigen halffabricaat opgeruimd', [...files.entries()], [[P, { data: OUD, mode: 0o600 }]]);
   }
+  {
+    const { fs, files, calls } = fakeFs({ [P]: { data: OUD, mode: 0o600 } });
+    let refuse = false;
+    const stamped = { ...fs, stamp: async (p: string) => { calls.push(`stamp ${p}`); refuse = true; return { size: NIEUW.length, key: 'stempel' }; } };
+    const out = { placed: null };
+    eq('6c de weigering tijdens de stempel geldt nog vóór de plaatsing', await replaceUserFile(stamped, P, NIEUW, () => refuse, out), false);
+    eq('6c doel ongewijzigd, eigen halffabricaat opgeruimd, geen stempel', [[...files.entries()], out.placed], [[[P, { data: OUD, mode: 0o600 }]], null]);
+    truthy('6c de stempel komt vóór de laatste weigering, geen rename', calls.some(c => c.startsWith('stamp ')) && !calls.some(c => c.startsWith('rename ')));
+  }
 
   // 7. ECHTE filesystemgevallen voor CI, door de echte Tauri-JS-adapter voor zowel tekst als bytes.
   // De IPC-rand gebruikt Node-fs: geen Tauri-runtime of capabilitybewijs. Fouten worden

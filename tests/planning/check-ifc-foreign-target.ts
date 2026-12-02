@@ -894,7 +894,7 @@ async function main(): Promise<void> {
   {
     let content: Uint8Array = new Uint8Array(0);
     let lastModified = 5_000;
-    let reads = 0;
+    let reads = 0, readsAtWrite: number | null = null;
     const handle = {
       kind: 'file' as const,
       name: 'export.ifc',
@@ -911,7 +911,7 @@ async function main(): Promise<void> {
         let buffer = '';
         return {
           write: async (chunk: unknown) => { buffer += typeof chunk === 'string' ? chunk : dec(chunk as Uint8Array); },
-          close: async () => { content = enc.encode(buffer); lastModified++; },
+          close: async () => { readsAtWrite ??= reads; content = enc.encode(buffer); lastModified++; },
           abort: async () => {},
         };
       },
@@ -923,11 +923,13 @@ async function main(): Promise<void> {
     const S = () => store.getState();
     pick = { handle: handle as unknown as FileSystemFileHandle } as FakeHandle;
     await S().exportAs('ifc');
+    for (let i = 0; i < 5; i++) await new Promise(resolve => setTimeout(resolve, 5));
     S().addTask({ name: 'Werk voor de tweede export' });
     reads = 0;
+    readsAtWrite = null;
     const second = await S().exportAs('ifc');
-    eq('stempel, browser: de tweede export naar de eigen export leest het doel niet',
-      [second.ok && !('cancelled' in second && second.cancelled), reads, dec(content).includes('Werk voor de tweede export')], [true, 0, true]);
+    eq('stempel, browser: de tweede export naar de eigen export leest het doel niet vóór het schrijven',
+      [second.ok && !('cancelled' in second && second.cancelled), readsAtWrite ?? reads, dec(content).includes('Werk voor de tweede export')], [true, 0, true]);
     content = modelIfc4;
     lastModified++;
     reads = 0;

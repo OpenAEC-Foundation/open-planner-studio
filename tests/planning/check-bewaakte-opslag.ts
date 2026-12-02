@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -75,6 +75,11 @@ const sameSizeOtherContent = (data: Uint8Array): Uint8Array => {
   return bytes;
 };
 
+const writeLater = (path: string, data: Uint8Array) => {
+  const before = statSync(path).mtimeMs;
+  writeFileSync(path, data);
+  utimesSync(path, new Date(), new Date(before + 1000));
+};
 const handleFiles = new Map<string, Uint8Array>();
 const handleReads = new Map<string, number>();
 const writtenAt = new WeakMap<Uint8Array, number>();
@@ -84,6 +89,9 @@ const lastModifiedOf = (data: Uint8Array): number => {
   if (at === undefined) writtenAt.set(data, at = ++handleClock);
   return at;
 };
+const readsAtWrite = new Map<string, number>();
+const readsUpToWrite = (name: string) => readsAtWrite.get(name) ?? handleReads.get(name) ?? 0;
+const settled = async () => { for (let i = 0; i < 5; i++) await new Promise(resolve => setTimeout(resolve, 5)); };
 const countRead = (name: string) => { handleReads.set(name, (handleReads.get(name) ?? 0) + 1); };
 class CountedFile extends File {
   override arrayBuffer() { countRead(this.name); return super.arrayBuffer(); }
@@ -112,7 +120,7 @@ class FakeHandle {
     return {
       write: async (part: Uint8Array | string) => { parts.push(typeof part === 'string' ? new TextEncoder().encode(part) : new Uint8Array(part)); },
       abort: async () => {},
-      close: async () => { handleFiles.set(name, new Uint8Array(Buffer.concat(parts))); },
+      close: async () => { readsAtWrite.set(name, handleReads.get(name) ?? 0); handleFiles.set(name, new Uint8Array(Buffer.concat(parts))); },
     };
   }
 }
@@ -188,7 +196,7 @@ await check('Ctrl+S op het eigen pad: even groot maar een andere inhoud; de app 
     const { store } = await openAt({ kind: 'path', path }, plainBytes());
     edit(store);
     const foreign = sameSizeOtherContent(plainBytes());
-    writeFileSync(path, foreign);
+    writeLater(path, foreign);
     assert.equal(await ctrlS(store), false);
     assert.deepEqual(errors(store), [CHANGED]);
     assert.deepEqual(onDisk(path), print(foreign));
@@ -334,7 +342,7 @@ await check('Automatisch opslaan naar het eigen pad: een ander programma schreef
     const controller = autoSave(store);
     edit(store);
     const foreign = sameSizeOtherContent(plainBytes());
-    writeFileSync(path, foreign);
+    writeLater(path, foreign);
     await controller.flush();
     assert.equal(store.getState().isDirty, true);
     assert.deepEqual(onDisk(path), print(foreign));
@@ -419,7 +427,7 @@ await check('de uitwegen blijven zoals main: Opslaan als over het gewijzigde eig
     assert(holds(path, saved));
     edit(store);
     const foreign = sameSizeChange(readFileSync(path));
-    writeFileSync(path, foreign);
+    writeLater(path, foreign);
     assert.equal(await ctrlS(store), false, 'na een externe wijziging van dezelfde grootte weigert Ctrl+S weer');
     assert.deepEqual(onDisk(path), print(foreign));
     assert.deepEqual(errors(store), [CHANGED]);
@@ -486,7 +494,7 @@ await check('volgorde 2, Automatisch opslaan schrijft en de export wacht in de s
     assert(holds(path, saved));
     edit(store);
     const foreign = sameSizeChange(readFileSync(path));
-    writeFileSync(path, foreign);
+    writeLater(path, foreign);
     assert.equal(await ctrlS(store), false);
     assert.deepEqual(onDisk(path), print(foreign));
     assert.deepEqual(errors(store), [CHANGED]);
@@ -504,7 +512,7 @@ async function stoppedAutoSave(name: string, failRead = false) {
     const controller = autoSave(store);
     edit(store);
     const foreign = sameSizeOtherContent(plainBytes());
-    writeFileSync(path, foreign);
+    writeLater(path, foreign);
     if (failRead) ipc.once(/^plugin:fs\|read_file$/, () => { throw new Error('leesfout voor de proef'); });
     await controller.flush();
     assert.equal(store.getState().isDirty, true, 'gestopt: niets geschreven');
@@ -592,7 +600,7 @@ await check('stop van de bewaking × een eigen export over het eigen pad: de sto
     assert.equal(await roundWritesLaterWork(stopped), true);
     assert.deepEqual(known(store), onDisk(path));
     const foreign = sameSizeChange(readFileSync(path));
-    writeFileSync(path, foreign);
+    writeLater(path, foreign);
     assert.equal(await roundWritesLaterWork(stopped), false, 'opnieuw gestopt');
     assert.deepEqual(onDisk(path), print(foreign));
     assert.equal(notices(store, AUTOSAVE_CHANGED), 1, 'één melding per document per sessie');
@@ -767,12 +775,13 @@ await check('2203 A: staat op het eigen pad of de eigen handle de versie die het
   edit(store);
   assert.equal(await ctrlS(store), true);
   for (const route of ['Ctrl+S', 'Automatisch opslaan'] as const) {
-    await new Promise(resolve => setTimeout(resolve, 0));
+    await settled();
+    readsAtWrite.delete(handle.name);
     const reads = handleReads.get(handle.name) ?? 0;
     const saved = edit(store);
     if (route === 'Ctrl+S') assert.equal(await ctrlS(store), true);
     else await autoSave(store).flush();
-    assert.equal((handleReads.get(handle.name) ?? 0) - reads, 0, `${route}: geen lezing van de eigen handle`);
+    assert.equal(readsUpToWrite(handle.name) - reads, 0, `${route}: geen lezing van de eigen handle vóór het schrijven`);
     assert(new TextDecoder().decode(handleFiles.get(handle.name)!).includes(`'${saved}'`), route);
   }
   assert.deepEqual(errors(store), []);
@@ -794,9 +803,10 @@ await check('2203 B: de eerste Ctrl+S na openen vergelijkt het doel met de bron 
   const handle = newHandle(plainBytes());
   const { store } = await openAt(handleRef(handle), plainBytes());
   const reads = handleReads.get(handle.name) ?? 0;
+  readsAtWrite.delete(handle.name);
   edit(store);
   assert.equal(await ctrlS(store), true);
-  assert.equal((handleReads.get(handle.name) ?? 0) - reads, 1, 'alleen de toets');
+  assert.equal(readsUpToWrite(handle.name) - reads, 1, 'alleen de toets vóór het schrijven');
 });
 
 await check('2203 A en B: of er gescand wordt, hangt alleen aan de herkomst en de laatste toets (een toestand die de app zelf niet maakt: een gebouwmodel met een passende vingerafdruk)', async () => {
@@ -818,7 +828,8 @@ await check('2203 A en B: of er gescand wordt, hangt alleen aan de herkomst en d
           handleFiles.set(handle.name, model);
           onTarget = () => handleFiles.get(handle.name)!;
           const start = handleReads.get(handle.name) ?? 0;
-          reads = () => (handleReads.get(handle.name) ?? 0) - start;
+          readsAtWrite.delete(handle.name);
+          reads = () => readsUpToWrite(handle.name) - start;
         }
         store.setState(s => { s.knownTargetFingerprint = { ...print(model), origin: from }; });
         const fresh = newErrors(store);
@@ -860,7 +871,7 @@ await check('2203 D: is de zelf geschreven versie vervangen door een even groot 
     assert.equal(await ctrlS(store), true);
     assert.equal(origin(store), 'written');
     const wall = wallOfSameSize(new Uint8Array(readFileSync(path)));
-    writeFileSync(path, wall);
+    writeLater(path, wall);
     edit(store);
     assert.equal(await ctrlS(store), false);
     assert.deepEqual(errors(store), [FOREIGN_TARGET]);
@@ -876,7 +887,7 @@ await check('2203 D: is de zelf geschreven versie vervangen door een even groot 
   edit(store);
   assert.equal(await ctrlS(store), true);
   assert.equal(origin(store), 'written');
-  await new Promise(resolve => setTimeout(resolve, 0));
+  await settled();
   const wall = wallOfSameSize(handleFiles.get(handle.name)!);
   handleFiles.set(handle.name, wall);
   for (const action of ['Ctrl+S', 'Automatisch opslaan'] as const) {

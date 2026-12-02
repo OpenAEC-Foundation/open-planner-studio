@@ -1,7 +1,8 @@
 import type { FileData, FileFilter, FileRef, OpenDialogOpts, OpenedFile, RefuseBeforePlace, SaveDialogOpts, SaveOutcome } from './index';
 import { extensionOf } from '@/utils/filePath';
 import { bytesBlob, ByteWriteError } from './byteWrite';
-import { bytesReadFrom, handleStamp, type StampOut } from './fileStamps';
+import { bytesReadFrom, handleStamp, type FileStamp, type StampOut } from './fileStamps';
+import { precomputeSha256 } from '@/services/xerSourceArchive';
 
 const hasFSA = (): boolean => typeof window !== 'undefined' && 'showOpenFilePicker' in window;
 
@@ -219,7 +220,7 @@ export async function saveDataDialogWeb(
       });
       if (await opts?.refuseTarget?.({ kind: 'handle', handle })) return null;
       if (!(await writeThroughHandle(handle, data, opts?.refuseBeforePlace))) return null;
-      if (opts?.stampOut) opts.stampOut.placed = handleStamp(await handle.getFile());
+      if (opts?.stampOut) opts.stampOut.later = verifiedHandleStamp(handle, data);
       return { ref: { kind: 'handle', handle }, name: handle.name };
     } catch (err) {
       if (isAbort(err)) return null;
@@ -251,8 +252,20 @@ async function readwriteGranted(handle: FileSystemFileHandle): Promise<boolean> 
   return (await handle.requestPermission?.(opts)) === 'granted';
 }
 
-const stampAfterWrite = (handle: FileSystemFileHandle, written: boolean, stampOut?: StampOut | null): boolean => {
-  if (written && stampOut) stampOut.later = handle.getFile().then(handleStamp, () => null);
+async function verifiedHandleStamp(handle: FileSystemFileHandle, data: FileData): Promise<FileStamp | null> {
+  try {
+    const file = await handle.getFile();
+    const ours = typeof data === 'string' ? new TextEncoder().encode(data) : data;
+    if (file.size !== ours.byteLength) return null;
+    const [onTarget, written] = await Promise.all([file.arrayBuffer().then(b => precomputeSha256(new Uint8Array(b))), precomputeSha256(ours)]);
+    return onTarget === written ? handleStamp(file) : null;
+  } catch {
+    return null;
+  }
+}
+
+const stampAfterWrite = (handle: FileSystemFileHandle, data: FileData, written: boolean, stampOut?: StampOut | null): boolean => {
+  if (written && stampOut) stampOut.later = verifiedHandleStamp(handle, data);
   return written;
 };
 
@@ -264,7 +277,7 @@ export async function saveToRefWeb(
   const { handle } = ref;
   try {
     if (!writeGranted && !(await readwriteGranted(handle))) return false;
-    return stampAfterWrite(handle, await writeThroughHandle(handle, data, refuseBeforePlace), stampOut);
+    return stampAfterWrite(handle, data, await writeThroughHandle(handle, data, refuseBeforePlace), stampOut);
   } catch (err) {
     if (!isAbort(err) && !isPlatformRefusal(err)) throw err;
     if (isNotAllowedRefusal(err)) platformRefusesWrites = true;
@@ -286,7 +299,7 @@ export async function saveToRefWithoutPromptWeb(
 ): Promise<boolean> {
   if (!await canWriteToRefWithoutPromptWeb(ref) || ref.kind !== 'handle') return false;
   try {
-    return stampAfterWrite(ref.handle, await writeThroughHandle(ref.handle, data, refuseBeforePlace), stampOut);
+    return stampAfterWrite(ref.handle, data, await writeThroughHandle(ref.handle, data, refuseBeforePlace), stampOut);
   } catch (err) {
     if (isNotAllowedRefusal(err)) platformRefusesWrites = true;
     return false;

@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   atBomVersion, differences, inputHashes, isSwitch, loadFiles, recorded, runBoundaries, runCases, sha256, switchBaseline, SWITCHES,
-  placedNothing,
+  placedNothing, stampSkipped,
   type Recording, type StepTrace,
 } from './bomEigenBestand';
 import { checkVoltooid } from './checkKit';
@@ -49,6 +49,12 @@ function keptAtProofRead(pr: Record<string, StepTrace[]>, name: string, i: numbe
   if (at && !pr[at] && at.includes(' | worker | ')) at = at.replace(' | worker | ', ' | hier | ');
   const step = at ? pr[at]?.[i] : undefined;
   if (!at || !step) return `${name}: geen poging bij de lezing van het bewijs van openen`;
+  return step.outcome === false && extern(step) === 'byte voor byte' ? null : `${name} → ${at}: uitkomst ${step.outcome}, extern ${extern(step)}`;
+}
+function keptBeforeStamp(pr: Record<string, StepTrace[]>, name: string, i: number): string | null {
+  const at = name.replace(/bij lezing-\d+/g, 'bij rekenen');
+  const step = pr[at]?.[i];
+  if (at === name || !step) return `${name}: geen poging met de ingreep vóór de stempel`;
   return step.outcome === false && extern(step) === 'byte voor byte' ? null : `${name} → ${at}: uitkomst ${step.outcome}, extern ${extern(step)}`;
 }
 const CHANGED = ['error:notifications.ifcForeignTargetChanged'];
@@ -97,7 +103,11 @@ try {
     check(`2212 waar main de bytes van een ander liet staan, staan ze er na de PR byte voor byte nog (${left.length} gevallen)`,
       left.flatMap(({ name, i }) => {
         if (extern(pr[name]?.[i]) === 'byte voor byte') return [];
-        const step = pr[name]?.[i];
+        const step = pr[name]?.[i], main = expectation(name)?.[i];
+        if (main && stampSkipped(main, step) && placedNothing(step)) {
+          const kept = keptBeforeStamp(pr, name, i);
+          return kept ? [kept] : [];
+        }
         if (!step?.openingProof || !placedNothing(step)) return [name];
         const kept = keptAtProofRead(pr, name, i);
         return kept ? [kept] : [];

@@ -1955,7 +1955,6 @@ export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
         const job: IfcSaveJob = {
           kind: 'writer',
           input: refs ? { ...invoer, ...refs } : invoer,
-          hashBytes: true,
           format: 'ifcx',
         };
         fase = 'ifcx-serialiseren';

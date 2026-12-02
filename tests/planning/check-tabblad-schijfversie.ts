@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isDeepStrictEqual } from 'node:util';
 import { basename, dirname, join } from 'node:path';
@@ -76,6 +76,7 @@ const quietly = async <T,>(run: () => Promise<T>): Promise<T> => {
   try { return await run(); } finally { console.error = realError; }
 };
 
+const settled = async () => { for (let i = 0; i < 5; i++) await new Promise(resolve => setTimeout(resolve, 5)); };
 const handleFiles = new Map<string, Uint8Array>();
 const writtenAt = new WeakMap<Uint8Array, number>();
 let handleClock = 0;
@@ -85,6 +86,7 @@ const lastModifiedOf = (data: Uint8Array): number => {
   return at;
 };
 let onHandleWrite: ((name: string) => void) | null = null;
+let onGetFile: ((name: string) => void) | null = null;
 class FakeHandle {
   readonly kind = 'file';
   constructor(readonly name: string) {}
@@ -92,6 +94,9 @@ class FakeHandle {
   async queryPermission() { return 'granted'; }
   async requestPermission() { return 'granted'; }
   async getFile() {
+    const during = onGetFile;
+    onGetFile = null;
+    during?.(this.name);
     const data = handleFiles.get(this.name);
     if (!data) throw new DOMException('weg', 'NotFoundError');
     return new File([new Uint8Array(data).buffer], this.name, { lastModified: lastModifiedOf(data) });
@@ -269,9 +274,7 @@ for (const route of ['opslagworker', 'hoofdthread', 'worker start niet'] as cons
       }
       assert.notDeepEqual(known(store), opened);
       if (sw) {
-        assert.deepEqual(sw.jobs().map(job => job.kind === 'writer' && job.hashBytes), [true, true], 'de job vraagt de hash');
-        const last = sw.results().at(-1)!;
-        assert.equal(last.kind === 'writer' ? last.sha256 : undefined, onDisk(path).sha256, 'de worker rekende hem');
+        assert.deepEqual(sw.results().map(result => 'sha256' in result), [false, false], 'de worker antwoordt zonder hash; die loopt naast het schrijven');
       }
       assert.deepEqual(errors(store), []);
     } finally { ipc.dispose(); sw?.dispose(); fallback?.dispose(); }
@@ -497,7 +500,7 @@ for (const route of ['opslagworker', 'hoofdthread'] as const) {
         assert.equal(origin(store), 'written', `ronde ${round}: zelf geschreven`);
       }
       assert.notDeepEqual(known(store), opened);
-      if (sw) assert.deepEqual(sw.jobs().map(job => job.kind === 'writer' && job.hashBytes), [true, true]);
+      if (sw) assert.deepEqual(sw.results().map(result => 'sha256' in result), [false, false], 'de worker antwoordt zonder hash');
     } finally { ipc.dispose(); sw?.dispose(); }
   });
 }
@@ -1301,11 +1304,17 @@ async function plainOwnTarget(route: TargetRoute, name: string) {
       .filter(call => call.command === 'plugin:fs|open' && call.path === path && call.options?.read && !call.options.write).length;
     return {
       store, dispose: () => ipc.dispose(),
-      put: (data: Uint8Array) => writeFileSync(path, data),
+      put: (data: Uint8Array) => {
+        const before = statSync(path).mtimeMs;
+        writeFileSync(path, data);
+        utimesSync(path, new Date(), new Date(before + 1000));
+      },
       remove: () => rmSync(path),
       now: () => onDisk(path),
       fullScans: opens,
       contentReads: () => opens() + ipc.calls.slice(scansBefore).filter(call => call.command === 'plugin:fs|read_file' && call.path === path).length,
+      readsUpToWrite: () => opens() + ipc.calls.slice(scansBefore).filter(call => call.command === 'plugin:fs|read_file' && call.path === path).length,
+      beforeNextWrite: () => {},
     };
   }
   const handle = newHandle(plainBytes());
@@ -1314,13 +1323,17 @@ async function plainOwnTarget(route: TargetRoute, name: string) {
   let streams = 0, buffers = 0;
   File.prototype.stream = function (this: File) { if (this.name === handle.name) streams++; return stream.call(this); };
   File.prototype.arrayBuffer = function (this: File) { if (this.name === handle.name) buffers++; return arrayBuffer.call(this); };
+  let atWrite: number | null = null;
+  onHandleWrite = name => { if (name === handle.name) atWrite = streams + buffers; };
   return {
-    store, dispose: () => { File.prototype.stream = stream; File.prototype.arrayBuffer = arrayBuffer; },
+    store, dispose: () => { File.prototype.stream = stream; File.prototype.arrayBuffer = arrayBuffer; onHandleWrite = null; },
     put: (data: Uint8Array) => { handleFiles.set(handle.name, data); },
     remove: () => { handleFiles.delete(handle.name); },
     now: () => onHandle(handle),
     fullScans: () => streams,
     contentReads: () => streams + buffers,
+    readsUpToWrite: () => atWrite ?? streams + buffers,
+    beforeNextWrite: () => { atWrite = null; },
   };
 }
 
@@ -1367,13 +1380,14 @@ for (const route of ['pad', 'handle'] as const) {
     try {
       edit(own.store);
       assert.equal(await ctrlS(own.store), true);
-      await new Promise(resolve => setTimeout(resolve, 0));
+      await settled();
       const before = own.contentReads();
+      own.beforeNextWrite();
       edit(own.store);
       assert.equal(await ctrlS(own.store), true);
-      assert.equal(own.contentReads() - before, 0, 'de tweede Ctrl+S leest het eigen doel niet');
+      assert.equal(own.readsUpToWrite() - before, 0, 'de tweede Ctrl+S leest het eigen doel niet vóór het schrijven');
       assert.deepEqual(known(own.store), own.now());
-      await new Promise(resolve => setTimeout(resolve, 0));
+      await settled();
       const other = otherPlainBytes();
       own.put(other);
       edit(own.store);
@@ -1383,6 +1397,33 @@ for (const route of ['pad', 'handle'] as const) {
     } finally { own.dispose(); }
   });
 
+  if (route === 'handle') {
+    await check('vlaggen aan, gewone planning via de eigen handle: verandert het bestand tussen het schrijven en de stempel, dan krijgt de vingerafdruk geen stempel en weigert de volgende Ctrl+S', async () => {
+      const own = await plainOwnTarget(route, 'stempel-na-wijziging');
+      try {
+        edit(own.store);
+        const written = onHandleWrite;
+        onHandleWrite = name => {
+          written?.(name);
+          onGetFile = () => {
+            const now = new TextDecoder().decode(handleFiles.get(name)!);
+            const foreign = new TextEncoder().encode(now.replace('Toegevoegd voor de schijfversie', 'Toegevoegt voor de schijfversie'));
+            assert.equal(foreign.byteLength, handleFiles.get(name)!.byteLength, 'even groot');
+            handleFiles.set(name, foreign);
+          };
+        };
+        assert.equal(await ctrlS(own.store), true);
+        onHandleWrite = written;
+        await settled();
+        const foreign = own.now();
+        edit(own.store);
+        assert.equal(await quietly(() => ctrlS(own.store)), false);
+        assert.deepEqual(errors(own.store), ['notifications.ifcForeignTargetChanged']);
+        assert.deepEqual(own.now(), foreign, 'het doel bleef zoals het was');
+      } finally { onGetFile = null; own.dispose(); }
+    });
+  }
+
   await check(`vlaggen aan, gewone planning via het eigen ${route}: na Automatisch opslaan leest de volgende ronde het doel niet`, async () => {
     const own = await plainOwnTarget(route, 'auto-tweede-ronde');
     try {
@@ -1390,12 +1431,13 @@ for (const route of ['pad', 'handle'] as const) {
       const controller = createFileAutoSaveController({ getState: own.store.getState, enabled: () => true });
       edit(own.store);
       await controller.flush();
-      await new Promise(resolve => setTimeout(resolve, 0));
+      await settled();
       const before = own.contentReads();
+      own.beforeNextWrite();
       edit(own.store);
       await controller.flush();
       assert.equal(own.store.getState().isDirty, false, 'de tweede ronde schreef');
-      assert.equal(own.contentReads() - before, 0, 'de tweede ronde leest het eigen doel niet');
+      assert.equal(own.readsUpToWrite() - before, 0, 'de tweede ronde leest het eigen doel niet vóór het schrijven');
       assert.deepEqual(known(own.store), own.now());
     } finally { own.dispose(); }
   });

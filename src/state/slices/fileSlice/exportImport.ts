@@ -1146,7 +1146,9 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
           return null;
         }
         if (written) await recordOwnFileExport(state, written, preparedExport || planOnly ? [] : exportedLiteral, payload);
-        if (written?.ref && written.ref.kind !== 'site' && plainPlan?.placed) plainTargetAt(written.ref, plainPlan.placed);
+        const plainRef = written?.ref && written.ref.kind !== 'site' ? written.ref : null;
+        if (plainRef && plainPlan?.placed) plainTargetAt(plainRef, plainPlan.placed);
+        else if (plainRef) void plainPlan?.later?.then(stamp => plainTargetAt(plainRef, stamp));
         if (written) notifyForeignChangesWritten(get().notify, preparedExport, () => written.ref?.kind === 'path' ? written.ref.path : written.name, written.viaDownload === true);
         if (written && ext === 'ifc' && exportContentReplaced(state)) return null;
         return written;

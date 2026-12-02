@@ -114,11 +114,11 @@ export async function replaceUserFile<D>(
     }
     throw err;
   }
+  const placed = stampOut && fs.stamp ? await fs.stamp(tmp).catch(() => null) : null;
   if (refused()) {
     await removeOwnTemp();
     return false;
   }
-  const placed = stampOut && fs.stamp ? await fs.stamp(tmp).catch(() => null) : null;
   try {
     await fs.rename(tmp, path);
   } catch {
