@@ -511,6 +511,13 @@ const hasP6BoundarySequence = (input: ImportResult) =>
   const cost: ResourceAssignment = { id: 'legacy-cost', taskId: TX.id, resourceId: 'r-cost', unitsPerDay: 1, costAmount: 125.5 };
   const firstKey = /(IFCPROPERTYSINGLEVALUE\('[^']+)#0('.*,IFCTEXT\('0\.75\|BELL'\),\$\))/;
   const firstWindow = /"([^"]+)#0":(\{[^}]+\})/;
+  const secondInterleavedKey = /(IFCPROPERTYSINGLEVALUE\('[^']+)#2('.*,IFCTEXT\('0\.5\|LATE_PEAK'\),\$\))/;
+  const reorderRepeated = /^(#\d+=IFCRELASSIGNSTOPROCESS\([^\n]*?,\()(#\d+),(#\d+),\2(\),[^\n]+)$/m;
+  const emptyFirst = { ...first, workWindowStart: undefined, workWindowFinish: undefined, plannedWorkMinutes: undefined };
+  const withoutMeta = (a: ResourceAssignment) => ({ ...a, unitsPerDay: 1, curve: undefined });
+  const sparseReordered = (ifc: string) => ifc.replace(reorderRepeated, '$1$2,$2,$3$4')
+    .replace(firstKey, "IFCPROPERTYSINGLEVALUE('ExternR0$2")
+    .replace(secondInterleavedKey, "IFCPROPERTYSINGLEVALUE('ExternR2$2");
   const workOf = (read: ImportResult) => {
     const resource = read.resources.find(r => r.name === RMember.name);
     return read.assignments.filter(a => a.resourceId === resource?.id)
@@ -527,7 +534,23 @@ const hasP6BoundarySequence = (input: ImportResult) =>
     const paddedAssignment = single.replace(firstKey, '$1#00$2');
     const bothSpellings = single.replace(firstWindow,
       (_, guid: string, value: string) => `"${guid}#0":${value},"${guid}#00":${value.replace('120', '360')}`);
+    const interleaved = write([emptyFirst, cost, second]);
+    const sparse = sparseReordered(interleaved);
+    const sparseWithoutCostWindow = sparseReordered(write([emptyFirst, { ...cost, costAmount: undefined }, second]));
+    const oneWindow = write([emptyFirst, second]).replace(/"([^"]+)#1":(\{[^}]+\})/,
+      (_, guid: string, value: string) => '"' + guid + '#1":' + value + ',"' + guid + '#01":' + value.replace('240', '360'));
+    const explicitWithoutMatchingWindow = write([emptyFirst, second]).replace(/"([^"]+)#1":/, '"$1#2":');
+    assert(sparse !== interleaved && !firstKey.test(sparse) && !secondInterleavedKey.test(sparse),
+      'de herordende IFC heeft geen genummerde toewijzingsrecords voor de herhaalde resource');
     const cases = [
+      ['herhaalde resource herordend zonder eigen meta', sparse, [withoutMeta(emptyFirst), withoutMeta(second)]],
+      ['taakindex uit een andere resource zonder venster', sparseWithoutCostWindow, [withoutMeta(emptyFirst), withoutMeta(second)]],
+      ['herhaalde resource herordend zonder verdere indexaanwijzing',
+        sparseWithoutCostWindow.replace("'OPS_Assignments'", "'Extern_Assignments'"), [withoutMeta(emptyFirst), withoutMeta(second)]],
+      ['alternatieve spelling van één venster zonder meta mag niet op de andere toewijzing komen',
+        oneWindow.replace("'OPS_Assignments'", "'Extern_Assignments'"), [withoutMeta(emptyFirst), withoutMeta(second)]],
+      ['volledig genummerde toewijzingen zonder passende venstersleutel',
+        explicitWithoutMatchingWindow, [emptyFirst, { ...second, workWindowStart: undefined, workWindowFinish: undefined, plannedWorkMinutes: undefined }]],
       ['andere volgorde met kale meta', reordered.replace(firstKey, '$1$2'), [first]],
       ['andere volgorde zonder meta', reordered.replace("'OPS_Assignments'", "'Extern_Assignments'"),
         [{ ...first, unitsPerDay: 1, curve: undefined }]],
