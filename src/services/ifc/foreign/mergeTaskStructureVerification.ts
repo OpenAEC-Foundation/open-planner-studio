@@ -4,7 +4,7 @@ import { writeIfcProjection, type ifcTaskSpan, type IfcTaskProperties, type Writ
 import { WORK_CONTROL_SLOT } from '../ifcWorkControlSlots';
 import type { IfcSource, PreparedIfcWrite } from './ifcSource';
 import { parseOutLine, remapWriterTextIds, replaceRefsOutsideText, stepIdsInWriterText } from './lossCheck';
-import { PROP } from '../ifcPsets';
+import { OWN_TEMPLATE_NAMES, PROP, PSET } from '../ifcPsets';
 import { applyTaskStructure, sameWriteValue, type TaskStructureEdit } from './mergeEditIntent';
 import { sameNativeLine, withNativeAuxiliaryGuid, withRetainedWorkPlanText } from './mergeNativeRename';
 import { reorderNativeTaskRows } from './mergeTaskReorder';
@@ -266,7 +266,7 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
       }
     }
     if (layout.lineOffset === undefined) {
-      if (!sameOwnedAndForeignBoundary(original, source.classes, old, index, classes, part)) return undefined;
+      if (!sameOwnedAndForeignBoundary(original, source.classes, old, index, classes, part, recovery.project)) return undefined;
     } else for (let r = index.outStart(part); r < index.outEnd(part); r++) {
       if (classes[index.outTarget(r)] !== 1) return undefined;
     }
@@ -347,7 +347,7 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
 }
 
 function sameOwnedAndForeignBoundary(before: StepIndex, beforeClasses: Uint8Array, old: number,
-  after: StepIndex, afterClasses: Uint8Array, current: number): boolean {
+  after: StepIndex, afterClasses: Uint8Array, current: number, project: number): boolean {
   const retained = new Map<string, number>();
   const key = (index: StepIndex, ref: number) => index.outArg(ref) + ':' + index.id(index.outTarget(ref));
   if (old >= 0) for (let r = before.outStart(old); r < before.outEnd(old); r++) {
@@ -358,9 +358,29 @@ function sameOwnedAndForeignBoundary(before: StepIndex, beforeClasses: Uint8Arra
   for (let r = after.outStart(current); r < after.outEnd(current); r++) {
     if (afterClasses[after.outTarget(r)] === 1) continue;
     const ref = key(after, r), remaining = retained.get(ref);
-    if (!remaining) return false;
+    if (!remaining) {
+      if (old < 0 && after.outArg(r) === 4 && Number(after.id(after.outTarget(r))) === project
+        && isOwnedProjectCatalogRelation(after, afterClasses, current, after.outTarget(r))) continue;
+      return false;
+    }
     if (remaining === 1) retained.delete(ref);
     else retained.set(ref, remaining - 1);
   }
   return retained.size === 0;
+}
+
+function isOwnedProjectCatalogRelation(index: StepIndex, classes: Uint8Array, relation: number, project: number): boolean {
+  if (index.type(project) !== 'IFCPROJECT' || index.refsAt(relation, 4).length !== 1) return false;
+  const related = index.refsAt(relation, 5);
+  if (index.type(relation) === 'IFCRELDEFINESBYPROPERTIES' && related.length === 1) {
+    const [set] = related;
+    return classes[set] === 1 && index.type(set) === 'IFCPROPERTYSET'
+      && (index.name(set) === PSET.StructureMeta || index.name(set) === PSET.TaskTypes);
+  }
+  return index.type(relation) === 'IFCRELDECLARES' && related.length > 0
+    && related.every(template => {
+      const name = index.name(template);
+      return classes[template] === 1 && index.type(template) === 'IFCPROPERTYSETTEMPLATE'
+        && name !== undefined && OWN_TEMPLATE_NAMES.includes(name);
+    });
 }

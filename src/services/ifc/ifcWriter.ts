@@ -250,10 +250,10 @@ function allocId(ctx: WriteContext, key: string, baselineGuid?: string): number 
   let id = ctx.nextId++;
   while (merge.reserved.has(id)) id = ctx.nextId++;
   const choices = merge.reuseAuxiliary?.get(key);
-  if (typeof choices === 'number') return choices;
   if (!choices || !ctx.reused) return id;
   const at = ctx.reused.get(key) ?? 0;
   ctx.reused.set(key, at + 1);
+  if (typeof choices === 'number') return at === 0 ? choices : id;
   return choices[at] ?? id;
 }
 

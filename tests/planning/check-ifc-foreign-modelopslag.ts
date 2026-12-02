@@ -157,6 +157,42 @@ async function checkOpeningProof(file: Uint8Array, viaStamp: boolean) {
     const reopened = await readIfcBytes(afterCombined!.bytes);
     assert.equal(reopened.tasks.find(value => value.id === task.id)?.name, 'Naam met projectwijziging');
     assert.equal(reopened.project.name, 'Gewijzigde projectnaam');
+
+    const { id: _calendarId, ...calendar } = state.calendar;
+    const resource = state.resources[0];
+    const libraryCalendar = state.addCalendar({ ...calendar, name: 'Nieuwe modelkalender' });
+    state.updateResource(resource.id, { calendarId: libraryCalendar });
+    state.ensureProjectTaskType({ id: 'model-type', name: 'Nieuw modeltaaktype' });
+    state.updateTask(task.id, { taskType: 'USERDEFINED', customTaskTypeId: 'model-type' });
+    const code = state.addActivityCodeType('Modelcode');
+    state.setTaskActivityCode(task.id, code, state.addActivityCodeValue(code, { code: 'A' }));
+    const catalog = buildWriteIFCInput(store.getState(), 'merge');
+    const workerSource = port.mirrors.get(state.activeDocumentId)?.rename;
+    assert.ok(workerSource);
+    const final = (await worker.compute({ kind: 'merge', input: catalog, source: afterCombined!.source, checkRename: true },
+      undefined, state.activeDocumentId)).prepared;
+    assert.equal(final?.source.renameProof?.checked, 'planning', 'Nieuwe kalender, taaktype en code krijgen bewezen STEP-records.');
+    assert.equal(Buffer.compare(final!.bytes.subarray(0, Buffer.byteLength(prefix)), new TextEncoder().encode(prefix)), 0);
+    const catalogBack = await readIfcBytes(final!.bytes);
+    assert.ok(catalogBack.resourceCalendars?.some(value => value.name === 'Nieuwe modelkalender'
+      && catalogBack.resources.some(item => item.name === resource.name && item.calendarId === value.id)));
+    assert.equal(catalogBack.tasks.find(value => value.id === task.id)?.customTaskTypeId, 'model-type');
+    assert.ok(catalogBack.activityCodeTypes?.some(value => value.name === 'Modelcode'));
+
+    const { source: base, index: layout } = workerSource;
+    const { scan: scanned } = tellendeOpeningsscan(base);
+    const original = scanned.index;
+    const projected = projectOwnedInput(base, layout, layout.taskStructure!, original, catalog,
+      { properties: new Map(), taskIds: new Set() }, new Date())!;
+    const relation = projected.emitted.get('_rel_structmeta');
+    const wall = Array.from({ length: original.count }, (_, part) => part).find(part => original.type(part) === 'IFCWALL');
+    assert.ok(typeof relation === 'number' && wall !== undefined);
+    const malicious = projected.rows.map(row => typeof row !== 'number' && row.id === relation ? { ...row,
+      line: replaceRefsOutsideText(row.line, id => id === layout.recoveryPlan?.project ? '#' + original.id(wall) : undefined),
+    } : row);
+    assert.notDeepEqual(malicious, projected.rows);
+    assert.equal(await placeVerifiedOwnedRows(base, layout, original, catalog,
+      { ...projected, rows: malicious }, 'planning', false), undefined, 'Een structuurset mag niet naar een vreemd modelobject wijzen.');
   } finally { worker.dispose(); }
 }
 
