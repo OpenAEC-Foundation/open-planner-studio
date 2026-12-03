@@ -6,10 +6,15 @@ import { writeIFC } from '@/services/ifc/ifcWriter';
 import { payloadFromImport } from '@/state/documentContract';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { IfcForeignOpenError, readIfcBytes } from '@/services/ifc/foreign/ifcBytesRoute';
-import { skipQuotedOrComment as skipBytesQuotedOrComment, stripComments as stripScannerComments } from '@/services/ifc/foreign/stepScanner';
+import {
+  scanStep, splitStepArgs, skipQuotedOrComment as skipBytesQuotedOrComment, stripComments as stripScannerComments,
+} from '@/services/ifc/foreign/stepScanner';
+import { pieceRefs, renumberedPiece } from '@/services/ifc/foreign/foreignReferences';
+import { structuralCounts } from '@/services/ifc/foreign/mergeValidation';
 import { skipStepComment, skipStepQuotedOrComment, stripStepComments } from '@/services/ifc/stepLexical';
 import { oudeKop } from './ifcOudeKop';
 import { scanTargetBytes, scanTargetSource } from '@/services/ifc/foreign/targetModelScan';
+import { scanForeignTargetBytes } from '@/services/ifc/foreign/targetForeignScan';
 import { checkVoltooid } from './checkKit';
 
 // Het vaste voorbeeld is een volledig IFC-bestand. Alleen de onderzochte naam/commentaar verandert.
@@ -50,11 +55,11 @@ await check('doelcontrole zoekt lineair door veel korte strings zonder backslash
   // Meet doorzochte bytes, geen wandkloklimiet die van de runner afhangt.
   assert.ok(searched <= bytes.length * 50, `${searched} doorzochte bytes bij ${bytes.length} bronbytes`);
 });
-for (const [raw, expected, refusal] of [
-  ["a\\S\\'", 'a§', 'tekst-zonder-einde'],
-  ["a\\S\\', (x); #99999=IFCWALL($); /* tekst */", 'a§, (x); #99999=IFCWALL($); /* tekst */', 'tekst-zonder-einde'],
-  ["a\\S\\'''b", "a§'b", 'tekst-zonder-einde'],
-  ["a\\\\S\\\\''b", "a\\S\\'b", null],
+for (const [raw, expected] of [
+  ["a\\S\\'", 'a§'],
+  ["a\\S\\', (x); #99999=IFCWALL($); /* tekst */", 'a§, (x); #99999=IFCWALL($); /* tekst */'],
+  ["a\\S\\'''b", "a§'b"],
+  ["a\\\\S\\\\''b", "a\\S\\'b"],
 ] as const) {
   const input = source.replace(`'${original}'`, `'${raw}'`);
   const want = baseline.map(n => n === original ? expected : n);
@@ -65,11 +70,70 @@ for (const [raw, expected, refusal] of [
     assert.deepEqual(reopened.tasks.map(t => t.name), want);
   });
   await check(`shiftliteral ${raw}: bytes-route`, async () => {
-    if (refusal) await scannerRefuses(input, refusal);
-    else assert.deepEqual((await readIfcBytes(enc.encode(input), {}, { createWorker: () => null })).tasks.map(t => t.name), want);
+    const bytes = enc.encode(input);
+    const opened = await readIfcBytes(bytes, {}, { createWorker: () => null });
+    assert.ok(opened.ifcSource);
+    assert.deepEqual(opened.tasks.map(t => t.name), want);
+    const index = scanStep(bytes);
+    const task = opened.tasks.find(t => t.name === expected)!;
+    const chunk = index.chunkOf(String(opened.ifcSource.stepIds[`task:${task.id}`]));
+    assert.equal(index.argTokens(chunk)?.[2], `'${raw}'`);
+    assert.equal(index.tokenText(chunk, index.argTokens(chunk)?.[2]), expected);
+    assert.equal(index.chunkOf('99999'), -1);
   });
   await check(`shiftliteral ${raw}: doelcontrole`, () => assert.equal(scanTargetBytes(enc.encode(input)), 'no-model'));
 }
+const mixedLegacy = readFileSync('tests/fixtures/ifc-foreign/oud-eigen-0.1-plus-model.ifc', 'utf8');
+const competing = "'Path C:\\S\\''/* title suffix' /* trailing comment */";
+const withMixedQuotes = mixedLegacy.replace("'Set up site',$,$,'1.1'", competing + ",$,$,'1.1'")
+  .replace("'Wand B',$,$,#472", competing + ',$,$,#472');
+await check('gemengde STEP-bron kiest per entiteit de quotegrenzen van haar maker', async () => {
+  const bytes = enc.encode(withMixedQuotes);
+  const index = scanStep(bytes);
+  const task = index.chunkOf('42');
+  const wall = index.chunkOf('490');
+  const legacyTitle = "Path C:\\S\\'/* title suffix";
+  assert.equal(index.entityLiteralQuotes(task), true);
+  assert.equal(index.tokenText(task, index.argTokens(task)?.[2]), legacyTitle);
+  assert.equal(index.entityLiteralQuotes(wall), false);
+  assert.equal(index.tokenText(wall, index.argTokens(wall)?.[2]), 'Path C:§');
+  const opened = await readIfcBytes(bytes, {}, { createWorker: () => null });
+  assert.equal(opened.tasks.find(t => opened.ifcSource?.stepIds['task:' + t.id] === 42)?.name, legacyTitle);
+});
+await check('structurele STEP-controle telt een hekje binnen letterlijke taaktekst niet als verwijzing', () => {
+  const title = "'Path C:\\S\\'' #999999'";
+  const input = mixedLegacy.replace("'Set up site',$,$,'1.1'", title + ",$,$,'1.1'");
+  assert.notEqual(input, mixedLegacy);
+  const index = scanStep(enc.encode(input));
+  const task = index.chunkOf('42');
+  assert.equal(index.entityLiteralQuotes(task), true);
+  assert.equal(index.argTokens(task)?.[2], title);
+  assert.equal(index.chunkOf('999999'), -1);
+  assert.equal(structuralCounts(index).dangling.has('42|2|999999'), false);
+});
+
+await check('onbekende maker kiest geen van twee geldige quotegrenzen', async () => {
+  const text = insert("#99999=IFCAPPLICATION($,'0.1','Open Planner Studio','OPS');")
+    .replace(/(=IFCTASK\('[^']+',)#\d+(,'CPT soundings & soil investigation')/, '$1$$$2')
+    .replace("'" + original + "'", competing);
+  const bytes = enc.encode(text);
+  assert.throws(() => scanStep(bytes), (error: unknown) =>
+    (error as { reason?: unknown }).reason === 'onduidelijke-tekstgrenzen');
+  assert.throws(() => readIFC(text), (error: unknown) =>
+    (error as { reason?: unknown }).reason === 'onduidelijke-tekstgrenzen');
+  await assert.rejects(() => readIfcBytes(bytes, {}, { createWorker: () => null }),
+    (error: unknown) => error instanceof IfcForeignOpenError
+      && error.fallback.kind === 'scanner' && error.fallback.reason === 'onduidelijke-tekstgrenzen');
+  assert.equal(scanForeignTargetBytes(bytes), 'unreadable');
+});
+await check('shiftapostrof en komma blijven in één argument', () => {
+  assert.deepEqual(splitStepArgs("'a\\S\\',b',42"), ["'a\\S\\',b'", '42']);
+});
+await check('shiftapostrof houdt tekst buiten de echte verwijzingen', () => {
+  const piece = enc.encode("#1=IFCUNKNOWN('a\\S\\',#99,b',#42);");
+  assert.deepEqual(pieceRefs(piece), [42]);
+  assert.equal(new TextDecoder().decode(renumberedPiece(piece, 2, id => id + 1)), "#2=IFCUNKNOWN('a\\S\\',#99,b',#43);");
+});
 // De planningparser leest de eerste datasectie: een applicatie in een latere sectie mag haar tekst niet omduiden.
 await check('tekstversie uit latere DATA verandert de eerste planning niet', () => {
   const external = source.replace(",'OPS');", ",'THIRD');").replace(/'OPS_/g, "'EXT_");
@@ -86,6 +150,38 @@ await check('tekstversie uit latere DATA verandert de eerste planning niet', () 
 const legacySource = source.replace("'0.2','Open Planner Studio','OPS'", "'0.1','Open Planner Studio','OPS'");
 assert.notEqual(legacySource, source);
 const legacyBaseline = readIFC(legacySource).tasks.map(t => t.name);
+for (const laterData of [false, true]) await check('de gewone lezer bewaart de oude quotegrens, maker in latere DATA: ' + laterData, () => {
+  const withExternalOwner = legacySource
+    .replace(`'${original}'`, "'Pad C:\\S\\'")
+    .replace("#6,'Obtain building permit'", '#99002,' + competing)
+    .replace('ENDSEC;\nEND-ISO-10303-21;', [
+      ...(laterData ? ['ENDSEC;', 'DATA;'] : []),
+      "#99001=IFCAPPLICATION(#4,'1.0','Externe planner','EXTERN');",
+      '#99002=IFCOWNERHISTORY(#3,#99001,$,.ADDED.,$,$,$,0);',
+      'ENDSEC;', 'END-ISO-10303-21;',
+    ].join('\n'));
+  assert(withExternalOwner.includes('#99002,' + competing));
+  const fullIndex = scanStep(enc.encode(withExternalOwner));
+  const task = fullIndex.chunkOf('58');
+  assert.equal(fullIndex.tokenText(task, fullIndex.argTokens(task)?.[2]), 'Path C:§');
+  const want = legacyBaseline.map(name => name === original ? 'Pad C:\\S\\'
+    : name === 'Obtain building permit' ? "Path C:\\S\\'/* title suffix" : name);
+  assert.deepEqual(readIFC(withExternalOwner).tasks.map(t => t.name), want);
+});
+for (const boundary of ['ENDSEC ;', 'ENDSEC/* einde */;']) await check('quotegrens volgt de klassieke DATA-afsluiting: ' + boundary, () => {
+  const input = legacySource.replace(`'${original}'`, competing)
+    .replace("'Obtain building permit',$,", competing + ',$,')
+    .replace('\n#58=IFCTASK(', '\n' + boundary + '\nDATA;\n#58=IFCTASK(');
+  assert(input.includes(boundary + '\nDATA;\n#58=IFCTASK('));
+  const names = readIFC(input).tasks.map(task => task.name);
+  if (boundary === 'ENDSEC ;') {
+    assert.equal(names.length, legacyBaseline.length);
+    assert.equal(names.filter(name => name === "Path C:\\S\\'/* title suffix").length, 2);
+  } else {
+    assert.equal(names.length, 3);
+    assert.equal(names.filter(name => name === "Path C:\\S\\'/* title suffix").length, 1);
+  }
+});
 for (const [label, text, want] of [
   ['oud letterlijk pad', legacySource.replace(`'${original}'`, "'Pad C:\\S\\'"), legacyBaseline.map(n => n === original ? 'Pad C:\\S\\' : n)],
   ['tolerant letterlijk pad', source.replace(`'${original}'`, "'Pad C:\\S\\'"), baseline.map(n => n === original ? 'Pad C:\\S\\' : n)],
@@ -95,6 +191,13 @@ for (const [label, text, want] of [
     await check(`${label}, bytes=${bytesRoute}: openen en opslaan/heropenen`, async () => {
       const opened = bytesRoute ? await readIfcBytes(enc.encode(text), {}, { createWorker: () => null }) : readIFC(text);
       assert.deepEqual(opened.tasks.map(t => t.name), want);
+      if (bytesRoute && label === 'oud letterlijk pad') {
+        assert.ok(opened.ifcSource);
+        const index = scanStep(enc.encode(text));
+        const task = opened.tasks.find(t => t.name === 'Pad C:\\S\\')!;
+        const chunk = index.chunkOf(String(opened.ifcSource.stepIds[`task:${task.id}`]));
+        assert.equal(index.argTokens(chunk)?.[2], "'Pad C:\\S\\'");
+      }
       const saved = writeIFC(buildWriteIFCInput(payloadFromImport(opened, null), 'planOnly'));
       const reopened = bytesRoute ? await readIfcBytes(enc.encode(saved), {}, { createWorker: () => null }) : readIFC(saved);
       assert.deepEqual(reopened.tasks.map(t => t.name), want);
@@ -106,6 +209,15 @@ for (const [label, text, want] of [
     });
   }
 }
+await check('quotecontrole bij te grote UTF-8-terugval weigert onopgeloste tekstgrenzen', async () => {
+  const text = source.replace(`'${original}'`, "'é Pad C:\\S\\'");
+  const data = enc.encode(text);
+  assert(data.length > text.length, 'de fixture maakt het verschil tussen bytes en code-eenheden zichtbaar');
+  const reason = (error: unknown) => (error as { reason?: string }).reason === 'onduidelijke-tekstgrenzen';
+  assert.throws(() => readIFC(text, {}, { stepQuoteScanMaxBytes: data.length - 1 }), reason);
+  await assert.rejects(() => readIfcBytes(data, {}, { maxBytes: data.length - 1 }), reason);
+  assert(readIFC(text, {}, { stepQuoteScanMaxBytes: data.length }).tasks.some(task => task.name === 'é Pad C:\\S\\'));
+});
 await check('tolerante quotegrenzen bij expliciete literalStepIds-route', () => {
   const text = source.replace(`'${original}'`, "'Pad C:\\S\\'");
   const opened = readIFC(text, {}, { literalStepIds: new Set() });
@@ -186,11 +298,13 @@ for (const control of delimiterControls) {
     assert.equal(stripScannerComments("a'/*x*/'b"), "a'/*x*/'b");
   });
 }
-await check('gedeelde fixture: canonieke string-skip kent de \\S\\-escape; de byte-scan kent alleen quote-paren (literalStrings-seam)', () => {
+await check('gedeelde fixture: string- en bytescan gebruiken dezelfde STEP-quotegrenzen', () => {
   const quoted = "'a\\S\\',b'";
   assert.equal(skipStepQuotedOrComment(quoted, 0, false), quoted.length);
   assert.equal(skipStepQuotedOrComment(quoted, 0, true), 6);
-  assert.equal(skipBytesQuotedOrComment(enc.encode(quoted), 0), 6);
+  assert.equal(skipBytesQuotedOrComment(enc.encode(quoted), 0, false), quoted.length);
+  assert.equal(skipBytesQuotedOrComment(enc.encode(quoted), 0, true), 6);
+  assert.equal(stripScannerComments("'a\\S\\',/* tekst */b'/* commentaar */"), "'a\\S\\',/* tekst */b'");
 });
 console.log(`${checks} controles, ${failures} fouten`);
 process.exitCode = failures ? 1 : 0;

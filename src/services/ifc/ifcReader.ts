@@ -1,5 +1,5 @@
 import { errorText } from '@/utils/errors';
-import { stepStringEnd, skipStepQuotedOrComment, stripStepComments, unescapeStepQuotes, unquoteStepToken } from './stepLexical';
+import { stepShiftApostropheAt, stepStringEnd, skipStepComment, skipStepQuotedOrComment, stripStepComments, unescapeStepQuotes, unquoteStepToken } from './stepLexical';
 import { isStepNameChar, isStepSpaceChar, toUpperAscii } from './stepCharClasses';
 import { parseIfcDuration } from './isoDuration';
 import { ifcCalendarBandLayout, parseIfcClock } from './ifcClock';
@@ -28,6 +28,9 @@ import { generateId } from '@/utils/id';
 import { formatInstant, localTodayIso } from '@/utils/dateUtils';
 import { ifcGuid, ifcGuid128, ifcObjectSeed } from './ifcWriter';
 import { IfcParseError } from './ifcErrors';
+import {
+  IFC_FOREIGN_SCAN_MAX_BYTES, scanStep, STEP_AMBIGUOUS_TEXT_BOUNDARIES, StepScanError, type StepIndex,
+} from './foreign/stepScanner';
 import { decodeStepText } from './stepText';
 import { IFC_BUILDING_MODEL_TYPES } from './ifcBuildingModelTypes';
 import { indexOfStepDataSection, startsWithStepHeader, STEP_HEADER } from './stepDataSection';
@@ -41,7 +44,6 @@ import { RESOURCE_SLOT } from './ifcResourceSlots';
 import { cleanIfcSchemaName, ifcSchemaUnconfirmedOnRead } from './ifcSchemaQuestion';
 import { parseForeignSourceFingerprint, parseForeignSourceTarget, type ForeignSourceRecord } from './foreign/foreignSourceMark';
 import { scanForeignStep } from './foreign/oldOwnHeader';
-import type { StepIndex } from './foreign/stepScanner';
 import type { ImportLabels, ImportResult, RecordedSourceFormat, XerArchiveIssue, XerArchiveIssueCode } from '@/services/importTypes';
 import {
   DEFAULT_PRIORITY, IFC_TIME_ANCHOR, MEASURE_TO_FIELD, IFC_TO_RESOURCE_TYPE, COST_RESOURCE_OBJECT_TYPE,
@@ -94,6 +96,9 @@ export interface IfcReadOptions {
   reconstructXerArchive?: XerArchiveReconstructor;
   resolveXerArchiveReference?: (sha256: string) => Uint8Array | undefined;
   literalStepIds?: ReadonlySet<string>;
+  literalStepQuotes?: boolean;
+  literalStepQuoteOverrides?: ReadonlySet<string>;
+  stepQuoteScanMaxBytes?: number;
   planningTaskStepIds?: ReadonlySet<string>;
   stepIdsOut?: Record<string, string>;
   unusedAssignmentKeysOut?: Map<string, string[]>;
@@ -122,6 +127,7 @@ export interface TaskTimeReading {
 
 const STEP_TERMINATOR = 'END-ISO-10303-21;';
 const CLASSIC_DATA_END = 'ENDSEC;';
+const STEP_DATA_CHUNK = 'data';
 const TERMINATOR_PROBE = 4096;
 
 export function assertIfcIntegrity(content: string): void {
@@ -155,14 +161,21 @@ export function readIFC(
   const given = options.stepGrammarForContent;
   const grammar = given?.readsInstances && given.source === content ? given : readStepGrammar(content);
   if (grammar.model) throw buildingModel();
-  const literalStrings = grammar.failed || grammar.literalStrings;
-  const entities = parseSTEP(content, grammar);
+  const stepQuotes = options.literalStepQuotes === undefined && hasStepShiftApostrophe(content)
+    ? scanEntityQuoteOverrides(content, Math.min(options.stepQuoteScanMaxBytes ?? IFC_FOREIGN_SCAN_MAX_BYTES, IFC_FOREIGN_SCAN_MAX_BYTES))
+    : undefined;
+  const literalStrings = options.literalStepQuotes ?? stepQuotes?.literalStepQuotes ?? (grammar.failed || grammar.literalStrings);
+  const quoteOverrides = options.literalStepQuoteOverrides ?? stepQuotes?.literalStepQuoteOverrides;
+  const entities = parseSTEP(content, grammar, literalStrings, quoteOverrides);
   if (entities.some(entity => IFC_BUILDING_MODEL_TYPES.has(entity.type))) {
     throw buildingModel();
   }
   if (content.includes('\\')) {
     const literal = options.literalStepIds ?? literalRecords(content, grammar);
-    if (literal !== true) decodeEntityStrings(entities, literalStrings, literal === false ? undefined : literal);
+    if (literal !== true) {
+      const isLiteralText = (id: string, key: string) => literal !== false && (literal.has(id) || literal.has(key));
+      decodeEntityStrings(entities, literalStrings, isLiteralText, quoteOverrides);
+    }
   }
   const entityMap = new Map<string, StepEntity>();
   for (const e of entities) {
@@ -250,7 +263,7 @@ export function readIFC(
   extractTimephasedDurationWalksMeta(entities, entityMap, tasks, taskStepIdMap, calendarIdByGuid);
   remapContourResourceIds(tasks, resourceGuidMap, new Set(resources.map(r => r.id)));
 
-  const { baselines, activeBaselineId, comparedBaselineIds, orphanGuids } = extractBaselines(entities, entityMap, taskStepIdMap);
+  const { baselines, activeBaselineId, comparedBaselineIds, orphanGuids, rawOrphanGuids } = extractBaselines(entities, entityMap, taskStepIdMap);
 
   const schedulingOptions = extractSchedulingOptions(entities, entityMap);
   let tasksById: Map<string, Task> | undefined;
@@ -333,6 +346,7 @@ export function readIFC(
     ...(xerArchiveIssue ? { xerArchiveIssue } : {}),
     ...(ifcGlobalIds ? { ifcGlobalIds } : {}),
     ...(Object.keys(orphanGuids).length > 0 ? { baselineOrphanGuids: orphanGuids } : {}),
+    ...(Object.keys(rawOrphanGuids).length > 0 ? { baselineRawOrphanTaskGuids: { ...rawOrphanGuids } } : {}),
     ...(ifcLiteralCalendarIds.length > 0 ? { ifcLiteralCalendarIds } : {}),
   };
 }
@@ -778,7 +792,21 @@ function indexOfCode(text: string, token: string, from: number, literalStrings =
   return -1;
 }
 
-function readEntity(text: string, at: number, out: StepEntity[], literalStrings: boolean, includeRaw: boolean): number {
+function stepTriviaEnd(text: string, at: number, withComments: boolean): number {
+  let i = at;
+  for (;;) {
+    while (i < text.length && isStepSpaceChar(text.charCodeAt(i))) i++;
+    if (!withComments) return i;
+    const commentEnd = skipStepComment(text, i);
+    if (commentEnd < 0) return i;
+    i = commentEnd;
+  }
+}
+
+function readEntity(
+  text: string, at: number, out: StepEntity[], literalStrings: boolean, includeRaw: boolean,
+  quoteOverrides?: ReadonlySet<string>,
+): number {
   const n = text.length;
   let i = at + 1;
   const idStart = i;
@@ -786,17 +814,18 @@ function readEntity(text: string, at: number, out: StepEntity[], literalStrings:
   if (i === idStart) return -1;
   const id = text.slice(idStart, i);
 
-  while (i < n && isStepSpaceChar(text.charCodeAt(i))) i++;
+  const mixed = quoteOverrides !== undefined;
+  if (quoteOverrides?.has(id) || quoteOverrides?.has(stepQuoteKey(id))) literalStrings = !literalStrings;
+  i = stepTriviaEnd(text, i, mixed);
   if (text.charCodeAt(i) !== CH_EQ) return -1;
-  i++;
-  while (i < n && isStepSpaceChar(text.charCodeAt(i))) i++;
+  i = stepTriviaEnd(text, i + 1, mixed);
 
   const typeStart = i;
   while (i < n && isStepNameChar(text.charCodeAt(i))) i++;
   if (i === typeStart) return -1;
   const type = text.slice(typeStart, i);
 
-  while (i < n && isStepSpaceChar(text.charCodeAt(i))) i++;
+  i = stepTriviaEnd(text, i, mixed);
   if (text.charCodeAt(i) !== CH_LPAREN) return -1;
   const argsStart = i + 1;
 
@@ -817,14 +846,15 @@ function readEntity(text: string, at: number, out: StepEntity[], literalStrings:
   }
   if (argsEnd < 0) return -1;
 
-  while (i < n && isStepSpaceChar(text.charCodeAt(i))) i++;
+  i = stepTriviaEnd(text, i, mixed);
   if (text.charCodeAt(i) !== CH_SEMI) return -1;
   i++;
 
+  const args = text.slice(argsStart, argsEnd);
   const entity: StepEntity = {
     id,
     type: type.toUpperCase(),
-    args: splitArgs(text.slice(argsStart, argsEnd), literalStrings),
+    args: splitArgs(mixed ? stripStepComments(args, literalStrings) : args, literalStrings),
   };
   if (includeRaw) entity.raw = text.slice(at, i);
   out.push(entity);
@@ -841,7 +871,7 @@ export function readStepGrammar(content: string, mode?: StepGrammarRunMode): Ste
     dataAt: budget > 0 ? indexOfDataSection(content) : -1,
     budget,
     read: readInstanceLikeClassicLoop,
-    endsReading: (keywordAt, semicolonAt) => isClassicDataEnd(content, keywordAt, semicolonAt),
+    endsReading: (keywordAt, semicolonAt) => classicDataEnd(content, keywordAt) === semicolonAt + 1,
   }, mode);
 }
 
@@ -851,8 +881,17 @@ function readInstanceLikeClassicLoop(span: string, includeRaw: boolean): StepEnt
   return out[0];
 }
 
-function isClassicDataEnd(content: string, keywordAt: number, semicolonAt: number): boolean {
-  return stripStepComments(content.slice(keywordAt, semicolonAt + 1), false) === CLASSIC_DATA_END;
+function classicDataEnd(content: string, at: number): number {
+  if (content.startsWith(CLASSIC_DATA_END, at)) return at + CLASSIC_DATA_END.length;
+  for (const character of CLASSIC_DATA_END) {
+    while (content.charCodeAt(at) === CH_SLASH) {
+      const end = skipStepComment(content, at);
+      if (end < 0) break;
+      at = end;
+    }
+    if (content[at++] !== character) return -1;
+  }
+  return at;
 }
 
 export function stepEntitiesFromGrammar(content: string, grammar: StepFileGrammar, includeRaw = true): StepEntity[] | undefined {
@@ -864,8 +903,79 @@ export function stepEntitiesFromClassicLoop(content: string, grammar: StepFileGr
   return parseSTEPClassic(content, grammar.failed || grammar.literalStrings, includeRaw);
 }
 
-function parseSTEP(content: string, grammar: StepFileGrammar): StepEntity[] {
-  return stepEntitiesFromGrammar(content, grammar, false) ?? stepEntitiesFromClassicLoop(content, grammar, false);
+const stepQuoteKey = (id: string) => id.replace(/^0+(?=[0-9])/, '');
+
+function hasStepShiftApostrophe(content: string): boolean {
+  for (let at = content.indexOf('\\'); at >= 0; at = content.indexOf('\\', at + 1)) {
+    if (stepShiftApostropheAt(content, at)) return true;
+  }
+  return false;
+}
+
+function fitsUtf8ScanBudget(content: string, limit: number): boolean {
+  if (content.length > limit) return false;
+  if (content.length * 3 <= limit) return true;
+  let size = 0;
+  for (const character of content) {
+    const code = character.codePointAt(0)!;
+    size += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+    if (size > limit) return false;
+  }
+  return true;
+}
+
+interface StepQuoteResolution {
+  literalStepQuotes: boolean;
+  literalStepQuoteOverrides: ReadonlySet<string>;
+}
+
+function scanEntityQuoteOverrides(content: string, limit: number): StepQuoteResolution | undefined {
+  if (!fitsUtf8ScanBudget(content, limit)) {
+    throw new IfcParseError(STEP_AMBIGUOUS_TEXT_BOUNDARIES, 'IFC-tekstgrenzen kunnen boven de scangrens niet worden vastgesteld.');
+  }
+  try {
+    const encoder = new TextEncoder(), decoder = new TextDecoder();
+    const bytes = encoder.encode(content);
+    const classicDataScope = (index: StepIndex) => {
+      const scope = { start: index.count, end: index.count };
+      const dataAt = indexOfDataSection(content, index.literalQuotes);
+      if (dataAt < 0) return scope;
+      const dataByte = encoder.encode(content.slice(0, dataAt)).byteLength;
+      for (let i = 0; i < index.count; i++) {
+        if (index.kind(i) !== STEP_DATA_CHUNK) continue;
+        if (scope.start !== index.count) {
+          const separator = decoder.decode(bytes.subarray(index.start(i), index.end(i)));
+          if (classicDataEnd(separator, stepTriviaEnd(separator, 0, true)) >= 0) { scope.end = i; break; }
+        } else if (index.start(i) <= dataByte && dataByte < index.end(i)) {
+          scope.start = i + 1;
+        }
+      }
+      return scope;
+    };
+    const index = scanStep(bytes, { scope: classicDataScope });
+    const scope = classicDataScope(index);
+    const overrides = new Set<string>();
+    for (let i = scope.start; i < scope.end; i++) {
+      if (index.isEntity(i) && index.entityLiteralQuotes(i) !== index.literalQuotes) overrides.add(index.id(i));
+    }
+    if (overrides.size === 0) return undefined;
+    return { literalStepQuotes: index.literalQuotes, literalStepQuoteOverrides: overrides };
+  } catch (error) {
+    if (!(error instanceof StepScanError)) throw error;
+    if (error.reason === STEP_AMBIGUOUS_TEXT_BOUNDARIES) throw new IfcParseError(error.reason, error.message);
+    return undefined;
+  }
+}
+
+function parseSTEP(
+  content: string, grammar: StepFileGrammar, literalStrings = grammar.failed || grammar.literalStrings,
+  quoteOverrides?: ReadonlySet<string>,
+): StepEntity[] {
+  const mixed = quoteOverrides && quoteOverrides.size > 0 ? quoteOverrides : undefined;
+  const entities = literalStrings || mixed ? undefined : stepEntitiesFromGrammar(content, grammar, false);
+  if (entities) return entities;
+  grammar.releaseInstances();
+  return parseSTEPClassic(content, literalStrings, false, mixed);
 }
 
 function noDataSection(): IfcParseError {
@@ -875,22 +985,27 @@ function noDataSection(): IfcParseError {
   );
 }
 
-function parseSTEPClassic(content: string, literalStrings: boolean, includeRaw: boolean): StepEntity[] {
+function parseSTEPClassic(
+  content: string, literalStrings: boolean, includeRaw: boolean, quoteOverrides?: ReadonlySet<string>,
+): StepEntity[] {
   const entities: StepEntity[] = [];
   const dataAt = indexOfDataSection(content, literalStrings);
   if (dataAt < 0) throw noDataSection();
 
-  const clean = stripStepComments(content.slice(dataAt + 'DATA;'.length), literalStrings);
-
-  for (let i = 0; i < clean.length;) {
-    const c = clean.charCodeAt(i);
-    if (c === CH_QUOTE) { i = skipStepQuotedOrComment(clean, i, literalStrings); continue; }
+  const body = content.slice(dataAt + 'DATA;'.length);
+  const data = quoteOverrides ? body : stripStepComments(body, literalStrings);
+  for (let i = 0; i < data.length;) {
+    const c = data.charCodeAt(i);
+    if (c === CH_QUOTE || (quoteOverrides && c === CH_SLASH)) {
+      const skip = skipStepQuotedOrComment(data, i, literalStrings);
+      if (skip >= 0) { i = skip; continue; }
+    }
     if (c === CH_HASH) {
-      const next = readEntity(clean, i, entities, literalStrings, includeRaw);
+      const next = readEntity(data, i, entities, literalStrings, includeRaw, quoteOverrides);
       i = next > 0 ? next : i + 1;
       continue;
     }
-    if (c === CH_E && clean.startsWith('ENDSEC;', i)) break;
+    if (c === CH_E && (quoteOverrides ? classicDataEnd(data, i) >= 0 : data.startsWith(CLASSIC_DATA_END, i))) break;
     i++;
   }
 
@@ -993,12 +1108,18 @@ function projectSettingsChoice(entities: StepEntity[], entityMap: Map<string, St
   return { party, data: new Set(data.map(set => set.id)) };
 }
 
-function decodeEntityStrings(entities: StepEntity[], literalStrings: boolean, literalStepIds?: IfcReadOptions['literalStepIds']): void {
+function decodeEntityStrings(
+  entities: StepEntity[], literalStrings: boolean, isLiteralText: (id: string, key: string) => boolean,
+  quoteOverrides?: ReadonlySet<string>,
+): void {
   for (const e of entities) {
-    if (literalStepIds?.has(e.id)) continue;
     const args = e.args;
+    if (!args.some(arg => arg.includes('\\'))) continue;
+    const id = stepQuoteKey(e.id);
+    if (isLiteralText(e.id, id)) continue;
+    const literalQuotes = quoteOverrides?.has(e.id) || quoteOverrides?.has(id) ? !literalStrings : literalStrings;
     for (let k = 0; k < args.length; k++) {
-      if (args[k].indexOf('\\') >= 0) args[k] = decodeQuotedSegments(args[k], literalStrings);
+      if (args[k].indexOf('\\') >= 0) args[k] = decodeQuotedSegments(args[k], literalQuotes);
     }
   }
 }
@@ -2932,11 +3053,11 @@ function extractBaselines(
   entityMap: Map<string, StepEntity>,
   taskStepIdMap: Map<string, string>,
 ): { baselines: Baseline[]; activeBaselineId: string | null; comparedBaselineIds: ComparedBaselineIds;
-  orphanGuids: Record<string, string> } {
+  orphanGuids: Record<string, string>; rawOrphanGuids: Record<string, unknown> } {
   let baselines: Baseline[] = [];
   let activeBaselineId: string | null = null;
   let comparedRaw: unknown = null;
-  let taskGuids: Record<string, string> | null = null;
+  let taskGuids: Record<string, unknown> | null = null;
 
   for (const e of propertySetsNamed(entities, PSET.Baselines)) {
     for (const propRef of parseRefs(e.args[4] || '')) {
@@ -2958,14 +3079,15 @@ function extractBaselines(
         try {
           const parsed: unknown = JSON.parse(raw);
           if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-            taskGuids = parsed as Record<string, string>;
+            taskGuids = parsed as Record<string, unknown>;
           }
         } catch { }
       }
     }
   }
 
-  const orphanGuids: Record<string, string> = {};
+  const orphanGuids: Record<string, string> = Object.create(null);
+  const rawOrphanGuids: Record<string, unknown> = Object.create(null);
   const guidToTaskId = new Map<string, string>();
   if (baselines.length > 0) {
     for (const e of entities) {
@@ -2977,10 +3099,16 @@ function extractBaselines(
   for (const b of baselines) {
     if (!Array.isArray(b.tasks)) { b.tasks = []; continue; }
     for (const bt of b.tasks as BaselineTask[]) {
-      const guid = taskGuids?.[bt.taskId] ?? ifcGuid(bt.taskId);
-      const remapped = guidToTaskId.get(guid);
-      if (remapped) bt.taskId = remapped;
-      else orphanGuids[bt.taskId] = guid;
+      const raw = taskGuids && Object.prototype.hasOwnProperty.call(taskGuids, bt.taskId) ? taskGuids[bt.taskId] : undefined;
+      const guid = raw ?? ifcGuid(bt.taskId);
+      if (typeof guid === 'string') {
+        const remapped = guidToTaskId.get(guid);
+        if (remapped) bt.taskId = remapped;
+        else if (raw === null) rawOrphanGuids[bt.taskId] = raw;
+        else orphanGuids[bt.taskId] = guid;
+      } else {
+        rawOrphanGuids[bt.taskId] = guid;
+      }
     }
   }
 
@@ -2993,7 +3121,7 @@ function extractBaselines(
     baselines, activeBaselineId,
   );
 
-  return { baselines, activeBaselineId, comparedBaselineIds, orphanGuids };
+  return { baselines, activeBaselineId, comparedBaselineIds, orphanGuids: { ...orphanGuids }, rawOrphanGuids };
 }
 
 function extractTimephasedDurationWalksMeta(
