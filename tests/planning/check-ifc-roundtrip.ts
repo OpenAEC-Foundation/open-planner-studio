@@ -688,7 +688,7 @@ const hasP6BoundarySequence = (input: ImportResult) =>
     const paddedRightBoundary = boundedWithoutSettings([[0, 0], [0, '00'], [0, '000'], [3, '03']]);
     const bothBoundariesPadded = boundedWithoutSettings([[0, '00'], [0, '000'], [0, '0000'], [3, '03']]);
     const ambiguousPaddedBoundary = boundedWithoutSettings([[0, '00'], [0, '000'], [3, '03']]);
-    const boundedWithBareSettings = (windows: readonly WindowKeys[], final = fourRows) => {
+    const boundedWithBareSettings = (windows: readonly WindowKeys[], final: ResourceAssignment = fourRows) => {
       const fixture = removeAssignmentSettings(splitWindowSets(write([first, second, third, final]), windows), [2]);
       const withBare = fixture.replace(/(IFCPROPERTYSINGLEVALUE\('[^']+)#1('.*,IFCTEXT\('0\.5\|LATE_PEAK'\),\$\))/, '$1$2');
       assert(withBare !== fixture, 'de twee middelste rijen delen een kale instelling');
