@@ -163,7 +163,9 @@ await check('bevestigde opslag wisselt de vergelijkbasis, herstel herbouwt haar 
     const snapshot = recoveryInputFromParsed(parsed, {
       id: saved.activeDocumentId, filePath: null, isDirty: true, datesAsRecorded: doc.store.getState().datesAsRecorded,
     });
-    const reference = recoverySourceDocument(saved.activeDocumentId, saved, true).ifcSource;
+    const savedDocument = saved.getOpenDocumentPayloads().find(document => document.id === saved.activeDocumentId);
+    assert.ok(savedDocument);
+    const reference = recoverySourceDocument(savedDocument.id, savedDocument.payload, true).ifcSource;
     assert.ok(reference);
     const recovered = await recoveryDocumentWithSource(source.bytes, snapshot, reference);
     assert.equal(doc.store.getState().restoreDocuments([recovered], recovered.id).skippedIds.length, 0);
