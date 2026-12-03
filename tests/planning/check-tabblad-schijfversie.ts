@@ -5,14 +5,16 @@ import { isDeepStrictEqual } from 'node:util';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
+import { resetDependentAnchorAsker, setDependentAnchorAsker } from '@/state/dependentAnchorQuestion';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { writeIFC } from '@/services/ifc/ifcWriter';
+import { resetIfcSchemaAsker, setIfcSchemaAsker } from '@/services/ifc/ifcSchemaQuestion';
 import { readIfcFromText } from '@/services/formatRegistry';
 import { createIfcSaveWorker } from '@/services/ifc/saveWorker/ifcSaveWorker';
 import type { IfcSaveResponse, IfcSaveResult } from '@/services/ifc/saveWorker/ifcSaveProtocol';
 import { computeIfcOutputHere, type IfcOutputCompute, type IfcSaveJob } from '@/state/prepareIfcOutput';
 import { IfcSaveWorkerError } from '@/services/ifc/saveWorker/ifcSaveWorkerError';
-import { isProjectFileWriteBusy } from '@/services/fileAccess/writeCoordinator';
+import { isProjectFileWriteBusy, runProjectFileWrite } from '@/services/fileAccess/writeCoordinator';
 import type { FileRef } from '@/services/fileAccess';
 import { createFileAutoSaveController } from '@/services/actualAutosave/fileAutoSave';
 import { resetSiteAskers, setSiteSaveAsker } from '@/services/fileAccess/siteDialogs';
@@ -310,6 +312,166 @@ await check('rij 8, Ctrl+S die eindigt terwijl het tabblad slaapt: de hash komt 
     assert.deepEqual(errors(store), []);
   } finally { ipc.dispose(); }
 });
+
+function holdWriteQueue() {
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const preceding = runProjectFileWrite(() => gate, () => undefined);
+  return { release, preceding };
+}
+
+for (const [label, flag, hasModel, saveAs] of [
+  ['standaard IFC', false, false, false],
+  ['gecontroleerde IFC', true, false, false],
+  ['IFC met gebouwmodel', true, true, false],
+  ['Opslaan als', true, false, true],
+] as const) {
+  await check(`1814, wachtende desktopopslag na tabbladwissel: ${label}`, async () => {
+    const ipc = desktop();
+    const data = hasModel ? modelBytes : plainBytes();
+    const path = fileAt('wachtende-opslag.ifc', data), otherPath = fileAt('ander-tabblad.ifc', otherPlainBytes());
+    const chosen = join(dir, 'wachtende-opslag-als.ifc');
+    ipc.choose(chosen);
+    const queue = holdWriteQueue();
+    try {
+      const { store } = await openAt({ kind: 'path', path }, data, undefined, flag);
+      const original = store.getState().activeDocumentId;
+      const taskIds = new Set(store.getState().tasks.map(task => task.id));
+      edit(store);
+      const task = store.getState().tasks.find(candidate => !taskIds.has(candidate.id));
+      assert(task);
+      const waiting = saveAs ? store.getState().saveFileAs() : ctrlS(store);
+      assert.equal(store.getState().documents.find(doc => doc.id === original)?.saveState?.saving, 1);
+      const other = store.getState().duplicateDocument();
+      store.getState().setFilePath(otherPath);
+      edit(store);
+      const before = onDisk(path), otherBefore = onDisk(otherPath);
+      const callStart = ipc.calls.length;
+      queue.release();
+      assert.equal(await waiting, saveAs ? undefined : false);
+      const state = store.getState();
+      const inactive = state.documents.find(doc => doc.id === original)!;
+      assert.equal(state.activeDocumentId, other);
+      assert.equal(state.isDirty, true);
+      assert.equal(inactive.payload!.isDirty, true);
+      assert.equal(inactive.saveState?.saving ?? 0, 0);
+      assert.deepEqual(onDisk(path), before);
+      assert.deepEqual(onDisk(otherPath), otherBefore);
+      assert.equal(existsSync(chosen), false);
+      assert.equal(ipc.picks(), 0);
+      assert.deepEqual(ipc.calls.slice(callStart).filter(call => call.wrote || /rename|remove|place_file_exclusive/.test(call.command)), []);
+      assert.deepEqual(state.ui.notifications.filter(n => n.severity === 'error').map(n => [n.messageKey, n.detail]),
+        [['notifications.saveFailed', basename(path)]]);
+      if (!hasModel && !saveAs) {
+        store.getState().switchDocument(original);
+        assert.equal(await ctrlS(store), true);
+        assert.equal(store.getState().isDirty, false);
+        const reopened = await readIfcFromText(readFileSync(path, 'utf8'));
+        assert(reopened.tasks.some(candidate => candidate.id === task.id && candidate.name === task.name));
+        assert.deepEqual(onDisk(otherPath), otherBefore);
+      }
+    } finally {
+      queue.release();
+      await queue.preceding;
+      ipc.dispose();
+    }
+  });
+}
+
+await check('1814, een wachtende Ctrl+S voor een browserhandle meldt de bestandsnaam en schrijft niets', async () => {
+  const handle = newHandle(plainBytes());
+  const { store } = await openAt(handleRef(handle), plainBytes());
+  const original = store.getState().activeDocumentId, before = onHandle(handle);
+  edit(store);
+  const queue = holdWriteQueue();
+  try {
+    const waiting = ctrlS(store);
+    const other = store.getState().duplicateDocument();
+    queue.release();
+    assert.equal(await waiting, false);
+    const state = store.getState();
+    assert.equal(state.activeDocumentId, other);
+    assert.equal(state.documents.find(doc => doc.id === original)?.payload?.isDirty, true);
+    assert.deepEqual(onHandle(handle), before);
+    assert.deepEqual(state.ui.notifications.filter(n => n.severity === 'error').map(n => [n.messageKey, n.detail]),
+      [['notifications.saveFailed', 'bron.ifc']]);
+  } finally { queue.release(); await queue.preceding; }
+});
+
+for (const route of ['versie', 'conflictkopie', 'schemavraag', 'ankervraag', 'geen basisversie'] as const) {
+  await check(`1814, wachtende Ctrl+S op de site: ${route}`, async () => {
+    const win = window as unknown as Record<string, unknown>;
+    const requests: { id?: string; baseVersion?: string; text: string }[] = [];
+    let questions = 0;
+    setIfcSchemaAsker(async () => { questions++; return 'IFC4'; });
+    setDependentAnchorAsker(async () => { questions++; return true; });
+    const readMethods = { list: async () => [], versions: async () => [], open: async () => null };
+    win.openaecHost = route === 'conflictkopie' ? {
+      ...readMethods,
+      save: async (data: Uint8Array, { id, expectedVersion }: { id?: string; expectedVersion?: string }) => {
+        requests.push({ id, baseVersion: expectedVersion, text: new TextDecoder().decode(data) });
+        return { id: 'kopie', name: 'conflict.ifc', version: 'v2' };
+      },
+    } : { storage: {
+      ...readMethods,
+      save: async ({ id, baseVersion, data }: { id?: string; baseVersion?: string; data: Blob }) => {
+        requests.push({ id, baseVersion, text: await data.text() });
+        return { id: 'bron', name: 'bron.ifc', version: 'v2' };
+      },
+    } };
+    const queue = holdWriteQueue();
+    try {
+      const data = plainBytes();
+      const { store } = await openAt({ kind: 'site', id: 'bron' }, data, undefined, false);
+      store.setState(s => {
+        s.siteFileVersion = route === 'geen basisversie' ? null : 'v1';
+        if (route === 'schemavraag') s.project.ifcSchemaUnconfirmed = 'IFC4';
+      });
+      const original = store.getState().activeDocumentId;
+      const taskName = 'Gewijzigde taak in de wachtende siteversie';
+      store.getState().addTask({ name: taskName });
+      if (route === 'ankervraag') {
+        store.getState().runCPM();
+        const task = store.getState().tasks.find(candidate => candidate.name === taskName);
+        assert(task);
+        store.getState().setUI({ dependentProjects: [{
+          documentId: original, projectId: store.getState().project.id,
+          links: [{ projectId: 'afnemer', projectName: 'Afnemer', taskId: 'a1', taskName: 'Aansluiting',
+            ownTaskId: task.id, linkId: 'x', direction: 'predecessor', relType: 'FS', anchorDate: '2000-01-01T00:00' }],
+        }] });
+      }
+      const waiting = ctrlS(store);
+      const other = store.getState().duplicateDocument();
+      queue.release();
+      const maySave = route === 'versie' || route === 'conflictkopie';
+      assert.equal(await waiting, maySave);
+      const state = store.getState();
+      assert.equal(state.activeDocumentId, other);
+      const saved = state.documents.find(doc => doc.id === original)?.payload;
+      assert.equal(saved?.isDirty, !maySave);
+      assert.equal(questions, 0);
+      if (maySave) {
+        assert.equal(requests.length, 1);
+        assert.equal(requests[0].id, 'bron');
+        assert.equal(requests[0].baseVersion, 'v1');
+        const reopened = await readIfcFromText(requests[0].text);
+        assert(reopened.tasks.some(task => task.name === taskName));
+        assert.equal(saved?.siteFileVersion, 'v2');
+        assert.equal(saved?.siteFileId, route === 'conflictkopie' ? 'kopie' : 'bron');
+        assert.deepEqual(errors(store), []);
+      } else {
+        assert.deepEqual(requests, []);
+        assert.deepEqual(errors(store), ['notifications.saveFailed']);
+      }
+    } finally {
+      queue.release();
+      await queue.preceding;
+      delete win.openaecHost;
+      resetIfcSchemaAsker();
+      resetDependentAnchorAsker();
+    }
+  });
+}
 
 await check('rij 8, Ctrl+S van een gewone planning via de eigen handle, met en zonder opslagworker', async () => {
   for (const sw of [saveWorker(), null]) {
