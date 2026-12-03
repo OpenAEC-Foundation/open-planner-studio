@@ -3160,7 +3160,12 @@ function placeEquivalentAssignmentWindows(
   if (!meta && !anchors.every((record, row) => {
     if (row === free) return true;
     const numbered = rows[row].meta;
-    return !!record && !!numbered && 'index' in numbered && record[0] === numbered.index;
+    if (!record || !numbered || !('index' in numbered)) return false;
+    if (record[0] === numbered.index) return true;
+    const index = canonicalAssignmentIndex(numbered.index);
+    const slot = slots[row];
+    return slot !== undefined && canonicalAssignmentIndex(slot) === index
+      && slotCounts.get(index) === 1 && canonicalAssignmentIndex(record[0]) === index;
   })) return;
   const assigned = new Set(matches);
   const remaining = windows.filter(record => !assigned.has(record));

@@ -1151,6 +1151,9 @@ await check('Openen → Opslaan als → heropenen bewaart gelijkwaardige en herh
       groups: [[[0, 0], [1, 1], [1, '01'], [1, '001']]], thirdSetting: 'bare' },
     { name: 'enige vrije rij heeft geen instellingen', work: [early, late, {}], expected: [early, late, late],
       groups: [[[0, 0], [1, 1], [1, '01'], [1, '001']]], thirdSetting: 'missing' },
+    { name: 'enige vrije rij zonder instellingen naast een numeriek anker met voorloopnul',
+      work: [early, late, {}], expected: [early, late, late],
+      groups: [[[0, 0], [1, '01'], [1, '001']]], thirdSetting: 'missing' },
   ] as const;
   const windowsOf = (store: Store) => store.getState().assignments.map(
     ({ workWindowStart, workWindowFinish, plannedWorkMinutes }) => ({ workWindowStart, workWindowFinish, plannedWorkMinutes }),
