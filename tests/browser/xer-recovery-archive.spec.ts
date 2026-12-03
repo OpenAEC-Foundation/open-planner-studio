@@ -335,7 +335,7 @@ test('crashherstel: oude v1-snapshot herstelt en I/O- of parsefoutkopie blijft b
   for (const variant of ['parse', 'io'] as const) {
   const sessionId = variant === 'io' ? 'oude-sessie-v1-io' : 'oude-sessie-v1';
   if (variant === 'io') await page.goto('/icon.png');
-  await page.evaluate(async ({ xer, sid }) => {
+  await page.evaluate(async ({ xer, sid, temporaryReadFailure }) => {
     const readerPath = '/src/services/xer/xerReader.ts';
     const writerPath = '/src/services/ifc/ifcWriter.ts';
     const { readXER } = (await import(/* @vite-ignore */ readerPath)) as { readXER: (bytes: Uint8Array) => unknown };
@@ -343,6 +343,9 @@ test('crashherstel: oude v1-snapshot herstelt en I/O- of parsefoutkopie blijft b
     const opened = readXER(new TextEncoder().encode(xer)) as { results?: unknown[] };
     const first = opened.results ? opened.results[0] : opened;
     const ifc = writeIFC(first);
+    const secondProject = opened.results?.[1];
+    if (temporaryReadFailure && !secondProject) throw new Error('fixture: tweede XER-project ontbreekt');
+    const second = temporaryReadFailure ? writeIFC(secondProject) : 'BROKEN_RECOVERY_FIXTURE';
     if (!ifc.includes('ByteChunk000000')) throw new Error('fixture: de oude snapshot moet het archief ingebed dragen');
     await new Promise<void>((resolve, reject) => {
       const del = indexedDB.deleteDatabase('ops-recovery');
@@ -357,16 +360,16 @@ test('crashherstel: oude v1-snapshot herstelt en I/O- of parsefoutkopie blijft b
         const db = request.result;
         const tx = db.transaction('records', 'readwrite');
         const store = tx.objectStore('records');
-        const now = Date.now();
-        store.put({ id: `${sid}::doc::doc-oud`, kind: 'doc', sessionId: sid, docId: 'doc-oud', ifc, addedAt: now });
-        store.put({ id: `${sid}::doc::doc-corrupt`, kind: 'doc', sessionId: sid, docId: 'doc-corrupt', ifc: 'BROKEN_RECOVERY_FIXTURE', addedAt: now });
+        const addedAt = temporaryReadFailure ? Date.now() - 8 * 24 * 60 * 60 * 1000 : Date.now();
+        store.put({ id: `${sid}::doc::doc-oud`, kind: 'doc', sessionId: sid, docId: 'doc-oud', ifc, addedAt });
+        store.put({ id: `${sid}::doc::doc-corrupt`, kind: 'doc', sessionId: sid, docId: 'doc-corrupt', ifc: second, addedAt });
         store.put({
           id: `${sid}::manifest`, kind: 'manifest', sessionId: sid, version: 4, activeDocumentId: 'doc-oud',
           documents: [
             { id: 'doc-oud', ifc: `${sid}::doc::doc-oud`, filePath: null, isDirty: true, datesAsRecorded: false },
             { id: 'doc-corrupt', ifc: `${sid}::doc::doc-corrupt`, filePath: null, isDirty: true, datesAsRecorded: false },
           ],
-          addedAt: now,
+          addedAt,
         });
         tx.oncomplete = () => { db.close(); resolve(); };
         tx.onerror = () => reject(tx.error);
@@ -375,7 +378,7 @@ test('crashherstel: oude v1-snapshot herstelt en I/O- of parsefoutkopie blijft b
     sessionStorage.setItem('ops-recovery-session', sid);
     sessionStorage.removeItem('ops-recovery-session:held');
     localStorage.setItem('ops-welcomeSeen', 'true');
-  }, { xer: XER_TWO_PROJECTS, sid: sessionId });
+  }, { xer: XER_TWO_PROJECTS, sid: sessionId, temporaryReadFailure: variant === 'io' });
 
   await page.goto('/');
   await waitForOps(page);
@@ -402,7 +405,21 @@ test('crashherstel: oude v1-snapshot herstelt en I/O- of parsefoutkopie blijft b
   await page.keyboard.press('Enter');
   await expect.poll(() => readRecoveryDb(page, edited), { timeout: 30_000, intervals: [500] })
     .toMatchObject({ snapshotHasName: true });
-  expect((await readRecoveryDb(page, 'BROKEN_RECOVERY_FIXTURE')).snapshotHasName).toBe(true);
+  const unavailable = variant === 'io' ? 'HerstelBeta' : 'BROKEN_RECOVERY_FIXTURE';
+  expect((await readRecoveryDb(page, unavailable)).snapshotHasName).toBe(true);
+  if (variant === 'io') {
+    await page.reload();
+    await waitForOps(page);
+    const dialog = page.locator('[data-ops-recovery-dialog]');
+    await expect(dialog.getByText('HerstelBeta', { exact: false })).toBeVisible();
+    await acceptRecovery(page);
+    const recovered = await openDocuments(page);
+    expect(recovered).toHaveLength(2);
+    expect(recovered).toEqual(expect.arrayContaining([
+      expect.objectContaining({ project: expect.stringContaining('HerstelAlfa'), tasks: [edited] }),
+      expect.objectContaining({ project: expect.stringContaining('HerstelBeta'), tasks: ['Gevel'] }),
+    ]));
+  }
   }
 
   for (const locale of ['nl', 'en']) {

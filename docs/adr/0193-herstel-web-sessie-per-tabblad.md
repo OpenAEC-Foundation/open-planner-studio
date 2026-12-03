@@ -40,6 +40,10 @@ lock bezet, dan claimt de pagina eerst een willekeurige nieuwe id en legt die da
   Kan de app dat niet bevestigen, dan blijft de oude generatie in de lijst en wacht herstel op een herlaad,
   net als bij een geweigerde lock op de verse id.
   Een geslaagde `clearWeb` wist de eigen en de vastgehouden generaties.
+- Bij gedeeltelijk herstellen blijven de eerdere generaties uitgesteld. De vervangende momentopname van
+  een hersteld document met een bronkopie wordt pas aangeboden als haar bronverwijzing ook is opgeslagen.
+  Andere geopende documenten kunnen intussen hun eigen momentopname vastleggen. Uitgestelde generaties
+  van dit tabblad verlopen tijdens die schrijfrondes niet door ouderdom.
 - `loadWeb` leest de eigen generatie eerst en daarna de vastgehouden generaties van nieuw naar oud. Zo wint de
   nieuwste aanwezige versie per document, terwijl unieke oudere documenten in het aanbod blijven. Het eerste
   `activeDocumentId` dat beschikbaar is, bepaalt welk document bij herstel actief wordt.

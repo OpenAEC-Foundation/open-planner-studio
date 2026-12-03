@@ -29,6 +29,7 @@ import { readRecoveryDocument } from '@/state/readRecoveryDocument';
 import { registerRecoveryFlush } from '@/services/recovery/recoveryFlush';
 import { pendingIfcSourceSha256, replaceWithRecoveryPending } from '@/services/recovery/recoveryPendingSource';
 import { runProjectFileWrite } from '@/services/fileAccess/writeCoordinator';
+import { resetSiteAskers, setSiteSaveAsker } from '@/services/fileAccess/siteDialogs';
 import { castDraft } from 'immer';
 import { checkVoltooid } from './checkKit';
 
@@ -499,6 +500,94 @@ async function main(): Promise<void> {
   } finally { delete win.openaecHost; }
   await clearRecovery(); assert.equal(sourceStore().size, 0);
   console.log('PROEF 9b site: basisversie, volledige hostbytes, nieuwe bronkopie; beide crashvensters en opruimen.');
+
+  for (const legacy of [false, true]) {
+    const originalId = 'identieke-bron-oud', originalVersion = 'oud-v1';
+    const newId = 'identieke-bron-nieuw', newVersion = 'nieuw-v1';
+    const originalSite = await openAt(bytes, { kind: 'site', id: originalId });
+    originalSite.setState(s => { s.siteFileVersion = originalVersion; });
+    const recoveryTracker = new RecoveryDeltaTracker();
+    const [before] = (await tick(originalSite, true, recoveryTracker)).docs;
+    assert(before.ifcSource && before.sourceCopyDocumentKey);
+    const originalHash = before.ifcSource.sha256;
+    const originalBinding = before.ifcSource.copyBinding;
+    const originalKey = sourceCopyReferenceKey(before.sourceCopyDocumentKey, originalHash, originalBinding);
+    if (originalBinding) {
+      const originalReference = copyRefs().get(originalKey) as Record<string, unknown> | undefined;
+      assert(originalReference);
+      copyRefs().set(originalKey, { ...originalReference, siteFileVersion: 'afwijkend' });
+      try {
+        const corrupt = await restore(await loadRecovery());
+        assert.equal(corrupt.getState().siteFileVersion, null, 'een afwijkende binding krijgt geen schrijfbasis');
+        assert.equal(corrupt.getState().ifcSource?.sha256, originalHash, 'de bronbytes blijven beschikbaar');
+      } finally { copyRefs().set(originalKey, originalReference); }
+      if (legacy) {
+        const records = idb.store('records');
+        const manifestKey = before.sourceCopyDocumentKey.split('::')[0] + '::manifest';
+        const manifest = records.get(manifestKey) as { documents: { id: string; ifcSource: typeof before.ifcSource }[] };
+        const legacyKey = sourceCopyReferenceKey(before.sourceCopyDocumentKey, originalHash);
+        const { binding: _binding, ...legacyReference } = originalReference;
+        copyRefs().set(legacyKey, { ...legacyReference, id: legacyKey });
+        copyRefs().delete(originalKey);
+        const { copyBinding: _copyBinding, ...legacySource } = before.ifcSource;
+        records.set(manifestKey, { ...manifest, documents: manifest.documents.map(doc => doc.id === before.id
+          ? { ...doc, ifcSource: legacySource } : doc) });
+      }
+    }
+    await retainRestoredRecovery((await loadRecovery()).docs);
+    const siteWrites: { id?: string; baseVersion?: string; data: Blob }[] = [];
+    setSiteSaveAsker(async () => ({ kind: 'site', name: 'dezelfde-bytes.ifc' }));
+    win.openaecHost = { storage: { list: async () => [], versions: async () => [], open: async () => null,
+      save: async (request: typeof siteWrites[number]) => {
+        siteWrites.push(request);
+        return { id: request.id ?? newId, name: 'dezelfde-bytes.ifc', version: request.id ? 'na-ctrl-s' : newVersion };
+      },
+    } };
+    try {
+      const current = await restore(await loadRecovery());
+      await current.getState().saveFileAs();
+      assert.equal(current.getState().siteFileId, newId);
+      assert.equal(current.getState().siteFileVersion, newVersion);
+      assert.equal(siteWrites.length, 1);
+      assert.equal(hash(new Uint8Array(await siteWrites[0].data.arrayBuffer())), originalHash,
+        'Opslaan als maakt een ander sitebestand met dezelfde IFC-bytes');
+      assert.equal(current.getState().ifcSource?.sha256, originalHash);
+      failManifest = true;
+      try { await assert.rejects(() => tick(current, true, recoveryTracker), /crash vóór manifest/); }
+      finally { failManifest = false; }
+
+      const afterFailure = await restore(await loadRecovery());
+      assert.equal(afterFailure.getState().siteFileId, originalId);
+      assert.equal(afterFailure.getState().siteFileVersion, originalVersion,
+        'een mislukte herstelcommit laat de basisversie van het oude sitebestand intact');
+      assert.equal(afterFailure.getState().ifcSource?.sha256, originalHash);
+      afterFailure.getState().setProject({ description: 'Toets het originele site-opslagdoel na herstel' });
+      await afterFailure.getState().saveFile();
+      assert.deepEqual(siteWrites.map(({ id, baseVersion }) => [id, baseVersion]),
+        [[undefined, undefined], [originalId, originalVersion]]);
+
+      const replacement = await tick(current, true, recoveryTracker);
+      const afterCommit = await restore(replacement);
+      assert.equal(afterCommit.getState().siteFileId, newId);
+      assert.equal(afterCommit.getState().siteFileVersion, newVersion);
+      assert.equal(afterCommit.getState().ifcSource?.sha256, originalHash);
+      assert.equal(sourceStore().size, 1, 'beide siteverwijzingen gebruiken dezelfde blob');
+      assert.equal(copyRefs().size, 1, 'alleen de gecommitteerde siteverwijzing blijft staan');
+      current.setState(s => { s.siteFileVersion = 'nieuw-v2'; });
+      failManifest = true;
+      try { await assert.rejects(() => tick(current, true, recoveryTracker), /crash vóór manifest/); }
+      finally { failManifest = false; }
+      assert.equal((await restore(await loadRecovery())).getState().siteFileVersion, newVersion,
+        'de afgewezen wijziging van alleen de basisversie laat de gecommitteerde basisversie staan');
+      const metadataOnly = await tick(current, true, recoveryTracker);
+      assert.equal(metadataOnly.docs[0].ifc, replacement.docs[0].ifc, 'de versie wijzigt zonder een andere planningssnapshot');
+      assert.equal((await restore(metadataOnly)).getState().siteFileVersion, 'nieuw-v2');
+      assert.equal(copyRefs().size, 1);
+    } finally { delete win.openaecHost; resetSiteAskers(); }
+    await clearRecovery();
+    assert.equal(copyRefs().size, 0);
+    assert.equal(sourceStore().size, 0);
+  }
 
   // Best effort: schrijfnaad weigert één keer; snapshotten en bewerken blijven doorgaan.
   const quota = await openAt(bytes, null), quotaTracker = new RecoveryDeltaTracker(); durationEdit(quota);

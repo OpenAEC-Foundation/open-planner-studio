@@ -6,6 +6,7 @@
 // Het tweede deel doet hetzelfde voor de desktop (Tauri), tegen een nep-`invoke` voor plugin-fs.
 //
 // Draait via run.sh (esbuild-bundel). Exit 0 = alles groen — alleen de exitcode telt.
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { ownRecoveryNames, type RecoveryManifest } from '@/services/recovery/recoveryPaths';
 import {
@@ -13,6 +14,7 @@ import {
   RECOVERY_MANIFEST_VERSION, RecoveryManifestError, RecoveryHoldError, recoveryPauseReason, subscribeToRecoveryPause,
   retainRestoredRecovery,
 } from '@/services/recovery/recoveryStore';
+import { readRecoverySourceCopy } from '@/services/recovery/recoverySourceCopies';
 import { IndexedDbUpgradeBlockedError, openDb, openDbStores } from '@/utils/idb';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
 import { writeIFC } from '@/services/ifc/ifcWriter';
@@ -30,11 +32,13 @@ const { eq, finish } = createCheckKit();
 
 let failRecordRead = false;
 let failManifestWrite = false;
+let failSourceReference = false;
 const idb = installFakeRecoveryIndexedDb({
   onRead: (store, method) => {
     if (failRecordRead && store === 'records' && method === 'getAll') throw new Error('Gesimuleerde IDB-leesfout');
   },
   onPut: (store, value) => {
+    if (failSourceReference && store === 'references') throw new DOMException('Gesimuleerde bronverwijzingsfout', 'QuotaExceededError');
     if (failManifestWrite && store === 'records' && value.id.endsWith('::manifest')) throw new Error('Gesimuleerde IDB-schrijffout');
   },
 });
@@ -144,6 +148,52 @@ eq('geen records meer over', idb.store('records').size + idb.store('xer-archives
     (await loadRecovery()).docs.map(({ id, ifc }) => [id, ifc]).sort(),
     [fresh, replacement].map(({ id, ifc }) => [id, ifc]).sort());
   await clearRecovery();
+}
+
+{
+  const bytes = new Uint8Array(readFileSync(new URL('../fixtures/ifc-foreign/eigen-plus-model.ifc', import.meta.url)));
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  const model = { ...doc('1575-gedeeltelijk-model'), ifcSource: { sha256, byteLength: bytes.byteLength, foreign: true as const } };
+  const skipped = doc('1575-gedeeltelijk-overgeslagen');
+  const healthy = doc('1575-gedeeltelijk-gezond');
+  const copies = new Map([[model.id, { bytes, siteFileId: null, siteFileVersion: null }]]);
+  const oldSid = session.get('ops-recovery-session')!;
+  const oldManifestKey = oldSid + '::manifest';
+  const records = idb.store('records');
+  await saveRecovery({ ...fullRecoverySave(model.id, [model, skipped]), ifcSourceCopies: copies });
+  const oldManifest = { ...records.get(oldManifestKey) as object, addedAt: Date.now() - 8 * 86400_000 };
+  records.set(oldManifestKey, oldManifest);
+  const unrelated = '1575-verlopen-vreemd';
+  records.set(unrelated + '::manifest', { ...oldManifest, id: unrelated + '::manifest', sessionId: unrelated, documents: [] });
+  const loaded = await loadRecovery();
+  const accepted = loaded.docs.filter(document => document.id === model.id);
+  eq('1575 gedeeltelijk: het aanvaarde document heeft de oorspronkelijke bronkopie',
+    accepted[0]?.sourceCopyDocumentKey, oldSid + '::doc::' + model.id);
+  await retainRestoredRecovery(accepted, 'partial');
+  eq('1575 gedeeltelijk: de vorige generatie wordt vastgehouden', session.get('ops-recovery-session:held'), JSON.stringify([oldSid]));
+
+  const edited = { ...model, ifc: 'Vervangende planning met gebouwmodel' };
+  const replace = () => saveRecovery({ ...fullRecoverySave(healthy.id, [edited, healthy]), ifcSourceCopies: copies });
+  failSourceReference = true;
+  try {
+    eq('1575 gedeeltelijk: alleen de bronafhankelijke vervanging wacht', [...(await replace() ?? [])], [model.id]);
+    const offered = (await loadRecovery()).docs;
+    eq('1575 gedeeltelijk: gezond werk is al opgeslagen', offered.find(document => document.id === healthy.id)?.ifc, healthy.ifc);
+    eq('1575 gedeeltelijk: de nieuwe planning verbergt het oude model niet',
+      offered.find(document => document.id === model.id)?.ifc, model.ifc);
+    const old = offered.find(document => document.id === model.id)?.sourceCopyDocumentKey;
+    eq('1575 gedeeltelijk: de oorspronkelijke bronbytes zijn opnieuw leesbaar',
+      old && (await readRecoverySourceCopy(old, sha256))?.bytes.byteLength, bytes.byteLength);
+    eq('1575 gedeeltelijk: acht dagen oud uitstelmanifest blijft ongewijzigd', records.get(oldManifestKey), oldManifest);
+    eq('1575 gedeeltelijk: alleen de niet-vastgehouden oude generatie verloopt', records.has(unrelated + '::manifest'), false);
+  } finally { failSourceReference = false; }
+  eq('1575 gedeeltelijk: de volgende vervangende bronverwijzing slaagt', await replace(), undefined);
+  const replaced = (await loadRecovery()).docs;
+  eq('1575 gedeeltelijk: nieuwe planning wint na een geslaagde bronverwijzing',
+    replaced.find(document => document.id === model.id)?.ifc, edited.ifc);
+  eq('1575 gedeeltelijk: het niet aanvaarde document blijft aangeboden',
+    replaced.find(document => document.id === skipped.id)?.ifc, skipped.ifc);
+  eq('1575 gedeeltelijk: opruimen blijft mogelijk na expliciet verwerpen', await clearRecovery().then(ids), []);
 }
 
 {
