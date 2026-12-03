@@ -23,7 +23,8 @@ fileAccess-cycli (zie de round-1 sectie bij Resultaat).
 Baseline (`origin/main` `a070898ce`, 1050 modules, gecorrigeerde scanner): 4627 value-edges,
 1537 type-only edges. Value-graaf: **0 SCCs** (DAG — klopt met groene `verify:cycles`,
 1148 modules). Volledige graaf: **8 SCCs > 1** (grootste **200** modules, plus zeven 2-SCCs)
-en **32 2-cycli**.
+en **32 2-cycli**. **Dit is de historische baseline** — round 4 (review #1494) meet
+opnieuw tegen de actuele merge-base met main, `a89e4e192` (zie Resultaat en round 4).
 
 ## Methode van de fix
 
@@ -75,22 +76,24 @@ is gedurende de hele batch een DAG gebleven (`verify:cycles` groen, zie verifica
 
 ## Resultaat (gecorrigeerde scanner, na de fix incl. round 1)
 
-| Meting | voor (`a070898ce`) | na (deze branch, incl. round-1 fix) |
-|---|---|---|
-| modules (src+headless+integrations) | 1050 | 1067 (17 nieuwe leaves) |
-| value-edges / type-only edges | 4627 / 1537 | 4628 / 1568 |
-| **value-graaf SCCs** (`verify:cycles`) | **0** | **0** (1149 modules, OK) |
-| **volledige-graaf SCCs > 1** | **8** (200 + 7×2) | **1** (189) |
-| grootste SCC | 200 modules | 189 modules |
-| **2-cycli in de volledige graaf** | **32** | **6** |
-| fileAccess-modules in de mega-SCC | 11 | 7 (via value-edges naar de barrel — zie round 1) |
+| Meting | historisch: `a070898ce` | voor (merge-base `a89e4e192`) | na (HEAD, incl. round-4 fix) |
+|---|---|---|---|
+| modules (src+headless+integrations) | 1050 | 1076 | 1093 (17 nieuwe leaves) |
+| value-edges / type-only edges | 4627 / 1537 | 4710 / 1567 | 4711 / 1599 |
+| **value-graaf SCCs** (`verify:cycles`) | **0** | **0** | **0** (1174 modules, OK) |
+| **volledige-graaf SCCs > 1** | **8** (200 + 7×2) | **9** (200 + 8×2) | **2** (190 + 1×2) |
+| grootste SCC | 200 modules | 200 modules | 190 modules |
+| **2-cycli in de volledige graaf** | **32** | **33** | **7** |
+| fileAccess-modules in de mega-SCC | 11 | 10 (+ `siteHost`/`superCloudHost` als losse 2-SCC) | 7 (via value-edges naar de barrel — zie round 1) |
 
 Alle zeven losse 2-SCCs (`CPMSolver⇄scheduleAnalysis`, `ResourceLeveler⇄taskDefaults`,
 `holidays⇄canadianHolidays`, `siteHost⇄superCloudHost`, `sequenceFields⇄sequenceSourceFields`,
 `ribbonConfig⇄useCommandBinding`, `extensionApi⇄helpApi`) zijn opgelost. De directe type-only
 barrel-cycli van fileAccess zijn wél doorbroken (round 1), maar de barrel zelf zit nog in de
-mega-SCC. Op de baseline vormden `siteHost` en `superCloudHost` dáárnaast een eigen 2-component
-(vandaar 11 en niet 13 in de baseline-kolom); op deze branch zijn alle zeven 2-cycli opgelost.
+mega-SCC. Op de merge-base `a89e4e192` vormden `siteHost` en `superCloudHost` dáárnaast een
+eigen 2-component (vandaar 10 en niet 12 in de merge-base-kolom). De achtste 2-SCC,
+`reportCommon⇄reportTaskScope` (beide type-only), bestaat op **beide** commits en is
+pre-existent op main — samen met de mega-SCC geeft dat 9 → 2 SCCs > 1.
 
 ### Round 1 (review #1494): de fileAccess-barrel zat wél in de mega-SCC
 
@@ -134,6 +137,29 @@ in de volledige (value + type) graaf, via meerdere type-only terugwegen naar `do
 `recoveryPaths:3 → documentContract` is er één van (de barrel bereikt `documentContract` ook via
 `foreignSourceTarget`, de IFCX-barrel, `ifcxWriter` en `documentData`).
 
+### Round 4 (review #1494): hermeting tegen de actuele merge-base
+
+De round-1/3-metingen waren afgezet tegen de toenmalige baseline `a070898ce`; main is
+hard opgeschoven (o.a. `fileRef.ts` met `FileRef`/`sameFileRef` uit #1548). Opnieuw
+scan (`/tmp/t10b-scc3.mjs`, TS-module-resolutie + inline import types) van de merge-base
+`a89e4e192` en van HEAD:
+
+- **merge-base `a89e4e192`:** 1076 modules, 4710 value-edges, 1567 type-only edges; value-graaf
+  0 SCCs; volledige graaf **9 SCCs > 1** (200 + 8×2) en **33 2-cycli**.
+- **HEAD vóór de round-4 fix:** 1093 modules, 4711 value-edges, 1599 type-only edges; value-graaf
+  0 SCCs; volledige graaf **2 SCCs > 1** (190 + `reportCommon`/`reportTaskScope`) en **7 2-cycli**.
+- De head had nog één type-only edge naar de fileAccess-barrel:
+  `src/services/recovery/recoveryIfcSource.ts:1` (`import type { FileRef } from
+  '@/services/fileAccess'` — ingevoerd via main, waar `FileRef` intussen in de leaf
+  `fileAccess/fileRef.ts` leeft). **Fix:** geherpoint naar
+  `@/services/fileAccess/fileRef`. Hermeting na de fix: 4711 value-edges, 1599 type-only
+  edges (de edge is verplaatst naar de leaf, niet verdwenen), 0 type-only barrel-imports in scope, nog steeds 2 SCCs > 1 (190 + 1×2) en 7 2-cycli —
+  de barrel blijft in de mega-SCC via de value-edges vanuit `state/` (zie round 1), de
+  type-only terugweg is nu helemaal weg.
+- De 7 overlevende 2-cycli op HEAD: `reportCommon⇄reportTaskScope`, `documentData⇄documentContract`,
+  `importTypes⇄xerSourceArchive`, `appStore⇄gridTransaction`, `documentContract⇄minuteModel`,
+  `fileSlice⇄exportImport`, `fileSlice⇄saveFlow` — precies de clusters onder "Resterend".
+
 ## Resterend (gedocumenteerd, expres niet gebroken)
 
 De zes resterende 2-cycli en de 189-mega-SCC delen één inhibitiefactor: **recursieve type-clusters
@@ -162,13 +188,13 @@ is de grootste resterende bron van type-cycli; dat vraagt een aparte ontwerpstap
 
 ## Verificatie (lokaal, deze worktree)
 
-- SCC-scanner (gecorrigeerd, `/tmp/t10b-scc3.mjs`): tabel hierboven (SCCs 8 → 1, 2-cycli 32 → 6,
-  value-SCCs 0 → 0). Round 1: op HEAD (`d388531be`) mat de gecorrigeerde scanner 1 SCC van 189
-  modules met 7 fileAccess-modules (reproductie van de review-meting); na de type-redirect is dat
-  nog 189/7 — de barrel blijft via 6 value-edges vanuit `state/` in de component (zie de round-1
-  sectie); de type-only edges naar de barrel in `src/` gingen van 11 naar 0.
-- `flock npm run verify:cycles` — OK, geen circulaire imports in **1149** modules (baseline: 1148; de 17 nieuwe leaf-modules tellen mee waar ze gebundeld worden).
-- `flock npm run typecheck` — groen (app + tests).
+- SCC-scanner (gecorrigeerd, `/tmp/t10b-scc3.mjs`): tabel hierboven. Round 1: op HEAD
+  (`d388531be`) 1 SCC van 189 met 7 fileAccess-modules. Round 4: merge-base `a89e4e192` →
+  9 SCCs > 1 (200 + 8×2), 33 2-cycli; HEAD na de round-4 fix → 2 SCCs > 1 (190 + 1×2),
+  7 2-cycli, value-SCCs 0 → 0; type-only barrel-imports in scope: 0 (de `recoveryIfcSource.ts:1`
+  import is naar de `fileRef.ts`-leaf geherpoint).
+- `flock npm run verify:cycles` — OK, geen circulaire imports in **1174** modules (round 4, HEAD).
+- `flock npm run typecheck` — groen (app + tests, round 4, HEAD).
 - Round 1: targeted typecheck van de 15 geraakte bestanden onder flock (tijdelijke tsconfig met
   `include` = de geraakte bestanden + de ambient `.d.ts` van `src/`, achtereenvolgens voor `src/`
   en `tests/`) — groen (exit 0).
