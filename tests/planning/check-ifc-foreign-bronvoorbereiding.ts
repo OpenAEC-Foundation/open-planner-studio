@@ -15,7 +15,7 @@ const { readIfcBytesDetailed } = await import('@/services/ifc/foreign/ifcBytesRo
 const { MERGE_BASELINE_CLOCK, prepareIfcWrite, prepareMergeBaseline } = await import('@/services/ifc/foreign/mergeWriter');
 const { createIfcSaveWorker } = await import('@/services/ifc/saveWorker/ifcSaveWorker');
 const { handleIfcSaveComparisonRequest, MERGE_PREPARATION_VERSION } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
-const { writeIFC } = await import('@/services/ifc/ifcWriter');
+const { writeIFC, writeIfcMergeLines } = await import('@/services/ifc/ifcWriter');
 const { generateBenchmarkProject } = await import('@/services/benchmark/generateProject');
 
 const read = (file: string) => new Uint8Array(readFileSync(fileURLToPath(new URL(`../../${file}`, import.meta.url))));
@@ -64,7 +64,116 @@ async function reference(doc: Awaited<ReturnType<typeof open>>) {
   return { baseline, input, candidate, saveMs };
 }
 
+async function observeFullMergeO0(doc: Awaited<ReturnType<typeof open>>) {
+  const input = buildWriteIFCInput(doc.store.getState(), 'merge');
+  const stopAfterO0 = new Error('O0 van de volledige writer is vastgelegd');
+  let baseline: MergeBaseline | undefined;
+  await assert.rejects(prepareIfcWrite(input, doc.request.source, undefined, undefined, {
+    writtenAt: MERGE_BASELINE_CLOCK,
+    observe: value => { baseline = value; throw stopAfterO0; },
+  }), error => error === stopAfterO0);
+  assert.ok(baseline);
+  return { input, baseline };
+}
+
 const fixture = read('tests/fixtures/ifc-foreign/eigen-plus-model.ifc');
+
+await check('O0 houdt template-identiteiten, schrijversleutels, GlobalIds en metadata gelijk na een nieuwe bronlezing', async () => {
+  reseed(804);
+  const original = new TextDecoder().decode(read('tests/fixtures/ifc-foreign/council/r8sol-lege-structuurmeta-met-templates.ifc'));
+  const withoutMeta = original.replace(/^#57[567]=[^\r\n]*\r?\n/gm, '');
+  assert.notEqual(withoutMeta, original);
+  const end = withoutMeta.lastIndexOf('ENDSEC;');
+  const wall = "#990006=IFCWALL('2O2Fr$t4X7Zf8NOew3FLOX',$,'Wand',$,$,$,$,$,$);\n";
+  const doc = await open(new TextEncoder().encode(withoutMeta.slice(0, end) + wall + withoutMeta.slice(end)));
+  const state = doc.store.getState();
+  assert.deepEqual(state.customFieldDefs.map(def => def.name), ['Cost estimate']);
+  assert.deepEqual(state.activityCodeTypes.map(type => [type.name, type.values.length]), [['House', 7], ['Discipline', 3]]);
+  const shadow = await prepareMergeBaseline(doc.request.source, doc.request.verified);
+  const { baseline } = await reference(doc);
+  assert.deepEqual(shadow, baseline);
+  const reopened = await open(doc.request.source.bytes);
+  const templateProjection = (opened: typeof doc) => {
+    const input = buildWriteIFCInput(opened.store.getState(), 'merge');
+    const written = writeIfcMergeLines(input, { firstId: 1, keep: new Map(), reserved: new Set(), baselineHeads: new Map() },
+      new Date(MERGE_BASELINE_CLOCK));
+    const keys = [...written.idMap.keys()].filter(key => /^(?:_cft_|_actt_|_acte_)/.test(key));
+    const templates = written.lines.filter(line => /=IFC(?:SIMPLEPROPERTYTEMPLATE|PROPERTYENUMERATION)\(/.test(line));
+    const structure = written.lines.find(line => line.startsWith(`#${written.idMap.get('_ps_structmeta')}=`));
+    assert.equal(keys.length, 5);
+    assert.equal(templates.length, 5);
+    assert.ok(structure);
+    return { keys, templates, structure };
+  };
+  assert.deepEqual(templateProjection(doc), templateProjection(reopened));
+});
+
+await check('een projectkalenderwissel en Undo kiezen de bijbehorende O0 uit dezelfde bronvoorbereiding', async () => {
+  reseed(804);
+  const doc = await open(fixture);
+  const worker = createIfcSaveWorker({ createWorker: () => new InProcessWorker() });
+  try {
+    assert.ok(worker.prepareMerge);
+    const first = await reference(doc);
+    const initialRequest = { ...doc.request, projectCalendarId: first.input.calendar.id };
+    const original = worker.prepareMerge(initialRequest);
+    const firstReceipt = await original;
+    const state = doc.store.getState();
+    const alternate = { ...state.calendar, id: 'cal-804-b', name: 'Andere projectkalender' };
+    assert.ok(state.commitCalendarLibrary([...state.calendars, alternate], alternate.id));
+    assert.equal(doc.store.getState().ifcSource, doc.request.source);
+    const switched = await observeFullMergeO0(doc);
+    assert.equal(switched.input.calendar.id, alternate.id);
+    assert.notEqual(switched.baseline.sha256, first.baseline.sha256);
+    const receipt = await worker.prepareMerge({ ...doc.request, projectCalendarId: alternate.id });
+    assert.deepEqual({ sha256: receipt.sha256, lines: receipt.lines }, switched.baseline);
+    doc.store.getState().undo();
+    const undone = await observeFullMergeO0(doc);
+    assert.deepEqual(undone.baseline, first.baseline);
+    assert.equal(worker.prepareMerge(initialRequest), original);
+    assert.equal((await original).sha256, firstReceipt.sha256);
+  } finally { worker.dispose(); }
+});
+
+await check('dupliceren en terugschakelen behouden beide lopende bronvoorbereidingen', async () => {
+  const doc = await open(fixture);
+  const workers: InProcessWorker[] = [];
+  const worker = createIfcSaveWorker({ createWorker: () => {
+    const port = new InProcessWorker('manual');
+    workers.push(port);
+    return port;
+  } });
+  const ignore = (result: Promise<unknown>) => { void result.catch(() => {}); };
+  try {
+    assert.ok(worker.prepareMerge);
+    const original = worker.prepareMerge(doc.request);
+    ignore(original);
+    const copyId = doc.store.getState().duplicateDocument();
+    assert.equal(doc.store.getState().ifcSource, doc.request.source);
+    const copyRequest = { ...doc.request, generation: copyId };
+    const copy = worker.prepareMerge(copyRequest);
+    ignore(copy);
+    doc.store.getState().switchDocument(doc.request.generation);
+    const returned = worker.prepareMerge(doc.request);
+    ignore(returned);
+    assert.equal(workers.length, 2);
+    assert.equal(returned, original);
+    assert.equal(worker.prepareMerge(copyRequest), copy);
+    for (const port of workers) {
+      port.start();
+      await port.answer(0);
+    }
+    assert.equal((await returned).generation, doc.request.generation);
+    assert.equal((await copy).generation, copyId);
+  } finally { worker.dispose(); }
+});
+
+await check('de headless kern schakelt de vergelijking uit bij het bundelen', async () => {
+  const { esbuildNodeDefines } = await import(new URL('../../scripts/lib/esbuild-node-defines.mjs', import.meta.url).href) as {
+    esbuildNodeDefines(instance: string): Record<string, string>;
+  };
+  assert.equal(esbuildNodeDefines('core').__OPS_IFC_MERGE_COMPARISON__, 'false');
+});
 
 await check('openingsindex en O0 via de workers geven dezelfde regels, ids, slots en keuzes als de volledige opslag', async () => {
   reseed(804);
@@ -87,6 +196,7 @@ await check('openingsindex en O0 via de workers geven dezelfde regels, ids, slot
     assert.deepEqual(receipt, {
       ...baseline, generation: doc.request.generation, version: MERGE_PREPARATION_VERSION,
       sourceSha256: doc.request.source.sha256, schemaName: doc.request.source.schemaName,
+      projectCalendarId: input.calendar.id,
     });
     assert.ok(workers[0].terminated);
     assert.equal(workers[0].requests.length, 1);
