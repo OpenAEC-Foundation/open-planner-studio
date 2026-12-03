@@ -132,7 +132,7 @@ async function main(): Promise<void> {
     let data = initial;
     let streamed = 0;
     const writes: string[] = [];
-    let writables = 0, aborted = 0, chunks = 0;
+    let writables = 0, aborted = 0;
     let permissionQueries = 0;
     let unreadable = false;
     let failWritable = false;
@@ -167,7 +167,7 @@ async function main(): Promise<void> {
         }
         let buffer = '';
         return {
-          write: async (chunk: unknown) => { chunks++; buffer += typeof chunk === 'string' ? chunk : dec(chunk as Uint8Array); },
+          write: async (chunk: unknown) => { buffer += typeof chunk === 'string' ? chunk : dec(chunk as Uint8Array); },
           close: async () => { data = enc.encode(buffer); writes.push(buffer); unreadable = false; },
           abort: async () => { aborted++; },
         };
@@ -177,7 +177,7 @@ async function main(): Promise<void> {
     };
     Object.setPrototypeOf(handle, FileHandleLike.prototype);
     return {
-      handle: handle as unknown as FileSystemFileHandle, writes, writables: () => writables, unwritten: () => writables - aborted + chunks, text: () => dec(data),
+      handle: handle as unknown as FileSystemFileHandle, writes, writables: () => writables, unclosed: () => writables - aborted, text: () => dec(data),
       /** Een ander programma vervangt het bestand. */
       replace: (bytes: Uint8Array) => { data = bytes; },
       permissionQueries: () => permissionQueries,
@@ -750,8 +750,8 @@ async function main(): Promise<void> {
     own.replace(modelIfc4);
     store.getState().addTask({ name: 'Werk' });
     await createFileAutoSaveController({ getState: () => store.getState(), enabled: () => true }).flush();
-    eq('AutoSave: een eigen doel dat nu een model bevat: niets geschreven (een schrijfstroom die gelijk met de toets openging, is zonder bytes afgebroken), gewijzigd, één melding',
-      [own.unwritten(), own.writes.length, own.text() === dec(modelIfc4), store.getState().isDirty, noticeCount(store, TARGET_AUTOSAVE)], [0, 0, true, true, 1]);
+    eq('AutoSave: een eigen doel dat nu een model bevat: niets geplaatst (de schrijfstroom die naast de toets liep, is afgebroken zonder het doel te vervangen), gewijzigd, één melding',
+      [own.unclosed(), own.writes.length, own.text() === dec(modelIfc4), store.getState().isDirty, noticeCount(store, TARGET_AUTOSAVE)], [0, 0, true, true, 1]);
     // PR 4: ook AutoSave weigert een onleesbaar bestaand doel.
     const locked = fakeHandle('eigen-3.ifc', showcase);
     const store3 = await open('eigen-3.ifc', showcase, { kind: 'handle', handle: locked.handle });

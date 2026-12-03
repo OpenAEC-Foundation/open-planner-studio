@@ -86,17 +86,17 @@ export async function replaceUserFile<D extends FileData>(
   fs: UserFileFs<D>, path: string, data: D, refuseBeforePlace?: RefuseBeforePlace | null, stampOut?: StampOut | null,
 ): Promise<boolean> {
   const refused = () => refuseBeforePlace?.() === true;
+  const refusedWhenReady = async () => {
+    if (refuseBeforePlace?.ready) await refuseBeforePlace.ready;
+    return refused();
+  };
   let info: Awaited<ReturnType<UserFileFs<D>['lstat']>> | null = null;
   try {
     info = await fs.lstat(path);
   } catch {
   }
-  if (refuseBeforePlace?.ready) {
-    await refuseBeforePlace.ready;
-    if (refused()) return false;
-  }
   if (info && (info.isSymlink || (info.nlink ?? 1) > 1)) {
-    if (refused()) return false;
+    if (await refusedWhenReady()) return false;
     await fs.write(path, data);
     return true;
   }
@@ -113,13 +113,13 @@ export async function replaceUserFile<D extends FileData>(
       throw err.cause;
     }
     if (isForbiddenPathError(err)) {
-      if (refused()) return false;
+      if (await refusedWhenReady()) return false;
       await fs.write(path, data);
       return true;
     }
     throw err;
   }
-  if (refused()) {
+  if (await refusedWhenReady()) {
     await removeOwnTemp();
     return false;
   }

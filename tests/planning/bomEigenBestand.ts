@@ -983,6 +983,31 @@ export function lstatBesideCheck(events: string): string {
     ...later.filter(token => PREPARES.test(token)), ...rest].join(' ');
 }
 
+const TEMP_WRITE = /^write(?:_text)?_file:tijdelijk$|^schrijven$/;
+const PLACES = /^(?:rename|sluiten)$|^write(?:_text)?_file:(?:doel|koppeling)$/;
+const DROPS = /^(?:afbreken|remove:tijdelijk)$/;
+const READS_BESIDE_WRITE = /^(?:stat|read_file|open):(?:doel|koppeling)$|^(?:lezen|hash|hash-uitvoer|read|seek|close)$/;
+const PREPARED = (token: string) => PREPARES.test(token) || token === 'hash-uitvoer';
+
+export function writeBesideCheck(events: string, dropUnplaced: boolean): string {
+  const tokens = events ? events.split(' ') : [];
+  const out: string[] = [];
+  for (let i = 0; i < tokens.length;) {
+    let end = i + 1;
+    while (TEMP_WRITE.test(tokens[i]) && end < tokens.length && READS_BESIDE_WRITE.test(tokens[end])) end++;
+    if (!TEMP_WRITE.test(tokens[i]) || end >= tokens.length || !(PLACES.test(tokens[end]) || DROPS.test(tokens[end]))) { out.push(tokens[i++]); continue; }
+    let start = out.length;
+    while (start > 0 && PREPARED(out[start - 1])) start--;
+    const prepared = out.splice(start);
+    const dropped = DROPS.test(tokens[end]);
+    const after = dropped && tokens[end + 1] === 'hash' ? 1 : 0;
+    out.push(...tokens.slice(i + 1, end), ...tokens.slice(end + 1, end + 1 + after),
+      ...(dropped && dropUnplaced ? [] : [...prepared, tokens[i], tokens[end]]));
+    i = end + 1 + after;
+  }
+  return out.join(' ');
+}
+
 const externOf = (step: StepTrace) => (step.extra as { extern?: string } | undefined)?.extern;
 
 export const keepsWhereMainOverwrote = (m: StepTrace, p: StepTrace): boolean => externOf(m) === 'overschreven'
@@ -1003,8 +1028,9 @@ export function differences(main: readonly StepTrace[], pr: readonly StepTrace[]
       const [a, b] = field === 'extra' && switched !== null ? [withoutIngreep(m.extra), withoutIngreep(p.extra)] : [m[field], p[field]];
       if (JSON.stringify(a) !== JSON.stringify(b)) out.push(`${m.step}: ${field} ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`);
     }
-    const events = lstatBesideCheck(p.events);
-    if (p.openingProof ? !proofWaitPoints(m.events, events) : waitPoints(m.events) !== waitPoints(events) && !stampedWaitPoints(m.events, events) && !ownBytesWaitPoints(m.events, events)) {
+    const sameWaits = (events: string) => (p.openingProof ? proofWaitPoints(m.events, events)
+      : waitPoints(m.events) === waitPoints(events) || stampedWaitPoints(m.events, events) || ownBytesWaitPoints(m.events, events));
+    if (![false, true].some(drop => sameWaits(lstatBesideCheck(writeBesideCheck(p.events, drop))))) {
       out.push(`${m.step}: wachtpunten "${m.events}" ≠ "${p.events}"${p.openingProof ? ' (ook niet zonder de scan of met de bewijslezing ervoor)' : ''}`);
     }
     if (lastWaitIsBomHash(p.events)) out.push(`${m.step}: de hash van de BOM-versie is het laatste wachtpunt vóór het schrijven`);

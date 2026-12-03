@@ -303,10 +303,10 @@ async function main(): Promise<void> {
     const before = [...calls];
     release();
     const done = await writing;
-    eq(`6j de lstat van het doel loopt terwijl de laatste toets nog loopt; schrijven pas daarna, en ${refuse ? 'een weigering schrijft niets' : 'zonder weigering komt de nieuwe inhoud'}`, [
-      before.some(c => c.startsWith('lstat ')), before.some(c => /^(createNew|write|rename) /.test(c)), calls.some(c => /^(createNew|write|rename) /.test(c)),
-      done, files.get(P)?.data, [...files.keys()].length,
-    ], [true, false, !refuse, !refuse, refuse ? OUD : NIEUW, 1]);
+    eq(`6j de lstat van het doel en het tijdelijke bestand lopen terwijl de laatste toets nog loopt; het doel wordt pas daarna vervangen, en ${refuse ? 'een weigering laat het doel en geen tijdelijk bestand achter' : 'zonder weigering komt de nieuwe inhoud'}`, [
+      before.some(c => c.startsWith('lstat ')), before.some(c => c.startsWith('createNew ')), before.some(c => /^(write|rename) /.test(c)),
+      calls.some(c => c.startsWith('rename ')), done, files.get(P)?.data, [...files.keys()].length,
+    ], [true, true, false, !refuse, !refuse, refuse ? OUD : NIEUW, 1]);
   }
   for (const [when, expected] of [['na het schrijven', [null, 0, 0]], ['tijdens de stat', [null, 1, 0]], ['tijdens de lezing', [null, 1, 1]]] as const) {
     let reads = 0;
