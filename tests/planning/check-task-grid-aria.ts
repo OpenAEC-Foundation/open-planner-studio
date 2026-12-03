@@ -119,7 +119,7 @@ eq('Schermlezers horen niveau en richting van elke sorteerkolom',
   [...markup.matchAll(/class="sr-only">([^<]*)</g)].map(match => match[1]).filter(text => text.startsWith('Sorteerniveau')),
   ['Sorteerniveau 2, aflopend', 'Sorteerniveau 1, oplopend']);
 eq('Sorteerpijl toont het niveau bij meer niveaus',
-  /class="task-grid-column-sort"[^>]*>([^<]|<!-- -->)*</.exec(markup)?.[0].replace(/<!-- -->/g, '').replace(/^[^>]*>|<$/g, ''),
+  /class="task-grid-column-sort"[^>]*>(.*?)<\/span><\/span>/.exec(markup)?.[1].replace(/<[^>]*>/g, ''),
   '\u25BC2');
 eq('Pinned kolom staat één keer per taakrij plus één keer in de header', count(markup, /data-grid-pinned="true"/g), 4);
 
