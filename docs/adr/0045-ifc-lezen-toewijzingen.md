@@ -69,13 +69,13 @@ genummerde koppelingen, dan kan een overgebleven kopie aan elke koppeling grenze
 genummerde rij. Concurrerende kopieën worden samen verdeeld over de rijen die per gat in aanmerking komen,
 ook over rijen zonder nummer. Twee vaste koppelingen mogen een gat begrenzen
 als elke koppeling rust op een genummerde instelling of een unieke positieovereenkomst. Aan het begin of het
-einde volstaat één unieke positieovereenkomst als er genoeg gelijkwaardige kopieën zijn om alle vrije rijen daar te vullen.
-De vaste koppelingen houden hun werkgegevens. De lezer bewaart zo veel mogelijk vensters en gebruikt de voorkeurskant uit de
-bronvolgorde bij een gelijk aantal. Een gat dat meerdere rijen met en zonder nummer samen gebruikt, moet
-volledig en eenduidig gevuld kunnen worden.
+einde kunnen meerdere gelijkwaardige kopieën ook een deel van de vrije rijen naast een unieke positieovereenkomst
+vullen. De genummerde rijen krijgen voorrang, gevolgd door de dichtstbijzijnde rijen zonder nummer. De beide
+kanten van een vaste positie delen de beschikbare kopieën. De vaste koppelingen houden hun werkgegevens.
+De lezer bewaart zo veel mogelijk vensters en gebruikt de voorkeurskant uit de bronvolgorde bij een gelijk aantal.
+Bij de overige gaten moet de lezer rijen met en zonder nummer samen volledig en eenduidig kunnen vullen.
 De lezer verdeelt de kopieën over aangrenzende gaten samen. Kan één kopie naar twee aangrenzende vrije rijen,
-dan volgt ze de voorkeurskant uit de bronvolgorde en blijft de andere rij leeg. Bij een gat met meerdere vrije
-ongenummerde rijen moeten de beschikbare kopieën het gat eenduidig vullen. Staat een paar vaste koppelingen
+dan volgt ze de voorkeurskant uit de bronvolgorde en blijft de andere rij leeg. Staat een paar vaste koppelingen
 in omgekeerde bronvolgorde, dan moeten beide leesrichtingen dezelfde werkgegevens opleveren.
 Zijn er meer genummerde rijen dan passende vensters, dan vult de lezer de eerste vrije rijen en blijven de
 andere leeg. Kan de lezer een afzonderlijk bewaard venster niet eenduidig plaatsen, dan weigert hij de invoer
