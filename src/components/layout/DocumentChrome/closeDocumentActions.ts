@@ -59,11 +59,11 @@ export function createCloseDocumentDialogActions(
     save: async () => {
       if (!claimAction()) return;
       let closed = false;
+      const switching = pendingId !== getActiveDocumentId() ? switchDocument(pendingId) : undefined;
       onSavePendingChange(true);
       try {
-        if (pendingId !== getActiveDocumentId()) {
-          const switching = switchDocument(pendingId);
-          if (switching) await switching;
+        if (switching) {
+          await switching;
           if (pendingId !== getActiveDocumentId()) return;
         }
         const saved = await saveFile();
