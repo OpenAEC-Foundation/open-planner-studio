@@ -69,7 +69,7 @@ export async function writeRecoverySourceCopy(
 }
 
 export async function readRecoverySourceCopy(
-  documentKey: string, sha256: string, binding?: string,
+  documentKey: string, sha256: string, binding?: string, requireReference = false,
 ): Promise<RecoverySourceCopy | null> {
   const db = await existingDatabase();
   if (!db) return null;
@@ -77,7 +77,8 @@ export async function readRecoverySourceCopy(
     return await new Promise((resolve, reject) => {
       const tx = db.transaction([BYTES, REFERENCES], 'readonly');
       const bytes = tx.objectStore(BYTES).get(sha256);
-      const reference = tx.objectStore(REFERENCES).get(sourceCopyReferenceKey(documentKey, sha256, binding));
+      const key = sourceCopyReferenceKey(documentKey, sha256, binding);
+      const reference = tx.objectStore(REFERENCES).get(key);
       tx.onabort = tx.onerror = () => reject(tx.error);
       bytes.onerror = reference.onerror = () => reject(bytes.error ?? reference.error);
       let pending = 2;
@@ -88,9 +89,10 @@ export async function readRecoverySourceCopy(
         if (!(value?.bytes instanceof Uint8Array)) { resolve(null); return; }
         const siteFileId = typeof target?.siteFileId === 'string' ? target.siteFileId : null;
         const siteFileVersion = typeof target?.siteFileVersion === 'string' ? target.siteFileVersion : null;
-        if (binding && (target?.documentKey !== documentKey || target.sha256 !== sha256
-          || target.binding !== binding || sourceCopyBinding(siteFileId, siteFileVersion) !== binding)) {
-          resolve({ bytes: value.bytes, siteFileId: null, siteFileVersion: null });
+        const matches = target?.id === key && target.documentKey === documentKey && target.sha256 === sha256
+          && target.binding === binding && (!binding || sourceCopyBinding(siteFileId, siteFileVersion) === binding);
+        if ((requireReference || binding) && !matches) {
+          resolve(requireReference ? null : { bytes: value.bytes, siteFileId: null, siteFileVersion: null });
           return;
         }
         resolve({ bytes: value.bytes, siteFileId, siteFileVersion });
