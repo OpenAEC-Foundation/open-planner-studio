@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ifcGuid128, ifcObjectSeed, writeIFC, writeIfcMergeLines } from '@/services/ifc/ifcWriter';
-import { planningCanon } from '@/services/ifc/foreign/planningCanon';
+import { planningCanon, sameWrittenPlanning } from '@/services/ifc/foreign/planningCanon';
 import { sourceFormProblems } from '@/services/ifc/foreign/sourceForm';
 import { classify } from '@/services/ifc/foreign/classify';
 import { preserveAuxiliaryIdentities, pristineDomain, replaceRefsOutsideText, parseOutLine, type LossCheckInput } from '@/services/ifc/foreign/lossCheck';
@@ -27,6 +27,16 @@ const check = (message: string, yes: boolean) => { if (!yes) failures.push(messa
 const read = (rel: string) => new Uint8Array(readFileSync(join(root, rel)));
 const model = (text: string) => generatedModel(root, text, 0);
 const basis = read('tests/fixtures/ifc-foreign/eigen-plus-model.ifc');
+{
+  const opened = await openInStore(basis), input = cloneDomain(opened.snapshot(opened.store));
+  const a = cloneDomain(input), b = cloneDomain(input);
+  a.tasks[0].name = "Taak O’Hara\n#41";
+  b.tasks[0].name = "Taak O’Hara\n#42";
+  check('Een andere geschreven taaknaam sluit bronbytes uit, ook met STEP-tekens', !sameWrittenPlanning(a, b)
+    && planningCanon(a) !== planningCanon(b));
+  b.tasks[0].name = a.tasks[0].name;
+  check('Een gelijke taaknaam laat de bestaande canon over de bronbytes beslissen', sameWrittenPlanning(a, b));
+}
 // Deze proef moet werkelijk herschrijven: een ongewijzigde planning geeft sinds
 // PR 8a de bronbytes terug en zou de behoudstap niet meer beproeven.
 const rewrite = (input: Parameters<typeof storeEdit>[0]) => storeEdit(input, state => {
@@ -254,6 +264,26 @@ for (const file of [
 // Twee uitvoerrelaties/psets met dezelfde eigenaar en naam: de bestaande koppeling
 // markeert dit dubbelzinnig. Geen van beide mag willekeurig de bron-GlobalId krijgen.
 const idx = scanForeignStep(office), cls = classify(idx), source = officeDomain.ifcSource!;
+{
+  const cached = scanForeignStep(office), classes = classify(cached).classes;
+  const chunk = classes.findIndex((kind, i) => kind === 1 && cached.type(i) === 'IFCTASK');
+  assert(chunk >= 0);
+  const expected = cached.argTokens(chunk)!;
+  cached.cachePlanningArgs(classes);
+  const decode = TextDecoder.prototype.decode;
+  let reads = 0;
+  TextDecoder.prototype.decode = function (this: TextDecoder, ...args) { reads++; return decode.call(this, ...args); };
+  try {
+    const callerTokens = cached.argTokens(chunk)!;
+    callerTokens[0] = '$';
+    const args = cached.argTokens(chunk)!;
+    const count = cached.argCount(chunk);
+    check('E16 dezelfde bronargumenten eenmaal lezen, ook na een gewijzigde kopie', reads === 1
+      && count === expected.length && args.join('|') === expected.join('|'));
+  } finally {
+    TextDecoder.prototype.decode = decode;
+  }
+}
 const plan = mergeIdPlan(idx, cls, source.stepIds, officeDomain.calendar.id, office);
 const raw = writeIfcMergeLines(cloneDomain(officeDomain), plan.plan);
 const lines = raw.lines.map(text => parseOutLine(text)!);

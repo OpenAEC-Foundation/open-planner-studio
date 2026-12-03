@@ -8,7 +8,7 @@ const IFC = readFileSync(resolve(process.cwd(), 'public/examples/showcase-verbou
 
 interface HostFile { id: string; name: string; versions: { version: string; data: string; author: string }[] }
 interface HostCall {
-  fn: 'list' | 'open' | 'save' | 'versions';
+  fn: 'list' | 'open' | 'save' | 'versions' | 'versions-settled';
   id?: string | null;
   version?: string | null;
   name?: string;
@@ -18,6 +18,8 @@ interface HostCall {
   realm?: 'host' | 'other';
   expectedVersion?: number | string | null;
   bytes?: boolean;
+  seq?: number;
+  ok?: boolean;
 }
 
 const SEED: HostFile[] = [{
@@ -90,6 +92,23 @@ async function installSiteHost(
       },
       async versions(id: string) {
         log({ fn: 'versions', id });
+        const w = window as unknown as {
+          __holdSiteVersions?: boolean;
+          __siteVersionSeq?: number;
+          __heldSiteVersionCalls?: {
+            seq: number;
+            id: string;
+            resolve: (items: { version: string; author?: string }[]) => void;
+            reject: (err: unknown) => void;
+          }[];
+        };
+        if (w.__holdSiteVersions) {
+          const seq = w.__siteVersionSeq ?? 0;
+          w.__siteVersionSeq = seq + 1;
+          return new Promise<{ version: string; author?: string }[]>((resolve, reject) => {
+            (w.__heldSiteVersionCalls ??= []).push({ seq, id, resolve, reject });
+          });
+        }
         return [...find(read(), id).versions].reverse().map((v) => ({ version: v.version, author: v.author }));
       },
     };
@@ -169,6 +188,50 @@ async function hostCalls(page: Page): Promise<HostCall[]> {
   return page.evaluate((key) => (JSON.parse(sessionStorage.getItem(key) ?? '{"calls":[]}') as { calls: HostCall[] }).calls, HOST_KEY);
 }
 const saves = async (page: Page) => (await hostCalls(page)).filter((c) => c.fn === 'save');
+const versionCalls = async (page: Page) => (await hostCalls(page)).filter((c) => c.fn === 'versions');
+
+interface HeldSiteVersionCall {
+  seq: number;
+  id: string;
+  resolve: (items: { version: string; author?: string }[]) => void;
+  reject: (err: unknown) => void;
+}
+type SiteHostControl = {
+  __holdSiteVersions?: boolean;
+  __siteVersionSeq?: number;
+  __heldSiteVersionCalls?: HeldSiteVersionCall[];
+};
+
+async function holdSiteVersions(page: Page, hold: boolean): Promise<void> {
+  await page.evaluate((on) => {
+    const w = window as unknown as SiteHostControl;
+    w.__holdSiteVersions = on;
+    if (on) w.__heldSiteVersionCalls = [];
+  }, hold);
+}
+
+async function settleSiteVersionCall(
+  page: Page,
+  seq: number,
+  outcome: { items?: { version: string; author?: string }[]; error?: string },
+): Promise<void> {
+  await page.evaluate(({ seq: wanted, outcome: o, key }) => {
+    const w = window as unknown as SiteHostControl;
+    const held = w.__heldSiteVersionCalls ?? [];
+    const index = held.findIndex((c) => c.seq === wanted);
+    if (index === -1) throw new Error(`geen parked versions-call met seq ${wanted}`);
+    const [call] = held.splice(index, 1);
+    const raw = sessionStorage.getItem(key);
+    const db = (raw ? JSON.parse(raw) : { calls: [] }) as { calls: Record<string, unknown>[] };
+    db.calls.push({ fn: 'versions-settled', seq: wanted, ok: o.error === undefined });
+    sessionStorage.setItem(key, JSON.stringify(db));
+    if (o.error !== undefined) call.reject(Object.assign(new Error(o.error), { code: 'unavailable' }));
+    else call.resolve(o.items ?? []);
+  }, { seq, outcome, key: HOST_KEY });
+  await page.evaluate(() => new Promise<void>((done) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => done()));
+  }));
+}
 
 type Tool = Page | Frame;
 
@@ -478,21 +541,86 @@ siteTest('conflict: iemand anders sloeg op; eigen melding en het document blijft
   await expect(saveDialog(page)).toHaveCount(0);
 });
 
-siteTest('oudere versie opent als kopie zonder doel; Ctrl+S vraagt dan een naam', async ({ page, ops: _ops }) => {
+siteTest('versie-lijst race bij expand/sluit/expand en stale file-lijst; historische versie opent als kopie zonder doel; Ctrl+S vraagt dan een naam', async ({ page, ops: _ops }) => {
   await page.keyboard.press('Control+o');
   await expect(openDialog(page)).toBeVisible();
   const file = openDialog(page).locator('[data-ops-site-file="p1"]');
-  await file.locator('[data-ops-site-versions-toggle]').click();
+  const toggle = file.locator('[data-ops-site-versions-toggle]');
   const versions = file.locator('[data-ops-site-versions]');
+
+  await holdSiteVersions(page, true);
+  await toggle.click();
+  await expect(versions).toBeVisible();
+  await expect(versions.locator('[data-ops-site-version]')).toHaveCount(0);
+  await expect.poll(() => versionCalls(page).then((c) => c.length)).toBe(1);
+  await toggle.click();
+  await expect(versions).toHaveCount(0);
+  await toggle.click();
+  await expect(versions).toBeVisible();
+  await expect.poll(() => versionCalls(page).then((c) => c.length)).toBe(2);
+
+  await settleSiteVersionCall(page, 1, { items: [
+    { version: '3', author: 'Collega' },
+    { version: '2', author: 'Bram' },
+    { version: '1', author: 'Anna' },
+  ] });
+  await expect(versions.locator('[data-ops-site-version]')).toHaveCount(3);
+  await expect(versions.locator('[data-ops-site-version="3"]')).toBeVisible();
+  await settleSiteVersionCall(page, 0, { items: [{ version: '2', author: 'Bram' }, { version: '1', author: 'Anna' }] });
+  await expect(versions.locator('[data-ops-site-version]')).toHaveCount(3);
+  await expect(versions.locator('[data-ops-site-version="3"]')).toBeVisible();
+
+  await toggle.click();
+  await expect(versions).toHaveCount(0);
+  await toggle.click();
+  await toggle.click();
+  await toggle.click();
+  await expect.poll(() => versionCalls(page).then((c) => c.length)).toBe(4);
+  await settleSiteVersionCall(page, 3, { items: [
+    { version: '3', author: 'Collega' },
+    { version: '2', author: 'Bram' },
+    { version: '1', author: 'Anna' },
+  ] });
+  await expect(versions.locator('[data-ops-site-version]')).toHaveCount(3);
+  await settleSiteVersionCall(page, 2, { error: 'Site onbereikbaar bij het oude request' });
+  await expect(versions.locator('[data-ops-site-version]')).toHaveCount(3);
+  await expect(versions.locator('[data-ops-site-version="3"]')).toBeVisible();
+
+  await toggle.click();
+  await expect(versions).toHaveCount(0);
+  await toggle.click();
+  await toggle.click();
+  await toggle.click();
+  await expect.poll(() => versionCalls(page).then((c) => c.length)).toBe(6);
+  await settleSiteVersionCall(page, 5, { error: 'Site onbereikbaar bij het actieve request' });
+  await expect(versions).toContainText('Site onbereikbaar bij het actieve request');
+  await expect(versions.locator('[data-ops-site-version]')).toHaveCount(0);
+  await settleSiteVersionCall(page, 4, { items: [{ version: '2', author: 'Bram' }, { version: '1', author: 'Anna' }] });
+  await expect(versions).toContainText('Site onbereikbaar bij het actieve request');
+  await expect(versions.locator('[data-ops-site-version]')).toHaveCount(0);
+
+  await holdSiteVersions(page, false);
+  await toggle.click();
+  await expect(versions).toHaveCount(0);
+  await toggle.click();
   await expect(versions.locator('[data-ops-site-version]')).toHaveCount(2);
-  await versions.locator('[data-ops-site-version="1"] [data-ops-site-version-open]').click();
+  await otherUserSaves(page, 'p1');
+  await toggle.click();
+  await expect(versions).toHaveCount(0);
+  await toggle.click();
+  await expect(versions.locator('[data-ops-site-version]')).toHaveCount(3);
+  await expect(versions.locator('[data-ops-site-version="3"]')).toContainText(/nieuwste|latest/);
+  await expect(versions.locator('[data-ops-site-version="2"]')).not.toContainText(/nieuwste|latest/);
+  await expect(versions.locator('[data-ops-site-version="3"] [data-ops-site-version-open]')).toHaveText(/^(Openen|Open)$/);
+  await expect(versions.locator('[data-ops-site-version="2"] [data-ops-site-version-open]')).toHaveText(/^(Openen als kopie|Open as copy)$/);
+  await versions.locator('[data-ops-site-version="2"] [data-ops-site-version-open]').click();
   await expect(openDialog(page)).toHaveCount(0);
 
   await expect.poll(() => doc(page).then((d) => d.tasks)).toBeGreaterThan(0);
   const copy = await doc(page);
   expect(copy.siteFileId).toBeNull();
-  expect(copy.filePath).toMatch(/^Planning \((version|versie) 1\)\.ifc$/);
-  expect((await hostCalls(page)).filter((c) => c.fn === 'open')).toEqual([{ fn: 'open', id: 'p1', version: '1' }]);
+  expect(copy.filePath).toMatch(/^Planning \((version|versie) 2\)\.ifc$/);
+  expect((await hostCalls(page)).filter((c) => c.fn === 'open')).toEqual([{ fn: 'open', id: 'p1', version: '2' }]);
 
   await makeDirty(page, 'Op de kopie');
   await page.keyboard.press('Control+s');
@@ -729,4 +857,41 @@ test('zonder site: Ctrl+O en Ctrl+S gaan als vanouds naar bestandskiezer en down
   expect((await download).suggestedFilename()).toBe('Lokaal plan.ifc');
   await expect(saveDialog(page)).toHaveCount(0);
   expect((await doc(page)).siteFileId).toBeNull();
+  const warning = page.getByRole('alert').filter({ hasText: /Crashherstel is gepauzeerd|Crash recovery is paused/ });
+  await expect(warning).toHaveCount(0);
+
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'locks', { value: undefined });
+    Reflect.deleteProperty(window, 'showSaveFilePicker');
+  });
+  await page.reload();
+  await waitForOps(page);
+  await expect(warning).toBeVisible();
+  await expect(page.locator('[data-ops-recovery-dialog]')).toHaveCount(0);
+
+  await page.evaluate(() => {
+    const { notify } = window.__OPS__!.store.getState();
+    for (let i = 1; i <= 4; i++) {
+      notify({
+        severity: 'error', messageKey: 'notifications.openFailed',
+        dedupeKey: `recovery-toast-${i}`, detail: `Fout bij openen ${i}`,
+      });
+    }
+  });
+  const toasts = page.locator('.ops-toast');
+  await expect(toasts).toHaveCount(3);
+  await expect(toasts.locator('.ops-toast-detail')).toHaveText(['Fout bij openen 2', 'Fout bij openen 3', 'Fout bij openen 4']);
+  await expect(warning).toBeVisible();
+  await expect(warning).toHaveAttribute('data-ops-recovery-session-paused');
+  await expect(warning.locator('[data-ops-toast-close]')).toHaveCount(0);
+  await toasts.last().locator('[data-ops-toast-close]').click();
+  await expect(toasts).toHaveCount(2);
+  await expect(warning).toBeVisible();
+
+  await page.evaluate(() => window.__OPS__!.store.getState().setProject({ name: 'Plan zonder crashherstel' }));
+  await makeDirty(page, 'Gewijzigde taak');
+  const saveAsDownload = page.waitForEvent('download');
+  await page.keyboard.press('Control+Shift+s');
+  expect((await saveAsDownload).suggestedFilename()).toBe('Plan zonder crashherstel.ifc');
+  await expect(warning).toBeVisible();
 });
