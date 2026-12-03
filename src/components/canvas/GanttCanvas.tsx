@@ -670,7 +670,11 @@ export function GanttCanvas({
   const { contextMenu, relationPopover, tooltip } = pointer;
   const activeDocumentId = useAppStore(s => s.activeDocumentId);
   const { closeForDocumentSwitch } = pointer;
-  useEffect(() => { closeForDocumentSwitch(); }, [activeDocumentId, closeForDocumentSwitch]);
+  const pointerOverlayOpenRef = useRef(false);
+  pointerOverlayOpenRef.current = contextMenu !== null || relationPopover !== null;
+  useEffect(() => {
+    if (pointerOverlayOpenRef.current) closeForDocumentSwitch();
+  }, [activeDocumentId, closeForDocumentSwitch]);
   const boxSelectState = pointer.overlays.boxSelect;
   const splitOverlay = pointer.overlays.split;
   const splitDragLabel = pointer.overlays.barSplitDrag;
