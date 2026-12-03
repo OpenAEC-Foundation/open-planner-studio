@@ -3,6 +3,7 @@ import { applyColumnSort, columnSortState, sortFieldsByColumn } from '@/engine/v
 import { sortTasks, type ViewContext } from '@/engine/view/visibleRows';
 import type { FieldRef, SortLevel } from '@/types/view';
 import type { Task } from '@/types/task';
+import type { WorkCalendar } from '@/types/calendar';
 
 const { eq, finish } = createCheckKit();
 
@@ -51,6 +52,8 @@ const ctx: ViewContext = {
     values: [{ id: 'acv_z', code: 'A' }, { id: 'acv_a', code: 'Z' }],
   }] as unknown as ViewContext['activityCodeTypes'],
   customFieldDefs: [], resources: [], assignments: [], noneLabel: '-',
+  calendar: { id: 'vol', hoursPerDay: 8 } as WorkCalendar,
+  calendars: [{ id: 'vol', hoursPerDay: 8 } as WorkCalendar, { id: 'half', hoursPerDay: 4 } as WorkCalendar],
 };
 const ids = (tasks: Task[]) => tasks.map(t => t.id);
 const wbs: FieldRef = { src: 'builtin', key: 'wbsCode' };
@@ -79,5 +82,23 @@ const codeTasks = [
 ];
 eq('activiteitscode sorteert in de volgorde van de waarden, niet op id',
   ids(sortTasks(codeTasks, [{ field: code, dir: 'asc' }], ctx)), ['a', 'z', 'onbekend', 'leeg']);
+
+const duration: FieldRef = { src: 'builtin', key: 'duration' };
+const hours = (id: string, minutes: number, scheduleDuration: number, calendarId?: string) => task(id, {
+  calendarId,
+  time: { durationUnit: 'hours', durationMinutes: minutes, scheduleDuration } as Task['time'],
+});
+const durationTasks = [
+  hours('twaalf uur', 720, 1.5),
+  hours('acht uur op halve dagen', 480, 2, 'half'),
+  task('vijf dagen op halve dagen', { calendarId: 'half', time: { durationUnit: 'days', scheduleDuration: 5 } as Task['time'] }),
+  task('twee dagen', { time: { durationUnit: 'days', scheduleDuration: 2 } as Task['time'] }),
+];
+eq('duur sorteert op werktijd, ook over kalenders met een andere dag',
+  ids(sortTasks(durationTasks, [{ field: duration, dir: 'asc' }], ctx)),
+  ['acht uur op halve dagen', 'twaalf uur', 'twee dagen', 'vijf dagen op halve dagen']);
+eq('duur aflopend keert die volgorde om',
+  ids(sortTasks(durationTasks, [{ field: duration, dir: 'desc' }], ctx)),
+  ['vijf dagen op halve dagen', 'twee dagen', 'twaalf uur', 'acht uur op halve dagen']);
 
 finish('column-sort');

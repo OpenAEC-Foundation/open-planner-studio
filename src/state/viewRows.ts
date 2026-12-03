@@ -19,6 +19,8 @@ interface ViewRowsState {
   customFieldDefs: ViewContext['customFieldDefs'];
   resources: ViewContext['resources'];
   assignments: ViewContext['assignments'];
+  calendar: ViewContext['calendar'];
+  calendars: ViewContext['calendars'];
 }
 
 export function viewRowInputs(state: ViewRowsState): { opts: ViewRowOpts; ctx: ViewContext } {
@@ -35,6 +37,8 @@ export function viewRowInputs(state: ViewRowsState): { opts: ViewRowOpts; ctx: V
       customFieldDefs: state.customFieldDefs,
       resources: state.resources,
       assignments: state.assignments,
+      calendar: state.calendar,
+      calendars: state.calendars,
       noneLabel: getNoneLabelValue(),
       resourceTypeLabels: getResourceTypeLabelsValue(),
     },

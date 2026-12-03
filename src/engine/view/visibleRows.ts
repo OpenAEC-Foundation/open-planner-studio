@@ -9,6 +9,7 @@ import {
 import { isLeafTask } from '@/utils/taskHierarchy';
 import { isZeroDurationMilestone } from '@/engine/scheduler/duration';
 import { shownFinish, shownStart } from '@/utils/taskDates';
+import { effectiveCalendarOf, taskDurationMinutes } from '@/utils/taskDuration';
 
 export type { ViewContext } from './filterEval';
 
@@ -125,6 +126,9 @@ function sortValue(field: FieldRef, task: Task, ctx: ViewContext): FieldValue {
   if (field.src === 'resourceType') {
     const types = resourceTypes(task, ctx);
     return types.length > 0 ? resourceTypeRank(types[0]) : undefined;
+  }
+  if (field.src === 'builtin' && field.key === 'duration') {
+    return taskDurationMinutes(task, effectiveCalendarOf(task, ctx.calendar, ctx.calendars));
   }
   return resolveField(field, task, ctx);
 }

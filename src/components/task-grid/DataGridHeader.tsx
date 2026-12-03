@@ -489,7 +489,7 @@ export function DataGridHeader({
             {column.sort && (
               <span className="task-grid-column-sort" aria-hidden="true" data-grid-sort-dir={column.sort.dir}>
                 {column.sort.dir === 'asc' ? '\u25B2' : '\u25BC'}
-                {column.sort.levels > 1 && <span className="task-grid-column-sort-rank">{column.sort.level}</span>}
+                {column.sort.levels > 1 && <span>{column.sort.level}</span>}
               </span>
             )}
             {column.sort && column.sort.levels > 1 && (

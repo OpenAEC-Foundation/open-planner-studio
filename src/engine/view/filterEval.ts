@@ -2,6 +2,7 @@ import { dayOf } from '@/utils/dateUtils';
 import type { Task } from '@/types/task';
 import type { ActivityCodeType, CustomFieldDef } from '@/types/structure';
 import type { Resource, ResourceAssignment, ResourceType } from '@/types/resource';
+import type { WorkCalendar } from '@/types/calendar';
 import { groupBy } from '@/utils/collections';
 import type { FieldRef, FilterNode, FilterOperator } from '@/types/view';
 import { shownStart, shownFinish, shownSpanOverlapsDays } from '@/utils/taskDates';
@@ -11,6 +12,8 @@ export interface ViewContext {
   customFieldDefs: CustomFieldDef[];
   resources: Resource[];
   assignments: ResourceAssignment[];
+  calendar: WorkCalendar;
+  calendars: WorkCalendar[];
   noneLabel: string;
   resourceTypeLabels?: Partial<Record<ResourceType, string>>;
 }

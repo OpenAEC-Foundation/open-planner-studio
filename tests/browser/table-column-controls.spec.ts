@@ -1,5 +1,18 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, seedProject, state, test } from './fixtures/ops';
+import { chooseLocale, LOCALE_CASES } from './fixtures/locale';
+
+async function labelRoom(label: Locator): Promise<{ shown: number; needed: number }> {
+  return label.evaluate(element => {
+    const probe = element.cloneNode() as HTMLElement;
+    probe.textContent = `${element.textContent!.charAt(0)}\u2026`;
+    Object.assign(probe.style, { position: 'absolute', visibility: 'hidden', width: 'auto', overflow: 'visible' });
+    element.parentElement!.append(probe);
+    const needed = probe.getBoundingClientRect().width;
+    probe.remove();
+    return { shown: element.getBoundingClientRect().width, needed };
+  });
+}
 
 type Surface = 'full-task-grid' | 'gantt-task-grid';
 interface Column { id: string; width: number; pinned: boolean }
@@ -261,19 +274,16 @@ test('kolomkop: verplaatsen, verbreden, passend maken, vastzetten en verwijderen
 
   const floatHeader = header(page, surface, 'task.time.totalFloat');
   expect(await widthOf(page, surface, 'task.time.totalFloat')).toBe(50);
-  await floatHeader.click({ position: { x: 6, y: 10 } });
-  await expect(floatHeader).toHaveAttribute('aria-sort', 'ascending');
   const floatLabel = floatHeader.locator('.task-grid-column-label');
+  await floatLabel.hover();
+  const unsortedLabelBox = (await floatLabel.boundingBox())!;
+  const unsortedRemoveBox = (await floatHeader.locator('.task-grid-remove-column').boundingBox())!;
+  expect(unsortedLabelBox.x + unsortedLabelBox.width).toBeLessThanOrEqual(unsortedRemoveBox.x);
+  await floatLabel.click({ position: { x: unsortedLabelBox.width - 1, y: unsortedLabelBox.height / 2 } });
+  await expect(floatHeader).toHaveAttribute('aria-sort', 'ascending');
+  expect((await storeColumns(page, surface)).some(column => column.id === 'task.time.totalFloat')).toBe(true);
   await expect(floatLabel).toBeVisible();
-  const floatLabelRoom = await floatLabel.evaluate(label => {
-    const probe = label.cloneNode() as HTMLElement;
-    probe.textContent = `${label.textContent!.charAt(0)}\u2026`;
-    Object.assign(probe.style, { position: 'absolute', visibility: 'hidden', width: 'auto', overflow: 'visible' });
-    label.parentElement!.append(probe);
-    const needed = probe.getBoundingClientRect().width;
-    probe.remove();
-    return { shown: label.getBoundingClientRect().width, needed };
-  });
+  const floatLabelRoom = await labelRoom(floatLabel);
   expect(floatLabelRoom.shown).toBeGreaterThanOrEqual(floatLabelRoom.needed);
   await floatHeader.locator('.task-grid-column-sort').hover();
   const floatArrowBox = (await floatHeader.locator('.task-grid-column-sort').boundingBox())!;
@@ -286,15 +296,7 @@ test('kolomkop: verplaatsen, verbreden, passend maken, vastzetten en verwijderen
   await floatHeader.click({ position: { x: 6, y: 10 }, modifiers: ['Shift'] });
   await expect(floatHeader.locator('.task-grid-column-sort')).toHaveText(/2$/);
   await expect(floatLabel).toBeVisible();
-  const rankedLabelRoom = await floatLabel.evaluate(label => {
-    const probe = label.cloneNode() as HTMLElement;
-    probe.textContent = `${label.textContent!.charAt(0)}\u2026`;
-    Object.assign(probe.style, { position: 'absolute', visibility: 'hidden', width: 'auto', overflow: 'visible' });
-    label.parentElement!.append(probe);
-    const needed = probe.getBoundingClientRect().width;
-    probe.remove();
-    return { shown: label.getBoundingClientRect().width, needed };
-  });
+  const rankedLabelRoom = await labelRoom(floatLabel);
   expect(rankedLabelRoom.shown).toBeGreaterThanOrEqual(rankedLabelRoom.needed);
   await floatHeader.locator('.task-grid-column-sort').hover();
   const rankedArrowBox = (await floatHeader.locator('.task-grid-column-sort').boundingBox())!;
@@ -337,6 +339,20 @@ test('kolomkop: verplaatsen, verbreden, passend maken, vastzetten en verwijderen
   await nameArrow.click();
   await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().view.sort)).toEqual([]);
   expect(await undoDepth(page)).toBe(depth);
+
+  await chooseLocale(page, LOCALE_CASES.find(locale => locale.code === 'fa')!);
+  await header(page, surface, 'task.time.start').locator('.task-grid-column-label').click();
+  await floatHeader.click({ position: { x: 25, y: 10 }, modifiers: ['Shift'] });
+  await expect(floatHeader.locator('.task-grid-column-sort')).toHaveText(/2$/);
+  await expect(floatLabel).toBeVisible();
+  const rtlLabelRoom = await labelRoom(floatLabel);
+  expect(rtlLabelRoom.shown).toBeGreaterThanOrEqual(rtlLabelRoom.needed);
+  await floatLabel.hover();
+  const rtlLabelBox = (await floatLabel.boundingBox())!;
+  const rtlArrowBox = (await floatHeader.locator('.task-grid-column-sort').boundingBox())!;
+  const rtlRemoveBox = (await floatHeader.locator('.task-grid-remove-column').boundingBox())!;
+  expect(rtlLabelBox.x + rtlLabelBox.width).toBeLessThanOrEqual(rtlRemoveBox.x);
+  expect(rtlArrowBox.x + rtlArrowBox.width).toBeLessThanOrEqual(rtlLabelBox.x + 0.5);
 });
 
 test('takenlijst naast de Gantt: eigen plus en eigen kolommen; het lint opent de kiezer van de Tabel', async ({ page, ops: _ops }) => {
