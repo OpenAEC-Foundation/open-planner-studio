@@ -10,13 +10,12 @@ const work = join(process.env.RUNNER_TEMP, 'ops-2257-stages');
 mkdirSync(work, { recursive: true });
 const out = resolve(process.argv.find(arg => arg.startsWith('--out=')).slice(6));
 const full = process.argv.includes('--mb=2');
-const profiling = process.argv.includes('--mb=3');
 const sizes = full ? '1000,5000,10000,20000,50000' : '20000';
 const samples = full ? 15 : 3;
 const base = '9f492329107ff04eaafe62afbbf76fe4adcaee72';
 const run = (bin, args, cwd = root) => execFileSync(bin, args, { cwd, stdio: 'inherit' });
 const head = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-const evidence = { base, head, samples, sizes, opening: [], ...(profiling ? { profiles: [] } : {}) };
+const evidence = { base, head, samples, sizes, opening: [], profiles: [], profileOpening: [] };
 const journal = () => writeFileSync(out, JSON.stringify(evidence, null, 2));
 const mark = name => `performance.mark('${name}');`;
 journal();
@@ -65,14 +64,13 @@ for (const [side, checkout] of [['base', baseDir], ['head', root]]) {
     patch('src/services/ifc/ifcReader.ts', text => text
       .replace('  const entities = parseSTEP(content, grammar);', `  const entities = parseSTEP(content, grammar);\n  ${mark('ops2257-lex-end')}`)
       .replace('  const taskIdentityByStepId =', `  ${mark('ops2257-index-end')}\n  const taskIdentityByStepId =`)
-      .replace('  const { tasks, taskStepIdMap, taskTimeEntities,', `  ${mark('ops2257-tasks-start')}\n  const { tasks, taskStepIdMap, taskTimeEntities,`)
+      .replace(/^  const \{ tasks, (?:taskById, )?taskStepIdMap, taskTimeEntities,/m, line => `  ${mark('ops2257-tasks-start')}\n${line}`)
       .replace('  const { boundaryGuids:', `  ${mark('ops2257-tasks-end')}\n  const { boundaryGuids:`)
       .replace(/^(  (?:const nesting = )?extractNesting\([^\n]*\);)$/m, line => `  ${mark('ops2257-nests-start')}\n${line}\n  ${mark('ops2257-nests-end')}`)
       .replace('  assertIfcIntegrity(content);', `  ${mark('ops2257-reader-start')}\n  assertIfcIntegrity(content);`)
       .replace('  return {\n    project, calendar, tasks, sequences, resources, assignments,',
         `  ${mark('ops2257-reader-end')}\n  return {\n    project, calendar, tasks, sequences, resources, assignments,`));
-    run('npx', ['--no-install', 'vite', 'build', '--outDir', builds[side], '--emptyOutDir', '--logLevel', 'warn',
-      ...(profiling ? ['--sourcemap', 'hidden'] : [])], checkout);
+    run('npx', ['--no-install', 'vite', 'build', '--outDir', builds[side], '--emptyOutDir', '--logLevel', 'warn', '--sourcemap', 'hidden'], checkout);
   } finally {
     for (const [path, backup] of backups) {
       cpSync(backup, path);
@@ -102,23 +100,29 @@ function annotatedProfile(profilePath, side) {
   return profile;
 }
 
-for (let sample = 0; sample < samples; sample++) {
-  for (const flags of sample % 2 === 0 ? ['off', 'on'] : ['on', 'off']) {
-    for (const side of sample % 2 === 0 ? ['base', 'head'] : ['head', 'base']) {
-      const resultFile = join(work, `open-${sample}-${flags}-${side}.json`);
-      const profileFile = join(work, `open-${sample}-${flags}-${side}.cpuprofile`);
-      run(process.execPath, ['scripts/measure-large-plans.mjs', '--sizes', sizes, '--repeats', '1', '--out', resultFile,
-        '--dist', builds[side], '--dataset-dir', dataset, '--flags', flags === 'on' ? 'ifcForeignContent,ifcx' : '',
-        '--skip', skip, '--step-timeout-s', '65', ...(profiling ? ['--cpu-profile', profileFile] : [])]);
-      const result = JSON.parse(readFileSync(resultFile, 'utf8'));
-      for (const row of result.results) {
-        const open = row.runs[0]?.phases.open;
-        assert.ok(open?.ok && Number.isFinite(open.stages?.reader), JSON.stringify(row));
-        if (full && side === 'head') assert.deepEqual(open.stages.repairRequests, [], JSON.stringify(row));
-        evidence.opening.push({ sample, flags, side, size: row.size, ...open });
+function measure(sizeList, pairs, profile) {
+  for (let sample = 0; sample < pairs; sample++) {
+    for (const flags of sample % 2 === 0 ? ['off', 'on'] : ['on', 'off']) {
+      for (const side of sample % 2 === 0 ? ['base', 'head'] : ['head', 'base']) {
+        const key = `${profile ? 'profile' : 'open'}-${sample}-${flags}-${side}`;
+        const resultFile = join(work, key + '.json');
+        const profileFile = join(work, key + '.cpuprofile');
+        run(process.execPath, ['scripts/measure-large-plans.mjs', '--sizes', sizeList, '--repeats', '1', '--out', resultFile,
+          '--dist', builds[side], '--dataset-dir', dataset, '--flags', flags === 'on' ? 'ifcForeignContent,ifcx' : '',
+          '--skip', skip, '--step-timeout-s', '65', ...(profile ? ['--cpu-profile', profileFile] : [])]);
+        const result = JSON.parse(readFileSync(resultFile, 'utf8'));
+        for (const row of result.results) {
+          const open = row.runs[0]?.phases.open;
+          assert.ok(open?.ok && Number.isFinite(open.stages?.reader) && Number.isFinite(open.stages?.tasks), JSON.stringify(row));
+          if (side === 'head') assert.deepEqual(open.stages.repairRequests, [], JSON.stringify(row));
+          const observations = profile && full ? evidence.profileOpening : evidence.opening;
+          observations.push({ sample, flags, side, size: row.size, ...open });
+        }
+        if (profile) evidence.profiles.push({ sample, flags, side, profile: annotatedProfile(profileFile, side) });
+        journal();
       }
-      if (profiling) evidence.profiles.push({ sample, flags, side, profile: annotatedProfile(profileFile, side) });
-      journal();
     }
   }
 }
+if (full) measure(sizes, samples, false);
+measure('20000', 3, true);
