@@ -94,7 +94,13 @@ export function formatMeasuredDurationText(duration: MeasuredDuration, hoursPerD
       : hoursPerDay > 0 ? duration.minutes / (hoursPerDay * 60) : NaN, fmt);
   }
   const minutes = duration.unit === 'hours' ? duration.minutes : duration.days * hoursPerDay * 60;
+  if (display === 'hours') return formatWorkHoursText(minutes / 60, fmt);
   return hoursText(minutes, hoursPerDay, suffixesOf(fmt));
+}
+
+function formatWorkHoursText(hours: number, fmt?: DurationTextFormat): string {
+  const text = formatReportNumber(hours, fmt?.locale);
+  return text ? `${text}${suffixesOf(fmt).hour}` : '—';
 }
 
 export function remainingTaskMinutes(task: Task): number {

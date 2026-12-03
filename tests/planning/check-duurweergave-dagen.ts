@@ -35,6 +35,9 @@ same('duur: Altijd dagen toont een urentaak alleen in dagen', formatMeasuredDura
 same('duur: Altijd dagen rondt af op twee decimalen', formatMeasuredDurationText({ unit: 'hours', minutes: 450 }, 8, days), '0,94d');
 same('duur: Altijd dagen bij een dagtaak blijft dagen', formatMeasuredDurationText({ unit: 'days', days: 2.5 }, 8, days), '2,5d');
 same('duur: Altijd uren toont een dagtaak alleen in uren', formatMeasuredDurationText({ unit: 'days', days: 2.5 }, 8, hours), '20u');
+same('duur: Altijd uren toont anderhalf uur als decimale uren, zonder minuten', formatMeasuredDurationText({ unit: 'days', days: 0.1875 }, 8, hours), '1,5u');
+same('duur: Altijd uren rondt af op twee decimalen', formatMeasuredDurationText({ unit: 'hours', minutes: 100 }, 8, hours), '1,67u');
+same('duur: Automatisch houdt uren en minuten', formatMeasuredDurationText({ unit: 'hours', minutes: 90 }, 8, nl), '1u 30m');
 same('duur: Automatisch houdt de eigen eenheid', [
   formatMeasuredDurationText({ unit: 'hours', minutes: 750 }, 8, nl),
   formatMeasuredDurationText({ unit: 'days', days: 3 }, 8, nl),
@@ -71,6 +74,8 @@ same('lag: Altijd dagen rekent om met de uren per dag', formatLagShort({ lagDays
 same('lag: een negatieve lag houdt zijn teken', formatLagShort({ lagDays: 0, lagMinutes: -120 }, 'u', { display: 'days', hoursPerDay: 8 }), '-0.25d');
 same('lag: kalendertijd rekent met 24 uur per dag', formatLagShort({ lagDays: 0, lagMinutes: 720, lagUnit: 'ELAPSEDTIME' }, 'u', { display: 'days', hoursPerDay: 8 }), '+0.5ed');
 same('lag: een daglag blijft bij Altijd dagen', formatLagShort({ lagDays: 2 }, 'u', { display: 'days', hoursPerDay: 8 }), '+2d');
+same('lag: een daglag rondt bij Altijd dagen af op twee decimalen', formatLagShort({ lagDays: 0.333333 }, 'u', { display: 'days', hoursPerDay: 8 }), '+0.33d');
+same('lag: zonder weergavekeuze houdt een daglag zijn volle precisie', formatLagShort({ lagDays: 0.333333 }, 'u'), '+0.333333d');
 same('lag: Altijd uren rekent een daglag om', formatLagShort({ lagDays: 2 }, 'h', { display: 'hours', hoursPerDay: 8 }), '+16h');
 same('lag: een percentage blijft een percentage', formatLagShort({ lagDays: 0, lagPercent: 50 }, 'u', { display: 'days', hoursPerDay: 8 }), '+50%');
 same('lag: geen lag blijft leeg', formatLagShort({ lagDays: 0 }, 'u', { display: 'days', hoursPerDay: 8 }), '');

@@ -41,6 +41,7 @@ function SplitNumberInput({ value, onCommit, label, dataAttr, step }: {
     if (draft === valueRef.current) return;
     const raw = draft.trim().replace(',', '.');
     const units = Number(raw);
+    if (raw !== '' && units === Number(valueRef.current)) { setDraft(valueRef.current); return; }
     if (raw === '' || !Number.isFinite(units) || !onCommit(units)) setDraft(valueRef.current);
   };
   return (

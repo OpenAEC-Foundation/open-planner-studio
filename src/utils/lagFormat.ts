@@ -69,7 +69,7 @@ export function formatLagAmount(
     const hours = amount.days * hoursPerDay;
     return signed(hours, `${trimNumber(hours, 2)}${e}${hourSuffix}`);
   }
-  return signed(amount.days, `${trimNumber(amount.days, 6)}${e}d`);
+  return signed(amount.days, `${trimNumber(amount.days, shown?.display === 'days' ? 2 : 6)}${e}d`);
 }
 
 export type LagAmount = { percent: number } | { minutes: number } | { days: number };

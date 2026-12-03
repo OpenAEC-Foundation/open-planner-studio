@@ -392,6 +392,13 @@ test('Paneel: na en pauze exact invoeren, verwijderen, en elke stap is één und
   await page.keyboard.press('Tab');
   expect(await splitGapsOf(page, taskId)).toEqual(exact);
   await expect(pause).toHaveValue('0.06');
+  await pause.fill('0.060');
+  await page.keyboard.press('Tab');
+  expect(await splitGapsOf(page, taskId)).toEqual(exact);
+  await expect(pause).toHaveValue('0.06');
+  await after.fill('1.060');
+  await page.keyboard.press('Tab');
+  expect(await splitGapsOf(page, taskId)).toEqual(exact);
   expect((await state(page)).undoDepth).toBe(unchanged);
 });
 
