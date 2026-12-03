@@ -6,6 +6,11 @@
  *   of een aanroep met side effects (timer, state/service-call, write-outer, arg-mutatie).
  * Purity is transitief: een engine-functie is 'effect' als haar eigen body (direct) hard effects
  * heeft; arg-mutaties van aangeroepen helpers worden niet doorgepropageerd (die muteren clones).
+ * Lokale callable-aliases worden transitief opgelost: `const f = input.f ?? fallbackFn` analyseert
+ * ook de ??-fallback (bv. defaultAutoFitYield -> requestIdleCallback/setTimeout in preferences.ts),
+ * net als ?: -takken, arrow-initializers en module-scope aliases.
+ * Referenties in type-positie (ts.isTypeNode) zijn compile-time erased en tellen als 'type-only',
+ * los van de runtime value-edges.
  * Run: node docs/onderhoudbaarheid/1326/components-engine-edges-analyse.mjs [--root <repo>] [--markdown]
  */
 import { resolve, dirname } from 'node:path';
@@ -113,6 +118,50 @@ function locallyCreatedInitializer(fnNode, name) {
   return init;
 }
 
+function moduleInitializer(entry, name) {
+  for (const st of entry.sf.statements) {
+    if (ts.isVariableStatement(st)) {
+      for (const d of st.declarationList.declarations) {
+        if (ts.isIdentifier(d.name) && d.name.text === name) return d.initializer ?? null;
+      }
+    }
+  }
+  return null;
+}
+
+function localFunctionDecl(fnNode, name) {
+  let found = null;
+  function visit(node) {
+    if (ts.isFunctionDeclaration(node) && node.name && node.name.text === name) found = node;
+    ts.forEachChild(node, visit);
+  }
+  if (fnNode.body) ts.forEachChild(fnNode.body, visit);
+  return found;
+}
+
+function inTypePosition(node) {
+  let cur = node.parent;
+  while (cur) {
+    if (ts.isTypeNode(cur)) return true;
+    cur = cur.parent;
+  }
+  return false;
+}
+
+const moduleLocalsCache = new Map();
+function moduleLocals(entry) {
+  if (moduleLocalsCache.has(entry.file)) return moduleLocalsCache.get(entry.file);
+  const names = new Set(moduleImportsOf(entry).keys());
+  for (const st of entry.sf.statements) {
+    if ((ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st)) && st.name) names.add(st.name.text);
+    if (ts.isVariableStatement(st)) {
+      for (const d of st.declarationList.declarations) if (ts.isIdentifier(d.name)) names.add(d.name.text);
+    }
+  }
+  moduleLocalsCache.set(entry.file, names);
+  return names;
+}
+
 const declCache = new Map();
 function resolveExport(module, name, seen = new Set()) {
   const key = `${module}#${name}`;
@@ -197,13 +246,15 @@ function resolveLocal(entry, name, seen = new Set()) {
 const ARG_KINDS = new Set(['mutates-arg', 'incdec-arg', 'delete']);
 const purityCache = new Map();
 const inProgress = new Set();
+const aliasProgress = new Set();
 
-function analyzeFnLike(entry, fnNode) {
-  const key = `${entry.file}#${fnNode.getStart(entry.sf)}`;
+function analyzeFnLike(entry, fnNode, closure) {
+  const key = `${entry.file}#${fnNode.getStart(entry.sf)}${closure ? '+c' : ''}`;
   if (purityCache.has(key)) return purityCache.get(key);
   if (inProgress.has(key)) return { purity: 'pure', effects: [], benign: ['recursion'] };
   inProgress.add(key);
   const locals = collectLocals(fnNode);
+  if (closure) for (const n of closure) locals.add(n);
   locals.add('this');
   const paramNames = new Set();
   for (const p of fnNode.parameters ?? []) {
@@ -213,15 +264,74 @@ function analyzeFnLike(entry, fnNode) {
     };
     walkPattern(p.name);
   }
+  if (closure) for (const n of closure) paramNames.add(n);
   const imports = moduleImportsOf(entry);
   const effects = [];
   const benign = [];
+  const notArg = (e) => !ARG_KINDS.has(e.split(':')[0]);
+  function initAliasEffects(init, seen, fromModule) {
+    if (!init) return [];
+    let node = init;
+    while (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isNonNullExpression(node)
+        || ts.isTypeAssertionExpression(node) || ts.isAwaitExpression(node)) node = node.expression;
+    if (ts.isIdentifier(node)) {
+      const name = node.text;
+      if (seen.has(name)) return [];
+      seen.add(name);
+      const imp = imports.get(name);
+      if (imp && !imp.ns) {
+        const r = resolveExport(imp.module, imp.imported);
+        if (r) return analyzeResolved(r).effects.filter(notArg);
+        return [`call-unresolved:${imp.module.slice(srcPrefix.length + 1)}#${imp.imported}`];
+      }
+      if (locals.has(name) && !paramNames.has(name)) {
+        const inner = locallyCreatedInitializer(fnNode, name);
+        if (inner) return initAliasEffects(inner, seen, false);
+        const fnDecl = localFunctionDecl(fnNode, name);
+        if (fnDecl) return analyzeFnLike(entry, fnDecl, collectLocals(fnNode)).effects.filter(notArg);
+        return initAliasEffects(moduleInitializer(entry, name), seen, true);
+      }
+      const local = resolveLocal(entry, name);
+      if (local?.kind === 'function') return analyzeResolved(local).effects.filter(notArg);
+      if (local?.kind === 'var') return initAliasEffects(local.init, seen, true);
+      return [];
+    }
+    if (ts.isBinaryExpression(node)
+        && [ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.AmpersandAmpersandToken].includes(node.operatorToken.kind)) {
+      return [...initAliasEffects(node.left, seen, fromModule), ...initAliasEffects(node.right, seen, fromModule)];
+    }
+    if (ts.isConditionalExpression(node)) {
+      return [...initAliasEffects(node.whenTrue, seen, fromModule), ...initAliasEffects(node.whenFalse, seen, fromModule)];
+    }
+    if (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) {
+      if (!fromModule) return [];
+      return analyzeFnLike(entry, node, moduleLocals(entry)).effects.filter(notArg);
+    }
+    if (ts.isCallExpression(node)) {
+      const before = effects.length;
+      classifyCallee(node.expression, node);
+      return effects.slice(before);
+    }
+    return [];
+  }
+  function aliasEffects(name) {
+    const inner = locallyCreatedInitializer(fnNode, name);
+    if (!inner) {
+      const fnDecl = localFunctionDecl(fnNode, name);
+      if (fnDecl) return analyzeFnLike(entry, fnDecl, collectLocals(fnNode)).effects.filter(notArg);
+    }
+    const scopeKey = inner ? `${entry.file}#${fnNode.getStart(entry.sf)}#${name}` : `${entry.file}#${name}`;
+    if (aliasProgress.has(scopeKey)) return [];
+    aliasProgress.add(scopeKey);
+    const out = initAliasEffects(inner ?? moduleInitializer(entry, name), new Set([name]), inner ? false : true);
+    aliasProgress.delete(scopeKey);
+    return out;
+  }
   function classifyCallee(callee, node) {
     const rootName = rootIdentifier(callee);
     if (!rootName) return;
     if (rootName?.startsWith('#')) return;
     if (locals.has(rootName)) {
-      const init = locallyCreatedInitializer(fnNode, rootName);
       const isParam = paramNames.has(rootName);
       if (ts.isPropertyAccessExpression(callee)) {
         let chainHasCache = /cache/i.test(callee.name.text);
@@ -234,6 +344,10 @@ function analyzeFnLike(entry, fnNode) {
         }
         if (['set', 'add', 'delete'].includes(callee.name.text) && /cache|map|registry|index|byId|lookup/i.test(rootName)) benign.push(`cache:${rootName}.${callee.name.text}`);
         if (/cache/i.test(callee.name.text)) benign.push(`cache-prop:${rootName}.${callee.name.text}`);
+      } else if (!isParam) {
+        for (const e of aliasEffects(rootName)) {
+          if (!effects.some(x => x === e || x.endsWith(`: ${e}`))) effects.push(`via-alias ${rootName}: ${e}`);
+        }
       }
       return;
     }
@@ -349,6 +463,8 @@ function usageInFile(sf, local, isNamespace) {
   const news = [];
   let refs = 0;
   const refLines = [];
+  let typeRefs = 0;
+  const typeRefLines = [];
   function visit(node, parent) {
     if (ts.isIdentifier(node) && node.text === local) {
       const isImport = parent && (ts.isImportSpecifier(parent) || ts.isNamespaceImport(parent) || ts.isImportClause(parent));
@@ -377,14 +493,19 @@ function usageInFile(sf, local, isNamespace) {
           return;
         }
       }
-      refs += 1;
-      refLines.push(location(sf, node));
+      if (inTypePosition(node)) {
+        typeRefs += 1;
+        typeRefLines.push(location(sf, node));
+      } else {
+        refs += 1;
+        refLines.push(location(sf, node));
+      }
       return;
     }
     ts.forEachChild(node, c => visit(c, node));
   }
   ts.forEachChild(sf, n => visit(n, null));
-  return { calls, news, refs, refLines };
+  return { calls, news, refs, refLines, typeRefs, typeRefLines };
 }
 
 const results = [];
@@ -410,6 +531,7 @@ for (const file of sourceFiles(componentsRoot)) {
       results.push({
         file: rel, hook: isHook, line, module: module.slice(srcPrefix.length + 1),
         imported: b.imported, local: b.local, usage, nature,
+        typeOnly: usage.calls.length + usage.news.length === 0 && usage.refs === 0 && usage.typeRefs > 0,
       });
     }
   }
@@ -417,10 +539,14 @@ for (const file of sourceFiles(componentsRoot)) {
 
 const summary = { total: results.length };
 for (const r of results) {
-  const u = r.usage.calls.length + r.usage.news.length > 0 ? 'called/new' : (r.usage.refs > 0 ? 'referenced' : 'unused');
+  const u = r.usage.calls.length + r.usage.news.length > 0 ? 'called/new'
+    : (r.usage.refs > 0 ? 'referenced' : (r.typeOnly ? 'type-only' : 'unused'));
   const key = `${u}|${r.hook ? 'hook' : 'non-hook'}|${r.nature.purity}`;
   summary[key] = (summary[key] ?? 0) + 1;
 }
+summary.fileModuleEdges = new Set(results.map(r => `${r.file}|${r.module}`)).size;
+summary.runtimeFileModuleEdges = new Set(results.filter(r => !r.typeOnly).map(r => `${r.file}|${r.module}`)).size;
+summary.typeOnlyBindings = results.filter(r => r.typeOnly).length;
 console.log(JSON.stringify(summary, null, 2));
 
 const pool = results.filter(r => (r.usage.calls.length + r.usage.news.length > 0) && r.nature.purity === 'effect');
@@ -436,19 +562,21 @@ for (const r of results.filter(r => (r.usage.calls.length + r.usage.news.length 
   if (!seen.has(k)) seen.set(k, { purity: r.nature.purity, files: new Set() });
   seen.get(k).files.add(`${r.file}:${r.line}`);
 }
-console.log('\n=== watch-list: mutatie-naam, actualmente puur ===');
+console.log('\n=== watch-list: mutatie-naam, actueel puur ===');
 for (const [k, v] of [...seen.entries()].sort()) console.log(`${k} purity=${v.purity} <- ${[...v.files].join(' ')}`);
 
 if (asMarkdown) {
   const rows = results.map(r => {
     const used = r.usage.calls.length + r.usage.news.length > 0;
     let klasse;
-    if (used && r.nature.purity === 'effect') klasse = 'EFFECT';
+    if (r.typeOnly) klasse = 'type-only';
+    else if (used && r.nature.purity === 'effect') klasse = 'EFFECT';
     else if (used) klasse = r.usage.news.length > 0 ? 'new-puur' : 'aanroep-puur';
     else if (r.nature.purity === 'const') klasse = 'const-ref';
     else klasse = 'ref-fn';
     const use = [...r.usage.calls.map(c => `call@${c}`), ...r.usage.news.map(c => `new@${c}`),
-      ...(r.usage.refs > 0 ? [`ref@${r.usage.refLines.slice(0, 3).join(',')}`] : [])].join(' ');
+      ...(r.usage.refs > 0 ? [`ref@${r.usage.refLines.slice(0, 3).join(',')}`] : []),
+      ...(r.usage.typeRefs > 0 ? [`type@${r.usage.typeRefLines.slice(0, 3).join(',')}`] : [])].join(' ');
     return { file: r.file, line: r.line, mod: `${r.module}#${r.imported}`, klasse, use, hook: r.hook };
   }).sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
   const lines = [];
