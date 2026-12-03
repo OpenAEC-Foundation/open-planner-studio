@@ -197,6 +197,8 @@
       "constraintDateUnavailable": "Stel eerst een beperkingstype in voordat je een beperkingsdatum invoert.",
       "constraintHardUnavailable": "Een harde beperking vereist een beperkingstype met een datum.",
       "hammockUnavailable": "Deze taak kan geen hangmattaak worden.",
+      "manualSchedulingSummary": "Een samenvattingstaak volgt haar subtaken en kan niet handmatig gepland worden. Zet de taken eronder op handmatig.",
+      "manualSchedulingHammock": "Een hammock volgt zijn relaties en kan niet handmatig gepland worden.",
       "activityCode": "Kies een waarde uit deze activiteitencode.",
       "activityCodeAmbiguous": "Deze activiteitencodewaarde komt meerdere keren voor. Kies hem uit de lijst.",
       "activityCodeTypeNotFound": "Deze activiteitencode bestaat niet meer.",
@@ -413,6 +415,7 @@
     "scheduleStartHint": "Geplande ankerdatum — de berekende start volgt uit de planninglogica.",
     "duration": "Duur (dagen)",
     "constraint": "Constraint",
+    "summaryConstraintWarning": "Constraints en deadlines op een fase worden niet meegenomen in de berekening. Controleer de fasedatums en de planning handmatig.",
     "constraintDate": "Constraint-datum",
     "hardPin": "Verplicht (pin logica)",
     "hardPinTip": "Alleen bij MSO/MFO — pint de datum hard en overschrijft de relatie-logica (P6 Mandatory).",
@@ -428,6 +431,8 @@
       "secondary-same-side": "Primair en secundair mogen niet dezelfde zijde begrenzen."
     },
     "hammock": "Hammock (afgeleide duur)",
+    "manuallyScheduled": "Handmatig gepland",
+    "manuallyScheduledHint": "Start en einde blijven staan: relaties, beperkingen en de kalender verschuiven deze taak niet. Opvolgers rekenen wel vanaf deze datums.",
     "hammockDerivedHint": "Afgeleide duur — de span tussen start- en finish-driver (read-only).",
     "startDriver": "Start-driver",
     "finishDriver": "Finish-driver",
@@ -763,5 +768,11 @@
     "successor": "Opvolger daar",
     "predecessor": "Voorganger daar",
     "anchor": "rekent op {{date}}"
+  },
+  "dateMarkers": {
+    "actualStart": "Werkelijke start, ingevoerd als voortgang",
+    "actualFinish": "Werkelijk einde, ingevoerd als voortgang",
+    "constraint": "Constraint op deze datum: {{type}}, {{date}}",
+    "legend": "A = werkelijke datum · * = constraint"
   }
 }

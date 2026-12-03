@@ -49,6 +49,7 @@ export const HOST_PERSISTED_KEYS: readonly string[] = [
   'ops-autoFitColumns',
   'ops-dateNotation',
   'ops-timeNotation',
+  'ops-dateMarkers',
   'ops-uiFontFamily',
   'ops-uiFontScale',
   'ops-showTaskTypes',

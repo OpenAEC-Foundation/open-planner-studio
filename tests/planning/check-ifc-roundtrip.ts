@@ -140,6 +140,7 @@ const CALENDAR_CANON = {
       .map(e => canonize(WORKING_EXCEPTION_CANON, e, k)),
   },
   ifcTimePeriods: { get: (c: WorkCalendar) => c.ifcTimePeriods ?? [] },
+  boundedWorkingTimes: KEEP,
   p6Source: KEEP,
   p6NonWorkPenaltyDates: KEEP,
   p6NonWorkPenaltyDatesState: KEEP,

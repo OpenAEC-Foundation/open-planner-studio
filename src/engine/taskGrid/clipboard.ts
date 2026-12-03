@@ -1,4 +1,5 @@
 import { canonicalGridJson } from '@/engine/taskGrid/taskColumnRegistry';
+import { isManuallyScheduled, manualSchedulingRefusal, withManualScheduling } from '@/utils/manualScheduling';
 import { copyGridEditorValue, parseGridEditorText, type TaskGridBooleanLabels } from './editors';
 import { gridSelectionCells, type GridCellAddress, type GridSelectionState } from './selection';
 import type { TaskGridRowIndex } from './rowIndex';
@@ -195,6 +196,8 @@ export function planTaskGridPaste(
     && target.value.columns.some(id => id === 'task.time.scheduleDuration')
     ? environment.descriptors.get(target.value.columns[calendarOffset])
     : undefined;
+  const modeOffset = target.value.columns.findIndex(id => id === 'task.manuallyScheduled');
+  const modeDescriptor = modeOffset >= 0 ? environment.descriptors.get(target.value.columns[modeOffset]) : undefined;
   const writes: GridWriteIntent[] = [];
   const byTarget = new Map<string, unknown>();
   const workSourcesByTask = new Map<string, AssignmentWorkPasteIntent['sources'][number][]>();
@@ -212,6 +215,16 @@ export function planTaskGridPaste(
       && (typeof calendar.value === 'string' || calendar.value === undefined)
       && calendar.value !== task.calendarId
       ? { ...task, calendarId: calendar.value }
+      : task;
+    const mode = modeDescriptor?.available(environment.context)
+      ? parseGridEditorText(modeDescriptor, sourceRow[modeOffset % sourceColumns], task,
+        environment.context, environment.dateNotation, environment.booleanLabels)
+      : undefined;
+    const manualAfterPaste = mode?.ok && (mode.value === true || mode.value === false || mode.value === undefined)
+      ? mode.value === true
+      : isManuallyScheduled(task);
+    const modeTask = manualAfterPaste !== isManuallyScheduled(task) && manualSchedulingRefusal(task, manualAfterPaste) === null
+      ? withManualScheduling(task, manualAfterPaste)
       : task;
     for (let columnOffset = 0; columnOffset < target.value.columns.length; columnOffset++) {
       const columnId = target.value.columns[columnOffset];
@@ -264,14 +277,15 @@ export function planTaskGridPaste(
       const compareDurationAfterCalendar = columnId === 'task.time.scheduleDuration' && durationTask !== task
         && !(typeof descriptor.readOnly === 'function' && descriptor.readOnly(task, environment.context));
       if (!compareDurationAfterCalendar) {
+        const currentTask = columnId === 'task.manuallyScheduled' ? task : modeTask;
         const currentText = copyGridEditorValue(
-          descriptor, task, environment.context, environment.dateNotation, environment.booleanLabels,
+          descriptor, currentTask, environment.context, environment.dateNotation, environment.booleanLabels,
         );
         const parsedCurrent = parseGridEditorText(
-          descriptor, currentText, task, environment.context, environment.dateNotation, environment.booleanLabels,
+          descriptor, currentText, currentTask, environment.context, environment.dateNotation, environment.booleanLabels,
         );
         const validatedCurrent = parsedCurrent.ok && descriptor.validate
-          ? descriptor.validate(parsedCurrent.value, task, environment.context)
+          ? descriptor.validate(parsedCurrent.value, currentTask, environment.context)
           : parsedCurrent;
         if (validatedCurrent.ok
           && canonicalGridJson(validatedCurrent.value) === canonicalGridJson(validated.value)) {
