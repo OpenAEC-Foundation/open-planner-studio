@@ -64,6 +64,7 @@ try {
   execFileSync(join(root, 'node_modules/.bin/esbuild'), [src, '--bundle', '--platform=node', '--format=esm',
     `--alias:@=${root}/src`, '--external:react-dom/server', '--define:import.meta.env.DEV=false',
     '--define:import.meta.env.PROD=true', '--define:import.meta.env.MODE="production"',
+    '--define:globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__=true',
     '--define:__OPS_DEV_INSTANCE__="test"', '--log-level=error', `--outfile=${bundle}`], {stdio:'inherit'});
   execFileSync(process.execPath, [bundle, 'zetten', join(work, 'basis.ifc')], {stdio:'inherit'});
   const example = readFileSync(join(root, 'public/examples/showcase-appartementencomplex.ifc'), 'utf8');
