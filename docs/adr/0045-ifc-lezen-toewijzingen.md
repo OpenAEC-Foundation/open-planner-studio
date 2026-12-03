@@ -23,8 +23,10 @@ De lezer reserveert de passende toewijzingen, plaatst overgebleven genummerde re
 en gebruikt de kale sleutel pas voor de resterende rijen. Een onverenigbare volgorde weigert de invoer.
 
 Na hernummering kunnen ongebruikte genummerde kostenrecords van dezelfde taak de oude posities bewijzen. Als alle
-posities gelijk blijven of de volledige oude reeks instellingen elk venster exact koppelt, blijft die koppeling
-gelden. Anders toetst de lezer de huidige en de oude vensterposities voor de hele taak. Een werkvenster claimt de positie voor zijn resource,
+posities gelijk blijven of de volledige oude reeks instellingen voor elke resource met vensters elk venster exact
+koppelt, blijft die koppeling gelden. Een kale sleutel op een andere resource zonder venster verandert dat niet.
+Anders toetst de lezer de huidige en de oude vensterposities voor de hele taak. Een werkvenster claimt de positie
+voor zijn resource,
 ook met een kale sleutel of zonder toewijzingsmetadata. De genummerde metadata kan per resource huidige of oude
 posities gebruiken. Een positie die onder beide lezingen bij dezelfde resource hoort, staat vast. De volgorde in
 de relatie vult alleen nog vrije posities. Waar twee lezingen voor genummerde metadata passen, krijgt de reeks
@@ -33,15 +35,16 @@ kostenresource in de projectbibliotheek is geen bewijs.
 
 Voor vensters gaat een unieke exacte sleutel voor op een unieke numerieke overeenkomst zonder voorloopnullen.
 Binnen een eigenschappenset kunnen twee spellingen van een index naar hetzelfde venster verwijzen als ook de
-werkgegevens gelijk zijn. Als de genummerde instellingen en vensterrecords samen alle rijen één op één vullen,
-behoudt de lezer beide records. Verschillende gegevens blijven afzonderlijke records. Blijven precies één rij en
+werkgegevens gelijk zijn. Als er genoeg afzonderlijke genummerde rijen zijn voor alle vensterrecords, behoudt
+de lezer beide records. Verschillende gegevens blijven afzonderlijke records. Blijven precies één rij en
 één venster voor dezelfde resource over, dan krijgt die rij het venster als het in de volgorde van de al gekoppelde
 indices past. Bij meerdere overgebleven rijen worden alleen rijen zonder genummerde toewijzing aangevuld, in
 volgorde tussen de vaste koppelingen.
 Elke eigenschappenset telt per taak één keer, ook als twee relaties ernaar verwijzen. Afzonderlijke sets blijven
-afzonderlijke bronnen, ook als ze naar dezelfde Windows-property verwijzen. Na de exacte koppelingen krijgen
-overgebleven rijen en herhaalde vensters in gelijke aantallen de volgorde van de eigenschapsrelaties. Kan de lezer
-bewaard werk niet eenduidig plaatsen, dan weigert hij de invoer met `assignment-windows`.
+afzonderlijke bronnen, ook als ze naar dezelfde Windows-property verwijzen. De vrije rijen krijgen herhaalde
+vensters in de volgorde van de eigenschapsrelaties. Als er meer genummerde rijen dan vensters zijn, vult de lezer
+de eerste beschikbare rijen binnen elke reeks tussen vaste koppelingen. De overige rijen blijven leeg. Kan de
+lezer bewaard werk niet eenduidig plaatsen, dan weigert hij de invoer met `assignment-windows`.
 
 ## Gevolgen
 

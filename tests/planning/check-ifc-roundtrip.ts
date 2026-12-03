@@ -650,9 +650,24 @@ const hasP6BoundarySequence = (input: ImportResult) =>
       && !compactSecond.test(partialRenumbering) && repeatedPaddedWindow !== sameSetPaddedWindow,
       '1961 ' + schema + ': testvoorwaarde: oude en kale metadata en afzonderlijke vensters met voorloopnul');
     const third = { ...withoutMeta(emptyFirst), id: 'legacy-third' };
+    const fourRows = { ...second, id: 'legacy-anchored-fourth', workWindowStart: '2026-03-09',
+      workWindowFinish: '2026-03-10', plannedWorkMinutes: 480 };
+    const sparseEquivalentWindows = splitWindowSets(write([first, second, third]), [[[0, 0], [0, '00']]]);
+    const sparseEquivalentReversed = splitWindowSets(write([first, second, third]), [[[0, '00'], [0, 0]]]);
+    const sparseRepeatedWindows = splitWindowSets(write([first, second, third]), [[[0, 1]], [[1, 1]]]);
+    const sparseEquivalentWithAnchor = splitWindowSets(write([first, second, third, fourRows]),
+      [[[0, 0], [0, '00'], [3, 3]]]);
     const siblingRound8: ResourceAssignment = {
       ...first, id: 'legacy-sibling-round8', resourceId: 'r-eq', unitsPerDay: 1.75, plannedWorkMinutes: 480,
     };
+    const bareSiblingWithoutWindow = { ...siblingRound8, workWindowStart: undefined,
+      workWindowFinish: undefined, plannedWorkMinutes: undefined };
+    const sourceWithIntactSibling = write([costWithoutWindow, first, blankSecond, bareSiblingWithoutWindow]);
+    const intactWithBareSibling = sourceWithIntactSibling.replace(costBeforeTwoAAndSibling, '$1$3,$3,$4$5')
+      .replace(siblingKey, '$1$2');
+    assert(costBeforeTwoAAndSibling.test(sourceWithIntactSibling) && siblingKey.test(sourceWithIntactSibling)
+      && !costBeforeTwoAAndSibling.test(intactWithBareSibling) && !siblingKey.test(intactWithBareSibling),
+      '1961 ' + schema + ': alleen de kostenrelatie en het nummer van de kale resource zijn verwijderd');
     const withSibling = write([costWithoutWindow, first, second, siblingRound8]);
     const shiftedSibling = splitWindowSets(withSibling, [[[1, 0], [2, 1], [3, 2]]])
       .replace(costBeforeTwoAAndSibling, '$1$3,$4,$3$5').replace(secondInterleavedKey, '$1$2');
@@ -758,10 +773,18 @@ const hasP6BoundarySequence = (input: ImportResult) =>
       ['verschillende vensters met dezelfde index blijven bewaard binnen één eigenschappenset', sameSetPaddedWindow, [first, second]],
       ['gelijke vensters binnen één set horen bij beide genummerde toewijzingen', sameSetEquivalentWindow, [first, secondWithEqualWork]],
       ['gelijke vensters binnen één set blijven één alias als er één werktoewijzing is', sameSetOneAssignment, [first]],
+      ['twee gelijke vensters laten een derde genummerde toewijzing leeg', sparseEquivalentWindows, [first, secondWithEqualWork, third]],
+      ['twee gelijke vensters blijven beide staan als de voorloopnul voorop staat',
+        sparseEquivalentReversed, [first, secondWithEqualWork, third]],
+      ['twee herhaalde latere sleutels houden hun bronvolgorde naast een lege rij', sparseRepeatedWindows, [first, second, third]],
+      ['gelijke vensters krijgen de eerste rijen terwijl een onafhankelijk anker vast blijft',
+        sparseEquivalentWithAnchor, [first, secondWithEqualWork, third, fourRows]],
       ['gedeeltelijk hernummerde sleutels behouden tempo en curve naast compacte vensters', partialRenumbering, [first, second]],
       ['oude metadata wint van een toevallig passende compacte sleutel voor een andere rij', partialOverlap, [first, second]],
       ['een verwijderde kostenrij laat twee intacte genummerde instellingen en hun venster staan',
         intactAfterLeadingCost, [first, blankSecond]],
+      ['een kale andere resource zonder venster laat de intacte genummerde koppeling staan',
+        intactWithBareSibling, [first, blankSecond]],
       ['oude metadata blijft behouden naast één compact venster en een lege rij', partialSparseRenumbering, [first, blankSecond]],
       ['de tussenliggende resource verandert de oude inzet van A niet', shiftedSibling, [first, second]],
       ['oude en compacte metadata kunnen per resource verschillen', mixedSibling, [first, second]],
@@ -789,8 +812,8 @@ const hasP6BoundarySequence = (input: ImportResult) =>
           '1961 ' + schema + ', ' + label + ': lezen houdt de vensters en werkminuten bij hun eigen toewijzing');
         assert(JSON.stringify(workOf(reopened)) === target,
           '1961 ' + schema + ', ' + label + ': opslaan en heropenen houdt de toewijzingsgegevens');
-        if (input === shiftedSibling || input === mixedSibling || input === withBareSibling) {
-          const siblingTarget = JSON.stringify([expected(siblingRound8)]);
+        if (input === shiftedSibling || input === mixedSibling || input === withBareSibling || input === intactWithBareSibling) {
+          const siblingTarget = JSON.stringify([expected(input === intactWithBareSibling ? bareSiblingWithoutWindow : siblingRound8)]);
           assert(JSON.stringify(workOf(loaded, 'Torenkraan')) === siblingTarget
             && JSON.stringify(workOf(reopened, 'Torenkraan')) === siblingTarget,
           '1961 ' + schema + ', ' + label + ': de andere resource behoudt haar eigen gegevens');
