@@ -1145,7 +1145,7 @@ for (const { label, openedAt, replacementAt, expectedReads, saved } of [
     } });
     writableLog.length = 0;
     assert.equal(await ctrlS(store), saved, JSON.stringify(store.getState().ui.notifications));
-    assert.deepEqual(writableLog, [`create ${name}`, `${saved ? 'close' : 'abort'} ${name}`]);
+    assert.deepEqual(writableLog, [`create ${name}`, saved ? `close ${name} 1` : `abort ${name}`]);
     assert(worker.requests().some(({ job }) => job && 'openingSha256' in job && !('source' in job)),
       'de worker gebruikt de geauthenticeerde bron zonder de modelbytes opnieuw te ontvangen');
     assert(stagedBlob, 'de browser ontvangt het bewaarde model en de planning als Blob');
