@@ -4,6 +4,7 @@ import { workdayBoundaryLabel } from '@/engine/calendar/workdayRules';
 import { normalizeActualDate } from '@/engine/taskMutationRules';
 import { isElapsedTask } from '@/engine/scheduler/duration';
 import { produce } from 'immer';
+import { replaceTaskAt } from './collectionFields';
 import { computeReliableResourceLoad, type ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import { resourceLoadInputsUnchanged } from './resourceLoadReuse';
@@ -713,7 +714,7 @@ function applyCellEdits(
       changed = true;
       timephasedGuidanceLost ||= plannedCalendar.value.timephasedGuidanceLost;
       scheduleStale ||= plannedCalendar.value.scheduleStale;
-      state.tasks[taskIndex] = plannedCalendar.value.task;
+      replaceTaskAt(state, taskIndex, plannedCalendar.value.task);
       timephasedGuidanceLost ||= settleCalendarChange(state.tasks[taskIndex], state.assignments, before, state).timephasedLost;
     }
   }
@@ -742,7 +743,7 @@ function applyCellEdits(
     changed = true;
     timephasedGuidanceLost ||= planned.value.timephasedGuidanceLost;
     scheduleStale ||= planned.value.scheduleStale;
-    state.tasks[taskIndex] = planned.value.task;
+    replaceTaskAt(state, taskIndex, planned.value.task);
     recomputedWork = settleDurationEdit(state.tasks[taskIndex], triangle).recomputedWork;
     settleProgressWork(state.tasks[taskIndex], state.assignments, progressWork);
     if (state.tasks[taskIndex].workRule !== workRuleBefore) {

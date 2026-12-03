@@ -41,6 +41,14 @@ export function activeLayoutIds(state: LayoutViewInputs): string[] {
   return liveSessionLayouts(state.view.layoutSession, currentLayoutParts(state)).map(layout => layout.id);
 }
 
+export function setTaskGridSurface(
+  s: { taskGridSurfaces: Record<TaskGridSurfaceId, TaskGridSurfacePreferences> },
+  surface: TaskGridSurfaceId,
+  preferences: TaskGridSurfacePreferences,
+): void {
+  s.taskGridSurfaces[surface] = preferences;
+}
+
 export function overlaysToUi(overlays: Partial<LayoutOverlays>): Partial<UIState> {
   const ui: Partial<UIState> = {};
   if (overlays.baseline !== undefined) ui.showBaselineOverlay = overlays.baseline;

@@ -14,7 +14,7 @@ import { persistedTaskGridPreferences } from './taskGridSlice';
 import type { AppState } from '../appStore';
 import type { StoreRuntime } from '../runtime/storeRuntime';
 import type { AppSlice, AppSliceFactory } from './types';
-import { overlaysToUi } from '../layoutView';
+import { overlaysToUi, setTaskGridSurface } from '../layoutView';
 import { applyDerivedResults, setViewRows } from '../viewRows';
 import { applyViewPatch } from '../viewArrangement';
 import { applyUiPatch } from '../uiFields';
@@ -102,10 +102,10 @@ function applyHistoryEvent(
         if (target.overlays) applyUiPatch(state, overlaysToUi(target.overlays));
         setViewRows(state, target.viewRows, false);
       } else {
-        state.taskGridSurfaces[target.surface] = {
+        setTaskGridSurface(state, target.surface, {
           columns: target.preferences.columns.map(column => ({ ...column })),
           scrollX: target.preferences.scrollX,
-        };
+        });
       }
     }
     stored.state = direction === 'undo' ? 'undone' : 'applied';

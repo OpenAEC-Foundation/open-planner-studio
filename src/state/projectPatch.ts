@@ -46,6 +46,10 @@ export function clearKnownTargetFingerprint(s: { knownTargetFingerprint: TargetF
   s.knownTargetFingerprint = null;
 }
 
+export function setKnownTargetFingerprint(s: { knownTargetFingerprint: TargetFingerprint | null }, fingerprint: TargetFingerprint | null): void {
+  s.knownTargetFingerprint = fingerprint;
+}
+
 export function clearProjectDirty(s: { isDirty: boolean }): void {
   s.isDirty = false;
 }

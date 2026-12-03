@@ -161,8 +161,9 @@ try {
 
 const mutateRoot = fixture({
   'src/state/slices/alphaSlice.ts': [
-    'export interface AlphaSlice { alpha: number; doIt: (runtime: any, set: any) => void; }',
-    'export const createAlphaSlice = (runtime: any, set: any) => ({',
+    'type StoreRuntime = { mutate(set: unknown, mutator: (s: any) => void): void };',
+    'export interface AlphaSlice { alpha: number; doIt: () => void; }',
+    'export const createAlphaSlice = (runtime: StoreRuntime, set: any) => ({',
     '  alpha: 0,',
     '  doIt: () => runtime.mutate(set, (s: any) => { s.beta = 1; }),',
     '});',
@@ -253,6 +254,65 @@ try {
     `${ownShorthand.stdout}${ownShorthand.stderr}`.trim());
 } finally {
   rmSync(ownShorthandRoot, { recursive: true, force: true });
+}
+
+const indexedRoot = fixture({
+  'src/state/slices/alphaSlice.ts': [
+    'type StoreRuntime = { mutate(set: unknown, mutator: (s: any) => void): void };',
+    'export interface AlphaSlice { alpha: number; doIt: () => void; }',
+    'export const createAlphaSlice = (runtime: StoreRuntime, set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => runtime.mutate(set, (s: any) => { const i = 0; s.betas[i].label = "x"; }),',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { betas: { label: string }[]; }\n',
+});
+try {
+  const indexed = run(indexedRoot);
+  const output = `${indexed.stdout}${indexed.stderr}`;
+  ok('12 geïndexeerde write s.betas[i].label in een StoreRuntime.mutate-draft wordt gemeld',
+    indexed.status !== 0 && output.includes('src/state/slices/alphaSlice.ts') && output.includes("'betas'"),
+    output.trim());
+} finally {
+  rmSync(indexedRoot, { recursive: true, force: true });
+}
+
+const localFnRoot = fixture({
+  'src/state/gridTransaction.ts': [
+    "import { produce } from 'immer';",
+    'function applyEdits(state: any): void { state.beta = 1; }',
+    'export function run(state: any): any {',
+    '  return produce(state, (draft: any) => { applyEdits(draft); });',
+    '}',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { beta: number; }\n',
+});
+try {
+  const localFn = run(localFnRoot);
+  const output = `${localFn.stdout}${localFn.stderr}`;
+  ok('13 draft doorgegeven aan een same-file lokale functie wordt gevolgd en gemeld',
+    localFn.status !== 0 && output.includes('src/state/gridTransaction.ts') && output.includes("'beta'"),
+    output.trim());
+} finally {
+  rmSync(localFnRoot, { recursive: true, force: true });
+}
+
+const unrelatedMutateRoot = fixture({
+  'src/state/slices/alphaSlice.ts': [
+    'export interface AlphaSlice { alpha: number; doIt: (data: any) => void; }',
+    'export const createAlphaSlice = (set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: (data: any) => { data.mutate((s: any) => { s.beta = 1; }); },',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { beta: number; }\n',
+});
+try {
+  const unrelated = run(unrelatedMutateRoot);
+  ok('14 een .mutate-methode op een ongerelateerd object is geen StoreRuntime-drafttransactie',
+    unrelated.status === 0, `${unrelated.stdout}${unrelated.stderr}`.trim());
+} finally {
+  rmSync(unrelatedMutateRoot, { recursive: true, force: true });
 }
 
 if (diffs.length === 0) {

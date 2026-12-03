@@ -1,4 +1,5 @@
 import { castDraft } from 'immer';
+import { assignTaskStatusAt, assignTaskTimeAt } from '../collectionFields';
 import { markDocumentUnsaved } from '../documentEdited';
 import { capturePayload } from '../documentContract';
 import { minuteModelTransition, minuteModelNotice, recordMinuteModelTransition } from '../minuteModelTransition';
@@ -108,8 +109,8 @@ export const createScheduleSlice: AppSliceFactory<ScheduleSlice> = (runtime) => 
 
       for (let i = 0; i < tasks.length; i++) {
         const task = tasks[i];
-        if (!sameTaskTime(task.time, before.tasks[i].time)) Object.assign(s.tasks[i].time, task.time);
-        if (task.status !== before.tasks[i].status) s.tasks[i].status = task.status;
+        if (!sameTaskTime(task.time, before.tasks[i].time)) assignTaskTimeAt(s, i, task.time);
+        if (task.status !== before.tasks[i].status) assignTaskStatusAt(s, i, task.status);
       }
       s.cpmResult = result;
       s.minuteModelPending = conversion.after.minuteModelPending;

@@ -16,7 +16,7 @@ import { CPMSolver, type CPMResult } from '@/engine/scheduler/CPMSolver';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
 import { expandSummaryRelations, leafTasksForSolve } from '@/engine/scheduler/expandSummaryRelations';
 import { applyProjectPatch } from '../projectPatch';
-import { replaceBaselines, replaceResources, replaceTasks } from '../collectionFields';
+import { replaceBaselines, replaceCalendarAt, replaceResources, replaceTasks } from '../collectionFields';
 import { clearLibraryBoundarySignals } from '../documentActivation';
 import { applyIfcSchemaChoice, splitIfcSchemaPatch } from '../ifcSchemaChoice';
 import { markDocumentUnsaved } from '../documentEdited';
@@ -211,7 +211,7 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
       const idx = s.calendars.findIndex((c) => c.id === calendar.id);
       if (sameValue(s.calendar, calendar) && (idx < 0 || sameValue(s.calendars[idx], calendar))) return false;
       s.calendar = calendar;
-      if (idx >= 0) s.calendars[idx] = calendar;
+      if (idx >= 0) replaceCalendarAt(s, idx, calendar);
     }, { stale: true }),
 
   setProjectCalendar: (id) => {
