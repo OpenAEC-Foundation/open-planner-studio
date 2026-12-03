@@ -92,6 +92,27 @@ export function forwardFinishFloor(
   return sfReqFinishHour(deps, predStart, predTask, seq, successor, predEng, succEng, flags);
 }
 
+export function forwardBoundedFinishFloor(
+  deps: RelationDeps,
+  predResult: { es: Date; ef: Date },
+  predTask: Task,
+  seq: Sequence,
+  successor: Task,
+  predEng: CalendarEngine,
+  succEng: CalendarEngine,
+): Date | null {
+  if (seq.type === 'FINISH_FINISH') {
+    const flags = relationBoundaryFlags(predTask, successor);
+    return finishFinishRequirement(
+      deps, predResult.ef, predTask, seq, successor, deps.lagEngine(predEng, succEng), succEng, flags,
+    ).raw;
+  }
+  return seq.type === 'START_FINISH'
+    ? sfReqFinishHour(deps, predResult.es, predTask, seq, successor, predEng, succEng,
+      relationBoundaryFlags(predTask, successor), true)
+    : null;
+}
+
 export function backwardConstraint(
   deps: RelationDeps,
   succResult: { ls: Date; lf: Date },
@@ -260,6 +281,7 @@ function sfReqFinishHour(
   pe: CalendarEngine,
   se: CalendarEngine,
   flags: RelationBoundaryFlags,
+  rawElapsedFinish = false,
 ): Date {
   const elapsed = seq.lagUnit === 'ELAPSEDTIME';
   const lagEng = deps.lagEngine(pe, se);
@@ -270,9 +292,8 @@ function sfReqFinishHour(
   const daySuccessor = isDayTaskOnBands(deps, successor);
   const startMoment = predStartsNextDay && !daySuccessor ? deps.snapStrictAfter(pe, predStart) : predStart;
   if (elapsed) {
-    return succElapsed
-      ? new Date(startMoment.getTime() + elapsedMin())
-      : deps.snapOnOrAfter(se, new Date(startMoment.getTime() + elapsedMin()));
+    const floor = new Date(startMoment.getTime() + elapsedMin());
+    return rawElapsedFinish || succElapsed ? floor : deps.snapOnOrAfter(se, floor);
   }
   const lagged = deps.shiftLagPred(lagEng, startMoment, seq, predTask, 1);
   if ((succIsFinishMs || succElapsed || daySuccessor)

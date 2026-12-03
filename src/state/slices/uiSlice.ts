@@ -179,6 +179,7 @@ export function createDefaultUI(): UIState {
     constructionMode: true,
     dateNotation: 'dmy',
     timeNotation: '24h',
+    dateMarkers: 'auto',
     // Duurinstellingen — gemengd toegestaan,
     // duurweergave automatisch, balk-opsplitsing bij selectie.
     allowMixedDayHour: true,

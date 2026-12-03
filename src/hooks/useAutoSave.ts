@@ -5,7 +5,7 @@ import { appStoreContext, useAppStore } from '@/state/appStore';
 import { isTauri } from '@/utils/platform';
 import { RecoveryDeltaTracker, type RecoverySourceDocument } from '@/services/recovery/recoveryDelta';
 import { runRecoveryTick } from '@/services/recovery/recoverySnapshot';
-import { clearOwnRecovery, recoveryStorageUnavailable } from '@/services/recovery/recoveryStore';
+import { clearOwnRecovery, recoveryHandoffPending, recoveryStorageUnavailable } from '@/services/recovery/recoveryStore';
 import { createRecoverySnapshotSerializer } from '@/services/recovery/recoverySnapshotSerializer';
 import { createTickQueue } from '@/services/asyncUtil';
 import { registerRecoveryClear, registerRecoveryFlush } from '@/services/recovery/recoveryFlush';
@@ -53,7 +53,8 @@ export function useAutoSave(autoSaveEnabled: MutableRefObject<boolean>): void {
       // document op dat moment dirty is. `isDirty` is dus hoogstens een eerste-eligibilityflag,
       // nooit de identiteit van IFC-inhoud.
       // Een lopende vervanging (knownbug 1131) wacht op haar manifest, ook in een schone sessie.
-      if (!docs.some((d) => d.payload.isDirty) && !recoveryDelta.hasPersistedSnapshot && !hasPendingIfcSource() && !retryIfcxRound) return;
+      if (!docs.some((d) => d.payload.isDirty) && !recoveryDelta.hasPersistedSnapshot && !hasPendingIfcSource()
+        && !retryIfcxRound && !recoveryHandoffPending()) return;
       try {
         // Vergelijk de echte IFC-bronvelden (Immer-referenties) en niet `isDirty`: zo krijgt één
         // taakbewerking één volledige IFC-upsert, terwijl een actieve-tabwissel manifest-only is.

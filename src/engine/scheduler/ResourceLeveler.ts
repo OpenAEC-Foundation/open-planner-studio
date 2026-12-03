@@ -655,6 +655,7 @@ export function levelResources(
     poolBlockedOnly = ledger !== undefined;
 
     const axis = candidateAxis(task, pf);
+    const bounded = engineForTask(task).hasBoundedWorkingTimes();
     let k = 0;
     let cand = axis.at(0);
 
@@ -666,11 +667,12 @@ export function levelResources(
     let guard = 0;
     let horizonExhausted = false;
     while (guard++ < HARD_SCAN_CAP) {
-      const { days: occ, byRes } = demandAt(task, cand);
+      const { days: occ, byRes, placed: placement } = demandAt(task, cand);
+      if (placement?.capped) break;
       if (!calendarFeasibleSeen && calendarOk(byRes, occ)) calendarFeasibleSeen = true;
       if (occ.length > 0 && fits(byRes, occ)) return { start: cand, skipped: k, unresolved: [] };
       const next = axis.at(k + 1);
-      if (limit && next > limit) break;
+      if ((bounded && next <= cand) || (limit && next > limit)) break;
       if (guard >= scanLimit && !(horizonDate && next <= horizonDate)) { horizonExhausted = true; break; }
       cand = next;
       k++;
@@ -809,7 +811,9 @@ export function levelResources(
     for (let scan = 0; scan < HARD_SCAN_CAP; scan++) {
       const candidate = computeDemand({ ...task, splitGaps: gaps.length > 0 ? gaps : undefined }, start);
       const placedCandidate = candidate.placed;
-      if (!placedCandidate || candidate.days.length === 0) return { gaps: null, skipped, horizonExhausted: false };
+      if (!placedCandidate || placedCandidate.capped || candidate.days.length === 0) {
+        return { gaps: null, skipped, horizonExhausted: false };
+      }
       const byPool = demandByPool(candidate.byRes);
       const index = candidate.days.findIndex((iso, i) => !dayFits(candidate.byRes, byPool, i, iso));
       if (index < 0) {
