@@ -1,3 +1,4 @@
+import { installTestRecoverySession } from './fakeRecoveryIndexedDb';
 import {
   clearRecovery, fullRecoverySave, holdRecoveryForLater, loadRecovery, saveRecovery,
   recoveryStorageUnavailable, RecoveryStorageUnavailableError,
@@ -15,6 +16,7 @@ const eq = (label: string, got: unknown, want: unknown) => {
 const g = globalThis as unknown as Record<string, unknown>;
 g.window = g.window ?? {};
 eq('V0 voorwaarde: indexedDB ontbreekt', typeof (globalThis as { indexedDB?: unknown }).indexedDB, 'undefined');
+installTestRecoverySession();
 const infoLines: unknown[][] = [];
 const originalInfo = console.info;
 console.info = (...args: unknown[]) => { infoLines.push(args); };
