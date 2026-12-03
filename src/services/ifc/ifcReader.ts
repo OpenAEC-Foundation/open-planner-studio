@@ -2710,7 +2710,7 @@ function inferTaskAssignmentSlots(groups: readonly TaskResourceAssignments[], co
 }
 
 
-function preCompactionTaskSlots(
+function taskSlotsBeforeRemovedCosts(
   resources: ReadonlyMap<string, TaskResourceAssignments>, count: number, taskMeta: TaskAssignmentMeta | undefined,
   costResourceGuids: ReadonlySet<string>,
 ): string[] | undefined {
@@ -2726,29 +2726,33 @@ function preCompactionTaskSlots(
   if (removed.size === 0) return undefined;
   const previousCount = count + removed.size;
   if ([...removed].some(index => index >= previousCount)) return undefined;
-  const previousSlots = Array.from({ length: previousCount }, (_, index) => index)
+  return Array.from({ length: previousCount }, (_, index) => index)
     .filter(index => !removed.has(index)).map(String);
+}
 
+function windowsUseFormerTaskSlots(
+  resources: ReadonlyMap<string, TaskResourceAssignments>, previousSlots: readonly string[],
+): boolean {
   const assigned = new Set<number>();
   let staleIndex = false;
   for (const { numbered, rows, windows } of resources.values()) {
-    if (numbered.length !== rows.length) return undefined;
+    if (numbered.length !== rows.length) return false;
     const current = new Set<string>();
     const original = new Set<string>();
     for (const meta of numbered) {
       const index = Number(meta.index);
-      if (!Number.isSafeInteger(index) || index >= count || assigned.has(index)) return undefined;
+      if (!Number.isSafeInteger(index) || index >= previousSlots.length || assigned.has(index)) return false;
       assigned.add(index);
       current.add(String(index));
       original.add(previousSlots[index]);
     }
     for (const [raw] of windows ?? []) {
       const index = canonicalAssignmentIndex(raw);
-      if (!original.has(index)) return undefined;
+      if (!original.has(index)) return false;
       if (!current.has(index)) staleIndex = true;
     }
   }
-  return staleIndex ? previousSlots : undefined;
+  return staleIndex;
 }
 
 function orderedAssignmentSlots(preferredSlots: readonly string[], indices: readonly string[]): (string | undefined)[] {
@@ -2766,6 +2770,44 @@ function orderedAssignmentSlots(preferredSlots: readonly string[], indices: read
     slots[next++] = index;
   }
   return slots;
+}
+
+function placeMetadataBeforeCompaction(
+  rows: readonly AssignmentPlacement[],
+  numbered: readonly NumberedAssignmentMeta[],
+  legacy: AssignmentMeta | undefined,
+  windows: readonly AssignmentWindowRecord[],
+  previousTaskSlots: readonly string[] | undefined,
+  fail: () => never,
+): string[] | undefined {
+  if (!previousTaskSlots || numbered.length === 0) return undefined;
+  const compacted = rows.map(row => String(row.place));
+  const compactedRows = new Map(compacted.map((slot, row) => [slot, row] as const));
+  const formerRows = new Map(rows.map((row, i) => [previousTaskSlots[row.place], i] as const));
+  const windowSlots = windows.map(([index]) => canonicalAssignmentIndex(index));
+  if (windowSlots.some(index => !compactedRows.has(index))) return undefined;
+
+  const queue = [...numbered].reverse();
+  const candidateRows = (indices: ReadonlyMap<string, number>) =>
+    queue.map(meta => indices.get(canonicalAssignmentIndex(meta.index)) ?? -1);
+  const former = candidateRows(formerRows);
+  const current = candidateRows(compactedRows);
+  const inOrder = (indices: readonly number[]) =>
+    indices.every((row, i) => row >= 0 && (i === 0 || indices[i - 1] < row));
+  if (!inOrder(former) || former.every((row, i) => row === current[i])) return undefined;
+
+  const provenCompaction = windowSlots.some(index => !formerRows.has(index));
+  if (inOrder(current)) {
+    const currentLeads = current.every((row, i) => row === i);
+    const formerLeads = former.every((row, i) => row === i);
+    if (provenCompaction && currentLeads) return undefined;
+    if (!provenCompaction || !formerLeads) fail();
+  } else if (!provenCompaction) {
+    fail();
+  }
+  rows.forEach(row => { row.meta = legacy; });
+  former.forEach((row, i) => { rows[row].meta = queue[i]; });
+  return compacted;
 }
 
 function partialAssignmentSlots(
@@ -2820,7 +2862,8 @@ function partialAssignmentSlots(
 function matchAssignmentWindowSlots(
   slots: readonly (string | undefined)[], windows: readonly AssignmentWindowRecord[],
 ): { matches: AssignmentWindowMatches; selected: AssignmentWindowRecord[]; unused: AssignmentWindowRecord[] } {
-  const localKey = ([raw, , propertySet]: AssignmentWindowRecord) => propertySet + ':' + canonicalAssignmentIndex(raw);
+  const localKey = ([raw, window, propertySet]: AssignmentWindowRecord) =>
+    JSON.stringify([propertySet, canonicalAssignmentIndex(raw), window]);
   const byRaw = new Map<string, AssignmentWindowRecord[]>();
   const preferred = new Map<string, AssignmentWindowRecord>();
   for (let i = windows.length - 1; i >= 0; i--) {
@@ -2912,23 +2955,28 @@ function resolveAssignmentWindows(
   legacy: AssignmentMeta | undefined,
   windows: readonly AssignmentWindowRecord[],
   resourceReference: string,
-  inferredSlots?: readonly string[],
-  previousTaskSlots?: readonly string[],
+  hints: {
+    inferred?: readonly string[];
+    previous?: readonly string[];
+    windowsUsePrevious: boolean;
+  },
 ): void {
   const fail = (): never => { throw new IfcAssignmentWindowsError(resourceReference); };
   const complete = numbered.length >= rows.length;
-  const { slots, knownOrder } = complete
+  const compacted = complete ? undefined
+    : placeMetadataBeforeCompaction(rows, numbered, legacy, windows, hints.previous, fail);
+  const { slots, knownOrder } = compacted ? { slots: compacted, knownOrder: true } : complete
     ? { knownOrder: true, slots: rows.map(row => {
       const meta = numbered.pop()!;
       row.meta = meta;
       return meta.index;
     }) }
-    : partialAssignmentSlots(rows, numbered, legacy, windows, inferredSlots, fail);
+    : partialAssignmentSlots(rows, numbered, legacy, windows, hints.inferred, fail);
 
   const anchoredSlots = slots.map((slot, i) => {
     const meta = rows[i].meta;
     if (slot === undefined || (!knownOrder && (!meta || !('index' in meta)))) return undefined;
-    return previousTaskSlots ? previousTaskSlots[Number(slot)] : slot;
+    return hints.windowsUsePrevious ? hints.previous?.[Number(slot)] : slot;
   });
   const match = matchAssignmentWindowSlots(anchoredSlots, windows);
   let matches = match.matches;
@@ -3113,12 +3161,16 @@ function extractAssignments(
     const groups = [...resources.values()];
     const inferred = groups.some(group => group.windows && group.numbered.length < group.rows.length)
       ? inferTaskAssignmentSlots(groups, count) : null;
-    const previousSlots = preCompactionTaskSlots(resources, count, metaByTask.get(taskRef), costResourceGuids);
+    const previous = taskSlotsBeforeRemovedCosts(resources, count, metaByTask.get(taskRef), costResourceGuids);
+    const windowsUsePrevious = previous !== undefined && windowsUseFormerTaskSlots(resources, previous);
     for (const [resourceGuid, group] of resources) {
       const { rows, numbered, legacy, windows } = group;
       if (windows) {
-        resolveAssignmentWindows(rows, numbered, legacy, windows, resourceGuid,
-          inferred?.group === group ? inferred.slots : undefined, previousSlots);
+        resolveAssignmentWindows(rows, numbered, legacy, windows, resourceGuid, {
+          inferred: inferred?.group === group ? inferred.slots : undefined,
+          previous,
+          windowsUsePrevious,
+        });
       }
       else for (const row of rows) row.meta = numbered.pop() ?? legacy;
     }

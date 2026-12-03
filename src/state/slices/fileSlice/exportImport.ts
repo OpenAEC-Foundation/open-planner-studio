@@ -1,5 +1,5 @@
 import { bindIfcxModel, findIfcxModel, ifcxModelSession } from '@/services/ifc/ifcxModelSession';
-import { IfcAssignmentWindowsError } from '@/services/ifc/ifcErrors';
+import { ifcAssignmentWindowsNotice } from '@/state/ifcImportNotice';
 import { writeCSV } from '@/services/csv/csvWriter';
 import { CsvDateImportError } from '@/services/csv/csvReader';
 import { flattenOrder, inferWbsAutoNumberOnOpen } from '@/utils/wbs';
@@ -203,9 +203,8 @@ export function openFailureNotices(err: unknown): NotifyInput[] {
 }
 
 export function importFailureNotice(err: unknown, detail: string): NotifyInput {
-  if (err instanceof IfcAssignmentWindowsError) {
-    return { severity: 'error', messageKey: 'notifications.ifcParseFailed', detail: err.resourceGlobalId };
-  }
+  const assignmentWindowsNotice = ifcAssignmentWindowsNotice(err);
+  if (assignmentWindowsNotice) return assignmentWindowsNotice;
   if (err instanceof CsvDateImportError) {
     return {
       severity: 'error',

@@ -521,6 +521,7 @@ const hasP6BoundarySequence = (input: ImportResult) =>
   const removeLeadingCosts = /^(#\d+=IFCRELASSIGNSTOPROCESS\([^\n]*?,\()(#\d+),(#\d+),\2,\3(\),[^\n]+)$/m;
   const repeatedWorkRefs = /^(#\d+=IFCRELASSIGNSTOPROCESS\([^\n]*?,\()(#\d+),\2(\),[^\n]+)$/m;
   const removeTwoLeadingCosts = /^(#\d+=IFCRELASSIGNSTOPROCESS\([^\n]*?,\()(#\d+),\2,(#\d+),\3(\),[^\n]+)$/m;
+  const removeOneLeadingCost = /^(#\d+=IFCRELASSIGNSTOPROCESS\([^\n]*?,\()(#\d+),(#\d+),\3(\),[^\n]+)$/m;
   const removeCostsWithBlank = /^(#\d+=IFCRELASSIGNSTOPROCESS\([^\n]*?,\()(#\d+),(#\d+),\2,\3,\3(\),[^\n]+)$/m;
   const compactFirst = /(IFCPROPERTYSINGLEVALUE\('[^']+)#1('.*,IFCTEXT\('0\.75\|BELL'\),\$\))/;
   const compactSecond = /(IFCPROPERTYSINGLEVALUE\('[^']+)#3('.*,IFCTEXT\('0\.5\|LATE_PEAK'\),\$\))/;
@@ -602,7 +603,7 @@ const hasP6BoundarySequence = (input: ImportResult) =>
     const sparse = sparseReordered(interleaved);
     const sparseWithoutCostWindow = sparseReordered(write([emptyFirst, { ...cost, costAmount: undefined }, second]));
     const oneWindow = write([emptyFirst, second]).replace(/"([^"]+)#1":(\{[^}]+\})/,
-      (_, guid: string, value: string) => '"' + guid + '#1":' + value + ',"' + guid + '#01":' + value.replace('240', '360'));
+      (_, guid: string, value: string) => '"' + guid + '#1":' + value + ',"' + guid + '#01":' + value);
     const explicitWithoutMatchingWindow = write([emptyFirst, second]).replace(/"([^"]+)#1":/, '"$1#2":');
     const reduced = write([first, cost, second]).replace(reorderRepeated, '$1$2,$2$4')
       .replace(secondInterleavedKey, '$1#1$2');
@@ -614,11 +615,26 @@ const hasP6BoundarySequence = (input: ImportResult) =>
     const repeatedWindow = splitWindowSets(pair, [[[0, 0]], [[1, 0]]]);
     const repeatedPaddedWindow = splitWindowSets(pair, [[[0, 0]], [[1, '00']]]);
     const sameSetPaddedWindow = splitWindowSets(pair, [[[0, 0], [1, '00']]]);
+    const sameSetEquivalentWindow = splitWindowSets(pair, [[[0, 0], [0, '00']]]);
     const ambiguousWindow = repeatedWindow.replace(repeatedWorkRefs, '$1$2$3');
     const ambiguousPaddedWindow = repeatedPaddedWindow.replace(repeatedWorkRefs, '$1$2$3');
     const staleMeta = write([costWithoutWindow, { ...costWithoutWindow, id: 'legacy-cost-second' }, first, second]);
     const partialRenumbering = splitWindowSets(staleMeta, [[[2, 0], [3, 1]]])
       .replace(removeTwoLeadingCosts, '$1$3,$3$4').replace(compactSecond, '$1$2');
+    const blankSecond = { ...second, workWindowStart: undefined, workWindowFinish: undefined, plannedWorkMinutes: undefined };
+    const staleMetaSparseWindows = write([costWithoutWindow, { ...costWithoutWindow, id: 'legacy-cost-second' }, first, blankSecond]);
+    const partialSparseRenumbering = splitWindowSets(staleMetaSparseWindows, [[[2, 0]]])
+      .replace(removeTwoLeadingCosts, '$1$3,$3$4').replace(compactSecond, '$1$2');
+    const overlappingMeta = write([costWithoutWindow, first, second]);
+    const overlappingRenumbering = (windows: WindowKeys) => splitWindowSets(overlappingMeta, [windows])
+      .replace(removeOneLeadingCost, '$1$3,$3$4').replace(secondInterleavedKey, '$1$2');
+    const partialOverlap = overlappingRenumbering([[1, 0], [2, 1]]);
+    const ambiguousOverlap = overlappingRenumbering([[1, 1]]);
+    assert(removeOneLeadingCost.test(overlappingMeta) && !removeOneLeadingCost.test(partialOverlap)
+      && /#1'.*,IFCTEXT\('0\.75\|BELL'\)/.test(partialOverlap) && !secondInterleavedKey.test(partialOverlap)
+      && removeTwoLeadingCosts.test(staleMetaSparseWindows) && !removeTwoLeadingCosts.test(partialSparseRenumbering)
+      && /#2'.*,IFCTEXT\('0\.75\|BELL'\)/.test(partialSparseRenumbering) && !compactSecond.test(partialSparseRenumbering),
+    '1961 ' + schema + ': testvoorwaarde: overlappende oude index en een compacte reeks met één venster');
     assert(removeTwoLeadingCosts.test(staleMeta) && !removeTwoLeadingCosts.test(partialRenumbering)
       && /#2'.*,IFCTEXT\('0\.75\|BELL'\)/.test(partialRenumbering)
       && !compactSecond.test(partialRenumbering) && repeatedPaddedWindow !== sameSetPaddedWindow,
@@ -671,6 +687,9 @@ const hasP6BoundarySequence = (input: ImportResult) =>
     for (const [label, original] of [
       ['dubbele venstersleutel zonder tweede toewijzing', ambiguousWindow],
       ['dubbele venstersleutel met voorloopnul zonder tweede toewijzing', ambiguousPaddedWindow],
+      ['twee verschillende vensters met dezelfde index in één set passen niet bij één rij', bothSpellings],
+      ['exacte voorloopnul sluit een tweede afwijkend venster voor één rij uit', bothSpellings.replace(firstKey, '$1#00$2')],
+      ['oude en nieuwe indices passen beide, maar leiden tot verschillende rijen', ambiguousOverlap],
       ['genummerde metadata past niet naast een vaste toewijzing', contradictoryMeta],
       ['genummerde toewijzingen waarvan geen enkel venster past', explicitWithoutMatchingWindow],
       ['sparse hernummering met een ongekoppelde kostenresource zonder oude taakindices', noStoredRemovedCostSlots],
@@ -707,10 +726,11 @@ const hasP6BoundarySequence = (input: ImportResult) =>
       ['een tweede eigenschappenset met dezelfde sleutel behoudt haar eigen venster',
         repeatedWindow, [first, second]],
       ['afzonderlijke eigenschappensets met een voorloopnul behouden beide vensters', repeatedPaddedWindow, [first, second]],
-      ['twee schrijfwijzen binnen dezelfde eigenschappenset houden één gekoppeld venster', sameSetPaddedWindow, [first, {
-        ...second, workWindowStart: undefined, workWindowFinish: undefined, plannedWorkMinutes: undefined,
-      }]],
+      ['verschillende vensters met dezelfde index blijven bewaard binnen één eigenschappenset', sameSetPaddedWindow, [first, second]],
+      ['gelijke vensters met dezelfde index binnen één eigenschappenset zijn alias', sameSetEquivalentWindow, [first, blankSecond]],
       ['gedeeltelijk hernummerde sleutels behouden tempo en curve naast compacte vensters', partialRenumbering, [first, second]],
+      ['oude metadata wint van een toevallig passende compacte sleutel voor een andere rij', partialOverlap, [first, second]],
+      ['oude metadata blijft behouden naast één compact venster en een lege rij', partialSparseRenumbering, [first, blankSecond]],
       ['herordende herhaalde resource houdt de volgorde van de twee resterende vensters',
         orderedSparse, [withoutMeta(first), withoutMeta(second), third]],
       ['herordende herhaalde resource behoudt het venster vóór een genummerd anker',
@@ -721,9 +741,6 @@ const hasP6BoundarySequence = (input: ImportResult) =>
       ['eerste van twee kale meta', pair.replace(firstKey, '$1$2'), [first, second]],
       ['genummerde meta met voorloopnul', paddedAssignment, [first]],
       ['venster met voorloopnul', single.replace(firstWindow, '"$1#00":$2'), [first]],
-      ['exacte sleutel tussen twee schrijfwijzen', bothSpellings.replace(firstKey, '$1#00$2'),
-        [{ ...first, plannedWorkMinutes: 360 }]],
-      ['canonieke sleutel tussen twee schrijfwijzen', bothSpellings, [first]],
     ] as const;
     assert(reordered !== single && paddedAssignment !== single && bothSpellings !== single,
       `1961 ${schema}: relatie en beide sleutelvelden zijn aanpasbaar in de IFC-fixture`);

@@ -22,13 +22,15 @@ genummerde toewijzing nog tempo en curve leveren zonder dat haar oude index de g
 De lezer reserveert de passende toewijzingen, plaatst overgebleven genummerde records in hun wachtrijvolgorde
 en gebruikt de kale sleutel pas voor de resterende rijen. Een onverenigbare volgorde weigert de invoer.
 
-Na hernummering kunnen ongebruikte genummerde kostenrecords van dezelfde taak de oude posities bewijzen. De huidige
-nummers moeten alle rijen van de taak precies één keer dekken. Alle vensters moeten op de herleide oude posities van hun
-eigen resource passen, en minstens één venster moet buiten de passende huidige posities vallen. Alleen dan geldt de
-herleide indeling voor alle resources van de taak. Een losse kostenresource in de projectbibliotheek is geen bewijs.
+Na hernummering kunnen ongebruikte genummerde kostenrecords van dezelfde taak de oude posities bewijzen. Zijn alle
+toewijzingsnummers compact en passen alle vensters bij hun oorspronkelijke resourcepositie, dan kan de lezer de oude
+vensterposities herkennen. Andersom kunnen compacte vensters samengaan met oude toewijzingsnummers. De lezer gebruikt
+dan de bewezen oude posities en de volgorde van genummerde en kale metadata om het tempo en de curve te behouden.
+Botsende plaatsingen geven een leesfout. Een losse kostenresource in de projectbibliotheek is geen bewijs.
 
-Voor vensters gaat een exacte sleutel voor op een numerieke overeenkomst zonder voorloopnullen. Twee spellingen van
-een al gebruikt nummer binnen dezelfde eigenschappenset leveren geen extra venster op. Blijven precies één rij en
+Voor vensters gaat een exacte sleutel voor op een numerieke overeenkomst zonder voorloopnullen. Binnen dezelfde
+eigenschappenset zijn twee spellingen van een index alleen uitwisselbaar als het venster en de werkgegevens gelijk
+zijn. Verschillende gegevens blijven afzonderlijke records. Blijven precies één rij en
 één venster voor dezelfde resource over, dan krijgt die rij het venster als het in de volgorde van de al gekoppelde
 indices past. Bij meerdere overgebleven rijen worden alleen rijen zonder genummerde toewijzing aangevuld, in
 volgorde tussen de vaste koppelingen.
