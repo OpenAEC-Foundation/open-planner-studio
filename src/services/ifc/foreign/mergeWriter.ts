@@ -491,12 +491,18 @@ function stableSourceClock(input: WriteIFCInput): boolean {
   return !!input.project.startDate && (input.baselines ?? []).every(baseline => !!baseline.createdAt);
 }
 
-export async function prepareMergeBaseline(source: IfcSource, verified: VerifiedOpenMergeIndex): Promise<MergeBaseline> {
+interface VerifiedMergeBaseline {
+  readonly verified: VerifiedOpenMergeIndex;
+  readonly projectCalendarId?: string;
+}
+
+export async function prepareMergeBaseline(source: IfcSource, verified: VerifiedOpenMergeIndex,
+  projectCalendarId?: string): Promise<MergeBaseline> {
   if (!source.foreign || !source.opened || source.sha256 !== verified.sha256 || source.schemaName !== verified.schemaName
     || await precomputeSha256(source.bytes) !== verified.sha256) {
     throw new Error('Mergevoorbereiding: bron, openingsindex en geopende planning horen niet bij elkaar.');
   }
-  return prepareIfcWrite(source.opened, source, undefined, undefined, { verified });
+  return prepareIfcWrite(source.opened, source, undefined, undefined, { verified, projectCalendarId });
 }
 
 export async function writeIfcMerge(input: WriteIFCInput, source: IfcSource, probe?: OpenMergePlanning): Promise<Uint8Array> {
@@ -509,9 +515,9 @@ export async function writeIfcMerge(input: WriteIFCInput, source: IfcSource, pro
 export function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, probe?: OpenMergePlanning,
   observe?: (restored: OwnOutputCheck) => void, options?: ObserveMergeBaseline | MergeWriteOptions): Promise<PreparedIfcWrite>;
 export function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, probe: undefined,
-  observe: undefined, baseline: { readonly verified: VerifiedOpenMergeIndex }): Promise<MergeBaseline>;
+  observe: undefined, baseline: VerifiedMergeBaseline): Promise<MergeBaseline>;
 export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, probe?: OpenMergePlanning,
-  observe?: (restored: OwnOutputCheck) => void, options?: ObserveMergeBaseline | MergeWriteOptions | { readonly verified: VerifiedOpenMergeIndex }):
+  observe?: (restored: OwnOutputCheck) => void, options?: ObserveMergeBaseline | MergeWriteOptions | VerifiedMergeBaseline):
   Promise<PreparedIfcWrite | MergeBaseline> {
   input = freeze(structuredClone(input), true);
   if (!source.foreign) {
@@ -564,8 +570,9 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   const firstModelPlan = !!(rename && !rename.prepareRenameBaseline && source.buildingModel && opened?.tasks.length === 0 && cls.counts.P === 0);
   const cacheable = sourceScan && !probe && opened && stableSourceClock(opened) && !opened.xerSourceArchive
     && !source.detached && !source.sourceSlots?.size && !source.unusedKeys?.length;
+  const projectCalendarId = baseline && 'verified' in baseline ? baseline.projectCalendarId ?? input.calendar.id : input.calendar.id;
   const previous = cacheable ? preparedGuardedSources.get(index) : undefined;
-  const preparedSource = previous?.sha256 === source.sha256 && previous.calendarId === input.calendar.id
+  const preparedSource = previous?.sha256 === source.sha256 && previous.calendarId === projectCalendarId
     && sameWriteValue(previous.stepIds, source.stepIds) && sameWriteValue(previous.opened, opened) ? previous : undefined;
 
   // ── 1. Wat de bron zelf al uitsluit ──
@@ -590,7 +597,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       }
     });
   }
-  const ids = preparedSource?.ids ?? mergeIdPlan(index, cls, source.stepIds, input.calendar.id, source.bytes);
+  const ids = preparedSource?.ids ?? mergeIdPlan(index, cls, source.stepIds, projectCalendarId, source.bytes);
   const { keep, bySource, reserved, baselineHeads, projects } = ids;
   const plan: WriterMergeIds = preparedSource?.plan ?? {
     ...ids.plan, unusedAssignmentKeys: unusedKeysForWriter(source, index),
@@ -1177,7 +1184,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       lines: built0.lines, writerLines: built0.writerLines, raw: built0.raw, owner: built0.owner, idMap: built0.idMap,
       literalCalendarIds: built0.literalCalendarIds, sourceDayLagIds: built0.sourceDayLagIds, chosen: built0.chosen,
     };
-    preparedGuardedSources.set(index, { sha256: source.sha256, opened, stepIds: source.stepIds, calendarId: input.calendar.id,
+    preparedGuardedSources.set(index, { sha256: source.sha256, opened, stepIds: source.stepIds, calendarId: projectCalendarId,
       ids, plan, scan, pristine, projection, groups, loss: lossSource });
   }
   const { edits, output: checkedLines } = lossCheck(lossInput, f => caseAt(f.kind, f.chunk, f.detail, f.diff), lossSource);
