@@ -429,7 +429,7 @@ export function DataGridHeader({
             dir={textDirection}
             aria-colindex={columnIndex + 1}
             aria-sort={column.sort ? (column.sort.level === 1 ? (column.sort.dir === 'asc' ? 'ascending' : 'descending') : undefined) : sortable(column) ? 'none' : undefined}
-            title={sortable(column) ? labels.sortColumn(column.label) : undefined}
+            title={[column.headerTooltip, sortable(column) ? labels.sortColumn(column.label) : undefined].filter(Boolean).join('\n') || undefined}
             data-grid-sortable={sortable(column) ? 'true' : undefined}
             data-grid-sorted={column.sort ? 'true' : undefined}
             data-grid-pinned={column.pinned ? 'true' : undefined}
@@ -485,11 +485,11 @@ export function DataGridHeader({
               );
             }}
           >
-            <span className="task-grid-column-label" title={column.headerTooltip}>{column.label}</span>
+            <span className="task-grid-column-label">{column.label}</span>
             {column.sort && (
               <span className="task-grid-column-sort" aria-hidden="true" data-grid-sort-dir={column.sort.dir}>
                 {column.sort.dir === 'asc' ? '\u25B2' : '\u25BC'}
-                {column.sort.levels > 1 ? column.sort.level : null}
+                {column.sort.levels > 1 && <span className="task-grid-column-sort-rank">{column.sort.level}</span>}
               </span>
             )}
             {column.sort && column.sort.levels > 1 && (

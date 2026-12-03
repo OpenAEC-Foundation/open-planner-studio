@@ -282,6 +282,28 @@ test('kolomkop: verplaatsen, verbreden, passend maken, vastzetten en verwijderen
   await floatLabel.click();
   await floatLabel.click();
   await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().view.sort)).toEqual([]);
+  await nameHeader.locator('.task-grid-column-label').click();
+  await floatHeader.click({ position: { x: 6, y: 10 }, modifiers: ['Shift'] });
+  await expect(floatHeader.locator('.task-grid-column-sort')).toHaveText(/2$/);
+  await expect(floatLabel).toBeVisible();
+  const rankedLabelRoom = await floatLabel.evaluate(label => {
+    const probe = label.cloneNode() as HTMLElement;
+    probe.textContent = `${label.textContent!.charAt(0)}\u2026`;
+    Object.assign(probe.style, { position: 'absolute', visibility: 'hidden', width: 'auto', overflow: 'visible' });
+    label.parentElement!.append(probe);
+    const needed = probe.getBoundingClientRect().width;
+    probe.remove();
+    return { shown: label.getBoundingClientRect().width, needed };
+  });
+  expect(rankedLabelRoom.shown).toBeGreaterThanOrEqual(rankedLabelRoom.needed);
+  await floatHeader.locator('.task-grid-column-sort').hover();
+  const rankedArrowBox = (await floatHeader.locator('.task-grid-column-sort').boundingBox())!;
+  const rankedRemoveBox = (await floatHeader.locator('.task-grid-remove-column').boundingBox())!;
+  expect(rankedArrowBox.x + rankedArrowBox.width).toBeLessThanOrEqual(rankedRemoveBox.x);
+  await nameHeader.locator('.task-grid-column-label').click();
+  await nameHeader.locator('.task-grid-column-label').click();
+  await nameHeader.locator('.task-grid-column-label').click();
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().view.sort)).toEqual([]);
 
   const nameHandle = nameHeader.locator('.task-grid-resize-handle');
   const nameHandleBox = (await nameHandle.boundingBox())!;

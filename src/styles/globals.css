@@ -117,16 +117,24 @@
 }
 
 @container task-grid-sorted-header (max-width: 2.2em) {
-  .task-grid-column-header .task-grid-column-sort {
+  .task-grid-column-header[data-grid-sorted="true"] .task-grid-column-sort {
     margin-inline-start: 0;
   }
 }
 
 .task-grid-column-sort {
   flex: none;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
   margin-inline-start: 4px;
   color: var(--theme-accent);
   letter-spacing: 0;
+  line-height: 1;
+}
+
+.task-grid-column-sort-rank {
+  font-size: var(--text-caption);
 }
 
 .task-grid-column-label,
