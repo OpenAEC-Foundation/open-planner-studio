@@ -3,7 +3,7 @@ import { isRootLine, refsOutsideText, replaceRefsOutsideText } from './lossCheck
 import { departuresOf, type PlanningChange } from './departures';
 import { ACTIVITY_CODE_ID_SUFFIX, PSET, PROP } from '../ifcPsets';
 import type { WriteIFCInput } from '../ifcWriter';
-import { isKnownRootType, type StepIndex } from './stepScanner';
+import { hasStepGlobalIdToken, isKnownRootType, type StepIndex } from './stepScanner';
 import { scanForeignStep } from './oldOwnHeader';
 import type { ForeignChange, RestoredForeignPiece } from './changeList';
 import { entityValue, losesItsPlace, placeTriggers, serializeStepValue, withoutRemovedMembers } from './stepValue';
@@ -463,7 +463,7 @@ function appendedClaimsAreDistinct(sourceBytes: Uint8Array, index: StepIndex, fi
   for (let part = first; part < tail; part++) {
     if (classes.classes[part] !== 1) return false;
     const literal = index.entityLiteralQuotes(part);
-    const guid = literal || (suffix ? /^[0-9A-Za-z_$]{22}$/.test(index.globalId(part)) : index.argCount(part) >= 5)
+    const guid = literal || (suffix ? hasStepGlobalIdToken(index, part) : index.argCount(part) >= 5)
       ? countEntity(index, part, literal ? literalDangling : undefined) : undefined;
     if (literalDangling.size) return false;
     if (guid !== undefined) {

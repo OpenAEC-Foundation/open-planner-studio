@@ -114,6 +114,7 @@ export let stepIndexDataForComparison: (index: StepIndex) => StepIndexData;
 export let stepIndexData: (index: StepIndex, offset?: (position: number) => number, unchangedBefore?: number) => StepIndexData;
 export let stepTailData: (index: StepIndex) => Pick<StepIndexData, 'start' | 'idNum'>;
 export let prepareStepTailSource: (index: StepIndex) => void;
+export let hasStepGlobalIdToken: (index: StepIndex, part: number) => boolean;
 
 type InEdges = readonly (readonly [source: number, argument: number])[];
 interface JoinedIncoming {
@@ -159,6 +160,7 @@ export class StepIndex {
   #decodedGlobalIds: Map<number, string> | undefined;
   #literalCache: Int8Array | undefined;
   #fileCoding: { hasApplication: boolean; legacyLiteral: boolean } | undefined;
+  #legacyApplication?: boolean;
   #names?: Map<number, string>;
   #applications?: Map<number, ApplicationFields>;
 
@@ -218,7 +220,17 @@ export class StepIndex {
 
   static {
     stepTailData = index => ({ start: index.#start, idNum: index.#idNum });
-    prepareStepTailSource = index => { index.#fileCodingInfo(); };
+    prepareStepTailSource = index => { index.#fileCodingInfo(); index.#hasLegacyApplication(); };
+    hasStepGlobalIdToken = (index, part) => {
+      const start = index.#firstQuotedArg(part);
+      const bytes = index.#bytes;
+      if (start < 0 || bytes[start + 23] !== CH_QUOTE) return false;
+      for (let at = start + 1; at < start + 23; at++) {
+        const c = bytes[at];
+        if (!(isStepDigit(c) || c >= 65 && c <= 90 || c >= 97 && c <= 122 || c === 95 || c === 36)) return false;
+      }
+      return true;
+    };
     stepIndexData = (index, offset, unchangedBefore = 0) => {
       const positions = (values: Int32Array) => {
         if (!offset) return values;
@@ -594,6 +606,7 @@ export class StepIndex {
     if (confirmed !== undefined) return confirmed;
     const file = this.#fileCodingInfo();
     if (!file.hasApplication) return file.legacyLiteral;
+    if (this.#prefix && !this.#hasLegacyApplication()) return false;
     if (!this.#literalCache) this.#literalCache = new Int8Array(this.count - this.#first).fill(-1);
     const cached = this.#literalCache[i - this.#first];
     if (cached >= 0) return cached === 1;
@@ -630,6 +643,15 @@ export class StepIndex {
 
   #isLiteralOwnerHistory(oh: number): boolean {
     return this.#applicationDialect(this.refAt(oh, 1)) === true;
+  }
+
+  #hasLegacyApplication(): boolean {
+    if (this.#legacyApplication !== undefined) return this.#legacyApplication;
+    if (this.#prefix && this.#prefix.#hasLegacyApplication()) return (this.#legacyApplication = true);
+    for (let i = this.#first; i < this.count; i++) {
+      if (this.#applicationDialect(i)) return (this.#legacyApplication = true);
+    }
+    return (this.#legacyApplication = false);
   }
 
   authoringDialect(i: number, fileDialect: boolean | undefined, scope?: StepChunkScope): boolean | undefined {
