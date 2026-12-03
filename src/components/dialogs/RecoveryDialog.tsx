@@ -15,29 +15,32 @@ export interface RecoveryEntry {
 
 interface RecoveryDialogProps {
   entries: RecoveryEntry[];
+  discarding: boolean;
+  discardError: string | null;
   onRestore: () => void;
   onDiscard: () => void;
   onClose: () => void;
   onHelp: () => void;
 }
 
-export function RecoveryDialog({ entries, onRestore, onDiscard, onClose, onHelp }: RecoveryDialogProps) {
+export function RecoveryDialog({ entries, discarding, discardError, onRestore, onDiscard, onClose, onHelp }: RecoveryDialogProps) {
   const { t, i18n } = useTranslation('common');
   const timeNotation = useTimeNotation();
   const unreadableOnly = entries.length === 0;
-
+  const primaryAction = unreadableOnly ? onClose : discardError === null ? onRestore : undefined;
 
   return (
     <Dialog
       onBackdropClick={onClose}
       onCancel={onClose}
-      onConfirm={unreadableOnly ? onClose : onRestore}
+      onConfirm={discarding ? undefined : primaryAction}
       panelClassName="bg-surface border border-border rounded-[14px] shadow-[var(--shadow-pop)] w-[520px] max-h-[90vh] flex flex-col overflow-hidden"
-      panelProps={{ 'data-ops-recovery-dialog': true }}
+      panelProps={{ 'data-ops-recovery-dialog': true, 'aria-busy': discarding }}
     >
         <DialogHeader
           title={t('recovery.dialogTitle')}
           onClose={onClose}
+          closeDisabled={discarding}
           help={{ articleId: RECOVERY_HELP_ARTICLE_ID, close: onHelp }}
         />
 
@@ -70,14 +73,20 @@ export function RecoveryDialog({ entries, onRestore, onDiscard, onClose, onHelp 
               </li>
             ))}
           </ul>
+          {discardError !== null && (
+            <p role="alert" className="text-danger leading-relaxed">
+              {t('recovery.discardFailed')} {discardError}
+            </p>
+          )}
         </div>
 
         <div className="flex justify-end gap-3 px-4 py-3 border-t border-border">
-          <button onClick={onDiscard} className="btn btn--sm btn--secondary">
+          <button onClick={onDiscard} disabled={discarding} className="btn btn--sm btn--secondary">
             {t(unreadableOnly ? 'recovery.deleteCopies' : 'recovery.dontRestore')}
           </button>
           <button
-            onClick={unreadableOnly ? onClose : onRestore}
+            onClick={primaryAction}
+            disabled={discarding || !primaryAction}
             className="btn btn--sm btn--primary shadow-[var(--shadow-glow)] flex items-center gap-1.5"
           >
             {!unreadableOnly && <Icon id="backup.recover" size={13} />}

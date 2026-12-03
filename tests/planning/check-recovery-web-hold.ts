@@ -6,25 +6,42 @@
 // Het tweede deel doet hetzelfde voor de desktop (Tauri), tegen een nep-`invoke` voor plugin-fs.
 //
 // Draait via run.sh (esbuild-bundel). Exit 0 = alles groen — alleen de exitcode telt.
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { ownRecoveryNames, type RecoveryManifest } from '@/services/recovery/recoveryPaths';
 import {
   clearOwnRecovery, clearRecovery, fullRecoverySave, holdRecoveryForLater, loadRecovery, saveRecovery,
   RECOVERY_MANIFEST_VERSION, RecoveryManifestError, RecoveryHoldError, recoveryPauseReason, subscribeToRecoveryPause,
+  retainRestoredRecovery,
 } from '@/services/recovery/recoveryStore';
+import { readRecoverySourceCopy } from '@/services/recovery/recoverySourceCopies';
 import { IndexedDbUpgradeBlockedError, openDb, openDbStores } from '@/utils/idb';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { createDefaultProject } from '@/state/defaults';
 import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
+import { IfcCalendarTimePrecisionError } from '@/services/ifc/ifcErrors';
+import { createAppStoreContext } from '@/state/appStoreFactory';
+import { capturePayload } from '@/state/documentContract';
+import { RecoveryDeltaTracker, type RecoverySourceDocument } from '@/services/recovery/recoveryDelta';
+import { runRecoveryTick, serializeRecoverySnapshot } from '@/services/recovery/recoverySnapshot';
 
 import { createCheckKit } from './checkKit';
 const { eq, finish } = createCheckKit();
 
 let failRecordRead = false;
-const idb = installFakeRecoveryIndexedDb({ onRead: (store, method) => {
-  if (failRecordRead && store === 'records' && method === 'getAll') throw new Error('Gesimuleerde IDB-leesfout');
-} });
+let failManifestWrite = false;
+let failSourceReference = false;
+const idb = installFakeRecoveryIndexedDb({
+  onRead: (store, method) => {
+    if (failRecordRead && store === 'records' && method === 'getAll') throw new Error('Gesimuleerde IDB-leesfout');
+  },
+  onPut: (store, value) => {
+    if (failSourceReference && store === 'references') throw new DOMException('Gesimuleerde bronverwijzingsfout', 'QuotaExceededError');
+    if (failManifestWrite && store === 'records' && value.id.endsWith('::manifest')) throw new Error('Gesimuleerde IDB-schrijffout');
+  },
+});
 const session = new Map<string, string>();
 let blockedSessionWrite: string | null = null;
 (globalThis as unknown as { sessionStorage: unknown }).sessionStorage = {
@@ -57,13 +74,16 @@ Object.defineProperty(crypto, 'getRandomValues', {
 });
 const navigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
 const claimed: string[] = [];
+const activeTestLocks = new Set<string>();
 Object.defineProperty(globalThis, 'navigator', {
   configurable: true,
   value: { locks: {
-    request: (name: string, _options: unknown, callback: (lock: object | null) => unknown) => {
+    async request(name: string, _options: unknown, callback: (lock: object | null) => unknown) {
       claimed.push(name);
-      callback(claimed.length <= 2 ? null : { name });
-      return Promise.resolve();
+      if (claimed.length <= 2 || activeTestLocks.has(name)) return callback(null);
+      activeTestLocks.add(name);
+      try { return await callback({ name }); }
+      finally { activeTestLocks.delete(name); }
     },
   } },
 });
@@ -113,6 +133,115 @@ await clearRecovery();
 eq('clearRecovery wist eigen + vastgehouden', await ids(), []);
 eq('geen records meer over', idb.store('records').size + idb.store('xer-archives').size, 0);
 
+{
+  const held = doc('1575-uitgesteld');
+  const local = doc('1575-vorige-ronde');
+  const fresh = doc('1575-nieuw');
+  await saveRecovery(fullRecoverySave(held.id, [held]));
+  await holdRecoveryForLater();
+  await saveRecovery(fullRecoverySave(local.id, [local]));
+  await retainRestoredRecovery((await loadRecovery()).docs);
+  await saveRecovery({ ...fullRecoverySave(fresh.id, [fresh]), openDocumentIds: new Set([held.id, local.id, fresh.id]) });
+  eq('1575 overgeslagen webdocumenten houden hun vorige kopie in eigen en uitgestelde generaties',
+    (await loadRecovery()).docs.map(({ id, ifc }) => [id, ifc]).sort(),
+    [held, local, fresh].map(({ id, ifc }) => [id, ifc]).sort());
+  const replacement = { ...local, ifc: 'Vervangende herstelinhoud voor het open document' };
+  await saveRecovery({ ...fullRecoverySave(fresh.id, [fresh, replacement]), openDocumentIds: new Set([local.id, fresh.id]) });
+  eq('1575 volgende volledige webcommit vervangt de bestaande en ruimt de afgehandelde generatie op',
+    (await loadRecovery()).docs.map(({ id, ifc }) => [id, ifc]).sort(),
+    [fresh, replacement].map(({ id, ifc }) => [id, ifc]).sort());
+  await clearRecovery();
+}
+
+{
+  const bytes = new Uint8Array(readFileSync(new URL('../fixtures/ifc-foreign/eigen-plus-model.ifc', import.meta.url)));
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  const model = { ...doc('1575-gedeeltelijk-model'), isDirty: false,
+    ifcSource: { sha256, byteLength: bytes.byteLength, foreign: true as const } };
+  const skipped = doc('1575-gedeeltelijk-overgeslagen');
+  const healthy = doc('1575-gedeeltelijk-gezond');
+  const copies = new Map([[model.id, { bytes, siteFileId: null, siteFileVersion: null }]]);
+  const oldSid = session.get('ops-recovery-session')!;
+  const oldManifestKey = oldSid + '::manifest';
+  const records = idb.store('records');
+  await saveRecovery({ ...fullRecoverySave(model.id, [model, skipped]), ifcSourceCopies: copies });
+  const oldManifest = { ...records.get(oldManifestKey) as object, addedAt: Date.now() - 8 * 86400_000 };
+  records.set(oldManifestKey, oldManifest);
+  const unrelated = '1575-verlopen-vreemd';
+  records.set(unrelated + '::manifest', { ...oldManifest, id: unrelated + '::manifest', sessionId: unrelated, documents: [] });
+  const loaded = await loadRecovery();
+  const accepted = loaded.docs.filter(document => document.id === model.id);
+  eq('1575 gedeeltelijk: het aanvaarde document heeft de oorspronkelijke bronkopie',
+    accepted[0]?.sourceCopyDocumentKey, oldSid + '::doc::' + model.id);
+  await retainRestoredRecovery(accepted, 'partial');
+  eq('1575 gedeeltelijk: de vorige generatie wordt vastgehouden', session.get('ops-recovery-session:held'), JSON.stringify([oldSid]));
+
+  const replacementBytes = new Uint8Array(bytes.byteLength + 1);
+  replacementBytes.set(bytes);
+  replacementBytes[bytes.byteLength] = 10;
+  const replacementSha = createHash('sha256').update(replacementBytes).digest('hex');
+  const edited = { ...model, ifc: 'Vervangende planning met gewijzigde modelbron',
+    ifcSource: { ...model.ifcSource, sha256: replacementSha, byteLength: replacementBytes.byteLength } };
+  const replacementCopies = new Map([[model.id, { bytes: replacementBytes, siteFileId: null, siteFileVersion: null }]]);
+  const replace = () => saveRecovery({ ...fullRecoverySave(healthy.id, [edited, healthy]), ifcSourceCopies: replacementCopies });
+  let backupId: string | undefined;
+  failSourceReference = true;
+  try {
+    eq('1575 gedeeltelijk: alleen de gewijzigde bronverwijzing vraagt een herpoging', [...(await replace() ?? [])], [model.id]);
+    const offered = (await loadRecovery()).docs;
+    eq('1575 gedeeltelijk: gezond werk is al opgeslagen', offered.find(document => document.id === healthy.id)?.ifc, healthy.ifc);
+    eq('1575 gedeeltelijk: de nieuwste planning heropent tijdens de schrijfweigering',
+      offered.find(document => document.id === model.id)?.ifc, edited.ifc);
+    const backup = offered.find(document => document.id !== model.id && document.ifcSource?.sha256 === sha256);
+    backupId = backup?.id;
+    eq('1575 gedeeltelijk: de vorige planning met model blijft apart beschikbaar', backup?.ifc, model.ifc);
+    eq('1575 gedeeltelijk: de losgekoppelde kopie vraagt om opslaan', backup?.isDirty, true);
+    const old = backup?.sourceCopyDocumentKey;
+    eq('1575 gedeeltelijk: de oorspronkelijke bronbytes zijn opnieuw leesbaar',
+      old && (await readRecoverySourceCopy(old, sha256))?.bytes.byteLength, bytes.byteLength);
+    await replace();
+    eq('1575 gedeeltelijk: een tweede weigering bewaart dezelfde oude kopie',
+      (await loadRecovery()).docs.filter(document => document.ifcSource?.sha256 === sha256).map(document => document.id), [backupId]);
+    eq('1575 gedeeltelijk: acht dagen oud uitstelmanifest blijft ongewijzigd', records.get(oldManifestKey), oldManifest);
+    eq('1575 gedeeltelijk: alleen de niet-vastgehouden oude generatie verloopt', records.has(unrelated + '::manifest'), false);
+  } finally { failSourceReference = false; }
+  eq('1575 gedeeltelijk: de volgende vervangende bronverwijzing slaagt', await replace(), undefined);
+  const replaced = (await loadRecovery()).docs;
+  eq('1575 gedeeltelijk: de aparte kopie verdwijnt na een geslaagde vervanging',
+    replaced.some(document => document.id === backupId), false);
+  eq('1575 gedeeltelijk: nieuwe planning wint na een geslaagde bronverwijzing',
+    replaced.find(document => document.id === model.id)?.ifc, edited.ifc);
+  const replacementKey = replaced.find(document => document.id === model.id)?.sourceCopyDocumentKey;
+  eq('1575 gedeeltelijk: de vervangende momentopname verwijst naar de gewijzigde bron',
+    replacementKey && (await readRecoverySourceCopy(replacementKey, replacementSha))?.bytes.byteLength, replacementBytes.byteLength);
+  eq('1575 gedeeltelijk: het niet aanvaarde document blijft aangeboden',
+    replaced.find(document => document.id === skipped.id)?.ifc, skipped.ifc);
+  eq('1575 gedeeltelijk: opruimen blijft mogelijk na expliciet verwerpen', await clearRecovery().then(ids), []);
+}
+
+{
+  const sid = session.get('ops-recovery-session')!;
+  const stale = doc('1575-legacy-kalender'), healthy = doc('1575-legacy-gezond');
+  const key = `${sid}::doc::${stale.id}`, manifestKey = `${sid}::manifest`;
+  const records = idb.store('records');
+  await saveRecovery(fullRecoverySave(healthy.id, [stale, healthy]));
+  records.set(key, { ...records.get(key) as object, filePath: 'oude-kalender.ifc', isDirty: false });
+  records.set(manifestKey, { id: manifestKey, kind: 'manifest', sessionId: sid, docIds: [stale.id, healthy.id],
+    activeDocumentId: healthy.id, addedAt: Date.now() });
+  await retainRestoredRecovery((await loadRecovery()).docs);
+  failManifestWrite = true;
+  try {
+    eq('1575 oude docIds blijven beschikbaar na een geweigerde vervanging',
+      await saveRecovery({ ...fullRecoverySave(healthy.id, [stale, healthy]), upserts: [] }).then(() => false, () => true), true);
+  } finally { failManifestWrite = false; }
+  const edited = { ...healthy, ifc: 'ISO-10303-21; /* gezond werk bijgewerkt */' };
+  await saveRecovery({ ...fullRecoverySave(healthy.id, [edited]), openDocumentIds: new Set([stale.id, healthy.id]) });
+  eq('1575 een overgeslagen docIds-kalender behoudt haar oude metadata naast gezond nieuw werk',
+    (await loadRecovery()).docs.map(({ id, ifc, filePath, isDirty }) => [id, ifc, filePath, isDirty]),
+    [[edited.id, edited.ifc, null, true], [stale.id, stale.ifc, 'oude-kalender.ifc', false]]);
+  await clearRecovery();
+}
+
 for (const failingKey of ['ops-recovery-session:held', 'ops-recovery-session']) {
   await saveRecovery(fullRecoverySave('A', [doc('A')]));
   const before = [...idb.store('records')];
@@ -151,7 +280,6 @@ for (const failingKey of ['ops-recovery-session:held', 'ops-recovery-session']) 
   await clearRecovery();
 }
 
-
 // ── Versiecontract (knownbug 96), echte opslaggrens met bestaande dubbels ────────────────────
 const rejectsManifest = async (label: string, action: () => Promise<unknown>) => {
   let refused = false;
@@ -176,6 +304,43 @@ const webManifest = { id: webSid + '::manifest', kind: 'manifest', sessionId: we
   version: 5, activeDocumentId: 'oud', addedAt: 1,
   documents: [{ id: 'oud', ifc: webRecord.id, filePath: 'oud.ifc', isDirty: false,
     datesAsRecorded: true, siteFileId: 'site-oud', siteFileVersion: 'basis-oud' }] };
+{
+  const records = idb.store('records');
+  const archives = idb.store('xer-archives');
+  const addedAt = Date.now() - 8 * 86400_000;
+  const seedOldGeneration = (sid: string, marker: number) => {
+    const bytes = Uint8Array.of(marker);
+    const archive = { id: createHash('sha256').update(bytes).digest('hex'), bytes, addedAt };
+    const snapshot = { ...webRecord, id: sid + '::doc::oud', sessionId: sid, ifc: doc(sid).ifc, addedAt };
+    const manifest = { ...webManifest, id: sid + '::manifest', sessionId: sid, addedAt,
+      documents: [{ ...webManifest.documents[0]!, ifc: snapshot.id, xerArchive: archive.id }] };
+    records.set(snapshot.id, structuredClone(snapshot));
+    records.set(manifest.id, structuredClone(manifest));
+    archives.set(archive.id, structuredClone(archive));
+    return { archive, snapshot, manifest };
+  };
+  const readGeneration = ({ archive, snapshot, manifest }: ReturnType<typeof seedOldGeneration>) =>
+    [archives.get(archive.id), records.get(snapshot.id), records.get(manifest.id)];
+  const heldByOtherTab = seedOldGeneration('1575-actief-vastgehouden-door-ander-tabblad', 13);
+  const abandoned = seedOldGeneration('1575-verlaten-door-ander-tabblad', 27);
+  const heldLock = 'ops-recovery-session:' + heldByOtherTab.manifest.sessionId;
+  const current = doc('1575-opgeslagen-in-huidig-tabblad');
+  await navigator.locks.request(heldLock, { mode: 'exclusive', ifAvailable: true }, async lock => {
+    if (!lock) throw new Error('Het andere tabblad moet zijn uitgestelde generatie kunnen claimen.');
+    await saveRecovery(fullRecoverySave(current.id, [current]));
+    eq('1575 verlopen generatie met actieve lock van ander tabblad behoudt archief, snapshot en manifest',
+      readGeneration(heldByOtherTab), [heldByOtherTab.archive, heldByOtherTab.snapshot, heldByOtherTab.manifest]);
+    eq('1575 verlopen generatie zonder actieve lock laat archief, snapshot en manifest opruimen',
+      readGeneration(abandoned), [undefined, undefined, undefined]);
+    eq('1575 het eigen tabblad bewaart zijn nieuwe werk en biedt andermans snapshot niet aan',
+      (await loadRecovery()).docs.map(({ id, ifc }) => [id, ifc]), [[current.id, current.ifc]]);
+  });
+  await saveRecovery(fullRecoverySave(current.id, [current]));
+  eq('1575 na het vrijgeven van de lock verloopt ook het voorheen vastgehouden archief, snapshot en manifest',
+    readGeneration(heldByOtherTab), [undefined, undefined, undefined]);
+  await clearRecovery();
+}
+
 for (const version of [1, 2, 3, 4, 5]) {
   idb.store('records').set(webRecord.id, webRecord);
   idb.store('records').set(webManifest.id, { ...webManifest, version });
@@ -662,6 +827,103 @@ const diskBytes = () => [...disk].sort(([a], [b]) => a.localeCompare(b)).map(([n
 const saveDesktopDoc = () => saveRecovery(fullRecoverySave('doc-a', [restored('ISO-10303-21; /* Nieuw werk */')]));
 const deferredIfc = writeIFC({ project: { ...createDefaultProject(), name: 'Uitgestelde planning' },
   calendar: createDefaultCalendar(), tasks: [], sequences: [], resources: [], assignments: [] });
+for (const legacy of [false, true]) {
+  const id = legacy ? 'legacy' : 'doc-a';
+  const filename = legacy ? N.legacy : N.generationIfcName(id, 'vorige-start');
+  put(filename, deferredIfc);
+  if (!legacy) put(N.manifest, JSON.stringify({ version: 5, activeDocumentId: id, ownerId: 'vorige-start',
+    documents: [{ id, ifc: filename, filePath: null, isDirty: true }],
+  }));
+  const loaded = await loadRecovery();
+  await retainRestoredRecovery(loaded.docs);
+  const before = diskBytes();
+  const nextIfc = deferredIfc.replace('Uitgestelde planning', 'Opnieuw bewaard');
+  const save = () => saveRecovery(fullRecoverySave(id, [{ ...doc(id), ifc: nextIfc }]));
+  failManifestCommit = true;
+  try {
+    eq(`1575 herstel legacy=${legacy}: eerste vervangende commit wordt geweigerd`, await save().then(() => false, () => true), true);
+    eq(`1575 herstel legacy=${legacy}: dezelfde planning na vroegtijdige herstart`, await offered(), [`${id}:${deferredIfc}`]);
+    eq(`1575 herstel legacy=${legacy}: oorspronkelijke bytes staan ongewijzigd op schijf`,
+      diskBytes().filter(([path]) => before.some(([oldPath]) => oldPath === path)), before);
+  } finally { failManifestCommit = false; }
+  await save();
+  eq(`1575 herstel legacy=${legacy}: na retry biedt de lezer de vervangende planning aan`, await offered(), [`${id}:${nextIfc}`]);
+  eq(`1575 herstel legacy=${legacy}: verouderde herstelkopie is verwijderd`, bytesOf(filename), null);
+  await clearOwnRecovery();
+  eq(`1575 herstel legacy=${legacy}: na schone afsluiting is er geen herstel meer`, await offered(), []);
+}
+
+{
+  const filename = N.generationIfcName('before-quit', 'vorige-start');
+  put(filename, deferredIfc);
+  put(N.manifest, JSON.stringify({ version: 5, activeDocumentId: 'before-quit', ownerId: 'vorige-start',
+    documents: [{ id: 'before-quit', ifc: filename, filePath: null, isDirty: true }],
+  }));
+  await retainRestoredRecovery((await loadRecovery()).docs);
+  await clearOwnRecovery();
+  eq('1575 herstel: schone afsluiting kan bevestigde kopie vóór eerste ronde opruimen', diskBytes(), []);
+}
+
+for (const resolution of ['vervangen', 'gesloten'] as const) {
+  const fixture = readFileSync(new URL('./fixtures/periode-oude-minuutfractie.ifc', import.meta.url), 'utf8')
+    .replace("IFCTIMEPERIOD('07:30.5:00','16:00:00')", "IFCTIMEPERIOD('07:30:01Z','16:00:00Z')");
+  const calendarName = N.generationIfcName('doc-a', 'vorige-start');
+  const otherName = N.generationIfcName('ander', 'vorige-start');
+  const brokenName = N.generationIfcName('doc-b', 'vorige-start');
+  put(calendarName, fixture);
+  put(otherName, deferredIfc);
+  put(brokenName, BROKEN);
+  put(N.manifest, JSON.stringify({ version: 5, activeDocumentId: 'doc-a', ownerId: 'vorige-start', documents: [
+    { id: 'doc-a', ifc: calendarName, filePath: null, isDirty: true },
+    { id: 'ander', ifc: otherName, filePath: null, isDirty: true },
+    { id: 'doc-b', ifc: brokenName, filePath: null, isDirty: true },
+  ] }));
+  const loaded = await loadRecovery();
+  const source = (id: string) => {
+    const { store } = createAppStoreContext();
+    store.getState().applyLoadedProject(readIFC(loaded.docs.find(d => d.id === id)!.ifc), { filePath: null, recompute: false });
+    return capturePayload(store.getState());
+  };
+  const calendar: RecoverySourceDocument = { ...doc('doc-a'), source: source('doc-a') };
+  const other: RecoverySourceDocument = { ...doc('ander'), source: source('ander') };
+  const tracker = new RecoveryDeltaTracker();
+  await holdRecoveryForLater([calendar.id, other.id]);
+  const before = bytesOf(N.manifest);
+  failManifestCommit = true;
+  try {
+    eq(`1575 kalender ${resolution}: eerste nieuwe ronde weigert alleen op de manifestcommit`,
+      await runRecoveryTick(tracker, calendar.id, [calendar, other]).then(() => false,
+        error => error instanceof Error && error.message.includes('mislukte manifestcommit')), true);
+  } finally { failManifestCommit = false; }
+  eq(`1575 kalender ${resolution}: de mislukte commit laat het manifest intact`, bytesOf(N.manifest), before);
+
+  const editedCalendar = readIFC(fixture).calendar;
+  editedCalendar.workTime!.byWeekday[1][0].start += 1;
+  const unwriteable = { ...calendar, source: { ...calendar.source, calendar: editedCalendar } };
+  let precisionRefusal = false;
+  try { serializeRecoverySnapshot(unwriteable.source); }
+  catch (error) { precisionRefusal = error instanceof IfcCalendarTimePrecisionError; }
+  eq(`1575 kalender ${resolution}: de echte IFC-writer weigert de bewerkte bronklok`, precisionRefusal, true);
+  eq(`1575 kalender ${resolution}: retry legt de andere planning vast`,
+    await runRecoveryTick(tracker, other.id, [unwriteable, other]), true);
+  eq(`1575 kalender ${resolution}: andere planning heeft een nieuwe herstelgeneratie`, bytesOf(otherName), null);
+  eq(`1575 kalender ${resolution}: overgeslagen geopende planning houdt haar oorspronkelijke bytes`, bytesOf(calendarName), fixture);
+  eq(`1575 kalender ${resolution}: het nieuwe manifest biedt die oorspronkelijke planning na herstart aan`,
+    (await loadRecovery()).docs.find(d => d.id === calendar.id)?.ifc, fixture);
+  await expectHeld(`1575 kalender ${resolution}`, brokenName);
+
+  const next = { ...calendar, source: { ...calendar.source, project: { ...calendar.source.project, name: 'Nieuwe herstelplanning' } } };
+  const editedOther = { ...other, source: { ...other.source, project: { ...other.source.project, name: 'Andere bewerkte planning' } } };
+  eq(`1575 kalender ${resolution}: de volgende volledige ronde wordt vastgelegd`,
+    await runRecoveryTick(tracker, other.id, resolution === 'vervangen' ? [next, other] : [editedOther]), true);
+  eq(`1575 kalender ${resolution}: de oude kopie verdwijnt na de vastgelegde oplossing`, bytesOf(calendarName), null);
+  const after = (await loadRecovery()).docs.find(d => d.id === calendar.id);
+  eq(`1575 kalender ${resolution}: de volgende start biedt alleen de geldige versie aan`,
+    after && readIFC(after.ifc).project.name, resolution === 'vervangen' ? 'Nieuwe herstelplanning' : undefined);
+  await expectHeld(`1575 kalender ${resolution} afgerond`, brokenName);
+  await clearRecovery();
+}
+
 for (const stage of ['vreemd manifest', 'overgenomen manifest', 'schone afsluiting'] as const) {
   const deferred = N.generationIfcName('deferred', 'oud');
   put(deferred, deferredIfc);
@@ -772,6 +1034,55 @@ for (const [label, retry] of [['herstelronde', saveDesktopDoc], ['schone afsluit
   }
   await retry();
   eq(`1995 archief ${label}: eerdere geweigerde blob alsnog gewist`, bytesOf(archive), null);
+  await clearRecovery();
+}
+
+for (const label of ['herstelronde', 'schone afsluiting', 'opnieuw verwezen'] as const) {
+  const sha = 'd'.repeat(64);
+  const archive = N.archiveName(sha);
+  put(archive, 'Hergebruikt bronarchief');
+  const saveWithArchive = () => saveRecovery(fullRecoverySave('doc-a',
+    [{ ...restored('Planning met XER-bron'), xerArchive: sha }],
+    new Map([[sha, () => { throw new Error('Bestaand archief moet worden hergebruikt'); }]])));
+  await saveWithArchive();
+  failDirectoryScan = true;
+  try { await saveDesktopDoc(); } finally { failDirectoryScan = false; }
+  eq(`1575 archief ${label}: scan mislukt na vervallen verwijzing`, bytesOf(archive), 'Hergebruikt bronarchief');
+  if (label === 'opnieuw verwezen') {
+    await saveWithArchive();
+    eq('1575 archief: een nieuwe verwijzing beschermt de hergebruikte blob', bytesOf(archive), 'Hergebruikt bronarchief');
+  }
+  await (label === 'schone afsluiting' ? clearOwnRecovery() : saveDesktopDoc());
+  eq(`1575 archief ${label}: volgende scan ruimt de blob op zodra die vrij is`, bytesOf(archive), null);
+  await clearRecovery();
+}
+
+for (const shared of [false, true]) {
+  const sha = 'e'.repeat(64);
+  const archive = N.archiveName(sha);
+  const original = N.generationIfcName('doc-a', 'xer-vorige-start');
+  const deferred = N.generationIfcName('doc-b', 'xer-vorige-start');
+  put(archive, 'Hergebruikte XER-bron');
+  put(original, deferredIfc);
+  if (shared) put(deferred, BROKEN);
+  put(N.manifest, JSON.stringify({ version: 5, activeDocumentId: 'doc-a', ownerId: 'vorige-start', documents: [
+    { id: 'doc-a', ifc: original, filePath: null, isDirty: true, xerArchive: sha },
+    ...(shared ? [{ id: 'doc-b', ifc: deferred, filePath: null, isDirty: true, xerArchive: sha }] : []),
+  ] }));
+  const loaded = await loadRecovery();
+  eq(`1575 XER bij afsluiten gedeeld=${shared}: herstel leest de bestaande blob`, dec.decode(loaded.archives.get(sha)), 'Hergebruikte XER-bron');
+  if (shared) await holdRecoveryForLater(['doc-a']); else await retainRestoredRecovery(loaded.docs);
+  const replacement = deferredIfc.replace('Uitgestelde planning', 'Herstelde XER-planning');
+  await saveRecovery(fullRecoverySave('doc-a', [{ ...restored(replacement), xerArchive: sha }],
+    new Map([[sha, () => { throw new Error('Bestaand archief moet worden hergebruikt'); }]])));
+  eq(`1575 XER bij afsluiten gedeeld=${shared}: de vervangen snapshot is weg`, bytesOf(original), null);
+  eq(`1575 XER bij afsluiten gedeeld=${shared}: de nieuwe manifestregel verwijst naar de hergebruikte blob`,
+    (await loadRecovery()).docs.find(d => d.id === 'doc-a')?.xerArchive, sha);
+  await clearOwnRecovery();
+  eq(`1575 XER bij afsluiten gedeeld=${shared}: de blob blijft alleen bij een overgebleven herstelkopie`,
+    bytesOf(archive), shared ? 'Hergebruikte XER-bron' : null);
+  if (shared) await expectHeld('1575 XER bij afsluiten met gedeelde bron', deferred);
+  else eq('1575 XER bij afsluiten zonder gedeelde bron: er zijn geen achtergebleven herstelbestanden', diskBytes(), []);
   await clearRecovery();
 }
 
