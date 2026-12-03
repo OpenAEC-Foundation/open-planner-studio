@@ -16,7 +16,7 @@ import { scanSourceSlots, type SourceSlots } from './sourceSlots';
 import type { ForeignReferences } from './changeList';
 import { foreignReferences } from './foreignReferences';
 
-export const IFC_FOREIGN_SCAN_MAX_BYTES = 300 * 1024 * 1024;
+export { IFC_FOREIGN_SCAN_MAX_BYTES } from './stepScanner';
 
 /** De keuze van de lezer (§4.2 stap 1) als stukindexen in bronvolgorde. */
 interface ForeignScanSelection {
@@ -41,6 +41,8 @@ export interface ForeignScanResult {
   /** Codering per stuk (§4.9 punt 5): 1 = letterlijk. Alleen ingevuld voor wat de lezer krijgt: P, C, A en
    *  `projectContext`. */
   readonly literal: Uint8Array;
+  readonly literalQuotes: boolean;
+  readonly literalQuoteOverrides?: Int32Array;
   /** Het stuk van het `IfcProject` als dat V is en er precies één is (een model zonder planning, of een eigen bestand
    *  van vóór `87ebd4d46`), anders -1. De lezer leest het als context (§4.2, Gevolgen): naam, omschrijving en GlobalId. */
   readonly projectContext: number;
@@ -122,6 +124,7 @@ export function foreignScanFrom(index: StepIndex, cls: Classification, bytes: Ui
   const chunkStarts = new Uint32Array(n + 1);
   const chunkIds = new Int32Array(n);
   const literal = new Uint8Array(n);
+  const literalQuoteOverrides: number[] = [];
   let projects = 0;
   let project = -1;
   let firstProject = -1;
@@ -129,6 +132,7 @@ export function foreignScanFrom(index: StepIndex, cls: Classification, bytes: Ui
     chunkStarts[i] = index.start(i);
     const id = index.id(i);
     chunkIds[i] = id === '' ? -1 : Number(id);
+    if (id !== '' && index.entityLiteralQuotes(i) !== index.literalQuotes) literalQuoteOverrides.push(i);
     const c = cls.classes[i];
     if (c >= 1 && c <= 3 && index.literalText(i)) literal[i] = 1;
     if (index.isEntity(i) && index.type(i) === 'IFCPROJECT') {
@@ -152,6 +156,8 @@ export function foreignScanFrom(index: StepIndex, cls: Classification, bytes: Ui
     chunkIds,
     classes: cls.classes,
     literal,
+    literalQuotes: index.literalQuotes,
+    ...(literalQuoteOverrides.length ? { literalQuoteOverrides: Int32Array.from(literalQuoteOverrides) } : {}),
     projectContext,
     projectNotP: firstProject >= 0 && cls.classes[firstProject] !== 1,
     mixedPsetChunks,
@@ -237,13 +243,16 @@ export function readerBytes(bytes: Uint8Array, scan: ForeignScanResult): Uint8Ar
 /** De leesopties van de bytes-route uit een scan (§4.9 punt 5, §4.2 stap 1): codering per stuk en de taken van
  *  `selectPlanning`, als STEP-ids. */
 export function readerOptions(scan: ForeignScanResult): {
-  literalStepIds: Set<string>; planningTaskStepIds: Set<string>; projectDataInSettings: boolean;
+  literalStepIds: Set<string>; literalStepQuotes: boolean; literalStepQuoteOverrides?: Set<string>;
+  planningTaskStepIds: Set<string>; projectDataInSettings: boolean;
 } {
   const idOf = (chunk: number) => String(scan.chunkIds[chunk]);
   const literalStepIds = new Set<string>();
   for (let i = 0; i < scan.literal.length; i++) if (scan.literal[i] === 1) literalStepIds.add(idOf(i));
   return {
     literalStepIds,
+    literalStepQuotes: scan.literalQuotes,
+    ...(scan.literalQuoteOverrides ? { literalStepQuoteOverrides: new Set(Array.from(scan.literalQuoteOverrides, idOf)) } : {}),
     planningTaskStepIds: new Set(Array.from(scan.selection.tasks, idOf)),
     projectDataInSettings: scan.projectNotP,
   };
@@ -257,6 +266,7 @@ export function foreignScanTransferables(outcome: ForeignScanOutcome): ArrayBuff
   const arrays = [
     outcome.chunkStarts, outcome.chunkIds, outcome.classes, outcome.literal, outcome.foreignMembers, outcome.mixedPsetChunks,
     s.tasks, s.resources, s.calendars, s.sequences,
+    ...(outcome.literalQuoteOverrides ? [outcome.literalQuoteOverrides] : []),
     ...(r ? [r.stepIds, r.groupStart, r.groupSize, r.targetStart, r.targets] : []),
   ];
   if (IFC_MERGE_COMPARISON) {
