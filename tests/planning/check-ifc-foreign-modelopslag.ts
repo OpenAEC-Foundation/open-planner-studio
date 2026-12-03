@@ -180,6 +180,7 @@ const bytes = new TextEncoder().encode(prefix + rows.join('\r\n') + '\r\n' + mod
     const ref = scan.inStart(part) + offset;
     return [scan.inArg(ref), scan.inSource(ref)];
   });
+  const comparedIndices: readonly StepIndex[] = [appended, flattened, emittedTail.index];
   for (let part = 0; part < placed.count; part++) {
     assert.equal(placed.id(part), index.id(part));
     assert.equal(placed.type(part), index.type(part));
@@ -187,7 +188,7 @@ const bytes = new TextEncoder().encode(prefix + rows.join('\r\n') + '\r\n' + mod
     assert.equal(placed.end(part), index.end(part));
     assert.deepEqual(placed.argTokens(part), index.argTokens(part));
     assert.deepEqual(appended.argTokens(part), index.argTokens(part));
-    for (const tailIndex of [appended, flattened, emittedTail.index]) {
+    for (const tailIndex of comparedIndices) {
       assert.deepEqual([tailIndex.start(part), tailIndex.end(part), tailIndex.id(part), tailIndex.type(part)],
         [index.start(part), index.end(part), index.id(part), index.type(part)]);
       assert.deepEqual(outgoing(tailIndex, part), outgoing(index, part));
