@@ -114,6 +114,14 @@
       "kind": "howto"
     },
     {
+      "id": "howto-handmatig-plannen",
+      "title": {
+        "nl": "Een taak handmatig plannen",
+        "en": "Manually scheduling a task"
+      },
+      "kind": "howto"
+    },
+    {
       "id": "howto-kalender-maken-en-toewijzen",
       "title": {
         "nl": "Een kalender maken en toewijzen",

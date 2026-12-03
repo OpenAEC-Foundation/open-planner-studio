@@ -22,6 +22,9 @@ verversen van een kopie die `behind` is, staat in `src/state/documentActivation.
 - `diffKey` behandelt een lijst als multiset: elk element wordt `JSON.stringify` en die teksten worden gesorteerd,
   dus de volgorde van de elementen telt niet, de volgorde van de sleutels binnen een element wel. Een andere waarde
   gaat ongewijzigd door `JSON.stringify`. `hashFields` is de JSON van de `diffKey`s in de volgorde van de veldlijst.
+  Bij datumgebonden werktijden krijgen de velden van de regel en de tijdvakken eerst een vaste sleutelvolgorde
+  voor vergelijking en synchronisatiestempel. Weekdagen tellen in die vergelijking één keer en in vaste volgorde.
+  De gegevens en hun IFC-klokbindingen houden hun oorspronkelijke volgorde.
   Toetsen: de multisetgevallen bij `computeCalendarHash` in `tests/library/check-library-ops.ts` en A4 in
   `tests/library/check-ifc-hostile.ts`.
 - `resolveUniqueCompanyName` (gebruikt door `importPoolAsNewCompany` en voor de voorvertoning in `PoolImportDialog`)
