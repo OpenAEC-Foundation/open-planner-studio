@@ -1286,6 +1286,42 @@ function planAndCommitPaste(
         outcome(combined), [720, [[2, 1440], [3, 2160]]]);
     }
   }
+
+  const progressName = 'Voortgang na geplakt restwerk';
+  const progressId = makeTask();
+  S().updateTask(progressId, { name: progressName });
+  useAppStore.setState(s => {
+    const target = s.tasks.find(item => item.id === progressId)!;
+    target.status = 'STARTED';
+    Object.assign(target.time, {
+      durationUnit: 'days', scheduleDuration: 10, completion: 0.25, remainingTime: 7.5,
+      actualStart: '2026-03-02T07:00',
+    });
+  });
+  const workPair = (assignment: { actualWorkMinutes?: number; remainingWorkMinutes?: number } | undefined) =>
+    [assignment?.actualWorkMinutes, assignment?.remainingWorkMinutes];
+  eq('Voor het plakken heeft de gestarte taak afgeleid werk voor beide resources',
+    assignmentsOf(progressId).map(workPair), [[undefined, undefined], [undefined, undefined]]);
+  eq('Alleen Alpha krijgt expliciet geplakt restwerk', paste(progressId, [remaining], 'Alpha: 44').ok, true);
+  eq('Beta behoudt het volledige werkpaar naast Alpha',
+    assignmentsOf(progressId).map(workPair), [[1200, 2640], [1200, 3600]]);
+
+  S().openAsDocument(readIFC(writeIFC(buildWriteIFCInput(S(), 'planOnly'))), { name: 'resterend-werk.ifc', ref: null });
+  const resumed = S().tasks.find(item => item.name === progressName)!;
+  const betaId = S().resources.find(resource => resource.name === 'Beta')!.id;
+  eq('Na heropenen heeft Beta nog het volledige werkpaar',
+    workPair(assignmentsOf(resumed.id).find(assignment => assignment.resourceId === betaId)), [1200, 3600]);
+  S().setTaskProgress(resumed.id, 1);
+  eq('Voltooien boekt al het werk van Beta als werkelijk werk',
+    workPair(assignmentsOf(resumed.id).find(assignment => assignment.resourceId === betaId)), [4800, 0]);
+
+  const finished = readIFC(writeIFC(buildWriteIFCInput(S(), 'planOnly')));
+  const finishedTask = finished.tasks.find(item => item.name === progressName)!;
+  const finishedBeta = finished.resources.find(resource => resource.name === 'Beta')!.id;
+  eq('Het voltooide werk van Beta overleeft een tweede IFC-rondgang', [
+    finishedTask.time.completion,
+    workPair(finished.assignments.find(assignment => assignment.taskId === finishedTask.id && assignment.resourceId === finishedBeta)),
+  ], [1, [4800, 0]]);
 }
 
 if (diffs.length > 0) {

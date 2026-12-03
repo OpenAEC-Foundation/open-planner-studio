@@ -109,7 +109,7 @@ export function applyTriangleResult(
   before: TriangleState,
   after: TriangleState,
   ctx: WorkRuleContext,
-  opts?: { skipDuration?: boolean; keepDerivedWork?: boolean; actualWork?: ReadonlyMap<string, number> },
+  opts?: { skipDuration?: boolean; actualWork?: ReadonlyMap<string, number> },
 ): TriangleWriteBack {
   const changed: string[] = [];
   const started = (task.time.completion ?? 0) > 0 || !!task.time.actualStart;
@@ -121,7 +121,7 @@ export function applyTriangleResult(
     const actual = opts?.actualWork?.get(a.id) ?? (newcomer ? 0 : undefined);
     const actualChanged = a.actualWorkMinutes === undefined && actual !== undefined;
     const work = next.remainingWorkMinutes
-      ?? (!opts?.keepDerivedWork && next.drivesDuration && (a.actualWorkMinutes !== undefined || actual !== undefined)
+      ?? (next.drivesDuration && (a.actualWorkMinutes !== undefined || actual !== undefined)
         ? after.remainingMinutes * next.unitsPerDay : undefined);
     const workChanged = (a.remainingWorkMinutes === undefined) !== (work === undefined)
       || (work !== undefined && a.remainingWorkMinutes !== undefined
@@ -377,7 +377,6 @@ export function settleUnitsEdit(
 interface TrianglePlan {
   captured: CapturedTriangle;
   after: TriangleState;
-  keepDerivedWork?: boolean;
 }
 
 export function planWorkEdit(
@@ -392,12 +391,12 @@ export function planWorkEdit(
   if (!captured) return null;
   const result = applyWorkEdit(captured.state, assignmentId, newWorkMinutes, preserveOtherWork);
   if (!result.ok) return null;
-  return { captured, after: result.state, keepDerivedWork: preserveOtherWork };
+  return { captured, after: result.state };
 }
 
 export function commitTrianglePlan(task: Task, assignments: ResourceAssignment[], plan: TrianglePlan): TriangleWriteBack {
   return applyTriangleResult(task, assignments, plan.captured.state, plan.after, plan.captured.ctx, {
-    actualWork: plan.captured.actualWork, keepDerivedWork: plan.keepDerivedWork,
+    actualWork: plan.captured.actualWork,
   });
 }
 
