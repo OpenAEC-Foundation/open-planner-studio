@@ -13,7 +13,7 @@ const reseed = installDeterminism();
 const { createAppStoreContext, buildWriteIFCInput } = await loadStore();
 const { readIfcBytesDetailed } = await import('@/services/ifc/foreign/ifcBytesRoute');
 const { MERGE_BASELINE_CLOCK, prepareIfcWrite, prepareMergeBaseline } = await import('@/services/ifc/foreign/mergeWriter');
-const { createIfcSaveWorker } = await import('@/services/ifc/saveWorker/ifcSaveWorker');
+const { createIfcComparisonSaveWorker } = await import('./ifcSaveWorkerComparison');
 const { handleIfcSaveComparisonRequest, MERGE_PREPARATION_VERSION } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
 const { writeIFC, writeIfcMergeLines } = await import('@/services/ifc/ifcWriter');
 const { generateBenchmarkProject } = await import('@/services/benchmark/generateProject');
@@ -112,7 +112,7 @@ await check('O0 houdt template-identiteiten, schrijversleutels, GlobalIds en met
 await check('een projectkalenderwissel en Undo kiezen de bijbehorende O0 uit dezelfde bronvoorbereiding', async () => {
   reseed(804);
   const doc = await open(fixture);
-  const worker = createIfcSaveWorker({ createWorker: () => new InProcessWorker() });
+  const worker = createIfcComparisonSaveWorker({ createWorker: () => new InProcessWorker() });
   try {
     assert.ok(worker.prepareMerge);
     const first = await reference(doc);
@@ -139,7 +139,7 @@ await check('een projectkalenderwissel en Undo kiezen de bijbehorende O0 uit dez
 await check('dupliceren en terugschakelen behouden beide lopende bronvoorbereidingen', async () => {
   const doc = await open(fixture);
   const workers: InProcessWorker[] = [];
-  const worker = createIfcSaveWorker({ createWorker: () => {
+  const worker = createIfcComparisonSaveWorker({ createWorker: () => {
     const port = new InProcessWorker('manual');
     workers.push(port);
     return port;
@@ -180,7 +180,7 @@ await check('openingsindex en O0 via de workers geven dezelfde regels, ids, slot
   reseed(804);
   const doc = await open(fixture);
   const workers: InProcessWorker[] = [];
-  const worker = createIfcSaveWorker({ createWorker: () => {
+  const worker = createIfcComparisonSaveWorker({ createWorker: () => {
     const port = new InProcessWorker('manual');
     workers.push(port);
     return port;
@@ -229,7 +229,7 @@ await check('een nieuwe documentgeneratie rekent opnieuw en onjuiste bron of pro
   const { response } = await handleIfcSaveComparisonRequest({ id: 1, prepare: { ...doc.request, version: 0 as 1 } });
   assert.ok('error' in response && response.error.message.includes('protocolversie'));
   let starts = 0;
-  const worker = createIfcSaveWorker({ createWorker: () => { starts++; return new InProcessWorker(); } });
+  const worker = createIfcComparisonSaveWorker({ createWorker: () => { starts++; return new InProcessWorker(); } });
   try {
     assert.ok(worker.prepareMerge);
     const first = await worker.prepareMerge(doc.request);
@@ -248,7 +248,7 @@ await check('1.000 taken: voorbereiding en volledige opslag leveren dezelfde O0'
   const end = plan.lastIndexOf('ENDSEC;');
   const wall = "#990006=IFCWALL('2O2Fr$t4X7Zf8NOew3FLOX',$,'Wand',$,$,$,$,$,$);\n";
   const doc = await open(new TextEncoder().encode(plan.slice(0, end) + wall + plan.slice(end)));
-  const worker = createIfcSaveWorker({ createWorker: () => new InProcessWorker() });
+  const worker = createIfcComparisonSaveWorker({ createWorker: () => new InProcessWorker() });
   try {
     assert.ok(worker.prepareMerge);
     const prepared = await worker.prepareMerge(doc.request);

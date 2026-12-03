@@ -56,7 +56,7 @@ import { isPinnedComplete, isZeroDurationMilestone } from '@/engine/scheduler/du
 import { taskCountsInWorkdays } from '@/engine/scheduler/conventions/durationMeasure';
 import { calendarForEngine } from '@/utils/effectiveWorkTime';
 import { isFiniteNumber } from '@/utils/guards';
-import { isManuallyScheduled } from '@/utils/manualScheduling';
+import { applyManualScheduling, isManuallyScheduled, MANUAL_SCHEDULING_REFUSAL_CODES, manualSchedulingRefusal } from '@/utils/manualScheduling';
 import {
   constraintBlockingStart,
   startConstraintAfterEdit,
@@ -156,6 +156,7 @@ function expectedRoute(columnId: string): CellEditIntent['route'] | null {
   if (columnId.startsWith('task.constraint') || columnId === 'task.deadline') return 'task-constraint';
   if (columnId === 'task.isHammock') return 'task-hammock';
   if (columnId === 'task.calendarId' || columnId.startsWith('task.time.schedule')
+    || columnId === 'task.manuallyScheduled'
     || columnId === 'task.time.start' || columnId === 'task.time.finish'
     || columnId === 'task.time.durationType' || columnId === 'task.time.durationUnit') return 'task-schedule';
   if (columnId === 'task.name' || columnId === 'task.description' || columnId === 'task.wbsCode'
@@ -197,6 +198,10 @@ const LEVELING_GAP_ROUTES: ReadonlySet<CellEditIntent['route']> = new Set([
 function reconcileGridInputFinish(before: Task, next: Task, environment: TaskEditPlanEnvironment): void {
   const calendar = environment.calendarFor?.(next.calendarId) ?? environment.effectiveCalendar;
   if (calendar) reconcileHourInputFinish(next, hourInputFinishBasis(before), calendar);
+}
+
+function isSchedulingModeEdit(edit: CellEditIntent): boolean {
+  return String(edit.columnId) === 'task.manuallyScheduled';
 }
 
 function clearScheduleGuidance(task: Task, clearFrozenWalks: boolean): boolean {
@@ -449,6 +454,13 @@ function applyScheduleEdit(
         lost = clearScheduleGuidance(task, true);
       }
     }
+  } else if (id === 'task.manuallyScheduled') {
+    if (!optionalBoolean(edit.value)) return failure('boolean', edit);
+    const manual = edit.value === true;
+    const refusal = manualSchedulingRefusal(task, manual);
+    if (refusal) return failure(MANUAL_SCHEDULING_REFUSAL_CODES[refusal], edit);
+    applyManualScheduling(task, manual);
+    return { ok: true, value: false };
   } else if (id === 'task.calendarId') {
     if (!optionalString(edit.value)) return failure('calendar', edit);
     if (edit.value !== undefined && !environment.calendarIds.has(edit.value)) {
@@ -884,12 +896,13 @@ function applyOneCellEdit(
       result = failure('hammockUnavailable', edit);
     } else {
       next.isHammock = edit.value || undefined;
+      if (edit.value) applyManualScheduling(next, false);
       result = { ok: true, value: undefined };
     }
   } else result = applyDynamicEdit(next, edit, environment);
   if (!result.ok) return result;
   if (edit.route === 'task-progress') rememberProgressBeforeRecalculation(task, next);
-  if (LEVELING_GAP_ROUTES.has(edit.route) && !sameValue(task, next)) clearLevelingGaps(next);
+  if (LEVELING_GAP_ROUTES.has(edit.route) && !isSchedulingModeEdit(edit) && !sameValue(task, next)) clearLevelingGaps(next);
   if (reconcileFinish) reconcileGridInputFinish(task, next, environment);
   const scheduleStale = edit.route === 'task-schedule'
     || edit.route === 'task-progress'

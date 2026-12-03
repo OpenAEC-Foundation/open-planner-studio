@@ -79,12 +79,16 @@ het staan; een oudere app ook. Bij de start en vóór het lezen van een lokaal p
 `readRecoveryDocument` leest pad/handle, controleert grootte en sha256, opent via de gewone bytes-route en legt daarna
 de snapshotplanning erop. Alleen geverifieerd herstel krijgt het lokale of site-doel terug; de manifestdoelen blijven leeg
 voor een vreemd document, zodat oudere lezers geen modelpad als schrijfdoel terugkrijgen. PR 9b bewaart voor site en browser zonder handle bronbytes als Uint8Array in de aparte IndexedDB-database
-`ops-ifc-sources.<recoveryBase>` v1 (`sources` per sha256, `references` per sessie/document/sha256 met de sitebasis).
+`ops-ifc-sources.<recoveryBase>` v1 (`sources` per sha256, `references` per sessie/document/sha256).
 Alleen de flag aan plus een benodigde kopie maakt die database aan; desktop en handle krijgen geen kopie.
-Eerst committen bytes en verwijzing, dan het ongewijzigde v5-manifest in `ops-recovery` v3, dan opruimen.
-Een kopiefout laat de planning doorgaan zonder bronverwijzing in het manifest, één poging en melding per document
-per sessie; een al falende herstelopslag houdt haar bestaande foutroute. De deltacache bewaart geen bronbytes.
-De sitebasis komt na gecontroleerd teruglezen uit de kopieverwijzing; een download vervangt de bron niet.
+Een siteverwijzing krijgt bovendien een sleutelafleiding uit het site-id en de basisversie. Het v5-manifest in
+`ops-recovery` v3 legt deze sleutelafleiding optioneel vast bij de IFC-bron. Zolang die commit uitblijft, blijft de
+eerder gepubliceerde siteverwijzing bruikbaar, ook bij identieke IFC-bytes. Oude manifesten lezen de bestaande sleutel
+zonder siteafleiding. Eerst committen bytes en verwijzing, dan het herstelmanifest, dan opruimen.
+Een kopiefout laat een nieuwe planning doorgaan zonder bronverwijzing, één poging en melding per document per sessie.
+Voor een herstelde bron blijft de eerdere kopie vindbaar tot de vervanger slaagt. De deltacache bewaart geen bronbytes.
+De sitebasis komt uit de kopieverwijzing nadat haar id en versie tegen de vastgelegde sleutel zijn getoetst; oudere
+verwijzingen volgen de bestaande controle op site-id. Een download vervangt de bron niet.
 Een handleleesfout probeert een bestaande kopie, zonder voor handles een kopie te maken. Opruimen verwijdert alleen
 verwijzingen van de eigen/vastgehouden generaties die geen manifest meer noemt; andere sessies en onbekende
 herstelsets blijven staan. Zonder verwijzing of manifest mag de blob weg. Document sluiten en herstelset wissen
