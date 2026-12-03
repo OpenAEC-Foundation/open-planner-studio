@@ -67,9 +67,10 @@ const staleReleaseEnd = /14:00|\bdeadline\b/i;
 export function staleReleaseDocLine(path: string, text: string): number | undefined {
   const lines = text.split(/\r?\n/);
   const allowedRepairLines = path === REPAIR_SKILL ? approvedRepairStopLines(lines) : new Set<number>();
+  const standaloneParagraph = (i: number) => !lines[i - 1]?.trim() && !lines[i + 1]?.trim();
   const index = lines.findIndex((line, i) =>
     staleReleaseDay.test(line) || (staleReleaseEnd.test(line)
-      && !safeStandalone.test(line.trim())
+      && !(standaloneParagraph(i) && safeStandalone.test(line.trim()))
       && !allowedRepairLines.has(i)));
   return index < 0 ? undefined : index + 1;
 }

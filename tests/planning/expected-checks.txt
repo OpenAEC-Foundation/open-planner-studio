@@ -153,6 +153,8 @@ check-grid-resource-load-reuse.ts matrix
 check-grid-task-paste.ts matrix
 check-grid-transaction.ts matrix
 check-guide-placement.ts matrix
+check-handmatig-plannen-tekening.ts matrix
+check-handmatig-plannen.ts matrix
 check-header-compress.ts matrix
 check-headless-core.ts matrix
 check-help-manifest.ts matrix
