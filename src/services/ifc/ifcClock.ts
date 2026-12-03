@@ -110,6 +110,7 @@ const ruleSchedule = (rule: BoundedWorkingTime) => [...ruleTiming(rule), ruleWee
 const ruleWithoutWeekdays = (rule: BoundedWorkingTime) => [rule.name, ...ruleTiming(rule)];
 const ruleNameAndBands = (rule: BoundedWorkingTime) => [rule.name, rule.recurrence, orderedRuleBands(rule)];
 const ruleNameAndDates = (rule: BoundedWorkingTime) => [rule.name, rule.recurrence, rule.startDate, rule.endDate];
+const ruleDatesAndWeekdays = (rule: BoundedWorkingTime) => [rule.recurrence, rule.startDate, rule.endDate, ruleWeekdays(rule)];
 
 function groupRules(rules: readonly BoundedWorkingTime[], pending: ReadonlySet<number>, key: (rule: BoundedWorkingTime) => unknown) {
   const groups = new Map<string, number[]>();
@@ -161,6 +162,7 @@ export function reconcileBoundedIfcClocks(cal: WorkCalendar, next: readonly Boun
     { key: ruleWithoutWeekdays, mustBeUnique: true },
     { key: ruleNameAndBands, mustBeUnique: true },
     { key: ruleNameAndDates, mustBeUnique: true },
+    { key: ruleDatesAndWeekdays, mustBeUnique: true },
   ];
   for (const { key, mustBeUnique } of matchPasses) {
     const older = groupRules(previous, pendingPrevious, key);

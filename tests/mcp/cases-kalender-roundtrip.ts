@@ -287,6 +287,7 @@ test('MCP bewaart IFC-bronklokken bij een herkenbare wijziging van de weekdagen 
     ['vrijdag toevoegen en werkblokken herordenen', { weekdays: [5, 6, 1], bands: reversedBands }],
     ['weekdagen wijzigen en verlengen', { endDate: extended, weekdays: [5, 6, 1] }],
     ['alleen de sluitingstijd wijzigen', { bands: laterClosing }, laterClosingClocks],
+    ['hernoemen en de sluitingstijd wijzigen', { name: renamed, bands: laterClosing }, laterClosingClocks],
     ['vrijdag toevoegen en de sluitingstijd wijzigen', { weekdays: [5, 6, 1], bands: laterClosing }, laterClosingClocks],
     ['alleen de openingstijd wijzigen', { bands: [shift.bands[1], { start: 490, end: 719 }] },
       [[490, '08:10:00', '11:59:00+02:00'], expected[1]]],
@@ -318,6 +319,8 @@ test('MCP bewaart IFC-bronklokken bij een herkenbare wijziging van de weekdagen 
     [{ ...shift, endDate: extended, weekdays: [1, 4, 6] }, { ...shift, endDate: extended, weekdays: [1, 5, 6] }],
     [{ ...shift, weekdays: [1, 4, 6], bands: laterClosing }, { ...shift, weekdays: [1, 5, 6], bands: laterClosing }],
     [{ ...shift, bands: [{ start: 481, end: 740 }, { start: 500, end: 719 }, shift.bands[1]] }],
+    [{ ...shift, name: renamed, bands: laterClosing },
+      { ...shift, name: 'Andere hernoemde ploeg', bands: [{ start: 481, end: 759 }, shift.bands[1]] }],
   ]) {
     const result = await dispatch('planner_update_calendar', { calendars: [{ id: original.id, boundedWorkingTimes: rules }] });
     const rejectionsForEdit = rejections(result);

@@ -3,7 +3,7 @@ import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { IfcCalendarTimePrecisionError } from '@/services/ifc/ifcErrors';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
-import { computeCalendarHash, diffKey } from '@/services/library/libraryOps';
+import { computeCalendarHash, diffCalendarVsPool, diffKey } from '@/services/library/libraryOps';
 import { writePoolIFC } from '@/services/library/libraryIfc';
 import { workDayTogglePatch } from '@/services/subdayIo';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
@@ -218,6 +218,42 @@ function importedBoundedCalendar(endDate: string, offset: string): WorkCalendar 
   let writeRefused = false;
   try { projectIfc(); } catch (error) { writeRefused = error instanceof IfcCalendarTimePrecisionError; }
   assert(writeRefused, 'Ook IFC-opslag weigert de bij het gewijzigde bereik verouderde zaterdagbinding');
+}
+
+{
+  const store = createAppStore();
+  const S = () => store.getState();
+  const cid = S().addCompany('Bouwbedrijf');
+  const { id: _sourceId, ...source } = importedBoundedCalendar('2026-06-20', '+02:00');
+  const { name, startDate, endDate, recurrence, weekdays, bands } = source.boundedWorkingTimes![0];
+  const reordered = {
+    startDate, endDate, name, recurrence, weekdays,
+    bands: bands?.map(({ start, end }) => ({ end, start })),
+  };
+  const poolCalId = S().addPoolCalendar(cid, { ...source, boundedWorkingTimes: [reordered] })!;
+  S().bindProjectToCompany(cid);
+  const calId = S().addLibraryCalendarToProject(cid, poolCalId).calendarId!;
+  const original = S().calendars.find(cal => cal.id === calId)!;
+  const saved = writeIFC(buildWriteIFCInput(S(), 'planOnly'));
+  const parsed = readIFC(saved);
+  const reopened = parsed.resourceCalendars?.find(cal => cal.libraryOrigin?.libraryItemId === poolCalId);
+  if (!reopened?.boundedWorkingTimes?.length) throw new Error('IFC-proefbron mist de gekopieerde zomerploeg');
+  assert(JSON.stringify(original.boundedWorkingTimes) !== JSON.stringify(reopened.boundedWorkingTimes),
+    'De IFC-rondgang geeft de sleutels van dezelfde datumregel en tijdvakken een andere volgorde');
+  assert(reopened.libraryOrigin?.syncedHash === computeCalendarHash(reopened),
+    'Na een IFC-rondgang blijft de stempel geldig bij een andere sleutelvolgorde');
+  assert(diffCalendarVsPool(reopened, S().pools[cid]).status === 'up-to-date',
+    'De bibliotheekvergelijking ziet dezelfde datumregel en tijdvakken als ongewijzigd');
+
+  const renamedCalendar = 'Zomerploeg hernoemd in bibliotheek';
+  S().updatePoolCalendar(cid, poolCalId, { name: renamedCalendar });
+  S().newDocument();
+  S().applyLoadedProject(parsed, { filePath: 'zomerploeg.ifc', linkedOpen: true });
+  const refreshed = S().calendars.find(cal => cal.libraryOrigin?.libraryItemId === poolCalId)!;
+  assert(refreshed.name === renamedCalendar && S().onOpenStatusForCalendar(refreshed.id) === 'in-sync',
+    'Openen ververst de datumkalender automatisch wanneer de bibliotheek haar naam heeft gewijzigd');
+  assert(refreshed.ifcTimePeriods?.some(clock => clock.binding === 'bounded:0:0' && clock.startText.endsWith('+02:00')) === true,
+    'De automatisch ververste zomerploeg behoudt de oorspronkelijke IFC-bronklok');
 }
 
 {

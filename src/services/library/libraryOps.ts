@@ -214,20 +214,31 @@ export function diffKey(value: unknown): string {
   return JSON.stringify(value);
 }
 
-function diffFields<T>(project: T, library: T, fields: (keyof T)[]): DiffField[] {
+const fieldKey = <T>(item: T, field: keyof T) => diffKey(item[field]);
+
+function calendarFieldKey(cal: WorkCalendar, field: keyof WorkCalendar): string {
+  const rules = cal.boundedWorkingTimes;
+  if (field !== 'boundedWorkingTimes' || !Array.isArray(rules)) return fieldKey(cal, field);
+  return diffKey(rules.map(({ name, startDate, endDate, recurrence, weekdays, bands }) => ({
+    name, startDate, endDate, recurrence, weekdays,
+    bands: bands?.map(({ start, end }) => ({ start, end })),
+  })));
+}
+
+function diffFields<T>(project: T, library: T, fields: (keyof T)[], keyFor = fieldKey<T>): DiffField[] {
   const out: DiffField[] = [];
   for (const f of fields) {
     const a = project[f];
     const b = library[f];
-    if (diffKey(a) !== diffKey(b)) {
+    if (keyFor(project, f) !== keyFor(library, f)) {
       out.push({ field: String(f), project: a, library: b });
     }
   }
   return out;
 }
 
-function hashFields<T>(item: T, fields: readonly (keyof T)[]): string {
-  return JSON.stringify(fields.map((f) => diffKey(item[f])));
+function hashFields<T>(item: T, fields: readonly (keyof T)[], keyFor = fieldKey<T>): string {
+  return JSON.stringify(fields.map((f) => keyFor(item, f)));
 }
 
 function hasBoundedClockLayout(cal: WorkCalendar): boolean {
@@ -309,7 +320,7 @@ function mergeCalendarClocks(project: WorkCalendar, library: WorkCalendar): Work
 
 export function computeCalendarHash(cal: WorkCalendar): string {
   if (cal.boundedWorkingTimes?.length) {
-    const fields = hashFields(cal, CALENDAR_DIFF_FIELDS);
+    const fields = hashFields(cal, CALENDAR_DIFF_FIELDS, calendarFieldKey);
     const clocks = preservedCalendarClocks(cal);
     return clocks.length > 0 ? JSON.stringify([fields, diffKey(clocks)]) : fields;
   }
@@ -321,7 +332,7 @@ function calendarMatchesStamp(projectCal: WorkCalendar, source: WorkCalendar | u
   const matches = (cal: WorkCalendar) => computeCalendarHash(cal) === syncedHash
     || (source !== undefined
       && hashFields(cal, CALENDAR_HASH_V1_FIELDS) === syncedHash
-      && CALENDAR_ADDITIONAL_DIFF_FIELDS.every((f) => diffKey(cal[f]) === diffKey(source[f])));
+      && CALENDAR_ADDITIONAL_DIFF_FIELDS.every((f) => calendarFieldKey(cal, f) === calendarFieldKey(source, f)));
   if (matches(projectCal)) return true;
   const legacy = firstBlockScalarVariant(projectCal);
   return legacy !== undefined && matches(legacy);
@@ -373,7 +384,7 @@ export function diffCalendarVsPool(projectCal: WorkCalendar, pool: CompanyPool):
 }
 
 function calendarSyncDiff(projectCal: WorkCalendar, source: WorkCalendar, synced: WorkCalendar | null): ItemDiff {
-  const fields = diffFields(projectCal, source, CALENDAR_DIFF_FIELDS);
+  const fields = diffFields(projectCal, source, CALENDAR_DIFF_FIELDS, calendarFieldKey);
   if (hasBoundedClockLayout(projectCal) || hasBoundedClockLayout(source)) {
     const project = preservedCalendarClocks(projectCal), library = preservedCalendarClocks(synced ?? source);
     if (!synced || diffKey(project) !== diffKey(library) || !calendarClockLayoutAllowsSync(projectCal)) {

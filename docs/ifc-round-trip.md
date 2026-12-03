@@ -408,7 +408,8 @@ eerste werkdag, en zette de reader die op elke werkdag. Zo staat het nu in het b
   herhaling en datumgrenzen samen de regel identificeren. Als twee seizoensregels van weekdagen
   wisselen, gaan eenduidige ongewijzigde datumgrenzen vóór een overeenkomst op weekdagen.
   Bij een eenduidig herkend tijdvak houdt een ongewijzigde openings- of sluitingstijd haar bronklok
-  als de andere grens wordt bewerkt.
+  als de andere grens wordt bewerkt. Ook bij hernoemen en bewerken van een tijdvak kan MCP de regel
+  eenduidig herkennen aan herhaling, datumgrenzen en weekdagen.
   Verwijderde regels geven hun koppelingen vrij. Een onzekere koppeling weigert de wijziging.
   De bestaande verliescontrole van IFCX weigert deze gegevens.
   Een rekenstap die door de begrenzing te weinig werktijd vindt, geeft een rekenfout
