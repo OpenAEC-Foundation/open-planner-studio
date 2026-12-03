@@ -3497,7 +3497,7 @@ function placeEquivalentAssignmentWindows(
     const positionalBounds = left && right
       ? (left.numbered || left.positioned) && (right.numbered || right.positioned)
       : (left ?? right)?.positioned === true && copyCount > 1
-        && copyCount === numberedRows.length + unnumberedRows.length;
+        && copyCount >= numberedRows.length + unnumberedRows.length;
     const bare = left?.bare ?? right?.bare;
     const bareBounds = bare !== undefined && (!left || left.numbered || left.bare === bare)
       && (!right || right.numbered || right.bare === bare) && unnumberedRows.every(row => rows[row].meta === bare);

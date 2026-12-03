@@ -69,7 +69,7 @@ genummerde koppelingen, dan kan een overgebleven kopie aan elke koppeling grenze
 genummerde rij. Concurrerende kopieën worden samen verdeeld over de rijen die per gat in aanmerking komen,
 ook over rijen zonder nummer. Twee vaste koppelingen mogen een gat begrenzen
 als elke koppeling rust op een genummerde instelling of een unieke positieovereenkomst. Aan het begin of het
-einde volstaat één unieke positieovereenkomst als meerdere kopieën samen precies alle vrije rijen daar vullen.
+einde volstaat één unieke positieovereenkomst als er genoeg gelijkwaardige kopieën zijn om alle vrije rijen daar te vullen.
 De vaste koppelingen houden hun werkgegevens. De lezer bewaart zo veel mogelijk vensters en gebruikt de voorkeurskant uit de
 bronvolgorde bij een gelijk aantal. Een gat dat meerdere rijen met en zonder nummer samen gebruikt, moet
 volledig en eenduidig gevuld kunnen worden.
