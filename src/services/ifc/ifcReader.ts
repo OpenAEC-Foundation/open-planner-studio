@@ -3156,6 +3156,7 @@ function planningTaskStepIdsFromEntities(
   entities: readonly StepEntity[], entityMap: ReadonlyMap<string, StepEntity>,
 ): { selected: Set<string>; outside: Set<string> } | undefined {
   const projectDataNames: ReadonlySet<string> = new Set([PROP.ProjectSettings.ProjectName, PROP.ProjectSettings.ProjectDescription]);
+  const settingsName = PSET.ProjectSettings, quotedSettingsName = `'${PSET.ProjectSettings}'`;
   const baseline = new Set<string>();
   const live: StepEntity[] = [];
   const tasks: string[] = [];
@@ -3163,7 +3164,7 @@ function planningTaskStepIdsFromEntities(
     if (e.type === 'IFCTASK') tasks.push(e.id);
     else if (e.type === 'IFCWORKSCHEDULE') {
       if (isBaselineWorkControl(e.args)) baseline.add(e.id); else live.push(e);
-    } else if (e.type === 'IFCPROPERTYSET' && stripQuotes(e.args[2] || '') === PSET.ProjectSettings) {
+    } else if (e.type === 'IFCPROPERTYSET' && (e.args[2] === quotedSettingsName || e.args[2] === settingsName)) {
       for (const ref of parseRefs(e.args[4] || '')) {
         const prop = entityMap.get(ref);
         if (prop?.type === 'IFCPROPERTYSINGLEVALUE' && projectDataNames.has(stripQuotes(prop.args[0] || ''))) return undefined;
