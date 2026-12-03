@@ -168,7 +168,7 @@ const hourTask = (minutes: number) => ({ durationUnit: 'hours' as const, duratio
   const shortBase = solveProject(solveInput);
   const r = levelResources(reopened.tasks, reopened.sequences, reopened.resources, reopened.assignments,
     reopened.calendar, calendars, shortBase, { constrainToFloat: false }, solveInput);
-  eq('werkzaterdagen uit IFC: vier uur kan wel naar de laatste zaterdag', r.delayMinutes[long.id], 240);
+  eq('werkzaterdagen uit IFC: vier uur kan wel naar de laatste zaterdag', r.delayMinutes?.[long.id], 240);
   eq('werkzaterdagen uit IFC: volledig passende kandidaat lost het conflict op', r.unresolved[long.id], undefined);
 }
 

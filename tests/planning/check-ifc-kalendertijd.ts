@@ -156,7 +156,7 @@ function memoryFile(initial: string) {
   } catch (error) {
     eq('Crashherstel kan de kalender met de extra werkzaterdag schrijven', String(error), 'Geen fout');
   }
-  const legacy = readIFC(input.replaceAll('+02:00', '+29:99'));
+  const legacy = readIFC(input.replace(/\+02:00/g, '+29:99'));
   try {
     writeIFC({ ...legacy, calendar: { ...legacy.calendar, boundedWorkingTimes: [saturday] } });
     eq('Een ongeldige oude offset wordt bij toevoegen van een datumregel geweigerd', false, true);
