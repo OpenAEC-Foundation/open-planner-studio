@@ -41,11 +41,11 @@ op de eindtoestand van de taak, met de andere writes van dezelfde taak erbij (`a
   `readOnlyValidationCode`.
 - Na het vastleggen meldt de transactie het aantal overgeslagen cellen (die van het klembord plus die van de
   transactie), ook als er per saldo niets veranderde, anders lijkt de plakactie niets te doen. Alleen cellen die de
-  transactie als alleen-lezen overslaat, tellen mee; een write die om een andere reden niets schrijft, geeft deze
-  melding niet. Zo valt een waarde in *Resterend werk* op een taak in kalendertijd weg zonder fout en zonder melding
-  (ADR 0445, knownbug 2485). Het is een weigering (`refusalNotice`, `notifications.pasteSkippedReadOnly`), ook als de
-  rest wel geschreven is. De detailregels (`refusedNamesLine`) noemen apart de taken waarin niets geschreven is en de
-  taken waarin een andere cel, een toewijzing of een relatie wel geschreven is. De melding heeft geen
+  transactie als alleen-lezen overslaat, tellen mee. *Resterend werk* gebruikt de schrijfbaarheid van de editor
+  op de taak en toewijzingen in de transactiekopie (ADR 0445). De melding is een weigering
+  (`refusalNotice`, `notifications.pasteSkippedReadOnly`), ook als de rest wel geschreven is. De detailregels
+  (`refusedNamesLine`) noemen apart de taken waarin niets geschreven is en de taken waarin een andere cel,
+  een toewijzing of een relatie wel geschreven is. De melding heeft geen
   samenvouwsleutel: het aantal staat in de tekst, en twee plakacties zijn twee meldingen.
 - De projectie van de taakkaart voor deze beoordeling maakt `applyCellEdits` één keer per taak en werkt daarna alleen
   het item van die taak bij; dat hoort bij de rekentijd uit ADR 0440.

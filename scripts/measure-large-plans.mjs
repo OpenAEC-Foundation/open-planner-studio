@@ -47,7 +47,7 @@ function opt(name, fallback) {
   if (v === undefined || v.startsWith('--')) { console.error(`${name} mist een waarde`); process.exit(2); }
   return v;
 }
-const KNOWN = new Set(['--sizes', '--repeats', '--out', '--dist', '--headed', '--parity', '--skip', '--step-timeout-s', '--format', '--model', '--flags', '--dataset-dir']);
+const KNOWN = new Set(['--sizes', '--repeats', '--out', '--dist', '--headed', '--parity', '--skip', '--step-timeout-s', '--format', '--model', '--flags', '--dataset-dir', '--cpu-profile']);
 for (let i = 0; i < argv.length; i++) {
   if (!argv[i].startsWith('--')) continue;
   if (!KNOWN.has(argv[i])) { console.error(`onbekend argument: ${argv[i]}`); process.exit(2); }
@@ -57,6 +57,7 @@ const SIZES = opt('--sizes', '1000,5000,10000').split(',').map(Number);
 const REPEATS = Number(opt('--repeats', '3'));
 const HEADED = argv.includes('--headed');
 const PARITY = argv.includes('--parity');
+const cpuProfile = opt('--cpu-profile', null);
 const SKIP = new Set(opt('--skip', '').split(',').filter(Boolean));
 const WHEEL_PHASE_OFFSETS = 8;
 const STEP_TIMEOUT_MS = Number(opt('--step-timeout-s', '900')) * 1000;
@@ -404,6 +405,12 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex, recordProg
       const openButton = page.locator('button.ribbon-btn').filter({ hasText: /^(Open|Openen)$/ });
       async function timedOpen(file, condition) {
         let t0;
+        const cdp = cpuProfile ? await context.newCDPSession(page) : null;
+        if (cdp) {
+          await cdp.send('Profiler.enable');
+          await cdp.send('Profiler.setSamplingInterval', { interval: 1000 });
+          await cdp.send('Profiler.start');
+        }
         const expected = { file, tasks: dataset.tasks };
         if (route) {
           await ev(name => { window.__nm.nextFile = name; window.__nm.pickedAt = null; }, file);
@@ -417,10 +424,42 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex, recordProg
           await chooser.setFiles({ name: file, mimeType: 'application/octet-stream', buffer: ifcBuffer });
         }
         const hit = await until('store', { paint: true });
+        if (cdp) {
+          const { profile } = await cdp.send('Profiler.stop');
+          writeFileSync(cpuProfile, JSON.stringify(profile));
+          await cdp.detach();
+        }
         if (!hit) throw new Error(`Geen geladen bestand met Gantt-tekening: ${file}`);
         if (route) t0 = await ev(() => window.__nm.pickedAt);
         if (t0 == null || t0 > hit.storeAt) throw new Error(`Geen geldige starttijd van de bestandskeuze: ${file}`);
-        return { ms: r1(hit.paintEnd - t0), storeMs: r1(hit.storeAt - t0), paintMs: r1(hit.paintEnd - hit.paintStart),
+        const stages = await ev(({ start, store, drawStart, drawEnd }) => {
+          const at = label => performance.getEntriesByName('ops2257-' + label, 'mark').map(e => e.startTime)
+            .find(time => time >= start && time <= store);
+          const [readStart, readEnd, parseStart, parseEnd, activationStart, scheduleStart, scheduleEnd] =
+            ['read-start', 'read-end', 'parse-start', 'parse-end', 'activation-start', 'schedule-start', 'schedule-end'].map(at);
+          const readerStart = at('reader-start'), readerEnd = at('reader-end');
+          const lexEnd = at('lex-end'), indexEnd = at('index-end');
+          const tasksStart = at('tasks-start'), tasksEnd = at('tasks-end');
+          const nestsStart = at('nests-start'), nestsEnd = at('nests-end');
+          if (!(start <= readStart && readStart <= readEnd && readEnd <= parseStart && parseStart <= parseEnd
+            && parseEnd <= activationStart && activationStart <= scheduleStart && scheduleStart <= scheduleEnd && scheduleEnd <= store)) {
+            throw new Error(JSON.stringify({ start, readStart, readEnd, parseStart, parseEnd, activationStart, scheduleStart, scheduleEnd, store }));
+          }
+          return {
+            beforeRead: readStart - start, fileRead: readEnd - readStart, afterRead: parseStart - readEnd,
+            parse: parseEnd - parseStart, beforeActivation: activationStart - parseEnd,
+            ...(readerStart !== undefined && readerEnd !== undefined ? { reader: readerEnd - readerStart,
+              beforeReader: readerStart - parseStart, afterReader: parseEnd - readerEnd,
+              lex: lexEnd - readerStart, index: indexEnd - lexEnd, tasks: tasksEnd - tasksStart, nests: nestsEnd - nestsStart } : {}),
+            activation: store - activationStart - (scheduleEnd - scheduleStart), schedule: scheduleEnd - scheduleStart,
+            beforeDraw: drawStart - store, firstDraw: drawEnd - drawStart,
+            repairRequests: performance.getEntriesByType('resource').map(e => new URL(e.name).pathname)
+              .filter(path => /ifcPlanningRepairNotice|repairSource|taskPathRepairs/.test(path)),
+            resources: performance.getEntriesByType('resource').filter(e => e.startTime >= start && e.startTime < store)
+              .map(e => ({ name: new URL(e.name).pathname, type: e.initiatorType, start: e.startTime - start, ms: e.duration })),
+          };
+        }, { start: t0, store: hit.storeAt, drawStart: hit.paintStart, drawEnd: hit.paintEnd });
+        return { stages, ms: r1(hit.paintEnd - t0), storeMs: r1(hit.storeAt - t0), paintMs: r1(hit.paintEnd - hit.paintStart),
           longestTaskMs: r1(await longest(t0, hit.paintEnd)) };
       }
       try {
