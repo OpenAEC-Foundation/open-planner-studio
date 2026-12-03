@@ -1,5 +1,6 @@
 import { whenIdle, type Idle, type IfcSaveWorker } from '@/services/ifc/saveWorker/ifcSaveWorker';
 import { hasForeignContent, type IfcSource } from '@/services/ifc/foreign/ifcSource';
+import { cacheIfcModelBlob } from '@/services/ifc/foreign/ifcAppendBytes';
 import { ifcForeignContentEnabled } from '@/utils/featureFlags';
 import type { AppState, AppStore } from './appStoreFactory';
 import { documentContentOf } from './documentSaveState';
@@ -45,6 +46,9 @@ export function giveSaveWorkerDocumentBases(
       void worker.prepareRename?.(document, source).then(() => {
         if (based.get(document) === entry) based.set(document, { ...entry, generation: worker.generation });
       });
+      if (current.fileHandle && source.buildingModel && source.opened?.tasks.length === 0 && !source.classes.includes(1)) {
+        cacheIfcModelBlob(source.bytes);
+      }
     };
     if (worker.hasOpeningScan?.(source.bytes)) prepare();
     else if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => idle(prepare));

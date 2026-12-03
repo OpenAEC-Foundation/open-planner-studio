@@ -1,5 +1,6 @@
 import { isProjectFileWriteBusy } from '@/services/fileAccess/writeCoordinator';
-import type { PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
+import { ifcSourceByteLength, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
+import { ifcWriteRange } from '@/services/ifc/foreign/ifcAppendBytes';
 import { writeRecoveryMarker } from '@/services/ifc/ifcRecoveryMarker';
 import { sameIFCSource, type IFCSaveSource } from '@/state/ifcSaveInput';
 import { flushRecoveryNow } from './recoveryFlush';
@@ -54,7 +55,7 @@ function recoveryPlanForReplacement(documentId: string, source: IFCSaveSource): 
   const layout = candidate.recoveryPlan;
   const mark = source.foreignSourceMark;
   const current = source.ifcSource;
-  if (!layout || !mark || mark.sourceMissing || !current || mark.sha256 !== current.sha256 || mark.byteLength !== current.bytes.byteLength
+  if (!layout || !mark || mark.sourceMissing || !current || mark.sha256 !== current.sha256 || mark.byteLength !== ifcSourceByteLength(current)
     || (current !== input.ifcSource && current !== candidate.source)) return undefined;
   const literal = current === candidate.source ? candidate.literalCalendarIds : input.ifcLiteralCalendarIds ?? [];
   const currentLiteral = source.ifcLiteralCalendarIds ?? [];
@@ -68,7 +69,7 @@ function recoveryPlanForReplacement(documentId: string, source: IFCSaveSource): 
     return id;
   }, seed => seed === 'recovery_foreign' ? layout.markerGuid : layout.relationGuid, layout.owner, `#${layout.project}`,
   { sha256: mark.sha256, byteLength: mark.byteLength });
-  const part = (start: number, end: number) => decode.decode(candidate.bytes.subarray(start, end));
+  const part = (start: number, end: number) => decode.decode(ifcWriteRange(candidate, start, end));
   const snapshot = layout.snapshot;
   const planning = snapshot ? part(0, snapshot.headerEnd) + snapshot.retained.map(([start, end]) => part(start, end) + candidate.source.lineEnding).join('')
     + part(snapshot.ownedStart, layout.ownedEnd) : part(0, layout.ownedEnd);

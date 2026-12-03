@@ -1,4 +1,4 @@
-import { classOf, classify, classifyAppendedPlanning, type Classification } from './classify';
+import { classOf, classify, classifyAppendedPlanning, retainedAppendProjects, type Classification } from './classify';
 import { isRootLine, refsOutsideText, replaceRefsOutsideText } from './lossCheck';
 import { departuresOf, type PlanningChange } from './departures';
 import { ACTIVITY_CODE_ID_SUFFIX, PSET, PROP } from '../ifcPsets';
@@ -7,7 +7,7 @@ import { isKnownRootType, type StepIndex } from './stepScanner';
 import { scanForeignStep } from './oldOwnHeader';
 import type { ForeignChange, RestoredForeignPiece } from './changeList';
 import { entityValue, losesItsPlace, placeTriggers, serializeStepValue, withoutRemovedMembers } from './stepValue';
-import { hasAppendPlacement } from './mergeStepLayout';
+import { hasAppendPlacement, hasSuffixPlacement } from './mergeStepLayout';
 
 export function psetOwners(index: StepIndex, pset: number): number[] {
   const owners: number[] = [];
@@ -424,7 +424,36 @@ function hasUniqueMembership(type: string): boolean {
   return type === 'IFCRELAGGREGATES' || type === 'IFCRELNESTS' || type === 'IFCRELDECLARES';
 }
 
-function appendedClaimsAreDistinct(sourceBytes: Uint8Array, index: StepIndex, first: number, classes: Classification): boolean {
+export interface RetainedAppendClaims {
+  readonly index: StepIndex;
+  readonly projects: readonly number[] | null;
+  readonly possibleGuids: ReadonlySet<string>;
+  readonly memberships: ReadonlySet<string>;
+  readonly rootGuids: ReadonlySet<string> | null;
+}
+
+function* possibleGlobalIds(bytes: Uint8Array): Generator<string> {
+  const decoder = new TextDecoder();
+  for (let at = bytes.indexOf(QUOTE); at >= 0; at = bytes.indexOf(QUOTE, at + 1)) {
+    if (bytes[at + 23] === QUOTE) yield decoder.decode(bytes.subarray(at, at + 24));
+  }
+}
+
+export function retainedAppendClaims(index: StepIndex, bytes: Uint8Array): RetainedAppendClaims {
+  const rootGuids = new Set<string>();
+  let distinct = true;
+  for (let part = 0; part < index.count; part++) {
+    if (!isKnownRootType(index.type(part))) continue;
+    const root = index.globalId(part);
+    if (!root || rootGuids.has(root)) { distinct = false; break; }
+    rootGuids.add(root);
+  }
+  return { index, projects: retainedAppendProjects(index) ?? null, possibleGuids: new Set(possibleGlobalIds(bytes)),
+    memberships: new Set(memberCounts(index).keys()), rootGuids: distinct ? rootGuids : null };
+}
+
+function appendedClaimsAreDistinct(sourceBytes: Uint8Array, index: StepIndex, first: number, classes: Classification,
+  retained?: RetainedAppendClaims): boolean {
   const tail = index.count - 1;
   if (classes.counts.P !== tail - first) return false;
   if (index.danglingRefCount) return false;
@@ -432,7 +461,8 @@ function appendedClaimsAreDistinct(sourceBytes: Uint8Array, index: StepIndex, fi
   const literalDangling = new Map<string, number>();
   for (let part = first; part < tail; part++) {
     if (classes.classes[part] !== 1) return false;
-    const guid = countEntity(index, part, index.entityLiteralQuotes(part) ? literalDangling : undefined);
+    const literal = index.entityLiteralQuotes(part);
+    const guid = literal || index.argCount(part) >= 5 ? countEntity(index, part, literal ? literalDangling : undefined) : undefined;
     if (literalDangling.size) return false;
     if (guid !== undefined) {
       if (guids.has(guid)) return false;
@@ -445,6 +475,10 @@ function appendedClaimsAreDistinct(sourceBytes: Uint8Array, index: StepIndex, fi
       if (memberships.has(key)) return false;
       memberships.add(key);
       if (member >= first) continue;
+      if (retained) {
+        if (retained.memberships.has(`${type}|${index.id(member)}`)) return false;
+        continue;
+      }
       for (let k = index.inStart(member); k < index.inEnd(member); k++) {
         const from = index.inSource(k);
         if (from >= first) break;
@@ -453,11 +487,20 @@ function appendedClaimsAreDistinct(sourceBytes: Uint8Array, index: StepIndex, fi
     }
   }
   if (guids.size === 0) return true;
-  const decoder = new TextDecoder();
-  for (let at = sourceBytes.indexOf(QUOTE); at >= 0; at = sourceBytes.indexOf(QUOTE, at + 1)) {
-    if (sourceBytes[at + 23] === QUOTE && guids.has(decoder.decode(sourceBytes.subarray(at, at + 24)))) return false;
+  if (retained) {
+    for (const guid of guids) if (retained.possibleGuids.has(guid)) return false;
+    return true;
   }
+  for (const guid of possibleGlobalIds(sourceBytes)) if (guids.has(guid)) return false;
   return true;
+}
+
+export function classifyVerifiedSuffix(index: StepIndex, source: Classification, bytes: Uint8Array,
+  retained: RetainedAppendClaims): Classification | undefined {
+  if (!retained.projects || source.counts.P || source.counts.C || source.counts.A || source.foreignMembers.length
+    || !hasSuffixPlacement(index, retained.index)) return undefined;
+  const classification = classifyAppendedPlanning(index, retained.index, source, retained.projects);
+  return appendedClaimsAreDistinct(bytes, index, retained.index.count - 1, classification, retained) ? classification : undefined;
 }
 
 export function structuralCounts(index: StepIndex): StructuralCounts {
@@ -555,14 +598,16 @@ export function differenceCounts(source: StepIndex, sourceClasses: Classificatio
 }
 
 export function validateMergeOutput(source: StepIndex, sourceClasses: Classification, sourceBytes: Uint8Array,
-  bytes: Uint8Array, options: { full?: boolean; changes?: readonly ForeignChange[]; planning?: PlanningChange; placedIndex?: StepIndex } = {}): { index: StepIndex; classification: Classification; problems: string[];
+  bytes: Uint8Array, options: { full?: boolean; changes?: readonly ForeignChange[]; planning?: PlanningChange;
+    placedIndex?: StepIndex; retained?: RetainedAppendClaims } = {}): { index: StepIndex; classification: Classification; problems: string[];
   counting: 'verschil' | 'volledig'; appendedAt?: number } {
   const index = options.placedIndex ?? scanForeignStep(bytes);
   const append = !options.full && !options.changes?.length && !sourceClasses.counts.P && !sourceClasses.counts.C && !sourceClasses.counts.A
     && !sourceClasses.foreignMembers.length && hasAppendPlacement(index, source, sourceBytes, bytes);
-  const classification = append ? classifyAppendedPlanning(index, source, sourceClasses) : classify(index);
+  const retained = options.retained?.index === source ? options.retained : undefined;
+  const classification = append ? classifyAppendedPlanning(index, source, sourceClasses, retained?.projects) : classify(index);
   const problems: string[] = [];
-  if (append && appendedClaimsAreDistinct(sourceBytes, index, source.count - 1, classification)) {
+  if (append && appendedClaimsAreDistinct(sourceBytes, index, source.count - 1, classification, retained)) {
     return { index, classification, problems, counting: 'verschil', appendedAt: source.count - 1 };
   }
   const { listed, restored, added, rewritten } = listedPieces(source, sourceClasses, sourceBytes, options.changes ?? [], problems);

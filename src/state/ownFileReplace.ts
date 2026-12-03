@@ -1,4 +1,5 @@
 import { replaceWithRecoveryPending } from '@/services/recovery/recoveryPendingSource';
+import { ifcAppendBlob } from '@/services/ifc/foreign/ifcAppendBytes';
 import {
   linkedOwnFile, replaceHelpersGone, replaceOwnFileBytes, tauriOwnFileReplaceFs,
   type OwnFileReplaceFs, type OwnFileReplaceOutcome, type RemnantEvent,
@@ -88,7 +89,7 @@ type OwnHandleReplaceResult = { code: 'replaced' } | { code: 'not-recorded' }
 export async function replaceOwnHandleWithRecovery(input: {
   documentId: string;
   ref: Extract<FileRef, { kind: 'handle' }>;
-  prepared: { bytes: Uint8Array; sha256: string };
+  prepared: Pick<PreparedIfcWrite, 'bytes' | 'sha256' | 'appended'>;
   recovery?: { input: IFCSaveSource; candidate: PreparedIfcWrite };
   source: Uint8Array;
   mayStage?: () => Promise<boolean>;
@@ -106,7 +107,9 @@ export async function replaceOwnHandleWithRecovery(input: {
         return false;
       }
       if (input.stopBeforeWrite()) return false;
-      return replaceHandleWithBytes(input.ref, input.prepared.bytes, async () => {
+      const { appended } = input.prepared;
+      const data = (appended && ifcAppendBlob(appended)) ?? input.prepared.bytes;
+      return replaceHandleWithBytes(input.ref, data, async () => {
         if (!await ready) return false;
         const content = await sourceTargetContent(input.ref, input.source);
         if (content !== 'same') changed = content;

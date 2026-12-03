@@ -50,10 +50,16 @@ export class InProcessWorker implements IfcSaveWorkerPort {
   }
   async answer(index: number) {
     await this.applyMirrors(this.mirrorsBefore[index]!);
-    const { handleIfcSaveComparisonRequest } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
+    const { handleIfcSaveComparisonRequest, handleIfcSaveRequest } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
     const request = this.requests[index]!;
-    const { response, transfer } = await handleIfcSaveComparisonRequest(request, this.mirrors);
-    if ('job' in request && !('mirrorMissing' in response)) this.jobs.push(await this.jobOf(request.job));
+    const thin = request.job && 'openingSha256' in request.job ? request.job : undefined;
+    const rawSource = thin && this.mirrors.get(thin.document)?.mergeSourceScan?.authenticatedSource;
+    const { response, transfer } = thin ? await handleIfcSaveRequest(request, this.mirrors, true)
+      : await handleIfcSaveComparisonRequest(request, this.mirrors);
+    if ('job' in request && !('mirrorMissing' in response)) {
+      if (thin && rawSource) this.jobs.push({ kind: 'merge', checkRename: true, input: thin.input, source: rawSource });
+      else if (!thin) this.jobs.push(await this.jobOf(request.job));
+    }
     if (this.terminated) return;
     const views = 'result' in response && response.result.kind !== 'merge-unchanged'
       ? response.result.kind === 'merge' ? [response.result.prepared.bytes] : [response.result.bytes] : [];
@@ -62,7 +68,8 @@ export class InProcessWorker implements IfcSaveWorkerPort {
     this.emit(delivered);
   }
   private async jobOf(wire: IfcSaveRequest['job']): Promise<IfcSaveJob> {
-    if (wire.kind === 'merge') return wire;
+    if ('source' in wire) return wire;
+    if (wire.kind === 'merge') throw new Error('Een dunne aanvraag moet haar bron vóór de opslag bewaren');
     const { delta, document, ...rest } = wire;
     const { applyInputDelta } = await import('@/services/ifc/saveWorker/writerInputMirror');
     const input = document === undefined ? applyInputDelta(null, delta).input : this.mirrors.get(document)!.input;

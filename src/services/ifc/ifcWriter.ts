@@ -326,6 +326,20 @@ export interface IfcTaskPropertyRecord {
 
 export type IfcTaskProperties = ReadonlyMap<string, readonly IfcTaskPropertyRecord[]>;
 
+type TaskPropertyIndex = Map<string, Map<string, readonly IfcTaskPropertyRecord[]>>;
+type DeferredTaskProperties = {
+  task: string;
+  name: string;
+  first: number;
+  specs: readonly Omit<IfcTaskPropertyRecord, 'id'>[];
+};
+
+function addTaskProperties(index: TaskPropertyIndex, task: string, name: string, records: readonly IfcTaskPropertyRecord[]): void {
+  let groups = index.get(task);
+  if (!groups) index.set(task, groups = new Map());
+  groups.set(name, records);
+}
+
 export function writeNewIfcTaskRows(input: WriteIFCInput, tasks: Task[], literalCalendarIds: readonly string[], owner: number, firstId: number) {
   const view = minuteModelWriteView({ ...input, tasks, baselines: [] }, { keepLiteralCalendarIds: literalCalendarIds });
   if (view.literalCalendarIds.size !== literalCalendarIds.length) return undefined;
@@ -398,15 +412,17 @@ export function writeIfcLibraryCalendarRows(input: WriteIFCInput, calendar: Work
   return { lines: ctx.lines, emitted, high: ctx.nextId - 1 };
 }
 
-export function writeIfcProjection(input: WriteIFCInput, writtenAt: Date, merge?: WriterMergeIds): {
+export function writeIfcProjection(input: WriteIFCInput, writtenAt: Date, merge?: WriterMergeIds, deferTaskProperties = false): {
   header: string; lines: readonly string[]; footer: string; literalCalendarIds: readonly string[];
   idMap: ReadonlyMap<string, number>; emitted: ReadonlyMap<string, number | readonly number[]>; allocationHigh: number;
   taskSpans: readonly ReturnType<typeof ifcTaskSpan>[];
   taskProperties: ReadonlyMap<string, IfcTaskProperties>;
 } {
-  const taskProperties = new Map<string, Map<string, readonly IfcTaskPropertyRecord[]>>();
+  const taskProperties: TaskPropertyIndex = new Map();
+  const deferred: DeferredTaskProperties[] | undefined = deferTaskProperties ? [] : undefined;
   const emitted = new Map<string, number | number[]>();
-  const { header, lines, idMap, allocationHigh, literalCalendarIds, taskSpans } = writeIfcParts(input, merge, writtenAt, taskProperties, emitted);
+  const { header, lines, idMap, allocationHigh, literalCalendarIds, taskSpans } =
+    writeIfcParts(input, merge, writtenAt, taskProperties, emitted, deferred);
   const projected: Map<string, IfcTaskProperties> = merge?.reuseTaskRows ? new Map(taskProperties) : taskProperties;
   if (merge?.reuseTaskRows) {
     for (const { id } of input.tasks) {
@@ -414,7 +430,17 @@ export function writeIfcProjection(input: WriteIFCInput, writtenAt: Date, merge?
       if (kept) projected.set(id, kept);
     }
   }
-  return { header, lines, idMap, emitted, allocationHigh, footer: IFC_FOOTER, literalCalendarIds, taskSpans, taskProperties: projected };
+  return { header, lines, idMap, emitted, allocationHigh, footer: IFC_FOOTER, literalCalendarIds, taskSpans,
+    get taskProperties() {
+      if (deferred?.length) {
+        for (const { task, name, first, specs } of deferred) {
+          addTaskProperties(taskProperties, task, name, specs.map(({ name, value }, i) => ({ id: first + i, name, value })));
+        }
+        deferred.length = 0;
+      }
+      return projected;
+    },
+  };
 }
 
 const IFC_FOOTER = '\nENDSEC;\nEND-ISO-10303-21;\n';
@@ -442,7 +468,7 @@ export function plainWriteLiteralCalendarIds(input: WriteIFCInput): string[] {
 }
 
 function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonDate?: Date,
-  taskProperties?: Map<string, Map<string, readonly IfcTaskPropertyRecord[]>>, emitted?: Map<string, number | number[]>): {
+  taskProperties?: TaskPropertyIndex, emitted?: Map<string, number | number[]>, deferred?: DeferredTaskProperties[]): {
   header: string; lines: string[]; idMap: ReadonlyMap<string, number>; literalCalendarIds: string[]; allocationHigh: number;
   issuedGlobalIds: ReadonlyMap<string, string>; taskSpans: readonly ReturnType<typeof ifcTaskSpan>[];
 } {
@@ -642,7 +668,7 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
   writeTaskTypeMeta(ctx, tasks, customTaskTypes, ownerHistId);
   writeLibraryPool(ctx, ownerHistId, libraryPool);
 
-  emitPerTaskPsets(ctx, tasks, ownerHistId, taskRecords, taskProperties);
+  emitPerTaskPsets(ctx, tasks, ownerHistId, taskRecords, taskProperties, sequentialMergeIds && !merge?.reuseTaskRows ? deferred : undefined);
   writeBaselineMeta(ctx, workSchedId, baselines, activeBaselineId, comparedBaselineIds, ownerHistId, tasks);
   writeSchedulingOptionsMeta(ctx, workSchedId, legacyOptionsBlobFor(project), ownerHistId);
   writeSchedulingProfileMeta(ctx, workSchedId, project.schedulingProfile, ownerHistId);
@@ -909,7 +935,7 @@ function writeLibraryPool(
 
 function emitPerTaskPsets(
   ctx: WriteContext, tasks: Task[], ownerHistId: number, taskRecords: ReadonlyMap<string, PerTaskWriteOptions>,
-  taskProperties?: Map<string, Map<string, readonly IfcTaskPropertyRecord[]>>,
+  taskProperties?: TaskPropertyIndex, deferred?: DeferredTaskProperties[],
 ): void {
   for (const desc of PER_TASK_PSETS) {
     for (const task of tasks) {
@@ -928,17 +954,14 @@ function emitPerTaskPsets(
         ...taskRecords.get(task.id),
       });
       if (!specs || specs.length === 0) continue;
-      const records: IfcTaskPropertyRecord[] | undefined = taskProperties ? [] : undefined;
+      if (deferred) deferred.push({ task: task.id, name: desc.name, first: ctx.nextId, specs });
+      const records: IfcTaskPropertyRecord[] | undefined = taskProperties && !deferred ? [] : undefined;
       const propRefs = specs.map((s, i) => {
         const id = addLine(ctx, `_prop_${desc.name}_${task.id}_${i}`, ifcTaskPropertyRow(s.name, s.value));
         records?.push({ id, name: s.name, value: s.value });
         return `#${id}`;
       });
-      if (records && taskProperties) {
-        let groups = taskProperties.get(task.id);
-        if (!groups) taskProperties.set(task.id, groups = new Map());
-        groups.set(desc.name, records);
-      }
+      if (records && taskProperties) addTaskProperties(taskProperties, task.id, desc.name, records);
       const setId = addLine(ctx, `_pset_${desc.name}_${task.id}`,
         `IFCPROPERTYSET(${ifcStr(guidOf(ctx, desc.psetSeed + task.id))},#${ownerHistId},${ifcStr(desc.name)},$,(${propRefs.join(',')}))`);
       addLine(ctx, `_rel_${desc.name}_${task.id}`,

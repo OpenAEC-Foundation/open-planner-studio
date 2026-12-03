@@ -369,7 +369,7 @@ export async function placeVerifiedOwnedRows(source: IfcSource, cached: RenameIn
       if (old >= 0) {
         if (global !== original.globalId(old)) return undefined;
       } else {
-        if (layout.rootGuids.has(global) || newRoots.has(global)) return undefined;
+        if (layout.retainedRootGuids?.has(global) || layout.rootGuids.has(global) || newRoots.has(global)) return undefined;
         newRoots.add(global);
       }
     }

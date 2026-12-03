@@ -114,11 +114,11 @@ export async function handleWritePermissionWeb(handle: FileSystemFileHandle): Pr
 }
 
 export async function replaceHandleWithBytesWeb(
-  handle: FileSystemFileHandle, bytes: Uint8Array, stillSource: () => Promise<boolean>, refuseBeforePlace: RefuseBeforePlace,
+  handle: FileSystemFileHandle, bytes: Uint8Array | Blob, stillSource: () => Promise<boolean>, refuseBeforePlace: RefuseBeforePlace,
 ): Promise<boolean> {
   const writable = await handle.createWritable();
   try {
-    await writable.write(bytes as BufferSource);
+    await writable.write(bytes as FileSystemWriteChunkType);
   } catch (error) {
     await writable.abort().catch(() => { });
     throw new ByteWriteError('write', error);

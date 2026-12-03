@@ -14,6 +14,11 @@ export interface StepPlacements {
 const decode = new TextDecoder('utf-8', { fatal: true });
 
 const appendedPlacements = new WeakMap<StepIndex, { source: StepIndex; sourceBytes: Uint8Array; bytes: Uint8Array }>();
+const appendedSuffixPlacements = new WeakMap<StepIndex, StepIndex>();
+
+export function hasSuffixPlacement(index: StepIndex, source: StepIndex): boolean {
+  return appendedSuffixPlacements.get(index) === source;
+}
 
 export function hasAppendPlacement(index: StepIndex, source: StepIndex, sourceBytes: Uint8Array, bytes: Uint8Array): boolean {
   const placed = appendedPlacements.get(index);
@@ -25,8 +30,25 @@ export function hasAppendPlacement(index: StepIndex, source: StepIndex, sourceBy
 
 export function appendedStepIndex(bytes: Uint8Array, source: StepIndex, sourceBytes: Uint8Array,
   rows: readonly { readonly id: number }[]): StepIndex | undefined {
+  const placed = placeAppendedRows(bytes, 0, source, sourceBytes, rows);
+  if (placed) appendedPlacements.set(placed, { source, sourceBytes, bytes });
+  return placed;
+}
+
+export function appendedSuffixIndex(suffix: Uint8Array, source: StepIndex, sourceBytes: Uint8Array,
+  rows: readonly { readonly id: number }[]): StepIndex | undefined {
+  const first = source.start(source.count - 1);
+  const footerLength = sourceBytes.length - first;
+  if (suffix.length < footerLength || !equalByteSpan(sourceBytes, first, suffix, suffix.length - footerLength, footerLength)) return undefined;
+  const placed = placeAppendedRows(suffix, first, source, sourceBytes, rows);
+  if (placed) appendedSuffixPlacements.set(placed, source);
+  return placed;
+}
+
+function placeAppendedRows(bytes: Uint8Array, from: number, source: StepIndex, sourceBytes: Uint8Array,
+  rows: readonly { readonly id: number }[]): StepIndex | undefined {
   const tail = source.count - 1;
-  const growth = bytes.length - sourceBytes.length;
+  const growth = from + bytes.length - sourceBytes.length;
   if (!rows.length || growth <= 0 || !source.isEntity(tail - 1) || source.isEntity(tail) || source.danglingRefCount) return undefined;
   if (source.end(tail) !== sourceBytes.length) return undefined;
   const prefixEnd = source.start(tail), startOfTail = prefixEnd + growth;
@@ -41,9 +63,9 @@ export function appendedStepIndex(bytes: Uint8Array, source: StepIndex, sourceBy
     high = Math.max(high, data.idNum[part]);
   }
   for (let i = 0; i < rows.length; i++) {
-    if (separator.some((byte, position) => bytes[start + position] !== byte)) return undefined;
-    const lineFeed = i === rows.length - 1 ? -1 : bytes.indexOf(10, start + separator.length);
-    const end = i === rows.length - 1 ? startOfTail : lineFeed + 1 - separator.length;
+    if (separator.some((byte, position) => bytes[start - from + position] !== byte)) return undefined;
+    const lineFeed = i === rows.length - 1 ? -1 : bytes.indexOf(10, start - from + separator.length);
+    const end = i === rows.length - 1 ? startOfTail : lineFeed + from + 1 - separator.length;
     if (end <= start + separator.length || end > startOfTail) return undefined;
     const { id } = rows[i];
     written.set(tail + i, { id, start, end });
@@ -52,10 +74,8 @@ export function appendedStepIndex(bytes: Uint8Array, source: StepIndex, sourceBy
   }
   original[last] = tail;
   shifts[last] = growth;
-  const placed = stepIndexForPlacement(bytes, data, { original, shifts, written, independentPrefix: tail, appendedAt: tail },
-    data.kind[tail - 1], false, high)?.index;
-  if (placed) appendedPlacements.set(placed, { source, sourceBytes, bytes });
-  return placed;
+  return stepIndexForPlacement(from ? sourceBytes : bytes, data, { original, shifts, written, independentPrefix: tail, appendedAt: tail },
+    data.kind[tail - 1], false, high, from ? { bytes, from } : undefined)?.index;
 }
 
 function sameReferenceTargets(source: StepIndexData, previous: number, targets: readonly number[], args: readonly number[], from: number): boolean {
@@ -77,8 +97,9 @@ function sameReferenceTargets(source: StepIndexData, previous: number, targets: 
 }
 
 export function stepIndexForPlacement(bytes: Uint8Array, source: StepIndexData, placements: StepPlacements,
-  entityKind: number, sameIds: boolean, maxId?: number): { index: StepIndex; oldToNew: Int32Array } | undefined {
+  entityKind: number, sameIds: boolean, maxId?: number, suffix?: { bytes: Uint8Array; from: number }): { index: StepIndex; oldToNew: Int32Array } | undefined {
   if (source.shiftApostrophes) return undefined;
+  const length = suffix ? suffix.from + suffix.bytes.length : bytes.length;
   const { original, shifts, written } = placements;
   const count = original.length;
   const kind = new Uint8Array(count);
@@ -132,7 +153,8 @@ export function stepIndexForPlacement(bytes: Uint8Array, source: StepIndexData, 
       const piece = written.get(i);
       if (!piece) return undefined;
       const entityStart = piece.start + source.lineEnding.length;
-      const entity = readIndexedIfcEntity(decode.decode(bytes.subarray(entityStart, piece.end)));
+      const offset = suffix?.from ?? 0;
+      const entity = readIndexedIfcEntity(decode.decode((suffix?.bytes ?? bytes).subarray(entityStart - offset, piece.end - offset)));
       if (!entity || entity.id !== String(piece.id)) return undefined;
       const previous = originalForId(piece.id);
       if (sameIds && previous < 0 || previous >= 0 && oldToNew[previous] !== -1) return undefined;
@@ -172,9 +194,9 @@ export function stepIndexForPlacement(bytes: Uint8Array, source: StepIndexData, 
         sparse!.set(id, i);
       }
     }
-    if (i > 0 && start[i] !== end[i - 1] || end[i] <= start[i] || end[i] > bytes.length) return undefined;
+    if (i > 0 && start[i] !== end[i - 1] || end[i] <= start[i] || end[i] > length) return undefined;
   }
-  if (start[0] !== 0 || end[count - 1] !== bytes.length || sameIds && count !== source.kind.length) return undefined;
+  if (start[0] !== 0 || end[count - 1] !== length || sameIds && count !== source.kind.length) return undefined;
   outOff[count] = total;
   const outTarget = new Int32Array(total), outArg = new Int32Array(total);
   const inOff = new Int32Array(count + 1);

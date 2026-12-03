@@ -141,6 +141,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   const startedTransports = new WeakSet<SaveTransport>();
   const queue = createSerialQueue();
   const readyRenames = new WeakMap<IfcSource, { readonly document: string; readonly generation: number }>();
+  const readyRawModels = new WeakMap<IfcSource, { readonly document: string; readonly generation: number }>();
   let openedScans = new WeakMap<Uint8Array, { readonly id: number; readonly generation: number }>();
   let preparingRename: { document: string; source: IfcSource; transport?: SaveTransport; full?: true; saveWaiting?: true } | undefined;
 
@@ -281,12 +282,21 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
       const scope = job.kind !== 'writer' ? undefined : once ? `\u0000eenmalig-${++onceId}` : document;
       try {
         const fits = (data: IfcSaveResponse): IfcSaveResult | typeof MIRROR_MISSING | undefined =>
-          'mirrorMissing' in data && job.kind === 'writer' ? MIRROR_MISSING
+          'mirrorMissing' in data ? MIRROR_MISSING
             : 'result' in data && resultFits(job, data.result) ? data.result : undefined;
         const ask = (delta: InputDelta | null, wireScope: string | undefined) =>
           t.ask({ job: wireJob(job, delta, wireScope) }, fits, { limitMs: timeoutMs(job), stop });
         const send = async () => {
-          if (job.kind === 'merge') return ask(null, document);
+          if (job.kind === 'merge') {
+            const ready = readyRawModels.get(job.source);
+            if (job.checkRename && document !== undefined && ready?.document === document && ready.generation === generation) {
+              const answer = await t.ask({ job: { kind: 'merge', document, checkRename: true, input: job.input,
+                openingSha256: job.source.sha256 } }, fits, { limitMs: timeoutMs(job), stop });
+              if (answer !== MIRROR_MISSING) return answer;
+              readyRawModels.delete(job.source);
+            }
+            return ask(null, document);
+          }
           if (scope === undefined) return ask(null, undefined);
           return ask(await transfer(current, scope, job.input, stop), scope);
         };
@@ -435,6 +445,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
           ready = await t.ask({ prepareRename: { document, source } }, answer, sizes);
         }
         if (ready === MIRROR_MISSING) return false;
+        if (modelWithoutPlanning && opening?.generation === generation) readyRawModels.set(source, { document, generation });
         if (ready) readyRenames.set(source, { document, generation });
         return ready;
       } catch {

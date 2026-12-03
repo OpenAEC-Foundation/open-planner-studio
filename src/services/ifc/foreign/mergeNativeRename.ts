@@ -572,28 +572,33 @@ function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classific
   if (foreign && !foreign.complete()) return undefined;
   const project = plan.projectSourceId ?? remap(writer.idMap.get('_project') ?? -1);
   if (index.type(index.chunkOf(project)) !== 'IFCPROJECT') return undefined;
+  const retained = projection?.retained?.index.count === first + 1 && !interrupted ? projection.retained : undefined;
+  if (retained?.rootGuids === null) return undefined;
+  const retainedRootGuids = retained?.rootGuids ?? undefined;
   let high = 0;
   const rootGuids = new Set<string>();
-  for (let part = 0; part < index.count; part++) {
+  for (let part = retained ? first : 0; part < index.count; part++) {
     high = Math.max(high, source.chunkIds[part]);
     if (!isKnownRootType(index.type(part))) continue;
     const root = index.globalId(part);
-    if (!root || rootGuids.has(root)) return undefined;
+    if (!root || rootGuids.has(root) || retainedRootGuids?.has(root)) return undefined;
     rootGuids.add(root);
   }
   const markerGuid = ifcGuid128('recovery_foreign:' + source.sha256);
   const relationGuid = ifcGuid128('recovery_foreign_rel:' + source.sha256);
-  if (markerGuid === relationGuid || rootGuids.has(markerGuid) || rootGuids.has(relationGuid)) return undefined;
-  const snapshot = interrupted ? undefined : planningRecoveryRanges(source.bytes, index, first, foreignAt, index.chunkOf(project));
+  if (markerGuid === relationGuid || rootGuids.has(markerGuid) || rootGuids.has(relationGuid)
+    || retainedRootGuids?.has(markerGuid) || retainedRootGuids?.has(relationGuid)) return undefined;
+  const snapshot = interrupted ? undefined : planningRecoveryRanges(projection?.retainedBytes ?? source.bytes, index, first, foreignAt, index.chunkOf(project));
   const recoveryPlan = { ownedEnd: index.end(foreignAt - 1) + lineEnding.length, owner: source.chunkIds[owner], project,
     nextId: high + 1, markerGuid, relationGuid, ...(snapshot ? { snapshot } : {}) };
   const emitted = sameIds ? writer.emitted : new Map(Array.from(writer.emitted, ([key, id]) => [key, typeof id === 'number' ? remap(id) : id.map(remap)] as const));
-  const taskProperties = sameIds ? writer.taskProperties : new Map(Array.from(writer.taskProperties, ([key, groups]) => [key, new Map(Array.from(groups,
+  const remappedTaskProperties = sameIds ? undefined : new Map(Array.from(writer.taskProperties, ([key, groups]) => [key, new Map(Array.from(groups,
     ([name, rows]) => [name, rows.map(row => ({ ...row, id: remap(row.id) }))] as const))] as const));
   const ready = renameIndex(index, { ...classification, selection: { ...selection, liveSchedules: [schedule] } }, writer.literalCalendarIds);
-  const independentPrefix = ready.data.outTarget.subarray(0, ready.data.outOff[first]).every(target => target >= 0 && target < first);
+  const independentPrefix = retained || ready.data.outTarget.subarray(0, ready.data.outOff[first]).every(target => target >= 0 && target < first);
   return {
-    ...ready, clockOwner: owner, recoveryPlan, taskProperties, taskSpans: writer.taskSpans,
+    ...ready, clockOwner: owner, recoveryPlan, taskSpans: writer.taskSpans,
+    get taskProperties() { return remappedTaskProperties ?? writer.taskProperties; },
     ...(foreign ? { mixedPlanning: foreign.proof } : {}),
     ...(retainedMetadata.length ? { retainedCalendarMetadata: retainedMetadata } : {}),
     ...(retainedMembers.size ? { retainedScheduleMembers: retainedMembers } : {}),
@@ -601,7 +606,8 @@ function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classific
     ...(!independentPrefix || interrupted || foreign || splitAggregates || retainedMetadata.length || retainedMembers.size || retainedAssignments.size
       ? { requiresWholePlanningProjection: true } : {}),
     projectedIds: { stepIds: source.stepIds, calendarId: opened.project.calendarId, plan },
-    taskStructure: { ...layout, emitted, rootGuids, ...(splitAggregates ? { splitAggregates } : {}), ...(independentPrefix ? { independentPrefix: true } : {}) },
+    taskStructure: { ...layout, emitted, rootGuids, ...(retainedRootGuids ? { retainedRootGuids } : {}),
+      ...(splitAggregates ? { splitAggregates } : {}), ...(independentPrefix ? { independentPrefix: true } : {}) },
   };
 }
 

@@ -13,6 +13,7 @@
  * `opened` (vervolg-PR van #867): een verwijzing naar het domein van het document zoals het na openen was.
  */
 import type { WriteIFCInput } from '../ifcWriter';
+import type { IfcAppendBytes } from './ifcAppendBytes';
 import type { ForeignChange, ForeignReferences } from './changeList';
 import type { Detached } from './detached';
 import type { TaskElementLinks } from './elementLinks';
@@ -35,6 +36,7 @@ export interface PreparedIfcWrite {
   readonly outputIndex?: StepIndex;
   readonly foreignChanges?: readonly ForeignChange[];
   readonly recoveryPlan?: RecoveryPlanRanges;
+  readonly appended?: IfcAppendBytes;
 }
 
 export interface RecoveryPlanRanges {
@@ -100,6 +102,10 @@ export interface IfcSource {
 /** Heeft dit document een vreemd deel? Zonder bron (nieuw document, ander formaat, flag uit): nee. */
 export function hasForeignContent(source: IfcSource | null | undefined): boolean {
   return source?.foreign === true;
+}
+
+export function ifcSourceByteLength(source: IfcSource): number {
+  return source.chunkStarts[source.chunkStarts.length - 1];
 }
 
 /** Heeft dit document een gebouwmodel (#804, knownbug 1768 en 1740)? Vreemde inhoud is niet genoeg: een planning met

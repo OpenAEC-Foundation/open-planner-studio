@@ -59,6 +59,7 @@ export interface RenameIndex {
     readonly splitAggregates?: SplitScheduleAggregates;
     readonly emitted: ReadonlyMap<string, number | readonly number[]>;
     readonly rootGuids: ReadonlySet<string>;
+    readonly retainedRootGuids?: ReadonlySet<string>;
   };
 }
 

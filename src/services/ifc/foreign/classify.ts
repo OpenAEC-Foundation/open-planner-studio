@@ -331,22 +331,34 @@ function structureNames(index: StepIndex, first: number): { codes: Map<string, S
   return { codes: new Map(codeTypes.map(t => [t.name, new Set(t.codes)])), fields: new Set(fieldNames) };
 }
 
-export function classifyAppendedPlanning(index: StepIndex, source: StepIndex, sourceClasses: Classification): Classification {
-  if (sourceClasses.counts.P) return classify(index);
-  const first = source.count - 1;
-  for (let part = 0; part < first; part++) {
+export function retainedAppendProjects(source: StepIndex): readonly number[] | undefined {
+  const projects: number[] = [];
+  for (let part = 0; part < source.count - 1; part++) {
     const type = source.type(part);
-    if (type === 'IFCWORKSCHEDULE' || type === 'IFCPROPERTYSETTEMPLATE') return classify(index);
+    if (type === 'IFCWORKSCHEDULE' || type === 'IFCPROPERTYSETTEMPLATE') return undefined;
+    if (type === 'IFCPROJECT') projects.push(part);
     if (type === 'IFCPROPERTYSET') {
       const name = source.name(part);
-      if (name === PSET.Baselines || name === PSET.StructureMeta) return classify(index);
+      if (name === PSET.Baselines || name === PSET.StructureMeta) return undefined;
     }
   }
-  return classify(index, selectPlanning(index, first), first);
+  return projects;
+}
+
+export function classifyAppendedPlanning(index: StepIndex, source: StepIndex, sourceClasses: Classification,
+  cachedProjects?: readonly number[] | null): Classification {
+  if (sourceClasses.counts.P) return classify(index);
+  const projects = cachedProjects === undefined ? retainedAppendProjects(source) : cachedProjects;
+  if (!projects) return classify(index);
+  const first = source.count - 1;
+  const retained = !source.danglingRefCount && !sourceClasses.counts.C && !sourceClasses.counts.A
+    ? { classification: sourceClasses, projects } : undefined;
+  return classify(index, selectPlanning(index, first), first, retained);
 }
 
 /** Stap 1 tot en met 4. */
-export function classify(index: StepIndex, selection: PlanningSelection = selectPlanning(index), first = 0): Classification {
+export function classify(index: StepIndex, selection: PlanningSelection = selectPlanning(index), first = 0,
+  retained?: { classification: Classification; projects: readonly number[] }): Classification {
   const n = index.count;
   const { inD, workPlan } = selection;
   const isType = (i: number, t: string) => i >= 0 && index.type(i) === t;
@@ -418,6 +430,7 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
   const inOwn = new Uint8Array(n);
   const owned: number[] = [];
   const memberFlag = new Uint8Array(n);
+  const memberCandidates: number[] = [];
   const stack: number[] = [];
   for (let i = first; i < n; i++) if (inD[i] || inR[i]) stack.push(i);
   while (stack.length > 0) {
@@ -435,7 +448,11 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
       if (target < 0) continue;
       if (memberArg >= 0 && index.outArg(k) === memberArg) {
         const own = memberArg === 4 ? ownProperty(setName, target) : ownTemplateProperty(setName, target);
-        if (!own) { memberFlag[target] = 1; continue; }
+        if (!own) {
+          if (!memberFlag[target]) memberCandidates.push(target);
+          memberFlag[target] = 1;
+          continue;
+        }
       }
       stack.push(target);
     }
@@ -444,7 +461,7 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
   // ── Stap 4: Ext ──
   const foreignOrigin: number[] = [];
   const extStarts: number[] = [];
-  for (let i = 0; i < n; i++) {
+  for (let i = retained ? first : 0; i < n; i++) {
     if (!inD[i] && !inR[i]) continue;
     if (!hasOwnOrigin(index, i)) {
       foreignOrigin.push(i);
@@ -472,7 +489,8 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
   // project P.
   const planOwner = workPlan >= 0 ? index.refAt(workPlan, 1) : -1;
   if (planOwner >= 0) {
-    for (let i = 0; i < n; i++) {
+    for (const project of retained?.projects ?? []) if (index.refAt(project, 1) !== planOwner) extStarts.push(project);
+    for (let i = retained ? first : 0; i < n; i++) {
       if (index.isEntity(i) && index.type(i) === 'IFCPROJECT' && index.refAt(i, 1) !== planOwner) extStarts.push(i);
     }
   }
@@ -502,12 +520,23 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
   // ── Uitkomst ──
   const classes = new Uint8Array(n);
   const counts: Record<ChunkClass, number> = { P: 0, C: 0, A: 0, V: 0 };
-  for (let i = 0; i < n; i++) {
+  if (retained) {
+    classes.set(retained.classification.classes.subarray(0, first));
+    counts.V = retained.classification.counts.V;
+    for (const part of owned) {
+      if (part >= first) continue;
+      if (!inExt[part]) return classify(index, selection, first);
+      classes[part] = C;
+      counts.C++;
+      counts.V--;
+    }
+  }
+  for (let i = retained ? first : 0; i < n; i++) {
     if (!index.isEntity(i)) continue;
     if (inD[i] || inR[i] || (inOwn[i] && !inExt[i])) classes[i] = P;
     else if (inOwn[i]) classes[i] = C;
   }
-  for (let i = 0; i < n; i++) {
+  for (let i = retained ? first : 0; i < n; i++) {
     if (!index.isEntity(i) || classes[i]) continue;
     let refersToP = false;
     for (let k = index.outStart(i); k < index.outEnd(i) && !refersToP; k++) {
@@ -516,12 +545,11 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
     }
     classes[i] = refersToP ? A : V;
   }
-  for (let i = 0; i < n; i++) {
+  for (let i = retained ? first : 0; i < n; i++) {
     const c = CLASS_NAMES[classes[i]];
     if (c) counts[c]++;
   }
   // Een vreemd lid dat via een ander eigen pad toch Own is, telt niet (het is dan P of C).
-  const foreignMembers: number[] = [];
-  for (let i = 0; i < n; i++) if (memberFlag[i] && !inOwn[i]) foreignMembers.push(i);
+  const foreignMembers = memberCandidates.filter(part => !inOwn[part]).sort((a, b) => a - b);
   return { selection, classes, inR, inOwn, inExt, counts, foreignMembers, foreignOrigin };
 }

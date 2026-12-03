@@ -1,5 +1,5 @@
 import { freeze } from 'immer';
-import type { MergeBaseline } from '@/services/ifc/foreign/mergeWriter';
+import type { MergeBaseline, RetainedRawAppend } from '@/services/ifc/foreign/mergeWriter';
 import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
 import type { RenameIndex } from '@/services/ifc/foreign/mergeTaskNameVerification';
 import type { NativeRenameScope } from '@/services/ifc/foreign/mergeNativeRename';
@@ -13,6 +13,8 @@ interface MergeSourceScan {
   readonly sha256: string;
   readonly index: StepIndex;
   readonly classification: Classification;
+  readonly retainedAppend?: Promise<RetainedRawAppend | undefined>;
+  readonly authenticatedSource?: IfcSource;
 }
 
 export interface MirroredInput {

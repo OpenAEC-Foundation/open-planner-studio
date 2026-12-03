@@ -214,6 +214,7 @@ export class StepIndex {
     return n >= 0 ? String(n) : '';
   }
   idLabel(i: number): string {
+    if (this.#isAppended(i)) return this.id(i);
     const from = this.#entStart[i] + 1;
     if (from <= 0) return '';
     let to = from;
@@ -283,8 +284,9 @@ export class StepIndex {
     const cache = this.#decodedGlobalIds ??= new Map<number, string>();
     const cached = cache.get(i);
     if (cached !== undefined) return cached;
-    const start = this.#firstQuotedArg(i);
-    const id = start < 0 ? '' : this.#decodeGlobalId(i, start, skipQuotedOrComment(this.#bytes, start, this.entityLiteralQuotes(i)));
+    const start = this.#isAppended(i) ? -1 : this.#firstQuotedArg(i);
+    const id = this.#isAppended(i) ? this.#decodeGlobalId(i, 0, 0)
+      : start < 0 ? '' : this.#decodeGlobalId(i, start, skipQuotedOrComment(this.#bytes, start, this.entityLiteralQuotes(i)));
     cache.set(i, id);
     return id;
   }
@@ -299,6 +301,11 @@ export class StepIndex {
 
     const bytes = this.#bytes;
     for (let i = 0; i < this.count; i++) {
+      if (this.#isAppended(i)) {
+        const id = this.decodedGlobalId(i);
+        if (wanted.has(id)) yield [i, id];
+        continue;
+      }
       const cached = this.#decodedGlobalIds?.get(i);
       if (cached !== undefined) {
         if (wanted.has(cached)) yield [i, cached];

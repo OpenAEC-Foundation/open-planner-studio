@@ -69,10 +69,11 @@ import {
   droppedUnusedKeysProblem, duplicateAssignmentKeyProblem, foreignAssignmentKeyNamesForWriter, unusedKeysForWriter, unusedKeysFromRead, unusedKeysProblem,
 } from './unusedKeys';
 import { readFileSchemaName } from '../ifcReader';
-import { precomputeSha256 } from '@/services/xerSourceArchive';
+import { precomputeSha256, sha256Prefix } from '@/services/xerSourceArchive';
+import { appendIfcBytes } from './ifcAppendBytes';
 import { scanForeignStep } from './oldOwnHeader';
 import { MAX_STEP_ID, StepIndex, stepIndexData } from './stepScanner';
-import { appendedStepIndex } from './mergeStepLayout';
+import { appendedStepIndex, appendedSuffixIndex } from './mergeStepLayout';
 import { IFC_MERGE_COMPARISON } from './mergeComparison';
 import type { VerifiedOpenMergeIndex } from './ifcBytesRoute';
 import { DAY_MEASURE_DURATIONS_PROP, DAY_MEASURE_DURATION_KEYS, parseDayMeasureDurations, type DayMeasureDurationKey, type DayMeasureRecord } from '../dayMeasureIo';
@@ -84,7 +85,7 @@ import { freeze } from 'immer';
 import { openMergePlanning, openMergePlanningForVerification } from '@/state/ifcMergePlanning';
 import { taskTimeSlotProblem, type LiteralSourceSlots } from './taskTimeExpectation';
 import type { TaskTimeReading } from '../ifcReader';
-import { psetOwners, validateMergeOutput } from './mergeValidation';
+import { classifyVerifiedSuffix, psetOwners, retainedAppendClaims, validateMergeOutput, type RetainedAppendClaims } from './mergeValidation';
 import { departuresOf, type Departure } from './departures';
 import {
   detachedAfterWrite, renderedRestorations, restorablePieces, withoutRestoredMembers, withReturnedMembers, withReturnedSlots, type CarriedRelation, type Detached,
@@ -315,13 +316,14 @@ function sameArgsExceptRefs(a: readonly string[], b: readonly string[]): boolean
 /** Het id-plan uit de bron en haar `stepIds` (domeinsleutel → bron-#id). */
 export function mergeIdPlan(index: StepIndex, cls: { readonly classes: Uint8Array; readonly selection: Pick<Classification['selection'], 'inD'> },
   stepIds: Readonly<Record<string, number>>, projectCalendarId: string,
-  bytes: Uint8Array, retainedFirstId?: number): MergeIdPlan {
+  bytes: Uint8Array, retainedFirstId?: number, retained?: RetainedRawAppend): MergeIdPlan {
   const n = index.count;
   const isP = (i: number) => cls.classes[i] === 1;
   const inD = cls.selection.inD;
   const sid = (chunk: number) => Number(index.id(chunk));
-  const projects: number[] = [];
-  for (let i = 0; i < n; i++) if (index.isEntity(i) && index.type(i) === 'IFCPROJECT') projects.push(i);
+  const first = retained ? retained.claims.index.count - 1 : 0;
+  const projects = retained ? [...retained.ids.projects] : [];
+  for (let i = first; i < n; i++) if (index.isEntity(i) && index.type(i) === 'IFCPROJECT') projects.push(i);
   const projectChunk = projects.length > 0 ? projects[0] : -1;
   const projectIsP = projectChunk >= 0 && isP(projectChunk);
   const keep = new Map<string, number>();
@@ -341,9 +343,9 @@ export function mergeIdPlan(index: StepIndex, cls: { readonly classes: Uint8Arra
     keep.set(key, stepId);
     bySource.set(stepId, { kind, id });
   }
-  let appSourceId: number | undefined;
-  let appSourceChunk = -1;
-  for (let i = 0; i < n; i++) {
+  let appSourceId = retained?.ids.plan.appSourceId;
+  let appSourceChunk = appSourceId === undefined ? -1 : index.chunkOf(appSourceId);
+  for (let i = retained ? n : 0; i < n; i++) {
     if (!index.isEntity(i) || index.type(i) !== 'IFCAPPLICATION' || isP(i)) continue;
     const app = index.application(i);
     if (app?.identifier !== 'OPS' || app.version !== OPS_APP_VERSION) continue;
@@ -365,7 +367,7 @@ export function mergeIdPlan(index: StepIndex, cls: { readonly classes: Uint8Arra
     const retainedOrg = index.refAt(appSourceChunk, 0);
     const orgArgs = retainedOrg >= 0 ? index.argTokens(retainedOrg) ?? [] : [];
     let planningApp = -1;
-    for (let i = 0; i < n; i++) {
+    for (let i = first; i < n; i++) {
       if (!index.isEntity(i) || index.type(i) !== 'IFCAPPLICATION' || !isP(i)) continue;
       if (index.application(i)?.identifier !== 'OPS') continue;
       planningApp = i;
@@ -386,7 +388,7 @@ export function mergeIdPlan(index: StepIndex, cls: { readonly classes: Uint8Arra
   }
   const reserved = new Set<number>();
   let maxNonP = retainedFirstId === undefined ? 0 : retainedFirstId - 1;
-  for (let i = 0; i < n; i++) {
+  for (let i = first; i < n; i++) {
     // Elk byte dat de merge letterlijk overneemt (elk stuk dat niet P is, ook kop en staart) telt mee voor het eerste
     // nieuwe id, ook een `#` in commentaar of een string (knownbug 1100). De P-stukken vervangt de writer helemaal
     // (`assemble`); wat (b) daaruit terugzet, is een token zonder commentaar. Telden zij mee, dan schoof elke opslag de ids op.
@@ -401,7 +403,7 @@ export function mergeIdPlan(index: StepIndex, cls: { readonly classes: Uint8Arra
   // twee koppen delen, telt niet: dan is niet te zeggen welke kop bij welke baseline hoort.
   const baselineHeads = new Map<string, number>();
   const sharedHeadGuid = new Set<string>();
-  for (let i = 0; i < n; i++) {
+  for (let i = first; i < n; i++) {
     if (!inD[i] || !index.isEntity(i) || index.type(i) !== 'IFCWORKSCHEDULE') continue;
     const guid = index.globalId(i);
     if (!guid || !index.argTokens(i)?.includes('.BASELINE.')) continue;
@@ -450,6 +452,8 @@ export interface MergeWriteOptions {
   readonly checkRename: true;
   readonly prepareRenameBaseline?: true;
   readonly workerInput?: true;
+  readonly authenticatedOpening?: true;
+  readonly retainedAppend?: RetainedRawAppend;
   readonly sourceScan?: { readonly bytes: Uint8Array; readonly index: StepIndex; readonly classification: Classification };
   readonly verifiedRename?: (prepared: PreparedIfcWrite, index: StepIndex, classification: Classification, projection?: FirstPlanningProjection,
     writtenInput?: WriteIFCInput, storedOutput?: WriteIFCInput) => void;
@@ -462,6 +466,22 @@ export interface FirstPlanningProjection {
   readonly written: ReturnType<typeof writeIfcProjection>;
   readonly placedIds: ReadonlyMap<number, number>;
   readonly exactPlacedRows?: true;
+  readonly retained?: RetainedAppendClaims;
+  readonly retainedBytes?: Uint8Array;
+  readonly retainedPlan?: RetainedRawAppend;
+}
+
+export interface RetainedRawAppend {
+  readonly claims: RetainedAppendClaims;
+  readonly ids: MergeIdPlan;
+  readonly digest: ReturnType<typeof sha256Prefix>;
+  readonly stampPrefix: string;
+}
+
+export function prepareRetainedRawAppend(index: StepIndex, classification: Classification, bytes: Uint8Array): RetainedRawAppend {
+  const digest = sha256Prefix(bytes.subarray(0, index.start(index.count - 1)));
+  return { claims: retainedAppendClaims(index, bytes), ids: mergeIdPlan(index, classification, {}, '', bytes),
+    digest, stampPrefix: digest(new TextEncoder().encode(index.lineEnding)) };
 }
 
 interface PreparedGuardedSource {
@@ -542,7 +562,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   const index = sourceScan?.index ?? (verified ? new StepIndex({ ...verified.data, bytes: source.bytes }) : scanForeignStep(source.bytes));
   const cls = sourceScan?.classification ?? verified?.classification ?? classify(index);
   index.cachePlanningArgs(cls.classes);
-  assertSameSource(index, cls, source);
+  if (!rename?.authenticatedOpening || !sourceScan) assertSameSource(index, cls, source);
   // Stuk 1: de canon is dezelfde maat als de verliesbewaking. Ook teruggedraaide bewerkingen
   // mogen de bron letterlijk teruggeven; dit staat vóór herkomst-/project-/verstopt-stukregels.
   if (!verified && !rename?.prepareRenameBaseline && source.opened && sameWrittenPlanning(input, source.opened)) {
@@ -600,7 +620,10 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       }
     });
   }
-  const ids = preparedSource?.ids ?? mergeIdPlan(index, cls, source.stepIds, projectCalendarId, source.bytes);
+  const retainedAppend = firstModelPlan && rename?.retainedAppend?.claims.index === index
+    ? rename.retainedAppend : undefined;
+  const retainedIds = retainedAppend && Object.keys(source.stepIds).every(seed => seed.startsWith('proj:')) ? retainedAppend.ids : undefined;
+  const ids = preparedSource?.ids ?? retainedIds ?? mergeIdPlan(index, cls, source.stepIds, projectCalendarId, source.bytes);
   const { keep, bySource, reserved, baselineHeads, projects } = ids;
   const plan: WriterMergeIds = preparedSource?.plan ?? {
     ...ids.plan, unusedAssignmentKeys: unusedKeysForWriter(source, index),
@@ -671,7 +694,9 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     const sourceForm = sourceFormPlan(plan, pristine, input, index, source.stepIds);
     const formPlan: WriterMergeIds = before && normalizeOwnedPlanning ? { ...sourceForm, writeLiteralTimesForSourceBands: true } : sourceForm;
     const writerInput = withOrphanRowGuids(input, rowGuid);
-    const projected = firstModelPlan && before && rename?.verifiedRename ? writeIfcProjection(writerInput, writtenAt, formPlan) : undefined;
+    const projected = firstModelPlan && before && rename?.verifiedRename
+      ? writeIfcProjection(writerInput, writtenAt, formPlan, !!retainedAppend && independentNewPlanning)
+      : undefined;
     const written = projected ?? writeIfcMergeLines(writerInput, formPlan, writtenAt);
     const lines = written.lines.map(independentNewPlanning && before ? writerLineWithoutEagerArgs : parseLine);
     const writerLines = !before && source.opened ? lines.map(({ id, type, args }) => ({ id, type, args })) : undefined;
@@ -1282,13 +1307,24 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     const written = [...changes, ...back.entries];
     const placed = assignmentPlacement(input, index, cls, bySource, stepIds, outLines, outputEdits);
     const placedText = placed.block.map(textOf);
-    const assembled = concatParts(assemble(source, index, cls, placedText, undefined, outputEdits,
-      new Map([...placed.after].map(([chunk, moved]) => [chunk, moved.map(textOf)])), back.appended));
+    const parts = assemble(source, index, cls, placedText, undefined, outputEdits,
+      new Map([...placed.after].map(([chunk, moved]) => [chunk, moved.map(textOf)])), back.appended);
+    const appended = firstModelPlan && !probe && !written.length && !outputEdits.size && !placed.after.size && !back.appended.length;
+    const prefixLength = index.start(index.count - 1);
+    const suffix = !globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__ && independentNewPlanning && retainedAppend && appended
+      ? concatParts(parts.slice(1)) : undefined;
+    const suffixIndex = suffix ? appendedSuffixIndex(suffix, index, source.bytes, placed.block) : undefined;
+    const suffixClasses = suffixIndex && retainedAppend && classifyVerifiedSuffix(suffixIndex, cls, source.bytes, retainedAppend.claims);
+    const segmented = suffix && suffixIndex && suffixClasses && retainedAppend
+      ? { bytes: suffix, index: suffixIndex, classification: suffixClasses,
+        scan: writtenAppendScan(suffixIndex, suffixClasses, prefixLength + suffix.length, source.buildingModel),
+        unusedKeys: undefined, appendedAt: index.count - 1, parsed: undefined } : undefined;
+    const assembled = segmented?.bytes ?? concatParts(parts);
     // De vingerafdruk nu, vóór de uitvoerindex er is: `crypto.subtle.digest` neemt een kopie van de bytes, en als laatste
     // stap stond die kopie bovenop de hele uitvoercontrole (#804). `precomputeSha256` onthoudt hem per buffer; niets
     // verandert deze bytes nog, dus `writtenSource` krijgt dezelfde waarde zonder tweede berekening. Bij een weigering
     // blijft er niets van over: de buffer en zijn plek in die `WeakMap` vallen samen weg.
-    const fingerprint = precomputeSha256(assembled);
+    const fingerprint = segmented && retainedAppend ? retainedAppend.digest(assembled) : precomputeSha256(assembled);
     // PR 7 behoudt de regelvolgorde. Draag zijn hernummering door naar de writerkaart,
     // zonder een tweede koppelalgoritme of domein-ids van een nieuwe lezing te gebruiken.
     // De regel van elk slot van (b) in de uitvoer, door dezelfde hernummering. Een regel buiten de kaart: (c) slaat zijn groep
@@ -1315,12 +1351,11 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       };
       observe?.(own);
     }
-    const appended = firstModelPlan && !probe && !written.length && !outputEdits.size && !placed.after.size && !back.appended.length;
-    const placedIndex = appended
+    const placedIndex = appended && !segmented
       ? appendedStepIndex(assembled, index, source.bytes, placed.block) : undefined;
     if (globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__ && checkAtOutput && !appended) await checkPreparedForm();
-    const actual = await checkedBytes(assembled, input, source, index, cls, source.opened ?? pristine, probe, own, written, {
-      placedIndex, stepIds, checkSourceForm: checkAtOutput && appended ? checkSourceForm : undefined,
+    const actual = segmented ?? await checkedBytes(assembled, input, source, index, cls, source.opened ?? pristine, probe, own, written, {
+      placedIndex, stepIds, retained: retainedAppend?.claims, checkSourceForm: checkAtOutput && appended ? checkSourceForm : undefined,
     });
     const ids = actual.scan.chunkIds, classes = actual.scan.classes;
     if (actual.appendedAt === undefined) {
@@ -1352,16 +1387,20 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       },
     });
     const writtenVersion = await writtenSource(input, actual.bytes, actual.index, actual.scan, stepIds, classes, members, actual.unusedKeys,
-      outLines.map(line => actual.index.chunkOf(line.id)), nextReferences, detached, actual.appendedAt, await fingerprint);
+      outLines.map(line => actual.index.chunkOf(line.id)), nextReferences, detached, actual.appendedAt, await fingerprint,
+      segmented ? source.schemaName : undefined);
     const checkedSource: IfcSource | undefined = rename && writtenVersion.foreign
       ? { ...writtenVersion, detached: undefined, renameProof: { version: 1, sha256: writtenVersion.sha256, checked: 'full' } } : undefined;
     const next = writtenVersion.detached ? writtenVersion : checkedSource ?? writtenVersion;
     // Alleen de nieuwe buffer blijft via het resultaat vastgehouden; de oude bron kan na commit weg.
-    const prepared: PreparedIfcWrite = { bytes: actual.bytes, sha256: next.sha256, source: next, literalCalendarIds: built.literalCalendarIds,
+    const tailWrite: PreparedIfcWrite = { bytes: actual.bytes, sha256: next.sha256, source: next, literalCalendarIds: built.literalCalendarIds,
       ...(written.length > 0 ? { foreignChanges: written } : {}) };
+    const prepared = segmented ? appendIfcBytes(tailWrite, prefixLength, source.bytes, input) : tailWrite;
     if (checkedSource) rename?.verifiedRename?.(next === checkedSource ? prepared : { ...prepared, source: checkedSource },
       actual.index, actual.classification, actual.appendedAt !== undefined && built.projected
       ? { input: built.writerInput, plan: built.formPlan, seconds: Math.floor(writtenAt.getTime() / 1000), written: built.projected, placedIds: remap,
+        ...(retainedAppend ? { retained: retainedAppend.claims, retainedBytes: source.bytes,
+          ...(segmented ? { retainedPlan: retainedAppend } : {}) } : {}),
         ...(independentNewPlanning && candidate === block && placed.block === outLines && placedText.length === built.projected.lines.length
           && placedText.every((text, ordinal) => text === built.projected!.lines[ordinal]) ? { exactPlacedRows: true } : {}) }
       : undefined, normalizeOwnedPlanning && built.writerInput !== input ? built.writerInput : undefined, actual.parsed);
@@ -1448,8 +1487,8 @@ type WrittenScan = Pick<ForeignScanResult, 'chunkStarts' | 'chunkIds' | 'classes
 async function writtenSource(input: WriteIFCInput, bytes: Uint8Array, index: StepIndex, scan: WrittenScan,
   stepIds: Readonly<Record<string, number>>, classes: Uint8Array, foreignMembers: readonly number[],
   unusedKeys?: readonly UnusedKeysOfTask[], writtenChunks: readonly number[] = [], references?: ForeignReferences,
-  detached?: Detached, appendedAt?: number, sha256?: string): Promise<IfcSource> {
-  const schemaName = readFileSchemaName(new TextDecoder().decode(bytes.subarray(0, scan.chunkStarts[1])));
+  detached?: Detached, appendedAt?: number, sha256?: string, retainedSchema?: string): Promise<IfcSource> {
+  const schemaName = retainedSchema ?? readFileSchemaName(new TextDecoder().decode(bytes.subarray(0, scan.chunkStarts[1])));
   if (!schemaName) throw new Error('mergeWriter: de geschreven kop mist het schema');
   const foreignObjectCount = classes === scan.classes
     ? scan.counts.C + scan.counts.A + scan.counts.V : classes.reduce((count, c) => count + (c > 1 ? 1 : 0), 0);
@@ -1512,10 +1551,20 @@ async function checkUnchangedInOracle(...args: Parameters<typeof checkedBytes>):
   return await checkedBytes(...args);
 }
 
+function writtenAppendScan(index: StepIndex, classification: Classification, length: number, buildingModel: boolean): WrittenScan {
+  const { start, idNum, lineEnding } = stepIndexData(index);
+  const { classes, counts } = classification;
+  const chunkStarts = new Uint32Array(start.length + 1);
+  chunkStarts.set(start);
+  chunkStarts[start.length] = length;
+  return { chunkStarts, chunkIds: idNum.slice(), classes, counts, buildingModel, lineEnding };
+}
+
 /** De vaste uitvoercontrole van #918, ook voor ongewijzigd teruggegeven bronbytes. */
 async function checkedBytes(bytes: Uint8Array, input: WriteIFCInput, source: IfcSource,
   index: StepIndex, cls: Classification, opened: WriteIFCInput, probe?: OpenMergePlanning, own?: OwnOutputCheck,
-  changes: readonly ForeignChange[] = [], placement?: { placedIndex?: StepIndex; stepIds: OwnOutputCheck['stepIds']; checkSourceForm?: (parsed: ImportResult) => void }) {
+  changes: readonly ForeignChange[] = [], placement?: { placedIndex?: StepIndex; stepIds: OwnOutputCheck['stepIds'];
+    retained?: RetainedAppendClaims; checkSourceForm?: (parsed: ImportResult) => void }) {
   let actual: ReturnType<typeof validateMergeOutput>;
   let reopened: { shown: WriteIFCInput; wanted: WriteIFCInput } | undefined;
   let parsed: ImportResult | undefined;
@@ -1527,6 +1576,7 @@ async function checkedBytes(bytes: Uint8Array, input: WriteIFCInput, source: Ifc
   try {
     actual = validateMergeOutput(index, cls, source.bytes, bytes, {
       changes, planning: { stepIds: source.stepIds, before: opened, after: input }, placedIndex: placement?.placedIndex,
+      retained: placement?.retained,
     });
     if (actual.problems.length) throw new MergeNeedsPhase2Error(actual.problems.map(detail => ({ kind: 'uitvoer-controle', detail })));
     actual.index.cachePlanningArgs(actual.classification.classes);
@@ -1537,12 +1587,7 @@ async function checkedBytes(bytes: Uint8Array, input: WriteIFCInput, source: Ifc
         parsed = await pristineFromScan(scan, bytes, opened.project, writtenUnusedKeys, readings);
       }
     } else {
-      const { start, idNum, lineEnding } = stepIndexData(actual.index);
-      const { classes, counts } = actual.classification;
-      const chunkStarts = new Uint32Array(start.length + 1);
-      chunkStarts.set(start);
-      chunkStarts[start.length] = bytes.length;
-      outputScan = { chunkStarts, chunkIds: idNum.slice(), classes, counts, buildingModel: source.buildingModel, lineEnding };
+      outputScan = writtenAppendScan(actual.index, actual.classification, bytes.length, source.buildingModel);
     }
     if (globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__ && parsed) {
       placement?.checkSourceForm?.(parsed);
@@ -1995,7 +2040,7 @@ function psetRel(index: StepIndex, pset: number): number {
 }
 
 /** De bron moet de bron zijn waaruit `ifcSource` kwam: dezelfde stukken met dezelfde ids en klassen. */
-function assertSameSource(index: StepIndex, cls: Classification, source: IfcSource): void {
+export function assertSameSource(index: StepIndex, cls: Classification, source: IfcSource): void {
   let same = index.count === source.classes.length && cls.classes.every((c, i) => c === source.classes[i]);
   // Een gewone lus, zonder lijst van alle stuknummers (#804).
   for (let i = 0; same && i < index.count; i++) {

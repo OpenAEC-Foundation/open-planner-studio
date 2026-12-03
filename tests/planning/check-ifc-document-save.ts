@@ -14,6 +14,7 @@ import { generateBenchmarkProject } from '@/services/benchmark/generateProject';
 import { askPlanOnly, resetPlanOnlyAsker, setPlanOnlyAsker, type PlanOnlyReason } from '@/services/ifc/planOnlyQuestion';
 import { resetIfcSchemaAsker, setIfcSchemaAsker } from '@/services/ifc/ifcSchemaQuestion';
 import { hasForeignContent, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
+import { cacheIfcModelBlob } from '@/services/ifc/foreign/ifcAppendBytes';
 import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
 import { classify } from '@/services/ifc/foreign/classify';
 import { computeIfcOutputHere, prepareIfcOutput, IfcWriteBlockedError, type IfcOutputCompute } from '@/state/prepareIfcOutput';
@@ -1006,7 +1007,7 @@ await check('zonder ja blijft planOnly geweigerd; een ja geldt één keer en all
 const handleFiles = new Map<string, Uint8Array>();
 interface HandleFaults {
   permission?: 'denied'; unreadable?: boolean; writeErrorAt?: number; closeError?: boolean;
-  onWrite?: (written: number) => void; afterClose?: () => Promise<void>;
+  onWrite?: (written: number, input: Uint8Array | string | Blob) => void; afterClose?: () => Promise<void>;
 }
 const handleFaults = new Map<string, HandleFaults>();
 const writableLog: string[] = [];
@@ -1026,9 +1027,11 @@ class FakeHandle {
     const name = this.name, faults = handleFaults.get(name) ?? {}, parts: Uint8Array[] = [];
     writableLog.push(`create ${name}`);
     return {
-      write: async (part: Uint8Array | string) => {
+      write: async (part: Uint8Array | string | Blob) => {
         if (faults.writeErrorAt === parts.length) throw new DOMException('schijf vol', 'QuotaExceededError');
-        parts.push(typeof part === 'string' ? new TextEncoder().encode(part) : new Uint8Array(part)); faults.onWrite?.(parts.length);
+        parts.push(typeof part === 'string' ? new TextEncoder().encode(part)
+          : new Uint8Array(part instanceof Blob ? await part.arrayBuffer() : part));
+        faults.onWrite?.(parts.length, part);
       },
       abort: async () => { writableLog.push(`abort ${name}`); },
       close: async () => {
@@ -1117,6 +1120,7 @@ await check('eerste modelopslag leest de doelbytes eenmaal en weigert een even l
     const { activeDocumentId, ifcSource } = state;
     assert(ifcSource?.buildingModel && !ifcSource.classes.includes(1));
     assert.equal(await worker.client.prepareRename!(activeDocumentId, ifcSource), false);
+    cacheIfcModelBlob(ifcSource.bytes);
     const planning = generateBenchmarkProject(100, { seed: 0x5eed });
     state.applyProjectEdit({
       ...planning, project: { ...planning.project, id: state.project.id, calendarId: state.calendar.id, ifcSchema: 'IFC4' },
@@ -1124,10 +1128,14 @@ await check('eerste modelopslag leest de doelbytes eenmaal en weigert een even l
     });
     store.getState().runCPM();
     FakeHandle.prototype.getFile = function() { return this.name === name ? readTarget() : getFile.call(this); };
-    handleFaults.set(name, { onWrite: () => { handleFiles.set(name, changed); } });
+    let stagedBlob = false;
+    handleFaults.set(name, { onWrite: (_, part) => { stagedBlob = part instanceof Blob; handleFiles.set(name, changed); } });
     writableLog.length = 0;
     assert.equal(await ctrlS(store), false);
     assert.deepEqual(writableLog, [`create ${name}`, `abort ${name}`], JSON.stringify(store.getState().ui.notifications));
+    assert(worker.requests().some(({ job }) => 'openingSha256' in job && !('source' in job)),
+      'de worker gebruikt de geauthenticeerde bron zonder de modelbytes opnieuw te ontvangen');
+    assert(stagedBlob, 'de browser ontvangt het bewaarde model en de planning als Blob');
     assert.equal(bytesRead, 1, 'alleen de controle vlak voor close leest de doelbytes');
     assert.deepEqual(fileOf(name), changed);
     assertNotice(store, 'notifications.ifcForeignTargetChanged');

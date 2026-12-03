@@ -18,7 +18,8 @@ import {
 } from '../../ifcForeignGuard';
 import { askPlanOnly, type PlanOnlyConfirmation } from '@/services/ifc/planOnlyQuestion';
 import { foreignSourceMarkFor } from '@/services/ifc/foreign/foreignSourceMark';
-import { hasBuildingModel, hasForeignContent, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
+import { hasBuildingModel, hasForeignContent, ifcSourceByteLength, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
+import { ifcWriteRange } from '@/services/ifc/foreign/ifcAppendBytes';
 import { foreignChangesQuestionFor, notifyForeignChangesWritten } from '../../foreignChangesWrittenNotice';
 import { askForeignChanges, type ForeignChangesQuestion } from '@/services/ifc/foreignChangesQuestion';
 import { saveForeignChangesQuestion } from '@/utils/settingsStore';
@@ -511,7 +512,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     const literalIds = prepared?.literalCalendarIds ?? literalCalendarIdsWritten(savedSource);
     const fingerprint: TargetFingerprint | null = !prepared ? written
       : !versionGuarded(get().ui.featureFlags, destination?.fileFormat ?? currentSource.fileFormat) ? null
-      : { sha256: prepared.sha256, byteLength: prepared.bytes.byteLength, origin: 'written', ...bomMark(prepared.bytes) };
+      : { sha256: prepared.sha256, byteLength: ifcSourceByteLength(prepared.source), origin: 'written', ...bomMark(ifcWriteRange(prepared, 0, 3)) };
     const applyKnownTarget = (target: Pick<AppState, keyof SaveDestination | 'knownTargetFingerprint'>) => {
       target.knownTargetFingerprint = onOwnFile(target, fingerprint);
     };

@@ -35,9 +35,9 @@ const { registerRecoveryFlush } = await import('@/services/recovery/recoveryFlus
 const { confirmRecordedPending, replaceWithRecoveryPending, serializeWithReplacementPlan } = await import('@/services/recovery/recoveryPendingSource');
 const { runProjectFileWrite } = await import('@/services/fileAccess/writeCoordinator');
 const { MINUTE_MODEL_TIME_MODEL } = await import('@/services/ifc/ifcConstants');
-const { appendedStepIndex } = await import('@/services/ifc/foreign/mergeStepLayout');
+const { appendedStepIndex, appendedSuffixIndex } = await import('@/services/ifc/foreign/mergeStepLayout');
 const { scanForeignStep } = await import('@/services/ifc/foreign/oldOwnHeader');
-const { validateMergeOutput } = await import('@/services/ifc/foreign/mergeValidation');
+const { classifyVerifiedSuffix, retainedAppendClaims, validateMergeOutput } = await import('@/services/ifc/foreign/mergeValidation');
 const { carriesPlanningStamp } = await import('@/services/ifc/foreign/ownedPlanningStamp');
 
 const fixture = new URL('../fixtures/ifc-foreign/model-ifc4.ifc', import.meta.url);
@@ -102,12 +102,22 @@ const bytes = new TextEncoder().encode(prefix + rows.join('\r\n') + '\r\n' + mod
     .filter(({ part }) => full.source.classes[part] === 1);
   const placed = appendedStepIndex(result.bytes, scan.index, rawModel, owned);
   assert.ok(placed);
+  const prefixEnd = scan.index.start(scan.index.count - 1);
+  const suffix = result.bytes.subarray(prefixEnd);
+  const appended = appendedSuffixIndex(suffix, scan.index, rawModel, owned);
+  const claims = retainedAppendClaims(scan.index, rawModel);
+  assert.ok(appended);
+  assert.deepEqual(classifyVerifiedSuffix(appended, scan.classification, rawModel, claims)?.classes, result.source.classes);
+  const footer = suffix.slice();
+  footer[footer.length - 2] ^= 1;
+  assert.equal(appendedSuffixIndex(footer, scan.index, rawModel, owned), undefined);
   for (let part = 0; part < placed.count; part++) {
     assert.equal(placed.id(part), index.id(part));
     assert.equal(placed.type(part), index.type(part));
     assert.equal(placed.start(part), index.start(part));
     assert.equal(placed.end(part), index.end(part));
     assert.deepEqual(placed.argTokens(part), index.argTokens(part));
+    assert.deepEqual(appended.argTokens(part), index.argTokens(part));
     assert.equal(placed.outStart(part), index.outStart(part));
     assert.equal(placed.outEnd(part), index.outEnd(part));
     for (let ref = placed.outStart(part); ref < placed.outEnd(part); ref++) {
@@ -131,9 +141,13 @@ const bytes = new TextEncoder().encode(prefix + rows.join('\r\n') + '\r\n' + mod
   const altered = (id: number) => new TextEncoder().encode(text.replace(row, row.replace(`(${projectReference})`, `(#${id})`)));
   const missing = altered(9999999);
   assert.equal(appendedStepIndex(missing, scan.index, rawModel, owned), undefined, 'een nieuwe loze verwijzing breekt de plaatsingscontrole');
+  assert.equal(appendedSuffixIndex(missing.subarray(prefixEnd), scan.index, rawModel, owned), undefined);
   const other = altered(wall);
   const otherIndex = appendedStepIndex(other, scan.index, rawModel, owned);
   assert.ok(otherIndex);
+  const otherSuffix = appendedSuffixIndex(other.subarray(prefixEnd), scan.index, rawModel, owned);
+  assert.ok(otherSuffix);
+  assert.equal(classifyVerifiedSuffix(otherSuffix, scan.classification, rawModel, claims), undefined);
   assert(validateMergeOutput(scan.index, scan.classification, rawModel, other, { placedIndex: otherIndex }).problems
     .some(problem => problem.includes('extra niet-P-stuk')), 'een verwijzing naar het verkeerde behouden object breekt de uitvoercontrole');
 
@@ -153,6 +167,9 @@ const bytes = new TextEncoder().encode(prefix + rows.join('\r\n') + '\r\n' + mod
   const duplicate = new TextEncoder().encode(text.replace(`'${taskGuid}'`, `'${wallGuid}'`));
   const duplicateIndex = appendedStepIndex(duplicate, scan.index, rawModel, owned);
   assert.ok(duplicateIndex);
+  const duplicateSuffix = appendedSuffixIndex(duplicate.subarray(prefixEnd), scan.index, rawModel, owned);
+  assert.ok(duplicateSuffix);
+  assert.equal(classifyVerifiedSuffix(duplicateSuffix, scan.classification, rawModel, claims), undefined);
   assert(validateMergeOutput(scan.index, scan.classification, rawModel, duplicate, { placedIndex: duplicateIndex }).problems
     .some(problem => problem.includes('nieuwe dubbele GlobalId')), 'een nieuwe GlobalId kan niet met een behouden modelobject botsen');
 
@@ -203,7 +220,13 @@ function tellendeOpeningsscan(source: IfcSource) {
     });
     const job = { kind: 'merge', document: activeDocumentId, source: ifcSource,
       input: buildWriteIFCInput(store.getState(), 'merge'), checkRename: true } as const;
-    const { response, transfer } = await handleIfcSaveRequest({ id: 804, job }, port.mirrors, true);
+    const thinJob = { kind: 'merge', document: activeDocumentId, openingSha256: ifcSource.sha256, input: job.input, checkRename: true } as const;
+    const wrong = await handleIfcSaveRequest({ id: 803, job: { ...thinJob, openingSha256: '0'.repeat(64) } }, port.mirrors, true);
+    assert.deepEqual(wrong.response, { id: 803, mirrorMissing: true });
+    const oracle = globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__;
+    globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__ = false;
+    const { response, transfer } = await handleIfcSaveRequest({ id: 804, job: thinJob }, port.mirrors, true)
+      .finally(() => { globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__ = oracle; });
     assert.ok('result' in response && response.result.kind === 'merge');
     assert.ok(response.result.appendPrefix, 'de worker stuurt alleen de bijgeschreven stukken terug');
     assert.deepEqual(transfer, [response.result.prepared.bytes.buffer]);
