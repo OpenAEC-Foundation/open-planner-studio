@@ -176,7 +176,7 @@ async function regressions(deadline: number) {
   console.log(`OK bekende IFC-opslaggevallen: ${inspected}`);
 }
 
-assert(__OPS_IFC_FIRST_SAVE_ORACLE__, 'De IFC-opslagproef moet aanstaan');
+assert(globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__, 'De IFC-opslagproef moet aanstaan');
 const deadline = performance.now() + 1000 * Number(process.env.OPS_IFC_ORACLE_SECONDS ?? 60);
 const replay = process.env.OPS_IFC_ORACLE_SEED;
 if (replay) {

@@ -292,7 +292,7 @@ async function runTaskEdit({ document, sha256, schemaName }: SourceIdentity, int
       writeVerifiedTaskTimes(cached.source, cached.index, intent.edits))
     : writeOwnedEdit(cached.source, cached.index, intent)).catch(() => undefined);
   if (!written) return undefined;
-  if (typeof __OPS_IFC_FIRST_SAVE_ORACLE__ !== 'undefined' && __OPS_IFC_FIRST_SAVE_ORACLE__) {
+  if (globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__) {
     await checkProvenMergeOutput(cached.source, written.prepared);
   }
   const { prepared, index } = await stampVerifiedPlanning(written);
@@ -420,7 +420,7 @@ export async function handleIfcSaveRequest(
         const { writeVerifiedPlanning } = await import('@/services/ifc/foreign/mergeTaskStructureVerification');
         const written = await writeVerifiedPlanning(cached.source, cached.index, input).catch(() => undefined);
         if (written) {
-          if (typeof __OPS_IFC_FIRST_SAVE_ORACLE__ !== 'undefined' && __OPS_IFC_FIRST_SAVE_ORACLE__) {
+          if (globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__) {
             await checkProvenMergeOutput(cached.source, written.prepared);
           }
           const { prepared, index } = await stampVerifiedPlanning(written);

@@ -65,8 +65,7 @@ ESBUILD_ARGS=(
 )
 ops_esbuild_base_args "$ROOT"
 ESBUILD_ARGS+=(--external:react-dom/server)
-ops_esbuild_defines test
-ESBUILD_ARGS+=(--define:__OPS_IFC_FIRST_SAVE_ORACLE__=true)
+ops_esbuild_defines test true
 ESBUILD_ARGS+=(--define:__OPS_IFC_MERGE_COMPARISON__=true --inject:"$DIR/checkKit.ts")
 
 # ── Het plan ─────────────────────────────────────────────────────────────────────────────────

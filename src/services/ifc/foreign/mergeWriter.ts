@@ -486,7 +486,6 @@ interface PreparedGuardedSource {
 }
 
 const preparedGuardedSources = new WeakMap<StepIndex, PreparedGuardedSource>();
-const IFC_FIRST_SAVE_ORACLE = typeof __OPS_IFC_FIRST_SAVE_ORACLE__ !== 'undefined' && __OPS_IFC_FIRST_SAVE_ORACLE__;
 
 function stableSourceClock(input: WriteIFCInput): boolean {
   return !!input.project.startDate && (input.baselines ?? []).every(baseline => !!baseline.createdAt);
@@ -548,7 +547,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     if (rename && !probe && await precomputeSha256(source.bytes) !== source.sha256) {
       throw new Error('mergeWriter: de ongewijzigde bron heeft een andere vingerafdruk');
     }
-    if (IFC_FIRST_SAVE_ORACLE || !sourceScan) await checkedBytes(source.bytes, input, source, index, cls, source.opened, probe);
+    if (globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__ || !sourceScan) await checkedBytes(source.bytes, input, source, index, cls, source.opened, probe);
     return { bytes: source.bytes, sha256: source.sha256, source,
       literalCalendarIds: input.ifcLiteralCalendarIds ?? [] };
   }
@@ -1194,10 +1193,10 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   // over (`restoredOwnSlots`, op O1 vóór de bewerkingen). Een verwijzing naar een stuk dat de writer niet schrijft (het
   // `IfcProject` van een ander programma), leest het type uit de bron.
   const chosen = built.chosen.filter(e => byId.get(e.id)?.drop === false);
-  const restored = IFC_FIRST_SAVE_ORACLE
+  const restored = globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__
     ? restoredOwnSlots(linesView(lines.filter(l => !l.drop), id => { const c = index.chunkOf(String(id)); return c >= 0 ? index.type(c) : undefined; }), edits, chosen)
     : undefined;
-  const preview = IFC_FIRST_SAVE_ORACLE
+  const preview = globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__
     ? renderedRestorations(returning, seed => writerIds[seed], firstFreeId(lines.map(l => l.id)), sourceView)
     : undefined;
   const readEdits = preview ? withInPlace(index, pieceEdits, preview.inPlace) : pieceEdits;
@@ -1206,7 +1205,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   }));
   const read = (block: ReturnType<typeof readBlock>) => readPlanning(source, index, cls, scan, block, taskIds, readEdits, preview?.appended ?? []);
   const checkAtOutput = firstModelPlan && !probe && !edits.length && !readEdits.size && !preview?.appended.length;
-  const checkSourceForm = !IFC_FIRST_SAVE_ORACLE || form.checked.length === 0 ? undefined : (parsed: ImportResult) => {
+  const checkSourceForm = !globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__ || form.checked.length === 0 ? undefined : (parsed: ImportResult) => {
     const problems = sourceFormProblems(form.checked, input, parsed);
     if (problems.length === 0) return;
     throw new MergeNeedsPhase2Error([{ kind: 'bronvorm-leest-anders',
@@ -1216,7 +1215,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     if (checkSourceForm) checkSourceForm(await read(readBlock()));
   };
   if (cases.length === 0 && edits.length > 0) {
-    const plain = IFC_FIRST_SAVE_ORACLE ? readBlock() : undefined;
+    const plain = globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__ ? readBlock() : undefined;
     for (const e of edits) {
       const line = byId.get(e.id)!;
       const args = [...line.args];
@@ -1226,7 +1225,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     // Herlezen (§4.5: "het token geeft in de codering van de uitvoer dezelfde waarde"): een bronwaarde mag de planning niet
     // veranderen. Leest de lezer de uitvoer met (b) anders dan zonder (b), dan weigert de merge: de waarde hangt dan af van
     // een ander veld dat wel veranderde (bijvoorbeeld een status die bij een andere voortgang iets anders betekent).
-    if (IFC_FIRST_SAVE_ORACLE && plain) {
+    if (globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__ && plain) {
       const changed = changedScopes(orphanRowsWithoutId(await read(readBlock())) as unknown as WriteIFCInput,
         orphanRowsWithoutId(await read(plain)));
       if (changed.any) {
@@ -1239,7 +1238,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
 
   // De herleestoets van de vorm van de bron (#886): wat de omzetting bij openen maakte, moet na herlezen en
   // dezelfde omzetting weer geven wat de planner zag.
-  if (IFC_FIRST_SAVE_ORACLE && cases.length === 0 && !checkAtOutput && checkSourceForm) await checkPreparedForm();
+  if (globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__ && cases.length === 0 && !checkAtOutput && checkSourceForm) await checkPreparedForm();
 
   if (cases.length > 0) throw new MergeNeedsPhase2Error(cases);
 
@@ -1294,7 +1293,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       throw new MergeNeedsPhase2Error([{ kind: 'uitvoer-controle', detail: `#${line?.id ?? e.id} argument ${e.arg} draagt na het hernummeren niet meer de bronwaarde ${e.token.trim()}` }]);
     }
     let own: OwnOutputCheck | undefined;
-    if (IFC_FIRST_SAVE_ORACLE && restored) {
+    if (globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__ && restored) {
       const unmapped = new Set(restored.slots.filter(s => !remap.has(s.id)).map(s => s.group));
       own = {
         stepIds, writtenAt, sourceRowGuid: rowGuid, skip: new Set([...restored.skip, ...unmapped]), literalBeforeOpen,
@@ -1311,7 +1310,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     const appended = firstModelPlan && !probe && !written.length && !outputEdits.size && !placed.after.size && !back.appended.length;
     const placedIndex = appended
       ? appendedStepIndex(assembled, index, source.bytes, placed.block) : undefined;
-    if (IFC_FIRST_SAVE_ORACLE && checkAtOutput && !appended) await checkPreparedForm();
+    if (globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__ && checkAtOutput && !appended) await checkPreparedForm();
     const actual = await checkedBytes(assembled, input, source, index, cls, source.opened ?? pristine, probe, own, written, {
       placedIndex, stepIds, checkSourceForm: checkAtOutput && appended ? checkSourceForm : undefined,
     });
@@ -1502,7 +1501,7 @@ async function checkedBytes(bytes: Uint8Array, input: WriteIFCInput, source: Ifc
   let outputScan: ForeignScanResult;
   const writtenUnusedKeys = new Map<string, string[]>();
   const stepIds = placement?.stepIds ?? own?.stepIds;
-  const slotInput = IFC_FIRST_SAVE_ORACLE && own && input.recordedSourceFormat ? input : undefined;
+  const slotInput = globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__ && own && input.recordedSourceFormat ? input : undefined;
   const readings = slotInput ? new Map<string, TaskTimeReading>() : undefined;
   try {
     actual = validateMergeOutput(index, cls, source.bytes, bytes, {
@@ -1511,10 +1510,10 @@ async function checkedBytes(bytes: Uint8Array, input: WriteIFCInput, source: Ifc
     if (actual.problems.length) throw new MergeNeedsPhase2Error(actual.problems.map(detail => ({ kind: 'uitvoer-controle', detail })));
     actual.index.cachePlanningArgs(actual.classification.classes);
     outputScan = foreignScanFrom(actual.index, actual.classification, bytes);
-    if (IFC_FIRST_SAVE_ORACLE || (stepIds && actual.appendedAt === undefined)) {
+    if (globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__ || (stepIds && actual.appendedAt === undefined)) {
       parsed = await pristineFromScan(outputScan, bytes, opened.project, writtenUnusedKeys, readings);
     }
-    if (IFC_FIRST_SAVE_ORACLE && parsed) {
+    if (globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__ && parsed) {
       placement?.checkSourceForm?.(parsed);
       // ImportResult draagt ook TimeModel en opgeslagen datums: de echte openactie beslist daarover.
       reopened = {
@@ -1532,7 +1531,7 @@ async function checkedBytes(bytes: Uint8Array, input: WriteIFCInput, source: Ifc
     ?? (stepIds && (unusedKeysProblem(source, index, taskIds, unusedKeys, actual.index, stepIds)
     ?? duplicateAssignmentKeyProblem(source, index, taskIds, actual.index, stepIds)));
   if (unusedProblem) throw new MergeNeedsPhase2Error([{ kind: 'uitvoer-controle', detail: unusedProblem }]);
-  if (IFC_FIRST_SAVE_ORACLE && parsed && reopened) {
+  if (globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__ && parsed && reopened) {
     await compareReopenedOutput(bytes, actual, index, cls, input, opened, parsed, reopened, own, probe, slotInput, readings);
   }
   return { bytes, index: actual.index, classification: actual.classification, scan: outputScan, unusedKeys, appendedAt: actual.appendedAt, parsed };

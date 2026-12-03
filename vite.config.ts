@@ -102,7 +102,7 @@ export default defineConfig(({ command, mode }) => ({
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
     __OPS_IFC_MERGE_COMPARISON__: 'false',
-    __OPS_IFC_FIRST_SAVE_ORACLE__: JSON.stringify(command === 'serve'),
+    'globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__': JSON.stringify(command === 'serve'),
     // Per-worktree instance slug (set by scripts/tauri-dev.mjs); '' in a plain
     // build. Used to isolate the auto-save recovery file across worktrees.
     __OPS_DEV_INSTANCE__: JSON.stringify(process.env.OPS_DEV_INSTANCE ?? ''),
