@@ -3431,9 +3431,10 @@ function placeEquivalentAssignmentWindows(
   };
 
   type Copies = { before: AssignmentWindowRecord[]; after: AssignmentWindowRecord[]; at: number;
-    numbered: boolean; bare?: AssignmentMeta };
+    numbered: boolean; bare?: AssignmentMeta; exactKey?: string };
   type Gap = { rows: number[]; unnumberedRows: number[]; occupied: AssignmentWindowRecord[]; left?: Copies; right?: Copies };
   const gaps: Gap[] = [];
+  const exactCounts = new Map<string, number>();
   let gap: Gap = { rows: [], unnumberedRows: [], occupied: [] };
   for (const [i, match] of anchors.entries()) {
     const meta = rows[i].meta;
@@ -3446,7 +3447,9 @@ function placeEquivalentAssignmentWindows(
       const position = slot === undefined ? undefined : canonicalAssignmentIndex(slot);
       const uniqueNumeric = position !== undefined && slotCounts.get(position) === 1 && uniqueAliasesByIndex.get(position) === key;
       const bare = meta && !('index' in meta) && (slot === match[0] || uniqueNumeric) ? meta : undefined;
-      const copies: Copies = { before: [], after: [], at: index, numbered: isNumberedAnchor(i, match), bare };
+      const exactKey = meta && 'index' in meta && meta.index === match[0] ? key : undefined;
+      if (exactKey !== undefined) exactCounts.set(exactKey, (exactCounts.get(exactKey) ?? 0) + 1);
+      const copies: Copies = { before: [], after: [], at: index, numbered: isNumberedAnchor(i, match), bare, exactKey };
       for (const record of pending) {
         (sourceOrder.get(record)! < index ? copies.before : copies.after).push(record);
       }
@@ -3539,18 +3542,43 @@ function placeEquivalentAssignmentWindows(
       && JSON.stringify(candidate[1]) !== JSON.stringify(record[1])))) fail();
   }
 
+  const assigned = new Set(matches);
+  const remaining = windows.filter(record => !assigned.has(record));
+  const shared = new Map<string, AssignmentWindowRecord[]>();
+  for (const record of [...remaining].reverse()) {
+    const key = assignmentWindowAliasKey(record);
+    if ((exactCounts.get(key) ?? 0) < 2) continue;
+    const available = shared.get(key) ?? [];
+    available.push(record);
+    shared.set(key, available);
+  }
+  for (const gap of gaps) {
+    const left = gap.left?.exactKey === undefined ? undefined : shared.get(gap.left.exactKey);
+    const right = gap.right?.exactKey === undefined ? undefined : shared.get(gap.right.exactKey);
+    if (left?.length && right?.length && left !== right) continue;
+    const available = left?.length ? left : right;
+    if (!available?.length) continue;
+    for (const row of gap.rows) {
+      const meta = rows[row].meta;
+      if (matches[row] || !meta || !('index' in meta)) continue;
+      const record = available.pop();
+      if (!record) break;
+      matches[row] = record;
+      assigned.add(record);
+    }
+  }
+
   const free = matches.indexOf(undefined);
   if (free < 0 || free !== matches.lastIndexOf(undefined)) return;
   const meta = rows[free].meta;
   if (meta && 'index' in meta) return;
   if (!meta && !anchors.every((record, row) => row === free || isNumberedAnchor(row, record))) return;
-  const assigned = new Set(matches);
-  const remaining = windows.filter(record => !assigned.has(record));
-  const candidate = remaining[0];
+  const unused = remaining.filter(record => !assigned.has(record));
+  const candidate = unused[0];
   if (!candidate) return;
   const key = assignmentWindowAliasKey(candidate);
   if (matches.some(record => record && assignmentWindowAliasKey(record) === key)
-    && remaining.every(record => assignmentWindowAliasKey(record) === key)) {
+    && unused.every(record => assignmentWindowAliasKey(record) === key)) {
     matches[free] = candidate;
   }
 }

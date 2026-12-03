@@ -64,8 +64,9 @@ exacte of unieke numerieke positieovereenkomst kan ook een kale sleutel de vaste
 dezelfde sleutel delen. Alleen spellingen uit dezelfde eigenschappenset met dezelfde werkgegevens delen dan een index.
 Vullen meerdere overgebleven spellingen van één venster alle vrije rijen exact, dan kunnen die rijen ook
 zonder instellingen aan een vaste positie grenzen. Eén overgebleven spelling en één vrije rij zonder
-instellingen leveren op zichzelf geen bewijs voor een tweede venster. Heeft het venster meerdere vaste
-koppelingen, dan telt elke koppeling mee en blijven hun werkgegevens op hun oorspronkelijke rij.
+instellingen leveren op zichzelf geen bewijs voor een tweede venster. Heeft het venster meerdere exacte
+genummerde koppelingen, dan kan een overgebleven kopie aan elke koppeling grenzen. Zij vult de eerste passende
+genummerde rij. De vaste koppelingen behouden hun werkgegevens en rijen zonder venster blijven leeg.
 De lezer verdeelt de kopieën over aangrenzende gaten samen. Kan één kopie naar twee aangrenzende vrije rijen,
 dan volgt ze de voorkeurskant uit de bronvolgorde en blijft de andere rij leeg. Bij een gat met meerdere vrije
 ongenummerde rijen moeten de beschikbare kopieën het gat eenduidig vullen. Staat een paar vaste koppelingen
