@@ -745,22 +745,25 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
           return false;
         }
       }
-      let mode: boolean | null = null;
-      if ('manuallyScheduled' in updates) {
+      const explicitMode = 'manuallyScheduled' in updates;
+      let requestedManual = isManuallyScheduled(task);
+      if (explicitMode) {
         const { manuallyScheduled, ...others } = updates;
         updates = others;
-        const manual = manuallyScheduled === true;
-        if (manual !== isManuallyScheduled(task)) {
-          const shape = { ...task, isHammock: 'isHammock' in updates ? updates.isHammock : task.isHammock };
-          const refusal = manualSchedulingRefusal(shape, manual);
-          if (refusal) {
+        requestedManual = manuallyScheduled === true;
+      }
+      let mode: boolean | null = requestedManual !== isManuallyScheduled(task) ? requestedManual : null;
+      if (requestedManual) {
+        const asAutomatic = (shape: Task) => ({ ...shape, manuallyScheduled: undefined });
+        const refusal = manualSchedulingRefusal(asAutomatic({ ...task, ...updates }), true);
+        if (refusal && (mode !== null || refusal !== manualSchedulingRefusal(asAutomatic(task), true))) {
+          if (explicitMode) {
             refusedNotices = manualSchedulingRefusalNotices([{ id: task.id, name: task.name, refusal }]);
             return false;
           }
-          mode = manual;
+          mode = false;
         }
       }
-      if (updates.isHammock === true && task.isHammock !== true && isManuallyScheduled(task)) mode = false;
       const base = mode === null ? task : normalizeTaskDates(withManualScheduling(task, mode), s);
       const next = normalizeTaskDates(mergeTaskUpdate(base, updates), s);
       if (updates.time && routeFixedWorkDurationToHours(next, base.time, next.time, s.project.defaultWorkRule,

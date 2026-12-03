@@ -15,18 +15,22 @@ een handmatige taak doet, staat in ADR 0024.
   eerst uit en behandelt de rest van dezelfde wijziging als bewerking van de vastgezette taak; alleen een echte
   datum- of duurbewerking ruimt nog op. Het raster doet hetzelfde: de cel *Handmatig gepland* is een regelcel
   (controller) die bij plakken vóór de datumcellen van dezelfde taak gaat, en een geplakt gepland einde wordt
-  beoordeeld tegen de modus ná de wissel. Een lege cel betekent automatisch; de kolom kopieert automatisch als nee.
+  beoordeeld tegen de modus ná de wissel. Het klembord vergelijkt de geplakte datums ook met de taak ná de wissel
+  (`planTaskGridPaste`): wie handmatig aanzet en de oude geplande datums plakt, krijgt die datums en niet de
+  vastgelegde berekende. Een lege cel betekent automatisch; de kolom kopieert automatisch als nee.
 - **Uitzetten haalt alleen de vlag weg.** De start blijft het anker, de duur bepaalt het einde, en na F5 tellen
   relaties, constraints, kalender en de bewaarde sturing weer.
 - **Geen handmatige samenvattingstaak of hammock.** De solver kent ze wel (een ingelezen handmatige fase houdt haar
   datums, ADR 0750), maar dan volgt haar voortgang de subtaken niet meer en tellen haar relaties niet als logica; bij
   een hammock gaat de hammocktak van de solver vóór de handmatige. Aanzetten weigert daarom, met een melding per
   reden (`manualSchedulingRefusalNotices`) of een alleen-lezen cel met de reden; een lege samenvattingsrij uit een
-  XER-import (`isSummary` zonder kinderen) telt via `isSummaryTask` ook als samenvatting. Uitzetten mag altijd, ook op
+  XER-import (`isSummary` zonder kinderen) telt via `isSummaryTask` ook als samenvatting. `updateTask` beoordeelt dat
+  tegen de vorm ná de hele wijziging: vraagt dezelfde wijziging handmatig en samenvatting of hammock, dan weigert hij;
+  maakt een wijziging zonder modus een handmatige taak tot samenvatting of hammock, dan gaat handmatig uit. Uitzetten mag altijd, ook op
   een ingelezen handmatige fase.
 - **Fase of hammock worden: handmatig gaat uit, in dezelfde stap.** Krijgt een handmatige taak haar eerste kind, dan
   neemt `planPhaseTransitions` dat op in de faseovergang (`clearManual`) en meldt het (`manualSchedulingClearedOnPhase`);
-  zo volgt de nieuwe fase na F5 haar kinderen. Hammock aanzetten (paneel, raster) haalt de vlag ook weg. Een ingelezen
+  zo volgt de nieuwe fase na F5 haar kinderen. Hammock aanzetten (paneel, raster, extensie) haalt de vlag ook weg. Een ingelezen
   handmatige fase blijft bij openen ongemoeid.
 - **Een selectie is één stap.** `setTasksManuallyScheduled` laat elke taak door `updateTask` lopen, in één
   batchtransactie (`createBatchTransactions`); zo is de extensie-API, die `updateTask` aanroept, dezelfde route.
@@ -36,4 +40,5 @@ een handmatige taak doet, staat in ADR 0024.
   mijlpaal krijgt de haken om haar ruitje; een groepsruitje van samenvallende mijlpalen krijgt ze zodra minstens één
   lid handmatig is, net zoals het groepsruitje kritiek is als één lid kritiek is. Op de afdruk met een tijdvak staat
   een haak alleen aan een uiteinde dat binnen het venster valt, en de hele haak blijft binnen de grafiek, ook als het
-  uiteinde precies op de vensterrand valt.
+  uiteinde precies op de vensterrand valt: elke rechthoek van de haak wordt op de grafiekgrenzen afgesneden, dus ook
+  bij een kleine schaal waarop het venster maar een paar pixels breed is.

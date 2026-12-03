@@ -15,7 +15,11 @@ op de eindtoestand van de taak, met de andere writes van dezelfde taak erbij (`a
   haar al over en telt haar (`skippedReadOnlyCount`, `skippedReadOnlyTaskIds` op de `PasteIntent`). `applyCellEdits`
   heeft dezelfde tak als achtervang voor een andere aanroeper.
 - Een cel met een `readOnly`-functie mag geschreven worden als ze in de beginstand schrijfbaar is, of als de andere
-  writes van dezelfde taak haar schrijfbaar maken. De eigen write telt niet mee. Reden: anders zou een cel zichzelf
+  writes van dezelfde taak haar schrijfbaar maken. De eigen write telt niet mee. Is ze in de beginstand schrijfbaar,
+  dan toetst de transactie haar ook tegen de stand na de controllerwrites die in de volgorde van ADR 0442 vóór haar
+  komen: maken die haar alleen-lezen, dan slaat plakken haar over en weigert een losse bewerking. Zo schrijft een
+  plakactie met *Handmatig gepland* = nee geen gepland einde meer in een taak die daardoor automatisch wordt, en
+  blijft de ingelezen sturing (eindvloer) staan. Reden: anders zou een cel zichzelf
   kunnen openzetten, zoals de compacte notitiecel die door haar eigen write eerst de meerdere notities zou
   overschrijven.
 - De transactie beoordeelt zo'n cel tegen de stand na elk begin van de reeks controllerwrites van die taak, in de

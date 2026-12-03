@@ -4,7 +4,7 @@ globals.getComputedStyle = () => ({ getPropertyValue: () => '' });
 
 import { useAppStore } from '@/state/appStore';
 import { GanttRenderer } from '@/engine/renderer/GanttRenderer';
-import { MANUAL_BRACKET } from '@/engine/renderer/barPaint';
+import { MANUAL_BRACKET, paintManualBrackets } from '@/engine/renderer/barPaint';
 import { PRINT_PALETTE } from '@/engine/renderer/themePalette';
 import { renderReport, type PrintOptions } from '@/services/print/printPreview';
 import type { Draw2D } from '@/services/pdf/draw2d';
@@ -62,7 +62,9 @@ function strokesPerRow(rects: Rect[], rowCount: number): number[] {
   return counts;
 }
 
-function printRects(tasks: Task[], timeWindow?: { from: string; to: string }): { rects: Rect[]; tableWidth: number; width: number } {
+function printRects(
+  tasks: Task[], timeWindow?: { from: string; to: string }, customZoom = 20,
+): { rects: Rect[]; textRects: Rect[]; tableWidth: number; width: number } {
   const rects: Rect[] = [];
   const st: Record<string, unknown> = { font: '', fillStyle: '', strokeStyle: '', lineWidth: 0, textAlign: 'left', textBaseline: 'alphabetic' };
   const noop = () => {};
@@ -80,13 +82,14 @@ function printRects(tasks: Task[], timeWindow?: { from: string; to: string }): {
   } as unknown as Draw2D;
   const options = {
     showCritical: false, showFloat: false, showDeps: false, showWeekends: true, showLegend: false,
-    showTaskNames: false, showCompletion: false, autoFit: false, customZoom: 20,
+    showTaskNames: false, showCompletion: false, autoFit: false, customZoom,
     paperSize: 'A3', orientation: 'landscape', companyName: '', barColorSelection: { mode: 'critical' },
     activityCodeTypes: [], customFieldDefs: [], dateNotation: 'dmy',
     ...(timeWindow ? { timeWindow } : {}),
   } as unknown as PrintOptions;
   const result = renderReport(() => d2d, tasks, [], S().calendar, 'P', options);
-  return { rects: rects.filter(r => r.color === PRINT_PALETTE.text && isBracketStroke(r)), tableWidth: result.tableWidth, width: result.width };
+  const textRects = rects.filter(r => r.color === PRINT_PALETTE.text);
+  return { rects: textRects.filter(isBracketStroke), textRects, tableWidth: result.tableWidth, width: result.width };
 }
 
 S().newProject();
@@ -135,5 +138,18 @@ const milestoneDay = (computedStart(taskOf(manualMilestone)) ?? '').slice(0, 10)
 const windowedMilestone = printRects([taskOf(manualMilestone)], { from: milestoneDay, to: milestoneDay });
 eq('afdruk met tijdvak: haken rond een mijlpaal aan de rand blijven binnen de grafiek',
   windowedMilestone.rects.length === 2 && inside(windowedMilestone), true);
+
+const painted: Rect[] = [];
+paintManualBrackets(
+  { fillStyle: '', fillRect(x, y, w, h) { painted.push({ x, y, w, h, color: String(this.fillStyle) }); } },
+  335, 336, 10, 8, '#000', undefined, { min: 335, max: 336 },
+);
+eq('haken in een smalle grafiek: niets buiten de grenzen',
+  painted.filter(r => r.x < 335 - 1e-9 || r.x + r.w > 336 + 1e-9).map(r => [r.x, r.w]), []);
+eq('haken in een smalle grafiek: geen lege rechthoeken', painted.every(r => r.w > 0 && r.h > 0), true);
+
+const narrow = printRects([edgeBar], { from: '2026-06-01', to: '2026-06-05' }, 0.2);
+eq('afdruk met tijdvak op kleine schaal: haken blijven binnen de grafiek',
+  narrow.textRects.filter(r => r.x < narrow.tableWidth - 1e-9 || r.x + r.w > narrow.width + 1e-9).map(r => [r.x, r.w]), []);
 
 finish('check-handmatig-plannen-tekening');

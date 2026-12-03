@@ -176,8 +176,10 @@ function gridEnvironment(taskId: string, columnIds: readonly string[]): TaskGrid
   };
 }
 
-function paste(text: string, taskId: string, columnIds: readonly string[]): { planned: boolean; committed: boolean } {
-  const planned = planTaskGridPaste(text, gridEnvironment(taskId, columnIds));
+function paste(
+  text: string, taskId: string, columnIds: readonly string[], skipReadOnlyCells = false,
+): { planned: boolean; committed: boolean } {
+  const planned = planTaskGridPaste(text, gridEnvironment(taskId, columnIds), { skipReadOnlyCells });
   if (!planned.ok) return { planned: false, committed: false };
   return { planned: true, committed: runGridMutation([planned.value]).ok };
 }
@@ -278,6 +280,61 @@ const guidanceOf = (task: Task) => ({
 
 {
   reset();
+  const site = leaf('Bouwplaats inrichten', 5);
+  settle();
+  const floor = '2026-12-31T17:00';
+  useAppStore.setState(state => { state.tasks.find(t => t.id === site)!.timephasedFinishFloor = floor; });
+  S().setTasksManuallyScheduled([site], true);
+  settle();
+  const pinnedFinish = taskOf(site).time.scheduleFinish;
+  const fmt = (iso: string) => formatGridDateTime(iso, 'dmy', '24h');
+  const pasted = paste(`Nee\t${fmt('2027-01-08T17:00')}`, site, ['task.manuallyScheduled', 'task.time.scheduleFinish'], true);
+  eq('plakken automatisch met gepland einde: slaagt', pasted, { planned: true, committed: true });
+  eq('plakken automatisch met gepland einde: de taak wordt automatisch', taskOf(site).manuallyScheduled, undefined);
+  eq('plakken automatisch met gepland einde: het einde is na de wissel alleen-lezen en blijft staan', taskOf(site).time.scheduleFinish, pinnedFinish);
+  eq('plakken automatisch met gepland einde: de ingelezen eindvloer blijft', taskOf(site).timephasedFinishFloor, floor);
+  eq('plakken automatisch met gepland einde: overgeslagen cel gemeld', noticeKeys().includes('notifications.pasteSkippedReadOnly'), true);
+  const reopened = readIFC(writeIFC(buildWriteIFCInput(S(), 'planOnly'))).tasks.find(t => t.name === 'Bouwplaats inrichten')!;
+  eq('plakken automatisch met gepland einde: eindvloer overleeft opslaan en heropenen', reopened.timephasedFinishFloor, floor);
+
+  S().setTasksManuallyScheduled([site], true);
+  settle();
+  const strict = runGridMutation([
+    manualEdit(site, false),
+    { kind: 'cell-edit', taskId: site, columnId: 'task.time.scheduleFinish' as CellEditIntent['columnId'], route: 'task-schedule', value: '2027-01-08T17:00' },
+  ]);
+  eq('celbewerking automatisch met gepland einde: geweigerd', strict.ok ? null : strict.errors[0]?.code, 'scheduleFinishNotManual');
+  eq('celbewerking automatisch met gepland einde: taak blijft handmatig met haar vloer', [taskOf(site).manuallyScheduled, taskOf(site).timephasedFinishFloor], [true, floor]);
+}
+
+{
+  reset();
+  const a = leaf('Kanaalplaat', 5);
+  const b = leaf('Druklaag', 3);
+  S().addSequence({ predecessorId: a, successorId: b, type: 'FINISH_START', lagDays: 0 });
+  settle();
+  const stored = { start: '2026-06-01T08:00', finish: '2026-06-05T17:00' };
+  useAppStore.setState(state => {
+    const t = state.tasks.find(x => x.id === b)!;
+    t.time.scheduleStart = stored.start;
+    t.time.scheduleFinish = stored.finish;
+  });
+  S().runCPM();
+  settle();
+  eq('plakken handmatig met de opgeslagen datums: berekend wijkt af', computedStart(taskOf(b)) !== stored.start, true);
+  const fmt = (iso: string) => formatGridDateTime(iso, 'dmy', '24h');
+  const pasted = paste(`${fmt(stored.start)}\tJa\t${fmt(stored.finish)}`, b,
+    ['task.time.scheduleStart', 'task.manuallyScheduled', 'task.time.scheduleFinish']);
+  eq('plakken handmatig met de opgeslagen datums: slaagt', pasted, { planned: true, committed: true });
+  eq('plakken handmatig met de opgeslagen datums: handmatig op de geplakte datums',
+    [taskOf(b).manuallyScheduled, taskOf(b).time.scheduleStart, taskOf(b).time.scheduleFinish], [true, stored.start, stored.finish]);
+  S().runCPM();
+  eq('plakken handmatig met de opgeslagen datums: na berekenen op de geplakte plek',
+    [computedStart(taskOf(b)), computedFinish(taskOf(b))], [stored.start, stored.finish]);
+}
+
+{
+  reset();
   const phase = leaf('Gevelbekleding', 3);
   const child = leaf('Regelwerk', 10);
   S().setTasksManuallyScheduled([phase], true);
@@ -330,6 +387,40 @@ const guidanceOf = (task: Task) => ({
   const outcome = S().setTasksManuallyScheduled([wbs], true);
   eq('lege samenvattingsrij: geweigerd als samenvatting', outcome.refused.map(r => r.refusal), ['summary']);
   eq('lege samenvattingsrij: blijft automatisch', taskOf(wbs).manuallyScheduled, undefined);
+}
+
+{
+  reset();
+  const leafTask = leaf('Schoorsteen', 2);
+  settle();
+  S().updateTask(leafTask, { isSummary: true, manuallyScheduled: true });
+  eq('extensie: samenvatting en handmatig tegelijk geweigerd', [taskOf(leafTask).isSummary, taskOf(leafTask).manuallyScheduled], [undefined, undefined]);
+  eq('extensie: weigering gemeld als samenvatting', noticeKeys().includes('notifications.manualSchedulingRefusedSummary'), true);
+
+  const manualLeaf = leaf('Dakkapel', 2);
+  S().setTasksManuallyScheduled([manualLeaf], true);
+  settle();
+  S().updateTask(manualLeaf, { isSummary: true });
+  eq('extensie: handmatige taak samenvatting maken zet handmatig uit', [taskOf(manualLeaf).isSummary, taskOf(manualLeaf).manuallyScheduled], [true, undefined]);
+
+  const manualHammock = leaf('Bouwhek', 2);
+  S().setTasksManuallyScheduled([manualHammock], true);
+  settle();
+  S().updateTask(manualHammock, { isHammock: true, manuallyScheduled: true });
+  eq('extensie: hamertaak met expliciet handmatig op een handmatige taak geweigerd',
+    [taskOf(manualHammock).isHammock, taskOf(manualHammock).manuallyScheduled], [undefined, true]);
+
+  const imported = leaf('Ingelezen fase', 2);
+  useAppStore.setState(state => {
+    const t = state.tasks.find(x => x.id === imported)!;
+    t.isSummary = true;
+    t.manuallyScheduled = true;
+  });
+  settle();
+  S().updateTask(imported, { name: 'Ingelezen fase (hernoemd)' });
+  eq('ingelezen handmatige fase: andere bewerking laat de modus staan', [taskOf(imported).name, taskOf(imported).manuallyScheduled], ['Ingelezen fase (hernoemd)', true]);
+  S().updateTask(imported, { manuallyScheduled: undefined });
+  eq('ingelezen handmatige fase: automatisch zetten mag', taskOf(imported).manuallyScheduled, undefined);
 }
 
 finish('check-handmatig-plannen');

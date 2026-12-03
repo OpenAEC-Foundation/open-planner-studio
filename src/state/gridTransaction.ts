@@ -660,10 +660,27 @@ function applyCellEdits(
       return states;
     };
 
+    const controllerStateAt = (edit: CellEditIntent): AppState['tasks'][number] | null => {
+      const preceding = activeEdits.slice(0, activeEdits.indexOf(edit))
+        .filter(candidate => CONTROLLER_COLUMN_IDS.has(String(candidate.columnId)));
+      if (preceding.length === 0) return null;
+      const projected = planTaskCellEdits(task, preceding, environment);
+      return projected.ok ? projected.value.task : null;
+    };
+
     for (const edit of activeEdits) {
       const descriptor = runtime.descriptors.get(String(edit.columnId));
-      if (!descriptor || typeof descriptor.readOnly !== 'function'
-        || !descriptor.readOnly(task, runtime.context)) continue;
+      if (!descriptor || typeof descriptor.readOnly !== 'function') continue;
+      if (!descriptor.readOnly(task, runtime.context)) {
+        if (CONTROLLER_COLUMN_IDS.has(String(edit.columnId))) continue;
+        const atWrite = controllerStateAt(edit);
+        if (!atWrite) continue;
+        const { tasksById: projectedTasksById, context: projectedContext } = ensureProjectedContext();
+        projectedTasksById.set(task.id, atWrite);
+        if (!descriptor.readOnly(atWrite, projectedContext)) continue;
+        if (skipReadOnlyCells) { skippedConditionalEdits.add(edit); passFoundNewSkip = true; continue; }
+        return { ok: false, errors: [validationError(readOnlyValidationCode(descriptor, atWrite, projectedContext), edit, edit.value)] };
+      }
       const { tasksById: projectedTasksById, context: projectedContext } = ensureProjectedContext();
 
       if (!CONTROLLER_COLUMN_IDS.has(String(edit.columnId))) {

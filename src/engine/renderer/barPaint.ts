@@ -53,17 +53,22 @@ export function paintManualBrackets(
   const { reach, stroke, lip } = MANUAL_BRACKET;
   const top = y - reach;
   const height = h + 2 * reach;
+  const fill = (x: number, rectY: number, w: number, rectH: number) => {
+    const left = Math.max(x, bounds.min);
+    const right = Math.min(x + w, bounds.max);
+    if (right > left) d.fillRect(left, rectY, right - left, rectH);
+  };
   d.fillStyle = color;
   if (sides.left) {
     const x = Math.max(x1 - reach, bounds.min);
-    d.fillRect(x, top, stroke, height);
-    d.fillRect(x, top, lip, stroke);
-    d.fillRect(x, top + height - stroke, lip, stroke);
+    fill(x, top, stroke, height);
+    fill(x, top, lip, stroke);
+    fill(x, top + height - stroke, lip, stroke);
   }
   if (sides.right) {
     const x = Math.min(x2 + reach, bounds.max);
-    d.fillRect(x - stroke, top, stroke, height);
-    d.fillRect(x - lip, top, lip, stroke);
-    d.fillRect(x - lip, top + height - stroke, lip, stroke);
+    fill(x - stroke, top, stroke, height);
+    fill(x - lip, top, lip, stroke);
+    fill(x - lip, top + height - stroke, lip, stroke);
   }
 }
