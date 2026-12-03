@@ -5092,8 +5092,10 @@ for (const closing of ['app', 'tabblad'] as const) {
         const expected = await expectedFor(store, id);
         const saving = auto.round();
         await turnUntil(() => asked.length === 1 && !isProjectFileWriteBusy());
-        if (closing === 'app') assert(quit.controller.requestQuit());
-        else store.getState().requestCloseDocument(id);
+        if (closing === 'app') {
+          quit.controller.requestQuit();
+          assert(quit.controller.active);
+        } else store.getState().requestCloseDocument(id);
         assert.equal(store.getState().ui.pendingForeignChangesQuestion?.autoSaveDocumentId, id);
         assert.equal(pendingClose(), null, 'alleen de automatische opslagvraag is open');
         assert.equal(closed(), false);
