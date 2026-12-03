@@ -513,6 +513,7 @@ function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classific
   const partition = splitAggregates && partitionScheduleAggregate(complete, splitAggregates);
   if (splitAggregates && (!partition || partition.added)) return undefined;
   const writer = partition?.writer ?? complete;
+  const exactPlacedRows = projection?.exactPlacedRows && reused === writer && !mixed && !interrupted && !splitAggregates;
   const retainedRows = foreign && copiedMixedRowIds(foreign.proof);
   const compared = retainedRows?.size || interrupted || splitAggregates
     ? Array.from({ length: foreignAt - first }, (_, i) => first + i)
@@ -538,7 +539,7 @@ function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classific
   const separator = new TextEncoder().encode(lineEnding);
   const boundary = (end: number) => separator.every((byte, at) => byte === source.bytes[end + at]);
   let ids: Map<number, number> | undefined;
-  for (let i = 0; i < lines.length; i++) {
+  for (let i = 0; !exactPlacedRows && i < lines.length; i++) {
     const part = compared?.[i] ?? first + i;
     const line = lines[i];
     const id = Number(line.slice(1, line.indexOf('='))), before = source.chunkIds[part];
@@ -557,7 +558,7 @@ function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classific
   }
   const sameIds = ids === undefined;
   const remap = (id: number) => ids?.get(id) ?? id;
-  for (let i = 0; i < lines.length; i++) {
+  for (let i = 0; !exactPlacedRows && i < lines.length; i++) {
     const part = compared?.[i] ?? first + i;
     const current = decode.decode(source.bytes.subarray(index.entityStart(part), index.end(part)));
     const line = lines[i];

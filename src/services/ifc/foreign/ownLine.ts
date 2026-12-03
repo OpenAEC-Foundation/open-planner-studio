@@ -30,6 +30,14 @@ export function parseLine(text: string): OwnLine {
   return { id: Number(m[1]), type: m[2], args: splitStepArgs(m[3]), text, drop: false };
 }
 
+export function writerLineWithoutEagerArgs(text: string): OwnLine {
+  const m = LINE.exec(text);
+  if (!m) throw new Error(`mergeWriter: onverwachte regel van de writer: ${text.slice(0, 80)}`);
+  let args: string[] | undefined;
+  return { id: Number(m[1]), type: m[2], get args() { return args ??= splitStepArgs(m[3]); },
+    set args(value: string[]) { args = value; }, text, drop: false };
+}
+
 export function setArgs(line: OwnLine, args: string[], literalQuotes = false): void {
   if (literalQuotes || line.literalQuoteArgs) {
     for (const [i, arg] of args.entries()) {

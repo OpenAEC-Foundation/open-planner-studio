@@ -427,11 +427,13 @@ function hasUniqueMembership(type: string): boolean {
 function appendedClaimsAreDistinct(sourceBytes: Uint8Array, index: StepIndex, first: number, classes: Classification): boolean {
   const tail = index.count - 1;
   if (classes.counts.P !== tail - first) return false;
-  const guids = new Set<string>(), memberships = new Set<string>(), dangling = new Map<string, number>();
+  if (index.danglingRefCount) return false;
+  const guids = new Set<string>(), memberships = new Set<string>();
+  const literalDangling = new Map<string, number>();
   for (let part = first; part < tail; part++) {
     if (classes.classes[part] !== 1) return false;
-    const guid = countEntity(index, part, dangling);
-    if (dangling.size) return false;
+    const guid = countEntity(index, part, index.entityLiteralQuotes(part) ? literalDangling : undefined);
+    if (literalDangling.size) return false;
     if (guid !== undefined) {
       if (guids.has(guid)) return false;
       guids.add(detached(guid));

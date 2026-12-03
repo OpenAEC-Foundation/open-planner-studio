@@ -204,8 +204,44 @@ function tellendeOpeningsscan(source: IfcSource) {
     const { response } = await handleIfcSaveRequest({ id: 804, job: { kind: 'merge', document: activeDocumentId,
       source: ifcSource, input: buildWriteIFCInput(store.getState(), 'merge'), checkRename: true } }, port.mirrors);
     assert.ok('result' in response && response.result.kind === 'merge');
-    const written = response.result.prepared.bytes;
+    const candidate = response.result.prepared;
+    const written = candidate.bytes;
     assert(carriesPlanningStamp(written), 'de eerste eigen planning bewaart de WBS-keuze en krijgt een stempel');
+    assert.ok(candidate.recoveryPlan?.snapshot, 'de eerste bewezen plaatsing draagt een herstelprojectie zonder modelobjecten');
+    const expected = await readIfcBytes(written);
+    const recoverySource = store.getState();
+    let stagingStarted = false, committed = false;
+    let recoveryFailure: unknown;
+    const unregister = registerRecoveryFlush(async () => {
+      if (committed) return;
+      try {
+        assert(stagingStarted, 'staging wacht niet op de herstelprojectie');
+        const snapshot = await serializeWithReplacementPlan(activeDocumentId, recoverySource, async () => {
+          throw new Error('De eerste herstelprojectie komt uit de bewaakte uitvoer');
+        });
+        const restored = await readIfcBytes(new TextEncoder().encode(snapshot.ifc));
+        assert.ok(!restored.ifcSource?.buildingModel);
+        assert.deepEqual(restored.tasks, expected.tasks);
+        assert.deepEqual(restored.sequences, expected.sequences);
+        confirmRecordedPending(id => id === activeDocumentId ? snapshot.pendingSha256 : undefined);
+      } catch (error) {
+        recoveryFailure = error;
+        throw error;
+      }
+    });
+    try {
+      const outcome = await runProjectFileWrite(() => replaceWithRecoveryPending(activeDocumentId, candidate.sha256, {
+        stageBeforeRecovery: true,
+        replace: ready => {
+          stagingStarted = true;
+          return ready;
+        },
+        commit: () => { committed = true; },
+      }, { candidate, input: recoverySource }), () => assert.fail('Schrijfpoort bezet'));
+      if (recoveryFailure) throw recoveryFailure;
+      assert.equal(outcome, 'replaced');
+      assert(committed);
+    } finally { unregister(); }
     await store.getState().openOpenedFile({ name: 'ongepland-heropend.ifc', content: '', bytes: written, ref: null });
     const reopened = store.getState();
     assert.equal(reopened.tasks.length, input.tasks.length);

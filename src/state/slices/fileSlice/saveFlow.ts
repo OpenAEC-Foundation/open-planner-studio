@@ -3,7 +3,7 @@ import {
   saveDataToPath, saveNewBytesDialog, saveNewBytesToRef, saveTargetRef, saveToRef, sourceTargetContent, writeTargetReaders,
   type FileRef, type PickedSaveTarget, type SaveOutcome, type SaveTargetCheck,
 } from '@/services/fileAccess';
-import type { SourceTargetContent } from '@/services/fileAccess/sourceTargetContent';
+import { sourceTargetSizeProblem, type SourceTargetContent } from '@/services/fileAccess/sourceTargetContent';
 import { ownPathReplaceNotices, replaceOwnHandleWithRecovery, replaceOwnPathWithRecovery } from '../../ownFileReplace';
 import { isSiteConflict, siteErrorMessage, siteStorageAvailable } from '@/services/fileAccess/siteHost';
 import { saveNewSiteFile, saveNewSiteFileBytes, saveSiteFileVersion, saveSiteFileVersionBytes } from '@/services/fileAccess/siteBackend';
@@ -632,6 +632,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       const ownBomVersion = ownVersion?.utf8Bom ? ownVersion : null;
       let ownPath: Extract<FileRef, { kind: 'path' }> | null = null;
       let ownBrowserTarget: Promise<{ ref: Extract<FileRef, { kind: 'handle' }>; content: SourceTargetContent } | null> | undefined;
+      let deferredBrowserRead = false;
       let handleRefused = false;
       if (!hasForeignContent(state.ifcSource) && ref?.kind === 'handle') {
         try { handleRefused = !(await (existingOnly ? canWriteToRefWithoutPrompt(ref) : handleWritePermission(ref))); } catch (err) {
@@ -643,8 +644,12 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         if (await documentTargetCheck(state, undefined, true)(ref)) return false;
         if (ref.kind === 'path') ownPath = ref;
         else {
-          const expected = state.ifcSource!.bytes;
-          const firstRead = sourceTargetContent(ref, expected);
+          const source = state.ifcSource!;
+          const expected = source.bytes;
+          deferredBrowserRead = source.buildingModel && source.opened?.tasks.length === 0 && !source.classes.includes(1);
+          const firstRead = deferredBrowserRead
+            ? sourceTargetSizeProblem(ref.handle, expected.length).then(problem => problem ?? 'same' as const)
+            : sourceTargetContent(ref, expected);
           ownBrowserTarget = handleWritePermission(ref).then(async allowed => {
             if (!allowed) return null;
             const first = await firstRead;
@@ -654,7 +659,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       }
       const preparing = prepareDocumentWrite(state, buildWriteIFCInput(state, 'merge'));
       if (ownBrowserTarget && state.documents.length > 1) prepareRecoveryForReplacement(documentId);
-      const [[write, placed], browserTarget] = ownBrowserTarget && ref?.kind === 'handle'
+      const [[write, placed], earlyBrowserTarget] = ownBrowserTarget && ref?.kind === 'handle'
         ? await Promise.all([preparing.then(async write => {
           if (!write?.prepared?.recoveryPlan || write.prepared.foreignChanges?.length) return [write] as const;
           if (refuseChangedDocumentWrite(state, write)) return [write, false] as const;
@@ -672,6 +677,9 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         }), ownBrowserTarget])
         : [[await preparing, undefined] as const, null];
       if (placed !== undefined) return placed;
+      const browserTarget = deferredBrowserRead && earlyBrowserTarget?.content === 'same'
+        ? { ref: earlyBrowserTarget.ref, content: await sourceTargetContent(earlyBrowserTarget.ref, state.ifcSource!.bytes) }
+        : earlyBrowserTarget;
       if (browserTarget && browserTarget.content !== 'same') {
         get().notify(ownTargetContentNotice(browserTarget.content));
         return false;

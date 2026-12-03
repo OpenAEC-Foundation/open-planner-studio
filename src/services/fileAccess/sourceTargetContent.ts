@@ -19,12 +19,8 @@ export async function compareTargetChunks(
 export async function sourceTargetContentOfHandle(
   handle: FileSystemFileHandle, expected: Uint8Array,
 ): Promise<SourceTargetContent> {
-  let file: File;
-  try {
-    file = await handle.getFile();
-  } catch (error) {
-    return (error as { name?: unknown } | null)?.name === 'NotFoundError' ? 'missing' : 'unreadable';
-  }
+  const file = await readTargetFile(handle);
+  if (typeof file === 'string') return file;
   if (file.size !== expected.length) return 'changed';
   let offset = 0;
   try {
@@ -43,5 +39,19 @@ export async function sourceTargetContentOfHandle(
     }, expected);
   } catch {
     return 'unreadable';
+  }
+}
+
+export async function sourceTargetSizeProblem(handle: FileSystemFileHandle, expectedLength: number): Promise<Exclude<SourceTargetContent, 'same'> | undefined> {
+  const file = await readTargetFile(handle);
+  if (typeof file === 'string') return file;
+  return file.size === expectedLength ? undefined : 'changed';
+}
+
+async function readTargetFile(handle: FileSystemFileHandle): Promise<File | 'missing' | 'unreadable'> {
+  try {
+    return await handle.getFile();
+  } catch (error) {
+    return (error as { name?: unknown } | null)?.name === 'NotFoundError' ? 'missing' : 'unreadable';
   }
 }

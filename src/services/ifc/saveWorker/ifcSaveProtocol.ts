@@ -328,20 +328,25 @@ async function runCheckedMerge(job: Extract<IfcSaveJob, { kind: 'merge' }>, docu
   const sourceScan = kept?.sha256 === job.source.sha256 && kept.bytes.byteLength === job.source.bytes.byteLength
     && await precomputeSha256(job.source.bytes) === kept.sha256 ? { ...kept, bytes: job.source.bytes } : undefined;
   let ready: RenameIndex | undefined;
+  let recoverFromAppend = false;
   let prepared = await prepareIfcWrite(job.input, job.source, undefined, undefined, {
     checkRename: true,
     sourceScan,
     verifiedRename: (out, index, classification, projection, writtenInput, storedOutput) =>
-      { ready = normalizedMergeIndex(out, index, classification, verifyNormalizedOwnedProjection, projection, writtenInput, storedOutput)
-        ?? renameIndex(index, classification, out.literalCalendarIds); },
+      {
+        const normalized = normalizedMergeIndex(out, index, classification, verifyNormalizedOwnedProjection, projection, writtenInput, storedOutput);
+        recoverFromAppend = !!(projection && normalized?.taskStructure?.independentPrefix && normalized.recoveryPlan?.snapshot);
+        ready = normalized ?? renameIndex(index, classification, out.literalCalendarIds);
+      },
   });
   if (ready) {
+    if (recoverFromAppend) prepared = { ...prepared, recoveryPlan: ready.recoveryPlan };
     const sealed = await stampVerifiedPlanning({ prepared, index: ready });
     prepared = sealed.prepared;
     if (!prepared.source.detached) slot.retain(prepared.source, sealed.index);
   }
   return prepared.source === job.source ? { kind: 'merge-unchanged', literalCalendarIds: prepared.literalCalendarIds }
-    : { kind: 'merge', prepared };
+    : { kind: 'merge', prepared: recoverFromAppend ? { ...prepared, source: { ...prepared.source, opened: undefined } } : prepared };
 }
 
 export function handleIfcMirrorRequest(request: IfcSeedRequest | IfcForgetRequest | ForgetOpening, mirrors: WorkerMirrors): void {
@@ -593,7 +598,7 @@ export function outputFromResult(job: IfcSaveJob, result: IfcSaveResult): IfcOut
     return { prepared: { bytes, sha256, source, literalCalendarIds, ...(recoveryPlan ? { recoveryPlan } : {}) }, literalCalendarIds };
   }
   const proof = result.prepared.source.renameProof;
-  if (proof && proof.checked !== 'full' && result.prepared.source.opened === undefined) {
+  if (proof && (proof.checked !== 'full' || result.prepared.recoveryPlan?.snapshot) && result.prepared.source.opened === undefined) {
     const prepared = { ...result.prepared, source: { ...result.prepared.source, opened: freeze(job.input, true) } };
     return { prepared, literalCalendarIds: prepared.literalCalendarIds };
   }

@@ -112,9 +112,10 @@ export async function replaceWithRecoveryPending(
   if (!isProjectFileWriteBusy()) throw new Error('replaceWithRecoveryPending hoort binnen runProjectFileWrite.');
   if (pending.has(documentId)) throw new Error('Er loopt al een vervanging voor dit document.');
   const proof = recovery?.candidate.source.renameProof;
+  const layout = recovery?.candidate.recoveryPlan;
   const entry: PendingSource = { sha256: nextSha256, recorded: false, beforePlacement: true,
-    ...(recovery?.candidate.recoveryPlan && proof && proof.checked !== 'full'
-      && recovery.candidate.sha256 === nextSha256 ? { recovery } : {}) };
+    ...(layout && proof?.sha256 === nextSha256 && (proof.checked !== 'full' || layout.snapshot)
+      && recovery?.candidate.sha256 === nextSha256 ? { recovery } : {}) };
   pending.set(documentId, entry);
   let ready: Promise<boolean> | undefined;
   try {

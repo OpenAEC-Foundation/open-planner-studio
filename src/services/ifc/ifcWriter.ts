@@ -178,6 +178,7 @@ interface WriteContext {
   reservedGuids: ReadonlySet<string>;
   auxSalt: string;
   merge?: WriterMergeIds;
+  sequentialMergeIds?: boolean;
 }
 
 export interface WriterMergeIds {
@@ -258,7 +259,7 @@ function ref(ctx: WriteContext, key: string): string {
 
 function allocId(ctx: WriteContext, key: string, baselineGuid?: string): number {
   const merge = ctx.merge;
-  if (!merge) return ctx.nextId++;
+  if (!merge || ctx.sequentialMergeIds) return ctx.nextId++;
   const kept = merge.keep.get(key) ?? (baselineGuid === undefined ? undefined : merge.baselineHeads.get(baselineGuid));
   if (kept !== undefined) return kept;
   let id = ctx.nextId++;
@@ -480,12 +481,14 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
   const tasks = keptSpans ? sourceTasks.map(task => keptSpans.has(task.id) ? task : writeView.tasks[taskAt++]) : writeView.tasks;
   const preservedGuids = new Map(Object.entries(ifcGlobalIds ?? {}));
   for (const [baselineId, guid] of merge?.sourceBaselineHeadGuids ?? []) preservedGuids.set('baseline_ws_' + baselineId, guid);
+  const sequentialMergeIds = merge !== undefined && !merge.keep.size && !merge.baselineHeads.size && !merge.reuseAuxiliary?.size
+    && (merge.reserved.size === 0 || [...merge.reserved].every(id => id < merge.firstId));
   const ctx: WriteContext = {
     literalCalendarIds: writeView.literalCalendarIds, milestonesAtDayEnd: writeView.atDayEnd,
     lines: [], nextId: merge?.firstId ?? 1, idMap: new Map(), guids: new Map(), usedGuids: new Set(),
     emitted, ...(merge?.reuseAuxiliary ? { reused: new Map() } : {}),
     preservedGuids, reservedGuids: new Set(preservedGuids.values()), auxSalt: project.id,
-    ...(merge ? { merge } : {}),
+    ...(merge ? { merge, sequentialMergeIds } : {}),
   };
   const now = (comparisonDate ?? new Date()).toISOString().split('.')[0];
 

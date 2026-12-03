@@ -71,7 +71,7 @@ import {
 import { readFileSchemaName } from '../ifcReader';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { scanForeignStep } from './oldOwnHeader';
-import { MAX_STEP_ID, StepIndex } from './stepScanner';
+import { MAX_STEP_ID, StepIndex, stepIndexData } from './stepScanner';
 import { appendedStepIndex } from './mergeStepLayout';
 import { IFC_MERGE_COMPARISON } from './mergeComparison';
 import type { VerifiedOpenMergeIndex } from './ifcBytesRoute';
@@ -91,7 +91,7 @@ import {
   type DetachedObject, type SourceView,
 } from './detached';
 import {
-  AGGREGATES, CARRIED_RELATIONS, CONTROL, DECLARES, DEFINES, formatRefs, NESTS, parseLine, PROCESS, refList, refOf, relArgs, setArgs, SINGLE_MEMBERSHIP,
+  AGGREGATES, CARRIED_RELATIONS, CONTROL, DECLARES, DEFINES, formatRefs, NESTS, parseLine, PROCESS, refList, refOf, relArgs, setArgs, SINGLE_MEMBERSHIP, writerLineWithoutEagerArgs,
   type OwnLine,
 } from './ownLine';
 import { applyForeignRule, emptyForeignReferences, goneStepIds, NOTHING_GONE, type ForeignChange, type ForeignReferences, type ForeignRuleOutcome } from './changeList';
@@ -460,6 +460,7 @@ export interface FirstPlanningProjection {
   readonly seconds: number;
   readonly written: ReturnType<typeof writeIfcProjection>;
   readonly placedIds: ReadonlyMap<number, number>;
+  readonly exactPlacedRows?: true;
 }
 
 interface PreparedGuardedSource {
@@ -608,8 +609,11 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   const references = gone.size > 0 ? source.foreignReferences ?? foreignReferences(index, cls.classes, source.bytes, cls.selection.inD)
     : emptyForeignReferences();
   const rule = applyForeignRule(references, gone, source.unusedKeys);
+  const sourcePlanningLimit = cls.counts.P ? n : 0;
+  const independentNewPlanning = firstModelPlan && !probe && !source.detached && !sourceSlots?.size && !source.unusedKeys?.length
+    && !cls.counts.C && !cls.counts.A && !cls.foreignMembers.length && !keep.size && !baselineHeads.size;
   // Een verstopt stuk vóór een P-stuk (#886): het commentaar ervóór gaat met het P-stuk weg.
-  for (let i = 0; i < n; i++) {
+  for (let i = 0; i < sourcePlanningLimit; i++) {
     if (!index.isEntity(i) || !isP(i)) continue;
     const hidden = highestHashNumber(source.bytes, index.start(i), index.entityStart(i));
     if (hidden > 0) {
@@ -621,7 +625,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   // het bestand bewaart, en (b) zou de bron vasthouden. De tekst is die van de lezer, na de STEP-decodering
   // (`durationTexts`, `dateTimeTexts`). De fixes komen in de lezer zelf (besluiten van Trias, 10 november 2026); tot dan
   // weigert de merge.
-  for (let i = 0; i < n; i++) {
+  for (let i = 0; i < sourcePlanningLimit; i++) {
     if (!index.isEntity(i) || !isP(i)) continue;
     // De duur: alleen een vorm van de lijst (`durationForms.ts`) mag blijven; al het andere weigert (fixronde 6).
     for (const { text, slot } of durationTexts(index, i)) {
@@ -650,7 +654,6 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   // ── 2–6. De regels van de writer voor een domein, met de bewaarde en gemengde relaties en de vreemde leden. De merge
   // doet dit voor het bewerkte domein (O1) en voor het domein zoals de lezer het las (O0, de verliesbewaking). ──
   const keptD = new Set(keep.values());
-  const sourcePlanningLimit = cls.counts.P ? n : 0;
   function buildLines(input: WriteIFCInput, caseAt: (kind: MergePhase2Kind, chunk: number, detail: string) => void, rule: ForeignRuleOutcome,
     departures: (relation: number) => Departure, before?: ReadonlyMap<number, WrittenPiece>, changed: ReadonlySet<string> = new Set()) {
     // ── 2. Het domein ──
@@ -668,7 +671,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     const writerInput = withOrphanRowGuids(input, rowGuid);
     const projected = firstModelPlan && before && rename?.verifiedRename ? writeIfcProjection(writerInput, writtenAt, formPlan) : undefined;
     const written = projected ?? writeIfcMergeLines(writerInput, formPlan, writtenAt);
-    const lines = written.lines.map(parseLine);
+    const lines = written.lines.map(independentNewPlanning && before ? writerLineWithoutEagerArgs : parseLine);
     const writerLines = !before && source.opened ? lines.map(({ id, type, args }) => ({ id, type, args })) : undefined;
     const byId = new Map<number, OwnLine>();
     for (const line of lines) {
@@ -1084,7 +1087,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   const sourceFormOptions = { normalizedTime: derivedTimes?.fromOpen, newProjectPlanning: firstModelPlan };
   let form = sourceFormWhereUnchanged(input, source.opened, pristine, newlyLiteral, sourceFormOptions);
   let pending: Parameters<typeof caseAt>[] = [];
-  const plannerChanged = changedScopes(input, (source.opened ?? pristine) as unknown as ImportResult).keys;
+  const plannerChanged = independentNewPlanning ? new Set<string>() : changedScopes(input, (source.opened ?? pristine) as unknown as ImportResult).keys;
   let built = buildLines(form.input, (...a) => { pending.push(a); }, rule, departures, built0.raw, plannerChanged);
   for (let round = 0; ; round++) {
     const next = new Set([...newlyLiteral, ...built.literalCalendarIds.filter(id => !literal0.has(domainIds.get(id) ?? id))]);
@@ -1136,7 +1139,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   for (const id of rule.gone) {
     if (emitted.has(id)) caseAt('uitvoer-controle', index.chunkOf(String(id)), `#${id} is volgens de planning verwijderd, maar de writer schrijft het`);
   }
-  for (let c = 0; c < n; c++) {
+  for (let c = 0; c < sourcePlanningLimit; c++) {
     if (!index.isEntity(c) || isP(c) || rule.dropped.has(sid(c))) continue;
     const lost = rule.trimmed.get(sid(c));
     for (let k = index.outStart(c); k < index.outEnd(c); k++) {
@@ -1163,7 +1166,8 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   // ── 8. De verliesbewaking (`lossCheck.ts`): O0, het domein zoals de lezer het uit de bron las, moet elk P-stuk van de
   // bron veld voor veld teruggeven; O1 mag daar alleen van afwijken waar het domein veranderde. ──
   const o0 = built0.lines.filter(l => !l.drop);
-  const groups = preparedSource?.groups ?? (opened ? openedOwnGroups(index, cls, plan, pristine, opened, source.stepIds, writtenAt, built0.writerLines) : undefined);
+  const groups = preparedSource?.groups ?? (!independentNewPlanning && opened
+    ? openedOwnGroups(index, cls, plan, pristine, opened, source.stepIds, writtenAt, built0.writerLines) : undefined);
   const lossInput: LossCheckInput = {
     index, cls, fixed: fixedIds, bySource, o0, o1: lines.filter(l => !l.drop), pristine, domain, opened: source.opened,
     recalculatedTaskTime: derivedTimes?.expectedTokens(domain, built.literalCalendarIds, built.formPlan),
@@ -1178,8 +1182,8 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     // De andere toets (PR 12b) alleen met wat de app na het openen liet zien: zonder kan (a′) niet getoetst worden.
     ...groups,
   };
-  const lossSource = preparedSource?.loss ?? prepareLossSource(lossInput);
-  if (!preparedSource && cacheable && groups && stableSourceClock(pristine)) {
+  const lossSource = preparedSource?.loss ?? (independentNewPlanning ? undefined : prepareLossSource(lossInput));
+  if (!preparedSource && lossSource && cacheable && groups && stableSourceClock(pristine)) {
     const projection = {
       lines: built0.lines, writerLines: built0.writerLines, raw: built0.raw, owner: built0.owner, idMap: built0.idMap,
       literalCalendarIds: built0.literalCalendarIds, sourceDayLagIds: built0.sourceDayLagIds, chosen: built0.chosen,
@@ -1187,7 +1191,8 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     preparedGuardedSources.set(index, { sha256: source.sha256, opened, stepIds: source.stepIds, calendarId: projectCalendarId,
       ids, plan, scan, pristine, projection, groups, loss: lossSource });
   }
-  const { edits, output: checkedLines } = lossCheck(lossInput, f => caseAt(f.kind, f.chunk, f.detail, f.diff), lossSource);
+  const { edits, output: checkedLines } = lossSource
+    ? lossCheck(lossInput, f => caseAt(f.kind, f.chunk, f.detail, f.diff), lossSource) : { edits: [], output: undefined };
   // Waar (b) een bronwaarde terugzette, schrijft de writer het slot niet uit het domein. (c) toetst zo'n slot apart (de regel
   // en de bronwaarde), en de rest van de groep gewoon; is het slot niet eenduidig aan te wijzen, dan slaat (c) de hele groep
   // over (`restoredOwnSlots`, op O1 vóór de bewerkingen). Een verwijzing naar een stuk dat de writer niet schrijft (het
@@ -1257,7 +1262,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     const c = index.chunkOf(String(id));
     return c >= 0 && !isP(c);
   };
-  for (const line of lines) {
+  for (const line of independentNewPlanning ? [] : lines) {
     if (line.drop) continue;
     for (const target of refsInLine(line)) {
       if (!present(target)) throw new MergeNeedsPhase2Error([{ kind: 'uitvoer-controle', detail: `#${line.id} wijst naar #${target}, dat niet in de uitvoer staat` }]);
@@ -1274,7 +1279,8 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     const outputEdits = withInPlace(index, pieceEdits, back.inPlace);
     const written = [...changes, ...back.entries];
     const placed = assignmentPlacement(input, index, cls, bySource, stepIds, outLines, outputEdits);
-    const assembled = concatParts(assemble(source, index, cls, placed.block.map(textOf), undefined, outputEdits,
+    const placedText = placed.block.map(textOf);
+    const assembled = concatParts(assemble(source, index, cls, placedText, undefined, outputEdits,
       new Map([...placed.after].map(([chunk, moved]) => [chunk, moved.map(textOf)])), back.appended));
     // De vingerafdruk nu, vóór de uitvoerindex er is: `crypto.subtle.digest` neemt een kopie van de bytes, en als laatste
     // stap stond die kopie bovenop de hele uitvoercontrole (#804). `precomputeSha256` onthoudt hem per buffer; niets
@@ -1353,7 +1359,9 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       ...(written.length > 0 ? { foreignChanges: written } : {}) };
     if (checkedSource) rename?.verifiedRename?.(next === checkedSource ? prepared : { ...prepared, source: checkedSource },
       actual.index, actual.classification, actual.appendedAt !== undefined && built.projected
-      ? { input: built.writerInput, plan: built.formPlan, seconds: Math.floor(writtenAt.getTime() / 1000), written: built.projected, placedIds: remap }
+      ? { input: built.writerInput, plan: built.formPlan, seconds: Math.floor(writtenAt.getTime() / 1000), written: built.projected, placedIds: remap,
+        ...(independentNewPlanning && candidate === block && placed.block === outLines && placedText.length === built.projected.lines.length
+          && placedText.every((text, ordinal) => text === built.projected!.lines[ordinal]) ? { exactPlacedRows: true } : {}) }
       : undefined, normalizeOwnedPlanning && built.writerInput !== input ? built.writerInput : undefined, actual.parsed);
     return prepared;
   }
@@ -1432,8 +1440,10 @@ export function sourceSlotsForWrittenSource(index: StepIndex, foreignOrigin: Ite
   return scanSourceSlots(index, foreignOrigin);
 }
 
+type WrittenScan = Pick<ForeignScanResult, 'chunkStarts' | 'chunkIds' | 'classes' | 'counts' | 'buildingModel' | 'lineEnding'>;
+
 /** De scanner levert grenzen; eigendom, leden en sessie-identiteit komen van het schrijfplan. */
-async function writtenSource(input: WriteIFCInput, bytes: Uint8Array, index: StepIndex, scan: ForeignScanResult,
+async function writtenSource(input: WriteIFCInput, bytes: Uint8Array, index: StepIndex, scan: WrittenScan,
   stepIds: Readonly<Record<string, number>>, classes: Uint8Array, foreignMembers: readonly number[],
   unusedKeys?: readonly UnusedKeysOfTask[], writtenChunks: readonly number[] = [], references?: ForeignReferences,
   detached?: Detached, appendedAt?: number): Promise<IfcSource> {
@@ -1503,7 +1513,7 @@ async function checkedBytes(bytes: Uint8Array, input: WriteIFCInput, source: Ifc
   let actual: ReturnType<typeof validateMergeOutput>;
   let reopened: { shown: WriteIFCInput; wanted: WriteIFCInput } | undefined;
   let parsed: ImportResult | undefined;
-  let outputScan: ForeignScanResult;
+  let outputScan: WrittenScan;
   const writtenUnusedKeys = new Map<string, string[]>();
   const stepIds = placement?.stepIds ?? own?.stepIds;
   const slotInput = globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__ && own && input.recordedSourceFormat ? input : undefined;
@@ -1514,9 +1524,19 @@ async function checkedBytes(bytes: Uint8Array, input: WriteIFCInput, source: Ifc
     });
     if (actual.problems.length) throw new MergeNeedsPhase2Error(actual.problems.map(detail => ({ kind: 'uitvoer-controle', detail })));
     actual.index.cachePlanningArgs(actual.classification.classes);
-    outputScan = foreignScanFrom(actual.index, actual.classification, bytes);
-    if (globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__ || (stepIds && actual.appendedAt === undefined)) {
-      parsed = await pristineFromScan(outputScan, bytes, opened.project, writtenUnusedKeys, readings);
+    if (globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__ || actual.appendedAt === undefined) {
+      const scan = foreignScanFrom(actual.index, actual.classification, bytes);
+      outputScan = scan;
+      if (globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__ || stepIds) {
+        parsed = await pristineFromScan(scan, bytes, opened.project, writtenUnusedKeys, readings);
+      }
+    } else {
+      const { start, idNum, lineEnding } = stepIndexData(actual.index);
+      const { classes, counts } = actual.classification;
+      const chunkStarts = new Uint32Array(start.length + 1);
+      chunkStarts.set(start);
+      chunkStarts[start.length] = bytes.length;
+      outputScan = { chunkStarts, chunkIds: idNum.slice(), classes, counts, buildingModel: source.buildingModel, lineEnding };
     }
     if (globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__ && parsed) {
       placement?.checkSourceForm?.(parsed);
