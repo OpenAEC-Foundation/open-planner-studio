@@ -369,6 +369,20 @@ for (const layout of [9, 8] as const) {
     [opsCalendarProp(output, 'IsHourCalendar'), shape(reopened)], ['.F.', shape(calendar)]);
   same('De kalender houdt nul minuten op maandag en 240 minuten op de gedateerde zaterdag',
     [calendar, reopened].map(c => [minutesOn(c, '2026-06-15'), minutesOn(c, startDate)]), [[0, 240], [0, 240]]);
+
+  const legacyEmptyWeek = write({ ...dayCal, workTime: week({}) });
+  same('De oude expliciete lege week schrijft weekdagen zonder tijdvakken',
+    workingTimes(legacyEmptyWeek).map(time => [time.days, time.periods]), [[[1, 2, 3, 4, 5], []]]);
+  const emptyCalendar = readIFC(legacyEmptyWeek).calendar;
+  same('Een oude lege week opent met weekdagen en lege werkblokken',
+    [emptyCalendar.workDays, emptyCalendar.workTime], [[1, 2, 3, 4, 5], week({})]);
+  const withShift = { ...emptyCalendar, boundedWorkingTimes: [{ ...calendar.boundedWorkingTimes![0], weekdays: [6] }] };
+  const saved = write(withShift);
+  same('Een lege expliciete basisweek schrijft naast de zaterdagdienst geen onbegrensde regel',
+    workingTimes(saved).map(time => time.name), ['Werkzaterdag']);
+  same('Bij heropenen van de bewerkte lege week werkt alleen de gedateerde zaterdag',
+    [withShift, readIFC(saved).calendar].map(c => [minutesOn(c, '2026-06-15'), minutesOn(c, startDate)]),
+    [[0, 240], [0, 240]]);
 }
 
 {

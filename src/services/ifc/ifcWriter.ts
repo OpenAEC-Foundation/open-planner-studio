@@ -1001,6 +1001,7 @@ function writeCalendar(
   const bounded = cal.boundedWorkingTimes ?? [];
   const workTime = cal.workTime ?? (includeEffectiveScalarBands || bounded.length > 0 ? effectiveWorkTimeBands(cal) : undefined);
   const groups = workTime ? weekBandGroups(cal.workDays, workTime, cal) : [];
+  const omitEmptyBaseWeek = bounded.length > 0 && workTime !== undefined && groups.every(group => group.bands.length === 0);
   const workTimeIds: number[] = [];
   const clocks = (band: { start: number; end: number }, day: number, i: number, count: number) => calendarPeriodClocks(cal, band, !cal.workTime && cal.ifcTimePeriods?.some(p => p.binding === 'scalar') ? 'scalar-derived' : `week:${day}:${i}`, !cal.workTime ? [
     ...(i === 0 && band.start === cal.workStartHour * 60 ? ['start' as const] : []),
@@ -1027,7 +1028,7 @@ function writeCalendar(
       const label = `Standard work week (${group.days.map((d) => ISO_DAY_LABEL[d] ?? String(d)).join(', ')})`;
       workTimeIds.push(writeWeek(group.days, group.bands, label));
     }
-  } else if (cal.workDays.length > 0) {
+  } else if (cal.workDays.length > 0 && !omitEmptyBaseWeek) {
     const dayNums = cal.workDays.join(',');
     let timePeriodRefs: string;
     if (workTime) {

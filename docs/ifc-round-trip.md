@@ -394,7 +394,9 @@ eerste werkdag, en zette de reader die op elke werkdag. Zo staat het nu in het b
   grens blijft open. De rekenmotor verenigt de actieve tijdvakken en de basisweek per datum.
   Feestdagen en bestaande OPS-werkende uitzonderingen houden hun voorrang. Met alleen
   begrensde regels is de basisweek leeg. De IFC-schrijver en het crashherstel schrijven
-  de regels onder `WorkingTimes`. Na verwijdering van de laatste datumregel schrijft OPS
+  de regels onder `WorkingTimes`. Een expliciete basisweek zonder tijdvakken schrijft naast
+  datumregels geen weekherhaling. IFC duidt een weekherhaling zonder tijdvakken aan als hele werkdagen.
+  Na verwijdering van de laatste datumregel schrijft OPS
   bij een lege basisweek `WorkingTimes` als `$`. Bij een kalender zonder basisweek bewaart
   `OPS_Calendar.IsHourCalendar` de keuze tussen een scalaire kalender en een kalender in uren,
   ook als er nog datumregels zijn. De modusmarkering voorkomt ook dat een onbruikbare scalaire
