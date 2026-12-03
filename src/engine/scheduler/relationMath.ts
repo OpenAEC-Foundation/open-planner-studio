@@ -92,6 +92,24 @@ export function forwardFinishFloor(
   return sfReqFinishHour(deps, predStart, predTask, seq, successor, predEng, succEng, flags);
 }
 
+export function forwardBoundedFinishFloor(
+  deps: RelationDeps,
+  predResult: { es: Date; ef: Date },
+  predTask: Task,
+  seq: Sequence,
+  successor: Task,
+  predEng: CalendarEngine,
+  succEng: CalendarEngine,
+): Date | null {
+  if (seq.type === 'FINISH_FINISH') {
+    const flags = relationBoundaryFlags(predTask, successor);
+    return finishFinishRequirement(
+      deps, predResult.ef, predTask, seq, successor, deps.lagEngine(predEng, succEng), succEng, flags,
+    ).raw;
+  }
+  return forwardFinishFloor(deps, predResult.es, predTask, seq, successor, predEng, succEng);
+}
+
 export function backwardConstraint(
   deps: RelationDeps,
   succResult: { ls: Date; lf: Date },

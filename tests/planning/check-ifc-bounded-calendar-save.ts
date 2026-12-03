@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { solveInputFor } from '@/engine/scheduler/solveInput';
-import { builtInProfile } from '@/engine/scheduler/conventions/registry';
+import { builtInProfile, effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import { cloneTasksForSolve, solveProject } from '@/engine/scheduler/solveProject';
 import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 import { createDefaultProject } from '@/state/defaults';
@@ -20,6 +20,7 @@ import { loadRecovery, clearRecovery } from '@/services/recovery/recoveryStore';
 import { recoverySourceDocument } from '@/state/recoverySourceDocument';
 import { readRecoveryDocument } from '@/state/readRecoveryDocument';
 import type { Task } from '@/types/task';
+import type { Sequence } from '@/types/sequence';
 import { openInStore, loadStore } from './ifcAppRoute';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
 import { installNodeFileIpc } from './nodeFileIpc';
@@ -298,6 +299,72 @@ try {
       recurrence: 'DAILY' as const, bands: [{ start: 480, end: 720 }],
     }],
   };
+  const saturdayStart = '2026-06-13T08:00';
+  const saturdayFinish = '2026-06-13T12:00';
+  const saturdayTask: Task = {
+    ...task, name: 'Taak op de laatste werkzaterdag', calendarId: lastSaturday.id,
+    time: createDefaultTaskTime(saturdayStart, 2, 'hours', lastSaturday),
+    constraint: undefined,
+  };
+  const mondayStart = '2026-06-15T08:00';
+  const mondayTask: Task = {
+    ...task, id: 'onbegrensde-voorganger', name: 'Vier uur op maandag',
+    time: createDefaultTaskTime(mondayStart, 4, 'hours', calendar),
+    constraint: { type: 'SNET', date: mondayStart },
+  };
+  const saturdayPredecessor: Task = {
+    ...saturdayTask, id: 'begrensde-voorganger', name: 'Vier uur op zaterdag',
+    time: createDefaultTaskTime(saturdayStart, 4, 'hours', lastSaturday),
+    constraint: { type: 'SNET', date: saturdayStart },
+  };
+  const link = (predecessor: Task, type: Sequence['type']): Sequence => ({
+    id: 'eindrelatie', predecessorId: predecessor.id, successorId: saturdayTask.id, type, lagDays: 0, lagMinutes: 0,
+  });
+  const lateStart = '2026-06-13T10:00';
+  const placements: {
+    name: string; tasks: Task[]; sequences?: Sequence[]; p6?: boolean; dates?: readonly [string, string];
+  }[] = [
+    { name: 'startgrens op het einde van de laatste dienst', tasks: [{ ...saturdayTask, constraint: { type: 'SNET', date: saturdayFinish } }] },
+    { name: 'startgrens met net genoeg resttijd', tasks: [{ ...saturdayTask, constraint: { type: 'SNET', date: lateStart } }],
+      dates: [lateStart, saturdayFinish] },
+    { name: 'Eindgrens na de laatste dienst door eind-eind', tasks: [mondayTask, saturdayTask], sequences: [link(mondayTask, 'FINISH_FINISH')] },
+    { name: 'Eindgrens na de laatste dienst door start-eind', tasks: [mondayTask, saturdayTask], sequences: [link(mondayTask, 'START_FINISH')] },
+    { name: 'eind-eind met haalbare eindvloer', tasks: [saturdayPredecessor, saturdayTask],
+      sequences: [link(saturdayPredecessor, 'FINISH_FINISH')], dates: [lateStart, saturdayFinish] },
+    { name: 'ALAP met een latere projecteinddatum', tasks: [{ ...saturdayTask, constraint: { type: 'ALAP' } }, mondayTask],
+      p6: true, dates: [lateStart, saturdayFinish] },
+  ];
+  const placementFailures: string[] = [];
+  for (const [index, scenario] of placements.entries()) {
+    const { name, tasks, sequences = [], p6, dates } = scenario;
+    const file = writeIFC({
+      project: p6 ? { ...project, schedulingProfile: builtInProfile('p6') } : project,
+      calendar, resourceCalendars: [lastSaturday], tasks, sequences, resources: [], assignments: [],
+    });
+    for (const flag of [false, true]) {
+      try {
+        const { store } = await openInStore(new TextEncoder().encode(file), `werkgrens-${index}.ifc`, { ifcForeignContent: flag });
+        const before = store.getState();
+        const target = before.tasks.find(current => current.name === saturdayTask.name);
+        assert(target && before.calendars.some(c => c.id === target.calendarId && c.boundedWorkingTimes?.length === 1));
+        if (p6) assert.equal(effectiveSchedulingOptions(before.project).p6AlapPositionedFromSuccessors, true);
+        assert.deepEqual(before.sequences.map(sequence => sequence.type), sequences.map(sequence => sequence.type));
+        before.runCPM();
+        const after = store.getState();
+        if (dates) {
+          assert.equal(after.cpmResult?.error, undefined);
+          const time = after.tasks.find(current => current.id === target.id)?.time;
+          assert.deepEqual([time?.earlyStart, time?.earlyFinish], dates);
+        } else {
+          assert.equal(after.cpmResult?.errorInfo?.code, 'taskWithoutWorkHours');
+          assert.equal(after.cpmResult?.tasks.size, 0);
+          assert.deepEqual(after.tasks.map(current => current.time), before.tasks.map(current => current.time));
+        }
+      } catch (error) { placementFailures.push(`${name}, vlag ${flag}: ${String(error)}`); }
+    }
+  }
+  assert.deepEqual(placementFailures, [], 'IFC-openen en F5 respecteren de grenzen van de laatste dienst');
+
   const start = '2026-06-15T08:00';
   const timedTask: Task = {
     ...task, time: createDefaultTaskTime(start, 3, 'hours', calendar), constraint: { type: 'SNET', date: start },
