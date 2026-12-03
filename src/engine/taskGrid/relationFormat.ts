@@ -203,6 +203,13 @@ export function parseExternalLagInput(input: string): ExternalLag | null {
   return isValidExternalLagValue('lagDays', lagDays) ? { lagDays } : null;
 }
 
+export function sameExternalLagInput(a: string, b: string): boolean {
+  if (a === b) return true;
+  const x = parseExternalLagInput(a);
+  const y = parseExternalLagInput(b);
+  return x !== null && y !== null && JSON.stringify(x) === JSON.stringify(y);
+}
+
 export function exclusiveExternalLag(lag: ExternalLagFields): ExternalLag {
   return lag.lagMinutes !== undefined ? { lagMinutes: lag.lagMinutes } : { lagDays: lag.lagDays ?? 0 };
 }

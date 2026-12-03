@@ -22,6 +22,7 @@ import {
   externalAnchorSideIsCompatible,
   formatExternalLagShort,
   parseExternalLagInput,
+  sameExternalLagInput,
   type ExternalLag,
   type ExternalRelationType,
 } from '@/engine/taskGrid/relationFormat';
@@ -475,7 +476,7 @@ export function RelationCellEditor({
                   const nextDrafts = { ...externalLagDrafts, [key]: value };
                   setExternalLagDrafts(nextDrafts);
                   const initial = initialExternalLags[key];
-                  const lag = initial && value === initial.text ? initial.lag : parseExternalLagInput(value);
+                  const lag = initial && sameExternalLagInput(value, initial.text) ? initial.lag : parseExternalLagInput(value);
                   onValidityChange(externalDraftsValid(tokens, nextDrafts));
                   if (lag) replaceToken(index, { ...token, external: { ...token.external, lag } });
                 }}

@@ -46,6 +46,7 @@ function convertibleHoursPerDay(shown: LagShownUnit | undefined, elapsed: boolea
 }
 
 function signed(value: number, text: string): string {
+  if (value < 0 && !text.startsWith('-')) return `-${text}`;
   return `${value > 0 ? '+' : ''}${text}`;
 }
 
@@ -96,6 +97,14 @@ export function formatLagShort(seq: LagFields, hourSuffix: 'u' | 'h' = 'u', show
   if (amount === null) return '';
   if ('percent' in amount) return `${amount.percent >= 0 ? '+' : ''}${amount.percent}${elapsed ? 'e' : ''}%`;
   return formatLagAmount(amount, hourSuffix, shown, elapsed);
+}
+
+export function sameLagInput(a: string, b: string): boolean {
+  if (a === b) return true;
+  const x = parseLagInput(a);
+  const y = parseLagInput(b);
+  return x !== null && y !== null && (x.lagDays ?? 0) === (y.lagDays ?? 0) && x.lagUnit === y.lagUnit
+    && x.lagPercent === y.lagPercent && x.lagMinutes === y.lagMinutes;
 }
 
 export const LAG_UNIT_SUFFIXES = 'ed|eu|eh|e%|d|u|h|%';

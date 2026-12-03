@@ -72,6 +72,7 @@ same('duur: kalendertijd rekent met 24 uur per dag', formatTaskDurationText(byId
 same('lag: Automatisch toont minuten als uren', formatLagShort({ lagDays: 0, lagMinutes: 240 }, 'u'), '+4u');
 same('lag: Altijd dagen rekent om met de uren per dag', formatLagShort({ lagDays: 0, lagMinutes: 240 }, 'u', { display: 'days', hoursPerDay: 8 }), '+0.5d');
 same('lag: een negatieve lag houdt zijn teken', formatLagShort({ lagDays: 0, lagMinutes: -120 }, 'u', { display: 'days', hoursPerDay: 8 }), '-0.25d');
+same('lag: een korte voorloop die op nul afrondt houdt zijn minteken', formatLagShort({ lagDays: 0, lagMinutes: -1 }, 'u', { display: 'days', hoursPerDay: 8 }), '-0d');
 same('lag: kalendertijd rekent met 24 uur per dag', formatLagShort({ lagDays: 0, lagMinutes: 720, lagUnit: 'ELAPSEDTIME' }, 'u', { display: 'days', hoursPerDay: 8 }), '+0.5ed');
 same('lag: een daglag blijft bij Altijd dagen', formatLagShort({ lagDays: 2 }, 'u', { display: 'days', hoursPerDay: 8 }), '+2d');
 same('lag: een daglag rondt bij Altijd dagen af op twee decimalen', formatLagShort({ lagDays: 0.333333 }, 'u', { display: 'days', hoursPerDay: 8 }), '+0.33d');
@@ -142,6 +143,10 @@ same('externe lag: Automatisch', formatExternalLagShort({ lagMinutes: 240 }, 'u'
   const zonderTekst = plan([{ ...token, shownLagText: undefined, lagText: '+0.5d' }]);
   const omgezet = zonderTekst.ok ? zonderTekst.value.sequenceUpdates[0]?.sequence : undefined;
   same('relatieplan: zonder getoonde tekst geldt de getypte tekst', omgezet && [omgezet.lagDays, omgezet.lagMinutes], [0.5, undefined]);
+  for (const herhaald of ['+0.50d', '+0,5d', '0.500d']) {
+    const opnieuw = plan([{ ...token, lagText: herhaald }]);
+    same(`relatieplan: dezelfde getoonde lag opnieuw getypt (${herhaald}) verandert niets`, opnieuw.ok && opnieuw.value.changed, false);
+  }
 }
 
 {

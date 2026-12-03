@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Sequence } from '@/types/sequence';
-import { formatLagShort, parseLagInput, type LagShownUnit } from '@/utils/lagFormat';
+import { formatLagShort, parseLagInput, sameLagInput, type LagShownUnit } from '@/utils/lagFormat';
 import { parseableHourSuffix } from '@/utils/durationFormat';
 
 export function SequenceLagInput({ seq, shown, title, className, onCommit, onDraftChange }: {
@@ -21,7 +21,7 @@ export function SequenceLagInput({ seq, shown, title, className, onCommit, onDra
   }, [shownText]);
   const invalid = val !== '' && parseLagInput(val) === null;
   const commit = () => {
-    if (val === shownText) return;
+    if (sameLagInput(val, shownText)) { setVal(shownText); return; }
     const parsed = parseLagInput(val);
     if (parsed) {
       onCommit(parsed);
@@ -39,7 +39,7 @@ export function SequenceLagInput({ seq, shown, title, className, onCommit, onDra
       onChange={e => {
         const next = e.target.value;
         setVal(next);
-        const parsed = next === shownText
+        const parsed = sameLagInput(next, shownText)
           ? { lagDays: seq.lagDays, lagUnit: seq.lagUnit, lagPercent: seq.lagPercent, lagMinutes: seq.lagMinutes }
           : parseLagInput(next);
         if (parsed) onDraftChange?.(parsed);

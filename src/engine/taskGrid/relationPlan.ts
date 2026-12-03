@@ -14,7 +14,7 @@ import type { Sequence, SequenceType } from '@/types/sequence';
 import type { ExternalLink, Task } from '@/types/task';
 import { withKeptAnchorProvenance } from '@/engine/externalLinks';
 import type { GridResult } from '@/types/taskGrid';
-import { parseLagInput } from '@/utils/lagFormat';
+import { parseLagInput, sameLagInput } from '@/utils/lagFormat';
 import {
   buildTaskRelationIndex,
   taskRelations,
@@ -421,7 +421,7 @@ function keptLag(
   token: ParsedInternalRelationToken,
   input: Pick<RelationSetPlanInput, 'sequences' | 'ownerTaskId' | 'direction'>,
 ): Pick<Sequence, 'lagDays' | 'lagUnit' | 'lagPercent' | 'lagMinutes'> | null {
-  if (token.relationId === undefined || token.shownLagText === undefined || token.lagText !== token.shownLagText) return null;
+  if (token.relationId === undefined || token.shownLagText === undefined || !sameLagInput(token.lagText, token.shownLagText)) return null;
   const sequence = input.sequences.find(candidate => candidate.id === token.relationId);
   if (!sequence || !isRelevantSequence(sequence, input.ownerTaskId, input.direction)) return null;
   return {

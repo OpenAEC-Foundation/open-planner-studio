@@ -5,7 +5,7 @@ import { Dialog } from '@/components/common/Dialog';
 import type { ExternalLink } from '@/types/task';
 import { externalSourceSide, sourceAnchorDate } from '@/engine/externalLinks';
 import type { ExternalSourceRead } from '@/state/externalSource';
-import { externalLagOf, formatExternalLagShort, parseExternalLagInput } from '@/engine/taskGrid/relationFormat';
+import { externalLagOf, formatExternalLagShort, parseExternalLagInput, sameExternalLagInput } from '@/engine/taskGrid/relationFormat';
 import { useLagShown } from '@/hooks/useDurationMeasure';
 import { effectiveCalendarOf } from '@/utils/taskDuration';
 import { isHourModeCalendar } from '@/types/calendar';
@@ -228,7 +228,7 @@ export function ExternalLinkDialog({ taskId, linkId, onClose }: { taskId: string
   // start; voor een externe opvolger de laatst toelaatbare datum van de brontaak.
   const anchorPreview = srcTask ? sourceAnchorDate({ direction, relType }, srcTask, source ?? undefined) : manualAnchor;
 
-  const parsedLag = existing && lag === initialLagText ? externalLagOf(existing) : parseExternalLagInput(lag);
+  const parsedLag = existing && sameExternalLagInput(lag, initialLagText) ? externalLagOf(existing) : parseExternalLagInput(lag);
   const originalSide = existing ? externalSourceSide(existing.direction, existing.relType) : null;
   const sideChanged = originalSide !== null && originalSide !== externalSourceSide(direction, relType);
   const manualIdentityChanged = !!existing
