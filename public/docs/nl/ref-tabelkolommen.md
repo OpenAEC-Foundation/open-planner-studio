@@ -50,6 +50,7 @@ Standaard staat de instelling op *Automatisch*: aan bij een project met het reke
 - **Onderbrekingen** — het aantal onderbrekingen, als `Onderbrekingen: 2`, of een streepje. Alleen-lezen; bewerken doe je in het paneel *Eigenschappen*.
 - **Taaktype** — het taaktype van de taak; leeg is de projectstandaard. Bewerkbaar met een keuzelijst, maar leeg en alleen-lezen bij een mijlpaal, samenvattingstaak of hammock. Alleen zichtbaar in de kiezer als de taaktypes zichtbaar zijn (*Taaktypes gebruiken*, of het bestand draagt taaktypes).
 - **Hammock (afgeleide duur)** — of de taak een hammock is. Bewerkbaar, behalve bij een mijlpaal of samenvattingstaak.
+- **Handmatig gepland** — of de taak handmatig gepland is. Bewerkbaar: aan houdt de taak op haar huidige start en einde. Alleen-lezen bij een samenvattingstaak of hammock, met de reden. Zie [Een taak handmatig plannen](docs://howto-handmatig-plannen).
 - **Kalender** — de naam van de kalender van de taak. Zonder eigen kalender staat er *Projectkalender*, gevolgd door de naam. Open de cel en kies een kalender op naam; kies *Projectkalender* om weer de projectkalender te volgen. De opgeslagen waarde en kopiëren/plakken blijven het kalender-id gebruiken, zodat gelijke namen niet worden verwisseld. Een onbekend id blijft zichtbaar als terugval en kan door een geldige keuze worden vervangen.
 - **Duurtype** — *Werktijd* (de duur telt in werkdagen of werkuren van de kalender) of *Verstreken tijd* (de duur telt in doorlopende kloktijd, zonder kalender). Bewerkbaar.
 - **Duureenheid** — *Dagen* of *Uren*. Bewerkbaar behalve bij een samenvattingstaak, hammock of mijlpaal; wisselen kan alleen als de omrekening exact klopt.
@@ -141,7 +142,6 @@ Alle kolommen in deze categorie zijn alleen-lezen. Ze tonen gegevens die de app 
 - **Toewijzings-id**, **Taak-id van toewijzing** en **Resource-id van toewijzing** — de id's van de toewijzingen, taken en resources van deze taak.
 - **Duur (minuten)** en **Resterend (minuten)** — de duur en restduur in minuten; alleen gevuld bij een taak in uren.
 - **Nivelleervertraging (minuten)** en **Nivelleervertraging in verstreken tijd** — de nivelleervertraging uit MS Project in minuten, en of die in kloktijd telt.
-- **Handmatig gepland** — of de taak handmatig gepland is.
 - **MS Project-taaktype (import)** en **Inspanningsgestuurd** — het taaktype en de effort-driven-vlag zoals MS Project ze had.
 - **Primavera P6-herkomst** — de bronvelden uit een Primavera-bestand, als `sleutel: waarde`.
 - **Expliciete verzameltaak** — of de taak een expliciete samenvatting zonder subtaken is (uit een Primavera-bestand).

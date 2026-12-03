@@ -50,6 +50,7 @@ The default is *Automatic*: on for a project with the *Primavera P6* scheduling 
 - **Split gaps** — the number of breaks, as `Split gaps: 2`, or a dash. Read-only; you edit them in the *Properties* panel.
 - **Task type** — the task type of the task; empty is the project default. Editable with a list, but empty and read-only on a milestone, summary task or hammock. Only visible in the picker when the task types are visible (*Use task types*, or the file carries task types).
 - **Hammock (derived duration)** — whether the task is a hammock. Editable, except on a milestone or summary task.
+- **Manually scheduled** — whether the task is manually scheduled. Editable: on keeps the task at its current start and finish. Read-only on a summary task or hammock, with the reason. See [Manually scheduling a task](docs://howto-handmatig-plannen).
 - **Calendar** — the name of the task's calendar. Without its own calendar, the cell shows *Project calendar* followed by the name. Open the cell and choose a calendar by name; choose *Project calendar* to follow the project's calendar again. The stored value and copy/paste still use the calendar id, so identical names are not confused. An unknown id remains visible as a fallback and can be replaced by a valid choice.
 - **Duration type** — *Work time* (the duration counts in working days or working hours of the calendar) or *Elapsed time* (the duration counts in continuous clock time, without a calendar). Editable.
 - **Duration unit** — *Days* or *Hours*. Editable except on a summary task, hammock or milestone; switching only works if the conversion is exact.
@@ -141,7 +142,6 @@ All columns in this category are read-only. They show data the app stores but do
 - **Assignment ID**, **Assignment task ID** and **Assignment resource ID** — the ids of the assignments, tasks and resources of this task.
 - **Duration (minutes)** and **Remaining (minutes)** — the duration and remaining duration in minutes; only filled on a task in hours.
 - **Leveling delay (minutes)** and **Elapsed leveling delay** — the leveling delay from MS Project in minutes, and whether it counts in clock time.
-- **Manually scheduled** — whether the task is manually scheduled.
 - **MS Project task type (import)** and **Effort driven** — the task type and the effort-driven flag as MS Project had them.
 - **Primavera P6 provenance** — the source fields from a Primavera file, as `key: value`.
 - **Explicit summary task** — whether the task is an explicit summary without subtasks (from a Primavera file).
