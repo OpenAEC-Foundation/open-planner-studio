@@ -7,7 +7,7 @@ import { computeCalendarHash, diffKey } from '@/services/library/libraryOps';
 import { writePoolIFC } from '@/services/library/libraryIfc';
 import { workDayTogglePatch } from '@/services/subdayIo';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
-import { calendarForEngine } from '@/utils/effectiveWorkTime';
+import { calendarForEngine, makeBands } from '@/utils/effectiveWorkTime';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { WorkCalendar } from '@/types/calendar';
 
@@ -224,9 +224,15 @@ function importedBoundedCalendar(endDate: string, offset: string): WorkCalendar 
   const store = createAppStore();
   const S = () => store.getState();
   const name = 'Basisweek met bronklokken';
-  const sourceId = S().addCalendar(poolCalendar({ name }));
+  const days = [1, 2, 3, 4, 5];
+  const sourceId = S().addCalendar(poolCalendar({
+    name, workDays: days, workTime: makeBands(days, [{ start: 420, end: 960 }]),
+    hoursPerDay: 9, simpleBreakStartMinute: undefined, simpleBreakDurationMinutes: undefined,
+  }));
   const regular = writeIFC(buildWriteIFCInput(S(), 'planOnly'));
-  const withOffset = regular.replace("IFCTIMEPERIOD('07:00:00','16:00:00')", "IFCTIMEPERIOD('07:00:00+02:00','16:00:00+02:00')");
+  const weekday = "IFCTIMEPERIOD('07:00:00','16:00:00')";
+  if (regular.split(weekday).length !== 2) throw new Error('Basisweekproef mist één unieke klokperiode');
+  const withOffset = regular.replace(weekday, "IFCTIMEPERIOD('07:00:00+02:00','16:00:00+02:00')");
   const imported = readIFC(withOffset).resourceCalendars?.find(cal => cal.name === name);
   if (!imported?.ifcTimePeriods?.some(clock => clock.startText.endsWith('+02:00'))) {
     throw new Error('Basisweekproef mist de geïmporteerde klokoffset');
@@ -255,11 +261,12 @@ function importedBoundedCalendar(endDate: string, offset: string): WorkCalendar 
   assert(reopened?.ifcTimePeriods?.some(clock => clock.binding === 'bounded:0:0' && clock.startText.endsWith('+03:00')) === true,
     'Opslaan en heropenen bewaart ook de afzonderlijke zaterdagoffset');
 
-  S().updatePoolCalendar(cid, poolCalId, { workStartHour: 6 });
-  assert(projectCal().workStartHour === imported.workStartHour && S().onOpenStatusForCalendar(calId) === 'deviated',
+  const libraryCal = S().pools[cid].calendars.find(cal => cal.id === poolCalId)!;
+  S().updatePoolCalendar(cid, poolCalId, workDayTogglePatch(libraryCal, 5));
+  assert(projectCal().workDays.includes(5) && S().onOpenStatusForCalendar(calId) === 'deviated',
     'Een onverenigbare basisweek toont een conflict zonder de oorspronkelijke werktijd te wijzigen');
   S().updateProjectCalendarFromLibrary(calId);
-  assert(projectCal().workStartHour === imported.workStartHour && projectCal().ifcTimePeriods?.some(clock => clock.startText.endsWith('+02:00')) === true,
+  assert(projectCal().workDays.includes(5) && projectCal().ifcTimePeriods?.some(clock => clock.startText.endsWith('+02:00')) === true,
     'Een handmatige verversing wist de conflicterende basisweekklokken evenmin');
 }
 
