@@ -50,9 +50,10 @@ rest niet tegen.
   of een oude bronverwijzing zonder dat bewijs blijft het opslagdoel leeg.
 - Eén melding voor alle overgeslagen documenten samen (`notifications.recoveryDocumentsSkipped`), en één voor de
   herstelde documenten waarvan het XER-archief onbruikbaar was (`withXerArchiveIssueNotice`). Lukte geen enkele
-  kandidaat, dan blijven de open documenten zoals ze waren en komt alleen `skippedIds` terug. `useRecoveryRestore` wist
-  de snapshots alleen als er niets is overgeslagen en niets onleesbaar was, anders houdt hij ze vast
-  (`holdRecoveryForLater`).
+  kandidaat, dan blijven de open documenten zoals ze waren en komt alleen `skippedIds` terug. Bij opstartherstel
+  blijven de herstelkopieën vindbaar tot de vervangende herstelronde is vastgelegd. De desktop
+  houdt overgeslagen en onleesbare kopieën in het manifest. De browser houdt bij gedeeltelijk herstel de
+  oude generatie vast (`holdRecoveryForLater`).
 - De publicatie is één `set`: de sessiegeschiedenis leeg (`replaceSessionHistoryState`), het register, het actieve
   document met `publishActivation`, en de minutenomzetting (`recordMinuteModelTransition`, ADR 0431). De berekening liep
   al op de losse payload; daarna komen de melding van de omzetting, dezelfde zichtbare rekenfout (`scheduleFailedNotice`)
