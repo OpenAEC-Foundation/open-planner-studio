@@ -774,5 +774,10 @@
     "actualFinish": "Werkelijk einde, ingevoerd als voortgang",
     "constraint": "Constraint op deze datum: {{type}}, {{date}}",
     "legend": "A = werkelijke datum · * = constraint"
+  },
+  "barDates": {
+    "range": "{{start}} tot {{finish}}",
+    "from": "vanaf {{start}}",
+    "until": "tot {{finish}}"
   }
 }
