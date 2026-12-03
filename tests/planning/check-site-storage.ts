@@ -27,6 +27,8 @@
 
 // ── Omgeving: window, document, IndexedDB en sessionStorage ──────────────────────────────────────
 // Eerst de globals, dan pas de app-modules (die lezen sommige globals bij het laden).
+import { installTestRecoverySession } from './fakeRecoveryIndexedDb';
+
 type AnyRecord = Record<string, unknown>;
 const g = globalThis as unknown as AnyRecord;
 const win: AnyRecord = {};
@@ -50,6 +52,7 @@ g.sessionStorage = {
   setItem: (k: string, v: string) => { session.set(k, v); },
   removeItem: (k: string) => { session.delete(k); },
 };
+installTestRecoverySession();
 g.localStorage = {
   getItem: () => null, setItem: () => undefined, removeItem: () => undefined,
 };

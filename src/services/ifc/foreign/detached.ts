@@ -16,6 +16,7 @@ interface RestorablePiece {
   readonly bytes: Uint8Array;
   readonly targets: ReadonlyMap<number, PieceTarget>;
   readonly complete: boolean;
+  readonly literalQuotes?: boolean;
   readonly at: number | undefined;
 }
 
@@ -37,7 +38,7 @@ export function restorablePieces(detached: Detached | undefined, present: (seed:
   const targetsOf = new Map<number, Map<number, PieceTarget | undefined>>();
   for (const [key, piece] of pieces) {
     const targets = new Map<number, PieceTarget | undefined>();
-    for (const ref of pieceRefs(piece.bytes)) {
+    for (const ref of pieceRefs(piece.bytes, piece.literalQuotes)) {
       if (targets.has(ref)) continue;
       const seed = piece.objects.get(ref);
       targets.set(ref, seed !== undefined ? (present(seed) ? { seed } : undefined)
@@ -52,16 +53,16 @@ export function restorablePieces(detached: Detached | undefined, present: (seed:
     if (!target) gone.add(id);
     return id;
   };
-  const references = pieceReferences(pieces.map(([id, piece]) => ({ id, bytes: piece.bytes })), unified);
+  const references = pieceReferences(pieces.map(([id, piece]) => ({ id, bytes: piece.bytes, literalQuotes: piece.literalQuotes })), unified);
   const { dropped } = applyForeignRule(references, gone);
   return pieces.filter(([key]) => !dropped.has(key)).map(([key, piece]) => {
     const targets = targetsOf.get(key)!;
     const lost = new Set([...targets].filter(([, t]) => !t || ('piece' in t && dropped.has(t.piece))).map(([ref]) => ref));
-    const bytes = lost.size === 0 ? piece.bytes : withoutReferences(piece.bytes, 0, skipBlank(piece.bytes, 0), piece.bytes.length, lost);
+    const bytes = lost.size === 0 ? piece.bytes : withoutReferences(piece.bytes, 0, skipBlank(piece.bytes, 0), piece.bytes.length, lost, piece.literalQuotes);
     const kept = new Map<number, PieceTarget>();
     for (const [ref, t] of targets) if (t && !lost.has(ref)) kept.set(ref, t);
     const at = piece.at ?? (source.chunkBytes(key) ? key : undefined);
-    return { key, bytes, targets: kept, complete: lost.size === 0, at: at !== undefined && source.chunkBytes(at) ? at : undefined };
+    return { key, bytes, literalQuotes: piece.literalQuotes, targets: kept, complete: lost.size === 0, at: at !== undefined && source.chunkBytes(at) ? at : undefined };
   });
 }
 
@@ -87,7 +88,7 @@ export function renderedRestorations(pieces: readonly RestorablePiece[], outOf: 
       const out = 'seed' in t ? outOf(t.seed) : 'piece' in t ? placed.get(t.piece) : t.source;
       if (out === undefined) throw new Error(`detached: #${ref} van #${piece.key} heeft geen plek in de uitvoer`);
       return out;
-    });
+    }, piece.literalQuotes);
     if (piece.at !== undefined) {
       if (sameBytes(source.chunkBytes(piece.at)!, bytes)) continue;
       inPlace.set(piece.at, bytes);
@@ -101,10 +102,10 @@ export function renderedRestorations(pieces: readonly RestorablePiece[], outOf: 
   return { inPlace, appended, entries, placed };
 }
 
-function pieceLine(bytes: Uint8Array): { type: string; args: string[] } | undefined {
+function pieceLine(bytes: Uint8Array, literalQuotes?: boolean): { type: string; args: string[] } | undefined {
   const text = new TextDecoder('latin1').decode(bytes.subarray(skipBlank(bytes, 0)));
   const m = /^#\d+\s*=\s*([A-Z0-9_]+)\s*\(([\s\S]*)\)\s*;\s*$/.exec(text);
-  return m ? { type: m[1], args: splitStepArgs(m[2]) } : undefined;
+  return m ? { type: m[1], args: splitStepArgs(m[2], literalQuotes) } : undefined;
 }
 
 interface WriterView {
@@ -117,7 +118,7 @@ interface WriterView {
 export function withoutRestoredMembers(pieces: readonly RestorablePiece[], writer: WriterView, source: SourceView): void {
   const taken = new Map<string, number[]>(), banned = new Map<string, Set<number>>(), scheduled = new Set<string>();
   for (const piece of pieces) {
-    const line = pieceLine(piece.bytes);
+    const line = pieceLine(piece.bytes, piece.literalQuotes);
     const roles = line && relArgs(line.type);
     if (!line || !roles) continue;
     const relating = piece.targets.get(refOf(line.args[roles.relating]));
@@ -260,6 +261,7 @@ interface DetachedAfterWrite {
   readonly restorable: readonly RestorablePiece[];
   readonly placed: ReadonlyMap<number, number>;
   readonly changes: readonly ForeignChange[];
+  readonly literalQuotesOf: (stepId: number) => boolean;
   readonly objectOf: (stepId: number) => string | undefined;
   readonly gone: readonly (readonly [string, DetachedObject])[];
   readonly present: (seed: string) => boolean;
@@ -273,7 +275,10 @@ export function detachedAfterWrite(input: DetachedAfterWrite): Detached | undefi
   for (const [key, piece] of input.previous?.pieces ?? []) {
     const at = input.placed.get(key);
     if (restorable.get(key)?.complete && at !== undefined) continue;
-    pieces.set(key, { bytes: piece.bytes, objects: piece.objects, ...(at !== undefined ? { at } : {}) });
+    pieces.set(key, {
+      bytes: piece.bytes, objects: piece.objects, ...(piece.literalQuotes ? { literalQuotes: true } : {}),
+      ...(at !== undefined ? { at } : {}),
+    });
   }
   const known = new Set<number>();
   for (const [key, piece] of input.previous?.pieces ?? []) {
@@ -284,11 +289,15 @@ export function detachedAfterWrite(input: DetachedAfterWrite): Detached | undefi
   for (const change of input.changes) {
     if (change.kind === 'teruggezet' || (change.kind === 'vervallen' && change.unusedKeyOfTask !== undefined) || known.has(change.id)) continue;
     const objects = new Map<number, string>();
-    for (const ref of pieceRefs(change.oldBytes)) {
+    const literalQuotes = input.literalQuotesOf(change.id);
+    for (const ref of pieceRefs(change.oldBytes, literalQuotes)) {
       const seed = input.objectOf(ref);
       if (seed !== undefined) objects.set(ref, seed);
     }
-    pieces.set(change.id, { bytes: change.oldBytes, objects, ...(change.kind === 'gewijzigd' ? { at: change.id } : {}) });
+    pieces.set(change.id, {
+      bytes: change.oldBytes, objects, ...(literalQuotes ? { literalQuotes: true } : {}),
+      ...(change.kind === 'gewijzigd' ? { at: change.id } : {}),
+    });
   }
   const objects = new Map<string, DetachedObject>();
   for (const [seed, object] of input.previous?.objects ?? []) if (!input.present(seed)) objects.set(seed, object);
