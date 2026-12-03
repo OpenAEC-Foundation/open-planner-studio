@@ -455,7 +455,7 @@ export function DataGridHeader({
               );
             }}
           >
-            <span className="task-grid-column-label">{column.label}</span>
+            <span className="task-grid-column-label" title={column.headerTooltip}>{column.label}</span>
             <button
               type="button"
               draggable={false}
