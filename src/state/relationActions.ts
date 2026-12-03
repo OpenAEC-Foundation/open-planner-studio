@@ -48,8 +48,15 @@ export function createRelationsWithFeedback(relations: readonly Omit<Sequence, '
   return withTransaction(() => relations.map(createRelationDraftWithFeedback), 'Relaties toevoegen');
 }
 
+const visibleIdsByRows = new WeakMap<readonly ViewRow[], ReadonlySet<string>>();
+
 export function selectionInView(state: Pick<AppState, 'selectedTaskIds' | 'viewRows'>): boolean {
-  const visible = new Set(uniqueTaskIds(state.viewRows));
+  const rows = state.viewRows;
+  let visible = visibleIdsByRows.get(rows);
+  if (!visible) {
+    visible = new Set(uniqueTaskIds(rows));
+    if (Object.isFrozen(rows)) visibleIdsByRows.set(rows, visible);
+  }
   return state.selectedTaskIds.every(taskId => visible.has(taskId));
 }
 

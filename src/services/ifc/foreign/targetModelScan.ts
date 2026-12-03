@@ -1,4 +1,5 @@
 import { StepStringState, isStepControl, stepString } from '../stepLexical';
+import { isStepNameChar, isStepSpaceChar, toUpperAscii } from '../stepCharClasses';
 import { IFC_BUILDING_MODEL_TYPES } from '../ifcBuildingModelTypes';
 import { STEP_HEADER, StepDataSectionFinder, startsWithStepHeader } from '../stepDataSection';
 import { OLD_OWN_HEADER_PREFIX_MAX, recognizeOldOwnHeader } from '../oldOwnHeader';
@@ -41,14 +42,9 @@ CODE_PLAIN[HASH] = 0;
 CODE_PLAIN[0x45] = 0;
 const ENDSEC = Array.from('ENDSEC;', c => c.charCodeAt(0));
 const WORD = new Uint8Array(256);
-for (let b = 0; b < 256; b++) {
-  if ((b >= 0x30 && b <= 0x39) || (b >= 0x41 && b <= 0x5a) || (b >= 0x61 && b <= 0x7a) || b === 0x5f) WORD[b] = 1;
-}
+for (let b = 0; b < 256; b++) if (isStepNameChar(b)) WORD[b] = 1;
 const EMPTY = new Uint8Array(0);
 const DATA_SEMI_LENGTH = 5;
-const upper = (b: number) => (b >= 0x61 && b <= 0x7a ? b - 0x20 : b);
-const isWord = (b: number) => WORD[b] === 1;
-const isSpace = (b: number) => b === 0x20 || (b >= 0x09 && b <= 0x0d);
 const text = (buf: Uint8Array, length: number) => String.fromCharCode.apply(null, buf.subarray(0, length) as unknown as number[]);
 
 function isModelType(buf: Uint8Array, length: number, hash: number): boolean {
@@ -271,7 +267,7 @@ export class TargetModelScanner {
       }
     }
     if (this.exact === Exact.Space) {
-      if (isSpace(b)) return;
+      if (isStepSpaceChar(b)) return;
       this.exact = Exact.Collect;
     }
     this.probe[this.probeLength++] = b;
@@ -307,7 +303,7 @@ export class TargetModelScanner {
       case First.Keyword:
         break;
     }
-    if (upper(b) !== HEADER[this.firstLength]) { this.firstDone(false); return; }
+    if (toUpperAscii(b) !== HEADER[this.firstLength]) { this.firstDone(false); return; }
     if (++this.firstLength === HEADER.length) this.firstDone(true);
   }
 
@@ -472,7 +468,7 @@ export class TargetModelScanner {
           for (; i < n; i++) {
             const b = chunk[i];
             if (WORD[b] === 0) break;
-            const v = b >= 0x61 ? b - 0x20 : b;
+            const v = toUpperAscii(b);
             hash = Math.imul(hash ^ v, MODEL_TYPE_FNV_PRIME);
             if (length < TYPE_MAX) this.type[length] = v;
             length++;
@@ -578,23 +574,23 @@ export class TargetModelScanner {
   private entityUnit(u: number): void {
     switch (this.ent) {
       case Ent.Id0:
-        if (isWord(u)) { this.ent = Ent.Id; return; }
+        if (WORD[u] === 1) { this.ent = Ent.Id; return; }
         this.entityFailed();
         return;
       case Ent.Id:
-        if (isWord(u)) return;
-        if (isSpace(u)) { this.ent = Ent.SpaceId; return; }
+        if (WORD[u] === 1) return;
+        if (isStepSpaceChar(u)) { this.ent = Ent.SpaceId; return; }
         if (u === EQ) { this.ent = Ent.Eq; return; }
         this.entityFailed();
         return;
       case Ent.SpaceId:
-        if (isSpace(u)) return;
+        if (isStepSpaceChar(u)) return;
         if (u === EQ) { this.ent = Ent.Eq; return; }
         this.entityFailed();
         return;
       case Ent.Eq:
-        if (isSpace(u)) return;
-        if (isWord(u)) { this.ent = Ent.Type; this.pushType(u); return; }
+        if (isStepSpaceChar(u)) return;
+        if (WORD[u] === 1) { this.ent = Ent.Type; this.pushType(u); return; }
         if (u === OPEN) {
           this.complex = true;
           this.ent = Ent.Args;
@@ -605,13 +601,13 @@ export class TargetModelScanner {
         this.entityFailed();
         return;
       case Ent.Type:
-        if (isWord(u)) { this.pushType(u); return; }
-        if (isSpace(u)) { this.ent = Ent.SpaceType; return; }
+        if (WORD[u] === 1) { this.pushType(u); return; }
+        if (isStepSpaceChar(u)) { this.ent = Ent.SpaceType; return; }
         if (u === OPEN) { this.ent = Ent.Args; this.depth = 1; return; }
         this.entityFailed();
         return;
       case Ent.SpaceType:
-        if (isSpace(u)) return;
+        if (isStepSpaceChar(u)) return;
         if (u === OPEN) { this.ent = Ent.Args; this.depth = 1; return; }
         this.entityFailed();
         return;
@@ -639,7 +635,7 @@ export class TargetModelScanner {
         else if (u !== STAR) this.ent = Ent.ArgComment;
         return;
       case Ent.End:
-        if (isSpace(u)) return;
+        if (isStepSpaceChar(u)) return;
         if (u === SEMI) { this.entityDone(); return; }
         this.entityFailed();
         return;
@@ -667,10 +663,10 @@ export class TargetModelScanner {
       return;
     }
     if (!this.complex || this.depth !== 1) return;
-    if (isWord(u)) {
+    if (WORD[u] === 1) {
       if (this.name !== 1) { this.name = 1; this.resetType(); }
       this.pushType(u);
-    } else if (isSpace(u)) {
+    } else if (isStepSpaceChar(u)) {
       if (this.name === 1) this.name = 2;
     } else {
       this.name = 0;
@@ -678,7 +674,7 @@ export class TargetModelScanner {
   }
 
   private pushType(u: number): void {
-    const v = upper(u);
+    const v = toUpperAscii(u);
     this.typeHash = Math.imul(this.typeHash ^ v, MODEL_TYPE_FNV_PRIME);
     if (this.typeLength < TYPE_MAX) this.type[this.typeLength] = v;
     this.typeLength++;
