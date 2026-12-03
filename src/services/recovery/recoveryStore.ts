@@ -1047,11 +1047,11 @@ let replacingRestoredWeb = false;
 async function saveWeb(input: RecoverySaveInput): Promise<Set<string>> {
   const sid = await sessionId();
   const held = await heldSessionIds();
-  const pending = new Set(replacingRestoredWeb ? input.openDocumentIds : undefined);
-  for (const document of input.documents) pending.delete(document.id);
-  const handoffComplete = replacingRestoredWeb && pending.size === 0;
+  const unserializedIds = new Set(replacingRestoredWeb ? input.openDocumentIds : undefined);
+  for (const document of input.documents) unserializedIds.delete(document.id);
+  const handoffComplete = replacingRestoredWeb && unserializedIds.size === 0;
   const consumed = new Set(handoffComplete ? held.filter(id => id !== sid) : []);
-  const retained = new Set(pending.size > 0 ? held : []);
+  const retained = new Set(unserializedIds.size > 0 ? held : []);
   const now = Date.now();
   const db = await openRecoveryDb();
   await new Promise<void>((resolve, reject) => {
@@ -1079,10 +1079,10 @@ async function saveWeb(input: RecoverySaveInput): Promise<Set<string>> {
       const recordKeys = (keysRequest.result as IDBValidKey[]).filter((key): key is string => typeof key === 'string');
       const canonicalKeys = recordKeys.filter(key => key.endsWith('::manifest'));
       const manifestRecords: WebRecord[] = [];
-      let pending = 2;
+      let pendingRequests = 2;
       const step = () => {
-        pending -= 1;
-        if (pending === 0) writeRound();
+        pendingRequests -= 1;
+        if (pendingRequests === 0) writeRound();
       };
       const manifestRequest = store.index(WEB_KIND_INDEX).getAll('manifest');
       manifestRequest.onerror = () => fail(manifestRequest.error ?? new Error('IndexedDB-recoverymanifesten niet leesbaar.'));
@@ -1090,7 +1090,7 @@ async function saveWeb(input: RecoverySaveInput): Promise<Set<string>> {
         manifestRecords.push(...manifestRequest.result as WebRecord[]);
         const indexedIds = new Set(manifestRecords.map(record => record.id));
         const missingKeys = canonicalKeys.filter(key => !indexedIds.has(key));
-        pending += missingKeys.length;
+        pendingRequests += missingKeys.length;
         for (const key of missingKeys) {
           const request = store.get(key);
           request.onerror = () => fail(request.error ?? new Error('IndexedDB-recoverymanifest niet leesbaar.'));
@@ -1126,10 +1126,10 @@ async function saveWeb(input: RecoverySaveInput): Promise<Set<string>> {
           }
 
           const previous = manifests.get(sid);
-          if (previous?.docIds?.some(id => pending.has(id))) {
+          if (previous?.docIds?.some(id => unserializedIds.has(id))) {
             throw new Error('Recovery: de vervangende momentopname voor een oud webdocument ontbreekt.');
           }
-          const preserved = (previous?.documents ?? []).filter(document => pending.has(document.id) && existing.has(document.id));
+          const preserved = (previous?.documents ?? []).filter(document => unserializedIds.has(document.id) && existing.has(document.id));
 
           for (const sha of referenced) {
             if (archiveKeys.has(sha)) continue;
