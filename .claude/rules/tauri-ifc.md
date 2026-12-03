@@ -340,7 +340,10 @@ van zijn kopie van de bron en de indexen vast, op de desktop bij 157 MB ongeveer
 voor het eerst actief, dan geeft de gemounte app de worker op het volgende rustmoment de basis van dat document
 (`src/state/saveWorkerBase.ts`, rusttijdgrens 1 s; dat start ook de worker). Een basis geldt alleen voor de worker die
 hem kreeg (`generation`): terugschakelen naar een tabblad waarvan die worker de basis nog heeft, post niets; is de worker
-intussen vervangen (een modelopslag stopt hem), dan krijgt het tabblad op het volgende rustmoment een nieuwe basis. Elk document-id dat uit het register verdwijnt of nieuwe inhoud krijgt (sluiten of vervangen),
+intussen vervangen (een modelopslag stopt hem), dan krijgt het tabblad op het volgende rustmoment een nieuwe basis; stopt
+de modelopslag de worker terwijl een planningstabblad al actief is, dan vraagt de worker zelf dat rustmoment
+(`onMergeRetired`). Een job onthoudt bij het in de rij zetten hoe vaak zijn document vergeten was; is het sindsdien vergeten (ook als het
+tabblad sloot terwijl de job nog wachtte), dan vergeten client en worker de spiegel van dat document na de job. Elk document-id dat uit het register verdwijnt of nieuwe inhoud krijgt (sluiten of vervangen),
 wordt aan beide kanten vergeten, hoe zijn spiegel ook ontstond. **Eén overdrachtspad** brengt de writerinvoer over, voor
 de basis en voor elk gewoon writerverzoek: een cursor (`ValueCursor`) loopt de invoer één keer door en verstuurt elk
 begrensd deel precies één keer, hooguit 20.000 knopen en 1.048.576 bytes per bericht (`IFC_INPUT_SLICE`), geteld als
@@ -397,8 +400,9 @@ begrensd in knopen en in gemeten bytes met lange teksten, CJK-teksten en -sleute
 bytereeksen, Maps en Sets, geen knoop twee keer verstuurd, een grote vervanging, een opslag vóór het eerste brok en na
 één brok, een opslag zonder document, een behouden XER-archief zonder bericht boven 1 MiB, IFCX met 12.000 koppelingen
 (ASCII en CJK, koud en na de basis) zonder bericht boven 1 MiB, een eigen veld met een id van meer dan 1 MiB, het werk bij
-een plan van 10.000 taken, twee tabbladen om en om, een worker die een modelopslag verving, Exporteren → IFC via de
-spiegel, een gesloten tabblad, en een tabblad dat vóór zijn basis werd opgeslagen en daarna gesloten; `settings-tabs.spec.ts` legt elk
+een plan van 10.000 taken, twee tabbladen om en om, een worker die een modelopslag verving (ook als het planningstabblad
+al weer actief is), Exporteren → IFC via de spiegel, een gesloten tabblad, een export die wacht terwijl zijn tabblad
+sluit, en een tabblad dat vóór zijn basis werd opgeslagen en daarna gesloten; `settings-tabs.spec.ts` legt elk
 uitgaand brok en elke job met zijn basis vast). De
 opslagstand in de statusbalk staat in `state.md`. Waarom een merge na een eerste start niet terugvalt:
 `docs/adr/1070-opslagworker-merge-valt-na-een-start-niet-terug.md`.

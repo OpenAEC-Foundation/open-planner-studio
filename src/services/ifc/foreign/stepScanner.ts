@@ -1,4 +1,4 @@
-import { stepShiftApostropheAt, stepStringEnd, stepText } from '../stepLexical';
+import { stepShiftApostropheAt, stepStringEnd, stepText, unquoteStepToken } from '../stepLexical';
 
 export const MAX_STEP_ID = 0x7fffffff;
 export const IFC_FOREIGN_SCAN_MAX_BYTES = 300 * 1024 * 1024;
@@ -25,6 +25,9 @@ const CH_COMMA = 44;
 const CH_SLASH = 47;
 const CH_SEMI = 59;
 const CH_EQ = 61;
+const CH_BACKSLASH = 92;
+const COMPRESSED_GLOBAL_ID = /^[0-9A-Za-z_$]{22}$/;
+const globalIdPrefix = (a: number, b: number, c: number, d: number) => (a << 24) | (b << 16) | (c << 8) | d;
 
 function isWord(c: number): boolean {
   return (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95;
@@ -109,6 +112,7 @@ export class StepIndex {
   readonly #entityQuoteModes: ReadonlyMap<number, boolean>;
   readonly #confirmedDialects?: ReadonlyMap<number, boolean>;
   #planningArgs?: { classes: Uint8Array; tokens: (string[] | null | undefined)[] };
+  #decodedGlobalIds: Map<number, string> | undefined;
   #literalCache: Int8Array | undefined;
   #fileCoding: { hasApplication: boolean; legacyLiteral: boolean } | undefined;
 
@@ -218,10 +222,54 @@ export class StepIndex {
   tokenText(i: number, token: string | undefined): string { return this.#text(i, token); }
 
   globalId(i: number): string {
-    const a0 = this.#rawArg0(i);
-    return a0.length >= 2 && a0.charCodeAt(0) === CH_QUOTE && a0.charCodeAt(a0.length - 1) === CH_QUOTE
-      ? a0.slice(1, -1).replace(/''/g, "'")
-      : '';
+    const start = this.#firstQuotedArg(i);
+    if (start < 0) return '';
+    const bytes = this.#bytes, end = skipQuotedOrComment(bytes, start, this.entityLiteralQuotes(i));
+    let token = '';
+    for (let k = start; k < end; k++) token += String.fromCharCode(bytes[k]);
+    return unquoteStepToken(token, this.entityLiteralQuotes(i));
+  }
+
+  decodedGlobalId(i: number): string {
+    const cache = this.#decodedGlobalIds ??= new Map<number, string>();
+    const cached = cache.get(i);
+    if (cached !== undefined) return cached;
+    const start = this.#firstQuotedArg(i);
+    const id = start < 0 ? '' : this.#decodeGlobalId(i, start, skipQuotedOrComment(this.#bytes, start, this.entityLiteralQuotes(i)));
+    cache.set(i, id);
+    return id;
+  }
+
+  *matchingGlobalIds(wanted: ReadonlySet<string>): Iterable<[number, string]> {
+    if (wanted.size === 0) return;
+    const compressed = [...wanted].every(id => COMPRESSED_GLOBAL_ID.test(id));
+    const prefixes = new Set<number>();
+    if (compressed) for (const id of wanted) {
+      prefixes.add(globalIdPrefix(id.charCodeAt(0), id.charCodeAt(1), id.charCodeAt(2), id.charCodeAt(3)));
+    }
+
+    const bytes = this.#bytes;
+    for (let i = 0; i < this.count; i++) {
+      const cached = this.#decodedGlobalIds?.get(i);
+      if (cached !== undefined) {
+        if (wanted.has(cached)) yield [i, cached];
+        continue;
+      }
+
+      const start = this.#firstQuotedArg(i);
+      if (start < 0) continue;
+      const end = skipQuotedOrComment(bytes, start, this.entityLiteralQuotes(i)), length = end - start - 2;
+      if (compressed && length < 22) continue;
+      if (compressed && length === 22 && !prefixes.has(globalIdPrefix(
+        bytes[start + 1], bytes[start + 2], bytes[start + 3], bytes[start + 4]))) continue;
+      if (compressed && length > 22 && !bytes.subarray(start + 1, end - 1).includes(CH_BACKSLASH)) continue;
+
+      const id = this.#decodeGlobalId(i, start, end);
+      if (wanted.has(id)) {
+        this.#decodedGlobalIds?.set(i, id);
+        yield [i, id];
+      }
+    }
   }
 
   name(i: number): string | undefined {
@@ -311,15 +359,17 @@ export class StepIndex {
     return splitStepArgs(stripComments(this.#utf8.decode(b.subarray(argsStart, argsEnd)), literalQuotes), literalQuotes);
   }
 
-  #rawArg0(i: number): string {
-    if (this.#kind[i] !== KIND_ENTITEIT || this.type(i) === COMPLEX_TYPE) return '';
+  #firstQuotedArg(i: number): number {
+    if (this.#kind[i] !== KIND_ENTITEIT || this.type(i) === COMPLEX_TYPE) return -1;
     const b = this.#bytes;
     const p = skipBlank(b, openParenOf(b, this.#entStart[i]) + 1);
-    if (b[p] !== CH_QUOTE) return '';
-    const end = skipQuotedOrComment(b, p, this.entityLiteralQuotes(i));
-    let s = '';
-    for (let k = p; k < end; k++) s += String.fromCharCode(b[k]);
-    return s;
+    return b[p] === CH_QUOTE ? p : -1;
+  }
+
+  #decodeGlobalId(i: number, start: number, end: number): string {
+    const parsedToken = this.#planningArgs?.tokens[i]?.[0];
+    const token = parsedToken ?? this.#utf8.decode(this.#bytes.subarray(start, end));
+    return token.includes('\\') ? this.#text(i, token) : unquoteStepToken(token);
   }
 
   #text(i: number, token: string | undefined): string {
@@ -352,7 +402,7 @@ export class StepIndex {
     if (this.#kind[i] !== KIND_ENTITEIT) return undefined;
     const target = this.refAt(i, 1);
     if (target >= 0 && this.type(target) === 'IFCOWNERHISTORY') return target;
-    if (target < 0 && ROOT_TYPES_FOR_CODING.has(this.type(i))) return -1;
+    if (target < 0 && isKnownRootType(this.type(i))) return -1;
     return undefined;
   }
 
@@ -427,8 +477,8 @@ export const STEP_INDEX_FIELDS: ReadonlySet<string> = new Set([
   'count', 'entityCount', 'lineEnding', 'danglingRefCount',
   'kind', 'isEntity', 'start', 'end', 'entityStart', 'type', 'id', 'idLabel', 'chunkOf',
   'outStart', 'outEnd', 'outTarget', 'outArg', 'inStart', 'inEnd', 'inSource', 'inArg', 'refsAt', 'refAt',
-  'argCount', 'globalId', 'name', 'templateType', 'workControl', 'propertyText', 'enumValues', 'application', 'cachePlanningArgs',
-  'literalText', 'literalQuotes', 'entityLiteralQuotes', 'authoringDialect', 'fileDialect',
+  'argCount', 'globalId', 'decodedGlobalId', 'name', 'templateType', 'workControl', 'propertyText', 'enumValues', 'application',
+  'cachePlanningArgs', 'matchingGlobalIds', 'literalText', 'literalQuotes', 'entityLiteralQuotes', 'authoringDialect', 'fileDialect',
   'argTokens', 'tokenText',
 ]);
 
@@ -447,7 +497,7 @@ const NAME_POSITION: Readonly<Record<string, number>> = {
   IFCWORKPLAN: 2,
 };
 
-const ROOT_TYPES_FOR_CODING: ReadonlySet<string> = new Set([
+const KNOWN_ROOT_TYPES: ReadonlySet<string> = new Set([
   'IFCPROJECT', 'IFCWORKPLAN', 'IFCWORKSCHEDULE', 'IFCWORKCALENDAR', 'IFCTASK',
   'IFCPROPERTYSET', 'IFCPROPERTYSETTEMPLATE', 'IFCSIMPLEPROPERTYTEMPLATE',
   'IFCRELNESTS', 'IFCRELASSIGNSTOCONTROL', 'IFCRELASSIGNSTOPROCESS', 'IFCRELAGGREGATES', 'IFCRELDECLARES',
@@ -455,6 +505,8 @@ const ROOT_TYPES_FOR_CODING: ReadonlySet<string> = new Set([
   'IFCLABORRESOURCE', 'IFCCONSTRUCTIONEQUIPMENTRESOURCE', 'IFCCONSTRUCTIONMATERIALRESOURCE',
   'IFCCONSTRUCTIONPRODUCTRESOURCE', 'IFCSUBCONTRACTRESOURCE', 'IFCCREWRESOURCE',
 ]);
+
+export const isKnownRootType = (type: string): boolean => KNOWN_ROOT_TYPES.has(type);
 
 function openParenOf(b: Uint8Array, at: number): number {
   let i = at + 1;
