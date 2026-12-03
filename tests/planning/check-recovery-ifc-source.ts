@@ -58,11 +58,13 @@ async function main(): Promise<void> {
     else for (const child of Object.values(value)) hydrateHandles(child);
   }
   let failCopy = false, failManifest = false, interruptCleanup = false, failSourceReference = false;
+  let failSourceRead = false;
   let copyWrites = 0, enforceCopyOrder = false;
   const copyNotices: string[] = [];
   const idb = installFakeRecoveryIndexedDb({
     onRead: (store, method, value) => {
       hydrateHandles(value);
+      if (failSourceRead && store === 'sources' && method === 'get') throw new Error('IFC-bronopslag tijdelijk niet leesbaar');
       if (interruptCleanup && store === 'references' && method === 'getAll') throw new Error('crash vóór opruimen');
     },
     onPut: (store, value) => {
@@ -452,6 +454,37 @@ async function main(): Promise<void> {
     assert.notEqual(replacement.sourceCopyDocumentKey, original.sourceCopyDocumentKey);
     assert.equal(copyRefs().has(oldReference), false);
     await clearRecovery();
+  }
+
+  for (const disposition of ['huidig', 'uitgesteld'] as const) {
+    const model = await openAt(bytes, null);
+    durationEdit(model);
+    const [original] = (await tick(model)).docs;
+    assert(original.ifcSource && original.sourceCopyDocumentKey);
+    if (disposition === 'uitgesteld') await holdRecoveryForLater();
+    const held = await loadRecovery();
+    let recovered: Store;
+    failSourceRead = true;
+    try {
+      recovered = await restore(held);
+      assert.equal(recovered.getState().foreignSourceMark?.sourceMissing, true, disposition);
+    } finally { failSourceRead = false; }
+    await retainRestoredRecovery(held.docs);
+    recovered.getState().newDocument();
+    const healthy = recovered.getState().activeDocumentId;
+    recovered.getState().addTask({ name: 'De tweede planning blijft schrijfbaar' });
+    const tracker = new RecoveryDeltaTracker();
+    const partial = await tick(recovered, true, tracker);
+    assert(partial.docs.find(doc => doc.id === healthy)?.ifc.includes('De tweede planning blijft schrijfbaar'), disposition);
+    const preserved = partial.docs.find(doc => doc.id === original.id)!;
+    assert.equal(preserved.ifc, original.ifc, disposition);
+    assert.equal(preserved.sourceCopyDocumentKey, original.sourceCopyDocumentKey, disposition);
+    const sha = original.ifcSource.sha256;
+    assert(copyRefs().has(sourceCopyReferenceKey(original.sourceCopyDocumentKey, sha)) && sourceStore().has(sha), disposition);
+    const reopened = await readRecoveryDocument(preserved, partial.archives, true);
+    assert.equal(reopened.ifcSource?.sha256, sha, disposition);
+    await clearRecovery();
+    assert.equal(sourceStore().has(sha), false, disposition);
   }
 
   // Sitebasis alleen naast de kopie: geen nieuwe doelvelden in het manifest.

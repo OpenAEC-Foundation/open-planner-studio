@@ -1057,7 +1057,7 @@ function legacyWebDocument(record: WebDocRecord): RecoveryManifestDoc {
     isDirty: record.isDirty ?? true, datesAsRecorded: false };
 }
 
-async function sourceCopyManifests(db: IDBDatabase): Promise<WebRecord[]> {
+async function webRecoveryInventory(db: IDBDatabase): Promise<{ keys: string[]; manifests: WebRecord[] }> {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(WEB_STORE, 'readonly'), store = tx.objectStore(WEB_STORE);
     const keys = store.getAllKeys(), indexed = store.index(WEB_KIND_INDEX).getAll('manifest');
@@ -1066,16 +1066,18 @@ async function sourceCopyManifests(db: IDBDatabase): Promise<WebRecord[]> {
     const done = () => {
       if (--pending) return;
       const records = indexed.result as WebRecord[];
+      const recordKeys = keys.result.filter((key): key is string => typeof key === 'string');
+      const inventory = { keys: recordKeys, manifests: records };
       const ids = new Set(records.map(r => r.id));
-      const extra = keys.result.filter((k): k is string => typeof k === 'string' && k.endsWith('::manifest') && !ids.has(k));
-      if (!extra.length) { resolve(records); return; }
+      const extra = recordKeys.filter(key => key.endsWith('::manifest') && !ids.has(key));
+      if (!extra.length) { resolve(inventory); return; }
       let remaining = extra.length;
       for (const key of extra) {
         const request = store.get(key);
         request.onerror = () => reject(request.error);
         request.onsuccess = () => {
           if (request.result !== undefined) records.push(request.result as WebRecord);
-          if (--remaining === 0) resolve(records);
+          if (--remaining === 0) resolve(inventory);
         };
       }
     };
@@ -1083,9 +1085,28 @@ async function sourceCopyManifests(db: IDBDatabase): Promise<WebRecord[]> {
   });
 }
 
+async function claimWebCleanup(
+  db: IDBDatabase, retained: ReadonlySet<string>, now: number,
+): Promise<Map<string, ReleaseLock>> {
+  const claimed = new Map<string, ReleaseLock>();
+  const inventory = await webRecoveryInventory(db).catch(() => null);
+  if (!inventory) return claimed;
+  const { keys, manifests } = inventory;
+  if (!manifests.every(readableWebManifest)) return claimed;
+  const fresh = new Set(manifests.filter(manifest => now - manifest.addedAt <= MAX_AGE_MS)
+    .map(manifest => manifest.sessionId));
+  const candidates = new Set(keys.map(webKeySession));
+  for (const id of candidates) {
+    if (id === null || retained.has(id) || fresh.has(id)) continue;
+    const release = await claimLock(id).catch(() => null);
+    if (release) claimed.set(id, release);
+  }
+  return claimed;
+}
+
 async function cleanupWebSourceCopies(generations: ReadonlySet<string>): Promise<void> {
   const db = await openRecoveryDb();
-  const manifests = await sourceCopyManifests(db);
+  const { manifests } = await webRecoveryInventory(db);
   if (manifests.some(m => !readableWebManifest(m))) return;
   const references = new Set<string>(), hashes = new Set<string>();
   for (const manifest of manifests as WebManifestRecord[]) for (const document of manifest.documents ?? []) {
@@ -1104,19 +1125,25 @@ let consumeHeldAfterWebRestore = false;
 
 async function prepareWebSourceCopies(input: RecoverySaveInput) {
   const deferred = new Set<string>(), failed: string[] = [], missing = new Set<string>();
-  if (!input.ifcSourceCopies?.size) return { input, failed, deferred };
-  const bindings = new Map<string, string>();
-  sourceCopiesUsed = true;
-  const { id: sid, held } = await webSession();
-  const db = await openRecoveryDb();
-  checkWebGenerations(await sourceCopyManifests(db), [sid, ...held]);
   for (const document of input.documents) {
-    const copy = input.ifcSourceCopies.get(document.id);
-    if (!copy || !document.ifcSource) continue;
+    if (restoredWebSourceIds?.has(document.id) && !document.ifcSource) deferred.add(document.id);
+  }
+  if (!input.ifcSourceCopies?.size && deferred.size === 0) return { input, failed, deferred };
+  const bindings = new Map<string, string>();
+  const session = input.ifcSourceCopies?.size ? await webSession() : undefined;
+  if (session) {
+    sourceCopiesUsed = true;
+    const db = await openRecoveryDb();
+    const { manifests } = await webRecoveryInventory(db);
+    checkWebGenerations(manifests, [session.id, ...session.held]);
+  }
+  for (const document of input.documents) {
+    const copy = input.ifcSourceCopies?.get(document.id);
+    if (!session || !copy || !document.ifcSource) continue;
     const restored = restoredWebSourceIds?.has(document.id);
     if (!restored && failedSourceCopies.has(document.id)) { missing.add(document.id); continue; }
     try {
-      const binding = await writeRecoverySourceCopy(docKey(sid, document.id), document.ifcSource.sha256, copy);
+      const binding = await writeRecoverySourceCopy(docKey(session.id, document.id), document.ifcSource.sha256, copy);
       if (binding) bindings.set(document.id, binding);
       if (restored) failedSourceCopies.delete(document.id);
     }
@@ -1165,10 +1192,10 @@ async function saveWeb(input: RecoverySaveInput, deferred: ReadonlySet<string>):
   for (const document of input.documents) unserializedIds.delete(document.id);
   const handoffComplete = replacingRestoredWeb && unserializedIds.size === 0;
   const consumed = new Set(handoffComplete && consumeHeldAfterWebRestore ? held.filter(id => id !== sid) : []);
-  const retained = new Set(held);
-  retained.add(LEGACY_SHARED_SESSION_ID);
+  const retained = new Set([sid, LEGACY_SHARED_SESSION_ID, ...held]);
   const now = Date.now();
   const db = await openRecoveryDb();
+  const cleanupClaims = await claimWebCleanup(db, retained, now);
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction([WEB_STORE, WEB_ARCHIVE_STORE], 'readwrite');
     const store = tx.objectStore(WEB_STORE);
@@ -1299,6 +1326,10 @@ async function saveWeb(input: RecoverySaveInput, deferred: ReadonlySet<string>):
           store.put(manifest);
 
           const keep = new Set(documents.map(document => docKey(sid, document.id)));
+          const expired = unknownManifest ? new Set<string>() : new Set([...cleanupClaims.keys()].filter(id => {
+            const previous = manifests.get(id);
+            return !previous || now - previous.addedAt > MAX_AGE_MS;
+          }));
           const survivingManifests: WebManifestRecord[] = [manifest];
           for (const key of recordKeys) {
             const keySession = webKeySession(key);
@@ -1310,12 +1341,10 @@ async function saveWeb(input: RecoverySaveInput, deferred: ReadonlySet<string>):
               if (key.startsWith(ownDocPrefix) && !keep.has(key)) store.delete(key);
               continue;
             }
-            if (unknownManifest || (keySession !== null && retained.has(keySession))) continue;
-            const other = keySession !== null ? manifests.get(keySession) : undefined;
-            if (!other || now - other.addedAt > MAX_AGE_MS) store.delete(key);
+            if (keySession === null ? !unknownManifest : expired.has(keySession)) store.delete(key);
           }
           for (const [session, other] of manifests) {
-            if (session !== sid && !consumed.has(session) && (retained.has(session) || now - other.addedAt <= MAX_AGE_MS)) {
+            if (session !== sid && !consumed.has(session) && !expired.has(session)) {
               survivingManifests.push(other);
             }
           }
@@ -1329,6 +1358,8 @@ async function saveWeb(input: RecoverySaveInput, deferred: ReadonlySet<string>):
         }
       };
     };
+  }).finally(() => {
+    for (const release of cleanupClaims.values()) release();
   });
   if (handoffComplete) {
     restoredWebSourceIds = undefined;

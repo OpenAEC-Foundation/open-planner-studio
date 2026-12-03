@@ -74,13 +74,16 @@ Object.defineProperty(crypto, 'getRandomValues', {
 });
 const navigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
 const claimed: string[] = [];
+const activeTestLocks = new Set<string>();
 Object.defineProperty(globalThis, 'navigator', {
   configurable: true,
   value: { locks: {
-    request: (name: string, _options: unknown, callback: (lock: object | null) => unknown) => {
+    async request(name: string, _options: unknown, callback: (lock: object | null) => unknown) {
       claimed.push(name);
-      callback(claimed.length <= 2 ? null : { name });
-      return Promise.resolve();
+      if (claimed.length <= 2 || activeTestLocks.has(name)) return callback(null);
+      activeTestLocks.add(name);
+      try { return await callback({ name }); }
+      finally { activeTestLocks.delete(name); }
     },
   } },
 });
@@ -281,6 +284,43 @@ const webManifest = { id: webSid + '::manifest', kind: 'manifest', sessionId: we
   version: 5, activeDocumentId: 'oud', addedAt: 1,
   documents: [{ id: 'oud', ifc: webRecord.id, filePath: 'oud.ifc', isDirty: false,
     datesAsRecorded: true, siteFileId: 'site-oud', siteFileVersion: 'basis-oud' }] };
+{
+  const records = idb.store('records');
+  const archives = idb.store('xer-archives');
+  const addedAt = Date.now() - 8 * 86400_000;
+  const seedOldGeneration = (sid: string, marker: number) => {
+    const bytes = Uint8Array.of(marker);
+    const archive = { id: createHash('sha256').update(bytes).digest('hex'), bytes, addedAt };
+    const snapshot = { ...webRecord, id: sid + '::doc::oud', sessionId: sid, ifc: doc(sid).ifc, addedAt };
+    const manifest = { ...webManifest, id: sid + '::manifest', sessionId: sid, addedAt,
+      documents: [{ ...webManifest.documents[0]!, ifc: snapshot.id, xerArchive: archive.id }] };
+    records.set(snapshot.id, structuredClone(snapshot));
+    records.set(manifest.id, structuredClone(manifest));
+    archives.set(archive.id, structuredClone(archive));
+    return { archive, snapshot, manifest };
+  };
+  const readGeneration = ({ archive, snapshot, manifest }: ReturnType<typeof seedOldGeneration>) =>
+    [archives.get(archive.id), records.get(snapshot.id), records.get(manifest.id)];
+  const heldByOtherTab = seedOldGeneration('1575-actief-vastgehouden-door-ander-tabblad', 13);
+  const abandoned = seedOldGeneration('1575-verlaten-door-ander-tabblad', 27);
+  const heldLock = 'ops-recovery-session:' + heldByOtherTab.manifest.sessionId;
+  const current = doc('1575-opgeslagen-in-huidig-tabblad');
+  await navigator.locks.request(heldLock, { mode: 'exclusive', ifAvailable: true }, async lock => {
+    if (!lock) throw new Error('Het andere tabblad moet zijn uitgestelde generatie kunnen claimen.');
+    await saveRecovery(fullRecoverySave(current.id, [current]));
+    eq('1575 verlopen generatie met actieve lock van ander tabblad behoudt archief, snapshot en manifest',
+      readGeneration(heldByOtherTab), [heldByOtherTab.archive, heldByOtherTab.snapshot, heldByOtherTab.manifest]);
+    eq('1575 verlopen generatie zonder actieve lock laat archief, snapshot en manifest opruimen',
+      readGeneration(abandoned), [undefined, undefined, undefined]);
+    eq('1575 het eigen tabblad bewaart zijn nieuwe werk en biedt andermans snapshot niet aan',
+      (await loadRecovery()).docs.map(({ id, ifc }) => [id, ifc]), [[current.id, current.ifc]]);
+  });
+  await saveRecovery(fullRecoverySave(current.id, [current]));
+  eq('1575 na het vrijgeven van de lock verloopt ook het voorheen vastgehouden archief, snapshot en manifest',
+    readGeneration(heldByOtherTab), [undefined, undefined, undefined]);
+  await clearRecovery();
+}
+
 for (const version of [1, 2, 3, 4, 5]) {
   idb.store('records').set(webRecord.id, webRecord);
   idb.store('records').set(webManifest.id, { ...webManifest, version });
