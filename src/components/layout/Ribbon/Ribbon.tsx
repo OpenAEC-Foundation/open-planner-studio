@@ -267,10 +267,9 @@ function useRibbonAutoFit(
 
   const groupWatch = useRef<{ observer: ResizeObserver; observed: Set<Element> } | null>(null);
   useLayoutEffect(() => {
-    const scroll = scrollRef.current;
-    if (!scroll) return;
     const observer = new ResizeObserver(() => {
-      if (!manualCompact && plan.current.fitted && !fitsWidth(scroll)) measure();
+      const scroll = scrollRef.current;
+      if (scroll && !manualCompact && plan.current.fitted && !fitsWidth(scroll)) measure();
     });
     groupWatch.current = { observer, observed: new Set() };
     return () => {
