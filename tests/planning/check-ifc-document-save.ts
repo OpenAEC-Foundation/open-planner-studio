@@ -9,6 +9,8 @@ import { createHash } from 'node:crypto';
 import { buildExportIFCInput, buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { prepareIfcWrite } from '@/services/ifc/foreign/mergeWriter';
 import { writeIFC, writeIFCWithChoices } from '@/services/ifc/ifcWriter';
+import { MINUTE_MODEL_TIME_MODEL } from '@/services/ifc/ifcConstants';
+import { generateBenchmarkProject } from '@/services/benchmark/generateProject';
 import { askPlanOnly, resetPlanOnlyAsker, setPlanOnlyAsker, type PlanOnlyReason } from '@/services/ifc/planOnlyQuestion';
 import { resetIfcSchemaAsker, setIfcSchemaAsker } from '@/services/ifc/ifcSchemaQuestion';
 import { hasForeignContent, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
@@ -1087,7 +1089,7 @@ const ctrlS = (store: Store) => store.getState().saveFileForDocument(store.getSt
 const pendingIn = async (id: string) => (await loadRecovery()).docs.find(d => d.id === id)?.ifcSource?.pendingSha256;
 
 await check('eerste modelopslag leest de doelbytes eenmaal en weigert een even lange externe wijziging vlak voor close', async () => {
-  const raw = new Uint8Array(readFileSync(join(root, 'tests/fixtures/ifc-foreign/model-ifc4.ifc')));
+  const raw = new TextEncoder().encode(readFileSync(join(root, 'tests/fixtures/ifc-foreign/model-ifc4.ifc'), 'utf8').replace(/\r?\n/g, '\r\n'));
   const changed = raw.slice();
   const nameAt = Buffer.from(raw).indexOf('Wand A');
   assert(nameAt >= 0);
@@ -1110,16 +1112,22 @@ await check('eerste modelopslag leest de doelbytes eenmaal en weigert een even l
     store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
     await store.getState().openOpenedFile({ name, content: '', bytes: raw,
       ref: { kind: 'handle', handle: handle as unknown as FileSystemFileHandle } });
-    const { activeDocumentId, ifcSource } = store.getState();
+    const state = store.getState();
+    const { activeDocumentId, ifcSource } = state;
     assert(ifcSource?.buildingModel && !ifcSource.classes.includes(1));
     assert.equal(await worker.client.prepareRename!(activeDocumentId, ifcSource), false);
-    store.getState().addTask({ name: 'Nieuwe planning in het architectenmodel' });
+    const planning = generateBenchmarkProject(100, { seed: 0x5eed });
+    state.applyProjectEdit({
+      ...planning, project: { ...planning.project, id: state.project.id, calendarId: state.calendar.id, ifcSchema: 'IFC4' },
+      ifcGlobalIds: state.ifcGlobalIds ?? undefined, calendar: { ...planning.calendar, id: state.calendar.id }, timeModel: MINUTE_MODEL_TIME_MODEL,
+    });
+    store.getState().runCPM();
     handle.getFile = readTarget;
     handleFaults.set(name, { onWrite: () => { handleFiles.set(name, changed); } });
     writableLog.length = 0;
     assert.equal(await ctrlS(store), false);
+    assert.deepEqual(writableLog, [`create ${name}`, `abort ${name}`], JSON.stringify(store.getState().ui.notifications));
     assert.equal(bytesRead, 1, 'alleen de controle vlak voor close leest de doelbytes');
-    assert.deepEqual(writableLog, [`create ${name}`, `abort ${name}`]);
     assert.deepEqual(fileOf(name), changed);
     assert(store.getState().isDirty);
   } finally {
