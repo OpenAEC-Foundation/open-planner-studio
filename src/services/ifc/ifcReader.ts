@@ -1,5 +1,6 @@
 import { errorText } from '@/utils/errors';
 import { stepShiftApostropheAt, stepStringEnd, skipStepComment, skipStepQuotedOrComment, stripStepComments, unescapeStepQuotes, unquoteStepToken } from './stepLexical';
+import { isStepNameChar, isStepSpaceChar, toUpperAscii } from './stepCharClasses';
 import { parseIfcDuration } from './isoDuration';
 import { ifcCalendarBandLayout, parseIfcClock } from './ifcClock';
 import { ACTIVITY_CODE_ID_SUFFIX, milestoneWasAtDayEnd } from './ifcPsets';
@@ -129,7 +130,7 @@ const TERMINATOR_PROBE = 4096;
 
 export function assertIfcIntegrity(content: string): void {
   let i = content.charCodeAt(0) === 0xfeff ? 1 : 0;
-  while (i < content.length && isSpaceCode(content.charCodeAt(i))) i++;
+  while (i < content.length && isStepSpaceChar(content.charCodeAt(i))) i++;
   if (!startsWithStepHeader(content, i)) {
     throw new IfcParseError(
       'not-step',
@@ -766,17 +767,11 @@ const CH_SEMI = 59;
 const CH_EQ = 61;
 const CH_E = 69;
 
-function isWordCode(c: number): boolean {
-  return (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95;
-}
-function isSpaceCode(c: number): boolean {
-  return c === 32 || (c >= 9 && c <= 13);
-}
 
 function startsWithTokenCI(text: string, i: number, token: string): boolean {
   for (let k = 0; k < token.length; k++) {
     let c = text.charCodeAt(i + k);
-    if (c >= 0x61 && c <= 0x7a) c -= 0x20;
+    c = toUpperAscii(c);
     if (c !== token.charCodeAt(k)) return false;
   }
   return true;
@@ -790,7 +785,7 @@ function indexOfCode(text: string, token: string, from: number, literalStrings =
       const skip = skipStepQuotedOrComment(text, i, literalStrings);
       if (skip >= 0) { i = skip; continue; }
     }
-    if (c >= 0x61 && c <= 0x7a) c -= 0x20;
+    c = toUpperAscii(c);
     if (c === first && startsWithTokenCI(text, i, token)) return i;
     i++;
   }
@@ -800,7 +795,7 @@ function indexOfCode(text: string, token: string, from: number, literalStrings =
 function stepTriviaEnd(text: string, at: number, withComments: boolean): number {
   let i = at;
   for (;;) {
-    while (i < text.length && isSpaceCode(text.charCodeAt(i))) i++;
+    while (i < text.length && isStepSpaceChar(text.charCodeAt(i))) i++;
     if (!withComments) return i;
     const commentEnd = skipStepComment(text, i);
     if (commentEnd < 0) return i;
@@ -815,7 +810,7 @@ function readEntity(
   const n = text.length;
   let i = at + 1;
   const idStart = i;
-  while (i < n && isWordCode(text.charCodeAt(i))) i++;
+  while (i < n && isStepNameChar(text.charCodeAt(i))) i++;
   if (i === idStart) return -1;
   const id = text.slice(idStart, i);
 
@@ -826,7 +821,7 @@ function readEntity(
   i = stepTriviaEnd(text, i + 1, mixed);
 
   const typeStart = i;
-  while (i < n && isWordCode(text.charCodeAt(i))) i++;
+  while (i < n && isStepNameChar(text.charCodeAt(i))) i++;
   if (i === typeStart) return -1;
   const type = text.slice(typeStart, i);
 
@@ -1133,7 +1128,7 @@ function parseRefs(s: string): string[] {
   let at = s.indexOf('#');
   while (at >= 0) {
     let end = at + 1;
-    while (isWordCode(s.charCodeAt(end))) end++;
+    while (isStepNameChar(s.charCodeAt(end))) end++;
     if (end > at + 1) refs.push(s.slice(at + 1, end));
     at = s.indexOf('#', end);
   }

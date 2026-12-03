@@ -353,7 +353,7 @@ test('welkomstdialoog past taal, thema en automatisch berekenen live toe en bewa
   expect(await waitForWelcomeCheck(page)).toBe('welkomstcontrole: getoond');
 });
 
-test('werkplek in een opaque origin: de app start, geen welkomstvenster en geen herstelmelding, ook niet na herladen', async ({ page }) => {
+test('werkplek in een opaque origin: de app start zonder welkom en toont de herstelwaarschuwing ook na herladen', async ({ page }) => {
   await page.route('**/*', async (route) => {
     const response = await route.fetch();
     const headers: Record<string, string> = { ...response.headers(), 'access-control-allow-origin': '*' };
@@ -375,14 +375,9 @@ test('werkplek in een opaque origin: de app start, geen welkomstvenster en geen 
   }, IFC);
   const pageErrors: string[] = [];
   page.on('pageerror', (error) => pageErrors.push(error.stack ?? error.message));
-  const recoveryOff: string[] = [];
-  page.on('console', (message) => {
-    if (message.text().includes('Crashherstel staat uit')) recoveryOff.push(message.text());
-    if (message.type() === 'error') console.log(`[opaque origin] console.error: ${message.text()}`);
-  });
   const welcome = page.locator('[data-ops-welcome-dialog]');
+  const recoveryWarning = page.getByRole('alert').and(page.locator('[data-ops-recovery-session-paused]'));
   for (const round of ['eerste start', 'na herladen']) {
-    recoveryOff.length = 0;
     if (round === 'eerste start') await page.goto('/'); else await page.reload();
     await waitForOps(page);
     expect(await page.evaluate(() => {
@@ -392,6 +387,8 @@ test('werkplek in een opaque origin: de app start, geen welkomstvenster en geen 
     await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().siteFileId), { timeout: 20_000, message: round })
       .toBe('p1');
     await expect(welcome, round).toHaveCount(0);
+    await expect(recoveryWarning, round).toBeVisible();
+    await expect(page.locator('[data-ops-recovery-dialog]'), round).toHaveCount(0);
     expect(await waitForWelcomeCheck(page), round).toBe('welkomstcontrole: overgeslagen (ingebed)');
     await expect(page.locator('html'), round).toHaveAttribute('lang', 'de');
     const ui = await page.evaluate(() => {
@@ -416,7 +413,7 @@ test('werkplek in een opaque origin: de app start, geen welkomstvenster en geen 
       await recovery.flushRecoveryNow();
     });
     expect(await page.evaluate(() => window.__OPS__!.store.getState().ui.notifications.map((n) => n.messageKey)), round).toEqual([]);
-    expect(recoveryOff, round).toHaveLength(1);
+    await expect(recoveryWarning, round).toBeVisible();
   }
   expect(pageErrors, 'onafgevangen fouten in een opaque origin').toEqual([]);
 });

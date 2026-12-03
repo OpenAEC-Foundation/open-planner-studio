@@ -548,11 +548,15 @@ const NL_BOUWVAK: RegionalBreakTable = {
   },
 };
 
+export function isBouwvakRegion(choice: string): choice is keyof RegionalBreakTable['byRegion'] {
+  return Object.prototype.hasOwnProperty.call(NL_BOUWVAK.byRegion, choice);
+}
+
 export function generateRegionalBreak(
-  choice: 'noord' | 'midden' | 'zuid', fromYear: number, toYear: number,
+  choice: keyof RegionalBreakTable['byRegion'], fromYear: number, toYear: number,
 ): Holiday[] {
+  if (!isBouwvakRegion(choice)) return [];
   const region = NL_BOUWVAK.byRegion[choice];
-  if (!region) return [];
   const label = choice === 'noord' ? 'Noord' : choice === 'midden' ? 'Midden' : 'Zuid';
   const out: Holiday[] = [];
   for (let y = fromYear; y <= toYear; y++) {
