@@ -404,8 +404,9 @@ eerste werkdag, en zette de reader die op elke werkdag. Zo staat het nu in het b
   Bij een MCP-bewerking houden herkenbare datumregels hun oorspronkelijke bronklokken voor ongewijzigde
   tijdvakken. Een hernoemde regel houdt haar bronklokken als het rooster haar eenduidig identificeert.
   Bij wijziging van weekdagen en datumgrenzen koppelt MCP de bronklokken opnieuw als naam, herhaling en
-  tijdvakken samen één regel identificeren. Bij een eenduidig herkend tijdvak houdt een ongewijzigde
-  openings- of sluitingstijd haar bronklok als de andere grens wordt bewerkt.
+  tijdvakken samen één regel identificeren. Bij wijziging van weekdagen én tijdvakken kunnen naam,
+  herhaling en datumgrenzen samen de regel identificeren. Bij een eenduidig herkend tijdvak houdt een
+  ongewijzigde openings- of sluitingstijd haar bronklok als de andere grens wordt bewerkt.
   Verwijderde regels geven hun koppelingen vrij. Een onzekere koppeling weigert de wijziging.
   De bestaande verliescontrole van IFCX weigert deze gegevens.
   Een rekenstap die door de begrenzing te weinig werktijd vindt, geeft een rekenfout

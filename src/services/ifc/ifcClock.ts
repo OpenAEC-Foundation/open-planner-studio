@@ -109,6 +109,7 @@ const ruleTiming = (rule: BoundedWorkingTime) => [rule.startDate, rule.endDate, 
 const ruleSchedule = (rule: BoundedWorkingTime) => [...ruleTiming(rule), ruleWeekdays(rule)];
 const ruleWithoutWeekdays = (rule: BoundedWorkingTime) => [rule.name, ...ruleTiming(rule)];
 const ruleNameAndBands = (rule: BoundedWorkingTime) => [rule.name, rule.recurrence, orderedRuleBands(rule)];
+const ruleNameAndDates = (rule: BoundedWorkingTime) => [rule.name, rule.recurrence, rule.startDate, rule.endDate];
 
 function groupRules(rules: readonly BoundedWorkingTime[], pending: ReadonlySet<number>, key: (rule: BoundedWorkingTime) => unknown) {
   const groups = new Map<string, number[]>();
@@ -150,19 +151,23 @@ export function reconcileBoundedIfcClocks(cal: WorkCalendar, next: readonly Boun
   const pendingNext = new Set(next.map((_, index) => index));
   const owners = new Set(bounded.map(period => Number(period.binding.split(':')[1])));
   const destinations = new Map<number, number>();
-  const matchKeys = [
-    ruleLayout, boundedRuleScope, ruleSchedule,
-    (rule: BoundedWorkingTime) => [...ruleIdentity(rule), bands(rule.bands)], ruleIdentity, ruleWithoutWeekdays, ruleNameAndBands,
+  const matchPasses = [
+    { key: ruleLayout, mustBeUnique: true },
+    { key: boundedRuleScope, mustBeUnique: false },
+    { key: ruleSchedule, mustBeUnique: true },
+    { key: (rule: BoundedWorkingTime) => [...ruleIdentity(rule), bands(rule.bands)], mustBeUnique: false },
+    { key: ruleIdentity, mustBeUnique: true },
+    { key: ruleWithoutWeekdays, mustBeUnique: true },
+    { key: ruleNameAndBands, mustBeUnique: true },
+    { key: ruleNameAndDates, mustBeUnique: true },
   ];
-  for (const key of matchKeys) {
+  for (const { key, mustBeUnique } of matchPasses) {
     const older = groupRules(previous, pendingPrevious, key);
     const newer = groupRules(next, pendingNext, key);
     for (const [label, from] of older) {
       const to = newer.get(label);
       if (!to) continue;
       if (from.length !== 1 || to.length !== 1) {
-        const mustBeUnique = key === ruleLayout || key === ruleSchedule || key === ruleIdentity
-          || key === ruleWithoutWeekdays || key === ruleNameAndBands;
         if (mustBeUnique && from.some(index => owners.has(index))) return null;
         continue;
       }

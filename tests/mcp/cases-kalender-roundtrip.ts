@@ -272,6 +272,8 @@ test('MCP bewaart IFC-bronklokken bij een herkenbare wijziging van de weekdagen 
   const expected = [[481, '08:01:00+02:00', '11:59:00+02:00'], [781, '13:01:00+03:00', '16:59:00+03:00']];
   const reversedWeekdays = [...shift.weekdays].reverse();
   const reversedBands = [...shift.bands].reverse();
+  const laterClosing = [{ start: 481, end: 749 }, shift.bands[1]];
+  const laterClosingClocks = [[481, '08:01:00+02:00', '12:29:00'], expected[1]];
   const renamed = 'Hernoemde ploeg';
   const extended = '2026-07-14';
   for (const [label, change, expectedClocks = expected] of [
@@ -284,8 +286,8 @@ test('MCP bewaart IFC-bronklokken bij een herkenbare wijziging van de weekdagen 
     ['maandag verwijderen', { weekdays: [6] }],
     ['vrijdag toevoegen en werkblokken herordenen', { weekdays: [5, 6, 1], bands: reversedBands }],
     ['weekdagen wijzigen en verlengen', { endDate: extended, weekdays: [5, 6, 1] }],
-    ['alleen de sluitingstijd wijzigen', { bands: [{ start: 481, end: 749 }, shift.bands[1]] },
-      [[481, '08:01:00+02:00', '12:29:00'], expected[1]]],
+    ['alleen de sluitingstijd wijzigen', { bands: laterClosing }, laterClosingClocks],
+    ['vrijdag toevoegen en de sluitingstijd wijzigen', { weekdays: [5, 6, 1], bands: laterClosing }, laterClosingClocks],
     ['alleen de openingstijd wijzigen', { bands: [shift.bands[1], { start: 490, end: 719 }] },
       [[490, '08:10:00', '11:59:00+02:00'], expected[1]]],
   ] as const) {
@@ -314,6 +316,7 @@ test('MCP bewaart IFC-bronklokken bij een herkenbare wijziging van de weekdagen 
   assertEq(calById(original.id), original, 'de weigering bewaart de kalender en haar oorspronkelijke bronklokken');
   for (const rules of [
     [{ ...shift, endDate: extended, weekdays: [1, 4, 6] }, { ...shift, endDate: extended, weekdays: [1, 5, 6] }],
+    [{ ...shift, weekdays: [1, 4, 6], bands: laterClosing }, { ...shift, weekdays: [1, 5, 6], bands: laterClosing }],
     [{ ...shift, bands: [{ start: 481, end: 740 }, { start: 500, end: 719 }, shift.bands[1]] }],
   ]) {
     const result = await dispatch('planner_update_calendar', { calendars: [{ id: original.id, boundedWorkingTimes: rules }] });
