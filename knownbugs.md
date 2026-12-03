@@ -6461,6 +6461,13 @@ en noem het in je rapport of PR-tekst.
      alleen de projectnaam gewijzigd; het id bleef gelijk en beide bibliotheekvelden vielen weg. Verwant aan 127 (de
      IFC-tab). Voorstel: de binding bij hetzelfde project-id behouden, zoals de andere bronvelden. — B
 
+2814. **`recent-files.spec.ts:68` (twee browsertabbladen delen recency) faalt op main met `ReferenceError: __OPS_DEV_INSTANCE__ is not defined`.**
+     De test laadt `/src/services/fileAccess/recentFiles.ts` in een kale pagina zonder app. Sinds #1548 importeert
+     `recentFiles.ts` de waarde `sameFileRef` uit `./index`, en via die module komt code mee die de Vite-`define`
+     `__OPS_DEV_INSTANCE__` gebruikt; in die kale pagina is die niet gedefinieerd. Lokaal op main 9f4923291 met
+     `node scripts/run-browser-tests.mjs tests/browser/recent-files.spec.ts`: 1 failed, 1 passed, dezelfde melding.
+     Ook rood in CI op #1566 fb8d04318 (run 47007890643, verify (browser 3-4)), dat main samenvoegde. — B
+
 ## Wensen en open taken (geen bug)
 
 45. **Extensie-API**: extensies kunnen geen relatie of kalender gericht wijzigen.
