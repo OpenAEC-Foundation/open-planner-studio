@@ -39,7 +39,7 @@ const { MINUTE_MODEL_TIME_MODEL } = await import('@/services/ifc/ifcConstants');
 const { appendedStepIndex, appendedSuffixIndex } = await import('@/services/ifc/foreign/mergeStepLayout');
 const { StepIndex: FlatStepIndex, retainedStepTargets, stepIndexData } = await import('@/services/ifc/foreign/stepScanner');
 const { scanForeignStep } = await import('@/services/ifc/foreign/oldOwnHeader');
-const { classifyVerifiedSuffix, retainedAppendClaims, validateMergeOutput } = await import('@/services/ifc/foreign/mergeValidation');
+const { classifyVerifiedSuffix, proveWrittenPlanningTail, retainedAppendClaims, validateMergeOutput } = await import('@/services/ifc/foreign/mergeValidation');
 const { carriesPlanningStamp } = await import('@/services/ifc/foreign/ownedPlanningStamp');
 
 const fixture = new URL('../fixtures/ifc-foreign/model-ifc4.ifc', import.meta.url);
@@ -134,6 +134,7 @@ const bytes = new TextEncoder().encode(prefix + rows.join('\r\n') + '\r\n' + mod
   const appended = appendedSuffixIndex(suffix, scan.index, rawModel, owned);
   const claims = retainedAppendClaims(scan.index, rawModel);
   assert.ok(appended);
+  assert(proveWrittenPlanningTail(appended, scan.classification, claims, Number(modelProject))?.size);
   const firstOwned = scan.index.count - 1, lastOwned = index.count - 1;
   const crossesIntoModel = new Set<number>();
   for (let part = firstOwned; part < lastOwned; part++) {
@@ -207,6 +208,7 @@ const bytes = new TextEncoder().encode(prefix + rows.join('\r\n') + '\r\n' + mod
   assert.ok(otherIndex);
   const otherSuffix = appendedSuffixIndex(other.subarray(prefixEnd), scan.index, rawModel, owned);
   assert.ok(otherSuffix);
+  assert.equal(proveWrittenPlanningTail(otherSuffix, scan.classification, claims, Number(modelProject)), undefined);
   assert.equal(classifyVerifiedSuffix(otherSuffix, scan.classification, rawModel, claims), undefined);
   assert(validateMergeOutput(scan.index, scan.classification, rawModel, other, { placedIndex: otherIndex }).problems
     .some(problem => problem.includes('extra niet-P-stuk')), 'een verwijzing naar het verkeerde behouden object breekt de uitvoercontrole');
@@ -232,6 +234,7 @@ const bytes = new TextEncoder().encode(prefix + rows.join('\r\n') + '\r\n' + mod
   assert.ok(duplicateIndex);
   const duplicateSuffix = appendedSuffixIndex(duplicate.subarray(prefixEnd), scan.index, rawModel, owned);
   assert.ok(duplicateSuffix);
+  assert.equal(proveWrittenPlanningTail(duplicateSuffix, scan.classification, claims, Number(modelProject)), undefined);
   assert.equal(classifyVerifiedSuffix(duplicateSuffix, scan.classification, rawModel, claims), undefined);
   assert(validateMergeOutput(scan.index, scan.classification, rawModel, duplicate, { placedIndex: duplicateIndex }).problems
     .some(problem => problem.includes('nieuwe dubbele GlobalId')), 'een nieuwe GlobalId kan niet met een behouden modelobject botsen');

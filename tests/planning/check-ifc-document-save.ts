@@ -1182,6 +1182,8 @@ await check('eerste modelopslag bereidt de nieuwe bron pas na close voor, een on
     const unregister = recoveryRounds(store);
     let finalize: (() => void) | undefined;
     handleFiles.set(name, raw);
+    const oracle = globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__;
+    globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__ = false;
     try {
       store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
       const file = new File([new Uint8Array(raw).buffer], name, { lastModified: 1000 });
@@ -1231,6 +1233,7 @@ await check('eerste modelopslag bereidt de nieuwe bron pas na close voor, een on
       assert.equal(prepared, 1, 'beide opslagen delen één voorbereiding van de geschreven bron');
       outputs.push(fileOf(name));
     } finally {
+      globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__ = oracle;
       worker.client.dispose();
       unregister();
       handleFiles.delete(name);
