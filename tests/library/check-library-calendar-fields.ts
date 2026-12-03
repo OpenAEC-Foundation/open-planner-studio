@@ -226,13 +226,14 @@ function importedBoundedCalendar(endDate: string, offset: string): WorkCalendar 
   const name = 'Basisweek met bronklokken';
   const days = [1, 2, 3, 4, 5];
   const sourceId = S().addCalendar(poolCalendar({
-    name, workDays: days, workTime: makeBands(days, [{ start: 420, end: 960 }]),
+    name, workDays: days, workTime: makeBands(days, [{ start: 430, end: 970 }]),
+    workStartHour: 430 / 60, workEndHour: 970 / 60,
     hoursPerDay: 9, simpleBreakStartMinute: undefined, simpleBreakDurationMinutes: undefined,
   }));
   const regular = writeIFC(buildWriteIFCInput(S(), 'planOnly'));
-  const weekday = "IFCTIMEPERIOD('07:00:00','16:00:00')";
+  const weekday = "IFCTIMEPERIOD('07:10:00','16:10:00')";
   if (regular.split(weekday).length !== 2) throw new Error('Basisweekproef mist één unieke klokperiode');
-  const withOffset = regular.replace(weekday, "IFCTIMEPERIOD('07:00:00+02:00','16:00:00+02:00')");
+  const withOffset = regular.replace(weekday, "IFCTIMEPERIOD('07:10:00+02:00','16:10:00+02:00')");
   const imported = readIFC(withOffset).resourceCalendars?.find(cal => cal.name === name);
   if (!imported?.ifcTimePeriods?.some(clock => clock.startText.endsWith('+02:00'))) {
     throw new Error('Basisweekproef mist de geïmporteerde klokoffset');
@@ -255,8 +256,8 @@ function importedBoundedCalendar(endDate: string, offset: string): WorkCalendar 
   assert(S().onOpenStatusForCalendar(calId) === 'in-sync', 'De bewaarde basisweekklokken blijven verenigbaar met de bibliotheek');
   const written = writeIFC(buildWriteIFCInput(S(), 'planOnly'));
   const reopened = readIFC(written).resourceCalendars?.find(cal => cal.name === name);
-  assert(reopened?.ifcTimePeriods?.some(clock => clock.startText === '07:00:00+02:00') === true
-    && reopened.ifcTimePeriods.some(clock => clock.endText === '16:00:00+02:00'),
+  assert(reopened?.ifcTimePeriods?.some(clock => clock.startText === '07:10:00+02:00') === true
+    && reopened.ifcTimePeriods.some(clock => clock.endText === '16:10:00+02:00'),
   'Opslaan en heropenen bewaart de twee oorspronkelijke basisweekoffsets');
   assert(reopened?.ifcTimePeriods?.some(clock => clock.binding === 'bounded:0:0' && clock.startText.endsWith('+03:00')) === true,
     'Opslaan en heropenen bewaart ook de afzonderlijke zaterdagoffset');
