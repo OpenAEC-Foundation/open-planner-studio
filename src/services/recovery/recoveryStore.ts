@@ -74,6 +74,7 @@ export interface RecoverySaveInput {
   activeDocumentId: string | null;
   documents: RecoveryDocMetadata[];
   upserts: RecoveryDocContent[];
+  openDocumentIds?: ReadonlySet<string>;
   archives?: ReadonlyMap<string, RecoveryArchiveSupplier>;
   ifcSourceCopies?: ReadonlyMap<string, RecoverySourceCopy>;
   onSourceCopyFailure?: (documentId: string) => void;
@@ -170,7 +171,7 @@ const instanceId = newRecoveryId();
 
 const ownWritten = new Set<string>();
 const adoptedIfc = new Set<string>();
-const restoredIfc = new Set<string>();
+const restoredIfc = new Map<string, RecoveryManifestDoc>();
 const trackedArchives = new Set<string>();
 const pendingTauriRemovals = new Set<string>();
 
@@ -332,8 +333,9 @@ export function planRecoveryExitClear(input: {
   const stillReferenced = new Set(
     kept.flatMap(d => (typeof d.xerArchive === 'string' ? [d.xerArchive] : [])),
   );
-  const restoredArchives = documents.flatMap(d => restored.has(d.ifc) && d.xerArchive ? [d.xerArchive] : []);
-  remove.push(...archiveRemovals([...(input.ownWrittenArchives ?? []), ...restoredArchives], stillReferenced, present, input.names));
+  const keptRows = new Set(kept);
+  const removedArchives = documents.flatMap(d => !keptRows.has(d) && d.xerArchive ? [d.xerArchive] : []);
+  remove.push(...archiveRemovals([...(input.ownWrittenArchives ?? []), ...removedArchives], stillReferenced, present, input.names));
   if (!ownManifest && kept.length === documents.length) return { remove, manifest: 'keep' };
   return { remove, manifest: kept.length > 0 ? kept : 'remove' };
 }
@@ -534,8 +536,17 @@ async function saveTauri(input: RecoverySaveInput): Promise<void> {
   const keep = snapshotPlan.documents.map((document) => document.ifc);
 
   const kept = new Set(keep);
-  const replaced = [...restoredIfc].filter(name => !kept.has(name));
+  const currentIds = new Set(snapshotPlan.documents.map(document => document.id));
+  const replaced: string[] = [];
+  const carriedRestores: RecoveryManifestDoc[] = [];
+  const previousIds = new Set(prev?.documents.map(document => document.id));
   const listing = await listAppDataTauri(dir);
+  for (const [name, document] of restoredIfc) {
+    if (kept.has(name)) continue;
+    if (currentIds.has(document.id) || !input.openDocumentIds?.has(document.id)) replaced.push(name);
+    else if (!previousIds.has(document.id) && (listing === null || listing.includes(name))) carriedRestores.push(document);
+  }
+  for (const document of carriedRestores) if (document.xerArchive) keepArchives.push(document.xerArchive);
   const plan = planRecoveryCleanup({
     listing, prev, self: instanceId, keep,
     ownWritten: [...ownWritten], adopted: [...adoptedIfc], replaced, names,
@@ -549,8 +560,7 @@ async function saveTauri(input: RecoverySaveInput): Promise<void> {
   }
   for (const d of plan.carryOver) adoptedIfc.add(d.ifc);
 
-  const currentIds = new Set(snapshotPlan.documents.map((document) => document.id));
-  const documents = [...snapshotPlan.documents, ...plan.carryOver.filter(document => !currentIds.has(document.id))];
+  const documents = [...snapshotPlan.documents, ...carriedRestores, ...plan.carryOver.filter(document => !currentIds.has(document.id))];
   const manifest: RecoveryManifest = {
     version: recoveryManifestVersion(documents),
     activeDocumentId: input.activeDocumentId,
@@ -699,7 +709,7 @@ async function clearOwnTauri(): Promise<void> {
   const listing = await listAppDataTauri(dir);
   const plan = planRecoveryExitClear({
     listing, manifest, self: instanceId,
-    ownWritten: [...ownWritten], adopted: [...adoptedIfc], restored: [...restoredIfc], names,
+    ownWritten: [...ownWritten], adopted: [...adoptedIfc], restored: [...restoredIfc.keys()], names,
     ownWrittenArchives: [...trackedArchives],
   });
   let remainingDocuments = manifest?.documents ?? [];
@@ -713,7 +723,7 @@ async function clearOwnTauri(): Promise<void> {
     await writeTextFileAtomic(dir, manifestName, JSON.stringify(next), TMP_SUFFIX);
     remainingDocuments = next.documents;
   }
-  for (const name of restoredIfc) adoptedIfc.delete(name);
+  for (const name of restoredIfc.keys()) adoptedIfc.delete(name);
   restoredIfc.clear();
   const failure = await removeTauriFiles(dir, tauriRemovalsWithRetries(plan.remove, listing, remainingDocuments));
   if (failure) throw failure.error;
@@ -724,7 +734,7 @@ async function holdTauri(restoredDocumentIds: readonly string[]): Promise<void> 
   const manifest = await existingTauriManifest(await appDataDir());
   for (const d of manifest?.documents ?? []) {
     adoptedIfc.add(d.ifc);
-    if (restoredDocumentIds.includes(d.id)) restoredIfc.add(d.ifc);
+    if (restoredDocumentIds.includes(d.id)) restoredIfc.set(d.ifc, d);
   }
 }
 
@@ -993,7 +1003,7 @@ async function sourceCopyManifests(db: IDBDatabase): Promise<WebRecord[]> {
   });
 }
 
-async function cleanupWebSourceCopies(generations = new Set<string>()): Promise<void> {
+async function cleanupWebSourceCopies(generations: ReadonlySet<string>): Promise<void> {
   const db = await openRecoveryDb();
   const manifests = await sourceCopyManifests(db);
   if (manifests.some(m => !readableWebManifest(m))) return;
@@ -1004,7 +1014,6 @@ async function cleanupWebSourceCopies(generations = new Set<string>()): Promise<
     hashes.add(source.sha256);
     references.add(sourceCopyReferenceKey(document.ifc, source.sha256));
   }
-  if (generations.size === 0) for (const id of [await sessionId(), ...await heldSessionIds()]) generations.add(id);
   await cleanupRecoverySourceCopies(generations, references, hashes);
 }
 
@@ -1035,10 +1044,14 @@ async function prepareWebSourceCopies(input: RecoverySaveInput): Promise<{ input
 
 let replacingRestoredWeb = false;
 
-async function saveWeb(input: RecoverySaveInput): Promise<void> {
+async function saveWeb(input: RecoverySaveInput): Promise<Set<string>> {
   const sid = await sessionId();
   const held = await heldSessionIds();
-  const consumed = new Set(replacingRestoredWeb ? held.filter(id => id !== sid) : []);
+  const pending = new Set(replacingRestoredWeb ? input.openDocumentIds : undefined);
+  for (const document of input.documents) pending.delete(document.id);
+  const handoffComplete = replacingRestoredWeb && pending.size === 0;
+  const consumed = new Set(handoffComplete ? held.filter(id => id !== sid) : []);
+  const retained = new Set(pending.size > 0 ? held : []);
   const now = Date.now();
   const db = await openRecoveryDb();
   await new Promise<void>((resolve, reject) => {
@@ -1112,6 +1125,12 @@ async function saveWeb(input: RecoverySaveInput): Promise<void> {
             }
           }
 
+          const previous = manifests.get(sid);
+          if (previous?.docIds?.some(id => pending.has(id))) {
+            throw new Error('Recovery: de vervangende momentopname voor een oud webdocument ontbreekt.');
+          }
+          const preserved = (previous?.documents ?? []).filter(document => pending.has(document.id) && existing.has(document.id));
+
           for (const sha of referenced) {
             if (archiveKeys.has(sha)) continue;
             const record: WebArchiveRecord = { id: sha, bytes: suppliedArchiveBytes(input, sha), addedAt: now };
@@ -1126,28 +1145,29 @@ async function saveWeb(input: RecoverySaveInput): Promise<void> {
             store.put(record);
           }
 
+          const documents = input.documents.map<RecoveryManifestDoc>((document) => ({
+            id: document.id,
+            ifc: docKey(sid, document.id),
+            filePath: document.filePath,
+            isDirty: document.isDirty,
+            datesAsRecorded: document.datesAsRecorded,
+            ...(document.xerArchive ? { xerArchive: document.xerArchive } : {}),
+            ...siteMetaFields(document),
+            ...foreignSourceMetaFields(document),
+            ...ifcSourceMetaFields(document),
+            ...snapshotIdentityFields(document),
+            ...ifcxMetaFields(document),
+          })).concat(preserved);
           const manifest: WebManifestRecord = {
             id: manifestKey(sid), kind: 'manifest', sessionId: sid,
-            version: recoveryManifestVersion(input.documents),
+            version: recoveryManifestVersion(documents),
             activeDocumentId: input.activeDocumentId,
-            documents: input.documents.map((document) => ({
-              id: document.id,
-              ifc: docKey(sid, document.id),
-              filePath: document.filePath,
-              isDirty: document.isDirty,
-              datesAsRecorded: document.datesAsRecorded,
-              ...(document.xerArchive ? { xerArchive: document.xerArchive } : {}),
-              ...siteMetaFields(document),
-              ...foreignSourceMetaFields(document),
-              ...ifcSourceMetaFields(document),
-              ...snapshotIdentityFields(document),
-              ...ifcxMetaFields(document),
-            })),
+            documents,
             addedAt: now,
           };
           store.put(manifest);
 
-          const keep = new Set(input.documents.map((document) => docKey(sid, document.id)));
+          const keep = new Set(documents.map(document => docKey(sid, document.id)));
           const survivingManifests: WebManifestRecord[] = [manifest];
           for (const key of recordKeys) {
             const keySession = webKeySession(key);
@@ -1159,12 +1179,14 @@ async function saveWeb(input: RecoverySaveInput): Promise<void> {
               if (key.startsWith(ownDocPrefix) && !keep.has(key)) store.delete(key);
               continue;
             }
-            if (unknownManifest) continue;
+            if (unknownManifest || (keySession !== null && retained.has(keySession))) continue;
             const other = keySession !== null ? manifests.get(keySession) : undefined;
             if (!other || now - other.addedAt > MAX_AGE_MS) store.delete(key);
           }
           for (const [session, other] of manifests) {
-            if (session !== sid && !consumed.has(session) && now - other.addedAt <= MAX_AGE_MS) survivingManifests.push(other);
+            if (session !== sid && !consumed.has(session) && (retained.has(session) || now - other.addedAt <= MAX_AGE_MS)) {
+              survivingManifests.push(other);
+            }
           }
           const stillReferenced = webArchiveReferences(survivingManifests);
           if (!unknownManifest) {
@@ -1177,11 +1199,12 @@ async function saveWeb(input: RecoverySaveInput): Promise<void> {
       };
     };
   });
-  if (replacingRestoredWeb) {
+  if (handoffComplete) {
     replacingRestoredWeb = false;
     writeHeldSessionIds([]);
     heldSessionIdsPromise = Promise.resolve([]);
   }
+  return new Set([sid, ...held]);
 }
 
 async function readWebRecovery(strict = false): Promise<{ records: WebRecord[]; archives: Map<string, Uint8Array> }> {
@@ -1329,10 +1352,11 @@ export function saveRecovery(input: RecoverySaveInput): Promise<void> {
     if (webStorageUnavailable) throw new RecoveryStorageUnavailableError();
     try {
       const prepared = await prepareWebSourceCopies(input);
-      await saveWeb(prepared.input);
+      const hadRestoredWeb = replacingRestoredWeb;
+      const generations = await saveWeb(prepared.input);
       webStorageProven = true;
       for (const id of prepared.failed) input.onSourceCopyFailure?.(id);
-      if (sourceCopiesUsed) await cleanupWebSourceCopies().catch(() => {});
+      if (sourceCopiesUsed || hadRestoredWeb) await cleanupWebSourceCopies(generations).catch(() => {});
     } catch (error) { throw asStorageRefusal(error); }
   });
 }
@@ -1370,10 +1394,14 @@ export function holdRecoveryForLater(restoredDocumentIds: readonly string[] = []
 export function retainRestoredRecovery(docs: readonly LoadedRecoveryDoc[]): Promise<void> {
   return serializeRecoveryWrite(async () => {
     if (isTauri()) {
-      for (const { desktopSnapshotName: name } of docs) {
+      for (const document of docs) {
+        const { desktopSnapshotName: name, id, filePath, isDirty, datesAsRecorded, xerArchive } = document;
         if (!name) continue;
         adoptedIfc.add(name);
-        restoredIfc.add(name);
+        restoredIfc.set(name, { id, ifc: name, filePath, isDirty, datesAsRecorded,
+          ...(xerArchive ? { xerArchive } : {}), ...siteMetaFields(document), ...foreignSourceMetaFields(document),
+          ...ifcSourceMetaFields(document), ...snapshotIdentityFields(document), ...ifcxMetaFields(document),
+        });
       }
     } else {
       replacingRestoredWeb = true;

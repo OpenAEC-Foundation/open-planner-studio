@@ -22,7 +22,7 @@ export async function runRecoveryTick(
       if (!enabled()) return false;
       const save = await tracker.prepareAsync(active, retained, serialize);
       if (!save || !enabled()) return false;
-      await saveRecovery({ ...save, onSourceCopyFailure });
+      await saveRecovery({ ...save, openDocumentIds: new Set(documents.map(document => document.id)), onSourceCopyFailure });
       tracker.commit(active, retained);
       return true;
     } finally {

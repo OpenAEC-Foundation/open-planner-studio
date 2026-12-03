@@ -15,7 +15,7 @@ import { classify } from '@/services/ifc/foreign/classify';
 import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
 import { RecoveryDeltaTracker } from '@/services/recovery/recoveryDelta';
 import { runRecoveryTick } from '@/services/recovery/recoverySnapshot';
-import { loadRecovery, clearRecovery, saveRecovery } from '@/services/recovery/recoveryStore';
+import { clearRecovery, holdRecoveryForLater, loadRecovery, retainRestoredRecovery, saveRecovery } from '@/services/recovery/recoveryStore';
 import { recoverySourceDocument } from '@/state/recoverySourceDocument';
 import { recoverySnapshotInput } from '@/services/recovery/recoverySnapshotInput';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
@@ -355,6 +355,57 @@ async function main(): Promise<void> {
   assert.equal((await restore(withDeniedHandle)).getState().foreignSourceMark?.sourceMissing, undefined);
   await clearRecovery(); assert.equal(sourceStore().size, 0); assert.equal(copyRefs().size, 0);
   console.log('PROEF 9b browser: download en heropenen volledig; gewiste/beschadigde kopie geweigerd; handle-terugval.');
+
+  for (const sharedWithOtherTab of [false, true]) {
+    const deferred = await openAt(bytes, null);
+    durationEdit(deferred);
+    const [{ id, ifc, ifcSource, sourceCopyDocumentKey }] = (await tick(deferred)).docs;
+    assert(ifcSource && sourceCopyDocumentKey, 'de uit te stellen planning heeft een bronkopie');
+    const sha = ifcSource.sha256;
+    const heldReference = sourceCopyReferenceKey(sourceCopyDocumentKey, sha);
+    assert(copyRefs().has(heldReference));
+    const otherSession = 'ander-tabblad-1575';
+    const otherManifest = otherSession + '::manifest';
+    const otherDocKey = otherSession + '::doc::' + id;
+    const otherReference = sourceCopyReferenceKey(otherDocKey, sha);
+    if (sharedWithOtherTab) {
+      const records = idb.store('records');
+      const ownManifest = records.get(sourceCopyDocumentKey.split('::')[0] + '::manifest');
+      const version = Reflect.get(ownManifest as object, 'version');
+      const addedAt = Date.now();
+      records.set(otherManifest, { id: otherManifest, kind: 'manifest', sessionId: otherSession, version,
+        activeDocumentId: id, documents: [{ id, ifc: otherDocKey, filePath: null, isDirty: true, datesAsRecorded: false, ifcSource }], addedAt });
+      records.set(otherDocKey, { id: otherDocKey, kind: 'doc', sessionId: otherSession, docId: id, ifc, addedAt });
+      copyRefs().set(otherReference, { id: otherReference, documentKey: otherDocKey, sha256: sha });
+    }
+    try {
+      await holdRecoveryForLater();
+      const held = await loadRecovery();
+      assert.equal(held.docs[0]?.sourceCopyDocumentKey, sourceCopyDocumentKey);
+      const recovered = await restore(held);
+      assert.equal(recovered.getState().ifcSource?.sha256, sha, 'de uitgestelde bronkopie is werkelijk gebruikt');
+      await retainRestoredRecovery(held.docs);
+      durationEdit(recovered);
+      const beforeWrite = copyWrites;
+      const replacement = await tick(recovered, false);
+      assert.deepEqual(replacement.docs.map(doc => [doc.id, doc.ifcSource]), [[id, undefined]]);
+      assert.equal(copyWrites, beforeWrite, 'de vervangende herstelronde schrijft geen nieuwe bronkopie');
+      assert.equal(idb.store('records').has(sourceCopyDocumentKey), false, 'de uitgestelde generatie is vervangen');
+      assert.equal(copyRefs().has(heldReference), false, 'de verwijzing van de vervangen generatie is opgeruimd');
+      assert.equal(copyRefs().has(otherReference), sharedWithOtherTab, 'alleen de verwijzing van het andere tabblad blijft staan');
+      assert.equal(sourceStore().has(sha), sharedWithOtherTab, 'het blob blijft bewaard zolang het andere tabblad ernaar verwijst');
+      await clearRecovery();
+      assert.equal(sourceStore().has(sha), sharedWithOtherTab, 'ook wissen laat de bron van het andere tabblad intact');
+    } finally {
+      await clearRecovery();
+      idb.store('records').delete(otherManifest);
+      idb.store('records').delete(otherDocKey);
+      copyRefs().delete(otherReference);
+      copyRefs().delete(heldReference);
+      sourceStore().delete(sha);
+    }
+  }
+  console.log('PROEF 1575 web: een vervangen herstelgeneratie laat haar bronkopie alleen achter bij een andere verwijzing.');
 
   // Sitebasis alleen naast de kopie: geen nieuwe doelvelden in het manifest.
   const site = await openAt(bytes, { kind: 'site', id: 'site-model' });
