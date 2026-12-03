@@ -21,7 +21,7 @@ export type StampedTarget =
 
 export interface StampOut {
   later?: Promise<FileStamp | null>;
-  written?: Uint8Array;
+  written?: Uint8Array | string;
 }
 
 export interface WrittenTarget {
@@ -110,18 +110,28 @@ export function fingerprintSeenOn(fingerprint: TargetFingerprint, stamp: FileSta
   if (stamp?.settled && stamp.size === fingerprint.byteLength) fingerprintStamps.set(fingerprint, stamp);
 }
 
-const writtenBytes = new WeakMap<TargetFingerprint, Uint8Array>();
+const writtenBytes = new WeakMap<TargetFingerprint, Uint8Array | string>();
 
 export function fingerprintPlaced(fingerprint: TargetFingerprint | null, out: StampOut | null): void {
   if (!fingerprint || !out?.later) return;
-  if (out.written?.byteLength === fingerprint.byteLength) writtenBytes.set(fingerprint, out.written);
+  if (out.written !== undefined) writtenBytes.set(fingerprint, out.written);
   void out.later.then(stamp => {
     writtenBytes.delete(fingerprint);
     fingerprintSeenOn(fingerprint, stamp);
   });
 }
 
-export const writtenBytesOf = (fingerprint: TargetFingerprint): Uint8Array | undefined => writtenBytes.get(fingerprint);
+export function writtenBytesOf(fingerprint: TargetFingerprint): Uint8Array | undefined {
+  const written = writtenBytes.get(fingerprint);
+  if (written === undefined) return undefined;
+  const bytes = typeof written === 'string' ? new TextEncoder().encode(written) : written;
+  if (bytes.byteLength !== fingerprint.byteLength) {
+    writtenBytes.delete(fingerprint);
+    return undefined;
+  }
+  if (bytes !== written) writtenBytes.set(fingerprint, bytes);
+  return bytes;
+}
 
 const pendingWrittenStamps = new Set<Promise<unknown>>();
 let writtenStampGeneration = 0;
@@ -159,7 +169,7 @@ async function confirmWritten(
 
 export function placedOn(out: StampOut, target: WrittenTarget, written: Uint8Array | string, writtenBy: number | null = null): void {
   out.later = stampOfWritten(target, written, writtenBy);
-  if (written instanceof Uint8Array) out.written = written;
+  out.written = written;
 }
 
 function stampOfWritten(target: WrittenTarget, written: Uint8Array | string, writtenBy: number | null): Promise<FileStamp | null> {
