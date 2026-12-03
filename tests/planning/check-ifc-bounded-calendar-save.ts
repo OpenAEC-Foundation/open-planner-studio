@@ -292,6 +292,34 @@ try {
       }
     } finally { ipc.dispose(); await clearRecovery(); }
   }
+  const lastSaturday = {
+    ...other, workDays: [], boundedWorkingTimes: [{
+      name: 'Laatste werkzaterdag', startDate: '2026-06-13', endDate: '2026-06-13',
+      recurrence: 'DAILY' as const, bands: [{ start: 480, end: 720 }],
+    }],
+  };
+  const start = '2026-06-15T08:00';
+  const timedTask: Task = {
+    ...task, time: createDefaultTaskTime(start, 3, 'hours', calendar), constraint: { type: 'SNET', date: start },
+    timephasedDurationWalks: [{ anchor: start, resourceCalendarId: lastSaturday.id, workMinutes: 180 }],
+  };
+  const timedIfc = writeIFC({ project, calendar, resourceCalendars: [lastSaturday], tasks: [timedTask], sequences: [], resources: [], assignments: [] });
+  const walkFailures: string[] = [];
+  for (const flag of [false, true]) {
+    const { store } = await openInStore(new TextEncoder().encode(timedIfc), 'uitgeputte-resourcekalender.ifc', { ifcForeignContent: flag });
+    const before = store.getState().tasks[0];
+    assert.equal(before.timephasedDurationWalks?.[0]?.anchor, start, 'IFC levert de tijdgefaseerde duurwandeling');
+    assert(store.getState().calendars.find(cal => cal.id === before.timephasedDurationWalks?.[0]?.resourceCalendarId)?.boundedWorkingTimes?.length);
+    store.getState().runCPM();
+    const after = store.getState();
+    try {
+      assert.equal(after.cpmResult?.errorInfo?.code, 'taskWithoutWorkHours', 'F5 meldt dat de resourcekalender geen werktijd meer heeft');
+      assert.equal(after.cpmResult?.tasks.size, 0, 'geen datums of speling uit de uitgeputte duurwandeling');
+      assert.deepEqual(after.tasks[0].time, before.time, 'de taak houdt haar eerdere datums en speling');
+    } catch (error) { walkFailures.push(`${flag}: ${String(error)}`); }
+  }
+  assert.deepEqual(walkFailures, []);
+
   const offsetSource = source.replace(
     "#99001=IFCTIMEPERIOD('08:00:00','12:00:00');",
     "#99001=IFCTIMEPERIOD('08:00:00+02:00','12:00:00+02:00');",

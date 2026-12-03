@@ -393,7 +393,10 @@ eerste werkdag, en zette de reader die op elke werkdag. Zo staat het nu in het b
   Feestdagen en bestaande OPS-werkende uitzonderingen houden hun voorrang. Met alleen
   begrensde regels is de basisweek leeg. De IFC-schrijver en het crashherstel schrijven
   de regels onder `WorkingTimes`. Geldige IFC-bronklokken blijven aan hun datumregel gekoppeld
-  bij een wijziging in de basisweek. De bestaande verliescontrole van IFCX weigert deze gegevens.
+  bij een wijziging in de basisweek. Bij bibliotheekverversing behouden ongewijzigde werktijden
+  hun bronklokken wanneer de bibliotheek die niet levert. Als de bestaande klok niet bij de
+  vervangende werktijden past, blijft de projectkalender staan en toont de bibliotheek een afwijking.
+  De bestaande verliescontrole van IFCX weigert deze gegevens.
   Een rekenstap die door de begrenzing te weinig werktijd vindt, geeft een rekenfout
   voordat taakdatums of speling worden bijgewerkt.
   Ondersteund zijn dagelijkse en wekelijkse patronen met interval één zonder een beperkt

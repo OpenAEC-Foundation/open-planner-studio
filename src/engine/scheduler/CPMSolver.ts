@@ -2071,7 +2071,11 @@ export class CPMSolver {
           const resEng = this.engineForCal(resCal);
           if (!resEng.isHourMode) continue;
           const walkMinutes = walk.workMinutes ?? durMin;
-          const candidate = resEng.addWorkMinutes(parseInstant(walk.anchor), walkMinutes);
+          const { date: candidate, capped } = this.addMinutesChecked(resEng, parseInstant(walk.anchor), walkMinutes);
+          if (capped) {
+            this.recordCappedTask(task, resEng);
+            return null;
+          }
           if (!windowValue || candidate > windowValue) windowValue = candidate;
         }
       }

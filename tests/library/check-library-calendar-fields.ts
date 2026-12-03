@@ -220,5 +220,48 @@ function importedBoundedCalendar(endDate: string, offset: string): WorkCalendar 
   assert(writeRefused, 'Ook IFC-opslag weigert de bij het gewijzigde bereik verouderde zaterdagbinding');
 }
 
+{
+  const store = createAppStore();
+  const S = () => store.getState();
+  const name = 'Basisweek met bronklokken';
+  const sourceId = S().addCalendar(poolCalendar({ name }));
+  const regular = writeIFC(buildWriteIFCInput(S(), 'planOnly'));
+  const withOffset = regular.replace("IFCTIMEPERIOD('07:00:00','16:00:00')", "IFCTIMEPERIOD('07:00:00+02:00','16:00:00+02:00')");
+  const imported = readIFC(withOffset).resourceCalendars?.find(cal => cal.name === name);
+  if (!imported?.ifcTimePeriods?.some(clock => clock.startText.endsWith('+02:00'))) {
+    throw new Error('Basisweekproef mist de geïmporteerde klokoffset');
+  }
+  S().removeCalendar(sourceId);
+  const cid = S().addCompany('Bronklokkenbibliotheek');
+  const { id: _sourceId, ...source } = imported;
+  const poolCalId = S().addPoolCalendar(cid, { ...source, ifcTimePeriods: undefined })!;
+  S().bindProjectToCompany(cid);
+  const calId = S().addLibraryCalendarToProject(cid, poolCalId).calendarId!;
+  store.setState(state => { state.calendars.find(cal => cal.id === calId)!.ifcTimePeriods = imported.ifcTimePeriods; });
+  const projectCal = () => S().calendars.find(cal => cal.id === calId)!;
+  const dated = importedBoundedCalendar('2026-06-20', '+03:00');
+  const boundedClocks = dated.ifcTimePeriods?.filter(clock => clock.binding.startsWith('bounded:'));
+  S().updatePoolCalendar(cid, poolCalId, {
+    boundedWorkingTimes: dated.boundedWorkingTimes,
+    ifcTimePeriods: boundedClocks?.map(clock => ({ ...clock, layout: dated.ifcTimePeriods?.[0]?.layout })),
+  });
+  assert(projectCal().boundedWorkingTimes?.length === 1, 'Automatisch verversen neemt de zaterdag over');
+  assert(S().onOpenStatusForCalendar(calId) === 'in-sync', 'De bewaarde basisweekklokken blijven verenigbaar met de bibliotheek');
+  const written = writeIFC(buildWriteIFCInput(S(), 'planOnly'));
+  const reopened = readIFC(written).resourceCalendars?.find(cal => cal.name === name);
+  assert(reopened?.ifcTimePeriods?.some(clock => clock.startText === '07:00:00+02:00') === true
+    && reopened.ifcTimePeriods.some(clock => clock.endText === '16:00:00+02:00'),
+  'Opslaan en heropenen bewaart de twee oorspronkelijke basisweekoffsets');
+  assert(reopened?.ifcTimePeriods?.some(clock => clock.binding === 'bounded:0:0' && clock.startText.endsWith('+03:00')) === true,
+    'Opslaan en heropenen bewaart ook de afzonderlijke zaterdagoffset');
+
+  S().updatePoolCalendar(cid, poolCalId, { workStartHour: 6 });
+  assert(projectCal().workStartHour === imported.workStartHour && S().onOpenStatusForCalendar(calId) === 'deviated',
+    'Een onverenigbare basisweek toont een conflict zonder de oorspronkelijke werktijd te wijzigen');
+  S().updateProjectCalendarFromLibrary(calId);
+  assert(projectCal().workStartHour === imported.workStartHour && projectCal().ifcTimePeriods?.some(clock => clock.startText.endsWith('+02:00')) === true,
+    'Een handmatige verversing wist de conflicterende basisweekklokken evenmin');
+}
+
 console.log(`library-calendar-fields: ${checks - fails}/${checks} groen`);
 process.exit(fails > 0 ? 1 : 0);

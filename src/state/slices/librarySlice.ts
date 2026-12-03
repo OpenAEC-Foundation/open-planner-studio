@@ -960,7 +960,7 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
         draftPool.calendars[pIdx] = updated;
         const bumped = bumpPool(draftPool);
         s.pools[companyId] = bumped;
-        const newHash = computeCalendarHash(bumped.calendars[pIdx]);
+        const newHash = computeCalendarHash(item);
         s.calendars[cIdx] = { ...item, libraryOrigin: makeOrigin(bumped, libId!, newHash) };
         refreshProjectCalendarCache(s);
       }
