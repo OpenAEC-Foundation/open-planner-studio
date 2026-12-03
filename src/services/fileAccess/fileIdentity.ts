@@ -26,13 +26,14 @@ export function missingTarget(error: unknown): boolean {
 
 export async function compareFilePaths(
   fs: FileIdentityFs, target: string, source: string,
+  options?: { treatMissingTargetAsUnknown?: boolean },
 ): Promise<FileIdentityComparison> {
   if (target === source) return 'same';
   let targetInfo: FileIdentityInfo;
   try {
     targetInfo = await fs.stat(target);
   } catch (error) {
-    return missingTarget(error) ? 'different' : 'unknown';
+    return !options?.treatMissingTargetAsUnknown && missingTarget(error) ? 'different' : 'unknown';
   }
   try {
     const sourceInfo = await fs.stat(source);

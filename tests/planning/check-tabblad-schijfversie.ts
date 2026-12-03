@@ -486,7 +486,9 @@ for (const route of [
   });
 }
 
-for (const route of ['mapalias', 'gelijke kopie', 'verschillende inhoud', 'onleesbaar tweede pad', 'latere schijfwijziging'] as const) {
+for (const route of [
+  'mapalias', 'gelijke kopie', 'verschillende inhoud', 'onleesbaar tweede pad', 'latere schijfwijziging', 'verdwenen doel via mapalias',
+] as const) {
   await check(`1814, Windows zonder bestands-ID en met ongewijzigd doel bij aanvang: ${route}`, async () => {
     const data = plainBytes();
     const different = new TextEncoder().encode(new TextDecoder().decode(data).replace('Zuidas Office Building', 'andere Office Building'));
@@ -496,7 +498,9 @@ for (const route of ['mapalias', 'gelijke kopie', 'verschillende inhoud', 'onlee
     const pathB = join(workDir, 'werkelijk.ifc');
     writeFileSync(pathB, route === 'verschillende inhoud' || route === 'latere schijfwijziging' ? different : data);
     let pathA = join(workDir, 'wachtend.ifc');
-    if (route === 'mapalias') {
+    const missing = route === 'verdwenen doel via mapalias';
+    const sameDestination = missing || route === 'mapalias';
+    if (sameDestination) {
       const junction = workDir + '-junction';
       symlinkSync(workDir, junction, 'junction');
       pathA = join(junction, basename(pathB));
@@ -521,6 +525,7 @@ for (const route of ['mapalias', 'gelijke kopie', 'verschillende inhoud', 'onlee
       store.getState().switchDocument(b);
       const beforeA = onDisk(pathA);
       const beforeB = onDisk(pathB);
+      if (missing) rmSync(pathB);
       let readOwn = false;
       ipc.faults.onCall = (command, path) => {
         if (route === 'onleesbaar tweede pad' && command === 'plugin:fs|read_file' && path === pathB) {
@@ -535,7 +540,7 @@ for (const route of ['mapalias', 'gelijke kopie', 'verschillende inhoud', 'onlee
       const saved = await waiting;
       ipc.faults.onCall = null;
       const writesA = route === 'verschillende inhoud';
-      const afterA = onDisk(pathA);
+      const afterA = existsSync(pathA) ? onDisk(pathA) : null;
       const dirtyA = store.getState().documents.find(doc => doc.id === a)?.payload?.isDirty;
       assert.equal(store.getState().activeDocumentId, b);
       store.getState().addTask({ name: 'Latere wijziging van B' });
@@ -550,13 +555,15 @@ for (const route of ['mapalias', 'gelijke kopie', 'verschillende inhoud', 'onlee
         assert(reopenedA.tasks.some(task => task.name === 'Wachtende wijziging van A'));
         assert.deepEqual(errors(store), []);
       } else {
-        const expected = route === 'latere schijfwijziging' ? print(different) : beforeA;
+        const changed = route === 'latere schijfwijziging';
+        const expected = missing ? null : changed ? print(different) : beforeA;
         assert.deepEqual(afterA, expected);
         const error = store.getState().ui.notifications.find(n => n.severity === 'error');
-        assert.equal(error?.messageKey, route === 'latere schijfwijziging' ? 'notifications.ifcForeignTargetChanged' : 'notifications.saveFailed');
-        if (route !== 'latere schijfwijziging') assert.equal(error?.detail, basename(pathA));
+        assert.equal(error?.messageKey, missing ? 'notifications.ifcForeignTargetGone'
+          : changed ? 'notifications.ifcForeignTargetChanged' : 'notifications.saveFailed');
+        if (!missing && !changed) assert.equal(error?.detail, basename(pathA));
       }
-      if (route !== 'mapalias') assert.deepEqual(onDisk(pathA), afterA, 'B schrijft alleen naar zijn eigen doel');
+      if (!sameDestination) assert.deepEqual(onDisk(pathA), afterA, 'B schrijft alleen naar zijn eigen doel');
       else assert.deepEqual(beforeA, beforeB, 'beide tabbladen begonnen met dezelfde schijfversie');
     } finally {
       release();

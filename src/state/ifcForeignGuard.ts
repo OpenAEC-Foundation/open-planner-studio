@@ -313,7 +313,7 @@ export async function compareOtherDocumentLocalTargets(
     }
     const uncertainPaths: string[] = [];
     for (const path of paths) {
-      const comparison = fs ? await compareFilePaths(fs, target.path, path) : 'unknown';
+      const comparison = fs ? await compareFilePaths(fs, target.path, path, { treatMissingTargetAsUnknown: true }) : 'unknown';
       if (comparison === 'same') return { comparison: 'same' };
       if (comparison === 'unknown') uncertainPaths.push(path);
     }
