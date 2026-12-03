@@ -35,7 +35,7 @@ import { openSecondTabOn } from './sameFileTabFixture';
 import type { RecoveryManifestDoc } from '@/services/recovery/recoveryPaths';
 import { RecoveryDeltaTracker } from '@/services/recovery/recoveryDelta';
 import { runRecoveryTick } from '@/services/recovery/recoverySnapshot';
-import { loadRecovery, clearRecovery } from '@/services/recovery/recoveryStore';
+import { loadRecovery, clearRecovery, holdRecoveryForLater, RecoverySessionError } from '@/services/recovery/recoveryStore';
 import { flushRecoveryNow, registerRecoveryFlush } from '@/services/recovery/recoveryFlush';
 import { recoverySourceDocument } from '@/state/recoverySourceDocument';
 import { readRecoveryDocument } from '@/state/readRecoveryDocument';
@@ -5535,6 +5535,37 @@ await check('PR 7 en de vraag vóór opslaan: wissen, Ctrl+S, de vraag, Opslaan,
       assert.equal(asked.length, 1, 'geen tweede vraag: er vervalt niets');
       assert.deepEqual(routeGuids(await route.written()), routeGuids(LINKED), 'de stukken van het andere programma staan er weer');
     } finally { resetForeignChangesAsker(); await route.dispose(); }
+  }
+});
+
+await check('1996: in een gepauzeerde browser blijft handmatige opslag beschikbaar en weigert modelvervanging', async () => {
+  const pure = new Uint8Array(readFileSync(join(root, 'public/examples/03-kantoorgebouw-zuidas.ifc')));
+  const ordinary = await openHandle(pure), model = await openHandle();
+  const navigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator')!;
+  const unregister = recoveryRounds(model.store), browser = browserDownload();
+  try {
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: {} });
+    await assert.rejects(holdRecoveryForLater(), RecoverySessionError);
+    longer(model.store);
+    writableLog.length = 0;
+    assert.equal(await ctrlS(model.store), false);
+    assertNotice(model.store, 'notifications.ifcForeignReplaceNotRecorded');
+    assert.equal(hash(fileOf(model.name)), hash(bytes));
+    assert.deepEqual(writableLog, []);
+
+    longer(ordinary.store);
+    assert.equal(await ctrlS(ordinary.store), true);
+    assert.notEqual(hash(fileOf(ordinary.name)), hash(pure));
+
+    await model.store.getState().saveFileAs();
+    assert.equal(browser.downloads.length, 1);
+    const downloaded = new Uint8Array(await browser.downloads[0]!.arrayBuffer());
+    assert.equal((await openInStore(downloaded)).store.getState().ifcSource?.buildingModel, true);
+    assert.equal(hash(fileOf(model.name)), hash(bytes));
+  } finally {
+    unregister();
+    browser.dispose();
+    Object.defineProperty(globalThis, 'navigator', navigatorDescriptor);
   }
 });
 

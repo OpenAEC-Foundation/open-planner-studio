@@ -4,7 +4,7 @@ Goal: get your work back after the app or your browser stopped unexpectedly and 
 
 ## When you need this
 
-The laptop died, the app froze or the browser tab crashed, and you had not yet saved the last changes. As soon as there is a change anywhere, the app keeps recovery copies of all your open projects in the background, at most once every ten seconds. That copy is separate from your project file. What the difference is with saving and AutoSave, you read in [Files and formats](docs://uitleg-bestanden).
+The laptop died, the app froze or the browser tab crashed, and you had not yet saved the last changes. When crash recovery is available, the app keeps recovery copies of all your open projects in the background after an edit, at most once every ten seconds. That copy is separate from your project file. What the difference is with saving and AutoSave, you read in [Files and formats](docs://uitleg-bestanden).
 
 ## Steps
 
@@ -36,6 +36,10 @@ The question mark at the top right of the window opens this article without maki
 **The recovery data has an unknown version or an invalid structure.** This app version cannot safely read or update that recovery set and shows a warning. The copies are kept, including when you edit or close the app. Open the same app version that created the copies or a newer version and try again. Save new work yourself: no new copies are committed for the blocked recovery set. In the browser, unknown copies from other tabs are also kept after seven days; shared archive blobs are then kept as well. Other supported tabs can still update their own copies.
 
 **Recovery storage is temporarily blocked.** Another tab or open connection prevents the browser storage upgrade. The app shows a persistent warning for this; it does not mean the existing copies are damaged. They are kept, but this page cannot read or update them and will not create new recovery copies. Save your work yourself first, close other tabs running this app and reload this page to try recovery again. Closing the other tab alone does not resume crash recovery on this page.
+
+**Crash recovery is paused.** The browser could not establish a recovery session for this tab. The app keeps existing copies and makes no new ones here. Save your work manually. Use *Save As* to create a new file for an IFC with a building model. Then reload the same tab if the browser can establish the session again. Open the app over HTTPS if recovery is paused on a regular HTTP address outside localhost.
+
+**Recovery could not be deferred.** The app keeps the existing copies and pauses new recovery rounds. Save new work manually and reload the same tab to see the copies again. You can then restore them or defer the choice.
 
 **A copy is damaged or temporarily unreadable.** The app reports *Recovered file could not be read*, with the reason, and offers the other projects. If you choose *Restore*, unreadable copies are kept. On desktop, an old copy that was successfully restored is only removed after a new recovery copy has been safely committed. If no copy is readable, the window only offers *Keep copies* and *Delete copies*. Keeping, pressing Enter or Escape, or closing the window preserves the copies for a later recovery attempt. Deleting removes them permanently; the window warns that this cannot be undone.
 
