@@ -333,6 +333,7 @@ try {
     seed: saveWorker.seed,
     forget: () => { },
     hasOpeningScan: saveWorker.hasOpeningScan,
+    onMergeRetired: saveWorker.onMergeRetired,
     prepareRename: (document, source) => (renameReady = saveWorker.prepareRename!(document, source)),
   }, run => { idleTasks.push(run); });
   try {
