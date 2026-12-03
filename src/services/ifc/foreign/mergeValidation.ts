@@ -3,7 +3,7 @@ import { isRootLine, refsOutsideText, replaceRefsOutsideText } from './lossCheck
 import { departuresOf, type PlanningChange } from './departures';
 import { ACTIVITY_CODE_ID_SUFFIX, PSET, PROP } from '../ifcPsets';
 import type { WriteIFCInput } from '../ifcWriter';
-import { hasStepGlobalIdToken, isKnownRootType, type StepIndex } from './stepScanner';
+import { hasStepGlobalIdToken, isKnownRootType, retainedStepEdges, writtenRootClaim, type StepIndex } from './stepScanner';
 import { scanForeignStep } from './oldOwnHeader';
 import type { ForeignChange, RestoredForeignPiece } from './changeList';
 import { entityValue, losesItsPlace, placeTriggers, serializeStepValue, withoutRemovedMembers } from './stepValue';
@@ -503,6 +503,45 @@ export function classifyVerifiedSuffix(index: StepIndex, source: Classification,
     || !hasSuffixPlacement(index, retained.index)) return undefined;
   const classification = classifyAppendedPlanning(index, retained.index, source, retained.projects);
   return appendedClaimsAreDistinct(bytes, index, retained.index.count - 1, classification, retained) ? classification : undefined;
+}
+
+export function proveWrittenPlanningTail(index: StepIndex, source: Classification, retained: RetainedAppendClaims,
+  project: number, application?: number): ReadonlySet<string> | undefined {
+  if (source.counts.P || source.counts.C || source.counts.A || source.foreignMembers.length || index.danglingRefCount
+    || !hasSuffixPlacement(index, retained.index) || retained.projects?.length !== 1 || !retained.rootGuids) return undefined;
+  const first = retained.index.count - 1;
+  const projectPart = index.chunkOf(project), applicationPart = index.chunkOf(application);
+  if (projectPart !== retained.projects[0]) return undefined;
+  for (const [target, edges] of retainedStepEdges(index) ?? []) {
+    if (target === projectPart) {
+      if (edges.some(([part, argument]) => argument !== 4
+        || (index.type(part) !== 'IFCRELDEFINESBYPROPERTIES' && index.type(part) !== 'IFCRELDECLARES'))) return undefined;
+    } else if (target === applicationPart && retained.index.application(target)?.identifier === 'OPS') {
+      if (edges.some(([part, argument]) => argument !== 1 || index.type(part) !== 'IFCOWNERHISTORY')) return undefined;
+    } else return undefined;
+  }
+  const roots = new Set<string>();
+  const membership = new Map<string, Set<number>>();
+  for (let part = first; part < index.count - 1; part++) {
+    const type = index.type(part);
+    const guid = writtenRootClaim(index, part);
+    if (guid === undefined) {
+      if (isKnownRootType(type) || hasStepGlobalIdToken(index, part) && countEntity(index, part)) return undefined;
+    } else {
+      if (roots.has(guid) || retained.possibleGuids.has(guid)) return undefined;
+      roots.add(guid);
+    }
+    if (!hasUniqueMembership(type)) continue;
+    let seen = membership.get(type);
+    if (!seen) membership.set(type, seen = new Set());
+    for (let ref = index.outStart(part), end = index.outEnd(part); ref < end; ref++) {
+      if (index.outArg(ref) !== 5) continue;
+      const member = index.outTarget(ref);
+      if (seen.has(member) || member < first && retained.memberships.has(`${type}|${index.id(member)}`)) return undefined;
+      seen.add(member);
+    }
+  }
+  return roots;
 }
 
 export function structuralCounts(index: StepIndex): StructuralCounts {

@@ -49,7 +49,7 @@ import { parseIfcDuration } from '../isoDuration';
 import { MAX_PROFILE_JSON_LENGTH, sanitizeSchedulingProfile, schedulingProfileToJson } from '../schedulingOptionsRead';
 import { workCalendarSlots } from '../ifcWorkControlSlots';
 import { relationRoles, slotTableNamed, slotTableOf } from '../ifcSlotTables';
-import { classify, hasOwnOrigin, REGISTER_PSET_NAMES, type Classification } from './classify';
+import { classify, classifyAppendedPlanning, hasOwnOrigin, REGISTER_PSET_NAMES, type Classification } from './classify';
 import { DURATION_SLOT_LABEL, durationForm } from './durationForms';
 import { assumedRowGuid, orphanRowsWithoutId, sourceFormProblems, sourceFormWhereUnchanged, withOrphanRowGuids } from './sourceForm';
 import { openedTaskTimes } from './openDerivedTaskTimes';
@@ -85,7 +85,7 @@ import { freeze } from 'immer';
 import { openMergePlanning, openMergePlanningForVerification } from '@/state/ifcMergePlanning';
 import { taskTimeSlotProblem, type LiteralSourceSlots } from './taskTimeExpectation';
 import type { TaskTimeReading } from '../ifcReader';
-import { classifyVerifiedSuffix, psetOwners, retainedAppendClaims, validateMergeOutput, type RetainedAppendClaims } from './mergeValidation';
+import { classifyVerifiedSuffix, proveWrittenPlanningTail, psetOwners, retainedAppendClaims, validateMergeOutput, type RetainedAppendClaims } from './mergeValidation';
 import { departuresOf, type Departure } from './departures';
 import {
   detachedAfterWrite, renderedRestorations, restorablePieces, withoutRestoredMembers, withReturnedMembers, withReturnedSlots, type CarriedRelation, type Detached,
@@ -471,6 +471,21 @@ export interface FirstPlanningProjection {
   readonly retainedPlan?: RetainedRawAppend;
 }
 
+export interface FirstPlanningTail {
+  readonly bytes: Uint8Array;
+  readonly prefixLength: number;
+  readonly index: StepIndex;
+  readonly retained: RetainedRawAppend;
+  readonly roots: ReadonlySet<string>;
+  readonly project: number;
+  readonly owner: number;
+  readonly nextId: number;
+  readonly literalCalendarIds: readonly string[];
+  readonly finish: (bytes: Uint8Array, sha256: string, registerStamp: (bytes: Uint8Array) => void) => Promise<{
+    prepared: PreparedIfcWrite; classification: Classification; projection: FirstPlanningProjection;
+  }>;
+}
+
 export interface RetainedRawAppend {
   readonly claims: RetainedAppendClaims;
   readonly ids: MergeIdPlan;
@@ -539,13 +554,15 @@ export async function writeIfcMerge(input: WriteIFCInput, source: IfcSource, pro
 /** De ene schrijfingang: gecontroleerde uitvoer in één buffer, digest en bronmetadata van de geschreven versie (§4.8).
  *  `observe`, alleen voor proeven: wat (c) bij deze opslag doet met de slots die (b) terugzette, precies zoals de opslag het
  *  aan (c) geeft. */
+export function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, probe: undefined,
+  observe: undefined, options: MergeWriteOptions & { readonly deferAppend: true }): Promise<PreparedIfcWrite | FirstPlanningTail>;
 export function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, probe?: OpenMergePlanning,
   observe?: (restored: OwnOutputCheck) => void, options?: ObserveMergeBaseline | MergeWriteOptions): Promise<PreparedIfcWrite>;
 export function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, probe: undefined,
   observe: undefined, baseline: VerifiedMergeBaseline): Promise<MergeBaseline>;
 export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, probe?: OpenMergePlanning,
-  observe?: (restored: OwnOutputCheck) => void, options?: ObserveMergeBaseline | MergeWriteOptions | VerifiedMergeBaseline):
-  Promise<PreparedIfcWrite | MergeBaseline> {
+  observe?: (restored: OwnOutputCheck) => void, options?: ObserveMergeBaseline | (MergeWriteOptions & { readonly deferAppend?: true }) | VerifiedMergeBaseline):
+  Promise<PreparedIfcWrite | FirstPlanningTail | MergeBaseline> {
   const rename = options && 'checkRename' in options ? options : undefined;
   input = freeze(rename?.workerInput ? input : structuredClone(input), true);
   if (!source.foreign) {
@@ -1299,7 +1316,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       if (!present(target)) throw new MergeNeedsPhase2Error([{ kind: 'uitvoer-controle', detail: `#${line.id} wijst naar #${target}, dat niet in de uitvoer staat` }]);
     }
   }
-  async function checkedOutput(candidate: readonly OutLine[]): Promise<PreparedIfcWrite> {
+  async function checkedOutput(candidate: readonly OutLine[]): Promise<PreparedIfcWrite | FirstPlanningTail> {
     if (candidate.length !== block.length) throw new Error('mergeWriter: hernummering veranderde de regelaantallen');
     const remap = new Map(block.map((line, i) => [line.id, candidate[i].id]));
     const stepIds = writerStepIds(input, built.idMap, id => remap.get(id) ?? id);
@@ -1318,6 +1335,31 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     const suffix = !globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__ && independentNewPlanning && retainedAppend && appended
       ? concatParts(parts.slice(1)) : undefined;
     const suffixIndex = suffix && retainedAppend ? appendedSuffixIndex(suffix, index, source.bytes, placed.block) : undefined;
+    const projected = built.projected;
+    const exactPlacedRows = independentNewPlanning && candidate === block && placed.block === outLines && projected
+      && placedText.length === projected.lines.length && placedText.every((text, ordinal) => text === projected.lines[ordinal]);
+    if (rename?.deferAppend && suffix && suffixIndex && retainedAppend && projected && exactPlacedRows
+      && input.project.startDate && !input.xerSourceArchive && !input.recordedSourceFormat && !input.withheldTaskTimeFields) {
+      const { projectSourceId, appSourceId } = built.formPlan;
+      const owner = built.idMap.get('_owner');
+      const roots = projectSourceId === undefined ? undefined : proveWrittenPlanningTail(suffixIndex, cls, retainedAppend.claims, projectSourceId, appSourceId);
+      if (roots && owner !== undefined && projectSourceId !== undefined) {
+        return { bytes: suffix, prefixLength, index: suffixIndex, retained: retainedAppend, roots, project: projectSourceId, owner, nextId: nextLineId,
+          literalCalendarIds: built.literalCalendarIds,
+          finish: async (bytes, sha256, registerStamp) => {
+            const classification = classifyAppendedPlanning(suffixIndex, index, cls, retainedAppend.claims.projects);
+            const scan = writtenAppendScan(suffixIndex, classification, prefixLength + bytes.length, source.buildingModel, source, prefixLength);
+            const written = await writtenSource(input, bytes, suffixIndex, scan, stepIds, classification.classes, [], undefined,
+              outLines.map(line => suffixIndex.chunkOf(line.id)), undefined, undefined, index.count - 1, sha256, source.schemaName);
+            const tail: PreparedIfcWrite = { bytes, sha256, source: { ...written, renameProof: { version: 1, sha256, checked: 'full' } },
+              literalCalendarIds: built.literalCalendarIds };
+            return { prepared: appendIfcBytes(tail, prefixLength, source.bytes, input, registerStamp), classification,
+              projection: { input: built.writerInput, plan: built.formPlan, seconds: Math.floor(writtenAt.getTime() / 1000),
+                written: projected, placedIds: remap, retained: retainedAppend.claims, retainedBytes: source.bytes,
+                retainedPlan: retainedAppend, exactPlacedRows: true } };
+          } };
+      }
+    }
     const suffixClasses = suffixIndex && retainedAppend && classifyVerifiedSuffix(suffixIndex, cls, source.bytes, retainedAppend.claims);
     const segmented = suffix && suffixIndex && suffixClasses && retainedAppend
       ? { bytes: suffix, index: suffixIndex, classification: suffixClasses,
@@ -1409,8 +1451,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       ? { input: built.writerInput, plan: built.formPlan, seconds: Math.floor(writtenAt.getTime() / 1000), written: built.projected, placedIds: remap,
         ...(retainedAppend ? { retained: retainedAppend.claims, retainedBytes: source.bytes,
           ...(segmented ? { retainedPlan: retainedAppend } : {}) } : {}),
-        ...(independentNewPlanning && candidate === block && placed.block === outLines && placedText.length === built.projected.lines.length
-          && placedText.every((text, ordinal) => text === built.projected!.lines[ordinal]) ? { exactPlacedRows: true } : {}) }
+        ...(exactPlacedRows ? { exactPlacedRows: true } : {}) }
       : undefined, normalizeOwnedPlanning && built.writerInput !== input ? built.writerInput : undefined, actual.parsed);
     return prepared;
   }

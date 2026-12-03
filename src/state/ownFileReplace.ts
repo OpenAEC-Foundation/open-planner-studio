@@ -28,7 +28,7 @@ interface OwnPathReplaceInput {
   prepared: Pick<PreparedIfcWrite, 'bytes' | 'sha256' | 'appended'>;
   recovery?: { input: IFCSaveSource; candidate: PreparedIfcWrite };
   source: { bytes: Uint8Array; sha256: string };
-  commit: () => void;
+  commit: () => void | Promise<void>;
   stopBeforeWrite: () => Promise<boolean>;
   refuseBeforePlace: RefuseBeforePlace;
   planningChanged?: () => boolean;
@@ -76,7 +76,7 @@ export async function replaceOwnPathWithRecovery(input: OwnPathReplaceInput): Pr
     };
     const recorded = input.documentId !== null
       ? await replaceWithRecoveryPending(input.documentId, input.prepared.sha256, steps, input.recovery)
-      : await steps.replace() ? (steps.commit(), 'replaced' as const) : 'not-replaced' as const;
+      : await steps.replace() ? (await steps.commit(), 'replaced' as const) : 'not-replaced' as const;
     if (recorded === 'not-recorded' || nothingWritten
       || (outcome!.code !== 'unknown' && await replaceHelpersGone(fs, input.path, id))) {
       await records.remove(id).catch(error => console.error('Herstelrecord van de vervanging niet gewist:', error));
@@ -98,7 +98,7 @@ export async function replaceOwnHandleWithRecovery(input: {
   mayStage?: () => Promise<boolean>;
   stopBeforeWrite: () => boolean;
   refuseBeforePlace: RefuseBeforePlace;
-  commit: () => void;
+  commit: () => void | Promise<void>;
 }): Promise<OwnHandleReplaceResult> {
   let changed: Exclude<SourceTargetContent, 'same'> | undefined;
   let stagingRefused = false;

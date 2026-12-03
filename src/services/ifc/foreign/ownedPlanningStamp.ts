@@ -2,7 +2,8 @@ import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { OPS_APP_VERSION } from '../ifcPsets';
 import type { PreparedIfcWrite } from './ifcSource';
 import { appendIfcBytes } from './ifcAppendBytes';
-import type { RetainedRawAppend } from './mergeWriter';
+import type { FirstPlanningTail, RetainedRawAppend } from './mergeWriter';
+import type { IfcAppendBytes } from './ifcAppendBytes';
 import type { MixedPlanningProof } from './mixedPlanningProof';
 import type { RenameIndex } from './mergeTaskNameVerification';
 import type { StepIndex } from './stepScanner';
@@ -112,6 +113,34 @@ export async function restampCopiedPlanning(source: Uint8Array, candidate: Uint8
   checkedStamps.set(candidate, { block, digests: [owned, cached.digests[1], cached.digests[2], cached.digests[3]], text, mixed: cached.mixed });
 }
 
+async function sealOwnedBlock(old: Uint8Array, block: OwnedBlock, lineEnding: string,
+  retained?: { offset: number; plan: RetainedRawAppend; checksum?: IfcAppendBytes['checksum'] }, mixed?: string) {
+  const offset = retained?.offset ?? 0;
+  const localBlock = { start: block.start - offset, end: block.end - offset, tail: block.tail - offset };
+  const mark = footer(old, localBlock.tail);
+  if (!mark) return undefined;
+  const digests = await blockDigests(old, localBlock, mark, retained?.plan.stampPrefix);
+  const text = `/*${TAG} ${VERSION} ${digests.join(' ')}${mixed === undefined ? '' : ' ' + mixed}*/${lineEnding}`;
+  const registerStamp = (complete: Uint8Array) => { checkedStamps.set(complete, { block, digests, text, mixed }); };
+  if (text === mark.claim?.[0]) return { bytes: old, registerStamp, sha256: undefined };
+  const token = encode.encode(text);
+  const bytes = new Uint8Array(mark.offset + token.length + old.length - mark.terminal);
+  bytes.set(old.subarray(0, mark.offset));
+  bytes.set(token, mark.offset);
+  bytes.set(old.subarray(mark.terminal), mark.offset + token.length);
+  const checksum = retained?.checksum;
+  const sha256 = checksum && checksum.at <= mark.offset ? checksum.checkpoint.digest(bytes.subarray(checksum.at))
+    : retained ? retained.plan.digest.digest(bytes) : await precomputeSha256(bytes);
+  return { bytes, sha256, registerStamp };
+}
+
+export function sealFirstPlanningTail(tail: FirstPlanningTail) {
+  const { index, retained, prefixLength, bytes } = tail;
+  const first = retained.claims.index.count - 1, end = index.count - 1;
+  const block = { start: index.entityStart(first), end: index.end(end - 1), tail: index.start(end) };
+  return sealOwnedBlock(bytes, block, index.lineEnding, { offset: prefixLength, plan: retained });
+}
+
 export async function stampVerifiedPlanning(written: { prepared: PreparedIfcWrite; index: RenameIndex },
   retained?: RetainedRawAppend, suffixIndex?: StepIndex): Promise<typeof written> {
   const { prepared, index } = written;
@@ -127,26 +156,12 @@ export async function stampVerifiedPlanning(written: { prepared: PreparedIfcWrit
   const offset = append?.prefixLength ?? 0;
   const cached = checkedStamps.get(old);
   if (cached?.block.start === block.start && cached.block.end === block.end && cached.block.tail === block.tail) return written;
-  const localBlock = { start: block.start - offset, end: block.end - offset, tail: block.tail - offset };
-  const mark = footer(old, localBlock.tail);
-  if (!mark) return written;
-  const digests = await blockDigests(old, localBlock, mark, append ? retained!.stampPrefix : undefined);
   const mixed = await ownershipDigest(index.mixedPlanning);
-  const text = `/*${TAG} ${VERSION} ${digests.join(' ')}${mixed === undefined ? '' : ' ' + mixed}*/${source.lineEnding}`;
-  if (text === mark.claim?.[0]) {
-    if (!append) checkedStamps.set(old, { block, digests, text, mixed });
-    return written;
-  }
-  const token = encode.encode(text);
-  const bytes = new Uint8Array(mark.offset + token.length + old.length - mark.terminal);
-  bytes.set(old.subarray(0, mark.offset));
-  bytes.set(token, mark.offset);
-  bytes.set(old.subarray(mark.terminal), mark.offset + token.length);
-  const registerStamp = (complete: Uint8Array) => { checkedStamps.set(complete, { block, digests, text, mixed }); };
+  const stamped = await sealOwnedBlock(old, block, source.lineEnding, append && { offset, plan: retained!, checksum: append.checksum }, mixed);
+  if (!stamped) return written;
+  const { bytes, sha256, registerStamp } = stamped;
   if (!append) registerStamp(bytes);
-  const checksum = append?.checksum;
-  const sha256 = checksum && checksum.at <= mark.offset ? checksum.checkpoint.digest(bytes.subarray(checksum.at))
-    : append ? retained!.digest.digest(bytes) : await precomputeSha256(bytes);
+  if (!sha256) return written;
   const length = offset + bytes.length;
   const chunkStarts = source.chunkStarts.slice();
   chunkStarts[chunkStarts.length - 1] = length;

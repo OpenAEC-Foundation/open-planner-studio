@@ -583,13 +583,17 @@ export interface PartialInput {
 
 export class WorkerMirrors extends Map<string, MirroredInput> {
   readonly partial = new Map<string, PartialInput>();
+  readonly pendingAppends = new Map<string, { readonly sha256: string;
+    readonly finish: () => Promise<Omit<IfcSource, 'bytes' | 'opened'>> }>();
   opened?: MergeSourceScan & { readonly id: number; native?: NativeRenameScope | null };
   override delete(document: string): boolean {
     this.partial.delete(document);
+    this.pendingAppends.delete(document);
     return super.delete(document);
   }
   override clear(): void {
     this.partial.clear();
+    this.pendingAppends.clear();
     this.opened = undefined;
     super.clear();
   }

@@ -617,7 +617,7 @@ function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classific
   };
 }
 
-function planningRecoveryRanges(bytes: Uint8Array, index: StepIndex, first: number, end: number, project: number): RecoveryPlanRanges['snapshot'] {
+export function planningRecoveryRanges(bytes: Uint8Array, index: StepIndex, first: number, end: number, project: number): RecoveryPlanRanges['snapshot'] {
   const retained = new Set<number>();
   const queue: number[] = [];
   const include = (part: number) => {

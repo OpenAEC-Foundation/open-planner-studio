@@ -116,6 +116,8 @@ export let stepTailData: (index: StepIndex) => Pick<StepIndexData, 'start' | 'id
 export let prepareStepTailSource: (index: StepIndex) => void;
 export let hasStepGlobalIdToken: (index: StepIndex, part: number) => boolean;
 export let retainedStepTargets: (index: StepIndex, start: number, end: number) => Iterable<number> | undefined;
+export let retainedStepEdges: (index: StepIndex) => Iterable<readonly [number, InEdges]> | undefined;
+export let writtenRootClaim: (index: StepIndex, part: number) => string | undefined;
 
 type InEdges = readonly (readonly [source: number, argument: number])[];
 interface ArgumentCuts { readonly offsets: Int32Array; readonly positions: Int32Array }
@@ -226,6 +228,29 @@ export class StepIndex {
     stepTailData = index => ({ start: index.#start, idNum: index.#idNum });
     retainedStepTargets = (index, start, end) => index.#prefix && start === index.#first && end === index.count - 1
       ? index.#joinedIncoming.keys() : undefined;
+    retainedStepEdges = index => index.#prefix ? Array.from(index.#joinedIncoming, ([target, edges]) => [target, edges.extra]) : undefined;
+    writtenRootClaim = (index, part) => {
+      const cuts = index.#argumentCuts;
+      if (!cuts) return undefined;
+      const { offsets, positions } = cuts;
+      const row = part - index.#first;
+      const first = offsets[row];
+      if (offsets[row + 1] - first < 6) return undefined;
+      const start = positions[first], end = positions[first + 1];
+      if (end - start !== 24) return undefined;
+      const bytes = index.#bytes;
+      if (bytes[start] !== CH_QUOTE || bytes[end - 1] !== CH_QUOTE) return undefined;
+      for (let at = start + 1; at < end - 1; at++) {
+        const c = bytes[at];
+        if (!(isStepDigit(c) || c >= 65 && c <= 90 || c >= 97 && c <= 122 || c === 95 || c === 36)) return undefined;
+      }
+      const owner = end + 1, ownerEnd = positions[first + 2];
+      if (bytes[owner] === CH_HASH) {
+        if (owner + 1 === ownerEnd) return undefined;
+        for (let at = owner + 1; at < ownerEnd; at++) if (!isStepDigit(bytes[at])) return undefined;
+      } else if (bytes[owner] !== 36 || owner + 1 !== ownerEnd) return undefined;
+      return index.#utf8.decode(bytes.subarray(start, end));
+    };
     prepareStepTailSource = index => { index.#fileCodingInfo(); index.#hasLegacyApplication(); };
     hasStepGlobalIdToken = (index, part) => {
       const start = index.#firstQuotedArg(part);

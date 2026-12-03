@@ -1169,6 +1169,78 @@ for (const { label, openedAt, replacementAt, expectedReads, saved } of [
   }
 });
 
+await check('eerste modelopslag bereidt de nieuwe bron pas na close voor, een onmiddellijke Ctrl+S wacht', async () => {
+  const raw = new TextEncoder().encode(readFileSync(join(root, 'tests/fixtures/ifc-foreign/model-ifc4.ifc'), 'utf8').replace(/\r?\n/g, '\r\n'));
+  const { createAppStoreContext } = await loadStore();
+  const outputs: Uint8Array[] = [];
+  for (const immediate of [false, true]) {
+    reseed(804);
+    const name = `nieuwe-planning-${++handleCount}.ifc`;
+    const handle = new FakeHandle(name) as unknown as FileSystemFileHandle;
+    const worker = saveWorker('auto', { reuseMergeSource: true });
+    const { store } = createAppStoreContext({ ifcSaveCompute: worker.compute, scanIfcForSave: worker.client.scanIfcForSave });
+    const unregister = recoveryRounds(store);
+    let finalize: (() => void) | undefined;
+    handleFiles.set(name, raw);
+    try {
+      store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
+      const file = new File([new Uint8Array(raw).buffer], name, { lastModified: 1000 });
+      await store.getState().openOpenedFile(await openedFromFile(file, { kind: 'handle', handle }, { binaryExtensions: ['ifc'] }));
+      const state = store.getState();
+      const opening = state.ifcSource!;
+      assert.equal(await worker.client.prepareRename!(state.activeDocumentId, opening), false);
+      cacheIfcModelBlob(opening.bytes);
+      const planning = generateBenchmarkProject(100, { seed: 0x5eed });
+      state.applyProjectEdit({ ...planning,
+        project: { ...planning.project, id: state.project.id, calendarId: state.calendar.id, ifcSchema: 'IFC4' },
+        ifcGlobalIds: state.ifcGlobalIds ?? undefined, calendar: { ...planning.calendar, id: state.calendar.id }, timeModel: MINUTE_MODEL_TIME_MODEL,
+      });
+      store.getState().runCPM();
+      const port = worker.workers.at(-1)!;
+      const post = port.postMessage.bind(port);
+      let prepared = 0;
+      port.postMessage = (data, options) => {
+        if (typeof data === 'object' && data !== null && 'completeAppend' in data) {
+          prepared++;
+          assert.deepEqual(writableLog, [`create ${name}`, `close ${name} 1`]);
+          if (immediate) { finalize = () => post(data, options); return; }
+        }
+        post(data, options);
+      };
+      let receipt: string | undefined;
+      handleFaults.set(name, { afterClose: async () => { receipt ??= await pendingIn(state.activeDocumentId); } });
+      writableLog.length = 0;
+      const first = ctrlS(store);
+      if (immediate) {
+        await turnUntil(() => finalize !== undefined, 'de eerste close geeft de opdracht voor de metadata vrij');
+        assert.equal(receipt, hash(fileOf(name)), 'het herstelrecord staat al op schijf');
+        assert(store.getState().ifcSource === opening, 'de store heeft alleen de volledige openingsbron');
+        longer(store);
+        const second = ctrlS(store);
+        await new Promise(resolve => setTimeout(resolve, 5));
+        assert.deepEqual(writableLog, [`create ${name}`, `close ${name} 1`]);
+        finalize!();
+        assert.equal(await first, false, 'de latere bewerking blijft gewijzigd');
+        assert.equal(await second, true);
+      } else {
+        assert.equal(await first, true);
+        assert.equal(receipt, hash(fileOf(name)), 'het herstelrecord staat al op schijf');
+        longer(store);
+        assert.equal(await ctrlS(store), true);
+      }
+      assert.equal(prepared, 1, 'beide opslagen delen één voorbereiding van de geschreven bron');
+      outputs.push(fileOf(name));
+    } finally {
+      worker.client.dispose();
+      unregister();
+      handleFiles.delete(name);
+      handleFaults.delete(name);
+      await clearRecovery();
+    }
+  }
+  assert.equal(hash(outputs[0]), hash(outputs[1]), 'de onmiddellijke en opeenvolgende opslag leveren dezelfde bytes');
+});
+
 await check('tegenstrijdige STEP-quotegrenzen: open weigert en Ctrl+S kan de baselines niet wissen', async () => {
   const valid = readFileSync(join(root, 'public/examples/showcase-appartementencomplex.ifc'), 'utf8');
   const property = "#4253=IFCPROPERTYSINGLEVALUE('ExactFloat',";

@@ -5,7 +5,7 @@ export interface IfcAppendBytes {
   readonly model: Uint8Array;
   readonly prefixLength: number;
   readonly suffix: Uint8Array;
-  readonly tailWrite: PreparedIfcWrite;
+  readonly tailWrite?: PreparedIfcWrite;
   readonly checksum?: { readonly at: number; readonly checkpoint: ReturnType<typeof sha256Prefix> };
 }
 

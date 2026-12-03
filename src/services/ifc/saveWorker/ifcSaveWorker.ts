@@ -3,7 +3,7 @@ import { createSerialQueue } from '@/services/asyncUtil';
 import { computeIfcOutputHere, type IfcOutputCompute, type IfcSaveJob } from '@/state/prepareIfcOutput';
 import type { IFCWriteInput } from '@/state/ifcSaveInput';
 import type { IfcxClassification } from '@/services/ifc/ifcx';
-import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
+import type { IfcSource, PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import type { ScanIfcForSave } from '@/services/ifc/foreign/foreignScan';
 import { isOpenedScan } from '@/services/ifc/foreign/foreignScanRunner';
 import type { WriteIFCInput } from '@/services/ifc/ifcWriter';
@@ -291,7 +291,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
             const ready = readyRawModels.get(job.source);
             if (job.checkRename && document !== undefined && ready?.document === document && ready.generation === generation) {
               const answer = await t.ask({ job: { kind: 'merge', document, checkRename: true, input: job.input,
-                openingSha256: job.source.sha256 } }, fits, { limitMs: timeoutMs(job), stop });
+                openingSha256: job.source.sha256, placeThenPrepare: job.placeThenPrepare } }, fits, { limitMs: timeoutMs(job), stop });
               if (answer !== MIRROR_MISSING) return answer;
               readyRawModels.delete(job.source);
             }
@@ -331,6 +331,40 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
           answer = await send();
         }
         if (answer === MIRROR_MISSING) throw new IfcSaveWorkerError('transport', 'De opslagworker kende de volledige invoer niet.');
+        if (answer.kind === 'merge-append' && job.kind === 'merge' && document !== undefined) {
+          const { bytes: suffix, appendPrefix, sha256, literalCalendarIds, recoveryPlan } = answer;
+          const appended = { model: job.source.bytes, prefixLength: appendPrefix, suffix };
+          let joined: Uint8Array | undefined;
+          let result: PreparedIfcWrite | undefined;
+          let completion: Promise<PreparedIfcWrite> | undefined;
+          const prepared: PreparedIfcWrite = {
+            sha256, literalCalendarIds, recoveryPlan, appended,
+            get bytes() {
+              if (!joined) {
+                joined = new Uint8Array(appendPrefix + suffix.length);
+                joined.set(appended.model.subarray(0, appendPrefix));
+                joined.set(suffix, appendPrefix);
+              }
+              return joined;
+            },
+            get source() {
+              if (!result) throw new Error('De metadata van de opgeslagen planning zijn nog niet beschikbaar.');
+              return result.source;
+            },
+            finishAfterPlacement: () => completion ??= (async () => {
+              const metadata = await t.ask({ completeAppend: { document, sha256 } }, data => {
+                if (!('appendSource' in data)) return undefined;
+                const candidate = { kind: 'merge', appendPrefix, prepared: { bytes: suffix, sha256, recoveryPlan,
+                  literalCalendarIds, source: { ...data.appendSource, bytes: suffix } } } as const;
+                return resultFits(job, candidate) ? candidate : undefined;
+              }, { limitMs: timeoutMs(job) });
+              const complete = outputFromResult(job, metadata).prepared!;
+              if (reuseMergeSource && connection === current) readyRenames.set(complete.source, { document, generation });
+              return result = complete;
+            })(),
+          };
+          return { prepared, literalCalendarIds };
+        }
         const output = outputFromResult(job, answer);
         if (reuseMergeSource && job.kind === 'merge' && job.checkRename && document !== undefined && output.prepared?.source.renameProof) {
           readyRenames.set(output.prepared.source, { document, generation });

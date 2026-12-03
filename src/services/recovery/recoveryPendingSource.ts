@@ -23,6 +23,7 @@ interface PendingSource {
   beforePlacement: boolean;
   recorded: boolean;
   onRecorded?: () => void;
+  completion?: Promise<void>;
 }
 
 const pending = new Map<string, PendingSource>();
@@ -55,9 +56,10 @@ function recoveryPlanForReplacement(documentId: string, source: IFCSaveSource): 
   const layout = candidate.recoveryPlan;
   const mark = source.foreignSourceMark;
   const current = source.ifcSource;
+  const placedSource = candidate.finishAfterPlacement ? undefined : candidate.source;
   if (!layout || !mark || mark.sourceMissing || !current || mark.sha256 !== current.sha256 || mark.byteLength !== ifcSourceByteLength(current)
-    || (current !== input.ifcSource && current !== candidate.source)) return undefined;
-  const literal = current === candidate.source ? candidate.literalCalendarIds : input.ifcLiteralCalendarIds ?? [];
+    || (current !== input.ifcSource && current !== placedSource)) return undefined;
+  const literal = current === placedSource ? candidate.literalCalendarIds : input.ifcLiteralCalendarIds ?? [];
   const currentLiteral = source.ifcLiteralCalendarIds ?? [];
   if (literal.length !== currentLiteral.length || literal.some((id, i) => id !== currentLiteral[i])
     || !sameIFCSource({ ...input, foreignSourceMark: mark, ifcLiteralCalendarIds: source.ifcLiteralCalendarIds }, source)) return undefined;
@@ -71,7 +73,7 @@ function recoveryPlanForReplacement(documentId: string, source: IFCSaveSource): 
   { sha256: mark.sha256, byteLength: mark.byteLength });
   const part = (start: number, end: number) => decode.decode(ifcWriteRange(candidate, start, end));
   const snapshot = layout.snapshot;
-  const planning = snapshot ? part(0, snapshot.headerEnd) + snapshot.retained.map(([start, end]) => part(start, end) + candidate.source.lineEnding).join('')
+  const planning = snapshot ? part(0, snapshot.headerEnd) + snapshot.retained.map(([start, end]) => part(start, end) + current.lineEnding).join('')
     + part(snapshot.ownedStart, layout.ownedEnd) : part(0, layout.ownedEnd);
   return { ifc: planning + lines.join('') + 'ENDSEC;\nEND-ISO-10303-21;\n',
     pendingSha256: candidate.sha256 };
@@ -79,6 +81,8 @@ function recoveryPlanForReplacement(documentId: string, source: IFCSaveSource): 
 
 export async function serializeWithReplacementPlan<T>(documentId: string, source: IFCSaveSource,
   serialize: RecoverySerializer<T>): Promise<RecoveryReplacementSnapshot | T> {
+  const completion = pending.get(documentId)?.completion;
+  if (completion) await completion;
   const ready = recoveryPlanForReplacement(documentId, source);
   if (ready !== undefined) return ready;
   if (!source.ifcSource?.foreign) return serialize();
@@ -107,15 +111,16 @@ type RecoveryPendingOutcome = 'replaced' | 'not-replaced' | 'not-recorded';
 export async function replaceWithRecoveryPending(
   documentId: string,
   nextSha256: string,
-  steps: { replace: (ready: Promise<boolean>) => Promise<boolean>; commit: () => void; stageBeforeRecovery?: true },
+  steps: { replace: (ready: Promise<boolean>) => Promise<boolean>; commit: () => void | Promise<void>; stageBeforeRecovery?: true },
   recovery?: RecoveryRename,
 ): Promise<RecoveryPendingOutcome> {
   if (!isProjectFileWriteBusy()) throw new Error('replaceWithRecoveryPending hoort binnen runProjectFileWrite.');
   if (pending.has(documentId)) throw new Error('Er loopt al een vervanging voor dit document.');
-  const proof = recovery?.candidate.source.renameProof;
+  const deferred = recovery?.candidate.finishAfterPlacement;
+  const proof = deferred ? undefined : recovery?.candidate.source.renameProof;
   const layout = recovery?.candidate.recoveryPlan;
   const entry: PendingSource = { sha256: nextSha256, recorded: false, beforePlacement: true,
-    ...(layout && proof?.sha256 === nextSha256 && (proof.checked !== 'full' || layout.snapshot)
+    ...(layout && (deferred ? layout.snapshot : proof?.sha256 === nextSha256 && (proof.checked !== 'full' || layout.snapshot))
       && recovery?.candidate.sha256 === nextSha256 ? { recovery } : {}) };
   pending.set(documentId, entry);
   let ready: Promise<boolean> | undefined;
@@ -132,12 +137,17 @@ export async function replaceWithRecoveryPending(
     const placed = await steps.replace(ready);
     if (!await ready) return 'not-recorded';
     if (!placed) return 'not-replaced';
-    steps.commit();
+    const completion = steps.commit();
+    if (completion) {
+      entry.completion = completion;
+      await completion;
+      delete entry.completion;
+    }
     return 'replaced';
   } finally {
     await ready;
     entry.beforePlacement = false;
-    await flushRecoveryNow().catch(() => { });
+    if (!entry.completion) await flushRecoveryNow().catch(() => { });
     pending.delete(documentId);
   }
 }

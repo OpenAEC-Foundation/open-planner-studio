@@ -37,6 +37,7 @@ export interface PreparedIfcWrite {
   readonly foreignChanges?: readonly ForeignChange[];
   readonly recoveryPlan?: RecoveryPlanRanges;
   readonly appended?: IfcAppendBytes;
+  readonly finishAfterPlacement?: () => Promise<PreparedIfcWrite>;
 }
 
 export interface RecoveryPlanRanges {
