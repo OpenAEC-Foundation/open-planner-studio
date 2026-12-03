@@ -1855,23 +1855,24 @@ function extractStructure(
     for (const e of entities) {
       if (e.type !== 'IFCPROPERTYSETTEMPLATE') continue;
       const setName = stripQuotes(e.args[2] || '');
-      for (const tmplRef of parseRefs(e.args[6] || '')) {
+      for (const [position, tmplRef] of parseRefs(e.args[6] || '').entries()) {
         const tmpl = entityMap.get(tmplRef);
         if (!tmpl || tmpl.type !== 'IFCSIMPLEPROPERTYTEMPLATE') continue;
         const name = stripQuotes(tmpl.args[2] || '');
         const templateType = (tmpl.args[4] || '').replace(/\./g, '').trim();
+        const templateId = `ifc-${e.id}-${tmpl.id}-${position}`;
         if (setName === PSET.CustomFields && templateType === 'P_SINGLEVALUE') {
           const measure = stripQuotes(tmpl.args[5] || '').toLowerCase();
-          customFieldDefs.push({ id: generateId('cfd'), name, type: MEASURE_TO_FIELD[measure] ?? 'text' });
+          customFieldDefs.push({ id: `cfd-${templateId}`, name, type: MEASURE_TO_FIELD[measure] ?? 'text' });
         } else if (setName === PSET.ActivityCodes && templateType === 'P_ENUMERATEDVALUE') {
           const enumEntity = entityMap.get(parseRef(tmpl.args[7] || '') || '');
           const values = enumEntity && enumEntity.type === 'IFCPROPERTYENUMERATION'
             ? splitArgs((enumEntity.args[1] || '').replace(/^\(|\)$/g, ''))
                 .map(v => parseTypedValue(v))
                 .filter((v): v is string => typeof v === 'string')
-                .map(code => ({ id: generateId('acv'), code }))
+                .map((code, ordinal) => ({ id: `acv-${templateId}-${ordinal}`, code }))
             : [];
-          activityCodeTypes.push({ id: generateId('act'), name, values });
+          activityCodeTypes.push({ id: `act-${templateId}`, name, values });
         }
       }
     }
