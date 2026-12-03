@@ -764,5 +764,11 @@
     "successor": "Opvolger daar",
     "predecessor": "Voorganger daar",
     "anchor": "rekent op {{date}}"
+  },
+  "dateMarkers": {
+    "actualStart": "Werkelijke start, ingevoerd als voortgang",
+    "actualFinish": "Werkelijk einde, ingevoerd als voortgang",
+    "constraint": "Constraint op deze datum: {{type}}, {{date}}",
+    "legend": "A = werkelijke datum · * = constraint"
   }
 }
