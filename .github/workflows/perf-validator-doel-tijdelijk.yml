@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           path: main
-          ref: 0a9acba0bfae9990b8f38f37c5a75e2bc333c837
+          ref: a198393b46ed89ed8254220a463b0b0b64c5faf4
           persist-credentials: false
       - uses: actions/checkout@v5
         with:
