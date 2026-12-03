@@ -76,14 +76,14 @@ const costOptions = (ctx: SolvedReportContext) => ({ weighting: 'cost' as const,
   const perResource = resourceCostTotals(S().resources, S().assignments, S().resourceLoadResult?.hours);
   near('kosten: zelfde totaal als de resourcetabel', (perResource[L] ?? 0) + (perResource[K] ?? 0), costs.total);
 
-  eq('kostenresource: gelijkmatig over de taak', costs.byTask.get(C)?.shape, EVEN_COST_SHAPE);
-  const eShape = costs.byTask.get(E)!.shape;
+  near('kostenresource: gelijkmatig over de taak', costShareAt(costs.byTask.get(C)!.work, 0.3), 0.3);
+  const eShape = costs.byTask.get(E)!.work;
   const eCost = eShape.cost;
   ok('contour: vorm stijgt van 0 tot 1', eCost[0] === 0 && eCost[eCost.length - 1] === 1 && eCost.every((v, i) => i === 0 || v >= eCost[i - 1]));
   ok('contour: tijdas stijgt van 0 tot 1', eShape.time[0] === 0 && eShape.time[eShape.time.length - 1] === 1 && eShape.time.length === eCost.length);
   near('contour: na een kwart van E is de helft van de kosten verdiend', costShareAt(eShape, 0.25), 0.5);
   near('contour: na de helft van E is alles verdiend', costShareAt(eShape, 0.5), 1);
-  near('uniforme taak: kostenaandeel volgt de tijd', costShareAt(costs.byTask.get(B)!.shape, 0.3), 0.3);
+  near('uniforme taak: kostenaandeel volgt de tijd', costShareAt(costs.byTask.get(B)!.work, 0.3), 0.3);
   near('gelijke vorm: aandeel = fractie', costShareAt(EVEN_COST_SHAPE, 0.4), 0.4);
 }
 
@@ -153,6 +153,101 @@ const totalOf = (id: string) => costsNow().byTask.get(id)?.total ?? 0;
   eq('geen kosten: melding, geen bedragen en geen curve-gewicht', [r.costMissing, r.cost, r.weightedTasks, r.axis], [true, undefined, 0, undefined]);
   const zeroRate = { ...ctx, resources: ctx.resources.map(r => ({ ...r, costPerHour: 0 })), assignments: ctx.assignments.map(a => ({ ...a, costAmount: a.costAmount === undefined ? undefined : 0 })) };
   eq('kosten nul telt als geen kosten', computeProgressCurve(zeroRate, costOptions(zeroRate)).costMissing, true);
+}
+
+const pointAt = (c: readonly CurvePoint[] | undefined, day: string) => c?.filter(p => p.day === day).pop()?.pct;
+const freshProject = (name: string) => {
+  S().newProject();
+  S().setProject({ name, startDate: '2026-09-07' });
+};
+const band = (start: number, end: number) => [{ start, end }];
+const setWorkWeek = (monday = band(480, 960)) => {
+  const full = band(480, 960);
+  S().setCalendar({ ...S().calendar, workTime: { byWeekday: { 1: monday, 2: full, 3: full, 4: full, 5: full, 6: [], 7: [] } } });
+};
+const hourTask = (name: string, minutes: number) => {
+  const id = S().addTask({ name });
+  const cur = S().tasks.find(t => t.id === id)!;
+  S().updateTask(id, { time: { ...cur.time, durationUnit: 'hours', durationMinutes: minutes, scheduleDuration: minutes / 480 } });
+  return id;
+};
+
+{
+  freshProject('Onderbreking');
+  setWorkWeek();
+  const T = hourTask('T gesplitst', 960);
+  S().updateTask(T, { splitGaps: [{ afterMinutes: 480, gapMinutes: 480 }] });
+  const R = S().addResource({ name: 'Timmerman', type: 'LABOR', description: '', maxUnits: 1, costPerHour: 10 });
+  S().assignResource(T, R, 1);
+  S().runCPM();
+  S().saveBaseline('B0');
+  S().setActiveBaseline(S().baselines[0].id);
+  S().setStatusDate('2026-09-08T17:00');
+  const ctx = ctxOf();
+  near('onderbreking: totaal 2 × 80', computeTaskCosts(ctx, ctx.solveOptions.schedulingOptions).byTask.get(T)?.total, 160);
+  const r = computeProgressCurve(ctx, costOptions(ctx));
+  near('onderbreking: huidige curve na maandag op 50 %', pointAt(r.earlyCurve, '2026-09-07'), 50);
+  near('onderbreking: huidige curve blijft dinsdag op 50 %', pointAt(r.earlyCurve, '2026-09-08'), 50);
+  near('onderbreking: huidige curve woensdag op 100 %', pointAt(r.earlyCurve, '2026-09-09'), 100);
+  near('onderbreking: basisplanning blijft dinsdag op 50 %', pointAt(r.plannedCurve, '2026-09-08'), 50);
+  near('onderbreking: gepland bedrag op dinsdag = 80', r.cost?.planned, 80);
+}
+
+{
+  freshProject('Korte maandag');
+  setWorkWeek(band(480, 720));
+  const T = hourTask('T twaalf uur', 720);
+  const R = S().addResource({ name: 'Timmerman', type: 'LABOR', description: '', maxUnits: 1, costPerHour: 10 });
+  S().assignResource(T, R, 1);
+  S().runCPM();
+  S().saveBaseline('B0');
+  S().setActiveBaseline(S().baselines[0].id);
+  S().setStatusDate('2026-09-07T12:00');
+  const ctx = ctxOf();
+  near('korte maandag: totaal 12 u × 10', computeTaskCosts(ctx, ctx.solveOptions.schedulingOptions).byTask.get(T)?.total, 120);
+  const r = computeProgressCurve(ctx, costOptions(ctx));
+  near('korte maandag: huidige curve na maandag op een derde', pointAt(r.earlyCurve, '2026-09-07'), 100 / 3);
+  near('korte maandag: basisplanning na maandag op een derde', pointAt(r.plannedCurve, '2026-09-07'), 100 / 3);
+  near('korte maandag: gepland bedrag na maandag = 40', r.cost?.planned, 40);
+  const noBase = { ...ctx, baseline: null };
+  near('korte maandag: zonder basisplanning gepland bedrag = 40', computeProgressCurve(noBase, costOptions(noBase)).cost?.planned, 40);
+}
+
+{
+  freshProject('Hamock');
+  const A = task('A werk', 2);
+  const H = task('H toezicht', 2);
+  const R = S().addResource({ name: 'Toezicht', type: 'LABOR', description: '', maxUnits: 2, costPerHour: 10 });
+  S().assignResource(A, R, 1);
+  S().assignResource(H, R, 1);
+  S().runCPM();
+  const base = ctxOf();
+  const ctx = { ...base, tasks: base.tasks.map(t => (t.id === H ? { ...t, isHammock: true } as Task : t)) };
+  const costs = computeTaskCosts(ctx, ctx.solveOptions.schedulingOptions);
+  near('hamock: kosten worden geboekt', costs.byTask.get(H)?.total, 160);
+  const r = computeProgressCurve(ctx, costOptions(ctx));
+  near('hamock: kosten tellen mee in het totaal', r.cost?.total, 320);
+  const only = { ...ctx, assignments: ctx.assignments.filter(a => a.taskId === H) };
+  eq('hamock: alleen hamockkosten geven geen melding', computeProgressCurve(only, costOptions(only)).costMissing, false);
+  eq('hamock: telt niet als werkdagentaak', computeProgressCurve(ctx).weightedTasks, 1);
+}
+
+{
+  freshProject('Mijlpaal');
+  setWorkWeek();
+  const M = S().addTask({ name: 'M oplevering', isMilestone: true });
+  const K = S().addResource({ name: 'Leges', type: 'COST', description: '', maxUnits: 1 });
+  S().assignResource(M, K, 1, undefined, 100);
+  S().runCPM();
+  const base = ctxOf();
+  const at = '2026-09-07T12:00';
+  const ctx = {
+    ...base, statusDate: at,
+    tasks: base.tasks.map(t => (t.id === M ? { ...t, time: { ...t.time, earlyStart: at, earlyFinish: at } } as Task : t)),
+  };
+  const r = computeProgressCurve(ctx, costOptions(ctx));
+  near('mijlpaal: op het moment zelf is het hele bedrag gepland', r.cost?.planned, 100);
+  near('mijlpaal: curve op die dag op 100 %', pointAt(r.earlyCurve, '2026-09-07'), 100);
 }
 
 finish('voortgangscurve naar kosten');

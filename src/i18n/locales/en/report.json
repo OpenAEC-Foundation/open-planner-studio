@@ -428,6 +428,7 @@
       "seriesEarly": "Early dates",
       "band": "Target band: early to late dates",
       "actualFootnote": "The actual curve is an estimate: per task, linear from the actual start to the current completion.",
+      "costActualFootnote": "The actual curve is an estimate: per task, completion grows evenly from the actual start to the current completion, and each completion earns the share of cost that the task's cost distribution gives it.",
       "costFootnote": "100% = the total cost ({{total}}).",
       "emptyChart": "No tasks with a duration: there is no curve to draw.",
       "noCostChart": "This project has no costs: there is no cost curve to draw.",

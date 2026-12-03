@@ -274,7 +274,6 @@ function buildProgressCurve(ctx: SolvedReportContext, o: TableReportOptions, t: 
     ? { weighting: 'cost', loadOptions: ctx.solveOptions.schedulingOptions }
     : { weighting: 'workDays' });
   const p = 'tableReports.progressCurve';
-  const amount = (n: number) => dd.num(Math.round(n));
   const notes = commonNotes(t, dd, ctx, stale, r.statusDateMissing);
   if (r.costMissing) notes.push(t(`${p}.noCostNote`));
   if (!r.hasBaseline) notes.push(t(`${p}.noBaselineNote`));
@@ -297,8 +296,8 @@ function buildProgressCurve(ctx: SolvedReportContext, o: TableReportOptions, t: 
       },
     ...(r.cost ? [{
       label: t(`${p}.kpiEarnedCost`),
-      value: amount(r.cost.actual),
-      detail: t(`${p}.kpiCostDetail`, { planned: amount(r.cost.planned) }),
+      value: dd.num(r.cost.actual),
+      detail: t(`${p}.kpiCostDetail`, { planned: dd.num(r.cost.planned) }),
       color: behind ? REPORT_COLORS.error : REPORT_COLORS.ok,
     }] : []),
     {
@@ -338,7 +337,7 @@ function buildProgressCurve(ctx: SolvedReportContext, o: TableReportOptions, t: 
       yTicks: [0, 25, 50, 75, 100].map(v => ({ pct: v, label: `${dd.num(v)}%` })),
       ariaLabel: t(`${p}.chartLabel`),
       footnote: r.cost
-        ? `${t(`${p}.actualFootnote`)} ${t(`${p}.costFootnote`, { total: amount(r.cost.total) })}`
+        ? `${t(`${p}.costActualFootnote`)} ${t(`${p}.costFootnote`, { total: dd.num(r.cost.total) })}`
         : t(`${p}.actualFootnote`),
     };
   }
@@ -371,7 +370,7 @@ function buildProgressCurve(ctx: SolvedReportContext, o: TableReportOptions, t: 
     notes,
     summary: [
       { label: t('tableReports.statusDate'), value: dd.date(r.statusDate) },
-      ...(r.cost ? [{ label: t(`${p}.totalCost`), value: amount(r.cost.total) }] : []),
+      ...(r.cost ? [{ label: t(`${p}.totalCost`), value: dd.num(r.cost.total) }] : []),
       { label: t('tableReports.progress.baselineFinish'), value: dd.date(r.baselineFinish) || '—' },
       { label: t('tableReports.progress.forecastFinish'), value: dd.date(r.forecastFinish) || '—' },
       { label: t('tableReports.progress.finishVariance'), value: r.finishVarianceDays === undefined ? '—' : dd.signed(r.finishVarianceDays), color: varianceColor },

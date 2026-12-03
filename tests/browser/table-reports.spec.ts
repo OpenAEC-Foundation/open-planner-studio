@@ -181,10 +181,16 @@ test('table reports: rapporttype kiezen rendert tabel, optie ververst live, PDF-
             const s = window.__OPS__!.store.getState();
             const rate = s.addResource({ name: 'Uurloon', type: 'LABOR', description: '', maxUnits: 1, costPerHour: 40 });
             for (const t of s.tasks) if (t.childIds.length === 0 && !t.isMilestone) s.assignResource(t.id, rate, 1);
+            const fee = s.addResource({ name: 'Leges', type: 'COST', description: '', maxUnits: 1 });
+            const leaf = s.tasks.find(t => t.childIds.length === 0 && !t.isMilestone)!;
+            s.assignResource(leaf.id, fee, 1, undefined, 0.49);
           });
           await expect(page.locator('[data-ops-report-kpi]')).toHaveCount(5);
           await expect(page.locator('[data-ops-report-chart] svg[role="img"]')).toBeVisible();
           await expect(report).toContainText(/(Weighted by cost|Gewogen naar kosten)/);
+          await expect(report).toContainText(/(the total cost|de totale kosten) \(\d[^)]*[.,]49\)/);
+          await expect(report).toContainText(/(cost distribution|kostenverdeling)/);
+          await expect(report).not.toContainText(/(linear from the actual start|lineair van de werkelijke start)/);
           await page.locator('#report-opt-progressCurveWeighting').click();
           await page.getByRole('option', { name: /^(Work days|Werkdagen)$/ }).click();
           await expect(page.locator('[data-ops-report-kpi]')).toHaveCount(4);

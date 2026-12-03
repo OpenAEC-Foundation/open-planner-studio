@@ -1,5 +1,6 @@
 import { clamp } from '@/utils/collections';
-import { MS_PER_DAY, dayOf } from '@/utils/dateUtils';
+import { MS_PER_DAY, dayOf, parseDate, parseInstant } from '@/utils/dateUtils';
+import { isDateOnly } from '@/engine/calendar/workdayRules';
 import type { Task } from '@/types/task';
 import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { signedWorkDaysBetween } from '@/engine/variance';
@@ -8,7 +9,7 @@ import {
   type ReportContext, activityTasks, durationDays, elapsedWorkFraction, makeEngineCache, progressState, referenceDay,
   round1, scheduleSlip, statusMoment, taskFinish, taskStart,
 } from './reportCommon';
-import { EVEN_COST_SHAPE, computeTaskCosts, costShareAt, type CostShape } from './taskCost';
+import { EVEN_COST_SHAPE, computeTaskCosts, costShareAt, type CostShape, type CostWorkMeasure } from './taskCost';
 
 export type ProgressCurveWeighting = 'workDays' | 'cost';
 
@@ -84,12 +85,39 @@ function isoOfDayNum(n: number): string {
   return dayOf(new Date(n * MS_PER_DAY).toISOString());
 }
 
-interface Window { start: string; finish: string; startAt: string; finishAt: string }
+interface Window { start: string; finish: string; startAt: string; finishAt: string; progress: 'scheduled' | 'actual' }
 
-interface Weighted { task: Task; weight: number; shape: CostShape; eng: CalendarEngine }
+interface Weighted {
+  task: Task;
+  weight: number;
+  work: CostShape;
+  span: CostShape;
+  measure?: CostWorkMeasure;
+  eng: CalendarEngine;
+}
 
-function earned(it: Weighted, scale: number, fraction: number): number {
-  return it.shape === EVEN_COST_SHAPE ? it.weight * scale * fraction : it.weight * costShareAt(it.shape, scale * fraction);
+function earned(it: Weighted, shape: CostShape, scale: number, fraction: number): number {
+  return shape === EVEN_COST_SHAPE ? it.weight * scale * fraction : it.weight * costShareAt(shape, scale * fraction);
+}
+
+function workFraction(it: Weighted, win: Window, day: string, moment?: Date): number {
+  if (!it.measure || !it.eng.isHourMode) return elapsedWorkFraction(it.eng, win.startAt, win.finishAt, day, moment);
+  const s = parseInstant(win.startAt);
+  const f = isDateOnly(win.finishAt) ? new Date(parseInstant(win.finishAt).getTime() + MS_PER_DAY) : parseInstant(win.finishAt);
+  const at = moment ?? new Date(parseDate(day).getTime() + MS_PER_DAY);
+  if (at >= f) return 1;
+  if (at <= s) return 0;
+  const between = (a: Date, b: Date) => (it.measure === 'minutes' ? it.eng.workMinutesBetween(a, b) : it.eng.measuredWorkdaysBetween(a, b));
+  const total = between(s, f);
+  return total > 0 ? Math.min(1, Math.max(0, between(s, at) / total)) : 1;
+}
+
+function shapeIn(it: Weighted, win: Window): CostShape {
+  return win.progress === 'scheduled' ? it.span : it.work;
+}
+
+function earnedIn(it: Weighted, win: Window, scale: number, day: string, moment?: Date): number {
+  return earned(it, shapeIn(it, win), scale, workFraction(it, win, day, moment));
 }
 
 function curveOver(
@@ -108,8 +136,8 @@ function curveOver(
     if (it.weight * scale <= 0) continue;
     const i0 = Math.max(0, Math.ceil((isoDayNumber(win.start) - first) / step));
     const iFull = Math.max(0, Math.ceil((isoDayNumber(win.finish) - first) / step));
-    for (let i = i0; i < Math.min(iFull, n); i++) sums[i] += earned(it, scale, elapsedWorkFraction(it.eng, win.startAt, win.finishAt, samples[i]));
-    if (iFull < n) full[iFull] += earned(it, scale, 1);
+    for (let i = i0; i < Math.min(iFull, n); i++) sums[i] += earnedIn(it, win, scale, samples[i]);
+    if (iFull < n) full[iFull] += earned(it, shapeIn(it, win), scale, 1);
   }
   let acc = 0;
   return sums.map((v, i) => {
@@ -122,18 +150,18 @@ function valueAt(items: readonly Weighted[], windowOf: (w: Weighted) => Window |
   let sum = 0;
   for (const it of items) {
     const win = windowOf(it);
-    if (win) sum += earned(it, 1, elapsedWorkFraction(it.eng, win.startAt, win.finishAt, day, moment));
+    if (win) sum += earnedIn(it, win, 1, day, moment);
   }
   return totalWeight > 0 ? (sum / totalWeight) * 100 : 0;
 }
 
-function win(start: string | undefined, finish: string | undefined): Window | undefined {
+function win(start: string | undefined, finish: string | undefined, progress: Window['progress'] = 'scheduled'): Window | undefined {
   if (!start || !finish) return undefined;
   const s = dayOf(start);
   const f = dayOf(finish);
   return f < s
-    ? { start: s, finish: s, startAt: start, finishAt: start }
-    : { start: s, finish: f, startAt: start, finishAt: finish };
+    ? { start: s, finish: s, startAt: start, finishAt: start, progress }
+    : { start: s, finish: f, startAt: start, finishAt: finish, progress };
 }
 
 function round2(n: number): number {
@@ -178,15 +206,17 @@ export function computeProgressCurve(ctx: ReportContext, options: ProgressCurveO
   let totalWeight = 0;
   let actualSum = 0;
   let hasProgress = false;
-  for (const t of leaves) {
-    if (t.time.completion > 0 || progressState(t) !== 'notStarted') hasProgress = true;
+  for (const t of leaves) if (t.time.completion > 0 || progressState(t) !== 'notStarted') hasProgress = true;
+  for (const t of costs ? ctx.tasks : leaves) {
     const cost = costs?.byTask.get(t.id);
     const weight = costs ? cost?.total ?? 0 : durationDays(ctx, t);
     if (!(weight > 0)) continue;
-    const item: Weighted = { task: t, weight, shape: cost?.shape ?? EVEN_COST_SHAPE, eng: engines.forTask(t) };
+    const item: Weighted = {
+      task: t, weight, work: cost?.work ?? EVEN_COST_SHAPE, span: cost?.span ?? EVEN_COST_SHAPE, measure: cost?.measure, eng: engines.forTask(t),
+    };
     items.push(item);
     totalWeight += weight;
-    actualSum += earned(item, 1, clamp(progressState(t) === 'complete' ? 1 : t.time.completion, 0, 1));
+    actualSum += earned(item, item.work, 1, clamp(progressState(t) === 'complete' ? 1 : t.time.completion, 0, 1));
   }
 
   const earlyWin = (w: Weighted) => win(taskStart(w.task), taskFinish(w.task));
@@ -207,7 +237,7 @@ export function computeProgressCurve(ctx: ReportContext, options: ProgressCurveO
     if (state === 'notStarted' && !(t.time.completion > 0)) return undefined;
     const start = t.time.actualStart || taskStart(t);
     const finish = state === 'complete' ? (t.time.actualFinish || taskFinish(t)) : (moment ? ctx.statusDate : ref);
-    return win(start, finish);
+    return win(start, finish, 'actual');
   };
   const actualScale = (w: Weighted) => (progressState(w.task) === 'complete' ? 1 : Math.min(1, Math.max(0, w.task.time.completion)));
 
