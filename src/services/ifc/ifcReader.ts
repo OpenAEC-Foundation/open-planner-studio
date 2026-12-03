@@ -1853,23 +1853,24 @@ function extractStructure(
         if (!tmpl || tmpl.type !== 'IFCSIMPLEPROPERTYTEMPLATE') continue;
         const name = stripQuotes(tmpl.args[2] || '');
         const templateType = (tmpl.args[4] || '').replace(/\./g, '').trim();
-        const templateId = compareTemplateIds ? `ifc-${e.id}-${tmpl.id}-${position}` : undefined;
+        const templateId = compareTemplateIds ? `ifc-${e.id}-${tmpl.id}-${position}` : '';
         if (setName === PSET.CustomFields && templateType === 'P_SINGLEVALUE') {
           const measure = stripQuotes(tmpl.args[5] || '').toLowerCase();
-          const id = templateId === undefined ? generateId('cfd') : `cfd-${templateId}`;
-          customFieldDefs.push({ id, name, type: MEASURE_TO_FIELD[measure] ?? 'text' });
+          customFieldDefs.push({
+            id: compareTemplateIds ? `cfd-${templateId}` : generateId('cfd'),
+            name, type: MEASURE_TO_FIELD[measure] ?? 'text',
+          });
         } else if (setName === PSET.ActivityCodes && templateType === 'P_ENUMERATEDVALUE') {
           const enumEntity = entityMap.get(parseRef(tmpl.args[7] || '') || '');
           const values = enumEntity && enumEntity.type === 'IFCPROPERTYENUMERATION'
             ? splitArgs((enumEntity.args[1] || '').replace(/^\(|\)$/g, ''))
                 .map(v => parseTypedValue(v))
                 .filter((v): v is string => typeof v === 'string')
-                .map((code, ordinal) => ({
-                  id: templateId === undefined ? generateId('acv') : `acv-${templateId}-${ordinal}`, code,
-                }))
+                .map(compareTemplateIds
+                  ? (code, ordinal) => ({ id: `acv-${templateId}-${ordinal}`, code })
+                  : code => ({ id: generateId('acv'), code }))
             : [];
-          const id = templateId === undefined ? generateId('act') : `act-${templateId}`;
-          activityCodeTypes.push({ id, name, values });
+          activityCodeTypes.push({ id: compareTemplateIds ? `act-${templateId}` : generateId('act'), name, values });
         }
       }
     }
