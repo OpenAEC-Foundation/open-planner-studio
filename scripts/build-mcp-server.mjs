@@ -3,6 +3,7 @@ import esbuild from 'esbuild';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { esbuildNodeDefines } from './lib/esbuild-node-defines.mjs';
 import { forbiddenInputs, headlessStubPlugin, metafileInputs } from './lib/headless-bundle.mjs';
 import { thirdPartyNotices } from './lib/third-party-notices.mjs';
 
@@ -58,14 +59,10 @@ const result = await esbuild.build({
   banner: {
     js: `#!/usr/bin/env node\n// ${MCP_SERVER_PACKAGE_NAME} ${appPkg.version} — ${appPkg.license}. Gebouwd met scripts/build-mcp-server.mjs; niet met de hand bewerken.`,
   },
-  define: {
-    'import.meta.env.DEV': 'false',
-    'import.meta.env.PROD': 'true',
-    'import.meta.env.MODE': '"production"',
+  define: esbuildNodeDefines('mcp-server', {
     'import.meta.env.BASE_URL': '"/"',
-    '__OPS_DEV_INSTANCE__': '"mcp-server"',
     '__APP_VERSION__': JSON.stringify(appPkg.version),
-  },
+  }),
 });
 
 const inputs = metafileInputs(result.metafile);

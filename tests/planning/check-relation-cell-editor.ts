@@ -15,6 +15,7 @@ const editor = read('src/components/task-grid/RelationCellEditor.tsx');
 const fullGrid = read('src/components/task-grid/FullTaskGrid.tsx');
 const styles = read('src/styles/globals.css');
 const dialog = read('src/components/dialogs/ExternalLinkDialog.tsx');
+const manualLinkForm = read('src/components/dialogs/externalLink/ManualLinkForm.tsx');
 const taskSlice = read('src/state/slices/taskSlice.ts');
 const registry = read('src/engine/taskGrid/taskColumnRegistry.ts');
 const resizeScroll = read('src/hooks/useWindowResizeScroll.ts');
@@ -65,10 +66,10 @@ ok('extern add/editdialoog ontvangt taskId plus optionele linkId en behoudt id v
     && /updateExternalLink\(taskId, linkId, link\)/.test(dialog)
     && /sameExternalLink/.test(taskSlice));
 ok('dialoog gebruikt dag- of datumtijdinput volgens uurmodus',
-  /type=\{hourMode \? 'datetime-local' : 'date'\}/.test(dialog));
+  /type=\{hourMode \? 'datetime-local' : 'date'\}/.test(manualLinkForm));
 ok('native datuminput houdt React-state bij via input en change',
-  /onInput=\{\(e\) => updateManualAnchor\(e\.currentTarget\.value\)\}/.test(dialog)
-    && /onChange=\{\(e\) => updateManualAnchor\(e\.currentTarget\.value\)\}/.test(dialog));
+  /onInput=\{\(e\) => onAnchorChange\(e\.currentTarget\.value\)\}/.test(manualLinkForm)
+    && /onChange=\{\(e\) => onAnchorChange\(e\.currentTarget\.value\)\}/.test(manualLinkForm));
 ok('handmatige bronzijdewisseling vereist een expliciet aangeraakt nieuw anker',
   /sideChanged/.test(dialog)
     && /manualAnchorTouched/.test(dialog)
