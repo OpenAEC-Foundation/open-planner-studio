@@ -11,7 +11,7 @@ import {
 } from '@/utils/settingsStore';
 import { layoutsNotSaved } from '@/components/viewControls/layoutsNotSaved';
 import { applySetting } from '@/components/settings/applySetting';
-import { ExportFormat } from '@/state/appStore';
+import { ExportFormat, type AppState } from '@/state/appStore';
 import { EXPORT_FORMATS } from '@/services/formatRegistry';
 import { ExportProfileHint } from '@/components/common/ExportProfileHint';
 import { addTaskNearSelection } from '@/state/taskInsertActions';
@@ -311,12 +311,18 @@ export function relationActionAvailability(
 }
 
 export function RelationDropdown() {
+  const documentId = useAppStore(s => s.activeDocumentId);
+  return <DocumentRelationDropdown key={documentId} documentId={documentId} />;
+}
+
+type RelationRefreshResult = Awaited<ReturnType<AppState['refreshAllExternalAnchors' | 'refreshExternalAnchorsFromChosenFiles']>>;
+
+function DocumentRelationDropdown({ documentId }: { documentId: string }) {
   const { t: tMenu } = useTranslation('menu');
   const { t: tTask } = useTranslation('task');
   const { t: tCommon } = useTranslation('common');
   const [open, { close, toggle }] = useDisclosure();
   const [externalTaskId, setExternalTaskId] = useState<string | null>(null);
-  const [refreshStatus, setRefreshStatus] = useState('');
   const selectedTaskIds = useAppStore(s => s.selectedTaskIds);
   const dependencyMode = useAppStore(s => s.ui.showDependencyMode);
   const ganttVisible = useAppStore(s => isGanttWorkspaceVisible(s.ui));
@@ -329,8 +335,40 @@ export function RelationDropdown() {
   const setUI = useAppStore(s => s.setUI);
   const refreshAllExternalAnchors = useAppStore(s => s.refreshAllExternalAnchors);
   const refreshFromChosenFiles = useAppStore(s => s.refreshExternalAnchorsFromChosenFiles);
-  const [unreadSources, setUnreadSources] = useState<{ projectIds: string[]; others: number }>({ projectIds: [], others: 0 });
-  const canChooseSources = unreadSources.projectIds.length > 0 && !isTauri() && !siteStorageAvailable();
+  const [refreshReport, setRefreshReport] = useState<{
+    result: RelationRefreshResult;
+    unreadProjectIds: string[];
+    otherUnread: number;
+  }>({ result: null, unreadProjectIds: [], otherUnread: 0 });
+  const refreshOrder = useRef({ sequence: 0, reported: 0, reportedBatch: 0, lastProjectRead: new Map<string, number>() });
+  const reportRefresh = (order: number, result: RelationRefreshResult) => {
+    if (!result || useAppStore.getState().activeDocumentId !== documentId) return;
+    const refresh = refreshOrder.current;
+    const replacesReport = order >= refresh.reported;
+    const batch = 'unread' in result && order >= refresh.reportedBatch ? result : null;
+    if (!replacesReport && !batch && result.readProjectIds.length === 0) return;
+    if (replacesReport) refresh.reported = order;
+    if (batch) refresh.reportedBatch = order;
+    const completed = ++refresh.sequence;
+    for (const id of result.readProjectIds) refresh.lastProjectRead.set(id, completed);
+    const batchUnread = batch?.unreadProjectIds.filter(id => (refresh.lastProjectRead.get(id) ?? 0) < order);
+    setRefreshReport(current => ({
+      result: replacesReport ? result : current.result,
+      unreadProjectIds: batchUnread ?? remainingUnreadSources(current.unreadProjectIds, result.readProjectIds),
+      otherUnread: batch ? batch.unread - batch.unreadProjectIds.length : current.otherUnread,
+    }));
+  };
+  const { result: lastResult, unreadProjectIds, otherUnread } = refreshReport;
+  const unreadCount = unreadProjectIds.length + otherUnread;
+  const unmatched = lastResult && 'unmatched' in lastResult ? lastResult.unmatched : 0;
+  const refreshStatus = lastResult && ('unread' in lastResult && lastResult.sources === 0 && lastResult.unread === 0
+    ? tTask('externalLinks.noSourcesToast')
+    : [
+        tTask('externalLinks.refreshedToast', { refreshed: lastResult.refreshed, missing: lastResult.missing }),
+        ...(unmatched > 0 ? [tTask('externalLinks.chosenUnmatched', { count: unmatched })] : []),
+        ...(unreadCount > 0 ? [tTask('externalLinks.unreadSources', { count: unreadCount })] : []),
+      ].join(' '));
+  const canChooseSources = unreadProjectIds.length > 0 && !isTauri() && !siteStorageAvailable();
   const availability = relationActionAvailability(
     selectedTaskIds.length, externalRelationCount, taskListInView, linkSelection.inView, linkSelection.chainOrderFixed,
   );
@@ -402,14 +440,8 @@ export function RelationDropdown() {
         : tMenu('ribbon.relationNoExternal'),
       onClick: () => {
         void (async () => {
-          const result = await refreshAllExternalAnchors(buildImportLabels(tCommon));
-          setRefreshStatus(result.sources === 0 && result.unread === 0
-            ? tTask('externalLinks.noSourcesToast')
-            : [
-                tTask('externalLinks.refreshedToast', { refreshed: result.refreshed, missing: result.missing }),
-                ...(result.unread > 0 ? [tTask('externalLinks.unreadSources', { count: result.unread })] : []),
-              ].join(' '));
-          setUnreadSources({ projectIds: result.unreadProjectIds, others: result.unread - result.unreadProjectIds.length });
+          const order = ++refreshOrder.current.sequence;
+          reportRefresh(order, await refreshAllExternalAnchors(buildImportLabels(tCommon)));
         })();
       },
     },
@@ -470,16 +502,8 @@ export function RelationDropdown() {
               data-ops-external-sources-choose
               onClick={() => {
                 void (async () => {
-                  const result = await refreshFromChosenFiles(buildImportLabels(tCommon));
-                  if (!result) return;
-                  const remaining = remainingUnreadSources(unreadSources.projectIds, result.readProjectIds);
-                  const stillUnread = remaining.length + unreadSources.others;
-                  setRefreshStatus([
-                    tTask('externalLinks.refreshedToast', { refreshed: result.refreshed, missing: result.missing }),
-                    ...(result.unmatched > 0 ? [tTask('externalLinks.chosenUnmatched', { count: result.unmatched })] : []),
-                    ...(stillUnread > 0 ? [tTask('externalLinks.unreadSources', { count: stillUnread })] : []),
-                  ].join(' '));
-                  setUnreadSources({ projectIds: remaining, others: unreadSources.others });
+                  const order = ++refreshOrder.current.sequence;
+                  reportRefresh(order, await refreshFromChosenFiles(buildImportLabels(tCommon)));
                 })();
               }}
             >
