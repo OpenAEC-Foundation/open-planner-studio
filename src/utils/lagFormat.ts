@@ -99,12 +99,30 @@ export function formatLagShort(seq: LagFields, hourSuffix: 'u' | 'h' = 'u', show
   return formatLagAmount(amount, hourSuffix, shown, elapsed);
 }
 
+function zeroSign(text: string): string | null {
+  const s = text.trim().replace(/\s+/g, '');
+  if (s === '') return '';
+  const m = s.match(/^([+-]?)(\d+(?:[.,]\d+)?)/);
+  if (!m || parseFlexibleDecimal(m[2]) !== 0) return null;
+  return m[1];
+}
+
+export function sameShownInput<T>(
+  input: string,
+  shown: string,
+  parse: (text: string) => T | null,
+  equal: (a: T, b: T) => boolean,
+): boolean {
+  if (input === shown) return true;
+  if (zeroSign(input) !== zeroSign(shown)) return false;
+  const a = parse(input);
+  const b = parse(shown);
+  return a !== null && b !== null && equal(a, b);
+}
+
 export function sameLagInput(a: string, b: string): boolean {
-  if (a === b) return true;
-  const x = parseLagInput(a);
-  const y = parseLagInput(b);
-  return x !== null && y !== null && (x.lagDays ?? 0) === (y.lagDays ?? 0) && x.lagUnit === y.lagUnit
-    && x.lagPercent === y.lagPercent && x.lagMinutes === y.lagMinutes;
+  return sameShownInput(a, b, parseLagInput, (x, y) => (x.lagDays ?? 0) === (y.lagDays ?? 0)
+    && x.lagUnit === y.lagUnit && x.lagPercent === y.lagPercent && x.lagMinutes === y.lagMinutes);
 }
 
 export const LAG_UNIT_SUFFIXES = 'ed|eu|eh|e%|d|u|h|%';

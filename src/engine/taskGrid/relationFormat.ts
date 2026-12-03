@@ -1,6 +1,6 @@
 import type { ExternalLink, ExternalSourceRef } from '@/types/task';
 import { hasOwn, isRecord, isFiniteNumber } from '@/utils/guards';
-import { formatLagAmount, type LagShownUnit } from '@/utils/lagFormat';
+import { formatLagAmount, sameShownInput, type LagShownUnit } from '@/utils/lagFormat';
 import { isStrictIsoDateTime } from '@/utils/dateUtils';
 
 export type ExternalDirection = ExternalLink['direction'];
@@ -204,10 +204,7 @@ export function parseExternalLagInput(input: string): ExternalLag | null {
 }
 
 export function sameExternalLagInput(a: string, b: string): boolean {
-  if (a === b) return true;
-  const x = parseExternalLagInput(a);
-  const y = parseExternalLagInput(b);
-  return x !== null && y !== null && JSON.stringify(x) === JSON.stringify(y);
+  return sameShownInput(a, b, parseExternalLagInput, (x, y) => x.lagDays === y.lagDays && x.lagMinutes === y.lagMinutes);
 }
 
 export function exclusiveExternalLag(lag: ExternalLagFields): ExternalLag {

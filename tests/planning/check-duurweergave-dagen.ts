@@ -4,9 +4,10 @@ import {
   type DurationTextFormat,
 } from '@/utils/taskDuration';
 import {
-  externalLagHoursPerDay, formatLagShort, lagCalendarHoursPerDay, parseLagInput,
+  externalLagHoursPerDay, formatLagShort, lagCalendarHoursPerDay, parseLagInput, sameLagInput,
 } from '@/utils/lagFormat';
-import { formatExternalLagShort } from '@/engine/taskGrid/relationFormat';
+import { formatExternalLagShort, sameExternalLagInput } from '@/engine/taskGrid/relationFormat';
+import { snapEnteredMinutes } from '@/engine/scheduler/splitEdit';
 import { buildTaskRelationIndex } from '@/engine/taskGrid/relationIndex';
 import { buildRelationCellItems } from '@/engine/taskGrid/relationCell';
 import { planRelationSet, type ParsedRelationToken } from '@/engine/taskGrid/relationPlan';
@@ -192,6 +193,58 @@ same('externe lag: Automatisch', formatExternalLagShort({ lagMinutes: 240 }, 'u'
   same('gezondheid: kalendertijd telt 24 uur per dag, ook op de voorgangerkalender', langeLags('predecessor', 5), [['werk', '+6d']]);
   same('gezondheid: een drempel gelijk aan de lag meldt niets', langeLags('predecessor', 6), []);
 }
+
+for (const [same_, label] of [[sameLagInput, 'lag'], [sameExternalLagInput, 'externe lag']] as const) {
+  same(`${label}: wissen of 0 zonder teken bij een getoonde -0d is een echte wijziging`, ['', '0', '0d', ' 0,0 d'].map(input => same_(input, '-0d')), [false, false, false, false]);
+  same(`${label}: wissen of 0 zonder teken bij een getoonde +0d is een echte wijziging`, ['', '0', '0d'].map(input => same_(input, '+0d')), [false, false, false]);
+  same(`${label}: dezelfde getekende nul blijft gelijk`, [same_('-0d', '-0d'), same_('-0', '-0d'), same_('-0,00d', '-0d'), same_('+0d', '+0d')], [true, true, true, true]);
+  same(`${label}: een andere getekende nul is een wijziging`, same_('+0d', '-0d'), false);
+  same(`${label}: geen lag en 0 zijn gelijk`, [same_('0', ''), same_('', '')], [true, true]);
+  same(`${label}: een gelijkwaardige spelling van een gewone lag blijft gelijk`, [same_('0.5', '+0.5d'), same_('+0,50d', '+0.5d')], [true, true]);
+}
+
+{
+  const voorKort = S().addTask({ name: 'Voorganger korte lag' });
+  const naKort = S().addTask({ name: 'Opvolger korte lag' });
+  const naVoorloop = S().addTask({ name: 'Opvolger korte voorloop' });
+  S().addSequence({ predecessorId: voorKort, successorId: naKort, type: 'FINISH_START', lagDays: 0, lagMinutes: 1 });
+  S().addSequence({ predecessorId: voorKort, successorId: naVoorloop, type: 'FINISH_START', lagDays: 0, lagMinutes: -1 });
+  const s = S();
+  const context: TaskColumnContext = {
+    projectId: s.project.id,
+    tasksById: new Map(s.tasks.map(t => [t.id, t] as const)),
+    relationIndex: buildTaskRelationIndex(s.tasks, s.sequences),
+    assignmentsByTaskId: new Map(),
+    resourcesById: new Map(),
+    baselinesById: new Map(),
+    scheduleStale: false,
+    durationDisplay: 'days',
+    lagHoursPerDay: () => 8,
+  };
+  for (const [owner, shown] of [[naKort, '+0d'], [naVoorloop, '-0d']] as const) {
+    const items = buildRelationCellItems({
+      ownerTaskId: owner, direction: 'predecessor', entries: context.relationIndex.predecessorsByTaskId.get(owner) ?? [], context,
+    });
+    const token = items[0].parsedToken as Extract<ParsedRelationToken, { kind: 'internal' }>;
+    same(`relatiecel: een lag van een minuut toont ${shown}`, token.shownLagText, shown);
+    const plan = (lagText: string) => planRelationSet({
+      tasks: s.tasks, sequences: s.sequences, ownerTaskId: owner, direction: 'predecessor', tokens: [{ ...token, lagText }],
+    });
+    for (const gewist of ['', '0', '0d']) {
+      const result = plan(gewist);
+      const update = result.ok ? result.value.sequenceUpdates[0]?.sequence : undefined;
+      same(`relatieplan: "${gewist}" bij een getoonde ${shown} wist de lag`, update && [update.lagDays, update.lagMinutes ?? 0], [0, 0]);
+    }
+    const gelijk = plan(shown);
+    same(`relatieplan: ${shown} opnieuw getypt houdt de lag van een minuut`, gelijk.ok && gelijk.value.changed, false);
+  }
+}
+
+same('splitinvoer: een positieve invoer rondt nooit af naar geen pauze', snapEnteredMinutes(28.8, 60), 60);
+same('splitinvoer: de getoonde 0,11 dag van een uur op 9 uur per dag wordt een uur', snapEnteredMinutes(0.11 * 540, 60), 60);
+same('splitinvoer: nul blijft nul', snapEnteredMinutes(0, 60), 0);
+same('splitinvoer: een gewone invoer rondt af op de dichtstbijzijnde stap', [snapEnteredMinutes(100, 60), snapEnteredMinutes(0.25 * 480, 60)], [120, 120]);
+same('splitinvoer: dagstappen', snapEnteredMinutes(100, 480), 480);
 
 same('splitlabel: Altijd dagen rekent werkminuten om naar dagen', shownSplitAmount({ workMinutes: 180, hoursPerDay: 8 }, 'days'), { hours: false, count: 0.38 });
 same('splitlabel: een pauze van 30 minuten is 0,06 dag, geen twee kwartierstappen', shownSplitAmount({ workMinutes: 30, hoursPerDay: 8 }, 'days'), { hours: false, count: 0.06 });

@@ -400,6 +400,32 @@ test('Paneel: na en pauze exact invoeren, verwijderen, en elke stap is één und
   await page.keyboard.press('Tab');
   expect(await splitGapsOf(page, taskId)).toEqual(exact);
   expect((await state(page)).undoDepth).toBe(unchanged);
+
+  const valid = () => after.evaluate(e => (e as HTMLInputElement).checkValidity());
+  await after.fill('0.25');
+  expect(await valid()).toBe(true);
+  await page.keyboard.press('Tab');
+  await expect.poll(() => splitGapsOf(page, taskId)).toEqual([{ afterMinutes: 120, gapMinutes: 30, source: 'user' }]);
+  await after.fill('0.12');
+  expect(await valid()).toBe(true);
+  await page.keyboard.press('Tab');
+  await expect.poll(() => splitGapsOf(page, taskId)).toEqual([{ afterMinutes: 60, gapMinutes: 30, source: 'user' }]);
+  await expect(after).toHaveValue('0.13');
+
+  await pause.fill('0.12');
+  await page.keyboard.press('Tab');
+  const oneHourBreak = [{ afterMinutes: 60, gapMinutes: 60, source: 'user' }];
+  await expect.poll(() => splitGapsOf(page, taskId)).toEqual(oneHourBreak);
+  await expect(pause).toHaveValue('0.13');
+  const beforeShortBreak = (await state(page)).undoDepth;
+  await pause.fill('0.06');
+  await page.keyboard.press('Tab');
+  await expect(pause).toHaveValue('0.13');
+  expect(await splitGapsOf(page, taskId)).toEqual(oneHourBreak);
+  expect((await state(page)).undoDepth).toBe(beforeShortBreak);
+  await pause.fill('0');
+  await page.keyboard.press('Tab');
+  await expect.poll(() => splitGapsOf(page, taskId)).toBeNull();
 });
 
 test('Paneel: Onderbreking toevoegen splitst halverwege met één werkdag pauze', async ({ page, ops: _ops }) => {
