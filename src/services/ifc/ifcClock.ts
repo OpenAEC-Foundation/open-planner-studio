@@ -103,10 +103,12 @@ export function invalidBoundedIfcClock(cal: WorkCalendar): BoundClock | undefine
 
 const ruleWeekdays = (rule: BoundedWorkingTime) => rule.weekdays ? [...new Set(rule.weekdays)].sort((a, b) => a - b) : null;
 const ruleIdentity = (rule: BoundedWorkingTime) => [rule.name, rule.recurrence, ruleWeekdays(rule)];
-const ruleSchedule = (rule: BoundedWorkingTime) => [
-  rule.startDate, rule.endDate, rule.recurrence, ruleWeekdays(rule),
+const ruleTiming = (rule: BoundedWorkingTime) => [
+  rule.startDate, rule.endDate, rule.recurrence,
   bands(rule.bands)?.sort(([aStart, aEnd], [bStart, bEnd]) => aStart - bStart || aEnd - bEnd) ?? null,
 ];
+const ruleSchedule = (rule: BoundedWorkingTime) => [...ruleTiming(rule), ruleWeekdays(rule)];
+const ruleWithoutWeekdays = (rule: BoundedWorkingTime) => [rule.name, ...ruleTiming(rule)];
 
 function groupRules(rules: readonly BoundedWorkingTime[], pending: ReadonlySet<number>, key: (rule: BoundedWorkingTime) => unknown) {
   const groups = new Map<string, number[]>();
@@ -131,7 +133,7 @@ export function reconcileBoundedIfcClocks(cal: WorkCalendar, next: readonly Boun
   const destinations = new Map<number, number>();
   const matchKeys = [
     ruleLayout, boundedRuleScope, ruleSchedule,
-    (rule: BoundedWorkingTime) => [...ruleIdentity(rule), bands(rule.bands)], ruleIdentity,
+    (rule: BoundedWorkingTime) => [...ruleIdentity(rule), bands(rule.bands)], ruleIdentity, ruleWithoutWeekdays,
   ];
   for (const key of matchKeys) {
     const older = groupRules(previous, pendingPrevious, key);
@@ -140,7 +142,8 @@ export function reconcileBoundedIfcClocks(cal: WorkCalendar, next: readonly Boun
       const to = newer.get(label);
       if (!to) continue;
       if (from.length !== 1 || to.length !== 1) {
-        if ((key === ruleLayout || key === ruleSchedule || key === ruleIdentity) && from.some(index => owners.has(index))) return null;
+        const mustBeUnique = key === ruleLayout || key === ruleSchedule || key === ruleIdentity || key === ruleWithoutWeekdays;
+        if (mustBeUnique && from.some(index => owners.has(index))) return null;
         continue;
       }
       destinations.set(from[0], to[0]);

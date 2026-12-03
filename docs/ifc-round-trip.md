@@ -358,7 +358,7 @@ eerste werkdag, en zette de reader die op elke werkdag. Zo staat het nu in het b
   attributen, en oudere versies lezen `WorkingTimes` dan toch niet (zie "Oudere OPS-versies", alinea
   Schemageldigheid). Naast het label, de datums, het weekpatroon en de ongedateerde weekgroepen vereist de lezer
   de toenmalige markering `LegacyWorkTimeIds` in `OPS_Calendar`, die naar die eerste regel wijst. Zonder die
-  markering blijven datumgebonden werktijden behouden, ook wanneer ze dezelfde naam of weekindeling hebben.
+  markering blijven datumgebonden werktijden behouden, ook bij ongemarkeerde terugvalweken uit toenmalige builds.
 - **De scalar staat altijd in `OPS_Calendar`.** Bij meer groepen schrijft de writer `WorkStartHour` en
   `WorkEndHour` altijd. Zonder die eigenschappen zou een oudere reader ze afleiden uit de eerste
   `IfcWorkTime`, en deze reader uit de eerste werkdag met blokken.
@@ -388,7 +388,7 @@ eerste werkdag, en zette de reader die op elke werkdag. Zo staat het nu in het b
 - **De reader** (`buildCalendarFromEntity`). `workDays` en `workTime` beschrijven de weekpatronen
   zonder datums. Bij meerdere patronen krijgt elke weekdag de vereniging van de tijdvakken.
   De scalaire werkdag komt uit de eerste werkdag met blokken (zondag eerst, `firstBlockedDay`).
-  De historische OPS-terugvalweek van 1900 wordt aan haar eigen naam en datum herkend.
+  Voor de historische OPS-terugvalweek van 1900 geldt de herkenning met `LegacyWorkTimeIds` hierboven.
 - **Datumgebonden werktijden.** `boundedWorkingTimes` bewaart de naam, grenzen en tijdvakken
   van een `IfcWorkTime` met StartDate of FinishDate. De grenzen tellen mee en een ontbrekende
   grens blijft open. De rekenmotor verenigt de actieve tijdvakken en de basisweek per datum.
@@ -403,6 +403,8 @@ eerste werkdag, en zette de reader die op elke werkdag. Zo staat het nu in het b
   vervangende werktijden past, blijft de projectkalender staan en toont de bibliotheek een afwijking.
   Bij een MCP-bewerking houden herkenbare datumregels hun oorspronkelijke bronklokken voor ongewijzigde
   tijdvakken. Een hernoemde regel houdt haar bronklokken als het rooster haar eenduidig identificeert.
+  Bij weekdagen toevoegen of verwijderen koppelt MCP de bronklokken opnieuw als de naam, datumgrenzen,
+  herhaling en tijdvakken samen één regel identificeren.
   Verwijderde regels geven hun koppelingen vrij. Een onzekere koppeling weigert de wijziging.
   De bestaande verliescontrole van IFCX weigert deze gegevens.
   Een rekenstap die door de begrenzing te weinig werktijd vindt, geeft een rekenfout

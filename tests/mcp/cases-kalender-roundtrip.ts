@@ -252,7 +252,7 @@ test('MCP-datumbewerking bewaart IFC-bronklokken in opslag en crashherstel', asy
   assertEq(offsets(reopened), [first], 'de geschrapte regel laat geen klokbinding achter');
 });
 
-test('MCP bewaart IFC-bronklokken bij herordening van werkdagen en werkblokken', async () => {
+test('MCP bewaart IFC-bronklokken bij een herkenbare wijziging van de weekdagen of ploegen', async () => {
   reset();
   const shift = {
     name: 'Oorspronkelijke ploeg', startDate: '2026-06-01', endDate: '2026-06-30',
@@ -280,6 +280,9 @@ test('MCP bewaart IFC-bronklokken bij herordening van werkdagen en werkblokken',
     ['hernoemen en beide', { name: renamed, weekdays: reversedWeekdays, bands: reversedBands }],
     ['verlengen en weekdagen', { endDate: extended, weekdays: reversedWeekdays }],
     ['verlengen en beide', { endDate: extended, weekdays: reversedWeekdays, bands: reversedBands }],
+    ['vrijdag toevoegen', { weekdays: [5, 6, 1] }],
+    ['maandag verwijderen', { weekdays: [6] }],
+    ['vrijdag toevoegen en werkblokken herordenen', { weekdays: [5, 6, 1], bands: reversedBands }],
   ] as const) {
     S().applyLoadedProject(readIFC(source), { filePath: null, recompute: false });
     const calendar = S().calendars.find(candidate => candidate.name === name);
@@ -289,9 +292,21 @@ test('MCP bewaart IFC-bronklokken bij herordening van werkdagen en werkblokken',
     const result = await dispatch('planner_update_calendar', { calendars: [{ id: calendar!.id, boundedWorkingTimes: [edited] }] });
     assertEq(rejections(result), [], label + ': MCP accepteert de bewerkte regel');
     const saved = readIFC(writeIFC(buildWriteIFCInput(S(), 'planOnly'))).resourceCalendars?.find(candidate => candidate.name === name);
-    assertEq(saved?.boundedWorkingTimes, [{ ...edited, weekdays: shift.weekdays }], label + ': heropenen bewaart de bewerkte regel');
+    assertEq(saved?.boundedWorkingTimes, [{ ...edited, weekdays: [...edited.weekdays].sort((a, b) => a - b) }],
+      label + ': heropenen bewaart de bewerkte regel');
     assertEq(clocks(saved), expected, label + ': elke band houdt haar eigen bronzone');
   }
+
+  S().applyLoadedProject(readIFC(source), { filePath: null, recompute: false });
+  const original = S().calendars.find(candidate => candidate.name === name)!;
+  const ambiguous = await dispatch('planner_update_calendar', { calendars: [{
+    id: original.id,
+    boundedWorkingTimes: [{ ...shift, weekdays: [1, 4, 6] }, { ...shift, weekdays: [1, 5, 6] }],
+  }] });
+  const rejected = rejections(ambiguous);
+  assertEq(rejected.length, 1, 'twee kandidaten voor dezelfde bewerkte ploeg worden geweigerd');
+  assert(rejected[0]?.reason.includes('preserved IFC clocks'), 'de weigering noemt de onzekere bronklokken');
+  assertEq(calById(original.id), original, 'de weigering bewaart de kalender en haar oorspronkelijke bronklokken');
 });
 
 test('pauzeduur alleen: de legacy-pauze wordt expliciet (12:00) en de netto uren volgen, zoals de dialoog', async () => {
