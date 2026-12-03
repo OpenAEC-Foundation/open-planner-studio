@@ -36,6 +36,8 @@ function boundedRuleScope(rule: BoundedWorkingTime) {
   return [rule.name, rule.startDate, rule.endDate, rule.recurrence, rule.weekdays];
 }
 
+const ruleLayout = (rule: BoundedWorkingTime) => [...boundedRuleScope(rule), bands(rule.bands)];
+
 function calendarBaseBandLayout(cal: WorkCalendar) {
   return [
     cal.workDays,
@@ -47,8 +49,7 @@ function calendarBaseBandLayout(cal: WorkCalendar) {
 export function ifcCalendarBandLayout(cal: WorkCalendar): string {
   return JSON.stringify([
     ...calendarBaseBandLayout(cal),
-    ...(cal.boundedWorkingTimes ? [cal.boundedWorkingTimes.map(rule =>
-      [...boundedRuleScope(rule), bands(rule.bands)])] : []),
+    ...(cal.boundedWorkingTimes ? [cal.boundedWorkingTimes.map(ruleLayout)] : []),
   ]);
 }
 
@@ -98,4 +99,64 @@ export function invalidBoundedIfcClock(cal: WorkCalendar): BoundClock | undefine
     seen.add(period.binding);
   }
   return undefined;
+}
+
+const ruleIdentity = (rule: BoundedWorkingTime) => [rule.name, rule.recurrence, rule.weekdays];
+
+function groupRules(rules: readonly BoundedWorkingTime[], pending: ReadonlySet<number>, key: (rule: BoundedWorkingTime) => unknown) {
+  const groups = new Map<string, number[]>();
+  for (const index of pending) {
+    const label = JSON.stringify(key(rules[index]));
+    const group = groups.get(label);
+    if (group) group.push(index);
+    else groups.set(label, [index]);
+  }
+  return groups;
+}
+
+export function reconcileBoundedIfcClocks(cal: WorkCalendar, next: readonly BoundedWorkingTime[]): BoundClock[] | null | undefined {
+  const previous = cal.boundedWorkingTimes ?? [];
+  const periods = cal.ifcTimePeriods ?? [];
+  const bounded = periods.filter(period => period.binding.startsWith('bounded:'));
+  if (!bounded.length || JSON.stringify(previous.map(ruleLayout)) === JSON.stringify(next.map(ruleLayout))) return undefined;
+
+  const pendingPrevious = new Set(previous.map((_, index) => index));
+  const pendingNext = new Set(next.map((_, index) => index));
+  const owners = new Set(bounded.map(period => Number(period.binding.split(':')[1])));
+  const destinations = new Map<number, number>();
+  for (const key of [ruleLayout, boundedRuleScope, (rule: BoundedWorkingTime) => [...ruleIdentity(rule), bands(rule.bands)], ruleIdentity]) {
+    const older = groupRules(previous, pendingPrevious, key);
+    const newer = groupRules(next, pendingNext, key);
+    for (const [label, from] of older) {
+      const to = newer.get(label);
+      if (!to) continue;
+      if (from.length !== 1 || to.length !== 1) {
+        if ((key === ruleLayout || key === ruleIdentity) && from.some(index => owners.has(index))) return null;
+        continue;
+      }
+      destinations.set(from[0], to[0]);
+      pendingPrevious.delete(from[0]);
+      pendingNext.delete(to[0]);
+    }
+  }
+
+  const saved = savedCalendarBandLayout(cal);
+  const oldRules: readonly unknown[] = Array.isArray(saved[3]) ? saved[3] : [];
+  const rebound: BoundClock[] = periods.filter(period => !period.binding.startsWith('bounded:'));
+  const used = new Set<string>();
+  for (const period of bounded) {
+    const [, from] = period.binding.split(':');
+    const destination = destinations.get(Number(from));
+    if (destination === undefined) continue;
+    const matches = (band: { start: number; end: number }) => band.start === period.start && band.end === period.end;
+    const matchingBands = (next[destination].bands ?? []).flatMap((band, index) => matches(band) ? [index] : []);
+    if (!matchingBands.length) continue;
+    const binding = `bounded:${destination}:${matchingBands[0]}`;
+    if (matchingBands.length !== 1 || used.has(binding) || !matchesBoundedClock(cal, period, oldRules)) return null;
+    used.add(binding);
+    rebound.push({ ...period, binding });
+  }
+
+  const layout = JSON.stringify([...saved.slice(0, 3), next.map(ruleLayout)]);
+  return rebound.map(({ layout: _layout, ...period }, index) => index === 0 ? { ...period, layout } : period);
 }

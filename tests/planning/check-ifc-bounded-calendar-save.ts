@@ -336,6 +336,10 @@ try {
   const fridayStartFinishTask: Task = {
     ...fridayTask, time: createDefaultTaskTime(fridayStart, 2, 'hours', calendar),
   };
+  const fridayMilestone: Task = {
+    ...fridayTask, name: 'Startmijlpaal op vrijdag', isMilestone: true, milestoneKind: 'START',
+    time: createDefaultTaskTime(fridayStart, 0, 'hours', calendar),
+  };
   const elapsedFridayTask = (hours: number): Task => ({
     ...fridayTask,
     time: { ...createDefaultTaskTime(fridayStart, hours, 'hours', calendar), durationType: 'ELAPSEDTIME' },
@@ -390,6 +394,10 @@ try {
       dates: [saturdayStart, lateStart] as const, lateDates: [lateStart, saturdayFinish] as const,
       predecessorStart: '2026-06-12T14:59', predecessorFinish: '2026-06-12T16:59', recheckAtPredecessorLateStart: true,
     })),
+    { name: 'eind-start met nul werklag vanaf een startmijlpaal',
+      tasks: [fridayMilestone, saturdayTask, mondayTask], sequences: [link(fridayMilestone, 'FINISH_START')],
+      dates: [saturdayStart, lateStart], lateDates: [lateStart, saturdayFinish],
+      predecessorStart: '2026-06-12T16:59', predecessorFinish: '2026-06-12T16:59', recheckAtPredecessorLateStart: true },
     { name: 'eind-eind op zaterdag houdt de finish en nul speling van de voorganger in kalendertijd',
       tasks: [fridayToSaturday, saturdayTask, mondayTask], sequences: [link(fridayToSaturday, 'FINISH_FINISH')],
       dates: [lateStart, saturdayFinish], predecessorStart: fridayStart, predecessorFinish: saturdayFinish, predecessorFloat: 0 },
@@ -429,11 +437,12 @@ try {
           const time = after.tasks.find(current => current.id === target.id)?.time;
           assert.deepEqual([time?.earlyStart, time?.earlyFinish], dates);
           if (lateDates) assert.deepEqual([time?.lateStart, time?.lateFinish], lateDates);
-          const predecessor = after.tasks.find(current => current.name === fridayTask.name);
+          const predecessor = after.tasks.find(current => current.id === after.sequences[0]?.predecessorId);
           if (recheckAtPredecessorLateStart) {
             assert(predecessor?.time.lateStart && lateDates);
             const { lateStart, lateFinish } = predecessor.time;
-            after.updateTask(predecessor.id, { constraint: { type: 'SNET', date: lateStart } });
+            const type = predecessor.isMilestone ? 'MSO' : 'SNET';
+            after.updateTask(predecessor.id, { constraint: { type, date: lateStart } });
             store.getState().runCPM();
             const rerun = store.getState();
             assert.equal(rerun.cpmResult?.error, undefined, `${lateStart}–${lateFinish} moet voorwaarts haalbaar zijn`);
@@ -527,6 +536,61 @@ try {
       assert.deepEqual(reopened.getState().calendar.workDays, [1, 2, 3, 4], 'Opslaan als bewaart de gewijzigde basisweek');
       assert.deepEqual(offsetClocks(reopened.getState().calendar), expectedClocks, 'Opslaan als bewaart de zaterdagklokken');
       assert.equal(reopened.getState().tasks[0].name, 'Bewerking na het uitschakelen van vrijdag', 'Opslaan als bewaart het latere werk');
+    } finally { ipc.dispose(); await clearRecovery(); }
+  }
+
+  const { createAppStoreContext } = await loadStore();
+  const { createMcpContext } = await import('@/services/mcp/context');
+  const { createMcpTransactions } = await import('@/state/runtime/createMcpTransactions');
+  const { registerToolModules } = await import('@/services/mcp/toolRegistry');
+  const { handleMcpMessage } = await import('@/services/mcp/dispatcher');
+  const { calendarResourceTools } = await import('@/services/mcp/tools/calendarResourceTools');
+  registerToolModules([calendarResourceTools]);
+
+  const datedOnly = writeIFC({
+    project, calendar, resourceCalendars: [lastSaturday],
+    tasks: [{ ...task, time: createDefaultTaskTime('2026-06-15T08:00', 2, 'hours', calendar), constraint: undefined }],
+    sequences: [], resources: [], assignments: [],
+  });
+  for (const flag of [false, true]) {
+    const flags = { ifcForeignContent: flag };
+    const { store } = await openInStore(new TextEncoder().encode(datedOnly), 'enige-werkzaterdag.ifc', flags);
+    const imported = store.getState().calendars.find(candidate => candidate.name === lastSaturday.name);
+    assert(imported);
+    assert.deepEqual(imported.workDays, []);
+    assert.equal(imported.boundedWorkingTimes?.length, 1);
+    store.getState().runCPM();
+    assert.equal(store.getState().cpmResult?.errorInfo, undefined);
+
+    const app = { ...createAppStoreContext(), store };
+    const context = createMcpContext(app, createMcpTransactions(app), { ensureBackup: async () => null, markDuplicateBorn: () => {} });
+    const response = await handleMcpMessage(JSON.stringify({
+      jsonrpc: '2.0', id: 1, method: 'tools/call', params: {
+        name: 'planner_update_calendar', arguments: { calendars: [{ id: imported.id, boundedWorkingTimes: [] }] },
+      },
+    }), context);
+    const result = JSON.parse(response).result?.structuredContent;
+    assert.equal(result?.ok, true, response);
+    assert.deepEqual(result?.itemRejections ?? [], [], response);
+    store.getState().setProjectCalendar(imported.id);
+    assert.equal(store.getState().calendar.id, imported.id);
+    assert.equal(store.getState().calendar.boundedWorkingTimes, undefined);
+    assert.deepEqual(store.getState().calendar.workDays, []);
+    store.getState().runCPM();
+    assert.equal(store.getState().cpmResult?.errorInfo?.code, 'noWorkingDays');
+
+    const ipc = installNodeFileIpc({ appDataDir: dir });
+    try {
+      const target = join(dir, `lege-werkweek-${flag}.ifc`);
+      const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: (...args: unknown[]) => Promise<unknown> } }).__TAURI_INTERNALS__;
+      const invoke = internals.invoke;
+      internals.invoke = async (...args) => args[0] === 'plugin:dialog|save' ? target : invoke(...args);
+      await store.getState().saveFileAs();
+      const { store: reopened } = await openInStore(readFileSync(target), 'lege-werkweek.ifc', flags);
+      assert.deepEqual(reopened.getState().calendar.workDays, [], 'IFC heropent de via MCP geleegde werkweek');
+      assert.equal(reopened.getState().calendar.boundedWorkingTimes, undefined);
+      reopened.getState().runCPM();
+      assert.equal(reopened.getState().cpmResult?.errorInfo?.code, 'noWorkingDays', 'F5 meldt na heropenen nog steeds ontbrekende werktijd');
     } finally { ipc.dispose(); await clearRecovery(); }
   }
 } finally {

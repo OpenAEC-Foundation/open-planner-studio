@@ -1018,7 +1018,7 @@ function writeCalendar(
       const label = `Standard work week (${group.days.map((d) => ISO_DAY_LABEL[d] ?? String(d)).join(', ')})`;
       workTimeIds.push(writeWeek(group.days, group.bands, label));
     }
-  } else if (cal.workDays.length > 0 || bounded.length === 0) {
+  } else if (cal.workDays.length > 0) {
     const dayNums = cal.workDays.join(',');
     let timePeriodRefs: string;
     if (workTime) {
@@ -1043,7 +1043,7 @@ function writeCalendar(
         || (s != null && e != null && canonicalizeBands({ 1: [{ start: s, end: e }] }).deviates);
     }
     const recurrenceId = addLine(ctx, '_recurrence',
-      `IFCRECURRENCEPATTERN(.WEEKLY.,$,${dayNums ? `(${dayNums})` : '$'},$,$,$,$,${timePeriodRefs ? `(${timePeriodRefs})` : '$'})`);
+      `IFCRECURRENCEPATTERN(.WEEKLY.,$,(${dayNums}),$,$,$,$,${timePeriodRefs ? `(${timePeriodRefs})` : '$'})`);
     workTimeIds.push(addLine(ctx, '_worktime', `IFCWORKTIME('Standard work week',.PREDICTED.,$,#${recurrenceId},$,$)`));
   }
 
@@ -1082,9 +1082,10 @@ function writeCalendar(
 
   const allExceptionRefs = [...holidayRefs, ...workingExceptionRefs];
   const exceptStr = allExceptionRefs.length > 0 ? `(${allExceptionRefs.join(',')})` : '$';
+  const workingTimesArg = workTimeIds.length > 0 ? `(${workTimeIds.map((id) => `#${id}`).join(',')})` : '$';
   const calStepId = addLine(ctx, key, `IFCWORKCALENDAR(${writeSlots(IFC_CALENDAR_SLOTS, {
     calendar: cal, ownerHistId, guidArg: ifcStr(objectGuid(ctx, 'cal', cal.id)),
-    workingTimesArg: `(${workTimeIds.map((i) => `#${i}`).join(',')})`, exceptionTimesArg: exceptStr,
+    workingTimesArg, exceptionTimesArg: exceptStr,
   })})`);
   return {
     calStepId,
@@ -1118,7 +1119,8 @@ function writeCalendarGenerationMeta(
     calStepId, workingExceptionStepIds, readerScalarHours, materializedScalarBands, perDayWeek,
     readerHourCalendarHoursPerDay, scalarPeriodReadsAsHour,
   } = written;
-  const markScalar = materializedScalarBands || scalarPeriodReadsAsHour;
+  const markScalar = materializedScalarBands || scalarPeriodReadsAsHour
+    || (cal.workDays.length === 0 && !cal.boundedWorkingTimes?.length);
   const literalTimes = ctx.literalCalendarIds?.has(cal.id) === true;
   const gen = cal.generation;
   const derivedHoursPerDay = cal.workTime

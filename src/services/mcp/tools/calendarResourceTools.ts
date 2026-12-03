@@ -22,6 +22,7 @@ import { HOLIDAY_COUNTRIES, HOLIDAY_SETS } from '@/engine/calendar/holidays';
 import { computeMoveDelta } from '@/engine/moveProject';
 import { diffDays, formatDate } from '@/utils/dateUtils';
 import { hoursPerDayForBlocks, workDaysFromBands, workDaysSetPatch } from '@/services/subdayIo';
+import { reconcileBoundedIfcClocks } from '@/services/ifc/ifcClock';
 import { effHoursPerDay } from '@/utils/taskDuration';
 import type { GeneratorCountry, HolidayGenParams } from '@/engine/calendar/generateCalendarHolidays';
 import { isHourModeCalendar, type BoundedWorkingTime, type CalendarGeneration, type Holiday, type WorkCalendar, type WorkingException, type WorkTimeBands } from '@/types/calendar';
@@ -715,6 +716,13 @@ function updateCalendarCore(ctx: McpContext, items: CalendarItem[]): MutationOut
         continue;
       }
 
+      const before = ctx.app.store.getState();
+      const original = before.calendars.find(calendar => calendar.id === plan.targetId) ?? before.calendar;
+      const clocks = item.boundedWorkingTimes === undefined ? undefined : reconcileBoundedIfcClocks(original, item.boundedWorkingTimes);
+      if (clocks === null) {
+        rejections.push({ id: item.id, reason: 'cannot match preserved IFC clocks to the changed dated working times unambiguously' });
+        continue;
+      }
       let promoted = false;
       if (plan.needsPromotion) {
         ctx.app.store.getState().ensureProjectCalendarInLibrary();
@@ -726,6 +734,7 @@ function updateCalendarCore(ctx: McpContext, items: CalendarItem[]): MutationOut
       }
       const beforeMode = calendarMode(existing);
       const updates = calendarFieldPatch(item, existing) as Partial<WorkCalendar>;
+      if (clocks) updates.ifcTimePeriods = clocks.length ? clocks : undefined;
       let becameLiteral = false;
       const dropKeys: ('generation' | 'workTime' | 'shift' | 'workingExceptions' | 'boundedWorkingTimes')[] = [];
       let dropGeneration = false;

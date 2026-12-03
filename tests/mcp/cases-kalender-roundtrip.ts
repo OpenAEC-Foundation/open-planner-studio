@@ -14,6 +14,7 @@ import type { WorkCalendar } from '@/types/calendar';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
+import { serializeRecoverySnapshot } from '@/services/recovery/recoverySnapshotInput';
 
 const store = useAppStore;
 const S = () => store.getState();
@@ -31,6 +32,15 @@ async function call(name: string, args: unknown): Promise<McpToolResult> {
   const def = [...calendarResourceTools, ...readTools, ...batchTools].find((t) => t.name === name);
   if (!def) throw new Error(`tool ontbreekt: ${name}`);
   return await def.handler(args, ctx());
+}
+
+async function dispatch(name: string, args: unknown): Promise<McpToolResult> {
+  const raw = await handleMcpMessage(JSON.stringify({
+    jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args },
+  }), ctx());
+  const msg = JSON.parse(raw);
+  assert(msg.result?.structuredContent, `verwacht MCP-resultaat voor ${name}: ${raw.slice(0, 400)}`);
+  return msg.result.structuredContent;
 }
 
 function okData(res: McpToolResult): any {
@@ -149,14 +159,6 @@ test('datumgebonden IFC-werkzaterdag letterlijk overzetten via de MCP-dispatcher
   const imported = S().calendars.find(calendar => calendar.name === 'Kalender uit IFC');
   assertEq(imported?.boundedWorkingTimes, [saturday], 'testvoorwaarde: de werkzaterdag komt uit een IFC-bestand');
 
-  const dispatch = async (name: string, args: unknown): Promise<McpToolResult> => {
-    const raw = await handleMcpMessage(JSON.stringify({
-      jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args },
-    }), ctx());
-    const msg = JSON.parse(raw);
-    assert(msg.result?.structuredContent, `verwacht MCP-resultaat voor ${name}: ${raw.slice(0, 400)}`);
-    return msg.result.structuredContent;
-  };
   const sources = okData(await dispatch('planner_get_calendars', {})).calendars as WorkCalendar[];
   const source = sources.find(calendar => calendar.id === imported?.id);
   assert(source, 'de gelezen kalender zit in het MCP-antwoord');
@@ -176,6 +178,64 @@ test('datumgebonden IFC-werkzaterdag letterlijk overzetten via de MCP-dispatcher
   const cleared = await dispatch('planner_update_calendar', { calendars: [{ id: row.id, boundedWorkingTimes: [] }] });
   assertEq(rejections(cleared), [], 'een lege lijst wist de regels');
   assertEq(calById(row.id).boundedWorkingTimes, undefined, 'de kalender heeft geen datumgebonden regels meer');
+});
+
+test('MCP-datumbewerking bewaart IFC-bronklokken in opslag en crashherstel', async () => {
+  reset();
+  const saturday = {
+    name: 'Werkzaterdag', startDate: '2026-06-13', endDate: '2026-06-13',
+    recurrence: 'WEEKLY' as const, weekdays: [6], bands: [{ start: 480, end: 720 }],
+  };
+  const later = { ...saturday, startDate: '2026-07-11', endDate: '2026-07-11' };
+  const name = 'Bronkalender met tijdzones';
+  S().addCalendar({
+    name, description: '', workDays: [], workStartHour: 8, workEndHour: 12, hoursPerDay: 4,
+    holidays: [], boundedWorkingTimes: [saturday, later],
+  });
+  S().addTask({ name: 'Taak op de projectkalender' });
+  let period = 0;
+  const source = writeIFC(buildWriteIFCInput(S(), 'planOnly')).replace(
+    /IFCTIMEPERIOD\('08:00:00','12:00:00'\)/g,
+    () => {
+      const offset = ++period === 1 ? '+02:00' : '+03:00';
+      return `IFCTIMEPERIOD('08:00:00${offset}','12:00:00${offset}')`;
+    },
+  );
+  assertEq(period, 2, 'testvoorwaarde: beide bronklokken zijn aanwezig');
+  S().applyLoadedProject(readIFC(source), { filePath: null, recompute: false });
+  const calendar = S().calendars.find(candidate => candidate.name === name);
+  assert(calendar, 'de bronkalender is werkelijk ingelezen');
+  const targetId = calendar!.id;
+  const update = (boundedWorkingTimes: WorkCalendar['boundedWorkingTimes']) =>
+    dispatch('planner_update_calendar', { calendars: [{ id: targetId, boundedWorkingTimes }] });
+  const offsets = (loaded: WorkCalendar | undefined) => loaded?.ifcTimePeriods?.filter(clock => clock.binding.startsWith('bounded:'))
+    .map(clock => [clock.binding, clock.startText, clock.endText]);
+  const first = ['bounded:0:0', '08:00:00+02:00', '12:00:00+02:00'];
+  const second = ['bounded:1:0', '08:00:00+03:00', '12:00:00+03:00'];
+  assertEq(offsets(calendar), [first, second], 'beide oorspronkelijke klokbindingen zijn ingelezen');
+
+  const extended = { ...saturday, endDate: '2026-06-20' };
+  assertEq(rejections(await update([later, extended])), [], 'een herkenbare verschoven regel kan worden opgeslagen');
+  for (const [label, ifc] of [
+    ['IFC-opslag', writeIFC(buildWriteIFCInput(S(), 'planOnly'))],
+    ['crashherstel', serializeRecoverySnapshot(S())],
+  ] as const) {
+    const reopened = readIFC(ifc).resourceCalendars?.find(candidate => candidate.name === name);
+    assertEq(reopened?.boundedWorkingTimes, [later, extended], label + ' bewaart de nieuwe datums in de gekozen volgorde');
+    assertEq(offsets(reopened), [
+      ['bounded:0:0', second[1], second[2]], ['bounded:1:0', first[1], first[2]],
+    ], label + ' bewaart het oorspronkelijke klokschrift bij elke regel');
+  }
+
+  const before = calById(targetId);
+  const refused = await update([{ ...saturday, startDate: '2026-06-27', endDate: '2026-06-27' }]);
+  assertEq(rejections(refused).length, 1, 'overlappende bronaanwijzingen weigeren een onzekere datumbewerking');
+  assertEq(calById(targetId), before, 'een weigering laat de kalender en klokbindingen intact');
+
+  assertEq(rejections(await update([extended])), [], 'een regel kan expliciet weg');
+  const reopened = readIFC(writeIFC(buildWriteIFCInput(S(), 'planOnly'))).resourceCalendars?.find(candidate => candidate.name === name);
+  assertEq(reopened?.boundedWorkingTimes, [extended], 'de bedoelde regel blijft staan');
+  assertEq(offsets(reopened), [first], 'de geschrapte regel laat geen klokbinding achter');
 });
 
 test('pauzeduur alleen: de legacy-pauze wordt expliciet (12:00) en de netto uren volgen, zoals de dialoog', async () => {

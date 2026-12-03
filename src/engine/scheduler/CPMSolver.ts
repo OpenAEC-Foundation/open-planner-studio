@@ -1110,15 +1110,22 @@ export class CPMSolver {
     const finishMilestone = this.p6ZeroDurationUsesFinishBoundary(succTask, succCal);
     const finishFinishAtStartMilestone = this.finishFinishAtStartMilestoneLateFinish(seq, succTask, predCal, succCal);
     const lagCal = this.relDeps.lagEngine(predCal, succCal);
+    const solveBound = () => backwardConstraint(
+      this.relDeps, successor, seq, predTask, succTask, predCal, succCal, finishMilestone,
+      finishFinishAtStartMilestone,
+    );
     const boundedSuccessor = this.usesBoundedPlacement(succTask, succCal)
       && !isManuallyScheduled(succTask) && !this.hardPinFinish(succTask, succCal);
-    if (boundedSuccessor && seq.type !== 'FINISH_FINISH' && !isZeroDurationMilestone(predTask)) {
+    const milestone = isZeroDurationMilestone(predTask);
+    if (boundedSuccessor && seq.type !== 'FINISH_FINISH' && (!milestone || seq.type === 'FINISH_START')) {
       const finishSide = seq.type === 'START_FINISH';
       const successorBound = finishSide ? successor.lf : successor.ls;
+      const milestoneBound = milestone ? this.probeCalendarWalk(solveBound) : null;
+      const finishLimit = milestoneBound && milestoneBound < latestFinish ? milestoneBound : latestFinish;
       const deadline = seq.lagUnit === 'ELAPSEDTIME'
         ? new Date(successorBound.getTime() - elapsedMilliseconds(this.resolveElapsedMinutes(seq, predTask)))
-        : latestFinish;
-      const placement = this.latestBoundedPlacement(predTask, predCal, deadline, latestFinish, earlyStart, ({ ls, lf }) => {
+        : finishLimit;
+      const placement = this.latestBoundedPlacement(predTask, predCal, deadline, finishLimit, earlyStart, ({ ls, lf }) => {
         const dates = { es: ls, ef: lf };
         const bound = this.probeCalendarWalk(() => finishSide
           ? forwardBoundedFinishFloor(this.relDeps, dates, predTask, seq, succTask, predCal, succCal)
@@ -1130,10 +1137,6 @@ export class CPMSolver {
       return latestFinish;
     }
 
-    const solveBound = () => backwardConstraint(
-      this.relDeps, successor, seq, predTask, succTask, predCal, succCal, finishMilestone,
-      finishFinishAtStartMilestone,
-    );
     const boundedFinishLink = seq.type === 'FINISH_FINISH' && boundedSuccessor;
     if (seq.lagUnit === 'ELAPSEDTIME') {
       return boundedFinishLink && isElapsedTask(predTask)
@@ -2267,10 +2270,10 @@ export class CPMSolver {
     task: Task, eng: CalendarEngine, deadline: Date, latestFinish: Date, earlyStart: Date,
     accepts?: (placement: { ls: Date; lf: Date }) => boolean,
   ): { ls: Date; lf: Date } | null {
-    const elapsed = isElapsedTask(task);
-    const startOnOrBefore = (date: Date) => elapsed ? date : eng.prevWorkStartOnOrBefore(date);
+    const canStartAtAnyInstant = isElapsedTask(task) || isZeroDurationMilestone(task);
+    const startOnOrBefore = (date: Date) => canStartAtAnyInstant ? date : eng.prevWorkStartOnOrBefore(date);
     const fits = (start: Date | null) => {
-      if (!start || start > deadline || (!elapsed && !eng.isWorkInstant(start))) return null;
+      if (!start || start > deadline || (!canStartAtAnyInstant && !eng.isWorkInstant(start))) return null;
       const finish = this.addDurationChecked(eng, start, task);
       const placement = { ls: start, lf: finish.date };
       return !finish.capped && finish.date <= latestFinish && (!accepts || accepts(placement)) ? placement : null;
@@ -2281,7 +2284,7 @@ export class CPMSolver {
     const exact = fits(latestStart);
     if (exact) return exact;
 
-    const availableFinish = elapsed ? latestFinish : eng.prevWorkInstantOrNull(latestFinish);
+    const availableFinish = canStartAtAnyInstant ? latestFinish : eng.prevWorkInstantOrNull(latestFinish);
     const estimated = availableFinish
       && this.probeCalendarWalk(() => this.startFromFinish(eng, availableFinish, task, true));
     const seed = estimated && estimated < latestStart ? startOnOrBefore(estimated) : latestStart;

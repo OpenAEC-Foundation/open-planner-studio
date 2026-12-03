@@ -2391,7 +2391,9 @@ function buildCalendarFromEntity(
   Object.assign(calendar, extractCalendarSimpleBreak(cal.id, entities, entityMap));
   const hourMeta = extractCalendarHourMeta(cal.id, entities, entityMap);
 
-  const workTimeRefs = parseRefs(cal.args[calSlots.workingTimes] || '');
+  const workingTimes = cal.args[calSlots.workingTimes] || '';
+  const workTimeRefs = parseRefs(workingTimes);
+  if (workingTimes === '$' && hourMeta.hourMode !== undefined) calendar.workDays = [];
   const recurrences: StepEntity[] = [];
   const datedWorkTimes: StepEntity[] = [];
   let undatedWithoutRecurrence = false;

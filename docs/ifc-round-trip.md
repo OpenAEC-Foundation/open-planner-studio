@@ -392,11 +392,15 @@ eerste werkdag, en zette de reader die op elke werkdag. Zo staat het nu in het b
   grens blijft open. De rekenmotor verenigt de actieve tijdvakken en de basisweek per datum.
   Feestdagen en bestaande OPS-werkende uitzonderingen houden hun voorrang. Met alleen
   begrensde regels is de basisweek leeg. De IFC-schrijver en het crashherstel schrijven
-  de regels onder `WorkingTimes`. Ongewijzigde datumregels houden hun IFC-bronklokken bij
+  de regels onder `WorkingTimes`. Na verwijdering van de laatste datumregel schrijft OPS
+  bij een lege basisweek `WorkingTimes` als `$`. `OPS_Calendar.IsHourCalendar` zorgt ervoor
+  dat de basisweek ook bij heropenen leeg blijft. Ongewijzigde datumregels houden hun IFC-bronklokken bij
   wijzigingen in de basisweek. De basisweek en werkende uitzonderingen houden hun bronklokken
   bij wijzigingen in datumregels. Bij bibliotheekverversing behouden ongewijzigde werktijden
   hun bronklokken wanneer de bibliotheek die niet levert. Als de bestaande klok niet bij de
   vervangende werktijden past, blijft de projectkalender staan en toont de bibliotheek een afwijking.
+  Bij een MCP-bewerking houden herkenbare datumregels hun oorspronkelijke bronklokken voor ongewijzigde
+  tijdvakken. Verwijderde regels geven hun koppelingen vrij. Een onzekere koppeling weigert de wijziging.
   De bestaande verliescontrole van IFCX weigert deze gegevens.
   Een rekenstap die door de begrenzing te weinig werktijd vindt, geeft een rekenfout
   voordat taakdatums of speling worden bijgewerkt.
