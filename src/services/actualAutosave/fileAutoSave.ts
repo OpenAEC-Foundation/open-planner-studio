@@ -24,9 +24,10 @@ import { IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
 import { IFCX_FLAG_OFF_NOTICE, ifcxWriteBlocked, ifcxWriteRefusedNotice, outputFormat } from '@/state/ifcxGuard';
 import type { IfcxClassify } from '@/services/fileAccess/foreignSourceTarget';
 import {
-  canWriteToRefWithoutPrompt, fileIdentityFs, localTargetName, sameFileRefSync, saveTargetRef, saveToRefWithoutPrompt, sourceTargetContent,
+  canWriteToRefWithoutPrompt, fileIdentityFs, localTargetName, sameFileRefSync, saveTargetRef, saveToRefWithoutPrompt,
   writeTargetReaders, type FileRef,
 } from '@/services/fileAccess';
+import { sourceTargetContentOfHandle } from '@/services/fileAccess/sourceTargetContent';
 import {
   isManualProjectFileWriteQueued, runAutoSaveTickWrite, runYieldingProjectFileWrite, trackAutoSaveWithQuestion, whenProjectFileWritesIdle, type YieldingTurn,
 } from '@/services/fileAccess/writeCoordinator';
@@ -230,7 +231,7 @@ export function createFileAutoSaveController(deps: {
     if ((await tightAnchorsIfSaved(getState().ui.dependentProjects, candidate.id, current)).length > 0) return 'refused';
     if (yielded.aborted) return 'yielded';
     // De browser: staat er nog precies de bron, vóór de merge (zoals Ctrl+S). De desktop toetst dat in de vervanging zelf.
-    if (ref.kind === 'handle' && await sourceTargetContent(ref, source.bytes) !== 'same') {
+    if (ref.kind === 'handle' && await sourceTargetContentOfHandle(ref.handle, source.bytes, true) !== 'same') {
       stopFor(candidate.id, ref, MODEL_AUTOSAVE_TARGET_CHANGED_NOTICE);
       return 'refused';
     }
@@ -238,7 +239,7 @@ export function createFileAutoSaveController(deps: {
     let output: IfcOutput;
     try {
       output = await prepareIfcOutput({ ...current, ui: getState().ui }, buildWriteIFCInput(current, 'merge'), undefined,
-        job => compute(job, yielded));
+        job => compute(job, yielded, candidate.id));
     } catch (error) {
       // Geweken tijdens het rekenen: de worker stopte op ons verzoek. Geen fout en geen melding.
       if (yielded.aborted) return 'yielded';
@@ -247,6 +248,7 @@ export function createFileAutoSaveController(deps: {
     if (yielded.aborted) return 'yielded';
     const { prepared } = output;
     if (!prepared) return 'refused';
+    const recovery = prepared.recoveryPlan?.snapshot ? { input: current, candidate: prepared } : undefined;
     const after = await guard();
     if (after) return after;
     if (yielded.aborted) return 'yielded';
@@ -260,9 +262,11 @@ export function createFileAutoSaveController(deps: {
       // ronde: niets geschreven, het herstel weer opgeruimd. Daarna loopt ze af en wacht de handmatige actie.
       if (ref.kind === 'handle') {
         const result = await replaceOwnHandleWithRecovery({
-          documentId: candidate.id, ref, prepared, source: source.bytes,
+          documentId: candidate.id, ref, prepared, source: source.bytes, recovery,
           // De grens: na het vastleggen van het herstel, vlak vóór `createWritable()`. `pass` laat de ronde daarna aflopen.
-          stopBeforeWrite: () => expired() || !turn.pass(), refuseBeforePlace: expired, commit,
+          stopBeforeWrite: () => expired() || (recovery ? yielded.aborted : !turn.pass()),
+          permitPlace: recovery ? () => !expired() && turn.pass() : undefined,
+          refuseBeforePlace: expired, commit,
         });
         if (result.code === 'replaced') return true;
         if (result.code === 'not-recorded') stopFor(candidate.id, ref, MODEL_AUTOSAVE_NOT_RECORDED_NOTICE);
@@ -280,7 +284,7 @@ export function createFileAutoSaveController(deps: {
       if (yielded.aborted) return 'yielded';
       let stoppedBy: 'stale' | 'refused' | 'yielded' | null = null;
       const result = await replaceOwnPathWithRecovery({
-        documentId: candidate.id, path: ref.path, prepared, source: { bytes: source.bytes, sha256: source.sha256 },
+        documentId: candidate.id, path: ref.path, prepared, source: { bytes: source.bytes, sha256: source.sha256 }, recovery,
         stopBeforeWrite: async () => {
           stoppedBy = yielded.aborted ? 'yielded' : await guard();
           if (stoppedBy === null && expired()) stoppedBy = 'stale';

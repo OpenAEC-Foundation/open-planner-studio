@@ -1060,6 +1060,8 @@ await check('zonder ja blijft planOnly geweigerd; een ja geldt één keer en all
 const handleFiles = new Map<string, Uint8Array>();
 interface HandleFaults {
   permission?: 'denied'; unreadable?: boolean; writeErrorAt?: number; closeError?: boolean;
+  lastModified?: number;
+  onReadBytes?: () => void;
   onWrite?: (written: number, input: Uint8Array | string | Blob) => void; afterClose?: () => Promise<void>;
 }
 const handleFaults = new Map<string, HandleFaults>();
@@ -1074,7 +1076,13 @@ class FakeHandle {
     const data = handleFiles.get(this.name);
     if (!data) throw new DOMException('weg', 'NotFoundError');
     if (handleFaults.get(this.name)?.unreadable) throw new DOMException('onleesbaar', 'NotReadableError');
-    return new File([new Uint8Array(data).buffer], this.name);
+    const faults = handleFaults.get(this.name);
+    const file = new File([new Uint8Array(data).buffer], this.name, { lastModified: faults?.lastModified });
+    if (faults?.onReadBytes) {
+      const read = file.arrayBuffer.bind(file);
+      file.arrayBuffer = () => { faults.onReadBytes!(); return read(); };
+    }
+    return file;
   }
   async createWritable() {
     const name = this.name, faults = handleFaults.get(name) ?? {}, parts: Uint8Array[] = [];
@@ -3997,6 +4005,122 @@ function modelAutoSave(store: Store, compute?: IfcOutputCompute) {
 }
 const replaceRecordsIn = (appData: string) => readdirSync(appData).filter(name => name.includes('.replace.'));
 const autoErrors = (store: Store) => store.getState().ui.notifications.filter(n => n.severity === 'error').map(n => n.messageKey);
+
+let provenAutoSaveFixture: Uint8Array | undefined;
+async function openProvenAutoSave() {
+  if (!provenAutoSaveFixture) {
+    const { store } = await openHandle();
+    const state = store.getState();
+    state.updateTask(leaf(store).id, { name: 'Begintaak voor bewezen AutoSave' });
+    const edited = store.getState();
+    provenAutoSaveFixture = (await prepareIfcWrite(buildWriteIFCInput(edited, 'merge'), edited.ifcSource!)).bytes;
+  }
+  const sw = saveWorker('auto', { reuseMergeSource: true });
+  const name = `model-${++handleCount}.ifc`;
+  const handle = new FakeHandle(name) as unknown as FileSystemFileHandle;
+  handleFiles.set(name, provenAutoSaveFixture);
+  handleFaults.set(name, { lastModified: 1_055 });
+  const { createAppStoreContext } = await loadStore();
+  const { store } = createAppStoreContext({ ifcSaveCompute: sw.compute, scanIfcForSave: sw.client.scanIfcForSave });
+  store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
+  await store.getState().openOpenedFile(await openedFromFile(await handle.getFile(), { kind: 'handle', handle }, { binaryExtensions: ['ifc'] }));
+  const { activeDocumentId: id, ifcSource: source } = store.getState();
+  assert(source && sw.client.hasOpeningScan!(source.bytes), 'de worker heeft de eigen openingsscan');
+  assert(await sw.client.prepareRename!(id, source), 'de geopende bron heeft bewijs voor hernoemen');
+  return { store, name, sw, id, source, task: leaf(store).id };
+}
+
+function assertAutoSaveRename(sw: SaveWorker, document: string,
+  source: { sha256: string; schemaName: string }, task: string, name: string) {
+  const request: unknown = sw.requests().at(-1);
+  assert(request && typeof request === 'object' && 'rename' in request, 'AutoSave vroeg de bewezen hernoeming');
+  assert.deepEqual(request.rename, { document, sha256: source.sha256, schemaName: source.schemaName, edit: { id: task, name } });
+}
+
+await check('bewezen AutoSave bewaart de vastgelegde bewerking en laat een latere naam gewijzigd', async () => {
+  const { store, name, sw, id, source, task } = await openProvenAutoSave();
+  const unregister = recoveryRounds(store), calculated = gate(), reply = gate();
+  let bytesRead = 0;
+  handleFaults.set(name, { lastModified: 1_055, onReadBytes: () => { bytesRead++; } });
+  const compute: IfcOutputCompute = async (...args) => {
+    try { return await sw.compute(...args); }
+    finally { calculated.release(); await reply.held; }
+  };
+  const auto = modelAutoSave(store, compute);
+  try {
+    store.getState().updateTask(task, { name: 'Naam bij begin van de ronde' });
+    const saving = auto.round();
+    await Promise.race([calculated.held, saving.then(() => assert.fail('De ronde bereikte de opslagworker niet.'))]);
+    assert.equal(bytesRead, 0, 'de fijne openingsstempel voorkomt bronherlezing vóór de worker');
+    store.getState().updateTask(task, { name: 'Naam tijdens de ronde' });
+    reply.release();
+    await saving;
+    assertAutoSaveRename(sw, id, source, task, 'Naam bij begin van de ronde');
+    assert.equal((await openForeign(fileOf(name))).tasks.find(t => t.id === task)?.name, 'Naam bij begin van de ronde');
+    assert.equal(store.getState().tasks.find(t => t.id === task)?.name, 'Naam tijdens de ronde');
+    assert.equal(store.getState().isDirty, true);
+    assert.equal(store.getState().ifcSource?.sha256, hash(fileOf(name)));
+    await auto.round();
+    assert.equal((await openForeign(fileOf(name))).tasks.find(t => t.id === task)?.name, 'Naam tijdens de ronde');
+    assert.equal(store.getState().isDirty, false);
+  } finally { reply.release(); handleFaults.delete(name); unregister(); sw.client.dispose(); await clearRecovery(); }
+});
+
+await check('bewezen AutoSave wijkt voor Ctrl+S vóór definitieve plaatsing', async () => {
+  const { store, name, sw, id, source, task } = await openProvenAutoSave();
+  const unregister = recoveryRounds(store);
+  const calculated = gate(), reply = gate();
+  let stop: AbortSignal | undefined;
+  const compute: IfcOutputCompute = async (...args) => {
+    stop = args[1];
+    try { return await sw.compute(...args); }
+    finally { calculated.release(); await reply.held; }
+  };
+  try {
+    writableLog.length = 0;
+    store.getState().updateTask(task, { name: 'Naam van de wijkende ronde' });
+    const automatic = modelAutoSave(store, compute).round();
+    await Promise.race([calculated.held, automatic.then(() => assert.fail('De wijkende ronde bereikte de opslagworker niet.'))]);
+    const request = sw.requests().at(-1);
+    store.getState().updateTask(task, { name: 'Naam met Ctrl+S' });
+    const manual = ctrlS(store);
+    await turnUntil(() => stop?.aborted === true, 'Ctrl+S laat de ronde wijken');
+    assert.equal(hash(fileOf(name)), source.sha256, 'de geschrapte ronde veranderde het doel nog niet');
+    assert.deepEqual(writableLog, []);
+    reply.release();
+    await automatic;
+    assert.equal(await manual, true);
+    assert(request && 'rename' in request && typeof request.rename === 'object' && request.rename
+      && 'document' in request.rename && request.rename.document === id, 'de wijkende ronde vroeg een bewezen bewerking');
+    assert.deepEqual(writableLog, [`create ${name}`, `close ${name} 1`]);
+    assert.equal((await openForeign(fileOf(name))).tasks.find(t => t.id === task)?.name, 'Naam met Ctrl+S');
+    assert.deepEqual(autoErrors(store), []);
+  } finally { reply.release(); handleFaults.delete(name); unregister(); sw.client.dispose(); await clearRecovery(); }
+});
+
+await check('bewezen AutoSave herstelt de nieuwe bron na een crash direct na close', async () => {
+  const { store, name, sw, id, source, task } = await openProvenAutoSave();
+  const unregister = recoveryRounds(store);
+  const label = 'Naam in het AutoSave-herstel';
+  try {
+    store.getState().updateTask(task, { name: label });
+    await flushRecoveryNow();
+    let crash: Awaited<ReturnType<typeof loadRecovery>> | undefined;
+    handleFaults.set(name, { lastModified: 1_055, afterClose: async () => { crash = await loadRecovery(); } });
+    await modelAutoSave(store, sw.compute).round();
+    assertAutoSaveRename(sw, id, source, task, label);
+    assert(crash, 'de proef onderbreekt na close en vóór commit');
+    const written = fileOf(name), entry = crash.docs.find(doc => doc.id === id);
+    assert.equal(entry?.ifcSource?.sha256, source.sha256);
+    assert.equal(entry?.ifcSource?.pendingSha256, hash(written));
+    const restored = await restoreFrom(crash);
+    const payload = payloadOf(restored, id);
+    assert.equal(payload.tasks.find(t => t.id === task)?.name, label);
+    assert.equal(payload.ifcSource?.sha256, hash(written));
+    assert.equal(payload.foreignSourceMark?.sourceMissing, undefined);
+    assert.equal(await pendingIn(id), undefined);
+  } finally { handleFaults.delete(name); unregister(); sw.client.dispose(); await clearRecovery(); }
+});
 
 await check('stap 8, browser: een ronde schrijft het eigen bestand via de handle; het model bytegelijk, de bron volgt, het herstelveld weg', async () => {
   const sw = saveWorker(), { store, name } = await openHandle(bytes, sw.compute), unregister = recoveryRounds(store);
