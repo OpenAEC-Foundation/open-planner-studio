@@ -3159,9 +3159,13 @@ function placeEquivalentAssignmentWindows(
   if (!meta || 'index' in meta) return;
   const assigned = new Set(matches);
   const remaining = windows.filter(record => !assigned.has(record));
-  if (remaining.length !== 1) return;
-  const key = assignmentWindowAliasKey(remaining[0]);
-  if (matches.some(record => record && assignmentWindowAliasKey(record) === key)) matches[free] = remaining[0];
+  const candidate = remaining[0];
+  if (!candidate) return;
+  const key = assignmentWindowAliasKey(candidate);
+  if (matches.some(record => record && assignmentWindowAliasKey(record) === key)
+    && remaining.every(record => assignmentWindowAliasKey(record) === key)) {
+    matches[free] = candidate;
+  }
 }
 
 function placeSparseAssignmentWindows(

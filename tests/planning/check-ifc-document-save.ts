@@ -1147,6 +1147,8 @@ await check('Openen → Opslaan als → heropenen bewaart gelijkwaardige en herh
       groups: [[[0, 0], [0, '00']], [[2, 0]]] },
     { name: 'enige vrije rij heeft een kale sleutel', work: [early, late, {}], expected: [early, late, late],
       groups: [[[0, 0], [1, 1], [1, '01']]], bareThird: true },
+    { name: 'twee spellingen van hetzelfde venster voor de enige kale sleutel', work: [early, late, {}], expected: [early, late, late],
+      groups: [[[0, 0], [1, 1], [1, '01'], [1, '001']]], bareThird: true },
   ] as const;
   const windowsOf = (store: Store) => store.getState().assignments.map(
     ({ workWindowStart, workWindowFinish, plannedWorkMinutes }) => ({ workWindowStart, workWindowFinish, plannedWorkMinutes }),

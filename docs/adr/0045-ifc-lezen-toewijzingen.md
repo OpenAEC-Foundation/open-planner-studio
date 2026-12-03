@@ -51,7 +51,8 @@ spellingen gaan samen in bronvolgorde naar de vrije rijen. Een afzonderlijk vens
 spelling. Bij evenveel bewaarde vensters volgt een leesfout als er op dezelfde vrije rij verschillende werkgegevens
 kunnen komen. Ook als de afzonderlijke vensters alle vrije rijen vullen, mag de keuze tussen spellingen
 de werkvolgorde niet veranderen. Alleen koppelingen op een unieke sleutel begrenzen de plaatsing rond een vaste koppeling.
-Na de genummerde rijen kan de enige nog vrije rij met een kale sleutel het enige overgebleven gelijke venster krijgen.
+Na de genummerde rijen krijgt de enige nog vrije rij met een kale sleutel één kopie als alle overgebleven
+spellingen hetzelfde al gekoppelde venster beschrijven.
 Zijn er meer genummerde rijen dan passende vensters, dan vult de lezer de eerste vrije rijen en blijven de
 andere leeg. Kan de lezer bewaard werk niet eenduidig plaatsen, dan weigert hij de invoer met `assignment-windows`.
 

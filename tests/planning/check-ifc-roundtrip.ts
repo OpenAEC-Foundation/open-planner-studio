@@ -669,6 +669,8 @@ const hasP6BoundarySequence = (input: ImportResult) =>
     const equivalentWithBareRow = sparseEquivalentWindows.replace(bareThirdKey, '$1$2');
     const aliasForOnlyBareRow = splitWindowSets(write([first, second, third]), [[[0, 0], [1, 1], [1, '01']]])
       .replace(bareThirdKey, '$1$2');
+    const aliasesForOnlyBareRow = splitWindowSets(write([first, second, third]), [[[0, 0], [1, 1], [1, '01'], [1, '001']]])
+      .replace(bareThirdKey, '$1$2');
     const ambiguousAliasOrder = splitWindowSets(threeWindows, [[[0, '00'], [1, '000'], [0, 0]], [[2, 0]]]);
     const ambiguousAliasOrderReversed = splitWindowSets(threeWindows, [[[0, 0], [1, '000'], [0, '00']], [[2, 0]]]);
     assert(equivalentWithBareRow !== sparseEquivalentWindows, 'de derde toewijzing heeft een kale sleutel');
@@ -786,6 +788,7 @@ const hasP6BoundarySequence = (input: ImportResult) =>
       ['twee gelijke vensters laten een derde genummerde toewijzing leeg', sparseEquivalentWindows, [first, secondWithEqualWork, third]],
       ['twee gelijke vensters behouden hun genummerde rijen naast een kale rij', equivalentWithBareRow, [first, secondWithEqualWork, third]],
       ['een kale sleutel krijgt het enige overgebleven gelijke venster', aliasForOnlyBareRow, [first, second, thirdWithSecondWork]],
+      ['twee gelijke spellingen vullen samen de enige kale sleutel', aliasesForOnlyBareRow, [first, second, thirdWithSecondWork]],
       ['twee aliasgroepen gebruiken alleen de vrije rij vóór het volgende anker', equivalentEitherSide, [first, secondWithEqualWork, thirdWithSecondWork]],
       ['aliasgroepen verdelen zich over meerdere gaten om beide opgeslagen werkvensters te behouden',
         equivalentWindowsAcrossGaps, round13Expected],
