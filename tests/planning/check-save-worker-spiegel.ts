@@ -615,6 +615,7 @@ await check('de app geeft de basis bij openen en bij een nieuw tabblad, niet opn
     seed: (document, input) => { calls.push(`seed:${document}:${input.tasks.length}`); },
     forget: document => { calls.push(`forget:${document}`); },
     generation: 0,
+    onMergeRetired: () => () => {},
   }, idle);
   assert.equal(queue.length, 1, 'bij de start één rustmoment');
   flush();
@@ -754,6 +755,67 @@ await check('een model opgeslagen in een ander tabblad vervangt de worker: het p
   assert.notEqual(deltaOf(genWorkers[1]!.requests.at(-1)).base, null, 'de opslag gaat als verschil');
   assert.ok(bytesOf(genWorkers[1]!.requests.at(-1)) < 5_000, `de opslag: ${bytesOf(genWorkers[1]!.requests.at(-1))} bytes`);
   stop();
+  reg.dispose();
+});
+
+await check('een model opgeslagen terwijl het planningstabblad al weer actief is: het vervangen van de worker geeft het plan in rust een nieuwe basis', async () => {
+  const genWorkers: InProcessWorker[] = [];
+  const idleQueue: (() => void)[] = [];
+  const idle = (run: () => void) => { idleQueue.push(run); };
+  const drain = () => { while (idleQueue.length) idleQueue.shift()!(); };
+  const reg = createIfcSaveWorker({ createWorker: () => { const w = new InProcessWorker('auto'); genWorkers.push(w); return w; }, idle });
+  const app = createAppStoreContext().store;
+  app.setState(s => { s.ui.featureFlags = { ...s.ui.featureFlags, ifcForeignContent: true }; });
+  const A = () => app.getState();
+  const stop = giveSaveWorkerDocumentBases(app, reg, idle);
+  A().openAsDocument(generateBenchmarkProject(1_000), { name: 'plan-1000.ifc', ref: null });
+  const plan = A().activeDocumentId;
+  drain();
+  await waitFor(() => seedParts(genWorkers[0]!).at(-1)?.done === true && genWorkers[0]!.mirrors.has(plan), 'de basis van het plan is af');
+  await A().openOpenedFile({ name: 'eigen-plus-model.ifc', content: '', bytes: new Uint8Array(readFileSync('tests/fixtures/ifc-foreign/eigen-plus-model.ifc')), ref: null });
+  const model = A().activeDocumentId;
+  assert.notEqual(model, plan, 'het model staat in een eigen tabblad');
+  drain();
+  const saving = reg.compute({ kind: 'merge', input: buildWriteIFCInput(A(), 'merge'), source: A().ifcSource! }, undefined, model);
+  A().switchDocument(plan);
+  drain();
+  assert.equal(genWorkers.length, 1, 'tijdens de modelopslag nog de eerste worker');
+  await saving;
+  assert.equal(genWorkers[0]!.terminated, true, 'het model opslaan vervangt de worker');
+  assert.equal(idleQueue.length, 1, 'het vervangen van de worker vraagt één rustmoment voor het actieve plan');
+  drain();
+  await waitFor(() => genWorkers.length === 2 && seedParts(genWorkers[1]!).at(-1)?.done === true && genWorkers[1]!.mirrors.has(plan),
+    'het plan kreeg in rust een nieuwe basis bij de nieuwe worker');
+  A().updateTask(leafIn(A, 3), { name: 'Na het model' });
+  const parts = genWorkers[1]!.mirrorRequests.length;
+  await sameAsFullWrite('Ctrl+S na de modelopslag', 'merge', {}, {}, A, reg);
+  assert.equal(genWorkers[1]!.mirrorRequests.length, parts, 'de opslag post geen brokken');
+  assert.notEqual(deltaOf(genWorkers[1]!.requests.at(-1)).base, null, 'de opslag gaat als verschil');
+  stop();
+  reg.dispose();
+});
+
+await check('een export die achter een andere job wacht terwijl zijn tabblad sluit: geen spiegel van het gesloten tabblad blijft over', async () => {
+  const queueWorkers: InProcessWorker[] = [];
+  const reg = createIfcSaveWorker({ createWorker: () => { const w = new InProcessWorker('auto'); queueWorkers.push(w); return w; } });
+  const app = createAppStoreContext().store;
+  const A = () => app.getState();
+  A().openAsDocument(generateBenchmarkProject(200), { name: 'eerst.ifc', ref: null });
+  const first = A().activeDocumentId;
+  const firstInput = buildWriteIFCInput(A(), 'merge');
+  A().openAsDocument(generateBenchmarkProject(150), { name: 'gesloten.ifc', ref: null });
+  const closed = A().activeDocumentId;
+  const closedInput = buildExportIFCInput(A(), 'merge');
+  const ahead = reg.compute({ kind: 'writer', input: firstInput }, undefined, first);
+  const queued = reg.compute({ kind: 'writer', input: closedInput }, undefined, closed);
+  reg.forget(closed);
+  const [, output] = await Promise.all([ahead, queued]);
+  assert.ok((output.bytes?.byteLength ?? 0) > 0, 'de export rekende gewoon');
+  await settle();
+  const w = queueWorkers[0]!;
+  assert.deepEqual([...w.mirrors.keys()], [first], 'de worker houdt alleen de spiegel van het open tabblad');
+  await reg.compute({ kind: 'writer', input: closedInput }, undefined, closed);
+  assert.equal(deltaOf(w.requests.at(-1)).base, null, 'de client houdt geen spiegel van het gesloten tabblad');
   reg.dispose();
 });
 

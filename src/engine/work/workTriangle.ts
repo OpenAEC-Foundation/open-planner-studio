@@ -78,16 +78,17 @@ function followRule(
   assignments: readonly TriangleAssignment[],
   newRemaining: number,
   edited: ReadonlySet<string>,
+  preserveOtherWork = false,
 ): TriangleAssignment[] {
   const protectsWork = ruleProtectsWork(state.rule);
   return assignments.map((a) => {
     if (!a.drivesDuration || edited.has(a.id)) return a;
     if (protectsWork) {
       const w = remainingWorkOf(a, state.remainingMinutes);
-      if (w <= 0) return { ...a, remainingWorkMinutes: w };
-      return { ...a, remainingWorkMinutes: w, unitsPerDay: w / newRemaining };
+      const work = preserveOtherWork && a.remainingWorkMinutes === undefined ? {} : { remainingWorkMinutes: w };
+      return { ...a, ...work, ...(w > 0 ? { unitsPerDay: w / newRemaining } : {}) };
     }
-    if (Math.abs(newRemaining - state.remainingMinutes) <= 1e-6 || a.remainingWorkMinutes === undefined) return a;
+    if (preserveOtherWork || Math.abs(newRemaining - state.remainingMinutes) <= 1e-6 || a.remainingWorkMinutes === undefined) return a;
     return { ...a, remainingWorkMinutes: newRemaining * a.unitsPerDay };
   });
 }
@@ -149,7 +150,9 @@ export function applyUnitsEdit(state: TriangleState, assignmentId: string, newUn
   return validated({ ...state, remainingMinutes: R, assignments });
 }
 
-export function applyWorkEdit(state: TriangleState, assignmentId: string, newWorkMinutes: number): TriangleResult {
+export function applyWorkEdit(
+  state: TriangleState, assignmentId: string, newWorkMinutes: number, preserveOtherWork = false,
+): TriangleResult {
   if (!isPositive(newWorkMinutes)) return { ok: false, reason: 'invalid-work' };
   const idx = state.assignments.findIndex((a) => a.id === assignmentId);
   if (idx < 0) return { ok: false, reason: 'unknown-assignment' };
@@ -163,7 +166,7 @@ export function applyWorkEdit(state: TriangleState, assignmentId: string, newWor
   }
   const withEdit = replaceAt(state.assignments, idx, { ...target, remainingWorkMinutes: newWorkMinutes });
   const R = derivedRemaining(state, withEdit);
-  const assignments = followRule(state, withEdit, R, new Set([assignmentId]));
+  const assignments = followRule(state, withEdit, R, new Set([assignmentId]), preserveOtherWork);
   return validated({ ...state, remainingMinutes: R, assignments });
 }
 
