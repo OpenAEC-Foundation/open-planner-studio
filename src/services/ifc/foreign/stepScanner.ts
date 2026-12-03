@@ -153,6 +153,7 @@ export class StepIndex {
   readonly #prefix?: StepIndex;
   readonly #first: number;
   readonly #byteOffset: number;
+  readonly #sequentialId?: number;
   readonly #outBase: number;
   readonly #inBase: number;
   readonly #joinedAt: number;
@@ -177,7 +178,7 @@ export class StepIndex {
 
   /** @internal */
   constructor(parts: StepIndexData & { bytes: Uint8Array }, appended?: { from: number; tokens: string[][] },
-    prefix?: { index: StepIndex; offset: number; incoming: ReadonlyMap<number, InEdges>; argumentCuts: ArgumentCuts }) {
+    prefix?: { index: StepIndex; offset: number; incoming: ReadonlyMap<number, InEdges>; argumentCuts: ArgumentCuts; sequentialId?: number }) {
     this.#bytes = parts.bytes;
     this.#kind = parts.kind;
     this.#start = parts.start;
@@ -198,6 +199,7 @@ export class StepIndex {
     if (prefix) this.#tailArgs = [];
     this.#first = this.#prefix ? this.#prefix.count - 1 : 0;
     this.#byteOffset = prefix?.offset ?? 0;
+    this.#sequentialId = prefix?.sequentialId;
     this.#outBase = this.#prefix?.outStart(this.#first) ?? 0;
     this.#inBase = this.#prefix?.inEnd(this.#first) ?? 0;
     this.#joinedAt = this.#inBase + (parts.inOff[parts.kind.length] ?? 0);
@@ -328,6 +330,10 @@ export class StepIndex {
     return local >= 0 ? local + this.#first : this.#prefix?.chunkOf(id) ?? -1;
   }
   #lookupNum(n: number): number {
+    if (this.#sequentialId !== undefined) {
+      const local = n - this.#sequentialId;
+      return local >= 0 && local < this.#idNum.length - 1 ? local : -1;
+    }
     const t = this.#byNum;
     if (t instanceof Int32Array) return n < t.length ? t[n] : -1;
     return t.get(n) ?? -1;
@@ -1019,6 +1025,125 @@ export function scanStepTail(bytes: Uint8Array, source: StepIndex, offset: numbe
   return scanStepWithQuotes(bytes, false, undefined, { source, offset });
 }
 
+export function createWrittenStepRows(source: StepIndex, firstId: number, estimatedRows: number) {
+  const first = source.count - 1, lineEnding = source.lineEnding;
+  const start = new IntBuf(estimatedRows), end = new IntBuf(estimatedRows), entStart = new IntBuf(estimatedRows);
+  const ids = new IntBuf(estimatedRows), types = new IntBuf(estimatedRows), outOff = new IntBuf(estimatedRows);
+  const cuts = new IntBuf(estimatedRows * 6), cutOffsets = new IntBuf(estimatedRows);
+  const targets = new IntBuf(estimatedRows * 3), outArg = new IntBuf(estimatedRows * 3);
+  const typeNames = [''], typeCodes = new Map<string, number>();
+  const text: string[] = [];
+  const retainedTargets = new Map<number, number>();
+  const ascii = /^[\x20-\x7e]*$/;
+  let length = 0, accepted = true;
+
+  const record = (id: number, row: string): void => {
+    if (!accepted) return;
+    const header = `#${id}=`;
+    const open = row.indexOf('(', header.length);
+    if (id !== firstId + ids.length || id > MAX_STEP_ID || source.chunkOf(id) >= 0 || !row.startsWith(header) || open <= header.length
+      || !row.endsWith(');') || !ascii.test(row)) { accepted = false; return; }
+    const type = row.slice(header.length, open);
+    let code = typeCodes.get(type);
+    if (code === undefined) {
+      if (!/^[A-Z][A-Z0-9_]*$/.test(type)) { accepted = false; return; }
+      code = typeNames.length;
+      typeCodes.set(type, code);
+      typeNames.push(type);
+    }
+    const at = length + lineEnding.length, close = row.length - 2;
+    outOff.push(targets.length);
+    cutOffsets.push(cuts.length);
+    cuts.push(at + open + 1);
+    let depth = 1, arg = 0;
+    for (let k = open + 1; k < close; k++) {
+      const ch = row.charCodeAt(k);
+      if (ch === CH_QUOTE) {
+        k = stepStringEnd(row, k);
+        if (k < 0 || k >= close) { accepted = false; return; }
+      } else if (ch === CH_LPAREN) depth++;
+      else if (ch === CH_RPAREN) {
+        if (--depth < 1) { accepted = false; return; }
+      } else if (ch === CH_COMMA && depth === 1) {
+        cuts.push(at + k);
+        arg++;
+      } else if (ch === CH_HASH) {
+        let next = k + 1, target = 0;
+        while (next < close && isStepDigit(row.charCodeAt(next))) {
+          target = target * 10 + row.charCodeAt(next++) - 48;
+          if (target > MAX_STEP_ID) { accepted = false; return; }
+        }
+        if (next === k + 1) { accepted = false; return; }
+        let ordinal = target - firstId + first;
+        if (target < firstId) {
+          ordinal = retainedTargets.get(target) ?? source.chunkOf(target);
+          if (ordinal < 0) { accepted = false; return; }
+          retainedTargets.set(target, ordinal);
+        }
+        targets.push(ordinal);
+        outArg.push(arg);
+        k = next - 1;
+      } else if (ch === CH_SLASH || ch === CH_SEMI) { accepted = false; return; }
+    }
+    if (depth !== 1) { accepted = false; return; }
+    cuts.push(at + close);
+    start.push(length);
+    length = at + row.length;
+    end.push(length);
+    entStart.push(at);
+    ids.push(id);
+    types.push(code);
+    text.push(row);
+  };
+
+  const finish = (bytes: Uint8Array): StepIndex | undefined => {
+    if (!accepted || !ids.length || bytes.length <= length) return undefined;
+    const last = first + ids.length;
+    const outTarget = targets.done();
+    for (const target of outTarget) if (target >= last) return undefined;
+    start.push(length); end.push(bytes.length); entStart.push(-1); ids.push(-1); types.push(0);
+    outOff.push(targets.length); outOff.push(targets.length);
+    cutOffsets.push(cuts.length); cutOffsets.push(cuts.length);
+    const total = ids.length, offsets = outOff.done(), args = outArg.done();
+    const { inOff, inSource, inArg, incoming } = incomingStepRows(total, first, outTarget, offsets, args, true);
+    const kind = new Uint8Array(total).fill(KIND_ENTITEIT);
+    kind[total - 1] = KIND_STAART;
+    return new StepIndex({ bytes, kind, start: start.done(), end: end.done(), entStart: entStart.done(),
+      typeCode: types.done(), typeNames, idNum: ids.done(), byNum: new Int32Array(), outOff: offsets, outTarget, outArg: args,
+      inOff, inSource, inArg, lineEnding, danglingRefCount: 0, literalQuotes: false }, undefined,
+    { index: source, offset: source.start(first), incoming: incoming!, sequentialId: firstId,
+      argumentCuts: { offsets: cutOffsets.done(), positions: cuts.done() } });
+  };
+
+  return { record, finish, text: text as readonly string[], get length() { return length; }, get accepted() { return accepted; } };
+}
+
+function incomingStepRows(total: number, first: number, outTarget: Int32Array, outOff: Int32Array, outArg: Int32Array, appended: boolean) {
+  const inOff = new Int32Array(total + 1);
+  for (let k = 0; k < outTarget.length; k++) if (outTarget[k] >= first) inOff[outTarget[k] - first + 1]++;
+  for (let k = 0; k < total; k++) inOff[k + 1] += inOff[k];
+  const fill = inOff.slice(0, total);
+  const inSource = new Int32Array(inOff[total]);
+  const inArg = new Int32Array(inOff[total]);
+  const incoming = appended ? new Map<number, [number, number][]>() : undefined;
+  for (let k = 0; k < total; k++) {
+    for (let r = outOff[k]; r < outOff[k + 1]; r++) {
+      const target = outTarget[r];
+      if (target < 0) continue;
+      if (target < first) {
+        const refs = incoming!.get(target), edge: [number, number] = [first + k, outArg[r]];
+        if (refs) refs.push(edge);
+        else incoming!.set(target, [edge]);
+      } else {
+        const at = fill[target - first]++;
+        inSource[at] = first + k;
+        inArg[at] = outArg[r];
+      }
+    }
+  }
+  return { inOff, inSource, inArg, incoming };
+}
+
 function scanStepWithQuotes(bytes: Uint8Array, literalQuotes: boolean, candidates?: QuoteCandidates,
   append?: { source: StepIndex; offset: number }): StepIndex {
   const b = bytes;
@@ -1377,29 +1502,7 @@ function scanStepWithQuotes(bytes: Uint8Array, literalQuotes: boolean, candidate
   const outOffArr = outOff.done();
   const outArgArr = outArg.done();
 
-  const inOff = new Int32Array(total + 1);
-  for (let k = 0; k < outTarget.length; k++) if (outTarget[k] >= first) inOff[outTarget[k] - first + 1]++;
-  for (let k = 0; k < total; k++) inOff[k + 1] += inOff[k];
-  const fill = inOff.slice(0, total);
-  const inSource = new Int32Array(inOff[total]);
-  const inArg = new Int32Array(inOff[total]);
-  const incoming = append ? new Map<number, [number, number][]>() : undefined;
-  for (let k = 0; k < total; k++) {
-    for (let r = outOffArr[k]; r < outOffArr[k + 1]; r++) {
-      const t = outTarget[r];
-      if (t < 0) continue;
-      if (t < first) {
-        const refs = incoming!.get(t);
-        const edge: [number, number] = [first + k, outArgArr[r]];
-        if (refs) refs.push(edge);
-        else incoming!.set(t, [edge]);
-      } else {
-        const at = fill[t - first]++;
-        inSource[at] = first + k;
-        inArg[at] = outArgArr[r];
-      }
-    }
-  }
+  const { inOff, inSource, inArg, incoming } = incomingStepRows(total, first, outTarget, outOffArr, outArgArr, !!append);
 
   let lineEnding: '\r\n' | '\n' = '\n';
   const lf = b.indexOf(CH_LF);

@@ -70,10 +70,11 @@ import {
 } from './unusedKeys';
 import { readFileSchemaName } from '../ifcReader';
 import { precomputeSha256, sha256Prefix } from '@/services/xerSourceArchive';
-import { appendIfcBytes } from './ifcAppendBytes';
+import { appendIfcBytes, type IfcAppendBytes } from './ifcAppendBytes';
+import { equalByteSpan } from '@/utils/equalByteSpan';
 import { scanForeignStep } from './oldOwnHeader';
-import { MAX_STEP_ID, prepareStepTailSource, StepIndex, stepTailData } from './stepScanner';
-import { appendedStepIndex, appendedSuffixIndex } from './mergeStepLayout';
+import { createWrittenStepRows, MAX_STEP_ID, prepareStepTailSource, StepIndex, stepTailData } from './stepScanner';
+import { appendedStepIndex, appendedSuffixIndex, checkWrittenStepTail, packWrittenStepTail } from './mergeStepLayout';
 import { IFC_MERGE_COMPARISON } from './mergeComparison';
 import type { VerifiedOpenMergeIndex } from './ifcBytesRoute';
 import { DAY_MEASURE_DURATIONS_PROP, DAY_MEASURE_DURATION_KEYS, parseDayMeasureDurations, type DayMeasureDurationKey, type DayMeasureRecord } from '../dayMeasureIo';
@@ -465,7 +466,7 @@ export interface FirstPlanningProjection {
   readonly plan: WriterMergeIds;
   readonly seconds: number;
   readonly written: ReturnType<typeof writeIfcProjection>;
-  readonly placedIds: ReadonlyMap<number, number>;
+  readonly placedIds: Pick<ReadonlyMap<number, number>, 'get'>;
   readonly exactPlacedRows?: true;
   readonly retained?: RetainedAppendClaims;
   readonly retainedBytes?: Uint8Array;
@@ -482,6 +483,7 @@ export interface FirstPlanningTail {
   readonly project: number;
   readonly owner: number;
   readonly nextId: number;
+  readonly checksum?: IfcAppendBytes['checksum'];
   readonly literalCalendarIds: readonly string[];
   readonly finish: (bytes: Uint8Array, sha256: string, registerStamp: (bytes: Uint8Array) => void) => Promise<{
     prepared: PreparedIfcWrite; classification: Classification; projection: FirstPlanningProjection;
@@ -716,8 +718,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
 
     // ── 3. De writer ──
     // Wat de planner niet wijzigde, in de vorm van de bron (fixronde 7, `SourceTaskTime`).
-    const sourceForm = sourceFormPlan(plan, pristine, input, index, source.stepIds);
-    const formPlan: WriterMergeIds = before && normalizeOwnedPlanning ? { ...sourceForm, writeLiteralTimesForSourceBands: true } : sourceForm;
+    const formPlan = writerPlan(input, !!before);
     const writerInput = withOrphanRowGuids(input, rowGuid);
     const projected = firstModelPlan && before && (rename?.verifiedRename || rename?.deferAppend)
       ? writeIfcProjection(writerInput, writtenAt, formPlan, !!retainedAppend && independentNewPlanning)
@@ -1107,6 +1108,10 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   // De GlobalId van een weesrij zoals de lezer hem in de bron aannam (PR 12e, was knownbug 1702): de writer houdt hem, in O0
   // en O1 (`buildLines`), in de andere toets (`openedOwnGroups`) en in de verwachting van (c) (`OwnOutputCheck.sourceRowGuid`).
   const rowGuid = assumedRowGuid(pristine);
+  function writerPlan(domain: WriteIFCInput, after: boolean): WriterMergeIds {
+    const sourceForm = sourceFormPlan(plan, pristine, domain, index, source.stepIds);
+    return after && normalizeOwnedPlanning ? { ...sourceForm, writeLiteralTimesForSourceBands: true } : sourceForm;
+  }
   // "De planner wijzigde dit veld" betekent: het wijkt af van wat de app na het openen liet zien (`source.opened`), niet van
   // de lezing van de bron (#886). Wat alleen het openen veranderde, schrijft de merge in de vorm van de bron
   // (`sourceForm.ts`); de verliesbewaking blijft met de bron vergelijken.
@@ -1138,6 +1143,52 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   const derivedTimes = normalizeOwnedPlanning && pristine.tasks.length > 0 ? openedTaskTimes(input, pristine) : undefined;
   const sourceFormOptions = { normalizedTime: derivedTimes?.fromOpen, newProjectPlanning: firstModelPlan };
   let form = sourceFormWhereUnchanged(input, source.opened, pristine, newlyLiteral, sourceFormOptions);
+  function preparePlanningTail(suffix: Uint8Array, suffixIndex: StepIndex, retained: RetainedRawAppend,
+    writing: Pick<FirstPlanningProjection, 'input' | 'plan' | 'written' | 'placedIds'>, nextId: number,
+    stepIds: () => Readonly<Record<string, number>>, checksum?: IfcAppendBytes['checksum']): FirstPlanningTail | undefined {
+    const { projectSourceId, appSourceId } = writing.plan;
+    const owner = writing.written.idMap.get('_owner');
+    if (owner === undefined || projectSourceId === undefined) return undefined;
+    const roots = proveWrittenPlanningTail(suffixIndex, cls, retained.claims, projectSourceId, appSourceId);
+    if (!roots) return undefined;
+    const first = index.count - 1, prefixLength = index.start(first), { literalCalendarIds } = writing.written;
+    return { bytes: suffix, writeClock: writtenAt.getTime(), prefixLength, index: suffixIndex, retained, roots, checksum,
+      project: projectSourceId, owner, nextId, literalCalendarIds,
+      finish: async (bytes, sha256, registerStamp) => {
+        const classification = classifyAppendedPlanning(suffixIndex, index, cls, retained.claims.projects);
+        const scan = writtenAppendScan(suffixIndex, classification, prefixLength + bytes.length, source.buildingModel, source, prefixLength);
+        const written = await writtenSource(input, bytes, suffixIndex, scan, stepIds(), classification.classes, [], undefined,
+          Array.from({ length: suffixIndex.count - 1 - first }, (_, i) => first + i), undefined, undefined, first, sha256, source.schemaName);
+        const tail: PreparedIfcWrite = { bytes, sha256, source: { ...written, renameProof: { version: 1, sha256, checked: 'full' } }, literalCalendarIds };
+        return { prepared: appendIfcBytes(tail, prefixLength, source.bytes, input, registerStamp), classification,
+          projection: { ...writing, seconds: Math.floor(writtenAt.getTime() / 1000), retained: retained.claims,
+            retainedBytes: source.bytes, retainedPlan: retained, exactPlacedRows: true } };
+      } };
+  }
+
+  function emitPlanningTail(retained: RetainedRawAppend): FirstPlanningTail | undefined {
+    const first = index.count - 1, prefixLength = index.start(first);
+    const formPlan = writerPlan(form.input, true);
+    if (formPlan.firstId <= retained.highestId || formPlan.reuseAuxiliary?.size || formPlan.reuseTaskRows) return undefined;
+    const writerInput = withOrphanRowGuids(form.input, rowGuid);
+    const rows = createWrittenStepRows(index, formPlan.firstId, 128 + input.tasks.length * 12);
+    const written = writeIfcProjection(writerInput, writtenAt, formPlan, true, rows.record);
+    const addedLiteral = new Set(written.literalCalendarIds.filter(id => !literal0.has(domainIds.get(id) ?? id)));
+    if (!rows.accepted || !rows.text.length || (addedLiteral.size &&
+      sourceFormWhereUnchanged(input, source.opened, pristine, addedLiteral, sourceFormOptions).input !== form.input)) return undefined;
+    const suffix = packWrittenStepTail(written.lines, index.lineEnding, rows.length, source.bytes.subarray(prefixLength));
+    const verified = suffix && checkWrittenStepTail(suffix, index, source.bytes, rows, retained.digest);
+    if (!suffix || !verified) return undefined;
+    const nextId = written.allocationHigh + 1;
+    const placedIds = { get: (id: number) => id >= formPlan.firstId && id < nextId ? id : undefined };
+    return preparePlanningTail(suffix, verified.index, retained, { input: writerInput, plan: formPlan, written, placedIds }, nextId,
+      () => writerStepIds(input, written.idMap), verified.checksum);
+  }
+
+  const mayDefer = rename?.deferAppend && input.project.startDate && !input.xerSourceArchive && !input.recordedSourceFormat && !input.withheldTaskTimeFields;
+  const emittedTail = mayDefer && independentNewPlanning && retainedAppend && rule === NOTHING_GONE && !cases.length && !observe
+    ? emitPlanningTail(retainedAppend) : undefined;
+  if (emittedTail && !globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__) return emittedTail;
   let pending: Parameters<typeof caseAt>[] = [];
   const plannerChanged = independentNewPlanning ? new Set<string>() : changedScopes(input, (source.opened ?? pristine) as unknown as ImportResult).keys;
   let built = buildLines(form.input, (...a) => { pending.push(a); }, rule, departures, built0.raw, plannerChanged);
@@ -1341,30 +1392,11 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     const projected = built.projected;
     const exactPlacedRows = independentNewPlanning && candidate === block && placed.block === outLines && projected
       && placedText.length === projected.lines.length && placedText.every((text, ordinal) => text === projected.lines[ordinal]);
-    let deferred: FirstPlanningTail | undefined;
-    if (rename?.deferAppend && suffix && suffixIndex && retainedAppend && projected && exactPlacedRows
-      && input.project.startDate && !input.xerSourceArchive && !input.recordedSourceFormat && !input.withheldTaskTimeFields) {
-      const { projectSourceId, appSourceId } = built.formPlan;
-      const owner = built.idMap.get('_owner');
-      const roots = projectSourceId === undefined ? undefined : proveWrittenPlanningTail(suffixIndex, cls, retainedAppend.claims, projectSourceId, appSourceId);
-      if (roots && owner !== undefined && projectSourceId !== undefined) {
-        deferred = { bytes: suffix, writeClock: writtenAt.getTime(), prefixLength, index: suffixIndex, retained: retainedAppend, roots,
-          project: projectSourceId, owner, nextId: nextLineId,
-          literalCalendarIds: built.literalCalendarIds,
-          finish: async (bytes, sha256, registerStamp) => {
-            const classification = classifyAppendedPlanning(suffixIndex, index, cls, retainedAppend.claims.projects);
-            const scan = writtenAppendScan(suffixIndex, classification, prefixLength + bytes.length, source.buildingModel, source, prefixLength);
-            const written = await writtenSource(input, bytes, suffixIndex, scan, stepIds, classification.classes, [], undefined,
-              outLines.map(line => suffixIndex.chunkOf(line.id)), undefined, undefined, index.count - 1, sha256, source.schemaName);
-            const tail: PreparedIfcWrite = { bytes, sha256, source: { ...written, renameProof: { version: 1, sha256, checked: 'full' } },
-              literalCalendarIds: built.literalCalendarIds };
-            return { prepared: appendIfcBytes(tail, prefixLength, source.bytes, input, registerStamp), classification,
-              projection: { input: built.writerInput, plan: built.formPlan, seconds: Math.floor(writtenAt.getTime() / 1000),
-                written: projected, placedIds: remap, retained: retainedAppend.claims, retainedBytes: source.bytes,
-                retainedPlan: retainedAppend, exactPlacedRows: true } };
-          } };
-      }
-    }
+    if (emittedTail && (!suffix || suffix.length !== emittedTail.bytes.length ||
+      !equalByteSpan(suffix, 0, emittedTail.bytes, 0, suffix.length))) throw new Error('De plaatsingsuitvoer wijkt af van de bewaakte writer.');
+    const deferred = emittedTail ?? (mayDefer && suffix && suffixIndex && retainedAppend && projected && exactPlacedRows
+      ? preparePlanningTail(suffix, suffixIndex, retainedAppend, { input: built.writerInput, plan: built.formPlan, written: projected, placedIds: remap },
+        nextLineId, () => stepIds) : undefined);
     if (deferred && !globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__) return deferred;
     const suffixClasses = !globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__ && suffixIndex && retainedAppend
       && classifyVerifiedSuffix(suffixIndex, cls, source.bytes, retainedAppend.claims);

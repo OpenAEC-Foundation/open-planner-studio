@@ -138,7 +138,7 @@ export function sealFirstPlanningTail(tail: FirstPlanningTail) {
   const { index, retained, prefixLength, bytes } = tail;
   const first = retained.claims.index.count - 1, end = index.count - 1;
   const block = { start: index.entityStart(first), end: index.end(end - 1), tail: index.start(end) };
-  return sealOwnedBlock(bytes, block, index.lineEnding, { offset: prefixLength, plan: retained });
+  return sealOwnedBlock(bytes, block, index.lineEnding, { offset: prefixLength, plan: retained, checksum: tail.checksum });
 }
 
 export async function stampVerifiedPlanning(written: { prepared: PreparedIfcWrite; index: RenameIndex },

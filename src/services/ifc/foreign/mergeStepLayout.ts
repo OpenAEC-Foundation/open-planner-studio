@@ -1,7 +1,8 @@
 import { equalByteSpan } from '@/utils/equalByteSpan';
 import { readIndexedIfcEntity } from '../ifcReader';
 import { forEachStepReference } from './lossCheck';
-import { MAX_STEP_ID, scanStepTail, StepIndex, StepScanError, stepIndexData, type StepIndexData } from './stepScanner';
+import { MAX_STEP_ID, scanStepTail, StepIndex, StepScanError, stepIndexData, type createWrittenStepRows, type StepIndexData } from './stepScanner';
+import type { IfcAppendBytes } from './ifcAppendBytes';
 
 export interface StepPlacements {
   readonly original: Int32Array;
@@ -12,6 +13,7 @@ export interface StepPlacements {
 }
 
 const decode = new TextDecoder('utf-8', { fatal: true });
+const encode = new TextEncoder();
 
 const appendedPlacements = new WeakMap<StepIndex, { source: StepIndex; sourceBytes: Uint8Array; bytes: Uint8Array }>();
 const appendedSuffixPlacements = new WeakMap<StepIndex, StepIndex>();
@@ -26,6 +28,43 @@ export function hasAppendPlacement(index: StepIndex, source: StepIndex, sourceBy
   const prefixEnd = source.start(source.count - 1), suffixLength = sourceBytes.length - prefixEnd;
   return equalByteSpan(sourceBytes, 0, bytes, 0, prefixEnd)
     && equalByteSpan(sourceBytes, prefixEnd, bytes, bytes.length - suffixLength, suffixLength);
+}
+
+export function packWrittenStepTail(lines: readonly string[], lineEnding: string, length: number, footer: Uint8Array): Uint8Array | undefined {
+  const bytes = new Uint8Array(length + footer.length);
+  const text = lineEnding + lines.join(lineEnding);
+  const { read, written } = encode.encodeInto(text, bytes.subarray(0, length));
+  if (read !== text.length || written !== length) return undefined;
+  bytes.set(footer, length);
+  return bytes;
+}
+
+export function checkWrittenStepTail(bytes: Uint8Array, source: StepIndex, sourceBytes: Uint8Array,
+  rows: ReturnType<typeof createWrittenStepRows>, opening: NonNullable<IfcAppendBytes['checksum']>['checkpoint']):
+  { index: StepIndex; checksum: NonNullable<IfcAppendBytes['checksum']> } | undefined {
+  const last = source.count - 1, start = source.start(last), { lineEnding } = source, lines = rows.text;
+  if (!rows.accepted || !lines.length || !source.indexesBytes(sourceBytes) || source.literalQuotes
+    || source.danglingRefCount || stepIndexData(source).shiftApostrophes || !source.isEntity(last - 1) || source.isEntity(last)
+    || bytes.length !== rows.length + sourceBytes.length - start
+    || !equalByteSpan(sourceBytes, start, bytes, rows.length, sourceBytes.length - start)) return undefined;
+  let at = 0, checkpoint = opening;
+  try {
+    for (let i = 0; i < lines.length; i += 512) {
+      const expected = lineEnding + lines.slice(i, i + 512).join(lineEnding);
+      const block = bytes.subarray(at, at + expected.length);
+      if (decode.decode(block) !== expected) return undefined;
+      checkpoint = checkpoint.extend(block);
+      at += block.length;
+    }
+  } catch (error) {
+    if (error instanceof TypeError) return undefined;
+    throw error;
+  }
+  if (at !== rows.length) return undefined;
+  const index = rows.finish(bytes);
+  if (!index) return undefined;
+  appendedSuffixPlacements.set(index, source);
+  return { index, checksum: { at, checkpoint } };
 }
 
 export function appendedStepIndex(bytes: Uint8Array, source: StepIndex, sourceBytes: Uint8Array,

@@ -521,7 +521,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
         ? openTabFor(get(), opened.ref, null, readVersionOf(opened.ref, parsed, opened.version)) : null;
       if (existing !== null) {
         if (opened.bytes) runtime.scanIfcForSave?.release(opened.bytes);
-        switchToOpenDocument(get(), existing);
+        await switchToOpenDocument(get(), existing);
         await pushRecent(opened.ref, opened.name);
         return;
       }
@@ -826,7 +826,7 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
 
       const activeIndex = isMultiDocumentImport(parsed) ? parsed.activeDocumentIndex : 0;
       const activeId = openedDocumentIds[activeIndex];
-      if (activeId && activeId !== get().activeDocumentId) get().switchDocument(activeId);
+      if (activeId && activeId !== get().activeDocumentId) void get().switchDocument(activeId);
       return {
         documentIds: openedDocumentIds,
         activeDocumentId: get().activeDocumentId,
@@ -906,14 +906,14 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
           const launched = options.existingDocument();
           if (launched !== null) {
             if (opened.bytes) runtime.scanIfcForSave?.release(opened.bytes);
-            switchToOpenDocument(get(), launchTabFor(get(), launched, read));
+            await switchToOpenDocument(get(), launchTabFor(get(), launched, read));
             return;
           }
         } else if (oneTab && opened.ref && readFormatForFile(opened.name).canBeSaveTarget) {
           const existing = openTabFor(get(), opened.ref, options?.lookup ?? null, read);
           if (existing !== null) {
             if (opened.bytes) runtime.scanIfcForSave?.release(opened.bytes);
-            switchToOpenDocument(get(), existing);
+            await switchToOpenDocument(get(), existing);
             await pushRecent(opened.ref, opened.name);
             return;
           }

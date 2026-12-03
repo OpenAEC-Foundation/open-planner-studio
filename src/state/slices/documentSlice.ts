@@ -16,6 +16,7 @@ import {
 } from '../documentContract';
 import { HOST_EVENTS } from '@/services/extensionEvents';
 import { whenProjectFileWritesIdle } from '@/services/fileAccess/writeCoordinator';
+import { whenPlacedIfcSourcePrepared } from '@/services/recovery/recoveryPendingSource';
 import { documentTitle, untitledOrdinals } from '@/utils/documents';
 import { documentProjectCode } from '@/utils/documentProjectCode';
 import { solveProject, cloneTasksForSolve } from '@/engine/scheduler/solveProject';
@@ -104,7 +105,7 @@ export interface DocumentSlice {
   activeDocumentId: string;
   newDocument: () => string;
   duplicateDocument: (name?: string) => string;
-  switchDocument: (id: string) => void;
+  switchDocument: (id: string) => void | Promise<void>;
   closeDocument: (id: string, options?: { onlyIfClean?: boolean }) => boolean;
   waitForSavesBeforeClose: () => Promise<void> | null;
   requestCloseDocument: (id: string) => void;
@@ -245,7 +246,9 @@ function initialDocumentRegistry(id: string): Pick<DocumentSlice, 'documents' | 
   return { documents: [{ id, payload: null }], activeDocumentId: id };
 }
 
-export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => (set, get) => ({
+export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => (set, get) => {
+  let latestSwitch = 0;
+  return {
   ...initialDocumentRegistry(runtime.documentIds('doc')),
 
   newDocument: () => {
@@ -345,7 +348,13 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
   },
 
   switchDocument: (id) => {
-    if (id === get().activeDocumentId) return;
+    const requested = ++latestSwitch;
+    const from = get().activeDocumentId;
+    if (id === from) return;
+    const preparing = whenPlacedIfcSourcePrepared(from, id);
+    if (preparing) return preparing.then(() => {
+      if (requested === latestSwitch && get().activeDocumentId === from) return get().switchDocument(id);
+    });
     runtime.finishPendingTextEdits();
     const state = get();
     runtime.resetUndoCoalescing();
@@ -629,4 +638,5 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     });
     return updates.length;
   },
-});
+  };
+};

@@ -10,7 +10,7 @@ interface CloseDocumentDialogActionDependencies {
   gate?: CloseDocumentActionGate;
   pendingId: string;
   getActiveDocumentId: () => string;
-  switchDocument: (id: string) => void;
+  switchDocument: (id: string) => void | Promise<void>;
   closeDocument: (id: string, options?: { onlyIfClean?: boolean }) => void | boolean | Promise<void | boolean>;
   saveFile: () => Promise<boolean>;
   clearPending: () => void;
@@ -59,9 +59,13 @@ export function createCloseDocumentDialogActions(
     save: async () => {
       if (!claimAction()) return;
       let closed = false;
-      if (pendingId !== getActiveDocumentId()) switchDocument(pendingId);
       onSavePendingChange(true);
       try {
+        if (pendingId !== getActiveDocumentId()) {
+          const switching = switchDocument(pendingId);
+          if (switching) await switching;
+          if (pendingId !== getActiveDocumentId()) return;
+        }
         const saved = await saveFile();
         if (saved) closed = (await closeDocument(pendingId, { onlyIfClean: true })) !== false;
       } catch {

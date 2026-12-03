@@ -102,7 +102,8 @@ export function trackAutoSaveWithQuestion(save: Promise<unknown>): void {
  * (ook een schrijfactie die intussen achteraan aansloot). De ene plek waarop afsluiten, een document sluiten en de
  * updater wachten. Nooit aanroepen en afwachten binnen `runProjectFileWrite`: dan wacht de rij op zichzelf.
  */
-export function whenProjectFileWritesIdle(reason?: 'close'): Promise<void> | null {
+export function whenProjectFileWritesIdle(reason?: 'close' | 'autosave'): Promise<void> | null {
+  if (reason === 'autosave') return writeQueue.idle();
   // #804 stap 8: wie op de rij wacht (een tabblad sluiten, de laatste fase van afsluiten of de updater, een pad openen
   // op de desktop), wacht niet op het rekenen van een ronde van Automatisch opslaan.
   const saveWithQuestion = reason === 'close' ? autoSaveWithQuestion : null;

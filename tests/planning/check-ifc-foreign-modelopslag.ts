@@ -25,7 +25,7 @@ const { createIfcSaveWorker } = await import('@/services/ifc/saveWorker/ifcSaveW
 const { handleIfcSaveRequest, outputFromResult, resultFits, WorkerMirrors } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
 const { readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
 const { scanForeignToOpen } = await import('@/services/ifc/foreign/foreignScan');
-const { mergeIdPlan, prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
+const { mergeIdPlan, prepareIfcWrite, prepareRetainedRawAppend } = await import('@/services/ifc/foreign/mergeWriter');
 const { replaceRefsOutsideText } = await import('@/services/ifc/foreign/lossCheck');
 const { taskSaveIntent, describeIfcEdits } = await import('@/services/ifc/foreign/mergeEditIntent');
 const { verifyNormalizedOwnedProjection } = await import('@/services/ifc/foreign/mergeNativeRename');
@@ -36,8 +36,8 @@ const { registerRecoveryFlush } = await import('@/services/recovery/recoveryFlus
 const { confirmRecordedPending, replaceWithRecoveryPending, serializeWithReplacementPlan } = await import('@/services/recovery/recoveryPendingSource');
 const { runProjectFileWrite } = await import('@/services/fileAccess/writeCoordinator');
 const { MINUTE_MODEL_TIME_MODEL } = await import('@/services/ifc/ifcConstants');
-const { appendedStepIndex, appendedSuffixIndex } = await import('@/services/ifc/foreign/mergeStepLayout');
-const { StepIndex: FlatStepIndex, retainedStepTargets, stepIndexData } = await import('@/services/ifc/foreign/stepScanner');
+const { appendedStepIndex, appendedSuffixIndex, checkWrittenStepTail } = await import('@/services/ifc/foreign/mergeStepLayout');
+const { createWrittenStepRows, StepIndex: FlatStepIndex, retainedStepTargets, stepIndexData } = await import('@/services/ifc/foreign/stepScanner');
 const { scanForeignStep } = await import('@/services/ifc/foreign/oldOwnHeader');
 const { classifyVerifiedSuffix, proveWrittenPlanningTail, retainedAppendClaims, validateMergeOutput } = await import('@/services/ifc/foreign/mergeValidation');
 const { carriesPlanningStamp } = await import('@/services/ifc/foreign/ownedPlanningStamp');
@@ -135,6 +135,18 @@ const bytes = new TextEncoder().encode(prefix + rows.join('\r\n') + '\r\n' + mod
   const claims = retainedAppendClaims(scan.index, rawModel);
   assert.ok(appended);
   assert(proveWrittenPlanningTail(appended, scan.classification, claims, Number(modelProject))?.size);
+  const opening = scanForeignToOpen(rawModel);
+  assert.ok(opening.ok);
+  const retained = prepareRetainedRawAppend(scan.index, scan.classification, rawModel, opening);
+  const emittedTail = await prepareIfcWrite(plan, before.ifcSource, undefined, undefined,
+    { checkRename: true, authenticatedOpening: true, sourceScan: scan, retainedAppend: retained, deferAppend: true });
+  assert('finish' in emittedTail && emittedTail.checksum, 'de writer levert de index en SHA-toestand van de uitstoot');
+  assert.deepEqual(emittedTail.bytes, suffix);
+  const { at, checkpoint } = emittedTail.checksum;
+  assert.equal(checkpoint.digest(suffix.subarray(at)), createHash('sha256').update(result.bytes).digest('hex'));
+  const writtenRows = createWrittenStepRows(scan.index, owned[0].id, owned.length);
+  const decoder = new TextDecoder();
+  for (const { id, part } of owned) writtenRows.record(id, decoder.decode(result.bytes.subarray(index.entityStart(part), index.end(part))));
   const firstOwned = scan.index.count - 1, lastOwned = index.count - 1;
   const crossesIntoModel = new Set<number>();
   for (let part = firstOwned; part < lastOwned; part++) {
@@ -155,6 +167,8 @@ const bytes = new TextEncoder().encode(prefix + rows.join('\r\n') + '\r\n' + mod
   assert(quote >= 0);
   invalidText[quote + 1] = 0xff;
   assert.equal(appendedSuffixIndex(invalidText, scan.index, rawModel, owned), undefined);
+  assert.equal(checkWrittenStepTail(invalidText, scan.index, rawModel, writtenRows, retained.digest), undefined,
+    'een gewijzigd UTF-8-byte komt niet overeen met de schrijversindex');
   const paddedNumber = new TextEncoder().encode(new TextDecoder().decode(suffix).replace(/#\d+=/, part => '#0' + part.slice(1)));
   assert.equal(appendedSuffixIndex(paddedNumber, scan.index, rawModel, owned), undefined);
   const flattened = new FlatStepIndex({ ...stepIndexData(appended), bytes: result.bytes });
@@ -173,7 +187,7 @@ const bytes = new TextEncoder().encode(prefix + rows.join('\r\n') + '\r\n' + mod
     assert.equal(placed.end(part), index.end(part));
     assert.deepEqual(placed.argTokens(part), index.argTokens(part));
     assert.deepEqual(appended.argTokens(part), index.argTokens(part));
-    for (const tailIndex of [appended, flattened]) {
+    for (const tailIndex of [appended, flattened, emittedTail.index]) {
       assert.deepEqual([tailIndex.start(part), tailIndex.end(part), tailIndex.id(part), tailIndex.type(part)],
         [index.start(part), index.end(part), index.id(part), index.type(part)]);
       assert.deepEqual(outgoing(tailIndex, part), outgoing(index, part));
@@ -204,6 +218,9 @@ const bytes = new TextEncoder().encode(prefix + rows.join('\r\n') + '\r\n' + mod
   assert.equal(appendedStepIndex(missing, scan.index, rawModel, owned), undefined, 'een nieuwe loze verwijzing breekt de plaatsingscontrole');
   assert.equal(appendedSuffixIndex(missing.subarray(prefixEnd), scan.index, rawModel, owned), undefined);
   const other = altered(wall);
+  assert.equal(checkWrittenStepTail(other.subarray(prefixEnd), scan.index, rawModel, writtenRows, retained.digest), undefined,
+    'een gewijzigd behouden doel komt niet overeen met de schrijversindex');
+  assert.ok(checkWrittenStepTail(suffix, scan.index, rawModel, writtenRows, retained.digest));
   const otherIndex = appendedStepIndex(other, scan.index, rawModel, owned);
   assert.ok(otherIndex);
   const otherSuffix = appendedSuffixIndex(other.subarray(prefixEnd), scan.index, rawModel, owned);

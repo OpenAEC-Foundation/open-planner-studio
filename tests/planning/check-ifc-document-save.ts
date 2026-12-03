@@ -1225,7 +1225,7 @@ await check('eerste modelopslag bereidt de nieuwe bron pas na close voor, een on
   const raw = new TextEncoder().encode(readFileSync(join(root, 'tests/fixtures/ifc-foreign/model-ifc4.ifc'), 'utf8').replace(/\r?\n/g, '\r\n'));
   const { createAppStoreContext } = await loadStore();
   const outputs: Uint8Array[] = [];
-  for (const mode of ['opeenvolgend', 'direct', 'worker weg'] as const) {
+  for (const mode of ['opeenvolgend', 'direct', 'worker weg', 'automatisch en wisselen'] as const) {
     reseed(804);
     const name = `nieuwe-planning-${++handleCount}.ifc`;
     const handle = new FakeHandle(name) as unknown as FileSystemFileHandle;
@@ -1248,6 +1248,9 @@ await check('eerste modelopslag bereidt de nieuwe bron pas na close voor, een on
         ifcGlobalIds: state.ifcGlobalIds ?? undefined, calendar: { ...planning.calendar, id: state.calendar.id }, timeModel: MINUTE_MODEL_TIME_MODEL,
       });
       store.getState().runCPM();
+      const auto = mode === 'automatisch en wisselen' ? modelAutoSave(store, worker.compute) : undefined;
+      const other = auto ? store.getState().newDocument() : undefined;
+      if (other) store.getState().switchDocument(state.activeDocumentId);
       const port = worker.workers.at(-1)!;
       const post = port.postMessage.bind(port);
       let prepared = 0;
@@ -1255,7 +1258,7 @@ await check('eerste modelopslag bereidt de nieuwe bron pas na close voor, een on
         if (typeof data === 'object' && data !== null && 'completeAppend' in data) {
           prepared++;
           assert.deepEqual(writableLog, [`create ${name}`, `close ${name} 1`]);
-          if (mode === 'direct') { finalize = () => post(data, options); return; }
+          if (mode === 'direct' || auto) { finalize = () => post(data, options); return; }
           if (mode === 'worker weg') { port.fail('gestopt na close'); return; }
         }
         post(data, options);
@@ -1275,6 +1278,28 @@ await check('eerste modelopslag bereidt de nieuwe bron pas na close voor, een on
         finalize!();
         assert.equal(await first, false, 'de latere bewerking blijft gewijzigd');
         assert.equal(await second, true);
+      } else if (auto && other) {
+        await turnUntil(() => finalize !== undefined, 'de metadata-opdracht staat stil na close');
+        assert.equal(receipt, hash(fileOf(name)), 'het herstelrecord staat al op schijf');
+        longer(store);
+        let autoFinished = false;
+        auto.controller.observe();
+        auto.clock.advance(5 * 60_000);
+        const automatic = auto.controller.flushModels().then(() => { autoFinished = true; });
+        const switching = store.getState().switchDocument(other);
+        await new Promise(resolve => setTimeout(resolve, 5));
+        assert.equal(autoFinished, false, 'Automatisch opslaan wacht op de bron na close');
+        assert.equal(store.getState().activeDocumentId, state.activeDocumentId, 'tabwissel wacht op de bron na close');
+        assert.deepEqual(writableLog, [`create ${name}`, `close ${name} 1`]);
+        finalize!();
+        assert.equal(await first, false, 'de latere bewerking blijft gewijzigd');
+        await switching;
+        assert.equal(store.getState().activeDocumentId, other);
+        await automatic;
+        const previous = store.getState().documents.find(document => document.id === state.activeDocumentId)?.payload;
+        assert.equal(previous?.ifcSource?.sha256, hash(fileOf(name)), 'Automatisch opslaan schrijft op de geplaatste bron');
+        assert.equal(previous?.isDirty, false, 'de opgeschoven automatische ronde bewaart de nieuwere bewerking');
+        assert.equal(writableLog.filter(event => event === `create ${name}`).length, 2);
       } else {
         assert.equal(await first, true);
         assert.equal(receipt, hash(fileOf(name)), 'het herstelrecord staat al op schijf');
@@ -1285,7 +1310,7 @@ await check('eerste modelopslag bereidt de nieuwe bron pas na close voor, een on
         }
       }
       assert.equal(prepared, 1, 'beide opslagen delen één voorbereiding van de geschreven bron');
-      if (mode !== 'worker weg') outputs.push(fileOf(name));
+      if (mode === 'opeenvolgend' || mode === 'direct') outputs.push(fileOf(name));
     } finally {
       worker.client.dispose();
       unregister();

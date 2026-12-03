@@ -29,6 +29,14 @@ interface PendingSource {
 const pending = new Map<string, PendingSource>();
 const awaitingPlan = new Map<string, Set<() => void>>();
 
+export function whenPlacedIfcSourcePrepared(...documentIds: string[]): Promise<void> | undefined {
+  if (!pending.size) return undefined;
+  for (const [id, entry] of pending) {
+    if (entry.completion && (!documentIds.length || documentIds.includes(id))) return entry.completion.catch(() => {});
+  }
+  return undefined;
+}
+
 export function pendingIfcSourceSha256(documentId: string): string | undefined {
   const entry = pending.get(documentId);
   return entry?.beforePlacement ? entry.sha256 : undefined;

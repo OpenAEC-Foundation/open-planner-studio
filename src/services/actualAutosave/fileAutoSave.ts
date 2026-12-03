@@ -28,8 +28,9 @@ import {
   writeTargetReaders, type FileRef,
 } from '@/services/fileAccess';
 import {
-  isManualProjectFileWriteQueued, runAutoSaveTickWrite, runYieldingProjectFileWrite, trackAutoSaveWithQuestion, type YieldingTurn,
+  isManualProjectFileWriteQueued, runAutoSaveTickWrite, runYieldingProjectFileWrite, trackAutoSaveWithQuestion, whenProjectFileWritesIdle, type YieldingTurn,
 } from '@/services/fileAccess/writeCoordinator';
+import { whenPlacedIfcSourcePrepared } from '@/services/recovery/recoveryPendingSource';
 import { pendingReplaceFor, tauriReplaceRecords } from '@/services/fileAccess/replaceRecords';
 import { tightAnchorsIfSaved } from '@/state/dependentCandidates';
 import { changedKnownTarget, contentLeftToKnownTarget, guardedKnownTarget, stillWrittenKnownTarget, writtenKnownTarget, type KnownTargetState } from '@/state/knownTargetGuard';
@@ -552,9 +553,16 @@ export function createFileAutoSaveController(deps: {
   // zet. Zo kiezen twee ingangen nooit hetzelfde document.
   const plain = createActualAutoSaveController({ ...roundDeps, listCandidates: listPlain });
   const models = createActualAutoSaveController({ ...roundDeps, listCandidates: listModels, write: writeModel });
+  const flushAfterPlacement = (flush: () => Promise<void>) => () => {
+    const preparing = whenPlacedIfcSourcePrepared();
+    return preparing ? preparing.then(async () => {
+      await whenProjectFileWritesIdle('autosave');
+      await flush();
+    }) : flush();
+  };
   return {
-    flush: plain.flush,
-    flushModels: models.flush,
+    flush: flushAfterPlacement(plain.flush),
+    flushModels: flushAfterPlacement(models.flush),
     isSaving: () => plain.isSaving() || models.isSaving(),
     observe,
     noteTextEntry: () => {

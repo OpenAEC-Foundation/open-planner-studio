@@ -143,7 +143,7 @@ export const documentTools: McpToolDef[] = [
       additionalProperties: false,
     },
     annotations: { ...WRITE_ANNOTATIONS, idempotentHint: true },
-    handler: (args, ctx): McpToolResult => {
+    handler: async (args, ctx): Promise<McpToolResult> => {
       const blocked = guardBridgeFlags(ctx);
       if (blocked) return blocked;
       const raw = (args ?? {}) as { documentId?: unknown };
@@ -155,7 +155,7 @@ export const documentTools: McpToolDef[] = [
       if (!s.documents.some((d) => d.id === documentId)) {
         return toolError(ctx, 'NOT_FOUND', `Unknown document id '${documentId}'; open documents are: ${s.documents.map((d) => d.id).join(', ')}`);
       }
-      s.switchDocument(documentId);
+      await s.switchDocument(documentId);
       bindExpectedDoc(ctx);
       const after = ctx.app.store.getState();
       const info = after.getOpenDocuments().find((d) => d.id === documentId);
