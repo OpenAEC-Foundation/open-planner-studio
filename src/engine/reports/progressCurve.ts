@@ -9,7 +9,7 @@ import {
   type ReportContext, activityTasks, durationDays, elapsedWorkFraction, makeEngineCache, progressState, referenceDay,
   round1, scheduleSlip, statusMoment, taskFinish, taskStart,
 } from './reportCommon';
-import { EVEN_COST_SHAPE, computeTaskCosts, costShareAt, type CostShape, type CostWorkMeasure } from './taskCost';
+import { EVEN_COST_SHAPE, computeTaskCosts, costShareAt, costShareBy, type CostShape, type CostWorkMeasure } from './taskCost';
 
 export type ProgressCurveWeighting = 'workDays' | 'cost';
 
@@ -106,8 +106,8 @@ interface Weighted {
   eng: CalendarEngine;
 }
 
-function earned(it: Weighted, shape: CostShape, scale: number, fraction: number): number {
-  return shape === EVEN_COST_SHAPE ? it.weight * scale * fraction : it.weight * costShareAt(shape, scale * fraction);
+function earned(it: Weighted, shape: CostShape, scale: number, fraction: number, share = costShareAt): number {
+  return shape === EVEN_COST_SHAPE ? it.weight * scale * fraction : it.weight * share(shape, scale * fraction);
 }
 
 function workFraction(it: Weighted, win: Window, day: string, moment?: Date): number {
@@ -132,8 +132,8 @@ function placedWorkAt(it: Weighted, placement: Window, at: string): number {
 
 function earnedIn(it: Weighted, win: Window, scale: number, day: string, moment?: Date): number {
   const along = win.along;
-  if (along) return earned(it, it.work, scale, Math.min(1, costShareAt(it.placed, workFraction(it, along.win, day, moment)) / along.end));
-  return earned(it, shapeIn(it, win), scale, workFraction(it, win, day, moment));
+  if (along) return earned(it, it.work, scale, Math.min(1, costShareBy(it.placed, workFraction(it, along.win, day, moment)) / along.end), costShareBy);
+  return earned(it, shapeIn(it, win), scale, workFraction(it, win, day, moment), costShareBy);
 }
 
 function curveOver(
@@ -180,7 +180,6 @@ function win(start: string | undefined, finish: string | undefined, timing: Wind
     : { start: s, finish: f, startAt: start, finishAt: finish, timing };
 }
 
-const MIN_NET_SHARE_OF_GROSS = 0.01;
 const NET_ROUNDING = 1e-9;
 
 const MAX_PERCENT_TICKS = 12;
@@ -272,7 +271,7 @@ export function computeProgressCurve(ctx: ReportContext, options: ProgressCurveO
     }
   }
   const grossWeight = items.reduce((sum, it) => sum + Math.abs(it.weight), 0);
-  const costNotPositiveTotal = costs && items.length > 0 && !(totalWeight >= grossWeight * MIN_NET_SHARE_OF_GROSS)
+  const costNotPositiveTotal = costs && items.length > 0 && !(totalWeight > grossWeight * NET_ROUNDING)
     ? (Math.abs(totalWeight) > grossWeight * NET_ROUNDING ? totalWeight : 0)
     : undefined;
   if (costNotPositiveTotal !== undefined) {

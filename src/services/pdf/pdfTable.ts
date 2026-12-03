@@ -1,6 +1,6 @@
 import type { Draw2D } from './draw2d';
 import type { RenderReportResult } from '@/services/print/printPreview';
-import { ellipsize } from '@/engine/renderer/textFit';
+import { ellipsize, wrapText } from '@/engine/renderer/textFit';
 import { DEFAULT_REPORT_FONT_STACK } from './reportFont';
 import {
   CURVE_CHART_FOOTNOTE_HEIGHT, CURVE_CHART_HEIGHT, CURVE_CHART_LEGEND_HEIGHT, CURVE_CHART_WIDTH, type CurveChartSpec,
@@ -223,12 +223,18 @@ export function makeSectionedRenderReport(
     const width = Math.max(SUMMARY_COLUMN_WIDTH, ...sectionWidths, spec.chart ? CURVE_CHART_WIDTH : 0);
     const kpis = spec.kpis ?? [];
     const kpiH = kpis.length > 0 ? KPI_HEIGHT + BLOCK_GAP : 0;
+    const noteFont = `${BODY_FONT_SIZE}px ${fontStack}`;
+    const footnoteFont = `${BODY_FONT_SIZE - 1}px ${fontStack}`;
+    const linesOf = (texts: readonly string[], font: string): string[] => (measure
+      ? texts.flatMap(text => wrapText({ measureText: s => ({ width: measure(s, font) }) }, text, width))
+      : [...texts]);
     const chartSpec = spec.chart?.spec;
+    const footnotes = linesOf(chartSpec?.footnotes ?? [], footnoteFont);
     const chartH = !spec.chart ? 0
-      : chartSpec ? CURVE_CHART_HEIGHT + CURVE_CHART_LEGEND_HEIGHT + (chartSpec.footnotes?.length ?? 0) * CURVE_CHART_FOOTNOTE_HEIGHT + BLOCK_GAP
+      : chartSpec ? CURVE_CHART_HEIGHT + CURVE_CHART_LEGEND_HEIGHT + footnotes.length * CURVE_CHART_FOOTNOTE_HEIGHT + BLOCK_GAP
       : SUBTITLE_HEIGHT + BLOCK_GAP;
     const subtitleH = spec.subtitle ? SUBTITLE_HEIGHT : 0;
-    const notes = spec.notes ?? [];
+    const notes = linesOf(spec.notes ?? [], noteFont);
     const notesH = notes.length * SUBTITLE_HEIGHT;
     const summaryLines = Math.ceil(spec.summary.length / 2);
     const summaryH = summaryLines > 0 ? summaryLines * SUMMARY_LINE_HEIGHT + SUMMARY_GAP : 0;
@@ -257,7 +263,7 @@ export function makeSectionedRenderReport(
     }
     for (const note of notes) {
       d2d.fillStyle = COLORS.note;
-      d2d.font = `${BODY_FONT_SIZE}px ${fontStack}`;
+      d2d.font = noteFont;
       d2d.textBaseline = 'middle';
       d2d.fillText(ellipsize(d2d, note, width), 0, y + SUBTITLE_HEIGHT / 2);
       y += SUBTITLE_HEIGHT;
@@ -314,9 +320,9 @@ export function makeSectionedRenderReport(
         y += CURVE_CHART_HEIGHT;
         drawCurveLegend(d2d, chartSpec, 0, y, width, fontStack, COLORS.text);
         y += CURVE_CHART_LEGEND_HEIGHT;
-        for (const footnote of chartSpec.footnotes ?? []) {
+        for (const footnote of footnotes) {
           d2d.fillStyle = COLORS.textMuted;
-          d2d.font = `${BODY_FONT_SIZE - 1}px ${fontStack}`;
+          d2d.font = footnoteFont;
           d2d.textAlign = 'left';
           d2d.textBaseline = 'middle';
           d2d.fillText(ellipsize(d2d, footnote, width), 0, y + CURVE_CHART_FOOTNOTE_HEIGHT / 2);

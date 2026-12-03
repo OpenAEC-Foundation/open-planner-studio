@@ -6,6 +6,7 @@ import {
 import { computeTileLayout, footerLayoutWidthFor, PAPER_PT } from '@/services/print/tileLayout';
 import { fitColumnsToHeaders, makeSectionedRenderReport, makeTableRenderReport } from '@/services/pdf/pdfTable';
 import { drawCurveChart, layoutCurveChart } from '@/services/pdf/pdfCurveChart';
+import { wrapText } from '@/engine/renderer/textFit';
 import type { Draw2D, TextAlign, TextBaseline } from '@/services/pdf/draw2d';
 import type { ViewRow } from '@/engine/view/visibleRows';
 import type { Task, TaskTime } from '@/types/task';
@@ -755,6 +756,28 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
     ok(flat.band?.edges.length === 2 && flat.band.edges[0].length === curvePts.length, 'voortgangscurve: band heeft twee randen');
     drawCurveChart(strokeStub, flat, 0, 0, 'Inter');
     ok(strokes.filter(c => c === '#10B981').length === 2, `voortgangscurve: PDF tekent beide bandranden bij nul speling (got ${strokes.join(',')})`);
+    const caveat = 'Dit project heeft creditbedragen. De doelband toont dan twee kostenscenario\'s: alle taken op hun vroegste data, en alle taken op hun laatste data. Een planning zonder vertraging kan daarbuiten vallen, bijvoorbeeld als een creditering vroeg valt en het werk laat. Werkelijk onder de band betekent dan niet per se vertraging.';
+    const longNote = `${caveat} ${caveat}`;
+    const drawn = (lineList: readonly string[]) => lineList.join(' ').replace(/\s+/g, ' ');
+    for (const [label, notes, footnotes] of [['notitie', [longNote], ['kort']], ['voetnoot', [], ['kort', caveat]]] as const) {
+      const wrapLines: string[] = [];
+      const wrapStub: Draw2D = { ...stub, fillText: (t: string) => { wrapLines.push(t); } };
+      const single = makeSectionedRenderReport({
+        title: 'T', summary: [], sections: [], notes: [], chart: { spec: { ...flatSpec, footnotes: ['kort'] } },
+      }, meterPdf)(() => stub);
+      const wrapped = makeSectionedRenderReport({
+        title: 'T', summary: [], sections: [], notes: [...notes], chart: { spec: { ...flatSpec, footnotes: [...footnotes] } },
+      }, meterPdf)(() => wrapStub);
+      const text = notes.length > 0 ? longNote : caveat;
+      ok(drawn(wrapLines).includes(text), `lange ${label}: PDF tekent de hele tekst (got ${JSON.stringify(wrapLines.filter(l => l.length > 20))})`);
+      ok(!wrapLines.some(l => l.endsWith('…')), `lange ${label}: geen regel afgekapt`);
+      ok(wrapLines.every(l => meterPdf(l) <= wrapped.width), `lange ${label}: elke regel past in de breedte ${wrapped.width}`);
+      ok(wrapped.height > single.height + 2 * 18, `lange ${label}: het rapport groeit met de extra regels (${single.height} → ${wrapped.height})`);
+    }
+    const unspaced = '项目'.repeat(150);
+    const unspacedLines = wrapText({ measureText: (t: string) => ({ width: meterPdf(t) }) }, unspaced, 200);
+    ok(unspacedLines.join('') === unspaced && unspacedLines.length > 1 && unspacedLines.every(l => meterPdf(l) <= 200),
+      `tekst zonder spaties breekt per teken (got ${unspacedLines.length} regels)`);
     const noChart = makeSectionedRenderReport({ title: 'T', summary: [], sections: [], chart: { emptyText: 'geen curve' } })(() => recStub);
     ok(lines.includes('geen curve') && noChart.height < 120, 'voortgangscurve: zonder curve alleen de lege-staattekst');
   }

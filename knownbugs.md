@@ -876,6 +876,16 @@ en noem het in je rapport of PR-tekst.
     een urentaak van 16 u met een pauze van een dag boekt na gereedmelden en F5 24 u, en haar kosten stijgen van 160
     naar 240; het geplande aandeel van de kosten blijft gelijk. Voorstel: de onderbrekingen ook in de belasting houden
     zolang ze binnen de werkelijke spanne passen. — B
+2903. **Een onderbreking bewerken verschuift een bewerkte contour per dagslot.** Voeg je een onderbreking toe aan een
+    taak met een aangepaste urenverdeling (contour), verplaats je die of hef je haar op, dan bouwt de splitsbewerker
+    (`applyTaskSplits` in `src/state/splitMutations.ts`, via `contourDaySlots`/`buildEditedContourPeriods` in
+    `contourEdit.ts`) de contour opnieuw op in hele dagslots; `splitDayPattern` rondt de pauze daarbij af op hele dagen.
+    Valt de pauze niet precies op hele werkdagen, dan verschuift werk binnen en tussen dagen. De voortgangscurve naar
+    kosten (#1295) leest de contour van de taak, dus het geplande bedrag van een ongewijzigde baseline verschuift mee.
+    Nagespeeld in `check-progress-curve-cost.ts` (blok *invariant*, alleen de gevallen zonder deze fout worden getoetst):
+    een urentaak van 16 u met 12 en 4 u, tarief 10, pauze van 4 u na 5 u werk: gepland op maandag 14:00 wordt 120
+    in plaats van 90. Voorstel: de contour exact over de werkas verhuizen (`rebaseContourOnGaps`), uitgewerkt op de tak
+    `wip/contour-rebase-splits`, in een eigen PR (ADR 0561). — B
 
 ## Tabel, invoer en bediening
 

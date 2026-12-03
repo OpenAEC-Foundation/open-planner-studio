@@ -281,7 +281,6 @@ function buildProgressCurve(ctx: SolvedReportContext, o: TableReportOptions, t: 
   else {
     if (!r.hasBaseline) notes.push(t(`${p}.noBaselineNote`));
     if (!r.hasProgress) notes.push(t(`${p}.noProgressNote`));
-    if (r.hasCredits && r.lateCurve) notes.push(t(`${p}.creditBandNote`));
   }
 
   const behind = r.actualPct + 0.05 < r.plannedPct;
@@ -342,7 +341,11 @@ function buildProgressCurve(ctx: SolvedReportContext, o: TableReportOptions, t: 
       yTicks: curvePercentTicks([r.plannedCurve, r.earlyCurve, r.lateCurve, r.actualCurve]).map(v => ({ pct: v, label: `${dd.num(v)}%` })),
       ariaLabel: t(`${p}.chartLabel`),
       footnotes: r.cost
-        ? [t(`${p}.costActualFootnote`), t(`${p}.costFootnote`, { total: dd.num(r.cost.total) })]
+        ? [
+          t(`${p}.costActualFootnote`),
+          t(`${p}.costFootnote`, { total: dd.num(r.cost.total) }),
+          ...(r.hasCredits && r.lateCurve ? [t(`${p}.creditBandFootnote`)] : []),
+        ]
         : [t(`${p}.actualFootnote`)],
     };
   }

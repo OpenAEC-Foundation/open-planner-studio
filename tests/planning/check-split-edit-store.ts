@@ -5,7 +5,7 @@ import type { WorkCalendar, WorkTimeBands } from '@/types/calendar';
 import type { Task } from '@/types/task';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { setGapLength, toSplitPieces, type SplitPiece } from '@/engine/scheduler/splitEdit';
-import { periodsToWorkDaySlots } from '@/engine/contour/contourEngine';
+import { contourDaySlots } from '@/engine/contour/contourEdit';
 import { historyDepthsForActiveScope } from '@/state/sessionHistory';
 import { __resetTimephasedLossNoticeForTests } from '@/state/timephasedLossNotice';
 import { checkVoltooid } from './checkKit';
@@ -172,13 +172,13 @@ console.log('-- split-edit-store: contour verhuist mee, geen dubbele schaling (T
       )),
     }];
   });
-  const before = periodsToWorkDaySlots(S().tasks.find(x => x.id === id)!.timephasedContours![0].periods,
-    S().tasks.find(x => x.id === id)!.splitGaps, 480);
+  const before = contourDaySlots(S().tasks.find(x => x.id === id)!.timephasedContours![0].periods,
+    S().tasks.find(x => x.id === id)!.splitGaps, 480).remaining;
   eq('T6.6 vertrekpunt: vier volle werkdagen', before, [480, 480, 480, 480]);
 
   S().setTaskSplits(id, [work(960), gap(480), work(960)]);
   const t = S().tasks.find(x => x.id === id)!;
-  const after = periodsToWorkDaySlots(t.timephasedContours![0].periods, t.splitGaps, 480);
+  const after = contourDaySlots(t.timephasedContours![0].periods, t.splitGaps, 480).remaining;
   eq('T6.6 werk per WERKdag ongewijzigd', after, before);
   eq('T6.6 en de som blijft gelijk', after.reduce((a, b) => a + b, 0), before.reduce((a, b) => a + b, 0));
   eq('T6.6 de duur is niet stilletjes veranderd', t.time.scheduleDuration, 4);
@@ -205,7 +205,7 @@ console.log('-- split-edit-store: contour + duurwijziging op een taak die al een
   eq('T6.6b het gat staat waar het stukkenmodel het zette',
     t.splitGaps, [{ afterMinutes: 960, gapMinutes: 480, source: 'user' }]);
   eq('T6.6b de duur volgt de stukken', t.time.scheduleDuration, 5);
-  const slots = periodsToWorkDaySlots(t.timephasedContours![0].periods, t.splitGaps, 480);
+  const slots = contourDaySlots(t.timephasedContours![0].periods, t.splitGaps, 480).remaining;
   eq('T6.6b vijf werkdagen in het profiel', slots.length, 5);
   eq('T6.6b en het totale werk is meegeschaald naar de nieuwe duur',
     Math.round(slots.reduce((a, b) => a + b, 0)), 2400);

@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { decodePDFRawStream, PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, PDFRef } from 'pdf-lib';
 import type { Locator, Page } from '@playwright/test';
 import { expect, seedProject, test } from './fixtures/ops';
@@ -12,6 +14,10 @@ async function typeDate(page: Page, field: Locator, iso: string): Promise<void> 
   await segments.nth(2).fill(y);
   await page.keyboard.press('Tab');
 }
+
+const CREDIT_BAND_FOOTNOTE = Object.fromEntries((['nl', 'en'] as const).map(code => [code, (JSON.parse(
+  readFileSync(resolve(process.cwd(), `src/i18n/locales/${code}/report.json`), 'utf8'),
+) as { tableReports: { progressCurve: { creditBandFootnote: string } } }).tableReports.progressCurve.creditBandFootnote])) as Record<'nl' | 'en', string>;
 
 function pdfText(pdf: PDFDocument): string {
   const streamText = (obj: unknown) => (obj instanceof PDFRawStream ? Buffer.from(decodePDFRawStream(obj).decode()).toString('latin1') : '');
@@ -229,6 +235,19 @@ test('table reports: rapporttype kiezen rendert tabel, optie ververst live, PDF-
           const costPdfText = pdfText(await PDFDocument.load(await readFile(costPdfPath!)));
           expect(costPdfText).toMatch(/(Weighted by cost|Gewogen naar kosten)/);
           expect(costPdfText).toMatch(/100% = (the total cost|de totale kosten) \(\d[^)\n…]*[.,]49\)/);
+          await page.evaluate(() => {
+            const s = window.__OPS__!.store.getState();
+            const credit = s.addResource({ name: 'Korting', type: 'LABOR', description: '', maxUnits: 1, costPerHour: -1 });
+            s.assignResource(s.tasks.find(t => t.childIds.length === 0 && !t.isMilestone)!.id, credit, 1);
+          });
+          const caveat = CREDIT_BAND_FOOTNOTE[locale.code as 'nl' | 'en'];
+          await expect(report).toContainText(caveat);
+          const creditDownload = page.waitForEvent('download');
+          await page.getByRole('button', { name: /^(Export PDF|Exporteer PDF)$/ }).click();
+          const creditPdfPath = await (await creditDownload).path();
+          expect(creditPdfPath).not.toBeNull();
+          const creditPdfText = pdfText(await PDFDocument.load(await readFile(creditPdfPath!))).replace(/\s+/g, ' ');
+          expect(creditPdfText).toContain(caveat);
           await page.locator('#report-opt-progressCurveWeighting').click();
           await page.getByRole('option', { name: /^(Work days|Werkdagen)$/ }).click();
           await expect(page.locator('[data-ops-report-kpi]')).toHaveCount(4);

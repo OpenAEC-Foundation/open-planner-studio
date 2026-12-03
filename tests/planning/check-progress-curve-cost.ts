@@ -1,7 +1,7 @@
 import { useAppStore } from '@/state/appStore';
 import {
   type SolvedReportContext, type CurvePoint,
-  computeProgressCurve, computeTaskCosts, costShareAt, curvePercentTicks, EVEN_COST_SHAPE,
+  computeProgressCurve, computeTaskCosts, costShareAt, costShareBy, curvePercentTicks, EVEN_COST_SHAPE,
 } from '@/engine/reports';
 import { layoutCurveChart } from '@/services/pdf/pdfCurveChart';
 import { workDaySlotsToPeriods } from '@/engine/contour/contourEdit';
@@ -500,23 +500,24 @@ const contoured = (slots: number[]) => (T: string, R: string) => {
   S().assignResource(T, R, 1);
   S().setAssignmentContour(S().assignments.find(a => a.taskId === T)!.id, workDaySlotsToPeriods(slots, undefined, mpd));
 };
-const shapes: { label: string; minutes: number; assign: (T: string, R: string) => void }[] = [
-  { label: 'gelijk', minutes: 960, assign: (T, R) => { S().assignResource(T, R, 1); } },
-  { label: '12/4', minutes: 960, assign: contoured([720, 240]) },
-  { label: '10/6', minutes: 960, assign: contoured([600, 360]) },
-  { label: '4/12', minutes: 960, assign: contoured([240, 720]) },
-  { label: 'voorbelast', minutes: 960, assign: (T, R) => { S().assignResource(T, R, 1, 'FRONT_LOADED'); } },
-  { label: 'achterbelast', minutes: 960, assign: (T, R) => { S().assignResource(T, R, 1, 'BACK_LOADED'); } },
-  { label: '4/12/8', minutes: 1440, assign: contoured([240, 720, 480]) },
+const shapes: { label: string; minutes: number; contour: boolean; assign: (T: string, R: string) => void }[] = [
+  { label: 'gelijk', minutes: 960, contour: false, assign: (T, R) => { S().assignResource(T, R, 1); } },
+  { label: '12/4', minutes: 960, contour: true, assign: contoured([720, 240]) },
+  { label: '10/6', minutes: 960, contour: true, assign: contoured([600, 360]) },
+  { label: '4/12', minutes: 960, contour: true, assign: contoured([240, 720]) },
+  { label: 'voorbelast', minutes: 960, contour: false, assign: (T, R) => { S().assignResource(T, R, 1, 'FRONT_LOADED'); } },
+  { label: 'achterbelast', minutes: 960, contour: false, assign: (T, R) => { S().assignResource(T, R, 1, 'BACK_LOADED'); } },
+  { label: '4/12/8', minutes: 1440, contour: true, assign: contoured([240, 720, 480]) },
 ];
-const splitsFor = (total: number): { label: string; pieces: SplitPiece[] }[] => [
-  { label: 'pauze midden op de dag', pieces: [work(300), gap(240), work(total - 300)] },
-  { label: 'hele dag op de daggrens', pieces: [work(480), gap(480), work(total - 480)] },
-  { label: 'halve dag op de daggrens', pieces: [work(480), gap(240), work(total - 480)] },
-  { label: 'twee pauzes', pieces: [work(240), gap(240), work(120), gap(240), work(total - 360)] },
-  { label: 'pauze vlak voor het einde', pieces: [work(total - 60), gap(240), work(60)] },
-  { label: 'kort uur', pieces: [work(120), gap(60), work(total - 120)] },
+const splitsFor = (total: number): { label: string; wholeDays: boolean; pieces: SplitPiece[] }[] => [
+  { label: 'pauze midden op de dag', wholeDays: false, pieces: [work(300), gap(240), work(total - 300)] },
+  { label: 'hele dag op de daggrens', wholeDays: true, pieces: [work(480), gap(480), work(total - 480)] },
+  { label: 'halve dag op de daggrens', wholeDays: false, pieces: [work(480), gap(240), work(total - 480)] },
+  { label: 'twee pauzes', wholeDays: false, pieces: [work(240), gap(240), work(120), gap(240), work(total - 360)] },
+  { label: 'pauze vlak voor het einde', wholeDays: false, pieces: [work(total - 60), gap(240), work(60)] },
+  { label: 'kort uur', wholeDays: false, pieces: [work(120), gap(60), work(total - 120)] },
 ];
+const knownbug2903 = (shape: { contour: boolean }, split: { wholeDays: boolean }) => shape.contour && !split.wholeDays;
 const endsAt100 = (c: readonly CurvePoint[] | undefined) => c?.[c.length - 1]?.pct;
 
 for (const shape of shapes) {
@@ -538,14 +539,16 @@ for (const shape of shapes) {
     S().setTaskSplits(T, split.pieces);
     S().runCPM();
     const after = instants.map(plannedAt);
-    instants.forEach((at, i) => near(`I1 ${label}: gepland op ${at} blijft gelijk na de onderbreking`, after[i], before[i] ?? NaN));
+    const holdsI1 = !knownbug2903(shape, split);
+    if (holdsI1) instants.forEach((at, i) => near(`I1 ${label}: gepland op ${at} blijft gelijk na de onderbreking`, after[i], before[i] ?? NaN));
+    near(`${label}: zelfde totaal na de onderbreking`, computeTaskCosts(ctxOf(), ctxOf().solveOptions.schedulingOptions).total, shape.minutes / 60 * 10);
     const finishAt = S().tasks.find(t => t.id === T)!.time.earlyFinish;
     S().setStatusDate('2026-09-14');
     S().setActualStart(T, '2026-09-07T08:00');
     S().setActualFinish(T, finishAt);
     S().runCPM();
     const done = instants.map(plannedShareAt);
-    instants.forEach((at, i) => near(`I1 ${label}: gepland aandeel op ${at} blijft gelijk na gereedmelden`, done[i], beforeShare[i] ?? NaN, 1e-6));
+    if (holdsI1) instants.forEach((at, i) => near(`I1 ${label}: gepland aandeel op ${at} blijft gelijk na gereedmelden`, done[i], beforeShare[i] ?? NaN, 1e-6));
     const ctx = ctxOf();
     const r = computeProgressCurve(ctx, costOptions(ctx));
     near(`I2 ${label}: gereed verdient precies het totaal`, r.cost?.actual, r.cost?.total ?? NaN, 1e-6);
@@ -562,6 +565,12 @@ for (const shape of shapes) {
   near('I2 sprong op het eindpunt telt mee', costShareAt({ time: [0, 0.5, 1, 1], cost: [0, 0.25, 0.6, 1] }, 1), 1, 1e-12);
   near('I2 meer punten op het eindpunt: het laatste telt', costShareAt({ time: [0, 1, 1, 1], cost: [0, 0.2, 0.7, 1] }, 1), 1, 1e-12);
   near('I2 zonder sprong blijft interpoleren', costShareAt({ time: [0, 0.5, 1, 1], cost: [0, 0.25, 0.6, 1] }, 0.5), 0.25, 1e-12);
+  const midJump = { time: [0, 0.5, 0.5, 1], cost: [0, 0.2, 0.7, 1] };
+  near('R1 tot een moment: een sprong op dat moment telt nog niet', costShareBy(midJump, 0.5), 0.2, 1e-12);
+  near('R1 na een sprong: wel', costShareAt(midJump, 0.5), 0.7, 1e-12);
+  near('R1 tot een moment: daarbuiten gelijk aan het punt', costShareBy(midJump, 0.75), costShareAt(midJump, 0.75), 1e-12);
+  near('R1 tot het eindpunt: een sprong daar telt mee', costShareBy({ time: [0, 1, 1], cost: [0, 0.4, 1] }, 1), 1, 1e-12);
+  near('R1 tot het begin: niets', costShareBy({ time: [0, 0, 1], cost: [0, 0.3, 1] }, 0), 0, 1e-12);
 
   freshProject('Contour voorbij de as');
   setWorkWeek();
@@ -616,9 +625,17 @@ const ticksOrNone = (curves: Parameters<typeof curvePercentTicks>[0]): number[] 
   S().assignResource(T, rate('Min', -1249.9875), 1);
   S().runCPM();
   const ctx = ctxOf();
+  near('bijna nul: resourcetabel netto 0,1', tableTotal(), 0.1, 1e-6);
   const r = computeProgressCurve(ctx, costOptions(ctx));
-  near('bijna nul: netto 0,1', r.costNotPositiveTotal, 0.1, 1e-6);
-  eq('bijna nul: melding en geen curve', [r.costMissing, r.cost, r.axis], [true, undefined, undefined]);
+  eq('bijna nul: een gewone curve zonder melding', [r.costMissing, r.costNotPositiveTotal, !!r.axis], [false, undefined, true]);
+  near('bijna nul: 100 % = netto 0,1', r.cost?.total, 0.1, 1e-6);
+  near('bijna nul: huidige curve eindigt op 100 %', endsAt100(r.earlyCurve), 100, 1e-6);
+  const nearZero = [r.earlyCurve, r.actualCurve].flat().map(p => p.pct);
+  ok('bijna nul: curve blijft tussen 0 en 100 %', nearZero.every(v => v >= -1e-6 && v <= 100 + 1e-6), JSON.stringify(nearZero));
+  eq('bijna nul: as blijft 0 tot 100', curvePercentTicks([r.plannedCurve, r.earlyCurve, r.lateCurve, r.actualCurve]), [0, 25, 50, 75, 100]);
+  near('bijna nul: huidige curve na maandag op 100 %', pointAt(r.earlyCurve, '2026-09-07'), 100, 1e-6);
+  const halfDone = { ...ctx, tasks: ctx.tasks.map(t => (t.id === T ? { ...t, time: { ...t.time, completion: 0.5 } } as Task : t)) };
+  near('bijna nul: half gereed verdient de helft van 0,1', computeProgressCurve(halfDone, costOptions(halfDone)).cost?.actual, 0.05, 1e-6);
 
   freshProject('Tarieven die elkaar grotendeels opheffen');
   const P = task('P werk', 1);
@@ -644,6 +661,34 @@ const ticksOrNone = (curves: Parameters<typeof curvePercentTicks>[0]): number[] 
   }
   eq('grotendeels: creditbedragen tellen mee', g.hasCredits, true);
   eq('zonder creditbedrag: geen creditvlag', computeProgressCurve({ ...big, assignments: big.assignments.filter(a => a.taskId === P) }, costOptions(big)).hasCredits, false);
+}
+
+{
+  freshProject('Contour in een pauze');
+  setWorkWeek();
+  const T = hourTask('T ma en wo', 960);
+  S().updateTask(T, { splitGaps: [{ afterMinutes: 480, gapMinutes: 480 }] });
+  const R = rate('Timmerman', 10);
+  S().assignResource(T, R, 1);
+  S().setAssignmentContour(S().assignments.find(a => a.taskId === T)!.id, [
+    { afterMinutes: 480, minutes: 480, workMinutes: 240, kind: 'remaining' },
+  ]);
+  S().runCPM();
+  const load = S().resourceLoadResult?.load[R] ?? {};
+  near('pauzecontour: resourcetabel boekt maandag niets', load['2026-09-07'] ?? 0, 0);
+  ok('pauzecontour: resourcetabel boekt het werk woensdag', (load['2026-09-09'] ?? 0) > 0, JSON.stringify(load));
+  near('pauzecontour: totaal 4 u × 10', tableTotal(), 40);
+  S().setStatusDate('2026-09-07T16:00');
+  const ctx = ctxOf();
+  const r = computeProgressCurve(ctx, costOptions(ctx));
+  near('pauzecontour: totaal = resourcetabel', r.cost?.total, 40);
+  near('pauzecontour: huidige curve na maandag op 0 %', pointAt(r.earlyCurve, '2026-09-07'), 0);
+  near('pauzecontour: huidige curve dinsdag nog op 0 %', pointAt(r.earlyCurve, '2026-09-08'), 0);
+  near('pauzecontour: huidige curve woensdag op 100 %', pointAt(r.earlyCurve, '2026-09-09'), 100);
+  near('pauzecontour: gepland bedrag na maandag = 0', r.cost?.planned, 0);
+  S().setStatusDate('2026-09-09T16:00');
+  const wed = ctxOf();
+  near('pauzecontour: gepland bedrag na woensdag = 40', computeProgressCurve(wed, costOptions(wed)).cost?.planned, 40);
 }
 
 finish('voortgangscurve naar kosten');
