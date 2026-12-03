@@ -3,7 +3,9 @@ import { isStepDigit as isDigit, isUpper, toUpperAscii as upper } from './stepCh
 import { IFC_BUILDING_MODEL_TYPES } from './ifcBuildingModelTypes';
 import { MODEL_TYPE_FNV_OFFSET, MODEL_TYPE_FNV_PRIME, MODEL_TYPE_MAX_LENGTH, isModelTypeHash } from './stepModelTypes';
 import { StepInstanceRecords, type StepEntity, type StepInstanceReader } from './stepInstanceRecords';
-import { OPS_PSET_PREFIX, applicationKind, fileHasLiteralText, type ApplicationKind, type TextCodingEvidence } from './textCoding';
+import {
+  OPS_PSET_PREFIX, applicationKind, fileHasLiteralText, serializerKind, type ApplicationKind, type TextCodingEvidence,
+} from './textCoding';
 
 export type { StepEntity } from './stepInstanceRecords';
 
@@ -68,7 +70,8 @@ const enum W { Keyword, Name, Enum, Number, Dollar, Star, Bad }
 type StepGrammarState = 'running' | 'valid' | 'failed';
 export type StepGrammarRunMode = 'fast' | 'step';
 type StepSectionEndTest = (keywordAt: number, semicolonAt: number) => boolean;
-type StepMetadataField = 'version' | 'identifier' | 'pset';
+type StepMetadataField = 'version' | 'identifier' | 'pset' | 'preprocessor' | 'originating';
+const CAPTURE_MAX = 40;
 
 interface StepInstanceRecording {
   dataAt: number;
@@ -84,7 +87,8 @@ function digitsValue(text: string, from: number, to: number): number {
 }
 
 function capturedText(captured: string): string {
-  return captured.length < 6 && captured.endsWith("'") ? captured.slice(0, -1).replace(/''/g, "'") : `\u0000${captured}`;
+  if (captured === '') return '';
+  return captured.length < CAPTURE_MAX && captured.endsWith("'") ? captured.slice(0, -1).replace(/''/g, "'") : `${captured}\u0000`;
 }
 
 function skipSpaces(text: string, at: number): number {
@@ -142,7 +146,7 @@ export class StepFileGrammar {
   private wordGap = false;
   private uriInData = false;
 
-  private meta: 'application' | 'pset' | 'history' | undefined;
+  private meta: 'application' | 'pset' | 'history' | 'fileName' | undefined;
   private capture: StepMetadataField | undefined;
   private captured = '';
   private appVersion = '';
@@ -154,6 +158,8 @@ export class StepFileGrammar {
   private readonly histories = new Map<number, number>();
   private readonly ownerRefs = new Set<number>();
   private opsPset = false;
+  private preprocessor = '';
+  private originating = '';
   private application = false;
   get textCoding(): TextCodingEvidence {
     const owners = new Set<ApplicationKind>();
@@ -162,7 +168,8 @@ export class StepFileGrammar {
       const kind = app === undefined ? undefined : this.applications.get(app);
       if (kind !== undefined) owners.add(kind);
     }
-    return { application: this.application, opsPset: this.opsPset, owners };
+    const serializer = serializerKind(capturedText(this.preprocessor), capturedText(this.originating));
+    return { serializer, application: this.application, opsPset: this.opsPset, owners };
   }
   get literalStrings(): boolean { return fileHasLiteralText(this.textCoding); }
 
@@ -208,7 +215,7 @@ export class StepFileGrammar {
     if (isStepControl(c)) {
       if (this.lex === Lex.Word) this.wordGap = true;
       else if (this.instStart >= 0 && this.lex !== Lex.Str) this.instExotic = true;
-      if (this.capture && this.stringState !== StepStringState.Quote && this.captured.length < 6) {
+      if (this.capture && this.stringState !== StepStringState.Quote && this.captured.length < CAPTURE_MAX) {
         this.captured += String.fromCharCode(c);
       }
       return;
@@ -359,11 +366,13 @@ export class StepFileGrammar {
       case Lex.Str:
         this.stringState = stepString(this.stringState, c);
         if (this.stringState !== StepStringState.End) {
-          if (this.capture && this.captured.length < 6) this.captured += String.fromCharCode(c);
+          if (this.capture && this.captured.length < CAPTURE_MAX) this.captured += String.fromCharCode(c);
           return;
         }
         if (this.capture === 'version') this.appVersion = this.captured;
         if (this.capture === 'identifier') this.appIdentifier = this.captured;
+        if (this.capture === 'preprocessor') this.preprocessor = this.captured;
+        if (this.capture === 'originating') this.originating = this.captured;
         if (this.capture === 'pset' && this.captured.startsWith(OPS_PSET_PREFIX)) this.opsPset = true;
         this.capture = undefined;
         this.lex = Lex.Code;
@@ -687,8 +696,10 @@ export class StepFileGrammar {
           const [name, count] = HEADER_ENTITIES[this.headerIndex];
           if (!this.wordIs(name)) break;
           this.headerParams = count;
+          this.meta = name === 'FILE_NAME' ? 'fileName' : undefined;
         } else {
           this.headerParams = -1;
+          this.meta = undefined;
         }
         this.headerIndex++;
         this.p = P.HeadOpen;
@@ -727,6 +738,7 @@ export class StepFileGrammar {
 
   private metadataField(params: number): StepMetadataField | undefined {
     if (this.meta === 'application') return params === 2 ? 'version' : params === 4 ? 'identifier' : undefined;
+    if (this.meta === 'fileName') return params === 5 ? 'preprocessor' : params === 6 ? 'originating' : undefined;
     return this.meta === 'pset' && params === 3 ? 'pset' : undefined;
   }
 
@@ -911,6 +923,7 @@ export class StepFileGrammar {
     if (this.depth > 0) { this.x = X.Sep; return; }
     if (this.sec === Sec.Header) {
       if (this.headerParams >= 0 && this.params !== this.headerParams) { this.fail(at); return; }
+      this.meta = undefined;
       this.p = P.HeadSemi;
       return;
     }

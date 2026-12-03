@@ -1315,6 +1315,27 @@ for (const [extra, variant] of [[[], 'zonder OPS-applicatie'], [ONGEBRUIKT_01, '
   });
 }
 
+const B108 = "#108=IFCTASK('3nYnvm_qVbnd$Ai6Exqj91',#107,'Wand B bouwen',";
+const BONSAI_ACTIEVE_01 = withLines(zonderModel(BONSAI_OPS_PSET).replace(B108, B108.replace(',#107,', ',#90097,')), [
+  "#90095=IFCAPPLICATION(#2,'0.2','Open Planner Studio','OPS');", "#90096=IFCAPPLICATION(#2,'0.1','Open Planner Studio','OPS');",
+  '#90097=IFCOWNERHISTORY(#3,#90096,$,.ADDED.,$,$,$,1767268800);']);
+for (const foreign of [false, true]) {
+  await check(`ronde 13: IfcOpenShell serialiseerde, OPS 0.1 bezit #108, een 0.2-applicatie vóór de 0.1-applicatie (flag ${foreign ? 'aan' : 'uit'}): #104 houdt het streepje na hernoemen, opslaan en heropenen`, async () => {
+    const bron = BONSAI_ACTIEVE_01;
+    assert(bron.includes(',#90097,\'Wand B bouwen\'') && /^FILE_NAME\(.*,'IfcOpenShell [^']*','IfcOpenShell [^']*',''\);$/m.test(bron) && !/=IFCWALL\(/.test(bron)
+      && bron.indexOf("'0.2','Open Planner Studio'") < bron.indexOf("'0.1','Open Planner Studio'"), 'de opzet van de reviewer');
+    const opened = await openInStore(encode(bron), 'bonsai.ifc', { ifcForeignContent: foreign });
+    assert.equal(wandVan(opened), STREEPJE, 'na openen leest #104 het streepje');
+    opened.store.getState().updateTask(taskId(opened, 'Wand A bouwen'), { name: 'Wand A bouwen R' });
+    const eerste = await saveAs(opened, PLUS_30_DAGEN);
+    assert(!decode(eerste).includes('\\\\X2\\\\'), 'geen verdubbelde backslashes in de uitvoer');
+    for (const flag of [false, true]) {
+      const terug = await openInStore(eerste, 'bonsai.ifc', { ifcForeignContent: flag });
+      assert.equal(terug.store.getState().tasks.find(t => t.name === 'Wand A bouwen R')?.description, STREEPJE, `heropend met de flag ${flag ? 'aan' : 'uit'}`);
+    }
+  });
+}
+
 await check('ronde 11, punt 2a: projectinstellingen in een IFCPROPERTYSETDEFINITIONSET aan het project tellen zoals een directe verwijzing', async () => {
   const bron = OUD_DUBBEL.replace("#9285=IFCPROPERTYSINGLEVALUE('Author',$,IFCTEXT('Contractor'),$);", "#9285=IFCPROPERTYSINGLEVALUE('Author',$,IFCTEXT('Opgeslagen auteur'),$);");
   const verpakt = bron.replace("#184=IFCRELDEFINESBYPROPERTIES('0zb3H$8vmQwuiRsOtbGYfn',#9282,$,$,(#13),#183);",

@@ -12,7 +12,8 @@ import { checkVoltooid } from './checkKit';
 
 type Soort = 'legacy' | 'ops' | 'other';
 type Stand = 'afwezig' | 'gebruikt' | 'los' | 'loze-history';
-interface Opzet { readonly apps: Readonly<Record<Soort, Stand>>; readonly pset: boolean; readonly omgekeerd: boolean }
+type Kop = 'ops' | 'ander' | 'herschreven' | 'geen';
+interface Opzet { readonly apps: Readonly<Record<Soort, Stand>>; readonly pset: boolean; readonly omgekeerd: boolean; readonly kop: Kop }
 
 const SOORTEN: readonly Soort[] = ['legacy', 'ops', 'other'];
 const STANDEN: readonly Stand[] = ['afwezig', 'gebruikt', 'los', 'loze-history'];
@@ -20,6 +21,10 @@ const APP: Readonly<Record<Soort, { readonly id: number; readonly regel: string;
   legacy: { id: 10, regel: "IFCAPPLICATION(#2,'0.1','Open Planner Studio','OPS')", kind: 'ops-legacy' },
   ops: { id: 20, regel: "IFCAPPLICATION(#2,'0.2','Open Planner Studio','OPS')", kind: 'ops' },
   other: { id: 30, regel: "IFCAPPLICATION(#2,'4.0','Bonsai','IfcOpenShell')", kind: 'other' },
+};
+const KOP: Readonly<Record<Kop, string>> = {
+  ops: "'Open Planner Studio 0.1','Open Planner Studio'", ander: "'IfcOpenShell','Bonsai'",
+  herschreven: "'IfcOpenShell 0.9','Open Planner Studio'", geen: "'',''",
 };
 const TAAK = { legacy: 61, ops: 62, other: 63, geen: 64 } as const;
 const PROBE = '\\X2\\2014\\X0\\ x';
@@ -48,11 +53,12 @@ function bestand(o: Opzet): string {
     regels.push(`#72=IFCRELDEFINESBYPROPERTIES('${gid('MatrixPsetRel')}',$,$,$,(#50),#71);`);
   }
   return ['ISO-10303-21;', 'HEADER;', "FILE_DESCRIPTION(('ViewDefinition [ReferenceView]'),'2;1');",
-    "FILE_NAME('matrix.ifc','2026-12-03T00:00:00',(''),(''),'','','');", "FILE_SCHEMA(('IFC4X3_ADD2'));", 'ENDSEC;', 'DATA;',
+    `FILE_NAME('matrix.ifc','2026-12-03T00:00:00',(''),(''),${KOP[o.kop]},'');`, "FILE_SCHEMA(('IFC4X3_ADD2'));", 'ENDSEC;', 'DATA;',
     ...regels, 'ENDSEC;', 'END-ISO-10303-21;', ''].join('\n');
 }
 
 function orakel(eigenaar: Soort | 'geen', o: Opzet): boolean {
+  if (o.kop === 'ander' || o.kop === 'herschreven') return false;
   if (eigenaar === 'legacy') return true;
   if (eigenaar === 'ops') return false;
   if (o.apps.legacy === 'gebruikt') return true;
@@ -64,7 +70,9 @@ const orakelBestand = (o: Opzet) => eigenaarsVan(o).some(e => orakel(e, o));
 
 const opzetten: Opzet[] = [];
 for (const legacy of STANDEN) for (const ops of STANDEN) for (const other of STANDEN) {
-  for (const pset of [false, true]) for (const omgekeerd of [false, true]) opzetten.push({ apps: { legacy, ops, other }, pset, omgekeerd });
+  for (const pset of [false, true]) for (const omgekeerd of [false, true]) {
+    for (const kop of ['ops', 'ander', 'herschreven', 'geen'] as const) opzetten.push({ apps: { legacy, ops, other }, pset, omgekeerd, kop });
+  }
 }
 
 let checks = 0;
@@ -74,7 +82,7 @@ const eq = (label: string, got: unknown, want: unknown) => {
   if (JSON.stringify(got) !== JSON.stringify(want)) fails.push(`${label}: verwacht ${JSON.stringify(want)}, kreeg ${JSON.stringify(got)}`);
 };
 const leesbaar = (letterlijk: boolean, eigenaar: Soort | 'geen') => `${naamVan(eigenaar)} ${letterlijk ? PROBE : '— x'}`;
-const label = (o: Opzet) => `${SOORTEN.map(s => `${s}=${o.apps[s]}`).join(' ')} pset=${o.pset ? 'ja' : 'nee'}${o.omgekeerd ? ' omgekeerd' : ''}`;
+const label = (o: Opzet) => `${SOORTEN.map(s => `${s}=${o.apps[s]}`).join(' ')} pset=${o.pset ? 'ja' : 'nee'}${o.omgekeerd ? ' omgekeerd' : ''} kop=${o.kop}`;
 const tabel: string[] = ['opzet\teigenaar\torakel\tlezer\tscanner\tgrammatica-snel\tgrammatica-stap\tbestand-orakel\tbestand-grammatica\tbestand-textForm'];
 
 for (const o of opzetten) {
@@ -107,7 +115,8 @@ for (const o of opzetten) {
 }
 if (process.env.OPS_TEKSTCODERING_TABEL) writeFileSync(process.env.OPS_TEKSTCODERING_TABEL, `${tabel.join('\n')}\n`);
 
-const opzet = (legacy: Stand, ops: Stand, other: Stand, pset: boolean): Opzet => ({ apps: { legacy, ops, other }, pset, omgekeerd: false });
+const opzet = (legacy: Stand, ops: Stand, other: Stand, pset: boolean, kop: Kop = 'geen', omgekeerd = false): Opzet =>
+  ({ apps: { legacy, ops, other }, pset, omgekeerd, kop });
 const OPSLAAN: readonly [string, Opzet][] = [
   ['reviewer: ander pakket, ongebruikte OPS 0.1-applicatie, OPS_-pset', opzet('los', 'afwezig', 'gebruikt', true)],
   ['ander pakket, OPS 0.1-applicatie achter een ongebruikte history', opzet('loze-history', 'afwezig', 'gebruikt', false)],
@@ -115,6 +124,8 @@ const OPSLAAN: readonly [string, Opzet][] = [
   ['OPS 0.1 en OPS 0.2 bezitten elk een record', opzet('gebruikt', 'gebruikt', 'afwezig', true)],
   ['OPS 0.2 met een losse OPS 0.1-applicatie', opzet('los', 'gebruikt', 'afwezig', true)],
   ['geen applicatie, OPS_-pset', opzet('afwezig', 'afwezig', 'afwezig', true)],
+  ['ronde 13, reviewer: IfcOpenShell serialiseerde, OPS 0.1 bezit een record, 0.2 vóór 0.1', opzet('gebruikt', 'gebruikt', 'gebruikt', true, 'ander', true)],
+  ['OPS-kop: OPS 0.1 bezit een record, een record van een ander pakket', opzet('gebruikt', 'afwezig', 'gebruikt', false, 'ops')],
 ];
 for (const [titel, o] of OPSLAAN) {
   for (const flag of [false, true]) {

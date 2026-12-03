@@ -1,6 +1,7 @@
-import { stepText, unquoteStepToken } from '../stepLexical';
+import { skipStepQuotedOrComment, stepText, unquoteStepToken } from '../stepLexical';
 import {
-  OPS_PSET_PREFIX, applicationKind, readsLiteral, uniformTextCoding, writtenLiterally, type ApplicationKind, type TextCodingEvidence,
+  OPS_PSET_PREFIX, applicationKind, readsLiteral, serializerKind, uniformTextCoding, writtenLiterally, type ApplicationKind,
+  type SerializerKind, type TextCodingEvidence,
 } from '../textCoding';
 import { isStepDigit, isStepNameChar, isStepSpaceChar } from '../stepCharClasses';
 
@@ -420,6 +421,15 @@ export class StepIndex {
     return applicationKind(unquoteStepToken(args?.[3]), unquoteStepToken(args?.[1]));
   }
 
+  #serializer(): SerializerKind | undefined {
+    for (let i = 0; i < this.count; i++) {
+      if (this.#kind[i] !== KIND_KOP) continue;
+      const args = fileNameArgs(this.#utf8.decode(this.#bytes.subarray(this.start(i), this.end(i))));
+      return args ? serializerKind(unquoteStepToken(args[4]), unquoteStepToken(args[5])) : undefined;
+    }
+    return undefined;
+  }
+
   #textCoding(): TextCodingEvidence {
     if (this.#fileCoding) return this.#fileCoding;
     let application = false;
@@ -439,7 +449,7 @@ export class StepIndex {
         if (owns) owners.add(this.#applicationKind(app));
       }
     }
-    this.#fileCoding = { application, opsPset, owners };
+    this.#fileCoding = { serializer: this.#serializer(), application, opsPset, owners };
     return this.#fileCoding;
   }
 }
@@ -491,6 +501,35 @@ function openParenOf(b: Uint8Array, at: number): number {
 
 export function splitStepArgs(argsStr: string): string[] {
   return splitArgs(argsStr);
+}
+
+function fileNameArgs(header: string): string[] | undefined {
+  for (let i = 0; i < header.length;) {
+    const c = header.charCodeAt(i);
+    if (c === 0x27 || c === 0x2f) {
+      const next = skipStepQuotedOrComment(header, i);
+      if (next > i) { i = next; continue; }
+    }
+    if (header.slice(i, i + 9).toUpperCase() === 'FILE_NAME' && (i === 0 || !isStepNameChar(header.charCodeAt(i - 1)))) {
+      let open = i + 9;
+      while (isStepSpaceChar(header.charCodeAt(open))) open++;
+      if (header.charCodeAt(open) !== 0x28) return undefined;
+      let depth = 0;
+      for (let k = open; k < header.length;) {
+        const d = header.charCodeAt(k);
+        if (d === 0x27 || d === 0x2f) {
+          const next = skipStepQuotedOrComment(header, k);
+          if (next > k) { k = next; continue; }
+        }
+        if (d === 0x28) depth++;
+        else if (d === 0x29 && --depth === 0) return splitArgs(stripComments(header.slice(open + 1, k)));
+        k++;
+      }
+      return undefined;
+    }
+    i++;
+  }
+  return undefined;
 }
 
 function splitArgs(argsStr: string): string[] {
