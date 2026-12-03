@@ -2454,12 +2454,13 @@ function unionPeriods(list: ReadonlyArray<{ start: number; end: number }>): { st
 const LEGACY_WORK_WEEK_LABEL = 'Standard work week (for older Open Planner Studio versions)';
 const LEGACY_WORK_WEEK_DATE_TOKEN = "'1900-01-01'";
 const UNIT_RECURRENCE_INTERVAL_TOKEN = '1';
+const DAILY_WORK_RECURRENCE = 'DAILY';
 
 function regularWorkRecurrence(rec: StepEntity): { recurrence: 'DAILY' | 'WEEKLY'; weekdays?: number[] } | null {
   const recurrence = rec.args[0]?.toUpperCase();
   const isSet = (i: number) => !!rec.args[i] && rec.args[i] !== '$';
   if ([1, 3, 4, 6].some(isSet) || (isSet(5) && Number(rec.args[5]) !== 1)) return null;
-  if (recurrence === '.DAILY.' && !isSet(2)) return { recurrence: 'DAILY' };
+  if (recurrence === '.DAILY.' && !isSet(2)) return { recurrence: DAILY_WORK_RECURRENCE };
   if (recurrence !== '.WEEKLY.') return null;
   const weekdays = parseIntList(rec.args[2] ?? '');
   if (weekdays.length === 0 || weekdays.some(day => day < 1 || day > 7)) return null;
@@ -2752,7 +2753,7 @@ function buildCalendarFromEntity(
       continue;
     }
     if (datedCalendar && wt.args[3] && wt.args[3] !== '$'
-      && (recurrence?.type !== 'IFCRECURRENCEPATTERN' || regularWorkRecurrence(recurrence)?.recurrence !== 'DAILY')) {
+      && (recurrence?.type !== 'IFCRECURRENCEPATTERN' || regularWorkRecurrence(recurrence)?.recurrence !== DAILY_WORK_RECURRENCE)) {
       refuseException();
     }
     workingExceptions.push({
