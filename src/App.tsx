@@ -562,6 +562,8 @@ function AppContent() {
         {recovery && !(recoveryInHelp && helpOpen) && (
           <RecoveryDialog
             entries={recovery.entries}
+            discarding={recovery.discarding}
+            discardError={recovery.discardError}
             onRestore={recovery.onRestore}
             onDiscard={recovery.onDiscard}
             onClose={recovery.onClose}

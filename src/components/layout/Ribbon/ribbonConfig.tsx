@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
-import { useAppStore } from '@/state/appStore';
+import { useAppStore, type AppState } from '@/state/appStore';
+import { isManuallyScheduled } from '@/utils/manualScheduling';
 import { COMMANDS, hasEditableSelection } from '@/state/commands';
 import { useCommandBinding } from './useCommandBinding';
 import { addTaskNearSelection } from '@/state/taskInsertActions';
@@ -340,8 +341,51 @@ const scheduleShiftPanelButton: RibbonButtonSpec = {
   },
 };
 
+function selectionScheduleMode(s: AppState): 'manual' | 'auto' | 'mixed' | null {
+  if (s.selectedTaskIds.length === 0) return null;
+  const selected = new Set(s.selectedTaskIds);
+  let manual = 0;
+  let auto = 0;
+  for (const task of s.tasks) {
+    if (!selected.has(task.id)) continue;
+    if (isManuallyScheduled(task)) manual++;
+    else auto++;
+  }
+  if (manual > 0 && auto > 0) return 'mixed';
+  return manual > 0 ? 'manual' : auto > 0 ? 'auto' : null;
+}
+
+function scheduleModeButton(manual: boolean): RibbonButtonSpec {
+  return {
+    kind: 'small',
+    id: manual ? 'manualSchedule' : 'autoSchedule',
+    icon: <Icon id={manual ? 'status.structure-locked' : 'planning.driving'} size={16} />,
+    labelKey: manual ? 'menu:ribbon.manualSchedule' : 'menu:ribbon.autoSchedule',
+    use: () => {
+      const { t } = useTranslation('menu');
+      const editable = useAppStore(hasEditableSelection);
+      const allInMode = useAppStore(s => selectionScheduleMode(s) === (manual ? 'manual' : 'auto'));
+      return {
+        title: t(manual ? 'ribbon.manualScheduleTitle' : 'ribbon.autoScheduleTitle'),
+        disabled: !editable,
+        active: editable && allInMode,
+        onClick: () => {
+          const s = useAppStore.getState();
+          s.setTasksManuallyScheduled(s.selectedTaskIds, manual);
+        },
+      };
+    },
+  };
+}
+
+const scheduleModeGroup: RibbonGroupSpec = {
+  id: 'scheduleMode', labelKey: 'menu:ribbon.scheduleMode',
+  items: [{ kind: 'stack', id: 'scheduleModeStack', items: [scheduleModeButton(true), scheduleModeButton(false)] }],
+};
+
 const planningTab: RibbonTabConfig = [
   { id: 'schedule', labelKey: 'menu:ribbon.schedule', items: [calcButton, moveProjectButton, warningsPanelButton, scheduleShiftPanelButton] },
+  scheduleModeGroup,
   {
     id: 'relations', labelKey: 'menu:ribbon.relations',
     items: [relationDropdownItem, splitTaskButton],
