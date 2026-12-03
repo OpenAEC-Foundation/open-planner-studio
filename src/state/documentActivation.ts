@@ -112,8 +112,10 @@ export function materializeBehindOnlyRefresh(input: {
   const calendars = payload.calendars.map(calendar => {
     if (calendar.libraryOrigin?.companyId !== pool.companyId) return calendar;
     if (classifyCalendarOnOpen(calendar, pool) !== 'behind') return calendar;
+    const updated = applyCalendarUpdate(calendar, pool);
+    if (updated === calendar) return calendar;
     calendarsChanged++;
-    return applyCalendarUpdate(calendar, pool);
+    return updated;
   });
   if (calendarsChanged > 0) {
     const previous = { calendars: payload.calendars, calendar: payload.calendar, project: payload.project, resources: payload.resources };

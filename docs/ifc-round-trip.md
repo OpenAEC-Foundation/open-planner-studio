@@ -356,7 +356,9 @@ eerste werkdag, en zette de reader die op elke werkdag. Zo staat het nu in het b
   StartDate = FinishDate = `1900-01-01`, voor oudere OPS-versies. Die week zat in geen release en is
   weer weg (besluit orkestrator 2026-10-13, fixronde 1 van PR #344). IfcWorkCalendar heeft nu 9
   attributen, en oudere versies lezen `WorkingTimes` dan toch niet (zie "Oudere OPS-versies", alinea
-  Schemageldigheid). Een bestand met zo'n week leest deze reader goed (zie "De reader" hieronder).
+  Schemageldigheid). Naast het label, de datums, het weekpatroon en de ongedateerde weekgroepen vereist de lezer
+  de toenmalige markering `LegacyWorkTimeIds` in `OPS_Calendar`, die naar die eerste regel wijst. Zonder die
+  markering blijven datumgebonden werktijden behouden, ook bij ongemarkeerde terugvalweken uit toenmalige builds.
 - **De scalar staat altijd in `OPS_Calendar`.** Bij meer groepen schrijft de writer `WorkStartHour` en
   `WorkEndHour` altijd. Zonder die eigenschappen zou een oudere reader ze afleiden uit de eerste
   `IfcWorkTime`, en deze reader uit de eerste werkdag met blokken.
@@ -383,18 +385,48 @@ eerste werkdag, en zette de reader die op elke werkdag. Zo staat het nu in het b
   zijn vorige snapshot blijft staan, als die er is. Andere documenten worden wel bijgewerkt.
   De overgeslagen wijzigingen zijn daardoor nog niet beschermd tegen een crash.
   Regressies: `check-ifc-kalendertijd.ts` en `check-recovery-worker.ts`.
-- **De reader** (`buildCalendarFromEntity`). Een `IfcWorkTime` met een StartDate of FinishDate doet niet
-  mee in de week. Datumgebonden werktijden (een zomer- en een winterweek, een losse werkzaterdag) leest
-  OPS dus (nog) niet; als gewone week zouden ze in elke week gelden. De terugvalweek van main valt hier
-  ook onder.
-  OPS schreef vóór B7 nooit een datum in `WorkingTimes` (feestdagen en werkende uitzonderingen staan in
-  `ExceptionTimes`), dus oude OPS-bestanden lezen ongewijzigd. Hebben ALLE werktijden een datum (bijv.
-  één week 08–16 van 2026-01-01 t/m 2027-12-31), dan neemt de reader het eerste patroon met een datum,
-  zoals vóór B7; anders kreeg zo'n kalender de standaardweek. Twee of meer weekpatronen: elke dag
-  krijgt de tijdvakken van zijn eigen patroon; staat een dag in meer patronen, dan de vereniging;
-  `workDays` is de vereniging van alle patronen. De scalaire werkdag is de eerste werkdag met blokken
-  (zondag eerst, `firstBlockedDay`), afgeleid met `workDayFromBlocks` — dezelfde regel als de MSPDI- en
-  `.mpp`-lezer. Eén patroon: het oude pad, ongewijzigd.
+- **De reader** (`buildCalendarFromEntity`). `workDays` en `workTime` beschrijven de weekpatronen
+  zonder datums. Bij meerdere patronen krijgt elke weekdag de vereniging van de tijdvakken.
+  De scalaire werkdag komt uit de eerste werkdag met blokken (zondag eerst, `firstBlockedDay`).
+  Voor de historische OPS-terugvalweek van 1900 geldt de herkenning met `LegacyWorkTimeIds` hierboven.
+- **Datumgebonden werktijden.** `boundedWorkingTimes` bewaart de naam, grenzen en tijdvakken
+  van een `IfcWorkTime` met StartDate of FinishDate. De grenzen tellen mee en een ontbrekende
+  grens blijft open. De rekenmotor verenigt de actieve tijdvakken en de basisweek per datum.
+  Feestdagen en bestaande OPS-werkende uitzonderingen houden hun voorrang. Met alleen
+  begrensde regels is de basisweek leeg. De IFC-schrijver en het crashherstel schrijven
+  de regels onder `WorkingTimes`. Een expliciete basisweek zonder tijdvakken schrijft naast
+  datumregels geen weekherhaling. IFC duidt een weekherhaling zonder tijdvakken aan als hele werkdagen.
+  Na verwijdering van de laatste datumregel schrijft OPS
+  bij een lege basisweek `WorkingTimes` als `$`. Bij een kalender zonder basisweek bewaart
+  `OPS_Calendar.IsHourCalendar` de keuze tussen een scalaire kalender en een kalender in uren,
+  ook als er nog datumregels zijn. De modusmarkering voorkomt ook dat een onbruikbare scalaire
+  basisweek bij heropenen werkblokken krijgt. Per datumregel schrijft `WeekdayComponent` iedere
+  weekdag één keer, in de volgorde waarin die voor het eerst voorkomt. Ongewijzigde datumregels houden hun IFC-bronklokken bij
+  wijzigingen in de basisweek. De basisweek en werkende uitzonderingen houden hun bronklokken
+  bij wijzigingen in datumregels. Bij bibliotheekverversing behouden ongewijzigde werktijden
+  hun bronklokken wanneer de bibliotheek die niet levert. Als de bestaande klok niet bij de
+  vervangende werktijden past, blijft de projectkalender staan en toont de bibliotheek een afwijking.
+  Bij een MCP-bewerking houden herkenbare datumregels hun oorspronkelijke bronklokken voor ongewijzigde
+  tijdvakken. Een hernoemde regel houdt haar bronklokken als het rooster haar eenduidig identificeert.
+  Bij wijziging van weekdagen en datumgrenzen koppelt MCP de bronklokken opnieuw als naam, herhaling en
+  tijdvakken samen één regel identificeren. Bij wijziging van weekdagen én tijdvakken kunnen naam,
+  herhaling en datumgrenzen samen de regel identificeren. Als twee seizoensregels van weekdagen
+  wisselen, gaan eenduidige ongewijzigde datumgrenzen vóór een overeenkomst op weekdagen.
+  Bij een eenduidig herkend tijdvak houdt een ongewijzigde openings- of sluitingstijd haar bronklok
+  als de andere grens wordt bewerkt. Ook bij hernoemen en bewerken van een tijdvak kan MCP de regel
+  eenduidig herkennen aan herhaling, datumgrenzen en weekdagen.
+  Verwijderde regels geven hun koppelingen vrij. Een onzekere koppeling weigert de wijziging.
+  De bestaande verliescontrole van IFCX weigert deze gegevens.
+  Een rekenstap die door de begrenzing te weinig werktijd vindt, geeft een rekenfout
+  voordat taakdatums of speling worden bijgewerkt.
+  Ondersteund zijn dagelijkse en wekelijkse patronen met interval één zonder een beperkt
+  aantal herhalingen, en een aaneengesloten periode van hele dagen met beide grenzen.
+  Andere gedateerde patronen en bijbehorende uitzonderingen die de lezer niet exact kan
+  weergeven, laten het openen getypeerd mislukken. Voor een herhalende OPS-werkende uitzondering
+  vereist de lezer een dagelijks patroon met interval één zonder herhalingslimiet.
+  De lezer weigert ongeldige UTC-offsets in deze kalenders volgens de grenzen uit
+  [XML Schema Part 2](https://www.w3.org/TR/xmlschema11-2/#nt-timezoneFrag), waarnaar
+  [IfcTime](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcTime.htm) verwijst.
 
 De bewaking staat in `tests/planning/check-ifc-werktijd-per-dag.ts` (round-trip per geval, de vorm van
 het bestand, byte-identiek aan main, de lezer in beide indelingen van `IfcWorkCalendar`, werktijden met

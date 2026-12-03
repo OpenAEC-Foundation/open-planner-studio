@@ -8,6 +8,7 @@ export interface DataGridColumnModel {
   width: number;
   pinned: boolean;
   align?: 'start' | 'center' | 'end';
+  headerTooltip?: string;
 }
 
 export interface DataGridDataRowModel {
@@ -41,6 +42,7 @@ export interface DataGridError {
 export interface DataGridCellModel {
   text: string;
   content?: ReactNode;
+  adornment?: ReactNode;
   readOnly: boolean;
   stale?: boolean;
   statusText?: string;

@@ -8,6 +8,7 @@ import type { PersistedTaskGridPreferencesV1 } from '@/types/taskGrid';
 import {
   DATE_NOTATIONS,
   TIME_NOTATIONS,
+  DATE_MARKER_MODES,
   DURATION_DISPLAYS,
   BAR_SPLIT_MODES,
   DISSOLVE_SUMMARY_MODES,
@@ -122,6 +123,7 @@ export const SETTINGS: SettingDescriptor[] = [
 
   setting({ key: 'dateNotation', field: 'dateNotation', parse: parseEnum(DATE_NOTATIONS) }),
   setting({ key: 'timeNotation', field: 'timeNotation', parse: parseEnum(TIME_NOTATIONS) }),
+  setting({ key: 'dateMarkers', field: 'dateMarkers', parse: parseEnum(DATE_MARKER_MODES) }),
 
   setting({ key: 'uiFontFamily', field: 'uiFontFamily', parse: parseEnum(UI_FONT_FAMILIES) }),
   setting({ key: 'uiFontScale', field: 'uiFontScale', parse: parseNumberChoice(UI_FONT_SCALES) }),

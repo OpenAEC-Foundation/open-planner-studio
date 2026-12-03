@@ -118,6 +118,10 @@ Een geweigerde opslag laat het veld staan.
 Een mislukte schrijfactie naar het eigen pad (Ctrl+S, Automatisch opslaan) en een onzekere vervanging met herstel
 (`unknown`, `previous-stranded`, `target-taken`) maken het `null`; een rekenfout vóór het schrijven niet.
 Proef: `check-tabblad-schijfversie.ts` (de A2-tabel); grenzen: knownbug 2065, 2066 en 2200.
+**Wachtende Ctrl+S of Opslaan als na een tabbladwissel (#1814).** Als het document bij zijn beurt
+inactief is, geeft de app een foutmelding met de documentnaam. Een bestaande siteversie kan wel worden
+opgeslagen wanneer haar basisversie bekend is en er geen vraag nodig is. Een opslag die al begonnen was
+in het actieve tabblad kan afronden en wordt in datzelfde document vastgelegd.
 **Een IFCX-document (regel F, #804 F3-4).** `fileFormat` (`DOCUMENT_FIELDS`, `snapshot: 'none'`, vers `'ifc'`) zet de lezer
 bij openen (`applyLoadedProject`: `ReadImportResult.ifcxRead` → `'ifcx'`; IFC toepassen en laden zonder nieuw doel houden het
 oude formaat); een kopie houdt het, `commitSavedDocument` met een nieuw doel zet het geschreven formaat
@@ -202,7 +206,7 @@ opslagpoging (0073) en de keuzes van de exportroute (0074).
 
 **Besluiten in `taskSlice.ts`** staan in `docs/adr/`: de volgorde van taken op drie plekken (0150), verhangen eerst op
 een proefkopie (0151), de vraag bij een nieuwe samenvattingstaak (0152), een taakbewerking telt op haar uitkomst
-(0153), voortgang invullen en inlezen (0154), taken opheffen (0155) en taken toevoegen, invoegen en verwijderen (0156).
+(0153), voortgang invullen en inlezen (0154), taken opheffen (0155) en taken toevoegen, invoegen en verwijderen (0156). Handmatig plannen aan- en uitzetten, ook voor een selectie (`setTasksManuallyScheduled`): ADR 1390.
 
 **Besluiten in `gridTransaction.ts`** staan in `docs/adr/`: voorbereiden op een kopie en één keer vastleggen (0440), de
 kolomcontext volgt het raster (0441), de volgorde van writes rond een overgang (0442), alleen-lezen cellen (0443), een
