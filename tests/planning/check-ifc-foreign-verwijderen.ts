@@ -109,6 +109,48 @@ await check('uitvoercontrole weigert de verwisselde taken #55 en #57 achter onge
     error instanceof MergeNeedsPhase2Error && error.cases.some(c => c.kind === 'uitvoer-controle' && /#90008.*#55/.test(c.detail)));
 });
 
+const fundamentGuid = '1qOfn8Yx3kGTKbDGoubasg';
+const grondwerkGuid = '1n$lOdfCwYOPEw0xCwJfs4';
+const taakGuid = (bestand: Uint8Array, nr: number, globalId: string) => encode(decode(bestand).replace(
+  new RegExp(`^#${nr}=IFCTASK\\('[^']*',`, 'm'), () => `#${nr}=IFCTASK('${globalId}',`));
+
+for (const escape of ['\\X\\31', '\\X2\\0031\\X0\\']) {
+  await check(`opslaan na hernoemen behoudt het doel met GlobalId in STEP-vorm ${escape}`, async () => {
+    const bron = taakGuid(eigenMetResourceRelatie('#55'), 55, escape + fundamentGuid.slice(1));
+    const opened = await openInStore(bron);
+    assert(opened.store.getState().ifcSource?.foreign);
+    const id = taskId(opened, '2. Foundations & structure');
+    opened.store.getState().updateTask(id, { name: 'Gewijzigde fundering' });
+    const prepared = await save(opened);
+    assert(lineOf(prepared.bytes, 55)?.startsWith(`#55=IFCTASK('${fundamentGuid}',`));
+    assert.equal(lineOf(prepared.bytes, 90008), lineOf(bron, 90008));
+    assert.equal(taskId(await openInStore(prepared.bytes), 'Gewijzigde fundering'), id);
+  });
+}
+
+for (const globalId of [grondwerkGuid, '\\X2\\0031\\X0\\' + grondwerkGuid.slice(1)]) {
+  await check(`uitvoercontrole weigert de verwisselde taken achter #90008 met gedeelde GlobalId ${globalId}`, async () => {
+    const bron = taakGuid(eigenMetResourceRelatie('#55'), 55, grondwerkGuid);
+    const opened = await openInStore(bron);
+    const source = opened.store.getState().ifcSource!;
+    const input = cloneDomain(opened.snapshot(opened.store));
+    const wissel = taakGuid(hernummerPlanning(bron, new Map([[55, 57], [57, 55]])), 57, globalId);
+    assert.equal(lineOf(wissel, 90008), lineOf(bron, 90008));
+    assert.match(lineOf(wissel, 55)!, /'Earthworks for extension'/);
+    await assert.rejects(checkMergeOutput(wissel, input, source), (error: unknown) =>
+      error instanceof MergeNeedsPhase2Error && error.cases.some(c => c.kind === 'uitvoer-controle' && /#90008.*#55/.test(c.detail)));
+  });
+}
+
+await check('uitvoercontrole accepteert een gedeelde GlobalId bij dezelfde interne taakidentiteit', async () => {
+  const bron = taakGuid(eigenMetResourceRelatie('#55'), 55, grondwerkGuid);
+  const opened = await openInStore(bron);
+  const source = opened.store.getState().ifcSource!;
+  const input = cloneDomain(opened.snapshot(opened.store));
+  await checkMergeOutput(bron.slice(), input, source);
+  await checkMergeOutput(taakGuid(bron, 57, '\\X2\\0031\\X0\\' + grondwerkGuid.slice(1)), input, source);
+});
+
 await check('uitvoercontrole volgt canonieke doelen zonder GlobalId bij hernummering en herkent een ander doel', async () => {
   const bron = encode(decode(eigenMetResourceRelatie('#55')).replace(
     /^#(55|57)=IFCTASK\('[^']*',/gm, '#$1=IFCTASK($,').replace(
