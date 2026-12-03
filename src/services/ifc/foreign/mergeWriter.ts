@@ -1205,15 +1205,12 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   }));
   const read = (block: ReturnType<typeof readBlock>) => readPlanning(source, index, cls, scan, block, taskIds, readEdits, preview?.appended ?? []);
   const checkAtOutput = firstModelPlan && !probe && !edits.length && !readEdits.size && !preview?.appended.length;
-  let checkSourceForm: ((parsed: ImportResult) => void) | undefined;
-  if (globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__ && form.checked.length > 0) {
-    checkSourceForm = parsed => {
-      const problems = sourceFormProblems(form.checked, input, parsed);
-      if (problems.length === 0) return;
-      throw new MergeNeedsPhase2Error([{ kind: 'bronvorm-leest-anders',
-        detail: `${problems.length} veld(en) in de vorm van de bron lezen na openen anders: ${problems.slice(0, 3).join('; ')}` }]);
-    };
-  }
+  const checkSourceForm = !globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__ || form.checked.length === 0 ? undefined : (parsed: ImportResult) => {
+    const problems = sourceFormProblems(form.checked, input, parsed);
+    if (problems.length === 0) return;
+    throw new MergeNeedsPhase2Error([{ kind: 'bronvorm-leest-anders',
+      detail: `${problems.length} veld(en) in de vorm van de bron lezen na openen anders: ${problems.slice(0, 3).join('; ')}` }]);
+  };
   const checkPreparedForm = async () => {
     if (checkSourceForm) checkSourceForm(await read(readBlock()));
   };

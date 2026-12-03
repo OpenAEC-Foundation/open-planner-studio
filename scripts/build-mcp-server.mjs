@@ -54,6 +54,7 @@ const result = await esbuild.build({
   alias: { '@': join(root, 'src') },
   plugins: [headlessStubPlugin(root, MCP_SERVER_PACKAGE_NAME), assetsPlugin],
   metafile: true,
+  minifySyntax: true,
   legalComments: 'eof',
   logLevel: 'warning',
   banner: {
