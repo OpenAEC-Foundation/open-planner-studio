@@ -12,7 +12,7 @@ import type { ForeignSourceMark } from '@/services/ifc/foreign/foreignSourceMark
 import type { OwnBomVersion } from '@/services/ifc/foreign/targetForeignScan';
 import { ifcxTargetRefusal, isForeignSourceTarget, sameEntry, sameLocalFile, samePath, targetRefusal, type IfcxClassify, type TargetReaders } from '@/services/fileAccess/foreignSourceTarget';
 import { ifcForeignContentEnabled, type FeatureFlagValues } from '@/utils/featureFlags';
-import { compareFilePaths, missingTarget, type FileIdentityComparison, type FileIdentityFs } from '@/services/fileAccess/fileIdentity';
+import { compareFilePaths, missingTarget, type FileIdentityFs } from '@/services/fileAccess/fileIdentity';
 import { knownTargetContent, type FileRef, type PickedSaveTarget } from '@/services/fileAccess';
 import { openedTargetFingerprint } from './knownTargetGuard';
 import { ByteWriteError } from '@/services/fileAccess/byteWrite';

@@ -771,7 +771,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           const known = stable || write.prepared || sleeping ? null : guardedKnownTarget(start, ref);
           if (known && await refuseChangedKnownTarget(ref, known, start)) return false;
           if (refuseChangedDocumentWrite(state, write)) return false;
-          const data = bomData ?? writerData(write);
+          const data = write.prepared ? write.prepared.bytes : bomData ?? writerData(write);
           const hashing = bomHashing ?? writtenFingerprint(state.ui.featureFlags, format, write, data);
           let queued: QueuedDesktopCheck | undefined;
           let writeProof: WrittenTargetFingerprint | null = null;
