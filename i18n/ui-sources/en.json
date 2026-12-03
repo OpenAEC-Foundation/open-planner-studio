@@ -642,6 +642,7 @@
     "recovery.unreadableOnlyExplanation": "8c51e9b9db7c295d",
     "recovery.keepCopies": "2adeb5c2828a1475",
     "recovery.deleteCopies": "7ea297751a4d9754",
+    "recovery.discardFailed": "8190076340690544",
     "window.minimize": "1bb6501fbe01b94e",
     "window.maximize": "c1c4d5d9f3adf8af",
     "window.restore": "41c997502cc2f182",

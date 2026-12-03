@@ -785,7 +785,8 @@
     "dontRestore": "Don't restore",
     "unreadableOnlyExplanation": "None of the recovery copies can be read. Keep them for a later recovery attempt, or delete them only if you no longer need them. Deletion cannot be undone.",
     "keepCopies": "Keep copies",
-    "deleteCopies": "Delete copies"
+    "deleteCopies": "Delete copies",
+    "discardFailed": "The recovery copies could not be deleted. Try again."
   },
   "window": {
     "minimize": "Minimize",
