@@ -26,20 +26,24 @@ import {
   invalidateDocumentRedo,
   recordSessionHistoryDeltas,
   selectUndoHistoryEvent,
+  setSessionHistoryEventState,
   type SessionHistoryEvent,
 } from '../sessionHistory';
 import { snapshotOfPayload, type Snapshot } from '../snapshot';
-import { capturePayload, hydratePayload, type DocumentPayload } from '../documentContract';
+import {
+  assignDocumentRecordedDates, capturePayload, clearBoundCompanyInDocuments, hydratePayload, mergeDocumentPayload,
+  renameBoundCompanyInDocuments, replaceDocumentPayload, replaceDocumentResources, type DocumentPayload,
+} from '../documentContract';
 import { materializeLibraryBoundary, recountShiftedAfterLibraryRefresh } from '../documentActivation';
 import { markDocumentEdited } from '@/state/documentEdited';
 import {
-  appendCalendar, appendResource, assignRecordedDates, assignResourceLibraryOriginAt, replaceCalendarAt, replaceResourceAt, replaceResources,
+  appendCalendar, appendResource, assignCalendarLibraryOriginAt, assignRecordedDates, assignResourceLibraryOriginAt, replaceCalendarAt, replaceResourceAt, replaceResources,
 } from '../collectionFields';
 import { bindProjectCompany, clearProjectCompany, renameBoundProjectCompany } from '../projectCompanyBinding';
 import { applyActivationResults } from '../documentActivation';
 import { applyDerivedResults } from '../viewRows';
 import {
-  applyCalendarLibraryChange, mergeCalendarLibrarySettle, notifyCalendarLibrarySettle, NO_CALENDAR_LIBRARY_SETTLE,
+  applyCalendarLibraryChange, mergeDocumentPendingWorkRuleSettle, notifyCalendarLibrarySettle, NO_CALENDAR_LIBRARY_SETTLE,
 } from '../calendarTasks';
 
 const DISTRIBUTION_HISTORY_LABEL = 'Verdeling toepassen';
@@ -216,8 +220,7 @@ function recountRecordedShift(set: LibrarySliceSet, get: LibrarySliceGet, docume
         assignRecordedDates(s, recorded);
         continue;
       }
-      const doc = s.documents.find((d) => d.id === id);
-      if (doc?.payload) doc.payload.recordedDates = castDraft(recorded);
+      assignDocumentRecordedDates(s, id, recorded);
     }
   });
 }
@@ -284,10 +287,7 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
       c.name = name.trim() || c.name;
       if (s.pools[id]) s.pools[id].companyName = c.name;
       renameBoundProjectCompany(s, id, c.name);
-      for (const d of s.documents) {
-        if (d.payload?.project.companyId !== id) continue;
-        d.payload.project = { ...d.payload.project, companyName: c.name };
-      }
+      renameBoundCompanyInDocuments(s, id, c.name);
     });
     persist(get);
   },
@@ -304,14 +304,7 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
         stripLibraryOrigins(s, id);
         refreshProjectCalendarCache(s);
       }
-      for (const d of s.documents) {
-        if (!d.payload) continue;
-        const payload = d.payload;
-        if (payload.project.companyId !== id) continue;
-        payload.project = { ...payload.project, companyId: undefined, companyName: undefined };
-        stripLibraryOrigins(payload, id);
-        refreshProjectCalendarCache(payload);
-      }
+      clearBoundCompanyInDocuments(s, id);
     });
     persist(get);
     if (wasActiveCompany) {
@@ -343,11 +336,11 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
       pool.calendars.push({ ...structuredClone(rest), id });
       const bumped = bumpPool(pool);
       s.pools[companyId] = bumped;
-      const src = s.calendars.find((c) => c.id === calendar.id);
+      const idx = s.calendars.findIndex((c) => c.id === calendar.id);
       newId = id;
-      if (!src) return false;
+      if (idx < 0) return false;
       const poolCal = bumped.calendars.find((c) => c.id === id)!;
-      src.libraryOrigin = makeOrigin(bumped, id, computeCalendarHash(poolCal));
+      assignCalendarLibraryOriginAt(s, idx, makeOrigin(bumped, id, computeCalendarHash(poolCal)));
       syncProjectCalendar(s);
     });
     persist(get);
@@ -379,11 +372,11 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
       pool.resources.push({ ...structuredClone(rest), id, calendarId: undefined });
       const bumped = bumpPool(pool);
       s.pools[companyId] = bumped;
-      const src = s.resources.find((r) => r.id === resource.id);
+      const idx = s.resources.findIndex((r) => r.id === resource.id);
       newId = id;
-      if (!src) return false;
+      if (idx < 0) return false;
       const poolRes = bumped.resources.find((r) => r.id === id)!;
-      src.libraryOrigin = makeOrigin(bumped, id, computeResourceHash(poolRes));
+      assignResourceLibraryOriginAt(s, idx, makeOrigin(bumped, id, computeResourceHash(poolRes)));
     });
     persist(get);
     get().recomputeViewRows();
@@ -750,14 +743,14 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
         const docChanged = cals.calChanged + ress.resChanged;
         invalidateDocumentRedo(s, doc.id);
         if (docChanged > 0) {
-          if (ress.resChanged > 0) payload.resources = ress.items;
+          if (ress.resChanged > 0) replaceDocumentResources(s, doc.id, ress.items);
           if (cals.calChanged > 0) {
             const settled = applyCalendarLibraryChange(payload, (p) => {
               p.calendars = cals.items;
               refreshProjectCalendarCache(p);
             });
             if (settled.changed + settled.lost > 0) {
-              doc.pendingWorkRuleSettle = mergeCalendarLibrarySettle(doc.pendingWorkRuleSettle ?? NO_CALENDAR_LIBRARY_SETTLE, settled);
+              mergeDocumentPendingWorkRuleSettle(s, doc.id, settled);
             }
             markScheduleStale(payload);
             calendarRefreshed.push(doc.id);
@@ -1008,9 +1001,7 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
     if (sleepingResults.length > 0) {
       set((s) => {
         for (const r of sleepingResults) {
-          const entry = s.documents.find((d) => d.id === r.docId);
-          if (!entry || entry.payload === null) continue;
-          entry.payload = castDraft(r.after);
+          if (!replaceDocumentPayload(s, r.docId, r.after)) continue;
           const event = recordSessionHistoryDeltas(s, DISTRIBUTION_HISTORY_LABEL, [{
             kind: 'document-data',
             documentId: r.docId,
@@ -1087,8 +1078,8 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
           const entry = s.documents.find((x) => x.id === r.docId);
           const stored = s.historyEvents.find((e) => e.id === r.eventId);
           if (!entry || entry.payload === null || !stored || stored.state !== 'applied') continue;
-          entry.payload = { ...entry.payload, ...castDraft(r.before), isDirty: true, resourceLoadResult: null };
-          stored.state = 'undone';
+          mergeDocumentPayload(s, r.docId, { ...castDraft(r.before), isDirty: true, resourceLoadResult: null });
+          setSessionHistoryEventState(s, r.eventId, 'undone');
           restoredDocIds.push(r.docId);
         }
       });

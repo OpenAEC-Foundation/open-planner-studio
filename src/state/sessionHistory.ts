@@ -454,6 +454,15 @@ export function invalidateDocumentRedo(
   state.historyEvents = invalidateUndoneHistoryForScopes(state.historyEvents, new Set([scope]));
 }
 
+export function setSessionHistoryEventState(
+  state: { historyEvents: SessionHistoryEvent[] },
+  eventId: string,
+  eventState: SessionHistoryEvent['state'],
+): void {
+  const stored = state.historyEvents.find(e => e.id === eventId);
+  if (stored) stored.state = eventState;
+}
+
 export function invalidateUndoneHistoryForScopes(
   events: readonly SessionHistoryEvent[],
   scopes: ReadonlySet<HistoryScopeKey>,

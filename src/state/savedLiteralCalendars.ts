@@ -37,3 +37,12 @@ export function mergeProjectLiteralCalendarIds(
 ): void {
   s.ifcLiteralCalendarIds = mergeLiteralCalendarIds(s.ifcLiteralCalendarIds, ids);
 }
+
+export function mergeDocumentLiteralCalendarIds(
+  s: { documents: Array<{ id: string; payload: { ifcLiteralCalendarIds: string[] | null } | null }> },
+  docId: string,
+  ids: readonly string[] | null | undefined,
+): void {
+  const entry = s.documents.find(d => d.id === docId);
+  if (entry?.payload) entry.payload.ifcLiteralCalendarIds = mergeLiteralCalendarIds(entry.payload.ifcLiteralCalendarIds, ids);
+}

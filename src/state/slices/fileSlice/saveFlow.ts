@@ -39,7 +39,7 @@ import {
   documentFileFilters, fileNameWithFormat, formatOfName, IFCX_NAME_MISMATCH_NOTICE, ifcxInputWithoutXerArchive, nameFitsFormat, namesFollowFormat, nameWithFormat,
   outputFormat, saveAsFileFilters, type DocumentFileFormat,
 } from '../../ifcxGuard';
-import { literalCalendarIdsWritten, mergeLiteralCalendarIds, mergeProjectLiteralCalendarIds, rememberLiteralCalendarsWritten } from '../../savedLiteralCalendars';
+import { literalCalendarIdsWritten, mergeDocumentLiteralCalendarIds, mergeProjectLiteralCalendarIds, rememberLiteralCalendarsWritten } from '../../savedLiteralCalendars';
 import { clearKnownTargetFingerprint, clearProjectDirty, setKnownTargetFingerprint } from '../../projectPatch';
 import { applyPreparedSourceStamp, applySaveDestination, type SavedWriteTarget } from '../../savedWriteStamp';
 import {
@@ -57,7 +57,7 @@ import { suggestedFileBase, type FileSliceShared, type SaveAsAttempt, type SaveD
 import type { FileSlice } from './index';
 import type { AppState } from '../../appStore';
 import type { NotifyInput } from '../types';
-import type { TargetFingerprint } from '../../documentContract';
+import { clearDocumentKnownTargetFingerprint, clearDocumentPayloadDirty, type TargetFingerprint } from '../../documentContract';
 
 
 export type FileSaveFlow = Pick<FileSlice,
@@ -508,8 +508,8 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       applyDestination(entry.payload);
       applyPrepared(entry.payload);
       applyKnownTarget(entry.payload);
-      entry.payload.ifcLiteralCalendarIds = mergeLiteralCalendarIds(entry.payload.ifcLiteralCalendarIds, literalIds);
-      if (unchanged) entry.payload.isDirty = false;
+      mergeDocumentLiteralCalendarIds(state, documentId, literalIds);
+      if (unchanged) clearDocumentPayloadDirty(state, documentId);
     });
     const refs = savedSource.ifcxReferences;
     const copy = refs && ifcxCopies.get(refs);
@@ -857,8 +857,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           clearKnownTargetFingerprint(state);
           return;
         }
-        const entry = state.documents.find(document => document.id === documentId);
-        if (entry?.payload) entry.payload.knownTargetFingerprint = null;
+        clearDocumentKnownTargetFingerprint(state, documentId);
       });
     },
     recordLiteralCalendarsWritten: (documentId, ids) => {
@@ -867,8 +866,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           mergeProjectLiteralCalendarIds(state, ids);
           return;
         }
-        const entry = state.documents.find(document => document.id === documentId);
-        if (entry?.payload) entry.payload.ifcLiteralCalendarIds = mergeLiteralCalendarIds(entry.payload.ifcLiteralCalendarIds, ids);
+        mergeDocumentLiteralCalendarIds(state, documentId, ids);
       });
     },
   };

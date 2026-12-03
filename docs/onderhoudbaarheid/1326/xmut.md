@@ -36,7 +36,7 @@ activeTaskId 1.
 | `projectCompanyBinding.ts` (nieuw) | `project.companyId/companyName/modifiedAt` | `bindProjectCompany`, `clearProjectCompany`, `renameBoundProjectCompany` — o.a. de 11 librarySlice→project-mutaties |
 | `uiFields.ts` (nieuw) | `ui.*` | `setPendingPhaseAssignmentQuestion`, `setSelectionAnchor`, `rememberSelectionAnchor`, `setGridActiveRowKey`, `setSavingBeforeClose`, `setPendingFormatNotice`, `setShowScheduleShiftPanel`, `applyUiPatch` |
 | `documentScopedUi.ts` (nieuw) | `ui.*` + `scheduleShift` | `resetDocumentScopedUI` (was 12 resets in documentSlice) |
-| `collectionFields.ts` (nieuw) | `tasks/resources/calendars/baselines/recordedDates` | `replaceTasks`, `replaceResources`, `appendResource`, `replaceCalendars`, `appendCalendar`, `replaceBaselines`, `assignRecordedDates` |
+| `collectionFields.ts` (nieuw) | `tasks/resources/calendars/baselines/recordedDates` | `replaceTasks`, `replaceResources`, `appendResource`, `appendCalendar`, `replaceBaselines`, `assignRecordedDates` |
 | `viewRows.ts` | `viewRows`, `resourceLoadResult` | `setViewRows`, `setResourceLoadResult`, `applyDerivedResults` |
 | `viewArrangement.ts` | `view.group/sort/zoom` | `pruneViewGroupSort`, `clampViewZoom`, `applyViewPatch` |
 | `projectPatch.ts` | `project.statusDate/modifiedAt`, `taskTypesVisible`, `knownTargetFingerprint`, `isDirty`, `autoSaveToFile` | `touchProjectStatusDate`, `setTaskTypesVisible`, `clearKnownTargetFingerprint`, `clearProjectDirty`, `setProjectAutoSave` |
@@ -75,11 +75,23 @@ Round 2 (review PR #1525) maakte de walk scherper:
   `StoreRuntime`-annotatie of de eerste parameter van een `AppSliceFactory`-fabriek); een
   ongerelateerde `data.mutate(...)` is geen store-draft.
 
-`tests/planning/check-store-runtime-boundaries.ts` telt nu 21 checks: bovenop de round-1-fixtures
-komen een geïndexeerde write in een `StoreRuntime.mutate`-draft (gemeld), een draft die aan een
+`tests/planning/check-store-runtime-boundaries.ts` telde na round 2 21 checks: bovenop de round-1-fixtures
+kwamen een geïndexeerde write in een `StoreRuntime.mutate`-draft (gemeld), een draft die aan een
 same-file lokale functie wordt doorgegeven (gemeld) en een `data.mutate`-fixture op een
 ongerelateerd object (toegestaan). De round-1 `runtime.mutate`-fixture is getypt als
 `StoreRuntime`, zodat de poort alleen echte runtime-transacties herkent.
+
+Round 3 (laatste reviewronde van PR #1525) maakte de walk opnieuw scherper:
+
+- **draft-item-aliases**: een lokale variabele die items van een draft-veld bindt — via een
+  lookup (`const src = s.resources.find(...)`), index-toegang (`const pool = s.pools[companyId]`)
+  of iteratie (`for (const task of s.tasks) ...`) — wordt getrackt met het top-level veld waarvan
+  de items komen. Een write/delete door zo'n alias (`src.libraryOrigin = …`,
+  `delete task.activityCodes[id]`) wordt gemeld als mutatie van dat veld;
+- **per-identity resolving**: receivers/callees worden opgelost naar hun LEXICALE declaratie en
+  per identity getrackt (name-identifier nodes, geparseerd één keer per bestand). Een unrelated
+  param genaamd `runtime` triggert niet als elders een `StoreRuntime`-naam staat, en een nested
+  functie met dezelfde naam als de echte draft-helper vervangt die niet.
 
 ## Round 2: resterende cross-slice writes (31 gedetecteerd, 0 na fix)
 
@@ -97,26 +109,63 @@ Met de vergrote walk meldde de poort 31 writes in slice-units die round 1 miste
 
 Na de fix: `verify:store-boundaries` groen — 22 slice-units zonder cross-slice veld-mutaties.
 
-## Round 2: `projectTaskTypeRename.ts` dupliceerde catalogs over undo-snapshots
+## Round 3: resterende writes via draft-item-aliases (22 gedetecteerd, 0 na fix)
 
-`renameUnusedProjectTaskTypeInState` keyte de renamed-catalogus op de per-snapshot
-Immer-proxy- of array-identity: bij 2000 tasks en 30 edits (64 snapshot-slots) entstanden
-64 aparte renamed arrays (292 ms, +51,7 MiB). De fix bouwt de renamed catalogus en de
-geschiedenis vanaf de originele committed state (`original()` per snapshot/catalogus), zodat
-gedeelde catalogs gedeeld blijven en één store-update beide velden publiceert. Meting
-(repro: 2000 tasks, 30 edits): distincte catalogusarrays in history 64 → 5 (gelijk aan vóór
-de rename), 292 ms → 14 ms, +51,7 MiB → −6,7 MiB. `tests/planning/check-custom-task-types.ts`
-controleert de identity-invariant (gedeelde arrays blijven gedeeld; per gedeelde basis hooguit
-één renamed array) — met de oude code faalt die check met 45 identity-breaks.
+Met de round-3 walk meldde de poort 22 writes die via een lokale item-alias liepen
+(lookup `s.<veld>.find(...)`, index `s.<veld>[i]`, of `for..of s.<veld>`):
 
-## Verificatie (lokaal, deze worktree, na merge van origin/main + round 2)
+| schrijver-bestand | aantal | verplaatst naar |
+|---|---|---|
+| librarySlice.ts | 10 | `collectionFields.ts` (`assignCalendarLibraryOriginAt` nieuw, `assignResourceLibraryOriginAt`), `documentContract.ts` (`assignDocumentRecordedDates`, `renameBoundCompanyInDocuments`, `clearBoundCompanyInDocuments`, `replaceDocumentResources`, `replaceDocumentPayload`, `mergeDocumentPayload`), `calendarTasks.ts` (`mergeDocumentPendingWorkRuleSettle` nieuw), `sessionHistory.ts` (`setSessionHistoryEventState` nieuw) |
+| fileSlice/saveFlow.ts | 4 | `savedLiteralCalendars.ts` (`mergeDocumentLiteralCalendarIds` nieuw), `documentContract.ts` (`clearDocumentKnownTargetFingerprint`, `clearDocumentPayloadDirty`) |
+| resourceSlice.ts | 3 | `collectionFields.ts` (`assignTaskTimephasedContoursAt` nieuw), `calendarTasks.ts` (`detachTasksFromCalendars` nieuw) |
+| structureSlice.ts | 3 | `collectionFields.ts` (`pruneTaskActivityCode`, `pruneTaskCustomField`) |
+| uiSlice.ts | 2 | `versionGuard.ts` (`clearUnguardedDocumentMarkers` nieuw) |
+
+Nieuwe helpers in round 3:
+
+| helper | bestand | veld(en) |
+|---|---|---|
+| `assignCalendarLibraryOriginAt` | `collectionFields.ts` | `calendars` per index |
+| `assignTaskTimephasedContoursAt` | `collectionFields.ts` | `tasks` per index |
+| `pruneTaskActivityCode`, `pruneTaskCustomField` | `collectionFields.ts` | items van `tasks` (iteratie-delete) |
+| `detachTasksFromCalendars` | `calendarTasks.ts` | items van `tasks` (calendarId wissen + timephased/leveling-meegaves) |
+| `mergeDocumentPendingWorkRuleSettle` | `calendarTasks.ts` | `documents[i].pendingWorkRuleSettle` |
+| `replaceDocumentPayload`, `mergeDocumentPayload`, `assignDocumentRecordedDates`, `clearDocumentKnownTargetFingerprint`, `clearDocumentPayloadDirty`, `replaceDocumentResources`, `renameBoundCompanyInDocuments`, `clearBoundCompanyInDocuments` | `documentContract.ts` | `documents[i].payload.*` / `documents[i].pendingWorkRuleSettle`-achtige entry-velden |
+| `mergeDocumentLiteralCalendarIds` | `savedLiteralCalendars.ts` | `documents[i].payload.ifcLiteralCalendarIds` |
+| `setSessionHistoryEventState` | `sessionHistory.ts` | items van `historyEvents` |
+| `clearUnguardedDocumentMarkers` | `versionGuard.ts` | items van `documents` (payload-fingerprint + `changedOnDisk`) |
+
+Na de fix: `verify:store-boundaries` groen — 22 slice-units zonder cross-slice veld-mutaties,
+nu mét item-alias-detectie. `tests/planning/check-store-runtime-boundaries.ts` telt 25 checks
+(nieuw: 15 item-alias write via lookup, 16 iteratie-delete via `for..of`, 17 shadowed
+`runtime`-param is geen drafttransactie, 18 nested functie met dubbele naam vervangt de
+lexicale helper niet).
+
+## Round 2/3: `projectTaskTypeRename.ts` publiceert zonder Immer-producer
+
+Round 2 keyte de renamed-catalogus op de per-snapshot Immer-proxy- of array-identity: bij
+2000 tasks en 30 edits (64 snapshot-slots) entstanden 64 aparte renamed arrays (292 ms,
++51,7 MiB). Round 3 fosseert de actie zélf: `renameUnusedProjectTaskType` opende nog een
+Immer-producer (`set((s) => …)`) om history te traverseren. Nu berekent de gedeelde helper
+(`computeUnusedProjectTaskTypeRenamePatch`) de catalog+history patch vanaf de committed state
+(`get()` — de caller heeft die al), en publiceert `publishUnusedProjectTaskTypeRename` beide
+velden (`customTaskTypes` + `historyEvents`) in één store-update via `set({ ... })`, zonder
+producer. De identity-memoization keyt nu rechtstreeks op de committed arrays (geen
+`original()` meer nodig). Meting (repro: 2000 tasks, 30 edits): distincte catalogusarrays in
+history 64 → 5 (gelijk aan vóór de rename), 292 ms → 14 ms, +51,7 MiB → −6,7 MiB.
+`tests/planning/check-custom-task-types.ts` controleert de identity-invariant (gedeelde arrays
+blijven gedeeld; per gedeelde basis hooguit één renamed array) — met de oude code faalt die
+check met 45 identity-breaks.
+
+## Verificatie (lokaal, deze worktree, na round 3)
 
 - `flock /tmp/ops-zwaar.lock npm run typecheck` — EXIT=0
-- `flock /tmp/ops-zwaar.lock npm run verify:store-boundaries` — OK, 22 slice-units zonder cross-slice veld-mutaties (met de round-2 walk: geïndexeerde writes, lokale draft-bindings, alleen StoreRuntime.mutate)
+- `flock /tmp/ops-zwaar.lock npm run verify:store-boundaries` — OK, 22 slice-units zonder cross-slice veld-mutaties (met de round-3 walk: item-aliases via lookup/index/iteratie, per-identity resolving van receivers/callees)
 - `flock /tmp/ops-zwaar.lock npm run verify:comments` — OK, geen nieuw commentaar
 - `flock /tmp/ops-zwaar.lock npm run verify:cycles` — OK, geen circulaire imports
 - `flock /tmp/ops-zwaar.lock npm run verify:conventions` — OK
-- `bash tests/planning/run.sh check-store-runtime-boundaries.ts` — GROEN, 21 checks (nieuw: 12 geïndexeerde write, 13 draft-naar-same-file-functie, 14 unrelated data.mutate toegestaan)
+- `bash tests/planning/run.sh check-store-runtime-boundaries.ts` — GROEN, 25 checks (round 2: 12 geïndexeerde write, 13 draft-naar-same-file-functie, 14 unrelated data.mutate toegestaan; round 3: 15 item-alias write via lookup, 16 iteratie-delete via for..of, 17 shadowed runtime-param, 18 dubbele lokale functienaam)
 - `bash tests/planning/run.sh check-custom-task-types.ts` — GROEN (nieuw: identity-invariant renameUnusedProjectTaskType; oude code faalt hierop)
 - `bash tests/planning/run.sh check-store-factory.ts` — GROEN
 - `bash tests/planning/run.sh check-store-runtime-isolation.ts` — GROEN

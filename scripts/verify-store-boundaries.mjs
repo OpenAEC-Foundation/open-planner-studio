@@ -320,23 +320,36 @@ function isTypeReferenceTo(typeNode, name) {
     && typeNode.typeName.text === name;
 }
 
-const runtimeBoundNames = new Set();
+function bindingNameIds(name) {
+  if (ts.isIdentifier(name)) return [name];
+  if (ts.isObjectBindingPattern(name) || ts.isArrayBindingPattern(name)) {
+    const ids = [];
+    for (const element of name.elements) {
+      if (ts.isBindingElement(element) && ts.isIdentifier(element.name)) ids.push(element.name);
+    }
+    return ids;
+  }
+  return [];
+}
+
+const sliceSourceFiles = new Map(sliceUnitFiles.map(file => [file, parse(file)]));
+const runtimeBoundIds = new Set();
 for (const file of sliceUnitFiles) {
-  const sourceFile = parse(file);
+  const sourceFile = sliceSourceFiles.get(file);
   function scanRuntimeBindings(node) {
-    if (ts.isParameter(node) && ts.isIdentifier(node.name) && isStoreRuntimeType(node.type)) {
-      runtimeBoundNames.add(node.name.text);
+    if (ts.isParameter(node) && isStoreRuntimeType(node.type)) {
+      for (const nameId of bindingNameIds(node.name)) runtimeBoundIds.add(nameId);
     }
-    if (ts.isPropertySignature(node) && node.name && ts.isIdentifier(node.name) && isStoreRuntimeType(node.type)) {
-      runtimeBoundNames.add(node.name.text);
+    if (ts.isPropertySignature(node) && node.name && isStoreRuntimeType(node.type)) {
+      for (const nameId of bindingNameIds(node.name)) runtimeBoundIds.add(nameId);
     }
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && isStoreRuntimeType(node.type)) {
-      runtimeBoundNames.add(node.name.text);
+    if (ts.isVariableDeclaration(node) && isStoreRuntimeType(node.type)) {
+      for (const nameId of bindingNameIds(node.name)) runtimeBoundIds.add(nameId);
     }
     if (ts.isVariableDeclaration(node) && isTypeReferenceTo(node.type, 'AppSliceFactory') && node.initializer
         && (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer))
-        && node.initializer.parameters.length > 0 && ts.isIdentifier(node.initializer.parameters[0].name)) {
-      runtimeBoundNames.add(node.initializer.parameters[0].name.text);
+        && node.initializer.parameters.length > 0) {
+      for (const nameId of bindingNameIds(node.initializer.parameters[0].name)) runtimeBoundIds.add(nameId);
     }
     ts.forEachChild(node, scanRuntimeBindings);
   }
@@ -346,38 +359,47 @@ for (const file of sliceUnitFiles) {
 for (const file of sliceUnitFiles) {
   const unit = sliceUnitOf(file);
   if (!unit) continue;
-  const sourceFile = parse(file);
-  const draftParams = new Set();
-  function resolvesToRuntime(id) {
-    if (!ts.isIdentifier(id)) return false;
+  const sourceFile = sliceSourceFiles.get(file);
+  function resolveNameBinding(id) {
+    if (!ts.isIdentifier(id)) return null;
     for (let current = id.parent; current; current = current.parent) {
       if (ts.isFunctionLike(current)) {
-        const parameter = current.parameters.find(candidate =>
-          ts.isIdentifier(candidate.name) && candidate.name.text === id.text);
-        if (parameter) return runtimeBoundNames.has(id.text);
-      } else if (ts.isBlock(current) || ts.isSourceFile(current)) {
+        for (const parameter of current.parameters) {
+          const match = bindingNameIds(parameter.name).find(nameId => nameId.text === id.text);
+          if (match) return match;
+        }
+      }
+      if (Array.isArray(current.statements)) {
         for (const statement of current.statements) {
-          if (!ts.isVariableStatement(statement)) continue;
-          for (const declaration of statement.declarationList.declarations) {
-            if (ts.isIdentifier(declaration.name) && declaration.name.text === id.text) {
-              return runtimeBoundNames.has(id.text);
+          if (ts.isVariableStatement(statement)) {
+            for (const declaration of statement.declarationList.declarations) {
+              const match = bindingNameIds(declaration.name).find(nameId => nameId.text === id.text);
+              if (match) return match;
             }
-            if (ts.isObjectBindingPattern(declaration.name)) {
-              for (const element of declaration.name.elements) {
-                if (ts.isBindingElement(element) && ts.isIdentifier(element.name) && element.name.text === id.text) {
-                  return runtimeBoundNames.has(id.text);
-                }
-              }
-            }
+          } else if (ts.isFunctionDeclaration(statement) && statement.name && statement.name.text === id.text) {
+            return statement.name;
           }
         }
       }
+      if ((ts.isForOfStatement(current) || ts.isForInStatement(current))
+          && ts.isVariableDeclarationList(current.initializer)) {
+        for (const declaration of current.initializer.declarations) {
+          const match = bindingNameIds(declaration.name).find(nameId => nameId.text === id.text);
+          if (match) return match;
+        }
+      }
     }
-    return runtimeBoundNames.has(id.text);
+    return null;
   }
+  function resolvesToRuntime(id) {
+    const binding = resolveNameBinding(id);
+    return !!binding && runtimeBoundIds.has(binding);
+  }
+  const draftRootIds = new Set();
+  const draftAliases = new Map();
   function registerDraftCallback(argument) {
     if ((ts.isArrowFunction(argument) || ts.isFunctionExpression(argument)) && argument.parameters.length > 0) {
-      draftParams.add(argument.parameters[0]);
+      for (const nameId of bindingNameIds(argument.parameters[0].name)) draftRootIds.add(nameId);
     }
   }
   function isDraftCall(node) {
@@ -408,60 +430,99 @@ for (const file of sliceUnitFiles) {
     ts.forEachChild(node, collectRoots);
   }
   collectRoots(sourceFile);
-  function resolvesToDraftRoot(id) {
-    if (!ts.isIdentifier(id)) return false;
-    for (let current = id.parent; current; current = current.parent) {
-      if (ts.isFunctionLike(current)) {
-        const parameter = current.parameters.find(candidate =>
-          ts.isIdentifier(candidate.name) && candidate.name.text === id.text);
-        if (parameter) return draftParams.has(parameter);
-      } else if (ts.isBlock(current) || ts.isSourceFile(current)) {
-        for (const statement of current.statements) {
-          if (!ts.isVariableStatement(statement)) continue;
-          for (const declaration of statement.declarationList.declarations) {
-            if (ts.isIdentifier(declaration.name) && declaration.name.text === id.text) return false;
-          }
-        }
+  function unwrapExpr(expression) {
+    let current = expression;
+    while (ts.isAsExpression(current) || ts.isSatisfiesExpression(current)
+        || ts.isParenthesizedExpression(current) || ts.isTypeAssertionExpression(current)
+        || ts.isNonNullExpression(current)) {
+      current = current.expression;
+    }
+    return current;
+  }
+  function draftFieldKeyOfExpr(expression) {
+    let base = unwrapExpr(expression);
+    let key = null;
+    while (ts.isCallExpression(base) || ts.isPropertyAccessExpression(base) || ts.isElementAccessExpression(base)) {
+      if (ts.isCallExpression(base)) {
+        base = unwrapExpr(base.expression);
+      } else {
+        if (ts.isPropertyAccessExpression(base)) key = base.name.text;
+        base = unwrapExpr(base.expression);
       }
     }
-    return false;
+    if (!ts.isIdentifier(base)) return null;
+    const binding = resolveNameBinding(base);
+    if (!binding) return null;
+    if (draftRootIds.has(binding)) return key;
+    return draftAliases.get(binding) ?? null;
   }
-  const localFunctions = new Map();
+  const localFunctionByNameId = new Map();
   function collectLocalFunctions(node) {
-    if (ts.isFunctionDeclaration(node) && node.name) localFunctions.set(node.name.text, node);
-    else if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer
+    if (ts.isFunctionDeclaration(node) && node.name) localFunctionByNameId.set(node.name, node);
+    else if (ts.isVariableDeclaration(node) && node.initializer
         && (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer))) {
-      localFunctions.set(node.name.text, node.initializer);
+      for (const nameId of bindingNameIds(node.name)) localFunctionByNameId.set(nameId, node.initializer);
     }
     ts.forEachChild(node, collectLocalFunctions);
   }
   collectLocalFunctions(sourceFile);
+  function registerAlias(nameId, key) {
+    if (draftAliases.has(nameId)) return false;
+    draftAliases.set(nameId, key);
+    return true;
+  }
+  function collectAliases(node) {
+    let changed = false;
+    if (ts.isVariableDeclaration(node) && node.initializer) {
+      const key = draftFieldKeyOfExpr(node.initializer);
+      if (key) {
+        for (const nameId of bindingNameIds(node.name)) changed = registerAlias(nameId, key) || changed;
+      }
+    }
+    if ((ts.isForOfStatement(node) || ts.isForInStatement(node)) && ts.isVariableDeclarationList(node.initializer)) {
+      const key = draftFieldKeyOfExpr(node.expression);
+      if (key) {
+        for (const declaration of node.initializer.declarations) {
+          for (const nameId of bindingNameIds(declaration.name)) changed = registerAlias(nameId, key) || changed;
+        }
+      }
+    }
+    ts.forEachChild(node, collectAliases);
+    return changed;
+  }
   function propagateDraftBindings() {
     let changed = true;
     while (changed) {
       changed = false;
       function visit(node) {
-        if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)
-            && localFunctions.has(node.expression.text)) {
-          const fn = localFunctions.get(node.expression.text);
-          node.arguments.forEach((argument, index) => {
-            if (index >= fn.parameters.length) return;
-            let unwrapped = argument;
-            while (ts.isAsExpression(unwrapped) || ts.isSatisfiesExpression(unwrapped)
-                || ts.isParenthesizedExpression(unwrapped) || ts.isTypeAssertionExpression(unwrapped)) {
-              unwrapped = unwrapped.expression;
-            }
-            if (!resolvesToDraftRoot(unwrapped)) return;
-            const parameter = fn.parameters[index];
-            if (ts.isIdentifier(parameter.name) && !draftParams.has(parameter)) {
-              draftParams.add(parameter);
-              changed = true;
-            }
-          });
+        if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+          const calleeBinding = resolveNameBinding(node.expression);
+          const fn = calleeBinding ? localFunctionByNameId.get(calleeBinding) : null;
+          if (fn) {
+            node.arguments.forEach((argument, index) => {
+              if (index >= fn.parameters.length) return;
+              const unwrapped = unwrapExpr(argument);
+              const paramIds = bindingNameIds(fn.parameters[index].name);
+              if (ts.isIdentifier(unwrapped)) {
+                const argBinding = resolveNameBinding(unwrapped);
+                if (argBinding && draftRootIds.has(argBinding)) {
+                  for (const nameId of paramIds) {
+                    if (!draftRootIds.has(nameId)) { draftRootIds.add(nameId); changed = true; }
+                  }
+                  return;
+                }
+              }
+              const key = draftFieldKeyOfExpr(unwrapped);
+              if (key) {
+                for (const nameId of paramIds) changed = registerAlias(nameId, key) || changed;
+              }
+            });
+          }
         }
         ts.forEachChild(node, visit);
       }
       ts.forEachChild(sourceFile, visit);
+      if (collectAliases(sourceFile)) changed = true;
     }
   }
   propagateDraftBindings();
@@ -479,12 +540,14 @@ for (const file of sliceUnitFiles) {
       while (ts.isPropertyAccessExpression(inner.expression) || ts.isElementAccessExpression(inner.expression)) {
         inner = inner.expression;
       }
-      if (ts.isIdentifier(inner.expression) && resolvesToDraftRoot(inner.expression)
-          && ts.isPropertyAccessExpression(inner)) {
-        const key = inner.name.text;
-        if (sliceKeyOwner.has(key) && sliceKeyOwner.get(key) !== unit) {
-          report(file, sourceFile, node,
-            `slicebestand muteert veld '${key}' van ${ownPath(sliceKeyOwner.get(key))}; gedeelde veld-logica hoort in de owning slice of een helper in src/state/`);
+      if (ts.isIdentifier(inner.expression) && ts.isPropertyAccessExpression(inner)) {
+        const binding = resolveNameBinding(inner.expression);
+        if (binding && (draftRootIds.has(binding) || draftAliases.has(binding))) {
+          const key = draftRootIds.has(binding) ? inner.name.text : draftAliases.get(binding);
+          if (sliceKeyOwner.has(key) && sliceKeyOwner.get(key) !== unit) {
+            report(file, sourceFile, node,
+              `slicebestand muteert veld '${key}' van ${ownPath(sliceKeyOwner.get(key))}; gedeelde veld-logica hoort in de owning slice of een helper in src/state/`);
+          }
         }
       }
     }

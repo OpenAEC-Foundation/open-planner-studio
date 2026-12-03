@@ -34,8 +34,29 @@ export function assignResourceLibraryOriginAt(s: { resources: Resource[] }, inde
   s.resources[index].libraryOrigin = origin;
 }
 
+export function assignCalendarLibraryOriginAt(s: { calendars: WorkCalendar[] }, index: number, origin: LibraryOrigin): void {
+  s.calendars[index].libraryOrigin = origin;
+}
+
 export function replaceCalendarAt(s: { calendars: WorkCalendar[] }, index: number, calendar: WorkCalendar): void {
   s.calendars[index] = castDraft(calendar);
+}
+
+export function assignTaskTimephasedContoursAt(s: { tasks: Task[] }, index: number, contours: Task['timephasedContours']): void {
+  s.tasks[index].timephasedContours = contours;
+}
+
+export function pruneTaskActivityCode(s: { tasks: Task[] }, typeId: string, valueId?: string): void {
+  for (const task of s.tasks) {
+    if (!task.activityCodes || !(typeId in task.activityCodes)) continue;
+    if (valueId === undefined || task.activityCodes[typeId] === valueId) delete task.activityCodes[typeId];
+  }
+}
+
+export function pruneTaskCustomField(s: { tasks: Task[] }, defId: string): void {
+  for (const task of s.tasks) {
+    if (task.customFields && defId in task.customFields) delete task.customFields[defId];
+  }
 }
 
 export function appendResource(s: { resources: Resource[] }, resource: Resource): void {

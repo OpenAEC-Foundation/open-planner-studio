@@ -2,6 +2,7 @@ import { produce } from 'immer';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import type { ResourceAssignment } from '@/types/resource';
+import { clearLevelingGaps, clearTimephasedWindow } from '@/utils/taskDefaults';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import {
   captureCalendarChange, settleCalendarChange, type CalendarCapture, type WorkRuleDeps,
@@ -88,6 +89,27 @@ export function mergeCalendarLibrarySettle(a: CalendarLibrarySettle, b: Calendar
   const changedTaskIds = [...new Set([...a.changedTaskIds, ...b.changedTaskIds])];
   const lostTaskIds = [...new Set([...a.lostTaskIds, ...b.lostTaskIds])];
   return { changed: changedTaskIds.length, lost: lostTaskIds.length, changedTaskIds, lostTaskIds };
+}
+
+export function detachTasksFromCalendars(s: { tasks: Task[] }, match: (calendarId: string) => boolean): number {
+  let lost = 0;
+  for (const task of s.tasks) {
+    if (!task.calendarId || !match(task.calendarId)) continue;
+    task.calendarId = undefined;
+    if (clearTimephasedWindow(task)) lost++;
+    clearLevelingGaps(task);
+  }
+  return lost;
+}
+
+export function mergeDocumentPendingWorkRuleSettle(
+  s: { documents: Array<{ id: string; pendingWorkRuleSettle?: CalendarLibrarySettle }> },
+  docId: string,
+  settled: CalendarLibrarySettle,
+): void {
+  const entry = s.documents.find(d => d.id === docId);
+  if (!entry) return;
+  entry.pendingWorkRuleSettle = mergeCalendarLibrarySettle(entry.pendingWorkRuleSettle ?? NO_CALENDAR_LIBRARY_SETTLE, settled);
 }
 
 export function notifyCalendarLibrarySettle(

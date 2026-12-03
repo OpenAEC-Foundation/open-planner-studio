@@ -315,6 +315,99 @@ try {
   rmSync(unrelatedMutateRoot, { recursive: true, force: true });
 }
 
+const itemAliasRoot = fixture({
+  'src/state/slices/alphaSlice.ts': [
+    'type StoreRuntime = { mutate(set: unknown, mutator: (s: any) => void): void };',
+    'export interface AlphaSlice { alpha: number; doIt: () => void; }',
+    'export const createAlphaSlice = (runtime: StoreRuntime, set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => runtime.mutate(set, (s: any) => {',
+    '    const src = s.betas.find((b: any) => b.id === "x");',
+    '    if (!src) return false;',
+    '    src.label = "y";',
+    '  }),',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { betas: { id: string; label: string }[]; }\n',
+});
+try {
+  const itemAlias = run(itemAliasRoot);
+  const output = `${itemAlias.stdout}${itemAlias.stderr}`;
+  ok('15 item-alias via lookup (s.betas.find) naar cross-slice write wordt gemeld',
+    itemAlias.status !== 0 && output.includes('src/state/slices/alphaSlice.ts') && output.includes("'betas'"),
+    output.trim());
+} finally {
+  rmSync(itemAliasRoot, { recursive: true, force: true });
+}
+
+const iterationDeleteRoot = fixture({
+  'src/state/slices/alphaSlice.ts': [
+    'type StoreRuntime = { mutate(set: unknown, mutator: (s: any) => void): void };',
+    'export interface AlphaSlice { alpha: number; doIt: () => void; }',
+    'export const createAlphaSlice = (runtime: StoreRuntime, set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => runtime.mutate(set, (s: any) => {',
+    '    for (const item of s.betas) { delete item.label; }',
+    '  }),',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { betas: { id: string; label?: string }[]; }\n',
+});
+try {
+  const iterationDelete = run(iterationDeleteRoot);
+  const output = `${iterationDelete.stdout}${iterationDelete.stderr}`;
+  ok('16 iteratie-delete (for..of s.betas) naar cross-slice write wordt gemeld',
+    iterationDelete.status !== 0 && output.includes('src/state/slices/alphaSlice.ts') && output.includes("'betas'"),
+    output.trim());
+} finally {
+  rmSync(iterationDeleteRoot, { recursive: true, force: true });
+}
+
+const shadowedRuntimeRoot = fixture({
+  'src/state/slices/alphaSlice.ts': [
+    'type StoreRuntime = { mutate(set: unknown, mutator: (s: any) => void): void };',
+    'type OtherRuntime = { mutate(set: unknown, mutator: (s: any) => void): void };',
+    'export interface AlphaSlice { alpha: number; doIt: () => void; run: (runtime: OtherRuntime, set: any) => void; }',
+    'export const createAlphaSlice = (runtime: StoreRuntime, set: any) => ({',
+    '  alpha: 0,',
+    '  doIt: () => runtime.mutate(set, (s: any) => { s.alpha = 2; }),',
+    '  run: (runtime: OtherRuntime, set2: any) => runtime.mutate(set2, (s: any) => { s.beta = 1; }),',
+    '});',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { beta: number; }\n',
+});
+try {
+  const shadowedRuntime = run(shadowedRuntimeRoot);
+  ok('17 een unrelated param genaamd runtime (ander type dan StoreRuntime) is geen drafttransactie',
+    shadowedRuntime.status === 0, `${shadowedRuntime.stdout}${shadowedRuntime.stderr}`.trim());
+} finally {
+  rmSync(shadowedRuntimeRoot, { recursive: true, force: true });
+}
+
+const duplicateLocalFnRoot = fixture({
+  'src/state/gridTransaction.ts': [
+    "import { produce } from 'immer';",
+    'function applyEdits(draft: any): void { draft.beta = 1; }',
+    'function shadow(): void {',
+    '  function applyEdits(x: any): void { x.alpha = 2; }',
+    '  applyEdits({ alpha: 1 });',
+    '}',
+    'export function run(state: any): any {',
+    '  return produce(state, (draft: any) => { applyEdits(draft); });',
+    '}',
+  ].join('\n'),
+  'src/state/slices/betaSlice.ts': 'export interface BetaSlice { beta: number; }\n',
+});
+try {
+  const duplicateLocalFn = run(duplicateLocalFnRoot);
+  const output = `${duplicateLocalFn.stdout}${duplicateLocalFn.stderr}`;
+  ok('18 een nested functie met dezelfde naam vervangt niet de lexicaal zichtbare draft-helper',
+    duplicateLocalFn.status !== 0 && output.includes('src/state/gridTransaction.ts') && output.includes("'beta'"),
+    output.trim());
+} finally {
+  rmSync(duplicateLocalFnRoot, { recursive: true, force: true });
+}
+
 if (diffs.length === 0) {
   console.log(`OK: store-runtime-grenzen — ${checks} checks groen`);
 } else {

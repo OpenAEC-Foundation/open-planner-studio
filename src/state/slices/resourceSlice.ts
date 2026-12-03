@@ -6,7 +6,7 @@ import { sameValue } from '@/utils/sameValue';
 import { promoteCalendarToProject, setProjectCalendarId, syncProjectCalendar } from '../syncProjectCalendar';
 import { setTaskTypesVisible } from '../projectPatch';
 import {
-  clearTimephasedWindow, clearLevelingGaps, taskCalendarHoursPerDay, taskWorkMinutesOf, hourInputFinishBasis,
+  taskCalendarHoursPerDay, taskWorkMinutesOf, hourInputFinishBasis,
 } from '@/utils/taskDefaults';
 import {
   acceptedAssignmentPatch, acceptedCostAmount, acceptedCostResourcePatch, applyAssignmentCost, applyAssignmentPatch,
@@ -18,7 +18,8 @@ import {
   captureCalendarChange, settleCalendarChange, settleDurationAftermath, syncAssignmentWorkToContour,
 } from '@/engine/work/workRuleApply';
 import { notifyWorkRuleDurationsChanged } from '../taskTypesNotice';
-import { assignmentsByTask, captureCalendarLibraryChange, settleCalendarLibraryChange, tasksOnCalendar } from '../calendarTasks';
+import { assignmentsByTask, captureCalendarLibraryChange, detachTasksFromCalendars, settleCalendarLibraryChange, tasksOnCalendar } from '../calendarTasks';
+import { assignTaskTimephasedContoursAt } from '../collectionFields';
 import type { Task } from '@/types/task';
 import { notifyTimephasedLoss } from '../timephasedLossNotice';
 import { notifyOtherWorkChanged, type AssignmentEdit } from '../otherWorkNotice';
@@ -193,11 +194,12 @@ export const createResourceSlice: AppSliceFactory<ResourceSlice> = (runtime) => 
     runtime.mutate(set, (s) => {
       const a = s.assignments.find(x => x.id === assignmentId);
       if (!a) return false;
-      const task = s.tasks.find(t => t.id === a.taskId);
-      if (!task) return false;
+      const taskIdx = s.tasks.findIndex(t => t.id === a.taskId);
+      if (taskIdx < 0) return false;
+      const task = s.tasks[taskIdx];
       const edit = contoursAfterEdit(s, task, a, periods);
       if (!edit) return false;
-      task.timephasedContours = edit.contours;
+      assignTaskTimephasedContoursAt(s, taskIdx, edit.contours);
       syncAssignmentWorkToContour(a, periods);
     });
     get().recomputeResourceLoad();
@@ -305,13 +307,7 @@ export const createResourceSlice: AppSliceFactory<ResourceSlice> = (runtime) => 
       for (const r of s.resources) {
         if (r.calendarId === id) r.calendarId = undefined;
       }
-      for (const t of s.tasks) {
-        if (t.calendarId === id) {
-          t.calendarId = undefined;
-          if (clearTimephasedWindow(t)) lostCount++;
-          clearLevelingGaps(t);
-        }
-      }
+      lostCount += detachTasksFromCalendars(s, (calendarId) => calendarId === id);
       if (s.project.calendarId === id) {
         const fallback = s.calendars[0];
         if (fallback) promoteCalendarToProject(s, fallback);
@@ -339,13 +335,7 @@ export const createResourceSlice: AppSliceFactory<ResourceSlice> = (runtime) => 
       for (const r of s.resources) {
         if (r.calendarId && !ids.has(r.calendarId)) r.calendarId = undefined;
       }
-      for (const t of s.tasks) {
-        if (t.calendarId && !ids.has(t.calendarId)) {
-          t.calendarId = undefined;
-          if (clearTimephasedWindow(t)) lostCount++;
-          clearLevelingGaps(t);
-        }
-      }
+      lostCount += detachTasksFromCalendars(s, (calendarId) => !ids.has(calendarId));
       if (ids.has(projectCalendarId)) {
         setProjectCalendarId(s, projectCalendarId);
       } else if (calendars[0]) {
