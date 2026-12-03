@@ -55,6 +55,28 @@ for (const tab of ['start', 'table'] as const) {
 test('zonder volledig resourcepaneel staan de knoppen aan en verwijdert Verwijderen wél', async ({ page, ops: _ops }) => {
   const idA = await seedTwoSelectA(page);
   await page.locator('[data-ops-ribbon-tab="start"]').click();
+  const ids = await page.evaluate(() => {
+    const s = window.__OPS__!.store.getState();
+    s.setFilter({ kind: 'rule', field: { src: 'builtin', key: 'name' }, operator: 'eq', value: 'B' });
+    return s.tasks.map(task => task.id);
+  });
+  const idB = ids.find(id => id !== idA)!;
+  for (const selection of [[idA], [idA, idB]]) {
+    await page.evaluate(ids => window.__OPS__!.store.getState().selectTasks(ids, false), selection);
+    expect(await selectedIds(page)).toEqual(selection);
+    await expect(deleteBtn(page)).toHaveAttribute('aria-disabled', 'true');
+    await expect(dissolveBtn(page)).toHaveAttribute('aria-disabled', 'true');
+    await deleteBtn(page).click({ force: true });
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.keyboard.press('Delete');
+    await page.keyboard.press('Backspace');
+    expect(await taskCount(page)).toBe(2);
+  }
+  await page.evaluate(id => {
+    const s = window.__OPS__!.store.getState();
+    s.setFilter(null);
+    s.selectTask(id);
+  }, idA);
   await expect(deleteBtn(page)).not.toHaveAttribute('aria-disabled', 'true');
   await expect(dissolveBtn(page)).not.toHaveAttribute('aria-disabled', 'true');
   await deleteBtn(page).click();

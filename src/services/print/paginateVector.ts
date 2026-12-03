@@ -11,7 +11,8 @@ import { getCjkFontProviders, type CjkFontProvider } from '@/services/pdf/fontRe
 import { appLog } from '@/services/debug/appLog';
 import type { Draw2D } from '@/services/pdf/draw2d';
 import type { RenderReportResult } from '@/services/print/printPreview';
-import { computeTileLayout, footerRelayoutWidth, reportTileInput, type PaperSize, type Orientation, type PaginateMode } from './tileLayout';
+import { computeTileLayout, footerRelayoutWidth, reportTileInput, type PaginateMode } from './tileLayout';
+import type { Orientation, PaperSize } from './paperSizes';
 
 interface VectorPaginateOptions {
   paperSize: PaperSize;

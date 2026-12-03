@@ -7,7 +7,7 @@ import { buildWriteIFCInput } from './ifcSaveInput';
 const activeContent = (state: AppState) => documentContentOf(state, state.activeDocumentId)?.content;
 
 export function giveSaveWorkerDocumentBases(
-  store: Pick<AppStore, 'getState' | 'subscribe'>, worker: Pick<IfcSaveWorker, 'seed' | 'forget' | 'generation'>, idle: Idle = whenIdle,
+  store: Pick<AppStore, 'getState' | 'subscribe'>, worker: Pick<IfcSaveWorker, 'seed' | 'forget' | 'generation' | 'onMergeRetired'>, idle: Idle = whenIdle,
 ): () => void {
   const based = new Map<string, { readonly content: number; readonly generation: number }>();
   let scheduled = false;
@@ -40,6 +40,10 @@ export function giveSaveWorkerDocumentBases(
     }
     if (unbased(state)) schedule();
   });
+  const unlisten = worker.onMergeRetired(() => { if (unbased(store.getState())) schedule(); });
   schedule();
-  return unsubscribe;
+  return () => {
+    unsubscribe();
+    unlisten();
+  };
 }
