@@ -1115,7 +1115,12 @@ export class CPMSolver {
     );
     if (seq.lagUnit === 'ELAPSEDTIME') return solveBound();
     const lagCal = this.relDeps.lagEngine(predCal, succCal);
-    if (!lagCal.hasBoundedWorkingTimes() || this.workingLag(seq, predTask, lagCal).amount >= 0) return solveBound();
+    const boundedFinishLink = seq.type === 'FINISH_FINISH' && this.usesBoundedPlacement(succTask, succCal)
+      && !isManuallyScheduled(succTask) && !this.hardPinFinish(succTask, succCal);
+    if (!lagCal.hasBoundedWorkingTimes() && !boundedFinishLink) return solveBound();
+    const { amount } = this.workingLag(seq, predTask, lagCal);
+    if (boundedFinishLink && amount === 0) return predCal.prevWorkInstant(successor.lf);
+    if (!lagCal.hasBoundedWorkingTimes() || amount >= 0) return solveBound();
 
     const bound = this.probeCalendarWalk(solveBound);
     if (bound) return bound;
@@ -2931,10 +2936,13 @@ export class CPMSolver {
       const useP6RemainingProgress = this.options.schedulingOptions?.p6UseRemainingStartForProgress === true
         && task.time.actualStart !== undefined && task.time.completion > 0 && task.time.completion < 1;
 
-      const measuredDeadline = this.measuredStartDeadline(task, predCal);
-      const boundedAlap = this.usesBoundedPlacement(task, predCal)
-        && this.isUnstartedAlapPositionedFromSuccessors(task, predCal);
-      const boundedDeadline = measuredDeadline ?? (boundedAlap ? lateFinish : null);
+      const leveledDeadline = leveledLateStart && lateFinish.getTime() === successorBound.getTime()
+        ? leveledLateStart : undefined;
+      let boundedDeadline: Date | null = null;
+      if (this.usesBoundedPlacement(task, predCal) && !this.hardPinFinish(task, predCal)) {
+        boundedDeadline = this.measuredStartDeadline(task, predCal) ?? lateFinish;
+        if (leveledDeadline && leveledDeadline < boundedDeadline) boundedDeadline = leveledDeadline;
+      }
       const boundedPlacement = boundedDeadline && this.latestBoundedPlacement(
         task, predCal, boundedDeadline, lateFinish, earlyDates.get(taskId)!.es,
       );
@@ -2945,9 +2953,8 @@ export class CPMSolver {
       lateFinish = boundedPlacement?.lf ?? lateFinish;
       const computedLateStart = useP6RemainingProgress
         ? this.subRemainingDuration(predCal, lateFinish, task)
-        : boundedPlacement?.ls ?? (leveledLateStart && lateFinish.getTime() === successorBound.getTime()
-          ? leveledLateStart
-          : this.subDuration(predCal, lateFinish, task, earlyDates.get(taskId)?.es ?? null));
+        : boundedPlacement?.ls ?? leveledDeadline
+          ?? this.subDuration(predCal, lateFinish, task, earlyDates.get(taskId)?.es ?? null);
       let lateStart = preserveActualDates && task.time.actualStart && task.time.completion < 1
           && this.options.schedulingOptions?.p6UseRemainingStartForProgress !== true
         ? new Date(earlyDates.get(taskId)!.es.getTime())

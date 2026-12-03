@@ -321,8 +321,21 @@ try {
     id: 'eindrelatie', predecessorId: predecessor.id, successorId: saturdayTask.id, type, lagDays: 0, lagMinutes: 0,
   });
   const lateStart = '2026-06-13T10:00';
+  const fridayStart = '2026-06-12T08:00';
+  const fridayTask: Task = {
+    ...mondayTask, id: 'vrijdag-voorganger', name: 'Vier uur op vrijdag',
+    time: createDefaultTaskTime(fridayStart, 4, 'hours', calendar),
+    constraint: { type: 'SNET', date: fridayStart },
+  };
+  const twoSaturdays = {
+    ...lastSaturday,
+    boundedWorkingTimes: [...lastSaturday.boundedWorkingTimes, {
+      ...lastSaturday.boundedWorkingTimes[0], name: 'Volgende werkzaterdag', startDate: '2026-06-20', endDate: '2026-06-20',
+    }],
+  };
   const placements: {
     name: string; tasks: Task[]; sequences?: Sequence[]; p6?: boolean; dates?: readonly [string, string];
+    taskCalendar?: typeof lastSaturday; lateDates?: readonly [string, string]; predecessorFinish?: string;
   }[] = [
     { name: 'startgrens op het einde van de laatste dienst', tasks: [{ ...saturdayTask, constraint: { type: 'SNET', date: saturdayFinish } }] },
     { name: 'startgrens met net genoeg resttijd', tasks: [{ ...saturdayTask, constraint: { type: 'SNET', date: lateStart } }],
@@ -333,28 +346,43 @@ try {
       sequences: [link(saturdayPredecessor, 'FINISH_FINISH')], dates: [lateStart, saturdayFinish] },
     { name: 'ALAP met een latere projecteinddatum', tasks: [{ ...saturdayTask, constraint: { type: 'ALAP' } }, mondayTask],
       p6: true, dates: [lateStart, saturdayFinish] },
+    { name: 'terugrekening stopt voor opvolger en voorganger bij hun laatste haalbare einde',
+      tasks: [fridayTask, saturdayTask, mondayTask], sequences: [link(fridayTask, 'FINISH_FINISH')],
+      dates: [saturdayStart, lateStart], lateDates: [lateStart, saturdayFinish], predecessorFinish: '2026-06-12T17:00' },
+    { name: 'start-eind met verstreken vertraging kan op het einde van een dienst landen',
+      tasks: [fridayTask, saturdayTask],
+      sequences: [{ ...link(fridayTask, 'START_FINISH'), lagUnit: 'ELAPSEDTIME', lagMinutes: 28 * 60 }],
+      taskCalendar: twoSaturdays, dates: [lateStart, saturdayFinish] },
   ];
   const placementFailures: string[] = [];
   for (const [index, scenario] of placements.entries()) {
-    const { name, tasks, sequences = [], p6, dates } = scenario;
+    const { name, tasks, sequences = [], p6, dates, taskCalendar = lastSaturday, lateDates, predecessorFinish } = scenario;
     const file = writeIFC({
       project: p6 ? { ...project, schedulingProfile: builtInProfile('p6') } : project,
-      calendar, resourceCalendars: [lastSaturday], tasks, sequences, resources: [], assignments: [],
+      calendar, resourceCalendars: [taskCalendar], tasks, sequences, resources: [], assignments: [],
     });
     for (const flag of [false, true]) {
       try {
         const { store } = await openInStore(new TextEncoder().encode(file), `werkgrens-${index}.ifc`, { ifcForeignContent: flag });
         const before = store.getState();
         const target = before.tasks.find(current => current.name === saturdayTask.name);
-        assert(target && before.calendars.some(c => c.id === target.calendarId && c.boundedWorkingTimes?.length === 1));
+        assert(target && before.calendars.some(c => c.id === target.calendarId
+          && c.boundedWorkingTimes?.length === taskCalendar.boundedWorkingTimes.length));
         if (p6) assert.equal(effectiveSchedulingOptions(before.project).p6AlapPositionedFromSuccessors, true);
         assert.deepEqual(before.sequences.map(sequence => sequence.type), sequences.map(sequence => sequence.type));
+        if (sequences.some(sequence => sequence.lagUnit === 'ELAPSEDTIME')) {
+          assert.deepEqual(before.sequences.map(sequence => [sequence.lagUnit, sequence.lagMinutes]), [['ELAPSEDTIME', 28 * 60]]);
+        }
         before.runCPM();
         const after = store.getState();
         if (dates) {
           assert.equal(after.cpmResult?.error, undefined);
           const time = after.tasks.find(current => current.id === target.id)?.time;
           assert.deepEqual([time?.earlyStart, time?.earlyFinish], dates);
+          if (lateDates) assert.deepEqual([time?.lateStart, time?.lateFinish], lateDates);
+          if (predecessorFinish) {
+            assert.equal(after.tasks.find(current => current.name === fridayTask.name)?.time.lateFinish, predecessorFinish);
+          }
         } else {
           assert.equal(after.cpmResult?.errorInfo?.code, 'taskWithoutWorkHours');
           assert.equal(after.cpmResult?.tasks.size, 0);
