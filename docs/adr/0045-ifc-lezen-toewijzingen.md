@@ -57,9 +57,9 @@ Na de genummerde rijen krijgt de enige nog vrije rij één kopie als alle overge
 venster beschrijven. Dat geldt voor een rij met een kale sleutel. Een rij zonder toewijzingsmetadata krijgt de kopie
 alleen als de andere rijen door hun genummerde instellingen exact of via een unieke numerieke overeenkomst aan
 hun venster zijn gekoppeld.
-Tussen twee exacte of uniek numerieke genummerde koppelingen kunnen ook meerdere rijen zonder instellingen een
-gelijkwaardig venster krijgen. De vensters tussen die koppelingen volgen hun bronvolgorde en moeten de vrije rijen
-eenduidig vullen.
+Tussen twee exacte of uniek numerieke genummerde koppelingen kunnen ook meerdere rijen met een kale sleutel
+of zonder instellingen een gelijkwaardig venster krijgen. De vensters tussen die koppelingen volgen hun
+bronvolgorde en moeten de vrije rijen eenduidig vullen.
 Zijn er meer genummerde rijen dan passende vensters, dan vult de lezer de eerste vrije rijen en blijven de
 andere leeg. Kan de lezer bewaard werk niet eenduidig plaatsen, dan weigert hij de invoer met `assignment-windows`.
 

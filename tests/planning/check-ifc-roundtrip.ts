@@ -688,6 +688,14 @@ const hasP6BoundarySequence = (input: ImportResult) =>
     const paddedRightBoundary = boundedWithoutSettings([[0, 0], [0, '00'], [0, '000'], [3, '03']]);
     const bothBoundariesPadded = boundedWithoutSettings([[0, '00'], [0, '000'], [0, '0000'], [3, '03']]);
     const ambiguousPaddedBoundary = boundedWithoutSettings([[0, '00'], [0, '000'], [3, '03']]);
+    const boundedWithBareSettings = (windows: WindowKeys) => {
+      const fixture = removeAssignmentSettings(splitWindowSets(write([first, second, third, fourRows]), [windows]), [2]);
+      const withBare = fixture.replace(/(IFCPROPERTYSINGLEVALUE\('[^']+)#1('.*,IFCTEXT\('0\.5\|LATE_PEAK'\),\$\))/, '$1$2');
+      assert(withBare !== fixture, 'de twee middelste rijen delen een kale instelling');
+      return withBare;
+    };
+    const paddedBoundaryWithBareSettings = boundedWithBareSettings([[0, '00'], [0, '000'], [3, '03'], [3, 3]]);
+    const ambiguousBareSettings = boundedWithBareSettings([[0, '00'], [0, '000'], [3, '03']]);
     const ambiguousAliasOrder = splitWindowSets(threeWindows, [[[0, '00'], [1, '000'], [0, 0]], [[2, 0]]]);
     const ambiguousAliasOrderReversed = splitWindowSets(threeWindows, [[[0, 0], [1, '000'], [0, '00']], [[2, 0]]]);
     assert(equivalentWithBareRow !== sparseEquivalentWindows, 'de derde toewijzing heeft een kale sleutel');
@@ -754,6 +762,7 @@ const hasP6BoundarySequence = (input: ImportResult) =>
       ['oude en nieuwe indices passen beide, maar leiden tot verschillende rijen', ambiguousOverlap],
       ['één extra venster past op twee rijen zonder instellingen', ambiguousUnnumberedRows],
       ['een numeriek anker met voorloopnul maakt één extra venster voor twee vrije rijen niet eenduidig', ambiguousPaddedBoundary],
+      ['één extra venster past op twee vrije rijen met een gedeelde kale instelling', ambiguousBareSettings],
       ['twee resources houden dezelfde compacte positie bezet', contradictoryCompaction],
       ['genummerde metadata past niet naast een vaste toewijzing', contradictoryMeta],
       ['genummerde toewijzingen waarvan geen enkel venster past', explicitWithoutMatchingWindow],
@@ -820,6 +829,8 @@ const hasP6BoundarySequence = (input: ImportResult) =>
         [first, withoutMeta(secondWithEqualWork), { ...third, workWindowStart: thirdWindow.workWindowStart,
           workWindowFinish: thirdWindow.workWindowFinish, plannedWorkMinutes: thirdWindow.plannedWorkMinutes }, fourRows],
       ] as const),
+      ['twee rijen met een gedeelde kale sleutel behouden hun eigen vensters', paddedBoundaryWithBareSettings,
+        [first, secondWithEqualWork, { ...fourRows, unitsPerDay: second.unitsPerDay, curve: second.curve }, fourRows]],
       ['twee aliasgroepen gebruiken alleen de vrije rij vóór het volgende anker', equivalentEitherSide, [first, secondWithEqualWork, thirdWithSecondWork]],
       ['aliasgroepen verdelen zich over meerdere gaten om beide opgeslagen werkvensters te behouden',
         equivalentWindowsAcrossGaps, round13Expected],

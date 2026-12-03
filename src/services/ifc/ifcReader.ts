@@ -3244,9 +3244,9 @@ function placeEquivalentAssignmentWindows(
   };
 
   type Copies = { before: AssignmentWindowRecord[]; after: AssignmentWindowRecord[]; at: number; numbered: boolean };
-  type Gap = { rows: number[]; withoutSettings: number[]; occupied: AssignmentWindowRecord[]; left?: Copies; right?: Copies };
+  type Gap = { rows: number[]; unnumberedRows: number[]; occupied: AssignmentWindowRecord[]; left?: Copies; right?: Copies };
   const gaps: Gap[] = [];
-  let gap: Gap = { rows: [], withoutSettings: [], occupied: [] };
+  let gap: Gap = { rows: [], unnumberedRows: [], occupied: [] };
   for (const [i, match] of anchors.entries()) {
     const meta = rows[i].meta;
     if (match) {
@@ -3260,27 +3260,30 @@ function placeEquivalentAssignmentWindows(
       }
       gap.right = copies;
       gaps.push(gap);
-      gap = { rows: [], withoutSettings: [], occupied: [], left: copies };
+      gap = { rows: [], unnumberedRows: [], occupied: [], left: copies };
       continue;
     }
     const occupied = matches[i];
-    if (!meta && !occupied) gap.withoutSettings.push(i);
+    if (!meta || !('index' in meta)) {
+      if (!occupied) gap.unnumberedRows.push(i);
+      continue;
+    }
     const slot = slots[i];
-    if (!meta || !('index' in meta) || slot === undefined || slotCounts.get(canonicalAssignmentIndex(slot)) !== 1) continue;
+    if (slot === undefined || slotCounts.get(canonicalAssignmentIndex(slot)) !== 1) continue;
     if (!occupied) gap.rows.push(i);
     else if (repeatedAliases?.has(occupied)) gap.occupied.push(occupied);
   }
   gaps.push(gap);
 
   for (const gap of gaps) {
-    const { left, right, withoutSettings } = gap;
-    if (withoutSettings.length === 0 || !left?.numbered || !right?.numbered || left.at >= right.at) continue;
+    const { left, right, unnumberedRows } = gap;
+    if (unnumberedRows.length === 0 || !left?.numbered || !right?.numbered || left.at >= right.at) continue;
     const aliases = [...left.after, ...right.before].filter(record => {
       const at = sourceOrder.get(record)!;
       return left.at < at && at < right.at;
     }).sort((a, b) => sourceOrder.get(a)! - sourceOrder.get(b)!);
     if (aliases.length === 0) continue;
-    const freeRows = [...gap.rows, ...withoutSettings].sort((a, b) => a - b);
+    const freeRows = [...gap.rows, ...unnumberedRows].sort((a, b) => a - b);
     if (gap.occupied.length > 0 || aliases.length < freeRows.length || (aliases.length > freeRows.length
       && new Set(aliases.map(record => JSON.stringify(record[1]))).size !== 1)) fail();
     freeRows.forEach((row, i) => { matches[row] = aliases[i]; });

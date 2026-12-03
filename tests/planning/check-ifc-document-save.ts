@@ -1162,6 +1162,9 @@ await check('Openen → Opslaan als → heropenen bewaart gelijkwaardige en herh
     { name: 'twee rijen zonder instellingen met een numeriek vensteranker met voorloopnul',
       work: [early, {}, {}, late], expected: [early, early, late, late],
       groups: [[[0, '00'], [0, '000'], [3, '03'], [3, 3]]], thirdSetting: 'missing-middle' },
+    { name: 'twee rijen met een gedeelde kale sleutel naast een numeriek vensteranker',
+      work: [early, {}, {}, late], expected: [early, early, late, late],
+      groups: [[[0, '00'], [0, '000'], [3, '03'], [3, 3]]], thirdSetting: 'bare-middle' },
   ] as const;
   const windowsOf = (store: Store) => store.getState().assignments.map(
     ({ workWindowStart, workWindowFinish, plannedWorkMinutes }) => ({ workWindowStart, workWindowFinish, plannedWorkMinutes }),
@@ -1180,10 +1183,17 @@ await check('Openen → Opslaan als → heropenen bewaart gelijkwaardige en herh
     const fixture = splitWindowSets(written, groups);
     const withBareKey = fixture.replace(/(IFCPROPERTYSINGLEVALUE\('[^']+)#2('.*,IFCTEXT\('0\.75\|UNIFORM'\),\$\))/, '$1$2');
     if (thirdSetting === 'bare') assert.notEqual(withBareKey, fixture, schema + ': de derde instellingenregel heeft nu een kale sleutel');
-    const missing = thirdSetting === 'missing' ? [2] : thirdSetting === 'missing-middle' ? [1, 2] : [];
-    const input = new TextEncoder().encode(missing.length ? removeAssignmentSettings(fixture, missing)
-      : thirdSetting === 'bare' ? withBareKey : fixture);
-    const expectedUnits = work.map((_, index) => missing.includes(index) ? 1 : (index + 1) / 4);
+    const sharedMiddleSetting = thirdSetting === 'bare-middle';
+    const missing = thirdSetting === 'missing' || sharedMiddleSetting ? [2] : thirdSetting === 'missing-middle' ? [1, 2] : [];
+    const withoutSettings = missing.length ? removeAssignmentSettings(fixture, missing) : fixture;
+    const sharedBareKey = withoutSettings.replace(/(IFCPROPERTYSINGLEVALUE\('[^']+)#1('.*,IFCTEXT\('0\.5\|UNIFORM'\),\$\))/, '$1$2');
+    if (sharedMiddleSetting) assert.notEqual(sharedBareKey, withoutSettings, schema + ': de middelste rijen delen een kale sleutel');
+    const input = new TextEncoder().encode(sharedMiddleSetting ? sharedBareKey
+      : thirdSetting === 'bare' ? withBareKey : withoutSettings);
+    const expectedUnits = work.map((_, index) => {
+      if (!missing.includes(index)) return (index + 1) / 4;
+      return sharedMiddleSetting ? 0.5 : 1;
+    });
 
     for (const flag of [false, true]) {
       const label = name + ', ' + schema + ', flag ' + flag;
