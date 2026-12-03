@@ -35,6 +35,17 @@ export function appendedStepIndex(bytes: Uint8Array, source: StepIndex, sourceBy
   return placed;
 }
 
+function validEmittedUtf8(bytes: Uint8Array, length: number): boolean {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, length);
+  const words = length - length % 4;
+  let at = 0;
+  while (at < words && (view.getUint32(at) & 0x80808080) === 0) at += 4;
+  while (at < length && bytes[at] < 128) at++;
+  if (at === length) return true;
+  try { decode.decode(bytes.subarray(0, length)); return true; }
+  catch { return false; }
+}
+
 export function appendedSuffixIndex(suffix: Uint8Array, source: StepIndex, sourceBytes: Uint8Array,
   rows: readonly { readonly id: number }[]): StepIndex | undefined {
   const prefixParts = source.count - 1;
@@ -42,7 +53,9 @@ export function appendedSuffixIndex(suffix: Uint8Array, source: StepIndex, sourc
     || !rows.length || !source.isEntity(prefixParts - 1) || source.isEntity(prefixParts)) return undefined;
   const first = source.start(prefixParts);
   const footerLength = sourceBytes.length - first;
-  if (suffix.length < footerLength || !equalByteSpan(sourceBytes, first, suffix, suffix.length - footerLength, footerLength)) return undefined;
+  const emittedLength = suffix.length - footerLength;
+  if (emittedLength < 0 || !equalByteSpan(sourceBytes, first, suffix, emittedLength, footerLength)
+    || !validEmittedUtf8(suffix, emittedLength)) return undefined;
   let placed: StepIndex;
   try { placed = scanStepTail(suffix, source, first); }
   catch (error) {
@@ -50,7 +63,7 @@ export function appendedSuffixIndex(suffix: Uint8Array, source: StepIndex, sourc
     throw error;
   }
   const tail = placed.count - 1;
-  if (placed.danglingRefCount || tail !== prefixParts + rows.length || placed.start(tail) !== first + suffix.length - footerLength) return undefined;
+  if (placed.danglingRefCount || tail !== prefixParts + rows.length || placed.start(tail) !== first + emittedLength) return undefined;
   const separator = new TextEncoder().encode(source.lineEnding);
   for (let i = 0; i < rows.length; i++) {
     const part = prefixParts + i, at = placed.start(part);

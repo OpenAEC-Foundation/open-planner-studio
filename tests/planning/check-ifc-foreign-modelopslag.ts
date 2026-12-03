@@ -149,6 +149,13 @@ const bytes = new TextEncoder().encode(prefix + rows.join('\r\n') + '\r\n' + mod
   const footer = suffix.slice();
   footer[footer.length - 2] ^= 1;
   assert.equal(appendedSuffixIndex(footer, scan.index, rawModel, owned), undefined);
+  const invalidText = suffix.slice();
+  const quote = invalidText.indexOf(39);
+  assert(quote >= 0);
+  invalidText[quote + 1] = 0xff;
+  assert.equal(appendedSuffixIndex(invalidText, scan.index, rawModel, owned), undefined);
+  const paddedNumber = new TextEncoder().encode(new TextDecoder().decode(suffix).replace(/#\d+=/, part => '#0' + part.slice(1)));
+  assert.equal(appendedSuffixIndex(paddedNumber, scan.index, rawModel, owned), undefined);
   const flattened = new FlatStepIndex({ ...stepIndexData(appended), bytes: result.bytes });
   const outgoing = (scan: StepIndex, part: number) => Array.from({ length: scan.outEnd(part) - scan.outStart(part) }, (_, offset) => {
     const ref = scan.outStart(part) + offset;

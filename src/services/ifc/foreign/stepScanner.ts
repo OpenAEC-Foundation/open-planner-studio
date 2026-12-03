@@ -1065,7 +1065,7 @@ function scanStepWithQuotes(bytes: Uint8Array, literalQuotes: boolean, candidate
       i++;
     }
     if (idValue > MAX_STEP_ID) { lastIdTooLarge = true; idValue = -1; }
-    if (i === at + 1 || isStepNameChar(b[i])) return -1;
+    if (i === at + 1 || isStepNameChar(b[i]) || (append && i > at + 2 && b[at + 1] === 48)) return -1;
     lastId = idValue;
     i = skipBlank(b, i);
     if (b[i] !== CH_EQ) return -1;
