@@ -1086,6 +1086,51 @@ const leaf = (store: Store, skip: readonly string[] = []) =>
 const ctrlS = (store: Store) => store.getState().saveFileForDocument(store.getState().activeDocumentId);
 const pendingIn = async (id: string) => (await loadRecovery()).docs.find(d => d.id === id)?.ifcSource?.pendingSha256;
 
+await check('eerste modelopslag leest de doelbytes eenmaal en weigert een even lange externe wijziging vlak voor close', async () => {
+  const raw = new Uint8Array(readFileSync(join(root, 'tests/fixtures/ifc-foreign/model-ifc4.ifc')));
+  const changed = raw.slice();
+  const nameAt = Buffer.from(raw).indexOf('Wand A');
+  assert(nameAt >= 0);
+  changed[nameAt] = 66;
+  const name = `eerste-modelopslag-${++handleCount}.ifc`;
+  const handle = new FakeHandle(name);
+  const worker = saveWorker('auto', { reuseMergeSource: true });
+  const { createAppStoreContext } = await loadStore();
+  const { store } = createAppStoreContext({ ifcSaveCompute: worker.compute, scanIfcForSave: worker.client.scanIfcForSave });
+  const unregister = recoveryRounds(store);
+  let bytesRead = 0;
+  const readTarget = async () => {
+    const file = new File([new Uint8Array(fileOf(name)).buffer], name, { lastModified: 1 });
+    const read = file.arrayBuffer.bind(file);
+    file.arrayBuffer = () => { bytesRead++; return read(); };
+    return file;
+  };
+  handleFiles.set(name, raw);
+  try {
+    store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
+    await store.getState().openOpenedFile({ name, content: '', bytes: raw,
+      ref: { kind: 'handle', handle: handle as unknown as FileSystemFileHandle } });
+    const { activeDocumentId, ifcSource } = store.getState();
+    assert(ifcSource?.buildingModel && !ifcSource.classes.includes(1));
+    assert.equal(await worker.client.prepareRename!(activeDocumentId, ifcSource), false);
+    store.getState().addTask({ name: 'Nieuwe planning in het architectenmodel' });
+    handle.getFile = readTarget;
+    handleFaults.set(name, { onWrite: () => { handleFiles.set(name, changed); } });
+    writableLog.length = 0;
+    assert.equal(await ctrlS(store), false);
+    assert.equal(bytesRead, 1, 'alleen de controle vlak voor close leest de doelbytes');
+    assert.deepEqual(writableLog, [`create ${name}`, `abort ${name}`]);
+    assert.deepEqual(fileOf(name), changed);
+    assert(store.getState().isDirty);
+  } finally {
+    worker.client.dispose();
+    unregister();
+    handleFiles.delete(name);
+    handleFaults.delete(name);
+    await clearRecovery();
+  }
+});
+
 await check('tegenstrijdige STEP-quotegrenzen: open weigert en Ctrl+S kan de baselines niet wissen', async () => {
   const valid = readFileSync(join(root, 'public/examples/showcase-appartementencomplex.ifc'), 'utf8');
   const property = "#4253=IFCPROPERTYSINGLEVALUE('ExactFloat',";
