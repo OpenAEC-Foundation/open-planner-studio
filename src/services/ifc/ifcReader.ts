@@ -3156,7 +3156,7 @@ function placeEquivalentAssignmentWindows(
   const free = matches.indexOf(undefined);
   if (free < 0 || free !== matches.lastIndexOf(undefined)) return;
   const meta = rows[free].meta;
-  if (!meta || 'index' in meta) return;
+  if (meta && 'index' in meta) return;
   const assigned = new Set(matches);
   const remaining = windows.filter(record => !assigned.has(record));
   const candidate = remaining[0];

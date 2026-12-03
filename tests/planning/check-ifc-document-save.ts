@@ -29,7 +29,7 @@ import {
 } from '@/services/ifc/foreignChangesQuestion';
 import { createCloseDocumentDialogActions } from '@/components/layout/DocumentChrome/closeDocumentActions';
 import { openInStore, loadStore } from './ifcAppRoute';
-import { fixture as roundtripFixture, RMember, splitWindowSets, TX } from './ifcRoundtripFixture';
+import { fixture as roundtripFixture, removeThirdAssignmentSetting, RMember, splitWindowSets, TX } from './ifcRoundtripFixture';
 import { recordedExample } from './opgeslagenDatumsVoorbeeld';
 import { shownFinish, shownStart } from '@/utils/taskDates';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
@@ -1141,19 +1141,21 @@ await check('Openen → Opslaan als → heropenen bewaart gelijkwaardige en herh
   const early = { workWindowStart: '2026-07-06', workWindowFinish: '2026-07-07', plannedWorkMinutes: 120 };
   const late = { workWindowStart: '2026-07-08', workWindowFinish: '2026-07-09', plannedWorkMinutes: 240 };
   const cases = [
-    { name: 'vaste vensters', bareThird: false, work: [{}, early, {}, late], expected: [early, early, late, late],
+    { name: 'vaste vensters', thirdSetting: 'numbered', work: [{}, early, {}, late], expected: [early, early, late, late],
       groups: [[[1, 1], [1, '01'], [3, 3], [3, '03']]] },
-    { name: 'herhaalde sleutel en alias', bareThird: false, work: [early, {}, late], expected: [early, early, late],
+    { name: 'herhaalde sleutel en alias', thirdSetting: 'numbered', work: [early, {}, late], expected: [early, early, late],
       groups: [[[0, 0], [0, '00']], [[2, 0]]] },
     { name: 'enige vrije rij heeft een kale sleutel', work: [early, late, {}], expected: [early, late, late],
-      groups: [[[0, 0], [1, 1], [1, '01']]], bareThird: true },
+      groups: [[[0, 0], [1, 1], [1, '01']]], thirdSetting: 'bare' },
     { name: 'twee spellingen van hetzelfde venster voor de enige kale sleutel', work: [early, late, {}], expected: [early, late, late],
-      groups: [[[0, 0], [1, 1], [1, '01'], [1, '001']]], bareThird: true },
+      groups: [[[0, 0], [1, 1], [1, '01'], [1, '001']]], thirdSetting: 'bare' },
+    { name: 'enige vrije rij heeft geen instellingen', work: [early, late, {}], expected: [early, late, late],
+      groups: [[[0, 0], [1, 1], [1, '01'], [1, '001']]], thirdSetting: 'missing' },
   ] as const;
   const windowsOf = (store: Store) => store.getState().assignments.map(
     ({ workWindowStart, workWindowFinish, plannedWorkMinutes }) => ({ workWindowStart, workWindowFinish, plannedWorkMinutes }),
   );
-  for (const { name, work, expected, groups, bareThird } of cases) for (const schema of IFC_SCHEMAS) {
+  for (const { name, work, expected, groups, thirdSetting } of cases) for (const schema of IFC_SCHEMAS) {
     const written = writeIFC({
       project: { ...roundtripFixture.project, ifcSchema: schema },
       calendar: roundtripFixture.calendar,
@@ -1166,8 +1168,10 @@ await check('Openen → Opslaan als → heropenen bewaart gelijkwaardige en herh
     });
     const fixture = splitWindowSets(written, groups);
     const withBareKey = fixture.replace(/(IFCPROPERTYSINGLEVALUE\('[^']+)#2('.*,IFCTEXT\('0\.75\|UNIFORM'\),\$\))/, '$1$2');
-    if (bareThird) assert.notEqual(withBareKey, fixture, schema + ': de derde instellingenregel heeft nu een kale sleutel');
-    const input = new TextEncoder().encode(bareThird ? withBareKey : fixture);
+    if (thirdSetting === 'bare') assert.notEqual(withBareKey, fixture, schema + ': de derde instellingenregel heeft nu een kale sleutel');
+    const input = new TextEncoder().encode(thirdSetting === 'missing' ? removeThirdAssignmentSetting(fixture)
+      : thirdSetting === 'bare' ? withBareKey : fixture);
+    const expectedUnits = work.map((_, index) => thirdSetting === 'missing' && index === 2 ? 1 : (index + 1) / 4);
 
     for (const flag of [false, true]) {
       const label = name + ', ' + schema + ', flag ' + flag;
@@ -1190,7 +1194,7 @@ await check('Openen → Opslaan als → heropenen bewaart gelijkwaardige en herh
         win.showOpenFilePicker = async () => [target];
         await reopened.getState().openFile();
         assert.equal(reopened.getState().fileHandle, target, label + ': de kopie is via de kiezer heropend');
-        assert.deepEqual(reopened.getState().assignments.map(a => a.unitsPerDay), work.map((_, index) => (index + 1) / 4),
+        assert.deepEqual(reopened.getState().assignments.map(a => a.unitsPerDay), expectedUnits,
           label + ': alle toewijzingen behouden hun instelling en rij');
         assert.deepEqual(windowsOf(reopened), expected, label + ': de opgeslagen kopie behoudt datums en geplande werkminuten');
         assert.deepEqual(windowsOf(store), expected, label + ': het geopende document bevat dezelfde werkvensters');

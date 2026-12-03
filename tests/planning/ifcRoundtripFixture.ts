@@ -310,6 +310,19 @@ export const attachFixturePropertySet = (lines: string[], set: string, relation:
       .replace(',#' + setId + ');', ',#' + psetId + ');'),
   );
 };
+export function removeThirdAssignmentSetting(ifc: string): string {
+  const lines = ifc.split('\n');
+  const set = lines.findIndex(line => line.includes("'OPS_Assignments'"));
+  const property = lines.findIndex(line => /^#\d+=IFCPROPERTYSINGLEVALUE\('[^']+#2',/.test(line));
+  if (set < 0 || property < 0) throw new Error('De derde toewijzingsinstelling ontbreekt in de fixture.');
+  const id = /^#(\d+)=/.exec(lines[property])![1];
+  const reference = new RegExp(',#' + id + '(?=\\)\\);$)');
+  if (!reference.test(lines[set])) throw new Error('De derde instelling moet de laatste verwijzing in OPS_Assignments zijn.');
+  lines[set] = lines[set].replace(reference, '');
+  lines.splice(property, 1);
+  return lines.join('\n');
+}
+
 export type WindowKeys = readonly (readonly [source: number, destination: number | string])[];
 export const splitWindowSets = (ifc: string, groups: readonly (WindowKeys | 'same-property')[]) => {
   const lines = ifc.split('\n');
