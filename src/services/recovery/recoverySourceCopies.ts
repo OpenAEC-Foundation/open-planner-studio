@@ -102,6 +102,7 @@ export async function readRecoverySourceCopy(
 
 export async function cleanupRecoverySourceCopies(
   generations: ReadonlySet<string>, references: ReadonlySet<string>, hashes: ReadonlySet<string>,
+  transferredReferences: ReadonlySet<string>,
 ): Promise<void> {
   const db = await existingDatabase();
   if (!db) return;
@@ -124,7 +125,7 @@ export async function cleanupRecoverySourceCopies(
           || r.id !== sourceCopyReferenceKey(r.documentKey, r.sha256, r.binding))) { queueMicrotask(resolve); return; }
         for (const reference of all) {
           const generation = reference.documentKey.split('::')[0];
-          if (generations.has(generation) && !references.has(reference.id)) {
+          if ((generations.has(generation) || transferredReferences.has(reference.id)) && !references.has(reference.id)) {
             tx.objectStore(REFERENCES).delete(reference.id); changed = true;
           } else keptHashes.add(reference.sha256);
         }

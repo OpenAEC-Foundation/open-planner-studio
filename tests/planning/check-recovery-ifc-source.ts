@@ -457,35 +457,67 @@ async function main(): Promise<void> {
   }
 
   for (const disposition of ['huidig', 'uitgesteld'] as const) {
-    const model = await openAt(bytes, null);
+    const siteId = 'site-herstel-' + disposition, siteVersion = 'basisversie-voor-herstel';
+    const model = await openAt(bytes, { kind: 'site', id: siteId });
+    model.setState(s => { s.siteFileVersion = siteVersion; });
     durationEdit(model);
     const [original] = (await tick(model)).docs;
     assert(original.ifcSource && original.sourceCopyDocumentKey);
+    const sha = original.ifcSource.sha256;
+    assert(copyRefs().has(sourceCopyReferenceKey(original.sourceCopyDocumentKey, sha, original.ifcSource.copyBinding)));
     if (disposition === 'uitgesteld') await holdRecoveryForLater();
     const held = await loadRecovery();
-    let recovered: Store;
     failSourceRead = true;
     try {
-      recovered = await restore(held);
+      const recovered = await restore(held);
       assert.equal(recovered.getState().foreignSourceMark?.sourceMissing, true, disposition);
-    } finally { failSourceRead = false; }
-    await retainRestoredRecovery(held.docs, 'complete', new Set());
-    recovered.getState().newDocument();
-    const healthy = recovered.getState().activeDocumentId;
-    recovered.getState().addTask({ name: 'De tweede planning blijft schrijfbaar' });
-    const tracker = new RecoveryDeltaTracker();
-    const partial = await tick(recovered, true, tracker);
-    assert(partial.docs.find(doc => doc.id === healthy)?.ifc.includes('De tweede planning blijft schrijfbaar'), disposition);
-    const preserved = partial.docs.find(doc => doc.id === original.id)!;
-    assert.equal(preserved.ifc, original.ifc, disposition);
-    assert.equal(preserved.sourceCopyDocumentKey, original.sourceCopyDocumentKey, disposition);
-    const sha = original.ifcSource.sha256;
-    assert(copyRefs().has(sourceCopyReferenceKey(original.sourceCopyDocumentKey, sha)) && sourceStore().has(sha), disposition);
-    const reopened = await readRecoveryDocument(preserved, partial.archives, true);
-    assert.equal(reopened.ifcSource?.sha256, sha, disposition);
-    await clearRecovery();
-    assert.equal(sourceStore().has(sha), false, disposition);
+      await retainRestoredRecovery(held.docs, 'complete', new Set());
+      recovered.getState().newDocument();
+      const healthyId = recovered.getState().activeDocumentId;
+      const taskId = recovered.getState().addTask({ name: 'Begintaak in de tweede planning' });
+      const tracker = new RecoveryDeltaTracker();
+      for (const round of [1, 2]) {
+        failSourceRead = round === 1;
+        const label = disposition + ', ronde ' + round;
+        const editedDescription = 'Modelplanning na bronweigering, ronde ' + round;
+        const editedTask = 'Tweede planning na bronweigering, ronde ' + round;
+        recovered.getState().switchDocument(original.id);
+        assert.equal(recovered.getState().foreignSourceMark?.sourceMissing, true, label);
+        recovered.getState().setProject({ description: editedDescription });
+        recovered.getState().switchDocument(healthyId);
+        recovered.getState().updateTask(taskId, { name: editedTask });
+        const saved = await tick(recovered, true, tracker);
+        const reopened = await restore(saved);
+        const documents = new Map(reopened.getState().getOpenDocumentPayloads().map(doc => [doc.id, doc.payload]));
+        const restoredModel = documents.get(original.id);
+        assert(restoredModel, label + ': de modelplanning blijft beschikbaar');
+        assert.equal(restoredModel.project.description, editedDescription, label + ': de herstelkopie bevat de laatste modelplanning');
+        assert.equal(documents.get(healthyId)?.tasks.some(task => task.name === editedTask), true,
+          label + ': de tweede planning bevat de laatste taakbewerking');
+        assert(sourceStore().has(sha), label + ': de opgeslagen modelbytes blijven bereikbaar');
+        if (failSourceRead) {
+          assert.equal(restoredModel.foreignSourceMark?.sourceMissing, true, label);
+          assert.equal(restoredModel.siteFileId, null, label + ': zonder model is er geen site-opslagdoel');
+        } else {
+          assert.deepEqual(restoredModel.ifcSource?.bytes, bytes, label + ': het oorspronkelijke model komt bytegelijk terug');
+          assert.equal(restoredModel.ifcSource?.sha256, sha, label);
+          assert.equal(restoredModel.siteFileId, siteId, label);
+          assert.equal(restoredModel.siteFileVersion, siteVersion, label + ': de oorspronkelijke sitebasis komt terug');
+        }
+      }
+      interruptCleanup = true;
+      try {
+        await clearRecovery();
+        assert.equal((await loadRecovery()).docs.length, 0, disposition + ': de planning is verworpen');
+        assert.equal(sourceStore().has(sha), true, disposition + ': opruimen van de bron is tijdelijk geweigerd');
+      } finally { interruptCleanup = false; }
+    } finally {
+      failSourceRead = false;
+      await clearRecovery();
+    }
+    assert.equal(sourceStore().has(sha), false, disposition + ': opnieuw wissen ruimt ook de overgedragen bron op');
   }
+  console.log('PROEF 1575 web: nieuwe bewerkingen heropenen tijdens en na leesweigering, met behoud van model en sitebasis.');
 
   // Sitebasis alleen naast de kopie: geen nieuwe doelvelden in het manifest.
   const site = await openAt(bytes, { kind: 'site', id: 'site-model' });
