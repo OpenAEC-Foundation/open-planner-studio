@@ -125,7 +125,11 @@ export async function oldHeaderTable(root: string): Promise<OldHeaderRow[]> {
   // Opslagblokkade en volledige bronintegriteit worden hieronder apart via writes en intact vergeleken.
   const payload = (store: ReturnType<typeof createAppStoreContext>['store']) => {
     const captured = capturePayload(store.getState());
-    const { ifcSource: _source, foreignSourceMark: _mark, fileHandle: _handle, knownTargetFingerprint: _known, fileFormat, ifcxReferences, ...rest } = captured;
+    const {
+      ifcSource: _source, foreignSourceMark: _mark, fileHandle: _handle, knownTargetFingerprint: _known,
+      queuedSaveTarget, fileFormat, ifcxReferences, ...rest
+    } = captured;
+    if (queuedSaveTarget != null) throw new Error('oude kop: een browserhandle kreeg een opslagbewijs voor een bureaubladpad');
     if (fileFormat !== 'ifc') throw new Error(`oude kop: een STEP-bestand werd een ${fileFormat}-document`);
     if ('ifcxReferences' in captured && ifcxReferences !== null) throw new Error('oude kop: een STEP-bestand kreeg IFCX-verwijzingen');
     return sha(JSON.stringify(stable({ ...rest, assignments: rest.assignments.map(({ id: _id, ...a }) => a) })));

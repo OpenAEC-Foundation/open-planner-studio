@@ -709,15 +709,15 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           } else if (known && await refuseChangedKnownTarget(ref, known, start)) return false;
           if (refuseChangedDocumentWrite(state, write)) return false;
           const last = lastWriteCheck(state, write);
-          const hashing = bomHashing ?? writtenFingerprint(
-            state.ui.featureFlags, format, write, bomData ?? undefined, ref.kind === 'path' ? ref.path : undefined,
-          );
+          const hashing = bomHashing ?? writtenFingerprint(state.ui.featureFlags, format, write, bomData ?? undefined);
           const saved = write.prepared
             ? await saveNewBytesToRef(ref, write.prepared.bytes, last.refuse)
             : await saveToRef(ref, bomData ?? writerData(write), last.refuse, ref.kind === 'handle');
           if (last.refused()) return false;
           if (saved) {
-            const fingerprint = hashing instanceof Promise ? await hashing : hashing;
+            const proof = hashing ?? writtenFingerprint(state.ui.featureFlags, format, write, bomData ?? undefined,
+              ref.kind === 'path' ? ref.path : undefined);
+            const fingerprint = proof instanceof Promise ? await proof : proof;
             return commitSavedDocument(snapshotContent(state), state, undefined, write.prepared, false, fingerprint,
               ref.kind === 'site' ? undefined : localTargetName(ref));
           }

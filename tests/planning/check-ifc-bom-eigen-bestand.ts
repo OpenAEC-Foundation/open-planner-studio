@@ -56,8 +56,9 @@ try {
       }
       const main = expectation(name);
       const flip = flipOf(name);
+      const queuedProofAfterRename = name.includes(' | pad | ') && name.includes(', flag uit:');
       check(`2212 ${name}: ${flip ? 'met een wissel zoals dezelfde poging zonder wissel op main' : 'met BOM zoals main zonder BOM'}`,
-        !main ? ['niet in de opname van main'] : !mine ? ['niet gedraaid'] : differences(main, mine, flip));
+        !main ? ['niet in de opname van main'] : !mine ? ['niet gedraaid'] : differences(main, mine, flip, queuedProofAfterRename));
       if (!flip || !mine) continue;
       switches++;
       if (mine.some(step => (step.extra as { ingreep?: boolean } | undefined)?.ingreep === true)) fired++;

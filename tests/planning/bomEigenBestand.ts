@@ -880,7 +880,9 @@ export const lastWaitIsBomHash = (events: string) => {
   return tokens.some((token, i) => token === 'hash-bomversie' && bomHashBeforeWrite(tokens, i));
 };
 
-export function differences(main: readonly StepTrace[], pr: readonly StepTrace[], switched: string | null = null): string[] {
+export function differences(
+  main: readonly StepTrace[], pr: readonly StepTrace[], switched: string | null = null, queuedProofAfterRename = false,
+): string[] {
   if (main.length !== pr.length) return [`aantal stappen ${main.length} ≠ ${pr.length}`];
   const out: string[] = [];
   const withoutIngreep = (extra: StepTrace['extra']) => (extra ? Object.fromEntries(Object.entries(extra).filter(([key]) => key !== 'ingreep')) : {});
@@ -892,7 +894,9 @@ export function differences(main: readonly StepTrace[], pr: readonly StepTrace[]
       const [a, b] = field === 'extra' && switched !== null ? [withoutIngreep(m.extra), withoutIngreep(p.extra)] : [m[field], p[field]];
       if (JSON.stringify(a) !== JSON.stringify(b)) out.push(`${m.step}: ${field} ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`);
     }
-    if (waitPoints(m.events) !== waitPoints(p.events)) out.push(`${m.step}: wachtpunten "${m.events}" ≠ "${p.events}"`);
+    const events = queuedProofAfterRename && p.outcome === true
+      ? p.events.replace(/(^| )rename hash-uitvoer$/, '$1rename') : p.events;
+    if (waitPoints(m.events) !== waitPoints(events)) out.push(`${m.step}: wachtpunten "${m.events}" ≠ "${p.events}"`);
     if (lastWaitIsBomHash(p.events)) out.push(`${m.step}: de hash van de BOM-versie is het laatste wachtpunt vóór het schrijven`);
     if (m.bomOk === false || p.bomOk === false) out.push(`${m.step}: de BOM klopt niet (main ${m.bomOk}, PR ${p.bomOk})`);
   });
