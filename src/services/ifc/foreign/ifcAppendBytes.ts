@@ -26,12 +26,14 @@ export function appendIfcBytes(prepared: PreparedIfcWrite, prefixLength: number,
   checksum?: IfcAppendBytes['checksum']): PreparedIfcWrite {
   const suffix = prepared.bytes;
   const appended = { model, prefixLength, suffix, tailWrite: prepared, checksum };
+  let retained: Uint8Array | undefined = model;
   let joined: Uint8Array | undefined;
   const source: IfcSource = Object.freeze({ ...prepared.source, opened, get bytes() {
     if (!joined) {
       joined = new Uint8Array(prefixLength + suffix.length);
-      joined.set(model.subarray(0, prefixLength));
+      joined.set(retained!.subarray(0, prefixLength));
       joined.set(suffix, prefixLength);
+      retained = undefined;
       onJoin?.(joined);
     }
     return joined;

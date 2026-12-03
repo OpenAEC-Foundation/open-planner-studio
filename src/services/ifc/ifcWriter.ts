@@ -430,6 +430,7 @@ export function writeIfcProjection(input: WriteIFCInput, writtenAt: Date, merge?
   const taskProperties: TaskPropertyIndex = new Map();
   const deferred: DeferredTaskProperties[] | undefined = deferEditIndex ? [] : undefined;
   const repeatedRoles = deferEditIndex ? new Map<string, number[]>() : undefined;
+  const projectIsRetained = merge?.projectSourceId !== undefined;
   let emitted = deferEditIndex ? undefined : new Map<string, number | number[]>();
   const { header, lines, idMap, allocationHigh, literalCalendarIds, taskSpans } =
     writeIfcParts(input, merge, writtenAt, taskProperties, emitted, deferred, repeatedRoles);
@@ -441,10 +442,14 @@ export function writeIfcProjection(input: WriteIFCInput, writtenAt: Date, merge?
     }
   }
   return { header, lines, idMap, allocationHigh, footer: IFC_FOOTER, literalCalendarIds, taskSpans,
-    emittedId(key) { return emitted?.get(key) ?? repeatedRoles?.get(key) ?? idMap.get(key); },
+    emittedId(key) {
+      if (key === '_project' && projectIsRetained) return undefined;
+      return emitted?.get(key) ?? repeatedRoles?.get(key) ?? idMap.get(key);
+    },
     get emitted() {
       if (!emitted) {
         emitted = new Map(idMap);
+        if (projectIsRetained) emitted.delete('_project');
         for (const [key, ids] of repeatedRoles!) emitted.set(key, ids);
         repeatedRoles!.clear();
       }

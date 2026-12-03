@@ -595,11 +595,13 @@ function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classific
     [key, typeof id === 'number' ? remap(id) : id.map(remap)] as const));
   const remappedTaskProperties = sameIds ? undefined : new Map(Array.from(writer.taskProperties, ([key, groups]) => [key, new Map(Array.from(groups,
     ([name, rows]) => [name, rows.map(row => ({ ...row, id: remap(row.id) }))] as const))] as const));
+  const emitted = Object.getOwnPropertyDescriptor(writer, 'emitted') as TypedPropertyDescriptor<typeof writer.emitted>;
+  const properties = Object.getOwnPropertyDescriptor(writer, 'taskProperties') as TypedPropertyDescriptor<typeof writer.taskProperties>;
   const ready = renameIndex(index, { ...classification, selection: { ...selection, liveSchedules: [schedule] } }, writer.literalCalendarIds);
   const independentPrefix = retained || ready.data.outTarget.subarray(0, ready.data.outOff[first]).every(target => target >= 0 && target < first);
   return {
     ...ready, clockOwner: owner, recoveryPlan, taskSpans: writer.taskSpans,
-    get taskProperties() { return remappedTaskProperties ?? writer.taskProperties; },
+    get taskProperties() { return remappedTaskProperties ?? properties.get?.() ?? properties.value!; },
     ...(foreign ? { mixedPlanning: foreign.proof } : {}),
     ...(retainedMetadata.length ? { retainedCalendarMetadata: retainedMetadata } : {}),
     ...(retainedMembers.size ? { retainedScheduleMembers: retainedMembers } : {}),
@@ -607,7 +609,7 @@ function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classific
     ...(!independentPrefix || interrupted || foreign || splitAggregates || retainedMetadata.length || retainedMembers.size || retainedAssignments.size
       ? { requiresWholePlanningProjection: true } : {}),
     projectedIds: { stepIds: source.stepIds, calendarId: opened.project.calendarId, plan },
-    taskStructure: { ...layout, get emitted() { return remappedEmitted ?? writer.emitted; },
+    taskStructure: { ...layout, get emitted() { return remappedEmitted ?? emitted.get?.() ?? emitted.value!; },
       rootGuids, ...(retainedRootGuids ? { retainedRootGuids } : {}),
       ...(splitAggregates ? { splitAggregates } : {}), ...(independentPrefix ? { independentPrefix: true } : {}) },
   };
