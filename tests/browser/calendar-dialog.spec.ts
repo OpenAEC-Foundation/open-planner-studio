@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { HolidayCountry } from '@/types/holiday';
+import type { CalendarGeneration } from '@/types/calendar';
 import { expect, test } from './fixtures/ops';
 import { blocksOf, mspdiWithBlocks, openMspdiAndCalendarDialog } from './fixtures/mspdiBlocks';
 
@@ -601,6 +602,34 @@ test('generatiehint noemt het doeljaar inclusief buffer, niet een verzonnen proj
     expect(calendar.holidays).toEqual(importedHolidays);
     expect(calendar.generation?.ruleSetId).toBe(ruleSetId);
   }
+  const importedGeneration = {
+    ruleSetId: 'NL' as const, breakChoice: 'constructor' as CalendarGeneration['breakChoice'],
+    generatedFromYear: 2025, generatedToYear: 2026,
+  };
+  await page.evaluate(async ({ holidays, generation }) => {
+    const readerPath = '/src/services/ifc/ifcReader.ts';
+    const writerPath = '/src/services/ifc/ifcWriter.ts';
+    const saveInputPath = '/src/state/ifcSaveInput.ts';
+    const { readIFC } = await import(/* @vite-ignore */ readerPath) as typeof import('@/services/ifc/ifcReader');
+    const { writeIFC } = await import(/* @vite-ignore */ writerPath) as typeof import('@/services/ifc/ifcWriter');
+    const { buildWriteIFCInput } = await import(/* @vite-ignore */ saveInputPath) as typeof import('@/state/ifcSaveInput');
+    const s = window.__OPS__!.store.getState();
+    const calendar = { ...s.calendar, holidays, generation };
+    const imported = readIFC(writeIFC({ ...buildWriteIFCInput(s, 'planOnly'), calendar }));
+    s.setCalendar(imported.calendar);
+    s.setUI({ showCalendarDialog: true, constructionMode: true });
+  }, { holidays: importedHolidays, generation: importedGeneration });
+  await expect(unknownCalendar).toBeVisible();
+  expect(await page.evaluate(() => window.__OPS__!.store.getState().calendar.generation)).toMatchObject(importedGeneration);
+  await expect.soft(unknownCalendar.getByRole('button', { name: 'Regenerate', exact: true })).toHaveCount(0, { timeout: 1_000 });
+  await unknownCalendar.getByRole('button', { name: 'Generate holidays…', exact: true }).click();
+  await expect(unknownCalendar.getByRole('button', { name: 'Generate', exact: true })).toBeDisabled();
+  await unknownCalendar.locator('[data-ops-cal-apply]').click();
+  await expect(unknownCalendar).toHaveCount(0);
+  const withUnknownBreak = await page.evaluate(() => window.__OPS__!.store.getState().calendar);
+  expect(withUnknownBreak.holidays).toEqual(importedHolidays);
+  expect(withUnknownBreak.generation).toEqual(importedGeneration);
+
   await page.locator('[data-ops-ribbon-item="calendar"]').first().click();
   await unknownCalendar.getByRole('button', { name: 'Generate holidays…', exact: true }).click();
   await unknownCalendar.getByLabel('Country', { exact: true }).click();
