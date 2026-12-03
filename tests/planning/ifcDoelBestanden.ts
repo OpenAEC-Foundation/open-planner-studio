@@ -98,7 +98,7 @@ export const DATA_KOP_VORMEN: readonly DataKopVorm[] = [
   // Ronde 7 (Terra, BLOKKEERT): ook in de kop van de tweede sectie; de lexer van `parseSTEP` leest die kop anders
   // (knownbug 1050) en zag de wand niet. Ronde 8: de grammatica van het hele bestand ziet hem wel. `\S\` vraagt
   // niveau 4;1 (§8.2.2; Sol, ronde 7).
-  { id: 'param-string-afdrukcode', norm: "string met \\S\\' in de naam", kop: "DATA('deel {n} \\S\\'',('IFC4X3_ADD2'));", scannerWeigert: true,
+  { id: 'param-string-afdrukcode', norm: "string met \\S\\' in de naam", kop: "DATA('deel {n} \\S\\'',('IFC4X3_ADD2'));",
     niveau: '4;1' },
   // Review van #870, ronde 6 (Terra, VERVOLG): commentaar en witruimte op elke plaats binnen de lijst met schema's.
   { id: 'param-commentaar-lijst', norm: "commentaar en regeleindes binnen de lijst met schema's", kop: "DATA('deel {n}'\n,(/*a*/\n'IFC4X3_ADD2'/*b*/\n,/*c*/'IFC4'\n)/*d*/\n);",
