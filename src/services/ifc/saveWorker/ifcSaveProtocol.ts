@@ -10,7 +10,7 @@ import type { IfcxClassification } from '@/services/ifc/ifcx';
 import type { IfcSource, PreparedIfcWrite, RecoveryPlanRanges } from '@/services/ifc/foreign/ifcSource';
 import { appendIfcBytes } from '@/services/ifc/foreign/ifcAppendBytes';
 import type { VerifiedOpenMergeIndex } from '@/services/ifc/foreign/ifcBytesRoute';
-import type { OpenedForeignScanOutcome } from '@/services/ifc/foreign/foreignScan';
+import type { ForeignScanResult, OpenedForeignScanOutcome } from '@/services/ifc/foreign/foreignScan';
 import type { Classification } from '@/services/ifc/foreign/classify';
 import { describeIfcEdits, type CalendarEdit, type IfcEdit, type ProjectSettingsEdit, type RelationEdit, type ResourceEdit, type TaskRename, type TaskSaveIntent, type TaskStructureEdit, type TaskTimeEdit } from '@/services/ifc/foreign/mergeEditIntent';
 import { isDetached } from '@/services/ifc/foreign/detached';
@@ -32,7 +32,7 @@ export type IfcSaveWireJob =
     readonly placeThenPrepare?: true };
 export type IfcSaveRequest = { readonly id: number; readonly job: IfcSaveWireJob };
 type IfcxClassifyRequest = { readonly id: number; readonly classify: Uint8Array };
-type ScanOpenRequest = { readonly id: number; readonly scanOpen: Uint8Array };
+type ScanOpenRequest = { readonly id: number; readonly scanOpen: Uint8Array; readonly parallelRead?: true };
 type RenamePreparationMode = { readonly onlyWritten?: true; readonly onlyGuarded?: never }
   | { readonly onlyWritten?: never; readonly onlyGuarded: true };
 type RenamePrepareRequest = { readonly id: number; readonly prepareRename: { readonly document: string } & RenamePreparationMode & (
@@ -120,6 +120,7 @@ export type IfcSaveResponse =
   | { readonly id: number; readonly renameReady: boolean }
   | { readonly id: number; readonly appendSource: Omit<IfcSource, 'bytes' | 'opened'> }
   | { readonly id: number; readonly openScan: OpenedForeignScanOutcome; readonly sha256: string }
+  | { readonly id: number; readonly readingScan: ForeignScanResult }
   | { readonly id: number; readonly openingMissing: true }
   | { readonly id: number; readonly renameMissing: true }
   | { readonly id: number; readonly intent: MergeIntentResult }
@@ -220,14 +221,16 @@ function renameSlot(mirrors: WorkerMirrors, document: string) {
   };
 }
 
-async function scanOpening({ id, scanOpen: bytes }: ScanOpenRequest, mirrors: WorkerMirrors):
+async function scanOpening({ id, scanOpen: bytes, parallelRead }: ScanOpenRequest, mirrors: WorkerMirrors,
+  reportProgress?: (response: IfcSaveResponse) => void):
   Promise<{ response: IfcSaveResponse; transfer: ArrayBuffer[] }> {
   mirrors.opened = undefined;
   const { scanForeignToOpen, foreignScanTransferables } = await import('@/services/ifc/foreign/foreignScan');
   let retained: { index: StepIndex; classification: Classification } | undefined;
+  const startReading = parallelRead && reportProgress ? (readingScan: ForeignScanResult) => reportProgress({ id, readingScan }) : undefined;
   const [sha256, outcome] = await Promise.all([
     precomputeSha256(bytes),
-    Promise.resolve().then(() => scanForeignToOpen(bytes, false, (index, classification) => { retained = { index, classification }; })),
+    Promise.resolve().then(() => scanForeignToOpen(bytes, false, (index, classification) => { retained = { index, classification }; }, startReading)),
   ]);
   let retainedScanBuffers: Set<ArrayBufferLike> | undefined;
   if (retained && outcome.ok) {
@@ -473,6 +476,7 @@ export async function handleIfcSaveRequest(
   request: IfcOperationRequest,
   mirrors: WorkerMirrors = new WorkerMirrors(),
   workerInput?: true,
+  reportProgress?: (response: IfcSaveResponse) => void,
 ): Promise<{ response: IfcSaveResponse; transfer: ArrayBuffer[] }> {
   try {
     if ('completeAppend' in request) {
@@ -482,7 +486,7 @@ export async function handleIfcSaveRequest(
       try { return { response: { id: request.id, appendSource: await pending.finish() }, transfer: [] }; }
       finally { if (mirrors.pendingAppends.get(document) === pending) mirrors.pendingAppends.delete(document); }
     }
-    if ('scanOpen' in request) return await scanOpening(request, mirrors);
+    if ('scanOpen' in request) return await scanOpening(request, mirrors, reportProgress);
     if ('prepareRename' in request) {
       const { document, source, opening, onlyWritten } = request.prepareRename;
       const kept = opening === undefined ? undefined : mirrors.opened;

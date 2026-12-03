@@ -69,6 +69,34 @@ async function main(): Promise<void> {
   const FOREIGN = 'tests/fixtures/ifc-foreign';
   const SAVE_BLOCKED_KEY = 'notifications.ifcForeignSaveBlocked';
 
+  {
+    const { handleIfcSaveRequest, WorkerMirrors } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
+    type ScanIfcForSave = import('@/services/ifc/foreign/foreignScan').ScanIfcForSave;
+    const input = fileBytes(`${FOREIGN}/eigen-plus-model.ifc`);
+    const mirrors = new WorkerMirrors();
+    let planningRead = false;
+    let earlyMessages = 0;
+    const scanIfcForSave: ScanIfcForSave = Object.assign(async (bytes: Uint8Array, startReading?: Parameters<ScanIfcForSave>[1]) => {
+      const { response } = await handleIfcSaveRequest({ id: 1, scanOpen: bytes, parallelRead: true }, mirrors, true, progress => {
+        if (!('readingScan' in progress)) return;
+        earlyMessages++;
+        const scan = progress.readingScan;
+        ok('parallel openen: bewijs voor bronvelden zit nog niet in het leesbericht', !('sourceSlots' in scan));
+        startReading?.({ ...scan, get literal() { planningRead = true; return scan.literal; } });
+        ok('parallel openen: de IFC-lezer begon voordat de worker verderging', planningRead);
+      });
+      if (!('openScan' in response)) throw new Error('Volledige openingsscan ontbreekt.');
+      return { outcome: response.openScan, sha256: response.sha256, release: () => {} };
+    }, { release: () => {} });
+    reseed(0x804);
+    const parallel = await readIfcBytes(input, {}, { scanIfcForSave });
+    reseed(0x804);
+    const serial = await readIfcBytes(input);
+    eq('parallel openen: één leesbericht', earlyMessages, 1);
+    eq('parallel openen: dezelfde planning', parallel.tasks, serial.tasks);
+    eq('parallel openen: de bron wordt pas compleet teruggegeven', parallel.ifcSource, serial.ifcSource);
+  }
+
   // ── 1. De flag ──────────────────────────────────────────────────────────────────────────────────────────────────
   const flag = FEATURE_FLAGS.find(f => f.id === 'ifcForeignContent');
   ok('flag: geregistreerd', flag !== undefined);

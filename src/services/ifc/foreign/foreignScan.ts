@@ -81,7 +81,7 @@ export interface OpenedScanReceipt {
   readonly release: () => void;
 }
 
-export type ScanIfcForSave = ((bytes: Uint8Array) => Promise<OpenedScanReceipt | undefined>) & {
+export type ScanIfcForSave = ((bytes: Uint8Array, startReading?: (scan: ForeignScanResult) => void) => Promise<OpenedScanReceipt | undefined>) & {
   release(bytes: Uint8Array): void;
 };
 
@@ -105,11 +105,13 @@ function indexOrRefusal(bytes: Uint8Array): StepIndex | ForeignScanRefusal {
 }
 
 export function scanForeignToOpen(bytes: Uint8Array, withMergeIndex?: boolean,
-  retainIndex?: (index: StepIndex, classification: Classification) => void): OpenedForeignScanOutcome {
+  retainIndex?: (index: StepIndex, classification: Classification) => void,
+  startReading?: (scan: ForeignScanResult) => void): OpenedForeignScanOutcome {
   const index = indexOrRefusal(bytes);
   if (!(index instanceof StepIndex)) return index;
   const cls = classify(index);
   const scan = foreignScanFrom(index, cls, bytes);
+  if (scan.buildingModel) startReading?.(scan);
   const foreign = scan.counts.C + scan.counts.A + scan.counts.V > 0;
   const opened = {
     ...scan, stepElementLinks: scanElementLinks(index),

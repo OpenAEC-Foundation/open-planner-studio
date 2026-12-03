@@ -4,7 +4,7 @@ import { computeIfcOutputHere, type IfcOutputCompute, type IfcSaveJob } from '@/
 import type { IFCWriteInput } from '@/state/ifcSaveInput';
 import type { IfcxClassification } from '@/services/ifc/ifcx';
 import type { IfcSource, PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
-import type { ScanIfcForSave } from '@/services/ifc/foreign/foreignScan';
+import type { ForeignScanResult, ScanIfcForSave } from '@/services/ifc/foreign/foreignScan';
 import { isOpenedScan } from '@/services/ifc/foreign/foreignScanRunner';
 import type { WriteIFCInput } from '@/services/ifc/ifcWriter';
 import { IFC_MERGE_COMPARISON } from '@/services/ifc/foreign/mergeComparison';
@@ -434,16 +434,23 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     try { current.port.postMessage({ forgetOpening: entry.id } satisfies IfcSaveWorkerRequest); }
     catch (error) { stopIfCurrent(current.transport, error as Error); }
   };
-  const scanOpening = (bytes: Uint8Array) => {
+  const scanOpening = (bytes: Uint8Array, startReading?: (scan: ForeignScanResult) => void) => {
     if (disposed || queue.isBusy()) return Promise.resolve(undefined);
     return queue.run(async () => {
       try {
         const current = ensureConnection(false);
         if (!current) return undefined;
         openedScans = new WeakMap();
-        const result = await current.transport.ask({ scanOpen: bytes },
+        const readInParallel = bytes.length >= 32 * 1024 * 1024 ? startReading : undefined;
+        let readerStarted = false;
+        const result = await current.transport.ask({ scanOpen: bytes, ...(readInParallel ? { parallelRead: true } : {}) },
           data => 'openScan' in data && /^[a-f0-9]{64}$/.test(data.sha256) && isOpenedScan(data.openScan) ? data : undefined,
-          { limitMs: saveTimeoutForBytes(bytes.byteLength) });
+          { limitMs: saveTimeoutForBytes(bytes.byteLength), acceptProgress: readInParallel && (data => {
+            if (!('readingScan' in data) || readerStarted) return false;
+            readerStarted = true;
+            readInParallel(data.readingScan);
+            return true;
+          }) });
         const entry = { id: result.id, generation };
         openedScans.set(bytes, entry);
         return { outcome: result.openScan, sha256: result.sha256, release: () => releaseOpening(bytes, entry.id) };

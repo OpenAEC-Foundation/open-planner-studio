@@ -111,11 +111,16 @@ export async function readIfcBytesDetailed(
   if (bytes.length > Math.min(opts.maxBytes ?? IFC_BYTES_ROUTE_MAX_BYTES, IFC_BYTES_ROUTE_MAX_BYTES)) return currentRoute(bytes, labels, opts, { kind: 'te-groot', size: bytes.length });
   const withComparisonIndex = typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__
     && opts.withMergeIndex;
-  const receipt = opts.scanIfcForSave && !withComparisonIndex ? await opts.scanIfcForSave(bytes) : undefined;
+  let reading: ReturnType<typeof readSelectedPlanning> | undefined;
+  const startReading = (scan: ForeignScanResult) => {
+    reading = readSelectedPlanning(bytes, scan, labels, opts);
+    void reading.catch(() => {});
+  };
+  const receipt = opts.scanIfcForSave && !withComparisonIndex ? await opts.scanIfcForSave(bytes, startReading) : undefined;
   const scan = receipt?.outcome ?? await runForeignScan(bytes, opts);
   let retained = false;
   try {
-    const read = await readScannedIfc(bytes, scan, labels, opts, receipt?.sha256);
+    const read = await readScannedIfc(bytes, scan, labels, opts, receipt?.sha256, receipt ? reading : undefined);
     retained = read.result.ifcSource?.foreign === true;
     return read;
   } finally {
@@ -123,16 +128,13 @@ export async function readIfcBytesDetailed(
   }
 }
 
-async function readScannedIfc(bytes: Uint8Array, scan: Awaited<ReturnType<typeof runForeignScan>>, labels: ImportLabels,
-  opts: IfcBytesRouteOptions, sha256?: string): Promise<IfcBytesRead> {
-  if (!scan.ok) return currentRoute(bytes, labels, opts, { kind: 'scanner', reason: scan.reason, message: scan.message }, scan);
-
+async function readSelectedPlanning(bytes: Uint8Array, scan: ForeignScanResult, labels: ImportLabels, opts: IfcBytesRouteOptions) {
   const readerText = new TextDecoder('utf-8').decode(readerBytes(bytes, scan));
   const grammar = readStepGrammar(readerText);
   const schemaName = readFileSchemaName(readerText, scan.literalQuotes);
   if (schemaName === undefined || !FOREIGN_CONTENT_SCHEMAS.has(schemaName)) {
     grammar.releaseInstances();
-    return currentRoute(bytes, labels, opts, { kind: 'schema', schemaName }, scan);
+    return { unsupportedSchema: true as const, schemaName };
   }
 
   const { C, A, V } = scan.counts;
@@ -145,6 +147,17 @@ async function readScannedIfc(bytes: Uint8Array, scan: Awaited<ReturnType<typeof
   const result = await readIFCWithXerReconstruction(readerText, labels, {
     ...xerOptions(opts), ...readerOptions(scan), stepIdsOut, unusedAssignmentKeysOut, stepGrammarForContent: grammar,
   });
+  return { unsupportedSchema: false as const, schemaName, result, stepIdsOut, unusedAssignmentKeysOut };
+}
+
+async function readScannedIfc(bytes: Uint8Array, scan: Awaited<ReturnType<typeof runForeignScan>>, labels: ImportLabels,
+  opts: IfcBytesRouteOptions, sha256?: string, reading?: ReturnType<typeof readSelectedPlanning>): Promise<IfcBytesRead> {
+  if (!scan.ok) return currentRoute(bytes, labels, opts, { kind: 'scanner', reason: scan.reason, message: scan.message }, scan);
+  const parsed = await (reading ?? readSelectedPlanning(bytes, scan, labels, opts));
+  if (parsed.unsupportedSchema) return currentRoute(bytes, labels, opts, { kind: 'schema', schemaName: parsed.schemaName }, scan);
+  const { schemaName, result, stepIdsOut, unusedAssignmentKeysOut } = parsed;
+  const { C, A, V } = scan.counts;
+  const foreignObjectCount = C + A + V;
   const mismatch = selectionMismatch(scan, stepIdsOut, result.project.id);
   if (mismatch) return currentRoute(bytes, labels, opts, { kind: 'selectie', field: mismatch }, scan);
 
