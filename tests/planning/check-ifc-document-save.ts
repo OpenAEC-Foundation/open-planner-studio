@@ -28,6 +28,7 @@ import {
 } from '@/services/ifc/foreignChangesQuestion';
 import { createCloseDocumentDialogActions } from '@/components/layout/DocumentChrome/closeDocumentActions';
 import { openInStore, loadStore } from './ifcAppRoute';
+import { fixture as roundtripFixture, RMember, TX } from './ifcRoundtripFixture';
 import { recordedExample } from './opgeslagenDatumsVoorbeeld';
 import { shownFinish, shownStart } from '@/utils/taskDates';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
@@ -341,6 +342,56 @@ await check('download: twee volledige heropeningen, bron/doel/kenmerk blijven bi
     assert(again.resources.some(r => r.name === 'Resource na download'));
     unchanged(store, { ...before, dirty: false });
   } finally { browser.dispose(); }
+});
+
+await check('IFC-merge houdt ongebruikte instellingen bij een nieuw werkvenster op de bestaande rij', async () => {
+  const cost = roundtripFixture.resources.find(resource => resource.id === 'r-cost')!;
+  const modelFree = writeIFC({
+    project: roundtripFixture.project,
+    calendar: roundtripFixture.calendar,
+    tasks: [{ ...TX, parentId: null }],
+    sequences: [],
+    resources: [{ ...RMember, parentId: undefined }, cost],
+    assignments: [
+      { id: 'werk', taskId: TX.id, resourceId: RMember.id, unitsPerDay: 0.75, curve: 'BELL' },
+      { id: 'kosten', taskId: TX.id, resourceId: cost.id, unitsPerDay: 1 },
+    ],
+  });
+  const related = /^(#\d+=IFCRELASSIGNSTOPROCESS\([^\n]*?,\()(#\d+),(#\d+)(\),[^\n]+)$/m;
+  const workKey = /^#\d+=IFCPROPERTYSINGLEVALUE\('([^']+)#0',\$,IFCTEXT\('0\.75\|BELL'\),\$\);$/m;
+  const costKey = /^#\d+=IFCPROPERTYSINGLEVALUE\('([^']+)#1',\$,IFCTEXT\('1\|UNIFORM'\),\$\);$/m;
+  assert(related.test(modelFree));
+  const workGuid = workKey.exec(modelFree)?.[1], costGuid = costKey.exec(modelFree)?.[1];
+  assert(workGuid && costGuid && workGuid !== costGuid);
+  const propertySet = /('OPS_Assignments',\$,\(#\d+,#\d+)(\)\);)/;
+  assert(propertySet.test(modelFree));
+  const workSurplus = "'" + workGuid + "#1'";
+  const costSurplus = "'" + costGuid + "#1'";
+  const source = modelFree.replace(related, '$1$2$4')
+    .replace(propertySet, '$1,#99001$2')
+    .replace(/\nENDSEC;\nEND-ISO-10303-21;/, [
+      '', "#99001=IFCPROPERTYSINGLEVALUE(" + workSurplus + ",$,IFCTEXT('0.5|LATE_PEAK'),$);",
+      "#99002=IFCWALL('242F3AJ$ylGv3IUzUFH5GZ',$,'Proefwand',$,$,$,$,$,.NOTDEFINED.);",
+      'ENDSEC;', 'END-ISO-10303-21;',
+    ].join('\n'));
+  const input = new TextEncoder().encode(source);
+  const { store } = await openInStore(input);
+  const before = store.getState();
+  assert.equal(before.ifcSource?.buildingModel, true);
+  assert.equal(before.assignments.length, 1);
+  assert.equal(before.assignments[0].plannedWorkMinutes, undefined);
+  assert.equal(before.ifcSource?.unusedKeys?.[0]?.propertyStepIds.length, 2);
+
+  const window = { workWindowStart: '2026-07-06', workWindowFinish: '2026-07-07', plannedWorkMinutes: 120 };
+  store.setState(state => { Object.assign(state.assignments[0], window); });
+  const merged = await prepareIfcWrite(buildWriteIFCInput(store.getState(), 'merge'), before.ifcSource!);
+  assert.deepEqual(mergeProblems(input, merged.bytes), []);
+  const output = new TextDecoder().decode(merged.bytes);
+  assert(output.includes(workSurplus) && output.includes(costSurplus), 'beide ongebruikte instellingssleutels blijven bewaard');
+  const reopened = await openForeign(merged.bytes);
+  assert.equal(reopened.assignments.length, 1);
+  const { workWindowStart, workWindowFinish, plannedWorkMinutes } = reopened.assignments[0];
+  assert.deepEqual({ workWindowStart, workWindowFinish, plannedWorkMinutes }, window);
 });
 
 for (const kind of ['nieuw', 'versie', 'conflictkopie', 'zonder-basis'] as const) {

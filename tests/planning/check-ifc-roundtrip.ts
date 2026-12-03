@@ -616,9 +616,15 @@ const hasP6BoundarySequence = (input: ImportResult) =>
       .replace(/(IFCPROPERTYSINGLEVALUE\('[^']+)#1('.*,IFCTEXT\('0\.75\|BELL'\),\$\))/, '$1#0$2')
       .replace(/(IFCPROPERTYSINGLEVALUE\('[^']+)#3('.*,IFCTEXT\('0\.5\|LATE_PEAK'\),\$\))/, '$1#1$2');
     const repeatedWindow = splitWindowSets(pair, [[[0, 0]], [[1, 0]]]);
+    const repeatedLaterKey = splitWindowSets(pair, [[[0, 1]], [[1, 1]]]);
     const repeatedPaddedWindow = splitWindowSets(pair, [[[0, 0]], [[1, '00']]]);
     const sameSetPaddedWindow = splitWindowSets(pair, [[[0, 0], [1, '00']]]);
     const sameSetEquivalentWindow = splitWindowSets(pair, [[[0, 0], [0, '00']]]);
+    const sameSetOneAssignment = splitWindowSets(single, [[[0, 0], [0, '00']]]);
+    const secondWithEqualWork = { ...second, workWindowStart: first.workWindowStart,
+      workWindowFinish: first.workWindowFinish, plannedWorkMinutes: first.plannedWorkMinutes };
+    assert(repeatedLaterKey !== repeatedWindow && sameSetOneAssignment !== single,
+      '1961 ' + schema + ': herhaalde latere sleutel en enkelvoudige alias zijn aanwezig');
     const ambiguousWindow = repeatedWindow.replace(repeatedWorkRefs, '$1$2$3');
     const ambiguousPaddedWindow = repeatedPaddedWindow.replace(repeatedWorkRefs, '$1$2$3');
     const staleMeta = write([costWithoutWindow, { ...costWithoutWindow, id: 'legacy-cost-second' }, first, second]);
@@ -633,6 +639,7 @@ const hasP6BoundarySequence = (input: ImportResult) =>
       .replace(removeOneLeadingCost, '$1$3,$3$4').replace(secondInterleavedKey, '$1$2');
     const partialOverlap = overlappingRenumbering([[1, 0], [2, 1]]);
     const ambiguousOverlap = overlappingRenumbering([[1, 1]]);
+    const intactAfterLeadingCost = splitWindowSets(overlappingMeta, [[[1, 1]]]).replace(removeOneLeadingCost, '$1$3,$3$4');
     assert(removeOneLeadingCost.test(overlappingMeta) && !removeOneLeadingCost.test(partialOverlap)
       && /#1'.*,IFCTEXT\('0\.75\|BELL'\)/.test(partialOverlap) && !secondInterleavedKey.test(partialOverlap)
       && removeTwoLeadingCosts.test(staleMetaSparseWindows) && !removeTwoLeadingCosts.test(partialSparseRenumbering)
@@ -738,21 +745,23 @@ const hasP6BoundarySequence = (input: ImportResult) =>
       ['volledige exacte koppeling over eigenschappensets in bronvolgorde', completeAcrossSets, [second, first]],
       ['herhaalde venstersleutels behouden de unieke exacte match', repeatedWithAnchor, [first, second, thirdWithWindow]],
       ['een herhaalde venstersleutel kan vóór de unieke exacte match in de bron staan', repeatedBeforeAnchor, [first, second, thirdWithWindow]],
-      ['twee eigenschappensets met dezelfde eigenschap behouden beide vensters', sharedProperty, [first, {
-        ...second, workWindowStart: first.workWindowStart, workWindowFinish: first.workWindowFinish,
-        plannedWorkMinutes: first.plannedWorkMinutes,
-      }]],
+      ['twee eigenschappensets met dezelfde eigenschap behouden beide vensters', sharedProperty, [first, secondWithEqualWork]],
       ['na het verwijderen van de kostentoewijzing hoort het resterende venster bij de enige overgebleven rij',
         reduced, [first, second]],
       ['na het verwijderen van beide kostenrijen wint de oorspronkelijke venstervolgorde van de toevallige sleutelovereenkomst',
         withoutLeadingCosts, [first, second]],
       ['een tweede eigenschappenset met dezelfde sleutel behoudt haar eigen venster',
         repeatedWindow, [first, second]],
+      ['een herhaalde sleutel voor de tweede rij bewaart de volgorde van beide vensters',
+        repeatedLaterKey, [first, second]],
       ['afzonderlijke eigenschappensets met een voorloopnul behouden beide vensters', repeatedPaddedWindow, [first, second]],
       ['verschillende vensters met dezelfde index blijven bewaard binnen één eigenschappenset', sameSetPaddedWindow, [first, second]],
-      ['gelijke vensters met dezelfde index binnen één eigenschappenset zijn alias', sameSetEquivalentWindow, [first, blankSecond]],
+      ['gelijke vensters binnen één set horen bij beide genummerde toewijzingen', sameSetEquivalentWindow, [first, secondWithEqualWork]],
+      ['gelijke vensters binnen één set blijven één alias als er één werktoewijzing is', sameSetOneAssignment, [first]],
       ['gedeeltelijk hernummerde sleutels behouden tempo en curve naast compacte vensters', partialRenumbering, [first, second]],
       ['oude metadata wint van een toevallig passende compacte sleutel voor een andere rij', partialOverlap, [first, second]],
+      ['een verwijderde kostenrij laat twee intacte genummerde instellingen en hun venster staan',
+        intactAfterLeadingCost, [first, blankSecond]],
       ['oude metadata blijft behouden naast één compact venster en een lege rij', partialSparseRenumbering, [first, blankSecond]],
       ['de tussenliggende resource verandert de oude inzet van A niet', shiftedSibling, [first, second]],
       ['oude en compacte metadata kunnen per resource verschillen', mixedSibling, [first, second]],

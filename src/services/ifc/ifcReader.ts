@@ -2829,6 +2829,17 @@ function taskCompactionLayout(
 ): Map<TaskResourceAssignments, CompactedAssignmentGroup> | undefined {
   const groups = [...resources.values()];
   const positions = previous.map((_, slot) => String(slot));
+  if (previous.every((slot, i) => slot === positions[i])) return undefined;
+
+  const formerSlots = new Set(previous);
+  const formerPairsIntact = groups.every(group => {
+    if (group.numbered.length !== group.rows.length) return false;
+    const keys = new Set(group.numbered.map(meta => meta.index));
+    return group.numbered.every(meta => formerSlots.delete(canonicalAssignmentIndex(meta.index)))
+      && (group.windows ?? []).every(([raw]) => keys.delete(raw));
+  });
+  if (formerPairsIntact) return undefined;
+
   const current = new Map(positions.map((id, slot) => [id, slot] as const));
   const former = new Map(previous.map((id, slot) => [id, slot] as const));
   const compacted = compactedAssignmentLayout(groups, positions, current, former);
@@ -2838,8 +2849,8 @@ function taskCompactionLayout(
       if (!group.windows) continue;
       const a = compacted.get(group)!;
       const b = original.get(group)!;
-      const left = matchAssignmentWindowSlots(a.windowSlots, group.windows);
-      const right = matchAssignmentWindowSlots(b.windowSlots, group.windows);
+      const left = matchAssignmentWindowSlots(a.windowSlots, group.windows, a.metadata.every(meta => meta !== undefined));
+      const right = matchAssignmentWindowSlots(b.windowSlots, group.windows, b.metadata.every(meta => meta !== undefined));
       if (a.metadata.some((meta, row) => meta !== b.metadata[row])
         || left.matches.some((window, row) => window !== right.matches[row])) {
         throw new IfcAssignmentWindowsError(guid);
@@ -2923,8 +2934,8 @@ function partialAssignmentSlots(
 }
 
 function matchAssignmentWindowSlots(
-  slots: readonly (string | undefined)[], windows: readonly AssignmentWindowRecord[],
-): { matches: AssignmentWindowMatches; selected: AssignmentWindowRecord[]; unused: AssignmentWindowRecord[] } {
+  slots: readonly (string | undefined)[], windows: readonly AssignmentWindowRecord[], allRowsNumbered: boolean,
+): { matches: AssignmentWindowMatches; selected: readonly AssignmentWindowRecord[]; unused: AssignmentWindowRecord[] } {
   const localKey = ([raw, window, propertySet]: AssignmentWindowRecord) =>
     JSON.stringify([propertySet, canonicalAssignmentIndex(raw), window]);
   const byRaw = new Map<string, AssignmentWindowRecord[]>();
@@ -2939,17 +2950,21 @@ function matchAssignmentWindowSlots(
     const index = canonicalAssignmentIndex(raw);
     if (raw === index || preferred.get(key)?.[0] !== index) preferred.set(key, record);
   }
-  const matches = slots.map(slot => slot === undefined ? undefined : byRaw.get(slot)?.pop());
+  const matches = slots.map(slot => {
+    const queue = slot === undefined ? undefined : byRaw.get(slot);
+    return queue?.length === 1 ? queue.pop() : undefined;
+  });
   const used = new Set(matches.filter(record => record !== undefined));
   const exact = new Set([...used].map(localKey));
   const matchedIndices = new Set([...used].map(([raw]) => canonicalAssignmentIndex(raw)));
-  const selected = windows.filter(record => used.has(record)
+  const distinctSlots = new Set(slots.flatMap(slot => slot === undefined ? [] : [canonicalAssignmentIndex(slot)]));
+  const preserveOccurrences = allRowsNumbered && windows.length === slots.length && distinctSlots.size === slots.length;
+  const selected = preserveOccurrences ? windows : windows.filter(record => used.has(record)
     || (!exact.has(localKey(record)) && preferred.get(localKey(record)) === record));
-  const aliases = new Map<string, AssignmentWindowRecord>();
+  const aliases = new Map<string, AssignmentWindowRecord | undefined>();
   for (const record of selected) {
-    const raw = record[0];
-    const index = canonicalAssignmentIndex(raw);
-    if (!aliases.has(index) || (raw === index && aliases.get(index)?.[0] !== index)) aliases.set(index, record);
+    const index = canonicalAssignmentIndex(record[0]);
+    aliases.set(index, aliases.has(index) ? undefined : record);
   }
   slots.forEach((slot, i) => {
     if (slot === undefined || matches[i]) return;
@@ -3040,7 +3055,8 @@ function resolveAssignmentWindows(
     if (slot === undefined || (!knownOrder && (!meta || !('index' in meta)))) return undefined;
     return slot;
   });
-  const match = matchAssignmentWindowSlots(anchoredSlots, windows);
+  const allRowsNumbered = rows.every(row => row.meta && 'index' in row.meta);
+  const match = matchAssignmentWindowSlots(anchoredSlots, windows, allRowsNumbered);
   let matches = match.matches;
   if (match.unused.length > 0) {
     const repeated = new Set(match.selected.map(([index]) => canonicalAssignmentIndex(index))).size !== match.selected.length;
@@ -3048,7 +3064,7 @@ function resolveAssignmentWindows(
       if (!placeRepeatedAssignmentWindows(matches, match.unused)) fail();
     } else if (complete && match.selected.length === rows.length && assignmentIndicesInOrder(slots as string[])
       && assignmentIndicesInOrder(match.selected.map(([index]) => index))) {
-      matches = match.selected;
+      matches = [...match.selected];
     } else {
       const blank = matches.indexOf(undefined);
       const onlyBlank = blank >= 0 && matches.lastIndexOf(undefined) === blank;

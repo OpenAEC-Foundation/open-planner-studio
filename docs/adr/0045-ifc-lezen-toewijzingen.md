@@ -8,8 +8,8 @@ metadata per toewijzing (`OPS_Assignments` met tempo en curve, `OPS_Timephased` 
 bedrag) is per taak gesleuteld als `<resource-GlobalId>#<index>`, met de index over alle toewijzingen van de taak in
 de volgorde van de writer. Bij een volledige reeks genummerde records volgt de lezer per resource de wachtrij uit
 `OPS_Assignments`. De sleutel van elk record wijst het bijbehorende venster aan, ook als een relatie verschillende
-resources in een andere volgorde bevat. De lezer reserveert de exacte koppelingen, ook als de records uit verschillende
-eigenschappensets komen. Als iedere toewijzing van een resource een venster heeft en de oplopende nummerreeksen
+resources in een andere volgorde bevat. De lezer reserveert unieke exacte koppelingen, ook als de records uit
+verschillende eigenschappensets komen. Als iedere toewijzing van een resource een venster heeft en de oplopende nummerreeksen
 verschillen, kan de lezer beide reeksen in hun volgorde binnen die resource koppelen.
 
 Bij ontbrekende nummers gebruikt de lezer samen de indices uit `OPS_Assignments` en `OPS_Timephased.Windows`.
@@ -22,17 +22,19 @@ genummerde toewijzing nog tempo en curve leveren zonder dat haar oude index de g
 De lezer reserveert de passende toewijzingen, plaatst overgebleven genummerde records in hun wachtrijvolgorde
 en gebruikt de kale sleutel pas voor de resterende rijen. Een onverenigbare volgorde weigert de invoer.
 
-Na hernummering kunnen ongebruikte genummerde kostenrecords van dezelfde taak de oude posities bewijzen. De lezer
-toetst de huidige en de oude vensterposities voor de hele taak. Een werkvenster claimt de positie voor zijn resource,
+Na hernummering kunnen ongebruikte genummerde kostenrecords van dezelfde taak de oude posities bewijzen. Als alle
+posities gelijk blijven of de volledige oude reeks instellingen elk venster exact koppelt, blijft die koppeling
+gelden. Anders toetst de lezer de huidige en de oude vensterposities voor de hele taak. Een werkvenster claimt de positie voor zijn resource,
 ook met een kale sleutel of zonder toewijzingsmetadata. De genummerde metadata kan per resource huidige of oude
 posities gebruiken. Een positie die onder beide lezingen bij dezelfde resource hoort, staat vast. De volgorde in
 de relatie vult alleen nog vrije posities. Waar twee lezingen voor genummerde metadata passen, krijgt de reeks
 met de genummerde rijen vóór de kale rijen voorrang. Botsende koppelingen geven een leesfout. Een losse
 kostenresource in de projectbibliotheek is geen bewijs.
 
-Voor vensters gaat een exacte sleutel voor op een numerieke overeenkomst zonder voorloopnullen. Binnen dezelfde
-eigenschappenset zijn twee spellingen van een index alleen uitwisselbaar als het venster en de werkgegevens gelijk
-zijn. Verschillende gegevens blijven afzonderlijke records. Blijven precies één rij en
+Voor vensters gaat een unieke exacte sleutel voor op een unieke numerieke overeenkomst zonder voorloopnullen.
+Binnen een eigenschappenset kunnen twee spellingen van een index naar hetzelfde venster verwijzen als ook de
+werkgegevens gelijk zijn. Als de genummerde instellingen en vensterrecords samen alle rijen één op één vullen,
+behoudt de lezer beide records. Verschillende gegevens blijven afzonderlijke records. Blijven precies één rij en
 één venster voor dezelfde resource over, dan krijgt die rij het venster als het in de volgorde van de al gekoppelde
 indices past. Bij meerdere overgebleven rijen worden alleen rijen zonder genummerde toewijzing aangevuld, in
 volgorde tussen de vaste koppelingen.
