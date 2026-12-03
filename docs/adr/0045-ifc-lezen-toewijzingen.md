@@ -57,12 +57,12 @@ Na de genummerde rijen krijgt de enige nog vrije rij één kopie als alle overge
 venster beschrijven. Dat geldt voor een rij met een kale sleutel. Een rij zonder toewijzingsmetadata krijgt de kopie
 alleen als de andere rijen door hun genummerde instellingen exact of via een unieke numerieke overeenkomst aan
 hun venster zijn gekoppeld.
-Tussen twee exacte of uniek numerieke genummerde koppelingen kunnen ook meerdere rijen met een kale sleutel
-of zonder instellingen een gelijkwaardig venster krijgen. Vensters tussen die koppelingen krijgen voorrang.
-Zijn daar te weinig passende vensters, dan tellen ook gelijke vensters buiten de koppelingen mee. De lezer
-houdt hoogstens één kopie per vrije rij in een naastgelegen gat beschikbaar. De werkvolgorde moet gelijk
-blijven bij de mogelijke keuzes van kopieën. Als de vaste koppelingen in omgekeerde bronvolgorde staan,
-moeten beide leesrichtingen dezelfde werkgegevens op de vrije rijen opleveren.
+Ook rijen met een kale sleutel of zonder instellingen kunnen gelijkwaardige vensters krijgen tussen twee
+genummerde koppelingen of aan weerszijden van de eerste en laatste koppeling. Aan de buitenkant vullen
+vensterkopieën eerst de genummerde rijen, tenzij er meer kopieën dan zulke rijen beschikbaar zijn. De lezer
+verdeelt de kopieën over aangrenzende gaten samen. Als gelijkwaardige records aanwijzingen geven voor vrije
+ongenummerde rijen, moeten de beschikbare kopieën dat gat eenduidig vullen. Staat een paar vaste koppelingen
+in omgekeerde bronvolgorde, dan moeten beide leesrichtingen dezelfde werkgegevens opleveren.
 Zijn er meer genummerde rijen dan passende vensters, dan vult de lezer de eerste vrije rijen en blijven de
 andere leeg. Kan de lezer bewaard werk niet eenduidig plaatsen, dan weigert hij de invoer met `assignment-windows`.
 

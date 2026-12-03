@@ -3281,58 +3281,46 @@ function placeEquivalentAssignmentWindows(
   gaps.push(gap);
 
   const bySource = (a: AssignmentWindowRecord, b: AssignmentWindowRecord) => sourceOrder.get(a)! - sourceOrder.get(b)!;
-  const neighboringRowCount = (gap: Gap | undefined) => gap ? gap.rows.length + gap.unnumberedRows.length + gap.occupied.length : 0;
-  const workSequence = (records: readonly AssignmentWindowRecord[]) => JSON.stringify(records.map(record => record[1]));
-  for (const allowFallback of [false, true]) {
-    for (const [i, gap] of gaps.entries()) {
-      const { left, right, unnumberedRows } = gap;
-      if (unnumberedRows.length === 0 || !left?.numbered || !right?.numbered) continue;
-      const freeRows = [...gap.rows, ...unnumberedRows].sort((a, b) => a - b);
-      const preferred = [...left.after, ...right.before].filter(record => {
-        const at = sourceOrder.get(record)!;
-        return left.at < at && at < right.at;
-      }).sort(bySource);
-      const needsFallback = preferred.length < freeRows.length;
-      if (needsFallback !== allowFallback) continue;
-      let chosen: AssignmentWindowRecord[] | undefined;
-      if (needsFallback) {
-        const leftOutside = [...left.before, ...left.after.filter(record => sourceOrder.get(record)! >= right.at)].sort(bySource);
-        const rightOutside = [...right.after, ...right.before.filter(record => sourceOrder.get(record)! <= left.at)].sort(bySource);
-        if (preferred.length + leftOutside.length + rightOutside.length === 0) continue;
-        const leftReserved = Math.min(leftOutside.length, neighboringRowCount(gaps[i - 1]));
-        const rightReserved = Math.min(rightOutside.length, neighboringRowCount(gaps[i + 1]));
-        if (preferred.length + leftOutside.length - leftReserved + rightOutside.length - rightReserved < freeRows.length) fail();
-        const earliest = [...preferred, ...leftOutside.slice(0, leftOutside.length - leftReserved),
-          ...rightOutside.slice(rightReserved)].sort(bySource);
-        const latest = [...preferred, ...leftOutside.slice(leftReserved),
-          ...rightOutside.slice(0, rightOutside.length - rightReserved)].sort(bySource);
-        chosen = selectOrderedAssignmentWindows(earliest, preferred, freeRows.length);
-        const alternate = selectOrderedAssignmentWindows(latest, preferred, freeRows.length);
-        if (!chosen || !alternate || workSequence(chosen) !== workSequence(alternate)) fail();
-        if (left.at > right.at && workSequence(chosen) !== workSequence([...chosen].reverse())) fail();
-      } else {
-        if (preferred.length > freeRows.length && new Set(preferred.map(record => JSON.stringify(record[1]))).size !== 1) fail();
-        chosen = preferred.slice(0, freeRows.length);
-      }
-      if (!chosen || gap.occupied.length > 0) fail();
-      for (const [index, row] of freeRows.entries()) matches[row] = chosen[index];
-      const consumed = new Set(chosen);
-      left.before = left.before.filter(record => !consumed.has(record));
-      left.after = left.after.filter(record => !consumed.has(record));
-      right.before = right.before.filter(record => !consumed.has(record));
-      right.after = right.after.filter(record => !consumed.has(record));
-      gap.rows = [];
-      gap.unnumberedRows = [];
-    }
-  }
-
   const workOf = (copies: Copies | undefined) => (copies?.before[0] ?? copies?.after[0])?.[1];
-  const placements = assignWindowGaps(gaps.map(({ rows, left, right }) => {
+  const workSequence = (records: readonly AssignmentWindowRecord[]) => JSON.stringify(records.map(record => record[1]));
+  const takeCopies = (copies: readonly AssignmentWindowRecord[], count: number, earliest: boolean) =>
+    earliest ? copies.slice(copies.length - count) : copies.slice(0, count);
+  const orderedGaps = new Set<number>();
+  const placements = assignWindowGaps(gaps.map((gap, i) => {
+    const { left, right, unnumberedRows } = gap;
+    const leftBefore = left?.before ?? [], leftAfter = left?.after ?? [];
+    const rightBefore = right?.before ?? [], rightAfter = right?.after ?? [];
+    const count = leftBefore.length + leftAfter.length + rightBefore.length + rightAfter.length;
+    const numberedBounds = (!left || left.numbered) && (!right || right.numbered)
+      && (left?.numbered === true || right?.numbered === true);
+    const reverseAnchors = !!left && !!right && left.at > right.at;
+    const outerGap = !left || !right;
+    const includeUnnumbered = unnumberedRows.length > 0 && numberedBounds && count > (outerGap ? gap.rows.length : 0);
+    if (includeUnnumbered) {
+      if (gap.occupied.length > 0) fail();
+      gap.rows = [...gap.rows, ...unnumberedRows].sort((a, b) => a - b);
+      orderedGaps.add(i);
+    }
     const leftWork = workOf(left), rightWork = workOf(right);
+    const differentWork = !!leftWork && !!rightWork && JSON.stringify(leftWork) !== JSON.stringify(rightWork);
     return {
-      rowCount: rows.length, leftBefore: left?.before.length ?? 0, leftAfter: left?.after.length ?? 0,
-      rightBefore: right?.before.length ?? 0, rightAfter: right?.after.length ?? 0,
-      differentWork: !!leftWork && !!rightWork && JSON.stringify(leftWork) !== JSON.stringify(rightWork),
+      rowCount: gap.rows.length,
+      leftBefore: leftBefore.length, leftAfter: leftAfter.length,
+      rightBefore: rightBefore.length, rightAfter: rightAfter.length,
+      differentWork,
+      requireFull: includeUnnumbered,
+      ...(includeUnnumbered && differentWork ? {
+        orderedWorkSequence: ([lp, rp, lf, rf]: readonly [number, number, number, number]) => {
+          const order = (leftEarliest: boolean) => [
+            ...takeCopies(leftAfter, lp, leftEarliest), ...takeCopies(leftBefore, lf, leftEarliest),
+            ...takeCopies(rightBefore, rp, !leftEarliest), ...takeCopies(rightAfter, rf, !leftEarliest),
+          ].sort(bySource);
+          const earliest = order(true);
+          const work = workSequence(earliest);
+          if (work !== workSequence(order(false))) return null;
+          return reverseAnchors && work !== workSequence([...earliest].reverse()) ? null : work;
+        },
+      } : {}),
     };
   }));
   if (!placements) fail();
@@ -3348,6 +3336,11 @@ function placeEquivalentAssignmentWindows(
       for (let n = 0; n < leftCount; n++) matches[freeRows[offsets[i]++]] = leftCopies?.pop();
       for (let n = 0; n < rightCount; n++) matches[freeRows[offsets[i]++]] = rightCopies?.pop();
     }
+  }
+  for (const i of orderedGaps) {
+    const freeRows = gaps[i].rows;
+    const records = freeRows.map(row => matches[row] ?? fail()).sort(bySource);
+    for (const [index, row] of freeRows.entries()) matches[row] = records[index];
   }
   for (const { occupied, left, right } of gaps) {
     const preferred = [left?.after[0], right?.before[0]];

@@ -704,6 +704,14 @@ const hasP6BoundarySequence = (input: ImportResult) =>
       workWindowFinish: first.workWindowFinish, plannedWorkMinutes: first.plannedWorkMinutes };
     const identicalReversedAnchors = boundedWithBareSettings(reversedAnchorWindows, finalWithSameWork);
     const conflictingReversedAnchors = boundedWithBareSettings(reversedAnchorWindows);
+    const trailingBare = (windows: WindowKeys) => {
+      const fixture = removeAssignmentSettings(splitWindowSets(write([first, second, third]), [windows]), [2]);
+      const withBare = fixture.replace(/(IFCPROPERTYSINGLEVALUE\('[^']+)#1('.*,IFCTEXT\('0\.5\|LATE_PEAK'\),\$\))/, '$1$2');
+      assert(withBare !== fixture, 'de laatste twee rijen delen een kale instelling');
+      return withBare;
+    };
+    const identicalTrailingRows = trailingBare([[0, 0], [0, '00'], [0, '000']]);
+    const ambiguousTrailingRows = trailingBare([[0, 0], [0, '00']]);
     const ambiguousAliasOrder = splitWindowSets(threeWindows, [[[0, '00'], [1, '000'], [0, 0]], [[2, 0]]]);
     const ambiguousAliasOrderReversed = splitWindowSets(threeWindows, [[[0, 0], [1, '000'], [0, '00']], [[2, 0]]]);
     assert(equivalentWithBareRow !== sparseEquivalentWindows, 'de derde toewijzing heeft een kale sleutel');
@@ -774,6 +782,7 @@ const hasP6BoundarySequence = (input: ImportResult) =>
       ['één alias buiten beide ankers past op twee vrije rijen', ambiguousOutsideBoundaries],
       ['aliaskeuze buiten beide ankers levert verschillend werk op', conflictingOutsideBoundaries],
       ['omgekeerde ankers geven verschillende werkvolgordes', conflictingReversedAnchors],
+      ['één kopie past op twee vrije laatste rijen', ambiguousTrailingRows],
       ['twee resources houden dezelfde compacte positie bezet', contradictoryCompaction],
       ['genummerde metadata past niet naast een vaste toewijzing', contradictoryMeta],
       ['genummerde toewijzingen waarvan geen enkel venster past', explicitWithoutMatchingWindow],
@@ -846,6 +855,8 @@ const hasP6BoundarySequence = (input: ImportResult) =>
         [first, secondWithEqualWork, { ...fourRows, unitsPerDay: second.unitsPerDay, curve: second.curve }, fourRows]],
       ['omgekeerde ankers behouden vier identieke vensters', identicalReversedAnchors,
         [first, secondWithEqualWork, { ...finalWithSameWork, unitsPerDay: second.unitsPerDay, curve: second.curve }, finalWithSameWork]],
+      ['twee vrije laatste rijen behouden beide identieke vensters', identicalTrailingRows,
+        [first, secondWithEqualWork, { ...secondWithEqualWork, id: third.id }]],
       ['twee aliasgroepen gebruiken alleen de vrije rij vóór het volgende anker', equivalentEitherSide, [first, secondWithEqualWork, thirdWithSecondWork]],
       ['aliasgroepen verdelen zich over meerdere gaten om beide opgeslagen werkvensters te behouden',
         equivalentWindowsAcrossGaps, round13Expected],

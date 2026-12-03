@@ -1142,46 +1142,56 @@ await check('Openen → Opslaan als → heropenen bewaart gelijkwaardige en herh
   const { createAppStoreContext } = await loadStore();
   const early = { workWindowStart: '2026-07-06', workWindowFinish: '2026-07-07', plannedWorkMinutes: 120 };
   const late = { workWindowStart: '2026-07-08', workWindowFinish: '2026-07-09', plannedWorkMinutes: 240 };
+  const latest = { workWindowStart: '2026-07-10', workWindowFinish: '2026-07-11', plannedWorkMinutes: 360 };
   const cases = [
-    { name: 'vaste vensters', thirdSetting: 'numbered', work: [{}, early, {}, late], expected: [early, early, late, late],
+    { name: 'vaste vensters', settings: 'numbered', work: [{}, early, {}, late], expected: [early, early, late, late],
       groups: [[[1, 1], [1, '01'], [3, 3], [3, '03']]] },
-    { name: 'herhaalde sleutel en alias', thirdSetting: 'numbered', work: [early, {}, late], expected: [early, early, late],
+    { name: 'herhaalde sleutel en alias', settings: 'numbered', work: [early, {}, late], expected: [early, early, late],
       groups: [[[0, 0], [0, '00']], [[2, 0]]] },
     { name: 'enige vrije rij heeft een kale sleutel', work: [early, late, {}], expected: [early, late, late],
-      groups: [[[0, 0], [1, 1], [1, '01']]], thirdSetting: 'bare' },
+      groups: [[[0, 0], [1, 1], [1, '01']]], settings: 'bare' },
     { name: 'twee spellingen van hetzelfde venster voor de enige kale sleutel', work: [early, late, {}], expected: [early, late, late],
-      groups: [[[0, 0], [1, 1], [1, '01'], [1, '001']]], thirdSetting: 'bare' },
+      groups: [[[0, 0], [1, 1], [1, '01'], [1, '001']]], settings: 'bare' },
     { name: 'enige vrije rij heeft geen instellingen', work: [early, late, {}], expected: [early, late, late],
-      groups: [[[0, 0], [1, 1], [1, '01'], [1, '001']]], thirdSetting: 'missing' },
+      groups: [[[0, 0], [1, 1], [1, '01'], [1, '001']]], settings: 'missing' },
     { name: 'enige vrije rij zonder instellingen naast een numeriek anker met voorloopnul',
       work: [early, late, {}], expected: [early, late, late],
-      groups: [[[0, 0], [1, '01'], [1, '001']]], thirdSetting: 'missing' },
+      groups: [[[0, 0], [1, '01'], [1, '001']]], settings: 'missing' },
     { name: 'twee rijen zonder instellingen tussen vaste koppelingen',
       work: [early, {}, {}, late], expected: [early, early, late, late],
-      groups: [[[0, 0], [0, '00'], [3, '03'], [3, 3]]], thirdSetting: 'missing-middle' },
+      groups: [[[0, 0], [0, '00'], [3, '03'], [3, 3]]], settings: 'missing-middle' },
     { name: 'twee rijen zonder instellingen met een numeriek vensteranker met voorloopnul',
       work: [early, {}, {}, late], expected: [early, early, late, late],
-      groups: [[[0, '00'], [0, '000'], [3, '03'], [3, 3]]], thirdSetting: 'missing-middle' },
+      groups: [[[0, '00'], [0, '000'], [3, '03'], [3, 3]]], settings: 'missing-middle' },
     { name: 'twee rijen met een gedeelde kale sleutel naast een numeriek vensteranker',
       work: [early, {}, {}, late], expected: [early, early, late, late],
-      groups: [[[0, '00'], [0, '000'], [3, '03'], [3, 3]]], thirdSetting: 'bare-middle' },
+      groups: [[[0, '00'], [0, '000'], [3, '03'], [3, 3]]], settings: 1 },
     { name: 'gelijke vensters aan weerszijden van beide genummerde ankers',
       work: [early, {}, {}, late], expected: [early, early, late, late],
-      groups: [[[0, '00'], [0, 0], [3, 3], [3, '03']]], thirdSetting: 'bare-middle' },
+      groups: [[[0, '00'], [0, 0], [3, 3], [3, '03']]], settings: 1 },
     { name: 'één gelijk venster tussen de ankers en één erbuiten',
       work: [early, {}, {}, late], expected: [early, early, late, late],
-      groups: [[[0, '00'], [0, 0], [3, '03'], [3, 3]]], thirdSetting: 'bare-middle' },
+      groups: [[[0, '00'], [0, 0], [3, '03'], [3, 3]]], settings: 1 },
     { name: 'identieke vensters met omgekeerde volgorde van de eigenschappensets',
       work: [early, {}, {}, early], expected: [early, early, early, early],
-      groups: [[[3, 3], [3, '03']], [[0, '00'], [0, 0]]], thirdSetting: 'bare-middle' },
+      groups: [[[3, 3], [3, '03']], [[0, '00'], [0, 0]]], settings: 1 },
     { name: 'een gedeeld venster vult de buur en houdt een kopie over',
       work: [{}, early, {}, {}, late], expected: [early, early, early, late, late],
-      groups: [[[1, '01'], [1, '001'], [1, 1], [4, 4], [4, '04']]], thirdSetting: 'bare-after-numbered' },
+      groups: [[[1, '01'], [1, '001'], [1, 1], [4, 4], [4, '04']]], settings: 2 },
+    { name: 'twee laatste rijen met kale sleutel behouden beide kopieën van het eerste venster',
+      work: [early, {}, {}], expected: [early, early, early],
+      groups: [[[0, 0], [0, '00'], [0, '000']]], settings: 1 },
+    { name: 'twee eerste rijen met kale sleutel behouden beide kopieën van het laatste venster',
+      work: [{}, {}, early], expected: [early, early, early],
+      groups: [[[2, '002'], [2, '02'], [2, 2]]], settings: 0 },
+    { name: 'de vrije genummerde buur laat de twee vensters voor de kale sleutel vrij',
+      work: [early, {}, late, {}, {}, latest], expected: [early, early, late, late, latest, latest],
+      groups: [[[0, 0], [0, '00'], [2, '02'], [2, 2], [5, 5], [5, '05']]], settings: 3 },
   ] as const;
   const windowsOf = (store: Store) => store.getState().assignments.map(
     ({ workWindowStart, workWindowFinish, plannedWorkMinutes }) => ({ workWindowStart, workWindowFinish, plannedWorkMinutes }),
   );
-  for (const { name, work, expected, groups, thirdSetting } of cases) for (const schema of IFC_SCHEMAS) {
+  for (const { name, work, expected, groups, settings } of cases) for (const schema of IFC_SCHEMAS) {
     const written = writeIFC({
       project: { ...roundtripFixture.project, ifcSchema: schema },
       calendar: roundtripFixture.calendar,
@@ -1194,16 +1204,16 @@ await check('Openen → Opslaan als → heropenen bewaart gelijkwaardige en herh
     });
     const fixture = splitWindowSets(written, groups);
     const withBareKey = fixture.replace(/(IFCPROPERTYSINGLEVALUE\('[^']+)#2('.*,IFCTEXT\('0\.75\|UNIFORM'\),\$\))/, '$1$2');
-    if (thirdSetting === 'bare') assert.notEqual(withBareKey, fixture, schema + ': de derde instellingenregel heeft nu een kale sleutel');
-    const sharedBareRow = thirdSetting === 'bare-middle' ? 1 : thirdSetting === 'bare-after-numbered' ? 2 : null;
+    if (settings === 'bare') assert.notEqual(withBareKey, fixture, schema + ': de derde instellingenregel heeft nu een kale sleutel');
+    const sharedBareRow = typeof settings === 'number' ? settings : null;
     const missing = sharedBareRow !== null ? [sharedBareRow + 1]
-      : thirdSetting === 'missing' ? [2] : thirdSetting === 'missing-middle' ? [1, 2] : [];
+      : settings === 'missing' ? [2] : settings === 'missing-middle' ? [1, 2] : [];
     const withoutSettings = missing.length ? removeAssignmentSettings(fixture, missing) : fixture;
-    const sharedBareKey = withoutSettings.replace(/(IFCPROPERTYSINGLEVALUE\('[^']+)#([12])('.*,IFCTEXT\('[^']+\|UNIFORM'\),\$\))/g,
+    const sharedBareKey = withoutSettings.replace(/(IFCPROPERTYSINGLEVALUE\('[^']+)#(\d+)('.*,IFCTEXT\('[^']+\|UNIFORM'\),\$\))/g,
       (record, before: string, index: string, after: string) => Number(index) === sharedBareRow ? before + after : record);
-    if (sharedBareRow !== null) assert.notEqual(sharedBareKey, withoutSettings, schema + ': de middelste rijen delen een kale sleutel');
+    if (sharedBareRow !== null) assert.notEqual(sharedBareKey, withoutSettings, schema + ': twee rijen delen een kale sleutel');
     const input = new TextEncoder().encode(sharedBareRow !== null ? sharedBareKey
-      : thirdSetting === 'bare' ? withBareKey : withoutSettings);
+      : settings === 'bare' ? withBareKey : withoutSettings);
     const expectedUnits = work.map((_, index) => {
       if (!missing.includes(index)) return (index + 1) / 4;
       return sharedBareRow !== null ? (sharedBareRow + 1) / 4 : 1;

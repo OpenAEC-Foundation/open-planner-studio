@@ -5,6 +5,8 @@ interface WindowGap {
   readonly rightBefore: number;
   readonly rightAfter: number;
   readonly differentWork: boolean;
+  readonly requireFull?: boolean;
+  readonly orderedWorkSequence?: (placement: GapPlacement) => string | null;
 }
 
 type GapPlacement = readonly [leftPreferred: number, rightPreferred: number, leftFallback: number, rightFallback: number];
@@ -16,8 +18,10 @@ function placementAt(gap: WindowGap, leftUsed: number, fromRight: number): GapPl
   return [leftPreferred, rightPreferred, fromLeft - leftPreferred, fromRight - rightPreferred];
 }
 
-function placementScore([left, right, leftFallback, rightFallback]: GapPlacement, retentionWeight: number): number {
-  return retentionWeight * (left + right + leftFallback + rightFallback) - leftFallback - rightFallback;
+function placementScore(gap: WindowGap, [left, right, leftFallback, rightFallback]: GapPlacement, retentionWeight: number): number {
+  const count = left + right + leftFallback + rightFallback;
+  if (gap.requireFull && count < gap.rowCount) return -Infinity;
+  return retentionWeight * count - leftFallback - rightFallback;
 }
 
 function trackRowChoices(left: Int32Array, right: Int32Array, [leftPreferred, rightPreferred, leftFallback, rightFallback]: GapPlacement) {
@@ -52,7 +56,7 @@ export function assignWindowGaps(gaps: readonly WindowGap[]): GapPlacement[] | n
     const next = new Array<number>(rightLimit + 1).fill(-Infinity);
     for (let fromRight = 0; fromRight <= rightLimit; fromRight++) {
       for (const [leftUsed, earlier] of scores[i].entries()) {
-        const score = earlier + placementScore(placementAt(gap, leftUsed, fromRight), retentionWeight);
+        const score = earlier + placementScore(gap, placementAt(gap, leftUsed, fromRight), retentionWeight);
         next[fromRight] = Math.max(next[fromRight], score);
       }
     }
@@ -65,15 +69,21 @@ export function assignWindowGaps(gaps: readonly WindowGap[]): GapPlacement[] | n
   for (let i = gaps.length - 1; i >= 0; i--) {
     const gap = gaps[i];
     const previous = new Set<number>();
-    const rowChoices = gap.differentWork
+    const rowChoices = gap.differentWork && !gap.orderedWorkSequence
       ? [new Int32Array(gap.rowCount + 1), new Int32Array(gap.rowCount + 1)] as const : null;
     let selectedLeft: number | undefined;
+    let workSequence: string | undefined;
     for (const fromRight of reachable) {
+      if (scores[i + 1][fromRight] === -Infinity) continue;
       for (const [leftUsed, earlier] of scores[i].entries()) {
         const placement = placementAt(gap, leftUsed, fromRight);
-        if (earlier + placementScore(placement, retentionWeight) !== scores[i + 1][fromRight]) continue;
+        if (earlier + placementScore(gap, placement, retentionWeight) !== scores[i + 1][fromRight]) continue;
         previous.add(leftUsed);
-        if (rowChoices) trackRowChoices(...rowChoices, placement);
+        if (gap.orderedWorkSequence) {
+          const sequence = gap.orderedWorkSequence(placement);
+          if (sequence === null || (workSequence !== undefined && workSequence !== sequence)) return null;
+          workSequence = sequence;
+        } else if (rowChoices) trackRowChoices(...rowChoices, placement);
         if (fromRight === selectedRight) {
           selectedLeft = leftUsed;
           placements[i] = placement;
