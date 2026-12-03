@@ -30,7 +30,7 @@ import {
 } from '@/services/ifc/foreignChangesQuestion';
 import { createCloseDocumentDialogActions } from '@/components/layout/DocumentChrome/closeDocumentActions';
 import { openInStore, loadStore } from './ifcAppRoute';
-import { fixture as roundtripFixture, removeAssignmentSettings, RMember, splitWindowSets, TX } from './ifcRoundtripFixture';
+import { fixture as roundtripFixture, RMember, TX } from './ifcRoundtripFixture';
 import { recordedExample } from './opgeslagenDatumsVoorbeeld';
 import { shownFinish, shownStart } from '@/utils/taskDates';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
@@ -1138,191 +1138,73 @@ const leaf = (store: Store, skip: readonly string[] = []) =>
 const ctrlS = (store: Store) => store.getState().saveFileForDocument(store.getState().activeDocumentId);
 const pendingIn = async (id: string) => (await loadRecovery()).docs.find(d => d.id === id)?.ifcSource?.pendingSha256;
 
-await check('Openen → Opslaan als → heropenen bewaart gelijkwaardige en herhaalde werkvensters', async () => {
+await check('IFC Openen → Opslaan als → heropenen behoudt een schaars werkvenster en weigert een onzekere alias', async () => {
   const { createAppStoreContext } = await loadStore();
-  const early = { workWindowStart: '2026-07-06', workWindowFinish: '2026-07-07', plannedWorkMinutes: 120 };
-  const late = { workWindowStart: '2026-07-08', workWindowFinish: '2026-07-09', plannedWorkMinutes: 240 };
-  const latest = { workWindowStart: '2026-07-10', workWindowFinish: '2026-07-11', plannedWorkMinutes: 360 };
-  const emptyWindow = { workWindowStart: undefined, workWindowFinish: undefined, plannedWorkMinutes: undefined };
-  const cases = [
-    { name: 'vaste vensters', settings: 'numbered', work: [{}, early, {}, late], expected: [early, early, late, late],
-      groups: [[[1, 1], [1, '01'], [3, 3], [3, '03']]] },
-    { name: 'herhaalde sleutel en alias', settings: 'numbered', work: [early, {}, late], expected: [early, early, late],
-      groups: [[[0, 0], [0, '00']], [[2, 0]]] },
-    { name: 'enige vrije rij heeft een kale sleutel', work: [early, late, {}], expected: [early, late, late],
-      groups: [[[0, 0], [1, 1], [1, '01']]], settings: 'bare' },
-    { name: 'twee spellingen van hetzelfde venster voor de enige kale sleutel', work: [early, late, {}], expected: [early, late, late],
-      groups: [[[0, 0], [1, 1], [1, '01'], [1, '001']]], settings: 'bare' },
-    { name: 'enige vrije rij heeft geen instellingen', work: [early, late, {}], expected: [early, late, late],
-      groups: [[[0, 0], [1, 1], [1, '01'], [1, '001']]], settings: 'missing' },
-    { name: 'enige vrije rij zonder instellingen naast een numeriek anker met voorloopnul',
-      work: [early, late, {}], expected: [early, late, late],
-      groups: [[[0, 0], [1, '01'], [1, '001']]], settings: 'missing' },
-    { name: 'twee rijen zonder instellingen tussen vaste koppelingen',
-      work: [early, {}, {}, late], expected: [early, early, late, late],
-      groups: [[[0, 0], [0, '00'], [3, '03'], [3, 3]]], settings: 'missing-middle' },
-    { name: 'twee rijen zonder instellingen met een numeriek vensteranker met voorloopnul',
-      work: [early, {}, {}, late], expected: [early, early, late, late],
-      groups: [[[0, '00'], [0, '000'], [3, '03'], [3, 3]]], settings: 'missing-middle' },
-    { name: 'twee rijen met een gedeelde kale sleutel naast een numeriek vensteranker',
-      work: [early, {}, {}, late], expected: [early, early, late, late],
-      groups: [[[0, '00'], [0, '000'], [3, '03'], [3, 3]]], settings: 1 },
-    { name: 'gelijke vensters aan weerszijden van beide genummerde ankers',
-      work: [early, {}, {}, late], expected: [early, early, late, late],
-      groups: [[[0, '00'], [0, 0], [3, 3], [3, '03']]], settings: 1 },
-    { name: 'één gelijk venster tussen de ankers en één erbuiten',
-      work: [early, {}, {}, late], expected: [early, early, late, late],
-      groups: [[[0, '00'], [0, 0], [3, '03'], [3, 3]]], settings: 1 },
-    { name: 'identieke vensters met omgekeerde volgorde van de eigenschappensets',
-      work: [early, {}, {}, early], expected: [early, early, early, early],
-      groups: [[[3, 3], [3, '03']], [[0, '00'], [0, 0]]], settings: 1 },
-    { name: 'een gedeeld venster vult de buur en houdt een kopie over',
-      work: [{}, early, {}, {}, late], expected: [early, early, early, late, late],
-      groups: [[[1, '01'], [1, '001'], [1, 1], [4, 4], [4, '04']]], settings: 2 },
-    { name: 'twee laatste rijen met kale sleutel behouden beide kopieën van het eerste venster',
-      work: [early, {}, {}], expected: [early, early, early],
-      groups: [[[0, 0], [0, '00'], [0, '000']]], settings: 1 },
-    { name: 'twee eerste rijen met kale sleutel behouden beide kopieën van het laatste venster',
-      work: [{}, {}, early], expected: [early, early, early],
-      groups: [[[2, '002'], [2, '02'], [2, 2]]], settings: 0 },
-    { name: 'de vrije genummerde buur laat de twee vensters voor de kale sleutel vrij',
-      work: [early, {}, late, {}, {}, latest], expected: [early, early, late, late, latest, latest],
-      groups: [[[0, 0], [0, '00'], [2, '02'], [2, 2], [5, 5], [5, '05']]], settings: 3 },
-    { name: 'drie rijen met één kale sleutel behouden alle identieke vensters',
-      work: [early, {}, {}], expected: [early, early, early],
-      groups: [[[0, 0], [0, '00'], [0, '000']]], settings: [0, 1, 2] },
-    { name: 'drie rijen met één kale sleutel behouden alle vensters met voorloopnullen',
-      work: [early, {}, {}], expected: [early, early, early],
-      groups: [[[0, '00'], [0, '000'], [0, '0000']]], settings: [0, 1, 2] },
-    { name: 'drie rijen zonder instellingen behouden alle vensters met voorloopnullen',
-      work: [early, {}, {}], expected: [early, early, early],
-      groups: [[[0, '00'], [0, '000'], [0, '0000']]], settings: 'none' },
-    { name: 'twee exacte koppelingen laten het gelijkwaardige venster voor de derde rij beschikbaar',
-      work: [early, {}, {}], expected: [early, early, early],
-      groups: [[[0, 0], [0, '00'], [0, '000']]], settings: 'equivalent-exact' },
-    { name: 'een lege vierde rij houdt de vensterkopie voor de derde genummerde rij beschikbaar',
-      work: [early, {}, {}, {}], expected: [early, early, early, emptyWindow],
-      groups: [[[0, 0], [0, '00'], [0, '000']]], settings: 'equivalent-exact' },
-    { name: 'concurrerende vensterkopieën behouden alle vijf werkvensters',
-      work: [early, {}, {}, late, {}], expected: [early, early, early, late, late],
-      groups: [[[0, 0], [0, '00'], [0, '000'], [3, '03'], [3, 3]]], settings: 'equivalent-exact' },
-    { name: 'concurrerende vensterkopieën naast een lege rij zonder instellingen',
-      work: [early, {}, {}, late, {}, {}], expected: [early, early, early, late, late, emptyWindow],
-      groups: [[[0, 0], [0, '00'], [0, '000'], [3, '03'], [3, 3]]], settings: 'equivalent-exact', missingNumberedRows: [5] },
-    { name: 'concurrerende vensterkopieën met een rij zonder instellingen tussen twee vaste koppelingen',
-      work: [early, {}, {}, late, {}, {}], expected: [early, early, early, late, late, emptyWindow],
-      groups: [[[0, 0], [0, '00'], [0, '000'], [3, '03'], [3, 3]]], settings: 'equivalent-exact', missingNumberedRows: [2] },
-    { name: 'concurrerende vensterkopieën naast een vaste positiekoppeling zonder instellingen',
-      work: [early, {}, {}, late, {}, {}], expected: [early, early, early, late, late, emptyWindow],
-      groups: [[[0, 0], [0, '00'], [0, '000'], [3, '03'], [3, 3]]], settings: 'equivalent-exact', missingNumberedRows: [2, 3] },
-    { name: 'een vensterkopie tussen twee unieke posities zonder instellingen',
-      work: [early, {}, late], expected: [early, late, late],
-      groups: [[[0, 0], [2, '02'], [2, 2]]], settings: 'none' },
-    { name: 'twee vensterkopieën vullen beide rijen na een vaste positie zonder instellingen',
-      work: [early, late, {}, {}], expected: [early, late, late, late],
-      groups: [[[0, 0], [1, 1], [1, '01'], [1, '001']]], settings: 'numbered', missingNumberedRows: [1, 2] },
-    { name: 'twee vensterkopieën vullen beide rijen vóór een vaste positie zonder instellingen',
-      work: [{}, {}, late, early], expected: [late, late, late, early],
-      groups: [[[2, '002'], [2, '02'], [2, 2], [3, 3]]], settings: 'numbered', missingNumberedRows: [1, 2] },
-    { name: 'een overtollige spelling laat beide rijen na de vaste positie gevuld',
-      work: [early, late, {}, {}], expected: [early, late, late, late],
-      groups: [[[0, 0], [1, 1], [1, '01'], [1, '001'], [1, '0001']]], settings: 'numbered', missingNumberedRows: [1, 2] },
-    { name: 'een overtollige spelling laat beide rijen vóór de vaste positie gevuld',
-      work: [{}, {}, late, early], expected: [late, late, late, early],
-      groups: [[[2, '0002'], [2, '002'], [2, '02'], [2, 2], [3, 3]]], settings: 'numbered', missingNumberedRows: [1, 2] },
-    { name: 'een extra vrije rij achter de vensterkopieën blijft leeg',
-      work: [early, late, {}, {}, {}], expected: [early, late, late, late, emptyWindow],
-      groups: [[[0, 0], [1, 1], [1, '01'], [1, '001']]], settings: 'numbered', missingNumberedRows: [1, 2, 4] },
-    { name: 'een extra vrije rij vóór de vensterkopieën blijft leeg',
-      work: [{}, {}, {}, late, early], expected: [emptyWindow, late, late, late, early],
-      groups: [[[3, '003'], [3, '03'], [3, 3], [4, 4]]], settings: 'numbered', missingNumberedRows: [0, 2, 3] },
-    { name: 'beide kanten van één vaste positie verdelen dezelfde drie kopieën',
-      work: [{}, {}, late, {}, {}], expected: [emptyWindow, late, late, late, late],
-      groups: [[[2, 2], [2, '02'], [2, '002'], [2, '0002']]], settings: 'none' },
-    { name: 'één vensterkopie bewijst alleen de genummerde rij na een vaste positie',
-      work: [early, late, {}, {}], expected: [early, late, emptyWindow, late],
-      groups: [[[0, 0], [1, 1], [1, '01']]], settings: 'numbered', missingNumberedRows: [1, 2] },
-    { name: 'één kopie tussen de ankers laat de laatste kale rij leeg',
-      work: [early, {}, late, {}], expected: [early, late, late, emptyWindow],
-      groups: [[[0, 0], [2, '02'], [2, 2]]], settings: [1, 3] },
-  ] as const;
+  const workWindow = { workWindowStart: '2026-07-08', workWindowFinish: '2026-07-09', plannedWorkMinutes: 240 };
+  const expected = [
+    { workWindowStart: undefined, workWindowFinish: undefined, plannedWorkMinutes: undefined },
+    workWindow,
+  ];
   const windowsOf = (store: Store) => store.getState().assignments.map(
     ({ workWindowStart, workWindowFinish, plannedWorkMinutes }) => ({ workWindowStart, workWindowFinish, plannedWorkMinutes }),
   );
-  for (const variant of cases) for (const schema of IFC_SCHEMAS) {
-    const { name, work, expected, groups, settings } = variant;
+
+  for (const schema of IFC_SCHEMAS) {
     const written = writeIFC({
       project: { ...roundtripFixture.project, ifcSchema: schema },
       calendar: roundtripFixture.calendar,
       tasks: [{ ...TX, parentId: null, resourceIds: [RMember.id] }],
       sequences: [],
       resources: [{ ...RMember, parentId: undefined, calendarId: undefined }],
-      assignments: work.map((window, index) => ({
-        id: 'toewijzing-' + index, resourceId: RMember.id, taskId: TX.id, unitsPerDay: (index + 1) / 4, ...window,
-      })),
+      assignments: [
+        { id: 'eerste', resourceId: RMember.id, taskId: TX.id, unitsPerDay: 0.25 },
+        { id: 'tweede', resourceId: RMember.id, taskId: TX.id, unitsPerDay: 0.5, ...workWindow },
+      ],
     });
-    const fixture = splitWindowSets(written, groups);
-    const withBareKey = fixture.replace(/(IFCPROPERTYSINGLEVALUE\('[^']+)#2('.*,IFCTEXT\('0\.75\|UNIFORM'\),\$\))/, '$1$2');
-    if (settings === 'bare') assert.notEqual(withBareKey, fixture, schema + ': de derde instellingenregel heeft nu een kale sleutel');
-    const sharedBareRows: readonly number[] = typeof settings === 'number' ? [settings, settings + 1]
-      : typeof settings === 'string' ? [] : settings;
-    const [sharedBareRow, ...sharedWithoutSettings] = sharedBareRows;
-    const missing: readonly number[] = 'missingNumberedRows' in variant ? variant.missingNumberedRows
-      : sharedBareRow !== undefined ? sharedWithoutSettings
-        : settings === 'missing' ? [2] : settings === 'missing-middle' ? [1, 2]
-          : settings === 'none' ? work.map((_, index) => index) : [];
-    const withoutSettings = missing.length ? removeAssignmentSettings(fixture, missing) : fixture;
-    const sharedBareKey = withoutSettings.replace(/(IFCPROPERTYSINGLEVALUE\('[^']+)#(\d+)('.*,IFCTEXT\('[^']+\|UNIFORM'\),\$\))/g,
-      (record, before: string, index: string, after: string) => Number(index) === sharedBareRow ? before + after : record);
-    if (sharedBareRow !== undefined) assert.notEqual(sharedBareKey, withoutSettings, schema + ': rijen delen een kale sleutel');
-    let inputFixture = sharedBareRow !== undefined ? sharedBareKey : settings === 'bare' ? withBareKey : withoutSettings;
-    if (settings === 'none') {
-      const emptySet = /^(#\d+)=IFCPROPERTYSET\(.*,'OPS_Assignments',\$,\(\)\);$/m.exec(inputFixture);
-      assert(emptySet, schema + ': de set met toewijzingsinstellingen is leeg');
-      inputFixture = inputFixture.split('\n').filter(line => line !== emptySet[0]
-        && !(line.includes('=IFCRELDEFINESBYPROPERTIES(') && line.endsWith(',' + emptySet[1] + ');'))).join('\n');
-    }
-    if (settings === 'equivalent-exact') {
-      const duplicatedIndex = inputFixture.replace(/(IFCPROPERTYSINGLEVALUE\('[^']+)#1('.*,IFCTEXT\('0\.5\|UNIFORM'\),\$\))/, '$1#00$2');
-      assert.notEqual(duplicatedIndex, inputFixture, schema + ': de eerste twee instellingen heten #0 en #00');
-      inputFixture = duplicatedIndex;
-    }
-    const input = new TextEncoder().encode(inputFixture);
-    const expectedUnits = work.map((_, index) => {
-      if (!missing.includes(index)) return (index + 1) / 4;
-      return sharedBareRow !== undefined ? (sharedBareRow + 1) / 4 : 1;
-    });
+    const ambiguous = written.replace(/("([^"]+)#1":(\{[^}]+\}))/, '$1,"$2#01":$3');
+    assert.notEqual(ambiguous, written, schema + ': een extra spelling wijst naar hetzelfde venster');
+    const input = new TextEncoder().encode(written);
+    const conflicting = new TextEncoder().encode(ambiguous);
 
     for (const flag of [false, true]) {
-      const label = name + ', ' + schema + ', flag ' + flag;
+      const label = schema + ', flag ' + flag;
       const { store } = createAppStoreContext(), { store: reopened } = createAppStoreContext();
       for (const context of [store, reopened]) context.setState(s => { s.ui.featureFlags = flag ? { ifcForeignContent: true } : {}; });
       const browser = browserDownload(), win = window as unknown as Record<string, unknown>;
       const source = new FakeHandle('vensters-bron-' + schema + '-' + flag + '.ifc');
       const target = new FakeHandle('vensters-kopie-' + schema + '-' + flag + '.ifc');
+      const refused = new FakeHandle('vensters-conflict-' + schema + '-' + flag + '.ifc');
       handleFiles.set(source.name, input);
       handleFiles.set(target.name, new Uint8Array());
+      handleFiles.set(refused.name, conflicting);
       try {
         win.showOpenFilePicker = async () => [source];
         win.showSaveFilePicker = async () => target;
         await store.getState().openFile();
-        assert.equal(store.getState().project.ifcSchema, schema, label + ': de bron is via de kiezer geopend');
-        assert.equal(store.getState().fileHandle, source, label + ': de invoerhandle is gebonden');
+        assert.equal(store.getState().fileHandle, source, label + ': de bron is geopend');
+        assert.deepEqual(windowsOf(store), expected, label + ': het werkvenster blijft op de tweede rij');
         await store.getState().saveFileAs();
         assert(fileOf(target.name).byteLength > 0, label + ': Opslaan als schreef naar de gekozen handle');
         assert.deepEqual(browser.downloads, [], label + ': de gewone planning gebruikt de kiezer');
         win.showOpenFilePicker = async () => [target];
         await reopened.getState().openFile();
         assert.equal(reopened.getState().fileHandle, target, label + ': de kopie is via de kiezer heropend');
-        assert.deepEqual(reopened.getState().assignments.map(a => a.unitsPerDay), expectedUnits,
-          label + ': alle toewijzingen behouden hun instelling en rij');
-        assert.deepEqual(windowsOf(reopened), expected, label + ': de opgeslagen kopie behoudt datums en geplande werkminuten');
-        assert.deepEqual(windowsOf(store), expected, label + ': het geopende document bevat dezelfde werkvensters');
+        assert.deepEqual(reopened.getState().assignments.map(a => a.unitsPerDay), [0.25, 0.5],
+          label + ': inzet van beide rijen behouden');
+        assert.deepEqual(windowsOf(reopened), expected, label + ': de opgeslagen kopie behoudt de oorspronkelijke rij');
+
+        const activeDocumentId = reopened.getState().activeDocumentId;
+        win.showOpenFilePicker = async () => [refused];
+        await reopened.getState().openFile();
+        assertNotice(reopened, 'notifications.ifcAssignmentWindowsConflict');
+        assert.equal(reopened.getState().activeDocumentId, activeDocumentId, label + ': het conflict houdt de actieve planning');
+        assert.equal(reopened.getState().fileHandle, target, label + ': het bestand met het conflict krijgt geen opslagdoel');
+        assert.deepEqual(fileOf(refused.name), conflicting, label + ': het bronbestand is gelijk');
       } finally {
         browser.dispose();
         delete win.showOpenFilePicker;
-        handleFiles.delete(source.name);
-        handleFiles.delete(target.name);
+        delete win.showSaveFilePicker;
+        for (const handle of [source, target, refused]) handleFiles.delete(handle.name);
       }
     }
   }
