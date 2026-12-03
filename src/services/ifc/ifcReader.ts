@@ -1981,21 +1981,38 @@ function extractNesting(
     }
   }
   if (!competingNests) return;
+  return repairCompetingNests(competingNests, nestsByParent, nestEntities, taskById, taskStepIdMap, options);
+}
+
+function repairCompetingNests(
+  competingNests: ReadonlyMap<Task, IfcNestConflict>,
+  nestsByParent: ReadonlyMap<string, Map<string, string>>,
+  nestEntities: StepEntity[],
+  taskById: ReadonlyMap<string, Task>,
+  taskStepIdMap: ReadonlyMap<string, string>,
+  options: Pick<IfcReadOptions, 'foreignSourceBytes' | 'chooseIfcNests'>,
+): { repairs: IfcPlanningRepair[]; nestMembers?: IfcStepRepairs['nestMembers'] } {
   for (const [child, conflict] of competingNests) conflict.current = nestsByParent.get(child.parentId!)!.get(child.id)!;
   const bytes = options.foreignSourceBytes;
   const preferred = bytes && options.chooseIfcNests?.(bytes, competingNests.values());
+  const chosen = preferred && acyclicNestChoices(competingNests, preferred, taskById);
   const repairs: IfcPlanningRepair[] = [];
   let nestMembers: IfcStepRepairs['nestMembers'];
-  const losingParents = new Set<string>();
+  const affectedParents = new Map<string, Task>();
   for (const [child, { childRef, nests, current }] of competingNests) {
-    const relation = preferred?.get(childRef) ?? current;
+    const relation = chosen?.get(childRef) ?? current;
     const keep = nests.find(nest => nest.relation === relation)!;
     child.parentId = keep.parent;
     const parent = taskById.get(keep.parent)!;
+    affectedParents.set(parent.id, parent);
+    nestsByParent.get(parent.id)!.set(child.id, relation);
     repairs.push({ kind: 'parent', task: child.name || child.id, parent: parent.name || parent.id });
     for (const nest of nests) {
       if (nest === keep) continue;
-      if (nest.parent !== parent.id) losingParents.add(nest.parent);
+      if (nest.parent !== parent.id) {
+        affectedParents.set(nest.parent, taskById.get(nest.parent)!);
+        nestsByParent.get(nest.parent)!.delete(child.id);
+      }
       if (bytes) {
         nestMembers ??= new Map();
         let members = nestMembers.get(nest.relation);
@@ -2004,11 +2021,52 @@ function extractNesting(
       }
     }
   }
-  for (const id of losingParents) {
-    const parent = taskById.get(id)!;
-    parent.childIds = parent.childIds.filter(child => taskById.get(child)?.parentId === id);
+  for (const parent of affectedParents.values()) parent.childIds = [];
+  for (const ne of nestEntities) {
+    const parentId = taskStepIdMap.get(parseRef(ne.args[4] || '') ?? '');
+    const parent = parentId === undefined ? undefined : affectedParents.get(parentId);
+    if (!parent) continue;
+    const surviving = nestsByParent.get(parent.id)!;
+    for (const ref of parseRefs(ne.args[5] || '')) {
+      const childId = taskStepIdMap.get(ref);
+      if (childId === undefined || surviving.get(childId) !== ne.id) continue;
+      parent.childIds.push(childId);
+      surviving.delete(childId);
+    }
   }
   return { repairs, nestMembers };
+}
+
+function acyclicNestChoices(conflicts: ReadonlyMap<Task, IfcNestConflict>, preferred: ReadonlyMap<string, string>,
+  taskById: ReadonlyMap<string, Task>): ReadonlyMap<string, string> {
+  const chosen = new Map(preferred);
+  const originalParents = new Map<Task, string>();
+  for (const [child, { childRef, nests }] of conflicts) {
+    const relation = preferred.get(childRef);
+    if (relation === undefined) continue;
+    const parent = nests.find(nest => nest.relation === relation)?.parent;
+    if (parent === undefined || parent === child.parentId) continue;
+    originalParents.set(child, child.parentId!);
+    child.parentId = parent;
+  }
+  let reverted: boolean;
+  do {
+    reverted = false;
+    for (const [child, originalParent] of originalParents) {
+      const seen = new Set([child.id]);
+      let parent = child.parentId;
+      while (parent && !seen.has(parent)) {
+        seen.add(parent);
+        parent = taskById.get(parent)?.parentId ?? null;
+      }
+      if (parent !== child.id) continue;
+      child.parentId = originalParent;
+      chosen.delete(conflicts.get(child)!.childRef);
+      originalParents.delete(child);
+      reverted = true;
+    }
+  } while (reverted);
+  return chosen;
 }
 
 function extractResources(

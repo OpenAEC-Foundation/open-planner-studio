@@ -84,9 +84,13 @@ export function isCompleteTaskContribution(path: string, attributes: Record<stri
 }
 
 export function repairDuplicateTaskPaths(data: readonly unknown[], projectGlobalId?: string) {
+  type DuplicateTask = {
+    path: string; name: string; occurrence: number;
+    contributions: { index: number; entry: Record<string, unknown> }[];
+  };
   const paths = new Set<string>();
-  const taskIdsByPath = new Map<string, Set<string>>();
-  const duplicates: { index: number; entry: Record<string, unknown>; path: string; name: string; occurrence: number }[] = [];
+  const taskIdsByPath = new Map<string, Map<string, DuplicateTask | undefined>>();
+  const duplicates: DuplicateTask[] = [];
   for (let index = 0; index < data.length; index++) {
     const entry = data[index];
     if (!isRecord(entry) || typeof entry.path !== 'string' || !entry.path) continue;
@@ -98,13 +102,17 @@ export function repairDuplicateTaskPaths(data: readonly unknown[], projectGlobal
     if (id === undefined) continue;
     const taskIds = taskIdsByPath.get(path);
     if (!taskIds) {
-      taskIdsByPath.set(path, new Set([id]));
+      taskIdsByPath.set(path, new Map([[id, undefined]]));
       continue;
     }
-    if (taskIds.has(id)) continue;
-    taskIds.add(id);
+    if (taskIds.has(id)) {
+      taskIds.get(id)?.contributions.push({ index, entry });
+      continue;
+    }
     const name = isRecord(own) && typeof own.name === 'string' && own.name ? own.name : id;
-    duplicates.push({ index, entry, path, name, occurrence: taskIds.size });
+    const duplicate = { path, name, occurrence: taskIds.size + 1, contributions: [{ index, entry }] };
+    taskIds.set(id, duplicate);
+    duplicates.push(duplicate);
   }
   if (!duplicates.length) return;
   const originalPaths = new Map<string, string>();
@@ -117,7 +125,7 @@ export function repairDuplicateTaskPaths(data: readonly unknown[], projectGlobal
     const to = replacementTaskGlobalId(from, duplicate.occurrence, used);
     const path = pathOfGlobalId(to);
     originalPaths.set(path, duplicate.path);
-    restored[duplicate.index] = { ...duplicate.entry, path };
+    for (const { index, entry } of duplicate.contributions) restored[index] = { ...entry, path };
     repairs.push({ kind: 'globalId', task: duplicate.name, from, to });
   }
   return { data: restored, originalPaths, repairs };

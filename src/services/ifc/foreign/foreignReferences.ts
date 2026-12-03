@@ -191,6 +191,21 @@ export function hasRemainingNestMembers(index: StepIndex, chunk: number, removed
   return index.refsAt(chunk, 5).some(member => !removed.has(Number(index.id(member))));
 }
 
+export function withoutNestMembers(bytes: Uint8Array, start: number, end: number, lost: ReadonlySet<number>): Uint8Array {
+  const [members = []] = entityReferences(bytes, start, end).lists;
+  let lastKept = members.length - 1;
+  while (lastKept >= 0 && lost.has(members[lastKept].ref)) lastKept--;
+  if (lastKept < 0) throw new Error('Ouderherstel: een nest zou leeg worden');
+  const cuts: [number, number][] = [];
+  for (const [i, member] of members.entries()) {
+    if (!lost.has(member.ref)) continue;
+    const comma = skipBlank(bytes, members[i < lastKept ? i : i - 1].end);
+    if (bytes[comma] !== COMMA) throw new Error('Ouderherstel: scheidingsteken in nest ontbreekt');
+    cuts.push([member.start, member.end], [comma, comma + 1]);
+  }
+  return withoutByteSpans(bytes, start, end, cuts);
+}
+
 export function withoutReferences(bytes: Uint8Array, start: number, entityStart: number, end: number, lost: ReadonlySet<number>): Uint8Array {
   const { single, lists } = entityReferences(bytes, entityStart, end);
   if (single.some(id => lost.has(id))) throw new Error('wijzigingslijst: een enkele verwijzing kan niet uit een stuk weg');
@@ -205,6 +220,10 @@ export function withoutReferences(bytes: Uint8Array, start: number, entityStart:
       cuts.push(k < first ? [elements[k].start, elements[k + 1].start] : [elements[k - 1].end, elements[k].end]);
     }
   }
+  return withoutByteSpans(bytes, start, end, cuts);
+}
+
+function withoutByteSpans(bytes: Uint8Array, start: number, end: number, cuts: [number, number][]): Uint8Array {
   cuts.sort((a, b) => a[0] - b[0]);
   const out = new Uint8Array(end - start - cuts.reduce((size, [from, to]) => size + to - from, 0));
   let at = 0, from = start;

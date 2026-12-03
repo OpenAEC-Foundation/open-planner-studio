@@ -1,7 +1,7 @@
 import { ifcStr } from '../ifcPsets';
 import { ifcObjectSeed, writeTaskIdentityRepairLines } from '../ifcWriter';
 import type { IfcSource } from './ifcSource';
-import { hasRemainingNestMembers, withoutReferences } from './foreignReferences';
+import { hasRemainingNestMembers, withoutNestMembers } from './foreignReferences';
 import { scanForeignStep } from './oldOwnHeader';
 import { MAX_STEP_ID, skipQuotedOrComment } from './stepScanner';
 
@@ -27,9 +27,9 @@ export async function repairIfcSource(source: IfcSource, firstId: number): Promi
     if (!hasMembers && index.inStart(chunk) !== index.inEnd(chunk)) {
       throw new Error(`Ouderherstel: een ander bronrecord verwijst naar de lege IFCRELNESTS #${stepId}`);
     }
-    edits.push({ start: entityStart, end, bytes: hasMembers ? withoutReferences(bytes, entityStart, entityStart, end, lost) : new Uint8Array() });
+    edits.push({ start: entityStart, end, bytes: hasMembers ? withoutNestMembers(bytes, entityStart, end, lost) : new Uint8Array() });
   }
-  if (repairs.internalTaskIds) {
+  if (repairs.internalTaskIds?.size) {
     const reservedGuids = new Set(repairs.globalIds?.values());
     for (let chunk = 0; chunk < index.count; chunk++) {
       const guid = index.globalId(chunk);
@@ -37,7 +37,11 @@ export async function repairIfcSource(source: IfcSource, firstId: number): Promi
     }
     const lines = writeTaskIdentityRepairLines(repairs.internalTaskIds, firstId, reservedGuids);
     if (firstId + lines.length - 1 > MAX_STEP_ID) throw new Error('Geen vrije STEP-nummers voor taakidentiteitsherstel');
-    const endOfData = index.start(index.count - 1);
+    const [task] = repairs.internalTaskIds.keys();
+    let afterSection = index.chunkOf(task);
+    if (afterSection < 0) throw new Error(`Taakidentiteitsherstel: taak #${task} ontbreekt`);
+    while (index.isEntity(afterSection)) afterSection++;
+    const endOfData = index.start(afterSection);
     edits.push({ start: endOfData, end: endOfData, bytes: encoder.encode(source.lineEnding + lines.join(source.lineEnding)) });
   }
   edits.sort((a, b) => a.start - b.start);
