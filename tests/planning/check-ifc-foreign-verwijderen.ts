@@ -146,6 +146,32 @@ for (const escape of ['\\X\\31', '\\X2\\0031\\X0\\']) {
   });
 }
 
+const kalenderBron = decode(eigenMetResourceRelatie('#38'));
+const kalenderGuid = '2GA09wPbkE$RrSwEmUNTsf';
+const gelijkeKalenderwaarde = [
+  ['IfcPerson.Identification', 90009, withLines(kalenderBron, [
+    `#90009=IFCPERSON('${kalenderGuid}',$,'Persoon',$,$,$,$,$);`,
+  ])],
+  ['IfcWall.GlobalId', 354, kalenderBron.replace(/^#354=IFCWALL\('[^']+'/m, () => `#354=IFCWALL('${kalenderGuid}'`)],
+] as const;
+
+for (const [veld, vreemdId, bronTekst] of gelijkeKalenderwaarde) {
+  await check(`opslaan na hernoemen behoudt de vreemde kalenderverwijzing bij gelijke ${veld}`, async () => {
+    const bron = encode(bronTekst);
+    const opened = await openInStore(bron);
+    assert(opened.store.getState().ifcSource?.foreign);
+    const id = taskId(opened, '2. Foundations & structure');
+    const vreemdeRegel = lineOf(bron, vreemdId);
+    assert(vreemdeRegel?.includes(`'${kalenderGuid}'`));
+    opened.store.getState().updateTask(id, { name: 'Gewijzigde fundering' });
+    const prepared = await save(opened);
+    assert.equal(lineOf(prepared.bytes, 90008), lineOf(bron, 90008));
+    assert.equal(lineOf(prepared.bytes, vreemdId), vreemdeRegel);
+    assert(lineOf(prepared.bytes, 38)?.startsWith(`#38=IFCWORKCALENDAR('${kalenderGuid}',`));
+    assert.equal(taskId(await openInStore(prepared.bytes), 'Gewijzigde fundering'), id);
+  });
+}
+
 for (const globalId of [grondwerkGuid, '\\X2\\0031\\X0\\' + grondwerkGuid.slice(1)]) {
   await check(`uitvoercontrole weigert de verwisselde taken achter #90008 met gedeelde GlobalId ${globalId}`, async () => {
     const bron = taakGuid(eigenMetResourceRelatie('#55'), 55, grondwerkGuid);
