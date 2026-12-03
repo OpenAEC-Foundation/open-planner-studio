@@ -7,7 +7,6 @@
  * (`foreignScan.worker.ts`) en de synchrone terugval (`foreignScanRunner.ts`) roepen dezelfde functie aan.
  */
 import { COMPLEX_TYPE, StepIndex, StepScanError, stepIndexDataForComparison, type StepIndexData, type StepScanReason } from './stepScanner';
-import { IFC_MERGE_COMPARISON } from './mergeComparison';
 import { IFC_BUILDING_MODEL_TYPES } from '../ifcBuildingModelTypes';
 import { scanForeignStep } from './oldOwnHeader';
 import { classify, REGISTER_PSET_NAMES, type Classification } from './classify';
@@ -106,7 +105,7 @@ export function scanForeignToOpen(bytes: Uint8Array, withMergeIndex?: boolean): 
     ...(foreign ? { sourceSlots: scanSourceSlots(index, cls.foreignOrigin) } : {}),
     ...(foreign ? { foreignReferences: foreignReferences(index, cls.classes, bytes, cls.selection.inD) } : {}),
   };
-  if (IFC_MERGE_COMPARISON && foreign && withMergeIndex) {
+  if (typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__ && foreign && withMergeIndex) {
     return { ...opened, mergeIndex: { data: stepIndexDataForComparison(index), classification: cls } };
   }
   return opened;
@@ -269,7 +268,7 @@ export function foreignScanTransferables(outcome: ForeignScanOutcome): ArrayBuff
     ...(outcome.literalQuoteOverrides ? [outcome.literalQuoteOverrides] : []),
     ...(r ? [r.stepIds, r.groupStart, r.groupSize, r.targetStart, r.targets] : []),
   ];
-  if (IFC_MERGE_COMPARISON) {
+  if (typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__) {
     const index = (outcome as OpenedForeignScan).mergeIndex;
     if (index) arrays.push(
       ...Object.values(index.data).filter((value): value is Uint8Array | Int32Array => value instanceof Uint8Array || value instanceof Int32Array),
