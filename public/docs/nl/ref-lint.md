@@ -70,6 +70,13 @@ De knop *Bereken* is dezelfde als op *Start*.
 - **Project verplaatsen…** — opent het venster *Project verplaatsen*. Uitgeschakeld zonder projectstartdatum. Zie [Project verplaatsen](docs://howto-project-verplaatsen).
 - **Waarschuwingspaneel** — toont of verbergt het paneel *Waarschuwingen* in de rechterkolom. De knop licht op zolang je het paneel ziet. Aanzetten klapt een ingeklapte kolom uit. Wat erin staat, lees je in [Meldingen en waarschuwingen](docs://ref-meldingen).
 
+### Planning › Planningswijze
+
+- **Handmatig** — plant de geselecteerde taken handmatig: ze houden hun huidige start en einde, en relaties, constraints en de kalender verschuiven ze niet meer. Licht op als alle geselecteerde taken handmatig gepland zijn.
+- **Automatisch** — plant de geselecteerde taken weer automatisch. Licht op als alle geselecteerde taken automatisch gepland zijn.
+
+Beide zijn uitgeschakeld zonder selectie. Een samenvattingstaak en een hammock worden niet handmatig; de app meldt dat. Zie [Een taak handmatig plannen](docs://howto-handmatig-plannen).
+
 ### Planning › Relaties
 
 De groep heeft de knop *Relatie ▾* en de knop *Taak splitsen* (zelfde als op *Start*). De acties van *Relatie ▾*:
