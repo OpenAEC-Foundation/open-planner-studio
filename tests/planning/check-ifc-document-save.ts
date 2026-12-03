@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
 import { buildExportIFCInput, buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { prepareIfcWrite } from '@/services/ifc/foreign/mergeWriter';
 import { writeIFC, writeIFCWithChoices } from '@/services/ifc/ifcWriter';
+import { IFC_SCHEMAS } from '@/types/project';
 import { askPlanOnly, resetPlanOnlyAsker, setPlanOnlyAsker, type PlanOnlyReason } from '@/services/ifc/planOnlyQuestion';
 import { hasForeignContent, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
@@ -1134,6 +1135,69 @@ const leaf = (store: Store, skip: readonly string[] = []) =>
   store.getState().tasks.find(t => !t.childIds.length && !t.isMilestone && !skip.includes(t.id))!;
 const ctrlS = (store: Store) => store.getState().saveFileForDocument(store.getState().activeDocumentId);
 const pendingIn = async (id: string) => (await loadRecovery()).docs.find(d => d.id === id)?.ifcSource?.pendingSha256;
+
+await check('Openen → Opslaan als → heropenen bewaart alle werkvensters tussen vaste toewijzingen', async () => {
+  const { createAppStoreContext } = await loadStore();
+  const early = { workWindowStart: '2026-07-06', workWindowFinish: '2026-07-07', plannedWorkMinutes: 120 };
+  const late = { workWindowStart: '2026-07-08', workWindowFinish: '2026-07-09', plannedWorkMinutes: 240 };
+  const expected = [early, early, late, late];
+  const windowsOf = (store: Store) => store.getState().assignments.map(
+    ({ workWindowStart, workWindowFinish, plannedWorkMinutes }) => ({ workWindowStart, workWindowFinish, plannedWorkMinutes }),
+  );
+  for (const schema of IFC_SCHEMAS) {
+    const written = writeIFC({
+      project: { ...roundtripFixture.project, ifcSchema: schema },
+      calendar: roundtripFixture.calendar,
+      tasks: [{ ...TX, parentId: null, resourceIds: [RMember.id] }],
+      sequences: [],
+      resources: [{ ...RMember, parentId: undefined, calendarId: undefined }],
+      assignments: [{}, early, {}, late].map((work, index) => ({
+        id: 'toewijzing-' + index, resourceId: RMember.id, taskId: TX.id, unitsPerDay: (index + 1) / 4, ...work,
+      })),
+    });
+    const windowProperty = /(IFCPROPERTYSINGLEVALUE\('Windows',\$,IFCTEXT\(')(.*)('\),\$\);)/;
+    const original = windowProperty.exec(written);
+    assert(original, schema + ': de writer maakte een Windows-eigenschap');
+    const entries = Object.entries(JSON.parse(original[2]) as Record<string, unknown>);
+    assert.deepEqual(entries.map(([index]) => index.slice(index.lastIndexOf('#'))), ['#1', '#3']);
+    const aliases = JSON.stringify(Object.fromEntries(entries.flatMap(([index, work]) =>
+      [[index, work], [index.replace(/#(\d+)$/, '#0$1'), work]])));
+    const input = new TextEncoder().encode(written.replace(windowProperty, (_, prefix, _json, suffix) => prefix + aliases + suffix));
+
+    for (const flag of [false, true]) {
+      const label = schema + ', flag ' + flag;
+      const { store } = createAppStoreContext(), { store: reopened } = createAppStoreContext();
+      for (const context of [store, reopened]) context.setState(s => { s.ui.featureFlags = flag ? { ifcForeignContent: true } : {}; });
+      const browser = browserDownload(), win = window as unknown as Record<string, unknown>;
+      const source = new FakeHandle('vensters-bron-' + schema + '-' + flag + '.ifc');
+      const target = new FakeHandle('vensters-kopie-' + schema + '-' + flag + '.ifc');
+      handleFiles.set(source.name, input);
+      handleFiles.set(target.name, new Uint8Array());
+      try {
+        win.showOpenFilePicker = async () => [source];
+        win.showSaveFilePicker = async () => target;
+        await store.getState().openFile();
+        assert.equal(store.getState().project.ifcSchema, schema, label + ': de bron is via de kiezer geopend');
+        assert.equal(store.getState().fileHandle, source, label + ': de invoerhandle is gebonden');
+        await store.getState().saveFileAs();
+        assert(fileOf(target.name).byteLength > 0, label + ': Opslaan als schreef naar de gekozen handle');
+        assert.deepEqual(browser.downloads, [], label + ': de gewone planning gebruikt de kiezer');
+        win.showOpenFilePicker = async () => [target];
+        await reopened.getState().openFile();
+        assert.equal(reopened.getState().fileHandle, target, label + ': de kopie is via de kiezer heropend');
+        assert.deepEqual(reopened.getState().assignments.map(a => a.unitsPerDay), [0.25, 0.5, 0.75, 1],
+          label + ': alle vier genummerde toewijzingen staan op de oorspronkelijke rijen');
+        assert.deepEqual(windowsOf(reopened), expected, label + ': beide paren behouden datums en geplande werkminuten');
+        assert.deepEqual(windowsOf(store), expected, label + ': het geopende document bevat dezelfde werkvensters');
+      } finally {
+        browser.dispose();
+        delete win.showOpenFilePicker;
+        handleFiles.delete(source.name);
+        handleFiles.delete(target.name);
+      }
+    }
+  }
+});
 
 await check('handle Ctrl+S drie keer (taak, duur, relatie; de derde via de sluitvraag): volledig bestand, bron volgt', async () => {
   const { store, name } = await openHandle(), unregister = recoveryRounds(store), browser = browserDownload();

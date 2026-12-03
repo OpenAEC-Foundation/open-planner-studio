@@ -702,6 +702,12 @@ const hasP6BoundarySequence = (input: ImportResult) =>
     const equivalentEitherSide = splitWindowSets(write([first, second, thirdWithSecondWork]), [[[0, 0], [0, '00'], [2, 2], [2, '02']]]);
     const conflictingEquivalentWindows = splitWindowSets(write([first, second, thirdWithSecondWork]),
       [[[0, 0], [0, '00'], [2, '02'], [2, 2]]]);
+    const fourthWithSecondWork = { ...thirdWithSecondWork, id: fourthBlank.id };
+    const equivalentWindowsAcrossGaps = splitWindowSets(write([emptyFirst, secondWithEqualWork, third, fourthWithSecondWork]),
+      [[[1, 1], [1, '01'], [3, 3], [3, '03']]]);
+    const round13Expected = [{ ...emptyFirst, workWindowStart: first.workWindowStart,
+      workWindowFinish: first.workWindowFinish, plannedWorkMinutes: first.plannedWorkMinutes },
+      secondWithEqualWork, thirdWithSecondWork, fourthWithSecondWork];
     const completeAcrossSets = splitWindowSets(splitAssignmentSets(pair), [[[1, 1]], [[0, 0]]]);
     const sharedProperty = splitWindowSets(pair, [[[0, 0]], 'same-property']);
     const sparseWithCosts = write([costWithoutWindow, first, { ...costWithoutWindow, id: 'legacy-cost-second' }, second, third]);
@@ -793,6 +799,8 @@ const hasP6BoundarySequence = (input: ImportResult) =>
       ['twee gelijke vensters laten een derde genummerde toewijzing leeg', sparseEquivalentWindows, [first, secondWithEqualWork, third]],
       ['twee gelijke vensters behouden hun genummerde rijen naast een kale rij', equivalentWithBareRow, [first, secondWithEqualWork, third]],
       ['twee aliasgroepen gebruiken alleen de vrije rij vóór het volgende anker', equivalentEitherSide, [first, secondWithEqualWork, thirdWithSecondWork]],
+      ['aliasgroepen verdelen zich over meerdere gaten om beide opgeslagen werkvensters te behouden',
+        equivalentWindowsAcrossGaps, round13Expected],
       ['een bezet anker houdt een herhaald venster voor de volgende vrije rij niet tegen', repeatedWithSpareRow,
         [first, second, thirdWithWindow, fourthBlank]],
       ['twee gelijke vensters blijven beide staan als de voorloopnul voorop staat',

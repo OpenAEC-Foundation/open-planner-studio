@@ -37,9 +37,10 @@ Voor vensters gaat een unieke exacte sleutel voor op een unieke numerieke overee
 Binnen een eigenschappenset kunnen twee spellingen van een index naar hetzelfde venster verwijzen als ook de
 werkgegevens gelijk zijn. Na plaatsing van de afzonderlijke werkgegevens krijgen zulke gelijke records nog
 vrije, afzonderlijk genummerde rijen aan beide kanten van hun eerste koppeling, tot aan de volgende bezette rij.
-De bronvolgorde geeft de voorkeurskant aan. Een gelijke spelling kan naar de andere kant als daar plaats is.
-Bij botsende aanwijzingen voor verschillende werkgegevens volgt een leesfout. Een overblijvende spelling zonder
-vrije rij deelt het bestaande venster. Een kale sleutel elders verandert dit bereik niet.
+De lezer verdeelt de records over alle beschikbare vrije rijen samen en behoudt zo veel mogelijk vensters.
+Bij eenzelfde aantal krijgt de verdeling die het vaakst de voorkeurskant uit de bronvolgorde volgt voorrang.
+Kunnen dan verschillende werkgegevens op dezelfde rij terechtkomen, dan volgt een leesfout. Een overblijvende
+spelling zonder vrije rij deelt het bestaande venster. Een kale sleutel elders verandert dit bereik niet.
 Verschillende gegevens blijven afzonderlijke records. Blijven precies één rij en
 één venster voor dezelfde resource over, dan krijgt die rij het venster als het in de volgorde van de al gekoppelde
 indices past. Bij meerdere overgebleven rijen worden alleen rijen zonder genummerde toewijzing aangevuld, in

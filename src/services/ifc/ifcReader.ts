@@ -27,6 +27,7 @@ import { generateId } from '@/utils/id';
 import { formatInstant, localTodayIso } from '@/utils/dateUtils';
 import { ifcGuid, ifcGuid128, ifcObjectSeed } from './ifcWriter';
 import { IfcAssignmentWindowsError, IfcParseError } from './ifcErrors';
+import { assignWindowGaps } from './assignmentWindowGaps';
 import { decodeStepText } from './stepText';
 import { IFC_BUILDING_MODEL_TYPES } from './ifcBuildingModelTypes';
 import { indexOfStepDataSection, startsWithStepHeader, STEP_HEADER } from './stepDataSection';
@@ -3050,7 +3051,7 @@ function placeEquivalentAssignmentWindows(
         (sourceOrder.get(record)! < index ? copies.before : copies.after).push(record);
       }
       gap.right = copies;
-      if (gap.rows.length) gaps.push(gap);
+      gaps.push(gap);
       gap = { rows: [], left: copies };
       continue;
     }
@@ -3058,21 +3059,29 @@ function placeEquivalentAssignmentWindows(
     const slot = slots[i];
     if (meta && 'index' in meta && slot !== undefined && slotCounts.get(canonicalAssignmentIndex(slot)) === 1) gap.rows.push(i);
   }
-  if (gap.rows.length) gaps.push(gap);
+  gaps.push(gap);
 
+  const workOf = (copies: Copies | undefined) => (copies?.before[0] ?? copies?.after[0])?.[1];
+  const placements = assignWindowGaps(gaps.map(({ rows, left, right }) => {
+    const leftWork = workOf(left), rightWork = workOf(right);
+    return {
+      rowCount: rows.length, leftBefore: left?.before.length ?? 0, leftAfter: left?.after.length ?? 0,
+      rightBefore: right?.before.length ?? 0, rightAfter: right?.after.length ?? 0,
+      differentWork: !!leftWork && !!rightWork && JSON.stringify(leftWork) !== JSON.stringify(rightWork),
+    };
+  }));
+  if (!placements) fail();
+
+  const offsets = gaps.map(() => 0);
   for (const preferred of [true, false]) {
-    for (const { rows: freeRows, left, right } of gaps) {
+    for (const [i, { rows: freeRows, left, right }] of gaps.entries()) {
+      const [leftPreferred, rightPreferred, leftFallback, rightFallback] = placements[i];
+      const leftCount = preferred ? leftPreferred : leftFallback;
+      const rightCount = preferred ? rightPreferred : rightFallback;
       const leftCopies = preferred ? left?.after : left?.before;
       const rightCopies = preferred ? right?.before : right?.after;
-      const available = freeRows.filter(row => matches[row] === undefined);
-      if (available.length && leftCopies?.length && rightCopies?.length
-        && leftCopies.length + rightCopies.length > available.length
-        && JSON.stringify(leftCopies[0][1]) !== JSON.stringify(rightCopies[0][1])) fail();
-      for (const row of available) {
-        const record = leftCopies?.pop() ?? rightCopies?.pop();
-        if (!record) break;
-        matches[row] = record;
-      }
+      for (let n = 0; n < leftCount; n++) matches[freeRows[offsets[i]++]] = leftCopies?.pop();
+      for (let n = 0; n < rightCount; n++) matches[freeRows[offsets[i]++]] = rightCopies?.pop();
     }
   }
 }
