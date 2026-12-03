@@ -281,6 +281,7 @@ function buildProgressCurve(ctx: SolvedReportContext, o: TableReportOptions, t: 
   else {
     if (!r.hasBaseline) notes.push(t(`${p}.noBaselineNote`));
     if (!r.hasProgress) notes.push(t(`${p}.noProgressNote`));
+    if (r.hasCredits && r.lateCurve) notes.push(t(`${p}.creditBandNote`));
   }
 
   const behind = r.actualPct + 0.05 < r.plannedPct;
@@ -335,7 +336,7 @@ function buildProgressCurve(ctx: SolvedReportContext, o: TableReportOptions, t: 
       from: r.axis.from,
       to: r.axis.to,
       series,
-      band: r.lateCurve ? { key: 'band', label: t(`${p}.band`), color: CURVE_COLORS.band, upper: r.earlyCurve, lower: r.lateCurve } : undefined,
+      band: r.lateCurve ? { key: 'band', label: t(r.hasCredits ? `${p}.bandCredits` : `${p}.band`), color: CURVE_COLORS.band, upper: r.earlyCurve, lower: r.lateCurve } : undefined,
       marker: { day: r.statusDate, label: t('tableReports.statusDate'), color: CURVE_COLORS.marker },
       xTicks: r.ticks.map(tk => ({ day: tk.day, label: tk.kind === 'month' ? monthLabel(tk.day) : dd.date(tk.day) })),
       yTicks: curvePercentTicks([r.plannedCurve, r.earlyCurve, r.lateCurve, r.actualCurve]).map(v => ({ pct: v, label: `${dd.num(v)}%` })),

@@ -872,8 +872,10 @@ en noem het in je rapport of PR-tekst.
     (`workPlacement.ts`) plaatst een taak met werkelijk einde (`isPinnedComplete`) over haar werkelijke spanne zonder
     `splitGaps` (`keepsGaps`); histogram, uren en kosten in de resourcetabel boeken haar werk dan ook op de dagen van de
     pauze. De voortgangscurve naar kosten (#1295) plaatst zo'n taak voor haar kostenvorm wel met haar onderbrekingen
-    (`shapePlacement` in `taskCost.ts`, ADR 0561). Gezien in de code, niet nagespeeld in het histogram. Voorstel: de
-    onderbrekingen ook in de belasting houden zolang ze binnen de werkelijke spanne passen. — S
+    (`shapePlacement` in `taskCost.ts`, ADR 0561). Nagespeeld in `check-progress-curve-cost.ts` (blok *invariant*):
+    een urentaak van 16 u met een pauze van een dag boekt na gereedmelden en F5 24 u, en haar kosten stijgen van 160
+    naar 240; het geplande aandeel van de kosten blijft gelijk. Voorstel: de onderbrekingen ook in de belasting houden
+    zolang ze binnen de werkelijke spanne passen. — B
 
 ## Tabel, invoer en bediening
 

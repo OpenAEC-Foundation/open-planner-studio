@@ -1,28 +1,9 @@
 import type { TaskSplitGap, TimephasedContourPeriod } from '@/types/task';
 import { splitDayPattern } from '@/engine/scheduler/splitWalk';
 import {
-  CONTOUR_SHAPE_VALUES, periodsFromSlotWork, periodsToWorkDaySlots, slotWeightsFromValues,
+  CONTOUR_SHAPE_VALUES, periodsFromSlotWork, slotWeightsFromValues,
   type ContourShape,
 } from './contourEngine';
-
-interface ContourDaySlots {
-  actual: number[];
-  remaining: number[];
-}
-
-export function contourDaySlots(
-  periods: readonly TimephasedContourPeriod[],
-  gaps: readonly TaskSplitGap[] | undefined,
-  slotMinutes: number,
-  minSlots = 0,
-): ContourDaySlots {
-  const actual = periodsToWorkDaySlots(periods.filter((p) => p.kind === 'actual'), gaps, slotMinutes, 0);
-  const remaining = periodsToWorkDaySlots(periods.filter((p) => p.kind !== 'actual'), gaps, slotMinutes, 0);
-  const n = Math.max(actual.length, remaining.length, Math.max(0, Math.ceil(minSlots)));
-  while (actual.length < n) actual.push(0);
-  while (remaining.length < n) remaining.push(0);
-  return { actual, remaining };
-}
 
 export function workDaySlotsToPeriods(
   slotWork: readonly number[],
@@ -46,17 +27,6 @@ export function workDaySlotsToPeriods(
     out.push({ afterMinutes: axisSlot * mpd, minutes: mpd, workMinutes: Math.max(0, slotWork[pos]), kind });
   }
   return out;
-}
-
-export function buildEditedContourPeriods(
-  existing: readonly TimephasedContourPeriod[] | undefined,
-  remainingSlotWork: readonly number[],
-  gaps: readonly TaskSplitGap[] | undefined,
-  slotMinutes: number,
-): TimephasedContourPeriod[] {
-  const actual = (existing ?? []).filter((p) => p.kind === 'actual');
-  const cleaned = remainingSlotWork.map((w) => (Number.isFinite(w) && w > 0 ? w : 0));
-  return [...actual, ...workDaySlotsToPeriods(cleaned, gaps, slotMinutes, 'remaining')];
 }
 
 export function shapeSlotWork(shape: ContourShape, totalWorkMinutes: number, slotCount: number): number[] {

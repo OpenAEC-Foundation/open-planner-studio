@@ -37,6 +37,21 @@ gelijkmatig over het werk van de taak.
   kosten na elke fractie van het werk. Eerder kwam de vorm uit de belasting per dag; een dag die werk uit twee stukken
   van een contour of curve bevat (bijvoorbeeld na een onderbreking midden op een dag) werd dan gemiddeld, en een
   onderbreking die na de baseline werd toegevoegd verschoof zo de geplande lijn van een voor- of achterbelaste taak.
+- **Een sprong in de vorm telt op het moment zelf** (`costShareAt`). Staan er meer punten op dezelfde fractie, dan geldt
+  het laatste: het aandeel ná de sprong. Op fractie 1 is dat altijd het hele bedrag, ook als werk voorbij het einde van
+  de as als sprong op het einde landt; eerder gaf de opzoeking het eerste punt en bleef een gereedgemelde taak onder
+  haar kosten.
+- **Een onderbreking verandert de werkverdeling niet** (reviewronde 4). De splitsbewerker (`applyTaskSplits`) haalde de
+  contour door hele dagslots (`splitDayPattern` rondt een pauze af op hele dagen) en zette haar daarna per dagslot terug;
+  een pauze midden op een dag verschoof zo werk tussen dagen en zette de contour naast de echte pauze. De curve las dat
+  als een andere verdeling: een taak met 12 en 4 uur stond na een pauze van vier uur op maandag 14:00 op 120 in plaats
+  van 90. Nu verhuist `rebaseContourOnGaps` (`contourEngine.ts`) elke periode exact over de werkas: oude onderbrekingen
+  eruit, nieuwe erin, op de minuut. Stukken met een andere inzet blijven aparte periodes, aaneensluitende stukken met
+  dezelfde inzet worden één. Dezelfde werkas (`contourWorkSegments`) is wat `taskCost.ts` leest. De invarianten (een
+  ongewijzigde baseline houdt op elk moment hetzelfde geplande bedrag, ook na een onderbreking of gereedmelden; een
+  gereedgemelde taak verdient precies haar kosten) staan als lus over contouren en onderbrekingen in
+  `check-progress-curve-cost.ts`. Gereedmelden laat het bedrag zelf nog stijgen door knownbug 2902; het geplande
+  aandeel blijft gelijk.
 - Een baseline bewaart geen kosten; de geplande lijn legt de huidige kosten op de baselinedatums.
 - Een baseline bewaart ook geen onderbrekingen of werkverdeling, alleen start, einde en duur. Op het baselinevenster leest
   de curve daarom `work` op de verstreken fractie van de werktijd van dat venster op de kalender van de taak: het werk
@@ -64,9 +79,17 @@ gelijkmatig over het werk van de taak.
   een positief en een negatief deel (`TaskCost.parts`), elk met een eigen vorm (`work`, `span`, `placed`) op zijn eigen
   grootte. Een vorm op een getekende som is niet bepaald als die som nul is; een deel met één teken loopt altijd van 0
   naar 1. De curve weegt elk deel met zijn getekende bedrag, dus een taak weegt met haar netto kosten, ook als die nul
-  of negatief zijn. Een curve kan daardoor boven 100 % komen of dalen; de y-as (`curvePercentTicks`) loopt dan in
-  stappen van 25 % mee, en de grafiek (`layoutCurveChart`) kapt niet meer af op 0 en 100 %.
-- Is het projecttotaal nul of minder, dan heeft de procentas geen 100 %. Het rapport tekent dan geen curve en geeft een
-  eigen melding met dat totaal (`costNotPositiveTotal`), zoals bij een project zonder kosten. Een netto totaal binnen
-  1e-9 van de bruto som telt als nul, zodat afronding van +80 en −80 geen deling door bijna nul geeft.
+  of negatief zijn. Een curve kan daardoor boven 100 % komen of dalen; de y-as (`curvePercentTicks`) loopt dan mee, en
+  de grafiek (`layoutCurveChart`) kapt niet af op 0 en 100 %. De as heeft hoogstens twaalf strepen: de stap is de
+  kleinste van 25, 50, 100, 250, 500, 1000, … % waarmee dat lukt. Een gewone curve houdt 0 tot 100 % in stappen van 25.
+  Met een vaste stap van 25 gaf een curve tot 10.000.000 % 400.001 strepen en liep de grafiek vast.
+- Is het projecttotaal kleiner dan 1 % van de bruto som (de som van de bedragen zonder teken), dan heeft de procentas
+  geen bruikbare 100 %: de curve komt dan tot honderd keer boven haar eigen eind. Het rapport tekent dan geen curve en
+  geeft een eigen melding met dat totaal (`costNotPositiveTotal`), zoals bij een project zonder kosten; zo ook bij een
+  totaal van nul of minder.
+- **Met creditbedragen is de doelband twee kostenscenario's.** De band loopt van de curve met elke taak op haar vroegste
+  data tot die met elke taak op haar laatste data. Zonder negatieve bedragen ligt elke haalbare planning daartussen;
+  met een creditbedrag niet meer: een creditering die vroeg valt terwijl het werk laat valt, geeft een curve onder de
+  band zonder dat iets te laat is. Het resultaat zegt dan `hasCredits`; de legenda noemt de band twee kostenscenario's
+  en een melding zegt dat *Werkelijk* onder de band dan niet per se vertraging betekent.
 - Met *Werkdagen* blijft de berekening byte-gelijk aan die van vóór deze keuze.

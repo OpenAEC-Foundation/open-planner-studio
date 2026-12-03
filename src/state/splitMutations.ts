@@ -5,7 +5,7 @@ import {
   adoptLevelingGaps, canSplitTask, fromSplitPieces, splitScheduleFinish,
   type SplitPiece, type SplitRefusal,
 } from '@/engine/scheduler/splitEdit';
-import { buildEditedContourPeriods, contourDaySlots } from '@/engine/contour/contourEdit';
+import { rebaseContourOnGaps } from '@/engine/contour/contourEngine';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { calendarForEngine } from '@/utils/effectiveWorkTime';
@@ -45,24 +45,22 @@ export function applyTaskSplits(
   const { gaps, totalWorkMinutes } = pieces === null
     ? { gaps: [] as TaskSplitGap[], totalWorkMinutes: oldWorkMinutes }
     : fromSplitPieces(adoptLevelingGaps(pieces), task.splitGaps);
+  const rebaseContours = (from: TaskSplitGap[] | undefined, to: TaskSplitGap[] | undefined) => {
+    if (!task.timephasedContours || task.timephasedContours.length === 0) return;
+    task.timephasedContours = task.timephasedContours.map(contour => ({
+      ...contour,
+      periods: rebaseContourOnGaps(contour.periods, from, to),
+    }));
+  };
+  rebaseContours(task.splitGaps, undefined);
   if (Math.abs(totalWorkMinutes - oldWorkMinutes) > 1e-6) {
     task.time.scheduleDuration = totalWorkMinutes / slotMinutes;
     if (taskDurationUnit(task) === 'hours') task.time.durationMinutes = totalWorkMinutes;
     rescaleTaskContours(task, oldWorkMinutes, hoursPerDay, contourKeepsWork(task, s.project.defaultWorkRule), { keepGaps: true });
     recomputedWork = settleDurationEdit(task, triangle).recomputedWork;
   }
-
-  const oldSlots = (task.timephasedContours ?? [])
-    .map(contour => contourDaySlots(contour.periods, task.splitGaps, slotMinutes).remaining);
   task.splitGaps = gaps.length > 0 ? gaps : undefined;
-  if (task.timephasedContours && task.timephasedContours.length > 0) {
-    task.timephasedContours = task.timephasedContours.map((contour, index) => ({
-      ...contour,
-      periods: buildEditedContourPeriods(
-        contour.periods, oldSlots[index] ?? [], task.splitGaps, slotMinutes,
-      ),
-    }));
-  }
+  rebaseContours(undefined, task.splitGaps);
 
   const lostTimephasedGuidance = invalidateForTimeBaseChange(task);
 

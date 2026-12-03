@@ -483,4 +483,167 @@ const tableTotal = () => {
   eq('geen kosten: geen totaal in de melding', computeProgressCurve(none, costOptions(none)).costNotPositiveTotal, undefined);
 }
 
+const instants = [
+  '2026-09-07T09:30', '2026-09-07T12:00', '2026-09-07T13:00', '2026-09-07T14:00', '2026-09-07T16:00',
+  '2026-09-08T08:30', '2026-09-08T11:00', '2026-09-08T15:00', '2026-09-08T16:00', '2026-09-09T10:00', '2026-09-09T16:00',
+];
+const plannedAt = (at: string) => {
+  const ctx = { ...ctxOf(), statusDate: at };
+  return computeProgressCurve(ctx, costOptions(ctx)).cost?.planned;
+};
+const plannedShareAt = (at: string) => {
+  const ctx = { ...ctxOf(), statusDate: at };
+  const cost = computeProgressCurve(ctx, costOptions(ctx)).cost;
+  return cost ? cost.planned / cost.total : undefined;
+};
+const contoured = (slots: number[]) => (T: string, R: string) => {
+  S().assignResource(T, R, 1);
+  S().setAssignmentContour(S().assignments.find(a => a.taskId === T)!.id, workDaySlotsToPeriods(slots, undefined, mpd));
+};
+const shapes: { label: string; minutes: number; assign: (T: string, R: string) => void }[] = [
+  { label: 'gelijk', minutes: 960, assign: (T, R) => { S().assignResource(T, R, 1); } },
+  { label: '12/4', minutes: 960, assign: contoured([720, 240]) },
+  { label: '10/6', minutes: 960, assign: contoured([600, 360]) },
+  { label: '4/12', minutes: 960, assign: contoured([240, 720]) },
+  { label: 'voorbelast', minutes: 960, assign: (T, R) => { S().assignResource(T, R, 1, 'FRONT_LOADED'); } },
+  { label: 'achterbelast', minutes: 960, assign: (T, R) => { S().assignResource(T, R, 1, 'BACK_LOADED'); } },
+  { label: '4/12/8', minutes: 1440, assign: contoured([240, 720, 480]) },
+];
+const splitsFor = (total: number): { label: string; pieces: SplitPiece[] }[] => [
+  { label: 'pauze midden op de dag', pieces: [work(300), gap(240), work(total - 300)] },
+  { label: 'hele dag op de daggrens', pieces: [work(480), gap(480), work(total - 480)] },
+  { label: 'halve dag op de daggrens', pieces: [work(480), gap(240), work(total - 480)] },
+  { label: 'twee pauzes', pieces: [work(240), gap(240), work(120), gap(240), work(total - 360)] },
+  { label: 'pauze vlak voor het einde', pieces: [work(total - 60), gap(240), work(60)] },
+  { label: 'kort uur', pieces: [work(120), gap(60), work(total - 120)] },
+];
+const endsAt100 = (c: readonly CurvePoint[] | undefined) => c?.[c.length - 1]?.pct;
+
+for (const shape of shapes) {
+  for (const split of splitsFor(shape.minutes)) {
+    const label = `invariant ${shape.label}, ${split.label}`;
+    freshProject(label);
+    setWorkWeek();
+    const T = hourTask('T', shape.minutes);
+    shape.assign(T, rate('Timmerman', 10));
+    S().runCPM();
+    S().saveBaseline('B0');
+    S().setActiveBaseline(S().baselines[0].id);
+    near(`${label}: totaal = uren × tarief`, computeTaskCosts(ctxOf(), ctxOf().solveOptions.schedulingOptions).total, shape.minutes / 60 * 10);
+    const before = instants.map(plannedAt);
+    const beforeShare = instants.map(plannedShareAt);
+    if (shape.label === '12/4') {
+      near(`${label}: basisplanning maandag 14:00 = 6 u × 1,5 × 10`, before[3], 90);
+    }
+    S().setTaskSplits(T, split.pieces);
+    S().runCPM();
+    const after = instants.map(plannedAt);
+    instants.forEach((at, i) => near(`I1 ${label}: gepland op ${at} blijft gelijk na de onderbreking`, after[i], before[i] ?? NaN));
+    const finishAt = S().tasks.find(t => t.id === T)!.time.earlyFinish;
+    S().setStatusDate('2026-09-14');
+    S().setActualStart(T, '2026-09-07T08:00');
+    S().setActualFinish(T, finishAt);
+    S().runCPM();
+    const done = instants.map(plannedShareAt);
+    instants.forEach((at, i) => near(`I1 ${label}: gepland aandeel op ${at} blijft gelijk na gereedmelden`, done[i], beforeShare[i] ?? NaN, 1e-6));
+    const ctx = ctxOf();
+    const r = computeProgressCurve(ctx, costOptions(ctx));
+    near(`I2 ${label}: gereed verdient precies het totaal`, r.cost?.actual, r.cost?.total ?? NaN, 1e-6);
+    near(`I2 ${label}: werkelijk eindigt op 100 %`, endsAt100(r.actualCurve), 100);
+    near(`I2 ${label}: gepland eindigt op 100 %`, endsAt100(r.plannedCurve), 100);
+    near(`I2 ${label}: huidig eindigt op 100 %`, endsAt100(r.earlyCurve), 100);
+    for (const part of computeTaskCosts(ctx, ctx.solveOptions.schedulingOptions).byTask.get(T)?.parts ?? []) {
+      for (const key of ['work', 'span', 'placed'] as const) near(`I2 ${label}: vorm ${key} bereikt 1 bij fractie 1`, costShareAt(part[key], 1), 1, 1e-12);
+    }
+  }
+}
+
+{
+  near('I2 sprong op het eindpunt telt mee', costShareAt({ time: [0, 0.5, 1, 1], cost: [0, 0.25, 0.6, 1] }, 1), 1, 1e-12);
+  near('I2 meer punten op het eindpunt: het laatste telt', costShareAt({ time: [0, 1, 1, 1], cost: [0, 0.2, 0.7, 1] }, 1), 1, 1e-12);
+  near('I2 zonder sprong blijft interpoleren', costShareAt({ time: [0, 0.5, 1, 1], cost: [0, 0.25, 0.6, 1] }, 0.5), 0.25, 1e-12);
+
+  freshProject('Contour voorbij de as');
+  setWorkWeek();
+  const T = hourTask('T', 960);
+  const R = rate('Timmerman', 10);
+  S().assignResource(T, R, 1);
+  S().setAssignmentContour(S().assignments.find(a => a.taskId === T)!.id, [
+    { afterMinutes: 0, minutes: 480, workMinutes: 600, kind: 'remaining' },
+    { afterMinutes: 960, minutes: 480, workMinutes: 360, kind: 'remaining' },
+  ]);
+  S().runCPM();
+  S().saveBaseline('B0');
+  S().setActiveBaseline(S().baselines[0].id);
+  S().setStatusDate('2026-09-14');
+  S().setActualStart(T, '2026-09-07T08:00');
+  S().setActualFinish(T, S().tasks.find(t => t.id === T)!.time.earlyFinish);
+  S().runCPM();
+  const ctx = ctxOf();
+  const r = computeProgressCurve(ctx, costOptions(ctx));
+  near('I2 eindsprong: gereed verdient het totaal', r.cost?.actual, r.cost?.total ?? NaN);
+  near('I2 eindsprong: werkelijk eindigt op 100 %', endsAt100(r.actualCurve), 100);
+  near('I2 eindsprong: gepland eindigt op 100 %', endsAt100(r.plannedCurve), 100);
+}
+
+const ticksOrNone = (curves: Parameters<typeof curvePercentTicks>[0]): number[] => {
+  try {
+    return curvePercentTicks(curves);
+  } catch {
+    return [];
+  }
+};
+
+{
+  const his = [100, 101, 150, 175, 300, 1000, 12345, 400_000, 1e7, 4.0001e7, 1e12];
+  const los = [0, -0.5, -10, -500, -1e7];
+  for (const hi of his) for (const lo of los) {
+    const ticks = ticksOrNone([[{ day: '2026-09-07', pct: lo }, { day: '2026-09-08', pct: hi }]]);
+    ok(`I3 as ${lo}…${hi}: de as is te maken`, ticks.length > 0);
+    const step = ticks[1] - ticks[0];
+    ok(`I3 as ${lo}…${hi}: hoogstens 12 strepen`, ticks.length >= 2 && ticks.length <= 12, String(ticks.length));
+    ok(`I3 as ${lo}…${hi}: dekt de waarden`, ticks[0] <= lo && ticks[ticks.length - 1] >= hi, `${ticks[0]}…${ticks[ticks.length - 1]}`);
+    ok(`I3 as ${lo}…${hi}: eindige, gelijke stappen`, ticks.every((v, i) => Number.isFinite(v) && (i === 0 || Math.abs(v - ticks[i - 1] - step) <= step * 1e-9)));
+    ok(`I3 as ${lo}…${hi}: 0 % staat op de as`, ticks.includes(0));
+  }
+  eq('I3 gewone as blijft 0 tot 100 in stappen van 25', curvePercentTicks([[{ day: '2026-09-07', pct: 100 }]]), [0, 25, 50, 75, 100]);
+  eq('I3 lege curve: gewone as', curvePercentTicks([[]]), [0, 25, 50, 75, 100]);
+  eq('I3 niet-eindige punten tellen niet', curvePercentTicks([[{ day: '2026-09-07', pct: Number.NaN }, { day: '2026-09-08', pct: Infinity }]]), [0, 25, 50, 75, 100]);
+
+  freshProject('Tarieven die elkaar bijna opheffen');
+  const T = task('T', 1);
+  S().assignResource(T, rate('Plus', 1250), 1);
+  S().assignResource(T, rate('Min', -1249.9875), 1);
+  S().runCPM();
+  const ctx = ctxOf();
+  const r = computeProgressCurve(ctx, costOptions(ctx));
+  near('bijna nul: netto 0,1', r.costNotPositiveTotal, 0.1, 1e-6);
+  eq('bijna nul: melding en geen curve', [r.costMissing, r.cost, r.axis], [true, undefined, undefined]);
+
+  freshProject('Tarieven die elkaar grotendeels opheffen');
+  const P = task('P werk', 1);
+  const N = task('N creditering', 1);
+  S().addSequence({ predecessorId: P, successorId: N, type: 'FINISH_START', lagDays: 0 });
+  S().assignResource(P, rate('Plus', 100), 1);
+  S().assignResource(N, rate('Min', -97.5), 1);
+  S().runCPM();
+  const big = ctxOf();
+  const g = computeProgressCurve(big, costOptions(big));
+  near('grotendeels: netto 20 is een eigen 100 %', g.cost?.total, 20);
+  const top = Math.max(...g.earlyCurve.map(p => p.pct));
+  ok('grotendeels: curve komt ver boven 100 %', top > 3000, String(top));
+  const ticks = ticksOrNone([g.plannedCurve, g.earlyCurve, g.lateCurve, g.actualCurve]);
+  ok('grotendeels: hoogstens 12 strepen', ticks.length > 0 && ticks.length <= 12, String(ticks.length));
+  if (ticks.length > 0 && ticks.length <= 12) {
+    const layout = layoutCurveChart({
+      from: g.axis!.from, to: g.axis!.to, xTicks: [], ariaLabel: '',
+      series: [{ key: 'early', label: '', color: '#000', points: g.earlyCurve }],
+      yTicks: ticks.map(pct => ({ pct, label: String(pct) })),
+    });
+    ok('grotendeels: grafiek ligt binnen de as', layout.lines[0].pts.every(([, y]) => y >= layout.yTicks[ticks.length - 1].y - 1e-6 && y <= layout.yTicks[0].y + 1e-6));
+  }
+  eq('grotendeels: creditbedragen tellen mee', g.hasCredits, true);
+  eq('zonder creditbedrag: geen creditvlag', computeProgressCurve({ ...big, assignments: big.assignments.filter(a => a.taskId === P) }, costOptions(big)).hasCredits, false);
+}
+
 finish('voortgangscurve naar kosten');

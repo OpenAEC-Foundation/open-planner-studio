@@ -61,6 +61,7 @@ export interface ProgressCurveResult {
   hasProgress: boolean;
   hasLateDates: boolean;
   weightedTasks: number;
+  hasCredits: boolean;
   axis?: { from: string; to: string };
   plannedCurve?: CurvePoint[];
   earlyCurve: CurvePoint[];
@@ -179,19 +180,31 @@ function win(start: string | undefined, finish: string | undefined, timing: Wind
     : { start: s, finish: f, startAt: start, finishAt: finish, timing };
 }
 
-const NET_ZERO_TOLERANCE = 1e-9;
+const MIN_NET_SHARE_OF_GROSS = 0.01;
+const NET_ROUNDING = 1e-9;
 
-const PERCENT_TICK_STEP = 25;
+const MAX_PERCENT_TICKS = 12;
+const PERCENT_TICK_MANTISSAS = [2.5, 5, 10];
+
+function percentTickStep(rank: number): number {
+  return PERCENT_TICK_MANTISSAS[rank % 3] * 10 ** (1 + Math.floor(rank / 3));
+}
 
 export function curvePercentTicks(curves: readonly (readonly CurvePoint[] | undefined)[]): number[] {
   let lo = 0;
   let hi = 100;
   for (const c of curves) for (const p of c ?? []) {
+    if (!Number.isFinite(p.pct)) continue;
     lo = Math.min(lo, p.pct);
     hi = Math.max(hi, p.pct);
   }
+  let rank = 0;
+  let step = percentTickStep(rank);
+  while ((Math.ceil(hi / step) - Math.floor(lo / step)) + 1 > MAX_PERCENT_TICKS) step = percentTickStep(++rank);
+  const first = Math.floor(lo / step);
+  const last = Math.ceil(hi / step);
   const ticks: number[] = [];
-  for (let v = Math.floor(lo / PERCENT_TICK_STEP) * PERCENT_TICK_STEP; v <= Math.ceil(hi / PERCENT_TICK_STEP) * PERCENT_TICK_STEP; v += PERCENT_TICK_STEP) ticks.push(v);
+  for (let k = first; k <= last; k++) ticks.push(k * step);
   return ticks;
 }
 
@@ -259,8 +272,8 @@ export function computeProgressCurve(ctx: ReportContext, options: ProgressCurveO
     }
   }
   const grossWeight = items.reduce((sum, it) => sum + Math.abs(it.weight), 0);
-  const costNotPositiveTotal = costs && items.length > 0 && !(totalWeight > grossWeight * NET_ZERO_TOLERANCE)
-    ? (Math.abs(totalWeight) > grossWeight * NET_ZERO_TOLERANCE ? totalWeight : 0)
+  const costNotPositiveTotal = costs && items.length > 0 && !(totalWeight >= grossWeight * MIN_NET_SHARE_OF_GROSS)
+    ? (Math.abs(totalWeight) > grossWeight * NET_ROUNDING ? totalWeight : 0)
     : undefined;
   if (costNotPositiveTotal !== undefined) {
     items.length = 0;
@@ -410,6 +423,7 @@ export function computeProgressCurve(ctx: ReportContext, options: ProgressCurveO
     hasProgress,
     hasLateDates,
     weightedTasks: new Set(items.map(it => it.task.id)).size,
+    hasCredits: items.some(it => it.weight < 0),
     axis,
     plannedCurve,
     earlyCurve,
