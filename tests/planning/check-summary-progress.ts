@@ -34,6 +34,10 @@ async function main(): Promise<void> {
   const byName = (name: string): Task => S().tasks.find(t => t.name === name)!;
   const progressOf = (id: string) => ({ completion: task(id).time.completion, status: task(id).status });
 
+  function markImportedManual(id: string): void {
+    useAppStore.setState(state => { state.tasks.find(t => t.id === id)!.manuallyScheduled = true; });
+  }
+
   function setTime(id: string, patch: Partial<Task['time']>): void {
     S().updateTask(id, { time: { ...task(id).time, ...patch } });
   }
@@ -108,7 +112,8 @@ async function main(): Promise<void> {
   {
     const ids = reset();
     S().setTaskProgress(ids.K1, 1);
-    S().updateTask(ids.P, { manuallyScheduled: true, status: 'STARTED' });
+    markImportedManual(ids.P);
+    S().updateTask(ids.P, { status: 'STARTED' });
     setTime(ids.P, { completion: 0.62 });
     S().runCPM();
     eq('Handmatige fase: opgeslagen voortgang blijft staan', progressOf(ids.P), { completion: 0.62, status: 'STARTED' });

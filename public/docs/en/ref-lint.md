@@ -70,6 +70,13 @@ The *Calculate* button is the same as on *Home*.
 - **Move project…** — opens the *Move project* window. Disabled without a project start date. See [Moving a project](docs://howto-project-verplaatsen).
 - **Warnings panel** — shows or hides the *Warnings* panel in the right-hand column. The button lights up while you can see the panel. Turning it on expands a collapsed column. What is in it is described in [Notifications and warnings](docs://ref-meldingen).
 
+### Planning › Scheduling mode
+
+- **Manual** — manually schedules the selected tasks: they keep their current start and finish, and relationships, constraints and the calendar no longer move them. Lights up when all selected tasks are manually scheduled.
+- **Auto** — schedules the selected tasks automatically again. Lights up when all selected tasks are automatically scheduled.
+
+Both are disabled without a selection. A summary task and a hammock do not become manual; the app reports this. See [Manually scheduling a task](docs://howto-handmatig-plannen).
+
 ### Planning › Relations
 
 The group has the *Link ▾* button and the *Split task* button (same as on *Home*). The actions of *Link ▾*:
