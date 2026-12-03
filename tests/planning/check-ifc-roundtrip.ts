@@ -684,6 +684,10 @@ const hasP6BoundarySequence = (input: ImportResult) =>
     );
     const sourceOrderedUnnumberedRows = boundedWithoutSettings([[0, 0], [0, '00'], [3, '03'], [3, 3]]);
     const ambiguousUnnumberedRows = boundedWithoutSettings([[0, 0], [0, '00'], [3, 3]]);
+    const paddedLeftBoundary = boundedWithoutSettings([[0, '00'], [0, '000'], [3, '03'], [3, 3]]);
+    const paddedRightBoundary = boundedWithoutSettings([[0, 0], [0, '00'], [0, '000'], [3, '03']]);
+    const bothBoundariesPadded = boundedWithoutSettings([[0, '00'], [0, '000'], [0, '0000'], [3, '03']]);
+    const ambiguousPaddedBoundary = boundedWithoutSettings([[0, '00'], [0, '000'], [3, '03']]);
     const ambiguousAliasOrder = splitWindowSets(threeWindows, [[[0, '00'], [1, '000'], [0, 0]], [[2, 0]]]);
     const ambiguousAliasOrderReversed = splitWindowSets(threeWindows, [[[0, 0], [1, '000'], [0, '00']], [[2, 0]]]);
     assert(equivalentWithBareRow !== sparseEquivalentWindows, 'de derde toewijzing heeft een kale sleutel');
@@ -749,6 +753,7 @@ const hasP6BoundarySequence = (input: ImportResult) =>
       ['exacte voorloopnul sluit een tweede afwijkend venster voor één rij uit', bothSpellings.replace(firstKey, '$1#00$2')],
       ['oude en nieuwe indices passen beide, maar leiden tot verschillende rijen', ambiguousOverlap],
       ['één extra venster past op twee rijen zonder instellingen', ambiguousUnnumberedRows],
+      ['een numeriek anker met voorloopnul maakt één extra venster voor twee vrije rijen niet eenduidig', ambiguousPaddedBoundary],
       ['twee resources houden dezelfde compacte positie bezet', contradictoryCompaction],
       ['genummerde metadata past niet naast een vaste toewijzing', contradictoryMeta],
       ['genummerde toewijzingen waarvan geen enkel venster past', explicitWithoutMatchingWindow],
@@ -806,9 +811,15 @@ const hasP6BoundarySequence = (input: ImportResult) =>
       ['twee gelijke spellingen vullen samen de enige rij zonder instellingen', aliasesWithoutThirdSetting, [first, second, thirdWithSecondWork]],
       ['een numeriek anker met voorloopnul behoudt de enige rij zonder instellingen',
         paddedAliasesWithoutThirdSetting, [first, second, thirdWithSecondWork]],
-      ['twee ongenummerde rijen volgen de vensters tussen hun vaste koppelingen', sourceOrderedUnnumberedRows,
-        [first, withoutMeta(secondWithEqualWork), { ...third, workWindowStart: fourRows.workWindowStart,
-          workWindowFinish: fourRows.workWindowFinish, plannedWorkMinutes: fourRows.plannedWorkMinutes }, fourRows]],
+      ...([
+        ['twee ongenummerde rijen volgen de vensters tussen hun vaste koppelingen', sourceOrderedUnnumberedRows, fourRows],
+        ['de eerste vaste koppeling heeft een numeriek vensteranker met voorloopnul', paddedLeftBoundary, fourRows],
+        ['de laatste vaste koppeling heeft een numeriek vensteranker met voorloopnul', paddedRightBoundary, first],
+        ['beide vaste koppelingen hebben een numeriek vensteranker met voorloopnul', bothBoundariesPadded, first],
+      ] as const).map(([label, input, thirdWindow]) => [label, input,
+        [first, withoutMeta(secondWithEqualWork), { ...third, workWindowStart: thirdWindow.workWindowStart,
+          workWindowFinish: thirdWindow.workWindowFinish, plannedWorkMinutes: thirdWindow.plannedWorkMinutes }, fourRows],
+      ] as const),
       ['twee aliasgroepen gebruiken alleen de vrije rij vóór het volgende anker', equivalentEitherSide, [first, secondWithEqualWork, thirdWithSecondWork]],
       ['aliasgroepen verdelen zich over meerdere gaten om beide opgeslagen werkvensters te behouden',
         equivalentWindowsAcrossGaps, round13Expected],

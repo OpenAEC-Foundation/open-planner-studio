@@ -3233,7 +3233,17 @@ function placeEquivalentAssignmentWindows(
     else equivalents.set(key, [record]);
   }
 
-  type Copies = { before: AssignmentWindowRecord[]; after: AssignmentWindowRecord[]; at: number; exact: boolean };
+  const isNumberedAnchor = (row: number, record: AssignmentWindowRecord | undefined): boolean => {
+    const meta = rows[row].meta;
+    if (!record || !meta || !('index' in meta) || typeof meta.index !== 'string') return false;
+    if (record[0] === meta.index) return true;
+    const index = canonicalAssignmentIndex(meta.index);
+    const slot = slots[row];
+    return slot !== undefined && canonicalAssignmentIndex(slot) === index
+      && slotCounts.get(index) === 1 && canonicalAssignmentIndex(record[0]) === index;
+  };
+
+  type Copies = { before: AssignmentWindowRecord[]; after: AssignmentWindowRecord[]; at: number; numbered: boolean };
   type Gap = { rows: number[]; withoutSettings: number[]; occupied: AssignmentWindowRecord[]; left?: Copies; right?: Copies };
   const gaps: Gap[] = [];
   let gap: Gap = { rows: [], withoutSettings: [], occupied: [] };
@@ -3244,7 +3254,7 @@ function placeEquivalentAssignmentWindows(
       const pending = equivalents.get(key) ?? [];
       equivalents.delete(key);
       const index = sourceOrder.get(match)!;
-      const copies: Copies = { before: [], after: [], at: index, exact: !!meta && 'index' in meta && meta.index === match[0] };
+      const copies: Copies = { before: [], after: [], at: index, numbered: isNumberedAnchor(i, match) };
       for (const record of pending) {
         (sourceOrder.get(record)! < index ? copies.before : copies.after).push(record);
       }
@@ -3264,7 +3274,7 @@ function placeEquivalentAssignmentWindows(
 
   for (const gap of gaps) {
     const { left, right, withoutSettings } = gap;
-    if (withoutSettings.length === 0 || !left?.exact || !right?.exact || left.at >= right.at) continue;
+    if (withoutSettings.length === 0 || !left?.numbered || !right?.numbered || left.at >= right.at) continue;
     const aliases = [...left.after, ...right.before].filter(record => {
       const at = sourceOrder.get(record)!;
       return left.at < at && at < right.at;
@@ -3313,16 +3323,7 @@ function placeEquivalentAssignmentWindows(
   if (free < 0 || free !== matches.lastIndexOf(undefined)) return;
   const meta = rows[free].meta;
   if (meta && 'index' in meta) return;
-  if (!meta && !anchors.every((record, row) => {
-    if (row === free) return true;
-    const numbered = rows[row].meta;
-    if (!record || !numbered || !('index' in numbered) || typeof numbered.index !== 'string') return false;
-    if (record[0] === numbered.index) return true;
-    const index = canonicalAssignmentIndex(numbered.index);
-    const slot = slots[row];
-    return slot !== undefined && canonicalAssignmentIndex(slot) === index
-      && slotCounts.get(index) === 1 && canonicalAssignmentIndex(record[0]) === index;
-  })) return;
+  if (!meta && !anchors.every((record, row) => row === free || isNumberedAnchor(row, record))) return;
   const assigned = new Set(matches);
   const remaining = windows.filter(record => !assigned.has(record));
   const candidate = remaining[0];
