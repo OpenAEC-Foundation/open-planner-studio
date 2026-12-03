@@ -130,7 +130,8 @@ function changeListProblems(source: StepIndex, sourceClasses: Classification, so
   restored: ReadonlyMap<number, Uint8Array>, checks: Checks): string[] {
   const problems: string[] = [];
   const removed = new Set(gone);
-  const valueOf = (ix: StepIndex, b: Uint8Array, chunk: number) => chunk < 0 ? undefined : entityValue(b, ix.entityStart(chunk), ix.end(chunk));
+  const valueOf = (ix: StepIndex, b: Uint8Array, chunk: number) =>
+    chunk < 0 ? undefined : entityValue(b, ix.entityStart(chunk), ix.end(chunk), ix.entityLiteralQuotes(chunk));
   const pending = [...listed].filter(([, change]) => change.kind === 'vervallen')
     .map(([chunk, change]) => ({ id: change.id, value: valueOf(source, sourceBytes, chunk) }));
   const watchers = new Map<number, { readonly id: number; readonly list?: { left: number } }[]>();
@@ -218,7 +219,8 @@ function countEntity(index: StepIndex, i: number, dangling?: Map<string, number>
   const args = index.argTokens(i);
   if (!args) return undefined;
   if (dangling) {
-    for (let arg = 0; arg < args.length; arg++) for (const id of refsOutsideText(args[arg])) {
+    const literalQuotes = index.entityLiteralQuotes(i);
+    for (let arg = 0; arg < args.length; arg++) for (const id of refsOutsideText(args[arg], literalQuotes)) {
       if (index.chunkOf(String(id)) < 0) add(dangling, `${index.id(i)}|${arg}|${id}`);
     }
   }
@@ -226,8 +228,9 @@ function countEntity(index: StepIndex, i: number, dangling?: Map<string, number>
 }
 
 function canonicalEntity(index: StepIndex, bytes: Uint8Array, chunk: number): string | undefined {
-  const value = entityValue(bytes, index.entityStart(chunk), index.end(chunk));
-  return value && replaceRefsOutsideText(serializeStepValue(value), () => '#');
+  const literalQuotes = index.entityLiteralQuotes(chunk);
+  const value = entityValue(bytes, index.entityStart(chunk), index.end(chunk), literalQuotes);
+  return value && replaceRefsOutsideText(serializeStepValue(value), () => '#', literalQuotes);
 }
 
 function rootWithGuid(index: StepIndex, chunk: number, guid: string, classes: ArrayLike<number>): boolean {
@@ -243,13 +246,22 @@ interface TargetPair {
   readonly after: number;
 }
 
-function guidOccurrences(index: StepIndex, classes: ArrayLike<number>, wanted: ReadonlySet<string>): Map<string, number[]> {
+interface GuidTargetGroup {
+  readonly guid: string;
+  readonly pairs: TargetPair[];
+}
+
+const guidTargetKey = (type: string, guid: string) => `${type}:${guid}`;
+
+function guidOccurrences(index: StepIndex, classes: ArrayLike<number>, wanted: ReadonlySet<string>,
+  targets: ReadonlyMap<string, GuidTargetGroup>): Map<string, number[]> {
   const occurrences = new Map<string, number[]>();
   for (const [chunk, guid] of index.matchingGlobalIds(wanted)) {
-    if (!rootWithGuid(index, chunk, guid, classes)) continue;
-    const group = occurrences.get(guid);
+    const key = guidTargetKey(index.type(chunk), guid);
+    if (!targets.has(key) || !rootWithGuid(index, chunk, guid, classes)) continue;
+    const group = occurrences.get(key);
     if (group) group.push(chunk);
-    else occurrences.set(guid, [chunk]);
+    else occurrences.set(key, [chunk]);
   }
   return occurrences;
 }
@@ -285,7 +297,7 @@ function chunksByTaskId(chunks: readonly number[], identity: (chunk: number) => 
 function referenceTargetCheck(source: StepIndex, sourceBytes: Uint8Array, index: StepIndex, bytes: Uint8Array,
   classes: ArrayLike<number>, outputClasses: ArrayLike<number>, rewritten: ArrayLike<number>) {
   const matched = new Map<number, number>(), matchedCanonical = new Set<number>();
-  const guidTargets = new Map<string, TargetPair[]>();
+  const guidTargets = new Map<string, GuidTargetGroup>();
   const needsCheck = (chunk: number) => classes[chunk] === 1 || rewritten[chunk] === 1;
   const sameTarget = (row: number, before: number, after: number): boolean => {
     if (matched.get(before) === after) return true;
@@ -307,9 +319,10 @@ function referenceTargetCheck(source: StepIndex, sourceBytes: Uint8Array, index:
       const guid = source.decodedGlobalId(s);
       if (guid && rootWithGuid(source, s, guid, classes)) {
         if (guid !== index.decodedGlobalId(t)) return false;
-        const group = guidTargets.get(guid), target = { row, before: s, after: t };
-        if (group) group.push(target);
-        else guidTargets.set(guid, [target]);
+        const key = guidTargetKey(source.type(s), guid);
+        const group = guidTargets.get(key), target = { row, before: s, after: t };
+        if (group) group.pairs.push(target);
+        else guidTargets.set(key, { guid, pairs: [target] });
         continue;
       }
       if (rewritten[s] === 1) {
@@ -344,14 +357,15 @@ function referenceTargetCheck(source: StepIndex, sourceBytes: Uint8Array, index:
   };
   const checkSharedGuids = (planning: PlanningChange | undefined): string | undefined => {
     if (guidTargets.size === 0) return undefined;
-    const wanted = new Set(guidTargets.keys());
-    const before = guidOccurrences(source, classes, wanted), after = guidOccurrences(index, outputClasses, wanted);
+    const wanted = new Set(Array.from(guidTargets.values(), group => group.guid));
+    const before = guidOccurrences(source, classes, wanted, guidTargets);
+    const after = guidOccurrences(index, outputClasses, wanted, guidTargets);
     let sessionIds: Map<string, string> | undefined;
     let sourceIds: Map<number, string | undefined> | undefined, outputIds: Map<number, string | undefined> | undefined;
     const sourceTaskId = (chunk: number) => source.type(chunk) === 'IFCTASK'
       ? sessionIds?.get(source.id(chunk)) ?? (sourceIds ??= persistedTaskIds(source)).get(chunk) : undefined;
-    for (const [guid, pairs] of guidTargets) {
-      const old = before.get(guid) ?? [], next = after.get(guid) ?? [];
+    for (const [key, { guid, pairs }] of guidTargets) {
+      const old = before.get(key) ?? [], next = after.get(key) ?? [];
       if (old.length === 1 && old[0] === pairs[0].before && next.length === 1 && next[0] === pairs[0].after) continue;
       sessionIds ??= new Map(Object.entries(planning?.stepIds ?? {}).flatMap(([seed, id]) =>
         seed.startsWith('task:') ? [[String(id), seed.slice(5)] as const] : []));

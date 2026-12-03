@@ -1,20 +1,25 @@
-import { stepText, unquoteStepToken } from '../stepLexical';
+import { stepShiftApostropheAt, stepStringEnd, stepText, unquoteStepToken } from '../stepLexical';
+import { isStepDigit, isStepNameChar, isStepSpaceChar } from '../stepCharClasses';
 
 export const MAX_STEP_ID = 0x7fffffff;
+export const IFC_FOREIGN_SCAN_MAX_BYTES = 300 * 1024 * 1024;
 
 export const COMPLEX_TYPE = '(COMPLEX)';
 
 type ChunkKind = 'kop' | 'data' | 'entiteit' | 'staart';
+
+export interface StepChunkScope {
+  readonly start: number;
+  readonly end: number;
+}
 const KIND_KOP = 0;
 const KIND_DATA = 1;
 const KIND_ENTITEIT = 2;
 const KIND_STAART = 3;
 const KIND_NAMES: readonly ChunkKind[] = ['kop', 'data', 'entiteit', 'staart'];
 
-const CH_TAB = 9;
 const CH_LF = 10;
 const CH_CR = 13;
-const CH_SPACE = 32;
 const CH_HASH = 35;
 const CH_QUOTE = 39;
 const CH_LPAREN = 40;
@@ -28,37 +33,24 @@ const CH_BACKSLASH = 92;
 const COMPRESSED_GLOBAL_ID = /^[0-9A-Za-z_$]{22}$/;
 const globalIdPrefix = (a: number, b: number, c: number, d: number) => (a << 24) | (b << 16) | (c << 8) | d;
 
-function isWord(c: number): boolean {
-  return (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95;
-}
-function isSpace(c: number): boolean {
-  return c === CH_SPACE || (c >= CH_TAB && c <= CH_CR);
-}
 function isUpperWord(c: number): boolean {
   return (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || c === 95;
-}
-function isDigit(c: number): boolean {
-  return c >= 48 && c <= 57;
 }
 export function skipBlank(b: Uint8Array, i: number): number {
   const n = b.length;
   for (;;) {
-    while (i < n && isSpace(b[i])) i++;
+    while (i < n && isStepSpaceChar(b[i])) i++;
     if (b[i] === CH_SLASH && b[i + 1] === CH_STAR) { i = skipQuotedOrComment(b, i); continue; }
     return i;
   }
 }
 
-export function skipQuotedOrComment(b: Uint8Array, i: number): number {
+export function skipQuotedOrComment(b: Uint8Array, i: number, literalQuotes = false): number {
   const n = b.length;
   const c = b[i];
   if (c === CH_QUOTE) {
-    for (let j = i + 1; j < n; j++) {
-      if (b[j] !== CH_QUOTE) continue;
-      if (b[j + 1] === CH_QUOTE) { j++; continue; }
-      return j + 1;
-    }
-    return n;
+    const close = stepStringEnd(b, i, literalQuotes);
+    return close < 0 ? n : close + 1;
   }
   if (c === CH_SLASH && b[i + 1] === CH_STAR) {
     for (let j = i + 2; j + 1 < n; j++) {
@@ -112,6 +104,8 @@ export class StepIndex {
   readonly #inSource: Int32Array;
   readonly #inArg: Int32Array;
   readonly #utf8 = new TextDecoder('utf-8');
+  readonly #entityQuoteModes: ReadonlyMap<number, boolean>;
+  readonly #confirmedDialects?: ReadonlyMap<number, boolean>;
   #planningArgs?: { classes: Uint8Array; tokens: (string[] | null | undefined)[] };
   #decodedGlobalIds: Map<number, string> | undefined;
   #literalCache: Int8Array | undefined;
@@ -124,6 +118,7 @@ export class StepIndex {
   readonly entityCount: number;
   readonly lineEnding: '\r\n' | '\n';
   readonly danglingRefCount: number;
+  readonly literalQuotes: boolean;
 
   /** @internal */
   constructor(parts: {
@@ -131,7 +126,9 @@ export class StepIndex {
     typeCode: Int32Array; typeNames: string[]; idNum: Int32Array; byNum: Int32Array | Map<number, number>;
     outOff: Int32Array; outTarget: Int32Array; outArg: Int32Array;
     inOff: Int32Array; inSource: Int32Array; inArg: Int32Array;
-    lineEnding: '\r\n' | '\n'; danglingRefCount: number;
+    lineEnding: '\r\n' | '\n'; danglingRefCount: number; literalQuotes: boolean;
+    entityQuoteModes?: ReadonlyMap<number, boolean>;
+    confirmedDialects?: ReadonlyMap<number, boolean>;
   }) {
     this.#bytes = parts.bytes;
     this.#kind = parts.kind;
@@ -154,6 +151,9 @@ export class StepIndex {
     this.entityCount = entities;
     this.lineEnding = parts.lineEnding;
     this.danglingRefCount = parts.danglingRefCount;
+    this.literalQuotes = parts.literalQuotes;
+    this.#entityQuoteModes = parts.entityQuoteModes ?? new Map();
+    this.#confirmedDialects = parts.confirmedDialects;
   }
 
   kind(i: number): ChunkKind { return KIND_NAMES[this.#kind[i]]; }
@@ -161,6 +161,7 @@ export class StepIndex {
   start(i: number): number { return this.#start[i]; }
   end(i: number): number { return this.#end[i]; }
   entityStart(i: number): number { return this.#entStart[i]; }
+  entityLiteralQuotes(i: number): boolean { return this.#entityQuoteModes.get(this.#entStart[i]) ?? this.literalQuotes; }
   type(i: number): string { return this.#typeNames[this.#typeCode[i]]; }
   id(i: number): string {
     const n = this.#idNum[i];
@@ -170,7 +171,7 @@ export class StepIndex {
     const from = this.#entStart[i] + 1;
     if (from <= 0) return '';
     let to = from;
-    while (to < this.#end[i] && isWord(this.#bytes[to])) to++;
+    while (to < this.#end[i] && isStepNameChar(this.#bytes[to])) to++;
     return String.fromCharCode(...this.#bytes.subarray(from, to));
   }
   chunkOf(id: string): number {
@@ -221,10 +222,10 @@ export class StepIndex {
   globalId(i: number): string {
     const start = this.#firstQuotedArg(i);
     if (start < 0) return '';
-    const bytes = this.#bytes, end = skipQuotedOrComment(bytes, start);
+    const bytes = this.#bytes, end = skipQuotedOrComment(bytes, start, this.entityLiteralQuotes(i));
     let token = '';
     for (let k = start; k < end; k++) token += String.fromCharCode(bytes[k]);
-    return unquoteStepToken(token);
+    return unquoteStepToken(token, this.entityLiteralQuotes(i));
   }
 
   decodedGlobalId(i: number): string {
@@ -232,7 +233,7 @@ export class StepIndex {
     const cached = cache.get(i);
     if (cached !== undefined) return cached;
     const start = this.#firstQuotedArg(i);
-    const id = start < 0 ? '' : this.#decodeGlobalId(i, start, skipQuotedOrComment(this.#bytes, start));
+    const id = start < 0 ? '' : this.#decodeGlobalId(i, start, skipQuotedOrComment(this.#bytes, start, this.entityLiteralQuotes(i)));
     cache.set(i, id);
     return id;
   }
@@ -255,7 +256,7 @@ export class StepIndex {
 
       const start = this.#firstQuotedArg(i);
       if (start < 0) continue;
-      const end = skipQuotedOrComment(bytes, start), length = end - start - 2;
+      const end = skipQuotedOrComment(bytes, start, this.entityLiteralQuotes(i)), length = end - start - 2;
       if (compressed && length < 22) continue;
       if (compressed && length === 22 && !prefixes.has(globalIdPrefix(
         bytes[start + 1], bytes[start + 2], bytes[start + 3], bytes[start + 4]))) continue;
@@ -313,7 +314,7 @@ export class StepIndex {
     const list = (this.#rawArgs(i)?.[pos] ?? '').trim();
     if (!list.startsWith('(')) return [];
     const out: string[] = [];
-    for (const item of splitArgs(list.slice(1, -1))) {
+    for (const item of splitStepArgs(list.slice(1, -1), this.entityLiteralQuotes(i))) {
       const m = /^IFC\w+\s*\(\s*('[\s\S]*')\s*\)$/i.exec(item);
       if (m) out.push(this.#text(i, m[1]));
     }
@@ -346,12 +347,13 @@ export class StepIndex {
     const b = this.#bytes;
     const p = openParenOf(b, this.#entStart[i]);
     const argsStart = p + 1;
+    const literalQuotes = this.entityLiteralQuotes(i);
     let depth = 0;
     let argsEnd = -1;
     for (let k = p; k < this.#end[i];) {
       const c = b[k];
       if (c === CH_QUOTE || c === CH_SLASH) {
-        const skip = skipQuotedOrComment(b, k);
+        const skip = skipQuotedOrComment(b, k, literalQuotes);
         if (skip >= 0) { k = skip; continue; }
       }
       if (c === CH_LPAREN) depth++;
@@ -359,7 +361,7 @@ export class StepIndex {
       k++;
     }
     if (argsEnd < 0) return undefined;
-    return splitArgs(stripComments(this.#utf8.decode(b.subarray(argsStart, argsEnd))));
+    return splitStepArgs(stripComments(this.#utf8.decode(b.subarray(argsStart, argsEnd)), literalQuotes), literalQuotes);
   }
 
   #firstQuotedArg(i: number): number {
@@ -376,10 +378,12 @@ export class StepIndex {
   }
 
   #text(i: number, token: string | undefined): string {
-    return stepText(token, this.#literal(i));
+    return stepText(token, this.#literal(i), this.entityLiteralQuotes(i));
   }
 
   #literal(i: number): boolean {
+    const confirmed = this.#confirmedDialects?.get(this.entityStart(i));
+    if (confirmed !== undefined) return confirmed;
     const file = this.#fileCodingInfo();
     if (!file.hasApplication) return file.legacyLiteral;
     if (!this.#literalCache) this.#literalCache = new Int8Array(this.count).fill(-1);
@@ -399,42 +403,87 @@ export class StepIndex {
     return value;
   }
 
-  #ownerHistoryOf(i: number): number | undefined {
+  #ownerHistoryOf(i: number, inScope?: (chunk: number) => boolean): number | undefined {
     if (this.#kind[i] !== KIND_ENTITEIT) return undefined;
-    const target = this.refAt(i, 1);
+    const referenced = this.refAt(i, 1);
+    const target = inScope && !inScope(referenced) ? -1 : referenced;
     if (target >= 0 && this.type(target) === 'IFCOWNERHISTORY') return target;
     if (target < 0 && isKnownRootType(this.type(i))) return -1;
     return undefined;
   }
 
+  #applicationDialect(app: number): boolean | undefined {
+    if (app < 0 || this.type(app) !== 'IFCAPPLICATION') return undefined;
+    const args = this.#rawArgs(app);
+    if (!args?.[3]?.startsWith("'") || !args[1]?.startsWith("'")) return undefined;
+    return args[3] === "'OPS'" && args[1] === "'0.1'";
+  }
+
   #isLiteralOwnerHistory(oh: number): boolean {
     const known = this.#literalOwnerHistoryCache.get(oh);
     if (known !== undefined) return known;
-    const value = this.#literalOwnerHistoryUncached(oh);
+    const value = this.#applicationDialect(this.refAt(oh, 1)) === true;
     this.#literalOwnerHistoryCache.set(oh, value);
     return value;
   }
 
-  #literalOwnerHistoryUncached(oh: number): boolean {
-    const app = this.refAt(oh, 1);
-    if (app < 0 || this.type(app) !== 'IFCAPPLICATION') return false;
-    const args = this.#rawArgs(app);
-    if (!args) return false;
-    const id = (args[3] ?? '').trim();
-    const version = (args[1] ?? '').trim();
-    return id === "'OPS'" && version === "'0.1'";
+  authoringDialect(i: number, fileDialect: boolean | undefined, scope?: StepChunkScope): boolean | undefined {
+    let owned: boolean | undefined;
+    const seen = new Set<number>();
+    const inScope = (chunk: number) => !scope || (scope.start <= chunk && chunk < scope.end);
+    const visit = (chunk: number, depth: number): boolean => {
+      if (!inScope(chunk) || seen.has(chunk)) return true;
+      seen.add(chunk);
+      const type = this.type(chunk);
+      const oh = this.#ownerHistoryOf(chunk, inScope);
+      if (type === 'IFCAPPLICATION' || type === 'IFCOWNERHISTORY' || oh !== undefined
+        || COMPRESSED_GLOBAL_ID.test(this.globalId(chunk))) {
+        const ownerToken = oh !== undefined && oh >= 0 ? this.#rawArgs(chunk)?.[1] : undefined;
+        const owner = type === 'IFCOWNERHISTORY' ? chunk
+          : ownerToken?.startsWith('#') && this.chunkOf(ownerToken.slice(1)) === oh ? oh : undefined;
+        const appToken = owner === undefined ? undefined : this.#rawArgs(owner)?.[1];
+        const app = type === 'IFCAPPLICATION' ? chunk : appToken?.startsWith('#') ? this.chunkOf(appToken.slice(1)) : -1;
+        const dialect = inScope(app) ? this.#applicationDialect(app) : undefined;
+        if (dialect === undefined) return true;
+        if (owned !== undefined && owned !== dialect) return false;
+        owned = dialect;
+        return true;
+      }
+      if (depth === 3) return true;
+      for (let k = this.#inOff[chunk]; k < this.#inOff[chunk + 1]; k++) {
+        if (!visit(this.#inSource[k], depth + 1)) return false;
+      }
+      return true;
+    };
+    return visit(i, 0) ? owned ?? fileDialect : undefined;
   }
 
-  #fileCodingInfo(): { hasApplication: boolean; legacyLiteral: boolean } {
-    if (this.#fileCoding) return this.#fileCoding;
+  fileDialect(scope?: StepChunkScope): boolean | undefined {
+    let dialect: boolean | undefined;
     let hasApplication = false;
-    for (let i = 0; i < this.count && !hasApplication; i++) hasApplication = this.type(i) === 'IFCAPPLICATION';
+    for (let i = scope?.start ?? 0; i < (scope?.end ?? this.count); i++) {
+      if (this.type(i) !== 'IFCAPPLICATION') continue;
+      hasApplication = true;
+      const next = this.#applicationDialect(i);
+      if (next === undefined || (dialect !== undefined && dialect !== next)) return undefined;
+      dialect = next;
+    }
+    return hasApplication ? dialect : this.#fileCodingInfo(scope).legacyLiteral || undefined;
+  }
+
+  #fileCodingInfo(scope?: StepChunkScope): { hasApplication: boolean; legacyLiteral: boolean } {
+    if (!scope && this.#fileCoding) return this.#fileCoding;
+    const start = scope?.start ?? 0;
+    const end = scope?.end ?? this.count;
+    let hasApplication = false;
+    for (let i = start; i < end && !hasApplication; i++) hasApplication = this.type(i) === 'IFCAPPLICATION';
     let opsPset = false;
-    for (let i = 0; i < this.count && !hasApplication && !opsPset; i++) {
+    for (let i = start; i < end && !hasApplication && !opsPset; i++) {
       if (this.type(i) === 'IFCPROPERTYSET') opsPset = (this.#rawArgs(i)?.[2] ?? '').trim().startsWith("'OPS_");
     }
-    this.#fileCoding = { hasApplication, legacyLiteral: opsPset };
-    return this.#fileCoding;
+    const info = { hasApplication, legacyLiteral: opsPset };
+    if (!scope) this.#fileCoding = info;
+    return info;
   }
 }
 
@@ -443,8 +492,7 @@ export const STEP_INDEX_FIELDS: ReadonlySet<string> = new Set([
   'kind', 'isEntity', 'start', 'end', 'entityStart', 'type', 'id', 'idLabel', 'chunkOf',
   'outStart', 'outEnd', 'outTarget', 'outArg', 'inStart', 'inEnd', 'inSource', 'inArg', 'refsAt', 'refAt',
   'argCount', 'globalId', 'decodedGlobalId', 'name', 'templateType', 'workControl', 'propertyText', 'enumValues', 'application',
-  'cachePlanningArgs', 'matchingGlobalIds',
-  'literalText',
+  'cachePlanningArgs', 'matchingGlobalIds', 'literalText', 'literalQuotes', 'entityLiteralQuotes', 'authoringDialect', 'fileDialect',
   'argTokens', 'tokenText',
 ]);
 
@@ -476,29 +524,23 @@ export const isKnownRootType = (type: string): boolean => KNOWN_ROOT_TYPES.has(t
 
 function openParenOf(b: Uint8Array, at: number): number {
   let i = at + 1;
-  while (isWord(b[i])) i++;
+  while (isStepNameChar(b[i])) i++;
   i = skipBlank(b, i);
   i = skipBlank(b, i + 1);
-  while (isWord(b[i])) i++;
+  while (isStepNameChar(b[i])) i++;
   return skipBlank(b, i);
 }
 
-export function splitStepArgs(argsStr: string): string[] {
-  return splitArgs(argsStr);
-}
-
-function splitArgs(argsStr: string): string[] {
+export function splitStepArgs(argsStr: string, literalQuotes = false): string[] {
   const args: string[] = [];
   let segStart = 0;
   let depth = 0;
-  let inString = false;
   for (let i = 0; i < argsStr.length; i++) {
     const ch = argsStr[i];
-    if (ch === "'" && !inString) inString = true;
-    else if (ch === "'" && inString) {
-      if (i + 1 < argsStr.length && argsStr[i + 1] === "'") i++;
-      else inString = false;
-    } else if (inString) {
+    if (ch === "'") {
+      const close = stepStringEnd(argsStr, i, literalQuotes);
+      if (close < 0) break;
+      i = close;
     } else if (ch === '(') depth++;
     else if (ch === ')') depth--;
     else if (ch === ',' && depth === 0) {
@@ -511,20 +553,15 @@ function splitArgs(argsStr: string): string[] {
   return args;
 }
 
-export function stripComments(text: string): string {
+export function stripComments(text: string, literalQuotes = false): string {
   if (text.indexOf('/*') < 0) return text;
   let out = '';
   let from = 0;
   for (let i = 0; i < text.length;) {
     const c = text.charCodeAt(i);
     if (c === CH_QUOTE) {
-      let j = i + 1;
-      for (; j < text.length; j++) {
-        if (text.charCodeAt(j) !== CH_QUOTE) continue;
-        if (text.charCodeAt(j + 1) === CH_QUOTE) { j++; continue; }
-        break;
-      }
-      i = j + 1;
+      const close = stepStringEnd(text, i, literalQuotes);
+      i = close < 0 ? text.length : close + 1;
       continue;
     }
     if (c === CH_SLASH && text.charCodeAt(i + 1) === CH_STAR) {
@@ -539,11 +576,14 @@ export function stripComments(text: string): string {
   return out + text.slice(from);
 }
 
+export const STEP_AMBIGUOUS_TEXT_BOUNDARIES = 'onduidelijke-tekstgrenzen';
+
 export type StepScanReason =
   | 'geen-kop'
   | 'geen-einde'
   | 'tekst-zonder-einde'
   | 'commentaar-zonder-einde'
+  | typeof STEP_AMBIGUOUS_TEXT_BOUNDARIES
   | 'statement-zonder-puntkomma'
   | 'sectievolgorde'
   | 'onbekend-statement'
@@ -563,15 +603,12 @@ export class StepScanError extends Error {
   }
 }
 
-function skipQuotedOrCommentStrict(b: Uint8Array, i: number): number {
+function skipQuotedOrCommentStrict(b: Uint8Array, i: number, literalQuotes = false): number {
   const n = b.length;
   const c = b[i];
   if (c === CH_QUOTE) {
-    for (let j = i + 1; j < n; j++) {
-      if (b[j] !== CH_QUOTE) continue;
-      if (b[j + 1] === CH_QUOTE) { j++; continue; }
-      return j + 1;
-    }
+    const close = stepStringEnd(b, i, literalQuotes);
+    if (close >= 0) return close + 1;
     throw new StepScanError('tekst-zonder-einde', 'Tekst zonder einde.', i);
   }
   if (c === CH_SLASH && b[i + 1] === CH_STAR) {
@@ -589,7 +626,7 @@ export function utf8BomLength(b: Uint8Array): number {
 function skipBlankStrict(b: Uint8Array, i: number): number {
   const n = b.length;
   for (;;) {
-    while (i < n && isSpace(b[i])) i++;
+    while (i < n && isStepSpaceChar(b[i])) i++;
     if (b[i] === CH_SLASH && b[i + 1] === CH_STAR) { i = skipQuotedOrCommentStrict(b, i); continue; }
     return i;
   }
@@ -602,7 +639,104 @@ const S_TUSSEN = 3;
 const S_DATA = 4;
 const S_EINDE = 5;
 
-export function scanStep(bytes: Uint8Array): StepIndex {
+function shiftApostrophes(bytes: Uint8Array): number[] {
+  const positions: number[] = [];
+  for (let at = bytes.indexOf(0x5c); at >= 0; at = bytes.indexOf(0x5c, at + 1)) {
+    if (stepShiftApostropheAt(bytes, at)) positions.push(at);
+  }
+  return positions;
+}
+
+function firstShiftAtOrAfter(positions: readonly number[], at: number): number {
+  let low = 0;
+  let high = positions.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (positions[mid] < at) low = mid + 1;
+    else high = mid;
+  }
+  return low;
+}
+
+interface QuoteCandidates {
+  readonly shifts: readonly number[];
+  readonly resolved?: ReadonlyMap<number, boolean>;
+  readonly ambiguous: Set<number>;
+}
+
+interface StepQuoteOptions {
+  readonly scope: (index: StepIndex) => StepChunkScope;
+  readonly preserveLegacyOpsText: boolean;
+}
+
+function firstOpsApplicationIsLiteral(index: StepIndex, scope: StepChunkScope): boolean {
+  for (let chunk = scope.start; chunk < scope.end; chunk++) {
+    if (index.type(chunk) !== 'IFCAPPLICATION') continue;
+    const tokens = index.argTokens(chunk);
+    if (tokens?.[3] === "'OPS'") return tokens[1] === "'0.1'";
+  }
+  return false;
+}
+
+function resolveEntityQuotes(index: StepIndex, candidates: QuoteCandidates, options?: StepQuoteOptions): Map<number, boolean> {
+  const scope = options?.scope(index);
+  const legacyOrdinaryReader = options?.preserveLegacyOpsText === true && scope !== undefined
+    && firstOpsApplicationIsLiteral(index, scope);
+  const resolved = new Map<number, boolean>();
+  const fileDialect = index.fileDialect(scope);
+  for (let chunk = scope?.start ?? 0; chunk < (scope?.end ?? index.count); chunk++) {
+    const at = index.entityStart(chunk);
+    if (!candidates.ambiguous.has(at)) continue;
+    const dialect = index.authoringDialect(chunk, fileDialect, scope);
+    if (dialect === undefined) {
+      throw new StepScanError(STEP_AMBIGUOUS_TEXT_BOUNDARIES, 'De tekstgrenzen van een IFC-entiteit zijn niet eenduidig.', at);
+    }
+    resolved.set(at, legacyOrdinaryReader || dialect);
+  }
+  return resolved;
+}
+
+export function scanStep(bytes: Uint8Array, quoteOptions?: StepQuoteOptions): StepIndex {
+  const shifts = shiftApostrophes(bytes);
+  const candidates = shifts.length > 0 ? { shifts, ambiguous: new Set<number>() } : undefined;
+  let index: StepIndex;
+  try {
+    index = scanStepWithQuotes(bytes, false, candidates);
+  } catch (error) {
+    if (!(error instanceof StepScanError) || !bytes.includes(0x5c)) throw error;
+    candidates?.ambiguous.clear();
+    index = scanStepWithQuotes(bytes, true, candidates);
+  }
+  if (!candidates) return index;
+  const resolved = resolveEntityQuotes(index, candidates, quoteOptions);
+  let rescan = false;
+  for (let chunk = 0; !rescan && chunk < index.count; chunk++) {
+    const chosen = resolved.get(index.entityStart(chunk));
+    rescan = chosen !== undefined && (chosen !== index.entityLiteralQuotes(chunk) || chosen !== index.literalText(chunk));
+  }
+  if (rescan) {
+    const finalCandidates = { shifts, ambiguous: new Set<number>(), resolved };
+    let result: StepIndex;
+    try {
+      result = scanStepWithQuotes(bytes, index.literalQuotes, finalCandidates);
+    } catch (error) {
+      if (!(error instanceof StepScanError)) throw error;
+      throw new StepScanError(STEP_AMBIGUOUS_TEXT_BOUNDARIES, 'De tekstgrenzen van een IFC-entiteit zijn niet eenduidig.', error.at);
+    }
+    const checked = resolveEntityQuotes(result, finalCandidates, quoteOptions);
+    for (let chunk = 0; chunk < result.count; chunk++) {
+      const at = result.entityStart(chunk);
+      const chosen = checked.get(at);
+      if (chosen !== undefined && chosen !== result.entityLiteralQuotes(chunk)) {
+        throw new StepScanError(STEP_AMBIGUOUS_TEXT_BOUNDARIES, 'De tekstgrenzen van een IFC-entiteit zijn niet eenduidig.', at);
+      }
+    }
+    return result;
+  }
+  return index;
+}
+
+function scanStepWithQuotes(bytes: Uint8Array, literalQuotes: boolean, candidates?: QuoteCandidates): StepIndex {
   const b = bytes;
   const n = b.length;
   const estimate = Math.max(64, Math.floor(n / 60));
@@ -646,17 +780,24 @@ export function scanStep(bytes: Uint8Array): StepIndex {
   let lastId = -1;
   let lastType = 0;
   let lastIdTooLarge = false;
-  const readEntity = (at: number): number => {
+  let competingQuote = false;
+  let cleanQuoteSeparators = true;
+  const entityQuoteModes = new Map<number, boolean>();
+  const readEntity = (at: number, quoteMode: boolean): number => {
+    competingQuote = false;
+    cleanQuoteSeparators = true;
+    const shifts = candidates?.shifts;
+    let shift = shifts ? firstShiftAtOrAfter(shifts, at) : 0;
     pendingRefs.length = 0; pendingArgs.length = 0;
     let i = at + 1;
     let idValue = 0;
     lastIdTooLarge = false;
-    while (i < n && isDigit(b[i])) {
+    while (i < n && isStepDigit(b[i])) {
       if (idValue <= MAX_STEP_ID) idValue = idValue * 10 + (b[i] - 48);
       i++;
     }
     if (idValue > MAX_STEP_ID) { lastIdTooLarge = true; idValue = -1; }
-    if (i === at + 1 || isWord(b[i])) return -1;
+    if (i === at + 1 || isStepNameChar(b[i])) return -1;
     lastId = idValue;
     i = skipBlank(b, i);
     if (b[i] !== CH_EQ) return -1;
@@ -668,7 +809,7 @@ export function scanStep(bytes: Uint8Array): StepIndex {
     } else {
       const typeStart = i;
       while (i < n && isUpperWord(b[i])) i++;
-      if (i === typeStart || isWord(b[i])) return -1;
+      if (i === typeStart || isStepNameChar(b[i])) return -1;
       lastType = internType(typeStart, i);
       i = skipBlank(b, i);
       if (b[i] !== CH_LPAREN) return -1;
@@ -680,8 +821,19 @@ export function scanStep(bytes: Uint8Array): StepIndex {
     while (i < n) {
       const c = b[i];
       if (c === CH_QUOTE || c === CH_SLASH) {
-        const skip = skipQuotedOrComment(b, i);
-        if (skip >= 0) { i = skip; continue; }
+        const skip = skipQuotedOrComment(b, i, quoteMode);
+        if (skip >= 0) {
+          if (c === CH_QUOTE && shifts) {
+            while (shift < shifts.length && shifts[shift] < i) shift++;
+            if (!competingQuote && shifts[shift] < skip) {
+              competingQuote = skip !== skipQuotedOrComment(b, i, !quoteMode);
+            }
+            const following = b[skipBlank(b, skip)];
+            if (following !== CH_COMMA && following !== CH_RPAREN) cleanQuoteSeparators = false;
+          }
+          i = skip;
+          continue;
+        }
       }
       if (c === CH_LPAREN) depth++;
       else if (c === CH_RPAREN) {
@@ -693,7 +845,7 @@ export function scanStep(bytes: Uint8Array): StepIndex {
       else if (c === CH_HASH) {
         let j = i + 1;
         let refValue = 0;
-        while (j < n && isDigit(b[j])) {
+        while (j < n && isStepDigit(b[j])) {
           if (refValue <= MAX_STEP_ID) refValue = refValue * 10 + (b[j] - 48);
           j++;
         }
@@ -712,17 +864,43 @@ export function scanStep(bytes: Uint8Array): StepIndex {
     return i + 1;
   };
 
+  const readEntityWithQuotes = (at: number): number => {
+    const preferred = candidates?.resolved?.get(at) ?? literalQuotes;
+    const first = readEntity(at, preferred);
+    if (!competingQuote) {
+      if (preferred !== literalQuotes) entityQuoteModes.set(at, preferred);
+      return first;
+    }
+    const firstWellFormed = first > 0 && cleanQuoteSeparators;
+    const refs = pendingRefs.slice();
+    const args = pendingArgs.slice();
+    const second = readEntity(at, !preferred);
+    const secondWellFormed = second > 0 && cleanQuoteSeparators;
+    if (firstWellFormed && secondWellFormed) candidates?.ambiguous.add(at);
+    if (second > 0 && (!firstWellFormed && (first < 0 || secondWellFormed))) {
+      const alternative = !preferred;
+      if (alternative !== literalQuotes) entityQuoteModes.set(at, alternative);
+      return second;
+    }
+    pendingRefs.length = 0;
+    pendingArgs.length = 0;
+    for (const ref of refs) pendingRefs.push(ref);
+    for (const arg of args) pendingArgs.push(arg);
+    if (preferred !== literalQuotes) entityQuoteModes.set(at, preferred);
+    return first;
+  };
+
   let lastSig = -1;
   const statementEnd = (from: number): number => {
     lastSig = -1;
     for (let i = from; i < n;) {
       const c = b[i];
       if (c === CH_QUOTE || c === CH_SLASH) {
-        const skip = skipQuotedOrCommentStrict(b, i);
+        const skip = skipQuotedOrCommentStrict(b, i, literalQuotes);
         if (skip >= 0) { if (c === CH_QUOTE) lastSig = skip - 1; i = skip; continue; }
       }
       if (c === CH_SEMI) return i;
-      if (!isSpace(c)) lastSig = i;
+      if (!isStepSpaceChar(c)) lastSig = i;
       i++;
     }
     return -1;
@@ -755,7 +933,7 @@ export function scanStep(bytes: Uint8Array): StepIndex {
     statements++;
     const skimming = headIssue !== undefined || headerIssue !== undefined || sectionIssue !== undefined;
     if (!skimming && state === S_DATA && b[i] === CH_HASH) {
-      const next = readEntity(i);
+      const next = readEntityWithQuotes(i);
       if (next > 0 && lastIdTooLarge) {
         sectionIssue = new StepScanError('id-te-groot', 'Een #id is groter dan 2147483647.', st);
         i = next;
@@ -917,6 +1095,6 @@ export function scanStep(bytes: Uint8Array): StepIndex {
     bytes: b, kind: kindArr, start: start.done(), end: end.done(), entStart: entStartArr,
     typeCode: typeCode.done(), typeNames, idNum: idNumArr, byNum,
     outOff: outOffArr, outTarget, outArg: outArgArr, inOff, inSource, inArg,
-    lineEnding, danglingRefCount,
+    lineEnding, danglingRefCount, literalQuotes, entityQuoteModes, confirmedDialects: candidates?.resolved,
   });
 }

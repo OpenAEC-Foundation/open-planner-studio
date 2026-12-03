@@ -18,34 +18,20 @@ import { siteStorageAvailable } from './siteHost';
 import { sourceTargetContentOfHandle, type SourceTargetContent } from './sourceTargetContent';
 import { knownTargetContentOfHandle } from './knownTargetContent';
 import type { TargetFingerprint } from '@/state/documentContract';
+import type { FileRef } from './fileRef';
+
+export { sameFileRef, sameFileRefSync } from './fileRef';
+export type { FileRef } from './fileRef';
 
 export interface FileFilter {
   name: string;
   extensions: string[];
 }
 
-export type FileRef =
-  | { kind: 'path'; path: string }
-  | { kind: 'handle'; handle: FileSystemFileHandle }
-  | { kind: 'site'; id: string };
-
 export interface SaveTargetFields {
   filePath: string | null;
   fileHandle: FileSystemFileHandle | null;
   siteFileId: string | null;
-}
-
-export function sameFileRefSync(a: FileRef, b: FileRef): boolean {
-  if (a.kind === 'path' && b.kind === 'path') return a.path === b.path;
-  if (a.kind === 'site' && b.kind === 'site') return a.id === b.id;
-  return a.kind === 'handle' && b.kind === 'handle' && a.handle === b.handle;
-}
-
-export async function sameFileRef(a: FileRef, b: FileRef): Promise<boolean> {
-  if (a.kind === 'handle' && b.kind === 'handle') {
-    try { return await a.handle.isSameEntry(b.handle); } catch { return sameFileRefSync(a, b); }
-  }
-  return sameFileRefSync(a, b);
 }
 
 export function saveTargetRef(doc: SaveTargetFields, tauri: boolean = isTauri()): FileRef | null {

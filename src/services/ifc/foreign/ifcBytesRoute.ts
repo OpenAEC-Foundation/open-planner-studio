@@ -25,7 +25,7 @@ import { readerBytes, readerOptions, type ForeignScanResult, type ForeignScanOut
 import { runForeignScan, type ForeignScanRunOptions } from './foreignScanRunner';
 import { elementLinksByTask } from './elementLinks';
 import type { IfcSource } from './ifcSource';
-import type { StepScanReason } from './stepScanner';
+import { STEP_AMBIGUOUS_TEXT_BOUNDARIES, type StepScanReason } from './stepScanner';
 import { unusedKeysFromRead } from './unusedKeys';
 
 /** Grootste bron voor de bytes-route: 300 MiB. De meting van fase 0 (vraag 4) liep tot 300 MB zonder harde grens;
@@ -78,8 +78,12 @@ async function currentRoute(
   bytes: Uint8Array, labels: ImportLabels, opts: IfcBytesRouteOptions, fallback: IfcBytesFallback,
   knownScan?: ForeignScanOutcome, ahead?: TextAhead,
 ): Promise<IfcBytesRead> {
+  if (fallback.kind === 'scanner' && fallback.reason === STEP_AMBIGUOUS_TEXT_BOUNDARIES) throw new IfcForeignOpenError(fallback);
   const text = ahead?.text ?? new TextDecoder('utf-8').decode(bytes);
-  const result = await readIFCWithXerReconstruction(text, labels, { ...xerOptions(opts), ...grammarFor(ahead, text) });
+  const result = await readIFCWithXerReconstruction(text, labels, {
+    ...xerOptions(opts), ...grammarFor(ahead, text),
+    ...(fallback.kind === 'te-groot' ? { stepQuoteScanMaxBytes: opts.maxBytes } : {}),
+  });
   if (fallback.kind === 'schema' && fallback.schemaName === 'IFC2X3') {
     return { result: { ...result, ifcLegacySchemaLoss: true }, fallback };
   }
@@ -168,7 +172,8 @@ export function readFitsScan(early: ReadBeforeScan, scan: ForeignScanResult, tex
 
 function factsFitScan(early: ReadBeforeScan, scan: ForeignScanResult, text: string): boolean {
   return sameIds(early.facts.planningTaskStepIds, chunkStepIds(scan, scan.selection.tasks))
-    && (!text.includes('\\') || sameIds(early.facts.literalStepIds, literalChunkStepIds(scan)));
+    && (!text.includes('\\') || (sameIds(early.facts.literalStepIds, literalChunkStepIds(scan))
+      && early.facts.literalStepQuotes === scan.literalQuotes && !scan.literalQuoteOverrides));
 }
 
 /** Alleen de herstelnaad gaat naar de lezer; de Worker-keuze niet. */
@@ -211,7 +216,7 @@ export async function readIfcBytesDetailed(
   if (!reused) ahead.grammar.releaseInstances();
   const grammar = reused ?? readStepGrammar(readerText);
   const singleValidStep = ahead.utf8 && reused !== undefined && grammar.state === 'valid' && grammar.dataSections === 1;
-  const schemaName = readFileSchemaName(readerText, grammar.failed || grammar.literalStrings);
+  const schemaName = readFileSchemaName(readerText, scan.literalQuotes);
   if (schemaName === undefined || !FOREIGN_CONTENT_SCHEMAS.has(schemaName)) {
     if (!reused) grammar.releaseInstances();
     return currentRoute(bytes, labels, opts, { kind: 'schema', schemaName }, scan, ahead);
@@ -287,7 +292,7 @@ async function settleAfterOpen(
     if (mismatch) return withoutSource(scan, { kind: 'selectie', field: mismatch });
     const grammar = ahead.grammar;
     const source = sourceFromScan({
-      bytes, sha256: await sha256, schemaName: readFileSchemaName(ahead.text, grammar.literalStrings)!, scan,
+      bytes, sha256: await sha256, schemaName: readFileSchemaName(ahead.text, scan.literalQuotes)!, scan,
       stepIds,
       unusedAssignmentKeysOut: foreignCount(scan) === 0 ? undefined : early.unusedAssignmentKeysOut,
       singleValidStep: scan.counts.V === 0 && ahead.utf8 && grammar.state === 'valid' && grammar.dataSections === 1,
