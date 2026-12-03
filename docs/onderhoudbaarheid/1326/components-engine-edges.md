@@ -1,7 +1,7 @@
 # components→engine value-edges: classificatie, geaccepteerd patroon en gate-voorstel (issue #1326)
 
 Scope: item 15 + sectie gate-gaten uit `scan-cycli-imports.md` — de components→engine value-edges. **Docs-only**: geen code-wijzigingen; dit rapport classificeert de edges en stelt een AST-gate voor.
-Datum: 2026-12-03 (review round 1 van PR #1547 verwerkt), branch `chore/1326-cenginedoc` (origin/main gemerged t/m `a198393b4`).
+Datum: 2026-12-03 (review round 2 van PR #1547 verwerkt: baseline per rule+file+binding+call-site, callback-invocaties in R2, ambient reads; round 1 was verwerkt in `1ea487431`), branch `chore/1326-cenginedoc` (origin/main gemerged t/m `a198393b4`).
 Analyse-script (eenmalig, reproduceerbaar): `components-engine-edges-analyse.mjs` in deze map — zie §6.
 
 ---
@@ -11,13 +11,14 @@ Analyse-script (eenmalig, reproduceerbaar): `components-engine-edges-analyse.mjs
 AST-analyse met het TypeScript-compiler-API via `scripts/lib/ts-imports.mjs` (zelfde patroon als `scripts/verify-gantt-boundaries.mjs`):
 
 1. Alle `src/components/**/*.ts(x)` parsen; per `import`-declaratie de **syntactisch value-capable bindings** (expliciete `import type` excluded) nemen waarvan de genormaliseerde module onder `src/engine/` valt → edge `bestand:regel → engine-module#symbol`. De tellingen in §2 zijn **syntactische value-edges**; een binding die alléén in type-positie wordt gebruikt (compile-time erased — geverifieerd voor `timelineSnap.ts:4`, `useBoxSelect.ts:2`, `useDependencyDraw.ts:2` via transpilatie met de repo-compileropties: de import verdwijnt uit de emitted JS) wordt apart gelabeld als `type-only` en **telt niet mee in de runtime-edge-rapportage** (`runtimeFileModuleEdges` in de summary).
-2. Per binding het **gebruik** in het componentbestand bepalen via AST-walk: `call@regel` (CallExpression op de local), `new@regel` (NewExpression), `ref@regel` (waarde-gerefereerd), of `type@regel` (alleen type-positie — compile-erased).
+2. Per binding het **gebruik** in het componentbestand bepalen via AST-walk: `call@regel` (CallExpression op de local), `new@regel` (NewExpression), `callback@regel` (de local als **argument** van een call/new — bv. `layouts.filter(isFilterOnlyLayout)`; dit is een invocatie die aan directe call-analyse ontsnapt en onder R2 valt; bij een const-binding is een arg-pass géén invocatie en blijft het `ref@regel`), `ref@regel` (waarde-gerefereerd), of `type@regel` (alleen type-positie — compile-erased).
 3. Per binding het **symbool resolven** in het engine-module (inclusief `export { x } from '...'`, `export * from '...'` en `index`-resolutie) en de **purity transitief** analyseren:
    - *hard effect*: schrijf naar outer/module-scope, timer-globals (`setTimeout`/`requestAnimationFrame`/…), aanroep van een `src/state/*`-import, store-achtige call (`.setState(`/`.dispatch(`/…) op een non-cache object, directe arg-mutatie (`param.x = …`, `delete param.x`, `++param.x`) in de top-level functie;
    - *lokale callable-aliases worden transitief opgelost*: `const f = input.f ?? fallbackFn` analyseert ook de `??`-fallback (net als `?:`-takken, arrow-initializers en module-scope aliases). Zo wordt `computeTaskGridAutoFitWidth` (FullTaskGrid.tsx:962) → lokale alias `yieldToMain` → fallback `defaultAutoFitYield` → `requestIdleCallback`/`setTimeout` als timer-effect herkend (`via-alias yieldToMain: timer:…`), ook als de aanroep voorwaardelijk is (pas bij meer dan `chunkSize` = 250 rijen vuurt de `await yieldToMain()`);
    - *arg-mutaties van aangeroepen helpers worden niet doorgepropageerd* — helpers muteren clones (bv. `cloneTasksForSolve` in `engine/externalRefreshPreview`), dus `mutates-arg` diep in de keten is geen component-zichtbaar effect;
+   - *ambient reads zijn geen effect maar worden wel gelogd*: `localStorage/sessionStorage.getItem`, een `document.cookie`-lees, `new Date()` zonder args en `Date.now()` — ook in parameter-defaults (bv. `createDefaultCalendar(anchorYear = new Date().getFullYear())`, `defaultCalendar.ts:7`) — leveren `read:browser-settings:…` / `read:clock:…` (§4.5). **Writes** naar browser-opslag (`localStorage.setItem`/`removeItem`/`clear`) zijn wél een hard effect (`write:browser-settings:…`);
    - *benign* (telt niet als effect): memo-caches (`Map.set` op cache-params/locals, `engineCache`), DOM-reads (`getComputedStyle`), pure package-calls (immer `isDraft`/`current` via `utils/wbs`), recursie.
-4. Edge-klasse: `aanroep-puur` (call, purity pure), `new-puur` (constructor met pure ctor), `const-ref`, `ref-fn`, `type-only` (alleen type-positie; compile-erased), of `EFFECT` (call/new met hard effect — inclusief via alias-opgeloste fallbacks).
+4. Edge-klasse: `aanroep-puur` (call, purity pure), `callback-puur` (callable als callback-argument meegegeven, geverifieerd puur), `aanroep-read` (aanroep met alleen ambient reads — browser-settings en/of clock; **geen** pure compute, §4.5), `new-puur` (constructor met pure ctor), `const-ref`, `ref-fn`, `type-only` (alleen type-positie; compile-erased), of `EFFECT`/`EFFECT-callback` (call/new/callback met hard effect — inclusief via alias-opgeloste fallbacks).
 
 **Drift t.o.v. de scan:** de scan telde 177 file→module-edges (146 niet-hook) op branch `chore/1326-architectuur-entropy` (`09ccc42f5`). Deze analyse telt **183 file→module-edges (152 niet-hook, 31 hook)** op huidige main — het hook-aantal is exact gelijk (31), het niet-hook aantal is +6 gegroeid door commits sinds de scan. Op binding-niveau (per geïmporteerd symbol) zijn het **329 syntactisch value-capable edges**; daarvan zijn er **180 file→module-edges runtime** (152 niet-hook, 28 hook) — 3 hook-bindings (`timelineSnap.ts:4`, `useBoxSelect.ts:2`, `useDependencyDraw.ts:2`) zijn `type-only` en vallen bij compilatie weg (§1).
 
@@ -27,16 +28,19 @@ Binding-niveau, 329 edges in 68 componentbestanden (58 niet-hook, 10 hook), over
 
 | klasse | niet-hook | hook | totaal |
 |---|---:|---:|---:|
-| `aanroep-puur` (call, geverifieerd puur) | 235 | 48 | 283 |
+| `aanroep-puur` (call, geverifieerd puur) | 229 | 48 | 277 |
+| `callback-puur` (callable als callback-arg, bv. `Array.filter`) | 2 | 0 | 2 |
+| `aanroep-read` (aanroep met alleen ambient reads: browser-settings/clock, §4.5) | 6 | 0 | 6 |
 | `new-puur` (constructor, pure ctor) | 6 | 4 | 10 |
 | `const-ref` (constante gerefereerd) | 26 | 3 | 29 |
-| `ref-fn` (functie/class als waarde-ref) | 2 | 0 | 2 |
 | `type-only` (alleen type-positie; compile-erased, telt niet als runtime-edge) | 0 | 3 | 3 |
 | **`EFFECT` (call met side effects)** | **2** | 0 | **2** |
 
+`ref-fn` is nu **0**: de twee resterende waarde-refs bleken callback-uses (`FilterDialog.tsx:291`, `barColorFieldOptions.ts:10` — §4.6).
+
 Per engine-topmap (bindings): taskGrid 89, scheduler 73, renderer 41, reports 24, view 23, contour 22, calendar 18, work 11, taskMilestoneTransition 8, startEditConstraint 7, externalLinks 6, variance 3, baselineOldDay 2, progressEntry 1, externalRefreshPreview 1.
 
-**Conclusie item 15:** het vermoeden uit de scan wordt bevestigd — vrijwel alle components→engine edges zijn pure reads. Slechts **2** van de 329 zijn een aanroep met side effects (§4.1: de auto-fit-scheduler én de auto-fit-breedteberekening, beide timer-gebaseerd).
+**Conclusie item 15:** het vermoeden uit de scan wordt bevestigd — vrijwel alle components→engine edges zijn pure reads. Slechts **2** van de 329 zijn een aanroep met side effects (§4.1: de auto-fit-scheduler én de auto-fit-breedteberekening, beide timer-gebaseerd). Daarnaast lezen **6** edges alleen ambient browser-state (localStorage-read en/of klok) — geen pure compute, maar ook geen effect (§4.5).
 
 ## 3. Het geaccepteerde patroon: welke engine-reads uit components acceptabel zijn, en waarom
 
@@ -53,8 +57,9 @@ Geaccepteerde categorieën (alle geverifieerd puur door de AST-analyse in §1):
 | rapport-/berekeningsfuncties | `engine/reports/*` (17 edges), `ResourceLoad#computeResourceLoad` (GanttCanvas.tsx:24), `variance`, `work/*`, `scheduler/duration`, `resolveCalendar` | pure berekeningen; de zware (`solveProject`-keten) werken op clones (`cloneTasksForSolve`) |
 | drag/geometrie-math | `renderer/barDragMath`, `hourBarDragMath`, `splitBarGeometry`, `timelineTiers` | pure math over args |
 | constructors met pure ctor | `new CalendarEngine(...)`, `new MiniMapRenderer(...)` | ctor heeft geen hard effects (wel DOM-reads via `themePalette`, benign) |
+| ambient reads (browser-settings + clock) | `createNewCalendar` (CalendarDialog.tsx:6, ResourceCalendarDialog.tsx:5), `computeGenerateSpan` (4 edges) | read-only van localStorage en de klok; geen mutatie — **R2 staat dit toe** (§4.5, §5 R2) |
 
-Getolereerde *benign* effects (tellen niet als mutatie): memo-caches (12 edges: `Map.set` op cache-params, `engineCache`), DOM-reads (`getComputedStyle`), pure package-calls (immer `isDraft`/`current`).
+Getolereerde *benign* effects (tellen niet als mutatie): memo-caches (12 edges: `Map.set` op cache-params, `engineCache`), DOM-reads (`getComputedStyle`), ambient reads (`localStorage.getItem`, `document.cookie`-lees, `new Date()`/`Date.now()` — §4.5), pure package-calls (immer `isDraft`/`current`).
 
 **Waarom dit patroon acceptabel is:** het is eenrichtingsverkeer — componenten *lezen* engine, engine *pusht* niet naar state. Alle state-mutaties lopen via de state-laag vanuit hooks (die richting dekt scan-finding 4 af: `contextMenuScope.ts`, `GanttCanvas.tsx:348+`, `ribbonWidgets.tsx:254+`). De edges zijn daarmee geen onomkeerbare leak: engine is ten opzichte van components een pure bibliotheek.
 
@@ -98,38 +103,79 @@ Call-sites: ContourDialog.tsx:18, ContourPhaseStrip.tsx:3, TaskAssignmentsSectio
 
 `engine/baselineOldDay` (FullTaskGrid.tsx:58) → `utils/taskDuration#effHoursPerDay` → `services/subdayIo#deriveHoursPerDay`. Pure call, maar een engine→services-pad dat geen enkele gate ziet (finding 2 dekt alleen de directe `GanttRenderer`-edge). Niet mutatie-achtig; bij de gate-implementatie wel meenemen als losse regel (engine→services), zie §5 R4.
 
+### 4.5 Ambient reads: browser-settings + clock (6 edges) — geen pure compute
+
+`createNewCalendar` ("New" in de kalenderdialoog; `CalendarDialog.tsx:6` call@91, `ResourceCalendarDialog.tsx:5` call@43) is **geen pure compute**: via `createDefaultCalendar` (`engine/calendar/defaultCalendar.ts:7`) leest het het **huidige jaar** uit de klok (`anchorYear: number = new Date().getFullYear()`) en de **ops-constructionMode**-flag uit **localStorage** via `loadConstructionMode` → `readLocal` → `tryReadLocal` → `localStorage.getItem('ops-constructionMode')` (`utils/settingsStore.ts:516-521`). Daarnaast leest `computeGenerateSpan` (`engine/calendar/generateCalendarHolidays.ts:59`; 4 edges: `CalendarDialog.tsx:8` call@51, `CalendarForm.tsx:24` call@208, `ResourceCalendarDialog.tsx:7` call@35, `ProjectInfoPanelContent.tsx:19` call@198) bij een startdatum zonder parsebaar jaar de klok (`yearOf(startDate) ?? new Date().getFullYear()`). In de appendix (§6) staan deze 6 edges geclassificeerd als **`aanroep-read`** met `read:clock:…` en/of `read:browser-settings:localStorage.getItem`.
+
+**R2-stance (expliciet):** R2 staat deze reads **toe**. Het zijn read-only accessen van ambient browser-state (localStorage-read, `document.cookie`-lees, klok) — analoog aan de getolereerde DOM-reads (`getComputedStyle`); ze muteren geen app-state. Alleen **writes** naar browser-opslag (`localStorage.setItem`/`removeItem`/`clear`) zijn een hard effect (`write:browser-settings:…`) en vallen onder R2 als violatie.
+
+### 4.6 Callback-invocaties (R2-dekking)
+
+R2 dekt niet alleen directe `call@`/`new@`, maar ook **callback-args**: een callable binding die als argument van een call/new wordt meegegeven (`callback@regel`) is een invocatie die aan directe call-analyse ontsnapt. Gevonden (alle geverifieerd puur):
+
+- `FilterDialog.tsx:291` — `layouts.filter(isFilterOnlyLayout)` → `engine/view/layoutPresets#isFilterOnlyLayout` — nu `callback-puur` (was `ref-fn`)
+- `barColorFieldOptions.ts:10` — `groupFieldList(ctx).filter(isBarColorCandidate)` → `engine/view/barColorCategories#isBarColorCandidate` — nu `callback-puur` (was `ref-fn`)
+- `ribbonWidgets.tsx:1209` — `loadLayouts().then(all => all.filter(isFilterOnlyLayout))` (naast call@1035)
+- `SchedulingProfileSection.tsx:48` — `CONVENTIONS.filter(isOffInEveryBuiltIn)`
+- `FullTaskGrid.tsx:381` — `useState(createEmptyGridSelection)` (initializer-callback)
+
+Conservatieve regel: een `ref@` naar een **effectful** callable (die dus ergens aangeroepen kan worden waar de analyzer geen directe call ziet) wordt als `R2-ref` geflagd — nu 0 gevallen, maar de rule dekt het gat af. Arg-passes van **consts** (bv. `minimalScrollTopForRow(…, OVERLAY_SCROLLBAR_SIZE)` in DataGridCore.tsx:388) zijn géén invocaties en blijven `ref@`.
+
 ## 5. Voorstel: AST-gate `verify:component-engine-boundaries`
 
 Naar voorbeeld van `verify-gantt-boundaries.mjs` (zelfde `scripts/lib/ts-imports.mjs`-helpers, zelfde `pad:regel — bericht`-output, exit 1 bij overtredingen):
 
 - **Bestand:** `scripts/verify-component-engine-boundaries.mjs` + npm-script `verify:component-engine-boundaries`, invoegen in de `verify`-chain ná `verify:gantt-boundaries`.
-- **Baseline:** `scripts/verify-component-engine-boundaries.baseline.json` (formaat als `verify-conventions.datagates.json`), één `file:line`-sleutel per getolereerde overtreding; `--write-baseline` schrijft de huidige stand (zelfde UX als `verify-conventions.mjs`).
+- **Baseline:** `scripts/verify-component-engine-boundaries.baseline.json`, één sleutel per getolereerde overtreding in het formaat **`rule|file:line|module#symbol|call-site`** — per rule + file + **binding** + **call-site**, niet alleen `file:line`. `--write-baseline` schrijft de huidige stand (zelfde UX als `verify-conventions.mjs`). Reden: `FullTaskGrid.tsx:30` importeert drie bindings uit `engine/taskGrid/preferences`; een `file:line`-sleutel zou de `computeTaskGridAutoFitWidth`-exceptie ook over `defaultTaskGridSurfaceColumns` en `taskGridAutoFitValueVersion` op diezelfde regel leggen. **Excepties worden pas toegepast NADAT alle regels (R1-R4) hun violaties hebben verzameld** (collect-then-filter): de gate verzamelt eerst alle violaties met hun volledige sleutel en filtert daarna de baseline-treffers eruit. Huidige baseline (de 3 geaccepteerde violaties):
+
+```json
+{
+  "R2|src/components/task-grid/TaskGrid.tsx:18|engine/taskGrid/autoFitScheduler#startAutoFitScheduler|call@141": "geaccepteerd: timer-gestuurde auto-fit; follow-up = verplaatsen naar hook (§4.1)",
+  "R2|src/components/task-grid/FullTaskGrid.tsx:30|engine/taskGrid/preferences#computeTaskGridAutoFitWidth|call@962": "geaccepteerd: auto-fit-breedte met voorwaardelijke yieldToMain-timer; follow-up = hook met geïnjecteerde yieldToMain (§4.1)",
+  "R3|src/components/canvas/MiniMap.tsx:4|engine/renderer/MiniMapRenderer#MiniMapRenderer|new@51": "geaccepteerd: MiniMap-constructor buiten renderer-host; follow-up = verplaatsen naar hook (§4.3)"
+}
+```
+
 - **Regels** (voor niet-hook bestanden onder `src/components/`; `hooks/` is de gesanctioneerde brug en mag alles, EFFECT-calls daar worden wel gelogd als info):
   - **R1 import (module-breed, alleen evaluate-time):** een value-import uit `src/engine/` is verboden als de module zelf **top-level side effects** heeft bij evaluatie (timer/state-call/write-outer in module-scope, niet in een functie). Functie-level effects vallen onder R2. *Nu:* geen enkele engine-module heeft evaluate-time effects → R1 faalt nergens (baseline 0). Een module als `engine/taskGrid/preferences` is **gemengd** (nu één effectful export) en blijft daarom import-legal.
-  - **R2 call (per geïmporteerde binding, niet per module):** aanroep/`new` van een binding met hard effect (timer, state-call, write-outer, directe arg-mutatie — inclusief via alias-opgeloste fallbacks, §1) is verboden buiten hooks. **Pure imports uit een gemengde module zijn toegestaan**: `ColumnChooser.tsx:14` (`preferences#recentAvailableTaskColumnIds`) en `LayoutsDialog.tsx:19` (`preferences#taskGridSurfaceForRibbonTab`) blijven legaal, ook al importeert dezelfde module nu `computeTaskGridAutoFitWidth` met een timer-effect. Mutatie-naam + geverifieerd puur = toegestaan — **de AST wint van de naam** (de 21 symbols uit §4.2 blijven dus legaal). *Nu:* 2 R2-violaties — `TaskGrid.tsx:18` (`autoFitScheduler#startAutoFitScheduler`) en `FullTaskGrid.tsx:30` (`preferences#computeTaskGridAutoFitWidth`, call@962) → baseline 2.
+  - **R2 call (per geïmporteerde binding, niet per module):** aanroep/`new` **én callback-gebruik** van een binding met hard effect (timer, state-call, write-outer, write naar browser-opslag, directe arg-mutatie — inclusief via alias-opgeloste fallbacks, §1) is verboden buiten hooks. Een `callback@`-site van een effectful binding is een R2-violatie (`FilterDialog.tsx:291`-achtige filter-uses vallen hieronder, §4.6), en een `ref@` naar een effectful callable wordt conservatief als `R2-ref` geflagd. **Ambient reads staan R2 expliciet toe**: `localStorage.getItem`/`document.cookie`-lees en `new Date()`/`Date.now()` zijn read-only en géén violatie (§4.5); writes naar browser-opslag zijn dat wel. **Pure imports uit een gemengde module zijn toegestaan**: `ColumnChooser.tsx:14` (`preferences#recentAvailableTaskColumnIds`) en `LayoutsDialog.tsx:19` (`preferences#taskGridSurfaceForRibbonTab`) blijven legaal, ook al importeert dezelfde module nu `computeTaskGridAutoFitWidth` met een timer-effect. Mutatie-naam + geverifieerd puur = toegestaan — **de AST wint van de naam** (de 21 symbols uit §4.2 blijven dus legaal). *Nu:* 2 R2-violaties — `TaskGrid.tsx:18` (`autoFitScheduler#startAutoFitScheduler`, call@141) en `FullTaskGrid.tsx:30` (`preferences#computeTaskGridAutoFitWidth`, call@962) → baseline 2 (sleutels incl. call-site, zie baseline-blok hierboven).
   - **R3 constructor (gescope'd op renderer-klassen):** `new` op een **renderer-klasse** (`GanttRenderer`/`HistogramRenderer`/`MiniMapRenderer` — de klassen wier lifecycle de gate beschermt) alleen vanuit bestanden op een allowlist (nu: `useGanttRendererHost.ts` voor GanttRenderer/HistogramRenderer — al gedekt door `verify-gantt-boundaries`). De **5 toegestane `CalendarEngine`-constructor-sites** (§4.3: `ganttRenderOptions.ts:30`, `ContourDialog.tsx:64`, `VarianceReport.tsx:19`, `useReportColumnDomain.ts:43`, `FullTaskGrid.tsx:426`) vallen buiten deze scope en zijn expliciet toegestaan (pure ctor, geen renderer-lifecycle). *Nu:* 1 R3-violatie — `MiniMap.tsx:51` (`new MiniMapRenderer()`) → baseline 1 (of verplaats naar een hook).
   - **R4 (los, optioneel):** directe value-imports `src/engine/` → `src/services/` blokkeren (nu 1: `GanttRenderer.ts:16`); de indirecte paden (§4.4) via een `utils→services` regel of rapport-only.
 - **Implementatieschets** (analoog aan verify-gantt-boundaries.mjs):
 
 ```
+violations = []   // Eerst ALLE regels verzamelen — de baseline wordt pas daarna toegepast
 for each file in sourceFiles(src/components):
   skip if pad bevat /hooks/  (log EFFECT-calls als info)
   for each import-declaration with valueBindings:
     module = normalizedModule(file, specifier)
     if module startsWith src/engine/:
-      if moduleHasEvaluateTimeEffects(module) and not in baseline: report R1
-      for each binding: resolve export; if called/new in file and symbol has hard effects: report R2
-      if NewExpression on renderer-class and file not in ctorAllowlist: report R3
-purityCache: parse src/engine/**, transitief met cycle-guard + lokale-alias/fallback-resolutie (dezelfde regels als §1)
+      if moduleHasEvaluateTimeEffects(module): violations.push({ key: `R1|${file}:${line}|${module}#*|evaluate`, ... })
+      for each binding: resolve export
+        sites = call@/new@/callback@-sites van de binding in file (ref@ bij effectful callable -> R2-ref)
+        if symbol has hard effects and sites.length:
+          per site: violations.push({ key: `R2|${file}:${line}|${module}#${imported}|${site}`, ... })
+      if NewExpression on renderer-class and file not in ctorAllowlist:
+        per new-site: violations.push({ key: `R3|${file}:${line}|${module}#${Class}|new@${site}`, ... })
+purityCache: parse src/engine/**, transitief met cycle-guard + lokale-alias/fallback-resolutie + ambient-read-detectie (dezelfde regels als §1)
+baseline = load(baseline.json)
+uncovered = violations.filter(v => !baseline[v.key])   // collect-then-filter: één sleutel dekt nooit een andere binding/rule
+report uncovered (pad:regel — bericht); exit 1 als uncovered.length > 0
 ```
 
-- **Verwachte output bij intro** (baseline leeg na fix van 4.1 — beide effects naar hooks):
+- **Verwachte output — lege baseline** (nu; de analyzer drukt dit af in `=== VIOLATIONS ===`, met precies deze sleutels):
 
 ```
-XX 3 overtredingen van component→engine grenzen:
-  - src/components/task-grid/TaskGrid.tsx:18 — R2 call met hard effect 'engine/taskGrid/autoFitScheduler#startAutoFitScheduler' (timer:setTimeout; timer:clearTimeout) call@141
-  - src/components/task-grid/FullTaskGrid.tsx:30 — R2 call met hard effect 'engine/taskGrid/preferences#computeTaskGridAutoFitWidth' (via-alias yieldToMain: timer:requestIdleCallback; via-alias yieldToMain: timer:setTimeout) call@962
-  - src/components/canvas/MiniMap.tsx:4 — R3 renderer-constructor 'engine/renderer/MiniMapRenderer#MiniMapRenderer' new@51 buiten ctorAllowlist
+3 overtredingen van component→engine grenzen:
+  - R2|src/components/task-grid/FullTaskGrid.tsx:30|engine/taskGrid/preferences#computeTaskGridAutoFitWidth|call@962 — via-alias yieldToMain: timer:requestIdleCallback; via-alias yieldToMain: timer:setTimeout
+  - R2|src/components/task-grid/TaskGrid.tsx:18|engine/taskGrid/autoFitScheduler#startAutoFitScheduler|call@141 — timer:setTimeout; timer:clearTimeout
+  - R3|src/components/canvas/MiniMap.tsx:4|engine/renderer/MiniMapRenderer#MiniMapRenderer|new@51 — renderer-constructor buiten ctorAllowlist
+```
+
+- **Verwachte output — met de 3 geaccepteerde violaties in de baseline** (de sleutels hierboven; de `FullTaskGrid.tsx:30`-sleutel dekt alléén `computeTaskGridAutoFitWidth`, niet de andere twee bindings op L30):
+
+```
+0 overtredingen van component→engine grenzen (baseline dekt 3 geaccepteerde violaties: 2×R2 + 1×R3)
 ```
 
 De gate is dus groen implementeerbaar met baseline-grootte 3 (2×R2 + 1×R3; 0 na de hook-fixes), en dicht het gate-gat "components→engine" uit de scan.
@@ -142,7 +188,7 @@ Gegenereerd met (run vanaf de repo-root):
 node docs/onderhoudbaarheid/1326/components-engine-edges-analyse.mjs --markdown
 ```
 
-Klassen: `aanroep-puur` = call van geverifieerd-puur symbol · `new-puur` = constructor met pure ctor · `const-ref` = constante gerefereerd · `ref-fn` = functie/class als waarde-referentie · `type-only` = alléén type-positie (compile-erased; telt niet mee in de runtime-edges) · `EFFECT` = call/new met side effects (incl. via alias-opgeloste fallback, bv. de auto-fit-timer). `call@regel`/`new@regel`/`ref@regel`/`type@regel` = gebruik in het componentbestand.
+Klassen: `aanroep-puur` = call van geverifieerd-puur symbol · `callback-puur` = callable als callback-argument meegegeven (bv. `Array.filter`), geverifieerd puur · `aanroep-read` = aanroep met alleen ambient reads (`read:browser-settings:…`/`read:clock:…`; geen pure compute, §4.5) · `new-puur` = constructor met pure ctor · `const-ref` = constante gerefereerd · `ref-fn` = functie/class als waarde-referentie · `type-only` = alléén type-positie (compile-erased; telt niet mee in de runtime-edges) · `EFFECT`/`EFFECT-callback` = call/new/callback met side effects (incl. via alias-opgeloste fallback, bv. de auto-fit-timer). `call@regel`/`new@regel`/`callback@regel`/`ref@regel`/`type@regel` = gebruik in het componentbestand; `read: …` = ambient reads binnen het engine-symbol.
 
 
 ### src/components/canvas/contextMenuScope.ts
@@ -258,12 +304,12 @@ Klassen: `aanroep-puur` = call van geverifieerd-puur symbol · `new-puur` = cons
 - L10 → engine/progressEntry#actualStartAnswerIssue — aanroep-puur  (call@28)
 
 ### src/components/dialogs/CalendarDialog.tsx
-- L6 → engine/calendar/defaultCalendar#createNewCalendar — aanroep-puur  (call@91)
-- L8 → engine/calendar/generateCalendarHolidays#computeGenerateSpan — aanroep-puur  (call@51)
+- L6 → engine/calendar/defaultCalendar#createNewCalendar — aanroep-read  (call@91 read: via-local createDefaultCalendar: read:clock:new Date(); via-local createDefaultCalendar: via loadConstructionMode: via-local readLocal: via-local tryReadLocal: read:browser-settings:localStorage.getItem)
+- L8 → engine/calendar/generateCalendarHolidays#computeGenerateSpan — aanroep-read  (call@51 read: read:clock:new Date())
 
 ### src/components/dialogs/CalendarForm.tsx
 - L24 → engine/calendar/generateCalendarHolidays#materializeHolidays — aanroep-puur  (call@220 call@235 call@241)
-- L24 → engine/calendar/generateCalendarHolidays#computeGenerateSpan — aanroep-puur  (call@208)
+- L24 → engine/calendar/generateCalendarHolidays#computeGenerateSpan — aanroep-read  (call@208 read: read:clock:new Date())
 - L24 → engine/calendar/generateCalendarHolidays#DEFAULT_GEN_PARAMS — const-ref  (ref@199,201)
 - L27 → engine/calendar/holidays#isHolidayCountry — aanroep-puur  (call@201 call@212)
 
@@ -313,7 +359,7 @@ Klassen: `aanroep-puur` = call van geverifieerd-puur symbol · `new-puur` = cons
 - L10 → engine/taskGrid/relationFormat#externalSourceSide — aanroep-puur  (call@97)
 
 ### src/components/dialogs/FilterDialog.tsx
-- L16 → engine/view/layoutPresets#isFilterOnlyLayout — ref-fn  (ref@291)
+- L16 → engine/view/layoutPresets#isFilterOnlyLayout — callback-puur  (callback@291)
 
 ### src/components/dialogs/LayoutsDialog.tsx
 - L10 → engine/view/fieldLists#groupFieldList — aanroep-puur  (call@72)
@@ -325,8 +371,8 @@ Klassen: `aanroep-puur` = call van geverifieerd-puur symbol · `new-puur` = cons
 - L4 → engine/taskGrid/virtualization#computeVirtualWindow — aanroep-puur  (call@36)
 
 ### src/components/dialogs/ResourceCalendarDialog.tsx
-- L5 → engine/calendar/defaultCalendar#createNewCalendar — aanroep-puur  (call@43)
-- L7 → engine/calendar/generateCalendarHolidays#computeGenerateSpan — aanroep-puur  (call@35)
+- L5 → engine/calendar/defaultCalendar#createNewCalendar — aanroep-read  (call@43 read: via-local createDefaultCalendar: read:clock:new Date(); via-local createDefaultCalendar: via loadConstructionMode: via-local readLocal: via-local tryReadLocal: read:browser-settings:localStorage.getItem)
+- L7 → engine/calendar/generateCalendarHolidays#computeGenerateSpan — aanroep-read  (call@35 read: read:clock:new Date())
 
 ### src/components/dialogs/TaskDialog.tsx
 - L19 → engine/taskMilestoneTransition#hasMilestoneBlockingAssignments — aanroep-puur  (call@187)
@@ -340,7 +386,7 @@ Klassen: `aanroep-puur` = call van geverifieerd-puur symbol · `new-puur` = cons
 - L21 → engine/externalLinks#remainingUnreadSources — aanroep-puur  (call@357)
 - L35 → engine/view/fieldLists#groupFieldList — aanroep-puur  (call@902)
 - L46 → engine/view/layoutPresets#isBuiltinLayoutId — aanroep-puur  (call@1021)
-- L46 → engine/view/layoutPresets#isFilterOnlyLayout — aanroep-puur  (call@1035 ref@1209)
+- L46 → engine/view/layoutPresets#isFilterOnlyLayout — aanroep-puur  (call@1035 callback@1209)
 
 ### src/components/layout/StatusBar/StatusBar.tsx
 - L5 → engine/renderer/timelineTiers#scaleFromZoom — aanroep-puur  (call@94)
@@ -430,7 +476,7 @@ Klassen: `aanroep-puur` = call van geverifieerd-puur symbol · `new-puur` = cons
 - L13 → engine/scheduler/scheduleWarnings#hasScheduleWarningTarget — aanroep-puur  (call@223)
 
 ### src/components/settings/ProjectInfoPanelContent.tsx
-- L19 → engine/calendar/generateCalendarHolidays#computeGenerateSpan — aanroep-puur  (call@198)
+- L19 → engine/calendar/generateCalendarHolidays#computeGenerateSpan — aanroep-read  (call@198 read: read:clock:new Date())
 
 ### src/components/settings/SchedulingProfileSection.tsx
 - L7 → engine/scheduler/conventions/registry#BUILT_IN_PROFILE_IDS — const-ref  (ref@120)
@@ -451,7 +497,7 @@ Klassen: `aanroep-puur` = call van geverifieerd-puur symbol · `new-puur` = cons
 - L15 → engine/taskGrid/editLifecycle#shouldRequestTaskGridCellFocus — aanroep-puur  (call@422)
 - L16 → engine/taskGrid/nameIndent#GROUPED_NAME_INDENT_UNIT — const-ref  (ref@620)
 - L28 → engine/taskGrid/selection#sameCellAddress — aanroep-puur  (call@666)
-- L31 → engine/taskGrid/scrollExtent#OVERLAY_SCROLLBAR_SIZE — const-ref  (ref@345,389,560)
+- L31 → engine/taskGrid/scrollExtent#OVERLAY_SCROLLBAR_SIZE — const-ref  (ref@345,560,689)
 - L31 → engine/taskGrid/scrollExtent#TASK_GRID_CHOOSER_STRIP — const-ref  (ref@337)
 - L31 → engine/taskGrid/scrollExtent#taskListScrollContentHeight — aanroep-puur  (call@340)
 
@@ -473,7 +519,7 @@ Klassen: `aanroep-puur` = call van geverifieerd-puur symbol · `new-puur` = cons
 - L35 → engine/taskGrid/menuNavigation#nextTaskGridMenuIndex — aanroep-puur  (call@1204)
 - L36 → engine/taskGrid/relationCell#buildRelationCellItems — aanroep-puur  (call@1145)
 - L37 → engine/taskGrid/relationIndex#taskRelations — aanroep-puur  (call@1148)
-- L38 → engine/taskGrid/selection#createEmptyGridSelection — aanroep-puur  (call@418 call@596 call@630 call@632 call@850 call@871 call@1250 call@1270 ref@381)
+- L38 → engine/taskGrid/selection#createEmptyGridSelection — aanroep-puur  (call@418 call@596 call@630 call@632 call@850 call@871 call@1250 call@1270 callback@381)
 - L38 → engine/taskGrid/selection#reconcileGridSelection — aanroep-puur  (call@639)
 - L38 → engine/taskGrid/selection#sameCellAddress — aanroep-puur  (call@732 call@1092)
 - L38 → engine/taskGrid/selection#syncActiveCellToPublishedTask — aanroep-puur  (call@660)
@@ -487,7 +533,7 @@ Klassen: `aanroep-puur` = call van geverifieerd-puur symbol · `new-puur` = cons
 - L57 → engine/variance#signedWorkDaysBetween — aanroep-puur  (call@461 ref@461)
 - L58 → engine/baselineOldDay#createBaselineOldDayCheck — aanroep-puur  (call@463)
 - L63 → engine/taskGrid/ghostRow#appendGhostRow — aanroep-puur  (call@375)
-- L63 → engine/taskGrid/ghostRow#GHOST_ROW_KEY — const-ref  (ref@257,257,594)
+- L63 → engine/taskGrid/ghostRow#GHOST_ROW_KEY — const-ref  (ref@257,594,628)
 - L63 → engine/taskGrid/ghostRow#GHOST_TASK_ID — const-ref  (ref@361)
 - L63 → engine/taskGrid/ghostRow#hasGhostRow — aanroep-puur  (call@356)
 - L63 → engine/taskGrid/ghostRow#intentsTouchGhost — aanroep-puur  (call@543 call@815)
@@ -598,7 +644,7 @@ Klassen: `aanroep-puur` = call van geverifieerd-puur symbol · `new-puur` = cons
 ### src/components/viewControls/barColorFieldOptions.ts
 - L5 → engine/view/fieldLists#groupFieldList — aanroep-puur  (call@10)
 - L6 → engine/view/barColorCategories#effectiveBarColorSelection — aanroep-puur  (call@14)
-- L6 → engine/view/barColorCategories#isBarColorCandidate — ref-fn  (ref@10)
+- L6 → engine/view/barColorCategories#isBarColorCandidate — callback-puur  (callback@10)
 
 ### src/components/viewControls/builtinLayouts.ts
 - L2 → engine/view/layoutPresets#HIDE_COMPLETED_LAYOUT_ID — const-ref  (ref@15)

@@ -11,6 +11,15 @@
  * net als ?: -takken, arrow-initializers en module-scope aliases.
  * Referenties in type-positie (ts.isTypeNode) zijn compile-time erased en tellen als 'type-only',
  * los van de runtime value-edges.
+ * Callback-gebruik (identifier als argument van een call/new, bv. `layouts.filter(isFilterOnlyLayout)`)
+ * telt als invocatie (`callback@regel`): R2 dekt die mee; een reference naar een effectful callable die
+ * aan directe call-analyse ontsnapt wordt conservatief als R2-ref gemarkeerd.
+ * Ambient reads (localStorage/sessionStorage.getItem, document.cookie-lees, `new Date()`/`Date.now()`)
+ * zijn géén effect maar worden wel gelogd (`read:...`); writes naar browser-opslag zijn WEL een effect.
+ * De sectie `=== VIOLATIONS ===` drukt de gate-input af met volledige baseline-sleutels
+ * `rule|file:line|module#symbol|call-site` — excepties worden pas toegepast NADAT alle regels
+ * (R1-R4) hun violaties hebben verzameld, dus één baseline-sleutel dekt nooit een andere binding
+ * op dezelfde importregel.
  * Run: node docs/onderhoudbaarheid/1326/components-engine-edges-analyse.mjs [--root <repo>] [--markdown]
  */
 import { resolve, dirname } from 'node:path';
@@ -251,7 +260,7 @@ const aliasProgress = new Set();
 function analyzeFnLike(entry, fnNode, closure) {
   const key = `${entry.file}#${fnNode.getStart(entry.sf)}${closure ? '+c' : ''}`;
   if (purityCache.has(key)) return purityCache.get(key);
-  if (inProgress.has(key)) return { purity: 'pure', effects: [], benign: ['recursion'] };
+  if (inProgress.has(key)) return { purity: 'pure', effects: [], reads: [], benign: ['recursion'] };
   inProgress.add(key);
   const locals = collectLocals(fnNode);
   if (closure) for (const n of closure) locals.add(n);
@@ -267,6 +276,7 @@ function analyzeFnLike(entry, fnNode, closure) {
   if (closure) for (const n of closure) paramNames.add(n);
   const imports = moduleImportsOf(entry);
   const effects = [];
+  const reads = [];
   const benign = [];
   const notArg = (e) => !ARG_KINDS.has(e.split(':')[0]);
   function initAliasEffects(init, seen, fromModule) {
@@ -281,18 +291,18 @@ function analyzeFnLike(entry, fnNode, closure) {
       const imp = imports.get(name);
       if (imp && !imp.ns) {
         const r = resolveExport(imp.module, imp.imported);
-        if (r) return analyzeResolved(r).effects.filter(notArg);
+        if (r) { const a = analyzeResolved(r); for (const x of a.reads ?? []) reads.push(`via ${name}: ${x}`); return a.effects.filter(notArg); }
         return [`call-unresolved:${imp.module.slice(srcPrefix.length + 1)}#${imp.imported}`];
       }
       if (locals.has(name) && !paramNames.has(name)) {
         const inner = locallyCreatedInitializer(fnNode, name);
         if (inner) return initAliasEffects(inner, seen, false);
         const fnDecl = localFunctionDecl(fnNode, name);
-        if (fnDecl) return analyzeFnLike(entry, fnDecl, collectLocals(fnNode)).effects.filter(notArg);
+        if (fnDecl) { const a = analyzeFnLike(entry, fnDecl, collectLocals(fnNode)); for (const x of a.reads ?? []) reads.push(`via ${name}: ${x}`); return a.effects.filter(notArg); }
         return initAliasEffects(moduleInitializer(entry, name), seen, true);
       }
       const local = resolveLocal(entry, name);
-      if (local?.kind === 'function') return analyzeResolved(local).effects.filter(notArg);
+      if (local?.kind === 'function') { const a = analyzeResolved(local); for (const x of a.reads ?? []) reads.push(`via ${name}: ${x}`); return a.effects.filter(notArg); }
       if (local?.kind === 'var') return initAliasEffects(local.init, seen, true);
       return [];
     }
@@ -305,7 +315,9 @@ function analyzeFnLike(entry, fnNode, closure) {
     }
     if (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) {
       if (!fromModule) return [];
-      return analyzeFnLike(entry, node, moduleLocals(entry)).effects.filter(notArg);
+      const a = analyzeFnLike(entry, node, moduleLocals(entry));
+      for (const x of a.reads ?? []) reads.push(`via arrow-init: ${x}`);
+      return a.effects.filter(notArg);
     }
     if (ts.isCallExpression(node)) {
       const before = effects.length;
@@ -328,6 +340,18 @@ function analyzeFnLike(entry, fnNode, closure) {
     return out;
   }
   function classifyCallee(callee, node) {
+    if (ts.isPropertyAccessExpression(callee)) {
+      const ambRoot = rootIdentifier(callee);
+      if (ambRoot && !locals.has(ambRoot)) {
+        if (ambRoot === 'localStorage' || ambRoot === 'sessionStorage') {
+          if (callee.name.text === 'getItem') { reads.push(`read:browser-settings:${ambRoot}.getItem`); return; }
+          effects.push(`write:browser-settings:${ambRoot}.${callee.name.text}`);
+          return;
+        }
+        if (ambRoot === 'Date' && callee.name.text === 'now') { reads.push('read:clock:Date.now()'); return; }
+        if (ambRoot === 'document' && callee.name.text === 'cookie') { reads.push('read:browser-settings:document.cookie'); return; }
+      }
+    }
     const rootName = rootIdentifier(callee);
     if (!rootName) return;
     if (rootName?.startsWith('#')) return;
@@ -369,7 +393,7 @@ function analyzeFnLike(entry, fnNode, closure) {
       if (imp.ns) {
         if (ts.isPropertyAccessExpression(callee)) {
           const r = resolveExport(imp.module, callee.name.text);
-          if (r) { const a = analyzeResolved(r); effects.push(...a.effects.filter(e => !ARG_KINDS.has(e.split(':')[0])).map(e => `via ${callee.name.text}: ${e}`)); }
+          if (r) { const a = analyzeResolved(r); effects.push(...a.effects.filter(e => !ARG_KINDS.has(e.split(':')[0])).map(e => `via ${callee.name.text}: ${e}`)); for (const x of a.reads ?? []) reads.push(`via ${callee.name.text}: ${x}`); }
         }
         return;
       }
@@ -377,6 +401,7 @@ function analyzeFnLike(entry, fnNode, closure) {
       if (r) {
         const a = analyzeResolved(r);
         effects.push(...a.effects.filter(e => !ARG_KINDS.has(e.split(':')[0])).map(e => `via ${imp.imported}: ${e}`));
+        for (const x of a.reads ?? []) reads.push(`via ${imp.imported}: ${x}`);
         return;
       }
       effects.push(`call-unresolved:${imp.module.slice(srcPrefix.length + 1)}#${imp.imported}`);
@@ -386,6 +411,7 @@ function analyzeFnLike(entry, fnNode, closure) {
     if (local && local.kind !== 'namespace') {
       const a = analyzeResolved(local);
       effects.push(...a.effects.filter(e => !ARG_KINDS.has(e.split(':')[0])).map(e => `via-local ${rootName}: ${e}`));
+      for (const x of a.reads ?? []) reads.push(`via-local ${rootName}: ${x}`);
       return;
     }
     if (!ts.isPropertyAccessExpression(callee)) {
@@ -418,14 +444,19 @@ function analyzeFnLike(entry, fnNode, closure) {
       if (rootName && (paramNames.has(rootName) || !locals.has(rootName))) effects.push(`delete:${rootName}`);
     } else if (ts.isCallExpression(node)) {
       classifyCallee(node.expression, node);
+    } else if (ts.isNewExpression(node)) {
+      if (ts.isIdentifier(node.expression) && node.expression.text === 'Date' && (!node.arguments || node.arguments.length === 0)) {
+        reads.push('read:clock:new Date()');
+      }
     }
     ts.forEachChild(node, visit);
   }
+  for (const p of fnNode.parameters ?? []) if (p.initializer) visit(p.initializer);
   if (fnNode.body) ts.forEachChild(fnNode.body, visit);
   inProgress.delete(key);
   const result = effects.length
-    ? { purity: 'effect', effects: [...new Set(effects)], benign: [...new Set(benign)] }
-    : { purity: 'pure', effects: [], benign: [...new Set(benign)] };
+    ? { purity: 'effect', effects: [...new Set(effects)], reads: [...new Set(reads)], benign: [...new Set(benign)] }
+    : { purity: 'pure', effects: [], reads: [...new Set(reads)], benign: [...new Set(benign)] };
   purityCache.set(key, result);
   return result;
 }
@@ -434,33 +465,38 @@ function analyzeResolved(res) {
   if (res.kind === 'function') return analyzeFnLike(res.entry, res.node);
   if (res.kind === 'var') {
     const init = res.init;
-    if (!init) return { purity: 'unknown', effects: ['let-no-init'] };
+    if (!init) return { purity: 'unknown', effects: ['let-no-init'], reads: [] };
     if (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) return analyzeFnLike(res.entry, init);
-    return { purity: 'const', effects: [] };
+    return { purity: 'const', effects: [], reads: [] };
   }
   if (res.kind === 'class') {
     let effects = [];
+    const reads = [];
     for (const member of res.node.members) {
       if (ts.isConstructorDeclaration(member) && member.body) {
         const a = analyzeFnLike(res.entry, member);
         effects.push(...a.effects);
+        reads.push(...a.reads ?? []);
       }
     }
-    return effects.length ? { purity: 'effect', effects } : { purity: 'pure', effects: [] };
+    return effects.length
+      ? { purity: 'effect', effects, reads }
+      : { purity: 'pure', effects: [], reads };
   }
-  return { purity: 'unknown', effects: ['unresolved-kind'] };
+  return { purity: 'unknown', effects: ['unresolved-kind'], reads: [] };
 }
 
 function symbolNature(module, name) {
   const res = resolveExport(module, name);
-  if (!res) return { kind: 'unresolved', purity: 'unknown', effects: ['unresolved-export'] };
+  if (!res) return { kind: 'unresolved', purity: 'unknown', effects: ['unresolved-export'], reads: [] };
   const a = analyzeResolved(res);
-  return { kind: res.kind, purity: a.purity, effects: a.effects ?? [], benign: a.benign ?? [] };
+  return { kind: res.kind, purity: a.purity, effects: a.effects ?? [], reads: a.reads ?? [], benign: a.benign ?? [] };
 }
 
 function usageInFile(sf, local, isNamespace) {
   const calls = [];
   const news = [];
+  const callbacks = [];
   let refs = 0;
   const refLines = [];
   let typeRefs = 0;
@@ -482,6 +518,11 @@ function usageInFile(sf, local, isNamespace) {
         news.push(location(sf, parent));
         return;
       }
+      if (parent && (ts.isCallExpression(parent) || ts.isNewExpression(parent))
+          && parent.arguments && parent.arguments.some(a => a === node)) {
+        callbacks.push(location(sf, parent));
+        return;
+      }
       if (isNamespace && parent && ts.isPropertyAccessExpression(parent) && parent.expression === node) {
         const gp = parent.parent;
         if (gp && ts.isCallExpression(gp) && gp.expression === parent) {
@@ -490,6 +531,11 @@ function usageInFile(sf, local, isNamespace) {
         }
         if (gp && ts.isNewExpression(gp) && gp.expression === parent) {
           news.push(`${location(sf, gp)}:${parent.name.text}`);
+          return;
+        }
+        if (gp && (ts.isCallExpression(gp) || ts.isNewExpression(gp))
+            && gp.arguments && gp.arguments.some(a => a === parent)) {
+          callbacks.push(`${location(sf, gp)}:${parent.name.text}`);
           return;
         }
       }
@@ -505,7 +551,7 @@ function usageInFile(sf, local, isNamespace) {
     ts.forEachChild(node, c => visit(c, node));
   }
   ts.forEachChild(sf, n => visit(n, null));
-  return { calls, news, refs, refLines, typeRefs, typeRefLines };
+  return { calls, news, callbacks, refs, refLines, typeRefs, typeRefLines };
 }
 
 const results = [];
@@ -527,11 +573,15 @@ for (const file of sourceFiles(componentsRoot)) {
         const single = usage.calls.length === 1 && typeof usage.calls[0] === 'string' && usage.calls[0].includes(':')
           ? usage.calls[0].split(':')[1] : null;
         nature = symbolNature(module, single ?? b.imported);
+        if (nature.kind === 'var') {
+          for (const c of usage.callbacks) { usage.refs += 1; usage.refLines.push(String(c).replace(/:.*$/, '')); }
+          usage.callbacks = [];
+        }
       }
       results.push({
         file: rel, hook: isHook, line, module: module.slice(srcPrefix.length + 1),
         imported: b.imported, local: b.local, usage, nature,
-        typeOnly: usage.calls.length + usage.news.length === 0 && usage.refs === 0 && usage.typeRefs > 0,
+        typeOnly: usage.calls.length + usage.news.length + usage.callbacks.length === 0 && usage.refs === 0 && usage.typeRefs > 0,
       });
     }
   }
@@ -539,7 +589,8 @@ for (const file of sourceFiles(componentsRoot)) {
 
 const summary = { total: results.length };
 for (const r of results) {
-  const u = r.usage.calls.length + r.usage.news.length > 0 ? 'called/new'
+  const invoked = r.usage.calls.length + r.usage.news.length + r.usage.callbacks.length > 0;
+  const u = invoked ? 'invoke'
     : (r.usage.refs > 0 ? 'referenced' : (r.typeOnly ? 'type-only' : 'unused'));
   const key = `${u}|${r.hook ? 'hook' : 'non-hook'}|${r.nature.purity}`;
   summary[key] = (summary[key] ?? 0) + 1;
@@ -547,17 +598,50 @@ for (const r of results) {
 summary.fileModuleEdges = new Set(results.map(r => `${r.file}|${r.module}`)).size;
 summary.runtimeFileModuleEdges = new Set(results.filter(r => !r.typeOnly).map(r => `${r.file}|${r.module}`)).size;
 summary.typeOnlyBindings = results.filter(r => r.typeOnly).length;
+summary.ambientReadBindings = results.filter(r => (r.usage.calls.length + r.usage.news.length + r.usage.callbacks.length > 0) && (r.nature.reads?.length ?? 0) > 0).length;
 console.log(JSON.stringify(summary, null, 2));
 
-const pool = results.filter(r => (r.usage.calls.length + r.usage.news.length > 0) && r.nature.purity === 'effect');
+const invokeSites = (r) => [
+  ...r.usage.calls.map(c => `call@${c}`),
+  ...r.usage.news.map(c => `new@${c}`),
+  ...r.usage.callbacks.map(c => `callback@${c}`),
+];
+const pool = results.filter(r => invokeSites(r).length > 0 && r.nature.purity === 'effect');
 console.log('\n=== EFFECT (follow-up pool) ===');
 for (const r of pool) {
-  console.log(`${r.file}:${r.line} ${r.module}#${r.imported} use@${[...r.usage.calls, ...r.usage.news].join(',')} :: ${r.nature.effects.join('; ')}`);
+  console.log(`${r.file}:${r.line} ${r.module}#${r.imported} use@${invokeSites(r).join(',')} :: ${r.nature.effects.join('; ')}`);
 }
+
+const readPool = results.filter(r => invokeSites(r).length > 0 && (r.nature.reads?.length ?? 0) > 0);
+console.log('\n=== AMBIENT READS (browser-settings/clock; geen effect) ===');
+for (const r of readPool) {
+  console.log(`${r.file}:${r.line} ${r.module}#${r.imported} use@${invokeSites(r).join(',')} :: ${r.nature.reads.join('; ')}`);
+}
+
+const RENDERER_CLASSES = new Set(['GanttRenderer', 'HistogramRenderer', 'MiniMapRenderer']);
+const violations = [];
+for (const r of results) {
+  if (r.hook) continue;
+  const sites = invokeSites(r);
+  if (sites.length > 0 && r.nature.purity === 'effect') {
+    for (const s of sites) {
+      violations.push(`R2|${r.file}:${r.line}|${r.module}#${r.imported}|${s} :: ${r.nature.effects.join('; ')}`);
+    }
+  } else if (r.usage.refs > 0 && r.nature.purity === 'effect') {
+    violations.push(`R2-ref|${r.file}:${r.line}|${r.module}#${r.imported}|ref@${r.usage.refLines.join(',')} :: conservatief: effectful callable als waarde gerefereerd, ontsnapt aan directe call-analyse`);
+  }
+  if (r.usage.news.length > 0 && r.nature.kind === 'class' && r.module.startsWith('engine/renderer/') && RENDERER_CLASSES.has(r.imported)) {
+    for (const n of r.usage.news) {
+      violations.push(`R3|${r.file}:${r.line}|${r.module}#${r.imported}|new@${n} :: renderer-constructor buiten ctorAllowlist`);
+    }
+  }
+}
+console.log(`\n=== VIOLATIONS (gate-input, ${violations.length}) — baseline-sleutels rule|file:line|module#symbol|site, toe te passen NADAT alle rules violations hebben verzameld ===`);
+for (const v of violations.slice().sort()) console.log(v);
 
 const MUT_NAME = /^(start|begin|apply|commit|mutate|set|add|remove|delete|insert|update|edit|assign|request|save|clear|reset|undo|redo|toggle|dissolve|link|unlink|move|place|drop|drag|split|merge|seal|open|close|load|store|write|send|emit|publish|notify|schedule|dispatch|cancel|abort)/i;
 const seen = new Map();
-for (const r of results.filter(r => (r.usage.calls.length + r.usage.news.length > 0) && MUT_NAME.test(r.imported))) {
+for (const r of results.filter(r => invokeSites(r).length > 0 && MUT_NAME.test(r.imported))) {
   const k = `${r.module}#${r.imported}`;
   if (!seen.has(k)) seen.set(k, { purity: r.nature.purity, files: new Set() });
   seen.get(k).files.add(`${r.file}:${r.line}`);
@@ -567,16 +651,20 @@ for (const [k, v] of [...seen.entries()].sort()) console.log(`${k} purity=${v.pu
 
 if (asMarkdown) {
   const rows = results.map(r => {
-    const used = r.usage.calls.length + r.usage.news.length > 0;
+    const sites = invokeSites(r);
+    const used = sites.length > 0;
+    const reads = r.nature.reads ?? [];
     let klasse;
     if (r.typeOnly) klasse = 'type-only';
-    else if (used && r.nature.purity === 'effect') klasse = 'EFFECT';
-    else if (used) klasse = r.usage.news.length > 0 ? 'new-puur' : 'aanroep-puur';
+    else if (used && r.nature.purity === 'effect') klasse = (r.usage.calls.length + r.usage.news.length > 0) ? 'EFFECT' : 'EFFECT-callback';
+    else if (used && reads.length > 0) klasse = 'aanroep-read';
+    else if (used) klasse = r.usage.news.length > 0 ? 'new-puur' : (r.usage.calls.length === 0 && r.usage.callbacks.length > 0 ? 'callback-puur' : 'aanroep-puur');
     else if (r.nature.purity === 'const') klasse = 'const-ref';
     else klasse = 'ref-fn';
-    const use = [...r.usage.calls.map(c => `call@${c}`), ...r.usage.news.map(c => `new@${c}`),
+    const use = [...sites,
       ...(r.usage.refs > 0 ? [`ref@${r.usage.refLines.slice(0, 3).join(',')}`] : []),
-      ...(r.usage.typeRefs > 0 ? [`type@${r.usage.typeRefLines.slice(0, 3).join(',')}`] : [])].join(' ');
+      ...(r.usage.typeRefs > 0 ? [`type@${r.usage.typeRefLines.slice(0, 3).join(',')}`] : []),
+      ...(reads.length > 0 ? [`read: ${reads.join('; ')}`] : [])].join(' ');
     return { file: r.file, line: r.line, mod: `${r.module}#${r.imported}`, klasse, use, hook: r.hook };
   }).sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
   const lines = [];
