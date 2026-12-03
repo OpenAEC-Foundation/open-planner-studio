@@ -5,6 +5,7 @@ import { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import type { RelationAssignDirection } from '@/state/slices/types';
 import { isSummaryTask } from '@/utils/taskHierarchy';
+import { isManuallyScheduled } from '@/utils/manualScheduling';
 import { Icon } from '@/components/icons';
 
 interface ContextMenuGroupInfo {
@@ -41,6 +42,7 @@ interface ContextMenuProps {
   onIndent: () => void;
   onOutdent: () => void;
   onToggleMilestone: () => void;
+  onSetManualScheduling: (manual: boolean) => void;
   onSetCalendar: (calendarId: string | undefined) => void;
   onSetProgress: (completion: number) => void;
   onSetPriority: (priority: number) => void;
@@ -70,7 +72,7 @@ export function ContextMenu({
   x, y, task, barHit, group, traceActive, isTreeMode, calendars, canPaste, onClose,
   onEdit, onAddSubtask, onAddMilestone, onAddRelation, addRelationDisabledReason, onAssignRelation, onTracePath, onSaveTemplate,
   onCollapse, onExpand, onDelete, onDissolve, onAddTask,
-  onInsertAbove, onInsertBelow, onIndent, onOutdent, onToggleMilestone,
+  onInsertAbove, onInsertBelow, onIndent, onOutdent, onToggleMilestone, onSetManualScheduling,
   onSetCalendar, onSetProgress, onSetPriority,
   onStartRelationFromBar, splitGapIndex = null, onRemoveSplitGap, onRemoveAllSplitGaps,
   onPaste, onZoomReset, onFitToProject,
@@ -156,6 +158,23 @@ export function ContextMenu({
             </>
           )}
           <MenuItem label={t('context.toggleMilestone')} onClick={() => { onToggleMilestone(); closeAll(); }} onEnter={() => setOpenSub(null)} />
+          <SubMenuTrigger
+            label={t('context.schedulingModeMenu')}
+            open={openSub === 'schedulingMode'}
+            flip={flipSub}
+            onEnter={() => setOpenSub('schedulingMode')}
+          >
+            <MenuItem
+              label={t('context.manuallySchedule')}
+              checked={isManuallyScheduled(task)}
+              onClick={() => { onSetManualScheduling(true); closeAll(); }}
+            />
+            <MenuItem
+              label={t('context.autoSchedule')}
+              checked={!isManuallyScheduled(task)}
+              onClick={() => { onSetManualScheduling(false); closeAll(); }}
+            />
+          </SubMenuTrigger>
           <Separator />
 
           <SubMenuTrigger
