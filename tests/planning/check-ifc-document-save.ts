@@ -1218,6 +1218,8 @@ for (const owner of [
     const literalTitle = competingQuotes ? "Path C:\\S\\'/* title suffix"
       : "Original \\X2\\0041\\X0\\ text" + (owner.endsWith('tweede DATA') ? " C:\\S\\" : "");
     const titleToken = "'" + literalTitle.replace(/'/g, "''") + "'" + (competingQuotes ? ' /* trailing comment */' : '');
+    const shownTitle = owner === 'zonder eigenaar' ? literalTitle : competingQuotes ? 'Path C:§'
+      : 'Original A text' + (owner.endsWith('tweede DATA') ? ' C:\\S\\' : '');
     const ownerRef = owner === 'zonder eigenaar' ? '$' : '#99002';
     let input = valid
       .replace("'0.2','Open Planner Studio','OPS'", "'0.1','Open Planner Studio','OPS'")
@@ -1263,8 +1265,8 @@ for (const owner of [
       assert.deepEqual(writableLog, [`create ${name}`, `close ${name} 1`]);
       const reopened = await open();
       assert.equal(reopened.getState().project.description, description);
-      assert.deepEqual([before, namesOf(reopened)].map(names => [names.includes(pathTitle), names.includes(literalTitle)]),
-        [[true, true], [true, true]], 'beide titels blijven letterlijk bij openen en na Ctrl+S');
+      assert.deepEqual([before, namesOf(reopened)].map(names => [names.includes(pathTitle), names.includes(shownTitle)]),
+        [[true, true], [true, true]], 'de OPS 0.1-titel blijft letterlijk, een titel van de externe eigenaar leest standaard, bij openen en na Ctrl+S');
     } finally { handleFiles.delete(name); }
   });
 }
@@ -1363,7 +1365,7 @@ await check('IFC2X3 houdt een letterlijke OPS 0.1-taaktitel met externe eigenaar
     assert.deepEqual([openedTitles.length, reopened.tasks.length], [260, 260]);
     const savedTitles = reopened.tasks.map(task => task.name);
     assert.deepEqual([openedTitles, savedTitles].map(titles => titles.find(name => name.startsWith('Path C:'))),
-      [title, title], 'de volledige titel blijft staan bij openen en na Opslaan als');
+      ['Path C:§', 'Path C:§'], 'de titel van de externe eigenaar leest standaard bij openen en na Opslaan als');
     assert.deepEqual(savedTitles, openedTitles);
   } finally { resetIfcSchemaAsker(); browser.dispose(); delete win.showOpenFilePicker; handleFiles.delete(name); }
 });

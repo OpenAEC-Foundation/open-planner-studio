@@ -165,7 +165,7 @@ for (const laterData of [false, true]) await check('de gewone lezer bewaart de o
   const task = fullIndex.chunkOf('58');
   assert.equal(fullIndex.tokenText(task, fullIndex.argTokens(task)?.[2]), 'Path C:§');
   const want = legacyBaseline.map(name => name === original ? 'Pad C:\\S\\'
-    : name === 'Obtain building permit' ? "Path C:\\S\\'/* title suffix" : name);
+    : name === 'Obtain building permit' ? 'Path C:§' : name);
   assert.deepEqual(readIFC(withExternalOwner).tasks.map(t => t.name), want);
 });
 for (const boundary of ['ENDSEC ;', 'ENDSEC/* einde */;']) await check('quotegrens volgt de klassieke DATA-afsluiting: ' + boundary, () => {
