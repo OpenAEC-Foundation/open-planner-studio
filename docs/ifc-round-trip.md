@@ -851,7 +851,7 @@ toewijzingssleutels nodig hebben.
 De ontwikkelserver en de planningstests voeren bovendien de planningsproef uit. De bewaakte
 schrijver leest zijn uitvoer, vergelijkt beide planningen na de normale openingsberekening en toetst
 de exacte getallen en eigen uitvoer. De bewezen route toetst bij deze builds ook de heropende
-planning. De productiebouw van de app en de kern heeft deze planningsproef uitgeschakeld bij het
+planning. De productiebouw van de app, de kern en de MCP-server heeft deze planningsproef uitgeschakeld bij het
 bundelen. De bouw controleert op achtergebleven proefcode.
 
 De CI-job **IFC merge save oracle** kruist de IFC4- en IFC4.3-modelfixtures en het KIT-gebouwmodel
