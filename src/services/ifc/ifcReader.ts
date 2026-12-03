@@ -12,7 +12,6 @@ import type { CustomTaskType, CustomTaskTypeDraft } from '@/types/taskType';
 import { isTaskTypeColor, withTaskTypeColors } from '@/services/taskTypes/customTaskTypeColors';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { isLeafTask, isSummaryTask } from '@/utils/taskHierarchy';
-import { firstById } from '@/utils/firstById';
 import { effHoursPerDay, hourTaskScheduleDuration } from '@/utils/taskDuration';
 import { Sequence, SequenceType, SEQUENCE_TYPES } from '@/types/sequence';
 import { Resource, ResourceAssignment, AvailabilityStep, ResourceCurve, isResourceCurve, clearCostResourceFields, normalizeAssignmentForResource, type ResourceType } from '@/types/resource';
@@ -202,22 +201,21 @@ export function readIFC(
     : collectBaselineTaskStepIds(entities);
   const milestoneSlotDurations = options.taskTimeReadingsOut ? new Map<string, number>() : undefined;
   const guidLog: Record<string, string> = {};
-  const { tasks, taskStepIdMap, taskTimeEntities, recordedFields, runningStatusIds, taskRepairNotices, stepGlobalIds, internalTaskIds } = extractTasks(
-    taskEntities, entityMap, baselineTaskStepIds, taskIdentityByStepId, calendar.hoursPerDay, milestoneSlotDurations, guidLog, options, repairPlanning,
+  const { tasks, taskById, taskStepIdMap, taskTimeEntities, recordedFields, runningStatusIds } = extractTasks(
+    taskEntities, entityMap, baselineTaskStepIds, taskIdentityByStepId, calendar.hoursPerDay, milestoneSlotDurations,
   );
   const { boundaryGuids: p6BoundarySequenceGuids, dayMeasureLags, exactMinuteLags } = extractSequenceMeta(
     entities, entityMap, new Set(taskStepIdMap.keys()),
   );
   const stepLog: Record<string, string> | undefined = options.stepIdsOut ? {} : undefined;
 
-  const nesting = extractNesting(nestEntities, tasks, taskStepIdMap, options, repairPlanning, taskRepairNotices);
-  const repairs = nesting?.repairs ?? taskRepairNotices;
+  const nesting = extractNesting(nestEntities, taskById, taskStepIdMap, options, repairPlanning);
   const nestMembers = nesting?.nestMembers;
   const { resources, resourceStepIdMap, resourceGuidMap } = extractResources(entities, entityMap, guidLog);
   extractResourceMeta(entities, entityMap, resources, resourceStepIdMap, resourceGuidMap);
   extractCrewNesting(nestEntities, resources, resourceStepIdMap);
   const { calendars: resourceCalendars, idByGuid: calendarIdByGuid } = extractCalendarLibrary(
-    entities, entityMap, resources, resourceStepIdMap, tasks, taskStepIdMap, guidLog, stepLog,
+    entities, entityMap, resources, resourceStepIdMap, taskById, taskStepIdMap, guidLog, stepLog,
   );
   const projectCalendarEntityForGuid = entities.find(e => e.type === 'IFCWORKCALENDAR');
   if (projectCalendarEntityForGuid) {
@@ -237,7 +235,7 @@ export function readIFC(
   const projectStartRecorded = { value: false };
   const ifcSchemaMarkers: IfcSchemaMarkers = { confirmed: false };
   const { activityCodeTypes, customFieldDefs } = extractStructure(
-    entities, entityMap, project, tasks, taskStepIdMap, libraryPoolOut, projectStartRecorded, ifcSchemaMarkers,
+    entities, entityMap, project, taskById, taskStepIdMap, libraryPoolOut, projectStartRecorded, ifcSchemaMarkers,
     options.projectDataInSettings === true,
   );
   const ifcSchemaUnconfirmed = ifcSchemaUnconfirmedOnRead(fileSchemaName, ifcSchemaMarkers);
@@ -256,14 +254,13 @@ export function readIFC(
     }
   }
   for (const task of tasks) reconcileP6SuspendResume(task);
-  const customTaskTypes = extractTaskTypeMeta(entities, entityMap, tasks, taskStepIdMap);
-  extractTimephasedDurationWalksMeta(entities, entityMap, tasks, taskStepIdMap, calendarIdByGuid);
+  const customTaskTypes = extractTaskTypeMeta(entities, entityMap, taskById, taskStepIdMap);
+  extractTimephasedDurationWalksMeta(entities, entityMap, taskById, taskStepIdMap, calendarIdByGuid);
   remapContourResourceIds(tasks, resourceGuidMap, new Set(resources.map(r => r.id)));
 
   const { baselines, activeBaselineId, comparedBaselineIds, orphanGuids } = extractBaselines(entities, entityMap, taskStepIdMap);
 
   const schedulingOptions = extractSchedulingOptions(entities, entityMap);
-  let tasksById: Map<string, Task> | undefined;
   const sequences = extractSequences(
     entities, entityMap, taskStepIdMap, p6BoundarySequenceGuids, dayMeasureLags, exactMinuteLags, calendar.hoursPerDay, guidLog,
     stepLog,
@@ -271,8 +268,7 @@ export function readIFC(
       const mode = schedulingOptions?.lagCalendar;
       if (mode === '24hour') return 24;
       const id = mode === 'successor' ? succId : predId;
-      tasksById ??= firstById(tasks);
-      const task = tasksById.get(id);
+      const task = taskById.get(id);
       return effHoursPerDay(mode === 'projectDefault' ? calendar : resolveCalendar(task?.calendarId, resourceCalendars, calendar));
     },
   );
@@ -314,6 +310,11 @@ export function readIFC(
       : t.actualStart || t.completion > 0 ? 'STARTED' : 'NOT_STARTED';
   }
 
+  const taskGuidConflicts = collectTaskGlobalIds(entityMap, taskStepIdMap, guidLog, repairPlanning, options.preserveTaskGlobalIds);
+  const taskRepairs = taskGuidConflicts && repairTaskGlobalIds(taskGuidConflicts, entityMap, taskById, taskIdentityByStepId, guidLog, options);
+  const repairs = taskRepairs && nesting ? taskRepairs.notices.concat(nesting.repairs) : taskRepairs?.notices ?? nesting?.repairs;
+  const stepGlobalIds = taskRepairs?.stepGlobalIds;
+  const internalTaskIds = taskRepairs?.internalTaskIds;
   const ifcGlobalIds = collectIfcGlobalIds(entities, project.id, guidLog);
   if (options.stepIdsOut && stepLog) {
     Object.assign(options.stepIdsOut, collectIfcStepIds(entities, taskStepIdMap, resourceStepIdMap, project.id, calendar.id, stepLog));
@@ -347,6 +348,70 @@ export function readIFC(
     ...(Object.keys(orphanGuids).length > 0 ? { baselineOrphanGuids: orphanGuids } : {}),
     ...(ifcLiteralCalendarIds.length > 0 ? { ifcLiteralCalendarIds } : {}),
   };
+}
+
+interface TaskGuidConflict {
+  stepId: string;
+  taskId: string;
+  from: string;
+}
+
+function collectTaskGlobalIds(
+  entityMap: ReadonlyMap<string, StepEntity>,
+  taskStepIdMap: ReadonlyMap<string, string>,
+  guidLog: Record<string, string>,
+  repairPlanning: boolean,
+  preservedGuids: ReadonlySet<string> | undefined,
+): TaskGuidConflict[] | undefined {
+  const seen = repairPlanning ? new Set<string>() : undefined;
+  let conflicts: TaskGuidConflict[] | undefined;
+  for (const [stepId, taskId] of taskStepIdMap) {
+    const from = ifcSlotText(entityMap.get(stepId)?.args[TASK_SLOT.globalId]);
+    if (!from) continue;
+    guidLog[ifcObjectSeed('task', taskId)] = from;
+    if (seen) {
+      const size = seen.size;
+      if (seen.add(from).size === size && !preservedGuids?.has(from)) {
+        (conflicts ??= []).push({ stepId, taskId, from });
+      }
+    }
+  }
+  return conflicts;
+}
+
+function repairTaskGlobalIds(
+  conflicts: readonly TaskGuidConflict[],
+  entityMap: ReadonlyMap<string, StepEntity>,
+  taskById: ReadonlyMap<string, Task>,
+  persistedIds: ReadonlyMap<string, string>,
+  guidLog: Record<string, string>,
+  { foreignSourceBytes, reserveSourceGlobalIds }: Pick<IfcReadOptions, 'foreignSourceBytes' | 'reserveSourceGlobalIds'>,
+): {
+  notices: IfcPlanningRepair[];
+  stepGlobalIds?: Map<string, string>;
+  internalTaskIds?: Map<string, string>;
+} {
+  const reserved = (foreignSourceBytes && reserveSourceGlobalIds?.(foreignSourceBytes)) ?? new Set<string>();
+  for (const entity of entityMap.values()) {
+    const guid = ifcSlotText(entity.args[0]);
+    if (guid) reserved.add(guid);
+  }
+  const repeats = new Map<string, number>();
+  const notices: IfcPlanningRepair[] = [];
+  const stepGlobalIds = foreignSourceBytes ? new Map<string, string>() : undefined;
+  let internalTaskIds: Map<string, string> | undefined;
+  for (const { stepId, taskId, from } of conflicts) {
+    const occurrence = (repeats.get(from) ?? 1) + 1;
+    repeats.set(from, occurrence);
+    const to = replacementTaskGlobalId(from, occurrence, reserved);
+    guidLog[ifcObjectSeed('task', taskId)] = to;
+    notices.push({ kind: 'globalId', task: taskById.get(taskId)!.name, from, to });
+    if (stepGlobalIds) {
+      stepGlobalIds.set(stepId, to);
+      if (!persistedIds.has(stepId)) (internalTaskIds ??= new Map()).set(stepId, taskId);
+    }
+  }
+  return { notices, stepGlobalIds, internalTaskIds };
 }
 
 function collectIfcGlobalIds(
@@ -1349,15 +1414,17 @@ function isValidPersistedIfcId(value: unknown): value is string {
 }
 
 function stableIfcTaskId(
-  stepId: string,
-  globalId: string,
+  entity: StepEntity,
   persistedId: string | undefined,
-  recordedFields: Record<string, RecordedFieldKey[]>,
+  taskById: ReadonlyMap<string, Task>,
 ): string {
-  const base = persistedId
-    ?? (globalId ? `task-ifc-${globalId}` : `task-ifc-step-${stepId}`);
+  let base = persistedId;
+  if (base === undefined) {
+    const globalId = ifcSlotText(entity.args[TASK_SLOT.globalId]);
+    base = globalId ? `task-ifc-${globalId}` : `task-ifc-step-${entity.id}`;
+  }
   let id = base;
-  for (let duplicate = 2; recordedFields[id] !== undefined; duplicate++) id = `${base}-dup-${duplicate}`;
+  for (let duplicate = 2; taskById.has(id); duplicate++) id = `${base}-dup-${duplicate}`;
   return id;
 }
 
@@ -1368,61 +1435,23 @@ function extractTasks(
   persistedIds: Map<string, string>,
   hoursPerDay: number,
   milestoneSlotDurations: Map<string, number> | undefined,
-  guidLog: Record<string, string>,
-  options: Pick<IfcReadOptions, 'preserveTaskGlobalIds' | 'foreignSourceBytes' | 'reserveSourceGlobalIds'>,
-  repairPlanning: boolean,
 ): {
-  tasks: Task[]; taskStepIdMap: Map<string, string>; taskTimeEntities: Map<string, StepEntity>;
+  tasks: Task[]; taskById: Map<string, Task>; taskStepIdMap: Map<string, string>; taskTimeEntities: Map<string, StepEntity>;
   recordedFields: Record<string, RecordedFieldKey[]>; runningStatusIds: Set<string>;
-  taskRepairNotices?: IfcPlanningRepair[];
-  stepGlobalIds?: Map<string, string>;
-  internalTaskIds?: Map<string, string>;
 } {
   const tasks: Task[] = [];
+  const taskById = new Map<string, Task>();
   const taskStepIdMap = new Map<string, string>();
   const taskTimeEntities = new Map<string, StepEntity>();
   const recordedFields: Record<string, RecordedFieldKey[]> = Object.create(null);
   const runningStatusIds = new Set<string>();
-  const taskGuids = repairPlanning ? new Set<string>() : undefined;
-  let reserved: Set<string> | undefined;
-  let repeats: Map<string, number> | undefined;
-  let taskRepairNotices: IfcPlanningRepair[] | undefined;
-  let stepGlobalIds: Map<string, string> | undefined;
-  let internalTaskIds: Map<string, string> | undefined;
 
   for (const te of taskEntities) {
     if (baselineTaskStepIds.has(te.id)) continue;
-    const slots = taskSlots(te.args);
-    const name = ifcSlotText(te.args[slots.name]) || 'Naamloze taak';
-    const from = ifcSlotText(te.args[TASK_SLOT.globalId]);
-    const persistedId = persistedIds.get(te.id);
-    const id = stableIfcTaskId(te.id, from, persistedId, recordedFields);
-    let guid = from;
-    if (from && taskGuids) {
-      if (!taskGuids.has(from)) taskGuids.add(from);
-      else if (!options.preserveTaskGlobalIds?.has(from)) {
-        if (!reserved) {
-          const bytes = options.foreignSourceBytes;
-          reserved = (bytes && options.reserveSourceGlobalIds?.(bytes)) || new Set<string>();
-          for (const entity of entityMap.values()) {
-            const existing = ifcSlotText(entity.args[0]);
-            if (existing) reserved.add(existing);
-          }
-        }
-        repeats ??= new Map();
-        const occurrence = (repeats.get(from) ?? 1) + 1;
-        repeats.set(from, occurrence);
-        guid = replacementTaskGlobalId(from, occurrence, reserved);
-        (taskRepairNotices ??= []).push({ kind: 'globalId', task: name, from, to: guid });
-        if (options.foreignSourceBytes) {
-          (stepGlobalIds ??= new Map()).set(te.id, guid);
-          if (persistedId === undefined) (internalTaskIds ??= new Map()).set(te.id, id);
-        }
-      }
-    }
+    const id = stableIfcTaskId(te, persistedIds.get(te.id), taskById);
     taskStepIdMap.set(te.id, id);
-    if (guid) guidLog[ifcObjectSeed('task', id)] = guid;
 
+    const slots = taskSlots(te.args);
     const taskTimeRef = parseRef(te.args[slots.taskTime] || '');
     const ttEntity = taskTimeRef ? entityMap.get(taskTimeRef) : undefined;
     const time = ttEntity ? parseTaskTime(ttEntity, hoursPerDay) : createDefaultTaskTime(localTodayIso(), 5);
@@ -1444,9 +1473,9 @@ function extractTasks(
       priority = Number.isFinite(p) ? p : DEFAULT_PRIORITY;
     }
 
-    tasks.push({
+    const task: Task = {
       id,
-      name,
+      name: ifcSlotText(te.args[slots.name]) || 'Naamloze taak',
       description: ifcSlotText(te.args[slots.description]),
       wbsCode: ifcSlotText(te.args[slots.identification]),
       taskType: te.args[slots.predefinedType] ? parseTaskType(te.args[slots.predefinedType]) : 'CONSTRUCTION',
@@ -1458,10 +1487,12 @@ function extractTasks(
       childIds: [],
       time,
       resourceIds: [],
-    });
+    };
+    taskById.set(id, task);
+    tasks.push(task);
   }
 
-  return { tasks, taskStepIdMap, taskTimeEntities, recordedFields, runningStatusIds, taskRepairNotices, stepGlobalIds, internalTaskIds };
+  return { tasks, taskById, taskStepIdMap, taskTimeEntities, recordedFields, runningStatusIds };
 }
 
 /** Lees de OPS-catalogus defensief. Zonder metadata blijft een extern/oud USERDEFINED-bestand
@@ -1469,7 +1500,7 @@ function extractTasks(
  * zoals ze in het bestand staat; zonder (oud bestand, andere schrijver) krijgt de definitie een vaste,
  * vrije kleur (`withTaskTypeColors`, #856), die het volgende opslaan meeschrijft. */
 function extractTaskTypeMeta(
-  entities: StepEntity[], entityMap: Map<string, StepEntity>, tasks: Task[], taskStepIdMap: Map<string, string>,
+  entities: StepEntity[], entityMap: Map<string, StepEntity>, taskById: ReadonlyMap<string, Task>, taskStepIdMap: Map<string, string>,
 ): CustomTaskType[] {
   let raw: unknown;
   for (const pset of propertySetsNamed(entities, PSET.TaskTypes)) {
@@ -1480,12 +1511,12 @@ function extractTaskTypeMeta(
     }
   }
   if (typeof raw !== 'string') return [];
-  const definitions = readTaskTypeDefinitions(raw, entityMap, tasks, taskStepIdMap);
+  const definitions = readTaskTypeDefinitions(raw, entityMap, taskById, taskStepIdMap);
   return withTaskTypeColors(definitions);
 }
 
 function readTaskTypeDefinitions(
-  raw: string, entityMap: Map<string, StepEntity>, tasks: Task[], taskStepIdMap: Map<string, string>,
+  raw: string, entityMap: Map<string, StepEntity>, taskById: ReadonlyMap<string, Task>, taskStepIdMap: Map<string, string>,
 ): CustomTaskTypeDraft[] {
   try {
     const parsed = JSON.parse(raw) as { definitions?: unknown; taskTypeIds?: unknown };
@@ -1511,13 +1542,11 @@ function readTaskTypeDefinitions(
       }
     }
     if (!parsed.taskTypeIds || typeof parsed.taskTypeIds !== 'object') return definitions;
-    const byStep = new Map<string, string>(taskStepIdMap);
-    const byTaskId = new Map(tasks.map(t => [t.id, t]));
     for (const [stepId, entity] of entityMap) {
       if (entity.type !== 'IFCTASK') continue;
-      const taskId = byStep.get(stepId);
+      const taskId = taskStepIdMap.get(stepId);
       const typeId = (parsed.taskTypeIds as Record<string, unknown>)[stripQuotes(entity.args[0] || '')];
-      const task = taskId ? byTaskId.get(taskId) : undefined;
+      const task = taskId ? taskById.get(taskId) : undefined;
       if (task && typeof typeId === 'string' && typeId.trim()) {
         task.taskType = 'USERDEFINED';
         task.customTaskTypeId = typeId.trim();
@@ -1738,7 +1767,7 @@ function extractStructure(
   entities: StepEntity[],
   entityMap: Map<string, StepEntity>,
   project: Project,
-  tasks: Task[],
+  taskById: ReadonlyMap<string, Task>,
   taskStepIdMap: Map<string, string>,
   libraryPoolOut: { value: import('@/types/library').CompanyPool | undefined },
   projectStartRecorded: { value: boolean },
@@ -1790,7 +1819,6 @@ function extractStructure(
 
   const typeByName = new Map(activityCodeTypes.map(t => [t.name, t]));
   const defByName = new Map(customFieldDefs.map(d => [d.name, d]));
-  const taskById = new Map(tasks.map(t => [t.id, t]));
 
   for (const { pset, name: psetName, objectRefs } of propertySetRelations(entities, entityMap)) {
     const props = parseRefs(pset.args[4] || '')
@@ -1916,13 +1944,11 @@ function extractStructure(
 
 function extractNesting(
   nestEntities: StepEntity[],
-  tasks: Task[],
+  taskById: ReadonlyMap<string, Task>,
   taskStepIdMap: Map<string, string>,
   options: Pick<IfcReadOptions, 'foreignSourceBytes' | 'chooseIfcNests'>,
   repairPlanning: boolean,
-  taskRepairNotices?: IfcPlanningRepair[],
 ): { repairs: IfcPlanningRepair[]; nestMembers?: IfcStepRepairs['nestMembers'] } | undefined {
-  const taskById = new Map<string, Task>(tasks.map(t => [t.id, t]));
   const nestsByParent = new Map<string, Map<string, string>>();
   let competingNests: Map<Task, IfcNestConflict> | undefined;
 
@@ -1966,7 +1992,7 @@ function extractNesting(
   for (const [child, conflict] of competingNests) conflict.current = nestsByParent.get(child.parentId!)!.get(child.id)!;
   const bytes = options.foreignSourceBytes;
   const preferred = bytes && options.chooseIfcNests?.(bytes, competingNests.values());
-  const repairs = taskRepairNotices ?? [];
+  const repairs: IfcPlanningRepair[] = [];
   let nestMembers: IfcStepRepairs['nestMembers'];
   const losingParents = new Set<string>();
   for (const [child, { childRef, nests, current }] of competingNests) {
@@ -2655,7 +2681,7 @@ function extractCalendarLibrary(
   entityMap: Map<string, StepEntity>,
   resources: Resource[],
   resourceStepIdMap: Map<string, string>,
-  tasks: Task[],
+  taskById: ReadonlyMap<string, Task>,
   taskStepIdMap: Map<string, string>,
   guidLog: Record<string, string>,
   stepLog?: Record<string, string>,
@@ -2663,7 +2689,6 @@ function extractCalendarLibrary(
   const projectCalendarEntity = entities.find(e => e.type === 'IFCWORKCALENDAR');
   const usedIds = new Set<string>([DEFAULT_CALENDAR_ID]);
   const resourceById = new Map(resources.map(r => [r.id, r]));
-  const taskById = new Map(tasks.map(t => [t.id, t]));
   const calendars: WorkCalendar[] = [];
   const calByStepId = new Map<string, WorkCalendar>();
   const idByGuid = new Map<string, string>();
@@ -3046,12 +3071,10 @@ function extractBaselines(
 function extractTimephasedDurationWalksMeta(
   entities: StepEntity[],
   entityMap: Map<string, StepEntity>,
-  tasks: Task[],
+  taskById: ReadonlyMap<string, Task>,
   taskStepIdMap: Map<string, string>,
   calendarIdByGuid: ReadonlyMap<string, string>,
 ): void {
-  const taskById = new Map(tasks.map(t => [t.id, t]));
-
   for (const { pset, objectRefs } of propertySetRelations(entities, entityMap, PSET.DurationWalks)) {
     const prop = parseRefs(pset.args[4] || '')
       .map(r => entityMap.get(r))

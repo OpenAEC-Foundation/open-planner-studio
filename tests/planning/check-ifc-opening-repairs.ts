@@ -87,6 +87,22 @@ async function check(name: string, run: () => Promise<void>) {
   catch (error) { failures++; console.error(`XX  ${name}`, error); }
 }
 
+await check('een onbeschadigd STEP-bestand vraagt geen inventaris voor reparatie op', async () => {
+  const parsed = readIFC(cleanStep, {}, {
+    repairPlanning: true,
+    foreignSourceBytes: encode(cleanStep),
+    reserveSourceGlobalIds: () => assert.fail('GlobalIds inventariseren zonder dubbele identiteit'),
+    chooseIfcNests: () => assert.fail('IFC-nesten inventariseren zonder dubbele ouder'),
+  });
+  assert.equal(parsed.ifcPlanningRepairs, undefined);
+  assert.equal(parsed.ifcStepRepairs, undefined);
+  for (const task of input.tasks) {
+    assert.ok(parsed.tasks.some(read => read.id === task.id));
+    const seed = ifcObjectSeed('task', task.id);
+    assert.equal(parsed.ifcGlobalIds?.[seed], input.ifcGlobalIds?.[seed]);
+  }
+});
+
 for (const [name, bytes, flags] of [
   ['hersteld-off.ifc', encode(stepWithBoth), { ifcx: true }],
   ['hersteld-on.ifc', encode(stepWithBoth), both],
