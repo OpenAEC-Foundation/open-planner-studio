@@ -60,6 +60,7 @@ import { isOnboardingActive } from '@/state/onboarding';
 import { RecordedDatesNotice } from '@/components/layout/RecordedDatesNotice';
 import { ExternalSourceNotice } from '@/components/layout/ExternalSourceNotice';
 import { ChangedOnDiskNotice } from '@/components/layout/ChangedOnDiskNotice';
+import { RecoverySessionStatus } from '@/components/layout/RecoverySessionStatus';
 import { NotificationHost } from '@/components/layout/NotificationHost';
 import { FileDropOverlay } from '@/components/layout/FileDropOverlay';
 import { DOCUMENT_TABPANEL_ID, documentTabId } from '@/components/layout/DocumentChrome/documentTabNavigation';
@@ -366,6 +367,7 @@ function AppContent() {
   if (presentationMode) {
     return (
       <div className="flex flex-col h-screen w-screen overflow-hidden bg-surface text-text-primary" data-ops-app-root>
+        <RecoverySessionStatus />
         <div className="flex-1 flex overflow-hidden">
           <GanttWorkspace />
         </div>
@@ -391,6 +393,7 @@ function AppContent() {
       <Ribbon />
 
       <div className="contents" inert={questionPending} data-ops-background-controls="notices">
+        <RecoverySessionStatus />
         {/* Structuur-vergrendeld-melding: verschijnt wanneer in-/uitspringen geweigerd
             wordt omdat er gefilterd/gegroepeerd/gesorteerd wordt. */}
         <StructureLockedNotice />
