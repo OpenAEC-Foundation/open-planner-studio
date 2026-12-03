@@ -15,7 +15,9 @@ liegen.
   met `[]` om de regels te wissen. Mee mogen, maar zonder effect, de velden van de lijst hieronder. `ifcTimePeriods` (de klokken van een
   geopende IFC met tijdzone of fijnere bronprecisie) staat op geen van beide lijsten: een lezing van zo'n kalender
   wordt met `unknown field` geweigerd en maakt of wijzigt niets, los en in een batch (knownbug 1969). Een agent moet
-  dat veld weglaten. De tool zet `ifcTimePeriods` nooit en laat het veld op een bestaande kalender staan.
+  dat veld weglaten. Bij wijziging van datumgebonden regels koppelt de tool de opgeslagen bronklokken opnieuw
+  aan herkenbare regels en ongewijzigde tijdsgrenzen. Bij een onzekere koppeling weigert hij de wijziging. Gewiste
+  datumregels geven hun klokbindingen vrij.
 
 - `generate` en `generation` bestaan naast elkaar en betekenen iets anders. `generate` is een actie: draai de
   generator over de spanne van dit project. `generation` schrijft alleen de herkomst van de dagen die meekomen. Samen
