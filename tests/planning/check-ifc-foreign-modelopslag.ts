@@ -15,7 +15,8 @@ import type { IfcSaveWorkerRequest } from '@/services/ifc/saveWorker/ifcSaveProt
 const reseed = installDeterminism();
 const { createAppStoreContext, buildWriteIFCInput } = await loadStore();
 const { generateBenchmarkProject } = await import('@/services/benchmark/generateProject');
-const { writeIFCWithChoices } = await import('@/services/ifc/ifcWriter');
+const { writeIfcProjection, writeIFCWithChoices } = await import('@/services/ifc/ifcWriter');
+const { sha256Prefix } = await import('@/services/xerSourceArchive');
 const { CPMSolver } = await import('@/engine/scheduler/CPMSolver');
 const { solveOptionsFor } = await import('@/engine/scheduler/solveInput');
 const { expandSummaryRelations } = await import('@/engine/scheduler/expandSummaryRelations');
@@ -56,6 +57,31 @@ const rows = planning.slice(planning.indexOf('DATA;\n') + 6, planning.lastIndexO
   .filter(row => !row.startsWith('#' + planningProject + '='))
   .map(row => replaceRefsOutsideText(row, id => '#' + (id === planningProject ? modelProject : offset + id)));
 const bytes = new TextEncoder().encode(prefix + rows.join('\r\n') + '\r\n' + model.slice(model.lastIndexOf('ENDSEC;')));
+
+{
+  const data = Uint8Array.from({ length: 193 }, (_, i) => i);
+  for (const first of [0, 1, 55, 56, 63, 64, 65]) {
+    const shared = sha256Prefix(data.subarray(0, first));
+    for (const end of [65, 119, 120, 128, 193]) {
+      const branch = shared.extend(data.subarray(first, end));
+      for (const tail of [data.subarray(end), data.subarray(5, 37)]) {
+        assert.equal(branch.digest(tail), createHash('sha256').update(data.subarray(0, end)).update(tail).digest('hex'));
+      }
+    }
+  }
+}
+
+{
+  const plan = { firstId: offset + 1, keep: new Map<string, number>(), reserved: new Set<number>(),
+    baselineHeads: new Map<string, number>(), projectSourceId: Number(modelProject) };
+  const clock = new Date('2026-01-05T00:00:01Z');
+  const eager = writeIfcProjection(input, clock, plan);
+  const deferred = writeIfcProjection(input, clock, plan, true);
+  assert.deepEqual(deferred.lines, eager.lines);
+  for (const [role, ids] of eager.emitted) assert.deepEqual(deferred.emittedId(role), ids);
+  assert.deepEqual(deferred.emitted, eager.emitted);
+  assert.deepEqual(deferred.taskProperties, eager.taskProperties);
+}
 
 {
   const rawModel = new TextEncoder().encode(model);

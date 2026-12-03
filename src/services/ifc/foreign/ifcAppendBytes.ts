@@ -1,10 +1,12 @@
 import type { IfcSource, PreparedIfcWrite } from './ifcSource';
+import type { sha256Prefix } from '@/services/xerSourceArchive';
 
 export interface IfcAppendBytes {
   readonly model: Uint8Array;
   readonly prefixLength: number;
   readonly suffix: Uint8Array;
   readonly tailWrite: PreparedIfcWrite;
+  readonly checksum?: { readonly at: number; readonly checkpoint: ReturnType<typeof sha256Prefix> };
 }
 
 const modelBlobs = new WeakMap<Uint8Array, Blob>();
@@ -20,9 +22,10 @@ export function ifcAppendBlob(append: IfcAppendBytes): Blob {
 }
 
 export function appendIfcBytes(prepared: PreparedIfcWrite, prefixLength: number, model: Uint8Array,
-  opened: NonNullable<IfcSource['opened']>, onJoin?: (bytes: Uint8Array) => void): PreparedIfcWrite {
+  opened: NonNullable<IfcSource['opened']>, onJoin?: (bytes: Uint8Array) => void,
+  checksum?: IfcAppendBytes['checksum']): PreparedIfcWrite {
   const suffix = prepared.bytes;
-  const appended = { model, prefixLength, suffix, tailWrite: prepared };
+  const appended = { model, prefixLength, suffix, tailWrite: prepared, checksum };
   let joined: Uint8Array | undefined;
   const source: IfcSource = Object.freeze({ ...prepared.source, opened, get bytes() {
     if (!joined) {

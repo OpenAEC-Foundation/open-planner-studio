@@ -485,7 +485,7 @@ export function prepareRetainedRawAppend(index: StepIndex, classification: Class
   const digest = sha256Prefix(bytes.subarray(0, index.start(index.count - 1)));
   return { claims: retainedAppendClaims(index, bytes), ids: mergeIdPlan(index, classification, {}, '', bytes),
     scan, highestId: scan.chunkIds.reduce((high, id) => Math.max(high, id), 0),
-    digest, stampPrefix: digest(new TextEncoder().encode(index.lineEnding)) };
+    digest, stampPrefix: digest.digest(new TextEncoder().encode(index.lineEnding)) };
 }
 
 interface PreparedGuardedSource {
@@ -1327,7 +1327,11 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     // stap stond die kopie bovenop de hele uitvoercontrole (#804). `precomputeSha256` onthoudt hem per buffer; niets
     // verandert deze bytes nog, dus `writtenSource` krijgt dezelfde waarde zonder tweede berekening. Bij een weigering
     // blijft er niets van over: de buffer en zijn plek in die `WeakMap` vallen samen weg.
-    const fingerprint = segmented && retainedAppend ? retainedAppend.digest(assembled) : precomputeSha256(assembled);
+    const tailAt = segmented ? segmented.index.start(segmented.index.count - 1) - prefixLength : 0;
+    const suffixChecksum = segmented && retainedAppend
+      ? { at: tailAt, checkpoint: retainedAppend.digest.extend(assembled.subarray(0, tailAt)) } : undefined;
+    const fingerprint = suffixChecksum
+      ? suffixChecksum.checkpoint.digest(assembled.subarray(tailAt)) : precomputeSha256(assembled);
     // PR 7 behoudt de regelvolgorde. Draag zijn hernummering door naar de writerkaart,
     // zonder een tweede koppelalgoritme of domein-ids van een nieuwe lezing te gebruiken.
     // De regel van elk slot van (b) in de uitvoer, door dezelfde hernummering. Een regel buiten de kaart: (c) slaat zijn groep
@@ -1398,7 +1402,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     // Alleen de nieuwe buffer blijft via het resultaat vastgehouden; de oude bron kan na commit weg.
     const tailWrite: PreparedIfcWrite = { bytes: actual.bytes, sha256: next.sha256, source: next, literalCalendarIds: built.literalCalendarIds,
       ...(written.length > 0 ? { foreignChanges: written } : {}) };
-    const prepared = segmented ? appendIfcBytes(tailWrite, prefixLength, source.bytes, input) : tailWrite;
+    const prepared = segmented ? appendIfcBytes(tailWrite, prefixLength, source.bytes, input, undefined, suffixChecksum) : tailWrite;
     if (checkedSource) rename?.verifiedRename?.(next === checkedSource ? prepared : { ...prepared, source: checkedSource },
       actual.index, actual.classification, actual.appendedAt !== undefined && built.projected
       ? { input: built.writerInput, plan: built.formPlan, seconds: Math.floor(writtenAt.getTime() / 1000), written: built.projected, placedIds: remap,

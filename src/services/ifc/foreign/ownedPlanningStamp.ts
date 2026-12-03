@@ -141,7 +141,9 @@ export async function stampVerifiedPlanning(written: { prepared: PreparedIfcWrit
   bytes.set(old.subarray(mark.terminal), mark.offset + token.length);
   const registerStamp = (complete: Uint8Array) => { checkedStamps.set(complete, { block, digests, text, mixed }); };
   if (!append) registerStamp(bytes);
-  const sha256 = append ? retained!.digest(bytes) : await precomputeSha256(bytes);
+  const checksum = append?.checksum;
+  const sha256 = checksum && checksum.at <= mark.offset ? checksum.checkpoint.digest(bytes.subarray(checksum.at))
+    : append ? retained!.digest.digest(bytes) : await precomputeSha256(bytes);
   const length = offset + bytes.length;
   const chunkStarts = source.chunkStarts.slice();
   chunkStarts[chunkStarts.length - 1] = length;

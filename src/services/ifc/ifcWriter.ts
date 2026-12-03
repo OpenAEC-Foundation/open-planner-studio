@@ -171,6 +171,7 @@ interface WriteContext {
   nextId: number;
   idMap: Map<string, number>;
   emitted?: Map<string, number | number[]>;
+  repeatedRoles?: Map<string, number[]>;
   reused?: Map<string, number>;
   guids: Map<string, string>;
   usedGuids: Set<string>;
@@ -278,13 +279,20 @@ function addLine(ctx: WriteContext, key: string, line: string, baselineGuid?: st
 }
 
 function recordLine(ctx: WriteContext, key: string, id: number, line: string): number {
-  ctx.idMap.set(key, id);
   if (ctx.emitted) {
     const previous = ctx.emitted.get(key);
     if (typeof previous === 'number') ctx.emitted.set(key, [previous, id]);
     else if (previous) previous.push(id);
     else ctx.emitted.set(key, id);
+  } else if (ctx.repeatedRoles) {
+    const previous = ctx.idMap.get(key);
+    if (previous !== undefined) {
+      const repeated = ctx.repeatedRoles.get(key);
+      if (repeated) repeated.push(id);
+      else ctx.repeatedRoles.set(key, [previous, id]);
+    }
   }
+  ctx.idMap.set(key, id);
   ctx.lines.push(line);
   return id;
 }
@@ -412,17 +420,19 @@ export function writeIfcLibraryCalendarRows(input: WriteIFCInput, calendar: Work
   return { lines: ctx.lines, emitted, high: ctx.nextId - 1 };
 }
 
-export function writeIfcProjection(input: WriteIFCInput, writtenAt: Date, merge?: WriterMergeIds, deferTaskProperties = false): {
+export function writeIfcProjection(input: WriteIFCInput, writtenAt: Date, merge?: WriterMergeIds, deferEditIndex = false): {
   header: string; lines: readonly string[]; footer: string; literalCalendarIds: readonly string[];
   idMap: ReadonlyMap<string, number>; emitted: ReadonlyMap<string, number | readonly number[]>; allocationHigh: number;
+  emittedId(key: string): number | readonly number[] | undefined;
   taskSpans: readonly ReturnType<typeof ifcTaskSpan>[];
   taskProperties: ReadonlyMap<string, IfcTaskProperties>;
 } {
   const taskProperties: TaskPropertyIndex = new Map();
-  const deferred: DeferredTaskProperties[] | undefined = deferTaskProperties ? [] : undefined;
-  const emitted = new Map<string, number | number[]>();
+  const deferred: DeferredTaskProperties[] | undefined = deferEditIndex ? [] : undefined;
+  const repeatedRoles = deferEditIndex ? new Map<string, number[]>() : undefined;
+  let emitted = deferEditIndex ? undefined : new Map<string, number | number[]>();
   const { header, lines, idMap, allocationHigh, literalCalendarIds, taskSpans } =
-    writeIfcParts(input, merge, writtenAt, taskProperties, emitted, deferred);
+    writeIfcParts(input, merge, writtenAt, taskProperties, emitted, deferred, repeatedRoles);
   const projected: Map<string, IfcTaskProperties> = merge?.reuseTaskRows ? new Map(taskProperties) : taskProperties;
   if (merge?.reuseTaskRows) {
     for (const { id } of input.tasks) {
@@ -430,7 +440,16 @@ export function writeIfcProjection(input: WriteIFCInput, writtenAt: Date, merge?
       if (kept) projected.set(id, kept);
     }
   }
-  return { header, lines, idMap, emitted, allocationHigh, footer: IFC_FOOTER, literalCalendarIds, taskSpans,
+  return { header, lines, idMap, allocationHigh, footer: IFC_FOOTER, literalCalendarIds, taskSpans,
+    emittedId(key) { return emitted?.get(key) ?? repeatedRoles?.get(key) ?? idMap.get(key); },
+    get emitted() {
+      if (!emitted) {
+        emitted = new Map(idMap);
+        for (const [key, ids] of repeatedRoles!) emitted.set(key, ids);
+        repeatedRoles!.clear();
+      }
+      return emitted;
+    },
     get taskProperties() {
       if (deferred?.length) {
         for (const { task, name, first, specs } of deferred) {
@@ -468,7 +487,8 @@ export function plainWriteLiteralCalendarIds(input: WriteIFCInput): string[] {
 }
 
 function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonDate?: Date,
-  taskProperties?: TaskPropertyIndex, emitted?: Map<string, number | number[]>, deferred?: DeferredTaskProperties[]): {
+  taskProperties?: TaskPropertyIndex, emitted?: Map<string, number | number[]>, deferred?: DeferredTaskProperties[],
+  repeatedRoles?: Map<string, number[]>): {
   header: string; lines: string[]; idMap: ReadonlyMap<string, number>; literalCalendarIds: string[]; allocationHigh: number;
   issuedGlobalIds: ReadonlyMap<string, string>; taskSpans: readonly ReturnType<typeof ifcTaskSpan>[];
 } {
@@ -512,7 +532,7 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
   const ctx: WriteContext = {
     literalCalendarIds: writeView.literalCalendarIds, milestonesAtDayEnd: writeView.atDayEnd,
     lines: [], nextId: merge?.firstId ?? 1, idMap: new Map(), guids: new Map(), usedGuids: new Set(),
-    emitted, ...(merge?.reuseAuxiliary ? { reused: new Map() } : {}),
+    emitted, repeatedRoles, ...(merge?.reuseAuxiliary ? { reused: new Map() } : {}),
     preservedGuids, reservedGuids: new Set(preservedGuids.values()), auxSalt: project.id,
     ...(merge ? { merge, sequentialMergeIds } : {}),
   };

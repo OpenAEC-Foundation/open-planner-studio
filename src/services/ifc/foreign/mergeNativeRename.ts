@@ -415,7 +415,7 @@ function reuseFirstPlanningProjection(projection: FirstPlanningProjection, opene
     || [opened.calendar, ...(opened.resourceCalendars ?? [])].some(calendar => calendar.workingExceptions?.length)) return undefined;
   const kept = new Set<number>();
   for (const [role, id] of plan.keep) {
-    const first = written.emitted.get(role);
+    const first = written.emittedId(role);
     if (typeof first !== 'number' || projection.placedIds.get(first) !== id || !plan.reserved.has(id)) return undefined;
     kept.add(id);
   }
@@ -591,7 +591,8 @@ function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classific
   const snapshot = interrupted ? undefined : planningRecoveryRanges(projection?.retainedBytes ?? source.bytes, index, first, foreignAt, index.chunkOf(project));
   const recoveryPlan = { ownedEnd: index.end(foreignAt - 1) + lineEnding.length, owner: source.chunkIds[owner], project,
     nextId: high + 1, markerGuid, relationGuid, ...(snapshot ? { snapshot } : {}) };
-  const emitted = sameIds ? writer.emitted : new Map(Array.from(writer.emitted, ([key, id]) => [key, typeof id === 'number' ? remap(id) : id.map(remap)] as const));
+  const remappedEmitted = sameIds ? undefined : new Map(Array.from(writer.emitted, ([key, id]) =>
+    [key, typeof id === 'number' ? remap(id) : id.map(remap)] as const));
   const remappedTaskProperties = sameIds ? undefined : new Map(Array.from(writer.taskProperties, ([key, groups]) => [key, new Map(Array.from(groups,
     ([name, rows]) => [name, rows.map(row => ({ ...row, id: remap(row.id) }))] as const))] as const));
   const ready = renameIndex(index, { ...classification, selection: { ...selection, liveSchedules: [schedule] } }, writer.literalCalendarIds);
@@ -606,7 +607,8 @@ function projectMatchingOwnedRows(source: IfcSource, index: StepIndex, classific
     ...(!independentPrefix || interrupted || foreign || splitAggregates || retainedMetadata.length || retainedMembers.size || retainedAssignments.size
       ? { requiresWholePlanningProjection: true } : {}),
     projectedIds: { stepIds: source.stepIds, calendarId: opened.project.calendarId, plan },
-    taskStructure: { ...layout, emitted, rootGuids, ...(retainedRootGuids ? { retainedRootGuids } : {}),
+    taskStructure: { ...layout, get emitted() { return remappedEmitted ?? writer.emitted; },
+      rootGuids, ...(retainedRootGuids ? { retainedRootGuids } : {}),
       ...(splitAggregates ? { splitAggregates } : {}), ...(independentPrefix ? { independentPrefix: true } : {}) },
   };
 }
