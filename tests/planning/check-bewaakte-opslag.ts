@@ -663,7 +663,7 @@ await check('de flag gaat uit terwijl de vergelijking loopt: de poging houdt de 
 function flagProbe(on: boolean) {
   const flags = {};
   let yielded = true;
-  const writtenReads: boolean[] = [];
+  let firstFingerprintReadAfterYield: boolean | undefined;
   let guardReads = 0;
   Object.defineProperty(flags, 'ifcForeignContent', {
     enumerable: true,
@@ -673,11 +673,19 @@ function flagProbe(on: boolean) {
         guardReads++;
         yielded = false;
         queueMicrotask(() => { yielded = true; });
-      } else if (/\bwrittenFingerprint\d*\b/.test(stack)) writtenReads.push(yielded);
+      } else if (/\bwrittenFingerprint\d*\b/.test(stack)) firstFingerprintReadAfterYield ??= yielded;
       return on;
     },
   });
-  return { flags, guardReads: () => guardReads, writtenAfterYield: () => writtenReads.at(-1) };
+  return { flags, guardReads: () => guardReads, firstFingerprintReadAfterYield: () => firstFingerprintReadAfterYield };
+}
+
+function assertQueuedSaveProof(store: Store, path: string): void {
+  const queued = store.getState().queuedSaveTarget;
+  assert(queued, 'de geslaagde schrijfactie heeft een bewijs voor wachtende opslag');
+  assert.equal(queued.path, path);
+  const { sha256, byteLength, origin } = queued.fingerprint;
+  assert.deepEqual({ sha256, byteLength, origin }, { ...onDisk(path), origin: 'written' });
 }
 
 await check('geldt de bewaking niet (flag uit), dan wacht Ctrl+S en Automatisch opslaan nergens op tussen die toets en het schrijven, zoals main', async () => {
@@ -694,7 +702,8 @@ await check('geldt de bewaking niet (flag uit), dan wacht Ctrl+S en Automatisch 
       edit(store);
       assert.equal(await ctrlS(store), true);
       assert(probe.guardReads() > 0, 'Ctrl+S las de flag in de toets');
-      assert.equal(probe.writtenAfterYield(), on, `Ctrl+S, flag ${on ? 'aan: wel' : 'uit: geen'} wachtstap tussen toets en schrijven`);
+      assert.equal(probe.firstFingerprintReadAfterYield(), on, `Ctrl+S, flag ${on ? 'aan: wel' : 'uit: geen'} wachtstap tussen toets en schrijven`);
+      if (!on) assertQueuedSaveProof(store, savePath);
       const autoPath = fileAt(`volgorde-auto-${on}.ifc`, plainBytes());
       const { store: auto } = await openAt({ kind: 'path', path: autoPath }, plainBytes());
       const controller = autoSave(auto);
@@ -704,7 +713,8 @@ await check('geldt de bewaking niet (flag uit), dan wacht Ctrl+S en Automatisch 
       await controller.flush();
       assert.equal(auto.getState().isDirty, false);
       assert(autoProbe.guardReads() > 0, 'de ronde las de flag in de toets');
-      assert.equal(autoProbe.writtenAfterYield(), on, `Automatisch opslaan, flag ${on ? 'aan: wel' : 'uit: geen'} wachtstap tussen toets en schrijven`);
+      assert.equal(autoProbe.firstFingerprintReadAfterYield(), on, `Automatisch opslaan, flag ${on ? 'aan: wel' : 'uit: geen'} wachtstap tussen toets en schrijven`);
+      if (!on) assertQueuedSaveProof(auto, autoPath);
     }
   } finally { ipc.dispose(); Error.stackTraceLimit = limit; }
 });
