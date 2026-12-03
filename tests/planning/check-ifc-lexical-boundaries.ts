@@ -10,6 +10,7 @@ import {
   scanStep, splitStepArgs, skipQuotedOrComment as skipBytesQuotedOrComment, stripComments as stripScannerComments,
 } from '@/services/ifc/foreign/stepScanner';
 import { pieceRefs, renumberedPiece } from '@/services/ifc/foreign/foreignReferences';
+import { structuralCounts } from '@/services/ifc/foreign/mergeValidation';
 import { skipStepComment, skipStepQuotedOrComment, stripStepComments } from '@/services/ifc/stepLexical';
 import { oudeKop } from './ifcOudeKop';
 import { scanTargetBytes, scanTargetSource } from '@/services/ifc/foreign/targetModelScan';
@@ -99,6 +100,18 @@ await check('gemengde STEP-bron kiest per entiteit de quotegrenzen van haar make
   const opened = await readIfcBytes(bytes, {}, { createWorker: () => null });
   assert.equal(opened.tasks.find(t => opened.ifcSource?.stepIds['task:' + t.id] === 42)?.name, legacyTitle);
 });
+await check('structurele STEP-controle telt een hekje binnen letterlijke taaktekst niet als verwijzing', () => {
+  const title = "'Path C:\\S\\'' #999999'";
+  const input = mixedLegacy.replace("'Set up site',$,$,'1.1'", title + ",$,$,'1.1'");
+  assert.notEqual(input, mixedLegacy);
+  const index = scanStep(enc.encode(input));
+  const task = index.chunkOf('42');
+  assert.equal(index.entityLiteralQuotes(task), true);
+  assert.equal(index.argTokens(task)?.[2], title);
+  assert.equal(index.chunkOf('999999'), -1);
+  assert.equal(structuralCounts(index).dangling.has('42|2|999999'), false);
+});
+
 await check('onbekende maker kiest geen van twee geldige quotegrenzen', async () => {
   const text = insert("#99999=IFCAPPLICATION($,'0.1','Open Planner Studio','OPS');")
     .replace(/(=IFCTASK\('[^']+',)#\d+(,'CPT soundings & soil investigation')/, '$1$$$2')

@@ -219,7 +219,8 @@ function countEntity(index: StepIndex, i: number, dangling?: Map<string, number>
   const args = index.argTokens(i);
   if (!args) return undefined;
   if (dangling) {
-    for (let arg = 0; arg < args.length; arg++) for (const id of refsOutsideText(args[arg])) {
+    const literalQuotes = index.entityLiteralQuotes(i);
+    for (let arg = 0; arg < args.length; arg++) for (const id of refsOutsideText(args[arg], literalQuotes)) {
       if (index.chunkOf(String(id)) < 0) add(dangling, `${index.id(i)}|${arg}|${id}`);
     }
   }

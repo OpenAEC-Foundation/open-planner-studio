@@ -27,7 +27,7 @@ import { generateId } from '@/utils/id';
 import { formatInstant, localTodayIso } from '@/utils/dateUtils';
 import { ifcGuid, ifcGuid128, ifcObjectSeed } from './ifcWriter';
 import { IfcParseError } from './ifcErrors';
-import { IFC_FOREIGN_SCAN_MAX_BYTES, scanStep, STEP_AMBIGUOUS_TEXT_BOUNDARIES, StepScanError, type StepIndex } from './foreign/stepScanner';
+import { IFC_FOREIGN_SCAN_MAX_BYTES, scanStep, STEP_AMBIGUOUS_TEXT_BOUNDARIES, StepScanError } from './foreign/stepScanner';
 import { decodeStepText } from './stepText';
 import { IFC_BUILDING_MODEL_TYPES } from './ifcBuildingModelTypes';
 import { indexOfStepDataSection, startsWithStepHeader, STEP_HEADER } from './stepDataSection';
@@ -168,13 +168,9 @@ export function readIFC(
     const literalByDefault = !stringsAreStepEncoded(entities);
     const literalStepIds = options.literalStepIds;
     if (literalStepIds || stepQuotes || !literalByDefault) {
-      const index = stepQuotes?.index;
-      const isLiteralText = (id: string, key: string): boolean => {
-        if (literalStepIds) return literalStepIds.has(id) || literalStepIds.has(key);
-        if (!index) return literalByDefault;
-        const chunk = index.chunkOf(key);
-        return (chunk < 0 ? undefined : index.authoringDialect(chunk, undefined)) ?? literalByDefault;
-      };
+      const isLiteralText = (id: string, key: string): boolean => literalStepIds
+        ? literalStepIds.has(id) || literalStepIds.has(key)
+        : stepQuotes?.literalTextByStepId.get(key) ?? literalByDefault;
       decodeEntityStrings(entities, literalStrings, isLiteralText, quoteOverrides);
     }
   }
@@ -922,9 +918,9 @@ function fitsUtf8ScanBudget(content: string, limit: number): boolean {
 }
 
 interface StepQuoteResolution {
-  index: StepIndex;
   literalStepQuotes: boolean;
   literalStepQuoteOverrides: ReadonlySet<string>;
+  literalTextByStepId: ReadonlyMap<string, boolean>;
 }
 
 function scanEntityQuoteOverrides(content: string, limit: number): StepQuoteResolution | undefined {
@@ -934,11 +930,16 @@ function scanEntityQuoteOverrides(content: string, limit: number): StepQuoteReso
   try {
     const index = scanStep(new TextEncoder().encode(content));
     const overrides = new Set<string>();
+    const literalTextByStepId = new Map<string, boolean>();
     for (let i = 0; i < index.count; i++) {
-      if (index.isEntity(i) && index.entityLiteralQuotes(i) !== index.literalQuotes) overrides.add(index.id(i));
+      if (!index.isEntity(i) || index.entityLiteralQuotes(i) === index.literalQuotes) continue;
+      const id = index.id(i);
+      overrides.add(id);
+      const dialect = index.authoringDialect(i, undefined);
+      if (dialect !== undefined) literalTextByStepId.set(id, dialect);
     }
     if (overrides.size === 0) return undefined;
-    return { index, literalStepQuotes: index.literalQuotes, literalStepQuoteOverrides: overrides };
+    return { literalStepQuotes: index.literalQuotes, literalStepQuoteOverrides: overrides, literalTextByStepId };
   } catch (error) {
     if (!(error instanceof StepScanError)) throw error;
     if (error.reason === STEP_AMBIGUOUS_TEXT_BOUNDARIES) throw new IfcParseError(error.reason, error.message);
