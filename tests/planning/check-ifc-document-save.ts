@@ -1133,7 +1133,7 @@ await check('eerste modelopslag leest de doelbytes eenmaal en weigert een even l
     writableLog.length = 0;
     assert.equal(await ctrlS(store), false);
     assert.deepEqual(writableLog, [`create ${name}`, `abort ${name}`], JSON.stringify(store.getState().ui.notifications));
-    assert(worker.requests().some(({ job }) => 'openingSha256' in job && !('source' in job)),
+    assert(worker.requests().some(({ job }) => job && 'openingSha256' in job && !('source' in job)),
       'de worker gebruikt de geauthenticeerde bron zonder de modelbytes opnieuw te ontvangen');
     assert(stagedBlob, 'de browser ontvangt het bewaarde model en de planning als Blob');
     assert.equal(bytesRead, 1, 'alleen de controle vlak voor close leest de doelbytes');

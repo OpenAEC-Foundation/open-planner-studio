@@ -36,17 +36,17 @@ export function appendedStepIndex(bytes: Uint8Array, source: StepIndex, sourceBy
 }
 
 export function appendedSuffixIndex(suffix: Uint8Array, source: StepIndex, sourceBytes: Uint8Array,
-  rows: readonly { readonly id: number }[]): StepIndex | undefined {
+  rows: readonly { readonly id: number }[], highestSourceId?: number): StepIndex | undefined {
   const first = source.start(source.count - 1);
   const footerLength = sourceBytes.length - first;
   if (suffix.length < footerLength || !equalByteSpan(sourceBytes, first, suffix, suffix.length - footerLength, footerLength)) return undefined;
-  const placed = placeAppendedRows(suffix, first, source, sourceBytes, rows);
+  const placed = placeAppendedRows(suffix, first, source, sourceBytes, rows, highestSourceId);
   if (placed) appendedSuffixPlacements.set(placed, source);
   return placed;
 }
 
 function placeAppendedRows(bytes: Uint8Array, from: number, source: StepIndex, sourceBytes: Uint8Array,
-  rows: readonly { readonly id: number }[]): StepIndex | undefined {
+  rows: readonly { readonly id: number }[], highestSourceId?: number): StepIndex | undefined {
   const tail = source.count - 1;
   const growth = from + bytes.length - sourceBytes.length;
   if (!rows.length || growth <= 0 || !source.isEntity(tail - 1) || source.isEntity(tail) || source.danglingRefCount) return undefined;
@@ -57,10 +57,10 @@ function placeAppendedRows(bytes: Uint8Array, from: number, source: StepIndex, s
   const original = new Int32Array(last + 1).fill(-1), shifts = new Int32Array(last + 1);
   const written = new Map<number, { id: number; start: number; end: number }>();
   const separator = new TextEncoder().encode(source.lineEnding);
-  let start = prefixEnd, high = 0;
+  let start = prefixEnd, high = highestSourceId ?? 0;
   for (let part = 0; part < tail; part++) {
     original[part] = part;
-    high = Math.max(high, data.idNum[part]);
+    if (highestSourceId === undefined) high = Math.max(high, data.idNum[part]);
   }
   for (let i = 0; i < rows.length; i++) {
     if (separator.some((byte, position) => bytes[start - from + position] !== byte)) return undefined;

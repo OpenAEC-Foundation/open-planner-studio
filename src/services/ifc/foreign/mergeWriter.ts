@@ -474,13 +474,17 @@ export interface FirstPlanningProjection {
 export interface RetainedRawAppend {
   readonly claims: RetainedAppendClaims;
   readonly ids: MergeIdPlan;
+  readonly scan: ForeignScanResult;
+  readonly highestId: number;
   readonly digest: ReturnType<typeof sha256Prefix>;
   readonly stampPrefix: string;
 }
 
-export function prepareRetainedRawAppend(index: StepIndex, classification: Classification, bytes: Uint8Array): RetainedRawAppend {
+export function prepareRetainedRawAppend(index: StepIndex, classification: Classification, bytes: Uint8Array,
+  scan: ForeignScanResult): RetainedRawAppend {
   const digest = sha256Prefix(bytes.subarray(0, index.start(index.count - 1)));
   return { claims: retainedAppendClaims(index, bytes), ids: mergeIdPlan(index, classification, {}, '', bytes),
+    scan, highestId: scan.chunkIds.reduce((high, id) => Math.max(high, id), 0),
     digest, stampPrefix: digest(new TextEncoder().encode(index.lineEnding)) };
 }
 
@@ -1077,7 +1081,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   }
   // Het domein zoals de lezer het uit de bron las (O0 hieronder), al vóór O1: de writer vergelijkt de taken ermee
   // (`sourceTaskTimes`, `sourceDayLagIds`, `sourceBandCalendarIds`).
-  const scan = preparedSource?.scan ?? verified?.scan ?? foreignScanFrom(index, cls, source.bytes);
+  const scan = preparedSource?.scan ?? verified?.scan ?? retainedAppend?.scan ?? foreignScanFrom(index, cls, source.bytes);
   const pristine = preparedSource?.pristine ?? await pristineFromScan(scan, source.bytes, (opened ?? input).project);
   // De GlobalId van een weesrij zoals de lezer hem in de bron aannam (PR 12e, was knownbug 1702): de writer houdt hem, in O0
   // en O1 (`buildLines`), in de andere toets (`openedOwnGroups`) en in de verwachting van (c) (`OwnOutputCheck.sourceRowGuid`).
@@ -1143,8 +1147,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   withReturnedSlots(source.detached?.objects, byId, seed => writerIds[seed], id => isP(index.chunkOf(String(id))));
   const carriedRelations = carriedRelationsOf(index, cls, sourceSlots, bySource);
   const carriedKeys = new Set([...carriedRelations.map(r => r.key), ...(source.detached?.relations.keys() ?? [])]);
-  let highestSourceId = 0;
-  for (const id of source.chunkIds) if (id > highestSourceId) highestSourceId = id;
+  const highestSourceId = retainedAppend?.highestId ?? source.chunkIds.reduce((high, id) => Math.max(high, id), 0);
   const firstFreeId = (ids: Iterable<number>) => {
     let max = highestSourceId;
     for (const id of ids) if (id > max) max = id;
@@ -1313,7 +1316,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     const prefixLength = index.start(index.count - 1);
     const suffix = !globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__ && independentNewPlanning && retainedAppend && appended
       ? concatParts(parts.slice(1)) : undefined;
-    const suffixIndex = suffix ? appendedSuffixIndex(suffix, index, source.bytes, placed.block) : undefined;
+    const suffixIndex = suffix && retainedAppend ? appendedSuffixIndex(suffix, index, source.bytes, placed.block, retainedAppend.highestId) : undefined;
     const suffixClasses = suffixIndex && retainedAppend && classifyVerifiedSuffix(suffixIndex, cls, source.bytes, retainedAppend.claims);
     const segmented = suffix && suffixIndex && suffixClasses && retainedAppend
       ? { bytes: suffix, index: suffixIndex, classification: suffixClasses,
@@ -2094,7 +2097,7 @@ function assemble(source: IfcSource, index: StepIndex, cls: Classification, bloc
   const bytes = source.bytes;
   const starts = source.chunkStarts;
   let insertAt = -1;
-  for (let i = 0; i < n; i++) if (cls.classes[i] === 1) { insertAt = i; break; }
+  if (cls.counts.P) insertAt = cls.classes.indexOf(1);
   if (insertAt < 0) insertAt = n - 1; // geen P-stuk: vóór de staart
   const parts: Uint8Array[] = [];
   let runStart = -1;

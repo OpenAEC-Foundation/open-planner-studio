@@ -222,14 +222,19 @@ async function scanOpening({ id, scanOpen: bytes }: ScanOpenRequest, mirrors: Wo
     precomputeSha256(bytes),
     Promise.resolve().then(() => scanForeignToOpen(bytes, false, (index, classification) => { retained = { index, classification }; })),
   ]);
+  let retainedScanBuffers: Set<ArrayBufferLike> | undefined;
   if (retained && outcome.ok) {
     const model = retained;
     const { P, A, C } = model.classification.counts;
     const retainedAppend = outcome.buildingModel && !P && !A && !C && !model.index.danglingRefCount
       ? new Promise<RetainedRawAppend | undefined>(resolve => setTimeout(() => {
-        try { resolve(prepareRetainedRawAppend(model.index, model.classification, bytes)); }
+        try { resolve(prepareRetainedRawAppend(model.index, model.classification, bytes, outcome)); }
         catch { resolve(undefined); }
       }, 0)) : undefined;
+    if (retainedAppend) {
+      retainedScanBuffers = new Set([outcome.chunkStarts.buffer, outcome.chunkIds.buffer, outcome.literal.buffer,
+        outcome.mixedPsetChunks.buffer, outcome.selection.tasks.buffer, outcome.literalQuoteOverrides?.buffer].filter(buffer => buffer !== undefined));
+    }
     const entry: NonNullable<WorkerMirrors['opened']> = { id, bytes, sha256, ...retained, retainedAppend };
     mirrors.opened = entry;
     const { classes, sourceSlots, buildingModel, lineEnding } = outcome;
@@ -243,7 +248,8 @@ async function scanOpening({ id, scanOpen: bytes }: ScanOpenRequest, mirrors: Wo
       }).catch(() => { entry.native = null; });
     }, 0);
   }
-  const transfer = foreignScanTransferables(outcome).filter(buffer => buffer !== retained?.classification.classes.buffer);
+  const transfer = foreignScanTransferables(outcome).filter(buffer =>
+    buffer !== retained?.classification.classes.buffer && !retainedScanBuffers?.has(buffer));
   return { response: { id, openScan: outcome, sha256 }, transfer };
 }
 
