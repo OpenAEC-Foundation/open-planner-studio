@@ -3,8 +3,9 @@
 Met de flag `ifcForeignContent` leest elke IFC-openroute bytes via `foreign/ifcBytesRoute.ts`: de scanner deelt het
 bestand in en kiest de planning (`selectPlanning`). De lezer mag daarna niet zelf iets anders als planning zien dan
 die indeling, anders lopen indeling en lezer uiteen. De route geeft daarom haar keuzes mee als leesopties in
-`IfcReadOptions`, in plaats van dat de lezer ze opnieuw afleidt. Zonder deze opties gebruikt `readIFC` de gewone
-leesroute en stelt hij zo nodig zelf de tekstgrenzen vast. Ontwerp: `docs/superpowers/specs/2026-11-07-gebouwmodel-behouden-ifc-ifcx-design.md`
+`IfcReadOptions`, in plaats van dat de lezer ze opnieuw afleidt. Bij terugval naar de gewone lezer, bijvoorbeeld
+voor IFC2X3, stelt `readIFC` de tekstgrenzen zelf vast volgens de regels van de gewone leesroute.
+Ontwerp: `docs/superpowers/specs/2026-11-07-gebouwmodel-behouden-ifc-ifcx-design.md`
 §4.2 tot en met §4.4 en §4.9.
 
 ## Gevolgen

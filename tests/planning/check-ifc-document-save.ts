@@ -10,6 +10,7 @@ import { buildExportIFCInput, buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { prepareIfcWrite } from '@/services/ifc/foreign/mergeWriter';
 import { writeIFC, writeIFCWithChoices } from '@/services/ifc/ifcWriter';
 import { askPlanOnly, resetPlanOnlyAsker, setPlanOnlyAsker, type PlanOnlyReason } from '@/services/ifc/planOnlyQuestion';
+import { resetIfcSchemaAsker, setIfcSchemaAsker } from '@/services/ifc/ifcSchemaQuestion';
 import { hasForeignContent, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
 import { classify } from '@/services/ifc/foreign/classify';
@@ -1302,6 +1303,68 @@ await check('gewone handle Ctrl+S bewaart alle taken voorbij ENDSEC met spatie',
     assert(before.includes(earlyTitle) && before.includes(lateTitle));
     assert.deepEqual(reopened.tasks.map(task => task.name), before);
   } finally { handleFiles.delete(name); }
+});
+
+await check('IFC2X3 houdt een letterlijke OPS 0.1-taaktitel met externe eigenaar bij Opslaan als', async () => {
+  const valid = readFileSync(join(root, 'public/examples/showcase-appartementencomplex.ifc'), 'utf8');
+  const title = "Path C:\\S\\'/* title suffix";
+  const token = "'" + title.replace(/'/g, "''") + "' /* trailing comment */";
+  const input = valid
+    .replace(/FILE_SCHEMA\(.*?\);/, "FILE_SCHEMA(('IFC2X3'));")
+    .replace("'0.2','Open Planner Studio','OPS'", "'0.1','Open Planner Studio','OPS'")
+    .replace("'IfcSchemaConfirmed',$,IFCBOOLEAN(.T.)", "'IfcSchemaConfirmed',$,IFCBOOLEAN(.F.)")
+    .replace(/(\n#56=IFCTASK\('[^']+',)#6,'[^']+'/,
+      (_, prefix: string) => prefix + '#99002,' + token)
+    .replace('\nENDSEC;\nEND-ISO-10303-21;',
+      "\n#99001=IFCAPPLICATION(#4,'1.0','Externe planner','EXTERN');\n"
+      + '#99002=IFCOWNERHISTORY(#3,#99001,$,.ADDED.,$,$,$,0);\nENDSEC;\nEND-ISO-10303-21;');
+  assert(input.includes('#99002,' + token) && input.includes('#99002=IFCOWNERHISTORY'));
+  const name = 'letterlijke-ifc2x3-titel.ifc';
+  const handle = new FakeHandle(name);
+  const win = window as unknown as Record<string, unknown>;
+  handleFiles.set(name, new TextEncoder().encode(input));
+  const { createAppStoreContext } = await loadStore();
+  const open = async () => {
+    const { store } = createAppStoreContext();
+    store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
+    await store.getState().openOpenedFile({
+      name, content: '', bytes: fileOf(name), ref: { kind: 'handle', handle: handle as unknown as FileSystemFileHandle },
+    });
+    return store;
+  };
+  const browser = browserDownload();
+  win.showOpenFilePicker = () => { throw new Error('niet gebruikt'); };
+  win.showSaveFilePicker = async () => {
+    handleFiles.set(name, new Uint8Array());
+    return handle;
+  };
+  const schemaQuestions: string[] = [];
+  setIfcSchemaAsker(async question => {
+    schemaQuestions.push(question.fileSchema);
+    return 'IFC4X3_ADD2';
+  });
+  try {
+    const store = await open();
+    assert.equal(store.getState().fileHandle, handle);
+    assert.equal(store.getState().ifcSource, null, 'de gewone IFC2X3-terugval');
+    assert(store.getState().ui.notifications.some(n => n.messageKey === 'notifications.ifc2x3PlanningOnly'));
+    const openedTitles = store.getState().tasks.map(task => task.name);
+    const description = 'Alleen de IFC2X3-projectomschrijving gewijzigd';
+    store.getState().setProject({ description });
+    writableLog.length = 0;
+    await store.getState().saveFileAs();
+    assert.deepEqual(schemaQuestions, ['IFC2X3']);
+    assert.deepEqual(writableLog, [`create ${name}`, `close ${name} 1`],
+      JSON.stringify(store.getState().ui.notifications.map(n => n.messageKey)));
+    assert.equal(browser.downloads.length, 0);
+    const reopened = (await open()).getState();
+    assert.equal(reopened.project.description, description);
+    assert.deepEqual([openedTitles.length, reopened.tasks.length], [260, 260]);
+    const savedTitles = reopened.tasks.map(task => task.name);
+    assert.deepEqual([openedTitles, savedTitles].map(titles => titles.find(name => name.startsWith('Path C:'))),
+      [title, title], 'de volledige titel blijft staan bij openen en na Opslaan als');
+    assert.deepEqual(savedTitles, openedTitles);
+  } finally { resetIfcSchemaAsker(); browser.dispose(); delete win.showOpenFilePicker; handleFiles.delete(name); }
 });
 
 await check('handle Ctrl+S drie keer (taak, duur, relatie; de derde via de sluitvraag): volledig bestand, bron volgt', async () => {

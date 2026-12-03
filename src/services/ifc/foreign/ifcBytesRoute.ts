@@ -77,10 +77,8 @@ async function currentRoute(
 ): Promise<IfcBytesRead> {
   if (fallback.kind === 'scanner' && fallback.reason === STEP_AMBIGUOUS_TEXT_BOUNDARIES) throw new IfcForeignOpenError(fallback);
   const text = new TextDecoder('utf-8').decode(bytes);
-  const quoteOptions = knownScan?.ok ? readerOptions(knownScan) : undefined;
   const result = await readIFCWithXerReconstruction(text, labels, {
-    ...xerOptions(opts), literalStepQuotes: quoteOptions?.literalStepQuotes,
-    literalStepQuoteOverrides: quoteOptions?.literalStepQuoteOverrides,
+    ...xerOptions(opts),
     ...(fallback.kind === 'te-groot' ? { stepQuoteScanMaxBytes: opts.maxBytes } : {}),
   });
   if (fallback.kind === 'schema' && fallback.schemaName === 'IFC2X3') {
