@@ -186,9 +186,10 @@ for (const denied of [true, false]) {
   await S().openRecentFile(entry.id);
   eq('Web: de planning en de oorspronkelijke bytes komen uit dezelfde geautoriseerde lezing', [reads, textReads], [1, 0]);
   eq('Web: recente IFC met BOM opent met standaardinstellingen', S().tasks.map(task => task.name), ['Zażółć gęślą jaźń']);
+  const queued = S().queuedSaveTarget;
   eq('Web: recente IFC onthoudt de oorspronkelijke bytes op de eigen handle', [
-    S().queuedSaveTarget?.ref.kind === 'handle' && S().queuedSaveTarget.ref.handle === handle,
-    S().queuedSaveTarget?.fingerprint?.sha256, S().queuedSaveTarget?.fingerprint?.byteLength,
+    queued?.ref.kind === 'handle' && queued.ref.handle === handle,
+    queued?.fingerprint?.sha256, queued?.fingerprint?.byteLength,
   ], [true, createHash('sha256').update(bytes).digest('hex'), bytes.byteLength]);
 }
 

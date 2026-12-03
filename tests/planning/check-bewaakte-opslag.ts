@@ -682,7 +682,7 @@ function flagProbe(on: boolean) {
 
 function assertQueuedSaveProof(store: Store, path: string): void {
   const queued = store.getState().queuedSaveTarget;
-  assert(queued, 'de geslaagde schrijfactie heeft een bewijs voor wachtende opslag');
+  assert(queued?.fingerprint, 'de geslaagde schrijfactie heeft een vingerafdruk voor wachtende opslag');
   assert.deepEqual(queued.ref, { kind: 'path', path });
   const { sha256, byteLength, origin } = queued.fingerprint;
   assert.deepEqual({ sha256, byteLength, origin }, { ...onDisk(path), origin: 'written' });
