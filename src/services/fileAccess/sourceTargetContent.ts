@@ -6,11 +6,10 @@ export const TARGET_CHUNK_BYTES = 1 << 20;
 
 const openedHandles = new WeakMap<Uint8Array, { handle: FileSystemFileHandle; lastModified: number }>();
 
-export function rememberOpenedHandle(bytes: Uint8Array, file: File, handle: FileSystemFileHandle): Uint8Array {
+export function rememberHandleSnapshot(bytes: Uint8Array, file: File, handle: FileSystemFileHandle): void {
   if (Number.isFinite(file.lastModified) && file.lastModified % 1000 !== 0 && file.size === bytes.length) {
     openedHandles.set(bytes, { handle, lastModified: file.lastModified });
   }
-  return bytes;
 }
 
 export async function compareTargetChunks(
@@ -35,24 +34,27 @@ export async function sourceTargetContentOfHandle(
   if (opened?.handle === handle && Number.isFinite(file.lastModified) && file.lastModified % 1000 !== 0) {
     return file.lastModified === opened.lastModified ? 'same' : 'changed';
   }
-  let offset = 0;
+  let content: SourceTargetContent;
   try {
     if (file.size <= 2 * TARGET_CHUNK_BYTES) {
       const actual = new Uint8Array(await file.arrayBuffer());
-      if (actual.length !== expected.length) return 'changed';
-      return equalByteSpan(actual, 0, expected, 0, actual.length) ? 'same' : 'changed';
+      content = actual.length === expected.length && equalByteSpan(actual, 0, expected, 0, actual.length) ? 'same' : 'changed';
+    } else {
+      let offset = 0;
+      content = await compareTargetChunks(async () => {
+        if (offset >= file.size) return null;
+        const end = Math.min(offset + TARGET_CHUNK_BYTES, file.size);
+        const chunk = new Uint8Array(await file.slice(offset, end).arrayBuffer());
+        if (chunk.length === 0) return null;
+        offset += chunk.length;
+        return chunk;
+      }, expected);
     }
-    return await compareTargetChunks(async () => {
-      if (offset >= file.size) return null;
-      const end = Math.min(offset + TARGET_CHUNK_BYTES, file.size);
-      const chunk = new Uint8Array(await file.slice(offset, end).arrayBuffer());
-      if (chunk.length === 0) return null;
-      offset += chunk.length;
-      return chunk;
-    }, expected);
   } catch {
     return 'unreadable';
   }
+  if (content === 'same') rememberHandleSnapshot(expected, file, handle);
+  return content;
 }
 
 export async function sourceTargetSizeProblem(handle: FileSystemFileHandle, expectedLength: number): Promise<Exclude<SourceTargetContent, 'same'> | undefined> {

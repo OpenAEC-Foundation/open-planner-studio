@@ -1094,6 +1094,7 @@ const pendingIn = async (id: string) => (await loadRecovery()).docs.find(d => d.
 
 for (const { label, openedAt, replacementAt, expectedReads, saved } of [
   { label: 'hele seconde, gewijzigde bytes', openedAt: 1000, replacementAt: 1000, expectedReads: 1, saved: false },
+  { label: 'fijn naar hele seconde, gewijzigde bytes', openedAt: 1011, replacementAt: 2000, expectedReads: 1, saved: false },
   { label: 'fijne stempel, gewijzigde stempel', openedAt: 1011, replacementAt: 1012, expectedReads: 0, saved: false },
   { label: 'fijne stempel, gelijk doel', openedAt: 1011, replacementAt: undefined, expectedReads: 0, saved: true },
 ]) await check(`eerste modelopslag: ${label} vlak voor close`, async () => {

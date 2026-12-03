@@ -1,5 +1,5 @@
 import type { FileData, FileFilter, FileRef, OpenDialogOpts, OpenedFile, RefuseBeforePlace, SaveDialogOpts, SaveOutcome } from './index';
-import { rememberOpenedHandle } from './sourceTargetContent';
+import { rememberHandleSnapshot } from './sourceTargetContent';
 import { extensionOf } from '@/utils/filePath';
 import { bytesBlob, ByteWriteError } from './byteWrite';
 
@@ -61,7 +61,7 @@ export function resetWebReadRefusalForTests(): void {
 export async function openedFromFile(file: File, ref: FileRef | null, opts?: OpenDialogOpts): Promise<OpenedFile> {
   if ((opts?.binaryExtensions ?? []).includes(extensionOf(file.name))) {
     const bytes = new Uint8Array(await file.arrayBuffer());
-    if (ref?.kind === 'handle') rememberOpenedHandle(bytes, file, ref.handle);
+    if (ref?.kind === 'handle') rememberHandleSnapshot(bytes, file, ref.handle);
     return { name: file.name, content: '', bytes, ref };
   }
   return { name: file.name, content: await file.text(), ref };
