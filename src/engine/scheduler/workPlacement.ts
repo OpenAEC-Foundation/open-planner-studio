@@ -346,16 +346,10 @@ export function assignmentPlacementLoad(
   if (contour && contour.periods.length > 0) return contourCut(days, mpd, contour).units;
   const totalShare = days.reduce((sum, d) => sum + d.share, 0);
   if (!(totalShare > 0)) return days.map(() => 0);
-  const uniform = (): number[] => days.map(d => d.share * assignment.unitsPerDay);
-  if (!assignment.curveValues && assignment.remainingWorkMinutes === undefined
-    && (!assignment.curve || assignment.curve === 'UNIFORM')) {
-    return uniform();
-  }
-  const source = slots();
-  const storedWork = assignment.remainingWorkMinutes !== undefined && Number.isFinite(assignment.remainingWorkMinutes);
+  const source = assignmentPlacementSource(assignment, slots);
+  if (!source) return days.map(d => d.share * assignment.unitsPerDay);
   const sourceTotal = source.reduce((sum, u) => sum + u, 0);
-  if (!storedWork && !(sourceTotal > 0)) return uniform();
-  const scale = storedWork ? capacityFraction(days) : assignment.unitsPerDay * totalShare / sourceTotal;
+  const scale = hasStoredWork(assignment) ? capacityFraction(days) : assignment.unitsPerDay * totalShare / sourceTotal;
   let position = 0;
   return days.map(d => {
     const end = position + d.share / totalShare * source.length;
@@ -366,4 +360,21 @@ export function assignmentPlacementLoad(
     position = end;
     return load * scale;
   });
+}
+
+function hasStoredWork(assignment: ResourceAssignment): boolean {
+  return assignment.remainingWorkMinutes !== undefined && Number.isFinite(assignment.remainingWorkMinutes);
+}
+
+export function assignmentPlacementSource(
+  assignment: ResourceAssignment,
+  slots: () => readonly number[],
+): readonly number[] | null {
+  if (!assignment.curveValues && assignment.remainingWorkMinutes === undefined
+    && (!assignment.curve || assignment.curve === 'UNIFORM')) {
+    return null;
+  }
+  const source = slots();
+  if (!hasStoredWork(assignment) && !(source.reduce((sum, u) => sum + u, 0) > 0)) return null;
+  return source;
 }

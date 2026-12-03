@@ -868,6 +868,12 @@ en noem het in je rapport of PR-tekst.
     haar baselinevenster; een onderbreking die al in de baseline zat, is op de geplande lijn geen vlak stuk. Gezien in
     `check-progress-curve-cost.ts` (blok *Onderbreking*). Voorstel: bij het opslaan van een baseline de onderbrekingen
     (`splitGaps`) meebewaren, met IFC-, IFCX- en MSPDI-rondgang, en de curve die dan gebruiken. — B
+2902. **Een gereedgemelde taak boekt haar belasting door haar onderbreking heen.** `taskWorkPlacement`
+    (`workPlacement.ts`) plaatst een taak met werkelijk einde (`isPinnedComplete`) over haar werkelijke spanne zonder
+    `splitGaps` (`keepsGaps`); histogram, uren en kosten in de resourcetabel boeken haar werk dan ook op de dagen van de
+    pauze. De voortgangscurve naar kosten (#1295) plaatst zo'n taak voor haar kostenvorm wel met haar onderbrekingen
+    (`shapePlacement` in `taskCost.ts`, ADR 0561). Gezien in de code, niet nagespeeld in het histogram. Voorstel: de
+    onderbrekingen ook in de belasting houden zolang ze binnen de werkelijke spanne passen. — S
 
 ## Tabel, invoer en bediening
 

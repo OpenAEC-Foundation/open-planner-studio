@@ -8,6 +8,7 @@ import { resourceCostTotals } from '@/utils/resourceCostTotals';
 import { DEFAULT_TABLE_REPORT_OPTIONS, parseTableReportOptions } from '@/utils/reportSettings';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
 import type { Task } from '@/types/task';
+import type { SplitPiece } from '@/engine/scheduler/splitEdit';
 import { createCheckKit } from './checkKit';
 
 const { eq, diffs, addCheck, finish } = createCheckKit();
@@ -204,30 +205,68 @@ const hourTask = (name: string, minutes: number) => {
   eq('onderbreking: gereed melden verschuift de basisplanning niet', JSON.stringify(baselineDays()), JSON.stringify(before));
 }
 
-{
-  freshProject('Splitsing na baseline');
+const work = (minutes: number): SplitPiece => ({ kind: 'work', minutes });
+const gap = (minutes: number): SplitPiece => ({ kind: 'gap', minutes, source: 'user' });
+const rate = (name: string, costPerHour: number) => S().addResource({ name, type: 'LABOR', description: '', maxUnits: 4, costPerHour });
+const plannedSnapshot = (days: readonly string[]) => {
+  const c = computeProgressCurve(ctxOf(), costOptions(ctxOf()));
+  return { days: days.map(d => pointAt(c.plannedCurve, d)), planned: c.cost?.planned, total: c.cost?.total };
+};
+const splitAfterBaseline = (label: string, minutes: number, assign: (T: string) => void, split: (T: string) => void) => {
+  freshProject(`Splitsing ${label}`);
   setWorkWeek();
-  const T = hourTask('T zestien uur', 960);
-  const R = S().addResource({ name: 'Timmerman', type: 'LABOR', description: '', maxUnits: 1, costPerHour: 10 });
-  S().assignResource(T, R, 1);
+  const T = hourTask(`T ${label}`, minutes);
+  assign(T);
   S().runCPM();
   S().saveBaseline('B0');
   S().setActiveBaseline(S().baselines[0].id);
   S().setStatusDate('2026-09-07T16:00');
-  const snapshot = () => {
-    const c = computeProgressCurve(ctxOf(), costOptions(ctxOf()));
-    return { monday: pointAt(c.plannedCurve, '2026-09-07'), tuesday: pointAt(c.plannedCurve, '2026-09-08'), planned: c.cost?.planned };
-  };
-  const before = snapshot();
-  near('splitsing: basisplanning na maandag op 50 %', before.monday, 50);
-  near('splitsing: gepland bedrag na maandag = 80', before.planned, 80);
-  S().updateTask(T, { splitGaps: [{ afterMinutes: 720, gapMinutes: 480 }] });
+  const baselineFinish = S().baselines[0].tasks.find(b => b.taskId === T)!.finish;
+  const days = ['2026-09-07', '2026-09-08', '2026-09-09', '2026-09-10'];
+  const before = plannedSnapshot(days);
+  split(T);
   S().runCPM();
-  ok('splitsing: taak eindigt later dan de baseline', S().tasks.find(t => t.id === T)!.time.earlyFinish.slice(0, 10) > '2026-09-08');
-  const after = snapshot();
-  near('splitsing: basisplanning na maandag blijft 50 %', after.monday, 50);
-  near('splitsing: basisplanning na dinsdag blijft 100 %', after.tuesday, 100);
-  near('splitsing: gepland bedrag na maandag blijft 80', after.planned, 80);
+  ok(`${label}: taak eindigt later dan de baseline`, S().tasks.find(t => t.id === T)!.time.earlyFinish.slice(0, 10) > baselineFinish.slice(0, 10));
+  ok(`${label}: onderbreking staat op de taak`, (S().tasks.find(t => t.id === T)!.splitGaps?.length ?? 0) > 0);
+  const after = plannedSnapshot(days);
+  near(`${label}: zelfde totale kosten na de onderbreking`, after.total, before.total ?? NaN);
+  ok(`${label}: basisplanning heeft maandag en dinsdag`, before.days[0] !== undefined && before.days[1] !== undefined);
+  days.forEach((d, i) => {
+    if (before.days[i] !== undefined) near(`${label}: basisplanning op ${d} blijft gelijk na de onderbreking`, after.days[i], before.days[i]!);
+  });
+  near(`${label}: gepland bedrag na maandag blijft gelijk`, after.planned, before.planned ?? NaN);
+  return before;
+};
+
+{
+  const uniform = splitAfterBaseline('gelijkmatig', 960,
+    T => S().assignResource(T, rate('Timmerman', 10), 1),
+    T => S().updateTask(T, { splitGaps: [{ afterMinutes: 720, gapMinutes: 480 }] }));
+  near('splitsing: basisplanning na maandag op 50 %', uniform.days[0], 50);
+  near('splitsing: gepland bedrag na maandag = 80', uniform.planned, 80);
+
+  const front = splitAfterBaseline('voorbelast', 960,
+    T => S().assignResource(T, rate('Timmerman', 10), 1, 'FRONT_LOADED'),
+    T => S().setTaskSplits(T, [work(240), gap(240), work(720)]));
+  near('voorbelast: totaal 16 u × 10', front.total, 160);
+  near('voorbelast: basisplanning na maandag op 100 %', front.days[0], 100);
+  near('voorbelast: gepland bedrag na maandag = 160', front.planned, 160);
+
+  const mixed = splitAfterBaseline('gemengd', 960,
+    T => {
+      S().assignResource(T, rate('Timmerman', 10), 1);
+      S().setAssignmentContour(S().assignments.find(a => a.taskId === T)!.id, workDaySlotsToPeriods([720, 240], undefined, mpd));
+      S().assignResource(T, rate('Monteur', 20), 1, 'BACK_LOADED');
+      S().assignResource(T, S().addResource({ name: 'Leges', type: 'COST', description: '', maxUnits: 1 }), 1, undefined, 100);
+    },
+    T => S().setTaskSplits(T, [work(240), gap(240), work(720)]));
+  near('gemengd: totaal contour 160 + achterbelast 320 + bedrag 100', mixed.total, 580);
+  near('gemengd: gepland bedrag na maandag = 120 + 0 + 50', mixed.planned, 170);
+
+  const bell = splitAfterBaseline('klokvorm', 1920,
+    T => S().assignResource(T, rate('Timmerman', 10), 1, 'BELL'),
+    T => S().setTaskSplits(T, [work(720), gap(240), work(1200)]));
+  ok('klokvorm: dinsdag zwaarder dan maandag', (bell.days[1] ?? 0) - (bell.days[0] ?? 0) > (bell.days[0] ?? 0), JSON.stringify(bell.days));
 }
 
 {
@@ -249,6 +288,31 @@ const hourTask = (name: string, minutes: number) => {
   near('pauze: werkelijk na maandag gelijk aan gepland', pointAt(r.actualCurve, '2026-09-07'), pointAt(r.earlyCurve, '2026-09-07') ?? NaN);
   near('pauze: werkelijk na maandag op 50 %', pointAt(r.actualCurve, '2026-09-07'), 50);
   near('pauze: werkelijk blijft dinsdag op 50 %', pointAt(r.actualCurve, '2026-09-08'), 50);
+}
+
+{
+  freshProject('Gereed met onderbreking');
+  setWorkWeek();
+  const T = hourTask('T ma en wo', 960);
+  S().setTaskSplits(T, [work(480), gap(480), work(480)]);
+  S().assignResource(T, S().addResource({ name: 'Leges', type: 'COST', description: '', maxUnits: 1 }), 1, undefined, 160);
+  S().runCPM();
+  const fixedOnly = S().assignments.filter(a => a.taskId === T);
+  S().assignResource(T, rate('Timmerman', 10), 1);
+  S().runCPM();
+  S().setStatusDate('2026-09-10');
+  S().setActualStart(T, '2026-09-07T08:00');
+  S().setActualFinish(T, '2026-09-09T16:00');
+  S().runCPM();
+  eq('gereed: onderbreking blijft op de taak', S().tasks.find(t => t.id === T)!.splitGaps?.length, 1);
+  const ctx = ctxOf();
+  for (const [label, c] of [['vast bedrag', { ...ctx, assignments: fixedOnly }], ['bedrag en uren', ctx]] as const) {
+    const r = computeProgressCurve(c, costOptions(c));
+    near(`gereed, ${label}: werkelijk na maandag op 50 %`, pointAt(r.actualCurve, '2026-09-07'), 50);
+    near(`gereed, ${label}: werkelijk blijft dinsdag op 50 %`, pointAt(r.actualCurve, '2026-09-08'), 50);
+    near(`gereed, ${label}: werkelijk op 100 % op de statusdatum`, pointAt(r.actualCurve, '2026-09-10'), 100);
+    near(`gereed, ${label}: huidige curve blijft dinsdag op 50 %`, pointAt(r.earlyCurve, '2026-09-08'), 50);
+  }
 }
 
 {

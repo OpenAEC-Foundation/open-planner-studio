@@ -276,8 +276,10 @@ function buildProgressCurve(ctx: SolvedReportContext, o: TableReportOptions, t: 
   const p = 'tableReports.progressCurve';
   const notes = commonNotes(t, dd, ctx, stale, r.statusDateMissing);
   if (r.costMissing) notes.push(t(`${p}.noCostNote`));
-  if (!r.hasBaseline) notes.push(t(`${p}.noBaselineNote`));
-  if (!r.hasProgress) notes.push(t(`${p}.noProgressNote`));
+  else {
+    if (!r.hasBaseline) notes.push(t(`${p}.noBaselineNote`));
+    if (!r.hasProgress) notes.push(t(`${p}.noProgressNote`));
+  }
 
   const behind = r.actualPct + 0.05 < r.plannedPct;
   const m = r.nextMilestone;

@@ -232,7 +232,11 @@ export function computeResourceLoad(
   projectCalendar: WorkCalendar,
   resourceCalendars: WorkCalendar[],
   options: LoadOptions,
-  onAssignmentLoad?: (assignment: ResourceAssignment, daily: { isos: readonly string[]; units: readonly number[] }, hours: number) => void,
+  onAssignmentLoad?: (
+    assignment: ResourceAssignment,
+    daily: { isos: readonly string[]; units: readonly number[]; contour: TaskTimephasedContour | null },
+    hours: number,
+  ) => void,
 ): ResourceLoadResult {
   const load: Record<string, DailyLoad> = {};
   const capacity: Record<string, DailyLoad> = {};
@@ -279,7 +283,7 @@ export function computeResourceLoad(
     const work = placed ? assignmentPlacementWork(days, placed.days, contour, taskEngine.hoursPerDay * 60) : units;
     const assignmentHours = work * taskEngine.hoursPerDay;
     hours[a.resourceId] = (hours[a.resourceId] ?? 0) + assignmentHours;
-    if (workDayIsos) onAssignmentLoad?.(a, { isos: workDayIsos, units: days }, assignmentHours);
+    if (workDayIsos) onAssignmentLoad?.(a, { isos: workDayIsos, units: days, contour }, assignmentHours);
   }
 
   const workDaysByCalendar = new Map<WorkCalendar, { engine: CalendarEngine; days: Map<string, boolean> }>();

@@ -204,6 +204,8 @@ test('table reports: rapporttype kiezen rendert tabel, optie ververst live, PDF-
           await page.getByRole('option', { name: /^(Cost|Kosten)$/ }).click();
           await expect(page.locator('[data-ops-report-chart] svg[role="img"]')).toHaveCount(0);
           await expect(report).toContainText(/(there is no cost curve to draw|er is geen kostencurve te tekenen)/);
+          await expect(report).not.toContainText(/(the actual curve is at 0%|de werkelijke curve ligt op 0%)/);
+          await expect(report).not.toContainText(/(there is no planned curve|er is geen geplande curve)/);
           await page.evaluate(() => {
             const s = window.__OPS__!.store.getState();
             const rate = s.addResource({ name: 'Uurloon', type: 'LABOR', description: '', maxUnits: 1, costPerHour: 40 });
@@ -215,6 +217,8 @@ test('table reports: rapporttype kiezen rendert tabel, optie ververst live, PDF-
           await expect(page.locator('[data-ops-report-kpi]')).toHaveCount(5);
           await expect(page.locator('[data-ops-report-chart] svg[role="img"]')).toBeVisible();
           await expect(report).toContainText(/(Weighted by cost|Gewogen naar kosten)/);
+          await expect(report).toContainText(/(the actual curve is at 0%|de werkelijke curve ligt op 0%)/);
+          await expect(report).toContainText(/(there is no planned curve|er is geen geplande curve)/);
           await expect(report).toContainText(/(the total cost|de totale kosten) \(\d[^)]*[.,]49\)/);
           await expect(report).toContainText(/(follows the task's work|volgt de voltooiing het werk)/);
           await expect(report).not.toContainText(/(linear from the actual start|lineair van de werkelijke start)/);
