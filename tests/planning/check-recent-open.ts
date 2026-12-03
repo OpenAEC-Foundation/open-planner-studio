@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { mock } from 'node:test';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
 import { checkVoltooid } from './checkKit';
@@ -160,6 +161,35 @@ for (const denied of [true, false]) {
     [['error', 'notifications.openFailed', denied ? entry.name : 'Bestand verdwenen']]);
   eq('Web: document intact', documentState(), before);
   eq('Web: recent behouden', S().recentFiles, [entry]);
+}
+
+{
+  S().newProject();
+  let reads = 0;
+  let textReads = 0;
+  const name = 'Bron met bytevolgordemarkering.ifc';
+  const file = new File(['\uFEFF', ifc], name);
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const handle = {
+    kind: 'file', name,
+    queryPermission: async () => 'granted',
+    getFile: async () => {
+      reads++;
+      return {
+        arrayBuffer: () => file.arrayBuffer(),
+        text: () => { textReads++; return file.text(); },
+      };
+    },
+  } as unknown as FileSystemFileHandle;
+  const entry = { id: 'web-recent-bom', name, ref: { kind: 'handle' as const, handle }, addedAt: 1 };
+  store.setState(s => { s.recentFiles = [entry]; s.ui.featureFlags = {}; });
+  await S().openRecentFile(entry.id);
+  eq('Web: de planning en de oorspronkelijke bytes komen uit dezelfde geautoriseerde lezing', [reads, textReads], [1, 0]);
+  eq('Web: recente IFC met BOM opent met standaardinstellingen', S().tasks.map(task => task.name), ['Zażółć gęślą jaźń']);
+  eq('Web: recente IFC onthoudt de oorspronkelijke bytes op de eigen handle', [
+    S().queuedSaveTarget?.ref.kind === 'handle' && S().queuedSaveTarget.ref.handle === handle,
+    S().queuedSaveTarget?.fingerprint?.sha256, S().queuedSaveTarget?.fingerprint?.byteLength,
+  ], [true, createHash('sha256').update(bytes).digest('hex'), bytes.byteLength]);
 }
 
 const main = readFileSync('src-tauri/src/main.rs', 'utf8').replace(/\/\/[^\n]*/g, '');

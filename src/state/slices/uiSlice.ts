@@ -355,7 +355,10 @@ export const createUiSlice: AppSlice<UiSlice> = (set, get) => ({
         const clearGuard = (document: Pick<AppState, 'filePath' | 'fileHandle' | 'siteFileId' | 'knownTargetFingerprint' | 'queuedSaveTarget'>) => {
           const ref = saveTargetRef(document);
           if (ref && ref.kind !== 'site' && document.knownTargetFingerprint) {
-            document.queuedSaveTarget = { ref, fingerprint: document.knownTargetFingerprint };
+            document.queuedSaveTarget = {
+              ref, fingerprint: document.knownTargetFingerprint,
+              ...(document.queuedSaveTarget?.verifyOnWrite ? { verifyOnWrite: true } : {}),
+            };
           }
           document.knownTargetFingerprint = null;
         };

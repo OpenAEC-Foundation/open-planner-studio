@@ -26,7 +26,7 @@ export function missingTarget(error: unknown): boolean {
 
 export async function compareFilePaths(
   fs: FileIdentityFs, target: string, source: string,
-  options?: { treatMissingTargetAsUnknown?: boolean },
+  options?: { treatMissingTargetAsUnknown?: boolean; compareUnidentified?: () => Promise<FileIdentityComparison> },
 ): Promise<FileIdentityComparison> {
   if (target === source) return 'same';
   let targetInfo: FileIdentityInfo;
@@ -37,7 +37,10 @@ export async function compareFilePaths(
   }
   try {
     const sourceInfo = await fs.stat(source);
-    if (!usableIdentity(targetInfo) || !usableIdentity(sourceInfo)) return 'unknown';
+    if (!usableIdentity(targetInfo) || !usableIdentity(sourceInfo)) {
+      return targetInfo.isFile && sourceInfo.isFile && options?.compareUnidentified
+        ? await options.compareUnidentified() : 'unknown';
+    }
     return targetInfo.dev === sourceInfo.dev && targetInfo.ino === sourceInfo.ino ? 'same' : 'different';
   } catch {
     return 'unknown';

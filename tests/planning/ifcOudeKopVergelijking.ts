@@ -129,7 +129,7 @@ export async function oldHeaderTable(root: string): Promise<OldHeaderRow[]> {
       ifcSource: _source, foreignSourceMark: _mark, fileHandle: _handle, knownTargetFingerprint: _known,
       queuedSaveTarget, fileFormat, ifcxReferences, ...rest
     } = captured;
-    if (queuedSaveTarget && (queuedSaveTarget.ref?.kind !== 'handle' || queuedSaveTarget.ref.handle !== _handle
+    if (queuedSaveTarget && (!queuedSaveTarget.fingerprint || queuedSaveTarget.ref.kind !== 'handle' || queuedSaveTarget.ref.handle !== _handle
       || queuedSaveTarget.fingerprint.sha256 !== sha(text) || queuedSaveTarget.fingerprint.byteLength !== enc.encode(text).byteLength)) {
       throw new Error('oude kop: het opslagbewijs hoort bij de geopende browserhandle en bytes');
     }

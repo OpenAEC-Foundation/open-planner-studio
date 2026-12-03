@@ -1,8 +1,8 @@
-import { knownTargetContent, type FileRef } from '@/services/fileAccess';
+import { knownTargetContent, sameFileRefSync, type FileRef } from '@/services/fileAccess';
 import type { SourceTargetContent } from '@/services/fileAccess/sourceTargetContent';
 import type { ifcForeignContentEnabled } from '@/utils/featureFlags';
 import { versionGuarded } from './versionGuard';
-import type { DocumentFileFormat, TargetFingerprint } from './documentContract';
+import type { DocumentFileFormat, DocumentPayload, TargetFingerprint } from './documentContract';
 import type { WriteTargetRefusal } from './ifcForeignGuard';
 
 type FeatureFlags = Parameters<typeof ifcForeignContentEnabled>[0];
@@ -15,6 +15,22 @@ export interface KnownTargetState {
 
 export function guardedKnownTarget(state: KnownTargetState, ref: FileRef): TargetFingerprint | null {
   return versionGuarded(state.featureFlags, state.format) && state.known !== null && ref.kind !== 'site' ? state.known : null;
+}
+
+type FileVersionState = Pick<DocumentPayload, 'queuedSaveTarget' | 'knownTargetFingerprint'>;
+
+export function openedTargetFingerprint(document: FileVersionState, ref: FileRef): TargetFingerprint | null {
+  const queued = document.queuedSaveTarget;
+  return document.knownTargetFingerprint ?? (queued && sameFileRefSync(ref, queued.ref) ? queued.fingerprint : null);
+}
+
+export function desktopPeerWriteProtection(document: FileVersionState, ref: FileRef) {
+  const queued = document.queuedSaveTarget;
+  return ref.kind === 'path' && queued?.verifyOnWrite && sameFileRefSync(ref, queued.ref) ? queued : null;
+}
+
+export function replacementVersionContent(ref: Extract<FileRef, { kind: 'path' }>, expected: TargetFingerprint | null): Promise<SourceTargetContent> {
+  return expected ? knownTargetContent(ref, expected) : Promise.resolve('unreadable');
 }
 
 export function writtenKnownTarget(state: KnownTargetState, ref: FileRef): TargetFingerprint | null {

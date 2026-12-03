@@ -234,7 +234,6 @@ export async function saveDataDialogWeb(
 
 async function writeThroughHandle(
   handle: FileSystemFileHandle, data: FileData, refuseBeforePlace?: RefuseBeforePlace | null,
-  verifyBeforePlace?: () => Promise<boolean>,
 ): Promise<boolean> {
   const writable = await handle.createWritable();
   const discard = async () => {
@@ -243,7 +242,7 @@ async function writeThroughHandle(
   let refused: boolean;
   try {
     await writable.write(data as FileSystemWriteChunkType);
-    refused = (verifyBeforePlace && !(await verifyBeforePlace())) || refuseBeforePlace?.() === true;
+    refused = refuseBeforePlace?.() === true;
   } catch (error) {
     await discard();
     throw error;
@@ -264,14 +263,13 @@ async function readwriteGranted(handle: FileSystemFileHandle): Promise<boolean> 
 
 export async function saveToRefWeb(
   ref: FileRef, data: FileData, refuseBeforePlace?: RefuseBeforePlace | null, writeGranted = false,
-  verifyBeforePlace?: () => Promise<boolean>,
 ): Promise<boolean> {
   if (ref.kind !== 'handle') return false;
   if (platformRefusesWrites) return false;
   const { handle } = ref;
   try {
     if (!writeGranted && !(await readwriteGranted(handle))) return false;
-    return await writeThroughHandle(handle, data, refuseBeforePlace, verifyBeforePlace);
+    return await writeThroughHandle(handle, data, refuseBeforePlace);
   } catch (err) {
     if (!isAbort(err) && !isPlatformRefusal(err)) throw err;
     if (isNotAllowedRefusal(err)) platformRefusesWrites = true;

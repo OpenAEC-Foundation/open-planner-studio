@@ -81,10 +81,15 @@ export interface TargetFingerprint {
   readonly utf8Bom?: true;
 }
 
-export interface QueuedSaveTarget {
+export type QueuedSaveTarget = {
   readonly ref: Exclude<FileRef, { kind: 'site' }>;
   readonly fingerprint: TargetFingerprint;
-}
+  readonly verifyOnWrite?: true;
+} | {
+  readonly ref: Extract<FileRef, { kind: 'path' }>;
+  readonly fingerprint: null;
+  readonly verifyOnWrite: true;
+};
 
 export type WrittenTargetFingerprint = TargetFingerprint & { readonly queuedOnlyRef?: QueuedSaveTarget['ref'] };
 

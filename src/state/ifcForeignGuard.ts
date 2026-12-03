@@ -10,12 +10,13 @@
 import { hasBuildingModel, hasForeignContent, type IfcSource } from '@/services/ifc/foreign/ifcSource';
 import type { ForeignSourceMark } from '@/services/ifc/foreign/foreignSourceMark';
 import type { OwnBomVersion } from '@/services/ifc/foreign/targetForeignScan';
-import { compareFileHandleEntries, ifcxTargetRefusal, isForeignSourceTarget, sameEntry, sameLocalFile, samePath, targetRefusal, type IfcxClassify, type TargetReaders } from '@/services/fileAccess/foreignSourceTarget';
+import { ifcxTargetRefusal, isForeignSourceTarget, sameEntry, sameLocalFile, samePath, targetRefusal, type IfcxClassify, type TargetReaders } from '@/services/fileAccess/foreignSourceTarget';
 import { ifcForeignContentEnabled, type FeatureFlagValues } from '@/utils/featureFlags';
 import { compareFilePaths, missingTarget, type FileIdentityComparison, type FileIdentityFs } from '@/services/fileAccess/fileIdentity';
-import type { FileRef, PickedSaveTarget } from '@/services/fileAccess';
+import { knownTargetContent, type FileRef, type PickedSaveTarget } from '@/services/fileAccess';
+import { openedTargetFingerprint } from './knownTargetGuard';
 import { ByteWriteError } from '@/services/fileAccess/byteWrite';
-import type { DocumentPayload } from './documentContract';
+import type { DocumentPayload, TargetFingerprint } from './documentContract';
 import { refusalNotice } from './refusalNotice';
 import { ifcxModelSession } from '@/services/ifc/ifcxModelSession';
 import type { NotifyInput } from './slices/types';
@@ -291,43 +292,46 @@ async function missingFile(fs: FileIdentityFs, path: string): Promise<boolean> {
   try { await fs.stat(path); return false; } catch (error) { return missingTarget(error); }
 }
 
-interface OtherDocumentLocalTargets {
-  comparison: FileIdentityComparison;
-  stillCovered?: (current: Pick<WriteTargetState, 'getOpenDocumentPayloads'>) => boolean;
-}
+type DesktopPeerState = {
+  getOpenDocumentPayloads(): readonly { readonly id: string; readonly payload: Pick<DocumentPayload,
+    'filePath' | 'fileHandle' | 'siteFileId' | 'queuedSaveTarget' | 'knownTargetFingerprint'> }[];
+};
 
-export async function compareOtherDocumentLocalTargets(
-  s: Pick<WriteTargetState, 'getOpenDocumentPayloads'>, target: FileRef,
-  identityFs: WriteTargetDeps['identityFs'], exceptDocumentId: string,
-): Promise<OtherDocumentLocalTargets> {
-  if (target.kind === 'site') return { comparison: 'different' };
-  let comparison: FileIdentityComparison = 'different';
-  if (target.kind === 'path') {
-    const paths = new Set(openFileDocuments(s, exceptDocumentId).map(doc => doc.path));
-    if (paths.has(target.path)) return { comparison: 'same' };
-    const stillCovered = (current: Pick<WriteTargetState, 'getOpenDocumentPayloads'>) =>
-      openFileDocuments(current, exceptDocumentId).every(doc => paths.has(doc.path));
-    let fs: FileIdentityFs | undefined;
-    if (paths.size > 0) {
-      try { fs = await identityFs(); } catch { fs = undefined; }
-    }
-    for (const path of paths) {
-      const match = fs ? await compareFilePaths(fs, target.path, path, { treatMissingTargetAsUnknown: true }) : 'unknown';
-      if (match === 'same') return { comparison: 'same' };
-      if (match === 'unknown') comparison = 'unknown';
-    }
-    return { comparison, stillCovered };
+type DesktopTarget = Extract<FileRef, { kind: 'path' }>;
+
+type OtherDesktopTargets =
+  | { comparison: 'same' | 'unknown' }
+  | { comparison: 'different'; peers: readonly { id: string; ref: DesktopTarget }[]; stillCovered: (current: DesktopPeerState) => boolean };
+
+export async function compareOtherDocumentDesktopTargets(
+  s: DesktopPeerState, target: DesktopTarget, identityFs: WriteTargetDeps['identityFs'], exceptDocumentId: string,
+  previous: TargetFingerprint, next: TargetFingerprint,
+): Promise<OtherDesktopTargets> {
+  const desktopPeers = (state: DesktopPeerState) => state.getOpenDocumentPayloads().flatMap(({ id, payload }) =>
+    id !== exceptDocumentId && payload.filePath && !payload.fileHandle && !payload.siteFileId
+      ? [{ id, ref: { kind: 'path', path: payload.filePath } as const, payload }] : []);
+  const peers = desktopPeers(s);
+  if (peers.some(({ ref }) => ref.path === target.path)) return { comparison: 'same' };
+  const stillCovered = (current: DesktopPeerState) =>
+    desktopPeers(current).every(({ id, ref }) => peers.some(peer => peer.id === id && peer.ref.path === ref.path));
+  let fs: FileIdentityFs | undefined;
+  if (peers.length > 0) {
+    try { fs = await identityFs(); } catch { fs = undefined; }
+    if (!fs) return { comparison: 'unknown' };
   }
-  const otherHandles = (state: Pick<WriteTargetState, 'getOpenDocumentPayloads'>) => state.getOpenDocumentPayloads()
-    .flatMap(({ id, payload }) => id !== exceptDocumentId && !payload.siteFileId && payload.fileHandle ? [payload.fileHandle] : []);
-  const handles = new Set(otherHandles(s));
-  if (handles.has(target.handle)) return { comparison: 'same' };
-  for (const handle of handles) {
-    const match = await compareFileHandleEntries(handle, target.handle);
-    if (match === 'same') return { comparison: 'same' };
-    if (match === 'unknown') comparison = 'unknown';
+  for (const { ref, payload } of peers) {
+    if (!fs) return { comparison: 'unknown' };
+    const match = await compareFilePaths(fs, target.path, ref.path, {
+      treatMissingTargetAsUnknown: true,
+      compareUnidentified: async () => {
+        const proof = openedTargetFingerprint(payload, ref);
+        if (!proof || proof.sha256 === previous.sha256 || proof.sha256 === next.sha256) return 'unknown';
+        return await knownTargetContent(ref, proof) === 'same' ? 'different' : 'unknown';
+      },
+    });
+    if (match !== 'different') return { comparison: match };
   }
-  return { comparison, stillCovered: current => otherHandles(current).every(handle => handles.has(handle)) };
+  return { comparison: 'different', peers: peers.map(({ id, ref }) => ({ id, ref })), stillCovered };
 }
 
 async function isOpenIfcxFile(

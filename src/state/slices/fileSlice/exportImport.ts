@@ -539,13 +539,15 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
     if (ref.kind === 'path' && isTauri()) {
       return { ...await readOpenedPath(ref.path, isBinary), name };
     }
-    const content = isBinary ? null : await readFromRef(ref);
-    const bytes = isBinary ? await readBytesFromRef(ref) : null;
-    if (isBinary ? bytes === null : content === null) {
+    const retainBytes = isBinary || (ref.kind === 'handle' && readFormatForFile(name).id === 'ifc');
+    const bytes = retainBytes ? await readBytesFromRef(ref) : null;
+    const content = bytes !== null ? (isBinary ? '' : new TextDecoder().decode(bytes))
+      : retainBytes ? null : await readFromRef(ref);
+    if (content === null) {
       get().notify({ severity: 'error', messageKey: 'notifications.openFailed', detail: name });
       return null;
     }
-    return { name, content: content ?? '', ...(bytes ? { bytes } : {}), ref };
+    return { name, content, ...(bytes ? { bytes } : {}), ref };
   };
 
   const openRecentSiteFile = async (entry: RecentEntry, labels?: ImportLabels) => {

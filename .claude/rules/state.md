@@ -118,14 +118,17 @@ Een geweigerde opslag laat het veld staan.
 Een mislukte schrijfactie naar het eigen pad (Ctrl+S, Automatisch opslaan) en een onzekere vervanging met herstel
 (`unknown`, `previous-stranded`, `target-taken`) maken het `null`; een rekenfout vóór het schrijven niet.
 Proef: `check-tabblad-schijfversie.ts` (de A2-tabel); grenzen: knownbug 2065, 2066 en 2200.
-**Wachtende Ctrl+S voor een inactief tabblad.** Het eigen pad of de browserhandle moet nog dezelfde
-bestandsversie bevatten. Andere open lokale doelen moeten aantoonbaar een ander bestand zijn. Ongelijke bytes op
-een ander pad bewijzen dat niet: een mapalias kan tijdens het opslaan van doel wisselen. De opslag controleert
-het eigen bestand en de andere doelen opnieuw vóór plaatsing, directe terugval of het sluiten van de browserstream.
-Een open doel dat niet in de laatste vergelijking zat, houdt de opslag tegen. Met de flag uit houdt
-`queuedSaveTarget` het eigen doel en de SHA-256 met bytegrootte bij. Beide openroutes bewaren de ruwe IFC-bytes.
-Een geslaagde Ctrl+S, Opslaan als of AutoSave werkt de versie bij. Deze versie staat buiten undo en crashherstel.
-Gewoon actief opslaan en het herkennen van open tabbladen gebruiken dit veld niet.
+**Wachtende Ctrl+S voor een inactief tabblad.** Een browserhandle geeft een foutmelding met de documentnaam.
+De browser kan het sluiten van een schrijfstream niet aan de gecontroleerde bestandsversie koppelen.
+Opnieuw Ctrl+S in het actieve tabblad volgt de gewone opslagroute. Op desktop controleert de wachtende
+opslag de versie van het eigen pad en de andere open doelen opnieuw vóór plaatsing of directe terugval.
+Ontbreken bestands-ID's, dan moeten beide doelen nog hun eigen geopende of opgeslagen versies bevatten en
+moeten die versies verschillen. Een open doel zonder bewijs in de laatste vergelijking houdt de opslag tegen.
+De vergeleken documenten behouden versiecontrole bij latere opslag op hetzelfde doel, zodat een omgeleide
+mapalias geen intussen opgeslagen werk kan vervangen.
+`queuedSaveTarget` houdt het eigen doel en de SHA-256 met bytegrootte bij, buiten undo en crashherstel.
+Openen via de kiezer en via Recent bewaart de ruwe IFC-bytes. Succesvolle Ctrl+S, Opslaan als en AutoSave
+werken de versie bij. Het herkennen van open tabbladen gebruikt dit veld niet.
 **Een IFCX-document (regel F, #804 F3-4).** `fileFormat` (`DOCUMENT_FIELDS`, `snapshot: 'none'`, vers `'ifc'`) zet de lezer
 bij openen (`applyLoadedProject`: `ReadImportResult.ifcxRead` → `'ifcx'`; IFC toepassen en laden zonder nieuw doel houden het
 oude formaat); een kopie houdt het, `commitSavedDocument` met een nieuw doel zet het geschreven formaat
