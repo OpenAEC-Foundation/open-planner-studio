@@ -7,8 +7,8 @@ import { GanttRenderer, type GanttRenderOptions } from '@/engine/renderer/GanttR
 import type { ViewRow } from '@/engine/view/visibleRows';
 import type { Task } from '@/types/task';
 import {
-  barDateText, barLabelWidth, fitAfterBar, fitsInsideBar, labelRegions, layoutAfterBar, layoutInsideBar, NEUTRAL_BAR_DATE_WORDS,
-  placeInsideBar, placeNameInsideBar, taskBarDateText, type BarMoment,
+  barDateText, barLabelWidth, fitsInsideBar, labelRegions, layoutAfterBar, layoutInsideBar, NEUTRAL_BAR_DATE_WORDS,
+  placeBarLabel, placeInsideBar, placeNameInsideBar, taskBarDateText, type BarMoment,
 } from '@/engine/renderer/barDateLabel';
 import type { WorkCalendar } from '@/types/calendar';
 import { BAR_LABEL_DARK, BAR_LABEL_LIGHT } from '@/engine/renderer/themePalette';
@@ -141,7 +141,7 @@ const overlap = (ts: TextCall[]) => ts.some((a, i) => ts.some((b, j) => j > i &&
   const buitenRtl = layoutAfterBar(widths, 200, GAP, true);
   ok(`regel rtl: buiten eerst de datums, de naam aan het eind (${JSON.stringify(buitenRtl)})`,
     buitenRtl.datesX === 200 && buitenRtl.separatorX === 200 + 138 + GAP && buitenRtl.nameX === 200 + 138 + GAP + 6 + GAP);
-  const dag = (day: string, time = '', clock = time): BarMoment => ({ day, time, clock, movedFrom: null });
+  const dag = (day: string, time = '', clock = time, dayEdge = ''): BarMoment => ({ day, time, clock, dayEdge, movedFrom: null });
   const geen = dag('');
   ok('tekst: begin en einde', barDateText(dag('a'), dag('b')) === 'a – b');
   ok('tekst: gelijke datums één keer', barDateText(dag('a'), dag('a')) === 'a');
@@ -159,6 +159,9 @@ const overlap = (ts: TextCall[]) => ts.some((a, i) => ts.some((b, j) => j > i &&
     barDateText(dag('a', '', '08:00'), dag('a', '14:00')) === 'a 08:00 – 14:00');
   ok('tekst: zelfde dag zonder tijden één datum', barDateText(dag('a', '', '08:00'), dag('a', '', '17:00')) === 'a');
   ok('tekst: zelfde moment één datum en tijd', barDateText(dag('a', '10:00'), dag('a', '10:00')) === 'a 10:00');
+  ok(`tekst: zelfde dag, einde zonder tijd krijgt de daggrens (${barDateText(dag('a', '10:00'), dag('a', '', '', '24:00'))})`,
+    barDateText(dag('a', '10:00'), dag('a', '', '', '24:00')) === 'a 10:00 – 24:00');
+  ok('tekst: zonder tijden blijft de daggrens weg', barDateText(dag('a', '', '', '00:00'), dag('b', '', '', '24:00')) === 'a – b');
 
   const vlak = (from: number, to: number) => labelRegions([{ from, to, base: '#111111' }], -Infinity, false);
   const scherm = { left: 0, right: 1000 };
@@ -476,8 +479,8 @@ const RANGE_BREED = '05-01-2026 – 30-01-2026';
 
 {
   const verschoven = (day: string, movedDay: string, movedTime: string): BarMoment =>
-    ({ day, time: '', clock: '', movedFrom: { day: movedDay, time: movedTime } });
-  const tijdstip = (day: string, time: string): BarMoment => ({ day, time, clock: time, movedFrom: null });
+    ({ day, time: '', clock: '', dayEdge: '', movedFrom: { day: movedDay, time: movedTime } });
+  const tijdstip = (day: string, time: string): BarMoment => ({ day, time, clock: time, dayEdge: '', movedFrom: null });
   ok(`tekst: verschoven einde op dezelfde kalenderdag één datum (${barDateText(tijdstip('b', '01:00'), verschoven('a', 'b', '06:00'))})`,
     barDateText(tijdstip('b', '01:00'), verschoven('a', 'b', '06:00')) === 'b 01:00 – 06:00');
   ok(`tekst: verschoven einde op een andere kalenderdag twee datums (${barDateText(tijdstip('a', '23:00'), verschoven('a', 'b', '06:00'))})`,
@@ -605,27 +608,83 @@ const RANGE_BREED = '05-01-2026 – 30-01-2026';
   const vrij = inRow(renderTasks([lange], {}).texts, 0).find(t => t.text.startsWith('Handover'));
   ok('lange mijlpaalnaam: opzet', vrij !== undefined);
   if (vrij) {
-    for (const room of [281, 1000]) {
+    const heel = w(LANGE_MIJLPAAL) + 2 * GAP + w(SEP) + w('09-01-2026');
+    for (const [room, met] of [[heel - 1, false], [heel, true], [1000, true]] as const) {
       const canvasWidth = vrij.x + 4 + room;
       const aan = inRow(renderTasks([lange], { canvasWidth }).texts, 0);
       const uit = inRow(renderTasks([lange], { canvasWidth, showBarDates: false }).texts, 0);
       ok(`lange mijlpaalnaam, ruimte ${room}: geen datum naast een ingekorte naam (${fmt(aan)})`,
-        !aan.some(t => t.text === '09-01-2026' || t.text === SEP));
-      ok(`lange mijlpaalnaam, ruimte ${room}: de naam precies als zonder datums (${fmt(aan)} tegen ${fmt(uit)})`,
-        fmt(aan) === fmt(uit));
+        !aan.some(t => t.text.endsWith('…')) || !aan.some(t => t.text === '09-01-2026' || t.text === SEP));
+      if (met) {
+        ok(`lange mijlpaalnaam, ruimte ${room}: past naam en datum samen, dan de hele naam met de datum, ook boven de naamgrens (${fmt(aan)})`,
+          aan.some(t => t.text === LANGE_MIJLPAAL) && aan.some(t => t.text === '09-01-2026'));
+      } else {
+        ok(`lange mijlpaalnaam, ruimte ${room}: de naam precies als zonder datums (${fmt(aan)} tegen ${fmt(uit)})`,
+          fmt(aan) === fmt(uit));
+      }
     }
   }
-  const fit = { measure: (t: string) => w(t), shorten: (t: string, max: number) => (w(t) <= max ? t : `${t.slice(0, Math.max(0, Math.floor(max / CHAR_W) - 1))}…`) };
-  const stukken = { separator: w(SEP), dates: w('09-01-2026') };
-  const scherm = { gap: GAP, keepName: true, nameMax: 200, minNameRoom: 16 };
-  const papier = { gap: GAP, keepName: true, nameMax: Infinity, minNameRoom: 0 };
-  const heel = w(LANGE_MIJLPAAL) + 2 * GAP + w(SEP) + w('09-01-2026');
-  ok('naam eerst, scherm: een naam boven de grens krijgt nooit een datum', fitAfterBar(LANGE_MIJLPAAL, stukken, 1000, scherm, fit) === null);
-  ok('naam eerst, papier: de hele naam met datum als het past',
-    fitAfterBar(LANGE_MIJLPAAL, stukken, heel, papier, fit)?.name === LANGE_MIJLPAAL);
-  ok('naam eerst, papier: één pixel te weinig ⇒ geen datum', fitAfterBar(LANGE_MIJLPAAL, stukken, heel - 1, papier, fit) === null);
-  ok('naam eerst, scherm: een naam binnen de grens met datum als het past',
-    fitAfterBar('Oplevering', stukken, 1000, scherm, fit)?.name === 'Oplevering');
+}
+
+{
+  const widths = { name: 300, separator: 6, dates: 138 };
+  const heel = barLabelWidth(widths, GAP);
+  const spacing = { gap: GAP, inset: INSET };
+  const scherm = (afterX: number, right: number) => placeBarLabel({ widths, spacing, areas: [{ left: 0, right }], afterX, afterMargin: 4 });
+  ok('achter de balk: de hele naam telt, er is geen naamgrens', scherm(100, 100 + heel + 4)?.after?.nameX === 100);
+  ok('achter de balk: één pixel te weinig ⇒ niets', scherm(100, 100 + heel + 3) === null);
+  ok('achter de balk: begin links buiten beeld ⇒ niets', scherm(-1, 2000) === null);
+  ok('achter de balk: zonder datums ⇒ niets, dan de naamregel', placeBarLabel({
+    widths: { ...widths, dates: 0 }, spacing, areas: [{ left: 0, right: 2000 }], afterX: 100, afterMargin: 4,
+  }) === null);
+  const vellen = [{ left: 0, right: 500 }, { left: 500, right: 1000 }];
+  const opVel = (afterX: number) => placeBarLabel({ widths, spacing, areas: vellen, afterX, afterMargin: 4 });
+  ok('vellen: het label op het vel waar het begint', opVel(500)?.after?.nameX === 500);
+  ok('vellen: over de grens van een vel ⇒ niets', opVel(100) === null);
+  const vlak = labelRegions([{ from: 300, to: 1000, base: '#111111' }], -Infinity, false);
+  const binnen = placeBarLabel({
+    widths, spacing, areas: vellen, afterX: 1100, afterMargin: 4, inside: { barLeft: 300, barRight: 1000, regions: vlak, clip: false },
+  });
+  ok(`vellen: in de balk op het eerste vel waar het heel past (${JSON.stringify(binnen)})`,
+    binnen?.inside?.left === 500 && binnen.inside.pieces.every(p => p.x >= 500));
+}
+
+{
+  const BREDE_NAAM = 'Install north elevation rainscreen support framing';
+  const taak: Task = { ...kort, id: 'brede-naam', name: BREDE_NAAM } as Task;
+  const samenvatting: Task = { ...fase, id: 'brede-fase', name: BREDE_NAAM } as Task;
+  ok(`naam die heel past: opzet, de naam is breder dan de naamgrens van 260 (${w(BREDE_NAAM)})`, w(BREDE_NAAM) > 260);
+  const rect = renderTasks([taak], {}).renderer.getTaskBarRect(taak.id);
+  ok('naam die heel past: opzet, balkgeometrie', rect !== null);
+  for (const t of [taak, samenvatting]) {
+    const r0 = inRow(renderTasks([t], {}).texts, 0);
+    ok(`${t.id}: de hele naam met de datums als dat samen past, nooit eerst ingekort (${fmt(r0)})`,
+      r0.some(x => x.text === BREDE_NAAM) && r0.some(x => x.text === RANGE) && !r0.some(x => x.text.endsWith('…')));
+    if (rect) {
+      const x = rect.right + OUTSIDE_GAP;
+      const heel = w(BREDE_NAAM) + 2 * GAP + w(SEP) + w(RANGE);
+      for (const [room, met] of [[heel, true], [heel - 1, false]] as const) {
+        const canvasWidth = x + room + 4;
+        const aan = inRow(renderTasks([t], { canvasWidth }).texts, 0);
+        const uit = inRow(renderTasks([t], { canvasWidth, showBarDates: false }).texts, 0);
+        ok(`${t.id}, ruimte ${room}: ${met ? 'de hele naam met' : 'zonder'} datums (${fmt(aan)})`,
+          aan.some(y => y.text === RANGE) === met && (!met || aan.some(y => y.text === BREDE_NAAM)));
+        if (!met) ok(`${t.id}, ruimte ${room}: de naam precies als zonder datums (${fmt(aan)} tegen ${fmt(uit)})`, fmt(aan) === fmt(uit));
+      }
+    }
+  }
+}
+
+{
+  const S0 = '2026-06-01';
+  const halfOpen: Task = { ...kort, id: 'half-open', time: tijd(`${S0}T10:00`, S0) } as Task;
+  const tekst = taskBarDateText(halfOpen, { calendar: S().calendar, dateNotation: 'dmy', timeNotation: '24h' });
+  ok(`zelfde dag, einde zonder tijd: het einde van de dag, zoals de balk (${tekst})`, tekst === '01-06-2026 10:00 – 24:00');
+  const halfOpenBegin: Task = { ...kort, id: 'half-open-begin', time: tijd(S0, `${S0}T14:00`) } as Task;
+  const tekstBegin = taskBarDateText(halfOpenBegin, { calendar: S().calendar, dateNotation: 'dmy', timeNotation: '24h' });
+  ok(`zelfde dag, begin zonder tijd: het begin van de dag, zoals de balk (${tekstBegin})`, tekstBegin === '01-06-2026 00:00 – 14:00');
+  const twaalf = taskBarDateText(halfOpen, { calendar: S().calendar, dateNotation: 'dmy', timeNotation: '12h' });
+  ok(`zelfde dag, einde zonder tijd, 12-uursklok (${twaalf})`, twaalf === '01-06-2026 10:00 AM – 12:00 AM');
 }
 
 if (diffs.length) {

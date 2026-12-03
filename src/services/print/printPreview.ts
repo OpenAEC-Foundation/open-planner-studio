@@ -8,12 +8,12 @@ import type { DateNotation, DurationDisplay, TimeNotation } from '@/types/view';
 import type { Draw2D } from '@/services/pdf/draw2d';
 import { CanvasDraw2D } from '@/services/pdf/canvasDraw2d';
 import { DEFAULT_REPORT_FONT_STACK } from '@/services/pdf/reportFont';
-import { printableWidthLogicalPx } from '@/services/print/tileLayout';
+import { printableWidthLogicalPx, timelineSheetWindows } from '@/services/print/tileLayout';
 import type { PaperSize } from '@/services/print/paperSizes';
 import { PRINT_PALETTE as PRINT_COLORS, doneBarTones } from '@/engine/renderer/themePalette';
 import {
-  BAR_LABEL_SEPARATOR, fitAfterBar, labelRegions, layoutAfterBar, placeInsideBar, taskBarDateText,
-  type BarDateWords, type BarLabelLayout, type BarLabelWidths, type LabelRegion, type PaintedBarPiece,
+  BAR_LABEL_SEPARATOR, labelRegions, placeBarLabel, taskBarDateText,
+  type BarDateWords, type BarLabelWidths, type LabelArea, type LabelRegion, type PaintedBarPiece,
 } from '@/engine/renderer/barDateLabel';
 import { isCompressedEffective, resolveGanttAxis } from '@/engine/renderer/workdayAxis';
 import { taskSplitSegments } from '@/engine/renderer/splitBarGeometry';
@@ -706,10 +706,10 @@ function drawBarLabelWithDates(
   barLeftX: number,
   y: number,
   canvasWidth: number,
+  sheets: readonly LabelArea[],
   bold: boolean,
   inside: InsideBarLabel | undefined,
   rtl: boolean,
-  milestone: boolean,
 ) {
   const rightMargin = 10;
   d2d.textBaseline = 'alphabetic';
@@ -718,22 +718,13 @@ function drawBarLabelWithDates(
   const datesWidth = dates ? d2d.measureText(dates).width : 0;
   d2d.font = m.font(9, bold);
   const widths: BarLabelWidths = { name: name ? d2d.measureText(name).width : 0, separator, dates: datesWidth };
-  const fill = (layout: BarLabelLayout, shownName: string, nameColor: string, datesColor: string, separatorColor: string): void => {
-    if (layout.nameX !== null) {
-      d2d.font = m.font(9, bold);
-      fillLabelText(d2d, shownName, layout.nameX, y, 'left', nameColor);
-    }
-    d2d.font = m.font(8);
-    if (layout.separatorX !== null) fillLabelText(d2d, BAR_LABEL_SEPARATOR, layout.separatorX, y, 'left', separatorColor);
-    if (layout.datesX !== null) fillLabelText(d2d, dates, layout.datesX, y, 'left', datesColor);
-  };
-  const placed = inside
-    ? placeInsideBar(widths, barLeftX, barEndX, inside.regions, BAR_LABEL_INSIDE_PRINT, {
-        rtl, viewport: { left: m.tableWidth, right: canvasWidth }, clip: false,
-      })
-    : null;
-  if (placed) {
-    for (const piece of placed.pieces) {
+  const x = barEndX + BAR_LABEL_GAP;
+  const placed = placeBarLabel({
+    widths, spacing: BAR_LABEL_INSIDE_PRINT, areas: sheets, afterX: x, afterMargin: rightMargin, rtl,
+    inside: inside ? { barLeft: barLeftX, barRight: barEndX, regions: inside.regions, clip: false } : undefined,
+  });
+  if (placed?.inside) {
+    for (const piece of placed.inside.pieces) {
       const color = piece.regions[0].color;
       if (piece.piece === 'name') {
         d2d.font = m.font(9, bold);
@@ -745,24 +736,16 @@ function drawBarLabelWithDates(
     }
     return;
   }
-  const x = barEndX + BAR_LABEL_GAP;
-  const room = canvasWidth - rightMargin - x;
-  const nameFont = m.font(9, bold);
-  const fitted = fitAfterBar(name, { separator, dates: datesWidth }, room, { gap: BAR_DATE_GAP, keepName: milestone, nameMax: Infinity, minNameRoom: 0 }, {
-    measure: text => {
-      d2d.font = nameFont;
-      return d2d.measureText(text).width;
-    },
-    shorten: (text, maxWidth) => {
-      d2d.font = nameFont;
-      return ellipsize(d2d, text, maxWidth);
-    },
-  });
-  if (fitted) {
-    fill(layoutAfterBar(fitted.widths, x, BAR_DATE_GAP, rtl), fitted.name, PRINT_COLORS.text, PRINT_COLORS.textSecondary, PRINT_COLORS.borderDark);
+  if (placed?.after) {
+    const layout = placed.after;
+    if (layout.nameX !== null) fillLabelText(d2d, name, layout.nameX, y, 'left', PRINT_COLORS.text);
+    d2d.font = m.font(8);
+    if (layout.separatorX !== null) fillLabelText(d2d, BAR_LABEL_SEPARATOR, layout.separatorX, y, 'left', PRINT_COLORS.borderDark);
+    if (layout.datesX !== null) fillLabelText(d2d, dates, layout.datesX, y, 'left', PRINT_COLORS.textSecondary);
     return;
   }
-  d2d.font = nameFont;
+  const room = canvasWidth - rightMargin - x;
+  d2d.font = m.font(9, bold);
   const onlyName = name && room > 0 ? ellipsize(d2d, name, room) : '';
   if (onlyName) fillLabelText(d2d, onlyName, x, y, 'left', PRINT_COLORS.text);
 }
@@ -1092,13 +1075,11 @@ export function renderReport(
     dates?: string;
     barEndX?: number;
     inside?: InsideBarLabel;
-    milestone?: boolean;
   }
   const barLabelJobs: BarLabelJob[] = [];
   const wantBarLabel = options.showTaskNames || options.showBarDates === true;
-  const barLabel = (task: Task, job: Omit<BarLabelJob, 'name' | 'dates' | 'milestone'>, milestone = false): BarLabelJob => ({
+  const barLabel = (task: Task, job: Omit<BarLabelJob, 'name' | 'dates'>, milestone = false): BarLabelJob => ({
     ...job,
-    milestone,
     name: options.showTaskNames ? task.name : '',
     ...(options.showBarDates ? {
       dates: taskBarDateText(task, {
@@ -1363,10 +1344,14 @@ export function renderReport(
       windowed ? [m.tableWidth, canvasWidth] : undefined);
   }
 
+  const sheets = timelineSheetWindows({
+    paperSize: options.paperSize, orientation: options.orientation, mode: options.autoFit ? 'fit-width' : 'actual',
+    logicalWidth: canvasWidth, frozenColumnWidthPx: m.tableWidth, timelineColumns: options.timelineColumns ?? 1,
+  });
   for (const job of barLabelJobs) {
     if (job.dates !== undefined) {
-      drawBarLabelWithDates(d2d, m, job.name, job.dates, job.barEndX ?? job.barRightX, job.barLeftX, job.y, canvasWidth, job.bold,
-        job.inside, options.rtl === true, job.milestone === true);
+      drawBarLabelWithDates(d2d, m, job.name, job.dates, job.barEndX ?? job.barRightX, job.barLeftX, job.y, canvasWidth, sheets,
+        job.bold, job.inside, options.rtl === true);
     }
     else drawBarLabel(d2d, m, job.name, job.barRightX, job.barLeftX, job.y, canvasWidth, PRINT_COLORS.text, 9, job.bold);
   }

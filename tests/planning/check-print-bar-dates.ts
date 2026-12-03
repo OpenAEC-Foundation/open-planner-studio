@@ -5,6 +5,7 @@ import type { Draw2D } from '@/services/pdf/draw2d';
 import type { TaskTime } from '@/types/task';
 import type { Resource, ResourceAssignment } from '@/types/resource';
 import { BAR_LABEL_DARK, BAR_LABEL_LIGHT, doneBarTones, PRINT_PALETTE } from '@/engine/renderer/themePalette';
+import { computeTileLayout } from '@/services/print/tileLayout';
 import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
@@ -308,7 +309,8 @@ S().runCPM();
   ok(`lange naam: afgekapt met een ellips (${fmt(r0)})`, naam !== undefined && naam.text.endsWith('…'));
   ok(`lange naam: rechts van de balk, niet links (${fmt(r0)})`,
     naam !== undefined && bar0 !== undefined && naam.align === 'left' && naam.x > bar0.x + bar0.w);
-  ok(`lange naam: datums blijven heel (${fmt(r0)})`, r0.some(t => t.text === '01-06-2026 – 05-06-2026'));
+  ok(`lange naam: past naam en datums niet samen, dan alleen de naam, nooit ingekort voor de datums (${fmt(r0)})`,
+    !r0.some(t => t.text === '01-06-2026 – 05-06-2026' || t.text === SEP));
 }
 
 {
@@ -320,9 +322,9 @@ S().runCPM();
   const r0 = ruim.inRow(0);
   ok(`krap papier: opzet, de datums passen wel, naam en scheiding niet (ruimte ${room})`,
     room >= w(range) && room < w(range) + 2 * GAP + w(SEP) + w('…'));
-  ok(`krap papier: de datums blijven als ze alleen passen (${fmt(r0)})`,
-    bar !== undefined && r0.some(t => t.text === range && near(t.x, bar.x + bar.w + BAR_LABEL_GAP)));
-  ok(`krap papier: geen naam en geen scheiding naast de datums (${fmt(r0)})`, !r0.some(t => t.text.startsWith('Fund') || t.text === SEP));
+  ok(`krap papier: past het hele label niet, dan alleen de naam (${fmt(r0)})`,
+    bar !== undefined && r0.some(t => t.text === 'Fundering' && near(t.x, bar.x + bar.w + BAR_LABEL_GAP)));
+  ok(`krap papier: geen datums en geen scheiding zonder de naam (${fmt(r0)})`, !r0.some(t => t.text === range || t.text === SEP));
   const smal = renderPrint({ showBarDates: true, timeWindow: { from: '2026-06-01', to: '2026-06-09' } }).inRow(0);
   ok(`te krap voor de datums: dan alleen de naam (${fmt(smal)})`,
     smal.some(t => t.text === 'Fundering') && !smal.some(t => t.text === range || t.text === SEP));
@@ -346,6 +348,40 @@ S().runCPM();
     ok(`mijlpaal op papier, ruimte ${room}: zonder datum (${fmt(r1)})`, !r1.some(t => DATE.test(t.text) || t.text === SEP));
   }
   ok('mijlpaal op papier, naam eerst: opzet, een krappe ruimte gevonden', gevonden);
+}
+
+{
+  S().newProject();
+  S().setProject({ name: 'Vellen', startDate: '2026-06-01' });
+  const AANTAL = 45;
+  for (let d = 1; d <= AANTAL; d++) S().addTask({ name: `Taak ${d}`, time: { durationUnit: 'days', scheduleDuration: d } as TaskTime });
+  S().runCPM();
+  const p = renderPrint({ showBarDates: true, paperSize: 'A4', orientation: 'landscape', autoFit: false });
+  const layout = computeTileLayout({
+    paperSize: 'A4', orientation: 'landscape', mode: 'actual',
+    logicalWidth: p.width, logicalHeight: 10_000, frozenColumnWidthPx: p.tableWidth,
+  });
+  const vellen = layout.columns.map((c, i) => {
+    const venster = c.xWindows[c.xWindows.length - 1];
+    return { left: i === 0 ? p.tableWidth : venster.srcX, right: venster.srcX + venster.srcW };
+  });
+  ok(`vellen: opzet, de tijdbalk loopt over meer vellen (${JSON.stringify(vellen)})`, vellen.length >= 2);
+  const grens = vellen[0].right;
+  let overDeGrens = 0;
+  let metDatums = 0;
+  for (let rij = 0; rij < AANTAL; rij++) {
+    const r = p.inRow(rij);
+    const span = p.span(rij);
+    const stukken = r.filter(t => t.text === SEP || / – /.test(t.text) || t.text.startsWith('Taak'));
+    if (!r.some(t => / – /.test(t.text))) continue;
+    metDatums++;
+    if (span && span.x < grens && span.x + span.w + BAR_LABEL_GAP + 60 > grens) overDeGrens++;
+    const links = Math.min(...stukken.map(t => t.x));
+    const vel = vellen.find(v => links >= v.left && links < v.right);
+    ok(`vellen, rij ${rij}: naam, scheiding en datums op één vel (${fmt(stukken)}, vellen ${JSON.stringify(vellen)})`,
+      vel !== undefined && stukken.every(t => t.x + w(t.text) <= vel.right));
+  }
+  ok(`vellen: opzet, rijen met datums rond de grens van het eerste vel (${overDeGrens} van ${metDatums})`, overDeGrens > 0);
 }
 
 if (diffs.length) {

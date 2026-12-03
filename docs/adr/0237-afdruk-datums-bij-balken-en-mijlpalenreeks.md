@@ -29,7 +29,9 @@ dat laatste vond ik geen toets.
   schaal* (ADR 0234) zonder sprong in de breedte. `check-print-bar-dates.ts` (de jaarplanning) vergelijkt die twee
   breedtes, op de kalender- en de werkdagas. Is de strook meer dan de helft van de beschikbare breedte, dan vervalt hij.
 - Het label achter de balk begint direct achter de balk (`barEndX`), niet achter de spelingsband: daar zou het een
-  ander einde suggereren. Past het label rechts niet op het papier, dan wordt de naam afgekapt; passen ook de datums
-  niet, dan staat alleen de (afgekapte) naam er (`drawBarLabelWithDates`). Zonder datums kan een naam die rechts niet
+  ander einde suggereren. Het label moet met de volledige naam op hetzelfde vel passen als waar het begint
+  (`placeBarLabel` met de vensters van `timelineSheetWindows`, dezelfde als de paginering); een label in de balk ook. Een
+  naam wordt nooit ingekort om de datums te laten passen: past het niet, dan staat alleen de naam er, zo nodig afgekapt
+  (`drawBarLabelWithDates`). Zonder datums kan een naam die rechts niet
   past naar links (`drawBarLabel`). De datums staan in de gedempte tekstkleur op 8 px bij 100%, de naam op 9 px, de
   scheiding in de lichte randkleur. In een rechts-naar-links-taal is het label gespiegeld: de datums links, de naam rechts.

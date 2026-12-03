@@ -31,12 +31,14 @@ export interface BarMoment {
   day: string;
   time: string;
   clock: string;
+  dayEdge: string;
   movedFrom: CalendarMoment | null;
 }
 
-export const NO_BAR_MOMENT: BarMoment = { day: '', time: '', clock: '', movedFrom: null };
+export const NO_BAR_MOMENT: BarMoment = { day: '', time: '', clock: '', dayEdge: '', movedFrom: null };
 
 const YMD = /^(\d{4})-(\d{2})-(\d{2})/;
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 const HOUR_MINUTE = /T(\d{2}):(\d{2})/;
 const MINUTES_PER_DAY = 1440;
 
@@ -50,14 +52,18 @@ function minutesIntoDay(raw: string, day: string): number | null {
   return minutes >= 0 && minutes <= MINUTES_PER_DAY ? minutes : null;
 }
 
-export function barMoment(label: string, raw: string, notation: DateNotation, clock: TimeNotation): BarMoment {
+export function barMoment(
+  label: string, raw: string, notation: DateNotation, clock: TimeNotation, side: 'start' | 'end',
+): BarMoment {
   if (!label) return NO_BAR_MOMENT;
   const minutes = minutesIntoDay(raw, dayOf(label));
   const time = displayIsoTime(raw, clock);
+  const edge = side === 'start' ? formatClock(0, clock) : formatClock(MINUTES_PER_DAY, clock, { endOfDay: true });
   return {
     day: displayDate(label, notation),
     time: displayIsoTime(label, clock),
     clock: minutes === null ? '' : formatClock(minutes, clock, { endOfDay: true }),
+    dayEdge: DATE_ONLY.test(raw) ? edge : '',
     movedFrom: minutes === null && time ? { day: displayDate(dayOf(raw), notation), time } : null,
   };
 }
@@ -70,6 +76,10 @@ function calendarMoment(moment: BarMoment): CalendarMoment | null {
   if (moment.movedFrom) return moment.movedFrom;
   const time = moment.time || moment.clock;
   return time ? { day: moment.day, time } : null;
+}
+
+function dayEdgeMoment(moment: BarMoment): CalendarMoment | null {
+  return moment.dayEdge ? { day: moment.day, time: moment.dayEdge } : null;
 }
 
 function calendarRange(start: CalendarMoment, finish: CalendarMoment, words: BarDateWords): string {
@@ -85,8 +95,10 @@ export function barDateText(start: BarMoment, finish: BarMoment, words: BarDateW
     const to = calendarMoment(finish);
     if ((start.movedFrom || finish.movedFrom) && from && to) return calendarRange(from, to, words);
     if (start.day !== finish.day) return words.range(shownMoment(start), shownMoment(finish));
-    if (!from || !to) return shownMoment(start.time ? start : finish);
-    return calendarRange(from, to, words);
+    const sameDayFrom = from ?? dayEdgeMoment(start);
+    const sameDayTo = to ?? dayEdgeMoment(finish);
+    if (!sameDayFrom || !sameDayTo) return shownMoment(start.time ? start : finish);
+    return calendarRange(sameDayFrom, sameDayTo, words);
   }
   if (start.day) return words.from(shownMoment(start));
   if (finish.day) return words.until(shownMoment(finish));
@@ -102,7 +114,7 @@ export interface BarDateFormat {
 
 export function taskBarDateText(task: Task, format: BarDateFormat, milestone = false): string {
   const moment = (raw: string, side: 'start' | 'end'): BarMoment => raw
-    ? barMoment(taskDateLabel(task, raw, side, format.calendar), raw, format.dateNotation, format.timeNotation)
+    ? barMoment(taskDateLabel(task, raw, side, format.calendar), raw, format.dateNotation, format.timeNotation, side)
     : NO_BAR_MOMENT;
   const start = moment(shownStart(task), 'start');
   const finish = moment(shownFinish(task), 'end');
@@ -128,38 +140,6 @@ export function barLabelWidth(widths: BarLabelWidths, gap: number): number {
 
 export function fitsInsideBar(widths: BarLabelWidths, barWidth: number, spacing: BarLabelSpacing, indent = 0): boolean {
   return barLabelWidth(widths, spacing.gap) + 2 * spacing.inset + indent <= barWidth;
-}
-
-export interface LabelNameFit {
-  measure(text: string): number;
-  shorten(text: string, maxWidth: number): string;
-}
-
-export interface AfterBarRule {
-  gap: number;
-  keepName: boolean;
-  nameMax: number;
-  minNameRoom: number;
-}
-
-export interface FittedBarLabel {
-  name: string;
-  widths: BarLabelWidths;
-}
-
-export function fitAfterBar(
-  name: string, pieces: Omit<BarLabelWidths, 'name'>, room: number, rule: AfterBarRule, fit: LabelNameFit,
-): FittedBarLabel | null {
-  if (pieces.dates <= 0) return null;
-  if (rule.keepName && name !== '') {
-    const whole = { ...pieces, name: fit.measure(name) };
-    return whole.name <= rule.nameMax && barLabelWidth(whole, rule.gap) <= room ? { name, widths: whole } : null;
-  }
-  const tail = pieces.separator + 2 * rule.gap + pieces.dates;
-  const nameRoom = Math.min(rule.nameMax, room - tail);
-  const shown = name && nameRoom >= rule.minNameRoom ? fit.shorten(name, nameRoom) : '';
-  const widths = { ...pieces, name: shown ? fit.measure(shown) : 0 };
-  return barLabelWidth(widths, rule.gap) <= room ? { name: shown, widths } : null;
 }
 
 export interface BarLabelLayout {
@@ -229,10 +209,15 @@ export interface PlacedLabelPiece {
   regions: LabelRegion[];
 }
 
+export interface LabelArea {
+  left: number;
+  right: number;
+}
+
 export interface InsidePlacement {
   rtl?: boolean;
   indent?: number;
-  viewport: { left: number; right: number };
+  viewport: LabelArea;
   clip: boolean;
   minWidth?: number;
 }
@@ -319,4 +304,38 @@ export function placeNameInsideBar(
     if (placed) return placed;
   }
   return null;
+}
+
+export interface BarLabelSite {
+  widths: BarLabelWidths;
+  spacing: BarLabelSpacing;
+  areas: readonly LabelArea[];
+  afterX: number;
+  afterMargin: number;
+  rtl?: boolean;
+  inside?: {
+    barLeft: number;
+    barRight: number;
+    regions: readonly LabelRegion[];
+    clip: boolean;
+    indent?: number;
+    minWidth?: number;
+  };
+}
+
+export type PlacedBarLabel = { inside: InsideBarLabel; after?: never } | { after: BarLabelLayout; inside?: never };
+
+export function placeBarLabel(site: BarLabelSite): PlacedBarLabel | null {
+  const rtl = site.rtl === true;
+  if (site.inside) {
+    const { barLeft, barRight, regions, ...placement } = site.inside;
+    for (const viewport of rtl ? [...site.areas].reverse() : site.areas) {
+      const label = placeInsideBar(site.widths, barLeft, barRight, regions, site.spacing, { ...placement, rtl, viewport });
+      if (label) return { inside: label };
+    }
+  }
+  if (site.widths.dates <= 0) return null;
+  const area = site.areas.find(a => site.afterX >= a.left && site.afterX < a.right);
+  if (!area || site.afterX + barLabelWidth(site.widths, site.spacing.gap) > area.right - site.afterMargin) return null;
+  return { after: layoutAfterBar(site.widths, site.afterX, site.spacing.gap, rtl) };
 }
