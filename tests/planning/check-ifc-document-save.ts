@@ -29,7 +29,7 @@ import {
 } from '@/services/ifc/foreignChangesQuestion';
 import { createCloseDocumentDialogActions } from '@/components/layout/DocumentChrome/closeDocumentActions';
 import { openInStore, loadStore } from './ifcAppRoute';
-import { fixture as roundtripFixture, RMember, TX } from './ifcRoundtripFixture';
+import { fixture as roundtripFixture, RMember, splitWindowSets, TX } from './ifcRoundtripFixture';
 import { recordedExample } from './opgeslagenDatumsVoorbeeld';
 import { shownFinish, shownStart } from '@/utils/taskDates';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
@@ -1136,36 +1136,34 @@ const leaf = (store: Store, skip: readonly string[] = []) =>
 const ctrlS = (store: Store) => store.getState().saveFileForDocument(store.getState().activeDocumentId);
 const pendingIn = async (id: string) => (await loadRecovery()).docs.find(d => d.id === id)?.ifcSource?.pendingSha256;
 
-await check('Openen → Opslaan als → heropenen bewaart alle werkvensters tussen vaste toewijzingen', async () => {
+await check('Openen → Opslaan als → heropenen bewaart gelijkwaardige en herhaalde werkvensters', async () => {
   const { createAppStoreContext } = await loadStore();
   const early = { workWindowStart: '2026-07-06', workWindowFinish: '2026-07-07', plannedWorkMinutes: 120 };
   const late = { workWindowStart: '2026-07-08', workWindowFinish: '2026-07-09', plannedWorkMinutes: 240 };
-  const expected = [early, early, late, late];
+  const cases = [
+    { name: 'vaste vensters', work: [{}, early, {}, late], expected: [early, early, late, late],
+      groups: [[[1, 1], [1, '01'], [3, 3], [3, '03']]] },
+    { name: 'herhaalde sleutel en alias', work: [early, {}, late], expected: [early, early, late],
+      groups: [[[0, 0], [0, '00']], [[2, 0]]] },
+  ] as const;
   const windowsOf = (store: Store) => store.getState().assignments.map(
     ({ workWindowStart, workWindowFinish, plannedWorkMinutes }) => ({ workWindowStart, workWindowFinish, plannedWorkMinutes }),
   );
-  for (const schema of IFC_SCHEMAS) {
+  for (const { name, work, expected, groups } of cases) for (const schema of IFC_SCHEMAS) {
     const written = writeIFC({
       project: { ...roundtripFixture.project, ifcSchema: schema },
       calendar: roundtripFixture.calendar,
       tasks: [{ ...TX, parentId: null, resourceIds: [RMember.id] }],
       sequences: [],
       resources: [{ ...RMember, parentId: undefined, calendarId: undefined }],
-      assignments: [{}, early, {}, late].map((work, index) => ({
-        id: 'toewijzing-' + index, resourceId: RMember.id, taskId: TX.id, unitsPerDay: (index + 1) / 4, ...work,
+      assignments: work.map((window, index) => ({
+        id: 'toewijzing-' + index, resourceId: RMember.id, taskId: TX.id, unitsPerDay: (index + 1) / 4, ...window,
       })),
     });
-    const windowProperty = /(IFCPROPERTYSINGLEVALUE\('Windows',\$,IFCTEXT\(')(.*)('\),\$\);)/;
-    const original = windowProperty.exec(written);
-    assert(original, schema + ': de writer maakte een Windows-eigenschap');
-    const entries = Object.entries(JSON.parse(original[2]) as Record<string, unknown>);
-    assert.deepEqual(entries.map(([index]) => index.slice(index.lastIndexOf('#'))), ['#1', '#3']);
-    const aliases = JSON.stringify(Object.fromEntries(entries.flatMap(([index, work]) =>
-      [[index, work], [index.replace(/#(\d+)$/, '#0$1'), work]])));
-    const input = new TextEncoder().encode(written.replace(windowProperty, (_, prefix, _json, suffix) => prefix + aliases + suffix));
+    const input = new TextEncoder().encode(splitWindowSets(written, groups));
 
     for (const flag of [false, true]) {
-      const label = schema + ', flag ' + flag;
+      const label = name + ', ' + schema + ', flag ' + flag;
       const { store } = createAppStoreContext(), { store: reopened } = createAppStoreContext();
       for (const context of [store, reopened]) context.setState(s => { s.ui.featureFlags = flag ? { ifcForeignContent: true } : {}; });
       const browser = browserDownload(), win = window as unknown as Record<string, unknown>;
@@ -1185,8 +1183,8 @@ await check('Openen → Opslaan als → heropenen bewaart alle werkvensters tuss
         win.showOpenFilePicker = async () => [target];
         await reopened.getState().openFile();
         assert.equal(reopened.getState().fileHandle, target, label + ': de kopie is via de kiezer heropend');
-        assert.deepEqual(reopened.getState().assignments.map(a => a.unitsPerDay), [0.25, 0.5, 0.75, 1],
-          label + ': alle vier genummerde toewijzingen staan op de oorspronkelijke rijen');
+        assert.deepEqual(reopened.getState().assignments.map(a => a.unitsPerDay), work.map((_, index) => (index + 1) / 4),
+          label + ': alle genummerde toewijzingen staan op de oorspronkelijke rijen');
         assert.deepEqual(windowsOf(reopened), expected, label + ': beide paren behouden datums en geplande werkminuten');
         assert.deepEqual(windowsOf(store), expected, label + ': het geopende document bevat dezelfde werkvensters');
       } finally {

@@ -19,7 +19,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
 import { crewEdgeResources } from './ifcCrewIndexFixture';
-import { COST_RESOURCE_NAMES, fixture, plainTime, RMember, TM, TX } from './ifcRoundtripFixture';
+import { attachFixturePropertySet, COST_RESOURCE_NAMES, fixture, nextFixtureStepId, plainTime, RMember, splitWindowSets, TM, TX } from './ifcRoundtripFixture';
 import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
@@ -543,16 +543,6 @@ const hasP6BoundarySequence = (input: ImportResult) =>
   };
   const expected = (a: ResourceAssignment) =>
     [a.unitsPerDay, a.curve, a.workWindowStart, a.workWindowFinish, a.plannedWorkMinutes];
-  const nextId = (lines: string[]) => Math.max(...lines.map(text => Number(/^#(\d+)=/.exec(text)?.[1] ?? 0))) + 1;
-  const attachPropertySet = (lines: string[], set: string, relation: string, psetId: number, propRef: string) => {
-    const [, setId, props] = /^#(\d+)=IFCPROPERTYSET\(.*,(\(#\d+(?:,#\d+)*\))\);$/.exec(set)!;
-    lines.splice(lines.lastIndexOf('ENDSEC;'), 0,
-      set.replace(/^#\d+=IFCPROPERTYSET\('[^']+'/, "#" + psetId + "=IFCPROPERTYSET('2OpsWindowsSet" + psetId + "'")
-        .replace(props, propRef),
-      relation.replace(/^#\d+=IFCRELDEFINESBYPROPERTIES\('[^']+'/, "#" + (psetId + 1) + "=IFCRELDEFINESBYPROPERTIES('2OpsWindowsRel" + psetId + "'")
-        .replace(',#' + setId + ');', ',#' + psetId + ');'),
-    );
-  };
   const splitAssignmentSets = (ifc: string) => {
     const lines = ifc.split('\n');
     const line = lines.findIndex(text => text.includes("'OPS_Assignments'"));
@@ -560,37 +550,8 @@ const hasP6BoundarySequence = (input: ImportResult) =>
     const [, id, firstRef, secondRef] = /^#(\d+)=IFCPROPERTYSET\(.*,\((#\d+),(#\d+)\)\);$/.exec(set)!;
     const relation = lines.find(text => text.includes('IFCRELDEFINESBYPROPERTIES') && text.endsWith(',#' + id + ');'))!;
     lines[line] = set.replace(firstRef + ',', '');
-    attachPropertySet(lines, set, relation, nextId(lines), '(' + firstRef + ')');
+    attachFixturePropertySet(lines, set, relation, nextFixtureStepId(lines), '(' + firstRef + ')');
     assert(lines[line].endsWith('(' + secondRef + '));'), 'de eerste eigenschappenset bevat de tweede toewijzingssleutel');
-    return lines.join('\n');
-  };
-  type WindowKeys = readonly [source: number, destination: number | string][];
-  const splitWindowSets = (ifc: string, groups: readonly (WindowKeys | 'same-property')[]) => {
-    const lines = ifc.split('\n');
-    const line = lines.findIndex(text => /IFCPROPERTYSINGLEVALUE\('Windows',/.test(text));
-    const property = lines[line];
-    const [, propertyId, json] = /^#(\d+)=IFCPROPERTYSINGLEVALUE\('Windows',\$,IFCTEXT\('(.*)'\),\$\);$/.exec(property)!;
-    const indexed = new Map(Object.entries(JSON.parse(json) as Record<string, unknown>)
-      .map(([key, value]) => [Number(key.slice(key.lastIndexOf('#') + 1)), [key, value] as const]));
-    const groupJson = (entries: WindowKeys) => JSON.stringify(Object.fromEntries(entries.map(([source, destination]) => {
-      const [key, value] = indexed.get(source)!;
-      return [key.replace(/#\d+$/, '#' + destination), value];
-    })));
-    const set = lines.find(text => text.includes("'OPS_Timephased'") && text.endsWith('(#' + propertyId + '));'))!;
-    const setId = /^#(\d+)=/.exec(set)![1];
-    const relation = lines.find(text => text.includes('IFCRELDEFINESBYPROPERTIES') && text.endsWith(',#' + setId + ');'))!;
-    const first = groups[0];
-    if (first === 'same-property') throw new Error('de eerste groep maakt de gedeelde eigenschap');
-    lines[line] = property.replace(json, groupJson(first));
-    for (const group of groups.slice(1)) {
-      let id = nextId(lines);
-      let ref = propertyId;
-      if (group !== 'same-property') {
-        ref = String(id++);
-        lines.splice(lines.lastIndexOf('ENDSEC;'), 0, property.replace(/^#\d+=/, '#' + ref + '=').replace(json, groupJson(group)));
-      }
-      attachPropertySet(lines, set, relation, id, '(#' + ref + ')');
-    }
     return lines.join('\n');
   };
   for (const schema of IFC_SCHEMAS) {
@@ -692,8 +653,15 @@ const hasP6BoundarySequence = (input: ImportResult) =>
       .replace(/(IFCPROPERTYSINGLEVALUE\('[^']+)#1('.*,IFCTEXT\('0\.5\|LATE_PEAK'\),\$\))/, '$1$2');
     const repeatedWithAnchor = splitWindowSets(threeWindows, [[[0, 0]], [[1, 1]], [[2, 0]]]);
     const repeatedBeforeAnchor = splitWindowSets(threeWindows, [[[0, 0]], [[2, 0]], [[1, 1]]]);
+    const repeatedWithAlias = splitWindowSets(threeWindows, [[[0, 0], [0, '00']], [[2, 0]]]);
+    const repeatedWithAliasInLaterSet = splitWindowSets(threeWindows, [[[2, 0]], [[0, '00'], [0, 0]]]);
+    const conflictingRepeatedAliases = splitWindowSets(threeWindows, [[[0, 0], [0, '00']], [[2, 0], [2, '00']]]);
     const fourthBlank = { ...third, id: 'legacy-fourth-blank' };
     const repeatedWithSpareRow = splitWindowSets(write([first, second, thirdWithWindow, fourthBlank]), [[[0, 0]], [[2, 0]], [[1, 1]]]);
+    const repeatedAliasWithAnchor = splitWindowSets(write([first, second, thirdWithWindow, fourthBlank]),
+      [[[0, 0], [0, '00']], [[2, 0]], [[1, 1]]]);
+    const conflictingFixedAndRepeatedAliases = splitWindowSets(write([first, second, thirdWithWindow, fourRows]),
+      [[[0, 0], [0, '00']], [[2, 0]], [[3, '03'], [3, 3]]]);
     const bareThirdKey = /(IFCPROPERTYSINGLEVALUE\('[^']+)#2('.*,IFCTEXT\('1\|UNIFORM'\),\$\))/;
     const equivalentWithBareRow = sparseEquivalentWindows.replace(bareThirdKey, '$1$2');
     assert(equivalentWithBareRow !== sparseEquivalentWindows, 'de derde toewijzing heeft een kale sleutel');
@@ -751,6 +719,9 @@ const hasP6BoundarySequence = (input: ImportResult) =>
       ['dubbele venstersleutel met voorloopnul zonder tweede toewijzing', ambiguousPaddedWindow],
       ['twee verschillende vensters met dezelfde index in één set passen niet bij één rij', bothSpellings],
       ['twee verschillende vensters krijgen dezelfde vrije rij op basis van hun volgorde', conflictingEquivalentWindows],
+      ['twee herhaalde vensters hebben een andere gelijkwaardige spelling voor dezelfde vrije rij', conflictingRepeatedAliases],
+      ['een vaste en een herhaalde sleutel hebben een gelijkwaardige spelling met verschillend werk voor de vrije rij',
+        conflictingFixedAndRepeatedAliases],
       ['exacte voorloopnul sluit een tweede afwijkend venster voor één rij uit', bothSpellings.replace(firstKey, '$1#00$2')],
       ['oude en nieuwe indices passen beide, maar leiden tot verschillende rijen', ambiguousOverlap],
       ['twee resources houden dezelfde compacte positie bezet', contradictoryCompaction],
@@ -779,6 +750,13 @@ const hasP6BoundarySequence = (input: ImportResult) =>
       ['volledige exacte koppeling over eigenschappensets in bronvolgorde', completeAcrossSets, [second, first]],
       ['herhaalde venstersleutels behouden de unieke exacte match', repeatedWithAnchor, [first, second, thirdWithWindow]],
       ['een herhaalde venstersleutel kan vóór de unieke exacte match in de bron staan', repeatedBeforeAnchor, [first, second, thirdWithWindow]],
+      ['een herhaalde sleutel en een alias uit dezelfde set behouden werk in bronvolgorde',
+        repeatedWithAlias, [first, secondWithEqualWork, thirdWithWindow]],
+      ['een herhaalde sleutel in de voorafgaande set houdt haar eigen plaats naast de aliassen',
+        repeatedWithAliasInLaterSet, [{ ...first, workWindowStart: thirdWithWindow.workWindowStart,
+          workWindowFinish: thirdWithWindow.workWindowFinish, plannedWorkMinutes: thirdWithWindow.plannedWorkMinutes },
+        secondWithEqualWork, { ...thirdWithWindow, workWindowStart: first.workWindowStart,
+          workWindowFinish: first.workWindowFinish, plannedWorkMinutes: first.plannedWorkMinutes }]],
       ['twee eigenschappensets met dezelfde eigenschap behouden beide vensters', sharedProperty, [first, secondWithEqualWork]],
       ['na het verwijderen van de kostentoewijzing hoort het resterende venster bij de enige overgebleven rij',
         reduced, [first, second]],
@@ -803,6 +781,10 @@ const hasP6BoundarySequence = (input: ImportResult) =>
         equivalentWindowsAcrossGaps, round13Expected],
       ['een bezet anker houdt een herhaald venster voor de volgende vrije rij niet tegen', repeatedWithSpareRow,
         [first, second, thirdWithWindow, fourthBlank]],
+      ['een unieke sleutel blijft vast naast een herhaalde sleutel en haar alias', repeatedAliasWithAnchor,
+        [first, second, { ...thirdWithWindow, workWindowStart: first.workWindowStart, workWindowFinish: first.workWindowFinish,
+          plannedWorkMinutes: first.plannedWorkMinutes }, { ...fourthBlank, workWindowStart: thirdWithWindow.workWindowStart,
+          workWindowFinish: thirdWithWindow.workWindowFinish, plannedWorkMinutes: thirdWithWindow.plannedWorkMinutes }]],
       ['twee gelijke vensters blijven beide staan als de voorloopnul voorop staat',
         sparseEquivalentReversed, [first, secondWithEqualWork, third]],
       ['twee herhaalde latere sleutels houden hun bronvolgorde naast een lege rij', sparseRepeatedWindows, [first, second, third]],

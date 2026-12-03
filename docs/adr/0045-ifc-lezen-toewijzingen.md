@@ -46,10 +46,12 @@ Verschillende gegevens blijven afzonderlijke records. Blijven precies één rij 
 indices past. Bij meerdere overgebleven rijen worden alleen rijen zonder genummerde toewijzing aangevuld, in
 volgorde tussen de vaste koppelingen.
 Elke eigenschappenset telt per taak één keer, ook als twee relaties ernaar verwijzen. Afzonderlijke sets blijven
-afzonderlijke bronnen, ook als ze naar dezelfde Windows-property verwijzen. De vrije rijen krijgen herhaalde
-vensters in de volgorde van de eigenschapsrelaties. Als er meer genummerde rijen dan vensters zijn, vult de lezer
-de eerste beschikbare rijen en slaat vaste koppelingen over. De overige rijen blijven leeg. Kan de
-lezer bewaard werk niet eenduidig plaatsen, dan weigert hij de invoer met `assignment-windows`.
+afzonderlijke bronnen, ook als ze naar dezelfde Windows-property verwijzen. Herhaalde vensters en hun gelijkwaardige
+spellingen gaan samen in bronvolgorde naar de vrije rijen. Een afzonderlijk venster krijgt voorrang op een extra
+spelling. Bij evenveel bewaarde vensters volgt een leesfout als er op dezelfde vrije rij verschillende werkgegevens
+kunnen komen. Alleen koppelingen op een unieke sleutel begrenzen de plaatsing rond een vaste koppeling.
+Zijn er meer genummerde rijen dan passende vensters, dan vult de lezer de eerste vrije rijen en blijven de
+andere leeg. Kan de lezer bewaard werk niet eenduidig plaatsen, dan weigert hij de invoer met `assignment-windows`.
 
 ## Gevolgen
 
