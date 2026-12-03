@@ -127,7 +127,8 @@ export async function readRecoveryDocument(
       catch { /* Geen leesrecht of andere bron: probeer de bewaarde kopie, als die bestaat. */ }
     }
     if (isTauri() || !document.sourceCopyDocumentKey) return snapshot;
-    const copy = await readRecoverySourceCopy(document.sourceCopyDocumentKey, reference.sha256);
+    const copy = await readRecoverySourceCopy(document.sourceCopyDocumentKey, reference.sha256,
+      document.ifcSource?.copyBinding);
     if (!copy) return snapshot;
     const siteFileId = snapshot.foreignSource?.siteFileId;
     const withSite = { ...snapshot, siteFileVersion: siteFileId && copy.siteFileId === siteFileId ? copy.siteFileVersion : null };

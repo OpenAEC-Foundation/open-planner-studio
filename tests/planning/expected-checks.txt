@@ -60,6 +60,7 @@ check-dag-uur-lag.ts matrix
 check-dagenmaat-lopers.ts matrix
 check-date-format.ts matrix
 check-date-input-commit.ts matrix
+check-date-markers.ts matrix
 check-date-picker-month.ts matrix
 check-datetime.ts matrix
 check-dcma.ts matrix
@@ -152,6 +153,8 @@ check-grid-resource-load-reuse.ts matrix
 check-grid-task-paste.ts matrix
 check-grid-transaction.ts matrix
 check-guide-placement.ts matrix
+check-handmatig-plannen-tekening.ts matrix
+check-handmatig-plannen.ts matrix
 check-header-compress.ts matrix
 check-headless-core.ts matrix
 check-help-manifest.ts matrix
@@ -172,6 +175,7 @@ check-icon-accent-text.ts matrix
 check-icon-family.ts matrix
 check-ifc-arity.ts matrix
 check-ifc-bom-eigen-bestand.ts los
+check-ifc-bounded-calendar-save.ts matrix
 check-ifc-building-model-guard.ts matrix
 check-ifc-calendar-identity.ts matrix
 check-ifc-calendar-index.ts matrix
