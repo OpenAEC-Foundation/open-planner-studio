@@ -26,32 +26,44 @@ export function resolveAcyclicParents(
   if (!cyclic) return changed;
   if (!alternatives?.size) return undefined;
 
-  const waiting = new Map<ParentId, string[]>();
+  const preferredChildren = new Map<ParentId, string[]>();
+  const alternateChildren = new Map<ParentId, string[]>();
   const rooted: ParentId[] = [null];
   let remaining = 0;
-  const choices = (id: string) => [firstParent(id), ...(alternatives.get(id) ?? [])];
   const isRooted = (id: ParentId) => id === null || reachesRoot.get(id) === true;
+  const waitFor = (waiting: Map<ParentId, string[]>, parent: ParentId, child: string) => {
+    const children = waiting.get(parent);
+    if (children) children.push(child);
+    else waiting.set(parent, [child]);
+  };
   for (const id of tasks.keys()) {
     if (isRooted(id)) {
       rooted.push(id);
       continue;
     }
     remaining++;
-    for (const parent of choices(id)) {
-      const children = waiting.get(parent);
-      if (children) children.push(id);
-      else waiting.set(parent, [id]);
-    }
+    const preferredParent = firstParent(id);
+    waitFor(preferredChildren, preferredParent, id);
+    for (const parent of alternatives.get(id) ?? []) if (parent !== preferredParent) waitFor(alternateChildren, parent, id);
   }
+
+  const accept = (child: string, parent: ParentId) => {
+    if (parent !== firstParent(child)) changed.set(child, parent);
+    reachesRoot.set(child, true);
+    rooted.push(child);
+    remaining--;
+  };
+  let nextPreferred = rooted.length;
   for (let i = 0; i < rooted.length; i++) {
-    for (const child of waiting.get(rooted[i]) ?? []) {
+    for (const child of alternateChildren.get(rooted[i]) ?? []) {
       if (isRooted(child)) continue;
-      const parent = choices(child).find(isRooted);
+      const parent = alternatives.get(child)?.find(isRooted);
       if (parent === undefined) continue;
-      if (parent !== firstParent(child)) changed.set(child, parent);
-      reachesRoot.set(child, true);
-      rooted.push(child);
-      remaining--;
+      accept(child, parent);
+      while (nextPreferred < rooted.length) {
+        const preferredParent = rooted[nextPreferred++];
+        for (const next of preferredChildren.get(preferredParent) ?? []) if (!isRooted(next)) accept(next, preferredParent);
+      }
     }
   }
   return remaining === 0 ? changed : undefined;
