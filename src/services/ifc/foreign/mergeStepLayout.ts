@@ -29,6 +29,7 @@ function sameReferenceTargets(source: StepIndexData, previous: number, targets: 
 
 export function stepIndexForPlacement(bytes: Uint8Array, source: StepIndexData, placements: StepPlacements,
   entityKind: number, sameIds: boolean, maxId?: number): { index: StepIndex; oldToNew: Int32Array } | undefined {
+  if (source.shiftApostrophes) return undefined;
   const { original, shifts, written } = placements;
   const count = original.length;
   const kind = new Uint8Array(count);
@@ -143,5 +144,6 @@ export function stepIndexForPlacement(bytes: Uint8Array, source: StepIndexData, 
     }
   }
   return { index: new StepIndex({ bytes, kind, start, end, entStart, typeCode, typeNames: names, idNum, byNum: dense ?? sparse!,
-    outOff, outTarget, outArg, inOff, inSource, inArg, lineEnding: source.lineEnding, danglingRefCount: 0 }), oldToNew };
+    outOff, outTarget, outArg, inOff, inSource, inArg, lineEnding: source.lineEnding, danglingRefCount: 0,
+    literalQuotes: source.literalQuotes }), oldToNew };
 }
