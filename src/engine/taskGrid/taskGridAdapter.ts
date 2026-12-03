@@ -83,8 +83,6 @@ type TaskGridRowMeta = TaskGridTaskRowMeta | TaskGridGroupRowMeta | TaskGridMile
 interface TaskGridAdapterCell {
   text: string;
   value: unknown;
-  copyText: string;
-  editText: string;
   readOnly: boolean;
   readOnlyReason?: string;
   stale?: boolean;
@@ -192,6 +190,7 @@ export interface TaskGridAdapter {
   callbacks: TaskGridAdapterCallbacks;
   getCell: (rowKey: string, columnId: TaskColumnId) => TaskGridAdapterCell | null;
   copyCell: (rowKey: string, columnId: TaskColumnId) => string | null;
+  editCellText: (rowKey: string, columnId: TaskColumnId) => string | null;
   planEdit: (
     rowKey: string,
     columnId: TaskColumnId,
@@ -238,6 +237,10 @@ function withLocation(
     taskId,
     value: error.value ?? value,
   }));
+}
+
+function booleanEditText(value: unknown): string {
+  return value === true ? 'true' : value === false ? 'false' : '';
 }
 
 function alignForDescriptor(descriptor: TaskColumnDescriptor): TaskGridAdapterColumn['align'] {
@@ -424,15 +427,19 @@ export function createTaskGridAdapter(
     return taskCell(taskResult.value, rowKey, columnId);
   }
 
-  function milestonesCell(meta: TaskGridMilestonesRowMeta, columnId: TaskColumnId): TaskGridAdapterCell {
-    const empty: TaskGridAdapterCell = { text: '', value: undefined, copyText: '', editText: '', readOnly: true };
+  function milestonesTask(meta: TaskGridMilestonesRowMeta, columnId: TaskColumnId): Task | null {
     const tasks = meta.taskIds.map(id => context.tasksById.get(id)).filter((t): t is Task => !!t);
-    if (tasks.length === 0) return empty;
-    const pick = columnId === 'task.time.start'
+    if (tasks.length === 0) return null;
+    return columnId === 'task.time.start'
       ? tasks.reduce((a, b) => (shownStart(b) < shownStart(a) ? b : a))
       : columnId === 'task.time.finish'
         ? tasks.reduce((a, b) => (shownFinish(b) > shownFinish(a) ? b : a))
         : null;
+  }
+
+  function milestonesCell(meta: TaskGridMilestonesRowMeta, columnId: TaskColumnId): TaskGridAdapterCell {
+    const empty: TaskGridAdapterCell = { text: '', value: undefined, readOnly: true };
+    const pick = milestonesTask(meta, columnId);
     if (!pick) return empty;
     const cell = taskCell(pick, meta.rowKey, columnId);
     return cell ? { ...cell, readOnly: true, readOnlyReason: undefined } : empty;
@@ -459,22 +466,9 @@ export function createTaskGridAdapter(
         : descriptor.valueKind === 'technical' ? descriptor.copy(task, context) : text);
     const markerSide = domain.dateMarkers ? dateMarkerColumnSide(columnId) : undefined;
     const marker = markerSide ? dateMarkerFor(task, markerSide) : null;
-    const booleanLabels = domain.booleanLabels;
-    const copyText = domain.dateNotation
-      ? copyGridEditorValue(descriptor, task, context, domain.dateNotation, booleanLabels)
-      : typeof value === 'boolean' && booleanLabels
-        ? booleanLabels[value ? 'true' : 'false']
-        : descriptor.copy(task, context);
     return {
       text,
       value,
-      copyText,
-      editText: descriptor.editText?.(task, context)
-        ?? (descriptor.editorKind === 'boolean'
-          ? value === true ? 'true' : value === false ? 'false' : ''
-          : domain.dateNotation
-            ? copyGridEditorValue(descriptor, task, context, domain.dateNotation, booleanLabels)
-            : descriptor.copy(task, context)),
       readOnly,
       readOnlyReason: readOnlyRefusal && !readOnlyRefusal.ok ? readOnlyRefusal.errors[0]?.messageKey : undefined,
       stale: stale || undefined,
@@ -486,8 +480,47 @@ export function createTaskGridAdapter(
     };
   }
 
+  function cellString(
+    rowKey: string,
+    columnId: TaskColumnId,
+    format: (descriptor: TaskColumnDescriptor, task: Task) => string,
+  ): string | null {
+    const meta = rowMetaByKey.get(rowKey);
+    if (meta?.kind === 'milestones') {
+      const pick = milestonesTask(meta, columnId);
+      const descriptor = descriptorsById.get(columnId);
+      return pick && descriptor ? format(descriptor, pick) : '';
+    }
+    const taskResult = resolveTask(rowKey, columnId);
+    if (!taskResult.ok) return null;
+    const descriptor = descriptorsById.get(columnId);
+    return descriptor ? format(descriptor, taskResult.value) : null;
+  }
+
+  function copyText(descriptor: TaskColumnDescriptor, task: Task): string {
+    const booleanLabels = domain.booleanLabels;
+    if (domain.dateNotation) return copyGridEditorValue(descriptor, task, context, domain.dateNotation, booleanLabels);
+    const value = descriptor.read(task, context);
+    return typeof value === 'boolean' && booleanLabels
+      ? booleanLabels[value ? 'true' : 'false']
+      : descriptor.copy(task, context);
+  }
+
+  function editText(descriptor: TaskColumnDescriptor, task: Task): string {
+    return descriptor.editText?.(task, context)
+      ?? (descriptor.editorKind === 'boolean'
+        ? booleanEditText(descriptor.read(task, context))
+        : domain.dateNotation
+          ? copyGridEditorValue(descriptor, task, context, domain.dateNotation, domain.booleanLabels)
+          : descriptor.copy(task, context));
+  }
+
   function copyCell(rowKey: string, columnId: TaskColumnId): string | null {
-    return getCell(rowKey, columnId)?.copyText ?? null;
+    return cellString(rowKey, columnId, copyText);
+  }
+
+  function editCellText(rowKey: string, columnId: TaskColumnId): string | null {
+    return cellString(rowKey, columnId, editText);
   }
 
   function planEdit(
@@ -558,6 +591,7 @@ export function createTaskGridAdapter(
     callbacks: projection.callbacks ?? {},
     getCell,
     copyCell,
+    editCellText,
     planEdit,
     planValue,
   };
