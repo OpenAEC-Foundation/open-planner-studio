@@ -549,6 +549,34 @@ await check('de IFCX-schrijver weigert een cyclische taakboom', async () => {
   assert.throws(() => writeIfcx(inputPlanning, clock), /cyclus/i);
 });
 
+await check('IFCX bewaart de kindervolgorde als ouderkeuzes twee groepen veranderen', async () => {
+  const tasks = structuredClone([a, b, child, other]);
+  const [first, second, sibling, root] = tasks;
+  first.parentId = root.id;
+  first.childIds = [second.id];
+  second.parentId = first.id;
+  second.childIds = [];
+  sibling.parentId = root.id;
+  sibling.childIds = [];
+  root.parentId = null;
+  root.childIds = [sibling.id, first.id];
+  const canonical: IfcxDocument = JSON.parse(writeIfcx({ ...input, tasks, sequences: [] }, clock));
+  assert.ok(canonical.data.some(entry => entry.attributes[ATTRIBUTE.opsTask]?.place !== undefined));
+  const data = canonical.data.map(entry => {
+    const ops = entry.attributes[ATTRIBUTE.opsTask];
+    return ops?.id === first.id || ops?.id === sibling.id
+      ? { ...entry, attributes: { ...entry.attributes, [ATTRIBUTE.opsTask]: { ...ops, parent: bPath } } }
+      : entry;
+  });
+  const read = readIfcx(encode(serializeIfcx({ ...canonical, data })));
+  assert.deepEqual(read.tasks.find(task => task.id === root.id)?.childIds, [first.id]);
+  assert.deepEqual(read.tasks.find(task => task.id === second.id)?.childIds, [sibling.id]);
+  const reopened = readIfcx(encode(writeIfcx(read, clock)));
+  assert.deepEqual(reopened.tasks.map(task => [task.id, task.parentId, task.childIds]),
+    read.tasks.map(task => [task.id, task.parentId, task.childIds]));
+  assert.equal(reopened.ifcPlanningRepairs, undefined);
+});
+
 await check('de gewone STEP-lezer kiest een eerdere ouder als de laatste keuze een cyclus vormt', async () => {
   const first = `#90000=IFCRELNESTS('${ifcGuid128('veilige-step-ouder')}',$,$,$,#${taskStepId(other.id)},(#${taskStepId(a.id)}));`;
   const last = `#90001=IFCRELNESTS('${ifcGuid128('cyclische-step-ouder')}',$,$,$,#${taskStepId(child.id)},(#${taskStepId(a.id)}));`;
@@ -584,10 +612,10 @@ function duplicateGuidMetadata(kind: 'taaktypes' | 'basislijn' | 'oude basislijn
     const legacy = ifcGuid(second.id);
     const prop = content.match(/^#(\d+)=IFCPROPERTYSINGLEVALUE\('TaskGuids',.*;$/m)!;
     return encode(content.replace(prop[0], '').replace(/^#\d+=IFCPROPERTYSET\([^\n]*'OPS_Baselines'[^\n]*$/m,
-      (line) => line.replace(`,#${prop[1]}`, '')).replaceAll(firstGuid, legacy).replaceAll(secondGuid, legacy)
+      (line) => line.replace(`,#${prop[1]}`, '')).split(firstGuid).join(legacy).split(secondGuid).join(legacy)
       .replace('DATA;\n', `DATA;\n${foreign}\n`));
   }
-  return encode(content.replaceAll(secondGuid, firstGuid).replace('DATA;\n', `DATA;\n${foreign}\n`));
+  return encode(content.split(secondGuid).join(firstGuid).replace('DATA;\n', `DATA;\n${foreign}\n`));
 }
 
 await check('een oude basislijn zonder TaskGuids bewaart het impliciete doel bij GUID-herstel', async () => {
@@ -635,15 +663,17 @@ for (const [edited, anchor] of [[false, 'DATA;\n'], [true, 'DATA;\n'], [true, '#
   const source = encode(original.replace(anchor, anchor === '#98=' ? `${nest}\n${anchor}` : `${anchor}${nest}\n`));
   const { store } = await openInStore(source, 'leeg-nest-met-meetnotities.ifc', both);
   const state = store.getState();
-  assert.ok(state.ifcSource?.stepRepairs?.nestMembers?.has('90000'));
+  const ifcSource = state.ifcSource;
+  assert.ok(ifcSource && ifcSource.stepRepairs?.nestMembers?.has('90000'));
   if (edited) state.updateTask(state.tasks.find(task => task.name === 'Wand B bouwen')!.id, { name: 'Gewijzigde wand B' });
   const inputAfter = buildWriteIFCInput(store.getState(), 'merge');
-  const { bytes } = await prepareIfcWrite(inputAfter, state.ifcSource);
+  const { bytes } = await prepareIfcWrite(inputAfter, ifcSource);
   const text = new TextDecoder().decode(bytes);
   assert.equal(scanForeignStep(bytes).chunkOf('90000'), -1);
-  assert.ok(text.includes(comments.join('\r\n\t')));
+  const retained = comments.join('\r\n\t');
+  assert.ok(text.includes(edited ? retained : `${anchor}${retained}\n`));
   assert.ok(!text.includes('/* geen broncommentaar */'));
-  await assert.rejects(checkMergeOutput(encode(text.replace(comments[0], '')), inputAfter, state.ifcSource),
+  await assert.rejects(checkMergeOutput(encode(text.replace(comments[0], '')), inputAfter, ifcSource),
     error => error instanceof MergeNeedsPhase2Error && error.cases.some(item => /broncommentaar/i.test(item.detail)));
   const reopened = await openInStore(bytes, 'meetnotities-heropend.ifc', both);
   assert.equal(notices(reopened.store).length, 0);

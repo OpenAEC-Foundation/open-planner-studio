@@ -291,16 +291,33 @@ function differenceFrom(text: string, document: Record<string, unknown>, own: Ow
     ?? firstDifference(document, own.document, 'missing') ?? (ownText === text ? undefined : firstTextDifference(text, ownText));
 }
 
+interface OriginalTaskHierarchy {
+  readonly parents: ReadonlyMap<string, { ops: string; shared: string }>;
+  readonly places: ReadonlyMap<string, number | undefined>;
+}
+
+function restoreTaskPlace(ops: Record<string, unknown>, place: number | undefined): void {
+  if (place === undefined) { delete ops.place; return; }
+  if (hasKey(ops, 'place')) { ops.place = place; return; }
+  const withPlace: Record<string, unknown> = { ...ops, place };
+  for (const key of Object.keys(ops)) delete ops[key];
+  for (const { key } of TASK_FIELDS) if (hasKey(withPlace, key)) ops[key] = withPlace[key];
+}
+
 function assertOwnProjection(text: string, document: Record<string, unknown>, read: IfcxImportResult, legacyDocument: boolean, question: unknown,
-  originalParents?: ReadonlyMap<string, { ops: string; shared: string }>, originalPaths?: ReadonlyMap<string, string>): void {
+  originalHierarchy?: OriginalTaskHierarchy, originalPaths?: ReadonlyMap<string, string>): void {
   const own = writerRefusal(() => ownFileFor(read, new Date(0), 'deferred'));
   const expected = legacyDocument ? { ...own, document: legacyDocumentProjection(own.document, question) } : own;
-  if (originalParents) {
+  if (originalHierarchy) {
     for (const entry of expected.document.data) {
-      const parents = originalParents.get(entry.path);
-      if (!parents) continue;
-      entry.attributes[ATTRIBUTE.opsTask]!.parent = parents.ops;
-      entry.attributes[ATTRIBUTE.activity]!.parent = parents.shared;
+      const parents = originalHierarchy.parents.get(entry.path);
+      const ops = entry.attributes[ATTRIBUTE.opsTask];
+      if (!ops) continue;
+      if (parents) {
+        ops.parent = parents.ops;
+        entry.attributes[ATTRIBUTE.activity]!.parent = parents.shared;
+      }
+      if (originalHierarchy.places.has(entry.path)) restoreTaskPlace(ops, originalHierarchy.places.get(entry.path));
     }
   }
   const original = originalPaths ? { ...expected, document: { ...expected.document,
@@ -386,6 +403,7 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
   const taskIdAt = new Map(taskTargets.map(target => [target.path, target.task.id]));
   const taskById = new Map(taskTargets.map(target => [target.task.id, target.task]));
   let originalParents: Map<string, { ops: string; shared: string }> | undefined;
+  let affectedParents: Set<string> | undefined;
   let alternateParents: Map<string, string[]> | undefined;
   let repairs: IfcPlanningRepair[] | undefined = pathRepairs?.repairs;
   const childrenOf = new Map<string, TaskReadTarget[]>();
@@ -396,7 +414,9 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
     const sharedParent = taskNodes[i].attributes.get(ATTRIBUTE.activity)?.parent;
     if (parentPath && typeof sharedParent === 'string' && sharedParent !== parentPath && taskIdAt.has(sharedParent)) {
       (originalParents ??= new Map()).set(target.path, { ops: parentPath, shared: sharedParent });
-      (alternateParents ??= new Map()).set(target.task.id, [taskIdAt.get(sharedParent)!]);
+      const alternate = taskIdAt.get(sharedParent)!;
+      (alternateParents ??= new Map()).set(target.task.id, [alternate]);
+      (affectedParents ??= new Set()).add(alternate).add(taskIdAt.get(parentPath)!);
     }
     target.task.parentId = parentPath === undefined ? null : taskIdAt.get(parentPath)!;
     const calendarPath = reference(target.calendarPath, 'calendar', { ...place, field: 'calendar' });
@@ -404,10 +424,12 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
   }
   const resolvedParents = resolveAcyclicParents(taskById, alternateParents);
   if (!resolvedParents) throw invalid('De IFCX-taakboom bevat een cyclus zonder bruikbare andere ouder', { attribute: ATTRIBUTE.opsTask, field: 'parent' });
+  const originalPlaces = affectedParents && new Map<string, number | undefined>();
   for (const target of taskTargets) {
     const { task } = target;
     if (resolvedParents.has(task.id)) task.parentId = resolvedParents.get(task.id)!;
     if (task.parentId === null) continue;
+    if (affectedParents?.has(task.parentId)) originalPlaces!.set(target.path, target.place);
     const siblings = childrenOf.get(task.parentId);
     if (siblings) siblings.push(target); else childrenOf.set(task.parentId, [target]);
     if (originalParents?.has(target.path)) {
@@ -520,7 +542,8 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
     ...(Object.keys(documentTarget.removedTasks).length > 0 ? { baselineOrphanGuids: documentTarget.removedTasks } : {}),
     ...(ifcLiteralCalendarIds.length > 0 ? { ifcLiteralCalendarIds } : {}),
   };
-  if (checked) assertOwnProjection(text, document, read, legacyDocument, documentFields.ifcSchemaUnconfirmed, originalParents, pathRepairs?.originalPaths);
+  if (checked) assertOwnProjection(text, document, read, legacyDocument, documentFields.ifcSchemaUnconfirmed,
+    originalParents && { parents: originalParents, places: originalPlaces! }, pathRepairs?.originalPaths);
   return read;
 }
 
