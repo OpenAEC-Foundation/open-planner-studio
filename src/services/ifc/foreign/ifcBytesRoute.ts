@@ -243,11 +243,26 @@ function sha256Of(bytes: Uint8Array, beside: ((bytes: Uint8Array) => Promise<str
     return () => own;
   }
   let answered: string | undefined;
-  void beside(bytes).then(hex => {
+  const answer = beside(bytes).then(hex => {
     answered = hex;
     knowSha256(bytes, hex);
-  }, () => {});
-  return () => (answered === undefined ? precomputeSha256(bytes) : Promise.resolve(answered));
+    return hex;
+  }, () => undefined);
+  return () => (answered !== undefined ? Promise.resolve(answered) : new Promise<string>(resolve => {
+    let decided = false;
+    const here = () => {
+      if (decided) return;
+      decided = true;
+      resolve(precomputeSha256(bytes));
+    };
+    void answer.then(hex => {
+      if (hex === undefined) return here();
+      if (decided) return;
+      decided = true;
+      resolve(hex);
+    });
+    setTimeout(here, 0);
+  }));
 }
 
 const foreignCount = (scan: ForeignScanResult) => scan.counts.C + scan.counts.A + scan.counts.V;

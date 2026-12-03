@@ -427,9 +427,10 @@ for (const action of ['Opslaan als', 'Exporteren'] as const) {
   }) as SubtleCrypto['digest'];
   try {
     const cases: [string, (bytes: Uint8Array) => Promise<string>, number][] = [
-      ['de opslagworker antwoordt', () => Promise.resolve(expected), 0],
-      ['de opslagworker antwoordt niet', () => new Promise<string>(() => {}), 1],
-      ['de opslagworker faalt', () => Promise.reject(new Error('proef')), 1],
+      ['de hashworker antwoordt', () => Promise.resolve(expected), 0],
+      ['het antwoord van de hashworker wacht als taak tot de hoofdthread vrij is', () => new Promise<string>(resolve => { setTimeout(() => resolve(expected), 0); }), 0],
+      ['de hashworker antwoordt niet', () => new Promise<string>(() => {}), 1],
+      ['de hashworker faalt', () => Promise.reject(new Error('proef')), 1],
     ];
     for (const [label, answer, digests] of cases) {
       const asked: Uint8Array[] = [];
