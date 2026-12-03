@@ -928,14 +928,24 @@ function scanEntityQuoteOverrides(content: string, limit: number): StepQuoteReso
     throw new IfcParseError(STEP_AMBIGUOUS_TEXT_BOUNDARIES, 'IFC-tekstgrenzen kunnen boven de scangrens niet worden vastgesteld.');
   }
   try {
-    const index = scanStep(new TextEncoder().encode(content));
+    const encoder = new TextEncoder();
+    const index = scanStep(encoder.encode(content));
+    const dataAt = indexOfDataSection(content, index.literalQuotes);
+    if (dataAt < 0) return undefined;
+    const dataByte = encoder.encode(content.slice(0, dataAt)).byteLength;
+    const scope = { start: index.count, end: index.count };
+    for (let i = 0; i < index.count; i++) {
+      if (index.kind(i) !== 'data') continue;
+      if (scope.start !== index.count) { scope.end = i; break; }
+      if (index.start(i) <= dataByte && dataByte < index.end(i)) scope.start = i + 1;
+    }
     const overrides = new Set<string>();
     const literalTextByStepId = new Map<string, boolean>();
-    for (let i = 0; i < index.count; i++) {
+    for (let i = scope.start; i < scope.end; i++) {
       if (!index.isEntity(i) || index.entityLiteralQuotes(i) === index.literalQuotes) continue;
       const id = index.id(i);
       overrides.add(id);
-      const dialect = index.authoringDialect(i, undefined);
+      const dialect = index.authoringDialect(i, undefined, scope);
       if (dialect !== undefined) literalTextByStepId.set(id, dialect);
     }
     if (overrides.size === 0) return undefined;

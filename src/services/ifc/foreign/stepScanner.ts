@@ -398,9 +398,10 @@ export class StepIndex {
     return value;
   }
 
-  #ownerHistoryOf(i: number): number | undefined {
+  #ownerHistoryOf(i: number, inScope?: (chunk: number) => boolean): number | undefined {
     if (this.#kind[i] !== KIND_ENTITEIT) return undefined;
-    const target = this.refAt(i, 1);
+    const referenced = this.refAt(i, 1);
+    const target = inScope && !inScope(referenced) ? -1 : referenced;
     if (target >= 0 && this.type(target) === 'IFCOWNERHISTORY') return target;
     if (target < 0 && isKnownRootType(this.type(i))) return -1;
     return undefined;
@@ -417,22 +418,23 @@ export class StepIndex {
     return this.#applicationDialect(this.refAt(oh, 1)) === true;
   }
 
-  authoringDialect(i: number, fileDialect: boolean | undefined): boolean | undefined {
+  authoringDialect(i: number, fileDialect: boolean | undefined, scope?: { start: number; end: number }): boolean | undefined {
     let owned: boolean | undefined;
     const seen = new Set<number>();
+    const inScope = (chunk: number) => !scope || (scope.start <= chunk && chunk < scope.end);
     const visit = (chunk: number, depth: number): boolean => {
-      if (seen.has(chunk)) return true;
+      if (!inScope(chunk) || seen.has(chunk)) return true;
       seen.add(chunk);
       const type = this.type(chunk);
-      const oh = this.#ownerHistoryOf(chunk);
+      const oh = this.#ownerHistoryOf(chunk, inScope);
       if (type === 'IFCAPPLICATION' || type === 'IFCOWNERHISTORY' || oh !== undefined
         || COMPRESSED_GLOBAL_ID.test(this.globalId(chunk))) {
         const ownerToken = oh !== undefined && oh >= 0 ? this.#rawArgs(chunk)?.[1] : undefined;
         const owner = type === 'IFCOWNERHISTORY' ? chunk
           : ownerToken?.startsWith('#') && this.chunkOf(ownerToken.slice(1)) === oh ? oh : undefined;
         const appToken = owner === undefined ? undefined : this.#rawArgs(owner)?.[1];
-        const dialect = type === 'IFCAPPLICATION' ? this.#applicationDialect(chunk)
-          : appToken?.startsWith('#') ? this.#applicationDialect(this.chunkOf(appToken.slice(1))) : undefined;
+        const app = type === 'IFCAPPLICATION' ? chunk : appToken?.startsWith('#') ? this.chunkOf(appToken.slice(1)) : -1;
+        const dialect = inScope(app) ? this.#applicationDialect(app) : undefined;
         if (dialect === undefined) return true;
         if (owned !== undefined && owned !== dialect) return false;
         owned = dialect;

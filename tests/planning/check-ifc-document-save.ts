@@ -1205,25 +1205,25 @@ await check('gewone handle Ctrl+S bewaart baselines uit de eerste DATA-sectie me
   } finally { browser.dispose(); handleFiles.delete(name); }
 });
 
-for (const owner of ['zonder eigenaar', 'eigenaar in eerste DATA', 'eigenaar in tweede DATA'] as const) {
+for (const owner of ['zonder eigenaar', 'eigenaar in eerste DATA', 'eigenaar in tweede DATA', 'toepassing in tweede DATA'] as const) {
   await check('gewone handle Ctrl+S bewaart letterlijke OPS 0.1-tekst: ' + owner, async () => {
     const valid = readFileSync(join(root, 'public/examples/showcase-appartementencomplex.ifc'), 'utf8');
     const pathTitle = "Pad C:\\S\\";
-    const literalTitle = "Original \\X2\\0041\\X0\\ text";
+    const literalTitle = "Original \\X2\\0041\\X0\\ text" + (owner.endsWith('tweede DATA') ? " C:\\S\\" : "");
     const ownerRef = owner === 'zonder eigenaar' ? '$' : '#99002';
     let input = valid
       .replace("'0.2','Open Planner Studio','OPS'", "'0.1','Open Planner Studio','OPS'")
       .replace("#6,'CPT soundings & soil investigation'", "#6,'" + pathTitle + "'")
       .replace("#6,'Obtain building permit'", ownerRef + ",'" + literalTitle + "'");
     if (ownerRef !== '$') {
-      const history = [
-        "#99001=IFCAPPLICATION(#4,'1.0','Externe planner','EXTERN');",
-        "#99002=IFCOWNERHISTORY(#3,#99001,$,.ADDED.,$,$,$,0);",
-      ].join('\n');
+      const app = "#99001=IFCAPPLICATION(#4,'1.0','Externe planner','EXTERN');";
+      const history = "#99002=IFCOWNERHISTORY(#3,#99001,$,.ADDED.,$,$,$,0);";
+      const second = 'ENDSEC;\nDATA;';
+      const metadata = owner === 'eigenaar in eerste DATA' ? [app, history]
+        : owner === 'eigenaar in tweede DATA' ? [second, app, history] : [history, second, app];
       const end = 'ENDSEC;\nEND-ISO-10303-21;';
       assert(input.endsWith(end + '\n') || input.endsWith(end));
-      input = input.replace(end, owner === 'eigenaar in eerste DATA' ? history + '\n' + end
-        : 'ENDSEC;\nDATA;\n' + history + '\n' + end);
+      input = input.replace(end, [...metadata, end].join('\n'));
     }
     assert(input.includes("IFCAPPLICATION(#4,'0.1','Open Planner Studio','OPS')"));
     assert(input.includes(ownerRef + ",'" + literalTitle + "'"));
