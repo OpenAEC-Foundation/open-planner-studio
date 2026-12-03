@@ -548,7 +548,8 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     if (rename && !probe && await precomputeSha256(source.bytes) !== source.sha256) {
       throw new Error('mergeWriter: de ongewijzigde bron heeft een andere vingerafdruk');
     }
-    if (globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__ || !sourceScan) await checkedBytes(source.bytes, input, source, index, cls, source.opened, probe);
+    if (!sourceScan) await checkedBytes(source.bytes, input, source, index, cls, source.opened, probe);
+    else if (globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__) await checkUnchangedInOracle(source.bytes, input, source, index, cls, source.opened, probe);
     return { bytes: source.bytes, sha256: source.sha256, source,
       literalCalendarIds: input.ifcLiteralCalendarIds ?? [] };
   }
@@ -1504,6 +1505,10 @@ function concatParts(parts: readonly Uint8Array[]): Uint8Array {
   let at = 0;
   for (const part of parts) { bytes.set(part, at); at += part.length; }
   return bytes;
+}
+
+async function checkUnchangedInOracle(...args: Parameters<typeof checkedBytes>): ReturnType<typeof checkedBytes> {
+  return await checkedBytes(...args);
 }
 
 /** De vaste uitvoercontrole van #918, ook voor ongewijzigd teruggegeven bronbytes. */
