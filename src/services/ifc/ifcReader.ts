@@ -28,7 +28,7 @@ import { generateId } from '@/utils/id';
 import { formatDate, formatInstant, localTodayIso } from '@/utils/dateUtils';
 import { ifcGuid, ifcGuid128, ifcObjectSeed } from './ifcWriter';
 import { IfcAssignmentWindowsError, IfcParseError } from './ifcErrors';
-import { assignWindowGaps } from './assignmentWindowGaps';
+import { assignSharedWindowGaps, assignWindowGaps } from './assignmentWindowGaps';
 import {
   IFC_FOREIGN_SCAN_MAX_BYTES, scanStep, STEP_AMBIGUOUS_TEXT_BOUNDARIES, StepScanError, type StepIndex,
 } from './foreign/stepScanner';
@@ -3430,7 +3430,7 @@ function placeEquivalentAssignmentWindows(
       && slotCounts.get(index) === 1 && canonicalAssignmentIndex(record[0]) === index;
   };
 
-  type Copies = { before: AssignmentWindowRecord[]; after: AssignmentWindowRecord[]; at: number;
+  type Copies = { key: string; before: AssignmentWindowRecord[]; after: AssignmentWindowRecord[]; at: number;
     numbered: boolean; bare?: AssignmentMeta; exactKey?: string };
   type Gap = { rows: number[]; unnumberedRows: number[]; occupied: AssignmentWindowRecord[]; left?: Copies; right?: Copies };
   const gaps: Gap[] = [];
@@ -3449,7 +3449,7 @@ function placeEquivalentAssignmentWindows(
       const bare = meta && !('index' in meta) && (slot === match[0] || uniqueNumeric) ? meta : undefined;
       const exactKey = meta && 'index' in meta && meta.index === match[0] ? key : undefined;
       if (exactKey !== undefined) exactCounts.set(exactKey, (exactCounts.get(exactKey) ?? 0) + 1);
-      const copies: Copies = { before: [], after: [], at: index, numbered: isNumberedAnchor(i, match), bare, exactKey };
+      const copies: Copies = { key, before: [], after: [], at: index, numbered: isNumberedAnchor(i, match), bare, exactKey };
       for (const record of pending) {
         (sourceOrder.get(record)! < index ? copies.before : copies.after).push(record);
       }
@@ -3469,6 +3469,35 @@ function placeEquivalentAssignmentWindows(
     else if (repeatedAliases?.has(occupied)) gap.occupied.push(occupied);
   }
   gaps.push(gap);
+
+  const pending = windows.filter(record => !placed.has(record));
+  const isShared = (key: string) => (exactCounts.get(key) ?? 0) > 1;
+  if (gaps.every(gap => gap.unnumberedRows.length === 0 && gap.occupied.length === 0)
+    && pending.some(record => isShared(assignmentWindowAliasKey(record)))) {
+    const destinations = new Map<string, { gap: number; anchor: number; side: number }[]>();
+    for (const [gap, { rows: free, left, right }] of gaps.entries()) {
+      if (free.length === 0) continue;
+      for (const [side, anchor] of [left, right].entries()) {
+        if (!anchor || !(anchor.before.length || anchor.after.length || (anchor.exactKey && isShared(anchor.exactKey)))) continue;
+        const choices = destinations.get(anchor.key) ?? [];
+        choices.push({ gap, anchor: anchor.at, side });
+        destinations.set(anchor.key, choices);
+      }
+    }
+    const chosen = assignSharedWindowGaps(gaps.map(gap => gap.rows.length), pending.map(record => {
+      const index = sourceOrder.get(record)!;
+      const choices = new Map<number, number>();
+      for (const { gap, anchor, side } of destinations.get(assignmentWindowAliasKey(record)) ?? []) {
+        const preferred = side === 0 ? index > anchor : index < anchor;
+        const priority = (preferred ? 0 : 2) + side;
+        choices.set(gap, Math.min(choices.get(gap) ?? Infinity, priority));
+      }
+      return { work: JSON.stringify(record[1]), choices: [...choices].map(([gap, priority]) => ({ gap, priority })) };
+    }));
+    if (!chosen) fail();
+    chosen.forEach((copies, i) => copies.forEach((copy, row) => { matches[gaps[i].rows[row]] = pending[copy]; }));
+    return;
+  }
 
   const bySource = (a: AssignmentWindowRecord, b: AssignmentWindowRecord) => sourceOrder.get(a)! - sourceOrder.get(b)!;
   const workOf = (copies: Copies | undefined) => (copies?.before[0] ?? copies?.after[0])?.[1];

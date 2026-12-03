@@ -96,3 +96,82 @@ export function assignWindowGaps(gaps: readonly WindowGap[]): GapPlacement[] | n
   }
   return placements;
 }
+
+interface SharedWindowCopy {
+  readonly work: string;
+  readonly choices: readonly { gap: number; priority: number }[];
+}
+
+interface WindowEdge {
+  to: number;
+  reverse: number;
+  capacity: number;
+  cost: number;
+}
+
+interface WindowStep {
+  from: number;
+  edge: WindowEdge;
+}
+
+function shortestWindowRoutes(edges: readonly WindowEdge[][], start: number, excluded?: number) {
+  const cost = Array<number>(edges.length).fill(Infinity);
+  const path = Array<WindowStep | undefined>(edges.length);
+  const queued = new Set([start]);
+  const queue = [start];
+  cost[start] = 0;
+  for (let i = 0; i < queue.length; i++) {
+    const from = queue[i];
+    queued.delete(from);
+    for (const edge of edges[from]) {
+      const next = cost[from] + edge.cost;
+      if (!edge.capacity || edge.to === excluded || next >= cost[edge.to]) continue;
+      cost[edge.to] = next;
+      path[edge.to] = { from, edge };
+      if (!queued.has(edge.to)) { queued.add(edge.to); queue.push(edge.to); }
+    }
+  }
+  return { cost, path };
+}
+
+export function assignSharedWindowGaps(capacities: readonly number[], copies: readonly SharedWindowCopy[]): number[][] | null {
+  const start = 0, firstGap = copies.length + 1, end = firstGap + capacities.length;
+  const edges = Array.from({ length: end + 1 }, (): WindowEdge[] => []);
+  const connect = (from: number, to: number, capacity: number, cost: number): WindowEdge => {
+    const edge = { to, capacity, cost, reverse: edges[to].length };
+    edges[to].push({ to: from, capacity: 0, cost: -cost, reverse: edges[from].length });
+    edges[from].push(edge);
+    return edge;
+  };
+  const incoming = capacities.map((): { copy: number; priority: number; edge: WindowEdge }[] => []);
+  capacities.forEach((capacity, i) => connect(firstGap + i, end, capacity, 0));
+  for (const [copy, { choices }] of copies.entries()) {
+    if (choices.length === 0) continue;
+    const from = copy + 1;
+    connect(start, from, 1, 0);
+    for (const { gap, priority } of choices) {
+      const edge = connect(from, firstGap + gap, 1, Math.floor(priority / 2));
+      incoming[gap].push({ copy, priority, edge });
+    }
+  }
+  for (let path = shortestWindowRoutes(edges, start).path; path[end]; path = shortestWindowRoutes(edges, start).path) {
+    for (let step: WindowStep | undefined = path[end]; step; step = path[step.from]) {
+      step.edge.capacity--;
+      edges[step.edge.to][step.edge.reverse].capacity++;
+    }
+  }
+  const placements: number[][] = [];
+  for (const [gap, choices] of incoming.entries()) {
+    const assigned = choices.filter(({ edge }) => edge.capacity === 0);
+    if (new Set(choices.map(({ copy }) => copies[copy].work)).size > 1) {
+      for (const { copy, edge } of assigned) {
+        const competing = choices.filter(other => other.edge.capacity > 0 && copies[copy].work !== copies[other.copy].work);
+        if (competing.length === 0) continue;
+        const { cost } = shortestWindowRoutes(edges, copy + 1, firstGap + gap);
+        if (competing.some(other => cost[other.copy + 1] + other.edge.cost === edge.cost)) return null;
+      }
+    }
+    placements.push(assigned.sort((a, b) => a.priority - b.priority || a.copy - b.copy).map(({ copy }) => copy));
+  }
+  return placements;
+}
