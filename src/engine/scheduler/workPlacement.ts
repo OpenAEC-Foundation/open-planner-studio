@@ -40,6 +40,7 @@ export type WorkPlacement = {
 export interface PlacementResult {
   days: PlacementDay[];
   finish: Date;
+  capped?: true;
 }
 
 const AXIS_EPS = 1e-9;
@@ -54,11 +55,14 @@ export function workPlacement(engine: CalendarEngine, placement: WorkPlacement):
   const gaps = (placement.gaps ?? []).filter(g => Number.isFinite(g.afterMinutes)
     && Number.isFinite(g.gapMinutes) && g.gapMinutes > 0)
     .slice().sort((a, b) => a.afterMinutes - b.afterMinutes);
+  const bounded = engine.hasBoundedWorkingTimes();
   if (measure === 'workdays') {
-    const spanEnd = placement.duration !== undefined
-      ? engine.addMeasuredWorkdays(start, measuredSpanDays(placement.duration, gaps, engine)).getTime()
+    const span = placement.duration !== undefined
+      ? engine.addMeasuredWorkdaysChecked(start, measuredSpanDays(placement.duration, gaps, engine))
       : undefined;
-    return measuredWorkdayWalk(engine, start, Math.min(endMs, spanEnd ?? Infinity), remaining, gaps, spanEnd);
+    const spanEnd = span?.date.getTime();
+    const result = measuredWorkdayWalk(engine, start, Math.min(endMs, spanEnd ?? Infinity), remaining, gaps, spanEnd);
+    return bounded && span?.capped ? { ...result, capped: true } : result;
   }
   const toMs = CalendarEngine.walkMs;
   let axisEndMs = placement.duration !== undefined ? toMs(splitTotalSpanMinutes(gaps, remaining)) : Infinity;
@@ -69,8 +73,6 @@ export function workPlacement(engine: CalendarEngine, placement: WorkPlacement):
   let lastStepDay: Date | null = null;
   let lastStepDayMinutes = 0;
   const denominator = minutesPerWorkDay(engine.hoursPerDay);
-  const bounded = engine.hasBoundedWorkingTimes();
-  let exhausted = false;
   let day = addCalendarDays(utcDayStart(start), -2);
   for (let scanned = 0; scanned < 200_000 && day.getTime() < endMs && axisMs < axisEndMs; scanned++) {
     const bands = engine.effectiveBandsOn(day);
@@ -108,13 +110,11 @@ export function workPlacement(engine: CalendarEngine, placement: WorkPlacement):
       ...(dayResidue > 0 ? { residueMinutes: dayResidue } : {}),
     });
     const next = bounded ? engine.nextWorkDayAfter(day) : addCalendarDays(day, 1);
-    if (next.getTime() === day.getTime()) {
-      exhausted = axisMs < axisEndMs;
-      break;
-    }
+    if (next.getTime() === day.getTime()) break;
     day = next;
   }
-  if (!exhausted && rest > 0 && Number.isFinite(rest) && lastStepDay) {
+  const capped = bounded && placement.duration !== undefined && axisMs < axisEndMs;
+  if (!capped && rest > 0 && Number.isFinite(rest) && lastStepDay) {
     const residue: PlacementRange = { afterMinutes: axisMs / MS_PER_MIN, axisMinutes: 0, minutes: rest, share: 0 };
     const iso = formatDate(lastStepDay);
     const tail = days[days.length - 1];
@@ -129,7 +129,7 @@ export function workPlacement(engine: CalendarEngine, placement: WorkPlacement):
       });
     }
   }
-  return { days, finish };
+  return capped ? { days, finish, capped: true } : { days, finish };
 }
 
 function capacityFraction(days: readonly PlacementDay[]): number {

@@ -125,6 +125,47 @@ function memoryFile(initial: string) {
   return { handle, writes };
 }
 
+{
+  const { serializeRecoverySnapshot } = await import('@/services/recovery/recoverySnapshotInput');
+  const weeklyClock = "IFCTIMEPERIOD('08:00:00+02:00','16:00:00+02:00')";
+  const input = source.replace(period, weeklyClock)
+    .replace("'SimpleBreakStart'", "'IgnoredBreakStart'")
+    .replace("'SimpleBreakDuration'", "'IgnoredBreakDuration'");
+  const file = memoryFile(input);
+  const { store } = createAppStoreContext();
+  await store.getState().openOpenedFile({ name: 'week-met-offset.ifc', content: input, ref: { kind: 'handle', handle: file.handle } });
+  const calendar = store.getState().calendar;
+  eq('Basisweek heeft een geïmporteerde UTC-offset',
+    calendar.ifcTimePeriods?.some(p => p.startText === '08:00:00+02:00' && p.endText === '16:00:00+02:00'), true);
+  const saturday = {
+    name: 'Extra werkzaterdag', startDate: '2026-06-13', endDate: '2026-06-13',
+    recurrence: 'WEEKLY' as const, weekdays: [6 as const], bands: [{ start: 540, end: 720 }],
+  };
+  store.getState().updateCalendar(calendar.id, { boundedWorkingTimes: [saturday] });
+  const updated = store.getState();
+  eq('De kalenderbewerking voegt alleen de werkzaterdag toe', updated.calendar, { ...calendar, boundedWorkingTimes: [saturday] });
+  await updated.saveFile();
+  eq('Opslaan schrijft de basisweek met de oorspronkelijke UTC-offset', file.writes[0]?.includes(weeklyClock), true);
+  if (file.writes[0]) {
+    eq('De opgeslagen IFC bevat de afzonderlijke werkzaterdag', readIFC(file.writes[0]).calendar.boundedWorkingTimes, [saturday]);
+  }
+  try {
+    const recoveryIfc = serializeRecoverySnapshot(updated);
+    eq('Crashherstel schrijft de basisweek met de oorspronkelijke UTC-offset', recoveryIfc.includes(weeklyClock), true);
+    eq('De herstelkopie bevat de afzonderlijke werkzaterdag', readIFC(recoveryIfc).calendar.boundedWorkingTimes, [saturday]);
+  } catch (error) {
+    eq('Crashherstel kan de kalender met de extra werkzaterdag schrijven', String(error), 'Geen fout');
+  }
+  const legacy = readIFC(input.replaceAll('+02:00', '+29:99'));
+  try {
+    writeIFC({ ...legacy, calendar: { ...legacy.calendar, boundedWorkingTimes: [saturday] } });
+    eq('Een ongeldige oude offset wordt bij toevoegen van een datumregel geweigerd', false, true);
+  } catch (error) {
+    eq('Een ongeldige oude offset wordt bij toevoegen van een datumregel geweigerd',
+      error instanceof IfcCalendarTimePrecisionError, true);
+  }
+}
+
 for (const [start, end] of [
   ["07:30:00''x", '16:00:00'],
   ['07:30:00', "16:00:00''y"],

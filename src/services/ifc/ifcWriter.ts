@@ -2,7 +2,7 @@ import { minuteModelWriteView } from './minuteModelWrite';
 import { MINUTE_MODEL_TIME_MODEL } from '@/state/migrations/minuteModel';
 import { calendarExceptionKey } from './calendarExceptionKey';
 import { IfcCalendarTimePrecisionError } from './ifcErrors';
-import { ifcCalendarBandLayout, invalidBoundedIfcClock, parseIfcClock } from './ifcClock';
+import { invalidBoundedIfcClock, matchesIfcCalendarBaseBandLayout, parseIfcClock } from './ifcClock';
 import { Task } from '@/types/task';
 import { Sequence } from '@/types/sequence';
 import { Resource } from '@/types/resource';
@@ -957,7 +957,12 @@ function calendarPeriodClocks(cal: WorkCalendar, band: { start: number; end: num
     return calendarClock(band[side], side === 'end');
   };
   const writtenStart = clock('start');
-  return [writtenStart, clock('end')];
+  const writtenEnd = clock('end');
+  if (cal.boundedWorkingTimes?.length) {
+    if (!parseIfcClock(writtenStart, true)) throw new IfcCalendarTimePrecisionError(band.start);
+    if (!parseIfcClock(writtenEnd, true)) throw new IfcCalendarTimePrecisionError(band.end);
+  }
+  return [writtenStart, writtenEnd];
 }
 
 function writeCalendar(
@@ -970,7 +975,7 @@ function writeCalendar(
   const invalidBoundedClock = invalidBoundedIfcClock(cal);
   if (invalidBoundedClock) throw new IfcCalendarTimePrecisionError(invalidBoundedClock.start);
   const originalLayout = cal.ifcTimePeriods?.[0]?.layout;
-  if (originalLayout !== undefined && originalLayout !== ifcCalendarBandLayout(cal)) {
+  if (originalLayout !== undefined && !matchesIfcCalendarBaseBandLayout(cal)) {
     const protectedSource = cal.ifcTimePeriods?.find(p => !p.binding.startsWith('bounded:') && [p.startText, p.endText].some((text, side) => {
       if (!text) return false;
       const clock = parseIfcClock(text);

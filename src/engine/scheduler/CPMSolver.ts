@@ -1110,10 +1110,9 @@ export class CPMSolver {
     const finishMilestone = this.p6ZeroDurationUsesFinishBoundary(succTask, succCal);
     const finishFinishAtStartMilestone = this.finishFinishAtStartMilestoneLateFinish(seq, succTask, predCal, succCal);
     const lagCal = this.relDeps.lagEngine(predCal, succCal);
-    const boundedSuccessor = seq.type !== 'FINISH_START' && this.usesBoundedPlacement(succTask, succCal)
+    const boundedSuccessor = this.usesBoundedPlacement(succTask, succCal)
       && !isManuallyScheduled(succTask) && !this.hardPinFinish(succTask, succCal);
-    if (boundedSuccessor && (seq.type === 'START_FINISH' || seq.type === 'START_START')
-      && !isZeroDurationMilestone(predTask)) {
+    if (boundedSuccessor && seq.type !== 'FINISH_FINISH' && !isZeroDurationMilestone(predTask)) {
       const finishSide = seq.type === 'START_FINISH';
       const successorBound = finishSide ? successor.lf : successor.ls;
       const deadline = seq.lagUnit === 'ELAPSEDTIME'

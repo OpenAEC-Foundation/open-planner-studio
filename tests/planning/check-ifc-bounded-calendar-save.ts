@@ -349,7 +349,7 @@ try {
   const placements: {
     name: string; tasks: Task[]; sequences?: Sequence[]; p6?: boolean; dates?: readonly [string, string];
     taskCalendar?: typeof lastSaturday; lateDates?: readonly [string, string]; predecessorFinish?: string; predecessorStart?: string;
-    predecessorFloat?: number;
+    predecessorFloat?: number; recheckAtPredecessorLateStart?: boolean;
   }[] = [
     { name: 'startgrens op het einde van de laatste dienst', tasks: [{ ...saturdayTask, constraint: { type: 'SNET', date: saturdayFinish } }] },
     { name: 'startgrens met net genoeg resttijd', tasks: [{ ...saturdayTask, constraint: { type: 'SNET', date: lateStart } }],
@@ -384,6 +384,12 @@ try {
     { name: 'start-start moet bij nul werklag voor de laatste zaterdagdienst passen',
       tasks: [fridayStartFinishTask, saturdayTask, mondayTask], sequences: [link(fridayStartFinishTask, 'START_START')],
       dates: [saturdayStart, lateStart], lateDates: [lateStart, saturdayFinish], predecessorStart: '2026-06-12T16:59' },
+    ...[fridayStartFinishTask, fridayElapsed].map(predecessor => ({
+      name: `eind-start met nul werklag en een voorganger in ${predecessor.time.durationType}`,
+      tasks: [predecessor, saturdayTask, mondayTask], sequences: [link(predecessor, 'FINISH_START')],
+      dates: [saturdayStart, lateStart] as const, lateDates: [lateStart, saturdayFinish] as const,
+      predecessorStart: '2026-06-12T14:59', predecessorFinish: '2026-06-12T16:59', recheckAtPredecessorLateStart: true,
+    })),
     { name: 'eind-eind op zaterdag houdt de finish en nul speling van de voorganger in kalendertijd',
       tasks: [fridayToSaturday, saturdayTask, mondayTask], sequences: [link(fridayToSaturday, 'FINISH_FINISH')],
       dates: [lateStart, saturdayFinish], predecessorStart: fridayStart, predecessorFinish: saturdayFinish, predecessorFloat: 0 },
@@ -394,7 +400,7 @@ try {
   const placementFailures: string[] = [];
   for (const [index, scenario] of placements.entries()) {
     const { name, tasks, sequences = [], p6, dates, taskCalendar = lastSaturday, lateDates,
-      predecessorFinish, predecessorStart, predecessorFloat } = scenario;
+      predecessorFinish, predecessorStart, predecessorFloat, recheckAtPredecessorLateStart } = scenario;
     const file = writeIFC({
       project: p6 ? { ...project, schedulingProfile: builtInProfile('p6') } : project,
       calendar, resourceCalendars: [taskCalendar], tasks, sequences, resources: [], assignments: [],
@@ -424,6 +430,18 @@ try {
           assert.deepEqual([time?.earlyStart, time?.earlyFinish], dates);
           if (lateDates) assert.deepEqual([time?.lateStart, time?.lateFinish], lateDates);
           const predecessor = after.tasks.find(current => current.name === fridayTask.name);
+          if (recheckAtPredecessorLateStart) {
+            assert(predecessor?.time.lateStart && lateDates);
+            const { lateStart, lateFinish } = predecessor.time;
+            after.updateTask(predecessor.id, { constraint: { type: 'SNET', date: lateStart } });
+            store.getState().runCPM();
+            const rerun = store.getState();
+            assert.equal(rerun.cpmResult?.error, undefined, `${lateStart}–${lateFinish} moet voorwaarts haalbaar zijn`);
+            const placed = rerun.tasks.find(current => current.id === predecessor.id)?.time;
+            assert.deepEqual([placed?.earlyStart, placed?.earlyFinish], [lateStart, lateFinish]);
+            const successor = rerun.tasks.find(current => current.id === target.id)?.time;
+            assert(successor?.earlyStart && successor.earlyStart <= lateDates[0]);
+          }
           if (predecessorFinish) assert.equal(predecessor?.time.lateFinish, predecessorFinish);
           if (predecessorStart) assert.equal(predecessor?.time.lateStart, predecessorStart);
           if (predecessorFloat !== undefined) {

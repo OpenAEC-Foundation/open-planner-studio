@@ -36,11 +36,17 @@ function boundedRuleScope(rule: BoundedWorkingTime) {
   return [rule.name, rule.startDate, rule.endDate, rule.recurrence, rule.weekdays];
 }
 
-export function ifcCalendarBandLayout(cal: WorkCalendar): string {
-  return JSON.stringify([
+function calendarBaseBandLayout(cal: WorkCalendar) {
+  return [
     cal.workDays,
     cal.workTime ? ([1, 2, 3, 4, 5, 6, 7] as const).map(day => bands(cal.workTime!.byWeekday[day])) : null,
     (cal.workingExceptions ?? []).map(e => [e.name, e.startDate, e.endDate, bands(e.bands)]),
+  ];
+}
+
+export function ifcCalendarBandLayout(cal: WorkCalendar): string {
+  return JSON.stringify([
+    ...calendarBaseBandLayout(cal),
     ...(cal.boundedWorkingTimes ? [cal.boundedWorkingTimes.map(rule =>
       [...boundedRuleScope(rule), bands(rule.bands)])] : []),
   ]);
@@ -48,12 +54,17 @@ export function ifcCalendarBandLayout(cal: WorkCalendar): string {
 
 type BoundClock = NonNullable<WorkCalendar['ifcTimePeriods']>[number];
 
-function originalBoundedRules(layout: string | undefined): readonly unknown[] {
+function savedCalendarBandLayout(cal: WorkCalendar): readonly unknown[] {
+  const layout = cal.ifcTimePeriods?.[0]?.layout;
   if (!layout) return [];
   try {
     const saved: unknown = JSON.parse(layout);
-    return Array.isArray(saved) && Array.isArray(saved[3]) ? saved[3] : [];
+    return Array.isArray(saved) ? saved : [];
   } catch { return []; }
+}
+
+export function matchesIfcCalendarBaseBandLayout(cal: WorkCalendar): boolean {
+  return JSON.stringify(savedCalendarBandLayout(cal).slice(0, 3)) === JSON.stringify(calendarBaseBandLayout(cal));
 }
 
 function matchesBoundedClock(cal: WorkCalendar, period: BoundClock, originalRules: readonly unknown[]): boolean {
@@ -79,7 +90,8 @@ export function invalidBoundedIfcClock(cal: WorkCalendar): BoundClock | undefine
   const periods = cal.ifcTimePeriods.filter(period => typeof period?.binding === 'string' && period.binding.startsWith('bounded:')
     && [period.startText, period.endText].some(text => typeof text === 'string' && text && (parseIfcClock(text, true)?.preserve ?? true)));
   if (periods.length === 0) return undefined;
-  const originalRules = originalBoundedRules(cal.ifcTimePeriods[0]?.layout);
+  const savedRules = savedCalendarBandLayout(cal)[3];
+  const originalRules: readonly unknown[] = Array.isArray(savedRules) ? savedRules : [];
   const seen = new Set<string>();
   for (const period of periods) {
     if (seen.has(period.binding) || !matchesBoundedClock(cal, period, originalRules)) return period;
