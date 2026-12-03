@@ -38,7 +38,7 @@ import {
 } from './baselineStrip';
 import { canvasFont, TEXT_ROLE_PX, type TextRole } from './textRoles';
 import {
-  BAR_LABEL_SEPARATOR, labelRegions, placeBarLabel, placeNameInsideBar, taskBarDateText,
+  BAR_LABEL_SEPARATOR, labelRegions, MILESTONE_NAME_MAX, placeBarLabel, placeNameInsideBar, TASK_NAME_MAX, taskBarDateText,
   type BarDateWords, type BarLabelLayout, type BarLabelPiece, type BarLabelSite, type BarLabelWidths,
   type InsideBarLabel, type PaintedBarPiece, type PlacedBarLabel,
 } from './barDateLabel';
@@ -216,14 +216,12 @@ function getCrossHatch(ctx: CanvasRenderingContext2D, strokeColor: string, size:
 const FLOAT_HATCH_SIZE = 5;
 
 const OUTSIDE_LABEL_GAP = 6;
-const OUTSIDE_LABEL_MAX = 260;
 const OUTSIDE_LABEL_EDGE = 4;
 const OUTSIDE_LABEL_KNOCKOUT = 3;
 const BAR_DATE_GAP = 6;
 const BAR_LABEL_INSIDE = { gap: BAR_DATE_GAP, inset: 6 } as const;
 const BAR_LABEL_SEPARATOR_ALPHA = 0.45;
 const BAR_LABEL_DATES_ALPHA = 0.75;
-const MILESTONE_LABEL_MAX = 200;
 const BAR_RADIUS = 4;
 
 
@@ -998,7 +996,7 @@ export class GanttRenderer {
   private drawOutsideBarName(name: string, color: string, barRight: number, textY: number, floor = -Infinity): void {
     const ctx = this.ctx;
     const edge = this.opts.canvasWidth - OUTSIDE_LABEL_EDGE;
-    const maxWidth = Math.min(OUTSIDE_LABEL_MAX, edge - Math.max(floor, OUTSIDE_LABEL_EDGE));
+    const maxWidth = Math.min(TASK_NAME_MAX, edge - Math.max(floor, OUTSIDE_LABEL_EDGE));
     ctx.font = this.font('body');
     ctx.textBaseline = 'middle';
     const label = name && maxWidth >= 16 ? this.ellipsize(name, maxWidth) : '';
@@ -1565,7 +1563,7 @@ export class GanttRenderer {
     ctx.fillStyle = this.colors.text;
     ctx.font = this.font('body');
     ctx.textBaseline = 'middle';
-    const msLabel = this.ellipsize(name, Math.min(MILESTONE_LABEL_MAX, this.opts.canvasWidth - nameX - OUTSIDE_LABEL_EDGE, labelRoom - (nameX - labelStart)));
+    const msLabel = this.ellipsize(name, Math.min(MILESTONE_NAME_MAX, this.opts.canvasWidth - nameX - OUTSIDE_LABEL_EDGE, labelRoom - (nameX - labelStart)));
     if (msLabel) ctx.fillText(msLabel, nameX, cy);
   }
 

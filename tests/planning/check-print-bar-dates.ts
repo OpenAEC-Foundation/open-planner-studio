@@ -384,6 +384,70 @@ S().runCPM();
   ok(`vellen: opzet, rijen met datums rond de grens van het eerste vel (${overDeGrens} van ${metDatums})`, overDeGrens > 0);
 }
 
+{
+  S().newProject();
+  S().setProject({ name: 'Vellen, lange namen', startDate: '2026-06-01' });
+  const LANG = 'Lange naam '.repeat(5).trim();
+  const AANTAL = 45;
+  const soorten = ['taak', 'fase', 'hamer', 'mijlpaal'] as const;
+  type Soort = typeof soorten[number];
+  const soortVan = new Map<string, Soort>();
+  for (let d = 1; d <= AANTAL; d++) {
+    const soort = soorten[d % soorten.length];
+    const rij = soort === 'mijlpaal' ? 'taak' : soort;
+    const naam = `${rij} ${d} ${LANG}`;
+    soortVan.set(naam, rij);
+    const id = S().addTask({ name: naam, time: { durationUnit: 'days', scheduleDuration: d } as TaskTime });
+    if (soort === 'fase') {
+      const kind = S().addTask({ name: `kind ${d}`, time: { durationUnit: 'days', scheduleDuration: d } as TaskTime });
+      S().moveTask(kind, id);
+    }
+    if (soort === 'hamer') {
+      const voor = S().addTask({ name: `voor ${d}`, time: { durationUnit: 'days', scheduleDuration: 1 } as TaskTime });
+      const na = S().addTask({ name: `na ${d}`, time: { durationUnit: 'days', scheduleDuration: d } as TaskTime });
+      S().updateTask(id, { isHammock: true });
+      S().addSequence({ predecessorId: voor, successorId: id, type: 'START_START', lagDays: 0 });
+      S().addSequence({ predecessorId: na, successorId: id, type: 'FINISH_FINISH', lagDays: 0 });
+    }
+    if (soort === 'mijlpaal') {
+      const m = S().addTask({ name: `mijlpaal ${d}m ${LANG}`, isMilestone: true, time: { durationUnit: 'days', scheduleDuration: 0 } as TaskTime });
+      soortVan.set(`mijlpaal ${d}m ${LANG}`, 'mijlpaal');
+      S().addSequence({ predecessorId: id, successorId: m, type: 'FINISH_START', lagDays: 0 });
+    }
+  }
+  S().runCPM();
+  const kap = (soort: Soort) => (soort === 'mijlpaal' ? 200 : 260);
+  for (const rtl of [false, true]) {
+    const p = renderPrint({ showBarDates: true, paperSize: 'A4', orientation: 'landscape', autoFit: false, rtl });
+    const layout = computeTileLayout({
+      paperSize: 'A4', orientation: 'landscape', mode: 'actual',
+      logicalWidth: p.width, logicalHeight: 10_000, frozenColumnWidthPx: p.tableWidth,
+    });
+    const vellen = layout.columns.map((c, i) => {
+      const venster = c.xWindows[c.xWindows.length - 1];
+      return { left: i === 0 ? p.tableWidth : venster.srcX, right: venster.srcX + venster.srcW };
+    });
+    const grens = vellen[0].right;
+    const overDeGrens = new Set<Soort>();
+    for (let rij = 0; rij < S().tasks.length; rij++) {
+      const r = p.inRow(rij);
+      if (r.some(t => t.text === SEP)) continue;
+      const naam = r.find(t => /^(taak|fase|hamer|mijlpaal) /.test(t.text));
+      if (!naam) continue;
+      const vol = [...soortVan.keys()].find(k => k.startsWith(naam.text.replace(/…$/, '')));
+      const soort = vol ? soortVan.get(vol)! : 'taak';
+      if (vol && naam.x < grens && naam.x + w(vol) > grens) overDeGrens.add(soort);
+      const vel = vellen.find(v => naam.x >= v.left && naam.x < v.right);
+      ok(`lange namen${rtl ? ' rtl' : ''}, rij ${rij} (${soort}): alleen de naam blijft op het vel waar hij begint (${fmt([naam])}, vellen ${JSON.stringify(vellen)})`,
+        vel !== undefined && naam.x + w(naam.text) <= vel.right);
+      ok(`lange namen${rtl ? ' rtl' : ''}, rij ${rij} (${soort}): alleen de naam houdt zijn grens van ${kap(soort)} px (${fmt([naam])})`,
+        w(naam.text) <= kap(soort));
+    }
+    ok(`lange namen${rtl ? ' rtl' : ''}: opzet, elke soort heeft een naam die over de grens van het eerste vel zou lopen (${[...overDeGrens].join(', ')})`,
+      soorten.every(s => overDeGrens.has(s)));
+  }
+}
+
 if (diffs.length) {
   for (const d of diffs) console.log(`XX ${d}`);
   console.log(`check-print-bar-dates: ${diffs.length} van ${checks} checks ROOD`);

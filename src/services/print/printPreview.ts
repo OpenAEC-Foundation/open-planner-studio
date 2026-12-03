@@ -12,7 +12,7 @@ import { printableWidthLogicalPx, timelineSheetWindows } from '@/services/print/
 import type { PaperSize } from '@/services/print/paperSizes';
 import { PRINT_PALETTE as PRINT_COLORS, doneBarTones } from '@/engine/renderer/themePalette';
 import {
-  BAR_LABEL_SEPARATOR, labelRegions, placeBarLabel, taskBarDateText,
+  BAR_LABEL_SEPARATOR, labelRegions, MILESTONE_NAME_MAX, nameRoomAfterBar, placeBarLabel, TASK_NAME_MAX, taskBarDateText,
   type BarDateWords, type BarLabelWidths, type LabelArea, type LabelRegion, type PaintedBarPiece,
 } from '@/engine/renderer/barDateLabel';
 import { isCompressedEffective, resolveGanttAxis } from '@/engine/renderer/workdayAxis';
@@ -705,11 +705,11 @@ function drawBarLabelWithDates(
   barEndX: number,
   barLeftX: number,
   y: number,
-  canvasWidth: number,
   sheets: readonly LabelArea[],
   bold: boolean,
   inside: InsideBarLabel | undefined,
   rtl: boolean,
+  milestone: boolean,
 ) {
   const rightMargin = 10;
   d2d.textBaseline = 'alphabetic';
@@ -744,7 +744,9 @@ function drawBarLabelWithDates(
     if (layout.datesX !== null) fillLabelText(d2d, dates, layout.datesX, y, 'left', PRINT_COLORS.textSecondary);
     return;
   }
-  const room = canvasWidth - rightMargin - x;
+  const room = nameRoomAfterBar({
+    areas: sheets, afterX: x, afterMargin: rightMargin, cap: m.s(milestone ? MILESTONE_NAME_MAX : TASK_NAME_MAX),
+  });
   d2d.font = m.font(9, bold);
   const onlyName = name && room > 0 ? ellipsize(d2d, name, room) : '';
   if (onlyName) fillLabelText(d2d, onlyName, x, y, 'left', PRINT_COLORS.text);
@@ -1075,11 +1077,13 @@ export function renderReport(
     dates?: string;
     barEndX?: number;
     inside?: InsideBarLabel;
+    milestone?: boolean;
   }
   const barLabelJobs: BarLabelJob[] = [];
   const wantBarLabel = options.showTaskNames || options.showBarDates === true;
-  const barLabel = (task: Task, job: Omit<BarLabelJob, 'name' | 'dates'>, milestone = false): BarLabelJob => ({
+  const barLabel = (task: Task, job: Omit<BarLabelJob, 'name' | 'dates' | 'milestone'>, milestone = false): BarLabelJob => ({
     ...job,
+    milestone,
     name: options.showTaskNames ? task.name : '',
     ...(options.showBarDates ? {
       dates: taskBarDateText(task, {
@@ -1350,8 +1354,8 @@ export function renderReport(
   });
   for (const job of barLabelJobs) {
     if (job.dates !== undefined) {
-      drawBarLabelWithDates(d2d, m, job.name, job.dates, job.barEndX ?? job.barRightX, job.barLeftX, job.y, canvasWidth, sheets,
-        job.bold, job.inside, options.rtl === true);
+      drawBarLabelWithDates(d2d, m, job.name, job.dates, job.barEndX ?? job.barRightX, job.barLeftX, job.y, sheets,
+        job.bold, job.inside, options.rtl === true, job.milestone === true);
     }
     else drawBarLabel(d2d, m, job.name, job.barRightX, job.barLeftX, job.y, canvasWidth, PRINT_COLORS.text, 9, job.bold);
   }

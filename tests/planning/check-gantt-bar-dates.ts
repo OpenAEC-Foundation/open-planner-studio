@@ -11,6 +11,7 @@ import {
   placeBarLabel, placeInsideBar, placeNameInsideBar, taskBarDateText, type BarMoment,
 } from '@/engine/renderer/barDateLabel';
 import type { WorkCalendar } from '@/types/calendar';
+import { parseClock } from '@/utils/displayTime';
 import { BAR_LABEL_DARK, BAR_LABEL_LIGHT } from '@/engine/renderer/themePalette';
 import type { Resource, ResourceAssignment } from '@/types/resource';
 import { checkVoltooid } from './checkKit';
@@ -141,7 +142,8 @@ const overlap = (ts: TextCall[]) => ts.some((a, i) => ts.some((b, j) => j > i &&
   const buitenRtl = layoutAfterBar(widths, 200, GAP, true);
   ok(`regel rtl: buiten eerst de datums, de naam aan het eind (${JSON.stringify(buitenRtl)})`,
     buitenRtl.datesX === 200 && buitenRtl.separatorX === 200 + 138 + GAP && buitenRtl.nameX === 200 + 138 + GAP + 6 + GAP);
-  const dag = (day: string, time = '', clock = time, dayEdge = ''): BarMoment => ({ day, time, clock, dayEdge, movedFrom: null });
+  const op = (day: string, time: string) => (time ? { day, time, minutes: parseClock(time, { endOfDay: true }) ?? Number.NaN } : null);
+  const dag = (day: string, time = '', clock = time, dayEdge = ''): BarMoment => ({ day, time, clock: op(day, clock), dayEdge: op(day, dayEdge), movedFrom: null });
   const geen = dag('');
   ok('tekst: begin en einde', barDateText(dag('a'), dag('b')) === 'a – b');
   ok('tekst: gelijke datums één keer', barDateText(dag('a'), dag('a')) === 'a');
@@ -479,8 +481,9 @@ const RANGE_BREED = '05-01-2026 – 30-01-2026';
 
 {
   const verschoven = (day: string, movedDay: string, movedTime: string): BarMoment =>
-    ({ day, time: '', clock: '', dayEdge: '', movedFrom: { day: movedDay, time: movedTime } });
-  const tijdstip = (day: string, time: string): BarMoment => ({ day, time, clock: time, dayEdge: '', movedFrom: null });
+    ({ day, time: '', clock: null, dayEdge: null, movedFrom: { day: movedDay, time: movedTime, minutes: parseClock(movedTime) ?? Number.NaN } });
+  const tijdstip = (day: string, time: string): BarMoment =>
+    ({ day, time, clock: { day, time, minutes: parseClock(time) ?? Number.NaN }, dayEdge: null, movedFrom: null });
   ok(`tekst: verschoven einde op dezelfde kalenderdag één datum (${barDateText(tijdstip('b', '01:00'), verschoven('a', 'b', '06:00'))})`,
     barDateText(tijdstip('b', '01:00'), verschoven('a', 'b', '06:00')) === 'b 01:00 – 06:00');
   ok(`tekst: verschoven einde op een andere kalenderdag twee datums (${barDateText(tijdstip('a', '23:00'), verschoven('a', 'b', '06:00'))})`,
@@ -684,7 +687,14 @@ const RANGE_BREED = '05-01-2026 – 30-01-2026';
   const tekstBegin = taskBarDateText(halfOpenBegin, { calendar: S().calendar, dateNotation: 'dmy', timeNotation: '24h' });
   ok(`zelfde dag, begin zonder tijd: het begin van de dag, zoals de balk (${tekstBegin})`, tekstBegin === '01-06-2026 00:00 – 14:00');
   const twaalf = taskBarDateText(halfOpen, { calendar: S().calendar, dateNotation: 'dmy', timeNotation: '12h' });
-  ok(`zelfde dag, einde zonder tijd, 12-uursklok (${twaalf})`, twaalf === '01-06-2026 10:00 AM – 12:00 AM');
+  ok(`zelfde dag, einde zonder tijd, 12-uursklok: het einde van de dag op de volgende datum (${twaalf})`,
+    twaalf === '01-06-2026 10:00 AM – 02-06-2026 12:00 AM');
+  const heleDag: Task = { ...kort, id: 'hele-dag', time: tijd(`${S0}T00:00`, S0) } as Task;
+  const heleDag24 = taskBarDateText(heleDag, { calendar: S().calendar, dateNotation: 'dmy', timeNotation: '24h' });
+  ok(`hele dag, 24-uursklok: begin en einde van de dag (${heleDag24})`, heleDag24 === '01-06-2026 00:00 – 24:00');
+  const heleDag12 = taskBarDateText(heleDag, { calendar: S().calendar, dateNotation: 'dmy', timeNotation: '12h' });
+  ok(`hele dag, 12-uursklok: niet ingeklapt tot één middernacht (${heleDag12})`,
+    heleDag12 === '01-06-2026 12:00 AM – 02-06-2026 12:00 AM');
 }
 
 if (diffs.length) {

@@ -23,6 +23,9 @@ dat laatste vond ik geen toets.
   en een mijlpaal dragen het label altijd erachter.
 - Een taak die op één dag begint en eindigt krijgt één datum (`barDateText` vergelijkt de dag apart van de tijd);
   draagt begin of einde een tijd, dan volgen beide tijden, ook die op de werkdaggrens (`05-01-2026 10:00 tot 14:00`).
+  Gelijke tijden vergelijkt `barDateText` in minuten, niet als tekst. Het einde van de dag is `24:00`; in de
+  12-uursnotatie zou dat `12:00 AM` zijn, gelijk aan het begin van de dag, dus staat het daar als `12:00 AM` op de
+  volgende datum (`01-06-2026 12:00 AM tot 02-06-2026 12:00 AM`).
 - Met datums aan en zonder tijdvak reserveert de render alleen een strook achter de tijdas (`barDateReservePx`), voor
   de datums van de laatste balk: de breedte van de kolommen Start en Einde samen. De strook is in px, niet in dagen,
   zodat ze niet van de breedte per dag afhangt; dat houdt de wissel van *Passend maken* naar de overgenomen *Vaste
@@ -31,7 +34,8 @@ dat laatste vond ik geen toets.
 - Het label achter de balk begint direct achter de balk (`barEndX`), niet achter de spelingsband: daar zou het een
   ander einde suggereren. Het label moet met de volledige naam op hetzelfde vel passen als waar het begint
   (`placeBarLabel` met de vensters van `timelineSheetWindows`, dezelfde als de paginering); een label in de balk ook. Een
-  naam wordt nooit ingekort om de datums te laten passen: past het niet, dan staat alleen de naam er, zo nodig afgekapt
-  (`drawBarLabelWithDates`). Zonder datums kan een naam die rechts niet
+  naam wordt nooit ingekort om de datums te laten passen: past het niet, dan staat alleen de naam er, op het vel waar hij
+  begint en binnen de naamgrens van het scherm (260 px, 200 px voor een mijlpaal, geschaald met de lettergrootte), zo
+  nodig afgekapt (`nameRoomAfterBar`, met dezelfde vensters). Zonder datums kan een naam die rechts niet
   past naar links (`drawBarLabel`). De datums staan in de gedempte tekstkleur op 8 px bij 100%, de naam op 9 px, de
   scheiding in de lichte randkleur. In een rechts-naar-links-taal is het label gespiegeld: de datums links, de naam rechts.

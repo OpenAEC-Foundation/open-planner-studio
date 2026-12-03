@@ -25,17 +25,18 @@ export const BAR_LABEL_SEPARATOR = '|';
 export interface CalendarMoment {
   day: string;
   time: string;
+  minutes: number;
 }
 
 export interface BarMoment {
   day: string;
   time: string;
-  clock: string;
-  dayEdge: string;
+  clock: CalendarMoment | null;
+  dayEdge: CalendarMoment | null;
   movedFrom: CalendarMoment | null;
 }
 
-export const NO_BAR_MOMENT: BarMoment = { day: '', time: '', clock: '', dayEdge: '', movedFrom: null };
+export const NO_BAR_MOMENT: BarMoment = { day: '', time: '', clock: null, dayEdge: null, movedFrom: null };
 
 const YMD = /^(\d{4})-(\d{2})-(\d{2})/;
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
@@ -52,19 +53,39 @@ function minutesIntoDay(raw: string, day: string): number | null {
   return minutes >= 0 && minutes <= MINUTES_PER_DAY ? minutes : null;
 }
 
+function nextDay(day: string): string {
+  const at = YMD.exec(day);
+  if (!at) return day;
+  return new Date(Date.UTC(+at[1], +at[2] - 1, +at[3] + 1)).toISOString().slice(0, 10);
+}
+
+function momentOnDay(day: string, minutes: number, notation: DateNotation, clock: TimeNotation): CalendarMoment {
+  if (minutes === MINUTES_PER_DAY && clock === '12h') {
+    return { day: displayDate(nextDay(day), notation), time: formatClock(0, clock), minutes: 0 };
+  }
+  return { day: displayDate(day, notation), time: formatClock(minutes, clock, { endOfDay: true }), minutes };
+}
+
+function minutesOf(raw: string): number | null {
+  const hm = HOUR_MINUTE.exec(raw);
+  return hm ? Number(hm[1]) * 60 + Number(hm[2]) : null;
+}
+
 export function barMoment(
   label: string, raw: string, notation: DateNotation, clock: TimeNotation, side: 'start' | 'end',
 ): BarMoment {
   if (!label) return NO_BAR_MOMENT;
-  const minutes = minutesIntoDay(raw, dayOf(label));
-  const time = displayIsoTime(raw, clock);
-  const edge = side === 'start' ? formatClock(0, clock) : formatClock(MINUTES_PER_DAY, clock, { endOfDay: true });
+  const day = dayOf(label);
+  const minutes = minutesIntoDay(raw, day);
+  const rawMinutes = minutesOf(raw);
   return {
     day: displayDate(label, notation),
     time: displayIsoTime(label, clock),
-    clock: minutes === null ? '' : formatClock(minutes, clock, { endOfDay: true }),
-    dayEdge: DATE_ONLY.test(raw) ? edge : '',
-    movedFrom: minutes === null && time ? { day: displayDate(dayOf(raw), notation), time } : null,
+    clock: minutes === null ? null : momentOnDay(day, minutes, notation, clock),
+    dayEdge: DATE_ONLY.test(raw) ? momentOnDay(day, side === 'start' ? 0 : MINUTES_PER_DAY, notation, clock) : null,
+    movedFrom: minutes === null && rawMinutes !== null
+      ? { day: displayDate(dayOf(raw), notation), time: formatClock(rawMinutes, clock), minutes: rawMinutes }
+      : null,
   };
 }
 
@@ -73,19 +94,13 @@ function shownMoment(moment: BarMoment): string {
 }
 
 function calendarMoment(moment: BarMoment): CalendarMoment | null {
-  if (moment.movedFrom) return moment.movedFrom;
-  const time = moment.time || moment.clock;
-  return time ? { day: moment.day, time } : null;
-}
-
-function dayEdgeMoment(moment: BarMoment): CalendarMoment | null {
-  return moment.dayEdge ? { day: moment.day, time: moment.dayEdge } : null;
+  return moment.movedFrom ?? moment.clock;
 }
 
 function calendarRange(start: CalendarMoment, finish: CalendarMoment, words: BarDateWords): string {
   const from = `${start.day} ${start.time}`;
   if (start.day !== finish.day) return words.range(from, `${finish.day} ${finish.time}`);
-  return start.time === finish.time ? from : words.range(from, finish.time);
+  return start.minutes === finish.minutes ? from : words.range(from, finish.time);
 }
 
 export function barDateText(start: BarMoment, finish: BarMoment, words: BarDateWords = NEUTRAL_BAR_DATE_WORDS): string {
@@ -95,8 +110,8 @@ export function barDateText(start: BarMoment, finish: BarMoment, words: BarDateW
     const to = calendarMoment(finish);
     if ((start.movedFrom || finish.movedFrom) && from && to) return calendarRange(from, to, words);
     if (start.day !== finish.day) return words.range(shownMoment(start), shownMoment(finish));
-    const sameDayFrom = from ?? dayEdgeMoment(start);
-    const sameDayTo = to ?? dayEdgeMoment(finish);
+    const sameDayFrom = from ?? start.dayEdge;
+    const sameDayTo = to ?? finish.dayEdge;
     if (!sameDayFrom || !sameDayTo) return shownMoment(start.time ? start : finish);
     return calendarRange(sameDayFrom, sameDayTo, words);
   }
@@ -323,6 +338,25 @@ export interface BarLabelSite {
   };
 }
 
+export const TASK_NAME_MAX = 260;
+export const MILESTONE_NAME_MAX = 200;
+
+function areaAt(areas: readonly LabelArea[], x: number): LabelArea | undefined {
+  return areas.find(a => x >= a.left && x < a.right);
+}
+
+export interface NameAfterBarSite {
+  areas: readonly LabelArea[];
+  afterX: number;
+  afterMargin: number;
+  cap: number;
+}
+
+export function nameRoomAfterBar(site: NameAfterBarSite): number {
+  const area = areaAt(site.areas, site.afterX);
+  return area ? Math.max(0, Math.min(site.cap, area.right - site.afterMargin - site.afterX)) : 0;
+}
+
 export type PlacedBarLabel = { inside: InsideBarLabel; after?: never } | { after: BarLabelLayout; inside?: never };
 
 export function placeBarLabel(site: BarLabelSite): PlacedBarLabel | null {
@@ -335,7 +369,7 @@ export function placeBarLabel(site: BarLabelSite): PlacedBarLabel | null {
     }
   }
   if (site.widths.dates <= 0) return null;
-  const area = site.areas.find(a => site.afterX >= a.left && site.afterX < a.right);
+  const area = areaAt(site.areas, site.afterX);
   if (!area || site.afterX + barLabelWidth(site.widths, site.spacing.gap) > area.right - site.afterMargin) return null;
   return { after: layoutAfterBar(site.widths, site.afterX, site.spacing.gap, rtl) };
 }
