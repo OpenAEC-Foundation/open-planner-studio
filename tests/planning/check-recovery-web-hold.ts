@@ -9,7 +9,7 @@
 import { ownRecoveryNames, type RecoveryManifest } from '@/services/recovery/recoveryPaths';
 import {
   clearOwnRecovery, clearRecovery, fullRecoverySave, holdRecoveryForLater, loadRecovery, saveRecovery,
-  RECOVERY_MANIFEST_VERSION, RecoveryManifestError,
+  RECOVERY_MANIFEST_VERSION, RecoveryManifestError, RecoveryHoldError, recoveryPauseReason, subscribeToRecoveryPause,
 } from '@/services/recovery/recoveryStore';
 import { IndexedDbUpgradeBlockedError, openDb, openDbStores } from '@/utils/idb';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
@@ -26,9 +26,13 @@ const idb = installFakeRecoveryIndexedDb({ onRead: (store, method) => {
   if (failRecordRead && store === 'records' && method === 'getAll') throw new Error('Gesimuleerde IDB-leesfout');
 } });
 const session = new Map<string, string>();
+let blockedSessionWrite: string | null = null;
 (globalThis as unknown as { sessionStorage: unknown }).sessionStorage = {
   getItem: (k: string) => session.get(k) ?? null,
-  setItem: (k: string, v: string) => { session.set(k, v); },
+  setItem: (k: string, v: string) => {
+    if (k === blockedSessionWrite) throw new DOMException('Gesimuleerde sessionStorage-schrijffout', 'QuotaExceededError');
+    session.set(k, v);
+  },
   removeItem: (k: string) => { session.delete(k); },
 };
 
@@ -108,6 +112,45 @@ eq('dubbele id wordt één keer aangeboden', await ids(), ['A', 'C', 'D']);
 await clearRecovery();
 eq('clearRecovery wist eigen + vastgehouden', await ids(), []);
 eq('geen records meer over', idb.store('records').size + idb.store('xer-archives').size, 0);
+
+for (const failingKey of ['ops-recovery-session:held', 'ops-recovery-session']) {
+  await saveRecovery(fullRecoverySave('A', [doc('A')]));
+  const before = [...idb.store('records')];
+  const pointers = [...session];
+  let holdRejected = false;
+  let saveRejected = false;
+  blockedSessionWrite = failingKey;
+  try {
+    try { await holdRecoveryForLater(); } catch { holdRejected = true; }
+    try { await saveRecovery(fullRecoverySave('B', [doc('B')])); } catch { saveRejected = true; }
+    eq(`1997 ${failingKey}: uitstellen meldt de schrijffout`, holdRejected, true);
+    eq(`1997 ${failingKey}: uitstellen bewaart beide sessieverwijzingen`, [...session], pointers);
+    eq(`1997 ${failingKey}: een nieuwe herstelronde blijft geblokkeerd`, saveRejected, true);
+    eq(`1997 ${failingKey}: herstelrecords blijven intact`, [...idb.store('records')], before);
+    eq(`1997 ${failingKey}: het oude document blijft aangeboden`, await ids(), ['A']);
+  } finally { blockedSessionWrite = null; }
+  await holdRecoveryForLater();
+  await saveRecovery(fullRecoverySave('B', [doc('B')]));
+  eq(`1997 ${failingKey}: na geslaagd uitstellen komen beide documenten terug`, await ids(), ['A', 'B']);
+  await clearRecovery();
+}
+
+{
+  const a = doc('A');
+  const newer = { ...a, ifc: 'ISO-10303-21; /* nieuwe versie van A */' };
+  await saveRecovery(fullRecoverySave('A', [a, doc('Oud document')]));
+  await holdRecoveryForLater();
+  await saveRecovery(fullRecoverySave('Nieuw document', [newer, doc('Nieuw document')]));
+  await holdRecoveryForLater();
+  const recovered = await loadRecovery();
+  eq('1998: de nieuwere versie wint en unieke oudere documenten blijven beschikbaar',
+    recovered.docs.map(d => [d.id, d.ifc]).sort(),
+    [newer, doc('Nieuw document'), doc('Oud document')].map(d => [d.id, d.ifc]));
+  eq('1998: zonder eigen generatie komt het actieve document uit de nieuwste vastgehouden generatie',
+    recovered.activeDocumentId, 'Nieuw document');
+  await clearRecovery();
+}
+
 
 // ── Versiecontract (knownbug 96), echte opslaggrens met bestaande dubbels ────────────────────
 const rejectsManifest = async (label: string, action: () => Promise<unknown>) => {
@@ -293,18 +336,24 @@ eq('afwijkende declaratie: geen overschrijving', webBytes(), crossSessionBefore)
 idb.store('records').clear();
 
 // Een mislukte kandidaatinventarisatie geeft uitstellen geen recht op rotatie.
-idb.store('records').set(webSid + '::manifest-v6', { ...webManifest, id: webSid + '::manifest-v6', version: 99 });
+idb.store('records').set(webManifest.id, structuredClone(webManifest));
 idb.store('records').set(webRecord.id, structuredClone(webRecord));
 const unreadableWebBefore = webBytes();
 const unreadableSessionBefore = [...session];
+const holdStatusChanges: ReturnType<typeof recoveryPauseReason>[] = [];
+const unsubscribeHoldStatus = subscribeToRecoveryPause(() => { holdStatusChanges.push(recoveryPauseReason()); });
 failRecordRead = true;
-let holdReadRejected = false;
-try { await holdRecoveryForLater(); } catch { holdReadRejected = true; }
-finally { failRecordRead = false; }
-eq('uitstellen na IDB-leesfout wordt geweigerd', holdReadRejected, true);
+const holdReadError = await holdRecoveryForLater().catch((error: unknown) => error).finally(() => { failRecordRead = false; });
+eq('uitstellen na IDB-leesfout meldt dat handmatig opslaan nodig is', holdReadError instanceof RecoveryHoldError, true);
+const blockedWrite = await saveRecovery(fullRecoverySave('nieuw', [doc('nieuw')])).catch((error: unknown) => error);
+eq('uitstellen na IDB-leesfout blokkeert zelfs de volgende gezonde herstelronde', blockedWrite === holdReadError, true);
 eq('uitstellen na IDB-leesfout bewaart herstelbytes', webBytes(), unreadableWebBefore);
 eq('uitstellen na IDB-leesfout roteert niet', [...session], unreadableSessionBefore);
-idb.store('records').clear();
+eq('herstelstatus blijft op uitstelweigering staan', recoveryPauseReason(), 'hold');
+await clearRecovery();
+eq('expliciet verwerpen maakt de herstelstatus weer beschikbaar', recoveryPauseReason(), null);
+eq('de status verandert alleen bij weigering en hervatting', holdStatusChanges, ['hold', null]);
+unsubscribeHoldStatus();
 
 // Vreemde kandidaten: bescherm zowel hun fysieke sleutel als gedeclareerde/key-sessie en alle blobs.
 for (const aliasId of ['vreemd::manifest-v6', 'vreemd::doc::metadata', 'opaque-v6', 'andere-prefix::metadata']) {
@@ -397,6 +446,8 @@ else Reflect.deleteProperty(globalThis, 'navigator');
 const DIR = '/appdata';
 const disk = new Map<string, Uint8Array>();
 let failManifestCommit = false;
+let failDirectoryScan = false;
+const deniedRemovals = new Set<string>();
 const unreadableSnapshots = new Set<string>();
 let failSnapshotStat = false;
 const enc = new TextEncoder();
@@ -410,7 +461,9 @@ type TauriArgs = { path: string; paths: string[]; oldPath: string; newPath: stri
       case 'plugin:path|join': return args.paths.join('/');
       case 'plugin:fs|mkdir': return null;
       case 'plugin:fs|exists': return disk.has(args.path);
-      case 'plugin:fs|read_dir': return [...disk.keys()].map((p) => ({ name: p.slice(DIR.length + 1) }));
+      case 'plugin:fs|read_dir':
+        if (failDirectoryScan) throw new Error('Gesimuleerde mislukte mapscan');
+        return [...disk.keys()].map((p) => ({ name: p.slice(DIR.length + 1) }));
       case 'plugin:fs|read_text_file': case 'plugin:fs|read_file':
         if (unreadableSnapshots.has(args.path)) throw new Error('Snapshot tijdelijk onleesbaar');
         return need(args.path);
@@ -425,7 +478,10 @@ type TauriArgs = { path: string; paths: string[]; oldPath: string; newPath: stri
           throw new Error('Gesimuleerde mislukte manifestcommit');
         }
         disk.set(args.newPath, need(args.oldPath)); disk.delete(args.oldPath); return null;
-      case 'plugin:fs|remove': need(args.path); disk.delete(args.path); return null;
+      case 'plugin:fs|remove':
+        if (deniedRemovals.has(args.path)) throw new Error('Gesimuleerde geweigerde verwijdering');
+        if (!disk.delete(args.path)) throw new Error(`failed to get metadata of path: ${args.path} with error: No such file (os error 2)`);
+        return null;
       default: throw new Error(`nep-Tauri kent ${cmd} niet`);
     }
   },
@@ -602,6 +658,123 @@ for (const version of [1, 2, 3, 4, 5]) {
 }
 
 const diskBytes = () => [...disk].sort(([a], [b]) => a.localeCompare(b)).map(([name, bytes]) => [name, [...bytes]]);
+
+const saveDesktopDoc = () => saveRecovery(fullRecoverySave('doc-a', [restored('ISO-10303-21; /* Nieuw werk */')]));
+const deferredIfc = writeIFC({ project: { ...createDefaultProject(), name: 'Uitgestelde planning' },
+  calendar: createDefaultCalendar(), tasks: [], sequences: [], resources: [], assignments: [] });
+for (const stage of ['vreemd manifest', 'overgenomen manifest', 'schone afsluiting'] as const) {
+  const deferred = N.generationIfcName('deferred', 'oud');
+  put(deferred, deferredIfc);
+  put(N.manifest, JSON.stringify({ version: 5, activeDocumentId: 'deferred', ownerId: 'vorige-start',
+    documents: [{ id: 'deferred', ifc: deferred, filePath: null, isDirty: true }],
+  }));
+  if (stage !== 'vreemd manifest') await saveDesktopDoc();
+  eq(`1994 ${stage}: voorwaarde, uitgestelde generatie aangeboden`, (await ids()).includes('deferred'), true);
+  failDirectoryScan = true;
+  try {
+    if (stage === 'schone afsluiting') await clearOwnRecovery();
+    else await saveDesktopDoc();
+  } finally { failDirectoryScan = false; }
+  eq(`1994 ${stage}: de bestaande snapshotbytes blijven staan`, bytesOf(deferred) === deferredIfc, true);
+  eq(`1994 ${stage}: manifest houdt de verwijzing`, manifestRefs().includes(`deferred=${deferred}`), true);
+  const loaded = await loadRecovery();
+  eq(`1994 ${stage}: het aanbod klopt na de scanfout`, loaded.docs.map(d => d.id).sort(),
+    stage === 'schone afsluiting' ? ['deferred'] : ['deferred', 'doc-a']);
+  eq(`1994 ${stage}: de lezer biedt exact de uitgestelde planning aan`,
+    loaded.docs.find(d => d.id === 'deferred')?.ifc === deferredIfc, true);
+  await clearRecovery();
+}
+
+{
+  await saveDesktopDoc();
+  const oldSnapshot = manifestRefs()[0].split('=')[1];
+  deniedRemovals.add(`${DIR}/${oldSnapshot}`);
+  await saveDesktopDoc();
+  eq('1995 herstelronde: geweigerde verwijdering laat oude snapshot staan', bytesOf(oldSnapshot) !== null, true);
+  eq('1995 herstelronde: nieuwe snapshot is ondanks de opruimfout vastgelegd',
+    manifestRefs()[0] !== `doc-a=${oldSnapshot}`, true);
+  deniedRemovals.clear();
+  await saveDesktopDoc();
+  eq('1995 herstelronde: volgende ronde verwijdert de achtergebleven snapshot', bytesOf(oldSnapshot), null);
+  await clearRecovery();
+}
+
+for (const [label, clear] of [['schone afsluiting', clearOwnRecovery], ['verwerpen', clearRecovery]] as const) {
+  await saveDesktopDoc();
+  const before = diskBytes();
+  const offeredBefore = await offered();
+  deniedRemovals.add(`${DIR}/${N.manifest}`);
+  try {
+    eq(`1995 ${label}: weigering van manifestverwijdering bereikt de aanroeper`,
+      await clear().then(() => false, () => true), true);
+  } finally { deniedRemovals.clear(); }
+  eq(`1995 ${label}: manifest en snapshot blijven identiek bij geweigerde manifestverwijdering`, diskBytes(), before);
+  const loaded = await loadRecovery();
+  eq(`1995 ${label}: geen kapotte manifestverwijzing`, loaded.readFailures ?? [], []);
+  eq(`1995 ${label}: het oorspronkelijke document blijft leesbaar`, await offered(), offeredBefore);
+  await clear();
+  eq(`1995 ${label}: volgende poging ruimt alles op`, diskBytes(), []);
+}
+
+{
+  await saveDesktopDoc();
+  const snapshot = manifestRefs()[0].split('=')[1];
+  deniedRemovals.add(`${DIR}/${snapshot}`);
+  try {
+    eq('1995 verwerpen: weigering van snapshotverwijdering bereikt de aanroeper',
+      await clearRecovery().then(() => false, () => true), true);
+  } finally { deniedRemovals.clear(); }
+  eq('1995 verwerpen: geweigerde snapshot blijft staan', bytesOf(snapshot) !== null, true);
+  await clearOwnRecovery();
+  eq('1995 verwerpen: afsluiten ruimt de achtergebleven eigen snapshot alsnog op', bytesOf(snapshot), null);
+}
+
+for (const [label, clear] of [['schone afsluiting', clearOwnRecovery], ['verwerpen', clearRecovery]] as const) {
+  await saveRecovery(fullRecoverySave('doc-a', [restored('Eerste snapshot'), { ...doc('doc-b'), ifc: 'Tweede snapshot' }]));
+  const [first, second] = manifestRefs().map(ref => ref.split('=')[1]);
+  if (label === 'verwerpen') put(N.legacy, 'Oude herstelkopie');
+  deniedRemovals.add(`${DIR}/${first}`);
+  try {
+    eq(`1995 ${label}: weigering van eerste snapshot bereikt de aanroeper`,
+      await clear().then(() => false, () => true), true);
+    eq(`1995 ${label}: eerste snapshot bleef bewaard`, bytesOf(first), 'Eerste snapshot');
+    eq(`1995 ${label}: tweede snapshot is ondanks de fout gewist`, bytesOf(second), null);
+    eq(`1995 ${label}: de oude herstelkopie wordt niet meer aangeboden`, await offered(), []);
+  } finally { deniedRemovals.clear(); }
+  await clear();
+  eq(`1995 ${label}: herpoging ruimt de eerste snapshot op`, diskBytes(), []);
+}
+
+for (const [label, retry] of [['herstelronde', saveDesktopDoc], ['schone afsluiting', clearOwnRecovery]] as const) {
+  const sha = (label === 'herstelronde' ? 'b' : 'c').repeat(64);
+  const archive = N.archiveName(sha);
+  put(archive, 'Bestaand bronarchief uit een vorige sessie');
+  let archiveSupplied = false;
+  const saveWithArchive = () => saveRecovery(fullRecoverySave('doc-a',
+    [{ ...restored('Planning met bewaarde XER-bron'), xerArchive: sha }],
+    new Map([[sha, () => { archiveSupplied = true; return enc.encode('XER-bron'); }]])));
+  await saveWithArchive();
+  eq(`1995 archief ${label}: bestaande blob hergebruikt`, archiveSupplied, false);
+  deniedRemovals.add(`${DIR}/${archive}`);
+  try {
+    await saveDesktopDoc();
+    eq(`1995 archief ${label}: opgeruimde verwijzing verdween uit vastgelegd manifest`,
+      (await loadRecovery()).docs[0]?.xerArchive, undefined);
+    eq(`1995 archief ${label}: geweigerde blob blijft staan`, bytesOf(archive), 'Bestaand bronarchief uit een vorige sessie');
+  } finally { deniedRemovals.clear(); }
+  if (label === 'herstelronde') {
+    await saveWithArchive();
+    const loaded = await loadRecovery();
+    eq('1995 archief: een nieuwe manifestverwijzing beschermt de blob bij herpoging',
+      dec.decode(loaded.archives.get(sha)), 'Bestaand bronarchief uit een vorige sessie');
+    deniedRemovals.add(`${DIR}/${archive}`);
+    try { await saveDesktopDoc(); } finally { deniedRemovals.clear(); }
+  }
+  await retry();
+  eq(`1995 archief ${label}: eerdere geweigerde blob alsnog gewist`, bytesOf(archive), null);
+  await clearRecovery();
+}
+
 const invalidTauriManifests = [
   ...[6, 999, 0, -1, 1.5, '5', null, true, undefined].map(version => JSON.stringify({ version,
     documents: [{ id: 'contract', ifc: N.ifcName('contract') }] })),

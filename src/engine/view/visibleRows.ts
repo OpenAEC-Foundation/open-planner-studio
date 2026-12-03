@@ -63,7 +63,9 @@ function cmpValues(a: FieldValue, b: FieldValue): number {
   if (ea) return 1;
   if (eb) return -1;
   const na = asNum(a), nb = asNum(b);
-  if (na !== undefined && nb !== undefined) return na - nb;
+  if (na !== undefined && nb !== undefined) return na < nb ? -1 : na > nb ? 1 : 0;
+  if (na !== undefined) return -1;
+  if (nb !== undefined) return 1;
   const sa = Array.isArray(a) ? a.join(', ') : String(a);
   const sb = Array.isArray(b) ? b.join(', ') : String(b);
   return sa < sb ? -1 : sa > sb ? 1 : 0;

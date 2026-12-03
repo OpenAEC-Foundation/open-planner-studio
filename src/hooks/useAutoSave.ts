@@ -7,7 +7,7 @@ import { RecoveryDeltaTracker, type RecoverySourceDocument } from '@/services/re
 import { runRecoveryTick } from '@/services/recovery/recoverySnapshot';
 import { clearOwnRecovery, recoveryStorageUnavailable } from '@/services/recovery/recoveryStore';
 import { createRecoverySnapshotSerializer } from '@/services/recovery/recoverySnapshotSerializer';
-import { createRecoveryTickQueue } from '@/services/recovery/recoveryTickQueue';
+import { createTickQueue } from '@/services/asyncUtil';
 import { registerRecoveryClear, registerRecoveryFlush } from '@/services/recovery/recoveryFlush';
 import { hasPendingIfcSource } from '@/services/recovery/recoveryPendingSource';
 import { createFileAutoSaveController } from '@/services/actualAutosave/fileAutoSave';
@@ -91,7 +91,7 @@ export function useAutoSave(autoSaveEnabled: MutableRefObject<boolean>): void {
       }
     };
 
-    const runAutoSave = createRecoveryTickQueue(saveRound, enabled);
+    const runAutoSave = createTickQueue(saveRound, enabled);
 
     // Throttle: plan hoogstens één save per interval. `lastSaveAt = 0` laat de eerste wijziging
     // na het laden meteen een snapshot krijgen; daarna wacht een save tot het interval sinds de

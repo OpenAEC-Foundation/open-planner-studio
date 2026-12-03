@@ -18,13 +18,13 @@
 import type { ImportLabels, ImportResult } from '@/services/importTypes';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { readIFCWithXerReconstruction, type IfcReadWithXerOptions } from '../ifcReadWithXer';
-import { readFileSchemaName } from '../ifcReader';
+import { readFileSchemaName, readStepGrammar } from '../ifcReader';
 import { ifcObjectSeed } from '../ifcWriter';
 import { readerBytes, readerOptions, type ForeignScanResult, type ForeignScanOutcome } from './foreignScan';
 import { runForeignScan, type ForeignScanRunOptions } from './foreignScanRunner';
 import { elementLinksByTask } from './elementLinks';
 import type { IfcSource } from './ifcSource';
-import type { StepScanReason } from './stepScanner';
+import { STEP_AMBIGUOUS_TEXT_BOUNDARIES, type StepScanReason } from './stepScanner';
 import { unusedKeysFromRead } from './unusedKeys';
 
 /** Grootste bron voor de bytes-route: 300 MiB. De meting van fase 0 (vraag 4) liep tot 300 MB zonder harde grens;
@@ -75,8 +75,12 @@ async function currentRoute(
   bytes: Uint8Array, labels: ImportLabels, opts: IfcBytesRouteOptions, fallback: IfcBytesFallback,
   knownScan?: ForeignScanOutcome,
 ): Promise<IfcBytesRead> {
+  if (fallback.kind === 'scanner' && fallback.reason === STEP_AMBIGUOUS_TEXT_BOUNDARIES) throw new IfcForeignOpenError(fallback);
   const text = new TextDecoder('utf-8').decode(bytes);
-  const result = await readIFCWithXerReconstruction(text, labels, xerOptions(opts));
+  const result = await readIFCWithXerReconstruction(text, labels, {
+    ...xerOptions(opts),
+    ...(fallback.kind === 'te-groot' ? { stepQuoteScanMaxBytes: opts.maxBytes } : {}),
+  });
   if (fallback.kind === 'schema' && fallback.schemaName === 'IFC2X3') {
     return { result: { ...result, ifcLegacySchemaLoss: true }, fallback };
   }
@@ -100,8 +104,10 @@ export async function readIfcBytesDetailed(
   if (!scan.ok) return currentRoute(bytes, labels, opts, { kind: 'scanner', reason: scan.reason, message: scan.message }, scan);
 
   const readerText = new TextDecoder('utf-8').decode(readerBytes(bytes, scan));
-  const schemaName = readFileSchemaName(readerText);
+  const grammar = readStepGrammar(readerText);
+  const schemaName = readFileSchemaName(readerText, scan.literalQuotes);
   if (schemaName === undefined || !FOREIGN_CONTENT_SCHEMAS.has(schemaName)) {
+    grammar.releaseInstances();
     return currentRoute(bytes, labels, opts, { kind: 'schema', schemaName }, scan);
   }
 
@@ -113,7 +119,7 @@ export async function readIfcBytesDetailed(
   // modeltype dat de scanner niet als V telde (bijv. een wand na `*⏎/`, voor de scanner commentaar), dan weigert
   // openen zoals zonder flag. Anders zou opslaan in een later fase dat stuk herschrijven en de wand wissen.
   const result = await readIFCWithXerReconstruction(readerText, labels, {
-    ...xerOptions(opts), ...readerOptions(scan), stepIdsOut, unusedAssignmentKeysOut,
+    ...xerOptions(opts), ...readerOptions(scan), stepIdsOut, unusedAssignmentKeysOut, stepGrammarForContent: grammar,
   });
   const mismatch = selectionMismatch(scan, stepIdsOut, result.project.id);
   if (mismatch) return currentRoute(bytes, labels, opts, { kind: 'selectie', field: mismatch }, scan);

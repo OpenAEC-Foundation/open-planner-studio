@@ -485,7 +485,7 @@ export function DataGridHeader({
               );
             }}
           >
-            <span className="task-grid-column-label">{column.label}</span>
+            <span className="task-grid-column-label" title={column.headerTooltip}>{column.label}</span>
             {column.sort && (
               <span className="task-grid-column-sort" aria-hidden="true" data-grid-sort-dir={column.sort.dir}>
                 {column.sort.dir === 'asc' ? '\u25B2' : '\u25BC'}

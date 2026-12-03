@@ -43,7 +43,7 @@ export async function recoveryDocumentWithSource(
   if (!source?.foreign || !source.opened) throw new Error('Herstelbron kon niet als volledig IFC worden geopend.');
   return { ...snapshot, ifcSource: source, sourceRestored: true,
     filePath: snapshot.foreignSource?.filePath ?? null,
-    fileHandle: reference.handle ?? null,
+    fileHandle: null,
     siteFileId: snapshot.foreignSource?.siteFileId ?? null,
     siteFileVersion: snapshot.foreignSource?.siteFileId ? snapshot.siteFileVersion ?? null : null,
   };
@@ -104,14 +104,25 @@ export async function readRecoveryDocument(
   delete snapshot.ifcSource;
   try {
     const reference = document.ifcSource;
+    const handle = reference.handle ?? reference.sourceHandle;
     const path = document.foreignSource?.filePath;
-    const ref = document.foreignSource?.siteFileId ? null : reference.handle
-      ? { kind: 'handle' as const, handle: reference.handle }
+    const ref = document.foreignSource?.siteFileId ? null : handle
+      ? { kind: 'handle' as const, handle }
       : isTauri() && path ? { kind: 'path' as const, path } : null;
     if (ref) {
       try {
         const bytes = await readBytesFromRef(ref);
-        if (bytes) return await recoveryDocumentWithSource(bytes, snapshot, reference, labels);
+        if (bytes) {
+          const restored = await recoveryDocumentWithSource(bytes, snapshot, reference, labels);
+          if (ref.kind === 'handle') {
+            if (reference.handleIsSaveTarget === true && reference.handle === ref.handle && !reference.sourceHandle) {
+              restored.fileHandle = ref.handle;
+            } else {
+              restored.foreignSourceHandle = ref.handle;
+            }
+          }
+          return restored;
+        }
       }
       catch { /* Geen leesrecht of andere bron: probeer de bewaarde kopie, als die bestaat. */ }
     }

@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { esbuildNodeDefines } from './lib/esbuild-node-defines.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
@@ -25,12 +26,7 @@ try {
     outfile: out,
     alias: { '@': join(root, 'src') },
     logLevel: 'warning',
-    define: {
-      'import.meta.env.DEV': 'false',
-      'import.meta.env.PROD': 'true',
-      'import.meta.env.MODE': '"production"',
-      '__OPS_DEV_INSTANCE__': '"gen"',
-    },
+    define: esbuildNodeDefines('gen'),
   });
 
   const r = spawnSync(process.execPath, [out, ...rest], { stdio: 'inherit', cwd: root });

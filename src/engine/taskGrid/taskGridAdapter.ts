@@ -6,6 +6,8 @@ import type { Baseline } from '@/types/baseline';
 import type { Resource, ResourceAssignment } from '@/types/resource';
 import { groupBy } from '@/utils/collections';
 import { shownFinish, shownStart } from '@/utils/taskDates';
+import { taskColumnId } from '@/engine/taskGrid/fieldIds';
+import { dateMarkerFor, type DateMarker, type DateMarkerSide } from '@/utils/dateMarkers';
 import type { Sequence } from '@/types/sequence';
 import type { ActivityCodeType, CustomFieldDef } from '@/types/structure';
 import type { Task } from '@/types/task';
@@ -34,6 +36,7 @@ export interface TaskGridAdapterColumn {
   category: TaskColumnCategory;
   defaultWidth: number;
   align?: 'start' | 'center' | 'end';
+  headerTooltip?: string;
 }
 
 type TaskGridAdapterRow =
@@ -89,6 +92,7 @@ interface TaskGridAdapterCell {
   title?: string;
   tooltip?: string;
   warning?: TaskCellWarning;
+  marker?: DateMarker;
 }
 
 export interface TaskGridAdapterEventTarget {
@@ -141,6 +145,16 @@ interface CreateTaskGridAdapterDomainInput {
   numberLocale?: string;
   taskTypesUnlocked?: boolean;
   defaultWorkRule?: WorkRule;
+  dateMarkers?: { legend: string };
+}
+
+const DATE_MARKER_COLUMNS: ReadonlyMap<TaskColumnId, DateMarkerSide> = new Map<TaskColumnId, DateMarkerSide>([
+  [taskColumnId('task.time.start'), 'start'],
+  [taskColumnId('task.time.finish'), 'finish'],
+]);
+
+export function dateMarkerColumnSide(columnId: TaskColumnId): DateMarkerSide | undefined {
+  return DATE_MARKER_COLUMNS.get(columnId);
 }
 
 interface CreateTaskGridAdapterProjectionInput {
@@ -163,6 +177,7 @@ export interface TaskGridAdapterDomain {
   booleanLabels?: TaskGridBooleanLabels;
   labelForBoolean?: (value: boolean) => string;
   labelForText?: (key: string, values?: Readonly<Record<string, string | number>>) => string;
+  dateMarkers: boolean;
 }
 
 export interface TaskGridAdapter {
@@ -310,6 +325,7 @@ export function createTaskGridAdapterDomain(
     category: descriptor.category,
     defaultWidth: descriptor.defaultWidth,
     align: alignForDescriptor(descriptor),
+    ...(input.dateMarkers && dateMarkerColumnSide(descriptor.id) ? { headerTooltip: input.dateMarkers.legend } : {}),
   }));
   return {
     context,
@@ -322,6 +338,7 @@ export function createTaskGridAdapterDomain(
       : undefined,
     labelForBoolean: input.labelForBoolean,
     labelForText: input.labelForText,
+    dateMarkers: input.dateMarkers !== undefined,
   };
 }
 
@@ -440,6 +457,8 @@ export function createTaskGridAdapter(
       ?? ((descriptor.valueKind === 'date' || descriptor.valueKind === 'datetime') && typeof value === 'string'
         ? value
         : descriptor.valueKind === 'technical' ? descriptor.copy(task, context) : text);
+    const markerSide = domain.dateMarkers ? dateMarkerColumnSide(columnId) : undefined;
+    const marker = markerSide ? dateMarkerFor(task, markerSide) : null;
     const booleanLabels = domain.booleanLabels;
     const copyText = domain.dateNotation
       ? copyGridEditorValue(descriptor, task, context, domain.dateNotation, booleanLabels)
@@ -463,6 +482,7 @@ export function createTaskGridAdapter(
       title: title && title !== '—' ? title : undefined,
       tooltip: tooltip || undefined,
       ...(warning ? { warning } : {}),
+      ...(marker ? { marker } : {}),
     };
   }
 

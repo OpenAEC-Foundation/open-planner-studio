@@ -1,13 +1,6 @@
-export type PaperSize = 'a4' | 'a3' | 'a2' | 'a1';
-export type Orientation = 'portrait' | 'landscape';
-export type PaginateMode = 'fit-width' | 'actual';
+import { pagePt, type Orientation, type PaperSize } from './paperSizes';
 
-export const PAPER_PT: Record<PaperSize, { width: number; height: number }> = {
-  a4: { width: 595.28, height: 841.89 },
-  a3: { width: 841.89, height: 1190.55 },
-  a2: { width: 1190.55, height: 1683.78 },
-  a1: { width: 1683.78, height: 2383.94 },
-};
+export type PaginateMode = 'fit-width' | 'actual';
 
 export const DEFAULT_MARGIN_PT = 24;
 
@@ -18,9 +11,7 @@ export function printableWidthPt(
   orientation: Orientation,
   marginPt = DEFAULT_MARGIN_PT,
 ): number {
-  const paper = PAPER_PT[paperSize];
-  const pageWidthPt = orientation === 'landscape' ? paper.height : paper.width;
-  return Math.max(0, pageWidthPt - 2 * marginPt);
+  return Math.max(0, pagePt(paperSize, orientation).width - 2 * marginPt);
 }
 
 export function printableWidthLogicalPx(
@@ -141,9 +132,7 @@ export function computeTileLayout(input: TileLayoutInput): TileLayout {
   const marginPt = input.marginPt ?? DEFAULT_MARGIN_PT;
   const frozenRequestedPx = Math.max(0, input.frozenColumnWidthPx ?? 0);
 
-  const base = PAPER_PT[input.paperSize];
-  const pageWidthPt = input.orientation === 'landscape' ? base.height : base.width;
-  const pageHeightPt = input.orientation === 'landscape' ? base.width : base.height;
+  const { width: pageWidthPt, height: pageHeightPt } = pagePt(input.paperSize, input.orientation);
 
   const printW = pageWidthPt - 2 * marginPt;
   const printH = pageHeightPt - 2 * marginPt - PAGE_NUMBER_PT;

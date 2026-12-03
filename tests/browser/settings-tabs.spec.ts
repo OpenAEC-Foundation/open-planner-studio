@@ -24,7 +24,7 @@ const GROUP_LABELS: Record<string, RegExp> = {
 // Tijdlijn maar staan pas in beeld bij hun scrollmodus; Experimenteel pas na ontgrendelen.
 const GROUP_SETTINGS: Record<string, string[]> = {
   appearance: ['theme', 'language', 'fontFamily', 'fontScale'],
-  notation: ['dateNotation', 'timeNotation', 'durationDisplay', 'weekStartDay'],
+  notation: ['dateNotation', 'timeNotation', 'dateMarkers', 'durationDisplay', 'weekStartDay'],
   timeline: ['compressNonWorkdays', 'quarterHourZoom', 'barSplitMode', 'scrollMode'],
   workspace: ['documentChrome', 'ribbonWheel', 'autoFitColumns'],
   planning: ['constructionMode', 'autoCalc', 'taskTypes', 'mixedDayHour', 'dissolveSummaryMode'],
@@ -266,6 +266,8 @@ async function reloadSettingsApp(page: Page): Promise<void> {
   });
 }
 
+type SaveWorkerPost = { kind: 'seed' | 'job'; document?: string; base: number | null; version: number };
+
 test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde experimentele schakelaars', async ({ page, ops }) => {
   // Lange route: drie ingangen, twee talen en een zoekopdracht per zichtbare tekst van elke instelling.
   test.setTimeout(120_000);
@@ -489,6 +491,50 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
   await demo.uncheck();
   expect(await enabledDemo(page)).toBe(false);
   await expect(animation).toHaveCount(0);
+  // #804 stap 5 (knownbug 1849): de app start de opslagworker zelf, via zijn eigen constructor, bij de eerste opslag met
+  // een gebouwmodel. De proef kijkt alleen mee: welke workers de app maakt, wat de opslagworker terugstuurt en (knownbug
+  // 1936) of de app hem stopt.
+  await page.addInitScript(() => {
+    const Native = window.Worker;
+    const log: Array<{ url: string; type?: string; messages: string[]; writerBytes?: number[]; terminated: boolean; posts: SaveWorkerPost[] }> = [];
+    (window as unknown as { __saveWorkerLog: typeof log }).__saveWorkerLog = log;
+    const entries = new WeakMap<Worker, (typeof log)[number]>();
+    window.Worker = class extends Native {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options);
+        if (!String(url).includes('ifcSave.worker')) return;
+        const entry: (typeof log)[number] = { url: String(url), type: options?.type, messages: [], terminated: false, posts: [] };
+        log.push(entry);
+        entries.set(this, entry);
+        this.addEventListener('message', (event: MessageEvent) => {
+          const data = event.data as Record<string, { kind?: string; bytes?: Uint8Array }>;
+          entry.messages.push('started' in data ? 'started' : 'result' in data ? `result:${data.result.kind}`
+            : 'mirrorMissing' in data ? 'mirrorMissing' : 'error');
+          // #804 stap 6: wat de worker voor de gewone writer teruggaf, om met het bestand te vergelijken.
+          if ('result' in data && data.result.kind === 'writer') entry.writerBytes = Array.from(data.result.bytes!);
+        });
+      }
+      override postMessage(message: unknown, options?: StructuredSerializeOptions | Transferable[]) {
+        type Delta = { base: number | null; version: number };
+        type Part = Delta & { index: number };
+        const request = message as { seed?: string; part?: Part; job?: { document?: string; delta?: Delta } };
+        const entry = entries.get(this);
+        if (entry && request.seed !== undefined && request.part) {
+          entry.posts.push({ kind: 'seed', document: request.seed, base: request.part.base, version: request.part.version });
+          if (request.part.index === 0 && request.part.base === null) entry.messages.push('seed');
+        }
+        if (entry && request.job?.delta) {
+          entry.posts.push({ kind: 'job', document: request.job.document, base: request.job.delta.base, version: request.job.delta.version });
+        }
+        super.postMessage(message, options as StructuredSerializeOptions);
+      }
+      override terminate() {
+        const entry = entries.get(this);
+        if (entry) entry.terminated = true;
+        super.terminate();
+      }
+    };
+  });
   await reloadSettingsApp(page);
   await expect.poll(() => enabledDemo(page)).toBe(false);
   await expect(animation).toHaveCount(0);
@@ -508,36 +554,6 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
   await expect(ifcxToggle).toBeChecked();
   expect(await page.evaluate(() => window.__OPS__!.store.getState().ui.featureFlags.ifcx)).toBe(true);
   await gearDialog.locator('.modal-close-btn').click();
-
-  // #804 stap 5 (knownbug 1849): de app start de opslagworker zelf, via zijn eigen constructor, bij de eerste opslag met
-  // een gebouwmodel. De proef kijkt alleen mee: welke workers de app maakt, wat de opslagworker terugstuurt en (knownbug
-  // 1936) of de app hem stopt.
-  await page.evaluate(() => {
-    const Native = window.Worker;
-    const log: Array<{ url: string; type?: string; messages: string[]; writerBytes?: number[]; terminated: boolean }> = [];
-    (window as unknown as { __saveWorkerLog: typeof log }).__saveWorkerLog = log;
-    const entries = new WeakMap<Worker, (typeof log)[number]>();
-    window.Worker = class extends Native {
-      constructor(url: string | URL, options?: WorkerOptions) {
-        super(url, options);
-        if (!String(url).includes('ifcSave.worker')) return;
-        const entry: (typeof log)[number] = { url: String(url), type: options?.type, messages: [], terminated: false };
-        log.push(entry);
-        entries.set(this, entry);
-        this.addEventListener('message', (event: MessageEvent) => {
-          const data = event.data as Record<string, { kind?: string; bytes?: Uint8Array }>;
-          entry.messages.push('started' in data ? 'started' : 'result' in data ? `result:${data.result.kind}` : 'error');
-          // #804 stap 6: wat de worker voor de gewone writer teruggaf, om met het bestand te vergelijken.
-          if ('result' in data && data.result.kind === 'writer') entry.writerBytes = Array.from(data.result.bytes!);
-        });
-      }
-      override terminate() {
-        const entry = entries.get(this);
-        if (entry) entry.terminated = true;
-        super.terminate();
-      }
-    };
-  });
 
   // #804 stap 5 en 6: de statusbalk toont "Opslaan…" en daarna "Opgeslagen <tijd>". Een waarnemer noteert elke stand,
   // want "Opslaan…" kan kort zijn.
@@ -562,7 +578,7 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
     expect(seen.at(-1)).toMatch(/^saved\|(Opgeslagen|Saved) \d/);
   };
   const saveWorkerLog = () => page.evaluate(() => (window as unknown as {
-    __saveWorkerLog: Array<{ url: string; type?: string; messages: string[]; writerBytes?: number[]; terminated: boolean }>;
+    __saveWorkerLog: Array<{ url: string; type?: string; messages: string[]; writerBytes?: number[]; terminated: boolean; posts: SaveWorkerPost[] }>;
   }).__saveWorkerLog);
   /** Knownbug 1936: de verwachte stand van het workerlog, doorlopend over de opslagen met een gebouwmodel hieronder (van de
    *  eerste schone Ctrl+S tot de ronde na Escape). Zo telt elke start mee, ook een tussen twee controles. */
@@ -577,7 +593,8 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
     expect(log.length, `${label}: precies één nieuwe opslagworker`).toBe(expectedSaveWorkers);
     const worker = log.at(-1)!;
     expect(worker.type, label).toBe('module');
-    expect(worker.messages, `${label}: gestart en één merge-antwoord`).toEqual(['started', expect.stringMatching(answer)]);
+    expect(worker.messages.filter(message => message !== 'seed'), `${label}: gestart en één merge-antwoord`)
+      .toEqual(['started', expect.stringMatching(answer)]);
     expect(worker.terminated, `${label}: na zijn merge gestopt`).toBe(true);
   };
   /** Een echte duurbewerking van de eerste bladtaak, via het eigenschappenpaneel; F5 rekent. */
@@ -599,7 +616,10 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
   };
 
   // De stand vóór de eerste opslag met een gebouwmodel; vanaf hier telt de proef door.
-  expectedSaveWorkers = (await saveWorkerLog()).length;
+  await expect.poll(async () => (await saveWorkerLog()).map(worker => ({ messages: worker.messages, terminated: worker.terminated })),
+    { message: 'de app geeft de opslagworker vóór de eerste opslag de basis van het startdocument' })
+    .toEqual([{ messages: ['seed', 'started'], terminated: false }]);
+  expectedSaveWorkers = (await saveWorkerLog()).length - 1;
 
   // De brug zet alleen een geopende bestandsfixture. Ctrl+S is de echte gebruikershandeling.
   // De eigen planning wordt na openen niet bewerkt: ook dan moet de doelcontrole schrijven toelaten.
@@ -632,7 +652,22 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
     expect(before.blocked, fixture.path).toBe(fixture.foreign);
     if (!fixture.foreign) expect(before.dirty, fixture.path).toBe(false);
     if (fixture.foreign) await watchSaveStatus();
+    const plainDocument = fixture.foreign ? null : await page.evaluate(() => window.__OPS__!.store.getState().activeDocumentId);
+    if (plainDocument) {
+      await expect.poll(async () => (await saveWorkerLog()).at(-1)?.posts.some(post => post.kind === 'seed' && post.document === plainDocument
+        && post.base === null), { message: 'het gewone document kreeg na openen zijn basis, vóór zijn eerste Ctrl+S' }).toBe(true);
+    }
+    const postsBefore = (await saveWorkerLog()).at(-1)?.posts.length ?? 0;
     await page.keyboard.press('Control+s');
+    if (plainDocument) {
+      await expect.poll(async () => (await saveWorkerLog()).at(-1)!.posts.slice(postsBefore).some(post => post.kind === 'job'),
+        { message: 'de schone Ctrl+S postte zijn job' }).toBe(true);
+      const posts = (await saveWorkerLog()).at(-1)!.posts.filter(post => post.document === plainDocument);
+      const job = posts.filter(post => post.kind === 'job').at(-1)!;
+      const previous = posts[posts.indexOf(job) - 1];
+      expect(job.base, 'de schone Ctrl+S rekende tegen wat al gepost was, niet tegen niets').not.toBeNull();
+      expect(job.base, 'de job rekent tegen het laatst geposte brok van zijn eigen document').toBe(previous?.version);
+    }
     if (fixture.foreign) {
       // De schone opslag liep echt: "Opslaan…" en daarna "Opgeslagen <tijd>", met één eigen worker.
       await expectSavingThenSaved(/^(?!saving\|)/);
@@ -687,7 +722,7 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
       await expect(question).toBeVisible();
       await expect(question).toHaveAttribute('data-ops-foreign-changes-question', 'own');
       await expect(question).toHaveAttribute('data-ops-foreign-changes-count', String(expectedCount));
-      await expect(question.locator('#foreign-changes-question-title')).toHaveText(/^(Save to|Opslaan in) bonsai-4d\.ifc$/);
+      await expect(question).toHaveAccessibleName(/^(Save to|Opslaan in) bonsai-4d\.ifc$/);
       await expect(question.locator('[data-ops-foreign-changes-cancel]')).toBeFocused();
       await page.keyboard.press('Delete');
       await page.keyboard.press('Control+s');
@@ -765,6 +800,11 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
       // momentopname hetzelfde bestand, op de aanmaaktijd na.
       const task = await editFirstLeafDuration();
       await expect(page.locator('[data-ops-save-status]')).toHaveAttribute('data-ops-save-status', 'unsaved');
+      expect((await saveWorkerLog()).at(-1)!, 'het gewone document kreeg na openen zijn basis')
+        .toMatchObject({ terminated: false, messages: expect.arrayContaining(['seed', 'started']) });
+      expectedSaveWorkers += 1;
+      const plainId = await page.evaluate(() => window.__OPS__!.store.getState().activeDocumentId);
+      const jobsBefore = (await saveWorkerLog()).at(-1)!.posts.filter(post => post.kind === 'job' && post.document === plainId);
       const workersBefore = await saveWorkerLog();
       const answersBefore = workersBefore.at(-1)!.messages.length;
       await watchSaveStatus();
@@ -776,6 +816,10 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
       expect(saveWorkers.length, 'dezelfde opslagworker als bij de vorige gewone opslag').toBe(workersBefore.length);
       const plainWorker = saveWorkers.at(-1)!;
       expect(plainWorker.messages.slice(answersBefore), 'de gewone writer rekende in de worker').toEqual(['result:writer']);
+      const jobsAfter = plainWorker.posts.filter(post => post.kind === 'job' && post.document === plainId);
+      expect(jobsAfter.length, 'één nieuwe job voor de bewerkte Ctrl+S').toBe(jobsBefore.length + 1);
+      expect(jobsAfter.at(-1)!.base, 'de bewerkte Ctrl+S rekende als verschil tegen de vorige opslag van dit document')
+        .toBe(jobsBefore.at(-1)!.version);
       expect(plainWorker.terminated, 'de gewone writer laat de worker staan').toBe(false);
       const plain = await page.evaluate(async () => {
         const state = window.__OPS__!.store.getState();
@@ -1079,7 +1123,8 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
   await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().isDirty)).toBe(false);
   await expectSavingThenSaved();
   const ifcxWorker = (await saveWorkerLog()).at(-1)!;
-  expect(ifcxWorker.messages.slice(ifcxAnswersBefore), 'IFCX rekende in de opslagworker').toEqual(['result:writer']);
+  expect(ifcxWorker.messages.slice(ifcxAnswersBefore).filter(message => message !== 'seed'), 'IFCX rekende in de opslagworker')
+    .toEqual(['result:writer']);
   const ifcxSaved = await page.evaluate(async (id) => {
     const state = window.__OPS__!.store.getState();
     const file = new Uint8Array(await (await state.fileHandle!.getFile()).arrayBuffer());

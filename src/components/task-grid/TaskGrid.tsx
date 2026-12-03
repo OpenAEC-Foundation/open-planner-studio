@@ -120,6 +120,7 @@ export function TaskGrid({
       pinned: preference.pinned,
       align: option.align,
       sort: columnSort?.(preference.id),
+      headerTooltip: option.headerTooltip,
     }];
   }), [surfacePreferences.columns, optionsById, previewWidths, columnSort]);
 

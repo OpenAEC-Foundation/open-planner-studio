@@ -15,6 +15,8 @@ import { SEQUENCE_TYPE_OPTIONS } from '@/types/sequence';
 import { localizeLagHourSuffix } from '@/utils/lagFormat';
 import { parseableHourSuffix } from '@/utils/durationFormat';
 import { useEffectiveDurationDisplay } from '@/hooks/useDurationMeasure';
+import { useDateMarkerLabel, useDateMarkerLegend, useDateMarkersShown, type DateMarkerLabel } from '@/hooks/useDateMarkers';
+import { dateMarkerFor, type DateMarkerSide } from '@/utils/dateMarkers';
 import {
   durationSuffixesFrom, formatMeasuredDurationText, formatWorkDaysText, type MeasuredDuration,
 } from '@/utils/taskDuration';
@@ -27,8 +29,11 @@ import {
   type DcmaMetric, DCMA_DAYS, type ResourceLoadingRow, type ResourceAssignmentRow, type WbsSummaryRow,
   computeLookAhead, computeCriticalReport, computeProgressReport, computeScheduleHealth,
   computeResourceLoading, computeResourceAssignments, computeWbsSummary, computeProgressCurve, type ProgressCurveRiskRow,
+  narrowReportContext, scopedActivityCounts,
 } from '@/engine/reports';
 import type { CurveChartSpec } from '@/services/pdf/pdfCurveChart';
+import type { TableReportTaskScope } from './useTableReportTaskScope';
+import { scopeNoteCountOptions, type TableReportScopeLabel } from './tableReportScope';
 import { REPORT_COLORS, section, type ReportColumn, type ReportSummaryItem, type TableReportSpec } from './tableReportSpec';
 
 type T = TFunction<'report'>;
@@ -40,6 +45,7 @@ type DD = ReturnType<typeof useDisplayDate> & {
   duration: (duration: MeasuredDuration, hoursPerDay: number) => string;
   remaining: (duration: MeasuredDuration) => string;
   workDays: (days: number) => string;
+  marker: (taskId: string, side: DateMarkerSide) => DateMarkerLabel | undefined;
 };
 
 const RESOURCE_TYPE_KEY = {
@@ -97,6 +103,11 @@ function taskDateCol<R extends { taskId: string }>(
 ): ReportColumn<R> {
   return { key, header, width, align: 'left', text: r => dd.taskDate(r.taskId, get(r), side) || '—' };
 }
+function shownDateCol<R extends { taskId: string }>(
+  key: string, header: string, get: (r: R) => string | undefined, side: DateMarkerSide, dd: DD,
+): ReportColumn<R> {
+  return { ...taskDateCol(key, header, get, side === 'start' ? 'start' : 'end', dd), marker: r => dd.marker(r.taskId, side) };
+}
 function remainingCol<R extends { remaining: MeasuredDuration }>(t: T, dd: DD): ReportColumn<R> {
   return { key: 'remaining', header: t('tableReports.common.remaining'), width: 70, align: 'right', text: r => dd.remaining(r.remaining) };
 }
@@ -140,6 +151,14 @@ function commonNotes(t: T, dd: DD, ctx: ReportContext, stale: boolean, statusDat
   return notes;
 }
 
+function scopeNote(t: T, reportType: ReportType, options: TableReportOptions, ctx: ReportContext, label: TableReportScopeLabel | null): string | null {
+  if (!label || !ctx.scope) return null;
+  const counts = scopedActivityCounts(ctx, scopeNoteCountOptions(reportType, options));
+  return label.kind === 'view'
+    ? t('tableReports.taskSource.noteView', counts)
+    : t('tableReports.taskSource.noteLayout', { ...counts, name: label.name });
+}
+
 function resourcesText(names: string[]): string {
   if (names.length <= 2) return names.join(', ');
   return `${names.slice(0, 2).join(', ')} +${names.length - 2}`;
@@ -155,8 +174,8 @@ function buildLookAhead(ctx: ReportContext, o: TableReportOptions, t: T, dd: DD,
   const p = 'tableReports.lookAhead';
   const columns: ReportColumn<LookAheadRow>[] = [
     wbsCol(t), nameCol(t),
-    taskDateCol('start', t('tableReports.common.start'), r => r.start, 'start', dd),
-    taskDateCol('finish', t('tableReports.common.finish'), r => r.finish, 'end', dd),
+    shownDateCol('start', t('tableReports.common.start'), r => r.start, 'start', dd),
+    shownDateCol('finish', t('tableReports.common.finish'), r => r.finish, 'finish', dd),
     remainingCol(t, dd), completionCol(t), tfCol(t, dd), criticalCol(t),
     { key: 'resources', header: t('tableReports.common.resources'), width: 150, align: 'left', text: r => resourcesText(r.resources) },
     statusCol(t, r => t(`tableReports.lookAhead.status_${r.status}`), r => LOOK_AHEAD_COLOR[r.status], 120),
@@ -184,8 +203,8 @@ function buildCritical(ctx: ReportContext, o: TableReportOptions, t: T, dd: DD, 
   const p = 'tableReports.critical';
   const columns: ReportColumn<CriticalRow>[] = [
     wbsCol(t), nameCol(t, 260),
-    taskDateCol('start', t('tableReports.common.start'), r => r.start, 'start', dd),
-    taskDateCol('finish', t('tableReports.common.finish'), r => r.finish, 'end', dd),
+    shownDateCol('start', t('tableReports.common.start'), r => r.start, 'start', dd),
+    shownDateCol('finish', t('tableReports.common.finish'), r => r.finish, 'finish', dd),
     remainingCol(t, dd), tfCol(t, dd),
     { key: 'ff', header: t('tableReports.common.freeFloat'), width: 70, align: 'right', text: r => dd.num(r.freeFloat) },
     { key: 'path', header: t(`${p}.floatPath`), width: 60, align: 'right', text: r => (r.floatPath === undefined ? '—' : String(r.floatPath)) },
@@ -213,7 +232,7 @@ function buildProgress(ctx: ReportContext, o: TableReportOptions, t: T, dd: DD, 
   const columns: ReportColumn<ProgressRow>[] = [
     wbsCol(t), nameCol(t),
     taskDateCol('baselineFinish', t(`${p}.baselineFinish`), r => r.baselineFinish, 'end', dd),
-    taskDateCol('finish', t(`${p}.forecastFinish`), r => r.finish, 'end', dd),
+    shownDateCol('finish', t(`${p}.forecastFinish`), r => r.finish, 'finish', dd),
     completionCol(t), remainingCol(t, dd), tfCol(t, dd), criticalCol(t),
     statusCol(t, r => t(`tableReports.progress.status_${r.status}`), r => PROGRESS_COLOR[r.status], 130),
   ];
@@ -321,7 +340,7 @@ function buildProgressCurve(ctx: ReportContext, t: T, dd: DD, stale: boolean, lo
   const columns: ReportColumn<ProgressCurveRiskRow>[] = [
     wbsCol(t), nameCol(t),
     taskDateCol('baselineFinish', t('tableReports.progress.baselineFinish'), r => r.baselineFinish, 'end', dd),
-    taskDateCol('finish', t('tableReports.progress.forecastFinish'), r => r.finish, 'end', dd),
+    shownDateCol('finish', t('tableReports.progress.forecastFinish'), r => r.finish, 'finish', dd),
     {
       key: 'variance', header: t('tableReports.progress.finishVariance'), width: 80, align: 'right',
       text: r => (r.finishVarianceDays === undefined ? '—' : dd.signed(r.finishVarianceDays)),
@@ -525,8 +544,8 @@ function buildResourceAssignments(ctx: ReportContext, o: TableReportOptions, t: 
     { key: 'resource', header: t(`${p}.resource`), width: 170, align: 'left', text: row => (firstOfGroup.has(row.assignmentId) ? row.resourceName : ''), bold: () => true },
     { key: 'type', header: t('tableReports.resourceLoading.type'), width: 95, align: 'left', text: row => (firstOfGroup.has(row.assignmentId) ? tCommon(RESOURCE_TYPE_KEY[row.resourceType]) : '') },
     wbsCol(t), nameCol(t, 200),
-    taskDateCol('start', t('tableReports.common.start'), r => r.start, 'start', dd),
-    taskDateCol('finish', t('tableReports.common.finish'), r => r.finish, 'end', dd),
+    shownDateCol('start', t('tableReports.common.start'), r => r.start, 'start', dd),
+    shownDateCol('finish', t('tableReports.common.finish'), r => r.finish, 'finish', dd),
     remainingCol(t, dd),
     { key: 'units', header: t(`${p}.units`), width: 75, align: 'right',
       text: r => r.resourceType === 'COST' ? (r.costAmount !== undefined ? dd.num(r.costAmount) : '—') : dd.num(r.unitsPerDay) },
@@ -554,8 +573,8 @@ function buildWbsSummary(ctx: ReportContext, o: TableReportOptions, t: T, dd: DD
   const columns: ReportColumn<WbsSummaryRow>[] = [
     { key: 'wbs', header: t('tableReports.common.wbs'), width: 80, align: 'left', text: r => r.wbs, bold: r => r.isSummary },
     { key: 'name', header: t('tableReports.common.name'), width: 240, align: 'left', text: r => r.name, bold: r => r.isSummary, indent: r => Math.max(0, r.level - 1) * 14 },
-    taskDateCol('start', t('tableReports.common.start'), r => r.start, 'start', dd),
-    taskDateCol('finish', t('tableReports.common.finish'), r => r.finish, 'end', dd),
+    shownDateCol('start', t('tableReports.common.start'), r => r.start, 'start', dd),
+    shownDateCol('finish', t('tableReports.common.finish'), r => r.finish, 'finish', dd),
     taskDateCol('baselineStart', t(`${p}.baselineStart`), r => r.baselineStart, 'start', dd),
     taskDateCol('baselineFinish', t(`${p}.baselineFinish`), r => r.baselineFinish, 'end', dd),
     { key: 'duration', header: t(`${p}.duration`), width: 70, align: 'right', text: r => (r.duration ? dd.duration(r.duration, r.hoursPerDay) : dd.workDays(r.durationDays)) },
@@ -580,7 +599,7 @@ function buildWbsSummary(ctx: ReportContext, o: TableReportOptions, t: T, dd: DD
   };
 }
 
-export function useTableReportSpec(reportType: ReportType, options: TableReportOptions): TableReportSpec | null {
+export function useTableReportSpec(reportType: ReportType, options: TableReportOptions, scope: TableReportTaskScope): TableReportSpec | null {
   const { t, i18n } = useTranslation('report');
   const { t: tCommon } = useTranslation('common');
   const dates = useDisplayDate();
@@ -588,9 +607,13 @@ export function useTableReportSpec(reportType: ReportType, options: TableReportO
   const locale = i18n.language;
   const hourSuffix = parseableHourSuffix(tCommon('duration.suffixHour'));
   const durationDisplay = useEffectiveDurationDisplay();
+  const markersShown = useDateMarkersShown();
+  const markerLegend = useDateMarkerLegend();
+  const markerLabel = useDateMarkerLabel();
   const dd = useMemo<DD>(() => {
     const label = makeTaskDateLabeler(ctx);
     const suffixes = durationSuffixesFrom(tCommon);
+    const tasksById = new Map(ctx.tasks.map(task => [task.id, task] as const));
     return {
       ...dates,
       num: n => formatReportNumber(n, locale),
@@ -600,26 +623,36 @@ export function useTableReportSpec(reportType: ReportType, options: TableReportO
       duration: (duration, hoursPerDay) => formatMeasuredDurationText(duration, hoursPerDay, { display: durationDisplay, suffixes, locale }),
       remaining: duration => formatMeasuredDurationText(duration, 1, { display: 'auto', suffixes, locale }),
       workDays: days => formatWorkDaysText(days, { suffixes, locale }),
+      marker: (taskId, side) => {
+        const task = markersShown ? tasksById.get(taskId) : undefined;
+        const marker = task ? dateMarkerFor(task, side) : null;
+        return marker ? markerLabel(marker) : undefined;
+      },
     };
-  }, [dates, locale, hourSuffix, ctx, tCommon, durationDisplay]);
+  }, [dates, locale, hourSuffix, ctx, tCommon, durationDisplay, markersShown, markerLabel]);
   const datesAsRecorded = useAppStore(s => s.datesAsRecorded);
+  const scoped = useMemo(() => narrowReportContext(ctx, scope.filter, scope.viewCtx), [ctx, scope.filter, scope.viewCtx]);
   return useMemo(() => {
     if (!isTableReportType(reportType)) return null;
     const build = (): TableReportSpec | null => {
       switch (reportType) {
-        case 'lookAhead': return buildLookAhead(ctx, options, t, dd, stale);
-        case 'critical': return buildCritical(ctx, options, t, dd, stale);
-        case 'progress': return buildProgress(ctx, options, t, dd, stale);
+        case 'lookAhead': return buildLookAhead(scoped, options, t, dd, stale);
+        case 'critical': return buildCritical(scoped, options, t, dd, stale);
+        case 'progress': return buildProgress(scoped, options, t, dd, stale);
         case 'progressCurve': return buildProgressCurve(ctx, t, dd, stale, locale);
         case 'health': return buildHealth(ctx, options, t, dd, stale);
         case 'resourceLoading': return buildResourceLoading(ctx, options, t, tCommon, dd, stale, locale);
-        case 'resourceAssignments': return buildResourceAssignments(ctx, options, t, tCommon, dd, stale);
-        case 'wbsSummary': return buildWbsSummary(ctx, options, t, dd, stale);
+        case 'resourceAssignments': return buildResourceAssignments(scoped, options, t, tCommon, dd, stale);
+        case 'wbsSummary': return buildWbsSummary(scoped, options, t, dd, stale);
         default: return null;
       }
     };
     const spec = build();
-    if (spec && datesAsRecorded) spec.notes = [t('tableReports.recordedDatesNote'), ...spec.notes];
+    if (!spec) return spec;
+    const filterNote = scopeNote(t, reportType, options, scoped, scope.label);
+    if (filterNote) spec.notes = [filterNote, ...spec.notes];
+    if (datesAsRecorded) spec.notes = [t('tableReports.recordedDatesNote'), ...spec.notes];
+    if (markersShown && spec.sections.some(s => s.columns.some(c => c.marker))) spec.footnote = markerLegend;
     return spec;
-  }, [reportType, options, ctx, stale, datesAsRecorded, t, tCommon, dd, locale]);
+  }, [reportType, options, ctx, scoped, scope.label, stale, datesAsRecorded, t, tCommon, dd, locale, markersShown, markerLegend]);
 }

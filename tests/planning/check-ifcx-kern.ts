@@ -395,7 +395,7 @@ test('de eigen schemacontrole keurt een kapotte uitvoer af', () => {
 });
 
 const NOT_CARRIED_YET = [
-  'libraryPool', 'sourceScheduleNotes', 'recordedTimes',
+  'libraryPool', 'sourceScheduleNotes', 'recordedTimes', 'baselineRawOrphanTaskGuids',
   'suggestedProfileId', 'xer', 'xerOrigin', 'xerSourceArchive', 'ifcSource', 'ifcLegacySchemaLoss', 'recoveryForeignSource',
   'xerSourceProjectId', 'xerArchiveIssue', 'xerMissingPlannedStarts', 'p6xmlReport', 'msProjectReport', 'withheldTaskTimeFields',
   'xerSourceArchiveStorage',

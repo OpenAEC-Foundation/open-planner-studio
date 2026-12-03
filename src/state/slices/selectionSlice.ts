@@ -209,11 +209,10 @@ export const createSelectionSlice: AppSliceFactory<SelectionSlice> = (runtime) =
     let skippedRelations: string[] = [];
     let clearedReferences = 0;
     let skippedAssignments = 0;
-    set((s) => {
+    runtime.mutate(set, (s) => {
       const clip = s.taskClipboard;
-      if (!clip || clip.tasks.length === 0) return;
+      if (!clip || clip.tasks.length === 0) return false;
 
-      runtime.beginUndoable(s);
 
       const copiedIds = new Set(clip.tasks.map(t => t.id));
       const targetById = new Map(s.resources.map(r => [r.id, r] as const));
@@ -279,8 +278,7 @@ export const createSelectionSlice: AppSliceFactory<SelectionSlice> = (runtime) =
 
       s.selectedTaskIds = newRootIds;
       s.activeTaskId = newRootIds[0] ?? null;
-      runtime.finishMutation(s, { stale: true });
-    });
+    }, { stale: true });
     get().recomputeViewRows();
     notifyRelationsSkipped(get().notify, skippedRelations, 'relations-skipped-on-paste');
     notifyReferencesCleared(get().notify, clearedReferences);

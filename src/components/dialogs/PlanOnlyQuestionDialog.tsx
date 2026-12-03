@@ -43,12 +43,12 @@ export function PlanOnlyQuestionDialog() {
   const cancel = () => answerPlanOnlyQuestion(false);
   return (
     <PendingQuestionDialog
-      title={<span id="plan-only-question-title">{t(texts.title)}</span>}
+      title={t(texts.title)}
       onCancel={cancel}
       onConfirm={cancel}
       initialFocusRef={cancelRef}
       panelSizeClassName="w-[460px] max-w-[90vw]"
-      panelProps={{ 'data-ops-plan-only-question': reason, 'aria-labelledby': 'plan-only-question-title' }}
+      panelProps={{ 'data-ops-plan-only-question': reason }}
       bodyClassName="p-4 text-body leading-5"
       buttons={[
         { label: t(texts.continue), onClick: () => answerPlanOnlyQuestion(true), variant: 'secondary' },

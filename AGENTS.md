@@ -289,7 +289,12 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   (`src/services/ifc/stepFileGrammar.ts`); without the flag below, a model type it sees refuses, also before the point
   where a file breaks (with the flag the bytes route runs it on the text the reader gets, without the
   model part V).
-  Otherwise `readIFC` reads only the first data section: the first `DATA;` up to the first `ENDSEC;`. The save-target
+  Otherwise `readIFC` reads only the first data section: the first `DATA;` up to the first `ENDSEC;`. It takes those
+  entities from the same grammar pass, in one pass over the file; an instance with a comment, control character or
+  print directive is read on its own as before. A failed grammar, a reached recording limit, literal OPS 0.1 strings,
+  a URI in the data or a `DATA;` that is not a grammar section head sends reading to the old loop. The recording
+  limit accounts for the decoded source before collecting records. Guard: `check-ifc-grammar-entities.ts`
+  (entities equal to the old loop over the corpus and a fuzz). The save-target
   check runs only with the flag `ifcForeignContent`: model content refuses early, then the full C/A/V scan must
   prove that no foreign part remains. Unreadable existing targets refuse. Historical own headers share the exact
   recognition below; their DATA sections are still scanned strictly.
@@ -428,7 +433,7 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   outcome (nothing written, not marked saved, no notice) until `destroy`/`relaunch` is done or fails. Quitting and the
   updater have one owner of that phase (`claimShutdown`, `src/services/appQuit/shutdownPhase.ts`): during an install a
   window close is swallowed without a question, and the updater waits for a running quit. In quitting's final phase the
-  whole app is inert (`ui.appClosing` on the app root, also open dialogs and their keys), and it never destroys the
+  whole app is inert (`ui.appClosing` on `document.body`, including portals, dialogs and their keys), and it never destroys the
   window with a dirty document: it reopens and asks the close question. A save belongs to the document it was asked for: its re-checks
   (`refuseChangedDocumentWrite`) and its commit use that document id, never the active document; at most one waiting
   Ctrl+S per document.
@@ -449,7 +454,33 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
 - **Save worker (#804 steps 4 to 6).** `src/services/ifc/saveWorker/` computes what `prepareIfcOutput` computes (the
   plain writer, or the merge with a foreign part) in a Web Worker. The plain writer reuses it; after every answer to a
   merge (a result or a refusal) it stops and the next request starts a fresh one (knownbug 1936: a worker keeps the
-  garbage of its source copy and indexes, about 2 GB on the desktop at 157 MB). The mounted app owns one client
+  garbage of its source copy and indexes, about 2 GB on the desktop at 157 MB). The worker keeps one mirror of the
+  writer input per document (`writerInputMirror.ts`). When a document without a building model is opened, replaced or
+  becomes active for the first time, the mounted app gives the worker that document's base at the next idle moment
+  (`src/state/saveWorkerBase.ts`, idle timeout 1 s; this also starts the worker). A base holds only for the worker
+  instance that received it (`generation`): switching back to a tab whose base that worker still holds posts nothing,
+  and after the worker was replaced (a model save stops it) the tab gets a new base at the next idle moment. Every document id that leaves the registry or gets new content (closing or
+  replacing a tab) is forgotten on both sides, whatever posted its mirror. **One transfer path** carries the writer
+  input for the base and for every plain writer request: a cursor (`ValueCursor`) walks the input once and emits each
+  bounded part exactly once, at most 20,000 nodes and 1,048,576 bytes per message (`IFC_INPUT_SLICE`), counted as the
+  worst case of the V8 serializer per kind of value: a string or record key 2 bytes per UTF-16 unit plus its header, a
+  byte array the bytes the copy carries, a number 9 bytes, a record 7, a list 17 plus 6 per slot, a Map or Set 7; room
+  for the message envelope and the document id is reserved.
+  A subtree that fits goes whole; a larger one is opened, so long strings, record keys, byte arrays, lists, records,
+  Maps and Sets go in bounded pieces. The worker appends the parts to its partial input (`ValueBuilder`) and installs the mirror only
+  when the last part arrives; a part out of order drops the document's mirror. The base posts one part per idle moment.
+  A writer request continues the same cursor where the base stopped (it does not wait for an answer, the worker handles
+  messages in order), posts the rest with a yield between parts (`scheduler.yield`, otherwise a `MessageChannel` turn),
+  and then sends the job against the finished transfer; a request on a complete mirror sends the difference in the job,
+  and streams it the same way when it does not fit one message. Export → IFC (also with the resource library) passes the
+  active document, so it uses that document's mirror and its export-only project fields travel as a difference; file
+  and commit rules stay those of the export. A request without a document uses a one-off scope that is forgotten
+  afterwards. If the worker dies before `started` while parts go out, the request falls back like a start
+  failure. On `mirrorMissing` the transfer starts again from nothing, once. The difference goes by reference
+  (Immer keeps unchanged data), also inside a changed element (a renamed baseline does not resend its rows); lists go as
+  runs of reused indexes plus the changed elements, paired with the old element at the same place (one inserted or
+  removed plain value does not shift the rest), records as key/value pairs (own keys such as `__proto__` stay own keys).
+  The worker rebuilds the full input, deep-frozen, and runs the writer unchanged. The mounted app owns one client
   (`appStore.ts`) and hands its compute function to the save routes unconditionally, through
   `StoreRuntimeOptions.ifcSaveCompute`: the plain writer and the merge run in the worker for Ctrl+S (also *Save* in the
   close question), Save As, Export → IFC, the export with the resource library and Auto-save to the file
@@ -475,7 +506,16 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   bundles get the headless-core boundary (`vite.config.ts`: `zustand` without React, `STUBBED` modules as throwing
   stubs). Tests: `check-save-worker.ts` (bytes, errors, lifetime), `check-ifc-document-save.ts` (the routes with an
   injected worker), `save-worker-production.spec.ts` (the production config, its modules incl. dynamic chunks) and
-  `settings-tabs.spec.ts` (the app starts the worker itself on a real Ctrl+S, for a model and a plain file).
+  `settings-tabs.spec.ts` (the app gives the worker a base before the first save and computes in it on a real Ctrl+S,
+  for a model and a plain file), plus `check-save-worker-spiegel.ts` (the difference protocol: byte-identical to a full
+  write after every edit, size of a small edit, own keys, restart and error, slices bounded in nodes and in measured
+  serialized bytes with long strings, CJK strings and keys, a record key larger than a slice, byte arrays, Maps and
+  Sets, no node sent twice, a large replacement, a save before the first slice and after one slice, a save without a
+  document, a retained XER archive with no message over 1 MiB, an IFCX file with 12,000 element links (ASCII and CJK
+  link targets, cold and after the base) with no message over 1 MiB, an own field with an id over 1 MiB, the work on a
+  10,000-task plan, two tabs saved in turn, a worker replaced by a model save (also while the planning tab is already
+  active again), Export → IFC via the mirror, closing a tab, an export queued while its tab closes, and a tab saved
+  before its seed and then closed); `settings-tabs.spec.ts` records each outgoing slice and job with its base.
 - **Save status in the status bar** (#804 step 5, every document): "Saving…" from the request (Ctrl+S, Save As, *Save*
   in the close question) through the end of the whole save, then "Saved 14:32", and "Unsaved" once the document changes
   again. It lives on the document registry (`DocumentEntry.saveState`, `src/state/documentSaveState.ts`), not in

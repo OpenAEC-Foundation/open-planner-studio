@@ -65,6 +65,7 @@ export interface CellEditIntent {
   columnId: TaskColumnId;
   route: CellEditRoute;
   value: unknown;
+  durationPasteDisplay?: Pick<TaskColumnContext, 'durationDisplay' | 'workdayDurationMeasure'>;
 }
 
 export type CellEditRoute =
@@ -91,6 +92,13 @@ export interface AssignmentSetIntent {
   tokens: readonly TaskAssignmentToken[];
 }
 
+export interface AssignmentWorkPasteIntent {
+  kind: 'assignment-work-paste';
+  taskId: string;
+  columnId: TaskColumnId;
+  sources: readonly { text: string; rowKey: string; numberLocale?: string }[];
+}
+
 export interface TaskAssignmentToken {
   resourceId: string;
   assignmentId?: string;
@@ -103,7 +111,7 @@ export interface TaskAssignmentToken {
 
 export type TaskAssignmentResourceKind = 'cost' | 'work';
 
-export type GridWriteIntent = CellEditIntent | RelationSetIntent | AssignmentSetIntent;
+export type GridWriteIntent = CellEditIntent | RelationSetIntent | AssignmentSetIntent | AssignmentWorkPasteIntent;
 
 export interface PasteIntent {
   kind: 'paste';

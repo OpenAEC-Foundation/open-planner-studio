@@ -61,6 +61,7 @@ check-dag-uur-lag.ts matrix
 check-dagenmaat-lopers.ts matrix
 check-date-format.ts matrix
 check-date-input-commit.ts matrix
+check-date-markers.ts matrix
 check-date-picker-month.ts matrix
 check-datetime.ts matrix
 check-dcma.ts matrix
@@ -213,6 +214,7 @@ check-ifc-foreign-verwijderen.ts matrix
 check-ifc-foreign-werk.ts los
 check-ifc-foreign-werksoortkleur.ts matrix
 check-ifc-globalid.ts matrix
+check-ifc-grammar-entities.ts matrix
 check-ifc-kalendertijd.ts matrix
 check-ifc-legacy-arity.ts matrix
 check-ifc-lexical-boundaries.ts matrix
@@ -259,9 +261,9 @@ check-import-unique-ids.ts matrix
 check-just-updated.ts matrix
 check-kalender-ms-randen.ts matrix
 check-kalender-ms-wandeling.ts matrix
-check-knownbug-2.ts matrix
 check-keyboard-event-routing.ts matrix
 check-knownbug-114.ts matrix
+check-knownbug-2.ts matrix
 check-knownbug-4.ts matrix
 check-knownbug-7.ts matrix
 check-lag-format.ts matrix
@@ -347,6 +349,7 @@ check-p6xml-project-code.ts matrix
 check-p6xml-writer-labels.ts matrix
 check-p6xml-writer-p6.ts matrix
 check-p6xml-xer-parity.ts matrix
+check-paper-sizes.ts matrix
 check-paste-references.ts matrix
 check-place-file-exclusive.ts matrix
 check-placement-load.ts matrix
@@ -431,6 +434,7 @@ check-row-drag-intent.ts matrix
 check-run-ts-cleanup.ts matrix
 check-save-dialog-extension.ts matrix
 check-save-failure-status.ts matrix
+check-save-worker-spiegel.ts matrix
 check-save-worker.ts matrix
 check-saved-filters.ts matrix
 check-schedule-errors.ts matrix
@@ -506,6 +510,7 @@ check-task-tree.ts matrix
 check-task-trigger-changes.ts matrix
 check-tauri-capability-scopes.ts matrix
 check-tauri-refresh-evidence.ts matrix
+check-testmachine-804.ts matrix
 check-text-asset.ts matrix
 check-theme-bar-contrast.ts matrix
 check-theme-contrast.ts matrix

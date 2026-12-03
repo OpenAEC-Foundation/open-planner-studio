@@ -4,8 +4,11 @@ import {
   computeLookAhead, computeCriticalReport, computeProgressReport, computeScheduleHealth,
   computeResourceLoading, computeResourceAssignments, computeResourceGanttRows, computeWbsSummary, progressState,
   computeProgressCurve, PROGRESS_CURVE_MAX_SAMPLES, type CurvePoint,
-  remainingDays, resourceBandLabels, taskDepths, taskFinish, taskStart,
+  remainingDays, resourceBandLabels, taskDepths, taskFinish, taskStart, narrowReportContext, scopedActivityCounts,
 } from '@/engine/reports';
+import type { ViewContext } from '@/engine/view/filterEval';
+import type { FilterNode, Layout } from '@/types/view';
+import { resolveTableReportScope, scopeNoteCountOptions } from '@/components/panels/reports/tableReportScope';
 import { assignmentCurveState, contouredAssignmentIds } from '@/engine/contour/curveState';
 import { formatReportNumber, formatSignedReportNumber, localizeDecimalPoint } from '@/utils/reportNumber';
 import { layoutRuns, stripBidiControls, type ShapeFontkitFont, type ShapingFonts } from '@/services/pdf/bidiShape';
@@ -463,6 +466,176 @@ eq('scenario: B rest = 6 wd (10 × 60%)', remainingDays(ctx, byId(B)), 6);
   eq('wbs: volledige boom met activiteiten ⇒ 8 rijen in documentvolgorde', r2.rows.map(x => x.name), ['Fase 1', 'A fundering', 'B casco', 'C gevel', 'E oplevering casco', 'D los werk', 'F lange taak', 'G kort los werk']);
   eq('wbs: niveaus', r2.rows.map(x => x.level), [1, 2, 2, 2, 2, 1, 1, 1]);
   eq('wbs: tellingen', [r2.counts.elements, r2.counts.activities], [1, 7]);
+}
+
+{
+  const viewCtx: ViewContext = {
+    activityCodeTypes: [], customFieldDefs: [], resources: [...ctx.resources], assignments: [...ctx.assignments], noneLabel: '—',
+  };
+  const ploeg: FilterNode = { kind: 'rule', field: { src: 'resource' }, operator: 'in', value: ['Ploeg 1'] };
+  eq('1471: zonder filter blijft de context dezelfde', narrowReportContext(ctx, null, viewCtx) === ctx, true);
+  const sub = narrowReportContext(ctx, ploeg, viewCtx);
+  const inScope = new Set([A, B, D]);
+  eq('1471: bladtaken die het filter halen plus hun ouders', sub.tasks.map(t => t.id), [fase, A, B, D]);
+  eq('1471: de context weet de hele planning', sub.scope?.projectTasks.length, ctx.tasks.length);
+  const activities = { includeHammocks: false };
+  eq('1471: tellingen van de selectie', scopedActivityCounts(sub, activities), { shown: 3, total: 7 });
+  eq('1471: zonder selectie telt alles', scopedActivityCounts(ctx, activities), { shown: 7, total: 7 });
+
+  const project: ReportingPeriod = { preset: 'project' };
+  const laFull = computeLookAhead(ctx, { period: project, nearCriticalDays: 5 });
+  const laSub = computeLookAhead(sub, { period: project, nearCriticalDays: 5 });
+  eq('1471: look-ahead "hele project" blijft de projectspanne', [laSub.from, laSub.to], [laFull.from, laFull.to]);
+  eq('1471: look-ahead = dezelfde rijen, alleen uit de selectie',
+    laSub.rows.map(r => r.taskId), laFull.rows.filter(r => inScope.has(r.taskId)).map(r => r.taskId));
+  eq('1471: look-ahead telt alleen de selectie', laSub.counts.total, laSub.rows.length);
+
+  const crFull = computeCriticalReport(ctx, { nearCriticalDays: 5 });
+  const crSub = computeCriticalReport(sub, { nearCriticalDays: 5 });
+  eq('1471: kritiek = rijen uit de selectie', crSub.rows.map(r => r.taskId), crFull.rows.filter(r => inScope.has(r.taskId)).map(r => r.taskId));
+  eq('1471: kritiek telt de bladtaken van de selectie', crSub.counts.leaves, 3);
+  const paths = ctx.cpmResult!.criticalPaths.filter(p => p.some(id => inScope.has(id) || id === fase)).length;
+  eq('1471: kritiek telt alleen paden door de selectie', crSub.pathCount, paths);
+
+  const prSub = computeProgressReport(sub, { period: { preset: 'lastMonth' }, nearCriticalDays: 5 });
+  eq('1471: voortgang telt de selectie', prSub.summary.counts.total, 3);
+  const latest = (xs: (string | undefined)[]) => xs.filter((x): x is string => !!x).sort().at(-1);
+  eq('1471: prognose-einde = laatste einde in de selectie', prSub.summary.forecastFinish, latest([A, B, D].map(id => taskFinish(byId(id)))));
+  eq('1471: baseline-einde = laatste baseline-einde in de selectie', prSub.summary.baselineFinish,
+    latest(ctx.baseline!.tasks.filter(b => inScope.has(b.taskId)).map(b => b.finish)));
+  const prFull = computeProgressReport(ctx, { period: { preset: 'lastMonth' }, nearCriticalDays: 5 });
+  eq('1471: zonder selectie blijft het projecteinde', prFull.summary.baselineFinish, ctx.baseline!.projectEnd);
+  eq('1471: selectie met baseline ⇒ gepland t.o.v. de baseline', prSub.summary.plannedBasis, 'baseline');
+  const withoutSelected = { ...ctx.baseline!, tasks: ctx.baseline!.tasks.filter(b => !inScope.has(b.taskId)) };
+  const prNew = computeProgressReport({ ...sub, baseline: withoutSelected }, { period: { preset: 'lastMonth' }, nearCriticalDays: 5 });
+  eq('1471: selectie zonder baseline-regels ⇒ huidige planning als basis, geen baseline-einde',
+    [prNew.summary.plannedBasis, prNew.summary.baselineFinish], ['current', undefined]);
+
+  const raFull = computeResourceAssignments(ctx, { period: project, includeCompleted: true });
+  const raSub = computeResourceAssignments(sub, { period: project, includeCompleted: true });
+  eq('1471: toewijzingen van de selectie', raSub.rows.map(r => r.assignmentId), raFull.rows.filter(r => inScope.has(r.taskId)).map(r => r.assignmentId));
+  eq('1471: zonder resource telt alleen de selectie', [raFull.counts.unassignedTasks > 0, raSub.counts.unassignedTasks], [true, 0]);
+
+  const wbs = computeWbsSummary(sub, { maxLevel: 0, includeActivities: true });
+  eq('1471: wbs toont alleen de selectie', wbs.rows.map(r => r.name), ['Fase 1', 'A fundering', 'B casco', 'D los werk']);
+  const f = wbs.rows[0];
+  eq('1471: wbs telt alleen activiteiten uit de selectie', f.counts.total, 2);
+  eq('1471: wbs-element loopt van de eerste tot de laatste activiteit in de selectie',
+    [f.start, f.finish], [taskStart(byId(A)), taskFinish(byId(B))]);
+  ok('1471: wbs-voortgang over de selectie ligt tussen A en B', f.completion > byId(B).time.completion && f.completion < 1, `kreeg ${f.completion}`);
+  ok('1471: wbs-duur van het deel is positief', f.durationDays > 0, `kreeg ${f.durationDays}`);
+  const full = computeWbsSummary(ctx, { maxLevel: 1, includeActivities: false }).rows[0];
+  eq('1471: zonder selectie de eigen datums van het element', [full.start, full.finish], [byId(fase).time.earlyStart, byId(fase).time.earlyFinish]);
+
+  eq('1471: standaard alle taken', DEFAULT_TABLE_REPORT_OPTIONS.lookAheadTaskSource, { kind: 'all' });
+  const parsed = parseTableReportOptions({
+    lookAheadTaskSource: { kind: 'view' }, criticalTaskSource: { kind: 'layout', id: 'lay-1' },
+    progressTaskSource: { kind: 'layout', id: '' }, resourceAssignmentTaskSource: 'view', wbsSummaryTaskSource: { kind: 'onbekend' },
+  });
+  eq('1471: bronnen inlezen', [parsed.lookAheadTaskSource, parsed.criticalTaskSource, parsed.progressTaskSource,
+    parsed.resourceAssignmentTaskSource, parsed.wbsSummaryTaskSource],
+  [{ kind: 'view' }, { kind: 'layout', id: 'lay-1' }, { kind: 'all' }, { kind: 'all' }, { kind: 'all' }]);
+}
+
+{
+  const mk = (id: string, name: string, parentId: string | null, childIds: string[], start: string, finish: string, extra: Partial<Task> = {}): Task => {
+    const t = structuredClone(byId(G));
+    t.time = {
+      ...t.time, earlyStart: start, earlyFinish: finish, scheduleStart: start, scheduleFinish: finish,
+      scheduleDuration: 1, isCritical: false, totalFloat: 5, actualStart: undefined, actualFinish: undefined, completion: 0,
+    };
+    return { ...t, id, name, wbsCode: id, parentId, childIds, isSummary: childIds.length > 0, ...extra };
+  };
+  const tasks: Task[] = [
+    mk('P', 'Fase N', null, ['X', 'W', 'H'], '2026-09-07', '2026-09-18'),
+    mk('X', 'Losse klus', 'P', [], '2026-09-18', '2026-09-18'),
+    mk('W', 'Losse middag', 'P', [], '2026-09-18T08:00', '2026-09-18T12:00'),
+    mk('H', 'Hamer', 'P', [], '2026-09-07', '2026-09-16', { isHammock: true }),
+    mk('Q', 'Fase K', null, ['Y', 'Z'], '2026-09-07', '2026-09-11'),
+    mk('Y', 'Kritiek', 'Q', [], '2026-09-07', '2026-09-11', {}),
+    mk('Z', 'Zijtak', 'Q', [], '2026-09-07', '2026-09-08'),
+    mk('M', 'Fase M', null, ['M1', 'M2', 'M3'], '2026-09-07', '2026-09-18'),
+    mk('M1', 'Gevel dag', 'M', [], '2026-09-18', '2026-09-18'),
+    mk('M2', 'Gevel uur', 'M', [], '2026-09-18T08:00', '2026-09-18T12:00'),
+    mk('M3', 'Steiger', 'M', [], '2026-09-07', '2026-09-07'),
+    mk('E0', 'Leeg WBS-element', null, [], '2026-09-07', '2026-09-07', { isSummary: true }),
+  ];
+  const y = tasks.find(t => t.id === 'Y')!;
+  y.time = { ...y.time, isCritical: true, totalFloat: 0 };
+  const synth: ReportContext = {
+    ...ctx, tasks, statusDate: '2026-09-07',
+    assignments: [{ id: 'aH', taskId: 'H', resourceId: R, unitsPerDay: 1 }],
+    cpmResult: { ...ctx.cpmResult!, criticalPaths: [['Q', 'Y']] },
+    baseline: {
+      ...ctx.baseline!, tasks: [
+        { taskId: 'X', start: '2026-09-18', finish: '2026-09-18', duration: 1, isMilestone: false },
+        { taskId: 'W', start: '2026-09-18T08:00', finish: '2026-09-18T12:00', duration: 1, isMilestone: false },
+      ],
+    },
+  };
+  const named = (operator: 'eq' | 'contains', value: string): FilterNode => ({ kind: 'rule', field: { src: 'builtin', key: 'name' }, operator, value });
+  const viewCtx: ViewContext = { activityCodeTypes: [], customFieldDefs: [], resources: [...ctx.resources], assignments: [...synth.assignments], noneLabel: '—' };
+  const only = (filter: FilterNode) => narrowReportContext(synth, filter, viewCtx);
+  const wbsOf = (c: ReportContext, id: string) => computeWbsSummary(c, { maxLevel: 0, includeActivities: false }).rows.find(r => r.taskId === id)!;
+
+  const losse = only(named('contains', 'Losse'));
+  const onLosse = wbsOf(losse, 'P');
+  eq('1471/review: verborgen hamer telt niet mee in de spanne van het element',
+    [onLosse.start, onLosse.finish, onLosse.durationDays], ['2026-09-18', '2026-09-18', 1]);
+  const onH = wbsOf(only(named('eq', 'Hamer')), 'P');
+  eq('1471/review: alleen de hamer ⇒ de spanne van de hamer', [onH.start, onH.finish, onH.durationDays], ['2026-09-07', '2026-09-16', 8]);
+  const fullP = wbsOf(synth, 'P');
+  eq('1471/review: zonder selectie de eigen datums', [fullP.start, fullP.finish], ['2026-09-07', '2026-09-18']);
+  eq('1471/review: hamer blijft buiten de gewogen voortgang', onH.counts.total, 0);
+
+  eq('1471/review: einde op een hele dag gaat voor een einde om 12:00 (WBS)', wbsOf(only(named('contains', 'Gevel')), 'M').finish, '2026-09-18');
+  const pr = computeProgressReport(losse, { period: { preset: 'lastMonth' }, nearCriticalDays: 5 });
+  eq('1471/review: einde op een hele dag gaat voor een einde om 12:00 (prognose, baseline)',
+    [pr.summary.forecastFinish, pr.summary.baselineFinish], ['2026-09-18', '2026-09-18']);
+
+  eq('1471/review: lege WBS-elementen tellen niet als activiteit',
+    scopedActivityCounts(losse, { includeHammocks: false }), { shown: 2, total: 7 });
+  for (const includeActivities of [false, true]) {
+    const wbs = computeWbsSummary(synth, { maxLevel: 0, includeActivities });
+    const empty = wbs.rows.find(r => r.taskId === 'E0');
+    eq(`#1492 leeg WBS-element met activiteiten ${includeActivities ? 'aan' : 'uit'}`,
+      [empty?.isSummary, empty?.counts.total, wbs.counts.elements, wbs.counts.activities],
+      [true, 0, 4, includeActivities ? 8 : 0]);
+  }
+  const hamer = only(named('eq', 'Hamer'));
+  eq('1471/review: toewijzingen drukken de hamer af en tellen hem mee',
+    [computeResourceAssignments(hamer, { period: { preset: 'project' }, includeCompleted: true }).rows.length,
+      scopedActivityCounts(hamer, { includeHammocks: true }), scopedActivityCounts(hamer, { includeHammocks: false })],
+    [1, { shown: 1, total: 8 }, { shown: 0, total: 7 }]);
+
+  eq('1471/review: kritiek pad via de ouder telt niet voor een niet-kritieke zustertaak',
+    computeCriticalReport(only(named('eq', 'Zijtak')), { nearCriticalDays: 0 }).pathCount, 0);
+  eq('1471/review: kritiek pad door de gekozen activiteit telt wel',
+    computeCriticalReport(only(named('eq', 'Kritiek')), { nearCriticalDays: 0 }).pathCount, 1);
+
+  for (const includeActivities of [true, false]) {
+    const opts = { ...DEFAULT_TABLE_REPORT_OPTIONS, wbsSummaryIncludeActivities: includeActivities };
+    const wbsH = computeWbsSummary(hamer, { maxLevel: 0, includeActivities });
+    const tableCount = includeActivities ? wbsH.counts.activities : wbsH.rows.find(row => row.taskId === 'P')!.counts.total;
+    eq(`1471/review2: WBS-melding telt de hamer zoals de tabel (activiteiten ${includeActivities ? 'aan' : 'uit'})`,
+      [scopedActivityCounts(hamer, scopeNoteCountOptions('wbsSummary', opts)).shown, tableCount], includeActivities ? [1, 1] : [0, 0]);
+  }
+  ok('1471/review2: hamer blijft buiten de gewogen WBS-voortgang', computeWbsSummary(hamer, { maxLevel: 0, includeActivities: true }).rows[0].counts.total === 0);
+}
+
+{
+  const filter: FilterNode = { kind: 'rule', field: { src: 'builtin', key: 'name' }, operator: 'contains', value: 'x' };
+  const lay = (id: string, withFilter: boolean) => ({ id, name: `L ${id}`, ...(withFilter ? { filter } : {}) }) as unknown as Layout;
+  const own = { kind: 'layout', id: 'eigen' } as const;
+  eq('1471/review2: alle taken', resolveTableReportScope({ kind: 'all' }, filter, [], 'loading'), { state: 'all' });
+  eq('1471/review2: weergave zonder filter = alle taken', resolveTableReportScope({ kind: 'view' }, null, [], 'loading'), { state: 'all' });
+  eq('1471/review2: weergave met filter', resolveTableReportScope({ kind: 'view' }, filter, [], 'loading').state, 'filtered');
+  eq('1471/review2: eigen layout tijdens het lezen ⇒ wachten, niet alle taken', resolveTableReportScope(own, null, [], 'loading'), { state: 'held', reason: 'loading' });
+  eq('1471/review2: onleesbare layouts ⇒ blijven wachten', resolveTableReportScope(own, null, [], 'unreadable'), { state: 'held', reason: 'unreadable' });
+  eq('1471/review2: pas na een geslaagde lezing is een ontbrekende layout weg', resolveTableReportScope(own, null, [], 'loaded'), { state: 'gone', layoutId: 'eigen' });
+  eq('1471/review2: gevonden layout met filter, ook tijdens het lezen',
+    resolveTableReportScope(own, null, [lay('eigen', true)], 'loading'), { state: 'filtered', filter, label: { kind: 'layout', name: 'L eigen' } });
+  eq('1471/review2: gevonden layout zonder filter ⇒ weg', resolveTableReportScope(own, null, [lay('eigen', false)], 'loaded').state, 'gone');
 }
 
 {
