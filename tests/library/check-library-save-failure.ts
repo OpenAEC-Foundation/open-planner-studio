@@ -30,7 +30,7 @@ const newLib: CompanyLibrary = {
   },
 };
 
-let writeFails = true;
+let writeMode: 'ok' | 'fail-error' | 'fail-abort' = 'fail-error';
 const records = new Map<string, unknown>([['library', { key: 'library', value: oldLib }]]);
 
 type Handler = (() => void) | null;
@@ -46,7 +46,8 @@ interface FakeTx {
   error: unknown;
   oncomplete: Handler;
   onerror: Handler;
-  objectStore: () => { get: (key: string) => FakeRequest; put: (value: unknown) => void };
+  onabort: Handler;
+  objectStore: () => { get: (key: string) => FakeRequest; put: (value: unknown) => FakeRequest };
 }
 
 function makeTx(): FakeTx {
@@ -54,6 +55,7 @@ function makeTx(): FakeTx {
     error: null,
     oncomplete: null,
     onerror: null,
+    onabort: null,
     objectStore: () => ({
       get: (key: string) => {
         const req: FakeRequest = { result: records.get(key), error: null, onupgradeneeded: null, onsuccess: null, onerror: null, onblocked: null };
@@ -61,15 +63,20 @@ function makeTx(): FakeTx {
         return req;
       },
       put: (value: unknown) => {
-        if (writeFails) {
+        const req: FakeRequest = { result: undefined, error: null, onupgradeneeded: null, onsuccess: null, onerror: null, onblocked: null };
+        if (writeMode === 'fail-error') {
           queueMicrotask(() => {
             tx.error = new Error(QUOTA_MESSAGE);
+            req.error = tx.error;
             tx.onerror?.();
           });
+        } else if (writeMode === 'fail-abort') {
+          queueMicrotask(() => tx.onabort?.());
         } else {
           records.set((value as { key: string }).key, value);
           queueMicrotask(() => tx.oncomplete?.());
         }
+        return req;
       },
     }),
   };
@@ -100,6 +107,10 @@ const { loadLibrary, saveLibrary } = await import('@/services/library/librarySto
 const { persistLibrary } = await import('@/state/slices/librarySlice');
 const { appLog } = await import('@/services/debug/appLog');
 
+async function withTimeout<T>(p: Promise<T>, ms = 250): Promise<T | 'pending-timeout'> {
+  return await Promise.race([p, new Promise<'pending-timeout'>((resolve) => setTimeout(() => resolve('pending-timeout'), ms))]);
+}
+
 const before = await loadLibrary();
 assert(before.companies[0]?.name === 'Oude naam BV', 'fake IDB: loadLibrary leest de ge-seede oude record');
 
@@ -124,7 +135,7 @@ assert(!!logHit && logHit.text.includes('quota'), 'review #1544: debug-log slikt
 const afterFail = await loadLibrary();
 assert(afterFail.companies[0]?.name === 'Oude naam BV', 'na gefaalde write: herladen geeft de oude naam terug (nu wél gemeld)');
 
-writeFails = false;
+writeMode = 'ok';
 await saveLibrary(newLib);
 const afterOk = await loadLibrary();
 assert(afterOk.companies[0]?.name === 'Nieuwe naam BV', 'controle: bij een slaande write landt de nieuwe naam wél');
@@ -136,6 +147,30 @@ await persistLibrary(() => ({
   notify: (input) => { notification = input; },
 }));
 assert(notification === undefined, 'controle: slaande save via het default pad meldt niets');
+
+writeMode = 'fail-abort';
+const abortErr = await withTimeout(saveLibrary(newLib).then(() => null, (err) => err as Error));
+assert(abortErr instanceof Error && !!abortErr.message && abortErr.message.includes('afgebroken'), 'round 2: commit-time abort (alleen tx.onabort, tx.error null) reject saveLibrary met fallback-Error');
+
+let abortNotification: { severity: string; messageKey: string; detail?: string; dedupeKey?: string } | undefined;
+const persistAbort = await withTimeout(persistLibrary(() => ({
+  ...newLib,
+  libraryLoaded: true,
+  notify: (input) => { abortNotification = input; },
+})));
+assert(persistAbort !== 'pending-timeout', 'round 2: persistLibrary rondt af bij commit-time abort (queue niet gestald)');
+assert(abortNotification?.severity === 'error', 'round 2: commit-time abort meldt een fout aan de gebruiker');
+assert(abortNotification?.messageKey === 'notifications.librarySaveFailed', 'round 2: melding noemt librarySaveFailed');
+assert(!!abortNotification?.detail && abortNotification.detail.includes('afgebroken') && abortNotification.detail !== 'null', 'round 2: detail is de niet-null fallback-cause, geen "null"-detail');
+
+const abortLog = appLog.snapshot().filter(e => e.level === 'error' && e.channel === 'library' && e.text.includes('saveLibrary faalde')).pop();
+assert(!!abortLog && abortLog.text.includes('afgebroken') && !abortLog.text.endsWith('null'), 'round 2: debug-log bij commit-time abort draagt de fallback-cause, geen null');
+
+writeMode = 'ok';
+const retry = await withTimeout(saveLibrary(newLib));
+assert(retry !== 'pending-timeout', 'round 2: een ná de commit-abort gequeueerde save loopt door (queue niet gestald)');
+const afterAbort = await loadLibrary();
+assert(afterAbort.companies[0]?.name === 'Nieuwe naam BV', 'round 2: de retry landt in de store (nieuwe naam teruggelezen)');
 
 console.log(`library-save-failure: ${checks - fails}/${checks} groen`);
 process.exit(fails > 0 ? 1 : 0);

@@ -172,9 +172,13 @@ export async function idbPutOrThrow<V extends Record<K, unknown>, K extends stri
   const db = await openDb(dbName, storeName, keyPath ?? 'id');
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(storeName, 'readwrite');
-    tx.objectStore(storeName).put(value);
+    const req = tx.objectStore(storeName).put(value);
+    const fail = (cause: unknown) => {
+      reject(cause ?? new Error(`IndexedDB ${dbName}/${storeName}: schrijfbewerking afgebroken zonder error`));
+    };
     tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
+    tx.onerror = () => fail(tx.error ?? req.error);
+    tx.onabort = () => fail(tx.error ?? req.error);
   });
 }
 
