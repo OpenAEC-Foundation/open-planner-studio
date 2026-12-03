@@ -1194,6 +1194,12 @@ await check('Openen → Opslaan als → heropenen bewaart gelijkwaardige en herh
     { name: 'drie rijen met één kale sleutel behouden alle vensters met voorloopnullen',
       work: [early, {}, {}], expected: [early, early, early],
       groups: [[[0, '00'], [0, '000'], [0, '0000']]], settings: [0, 1, 2] },
+    { name: 'drie rijen zonder instellingen behouden alle vensters met voorloopnullen',
+      work: [early, {}, {}], expected: [early, early, early],
+      groups: [[[0, '00'], [0, '000'], [0, '0000']]], settings: 'none' },
+    { name: 'twee exacte koppelingen laten het gelijkwaardige venster voor de derde rij beschikbaar',
+      work: [early, {}, {}], expected: [early, early, early],
+      groups: [[[0, 0], [0, '00'], [0, '000']]], settings: 'equivalent-exact' },
     { name: 'één kopie tussen de ankers laat de laatste kale rij leeg',
       work: [early, {}, late, {}], expected: [early, late, late, emptyWindow],
       groups: [[[0, 0], [2, '02'], [2, 2]]], settings: [1, 3] },
@@ -1219,13 +1225,25 @@ await check('Openen → Opslaan als → heropenen bewaart gelijkwaardige en herh
       : typeof settings === 'string' ? [] : settings;
     const [sharedBareRow, ...sharedWithoutSettings] = sharedBareRows;
     const missing = sharedBareRow !== undefined ? sharedWithoutSettings
-      : settings === 'missing' ? [2] : settings === 'missing-middle' ? [1, 2] : [];
+      : settings === 'missing' ? [2] : settings === 'missing-middle' ? [1, 2]
+        : settings === 'none' ? work.map((_, index) => index) : [];
     const withoutSettings = missing.length ? removeAssignmentSettings(fixture, missing) : fixture;
     const sharedBareKey = withoutSettings.replace(/(IFCPROPERTYSINGLEVALUE\('[^']+)#(\d+)('.*,IFCTEXT\('[^']+\|UNIFORM'\),\$\))/g,
       (record, before: string, index: string, after: string) => Number(index) === sharedBareRow ? before + after : record);
     if (sharedBareRow !== undefined) assert.notEqual(sharedBareKey, withoutSettings, schema + ': rijen delen een kale sleutel');
-    const input = new TextEncoder().encode(sharedBareRow !== undefined ? sharedBareKey
-      : settings === 'bare' ? withBareKey : withoutSettings);
+    let inputFixture = sharedBareRow !== undefined ? sharedBareKey : settings === 'bare' ? withBareKey : withoutSettings;
+    if (settings === 'none') {
+      const emptySet = /^(#\d+)=IFCPROPERTYSET\(.*,'OPS_Assignments',\$,\(\)\);$/m.exec(inputFixture);
+      assert(emptySet, schema + ': de set met toewijzingsinstellingen is leeg');
+      inputFixture = inputFixture.split('\n').filter(line => line !== emptySet[0]
+        && !(line.includes('=IFCRELDEFINESBYPROPERTIES(') && line.endsWith(',' + emptySet[1] + ');'))).join('\n');
+    }
+    if (settings === 'equivalent-exact') {
+      const duplicatedIndex = inputFixture.replace(/(IFCPROPERTYSINGLEVALUE\('[^']+)#1('.*,IFCTEXT\('0\.5\|UNIFORM'\),\$\))/, '$1#00$2');
+      assert.notEqual(duplicatedIndex, inputFixture, schema + ': de eerste twee instellingen heten #0 en #00');
+      inputFixture = duplicatedIndex;
+    }
+    const input = new TextEncoder().encode(inputFixture);
     const expectedUnits = work.map((_, index) => {
       if (!missing.includes(index)) return (index + 1) / 4;
       return sharedBareRow !== undefined ? (sharedBareRow + 1) / 4 : 1;

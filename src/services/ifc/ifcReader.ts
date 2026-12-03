@@ -3352,6 +3352,39 @@ function placeRepeatedAssignmentWindows(
   return true;
 }
 
+function fillFullyCoveredEquivalentRows(
+  rows: readonly AssignmentPlacement[], slots: readonly (string | undefined)[],
+  matches: AssignmentWindowMatches, anchors: AssignmentWindowMatches, windows: readonly AssignmentWindowRecord[],
+): boolean {
+  if (matches.some((record, row) => record !== anchors[row])) return false;
+  const placed = new Set(matches);
+  const remaining = windows.filter(record => !placed.has(record));
+  const free = matches.flatMap((record, row) => record ? [] : [row]);
+  if (remaining.length === 0 || remaining.length !== free.length) return false;
+  const key = assignmentWindowAliasKey(remaining[0]);
+  if (!remaining.every(record => assignmentWindowAliasKey(record) === key)) return false;
+  const index = canonicalAssignmentIndex(remaining[0][0]);
+  const uniqueNumeric = slots.filter(slot => slot !== undefined && canonicalAssignmentIndex(slot) === index).length === 1
+    && windows.every(record => canonicalAssignmentIndex(record[0]) !== index || assignmentWindowAliasKey(record) === key);
+
+  const supports = (anchor: number | undefined, row: number): boolean => {
+    if (anchor === undefined) return false;
+    const record = anchors[anchor], slot = slots[anchor];
+    if (!record || slot === undefined || assignmentWindowAliasKey(record) !== key
+      || (slot !== record[0] && (!uniqueNumeric || canonicalAssignmentIndex(slot) !== index))) return false;
+    const meta = rows[anchor].meta;
+    return (meta !== undefined && 'index' in meta) || meta === rows[row].meta;
+  };
+  const fixed = anchors.flatMap((record, row) => record ? [row] : []);
+  let boundary = 0;
+  for (const row of free) {
+    while (boundary < fixed.length && fixed[boundary] < row) boundary++;
+    if (!supports(fixed[boundary - 1], row) && !supports(fixed[boundary], row)) return false;
+  }
+  free.forEach((row, i) => { matches[row] = remaining[i]; });
+  return true;
+}
+
 function placeEquivalentAssignmentWindows(
   rows: readonly AssignmentPlacement[],
   slots: readonly (string | undefined)[],
@@ -3362,6 +3395,7 @@ function placeEquivalentAssignmentWindows(
   repeatedAliases?: ReadonlySet<AssignmentWindowRecord>,
 ): void {
   if (windows.length < 2 || new Set(windows.map(([raw]) => canonicalAssignmentIndex(raw))).size === windows.length) return;
+  if (fillFullyCoveredEquivalentRows(rows, slots, matches, anchors, windows)) return;
   const placed = new Set(matches);
   const sourceOrder = new Map(windows.map((record, i) => [record, i] as const));
   const slotCounts = new Map<string, number>();
