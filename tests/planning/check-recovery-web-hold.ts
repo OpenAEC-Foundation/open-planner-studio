@@ -175,8 +175,14 @@ eq('geen records meer over', idb.store('records').size + idb.store('xer-archives
   await retainRestoredRecovery(accepted, 'partial');
   eq('1575 gedeeltelijk: de vorige generatie wordt vastgehouden', session.get('ops-recovery-session:held'), JSON.stringify([oldSid]));
 
-  const edited = { ...model, ifc: 'Vervangende planning met gebouwmodel' };
-  const replace = () => saveRecovery({ ...fullRecoverySave(healthy.id, [edited, healthy]), ifcSourceCopies: copies });
+  const replacementBytes = new Uint8Array(bytes.byteLength + 1);
+  replacementBytes.set(bytes);
+  replacementBytes[bytes.byteLength] = 10;
+  const replacementSha = createHash('sha256').update(replacementBytes).digest('hex');
+  const edited = { ...model, ifc: 'Vervangende planning met gewijzigde modelbron',
+    ifcSource: { ...model.ifcSource, sha256: replacementSha, byteLength: replacementBytes.byteLength } };
+  const replacementCopies = new Map([[model.id, { bytes: replacementBytes, siteFileId: null, siteFileVersion: null }]]);
+  const replace = () => saveRecovery({ ...fullRecoverySave(healthy.id, [edited, healthy]), ifcSourceCopies: replacementCopies });
   failSourceReference = true;
   try {
     eq('1575 gedeeltelijk: alleen de bronafhankelijke vervanging wacht', [...(await replace() ?? [])], [model.id]);
@@ -194,6 +200,9 @@ eq('geen records meer over', idb.store('records').size + idb.store('xer-archives
   const replaced = (await loadRecovery()).docs;
   eq('1575 gedeeltelijk: nieuwe planning wint na een geslaagde bronverwijzing',
     replaced.find(document => document.id === model.id)?.ifc, edited.ifc);
+  const replacementKey = replaced.find(document => document.id === model.id)?.sourceCopyDocumentKey;
+  eq('1575 gedeeltelijk: de vervangende momentopname verwijst naar de gewijzigde bron',
+    replacementKey && (await readRecoverySourceCopy(replacementKey, replacementSha))?.bytes.byteLength, replacementBytes.byteLength);
   eq('1575 gedeeltelijk: het niet aanvaarde document blijft aangeboden',
     replaced.find(document => document.id === skipped.id)?.ifc, skipped.ifc);
   eq('1575 gedeeltelijk: opruimen blijft mogelijk na expliciet verwerpen', await clearRecovery().then(ids), []);
