@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "source": "github-releases",
   "repo": "OpenAEC-Foundation/open-planner-studio",
-  "generatedAt": "2026-12-03T00:02:48.535Z",
-  "downloads": 5928,
+  "generatedAt": "2026-12-03T02:04:28.122Z",
+  "downloads": 5935,
   "releases": [
     {
       "tag": "v2026.48.0",
@@ -11,11 +11,11 @@
       "prerelease": false,
       "os": {
         "windows": {
-          "install": 422,
+          "install": 427,
           "update": 428,
           "both": 0,
           "byKind": {
-            "exe": 422,
+            "exe": 427,
             "nsis.zip": 428
           }
         },
@@ -31,16 +31,16 @@
         "linux": {
           "install": 10,
           "update": 0,
-          "both": 258,
+          "both": 259,
           "byKind": {
             "snap": 10,
             "rpm": 25,
-            "AppImage": 153,
+            "AppImage": 154,
             "deb": 80
           }
         }
       },
-      "polls": 5206
+      "polls": 5236
     },
     {
       "tag": "v2026.47.0",
@@ -85,11 +85,11 @@
       "prerelease": false,
       "os": {
         "windows": {
-          "install": 516,
+          "install": 517,
           "update": 263,
           "both": 0,
           "byKind": {
-            "exe": 516,
+            "exe": 517,
             "nsis.zip": 263
           }
         },
@@ -1002,11 +1002,11 @@
   ],
   "totals": {
     "windows": {
-      "install": 3440,
+      "install": 3446,
       "update": 1576,
       "both": 0,
       "byKind": {
-        "exe": 3440,
+        "exe": 3446,
         "nsis.zip": 1576
       }
     },
@@ -1022,16 +1022,16 @@
     "linux": {
       "install": 132,
       "update": 0,
-      "both": 1719,
+      "both": 1720,
       "byKind": {
         "snap": 132,
         "rpm": 239,
-        "AppImage": 938,
+        "AppImage": 939,
         "deb": 542
       }
     }
   },
-  "polls": 19363,
+  "polls": 19393,
   "unknown": [
     "v2026.48.0: open-planner-studio-2026.48.0.mcpb",
     "v2026.47.0: open-planner-studio-2026.47.0.mcpb",
