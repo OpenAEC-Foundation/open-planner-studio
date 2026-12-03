@@ -12,7 +12,7 @@ import { taskSaveIntent } from '@/services/ifc/foreign/mergeEditIntent';
 import { carriesPlanningStamp } from '@/services/ifc/foreign/ownedPlanningStamp';
 import { createWorkerTransport, type WorkerPort, type WorkerTransport } from '@/services/workerTransport';
 import {
-  classificationFits, errorFromWire, outputFromResult, resultFits, wireErrorFits,
+  classificationFits, errorFromWire, outputFromResult, recoverPlacedAppend, resultFits, wireErrorFits,
   MERGE_PREPARATION_VERSION,
   type MergeIntentResult, type MergeSourcePreparation,
   type IfcSaveResponse, type IfcSaveResult, type IfcSaveWireJob, type IfcSaveWorkerRequest,
@@ -332,6 +332,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
         }
         if (answer === MIRROR_MISSING) throw new IfcSaveWorkerError('transport', 'De opslagworker kende de volledige invoer niet.');
         if (answer.kind === 'merge-append' && job.kind === 'merge' && document !== undefined) {
+          const preview = answer;
           const { bytes: suffix, appendPrefix, sha256, literalCalendarIds, recoveryPlan } = answer;
           const appended = { model: job.source.bytes, prefixLength: appendPrefix, suffix };
           let joined: Uint8Array | undefined;
@@ -357,7 +358,11 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
                 const candidate = { kind: 'merge', appendPrefix, prepared: { bytes: suffix, sha256, recoveryPlan,
                   literalCalendarIds, source: { ...data.appendSource, bytes: suffix } } } as const;
                 return resultFits(job, candidate) ? candidate : undefined;
-              }, { limitMs: timeoutMs(job) });
+              }, { limitMs: timeoutMs(job) }).catch((error: unknown) => {
+                stopIfCurrent(t, error instanceof Error ? error : stoppedError());
+                return undefined;
+              });
+              if (!metadata) return result = await recoverPlacedAppend(job, preview);
               const complete = outputFromResult(job, metadata).prepared!;
               if (reuseMergeSource && connection === current) readyRenames.set(complete.source, { document, generation });
               return result = complete;

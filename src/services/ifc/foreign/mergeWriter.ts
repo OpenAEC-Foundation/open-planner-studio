@@ -453,6 +453,7 @@ export interface MergeWriteOptions {
   readonly prepareRenameBaseline?: true;
   readonly workerInput?: true;
   readonly authenticatedOpening?: true;
+  readonly writeClock?: number;
   readonly retainedAppend?: RetainedRawAppend;
   readonly sourceScan?: { readonly bytes: Uint8Array; readonly index: StepIndex; readonly classification: Classification };
   readonly verifiedRename?: (prepared: PreparedIfcWrite, index: StepIndex, classification: Classification, projection?: FirstPlanningProjection,
@@ -473,6 +474,7 @@ export interface FirstPlanningProjection {
 
 export interface FirstPlanningTail {
   readonly bytes: Uint8Array;
+  readonly writeClock: number;
   readonly prefixLength: number;
   readonly index: StepIndex;
   readonly retained: RetainedRawAppend;
@@ -599,7 +601,8 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
 
   // Eén schrijfklok voor O0, O1 en de uitvoercontrole (c): die herschrijft de herlezing met dezelfde klok.
   const writtenAt = IFC_MERGE_COMPARISON && baseline
-    ? new Date('verified' in baseline ? MERGE_BASELINE_CLOCK : baseline.writtenAt) : new Date();
+    ? new Date('verified' in baseline ? MERGE_BASELINE_CLOCK : baseline.writtenAt)
+    : rename?.writeClock === undefined ? new Date() : new Date(rename.writeClock);
   const cases: MergePhase2Case[] = [];
   const caseAt = (kind: MergePhase2Kind, chunk: number, detail: string, diff?: LossDiff) => {
     const field = diff ? (({ chunk: _, ...rest }) => rest)(diff) : undefined;
@@ -1332,19 +1335,21 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       new Map([...placed.after].map(([chunk, moved]) => [chunk, moved.map(textOf)])), back.appended);
     const appended = firstModelPlan && !probe && !written.length && !outputEdits.size && !placed.after.size && !back.appended.length;
     const prefixLength = index.start(index.count - 1);
-    const suffix = !globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__ && independentNewPlanning && retainedAppend && appended
+    const suffix = (!globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__ || rename?.deferAppend) && independentNewPlanning && retainedAppend && appended
       ? concatParts(parts.slice(1)) : undefined;
     const suffixIndex = suffix && retainedAppend ? appendedSuffixIndex(suffix, index, source.bytes, placed.block) : undefined;
     const projected = built.projected;
     const exactPlacedRows = independentNewPlanning && candidate === block && placed.block === outLines && projected
       && placedText.length === projected.lines.length && placedText.every((text, ordinal) => text === projected.lines[ordinal]);
+    let deferred: FirstPlanningTail | undefined;
     if (rename?.deferAppend && suffix && suffixIndex && retainedAppend && projected && exactPlacedRows
       && input.project.startDate && !input.xerSourceArchive && !input.recordedSourceFormat && !input.withheldTaskTimeFields) {
       const { projectSourceId, appSourceId } = built.formPlan;
       const owner = built.idMap.get('_owner');
       const roots = projectSourceId === undefined ? undefined : proveWrittenPlanningTail(suffixIndex, cls, retainedAppend.claims, projectSourceId, appSourceId);
       if (roots && owner !== undefined && projectSourceId !== undefined) {
-        return { bytes: suffix, prefixLength, index: suffixIndex, retained: retainedAppend, roots, project: projectSourceId, owner, nextId: nextLineId,
+        deferred = { bytes: suffix, writeClock: writtenAt.getTime(), prefixLength, index: suffixIndex, retained: retainedAppend, roots,
+          project: projectSourceId, owner, nextId: nextLineId,
           literalCalendarIds: built.literalCalendarIds,
           finish: async (bytes, sha256, registerStamp) => {
             const classification = classifyAppendedPlanning(suffixIndex, index, cls, retainedAppend.claims.projects);
@@ -1360,7 +1365,9 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
           } };
       }
     }
-    const suffixClasses = suffixIndex && retainedAppend && classifyVerifiedSuffix(suffixIndex, cls, source.bytes, retainedAppend.claims);
+    if (deferred && !globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__) return deferred;
+    const suffixClasses = !globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__ && suffixIndex && retainedAppend
+      && classifyVerifiedSuffix(suffixIndex, cls, source.bytes, retainedAppend.claims);
     const segmented = suffix && suffixIndex && suffixClasses && retainedAppend
       ? { bytes: suffix, index: suffixIndex, classification: suffixClasses,
         scan: writtenAppendScan(suffixIndex, suffixClasses, prefixLength + suffix.length, source.buildingModel, source, prefixLength),
@@ -1417,6 +1424,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
           : `#${ids[k]} schreef de writer, maar in de uitvoer is het geen eigen stuk` }]);
       }
     }
+    if (deferred) return deferred;
     const stillMembers = new Set(actual.classification.foreignMembers);
     const members = cls.foreignMembers.map(c => actual.index.chunkOf(index.id(c))).filter(c => stillMembers.has(c));
     const nextReferences = actual.appendedAt === undefined ? foreignReferences(actual.index, classes, actual.bytes, actual.classification.selection.inD) : undefined;

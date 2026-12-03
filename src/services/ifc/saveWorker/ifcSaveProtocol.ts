@@ -108,7 +108,7 @@ export type IfcSaveResult =
   | { readonly kind: 'writer'; readonly bytes: Uint8Array; readonly literalCalendarIds: readonly string[]; readonly sha256?: string }
   | { readonly kind: 'merge'; readonly prepared: PreparedIfcWrite; readonly appendPrefix?: number }
   | { readonly kind: 'merge-append'; readonly bytes: Uint8Array; readonly appendPrefix: number; readonly sha256: string;
-    readonly recoveryPlan: RecoveryPlanRanges; readonly literalCalendarIds: readonly string[] }
+    readonly writeClock: number; readonly recoveryPlan: RecoveryPlanRanges; readonly literalCalendarIds: readonly string[] }
   | (CompactMergeWrite & ({ readonly kind: 'merge-rename' } | { readonly kind: 'merge-task-time' }))
   | { readonly kind: 'merge-unchanged'; readonly literalCalendarIds: readonly string[] };
 
@@ -409,7 +409,8 @@ async function runCheckedMerge(job: Extract<IfcSaveJob, { kind: 'merge' }>, docu
           const { bytes: _tail, opened: _input, ...metadata } = prepared.appended!.tailWrite!.source;
           return metadata;
         })() });
-        return { kind: 'merge-append', appendPrefix: prefixLength, bytes: sealed.bytes.slice(), sha256, recoveryPlan, literalCalendarIds };
+        return { kind: 'merge-append', appendPrefix: prefixLength, bytes: sealed.bytes.slice(), sha256, writeClock: tail.writeClock,
+          recoveryPlan, literalCalendarIds };
       }
     }
   }
@@ -431,6 +432,25 @@ async function runCheckedMerge(job: Extract<IfcSaveJob, { kind: 'merge' }>, docu
   const wire = prepared.appended?.tailWrite ?? prepared;
   const bytes = prepared.appended ? wire.bytes.slice() : wire.bytes.slice(appendPrefix);
   return { kind: 'merge', appendPrefix, prepared: { ...wire, recoveryPlan, bytes, source: { ...wire.source, bytes, opened: undefined } } };
+}
+
+export async function recoverPlacedAppend(job: Extract<IfcSaveJob, { kind: 'merge' }>, preview: Extract<IfcSaveResult, { kind: 'merge-append' }>): Promise<PreparedIfcWrite> {
+  const { scanForeignToOpen } = await import('@/services/ifc/foreign/foreignScan');
+  const { source } = job, { bytes } = source;
+  let graph: { index: StepIndex; classification: Classification } | undefined;
+  const scan = scanForeignToOpen(bytes, false, (index, classification) => { graph = { index, classification }; });
+  if (!scan.ok || !graph) throw new Error('De openingsindex van de geplaatste planning kon niet worden hersteld.');
+  const retainedAppend = prepareRetainedRawAppend(graph.index, graph.classification, bytes, scan);
+  const tail = await prepareIfcWrite(job.input, source, undefined, undefined, { checkRename: true, deferAppend: true,
+    authenticatedOpening: true, retainedAppend, sourceScan: { bytes, ...graph }, writeClock: preview.writeClock });
+  const sealed = 'finish' in tail && await sealFirstPlanningTail(tail);
+  if (!('finish' in tail) || !sealed || sealed.sha256 !== preview.sha256 || tail.prefixLength !== preview.appendPrefix
+    || sealed.bytes.length !== preview.bytes.length || !equalByteSpan(sealed.bytes, 0, preview.bytes, 0, preview.bytes.length)) {
+    throw new Error('De herstelde uitvoer komt niet overeen met de geplaatste planning.');
+  }
+  const { prepared } = await tail.finish(preview.bytes, preview.sha256, sealed.registerStamp);
+  return { sha256: prepared.sha256, literalCalendarIds: prepared.literalCalendarIds, appended: prepared.appended, source: prepared.source,
+    get bytes() { return prepared.bytes; }, recoveryPlan: preview.recoveryPlan };
 }
 
 export function handleIfcMirrorRequest(request: IfcSeedRequest | IfcForgetRequest | ForgetOpening, mirrors: WorkerMirrors): void {
@@ -654,7 +674,7 @@ export function resultFits(job: IfcSaveJob, result: unknown): result is IfcSaveR
     && result.bytes instanceof Uint8Array && typeof result.appendPrefix === 'number' && result.appendPrefix > 0
     && result.appendPrefix === job.source.chunkStarts[job.source.chunkStarts.length - 2]
     && result.bytes.length > job.source.bytes.length - result.appendPrefix && typeof result.sha256 === 'string'
-    && /^[a-f0-9]{64}$/.test(result.sha256) && isStringList(result.literalCalendarIds) && isRecord(result.recoveryPlan)
+    && /^[a-f0-9]{64}$/.test(result.sha256) && Number.isSafeInteger(result.writeClock) && isStringList(result.literalCalendarIds) && isRecord(result.recoveryPlan)
     && isRecord(result.recoveryPlan.snapshot) && recoveryPlanFits(result.recoveryPlan, result.appendPrefix + result.bytes.length);
   if (result.kind === 'merge-rename' || result.kind === 'merge-task-time') return job.checkRename === true && result.bytes instanceof Uint8Array
     && typeof result.sha256 === 'string' && /^[a-f0-9]{64}$/.test(result.sha256) && isStringList(result.literalCalendarIds)

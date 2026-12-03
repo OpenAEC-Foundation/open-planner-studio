@@ -1173,7 +1173,7 @@ await check('eerste modelopslag bereidt de nieuwe bron pas na close voor, een on
   const raw = new TextEncoder().encode(readFileSync(join(root, 'tests/fixtures/ifc-foreign/model-ifc4.ifc'), 'utf8').replace(/\r?\n/g, '\r\n'));
   const { createAppStoreContext } = await loadStore();
   const outputs: Uint8Array[] = [];
-  for (const immediate of [false, true]) {
+  for (const mode of ['opeenvolgend', 'direct', 'worker weg'] as const) {
     reseed(804);
     const name = `nieuwe-planning-${++handleCount}.ifc`;
     const handle = new FakeHandle(name) as unknown as FileSystemFileHandle;
@@ -1182,8 +1182,6 @@ await check('eerste modelopslag bereidt de nieuwe bron pas na close voor, een on
     const unregister = recoveryRounds(store);
     let finalize: (() => void) | undefined;
     handleFiles.set(name, raw);
-    const oracle = globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__;
-    globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__ = false;
     try {
       store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
       const file = new File([new Uint8Array(raw).buffer], name, { lastModified: 1000 });
@@ -1205,7 +1203,8 @@ await check('eerste modelopslag bereidt de nieuwe bron pas na close voor, een on
         if (typeof data === 'object' && data !== null && 'completeAppend' in data) {
           prepared++;
           assert.deepEqual(writableLog, [`create ${name}`, `close ${name} 1`]);
-          if (immediate) { finalize = () => post(data, options); return; }
+          if (mode === 'direct') { finalize = () => post(data, options); return; }
+          if (mode === 'worker weg') { port.fail('gestopt na close'); return; }
         }
         post(data, options);
       };
@@ -1213,7 +1212,7 @@ await check('eerste modelopslag bereidt de nieuwe bron pas na close voor, een on
       handleFaults.set(name, { afterClose: async () => { receipt ??= await pendingIn(state.activeDocumentId); } });
       writableLog.length = 0;
       const first = ctrlS(store);
-      if (immediate) {
+      if (mode === 'direct') {
         await turnUntil(() => finalize !== undefined, 'de eerste close geeft de opdracht voor de metadata vrij');
         assert.equal(receipt, hash(fileOf(name)), 'het herstelrecord staat al op schijf');
         assert(store.getState().ifcSource === opening, 'de store heeft alleen de volledige openingsbron');
@@ -1227,13 +1226,15 @@ await check('eerste modelopslag bereidt de nieuwe bron pas na close voor, een on
       } else {
         assert.equal(await first, true);
         assert.equal(receipt, hash(fileOf(name)), 'het herstelrecord staat al op schijf');
-        longer(store);
-        assert.equal(await ctrlS(store), true);
+        assert.equal(store.getState().ifcSource?.sha256, receipt);
+        if (mode !== 'worker weg') {
+          longer(store);
+          assert.equal(await ctrlS(store), true);
+        }
       }
       assert.equal(prepared, 1, 'beide opslagen delen één voorbereiding van de geschreven bron');
-      outputs.push(fileOf(name));
+      if (mode !== 'worker weg') outputs.push(fileOf(name));
     } finally {
-      globalThis.__OPS_IFC_FIRST_SAVE_ORACLE__ = oracle;
       worker.client.dispose();
       unregister();
       handleFiles.delete(name);
