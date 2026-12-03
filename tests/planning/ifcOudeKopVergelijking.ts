@@ -123,16 +123,9 @@ export async function oldHeaderTable(root: string): Promise<OldHeaderRow[]> {
   const baseline = readFileSync(join(root, 'tests/planning/fixtures/oude-tags/v2026.7.12-ohara-showcase-verbouwing-eengezinswoning.ifc'), 'utf8');
   // Bron/vingerafdruk/handle horen bij de concrete invoerbytes, niet bij de planning onder de controlekop.
   // Opslagblokkade en volledige bronintegriteit worden hieronder apart via writes en intact vergeleken.
-  const payload = (store: ReturnType<typeof createAppStoreContext>['store'], text: string) => {
+  const payload = (store: ReturnType<typeof createAppStoreContext>['store']) => {
     const captured = capturePayload(store.getState());
-    const {
-      ifcSource: _source, foreignSourceMark: _mark, fileHandle: _handle, knownTargetFingerprint: _known,
-      queuedSaveTarget, fileFormat, ifcxReferences, ...rest
-    } = captured;
-    if (queuedSaveTarget && (!queuedSaveTarget.fingerprint || queuedSaveTarget.ref.kind !== 'handle' || queuedSaveTarget.ref.handle !== _handle
-      || queuedSaveTarget.fingerprint.sha256 !== sha(text) || queuedSaveTarget.fingerprint.byteLength !== enc.encode(text).byteLength)) {
-      throw new Error('oude kop: het opslagbewijs hoort bij de geopende browserhandle en bytes');
-    }
+    const { ifcSource: _source, foreignSourceMark: _mark, fileHandle: _handle, knownTargetFingerprint: _known, fileFormat, ifcxReferences, ...rest } = captured;
     if (fileFormat !== 'ifc') throw new Error(`oude kop: een STEP-bestand werd een ${fileFormat}-document`);
     if ('ifcxReferences' in captured && ifcxReferences !== null) throw new Error('oude kop: een STEP-bestand kreeg IFCX-verwijzingen');
     return sha(JSON.stringify(stable({ ...rest, assignments: rest.assignments.map(({ id: _id, ...a }) => a) })));
@@ -154,7 +147,7 @@ export async function oldHeaderTable(root: string): Promise<OldHeaderRow[]> {
       const store = await open(c.text, flag, file);
       const state = store.getState();
       const opened = state.fileHandle === file.handle;
-      const before = { opened, tasks: state.tasks.length, payload: opened ? payload(store, c.text) : '',
+      const before = { opened, tasks: state.tasks.length, payload: opened ? payload(store) : '',
         notices: stable(state.ui.notifications.map(({ id: _id, ...n }) => n)) };
       const foreign = state.ifcSource?.foreign === true;
       const sourceBytesEqual = state.ifcSource !== null && sha(state.ifcSource.bytes) === sha(c.text);
@@ -173,7 +166,7 @@ export async function oldHeaderTable(root: string): Promise<OldHeaderRow[]> {
       try { if (opened) await store.getState().saveFileAs(); } finally { delete win.showOpenFilePicker; delete win.showSaveFilePicker; }
       const saveAsSourceIntact = file.text() === c.text;
       const reopened = opened ? await open(file.text(), flag, file) : null;
-      const reopen = reopened ? { opened: reopened.getState().fileHandle === file.handle, tasks: reopened.getState().tasks.length, payload: payload(reopened, file.text()) } : null;
+      const reopen = reopened ? { opened: reopened.getState().fileHandle === file.handle, tasks: reopened.getState().tasks.length, payload: payload(reopened) } : null;
       // De bestaande doelen van Sol: echte Opslaan als vanuit een andere, veilige planning.
       const safe = await open(baseline, flag, memoryFile(baseline));
       const target = memoryFile(c.text);

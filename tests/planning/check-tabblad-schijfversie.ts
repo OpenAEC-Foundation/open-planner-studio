@@ -1,21 +1,21 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isDeepStrictEqual } from 'node:util';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
+import { resetDependentAnchorAsker, setDependentAnchorAsker } from '@/state/dependentAnchorQuestion';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { writeIFC } from '@/services/ifc/ifcWriter';
+import { resetIfcSchemaAsker, setIfcSchemaAsker } from '@/services/ifc/ifcSchemaQuestion';
 import { readIfcFromText } from '@/services/formatRegistry';
 import { createIfcSaveWorker } from '@/services/ifc/saveWorker/ifcSaveWorker';
 import type { IfcSaveResponse, IfcSaveResult } from '@/services/ifc/saveWorker/ifcSaveProtocol';
-import { computeIfcOutputHere, withUtf8Bom, type IfcOutputCompute, type IfcSaveJob } from '@/state/prepareIfcOutput';
+import { computeIfcOutputHere, type IfcOutputCompute, type IfcSaveJob } from '@/state/prepareIfcOutput';
 import { IfcSaveWorkerError } from '@/services/ifc/saveWorker/ifcSaveWorkerError';
 import { isProjectFileWriteBusy, runProjectFileWrite } from '@/services/fileAccess/writeCoordinator';
-import { resetIfcSchemaAsker, setIfcSchemaAsker } from '@/services/ifc/ifcSchemaQuestion';
 import type { FileRef } from '@/services/fileAccess';
-import { readOpenedPathTauri } from '@/services/fileAccess/tauriOpenPath';
 import { createFileAutoSaveController } from '@/services/actualAutosave/fileAutoSave';
 import { resetSiteAskers, setSiteSaveAsker } from '@/services/fileAccess/siteDialogs';
 import { RecoveryDeltaTracker } from '@/services/recovery/recoveryDelta';
@@ -24,7 +24,6 @@ import { clearRecovery } from '@/services/recovery/recoveryStore';
 import { registerRecoveryFlush } from '@/services/recovery/recoveryFlush';
 import { recoverySourceDocument } from '@/state/recoverySourceDocument';
 import { payloadFromInput, recoveryInputFromParsed } from '@/state/documentContract';
-import { resetDependentAnchorAsker, setDependentAnchorAsker } from '@/state/dependentAnchorQuestion';
 import { openInStore, loadStore } from './ifcAppRoute';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
 import { installNodeFileIpc } from './nodeFileIpc';
@@ -79,7 +78,6 @@ const quietly = async <T,>(run: () => Promise<T>): Promise<T> => {
 };
 
 const handleFiles = new Map<string, Uint8Array>();
-let onHandleStage: ((name: string) => Promise<void>) | null = null;
 let onHandleWrite: ((name: string) => void) | null = null;
 class FakeHandle {
   readonly kind = 'file';
@@ -95,10 +93,7 @@ class FakeHandle {
   async createWritable() {
     const name = this.name, parts: Uint8Array[] = [];
     return {
-      write: async (part: Uint8Array | string) => {
-        parts.push(typeof part === 'string' ? new TextEncoder().encode(part) : new Uint8Array(part));
-        if (onHandleStage) await onHandleStage(name);
-      },
+      write: async (part: Uint8Array | string) => { parts.push(typeof part === 'string' ? new TextEncoder().encode(part) : new Uint8Array(part)); },
       abort: async () => {},
       close: async () => { onHandleWrite?.(name); handleFiles.set(name, new Uint8Array(Buffer.concat(parts))); },
     };
@@ -186,9 +181,8 @@ async function openAt(ref: FileRef | null, data: Uint8Array, compute?: IfcOutput
   const { createAppStoreContext } = await loadStore(), context = createAppStoreContext({ ifcSaveCompute: compute });
   context.store.setState(s => { s.ui.featureFlags = flag ? { ifcForeignContent: true } : {}; });
   const name = ref?.kind === 'path' ? basename(ref.path) : 'bron.ifc';
-  const opened = !flag && ref?.kind === 'path' ? await readOpenedPathTauri(ref.path, false)
-    : { name, content: flag ? '' : new TextDecoder().decode(data), bytes: flag || ref?.kind === 'handle' ? data : undefined, ref };
-  await context.store.getState().openOpenedFile(opened);
+  await context.store.getState().openOpenedFile(flag
+    ? { name, content: '', bytes: data, ref } : { name, content: new TextDecoder().decode(data), ref });
   return context;
 }
 const fileAt = (name: string, data: Uint8Array) => {
@@ -305,687 +299,160 @@ await check('rij 8, Ctrl+S die eindigt terwijl het tabblad slaapt: de hash komt 
   } finally { ipc.dispose(); }
 });
 
-for (const route of ['eigen pad', 'gewijzigd bestand', 'schemavraag', 'ankervraag', 'Opslaan als', 'vervangen inhoud'] as const) {
-  await check(`1814, wachtende opslag na tabbladwissel: ${route}`, async () => {
+function holdWriteQueue() {
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const preceding = runProjectFileWrite(() => gate, () => undefined);
+  return { release, preceding };
+}
+
+for (const [label, flag, hasModel, saveAs] of [
+  ['standaard IFC', false, false, false],
+  ['gecontroleerde IFC', true, false, false],
+  ['IFC met gebouwmodel', true, true, false],
+  ['Opslaan als', true, false, true],
+] as const) {
+  await check(`1814, wachtende desktopopslag na tabbladwissel: ${label}`, async () => {
     const ipc = desktop();
-    const path = fileAt('wachtende-opslag.ifc', plainBytes());
-    const otherPath = fileAt('ander-tabblad.ifc', otherPlainBytes());
+    const data = hasModel ? modelBytes : plainBytes();
+    const path = fileAt('wachtende-opslag.ifc', data), otherPath = fileAt('ander-tabblad.ifc', otherPlainBytes());
     const chosen = join(dir, 'wachtende-opslag-als.ifc');
     ipc.choose(chosen);
-    let release!: () => void;
-    const gate = new Promise<void>(resolve => { release = resolve; });
-    const preceding = runProjectFileWrite(() => gate, () => undefined);
-    let schemaQuestions = 0;
-    let anchorQuestions = 0;
-    setIfcSchemaAsker(async () => { schemaQuestions++; return 'IFC4'; });
-    setDependentAnchorAsker(async () => { anchorQuestions++; return true; });
+    const queue = holdWriteQueue();
     try {
-      const { store } = await openAt({ kind: 'path', path }, plainBytes());
+      const { store } = await openAt({ kind: 'path', path }, data, undefined, flag);
       const original = store.getState().activeDocumentId;
-      if (route === 'schemavraag') store.setState(s => { s.project.ifcSchemaUnconfirmed = 'IFC4'; });
       const taskIds = new Set(store.getState().tasks.map(task => task.id));
       edit(store);
-      const task = store.getState().tasks.find(task => !taskIds.has(task.id));
+      const task = store.getState().tasks.find(candidate => !taskIds.has(candidate.id));
       assert(task);
+      const waiting = saveAs ? store.getState().saveFileAs() : ctrlS(store);
+      assert.equal(store.getState().documents.find(doc => doc.id === original)?.saveState?.saving, 1);
+      const other = store.getState().duplicateDocument();
+      store.getState().setFilePath(otherPath);
+      edit(store);
+      const before = onDisk(path), otherBefore = onDisk(otherPath);
+      const callStart = ipc.calls.length;
+      queue.release();
+      assert.equal(await waiting, saveAs ? undefined : false);
+      const state = store.getState();
+      const inactive = state.documents.find(doc => doc.id === original)!;
+      assert.equal(state.activeDocumentId, other);
+      assert.equal(state.isDirty, true);
+      assert.equal(inactive.payload!.isDirty, true);
+      assert.equal(inactive.saveState?.saving ?? 0, 0);
+      assert.deepEqual(onDisk(path), before);
+      assert.deepEqual(onDisk(otherPath), otherBefore);
+      assert.equal(existsSync(chosen), false);
+      assert.equal(ipc.picks(), 0);
+      assert.deepEqual(ipc.calls.slice(callStart).filter(call => call.wrote || /rename|remove|place_file_exclusive/.test(call.command)), []);
+      assert.deepEqual(state.ui.notifications.filter(n => n.severity === 'error').map(n => [n.messageKey, n.detail]),
+        [['notifications.saveFailed', basename(path)]]);
+      if (!hasModel && !saveAs) {
+        store.getState().switchDocument(original);
+        assert.equal(await ctrlS(store), true);
+        assert.equal(store.getState().isDirty, false);
+        const reopened = await readIfcFromText(readFileSync(path, 'utf8'));
+        assert(reopened.tasks.some(candidate => candidate.id === task.id && candidate.name === task.name));
+        assert.deepEqual(onDisk(otherPath), otherBefore);
+      }
+    } finally {
+      queue.release();
+      await queue.preceding;
+      ipc.dispose();
+    }
+  });
+}
+
+await check('1814, een wachtende Ctrl+S voor een browserhandle meldt de bestandsnaam en schrijft niets', async () => {
+  const handle = newHandle(plainBytes());
+  const { store } = await openAt(handleRef(handle), plainBytes());
+  const original = store.getState().activeDocumentId, before = onHandle(handle);
+  edit(store);
+  const queue = holdWriteQueue();
+  try {
+    const waiting = ctrlS(store);
+    const other = store.getState().duplicateDocument();
+    queue.release();
+    assert.equal(await waiting, false);
+    const state = store.getState();
+    assert.equal(state.activeDocumentId, other);
+    assert.equal(state.documents.find(doc => doc.id === original)?.payload?.isDirty, true);
+    assert.deepEqual(onHandle(handle), before);
+    assert.deepEqual(state.ui.notifications.filter(n => n.severity === 'error').map(n => [n.messageKey, n.detail]),
+      [['notifications.saveFailed', 'bron.ifc']]);
+  } finally { queue.release(); await queue.preceding; }
+});
+
+for (const route of ['versie', 'conflictkopie', 'schemavraag', 'ankervraag', 'geen basisversie'] as const) {
+  await check(`1814, wachtende Ctrl+S op de site: ${route}`, async () => {
+    const win = window as unknown as Record<string, unknown>;
+    const requests: { id?: string; baseVersion?: string; data: Blob }[] = [];
+    let questions = 0;
+    setIfcSchemaAsker(async () => { questions++; return 'IFC4'; });
+    setDependentAnchorAsker(async () => { questions++; return true; });
+    win.openaecHost = { storage: {
+      list: async () => [], versions: async () => [], open: async () => null,
+      save: async (request: typeof requests[number]) => {
+        requests.push(request);
+        return route === 'conflictkopie'
+          ? { id: 'kopie', name: 'conflict.ifc', version: 'v2', conflictCopy: true }
+          : { id: 'bron', name: 'bron.ifc', version: 'v2' };
+      },
+    } };
+    const queue = holdWriteQueue();
+    try {
+      const data = plainBytes();
+      const { store } = await openAt({ kind: 'site', id: 'bron' }, data, undefined, false);
+      store.setState(s => {
+        s.siteFileVersion = route === 'geen basisversie' ? null : 'v1';
+        if (route === 'schemavraag') s.project.ifcSchemaUnconfirmed = 'IFC4';
+      });
+      const original = store.getState().activeDocumentId;
+      const taskName = 'Gewijzigde taak in de wachtende siteversie';
+      store.getState().addTask({ name: taskName });
       if (route === 'ankervraag') {
+        store.getState().runCPM();
+        const task = store.getState().tasks.find(candidate => candidate.name === taskName);
+        assert(task);
         store.getState().setUI({ dependentProjects: [{
           documentId: original, projectId: store.getState().project.id,
           links: [{ projectId: 'afnemer', projectName: 'Afnemer', taskId: 'a1', taskName: 'Aansluiting',
             ownTaskId: task.id, linkId: 'x', direction: 'predecessor', relType: 'FS', anchorDate: '2000-01-01T00:00' }],
         }] });
       }
-      const waiting = route === 'Opslaan als' ? store.getState().saveFileAs() : ctrlS(store);
-      assert.equal(store.getState().documents.find(d => d.id === original)?.saveState?.saving, 1);
-      if (route === 'vervangen inhoud') {
-        store.getState().newProject();
-        store.getState().setFilePath(path);
-        edit(store);
-      }
-      if (route === 'gewijzigd bestand') writeFileSync(path, otherPlainBytes());
-      const before = onDisk(path), otherBefore = onDisk(otherPath);
+      const waiting = ctrlS(store);
       const other = store.getState().duplicateDocument();
-      store.getState().setFilePath(otherPath);
-      edit(store);
-      release();
-      const saved = await waiting;
+      queue.release();
+      const maySave = route === 'versie' || route === 'conflictkopie';
+      assert.equal(await waiting, maySave);
       const state = store.getState();
-      const sleeping = state.documents.find(d => d.id === original)!;
       assert.equal(state.activeDocumentId, other);
-      assert.equal(state.isDirty, true);
-      assert.deepEqual(onDisk(otherPath), otherBefore);
-      assert.equal(ipc.picks(), 0);
-      assert.equal(schemaQuestions, 0);
-      assert.equal(anchorQuestions, 0);
-      assert.equal(existsSync(chosen), false);
-      assert.equal(sleeping.saveState?.saving ?? 0, 0);
-      if (route === 'eigen pad') {
-        assert.equal(saved, true, 'de wachtende Ctrl+S schrijft het eigen bestand');
-        assert.equal(sleeping.payload!.isDirty, false);
-        assert.deepEqual(known(store, original), onDisk(path));
-        const reopened = await readIfcFromText(readFileSync(path, 'utf8'));
-        assert(reopened.tasks.some(t => t.id === task.id && t.name === task.name));
+      const saved = state.documents.find(doc => doc.id === original)?.payload;
+      assert.equal(saved?.isDirty, !maySave);
+      assert.equal(questions, 0);
+      if (maySave) {
+        assert.equal(requests.length, 1);
+        assert.equal(requests[0].id, 'bron');
+        assert.equal(requests[0].baseVersion, 'v1');
+        const reopened = await readIfcFromText(await requests[0].data.text());
+        assert(reopened.tasks.some(task => task.name === taskName));
+        assert.equal(saved?.siteFileVersion, 'v2');
+        assert.equal(saved?.siteFileId, route === 'conflictkopie' ? 'kopie' : 'bron');
         assert.deepEqual(errors(store), []);
       } else {
-        assert.equal(saved, route === 'Opslaan als' ? undefined : false);
-        assert.equal(sleeping.payload!.isDirty, true);
-        assert.deepEqual(onDisk(path), before);
-        assert.deepEqual(errors(store), [route === 'vervangen inhoud' ? 'notifications.ifcSaveChangedWhileWaiting'
-          : route === 'gewijzigd bestand' ? 'notifications.ifcForeignTargetChanged' : 'notifications.saveFailed']);
+        assert.deepEqual(requests, []);
+        assert.deepEqual(errors(store), ['notifications.saveFailed']);
       }
     } finally {
-      release();
-      await preceding;
+      queue.release();
+      await queue.preceding;
+      delete win.openaecHost;
       resetIfcSchemaAsker();
       resetDependentAnchorAsker();
-      ipc.dispose();
     }
   });
 }
-
-for (const route of [
-  'gedeeld bureaubladbestand via symlink',
-  'gedeeld Windows-bestand via mapalias zonder bestands-ID',
-  'gedeeld Windows-bestand met gecontroleerde versie', 'verschillende Windows-bestanden met gecontroleerde versie',
-  'verschillende Windows-bestanden met standaardinstellingen', 'verschillende POSIX-bestanden met dezelfde padnormalisatie',
-] as const) {
-  await check('1814, wachtende Ctrl+S: ' + route, async () => {
-    const data = route === 'verschillende Windows-bestanden met standaardinstellingen'
-      ? withUtf8Bom(plainBytes()) as Uint8Array : plainBytes();
-    const windows = route.includes('Windows');
-    const knownVersion = route.endsWith('met gecontroleerde versie');
-    const posixAlias = route === 'verschillende POSIX-bestanden met dezelfde padnormalisatie';
-    const shared = route.startsWith('gedeeld');
-    const windowsDir = join(dir, knownVersion ? 'windows-versie' : 'windows-gedeeld');
-    const dataB = shared ? data : otherPlainBytes();
-    let path = '', pathA = '';
-    if (windows && shared) {
-      mkdirSync(windowsDir);
-      path = fileAt(join(basename(windowsDir), 'gedeeld.ifc'), dataB);
-      const aliasDir = windowsDir + '-alias';
-      symlinkSync(windowsDir, aliasDir, 'junction');
-      pathA = join(aliasDir, basename(path));
-    } else if (shared) {
-      path = fileAt('gedeeld-tussen-tabbladen.ifc', dataB);
-      pathA = join(dir, 'alias-gedeeld-tussen-tabbladen.ifc');
-      symlinkSync(path, pathA, 'file');
-    } else if (posixAlias) {
-      const firstDir = join(dir, 'posix-a'), secondDir = join(dir, 'posix-b');
-      mkdirSync(firstDir);
-      mkdirSync(join(secondDir, 'sub'), { recursive: true });
-      const alias = join(firstDir, 'alias');
-      symlinkSync(join(secondDir, 'sub'), alias, 'dir');
-      path = fileAt(join(basename(firstDir), 'P.ifc'), dataB);
-      fileAt(join(basename(secondDir), 'P.ifc'), data);
-      pathA = alias + '/../P.ifc';
-    } else {
-      path = fileAt(knownVersion ? 'windows-versie-b.ifc' : 'windows-standaard-b.ifc', dataB);
-      pathA = fileAt(knownVersion ? 'windows-versie-a.ifc' : 'windows-standaard-a.ifc', data);
-    }
-    const targetA: FileRef = { kind: 'path', path: pathA };
-    const targetB: FileRef = { kind: 'path', path };
-    let reached!: () => void;
-    let release!: () => void;
-    let armed = false;
-    const atGate = new Promise<void>(resolve => { reached = resolve; });
-    const gate = new Promise<void>(resolve => { release = resolve; });
-    const held: IfcOutputCompute = async job => {
-      if (armed) { armed = false; reached(); await gate; }
-      return computeIfcOutputHere(job);
-    };
-    const ipc = desktop();
-    if (windows) ipc.faults.noIdentity = true;
-    let firstSave: Promise<boolean> | undefined;
-    let waiting: Promise<boolean> | undefined;
-    try {
-      const { store } = await openAt(targetA, data, held, knownVersion);
-      const a = store.getState().activeDocumentId;
-      if (knownVersion) assert.deepEqual(known(store, a), onDisk(pathA));
-      store.getState().addTask({ name: 'Wijziging van A' });
-      await store.getState().openOpenedFile(knownVersion
-        ? { name: basename(path), content: '', bytes: dataB, ref: targetB }
-        : await readOpenedPathTauri(path, false));
-      const b = store.getState().activeDocumentId;
-      assert.notEqual(a, b, 'de gewone IFC is in twee tabbladen geopend');
-      store.getState().addTask({ name: 'Wijziging van B' });
-
-      armed = true;
-      firstSave = ctrlS(store);
-      await atGate;
-      store.getState().switchDocument(a);
-      waiting = ctrlS(store);
-      assert.equal(store.getState().documents.find(doc => doc.id === a)?.saveState?.saving, 1);
-      store.getState().switchDocument(b);
-      release();
-      assert.equal(await firstSave, true);
-      const saved = await waiting;
-      const reopenedB = await readIfcFromText(readFileSync(path, 'utf8'));
-      assert(reopenedB.tasks.some(task => task.name === 'Wijziging van B'), 'de opslag van B staat nog in het bestand');
-      assert(!reopenedB.tasks.some(task => task.name === 'Wijziging van A'));
-      assert.equal(saved, !shared);
-      assert.equal(store.getState().activeDocumentId, b);
-      assert.equal(store.getState().isDirty, false);
-      assert.equal(store.getState().documents.find(doc => doc.id === a)?.payload?.isDirty, shared);
-      const expectedError = windows ? 'notifications.ifcForeignTargetChanged' : 'notifications.ifcForeignTargetOpenInTab';
-      assert.deepEqual(errors(store), shared ? [expectedError] : []);
-      if (!shared) {
-        const reopenedA = await readIfcFromText(readFileSync(pathA, 'utf8'));
-        assert(reopenedA.tasks.some(task => task.name === 'Wijziging van A'));
-      }
-    } finally {
-      release();
-      await Promise.allSettled([firstSave, waiting]);
-      ipc.dispose();
-    }
-  });
-}
-
-for (const route of [
-  'mapalias', 'gelijke kopie', 'verschillende inhoud', 'onleesbaar tweede pad', 'latere schijfwijziging', 'verdwenen doel via mapalias',
-  'externe wijziging met POSIX-bestands-ID', 'mapalias verlegd tijdens schrijven',
-  'mapalias verlegd na vergelijking van POSIX-bestands-ID', 'mapalias verlegd na vergelijking zonder bestands-ID',
-] as const) {
-  await check(`1814, wachtend bureaubladbestand: ${route}`, async () => {
-    const data = plainBytes();
-    const different = new TextEncoder().encode(new TextDecoder().decode(data).replace('Zuidas Office Building', 'andere Office Building'));
-    assert.equal(different.byteLength, data.byteLength);
-    assert.notEqual(sha(different), sha(data));
-    const workDir = mkdtempSync(join(dir, 'wachtende-windows-opslag-'));
-    let pathB = join(workDir, 'werkelijk.ifc');
-    writeFileSync(pathB, route === 'verschillende inhoud' || route === 'latere schijfwijziging' ? different : data);
-    let pathA = join(workDir, 'wachtend.ifc');
-    const missing = route === 'verdwenen doel via mapalias';
-    const sameDestination = missing || route === 'mapalias';
-    if (sameDestination) {
-      const junction = workDir + '-junction';
-      symlinkSync(workDir, junction, 'junction');
-      pathA = join(junction, basename(pathB));
-    } else writeFileSync(pathA, data);
-
-    const lateAlias = route.startsWith('mapalias verlegd na vergelijking');
-    const withoutIdentity = route.endsWith('zonder bestands-ID');
-    const retarget = lateAlias || route === 'mapalias verlegd tijdens schrijven';
-    const externalChange = route === 'externe wijziging met POSIX-bestands-ID';
-    const junction = workDir + '-peer';
-    if (retarget) {
-      const otherDir = mkdtempSync(join(dir, 'wachtende-peer-'));
-      writeFileSync(join(otherDir, basename(pathA)), different);
-      symlinkSync(otherDir, junction, 'junction');
-      pathB = join(junction, basename(pathA));
-    }
-    const colleagueTask = 'Nieuwe taaktekst van collega';
-    const colleagueBytes = new TextEncoder().encode(new TextDecoder().decode(data).replace("'Set up site'", "'" + colleagueTask + "'"));
-    assert.notEqual(sha(colleagueBytes), sha(data));
-
-    const ipc = desktop();
-    ipc.faults.noIdentity = withoutIdentity || !(externalChange || retarget || route === 'latere schijfwijziging');
-    let release!: () => void;
-    const gate = new Promise<void>(resolve => { release = resolve; });
-    let earlierWrite: Promise<void> | undefined;
-    let waiting: Promise<boolean> | undefined;
-    try {
-      const { store } = await openAt({ kind: 'path', path: pathA }, data, undefined, false);
-      const a = store.getState().activeDocumentId;
-      store.getState().addTask({ name: 'Wachtende wijziging van A' });
-      await store.getState().openOpenedFile(await readOpenedPathTauri(pathB, false));
-      const b = store.getState().activeDocumentId;
-      assert.notEqual(b, a);
-      store.getState().switchDocument(a);
-      earlierWrite = runProjectFileWrite(() => gate, () => undefined);
-      waiting = ctrlS(store);
-      assert.equal(store.getState().documents.find(doc => doc.id === a)?.saveState?.saving, 1);
-      store.getState().switchDocument(b);
-      const beforeA = onDisk(pathA);
-      const beforeB = onDisk(pathB);
-      if (missing) rmSync(pathB);
-      if (externalChange) writeFileSync(pathA, colleagueBytes);
-      let readOwn = false;
-      let movedAlias = false;
-      let removedTemp: string | undefined;
-      const moveAlias = () => {
-        rmSync(junction);
-        symlinkSync(workDir, junction, 'junction');
-        movedAlias = true;
-      };
-      ipc.faults.onCall = (command, path) => {
-        if (retarget && !removedTemp && path?.endsWith('.ops-save.tmp')
-          && (command === 'plugin:fs|write_file' || command === 'plugin:fs|write_text_file')) {
-          removedTemp = path;
-          if (!lateAlias) moveAlias();
-        }
-        if (lateAlias && removedTemp && !movedAlias && command === 'plugin:fs|read_file' && path === pathA) moveAlias();
-        if (route === 'onleesbaar tweede pad' && command === 'plugin:fs|read_file' && path === pathB) {
-          throw new Error('Bestand kan niet worden gelezen');
-        }
-        if (route === 'latere schijfwijziging') {
-          if (command === 'plugin:fs|read_file' && path === pathA) readOwn = true;
-          if (readOwn && command === 'plugin:fs|stat' && path === pathB) writeFileSync(pathA, different);
-        }
-      };
-      release();
-      const saved = await waiting;
-      ipc.faults.onCall = null;
-      const afterA = existsSync(pathA) ? onDisk(pathA) : null;
-      const dirtyA = store.getState().documents.find(doc => doc.id === a)?.payload?.isDirty;
-      assert.equal(store.getState().activeDocumentId, b);
-      if (retarget) {
-        assert(movedAlias && removedTemp && !existsSync(removedTemp),
-          'de mapalias wijzigt tijdens het schrijven en de tijdelijke kopie wordt opgeruimd');
-      }
-      if (lateAlias) {
-        assert.equal(saved, true, 'A slaat op met het doel dat op het schijfmoment nog zijn eigen versie bevat');
-        assert.equal(dirtyA, false);
-        assert.equal(store.getState().queuedSaveTarget?.verifyOnWrite, true,
-          'de andere geopende versie blijft gebonden aan de bytes die dat tabblad las');
-        assert.equal(store.getState().queuedSaveTarget?.fingerprint?.sha256, beforeB.sha256);
-        store.getState().addTask({ name: 'Latere wijziging van B' });
-        store.getState().setAutoSaveToFile(true);
-        await createFileAutoSaveController({ getState: store.getState, enabled: () => true }).flush();
-        assert.equal(store.getState().isDirty, true, 'Automatisch opslaan weigert B op de verlegde mapalias');
-        assert.deepEqual(onDisk(pathA), afterA);
-        assert.equal(await ctrlS(store), false, 'Ctrl+S weigert B op de verlegde mapalias');
-        assert.equal(store.getState().isDirty, true);
-        assert.deepEqual(onDisk(pathA), afterA);
-        const reopened = await readIfcFromText(readFileSync(pathA, 'utf8'));
-        assert(reopened.tasks.some(task => task.name === 'Wachtende wijziging van A'));
-        assert(!reopened.tasks.some(task => task.name === 'Latere wijziging van B'));
-        return;
-      }
-      if (externalChange) {
-        const disk = await readIfcFromText(readFileSync(pathA, 'utf8'));
-        assert(disk.tasks.some(task => task.name === colleagueTask), 'de wijziging van de collega staat na heropenen nog op schijf');
-      }
-      store.getState().addTask({ name: 'Latere wijziging van B' });
-      assert.equal(await ctrlS(store), true);
-      const reopenedB = await readIfcFromText(readFileSync(pathB, 'utf8'));
-      assert(reopenedB.tasks.some(task => task.name === 'Latere wijziging van B'));
-      assert(!reopenedB.tasks.some(task => task.name === 'Wachtende wijziging van A'));
-      if (route === 'verschillende inhoud') {
-        assert.equal(saved, true, 'twee bekende verschillende IFC-bestanden mogen ook zonder bestands-ID opslaan');
-        assert.equal(dirtyA, false);
-        const reopenedA = await readIfcFromText(readFileSync(pathA, 'utf8'));
-        assert(reopenedA.tasks.some(task => task.name === 'Wachtende wijziging van A'));
-        assert.equal(store.getState().queuedSaveTarget?.verifyOnWrite, true, 'gewone opslag behoudt de bewaking');
-        assert.equal(store.getState().queuedSaveTarget?.fingerprint?.sha256, onDisk(pathB).sha256);
-        assert.deepEqual(errors(store), []);
-        return;
-      }
-      assert.equal(saved, false);
-      assert.equal(dirtyA, true);
-      const changed = route === 'latere schijfwijziging' || externalChange;
-      const expected = missing ? null : externalChange ? print(colleagueBytes) : changed ? print(different) : beforeA;
-      assert.deepEqual(afterA, expected);
-      const error = store.getState().ui.notifications.find(n => n.severity === 'error');
-      assert.equal(error?.messageKey, missing ? 'notifications.ifcForeignTargetGone'
-        : changed ? 'notifications.ifcForeignTargetChanged'
-          : retarget ? 'notifications.ifcForeignTargetOpenInTab' : 'notifications.saveFailed');
-      if (!missing && !changed && !retarget) assert.equal(error?.detail, basename(pathA));
-      if (sameDestination) assert.deepEqual(beforeA, beforeB, 'beide tabbladen begonnen met dezelfde schijfversie');
-      else if (!retarget) assert.deepEqual(onDisk(pathA), afterA, 'B schrijft alleen naar zijn eigen doel');
-    } finally {
-      release();
-      await Promise.allSettled([earlierWrite, waiting]);
-      ipc.dispose();
-    }
-  });
-}
-
-await check('1814, een op het laatste moment gewijzigde IFC blijft bij een wachtende desktopopslag behouden', async () => {
-  const data = plainBytes(), external = otherPlainBytes();
-  const workDir = mkdtempSync(join(dir, 'wachtende-laatste-wijziging-'));
-  const path = join(workDir, 'wachtend.ifc');
-  writeFileSync(path, data);
-  const ipc = desktop();
-  const win = window as unknown as { __TAURI_INTERNALS__: { invoke: (...args: unknown[]) => Promise<unknown> } };
-  const invoke = win.__TAURI_INTERNALS__.invoke;
-  let release!: () => void;
-  const gate = new Promise<void>(resolve => { release = resolve; });
-  let earlierWrite: Promise<void> | undefined;
-  let waiting: Promise<boolean> | undefined;
-  let unregister: (() => void) | undefined;
-  try {
-    const { store } = await openAt({ kind: 'path', path }, data, undefined, false);
-    unregister = recoveryRounds(store);
-    const a = store.getState().activeDocumentId;
-    store.getState().addTask({ name: 'Wachtende wijziging vlak voor de vervanging' });
-    store.getState().newDocument();
-    const b = store.getState().activeDocumentId;
-    assert.notEqual(a, b);
-    store.getState().switchDocument(a);
-    earlierWrite = runProjectFileWrite(() => gate, () => undefined);
-    waiting = ctrlS(store);
-    store.getState().switchDocument(b);
-    let replacedByColleague = false;
-    win.__TAURI_INTERNALS__.invoke = async (...args) => {
-      const [command, parameters] = args;
-      const paths = parameters as { oldPath?: string; newPath?: string; from?: string; to?: string };
-      const placing = command === 'plugin:fs|rename' && paths.newPath === path && paths.oldPath?.endsWith('.ops-save.tmp');
-      const displacing = command === 'place_file_exclusive' && paths.from === path && paths.to?.includes('.ops-vorige-');
-      if (!replacedByColleague && (placing || displacing)) {
-        assert.deepEqual(onDisk(path), print(data));
-        writeFileSync(path, external);
-        replacedByColleague = true;
-      }
-      return invoke(...args);
-    };
-    release();
-    const saved = await waiting;
-    assert(replacedByColleague, 'het andere programma schreef vlak voor de bestandsplaatsing');
-    assert.equal(store.getState().activeDocumentId, b);
-    assert.equal(store.getState().documents.find(doc => doc.id === a)?.payload?.isDirty, !saved);
-    if (!saved) {
-      assert.deepEqual(onDisk(path), print(external));
-      return;
-    }
-    const copy = readdirSync(workDir).map(name => join(workDir, name)).find(file => file !== path
-      && statSync(file).isFile() && isDeepStrictEqual(onDisk(file), print(external)));
-    assert(copy, 'de bytegelijke versie van het andere programma staat naast de opgeslagen planning');
-    const reopened = await readIfcFromText(readFileSync(path, 'utf8'));
-    assert(reopened.tasks.some(task => task.name === 'Wachtende wijziging vlak voor de vervanging'));
-  } finally {
-    release();
-    await Promise.allSettled([earlierWrite, waiting]);
-    win.__TAURI_INTERNALS__.invoke = invoke;
-    unregister?.();
-    await clearRecovery();
-    ipc.dispose();
-  }
-});
-
-await check('1814, IFC-export over het eigen bewaakte pad laat Ctrl+S toe met de vlag uit', async () => {
-  const dataA = plainBytes(), dataB = otherPlainBytes();
-  const pathA = fileAt('export-bewaakt-wachtend.ifc', dataA);
-  const pathB = fileAt('export-bewaakt-eigen.ifc', dataB);
-  const ipc = desktop();
-  const { store } = await openAt({ kind: 'path', path: pathA }, dataA, undefined, false);
-  const unregister = recoveryRounds(store);
-  let release!: () => void;
-  const gate = new Promise<void>(resolve => { release = resolve; });
-  let earlierWrite: Promise<void> | undefined;
-  let waiting: Promise<boolean> | undefined;
-  try {
-    const a = store.getState().activeDocumentId;
-    store.getState().addTask({ name: 'Wachtende wijziging voor de export' });
-    await store.getState().openOpenedFile(await readOpenedPathTauri(pathB, false));
-    const b = store.getState().activeDocumentId;
-    assert.notEqual(a, b);
-    store.getState().switchDocument(a);
-    earlierWrite = runProjectFileWrite(() => gate, () => undefined);
-    waiting = ctrlS(store);
-    store.getState().switchDocument(b);
-    release();
-    assert.equal(await waiting, true);
-    const savedA = onDisk(pathA);
-    assert.notDeepEqual(savedA, print(dataA));
-    const priorB = onDisk(pathB);
-    assert.equal(store.getState().queuedSaveTarget?.verifyOnWrite, true);
-    assert.equal(store.getState().queuedSaveTarget?.fingerprint?.sha256, priorB.sha256);
-    store.getState().addTask({ name: 'Taak uit export naar het eigen bestand' });
-    ipc.choose(pathB);
-    const exported = await store.getState().exportAs('ifc');
-    assert(exported.ok && !exported.cancelled);
-    const exportedB = onDisk(pathB);
-    assert.notDeepEqual(exportedB, priorB);
-    const openedExport = await readIfcFromText(readFileSync(pathB, 'utf8'));
-    assert(openedExport.tasks.some(task => task.name === 'Taak uit export naar het eigen bestand'));
-    store.getState().addTask({ name: 'Nieuwe taak na export' });
-    assert.equal(await ctrlS(store), true);
-    assert.equal(store.getState().isDirty, false);
-    assert.equal(store.getState().queuedSaveTarget?.verifyOnWrite, true);
-    assert.equal(store.getState().queuedSaveTarget?.fingerprint?.sha256, onDisk(pathB).sha256);
-    assert.deepEqual(onDisk(pathA), savedA);
-    const reopened = await readIfcFromText(readFileSync(pathB, 'utf8'));
-    assert(reopened.tasks.some(task => task.name === 'Taak uit export naar het eigen bestand'));
-    assert(reopened.tasks.some(task => task.name === 'Nieuwe taak na export'));
-  } finally {
-    release();
-    await Promise.allSettled([earlierWrite, waiting]);
-    unregister();
-    await clearRecovery();
-    ipc.dispose();
-  }
-});
-
-for (const alias of [false, true]) {
-  await check(`1814, een IFC-export vóór het eerste wachtende Ctrl+S naar het eigen bestand, mapalias ${alias}`, async () => {
-    const data = plainBytes();
-    const path = fileAt(`export-voor-wachtende-opslag-${alias}.ifc`, data);
-    const destination = alias ? join(dir, 'export-mapalias', basename(path)) : path;
-    if (alias) symlinkSync(dir, dirname(destination), 'junction');
-    const ipc = desktop();
-    const { store } = await openAt({ kind: 'path', path }, data, undefined, false);
-    let release!: () => void;
-    const gate = new Promise<void>(resolve => { release = resolve; });
-    let earlierWrite: Promise<void> | undefined;
-    let waiting: Promise<boolean> | undefined;
-    try {
-      const a = store.getState().activeDocumentId;
-      assert.equal(store.getState().queuedSaveTarget?.verifyOnWrite, undefined);
-      store.getState().addTask({ name: 'Taak uit de eerste export' });
-      ipc.choose(destination);
-      const exported = await store.getState().exportAs('ifc');
-      assert(exported.ok && !exported.cancelled);
-      assert.notDeepEqual(onDisk(path), print(data));
-      store.getState().addTask({ name: 'Taak uit de eerste wachtende opslag' });
-      earlierWrite = runProjectFileWrite(() => gate, () => undefined);
-      waiting = ctrlS(store);
-      store.getState().newDocument();
-      assert.notEqual(store.getState().activeDocumentId, a);
-      release();
-      assert.equal(await waiting, true);
-      const reopened = await readIfcFromText(readFileSync(path, 'utf8'));
-      assert(reopened.tasks.some(task => task.name === 'Taak uit de eerste export'));
-      assert(reopened.tasks.some(task => task.name === 'Taak uit de eerste wachtende opslag'));
-    } finally {
-      release();
-      await Promise.allSettled([earlierWrite, waiting]);
-      ipc.dispose();
-    }
-  });
-}
-
-for (const flag of [false, true]) {
-  await check(`1814, de browser schrijft een inactief tabblad niet met vlagstand ${flag}`, async () => {
-    const data = plainBytes(), external = otherPlainBytes();
-    const handle = newHandle(data);
-    const { store } = await openAt(handleRef(handle), data, undefined, flag);
-    const a = store.getState().activeDocumentId;
-    store.getState().addTask({ name: 'Wachtende wijziging van A' });
-    store.getState().newDocument();
-    const b = store.getState().activeDocumentId;
-    assert.notEqual(a, b);
-    store.getState().switchDocument(a);
-    let release!: () => void;
-    const gate = new Promise<void>(resolve => { release = resolve; });
-    const earlierWrite = runProjectFileWrite(() => gate, () => undefined);
-    const waiting = ctrlS(store);
-    const readOriginal = handle.getFile.bind(handle);
-    try {
-      store.getState().switchDocument(b);
-      let stagedWrite = false;
-      onHandleStage = async name => {
-        if (name !== handle.name) return;
-        stagedWrite = true;
-        handle.getFile = async () => {
-          const captured = await readOriginal();
-          handleFiles.set(handle.name, external);
-          return captured;
-        };
-      };
-      release();
-      assert.equal(await waiting, false);
-      assert.equal(stagedWrite, false, 'er is geen stream waarvan de afsluiting nieuwere bytes kan vervangen');
-      assert.deepEqual(onHandle(handle), print(data));
-      assert.equal(store.getState().documents.find(doc => doc.id === a)?.payload?.isDirty, true);
-      assert.deepEqual(store.getState().ui.notifications.filter(n => n.severity === 'error')
-        .map(n => [n.messageKey, n.detail]), [['notifications.saveFailed', 'bron.ifc']]);
-      onHandleStage = null;
-      store.getState().switchDocument(a);
-      assert.equal(await ctrlS(store), true, 'opnieuw Ctrl+S vanuit het eigen actieve tabblad werkt');
-      const reopened = await readIfcFromText(await (await readOriginal()).text());
-      assert(reopened.tasks.some(task => task.name === 'Wachtende wijziging van A'));
-    } finally {
-      onHandleStage = null;
-      handle.getFile = readOriginal;
-      release();
-      await Promise.allSettled([earlierWrite, waiting]);
-    }
-  });
-}
-
-await check('1814, een desktop-IFC wordt intussen opnieuw geopend via Recent', async () => {
-  const data = plainBytes();
-  const path = fileAt('recent-wachtende-opslag.ifc', data);
-  const ref = { kind: 'path', path } as const;
-  const ipc = desktop();
-  const win = window as unknown as { __TAURI_INTERNALS__: { invoke: (...args: unknown[]) => Promise<unknown> } };
-  const invoke = win.__TAURI_INTERNALS__.invoke;
-  let capturedRead!: () => void, releaseRead!: () => void, releaseWrite!: () => void;
-  const captured = new Promise<void>(resolve => { capturedRead = resolve; });
-  const readGate = new Promise<void>(resolve => { releaseRead = resolve; });
-  const writeGate = new Promise<void>(resolve => { releaseWrite = resolve; });
-  let reopening: Promise<void> | undefined;
-  let earlierWrite: Promise<void> | undefined;
-  let waiting: Promise<boolean> | undefined;
-  let unregister: (() => void) | undefined;
-  try {
-    const { store } = await openAt(ref, data, undefined, false);
-    unregister = recoveryRounds(store);
-    const original = store.getState().activeDocumentId;
-    const savedTask = 'Wijziging opgeslagen tijdens opnieuw openen';
-    store.getState().addTask({ name: savedTask });
-    const recentId = 'recent-gepauzeerde-desktop-open';
-    store.setState({ recentFiles: [{ id: recentId, name: basename(path), ref, addedAt: 1 }] });
-    let holdFirstRead = true;
-    win.__TAURI_INTERNALS__.invoke = async (...args) => {
-      const [command, parameters] = args;
-      const reading = command === 'plugin:fs|read_file' && (parameters as { path: string }).path === path;
-      if (reading && holdFirstRead) {
-        holdFirstRead = false;
-        const oldBytes = await invoke(...args);
-        capturedRead();
-        await readGate;
-        return oldBytes;
-      }
-      return invoke(...args);
-    };
-    reopening = store.getState().openRecentFile(recentId);
-    await captured;
-    earlierWrite = runProjectFileWrite(() => writeGate, () => undefined);
-    waiting = ctrlS(store);
-    store.getState().newDocument();
-    store.getState().addTask({ name: 'Ander tabblad blijft bewaard' });
-    const other = store.getState().activeDocumentId;
-    assert.notEqual(other, original);
-    releaseWrite();
-    assert.equal(await waiting, true);
-    assert.equal(store.getState().activeDocumentId, other);
-    const disk = await readIfcFromText(readFileSync(path, 'utf8'));
-    assert(disk.tasks.some(task => task.name === savedTask));
-    store.getState().requestCloseDocument(original);
-    assert(!store.getState().documents.some(doc => doc.id === original));
-
-    releaseRead();
-    await reopening;
-    assert.notEqual(store.getState().activeDocumentId, original);
-    assert.notEqual(store.getState().activeDocumentId, other);
-    assert(store.getState().tasks.some(task => task.name === savedTask),
-      'het nieuwe tabblad gebruikt de opnieuw gelezen bytes van de intussen opgeslagen planning');
-    assert.equal(store.getState().queuedSaveTarget?.fingerprint?.sha256, onDisk(path).sha256);
-    const laterTask = 'Wijziging na opnieuw openen';
-    store.getState().addTask({ name: laterTask });
-    assert.equal(await ctrlS(store), true);
-    const savedAgain = await readIfcFromText(readFileSync(path, 'utf8'));
-    assert(savedAgain.tasks.some(task => task.name === savedTask));
-    assert(savedAgain.tasks.some(task => task.name === laterTask));
-  } finally {
-    releaseRead();
-    releaseWrite();
-    await Promise.allSettled([reopening, earlierWrite, waiting]);
-    win.__TAURI_INTERNALS__.invoke = invoke;
-    unregister?.();
-    await clearRecovery();
-    ipc.dispose();
-  }
-});
-
-await check('1814, een browser-IFC wordt intussen opnieuw geopend via Recent', async () => {
-  const data = plainBytes();
-  const handle = newHandle(data);
-  const { store } = await openAt(handleRef(handle), data, undefined, false);
-  const a = store.getState().activeDocumentId;
-  store.getState().addTask({ name: 'Wachtende wijziging van A' });
-  let releaseWrite!: () => void;
-  const writeGate = new Promise<void>(resolve => { releaseWrite = resolve; });
-  const earlierWrite = runProjectFileWrite(() => writeGate, () => undefined);
-  const waiting = ctrlS(store);
-  store.getState().newDocument();
-  const b = store.getState().activeDocumentId;
-  assert.notEqual(a, b);
-
-  const reopenHandle = new FakeHandle(handle.name);
-  const captured = await reopenHandle.getFile();
-  let openStarted!: () => void, releaseOpen!: () => void;
-  const atRead = new Promise<void>(resolve => { openStarted = resolve; });
-  const openGate = new Promise<void>(resolve => { releaseOpen = resolve; });
-  reopenHandle.getFile = async () => { openStarted(); await openGate; return captured; };
-  const id = 'recent-gepauzeerde-open';
-  const ref = handleRef(reopenHandle);
-  assert(ref.kind === 'handle');
-  store.setState({ recentFiles: [{ id, name: handle.name, ref, addedAt: 1 }] });
-  const reopening = store.getState().openRecentFile(id);
-  try {
-    await atRead;
-    releaseWrite();
-    assert.equal(await waiting, false);
-    assert.deepEqual(onHandle(handle), print(data));
-    assert.equal(store.getState().documents.find(doc => doc.id === a)?.payload?.isDirty, true);
-    assert.deepEqual(errors(store), ['notifications.saveFailed']);
-    releaseOpen();
-    await reopening;
-    assert.notEqual(store.getState().activeDocumentId, a, 'de gewone IFC wordt in een apart tabblad geopend');
-    assert(!store.getState().tasks.some(task => task.name === 'Wachtende wijziging van A'));
-    assert.equal(store.getState().queuedSaveTarget?.fingerprint?.sha256, print(data).sha256);
-  } finally {
-    releaseOpen();
-    releaseWrite();
-    await Promise.allSettled([reopening, earlierWrite, waiting]);
-  }
-});
-
-await check('1814, onbekende browserhandle met alleen een vingerafdruk voor het wachtende tabblad', async () => {
-  const data = plainBytes();
-  const activeHandle = newHandle(data);
-  const queuedHandle = new FakeHandle(activeHandle.name);
-  const { store } = await openAt(handleRef(activeHandle), data, undefined, false);
-  const b = store.getState().activeDocumentId;
-  assert.equal(known(store, b), null);
-  const failIdentity = async () => { throw new DOMException('onbeschikbaar', 'NotAllowedError'); };
-  activeHandle.isSameEntry = queuedHandle.isSameEntry = failIdentity;
-  store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
-  await store.getState().openOpenedFile({ name: 'Dezelfde planning.ifc', content: '', bytes: data, ref: handleRef(queuedHandle) });
-  const a = store.getState().activeDocumentId;
-  assert.notEqual(a, b);
-  assert.deepEqual(known(store, a), onHandle(queuedHandle));
-  store.getState().addTask({ name: 'Wachtende wijziging via A' });
-  let release!: () => void;
-  const gate = new Promise<void>(resolve => { release = resolve; });
-  const earlierWrite = runProjectFileWrite(() => gate, () => undefined);
-  const waiting = ctrlS(store);
-  try {
-    assert.equal(store.getState().documents.find(doc => doc.id === a)?.saveState?.saving, 1);
-    store.getState().switchDocument(b);
-  } finally { release(); }
-  await earlierWrite;
-  const saved = await waiting;
-  const afterA = onHandle(activeHandle);
-  const dirtyA = store.getState().documents.find(doc => doc.id === a)?.payload?.isDirty;
-  store.getState().addTask({ name: 'Latere wijziging via B' });
-  assert.equal(await ctrlS(store), true);
-  const disk = await readIfcFromText(new TextDecoder().decode(handleFiles.get(activeHandle.name)));
-  assert(disk.tasks.some(task => task.name === 'Latere wijziging via B'));
-  assert(!disk.tasks.some(task => task.name === 'Wachtende wijziging via A'));
-  assert.deepEqual([saved, dirtyA, afterA, errors(store)], [false, true, print(data), ['notifications.saveFailed']]);
-});
 
 await check('rij 8, Ctrl+S van een gewone planning via de eigen handle, met en zonder opslagworker', async () => {
   for (const sw of [saveWorker(), null]) {
@@ -1332,15 +799,11 @@ await check('met de flag uit: geen hash in verzoek of antwoord van de worker, he
   try {
     const { store } = await openAt({ kind: 'path', path: own }, plainBytes(), sw.compute, false);
     assert.deepEqual(known(store), null, 'openen');
-    assert.deepEqual(store.getState().queuedSaveTarget?.ref, { kind: 'path', path: own }, 'openen: bewijs hoort bij het eigen pad');
-    assert.equal(store.getState().queuedSaveTarget?.fingerprint?.sha256, onDisk(own).sha256, 'openen: bewijs volgt de echte bytes');
     edit(store);
     const viaCtrlS = writeIFC(buildWriteIFCInput(store.getState(), 'merge'));
     assert.equal(await ctrlS(store), true);
     assert.equal(readFileSync(own, 'utf8'), viaCtrlS, 'Ctrl+S');
     assert.deepEqual(known(store), null, 'Ctrl+S');
-    assert.deepEqual(store.getState().queuedSaveTarget?.ref, { kind: 'path', path: own }, 'Ctrl+S: bewijs hoort bij het eigen pad');
-    assert.equal(store.getState().queuedSaveTarget?.fingerprint?.sha256, onDisk(own).sha256, 'Ctrl+S: bewijs volgt de echte bytes');
     edit(store);
     const viaSaveAs = writeIFC(buildWriteIFCInput(store.getState(), 'merge')), target = join(dir, 'flag-uit-als.ifc');
     ipc.choose(target);
@@ -1348,16 +811,12 @@ await check('met de flag uit: geen hash in verzoek of antwoord van de worker, he
     assert.equal(store.getState().filePath, target);
     assert.equal(readFileSync(target, 'utf8'), viaSaveAs, 'Opslaan als');
     assert.deepEqual(known(store), null, 'Opslaan als');
-    assert.deepEqual(store.getState().queuedSaveTarget?.ref, { kind: 'path', path: target }, 'Opslaan als: bewijs hoort bij het eigen pad');
-    assert.equal(store.getState().queuedSaveTarget?.fingerprint?.sha256, onDisk(target).sha256, 'Opslaan als: bewijs volgt de echte bytes');
     store.getState().setAutoSaveToFile(true);
     edit(store);
     const viaAutoSave = writeIFC(buildWriteIFCInput(store.getState(), 'merge'));
     await createFileAutoSaveController({ getState: store.getState, enabled: () => true, compute: sw.compute }).flush();
     assert.equal(readFileSync(target, 'utf8'), viaAutoSave, 'Automatisch opslaan');
     assert.deepEqual(known(store), null, 'Automatisch opslaan');
-    assert.deepEqual(store.getState().queuedSaveTarget?.ref, { kind: 'path', path: target }, 'Automatisch opslaan: bewijs hoort bij het eigen pad');
-    assert.equal(store.getState().queuedSaveTarget?.fingerprint?.sha256, onDisk(target).sha256, 'Automatisch opslaan: bewijs volgt de echte bytes');
     assert.deepEqual(sw.jobs().map(job => Object.keys(job)), [['kind', 'input'], ['kind', 'input'], ['kind', 'input']]);
     assert.deepEqual(sw.results().map(result => Object.keys(result)),
       [['kind', 'bytes', 'literalCalendarIds'], ['kind', 'bytes', 'literalCalendarIds'], ['kind', 'bytes', 'literalCalendarIds']]);
@@ -1751,7 +1210,7 @@ await check('een ongewijzigd document naar een andere naam: de geschreven bytes 
 });
 
 for (const flag of [false, true] as const) {
-  await check(`de bestandsaanroepen op het eigen bestand na een export naar een ander bestand of annuleren, vlag ${flag}`, async () => {
+  await check(`de bestandsaanroepen op het eigen bestand na een export naar een ander bestand of annuleren, flag ${flag ? 'aan: alleen één stat per geschreven deel' : 'uit: geen enkele'}`, async () => {
     const { fileToolDeps, run } = await mcpTool();
     const previousFs = fileToolDeps.getFs;
     fileToolDeps.getFs = mcpFs(p => p, dir, true);
@@ -1791,7 +1250,7 @@ for (const flag of [false, true] as const) {
           if (route === 'mcp') assert.equal((await run(context, other)).ok, true);
           const ownCalls = ipc.calls.slice(from).filter(c => c.path === own).map(c => c.command);
           const parts = route === 'pool-library' ? (target === 'ander' ? 2 : 1) : target === 'ander' ? 1 : 0;
-          assert.deepEqual(ownCalls, Array(parts).fill('plugin:fs|stat'), `${label}: alleen metadata op het eigen bestand`);
+          assert.deepEqual(ownCalls, flag ? Array(parts).fill('plugin:fs|stat') : [], `${label}: de aanroepen op het eigen bestand`);
           assert.deepEqual(known(store), before, `${label}: het veld blijft`);
         }
       }
@@ -1976,82 +1435,6 @@ await check('2203 na #1179: Opslaan als over een bestaand bestand en Exporteren 
     } finally { unregister(); await clearRecovery(); }
   } finally { modelIpc.dispose(); }
 });
-
-for (const retargeted of [false, true]) {
-  const title = retargeted ? 'het pad verwijst intussen naar A' : 'het oorspronkelijke bestand staat op zijn pad';
-  await check(`1814, Ctrl+S van hersteld tabblad B zonder vingerafdruk: ${title}`, async () => {
-    const dataA = plainBytes(), dataB = otherPlainBytes();
-    const pathA = fileAt(`herstel-peer-a-${retargeted}.ifc`, dataA);
-    const pathB = fileAt(`herstel-peer-b-${retargeted}.ifc`, dataB);
-    const idB = 'hersteld-peer-b';
-    const ipc = desktop();
-    let release!: () => void;
-    const gate = new Promise<void>(resolve => { release = resolve; });
-    let earlierWrite: Promise<void> | undefined;
-    let waiting: Promise<boolean> | undefined;
-    let unregister: (() => void) | undefined;
-    try {
-      const { createAppStoreContext } = await loadStore();
-      const { store } = createAppStoreContext();
-      store.setState(s => { s.ui.featureFlags = {}; });
-      const parsed = await readIfcFromText(new TextDecoder().decode(dataB));
-      const recovered = recoveryInputFromParsed(parsed, { id: idB, filePath: pathB, isDirty: true, datesAsRecorded: false });
-      assert.deepEqual(store.getState().restoreDocuments([recovered], idB), { skippedIds: [] });
-      assert.equal(store.getState().queuedSaveTarget, null);
-      assert.equal(known(store), null);
-
-      await store.getState().openOpenedFile(await readOpenedPathTauri(pathA, false));
-      assert.notEqual(store.getState().activeDocumentId, idB);
-      unregister = recoveryRounds(store);
-      store.getState().addTask({ name: 'Wachtende wijziging van A naast hersteld B' });
-      earlierWrite = runProjectFileWrite(() => gate, () => undefined);
-      waiting = ctrlS(store);
-      store.getState().switchDocument(idB);
-      release();
-      assert.equal(await waiting, true, 'A schrijft nadat de twee bestanden aantoonbaar verschillend zijn');
-      const savedA = onDisk(pathA);
-      assert.notDeepEqual(savedA, print(dataA));
-      assert.deepEqual(onDisk(pathB), print(dataB));
-      const { dev, ino } = statSync(pathB);
-      const bindingAfterA = store.getState().queuedSaveTarget;
-
-      if (retargeted) {
-        rmSync(pathB);
-        symlinkSync(pathA, pathB);
-        const pathC = fileAt('derde-document-naast-hersteld-tabblad.ifc', otherPlainBytes());
-        await store.getState().openOpenedFile(await readOpenedPathTauri(pathC, false));
-        assert.notEqual(store.getState().activeDocumentId, idB);
-        store.getState().addTask({ name: 'Wachtende wijziging van C na het omleiden van B' });
-        let releaseC!: () => void;
-        const gateC = new Promise<void>(resolve => { releaseC = resolve; });
-        earlierWrite = runProjectFileWrite(() => gateC, () => undefined);
-        waiting = ctrlS(store);
-        try { store.getState().switchDocument(idB); }
-        finally { releaseC(); }
-        assert.equal(await waiting, true, 'C mag naar zijn aantoonbaar andere bestand schrijven');
-        const savedC = await readIfcFromText(readFileSync(pathC, 'utf8'));
-        assert(savedC.tasks.some(task => task.name === 'Wachtende wijziging van C na het omleiden van B'));
-        assert.deepEqual(store.getState().queuedSaveTarget, bindingAfterA, 'de vergelijking met C verandert de binding van B niet');
-      }
-      const taskName = 'Nieuwe taak van het herstelde document B';
-      store.getState().addTask({ name: taskName });
-      assert.equal(await ctrlS(store), !retargeted, title);
-      assert.deepEqual(bindingAfterA, {
-        ref: { kind: 'path', path: pathB }, fingerprint: null, verifyOnWrite: true, binding: { dev, ino },
-      });
-      assert.equal(store.getState().isDirty, retargeted);
-      assert.deepEqual(onDisk(pathA), savedA);
-      const reopened = await readIfcFromText(readFileSync(pathB, 'utf8'));
-      assert.equal(reopened.tasks.some(task => task.name === taskName), !retargeted);
-    } finally {
-      release();
-      await Promise.allSettled([earlierWrite, waiting]);
-      unregister?.();
-      await clearRecovery();
-      ipc.dispose();
-    }
-  });
-}
 
 rmSync(dir, { recursive: true, force: true });
 console.log(`Tabblad kent de schijfversie: ${passed} geslaagd, ${failed} mislukt.`);

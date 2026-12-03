@@ -48,21 +48,6 @@ export function projectFileWriteTurns(): number {
   return turnsStarted;
 }
 
-let queuedDesktopPlacementVersion = 0;
-let queuedDesktopPlacementInProgress = false;
-
-export function beginQueuedDesktopPlacement(): () => void {
-  queuedDesktopPlacementVersion++;
-  queuedDesktopPlacementInProgress = true;
-  return () => { queuedDesktopPlacementInProgress = false; };
-}
-
-export function desktopReadValidity(): () => boolean {
-  const version = queuedDesktopPlacementVersion;
-  const startedDuringPlacement = queuedDesktopPlacementInProgress;
-  return () => !startedDuringPlacement && version === queuedDesktopPlacementVersion;
-}
-
 /** Besluit technisch beslisser, 19 november 2026: "Een handmatige actie gaat altijd voor." */
 function yieldBackgroundWrites(): void {
   for (const controller of yielding) controller.abort(new YieldedToManualWrite());

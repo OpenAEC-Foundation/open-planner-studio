@@ -15,8 +15,6 @@ export { isFreshImportOrigin } from '@/services/documentData';
 import type { ImportResult, ReadImportResult } from '@/services/importTypes';
 import type { XerArchiveIssue, XerImportMetadata } from '@/services/importTypes';
 import type { XerSourceArchive } from '@/services/xerSourceArchive';
-import type { FileRef } from '@/services/fileAccess';
-import type { FileIdentity } from '@/services/fileAccess/fileIdentity';
 import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
 import type { ForeignSourceMark, ForeignSourceTarget } from '@/services/ifc/foreign/foreignSourceMark';
 import { foreignSourceMarkFor, foreignSourceMarkFromRecovery } from '@/services/ifc/foreign/foreignSourceMark';
@@ -58,7 +56,6 @@ export interface DocumentPayload {
   siteFileId: string | null;
   siteFileVersion: string | null;
   knownTargetFingerprint: TargetFingerprint | null;
-  queuedSaveTarget: QueuedSaveTarget | null;
   fileFormat: DocumentFileFormat;
   autoSaveToFile: boolean;
   isDirty: boolean;
@@ -81,20 +78,6 @@ export interface TargetFingerprint {
   readonly origin: 'opened' | 'written';
   readonly utf8Bom?: true;
 }
-
-export type QueuedSaveTarget = {
-  readonly ref: Exclude<FileRef, { kind: 'site' }>;
-  readonly fingerprint: TargetFingerprint;
-  readonly verifyOnWrite?: true;
-  readonly binding?: never;
-} | {
-  readonly ref: Extract<FileRef, { kind: 'path' }>;
-  readonly fingerprint: null;
-  readonly verifyOnWrite: true;
-  readonly binding?: FileIdentity;
-};
-
-export type WrittenTargetFingerprint = TargetFingerprint & { readonly queuedOnlyRef?: QueuedSaveTarget['ref'] };
 
 export type DocumentFileFormat = 'ifc' | 'ifcx';
 
@@ -210,7 +193,6 @@ export const DOCUMENT_FIELDS = [
   field({ key: 'siteFileId', get: (s) => s.siteFileId, set: (s, v) => { s.siteFileId = v; }, fresh: () => null, snapshot: 'none', fromPayload: (p) => p.siteFileId ?? null }),
   field({ key: 'siteFileVersion', get: (s) => s.siteFileVersion, set: (s, v) => { s.siteFileVersion = v; }, fresh: () => null, snapshot: 'none', fromPayload: (p) => p.siteFileVersion ?? null }),
   field({ key: 'knownTargetFingerprint', get: (s) => s.knownTargetFingerprint, set: (s, v) => { s.knownTargetFingerprint = v; }, fresh: () => null, snapshot: 'none', fromPayload: (p) => p.knownTargetFingerprint ?? null }),
-  field({ key: 'queuedSaveTarget', get: (s) => s.queuedSaveTarget, set: (s, v) => { s.queuedSaveTarget = v; }, fresh: () => null, snapshot: 'none', fromPayload: (p) => p.queuedSaveTarget ?? null }),
   field({ key: 'fileFormat', get: (s) => s.fileFormat, set: (s, v) => { s.fileFormat = v; }, fresh: (): DocumentFileFormat => 'ifc', snapshot: 'none', fromPayload: (p) => p.fileFormat ?? 'ifc' }),
   field({ key: 'autoSaveToFile', get: (s) => s.autoSaveToFile, set: (s, v) => { s.autoSaveToFile = v; }, fresh: () => false, snapshot: 'none', fromPayload: (p) => p.autoSaveToFile ?? false }),
   field({ key: 'isDirty', get: (s) => s.isDirty, set: (s, v) => { s.isDirty = v; }, fresh: () => false, snapshot: 'none' }),

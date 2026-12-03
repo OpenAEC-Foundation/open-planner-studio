@@ -2,7 +2,7 @@ import { normalizeExternalSourcePath } from '@/engine/taskGrid/relationFormat';
 import type { ForeignSourceMark } from '@/services/ifc/foreign/foreignSourceMark';
 import { scanForeignTargetBlob, scanForeignTargetBytesAsync, type OwnBomVersion, type TargetForeignScan } from '@/services/ifc/foreign/targetForeignScan';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
-import { compareFilePaths, type FileIdentityComparison, type FileIdentityFs } from './fileIdentity';
+import { compareFilePaths, type FileIdentityFs } from './fileIdentity';
 import type { IfcxClassification } from '@/services/ifc/ifcx';
 import type { FileRef } from './index';
 
@@ -17,14 +17,10 @@ export function samePath(a: string, b: string): boolean {
 }
 
 export async function sameEntry(a: FileSystemFileHandle, b: FileSystemFileHandle): Promise<boolean> {
-  return (await compareFileHandleEntries(a, b)) === 'same';
-}
-
-export async function compareFileHandleEntries(a: FileSystemFileHandle, b: FileSystemFileHandle): Promise<FileIdentityComparison> {
   try {
-    return await a.isSameEntry(b) ? 'same' : 'different';
+    return await a.isSameEntry(b);
   } catch {
-    return 'unknown';
+    return false;
   }
 }
 

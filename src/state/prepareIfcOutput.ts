@@ -8,8 +8,8 @@ import type { DocumentFileFormat } from './documentContract';
 import { versionGuarded } from './versionGuard';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { utf8BomLength } from '@/services/ifc/foreign/stepScanner';
-import type { FileData, FileRef } from '@/services/fileAccess';
-import type { TargetFingerprint, WrittenTargetFingerprint } from './documentContract';
+import type { FileData } from '@/services/fileAccess';
+import type { TargetFingerprint } from './documentContract';
 import { ifcFullWriteBlocked, ifcSaveBlocked } from './ifcForeignGuard';
 import type { IFCSaveSource, IFCWriteInput } from './ifcSaveInput';
 
@@ -38,7 +38,7 @@ export async function computeIfcOutputHere(job: IfcSaveJob): Promise<IfcOutput> 
   return { prepared, literalCalendarIds: prepared.literalCalendarIds };
 }
 
-type WrittenFingerprint = WrittenTargetFingerprint | Promise<WrittenTargetFingerprint> | null;
+type WrittenFingerprint = TargetFingerprint | Promise<TargetFingerprint> | null;
 type FeatureFlags = Parameters<typeof ifcForeignContentEnabled>[0];
 
 export function documentSaveCompute(
@@ -54,31 +54,15 @@ export function documentSaveCompute(
 }
 
 export function writtenFingerprint(
-  featureFlags: FeatureFlags, format: DocumentFileFormat, output: IfcOutput, written?: FileData, ref?: FileRef | null,
+  featureFlags: FeatureFlags, format: DocumentFileFormat, output: IfcOutput, written?: FileData,
 ): WrittenFingerprint {
-  const guarded = versionGuarded(featureFlags, format);
-  const queuedOnlyRef = !guarded && ref?.kind !== 'site' ? ref ?? undefined : undefined;
-  if (output.prepared || (!guarded && !queuedOnlyRef)) return null;
-  const bytes = fileBytes(written ?? output.bytes ?? output.content);
+  if (output.prepared || !versionGuarded(featureFlags, format)) return null;
+  const data = written ?? output.bytes ?? output.content;
+  const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;
+  const byteLength = bytes.byteLength, bom = bomMark(bytes);
   const known = written === undefined || written === output.bytes ? output.sha256 : undefined;
-  const fingerprint = (sha256: string): WrittenTargetFingerprint => ({
-    ...sha256ForFile(bytes, sha256, 'written'),
-    ...(queuedOnlyRef ? { queuedOnlyRef } : {}),
-  });
-  return known !== undefined ? fingerprint(known)
-    : precomputeSha256(bytes).then(fingerprint);
-}
-
-function fileBytes(data: FileData): Uint8Array {
-  return typeof data === 'string' ? new TextEncoder().encode(data) : data;
-}
-
-function sha256ForFile(bytes: Uint8Array, sha256: string, origin: TargetFingerprint['origin']): TargetFingerprint {
-  return { sha256, byteLength: bytes.byteLength, origin, ...bomMark(bytes) };
-}
-
-export async function openedFingerprint(bytes: Uint8Array): Promise<TargetFingerprint> {
-  return sha256ForFile(bytes, await precomputeSha256(bytes), 'opened');
+  return known !== undefined ? { sha256: known, byteLength, origin: 'written', ...bom }
+    : precomputeSha256(bytes).then((sha256): TargetFingerprint => ({ sha256, byteLength, origin: 'written', ...bom }));
 }
 
 export function bomMark(bytes: Uint8Array): { readonly utf8Bom?: true } {

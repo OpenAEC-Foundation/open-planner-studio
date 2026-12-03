@@ -43,7 +43,7 @@ import { detectXmlFlavor, parseOpenedFile, readFormatForFile, readFormatInput, r
 import { IFC_FOREIGN_OPEN_WARN_MIB, opensLargeForeignSource } from '@/services/ifc/foreignOpenSize';
 import { buildExportIFCInput, sameIFCSource } from '@/state/ifcSaveInput';
 import { exportHitsOwnFile } from '@/state/savedLiteralCalendars';
-import { desktopReadValidity, runProjectFileWrite } from '@/services/fileAccess/writeCoordinator';
+import { runProjectFileWrite } from '@/services/fileAccess/writeCoordinator';
 import { ifcSchemaBlocksSilentWrite, ifcSchemaQuestionFor } from '@/services/ifc/ifcSchemaQuestion';
 import { DEFAULT_IFC_SCHEMA, projectIfcSchema } from '@/types/project';
 import { extensionOf, isIfcxName } from '@/utils/filePath';
@@ -621,7 +621,7 @@ export const fileTools: McpToolDef[] = [
           const cause = e instanceof ByteWriteError && e.cause !== undefined ? e.cause : e;
           return toolError(ctx, e instanceof ScopeEscapeError ? 'SCOPE' : 'INTERNAL', `Writing to '${path}' failed: ${errorText(cause)}`);
         }
-        const settling = ctx.app.store.getState().settleFingerprintAfterExport(state.activeDocumentId, output.prepared ? output.prepared.bytes : output.content, ref);
+        const settling = ctx.app.store.getState().settleFingerprintAfterExport(state.activeDocumentId, output.prepared ? output.prepared.bytes : output.content);
         if (settling) await settling;
         if (!output.prepared && output.literalCalendarIds.length > 0 && await exportHitsOwnFile(saveTargetRef(state, true), { kind: 'path', path }, fs)) {
           ctx.app.store.getState().recordLiteralCalendarsWritten(state.activeDocumentId, output.literalCalendarIds);
@@ -722,12 +722,7 @@ export const fileTools: McpToolDef[] = [
       // opslagdoel-waardig gelezen worden.
       let input: FormatInput;
       let readOptions: FormatReadOptions = {};
-      const route = readFormatForFile(path);
-      const desktopReadCurrent = isTauri() && route.canBeSaveTarget ? desktopReadValidity() : undefined;
-      const changedDuringRead = () => toolError(ctx, 'STALE_PRECONDITION',
-        `A desktop save overlapped opening '${path}'. Try opening it again.`);
-      if (desktopReadCurrent?.() === false) return changedDuringRead();
-      const keepsForeignOnly = fileToolDeps.mainRouteUnlessForeign && route.id === 'ifc';
+      const keepsForeignOnly = fileToolDeps.mainRouteUnlessForeign && readFormatForFile(path).id === 'ifc';
       try {
         // Gedeelde isBinary?readFile:readTextFile-tak,
         // óók hier — `fs` (McpFileFs) is structureel compatibel met `readFormatInput`'s `FormatIO`.
@@ -735,7 +730,6 @@ export const fileTools: McpToolDef[] = [
         readOptions = { ...readOptionsFor(ctx.app.store.getState().ui.featureFlags), ifcBytes: keepsForeignOnly || appForeignContentRoute(ctx) };
         input = await readFormatInput(path, fs, readOptions);
       } catch (e) {
-        if (desktopReadCurrent?.() === false) return changedDuringRead();
         const code = e instanceof ScopeEscapeError ? 'SCOPE' : e instanceof FileTextDecodingError ? 'VALIDATION' : 'NOT_FOUND';
         return toolError(ctx, code, `Could not read '${path}': ${errorText(e)}`);
       }
@@ -755,7 +749,6 @@ export const fileTools: McpToolDef[] = [
             async candidate => await fs.confine?.(candidate) ? null : fs.readFile(candidate), fs);
         }
       } catch (e) {
-        if (desktopReadCurrent?.() === false) return changedDuringRead();
         return toolError(ctx, 'VALIDATION', `'${path}' could not be read as a schedule: ${errorText(e)}`);
       }
 
@@ -775,9 +768,8 @@ export const fileTools: McpToolDef[] = [
       // vóór het openen, anders opent de AI alsnog een document nadat de gebruiker hem stopte.
       const lateBlocked = postAwaitGuards(ctx);
       if (lateBlocked) return lateBlocked;
-      if (desktopReadCurrent?.() === false) return changedDuringRead();
       const ref: FileRef = { kind: 'path', path };
-      const tab = (appForeignContentRoute(ctx) || readsOwnIfcx(parsed)) && route.canBeSaveTarget
+      const tab = (appForeignContentRoute(ctx) || readsOwnIfcx(parsed)) && readFormatForFile(path).canBeSaveTarget
         ? openTabFor(ctx.app.store.getState(), ref, null, readVersionOf(ref, parsed)) : null;
       if (tab !== null) switchToOpenDocument(ctx.app.store.getState(), tab);
       const opened = tab !== null ? null : ctx.app.store.getState().openAsDocument(parsed, { name: path, ref });

@@ -32,10 +32,7 @@ import {
 } from '@/services/fileAccess/writeCoordinator';
 import { pendingReplaceFor, tauriReplaceRecords } from '@/services/fileAccess/replaceRecords';
 import { tightAnchorsIfSaved } from '@/state/dependentCandidates';
-import {
-  changedKnownTarget, contentLeftToKnownTarget, desktopPeerWriteProtection, guardedKnownTarget, replacementVersionContent,
-  stillWrittenKnownTarget, writtenKnownTarget, type KnownTargetState,
-} from '@/state/knownTargetGuard';
+import { changedKnownTarget, contentLeftToKnownTarget, guardedKnownTarget, stillWrittenKnownTarget, writtenKnownTarget, type KnownTargetState } from '@/state/knownTargetGuard';
 import {
   ifcFullWriteBlocked, ifcWriteBlockedNotice, IFC_FOREIGN_TARGET_AUTOSAVE_NOTICE, IFC_SAVE_WORKER_FAILED_NOTICE,
   IFC_UNREADABLE_TARGET_AUTOSAVE_NOTICE, ifcSaveBlocked, refusedTargetIdentity, refusedWriteTarget, type WriteTargetDeps,
@@ -515,28 +512,17 @@ export function createFileAutoSaveController(deps: {
       let replaced = false;
       const contentReplaced = () => (replaced = !sameDocumentContent(getState(), document));
       if (contentReplaced()) return 'stale';
-      const hashing = bomHashing ?? writtenFingerprint(ui.featureFlags, format, output, bomData ?? undefined);
-      const protectedPeer = desktopPeerWriteProtection(current, target);
-      let protectionRefused = false;
-      const verifyBeforePlace = protectedPeer && target.kind === 'path' ? async () => {
-        if (await replacementVersionContent(target, protectedPeer.fingerprint, protectedPeer.binding) === 'same') return true;
-        protectionRefused = true;
-        stopFor(candidate.id, target, MODEL_AUTOSAVE_TARGET_CHANGED_NOTICE);
-        return false;
-      } : undefined;
+      const hashing = bomData ? bomHashing ?? writtenFingerprint(ui.featureFlags, format, output, bomData) : writtenFingerprint(ui.featureFlags, format, output);
       let written: Awaited<ReturnType<typeof saveToRefWithoutPrompt>>;
       try {
-        written = await saveToRefWithoutPrompt(target, bomData ?? output.bytes ?? output.content, contentReplaced, verifyBeforePlace);
+        written = await saveToRefWithoutPrompt(candidate.ref!, bomData ?? output.bytes ?? output.content, contentReplaced);
       } catch (error) {
         if (candidate.ref?.kind === 'path') getState().forgetKnownTargetFingerprint(candidate.id);
         throw error;
       }
       if (replaced) return 'stale';
-      if (protectionRefused) return 'refused';
       if (!written) return false;
-      const proof = hashing ?? writtenFingerprint(ui.featureFlags, format, output, bomData ?? undefined,
-        candidate.ref);
-      const fingerprint = proof instanceof Promise ? await proof : proof;
+      const fingerprint = hashing instanceof Promise ? await hashing : hashing;
       // Binnen dezelfde schrijfbeurt vastleggen, zoals Ctrl+S: dirty alleen weg als precies deze versie nog actueel is.
       getState().markAutoSaveVersionSaved(document, current, undefined, fingerprint);
       return true;

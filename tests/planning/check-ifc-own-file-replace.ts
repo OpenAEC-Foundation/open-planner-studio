@@ -1048,7 +1048,7 @@ await check('zonder record voor het pad raken de start en het openen de projectm
     from = ipc.calls.length;
     const openedFile = await readOpenedTauriPath(c.path, false, io);
     assert.equal(openedFile.replaceRemnants, undefined);
-    assert.deepEqual(projectCalls(from).map(call => call.command), ['plugin:fs|read_file'], 'alleen het lezen zelf');
+    assert.deepEqual(projectCalls(from).map(call => call.command), ['plugin:fs|read_text_file'], 'alleen het lezen zelf');
     // De start zonder enig record: alleen de app-datamap.
     rmSync(join(appData, replaceRecordName('elders1')));
     from = ipc.calls.length;

@@ -11,7 +11,7 @@ import { compareTargetChunks, TARGET_CHUNK_BYTES, type SourceTargetContent } fro
 import { compareKnownTarget } from './knownTargetContent';
 import type { TargetFingerprint } from '@/state/documentContract';
 import type { RemnantEvent } from './ownFileReplace';
-import { desktopReadValidity, whenProjectFileWritesIdle } from './writeCoordinator';
+import { whenProjectFileWritesIdle } from './writeCoordinator';
 
 export async function fileIdentityFsTauri(): Promise<FileIdentityFs> {
   const { stat } = await import('@tauri-apps/plugin-fs');
@@ -118,25 +118,18 @@ export class ReadAfterSettleError extends Error {
 }
 
 export async function readOpenedTauriPath(path: string, asBytes: boolean, io: TauriOpenIO): Promise<OpenedFile> {
-  const remnants: RemnantEvent[] = [];
-  while (true) {
-    await whenProjectFileWritesIdle();
-    const desktopRead = { isCurrent: desktopReadValidity(), reread: () => readOpenedTauriPath(path, asBytes, io) };
-    try {
-      remnants.push(...await io.settle(path));
-      if (!desktopRead.isCurrent()) continue;
-      const replaceRemnants = remnants.length > 0 ? { replaceRemnants: remnants } : {};
-      if (asBytes || extensionOf(path) === 'ifc') {
-        const bytes = await io.readFile(path);
-        const content = asBytes ? '' : new TextDecoder().decode(bytes);
-        return { name: basename(path), content, bytes, ref: { kind: 'path', path }, desktopRead, ...replaceRemnants };
-      }
-      const content = await io.readTextFile(path);
-      return { name: basename(path), content, ref: { kind: 'path', path }, desktopRead, ...replaceRemnants };
-    } catch (error) {
-      if (!desktopRead.isCurrent()) continue;
-      throw remnants.length > 0 ? new ReadAfterSettleError(error, remnants) : error;
+  await whenProjectFileWritesIdle();
+  const remnants = await io.settle(path);
+  const replaceRemnants = remnants.length > 0 ? { replaceRemnants: remnants } : {};
+  try {
+    if (asBytes) {
+      const bytes = await io.readFile(path);
+      return { name: basename(path), content: '', bytes, ref: { kind: 'path', path }, ...replaceRemnants };
     }
+    const content = await io.readTextFile(path);
+    return { name: basename(path), content, ref: { kind: 'path', path }, ...replaceRemnants };
+  } catch (error) {
+    throw remnants.length > 0 ? new ReadAfterSettleError(error, remnants) : error;
   }
 }
 
@@ -191,12 +184,9 @@ export async function saveDataToPathTauri(savedPath: string, data: FileData, opt
   return { ref: { kind: 'path', path: savedPath }, name: basename(savedPath) };
 }
 
-export async function saveToRefTauri(
-  ref: FileRef, data: FileData, refuseBeforePlace?: RefuseBeforePlace | null,
-  verifyBeforePlace?: () => Promise<boolean>,
-): Promise<boolean> {
+export async function saveToRefTauri(ref: FileRef, data: FileData, refuseBeforePlace?: RefuseBeforePlace | null): Promise<boolean> {
   if (ref.kind !== 'path') return false;
-  return writeUserFileTauri(ref.path, data, refuseBeforePlace, verifyBeforePlace);
+  return writeUserFileTauri(ref.path, data, refuseBeforePlace);
 }
 
 export async function saveNewBytesDialogTauri(

@@ -33,7 +33,7 @@ win.__TAURI_INTERNALS__ = {
       if (failAt === 'dialog') throw failure;
       return failAt === 'cancel' ? null : '/fixture.ifc';
     }
-    if (cmd === 'plugin:fs|read_file') {
+    if (cmd === 'plugin:fs|read_text_file') {
       if (failAt === 'read') throw failure;
       return new TextEncoder().encode(ifc);
     }

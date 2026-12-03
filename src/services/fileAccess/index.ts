@@ -60,10 +60,6 @@ export interface OpenedFile {
   bytes?: Uint8Array;
   ref: FileRef | null;
   replaceRemnants?: RemnantEvent[];
-  desktopRead?: {
-    isCurrent: () => boolean;
-    reread: () => Promise<OpenedFile>;
-  };
 }
 
 export interface OpenDialogOpts {
@@ -197,11 +193,9 @@ export function saveNewBytesToRef(ref: FileRef, bytes: Uint8Array, refuseBeforeP
 
 export function saveToRef(
   ref: FileRef, data: FileData, refuseBeforePlace?: RefuseBeforePlace | null, writeGranted = false,
-  verifyBeforePlace?: () => Promise<boolean>,
 ): Promise<boolean> {
   if (ref.kind === 'site') return Promise.resolve(false);
-  if (isTauri()) return saveToRefTauri(ref, data, refuseBeforePlace, verifyBeforePlace);
-  return verifyBeforePlace ? Promise.resolve(false) : saveToRefWeb(ref, data, refuseBeforePlace, writeGranted);
+  return isTauri() ? saveToRefTauri(ref, data, refuseBeforePlace) : saveToRefWeb(ref, data, refuseBeforePlace, writeGranted);
 }
 
 export function canWriteToRefWithoutPrompt(ref: FileRef): Promise<boolean> {
@@ -209,12 +203,9 @@ export function canWriteToRefWithoutPrompt(ref: FileRef): Promise<boolean> {
   return isTauri() ? Promise.resolve(ref.kind === 'path') : canWriteToRefWithoutPromptWeb(ref);
 }
 
-export function saveToRefWithoutPrompt(
-  ref: FileRef, data: FileData, refuseBeforePlace?: RefuseBeforePlace | null, verifyBeforePlace?: () => Promise<boolean>,
-): Promise<boolean> {
+export function saveToRefWithoutPrompt(ref: FileRef, data: FileData, refuseBeforePlace?: RefuseBeforePlace | null): Promise<boolean> {
   if (ref.kind === 'site') return Promise.resolve(false);
-  if (isTauri()) return saveToRefTauri(ref, data, refuseBeforePlace, verifyBeforePlace);
-  return verifyBeforePlace ? Promise.resolve(false) : saveToRefWithoutPromptWeb(ref, data, refuseBeforePlace);
+  return isTauri() ? saveToRefTauri(ref, data, refuseBeforePlace) : saveToRefWithoutPromptWeb(ref, data, refuseBeforePlace);
 }
 
 export function readFromRef(ref: FileRef): Promise<string | null> {

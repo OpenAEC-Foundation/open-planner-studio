@@ -58,11 +58,8 @@ export function resetWebReadRefusalForTests(): void {
 }
 
 export async function openedFromFile(file: File, ref: FileRef | null, opts?: OpenDialogOpts): Promise<OpenedFile> {
-  const extension = extensionOf(file.name);
-  const binary = (opts?.binaryExtensions ?? []).includes(extension);
-  if (binary || (ref?.kind === 'handle' && extension === 'ifc')) {
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    return { name: file.name, content: binary ? '' : new TextDecoder().decode(bytes), bytes, ref };
+  if ((opts?.binaryExtensions ?? []).includes(extensionOf(file.name))) {
+    return { name: file.name, content: '', bytes: new Uint8Array(await file.arrayBuffer()), ref };
   }
   return { name: file.name, content: await file.text(), ref };
 }
@@ -236,19 +233,9 @@ async function writeThroughHandle(
   handle: FileSystemFileHandle, data: FileData, refuseBeforePlace?: RefuseBeforePlace | null,
 ): Promise<boolean> {
   const writable = await handle.createWritable();
-  const discard = async () => {
-    try { await writable.abort(); } catch {}
-  };
-  let refused: boolean;
-  try {
-    await writable.write(data as FileSystemWriteChunkType);
-    refused = refuseBeforePlace?.() === true;
-  } catch (error) {
-    await discard();
-    throw error;
-  }
-  if (refused) {
-    await discard();
+  await writable.write(data as FileSystemWriteChunkType);
+  if (refuseBeforePlace?.()) {
+    await writable.abort().catch(() => { });
     return false;
   }
   await writable.close();
