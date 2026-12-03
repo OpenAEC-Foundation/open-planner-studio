@@ -2200,11 +2200,11 @@ function midSave() {
   let action: (() => void) | undefined;
   return { set: (a: () => void) => { action = a; }, run: () => { const a = action; action = undefined; a?.(); } };
 }
-const turnUntil = async (done: () => boolean, what = 'de opslag bereikte het verwachte punt') => {
+async function turnUntil(done: () => boolean, what = 'de opslag bereikte het verwachte punt'): Promise<void> {
   const stuck = performance.now() + 10_000;
   while (!done() && performance.now() < stuck) await new Promise(r => setImmediate(r));
   assert(done(), what);
-};
+}
 
 await check('handle Ctrl+S met een tabbladwissel tijdens de opslag: het slapende document wordt opgeslagen, het actieve blijft onaangeroerd', async () => {
   const { store, name } = await openHandle(), hook = midSave(), unregister = recoveryRounds(store, hook.run), browser = browserDownload();
