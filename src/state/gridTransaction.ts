@@ -345,8 +345,6 @@ function planAssignmentWorkPaste(
   const beforePaste = taskBeforePaste
     ? { task: taskBeforePaste, context: contextBeforePaste, workByResource: workBeforePaste }
     : undefined;
-  const storedBeforePaste = new Set((contextBeforePaste.assignmentsByTaskId.get(write.taskId) ?? [])
-    .filter(assignment => assignment.remainingWorkMinutes !== undefined).map(assignment => assignment.resourceId));
   const current = descriptor.read(task, context) as readonly TaskAssignmentToken[];
   const currentByResource = new Map(current.map(token => [token.resourceId, token] as const));
   let value: readonly TaskAssignmentToken[] | undefined;
@@ -364,12 +362,13 @@ function planAssignmentWorkPaste(
       if (!currentToken && !unchanged) {
         return { ok: false, errors: [locateError(validationError('readOnly'), source)] };
       }
-      if (currentToken && remainingWorkMinutes !== undefined && (!unchanged || storedBeforePaste.has(resourceId))) {
+      if (currentToken && !unchanged && remainingWorkMinutes !== undefined
+        && remainingWorkMinutes !== currentToken.remainingWorkMinutes) {
         submitted.set(resourceId, { ...currentToken, remainingWorkMinutes });
       }
     }
     const work = [...submitted.values()];
-    const changed = work.some(token => token.remainingWorkMinutes !== currentByResource.get(token.resourceId)?.remainingWorkMinutes);
+    const changed = work.length > 0;
     const canonical = changed ? canonicalGridJson(work) : '';
     if (previous !== undefined && canonical !== previous) {
       return { ok: false, errors: [locateError(validationError('conflictingDuplicate'), source)] };
@@ -394,6 +393,7 @@ function applyAssignmentSet(
   tasksById: ReadonlyMap<string, AppState['tasks'][number]>,
   resourcesById: GridColumnRuntime['context']['resourcesById'],
   applyIndexes: TaskAssignmentApplyIndexes,
+  preserveOtherWork: boolean,
 ): GridResult<{ timephasedGuidanceLostTaskIds: readonly string[] }, readonly CellValidationError[]> {
   const columnId = String(intent.columnId);
   if (columnId !== 'assignment.resources'
@@ -468,7 +468,7 @@ function applyAssignmentSet(
         if (Math.abs(shown - w) < 1) continue;
         const live = state.assignments.find(a => a.id === current.id);
         if (!live) continue;
-        const result = settleWorkEdit(task, state.assignments, state, live.id, w);
+        const result = settleWorkEdit(task, state.assignments, state, live.id, w, preserveOtherWork);
         if (result?.durationChanged) durationChanged = true;
         if (result) state.taskTypesVisible = true;
       }
@@ -716,9 +716,12 @@ function applyCellEdits(
     }
   }
   const current = state.tasks[taskIndex];
+  const durationBasisChanged = finalEdits.some(edit =>
+    (edit.columnId === 'task.time.durationType' && edit.value !== current.time.durationType)
+    || (edit.columnId === 'task.time.durationUnit' && edit.value !== current.time.durationUnit));
   const remainingEdits = calendarEdits.length === 0 ? finalEdits : finalEdits.filter(edit =>
     !calendarEdits.includes(edit)
-    && (edit.columnId !== 'task.time.scheduleDuration' || !edit.durationPasteDisplay
+    && (edit.columnId !== 'task.time.scheduleDuration' || !edit.durationPasteDisplay || durationBasisChanged
       || !matchesScheduledDurationDisplay(edit.value, current, { ...runtime.context, ...edit.durationPasteDisplay })));
   const triangle = captureTriangle(current, assignmentsForTask, state);
   const progressWork = captureProgressWork(current, state);
@@ -974,6 +977,7 @@ function prepareGridWrites(
           draftTasksById,
           runtime.context.resourcesById,
           assignmentApplyIndexes,
+          write.kind === 'assignment-work-paste',
         );
         if (!applied.ok) errors.push(...applied.errors);
         else for (const taskId of applied.value.timephasedGuidanceLostTaskIds) {

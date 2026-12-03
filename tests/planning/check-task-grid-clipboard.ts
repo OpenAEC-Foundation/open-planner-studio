@@ -919,6 +919,18 @@ function planAndCommitPaste(
     eq('Vast dagprofiel: ongedaan maken herstelt kalender en duur', durationOf(combined), before);
   }
 
+  const durationType = taskColumnId('task.time.durationType');
+  for (const durationFirst of [true, false]) {
+    const elapsed = makeTask();
+    const columns = durationFirst ? [duration, calendar, durationType] : [calendar, durationType, duration];
+    const text = durationFirst ? ['20h', short, 'ELAPSEDTIME'] : [short, 'ELAPSEDTIME', '20h'];
+    eq('Kalender, kalendertijd en duur plakken slaagt: ' + durationFirst, paste(elapsed, columns, text.join('\t')), true);
+    const target = S().tasks.find(t => t.id === elapsed)!;
+    eq('De geplakte duur blijft twintig klokuren: ' + durationFirst,
+      [target.calendarId, target.time.durationType, target.time.durationUnit, target.time.durationMinutes],
+      [short, 'ELAPSEDTIME', 'hours', 1200]);
+  }
+
   const durationUnitOf = (id: string) => S().tasks.find(t => t.id === id)!.time.durationUnit;
   const original = makeTask();
   const copied = copyTaskGridSelection(profileEnvironment(original, [duration]));
@@ -1177,6 +1189,42 @@ function planAndCommitPaste(
       readBackNames.push(label);
     }
   }
+  const storedTargets = [[beta, 3600], [alpha, 3600]] as const;
+  const reverseCopy = ownWorkCopy(makeFixedRate('Bron Alpha eerst', [[alpha, 3600], [beta, 4800]]));
+  for (const [label, source] of [
+    ['Alleen Beta', 'Beta: 80'], ['Alpha eerst als tekst', 'Alpha: 60; Beta: 80'], ['Alpha eerst als kopie', reverseCopy],
+  ] as const) {
+    const target = makeFixedRate(label, storedTargets);
+    eq(label + ': plakken slaagt', paste(target, [remaining], source).ok, true);
+    eq(label + ': Beta verandert, Alpha behoudt haar restwerk',
+      assignmentsOf(target).map(assignment => assignment.remainingWorkMinutes), [4800, 3600]);
+    readBackNames.push(label);
+  }
+
+  const derived = makeFixedRate('Ongenoemd afgeleid restwerk', storedTargets);
+  useAppStore.setState(s => {
+    const assignment = s.assignments.find(item => item.taskId === derived && item.resourceId === alpha)!;
+    delete assignment.remainingWorkMinutes;
+  });
+  eq('Alleen Beta bewerken slaagt naast afgeleid restwerk', paste(derived, [remaining], 'Beta: 80').ok, true);
+  eq('Ongenoemd afgeleid restwerk blijft onvastgelegd',
+    assignmentsOf(derived).map(assignment => assignment.remainingWorkMinutes), [4800, undefined]);
+
+  const completionReadBack: string[] = [];
+  for (const copy of [true, false]) {
+    const label = copy ? 'Afgerond met werk uit kopie' : 'Afgerond met werk uit tekst';
+    const target = makeFixedRate(label, storedTargets);
+    S().updateTask(target, { time: { ...task(target).time, actualStart: '2026-03-02T07:00', remainingMinutes: 3600 } });
+    eq(label + ': de begonnen taak toont zestig uur restwerk per resource',
+      assignmentsOf(target).map(assignment => assignment.remainingWorkMinutes), [3600, 3600]);
+    const work = copy ? ownWorkCopy(target) : 'Beta: 60; Alpha: 60';
+    eq(label + ': plakken slaagt', paste(target, [completion, remaining], ['100%', work].join('\t')).ok, true);
+    eq(label + ': de taak blijft afgerond op de oorspronkelijke duur',
+      [task(target).time.completion, task(target).time.durationMinutes, task(target).time.remainingMinutes], [1, 3600, 0]);
+    eq(label + ': het restwerk blijft nul', assignmentsOf(target).map(assignment => assignment.remainingWorkMinutes), [0, 0]);
+    completionReadBack.push(label);
+  }
+
   const reopened = readIFC(writeIFC(buildWriteIFCInput(S(), 'planOnly')));
   const reopenedResource = (name: string) => reopened.resources.find(resource => resource.name === name)?.id;
   for (const name of readBackNames) {
@@ -1184,6 +1232,13 @@ function planAndCommitPaste(
     const workFor = (resource: string) => reopened.assignments.find(a => a.taskId === id
       && a.resourceId === reopenedResource(resource))?.remainingWorkMinutes;
     eq(name + ': beide waarden blijven exact in IFC', [workFor('Beta'), workFor('Alpha')], [4800, 3600]);
+  }
+
+  for (const name of completionReadBack) {
+    const saved = reopened.tasks.find(t => t.name === name)!;
+    eq(name + ': de oorspronkelijke duur en voltooiing overleven IFC', [saved.time.completion, saved.time.durationMinutes], [1, 3600]);
+    eq(name + ': nul restwerk overleeft IFC',
+      reopened.assignments.filter(assignment => assignment.taskId === saved.id).map(assignment => assignment.remainingWorkMinutes), [0, 0]);
   }
 
   const workText = 'Alpha: 24; Beta: 36';

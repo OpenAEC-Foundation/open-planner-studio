@@ -109,7 +109,7 @@ export function applyTriangleResult(
   before: TriangleState,
   after: TriangleState,
   ctx: WorkRuleContext,
-  opts?: { skipDuration?: boolean; actualWork?: ReadonlyMap<string, number> },
+  opts?: { skipDuration?: boolean; keepDerivedWork?: boolean; actualWork?: ReadonlyMap<string, number> },
 ): TriangleWriteBack {
   const changed: string[] = [];
   const started = (task.time.completion ?? 0) > 0 || !!task.time.actualStart;
@@ -121,7 +121,7 @@ export function applyTriangleResult(
     const actual = opts?.actualWork?.get(a.id) ?? (newcomer ? 0 : undefined);
     const actualChanged = a.actualWorkMinutes === undefined && actual !== undefined;
     const work = next.remainingWorkMinutes
-      ?? (next.drivesDuration && (a.actualWorkMinutes !== undefined || actual !== undefined)
+      ?? (!opts?.keepDerivedWork && next.drivesDuration && (a.actualWorkMinutes !== undefined || actual !== undefined)
         ? after.remainingMinutes * next.unitsPerDay : undefined);
     const workChanged = (a.remainingWorkMinutes === undefined) !== (work === undefined)
       || (work !== undefined && a.remainingWorkMinutes !== undefined
@@ -377,6 +377,7 @@ export function settleUnitsEdit(
 interface TrianglePlan {
   captured: CapturedTriangle;
   after: TriangleState;
+  keepDerivedWork?: boolean;
 }
 
 export function planWorkEdit(
@@ -385,16 +386,19 @@ export function planWorkEdit(
   deps: WorkRuleDeps,
   assignmentId: string,
   newWorkMinutes: number,
+  preserveOtherWork = false,
 ): TrianglePlan | null {
   const captured = captureTriangle(task, assignments, deps);
   if (!captured) return null;
-  const result = applyWorkEdit(captured.state, assignmentId, newWorkMinutes);
+  const result = applyWorkEdit(captured.state, assignmentId, newWorkMinutes, preserveOtherWork);
   if (!result.ok) return null;
-  return { captured, after: result.state };
+  return { captured, after: result.state, keepDerivedWork: preserveOtherWork };
 }
 
 export function commitTrianglePlan(task: Task, assignments: ResourceAssignment[], plan: TrianglePlan): TriangleWriteBack {
-  return applyTriangleResult(task, assignments, plan.captured.state, plan.after, plan.captured.ctx, { actualWork: plan.captured.actualWork });
+  return applyTriangleResult(task, assignments, plan.captured.state, plan.after, plan.captured.ctx, {
+    actualWork: plan.captured.actualWork, keepDerivedWork: plan.keepDerivedWork,
+  });
 }
 
 export function settleWorkEdit(
@@ -403,8 +407,9 @@ export function settleWorkEdit(
   deps: WorkRuleDeps,
   assignmentId: string,
   newWorkMinutes: number,
+  preserveOtherWork = false,
 ): TriangleWriteBack | null {
-  const plan = planWorkEdit(task, assignments, deps, assignmentId, newWorkMinutes);
+  const plan = planWorkEdit(task, assignments, deps, assignmentId, newWorkMinutes, preserveOtherWork);
   return plan ? commitTrianglePlan(task, assignments, plan) : null;
 }
 

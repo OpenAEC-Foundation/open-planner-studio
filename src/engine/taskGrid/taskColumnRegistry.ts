@@ -788,10 +788,6 @@ export function parseAssignmentWork(
         && (typed === workHoursText(shown, ctx.numberLocale) || Math.round(hours * 60) === shown)) {
         if (seen.has(prior.id)) return failure('assignmentDuplicateId', prior.id);
         seen.add(prior.id);
-        const token = tokenByAssignmentId.get(prior.id);
-        if (token && prior.remainingWorkMinutes !== undefined) {
-          pasted.push({ ...token, remainingWorkMinutes: shown });
-        }
         continue;
       }
       if (isCostAssignment(prior, ctx) && (typed === '—' || typed === '-')) continue;
