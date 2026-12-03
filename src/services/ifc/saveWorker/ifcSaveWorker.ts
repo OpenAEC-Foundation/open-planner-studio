@@ -76,6 +76,7 @@ export interface IfcSaveWorker {
   seed(document: string, input: IFCWriteInput): void;
   forget(document: string): void;
   readonly generation: number;
+  onMergeRetired(listener: () => void): () => void;
   dispose(): void;
 }
 
@@ -133,6 +134,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   const sent = new Map<string, SentInput>();
   const streams = new Map<string, Stream>();
   const forgets = new Map<string, number>();
+  const mergeRetired = new Set<() => void>();
   const startedTransports = new WeakSet<SaveTransport>();
   const queue = createSerialQueue();
   let preparations: WeakMap<IfcSource, CachedPreparation> | undefined;
@@ -252,6 +254,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   };
 
   const compute: IfcOutputCompute = (job, stop, document) => {
+    const queuedForgets = document === undefined ? undefined : forgets.get(document);
     return queue.run(async () => {
       if (disposed) throw disposedError();
       if (stop?.aborted) throw stop.reason;
@@ -264,7 +267,6 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
       const t = current.transport;
       const once = job.kind === 'writer' && document === undefined;
       const scope = job.kind !== 'writer' ? undefined : once ? `\u0000eenmalig-${++onceId}` : document;
-      const forgetsAtStart = scope === undefined ? undefined : forgets.get(scope);
       try {
         const fits = (data: IfcSaveResponse): IfcSaveResult | typeof MIRROR_MISSING | undefined =>
           'mirrorMissing' in data && job.kind === 'writer' ? MIRROR_MISSING
@@ -295,8 +297,11 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
         if (error instanceof IfcSaveWorkerError) stopIfCurrent(t, error);
         throw error;
       } finally {
-        if (job.kind === 'merge') stopIfCurrent(t, stoppedError());
-        if (scope !== undefined && (once || forgets.get(scope) !== forgetsAtStart)) {
+        if (job.kind === 'merge' && connection?.transport === t) {
+          stopTransport(stoppedError());
+          for (const listener of [...mergeRetired]) listener();
+        }
+        if (scope !== undefined && (once || forgets.get(scope) !== queuedForgets)) {
           sent.delete(scope);
           streams.delete(scope);
           if (connection === current) {
@@ -430,6 +435,10 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     seed,
     forget,
     get generation() { return generation; },
+    onMergeRetired: (listener) => {
+      mergeRetired.add(listener);
+      return () => { mergeRetired.delete(listener); };
+    },
     dispose: () => {
       disposed = true;
       stopTransport(disposedError());
