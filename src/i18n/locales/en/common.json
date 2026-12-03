@@ -420,7 +420,12 @@
       "durationHours_other": "The task now takes {{hours}} hours.",
       "durationSame": "The duration stays the same. The hours of the others have changed.",
       "line": "{{name}}: {{before}} → {{after}} h"
-    }
+    },
+    "ifcPlanningRepaired": "Conflicts in the IFC schedule repaired",
+    "ifcRepairedTaskGlobalId": "Task ‘{{task}}’ received a new GlobalId: {{from}} → {{to}}.",
+    "ifcRepairedTaskParent": "Task ‘{{task}}’ now belongs only to ‘{{parent}}’.",
+    "ifcRepairedNestSourceAction": "First correct the original IFC file. In {{records}}, replace the reference to the empty nest {{nest}} with the valid target, or remove the reference if it is optional. Reopen the corrected IFC file here.",
+    "ifcRepairedNestText": "IFCRELNESTS {{nest}} would become empty, but it has a name or description. Saving as IFC does not remove this nest and refuses, so that text is not lost. First correct the original IFC file: keep the task only in this nest or remove the nest yourself, then reopen the corrected IFC file here."
   },
   "scheduleErrors": {
     "cycle": "Circular dependency between tasks: {{path}}",

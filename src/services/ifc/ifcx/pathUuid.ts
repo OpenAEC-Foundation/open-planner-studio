@@ -1,4 +1,10 @@
-import { isUuidPath, uuidOfHex, uuidToCompactGlobalId } from './identityPath';
+import { isRecord } from '@/utils/guards';
+import { replacementTaskGlobalId } from '../ifcWriter';
+import type { IfcPlanningRepair } from '../planningRepairs';
+import { checkValue } from './fieldTable';
+import { TASK_FIELDS, TASK_SHARED_FIELDS } from './fields/taskFields';
+import { globalIdOfPath, isUuidPath, pathOfGlobalId, uuidOfHex, uuidToCompactGlobalId } from './identityPath';
+import { ATTRIBUTE } from './profile';
 
 const OPS_NAME_UUID_NAMESPACE = 'fd4e93a2-de83-56ee-929c-defaa450b626';
 
@@ -58,4 +64,69 @@ export function uniquePathGlobalId(path: string, kind: string, used: Set<string>
   for (let n = 2; used.has(guid); n++) guid = uuidToCompactGlobalId(uuidOfSourcePath(`${path}#${kind}-dup-${n}`));
   used.add(guid);
   return guid;
+}
+
+export function sourcePathGlobalId(path: string): string {
+  return globalIdOfPath(path) ?? uuidToCompactGlobalId(uuidOfSourcePath(path));
+}
+
+function completeTaskId(activity: unknown, own: unknown, path: string): string | undefined {
+  if (!isRecord(activity) || !isRecord(own)) return;
+  const id = own.id === undefined ? path : own.id;
+  if (typeof id !== 'string' || !id) return;
+  if (TASK_SHARED_FIELDS.some(field => !field.optional && checkValue(field.value, activity[field.key]))
+    || TASK_FIELDS.some(field => !field.optional && checkValue(field.value, own[field.key]))) return;
+  return id;
+}
+
+export function isCompleteTaskContribution(path: string, attributes: Record<string, unknown>): boolean {
+  return completeTaskId(attributes[ATTRIBUTE.activity], attributes[ATTRIBUTE.opsTask], path) !== undefined;
+}
+
+export function repairDuplicateTaskPaths(data: readonly unknown[], projectGlobalId?: string) {
+  type DuplicateTask = {
+    path: string; name: string; occurrence: number;
+    contributions: { index: number; entry: Record<string, unknown> }[];
+  };
+  const paths = new Set<string>();
+  const taskIdsByPath = new Map<string, Map<string, DuplicateTask | undefined>>();
+  const duplicates: DuplicateTask[] = [];
+  for (let index = 0; index < data.length; index++) {
+    const entry = data[index];
+    if (!isRecord(entry) || typeof entry.path !== 'string' || !entry.path) continue;
+    const path = entry.path;
+    paths.add(path);
+    if (!isRecord(entry.attributes)) continue;
+    const own = entry.attributes[ATTRIBUTE.opsTask];
+    const id = completeTaskId(entry.attributes[ATTRIBUTE.activity], own, path);
+    if (id === undefined) continue;
+    const taskIds = taskIdsByPath.get(path);
+    if (!taskIds) {
+      taskIdsByPath.set(path, new Map([[id, undefined]]));
+      continue;
+    }
+    if (taskIds.has(id)) {
+      taskIds.get(id)?.contributions.push({ index, entry });
+      continue;
+    }
+    const name = isRecord(own) && typeof own.name === 'string' && own.name ? own.name : id;
+    const duplicate = { path, name, occurrence: taskIds.size + 1, contributions: [{ index, entry }] };
+    taskIds.set(id, duplicate);
+    duplicates.push(duplicate);
+  }
+  if (!duplicates.length) return;
+  const originalPaths = new Map<string, string>();
+  const repairs: IfcPlanningRepair[] = [];
+  const used = new Set(Array.from(paths, sourcePathGlobalId));
+  if (projectGlobalId) used.add(projectGlobalId);
+  const restored = [...data];
+  for (const duplicate of duplicates) {
+    const from = sourcePathGlobalId(duplicate.path);
+    const to = replacementTaskGlobalId(from, duplicate.occurrence, used);
+    const path = pathOfGlobalId(to);
+    originalPaths.set(path, duplicate.path);
+    for (const { index, entry } of duplicate.contributions) restored[index] = { ...entry, path };
+    repairs.push({ kind: 'globalId', task: duplicate.name, from, to });
+  }
+  return { data: restored, originalPaths, repairs };
 }

@@ -420,7 +420,12 @@
       "durationHours_other": "Taak duurt nu {{hours}} uur.",
       "durationSame": "De duur blijft gelijk. De uren van de anderen zijn aangepast.",
       "line": "{{name}}: {{before}} → {{after}} u"
-    }
+    },
+    "ifcPlanningRepaired": "Conflicten in de IFC-planning hersteld",
+    "ifcRepairedTaskGlobalId": "Taak ‘{{task}}’ kreeg een nieuwe GlobalId: {{from}} → {{to}}.",
+    "ifcRepairedTaskParent": "Taak ‘{{task}}’ staat alleen nog onder ‘{{parent}}’.",
+    "ifcRepairedNestSourceAction": "Corrigeer eerst het oorspronkelijke IFC-bestand. Vervang in {{records}} de verwijzing naar het lege nest {{nest}} door het geldige doel, of verwijder die verwijzing als die optioneel is. Open het gecorrigeerde IFC-bestand hier opnieuw.",
+    "ifcRepairedNestText": "IFCRELNESTS {{nest}} zou leeg worden, maar heeft een naam of beschrijving. Opslaan als IFC haalt dit nest niet weg en weigert, zodat die tekst niet verloren gaat. Corrigeer eerst het oorspronkelijke IFC-bestand: zet de taak alleen in dit nest of verwijder het nest zelf, en open het gecorrigeerde IFC-bestand hier opnieuw."
   },
   "scheduleErrors": {
     "cycle": "Kringverwijzing tussen taken: {{path}}",

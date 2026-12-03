@@ -291,10 +291,18 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
   const sourceHandleFor = async (projectId: string): Promise<FileSystemFileHandle | null> =>
     (await get().externalSourceHandles()).get(projectId) ?? null;
 
+  const notifySourceRepair = async (source: ExternalSourceRead) => {
+    const { ifcPlanningRepairNotice } = await import('../../ifcPlanningRepairNotice');
+    const notice = ifcPlanningRepairNotice(source.ifcPlanningRepairs);
+    if (notice) get().notify({ ...notice, dedupeKey: `ifc-source-repair:${source.siteFileId ?? source.filePath ?? source.projectId}`, replaceOnDedupe: true });
+  };
+
   const readProjectFile = async (projectId: string, file: File, labels?: ImportLabels): Promise<ExternalSourceRead | null> => {
     try {
       const source = await readExternalSourceFile(file, labels, formatReadOptions());
-      return source.projectId === projectId ? source : null;
+      if (source.projectId !== projectId) return null;
+      if (source.ifcPlanningRepairs) await notifySourceRepair(source);
+      return source;
     } catch (err) {
       console.error('readExternalSourceFile: kon bronbestand niet lezen:', err);
       return null;
@@ -410,6 +418,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
         const { readTextFile, readFile } = await import('@tauri-apps/plugin-fs');
         const version = await get().externalSourceVersion(filePath);
         const source = await readExternalSource(filePath, { readTextFile, readFile }, labels, formatReadOptions());
+        if (source.ifcPlanningRepairs) await notifySourceRepair(source);
         return { ...source, ...(version ? { version } : {}), readAt: new Date().toISOString() };
       } catch (err) {
         console.error('parseExternalSource: kon bronbestand niet lezen:', err);
@@ -534,7 +543,9 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
     parseExternalSiteSource: async (siteFileId, labels) => {
       if (isTauri() || !siteStorageAvailable()) return null;
       try {
-        return await readExternalSiteSource(await readSiteSourceFile(siteFileId), labels, formatReadOptions());
+        const source = await readExternalSiteSource(await readSiteSourceFile(siteFileId), labels, formatReadOptions());
+        if (source.ifcPlanningRepairs) await notifySourceRepair(source);
+        return source;
       } catch (err) {
         console.error('parseExternalSiteSource: kon de bron op de site niet lezen:', siteFileId, err);
         return null;
@@ -564,6 +575,7 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
         if (!picked) return { kind: 'cancelled' };
         const [{ file, handle }] = picked;
         const source = await readExternalSourceFile(file, labels, formatReadOptions());
+        if (source.ifcPlanningRepairs) await notifySourceRepair(source);
         return {
           kind: 'file', source,
           rememberHandle: () => handle ? rememberExternalSourceHandle(source.projectId, handle, choice) : Promise.resolve(),
@@ -626,9 +638,12 @@ export const createFileSlice: AppSliceFactory<FileSlice> = (runtime) => (set, ge
       if (changed) applyRefreshedTasks(refresh.documentId, tasks);
       refresh.publish(sourceDocs, matchedLinks);
       announceUnsavedOpenSources(refresh.documentId, readProjectIds.map(projectId => ({ kind: 'project', projectId })));
-      await Promise.all(accepted.map(({ source, handle }) =>
-        handle ? rememberExternalSourceHandle(source.projectId, handle, choice) : undefined,
-      ));
+      await Promise.all(accepted.flatMap(({ source, handle }) => {
+        const updates: Promise<void>[] = [];
+        if (handle) updates.push(rememberExternalSourceHandle(source.projectId, handle, choice));
+        if (source.ifcPlanningRepairs) updates.push(notifySourceRepair(source));
+        return updates;
+      }));
       return { refreshed, missing, sources: sourceDocs.length, unmatched, readProjectIds };
     },
 

@@ -39,7 +39,7 @@ import {
 import { scanForeign, foreignScanFrom } from '@/services/ifc/foreign/foreignScan';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { readIfcBytesDetailed } from '@/services/ifc/foreign/ifcBytesRoute';
-import { WRITER_ENTITY_TYPES, writeIFC } from '@/services/ifc/ifcWriter';
+import { WRITER_ENTITY_TYPES, writeIFC, writeTaskIdentityRepairLines } from '@/services/ifc/ifcWriter';
 import { PER_TASK_PSETS, PSET } from '@/services/ifc/ifcPsets';
 import { recognizeOldOwnHeader } from '@/services/ifc/oldOwnHeader';
 import { indexOfStepDataSection, StepDataSectionFinder } from '@/services/ifc/stepDataSection';
@@ -277,6 +277,19 @@ function scanSynthetic(label: string, text: string | Uint8Array): StepIndex | St
   else eq('dubbele-globalid: beide taken, zelfde GlobalId', [idx.globalId(2), idx.globalId(3)], ['2Q0rqWTxL0Hv$KnJ1R9n0Q', '2Q0rqWTxL0Hv$KnJ1R9n0Q']);
 }
 {
+  const task = "#1=IFCTASK('2Q0rqWTxL0Hv$KnJ1R9n0Q',$,'A',$,$,$,$,$,$,$,$,$,$);";
+  const records = writeTaskIdentityRepairLines(new Map([['1', 'taak-a']]), 2, new Set());
+  const idx = scanSynthetic('losse-taakidentiteit', stepFile([task, ...records].join('\n')));
+  if (idx instanceof StepScanError) ok(`losse-taakidentiteit: onverwacht geweigerd (${idx.reason})`, false);
+  else {
+    const cls = classify(idx);
+    eq('losse-taakidentiteit: de drie metadatastukken horen bij de planning', cls.counts, { P: 4, C: 0, A: 0, V: 0 });
+    eq('losse-taakidentiteit: de bronherkomst blijft alleen op de oorspronkelijke taak staan',
+      cls.foreignOrigin.map(i => idx.id(i)), ['1']);
+    eq('losse-taakidentiteit: metadata maakt de STEP-tekst niet letterlijk', idx.literalText(idx.chunkOf('1')), false);
+  }
+}
+{
   // Twee DATA-secties: de `ENDSEC;` en de tweede `DATA;` vormen samen een data-stuk.
   const text = `${KOP}DATA;\n#1=IFCPERSON($,'P',$,$,$,$,$,$);\nENDSEC;\nDATA;\n#2=IFCORGANIZATION($,'O',$,$,$);\nENDSEC;\nEND-ISO-10303-21;\n`;
   const idx = scanSynthetic('twee-data', text);
@@ -510,14 +523,16 @@ function compareSelection(label: string, s: Scanned, read: ImportResult): void {
   const idx = s.index;
   const g = read.ifcGlobalIds ?? {};
   const guids = (prefix: string) => Object.entries(g).filter(([k]) => k.startsWith(prefix)).map(([, v]) => v).sort();
-  const own = (xs: readonly number[]) => xs.map(i => idx.globalId(i) ?? '').filter(x => x !== '').sort();
+  const own = (xs: readonly number[], replacements?: ReadonlyMap<string, string>) =>
+    xs.map(i => replacements?.get(idx.id(i)) ?? idx.globalId(i) ?? '').filter(x => x !== '').sort();
   const got = {
     taken: read.tasks.length, taakGuids: guids('task:'), resources: read.resources.length, resourceGuids: guids('res:'),
     relaties: read.sequences.length, relatieGuids: guids('seq:'), kalenders: 1 + (read.resourceCalendars?.length ?? 0),
     werkplan: g[`wp:${read.project.id}`] ?? '', schema: g[`ws:${read.project.id}`] ?? '',
   };
   const want = {
-    taken: sel.tasks.length, taakGuids: own(sel.tasks), resources: sel.resources.length, resourceGuids: own(sel.resources),
+    taken: sel.tasks.length, taakGuids: own(sel.tasks, read.ifcSource?.stepRepairs?.globalIds),
+    resources: sel.resources.length, resourceGuids: own(sel.resources),
     relaties: sel.sequences.length, relatieGuids: own(sel.sequences), kalenders: Math.max(1, sel.calendars.length),
     werkplan: sel.workPlan >= 0 ? idx.globalId(sel.workPlan) ?? '' : '',
     schema: sel.liveSchedules.length > 0 ? idx.globalId(sel.liveSchedules[0]) ?? '' : '',

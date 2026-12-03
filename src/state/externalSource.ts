@@ -15,6 +15,7 @@ import { applyRecordedDatesOnLoad, prepareLoadedPayload } from './documentActiva
 /** Een ingelezen bron, met de velden die de verversing en de dialoog lezen. */
 export interface ExternalSourceRead extends ExternalSourceDoc {
   projectName: string;
+  ifcPlanningRepairs?: ImportResult['ifcPlanningRepairs'];
   /** Het pad waarmee de app de bron las (desktop). Een bron uit de browser heeft geen pad (stap 1.8). */
   filePath?: string;
   /** De bestandsnaam voor de tekst ("Installateur.ifc"). Afwezig ⇒ de tekst noemt de projectnaam. */
@@ -53,6 +54,7 @@ export function externalSourceFromImport(parsed: ImportResult, filePath: string)
     fileName: filePath.split(/[\\/]/).pop() || filePath,
     ...(prepared.project.author?.trim() ? { author: prepared.project.author.trim() } : {}),
     tasks: prepared.tasks,
+    ...(parsed.ifcPlanningRepairs && { ifcPlanningRepairs: parsed.ifcPlanningRepairs }),
     lateDatesInFile: lateDatesInFile(payload.tasks, parsed),
   };
 }

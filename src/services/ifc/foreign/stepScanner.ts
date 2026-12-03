@@ -1,8 +1,10 @@
 import { stepShiftApostropheAt, stepStringEnd, stepText, unquoteStepToken } from '../stepLexical';
+import { PSET } from '../ifcPsets';
 import { isStepDigit, isStepNameChar, isStepSpaceChar } from '../stepCharClasses';
 
 export const MAX_STEP_ID = 0x7fffffff;
 export const IFC_FOREIGN_SCAN_MAX_BYTES = 300 * 1024 * 1024;
+const TASK_IDENTITY_PSET_TOKEN = `'${PSET.TaskIdentity}'`;
 
 export const COMPLEX_TYPE = '(COMPLEX)';
 
@@ -217,7 +219,7 @@ export class StepIndex {
   tokenText(i: number, token: string | undefined): string { return this.#text(i, token); }
 
   globalId(i: number): string {
-    const start = this.#firstQuotedArg(i);
+    const start = this.firstQuotedArgumentStart(i);
     if (start < 0) return '';
     const bytes = this.#bytes, end = skipQuotedOrComment(bytes, start, this.entityLiteralQuotes(i));
     let token = '';
@@ -229,7 +231,7 @@ export class StepIndex {
     const cache = this.#decodedGlobalIds ??= new Map<number, string>();
     const cached = cache.get(i);
     if (cached !== undefined) return cached;
-    const start = this.#firstQuotedArg(i);
+    const start = this.firstQuotedArgumentStart(i);
     const id = start < 0 ? '' : this.#decodeGlobalId(i, start, skipQuotedOrComment(this.#bytes, start, this.entityLiteralQuotes(i)));
     cache.set(i, id);
     return id;
@@ -251,7 +253,7 @@ export class StepIndex {
         continue;
       }
 
-      const start = this.#firstQuotedArg(i);
+      const start = this.firstQuotedArgumentStart(i);
       if (start < 0) continue;
       const end = skipQuotedOrComment(bytes, start, this.entityLiteralQuotes(i)), length = end - start - 2;
       if (compressed && length < 22) continue;
@@ -354,17 +356,16 @@ export class StepIndex {
     return splitStepArgs(stripComments(this.#utf8.decode(b.subarray(argsStart, argsEnd)), literalQuotes), literalQuotes);
   }
 
-  #firstQuotedArg(i: number): number {
-    if (this.#kind[i] !== KIND_ENTITEIT || this.type(i) === COMPLEX_TYPE) return -1;
-    const b = this.#bytes;
-    const p = skipBlank(b, openParenOf(b, this.#entStart[i]) + 1);
-    return b[p] === CH_QUOTE ? p : -1;
-  }
-
   #decodeGlobalId(i: number, start: number, end: number): string {
     const parsedToken = this.#planningArgs?.tokens[i]?.[0];
     const token = parsedToken ?? this.#utf8.decode(this.#bytes.subarray(start, end));
     return token.includes('\\') ? this.#text(i, token) : unquoteStepToken(token);
+  }
+
+  firstQuotedArgumentStart(i: number): number {
+    if (this.#kind[i] !== KIND_ENTITEIT || this.type(i) === COMPLEX_TYPE) return -1;
+    const start = skipBlank(this.#bytes, openParenOf(this.#bytes, this.#entStart[i]) + 1);
+    return this.#bytes[start] === CH_QUOTE ? start : -1;
   }
 
   #text(i: number, token: string | undefined): string {
@@ -465,7 +466,10 @@ export class StepIndex {
     for (let i = start; i < end && !hasApplication; i++) hasApplication = this.type(i) === 'IFCAPPLICATION';
     let opsPset = false;
     for (let i = start; i < end && !hasApplication && !opsPset; i++) {
-      if (this.type(i) === 'IFCPROPERTYSET') opsPset = (this.#rawArgs(i)?.[2] ?? '').trim().startsWith("'OPS_");
+      if (this.type(i) === 'IFCPROPERTYSET') {
+        const name = (this.#rawArgs(i)?.[2] ?? '').trim();
+        opsPset = name.startsWith("'OPS_") && name !== TASK_IDENTITY_PSET_TOKEN;
+      }
     }
     const info = { hasApplication, legacyLiteral: opsPset };
     if (!scope) this.#fileCoding = info;
@@ -477,8 +481,10 @@ export const STEP_INDEX_FIELDS: ReadonlySet<string> = new Set([
   'count', 'entityCount', 'lineEnding', 'danglingRefCount',
   'kind', 'isEntity', 'start', 'end', 'entityStart', 'type', 'id', 'idLabel', 'chunkOf',
   'outStart', 'outEnd', 'outTarget', 'outArg', 'inStart', 'inEnd', 'inSource', 'inArg', 'refsAt', 'refAt',
-  'argCount', 'globalId', 'decodedGlobalId', 'name', 'templateType', 'workControl', 'propertyText', 'enumValues', 'application',
-  'cachePlanningArgs', 'matchingGlobalIds', 'literalText', 'literalQuotes', 'entityLiteralQuotes', 'authoringDialect', 'fileDialect',
+  'argCount', 'globalId', 'decodedGlobalId', 'firstQuotedArgumentStart', 'name', 'templateType', 'workControl',
+  'propertyText', 'enumValues', 'application',
+  'cachePlanningArgs', 'matchingGlobalIds',
+  'literalText', 'literalQuotes', 'entityLiteralQuotes', 'authoringDialect', 'fileDialect',
   'argTokens', 'tokenText',
 ]);
 

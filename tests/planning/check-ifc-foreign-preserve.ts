@@ -44,6 +44,7 @@ import { scanStep, type StepIndex } from '@/services/ifc/foreign/stepScanner';
 import type { Task } from '@/types/task';
 import { classify } from '@/services/ifc/foreign/classify';
 import { slotTableNamed } from '@/services/ifc/ifcSlotTables';
+import { taskSlots } from '@/services/ifc/ifcTaskSlots';
 import { sourceFormWhereUnchanged } from '@/services/ifc/foreign/sourceForm';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { writeIFC } from '@/services/ifc/ifcWriter';
@@ -177,7 +178,7 @@ const OWN_REFUSED: Readonly<Record<string, RegExp>> = {
 /** Wat de lezer naast de planning geeft (de vorm van het bestand) en de store na openen zet (de omzetting is gedaan, de
  *  herkomst van een import): geen planning, en de writer leidt het niet uit het domein af. */
 const READ_ONLY_KEYS: ReadonlySet<string> = new Set([
-  'timeModel', 'milestonesAtDayEnd', 'recordedFields', 'recordedTimesOrigin', 'minuteModelPending', 'importPristine',
+  'timeModel', 'milestonesAtDayEnd', 'recordedFields', 'recordedTimesOrigin', 'minuteModelPending', 'importPristine', 'ifcPlanningRepairs',
 ]);
 const corpus = [
   ...readdirSync(FOREIGN).filter(f => f.endsWith('.ifc')),
@@ -219,6 +220,12 @@ for (const file of corpus) {
     }
     const leaf = opened.tasks.find(t => t.childIds.length === 0);
     const renamed = leaf && await roundTrip(`${file} met een hernoemde taak`, bytes, d => storeEdit(d, s => { s.updateTask(leaf.id, { name: `${leaf.name} (hernoemd)` }); }));
+    if (file === 'crlf-commentaar.ifc') {
+      const countComments = (content: Uint8Array) => text(content).split('/* commentaar vr een taak; met ; en ) erin */').length - 1;
+      const expected = countComments(bytes);
+      if (edited) eq(`${file}: commentaar na wijziging van de projectbeschrijving`, countComments(edited.out), expected);
+      if (renamed) eq(`${file}: commentaar na hernoemen van een taak`, countComments(renamed.out), expected);
+    }
     if (renamed) {
       const sourceIndex = scanStep(bytes), outIndex = scanStep(renamed.out);
       const KEPT: Readonly<Record<string, readonly string[]>> = { IfcTask: ['ownerHistory', 'status'], IfcWorkPlan: ['ownerHistory', 'creators'],
@@ -445,12 +452,14 @@ function withDuplicateGuid(src: string): string {
   const l = await roundTrip('Latin-1-byte in het model', raw);
   if (l) ok('Latin-1-byte in het model: het rauwe byte staat er nog', lineOf(l.out, '904').includes('Wandé'));
 
-  // Twee taken met dezelfde GlobalId: de lezer leest beide, maar de writer geeft de tweede een eigen GlobalId. Die waarde
-  // komt dus niet terug (fixronde 2): `niet-gedragen`, alleen op die taak.
   const dup = enc.encode(withDuplicateGuid(baseText));
   eq('dubbele GlobalId: twee taken na openen', (await openForeign(dup)).tasks.length, 2);
-  await expectRefusal('twee taken met dezelfde GlobalId', dup, 'niet-gedragen', undefined,
-    /^IFCTASK #908, argument 0: 'urgPb5NfMvjfZ9SFNfwJQl' → /, /^IFCTASK #908\b/);
+  const repaired = await roundTrip('twee taken met dezelfde GlobalId', dup);
+  if (repaired) {
+    const index = scanStep(repaired.out);
+    eq('dubbele GlobalId: eerste taak behoudt het bron-id', index.globalId(index.chunkOf('57')), 'urgPb5NfMvjfZ9SFNfwJQl');
+    ok('dubbele GlobalId: tweede taak krijgt een eigen GlobalId', index.globalId(index.chunkOf('908')) !== 'urgPb5NfMvjfZ9SFNfwJQl');
+  }
 }
 
 // ── 3. "De eerste X": auteur en bedrijf, ook leeg ──
@@ -730,11 +739,14 @@ await expectRefusal('de gedeelde kalender wijzigen', await settle(read('tests/fi
 await expectRefusal('twee IfcProject', enc.encode(withLines(baseText, ["#907=IFCPROJECT('0tweedeProject00000000',#903,'Ander project',$,$,$,$,$,$);"])), 'meer-projecten');
 
 // ── 5b. De verliesbewaking vergelijkt met de bron (fixronde 1 van #867, `lossCheck.ts`) ──
-// BLOKKEERT 3: een dubbele GlobalId schakelt de bewaking niet uit; ze paart op het bron-#id. Sinds fixronde 3 zet (b) de
-// LongDescription van #57 terug (op #57 zelf, dus op het bron-#id); alleen de GlobalId van #908 blijft een geval.
 const LONG_57 = "#57=IFCTASK('urgPb5NfMvjfZ9SFNfwJQl',#6,'Externe bronactiviteit',$,$,'1','Lange omschrijving',$,$,.F.,$,#56,.CONSTRUCTION.);";
-await expectRefusal('LongDescription op een taak met een dubbele GlobalId', enc.encode(replaceLine(withDuplicateGuid(baseText), '#57=', LONG_57)),
-  'niet-gedragen', undefined, /^IFCTASK #908, argument 0/, /^IFCTASK #908\b/);
+const longWithRepair = await roundTrip('LongDescription op een taak met een dubbele GlobalId',
+  enc.encode(replaceLine(withDuplicateGuid(baseText), '#57=', LONG_57)), rewrite);
+if (longWithRepair) {
+  const index = scanStep(longWithRepair.out);
+  const args = index.argTokens(index.chunkOf('57')) ?? [];
+  eq('LongDescription van #57 blijft bytegelijk', args[taskSlots(args).longDescription], "'Lange omschrijving'");
+}
 // BLOKKEERT 4: een hulpentiteit via haar eigenaar (taak → IfcTaskTime, volgorde → IfcLagTime).
 const TASKTIME_56 = "#56=IFCTASKTIME('Externe bronactiviteit Time',.USERDEFINED.,'Extern berekend',.WORKTIME.,'P0Y0M2D','2026-09-01T07:00:00','2026-09-02T07:00:00','2026-09-01T07:00:00','2026-09-02T07:00:00','2026-09-01T07:00:00','2026-09-02T07:00:00','P0Y0M0D','P0Y0M0D',.F.,$,$,$,$,$,$);";
 // Sinds fixronde 3 blijven beide staan (b): de lezer draagt ze niet, de planner wijzigde ze niet.
