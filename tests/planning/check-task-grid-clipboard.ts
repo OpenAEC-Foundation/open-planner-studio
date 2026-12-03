@@ -1210,17 +1210,34 @@ function planAndCommitPaste(
   eq('Ongenoemd afgeleid restwerk blijft onvastgelegd',
     assignmentsOf(derived).map(assignment => assignment.remainingWorkMinutes), [4800, undefined]);
 
+  const makeStarted = (name: string) => {
+    const id = makeFixedRate(name, storedTargets);
+    useAppStore.setState(s => {
+      const target = s.tasks.find(item => item.id === id)!;
+      const days = 60 / effHoursPerDay(effectiveCalendarOf(target, s.calendar, s.calendars));
+      target.status = 'STARTED';
+      Object.assign(target.time, {
+        durationUnit: 'hours', scheduleDuration: days, durationMinutes: 3600,
+        completion: 0, remainingTime: days, remainingMinutes: 3600, actualStart: '2026-03-02T07:00',
+      });
+    });
+    return id;
+  };
+  const completedTime = (task: Task) => [task.time.completion, task.time.durationMinutes, task.time.remainingMinutes];
+  const completionControlName = 'Afgerond met alleen voortgang';
+  const completionControl = makeStarted(completionControlName);
+  eq('Alleen voortgang plakken rondt de proeftaak af', paste(completionControl, [completion], '100%').ok, true);
+  eq('De controle rondt zestig uur af met nul resterende duur', completedTime(task(completionControl)), [1, 3600, 0]);
   const completionReadBack: string[] = [];
   for (const copy of [true, false]) {
     const label = copy ? 'Afgerond met werk uit kopie' : 'Afgerond met werk uit tekst';
-    const target = makeFixedRate(label, storedTargets);
-    S().updateTask(target, { time: { ...task(target).time, actualStart: '2026-03-02T07:00', remainingMinutes: 3600 } });
+    const target = makeStarted(label);
     eq(label + ': de begonnen taak toont zestig uur restwerk per resource',
       assignmentsOf(target).map(assignment => assignment.remainingWorkMinutes), [3600, 3600]);
     const work = copy ? ownWorkCopy(target) : 'Beta: 60; Alpha: 60';
     eq(label + ': plakken slaagt', paste(target, [completion, remaining], ['100%', work].join('\t')).ok, true);
-    eq(label + ': de taak blijft afgerond op de oorspronkelijke duur',
-      [task(target).time.completion, task(target).time.durationMinutes, task(target).time.remainingMinutes], [1, 3600, 0]);
+    eq(label + ': de afronding houdt dezelfde duur als voortgang alleen',
+      completedTime(task(target)), completedTime(task(completionControl)));
     eq(label + ': het restwerk blijft nul', assignmentsOf(target).map(assignment => assignment.remainingWorkMinutes), [0, 0]);
     completionReadBack.push(label);
   }
@@ -1234,9 +1251,10 @@ function planAndCommitPaste(
     eq(name + ': beide waarden blijven exact in IFC', [workFor('Beta'), workFor('Alpha')], [4800, 3600]);
   }
 
+  const savedCompletionControl = reopened.tasks.find(t => t.name === completionControlName)!;
   for (const name of completionReadBack) {
     const saved = reopened.tasks.find(t => t.name === name)!;
-    eq(name + ': de oorspronkelijke duur en voltooiing overleven IFC', [saved.time.completion, saved.time.durationMinutes], [1, 3600]);
+    eq(name + ': de duur en voltooiing blijven na IFC gelijk aan de controle', completedTime(saved), completedTime(savedCompletionControl));
     eq(name + ': nul restwerk overleeft IFC',
       reopened.assignments.filter(assignment => assignment.taskId === saved.id).map(assignment => assignment.remainingWorkMinutes), [0, 0]);
   }
