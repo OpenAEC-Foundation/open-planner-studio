@@ -124,7 +124,7 @@ const source = opened.ifcSource!;
   const nextInput = await applyEdit(nextEdit, cloneDomain(shown));
   const key = { document, sha256: source.sha256, schemaName: source.schemaName };
   const { response: next } = await handleIfcSaveRequest({ id: 4, planning: { ...key, input: { ...nextInput, writeMode: 'merge' } } }, mirrors);
-  assert('result' in next && next.result.kind === 'merge');
+  assert('result' in next && next.result.kind === 'merge', JSON.stringify(next));
   assert.equal(next.result.prepared.source.renameProof?.checked, 'planning');
   assert(carriesPlanningStamp(next.result.prepared.bytes));
   assert.deepEqual(mergeProblems(withoutStamp(stored.bytes), withoutStamp(next.result.prepared.bytes)), []);

@@ -81,7 +81,7 @@ import { planningIdentities, planningIdentityInput } from './planningIdentity';
 import { sameWriteValue } from './mergeEditIntent';
 import { sameValue } from '@/utils/sameValue';
 import { freeze } from 'immer';
-import { openMergePlanning } from '@/state/ifcMergePlanning';
+import { openMergePlanning, openMergePlanningForVerification } from '@/state/ifcMergePlanning';
 import { taskTimeSlotProblem, type LiteralSourceSlots } from './taskTimeExpectation';
 import type { TaskTimeReading } from '../ifcReader';
 import { psetOwners, validateMergeOutput } from './mergeValidation';
@@ -1480,7 +1480,12 @@ export async function checkMergeOutput(bytes: Uint8Array, input: WriteIFCInput, 
 export async function checkProvenMergeOutput(source: IfcSource, written: PreparedIfcWrite): Promise<void> {
   const input = written.source.opened;
   if (!input) throw new Error('Geen planning om te heropenen voor de opslagproef');
-  await checkMergeOutput(written.bytes, input, source, undefined, written.foreignChanges);
+  const index = scanForeignStep(written.bytes);
+  const parsed = await pristineFromScan(foreignScanFrom(index, classify(index), written.bytes), written.bytes, input.project);
+  const shown = openMergePlanningForVerification(parsed);
+  const wanted = openMergePlanningForVerification({ ...input, ifcLiteralCalendarIds: [...written.literalCalendarIds] }, 'domein');
+  checkReopenedCanon(wanted, shown);
+  checkReopenedNumbers(input, source.opened ?? input, wanted, shown);
 }
 
 /** Eén buffer uit de stukken van `assemble`: de enige kopie van de hele uitvoer. */
@@ -1558,16 +1563,24 @@ async function compareReopenedOutput(bytes: Uint8Array, actual: ReturnType<typeo
       }
     }
   }
-  if (planningCanon(wanted) !== planningCanon(shown)) {
-    throw new MergeNeedsPhase2Error([{ kind: 'planning-na-openen', detail: planningDifference(wanted, shown) }]);
-  }
+  checkReopenedCanon(wanted, shown);
   const slotProblem = slotInput && readings && own && taskTimeSlotProblem(slotInput, readings, parsed.milestonesAtDayEnd, own);
   if (slotProblem) throw new MergeNeedsPhase2Error([{ kind: 'planning-na-openen', detail: slotProblem }]);
-  const numberProblem = unchangedPlanningNumberProblem(input, opened, wanted, shown);
-  if (numberProblem) throw new MergeNeedsPhase2Error([{ kind: 'ongewijzigd-getal', detail: numberProblem }]);
+  checkReopenedNumbers(input, opened, wanted, shown);
   // (c), als laatste: wat hiervoor al weigerde, houdt zijn soort.
   const problem = own ? ownOutputProblem(bytes, actual.index, actual.classification, index, cls, parsed, input, own) : undefined;
   if (problem) throw new MergeNeedsPhase2Error([{ kind: 'eigen-uitvoer', detail: problem }]);
+}
+
+function checkReopenedCanon(wanted: WriteIFCInput, shown: WriteIFCInput): void {
+  if (planningCanon(wanted) !== planningCanon(shown)) {
+    throw new MergeNeedsPhase2Error([{ kind: 'planning-na-openen', detail: planningDifference(wanted, shown) }]);
+  }
+}
+
+function checkReopenedNumbers(input: WriteIFCInput, opened: WriteIFCInput, wanted: WriteIFCInput, shown: WriteIFCInput): void {
+  const problem = unchangedPlanningNumberProblem(input, opened, wanted, shown);
+  if (problem) throw new MergeNeedsPhase2Error([{ kind: 'ongewijzigd-getal', detail: problem }]);
 }
 
 /**

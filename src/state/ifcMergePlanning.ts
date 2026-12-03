@@ -24,9 +24,9 @@ export function openMergePlanning(
   return structuredClone(buildWriteIFCInput(store.getState(), 'merge'));
 }
 
-export function openMergePlanningForVerification(input: WriteIFCInput): WriteIFCInput {
+export function openMergePlanningForVerification(input: WriteIFCInput, side: 'uitvoer' | 'domein' = 'uitvoer'): WriteIFCInput {
   let next = 0;
-  return openMergePlanning(input, 'uitvoer', prefix => `mergecontrole-${prefix}-${++next}`);
+  return openMergePlanning(input, side, prefix => `mergecontrole-${prefix}-${++next}`);
 }
 
 function recordedFieldsWritten(input: WriteIFCInput): Record<string, RecordedFieldKey[]> {
