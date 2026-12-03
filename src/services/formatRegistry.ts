@@ -25,6 +25,7 @@ export interface FormatReadOptions {
   ifcBytes?: boolean;
   ifcx?: boolean;
   deferForeignScan?: boolean;
+  sha256?: (bytes: Uint8Array) => Promise<string>;
 }
 
 export function readOptionsFor(featureFlags: Readonly<FeatureFlagValues>): FormatReadOptions {
@@ -100,17 +101,21 @@ const IFC_FORMAT: ReadFormat = {
   id: 'ifc', extensions: ['ifc'], kind: 'text', filterName: 'IFC Files', canBeSaveTarget: true,
   read: async (i, labels, opts) => {
     if (!opts?.ifcBytes) return readIFCWithXerReconstruction(i.text ?? '', labels);
-    return i.bytes ? readIfcViaBytesRoute(i.bytes, labels, opts.deferForeignScan ? { deferScan: true } : {}) : readIfcFromText(i.text ?? '', labels, opts);
+    return i.bytes ? readIfcViaBytesRoute(i.bytes, labels, {
+      ...(opts.deferForeignScan ? { deferScan: true } : {}), ...(opts.sha256 ? { sha256: opts.sha256 } : {}),
+    }) : readIfcFromText(i.text ?? '', labels, opts);
   },
 };
 
 async function readIfcViaBytesRoute(
-  bytes: Uint8Array, labels?: ImportLabels, options: Pick<IfcReadWithXerOptions, 'resolveXerArchiveReference'> & { deferScan?: true } = {},
+  bytes: Uint8Array, labels?: ImportLabels,
+  options: Pick<IfcReadWithXerOptions, 'resolveXerArchiveReference'> & Pick<FormatReadOptions, 'sha256'> & { deferScan?: true } = {},
 ): Promise<ImportResult> {
   const { readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
   return readIfcBytes(bytes, labels, {
     ...(options.resolveXerArchiveReference ? { resolveXerArchiveReference: options.resolveXerArchiveReference } : {}),
     ...(options.deferScan ? { deferScan: true } : {}),
+    ...(options.sha256 ? { sha256: options.sha256 } : {}),
   });
 }
 

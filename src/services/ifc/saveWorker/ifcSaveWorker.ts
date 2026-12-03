@@ -6,7 +6,7 @@ import type { IfcxClassification } from '@/services/ifc/ifcx';
 import { createWorkerTransport, type WorkerPort, type WorkerTransport } from '@/services/workerTransport';
 import { knowSha256 } from '@/services/xerSourceArchive';
 import {
-  classificationFits, errorFromWire, outputFromResult, resultFits, wireErrorFits,
+  classificationFits, digestFits, errorFromWire, outputFromResult, resultFits, wireErrorFits,
   type IfcSaveResponse, type IfcSaveResult, type IfcSaveWireJob, type IfcSaveWorkerRequest,
 } from './ifcSaveProtocol';
 import { IfcSaveWorkerError } from './ifcSaveWorkerError';
@@ -66,6 +66,7 @@ export interface IfcSaveWorkerOptions {
 export interface IfcSaveWorker {
   readonly compute: IfcOutputCompute;
   readonly classifyIfcx: (bytes: Uint8Array) => Promise<IfcxClassification>;
+  readonly sha256: (bytes: Uint8Array) => Promise<string>;
   seed(document: string, input: IFCWriteInput): void;
   forget(document: string): void;
   readonly generation: number;
@@ -288,15 +289,14 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     });
   };
 
-  const classifyIfcx = (bytes: Uint8Array): Promise<IfcxClassification> => {
+  const askBytes = <T>(body: { readonly classify: Uint8Array } | { readonly sha256: Uint8Array }, fits: (data: IfcSaveResponse) => T | undefined): Promise<T> => {
     return queue.run(async () => {
       if (disposed) throw disposedError();
       const current = connection ?? connect();
       if (!current) throw notStartedError('De opslagworker kon niet worden aangemaakt.');
       const t = current.transport;
-      const fits = (data: IfcSaveResponse) => 'classification' in data && classificationFits(data.classification) ? data.classification : undefined;
       try {
-        return await t.ask({ classify: bytes }, fits, { limitMs: IFCX_CLASSIFY_TIMEOUT_MS });
+        return await t.ask(body, fits, { limitMs: IFCX_CLASSIFY_TIMEOUT_MS });
       } catch (error) {
         if (error instanceof IfcSaveWorkerNotStarted || error instanceof IfcSaveWorkerError) stopIfCurrent(t, error);
         if (disposed) throw disposedError();
@@ -304,6 +304,10 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
       }
     });
   };
+  const classifyIfcx = (bytes: Uint8Array): Promise<IfcxClassification> =>
+    askBytes({ classify: bytes }, data => 'classification' in data && classificationFits(data.classification) ? data.classification : undefined);
+  const sha256 = (bytes: Uint8Array): Promise<string> =>
+    askBytes({ sha256: bytes }, data => 'digest' in data && digestFits(data.digest) ? data.digest : undefined);
 
   const seed = (document: string, input: IFCWriteInput) => {
     if (disposed || sent.has(document) || streams.has(document)) return;
@@ -335,6 +339,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   return {
     compute,
     classifyIfcx,
+    sha256,
     seed,
     forget,
     get generation() { return generation; },

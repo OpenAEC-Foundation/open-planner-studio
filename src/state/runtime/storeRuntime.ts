@@ -27,6 +27,7 @@ export interface StoreRuntimeOptions {
   pendingTextEdits?: PendingTextEdits;
   ifcSaveCompute?: IfcOutputCompute;
   ifcxClassify?: IfcxClassify;
+  ifcSha256?: (bytes: Uint8Array) => Promise<string>;
 }
 
 export interface MutateOptions {
@@ -79,6 +80,7 @@ export interface StoreRuntime {
   finishPendingTextEdits(): void;
   readonly ifcSaveCompute: IfcOutputCompute | undefined;
   readonly ifcxClassify: IfcxClassify | undefined;
+  readonly ifcSha256: ((bytes: Uint8Array) => Promise<string>) | undefined;
   openHistorySession(): string;
   endHistorySession(key: string): void;
   isBatchActive(): boolean;
@@ -271,6 +273,7 @@ export function createStoreRuntime(opts?: StoreRuntimeOptions): StoreRuntime {
     },
     ifcSaveCompute: opts?.ifcSaveCompute,
     ifcxClassify: opts?.ifcxClassify,
+    ifcSha256: opts?.ifcSha256,
     resetUndoCoalescing() {
       coalesce = null;
     },

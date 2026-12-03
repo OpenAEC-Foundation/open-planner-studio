@@ -16,7 +16,7 @@
  * indeling weigert openen. IFC2X3 zonder model houdt de expliciete uitzondering uit §4.11, met verliesmelding.
  */
 import type { ImportLabels, ImportResult, IfcSourceSettlement, PendingIfcSource } from '@/services/importTypes';
-import { precomputeSha256 } from '@/services/xerSourceArchive';
+import { knowSha256, precomputeSha256 } from '@/services/xerSourceArchive';
 import { readIFCWithXerReconstruction, type IfcReadWithXerOptions } from '../ifcReadWithXer';
 import { readFileSchemaName, readStepGrammar, type ReaderScanFacts, type StepIdsOut } from '../ifcReader';
 import type { StepFileGrammar } from '../stepFileGrammar';
@@ -63,6 +63,7 @@ type IfcBytesRouteOptions = ForeignScanRunOptions & Pick<IfcReadWithXerOptions, 
   /** Proefnaad binnen de bestaande leesopties: alleen lager dan de productiegrens, nooit hoger. */
   maxBytes?: number;
   deferScan?: boolean;
+  sha256?: (bytes: Uint8Array) => Promise<string>;
 };
 
 /** Open IFC-bytes via de bytes-route (`readIfcBytesDetailed`); de open-routes gebruiken deze vorm. */
@@ -194,12 +195,12 @@ export async function readIfcBytesDetailed(
   const running = new Promise<void>(resolve => { workerRuns = resolve; });
   let started: Promise<OpenedForeignScanOutcome> | undefined;
   const scanning = () => (started ??= runForeignScan(bytes, { ...opts, onStarted: () => { workerRuns(); opts.onStarted?.(); } }));
-  const sha256 = precomputeSha256(bytes);
+  const sha256 = sha256Of(bytes, opts.sha256);
   if (!opts.deferScan) await untilWorkerRuns(running, scanning());
   const ahead = readAhead(bytes);
   const early = await readBeforeScan(ahead, labels, opts);
   if (opts.deferScan && early) {
-    const pendingIfcSource = pendingSource(bytes, await sha256, () => settleAfterOpen(bytes, sha256, ahead, early, scanning()));
+    const pendingIfcSource = pendingSource(bytes, await sha256(), () => settleAfterOpen(bytes, sha256(), ahead, early, scanning()));
     return { result: { ...early.result, pendingIfcSource } };
   }
   const scan = await scanning();
@@ -231,9 +232,22 @@ export async function readIfcBytesDetailed(
   if (mismatch) return currentRoute(bytes, labels, opts, { kind: 'selectie', field: mismatch }, scan);
 
   const ifcSource = sourceFromScan({
-    bytes, sha256: await sha256, schemaName, scan, stepIds, unusedAssignmentKeysOut, singleValidStep,
+    bytes, sha256: await sha256(), schemaName, scan, stepIds, unusedAssignmentKeysOut, singleValidStep,
   });
   return { result: { ...result, ifcSource } };
+}
+
+function sha256Of(bytes: Uint8Array, beside: ((bytes: Uint8Array) => Promise<string>) | undefined): () => Promise<string> {
+  if (!beside) {
+    const own = precomputeSha256(bytes);
+    return () => own;
+  }
+  let answered: string | undefined;
+  void beside(bytes).then(hex => {
+    answered = hex;
+    knowSha256(bytes, hex);
+  }, () => {});
+  return () => (answered === undefined ? precomputeSha256(bytes) : Promise.resolve(answered));
 }
 
 const foreignCount = (scan: ForeignScanResult) => scan.counts.C + scan.counts.A + scan.counts.V;

@@ -20,6 +20,7 @@ export type IfcSaveWireJob =
   | Extract<IfcSaveJob, { kind: 'merge' }>;
 export type IfcSaveRequest = { readonly id: number; readonly job: IfcSaveWireJob };
 type IfcxClassifyRequest = { readonly id: number; readonly classify: Uint8Array };
+type Sha256Request = { readonly id: number; readonly sha256: Uint8Array };
 export interface InputPart {
   readonly base: number | null;
   readonly version: number;
@@ -29,8 +30,8 @@ export interface InputPart {
 }
 export type IfcSeedRequest = { readonly seed: string; readonly part: InputPart };
 export type IfcForgetRequest = { readonly forget: string };
-export type IfcSaveWorkerRequest = IfcSaveRequest | IfcxClassifyRequest | IfcSeedRequest | IfcForgetRequest;
-export type IfcSaveRequestBody = { readonly job: IfcSaveWireJob } | { readonly classify: Uint8Array };
+export type IfcSaveWorkerRequest = IfcSaveRequest | IfcxClassifyRequest | Sha256Request | IfcSeedRequest | IfcForgetRequest;
+export type IfcSaveRequestBody = { readonly job: IfcSaveWireJob } | { readonly classify: Uint8Array } | { readonly sha256: Uint8Array };
 
 export { WorkerMirrors } from './writerInputMirror';
 
@@ -43,6 +44,7 @@ export type IfcSaveResponse =
   | { readonly started: true }
   | { readonly id: number; readonly result: IfcSaveResult }
   | { readonly id: number; readonly classification: IfcxClassification }
+  | { readonly id: number; readonly digest: string }
   | { readonly id: number; readonly mirrorMissing: true }
   | { readonly id: number; readonly error: IfcSaveWireError };
 
@@ -129,9 +131,10 @@ export function handleIfcMirrorRequest(request: IfcSeedRequest | IfcForgetReques
 }
 
 export async function handleIfcSaveRequest(
-  request: IfcSaveRequest | IfcxClassifyRequest, mirrors: WorkerMirrors = new WorkerMirrors(),
+  request: IfcSaveRequest | IfcxClassifyRequest | Sha256Request, mirrors: WorkerMirrors = new WorkerMirrors(),
 ): Promise<{ response: IfcSaveResponse; transfer: ArrayBuffer[] }> {
   try {
+    if ('sha256' in request) return { response: { id: request.id, digest: await precomputeSha256(request.sha256) }, transfer: [] };
     if ('classify' in request) {
       const { classifyIfcx } = await import('@/services/ifc/ifcx/ifcxReader');
       return { response: { id: request.id, classification: classifyIfcx(request.classify) }, transfer: [] };
@@ -182,6 +185,7 @@ export function resultFits(job: IfcSaveJob, result: unknown): result is IfcSaveR
 
 const IFCX_CLASSIFICATIONS: readonly unknown[] = ['own', 'foreign', 'not-ifcx', 'unreadable'] satisfies readonly IfcxClassification[];
 export const classificationFits = (value: unknown): value is IfcxClassification => IFCX_CLASSIFICATIONS.includes(value);
+export const digestFits = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
 
 export function wireErrorFits(error: unknown): error is IfcSaveWireError {
   return isRecord(error) && typeof error.type === 'string' && Object.prototype.hasOwnProperty.call(CONTENT_ERRORS, error.type)

@@ -18,6 +18,7 @@ import { runRecoveryTick } from '@/services/recovery/recoverySnapshot';
 import { recoverySourceDocument } from '@/state/recoverySourceDocument';
 import { bytesReadFrom } from '@/services/fileAccess/fileStamps';
 import { knownTargetContentOfHandle } from '@/services/fileAccess/knownTargetContent';
+import { precomputeSha256 } from '@/services/xerSourceArchive';
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '../..');
 let passed = 0, failed = 0;
@@ -412,6 +413,40 @@ for (const action of ['Opslaan als', 'Exporteren'] as const) {
   const touched = await knownTargetContentOfHandle(handle as unknown as FileSystemFileHandle, known);
   check('een geopend doel dat sindsdien niet veranderde, is zonder teruglezen gelijk; na een wijziging wordt het weer gelezen',
     unchanged === 'same' && unchangedReads === 0 && touched === 'same' && handle.reads > 0, `${unchanged} ${unchangedReads}, ${touched} ${handle.reads}`);
+}
+
+{
+  const hex = async (bytes: Uint8Array) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes.slice())), b => b.toString(16).padStart(2, '0')).join('');
+  const expected = await hex(PLAIN);
+  const subtle = globalThis.crypto.subtle, digest = subtle.digest;
+  let hereDigests = 0;
+  subtle.digest = ((algorithm: AlgorithmIdentifier, data: BufferSource) => {
+    if (data.byteLength === PLAIN.byteLength) hereDigests++;
+    return digest.call(subtle, algorithm, data);
+  }) as SubtleCrypto['digest'];
+  try {
+    const cases: [string, (bytes: Uint8Array) => Promise<string>, number][] = [
+      ['de opslagworker antwoordt', () => Promise.resolve(expected), 0],
+      ['de opslagworker antwoordt niet', () => new Promise<string>(() => {}), 1],
+      ['de opslagworker faalt', () => Promise.reject(new Error('proef')), 1],
+    ];
+    for (const [label, answer, digests] of cases) {
+      const asked: Uint8Array[] = [];
+      const { store } = createAppStoreContext({ ifcSha256: bytes => { asked.push(bytes); return answer(bytes); } });
+      store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
+      const handle = new Handle('hash.ifc', { bytes: PLAIN.slice() });
+      hereDigests = 0;
+      await openIn(store, handle, { kind: 'handle', handle: handle as unknown as FileSystemFileHandle });
+      const known = store.getState().knownTargetFingerprint;
+      const atOpen = hereDigests;
+      await precomputeSha256(handle.box.bytes!);
+      check(`openen, ${label}: de vingerafdruk is de SHA-256 van het bestand, ${digests === 0 ? 'zonder hash op de hoofdthread, ook niet daarna' : 'gehasht op de hoofdthread'}`,
+        known?.sha256 === expected && asked.length === 1 && asked[0] === handle.box.bytes && atOpen === digests && hereDigests === digests,
+        `${known?.sha256 === expected} ${asked.length} ${atOpen} ${hereDigests}`);
+      await releaseScans();
+      await store.getState().ifcSourceOf(store.getState().activeDocumentId);
+    }
+  } finally { subtle.digest = digest; }
 }
 
 clearTimeout(watchdog);

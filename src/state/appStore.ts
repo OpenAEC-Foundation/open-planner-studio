@@ -13,6 +13,7 @@ const ifcSaveWorker = createIfcSaveWorker();
 
 export const appStoreContext = createAppStoreContext({
   pendingTextEdits: mountedPendingTextEdits, ifcSaveCompute: ifcSaveWorker.compute, ifcxClassify: ifcSaveWorker.classifyIfcx,
+  ifcSha256: ifcSaveWorker.sha256,
 });
 export const useAppStore = appStoreContext.store;
 bindDefaultGridTransactionStore(useAppStore.getState, useAppStore.setState);
