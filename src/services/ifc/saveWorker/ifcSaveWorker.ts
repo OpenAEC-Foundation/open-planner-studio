@@ -94,9 +94,8 @@ export function defaultCreateIfcSaveWorker(): IfcSaveWorkerPort | null {
 }
 
 interface CachedPreparation {
-  readonly generation: string;
   readonly verified: MergePreparationRequest['verified'];
-  readonly result: Promise<MergePreparationResult>;
+  readonly calendars: Map<string | undefined, Promise<MergePreparationResult>>;
 }
 
 type AskedRequest = Extract<IfcSaveWorkerRequest, { readonly id: number }>;
@@ -149,7 +148,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   const readyRenames = new WeakMap<IfcSource, { readonly document: string; readonly generation: number }>();
   let openedScans = new WeakMap<Uint8Array, { readonly id: number; readonly generation: number }>();
   let preparingRename: { document: string; source: IfcSource; transport?: SaveTransport } | undefined;
-  let preparations: WeakMap<IfcSource, CachedPreparation> | undefined;
+  let preparations: Map<string, WeakMap<IfcSource, CachedPreparation>> | undefined;
   let preparationTransports: Set<SaveTransport> | undefined;
 
   const stopTransport = (reason: Error) => {
@@ -437,14 +436,26 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
   const prepareMerge: NonNullable<IfcSaveWorker['prepareMerge']> = (request) => {
     if (disposed) return Promise.reject(disposedError());
     const { source, generation, verified } = request;
-    const cache = preparations ??= new WeakMap();
-    const cached = cache.get(source);
-    if (cached?.generation === generation && cached.verified === verified) return cached.result;
-    const result = runPreparation({ ...request, version: MERGE_PREPARATION_VERSION }).catch((error: unknown) => {
-      if (cache.get(source)?.result === result) cache.delete(source);
+    const generations = preparations ??= new Map();
+    let sources = generations.get(generation);
+    if (!sources) {
+      sources = new WeakMap();
+      generations.set(generation, sources);
+    }
+    let cached = sources.get(source);
+    if (cached?.verified !== verified) {
+      cached = { verified, calendars: new Map() };
+      sources.set(source, cached);
+    }
+    const { calendars } = cached;
+    const projectCalendarId = request.projectCalendarId ?? source.opened?.calendar.id;
+    const previous = calendars.get(projectCalendarId);
+    if (previous) return previous;
+    const result = runPreparation({ ...request, projectCalendarId, version: MERGE_PREPARATION_VERSION }).catch((error: unknown) => {
+      if (calendars.get(projectCalendarId) === result) calendars.delete(projectCalendarId);
       throw error;
     });
-    cache.set(source, { generation, verified, result });
+    calendars.set(projectCalendarId, result);
     return result;
   };
 
@@ -459,6 +470,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
         const answer = data.preparation;
         return answer.version === prepare.version && answer.generation === prepare.generation
           && answer.sourceSha256 === prepare.source.sha256 && answer.schemaName === prepare.source.schemaName
+          && answer.projectCalendarId === prepare.projectCalendarId
           && /^[a-f0-9]{64}$/.test(answer.sha256) && Number.isSafeInteger(answer.lines) && answer.lines > 0 ? answer : undefined;
       }, { limitMs: saveTimeoutForBytes(prepare.source.bytes.byteLength) });
     } finally {
@@ -487,6 +499,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
 
   const forget = (document: string) => {
     if (preparingRename?.document === document) stopRenamePreparation();
+    if (IFC_MERGE_COMPARISON) preparations?.delete(document);
     sent.delete(document);
     streams.delete(document);
     forgets.set(document, (forgets.get(document) ?? 0) + 1);
@@ -549,6 +562,7 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
       disposed = true;
       stopTransport(disposedError());
       if (IFC_MERGE_COMPARISON) {
+        preparations?.clear();
         for (const t of preparationTransports ?? []) t.close(disposedError());
       }
     },
