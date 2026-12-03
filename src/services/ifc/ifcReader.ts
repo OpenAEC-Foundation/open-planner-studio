@@ -2725,22 +2725,19 @@ function buildCalendarFromEntity(
     const bands: { start: number; end: number }[] = [];
     const sourceClocks: [string, string][] = [];
     const excRecRef = parseRef(wt.args[3] || '');
-    if (excRecRef) {
-      const excRec = entityMap.get(excRecRef);
-      if (excRec && excRec.type === 'IFCRECURRENCEPATTERN') {
-        for (const bRef of parseRefs(excRec.args[7] || '')) {
-          const tp = entityMap.get(bRef);
-          if (!tp || tp.type !== 'IFCTIMEPERIOD') continue;
-          const period = readPeriod(tp, [], `exception:${JSON.stringify([range.startDate, range.endDate, ifcSlotText(wt.args[0]) || 'Werkende uitzondering'])}:${bands.length}`);
-          if (period) {
-            bands.push({ start: period.start, end: period.end <= period.start ? period.end + 1440 : period.end });
-            sourceClocks.push([stripQuotes(tp.args[0] || ''), stripQuotes(tp.args[1] || '')]);
-          }
+    const recurrence = excRecRef ? entityMap.get(excRecRef) : undefined;
+    if (recurrence?.type === 'IFCRECURRENCEPATTERN') {
+      for (const bRef of parseRefs(recurrence.args[7] || '')) {
+        const tp = entityMap.get(bRef);
+        if (!tp || tp.type !== 'IFCTIMEPERIOD') continue;
+        const period = readPeriod(tp, [], `exception:${JSON.stringify([range.startDate, range.endDate, ifcSlotText(wt.args[0]) || 'Werkende uitzondering'])}:${bands.length}`);
+        if (period) {
+          bands.push({ start: period.start, end: period.end <= period.start ? period.end + 1440 : period.end });
+          sourceClocks.push([stripQuotes(tp.args[0] || ''), stripQuotes(tp.args[1] || '')]);
         }
       }
     }
     const stableKeys = calendarExceptionMetadata.workingExceptionKeys;
-    const recurrence = excRecRef ? entityMap.get(excRecRef) : undefined;
     const identity = { name: ifcSlotText(wt.args[0]), ...range, bands };
     const isWorking = stableKeys !== undefined
       ? recurrence?.type === 'IFCRECURRENCEPATTERN' && recurrence.args[0] === '.DAILY.'
@@ -2753,6 +2750,10 @@ function buildCalendarFromEntity(
           || recurrence.args.slice(1).some((value, i) => value !== '$' && !(i === 4 && value === UNIT_RECURRENCE_INTERVAL_TOKEN)))) refuseException();
       holidays.push({ name: ifcSlotText(wt.args[0]) || 'Feestdag', ...range });
       continue;
+    }
+    if (datedCalendar && wt.args[3] && wt.args[3] !== '$'
+      && (recurrence?.type !== 'IFCRECURRENCEPATTERN' || regularWorkRecurrence(recurrence)?.recurrence !== 'DAILY')) {
+      refuseException();
     }
     workingExceptions.push({
       name: ifcSlotText(wt.args[0]) || 'Werkende uitzondering',

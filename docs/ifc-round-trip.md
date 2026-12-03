@@ -405,8 +405,10 @@ eerste werkdag, en zette de reader die op elke werkdag. Zo staat het nu in het b
   tijdvakken. Een hernoemde regel houdt haar bronklokken als het rooster haar eenduidig identificeert.
   Bij wijziging van weekdagen en datumgrenzen koppelt MCP de bronklokken opnieuw als naam, herhaling en
   tijdvakken samen één regel identificeren. Bij wijziging van weekdagen én tijdvakken kunnen naam,
-  herhaling en datumgrenzen samen de regel identificeren. Bij een eenduidig herkend tijdvak houdt een
-  ongewijzigde openings- of sluitingstijd haar bronklok als de andere grens wordt bewerkt.
+  herhaling en datumgrenzen samen de regel identificeren. Als twee seizoensregels van weekdagen
+  wisselen, gaan eenduidige ongewijzigde datumgrenzen vóór een overeenkomst op weekdagen.
+  Bij een eenduidig herkend tijdvak houdt een ongewijzigde openings- of sluitingstijd haar bronklok
+  als de andere grens wordt bewerkt.
   Verwijderde regels geven hun koppelingen vrij. Een onzekere koppeling weigert de wijziging.
   De bestaande verliescontrole van IFCX weigert deze gegevens.
   Een rekenstap die door de begrenzing te weinig werktijd vindt, geeft een rekenfout
@@ -414,7 +416,8 @@ eerste werkdag, en zette de reader die op elke werkdag. Zo staat het nu in het b
   Ondersteund zijn dagelijkse en wekelijkse patronen met interval één zonder een beperkt
   aantal herhalingen, en een aaneengesloten periode van hele dagen met beide grenzen.
   Andere gedateerde patronen en bijbehorende uitzonderingen die de lezer niet exact kan
-  weergeven, laten het openen getypeerd mislukken.
+  weergeven, laten het openen getypeerd mislukken. Voor een herhalende OPS-werkende uitzondering
+  vereist de lezer een dagelijks patroon met interval één zonder herhalingslimiet.
   De lezer weigert ongeldige UTC-offsets in deze kalenders volgens de grenzen uit
   [XML Schema Part 2](https://www.w3.org/TR/xmlschema11-2/#nt-timezoneFrag), waarnaar
   [IfcTime](https://standards.buildingsmart.org/IFC/RELEASE/IFC4_3/HTML/lexical/IfcTime.htm) verwijst.

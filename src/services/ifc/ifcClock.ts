@@ -155,6 +155,7 @@ export function reconcileBoundedIfcClocks(cal: WorkCalendar, next: readonly Boun
     { key: ruleLayout, mustBeUnique: true },
     { key: boundedRuleScope, mustBeUnique: false },
     { key: ruleSchedule, mustBeUnique: true },
+    { key: ruleNameAndDates, mustBeUnique: false },
     { key: (rule: BoundedWorkingTime) => [...ruleIdentity(rule), bands(rule.bands)], mustBeUnique: false },
     { key: ruleIdentity, mustBeUnique: true },
     { key: ruleWithoutWeekdays, mustBeUnique: true },

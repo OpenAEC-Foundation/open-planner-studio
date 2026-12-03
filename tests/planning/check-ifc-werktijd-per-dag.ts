@@ -355,6 +355,34 @@ for (const layout of [9, 8] as const) {
     [[6], [['08:00', '12:00']], ['2026-06-13', '2026-06-13']],
     [[6], [['09:00', '11:00']], ['2028-06-10', '2028-06-10']],
   ])).calendar;
+  const workingException = {
+    name: 'OPS werkende uitzondering', startDate: '2026-06-02', endDate: '2026-06-04',
+    bands: [{ start: 540, end: 600 }],
+  };
+  const withWorkingException = write({ ...separated, workingExceptions: [workingException] });
+  const dailyException = /IFCRECURRENCEPATTERN\(\.DAILY\.,\$,\$,\$,\$,\$,\$,(\(#[0-9]+\))\)/;
+  same('Testvoorwaarde: één dagelijkse werkende uitzondering met tijdvak', dailyException.test(withWorkingException), true);
+  for (const [label, fixture] of [
+    ['inhoudssleutel', withWorkingException],
+    ['historische id', withWorkingException.replace("'WorkingExceptionKeysV1'", "'AndereKalendereigenschap'")],
+  ] as const) {
+    const recurrence = (interval: string, occurrences: string) => fixture.replace(dailyException, (_, timePeriods: string) =>
+      `IFCRECURRENCEPATTERN(.DAILY.,$,$,$,$,${interval},${occurrences},${timePeriods})`);
+    for (const interval of ['$', '1']) {
+      const calendar = readIFC(recurrence(interval, '$')).calendar;
+      const reopened = readIFC(write(calendar)).calendar;
+      same(`Werkende uitzondering (${label}, interval ${interval}) houdt drie opeenvolgende werkdagen na heropenen`,
+        [reopened.workingExceptions, [2, 3, 4].map(d => minutesOn(reopened, `2026-06-0${d}`))],
+        [[workingException], [60, 60, 60]]);
+    }
+    for (const [interval, occurrences] of [['2', '$'], ['1', '2']]) {
+      let refused: unknown;
+      try { readIFC(recurrence(interval, occurrences)); } catch (error) { refused = error; }
+      same(`Werkende uitzondering (${label}, interval ${interval}, limiet ${occurrences}) weigert afwijkend patroon`,
+        refused instanceof IfcParseError ? refused.reason : undefined, 'working-time');
+    }
+  }
+
   const engine = new CalendarEngine(separated);
   same('Twee werkzaterdagen met twee jaar ertussen tellen als twee werkdagen',
     engine.workDaysBetween(day('2026-01-01'), day('2029-01-01')), 2);
