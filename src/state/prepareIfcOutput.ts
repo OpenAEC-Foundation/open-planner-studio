@@ -38,7 +38,7 @@ export async function computeIfcOutputHere(job: IfcSaveJob): Promise<IfcOutput> 
   return { prepared, literalCalendarIds: prepared.literalCalendarIds };
 }
 
-type WrittenFingerprint = TargetFingerprint | Promise<TargetFingerprint> | null;
+type WrittenFingerprint = (() => TargetFingerprint | Promise<TargetFingerprint>) | null;
 type FeatureFlags = Parameters<typeof ifcForeignContentEnabled>[0];
 
 export function documentSaveCompute(worker: IfcOutputCompute | undefined, format: DocumentFileFormat): IfcOutputCompute {
@@ -49,20 +49,18 @@ export function documentSaveCompute(worker: IfcOutputCompute | undefined, format
   return worker ?? computeIfcOutputHere;
 }
 
-export function fingerprintsWrite(featureFlags: FeatureFlags, format: DocumentFileFormat, output: IfcOutput): boolean {
-  return !output.prepared && versionGuarded(featureFlags, format);
-}
-
 export function writtenFingerprint(
   featureFlags: FeatureFlags, format: DocumentFileFormat, output: IfcOutput, written?: FileData,
 ): WrittenFingerprint {
-  if (output.prepared || !fingerprintsWrite(featureFlags, format, output)) return null;
-  const data = written ?? output.bytes ?? output.content;
-  const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;
-  const byteLength = bytes.byteLength, bom = bomMark(bytes);
-  const known = written === undefined || written === output.bytes ? output.sha256 : undefined;
-  return known !== undefined ? { sha256: known, byteLength, origin: 'written', ...bom }
-    : precomputeSha256(bytes).then((sha256): TargetFingerprint => ({ sha256, byteLength, origin: 'written', ...bom }));
+  if (output.prepared || !versionGuarded(featureFlags, format)) return null;
+  return () => {
+    const data = written ?? output.bytes ?? output.content;
+    const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;
+    const byteLength = bytes.byteLength, bom = bomMark(bytes);
+    const known = written === undefined || written === output.bytes ? output.sha256 : undefined;
+    return known !== undefined ? { sha256: known, byteLength, origin: 'written', ...bom }
+      : precomputeSha256(bytes).then((sha256): TargetFingerprint => ({ sha256, byteLength, origin: 'written', ...bom }));
+  };
 }
 
 export function bomMark(bytes: Uint8Array): { readonly utf8Bom?: true } {
