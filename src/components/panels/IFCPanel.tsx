@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readIFCWithXerReconstruction } from '@/services/formatRegistry';
 import { ifcSaveBlocked } from '@/state/ifcForeignGuard';
+import { ifcAssignmentWindowsNotice } from '@/state/ifcImportNotice';
 import { withXerArchiveIssueNotice } from '@/state/xerArchiveIssueNotice';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { buildImportLabels } from '@/i18n/importLabels';
@@ -64,7 +65,7 @@ export function IFCPanel() {
         const archiveNotice = withXerArchiveIssueNotice(undefined, [data.xerArchiveIssue]);
         if (archiveNotice) notify(archiveNotice);
       } catch (err) {
-        notify({
+        notify(ifcAssignmentWindowsNotice(err) ?? {
           severity: 'error',
           messageKey: 'notifications.ifcParseFailed',
           detail: (err as Error).message,
