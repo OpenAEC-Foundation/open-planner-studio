@@ -3470,15 +3470,57 @@ function placeEquivalentAssignmentWindows(
   }
   gaps.push(gap);
 
+  const placeSoleUnnumberedWindow = (): void => {
+    const free = matches.indexOf(undefined);
+    if (free < 0 || free !== matches.lastIndexOf(undefined)) return;
+    const meta = rows[free].meta;
+    if (meta && 'index' in meta) return;
+    if (!meta && !anchors.every((record, row) => row === free || isNumberedAnchor(row, record))) return;
+    const assigned = new Set(matches);
+    const unused = windows.filter(record => !assigned.has(record));
+    const candidate = unused[0];
+    if (!candidate) return;
+    const key = assignmentWindowAliasKey(candidate);
+    if (matches.some(record => record && assignmentWindowAliasKey(record) === key)
+      && unused.every(record => assignmentWindowAliasKey(record) === key)) {
+      matches[free] = candidate;
+    }
+  };
+
+  const canIncludeUnnumbered = ({ rows: numberedRows, unnumberedRows, left, right }: Gap, copyCount: number): boolean => {
+    if (unnumberedRows.length === 0 || copyCount <= (!left || !right ? numberedRows.length : 0)) return false;
+    const numberedBounds = (!left || left.numbered) && (!right || right.numbered)
+      && (left?.numbered === true || right?.numbered === true);
+    const bare = left?.bare ?? right?.bare;
+    const bareBounds = bare !== undefined && (!left || left.numbered || left.bare === bare)
+      && (!right || right.numbered || right.bare === bare) && unnumberedRows.every(row => rows[row].meta === bare);
+    return numberedBounds || bareBounds;
+  };
+
   const pending = windows.filter(record => !placed.has(record));
+  const pendingCounts = new Map<string, number>();
+  for (const record of pending) {
+    const key = assignmentWindowAliasKey(record);
+    pendingCounts.set(key, (pendingCounts.get(key) ?? 0) + 1);
+  }
   const isShared = (key: string) => (exactCounts.get(key) ?? 0) > 1;
-  if (gaps.every(gap => gap.unnumberedRows.length === 0 && gap.occupied.length === 0)
-    && pending.some(record => isShared(assignmentWindowAliasKey(record)))) {
+  const contributesToGap = (anchor: Copies): boolean =>
+    anchor.before.length > 0 || anchor.after.length > 0 || (anchor.exactKey !== undefined && isShared(anchor.exactKey));
+  const needsUnnumberedPlacement = (gap: Gap): boolean => {
+    if (gap.unnumberedRows.length === 0) return false;
+    const { left, right } = gap;
+    const leftKey = left && contributesToGap(left) ? left.key : undefined;
+    const rightKey = right && contributesToGap(right) ? right.key : undefined;
+    const leftCount = leftKey === undefined ? 0 : pendingCounts.get(leftKey) ?? 0;
+    const rightCount = rightKey === undefined || rightKey === leftKey ? 0 : pendingCounts.get(rightKey) ?? 0;
+    return canIncludeUnnumbered(gap, leftCount + rightCount);
+  };
+  if ([...pendingCounts.keys()].some(isShared) && gaps.every(gap => gap.occupied.length === 0 && !needsUnnumberedPlacement(gap))) {
     const destinations = new Map<string, { gap: number; anchor: number; side: number }[]>();
     for (const [gap, { rows: free, left, right }] of gaps.entries()) {
       if (free.length === 0) continue;
       for (const [side, anchor] of [left, right].entries()) {
-        if (!anchor || !(anchor.before.length || anchor.after.length || (anchor.exactKey && isShared(anchor.exactKey)))) continue;
+        if (!anchor || !contributesToGap(anchor)) continue;
         const choices = destinations.get(anchor.key) ?? [];
         choices.push({ gap, anchor: anchor.at, side });
         destinations.set(anchor.key, choices);
@@ -3496,6 +3538,7 @@ function placeEquivalentAssignmentWindows(
     }));
     if (!chosen) fail();
     chosen.forEach((copies, i) => copies.forEach((copy, row) => { matches[gaps[i].rows[row]] = pending[copy]; }));
+    placeSoleUnnumberedWindow();
     return;
   }
 
@@ -3510,14 +3553,8 @@ function placeEquivalentAssignmentWindows(
     const leftBefore = left?.before ?? [], leftAfter = left?.after ?? [];
     const rightBefore = right?.before ?? [], rightAfter = right?.after ?? [];
     const count = leftBefore.length + leftAfter.length + rightBefore.length + rightAfter.length;
-    const numberedBounds = (!left || left.numbered) && (!right || right.numbered)
-      && (left?.numbered === true || right?.numbered === true);
-    const bare = left?.bare ?? right?.bare;
-    const bareBounds = bare !== undefined && (!left || left.numbered || left.bare === bare)
-      && (!right || right.numbered || right.bare === bare) && unnumberedRows.every(row => rows[row].meta === bare);
     const reverseAnchors = !!left && !!right && left.at > right.at;
-    const outerGap = !left || !right;
-    const includeUnnumbered = unnumberedRows.length > 0 && (numberedBounds || bareBounds) && count > (outerGap ? gap.rows.length : 0);
+    const includeUnnumbered = canIncludeUnnumbered(gap, count);
     if (includeUnnumbered) {
       if (gap.occupied.length > 0) fail();
       gap.rows = [...gap.rows, ...unnumberedRows].sort((a, b) => a - b);
@@ -3593,23 +3630,10 @@ function placeEquivalentAssignmentWindows(
       const record = available.pop();
       if (!record) break;
       matches[row] = record;
-      assigned.add(record);
     }
   }
 
-  const free = matches.indexOf(undefined);
-  if (free < 0 || free !== matches.lastIndexOf(undefined)) return;
-  const meta = rows[free].meta;
-  if (meta && 'index' in meta) return;
-  if (!meta && !anchors.every((record, row) => row === free || isNumberedAnchor(row, record))) return;
-  const unused = remaining.filter(record => !assigned.has(record));
-  const candidate = unused[0];
-  if (!candidate) return;
-  const key = assignmentWindowAliasKey(candidate);
-  if (matches.some(record => record && assignmentWindowAliasKey(record) === key)
-    && unused.every(record => assignmentWindowAliasKey(record) === key)) {
-    matches[free] = candidate;
-  }
+  placeSoleUnnumberedWindow();
 }
 
 function placeSparseAssignmentWindows(

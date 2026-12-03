@@ -67,7 +67,9 @@ zonder instellingen aan een vaste positie grenzen. Eén overgebleven spelling en
 instellingen leveren op zichzelf geen bewijs voor een tweede venster. Heeft het venster meerdere exacte
 genummerde koppelingen, dan kan een overgebleven kopie aan elke koppeling grenzen. Zij vult de eerste passende
 genummerde rij. Concurrerende kopieën voor genummerde rijen worden samen geplaatst. Eerst telt hoeveel
-vensters passen, daarna de voorkeurskant uit de bronvolgorde. De vaste koppelingen houden hun werkgegevens.
+vensters passen, daarna de voorkeurskant uit de bronvolgorde. Of een rij zonder nummer voor een kopie in
+aanmerking komt, wordt per gat bepaald. Ook met een lege rij buiten dat bereik verdeelt de lezer de passende
+kopieën samen. De vaste koppelingen houden hun werkgegevens.
 De lezer verdeelt de kopieën over aangrenzende gaten samen. Kan één kopie naar twee aangrenzende vrije rijen,
 dan volgt ze de voorkeurskant uit de bronvolgorde en blijft de andere rij leeg. Bij een gat met meerdere vrije
 ongenummerde rijen moeten de beschikbare kopieën het gat eenduidig vullen. Staat een paar vaste koppelingen

@@ -1206,6 +1206,9 @@ await check('Openen → Opslaan als → heropenen bewaart gelijkwaardige en herh
     { name: 'concurrerende vensterkopieën behouden alle vijf werkvensters',
       work: [early, {}, {}, late, {}], expected: [early, early, early, late, late],
       groups: [[[0, 0], [0, '00'], [0, '000'], [3, '03'], [3, 3]]], settings: 'equivalent-exact' },
+    { name: 'concurrerende vensterkopieën naast een lege rij zonder instellingen',
+      work: [early, {}, {}, late, {}, {}], expected: [early, early, early, late, late, emptyWindow],
+      groups: [[[0, 0], [0, '00'], [0, '000'], [3, '03'], [3, 3]]], settings: 'equivalent-exact-missing-last' },
     { name: 'één kopie tussen de ankers laat de laatste kale rij leeg',
       work: [early, {}, late, {}], expected: [early, late, late, emptyWindow],
       groups: [[[0, 0], [2, '02'], [2, 2]]], settings: [1, 3] },
@@ -1232,7 +1235,8 @@ await check('Openen → Opslaan als → heropenen bewaart gelijkwaardige en herh
     const [sharedBareRow, ...sharedWithoutSettings] = sharedBareRows;
     const missing = sharedBareRow !== undefined ? sharedWithoutSettings
       : settings === 'missing' ? [2] : settings === 'missing-middle' ? [1, 2]
-        : settings === 'none' ? work.map((_, index) => index) : [];
+        : settings === 'equivalent-exact-missing-last' ? [work.length - 1]
+          : settings === 'none' ? work.map((_, index) => index) : [];
     const withoutSettings = missing.length ? removeAssignmentSettings(fixture, missing) : fixture;
     const sharedBareKey = withoutSettings.replace(/(IFCPROPERTYSINGLEVALUE\('[^']+)#(\d+)('.*,IFCTEXT\('[^']+\|UNIFORM'\),\$\))/g,
       (record, before: string, index: string, after: string) => Number(index) === sharedBareRow ? before + after : record);
@@ -1244,7 +1248,7 @@ await check('Openen → Opslaan als → heropenen bewaart gelijkwaardige en herh
       inputFixture = inputFixture.split('\n').filter(line => line !== emptySet[0]
         && !(line.includes('=IFCRELDEFINESBYPROPERTIES(') && line.endsWith(',' + emptySet[1] + ');'))).join('\n');
     }
-    if (settings === 'equivalent-exact') {
+    if (settings === 'equivalent-exact' || settings === 'equivalent-exact-missing-last') {
       const duplicatedIndex = inputFixture.replace(/(IFCPROPERTYSINGLEVALUE\('[^']+)#1('.*,IFCTEXT\('0\.5\|UNIFORM'\),\$\))/, '$1#00$2');
       assert.notEqual(duplicatedIndex, inputFixture, schema + ': de eerste twee instellingen heten #0 en #00');
       inputFixture = duplicatedIndex;
