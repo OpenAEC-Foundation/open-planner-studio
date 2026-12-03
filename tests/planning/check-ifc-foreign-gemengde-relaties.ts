@@ -102,7 +102,7 @@ async function main(): Promise<void> {
   const listRefs = (value: StepValue) => new Set(placeTriggers(value).lists.flat());
   const valueAt = (index: StepIndex, bytes: Uint8Array, id: number) => {
     const chunk = index.chunkOf(String(id));
-    return chunk < 0 ? undefined : entityValue(bytes, index.entityStart(chunk), index.end(chunk), index.literalQuotes);
+    return chunk < 0 ? undefined : entityValue(bytes, index.entityStart(chunk), index.end(chunk));
   };
 
   async function conditions(at: string, source: Uint8Array, out: Uint8Array, changes: readonly ForeignChange[], store: Store,

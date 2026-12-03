@@ -21,8 +21,6 @@ const mainById = new Map(main.gevallen.map(m => [m.id, m]));
 const lineOf = (bytes: Uint8Array, id: number) => new RegExp(`^#${id}=.*$`, 'm').exec(decode(bytes))?.[0];
 const historyOf = (bytes: Uint8Array, id: number) => Number(new RegExp(`^#${id}=IFC\\w+\\('[^']*',#(\\d+),`, 'm').exec(decode(bytes))?.[1] ?? -1);
 const refAt = (bytes: Uint8Array, id: number, arg: number) => Number((lineOf(bytes, id) ?? '').replace(/^#\d+=\w+\(/, '').split(',')[arg]?.replace('#', '') ?? -1);
-const appVersionOf = (bytes: Uint8Array, history: number, arg = 1) => /^#\d+=IFCAPPLICATION\(#\d+,'([^']*)'/.exec(lineOf(bytes, refAt(bytes, history, arg)) ?? '')?.[1];
-const historyArgs = (bytes: Uint8Array, id: number) => (lineOf(bytes, id) ?? '').replace(/^#\d+=IFCOWNERHISTORY\(/, '').replace(/\);$/, '').split(',');
 
 function rawControlOutsideSource(source: Uint8Array, out: Uint8Array): string[] {
   const s = scanForeignStep(source), o = scanForeignStep(out);
@@ -47,11 +45,9 @@ for (const c of cases) {
     const outcome = await runMatrixCase(root, c);
     const source = new TextEncoder().encode(matrixSource(root, c));
     const recorded = matrixHistoryOf(c);
-    const moves = c.history.endsWith('0.1') && (c.state === 'bewerkt' || c.state === 'hernoemd');
     const want = expectedReading(c, outcome.opened);
     const mainOutcome = mainById.get(c.id)!;
     let previous: Uint8Array = source;
-    let twin: number | undefined;
     for (const [label, round, expected, mainRound] of [
       ['opslag 1', outcome.first, want, mainOutcome.first],
       ['opslag 2', outcome.second, { ...want, project: MATRIX_SECOND_EDIT }, mainOutcome.second],
@@ -67,25 +63,13 @@ for (const c of cases) {
         const target = refAt(source, recorded, arg);
         assert.equal(lineOf(round.bytes, target), lineOf(source, target), `${label}: #${target} van de vastgelegde history is byte-gelijk`);
       }
-      const mirror = (args: string[]) => args.filter((_, k) => k !== 1).join(',');
-      const twins = (decode(round.bytes).match(/^#\d+(?==IFCOWNERHISTORY\()/gm) ?? []).map(id => Number(id.slice(1)))
-        .filter(id => id !== recorded && mirror(historyArgs(round.bytes, id)) === mirror(historyArgs(source, recorded)));
-      assert(twins.length <= 1, `${label}: hooguit één verse history per vastgelegde history (${twins.map(id => `#${id}`).join(', ')})`);
-      const history = historyOf(round.bytes, MATRIX_TASK);
-      if (moves) {
-        assert.notEqual(history, recorded, `${label}: de bewerkte taak verlaat de 0.1-history`);
-        assert.equal(appVersionOf(round.bytes, history), '0.2', `${label}: haar verse history noemt de 0.2-applicatie`);
-        assert.deepEqual(historyArgs(round.bytes, history).filter((_, k) => k !== 1), historyArgs(source, recorded).filter((_, k) => k !== 1),
-          `${label}: de verse history draagt alle velden van #${recorded} behalve de eigenaar-applicatie`);
-        if (twin !== undefined) assert.equal(history, twin, `${label}: de taak houdt na heropenen dezelfde verse history`);
-        twin = history;
-      } else assert.equal(history, recorded, `${label}: de taak houdt haar vastgelegde history`);
+      assert.equal(historyOf(round.bytes, MATRIX_TASK), recorded, `${label}: de taak houdt haar vastgelegde history`);
       assert.deepEqual(mergeProblems(previous, round.bytes), [], `${label}: de uitvoercontrole keurt goed`);
       assert.deepEqual(rawControlOutsideSource(source, round.bytes), [], `${label}: een rauw stuurteken staat alleen in een byte-gelijk bronrecord`);
       if (mainRound?.ok) {
         const kept = new Set(round.histories);
         assert.deepEqual(mainRound.histories!.filter(h => !kept.has(h)), [], `${label}: elke history die main houdt, staat er ook`);
-        for (const flag of ['aan', 'uit'] as const) {
+        if (c.history.endsWith('0.2')) for (const flag of ['aan', 'uit'] as const) {
           if (JSON.stringify(mainRound[flag]) === JSON.stringify(round[flag])) mainCompared++;
           else mainWrong.push(`${c.id}, ${label}, flag ${flag}`);
         }

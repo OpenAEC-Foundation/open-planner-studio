@@ -311,7 +311,7 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
 {
   const src = walled('tests/planning/fixtures/h7-kalender-oude-writer.ifc');
   await proof('1108', 'oude kalender zonder bewerking', src, 'schrijft');
-  await proof('1108', 'oude kalender hernoemen', src, 'schrijft', d => { d.tasks[0].name = 'Nieuwe naam'; });
+  await proof('1108', 'oude kalender hernoemen: de letterlijke 0.1-JSON in LibraryOrigin leest als gewone STEP anders, de merge weigert getypeerd', src, 'niet-gedragen', d => { d.tasks[0].name = 'Nieuwe naam'; });
 }
 
 // ── BLOKKEERT 1: een halve dag (`P0Y0M0.5D`) ──

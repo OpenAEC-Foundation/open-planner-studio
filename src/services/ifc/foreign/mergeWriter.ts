@@ -39,14 +39,12 @@
  * Voorbereiding 1c: alleen tests gebruiken deze ingang. De opslagblokkade blijft dicht tot PR 11.
  */
 import { ifcGuid, ifcObjectSeed, writeIFCWithChoices, writeIfcMergeLines, type SourceTaskTime, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
-import { ACTIVITY_CODE_ID_SUFFIX, OPS_APP_VERSION, OPS_LEGACY_LITERAL_APP_VERSION, PSET, ifcStr } from '../ifcPsets';
-import { applicationKind } from '../textCoding';
+import { ACTIVITY_CODE_ID_SUFFIX, OPS_APP_VERSION, PSET, ifcStr } from '../ifcPsets';
 import { decodeStepText } from '../stepText';
-import { skipStepComment } from '../stepLexical';
+import { stepText } from '../stepLexical';
 import { workCalendarSlots } from '../ifcWorkControlSlots';
 import { relationRoles, slotTableNamed, slotTableOf } from '../ifcSlotTables';
 import { classify, REGISTER_PSET_NAMES, type Classification } from './classify';
-import { escapedStepForm, fileReadsLiteral, literalStepForm } from './textForm';
 import { DURATION_SLOT_LABEL, durationForm } from './durationForms';
 import { assumedRowGuid, orphanRowsWithoutId, sourceFormProblems, sourceFormWhereUnchanged, withOrphanRowGuids } from './sourceForm';
 import {
@@ -82,7 +80,7 @@ import {
   type DetachedObject, type SourceView,
 } from './detached';
 import {
-  AGGREGATES, CARRIED_RELATIONS, CONTROL, DECLARES, DEFINES, formatRefs, isHistoryTwin, NESTS, parseLine, PROCESS, refList, refOf, relArgs, setArgs, SINGLE_MEMBERSHIP,
+  AGGREGATES, CARRIED_RELATIONS, CONTROL, DECLARES, DEFINES, formatRefs, NESTS, parseLine, PROCESS, refList, refOf, relArgs, setArgs, SINGLE_MEMBERSHIP,
   type OwnLine,
 } from './ownLine';
 import { applyForeignRule, emptyForeignReferences, goneStepIds, NOTHING_GONE, type ForeignChange, type ForeignReferences, type ForeignRuleOutcome } from './changeList';
@@ -204,15 +202,14 @@ function dropReleased(lines: readonly OwnLine[], byId: ReadonlyMap<number, OwnLi
 }
 
 function carryHistory(index: StepIndex, bytes: Uint8Array, ids: MergeIdPlan, lines: OwnLine[], byId: Map<number, OwnLine>, owner: number | undefined,
-  sourceOf: ReadonlyMap<number, number>, moved: ReadonlySet<number>, emit: ReadonlySet<number>, fresh?: () => number): Map<number, number> {
+  sourceOf: ReadonlyMap<number, number>, emit: ReadonlySet<number>): void {
   const carried = new Set(ids.carriedHistories ?? []);
-  const movedTo = new Map<number, number>();
-  if (carried.size === 0) return movedTo;
+  if (carried.size === 0) return;
   const duplicate = ids.appDuplicate;
   for (const c of ids.historyChain ?? []) {
     if (!emit.has(c)) continue;
     const tokens = index.argTokens(c) ?? [];
-    const args = tokens.map(token => (index.literalText(c) ? escapedStepForm(token) : token));
+    const args = [...tokens];
     if (carried.has(c) && duplicate && index.refAt(c, 1) === duplicate.duplicate) args[1] = `#${index.id(duplicate.retained)}`;
     const line: OwnLine = { id: Number(index.id(c)), type: index.type(c), args, text: '', drop: false };
     setArgs(line, args);
@@ -220,47 +217,17 @@ function carryHistory(index: StepIndex, bytes: Uint8Array, ids: MergeIdPlan, lin
     lines.push(line);
     byId.set(line.id, line);
   }
-  if (owner === undefined) return movedTo;
+  if (owner === undefined) return;
   shareChainRecords(index, lines, byId, owner, (ids.historyChain ?? []).filter(c => emit.has(c)));
-  const ownApp = refOf(byId.get(owner)?.args[1]);
-  const twins = new Map<number, number>();
   for (const line of lines) {
     if (line.drop || !isRootLine(line) || refOf(line.args[1]) !== owner) continue;
     const s = sourceOf.get(line.id);
     if (s === undefined || !carried.has(index.refAt(s, 1))) continue;
-    const history = index.refAt(s, 1);
-    if (moved.has(s) && !fresh) continue;
-    if (moved.has(s) && !twins.has(history)) twins.set(history, existingTwin(index, ids, carried, emit, history, ownApp) ?? fresh!());
-    const target = moved.has(s) ? twins.get(history)! : Number(index.id(history));
-    if (moved.has(s)) movedTo.set(s, target);
     const args = [...line.args];
-    args[1] = `#${target}`;
+    args[1] = `#${index.id(index.refAt(s, 1))}`;
     setArgs(line, args);
-  }
-  for (const [history, id] of twins) {
-    if (index.chunkOf(String(id)) >= 0) continue;
-    const args = (index.argTokens(history) ?? []).map(token => token.trim());
-    args[1] = `#${ownApp}`;
-    const line: OwnLine = { id, type: 'IFCOWNERHISTORY', args, text: '', drop: false };
-    setArgs(line, args);
-    lines.push(line);
-    byId.set(id, line);
   }
   dropReleased(lines, byId, [owner], ids.reserved);
-  return movedTo;
-}
-
-function existingTwin(index: StepIndex, ids: MergeIdPlan, carried: ReadonlySet<number>, emit: ReadonlySet<number>, history: number,
-  ownApp: number): number | undefined {
-  const source = index.argTokens(history) ?? [];
-  const duplicate = ids.appDuplicate;
-  const matches = [...carried].filter(c => {
-    if (c === history || !emit.has(c)) return false;
-    const args = [...(index.argTokens(c) ?? [])];
-    if (duplicate && index.refAt(c, 1) === duplicate.duplicate) args[1] = `#${index.id(duplicate.retained)}`;
-    return isHistoryTwin(source, args, ownApp);
-  });
-  return matches.length === 1 ? Number(index.id(matches[0])) : undefined;
 }
 
 function shareChainRecords(index: StepIndex, lines: readonly OwnLine[], byId: ReadonlyMap<number, OwnLine>, owner: number,
@@ -269,14 +236,15 @@ function shareChainRecords(index: StepIndex, lines: readonly OwnLine[], byId: Re
   for (const c of chain) kept.set(Number(index.id(c)), byId.get(Number(index.id(c))) ?? { type: index.type(c), args: index.argTokens(c) ?? [] });
   const own: OwnLine[] = [];
   const seen = new Set<number>([owner]);
-  const stack = refsInText(byId.get(owner)?.text ?? '');
+  const ownerLine = byId.get(owner);
+  const stack = ownerLine ? [...refsInLine(ownerLine)] : [];
   while (stack.length > 0) {
     const id = stack.pop()!;
     const line = byId.get(id);
     if (seen.has(id) || kept.has(id) || !line || line.drop) continue;
     seen.add(id);
     own.push(line);
-    stack.push(...refsInText(line.text));
+    stack.push(...refsInLine(line));
   }
   const shared = new Map<number, number>();
   const shape = (line: { readonly type: string; readonly args: readonly string[] }) => `${line.type}(${line.args
@@ -302,7 +270,7 @@ function shareChainRecords(index: StepIndex, lines: readonly OwnLine[], byId: Re
 }
 
 function emittedChain(index: StepIndex, ids: MergeIdPlan, o1: readonly OwnLine[], sourceOf: ReadonlyMap<number, number>,
-  isP: (c: number) => boolean, moved: ReadonlySet<number>): Set<number> {
+  isP: (c: number) => boolean): Set<number> {
   const carried = new Set(ids.carriedHistories ?? []);
   const chain = new Set(ids.historyChain ?? []);
   const kept = new Set<number>();
@@ -321,86 +289,7 @@ function emittedChain(index: StepIndex, ids: MergeIdPlan, o1: readonly OwnLine[]
     for (let k = 0; k < index.argCount(c); k++) for (const t of index.refsAt(c, k)) walk(t);
   };
   for (const history of kept) walk(history);
-  for (const s of moved) {
-    const history = index.refAt(s, 1);
-    for (let k = 0; k < index.argCount(history); k++) if (k !== 1) for (const t of index.refsAt(history, k)) walk(t);
-  }
   return emit;
-}
-
-function literalHistories(index: StepIndex, ids: MergeIdPlan): Set<number> {
-  return new Set((ids.carriedHistories ?? []).filter(history => {
-    const owning = ids.appDuplicate && index.refAt(history, 1) === ids.appDuplicate.duplicate ? ids.appDuplicate.retained : index.refAt(history, 1);
-    const owningApp = owning >= 0 ? index.application(owning) : undefined;
-    return owningApp !== undefined && applicationKind(owningApp.identifier, owningApp.version) === 'ops-legacy';
-  }));
-}
-
-function movedOffLiteralHistory(index: StepIndex, literal: ReadonlySet<number>, o1: readonly OwnLine[], o0: readonly OwnLine[],
-  owner: number | undefined, sources: { readonly o0: ReadonlyMap<number, number>; readonly o1: ReadonlyMap<number, number> }): Set<number> {
-  const moved = new Set<number>();
-  if (literal.size === 0) return moved;
-  const byId1 = new Map(o1.filter(l => !l.drop).map(l => [l.id, l] as const));
-  const byId0 = new Map(o0.filter(l => !l.drop).map(l => [l.id, l] as const));
-  const o0BySource = new Map<number, OwnLine>();
-  for (const [id, s] of sources.o0) { const line = byId0.get(id); if (line && isRootLine(line)) o0BySource.set(s, line); }
-  const normal = (line: OwnLine, sourceOf: ReadonlyMap<number, number>, root: boolean) => line.args
-    .map((arg, k) => (root && k === 1 ? '' : replaceRefsOutsideText(arg, id => `#${sourceOf.has(id) ? `s${sourceOf.get(id)}` : '?'}`)));
-  const same = (a: OwnLine, b: OwnLine, root: boolean, seen: Set<number>): boolean => {
-    if (a.type !== b.type || a.args.length !== b.args.length) return false;
-    const x = normal(a, sources.o1, root), y = normal(b, sources.o0, root);
-    if (x.some((arg, k) => arg !== y[k])) return false;
-    const refsA = refsInText(a.text), refsB = refsInText(b.text);
-    if (refsA.length !== refsB.length) return false;
-    return refsA.every((id, k) => {
-      const childA = byId1.get(id), childB = byId0.get(refsB[k]);
-      if (!childA || !childB) return !!childA === !!childB;
-      if (childA.type === 'IFCOWNERHISTORY' || isRootLine(childA) || seen.has(childA.id)) return true;
-      seen.add(childA.id);
-      return same(childA, childB, false, seen);
-    });
-  };
-  for (const line of o1) {
-    if (line.drop || !isRootLine(line) || refOf(line.args[1]) !== owner) continue;
-    const s = sources.o1.get(line.id);
-    if (s === undefined || !literal.has(index.refAt(s, 1))) continue;
-    const before = o0BySource.get(s);
-    if (!before || !same(line, before, true, new Set([line.id]))) moved.add(s);
-  }
-  return moved;
-}
-
-function withLiteralText(bytes: Uint8Array, lines: readonly OutLine[], textOf: (line: OutLine) => string,
-  reassemble: (text: (line: OutLine) => string) => Uint8Array, sourceReadsLiteral: boolean): Uint8Array {
-  const out = scanForeignStep(bytes);
-  const fileLiteral = sourceReadsLiteral || fileReadsLiteral(bytes);
-  const literal = new Map<number, string>();
-  const cases: MergePhase2Case[] = [];
-  const noLiteralForm = (line: OutLine) => ({ kind: 'uitvoer-controle' as const, sourceId: line.id,
-    detail: `${line.type} #${line.id} hangt aan een OPS ${OPS_LEGACY_LITERAL_APP_VERSION}-history, `
-      + 'maar draagt een tekst die geen letterlijke vorm heeft; de merge had dit stuk op de eigen owner history moeten laten' });
-  for (const line of lines) {
-    const c = out.chunkOf(String(line.id));
-    if (c < 0 || !out.literalText(c)) continue;
-    const text = textOf(line);
-    const form = literalStepForm(text, fileLiteral);
-    if (form === undefined) cases.push(noLiteralForm(line));
-    else if (form !== text) literal.set(line.id, form);
-  }
-  if (cases.length > 0) throw new MergeNeedsPhase2Error(cases);
-  if (literal.size === 0) return bytes;
-  const result = reassemble(line => literal.get(line.id) ?? textOf(line));
-  const check = scanForeignStep(result);
-  for (const line of lines) {
-    if (!literal.has(line.id)) continue;
-    const before = out.argTokens(out.chunkOf(String(line.id))) ?? [];
-    const c = check.chunkOf(String(line.id));
-    const after = c < 0 ? undefined : check.argTokens(c);
-    if (!after || !check.literalText(c) || after.length !== before.length
-      || after.some((token, k) => token !== literalStepForm(before[k], fileLiteral))) cases.push(noLiteralForm(line));
-  }
-  if (cases.length > 0) throw new MergeNeedsPhase2Error(cases);
-  return result;
 }
 
 function editedPieces(index: StepIndex, changes: readonly ForeignChange[]): ReadonlyMap<number, Uint8Array | null> {
@@ -441,7 +330,7 @@ function ruleChangesOnly(changes: readonly ForeignChange[], rule: ForeignRuleOut
     if (!dropped && !rule.trimmed.has(change.id)) return [];
     const chunk = index.chunkOf(String(change.id));
     let oldBytes: Uint8Array;
-    try { oldBytes = withoutReferences(bytes, index.start(chunk), index.entityStart(chunk), index.end(chunk), away, index.entityLiteralQuotes(chunk)); } catch { return []; }
+    try { oldBytes = withoutReferences(bytes, index.start(chunk), index.entityStart(chunk), index.end(chunk), away); } catch { return []; }
     return [dropped || change.kind === 'vervallen' ? { kind: 'vervallen', id: change.id, oldBytes } : { ...change, oldBytes }];
   });
 }
@@ -834,10 +723,10 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     for (const [key, id] of written.idMap) if (key.startsWith('_baseline_ws_') && reserved.has(id)) keptHeads.add(id);
 
     const raw = new Map<number, WrittenPiece>();
-    const chosen: (Pick<SlotEdit, 'id' | 'arg' | 'token'> & { readonly literalQuotes: boolean })[] = [];
+    const chosen: Pick<SlotEdit, 'id' | 'arg' | 'token'>[] = [];
     const released: number[] = [];
     const carried = (id: number) => isP(index.chunkOf(String(id)));
-    const fromSource = (line: OwnLine, sourceChunk: number, piece: SourcePieceSlots, prior: readonly string[] | undefined,
+    const fromSource = (line: OwnLine, piece: SourcePieceSlots, prior: readonly string[] | undefined,
       object: string | undefined)
       : readonly string[] | undefined => {
       const table = slotTableOf(line.type, line.args);
@@ -845,12 +734,11 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       if (before && prior?.length !== line.args.length) return undefined;
       const writtenArgs = line.args, type = line.type;
       line.type = sourceEntity(table, piece, line.type);
-      const literalQuotes = index.entityLiteralQuotes(sourceChunk);
       setArgs(line, sourceSlotArgs(table, piece, writtenArgs, prior,
-        k => (object === undefined ? false : slotFieldChanged(type, k, object, changed, input, formPlan.sourceDayLagIds) || (slotHasFields(type, k) ? false : undefined)), carried), literalQuotes);
+        k => (object === undefined ? false : slotFieldChanged(type, k, object, changed, input, formPlan.sourceDayLagIds) || (slotHasFields(type, k) ? false : undefined)), carried));
       line.args.forEach((token, arg) => {
         if (token === writtenArgs[arg]) return;
-        chosen.push({ id: line.id, arg, token, literalQuotes });
+        chosen.push({ id: line.id, arg, token });
         if (keepsTarget(table, arg, token, carried)) released.push(...refsOutsideText(writtenArgs[arg]));
       });
       return writtenArgs;
@@ -863,12 +751,11 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       const ownedRef = owner && piece.owned ? refOf(line.args[slotTableNamed(piece.table)!.slots.findIndex(slot => slot.key === owner.slot)]) : -1;
       const d = bySource.get(line.id);
       const object = !before ? undefined : d ? `${d.kind}:${d.id}` : '';
-      const args = fromSource(line, index.chunkOf(String(line.id)), piece, prior?.args, object);
+      const args = fromSource(line, piece, prior?.args, object);
       if (!args) continue;
       const ownedLine = byId.get(ownedRef);
-      const ownedChunk = owner ? index.chunkOf(String(refOf(piece.slots.get(owner.slot)))) : -1;
       const owned = ownedLine && !ownedLine.drop
-        ? fromSource(ownedLine, ownedChunk, piece.owned!, prior?.owned, object) : undefined;
+        ? fromSource(ownedLine, piece.owned!, prior?.owned, object) : undefined;
       if (!before) raw.set(line.id, { args, ...(owned ? { owned } : {}) });
     }
     dropReleased(lines, byId, released, reserved);
@@ -1047,10 +934,8 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
           const writtenArgs = hasWrittenArgs ? [...own[0].args] : table.slots.map(slot => piece.slots.get(slot.key) ?? '$');
           writtenArgs[roles.relating] = `#${relatingOut}`;
           writtenArgs[roles.related] = formatRefs(taken[i]);
-          const literalQuoteArgs = hasWrittenArgs && own[0].literalQuoteArgs ? new Set(own[0].literalQuoteArgs) : undefined;
-          const line: OwnLine = { id: nextId(), type: sourceEntity(table, piece, type), args: hasWrittenArgs ? writtenArgs : [], text: '', drop: false, literalQuoteArgs };
-          for (const arg of [roles.relating, roles.related]) literalQuoteArgs?.delete(arg);
-          setArgs(line, sourceSlotArgs(table, piece, writtenArgs), index.entityLiteralQuotes(r));
+          const line: OwnLine = { id: nextId(), type: sourceEntity(table, piece, type), args: hasWrittenArgs ? writtenArgs : [], text: '', drop: false };
+          setArgs(line, sourceSlotArgs(table, piece, writtenArgs));
           byId.set(line.id, line);
           const anchor = own[0];
           const list = inserted.get(anchor);
@@ -1165,7 +1050,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       const nextId = () => { while (reserved.has(next)) next++; return next++; };
       const ownerHistory = written.idMap.get('_owner');
       for (const extra of extraPsets.values()) {
-        const text = (chunk: number, arg: number) => ifcStr(index.tokenText(chunk, index.argTokens(chunk)?.[arg]));
+        const text = (chunk: number, arg: number) => ifcStr(stepText(index.argTokens(chunk)?.[arg]));
         const psetId = nextId();
         lines.push(parseLine(`#${psetId}=IFCPROPERTYSET(${text(extra.pset, 0)},#${ownerHistory},${text(extra.pset, 2)},`
           + `${text(extra.pset, 3)},${formatRefs(extra.members)});`));
@@ -1295,22 +1180,11 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   };
   if (ids.carriedHistories !== undefined) {
     const sources = pairedSources(lossInput);
-    const moved = movedOffLiteralHistory(index, literalHistories(index, ids), lines, built0.lines, owner, sources);
-    const emit = emittedChain(index, ids, lines, sources.o1, isP, moved);
-    let next = 0;
-    const fresh = () => {
-      if (next === 0) {
-        next = 1;
-        for (const line of lines) if (line.id >= next) next = line.id + 1;
-      }
-      while (ids.reserved.has(next) || index.chunkOf(String(next)) >= 0) next++;
-      return next++;
-    };
-    const movedTo = carryHistory(index, source.bytes, ids, lines, byId, owner, sources.o1, moved, emit, fresh);
-    carryHistory(index, source.bytes, ids, built0.lines, built0.byId, built0.owner, sources.o0, moved, emit);
+    const emit = emittedChain(index, ids, lines, sources.o1, isP);
+    carryHistory(index, source.bytes, ids, lines, byId, owner, sources.o1, emit);
+    carryHistory(index, source.bytes, ids, built0.lines, built0.byId, built0.owner, sources.o0, emit);
     lossInput = { ...lossInput, o0: built0.lines.filter(l => !l.drop), o1: lines.filter(l => !l.drop),
-      carriedChain: { all: emit, shared: ids.sharedChain ?? new Set(), released: new Set((ids.historyChain ?? []).filter(c => !emit.has(c))) },
-      ...(movedTo.size > 0 ? { movedOffLiteralHistory: movedTo } : {}) };
+      carriedChain: { all: emit, shared: ids.sharedChain ?? new Set(), released: new Set((ids.historyChain ?? []).filter(c => !emit.has(c))) } };
     emitted.clear();
     for (const line of lines) if (!line.drop) emitted.add(line.id);
   }
@@ -1323,9 +1197,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   const restored = restoredOwnSlots(linesView(lines.filter(l => !l.drop), id => { const c = index.chunkOf(String(id)); return c >= 0 ? index.type(c) : undefined; }), edits, chosen);
   const preview = renderedRestorations(returning, seed => writerIds[seed], firstFreeId(lines.map(l => l.id)), sourceView);
   const readEdits = withInPlace(index, pieceEdits, preview.inPlace);
-  const readBlock = () => lines.filter(line => !line.drop).map(line => ({
-    id: line.id, text: line.text, literalQuotes: (line.literalQuoteArgs?.size ?? 0) > 0,
-  }));
+  const readBlock = () => lines.filter(line => !line.drop).map(line => ({ id: line.id, text: line.text }));
   const read = (block: ReturnType<typeof readBlock>) => readPlanning(source, index, cls, scan, block, taskIds, readEdits, preview.appended);
   if (cases.length === 0 && edits.length > 0) {
     const plain = readBlock();
@@ -1333,7 +1205,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       const line = byId.get(e.id)!;
       const args = [...line.args];
       args[e.arg] = e.token;
-      setArgs(line, args, index.entityLiteralQuotes(e.chunk));
+      setArgs(line, args);
     }
     // Herlezen (§4.5: "het token geeft in de codering van de uitvoer dezelfde waarde"): een bronwaarde mag de planning niet
     // veranderen. Leest de lezer de uitvoer met (b) anders dan zonder (b), dan weigert de merge: de waarde hangt dan af van
@@ -1392,9 +1264,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     const placed = assignmentPlacement(input, index, cls, bySource, stepIds, outLines, outputEdits);
     const assembleWith = (text: (line: OutLine) => string) => concatParts(assemble(source, index, cls, placed.block.map(text), undefined, outputEdits,
       new Map([...placed.after].map(([chunk, moved]) => [chunk, moved.map(text)])), back.appended));
-    const assembled = literalHistory
-      ? withLiteralText(assembleWith(textOf), [...placed.block, ...[...placed.after.values()].flat()], textOf, assembleWith, fileReadsLiteral(source.bytes))
-      : assembleWith(textOf);
+    const assembled = assembleWith(textOf);
     // De vingerafdruk nu, vóór de uitvoerindex er is: `crypto.subtle.digest` neemt een kopie van de bytes, en als laatste
     // stap stond die kopie bovenop de hele uitvoercontrole (#804). `precomputeSha256` onthoudt hem per buffer; niets
     // verandert deze bytes nog, dus `writtenSource` krijgt dezelfde waarde zonder tweede berekening. Bij een weigering
@@ -1407,7 +1277,7 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     const unmapped = new Set(restored.slots.filter(s => !remap.has(s.id)).map(s => s.group));
     const renumbered = new Map(candidate.map(line => [line.id, line]));
     for (const e of chosen) {
-      if (refsOutsideText(e.token, e.literalQuotes).length === 0) continue;
+      if (refsOutsideText(e.token).length === 0) continue;
       const line = renumbered.get(remap.get(e.id) ?? -1);
       if (line?.args[e.arg]?.trim() === e.token.trim()) continue;
       throw new MergeNeedsPhase2Error([{ kind: 'uitvoer-controle', detail: `#${line?.id ?? e.id} argument ${e.arg} draagt na het hernummeren niet meer de bronwaarde ${e.token.trim()}` }]);
@@ -1440,7 +1310,6 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     const lineByGuid = new Map(outLines.map(l => [`${l.type}|${l.args[0]?.trim()}`, l]));
     const detached = detachedAfterWrite({
       previous: source.detached, restorable: returning, placed: back.placed,
-      literalQuotesOf: id => index.entityLiteralQuotes(index.chunkOf(String(id))),
       changes: ruleChangesOnly(changes, rule, built.leaving, built.readAsOwnMembers, index, source.bytes),
       objectOf: id => { const d = bySource.get(id); return d && isP(index.chunkOf(String(id))) ? `${d.kind}:${d.id}` : undefined; },
       gone: goneObjects(source, gone, bySource), present: seed => stepIds[seed] !== undefined,
@@ -1456,7 +1325,6 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
       ...(written.length > 0 ? { foreignChanges: written } : {}) };
   }
   const block = checkedLines?.lines ?? lossInput.o1;
-  const literalHistory = literalHistories(index, ids).size > 0;
   let preserved: readonly OutLine[] | undefined;
   try {
     preserved = preserveAuxiliaryIdentities(lossInput, block, checkedLines?.pairing);
@@ -1818,37 +1686,8 @@ function unchangedPlanningNumberProblem(input: WriteIFCInput, opened: WriteIFCIn
   return first(opened, input, wanted, shown, 'planning');
 }
 
-function refsInText(text: string): number[] {
-  const out: number[] = [];
-  const QUOTE = 39, HASH = 35;
-  let i = text.indexOf('=') + 1;
-  while (i < text.length) {
-    const c = text.charCodeAt(i);
-    if (c === QUOTE) {
-      i++;
-      while (i < text.length && !(text.charCodeAt(i) === QUOTE && text.charCodeAt(i + 1) !== QUOTE)) i += text.charCodeAt(i) === QUOTE ? 2 : 1;
-      i++;
-      continue;
-    }
-    const comment = c === 0x2f ? skipStepComment(text, i) : -1;
-    if (comment > i) {
-      i = comment;
-      continue;
-    }
-    if (c === HASH) {
-      let j = i + 1;
-      while (j < text.length && text.charCodeAt(j) >= 48 && text.charCodeAt(j) <= 57) j++;
-      if (j > i + 1) out.push(Number(text.slice(i + 1, j)));
-      i = j;
-      continue;
-    }
-    i++;
-  }
-  return out;
-}
-
 function* refsInLine(line: OwnLine): Generator<number> {
-  for (const [i, arg] of line.args.entries()) yield* refsOutsideText(arg, line.literalQuoteArgs?.has(i));
+  for (const arg of line.args) yield* refsOutsideText(arg);
 }
 
 
@@ -1885,7 +1724,7 @@ function sourceProps(index: StepIndex, pset: number): Map<string, string> {
   for (const p of index.refsAt(pset, 4)) {
     if (p < 0) continue;
     const args = index.argTokens(p) ?? [];
-    out.set(index.name(p) ?? '', propValue(args, t => index.tokenText(p, t)));
+    out.set(index.name(p) ?? '', propValue(args, stepText));
   }
   return out;
 }
@@ -1935,29 +1774,12 @@ function assertSameSource(index: StepIndex, cls: Classification, source: IfcSour
 }
 
 /** Het P-blok tussen de bronstukken (§4.10). */
-/**
- * De planning zoals de lezer haar uit de uitvoer met dit P-blok zou lezen: dezelfde stukken als `readerBytes` (geen
- * V-stuk, behalve het project als context en de stukken van een gemengde pset), met het P-blok op de plek van `assemble`,
- * en dezelfde leesopties als de bytes-route. De regels van de writer zijn nooit letterlijk gecodeerd.
- */
 function readPlanning(source: IfcSource, index: StepIndex, cls: Classification, scan: ForeignScanResult,
-  block: readonly { id: number; text: string; literalQuotes: boolean }[], taskIds: readonly number[], edits: ReadonlyMap<number, Uint8Array | null>, appended: readonly Uint8Array[] = []) {
+  block: readonly { id: number; text: string }[], taskIds: readonly number[], edits: ReadonlyMap<number, Uint8Array | null>, appended: readonly Uint8Array[] = []) {
   const alsoRead = new Set(scan.mixedPsetChunks);
   const skip = (i: number) => cls.classes[i] === 4 && i !== scan.projectContext && !alsoRead.has(i);
   const bytes = concatParts(assemble(source, index, cls, block.map(line => line.text), skip, edits, new Map(), appended));
-  const literalStepIds = new Set<string>();
-  const literalStepQuoteOverrides = new Set<string>();
-  for (let i = 0; i < scan.literal.length; i++) {
-    if (cls.classes[i] === 1 || !index.isEntity(i)) continue;
-    const id = String(scan.chunkIds[i]);
-    if (scan.literal[i] === 1) literalStepIds.add(id);
-    if (index.entityLiteralQuotes(i) !== scan.literalQuotes) literalStepQuoteOverrides.add(id);
-  }
-  for (const line of block) {
-    if (line.literalQuotes !== scan.literalQuotes) literalStepQuoteOverrides.add(String(line.id));
-  }
   return readIFCWithXerReconstruction(new TextDecoder('utf-8').decode(bytes), {}, {
-    literalStepIds, literalStepQuotes: scan.literalQuotes, literalStepQuoteOverrides,
     planningTaskStepIds: new Set(taskIds.map(String)), projectDataInSettings: scan.projectNotP,
   });
 }

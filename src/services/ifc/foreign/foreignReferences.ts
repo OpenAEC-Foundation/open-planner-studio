@@ -27,7 +27,7 @@ interface Frame {
   refs: number[];
 }
 
-function entityReferences(bytes: Uint8Array, entityStart: number, end: number, literalQuotes: boolean): EntityReferences {
+function entityReferences(bytes: Uint8Array, entityStart: number, end: number): EntityReferences {
   const single: number[] = [], lists: ListElement[][] = [], stack: Frame[] = [];
   const top = () => stack[stack.length - 1];
   const token = (from: number, to: number, ref = -1) => {
@@ -57,7 +57,7 @@ function entityReferences(bytes: Uint8Array, entityStart: number, end: number, l
   while (i < end) {
     const c = bytes[i];
     if (c === QUOTE || (c === SLASH && bytes[i + 1] === STAR)) {
-      const next = skipQuotedOrComment(bytes, i, literalQuotes);
+      const next = skipQuotedOrComment(bytes, i);
       if (c === QUOTE) { token(i, next); afterKeyword = false; }
       i = next;
     } else if (isSpace(c)) {
@@ -125,19 +125,19 @@ function referenceBuilder() {
   };
 }
 
-export function pieceReferences(pieces: readonly { readonly id: number; readonly bytes: Uint8Array; readonly literalQuotes?: boolean }[],
+export function pieceReferences(pieces: readonly { readonly id: number; readonly bytes: Uint8Array }[],
   target: (piece: number, ref: number) => number): ForeignReferences {
   const builder = referenceBuilder();
-  for (const { id, bytes, literalQuotes = false } of pieces) builder.add(id, entityReferences(bytes, skipBlank(bytes, 0), bytes.length, literalQuotes), ref => target(id, ref));
+  for (const { id, bytes } of pieces) builder.add(id, entityReferences(bytes, skipBlank(bytes, 0), bytes.length), ref => target(id, ref));
   return builder.done();
 }
 
-export function pieceRefs(bytes: Uint8Array, literalQuotes = false): number[] {
-  const { single, lists } = entityReferences(bytes, skipBlank(bytes, 0), bytes.length, literalQuotes);
+export function pieceRefs(bytes: Uint8Array): number[] {
+  const { single, lists } = entityReferences(bytes, skipBlank(bytes, 0), bytes.length);
   return [...single, ...lists.flatMap(elements => elements.filter(e => e.ref >= 0).map(e => e.ref))];
 }
 
-export function renumberedPiece(bytes: Uint8Array, id: number, refOf: (ref: number) => number, literalQuotes = false): Uint8Array {
+export function renumberedPiece(bytes: Uint8Array, id: number, refOf: (ref: number) => number): Uint8Array {
   const parts: Uint8Array[] = [], encoder = new TextEncoder();
   const start = skipBlank(bytes, 0);
   let i = start + 1;
@@ -146,7 +146,7 @@ export function renumberedPiece(bytes: Uint8Array, id: number, refOf: (ref: numb
   let copied = i;
   while (i < bytes.length) {
     const c = bytes[i];
-    if (c === QUOTE || (c === SLASH && bytes[i + 1] === STAR)) { i = skipQuotedOrComment(bytes, i, literalQuotes); continue; }
+    if (c === QUOTE || (c === SLASH && bytes[i + 1] === STAR)) { i = skipQuotedOrComment(bytes, i); continue; }
     if (c !== HASH || !isDigit(bytes[i + 1])) { i++; continue; }
     let j = i + 1, ref = 0;
     while (j < bytes.length && isDigit(bytes[j])) ref = ref * 10 + bytes[j++] - 48;
@@ -182,13 +182,13 @@ export function foreignReferences(index: StepIndex, classes: ArrayLike<number>, 
   };
   const builder = referenceBuilder();
   for (const piece of pieces) {
-    builder.add(Number(index.id(piece)), entityReferences(bytes, index.entityStart(piece), index.end(piece), index.entityLiteralQuotes(piece)), ref => (matters(ref) ? ref : undefined));
+    builder.add(Number(index.id(piece)), entityReferences(bytes, index.entityStart(piece), index.end(piece)), ref => (matters(ref) ? ref : undefined));
   }
   return builder.done();
 }
 
-export function withoutReferences(bytes: Uint8Array, start: number, entityStart: number, end: number, lost: ReadonlySet<number>, literalQuotes = false): Uint8Array {
-  const { single, lists } = entityReferences(bytes, entityStart, end, literalQuotes);
+export function withoutReferences(bytes: Uint8Array, start: number, entityStart: number, end: number, lost: ReadonlySet<number>): Uint8Array {
+  const { single, lists } = entityReferences(bytes, entityStart, end);
   if (single.some(id => lost.has(id))) throw new Error('wijzigingslijst: een enkele verwijzing kan niet uit een stuk weg');
   const cuts: [number, number][] = [];
   for (const elements of lists) {
@@ -224,7 +224,7 @@ export function foreignChangeList(outcome: ForeignRuleOutcome, index: StepIndex,
   const changes: ForeignChange[] = pieces.map(({ id, chunk }) => {
     const lost = outcome.trimmed.get(id);
     return lost
-      ? { kind: 'gewijzigd', id, oldBytes: oldBytes(chunk), newBytes: withoutReferences(bytes, index.start(chunk), index.entityStart(chunk), index.end(chunk), lost, index.entityLiteralQuotes(chunk)) }
+      ? { kind: 'gewijzigd', id, oldBytes: oldBytes(chunk), newBytes: withoutReferences(bytes, index.start(chunk), index.entityStart(chunk), index.end(chunk), lost) }
       : { kind: 'vervallen', id, oldBytes: oldBytes(chunk) };
   });
   for (const key of outcome.droppedUnusedKeys) {

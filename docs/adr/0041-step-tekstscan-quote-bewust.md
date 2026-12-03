@@ -18,10 +18,9 @@ haakdiepte), het einde van de datasectie en het splitsen van argumenten. Toets: 
   commentaar of een kopstring met een echt regeleinde (`check-step-strings.ts` 9f tot en met 9k).
 - Regeleinden worden niet genormaliseerd: een globale vervanging van `\r\n` door `\n` veranderde ook de tekst binnen
   strings. Toets: `check-ifc-crlf.ts`.
-- Of de strings STEP-gecodeerd zijn, staat bij *Tekst in IFC is STEP-gecodeerd* in `.claude/rules/tauri-ifc.md`.
-  Een bestand met `OPS_`-psets maar zonder `IFCAPPLICATION` van OPS telt daarbij als oud eigen bestand en wordt
-  letterlijk gelezen. Een bestand dat de grammatica niet kan lezen (`stepFileGrammar`, `failed`) houdt de tolerante
-  oude quotelezing.
+- Elke string is STEP-gecodeerd, ook in een oud eigen bestand (*Tekst in IFC is STEP-gecodeerd* in
+  `.claude/rules/tauri-ifc.md`). Een bestand dat de grammatica niet kan lezen (`stepFileGrammar`, `failed`) leest de
+  entiteitslus met dezelfde gewone stringgrenzen.
 - De doelcontrole (`foreign/targetModelScan.ts`) gebruikt dezelfde vinder voor de datasectie en volgt het weghalen
   van commentaar en de entiteitslus van `parseSTEP` als stroom, voor de bestanden die zij volgens die regels leest.
   Wie die regels hier wijzigt, wijzigt ze daar ook; `check-ifc-target-model-scan.ts` vergelijkt beide. De doelcontrole

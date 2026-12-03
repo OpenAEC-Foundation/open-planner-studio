@@ -131,7 +131,7 @@ function changeListProblems(source: StepIndex, sourceClasses: Classification, so
   const problems: string[] = [];
   const removed = new Set(gone);
   const valueOf = (ix: StepIndex, b: Uint8Array, chunk: number) =>
-    chunk < 0 ? undefined : entityValue(b, ix.entityStart(chunk), ix.end(chunk), ix.entityLiteralQuotes(chunk));
+    chunk < 0 ? undefined : entityValue(b, ix.entityStart(chunk), ix.end(chunk));
   const pending = [...listed].filter(([, change]) => change.kind === 'vervallen')
     .map(([chunk, change]) => ({ id: change.id, value: valueOf(source, sourceBytes, chunk) }));
   const watchers = new Map<number, { readonly id: number; readonly list?: { left: number } }[]>();
@@ -219,8 +219,7 @@ function countEntity(index: StepIndex, i: number, dangling?: Map<string, number>
   const args = index.argTokens(i);
   if (!args) return undefined;
   if (dangling) {
-    const literalQuotes = index.entityLiteralQuotes(i);
-    for (let arg = 0; arg < args.length; arg++) for (const id of refsOutsideText(args[arg], literalQuotes)) {
+    for (let arg = 0; arg < args.length; arg++) for (const id of refsOutsideText(args[arg])) {
       if (index.chunkOf(String(id)) < 0) add(dangling, `${index.id(i)}|${arg}|${id}`);
     }
   }
@@ -228,9 +227,8 @@ function countEntity(index: StepIndex, i: number, dangling?: Map<string, number>
 }
 
 function canonicalEntity(index: StepIndex, bytes: Uint8Array, chunk: number): string | undefined {
-  const literalQuotes = index.entityLiteralQuotes(chunk);
-  const value = entityValue(bytes, index.entityStart(chunk), index.end(chunk), literalQuotes);
-  return value && replaceRefsOutsideText(serializeStepValue(value), () => '#', literalQuotes);
+  const value = entityValue(bytes, index.entityStart(chunk), index.end(chunk));
+  return value && replaceRefsOutsideText(serializeStepValue(value), () => '#');
 }
 
 function rootWithGuid(index: StepIndex, chunk: number, guid: string, classes: ArrayLike<number>): boolean {

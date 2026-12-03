@@ -291,7 +291,7 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   model part V).
   Otherwise `readIFC` reads only the first data section: the first `DATA;` up to the first `ENDSEC;`. It takes those
   entities from the same grammar pass, in one pass over the file; an instance with a comment, control character or
-  print directive is read on its own as before. A failed grammar, a reached recording limit, literal OPS 0.1 strings,
+  print directive is read on its own as before. A failed grammar, a reached recording limit,
   a URI in the data or a `DATA;` that is not a grammar section head sends reading to the old loop. The recording
   limit accounts for the decoded source before collecting records. Guard: `check-ifc-grammar-entities.ts`
   (entities equal to the old loop over the corpus and a fuzz). The save-target

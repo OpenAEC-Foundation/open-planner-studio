@@ -1,8 +1,4 @@
-import { skipStepQuotedOrComment, stepShiftApostropheAt, stepStringEnd, stepText, unquoteStepToken } from '../stepLexical';
-import {
-  OPS_PSET_PREFIX, applicationKind, legacyOpsRecord, serializerKind, textCoding, uniformTextCoding, type ApplicationKind,
-  type SerializerKind, type TextCoding, type TextCodingEvidence,
-} from '../textCoding';
+import { stepBody, stepStringEnd, stepText } from '../stepLexical';
 import { isStepDigit, isStepNameChar, isStepSpaceChar } from '../stepCharClasses';
 
 export const MAX_STEP_ID = 0x7fffffff;
@@ -34,7 +30,6 @@ const CH_SLASH = 47;
 const CH_SEMI = 59;
 const CH_EQ = 61;
 const CH_BACKSLASH = 92;
-const TEXT_CODINGS: readonly TextCoding[] = ['standard', 'literal', 'undecided'];
 const COMPRESSED_GLOBAL_ID = /^[0-9A-Za-z_$]{22}$/;
 const globalIdPrefix = (a: number, b: number, c: number, d: number) => (a << 24) | (b << 16) | (c << 8) | d;
 
@@ -50,11 +45,11 @@ export function skipBlank(b: Uint8Array, i: number): number {
   }
 }
 
-export function skipQuotedOrComment(b: Uint8Array, i: number, literalQuotes = false): number {
+export function skipQuotedOrComment(b: Uint8Array, i: number): number {
   const n = b.length;
   const c = b[i];
   if (c === CH_QUOTE) {
-    const close = stepStringEnd(b, i, literalQuotes);
+    const close = stepStringEnd(b, i);
     return close < 0 ? n : close + 1;
   }
   if (c === CH_SLASH && b[i + 1] === CH_STAR) {
@@ -109,18 +104,13 @@ export class StepIndex {
   readonly #inSource: Int32Array;
   readonly #inArg: Int32Array;
   readonly #utf8 = new TextDecoder('utf-8');
-  readonly #entityQuoteModes: ReadonlyMap<number, boolean>;
   #planningArgs?: { classes: Uint8Array; tokens: (string[] | null | undefined)[] };
   #decodedGlobalIds: Map<number, string> | undefined;
-  #literalCache: Int8Array | undefined;
-  #fileCoding: TextCodingEvidence | undefined;
-  #ownedCache: Int8Array | undefined;
 
   readonly count: number;
   readonly entityCount: number;
   readonly lineEnding: '\r\n' | '\n';
   readonly danglingRefCount: number;
-  readonly literalQuotes: boolean;
 
   /** @internal */
   constructor(parts: {
@@ -128,8 +118,7 @@ export class StepIndex {
     typeCode: Int32Array; typeNames: string[]; idNum: Int32Array; byNum: Int32Array | Map<number, number>;
     outOff: Int32Array; outTarget: Int32Array; outArg: Int32Array;
     inOff: Int32Array; inSource: Int32Array; inArg: Int32Array;
-    lineEnding: '\r\n' | '\n'; danglingRefCount: number; literalQuotes: boolean;
-    entityQuoteModes?: ReadonlyMap<number, boolean>;
+    lineEnding: '\r\n' | '\n'; danglingRefCount: number;
   }) {
     this.#bytes = parts.bytes;
     this.#kind = parts.kind;
@@ -152,8 +141,6 @@ export class StepIndex {
     this.entityCount = entities;
     this.lineEnding = parts.lineEnding;
     this.danglingRefCount = parts.danglingRefCount;
-    this.literalQuotes = parts.literalQuotes;
-    this.#entityQuoteModes = parts.entityQuoteModes ?? new Map();
   }
 
   kind(i: number): ChunkKind { return KIND_NAMES[this.#kind[i]]; }
@@ -161,7 +148,6 @@ export class StepIndex {
   start(i: number): number { return this.#start[i]; }
   end(i: number): number { return this.#end[i]; }
   entityStart(i: number): number { return this.#entStart[i]; }
-  entityLiteralQuotes(i: number): boolean { return this.#entityQuoteModes.get(this.#entStart[i]) ?? this.literalQuotes; }
   type(i: number): string { return this.#typeNames[this.#typeCode[i]]; }
   id(i: number): string {
     const n = this.#idNum[i];
@@ -217,15 +203,14 @@ export class StepIndex {
     return this.#planningArgs?.classes[i] === 1 ? args?.slice() : args;
   }
 
-  tokenText(i: number, token: string | undefined): string { return this.#text(i, token); }
 
   globalId(i: number): string {
     const start = this.#firstQuotedArg(i);
     if (start < 0) return '';
-    const bytes = this.#bytes, end = skipQuotedOrComment(bytes, start, this.entityLiteralQuotes(i));
+    const bytes = this.#bytes, end = skipQuotedOrComment(bytes, start);
     let token = '';
     for (let k = start; k < end; k++) token += String.fromCharCode(bytes[k]);
-    return unquoteStepToken(token, this.entityLiteralQuotes(i));
+    return stepBody(token);
   }
 
   decodedGlobalId(i: number): string {
@@ -233,7 +218,7 @@ export class StepIndex {
     const cached = cache.get(i);
     if (cached !== undefined) return cached;
     const start = this.#firstQuotedArg(i);
-    const id = start < 0 ? '' : this.#decodeGlobalId(i, start, skipQuotedOrComment(this.#bytes, start, this.entityLiteralQuotes(i)));
+    const id = start < 0 ? '' : this.#decodeGlobalId(i, start, skipQuotedOrComment(this.#bytes, start));
     cache.set(i, id);
     return id;
   }
@@ -256,7 +241,7 @@ export class StepIndex {
 
       const start = this.#firstQuotedArg(i);
       if (start < 0) continue;
-      const end = skipQuotedOrComment(bytes, start, this.entityLiteralQuotes(i)), length = end - start - 2;
+      const end = skipQuotedOrComment(bytes, start), length = end - start - 2;
       if (compressed && length < 22) continue;
       if (compressed && length === 22 && !prefixes.has(globalIdPrefix(
         bytes[start + 1], bytes[start + 2], bytes[start + 3], bytes[start + 4]))) continue;
@@ -274,7 +259,7 @@ export class StepIndex {
     const pos = NAME_POSITION[this.type(i)];
     if (pos === undefined) return undefined;
     const args = this.#rawArgs(i);
-    return args ? this.#text(i, args[pos]) : undefined;
+    return args ? stepText(args[pos]) : undefined;
   }
 
   templateType(i: number): string {
@@ -290,8 +275,8 @@ export class StepIndex {
     const created = args[6] ?? '';
     return {
       slotTokens: args,
-      name: this.#text(i, args[2]),
-      creationDate: created.startsWith("'") ? this.#text(i, created) : '',
+      name: stepText(args[2]),
+      creationDate: created.startsWith("'") ? stepText(created) : '',
     };
   }
 
@@ -299,7 +284,7 @@ export class StepIndex {
     if (this.type(i) !== 'IFCPROPERTYSINGLEVALUE') return undefined;
     const v = this.#rawArgs(i)?.[2] ?? '';
     const m = /^IFC\w+\s*\(\s*('[\s\S]*')\s*\)$/i.exec(v);
-    return m ? this.#text(i, m[1]) : undefined;
+    return m ? stepText(m[1]) : undefined;
   }
 
   enumValues(i: number): string[] | undefined {
@@ -309,9 +294,9 @@ export class StepIndex {
     const list = (this.#rawArgs(i)?.[pos] ?? '').trim();
     if (!list.startsWith('(')) return [];
     const out: string[] = [];
-    for (const item of splitStepArgs(list.slice(1, -1), this.entityLiteralQuotes(i))) {
+    for (const item of splitStepArgs(list.slice(1, -1))) {
       const m = /^IFC\w+\s*\(\s*('[\s\S]*')\s*\)$/i.exec(item);
-      if (m) out.push(this.#text(i, m[1]));
+      if (m) out.push(stepText(m[1]));
     }
     return out;
   }
@@ -320,32 +305,8 @@ export class StepIndex {
     if (this.type(i) !== 'IFCAPPLICATION') return undefined;
     const args = this.#rawArgs(i);
     if (!args) return undefined;
-    return { identifier: this.#text(i, args[3]), version: this.#text(i, args[1]) };
+    return { identifier: stepText(args[3]), version: stepText(args[1]) };
   }
-
-  literalText(i: number): boolean { return this.#literal(i); }
-  textCoding(i: number): TextCoding {
-    const file = this.#evidence();
-    const uniform = uniformTextCoding(file);
-    if (uniform !== undefined) return uniform ? 'literal' : 'standard';
-    if (!this.#literalCache) this.#literalCache = new Int8Array(this.count).fill(-1);
-    const cached = this.#literalCache[i];
-    if (cached >= 0) return TEXT_CODINGS[cached];
-    const value = textCoding(this.#ownerKind(i), file);
-    this.#literalCache[i] = TEXT_CODINGS.indexOf(value);
-    return value;
-  }
-  undecidedTextAt(scope?: StepChunkScope): number {
-    if (!this.#hasLegacyApplication() || uniformTextCoding(this.#evidence()) !== undefined) return -1;
-    for (let i = scope?.start ?? 0; i < (scope?.end ?? this.count); i++) {
-      if (this.#kind[i] !== KIND_ENTITEIT || !this.#bytes.subarray(this.#entStart[i], this.#end[i]).includes(CH_BACKSLASH)) continue;
-      if (this.textCoding(i) !== 'undecided') continue;
-      const literalQuotes = this.entityLiteralQuotes(i);
-      if (this.#rawArgs(i)?.some(arg => textReadsTwoWays(arg, literalQuotes))) return this.#entStart[i];
-    }
-    return -1;
-  }
-  ownedByLiteralHistory(i: number): boolean { return this.#ownedLiteral(i); }
 
   #rawArgs(i: number): string[] | undefined {
     const cache = this.#planningArgs;
@@ -362,13 +323,12 @@ export class StepIndex {
     const b = this.#bytes;
     const p = openParenOf(b, this.#entStart[i]);
     const argsStart = p + 1;
-    const literalQuotes = this.entityLiteralQuotes(i);
     let depth = 0;
     let argsEnd = -1;
     for (let k = p; k < this.#end[i];) {
       const c = b[k];
       if (c === CH_QUOTE || c === CH_SLASH) {
-        const skip = skipQuotedOrComment(b, k, literalQuotes);
+        const skip = skipQuotedOrComment(b, k);
         if (skip >= 0) { k = skip; continue; }
       }
       if (c === CH_LPAREN) depth++;
@@ -376,7 +336,7 @@ export class StepIndex {
       k++;
     }
     if (argsEnd < 0) return undefined;
-    return splitStepArgs(stripComments(this.#utf8.decode(b.subarray(argsStart, argsEnd)), literalQuotes), literalQuotes);
+    return splitStepArgs(stripComments(this.#utf8.decode(b.subarray(argsStart, argsEnd))));
   }
 
   #firstQuotedArg(i: number): number {
@@ -389,100 +349,7 @@ export class StepIndex {
   #decodeGlobalId(i: number, start: number, end: number): string {
     const parsedToken = this.#planningArgs?.tokens[i]?.[0];
     const token = parsedToken ?? this.#utf8.decode(this.#bytes.subarray(start, end));
-    return token.includes('\\') ? this.#text(i, token) : unquoteStepToken(token);
-  }
-
-  #text(i: number, token: string | undefined): string {
-    return stepText(token, this.#literal(i), this.entityLiteralQuotes(i));
-  }
-
-  #literal(i: number): boolean {
-    return this.textCoding(i) === 'literal';
-  }
-
-  #ownedLiteral(i: number): boolean {
-    const file = this.#evidence();
-    if (!file.owners.has('ops-legacy')) return legacyOpsRecord(undefined, file);
-    if (!this.#ownedCache) this.#ownedCache = new Int8Array(this.count).fill(-1);
-    const cached = this.#ownedCache[i];
-    if (cached >= 0) return cached === 1;
-    const value = legacyOpsRecord(this.#ownerKind(i), file);
-    this.#ownedCache[i] = value ? 1 : 0;
-    return value;
-  }
-
-  #ownerKind(i: number): ApplicationKind | undefined {
-    const app = this.#owningApplication(i);
-    return app >= 0 ? this.#applicationKind(app) : undefined;
-  }
-
-  #owningApplication(i: number): number {
-    let cur = i;
-    for (let depth = 0; depth < 4 && cur >= 0; depth++) {
-      const oh = this.#ownerHistoryOf(cur);
-      if (oh !== undefined) return oh >= 0 ? this.#historyApplication(oh) : -1;
-      cur = this.#inOff[cur] < this.#inOff[cur + 1] ? this.#inSource[this.#inOff[cur]] : -1;
-    }
-    return -1;
-  }
-
-  #ownerHistoryOf(i: number): number | undefined {
-    if (this.#kind[i] !== KIND_ENTITEIT || this.#firstQuotedArg(i) < 0) return undefined;
-    const target = this.refAt(i, 1);
-    if (target >= 0 && this.type(target) === 'IFCOWNERHISTORY') return target;
-    if (target < 0 && isKnownRootType(this.type(i))) return -1;
-    return undefined;
-  }
-
-  #historyApplication(oh: number): number {
-    const app = this.refAt(oh, 1);
-    return app >= 0 && this.type(app) === 'IFCAPPLICATION' ? app : -1;
-  }
-
-  #applicationKind(app: number): ApplicationKind {
-    const args = this.#rawArgs(app);
-    return applicationKind(unquoteStepToken(args?.[3]), unquoteStepToken(args?.[1]));
-  }
-
-  #hasLegacyApplication(): boolean {
-    for (let i = 0; i < this.count; i++) {
-      if (this.type(i) === 'IFCAPPLICATION' && this.#applicationKind(i) === 'ops-legacy') return true;
-    }
-    return false;
-  }
-
-  #serializer(): SerializerKind | undefined {
-    for (let i = 0; i < this.count; i++) {
-      if (this.#kind[i] !== KIND_KOP) continue;
-      const args = fileNameArgs(this.#utf8.decode(this.#bytes.subarray(this.start(i), this.end(i))));
-      return args ? serializerKind(unquoteStepToken(args[4]), unquoteStepToken(args[5])) : undefined;
-    }
-    return undefined;
-  }
-
-  #evidence(): TextCodingEvidence {
-    if (this.#fileCoding) return this.#fileCoding;
-    let application = false;
-    let legacyApplication = false;
-    let opsPset = false;
-    const owners = new Set<ApplicationKind>();
-    for (let i = 0; i < this.count; i++) {
-      const type = this.type(i);
-      if (type === 'IFCAPPLICATION') {
-        application = true;
-        legacyApplication ||= this.#applicationKind(i) === 'ops-legacy';
-      } else if (type === 'IFCPROPERTYSET' && !opsPset) {
-        opsPset = unquoteStepToken(this.#rawArgs(i)?.[2]).startsWith(OPS_PSET_PREFIX);
-      } else if (type === 'IFCOWNERHISTORY') {
-        const app = this.#historyApplication(i);
-        if (app < 0) continue;
-        let owns = false;
-        for (let k = this.inStart(i); k < this.inEnd(i) && !owns; k++) owns = this.inArg(k) === 1 && this.#ownerHistoryOf(this.inSource(k)) === i;
-        if (owns) owners.add(this.#applicationKind(app));
-      }
-    }
-    this.#fileCoding = { serializer: this.#serializer(), application, legacyApplication, opsPset, owners };
-    return this.#fileCoding;
+    return stepText(token);
   }
 }
 
@@ -491,8 +358,8 @@ export const STEP_INDEX_FIELDS: ReadonlySet<string> = new Set([
   'kind', 'isEntity', 'start', 'end', 'entityStart', 'type', 'id', 'idLabel', 'chunkOf',
   'outStart', 'outEnd', 'outTarget', 'outArg', 'inStart', 'inEnd', 'inSource', 'inArg', 'refsAt', 'refAt',
   'argCount', 'globalId', 'decodedGlobalId', 'name', 'templateType', 'workControl', 'propertyText', 'enumValues', 'application',
-  'cachePlanningArgs', 'matchingGlobalIds', 'literalText', 'textCoding', 'undecidedTextAt', 'ownedByLiteralHistory', 'literalQuotes', 'entityLiteralQuotes',
-  'argTokens', 'tokenText',
+  'cachePlanningArgs', 'matchingGlobalIds',
+  'argTokens',
 ]);
 
 const NAME_POSITION: Readonly<Record<string, number>> = {
@@ -530,43 +397,14 @@ function openParenOf(b: Uint8Array, at: number): number {
   return skipBlank(b, i);
 }
 
-function fileNameArgs(header: string): string[] | undefined {
-  for (let i = 0; i < header.length;) {
-    const c = header.charCodeAt(i);
-    if (c === 0x27 || c === 0x2f) {
-      const next = skipStepQuotedOrComment(header, i);
-      if (next > i) { i = next; continue; }
-    }
-    if (header.slice(i, i + 9).toUpperCase() === 'FILE_NAME' && (i === 0 || !isStepNameChar(header.charCodeAt(i - 1)))) {
-      let open = i + 9;
-      while (isStepSpaceChar(header.charCodeAt(open))) open++;
-      if (header.charCodeAt(open) !== 0x28) return undefined;
-      let depth = 0;
-      for (let k = open; k < header.length;) {
-        const d = header.charCodeAt(k);
-        if (d === 0x27 || d === 0x2f) {
-          const next = skipStepQuotedOrComment(header, k);
-          if (next > k) { k = next; continue; }
-        }
-        if (d === 0x28) depth++;
-        else if (d === 0x29 && --depth === 0) return splitStepArgs(stripComments(header.slice(open + 1, k)));
-        k++;
-      }
-      return undefined;
-    }
-    i++;
-  }
-  return undefined;
-}
-
-export function splitStepArgs(argsStr: string, literalQuotes = false): string[] {
+export function splitStepArgs(argsStr: string): string[] {
   const args: string[] = [];
   let segStart = 0;
   let depth = 0;
   for (let i = 0; i < argsStr.length; i++) {
     const ch = argsStr[i];
     if (ch === "'") {
-      const close = stepStringEnd(argsStr, i, literalQuotes);
+      const close = stepStringEnd(argsStr, i);
       if (close < 0) break;
       i = close;
     } else if (ch === '(') depth++;
@@ -581,14 +419,14 @@ export function splitStepArgs(argsStr: string, literalQuotes = false): string[] 
   return args;
 }
 
-export function stripComments(text: string, literalQuotes = false): string {
+export function stripComments(text: string): string {
   if (text.indexOf('/*') < 0) return text;
   let out = '';
   let from = 0;
   for (let i = 0; i < text.length;) {
     const c = text.charCodeAt(i);
     if (c === CH_QUOTE) {
-      const close = stepStringEnd(text, i, literalQuotes);
+      const close = stepStringEnd(text, i);
       i = close < 0 ? text.length : close + 1;
       continue;
     }
@@ -604,14 +442,11 @@ export function stripComments(text: string, literalQuotes = false): string {
   return out + text.slice(from);
 }
 
-export const STEP_AMBIGUOUS_TEXT_BOUNDARIES = 'onduidelijke-tekstgrenzen';
-
 export type StepScanReason =
   | 'geen-kop'
   | 'geen-einde'
   | 'tekst-zonder-einde'
   | 'commentaar-zonder-einde'
-  | typeof STEP_AMBIGUOUS_TEXT_BOUNDARIES
   | 'statement-zonder-puntkomma'
   | 'sectievolgorde'
   | 'onbekend-statement'
@@ -631,11 +466,11 @@ export class StepScanError extends Error {
   }
 }
 
-function skipQuotedOrCommentStrict(b: Uint8Array, i: number, literalQuotes = false): number {
+function skipQuotedOrCommentStrict(b: Uint8Array, i: number): number {
   const n = b.length;
   const c = b[i];
   if (c === CH_QUOTE) {
-    const close = stepStringEnd(b, i, literalQuotes);
+    const close = stepStringEnd(b, i);
     if (close >= 0) return close + 1;
     throw new StepScanError('tekst-zonder-einde', 'Tekst zonder einde.', i);
   }
@@ -667,108 +502,7 @@ const S_TUSSEN = 3;
 const S_DATA = 4;
 const S_EINDE = 5;
 
-function shiftApostrophes(bytes: Uint8Array): number[] {
-  const positions: number[] = [];
-  for (let at = bytes.indexOf(0x5c); at >= 0; at = bytes.indexOf(0x5c, at + 1)) {
-    if (stepShiftApostropheAt(bytes, at)) positions.push(at);
-  }
-  return positions;
-}
-
-function firstShiftAtOrAfter(positions: readonly number[], at: number): number {
-  let low = 0;
-  let high = positions.length;
-  while (low < high) {
-    const mid = (low + high) >>> 1;
-    if (positions[mid] < at) low = mid + 1;
-    else high = mid;
-  }
-  return low;
-}
-
-interface QuoteCandidates {
-  readonly shifts: readonly number[];
-  readonly resolved?: ReadonlyMap<number, boolean>;
-  readonly ambiguous: Set<number>;
-}
-
-interface StepQuoteOptions {
-  readonly scope: (index: StepIndex) => StepChunkScope;
-}
-
-function resolveEntityQuotes(index: StepIndex, candidates: QuoteCandidates, options?: StepQuoteOptions): Map<number, boolean> {
-  const scope = options?.scope(index);
-  const resolved = new Map<number, boolean>();
-  for (let chunk = scope?.start ?? 0; chunk < (scope?.end ?? index.count); chunk++) {
-    const at = index.entityStart(chunk);
-    if (!candidates.ambiguous.has(at)) continue;
-    const coding = index.textCoding(chunk);
-    if (coding === 'undecided') {
-      throw new StepScanError(STEP_AMBIGUOUS_TEXT_BOUNDARIES, 'De tekstgrenzen van een IFC-entiteit zijn niet eenduidig.', at);
-    }
-    resolved.set(at, coding === 'literal');
-  }
-  return resolved;
-}
-
-function textReadsTwoWays(arg: string, literalQuotes: boolean): boolean {
-  for (let k = arg.indexOf("'"); k >= 0; k = arg.indexOf("'", k)) {
-    const close = stepStringEnd(arg, k, literalQuotes);
-    if (close < 0) return false;
-    const token = arg.slice(k, close + 1);
-    if (stepText(token, true, literalQuotes) !== stepText(token, false, literalQuotes)) return true;
-    k = close + 1;
-  }
-  return false;
-}
-
-function decidedText(index: StepIndex, quoteOptions?: StepQuoteOptions): StepIndex {
-  const at = index.undecidedTextAt(quoteOptions?.scope(index));
-  if (at >= 0) throw new StepScanError(STEP_AMBIGUOUS_TEXT_BOUNDARIES, 'De tekstcodering van een IFC-entiteit is niet eenduidig.', at);
-  return index;
-}
-
-export function scanStep(bytes: Uint8Array, quoteOptions?: StepQuoteOptions): StepIndex {
-  const shifts = shiftApostrophes(bytes);
-  const candidates = shifts.length > 0 ? { shifts, ambiguous: new Set<number>() } : undefined;
-  let index: StepIndex;
-  try {
-    index = scanStepWithQuotes(bytes, false, candidates);
-  } catch (error) {
-    if (!(error instanceof StepScanError) || !bytes.includes(0x5c)) throw error;
-    candidates?.ambiguous.clear();
-    index = scanStepWithQuotes(bytes, true, candidates);
-  }
-  if (!candidates) return decidedText(index, quoteOptions);
-  const resolved = resolveEntityQuotes(index, candidates, quoteOptions);
-  let rescan = false;
-  for (let chunk = 0; !rescan && chunk < index.count; chunk++) {
-    const chosen = resolved.get(index.entityStart(chunk));
-    rescan = chosen !== undefined && chosen !== index.entityLiteralQuotes(chunk);
-  }
-  if (rescan) {
-    const finalCandidates = { shifts, ambiguous: new Set<number>(), resolved };
-    let result: StepIndex;
-    try {
-      result = scanStepWithQuotes(bytes, index.literalQuotes, finalCandidates);
-    } catch (error) {
-      if (!(error instanceof StepScanError)) throw error;
-      throw new StepScanError(STEP_AMBIGUOUS_TEXT_BOUNDARIES, 'De tekstgrenzen van een IFC-entiteit zijn niet eenduidig.', error.at);
-    }
-    const checked = resolveEntityQuotes(result, finalCandidates, quoteOptions);
-    for (let chunk = 0; chunk < result.count; chunk++) {
-      const at = result.entityStart(chunk);
-      const chosen = checked.get(at);
-      if (chosen !== undefined && chosen !== result.entityLiteralQuotes(chunk)) {
-        throw new StepScanError(STEP_AMBIGUOUS_TEXT_BOUNDARIES, 'De tekstgrenzen van een IFC-entiteit zijn niet eenduidig.', at);
-      }
-    }
-    return decidedText(result, quoteOptions);
-  }
-  return decidedText(index, quoteOptions);
-}
-
-function scanStepWithQuotes(bytes: Uint8Array, literalQuotes: boolean, candidates?: QuoteCandidates): StepIndex {
+export function scanStep(bytes: Uint8Array): StepIndex {
   const b = bytes;
   const n = b.length;
   const estimate = Math.max(64, Math.floor(n / 60));
@@ -812,14 +546,7 @@ function scanStepWithQuotes(bytes: Uint8Array, literalQuotes: boolean, candidate
   let lastId = -1;
   let lastType = 0;
   let lastIdTooLarge = false;
-  let competingQuote = false;
-  let cleanQuoteSeparators = true;
-  const entityQuoteModes = new Map<number, boolean>();
-  const readEntity = (at: number, quoteMode: boolean): number => {
-    competingQuote = false;
-    cleanQuoteSeparators = true;
-    const shifts = candidates?.shifts;
-    let shift = shifts ? firstShiftAtOrAfter(shifts, at) : 0;
+  const readEntity = (at: number): number => {
     pendingRefs.length = 0; pendingArgs.length = 0;
     let i = at + 1;
     let idValue = 0;
@@ -853,16 +580,8 @@ function scanStepWithQuotes(bytes: Uint8Array, literalQuotes: boolean, candidate
     while (i < n) {
       const c = b[i];
       if (c === CH_QUOTE || c === CH_SLASH) {
-        const skip = skipQuotedOrComment(b, i, quoteMode);
+        const skip = skipQuotedOrComment(b, i);
         if (skip >= 0) {
-          if (c === CH_QUOTE && shifts) {
-            while (shift < shifts.length && shifts[shift] < i) shift++;
-            if (!competingQuote && shifts[shift] < skip) {
-              competingQuote = skip !== skipQuotedOrComment(b, i, !quoteMode);
-            }
-            const following = b[skipBlank(b, skip)];
-            if (following !== CH_COMMA && following !== CH_RPAREN) cleanQuoteSeparators = false;
-          }
           i = skip;
           continue;
         }
@@ -896,39 +615,13 @@ function scanStepWithQuotes(bytes: Uint8Array, literalQuotes: boolean, candidate
     return i + 1;
   };
 
-  const readEntityWithQuotes = (at: number): number => {
-    const preferred = candidates?.resolved?.get(at) ?? literalQuotes;
-    const first = readEntity(at, preferred);
-    if (!competingQuote) {
-      if (preferred !== literalQuotes) entityQuoteModes.set(at, preferred);
-      return first;
-    }
-    const firstWellFormed = first > 0 && cleanQuoteSeparators;
-    const refs = pendingRefs.slice();
-    const args = pendingArgs.slice();
-    const second = readEntity(at, !preferred);
-    const secondWellFormed = second > 0 && cleanQuoteSeparators;
-    if (firstWellFormed && secondWellFormed) candidates?.ambiguous.add(at);
-    if (second > 0 && (!firstWellFormed && (first < 0 || secondWellFormed))) {
-      const alternative = !preferred;
-      if (alternative !== literalQuotes) entityQuoteModes.set(at, alternative);
-      return second;
-    }
-    pendingRefs.length = 0;
-    pendingArgs.length = 0;
-    for (const ref of refs) pendingRefs.push(ref);
-    for (const arg of args) pendingArgs.push(arg);
-    if (preferred !== literalQuotes) entityQuoteModes.set(at, preferred);
-    return first;
-  };
-
   let lastSig = -1;
   const statementEnd = (from: number): number => {
     lastSig = -1;
     for (let i = from; i < n;) {
       const c = b[i];
       if (c === CH_QUOTE || c === CH_SLASH) {
-        const skip = skipQuotedOrCommentStrict(b, i, literalQuotes);
+        const skip = skipQuotedOrCommentStrict(b, i);
         if (skip >= 0) { if (c === CH_QUOTE) lastSig = skip - 1; i = skip; continue; }
       }
       if (c === CH_SEMI) return i;
@@ -965,7 +658,7 @@ function scanStepWithQuotes(bytes: Uint8Array, literalQuotes: boolean, candidate
     statements++;
     const skimming = headIssue !== undefined || headerIssue !== undefined || sectionIssue !== undefined;
     if (!skimming && state === S_DATA && b[i] === CH_HASH) {
-      const next = readEntityWithQuotes(i);
+      const next = readEntity(i);
       if (next > 0 && lastIdTooLarge) {
         sectionIssue = new StepScanError('id-te-groot', 'Een #id is groter dan 2147483647.', st);
         i = next;
@@ -1127,6 +820,6 @@ function scanStepWithQuotes(bytes: Uint8Array, literalQuotes: boolean, candidate
     bytes: b, kind: kindArr, start: start.done(), end: end.done(), entStart: entStartArr,
     typeCode: typeCode.done(), typeNames, idNum: idNumArr, byNum,
     outOff: outOffArr, outTarget, outArg: outArgArr, inOff, inSource, inArg,
-    lineEnding, danglingRefCount, literalQuotes, entityQuoteModes,
+    lineEnding, danglingRefCount,
   });
 }

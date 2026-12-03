@@ -48,18 +48,16 @@ export function historyMatrixCases(): MatrixCase[] {
 
 export const matrixHistoryOf = (c: MatrixCase): number => (c.history.startsWith('eigen') ? FAMILY[c.family].own : FAMILY[c.family].shared);
 
-const stepString = (value: string, literal: boolean) => `'${literal ? value.replace(/'/g, "''") : encodeStepText(value)}'`;
-
 export function matrixSource(root: string, c: MatrixCase): string {
   const family = FAMILY[c.family];
-  const literal = c.history.endsWith('0.1');
+  const legacy = c.history.endsWith('0.1');
   const own = c.history.startsWith('eigen');
   let content = readFileSync(join(root, family.file), 'utf8');
   const sure = (next: string) => {
     if (next === content) throw new Error(`${c.id}: de bron heeft niet de verwachte vorm`);
     content = next;
   };
-  if (literal) sure(content.replace(new RegExp(`^(#${family.app}=IFCAPPLICATION\\(#\\d+,)'0\\.2',`, 'm'), "$1'0.1',"));
+  if (legacy) sure(content.replace(new RegExp(`^(#${family.app}=IFCAPPLICATION\\(#\\d+,)'0\\.2',`, 'm'), "$1'0.1',"));
   if (c.family === 'model' && own) {
     sure(content.replace(/\nENDSEC;\s*\nEND-ISO-10303-21;/,
       `\n#${family.own}=IFCOWNERHISTORY(#9279,#9281,$,.MODIFIED.,1794300000,#9279,#9281,1794300000);\nENDSEC;\nEND-ISO-10303-21;`));
@@ -69,7 +67,7 @@ export function matrixSource(root: string, c: MatrixCase): string {
   } else if (!own) {
     sure(content.replace(/^(#\d+=IFC\w+\('[^']*',)#90010,/gm, '$1#6,').replace(/^#90010=IFCOWNERHISTORY\(.*\n/m, ''));
   }
-  const value = stepString(c.text.before, literal);
+  const value = `'${encodeStepText(c.text.before)}'`;
   sure(content.replace(new RegExp(`^(#${MATRIX_TASK}=IFCTASK\\('[^']*',)#${family.task},'Build masonry walls',\\$,`, 'm'),
     (_, head: string) => `${head}#${matrixHistoryOf(c)},${value},${value},`));
   return content;

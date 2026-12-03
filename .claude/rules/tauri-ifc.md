@@ -161,7 +161,7 @@ schemavraag, de vraag vóór het opslaan, "alleen de planning" bij een ontbreken
 (knownbug 2390). Wat het niet kan: knownbug 2389. Proef: de blokken "omzetten", "hetzelfde type" en "de extensie" in
 `check-ifcx-app.ts`; Projectinstellingen in `ifc-schema.spec.ts`.
 
-**Tekst in IFC is STEP-gecodeerd** (audit 2026-09-26). Elke stringliteral gaat door `ifcStr` → `encodeStepText` (`ifcPsets.ts`): alleen afdrukbaar ASCII letterlijk, `'` → `''`, `\` → `\\`, de rest `\X2\…\X0\` / `\X4\…\X0\`. Schrijf nooit een literal met de hand (`'${x}'`) behalve voor vaste ASCII (datums, tijden). `IFCAPPLICATION.Version` is een formaatteken, geen appversie: vanaf `'0.2'` (`OPS_APP_VERSION`) decodeert `readIFC` de strings (`decodeStepText`), net als bij elk bestand van een ander pakket; een eigen bestand met `'0.1'` schreef letterlijk en wordt ongedecodeerd gelezen (anders breekt een `\\` in een JSON-pset). De voorbeelden in `public/examples/` zijn sinds audit 2026-09-26 opnieuw gegenereerd (`'0.2'`); het oude letterlijke formaat toetst `check-ifc-step-encoding` met een eigen fixture. JSON-psets gaan via `ifcJson`/`asciiJson` (niet-ASCII als JSON-`\uXXXX`, dan pas STEP-gecodeerd), eigenaarsbesluit 2026-09-28: een app van vóór `'0.2'` leest letterlijk en gooide een pset met `\X2\` erin als ongeldige JSON helemaal weg (alle baselines); zo blijft het blok daar geldig en verliest die oude versie alleen nog een pset met `"` of `\` in een waarde. Nieuwe JSON-psets dus nooit met kale `ifcStr(JSON.stringify(…))`. Toets: `check-ifc-step-encoding`.
+**Tekst in IFC is STEP-gecodeerd** (audit 2026-09-26). Elke stringliteral gaat door `ifcStr` → `encodeStepText` (`ifcPsets.ts`): alleen afdrukbaar ASCII letterlijk, `'` → `''`, `\` → `\\`, de rest `\X2\…\X0\` / `\X4\…\X0\`. Schrijf nooit een literal met de hand (`'${x}'`) behalve voor vaste ASCII (datums, tijden). Elke lezer (lezer, scanner, grammatica, merge, IFCX, crashherstel) decodeert elke string als gewone ISO 10303-21 (`stepLexical.ts`: `stepStringEnd`, `stepText`), wat de kop, de applicatie of de owner history ook zegt. `IFCAPPLICATION.Version` `'0.2'` (`OPS_APP_VERSION`) blijft het formaatteken van de writer. Een eigen bestand met `'0.1'` (februari–september 2026) schreef backslashes letterlijk; eigenaarsbesluit 2026-12-03 ("shit van 0.1 hoef je niet te lezen"): die tekst leest nu ook als gewone STEP, dus een `\\` wordt één backslash en een `\S\` aan het eind van een string breekt de string. Er is geen letterlijke modus meer en geen weigering op twee lezingen. JSON-psets gaan via `ifcJson`/`asciiJson` (niet-ASCII als JSON-`\uXXXX`, dan pas STEP-gecodeerd), eigenaarsbesluit 2026-09-28: een app van vóór `'0.2'` leest letterlijk en gooide een pset met `\X2\` erin als ongeldige JSON helemaal weg (alle baselines); zo blijft het blok daar geldig en verliest die oude versie alleen nog een pset met `"` of `\` in een waarde. Nieuwe JSON-psets dus nooit met kale `ifcStr(JSON.stringify(…))`. Toets: `check-ifc-step-encoding`.
 
 **GlobalIds** (audit 2026-09-26). Eén uitgiftepunt: `guidOf` in `ifcWriter.ts`, voor objecten via `objectGuid(ctx, soort, id)` met seed `ifcObjectSeed(soort, id)` (`task:`, `res:`, `cal:`, `seq:`, `proj:`): uit XER kunnen taak, relatie en kalender hetzelfde kale getal als id dragen, en zonder soort deelden ze een GlobalId. Elk object uit een ingelezen IFC houdt zijn GlobalId uit dat bestand: `readIFC` levert `ifcGlobalIds` (seed → GlobalId), dat reist als documentveld mee en `buildWriteIFCInput` geeft het aan de writer. Nieuwe objecten krijgen `ifcGuid128(seed)`: 128 bits, IFC-vorm, deterministisch (dus bij elk opslaan gelijk). Hulpentiteiten (`guidOf`: psets, rels, werkschema's) en de projectkalender (`cal-default`, in elk project hetzelfde id) hashen met het project-id als zout (`auxSalt`), zodat twee projecten geen GlobalId delen; geen lezer rekent die na. Id's: taken via OPS_TaskIdentity of `task-ifc-<GlobalId>`; resources, bibliotheekkalenders en relaties via `stableIdFromGuid` (`res-ifc-`, `rescal-ifc-`, `seq-ifc-<GlobalId>`, dubbel ⇒ `-dup-N`), dus gelijk bij elk openen; de projectkalender blijft `cal-default`. Een in de app gemaakt object krijgt bij het eerste heropenen zo nog één keer een ander id; verwijzingen daarnaar in JSON (contour, nivelleren) lopen via `mappedResourceId` (zelfde id, anders `ifcGuid128`, anders de oude 32-bits `ifcGuid` voor bestanden van vóór deze wijziging). Toets: `check-ifc-globalid`.
 
@@ -186,7 +186,7 @@ complexe instantie leest niemand, zoals voorheen. De grammatica geeft de positie
 een validatiefout of wanneer het opnamebudget is bereikt. De bron telt voor twee bytes per UTF-16-code-eenheid.
 Van 256 MiB voor bron en index samen kan maximaal 80 MiB naar `Uint32Array`-blokken. Als de bron het budget vult,
 verzamelt de grammatica vanaf het begin geen instanties. Als het bestand kan worden geopend, neemt `parseSTEPClassic`
-het over bij een validatiefout, het bereiken van de grens, letterlijke strings (OPS 0.1), een URI in de data of als
+het over bij een validatiefout, het bereiken van de grens, een URI in de data of als
 het eerste `DATA;` geen sectiekop van de grammatica is. De afwijkingen van de norm blijven die van knownbug 1061. De doelcontrole
 (`targetModelScan.ts`) voedt dezelfde grammatica byte voor byte met `step()`; `run()` heeft eigen snelle lussen
 die exact hetzelfde oordeel geven. Toets: `check-ifc-grammar-entities.ts` (entiteiten gelijk aan de oude lus over
@@ -589,8 +589,7 @@ bron-`#id`; de `IfcTaskTime` van een taak en de `IfcLagTime` van een relatie sta
 alleen bij een directe verwijzing met het id zoals het er staat (zoals de lezer: een lijst of een voorloopnul geeft geen
 taaktijd en geen `owned`).
 `foreign/sourceSlots.ts` leest ze met het register (`slotTableOf` in `ifcSlotTables.ts`: per bronregel precies één
-tabel, een werkschema op `isBaselineWorkControl`). Een stuk in een oude lay-out of met de oude letterlijke codering
-(§4.9) krijgt geen tokens. Alleen op twee plekken: bij openen van een bron met een vreemd deel (`scanForeignToOpen`, ook
+tabel, een werkschema op `isBaselineWorkControl`). Een stuk in een oude lay-out krijgt geen tokens. Alleen op twee plekken: bij openen van een bron met een vreemd deel (`scanForeignToOpen`, ook
 in de Worker) en voor de bron die de writer teruggeeft (`writtenSource` in `mergeWriter.ts`: alleen de regels die de
 writer schreef, met een owner history van een ander programma). Een bron zonder vreemd deel heeft het veld niet, zoals op
 main; de doelcontrole, de headless routes en de interne scans van de merge verzamelen niets. De scanrunner en de
@@ -628,7 +627,7 @@ IfcRoot telt daar niet mee, en `checkedOutput` toetst elke gekozen verwijzing op
 naar een bewaard stuk houdt bij het hernummeren haar token (ook `#00107`). Een stuk met een token dat niet verliesvrij
 te lezen is (een rauwe Latin-1-byte), komt niet in de kaart. De nieuwe bron na een opslag neemt haar klassen uit de
 uitvoerscan en toetst dat precies de geschreven regels P zijn. `vreemde-herkomst` blijft voor wat de
-kaart niet draagt: een oude lay-out, de oude letterlijke codering, een vorm buiten het register (een
+kaart niet draagt: een oude lay-out, een vorm buiten het register (een
 `IfcLaborResource` met 10 argumenten) en een `IfcRelDeclares` of `IfcRelDefinesByProperties` van een ander programma
 (knownbug 2233). `entiteittype` blijft als de planner het type van een resource wijzigt. Proef:
 `check-ifc-source-slot-write.ts` (de regel en de rest per slot over het hele register).
@@ -753,38 +752,19 @@ de eerste owner history. Alleen een `OPS_ProjectSettings` die via `IfcRelDefines
 `IFCBOOLEAN(.T.)` in dezelfde set; geen ander kenmerk van het bestand (vreemd deel, vastgelegde history) telt. Zonder
 dat merkteken blijft de eerste owner history leidend, zoals op main, ook als die van een ander programma is (Trias 13
 november 2026, knownbug 1022). `ProjectName`/`ProjectDescription` komen met de flag uit alleen uit een set met het
-merkteken die ook die twee draagt. Een bewerkt record op een OPS-0.1-history krijgt per bron-history één verse
-0.2-history: een kopie van die history met alleen een andere `OwningApplication` (de 0.2-applicatie); ook
-`LastModifyingApplication` blijft staan. Bij een volgende opslag hergebruikt de merge een history alleen als die op de
-eigenaar-applicatie na in elk veld gelijk is aan de bron-history (verwijzingen op id); de verliescontrole toetst
-hetzelfde. Een meegevoerde history die geen veld verandert, staat met de bytes van de bron in de uitvoer; de
+merkteken die ook die twee draagt. Een bewerkt record op een OPS-0.1-history houdt die history, net als een record op
+een 0.2-history. Een meegevoerde history die geen veld verandert, staat met de bytes van de bron in de uitvoer; de
 uitvoercontrole vergelijkt haar op tokens.
 
-Tekstcodering per record: de codering volgt het programma dat de bytes serialiseerde, niet de maker van het object. Eén pure beslissing in
-`src/services/ifc/textCoding.ts` (`textCoding(eigenaar, bewijs)`: `literal`, `standard` of `undecided`) dient lezer,
-scanner, grammatica en de quotegrenzen van #1520; elk levert alleen het bewijs uit zijn eigen datastructuur. Eerst de
-kop: noemt `FILE_NAME` (preprocessor_version, anders originating_system) een ander programma dan Open Planner Studio,
-dan leest elk record gewone STEP. Anders (OPS-kop, of geen/onleesbare kop) telt de eigenaar: de `IFCAPPLICATION` achter
-de owner history in argument 1 van een record dat met een GlobalId-string begint (een record zonder owner history volgt
-de eerste verwijzer, tot vier stappen). OPS 0.1 ⇒ letterlijk; OPS vanaf 0.2 ⇒ gewone STEP; een ander programma ⇒ gewone
-STEP (geen OPS-versie schreef ooit een vreemd record letterlijk: de 0.1-writers schreven alleen hun eigen owner history,
-en het meedragen van vreemde bytes begon op 2026-11-09 onder gewone STEP). Een record zonder eigenaar leest letterlijk
-als OPS 0.1 aantoonbaar records bezit, of in een bestand zonder enige `IFCAPPLICATION` met een `OPS_`-pset (de terugval
-van main); zonder OPS 0.1-applicatie gewone STEP; staat er wel een OPS 0.1-applicatie die niets bezit, dan is de
-codering onbeslist en weigert openen als de tekst in de twee coderingen verschilt (`onduidelijke-tekstgrenzen`; scanner
-`StepIndex.undecidedTextAt`, quotegrenzen in `resolveEntityQuotes`). Alleen bezit is bewijs: een applicatie zonder
-owner history, een owner history die niemand gebruikt en de volgorde van de applicaties tellen niet. De grammatica
-(`textCoding`, `literalStrings`) verzamelt kop en bezit tijdens het lezen; haar bestandsvlag (lexen, `fileReadsLiteral`)
-is de beslissing voor een record zonder eigenaar. `readIFC` decodeert uniform als elke eigenaar dezelfde keuze geeft
-(`uniformTextCoding`), anders per record via `StepIndex.literalText`. Toets: `check-ifc-tekstcodering-matrix.ts` (kop ×
-applicaties × pset tegen een eigen orakel).
-Eigendom en decodering zijn twee vragen: `sourceSlots.ts` en de merge-writer behandelen een stuk van een OPS
-0.1-history als eigen record dat de writer opnieuw schrijft (`StepIndex.ownedByLiteralHistory`, `legacyOpsRecord`),
-ook onder de kop van een ander programma; alleen de decodering volgt de kop. De bronslots zetten de tokens van een stuk
-dat letterlijk decodeert in de ontsnapte vorm van de uitvoer (`escapedStepForm`). Het hergebruik van een verse history
-en de verliescontrole gebruiken één predicaat (`isHistoryTwin` in `ownLine.ts`): de eigen applicatie na het delen van de
-keten (`shareChainRecords`) in argument 1, elk ander veld gelijk; zonder precies één treffer schrijft de merge een nieuwe. Het tekstformaat (`textForm.ts`) en
-`refsInText` slaan STEP-commentaar over.
+Er is één tekstcodering: gewone STEP (eigenaarsbesluit 2026-12-03, fixronde 14 van #1451). `textCoding.ts`, de
+FILE_NAME-herkenning, de terugval op een `OPS_`-pset, de quotegrenzen per record van #1520 (`resolveEntityQuotes`) en de
+weigering `onduidelijke-tekstgrenzen` zijn weg; de lezer en de scanner delen `stepStringEnd` en `stepText`. Een stuk op een
+OPS 0.1-history is een gewoon eigen of vreemd stuk; de bronslots bewaren zijn tokens byte-gelijk. De ketenpassen van de
+merge (`shareChainRecords`, `dropReleased`) lopen over de argumenten van de regel (`refsInLine`), dus STEP-commentaar in
+een regel telt niet als verwijzing. Een kapot bestand leest de entiteitslus van main met dezelfde gewone
+stringgrenzen, in de lezer en in de doelcontrole. Een wand die alleen de oude letterlijke lezing als instantie zag
+(achter een `\S\'` dat in gewone STEP de string niet sluit), staat dus in een string en telt niet als model
+(`check-ifc-lexical-boundaries.ts`, "oude 0.1-padnaam op \S\").
 `check-ifc-foreign-preserve.ts` bewaakt twee echte Projectgegevens-bewerkingen in acht bronnen met bytegelijke C-keten;
 `check-ifc-foreign-pariteit.ts` bewaakt naast de 47-referentie ook een vreemde eerste eigenaar met main-verwachting.
 

@@ -104,7 +104,7 @@ import { LAG_TIME_SLOT } from '../ifcSequenceSlots';
 import { knownLayout, relationRoles, schemaArgsOf, slotTableNamed, slotTableOf, type IfcSlotTable } from '../ifcSlotTables';
 import { IFC_TO_RESOURCE_TYPE } from '../ifcConstants';
 import { stepTextIsValid } from '../stepText';
-import { stepStringEnd, stepText, unquoteStepToken } from '../stepLexical';
+import { stepBody, stepStringEnd, stepText, unquoteStepToken } from '../stepLexical';
 import { hasOwnOrigin, REGISTER_PSET_NAMES, type Classification } from './classify';
 import { durationForm, type DurationSlot } from './durationForms';
 import { parseIfcDuration } from '../isoDuration';
@@ -115,7 +115,6 @@ import { foreignScanFrom, readerBytes, readerOptions, type ForeignScanResult } f
 import type { IfcSource } from './ifcSource';
 import { planningIdentities, planningIdentityInput } from './planningIdentity';
 import { splitStepArgs, type StepIndex } from './stepScanner';
-import { isHistoryTwin } from './ownLine';
 import type { MergePhase2Kind } from './mergeWriter';
 import { mappedChunks, type SourceSlots } from './sourceSlots';
 import { keepsTarget, writerAlwaysWrites } from './sourceSlotWrite';
@@ -126,7 +125,6 @@ export interface OutLine {
   readonly id: number;
   readonly type: string;
   readonly args: readonly string[];
-  readonly literalQuoteArgs?: ReadonlySet<number>;
 }
 
 /** Wat de bewaking meldt. Bij `niet-gedragen` staat het verschil erbij (`diff`). */
@@ -222,7 +220,6 @@ export interface LossCheckInput {
   readonly owner0?: number;
   readonly owner1?: number;
   readonly appReplacement?: { readonly retained: number; readonly duplicate: number; readonly org: number };
-  readonly movedOffLiteralHistory?: ReadonlyMap<number, number>;
   readonly carriedChain?: { readonly all: ReadonlySet<number>; readonly shared: ReadonlySet<number>; readonly released: ReadonlySet<number> };
   /** Meetstand: elk verschil dat na (b) in O0 overblijft (alleen voor proeven en de telling). */
   readonly collect?: (diff: LossDiff) => void;
@@ -386,8 +383,8 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
   // De kale schrijfronde met (b): moet gelijk zijn aan de bron, op de benoemde soorten na.
   let first = rawDifferences;
   if (restores.length > 0) {
-    const o0b = applyEdits(index, input.o0, restores.map(r => ({
-      id: p0.pairedOut.get(r.chunk)![0], arg: r.outArg, token: mapToken(input, r.chunk, r.token, p0)!, chunk: r.chunk,
+    const o0b = applyEdits(input.o0, restores.map(r => ({
+      id: p0.pairedOut.get(r.chunk)![0], arg: r.outArg, token: mapToken(input, r.token, p0)!, chunk: r.chunk,
     })));
     first = compareOutput(input, pairOutput(input, o0b), input.owner0);
   }
@@ -430,7 +427,7 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
       // van de writer, ook als het stuk niet eenduidig paart (een werkweek met één periode wordt blokken). De herleestoets
       // (`sourceFormProblems`) gaat na dat herlezen geeft wat de planner zag; de toets van O1 hieronder verklaart het verschil.
       if (inLiteralWriterForm(ctx1, after)) continue;
-      if (p1.ambiguous[r.chunk] || refsOutsideText(r.token, index.entityLiteralQuotes(r.chunk)).some(id => p1.ambiguous[index.chunkOf(String(id))] === 1)) {
+      if (p1.ambiguous[r.chunk] || refsOutsideText(r.token).some(id => p1.ambiguous[index.chunkOf(String(id))] === 1)) {
         // Behalve een kale sleutel die alleen de vorm van de writer kreeg: die hoeft niet terug (fixronde 7).
         if (bareKeyInWriterForm(input, p1, r, now)) continue;
         say({ ...after, ambiguous: true }, true);
@@ -447,7 +444,7 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
         continue;
       }
       if (normRefs(input, now, p1) === normRefs(input, line0.args[r.outArg], p0)) {
-        const token = mapToken(input, r.chunk, r.token, p1);
+        const token = mapToken(input, r.token, p1);
         if (token === undefined) say(after, true); // een verwijzing van de bron heeft in O1 geen tegenhanger meer
         else edits.push({ id: o1!, arg: r.outArg, token, chunk: r.chunk, ...(PARTIAL_KINDS.has(r.kind) ? { partial: true as const } : {}) });
       } else if (PARTIAL_KINDS.has(r.kind)) {
@@ -458,11 +455,11 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
     // bewerking aantoonbaar verklaren, per veld (`explainO1`); anders weigert de merge. De toets draait altijd, ook als
     // `changedScopes` niets ziet (een veld dat JSON niet ziet: plek 4). Een stuk dat niet eenduidig paarde, gaat ook door
     // `explainO1`: een bronwaarde van zo'n stuk weigert al hierboven, en de rest moet een bewerking verklaren.
-    const editedLines = applyEdits(index, input.o1, edits);
+    const editedLines = applyEdits(input.o1, edits);
     const p1b = editedLines === input.o1 ? p1 : pairEditedOutput(input, editedLines, p0, changed);
     const ctx = p1b === p1 ? ctx1 : o1Context(input, p1b, changed, carried);
     output = { lines: editedLines, pairing: p1b };
-    const differences = compareOutput(input, p1b, input.owner1, true);
+    const differences = compareOutput(input, p1b, input.owner1);
     for (const d of differences) {
       if (ownGroupCarries(d.chunk) || (!lost.has(d.chunk) && following.some(f => f.follows(ctx, d)))) continue;
       const why = lost.has(d.chunk) ? undefined : explainO1(ctx, d);
@@ -734,14 +731,14 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
         // Een werktijd eerst op naam met begin- en einddatum (fixronde 4, plek 27): elke feestdag staat er per jaar,
         // met dezelfde naam.
         if (type === 'IFCWORKTIME') {
-          const srcKey = (t: number) => [0, 4, 5].map(k => key(index.argTokens(t)?.[k], x => index.tokenText(t, x))).join('\u0001');
+          const srcKey = (t: number) => [0, 4, 5].map(k => key(index.argTokens(t)?.[k], stepText)).join('\u0001');
           take(srcKey, line => [0, 4, 5].map(k => key(line.args[k], outDecode)).join('\u0001'));
         }
-        take(t => key(index.argTokens(t)?.[nameSlot], x => index.tokenText(t, x)), line => key(line.args[nameSlot], outDecode));
+        take(t => key(index.argTokens(t)?.[nameSlot], stepText), line => key(line.args[nameSlot], outDecode));
       }
       if (NAME_ONLY.has(type)) continue;
       if (CONTENT_PAIR.has(type)) {
-        take(t => (index.argTokens(t) ?? []).map(x => sourceText(index, t, x)).join('|'), line => line.args.map(outText).join('|'));
+        take(t => (index.argTokens(t) ?? []).map(outText).join('|'), line => line.args.map(outText).join('|'));
       }
       // Op plek: alleen eenduidig als er van dit type één bronstuk en één regel over zijn, en het type geen naam heeft die
       // het stuk aanwijst: een eenheid die niet op haar UnitType paarde, een template, en een uitzondering in een kalender
@@ -852,7 +849,7 @@ export function preserveAuxiliaryIdentities(input: LossCheckInput, lines: readon
   const remap = (id: number) => ids.get(id) ?? id;
   let changed = false;
   const kept = lines.map(line => {
-    const args = line.args.map((token, arg) => replaceRefsOutsideText(token, id => (ids.has(id) ? `#${ids.get(id)}` : undefined), line.literalQuoteArgs?.has(arg)));
+    const args = line.args.map(token => replaceRefsOutsideText(token, id => (ids.has(id) ? `#${ids.get(id)}` : undefined)));
     if (guids.has(line.id)) args[0] = guids.get(line.id)!;
     // Deze bestaande native property bewaart STEP-ids als JSON-tekst, niet als #verwijzingen.
     if (line.type === 'IFCPROPERTYSINGLEVALUE' && ID_LIST_PROPS.has(stepText(line.args[0]))) {
@@ -862,7 +859,7 @@ export function preserveAuxiliaryIdentities(input: LossCheckInput, lines: readon
     const id = remap(line.id);
     if (id === line.id && args.every((arg, k) => arg === line.args[k])) return line;
     changed = true;
-    return { id, type: line.type, args, ...(line.literalQuoteArgs ? { literalQuoteArgs: line.literalQuoteArgs } : {}) };
+    return { id, type: line.type, args };
   });
   return changed ? kept : lines;
 }
@@ -1039,7 +1036,7 @@ function releasesKeptTarget(input: LossCheckInput, d: LossDiff): boolean {
 
 /** Vergelijk elk paar veld voor veld, en meld de P-stukken zonder tegenhanger. `ownerOut`: de eigen owner history van de
  *  writer in deze uitvoer (de schrijfvelden). */
-function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | undefined, written = false): LossDiff[] {
+function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | undefined): LossDiff[] {
   const { index, cls, fixed } = input;
   const n = index.count;
   const isP = (i: number) => cls.classes[i] === 1;
@@ -1049,16 +1046,8 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
   const outDecode = stepText;
   /** Schrijfvelden (smal): alleen de eigen owner history van de writer, zijn applicatie, en het eigen werkplan en live-schema
    *  (een vast id, geen baseline). */
-  const moved = input.movedOffLiteralHistory;
-  const twinOf = (h: number, twin: number): boolean => {
-    const line = out.get(twin);
-    return line?.type === 'IFCOWNERHISTORY' && isHistoryTwin(index.argTokens(h) ?? [], line.args, ownApp);
-  };
-  const leftHistory = new Map<number, number>();
-  for (const [root, twin] of moved ?? []) leftHistory.set(index.refAt(root, 1), twin);
   const ownerLine = ownerOut === undefined ? undefined : out.get(ownerOut);
-  const firstTwin = written ? [...(input.movedOffLiteralHistory?.values() ?? [])][0] : undefined;
-  const ownApp = ownerLine ? refOf(ownerLine.args[1]) : firstTwin === undefined ? -1 : refOf(out.get(firstTwin)?.args[1]);
+  const ownApp = ownerLine ? refOf(ownerLine.args[1]) : -1;
   const saveField = (s: number, o: number, type: string, k2: number): boolean => {
     if (!SAVE_FIELDS[type]?.includes(k2)) return false;
     if (type === 'IFCOWNERHISTORY') return o === ownerOut;
@@ -1094,31 +1083,29 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
    *  zijn eigen id. */
   const allowed = (t: number): readonly number[] => (t < 0 ? [] : !isP(t) ? [sid(t), ...(pairedOut.get(t) ?? [])] : pairedOut.get(t) ?? []);
   /** Is bron-token `a` (van stuk `s`) dezelfde waarde als uitvoer-token `b`? */
-  const same = (s: number, a: string, b: string, duration: boolean, outputLiteral = false): boolean => {
+  const same = (s: number, a: string, b: string, duration: boolean): boolean => {
     a = a.trim();
     b = b.trim();
     if (a === b && !a.includes('#') && !a.includes("'")) return true;
     if (a.startsWith('#')) return b.startsWith('#') && allowed(index.chunkOf(a.slice(1))).includes(Number(b.slice(1)));
     if (a.startsWith('(')) {
       if (!b.startsWith('(') || !a.endsWith(')') || !b.endsWith(')')) return false;
-      const xs = splitStepArgs(a.slice(1, -1), index.entityLiteralQuotes(s));
-      const ys = splitStepArgs(b.slice(1, -1), outputLiteral);
-      return xs.length === ys.length && xs.every((x, i) => same(s, x, ys[i], duration, outputLiteral));
+      const xs = splitStepArgs(a.slice(1, -1));
+      const ys = splitStepArgs(b.slice(1, -1));
+      return xs.length === ys.length && xs.every((x, i) => same(s, x, ys[i], duration));
     }
     if (a.startsWith("'")) {
       if (!b.startsWith("'")) return false;
-      // Een reeks die de lezer letterlijk laat staan (`\X2\00E\X0\`), leest een strikte lezer anders: dan alleen
-      // byte-gelijk (fixronde 4, plek 19). De oude letterlijke codering (§4.9) leest `tokenText` zelf.
-      if (!index.literalText(s) && !stepTextIsValid(unquoteStepToken(a, index.entityLiteralQuotes(s)))) return a === b;
-      const x = index.tokenText(s, a);
-      const y = stepText(b, false, outputLiteral);
+      if (!stepTextIsValid(stepBody(a))) return a === b;
+      const x = stepText(a);
+      const y = stepText(b);
       return x === y || (duration && sameDuration(x, y));
     }
     const ta = /^([A-Za-z0-9_]+)\s*\(([\s\S]*)\)$/.exec(a);
     const tb = /^([A-Za-z0-9_]+)\s*\(([\s\S]*)\)$/.exec(b);
     if (ta || tb) {
       return !!ta && !!tb && ta[1].toUpperCase() === tb[1].toUpperCase()
-        && same(s, ta[2], tb[2], duration || ta[1].toUpperCase() === 'IFCDURATION', outputLiteral);
+        && same(s, ta[2], tb[2], duration || ta[1].toUpperCase() === 'IFCDURATION');
     }
     return sameNumber(a, b);
   };
@@ -1126,7 +1113,7 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
   /** Een lijst STEP-ids in een tekst (`ID_LIST_PROPS`): de ids zijn verwijzingen. De merge geeft elk eigen stuk een nieuw
    *  id; elk id van de bron moet in de uitvoer als zijn tegenhanger staan, in dezelfde volgorde (#886). */
   const sameIdList = (s: number, a: string, b: string): boolean => {
-    const xs = textIdList(a, q => index.tokenText(s, q));
+    const xs = textIdList(a, q => stepText(q));
     const ys = textIdList(b, outDecode);
     if (!xs || !ys) return same(s, a, b, false);
     return xs.length === ys.length && xs.every((x, i) => allowed(index.chunkOf(String(x))).includes(ys[i]));
@@ -1136,7 +1123,7 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
    *  dezelfde volgorde. Alleen een pset met eigen herkomst mag er properties bij krijgen (nieuwe gegevens uit het domein),
    *  en alleen met een naam die de bron in die pset niet had (anders is het een andere waarde, geen toevoeging). */
   const sameMembers = (s: number, a: string, b: string): boolean => {
-    const xs = a.startsWith('(') ? splitStepArgs(a.slice(1, -1), index.entityLiteralQuotes(s)) : [];
+    const xs = a.startsWith('(') ? splitStepArgs(a.slice(1, -1)) : [];
     const ys = b.startsWith('(') ? splitStepArgs(b.slice(1, -1)) : [];
     const hit = new Set<number>();
     let j = 0;
@@ -1157,8 +1144,8 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
     });
   };
 
-  const sameOldLagValue = (s: number, a: string, b: string): boolean => {
-    const source = index.tokenText(s, a);
+  const sameOldLagValue = (a: string, b: string): boolean => {
+    const source = stepText(a);
     const written = durationInner(b);
     return durationForm(source, 'lag-oud') !== undefined && written !== b
       && signedLagDays(source) !== undefined && signedLagDays(source) === signedLagDays(outDecode(written));
@@ -1166,7 +1153,7 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
   const lagAlignment = (s: number, a: readonly string[], b: readonly string[]): number[] | undefined => {
     const byName = alignment('IFCLAGTIME', a, b.length);
     if (!byName || byName.every((k2, k) => k2 === k)) return byName;
-    const exact = sameOldLagValue(s, a[byName.indexOf(LAG_TIME_SLOT.lagValue)], b[LAG_TIME_SLOT.lagValue])
+    const exact = sameOldLagValue(a[byName.indexOf(LAG_TIME_SLOT.lagValue)], b[LAG_TIME_SLOT.lagValue])
       && same(s, a[byName.indexOf(LAG_TIME_SLOT.durationType)], b[LAG_TIME_SLOT.durationType], false);
     return exact ? byName : a.map((_, k) => k);
   };
@@ -1179,7 +1166,7 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
     && index.name(s) === PROP.TaskTypes.TaskTypes && psetNameOf(index, s) === PSET.TaskTypes;
   const sameTaskTypes = (s: number, a: string, b: string): boolean => {
     if (same(s, a, b, false)) return true;
-    const before = taskTypesWithOpenedColors(input, a, q => index.tokenText(s, q)), after = jsonText(b, outDecode);
+    const before = taskTypesWithOpenedColors(input, a, q => stepText(q)), after = jsonText(b, outDecode);
     return before !== undefined && after !== undefined && asciiJson(JSON.stringify(before)) === after;
   };
 
@@ -1187,7 +1174,6 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
     const line = out.get(o);
     const type = index.type(s);
     if (!line) continue;
-    if (leftHistory.has(s) && (written ? o === leftHistory.get(s) && twinOf(s, o) : o === ownerOut)) continue;
     if (line.type !== type) { push({ chunk: s, arg: -1, source: type, out: line.type, whole: 'type' }); continue; }
     const a = index.argTokens(s) ?? [];
     const b = line.args;
@@ -1209,8 +1195,8 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
       const ok = type === 'IFCPROPERTYSET' && k2 === 4 ? sameMembers(s, at, bt)
         : isIdListSlot(index, s, type, k2) ? sameIdList(s, at, bt)
         : isTaskTypesSlot(s, type, k2) ? sameTaskTypes(s, at, bt)
-        : isMovedLagSlot(type, k, k2) && k2 === LAG_TIME_SLOT.lagValue ? sameOldLagValue(s, at, bt)
-        : same(s, at, bt, DURATION_SLOTS[type]?.includes(k2) === true, line.literalQuoteArgs?.has(k2));
+        : isMovedLagSlot(type, k, k2) && k2 === LAG_TIME_SLOT.lagValue ? sameOldLagValue(at, bt)
+        : same(s, at, bt, DURATION_SLOTS[type]?.includes(k2) === true);
       if (!ok) push({ chunk: s, arg: k, source: at, out: bt, outArg: k2 });
     }
     // Een slot dat alleen de nieuwe lay-out heeft, moet leeg zijn (of (b) zet er `$` terug).
@@ -1271,23 +1257,17 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
     const first = (index.argTokens(u) ?? []).map(t => t.trim()).find(t => !isEmpty(t) && !t.startsWith('#') && !t.startsWith('(#')) ?? '';
     diffs.push({ chunk: u, arg: -1, source: first, out: '', whole: 'ontbreekt' });
   }
-  const emitted = input.carriedChain?.all;
-  const keptInOutput = (h: number) => emitted?.has(h) === true || (h >= 0 && cls.classes[h] !== 1);
-  const left = diffs.filter(d => !(moved && d.whole === undefined && d.outArg === 1 && moved.has(d.chunk)
-    && keptInOutput(index.refAt(d.chunk, 1)) && d.source.trim() === `#${index.id(index.refAt(d.chunk, 1))}`
-    && (written ? d.out.trim() === `#${moved.get(d.chunk)}` && twinOf(index.refAt(d.chunk, 1), moved.get(d.chunk)!)
-      : ownerOut !== undefined && d.out.trim() === `#${ownerOut}`)));
   const repl = input.appReplacement;
   if (repl) {
     const retainedId = `#${index.id(repl.retained)}`;
     const duplicateId = `#${index.id(repl.duplicate)}`;
-    return left.filter(d => {
+    return diffs.filter(d => {
       if (d.whole === 'ontbreekt' && (d.chunk === repl.duplicate || d.chunk === repl.org)) return false;
       return !(d.whole === undefined && d.outArg === 1 && index.type(d.chunk) === 'IFCOWNERHISTORY'
         && d.source.trim() === duplicateId && d.out.trim() === retainedId);
     });
   }
-  return left;
+  return diffs;
 }
 
 // ── (b): het slotdeel van `sourceSlots` (fixronde 3 van #867, besluit 2) ──
@@ -1360,7 +1340,6 @@ function planRestores(input: LossCheckInput, p0: Pairing, diffs: readonly LossDi
   if (diffs.length === 0) return [];
   const { index } = input;
   const restores: SlotRestore[] = [];
-  const text = (s: number) => (tok: string) => index.tokenText(s, tok);
   /** Uitvoer-id → het aantal bronstukken waarvan die regel de tegenhanger of de kopie is. */
   const holders = new Map<number, number>();
   for (const [, o] of p0.pairs) holders.set(o, (holders.get(o) ?? 0) + 1);
@@ -1375,8 +1354,6 @@ function planRestores(input: LossCheckInput, p0: Pairing, diffs: readonly LossDi
     if (d.whole || d.slotless === 'bron' || d.outArg === undefined || !line || d.ambiguous
       || (input.cls.classes[d.chunk] !== 1 && !copy) || structural(line.type, d.outArg, line)) continue;
     const token = d.slotless === 'uitvoer' ? '$' : d.source;
-    // Oude letterlijke codering (§4.9): alleen tekst die in beide coderingen hetzelfde leest (ASCII zonder `\`).
-    if (index.literalText(d.chunk) && token.includes("'") && !/^[\x20-\x5b\x5d-\x7e]*$/.test(token)) continue;
     const props = COMPOSITE_PROPS[psetNameOf(index, d.chunk)];
     const composite = COMPOSITE_SLOTS[line.type]?.includes(d.outArg) === true
       || (line.type === 'IFCPROPERTYSINGLEVALUE' && d.outArg === 2 && !!props && (props.includes('*') || props.includes(index.name(d.chunk) ?? '')));
@@ -1386,13 +1363,13 @@ function planRestores(input: LossCheckInput, p0: Pairing, diffs: readonly LossDi
     // tegenhanger; (b) zet de bronwaarde terug zolang de planner het veld niet wijzigde, en bij een bewerking van het veld
     // vervalt ze (fixronde 5, plek 6).
     const idList = isIdListSlot(index, d.chunk, line.type, d.outArg);
-    const kind = idList ? 'tekst' : slotKind(line.type, d.outArg, token, line.args[d.outArg], text(d.chunk), composite);
-    const sourceRefs = new Set(refsOutsideText(token, index.entityLiteralQuotes(d.chunk)).map(id => index.chunkOf(String(id))));
-    const writerRefsKept = refsOutsideText(line.args[d.outArg], line.literalQuoteArgs?.has(d.outArg)).every(r => {
+    const kind = idList ? 'tekst' : slotKind(line.type, d.outArg, token, line.args[d.outArg], stepText, composite);
+    const sourceRefs = new Set(refsOutsideText(token).map(id => index.chunkOf(String(id))));
+    const writerRefsKept = refsOutsideText(line.args[d.outArg]).every(r => {
       const c = sourceChunkOf(input, r, p0);
       return c !== undefined && sourceRefs.has(c);
     });
-    if (!writerRefsKept || mapToken(input, d.chunk, token, p0) === undefined) continue;
+    if (!writerRefsKept || mapToken(input, token, p0) === undefined) continue;
     restores.push({ chunk: d.chunk, arg: d.arg, outArg: d.outArg, token, kind });
   }
   return restores;
@@ -1408,7 +1385,7 @@ function sourceChunkOf(input: LossCheckInput, r: number, p: Pairing): number | u
 
 /** Het brontoken met elke verwijzing naar een P-stuk vervangen door zijn tegenhanger in `p` (een stuk dat niet P is, houdt
  *  zijn id). `undefined` als een P-stuk geen tegenhanger heeft, of geen eenduidige (BLOKKEERT 5). */
-function mapToken(input: LossCheckInput, chunk: number, token: string, p: Pairing): string | undefined {
+function mapToken(input: LossCheckInput, token: string, p: Pairing): string | undefined {
   let ok = true;
   const out = replaceRefsOutsideText(token, id => {
     const c = input.index.chunkOf(String(id));
@@ -1417,7 +1394,7 @@ function mapToken(input: LossCheckInput, chunk: number, token: string, p: Pairin
     const o = p.pairedOut.get(c)?.[0];
     if (o === undefined || p.ambiguous[c]) { ok = false; return `#${id}`; }
     return `#${o}`;
-  }, input.index.entityLiteralQuotes(chunk));
+  });
   return ok ? out.trim() : undefined;
 }
 
@@ -1431,7 +1408,7 @@ function normRefs(input: LossCheckInput, token: string, p: Pairing): string {
 }
 
 /** Regels met de wijzigingen van (b) erin (kopieën; `lines` blijft zoals het was). */
-function applyEdits(index: StepIndex, lines: readonly OutLine[], edits: readonly SlotEdit[]): readonly OutLine[] {
+function applyEdits(lines: readonly OutLine[], edits: readonly SlotEdit[]): readonly OutLine[] {
   if (edits.length === 0) return lines;
   const byId = new Map<number, SlotEdit[]>();
   for (const e of edits) {
@@ -1442,30 +1419,25 @@ function applyEdits(index: StepIndex, lines: readonly OutLine[], edits: readonly
     const mine = byId.get(line.id);
     if (!mine) return line;
     const args = [...line.args];
-    const literalQuoteArgs = new Set(line.literalQuoteArgs);
-    for (const e of mine) {
-      args[e.arg] = e.token;
-      if (index.entityLiteralQuotes(e.chunk)) literalQuoteArgs.add(e.arg);
-      else literalQuoteArgs.delete(e.arg);
-    }
-    return { id: line.id, type: line.type, args, ...(literalQuoteArgs.size ? { literalQuoteArgs } : {}) };
+    for (const e of mine) args[e.arg] = e.token;
+    return { id: line.id, type: line.type, args };
   });
 }
 
 /** De `#id`'s in een token, buiten tekst. */
-export function refsOutsideText(token: string, literalQuotes = false): number[] {
+export function refsOutsideText(token: string): number[] {
   const out: number[] = [];
-  replaceRefsOutsideText(token, id => { out.push(id); return `#${id}`; }, literalQuotes);
+  replaceRefsOutsideText(token, id => { out.push(id); return `#${id}`; });
   return out;
 }
 /** Vervang elke `#id` buiten tekst (`'…'`, met `''` als aanhalingsteken erin). `f` krijgt het id en geeft de vervanging. */
-export function replaceRefsOutsideText(token: string, f: (id: number) => string | undefined, literalQuotes = false): string {
+export function replaceRefsOutsideText(token: string, f: (id: number) => string | undefined): string {
   let res = '';
   let i = 0;
   while (i < token.length) {
     const c = token[i];
     if (c === "'") {
-      const close = stepStringEnd(token, i, literalQuotes);
+      const close = stepStringEnd(token, i);
       const end = close < 0 ? token.length : close + 1;
       res += token.slice(i, end);
       i = end;
@@ -2109,7 +2081,7 @@ function explainOwnMapGrowth(ctx: O1Context, d: LossDiff, way: string): string |
   const line = ids?.length === 1 ? p.out.get(ids[0]) : undefined;
   if (parents.size !== 1 || index.name([...parents][0]) !== (baseline ? PSET.Baselines : PSET.TaskTypes)
     || !line || line.type !== 'IFCPROPERTYSINGLEVALUE' || line.args.length !== 4 || unquoteStepToken(line.args[0]) !== name) return undefined;
-  const before = mapJson(d.source, q => index.tokenText(d.chunk, q));
+  const before = mapJson(d.source, q => stepText(q));
   const after = mapJson(d.out, stepText);
   const expected = new Map<string, string>(), taskGuids = writtenTaskGuids(ctx);
   if (!taskGuids) return undefined;
@@ -2138,7 +2110,7 @@ function explainOwnMapGrowth(ctx: O1Context, d: LossDiff, way: string): string |
   const definitions = savedCustomTaskTypes(input.domain.tasks, input.domain.customTaskTypes ?? []);
   // Een brondefinitie zonder kleur telt met de kleur van het openen, alleen als dat verliesloos is (#856, zie
   // `taskTypesWithOpenedColors`); anders de bron zoals ze is.
-  const colored = taskTypesWithOpenedColors(input, d.source, q => index.tokenText(d.chunk, q));
+  const colored = taskTypesWithOpenedColors(input, d.source, q => stepText(q));
   const beforeDefinitions = jsonObject(colored) && Array.isArray(colored.definitions) ? colored.definitions : before.definitions;
   const grows = definitions.length > beforeDefinitions.length;
   if (grows ? !ctx.plannerChanged.has('customTaskTypes') || !ownDefinitionsGrow(beforeDefinitions, definitions, after.definitions)
@@ -2294,7 +2266,7 @@ function literalBaselineForm(ctx: O1Context, d: LossDiff, type: string, arg: num
   if (!literal?.size || d.whole || type !== 'IFCPROPERTYSINGLEVALUE' || arg !== 2 || input.index.name(d.chunk) !== PROP.Baselines.Baselines
     || psetNameOf(input.index, d.chunk) !== PSET.Baselines) return undefined;
   if (!ctx.carried(d.chunk, arg) || ctx.plannerChanged.has('baselines')) return undefined;
-  const src = mapJson(d.source, q => input.index.tokenText(d.chunk, q));
+  const src = mapJson(d.source, q => stepText(q));
   const out = mapJson(d.out, stepText);
   type Obj = Record<string, unknown>;
   /** Gelijk, op `free` na: daar mag een datum een andere vorm krijgen. `tasks` vergelijkt de aanroeper. */
@@ -2386,7 +2358,7 @@ export function sameMeaning(index: StepIndex, r: SlotRestore, o0Token: string | 
   if (r.kind === 'duur') {
     const slot = index.type(r.chunk) === 'IFCTASKTIME' ? TASK_TIME_DURATION_SLOTS.get(r.arg) : undefined;
     if (!slot || !minutesPerDay || !Number.isFinite(minutesPerDay) || minutesPerDay <= 0) return false;
-    const src = index.tokenText(r.chunk, r.token);
+    const src = stepText(r.token);
     const out = stepText(o0Token);
     if (!durationForm(src, slot) || !durationForm(out, slot)) return false;
     // Dezelfde parser en kalendermaat als de lezer. Geen tolerantie en geen afronding; de vormenlijst bepaalt of
@@ -2406,7 +2378,7 @@ export function sameMeaning(index: StepIndex, r: SlotRestore, o0Token: string | 
     if (Number.isFinite(ms)) return ms;
     return oldClock && OLD_FRACTIONAL_CLOCK.test(text) ? scalarHourFromClock(text) * 3_600_000 : undefined;
   };
-  const a = meaning(index.tokenText(r.chunk, src)), b = meaning(stepText(out));
+  const a = meaning(stepText(src)), b = meaning(stepText(out));
   return a !== undefined && a === b;
 }
 
@@ -2648,7 +2620,7 @@ function explainField(ctx: O1Context, d: LossDiff, type: string, arg: number): s
   // met de naam van die code).
   if (type === 'IFCPROPERTYSINGLEVALUE' && arg === 2 && psetNameOf(index, s) === PSET.StructureMeta
     && (changed.keys.has('activityCodeTypes') || changed.keys.has('customFieldDefs'))) return 'velden en codes';
-  if (type === 'IFCPROPERTYENUMERATION' && arg === 1 && changedCodeNames(input).has(index.tokenText(s, index.argTokens(s)?.[0]))) {
+  if (type === 'IFCPROPERTYENUMERATION' && arg === 1 && changedCodeNames(input).has(stepText(index.argTokens(s)?.[0]))) {
     return 'de waarden van een code';
   }
   const live = input.fixed.has(Number(index.id(s))) && !isBaselineHead(index, s);
@@ -2800,7 +2772,7 @@ const TASK_TIME_DURATION_SLOTS: ReadonlyMap<number, DurationSlot> = new Map([
 export function durationTexts(index: StepIndex, i: number): DurationText[] {
   const type = index.type(i);
   const tokens = (index.argTokens(i) ?? []).map(t => t.trim());
-  const text = (token: string) => (token.startsWith("'") ? index.tokenText(i, token) : token);
+  const text = (token: string) => (token.startsWith("'") ? stepText(token) : token);
   const out: DurationText[] = [];
   if (type === 'IFCTASKTIME') {
     for (const [k, slot] of TASK_TIME_DURATION_SLOTS) {
@@ -2884,7 +2856,7 @@ export function dateTimeTexts(index: StepIndex, i: number): { readonly text: str
   const out: { text: string; kind: DateTimeKind; oldClock: boolean }[] = [];
   (index.argTokens(i) ?? []).forEach((token, k) => {
     const t = token.trim();
-    if (at.slots.includes(k) && t.startsWith("'")) out.push({ text: index.tokenText(i, t), kind: at.kind, oldClock });
+    if (at.slots.includes(k) && t.startsWith("'")) out.push({ text: stepText(t), kind: at.kind, oldClock });
   });
   return out;
 }
@@ -2926,10 +2898,6 @@ function onlyPeriodOfOnlyPattern(index: StepIndex, tp: number): boolean {
 }
 
 /** De gedecodeerde vorm van een token voor het paren op inhoud. */
-function sourceText(index: StepIndex, s: number, token: string): string {
-  const t = token.trim();
-  return t.startsWith("'") ? `S${index.tokenText(s, t)}` : t;
-}
 function outText(token: string): string {
   const t = token.trim();
   return t.startsWith("'") ? `S${stepText(t)}` : t;

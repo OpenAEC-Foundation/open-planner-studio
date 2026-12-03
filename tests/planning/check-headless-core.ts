@@ -29,7 +29,7 @@ import { readIFCWithXerReconstruction } from '@/services/formatRegistry';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { taskDepths } from '@/utils/wbs';
 import type { Task } from '@/types/task';
-import { foreignWorkMethodSource, oldOwnSource, OLD_TASK_NAME } from '../mcp/headlessCorpus';
+import { foreignWorkMethodSource, oldOwnSource, OLD_TASK_READ } from '../mcp/headlessCorpus';
 import { answerDigest, corpusCases, FORMS } from '../../headless/server/smoke-corpus.mjs';
 import { checkVoltooid } from './checkKit';
 
@@ -406,8 +406,8 @@ async function main(): Promise<void> {
     eqText('19 een oude eigen bron met een lege owner history en alleen gedragen slots schrijft zoals main',
       await refusalOf(() => old.toIfc()), 'geschreven');
     const reopened = await openIfc(old.toIfc());
-    ok('19 de oude eigen bron heropent met alle taken en de oude taaknaam', reopened.schedule().counts.tasks === 47
-      && reopened.schedule().tasks.some(t => t.name === OLD_TASK_NAME), JSON.stringify(reopened.schedule().counts));
+    ok('19 de oude eigen bron heropent met alle taken en de oude taaknaam als gewone STEP', reopened.schedule().counts.tasks === 47
+      && reopened.schedule().tasks.some(t => t.name === OLD_TASK_READ), JSON.stringify(reopened.schedule().counts));
   }
 
   {

@@ -17,7 +17,6 @@ export interface OwnLine {
   readonly id: number;
   type: string;
   args: string[];
-  literalQuoteArgs?: Set<number>;
   text: string;
   drop: boolean;
 }
@@ -30,14 +29,7 @@ export function parseLine(text: string): OwnLine {
   return { id: Number(m[1]), type: m[2], args: splitStepArgs(m[3]), text, drop: false };
 }
 
-export function setArgs(line: OwnLine, args: string[], literalQuotes = false): void {
-  if (literalQuotes || line.literalQuoteArgs) {
-    for (const [i, arg] of args.entries()) {
-      if (arg === line.args[i]) continue;
-      if (literalQuotes) (line.literalQuoteArgs ??= new Set()).add(i);
-      else line.literalQuoteArgs?.delete(i);
-    }
-  }
+export function setArgs(line: OwnLine, args: string[]): void {
   line.args = args;
   line.text = `#${line.id}=${line.type}(${args.join(',')});`;
 }
@@ -45,11 +37,6 @@ export function setArgs(line: OwnLine, args: string[], literalQuotes = false): v
 export function refOf(token: string | undefined): number {
   const m = /^#(\d+)$/.exec((token ?? '').trim());
   return m ? Number(m[1]) : -1;
-}
-
-export function isHistoryTwin(source: readonly string[], candidate: readonly string[], ownApp: number): boolean {
-  return candidate.length === source.length && refOf(candidate[1]) === ownApp
-    && candidate.every((arg, k) => k === 1 || arg.trim() === source[k].trim());
 }
 
 export function refList(token: string | undefined): number[] {

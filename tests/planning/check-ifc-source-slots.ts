@@ -11,7 +11,6 @@ import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
 import { foreignOriginAmong, isSourceSlots, scanSourceSlots, type SourcePieceSlots, type SourceSlots } from '@/services/ifc/foreign/sourceSlots';
 import { scanStep, type StepIndex } from '@/services/ifc/foreign/stepScanner';
 import { slotTableOf } from '@/services/ifc/ifcSlotTables';
-import { escapedStepForm } from '@/services/ifc/foreign/textForm';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { outputFromResult, resultFits, runIfcSaveJob } from '@/services/ifc/saveWorker/ifcSaveProtocol';
@@ -63,9 +62,8 @@ function expectedSlots(index: StepIndex): Map<number, SourcePieceSlots> {
   const foreignOrigin = new Set(cls.foreignOrigin);
   const out = new Map<number, SourcePieceSlots>();
   const read = (chunk: number): SourcePieceSlots | undefined => {
-    const tokens = index.argTokens(chunk);
-    if (!tokens || index.ownedByLiteralHistory(chunk)) return undefined;
-    const args = index.literalText(chunk) ? tokens.map(escapedStepForm) : tokens;
+    const args = index.argTokens(chunk);
+    if (!args) return undefined;
     const table = slotTableOf(index.type(chunk), args);
     if (!table || args.length !== table.slots.length) return undefined;
     if (table.slots.some((slot, k) => table.positions(args)[slot.key] !== k)) return undefined;
@@ -141,7 +139,7 @@ await check('elk corpusbestand met een vreemd deel: precies de D- en R-stukken v
   assert(withSlots >= 10, `${withSlots} bestanden met sourceSlots`);
 });
 
-await check('een oude lay-out en een stuk aan een OPS-0.1-history: die tokens bewaart de bron niet; een ander letterlijk stuk bewaart ze ontsnapt', async () => {
+await check('een oude lay-out bewaart geen tokens; een stuk aan een OPS-0.1-history en een stuk zonder history bewaren ze ongewijzigd', async () => {
   const old = BONSAI.replace("#100=IFCTASK('2lNOVVAc3x$DPP3aHgo958',#99,'Ruwbouw',$,$,'1',$,$,$,.F.,$,$,.NOTDEFINED.);",
     "#100=IFCTASK('2lNOVVAc3x$DPP3aHgo958',#99,'Ruwbouw',$,$,'1',$,$,.F.,$,$,.NOTDEFINED.);");
   assert.notEqual(old, BONSAI);
@@ -152,18 +150,18 @@ await check('een oude lay-out en een stuk aan een OPS-0.1-history: die tokens be
   const literal = scanForeignStep(bytesOf(text('tests/fixtures/ifc-foreign/oud-eigen-0.1-plus-model.ifc')));
   const withTable = Array.from({ length: literal.count }, (_, c) => c).filter(c => literal.isEntity(c)
     && slotTableOf(literal.type(c), literal.argTokens(c) ?? []) !== undefined);
-  const literalChunks = withTable.filter(c => literal.ownedByLiteralHistory(c));
-  assert(literalChunks.length > 0, 'het oude eigen bestand heeft stukken aan een OPS-0.1-history');
-  assert.equal(scanSourceSlots(literal, literalChunks).size, 0, 'geen tokens uit een stuk aan een OPS-0.1-history');
+  const legacySlots = scanSourceSlots(literal, withTable);
+  assert(legacySlots.size > 0, 'stukken aan een OPS-0.1-history bewaren hun tokens');
+  for (const [id, piece] of legacySlots) {
+    assert.deepEqual([...piece.slots.values()], literal.argTokens(literal.chunkOf(String(id))), `#${id} byte-gelijk, zonder omzetting`);
+  }
   assert(VILLA_ZONDER.includes("#42=IFCTASK('I5nDRRZHxbD9DTFVHdijYD',$,") && VILLA_ZONDER.includes('#9001=IFCAPPLICATION'), 'de Villa-bron is aangepast');
   const villa = scanForeignStep(bytesOf(VILLA_ZONDER));
   const ownerless = villa.chunkOf('42');
-  assert(villa.literalText(ownerless) && !villa.ownedByLiteralHistory(ownerless), '#42 zonder history decodeert letterlijk en hangt niet aan een 0.1-history');
   const piece = scanSourceSlots(villa, [ownerless]).get(42);
   assert(piece, '#42 bewaart zijn tokens');
   const tokens = villa.argTokens(ownerless)!;
-  assert.deepEqual([...piece.slots.values()], tokens.map(escapedStepForm), 'in de ontsnapte vorm van de uitvoer');
-  assert([...piece.slots.values()].some((t, k) => t !== tokens[k]), 'een token met een letterlijk teken verandert van vorm');
+  assert.deepEqual([...piece.slots.values()], tokens, 'byte-gelijk, zonder omzetting');
 });
 
 await check('zonder vreemd deel geen sourceSlots; met alleen eigen stukken een lege kaart; met de flag uit geen bron', async () => {

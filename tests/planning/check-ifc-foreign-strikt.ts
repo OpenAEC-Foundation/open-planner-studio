@@ -344,12 +344,6 @@ for (const dur of ['P2\\X2\\0044\\X0\\T12H', 'P2\\X\\44T12H', 'P2\\X4\\00000044\
     await proof('BLOKKEERT 1, plek 7', `${dur} zonder bewerking: schrijft, elk argument van de taaktijd byte-gelijk`, t55(dur), 'schrijft', undefined, sameTaskTime(t55(dur))));
 }
 await proof('BLOKKEERT 1', 'P0Y0M\\X\\33D (P0Y0M3D in STEP-codering), de taak hernoemd: schrijft', t55('P0Y0M\\X\\33D'), 'schrijft', rename55);
-// De oude letterlijke codering (een eigen bestand van versie 0.1): de lezer decodeert dan niet en leest de tekst zoals hij
-// er staat. Die tekst is geen duur van ISO 8601: ook dan weigert de merge (knownbug 1030).
-const literal = showcase.replace("#5=IFCAPPLICATION(#4,'0.2','Open Planner Studio','OPS');", "#5=IFCAPPLICATION(#4,'0.1','Open Planner Studio','OPS');");
-ok('BLOKKEERT 1: de showcase heeft de eigen applicatie in versie 0.2', literal !== showcase);
-await proof('BLOKKEERT 1', 'letterlijke codering: P2\\X2\\0044\\X0\\T12H, de taak hernoemd', t55('P2\\X2\\0044\\X0\\T12H', literal), 'duur-deels-gelezen', rename55);
-await proof('BLOKKEERT 1', 'letterlijke codering: P0Y0M3D, de taak hernoemd: schrijft', t55('P0Y0M3D', literal), 'schrijft', rename55);
 
 // ── Fixronde 5, BLOKKEERT 2: een duur met een decimale komma (knownbug 1029, besluit van Trias) ──
 // De lezer leest `P1,5D` als 5 dagen en `PT4,5H` als 300 minuten. Weigeren als deels gelezen, tot de fix in main staat.
