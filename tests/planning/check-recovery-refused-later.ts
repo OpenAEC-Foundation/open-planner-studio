@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import {
   clearRecovery, fullRecoverySave, holdRecoveryForLater, loadRecovery, saveRecovery,
-  recoveryStorageUnavailable, RecoveryHoldError, RecoveryStorageUnavailableError,
+  recoveryPauseReason, recoveryStorageUnavailable, RecoveryHoldError, RecoveryStorageUnavailableError,
 } from '@/services/recovery/recoveryStore';
 import { notifyRecoveryError } from '@/state/recoveryManifestNotice';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
@@ -109,14 +109,15 @@ async function main(): Promise<void> {
     const holdFailure = await caught(() => holdRecoveryForLater());
     eq('L7 holdRecoveryForLater bewaart de leesfout en pauzeert volgende schrijfrondes',
       holdFailure instanceof RecoveryHoldError && isPlainSecurityError(holdFailure.failure), true);
-    eq('L7b de handmatige opslagmelding handelt deze fout af',
-      [notifyRecoveryError(holdFailure, () => { notified++; }), notified], [true, 1]);
+    eq('L7b de vaste herstelstatus neemt de melding over',
+      [notifyRecoveryError(holdFailure, () => { notified++; }), notified, recoveryPauseReason()], [true, 0, 'hold']);
     eq('L8 nog steeds geen sessievlag', recoveryStorageUnavailable(), false);
     eq('L9 geen consoleregel over uitgezet crashherstel', infoLines.length, 0);
 
     failTransaction = null;
     eq('L10 een volgende gezonde schrijfronde blijft geblokkeerd', await caught(() => saveRecovery(fullRecoverySave('A', [doc]))) === holdFailure, true);
     eq('L11 geslaagd uitstellen heft de blokkade op', await caught(() => holdRecoveryForLater()), null);
+    eq('L11b na geslaagd uitstellen verdwijnt de vaste herstelstatus', recoveryPauseReason(), null);
     eq('L12 na geslaagd uitstellen slaagt de volgende schrijfronde', await caught(() => saveRecovery(fullRecoverySave('A', [doc]))), null);
 
   }
