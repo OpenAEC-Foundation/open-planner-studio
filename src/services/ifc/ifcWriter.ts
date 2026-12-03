@@ -2,7 +2,7 @@ import { minuteModelWriteView } from './minuteModelWrite';
 import { MINUTE_MODEL_TIME_MODEL } from '@/state/migrations/minuteModel';
 import { calendarExceptionKey } from './calendarExceptionKey';
 import { IfcCalendarTimePrecisionError } from './ifcErrors';
-import { ifcCalendarBandLayout, parseIfcClock } from './ifcClock';
+import { invalidBoundedIfcClock, matchesIfcCalendarBaseBandLayout, parseIfcClock } from './ifcClock';
 import { Task } from '@/types/task';
 import { Sequence } from '@/types/sequence';
 import { Resource } from '@/types/resource';
@@ -174,6 +174,7 @@ export interface WriterMergeIds {
   readonly sourceDayLagIds?: ReadonlySet<string>;
   readonly sourceBandCalendarIds?: ReadonlySet<string>;
   readonly sourceBaselineHeadGuids?: ReadonlyMap<string, string>;
+  readonly rawOrphanTaskGuids?: Readonly<Record<string, unknown>>;
   readonly unusedAssignmentKeys?: ReadonlyMap<string, readonly UnusedAssignmentKey[]>;
   readonly foreignAssignmentKeyNames?: ReadonlyMap<string, readonly string[]>;
 }
@@ -485,7 +486,8 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
   writeLibraryPool(ctx, ownerHistId, libraryPool);
 
   emitPerTaskPsets(ctx, tasks, ownerHistId, taskRecords);
-  writeBaselineMeta(ctx, workSchedId, baselines, activeBaselineId, comparedBaselineIds, ownerHistId);
+  writeBaselineMeta(ctx, workSchedId, baselines, activeBaselineId, comparedBaselineIds, ownerHistId,
+    tasks);
   writeSchedulingOptionsMeta(ctx, workSchedId, legacyOptionsBlobFor(project), ownerHistId);
   writeSchedulingProfileMeta(ctx, workSchedId, project.schedulingProfile, ownerHistId);
   writeImportProvenanceMeta(ctx, workSchedId, importPristine === true, recordedSourceFormat, ownerHistId);
@@ -783,16 +785,23 @@ function writeBaselineMeta(
   activeBaselineId: string | null,
   comparedBaselineIds: readonly (string | null)[] | undefined,
   ownerHistId: number,
+  tasks: readonly Task[],
 ): void {
   if (baselines.length === 0) return;
   const json = JSON.stringify(baselines);
   const props: number[] = [];
   props.push(addLine(ctx, '_ps_baselines_json',
     `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.Baselines.Baselines)},$,IFCTEXT(${ifcStr(asciiJson(json))}),$)`));
-  const baselineTaskGuids: Record<string, string> = {};
+  const raw = ctx.merge?.rawOrphanTaskGuids;
+  const liveTaskIds = raw && new Set(tasks.map(task => task.id));
+  const baselineTaskGuids: Record<string, unknown> = Object.create(null);
   for (const b of baselines) {
     for (const bt of b.tasks ?? []) {
-      if (bt.taskId) baselineTaskGuids[bt.taskId] = objectGuid(ctx, 'task', bt.taskId);
+      const id = bt.taskId;
+      if (!id) continue;
+      const rawOrphan = raw && Object.prototype.hasOwnProperty.call(raw, id) ? raw[id] : undefined;
+      baselineTaskGuids[id] = rawOrphan !== undefined && !liveTaskIds?.has(id) && !ctx.preservedGuids.has(ifcObjectSeed('task', id))
+        ? rawOrphan : objectGuid(ctx, 'task', id);
     }
   }
   if (Object.keys(baselineTaskGuids).length > 0) {
@@ -957,7 +966,12 @@ function calendarPeriodClocks(cal: WorkCalendar, band: { start: number; end: num
     return calendarClock(band[side], side === 'end');
   };
   const writtenStart = clock('start');
-  return [writtenStart, clock('end')];
+  const writtenEnd = clock('end');
+  if (cal.boundedWorkingTimes?.length) {
+    if (!parseIfcClock(writtenStart, true)) throw new IfcCalendarTimePrecisionError(band.start);
+    if (!parseIfcClock(writtenEnd, true)) throw new IfcCalendarTimePrecisionError(band.end);
+  }
+  return [writtenStart, writtenEnd];
 }
 
 function writeCalendar(
@@ -967,9 +981,11 @@ function writeCalendar(
   key: string = '_calendar',
   includeEffectiveScalarBands = false,
 ): WriteCalendarResult {
+  const invalidBoundedClock = invalidBoundedIfcClock(cal);
+  if (invalidBoundedClock) throw new IfcCalendarTimePrecisionError(invalidBoundedClock.start);
   const originalLayout = cal.ifcTimePeriods?.[0]?.layout;
-  if (originalLayout !== undefined && originalLayout !== ifcCalendarBandLayout(cal)) {
-    const protectedSource = cal.ifcTimePeriods?.find(p => [p.startText, p.endText].some((text, side) => {
+  if (originalLayout !== undefined && !matchesIfcCalendarBaseBandLayout(cal)) {
+    const protectedSource = cal.ifcTimePeriods?.find(p => !p.binding.startsWith('bounded:') && [p.startText, p.endText].some((text, side) => {
       if (!text) return false;
       const clock = parseIfcClock(text);
       if (!clock || /(?:Z|[+-]\d{2}:\d{2})$/i.test(text)) return true;
@@ -982,8 +998,10 @@ function writeCalendar(
   let multiplePeriods = false;
   let perDayWeek = false;
   let scalarPeriodReadsAsHour = false;
-  const workTime = cal.workTime ?? (includeEffectiveScalarBands ? effectiveWorkTimeBands(cal) : undefined);
+  const bounded = cal.boundedWorkingTimes ?? [];
+  const workTime = cal.workTime ?? (includeEffectiveScalarBands || bounded.length > 0 ? effectiveWorkTimeBands(cal) : undefined);
   const groups = workTime ? weekBandGroups(cal.workDays, workTime, cal) : [];
+  const omitEmptyBaseWeek = bounded.length > 0 && workTime !== undefined && groups.every(group => group.bands.length === 0);
   const workTimeIds: number[] = [];
   const clocks = (band: { start: number; end: number }, day: number, i: number, count: number) => calendarPeriodClocks(cal, band, !cal.workTime && cal.ifcTimePeriods?.some(p => p.binding === 'scalar') ? 'scalar-derived' : `week:${day}:${i}`, !cal.workTime ? [
     ...(i === 0 && band.start === cal.workStartHour * 60 ? ['start' as const] : []),
@@ -1010,7 +1028,7 @@ function writeCalendar(
       const label = `Standard work week (${group.days.map((d) => ISO_DAY_LABEL[d] ?? String(d)).join(', ')})`;
       workTimeIds.push(writeWeek(group.days, group.bands, label));
     }
-  } else {
+  } else if (cal.workDays.length > 0 && !omitEmptyBaseWeek) {
     const dayNums = cal.workDays.join(',');
     let timePeriodRefs: string;
     if (workTime) {
@@ -1035,8 +1053,22 @@ function writeCalendar(
         || (s != null && e != null && canonicalizeBands({ 1: [{ start: s, end: e }] }).deviates);
     }
     const recurrenceId = addLine(ctx, '_recurrence',
-      `IFCRECURRENCEPATTERN(.WEEKLY.,$,${dayNums ? `(${dayNums})` : '$'},$,$,$,$,${timePeriodRefs ? `(${timePeriodRefs})` : '$'})`);
+      `IFCRECURRENCEPATTERN(.WEEKLY.,$,(${dayNums}),$,$,$,$,${timePeriodRefs ? `(${timePeriodRefs})` : '$'})`);
     workTimeIds.push(addLine(ctx, '_worktime', `IFCWORKTIME('Standard work week',.PREDICTED.,$,#${recurrenceId},$,$)`));
+  }
+
+  for (const [ruleIndex, rule] of bounded.entries()) {
+    let pattern = '$';
+    if (rule.recurrence) {
+      const ids = (rule.bands ?? []).map((band, bandIndex) =>
+        writePeriod(calendarPeriodClocks(cal, band, `bounded:${ruleIndex}:${bandIndex}`), '_timeperiod'));
+      const weekdays = rule.weekdays?.length ? `(${[...new Set(rule.weekdays)].join(',')})` : '$';
+      const periods = ids.length > 0 ? `(${ids.map(id => `#${id}`).join(',')})` : '$';
+      const id = addLine(ctx, '_recurrence', `IFCRECURRENCEPATTERN(.${rule.recurrence}.,$,${weekdays},$,$,$,$,${periods})`);
+      pattern = `#${id}`;
+    }
+    workTimeIds.push(addLine(ctx, '_worktime',
+      `IFCWORKTIME(${rule.name ? ifcStr(rule.name) : '$'},.PREDICTED.,$,${pattern},${rule.startDate ? ifcStr(rule.startDate) : '$'},${rule.endDate ? ifcStr(rule.endDate) : '$'})`));
   }
 
   const holidayRefs: string[] = [];
@@ -1060,9 +1092,10 @@ function writeCalendar(
 
   const allExceptionRefs = [...holidayRefs, ...workingExceptionRefs];
   const exceptStr = allExceptionRefs.length > 0 ? `(${allExceptionRefs.join(',')})` : '$';
+  const workingTimesArg = workTimeIds.length > 0 ? `(${workTimeIds.map((id) => `#${id}`).join(',')})` : '$';
   const calStepId = addLine(ctx, key, `IFCWORKCALENDAR(${writeSlots(IFC_CALENDAR_SLOTS, {
     calendar: cal, ownerHistId, guidArg: ifcStr(objectGuid(ctx, 'cal', cal.id)),
-    workingTimesArg: `(${workTimeIds.map((i) => `#${i}`).join(',')})`, exceptionTimesArg: exceptStr,
+    workingTimesArg, exceptionTimesArg: exceptStr,
   })})`);
   return {
     calStepId,
@@ -1096,7 +1129,8 @@ function writeCalendarGenerationMeta(
     calStepId, workingExceptionStepIds, readerScalarHours, materializedScalarBands, perDayWeek,
     readerHourCalendarHoursPerDay, scalarPeriodReadsAsHour,
   } = written;
-  const markScalar = materializedScalarBands || scalarPeriodReadsAsHour;
+  const markScalar = materializedScalarBands || scalarPeriodReadsAsHour
+    || cal.workDays.length === 0 || !!cal.boundedWorkingTimes?.length;
   const literalTimes = ctx.literalCalendarIds?.has(cal.id) === true;
   const gen = cal.generation;
   const derivedHoursPerDay = cal.workTime

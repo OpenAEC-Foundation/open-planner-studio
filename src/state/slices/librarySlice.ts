@@ -3,13 +3,13 @@ import { castDraft, current } from 'immer';
 import i18next from 'i18next';
 import type { AppSlice, AppSliceFactory, NotifyInput } from './types';
 import type { Company, CompanyPool, CompanyLibrary } from '@/types/library';
-import { createNameMatcher } from '@/services/library/libraryOps';
+import { calendarClockLayoutAllowsSync, copyCalendarSyncFields, createNameMatcher } from '@/services/library/libraryOps';
 import { createDefaultLibrary, createEmptyPool, DEFAULT_COMPANY_ID } from '@/types/library';
 import { generateId } from '@/utils/id';
 import { clearCostResourceFields, isCostResource } from '@/types/resource';
 import { sameValue } from '@/utils/sameValue';
 import { nextFreePaletteColor } from '@/engine/renderer/resourcePalette';
-import { loadLibrary, saveLibrary, stripLibraryOrigins, bumpPool, makeOrigin, copyCalendarToProject, copyResourceToProject, diffCalendarVsPool, diffResourceVsPool, applyCalendarUpdate, applyResourceUpdate, resourceUpdateBlocked, writePoolIFC, isPoolNewer, computeCalendarHash, computeResourceHash, classifyCalendarOnOpen, classifyResourceOnOpen, matchByName, normalizePoolShape, resolveUniqueCompanyName, isReservedCompanyId, isSafeFileCompanyId, buildDemoLibrarySeed, migrateDemoLibrarySeed, DEMO_COMPANY_ID, DEMO_LIBRARY_SEED_VERSION, CALENDAR_DIFF_FIELDS as CALENDAR_DIFF_FIELDS_LOCAL, RESOURCE_DIFF_FIELDS as RESOURCE_DIFF_FIELDS_LOCAL } from '@/services/library';
+import { loadLibrary, saveLibrary, stripLibraryOrigins, bumpPool, makeOrigin, copyCalendarToProject, copyResourceToProject, diffCalendarVsPool, diffResourceVsPool, applyCalendarUpdate, applyResourceUpdate, resourceUpdateBlocked, writePoolIFC, isPoolNewer, computeCalendarHash, computeResourceHash, classifyCalendarOnOpen, classifyResourceOnOpen, matchByName, normalizePoolShape, resolveUniqueCompanyName, isReservedCompanyId, isSafeFileCompanyId, buildDemoLibrarySeed, migrateDemoLibrarySeed, DEMO_COMPANY_ID, DEMO_LIBRARY_SEED_VERSION, RESOURCE_DIFF_FIELDS as RESOURCE_DIFF_FIELDS_LOCAL } from '@/services/library';
 import { markScheduleStale } from '../transaction';
 import { refreshProjectCalendarCache, resetProjectCalendarCache, syncProjectCalendar } from '../syncProjectCalendar';
 import { appLog } from '@/services/debug/appLog';
@@ -327,6 +327,10 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
   },
 
   promoteCalendarToPool: (companyId, calendar) => {
+    if (!calendarClockLayoutAllowsSync(calendar)) {
+      get().notify({ severity: 'error', messageKey: 'notifications.librarySaveFailed', detail: calendar.name });
+      return null;
+    }
     let newId: string | null = null;
     runtime.mutate(set, (s) => {
       const pool = s.pools[companyId];
@@ -386,16 +390,20 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
 
   updatePoolCalendar: (companyId, calendarId, updates) => {
     let changed = false;
+    let refusedClockLayout: string | undefined;
     set((s) => {
       const pool = s.pools[companyId];
       const idx = pool?.calendars.findIndex(c => c.id === calendarId) ?? -1;
       if (!pool || idx < 0) return;
-      const currentCal = pool.calendars[idx] as unknown as Record<string, unknown>;
-      if (Object.entries(updates).every(([k, v]) => sameValue(currentCal[k], v))) return;
-      Object.assign(pool.calendars[idx], updates);
+      const currentCal = current(pool.calendars[idx]);
+      if (Object.entries(updates).every(([k, v]) => sameValue(currentCal[k as keyof typeof currentCal], v))) return;
+      const candidate = { ...currentCal, ...updates };
+      if (!calendarClockLayoutAllowsSync(candidate)) { refusedClockLayout = candidate.name; return; }
+      pool.calendars[idx] = candidate;
       s.pools[companyId] = bumpPool(pool);
       changed = true;
     });
+    if (refusedClockLayout !== undefined) get().notify({ severity: 'error', messageKey: 'notifications.librarySaveFailed', detail: refusedClockLayout });
     if (!changed) return;
     persist(get);
     get().refreshAllDocumentsFromPool(companyId);
@@ -554,6 +562,7 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
 
   updateProjectCalendarFromLibrary: (calendarId) => {
     let settled = NO_CALENDAR_LIBRARY_SETTLE;
+    let refusedClockLayout: string | undefined;
     runtime.mutate(set, (s) => {
       const idx = s.calendars.findIndex(c => c.id === calendarId);
       const cal = idx >= 0 ? s.calendars[idx] : undefined;
@@ -563,11 +572,14 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
       const pool = current(draftPool);
       const snapCal = current(cal);
       if (diffCalendarVsPool(snapCal, pool).status !== 'changed') return false;
+      const updated = applyCalendarUpdate(snapCal, pool);
+      if (updated === snapCal) { refusedClockLayout = snapCal.name; return false; }
       settled = applyCalendarLibraryChange(s, (d) => {
-        d.calendars[idx] = applyCalendarUpdate(snapCal, pool);
+        d.calendars[idx] = updated;
         syncProjectCalendar(d);
       });
     }, { stale: true });
+    if (refusedClockLayout !== undefined) get().notify({ severity: 'error', messageKey: 'notifications.saveFailed', detail: refusedClockLayout });
     notifyCalendarLibrarySettle(get().notify, get().activeDocumentId, settled);
     get().recomputeResourceLoad();
   },
@@ -693,8 +705,10 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
         const items = cals.map((cal) => {
           if (cal.libraryOrigin?.companyId !== companyId) return cal;
           if (classifyCalendarOnOpen(cal, pool) !== 'behind') return cal;
+          const updated = applyCalendarUpdate(cal, pool);
+          if (updated === cal) return cal;
           calChanged++;
-          return applyCalendarUpdate(cal, pool);
+          return updated;
         });
         return { items, calChanged };
       };
@@ -840,7 +854,9 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
             const idx = d.calendars.findIndex((c) => c.id === link.projectId);
             if (idx < 0) continue;
             const stamped = { ...current(d.calendars[idx]), libraryOrigin: makeOrigin(pool, link.poolId) };
-            d.calendars[idx] = applyCalendarUpdate(stamped, pool);
+            const updated = applyCalendarUpdate(stamped, pool);
+            if (updated === stamped) continue;
+            d.calendars[idx] = updated;
             calendarLinked = true;
           }
           refreshProjectCalendarCache(d);
@@ -884,8 +900,11 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
         } else {
           const idx = s.calendars.findIndex((c) => c.id === ref.projectId);
           if (idx < 0 || diffCalendarVsPool(current(s.calendars[idx]), pool).status !== 'changed') return;
+          const cal = current(s.calendars[idx]);
+          const updated = applyCalendarUpdate(cal, pool);
+          if (updated === cal) return;
           settled = applyCalendarLibraryChange(s, (d) => {
-            d.calendars[idx] = applyCalendarUpdate(current(d.calendars[idx]), pool);
+            d.calendars[idx] = updated;
             refreshProjectCalendarCache(d);
           });
           markScheduleStale(s);
@@ -900,6 +919,7 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
       get().recomputeViewRows();
       return;
     }
+    let refusedClockLayout: string | undefined;
     set((s) => {
       const draftPool = s.pools[companyId];
       if (!draftPool) return;
@@ -923,15 +943,21 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
         const libId = item.libraryOrigin?.libraryItemId;
         const pIdx = libId ? draftPool.calendars.findIndex((c) => c.id === libId) : -1;
         if (pIdx < 0) return;
-        for (const f of CALENDAR_DIFF_FIELDS_LOCAL) (draftPool.calendars[pIdx] as unknown as Record<string, unknown>)[f] = (item as unknown as Record<string, unknown>)[f];
+        const updated = copyCalendarSyncFields(current(draftPool.calendars[pIdx]), item);
+        if (!updated) { refusedClockLayout = item.name; return; }
+        draftPool.calendars[pIdx] = updated;
         const bumped = bumpPool(draftPool);
         s.pools[companyId] = bumped;
-        const newHash = computeCalendarHash(bumped.calendars[pIdx]);
+        const newHash = computeCalendarHash(item);
         replaceCalendarAt(s, cIdx, { ...item, libraryOrigin: makeOrigin(bumped, libId!, newHash) });
         refreshProjectCalendarCache(s);
       }
       invalidateDocumentRedo(s, s.activeDocumentId);
     });
+    if (refusedClockLayout !== undefined) {
+      get().notify({ severity: 'error', messageKey: 'notifications.librarySaveFailed', detail: refusedClockLayout });
+      return;
+    }
     persist(get);
     get().refreshAllDocumentsFromPool(companyId);
   },

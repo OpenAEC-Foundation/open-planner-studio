@@ -18,6 +18,7 @@ export interface WorkCalendar {
   holidays: Holiday[];
   generation?: CalendarGeneration;
   workTime?: WorkTimeBands;
+  boundedWorkingTimes?: BoundedWorkingTime[];
   ifcTimePeriods?: {
     start: number; end: number; startText: string; endText: string;
     binding: string;
@@ -36,6 +37,15 @@ export interface WorkingException {
   name: string;
   startDate: string;
   endDate: string;
+  bands?: { start: number; end: number }[];
+}
+
+export interface BoundedWorkingTime {
+  name: string;
+  startDate?: string;
+  endDate?: string;
+  recurrence?: 'DAILY' | 'WEEKLY';
+  weekdays?: number[];
   bands?: { start: number; end: number }[];
 }
 

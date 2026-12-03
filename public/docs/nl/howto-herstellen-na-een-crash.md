@@ -4,7 +4,7 @@ Doel: je werk terughalen nadat de app of je browser onverwacht stopte en je niet
 
 ## Wanneer je dit nodig hebt
 
-De laptop viel uit, de app liep vast of het browsertabblad crashte, en je had de laatste wijzigingen nog niet opgeslagen. Zodra er ergens een wijziging is, bewaart de app op de achtergrond herstelkopieën van al je open projecten, hoogstens eens per tien seconden. Die kopie staat los van je projectbestand. Wat het verschil is met opslaan en automatisch opslaan, staat in [Bestanden en formaten](docs://uitleg-bestanden).
+De laptop viel uit, de app liep vast of het browsertabblad crashte, en je had de laatste wijzigingen nog niet opgeslagen. Als crashherstel beschikbaar is, bewaart de app na een wijziging op de achtergrond herstelkopieën van al je open projecten, hoogstens eens per tien seconden. Die kopie staat los van je projectbestand. Wat het verschil is met opslaan en automatisch opslaan, staat in [Bestanden en formaten](docs://uitleg-bestanden).
 
 ## Stappen
 
@@ -36,6 +36,10 @@ Het vraagteken rechtsboven in het venster opent dit artikel zonder dat je iets k
 **De herstelgegevens hebben een onbekende versie of een ongeldige indeling.** Deze appversie kan die herstelset niet veilig lezen of bijwerken en toont een waarschuwing. De kopieën blijven bewaard, ook bij bewerken of afsluiten. Open dezelfde appversie die de kopieën maakte of een nieuwere versie en probeer opnieuw. Sla nieuw werk zelf op: voor de geblokkeerde herstelset worden geen nieuwe kopieën vastgelegd. In de browser blijven onbekende kopieën van andere tabbladen ook na zeven dagen staan; gedeelde archiefblobs worden dan niet opgeruimd. Andere ondersteunde tabbladen kunnen hun eigen kopieën blijven bijwerken.
 
 **De herstelopslag is tijdelijk geblokkeerd.** Een ander tabblad of een andere open verbinding houdt de upgrade van de browseropslag tegen. De app toont hiervoor een blijvende melding; dit betekent niet dat de bestaande kopieën beschadigd zijn. Ze blijven staan, maar deze pagina kan ze niet lezen of bijwerken en maakt geen nieuwe herstelkopieën. Sla je werk eerst zelf op, sluit andere tabbladen met deze app en laad deze pagina opnieuw om herstel opnieuw te proberen. Alleen het andere tabblad sluiten hervat crashherstel op deze pagina niet.
+
+**Crashherstel is gepauzeerd.** De browser kan voor dit tabblad geen eigen herstelsessie vastleggen. De app laat bestaande kopieën staan en maakt hier geen nieuwe kopieën. Sla je werk zelf op. Gebruik *Opslaan als* naar een nieuw bestand voor een IFC met gebouwmodel. Laad daarna hetzelfde tabblad opnieuw als de browser de sessie weer kan vastleggen. Open de app via HTTPS als crashherstel op een gewoon HTTP-adres buiten localhost is gepauzeerd.
+
+**Uitstellen van herstel is mislukt.** De app bewaart de bestaande kopieën en pauzeert nieuwe herstelrondes. Sla nieuw werk zelf op en laad hetzelfde tabblad opnieuw om de kopieën weer te zien. Je kunt dan alsnog herstellen of de keuze uitstellen.
 
 **Een kopie is beschadigd of tijdelijk niet leesbaar.** De app meldt *Hersteld bestand kon niet worden gelezen*, met de reden erbij, en biedt de overige projecten aan. Kies je *Herstellen*, dan blijven de onleesbare kopieën bewaard. Op desktop wordt een oude, wel herstelde kopie pas opgeruimd nadat een nieuwe herstelkopie veilig is vastgelegd. Is geen enkele kopie leesbaar, dan toont het venster alleen *Kopieën bewaren* en *Kopieën verwijderen*. Bewaren, Enter, Escape of sluiten laat de kopieën staan voor een latere herstelpoging. Verwijderen wist ze definitief; het venster waarschuwt dat dit niet ongedaan kan worden gemaakt.
 
