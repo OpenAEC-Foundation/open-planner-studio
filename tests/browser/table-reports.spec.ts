@@ -18,7 +18,7 @@ async function shownDate(field: Locator): Promise<string> {
   return `${y}-${m}-${d}`;
 }
 
-test('table reports: rapporttype kiezen rendert tabel, optie ververst live, PDF-export gebruikt eigen suffix', async ({ page, ops: _ops }) => {
+test('table reports: rapporttype kiezen rendert tabel, optie ververst live, PDF-export gebruikt eigen suffix', async ({ page, context, ops: _ops }) => {
   await seedProject(page, [
     { name: 'Fundering', start: '2026-09-07', finish: '2026-09-18', durationDays: 10 },
     { name: 'Casco', start: '2026-09-21', finish: '2026-10-16', durationDays: 20 },
@@ -67,6 +67,41 @@ test('table reports: rapporttype kiezen rendert tabel, optie ververst live, PDF-
   await expect(rows.nth(0)).toContainText('Fundering');
   await expect(rows.nth(1)).toContainText('Casco');
   await expect(report.locator('[data-ops-report-summary] > div').first()).toHaveText(/^(Activities|Activiteiten)2$/);
+
+  const funderingTime = await page.evaluate(() => {
+    const s = window.__OPS__!.store.getState();
+    const fundering = s.tasks.find(t => t.name === 'Fundering')!;
+    s.updateTask(fundering.id, { time: { ...fundering.time, actualStart: fundering.time.scheduleStart, completion: 0.4 } });
+    s.setUI({ dateMarkers: 'on' });
+    return fundering.time;
+  });
+  const startCell = rows.nth(0).locator('td').filter({ has: page.locator('[data-date-marker="actual"]') });
+  await expect(startCell).toHaveCount(1);
+  const marker = startCell.locator('[data-date-marker="actual"]');
+  await expect(marker).toBeVisible();
+  expect(await marker.evaluate(el => getComputedStyle(el, '::before').content)).toBe('"A"');
+  await expect(marker).toHaveAttribute('title', /^(Actual start, entered as progress|Werkelijke start, ingevoerd als voortgang)$/);
+  await expect(marker).toHaveAccessibleName(/^(Actual start, entered as progress|Werkelijke start, ingevoerd als voortgang)$/);
+  await expect(report.locator('[data-ops-report-footnote]')).toHaveText(/^(A = actual date · \* = constraint|A = werkelijke datum · \* = constraint)$/);
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.evaluate(() => navigator.clipboard.writeText(''));
+  const box = (await rows.nth(0).boundingBox())!;
+  await page.mouse.move(box.x + 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 2, box.y + box.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await page.keyboard.press('ControlOrMeta+c');
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('07-09-2026');
+  const clipboard = await page.evaluate(() => navigator.clipboard.readText());
+  expect(clipboard).toContain('Fundering');
+  expect(clipboard).not.toMatch(/07-09-2026\s*A/);
+  await page.evaluate(time => {
+    const s = window.__OPS__!.store.getState();
+    const fundering = s.tasks.find(t => t.name === 'Fundering')!;
+    s.updateTask(fundering.id, { time });
+    s.setUI({ dateMarkers: 'auto' });
+  }, funderingTime);
+  await expect(report.locator('[data-date-marker]')).toHaveCount(0);
 
   const periodField = page.locator('[data-ops-report-period="lookAheadPeriod"]');
   await periodField.getByLabel(/^(Reporting period:|Rapportageperiode:)$/).click();

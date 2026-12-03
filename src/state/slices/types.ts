@@ -22,6 +22,7 @@ import type {
   GroupLevel, SortLevel, Layout, LayoutSession, LayoutViewParts, SplitViewState, ViewState,
 } from '@/types/view';
 import type { BarColorSelection } from '@/types/barColor';
+import type { DateMarkerMode } from '@/types/display';
 import type { ScheduleErrorKey } from '@/i18n/scheduleErrors';
 export type {
   TimeScale, DateNotation, TimeNotation, DurationDisplay, BarSplitMode,
@@ -78,6 +79,8 @@ export interface ModifierMap {
 export const DATE_NOTATIONS: DateNotation[] = ['dmy', 'mdy', 'ymd'];
 
 export const TIME_NOTATIONS: TimeNotation[] = ['24h', '12h'];
+
+export const DATE_MARKER_MODES: DateMarkerMode[] = ['auto', 'on', 'off'];
 
 export const DURATION_DISPLAYS: DurationDisplay[] = ['auto', 'days', 'hours'];
 
@@ -946,6 +949,7 @@ export interface UIState {
 
   dateNotation: DateNotation;                // persisted — weergavenotatie voor datums; opslag blijft ISO
   timeNotation: TimeNotation;                // persisted — weergave/invoer van kloktijden (24 of 12 uur); opslag blijft ISO
+  dateMarkers: DateMarkerMode;
   // --- Duurinstellingen; ontbrekende sleutel ⇒ default (geen reset) ---
   /** persisted (`ops-showTaskTypes`) — toon de werkregel (taaktype) en het
    *  resterende werk per toewijzing in paneel, dialoog en raster. Default UIT; een document dat al

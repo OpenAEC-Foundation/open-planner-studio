@@ -27,7 +27,7 @@ const projCal = {
   p6NonWorkPenaltyDatesState: 'VALID_VALUES',
   generation: PROJ_GEN, shift: 'SECOND',
   libraryOrigin: { companyId: 'c-fixture', libraryItemId: 'lib-projcal', poolVersion: 4 },
-} satisfies Omit<Required<WorkCalendar>, 'workTime' | 'simpleBreakStartMinute' | 'simpleBreakDurationMinutes'>;
+} satisfies Omit<Required<WorkCalendar>, 'workTime' | 'simpleBreakStartMinute' | 'simpleBreakDurationMinutes' | 'boundedWorkingTimes'>;
 const libCal = {
   id: 'libcal', name: 'Sublokatie kalender', description: 'Ma-za 07-15',
   workDays: [1, 2, 3, 4, 5, 6], workStartHour: 7, workEndHour: 15, hoursPerDay: 8,
@@ -42,7 +42,7 @@ const libCal = {
   p6NonWorkPenaltyDatesState: 'VALID_EMPTY',
   generation: LIB_GEN, shift: 'THIRD',
   libraryOrigin: { companyId: 'c-fixture', libraryItemId: 'lib-libcal', poolVersion: 4 },
-} satisfies Omit<Required<WorkCalendar>, 'workTime' | 'simpleBreakStartMinute' | 'simpleBreakDurationMinutes'>;
+} satisfies Omit<Required<WorkCalendar>, 'workTime' | 'simpleBreakStartMinute' | 'simpleBreakDurationMinutes' | 'boundedWorkingTimes'>;
 
 const MA_DO = [{ start: 420, end: 720 }, { start: 750, end: 930 }];
 const hourCal = {
@@ -57,13 +57,14 @@ const hourCal = {
   generation: LIB_GEN, shift: 'USERDEFINED',
   libraryOrigin: { companyId: 'c-fixture', libraryItemId: 'lib-hourcal', poolVersion: 4 },
   workTime: { byWeekday: { 1: MA_DO, 2: MA_DO, 3: MA_DO, 4: MA_DO, 5: [{ start: 420, end: 660 }], 6: [], 7: [] } },
-} satisfies Omit<Required<WorkCalendar>, 'simpleBreakStartMinute' | 'simpleBreakDurationMinutes'>;
+} satisfies Omit<Required<WorkCalendar>, 'simpleBreakStartMinute' | 'simpleBreakDurationMinutes' | 'boundedWorkingTimes'>;
 
 const _CALENDAR_FIELD_WITNESS = {
   id: 'w', name: 'w', description: 'w', workDays: [1, 2, 3, 4, 5],
   workStartHour: 8, workEndHour: 16, hoursPerDay: 8, holidays: [],
   simpleBreakStartMinute: 720, simpleBreakDurationMinutes: 30,
   workingExceptions: [{ name: 'w', startDate: '2026-01-01', endDate: '2026-01-01', bands: [{ start: 0, end: 60 }] }],
+  boundedWorkingTimes: [{ name: 'w', startDate: '2026-01-01', endDate: '2026-01-01' }],
   ifcTimePeriods: [],
   p6Source: 'XER',
   p6NonWorkPenaltyDates: [],
