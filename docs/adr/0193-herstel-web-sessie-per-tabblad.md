@@ -44,8 +44,10 @@ lock bezet, dan claimt de pagina eerst een willekeurige nieuwe id en legt die da
   bronkopie alleen de planning op, dan mag de volgende schrijfronde de bijgewerkte planning vastleggen.
   Het browsermanifest koppelt die momentopname via `ifcSourceGeneration` aan de bestaande bronverwijzing
   van hetzelfde document. De bronhash, de binding en de siteherkomst blijven daarbij samen bewaard.
-  Bij een geweigerde schrijftransactie voor de bronverwijzing kan de bijgewerkte planning ook naar de
-  bestaande kopie verwijzen als haar bytes de bronhash bevestigen en haar sitebestand en basisversie overeenkomen.
+  Bij een geweigerde schrijftransactie voor de bronverwijzing bewaart een geslaagde hersteltransactie de nieuwste
+  planning. Alleen een kopie met dezelfde bevestigde bronhash mag daarbij het model leveren. Het sitedoel blijft
+  alleen gebonden als ook het sitebestand en de basisversie overeenkomen. Is de bron gewijzigd, dan biedt herstel
+  de vorige planning met model als aparte kopie aan totdat de nieuwe bronverwijzing is opgeslagen.
   Een geslaagde bronvervanging, het sluiten van het document of expliciet verwerpen maakt de oude verwijzing
   vrij. Het opruimen toetst daarvoor ook de verwijzingen die andere manifesten nog gebruiken.
   Zolang een tabblad een uitgestelde generatie claimt, verloopt die generatie ook bij schrijfrondes van

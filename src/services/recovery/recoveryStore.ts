@@ -981,6 +981,8 @@ interface WebDocRecord {
 }
 interface WebManifestDoc extends RecoveryManifestDoc {
   ifcSourceGeneration?: string;
+  ifcSourceDocumentId?: string;
+  ifcFallbackFor?: string;
 }
 
 interface WebManifestRecord {
@@ -1018,6 +1020,11 @@ function checkWebManifest(value: unknown): WebManifestRecord {
       const generation = document.ifcSourceGeneration;
       if (generation !== undefined && (typeof generation !== 'string' || !generation || generation.includes('::')
         || !ifcSourceMetaFields(document).ifcSource)) throw new RecoveryManifestError('invalid-shape');
+      for (const id of [document.ifcSourceDocumentId, document.ifcFallbackFor]) {
+        if (id !== undefined && (typeof id !== 'string' || !id || generation === undefined)) {
+          throw new RecoveryManifestError('invalid-shape');
+        }
+      }
     }
   }
   return m;
@@ -1061,7 +1068,7 @@ function webArchiveReferences(records: readonly WebRecord[]): Set<string> {
 const docKey = (sid: string, docId: string): string => `${sid}::doc::${docId}`;
 const manifestKey = (sid: string): string => `${sid}::manifest`;
 const webSourceDocumentKey = (document: WebManifestDoc, generation: string) =>
-  docKey(document.ifcSourceGeneration ?? generation, document.id);
+  docKey(document.ifcSourceGeneration ?? generation, document.ifcSourceDocumentId ?? document.id);
 
 function addTransferredSourceReferences(manifest: WebManifestRecord | undefined, references: Set<string>): void {
   if (!manifest) return;
@@ -1162,56 +1169,120 @@ let consumeHeldAfterWebRestore = false;
 
 interface ReusedWebSource {
   generation: string;
+  documentId: string;
   copyBinding?: string;
+  detached: boolean;
+}
+
+function webSourceAlias(key: string | undefined, id: string): Pick<WebManifestDoc, 'ifcSourceGeneration' | 'ifcSourceDocumentId'> {
+  const generation = webKeySession(key);
+  if (!key || generation === null || !key.startsWith(docKey(generation, ''))) return {};
+  const sourceId = key.slice(docKey(generation, '').length);
+  if (!sourceId) return {};
+  return { ifcSourceGeneration: generation, ...(sourceId !== id ? { ifcSourceDocumentId: sourceId } : {}) };
 }
 
 async function reuseWebSourceCopy(
   document: RecoveryDocMetadata, copy: RecoverySourceCopy, prior: object | undefined, key: string | undefined,
 ): Promise<ReusedWebSource | undefined> {
-  const generation = webKeySession(key);
-  if (!key || generation === null || key !== docKey(generation, document.id)) return;
+  const { ifcSourceGeneration: generation, ifcSourceDocumentId = document.id } = webSourceAlias(key, document.id);
+  if (!key || generation === undefined) return;
   const source = ifcSourceMetaFields(document).ifcSource;
   const previous = ifcSourceMetaFields(prior).ifcSource;
   if (!source || !previous || previous.sha256 !== source.sha256 || previous.byteLength !== source.byteLength) return;
   const existing = await readRecoverySourceCopy(key, previous.sha256, previous.copyBinding, true).catch(() => null);
-  if (!existing || existing.siteFileId !== copy.siteFileId || existing.siteFileVersion !== copy.siteFileVersion
-    || existing.bytes.length !== source.byteLength || await precomputeSha256(existing.bytes) !== source.sha256) return;
-  return { generation, copyBinding: previous.copyBinding };
+  if (!existing || existing.bytes.length !== source.byteLength || await precomputeSha256(existing.bytes) !== source.sha256) return;
+  const detached = existing.siteFileId !== copy.siteFileId || existing.siteFileVersion !== copy.siteFileVersion;
+  return { generation, documentId: ifcSourceDocumentId, copyBinding: previous.copyBinding, detached };
+}
+
+function detachedWebDocument<T extends RecoveryDocMetadata>(doc: T): T {
+  const { siteFileId: _site, siteFileVersion: _version, foreignSource: _foreign, ifcSource, ...rest } = doc;
+  const source = ifcSource && { sha256: ifcSource.sha256, byteLength: ifcSource.byteLength, foreign: true as const,
+    ...(ifcSource.copyBinding ? { copyBinding: ifcSource.copyBinding } : {}) };
+  return { ...rest, filePath: null, isDirty: true, ...(source ? { ifcSource: source } : {}) } as T;
+}
+
+interface WebSourceFallback {
+  document: WebManifestDoc;
+  snapshot?: WebDocRecord;
+}
+
+async function copyWebSourceFallback(
+  db: IDBDatabase, manifest: WebManifestRecord, document: WebManifestDoc,
+): Promise<WebSourceFallback | undefined> {
+  const sourceKey = webSourceDocumentKey(document, manifest.sessionId);
+  const snapshot = await new Promise<WebDocRecord | undefined>((resolve, reject) => {
+    const request = db.transaction(WEB_STORE, 'readonly').objectStore(WEB_STORE).get(docKey(manifest.sessionId, document.id));
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const record = request.result as WebRecord | undefined;
+      resolve(record?.kind === 'doc' && record.docId === document.id && record.sessionId === manifest.sessionId ? record : undefined);
+    };
+  });
+  if (!snapshot) return;
+  const id = newRecoveryId();
+  return { document: { ...detachedWebDocument(document), id, ifcFallbackFor: document.id, ...webSourceAlias(sourceKey, id) }, snapshot };
 }
 
 async function prepareWebSourceCopies(input: RecoverySaveInput) {
-  const deferred = new Set<string>(), failed: string[] = [], missing = new Set<string>();
+  const retry = new Set<string>(), failed: string[] = [], missing = new Set<string>();
   const reusedCopies = new Map<string, ReusedWebSource>();
-  if (!input.ifcSourceCopies?.size) return { input, failed, deferred, reusedCopies };
+  const fallbacks = new Map<string, WebSourceFallback>();
+  if (!input.ifcSourceCopies?.size) return { input, failed, retry, reusedCopies, fallbacks };
   const bindings = new Map<string, string>();
   sourceCopiesUsed = true;
   const session = await webSession();
   const db = await openRecoveryDb();
   const { manifests } = await webRecoveryInventory(db);
   checkWebGenerations(manifests, [session.id, ...session.held]);
-  const current = manifests.find(record => record.id === manifestKey(session.id));
-  const previousDocuments = new Map(readableWebManifest(current) ? current.documents?.map(doc => [doc.id, doc]) : undefined);
+  const owned = new Map(manifests.filter(readableWebManifest).map(manifest => [manifest.sessionId, manifest]));
+  const current = owned.get(session.id);
+  const previousDocuments = new Map(current?.documents?.map(doc => [doc.id, doc]));
+  const previousFallbacks = new Map(current?.documents?.flatMap(doc => doc.ifcFallbackFor ? [[doc.ifcFallbackFor, doc] as const] : []));
+  const held = [...session.held].reverse().flatMap(id => owned.get(id) ?? []);
   for (const document of input.documents) {
     const copy = input.ifcSourceCopies.get(document.id);
     if (!copy || !document.ifcSource) continue;
     const restored = restoredWebSources?.get(document.id);
-    if (!restored && failedSourceCopies.has(document.id)) { missing.add(document.id); continue; }
+    const previous = previousDocuments.get(document.id);
+    const backup = previousFallbacks.get(document.id);
+    if (!restored && !previous?.ifcSource && !backup && failedSourceCopies.has(document.id)) { missing.add(document.id); continue; }
     try {
       const binding = await writeRecoverySourceCopy(docKey(session.id, document.id), document.ifcSource.sha256, copy);
       if (binding) bindings.set(document.id, binding);
-      if (restored) failedSourceCopies.delete(document.id);
+      failedSourceCopies.delete(document.id);
     }
     catch {
-      const previous = previousDocuments.get(document.id);
-      const reused = await reuseWebSourceCopy(document, copy, previous, previous && webSourceDocumentKey(previous, session.id))
-        ?? await reuseWebSourceCopy(document, copy, restored, restored?.sourceCopyDocumentKey);
-      if (reused) { reusedCopies.set(document.id, reused); failedSourceCopies.delete(document.id); continue; }
+      const candidates = [
+        [previous, previous && webSourceDocumentKey(previous, session.id)],
+        [restored, restored?.sourceCopyDocumentKey],
+        [backup, backup && webSourceDocumentKey(backup, session.id)],
+      ] as const;
+      let reused: ReusedWebSource | undefined;
+      for (const [candidate, key] of candidates) {
+        const match = await reuseWebSourceCopy(document, copy, candidate, key);
+        if (match && (!reused || !match.detached)) reused = match;
+        if (reused && !reused.detached) break;
+      }
+      if (reused) reusedCopies.set(document.id, reused);
+      if (reused && !reused.detached) { failedSourceCopies.delete(document.id); continue; }
       if (!failedSourceCopies.has(document.id)) failed.push(document.id);
       failedSourceCopies.add(document.id);
-      (restored ? deferred : missing).add(document.id);
+      if (!restored && !previous?.ifcSource && !backup) { missing.add(document.id); continue; }
+      retry.add(document.id);
+      if (reused) continue;
+      if (backup) fallbacks.set(document.id, { document: backup });
+      else for (const manifest of [...(current ? [current] : []), ...(restored ? held : [])]) {
+        const prior = manifest.documents?.find(doc => doc.id === document.id && ifcSourceMetaFields(doc).ifcSource);
+        if (!prior) continue;
+        const fallback = await copyWebSourceFallback(db, manifest, prior);
+        if (fallback) { fallbacks.set(document.id, fallback); break; }
+      }
     }
   }
   const withPreparedSource = <T extends RecoveryDocMetadata>(document: T): T => {
+    if (retry.has(document.id)) return detachedWebDocument(document);
     if (missing.has(document.id)) {
       const { ifcSource: _source, ...rest } = document;
       return rest as T;
@@ -1219,9 +1290,7 @@ async function prepareWebSourceCopies(input: RecoverySaveInput) {
     const copyBinding = bindings.get(document.id);
     return copyBinding && document.ifcSource ? { ...document, ifcSource: { ...document.ifcSource, copyBinding } } : document;
   };
-  const ready = <T extends RecoveryDocMetadata>(documents: T[]) =>
-    documents.filter(document => !deferred.has(document.id)).map(withPreparedSource);
-  return { input: { ...input, documents: ready(input.documents), upserts: ready(input.upserts) }, failed, deferred, reusedCopies };
+  return { input: { ...input, documents: input.documents.map(withPreparedSource), upserts: input.upserts.map(withPreparedSource) }, failed, retry, reusedCopies, fallbacks };
 }
 
 function clearHeldWebSessions(session: WebRecoverySession): void {
@@ -1234,41 +1303,41 @@ function clearHeldWebSessions(session: WebRecoverySession): void {
 
 function webIfcSourceFields(
   document: RecoveryDocMetadata, previous: WebManifestDoc | undefined, reused: ReusedWebSource | undefined,
-): Pick<WebManifestDoc, 'ifcSource' | 'ifcSourceGeneration' | 'foreignSource'> {
+): Pick<WebManifestDoc, 'ifcSource' | 'ifcSourceGeneration' | 'ifcSourceDocumentId' | 'foreignSource'> {
   const fields = ifcSourceMetaFields(document);
   const source = fields.ifcSource;
   const priorSource = ifcSourceMetaFields(previous).ifcSource;
   if (!source) {
     if (document.foreignSource?.sourceMissing === false) return fields;
     if (previous?.ifcSourceGeneration !== undefined && priorSource) {
-      return { ifcSource: priorSource, ifcSourceGeneration: previous.ifcSourceGeneration, ...foreignSourceMetaFields(previous) };
+      return { ifcSource: priorSource, ...webSourceAlias(webSourceDocumentKey(previous, previous.ifcSourceGeneration), document.id),
+        ...foreignSourceMetaFields(previous) };
     }
     const accepted = restoredWebSources?.get(document.id);
     const restored = accepted?.sourceLoaded === false ? accepted : undefined;
-    const generation = webKeySession(restored?.sourceCopyDocumentKey);
+    const alias = webSourceAlias(restored?.sourceCopyDocumentKey, document.id);
     const restoredSource = ifcSourceMetaFields(restored).ifcSource;
-    return generation !== null && restoredSource
-      ? { ifcSource: restoredSource, ifcSourceGeneration: generation, ...foreignSourceMetaFields(restored) }
+    return alias.ifcSourceGeneration !== undefined && restoredSource
+      ? { ifcSource: restoredSource, ...alias, ...foreignSourceMetaFields(restored) }
       : fields;
   }
   if (reused) {
     const { copyBinding: _binding, ...fingerprint } = source;
     return { ifcSource: { ...fingerprint, ...(reused.copyBinding ? { copyBinding: reused.copyBinding } : {}) },
-      ifcSourceGeneration: reused.generation };
+      ...webSourceAlias(docKey(reused.generation, reused.documentId), document.id) };
   }
   if (source.copyBinding || !previous || previous.ifcSourceGeneration !== undefined || !priorSource?.copyBinding
     || source.sha256 !== priorSource.sha256 || !sameRecoveryForeignSource(document, previous)) return fields;
   return { ifcSource: { ...source, copyBinding: priorSource.copyBinding } };
 }
 
-async function saveWeb(input: RecoverySaveInput, deferred: ReadonlySet<string>,
-  reusedCopies: ReadonlyMap<string, ReusedWebSource>,
+async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<string, ReusedWebSource>,
+  fallbacks: ReadonlyMap<string, WebSourceFallback>,
 ): Promise<WebSourceCleanup> {
   const session = await webSession();
   const { id: sid, held } = session;
   const replacingRestoredWeb = restoredWebSources !== undefined;
   const unserializedIds = new Set(replacingRestoredWeb ? input.openDocumentIds : undefined);
-  for (const id of deferred) unserializedIds.add(id);
   for (const document of input.documents) unserializedIds.delete(document.id);
   const handoffComplete = replacingRestoredWeb && unserializedIds.size === 0;
   const consumed = new Set(handoffComplete && consumeHeldAfterWebRestore ? held.filter(id => id !== sid) : []);
@@ -1399,6 +1468,13 @@ async function saveWeb(input: RecoverySaveInput, deferred: ReadonlySet<string>,
             ...snapshotIdentityFields(document),
             ...ifcxMetaFields(document),
           })).concat(preserved);
+          const documented = new Set(documents.map(doc => doc.id));
+          for (const { document, snapshot } of fallbacks.values()) {
+            if (documented.has(document.id)) continue;
+            const key = docKey(sid, document.id);
+            if (snapshot) store.put({ ...snapshot, id: key, sessionId: sid, docId: document.id } satisfies WebDocRecord);
+            documents.push({ ...document, ifc: key });
+          }
           const manifest: WebManifestRecord = {
             id: manifestKey(sid), kind: 'manifest', sessionId: sid,
             version: recoveryManifestVersion(documents),
@@ -1607,12 +1683,12 @@ export function saveRecovery(input: RecoverySaveInput): Promise<ReadonlySet<stri
     try {
       const prepared = await prepareWebSourceCopies(input);
       const hadRestoredWeb = restoredWebSources !== undefined;
-      const cleanup = await saveWeb(prepared.input, prepared.deferred, prepared.reusedCopies);
+      const cleanup = await saveWeb(prepared.input, prepared.reusedCopies, prepared.fallbacks);
       webStorageProven = true;
       for (const id of prepared.failed) input.onSourceCopyFailure?.(id);
       if (sourceCopiesUsed || hadRestoredWeb || cleanup.transferredReferences.size > 0
         || pendingSourceGenerations.size > 0) await cleanupWebSourceCopies(cleanup).catch(() => {});
-      return prepared.deferred.size > 0 ? prepared.deferred : undefined;
+      return prepared.retry.size > 0 ? prepared.retry : undefined;
     } catch (error) { throw asStorageRefusal(error); }
   });
 }

@@ -418,7 +418,10 @@ async function main(): Promise<void> {
   }
   console.log('PROEF 1575 web: een vervangen herstelgeneratie laat haar bronkopie alleen achter bij een andere verwijzing.');
 
-  for (const scenario of ['huidig', 'uitgesteld', 'andere sitebasis'] as const) {
+  for (const [disposition, matchingSiteVersion] of [
+    ['huidig', true], ['uitgesteld', true], ['huidig', false], ['uitgesteld', false],
+  ] as const) {
+    const scenario = disposition + (matchingSiteVersion ? ', dezelfde sitebasis' : ', gewijzigde sitebasis');
     const siteId = 'site-herstel-bij-schrijfweigering', siteVersion = 'basisversie-voor-herstel';
     const changedSiteVersion = 'nieuwe-basisversie-na-herstel';
     const model = await openAt(bytes, { kind: 'site', id: siteId });
@@ -428,7 +431,7 @@ async function main(): Promise<void> {
     assert(original.ifcSource && original.sourceCopyDocumentKey && original.ifcSource.copyBinding);
     const sha = original.ifcSource.sha256;
     const oldReference = sourceCopyReferenceKey(original.sourceCopyDocumentKey, sha, original.ifcSource.copyBinding);
-    if (scenario !== 'huidig') await holdRecoveryForLater();
+    if (disposition === 'uitgesteld') await holdRecoveryForLater();
     const offered = await loadRecovery();
     const recovered = await restore(offered);
     assert.deepEqual(recovered.getState().ifcSource?.bytes, bytes, scenario + ': de modelbron is met succes gelezen');
@@ -436,7 +439,6 @@ async function main(): Promise<void> {
     assert.equal(recovered.getState().siteFileVersion, siteVersion);
     await retainRestoredRecovery(offered.docs, 'complete', new Set([original.id]));
     const marker = 'Projectbewerking na weigering van de bronverwijzing';
-    const matchingSiteVersion = scenario !== 'andere sitebasis';
     if (!matchingSiteVersion) recovered.setState(s => { s.siteFileVersion = changedSiteVersion; });
     recovered.getState().setProject({ description: marker });
     assert.equal(recovered.getState().ifcSource?.sha256, sha, scenario + ': dezelfde bronbytes');
@@ -459,10 +461,10 @@ async function main(): Promise<void> {
         scenario + ': de tweede planning wordt ook vastgelegd');
       assert.deepEqual(restoredModel.ifcSource?.bytes, bytes, scenario + ': heropening leest het oorspronkelijke model');
       assert.equal(restoredModel.ifcSource?.sha256, sha, scenario);
-      assert.equal(restoredModel.siteFileId, siteId, scenario);
-      assert.equal(restoredModel.siteFileVersion, siteVersion, scenario + ': de oorspronkelijke sitebasis komt terug');
+      assert.equal(restoredModel.project.description, marker, scenario + ': de nieuwste planning komt terug');
+      assert.equal(restoredModel.siteFileId, matchingSiteVersion ? siteId : null, scenario + ': alleen een bewezen sitedoel blijft gebonden');
+      assert.equal(restoredModel.siteFileVersion, matchingSiteVersion ? siteVersion : null, scenario);
       if (matchingSiteVersion) {
-        assert.equal(restoredModel.project.description, marker, scenario + ': de nieuwste planning komt terug');
         recovered.getState().switchDocument(original.id);
         const secondEdit = 'Nog een bewerking na de overname van de bronverwijzing';
         recovered.getState().setProject({ description: secondEdit });
@@ -473,27 +475,31 @@ async function main(): Promise<void> {
         assert.deepEqual(secondModel?.ifcSource?.bytes, bytes, scenario);
         assert.equal(secondModel?.siteFileVersion, siteVersion, scenario);
       } else {
-        assert.equal(current.ifc, original.ifc, scenario + ': de oude bronverwijzing past niet bij de nieuwe sitebasis');
         assert.equal(current.sourceCopyDocumentKey, original.sourceCopyDocumentKey, scenario);
+        assert.equal(current.siteFileId ?? null, null, scenario + ': het manifest bevat geen onbewezen sitedoel');
+        assert.equal(current.siteFileVersion ?? null, null, scenario + ': het manifest bevat geen onbewezen sitebasis');
+        assert.equal(current.foreignSource?.siteFileId ?? null, null, scenario + ': de bronmarkering bindt geen onbewezen sitedoel');
       }
     } finally { failSourceReference = false; }
     if (!matchingSiteVersion) {
       const complete = await tick(recovered, true, tracker);
       const replacement = complete.docs.find(doc => doc.id === original.id);
-      assert(replacement, 'de modelplanning blijft na de volgende ronde beschikbaar');
-      assert.notEqual(replacement.sourceCopyDocumentKey, original.sourceCopyDocumentKey);
-      assert.equal(copyRefs().has(oldReference), false);
+      assert(replacement?.ifcSource?.copyBinding && replacement.sourceCopyDocumentKey,
+        scenario + ': de modelplanning krijgt bij de volgende ronde een bewezen nieuwe sitebasis');
+      const newReference = sourceCopyReferenceKey(replacement.sourceCopyDocumentKey, sha, replacement.ifcSource.copyBinding);
+      assert.notEqual(newReference, oldReference, scenario);
+      assert(copyRefs().has(newReference) && !copyRefs().has(oldReference), scenario);
       const restored = await restore(complete);
       const restoredModel = restored.getState().getOpenDocumentPayloads().find(doc => doc.id === original.id)?.payload;
       assert(restoredModel, 'de modelplanning heropent na de volgende ronde');
-      assert.equal(restoredModel.project.description, marker, 'dezelfde tracker legt de wachtende planning alsnog vast');
+      assert.equal(restoredModel.project.description, marker, scenario + ': dezelfde tracker bevestigt de nieuwe sitebasis zonder een extra bewerking');
       assert.equal(restoredModel.ifcSource?.sha256, sha);
       assert.equal(restoredModel.siteFileId, siteId);
       assert.equal(restoredModel.siteFileVersion, changedSiteVersion, 'na een geslaagde schrijfronde komt de nieuwe sitebasis terug');
     }
     await clearRecovery();
   }
-  console.log('PROEF 1575 web: nieuwe bewerkingen heropenen bij schrijfweigering als model en sitebasis overeenkomen.');
+  console.log('PROEF 1575 web: nieuwe bewerkingen en het bewezen model heropenen ook bij schrijfweigering na een wijziging van de sitebasis.');
 
   for (const disposition of ['huidig', 'uitgesteld'] as const) {
     const siteId = 'site-herstel-' + disposition, siteVersion = 'basisversie-voor-herstel';

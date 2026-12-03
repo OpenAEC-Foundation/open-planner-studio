@@ -183,21 +183,30 @@ eq('geen records meer over', idb.store('records').size + idb.store('xer-archives
     ifcSource: { ...model.ifcSource, sha256: replacementSha, byteLength: replacementBytes.byteLength } };
   const replacementCopies = new Map([[model.id, { bytes: replacementBytes, siteFileId: null, siteFileVersion: null }]]);
   const replace = () => saveRecovery({ ...fullRecoverySave(healthy.id, [edited, healthy]), ifcSourceCopies: replacementCopies });
+  let backupId: string | undefined;
   failSourceReference = true;
   try {
-    eq('1575 gedeeltelijk: alleen de bronafhankelijke vervanging wacht', [...(await replace() ?? [])], [model.id]);
+    eq('1575 gedeeltelijk: alleen de gewijzigde bronverwijzing vraagt een herpoging', [...(await replace() ?? [])], [model.id]);
     const offered = (await loadRecovery()).docs;
     eq('1575 gedeeltelijk: gezond werk is al opgeslagen', offered.find(document => document.id === healthy.id)?.ifc, healthy.ifc);
-    eq('1575 gedeeltelijk: de nieuwe planning verbergt het oude model niet',
-      offered.find(document => document.id === model.id)?.ifc, model.ifc);
-    const old = offered.find(document => document.id === model.id)?.sourceCopyDocumentKey;
+    eq('1575 gedeeltelijk: de nieuwste planning heropent tijdens de schrijfweigering',
+      offered.find(document => document.id === model.id)?.ifc, edited.ifc);
+    const backup = offered.find(document => document.id !== model.id && document.ifcSource?.sha256 === sha256);
+    backupId = backup?.id;
+    eq('1575 gedeeltelijk: de vorige planning met model blijft apart beschikbaar', backup?.ifc, model.ifc);
+    const old = backup?.sourceCopyDocumentKey;
     eq('1575 gedeeltelijk: de oorspronkelijke bronbytes zijn opnieuw leesbaar',
       old && (await readRecoverySourceCopy(old, sha256))?.bytes.byteLength, bytes.byteLength);
+    await replace();
+    eq('1575 gedeeltelijk: een tweede weigering bewaart dezelfde oude kopie',
+      (await loadRecovery()).docs.filter(document => document.ifcSource?.sha256 === sha256).map(document => document.id), [backupId]);
     eq('1575 gedeeltelijk: acht dagen oud uitstelmanifest blijft ongewijzigd', records.get(oldManifestKey), oldManifest);
     eq('1575 gedeeltelijk: alleen de niet-vastgehouden oude generatie verloopt', records.has(unrelated + '::manifest'), false);
   } finally { failSourceReference = false; }
   eq('1575 gedeeltelijk: de volgende vervangende bronverwijzing slaagt', await replace(), undefined);
   const replaced = (await loadRecovery()).docs;
+  eq('1575 gedeeltelijk: de aparte kopie verdwijnt na een geslaagde vervanging',
+    replaced.some(document => document.id === backupId), false);
   eq('1575 gedeeltelijk: nieuwe planning wint na een geslaagde bronverwijzing',
     replaced.find(document => document.id === model.id)?.ifc, edited.ifc);
   const replacementKey = replaced.find(document => document.id === model.id)?.sourceCopyDocumentKey;

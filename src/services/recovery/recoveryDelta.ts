@@ -230,13 +230,12 @@ export class RecoveryDeltaTracker {
     };
   }
 
-  commit(activeDocumentId: string | null, documents: readonly RecoverySourceDocument[], deferred?: ReadonlySet<string>): void {
-    for (const id of deferred ?? []) {
-      this.skipped.add(id);
-      this.upserted.delete(id);
-    }
+  commit(activeDocumentId: string | null, documents: readonly RecoverySourceDocument[], retryCopies?: ReadonlySet<string>): void {
     const retained = this.recoverableDocuments(documents);
     this.persisted = persistedRecoveryState(this.recoverableActiveId(activeDocumentId, retained), retained);
+    if (retryCopies?.size) {
+      this.persisted.copyVersions = new Map([...this.persisted.copyVersions ?? []].filter(([id]) => !retryCopies.has(id)));
+    }
     const committed = new Map<string, SnapshotIdentities>();
     for (const { id } of retained) {
       const entry = this.upserted.get(id) ?? this.committed.get(id);
