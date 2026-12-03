@@ -203,6 +203,7 @@ export class StepIndex {
   }
 
   kind(i: number): ChunkKind { return KIND_NAMES[this.#kind[i]]; }
+  indexesBytes(bytes: Uint8Array): boolean { return this.#bytes === bytes; }
   isEntity(i: number): boolean { return this.#kind[i] === KIND_ENTITEIT; }
   start(i: number): number { return this.#start[i]; }
   end(i: number): number { return this.#end[i]; }
@@ -545,7 +546,7 @@ export class StepIndex {
 
 export const STEP_INDEX_FIELDS: ReadonlySet<string> = new Set([
   'count', 'entityCount', 'lineEnding', 'danglingRefCount',
-  'kind', 'isEntity', 'start', 'end', 'entityStart', 'type', 'id', 'idLabel', 'chunkOf',
+  'kind', 'indexesBytes', 'isEntity', 'start', 'end', 'entityStart', 'type', 'id', 'idLabel', 'chunkOf',
   'outStart', 'outEnd', 'outTarget', 'outArg', 'inStart', 'inEnd', 'inSource', 'inArg', 'refsAt', 'refAt',
   'argCount', 'globalId', 'decodedGlobalId', 'name', 'templateType', 'workControl', 'propertyText', 'enumValues', 'application',
   'cachePlanningArgs', 'matchingGlobalIds', 'literalText', 'literalQuotes', 'entityLiteralQuotes', 'authoringDialect', 'fileDialect',
