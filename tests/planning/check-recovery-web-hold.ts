@@ -29,9 +29,15 @@ import { createCheckKit } from './checkKit';
 const { eq, finish } = createCheckKit();
 
 let failRecordRead = false;
-const idb = installFakeRecoveryIndexedDb({ onRead: (store, method) => {
-  if (failRecordRead && store === 'records' && method === 'getAll') throw new Error('Gesimuleerde IDB-leesfout');
-} });
+let failManifestWrite = false;
+const idb = installFakeRecoveryIndexedDb({
+  onRead: (store, method) => {
+    if (failRecordRead && store === 'records' && method === 'getAll') throw new Error('Gesimuleerde IDB-leesfout');
+  },
+  onPut: (store, value) => {
+    if (failManifestWrite && store === 'records' && value.id.endsWith('::manifest')) throw new Error('Gesimuleerde IDB-schrijffout');
+  },
+});
 const session = new Map<string, string>();
 let blockedSessionWrite: string | null = null;
 (globalThis as unknown as { sessionStorage: unknown }).sessionStorage = {
@@ -137,6 +143,29 @@ eq('geen records meer over', idb.store('records').size + idb.store('xer-archives
   eq('1575 volgende volledige webcommit vervangt de bestaande en ruimt de afgehandelde generatie op',
     (await loadRecovery()).docs.map(({ id, ifc }) => [id, ifc]).sort(),
     [fresh, replacement].map(({ id, ifc }) => [id, ifc]).sort());
+  await clearRecovery();
+}
+
+{
+  const sid = session.get('ops-recovery-session')!;
+  const stale = doc('1575-legacy-kalender'), healthy = doc('1575-legacy-gezond');
+  const key = `${sid}::doc::${stale.id}`, manifestKey = `${sid}::manifest`;
+  const records = idb.store('records');
+  await saveRecovery(fullRecoverySave(healthy.id, [stale, healthy]));
+  records.set(key, { ...records.get(key) as object, filePath: 'oude-kalender.ifc', isDirty: false });
+  records.set(manifestKey, { id: manifestKey, kind: 'manifest', sessionId: sid, docIds: [stale.id, healthy.id],
+    activeDocumentId: healthy.id, addedAt: Date.now() });
+  await retainRestoredRecovery((await loadRecovery()).docs);
+  failManifestWrite = true;
+  try {
+    eq('1575 oude docIds blijven beschikbaar na een geweigerde vervanging',
+      await saveRecovery({ ...fullRecoverySave(healthy.id, [stale, healthy]), upserts: [] }).then(() => false, () => true), true);
+  } finally { failManifestWrite = false; }
+  const edited = { ...healthy, ifc: 'ISO-10303-21; /* gezond werk bijgewerkt */' };
+  await saveRecovery({ ...fullRecoverySave(healthy.id, [edited]), openDocumentIds: new Set([stale.id, healthy.id]) });
+  eq('1575 een overgeslagen docIds-kalender behoudt haar oude metadata naast gezond nieuw werk',
+    (await loadRecovery()).docs.map(({ id, ifc, filePath, isDirty }) => [id, ifc, filePath, isDirty]),
+    [[edited.id, edited.ifc, null, true], [stale.id, stale.ifc, 'oude-kalender.ifc', false]]);
   await clearRecovery();
 }
 

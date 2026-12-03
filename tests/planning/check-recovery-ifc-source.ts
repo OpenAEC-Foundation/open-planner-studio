@@ -56,7 +56,7 @@ async function main(): Promise<void> {
     if (Reflect.get(value, 'kind') === 'file' && handleData.has(Reflect.get(value, 'name'))) Object.setPrototypeOf(value, Handle.prototype);
     else for (const child of Object.values(value)) hydrateHandles(child);
   }
-  let failCopy = false, failManifest = false, interruptCleanup = false;
+  let failCopy = false, failManifest = false, interruptCleanup = false, failSourceReference = false;
   let copyWrites = 0, enforceCopyOrder = false;
   const copyNotices: string[] = [];
   const idb = installFakeRecoveryIndexedDb({
@@ -70,6 +70,7 @@ async function main(): Promise<void> {
         if (written instanceof Uint8Array) assert(hash(written) !== hash(bytes), 'geen IFC-bronbytes in de bestaande herstel-database');
       }
       if (store === 'sources') { copyWrites++; if (failCopy) throw new DOMException('quotum', 'QuotaExceededError'); }
+      if (store === 'references' && failSourceReference) throw new DOMException('quotum', 'QuotaExceededError');
       if (store === 'records' && Reflect.get(value, 'kind') === 'manifest') {
         if (failManifest) throw new Error('crash vóór manifest');
         for (const doc of Reflect.get(value, 'documents') as { ifcSource?: { sha256: string; handle?: unknown }; foreignSource?: { filePath?: string } }[]) {
@@ -413,6 +414,44 @@ async function main(): Promise<void> {
     }
   }
   console.log('PROEF 1575 web: een vervangen herstelgeneratie laat haar bronkopie alleen achter bij een andere verwijzing.');
+
+  {
+    const model = await openAt(bytes, null);
+    durationEdit(model);
+    const [original] = (await tick(model)).docs;
+    assert(original.ifcSource && original.sourceCopyDocumentKey);
+    const sha = original.ifcSource.sha256;
+    const oldReference = sourceCopyReferenceKey(original.sourceCopyDocumentKey, sha);
+    await holdRecoveryForLater();
+    const held = await loadRecovery();
+    const recovered = await restore(held);
+    await retainRestoredRecovery(held.docs);
+    const marker = 'Projectbewerking wacht op de IFC-bronkopie';
+    recovered.getState().setProject({ description: marker });
+    recovered.getState().newDocument();
+    const healthy = recovered.getState().activeDocumentId;
+    recovered.getState().addTask({ name: 'Gezond tabblad schrijft door' });
+    const tracker = new RecoveryDeltaTracker();
+    failSourceReference = true;
+    try {
+      const partial = await tick(recovered, true, tracker);
+      assert(partial.docs.find(doc => doc.id === healthy)?.ifc.includes('Gezond tabblad schrijft door'));
+      const stillHeld = partial.docs.find(doc => doc.id === original.id)!;
+      assert.equal(stillHeld.ifc, original.ifc);
+      assert.equal(stillHeld.sourceCopyDocumentKey, original.sourceCopyDocumentKey);
+      assert.equal(stillHeld.ifcSource?.sha256, sha);
+      assert(copyRefs().has(oldReference) && sourceStore().has(sha), 'bron en verwijzing blijven beschikbaar voor herstart');
+      const reopened = await readRecoveryDocument(stillHeld, partial.archives, true);
+      assert.equal(reopened.ifcSource?.sha256, sha, 'de heropening leest het oorspronkelijke model terug');
+    } finally { failSourceReference = false; }
+    const complete = await tick(recovered, true, tracker);
+    const replacement = complete.docs.find(doc => doc.id === original.id)!;
+    assert(replacement.ifc.includes(marker), 'dezelfde tracker legt de wachtende planning alsnog vast');
+    assert.equal(replacement.ifcSource?.sha256, sha);
+    assert.notEqual(replacement.sourceCopyDocumentKey, original.sourceCopyDocumentKey);
+    assert.equal(copyRefs().has(oldReference), false);
+    await clearRecovery();
+  }
 
   // Sitebasis alleen naast de kopie: geen nieuwe doelvelden in het manifest.
   const site = await openAt(bytes, { kind: 'site', id: 'site-model' });

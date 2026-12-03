@@ -230,7 +230,11 @@ export class RecoveryDeltaTracker {
     };
   }
 
-  commit(activeDocumentId: string | null, documents: readonly RecoverySourceDocument[]): void {
+  commit(activeDocumentId: string | null, documents: readonly RecoverySourceDocument[], deferred?: ReadonlySet<string>): void {
+    for (const id of deferred ?? []) {
+      this.skipped.add(id);
+      this.upserted.delete(id);
+    }
     const retained = this.recoverableDocuments(documents);
     this.persisted = persistedRecoveryState(this.recoverableActiveId(activeDocumentId, retained), retained);
     const committed = new Map<string, SnapshotIdentities>();
