@@ -620,6 +620,8 @@ const hasP6BoundarySequence = (input: ImportResult) =>
     const repeatedPaddedWindow = splitWindowSets(pair, [[[0, 0]], [[1, '00']]]);
     const sameSetPaddedWindow = splitWindowSets(pair, [[[0, 0], [1, '00']]]);
     const sameSetEquivalentWindow = splitWindowSets(pair, [[[0, 0], [0, '00']]]);
+    const sameSetLaterEquivalentWindow = splitWindowSets(pair, [[[0, 1], [0, '01']]]);
+    const sameSetLaterEquivalentReversed = splitWindowSets(pair, [[[0, '01'], [0, 1]]]);
     const sameSetOneAssignment = splitWindowSets(single, [[[0, 0], [0, '00']]]);
     const secondWithEqualWork = { ...second, workWindowStart: first.workWindowStart,
       workWindowFinish: first.workWindowFinish, plannedWorkMinutes: first.plannedWorkMinutes };
@@ -698,6 +700,8 @@ const hasP6BoundarySequence = (input: ImportResult) =>
     const thirdWithSecondWork = { ...third, workWindowStart: second.workWindowStart,
       workWindowFinish: second.workWindowFinish, plannedWorkMinutes: second.plannedWorkMinutes };
     const equivalentEitherSide = splitWindowSets(write([first, second, thirdWithSecondWork]), [[[0, 0], [0, '00'], [2, 2], [2, '02']]]);
+    const conflictingEquivalentWindows = splitWindowSets(write([first, second, thirdWithSecondWork]),
+      [[[0, 0], [0, '00'], [2, '02'], [2, 2]]]);
     const completeAcrossSets = splitWindowSets(splitAssignmentSets(pair), [[[1, 1]], [[0, 0]]]);
     const sharedProperty = splitWindowSets(pair, [[[0, 0]], 'same-property']);
     const sparseWithCosts = write([costWithoutWindow, first, { ...costWithoutWindow, id: 'legacy-cost-second' }, second, third]);
@@ -740,6 +744,7 @@ const hasP6BoundarySequence = (input: ImportResult) =>
       ['dubbele venstersleutel zonder tweede toewijzing', ambiguousWindow],
       ['dubbele venstersleutel met voorloopnul zonder tweede toewijzing', ambiguousPaddedWindow],
       ['twee verschillende vensters met dezelfde index in één set passen niet bij één rij', bothSpellings],
+      ['twee verschillende vensters krijgen dezelfde vrije rij op basis van hun volgorde', conflictingEquivalentWindows],
       ['exacte voorloopnul sluit een tweede afwijkend venster voor één rij uit', bothSpellings.replace(firstKey, '$1#00$2')],
       ['oude en nieuwe indices passen beide, maar leiden tot verschillende rijen', ambiguousOverlap],
       ['twee resources houden dezelfde compacte positie bezet', contradictoryCompaction],
@@ -780,6 +785,10 @@ const hasP6BoundarySequence = (input: ImportResult) =>
       ['afzonderlijke eigenschappensets met een voorloopnul behouden beide vensters', repeatedPaddedWindow, [first, second]],
       ['verschillende vensters met dezelfde index blijven bewaard binnen één eigenschappenset', sameSetPaddedWindow, [first, second]],
       ['gelijke vensters binnen één set horen bij beide genummerde toewijzingen', sameSetEquivalentWindow, [first, secondWithEqualWork]],
+      ['gelijke vensters kunnen vóór de exacte koppeling bij de tweede toewijzing worden bewaard', sameSetLaterEquivalentWindow,
+        [first, secondWithEqualWork]],
+      ['gelijke vensters vóór de exacte koppeling blijven behouden als de voorloopnul voorop staat', sameSetLaterEquivalentReversed,
+        [first, secondWithEqualWork]],
       ['gelijke vensters binnen één set blijven één alias als er één werktoewijzing is', sameSetOneAssignment, [first]],
       ['twee gelijke vensters laten een derde genummerde toewijzing leeg', sparseEquivalentWindows, [first, secondWithEqualWork, third]],
       ['twee gelijke vensters behouden hun genummerde rijen naast een kale rij', equivalentWithBareRow, [first, secondWithEqualWork, third]],

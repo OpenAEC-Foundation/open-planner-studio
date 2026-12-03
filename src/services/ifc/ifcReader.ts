@@ -3015,9 +3015,11 @@ function placeEquivalentAssignmentWindows(
   slots: readonly (string | undefined)[],
   matches: AssignmentWindowMatches,
   windows: readonly AssignmentWindowRecord[],
+  fail: () => never,
 ): void {
   if (windows.length < 2 || new Set(windows.map(([raw]) => canonicalAssignmentIndex(raw))).size === windows.length) return;
   const placed = new Set(matches);
+  const sourceOrder = new Map(windows.map((record, i) => [record, i] as const));
   const slotCounts = new Map<string, number>();
   for (const slot of slots) {
     if (slot === undefined) continue;
@@ -3025,7 +3027,8 @@ function placeEquivalentAssignmentWindows(
     slotCounts.set(index, (slotCounts.get(index) ?? 0) + 1);
   }
   const equivalents = new Map<string, AssignmentWindowRecord[]>();
-  for (const record of windows) {
+  for (let i = windows.length - 1; i >= 0; i--) {
+    const record = windows[i];
     if (placed.has(record)) continue;
     const key = assignmentWindowAliasKey(record);
     const group = equivalents.get(key);
@@ -3033,20 +3036,43 @@ function placeEquivalentAssignmentWindows(
     else equivalents.set(key, [record]);
   }
 
-  let pending: AssignmentWindowRecord[] | undefined;
-  let next = 0;
+  type Copies = { before: AssignmentWindowRecord[]; after: AssignmentWindowRecord[] };
+  const gaps: { rows: number[]; left?: Copies; right?: Copies }[] = [];
+  let gap: (typeof gaps)[number] = { rows: [] };
   for (const [i, match] of matches.entries()) {
     if (match) {
       const key = assignmentWindowAliasKey(match);
-      pending = equivalents.get(key);
-      next = 0;
-      if (pending) equivalents.delete(key);
+      const pending = equivalents.get(key) ?? [];
+      equivalents.delete(key);
+      const index = sourceOrder.get(match)!;
+      const copies: Copies = { before: [], after: [] };
+      for (const record of pending) {
+        (sourceOrder.get(record)! < index ? copies.before : copies.after).push(record);
+      }
+      gap.right = copies;
+      if (gap.rows.length) gaps.push(gap);
+      gap = { rows: [], left: copies };
       continue;
     }
     const meta = rows[i].meta;
     const slot = slots[i];
-    if (meta && 'index' in meta && slot !== undefined && slotCounts.get(canonicalAssignmentIndex(slot)) === 1 && pending?.[next]) {
-      matches[i] = pending[next++];
+    if (meta && 'index' in meta && slot !== undefined && slotCounts.get(canonicalAssignmentIndex(slot)) === 1) gap.rows.push(i);
+  }
+  if (gap.rows.length) gaps.push(gap);
+
+  for (const preferred of [true, false]) {
+    for (const { rows: freeRows, left, right } of gaps) {
+      const leftCopies = preferred ? left?.after : left?.before;
+      const rightCopies = preferred ? right?.before : right?.after;
+      const available = freeRows.filter(row => matches[row] === undefined);
+      if (available.length && leftCopies?.length && rightCopies?.length
+        && leftCopies.length + rightCopies.length > available.length
+        && JSON.stringify(leftCopies[0][1]) !== JSON.stringify(rightCopies[0][1])) fail();
+      for (const row of available) {
+        const record = leftCopies?.pop() ?? rightCopies?.pop();
+        if (!record) break;
+        matches[row] = record;
+      }
     }
   }
 }
@@ -3141,7 +3167,7 @@ function resolveAssignmentWindows(
       }
     }
   }
-  placeEquivalentAssignmentWindows(rows, anchoredSlots, matches, windows);
+  placeEquivalentAssignmentWindows(rows, anchoredSlots, matches, windows, fail);
   rows.forEach((row, i) => { row.window = matches[i]?.[1]; });
 }
 

@@ -36,8 +36,10 @@ kostenresource in de projectbibliotheek is geen bewijs.
 Voor vensters gaat een unieke exacte sleutel voor op een unieke numerieke overeenkomst zonder voorloopnullen.
 Binnen een eigenschappenset kunnen twee spellingen van een index naar hetzelfde venster verwijzen als ook de
 werkgegevens gelijk zijn. Na plaatsing van de afzonderlijke werkgegevens krijgen zulke gelijke records nog
-vrije, afzonderlijk genummerde rijen achter hun eerste koppeling en vóór de volgende bezette rij. Spellingen
-waarvoor in dat bereik geen rij is, delen het bestaande venster. Een kale sleutel elders verandert dit bereik niet.
+vrije, afzonderlijk genummerde rijen aan beide kanten van hun eerste koppeling, tot aan de volgende bezette rij.
+De bronvolgorde geeft de voorkeurskant aan. Een gelijke spelling kan naar de andere kant als daar plaats is.
+Bij botsende aanwijzingen voor verschillende werkgegevens volgt een leesfout. Een overblijvende spelling zonder
+vrije rij deelt het bestaande venster. Een kale sleutel elders verandert dit bereik niet.
 Verschillende gegevens blijven afzonderlijke records. Blijven precies één rij en
 één venster voor dezelfde resource over, dan krijgt die rij het venster als het in de volgorde van de al gekoppelde
 indices past. Bij meerdere overgebleven rijen worden alleen rijen zonder genummerde toewijzing aangevuld, in
