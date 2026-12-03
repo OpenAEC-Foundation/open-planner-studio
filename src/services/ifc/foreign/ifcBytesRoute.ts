@@ -109,7 +109,9 @@ export async function readIfcBytesDetailed(
   opts: IfcBytesRouteOptions = {},
 ): Promise<IfcBytesRead> {
   if (bytes.length > Math.min(opts.maxBytes ?? IFC_BYTES_ROUTE_MAX_BYTES, IFC_BYTES_ROUTE_MAX_BYTES)) return currentRoute(bytes, labels, opts, { kind: 'te-groot', size: bytes.length });
-  const receipt = opts.scanIfcForSave && !opts.withMergeIndex ? await opts.scanIfcForSave(bytes) : undefined;
+  const withComparisonIndex = typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__
+    && opts.withMergeIndex;
+  const receipt = opts.scanIfcForSave && !withComparisonIndex ? await opts.scanIfcForSave(bytes) : undefined;
   const scan = receipt?.outcome ?? await runForeignScan(bytes, opts);
   let retained = false;
   try {

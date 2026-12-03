@@ -31,6 +31,7 @@ async function open(bytes: Uint8Array) {
   const start = performance.now();
   const { result, mergePreparation: verified } = await readIfcBytesDetailed(bytes, {}, {
     withMergeIndex: true, createWorker: () => fakeScanWorker('ok', stats, true), startTimeoutMs: 5_000,
+    scanIfcForSave: async () => { throw new Error('De vergelijkingsopening vraagt haar eigen overdraagbare index.'); },
   });
   assert.ok(verified);
   assert.equal(verified.sha256, hash(bytes));
