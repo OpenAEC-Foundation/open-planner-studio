@@ -2989,12 +2989,34 @@ function matchAssignmentWindowSlots(
   return { matches, selected, unused: selected.filter(record => !used.has(record)), distinctNumberedSlots };
 }
 
+function unambiguousRepeatedWindowOrder(candidates: readonly AssignmentWindowRecord[]): boolean {
+  const groups = new Map<string, number>();
+  let previousWork: string | undefined;
+  let run = 0;
+  for (const record of candidates) {
+    const work = JSON.stringify(record[1]);
+    if (work !== previousWork) {
+      previousWork = work;
+      run++;
+    }
+    const key = assignmentWindowAliasKey(record);
+    const previousRun = groups.get(key);
+    if (previousRun !== undefined) {
+      if (previousRun !== run) return false;
+      continue;
+    }
+    groups.set(key, run);
+  }
+  return true;
+}
+
 function orderedRepeatedWindows(
   windows: readonly AssignmentWindowRecord[], required: readonly AssignmentWindowRecord[], capacity: number,
 ): AssignmentWindowRecord[] | undefined {
   const mandatory = new Set(required);
   const keys = new Set(required.map(assignmentWindowAliasKey));
   const candidates = windows.filter(record => keys.has(assignmentWindowAliasKey(record)));
+  if (capacity === required.length) return unambiguousRepeatedWindowOrder(candidates) ? [...required] : undefined;
   const count = Math.min(capacity, candidates.length);
   const result: AssignmentWindowRecord[] = [];
   let optional = count - required.length;
@@ -3028,20 +3050,18 @@ function placeRepeatedAssignmentWindows(
 ): boolean {
   const { matches, selected, unused, distinctNumberedSlots } = selection;
   const available = matches.flatMap((record, row) => record === undefined ? [row] : []);
-  if (available.length === unused.length) {
-    available.forEach((row, i) => { matches[row] = unused[i]; });
-    return true;
+  if (available.length < unused.length) return false;
+  if (available.length > unused.length) {
+    if (!distinctNumberedSlots) return false;
+    const seen = new Set<string>();
+    const repeated = new Set<string>();
+    for (const [raw] of selected) {
+      const index = canonicalAssignmentIndex(raw);
+      if (seen.has(index)) repeated.add(index);
+      seen.add(index);
+    }
+    if (unused.some(([raw]) => !repeated.has(canonicalAssignmentIndex(raw)))) return false;
   }
-  if (!distinctNumberedSlots || available.length < unused.length) return false;
-
-  const seen = new Set<string>();
-  const repeated = new Set<string>();
-  for (const [raw] of selected) {
-    const index = canonicalAssignmentIndex(raw);
-    if (seen.has(index)) repeated.add(index);
-    seen.add(index);
-  }
-  if (unused.some(([raw]) => !repeated.has(canonicalAssignmentIndex(raw)))) return false;
 
   const recovered = orderedRepeatedWindows(windows, unused, available.length);
   if (!recovered) return false;
@@ -3132,6 +3152,16 @@ function placeEquivalentAssignmentWindows(
     if (occupied.some(record => preferred.some(candidate => candidate
       && JSON.stringify(candidate[1]) !== JSON.stringify(record[1])))) fail();
   }
+
+  const free = matches.indexOf(undefined);
+  if (free < 0 || free !== matches.lastIndexOf(undefined)) return;
+  const meta = rows[free].meta;
+  if (!meta || 'index' in meta) return;
+  const assigned = new Set(matches);
+  const remaining = windows.filter(record => !assigned.has(record));
+  if (remaining.length !== 1) return;
+  const key = assignmentWindowAliasKey(remaining[0]);
+  if (matches.some(record => record && assignmentWindowAliasKey(record) === key)) matches[free] = remaining[0];
 }
 
 function placeSparseAssignmentWindows(

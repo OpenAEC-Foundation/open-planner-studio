@@ -667,6 +667,10 @@ const hasP6BoundarySequence = (input: ImportResult) =>
       [[[0, 0], [0, '00']], [[2, 0]], [[3, '03'], [3, 3]]]);
     const bareThirdKey = /(IFCPROPERTYSINGLEVALUE\('[^']+)#2('.*,IFCTEXT\('1\|UNIFORM'\),\$\))/;
     const equivalentWithBareRow = sparseEquivalentWindows.replace(bareThirdKey, '$1$2');
+    const aliasForOnlyBareRow = splitWindowSets(write([first, second, third]), [[[0, 0], [1, 1], [1, '01']]])
+      .replace(bareThirdKey, '$1$2');
+    const ambiguousAliasOrder = splitWindowSets(threeWindows, [[[0, '00'], [1, '000'], [0, 0]], [[2, 0]]]);
+    const ambiguousAliasOrderReversed = splitWindowSets(threeWindows, [[[0, 0], [1, '000'], [0, '00']], [[2, 0]]]);
     assert(equivalentWithBareRow !== sparseEquivalentWindows, 'de derde toewijzing heeft een kale sleutel');
     const thirdWithSecondWork = { ...third, workWindowStart: second.workWindowStart,
       workWindowFinish: second.workWindowFinish, plannedWorkMinutes: second.plannedWorkMinutes };
@@ -722,6 +726,8 @@ const hasP6BoundarySequence = (input: ImportResult) =>
       ['dubbele venstersleutel met voorloopnul zonder tweede toewijzing', ambiguousPaddedWindow],
       ['twee verschillende vensters met dezelfde index in één set passen niet bij één rij', bothSpellings],
       ['twee verschillende vensters krijgen dezelfde vrije rij op basis van hun volgorde', conflictingEquivalentWindows],
+      ['aliassen aan beide kanten van ander werk maken de volgorde onzeker', ambiguousAliasOrder],
+      ['de canonieke spelling voorop maakt dezelfde volgorde niet eenduidig', ambiguousAliasOrderReversed],
       ['twee herhaalde vensters hebben een andere gelijkwaardige spelling voor dezelfde vrije rij', conflictingRepeatedAliases],
       ['een vaste en een herhaalde sleutel hebben een gelijkwaardige spelling met verschillend werk voor de vrije rij',
         conflictingFixedAndRepeatedAliases],
@@ -779,6 +785,7 @@ const hasP6BoundarySequence = (input: ImportResult) =>
       ['gelijke vensters binnen één set blijven één alias als er één werktoewijzing is', sameSetOneAssignment, [first]],
       ['twee gelijke vensters laten een derde genummerde toewijzing leeg', sparseEquivalentWindows, [first, secondWithEqualWork, third]],
       ['twee gelijke vensters behouden hun genummerde rijen naast een kale rij', equivalentWithBareRow, [first, secondWithEqualWork, third]],
+      ['een kale sleutel krijgt het enige overgebleven gelijke venster', aliasForOnlyBareRow, [first, second, thirdWithSecondWork]],
       ['twee aliasgroepen gebruiken alleen de vrije rij vóór het volgende anker', equivalentEitherSide, [first, secondWithEqualWork, thirdWithSecondWork]],
       ['aliasgroepen verdelen zich over meerdere gaten om beide opgeslagen werkvensters te behouden',
         equivalentWindowsAcrossGaps, round13Expected],

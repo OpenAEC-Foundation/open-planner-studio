@@ -49,7 +49,9 @@ Elke eigenschappenset telt per taak één keer, ook als twee relaties ernaar ver
 afzonderlijke bronnen, ook als ze naar dezelfde Windows-property verwijzen. Herhaalde vensters en hun gelijkwaardige
 spellingen gaan samen in bronvolgorde naar de vrije rijen. Een afzonderlijk venster krijgt voorrang op een extra
 spelling. Bij evenveel bewaarde vensters volgt een leesfout als er op dezelfde vrije rij verschillende werkgegevens
-kunnen komen. Alleen koppelingen op een unieke sleutel begrenzen de plaatsing rond een vaste koppeling.
+kunnen komen. Ook als de afzonderlijke vensters alle vrije rijen vullen, mag de keuze tussen spellingen
+de werkvolgorde niet veranderen. Alleen koppelingen op een unieke sleutel begrenzen de plaatsing rond een vaste koppeling.
+Na de genummerde rijen kan de enige nog vrije rij met een kale sleutel het enige overgebleven gelijke venster krijgen.
 Zijn er meer genummerde rijen dan passende vensters, dan vult de lezer de eerste vrije rijen en blijven de
 andere leeg. Kan de lezer bewaard werk niet eenduidig plaatsen, dan weigert hij de invoer met `assignment-windows`.
 

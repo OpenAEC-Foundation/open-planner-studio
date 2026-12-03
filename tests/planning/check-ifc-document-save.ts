@@ -1141,15 +1141,17 @@ await check('Openen → Opslaan als → heropenen bewaart gelijkwaardige en herh
   const early = { workWindowStart: '2026-07-06', workWindowFinish: '2026-07-07', plannedWorkMinutes: 120 };
   const late = { workWindowStart: '2026-07-08', workWindowFinish: '2026-07-09', plannedWorkMinutes: 240 };
   const cases = [
-    { name: 'vaste vensters', work: [{}, early, {}, late], expected: [early, early, late, late],
+    { name: 'vaste vensters', bareThird: false, work: [{}, early, {}, late], expected: [early, early, late, late],
       groups: [[[1, 1], [1, '01'], [3, 3], [3, '03']]] },
-    { name: 'herhaalde sleutel en alias', work: [early, {}, late], expected: [early, early, late],
+    { name: 'herhaalde sleutel en alias', bareThird: false, work: [early, {}, late], expected: [early, early, late],
       groups: [[[0, 0], [0, '00']], [[2, 0]]] },
+    { name: 'enige vrije rij heeft een kale sleutel', work: [early, late, {}], expected: [early, late, late],
+      groups: [[[0, 0], [1, 1], [1, '01']]], bareThird: true },
   ] as const;
   const windowsOf = (store: Store) => store.getState().assignments.map(
     ({ workWindowStart, workWindowFinish, plannedWorkMinutes }) => ({ workWindowStart, workWindowFinish, plannedWorkMinutes }),
   );
-  for (const { name, work, expected, groups } of cases) for (const schema of IFC_SCHEMAS) {
+  for (const { name, work, expected, groups, bareThird } of cases) for (const schema of IFC_SCHEMAS) {
     const written = writeIFC({
       project: { ...roundtripFixture.project, ifcSchema: schema },
       calendar: roundtripFixture.calendar,
@@ -1160,7 +1162,10 @@ await check('Openen → Opslaan als → heropenen bewaart gelijkwaardige en herh
         id: 'toewijzing-' + index, resourceId: RMember.id, taskId: TX.id, unitsPerDay: (index + 1) / 4, ...window,
       })),
     });
-    const input = new TextEncoder().encode(splitWindowSets(written, groups));
+    const fixture = splitWindowSets(written, groups);
+    const withBareKey = fixture.replace(/(IFCPROPERTYSINGLEVALUE\('[^']+)#2('.*,IFCTEXT\('0\.75\|UNIFORM'\),\$\))/, '$1$2');
+    if (bareThird) assert.notEqual(withBareKey, fixture, schema + ': de derde instellingenregel heeft nu een kale sleutel');
+    const input = new TextEncoder().encode(bareThird ? withBareKey : fixture);
 
     for (const flag of [false, true]) {
       const label = name + ', ' + schema + ', flag ' + flag;
@@ -1184,8 +1189,8 @@ await check('Openen → Opslaan als → heropenen bewaart gelijkwaardige en herh
         await reopened.getState().openFile();
         assert.equal(reopened.getState().fileHandle, target, label + ': de kopie is via de kiezer heropend');
         assert.deepEqual(reopened.getState().assignments.map(a => a.unitsPerDay), work.map((_, index) => (index + 1) / 4),
-          label + ': alle genummerde toewijzingen staan op de oorspronkelijke rijen');
-        assert.deepEqual(windowsOf(reopened), expected, label + ': beide paren behouden datums en geplande werkminuten');
+          label + ': alle toewijzingen behouden hun instelling en rij');
+        assert.deepEqual(windowsOf(reopened), expected, label + ': de opgeslagen kopie behoudt datums en geplande werkminuten');
         assert.deepEqual(windowsOf(store), expected, label + ': het geopende document bevat dezelfde werkvensters');
       } finally {
         browser.dispose();
