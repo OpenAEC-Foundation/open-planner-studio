@@ -21,6 +21,7 @@ export interface TaskGridColumnOption {
   category: TaskColumnCategory;
   defaultWidth: number;
   align?: 'start' | 'center' | 'end';
+  headerTooltip?: string;
 }
 
 interface ColumnChooserItem extends TaskGridColumnOption {
