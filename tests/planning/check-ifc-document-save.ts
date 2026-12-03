@@ -1143,6 +1143,7 @@ await check('Openen → Opslaan als → heropenen bewaart gelijkwaardige en herh
   const early = { workWindowStart: '2026-07-06', workWindowFinish: '2026-07-07', plannedWorkMinutes: 120 };
   const late = { workWindowStart: '2026-07-08', workWindowFinish: '2026-07-09', plannedWorkMinutes: 240 };
   const latest = { workWindowStart: '2026-07-10', workWindowFinish: '2026-07-11', plannedWorkMinutes: 360 };
+  const emptyWindow = { workWindowStart: undefined, workWindowFinish: undefined, plannedWorkMinutes: undefined };
   const cases = [
     { name: 'vaste vensters', settings: 'numbered', work: [{}, early, {}, late], expected: [early, early, late, late],
       groups: [[[1, 1], [1, '01'], [3, 3], [3, '03']]] },
@@ -1187,6 +1188,12 @@ await check('Openen → Opslaan als → heropenen bewaart gelijkwaardige en herh
     { name: 'de vrije genummerde buur laat de twee vensters voor de kale sleutel vrij',
       work: [early, {}, late, {}, {}, latest], expected: [early, early, late, late, latest, latest],
       groups: [[[0, 0], [0, '00'], [2, '02'], [2, 2], [5, 5], [5, '05']]], settings: 3 },
+    { name: 'drie rijen met één kale sleutel behouden alle identieke vensters',
+      work: [early, {}, {}], expected: [early, early, early],
+      groups: [[[0, 0], [0, '00'], [0, '000']]], settings: [0, 1, 2] },
+    { name: 'één kopie tussen de ankers laat de laatste kale rij leeg',
+      work: [early, {}, late, {}], expected: [early, late, late, emptyWindow],
+      groups: [[[0, 0], [2, '02'], [2, 2]]], settings: [1, 3] },
   ] as const;
   const windowsOf = (store: Store) => store.getState().assignments.map(
     ({ workWindowStart, workWindowFinish, plannedWorkMinutes }) => ({ workWindowStart, workWindowFinish, plannedWorkMinutes }),
@@ -1205,18 +1212,20 @@ await check('Openen → Opslaan als → heropenen bewaart gelijkwaardige en herh
     const fixture = splitWindowSets(written, groups);
     const withBareKey = fixture.replace(/(IFCPROPERTYSINGLEVALUE\('[^']+)#2('.*,IFCTEXT\('0\.75\|UNIFORM'\),\$\))/, '$1$2');
     if (settings === 'bare') assert.notEqual(withBareKey, fixture, schema + ': de derde instellingenregel heeft nu een kale sleutel');
-    const sharedBareRow = typeof settings === 'number' ? settings : null;
-    const missing = sharedBareRow !== null ? [sharedBareRow + 1]
+    const sharedBareRows: readonly number[] = typeof settings === 'number' ? [settings, settings + 1]
+      : typeof settings === 'string' ? [] : settings;
+    const [sharedBareRow, ...sharedWithoutSettings] = sharedBareRows;
+    const missing = sharedBareRow !== undefined ? sharedWithoutSettings
       : settings === 'missing' ? [2] : settings === 'missing-middle' ? [1, 2] : [];
     const withoutSettings = missing.length ? removeAssignmentSettings(fixture, missing) : fixture;
     const sharedBareKey = withoutSettings.replace(/(IFCPROPERTYSINGLEVALUE\('[^']+)#(\d+)('.*,IFCTEXT\('[^']+\|UNIFORM'\),\$\))/g,
       (record, before: string, index: string, after: string) => Number(index) === sharedBareRow ? before + after : record);
-    if (sharedBareRow !== null) assert.notEqual(sharedBareKey, withoutSettings, schema + ': twee rijen delen een kale sleutel');
-    const input = new TextEncoder().encode(sharedBareRow !== null ? sharedBareKey
+    if (sharedBareRow !== undefined) assert.notEqual(sharedBareKey, withoutSettings, schema + ': rijen delen een kale sleutel');
+    const input = new TextEncoder().encode(sharedBareRow !== undefined ? sharedBareKey
       : settings === 'bare' ? withBareKey : withoutSettings);
     const expectedUnits = work.map((_, index) => {
       if (!missing.includes(index)) return (index + 1) / 4;
-      return sharedBareRow !== null ? (sharedBareRow + 1) / 4 : 1;
+      return sharedBareRow !== undefined ? (sharedBareRow + 1) / 4 : 1;
     });
 
     for (const flag of [false, true]) {
