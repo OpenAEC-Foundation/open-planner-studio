@@ -486,6 +486,86 @@ for (const route of [
   });
 }
 
+for (const route of ['mapalias', 'gelijke kopie', 'verschillende inhoud', 'onleesbaar tweede pad', 'latere schijfwijziging'] as const) {
+  await check(`1814, Windows zonder bestands-ID en met ongewijzigd doel bij aanvang: ${route}`, async () => {
+    const data = plainBytes();
+    const different = new TextEncoder().encode(new TextDecoder().decode(data).replace('Zuidas Office Building', 'andere Office Building'));
+    assert.equal(different.byteLength, data.byteLength);
+    assert.notEqual(sha(different), sha(data));
+    const workDir = mkdtempSync(join(dir, 'wachtende-windows-opslag-'));
+    const pathB = join(workDir, 'werkelijk.ifc');
+    writeFileSync(pathB, route === 'verschillende inhoud' || route === 'latere schijfwijziging' ? different : data);
+    let pathA = join(workDir, 'wachtend.ifc');
+    if (route === 'mapalias') {
+      const junction = workDir + '-junction';
+      symlinkSync(workDir, junction, 'junction');
+      pathA = join(junction, basename(pathB));
+    } else writeFileSync(pathA, data);
+
+    const ipc = desktop();
+    ipc.faults.noIdentity = true;
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const earlierWrite = runProjectFileWrite(() => gate, () => undefined);
+    let waiting: Promise<boolean> | undefined;
+    try {
+      const { store } = await openAt({ kind: 'path', path: pathA }, data, undefined, false);
+      const a = store.getState().activeDocumentId;
+      store.getState().addTask({ name: 'Wachtende wijziging van A' });
+      await store.getState().openOpenedFile(await readOpenedPathTauri(pathB, false));
+      const b = store.getState().activeDocumentId;
+      assert.notEqual(b, a);
+      store.getState().switchDocument(a);
+      waiting = ctrlS(store);
+      assert.equal(store.getState().documents.find(doc => doc.id === a)?.saveState?.saving, 1);
+      store.getState().switchDocument(b);
+      const beforeA = onDisk(pathA);
+      const beforeB = onDisk(pathB);
+      let readOwn = false;
+      ipc.faults.onCall = (command, path) => {
+        if (route === 'onleesbaar tweede pad' && command === 'plugin:fs|read_file' && path === pathB) {
+          throw new Error('Bestand kan niet worden gelezen');
+        }
+        if (route === 'latere schijfwijziging') {
+          if (command === 'plugin:fs|read_file' && path === pathA) readOwn = true;
+          if (readOwn && command === 'plugin:fs|stat' && path === pathB) writeFileSync(pathA, different);
+        }
+      };
+      release();
+      const saved = await waiting;
+      ipc.faults.onCall = null;
+      const writesA = route === 'verschillende inhoud';
+      const afterA = onDisk(pathA);
+      const dirtyA = store.getState().documents.find(doc => doc.id === a)?.payload?.isDirty;
+      assert.equal(store.getState().activeDocumentId, b);
+      store.getState().addTask({ name: 'Latere wijziging van B' });
+      assert.equal(await ctrlS(store), true);
+      const reopenedB = await readIfcFromText(readFileSync(pathB, 'utf8'));
+      assert(reopenedB.tasks.some(task => task.name === 'Latere wijziging van B'));
+      assert(!reopenedB.tasks.some(task => task.name === 'Wachtende wijziging van A'));
+      assert.equal(saved, writesA, 'A mag alleen als opgeslagen tellen als zijn doel aantoonbaar verschilt');
+      assert.equal(dirtyA, !writesA);
+      if (writesA) {
+        const reopenedA = await readIfcFromText(readFileSync(pathA, 'utf8'));
+        assert(reopenedA.tasks.some(task => task.name === 'Wachtende wijziging van A'));
+        assert.deepEqual(errors(store), []);
+      } else {
+        const expected = route === 'latere schijfwijziging' ? print(different) : beforeA;
+        assert.deepEqual(afterA, expected);
+        const error = store.getState().ui.notifications.find(n => n.severity === 'error');
+        assert.equal(error?.messageKey, route === 'latere schijfwijziging' ? 'notifications.ifcForeignTargetChanged' : 'notifications.saveFailed');
+        if (route !== 'latere schijfwijziging') assert.equal(error?.detail, basename(pathA));
+      }
+      if (route !== 'mapalias') assert.deepEqual(onDisk(pathA), afterA, 'B schrijft alleen naar zijn eigen doel');
+      else assert.deepEqual(beforeA, beforeB, 'beide tabbladen begonnen met dezelfde schijfversie');
+    } finally {
+      release();
+      await Promise.allSettled([earlierWrite, waiting]);
+      ipc.dispose();
+    }
+  });
+}
+
 await check('rij 8, Ctrl+S van een gewone planning via de eigen handle, met en zonder opslagworker', async () => {
   for (const sw of [saveWorker(), null]) {
     const handle = newHandle(plainBytes());

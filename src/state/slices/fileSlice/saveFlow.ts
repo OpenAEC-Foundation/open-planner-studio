@@ -145,9 +145,12 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     return true;
   };
 
-  const lastWriteCheck = (snapshot: AppState, write: IfcOutput) => {
+  const lastWriteCheck = (snapshot: AppState, write: IfcOutput, refuseUncomparedTarget?: () => boolean) => {
     let refused = false;
-    return { refuse: () => (refused = refuseChangedDocumentWrite(snapshot, write)), refused: () => refused };
+    return {
+      refuse: () => (refused = refuseChangedDocumentWrite(snapshot, write) || refuseUncomparedTarget?.() === true),
+      refused: () => refused,
+    };
   };
 
   /** `ownTarget`: alleen Ctrl+S (en *Opslaan* in de sluitvraag) op het eigen doel van het document vraagt de
@@ -581,9 +584,9 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
   };
 
   const compareQueuedTarget = async (target: FileRef, state: AppState) => {
-    const comparison = await compareOtherDocumentLocalTargets(get(), target, fileIdentityFs, state.activeDocumentId);
-    if (comparison === 'same') get().notify(IFC_FOREIGN_TARGET_OPEN_IN_TAB_NOTICE);
-    return comparison;
+    const targets = await compareOtherDocumentLocalTargets(get(), target, fileIdentityFs, state.activeDocumentId);
+    if (targets.comparison === 'same') get().notify(IFC_FOREIGN_TARGET_OPEN_IN_TAB_NOTICE);
+    return targets;
   };
 
   let saveAttemptSequence = 0;
@@ -667,7 +670,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       const bomHashing = bomData && write.sha256 !== undefined ? writtenFingerprint(state.ui.featureFlags, format, write, bomData) : null;
       if (ref && await documentTargetCheck(state, write, true, { leaveContentToKnownTarget: !!ownWritten, ownKnown: ownVersion })(ref)) return false;
       const ownMergeTarget = ownHandle ?? ownPath;
-      if (sleeping && ownMergeTarget && (await compareQueuedTarget(ownMergeTarget, state)) === 'same') return false;
+      if (sleeping && ownMergeTarget && (await compareQueuedTarget(ownMergeTarget, state)).comparison === 'same') return false;
       if (ownHandle && write.prepared) return await replaceOwnHandle(documentId, state, write.prepared, write, ownHandle, failureNoticeKey);
       if (ownPath) return write.prepared ? await replaceOwnPath(documentId, state, write.prepared, write, ownPath, failureNoticeKey) : false;
       if (ref?.kind === 'site' && siteStorageAvailable()) {
@@ -693,23 +696,44 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       }
       if (ref && !handleRefused && !(write.prepared && ref.kind === 'handle')) {
         try {
-          const queuedTarget = sleeping ? await compareQueuedTarget(ref, state) : 'different';
-          if (queuedTarget === 'same') return false;
+          const queuedTarget = sleeping ? await compareQueuedTarget(ref, state) : null;
+          if (queuedTarget?.comparison === 'same') return false;
           const stable = !!ownWritten && await stillWrittenKnownTarget(ownWritten, ref);
           if (!stable && ownWritten && await documentTargetCheck(state, write, true, { ownKnown: ownVersion })(ref)) return false;
           const known = stable || write.prepared ? null : guardedKnownTarget(start, ref);
-          if (queuedTarget === 'unknown' && !stable) {
+          if (queuedTarget?.comparison === 'unknown' && (!stable || ref.kind === 'path')) {
             const queued = state.queuedSaveTarget;
-            const verified = known ?? (!write.prepared && ref.kind === 'path' && queued?.path === ref.path ? queued.fingerprint : null);
+            const verified = ownWritten && stable ? ownWritten
+              : known ?? (!write.prepared && ref.kind === 'path' && queued?.path === ref.path ? queued.fingerprint : null);
             if (!verified || ref.kind === 'site') return notifyUnperformedSave(state);
-            const content = await knownTargetContent(ref, verified);
+            const content = stable ? 'same' : await knownTargetContent(ref, verified);
             if (content !== 'same') {
               get().notify(ownTargetContentNotice(content));
               return false;
             }
+            if (queuedTarget.uncertainPaths) {
+              let allDifferent = true;
+              for (const path of queuedTarget.uncertainPaths) {
+                if (await knownTargetContent({ kind: 'path', path }, verified) !== 'changed') {
+                  allDifferent = false;
+                  break;
+                }
+              }
+              const current = await knownTargetContent(ref, verified);
+              if (current !== 'same') {
+                get().notify(ownTargetContentNotice(current));
+                return false;
+              }
+              if (!allDifferent) return notifyUnperformedSave(state);
+            }
           } else if (known && await refuseChangedKnownTarget(ref, known, start)) return false;
           if (refuseChangedDocumentWrite(state, write)) return false;
-          const last = lastWriteCheck(state, write);
+          const pathsStillCovered = queuedTarget?.pathsStillCovered;
+          const last = lastWriteCheck(state, write, pathsStillCovered && (() => {
+            if (pathsStillCovered(get())) return false;
+            notifyUnperformedSave(state);
+            return true;
+          }));
           const hashing = bomHashing ?? writtenFingerprint(state.ui.featureFlags, format, write, bomData ?? undefined);
           const saved = write.prepared
             ? await saveNewBytesToRef(ref, write.prepared.bytes, last.refuse)

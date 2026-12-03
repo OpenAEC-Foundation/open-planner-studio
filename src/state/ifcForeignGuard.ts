@@ -291,34 +291,43 @@ async function missingFile(fs: FileIdentityFs, path: string): Promise<boolean> {
   try { await fs.stat(path); return false; } catch (error) { return missingTarget(error); }
 }
 
+interface OtherDocumentLocalTargets {
+  comparison: FileIdentityComparison;
+  uncertainPaths?: readonly string[];
+  pathsStillCovered?: (current: Pick<WriteTargetState, 'getOpenDocumentPayloads'>) => boolean;
+}
+
 export async function compareOtherDocumentLocalTargets(
   s: Pick<WriteTargetState, 'getOpenDocumentPayloads'>, target: FileRef,
   identityFs: WriteTargetDeps['identityFs'], exceptDocumentId: string,
-): Promise<FileIdentityComparison> {
-  if (target.kind === 'site') return 'different';
-  let result: FileIdentityComparison = 'different';
+): Promise<OtherDocumentLocalTargets> {
+  if (target.kind === 'site') return { comparison: 'different' };
   if (target.kind === 'path') {
-    const docs = openFileDocuments(s, exceptDocumentId);
-    if (docs.length === 0) return 'different';
-    if (docs.some(doc => doc.path === target.path)) return 'same';
+    const paths = new Set(openFileDocuments(s, exceptDocumentId).map(doc => doc.path));
+    if (paths.has(target.path)) return { comparison: 'same' };
+    const pathsStillCovered = (current: Pick<WriteTargetState, 'getOpenDocumentPayloads'>) =>
+      openFileDocuments(current, exceptDocumentId).every(doc => paths.has(doc.path));
     let fs: FileIdentityFs | undefined;
-    try { fs = await identityFs(); } catch { fs = undefined; }
-    if (!fs) return 'unknown';
-    for (const doc of docs) {
-      const comparison = await compareFilePaths(fs, target.path, doc.path);
-      if (comparison === 'same') return 'same';
-      if (comparison === 'unknown') result = 'unknown';
+    if (paths.size > 0) {
+      try { fs = await identityFs(); } catch { fs = undefined; }
     }
-    return result;
+    const uncertainPaths: string[] = [];
+    for (const path of paths) {
+      const comparison = fs ? await compareFilePaths(fs, target.path, path) : 'unknown';
+      if (comparison === 'same') return { comparison: 'same' };
+      if (comparison === 'unknown') uncertainPaths.push(path);
+    }
+    return { comparison: uncertainPaths.length ? 'unknown' : 'different', uncertainPaths, pathsStillCovered };
   }
+  let comparison: FileIdentityComparison = 'different';
   for (const { id, payload } of s.getOpenDocumentPayloads()) {
     if (id === exceptDocumentId || payload.siteFileId || !payload.fileHandle) continue;
-    if (payload.fileHandle === target.handle) return 'same';
-    const comparison = await compareFileHandleEntries(payload.fileHandle, target.handle);
-    if (comparison === 'same') return 'same';
-    if (comparison === 'unknown') result = 'unknown';
+    if (payload.fileHandle === target.handle) return { comparison: 'same' };
+    const handleComparison = await compareFileHandleEntries(payload.fileHandle, target.handle);
+    if (handleComparison === 'same') return { comparison: 'same' };
+    if (handleComparison === 'unknown') comparison = 'unknown';
   }
-  return result;
+  return { comparison };
 }
 
 async function isOpenIfcxFile(
