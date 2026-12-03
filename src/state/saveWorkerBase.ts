@@ -9,7 +9,7 @@ const activeContent = (state: AppState) => documentContentOf(state, state.active
 
 export function giveSaveWorkerDocumentBases(
   store: Pick<AppStore, 'getState' | 'subscribe'>,
-  worker: Pick<IfcSaveWorker, 'seed' | 'forget' | 'generation' | 'prepareRename' | 'hasOpeningScan'>,
+  worker: Pick<IfcSaveWorker, 'seed' | 'forget' | 'generation' | 'prepareRename' | 'hasOpeningScan' | 'onMergeRetired'>,
   idle: Idle = whenIdle,
 ): () => void {
   const based = new Map<string, { readonly content: number; readonly generation: number; readonly source?: IfcSource }>();
@@ -82,10 +82,12 @@ export function giveSaveWorkerDocumentBases(
     }
     if (unbased(state)) schedule();
   });
+  const unlisten = worker.onMergeRetired(() => { if (unbased(store.getState())) schedule(); });
   schedule();
   return () => {
     disposed = true;
     unsubscribe();
+    unlisten();
     for (const [id, entry] of based) if (entry.source) worker.forget(id);
   };
 }
