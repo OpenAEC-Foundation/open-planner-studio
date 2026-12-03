@@ -289,7 +289,7 @@ for (const label of cases) {
   const id = `model-${label}`;
   const record = { id, isDirty: true, filePath: null, datesAsRecorded: false, ifc: snapshotText('Voor de crash'),
     foreignSource: { filePath: mode === 'desktop' ? diskPath : null, siteFileId },
-    ifcSource: { ...reference, ...(label === 'met handle' ? { handle: handleOf('herstel.ifc') } : {}) } };
+    ifcSource: { ...reference, ...(label === 'met handle' ? { handle: handleOf('herstel.ifc'), handleIsSaveTarget: true as const } : {}) } };
   const healthy = { id: 'gezond', isDirty: true, filePath: null, datesAsRecorded: false, ifc: snapshotText('Gezond tabblad') };
   const hasCopy = mode === 'web' && label !== 'met handle';
   await saveRecovery({

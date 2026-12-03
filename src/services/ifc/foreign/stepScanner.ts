@@ -1,4 +1,5 @@
 import { stepText, unquoteStepToken } from '../stepLexical';
+import { isStepDigit, isStepNameChar, isStepSpaceChar } from '../stepCharClasses';
 import { IFC_MERGE_COMPARISON } from './mergeComparison';
 
 export const MAX_STEP_ID = 0x7fffffff;
@@ -12,10 +13,8 @@ const KIND_ENTITEIT = 2;
 const KIND_STAART = 3;
 const KIND_NAMES: readonly ChunkKind[] = ['kop', 'data', 'entiteit', 'staart'];
 
-const CH_TAB = 9;
 const CH_LF = 10;
 const CH_CR = 13;
-const CH_SPACE = 32;
 const CH_HASH = 35;
 const CH_QUOTE = 39;
 const CH_LPAREN = 40;
@@ -29,22 +28,13 @@ const CH_BACKSLASH = 92;
 const COMPRESSED_GLOBAL_ID = /^[0-9A-Za-z_$]{22}$/;
 const globalIdPrefix = (a: number, b: number, c: number, d: number) => (a << 24) | (b << 16) | (c << 8) | d;
 
-function isWord(c: number): boolean {
-  return (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95;
-}
-function isSpace(c: number): boolean {
-  return c === CH_SPACE || (c >= CH_TAB && c <= CH_CR);
-}
 function isUpperWord(c: number): boolean {
   return (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || c === 95;
-}
-function isDigit(c: number): boolean {
-  return c >= 48 && c <= 57;
 }
 export function skipBlank(b: Uint8Array, i: number): number {
   const n = b.length;
   for (;;) {
-    while (i < n && isSpace(b[i])) i++;
+    while (i < n && isStepSpaceChar(b[i])) i++;
     if (b[i] === CH_SLASH && b[i + 1] === CH_STAR) { i = skipQuotedOrComment(b, i); continue; }
     return i;
   }
@@ -196,7 +186,7 @@ export class StepIndex {
     const from = this.#entStart[i] + 1;
     if (from <= 0) return '';
     let to = from;
-    while (to < this.#end[i] && isWord(this.#bytes[to])) to++;
+    while (to < this.#end[i] && isStepNameChar(this.#bytes[to])) to++;
     return String.fromCharCode(...this.#bytes.subarray(from, to));
   }
   chunkOf(id: string): number {
@@ -487,10 +477,10 @@ export const isKnownRootType = (type: string): boolean => KNOWN_ROOT_TYPES.has(t
 
 function openParenOf(b: Uint8Array, at: number): number {
   let i = at + 1;
-  while (isWord(b[i])) i++;
+  while (isStepNameChar(b[i])) i++;
   i = skipBlank(b, i);
   i = skipBlank(b, i + 1);
-  while (isWord(b[i])) i++;
+  while (isStepNameChar(b[i])) i++;
   return skipBlank(b, i);
 }
 
@@ -600,7 +590,7 @@ export function utf8BomLength(b: Uint8Array): number {
 function skipBlankStrict(b: Uint8Array, i: number): number {
   const n = b.length;
   for (;;) {
-    while (i < n && isSpace(b[i])) i++;
+    while (i < n && isStepSpaceChar(b[i])) i++;
     if (b[i] === CH_SLASH && b[i + 1] === CH_STAR) { i = skipQuotedOrCommentStrict(b, i); continue; }
     return i;
   }
@@ -662,12 +652,12 @@ export function scanStep(bytes: Uint8Array): StepIndex {
     let i = at + 1;
     let idValue = 0;
     lastIdTooLarge = false;
-    while (i < n && isDigit(b[i])) {
+    while (i < n && isStepDigit(b[i])) {
       if (idValue <= MAX_STEP_ID) idValue = idValue * 10 + (b[i] - 48);
       i++;
     }
     if (idValue > MAX_STEP_ID) { lastIdTooLarge = true; idValue = -1; }
-    if (i === at + 1 || isWord(b[i])) return -1;
+    if (i === at + 1 || isStepNameChar(b[i])) return -1;
     lastId = idValue;
     i = skipBlank(b, i);
     if (b[i] !== CH_EQ) return -1;
@@ -679,7 +669,7 @@ export function scanStep(bytes: Uint8Array): StepIndex {
     } else {
       const typeStart = i;
       while (i < n && isUpperWord(b[i])) i++;
-      if (i === typeStart || isWord(b[i])) return -1;
+      if (i === typeStart || isStepNameChar(b[i])) return -1;
       lastType = internType(typeStart, i);
       i = skipBlank(b, i);
       if (b[i] !== CH_LPAREN) return -1;
@@ -704,7 +694,7 @@ export function scanStep(bytes: Uint8Array): StepIndex {
       else if (c === CH_HASH) {
         let j = i + 1;
         let refValue = 0;
-        while (j < n && isDigit(b[j])) {
+        while (j < n && isStepDigit(b[j])) {
           if (refValue <= MAX_STEP_ID) refValue = refValue * 10 + (b[j] - 48);
           j++;
         }
@@ -733,7 +723,7 @@ export function scanStep(bytes: Uint8Array): StepIndex {
         if (skip >= 0) { if (c === CH_QUOTE) lastSig = skip - 1; i = skip; continue; }
       }
       if (c === CH_SEMI) return i;
-      if (!isSpace(c)) lastSig = i;
+      if (!isStepSpaceChar(c)) lastSig = i;
       i++;
     }
     return -1;
