@@ -43,6 +43,7 @@ for (const file of ifcFiles('public/examples')) {
 const base = readFileSync('public/examples/showcase-verbouwing-eengezinswoning.ifc', 'utf8');
 const project = /^#(\d+)=IFCPROJECT\('[^']*',#\d+,'([^']*)'/m.exec(base)!;
 const end = base.lastIndexOf('ENDSEC;');
+const projectId = readIFC(base).project.id;
 let n = 0;
 for (const [pset, props] of OPS_JSON_PROPS) {
   for (const prop of props) {
@@ -55,7 +56,7 @@ for (const [pset, props] of OPS_JSON_PROPS) {
     const text = base.slice(0, end) + extra + base.slice(end);
     let got: unknown;
     try { got = readIFC(text).ifcUnreadableJson; } catch (error) { got = `gooit: ${String(error)}`; }
-    eq(`${pset}.${prop}: een onleesbare waarde noemt het object en de property`, got, [`${project[2]} (${prop})`]);
+    eq(`${pset}.${prop}: een onleesbare waarde noemt het object, zijn id en de property`, got, [{ label: `${project[2]} (${prop})`, ids: [projectId] }]);
   }
 }
 

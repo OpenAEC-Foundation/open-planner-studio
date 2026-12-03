@@ -137,6 +137,11 @@ function openParsed(parsed: ImportResult, featureFlags?: FeatureFlagValues): Ope
   const importWarnings: ScheduleWarning[] = parsed.xerArchiveIssue
     ? [{ code: 'XER_ARCHIVE_DROPPED', ids: [], detail: parsed.xerArchiveIssue.code }]
     : [];
+  const unreadableJson = parsed.ifcUnreadableJson ?? [];
+  if (unreadableJson.length > 0) {
+    importWarnings.push({ code: 'OPS_JSON_UNREADABLE', ids: [...new Set(unreadableJson.flatMap(entry => entry.ids))],
+      detail: unreadableJson.map(entry => entry.label).join('; ') });
+  }
 
   const ctx = createAppStoreContext({ emitHostEvents: false });
   if (featureFlags) ctx.store.setState(s => { s.ui.featureFlags = { ...featureFlags }; });

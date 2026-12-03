@@ -323,6 +323,7 @@ components:
                   - RELATION_IGNORED
                   - HAMMOCK_WITHOUT_FINISH_DRIVER
                   - XER_ARCHIVE_DROPPED
+                  - OPS_JSON_UNREADABLE
                   - MINUTE_MODEL_CONVERTED
               ids:
                 type: array
@@ -330,7 +331,12 @@ components:
                   type: string
               detail:
                 type: string
-                description: Short fixed reason, only for codes that have one (`XER_ARCHIVE_DROPPED`).
+                description: |
+                  Short fixed reason, only for codes that have one (`XER_ARCHIVE_DROPPED`). For
+                  `OPS_JSON_UNREADABLE` it names each object and property whose stored OPS value (JSON) could
+                  not be read, as `Object name (Property)`, separated by `; `; `ids` are the ids of those
+                  objects (calendar, resource, task or project). The file usually comes from Open Planner
+                  Studio 0.1, which did not yet write text as standard STEP; the values are left out.
               maxShiftWorkdays:
                 type: number
                 description: |

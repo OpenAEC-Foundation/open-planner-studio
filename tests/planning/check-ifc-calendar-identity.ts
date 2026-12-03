@@ -187,7 +187,7 @@ same('§9 fixture: oude writer schreef geen H7-markering', ['WorkStartHour', 'Wo
   const parsed = readIFC(legacyIfc);
   same('§9a oud bestand: projectkalender wordt weer scalair 07-16/8', calendarShape(parsed.calendar), legacy.projectCalendar);
   same('§9a oud bestand: de letterlijke 0.1-JSON in LibraryOrigin leest als gewone STEP niet, en het lezen noemt de kalender',
-    parsed.ifcUnreadableJson, ['Bouwkalender NL (LibraryOrigin)']);
+    parsed.ifcUnreadableJson, [{ label: 'Bouwkalender NL (LibraryOrigin)', ids: [parsed.calendar.id] }]);
   same('§9a oud bestand: zonder leesbare LibraryOrigin is de bibliotheekkopie niet gekoppeld',
     classifyCalendarOnOpen(parsed.calendar, legacy.pool), 'unbound');
   for (const foreign of [false, true]) {

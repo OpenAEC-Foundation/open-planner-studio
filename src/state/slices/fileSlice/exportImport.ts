@@ -224,7 +224,7 @@ export function importFailureNotice(err: unknown, detail: string): NotifyInput {
 }
 
 export function unreadableJsonNotice(results: readonly ImportResult[]): NotifyInput | undefined {
-  const items = results.flatMap(result => result.ifcUnreadableJson ?? []);
+  const items = results.flatMap(result => result.ifcUnreadableJson ?? []).map(entry => entry.label);
   if (items.length === 0) return undefined;
   return { severity: 'info', sticky: true, messageKey: 'notifications.ifcUnreadableJson', params: { count: items.length, items: items.join('; ') } };
 }

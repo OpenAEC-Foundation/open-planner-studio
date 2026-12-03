@@ -32,6 +32,7 @@ import type { Task } from '@/types/task';
 import { foreignWorkMethodSource, oldOwnSource, OLD_TASK_READ } from '../mcp/headlessCorpus';
 import { answerDigest, corpusCases, FORMS } from '../../headless/server/smoke-corpus.mjs';
 import { checkVoltooid } from './checkKit';
+import { openInStore } from './ifcAppRoute';
 
 async function main(): Promise<void> {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -353,6 +354,28 @@ async function main(): Promise<void> {
       && !modern.schedule().warnings.some(x => x.code === 'MINUTE_MODEL_CONVERTED'), JSON.stringify(modern.openWarnings));
     const example = await openIfc(readFileSync(files[0], 'utf8'));
     ok('7f een voorbeeldbestand meldt niets bij het openen', example.openWarnings.length === 0, JSON.stringify(example.openWarnings));
+  }
+
+  {
+    const bytes = readFileSync(join(root, 'tests/planning/fixtures/h7-kalender-oude-writer.ifc'));
+    for (const [route, foreign] of [['tekst', false], ['bytes', true]] as const) {
+      const doc = route === 'tekst' ? await openIfc(bytes.toString('utf8')) : await openIfcBytes(new Uint8Array(bytes));
+      const { store } = await openInStore(new Uint8Array(bytes), 'oud.ifc', { ifcForeignContent: foreign });
+      const app = store.getState();
+      const notice = app.ui.notifications.filter(n => n.messageKey === 'notifications.ifcUnreadableJson');
+      const calendarIds = [...new Set([app.calendar, ...app.calendars].filter(c => c.name === 'Bouwkalender NL').map(c => c.id))];
+      const expected = [{ code: 'OPS_JSON_UNREADABLE', ids: calendarIds, detail: notice[0]?.params?.items }];
+      ok(`7g ${route}: de app meldt de onleesbare LibraryOrigin van de 0.1-kalender`,
+        notice.length === 1 && notice[0].params?.items === 'Bouwkalender NL (LibraryOrigin)' && calendarIds.length === 1,
+        JSON.stringify([notice.map(n => n.params), calendarIds]));
+      ok(`7g ${route}: openWarnings = de app (zelfde kalender-id en dezelfde namen)`,
+        JSON.stringify(doc.openWarnings.filter(w => w.code === 'OPS_JSON_UNREADABLE')) === JSON.stringify(expected),
+        JSON.stringify(doc.openWarnings));
+      ok(`7g ${route}: de samenvatting van schedule() houdt de waarschuwing`,
+        JSON.stringify(doc.schedule().warnings.filter(w => w.code === 'OPS_JSON_UNREADABLE')) === JSON.stringify(expected));
+    }
+    const example = await openIfc(readFileSync(files[0], 'utf8'));
+    ok('7g een voorbeeldbestand meldt geen OPS_JSON_UNREADABLE', !example.openWarnings.some(w => w.code === 'OPS_JSON_UNREADABLE'));
   }
 
   // T3: tekst-API zonder bytesbehoud mag vreemde psets niet stil uit de uitvoer laten verdwijnen.

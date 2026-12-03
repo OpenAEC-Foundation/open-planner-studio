@@ -844,7 +844,7 @@ export const fileTools: McpToolDef[] = [
             `${documents.length === 1 ? '' : 's'}. Saving writes IFC.`,
           );
         }
-        const unreadableJson = (isMultiDocumentImport(parsed) ? parsed.results : [parsed]).flatMap(r => r.ifcUnreadableJson ?? []);
+        const unreadableJson = (isMultiDocumentImport(parsed) ? parsed.results : [parsed]).flatMap(r => r.ifcUnreadableJson ?? []).map(entry => entry.label);
         if (unreadableJson.length > 0) {
           notices.push(`${unreadableJson.length} stored OPS value${unreadableJson.length === 1 ? '' : 's'} in this IFC file could not be ` +
             `read and ${unreadableJson.length === 1 ? 'was' : 'were'} left out: ${unreadableJson.join('; ')}. The file probably comes from ` +

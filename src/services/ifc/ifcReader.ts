@@ -39,7 +39,7 @@ import { SEQUENCE_SLOT, lagTimeSlots } from './ifcSequenceSlots';
 import { RESOURCE_SLOT } from './ifcResourceSlots';
 import { cleanIfcSchemaName, ifcSchemaUnconfirmedOnRead } from './ifcSchemaQuestion';
 import { parseForeignSourceFingerprint, parseForeignSourceTarget, type ForeignSourceRecord } from './foreign/foreignSourceMark';
-import type { ImportLabels, ImportResult, RecordedSourceFormat, XerArchiveIssue, XerArchiveIssueCode } from '@/services/importTypes';
+import type { ImportLabels, ImportResult, RecordedSourceFormat, UnreadableOpsJson, XerArchiveIssue, XerArchiveIssueCode } from '@/services/importTypes';
 import {
   DEFAULT_PRIORITY, IFC_TIME_ANCHOR, MEASURE_TO_FIELD, IFC_TO_RESOURCE_TYPE, COST_RESOURCE_OBJECT_TYPE,
 } from './ifcConstants';
@@ -306,7 +306,10 @@ export function readIFC(
     .filter((e): e is StepEntity => !!e && stripQuotes(e.args[0] || '') === PROP.Project.TimeModel)
     .map(e => parseTypedValue(e.args[2] || '')).find((value): value is string => typeof value === 'string');
   const ifcLiteralCalendarIds = [...new Set([calendar, ...resourceCalendars].filter(cal => literalTimeCalendars.has(cal)).map(cal => cal.id))];
-  const ifcUnreadableJson = unreadableOpsJson(entities, entityMap);
+  const appIdByStep = new Map<string, string>([...taskStepIdMap, ...resourceStepIdMap]);
+  const appIdByGuid = new Map(Object.entries(guidLog).map(([seed, guid]) => [guid, seed.slice(seed.indexOf(':') + 1)]));
+  const ifcUnreadableJson = unreadableOpsJson(entities, entityMap, (object) => object.type === 'IFCPROJECT' ? project.id
+    : appIdByStep.get(object.id) ?? appIdByGuid.get(ifcSlotText(object.args[0])));
   return {
     project, calendar, tasks, sequences, resources, assignments,
     ...(timeModel ? { timeModel } : {}),
@@ -332,18 +335,22 @@ export function readIFC(
   };
 }
 
-function unreadableOpsJson(entities: StepEntity[], entityMap: Map<string, StepEntity>): string[] {
-  const owners = new Map<string, string[]>();
+function unreadableOpsJson(
+  entities: StepEntity[],
+  entityMap: Map<string, StepEntity>,
+  appIdOf: (object: StepEntity) => string | undefined,
+): UnreadableOpsJson[] {
+  const owners = new Map<string, StepEntity[]>();
   for (const { pset, objectRefs } of propertySetRelations(entities, entityMap)) {
     if (!OPS_JSON_PROPS.has(stripQuotes(pset.args[2] || ''))) continue;
-    const names = owners.get(pset.id) ?? [];
+    const objects = owners.get(pset.id) ?? [];
     for (const ref of objectRefs) {
       const object = entityMap.get(ref);
-      if (object) names.push(stripQuotes(object.args[2] || '') || `#${object.id}`);
+      if (object) objects.push(object);
     }
-    owners.set(pset.id, names);
+    owners.set(pset.id, objects);
   }
-  const unreadable = new Set<string>();
+  const unreadable = new Map<string, Set<string>>();
   for (const pset of entities) {
     if (pset.type !== 'IFCPROPERTYSET') continue;
     const jsonProps = OPS_JSON_PROPS.get(stripQuotes(pset.args[2] || ''));
@@ -358,12 +365,19 @@ function unreadableOpsJson(entities: StepEntity[], entityMap: Map<string, StepEn
       try {
         JSON.parse(value);
       } catch {
-        const objects = [...new Set(owners.get(pset.id) ?? [])];
-        unreadable.add(objects.length > 0 ? `${objects.join(', ')} (${name})` : name);
+        const objects = owners.get(pset.id) ?? [];
+        const names = [...new Set(objects.map(object => stripQuotes(object.args[2] || '') || `#${object.id}`))];
+        const label = names.length > 0 ? `${names.join(', ')} (${name})` : name;
+        const ids = unreadable.get(label) ?? new Set<string>();
+        for (const object of objects) {
+          const id = appIdOf(object);
+          if (id) ids.add(id);
+        }
+        unreadable.set(label, ids);
       }
     }
   }
-  return [...unreadable];
+  return [...unreadable].map(([label, ids]) => ({ label, ids: [...ids] }));
 }
 
 function collectIfcGlobalIds(
