@@ -401,6 +401,11 @@ function scheduledTaskDurationText(task: Task, ctx: TaskColumnContext): string {
   return `${formatTaskDurationInput(task)}d`;
 }
 
+export function matchesScheduledDurationDisplay(value: unknown, task: Task, ctx: TaskColumnContext): boolean {
+  const parsed = parseScheduledTaskDuration(scheduledTaskDurationText(task, ctx), task, ctx);
+  return parsed.ok && canonicalGridJson(parsed.value) === canonicalGridJson(value);
+}
+
 function scheduledTaskDurationEditText(task: Task, ctx: TaskColumnContext): string {
   const input = durationInputContext(task, ctx);
   return localizeDecimalPoint(formatTaskDurationInput(task, { shownUnit: input.shownUnit, hoursPerDay: input.hoursPerDay }), ctx.numberLocale);
@@ -751,34 +756,59 @@ function unitsText(unitsPerDay: number, locale: string | undefined): string {
   return formatReportNumber(unitsPerDay, locale);
 }
 
-const parseAssignmentWork: Parser = (text, task, ctx) => {
+type AssignmentWorkBeforePaste = {
+  task: Task;
+  context: TaskColumnContext;
+  workByResource: ReadonlyMap<string, number | undefined>;
+};
+
+export function parseAssignmentWork(
+  text: string, task: Task, ctx: TaskColumnContext, beforePaste?: AssignmentWorkBeforePaste,
+): ReturnType<Parser> {
   const structured = structuredClipboardPayload(text, ASSIGNMENT_CLIPBOARD_MARKER);
   if (!structured.ok || structured.value !== undefined) return structured;
   const pairs = assignmentPairs(text);
   if (pairs.length === 0) return failure('assignmentWork', text);
   const result = assignmentWorkTokens(task, ctx);
+  const pasted: TaskAssignmentToken[] = [];
   const tokenByAssignmentId = new Map(result.map(token => [token.assignmentId, token] as const));
   const seen = new Set<string>();
   for (const pair of pairs) {
     const separator = pair.lastIndexOf(':');
     if (separator <= 0) return failure('assignmentWork', pair);
-    const resolved = resolveAssignment(pair.slice(0, separator).trim(), task, ctx);
+    const reference = pair.slice(0, separator).trim();
     const typed = pair.slice(separator + 1).trim();
     const hours = Number(typed.replace(',', '.'));
+    const validHours = Number.isFinite(hours) && hours > 0;
+    const priorResolution = beforePaste && resolveAssignment(reference, beforePaste.task, beforePaste.context);
+    const prior = priorResolution?.ok ? priorResolution.value : undefined;
+    if (prior) {
+      const shown = beforePaste?.workByResource.get(prior.resourceId);
+      if (shown !== undefined && validHours
+        && (typed === workHoursText(shown, ctx.numberLocale) || Math.round(hours * 60) === shown)) {
+        if (seen.has(prior.id)) return failure('assignmentDuplicateId', prior.id);
+        seen.add(prior.id);
+        continue;
+      }
+      if (isCostAssignment(prior, ctx) && (typed === '—' || typed === '-')) continue;
+    }
+    const resolved = resolveAssignment(prior?.id ?? reference, task, ctx);
     if (!resolved.ok) return resolved;
     if (isCostAssignment(resolved.value, ctx)) {
       if (typed === '—' || typed === '-') continue;
       return failure('assignmentCostResource', pair);
     }
-    if (!Number.isFinite(hours) || hours <= 0) return failure('assignmentWork', pair);
+    if (!validHours) return failure('assignmentWork', pair);
     if (seen.has(resolved.value.id)) return failure('assignmentDuplicateId', resolved.value.id);
     seen.add(resolved.value.id);
     const token = tokenByAssignmentId.get(resolved.value.id)!;
-    if (typed === workHoursText(token.remainingWorkMinutes, ctx.numberLocale)) continue;
-    token.remainingWorkMinutes = Math.round(hours * 60);
+    if (typed !== workHoursText(token.remainingWorkMinutes, ctx.numberLocale)) {
+      token.remainingWorkMinutes = Math.round(hours * 60);
+    }
+    if (beforePaste) pasted.push(token);
   }
-  return success(result);
-};
+  return success(beforePaste ? pasted : result);
+}
 
 function validateAssignmentWorkTokens(value: unknown, task: Task, ctx: TaskColumnContext): GridResult<unknown, readonly CellValidationError[]> {
   const base = validateAssignmentTokens(value, task, ctx, 'assignmentWork');

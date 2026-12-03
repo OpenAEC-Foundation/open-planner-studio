@@ -1041,12 +1041,14 @@ await proof('B4', 'HoursPerDay 9007199254740993 (boven 2^53) blijft', latin1(set
   await proof('verstopt stuk', 'idem, en een V-stuk wijst ernaar', latin1(before47(eigen, hidden).replace('(#397,#398));', '(#397,#398,#402));')), 'verstopt-stuk', rewrite);
   await proof('verstopt stuk', 'commentaar met #12 vóór een eigen taak', latin1(before47(eigen, '/* zie #12 */\n')), 'verstopt-stuk', rewrite);
   await proof('verstopt stuk', 'gewoon commentaar vóór een eigen taak', latin1(before47(eigen, '/* gewoon commentaar */\n')), 'schrijft');
-  // `\S\'` in een string van een eigen stuk (VERMOED van review ronde 8, knownbug 1050): de lezer leest het anders dan de
-  // norm, en het bestand opent met de flag niet (de modelweigering op de tekst van de lezer). De merge krijgt het dus niet.
   const escaped = eigen.replace("'Start of refurbishment',$,", "'Start of refurbishment','a\\S\\'',");
-  ok("verstopt stuk: de bron heeft \\S\\' in de omschrijving van #47", escaped !== eigen);
-  const refused = await openForeign(latin1(escaped)).then(() => 'opent', (e: unknown) => (e instanceof IfcParseError ? e.reason : String(e)));
-  ok(`verstopt stuk: \\S\\' in een eigen string opent met de flag niet (${refused})`, refused === 'building-model');
+  ok("1050: de bron heeft \\S\\' in de omschrijving van #47", escaped !== eigen);
+  const escapedBytes = latin1(escaped);
+  const opened = await openForeign(escapedBytes);
+  ok('1050: de omschrijving decodeert tot a§ en het model blijft vreemd',
+    taskBy(opened, 47).description === 'a§' && opened.ifcSource?.foreign === true);
+  const unchanged = await proof('1050', 'gecodeerde omschrijving en model ongewijzigd opslaan', escapedBytes, 'schrijft');
+  ok('1050: ongewijzigd opslaan houdt alle bronbytes', unchanged.out !== undefined && sameBytes(unchanged.out, escapedBytes));
 }
 
 // ── Combinaties: een bewerking met een wijziging van het project, en twee bewerkingen samen ──

@@ -1,5 +1,5 @@
 import {
-  canWriteToRefWithoutPrompt, fileIdentityFs, handleWritePermission, localTargetName, pickSavePath, pickSaveTarget, sameFileRef, saveDataDialog,
+  canWriteToRefWithoutPrompt, fileIdentityFs, handleWritePermission, localTargetName, pickSavePath, pickSaveTarget, sameFileRefSync, saveDataDialog,
   saveDataToPath, saveNewBytesDialog, saveNewBytesToRef, saveTargetRef, saveToRef, sourceTargetContent, writeTargetReaders,
   type FileRef, type PickedSaveTarget, type SaveOutcome, type SaveTargetCheck,
 } from '@/services/fileAccess';
@@ -23,7 +23,9 @@ import { foreignChangesQuestionFor, notifyForeignChangesWritten } from '../../fo
 import { askForeignChanges, type ForeignChangesQuestion } from '@/services/ifc/foreignChangesQuestion';
 import { saveForeignChangesQuestion } from '@/utils/settingsStore';
 import { castDraft } from 'immer';
-import { bomMark, planOnlyQuestionApplies, withUtf8Bom, writtenFingerprint, type IfcOutput, type IfcOutputCompute } from '../../prepareIfcOutput';
+import {
+  bomMark, computeForDocument, planOnlyQuestionApplies, withUtf8Bom, writtenFingerprint, type IfcOutput, type IfcOutputCompute,
+} from '../../prepareIfcOutput';
 import { ByteWriteError } from '@/services/fileAccess/byteWrite';
 import { capturedTargetReaders, type TargetReaders } from '@/services/fileAccess/foreignSourceTarget';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
@@ -97,7 +99,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     }
     const refs = format === 'ifcx' ? state.ifcxReferences : null;
     const copy = refs && ifcxCopies.get(refs);
-    const worker = runtime.ifcSaveCompute;
+    const worker = computeForDocument(runtime.ifcSaveCompute, state.activeDocumentId);
     const reuse: IfcOutputCompute | undefined = copy && worker
       ? async (job, stop) => {
         if (job.kind !== 'writer') return worker(job, stop);
@@ -200,7 +202,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
   const movedOwnTarget = (snapshot: AppState, target: FileRef): boolean => {
     const current = saveSourceForDocument(get(), snapshot.activeDocumentId);
     const now = current && saveTargetRef(current);
-    if (now && sameFileRef(now, target)) return false;
+    if (now && sameFileRefSync(now, target)) return false;
     get().notify(SAVE_CHANGED_NOTICE);
     return true;
   };
@@ -859,7 +861,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         set((s) => {
           const target = documentFields(s);
           const now = target ? saveTargetRef(target) : null;
-          if (!target || !now || !sameFileRef(now, own) || !sameDocumentContent(s, content)) return;
+          if (!target || !now || !sameFileRefSync(now, own) || !sameDocumentContent(s, content)) return;
           target.knownTargetFingerprint = { sha256, byteLength: bytes.byteLength, origin: 'written', ...bomMark(bytes) };
           clearChangedOnDisk(s, documentId);
         });

@@ -180,7 +180,7 @@ test('Alt+Shift+→ vraagt eerst; Verplaatsen verhuist de toewijzing naar de nie
   await page.keyboard.press('Alt+Shift+ArrowRight');
 
   await expect(dialog(page)).toBeVisible();
-  await expect(dialog(page)).toContainText('Task becomes a summary task');
+  await expect(page.getByRole('dialog', { name: 'Task becomes a summary task', exact: true })).toBeVisible();
   await expect(dialog(page).locator('[data-ops-phase-dialog-text]')).toHaveText(
     "'Metselen' gets the subtask 'Voegen' and becomes a summary task. A summary task has no assignments of its own. "
     + 'What do you want to do with the assignment of Metselaar?',
