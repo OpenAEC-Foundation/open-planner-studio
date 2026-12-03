@@ -265,7 +265,16 @@ test('kolomkop: verplaatsen, verbreden, passend maken, vastzetten en verwijderen
   await expect(floatHeader).toHaveAttribute('aria-sort', 'ascending');
   const floatLabel = floatHeader.locator('.task-grid-column-label');
   await expect(floatLabel).toBeVisible();
-  expect((await floatLabel.boundingBox())!.width).toBeGreaterThan(8);
+  const floatLabelRoom = await floatLabel.evaluate(label => {
+    const probe = label.cloneNode() as HTMLElement;
+    probe.textContent = `${label.textContent!.charAt(0)}\u2026`;
+    Object.assign(probe.style, { position: 'absolute', visibility: 'hidden', width: 'auto', overflow: 'visible' });
+    label.parentElement!.append(probe);
+    const needed = probe.getBoundingClientRect().width;
+    probe.remove();
+    return { shown: label.getBoundingClientRect().width, needed };
+  });
+  expect(floatLabelRoom.shown).toBeGreaterThanOrEqual(floatLabelRoom.needed);
   await floatHeader.locator('.task-grid-column-sort').hover();
   const floatArrowBox = (await floatHeader.locator('.task-grid-column-sort').boundingBox())!;
   const floatRemoveBox = (await floatHeader.locator('.task-grid-remove-column').boundingBox())!;

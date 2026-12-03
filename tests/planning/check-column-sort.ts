@@ -66,6 +66,10 @@ for (const [index, order] of mixedOrders.entries()) {
     ids(sortTasks(order.map(code => task(code, { wbsCode: code })), [{ field: wbs, dir: 'asc' }], ctx)),
     ['1.01', '1.1', '1.1A', '1.2', '1.10']);
 }
+eq('lange cijferreeksen in een WBS-code vergelijken op volle precisie',
+  ids(sortTasks(['1.9007199254740993A', '1.9007199254740992B'].map(code => task(code, { wbsCode: code })),
+    [{ field: wbs, dir: 'asc' }], ctx)),
+  ['1.9007199254740992B', '1.9007199254740993A']);
 
 const codeTasks = [
   task('z', { activityCodes: { fase: 'acv_a' } }),

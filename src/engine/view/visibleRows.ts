@@ -71,16 +71,15 @@ function cmpValues(a: FieldValue, b: FieldValue): number {
   return sa < sb ? -1 : sa > sb ? 1 : 0;
 }
 
-type WbsToken = number | string;
+type WbsToken = bigint | string;
 
 function wbsTokens(segment: string): WbsToken[] {
-  return (segment.match(/\d+|\D+/g) ?? []).map(part => (/^\d/.test(part) ? Number(part) : part));
+  return (segment.match(/\d+|\D+/g) ?? []).map(part => (/^\d/.test(part) ? BigInt(part) : part));
 }
 
 function compareWbsTokens(a: WbsToken, b: WbsToken): number {
-  if (typeof a === 'number' && typeof b === 'number') return a - b;
-  if (typeof a === 'number') return -1;
-  if (typeof b === 'number') return 1;
+  if (typeof a === 'bigint' && typeof b === 'string') return -1;
+  if (typeof a === 'string' && typeof b === 'bigint') return 1;
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
