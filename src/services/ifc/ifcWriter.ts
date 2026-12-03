@@ -1061,7 +1061,7 @@ function writeCalendar(
     if (rule.recurrence) {
       const ids = (rule.bands ?? []).map((band, bandIndex) =>
         writePeriod(calendarPeriodClocks(cal, band, `bounded:${ruleIndex}:${bandIndex}`), '_timeperiod'));
-      const weekdays = rule.weekdays?.length ? `(${rule.weekdays.join(',')})` : '$';
+      const weekdays = rule.weekdays?.length ? `(${[...new Set(rule.weekdays)].join(',')})` : '$';
       const periods = ids.length > 0 ? `(${ids.map(id => `#${id}`).join(',')})` : '$';
       const id = addLine(ctx, '_recurrence', `IFCRECURRENCEPATTERN(.${rule.recurrence}.,$,${weekdays},$,$,$,$,${periods})`);
       pattern = `#${id}`;
@@ -1128,7 +1128,8 @@ function writeCalendarGenerationMeta(
     calStepId, workingExceptionStepIds, readerScalarHours, materializedScalarBands, perDayWeek,
     readerHourCalendarHoursPerDay, scalarPeriodReadsAsHour,
   } = written;
-  const markScalar = materializedScalarBands || scalarPeriodReadsAsHour || cal.workDays.length === 0;
+  const markScalar = materializedScalarBands || scalarPeriodReadsAsHour
+    || cal.workDays.length === 0 || !!cal.boundedWorkingTimes?.length;
   const literalTimes = ctx.literalCalendarIds?.has(cal.id) === true;
   const gen = cal.generation;
   const derivedHoursPerDay = cal.workTime

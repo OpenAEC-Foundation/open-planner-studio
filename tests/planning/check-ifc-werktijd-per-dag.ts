@@ -351,6 +351,27 @@ for (const layout of [9, 8] as const) {
 }
 
 {
+  const weekdays = [6, 1, 6];
+  const startDate = '2026-06-13';
+  const calendar: WorkCalendar = {
+    ...dayCal, workStartHour: 8, workEndHour: 12, hoursPerDay: 8,
+    boundedWorkingTimes: [{
+      name: 'Werkzaterdag', startDate, endDate: startDate,
+      recurrence: 'WEEKLY', weekdays, bands: [{ start: 480, end: 720 }],
+    }],
+  };
+  const output = write(calendar);
+  same('WeekdayComponent schrijft iedere weekdag eenmaal, in de oorspronkelijke volgorde',
+    workingTimes(output).find(workTime => workTime.name === 'Werkzaterdag')?.days, [6, 1]);
+  same('De IFC-writer laat de weekdagen in het kalenderobject staan', calendar.boundedWorkingTimes?.[0]?.weekdays, [6, 1, 6]);
+  const reopened = readIFC(output).calendar;
+  same('De datumkalender bewaart de scalaire instellingen van de onbruikbare basisweek',
+    [opsCalendarProp(output, 'IsHourCalendar'), shape(reopened)], ['.F.', shape(calendar)]);
+  same('De kalender houdt nul minuten op maandag en 240 minuten op de gedateerde zaterdag',
+    [calendar, reopened].map(c => [minutesOn(c, '2026-06-15'), minutesOn(c, startDate)]), [[0, 240], [0, 240]]);
+}
+
+{
   const day = (label: string) => new Date(label);
   const separated = readIFC(foreignIfc(9, [
     [[6], [['08:00', '12:00']], ['2026-06-13', '2026-06-13']],

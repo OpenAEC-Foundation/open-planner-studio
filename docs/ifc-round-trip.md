@@ -397,7 +397,9 @@ eerste werkdag, en zette de reader die op elke werkdag. Zo staat het nu in het b
   de regels onder `WorkingTimes`. Na verwijdering van de laatste datumregel schrijft OPS
   bij een lege basisweek `WorkingTimes` als `$`. Bij een kalender zonder basisweek bewaart
   `OPS_Calendar.IsHourCalendar` de keuze tussen een scalaire kalender en een kalender in uren,
-  ook als er nog datumregels zijn. Ongewijzigde datumregels houden hun IFC-bronklokken bij
+  ook als er nog datumregels zijn. De modusmarkering voorkomt ook dat een onbruikbare scalaire
+  basisweek bij heropenen werkblokken krijgt. Per datumregel schrijft `WeekdayComponent` iedere
+  weekdag één keer, in de volgorde waarin die voor het eerst voorkomt. Ongewijzigde datumregels houden hun IFC-bronklokken bij
   wijzigingen in de basisweek. De basisweek en werkende uitzonderingen houden hun bronklokken
   bij wijzigingen in datumregels. Bij bibliotheekverversing behouden ongewijzigde werktijden
   hun bronklokken wanneer de bibliotheek die niet levert. Als de bestaande klok niet bij de
