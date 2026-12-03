@@ -1818,7 +1818,6 @@ function unchangedPlanningNumberProblem(input: WriteIFCInput, opened: WriteIFCIn
   return first(opened, input, wanted, shown, 'planning');
 }
 
-/** De `#id`-verwijzingen in een regel van de writer, buiten strings (een sleutel als `'3LKE…#0'` telt niet). */
 function refsInText(text: string): number[] {
   const out: number[] = [];
   const QUOTE = 39, HASH = 35;
