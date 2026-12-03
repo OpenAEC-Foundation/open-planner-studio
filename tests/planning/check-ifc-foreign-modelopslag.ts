@@ -154,6 +154,9 @@ const bytes = new TextEncoder().encode(prefix + rows.join('\r\n') + '\r\n' + mod
   const cleanResult = validateMergeOutput(scan.index, scan.classification, rawModel, result.bytes, { placedIndex: placed });
   assert.deepEqual(cleanResult.problems, []);
   assert.equal(cleanResult.appendedAt, scan.index.count - 1);
+  const damagedModel = rawModel.slice();
+  damagedModel[Buffer.from(damagedModel).indexOf('Wand A')] = 66;
+  assert.equal(appendedSuffixIndex(suffix, scan.index, damagedModel, owned), undefined);
   const damagedPrefix = result.bytes.slice();
   damagedPrefix[Buffer.from(damagedPrefix).indexOf('Wand A')] = 66;
   const damagedIndex = appendedStepIndex(damagedPrefix, scan.index, rawModel, owned);

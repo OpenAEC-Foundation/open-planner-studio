@@ -13,9 +13,10 @@ export function cacheIfcModelBlob(bytes: Uint8Array): void {
   if (!modelBlobs.has(bytes)) modelBlobs.set(bytes, new Blob([bytes as BlobPart]));
 }
 
-export function ifcAppendBlob(append: IfcAppendBytes): Blob | undefined {
+export function ifcAppendBlob(append: IfcAppendBytes): Blob {
   const model = modelBlobs.get(append.model);
-  return model && new Blob([model.slice(0, append.prefixLength), append.suffix as BlobPart]);
+  const prefix = model?.slice(0, append.prefixLength) ?? append.model.subarray(0, append.prefixLength) as BlobPart;
+  return new Blob([prefix, append.suffix as BlobPart]);
 }
 
 export function appendIfcBytes(prepared: PreparedIfcWrite, prefixLength: number, model: Uint8Array,

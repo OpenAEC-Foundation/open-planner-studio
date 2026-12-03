@@ -37,6 +37,7 @@ export function appendedStepIndex(bytes: Uint8Array, source: StepIndex, sourceBy
 
 export function appendedSuffixIndex(suffix: Uint8Array, source: StepIndex, sourceBytes: Uint8Array,
   rows: readonly { readonly id: number }[], highestSourceId?: number): StepIndex | undefined {
+  if (stepIndexData(source).bytes !== sourceBytes) return undefined;
   const first = source.start(source.count - 1);
   const footerLength = sourceBytes.length - first;
   if (suffix.length < footerLength || !equalByteSpan(sourceBytes, first, suffix, suffix.length - footerLength, footerLength)) return undefined;
