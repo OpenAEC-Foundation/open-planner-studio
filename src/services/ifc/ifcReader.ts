@@ -3281,11 +3281,12 @@ function placeEquivalentAssignmentWindows(
   gaps.push(gap);
 
   const bySource = (a: AssignmentWindowRecord, b: AssignmentWindowRecord) => sourceOrder.get(a)! - sourceOrder.get(b)!;
-  const hasOtherRows = (gap: Gap | undefined) => gap && (gap.rows.length + gap.unnumberedRows.length + gap.occupied.length > 0);
+  const neighboringRowCount = (gap: Gap | undefined) => gap ? gap.rows.length + gap.unnumberedRows.length + gap.occupied.length : 0;
+  const workSequence = (records: readonly AssignmentWindowRecord[]) => JSON.stringify(records.map(record => record[1]));
   for (const allowFallback of [false, true]) {
     for (const [i, gap] of gaps.entries()) {
       const { left, right, unnumberedRows } = gap;
-      if (unnumberedRows.length === 0 || !left?.numbered || !right?.numbered || left.at >= right.at) continue;
+      if (unnumberedRows.length === 0 || !left?.numbered || !right?.numbered) continue;
       const freeRows = [...gap.rows, ...unnumberedRows].sort((a, b) => a - b);
       const preferred = [...left.after, ...right.before].filter(record => {
         const at = sourceOrder.get(record)!;
@@ -3295,16 +3296,20 @@ function placeEquivalentAssignmentWindows(
       if (needsFallback !== allowFallback) continue;
       let chosen: AssignmentWindowRecord[] | undefined;
       if (needsFallback) {
-        const leftOutside = [...left.before, ...left.after.filter(record => sourceOrder.get(record)! >= right.at)];
-        const rightOutside = [...right.after, ...right.before.filter(record => sourceOrder.get(record)! <= left.at)];
+        const leftOutside = [...left.before, ...left.after.filter(record => sourceOrder.get(record)! >= right.at)].sort(bySource);
+        const rightOutside = [...right.after, ...right.before.filter(record => sourceOrder.get(record)! <= left.at)].sort(bySource);
         if (preferred.length + leftOutside.length + rightOutside.length === 0) continue;
-        const candidates = [
-          ...preferred,
-          ...(hasOtherRows(gaps[i - 1]) ? [] : leftOutside),
-          ...(hasOtherRows(gaps[i + 1]) ? [] : rightOutside),
-        ].sort(bySource);
-        if (candidates.length < freeRows.length) fail();
-        chosen = selectOrderedAssignmentWindows(candidates, preferred, freeRows.length);
+        const leftReserved = Math.min(leftOutside.length, neighboringRowCount(gaps[i - 1]));
+        const rightReserved = Math.min(rightOutside.length, neighboringRowCount(gaps[i + 1]));
+        if (preferred.length + leftOutside.length - leftReserved + rightOutside.length - rightReserved < freeRows.length) fail();
+        const earliest = [...preferred, ...leftOutside.slice(0, leftOutside.length - leftReserved),
+          ...rightOutside.slice(rightReserved)].sort(bySource);
+        const latest = [...preferred, ...leftOutside.slice(leftReserved),
+          ...rightOutside.slice(0, rightOutside.length - rightReserved)].sort(bySource);
+        chosen = selectOrderedAssignmentWindows(earliest, preferred, freeRows.length);
+        const alternate = selectOrderedAssignmentWindows(latest, preferred, freeRows.length);
+        if (!chosen || !alternate || workSequence(chosen) !== workSequence(alternate)) fail();
+        if (left.at > right.at && workSequence(chosen) !== workSequence([...chosen].reverse())) fail();
       } else {
         if (preferred.length > freeRows.length && new Set(preferred.map(record => JSON.stringify(record[1]))).size !== 1) fail();
         chosen = preferred.slice(0, freeRows.length);

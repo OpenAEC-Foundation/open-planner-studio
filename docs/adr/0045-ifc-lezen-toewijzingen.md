@@ -59,8 +59,10 @@ alleen als de andere rijen door hun genummerde instellingen exact of via een uni
 hun venster zijn gekoppeld.
 Tussen twee exacte of uniek numerieke genummerde koppelingen kunnen ook meerdere rijen met een kale sleutel
 of zonder instellingen een gelijkwaardig venster krijgen. Vensters tussen die koppelingen krijgen voorrang.
-Zijn daar te weinig passende vensters, dan tellen ook gelijke vensters buiten de koppelingen mee als ze geen
-andere vrije rij naast hun eigen koppeling kunnen vullen. De bronvolgorde moet de vrije rijen eenduidig vullen.
+Zijn daar te weinig passende vensters, dan tellen ook gelijke vensters buiten de koppelingen mee. De lezer
+houdt hoogstens één kopie per vrije rij in een naastgelegen gat beschikbaar. De werkvolgorde moet gelijk
+blijven bij de mogelijke keuzes van kopieën. Als de vaste koppelingen in omgekeerde bronvolgorde staan,
+moeten beide leesrichtingen dezelfde werkgegevens op de vrije rijen opleveren.
 Zijn er meer genummerde rijen dan passende vensters, dan vult de lezer de eerste vrije rijen en blijven de
 andere leeg. Kan de lezer bewaard werk niet eenduidig plaatsen, dan weigert hij de invoer met `assignment-windows`.
 

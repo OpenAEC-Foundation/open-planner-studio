@@ -1171,6 +1171,12 @@ await check('Openen → Opslaan als → heropenen bewaart gelijkwaardige en herh
     { name: 'één gelijk venster tussen de ankers en één erbuiten',
       work: [early, {}, {}, late], expected: [early, early, late, late],
       groups: [[[0, '00'], [0, 0], [3, '03'], [3, 3]]], thirdSetting: 'bare-middle' },
+    { name: 'identieke vensters met omgekeerde volgorde van de eigenschappensets',
+      work: [early, {}, {}, early], expected: [early, early, early, early],
+      groups: [[[3, 3], [3, '03']], [[0, '00'], [0, 0]]], thirdSetting: 'bare-middle' },
+    { name: 'een gedeeld venster vult de buur en houdt een kopie over',
+      work: [{}, early, {}, {}, late], expected: [early, early, early, late, late],
+      groups: [[[1, '01'], [1, '001'], [1, 1], [4, 4], [4, '04']]], thirdSetting: 'bare-after-numbered' },
   ] as const;
   const windowsOf = (store: Store) => store.getState().assignments.map(
     ({ workWindowStart, workWindowFinish, plannedWorkMinutes }) => ({ workWindowStart, workWindowFinish, plannedWorkMinutes }),
@@ -1189,16 +1195,18 @@ await check('Openen → Opslaan als → heropenen bewaart gelijkwaardige en herh
     const fixture = splitWindowSets(written, groups);
     const withBareKey = fixture.replace(/(IFCPROPERTYSINGLEVALUE\('[^']+)#2('.*,IFCTEXT\('0\.75\|UNIFORM'\),\$\))/, '$1$2');
     if (thirdSetting === 'bare') assert.notEqual(withBareKey, fixture, schema + ': de derde instellingenregel heeft nu een kale sleutel');
-    const sharedMiddleSetting = thirdSetting === 'bare-middle';
-    const missing = thirdSetting === 'missing' || sharedMiddleSetting ? [2] : thirdSetting === 'missing-middle' ? [1, 2] : [];
+    const sharedBareRow = thirdSetting === 'bare-middle' ? 1 : thirdSetting === 'bare-after-numbered' ? 2 : null;
+    const missing = sharedBareRow !== null ? [sharedBareRow + 1]
+      : thirdSetting === 'missing' ? [2] : thirdSetting === 'missing-middle' ? [1, 2] : [];
     const withoutSettings = missing.length ? removeAssignmentSettings(fixture, missing) : fixture;
-    const sharedBareKey = withoutSettings.replace(/(IFCPROPERTYSINGLEVALUE\('[^']+)#1('.*,IFCTEXT\('0\.5\|UNIFORM'\),\$\))/, '$1$2');
-    if (sharedMiddleSetting) assert.notEqual(sharedBareKey, withoutSettings, schema + ': de middelste rijen delen een kale sleutel');
-    const input = new TextEncoder().encode(sharedMiddleSetting ? sharedBareKey
+    const sharedBareKey = withoutSettings.replace(/(IFCPROPERTYSINGLEVALUE\('[^']+)#([12])('.*,IFCTEXT\('[^']+\|UNIFORM'\),\$\))/g,
+      (record, before: string, index: string, after: string) => Number(index) === sharedBareRow ? before + after : record);
+    if (sharedBareRow !== null) assert.notEqual(sharedBareKey, withoutSettings, schema + ': de middelste rijen delen een kale sleutel');
+    const input = new TextEncoder().encode(sharedBareRow !== null ? sharedBareKey
       : thirdSetting === 'bare' ? withBareKey : withoutSettings);
     const expectedUnits = work.map((_, index) => {
       if (!missing.includes(index)) return (index + 1) / 4;
-      return sharedMiddleSetting ? 0.5 : 1;
+      return sharedBareRow !== null ? (sharedBareRow + 1) / 4 : 1;
     });
 
     for (const flag of [false, true]) {
