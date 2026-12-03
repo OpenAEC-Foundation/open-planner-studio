@@ -32,6 +32,7 @@ import { recordedExample } from './opgeslagenDatumsVoorbeeld';
 import { shownFinish, shownStart } from '@/utils/taskDates';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
 import { openSecondTabOn } from './sameFileTabFixture';
+import type { RecoveryManifestDoc } from '@/services/recovery/recoveryPaths';
 import { RecoveryDeltaTracker } from '@/services/recovery/recoveryDelta';
 import { runRecoveryTick } from '@/services/recovery/recoverySnapshot';
 import { loadRecovery, clearRecovery } from '@/services/recovery/recoveryStore';
@@ -1042,7 +1043,7 @@ const hydrateHandles = (value: unknown): void => {
   if (Reflect.get(value, 'kind') === 'file' && handleFiles.has(Reflect.get(value, 'name'))) Object.setPrototypeOf(value, FakeHandle.prototype);
   else for (const child of Object.values(value)) hydrateHandles(child);
 };
-installFakeRecoveryIndexedDb({
+const recoveryIdb = installFakeRecoveryIndexedDb({
   onRead: (_store, _method, value) => hydrateHandles(value),
   onPut: (store, value) => {
     if (failManifest && store === 'records' && Reflect.get(value, 'kind') === 'manifest') throw new Error('IndexedDB weigert');
@@ -1238,7 +1239,22 @@ await check('handle Ctrl+S, crash na close() en vóór het manifest: herstel vin
   } finally { handleFaults.clear(); unregister(); await clearRecovery(); }
 });
 
-await check('2511: Ctrl+S van een herstelde variant downloadt het model en schrijft niet naar de bronhandle', async () => {
+function useLegacyIfcHandleMetadata() {
+  const records = recoveryIdb.store('records');
+  for (const [key, record] of records) {
+    const manifest = record as { kind: string; version: number; documents: RecoveryManifestDoc[] };
+    if (manifest.kind !== 'manifest') continue;
+    assert.equal(manifest.version, 5);
+    records.set(key, { ...manifest, documents: manifest.documents.map(doc => {
+      const source = doc.ifcSource, handle = source?.handle ?? source?.sourceHandle;
+      assert(source && handle);
+      return { ...doc, ifcSource: { foreign: true, sha256: source.sha256, byteLength: source.byteLength, handle } };
+    }) });
+  }
+}
+
+for (const manifest of ['nieuw v5', 'oud v5'] as const)
+await check(`2511 (${manifest}): Ctrl+S van een herstelde variant downloadt het model en schrijft niet naar de bronhandle`, async () => {
   const { store, name } = await openHandle(), unregister = recoveryRounds(store);
   const browser = browserDownload();
   try {
@@ -1248,12 +1264,12 @@ await check('2511: Ctrl+S van een herstelde variant downloadt het model en schri
     const task = leaf(store), variantTaskName = 'Gewijzigde taak in de variant';
     store.getState().updateTask(task.id, { name: variantTaskName });
     await flushRecoveryNow();
+    if (manifest === 'oud v5') useLegacyIfcHandleMetadata();
     const crash = await loadRecovery();
     unregister();
     const restored = await restoreFrom(crash);
     restored.getState().setUI({ foreignChangesQuestion: false });
     const original = restored.getState().getOpenDocumentPayloads().find(d => d.id === originalId)!.payload;
-    assert.equal(original.fileHandle?.name, name, 'de originele planning houdt haar eigen opslagdoel');
     assert.equal(original.isDirty, false);
     restored.getState().switchDocument(variantId);
     const variant = restored.getState();
@@ -1274,17 +1290,39 @@ await check('2511: Ctrl+S van een herstelde variant downloadt het model en schri
         variantTask: onDisk.tasks.some(t => t.name === variantTaskName),
         downloads: browser.downloads.length,
       }, { target: null, writes: [], originalTask: true, variantTask: false, downloads: 1 });
-      assert.equal(crash.docs.find(d => d.id === variantId)?.ifcSource?.handle, undefined);
       assert.equal(hash(fileOf(name)), hash(bytes));
       const download = new Uint8Array(await browser.downloads[0].arrayBuffer());
       assert.deepEqual(mergeProblems(bytes, download), []);
       assert((await openForeign(download)).tasks.some(t => t.name === variantTaskName));
+      assert.equal(original.ifcSource?.sha256, hash(bytes));
+      assert.equal(original.foreignSourceMark?.handle?.name, name);
+      assert.equal(original.fileHandle?.name ?? null, manifest === 'nieuw v5' ? name : null);
+      const variantSource = crash.docs.find(d => d.id === variantId)?.ifcSource;
+      assert.equal(variantSource?.handle?.name ?? null, manifest === 'oud v5' ? name : null);
+      assert.equal(variantSource?.sourceHandle?.name ?? null, manifest === 'nieuw v5' ? name : null);
+      if (manifest === 'oud v5') {
+        longer(restored);
+        await flushRecoveryNow();
+        const secondCrash = await loadRecovery();
+        const nextSource = secondCrash.docs.find(d => d.id === variantId)?.ifcSource;
+        assert.equal(nextSource?.handle, undefined);
+        assert.equal(nextSource?.sourceHandle?.name, name);
+        const again = (await restoreFrom(secondCrash)).getState();
+        assert.equal(again.fileHandle, null);
+        assert.equal(again.foreignSourceMark?.handle?.name, name);
+        assert.equal(again.ifcSource?.sha256, hash(bytes));
+        assert(again.tasks.some(t => t.name === variantTaskName));
+      }
     } finally { restoredRounds(); }
   } finally { unregister(); browser.dispose(); await clearRecovery(); }
 });
 
-for (const target of ['gelijke kopie', 'gewijzigd origineel'] as const) {
-  await check(`2511 onzekere bronhandle: Ctrl+S naar ${target}`, async () => {
+const failedVariantSourceCases = [
+  { target: 'gelijke kopie', legacy: false }, { target: 'gewijzigd origineel', legacy: false },
+  { target: 'gelijke kopie', legacy: true }, { target: 'gewijzigd origineel', legacy: true },
+] as const;
+for (const { target, legacy } of failedVariantSourceCases) {
+  await check(`2511 onzekere bronhandle (${legacy ? 'oud' : 'nieuw'} v5): Ctrl+S naar ${target}`, async () => {
     const { store, name, handle } = await openHandle(), unregister = recoveryRounds(store);
     try {
       const originalId = store.getState().activeDocumentId;
@@ -1292,11 +1330,12 @@ for (const target of ['gelijke kopie', 'gewijzigd origineel'] as const) {
       longer(store);
       assert(store.getState().closeDocument(originalId));
       await flushRecoveryNow();
+      if (legacy) useLegacyIfcHandleMetadata();
       const crash = await loadRecovery();
       unregister();
       const recoveredVariant = crash.docs.find(doc => doc.id === variantId);
-      assert.equal(recoveredVariant?.ifcSource?.sourceHandle?.name, name);
-      assert.equal(recoveredVariant?.ifcSource?.handle, undefined);
+      assert.equal(recoveredVariant?.ifcSource?.sourceHandle?.name, legacy ? undefined : name);
+      assert.equal(recoveredVariant?.ifcSource?.handle?.name, legacy ? name : undefined);
       const changed = new TextEncoder().encode(new TextDecoder().decode(bytes)
         .replace("'Set up site'", "'Extern gewijzigde taak na crash'"));
       assert.notEqual(hash(changed), hash(bytes));

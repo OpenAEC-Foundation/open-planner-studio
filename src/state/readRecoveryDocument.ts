@@ -50,7 +50,7 @@ export async function recoveryDocumentWithSource(
   if (!source?.foreign || !source.opened) throw new Error('Herstelbron kon niet als volledig IFC worden geopend.');
   return { ...snapshot, ifcSource: source, sourceRestored: true,
     filePath: snapshot.foreignSource?.filePath ?? null,
-    fileHandle: reference.handle ?? null,
+    fileHandle: null,
     siteFileId: snapshot.foreignSource?.siteFileId ?? null,
     siteFileVersion: snapshot.foreignSource?.siteFileId ? snapshot.siteFileVersion ?? null : null,
   };
@@ -143,7 +143,13 @@ export async function readRecoveryDocument(
         const bytes = await readBytesFromRef(ref);
         if (bytes) {
           const restored = await recoveryDocumentWithSource(bytes, snapshot, reference, labels, preserveTaskGlobalIds);
-          if (ref.kind === 'handle' && !reference.handle) restored.foreignSourceHandle = ref.handle;
+          if (ref.kind === 'handle') {
+            if (reference.handleIsSaveTarget === true && reference.handle === ref.handle && !reference.sourceHandle) {
+              restored.fileHandle = ref.handle;
+            } else {
+              restored.foreignSourceHandle = ref.handle;
+            }
+          }
           return restored;
         }
       }
