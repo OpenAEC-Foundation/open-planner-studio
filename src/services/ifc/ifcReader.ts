@@ -2784,8 +2784,7 @@ function buildCalendarFromEntity(
   if (scalarSeconds) {
     if (hpdOverride == null && calendar.simpleBreakDurationMinutes === undefined) calendar.simpleBreakDurationMinutes = 0;
     declaredScalarCalendars.add(calendar);
-  } else if ((calendar.boundedWorkingTimes && recurrences.length === 0)
-    || hourMeta.hourMode === true || ((secondPrecisionWeek || legacyBandWeek) && hourMeta.hourMode !== false)) {
+  } else if (hourMeta.hourMode === true || ((secondPrecisionWeek || legacyBandWeek) && hourMeta.hourMode !== false)) {
     promoteHourCalendar(calendar, getCalendarBands(calendar), true, true);
     if (hpdOverride != null) calendar.hoursPerDay = hpdOverride;
   } else if (hourMeta.hourMode === false) {

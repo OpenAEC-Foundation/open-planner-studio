@@ -1128,8 +1128,7 @@ function writeCalendarGenerationMeta(
     calStepId, workingExceptionStepIds, readerScalarHours, materializedScalarBands, perDayWeek,
     readerHourCalendarHoursPerDay, scalarPeriodReadsAsHour,
   } = written;
-  const markScalar = materializedScalarBands || scalarPeriodReadsAsHour
-    || (cal.workDays.length === 0 && !cal.boundedWorkingTimes?.length);
+  const markScalar = materializedScalarBands || scalarPeriodReadsAsHour || cal.workDays.length === 0;
   const literalTimes = ctx.literalCalendarIds?.has(cal.id) === true;
   const gen = cal.generation;
   const derivedHoursPerDay = cal.workTime

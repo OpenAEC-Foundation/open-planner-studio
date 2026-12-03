@@ -220,7 +220,8 @@ function calendarFieldKey(cal: WorkCalendar, field: keyof WorkCalendar): string 
   const rules = cal.boundedWorkingTimes;
   if (field !== 'boundedWorkingTimes' || !Array.isArray(rules)) return fieldKey(cal, field);
   return diffKey(rules.map(({ name, startDate, endDate, recurrence, weekdays, bands }) => ({
-    name, startDate, endDate, recurrence, weekdays,
+    name, startDate, endDate, recurrence,
+    weekdays: weekdays && [...new Set(weekdays)].sort((a, b) => a - b),
     bands: bands?.map(({ start, end }) => ({ start, end })),
   })));
 }

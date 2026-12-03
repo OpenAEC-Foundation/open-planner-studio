@@ -256,6 +256,49 @@ function importedBoundedCalendar(endDate: string, offset: string): WorkCalendar 
     'De automatisch ververste zomerploeg behoudt de oorspronkelijke IFC-bronklok');
 }
 
+for (const variant of ['weekdagvolgorde', 'scalaire datumkalender', 'datumkalender in uren'] as const) {
+  const store = createAppStore();
+  const S = () => store.getState();
+  const cid = S().addCompany('Bouwbedrijf');
+  const weekdays = variant === 'weekdagvolgorde' ? [6, 1, 6] : [1, 6];
+  const cal = poolCalendar({
+    name: variant,
+    workDays: variant === 'weekdagvolgorde' ? [1, 2, 3, 4, 5] : [],
+    workStartHour: 8, workEndHour: 12, hoursPerDay: 4,
+    workTime: variant === 'datumkalender in uren' ? makeBands([], []) : undefined,
+    simpleBreakStartMinute: undefined, simpleBreakDurationMinutes: undefined,
+    boundedWorkingTimes: [{
+      name: 'Juniploeg', startDate: '2026-06-01', endDate: '2026-06-30',
+      recurrence: 'WEEKLY', weekdays, bands: [{ start: 480, end: 720 }],
+    }],
+  });
+  const poolCalId = S().addPoolCalendar(cid, cal)!;
+  S().bindProjectToCompany(cid);
+  const calId = S().addLibraryCalendarToProject(cid, poolCalId).calendarId!;
+  const original = S().calendars.find(candidate => candidate.id === calId)!;
+  const text = writeIFC(buildWriteIFCInput(S(), 'planOnly'));
+  const parsed = readIFC(text);
+  const reopened = parsed.resourceCalendars?.find(candidate => candidate.libraryOrigin?.libraryItemId === poolCalId);
+  if (!reopened) throw new Error('IFC-proefbron mist de gekopieerde juniploeg');
+  assert(JSON.stringify(original.boundedWorkingTimes?.[0]?.weekdays) === JSON.stringify(weekdays),
+    variant + ': opslaan laat de oorspronkelijke weekdaglijst in de projectkopie staan');
+  assert(JSON.stringify(reopened.boundedWorkingTimes?.[0]?.weekdays) === '[1,6]',
+    variant + ': IFC levert de unieke weekdagen in volgorde');
+  assert(JSON.stringify(reopened.workDays) === JSON.stringify(cal.workDays) && !!reopened.workTime === !!cal.workTime,
+    variant + ': de basisweek houdt bij heropenen haar scalaire of urenweergave');
+  assert(reopened.libraryOrigin?.syncedHash === computeCalendarHash(reopened)
+    && diffCalendarVsPool(reopened, S().pools[cid]).status === 'up-to-date',
+  variant + ': de stempel en de vergelijking blijven geldig na de IFC-rondgang');
+
+  const renamed = variant + ' hernoemd';
+  S().updatePoolCalendar(cid, poolCalId, { name: renamed });
+  S().newDocument();
+  S().applyLoadedProject(parsed, { filePath: variant + '.ifc', linkedOpen: true });
+  const refreshed = S().calendars.find(candidate => candidate.libraryOrigin?.libraryItemId === poolCalId)!;
+  assert(refreshed.name === renamed && S().onOpenStatusForCalendar(refreshed.id) === 'in-sync',
+    variant + ': openen volgt de gewijzigde bibliotheeknaam automatisch');
+}
+
 {
   const store = createAppStore();
   const S = () => store.getState();
