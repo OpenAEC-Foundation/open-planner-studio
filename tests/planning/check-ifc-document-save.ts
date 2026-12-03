@@ -11,6 +11,7 @@ import { prepareIfcWrite } from '@/services/ifc/foreign/mergeWriter';
 import { writeIFC, writeIFCWithChoices } from '@/services/ifc/ifcWriter';
 import { MINUTE_MODEL_TIME_MODEL } from '@/services/ifc/ifcConstants';
 import { generateBenchmarkProject } from '@/services/benchmark/generateProject';
+import { IFC_SCHEMAS } from '@/types/project';
 import { askPlanOnly, resetPlanOnlyAsker, setPlanOnlyAsker, type PlanOnlyReason } from '@/services/ifc/planOnlyQuestion';
 import { resetIfcSchemaAsker, setIfcSchemaAsker } from '@/services/ifc/ifcSchemaQuestion';
 import { hasForeignContent, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
@@ -33,6 +34,7 @@ import {
 } from '@/services/ifc/foreignChangesQuestion';
 import { createCloseDocumentDialogActions } from '@/components/layout/DocumentChrome/closeDocumentActions';
 import { openInStore, loadStore } from './ifcAppRoute';
+import { fixture as roundtripFixture, RMember, TX } from './ifcRoundtripFixture';
 import { recordedExample } from './opgeslagenDatumsVoorbeeld';
 import { shownFinish, shownStart } from '@/utils/taskDates';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
@@ -347,6 +349,56 @@ await check('download: twee volledige heropeningen, bron/doel/kenmerk blijven bi
     assert(again.resources.some(r => r.name === 'Resource na download'));
     unchanged(store, { ...before, dirty: false });
   } finally { browser.dispose(); }
+});
+
+await check('IFC-merge houdt ongebruikte instellingen bij een nieuw werkvenster op de bestaande rij', async () => {
+  const cost = roundtripFixture.resources.find(resource => resource.id === 'r-cost')!;
+  const modelFree = writeIFC({
+    project: roundtripFixture.project,
+    calendar: roundtripFixture.calendar,
+    tasks: [{ ...TX, parentId: null }],
+    sequences: [],
+    resources: [{ ...RMember, parentId: undefined }, cost],
+    assignments: [
+      { id: 'werk', taskId: TX.id, resourceId: RMember.id, unitsPerDay: 0.75, curve: 'BELL' },
+      { id: 'kosten', taskId: TX.id, resourceId: cost.id, unitsPerDay: 1 },
+    ],
+  });
+  const related = /^(#\d+=IFCRELASSIGNSTOPROCESS\([^\n]*?,\()(#\d+),(#\d+)(\),[^\n]+)$/m;
+  const workKey = /^#\d+=IFCPROPERTYSINGLEVALUE\('([^']+)#0',\$,IFCTEXT\('0\.75\|BELL'\),\$\);$/m;
+  const costKey = /^#\d+=IFCPROPERTYSINGLEVALUE\('([^']+)#1',\$,IFCTEXT\('1\|UNIFORM'\),\$\);$/m;
+  assert(related.test(modelFree));
+  const workGuid = workKey.exec(modelFree)?.[1], costGuid = costKey.exec(modelFree)?.[1];
+  assert(workGuid && costGuid && workGuid !== costGuid);
+  const propertySet = /('OPS_Assignments',\$,\(#\d+,#\d+)(\)\);)/;
+  assert(propertySet.test(modelFree));
+  const workSurplus = "'" + workGuid + "#1'";
+  const costSurplus = "'" + costGuid + "#1'";
+  const source = modelFree.replace(related, '$1$2$4')
+    .replace(propertySet, '$1,#99001$2')
+    .replace(/\nENDSEC;\nEND-ISO-10303-21;/, [
+      '', "#99001=IFCPROPERTYSINGLEVALUE(" + workSurplus + ",$,IFCTEXT('0.5|LATE_PEAK'),$);",
+      "#99002=IFCWALL('242F3AJ$ylGv3IUzUFH5GZ',$,'Proefwand',$,$,$,$,$,.NOTDEFINED.);",
+      'ENDSEC;', 'END-ISO-10303-21;',
+    ].join('\n'));
+  const input = new TextEncoder().encode(source);
+  const { store } = await openInStore(input);
+  const before = store.getState();
+  assert.equal(before.ifcSource?.buildingModel, true);
+  assert.equal(before.assignments.length, 1);
+  assert.equal(before.assignments[0].plannedWorkMinutes, undefined);
+  assert.equal(before.ifcSource?.unusedKeys?.[0]?.propertyStepIds.length, 2);
+
+  const window = { workWindowStart: '2026-07-06', workWindowFinish: '2026-07-07', plannedWorkMinutes: 120 };
+  store.setState(state => { Object.assign(state.assignments[0], window); });
+  const merged = await prepareIfcWrite(buildWriteIFCInput(store.getState(), 'merge'), before.ifcSource!);
+  assert.deepEqual(mergeProblems(input, merged.bytes), []);
+  const output = new TextDecoder().decode(merged.bytes);
+  assert(output.includes(workSurplus) && output.includes(costSurplus), 'beide ongebruikte instellingssleutels blijven bewaard');
+  const reopened = await openForeign(merged.bytes);
+  assert.equal(reopened.assignments.length, 1);
+  const { workWindowStart, workWindowFinish, plannedWorkMinutes } = reopened.assignments[0];
+  assert.deepEqual({ workWindowStart, workWindowFinish, plannedWorkMinutes }, window);
 });
 
 for (const kind of ['nieuw', 'versie', 'conflictkopie', 'zonder-basis'] as const) {
@@ -1243,6 +1295,78 @@ await check('eerste modelopslag bereidt de nieuwe bron pas na close voor, een on
     }
   }
   assert.equal(hash(outputs[0]), hash(outputs[1]), 'de onmiddellijke en opeenvolgende opslag leveren dezelfde bytes');
+});
+
+await check('IFC Openen → Opslaan als → heropenen behoudt een schaars werkvenster en weigert een onzekere alias', async () => {
+  const { createAppStoreContext } = await loadStore();
+  const workWindow = { workWindowStart: '2026-07-08', workWindowFinish: '2026-07-09', plannedWorkMinutes: 240 };
+  const expected = [
+    { workWindowStart: undefined, workWindowFinish: undefined, plannedWorkMinutes: undefined },
+    workWindow,
+  ];
+  const windowsOf = (store: Store) => store.getState().assignments.map(
+    ({ workWindowStart, workWindowFinish, plannedWorkMinutes }) => ({ workWindowStart, workWindowFinish, plannedWorkMinutes }),
+  );
+
+  for (const schema of IFC_SCHEMAS) {
+    const written = writeIFC({
+      project: { ...roundtripFixture.project, ifcSchema: schema },
+      calendar: roundtripFixture.calendar,
+      tasks: [{ ...TX, parentId: null, resourceIds: [RMember.id] }],
+      sequences: [],
+      resources: [{ ...RMember, parentId: undefined, calendarId: undefined }],
+      assignments: [
+        { id: 'eerste', resourceId: RMember.id, taskId: TX.id, unitsPerDay: 0.25 },
+        { id: 'tweede', resourceId: RMember.id, taskId: TX.id, unitsPerDay: 0.5, ...workWindow },
+      ],
+    });
+    const ambiguous = written.replace(/("([^"]+)#1":(\{[^}]+\}))/, '$1,"$2#01":$3');
+    assert.notEqual(ambiguous, written, schema + ': een extra spelling wijst naar hetzelfde venster');
+    const input = new TextEncoder().encode(written);
+    const conflicting = new TextEncoder().encode(ambiguous);
+
+    for (const flag of [false, true]) {
+      const label = schema + ', flag ' + flag;
+      const { store } = createAppStoreContext(), { store: reopened } = createAppStoreContext();
+      for (const context of [store, reopened]) context.setState(s => { s.ui.featureFlags = flag ? { ifcForeignContent: true } : {}; });
+      const browser = browserDownload(), win = window as unknown as Record<string, unknown>;
+      const source = new FakeHandle('vensters-bron-' + schema + '-' + flag + '.ifc');
+      const target = new FakeHandle('vensters-kopie-' + schema + '-' + flag + '.ifc');
+      const refused = new FakeHandle('vensters-conflict-' + schema + '-' + flag + '.ifc');
+      handleFiles.set(source.name, input);
+      handleFiles.set(target.name, new Uint8Array());
+      handleFiles.set(refused.name, conflicting);
+      try {
+        win.showOpenFilePicker = async () => [source];
+        win.showSaveFilePicker = async () => target;
+        await store.getState().openFile();
+        assert.equal(store.getState().fileHandle, source, label + ': de bron is geopend');
+        assert.deepEqual(windowsOf(store), expected, label + ': het werkvenster blijft op de tweede rij');
+        await store.getState().saveFileAs();
+        assert(fileOf(target.name).byteLength > 0, label + ': Opslaan als schreef naar de gekozen handle');
+        assert.deepEqual(browser.downloads, [], label + ': de gewone planning gebruikt de kiezer');
+        win.showOpenFilePicker = async () => [target];
+        await reopened.getState().openFile();
+        assert.equal(reopened.getState().fileHandle, target, label + ': de kopie is via de kiezer heropend');
+        assert.deepEqual(reopened.getState().assignments.map(a => a.unitsPerDay), [0.25, 0.5],
+          label + ': inzet van beide rijen behouden');
+        assert.deepEqual(windowsOf(reopened), expected, label + ': de opgeslagen kopie behoudt de oorspronkelijke rij');
+
+        const activeDocumentId = reopened.getState().activeDocumentId;
+        win.showOpenFilePicker = async () => [refused];
+        await reopened.getState().openFile();
+        assertNotice(reopened, 'notifications.ifcAssignmentWindowsConflict');
+        assert.equal(reopened.getState().activeDocumentId, activeDocumentId, label + ': het conflict houdt de actieve planning');
+        assert.equal(reopened.getState().fileHandle, target, label + ': het bestand met het conflict krijgt geen opslagdoel');
+        assert.deepEqual(fileOf(refused.name), conflicting, label + ': het bronbestand is gelijk');
+      } finally {
+        browser.dispose();
+        delete win.showOpenFilePicker;
+        delete win.showSaveFilePicker;
+        for (const handle of [source, target, refused]) handleFiles.delete(handle.name);
+      }
+    }
+  }
 });
 
 await check('tegenstrijdige STEP-quotegrenzen: open weigert en Ctrl+S kan de baselines niet wissen', async () => {
