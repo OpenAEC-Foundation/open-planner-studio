@@ -476,6 +476,10 @@ export const HOLIDAY_SETS: Record<HolidayCountry, HolidaySet> = {
   ES: ES_SET, IT: IT_SET, PL: PL_SET, PT: PT_SET, CZ: CZ_SET, SE: SE_SET, DK: DK_SET, NO: NO_SET, FI: FI_SET,
 };
 
+export function isHolidayCountry(country: string): country is HolidayCountry {
+  return Object.prototype.hasOwnProperty.call(HOLIDAY_SETS, country);
+}
+
 function bouwvakApprox(year: number, weekOffset: number): { start: string; end: string } {
   let d = utc(year, 7, 1);
   while (isoDayOfWeek(d) !== 1) d = addCalendarDays(d, 1);

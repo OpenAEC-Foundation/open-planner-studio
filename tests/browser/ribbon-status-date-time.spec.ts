@@ -169,4 +169,29 @@ test('lint: een andere dag typen in het Statusdatum-veld houdt het tijddeel (…
   await expect.poll(() => statusDate(page)).toBe('2026-07-08T17:00');
   expect((await state(page)).undoDepth).toBe(depth + 1);
   await expect.poll(() => segmentValues(group)).toEqual(expectedSegments(order, { day: '08', month: '07', year: '2026' }));
+
+  const openCalendar = group.locator('[data-ops-date-picker-button]');
+  await openCalendar.click();
+  const day = page.locator('[data-ops-date-picker] button[data-iso="2026-07-09"]');
+  await expect(day).toBeVisible();
+  const box = (await day.boundingBox())!;
+  const documentStatus = () => page.evaluate(() => {
+    const { project, isDirty } = window.__OPS__!.store.getState();
+    return { date: project.statusDate, isDirty };
+  });
+  await page.evaluate(() => {
+    const store = window.__OPS__!.store;
+    store.setState({ isDirty: false });
+    store.getState().setUI({ appClosing: true });
+  });
+  await expect.poll(() => page.locator('[data-ops-app-root]').evaluate(el => !!el.closest('[inert]'))).toBe(true);
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  expect(await documentStatus()).toEqual({ date: '2026-07-08T17:00', isDirty: false });
+  expect((await state(page)).undoDepth).toBe(depth + 1);
+
+  await page.evaluate(() => window.__OPS__!.store.getState().setUI({ appClosing: false }));
+  await expect.poll(() => page.locator('[data-ops-app-root]').evaluate(el => !!el.closest('[inert]'))).toBe(false);
+  if (!await day.isVisible()) await openCalendar.click();
+  await day.click();
+  expect(await documentStatus()).toEqual({ date: '2026-07-09T17:00', isDirty: true });
 });

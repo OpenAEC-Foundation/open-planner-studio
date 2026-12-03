@@ -433,7 +433,7 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   outcome (nothing written, not marked saved, no notice) until `destroy`/`relaunch` is done or fails. Quitting and the
   updater have one owner of that phase (`claimShutdown`, `src/services/appQuit/shutdownPhase.ts`): during an install a
   window close is swallowed without a question, and the updater waits for a running quit. In quitting's final phase the
-  whole app is inert (`ui.appClosing` on the app root, also open dialogs and their keys), and it never destroys the
+  whole app is inert (`ui.appClosing` on `document.body`, including portals, dialogs and their keys), and it never destroys the
   window with a dirty document: it reopens and asks the close question. A save belongs to the document it was asked for: its re-checks
   (`refuseChangedDocumentWrite`) and its commit use that document id, never the active document; at most one waiting
   Ctrl+S per document.
@@ -508,10 +508,13 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   injected worker), `save-worker-production.spec.ts` (the production config, its modules incl. dynamic chunks) and
   `settings-tabs.spec.ts` (the app gives the worker a base before the first save and computes in it on a real Ctrl+S,
   for a model and a plain file), plus `check-save-worker-spiegel.ts` (the difference protocol: byte-identical to a full
-  write after every edit, size of a small edit, own keys, restart and error, slices bounded in nodes and characters
-  with long strings, byte arrays, Maps and Sets, no node sent twice, a large replacement, a save before the first
-  slice and after one slice, a save without a document, a retained XER archive and an IFCX file with 12,000 element
-  links with no message over 1.5 MiB, the work on a 10,000-task plan, two tabs saved in turn, closing a tab, and a tab saved
+  write after every edit, size of a small edit, own keys, restart and error, slices bounded in nodes and in measured
+  serialized bytes with long strings, CJK strings and keys, a record key larger than a slice, byte arrays, Maps and
+  Sets, no node sent twice, a large replacement, a save before the first slice and after one slice, a save without a
+  document, a retained XER archive with no message over 1 MiB, an IFCX file with 12,000 element links (ASCII and CJK
+  link targets, cold and after the base) with no message over 1 MiB, an own field with an id over 1 MiB, the work on a
+  10,000-task plan, two tabs saved in turn, a worker replaced by a model save (also while the planning tab is already
+  active again), Export → IFC via the mirror, closing a tab, an export queued while its tab closes, and a tab saved
   before its seed and then closed); `settings-tabs.spec.ts` records each outgoing slice and job with its base.
 - **Save status in the status bar** (#804 step 5, every document): "Saving…" from the request (Ctrl+S, Save As, *Save*
   in the close question) through the end of the whole save, then "Saved 14:32", and "Unsaved" once the document changes

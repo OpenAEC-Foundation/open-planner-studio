@@ -86,6 +86,7 @@ export interface RecoveryIfcxMark {
 export type RecoveryDocInput = ImportResult & Pick<ReadImportResult, 'ifcxReferences'> & {
   sourceRestored?: true;
   fileHandle?: FileSystemFileHandle | null;
+  foreignSourceHandle?: FileSystemFileHandle;
   id: string;
   filePath: string | null;
   siteFileId?: string | null;
@@ -284,11 +285,12 @@ const restoredMark = (mark: ForeignSourceMark | null): ForeignSourceMark | null 
 
 export function payloadFromInput(d: RecoveryDocInput): DocumentPayload {
   const siteFileId = d.siteFileId ?? null;
+  const mark = d.sourceRestored
+    ? foreignSourceMarkFor(d.ifcSource, { filePath: d.filePath, siteFileId, fileHandle: d.fileHandle ?? null })
+    : restoredMark(foreignSourceMarkFromRecovery(d.recoveryForeignSource, d.foreignSource));
   return {
     ...payloadFromImport(d, d.filePath),
-    foreignSourceMark: d.sourceRestored
-      ? foreignSourceMarkFor(d.ifcSource, { filePath: d.filePath, siteFileId, fileHandle: d.fileHandle ?? null })
-      : restoredMark(foreignSourceMarkFromRecovery(d.recoveryForeignSource, d.foreignSource)),
+    foreignSourceMark: mark && d.foreignSourceHandle ? { ...mark, handle: d.foreignSourceHandle } : mark,
     fileHandle: d.sourceRestored || d.ifcx?.targetRecentId ? d.fileHandle ?? null : null,
     siteFileId,
     siteFileVersion: siteFileId ? d.siteFileVersion ?? null : null,

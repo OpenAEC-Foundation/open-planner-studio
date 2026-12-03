@@ -230,7 +230,7 @@ const editGroup: RibbonGroupSpec = {
               disabled: !editable,
               onClick: () => {
                 const s = useAppStore.getState();
-                s.dissolveTasksBulk(s.selectedTaskIds);
+                if (hasEditableSelection(s)) s.dissolveTasksBulk(s.selectedTaskIds);
               },
             };
           },

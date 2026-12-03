@@ -6,7 +6,7 @@ import { descendantLeaves, isSummaryProgressDerived, summaryProgressOf } from '@
 import { MS_PER_DAY, dayOf, parseDate, parseInstant } from '@/utils/dateUtils';
 import { isDateOnly } from '@/engine/calendar/workdayRules';
 import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
-import { isLeafTask } from '@/utils/taskHierarchy';
+import { isLeafTask, isSummaryTask } from '@/utils/taskHierarchy';
 import { latestFinish } from '@/utils/taskDates';
 import { projectTasksOf } from './reportTaskScope';
 import {
@@ -59,7 +59,7 @@ export function computeWbsSummary(ctx: ReportContext, opts: WbsSummaryOptions): 
   let activities = 0;
   for (const t of flattenOrder(ctx.tasks)) {
     const level = depths.get(t.id) ?? 1;
-    const isSummary = t.childIds.length > 0;
+    const isSummary = isSummaryTask(t);
     if (opts.maxLevel > 0 && level > opts.maxLevel) continue;
     if (!isSummary && !opts.includeActivities) continue;
 
