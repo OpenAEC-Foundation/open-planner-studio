@@ -53,6 +53,9 @@ import {
 } from '@/engine/taskGrid/clipboard';
 import type { TaskGridCommand } from '@/engine/taskGrid/navigation';
 import { isTreeMode } from '@/engine/view/visibleRows';
+import { applyColumnSort, columnSortState, sortFieldsByColumn, type ColumnSortAction } from '@/engine/view/columnSort';
+import { sortFieldList } from '@/components/viewControls/fieldCatalog';
+import type { DataGridColumnSort } from './taskGridContext';
 import { effectiveCalendarOf, effHoursPerDay } from '@/utils/taskDuration';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { signedWorkDaysBetween } from '@/engine/variance';
@@ -721,6 +724,23 @@ export function TaskGridSurface({
     return true;
   }, [editing]);
 
+  const setSort = useAppStore(state => state.setSort);
+  const sortFieldByColumn = useMemo(
+    () => sortFieldsByColumn(sortFieldList({ activityCodeTypes, customFieldDefs }), project.id),
+    [activityCodeTypes, customFieldDefs, project.id],
+  );
+  const columnSort = useCallback((columnId: TaskColumnId): DataGridColumnSort | null | undefined => {
+    const field = sortFieldByColumn.get(columnId);
+    if (!field) return undefined;
+    const state = columnSortState(view.sort, field);
+    return state ? { ...state, levels: view.sort.length } : null;
+  }, [sortFieldByColumn, view.sort]);
+  const sortColumn = useCallback((columnId: TaskColumnId, action: ColumnSortAction) => {
+    const field = sortFieldByColumn.get(columnId);
+    if (!field || !finishEditing()) return;
+    setSort(applyColumnSort(useAppStore.getState().view.sort, field, action));
+  }, [finishEditing, setSort, sortFieldByColumn]);
+
   const applySelection = useCallback((next: GridSelectionState, anchor?: SelectionAnchor) => {
     setSelection(next);
     // De spookregel is geen taak: die id gaat nooit naar de store-selectie. Het anker van de lijst is
@@ -929,6 +949,11 @@ export function TaskGridSurface({
     pinColumn: tTask('taskGrid.controls.pin'),
     unpinColumn: tTask('taskGrid.controls.unpin'),
     autoFitColumn: tTask('taskGrid.controls.autoFit'),
+    sortColumn: column => tTask('taskGrid.controls.sortColumn', { column }),
+    sortAscending: tTask('taskGrid.controls.sortAscending'),
+    sortDescending: tTask('taskGrid.controls.sortDescending'),
+    clearSort: tTask('taskGrid.controls.clearSort'),
+    sortRank: (level, dir) => tTask(dir === 'asc' ? 'taskGrid.controls.sortRankAscending' : 'taskGrid.controls.sortRankDescending', { level }),
     chooser: {
       addColumn: tTask('table.addColumn', { defaultValue: 'Kolom toevoegen' }),
       title: tTask('table.chooseColumn', { defaultValue: 'Kolom kiezen' }),
@@ -1345,6 +1370,8 @@ export function TaskGridSurface({
         onCommitColumns={(label, columns) => commitTaskGridColumns(surfaceId, label, columns)}
         onRecordRecentColumn={recordRecentTaskColumn}
         beforeColumnAction={finishEditing}
+        columnSort={columnSort}
+        onSortColumn={sortColumn}
         onComputeAutoFitWidth={computeAutoFitWidth}
         autoFitColumns={autoFitColumns}
         autoFitPaused={editing !== null}
