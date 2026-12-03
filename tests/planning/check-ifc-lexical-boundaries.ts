@@ -150,6 +150,24 @@ await check('tekstversie uit latere DATA verandert de eerste planning niet', () 
 const legacySource = source.replace("'0.2','Open Planner Studio','OPS'", "'0.1','Open Planner Studio','OPS'");
 assert.notEqual(legacySource, source);
 const legacyBaseline = readIFC(legacySource).tasks.map(t => t.name);
+await check('de gewone lezer kiest een dubbelzinnige quotegrens binnen de eerste DATA-sectie', () => {
+  const withLateOwner = legacySource
+    .replace(`'${original}'`, "'Pad C:\\S\\'")
+    .replace("#6,'Obtain building permit'", '#99002,' + competing)
+    .replace('ENDSEC;\nEND-ISO-10303-21;', [
+      'ENDSEC;', 'DATA;',
+      "#99001=IFCAPPLICATION(#4,'1.0','Externe planner','EXTERN');",
+      '#99002=IFCOWNERHISTORY(#3,#99001,$,.ADDED.,$,$,$,0);',
+      'ENDSEC;', 'END-ISO-10303-21;',
+    ].join('\n'));
+  assert(withLateOwner.includes('#99002,' + competing));
+  const fullIndex = scanStep(enc.encode(withLateOwner));
+  const task = fullIndex.chunkOf('58');
+  assert.equal(fullIndex.tokenText(task, fullIndex.argTokens(task)?.[2]), 'Path C:§');
+  const want = legacyBaseline.map(name => name === original ? 'Pad C:\\S\\'
+    : name === 'Obtain building permit' ? "Path C:\\S\\'/* title suffix" : name);
+  assert.deepEqual(readIFC(withLateOwner).tasks.map(t => t.name), want);
+});
 for (const [label, text, want] of [
   ['oud letterlijk pad', legacySource.replace(`'${original}'`, "'Pad C:\\S\\'"), legacyBaseline.map(n => n === original ? 'Pad C:\\S\\' : n)],
   ['tolerant letterlijk pad', source.replace(`'${original}'`, "'Pad C:\\S\\'"), baseline.map(n => n === original ? 'Pad C:\\S\\' : n)],

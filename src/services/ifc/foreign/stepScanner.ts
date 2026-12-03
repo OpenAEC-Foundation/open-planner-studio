@@ -6,6 +6,11 @@ export const IFC_FOREIGN_SCAN_MAX_BYTES = 300 * 1024 * 1024;
 export const COMPLEX_TYPE = '(COMPLEX)';
 
 type ChunkKind = 'kop' | 'data' | 'entiteit' | 'staart';
+
+export interface StepChunkScope {
+  readonly start: number;
+  readonly end: number;
+}
 const KIND_KOP = 0;
 const KIND_DATA = 1;
 const KIND_ENTITEIT = 2;
@@ -418,7 +423,7 @@ export class StepIndex {
     return this.#applicationDialect(this.refAt(oh, 1)) === true;
   }
 
-  authoringDialect(i: number, fileDialect: boolean | undefined, scope?: { start: number; end: number }): boolean | undefined {
+  authoringDialect(i: number, fileDialect: boolean | undefined, scope?: StepChunkScope): boolean | undefined {
     let owned: boolean | undefined;
     const seen = new Set<number>();
     const inScope = (chunk: number) => !scope || (scope.start <= chunk && chunk < scope.end);
@@ -449,29 +454,32 @@ export class StepIndex {
     return visit(i, 0) ? owned ?? fileDialect : undefined;
   }
 
-  fileDialect(): boolean | undefined {
+  fileDialect(scope?: StepChunkScope): boolean | undefined {
     let dialect: boolean | undefined;
     let hasApplication = false;
-    for (let i = 0; i < this.count; i++) {
+    for (let i = scope?.start ?? 0; i < (scope?.end ?? this.count); i++) {
       if (this.type(i) !== 'IFCAPPLICATION') continue;
       hasApplication = true;
       const next = this.#applicationDialect(i);
       if (next === undefined || (dialect !== undefined && dialect !== next)) return undefined;
       dialect = next;
     }
-    return hasApplication ? dialect : this.#fileCodingInfo().legacyLiteral || undefined;
+    return hasApplication ? dialect : this.#fileCodingInfo(scope).legacyLiteral || undefined;
   }
 
-  #fileCodingInfo(): { hasApplication: boolean; legacyLiteral: boolean } {
-    if (this.#fileCoding) return this.#fileCoding;
+  #fileCodingInfo(scope?: StepChunkScope): { hasApplication: boolean; legacyLiteral: boolean } {
+    if (!scope && this.#fileCoding) return this.#fileCoding;
+    const start = scope?.start ?? 0;
+    const end = scope?.end ?? this.count;
     let hasApplication = false;
-    for (let i = 0; i < this.count && !hasApplication; i++) hasApplication = this.type(i) === 'IFCAPPLICATION';
+    for (let i = start; i < end && !hasApplication; i++) hasApplication = this.type(i) === 'IFCAPPLICATION';
     let opsPset = false;
-    for (let i = 0; i < this.count && !hasApplication && !opsPset; i++) {
+    for (let i = start; i < end && !hasApplication && !opsPset; i++) {
       if (this.type(i) === 'IFCPROPERTYSET') opsPset = (this.#rawArgs(i)?.[2] ?? '').trim().startsWith("'OPS_");
     }
-    this.#fileCoding = { hasApplication, legacyLiteral: opsPset };
-    return this.#fileCoding;
+    const info = { hasApplication, legacyLiteral: opsPset };
+    if (!scope) this.#fileCoding = info;
+    return info;
   }
 }
 
@@ -652,12 +660,13 @@ interface QuoteCandidates {
   readonly ambiguous: Set<number>;
 }
 
-function resolveEntityQuotes(index: StepIndex, candidates: QuoteCandidates, fileDialect: boolean | undefined): Map<number, boolean> {
+function resolveEntityQuotes(index: StepIndex, candidates: QuoteCandidates, scope?: StepChunkScope): Map<number, boolean> {
   const resolved = new Map<number, boolean>();
-  for (let chunk = 0; chunk < index.count; chunk++) {
+  const fileDialect = index.fileDialect(scope);
+  for (let chunk = scope?.start ?? 0; chunk < (scope?.end ?? index.count); chunk++) {
     const at = index.entityStart(chunk);
     if (!candidates.ambiguous.has(at)) continue;
-    const dialect = index.authoringDialect(chunk, fileDialect);
+    const dialect = index.authoringDialect(chunk, fileDialect, scope);
     if (dialect === undefined) {
       throw new StepScanError(STEP_AMBIGUOUS_TEXT_BOUNDARIES, 'De tekstgrenzen van een IFC-entiteit zijn niet eenduidig.', at);
     }
@@ -666,7 +675,7 @@ function resolveEntityQuotes(index: StepIndex, candidates: QuoteCandidates, file
   return resolved;
 }
 
-export function scanStep(bytes: Uint8Array): StepIndex {
+export function scanStep(bytes: Uint8Array, quoteScope?: (index: StepIndex) => StepChunkScope): StepIndex {
   const shifts = shiftApostrophes(bytes);
   const candidates = shifts.length > 0 ? { shifts, ambiguous: new Set<number>() } : undefined;
   let index: StepIndex;
@@ -678,8 +687,7 @@ export function scanStep(bytes: Uint8Array): StepIndex {
     index = scanStepWithQuotes(bytes, true, candidates);
   }
   if (!candidates) return index;
-  const fileDialect = index.fileDialect();
-  const resolved = resolveEntityQuotes(index, candidates, fileDialect);
+  const resolved = resolveEntityQuotes(index, candidates, quoteScope?.(index));
   let rescan = false;
   for (let chunk = 0; !rescan && chunk < index.count; chunk++) {
     const chosen = resolved.get(index.entityStart(chunk));
@@ -694,7 +702,7 @@ export function scanStep(bytes: Uint8Array): StepIndex {
       if (!(error instanceof StepScanError)) throw error;
       throw new StepScanError(STEP_AMBIGUOUS_TEXT_BOUNDARIES, 'De tekstgrenzen van een IFC-entiteit zijn niet eenduidig.', error.at);
     }
-    const checked = resolveEntityQuotes(result, finalCandidates, result.fileDialect());
+    const checked = resolveEntityQuotes(result, finalCandidates, quoteScope?.(result));
     for (let chunk = 0; chunk < result.count; chunk++) {
       const at = result.entityStart(chunk);
       const chosen = checked.get(at);

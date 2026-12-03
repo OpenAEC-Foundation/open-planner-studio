@@ -1205,28 +1205,34 @@ await check('gewone handle Ctrl+S bewaart baselines uit de eerste DATA-sectie me
   } finally { browser.dispose(); handleFiles.delete(name); }
 });
 
-for (const owner of ['zonder eigenaar', 'eigenaar in eerste DATA', 'eigenaar in tweede DATA', 'toepassing in tweede DATA'] as const) {
+for (const owner of [
+  'zonder eigenaar', 'eigenaar in eerste DATA', 'eigenaar in tweede DATA', 'toepassing in tweede DATA',
+  'dubbele quotegrens met eigenaar in tweede DATA',
+] as const) {
   await check('gewone handle Ctrl+S bewaart letterlijke OPS 0.1-tekst: ' + owner, async () => {
     const valid = readFileSync(join(root, 'public/examples/showcase-appartementencomplex.ifc'), 'utf8');
     const pathTitle = "Pad C:\\S\\";
-    const literalTitle = "Original \\X2\\0041\\X0\\ text" + (owner.endsWith('tweede DATA') ? " C:\\S\\" : "");
+    const competingQuotes = owner === 'dubbele quotegrens met eigenaar in tweede DATA';
+    const literalTitle = competingQuotes ? "Path C:\\S\\'/* title suffix"
+      : "Original \\X2\\0041\\X0\\ text" + (owner.endsWith('tweede DATA') ? " C:\\S\\" : "");
+    const titleToken = "'" + literalTitle.replace(/'/g, "''") + "'" + (competingQuotes ? ' /* trailing comment */' : '');
     const ownerRef = owner === 'zonder eigenaar' ? '$' : '#99002';
     let input = valid
       .replace("'0.2','Open Planner Studio','OPS'", "'0.1','Open Planner Studio','OPS'")
       .replace("#6,'CPT soundings & soil investigation'", "#6,'" + pathTitle + "'")
-      .replace("#6,'Obtain building permit'", ownerRef + ",'" + literalTitle + "'");
+      .replace("#6,'Obtain building permit'", ownerRef + ',' + titleToken);
     if (ownerRef !== '$') {
       const app = "#99001=IFCAPPLICATION(#4,'1.0','Externe planner','EXTERN');";
       const history = "#99002=IFCOWNERHISTORY(#3,#99001,$,.ADDED.,$,$,$,0);";
       const second = 'ENDSEC;\nDATA;';
       const metadata = owner === 'eigenaar in eerste DATA' ? [app, history]
-        : owner === 'eigenaar in tweede DATA' ? [second, app, history] : [history, second, app];
+        : owner === 'toepassing in tweede DATA' ? [history, second, app] : [second, app, history];
       const end = 'ENDSEC;\nEND-ISO-10303-21;';
       assert(input.endsWith(end + '\n') || input.endsWith(end));
       input = input.replace(end, [...metadata, end].join('\n'));
     }
     assert(input.includes("IFCAPPLICATION(#4,'0.1','Open Planner Studio','OPS')"));
-    assert(input.includes(ownerRef + ",'" + literalTitle + "'"));
+    assert(input.includes(ownerRef + ',' + titleToken));
     assert(input.includes("#6,'" + pathTitle + "'"));
     const name = 'letterlijke-tekst-' + owner + '.ifc';
     const handle = new FakeHandle(name) as unknown as FileSystemFileHandle;

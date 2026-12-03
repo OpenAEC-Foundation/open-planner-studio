@@ -27,7 +27,9 @@ import { generateId } from '@/utils/id';
 import { formatInstant, localTodayIso } from '@/utils/dateUtils';
 import { ifcGuid, ifcGuid128, ifcObjectSeed } from './ifcWriter';
 import { IfcParseError } from './ifcErrors';
-import { IFC_FOREIGN_SCAN_MAX_BYTES, scanStep, STEP_AMBIGUOUS_TEXT_BOUNDARIES, StepScanError } from './foreign/stepScanner';
+import {
+  IFC_FOREIGN_SCAN_MAX_BYTES, scanStep, STEP_AMBIGUOUS_TEXT_BOUNDARIES, StepScanError, type StepIndex,
+} from './foreign/stepScanner';
 import { decodeStepText } from './stepText';
 import { IFC_BUILDING_MODEL_TYPES } from './ifcBuildingModelTypes';
 import { indexOfStepDataSection, startsWithStepHeader, STEP_HEADER } from './stepDataSection';
@@ -930,16 +932,20 @@ function scanEntityQuoteOverrides(content: string, limit: number): StepQuoteReso
   }
   try {
     const encoder = new TextEncoder();
-    const index = scanStep(encoder.encode(content));
-    const dataAt = indexOfDataSection(content, index.literalQuotes);
-    if (dataAt < 0) return undefined;
-    const dataByte = encoder.encode(content.slice(0, dataAt)).byteLength;
-    const scope = { start: index.count, end: index.count };
-    for (let i = 0; i < index.count; i++) {
-      if (index.kind(i) !== STEP_DATA_CHUNK) continue;
-      if (scope.start !== index.count) { scope.end = i; break; }
-      if (index.start(i) <= dataByte && dataByte < index.end(i)) scope.start = i + 1;
-    }
+    const firstDataScope = (index: StepIndex) => {
+      const scope = { start: index.count, end: index.count };
+      const dataAt = indexOfDataSection(content, index.literalQuotes);
+      if (dataAt < 0) return scope;
+      const dataByte = encoder.encode(content.slice(0, dataAt)).byteLength;
+      for (let i = 0; i < index.count; i++) {
+        if (index.kind(i) !== STEP_DATA_CHUNK) continue;
+        if (scope.start !== index.count) { scope.end = i; break; }
+        if (index.start(i) <= dataByte && dataByte < index.end(i)) scope.start = i + 1;
+      }
+      return scope;
+    };
+    const index = scanStep(encoder.encode(content), firstDataScope);
+    const scope = firstDataScope(index);
     const overrides = new Set<string>();
     const literalTextByStepId = new Map<string, boolean>();
     for (let i = scope.start; i < scope.end; i++) {
