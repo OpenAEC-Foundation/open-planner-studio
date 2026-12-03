@@ -1,6 +1,5 @@
 import { stepShiftApostropheAt, stepStringEnd, stepText, unquoteStepToken } from '../stepLexical';
 import { isStepDigit, isStepNameChar, isStepSpaceChar } from '../stepCharClasses';
-import { IFC_MERGE_COMPARISON } from './mergeComparison';
 
 export const MAX_STEP_ID = 0x7fffffff;
 export const IFC_FOREIGN_SCAN_MAX_BYTES = 300 * 1024 * 1024;
@@ -198,7 +197,9 @@ export class StepIndex {
         shiftApostrophes: index.#shiftApostrophes,
       };
     };
-    if (IFC_MERGE_COMPARISON) stepIndexDataForComparison = stepIndexData;
+    if (typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__) {
+      stepIndexDataForComparison = stepIndexData;
+    }
   }
 
   kind(i: number): ChunkKind { return KIND_NAMES[this.#kind[i]]; }
