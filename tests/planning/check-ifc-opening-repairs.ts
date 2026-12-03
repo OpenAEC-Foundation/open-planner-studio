@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { refreshExternalAnchors, sourceAnchorDate } from '@/engine/externalLinks';
+import { sourceAnchorDate } from '@/engine/externalLinks';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { ifcGuid128, ifcObjectSeed, writeIFCWithChoices } from '@/services/ifc/ifcWriter';
 import { recoverySnapshotInput, writeRecoverySnapshot } from '@/services/recovery/recoverySnapshotInput';
@@ -209,18 +209,19 @@ await check('een opgeslagen externe koppeling ververst onder de oude taak-ID vó
     anchorDate: '2000-01-03T08:00', sourceMissing: false, sourceRef: { projectId: state.project.id, taskId: id, filePath: sourcePath } } as const;
   const consumer = writeIFCWithChoices({ ...input, tasks: input.tasks.map((task, i) =>
     i === 0 ? { ...task, externalLinks: [link] } : task) }, clock).content;
-  const linkedTasks = readIFC(consumer).tasks;
-  assert.equal(linkedTasks[0].externalLinks?.[0]?.sourceRef.taskId, id);
+  const { store: consumerStore } = await openInStore(encode(consumer), 'afnemer.ifc', both);
+  const savedLink = () => consumerStore.getState().tasks.find(task => task.id === input.tasks[0].id)?.externalLinks?.[0];
+  assert.equal(savedLink()?.sourceRef.taskId, id);
   const refresh = async (version: Uint8Array) => {
     const source = await readExternalSource(sourcePath, {
       readTextFile: async () => new TextDecoder().decode(version), readFile: async () => version,
     }, {}, { ifcBytes: true });
-    const result = refreshExternalAnchors(linkedTasks, source, 'file-path');
-    assert.equal(result.refreshed, 1);
-    assert.equal(result.missing, 0);
+    consumerStore.setState({ parseExternalSource: async () => source });
+    const result = await consumerStore.getState().refreshExternalAnchorsFrom(sourcePath);
+    assert.deepEqual(result, { refreshed: 1, missing: 0 });
     const task = source.tasks.find(t => t.id === id)!;
     assert.equal(task.name, 'Wand B bouwen');
-    const refreshed = result.tasks[0].externalLinks![0];
+    const refreshed = savedLink()!;
     assert.equal(refreshed.anchorDate, sourceAnchorDate(link, task, source));
     assert.notEqual(refreshed.anchorDate, link.anchorDate);
   };
