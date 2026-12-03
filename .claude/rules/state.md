@@ -118,15 +118,14 @@ Een geweigerde opslag laat het veld staan.
 Een mislukte schrijfactie naar het eigen pad (Ctrl+S, Automatisch opslaan) en een onzekere vervanging met herstel
 (`unknown`, `previous-stranded`, `target-taken`) maken het `null`; een rekenfout vóór het schrijven niet.
 Proef: `check-tabblad-schijfversie.ts` (de A2-tabel); grenzen: knownbug 2065, 2066 en 2200.
-**Wachtende Ctrl+S voor een inactief tabblad.** Bij een gewone desktopopslag zonder voorbereid IFC-schrijfresultaat
-moet de eigen versie op schijf overeenkomen. Elk onzeker pad van een ander tabblad moet aantoonbaar andere bytes
-geven. De opslag controleert beide opnieuw direct vóór plaatsing of directe terugval. Gelijke of onleesbare
-bestanden laten het document gewijzigd. Met de flag uit houdt `queuedSaveTarget` daarvoor het eigen pad en de
-SHA-256 met bytegrootte bij. De desktoplezer bewaart de ruwe IFC-bytes naast de gewone tekst. Een geslaagde Ctrl+S,
-Opslaan als of AutoSave werkt de versie bij. Een andere padbinding, mislukte schrijfbeurt of nieuw document maakt
-haar onbekend. Deze versie staat buiten undo en crashherstel. Gewoon actief opslaan en het herkennen van open
-tabbladen gebruiken dit veld niet. In de browser weigert een wachtende opslag als een andere open handle
-mogelijk naar hetzelfde bestand verwijst en de vergelijking geen uitsluitsel geeft.
+**Wachtende Ctrl+S voor een inactief tabblad.** Het eigen pad of de browserhandle moet nog dezelfde
+bestandsversie bevatten. Andere open lokale doelen moeten aantoonbaar een ander bestand zijn. Ongelijke bytes op
+een ander pad bewijzen dat niet: een mapalias kan tijdens het opslaan van doel wisselen. De opslag controleert
+het eigen bestand en de andere doelen opnieuw vóór plaatsing, directe terugval of het sluiten van de browserstream.
+Een open doel dat niet in de laatste vergelijking zat, houdt de opslag tegen. Met de flag uit houdt
+`queuedSaveTarget` het eigen doel en de SHA-256 met bytegrootte bij. Beide openroutes bewaren de ruwe IFC-bytes.
+Een geslaagde Ctrl+S, Opslaan als of AutoSave werkt de versie bij. Deze versie staat buiten undo en crashherstel.
+Gewoon actief opslaan en het herkennen van open tabbladen gebruiken dit veld niet.
 **Een IFCX-document (regel F, #804 F3-4).** `fileFormat` (`DOCUMENT_FIELDS`, `snapshot: 'none'`, vers `'ifc'`) zet de lezer
 bij openen (`applyLoadedProject`: `ReadImportResult.ifcxRead` → `'ifcx'`; IFC toepassen en laden zonder nieuw doel houden het
 oude formaat); een kopie houdt het, `commitSavedDocument` met een nieuw doel zet het geschreven formaat

@@ -15,6 +15,7 @@ export { isFreshImportOrigin } from '@/services/documentData';
 import type { ImportResult, ReadImportResult } from '@/services/importTypes';
 import type { XerArchiveIssue, XerImportMetadata } from '@/services/importTypes';
 import type { XerSourceArchive } from '@/services/xerSourceArchive';
+import type { FileRef } from '@/services/fileAccess';
 import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
 import type { ForeignSourceMark, ForeignSourceTarget } from '@/services/ifc/foreign/foreignSourceMark';
 import { foreignSourceMarkFor, foreignSourceMarkFromRecovery } from '@/services/ifc/foreign/foreignSourceMark';
@@ -81,11 +82,11 @@ export interface TargetFingerprint {
 }
 
 export interface QueuedSaveTarget {
-  readonly path: string;
+  readonly ref: Exclude<FileRef, { kind: 'site' }>;
   readonly fingerprint: TargetFingerprint;
 }
 
-export type WrittenTargetFingerprint = TargetFingerprint & { readonly queuedOnlyPath?: string };
+export type WrittenTargetFingerprint = TargetFingerprint & { readonly queuedOnlyRef?: QueuedSaveTarget['ref'] };
 
 export type DocumentFileFormat = 'ifc' | 'ifcx';
 

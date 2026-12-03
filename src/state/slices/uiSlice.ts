@@ -1,3 +1,4 @@
+import { saveTargetRef } from '@/services/fileAccess';
 import type { UIState, AppSlice, AppNotification, NotifyInput } from './types';
 import type { AppState } from '../appStore';
 import type { FeedbackDraft } from '@/services/feedback/feedbackDraft';
@@ -352,8 +353,9 @@ export const createUiSlice: AppSlice<UiSlice> = (set, get) => ({
       if (updates.featureFlags && ifcForeignContentEnabled(s.ui.featureFlags) && !ifcForeignContentEnabled(updates.featureFlags)) {
         const flags = updates.featureFlags;
         const clearGuard = (document: Pick<AppState, 'filePath' | 'fileHandle' | 'siteFileId' | 'knownTargetFingerprint' | 'queuedSaveTarget'>) => {
-          if (document.filePath && !document.fileHandle && !document.siteFileId && document.knownTargetFingerprint) {
-            document.queuedSaveTarget = { path: document.filePath, fingerprint: document.knownTargetFingerprint };
+          const ref = saveTargetRef(document);
+          if (ref && ref.kind !== 'site' && document.knownTargetFingerprint) {
+            document.queuedSaveTarget = { ref, fingerprint: document.knownTargetFingerprint };
           }
           document.knownTargetFingerprint = null;
         };

@@ -8,7 +8,7 @@ import type { DocumentFileFormat } from './documentContract';
 import { versionGuarded } from './versionGuard';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { utf8BomLength } from '@/services/ifc/foreign/stepScanner';
-import type { FileData } from '@/services/fileAccess';
+import type { FileData, FileRef } from '@/services/fileAccess';
 import type { TargetFingerprint, WrittenTargetFingerprint } from './documentContract';
 import { ifcFullWriteBlocked, ifcSaveBlocked } from './ifcForeignGuard';
 import type { IFCSaveSource, IFCWriteInput } from './ifcSaveInput';
@@ -54,15 +54,16 @@ export function documentSaveCompute(
 }
 
 export function writtenFingerprint(
-  featureFlags: FeatureFlags, format: DocumentFileFormat, output: IfcOutput, written?: FileData, path?: string,
+  featureFlags: FeatureFlags, format: DocumentFileFormat, output: IfcOutput, written?: FileData, ref?: FileRef | null,
 ): WrittenFingerprint {
   const guarded = versionGuarded(featureFlags, format);
-  if (output.prepared || (!guarded && !path)) return null;
+  const queuedOnlyRef = !guarded && ref?.kind !== 'site' ? ref ?? undefined : undefined;
+  if (output.prepared || (!guarded && !queuedOnlyRef)) return null;
   const bytes = fileBytes(written ?? output.bytes ?? output.content);
   const known = written === undefined || written === output.bytes ? output.sha256 : undefined;
   const fingerprint = (sha256: string): WrittenTargetFingerprint => ({
     ...sha256ForFile(bytes, sha256, 'written'),
-    ...(!guarded && path ? { queuedOnlyPath: path } : {}),
+    ...(queuedOnlyRef ? { queuedOnlyRef } : {}),
   });
   return known !== undefined ? fingerprint(known)
     : precomputeSha256(bytes).then(fingerprint);

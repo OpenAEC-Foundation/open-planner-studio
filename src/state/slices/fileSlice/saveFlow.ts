@@ -67,6 +67,11 @@ export type FileSaveFlow = Pick<FileSlice,
   | 'settleFingerprintAfterExport' | 'forgetKnownTargetFingerprint' | 'recordLiteralCalendarsWritten'
 >;
 
+interface QueuedMergeCheck {
+  verify: () => Promise<boolean>;
+  refuse: () => boolean;
+}
+
 export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
   const {
     runtime, set, get,
@@ -315,14 +320,15 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
 
   const replaceOwnHandle = async (
     documentId: string, state: AppState, prepared: PreparedIfcWrite, write: IfcOutput,
-    ref: Extract<FileRef, { kind: 'handle' }>, failureNoticeKey: string,
+    ref: Extract<FileRef, { kind: 'handle' }>, failureNoticeKey: string, queued?: QueuedMergeCheck,
   ): Promise<boolean> => {
     let committed = false;
     try {
       const result = await replaceOwnHandleWithRecovery({
         documentId, ref, prepared, source: state.ifcSource!.bytes,
         stopBeforeWrite: () => refuseChangedDocumentWrite(state, write),
-        refuseBeforePlace: () => refuseChangedDocumentWrite(state, write),
+        verifyBeforePlace: queued?.verify,
+        refuseBeforePlace: () => refuseChangedDocumentWrite(state, write) || queued?.refuse() === true,
         commit: () => { committed = commitSavedDocument(snapshotContent(state), state, undefined, prepared, false, null, localTargetName(ref)); },
       });
       if (result.code === 'replaced') return committed;
@@ -342,15 +348,17 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
 
   const replaceOwnPath = async (
     documentId: string, state: AppState, prepared: PreparedIfcWrite, write: IfcOutput,
-    ref: Extract<FileRef, { kind: 'path' }>, failureNoticeKey: string,
+    ref: Extract<FileRef, { kind: 'path' }>, failureNoticeKey: string, queued?: QueuedMergeCheck,
   ): Promise<boolean> => {
     let committed = false;
+    const targetCheck = documentTargetCheck(state, write, true);
     try {
       const result = await replaceOwnPathWithRecovery({
         documentId, path: ref.path, prepared,
         source: { bytes: state.ifcSource!.bytes, sha256: state.ifcSource!.sha256 },
-        stopBeforeWrite: () => documentTargetCheck(state, write, true)(ref),
-        refuseBeforePlace: () => refuseChangedDocumentWrite(state, write),
+        stopBeforeWrite: queued ? async () => await targetCheck(ref) || !(await queued.verify()) : () => targetCheck(ref),
+        refuseBeforePlace: () => refuseChangedDocumentWrite(state, write) || queued?.refuse() === true,
+        replaceAllowed: queued && (() => !queued.refuse()),
         commit: () => { committed = commitSavedDocument(snapshotContent(state), state, undefined, prepared, false, null, localTargetName(ref)); },
       });
       for (const notice of ownPathReplaceNotices(result, ref.path)) get().notify(notice);
@@ -514,10 +522,11 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       : !versionGuarded(get().ui.featureFlags, destination?.fileFormat ?? currentSource.fileFormat) ? null
       : { sha256: prepared.sha256, byteLength: prepared.bytes.byteLength, origin: 'written', ...bomMark(prepared.bytes) };
     const applyKnownTarget = (target: Pick<AppState, keyof SaveDestination | 'knownTargetFingerprint' | 'queuedSaveTarget'>) => {
-      target.knownTargetFingerprint = onOwnFile(target, written?.queuedOnlyPath ? null : fingerprint);
+      target.knownTargetFingerprint = onOwnFile(target, written?.queuedOnlyRef ? null : fingerprint);
       const ref = saveTargetRef(target);
-      target.queuedSaveTarget = written && ref?.kind === 'path' && written.queuedOnlyPath === ref.path
-        ? { path: ref.path, fingerprint: written } : null;
+      const queuedRef = written?.queuedOnlyRef;
+      target.queuedSaveTarget = written && ref && queuedRef && sameFileRefSync(queuedRef, ref)
+        ? { ref: queuedRef, fingerprint: written } : null;
     };
     const savedAt = Date.now();
     set((state) => {
@@ -592,32 +601,40 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
   const verifyQueuedTarget = async (target: FileRef, state: AppState, proof: TargetFingerprint | null) => {
     const targets = await compareQueuedTarget(target, state);
     if (targets.comparison === 'same') return null;
-    const unverified = () => {
+    if (target.kind === 'site') return targets;
+    if (proof) {
+      const current = await knownTargetContent(target, proof);
+      if (current !== 'same') {
+        get().notify(ownTargetContentNotice(current));
+        return null;
+      }
+    }
+    if (!proof || targets.comparison === 'unknown') {
       notifyUnperformedSave(state);
       return null;
-    };
-    if (target.kind !== 'path') return targets.comparison === 'unknown' ? unverified() : targets;
-    if (!proof) return unverified();
-
-    const stillOwnVersion = async () => {
-      const current = await knownTargetContent(target, proof);
-      if (current === 'same') return true;
-      get().notify(ownTargetContentNotice(current));
-      return false;
-    };
-    if (!(await stillOwnVersion())) return null;
-    if (targets.uncertainPaths?.length) {
-      let distinct = true;
-      for (const path of targets.uncertainPaths) {
-        if (await knownTargetContent({ kind: 'path', path }, proof) !== 'changed') {
-          distinct = false;
-          break;
-        }
-      }
-      if (!(await stillOwnVersion())) return null;
-      if (!distinct) return unverified();
     }
     return targets;
+  };
+
+  const refuseUncoveredQueuedTarget = (
+    state: AppState, ref: FileRef, compared: Awaited<ReturnType<typeof compareQueuedTarget>> | null,
+  ): boolean => {
+    if (movedOwnTarget(state, ref)) return true;
+    if (compared?.stillCovered?.(get()) !== false) return false;
+    notifyUnperformedSave(state);
+    return true;
+  };
+
+  const queuedMergeCheck = (target: FileRef, state: AppState): QueuedMergeCheck => {
+    let compared: Awaited<ReturnType<typeof compareQueuedTarget>> | null = null;
+    return {
+      verify: async () => {
+        compared = await compareQueuedTarget(target, state);
+        if (compared.comparison === 'unknown') return notifyUnperformedSave(state);
+        return compared.comparison === 'different';
+      },
+      refuse: () => refuseUncoveredQueuedTarget(state, target, compared),
+    };
   };
 
   let saveAttemptSequence = 0;
@@ -701,13 +718,13 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       const bomHashing = bomData && write.sha256 !== undefined ? writtenFingerprint(state.ui.featureFlags, format, write, bomData) : null;
       if (ref && await documentTargetCheck(state, write, true, { leaveContentToKnownTarget: !!ownWritten, ownKnown: ownVersion })(ref)) return false;
       const ownMergeTarget = ownHandle ?? ownPath;
+      let queuedMerge: QueuedMergeCheck | undefined;
       if (sleeping && ownMergeTarget) {
-        const { comparison } = await compareQueuedTarget(ownMergeTarget, state);
-        if (comparison === 'same') return false;
-        if (comparison === 'unknown') return notifyUnperformedSave(state);
+        queuedMerge = queuedMergeCheck(ownMergeTarget, state);
+        if (!(await queuedMerge.verify())) return false;
       }
-      if (ownHandle && write.prepared) return await replaceOwnHandle(documentId, state, write.prepared, write, ownHandle, failureNoticeKey);
-      if (ownPath) return write.prepared ? await replaceOwnPath(documentId, state, write.prepared, write, ownPath, failureNoticeKey) : false;
+      if (ownHandle && write.prepared) return await replaceOwnHandle(documentId, state, write.prepared, write, ownHandle, failureNoticeKey, queuedMerge);
+      if (ownPath) return write.prepared ? await replaceOwnPath(documentId, state, write.prepared, write, ownPath, failureNoticeKey, queuedMerge) : false;
       if (ref?.kind === 'site' && siteStorageAvailable()) {
         siteName = documentFileName(state);
         if (refuseChangedDocumentWrite(state, write)) return false;
@@ -732,22 +749,17 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       if (ref && !handleRefused && !(write.prepared && ref.kind === 'handle')) {
         try {
           const remembered = state.queuedSaveTarget;
-          const proof = ownVersion ?? (ref.kind === 'path' && remembered?.path === ref.path ? remembered.fingerprint : null);
+          const proof = ownVersion ?? (remembered && sameFileRefSync(ref, remembered.ref) ? remembered.fingerprint : null);
           let verified = sleeping ? await verifyQueuedTarget(ref, state, proof) : null;
           if (sleeping && !verified) return false;
           const stable = !!ownWritten && await stillWrittenKnownTarget(ownWritten, ref);
           if (!stable && ownWritten && await documentTargetCheck(state, write, true, { ownKnown: ownVersion })(ref)) return false;
-          const known = stable || write.prepared || (sleeping && ref.kind === 'path') ? null : guardedKnownTarget(start, ref);
+          const known = stable || write.prepared || sleeping ? null : guardedKnownTarget(start, ref);
           if (known && await refuseChangedKnownTarget(ref, known, start)) return false;
           if (refuseChangedDocumentWrite(state, write)) return false;
-          const last = lastWriteCheck(state, write, sleeping ? () => {
-            if (movedOwnTarget(state, ref)) return true;
-            if (verified?.pathsStillCovered?.(get()) !== false) return false;
-            notifyUnperformedSave(state);
-            return true;
-          } : undefined);
+          const last = lastWriteCheck(state, write, sleeping ? () => refuseUncoveredQueuedTarget(state, ref, verified) : undefined);
           let refusedQueuedPlacement = false;
-          const verifyBeforePlace = sleeping && ref.kind === 'path' ? async () => {
+          const verifyBeforePlace = sleeping ? async () => {
             verified = await verifyQueuedTarget(ref, state, proof);
             refusedQueuedPlacement = verified === null;
             return !refusedQueuedPlacement;
@@ -759,7 +771,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           if (last.refused() || refusedQueuedPlacement) return false;
           if (saved) {
             const proof = hashing ?? writtenFingerprint(state.ui.featureFlags, format, write, bomData ?? undefined,
-              ref.kind === 'path' ? ref.path : undefined);
+              ref);
             const fingerprint = proof instanceof Promise ? await proof : proof;
             return commitSavedDocument(snapshotContent(state), state, undefined, write.prepared, false, fingerprint,
               ref.kind === 'site' ? undefined : localTargetName(ref));
@@ -800,7 +812,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         return false;
       }
       const proof = hashing ?? writtenFingerprint(state.ui.featureFlags, format, write, undefined,
-        outcome.ref?.kind === 'path' ? outcome.ref.path : undefined);
+        outcome.ref);
       const fingerprint = proof instanceof Promise ? await proof : proof;
       if (write.prepared && outcome.viaDownload) notifyWritten(write.prepared, () => outcome.name, true);
       const saved = write.prepared && outcome.viaDownload
@@ -899,7 +911,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         path ? { path, format: attempt.format } : undefined);
       if (!outcome) return;
       const proof = hashing ?? writtenFingerprint(state.ui.featureFlags, attempt.format, attempt.write, undefined,
-        outcome.ref?.kind === 'path' ? outcome.ref.path : undefined);
+        outcome.ref);
       const fingerprint = proof instanceof Promise ? await proof : proof;
       const { prepared } = attempt.write;
       if (prepared && outcome.viaDownload) {

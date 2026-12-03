@@ -58,8 +58,11 @@ export function resetWebReadRefusalForTests(): void {
 }
 
 export async function openedFromFile(file: File, ref: FileRef | null, opts?: OpenDialogOpts): Promise<OpenedFile> {
-  if ((opts?.binaryExtensions ?? []).includes(extensionOf(file.name))) {
-    return { name: file.name, content: '', bytes: new Uint8Array(await file.arrayBuffer()), ref };
+  const extension = extensionOf(file.name);
+  const binary = (opts?.binaryExtensions ?? []).includes(extension);
+  if (binary || (ref?.kind === 'handle' && extension === 'ifc')) {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    return { name: file.name, content: binary ? '' : new TextDecoder().decode(bytes), bytes, ref };
   }
   return { name: file.name, content: await file.text(), ref };
 }
@@ -231,10 +234,18 @@ export async function saveDataDialogWeb(
 
 async function writeThroughHandle(
   handle: FileSystemFileHandle, data: FileData, refuseBeforePlace?: RefuseBeforePlace | null,
+  verifyBeforePlace?: () => Promise<boolean>,
 ): Promise<boolean> {
   const writable = await handle.createWritable();
-  await writable.write(data as FileSystemWriteChunkType);
-  if (refuseBeforePlace?.()) {
+  let refused: boolean;
+  try {
+    await writable.write(data as FileSystemWriteChunkType);
+    refused = (verifyBeforePlace && !(await verifyBeforePlace())) || refuseBeforePlace?.() === true;
+  } catch (error) {
+    await writable.abort().catch(() => {});
+    throw error;
+  }
+  if (refused) {
     await writable.abort().catch(() => { });
     return false;
   }
@@ -250,13 +261,14 @@ async function readwriteGranted(handle: FileSystemFileHandle): Promise<boolean> 
 
 export async function saveToRefWeb(
   ref: FileRef, data: FileData, refuseBeforePlace?: RefuseBeforePlace | null, writeGranted = false,
+  verifyBeforePlace?: () => Promise<boolean>,
 ): Promise<boolean> {
   if (ref.kind !== 'handle') return false;
   if (platformRefusesWrites) return false;
   const { handle } = ref;
   try {
     if (!writeGranted && !(await readwriteGranted(handle))) return false;
-    return await writeThroughHandle(handle, data, refuseBeforePlace);
+    return await writeThroughHandle(handle, data, refuseBeforePlace, verifyBeforePlace);
   } catch (err) {
     if (!isAbort(err) && !isPlatformRefusal(err)) throw err;
     if (isNotAllowedRefusal(err)) platformRefusesWrites = true;

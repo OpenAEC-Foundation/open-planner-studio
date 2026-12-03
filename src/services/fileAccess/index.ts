@@ -198,7 +198,7 @@ export function saveToRef(
   if (ref.kind === 'site') return Promise.resolve(false);
   return isTauri()
     ? saveToRefTauri(ref, data, refuseBeforePlace, verifyBeforePlace)
-    : saveToRefWeb(ref, data, refuseBeforePlace, writeGranted);
+    : saveToRefWeb(ref, data, refuseBeforePlace, writeGranted, verifyBeforePlace);
 }
 
 export function canWriteToRefWithoutPrompt(ref: FileRef): Promise<boolean> {

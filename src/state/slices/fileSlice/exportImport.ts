@@ -11,7 +11,7 @@ import { exportProfileNotice } from '@/state/exportProfileAdvice';
 import { exportP6XmlLossNotice } from '@/state/p6XmlExportNotice';
 import { countSplitTasksWithoutContour } from '@/services/contourIo';
 import {
-  fileIdentityFs, openFileDialog, readBytesFromRef, readFromRef, readOpenedPath, saveDataDialog, saveFileDialog, saveNewBytesDialog, saveTargetRef,
+  fileIdentityFs, openFileDialog, readBytesFromRef, readFromRef, readOpenedPath, saveDataDialog, saveFileDialog, saveNewBytesDialog, saveTargetRef, sameFileRefSync,
   type FileData, type FileFilter, type FileRef, type OpenedFile, type SaveOutcome, type SaveTargetCheck,
 } from '@/services/fileAccess';
 import { ReadAfterSettleError } from '@/services/fileAccess/tauriBackend';
@@ -649,8 +649,9 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       payload.knownTargetFingerprint = editing ? current.knownTargetFingerprint
         : inheritsTarget || !read ? null : onOwnFile(payload, { ...read, origin: 'opened' });
       const queuedTarget = opts.queuedSaveTarget;
+      const saveRef = saveTargetRef(payload);
       payload.queuedSaveTarget = editing ? current.queuedSaveTarget
-        : queuedTarget && queuedTarget.path === payload.filePath && !payload.fileHandle && !payload.siteFileId ? queuedTarget : null;
+        : queuedTarget && saveRef && sameFileRefSync(queuedTarget.ref, saveRef) ? queuedTarget : null;
       if (!opts.linkedOpen && !editing) {
         payload.project = { ...payload.project, companyId: undefined, companyName: undefined };
         stripLibraryOrigins(payload);
@@ -889,8 +890,8 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
       try {
         for (const notice of remnantNotices(opened.replaceRemnants ?? [])) get().notify(notice);
         const parsed = await parseOpenedFile({ name: opened.name, text: opened.content, bytes: opened.bytes }, labels, formatReadOptions());
-        const queuedSaveTarget = opened.ref?.kind === 'path' && opened.bytes && readFormatForFile(opened.name).id === 'ifc'
-          ? { path: opened.ref.path, fingerprint: await openedFingerprint(opened.bytes) }
+        const queuedSaveTarget = opened.ref && opened.ref.kind !== 'site' && opened.bytes && readFormatForFile(opened.name).id === 'ifc'
+          ? { ref: opened.ref, fingerprint: await openedFingerprint(opened.bytes) }
           : undefined;
         if (!isMultiDocumentImport(parsed) && parsed.ifcxRead && parsed.ifcxReferences?.modelSource) {
           const handles = get().getOpenDocumentPayloads().flatMap(({ payload }) => {

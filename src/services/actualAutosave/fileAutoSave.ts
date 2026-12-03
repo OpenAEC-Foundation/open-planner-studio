@@ -523,7 +523,7 @@ export function createFileAutoSaveController(deps: {
       if (replaced) return 'stale';
       if (!written) return false;
       const proof = hashing ?? writtenFingerprint(ui.featureFlags, format, output, bomData ?? undefined,
-        candidate.ref?.kind === 'path' ? candidate.ref.path : undefined);
+        candidate.ref);
       const fingerprint = proof instanceof Promise ? await proof : proof;
       // Binnen dezelfde schrijfbeurt vastleggen, zoals Ctrl+S: dirty alleen weg als precies deze versie nog actueel is.
       getState().markAutoSaveVersionSaved(document, current, undefined, fingerprint);
