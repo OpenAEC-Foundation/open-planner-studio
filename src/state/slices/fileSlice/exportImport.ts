@@ -223,6 +223,12 @@ export function importFailureNotice(err: unknown, detail: string): NotifyInput {
   return { severity: 'error', messageKey: importErrorMessageKey(err), detail };
 }
 
+export function unreadableJsonNotice(results: readonly ImportResult[]): NotifyInput | undefined {
+  const items = results.flatMap(result => result.ifcUnreadableJson ?? []);
+  if (items.length === 0) return undefined;
+  return { severity: 'info', sticky: true, messageKey: 'notifications.ifcUnreadableJson', params: { count: items.length, items: items.join('; ') } };
+}
+
 export function p6xmlImportNotice(results: readonly ImportResult[]): NotifyInput | undefined {
   const report = results.find(result => result.p6xmlReport)?.p6xmlReport;
   if (!report) return undefined;
@@ -816,6 +822,8 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
         notifyTaskTypesUnlockedClaimed(get().notify);
       }
 
+      const jsonNotice = unreadableJsonNotice(results);
+      if (jsonNotice) get().notify(jsonNotice);
       if (results.some(result => result.ifcLegacySchemaLoss)) {
         get().notify({ severity: 'info', sticky: true, messageKey: 'notifications.ifc2x3PlanningOnly' });
       }
@@ -1241,6 +1249,8 @@ export function createFileExportImport(shared: FileSliceShared): FileExportImpor
         });
         const archiveNotice = withOpenNoticeSticky(withXerArchiveIssueNotice(undefined, [parsed.xerArchiveIssue]));
         if (archiveNotice) get().notify(archiveNotice);
+        const jsonNotice = unreadableJsonNotice([parsed]);
+        if (jsonNotice) get().notify(jsonNotice);
         return true;
       } catch (err) {
         console.error(`Failed to open example "${name}":`, err);

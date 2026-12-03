@@ -44,7 +44,7 @@ import {
   DEFAULT_PRIORITY, IFC_TIME_ANCHOR, MEASURE_TO_FIELD, IFC_TO_RESOURCE_TYPE, COST_RESOURCE_OBJECT_TYPE,
 } from './ifcConstants';
 import {
-  PSET, PROP, PER_TASK_PSET_BY_NAME, XER_ARCHIVE_CHUNK, isXerArchiveChunkName, xerArchiveChunkName,
+  OPS_JSON_PROPS, PSET, PROP, PER_TASK_PSET_BY_NAME, XER_ARCHIVE_CHUNK, isXerArchiveChunkName, xerArchiveChunkName,
   type XerArchiveChunkPrefix, readDayMeasureDurations, readExactFloat, readExactMinutes, readIfcDate,
 } from './ifcPsets';
 import {
@@ -306,6 +306,7 @@ export function readIFC(
     .filter((e): e is StepEntity => !!e && stripQuotes(e.args[0] || '') === PROP.Project.TimeModel)
     .map(e => parseTypedValue(e.args[2] || '')).find((value): value is string => typeof value === 'string');
   const ifcLiteralCalendarIds = [...new Set([calendar, ...resourceCalendars].filter(cal => literalTimeCalendars.has(cal)).map(cal => cal.id))];
+  const ifcUnreadableJson = unreadableOpsJson(entities, entityMap);
   return {
     project, calendar, tasks, sequences, resources, assignments,
     ...(timeModel ? { timeModel } : {}),
@@ -327,7 +328,42 @@ export function readIFC(
     ...(Object.keys(orphanGuids).length > 0 ? { baselineOrphanGuids: orphanGuids } : {}),
     ...(Object.keys(rawOrphanGuids).length > 0 ? { baselineRawOrphanTaskGuids: { ...rawOrphanGuids } } : {}),
     ...(ifcLiteralCalendarIds.length > 0 ? { ifcLiteralCalendarIds } : {}),
+    ...(ifcUnreadableJson.length > 0 ? { ifcUnreadableJson } : {}),
   };
+}
+
+function unreadableOpsJson(entities: StepEntity[], entityMap: Map<string, StepEntity>): string[] {
+  const owners = new Map<string, string[]>();
+  for (const { pset, objectRefs } of propertySetRelations(entities, entityMap)) {
+    if (!OPS_JSON_PROPS.has(stripQuotes(pset.args[2] || ''))) continue;
+    const names = owners.get(pset.id) ?? [];
+    for (const ref of objectRefs) {
+      const object = entityMap.get(ref);
+      if (object) names.push(stripQuotes(object.args[2] || '') || `#${object.id}`);
+    }
+    owners.set(pset.id, names);
+  }
+  const unreadable = new Set<string>();
+  for (const pset of entities) {
+    if (pset.type !== 'IFCPROPERTYSET') continue;
+    const jsonProps = OPS_JSON_PROPS.get(stripQuotes(pset.args[2] || ''));
+    if (!jsonProps) continue;
+    for (const ref of parseRefs(pset.args[4] || '')) {
+      const prop = entityMap.get(ref);
+      if (!prop || prop.type !== 'IFCPROPERTYSINGLEVALUE') continue;
+      const name = stripQuotes(prop.args[0] || '');
+      if (!jsonProps.has(name)) continue;
+      const value = parseTypedValue(prop.args[2] || '');
+      if (typeof value !== 'string' || !value) continue;
+      try {
+        JSON.parse(value);
+      } catch {
+        const objects = [...new Set(owners.get(pset.id) ?? [])];
+        unreadable.add(objects.length > 0 ? `${objects.join(', ')} (${name})` : name);
+      }
+    }
+  }
+  return [...unreadable];
 }
 
 function collectIfcGlobalIds(

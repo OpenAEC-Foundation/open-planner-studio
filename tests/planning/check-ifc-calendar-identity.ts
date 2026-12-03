@@ -17,6 +17,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkVoltooid } from './checkKit';
+import { openInStore } from './ifcAppRoute';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 
@@ -185,13 +186,19 @@ same('§9 fixture: oude writer schreef geen H7-markering', ['WorkStartHour', 'Wo
 {
   const parsed = readIFC(legacyIfc);
   same('§9a oud bestand: projectkalender wordt weer scalair 07-16/8', calendarShape(parsed.calendar), legacy.projectCalendar);
-  same('§9a oud bestand: bibliotheekkopie in sync', classifyCalendarOnOpen(parsed.calendar, legacy.pool), 'in-sync');
-  const movedPool: CompanyPool = {
-    ...legacy.pool,
-    calendars: legacy.pool.calendars.map((c) => ({ ...c, description: 'bijgewerkt in de bibliotheek' })),
-  };
-  same('§9a oud bestand: bibliotheekkopie loopt achter wanneer de pool bewoog',
-    classifyCalendarOnOpen(parsed.calendar, movedPool), 'behind');
+  same('§9a oud bestand: de letterlijke 0.1-JSON in LibraryOrigin leest als gewone STEP niet, en het lezen noemt de kalender',
+    parsed.ifcUnreadableJson, ['Bouwkalender NL (LibraryOrigin)']);
+  same('§9a oud bestand: zonder leesbare LibraryOrigin is de bibliotheekkopie niet gekoppeld',
+    classifyCalendarOnOpen(parsed.calendar, legacy.pool), 'unbound');
+  for (const foreign of [false, true]) {
+    const { store } = await openInStore(new TextEncoder().encode(legacyIfc), 'oud.ifc', { ifcForeignContent: foreign });
+    same(`§9a oud bestand, flag ${foreign ? 'aan' : 'uit'}: openen meldt het weggelaten gegeven blijvend`,
+      store.getState().ui.notifications.filter(n => n.messageKey === 'notifications.ifcUnreadableJson')
+        .map(n => [n.severity, n.sticky ?? false, n.params]),
+      [['info', true, { count: 1, items: 'Bouwkalender NL (LibraryOrigin)' }]]);
+  }
+  const current = readIFC(writeIFC(buildWriteIFCInput(createAppStoreContext().store.getState(), 'planOnly')));
+  same('§9a een eigen bestand van nu meldt geen onleesbare JSON', current.ifcUnreadableJson, undefined);
   for (const name of ['Vroege ploeg', 'Pauzekalender']) {
     same(`§9a oud bestand: scalaire bibliotheekkalender "${name}" hersteld`, calendarShape(libCal(parsed, name)),
       legacy.libraryCalendars[name]);

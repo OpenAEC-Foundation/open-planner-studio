@@ -765,6 +765,11 @@ een regel telt niet als verwijzing. Een kapot bestand leest de entiteitslus van 
 stringgrenzen, in de lezer en in de doelcontrole. Een wand die alleen de oude letterlijke lezing als instantie zag
 (achter een `\S\'` dat in gewone STEP de string niet sluit), staat dus in een string en telt niet als model
 (`check-ifc-lexical-boundaries.ts`, "oude 0.1-padnaam op \S\").
+OPS-JSON die na gewone decodering niet leest (vooral een 0.1-bestand dat `\"` en `\\` letterlijk schreef), valt
+niet stil weg: `OPS_JSON_PROPS` (`ifcPsets.ts`) noemt elke OPS-property met een JSON-waarde, `readIFC` geeft elke
+onleesbare als `ifcUnreadableJson` (`<objectnaam> (<property>)`) terug, en het openen meldt ze blijvend
+(`notifications.ifcUnreadableJson`; in MCP `planner_import_schedule` als `notice`). Een nieuwe JSON-property hoort in
+dat register; `check-ifc-ops-json.ts` eist dat voor elk bestand in de repo.
 `check-ifc-foreign-preserve.ts` bewaakt twee echte Projectgegevens-bewerkingen in acht bronnen met bytegelijke C-keten;
 `check-ifc-foreign-pariteit.ts` bewaakt naast de 47-referentie ook een vreemde eerste eigenaar met main-verwachting.
 

@@ -1,0 +1,68 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { readIFC } from '@/services/ifc/ifcReader';
+import { OPS_JSON_PROPS } from '@/services/ifc/ifcPsets';
+import { checkVoltooid } from './checkKit';
+
+let checks = 0;
+const fails: string[] = [];
+const eq = (label: string, got: unknown, want: unknown) => {
+  checks++;
+  if (JSON.stringify(got) !== JSON.stringify(want)) fails.push(`${label}: verwacht ${JSON.stringify(want)}, kreeg ${JSON.stringify(got)}`);
+};
+
+const ifcFiles = (dir: string): string[] => readdirSync(dir).flatMap(name => {
+  const path = join(dir, name);
+  if (statSync(path).isDirectory()) return ifcFiles(path);
+  return name.endsWith('.ifc') ? [path] : [];
+});
+const ALL_FILES = ['public/examples', 'examples', 'tests/fixtures', 'tests/planning/fixtures'].flatMap(ifcFiles);
+const USER_TEXT_PSETS = new Set(['OPS_CustomFields', 'OPS_ActivityCodes']);
+const PSET_LINE = /^#(\d+)=IFCPROPERTYSET\('[^']*',[^,]*,'(OPS_\w+)',[^,]*,\(([^)]*)\)\);/gm;
+const JSON_PROP_LINE = /^#(\d+)=IFCPROPERTYSINGLEVALUE\('(\w+)',\$,IFCTEXT\('[[{]/gm;
+
+const unregistered = new Set<string>();
+for (const file of ALL_FILES) {
+  const text = readFileSync(file, 'utf8');
+  const jsonProps = new Map<string, string>();
+  for (const m of text.matchAll(JSON_PROP_LINE)) jsonProps.set(m[1], m[2]);
+  for (const m of text.matchAll(PSET_LINE)) {
+    if (USER_TEXT_PSETS.has(m[2])) continue;
+    for (const ref of m[3].split(',').map(r => r.trim().replace('#', ''))) {
+      const prop = jsonProps.get(ref);
+      if (prop !== undefined && !OPS_JSON_PROPS.get(m[2])?.has(prop)) unregistered.add(`${m[2]}.${prop}`);
+    }
+  }
+}
+eq(`register: elke JSON-waarde in een OPS-pset van ${ALL_FILES.length} bestanden staat in OPS_JSON_PROPS`, [...unregistered].sort(), []);
+
+for (const file of ifcFiles('public/examples')) {
+  eq(`${file}: een voorbeeld meldt geen onleesbare JSON`, readIFC(readFileSync(file, 'utf8')).ifcUnreadableJson, undefined);
+}
+
+const base = readFileSync('public/examples/showcase-verbouwing-eengezinswoning.ifc', 'utf8');
+const project = /^#(\d+)=IFCPROJECT\('[^']*',#\d+,'([^']*)'/m.exec(base)!;
+const end = base.lastIndexOf('ENDSEC;');
+let n = 0;
+for (const [pset, props] of OPS_JSON_PROPS) {
+  for (const prop of props) {
+    n++;
+    const id = 990000 + n * 3;
+    const guid = (k: number) => `0opsjson${String(n).padStart(3, '0')}${k}`.padEnd(22, '0');
+    const extra = `#${id}=IFCPROPERTYSINGLEVALUE('${prop}',$,IFCTEXT('{"kapot":"a\\\\b'),$);\n`
+      + `#${id + 1}=IFCPROPERTYSET('${guid(1)}',#6,'${pset}',$,(#${id}));\n`
+      + `#${id + 2}=IFCRELDEFINESBYPROPERTIES('${guid(2)}',#6,$,$,(#${project[1]}),#${id + 1});\n`;
+    const text = base.slice(0, end) + extra + base.slice(end);
+    let got: unknown;
+    try { got = readIFC(text).ifcUnreadableJson; } catch (error) { got = `gooit: ${String(error)}`; }
+    eq(`${pset}.${prop}: een onleesbare waarde noemt het object en de property`, got, [`${project[2]} (${prop})`]);
+  }
+}
+
+if (fails.length > 0) {
+  console.log(`XX  ifc-ops-json: ${fails.length} van ${checks} checks rood`);
+  for (const f of fails.slice(0, 40)) console.log(`   - ${f}`);
+  process.exit(1);
+}
+console.log(`OK  ifc-ops-json: alle checks groen (${checks}; ${n} JSON-properties in het register, ${ALL_FILES.length} bestanden)`);
+checkVoltooid();
