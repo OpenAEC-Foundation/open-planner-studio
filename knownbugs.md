@@ -1650,25 +1650,6 @@ en noem het in je rapport of PR-tekst.
     terugval en kwamen de spaties uit F4. Nagemeten met fontkit: Liberation Mono heeft U+202F niet, Noto Sans Arabic en
     Inter wel. Zie ADR 0384. Issue #1255. — B
 
-2484. **Een kalender en een duur in dezelfde rij plakken geeft een andere duur dan dezelfde duur na de kalenderwissel.**
-      `parseScheduledTaskDuration` (`src/engine/taskGrid/taskColumnRegistry.ts`) leest een duurtekst die
-      `parseTaskDurationInput` niet leest, zoals `2d 4u`, vóór de transactie als minuten, met de kalender die de taak op
-      dat moment heeft. `applyCellEdits` (`src/state/gridTransaction.ts`) plant die minuten daarna in de geplakte
-      kalender. Nagespeeld met `planTaskGridPaste` en `runGridMutation` in Node, niet in de browser: een nieuwe taak van
-      1 d op de projectkalender (8 u per dag) en een tweede kalender met 4 u per dag. Kalender en `2d 4u` in één rij
-      geplakt: de klembordparser levert 1200 minuten en de taak krijgt 5 d, zonder melding. Eerst de kalender geplakt en
-      daarna `2d 4u`: 720 minuten en 3 d. Issue #1279. — B
-
-2485. **Resterend werk plakken op een taak in kalendertijd valt weg zonder fout en zonder melding.** `planTaskGridPaste`
-      (`src/engine/taskGrid/clipboard.ts`) levert voor *Resterend werk* een `assignment-set`. `applyAssignmentSet`
-      (`src/state/gridTransaction.ts`) slaat de werkbewerking over, omdat `captureTriangle`
-      (`src/engine/work/workRuleApply.ts`) voor een taak met `durationType: 'ELAPSEDTIME'` geen momentopname geeft
-      (`workRuleApplies`). De cel telt niet mee als overgeslagen cel (`pasteSkippedReadOnly`). Nagespeeld met
-      `planTaskGridPaste` en `runGridMutation` in Node, niet in de browser: een taak van 2 d met één werkresource
-      *Ploeg* op inzet 1, zonder opgeslagen restwerk, daarna op `ELAPSEDTIME` gezet en doorgerekend. In *Naam* en
-      *Resterend werk* geplakt: `Nieuw` en `Ploeg: 10`. De transactie slaagt en de naam wordt `Nieuw`, maar het restwerk
-      van de toewijzing blijft leeg (het token droeg 600 minuten), en er komt geen melding. Issue #1279. — B
-
 2486. **Een kalenderwissel in het raster laat inzet en werk staan als het plan van de kalenderwrites tijdgefaseerde
       sturing laat vervallen.** In `applyCellEdits` (`src/state/gridTransaction.ts`) staat `settleCalendarChange` rechts
       van `timephasedGuidanceLost ||=`. Geeft het plan van de kalenderwrites al `timephasedGuidanceLost`, dan draait de
@@ -4612,36 +4593,6 @@ en noem het in je rapport of PR-tekst.
      commentaar in `src/state/slices/taskSlice.ts`, dat dit geval noemde. Richting: de lezer weigert of breekt een
      kring bij het inlezen. — S (code gelezen, niet nagespeeld)
 
-1996. **Zonder Web Locks of `sessionStorage` scheidt het webherstel een gedupliceerd tabblad niet.** `claimLock` in
-     `src/services/recovery/recoveryStore.ts` geeft `true` als `navigator.locks` ontbreekt, en `resolveSessionId` geeft
-     de vaste id `default` zonder claim als `sessionStorage` gooit. Dan delen twee tabbladen dezelfde sessie-id: een
-     gedupliceerd tabblad, en met `default` elk tabblad. `saveWeb` van het ene tabblad verwijdert dan elke ronde de
-     documentrecords van die id die het zelf niet open heeft, en `clearRecovery` wist ook de records van het andere. De
-     Web Locks API is volgens de specificatie alleen beschikbaar in een beveiligde context, dus niet op een gewoon
-     HTTP-adres buiten localhost. Nagespeeld in een proef van de reviewer (GPT-6.2-Sol, review van #1170): twee
-     gescheiden paginacontexten met gedeelde testopslag wisten elkaars records, zowel zonder Web Locks als met een fout
-     bij het lezen van `sessionStorage`. Een echte browser is niet gebruikt. — B
-
-1997. **Uitstellen in de browser verliest de uitgestelde snapshots als de lijst met vastgehouden sessies niet te
-     schrijven is.** `holdWeb` in `src/services/recovery/recoveryStore.ts` zet de huidige sessie-id in de lijst onder
-     `HELD_KEY` via `writeHeldSessionIds`, dat een fout van `sessionStorage.setItem` stil opvangt, en schrijft daarna een
-     verse sessie-id. Faalt alleen de eerste schrijfactie, dan slaagt Uitstellen, staat de oude snapshot nog in
-     IndexedDB, maar leest een volgende paginastart haar niet: haar id is niet de eigen id en staat niet in de lijst. Er
-     komt geen melding. Nagespeeld in een proef van de reviewer (GPT-6.2-Sol, review van #1170) waarin alleen de
-     schrijfactie voor die lijst faalde. — B
-
-1998. **Met twee vastgehouden versies van één document biedt het webherstel de oudste aan.** `loadWeb` in
-     `src/services/recovery/recoveryStore.ts` leest de eigen generatie en daarna de vastgehouden generaties in de
-     volgorde van de lijst onder `HELD_KEY`; `holdWeb` zet een nieuwe vastgehouden id achteraan, dus de oudste staat
-     vooraan. Van een document dat in meer generaties staat, biedt `loadWeb` alleen de versie uit de eerste aan. Staat
-     hetzelfde document in twee vastgehouden generaties, dan komt dus de oudere snapshot terug en niet het latere werk.
-     Route in een proef van de reviewer (GPT-6.2-Sol, review van #1170): gedeeltelijk herstel (`holdWeb` houdt de hele
-     generatie vast, ook de herstelde versie), doorwerken aan dat document, en bij de volgende herstelvraag uitstellen; daarna
-     kwamen de oude IFC-bytes terug. `check-recovery-web-hold.ts` toetst bij een dubbel document alleen dat het één keer
-     verschijnt, niet welke versie. Ook gezien in een tussenversie van `check-recovery-identiteit-reeksen.ts` (#1198, reeks 17:
-     twee keer `holdRecoveryForLater` met hetzelfde open document); de definitieve proef eist het eigen herstel daarom
-     alleen bij de laatst geschreven versie. — B
-
 2314. **Bekende grens (#804, flag aan): de toets van het crashherstel bewijst alleen wat de writer schrijft.** Het herstel
      aanvaardt een koppeling van identiteiten (`snapshotIdentities`) alleen als het herstelde document, opnieuw
      geschreven, byte voor byte de gelezen snapshot oplevert (`rewritesSnapshot`, `src/state/readRecoveryDocument.ts`).
@@ -5069,26 +5020,6 @@ en noem het in je rapport of PR-tekst.
       Een getal `NaN` of `Infinity` wordt daarin `null`, en `undefined` in een array ook. De typen van die velden in
       `src/types/` en `src/services/importTypes.ts` bevatten geen `Map`, `Set`, `Date` of bytes; of zulke waarden in een
       echt document kunnen voorkomen, is niet nagegaan. De aanname stond als commentaar bij `deepClone`. — S
-
-2511. **Een oud herstelmanifest kan een variant van een gebouwmodel het opslagdoel van het origineel geven.**
-      Sinds de reparatie van #1302 bewaart een nieuwe herstelronde de gedeelde handle van een variant als
-      `sourceHandle`. Die staat alleen in het bronkenmerk van de variant en Ctrl+S downloadt een kopie. Hieronder staat
-      de route voor manifesten die vóór die reparatie zijn geschreven. Daarin heeft `handle` bij een origineel en
-      zijn variant dezelfde vorm. De oude leesregel herstelt daarmee ook de opslagdoelen van originele documenten.
-      Met de flag `ifcForeignContent` aan krijgt de kopie van `duplicateDocument` (`src/state/slices/documentSlice.ts`)
-      geen opslagdoel, maar wel hetzelfde bronkenmerk `foreignSourceMark` als het origineel, met de browserhandle van
-      het bronbestand erin. `recoveryIfcSourceFields` (`src/services/recovery/recoveryIfcSource.ts`) neemt in de
-      herstelmetadata van een document de handle uit dat bronkenmerk op, dus ook voor de kopie. Bij herstel leest
-      `readRecoveryDocument` (`src/state/readRecoveryDocument.ts`) de bron via die handle, en `recoveryDocumentWithSource`
-      zet dezelfde handle als `fileHandle` van het herstelde document, dus als opslagdoel. Proef in Node met de bestaande
-      IFC-fixture, de echte store-, herstel- en opslagroute, en browserhandle en IndexedDB in het geheugen (niet met een
-      echte browserherstart, en niet op de desktop- of siteroute): (1) met de flag aan in de browser een IFC met een
-      gebouwmodel openen, met een browserhandle voor het bronbestand; (2) de planning dupliceren en in de variant een
-      taak wijzigen; de variant heeft geen opslagdoel; (3) beide tabbladen herstellen na een crash: de variant krijgt de
-      browserhandle van het origineel als eigen opslagdoel; (4) Ctrl+S in de variant weigert zolang het ongewijzigde
-      origineel openstaat; na het sluiten van het origineel slaagt de opslag met één schrijfactie naar het originele
-      bestand. Bij herlezen stond de gewijzigde taaknaam van de variant erin, was de oorspronkelijke taaknaam weg en was
-      het gebouwmodel behouden. Ook op main. Issue #1302. — B
 
 2650. **Op Linux zoekt de opener het programma om mee te openen op naam in het PATH.** De app opent extern
       via de crate `open` 5.3.4 (Cargo.lock): `tauri-plugin-shell` (feedbacklink, updatevensters) en

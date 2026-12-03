@@ -100,6 +100,8 @@
     "autoSaveNotWritable": "Automatisch opslaan mislukt: het bestaande projectbestand is niet schrijfbaar.",
     "recoveryManifestBlocked": "De herstelgegevens hebben een onbekende versie of een ongeldige indeling. Deze app laat ze ongemoeid en kan deze herstelset niet lezen of bijwerken. Probeer de appversie die de kopieën maakte of een nieuwere versie. Sla nieuw werk zelf op.",
     "recoveryStorageBlocked": "De herstelopslag is tijdelijk geblokkeerd door een andere open verbinding. Bestaande kopieën blijven staan; deze pagina maakt geen nieuwe herstelkopieën. Sla je werk zelf op, sluit andere tabbladen met deze app en laad deze pagina opnieuw om herstel opnieuw te proberen.",
+    "recoveryHoldBlocked": "Uitstellen van herstel is mislukt. De bestaande herstelkopieën blijven staan. Sla nieuw werk zelf op en laad deze pagina opnieuw om de kopieën terug te zien.",
+    "recoverySessionPaused": "Crashherstel is gepauzeerd omdat dit tabblad geen eigen herstelsessie kan vastleggen. Bestaande herstelkopieën blijven bewaard. Sla je werk zelf op. Gebruik Opslaan als voor een IFC met gebouwmodel.",
     "recoveryReadFailed": "Hersteld bestand kon niet worden gelezen",
     "recoveryRestoreFailed": "Herstellen mislukt",
     "hostSettingsUnavailable": "De instellingen van de site zijn niet geladen. Wat je deze sessie aan instellingen wijzigt, wordt niet bewaard.",

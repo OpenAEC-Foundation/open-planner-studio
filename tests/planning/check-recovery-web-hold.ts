@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { ownRecoveryNames, type RecoveryManifest } from '@/services/recovery/recoveryPaths';
 import {
   clearOwnRecovery, clearRecovery, fullRecoverySave, holdRecoveryForLater, loadRecovery, saveRecovery,
-  RECOVERY_MANIFEST_VERSION, RecoveryManifestError,
+  RECOVERY_MANIFEST_VERSION, RecoveryManifestError, RecoveryHoldError, recoveryPauseReason, subscribeToRecoveryPause,
   retainRestoredRecovery,
 } from '@/services/recovery/recoveryStore';
 import { IndexedDbUpgradeBlockedError, openDb, openDbStores } from '@/utils/idb';
@@ -33,9 +33,13 @@ const idb = installFakeRecoveryIndexedDb({ onRead: (store, method) => {
   if (failRecordRead && store === 'records' && method === 'getAll') throw new Error('Gesimuleerde IDB-leesfout');
 } });
 const session = new Map<string, string>();
+let blockedSessionWrite: string | null = null;
 (globalThis as unknown as { sessionStorage: unknown }).sessionStorage = {
   getItem: (k: string) => session.get(k) ?? null,
-  setItem: (k: string, v: string) => { session.set(k, v); },
+  setItem: (k: string, v: string) => {
+    if (k === blockedSessionWrite) throw new DOMException('Gesimuleerde sessionStorage-schrijffout', 'QuotaExceededError');
+    session.set(k, v);
+  },
   removeItem: (k: string) => { session.delete(k); },
 };
 
@@ -133,6 +137,44 @@ eq('geen records meer over', idb.store('records').size + idb.store('xer-archives
   eq('1575 volgende volledige webcommit vervangt de bestaande en ruimt de afgehandelde generatie op',
     (await loadRecovery()).docs.map(({ id, ifc }) => [id, ifc]).sort(),
     [fresh, replacement].map(({ id, ifc }) => [id, ifc]).sort());
+  await clearRecovery();
+}
+
+for (const failingKey of ['ops-recovery-session:held', 'ops-recovery-session']) {
+  await saveRecovery(fullRecoverySave('A', [doc('A')]));
+  const before = [...idb.store('records')];
+  const pointers = [...session];
+  let holdRejected = false;
+  let saveRejected = false;
+  blockedSessionWrite = failingKey;
+  try {
+    try { await holdRecoveryForLater(); } catch { holdRejected = true; }
+    try { await saveRecovery(fullRecoverySave('B', [doc('B')])); } catch { saveRejected = true; }
+    eq(`1997 ${failingKey}: uitstellen meldt de schrijffout`, holdRejected, true);
+    eq(`1997 ${failingKey}: uitstellen bewaart beide sessieverwijzingen`, [...session], pointers);
+    eq(`1997 ${failingKey}: een nieuwe herstelronde blijft geblokkeerd`, saveRejected, true);
+    eq(`1997 ${failingKey}: herstelrecords blijven intact`, [...idb.store('records')], before);
+    eq(`1997 ${failingKey}: het oude document blijft aangeboden`, await ids(), ['A']);
+  } finally { blockedSessionWrite = null; }
+  await holdRecoveryForLater();
+  await saveRecovery(fullRecoverySave('B', [doc('B')]));
+  eq(`1997 ${failingKey}: na geslaagd uitstellen komen beide documenten terug`, await ids(), ['A', 'B']);
+  await clearRecovery();
+}
+
+{
+  const a = doc('A');
+  const newer = { ...a, ifc: 'ISO-10303-21; /* nieuwe versie van A */' };
+  await saveRecovery(fullRecoverySave('A', [a, doc('Oud document')]));
+  await holdRecoveryForLater();
+  await saveRecovery(fullRecoverySave('Nieuw document', [newer, doc('Nieuw document')]));
+  await holdRecoveryForLater();
+  const recovered = await loadRecovery();
+  eq('1998: de nieuwere versie wint en unieke oudere documenten blijven beschikbaar',
+    recovered.docs.map(d => [d.id, d.ifc]).sort(),
+    [newer, doc('Nieuw document'), doc('Oud document')].map(d => [d.id, d.ifc]));
+  eq('1998: zonder eigen generatie komt het actieve document uit de nieuwste vastgehouden generatie',
+    recovered.activeDocumentId, 'Nieuw document');
   await clearRecovery();
 }
 
@@ -320,18 +362,24 @@ eq('afwijkende declaratie: geen overschrijving', webBytes(), crossSessionBefore)
 idb.store('records').clear();
 
 // Een mislukte kandidaatinventarisatie geeft uitstellen geen recht op rotatie.
-idb.store('records').set(webSid + '::manifest-v6', { ...webManifest, id: webSid + '::manifest-v6', version: 99 });
+idb.store('records').set(webManifest.id, structuredClone(webManifest));
 idb.store('records').set(webRecord.id, structuredClone(webRecord));
 const unreadableWebBefore = webBytes();
 const unreadableSessionBefore = [...session];
+const holdStatusChanges: ReturnType<typeof recoveryPauseReason>[] = [];
+const unsubscribeHoldStatus = subscribeToRecoveryPause(() => { holdStatusChanges.push(recoveryPauseReason()); });
 failRecordRead = true;
-let holdReadRejected = false;
-try { await holdRecoveryForLater(); } catch { holdReadRejected = true; }
-finally { failRecordRead = false; }
-eq('uitstellen na IDB-leesfout wordt geweigerd', holdReadRejected, true);
+const holdReadError = await holdRecoveryForLater().catch((error: unknown) => error).finally(() => { failRecordRead = false; });
+eq('uitstellen na IDB-leesfout meldt dat handmatig opslaan nodig is', holdReadError instanceof RecoveryHoldError, true);
+const blockedWrite = await saveRecovery(fullRecoverySave('nieuw', [doc('nieuw')])).catch((error: unknown) => error);
+eq('uitstellen na IDB-leesfout blokkeert zelfs de volgende gezonde herstelronde', blockedWrite === holdReadError, true);
 eq('uitstellen na IDB-leesfout bewaart herstelbytes', webBytes(), unreadableWebBefore);
 eq('uitstellen na IDB-leesfout roteert niet', [...session], unreadableSessionBefore);
-idb.store('records').clear();
+eq('herstelstatus blijft op uitstelweigering staan', recoveryPauseReason(), 'hold');
+await clearRecovery();
+eq('expliciet verwerpen maakt de herstelstatus weer beschikbaar', recoveryPauseReason(), null);
+eq('de status verandert alleen bij weigering en hervatting', holdStatusChanges, ['hold', null]);
+unsubscribeHoldStatus();
 
 // Vreemde kandidaten: bescherm zowel hun fysieke sleutel als gedeclareerde/key-sessie en alle blobs.
 for (const aliasId of ['vreemd::manifest-v6', 'vreemd::doc::metadata', 'opaque-v6', 'andere-prefix::metadata']) {

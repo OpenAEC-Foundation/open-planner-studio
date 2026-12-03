@@ -100,6 +100,8 @@
     "autoSaveNotWritable": "Auto-save failed: the existing project file is not writable.",
     "recoveryManifestBlocked": "The recovery data has an unknown version or an invalid structure. This app leaves it untouched and cannot read or update this recovery set. Try the app version that created the copies or a newer version. Save new work yourself.",
     "recoveryStorageBlocked": "Recovery storage is temporarily blocked by another open connection. Existing copies are kept; this page will not create new recovery copies. Save your work yourself, close other tabs running this app and reload this page to try recovery again.",
+    "recoveryHoldBlocked": "Recovery could not be deferred. Existing recovery copies are kept. Save new work manually and reload this page to see the recovery copies again.",
+    "recoverySessionPaused": "Crash recovery is paused because this tab could not establish its own recovery session. Existing recovery copies are kept. Save your work manually. Use Save As for an IFC with a building model.",
     "recoveryReadFailed": "Recovered file could not be read",
     "recoveryRestoreFailed": "Restore failed",
     "hostSettingsUnavailable": "The site settings did not load. Settings you change in this session will not be saved.",

@@ -1,4 +1,4 @@
-import type { FileRef } from './index';
+import { sameFileRef, type FileRef } from './index';
 import { idbDelete, idbGetAll, openDb } from '@/utils/idb';
 import { generateId } from '@/utils/id';
 import { basename } from '@/utils/filePath';
@@ -23,13 +23,7 @@ export function recentIdForHandle(handle: FileSystemFileHandle): string | undefi
 
 /** Ref-identiteit voor dedupe: paden op string, handles op isSameEntry, site-bestanden op id. */
 export async function sameRef(a: FileRef, b: FileRef): Promise<boolean> {
-  if (a.kind === 'path' && b.kind === 'path') return a.path === b.path;
-  // Een site-bestand houdt zijn id over alle versies heen: één entry per bestand, niet per versie.
-  if (a.kind === 'site' && b.kind === 'site') return a.id === b.id;
-  if (a.kind === 'handle' && b.kind === 'handle') {
-    try { return await a.handle.isSameEntry(b.handle); } catch { return false; }
-  }
-  return false;
+  return sameFileRef(a, b);
 }
 
 let recentTail: Promise<unknown> = Promise.resolve();
