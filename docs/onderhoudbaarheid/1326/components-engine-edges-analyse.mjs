@@ -428,6 +428,8 @@ function analyzeFnLike(entry, fnNode, closure) {
         if (local?.kind === 'var' && local.init && (ts.isNewExpression(local.init) || ts.isObjectLiteralExpression(local.init))) {
           if (ts.isNewExpression(local.init) && ['Map', 'Set', 'WeakMap'].includes(local.init.expression.getText(entry.sf))) benign.push(`cache:${rootName}`);
           else benign.push(`module-state:${rootName}`);
+        } else if (ts.isPropertyAccessExpression(lhs) && rootName === 'document' && lhs.name.text === 'cookie') {
+          effects.push('write:browser-settings:document.cookie');
         } else {
           effects.push(`write-outer:${rootName}`);
         }
@@ -448,6 +450,12 @@ function analyzeFnLike(entry, fnNode, closure) {
       if (ts.isIdentifier(node.expression) && node.expression.text === 'Date' && (!node.arguments || node.arguments.length === 0)) {
         reads.push('read:clock:new Date()');
       }
+    } else if (ts.isPropertyAccessExpression(node) && node.name.text === 'cookie'
+        && rootIdentifier(node) === 'document' && !locals.has('document')) {
+      const p = node.parent;
+      const asCallee = !!p && ts.isCallExpression(p) && p.expression === node;
+      const asWriteLhs = !!p && ts.isBinaryExpression(p) && ASSIGN_TOKENS.has(p.operatorToken.kind) && p.left === node;
+      if (!asCallee && !asWriteLhs) reads.push('read:browser-settings:document.cookie');
     }
     ts.forEachChild(node, visit);
   }
@@ -488,9 +496,11 @@ function analyzeResolved(res) {
 
 function symbolNature(module, name) {
   const res = resolveExport(module, name);
-  if (!res) return { kind: 'unresolved', purity: 'unknown', effects: ['unresolved-export'], reads: [] };
+  if (!res) return { kind: 'unresolved', callable: false, purity: 'unknown', effects: ['unresolved-export'], reads: [] };
   const a = analyzeResolved(res);
-  return { kind: res.kind, purity: a.purity, effects: a.effects ?? [], reads: a.reads ?? [], benign: a.benign ?? [] };
+  const callable = res.kind === 'var' && !!res.init
+    && (ts.isArrowFunction(res.init) || ts.isFunctionExpression(res.init));
+  return { kind: res.kind, callable, purity: a.purity, effects: a.effects ?? [], reads: a.reads ?? [], benign: a.benign ?? [] };
 }
 
 function usageInFile(sf, local, isNamespace) {
@@ -501,6 +511,12 @@ function usageInFile(sf, local, isNamespace) {
   const refLines = [];
   let typeRefs = 0;
   const typeRefLines = [];
+  const occurrence = new Map();
+  const site = (loc) => {
+    const n = (occurrence.get(loc) ?? 0) + 1;
+    occurrence.set(loc, n);
+    return n > 1 ? `${loc}#${n}` : loc;
+  };
   function visit(node, parent) {
     if (ts.isIdentifier(node) && node.text === local) {
       const isImport = parent && (ts.isImportSpecifier(parent) || ts.isNamespaceImport(parent) || ts.isImportClause(parent));
@@ -511,31 +527,31 @@ function usageInFile(sf, local, isNamespace) {
         || (ts.isBindingElement(parent) && parent.name === node));
       if (isImport || isPropName || isDecl) return;
       if (parent && ts.isCallExpression(parent) && parent.expression === node) {
-        calls.push(location(sf, parent));
+        calls.push(site(location(sf, parent)));
         return;
       }
       if (parent && ts.isNewExpression(parent) && parent.expression === node) {
-        news.push(location(sf, parent));
+        news.push(site(location(sf, parent)));
         return;
       }
       if (parent && (ts.isCallExpression(parent) || ts.isNewExpression(parent))
           && parent.arguments && parent.arguments.some(a => a === node)) {
-        callbacks.push(location(sf, parent));
+        callbacks.push(site(location(sf, parent)));
         return;
       }
       if (isNamespace && parent && ts.isPropertyAccessExpression(parent) && parent.expression === node) {
         const gp = parent.parent;
         if (gp && ts.isCallExpression(gp) && gp.expression === parent) {
-          calls.push(`${location(sf, gp)}:${parent.name.text}`);
+          calls.push(site(`${location(sf, gp)}:${parent.name.text}`));
           return;
         }
         if (gp && ts.isNewExpression(gp) && gp.expression === parent) {
-          news.push(`${location(sf, gp)}:${parent.name.text}`);
+          news.push(site(`${location(sf, gp)}:${parent.name.text}`));
           return;
         }
         if (gp && (ts.isCallExpression(gp) || ts.isNewExpression(gp))
             && gp.arguments && gp.arguments.some(a => a === parent)) {
-          callbacks.push(`${location(sf, gp)}:${parent.name.text}`);
+          callbacks.push(site(`${location(sf, gp)}:${parent.name.text}`));
           return;
         }
       }
@@ -573,7 +589,7 @@ for (const file of sourceFiles(componentsRoot)) {
         const single = usage.calls.length === 1 && typeof usage.calls[0] === 'string' && usage.calls[0].includes(':')
           ? usage.calls[0].split(':')[1] : null;
         nature = symbolNature(module, single ?? b.imported);
-        if (nature.kind === 'var') {
+        if (nature.kind === 'var' && !nature.callable) {
           for (const c of usage.callbacks) { usage.refs += 1; usage.refLines.push(String(c).replace(/:.*$/, '')); }
           usage.callbacks = [];
         }
@@ -627,7 +643,8 @@ for (const r of results) {
     for (const s of sites) {
       violations.push(`R2|${r.file}:${r.line}|${r.module}#${r.imported}|${s} :: ${r.nature.effects.join('; ')}`);
     }
-  } else if (r.usage.refs > 0 && r.nature.purity === 'effect') {
+  }
+  if (r.usage.refs > 0 && r.nature.purity === 'effect') {
     violations.push(`R2-ref|${r.file}:${r.line}|${r.module}#${r.imported}|ref@${r.usage.refLines.join(',')} :: conservatief: effectful callable als waarde gerefereerd, ontsnapt aan directe call-analyse`);
   }
   if (r.usage.news.length > 0 && r.nature.kind === 'class' && r.module.startsWith('engine/renderer/') && RENDERER_CLASSES.has(r.imported)) {

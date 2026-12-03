@@ -1,7 +1,7 @@
 # components→engine value-edges: classificatie, geaccepteerd patroon en gate-voorstel (issue #1326)
 
 Scope: item 15 + sectie gate-gaten uit `scan-cycli-imports.md` — de components→engine value-edges. **Docs-only**: geen code-wijzigingen; dit rapport classificeert de edges en stelt een AST-gate voor.
-Datum: 2026-12-03 (review round 2 van PR #1547 verwerkt: baseline per rule+file+binding+call-site, callback-invocaties in R2, ambient reads; round 1 was verwerkt in `1ea487431`), branch `chore/1326-cenginedoc` (origin/main gemerged t/m `a198393b4`).
+Datum: 2026-12-03 (review round 3 van PR #1547 verwerkt: callable const-exports houden hun callback-sites (`SchedulingProfileSection.tsx:48` → `callback@48`), R2-ref-check loopt onafhankelijk van directe calls, `document.cookie` als property-read herkend, per-occurrence id (`#n`) in de baseline-sleutel bij meerdere sites op één regel; round 2 was: baseline per rule+file+binding+call-site, callback-invocaties in R2, ambient reads; round 1 was verwerkt in `1ea487431`), branch `chore/1326-cenginedoc` (origin/main gemerged t/m `a198393b4`).
 Analyse-script (eenmalig, reproduceerbaar): `components-engine-edges-analyse.mjs` in deze map — zie §6.
 
 ---
@@ -10,13 +10,13 @@ Analyse-script (eenmalig, reproduceerbaar): `components-engine-edges-analyse.mjs
 
 AST-analyse met het TypeScript-compiler-API via `scripts/lib/ts-imports.mjs` (zelfde patroon als `scripts/verify-gantt-boundaries.mjs`):
 
-1. Alle `src/components/**/*.ts(x)` parsen; per `import`-declaratie de **syntactisch value-capable bindings** (expliciete `import type` excluded) nemen waarvan de genormaliseerde module onder `src/engine/` valt → edge `bestand:regel → engine-module#symbol`. De tellingen in §2 zijn **syntactische value-edges**; een binding die alléén in type-positie wordt gebruikt (compile-time erased — geverifieerd voor `timelineSnap.ts:4`, `useBoxSelect.ts:2`, `useDependencyDraw.ts:2` via transpilatie met de repo-compileropties: de import verdwijnt uit de emitted JS) wordt apart gelabeld als `type-only` en **telt niet mee in de runtime-edge-rapportage** (`runtimeFileModuleEdges` in de summary).
-2. Per binding het **gebruik** in het componentbestand bepalen via AST-walk: `call@regel` (CallExpression op de local), `new@regel` (NewExpression), `callback@regel` (de local als **argument** van een call/new — bv. `layouts.filter(isFilterOnlyLayout)`; dit is een invocatie die aan directe call-analyse ontsnapt en onder R2 valt; bij een const-binding is een arg-pass géén invocatie en blijft het `ref@regel`), `ref@regel` (waarde-gerefereerd), of `type@regel` (alleen type-positie — compile-erased).
+1. Alle `src/components/**/*.ts(x)` parsen; per `import`-declaratie de **syntactisch value-capable bindings** (expliciete `import type` excluded) nemen waarvan de genormaliseerde module onder `src/engine/` valt → edge `bestand:regel → engine-module#symbol`. De tellingen in §2 zijn **syntactische value-edges**; een binding die alléén in type-positie wordt gebruikt (compile-time erased — geverifieerd voor `timelineSnap.ts:4`, `useBoxSelect.ts:2`, `useDependencyDraw.ts:2` via transpilatie met de repo-compileropties: de import verdwijnt uit de emitted JS) wordt apart gelabeld als `type-only` en **telt niet mee in de runtime-edge-rapportage** (`runtimeFileModuleEdges` in de summary). **Buiten scope:** instance-method calls — de analyzer telt alleen geïmporteerde module-bindings, geen methods op geïnstantieerde objecten; bv. `renderer.render()` op een `new MiniMapRenderer()` in `MiniMap.tsx:62` schrijft naar het canvas, maar is géén imported-binding-edge en komt in §6 niet voor.
+2. Per binding het **gebruik** in het componentbestand bepalen via AST-walk: `call@regel` (CallExpression op de local), `new@regel` (NewExpression), `callback@regel` (de local als **argument** van een call/new — bv. `layouts.filter(isFilterOnlyLayout)`; dit is een invocatie die aan directe call-analyse ontsnapt en onder R2 valt; bij een **niet-callable** const-binding (plain waarde, geen arrow/function-initializer) is een arg-pass géén invocatie en blijft het `ref@regel`, maar een **callable** const-export (`export const f = (…) => …`) houdt zijn callback-sites wél — ook als de binding óók direct wordt aangeroepen: `isOffInEveryBuiltIn` in `SchedulingProfileSection.tsx` staat als `call@46` én `callback@48` (`CONVENTIONS.filter(isOffInEveryBuiltIn)`)), `ref@regel` (waarde-gerefereerd), of `type@regel` (alleen type-positie — compile-erased). Bij meerdere sites van dezelfde binding op één regel krijgt de site een occurrence-suffix: `call@90#2` = tweede call van die binding op regel 90 (anders zouden twee calls op één regel identieke baseline-sleutels krijgen, §5).
 3. Per binding het **symbool resolven** in het engine-module (inclusief `export { x } from '...'`, `export * from '...'` en `index`-resolutie) en de **purity transitief** analyseren:
    - *hard effect*: schrijf naar outer/module-scope, timer-globals (`setTimeout`/`requestAnimationFrame`/…), aanroep van een `src/state/*`-import, store-achtige call (`.setState(`/`.dispatch(`/…) op een non-cache object, directe arg-mutatie (`param.x = …`, `delete param.x`, `++param.x`) in de top-level functie;
    - *lokale callable-aliases worden transitief opgelost*: `const f = input.f ?? fallbackFn` analyseert ook de `??`-fallback (net als `?:`-takken, arrow-initializers en module-scope aliases). Zo wordt `computeTaskGridAutoFitWidth` (FullTaskGrid.tsx:962) → lokale alias `yieldToMain` → fallback `defaultAutoFitYield` → `requestIdleCallback`/`setTimeout` als timer-effect herkend (`via-alias yieldToMain: timer:…`), ook als de aanroep voorwaardelijk is (pas bij meer dan `chunkSize` = 250 rijen vuurt de `await yieldToMain()`);
    - *arg-mutaties van aangeroepen helpers worden niet doorgepropageerd* — helpers muteren clones (bv. `cloneTasksForSolve` in `engine/externalRefreshPreview`), dus `mutates-arg` diep in de keten is geen component-zichtbaar effect;
-   - *ambient reads zijn geen effect maar worden wel gelogd*: `localStorage/sessionStorage.getItem`, een `document.cookie`-lees, `new Date()` zonder args en `Date.now()` — ook in parameter-defaults (bv. `createDefaultCalendar(anchorYear = new Date().getFullYear())`, `defaultCalendar.ts:7`) — leveren `read:browser-settings:…` / `read:clock:…` (§4.5). **Writes** naar browser-opslag (`localStorage.setItem`/`removeItem`/`clear`) zijn wél een hard effect (`write:browser-settings:…`);
+   - *ambient reads zijn geen effect maar worden wel gelogd*: `localStorage/sessionStorage.getItem`, een `document.cookie`-lees (als property-read in de property-access visitor, niet alleen als callee van een call; een write `document.cookie = …` blijft een hard effect `write:browser-settings:document.cookie`), `new Date()` zonder args en `Date.now()` — ook in parameter-defaults (bv. `createDefaultCalendar(anchorYear = new Date().getFullYear())`, `defaultCalendar.ts:7`) — leveren `read:browser-settings:…` / `read:clock:…` (§4.5). **Writes** naar browser-opslag (`localStorage.setItem`/`removeItem`/`clear`) zijn wél een hard effect (`write:browser-settings:…`);
    - *benign* (telt niet als effect): memo-caches (`Map.set` op cache-params/locals, `engineCache`), DOM-reads (`getComputedStyle`), pure package-calls (immer `isDraft`/`current` via `utils/wbs`), recursie.
 4. Edge-klasse: `aanroep-puur` (call, purity pure), `callback-puur` (callable als callback-argument meegegeven, geverifieerd puur), `aanroep-read` (aanroep met alleen ambient reads — browser-settings en/of clock; **geen** pure compute, §4.5), `new-puur` (constructor met pure ctor), `const-ref`, `ref-fn`, `type-only` (alleen type-positie; compile-erased), of `EFFECT`/`EFFECT-callback` (call/new/callback met hard effect — inclusief via alias-opgeloste fallbacks).
 
@@ -44,7 +44,7 @@ Per engine-topmap (bindings): taskGrid 89, scheduler 73, renderer 41, reports 24
 
 ## 3. Het geaccepteerde patroon: welke engine-reads uit components acceptabel zijn, en waarom
 
-**Basisfeit:** `src/engine/` is value-puur ten opzichte van de rest van de app: **0 value-imports uit `src/state/`** en slechts **1 uit `src/services/`** (`engine/renderer/GanttRenderer.ts:16-18` → `services/print/barColors`, al finding 2 in de scan). Engine kan de store dus niet rechtsreeks muteren; elke engine-aanroep vanuit een component is een berekening over meegegeven data, geen state-wijziging.
+**Basisfeit (scope: de geanalyseerde imported bindings en hun uses, §1/§6):** `src/engine/` is value-puur ten opzichte van de rest van de app: **0 value-imports uit `src/state/`** en slechts **1 uit `src/services/`** (`engine/renderer/GanttRenderer.ts:16-18` → `services/print/barColors`, al finding 2 in de scan). Engine kan de store dus niet rechtsreeks muteren. De conclusie "elke component→engine-aanroep is een berekening over meegegeven data" geldt **binnen de inventory van deze analyse** — de 329 geïmporteerde bindings en hun call/new/callback/ref-uses in §6 — met twee expliciete excepties: de **twee timer-gebaseerde EFFECT-edges** (§4.1: de auto-fit-scheduler en de auto-fit-breedteberekening; timers zijn side effects, zij het geen state-wijziging) en de **zes ambient-read-edges** (§4.5: localStorage-read en/of klok — read-only, geen mutatie). **Buiten scope vallen instance-method calls**: `renderer.render()` in `MiniMap.tsx:62` schrijft naar het canvas van een `new MiniMapRenderer()`, maar valt buiten de inventory omdat de analyzer alleen geïmporteerde module-bindings telt, geen methods op instanties (§1).
 
 Geaccepteerde categorieën (alle geverifieerd puur door de AST-analyse in §1):
 
@@ -61,7 +61,7 @@ Geaccepteerde categorieën (alle geverifieerd puur door de AST-analyse in §1):
 
 Getolereerde *benign* effects (tellen niet als mutatie): memo-caches (12 edges: `Map.set` op cache-params, `engineCache`), DOM-reads (`getComputedStyle`), ambient reads (`localStorage.getItem`, `document.cookie`-lees, `new Date()`/`Date.now()` — §4.5), pure package-calls (immer `isDraft`/`current`).
 
-**Waarom dit patroon acceptabel is:** het is eenrichtingsverkeer — componenten *lezen* engine, engine *pusht* niet naar state. Alle state-mutaties lopen via de state-laag vanuit hooks (die richting dekt scan-finding 4 af: `contextMenuScope.ts`, `GanttCanvas.tsx:348+`, `ribbonWidgets.tsx:254+`). De edges zijn daarmee geen onomkeerbare leak: engine is ten opzichte van components een pure bibliotheek.
+**Waarom dit patroon acceptabel is:** het is eenrichtingsverkeer — componenten *lezen* engine, engine *pusht* niet naar state. Alle state-mutaties lopen via de state-laag vanuit hooks (die richting dekt scan-finding 4 af: `contextMenuScope.ts`, `GanttCanvas.tsx:348+`, `ribbonWidgets.tsx:254+`). Binnen de geanalyseerde inventory (§1) zijn de edges daarmee geen onomkeerbare leak: engine is ten opzichte van components een pure bibliotheek — afgezien van de twee timer-effecten en de zes ambient reads (§4.1/§4.5), met instance-method calls zoals `renderer.render()` (`MiniMap.tsx:62`) buiten scope.
 
 **Gemengde module:** `engine/taskGrid/preferences` bevat zowel pure helpers (bovenstaande tabel) als één effectful export (`computeTaskGridAutoFitWidth`, §4.1). De gate uit §5 checkt daarom **per binding** (R2), niet per module — pure imports uit `preferences` (`ColumnChooser.tsx:14`, `LayoutsDialog.tsx:19`, `TaskGrid.tsx:2`) blijven toegestaan.
 
@@ -116,17 +116,17 @@ R2 dekt niet alleen directe `call@`/`new@`, maar ook **callback-args**: een call
 - `FilterDialog.tsx:291` — `layouts.filter(isFilterOnlyLayout)` → `engine/view/layoutPresets#isFilterOnlyLayout` — nu `callback-puur` (was `ref-fn`)
 - `barColorFieldOptions.ts:10` — `groupFieldList(ctx).filter(isBarColorCandidate)` → `engine/view/barColorCategories#isBarColorCandidate` — nu `callback-puur` (was `ref-fn`)
 - `ribbonWidgets.tsx:1209` — `loadLayouts().then(all => all.filter(isFilterOnlyLayout))` (naast call@1035)
-- `SchedulingProfileSection.tsx:48` — `CONVENTIONS.filter(isOffInEveryBuiltIn)`
+- `SchedulingProfileSection.tsx:46+48` — `!isOffInEveryBuiltIn(d)` (call@46) én `CONVENTIONS.filter(isOffInEveryBuiltIn)` (callback@48): `isOffInEveryBuiltIn` is een **callable const-export** (`export const isOffInEveryBuiltIn = (d) => …`, `engine/scheduler/conventions/registry.ts:131`), dus de binding houdt zijn callback-site náást de directe call (review round 3; daarvoor werd de arg-pass gedowngrade naar `ref@48`)
 - `FullTaskGrid.tsx:381` — `useState(createEmptyGridSelection)` (initializer-callback)
 
-Conservatieve regel: een `ref@` naar een **effectful** callable (die dus ergens aangeroepen kan worden waar de analyzer geen directe call ziet) wordt als `R2-ref` geflagd — nu 0 gevallen, maar de rule dekt het gat af. Arg-passes van **consts** (bv. `minimalScrollTopForRow(…, OVERLAY_SCROLLBAR_SIZE)` in DataGridCore.tsx:388) zijn géén invocaties en blijven `ref@`.
+Conservatieve regel: een `ref@` naar een **effectful** callable (die dus ergens aangeroepen kan worden waar de analyzer geen directe call ziet) wordt als `R2-ref` geflagd — **onafhankelijk van directe calls** (een binding met zowel `call@` als `ref@` krijgt dus álle R2-sites plus de R2-ref; review round 3, daarvoor werd de ref-check overgeslagen zodra er een directe call was) — nu 0 gevallen, maar de rule dekt het gat af. Arg-passes van **niet-callable consts** (bv. `minimalScrollTopForRow(…, OVERLAY_SCROLLBAR_SIZE)` in DataGridCore.tsx:388) zijn géén invocaties en blijven `ref@`.
 
 ## 5. Voorstel: AST-gate `verify:component-engine-boundaries`
 
 Naar voorbeeld van `verify-gantt-boundaries.mjs` (zelfde `scripts/lib/ts-imports.mjs`-helpers, zelfde `pad:regel — bericht`-output, exit 1 bij overtredingen):
 
 - **Bestand:** `scripts/verify-component-engine-boundaries.mjs` + npm-script `verify:component-engine-boundaries`, invoegen in de `verify`-chain ná `verify:gantt-boundaries`.
-- **Baseline:** `scripts/verify-component-engine-boundaries.baseline.json`, één sleutel per getolereerde overtreding in het formaat **`rule|file:line|module#symbol|call-site`** — per rule + file + **binding** + **call-site**, niet alleen `file:line`. `--write-baseline` schrijft de huidige stand (zelfde UX als `verify-conventions.mjs`). Reden: `FullTaskGrid.tsx:30` importeert drie bindings uit `engine/taskGrid/preferences`; een `file:line`-sleutel zou de `computeTaskGridAutoFitWidth`-exceptie ook over `defaultTaskGridSurfaceColumns` en `taskGridAutoFitValueVersion` op diezelfde regel leggen. **Excepties worden pas toegepast NADAT alle regels (R1-R4) hun violaties hebben verzameld** (collect-then-filter): de gate verzamelt eerst alle violaties met hun volledige sleutel en filtert daarna de baseline-treffers eruit. Huidige baseline (de 3 geaccepteerde violaties):
+- **Baseline:** `scripts/verify-component-engine-boundaries.baseline.json`, één sleutel per getolereerde overtreding in het formaat **`rule|file:line|module#symbol|call-site`** — per rule + file + **binding** + **call-site**, niet alleen `file:line`. Bij meerdere sites van dezelfde binding op één regel krijgt de call-site een **occurrence-suffix** (`call@90#2` = tweede call van die binding op regel 90), zodat twee calls op één regel niet dezelfde sleutel krijgen; het regelnummer blijft in de sleutel én in de diagnostic. `--write-baseline` schrijft de huidige stand (zelfde UX als `verify-conventions.mjs`). Reden: `FullTaskGrid.tsx:30` importeert drie bindings uit `engine/taskGrid/preferences`; een `file:line`-sleutel zou de `computeTaskGridAutoFitWidth`-exceptie ook over `defaultTaskGridSurfaceColumns` en `taskGridAutoFitValueVersion` op diezelfde regel leggen. **Excepties worden pas toegepast NADAT alle regels (R1-R4) hun violaties hebben verzameld** (collect-then-filter): de gate verzamelt eerst alle violaties met hun volledige sleutel en filtert daarna de baseline-treffers eruit. Huidige baseline (de 3 geaccepteerde violaties):
 
 ```json
 {
@@ -152,7 +152,8 @@ for each file in sourceFiles(src/components):
     if module startsWith src/engine/:
       if moduleHasEvaluateTimeEffects(module): violations.push({ key: `R1|${file}:${line}|${module}#*|evaluate`, ... })
       for each binding: resolve export
-        sites = call@/new@/callback@-sites van de binding in file (ref@ bij effectful callable -> R2-ref)
+        sites = call@/new@/callback@-sites van de binding in file (incl. #n-occurrence bij meerdere sites op één regel)
+        ref@-check op een effectful callable -> R2-ref, onafhankelijk van directe calls
         if symbol has hard effects and sites.length:
           per site: violations.push({ key: `R2|${file}:${line}|${module}#${imported}|${site}`, ... })
       if NewExpression on renderer-class and file not in ctorAllowlist:
@@ -188,7 +189,7 @@ Gegenereerd met (run vanaf de repo-root):
 node docs/onderhoudbaarheid/1326/components-engine-edges-analyse.mjs --markdown
 ```
 
-Klassen: `aanroep-puur` = call van geverifieerd-puur symbol · `callback-puur` = callable als callback-argument meegegeven (bv. `Array.filter`), geverifieerd puur · `aanroep-read` = aanroep met alleen ambient reads (`read:browser-settings:…`/`read:clock:…`; geen pure compute, §4.5) · `new-puur` = constructor met pure ctor · `const-ref` = constante gerefereerd · `ref-fn` = functie/class als waarde-referentie · `type-only` = alléén type-positie (compile-erased; telt niet mee in de runtime-edges) · `EFFECT`/`EFFECT-callback` = call/new/callback met side effects (incl. via alias-opgeloste fallback, bv. de auto-fit-timer). `call@regel`/`new@regel`/`callback@regel`/`ref@regel`/`type@regel` = gebruik in het componentbestand; `read: …` = ambient reads binnen het engine-symbol.
+Klassen: `aanroep-puur` = call van geverifieerd-puur symbol · `callback-puur` = callable als callback-argument meegegeven (bv. `Array.filter`), geverifieerd puur · `aanroep-read` = aanroep met alleen ambient reads (`read:browser-settings:…`/`read:clock:…`; geen pure compute, §4.5) · `new-puur` = constructor met pure ctor · `const-ref` = constante gerefereerd · `ref-fn` = functie/class als waarde-referentie · `type-only` = alléén type-positie (compile-erased; telt niet mee in de runtime-edges) · `EFFECT`/`EFFECT-callback` = call/new/callback met side effects (incl. via alias-opgeloste fallback, bv. de auto-fit-timer). `call@regel`/`new@regel`/`callback@regel`/`ref@regel`/`type@regel` = gebruik in het componentbestand; `read: …` = ambient reads binnen het engine-symbol. Een `#n`-suffix (`call@90#2`) is de n-de occurrence van dezelfde binding op dezelfde regel — de occurrence-id zit in de baseline-sleutel (§5), het regelnummer blijft in de diagnostic.
 
 
 ### src/components/canvas/contextMenuScope.ts
@@ -403,7 +404,7 @@ Klassen: `aanroep-puur` = call van geverifieerd-puur symbol · `callback-puur` =
 
 ### src/components/panels/reports/ReportingPeriodField.tsx
 - L8 → engine/reports#REPORTING_PERIOD_PRESETS — const-ref  (ref@63)
-- L8 → engine/reports#isIsoDay — aanroep-puur  (call@90 call@90 call@95 call@95)
+- L8 → engine/reports#isIsoDay — aanroep-puur  (call@90 call@90#2 call@95 call@95#2)
 - L8 → engine/reports#projectSpan — aanroep-puur  (call@26)
 - L8 → engine/reports#referenceDayOf — aanroep-puur  (call@25)
 - L8 → engine/reports#resolveReportingPeriod — aanroep-puur  (call@26)
@@ -483,7 +484,7 @@ Klassen: `aanroep-puur` = call van geverifieerd-puur symbol · `callback-puur` =
 - L7 → engine/scheduler/conventions/registry#CONVENTIONS — const-ref  (ref@46,48,172)
 - L7 → engine/scheduler/conventions/registry#CONVENTION_THEMES — const-ref  (ref@44)
 - L7 → engine/scheduler/conventions/registry#builtInConventions — aanroep-puur  (call@105)
-- L7 → engine/scheduler/conventions/registry#isOffInEveryBuiltIn — aanroep-puur  (call@46 ref@48)
+- L7 → engine/scheduler/conventions/registry#isOffInEveryBuiltIn — aanroep-puur  (call@46 callback@48)
 - L7 → engine/scheduler/conventions/registry#resolveConventions — aanroep-puur  (call@103)
 
 ### src/components/task-grid/ColumnChooser.tsx
@@ -651,7 +652,7 @@ Klassen: `aanroep-puur` = call van geverifieerd-puur symbol · `callback-puur` =
 - L2 → engine/view/layoutPresets#RESOURCE_DIAGRAM_LAYOUT_ID — const-ref  (ref@7)
 
 ### src/components/viewControls/fieldCatalog.ts
-- L4 → engine/view/fieldLists#fieldsEqual — aanroep-puur  (call@54 call@54)
+- L4 → engine/view/fieldLists#fieldsEqual — aanroep-puur  (call@54 call@54#2)
 
 ### src/components/viewControls/layoutSnapshot.ts
 - L1 → engine/renderer/timelineTiers#scaleFromZoom — aanroep-puur  (call@21)
