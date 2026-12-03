@@ -1196,7 +1196,8 @@ async function reuseWebSourceCopy(
   return { generation, documentId: ifcSourceDocumentId, copyBinding: previous.copyBinding, detached };
 }
 
-function detachedWebDocument<T extends RecoveryDocMetadata>(doc: T): T {
+function detachedWebDocument<T extends Pick<RecoveryDocMetadata,
+  'filePath' | 'isDirty' | 'siteFileId' | 'siteFileVersion' | 'foreignSource' | 'ifcSource'>>(doc: T): T {
   const { siteFileId: _site, siteFileVersion: _version, foreignSource: _foreign, ifcSource, ...rest } = doc;
   const source = ifcSource && { sha256: ifcSource.sha256, byteLength: ifcSource.byteLength, foreign: true as const,
     ...(ifcSource.copyBinding ? { copyBinding: ifcSource.copyBinding } : {}) };
