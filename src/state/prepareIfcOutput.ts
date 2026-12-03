@@ -18,7 +18,7 @@ export type IfcOutput =
   | { readonly content?: never; readonly bytes?: never; readonly sha256?: never; readonly literalCalendarIds: readonly string[]; readonly prepared: PreparedIfcWrite };
 
 export type IfcSaveJob =
-  | { readonly kind: 'writer'; readonly input: IFCWriteInput; readonly hashBytes?: true; readonly format?: 'ifcx' }
+  | { readonly kind: 'writer'; readonly input: IFCWriteInput; readonly format?: 'ifcx' }
   | { readonly kind: 'merge'; readonly input: IFCWriteInput; readonly source: IfcSource };
 
 export type IfcOutputCompute = (job: IfcSaveJob, stop?: AbortSignal, document?: string) => Promise<IfcOutput>;
@@ -41,22 +41,22 @@ export async function computeIfcOutputHere(job: IfcSaveJob): Promise<IfcOutput> 
 type WrittenFingerprint = TargetFingerprint | Promise<TargetFingerprint> | null;
 type FeatureFlags = Parameters<typeof ifcForeignContentEnabled>[0];
 
-export function documentSaveCompute(
-  worker: IfcOutputCompute | undefined, format: DocumentFileFormat, hashBytes = false,
-): IfcOutputCompute {
-  const hash = hashBytes ? { hashBytes: true } as const : {};
+export function documentSaveCompute(worker: IfcOutputCompute | undefined, format: DocumentFileFormat): IfcOutputCompute {
   if (format === 'ifcx') {
     if (!worker) return () => Promise.reject(new IfcSaveWorkerError('not-started', 'IFCX rekent alleen in de opslagworker.'));
-    return (job, stop) => worker(job.kind === 'writer' ? { ...job, ...hash, format } : job, stop);
+    return (job, stop) => worker(job.kind === 'writer' ? { ...job, format } : job, stop);
   }
-  if (!worker || !hashBytes) return worker ?? computeIfcOutputHere;
-  return (job, stop) => worker(job.kind === 'writer' ? { ...job, ...hash } : job, stop);
+  return worker ?? computeIfcOutputHere;
+}
+
+export function fingerprintsWrite(featureFlags: FeatureFlags, format: DocumentFileFormat, output: IfcOutput): boolean {
+  return !output.prepared && versionGuarded(featureFlags, format);
 }
 
 export function writtenFingerprint(
   featureFlags: FeatureFlags, format: DocumentFileFormat, output: IfcOutput, written?: FileData,
 ): WrittenFingerprint {
-  if (output.prepared || !versionGuarded(featureFlags, format)) return null;
+  if (output.prepared || !fingerprintsWrite(featureFlags, format, output)) return null;
   const data = written ?? output.bytes ?? output.content;
   const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;
   const byteLength = bytes.byteLength, bom = bomMark(bytes);
@@ -94,7 +94,7 @@ export function prepareDocumentWrite(
 ): Promise<IfcOutput> {
   const references = format === 'ifcx' ? state.ifcxReferences : null;
   return prepareIfcOutput(state, references ? { ...input, ...references } : input, planOnly,
-    documentSaveCompute(worker, format, versionGuarded(state.ui.featureFlags, format)));
+    documentSaveCompute(worker, format));
 }
 
 export function planOnlyQuestionApplies(

@@ -66,6 +66,17 @@ const known = (store: Store, id?: string) => {
   return fingerprint && { sha256: fingerprint.sha256, byteLength: fingerprint.byteLength };
 };
 const origin = (store: Store, id?: string) => fingerprintOf(store, id)?.origin ?? null;
+async function digestsOf<T>(path: string, run: () => Promise<T>): Promise<{ result: T; digests: { sha256: string; onDisk: boolean }[] }> {
+  const subtle = globalThis.crypto.subtle, digest = subtle.digest;
+  const digests: { sha256: string; onDisk: boolean }[] = [];
+  subtle.digest = ((algorithm: AlgorithmIdentifier, data: BufferSource) => {
+    const bytes = data instanceof Uint8Array ? data : new Uint8Array(data as ArrayBuffer);
+    const hashed = sha(bytes);
+    digests.push({ sha256: hashed, onDisk: onDisk(path).sha256 === hashed });
+    return digest.call(subtle, algorithm, data);
+  }) as SubtleCrypto['digest'];
+  try { return { result: await run(), digests }; } finally { subtle.digest = digest; }
+}
 let added = 0;
 const edit = (store: Store) => {
   store.getState().addTask({ name: `Toegevoegd voor de schijfversie ${++added}` });
@@ -270,16 +281,16 @@ for (const route of ['opslagworker', 'hoofdthread', 'worker start niet'] as cons
       for (const round of [1, 2]) {
         const before = onDisk(path).byteLength;
         edit(store);
-        assert.equal(await ctrlS(store), true, `ronde ${round}`);
+        const { result, digests } = await digestsOf(path, () => ctrlS(store));
+        assert.equal(result, true, `ronde ${round}`);
         assert.notEqual(onDisk(path).byteLength, before, `ronde ${round}: de grootte veranderde`);
         assert.deepEqual(known(store), onDisk(path), `ronde ${round}`);
         assert.equal(origin(store), 'written', `ronde ${round}: zelf geschreven`);
+        const ours = digests.filter(entry => entry.sha256 === known(store)!.sha256);
+        assert.deepEqual(ours.map(entry => entry.onDisk), [true], `ronde ${round}: één hash van de geschreven bytes, pas als ze op schijf staan`);
       }
       assert.notDeepEqual(known(store), opened);
-      if (sw) {
-        assert.deepEqual(sw.results().map(result => result.kind === 'writer' && result.sha256 === sha(result.bytes)), [true, true],
-          'de worker antwoordt met de hash van zijn eigen bytes, zonder kopie die naast het schrijven loopt');
-      }
+      if (sw) assert.deepEqual(sw.results().map(result => result.kind === 'writer' && !('sha256' in result)), [true, true], 'de worker antwoordt zonder hash');
       assert.deepEqual(errors(store), []);
     } finally { ipc.dispose(); sw?.dispose(); fallback?.dispose(); }
   });
@@ -657,15 +668,16 @@ for (const route of ['opslagworker', 'hoofdthread'] as const) {
       for (const round of [1, 2]) {
         const before = onDisk(path).byteLength;
         edit(store);
-        await controller.flush();
+        const { digests } = await digestsOf(path, () => controller.flush());
         assert.equal(store.getState().isDirty, false, `ronde ${round} schreef`);
         assert.notEqual(onDisk(path).byteLength, before, `ronde ${round}: de grootte veranderde`);
         assert.deepEqual(known(store), onDisk(path), `ronde ${round}`);
         assert.equal(origin(store), 'written', `ronde ${round}: zelf geschreven`);
+        const ours = digests.filter(entry => entry.sha256 === known(store)!.sha256);
+        assert.deepEqual(ours.map(entry => entry.onDisk), [true], `ronde ${round}: één hash van de geschreven bytes, pas als ze op schijf staan`);
       }
       assert.notDeepEqual(known(store), opened);
-      if (sw) assert.deepEqual(sw.results().map(result => result.kind === 'writer' && result.sha256 === sha(result.bytes)), [true, true],
-        'de worker antwoordt met de hash van zijn eigen bytes');
+      if (sw) assert.deepEqual(sw.results().map(result => result.kind === 'writer' && !('sha256' in result)), [true, true], 'de worker antwoordt zonder hash');
     } finally { ipc.dispose(); sw?.dispose(); }
   });
 }

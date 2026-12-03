@@ -442,10 +442,6 @@ export function precomputeSha256(input: Uint8Array): Promise<string> {
   return digest;
 }
 
-export function knowSha256(input: Uint8Array, hex: string): void {
-  if (!knownDigests.has(input)) knownDigests.set(input, { hex, byteLength: input.byteLength });
-}
-
 async function computeSha256(input: Uint8Array): Promise<string> {
   let hex: string | undefined;
   const subtle = (globalThis as { crypto?: { subtle?: SubtleCrypto } }).crypto?.subtle;

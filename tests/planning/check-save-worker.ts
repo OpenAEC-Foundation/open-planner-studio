@@ -666,8 +666,7 @@ await check('de bron gaat als kopie heen: de buffers op de hoofdthread blijven b
   client.dispose();
 });
 
-await check('met hashBytes hasht de worker de geschreven bytes vóór zijn antwoord; het antwoord draagt de hash en de hoofdthread hasht niet', async () => {
-  const { precomputeSha256 } = await import('@/services/xerSourceArchive');
+await check('de worker hasht zijn bytes niet: het antwoord draagt geen hash en een antwoord met een hash past niet', async () => {
   const port = new InProcessWorker('auto');
   const client = createIfcSaveWorker({ createWorker: () => port });
   const subtle = globalThis.crypto.subtle, digest = subtle.digest.bind(subtle);
@@ -677,16 +676,12 @@ await check('met hashBytes hasht de worker de geschreven bytes vóór zijn antwo
     return digest(algorithm, data);
   });
   try {
-    const output = await client.compute({ ...writerJob, hashBytes: true });
+    const output = await client.compute(writerJob);
     const bytes = output.bytes!;
-    assert.equal(output.sha256, sha(bytes), 'het antwoord draagt de hash van deze bytes');
-    assert.equal(await precomputeSha256(bytes), sha(bytes), 'de overgenomen hash klopt');
-    assert.equal(hashed.filter(n => n === bytes.byteLength).length, 1, 'één hash van deze bytes, in de worker');
-    const plain = await client.compute(writerJob);
-    assert.equal(hashed.filter(n => n === plain.bytes!.byteLength).length, 1, 'zonder hashBytes hasht de worker niet');
-    assert.equal(plain.sha256, undefined, 'zonder hashBytes geen hash in het antwoord');
-    assert.equal(resultFits(writerJob, { kind: 'writer', bytes, literalCalendarIds: [], sha256: sha(bytes) }), false, 'een hash zonder hashBytes past niet');
-    assert.equal(resultFits({ ...writerJob, hashBytes: true }, { kind: 'writer', bytes, literalCalendarIds: [], sha256: 'geen-hash' }), false, 'een ongeldige hash past niet');
+    assert.equal(hashed.filter(n => n === bytes.byteLength).length, 0, 'de worker hasht niet');
+    assert.equal(output.sha256, undefined, 'geen hash in het antwoord');
+    assert.equal(resultFits(writerJob, { kind: 'writer', bytes, literalCalendarIds: [] }), true);
+    assert.equal(resultFits(writerJob, { kind: 'writer', bytes, literalCalendarIds: [], sha256: sha(bytes) }), false, 'een antwoord met een hash past niet');
   } finally { spy.mock.restore(); client.dispose(); }
 });
 

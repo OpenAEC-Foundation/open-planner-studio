@@ -15,7 +15,7 @@ import { ifcSchemaBlocksSilentWrite } from '@/services/ifc/ifcSchemaQuestion';
 import { buildWriteIFCInput, sameIFCSource, type IFCSaveSource } from '@/state/ifcSaveInput';
 import { documentContentOf, sameDocumentContent, type DocumentContentRef } from '@/state/documentSaveState';
 import {
-  computeForDocument, computeIfcOutputHere, prepareDocumentWrite, prepareIfcOutput, withUtf8Bom, writtenFingerprint, type IfcOutput,
+  computeForDocument, computeIfcOutputHere, prepareDocumentWrite, prepareIfcOutput, fingerprintsWrite, withUtf8Bom, writtenFingerprint, type IfcOutput,
   type IfcOutputCompute,
 } from '@/state/prepareIfcOutput';
 import { isIfcxName } from '@/utils/filePath';
@@ -521,9 +521,9 @@ export function createFileAutoSaveController(deps: {
       let replaced = false;
       const contentReplaced = () => (replaced = !sameDocumentContent(getState(), document));
       if (contentReplaced()) return 'stale';
-      const hashing = bomData ? bomHashing ?? writtenFingerprint(ui.featureFlags, format, output, bomData) : writtenFingerprint(ui.featureFlags, format, output);
+      const hashes = fingerprintsWrite(ui.featureFlags, format, output);
       const place = async (pending: Promise<void> | null) => {
-        const placed: StampOut | null = hashing ? {} : null;
+        const placed: StampOut | null = hashes ? {} : null;
         let unsettled = false;
         const refuse = Object.assign(() => (unsettled = pending !== null && !stable) || contentReplaced(), pending ? { ready: pending } : {});
         try {
@@ -545,6 +545,7 @@ export function createFileAutoSaveController(deps: {
       const { written, placed } = round;
       if (replaced) return 'stale';
       if (!written) return false;
+      const hashing = bomData ? bomHashing ?? writtenFingerprint(ui.featureFlags, format, output, bomData) : writtenFingerprint(ui.featureFlags, format, output);
       const fingerprint = hashing instanceof Promise ? await hashing : hashing;
       fingerprintPlaced(fingerprint, placed);
       // Binnen dezelfde schrijfbeurt vastleggen, zoals Ctrl+S: dirty alleen weg als precies deze versie nog actueel is.

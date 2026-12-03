@@ -7,7 +7,7 @@ import type { IfcxClassification } from '@/services/ifc/ifcx';
 import type { PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import { isDetached } from '@/services/ifc/foreign/detached';
 import { isSourceSlots } from '@/services/ifc/foreign/sourceSlots';
-import { precomputeSha256, XerSourceArchiveValidationError } from '@/services/xerSourceArchive';
+import { XerSourceArchiveValidationError } from '@/services/xerSourceArchive';
 import { computeIfcOutputHere, type IfcOutput, type IfcSaveJob } from '@/state/prepareIfcOutput';
 import type { IFCWriteInput } from '@/state/ifcSaveInput';
 import {
@@ -35,7 +35,7 @@ export type IfcSaveRequestBody = { readonly job: IfcSaveWireJob } | { readonly c
 export { WorkerMirrors } from './writerInputMirror';
 
 export type IfcSaveResult =
-  | { readonly kind: 'writer'; readonly bytes: Uint8Array; readonly literalCalendarIds: readonly string[]; readonly sha256?: string }
+  | { readonly kind: 'writer'; readonly bytes: Uint8Array; readonly literalCalendarIds: readonly string[] }
   | { readonly kind: 'merge'; readonly prepared: PreparedIfcWrite }
   | { readonly kind: 'merge-unchanged'; readonly literalCalendarIds: readonly string[] };
 
@@ -144,10 +144,7 @@ export async function handleIfcSaveRequest(
       throw error;
     }
     const result = await runIfcSaveJob(job);
-    const sha256 = job.kind === 'writer' && job.hashBytes && result.kind === 'writer'
-      ? await precomputeSha256(result.bytes).catch(() => undefined) : undefined;
-    const answered = sha256 === undefined || result.kind !== 'writer' ? result : { ...result, sha256 };
-    return { response: { id: request.id, result: answered }, transfer: resultTransfer(answered) };
+    return { response: { id: request.id, result }, transfer: resultTransfer(result) };
   } catch (error) {
     return { response: { id: request.id, error: wireError(error) }, transfer: [] };
   }
@@ -164,7 +161,7 @@ const isElementLinkMap = (value: unknown): boolean => value instanceof Map
 export function resultFits(job: IfcSaveJob, result: unknown): result is IfcSaveResult {
   if (!isRecord(result)) return false;
   if (result.kind === 'writer') return job.kind === 'writer' && result.bytes instanceof Uint8Array && isStringList(result.literalCalendarIds)
-    && (result.sha256 === undefined || (job.hashBytes === true && typeof result.sha256 === 'string' && /^[0-9a-f]{64}$/.test(result.sha256)));
+    && result.sha256 === undefined;
   if (job.kind !== 'merge') return false;
   if (result.kind === 'merge-unchanged') return isStringList(result.literalCalendarIds);
   if (result.kind !== 'merge' || !isRecord(result.prepared)) return false;
@@ -190,7 +187,7 @@ export function wireErrorFits(error: unknown): error is IfcSaveWireError {
 }
 
 export function outputFromResult(job: IfcSaveJob, result: IfcSaveResult): IfcOutput {
-  if (result.kind === 'writer') return writerOutput(result.bytes, result.literalCalendarIds, result.sha256);
+  if (result.kind === 'writer') return writerOutput(result.bytes, result.literalCalendarIds);
   if (job.kind !== 'merge') throw new Error('Opslagworker: een merge-antwoord op een writer-verzoek.');
   if (result.kind === 'merge-unchanged') {
     const { source } = job;

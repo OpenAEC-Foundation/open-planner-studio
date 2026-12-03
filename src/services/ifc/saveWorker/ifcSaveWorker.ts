@@ -4,7 +4,6 @@ import { computeIfcOutputHere, type IfcOutputCompute, type IfcSaveJob } from '@/
 import type { IFCWriteInput } from '@/state/ifcSaveInput';
 import type { IfcxClassification } from '@/services/ifc/ifcx';
 import { createWorkerTransport, type WorkerPort, type WorkerTransport } from '@/services/workerTransport';
-import { knowSha256 } from '@/services/xerSourceArchive';
 import {
   classificationFits, errorFromWire, outputFromResult, resultFits, wireErrorFits,
   type IfcSaveResponse, type IfcSaveResult, type IfcSaveWireJob, type IfcSaveWorkerRequest,
@@ -259,7 +258,6 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
           answer = await send();
         }
         if (answer === MIRROR_MISSING) throw new IfcSaveWorkerError('transport', 'De opslagworker kende de volledige invoer niet.');
-        if (answer.kind === 'writer' && answer.sha256 !== undefined) knowSha256(answer.bytes, answer.sha256);
         return outputFromResult(job, answer);
       } catch (error) {
         if (stop?.aborted) throw error;

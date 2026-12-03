@@ -25,7 +25,7 @@ import { askForeignChanges, type ForeignChangesQuestion } from '@/services/ifc/f
 import { saveForeignChangesQuestion } from '@/utils/settingsStore';
 import { castDraft } from 'immer';
 import {
-  bomMark, computeForDocument, planOnlyQuestionApplies, withUtf8Bom, writtenFingerprint, type IfcOutput, type IfcOutputCompute,
+  bomMark, computeForDocument, planOnlyQuestionApplies, fingerprintsWrite, withUtf8Bom, writtenFingerprint, type IfcOutput, type IfcOutputCompute,
 } from '../../prepareIfcOutput';
 import { ByteWriteError } from '@/services/fileAccess/byteWrite';
 import { capturedTargetReaders, type TargetReaders } from '@/services/fileAccess/foreignSourceTarget';
@@ -431,8 +431,8 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         },
       },
       create: async (place, created, bytes) => {
-        const hashing = writtenFingerprint(state.ui.featureFlags, attempt.format, attempt.write, bytes);
         if (!(await place())) return false;
+        const hashing = writtenFingerprint(state.ui.featureFlags, attempt.format, attempt.write, bytes);
         const fingerprint = hashing instanceof Promise ? await hashing : hashing;
         committed = commitSavedDocument(snapshotContent(state), state, localDestination(created, attempt.format),
           attempt.write.prepared ?? undefined, attempt.missingSourceSaveAs, fingerprint);
@@ -697,12 +697,12 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           };
           if (!settling && (ownVerified || (!write.prepared && guardedKnownTarget(start, ref))) && await refusedTarget()) return false;
           if (refuseChangedDocumentWrite(state, write)) return false;
-          const hashing = bomData ? bomHashing ?? writtenFingerprint(state.ui.featureFlags, format, write, bomData) : writtenFingerprint(state.ui.featureFlags, format, write);
+          const hashes = fingerprintsWrite(state.ui.featureFlags, format, write);
           const place = async (pending: Promise<void> | null) => {
             const last = lastWriteCheck(state, write);
             let unsettled = false;
             const refuse = Object.assign(() => (unsettled = pending !== null && !stable) || last.refuse(), pending ? { ready: pending } : {});
-            const placed: StampOut | null = hashing ? {} : null;
+            const placed: StampOut | null = hashes ? {} : null;
             try {
               const saved = write.prepared
                 ? await saveNewBytesToRef(ref, write.prepared.bytes, refuse)
@@ -721,6 +721,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           const { saved, placed } = round;
           if (round.refused()) return false;
           if (saved) {
+            const hashing = bomData ? bomHashing ?? writtenFingerprint(state.ui.featureFlags, format, write, bomData) : writtenFingerprint(state.ui.featureFlags, format, write);
             const fingerprint = hashing instanceof Promise ? await hashing : hashing;
             fingerprintPlaced(fingerprint, placed);
             return commitSavedDocument(snapshotContent(state), state, undefined, write.prepared, false, fingerprint,
