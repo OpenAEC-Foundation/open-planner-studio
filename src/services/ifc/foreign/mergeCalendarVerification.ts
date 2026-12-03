@@ -67,10 +67,11 @@ function calendarSlots(source: IfcSource, index: StepIndex, cached: RenameIndex,
       || entity.args.length !== original.length || source.classes[part] !== 1) return undefined;
     if (isKnownRootType(entity.type) && entity.args[0] !== original[0]) return undefined;
     if (entity.type === 'IFCPROPERTYSINGLEVALUE' && index.name(part) === PROP.Calendar.WorkingExceptionIds) return undefined;
+    const literalQuotes = index.entityLiteralQuotes(part);
     for (let position = 0; position < original.length; position++) {
       const before = original[position], after = entity.args[position];
       if (before === after) continue;
-      if (refsOutsideText(before).length || refsOutsideText(after).length) return undefined;
+      if (refsOutsideText(before, literalQuotes).length || refsOutsideText(after, literalQuotes).length) return undefined;
       const rewrite = stepSlotRewrite(source.bytes, index, part, position, before, after);
       if (!rewrite) return undefined;
       rewrites.push(rewrite);
