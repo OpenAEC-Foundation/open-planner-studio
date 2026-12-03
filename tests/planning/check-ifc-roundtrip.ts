@@ -1,6 +1,7 @@
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { checkIfcSchema, parseStep } from './ifcSchemaCheck';
 import { readIFC } from '@/services/ifc/ifcReader';
+import { IfcParseError } from '@/services/ifc/ifcErrors';
 import { readIfcBytesDetailed } from '@/services/ifc/foreign/ifcBytesRoute';
 import { solveProject } from '@/engine/scheduler/solveProject';
 import { ALL_RECORDED_SLOT_KEYS, IFC_TASKTIME_SLOTS, TASKTIME_SLOT, IFC_TASK_SLOTS, TASK_SLOT } from '@/services/ifc/ifcTaskSlots';
@@ -466,6 +467,77 @@ const hasP6BoundarySequence = (input: ImportResult) =>
   const dirtyA4 = dirtyBack.assignments.find(a => a.resourceId === dirtyCost?.id && a.costAmount === 10);
   assert(!!dirtyA4 && dirtyA4.unitsPerDay === 1 && dirtyA4.remainingWorkMinutes === undefined && dirtyA4.curve === undefined,
     `#815: werkvelden op een kostentoewijzing worden bij lezen gewist (kreeg ${JSON.stringify(dirtyA4)})`);
+}
+
+{
+  const assignments: ResourceAssignment[] = [
+    { id: 'plain', taskId: TX.id, resourceId: 'r-mem', unitsPerDay: 1, curve: 'BELL' },
+    { id: 'cost', taskId: TX.id, resourceId: 'r-cost', unitsPerDay: 1, costAmount: 125.5 },
+    { id: 'window', taskId: TX.id, resourceId: 'r-mem', unitsPerDay: 0.5, curve: 'LATE_PEAK',
+      workWindowStart: '2026-03-04', workWindowFinish: '2026-03-05', plannedWorkMinutes: 240 },
+  ];
+  for (const schema of IFC_SCHEMAS) {
+    const written = writeIFC({ ...fixture, project: { ...fixture.project, ifcSchema: schema }, assignments });
+    const processOrder = /^(#\d+=IFCRELASSIGNSTOPROCESS\([^\n]*?,\()(#\d+),(#\d+),\2(\),[^\n]+)$/m;
+    const reordered = written.replace(processOrder, '$1$2,$2,$3$4');
+    assert(reordered !== written, `1961 ${schema}: testvoorwaarde: twee gelijke resources met een kostenresource ertussen`);
+    const legacy = written.replace(/(IFCPROPERTYSINGLEVALUE\('[^']+)#2('.*,IFCTEXT\('0\.5\|LATE_PEAK'\),\$\))/, '$1$2');
+    assert(legacy !== written, `1961 ${schema}: testvoorwaarde: kale toewijzingssleutel voor de tweede toewijzing`);
+    for (const [label, ifc] of [
+      ['gewone uitvoer', written], ['andere volgorde tussen resources', reordered], ['kale toewijzingssleutel', legacy],
+    ]) {
+      const read = readIFC(ifc);
+      const workResource = read.resources.find(r => r.name === RMember.name);
+      const costResource = read.resources.find(r => r.name === 'Leges vergunning');
+      const work = read.assignments.filter(a => a.resourceId === workResource?.id);
+      const cost = read.assignments.find(a => a.resourceId === costResource?.id);
+      assert(read.assignments.length === 3 && work.length === 2
+        && work[0].unitsPerDay === 1 && work[0].curve === 'BELL'
+        && work[1].unitsPerDay === 0.5 && work[1].curve === 'LATE_PEAK' && cost?.costAmount === 125.5,
+      `1961 ${schema}, ${label}: beide werktoewijzingen en de kostentoewijzing behouden hun eigen inzet, curve en bedrag`);
+      assert(work[0]?.workWindowStart === undefined && work[0]?.workWindowFinish === undefined
+        && work[0]?.plannedWorkMinutes === undefined,
+      `1961 ${schema}, ${label}: de eerste toewijzing blijft zonder werkvenster en begroot werk`);
+      assert(work[1]?.workWindowStart === '2026-03-04' && work[1]?.workWindowFinish === '2026-03-05'
+        && work[1]?.plannedWorkMinutes === 240,
+      `1961 ${schema}, ${label}: de tweede toewijzing behoudt haar werkvenster en begroot werk`);
+    }
+  }
+}
+
+{
+  for (const schema of IFC_SCHEMAS) {
+    const assignments: ResourceAssignment[] = [
+      { id: 'legacy-1', taskId: TX.id, resourceId: RMember.id, unitsPerDay: 1, plannedWorkMinutes: 120 },
+      { id: 'legacy-2', taskId: TX.id, resourceId: RMember.id, unitsPerDay: 1, plannedWorkMinutes: 240 },
+    ];
+    const write = (rows: ResourceAssignment[]) =>
+      writeIFC({ ...fixture, project: { ...fixture.project, ifcSchema: schema }, assignments: rows });
+    const source = write(assignments);
+    const legacy = source.replace("'OPS_Assignments'", "'Extern_Assignments'");
+    const oldPositions = legacy.replace(/("[^"#]+)#([01])":\{/g,
+      (_, prefix: string, index: string) => prefix + '#' + (Number(index) + 7) + '":{');
+    assert(oldPositions !== legacy, `1961 ${schema}: de legacyvensters hebben oudere indices`);
+    const workMinutes = (input: ImportResult) => JSON.stringify(input.assignments.map(row => row.plannedWorkMinutes));
+    const read = readIFC(oldPositions);
+    assert(workMinutes(read) === '[120,240]' && workMinutes(readIFC(writeIFC(read))) === '[120,240]',
+      `1961 ${schema}: de volledige legacywachtrij met twee verschillende vensters rondt onveranderd`);
+
+    const single = write(assignments.slice(0, 1));
+    const alias = single.replace(/("([^"]+)#0":(\{[^}]+\}))/, '$1,"$2#00":$3');
+    assert(alias !== single && workMinutes(readIFC(alias)) === '[120]',
+      `1961 ${schema}: een equivalente spelling heeft geen tweede rij nodig`);
+
+    const ambiguous = source.replace(/"([^"]+)#1":(?=\{)/, '"$1#00":');
+    const shifted = source.replace(/"([^"]+)#1":(?=\{)/, '"$1#7":');
+    for (const invalid of [ambiguous, shifted]) {
+      assert(invalid !== source, `1961 ${schema}: de invoer heeft een venster zonder passende sleutel`);
+      let error: unknown;
+      try { readIFC(invalid); } catch (caught) { error = caught; }
+      assert(error instanceof IfcParseError && error.reason === 'assignment-windows',
+        `1961 ${schema}: een afzonderlijk venster zonder ondersteunde sleutel wordt geweigerd`);
+    }
+  }
 }
 
 {
